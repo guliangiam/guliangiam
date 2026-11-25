@@ -193,6 +193,40 @@ func (r Repository) GetByOrganizationAndSlug(ctx context.Context, organizationID
 	return &application, nil
 }
 
+// FindEntryByApplicationSlug 实现 domain.SlugEntryReader：匿名入口解析用的窄读取。
+//
+// 调用方必须处于 System 只读作用域（跨组织），limit 只用于歧义判定，
+// 因此这里给一个下限而不是透传 0。
+func (r Repository) FindEntryByApplicationSlug(ctx context.Context, slug string, limit int) ([]domain.ApplicationEntryMatch, error) {
+	if limit < 1 {
+		limit = 2
+	}
+
+	rows, err := r.db.Query(ctx, queryFindApplicationEntryBySlug, slug, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	matches := make([]domain.ApplicationEntryMatch, 0, limit)
+	for rows.Next() {
+		var match domain.ApplicationEntryMatch
+		if err := rows.Scan(
+			&match.ApplicationID,
+			&match.OrganizationID,
+			&match.ApplicationSlug,
+			&match.OrganizationSlug,
+		); err != nil {
+			return nil, err
+		}
+		matches = append(matches, match)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return matches, nil
+}
+
 func (r Repository) List(ctx context.Context, query domain.ListQuery) ([]*domain.Application, int64, error) {
 	offset := shared.PageOffset(query.Page, query.PageSize)
 	rows, err := r.db.Query(ctx, queryListApplications, query.OrganizationID, query.Keyword, query.Status, query.Category, shared.ClampPageSize(query.PageSize), offset)

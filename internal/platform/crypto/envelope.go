@@ -4,11 +4,14 @@ import (
 	"crypto/aes"
 	"crypto/cipher"
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/base64"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 
@@ -210,6 +213,7 @@ type EnvelopeEncryptor struct {
 	current   int                               // active KEK version used for new encryptions
 	dekSize   int                               // DEK size in bytes (32 for AES-256, 16 for SM4)
 	algorithm Algorithm                         // ADR-031 Decision 4 — 选择的对称算法
+	identity  string                            // non-secret fingerprint of the complete KEK configuration
 }
 
 // NewEnvelopeEncryptor builds an EnvelopeEncryptor from the provided versioned
@@ -251,6 +255,7 @@ func NewEnvelopeEncryptorMultiAlgorithm(keksByAlg map[Algorithm]map[int][]byte, 
 		current:   current,
 		dekSize:   keySize,
 		algorithm: currentAlg,
+		identity:  rotationIdentity(current, currentAlg, keksByAlg),
 	}
 
 	for alg, keks := range keksByAlg {
@@ -278,6 +283,37 @@ func NewEnvelopeEncryptorMultiAlgorithm(keksByAlg map[Algorithm]map[int][]byte, 
 	}
 
 	return e, nil
+}
+
+// RotationIdentity returns a non-secret fingerprint of the write algorithm,
+// active version and every configured KEK. Checkpoints from another rotation
+// must not be reused, even when the numeric KEK version is unchanged.
+func (e *EnvelopeEncryptor) RotationIdentity() string {
+	return e.identity
+}
+
+func rotationIdentity(current int, currentAlg Algorithm, keksByAlg map[Algorithm]map[int][]byte) string {
+	h := sha256.New()
+	fmt.Fprintf(h, "reencrypt-v2:%d:%d", currentAlg, current)
+	algorithms := make([]int, 0, len(keksByAlg))
+	for alg := range keksByAlg {
+		algorithms = append(algorithms, int(alg))
+	}
+	sort.Ints(algorithms)
+	for _, alg := range algorithms {
+		keks := keksByAlg[Algorithm(alg)]
+		versions := make([]int, 0, len(keks))
+		for version := range keks {
+			versions = append(versions, version)
+		}
+		sort.Ints(versions)
+		for _, version := range versions {
+			key := keks[version]
+			fmt.Fprintf(h, ":%d:%d:%d:", alg, version, len(key))
+			_, _ = h.Write(key)
+		}
+	}
+	return hex.EncodeToString(h.Sum(nil))
 }
 
 // Algorithm returns the symmetric cipher this encryptor is configured to use.

@@ -4,6 +4,7 @@ import { useSignupPageController } from "./useSignupPageController";
 import { SignupFormItems } from "./SignupFormItems";
 import { SignupAgreementModal } from "./SignupAgreementModal";
 import { CaptchaChallengeField } from "@/shared/ui/CaptchaChallengeField";
+import { BrandLogoHeader } from "./BrandLogoHeader";
 import { LoginShellLayout } from "./LoginShellLayout";
 
 export default function SignupPage() {
@@ -52,6 +53,11 @@ export default function SignupPage() {
       formPositionStyles={formPositionStyles}
       isSplitLayout={isSplitLayout}
     >
+      <BrandLogoHeader
+        logoAlt={application?.displayName || application?.name || organizationSlug}
+        logoUrl={application?.logo}
+        signinItems={application?.signinItems}
+      />
       <div>
         <h1 className="gl-auth-form__title">{t("auth:createAccount")}</h1>
         <p className="gl-auth-form__subtitle">

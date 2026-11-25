@@ -145,6 +145,19 @@ func NewPostgresPool(ctx context.Context, cfg PostgresConfig) (*pgxpool.Pool, er
 		return nil, err
 	}
 
+	return newPostgresPool(ctx, cfg)
+}
+
+// NewPostgresPoolForExistingDatabase 保留 RLS 防护，但不要求应用账号连接管理库或具备建库权限。
+func NewPostgresPoolForExistingDatabase(ctx context.Context, cfg PostgresConfig) (*pgxpool.Pool, error) {
+	return newPostgresPool(ctx, cfg)
+}
+
+func newPostgresPool(ctx context.Context, cfg PostgresConfig) (*pgxpool.Pool, error) {
+	if cfg.DataSourceName == "" {
+		return nil, apperrors.NewNotFound("postgres data source name is empty")
+	}
+
 	parsed, err := pgxpool.ParseConfig(cfg.DataSourceName)
 	if err != nil {
 		return nil, apperrors.WrapInternalf(err, "parse postgres config")

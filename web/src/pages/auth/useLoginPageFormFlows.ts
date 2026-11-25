@@ -30,6 +30,7 @@ export function useLoginPageFormFlows(values: UseLoginPageFormFlowsValues) {
     agreementDefaultValue,
     authApplicationQuery,
     autoSigninDefaultValue,
+    brandedApplicationQuery,
     defaultCountryCode,
     enabledSigninMethodTabs,
     hasFaceIdProvider,
@@ -56,6 +57,10 @@ export function useLoginPageFormFlows(values: UseLoginPageFormFlowsValues) {
 
   // 扫码登录的状态由 useLoginPageAuthActions 持有（它才拿得到登录成功后的后处理），
   // 这里只负责表单默认值与验证码。
+  //
+  // 组织/应用字段以解析出的应用为准：`/login/{应用slug}` 形态下路径段是应用 slug，
+  // 组织段要靠入口解析回传值回填，否则提交会打到路径段那个并不存在的组织上。
+  const entryApplication = brandedApplicationQuery.data;
   useLoginFormDefaults({
     form,
     loginMethod,
@@ -68,8 +73,9 @@ export function useLoginPageFormFlows(values: UseLoginPageFormFlowsValues) {
     autoSigninDefaultValue,
     defaultCountryCode,
     loginDefaults,
-    authApplicationName: authApplicationQuery.data?.name,
-    authApplicationOrganization: authApplicationQuery.data?.organization,
+    authApplicationName: authApplicationQuery.data?.name ?? entryApplication?.name,
+    authApplicationOrganization:
+      authApplicationQuery.data?.organization ?? entryApplication?.organization,
   });
 
   return {

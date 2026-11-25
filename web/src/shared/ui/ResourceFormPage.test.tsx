@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { useState } from "react";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Form, Input } from "antd";
 import { createMemoryRouter, Link, RouterProvider, useNavigate } from "react-router-dom";
@@ -48,6 +48,8 @@ function TestForm({
   fieldLabels,
   submitPermission,
   loading,
+  retryable,
+  onReset,
 }: {
   onFinish: FinishHandler;
   onCancel?: () => void;
@@ -57,6 +59,8 @@ function TestForm({
   fieldLabels?: Record<string, string>;
   submitPermission?: { permission: string; resource: string };
   loading?: boolean;
+  retryable?: boolean;
+  onReset?: () => void;
 }) {
   const [form] = Form.useForm<FormValues>();
 
@@ -75,6 +79,8 @@ function TestForm({
       fieldLabels={fieldLabels}
       submitPermission={submitPermission}
       loading={loading}
+      retryable={retryable}
+      onReset={onReset}
     >
       <Form.Item name="name" label="Name" rules={[{ required: true, message: "Name is required" }]}>
         <Input />
@@ -329,6 +335,26 @@ describe("ResourceFormPage", () => {
     ).not.toBeNull();
   });
 
+  it.each([false, true])(
+    "clears the submit error and retry action on reset when stickyFooter=%s",
+    async (stickyFooter) => {
+      const onFinish = vi.fn<FinishHandler>().mockRejectedValue(new HttpError(500, {}, "offline"));
+      const user = userEvent.setup();
+      renderInRouter(<TestForm onFinish={onFinish} stickyFooter={stickyFooter} retryable />);
+
+      await user.type(screen.getByRole("textbox", { name: "Name" }), "resource");
+      await user.click(screen.getByRole("button", { name: "save" }));
+
+      expect(await screen.findByRole("alert")).toHaveTextContent("common:serverError.unavailable");
+      expect(screen.getByRole("button", { name: "retry" })).toBeInTheDocument();
+      await user.click(screen.getByRole("button", { name: "reset" }));
+
+      await waitFor(() => expect(screen.queryByRole("alert")).not.toBeInTheDocument());
+      expect(screen.queryByRole("button", { name: "retry" })).not.toBeInTheDocument();
+      expect(screen.getByRole("textbox", { name: "Name" })).toHaveValue("");
+    },
+  );
+
   it("maps an HttpError field to its Form.Item without rendering server prose", async () => {
     const httpError = new HttpError(422, {}, "Username is already taken");
     httpError.details = { field: "name" };
@@ -460,6 +486,58 @@ describe("ResourceFormPage", () => {
     expect(screen.getByRole("button", { name: "save" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "saveAndExit" })).toBeInTheDocument();
   });
+
+  it("blocks native submission when the declared submit permission is denied", async () => {
+    permissionState.allowed = false;
+    const onFinish = vi.fn<FinishHandler>();
+    const { container } = renderInRouter(
+      <TestForm
+        onFinish={onFinish}
+        submitPermission={{ permission: "resource:write", resource: "resources" }}
+      />,
+    );
+
+    await userEvent.type(screen.getByRole("textbox", { name: "Name" }), "resource");
+    await act(async () => {
+      fireEvent.submit(container.querySelector("form")!);
+    });
+
+    expect(onFinish).not.toHaveBeenCalled();
+    expect(screen.getByRole("textbox", { name: "Name" })).toHaveValue("resource");
+  });
+
+  it.each([false, true])(
+    "locks reset until the pending submission settles when stickyFooter=%s",
+    async (stickyFooter) => {
+      let finishSave!: () => void;
+      const onFinish = vi.fn<FinishHandler>(
+        () =>
+          new Promise<void>((resolve) => {
+            finishSave = resolve;
+          }),
+      );
+      const onReset = vi.fn<() => void>();
+      const user = userEvent.setup();
+      renderInRouter(
+        <TestForm onFinish={onFinish} onReset={onReset} stickyFooter={stickyFooter} />,
+      );
+      const input = screen.getByRole("textbox", { name: "Name" });
+      await user.type(input, "keep this edit");
+      await user.click(screen.getByRole("button", { name: "save" }));
+      await waitFor(() => expect(onFinish).toHaveBeenCalledOnce());
+
+      const resetButton = screen.getByRole("button", { name: "reset" });
+      expect(resetButton).toBeDisabled();
+      fireEvent.click(resetButton);
+      expect(onReset).not.toHaveBeenCalled();
+      expect(input).toHaveValue("keep this edit");
+
+      await act(async () => finishSave());
+      await waitFor(() => expect(resetButton).toBeEnabled());
+      await user.click(resetButton);
+      expect(onReset).toHaveBeenCalledOnce();
+    },
+  );
 
   it("leaves without the unsaved-changes confirmation after a successful save navigates away", async () => {
     // 保存成功后导航发生在 setSubmitting 提交之前，守卫必须同步放行，不能弹确认框。

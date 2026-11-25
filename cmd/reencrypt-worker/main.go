@@ -14,6 +14,7 @@ package main
 
 import (
 	"context"
+	"database/sql"
 	"flag"
 	"fmt"
 	"log/slog"
@@ -22,10 +23,11 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/jackc/pgx/v5/stdlib"
 
 	crypto "github.com/guliangiam/guliangiam/internal/platform/crypto"
+	platformdb "github.com/guliangiam/guliangiam/internal/platform/db"
+	"github.com/guliangiam/guliangiam/internal/platform/tenantctx"
 )
 
 func main() {
@@ -33,6 +35,10 @@ func main() {
 }
 
 func run(args []string) int {
+	return runWithDatabaseOpener(args, openReencryptDatabase)
+}
+
+func runWithDatabaseOpener(args []string, open func(context.Context, string) (*sql.DB, func(), error)) int {
 	fs := flag.NewFlagSet("reencrypt-worker", flag.ContinueOnError)
 	dsn := fs.String("dsn", "", "PostgreSQL DSN (defaults to DB_DSN/POSTGRES_DSN/DATABASE_URL)")
 	interval := fs.Duration("interval", 5*time.Minute, "pause between rotation ticks (min 30s)")
@@ -72,15 +78,18 @@ func run(args []string) int {
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
+	ctx = tenantctx.System(ctx)
 
-	pool, err := pgxpool.New(ctx, *dsn)
+	sqlDB, closeDatabase, err := open(ctx, *dsn)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "reencrypt-worker: connect: %v\n", err)
 		return 2
 	}
-	defer pool.Close()
-	sqlDB := stdlib.OpenDBFromPool(pool)
-	defer sqlDB.Close()
+	defer closeDatabase()
+	if err := validateReencryptRLSContext(ctx, sqlDB); err != nil {
+		fmt.Fprintf(os.Stderr, "reencrypt-worker: %v\n", err)
+		return 1
+	}
 
 	encryptor := crypto.GlobalFieldEncryptor()
 	if encryptor == nil {
@@ -89,38 +98,30 @@ func run(args []string) int {
 	}
 
 	log := slog.Default()
-	tick := func(ctx context.Context) (crypto.ReencryptStats, crypto.ReencryptStats, error) {
+	tick := func(ctx context.Context) (crypto.ReencryptStats, error) {
 		job := crypto.NewReencryptJob(sqlDB, encryptor, *checkpoint)
 		job.SetBatchSize(*batch)
 		job.SetMaxRowsPerRun(*maxRows)
-		columns, err := job.RunFor(ctx, crypto.DefaultEncryptedColumns)
-		if err != nil {
-			return columns, crypto.ReencryptStats{}, err
-		}
-		sealed := crypto.ReencryptStats{}
+		sealed := []crypto.SealedPayloadColumn(nil)
 		if *includeSealed {
-			sealed, err = job.RunForSealedPayloads(ctx, crypto.SealedPayloadColumns)
-			if err != nil {
-				return columns, sealed, err
-			}
+			sealed = crypto.SealedPayloadColumns
 		}
-		return columns, sealed, nil
+		return job.RunForTick(ctx, crypto.DefaultEncryptedColumns, sealed)
 	}
 
 	runOnce := func(ctx context.Context) error {
 		start := time.Now()
-		columns, sealed, err := tick(ctx)
+		stats, err := tick(ctx)
 		log.Info("reencrypt worker tick",
 			"duration", time.Since(start).String(),
-			"scanned", columns.Scanned, "updated", columns.Updated, "skipped", columns.Skipped,
-			"errors", columns.Errors, "completed", columns.Completed,
-			"sealed_scanned", sealed.Scanned, "sealed_updated", sealed.Updated,
+			"scanned", stats.Scanned, "updated", stats.Updated, "skipped", stats.Skipped,
+			"errors", stats.Errors, "completed", stats.Completed,
 			"mode", modeLabel(*once))
 		if err != nil {
 			return err
 		}
-		if columns.Errors > 0 || sealed.Errors > 0 {
-			return fmt.Errorf("reencrypt worker: %d column rows and %d sealed payloads failed", columns.Errors, sealed.Errors)
+		if stats.Errors > 0 {
+			return fmt.Errorf("reencrypt worker: %d rows failed", stats.Errors)
 		}
 		return nil
 	}
@@ -146,6 +147,31 @@ func run(args []string) int {
 		case <-ticker.C:
 		}
 	}
+}
+
+var newReencryptPool = platformdb.NewPostgresPoolForExistingDatabase
+
+func openReencryptDatabase(ctx context.Context, dsn string) (*sql.DB, func(), error) {
+	pool, err := newReencryptPool(ctx, platformdb.PostgresConfig{DataSourceName: dsn})
+	if err != nil {
+		return nil, nil, err
+	}
+	sqlDB := stdlib.OpenDBFromPool(pool)
+	return sqlDB, func() {
+		_ = sqlDB.Close()
+		pool.Close()
+	}, nil
+}
+
+func validateReencryptRLSContext(ctx context.Context, sqlDB *sql.DB) error {
+	var allowed bool
+	if err := sqlDB.QueryRowContext(ctx, `SELECT guliangiam.is_super_admin()`).Scan(&allowed); err != nil {
+		return fmt.Errorf("verify system RLS context: %w", err)
+	}
+	if !allowed {
+		return fmt.Errorf("reencrypt-worker requires a system RLS context; guliangiam.is_super_admin() returned false")
+	}
+	return nil
 }
 
 func modeLabel(once bool) string {

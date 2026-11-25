@@ -2029,11 +2029,22 @@ paths:
       tags:
         - "management: applications"
       operationId: ResolveApplication
-      summary: Resolve application by owner and app slug
+      summary: Resolve application by app slug (owner slug optional)
       x-permission: public
+      parameters:
+        - name: appSlug
+          in: query
+          required: true
+          schema:
+            type: string
+        - name: ownerSlug
+          in: query
+          required: false
+          schema:
+            type: string
       responses:
         '200':
-          description: Resolve application by owner and app slug
+          description: Resolve application by app slug (owner slug optional)
           content:
             application/json:
               schema:
@@ -18144,6 +18155,8 @@ components:
           type: string
         organizationId:
           type: string
+        organizationSlug:
+          type: string
         slug:
           type: string
         name:
@@ -18173,6 +18186,8 @@ components:
         signupUrl:
           type: string
         forgetUrl:
+          type: string
+        affiliationUrl:
           type: string
         termsOfUse:
           type: string

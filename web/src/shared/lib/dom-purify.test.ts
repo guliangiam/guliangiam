@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { sanitizeCss, sanitizeHtml } from "./dom-purify";
+import { sanitizeCss, sanitizeHeadHtml, sanitizeHtml } from "./dom-purify";
 
 describe("sanitizeCss", () => {
   afterEach(() => {
@@ -181,5 +181,73 @@ describe("sanitizeHtml", () => {
     expect(out).toContain("hi");
     expect(out).not.toContain("style=");
     expect(out).not.toContain("evil.example");
+  });
+});
+
+describe("sanitizeHeadHtml", () => {
+  // FE-B-17：自定义页头真正接入了 document.head，注入面高于正文，
+  // 因此这里锁定「只放行 meta 与外链样式表」的窄白名单。
+  it("keeps declarative meta and external stylesheets", () => {
+    const out = sanitizeHeadHtml(
+      '<meta name="description" content="ok"><link rel="stylesheet" href="https://cdn.example.com/a.css">',
+    );
+    expect(out).toContain('<meta name="description" content="ok">');
+    expect(out).toContain("https://cdn.example.com/a.css");
+  });
+
+  it("drops script, inline style and body markup", () => {
+    const out = sanitizeHeadHtml(
+      '<script>alert(1)</script><style>body{display:none}</style><div>x</div><img src="https://e.example/i.png">',
+    );
+    expect(out).not.toContain("<script");
+    expect(out).not.toContain("<style");
+    expect(out).not.toContain("<div");
+    expect(out).not.toContain("<img");
+    // 被丢弃标签的文本内容也不留在 head 里。
+    expect(out).not.toContain("alert(1)");
+    expect(out).not.toContain("display:none");
+  });
+
+  it("drops link rel values that can execute or import", () => {
+    expect(
+      sanitizeHeadHtml('<link rel="import" href="https://cdn.example.com/x.js">'),
+    ).not.toContain("link");
+    expect(
+      sanitizeHeadHtml('<link rel="prefetch" as="script" href="https://cdn.example.com/x.js">'),
+    ).not.toContain("link");
+  });
+
+  it("rejects non-http schemes and relative hrefs", () => {
+    expect(sanitizeHeadHtml('<link rel="stylesheet" href="javascript:alert(1)">')).not.toContain(
+      "javascript:",
+    );
+    expect(sanitizeHeadHtml('<link rel="stylesheet" href="data:text/css,body{}">')).not.toContain(
+      "data:",
+    );
+    expect(sanitizeHeadHtml('<link rel="stylesheet" href="/local.css">')).not.toContain("link");
+  });
+
+  it("drops event handlers carried on allowed tags", () => {
+    const out = sanitizeHeadHtml(
+      '<meta name="x" content="y" onload="alert(1)"><link rel="stylesheet" href="https://cdn.example.com/a.css" onclick="alert(1)">',
+    );
+    expect(out).not.toContain("onload");
+    expect(out).not.toContain("onclick");
+  });
+
+  it("leaves CSP and refresh http-equiv to the platform", () => {
+    expect(
+      sanitizeHeadHtml('<meta http-equiv="Content-Security-Policy" content="default-src *">'),
+    ).not.toContain("Content-Security-Policy");
+    expect(
+      sanitizeHeadHtml('<meta http-equiv="refresh" content="0; https://evil.example">'),
+    ).not.toContain("evil.example");
+    expect(sanitizeHeadHtml('<meta http-equiv="content-type" content="text/html">')).toContain(
+      "content-type",
+    );
+  });
+
+  it("returns an empty string for empty input", () => {
+    expect(sanitizeHeadHtml("")).toBe("");
   });
 });

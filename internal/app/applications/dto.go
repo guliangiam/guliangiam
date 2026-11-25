@@ -191,8 +191,12 @@ type ApplicationDeleteSummary struct {
 // client secret hash must never be added here. An absent field is the fix;
 // blanking a value is not. Management surfaces keep using ApplicationDetail.
 type ApplicationPublicDetail struct {
-	ID                      string                    `json:"id"`
-	OrganizationID          string                    `json:"organizationId"`
+	ID             string `json:"id"`
+	OrganizationID string `json:"organizationId"`
+	// OrganizationSlug 是入口解析所需的组织标识：`/login/{应用slug}` 这类地址
+	// 不带组织段，登录页要靠它确定提交登录用的 organizationSlug。它不是凭据，
+	// 且已出现在每一个公开登录入口地址里。
+	OrganizationSlug        string                    `json:"organizationSlug"`
 	Slug                    string                    `json:"slug"`
 	Name                    string                    `json:"name"`
 	DisplayName             string                    `json:"displayName"`
@@ -208,6 +212,10 @@ type ApplicationPublicDetail struct {
 	ForcedRedirectOrigin    string                    `json:"forcedRedirectOrigin"`
 	SignupURL               string                    `json:"signupUrl"`
 	ForgetURL               string                    `json:"forgetUrl"`
+	// AffiliationURL 是授权页「关联已有账号」的地址，由 prompt 页直接消费
+	// （web/src/shared/lib/auth-prompt.ts 按 `|` 拆成绑定页/选择页两段）。
+	// 它与 signupUrl 同为公开入口链接，不属于内部覆盖地址。
+	AffiliationURL          string                    `json:"affiliationUrl"`
 	TermsOfUse              string                    `json:"termsOfUse"`
 	PrivacyPolicy           string                    `json:"privacyPolicy"`
 	OrgChoiceMode           string                    `json:"orgChoiceMode"`

@@ -184,6 +184,7 @@ func toPublicDetail(application *domain.Application) *ApplicationPublicDetail {
 		ForcedRedirectOrigin:    application.ForcedRedirectOrigin,
 		SignupURL:               application.SignupUrl,
 		ForgetURL:               application.ForgetUrl,
+		AffiliationURL:          application.AffiliationUrl,
 		TermsOfUse:              application.TermsOfUse,
 		PrivacyPolicy:           application.PrivacyPolicy,
 		OrgChoiceMode:           application.OrgChoiceMode,

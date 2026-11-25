@@ -13,12 +13,12 @@ import {
   getUsernamePlaceholder,
   isCustomSigninItem,
   isSigninItemShown,
-  LOGIN_SHELL_CSS_SCOPE,
   type LoginMethodKey,
   type SigninCapabilities,
   type SigninItemConfig,
 } from "@/shared/lib/auth-signin-items";
-import { sanitizeCss, sanitizeHtml } from "@/shared/lib/dom-purify";
+import { sanitizeHtml } from "@/shared/lib/dom-purify";
+import { renderSigninItemCss } from "@/shared/ui/SigninItemStyle";
 import { LoginShellLayout } from "@/pages/auth/LoginShellLayout";
 import { LoginHeaderSection } from "@/pages/auth/LoginHeaderSection";
 import { FormHeading, LoginMethodSupportAlert } from "@/pages/auth/LoginAuxiliaryLayout";
@@ -175,17 +175,6 @@ export function LoginPreviewPanel({
     }
     return signinMethodTabs.find((tab) => !tab.disabled)?.key ?? "password";
   }, [signinMethodTabs, loginMethod]);
-
-  const renderSigninItemCss = (item: SigninItemConfig) => {
-    if (!item.customCss?.trim() || isCustomSigninItem(item)) {
-      return null;
-    }
-    return (
-      <style
-        dangerouslySetInnerHTML={{ __html: sanitizeCss(item.customCss, LOGIN_SHELL_CSS_SCOPE) }}
-      />
-    );
-  };
 
   // Header 项（Logo/Languages/Back button）与 Form 项分离 —— 与真实 LoginPanelSection 一致。
   const headerNames = new Set(["Logo", "Languages", "Back button"]);
@@ -371,7 +360,8 @@ export function LoginPreviewPanel({
       ) : null}
       <div
         style={{
-          height: 560,
+          // 嵌入帧容器（定高 flex 列）时填满可用高度；独立 Card 模式保持固定视口。
+          ...(compact ? { flex: "1 1 auto", minHeight: 0 } : { height: 560 }),
           width: isMobile ? "min(375px, 100%)" : "100%",
           margin: isMobile ? "0 auto" : undefined,
           overflow: "hidden",
@@ -394,7 +384,7 @@ export function LoginPreviewPanel({
           outerBackground={outerBackground}
           formPositionStyles={getFormPositionStyles(formOffset)}
           isSplitLayout={isSplitLayout}
-          contentMinHeight={560}
+          contentMinHeight={compact ? "100%" : 560}
           previewBreakpoint={breakpoint}
         >
           {/* 外层间距结构对齐真实 LoginPanelSection（Space size=20 + header/heading 分组） */}

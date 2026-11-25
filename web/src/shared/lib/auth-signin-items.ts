@@ -114,12 +114,26 @@ export function getFormPositionStyles(formOffset: ApplicationItem["formOffset"] 
  * 不波及 antd portal（弹窗/下拉/消息）与文档其余部分。 */
 export const LOGIN_SHELL_CSS_SCOPE = ".login-content";
 
+/**
+ * 背景图 URL 能否安全内联：含 `)`/引号/反斜杠/空白的值会截断 `url()` token
+ * 并追加额外声明，一律视为不可用。真实壳与预览帧共用这一裁决（FE-B-17），
+ * 否则预览里能看到的背景图到线上被静默丢弃。
+ */
+export function isSafeInlineBackgroundUrl(value?: string | null): boolean {
+  return /^[^)"'\\\s]+$/.test((value ?? "").trim());
+}
+
 /** 登录/注册壳共用的外背景：应用背景图叠加半透明渐变，无图时用品牌 token 渐变。
  * 遮罩色消费 --gl-color-bg（浅色/深色主题各自取值），不写死浅色值。 */
+const DEFAULT_OUTER_BACKGROUND =
+  "radial-gradient(circle at top left, color-mix(in srgb, var(--gl-color-primary) 15%, transparent), transparent 32%), linear-gradient(180deg, var(--gl-color-bg) 0%, var(--gl-color-bg-elevated) 100%)";
+
 export function getOuterBackground(formBackgroundUrl?: string | null): string {
-  return formBackgroundUrl
-    ? `linear-gradient(color-mix(in srgb, var(--gl-color-bg) 78%, transparent), color-mix(in srgb, var(--gl-color-bg) 90%, transparent)), url(${formBackgroundUrl}) center / cover no-repeat`
-    : "radial-gradient(circle at top left, color-mix(in srgb, var(--gl-color-primary) 15%, transparent), transparent 32%), linear-gradient(180deg, var(--gl-color-bg) 0%, var(--gl-color-bg-elevated) 100%)";
+  if (!isSafeInlineBackgroundUrl(formBackgroundUrl)) {
+    return DEFAULT_OUTER_BACKGROUND;
+  }
+
+  return `linear-gradient(color-mix(in srgb, var(--gl-color-bg) 78%, transparent), color-mix(in srgb, var(--gl-color-bg) 90%, transparent)), url(${formBackgroundUrl?.trim()}) center / cover no-repeat`;
 }
 
 /** formOffset=4 为左右分栏布局（侧栏 HTML + 表单），登录/注册壳同一判定。 */

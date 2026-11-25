@@ -57,12 +57,19 @@ func (r Repository) Create(ctx context.Context, t *domain.Ticket) error {
 }
 
 func (r Repository) Update(ctx context.Context, t *domain.Ticket) error {
-	tag, err := r.db.Exec(ctx, QueryUpdate, t.DisplayName, t.Type, t.Status, t.Priority, t.Assignee, t.Description, t.Attachment, t.ResolvedAt, t.UpdatedAt, t.Revision, t.ID, t.OrganizationID)
+	tag, err := r.db.Exec(ctx, QueryUpdate, t.DisplayName, t.Type, t.Status, t.Priority, t.Assignee, t.Description, t.Attachment, t.ResolvedAt, t.UpdatedAt, t.Revision, t.ID, t.OrganizationID, t.Revision-1)
 	if err != nil {
 		return err
 	}
 	if tag.RowsAffected() == 0 {
-		return apperrors.NewNotFound("ticket not found")
+		_, readErr := r.GetByID(ctx, t.ID, t.OrganizationID)
+		if readErr == nil {
+			return apperrors.NewConflict("ticket revision mismatch")
+		}
+		if apperrors.FromError(readErr).Code == apperrors.CodeNotFound {
+			return apperrors.NewNotFound("ticket not found")
+		}
+		return readErr
 	}
 	return nil
 }

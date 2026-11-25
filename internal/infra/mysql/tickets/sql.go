@@ -16,6 +16,8 @@ SELECT id, organization_id, name, display_name, type, status, priority, assignee
 FROM ` + btTickets + `
 WHERE id = ? AND organization_id = ?`
 
+const queryGetByIDForUpdate = queryGetByID + ` FOR UPDATE`
+
 // queryListTickets
 //
 //	org: CASE WHEN ?='' THEN TRUE ELSE organization_id=? END             → 2
@@ -60,12 +62,12 @@ INSERT INTO ` + btTickets + ` (id, organization_id, name, display_name, type, st
 // queryUpdateTicket: display_name(1), type(1), status(1), priority(1), assignee(1),
 //
 //	description(1), attachment(1), resolved_at(1), updated_at(1), revision(1),
-//	id(1), organization_id(1) → 12
+//	id(1), organization_id(1), expected_revision(1) → 13
 const queryUpdateTicket = `
 UPDATE ` + btTickets + `
 SET display_name = ?, type = ?, status = ?, priority = ?, assignee = ?,
     description = ?, attachment = ?, resolved_at = ?, updated_at = ?, revision = ?
-WHERE id = ? AND organization_id = ?`
+WHERE id = ? AND organization_id = ? AND revision = ?`
 
 // queryDeleteTicket: id(1), organization_id(2)
 const queryDeleteTicket = `

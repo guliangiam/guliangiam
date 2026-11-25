@@ -820,8 +820,14 @@ function normalizeOrgChoiceMode(value: string | null | undefined): string {
 }
 
 /** 界面定制 Tab 渲染的字段全集：撤销/重做与整组重置只作用于这些键，
- * 不波及基本信息/认证等其他 Tab 的编辑状态。 */
+ * 不波及基本信息/认证等其他 Tab 的编辑状态。访问入口相关 URL 由「基本信息」
+ * 的访问入口分区负责，不在此列，否则整组重置会清掉别的分区的配置。 */
 export const UI_CUSTOMIZATION_FIELDS = [
+  // 品牌三件套随「应用品牌」分组一起进本区：界面定制是它们的编辑入口，
+  // 撤销/重做与整组重置的作用域必须覆盖到，否则重置会留下半套配置。
+  "logo",
+  "favicon",
+  "title",
   "formOffset",
   "signinItems",
   "signupItems",
@@ -836,18 +842,6 @@ export const UI_CUSTOMIZATION_FIELDS = [
   "signinHtml",
   "customCss",
   "customHeader",
-  "logoutUrl",
-  "logoutRedirectUrl",
-  "termsOfUse",
-  "frontchannelLogoutUri",
-  "frontchannelLogoutSessionRequired",
-  "privacyPolicy",
-  "backchannelLogoutUri",
-  "signinUrl",
-  "signupUrl",
-  "forgetUrl",
-  "affiliationUrl",
-  "promptUrl",
 ] as const satisfies ReadonlyArray<keyof ApplicationConfigFormValues>;
 
 export function detailToConfigFormValues(

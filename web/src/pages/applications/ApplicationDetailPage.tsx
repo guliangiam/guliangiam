@@ -450,7 +450,6 @@ export default function ApplicationDetailPage() {
                     isNew={isNew}
                     existingApplicationSlugs={existingApplicationSlugs}
                     isSlugValidationLoading={existingApplicationsQuery.isLoading}
-                    owner={detail?.organizationId ?? sessionOrganizationId}
                     appName={detail?.slug ?? configForm.getFieldValue("slug") ?? ""}
                     organizationSlug={previewOrganizationSlug}
                   />
@@ -560,8 +559,9 @@ export default function ApplicationDetailPage() {
                   <Suspense fallback={tabFallback}>
                     <UiCustomizationTab
                       form={configForm}
-                      organizationSlug={previewOrganizationSlug}
                       entityKey={initializedEntityKey}
+                      owner={detail?.organizationId ?? sessionOrganizationId}
+                      appName={detail?.slug ?? configForm.getFieldValue("slug") ?? ""}
                       onResetToSaved={resetUiConfigToSaved}
                       onResetToDefaults={resetUiConfigToDefaults}
                       onProgrammaticChange={handleConfigFormChange}

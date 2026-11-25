@@ -4,11 +4,15 @@ import (
 	"context"
 	"crypto/sha256"
 	"database/sql"
+	"encoding/base64"
 	"encoding/hex"
+	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"os"
 	"regexp"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -238,7 +242,7 @@ func NewReencryptJob(db *sql.DB, encryptor *FieldEncryptor, checkpointPath strin
 		batchSize: 500,
 	}
 	if checkpointPath != "" {
-		j.checkpoint = NewCheckpointStore(checkpointPath)
+		j.checkpoint = NewCheckpointStoreForRotation(checkpointPath, encryptor.envelope.RotationIdentity())
 	}
 	return j
 }
@@ -253,8 +257,7 @@ func (j *ReencryptJob) Run(ctx context.Context) (ReencryptStats, error) {
 	return stats, err
 }
 
-// RunFor executes the re-encryption job for the given columns.
-func (j *ReencryptJob) RunFor(ctx context.Context, columns []EncryptedColumn) (ReencryptStats, error) {
+func (j *ReencryptJob) columnTargets(columns []EncryptedColumn) []rotationTarget {
 	targets := make([]rotationTarget, 0, len(columns))
 	for _, col := range columns {
 		targets = append(targets, rotationTarget{
@@ -265,14 +268,10 @@ func (j *ReencryptJob) RunFor(ctx context.Context, columns []EncryptedColumn) (R
 			},
 		})
 	}
-	return j.runTargets(ctx, targets)
+	return targets
 }
 
-// RunForSealedPayloads executes the job for non-column sealed payloads. The
-// rotation primitive keeps the v1 generation: these values are read back with
-// DecryptField, which cannot open a v2 (AAD-bound) token. Checkpoint, failure
-// queue and statistics semantics are shared with RunFor.
-func (j *ReencryptJob) RunForSealedPayloads(ctx context.Context, columns []SealedPayloadColumn) (ReencryptStats, error) {
+func (j *ReencryptJob) sealedTargets(columns []SealedPayloadColumn) []rotationTarget {
 	targets := make([]rotationTarget, 0, len(columns))
 	for _, col := range columns {
 		targets = append(targets, rotationTarget{
@@ -281,6 +280,25 @@ func (j *ReencryptJob) RunForSealedPayloads(ctx context.Context, columns []Seale
 			classify: func(_, value string) (EncryptedPayloadClass, error) { return ClassifySealedPayload(j.encryptor, value) },
 		})
 	}
+	return targets
+}
+
+// RunFor executes the re-encryption job for the given columns.
+func (j *ReencryptJob) RunFor(ctx context.Context, columns []EncryptedColumn) (ReencryptStats, error) {
+	return j.runTargets(ctx, j.columnTargets(columns))
+}
+
+// RunForSealedPayloads executes the job for non-column sealed payloads. The
+// rotation primitive keeps the v1 generation: these values are read back with
+// DecryptField, which cannot open a v2 (AAD-bound) token. Checkpoint, failure
+// queue and statistics semantics are shared with RunFor.
+func (j *ReencryptJob) RunForSealedPayloads(ctx context.Context, columns []SealedPayloadColumn) (ReencryptStats, error) {
+	return j.runTargets(ctx, j.sealedTargets(columns))
+}
+
+// RunForTick executes both registries with one shared row budget.
+func (j *ReencryptJob) RunForTick(ctx context.Context, columns []EncryptedColumn, sealed []SealedPayloadColumn) (ReencryptStats, error) {
+	targets := append(j.columnTargets(columns), j.sealedTargets(sealed)...)
 	return j.runTargets(ctx, targets)
 }
 
@@ -299,29 +317,42 @@ type rotationTarget struct {
 func (j *ReencryptJob) runTargets(ctx context.Context, targets []rotationTarget) (ReencryptStats, error) {
 	start := time.Now()
 	j.resetStats()
+	allCompleted := true
+	var runErr error
 
 	for _, target := range targets {
 		if err := ctx.Err(); err != nil {
+			allCompleted = false
+			runErr = err
 			break
 		}
 		j.mu.Lock()
 		limitReached := j.maxRowsPerRun > 0 && j.stats.Scanned >= int64(j.maxRowsPerRun)
 		j.mu.Unlock()
 		if limitReached {
+			allCompleted = false
 			break
 		}
-		if err := j.processTarget(ctx, target); err != nil {
+		targetCompleted, err := j.processTarget(ctx, target)
+		if err != nil {
 			slog.Error("reencrypt: column failed", "table", target.table, "column", target.column, "err", err)
 			j.mu.Lock()
 			j.stats.Errors++
 			j.mu.Unlock()
-			// Continue with next column; checkpoint preserves per-column progress
+			allCompleted = false
+			if runErr == nil {
+				runErr = err
+			}
+			// Continue with next column; checkpoint preserves per-column progress.
+		}
+		if !targetCompleted {
+			allCompleted = false
 		}
 	}
 
 	j.mu.Lock()
 	j.stats.Duration = time.Since(start)
-	j.stats.Completed = ctx.Err() == nil
+	j.stats.Completed = allCompleted && j.stats.Errors == 0 && ctx.Err() == nil
 	stats := j.stats
 	j.mu.Unlock()
 
@@ -329,7 +360,7 @@ func (j *ReencryptJob) runTargets(ctx context.Context, targets []rotationTarget)
 	// an early column's saved cursor must survive a later column's success. The
 	// operator command clears the file only after every column finished without
 	// errors (see ClearCheckpoint).
-	return stats, nil
+	return stats, runErr
 }
 
 // ClearCheckpoint removes the resume file after a fully successful run.
@@ -346,94 +377,143 @@ func (j *ReencryptJob) resetStats() {
 	j.mu.Unlock()
 }
 
-// processTarget re-encrypts a single column or sealed payload in batches
-// ordered by PK.
-//
-// scanCursor drives pagination within this run and always advances. resumeCursor
-// is the checkpoint value and only advances while no row has failed: once a row
-// fails, it stays at the last successful PK so the next run retries the failure
-// instead of jumping over it. Rows already rewritten by this run are current and
-// are skipped on the retry.
-func (j *ReencryptJob) processTarget(ctx context.Context, target rotationTarget) error {
-	scanCursor := j.loadTargetCursor(target)
-	resumeCursor := scanCursor
-	failed := false
+// processTarget keeps the forward scan frontier independent from failed rows.
+// Each run alternates one pending retry with forward work when the budget is
+// exhausted, so a permanently invalid row cannot starve later ciphertext.
+func (j *ReencryptJob) processTarget(ctx context.Context, target rotationTarget) (bool, error) {
+	state := j.loadTargetState(target)
+	state.RetryNext = state.RetryNext || len(state.Pending) > 0
+	pending := state.Pending
+	save := func() error { return j.saveTargetState(target, state) }
+
+	if state.RetryNext && len(pending) > 0 && j.rowBudgetAvailable() {
+		if err := j.retryPendingRow(ctx, target, &pending); err != nil {
+			state.Pending = pending
+			return false, errors.Join(err, save())
+		}
+		state.RetryNext = len(pending) > 0
+	}
+	state.Pending = pending
 
 	for {
 		if err := ctx.Err(); err != nil {
-			return err
+			state.Pending = pending
+			return false, errors.Join(err, save())
 		}
-
-		rows, err := j.fetchTargetBatch(ctx, target.table, target.column, target.pkColumn, scanCursor)
+		rows, err := j.fetchTargetBatch(ctx, target.table, target.column, target.pkColumn, state.Cursor)
 		if err != nil {
-			return apperrors.WrapInternal(err, "fetch batch")
+			state.Pending = pending
+			return false, errors.Join(apperrors.WrapInternal(err, "fetch batch"), save())
 		}
-
 		if len(rows) == 0 {
-			break
+			state.RetryNext = len(pending) > 0
+			if err := save(); err != nil {
+				return false, err
+			}
+			return len(pending) == 0, nil
 		}
 
 		for _, row := range rows {
 			if err := ctx.Err(); err != nil {
-				return err
+				state.Pending = pending
+				return false, errors.Join(err, save())
 			}
-			scanCursor = row.pk
-			j.mu.Lock()
-			j.stats.Scanned++
-			limitReached := j.maxRowsPerRun > 0 && j.stats.Scanned >= int64(j.maxRowsPerRun)
-			j.mu.Unlock()
-			if limitReached {
-				// Online worker tick budget reached: persist the cursor and let the
-				// next tick continue (never report the column as fully completed).
-				j.saveTargetCursor(target, scanCursor)
-				return nil
-			}
-
-			newValue, changed, err := target.rotate(row.pk, row.value)
-			if err != nil {
-				slog.Warn("reencrypt: row failed", "table", target.table, "column", target.column, "pk_fingerprint", pkFingerprint(row.pk), "err", err)
-				j.recordRowFailure(target, row.pk, row.value, target.stage)
-				failed = true
+			if row.value == "" {
+				state.Cursor = row.pk
 				continue
 			}
-
-			if !changed {
-				j.mu.Lock()
-				j.stats.Skipped++
-				j.mu.Unlock()
-				if !failed {
-					resumeCursor = row.pk
+			if !j.rowBudgetAvailable() {
+				state.RetryNext = len(pending) > 0
+				if err := save(); err != nil {
+					return false, err
 				}
-				continue
+				return false, nil
 			}
-
-			if err := j.updateTargetRow(ctx, target.table, target.column, target.pkColumn, row.pk, newValue); err != nil {
-				slog.Warn("reencrypt: update failed", "table", target.table, "column", target.column, "pk_fingerprint", pkFingerprint(row.pk), "err", err)
-				j.recordRowFailure(target, row.pk, row.value, "update")
-				failed = true
-				continue
-			}
-
-			j.mu.Lock()
-			j.stats.Updated++
-			j.mu.Unlock()
-			if !failed {
-				resumeCursor = row.pk
-			}
+			j.processFetchedRow(ctx, target, row, &pending)
+			state.Cursor = row.pk
 		}
 
-		if failed {
-			j.saveTargetCursor(target, resumeCursor)
-		} else {
-			j.saveTargetCursor(target, scanCursor)
+		state.Pending = pending
+		state.RetryNext = len(pending) > 0
+		if err := save(); err != nil {
+			return false, err
 		}
-
-		if len(rows) < j.batchSize {
-			break
+		if !j.rowBudgetAvailable() && (len(rows) == j.batchSize || len(pending) > 0) {
+			return false, nil
 		}
 	}
+}
 
+func (j *ReencryptJob) rowBudgetAvailable() bool {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	return j.maxRowsPerRun == 0 || j.stats.Scanned < int64(j.maxRowsPerRun)
+}
+
+func (j *ReencryptJob) processFetchedRow(ctx context.Context, target rotationTarget, row fetchedRow, pending *[]string) {
+	j.mu.Lock()
+	j.stats.Scanned++
+	j.mu.Unlock()
+
+	newValue, changed, err := target.rotate(row.pk, row.value)
+	if err != nil {
+		slog.Warn("reencrypt: row failed", "table", target.table, "column", target.column, "pk_fingerprint", pkFingerprint(row.pk), "err", err)
+		j.recordRowFailure(target, row.pk, row.value, target.stage)
+		*pending = appendPending(*pending, row.pk)
+		return
+	}
+	if !changed {
+		j.mu.Lock()
+		j.stats.Skipped++
+		j.mu.Unlock()
+		*pending = removePending(*pending, row.pk)
+		return
+	}
+	if err := j.updateTargetRow(ctx, target.table, target.column, target.pkColumn, row.pk, row.value, newValue); err != nil {
+		slog.Warn("reencrypt: update failed", "table", target.table, "column", target.column, "pk_fingerprint", pkFingerprint(row.pk), "err", err)
+		j.recordRowFailure(target, row.pk, row.value, "update")
+		*pending = appendPending(*pending, row.pk)
+		return
+	}
+	j.mu.Lock()
+	j.stats.Updated++
+	j.mu.Unlock()
+	*pending = removePending(*pending, row.pk)
+}
+
+func (j *ReencryptJob) retryPendingRow(ctx context.Context, target rotationTarget, pending *[]string) error {
+	row, found, err := j.fetchTargetRow(ctx, target, (*pending)[0])
+	if err != nil {
+		return err
+	}
+	if !found {
+		*pending = (*pending)[1:]
+		return nil
+	}
+	if row.value == "" {
+		*pending = removePending(*pending, row.pk)
+		return nil
+	}
+	j.processFetchedRow(ctx, target, row, pending)
 	return nil
+}
+
+func appendPending(pending []string, pk string) []string {
+	for _, existing := range pending {
+		if existing == pk {
+			return pending
+		}
+	}
+	return append(pending, pk)
+}
+
+func removePending(pending []string, pk string) []string {
+	for i, existing := range pending {
+		if existing == pk {
+			return append(pending[:i], pending[i+1:]...)
+		}
+	}
+	return pending
 }
 
 func (j *ReencryptJob) recordRowFailure(target rotationTarget, pk, value, stage string) {
@@ -454,10 +534,6 @@ func (j *ReencryptJob) recordRowFailure(target rotationTarget, pk, value, stage 
 type fetchedRow struct {
 	pk    string
 	value string
-}
-
-func (j *ReencryptJob) fetchBatch(ctx context.Context, col EncryptedColumn, cursor string) ([]fetchedRow, error) {
-	return j.fetchTargetBatch(ctx, col.Table, col.Column, col.PKColumn, cursor)
 }
 
 func (j *ReencryptJob) fetchTargetBatch(ctx context.Context, table, column, pkColumn, cursor string) ([]fetchedRow, error) {
@@ -497,25 +573,41 @@ func (j *ReencryptJob) fetchTargetBatch(ctx context.Context, table, column, pkCo
 		if err := rows.Scan(&pk, &val); err != nil {
 			return nil, err
 		}
-		if !val.Valid || val.String == "" {
-			continue
-		}
 		out = append(out, fetchedRow{pk: pk.String, value: val.String})
 	}
 	return out, rows.Err()
 }
 
-func (j *ReencryptJob) updateRow(ctx context.Context, col EncryptedColumn, pk, newValue string) error {
-	return j.updateTargetRow(ctx, col.Table, col.Column, col.PKColumn, pk, newValue)
+func (j *ReencryptJob) fetchTargetRow(ctx context.Context, target rotationTarget, pk string) (fetchedRow, bool, error) {
+	if err := validateIdentifiers(target.table, target.column, target.pkColumn); err != nil {
+		return fetchedRow{}, false, err
+	}
+	// #nosec G201 -- identifiers validated above via validateIdentifiers().
+	query := fmt.Sprintf(`SELECT %s, %s FROM %s WHERE %s = $1`, target.pkColumn, target.column, target.table, target.pkColumn)
+	var row fetchedRow
+	var value sql.NullString
+	err := j.db.QueryRowContext(ctx, query, pk).Scan(&row.pk, &value)
+	if err == sql.ErrNoRows {
+		return fetchedRow{}, false, nil
+	}
+	if err != nil {
+		return fetchedRow{}, false, err
+	}
+	row.value = value.String
+	return row, true, nil
 }
 
-func (j *ReencryptJob) updateTargetRow(ctx context.Context, table, column, pkColumn, pk, newValue string) error {
+func (j *ReencryptJob) updateRow(ctx context.Context, col EncryptedColumn, pk, originalValue, newValue string) error {
+	return j.updateTargetRow(ctx, col.Table, col.Column, col.PKColumn, pk, originalValue, newValue)
+}
+
+func (j *ReencryptJob) updateTargetRow(ctx context.Context, table, column, pkColumn, pk, originalValue, newValue string) error {
 	if err := validateIdentifiers(table, column, pkColumn); err != nil {
 		return err
 	}
 	// #nosec G201 -- identifiers validated above via validateIdentifiers().
-	query := fmt.Sprintf(`UPDATE %s SET %s = $1 WHERE %s = $2`, table, column, pkColumn)
-	result, err := j.db.ExecContext(ctx, query, newValue, pk)
+	query := fmt.Sprintf(`UPDATE %s SET %s = $1 WHERE %s = $2 AND %s = $3`, table, column, pkColumn, column)
+	result, err := j.db.ExecContext(ctx, query, newValue, pk, originalValue)
 	if err != nil {
 		return apperrors.WrapInternalf(err, "update %s.%s", table, column)
 	}
@@ -524,9 +616,9 @@ func (j *ReencryptJob) updateTargetRow(ctx context.Context, table, column, pkCol
 		return apperrors.WrapInternalf(err, "rows affected %s.%s", table, column)
 	}
 	if affected == 0 {
-		// The PK disappeared between the scan and the update. Report it as a
-		// row error so the next run retries instead of silently skipping it.
-		return apperrors.NewInternalf("%s.%s row %s vanished before re-encryption", table, column, pkFingerprint(pk))
+		// The row was deleted or changed after the scan. Report it as a row
+		// error so the next run retries instead of overwriting a concurrent write.
+		return apperrors.NewInternalf("%s.%s row %s changed or vanished before re-encryption", table, column, pkFingerprint(pk))
 	}
 	return nil
 }
@@ -549,15 +641,18 @@ func (j *ReencryptJob) loadTargetCursor(target rotationTarget) string {
 	return j.checkpoint.Load(target.table + "." + target.column)
 }
 
-func (j *ReencryptJob) saveCursor(col EncryptedColumn, cursor string) {
-	j.saveTargetCursor(rotationTarget{table: col.Table, column: col.Column}, cursor)
+func (j *ReencryptJob) saveCursor(col EncryptedColumn, cursor string) error {
+	return j.saveTargetCursor(rotationTarget{table: col.Table, column: col.Column}, cursor)
 }
 
-func (j *ReencryptJob) saveTargetCursor(target rotationTarget, cursor string) {
+func (j *ReencryptJob) saveTargetCursor(target rotationTarget, cursor string) error {
 	if j.checkpoint == nil {
-		return
+		return nil
 	}
-	_ = j.checkpoint.Save(target.table+"."+target.column, cursor)
+	if err := j.checkpoint.Save(target.table+"."+target.column, cursor); err != nil {
+		return apperrors.WrapInternal(err, "save re-encryption checkpoint")
+	}
+	return nil
 }
 
 // Stats returns a snapshot of the current job statistics.
@@ -567,17 +662,67 @@ func (j *ReencryptJob) Stats() ReencryptStats {
 	return j.stats
 }
 
-// CheckpointStore persists re-encryption progress to a file so a job can be
-// resumed after interruption. It stores a map of "table.column" -> last
-// processed PK cursor.
-type CheckpointStore struct {
-	path string
-	mu   sync.Mutex
+type targetCheckpointState struct {
+	Cursor    string   `json:"cursor"`
+	Pending   []string `json:"pending,omitempty"`
+	RetryNext bool     `json:"retry_next,omitempty"`
 }
 
-// NewCheckpointStore creates a checkpoint store at the given file path.
+func (j *ReencryptJob) loadTargetState(target rotationTarget) targetCheckpointState {
+	value := j.loadTargetCursor(target)
+	if !strings.HasPrefix(value, "state=") {
+		return targetCheckpointState{Cursor: value}
+	}
+	data, err := base64.RawURLEncoding.DecodeString(strings.TrimPrefix(value, "state="))
+	if err != nil {
+		return targetCheckpointState{}
+	}
+	var state targetCheckpointState
+	if err := json.Unmarshal(data, &state); err != nil {
+		return targetCheckpointState{}
+	}
+	return state
+}
+
+func (j *ReencryptJob) saveTargetState(target rotationTarget, state targetCheckpointState) error {
+	if j.checkpoint == nil {
+		return nil
+	}
+	value := state.Cursor
+	if len(state.Pending) > 0 || state.RetryNext {
+		data, err := json.Marshal(state)
+		if err != nil {
+			return apperrors.WrapInternal(err, "encode re-encryption checkpoint")
+		}
+		value = "state=" + base64.RawURLEncoding.EncodeToString(data)
+	}
+	if err := j.checkpoint.Save(target.table+"."+target.column, value); err != nil {
+		return apperrors.WrapInternal(err, "save re-encryption checkpoint")
+	}
+	return nil
+}
+
+// CheckpointStore persists re-encryption progress to a file so a job can be
+// resumed after interruption. Version 3 binds cursors to one exact rotation;
+// legacy or mismatched files are ignored and safely rebuilt from the start.
+type CheckpointStore struct {
+	path     string
+	rotation string
+	mu       sync.Mutex
+}
+
+const checkpointFormat = "reencrypt-checkpoint-v3"
+
+// NewCheckpointStore creates an unbound checkpoint store for tests and callers
+// that do not perform key rotation.
 func NewCheckpointStore(path string) *CheckpointStore {
-	return &CheckpointStore{path: path}
+	return NewCheckpointStoreForRotation(path, "")
+}
+
+// NewCheckpointStoreForRotation creates a checkpoint store that only accepts
+// cursors written with the supplied non-secret rotation identity.
+func NewCheckpointStoreForRotation(path, rotation string) *CheckpointStore {
+	return &CheckpointStore{path: path, rotation: rotation}
 }
 
 // Load returns the saved cursor for the given key, or "" if none.
@@ -585,17 +730,11 @@ func (s *CheckpointStore) Load(key string) string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	data, err := os.ReadFile(s.path)
-	if err != nil {
+	cursors, ok := s.readCursors()
+	if !ok {
 		return ""
 	}
-	for _, line := range strings.Split(string(data), "\n") {
-		parts := strings.SplitN(line, "=", 2)
-		if len(parts) == 2 && parts[0] == key {
-			return parts[1]
-		}
-	}
-	return ""
+	return cursors[key]
 }
 
 // Save persists the cursor for the given key.
@@ -603,22 +742,52 @@ func (s *CheckpointStore) Save(key, cursor string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	cursors := map[string]string{}
-	if data, err := os.ReadFile(s.path); err == nil {
-		for _, line := range strings.Split(string(data), "\n") {
-			parts := strings.SplitN(line, "=", 2)
-			if len(parts) == 2 && parts[0] != "" {
-				cursors[parts[0]] = parts[1]
-			}
-		}
+	cursors, ok := s.readCursors()
+	if !ok {
+		cursors = map[string]string{}
 	}
 	cursors[key] = cursor
 
-	lines := make([]string, 0, len(cursors))
-	for k, v := range cursors {
-		lines = append(lines, k+"="+v)
+	lines := []string{checkpointFormat}
+	if s.rotation != "" {
+		lines = append(lines, "rotation="+s.rotation)
 	}
-	return os.WriteFile(s.path, []byte(strings.Join(lines, "\n")), 0o600)
+	keys := make([]string, 0, len(cursors))
+	for key := range cursors {
+		keys = append(keys, key)
+	}
+	sort.Strings(keys)
+	for _, key := range keys {
+		lines = append(lines, key+"="+cursors[key])
+	}
+	return os.WriteFile(s.path, []byte(strings.Join(lines, "\n")+"\n"), 0o600)
+}
+
+func (s *CheckpointStore) readCursors() (map[string]string, bool) {
+	data, err := os.ReadFile(s.path)
+	if err != nil {
+		return nil, false
+	}
+	lines := strings.Split(strings.TrimSpace(string(data)), "\n")
+	if len(lines) == 0 || lines[0] != checkpointFormat {
+		return nil, false
+	}
+	start := 1
+	if s.rotation != "" {
+		if len(lines) < 2 || lines[1] != "rotation="+s.rotation {
+			return nil, false
+		}
+		start = 2
+	}
+	cursors := map[string]string{}
+	for _, line := range lines[start:] {
+		parts := strings.SplitN(line, "=", 2)
+		if len(parts) != 2 || parts[0] == "" || parts[0] == "rotation" {
+			return nil, false
+		}
+		cursors[parts[0]] = parts[1]
+	}
+	return cursors, true
 }
 
 // Clear removes the checkpoint file. Call after a successful full run.

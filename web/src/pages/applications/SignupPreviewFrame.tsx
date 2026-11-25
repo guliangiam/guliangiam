@@ -3,7 +3,9 @@ import { ReloadOutlined } from "@ant-design/icons";
 import { useMemo } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import type { SignupItem } from "@/shared/api/iam/application";
+import type { SigninItemConfig } from "@/shared/lib/auth-signin-items";
 import { SignupFormItems } from "@/pages/auth/SignupFormItems";
+import { BrandLogoHeader } from "@/pages/auth/BrandLogoHeader";
 import { LoginShellLayout } from "@/pages/auth/LoginShellLayout";
 import {
   getFormPositionStyles,
@@ -26,6 +28,9 @@ type SignupPreviewFrameProps = {
   signupHtml?: string;
   applicationName?: string;
   applicationDescription?: string;
+  /** 品牌 Logo：与真实注册页同一个 Logo 分支，登录项里的 Logo 配置同时管两页。 */
+  logoUrl?: string;
+  signinItems?: SigninItemConfig[];
   /** 外层固定断点（与登录预览帧一致）：desktop/mobile 互斥生效两套 CSS。 */
   compactBreakpoint?: PreviewBreakpoint;
 };
@@ -51,6 +56,8 @@ export function SignupPreviewFrame({
   signupHtml,
   applicationName,
   applicationDescription,
+  logoUrl,
+  signinItems,
   compactBreakpoint = "desktop",
 }: SignupPreviewFrameProps) {
   const { t } = useTranslation("auth");
@@ -75,7 +82,9 @@ export function SignupPreviewFrame({
     <div
       data-testid="preview-signup-frame"
       style={{
-        height: 560,
+        // 填满帧容器：行内预览与全屏预览共用同一高度来源，不再各自写死 560。
+        flex: "1 1 auto",
+        minHeight: 0,
         width: isMobile ? "min(375px, 100%)" : "100%",
         margin: isMobile ? "0 auto" : undefined,
         overflow: "hidden",
@@ -98,9 +107,15 @@ export function SignupPreviewFrame({
         outerBackground={outerBackground}
         formPositionStyles={getFormPositionStyles(formOffset)}
         isSplitLayout={isSplitLayout}
-        contentMinHeight={560}
+        contentMinHeight="100%"
         previewBreakpoint={compactBreakpoint}
       >
+        {/* 品牌头与真实 SignupPage 同一组件：登录项里的 Logo 配置管两页。 */}
+        <BrandLogoHeader
+          logoAlt={applicationName ?? "Application"}
+          logoUrl={logoUrl}
+          signinItems={signinItems}
+        />
         {/* 标题/副标题结构对齐真实 SignupPage（gl-auth-form__title / __subtitle） */}
         <div>
           <h1 className="gl-auth-form__title">{t("auth:createAccount")}</h1>

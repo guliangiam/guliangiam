@@ -412,6 +412,7 @@ func reencryptTargetsFor(ctx context.Context, sqlDB *sql.DB, encryptor *crypto.F
 	job.SetMaxFailures(opts.MaxFailures)
 	start := time.Now()
 	var total crypto.ReencryptStats
+	total.Completed = true
 	code := 0
 	for _, column := range columns {
 		stats, err := job.RunFor(ctx, []crypto.EncryptedColumn{column})
@@ -440,7 +441,7 @@ func reencryptTargetsFor(ctx context.Context, sqlDB *sql.DB, encryptor *crypto.F
 		}
 	}
 	total.Duration = time.Since(start)
-	total.Completed = ctx.Err() == nil
+	total.Completed = total.Completed && ctx.Err() == nil
 	shown, queueTruncated := printFailureQueue(total.Failures, total.FailuresTruncated, opts.MaxFailures)
 	fmt.Printf("summary: scanned=%d updated=%d skipped=%d errors=%d failures_shown=%d duration=%s completed=%t truncated=%t\n",
 		total.Scanned, total.Updated, total.Skipped, total.Errors, shown, total.Duration.Round(time.Millisecond), total.Completed, queueTruncated)
@@ -462,6 +463,7 @@ func accumulateStats(total, stats crypto.ReencryptStats) crypto.ReencryptStats {
 	total.Errors += stats.Errors
 	total.Failures = append(total.Failures, stats.Failures...)
 	total.FailuresTruncated = total.FailuresTruncated || stats.FailuresTruncated
+	total.Completed = total.Completed && stats.Completed
 	return total
 }
 

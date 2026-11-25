@@ -5,14 +5,14 @@ import { useTranslation } from "react-i18next";
 import { App, Form } from "antd";
 import { signup, type SignupPayload } from "@/shared/api/iam/auth-signup";
 import { verifyInvitation } from "@/shared/api/iam/invitation";
-import { resolveApplication } from "@/shared/api/iam/application";
+import { resolveEntryApplication } from "@/shared/api/iam/application";
 import { sendVerificationCode } from "@/shared/lib/auth-verification-shim";
 import {
   applyServerFieldErrors,
   serverErrorMessage,
   serverFieldLeaf,
 } from "@/shared/lib/server-error";
-import { getDefaultSignupItems } from "@/shared/lib/signup-field-config";
+import { getSignupItems } from "@/shared/lib/signup-field-config";
 import {
   DEFAULT_APPLICATION_NAME,
   getFormPositionStyles,
@@ -20,6 +20,7 @@ import {
   getOuterBackground,
 } from "@/shared/lib/auth-signin-items";
 import { useCaptchaChallenge } from "@/shared/hooks/useCaptchaChallenge";
+import { useBrandedDocument } from "@/shared/hooks/useBrandedDocument";
 import { usePublishDiscoveredOrg } from "@/features/theme/discovered-org-store";
 
 export { getDefaultSignupItems, getFieldConfig } from "@/shared/lib/signup-field-config";
@@ -82,24 +83,36 @@ export function useSignupPageController() {
   // 应用不存在时 resolveApplication 返回 null，页面回退平台默认样式与注册项。
   const { data: application } = useQuery({
     queryKey: ["signup-application", organizationSlug, signupAppId],
-    queryFn: () => resolveApplication(organizationSlug, signupAppId || DEFAULT_APPLICATION_NAME),
+    queryFn: () =>
+      resolveEntryApplication({
+        pathSegment: organizationSlug,
+        applicationName: signupAppId || DEFAULT_APPLICATION_NAME,
+        // 只有 `/signup/{段}` 的路径段才可能是应用 slug；?organization= 回落是组织段形态。
+        allowApplicationSlugEntry: Boolean(organizationName) && !searchParams.get("organization"),
+      }),
     retry: false,
     staleTime: 30_000,
   });
 
+  // `/signup/{应用slug}` 解析出的组织才是注册归属组织：发码、验证码与提交都要用它。
+  const entryOrganizationSlug = application?.organizationSlug || organizationSlug;
+
   // 人机验证：由组织启用的验证码供应商裁决（captcha-status.required），
   // 注册提交携带 token/captchaId 供后端 EnforceCaptcha 校验。
-  const captcha = useCaptchaChallenge(organizationSlug);
+  const captcha = useCaptchaChallenge(entryOrganizationSlug);
 
   // 组织主题匿名跟随：注册页与登录页同一链路（公开投影 theme）。
-  usePublishDiscoveredOrg(organizationSlug);
+  usePublishDiscoveredOrg(entryOrganizationSlug);
 
-  const signupItems = useMemo(() => {
-    if (application?.signupItems && application.signupItems.length > 0) {
-      return application.signupItems.filter((item) => item.visible !== false);
-    }
-    return getDefaultSignupItems();
-  }, [application]);
+  // 品牌同步：标签页图标/标题/自定义页头按应用写入，与登录页同一个 hook。
+  useBrandedDocument(application);
+
+  // 与预览帧同一个取值函数（signup-field-config#getSignupItems）：管理员配置即权威，
+  // 空配置才回退默认项，避免出现「预览多字段/少字段」的确定性偏差。
+  const signupItems = useMemo(
+    () => getSignupItems({ signupItems: application?.signupItems }),
+    [application],
+  );
 
   // 与登录页同一套壳呈现规则（auth-signin-items 共享 helper），保证应用界面
   // 定制在登录/注册两页无缝一致。signupHtml 是注册页的整页覆盖入口。
@@ -172,7 +185,7 @@ export function useSignupPageController() {
     if (!dest) return;
     try {
       await sendVerificationCode({
-        organizationId: organizationSlug,
+        organizationId: entryOrganizationSlug,
         applicationId: application?.id,
         dest,
         type: email ? "email" : "phone",
@@ -189,7 +202,7 @@ export function useSignupPageController() {
       void captcha.reload();
       message.error(serverErrorMessage(error, t, "auth:sendCodeFailed"));
     }
-  }, [application, captcha, captchaRequired, form, message, organizationSlug, t]);
+  }, [application, captcha, captchaRequired, entryOrganizationSlug, form, message, t]);
 
   const onFinish = (values: Record<string, string>) => {
     if (invitationChecking || invitationInvalid) return;
@@ -198,12 +211,12 @@ export function useSignupPageController() {
       return;
     }
     signupMutation.mutate({
-      organizationSlug,
+      organizationSlug: entryOrganizationSlug,
       username: values.username,
       password: values.password,
       email: values.email,
       phone: values.phone,
-      signupAppId,
+      signupAppId: application?.slug || signupAppId,
       verificationCode: values.verificationCode,
       invitationCode: invitationCode || undefined,
       captchaToken: captchaRequired ? captcha.token : undefined,
@@ -252,7 +265,7 @@ export function useSignupPageController() {
     passwordStrength,
     strengthLabel,
     // derived
-    organizationSlug,
+    organizationSlug: entryOrganizationSlug,
     signupAppId,
     isOAuthFlow,
     application,

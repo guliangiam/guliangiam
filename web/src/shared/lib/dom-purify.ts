@@ -52,6 +52,66 @@ export function sanitizeHtml(dirty: string): string {
   return DOMPurify.sanitize(dirty, purifyConfig) as string;
 }
 
+/**
+ * 「自定义页头」净化：只放行文档级标签，且只接受外部样式表这一种 link 语义。
+ *
+ * 这段内容会被插进真实 `document.head`，比正文注入面更高：正文白名单里的
+ * `div`/`img`/`a` 在这里毫无意义却扩大可执行面，而 `script`、`style`、
+ * `rel=import` 之类都是直接的脚本入口。
+ *
+ * 这里不走 DOMPurify 而是自己做「标签 + 属性 + 取值」三重白名单：DOMPurify 在
+ * body 上下文解析，会把片段开头的 `<meta>`/`<link>` 当作文档元数据提升出待净化
+ * 子树，合法页头会被静默丢弃。改用 `<template>` 解析（模板内容是 inert 文档，
+ * 脚本不执行、外链不加载），再逐个重建元素，未登记标签与属性一律不带出。
+ */
+const HEAD_META_ATTRS = ["name", "content", "property", "charset", "http-equiv"];
+const HEAD_LINK_ATTRS = ["rel", "href", "media", "crossorigin", "title", "type"];
+
+const HEAD_LINK_REL = new Set(["stylesheet", "preload", "modulepreload"]);
+
+/** meta 的 http-equiv 里只有这两项是无害声明，其余（CSP/refresh）留给平台。 */
+const HEAD_META_HTTP_EQUIV = new Set(["content-type", "x-ua-compatible"]);
+
+/** 页头链接只允许取外部资源：data: 可塞 SVG/脚本，相对路径在匿名页无意义。 */
+const HEAD_SAFE_URI = /^(?:https?:\/\/|\/\/)[^\s]+$/i;
+
+/** 属性值里的 C0 控制字符能截断序列化后的解析（如 NUL 换名），一律视为非法取值。 */
+function hasControlCharacter(value: string): boolean {
+  for (const char of value) {
+    const code = char.codePointAt(0) ?? 0;
+    if (code < 0x20) return true;
+  }
+  return false;
+}
+
+export function sanitizeHeadHtml(dirty: string): string {
+  if (!dirty) return "";
+  const holder = document.createElement("template");
+  holder.innerHTML = dirty;
+  const box = document.createElement("div");
+  for (const node of Array.from(holder.content.children)) {
+    const tag = node.tagName;
+    if (tag === "LINK") {
+      if (!HEAD_LINK_REL.has((node.getAttribute("rel") ?? "").toLowerCase())) continue;
+      if (!HEAD_SAFE_URI.test(node.getAttribute("href") ?? "")) continue;
+    } else if (tag === "META") {
+      const equiv = node.getAttribute("http-equiv");
+      if (equiv && !HEAD_META_HTTP_EQUIV.has(equiv.toLowerCase())) continue;
+    } else {
+      continue;
+    }
+
+    const clone = document.createElement(tag.toLowerCase());
+    for (const name of tag === "LINK" ? HEAD_LINK_ATTRS : HEAD_META_ATTRS) {
+      const value = node.getAttribute(name);
+      // 控制字符能截断后续解析（如 NUL 换名属性），直接丢弃该属性。
+      if (value && !hasControlCharacter(value)) clone.setAttribute(name, value);
+    }
+    box.appendChild(clone);
+  }
+  return box.innerHTML;
+}
+
 // ---------------------------------------------------------------------------
 // CSS sanitisation
 // ---------------------------------------------------------------------------

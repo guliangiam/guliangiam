@@ -45,6 +45,14 @@ MULTIPART_FILE_ONLY_OPERATIONS = {"RecognizeUserIdentityDocument"}
 # These publish the manager's JWK/JWKS types verbatim; a generic "object" would
 # hide the algorithm family (kty/alg/crv) an RP has to dispatch on.
 JWKS_OPERATIONS = {"GetJWKS", "GetJWKSByApplication", "GetGMJWKS"}
+# Discovery GET endpoints whose query parameters are read straight from the URL
+# instead of a request struct, so the accessor scan cannot derive them.
+# (name, required) pairs; the handler still rejects anything else.
+EXPLICIT_QUERY_PARAMS = {
+    # ownerSlug is optional: omitting it selects application-slug-only lookup,
+    # which is what `/login/{applicationSlug}` relies on.
+    "ResolveApplication": [("appSlug", True), ("ownerSlug", False)],
+}
 
 # Header and redirect descriptions stay here (they are presentation, not
 # contract); the names themselves come from route.Definition.ResponseHeaders.
@@ -859,10 +867,12 @@ def generate_openapi(defs):
             # parameter the server ignores (`query_param_index`).
             is_list = is_list_endpoint(op["operationId"], pattern)
             query_params, bool_params = query_param_index().get(pattern, (set(), set()))
+            params_emitted = False
             if is_list and method == "get":
                 names = sorted(query_params, key=lambda n: (query_component_for(pattern, n) is None, n))
                 if names and not has_params:
                     lines.append("      parameters:")
+                    params_emitted = True
                 for name in names:
                     component = query_component_for(pattern, name)
                     if component is not None:
@@ -873,6 +883,17 @@ def generate_openapi(defs):
                     lines.append("          required: false")
                     lines.append("          schema:")
                     lines.append("            type: boolean" if name in bool_params else "            type: string")
+
+            if method == "get" and not has_params and not params_emitted:
+                explicit = EXPLICIT_QUERY_PARAMS.get(op["operationId"])
+                if explicit:
+                    lines.append("      parameters:")
+                    for name, required in explicit:
+                        lines.append(f"        - name: {name}")
+                        lines.append("          in: query")
+                        lines.append("          required: " + ("true" if required else "false"))
+                        lines.append("          schema:")
+                        lines.append("            type: string")
 
             # Request body for POST/PUT/PATCH
             if method in ("post", "put", "patch"):
@@ -2430,6 +2451,8 @@ def generate_component_schemas():
           type: string
         organizationId:
           type: string
+        organizationSlug:
+          type: string
         slug:
           type: string
         name:
@@ -2459,6 +2482,8 @@ def generate_component_schemas():
         signupUrl:
           type: string
         forgetUrl:
+          type: string
+        affiliationUrl:
           type: string
         termsOfUse:
           type: string

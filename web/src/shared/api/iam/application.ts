@@ -252,6 +252,8 @@ export type ApplicationDetail = {
 export type ApplicationPublicDetail = {
   id: string;
   organizationId: string;
+  /** 所属组织 slug：`/login/{应用slug}` 这类只写应用段的入口靠它回填组织。 */
+  organizationSlug: string;
   slug: string;
   name: string;
   displayName: string;
@@ -579,6 +581,8 @@ export const applicationDetailSchema = applicationListItemSchema.extend({
 const applicationPublicDetailSchema = z.object({
   id: z.string(),
   organizationId: z.string().default(""),
+  // 只凭应用 slug 解析入口（`/login/{应用slug}`）时，组织段靠它回填。
+  organizationSlug: z.string().default(""),
   slug: z.string(),
   name: z.string(),
   displayName: z.string().default(""),
@@ -594,6 +598,8 @@ const applicationPublicDetailSchema = z.object({
   forcedRedirectOrigin: z.string().default(""),
   signupUrl: z.string().default(""),
   forgetUrl: z.string().default(""),
+  // 断链修复：prompt 页读 affiliationUrl，投影与镜像 schema 缺一即恒为空。
+  affiliationUrl: z.string().default(""),
   termsOfUse: z.string().default(""),
   privacyPolicy: z.string().default(""),
   orgChoiceMode: z.string().default(""),
@@ -970,8 +976,39 @@ export async function resolveApplication(
   }
 }
 
-/** Get the current provider bindings for an application. */
-export async function getApplicationProviderBindings(
+/** Resolve an entry by application slug alone（ownerSlug 省略 → 后端跨组织反查）。
+ * 歧义（多个组织同名）与未命中都返回 null，由调用方回退默认样式。 */
+export async function resolveApplicationBySlugOnly(
+  appSlug: string,
+): Promise<ApplicationPublicDetail | null> {
+  const query = new URLSearchParams({ appSlug });
+  try {
+    const response = await requestDocumentJson(`${APPLICATIONS_RESOLVE}?${query.toString()}`);
+    return applicationPublicDetailSchema.parse(response);
+  } catch (error) {
+    captureError(error, { appSlug });
+    return null;
+  }
+}
+
+/**
+ * 访问入口解析：先按 `/signup/{组织slug}` 形态查组织的默认应用，未命中且路径段是
+ * 路由段（不是 localStorage 回落）时按应用 slug 反查，支撑 `/signup/{应用slug}`。
+ */
+export async function resolveEntryApplication(values: {
+  pathSegment: string;
+  applicationName: string;
+  allowApplicationSlugEntry: boolean;
+}): Promise<ApplicationPublicDetail | null> {
+  const byOrganization = await resolveApplication(values.pathSegment, values.applicationName);
+  if (byOrganization || !values.allowApplicationSlugEntry) {
+    return byOrganization;
+  }
+
+  return resolveApplicationBySlugOnly(values.pathSegment);
+}
+
+/** Get the current provider bindings for an application. */ export async function getApplicationProviderBindings(
   id: string,
   organizationId?: string,
 ): Promise<string[]> {

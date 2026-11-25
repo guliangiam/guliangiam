@@ -26,15 +26,15 @@ import (
 	orghandler "github.com/guliangiam/guliangiam/internal/transport/http/api/v1/organizations"
 )
 
-func TestParseTenantFromBodyPreservesLargeBodyWhenScanTruncated(t *testing.T) {
+func TestParseTenantFromBodyPreservesLargeBody(t *testing.T) {
 	tenantID := uuid.NewString()
-	payload := `{"tenantId":"` + tenantID + `","padding":"` + strings.Repeat("x", 1<<17) + `"}`
+	payload := `{"padding":"` + strings.Repeat("x", 1<<17) + `","tenantId":"` + tenantID + `"}`
 	r := &http.Request{Body: io.NopCloser(strings.NewReader(payload))}
 
-	// 64KB 扫描前缀不是完整 JSON，保持既有“无法从本请求解析租户”的结果；
-	// 关键是后续 handler 仍能读到完整原始 Body，而不是被截断的前缀。
-	if tenantStringFromBody(r) != "" {
-		t.Fatal("truncated JSON prefix must not be treated as a complete document")
+	values, err := tenantStringsFromBody(r)
+	require.NoError(t, err)
+	if len(values) != 1 || values[0] != tenantID {
+		t.Fatalf("tenant values = %v, want [%s]", values, tenantID)
 	}
 
 	restored, err := io.ReadAll(r.Body)
@@ -51,8 +51,10 @@ func TestParseTenantFromBodyPreservesSmallBody(t *testing.T) {
 	payload := `{"organizationId":"` + tenantID + `"}`
 	r := &http.Request{Body: io.NopCloser(strings.NewReader(payload))}
 
-	if tenantStringFromBody(r) != tenantID {
-		t.Fatal("expected tenant to be resolved")
+	values, err := tenantStringsFromBody(r)
+	require.NoError(t, err)
+	if len(values) != 1 || values[0] != tenantID {
+		t.Fatalf("tenant values = %v, want [%s]", values, tenantID)
 	}
 	restored, err := io.ReadAll(r.Body)
 	if err != nil {
@@ -61,6 +63,290 @@ func TestParseTenantFromBodyPreservesSmallBody(t *testing.T) {
 	if string(restored) != payload {
 		t.Fatalf("restored = %q, want %q", restored, payload)
 	}
+}
+
+func TestTenantResolutionMiddleware_RejectsConflictingTargetSources(t *testing.T) {
+	first := uuid.NewString()
+	second := uuid.NewString()
+	for _, tt := range []struct {
+		name   string
+		method string
+		target string
+		body   string
+		header string
+	}{
+		{
+			name:   "path and query",
+			method: http.MethodGet,
+			target: "/api/v1/organizations/" + first + "/domains?organizationId=" + second,
+		},
+		{
+			name:   "query and header",
+			method: http.MethodGet,
+			target: "/api/v1/users?targetOrganizationId=" + first,
+			header: second,
+		},
+		{
+			name:   "query and body",
+			method: http.MethodPost,
+			target: "/api/v1/entries?tenantId=" + first,
+			body:   `{"organizationId":"` + second + `"}`,
+		},
+		{
+			name:   "header and body",
+			method: http.MethodPost,
+			target: "/api/v1/entries",
+			body:   `{"organizationId":"` + second + `"}`,
+			header: first,
+		},
+		{
+			name:   "body keys",
+			method: http.MethodPost,
+			target: "/api/v1/entries",
+			body:   `{"tenantId":"` + first + `","organizationId":"` + second + `"}`,
+		},
+		{
+			name:   "repeated query values",
+			method: http.MethodGet,
+			target: "/api/v1/users?organizationId=" + first + "&organizationId=" + second,
+		},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			called := false
+			router := chi.NewRouter()
+			protected := router.Group(nil)
+			protected.Use(TenantResolutionMiddleware())
+			protected.Get("/api/v1/organizations/{orgId}/domains", func(http.ResponseWriter, *http.Request) { called = true })
+			protected.Get("/api/v1/users", func(http.ResponseWriter, *http.Request) { called = true })
+			protected.Post("/api/v1/entries", func(http.ResponseWriter, *http.Request) { called = true })
+
+			req := sessionRequest(tt.method, tt.target, tt.body, "platform_admin")
+			if tt.header != "" {
+				req.Header.Set("X-Target-Organization-Id", tt.header)
+			}
+			rec := httptest.NewRecorder()
+			router.ServeHTTP(rec, req)
+
+			require.Equal(t, http.StatusBadRequest, rec.Code, rec.Body.String())
+			require.False(t, called, "conflicting targets must not reach the business handler")
+			var body struct {
+				Error struct {
+					Code string `json:"code"`
+				} `json:"error"`
+			}
+			require.NoError(t, json.NewDecoder(rec.Body).Decode(&body))
+			require.Equal(t, "invalid_argument", body.Error.Code)
+		})
+	}
+}
+
+func TestTenantResolutionMiddleware_RejectsRepeatedConflictingHeaders(t *testing.T) {
+	first := uuid.NewString()
+	second := uuid.NewString()
+	called := false
+	handler := TenantResolutionMiddleware()(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+		called = true
+	}))
+	req := sessionRequest(http.MethodGet, "/api/v1/users", "", "platform_admin")
+	req.Header.Add("X-Target-Organization-Id", first)
+	req.Header.Add("X-Target-Organization-Id", second)
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+
+	require.Equal(t, http.StatusBadRequest, rec.Code, rec.Body.String())
+	require.False(t, called)
+}
+
+func TestTenantResolutionMiddleware_RejectsConflictingBodyTargetDecoding(t *testing.T) {
+	first := uuid.NewString()
+	second := uuid.NewString()
+	largeBody := `{"padding":"` + strings.Repeat("x", 1<<17) + `","organizationId":"` + second + `"}`
+	for _, tt := range []struct {
+		name        string
+		body        string
+		contentType string
+	}{
+		{name: "missing content type", body: `{"organizationId":"` + second + `"}`},
+		{name: "case insensitive media type", body: `{"organizationId":"` + second + `"}`, contentType: "Application/JSON"},
+		{name: "target after 64 KiB", body: largeBody, contentType: "application/json"},
+		{name: "duplicate key followed by null", body: `{"organizationId":"` + second + `","organizationId":null}`, contentType: "application/json"},
+		{name: "case insensitive field name", body: `{"OrganizationId":"` + second + `"}`, contentType: "application/json"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			called := false
+			handler := TenantResolutionMiddleware()(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+				called = true
+			}))
+			req := sessionRequest(http.MethodPost, "/api/v1/users?organizationId="+first, tt.body, "platform_admin")
+			if tt.contentType == "" {
+				req.Header.Del("Content-Type")
+			} else {
+				req.Header.Set("Content-Type", tt.contentType)
+			}
+			rec := httptest.NewRecorder()
+			handler.ServeHTTP(rec, req)
+
+			require.Equal(t, http.StatusBadRequest, rec.Code, rec.Body.String())
+			require.False(t, called)
+			var body struct {
+				Error struct {
+					Code string `json:"code"`
+				} `json:"error"`
+			}
+			require.NoError(t, json.NewDecoder(rec.Body).Decode(&body))
+			require.Equal(t, "invalid_argument", body.Error.Code)
+		})
+	}
+}
+
+func TestTenantResolutionMiddleware_ReportsBodyLimitDuringTenantScan(t *testing.T) {
+	called := false
+	handler := TenantResolutionMiddleware()(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+		called = true
+	}))
+	req := sessionRequest(http.MethodPost, "/api/v1/users", `{"organizationId":"`+uuid.NewString()+`","padding":"`+strings.Repeat("x", 1024)+`"}`, "platform_admin")
+	req.Body = http.MaxBytesReader(httptest.NewRecorder(), req.Body, 256)
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+
+	require.Equal(t, http.StatusRequestEntityTooLarge, rec.Code, rec.Body.String())
+	require.False(t, called)
+	var body struct {
+		Error struct {
+			Code string `json:"code"`
+		} `json:"error"`
+	}
+	require.NoError(t, json.NewDecoder(rec.Body).Decode(&body))
+	require.Equal(t, "request_entity_too_large", body.Error.Code)
+}
+
+func TestTenantResolutionMiddleware_BoundsSlugResolutionBeforeAuthorization(t *testing.T) {
+	first := uuid.NewString()
+	second := uuid.NewString()
+	for _, tt := range []struct {
+		name   string
+		values []string
+	}{
+		{
+			name:   "UUID conflict stops before slug lookup",
+			values: []string{"organizationId=" + first, "organizationId=" + second, "organizationId=globex"},
+		},
+		{
+			name: "too many distinct targets are rejected",
+			values: func() []string {
+				values := []string{"organizationId=" + first}
+				for i := 0; i < 9; i++ {
+					values = append(values, "organizationId=slug-"+string(rune('a'+i)))
+				}
+				return values
+			}(),
+		},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			resolver := &fakeSlugResolver{ids: map[string]uuid.UUID{"globex": uuid.MustParse(first)}}
+			handler := TenantResolutionMiddlewareWithResolver(resolver.Resolve)(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				w.WriteHeader(http.StatusOK)
+			}))
+			rec := httptest.NewRecorder()
+			handler.ServeHTTP(rec, sessionRequest(http.MethodGet, "/api/v1/users?"+strings.Join(tt.values, "&"), "", "platform_admin"))
+
+			require.Equal(t, http.StatusBadRequest, rec.Code, rec.Body.String())
+			require.Empty(t, resolver.calls)
+		})
+	}
+}
+
+func TestTenantResolutionMiddleware_NormalizesSingleNonCanonicalUUID(t *testing.T) {
+	own := uuid.New()
+	var hasTarget bool
+	handler := TenantResolutionMiddleware()(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		_, hasTarget = TargetTenantFromContext(r.Context())
+	}))
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, sessionRequestWithOrg(
+		http.MethodGet,
+		"/api/v1/users?organizationId="+strings.ReplaceAll(own.String(), "-", ""),
+		"",
+		"platform_admin",
+		own.String(),
+		"acme",
+	))
+
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	require.False(t, hasTarget)
+}
+
+func TestTenantResolutionMiddleware_AllowsEquivalentTargetSources(t *testing.T) {
+	foreign := uuid.NewString()
+	payload := `{"targetOrg":"` + foreign + `"}`
+	resolver := &fakeSlugResolver{}
+	middleware := TenantResolutionMiddlewareWithResolver(resolver.Resolve)
+	var got uuid.UUID
+	var restoredBody string
+
+	router := chi.NewRouter()
+	protected := router.Group(nil)
+	protected.Use(middleware)
+	protected.Post("/api/v1/organizations/{orgId}/domains", func(_ http.ResponseWriter, r *http.Request) {
+		got, _ = TargetTenantFromContext(r.Context())
+		body, err := io.ReadAll(r.Body)
+		require.NoError(t, err)
+		restoredBody = string(body)
+	})
+
+	req := sessionRequest(http.MethodPost,
+		"/api/v1/organizations/"+foreign+"/domains?tenantId="+foreign,
+		payload,
+		"platform_admin",
+	)
+	req.Header.Set("X-Target-Organization-Id", foreign)
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	require.Equal(t, foreign, got.String())
+	require.Equal(t, payload, restoredBody)
+	require.Empty(t, resolver.calls)
+}
+
+func TestTenantResolutionMiddleware_AllowsEquivalentUUIDAndSlug(t *testing.T) {
+	foreign := uuid.New()
+	resolver := &fakeSlugResolver{ids: map[string]uuid.UUID{"globex": foreign}}
+	var got uuid.UUID
+	handler := TenantResolutionMiddlewareWithResolver(resolver.Resolve)(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		got, _ = TargetTenantFromContext(r.Context())
+	}))
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, sessionRequest(
+		http.MethodGet,
+		"/api/v1/users?organizationId=globex&organizationId="+foreign.String(),
+		"",
+		"platform_admin",
+	))
+
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	require.Equal(t, foreign, got)
+	require.Equal(t, []string{"globex"}, resolver.calls)
+}
+
+func TestTenantResolutionMiddleware_AllowsEquivalentOwnSlugAndUUID(t *testing.T) {
+	own := uuid.NewString()
+	var hasTarget bool
+	handler := TenantResolutionMiddleware()(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		_, hasTarget = TargetTenantFromContext(r.Context())
+	}))
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, sessionRequestWithOrg(
+		http.MethodGet,
+		"/api/v1/users?organizationId=acme&organizationId="+own,
+		"",
+		"platform_admin",
+		own,
+		"acme",
+	))
+
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	require.False(t, hasTarget)
 }
 
 func sessionRequest(method, target, body, principal string) *http.Request {

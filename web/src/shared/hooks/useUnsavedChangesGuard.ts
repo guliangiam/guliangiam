@@ -9,7 +9,7 @@ type UseUnsavedChangesGuardOptions = {
    * 导航时同步读取的放行开关。保存请求进行中（含成功回调里的 navigate）时，
    * `enabled` 依赖的 setState 可能尚未提交，只有 ref 能在 navigate 当刻生效。
    */
-  bypassRef?: RefObject<boolean>;
+  bypassRef?: RefObject<boolean> | RefObject<boolean>[];
 };
 
 export function useUnsavedChangesGuard({
@@ -22,7 +22,8 @@ export function useUnsavedChangesGuard({
 
   const shouldBlock = useCallback<BlockerFunction>(
     ({ currentLocation, nextLocation }) => {
-      if (bypassRef?.current) return false;
+      const bypassRefs = Array.isArray(bypassRef) ? bypassRef : bypassRef ? [bypassRef] : [];
+      if (bypassRefs.some((ref) => ref.current)) return false;
       // 同一路径下只改变 query/hash（如详情页 `?tab=` 深链切换）并未离开
       // 当前页面，表单实例与草稿都还在，不应触发「未保存修改」拦截。
       return currentLocation.pathname !== nextLocation.pathname;

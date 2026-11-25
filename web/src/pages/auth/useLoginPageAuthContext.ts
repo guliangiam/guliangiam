@@ -1,6 +1,7 @@
 import { Form, type FormInstance } from "antd";
 import { type LoginMethodKey } from "@/shared/lib/auth-signin-items";
 import { usePublishDiscoveredOrg } from "@/features/theme/discovered-org-store";
+import { useBrandedDocument } from "@/shared/hooks/useBrandedDocument";
 import { useLoginPageAuthQueries } from "./useLoginPageAuthQueries";
 import { useLoginPageRouteContext } from "./useLoginPageRouteContext";
 
@@ -70,12 +71,18 @@ export function useLoginPageAuthContext(values: UseLoginPageAuthContextValues) {
     loginMethod,
     watchedOrganization,
     watchedApplication,
+    // 只有 `/login/{段}` 的路径段才是入口选择器；SAML/CAS 走各自的 owner 段。
+    entryPathSegment: organizationName,
     sessionAccount,
   });
 
   // 组织主题匿名跟随：优先解析出的应用所属组织，否则用页面呈现的组织上下文
   // （组织选择器/路由默认值，也是 resolve 查询的 ownerSlug）。
   usePublishDiscoveredOrg(queryContext.resolvedApplication?.organization || watchedOrganization);
+
+  // 品牌同步的另一半：匿名登录页不挂 AppShell，标签页图标/标题/自定义页头
+  // 只能在这里按解析出的应用写入。
+  useBrandedDocument(queryContext.resolvedApplication);
 
   return {
     ...queryContext,

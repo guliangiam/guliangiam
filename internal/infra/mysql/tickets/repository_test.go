@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"database/sql/driver"
+	"errors"
 	"regexp"
 	"testing"
 	"time"
@@ -61,7 +62,7 @@ func TestRepository_GetByID_Found(t *testing.T) {
 	r := NewRepository(db)
 	tk, err := r.GetByID(context.Background(), testTickID, testOrgID)
 	assert.NoError(t, err)
-	assert.NotNil(t, tk)
+	require.NotNil(t, tk)
 	assert.Equal(t, testTickID, tk.ID)
 	assert.Equal(t, "open", tk.Status)
 	assert.Equal(t, int64(1), tk.Revision)
@@ -187,9 +188,10 @@ func TestRepository_Update(t *testing.T) {
 	db, mock := newMockDB(t)
 	defer db.Close()
 
+	assert.Contains(t, queryUpdateTicket, "AND revision = ?")
 	mock.ExpectExec(regexp.QuoteMeta(queryUpdateTicket)).
 		WithArgs("Updated Ticket", "bug", "resolved", "P2", testAssignee,
-			"fixed", "", fixedNow, fixedNow, int64(2), testTickID, testOrgID).
+			"fixed", "", fixedNow, fixedNow, int64(2), testTickID, testOrgID, int64(1)).
 		WillReturnResult(sqlmock.NewResult(1, 1))
 
 	r := NewRepository(db)
@@ -216,8 +218,11 @@ func TestRepository_Update_NotFound(t *testing.T) {
 
 	mock.ExpectExec(regexp.QuoteMeta(queryUpdateTicket)).
 		WithArgs("Updated Ticket", "bug", "resolved", "P2", testAssignee,
-			"fixed", "", fixedNow, fixedNow, int64(2), testTickID, testOrgID).
+			"fixed", "", fixedNow, fixedNow, int64(2), testTickID, testOrgID, int64(1)).
 		WillReturnResult(sqlmock.NewResult(0, 0))
+	mock.ExpectQuery(regexp.QuoteMeta(queryGetByIDForUpdate)).
+		WithArgs(testTickID, testOrgID).
+		WillReturnRows(sqlmock.NewRows(ticketCols()))
 
 	r := NewRepository(db)
 	err := r.Update(context.Background(), &domain.Ticket{
@@ -235,6 +240,54 @@ func TestRepository_Update_NotFound(t *testing.T) {
 	})
 	require.Error(t, err)
 	assert.Equal(t, apperrors.CodeNotFound, apperrors.FromError(err).Code)
+	assert.NoError(t, mock.ExpectationsWereMet())
+}
+
+func TestRepository_Update_RevisionConflict(t *testing.T) {
+	db, mock := newMockDB(t)
+	defer db.Close()
+
+	mock.ExpectExec(regexp.QuoteMeta(queryUpdateTicket)).
+		WithArgs("Updated Ticket", "bug", "resolved", "P2", testAssignee,
+			"fixed", "", fixedNow, fixedNow, int64(2), testTickID, testOrgID, int64(1)).
+		WillReturnResult(sqlmock.NewResult(0, 0))
+	mock.ExpectQuery(regexp.QuoteMeta(queryGetByIDForUpdate)).
+		WithArgs(testTickID, testOrgID).
+		WillReturnRows(sqlmock.NewRows(ticketCols()).AddRow(newTicketRow()...))
+
+	r := NewRepository(db)
+	err := r.Update(context.Background(), &domain.Ticket{
+		ID:             testTickID,
+		OrganizationID: testOrgID,
+		DisplayName:    "Updated Ticket",
+		Type:           "bug",
+		Status:         "resolved",
+		Priority:       "P2",
+		Assignee:       testAssignee,
+		Description:    "fixed",
+		ResolvedAt:     &fixedNow,
+		UpdatedAt:      fixedNow,
+		Revision:       2,
+	})
+	require.Error(t, err)
+	assert.Equal(t, apperrors.CodeConflict, apperrors.FromError(err).Code)
+	assert.NoError(t, mock.ExpectationsWereMet())
+}
+
+func TestRepository_Update_DoesNotMaskLookupFailure(t *testing.T) {
+	db, mock := newMockDB(t)
+	defer db.Close()
+	lookupErr := errors.New("lookup failed")
+
+	mock.ExpectExec(regexp.QuoteMeta(queryUpdateTicket)).
+		WillReturnResult(sqlmock.NewResult(0, 0))
+	mock.ExpectQuery(regexp.QuoteMeta(queryGetByIDForUpdate)).
+		WithArgs(testTickID, testOrgID).
+		WillReturnError(lookupErr)
+
+	r := NewRepository(db)
+	err := r.Update(context.Background(), &domain.Ticket{ID: testTickID, OrganizationID: testOrgID, Revision: 2})
+	require.ErrorIs(t, err, lookupErr)
 	assert.NoError(t, mock.ExpectationsWereMet())
 }
 

@@ -90,6 +90,7 @@ func publicProjectionApplication(organizationID, clientID, slug, marker string) 
 		ForcedRedirectOrigin:    "https://" + marker + ".example.com",
 		SignupUrl:               "/signup/" + marker,
 		ForgetUrl:               "/forgot-password/" + marker,
+		AffiliationUrl:          "/affiliation/" + marker,
 		TermsOfUse:              marker + " terms of use",
 		PrivacyPolicy:           marker + " privacy policy",
 		OrgChoiceMode:           "search",
@@ -171,6 +172,7 @@ func assertPublicApplicationConsumptionFields(t *testing.T, body string) {
 	assert.ElementsMatch(t, []string{
 		"id",
 		"organizationId",
+		"organizationSlug",
 		"slug",
 		"name",
 		"displayName",
@@ -186,6 +188,7 @@ func assertPublicApplicationConsumptionFields(t *testing.T, body string) {
 		"forcedRedirectOrigin",
 		"signupUrl",
 		"forgetUrl",
+		"affiliationUrl",
 		"termsOfUse",
 		"privacyPolicy",
 		"orgChoiceMode",
@@ -213,6 +216,8 @@ func assertPublicApplicationConsumptionFields(t *testing.T, body string) {
 	assert.Contains(t, body, `"title":"sso title"`)
 	assert.Contains(t, body, `"signinMethods":["password","ldap"]`)
 	assert.Contains(t, body, `"formCss":".sso { color: red; }"`)
+	// 断链回归：prompt 页的「关联已有账号」链接只读投影里的 affiliationUrl。
+	assert.Contains(t, body, `"affiliationUrl":"/affiliation/sso"`)
 }
 
 // TestPublicApplicationProjection_ByClientID is the B3 regression for the

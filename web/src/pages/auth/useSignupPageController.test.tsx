@@ -10,6 +10,17 @@ import type { ApplicationPublicDetail } from "@/shared/api/iam/application";
 const resolveApplicationMock =
   vi.fn<(ownerSlug: string, appSlug: string) => Promise<ApplicationPublicDetail | null>>();
 
+type EntryResolutionValues = {
+  pathSegment: string;
+  applicationName: string;
+  allowApplicationSlugEntry: boolean;
+};
+
+// 入口解析默认按组织段查询，既有断言仍可从 resolveApplicationMock 读参数。
+const resolveEntryApplicationMock = vi.fn<
+  (values: EntryResolutionValues) => Promise<ApplicationPublicDetail | null>
+>((values) => resolveApplicationMock(values.pathSegment, values.applicationName));
+
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({ t: (key: string) => key, i18n: { language: "en" } }),
 }));
@@ -30,6 +41,8 @@ vi.mock("antd", async (importOriginal) => {
 vi.mock("@/shared/api/iam/application", () => ({
   resolveApplication: (ownerSlug: string, appSlug: string) =>
     resolveApplicationMock(ownerSlug, appSlug),
+  resolveEntryApplication: (values: EntryResolutionValues) => resolveEntryApplicationMock(values),
+  resolveApplicationBySlugOnly: (appSlug: string) => resolveApplicationMock("", appSlug),
 }));
 
 vi.mock("@/shared/api/iam/auth-signup", () => ({
@@ -60,6 +73,7 @@ function publicApplication(
   return {
     id: "app-1",
     organizationId: "org-1",
+    organizationSlug: "my-org",
     slug: "my-app",
     name: "my-app",
     displayName: "My App",
@@ -115,6 +129,10 @@ function renderController(entry: string) {
 describe("useSignupPageController application discovery", () => {
   beforeEach(() => {
     resolveApplicationMock.mockReset();
+    resolveEntryApplicationMock.mockReset();
+    resolveEntryApplicationMock.mockImplementation((values) =>
+      resolveApplicationMock(values.pathSegment, values.applicationName),
+    );
     captchaProviderRequired = false;
   });
 
@@ -140,6 +158,33 @@ describe("useSignupPageController application discovery", () => {
     await waitFor(() => {
       expect(resolveApplicationMock).toHaveBeenCalledWith("my-org", "app-built-in");
     });
+  });
+
+  // `/signup/{应用slug}`：路径段是应用 slug，注册归属组织要靠入口解析回传值回填。
+  it("backfills the organization from an application-slug entry", async () => {
+    resolveApplicationMock.mockResolvedValue(
+      publicApplication({ slug: "lims", name: "lims", organizationSlug: "ccbupt" }),
+    );
+    const { result } = renderController("/signup/lims");
+
+    await waitFor(() => {
+      expect(result.current.organizationSlug).toBe("ccbupt");
+    });
+    expect(resolveEntryApplicationMock).toHaveBeenCalledWith({
+      pathSegment: "lims",
+      applicationName: "app-built-in",
+      allowApplicationSlugEntry: true,
+    });
+  });
+
+  it("does not treat a query-selected organization as an application-slug entry", async () => {
+    resolveApplicationMock.mockResolvedValue(publicApplication());
+    renderController("/signup?organization=my-org&application=my-app");
+
+    await waitFor(() => {
+      expect(resolveApplicationMock).toHaveBeenCalledWith("my-org", "my-app");
+    });
+    expect(resolveEntryApplicationMock.mock.calls[0]?.[0].allowApplicationSlugEntry).toBe(false);
   });
 
   it("keeps platform defaults when the application cannot be resolved", async () => {
@@ -188,6 +233,10 @@ describe("useSignupPageController application discovery", () => {
 describe("useSignupPageController captcha gating", () => {
   beforeEach(() => {
     resolveApplicationMock.mockReset();
+    resolveEntryApplicationMock.mockReset();
+    resolveEntryApplicationMock.mockImplementation((values) =>
+      resolveApplicationMock(values.pathSegment, values.applicationName),
+    );
     captchaProviderRequired = false;
   });
 

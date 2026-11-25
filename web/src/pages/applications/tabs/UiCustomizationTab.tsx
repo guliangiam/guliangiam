@@ -9,7 +9,6 @@ import {
   Row,
   Segmented,
   Space,
-  Switch,
   Typography,
 } from "antd";
 import type { FormInstance } from "antd";
@@ -17,6 +16,7 @@ import { ExpandOutlined, RedoOutlined, UndoOutlined } from "@ant-design/icons";
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { FormSection } from "@/shared/ui/FormSection";
+import { ImageCropUpload } from "@/shared/ui/ImageCropUpload";
 import { CodeEditor } from "@/shared/ui/CodeEditor";
 import SigninItemsEditor from "@/shared/ui/SigninItemsEditor";
 import { SignupItemsEditor } from "@/shared/ui/SignupItemsEditor";
@@ -28,13 +28,15 @@ import type { ApplicationConfigFormValues } from "./types";
 import { UI_CUSTOMIZATION_FIELDS } from "../application-payload";
 import { useUiConfigHistory } from "../useUiConfigHistory";
 import { DEFAULT_FOOTER_HTML, UI_CODE_TEMPLATES, type UiCodeFieldKey } from "./ui-code-templates";
-import { defaultSigninUrl, defaultSignupUrl, effectiveAccessUrl } from "../application-urls";
 
 type UiCustomizationTabProps = {
   form: FormInstance<ApplicationConfigFormValues>;
-  organizationSlug: string;
   /** 实体键（应用 id / "new"）：切换时清空撤销历史。 */
   entityKey: string;
+  /** 品牌图片上传的目标作用域（组织 id），与「应用资料」同源。 */
+  owner?: string;
+  /** 品牌图片的对象名后缀（应用 slug）。 */
+  appName?: string;
   onResetToSaved: () => void;
   onResetToDefaults: () => void;
   /** setFieldValue 不经过 onValuesChange，程序化写入后手动补脏检查。 */
@@ -97,6 +99,10 @@ const FRAME_BORDER: React.CSSProperties = {
   borderRadius: 8,
   boxShadow: "0 1px 2px rgba(0,0,0,0.06)",
   overflow: "auto",
+  // 定高 flex 列：标签条占固定高度，预览体随之填满剩余空间，
+  // 行内帧与全屏帧共用同一高度来源（此前两者分别写死，全屏时留下空白）。
+  display: "flex",
+  flexDirection: "column",
 };
 
 const FRAME_LABEL: React.CSSProperties = {
@@ -193,8 +199,9 @@ function CodeFieldWithTools({
 
 export function UiCustomizationTab({
   form,
-  organizationSlug,
   entityKey,
+  owner,
+  appName,
   onResetToSaved,
   onResetToDefaults,
   onProgrammaticChange,
@@ -227,8 +234,9 @@ export function UiCustomizationTab({
     onApply: onProgrammaticChange,
   });
 
-  // 与真实登录页 getSigninItems / 注册页 getSignupItems 共用同一合并策略，
-  // 预览帧总有必需项，且不再手工复刻合并逻辑。
+  // 与真实页同一取值函数，不再手工复刻合并逻辑：
+  // 登录项沿用 getSigninItems 的「默认项为基底」（真实页如此）；
+  // 注册项以管理员配置为权威，不补默认项（真实页 getSignupItems 同规则）。
   const mergedSigninItems = useMemo(
     () =>
       getSigninItems({
@@ -241,24 +249,11 @@ export function UiCustomizationTab({
     [rawSignupItems],
   );
 
+  // 两帧默认桌面宽度，移动端预览按帧各自可选：登录/注册的默认视图必须对称，
+  // 否则同一次配置在两个预览里看起来是两套版式。
   const [signupBreakpoint, setSignupBreakpoint] = useState<PreviewBreakpoint>("desktop");
-  const [signinBreakpoint, setSigninBreakpoint] = useState<PreviewBreakpoint>("mobile");
+  const [signinBreakpoint, setSigninBreakpoint] = useState<PreviewBreakpoint>("desktop");
   const [fullscreen, setFullscreen] = useState(false);
-
-  const applicationSlug = Form.useWatch("slug", form) ?? "";
-  const accessUrlContext = {
-    origin: window.location.origin,
-    organizationSlug,
-    applicationSlug,
-  };
-  const signinUrl = effectiveAccessUrl(
-    Form.useWatch("signinUrl", form),
-    defaultSigninUrl(accessUrlContext),
-  );
-  const signupUrl = effectiveAccessUrl(
-    Form.useWatch("signupUrl", form),
-    defaultSignupUrl(accessUrlContext),
-  );
 
   const setUiField = (key: keyof ApplicationConfigFormValues, value: unknown) => {
     form.setFieldValue(key, value);
@@ -319,6 +314,8 @@ export function UiCustomizationTab({
           signupHtml={signupHtml}
           applicationName={displayName ?? undefined}
           applicationDescription={description ?? undefined}
+          logoUrl={logo ?? undefined}
+          signinItems={mergedSigninItems as unknown as ApplicationConfigFormValues["signinItems"]}
         />
       </div>
 
@@ -408,17 +405,48 @@ export function UiCustomizationTab({
           {t("application.styleCode.urlHint")}
         </Typography.Text>
       </div>
-      <div style={{ marginBottom: 16, wordBreak: "break-all" }}>
-        <Typography.Text code copyable>
-          {signinUrl}
-        </Typography.Text>
-        <br />
-        <Typography.Text code copyable>
-          {signupUrl}
-        </Typography.Text>
-      </div>
+      {/* 1. 应用品牌：Logo / 图标 / 页面标题——登录与注册页的品牌来源。 */}
+      <FormSection title={t("application.brandSection")}>
+        <Row gutter={16}>
+          <Col xs={24} sm={12} md={12}>
+            <Form.Item label={t("application.logoUrl")} name="logo">
+              <ImageCropUpload
+                tag="logo"
+                owner={owner ?? ""}
+                name={appName ?? "app"}
+                shape="square"
+                allowUrlInput
+                label={t("application.uploadLogo")}
+              />
+            </Form.Item>
+          </Col>
+          <Col xs={24} sm={12} md={12}>
+            <Form.Item label={t("application.favicon")} name="favicon">
+              <ImageCropUpload
+                tag="favicon"
+                owner={owner ?? ""}
+                name={appName ?? "app"}
+                shape="square"
+                allowUrlInput
+                label={t("application.uploadFavicon")}
+              />
+            </Form.Item>
+          </Col>
+        </Row>
+        <Row gutter={16}>
+          <Col xs={24} sm={12} md={12}>
+            <Form.Item
+              label={t("application.title")}
+              name="title"
+              extra={t("application.brandMetaHint")}
+            >
+              <Input autoComplete="off" placeholder={t("application.placeholder.title")} />
+            </Form.Item>
+          </Col>
+        </Row>
+      </FormSection>
 
-      {/* 1. 基本设置（orgChoiceMode 唯一入口在「认证」Tab，此处不再重复配置） */}
+      {/* 2. 基本设置（orgChoiceMode 唯一入口在「认证」Tab，此处不再重复配置） */}
       <FormSection title={t("application.basicSettings", "基本设置")}>
         <Row gutter={16}>
           <Col xs={24} sm={12} md={12}>
@@ -436,7 +464,7 @@ export function UiCustomizationTab({
         </Row>
       </FormSection>
 
-      {/* 2. 登录项 */}
+      {/* 3. 登录项 */}
       <FormSection title={t("application.signinItems")}>
         <SigninItemsEditor
           value={
@@ -448,7 +476,7 @@ export function UiCustomizationTab({
         />
       </FormSection>
 
-      {/* 3. 注册项 */}
+      {/* 4. 注册项 */}
       <FormSection title={t("application.signupItemsSection")}>
         <Typography.Paragraph type="secondary" style={{ marginBottom: 12 }}>
           {t("application.signupItemsDesc")}
@@ -483,7 +511,7 @@ export function UiCustomizationTab({
         </Typography.Paragraph>
       </FormSection>
 
-      {/* 4. 实时预览（双帧并排 + 断点切换 + 全屏） */}
+      {/* 5. 实时预览（双帧并排 + 断点切换 + 全屏） */}
       <FormSection
         title={t("application.previewLive", "实时预览")}
         extra={
@@ -506,7 +534,7 @@ export function UiCustomizationTab({
         {renderPreviewFrames(640)}
       </Modal>
 
-      {/* 5. 背景与位置 */}
+      {/* 6. 背景与位置 */}
       <FormSection title={t("application.backgroundImages")}>
         <Row gutter={16}>
           <Col xs={24} sm={12} md={12}>
@@ -535,7 +563,7 @@ export function UiCustomizationTab({
         </Row>
       </FormSection>
 
-      {/* 6. 表单样式 */}
+      {/* 7. 表单样式 */}
       <FormSection title={t("application.loginFormStyling")}>
         <Row gutter={16}>
           <Col xs={24} sm={12} md={12}>
@@ -572,7 +600,7 @@ export function UiCustomizationTab({
         />
       </FormSection>
 
-      {/* 7. 自定义 HTML/CSS */}
+      {/* 8. 自定义 HTML/CSS */}
       <FormSection title={t("application.customHtmlCss")}>
         <CodeFieldWithTools
           form={form}
@@ -615,7 +643,7 @@ export function UiCustomizationTab({
         <Form.Item
           label={t("application.customHeader")}
           name="customHeader"
-          extra={t("application.uiCustomization.noScriptHint")}
+          extra={t("application.customHeaderHint")}
         >
           <CodeEditor
             language="html"
@@ -623,143 +651,6 @@ export function UiCustomizationTab({
             placeholder='<meta name="description" content="My app">'
           />
         </Form.Item>
-      </FormSection>
-
-      {/* 8. 导航策略 URL */}
-      <FormSection title={t("application.navPolicyUrls")}>
-        <Row gutter={16}>
-          <Col xs={24} sm={12} md={8}>
-            <Form.Item label={t("application.logoutUrl")} name="logoutUrl">
-              <Input
-                type="url"
-                inputMode="url"
-                autoComplete="url"
-                placeholder="https://example.com/logout"
-              />
-            </Form.Item>
-          </Col>
-          <Col xs={24} sm={12} md={8}>
-            <Form.Item label={t("application.logoutRedirectUrl")} name="logoutRedirectUrl">
-              <Input
-                type="url"
-                inputMode="url"
-                autoComplete="url"
-                placeholder="https://example.com"
-              />
-            </Form.Item>
-          </Col>
-          <Col xs={24} sm={12} md={8}>
-            <Form.Item label={t("application.termsOfUse")} name="termsOfUse">
-              <Input
-                type="url"
-                inputMode="url"
-                autoComplete="url"
-                placeholder="https://example.com/terms"
-              />
-            </Form.Item>
-          </Col>
-        </Row>
-        <Row gutter={16}>
-          <Col xs={24} sm={12} md={12}>
-            <Form.Item label={t("application.frontchannelLogoutUri")} name="frontchannelLogoutUri">
-              <Input
-                type="url"
-                inputMode="url"
-                autoComplete="url"
-                placeholder="https://example.com/frontchannel-logout"
-              />
-            </Form.Item>
-          </Col>
-          <Col xs={24} sm={12} md={12}>
-            <Form.Item
-              label={t("application.frontchannelLogoutSessionRequired")}
-              name="frontchannelLogoutSessionRequired"
-              valuePropName="checked"
-            >
-              <Switch />
-            </Form.Item>
-          </Col>
-        </Row>
-        <Row gutter={16}>
-          <Col xs={24} sm={12} md={12}>
-            <Form.Item label={t("application.privacyPolicy")} name="privacyPolicy">
-              <Input
-                type="url"
-                inputMode="url"
-                autoComplete="url"
-                placeholder="https://example.com/privacy"
-              />
-            </Form.Item>
-          </Col>
-          <Col xs={24} sm={12} md={12}>
-            <Form.Item label={t("application.backchannelLogoutUri")} name="backchannelLogoutUri">
-              <Input
-                type="url"
-                inputMode="url"
-                autoComplete="url"
-                placeholder="https://example.com/backchannel-logout"
-              />
-            </Form.Item>
-          </Col>
-        </Row>
-      </FormSection>
-
-      {/* 9. 自定义 URL */}
-      <FormSection title={t("application.customUrlsSection")}>
-        <Row gutter={16}>
-          <Col xs={24} sm={12} md={8}>
-            <Form.Item label={t("application.signinUrl")} name="signinUrl">
-              <Input
-                type="url"
-                inputMode="url"
-                autoComplete="url"
-                placeholder={t("application.placeholder.signinUrl")}
-              />
-            </Form.Item>
-          </Col>
-          <Col xs={24} sm={12} md={8}>
-            <Form.Item label={t("application.signupUrl")} name="signupUrl">
-              <Input
-                type="url"
-                inputMode="url"
-                autoComplete="url"
-                placeholder={t("application.placeholder.signupUrl")}
-              />
-            </Form.Item>
-          </Col>
-          <Col xs={24} sm={12} md={8}>
-            <Form.Item label={t("application.forgetUrl")} name="forgetUrl">
-              <Input
-                type="url"
-                inputMode="url"
-                autoComplete="url"
-                placeholder={t("application.placeholder.forgetUrl")}
-              />
-            </Form.Item>
-          </Col>
-        </Row>
-        <Row gutter={16}>
-          <Col xs={24} sm={12} md={12}>
-            <Form.Item label={t("application.affiliationUrl")} name="affiliationUrl">
-              <Input
-                type="url"
-                inputMode="url"
-                autoComplete="url"
-                placeholder={t("application.placeholder.affiliationUrl")}
-              />
-            </Form.Item>
-          </Col>
-          <Col xs={24} sm={12} md={12}>
-            <Form.Item label={t("application.promptUrl")} name="promptUrl">
-              <Input
-                type="url"
-                inputMode="url"
-                autoComplete="url"
-                placeholder={t("application.placeholder.promptUrl")}
-              />
-            </Form.Item>
-          </Col>
-        </Row>
       </FormSection>
     </>
   );

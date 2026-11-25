@@ -198,9 +198,8 @@ func TestScanSealedPayloads_ClassifiesAndCapsQueue(t *testing.T) {
 	}, source.requests[0])
 }
 
-// The checkpoint must stay before the first failed row even when later rows
-// were rewritten, so the next run retries that row instead of skipping it.
-func TestReencryptJob_RunForSealedPayloads_CheckpointStopsBeforeFailure(t *testing.T) {
+// The checkpoint advances past later rewrites and retains the failed PK for retry.
+func TestReencryptJob_RunForSealedPayloads_CheckpointRetainsFailure(t *testing.T) {
 	db, mock, err := sqlmock.New()
 	require.NoError(t, err)
 	defer db.Close()
@@ -221,11 +220,14 @@ func TestReencryptJob_RunForSealedPayloads_CheckpointStopsBeforeFailure(t *testi
 			AddRow("p2", "sk-plaintext").
 			AddRow("p3", third))
 	mock.ExpectExec("UPDATE guliangiam.llm_providers SET api_key_sealed").
-		WithArgs(sealedV1ValueArg{plaintext: "sk-first", encryptor: rotating}, "p1").
+		WithArgs(sealedV1ValueArg{plaintext: "sk-first", encryptor: rotating}, "p1", first).
 		WillReturnResult(sqlmock.NewResult(0, 1))
 	mock.ExpectExec("UPDATE guliangiam.llm_providers SET api_key_sealed").
-		WithArgs(sealedV1ValueArg{plaintext: "sk-third", encryptor: rotating}, "p3").
+		WithArgs(sealedV1ValueArg{plaintext: "sk-third", encryptor: rotating}, "p3", third).
 		WillReturnResult(sqlmock.NewResult(0, 1))
+	mock.ExpectQuery("SELECT id, api_key_sealed FROM guliangiam.llm_providers WHERE id > \\$1").
+		WithArgs("p3").
+		WillReturnRows(sqlmock.NewRows([]string{"id", "api_key_sealed"}))
 
 	stats, err := job.RunForSealedPayloads(context.Background(), []SealedPayloadColumn{col})
 	require.NoError(t, err)
@@ -236,9 +238,12 @@ func TestReencryptJob_RunForSealedPayloads_CheckpointStopsBeforeFailure(t *testi
 	assert.Equal(t, "p2", stats.Failures[0].PK)
 	assert.Equal(t, PayloadClassUnrecognized, stats.Failures[0].Class)
 	assert.Equal(t, "reseal", stats.Failures[0].Stage)
-	assert.True(t, stats.Completed)
+	assert.False(t, stats.Completed, "row errors prevent a successful completion")
 	assert.FileExists(t, path, "a failed run must keep the checkpoint")
-	assert.Contains(t, readCheckpoint(t, path), "guliangiam.llm_providers.api_key_sealed=p1")
+	state := job.loadTargetState(rotationTarget{table: col.Table, column: col.Column})
+	assert.Equal(t, "p3", state.Cursor)
+	assert.Equal(t, []string{"p2"}, state.Pending)
+	assert.True(t, state.RetryNext)
 	require.NoError(t, mock.ExpectationsWereMet())
 }
 
@@ -256,6 +261,9 @@ func TestReencryptJob_RunForSealedPayloads_MaxFailuresQueue(t *testing.T) {
 			AddRow("p1", "plain-1").
 			AddRow("p2", "plain-2").
 			AddRow("p3", "plain-3"))
+	mock.ExpectQuery("SELECT id, config_sealed FROM guliangiam.pay_channel_configs WHERE id > \\$1").
+		WithArgs("p3").
+		WillReturnRows(sqlmock.NewRows([]string{"id", "config_sealed"}))
 
 	job := NewReencryptJob(db, rotating, filepath.Join(t.TempDir(), "reencrypt.checkpoint"))
 	job.SetMaxFailures(1)

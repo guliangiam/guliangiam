@@ -47,6 +47,13 @@ vi.mock("@/shared/api/iam/organization", () => ({
 vi.mock("@/shared/ui/PermissionGuard", () => ({
   PermissionGuard: ({ children }: { children: React.ReactNode }) => <>{children}</>,
 }));
+vi.mock("@/shared/hooks/usePermissions", () => ({
+  usePermissions: () => ({
+    hasAction: () => true,
+    hasResource: () => true,
+    isLoading: false,
+  }),
+}));
 
 // 叶子选择器不做异步加载，避免测试依赖下拉的远程候选。
 vi.mock("@/shared/ui/GroupTreeSelect", () => ({

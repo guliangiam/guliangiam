@@ -1042,6 +1042,44 @@ items:
     code_reference: internal/platform/scopeauthorizer/allow_if_scoped.go + internal/infra/postgres/cross_tenant_operations/repository.go + contracts/schema/60_audit.yaml + docs/design/iam/permissions.md
     closed: false
 
+  - id: OPEN-FE-10
+    status: open
+    surface: FE
+    impact: "应用「访问入口」的 signinUrl 无运行期消费点，管理员填了自定义登录地址后不改变任何跳转行为；promptUrl 与 logoutRedirectUrl 同样被写入并回显，但登录页 prompt 流程与登出回跳由服务端协议端点决定，不受该配置影响。用户按字面理解配置后会得到『填了没生效』的结果，与 FE-B-14 报告的原始症状同源。"
+    gap: "运行时登录/注册入口的唯一裁决面是 /login|signup/{组织slug}?application={应用slug} 与 /login|signup/{应用slug}（前端 web/src/shared/lib/auth-application-loader.ts 经 APPLICATIONS_RESOLVE 反查，后端 internal/app/applications 的 SlugEntryReader + GetApplicationPublicBySlugOnly），applications.signin_url 既不参与解析也不进公开投影（公开投影禁露清单见 internal/transport/http/api/v1/applications/public_projection_test.go 的 publicAppForbiddenKeys）；promptUrl/logoutRedirectUrl 在后端仅有存储与回显，无消费用例。要让 signinUrl 具备真实语义需服务端入口别名反查，属跨层契约变更。"
+    current_disposition: "FE-B-15（2026-11-25）按用户裁定处理：字段与录入保留、就地标注语义（application.accessUrl.recordOnlyHint / runtimeNoopHint），并把整组 URL 表单从「界面定制」搬到「访问入口」按消费点分组，消除重复表单与失效的只读地址块；不删除列、不放宽校验。"
+    close_condition: "FE-B-16 落地 signinUrl 的服务端入口别名解析（domain 查询端口 + postgres/mysql 仓储 + resolve 用例 + 回归证据，且不把 signinUrl 加入匿名公开投影）并附文档；promptUrl/logoutRedirectUrl 则落地对应消费点或正式裁定移除录入项与本注册表条目。"
+    code_reference: web/src/pages/applications/tabs/BasicTab.tsx + web/src/shared/lib/auth-application-loader.ts + internal/app/applications/dto.go
+
+  - id: OPEN-API-95
+    status: open
+    surface: API
+    impact: "应用级《使用条款》/《隐私政策》按 HTML 正文消费，但承载列是 VARCHAR(255)：租户写一份真实条款正文（平台内置默认正文即数千字符）必然在写入时报错或被截断，前端拿到的仍是残缺 HTML，协议弹窗渲染出半句话——管理员看到『保存成功』而用户看到破损内容。"
+    gap: "contracts/schema/20_identity.yaml 的 app_form_config.terms_of_use / privacy_policy 声明为 VARCHAR(255)（与同为正文的 header_html/footer_html/signup_html 用 TEXT 不一致）；internal/infra/postgres/applications/sql_writes.go 直接写入该两列；internal/app/users 与 applications 侧均无长度或形态校验（toConfig 原样透传 *r.TermsOfUse）；消费端 web/src/shared/lib/legal-documents.ts 明确注释 termsOfUse 是 HTML 正文（渲染前 sanitizeHtml），不是 URL。改列型属结构变更，须走声明层 Schema 流与零差异门禁。"
+    current_disposition: "FE-B-15（2026-11-25）核实并登记，不单方面改结构：整组 URL/政策字段迁入「访问入口」并按消费点分组，输入框说明写明「当前版本按 HTML 正文渲染，不是链接；上限 255 字符」（application.accessUrl.groupPolicyDesc），避免管理员误填 URL；不改列型、不改消费端语义。"
+    close_condition: "二选一落地并附证据：①改声明层把两列扩为 TEXT（gen_schema → 迁移与回滚配对 → check-migrations/check-schema-parity/check-generated-zero-diff + MySQL 镜像同步），并在 app 层加正文形态校验；②裁定该两字段语义为 URL，改造 legal-documents 消费端为链接跳转并同步管理页说明。任一方案都需同步 i18n 分组说明与 CHANGELOG。"
+    code_reference: contracts/schema/20_identity.yaml + internal/infra/postgres/applications/sql_writes.go + web/src/shared/lib/legal-documents.ts
+
+  - id: OPEN-FE-11
+    status: open
+    surface: FE
+    severity: low
+    impact: "登录页/注册页的主色只跟随组织主题，应用级品牌色无入口：同一组织下的两个应用只能共用一套主色，用户在「界面定制」里裁定的『应用级品牌主色覆盖组织主题』拿不到配置项，预览与真实页也都仍取组织 --gl-color-primary。"
+    gap: "承载列不存在：contracts/schema/20_identity.yaml 的 app_form_config（:1431 起）声明列里没有颜色字段；web/src/app/providers/AppProviders.tsx 的 OrganizationThemeProvider 只按组织解析主题色，匿名认证页经 usePublishDiscoveredOrg 跟随同一组织值；公开投影 internal/app/applications/dto.go 的 ApplicationPublicDetail 与前端镜像 zod schema web/src/shared/api/iam/application.ts 也无对应键。落地需走声明层 Schema 流（生成迁移/回滚 + 四方言零差异门禁）并新增匿名投影字段。"
+    current_disposition: "FE-B-17（2026-11-25）按用户裁定的拆轮口径延后：本轮只完成品牌三项（logo/favicon/title）迁入界面定制、favicon/title/customHeader 在登录与注册页接线、注册页渲染品牌 Logo，不改主题链、不加列。"
+    close_condition: "声明层为 app_form_config 新增品牌主色列（gen_schema → 迁移与回滚配对 → check-migrations/check-schema-parity/check-generated-zero-diff + MySQL 镜像同步）→ 匿名公开投影与前端镜像 schema 同批补字段 → OrganizationThemeProvider 之上按应用覆盖 --gl-color-primary 与 antd colorPrimary → 界面定制 ColorPicker 录入 + 预览帧同步 → 附「应用色覆盖组织色、未配置时回落组织色」回归证据与 CHANGELOG。"
+    code_reference: contracts/schema/20_identity.yaml + web/src/app/providers/AppProviders.tsx + web/src/pages/applications/tabs/UiCustomizationTab.tsx
+
+  - id: OPEN-FE-12
+    status: open
+    surface: FE
+    severity: medium
+    impact: "界面定制的登录预览在『需要运行期探测或后端数据』的几处仍用桩件：配置了第三方登录、图形验证码、WebAuthn/扫码、多语言的应用，预览看到的 tab 可用性与控件形态和真实登录页不同（例如预览里 WebAuthn/扫码 tab 恒为 disabled、Providers 是三条固定数据、Captcha 不渲染真实挑战、语言切换固定两项）。"
+    gap: "桩件集中在 web/src/pages/applications/tabs/LoginPreviewPanel.tsx：PREVIEW_CAPABILITIES（:71，能力全 false）、PREVIEW_PROVIDERS（:87，硬编码 google/wechat/apple）、PreviewCaptchaWidget（:94，返回 null）、availableLanguages 硬编码 zh-CN/en 两项（:394）、自定义登录 HTML 以 Alert 代替渲染（:358）。真实页对应派生在 web/src/pages/auth/useLoginPageAuthContext.ts（能力探测 + auth-provider-signin 供应商列表）与 shared/hooks/useCaptchaFlow.ts，预览未复用。"
+    current_disposition: "FE-B-17（2026-11-25）已把静态可判定面统一到零漂移：壳与 CSS 注入、背景回退裁决（getOuterBackground/isSafeInlineBackgroundUrl 两页共用）、登录项可见性与顺序、项级样式（shared/ui/SigninItemStyle 单一实现）、注册项以管理员配置为权威、两帧默认 desktop 与同一高度来源；能力/供应商/验证码类偏差按用户裁定留待下一轮『登录预览真实化』。"
+    close_condition: "预览复用真实页的同一批派生输入（能力探测结果、应用供应商列表经 auth-provider-signin、可渲染的验证码 widget、真实可用语言列表与 signupUrl/forgetPasswordUrl 来源），去除 preview-only Alert；补「预览渲染出的 tab/控件集合 ≡ 真实登录页」契约测试并附证据。"
+    code_reference: web/src/pages/applications/tabs/LoginPreviewPanel.tsx + web/src/pages/auth/useLoginPageAuthContext.ts + web/src/shared/hooks/useCaptchaFlow.ts
+
 discipline:
   - "引用形态：代码注释与文档写作 '开放项注册表 OPEN-<面>-<序号>' 或直接写标识"
   - "禁止未登记标识：任何 OPEN-* 标识必须存在于本表"

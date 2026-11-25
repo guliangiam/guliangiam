@@ -1,6 +1,7 @@
 import { useState, type ComponentProps } from "react";
 import { useTranslation } from "react-i18next";
 import type { FormInstance } from "antd";
+import { resolveBrandLoadAlert } from "@/shared/lib/auth-brand-error";
 import type { FaceRecognitionMode } from "@/shared/hooks/useFaceRecognitionFlow";
 import type { LoginMethodKey } from "@/shared/lib/auth-signin-items";
 import { LoginOverlaySection } from "./LoginOverlaySection";
@@ -94,6 +95,7 @@ export function useLoginPagePresenterProps(values: UseLoginPagePresenterPropsVal
     signinItems,
     signinMethodTabs,
     signupUrl,
+    watchedApplication,
     watchedOrganization,
   } = authContext;
   const {
@@ -130,16 +132,23 @@ export function useLoginPagePresenterProps(values: UseLoginPagePresenterPropsVal
     !shouldShowSignedInContinuation &&
     !shouldShowProviderOnlyIntro;
 
+  const brandLoadAlert = brandedApplicationQuery.isError
+    ? resolveBrandLoadAlert({
+        application: watchedApplication,
+        error: brandedApplicationQuery.error,
+        organization: watchedOrganization,
+      })
+    : null;
+
   const signinContentProps: ComponentProps<typeof LoginSigninContent> = {
     protocolAlertsProps: {
       authApplicationError: authApplicationQuery.isError
         ? t("login.oauthContextLoadFailed")
         : undefined,
       authApplicationName: authApplicationQuery.data?.name || "",
-      brandedApplicationError: brandedApplicationQuery.isError
-        ? ta("appBrandLoadFailed")
+      brandedApplicationAlert: brandLoadAlert
+        ? { title: ta(brandLoadAlert.key, brandLoadAlert.params) }
         : undefined,
-      isBrandedApplicationError: brandedApplicationQuery.isError,
       isCasLogin,
       isOauthAuthorize,
       isSamlLogin,
