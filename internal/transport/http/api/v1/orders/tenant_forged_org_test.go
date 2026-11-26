@@ -2,6 +2,7 @@ package orders
 
 import (
 	"context"
+	"github.com/guliangiam/guliangiam/internal/platform/clock"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -44,7 +45,7 @@ func forgedOrgOrderRouter(t *testing.T, ctrl *gomock.Controller, trustedUser str
 	)
 
 	router := testRouter()
-	RegisterChiRoutes(router, Handler{Service: apporders.Service{UOW: uow}})
+	RegisterChiRoutes(router, Handler{Service: apporders.Service{Clock: clock.SystemClock{}, UOW: uow}})
 	return repo, router
 }
 

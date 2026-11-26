@@ -3,6 +3,7 @@ package transactions
 import (
 	"context"
 	"encoding/json"
+	audituow "github.com/guliangiam/guliangiam/internal/app/uow/mock"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -104,14 +105,16 @@ func (r *idorTransactionRecords) Create(_ context.Context, record *recordsdomain
 }
 
 type idorTransactionUOW struct {
-	appuow.UnitOfWork
+	audituow.AuditUOW
 	repo    domain.Repository
 	records *idorTransactionRecords
 }
 
-func (u *idorTransactionUOW) Transactions() domain.Repository   { return u.repo }
-func (u *idorTransactionUOW) Records() recordsdomain.Repository { return u.records }
-func (u *idorTransactionUOW) Outbox() domainoutbox.Repository   { return nil }
+func (u *idorTransactionUOW) Transactions() domain.Repository { return u.repo }
+func (u *idorTransactionUOW) Records() recordsdomain.Repository {
+	return u.RecordsOrNoop(u.records)
+}
+func (u *idorTransactionUOW) Outbox() domainoutbox.Repository { return u.OutboxOrNoop(nil) }
 func (u *idorTransactionUOW) WithinTransaction(ctx context.Context, fn func(context.Context, appuow.UnitOfWork) error) error {
 	return fn(ctx, u)
 }

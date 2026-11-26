@@ -55,7 +55,7 @@ func forgedOrgRequest(method, target string, body io.Reader) *http.Request {
 // only requests a tenant; the authenticated scope decides the repository filter.
 func TestListProviders_ForgedQueryOrganizationIDIgnored(t *testing.T) {
 	ctrl := gomock.NewController(t)
-	uow := appuowmock.NewMockUnitOfWork(ctrl)
+	uow := appuowmock.NewAuditUnitOfWork(ctrl)
 	repo := domainmock.NewMockRepository(ctrl)
 	uow.EXPECT().Providers().Return(repo).AnyTimes()
 	repo.EXPECT().List(gomock.Any(), gomock.Any()).DoAndReturn(
@@ -247,15 +247,17 @@ func (r *tenantScopeOutbox) EnqueueBatch(_ context.Context, events []*domainoutb
 // tenantScopeUOW exposes only the repositories the provider service uses; the
 // embedded UnitOfWork carries the rest of the interface without implementation.
 type tenantScopeUOW struct {
-	appuow.UnitOfWork
+	appuowmock.AuditUOW
 	repo    *tenantScopeRepo
 	records *tenantScopeRecords
 	outbox  *tenantScopeOutbox
 }
 
-func (u *tenantScopeUOW) Providers() domain.Repository      { return u.repo }
-func (u *tenantScopeUOW) Records() recordsdomain.Repository { return u.records }
-func (u *tenantScopeUOW) Outbox() domainoutbox.Repository   { return u.outbox }
+func (u *tenantScopeUOW) Providers() domain.Repository { return u.repo }
+func (u *tenantScopeUOW) Records() recordsdomain.Repository {
+	return u.RecordsOrNoop(u.records)
+}
+func (u *tenantScopeUOW) Outbox() domainoutbox.Repository { return u.OutboxOrNoop(u.outbox) }
 func (u *tenantScopeUOW) WithinTransaction(ctx context.Context, fn func(context.Context, appuow.UnitOfWork) error) error {
 	return fn(ctx, u)
 }

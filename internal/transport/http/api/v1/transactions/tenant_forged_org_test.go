@@ -2,6 +2,7 @@ package transactions
 
 import (
 	"context"
+	"github.com/guliangiam/guliangiam/internal/platform/clock"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -40,7 +41,7 @@ func TestListTransactions_ForgedQueryOrganizationIDIgnored(t *testing.T) {
 	)
 
 	router := testRouter()
-	RegisterChiRoutes(router, Handler{Service: apptransactions.Service{UOW: uow}})
+	RegisterChiRoutes(router, Handler{Service: apptransactions.Service{Clock: clock.SystemClock{}, UOW: uow}})
 
 	recorder := httptest.NewRecorder()
 	router.ServeHTTP(recorder, trustedTenantRequest(http.MethodGet,

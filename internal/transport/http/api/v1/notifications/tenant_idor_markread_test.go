@@ -2,6 +2,7 @@ package notifications
 
 import (
 	"context"
+	"github.com/guliangiam/guliangiam/internal/platform/clock"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -81,7 +82,7 @@ func tenantNotificationRouter(ctrl *gomock.Controller, repo domain.Repository) c
 	uow.EXPECT().Notifications().Return(repo).AnyTimes()
 
 	router := chi.NewRouter()
-	RegisterChiRoutes(router, Handler{Service: appnotifications.Service{UOW: uow}})
+	RegisterChiRoutes(router, Handler{Service: appnotifications.Service{Clock: clock.SystemClock{}, UOW: uow}})
 	return router
 }
 

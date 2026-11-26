@@ -42,8 +42,8 @@ func (p *l4PasswordStateProvider) RecordPasswordGateBypass(_ context.Context, in
 // instead of returning 401/403.
 func TestPasswordGate_ImpersonationBypassHTTP(t *testing.T) {
 	ctrl := gomock.NewController(t)
-	authUoW := appuowmock.NewMockAuthUoW(ctrl)
-	tx := appuowmock.NewMockUnitOfWork(ctrl)
+	authUoW := appuowmock.NewAuditAuthUnitOfWork(ctrl)
+	tx := appuowmock.NewAuditUnitOfWork(ctrl)
 	tokenRepo := tokensmock.NewMockRepository(ctrl)
 	userRepo := usermock.NewMockRepository(ctrl)
 	orgRepo := orgmock.NewMockRepository(ctrl)

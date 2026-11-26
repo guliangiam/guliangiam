@@ -2,6 +2,7 @@ package auth
 
 import (
 	"context"
+	audituow "github.com/guliangiam/guliangiam/internal/app/uow/mock"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -36,12 +37,12 @@ func (r logoutStubSessionRepo) Revoke(_ context.Context, _ string, _ time.Time) 
 }
 
 type logoutStubUOW struct {
-	appuow.UnitOfWork
+	audituow.AuditUOW
 	sessions sessiondomain.Repository
 }
 
 func (u logoutStubUOW) Sessions() sessiondomain.Repository { return u.sessions }
-func (u logoutStubUOW) WithinTransaction(ctx context.Context, fn func(ctx context.Context, tx appuow.UnitOfWork) error) error {
+func (u *logoutStubUOW) WithinTransaction(ctx context.Context, fn func(ctx context.Context, tx appuow.UnitOfWork) error) error {
 	return fn(ctx, u)
 }
 
@@ -49,7 +50,7 @@ func newLogoutStubRouter(repo logoutStubSessionRepo) chi.Router {
 	router := chi.NewRouter()
 	RegisterChiRoutes(router, Handler{Service: &appauth.Service{
 		Clock: clock.SystemClock{},
-		UOW:   logoutStubUOW{sessions: repo},
+		UOW:   &logoutStubUOW{sessions: repo},
 	}})
 	return router
 }

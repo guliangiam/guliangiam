@@ -2,6 +2,7 @@ package verifications
 
 import (
 	"encoding/json"
+	"github.com/guliangiam/guliangiam/internal/platform/clock"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -24,7 +25,7 @@ func TestListVerifications_JSONHidesOTPCode(t *testing.T) {
 	expiresAt := time.Date(2026, 11, 2, 10, 0, 0, 0, time.UTC)
 	createdAt := expiresAt.Add(-10 * time.Minute)
 
-	uowMock := uowmock.NewMockAuthUoW(ctrl)
+	uowMock := uowmock.NewAuditAuthUnitOfWork(ctrl)
 	repo := verificationsmock.NewMockRepository(ctrl)
 	uowMock.EXPECT().Verifications().Return(repo)
 	repo.EXPECT().List(gomock.Any(), gomock.Any()).Return([]*domainverifications.Verification{{
@@ -39,7 +40,7 @@ func TestListVerifications_JSONHidesOTPCode(t *testing.T) {
 	}}, int64(1), nil)
 
 	router := testRouter()
-	RegisterChiRoutes(router, Handler{Service: appverifications.Service{UOW: uowMock}})
+	RegisterChiRoutes(router, Handler{Service: appverifications.Service{Clock: clock.SystemClock{}, UOW: uowMock}})
 
 	recorder := httptest.NewRecorder()
 	router.ServeHTTP(recorder, forgedOrgRequest("/api/v1/verifications?page=1&pageSize=20"))
@@ -85,7 +86,7 @@ func TestGetVerification_JSONHidesOTPCode(t *testing.T) {
 	expiresAt := time.Date(2026, 11, 2, 10, 0, 0, 0, time.UTC)
 	createdAt := expiresAt.Add(-10 * time.Minute)
 
-	uowMock := uowmock.NewMockAuthUoW(ctrl)
+	uowMock := uowmock.NewAuditAuthUnitOfWork(ctrl)
 	repo := verificationsmock.NewMockRepository(ctrl)
 	uowMock.EXPECT().Verifications().Return(repo)
 	repo.EXPECT().GetByIDForOrganization(gomock.Any(), "verification-1", trustedOrg).Return(&domainverifications.Verification{
@@ -100,7 +101,7 @@ func TestGetVerification_JSONHidesOTPCode(t *testing.T) {
 	}, nil)
 
 	router := testRouter()
-	RegisterChiRoutes(router, Handler{Service: appverifications.Service{UOW: uowMock}})
+	RegisterChiRoutes(router, Handler{Service: appverifications.Service{Clock: clock.SystemClock{}, UOW: uowMock}})
 
 	recorder := httptest.NewRecorder()
 	router.ServeHTTP(recorder, forgedOrgRequest("/api/v1/verifications/verification-1"))

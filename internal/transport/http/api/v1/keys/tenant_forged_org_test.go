@@ -52,7 +52,7 @@ func forgedOrgRequest(method, target string, body io.Reader) *http.Request {
 // requests a tenant; the authenticated scope decides the repository filter.
 func TestListKeys_ForgedQueryOrganizationIDIgnored(t *testing.T) {
 	ctrl := gomock.NewController(t)
-	uow := appuowmock.NewMockUnitOfWork(ctrl)
+	uow := appuowmock.NewAuditUnitOfWork(ctrl)
 	repo := domainmock.NewMockRepository(ctrl)
 	uow.EXPECT().Keys().Return(repo).AnyTimes()
 	repo.EXPECT().List(gomock.Any(), gomock.Any()).DoAndReturn(
@@ -75,7 +75,7 @@ func TestListKeys_ForgedQueryOrganizationIDIgnored(t *testing.T) {
 // tenant predicate has to live in the lookup itself.
 func TestGetKey_ForeignTenantIDIsNotReturned(t *testing.T) {
 	ctrl := gomock.NewController(t)
-	mockUOW := appuowmock.NewMockUnitOfWork(ctrl)
+	mockUOW := appuowmock.NewAuditUnitOfWork(ctrl)
 	repo := domainmock.NewMockRepository(ctrl)
 
 	mockUOW.EXPECT().Keys().Return(repo).AnyTimes()
@@ -95,7 +95,7 @@ func TestGetKey_ForeignTenantIDIsNotReturned(t *testing.T) {
 
 func TestPatchKey_ForeignTenantIDIsNotReturned(t *testing.T) {
 	ctrl := gomock.NewController(t)
-	mockUOW := appuowmock.NewMockUnitOfWork(ctrl)
+	mockUOW := appuowmock.NewAuditUnitOfWork(ctrl)
 	repo := domainmock.NewMockRepository(ctrl)
 
 	mockUOW.EXPECT().Keys().Return(repo).AnyTimes()
@@ -121,7 +121,7 @@ func TestPatchKey_ForeignTenantIDIsNotReturned(t *testing.T) {
 
 func TestDeleteKey_ForeignTenantIDIsNotReturned(t *testing.T) {
 	ctrl := gomock.NewController(t)
-	mockUOW := appuowmock.NewMockUnitOfWork(ctrl)
+	mockUOW := appuowmock.NewAuditUnitOfWork(ctrl)
 	repo := domainmock.NewMockRepository(ctrl)
 
 	mockUOW.EXPECT().Keys().Return(repo).AnyTimes()
@@ -185,7 +185,7 @@ func TestPatchKey_MissingTenantRejectedBeforeBodyDecode(t *testing.T) {
 
 func TestGetKey_OwnTenantReturnsDetail(t *testing.T) {
 	ctrl := gomock.NewController(t)
-	mockUOW := appuowmock.NewMockUnitOfWork(ctrl)
+	mockUOW := appuowmock.NewAuditUnitOfWork(ctrl)
 	repo := domainmock.NewMockRepository(ctrl)
 
 	own := &domain.Key{
@@ -207,7 +207,7 @@ func TestGetKey_OwnTenantReturnsDetail(t *testing.T) {
 
 func TestPatchKey_OwnTenantUpdates(t *testing.T) {
 	ctrl := gomock.NewController(t)
-	mockUOW := appuowmock.NewMockUnitOfWork(ctrl)
+	mockUOW := appuowmock.NewAuditUnitOfWork(ctrl)
 	repo := domainmock.NewMockRepository(ctrl)
 
 	own := &domain.Key{ID: "own-key", OrganizationID: forgedOrgSessionID, Revision: 1}
@@ -240,7 +240,7 @@ func TestPatchKey_OwnTenantUpdates(t *testing.T) {
 
 func TestDeleteKey_OwnTenantDeletes(t *testing.T) {
 	ctrl := gomock.NewController(t)
-	mockUOW := appuowmock.NewMockUnitOfWork(ctrl)
+	mockUOW := appuowmock.NewAuditUnitOfWork(ctrl)
 	repo := domainmock.NewMockRepository(ctrl)
 
 	own := &domain.Key{ID: "own-key", OrganizationID: forgedOrgSessionID, Revision: 1}

@@ -2,6 +2,7 @@ package agents
 
 import (
 	"context"
+	audituow "github.com/guliangiam/guliangiam/internal/app/uow/mock"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -109,14 +110,14 @@ func (r *agentRecordingRecords) ListChainEntries(context.Context, string) ([]rec
 // agentScopeUOW exposes only the repos used by the agent service; the embedded
 // UnitOfWork carries the remaining interface surface without implementation.
 type agentScopeUOW struct {
-	appuow.UnitOfWork
+	audituow.AuditUOW
 	repo    domain.Repository
 	records *agentRecordingRecords
 }
 
 func (u *agentScopeUOW) Agents() domain.Repository         { return u.repo }
-func (u *agentScopeUOW) Records() recordsdomain.Repository { return u.records }
-func (u *agentScopeUOW) Outbox() domainoutbox.Repository   { return nil }
+func (u *agentScopeUOW) Records() recordsdomain.Repository { return u.RecordsOrNoop(u.records) }
+func (u *agentScopeUOW) Outbox() domainoutbox.Repository   { return u.OutboxOrNoop(nil) }
 func (u *agentScopeUOW) WithinTransaction(ctx context.Context, fn func(context.Context, appuow.UnitOfWork) error) error {
 	return fn(ctx, u)
 }

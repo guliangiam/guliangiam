@@ -48,7 +48,7 @@ func forgedOrgRequest(method, target string, body io.Reader) *http.Request {
 }
 
 func forgedOrgRouter(ctrl *gomock.Controller, repo *domainmock.MockRepository) chi.Router {
-	uow := appuowmock.NewMockUnitOfWork(ctrl)
+	uow := appuowmock.NewAuditUnitOfWork(ctrl)
 	uow.EXPECT().WithinTransaction(gomock.Any(), gomock.Any()).DoAndReturn(
 		func(ctx context.Context, fn func(context.Context, appuow.UnitOfWork) error) error {
 			return fn(ctx, uow)

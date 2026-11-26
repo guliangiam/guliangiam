@@ -2,6 +2,7 @@ package applications
 
 import (
 	"context"
+	audituow "github.com/guliangiam/guliangiam/internal/app/uow/mock"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -64,15 +65,15 @@ func (r *metaAuditOutbox) Enqueue(_ context.Context, event *domainoutbox.OutboxE
 // metaAuditUOW is a hand-written (non-gomock) unit of work so the audit writer
 // is actually exercised: platform/outbox/providers/audit skips gomock handles.
 type metaAuditUOW struct {
-	appuow.UnitOfWork
+	audituow.AuditUOW
 	apps    *metaAuditAppRepo
 	records *metaAuditRecords
 	outbox  *metaAuditOutbox
 }
 
 func (u *metaAuditUOW) Applications() domain.Repository   { return u.apps }
-func (u *metaAuditUOW) Records() domainrecords.Repository { return u.records }
-func (u *metaAuditUOW) Outbox() domainoutbox.Repository   { return u.outbox }
+func (u *metaAuditUOW) Records() domainrecords.Repository { return u.RecordsOrNoop(u.records) }
+func (u *metaAuditUOW) Outbox() domainoutbox.Repository   { return u.OutboxOrNoop(u.outbox) }
 func (u *metaAuditUOW) WithinTransaction(ctx context.Context, fn func(context.Context, appuow.UnitOfWork) error) error {
 	return fn(ctx, u)
 }

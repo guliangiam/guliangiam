@@ -2,6 +2,7 @@ package subscriptions
 
 import (
 	"context"
+	audituow "github.com/guliangiam/guliangiam/internal/app/uow/mock"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -95,14 +96,16 @@ func (r *idorSubscriptionRecords) Create(_ context.Context, record *recordsdomai
 }
 
 type idorSubscriptionUOW struct {
-	appuow.UnitOfWork
+	audituow.AuditUOW
 	repo    domain.Repository
 	records *idorSubscriptionRecords
 }
 
-func (u *idorSubscriptionUOW) Subscriptions() domain.Repository  { return u.repo }
-func (u *idorSubscriptionUOW) Records() recordsdomain.Repository { return u.records }
-func (u *idorSubscriptionUOW) Outbox() domainoutbox.Repository   { return nil }
+func (u *idorSubscriptionUOW) Subscriptions() domain.Repository { return u.repo }
+func (u *idorSubscriptionUOW) Records() recordsdomain.Repository {
+	return u.RecordsOrNoop(u.records)
+}
+func (u *idorSubscriptionUOW) Outbox() domainoutbox.Repository { return u.OutboxOrNoop(nil) }
 func (u *idorSubscriptionUOW) WithinTransaction(ctx context.Context, fn func(context.Context, appuow.UnitOfWork) error) error {
 	return fn(ctx, u)
 }

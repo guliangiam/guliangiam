@@ -50,7 +50,7 @@ func forgedOrgRequest(method, target string, body io.Reader) *http.Request {
 // only requests a tenant; the authenticated scope decides the repository filter.
 func TestListAgents_ForgedQueryOrganizationIDIgnored(t *testing.T) {
 	ctrl := gomock.NewController(t)
-	uow := appuowmock.NewMockUnitOfWork(ctrl)
+	uow := appuowmock.NewAuditUnitOfWork(ctrl)
 	repo := domainmock.NewMockRepository(ctrl)
 	uow.EXPECT().Agents().Return(repo).AnyTimes()
 	repo.EXPECT().List(gomock.Any(), gomock.Any()).DoAndReturn(

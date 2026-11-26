@@ -50,7 +50,7 @@ func forgedOrgRequest(method, target string, body io.Reader) *http.Request {
 // value only requests a tenant; the authenticated scope wins.
 func TestListRadiusConfigs_ForgedQueryOrganizationIDIgnored(t *testing.T) {
 	ctrl := gomock.NewController(t)
-	uow := appuowmock.NewMockUnitOfWork(ctrl)
+	uow := appuowmock.NewAuditUnitOfWork(ctrl)
 	repo := domainmock.NewMockRepository(ctrl)
 	uow.EXPECT().RadiusConfigs().Return(repo).AnyTimes()
 	repo.EXPECT().List(gomock.Any(), gomock.Any()).DoAndReturn(

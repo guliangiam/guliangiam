@@ -3,6 +3,7 @@ package webauthn
 import (
 	"context"
 	"encoding/json"
+	"github.com/guliangiam/guliangiam/internal/platform/clock"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -23,14 +24,14 @@ import (
 
 func newCredentialTestRouter(t *testing.T, ctrl *gomock.Controller) (chi.Router, *webauthnmock.MockRepository, *usermock.MockRepository) {
 	t.Helper()
-	uow := appuowmock.NewMockUnitOfWork(ctrl)
+	uow := appuowmock.NewAuditUnitOfWork(ctrl)
 	webAuthnRepo := webauthnmock.NewMockRepository(ctrl)
 	userRepo := usermock.NewMockRepository(ctrl)
 	uow.EXPECT().WebAuthnCredentials().Return(webAuthnRepo).AnyTimes()
 	uow.EXPECT().Users().Return(userRepo).AnyTimes()
 
 	router := chi.NewRouter()
-	RegisterChiRoutes(router, &Handler{AuthService: &appauth.Service{UOW: uow}})
+	RegisterChiRoutes(router, &Handler{AuthService: &appauth.Service{Clock: clock.SystemClock{}, UOW: uow}})
 	return router, webAuthnRepo, userRepo
 }
 

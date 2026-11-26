@@ -35,7 +35,7 @@ func TestHandler_AuthenticateUser_ResolvesTenantScopes(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	uowMock := appuowmock.NewMockUnitOfWork(ctrl)
+	uowMock := appuowmock.NewAuditUnitOfWork(ctrl)
 	orgRepo := orgmock.NewMockRepository(ctrl)
 	userRepo := usersmock.NewMockRepository(ctrl)
 
@@ -79,7 +79,7 @@ func TestHandler_AuthenticateUser_OrgLookupError(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	uowMock := appuowmock.NewMockUnitOfWork(ctrl)
+	uowMock := appuowmock.NewAuditUnitOfWork(ctrl)
 	orgRepo := orgmock.NewMockRepository(ctrl)
 
 	uowMock.EXPECT().WithinTransaction(gomock.Any(), gomock.Any()).DoAndReturn(

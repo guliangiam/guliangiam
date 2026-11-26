@@ -2,6 +2,7 @@ package sessions
 
 import (
 	"context"
+	audituow "github.com/guliangiam/guliangiam/internal/app/uow/mock"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -120,7 +121,7 @@ func (r *forceLogoutOutbox) Enqueue(_ context.Context, event *domainoutbox.Outbo
 }
 
 type forceLogoutUnitOfWork struct {
-	appuow.UnitOfWork
+	audituow.AuditUOW
 	users    *forceLogoutUserRepo
 	sessions *forceLogoutSessionRepo
 	tokens   *forceLogoutTokenRepo
@@ -132,11 +133,15 @@ func (u *forceLogoutUnitOfWork) WithinTransaction(ctx context.Context, fn func(c
 	return fn(ctx, u)
 }
 
-func (u *forceLogoutUnitOfWork) Users() userdomain.Repository      { return u.users }
-func (u *forceLogoutUnitOfWork) Sessions() domain.Repository       { return u.sessions }
-func (u *forceLogoutUnitOfWork) Tokens() tokensdomain.Repository   { return u.tokens }
-func (u *forceLogoutUnitOfWork) Records() recordsdomain.Repository { return u.records }
-func (u *forceLogoutUnitOfWork) Outbox() domainoutbox.Repository   { return u.outbox }
+func (u *forceLogoutUnitOfWork) Users() userdomain.Repository    { return u.users }
+func (u *forceLogoutUnitOfWork) Sessions() domain.Repository     { return u.sessions }
+func (u *forceLogoutUnitOfWork) Tokens() tokensdomain.Repository { return u.tokens }
+func (u *forceLogoutUnitOfWork) Records() recordsdomain.Repository {
+	return u.RecordsOrNoop(u.records)
+}
+func (u *forceLogoutUnitOfWork) Outbox() domainoutbox.Repository {
+	return u.OutboxOrNoop(u.outbox)
+}
 
 type forceLogoutHarness struct {
 	router   chi.Router

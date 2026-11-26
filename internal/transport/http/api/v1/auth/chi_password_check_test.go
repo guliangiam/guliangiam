@@ -26,7 +26,7 @@ import (
 // strict: any lookup with the body values fails the test.
 func TestPasswordCheckOverridesBodyWithSessionContext(t *testing.T) {
 	ctrl := gomock.NewController(t)
-	uow := appuowmock.NewMockAuthUoW(ctrl)
+	uow := appuowmock.NewAuditAuthUnitOfWork(ctrl)
 	orgRepo := orgmock.NewMockRepository(ctrl)
 	userRepo := usermock.NewMockRepository(ctrl)
 
@@ -61,7 +61,7 @@ func TestPasswordCheckOverridesBodyWithSessionContext(t *testing.T) {
 
 func TestPasswordCheckRequiresSession(t *testing.T) {
 	ctrl := gomock.NewController(t)
-	uow := appuowmock.NewMockAuthUoW(ctrl)
+	uow := appuowmock.NewAuditAuthUnitOfWork(ctrl)
 
 	svc := &appauth.Service{UOW: uow, Clock: clock.SystemClock{}}
 	router := chi.NewRouter()

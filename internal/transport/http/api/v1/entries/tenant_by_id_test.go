@@ -2,6 +2,7 @@ package entries
 
 import (
 	"context"
+	audituow "github.com/guliangiam/guliangiam/internal/app/uow/mock"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -92,14 +93,14 @@ func (r *tenantEntryRecords) Create(_ context.Context, record *recordsdomain.Rec
 }
 
 type tenantEntryUOW struct {
-	appuow.UnitOfWork
+	audituow.AuditUOW
 	repo    domain.Repository
 	records *tenantEntryRecords
 }
 
 func (u *tenantEntryUOW) Entries() domain.Repository        { return u.repo }
-func (u *tenantEntryUOW) Records() recordsdomain.Repository { return u.records }
-func (u *tenantEntryUOW) Outbox() domainoutbox.Repository   { return nil }
+func (u *tenantEntryUOW) Records() recordsdomain.Repository { return u.RecordsOrNoop(u.records) }
+func (u *tenantEntryUOW) Outbox() domainoutbox.Repository   { return u.OutboxOrNoop(nil) }
 func (u *tenantEntryUOW) WithinTransaction(ctx context.Context, fn func(context.Context, appuow.UnitOfWork) error) error {
 	return fn(ctx, u)
 }

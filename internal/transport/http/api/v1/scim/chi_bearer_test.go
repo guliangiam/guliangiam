@@ -2,6 +2,7 @@ package scim
 
 import (
 	"context"
+	"github.com/guliangiam/guliangiam/internal/platform/clock"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -26,7 +27,7 @@ func scimAuthService(t *testing.T, orgID string) appapplications.Service {
 	t.Helper()
 
 	ctrl := gomock.NewController(t)
-	uow := appuowmock.NewMockAuthUoW(ctrl)
+	uow := appuowmock.NewAuditAuthUnitOfWork(ctrl)
 	repo := applicationsmock.NewMockRepository(ctrl)
 	uow.EXPECT().Applications().Return(repo)
 
@@ -45,7 +46,7 @@ func scimAuthService(t *testing.T, orgID string) appapplications.Service {
 				ClientSecretHash: hash,
 			}}, 1, nil
 		})
-	return appapplications.Service{UOW: uow}
+	return appapplications.Service{Clock: clock.SystemClock{}, UOW: uow}
 }
 
 func scimBearerRequest(target, token string) *http.Request {

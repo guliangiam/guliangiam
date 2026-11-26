@@ -2,6 +2,7 @@ package tickets
 
 import (
 	"context"
+	audituow "github.com/guliangiam/guliangiam/internal/app/uow/mock"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -78,14 +79,16 @@ func (r *tenantTicketRecords) Create(_ context.Context, record *recordsdomain.Re
 }
 
 type tenantTicketUOW struct {
-	appuow.UnitOfWork
+	audituow.AuditUOW
 	repo    domain.Repository
 	records *tenantTicketRecords
 }
 
-func (u *tenantTicketUOW) Tickets() domain.Repository        { return u.repo }
-func (u *tenantTicketUOW) Records() recordsdomain.Repository { return u.records }
-func (u *tenantTicketUOW) Outbox() domainoutbox.Repository   { return nil }
+func (u *tenantTicketUOW) Tickets() domain.Repository { return u.repo }
+func (u *tenantTicketUOW) Records() recordsdomain.Repository {
+	return u.RecordsOrNoop(u.records)
+}
+func (u *tenantTicketUOW) Outbox() domainoutbox.Repository { return u.OutboxOrNoop(nil) }
 func (u *tenantTicketUOW) WithinTransaction(ctx context.Context, fn func(context.Context, appuow.UnitOfWork) error) error {
 	return fn(ctx, u)
 }

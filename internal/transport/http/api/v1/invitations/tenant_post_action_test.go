@@ -2,6 +2,7 @@ package invitations
 
 import (
 	"context"
+	audituow "github.com/guliangiam/guliangiam/internal/app/uow/mock"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -86,15 +87,17 @@ func (o *postInvitationOutbox) Enqueue(_ context.Context, event *domainoutbox.Ou
 }
 
 type postInvitationUOW struct {
-	appuow.UnitOfWork
+	audituow.AuditUOW
 	repo    domain.Repository
 	records *postInvitationRecords
 	outbox  *postInvitationOutbox
 }
 
-func (u *postInvitationUOW) Invitations() domain.Repository    { return u.repo }
-func (u *postInvitationUOW) Records() recordsdomain.Repository { return u.records }
-func (u *postInvitationUOW) Outbox() domainoutbox.Repository   { return u.outbox }
+func (u *postInvitationUOW) Invitations() domain.Repository { return u.repo }
+func (u *postInvitationUOW) Records() recordsdomain.Repository {
+	return u.RecordsOrNoop(u.records)
+}
+func (u *postInvitationUOW) Outbox() domainoutbox.Repository { return u.OutboxOrNoop(u.outbox) }
 func (u *postInvitationUOW) WithinTransaction(ctx context.Context, fn func(context.Context, appuow.UnitOfWork) error) error {
 	return fn(ctx, u)
 }

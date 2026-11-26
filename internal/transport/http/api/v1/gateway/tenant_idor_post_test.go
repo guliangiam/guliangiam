@@ -102,7 +102,7 @@ func tenantSiteActions() []tenantSiteAction {
 }
 
 func tenantSiteRouter(ctrl *gomock.Controller, repo domain.Repository) chi.Router {
-	uow := appuowmock.NewMockUnitOfWork(ctrl)
+	uow := appuowmock.NewAuditUnitOfWork(ctrl)
 	uow.EXPECT().Gateway().Return(repo).AnyTimes()
 
 	router := chi.NewRouter()

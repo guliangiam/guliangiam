@@ -2,6 +2,7 @@ package orders
 
 import (
 	"encoding/json"
+	"github.com/guliangiam/guliangiam/internal/platform/clock"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -31,7 +32,7 @@ func newReadFaceRouter(t *testing.T, order *orderdomain.Order) chi.Router {
 	t.Helper()
 
 	ctrl := gomock.NewController(t)
-	uow := uowmock.NewMockUnitOfWork(ctrl)
+	uow := uowmock.NewAuditUnitOfWork(ctrl)
 	repo := ordersmock.NewMockRepository(ctrl)
 
 	uow.EXPECT().Orders().Return(repo).AnyTimes()
@@ -41,7 +42,7 @@ func newReadFaceRouter(t *testing.T, order *orderdomain.Order) chi.Router {
 	router.Use(middleware.RequestID)
 	router.Use(middleware.Recoverer)
 	router.Use(httpmw.ETagCacheMiddleware(httpmw.DefaultETagConfig()))
-	RegisterChiRoutes(router, Handler{Service: apppkg.Service{UOW: uow}})
+	RegisterChiRoutes(router, Handler{Service: apppkg.Service{Clock: clock.SystemClock{}, UOW: uow}})
 	return router
 }
 

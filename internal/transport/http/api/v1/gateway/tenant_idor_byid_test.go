@@ -103,7 +103,7 @@ func (r *tenantByIDRepo) DeleteSite(context.Context, string) error {
 }
 
 func tenantByIDRouter(ctrl *gomock.Controller, repo domain.Repository) chi.Router {
-	uow := appuowmock.NewMockUnitOfWork(ctrl)
+	uow := appuowmock.NewAuditUnitOfWork(ctrl)
 	uow.EXPECT().Gateway().Return(repo).AnyTimes()
 	uow.EXPECT().WithinTransaction(gomock.Any(), gomock.Any()).DoAndReturn(
 		func(ctx context.Context, fn func(context.Context, appuow.UnitOfWork) error) error {

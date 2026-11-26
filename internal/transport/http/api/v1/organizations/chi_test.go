@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"github.com/guliangiam/guliangiam/internal/platform/clock"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -89,7 +90,7 @@ func newHandlerWithOrganizations(count int) Handler {
 			Status:      "active",
 		})
 	}
-	return Handler{Service: apppkg.Service{UOW: stubIdentityUoW{
+	return Handler{Service: apppkg.Service{Clock: clock.SystemClock{}, UOW: stubIdentityUoW{
 		repository: stubOrganizationRepository{organizations: orgs},
 	}}}
 }

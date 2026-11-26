@@ -29,8 +29,8 @@ import (
 // handler with a complete session.
 func TestSessionContextMiddleware_OpaqueImpersonationRealService(t *testing.T) {
 	ctrl := gomock.NewController(t)
-	authUoW := appuowmock.NewMockAuthUoW(ctrl)
-	tx := appuowmock.NewMockUnitOfWork(ctrl)
+	authUoW := appuowmock.NewAuditAuthUnitOfWork(ctrl)
+	tx := appuowmock.NewAuditUnitOfWork(ctrl)
 	tokenRepo := tokensmock.NewMockRepository(ctrl)
 	userRepo := usermock.NewMockRepository(ctrl)
 	orgRepo := orgmock.NewMockRepository(ctrl)

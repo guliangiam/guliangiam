@@ -2,6 +2,7 @@ package radiusaccountings
 
 import (
 	"context"
+	audituow "github.com/guliangiam/guliangiam/internal/app/uow/mock"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -92,14 +93,14 @@ func (r *idorRARecords) Create(_ context.Context, record *recordsdomain.Record) 
 }
 
 type idorRAUOW struct {
-	appuow.UnitOfWork
+	audituow.AuditUOW
 	repo    domain.Repository
 	records *idorRARecords
 }
 
 func (u *idorRAUOW) RadiusAccountings() domain.Repository { return u.repo }
-func (u *idorRAUOW) Records() recordsdomain.Repository    { return u.records }
-func (u *idorRAUOW) Outbox() domainoutbox.Repository      { return nil }
+func (u *idorRAUOW) Records() recordsdomain.Repository    { return u.RecordsOrNoop(u.records) }
+func (u *idorRAUOW) Outbox() domainoutbox.Repository      { return u.OutboxOrNoop(nil) }
 func (u *idorRAUOW) WithinTransaction(ctx context.Context, fn func(context.Context, appuow.UnitOfWork) error) error {
 	return fn(ctx, u)
 }

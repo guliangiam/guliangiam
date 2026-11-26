@@ -29,8 +29,8 @@ import (
 // live while the FE believed the exit succeeded.
 func TestExitImpersonateRoute_RevokesTargetUsername(t *testing.T) {
 	ctrl := gomock.NewController(t)
-	authUoW := appuowmock.NewMockAuthUoW(ctrl)
-	tx := appuowmock.NewMockUnitOfWork(ctrl)
+	authUoW := appuowmock.NewAuditAuthUnitOfWork(ctrl)
+	tx := appuowmock.NewAuditUnitOfWork(ctrl)
 	orgRepo := orgmock.NewMockRepository(ctrl)
 	userRepo := usermock.NewMockRepository(ctrl)
 	tokenRepo := tokensmock.NewMockRepository(ctrl)

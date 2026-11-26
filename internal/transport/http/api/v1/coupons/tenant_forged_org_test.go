@@ -2,6 +2,7 @@ package coupons
 
 import (
 	"context"
+	"github.com/guliangiam/guliangiam/internal/platform/clock"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -45,7 +46,7 @@ func forgedOrgCouponRouter(t *testing.T, ctrl *gomock.Controller, keyword string
 		})
 
 	router := chi.NewRouter()
-	RegisterChiRoutes(router, Handler{Service: apppkg.Service{UOW: uow}})
+	RegisterChiRoutes(router, Handler{Service: apppkg.Service{Clock: clock.SystemClock{}, UOW: uow}})
 	return repo, router
 }
 
@@ -70,7 +71,7 @@ func TestValidateCoupon_ForgedBodyOrganizationIDIgnored(t *testing.T) {
 	uow.EXPECT().Coupons().Return(lookup).AnyTimes()
 
 	router := chi.NewRouter()
-	RegisterChiRoutes(router, Handler{Service: apppkg.Service{UOW: uow}})
+	RegisterChiRoutes(router, Handler{Service: apppkg.Service{Clock: clock.SystemClock{}, UOW: uow}})
 	recorder := httptest.NewRecorder()
 	router.ServeHTTP(recorder, forgedOrgRequest(http.MethodPost,
 		"/api/v1/coupons/validate", `{"organizationId":"`+forgedOrg+`","code":"SAVE10"}`))

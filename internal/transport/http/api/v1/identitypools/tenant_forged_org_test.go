@@ -131,8 +131,8 @@ func (r *forgedOrgRepo) DeleteAccount(_ context.Context, id, orgID string, _ int
 	return nil
 }
 
-func forgedOrgRouter(ctrl *gomock.Controller, repo *forgedOrgRepo) (chi.Router, *appuowmock.MockUnitOfWork, *tokenmock.MockRepository) {
-	uow := appuowmock.NewMockUnitOfWork(ctrl)
+func forgedOrgRouter(ctrl *gomock.Controller, repo *forgedOrgRepo) (chi.Router, *appuowmock.AuditUnitOfWork, *tokenmock.MockRepository) {
+	uow := appuowmock.NewAuditUnitOfWork(ctrl)
 	tokenRepo := tokenmock.NewMockRepository(ctrl)
 	uow.EXPECT().WithinTransaction(gomock.Any(), gomock.Any()).DoAndReturn(
 		func(ctx context.Context, fn func(context.Context, appuow.UnitOfWork) error) error {

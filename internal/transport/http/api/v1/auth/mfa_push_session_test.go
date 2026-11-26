@@ -2,6 +2,7 @@ package auth
 
 import (
 	"context"
+	audituow "github.com/guliangiam/guliangiam/internal/app/uow/mock"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -14,9 +15,7 @@ import (
 
 	appauth "github.com/guliangiam/guliangiam/internal/app/auth"
 	appuow "github.com/guliangiam/guliangiam/internal/app/uow"
-	domainoutbox "github.com/guliangiam/guliangiam/internal/domain/outbox"
 	domainproviders "github.com/guliangiam/guliangiam/internal/domain/providers"
-	domainrecords "github.com/guliangiam/guliangiam/internal/domain/records"
 	domainsessions "github.com/guliangiam/guliangiam/internal/domain/sessions"
 	domaintokens "github.com/guliangiam/guliangiam/internal/domain/tokens"
 	domainusers "github.com/guliangiam/guliangiam/internal/domain/users"
@@ -88,18 +87,6 @@ func (r *pushMfaTokenRepo) RevokeByQuery(_ context.Context, query domaintokens.R
 	return 0, nil
 }
 
-type pushMfaRecordRepo struct {
-	domainrecords.Repository
-}
-
-func (r *pushMfaRecordRepo) Create(_ context.Context, _ *domainrecords.Record) error { return nil }
-
-type pushMfaOutboxRepo struct {
-	domainoutbox.Repository
-}
-
-func (r *pushMfaOutboxRepo) Enqueue(_ context.Context, _ *domainoutbox.OutboxEvent) error { return nil }
-
 type pushMfaUUID struct{}
 
 func (pushMfaUUID) NewString() (string, error) { return "generated-push-mfa-id", nil }
@@ -107,7 +94,7 @@ func (pushMfaUUID) NewString() (string, error) { return "generated-push-mfa-id",
 // pushMfaTestUOW embeds the full UnitOfWork solely to satisfy WithinTransaction's
 // callback type; every repository used by the push MFA mutations is overridden.
 type pushMfaTestUOW struct {
-	appuow.UnitOfWork
+	audituow.AuditUOW
 	users     *pushMfaUserRepo
 	providers *pushMfaProviderRepo
 	sessions  *pushMfaSessionRepo
@@ -125,10 +112,6 @@ func (u *pushMfaTestUOW) Providers() domainproviders.Repository { return u.provi
 func (u *pushMfaTestUOW) Sessions() domainsessions.Repository { return u.sessions }
 
 func (u *pushMfaTestUOW) Tokens() domaintokens.Repository { return u.tokens }
-
-func (u *pushMfaTestUOW) Records() domainrecords.Repository { return &pushMfaRecordRepo{} }
-
-func (u *pushMfaTestUOW) Outbox() domainoutbox.Repository { return &pushMfaOutboxRepo{} }
 
 func newPushMfaTestHandler(t *testing.T) (Handler, *pushMfaUserRepo, *pushMfaSessionRepo, *pushMfaTokenRepo) {
 	t.Helper()

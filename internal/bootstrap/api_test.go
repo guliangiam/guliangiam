@@ -8,6 +8,7 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
+	audituow "github.com/guliangiam/guliangiam/internal/app/uow/mock"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -3276,6 +3277,7 @@ func (g *fixedUUID) NewString() (string, error) {
 }
 
 type fakeUnitOfWork struct {
+	audituow.AuditUOW
 	applications       *fakeApplicationRepository
 	authorizationCodes *fakeAuthorizationCodeRepository
 	consents           *fakeConsentRepository
@@ -3555,7 +3557,7 @@ func (u *fakeUnitOfWork) LockoutAttempts() lockoutattempts.Repository {
 }
 
 func (u *fakeUnitOfWork) Actions() actionsdomain.Repository { return nil }
-func (u fakeUnitOfWork) Outbox() domainoutbox.Repository    { return nil }
+func (u *fakeUnitOfWork) Outbox() domainoutbox.Repository   { return u.OutboxOrNoop(nil) }
 
 func (u *fakeUnitOfWork) Metering() meteringdomain.Repository { return nil }
 

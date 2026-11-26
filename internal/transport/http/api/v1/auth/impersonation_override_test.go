@@ -99,8 +99,8 @@ func TestImpersonationOverrideForCookie_RejectionPaths(t *testing.T) {
 // isolates the middleware's bound-priority wiring.
 func cookieSessionService(t *testing.T, ctrl *gomock.Controller) *appauth.Service {
 	t.Helper()
-	authUoW := appuowmock.NewMockAuthUoW(ctrl)
-	tx := appuowmock.NewMockUnitOfWork(ctrl)
+	authUoW := appuowmock.NewAuditAuthUnitOfWork(ctrl)
+	tx := appuowmock.NewAuditUnitOfWork(ctrl)
 	sessionRepo := sessionsmock.NewMockRepository(ctrl)
 	orgRepo := orgmock.NewMockRepository(ctrl)
 

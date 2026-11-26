@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"encoding/pem"
 	"errors"
+	"github.com/guliangiam/guliangiam/internal/platform/clock"
 	"io"
 	"math/big"
 	"net/http"
@@ -570,7 +571,7 @@ func TestApplicationJWKSKeepsPlatformSigningKeys(t *testing.T) {
 	appPublicKeyPEM := testRSAPublicKeyPEM(t)
 
 	ctrl := gomock.NewController(t)
-	uow := uowmock.NewMockAuthUoW(ctrl)
+	uow := uowmock.NewAuditAuthUnitOfWork(ctrl)
 	repo := keysmock.NewMockRepository(ctrl)
 	uow.EXPECT().Keys().Return(repo).AnyTimes()
 	repo.EXPECT().List(gomock.Any(), gomock.Any()).Return([]*domainkeys.Key{{
@@ -586,7 +587,7 @@ func TestApplicationJWKSKeepsPlatformSigningKeys(t *testing.T) {
 	handler := Handler{
 		JWKSManager:        rpJWKSProvider{manager: manager},
 		OIDCDiscoveryFetch: &mockOIDCDiscoveryFetcher{application: &appauth.OIDCApplication{Slug: "app1", OrganizationID: "org-1"}},
-		KeyService:         &appkeys.Service{UOW: uow},
+		KeyService:         &appkeys.Service{Clock: clock.SystemClock{}, UOW: uow},
 	}
 	keys := fetchPublishedJWKS(t, handler, "/.well-known/app1/jwks.json")
 	require.Len(t, keys, 2, "application JWKS = %+v", publishedKids(keys))

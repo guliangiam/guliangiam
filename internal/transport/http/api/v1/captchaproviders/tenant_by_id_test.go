@@ -2,6 +2,7 @@ package captchaproviders
 
 import (
 	"context"
+	audituow "github.com/guliangiam/guliangiam/internal/app/uow/mock"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -116,14 +117,14 @@ func (r *byIDRecords) ListChainEntries(context.Context, string) ([]recordsdomain
 // byIDUOW exposes only the repositories used by the captcha provider service;
 // the embedded UnitOfWork carries the remaining interface surface.
 type byIDUOW struct {
-	appuow.UnitOfWork
+	audituow.AuditUOW
 	repo    domain.Repository
 	records *byIDRecords
 }
 
 func (u *byIDUOW) CaptchaProviders() domain.Repository { return u.repo }
-func (u *byIDUOW) Records() recordsdomain.Repository   { return u.records }
-func (u *byIDUOW) Outbox() domainoutbox.Repository     { return nil }
+func (u *byIDUOW) Records() recordsdomain.Repository   { return u.RecordsOrNoop(u.records) }
+func (u *byIDUOW) Outbox() domainoutbox.Repository     { return u.OutboxOrNoop(nil) }
 func (u *byIDUOW) WithinTransaction(ctx context.Context, fn func(context.Context, appuow.UnitOfWork) error) error {
 	return fn(ctx, u)
 }

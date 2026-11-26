@@ -2,6 +2,8 @@ package organizations
 
 import (
 	"context"
+	audituow "github.com/guliangiam/guliangiam/internal/app/uow/mock"
+	"github.com/guliangiam/guliangiam/internal/platform/clock"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -121,7 +123,7 @@ func (r *byIDRecords) Create(_ context.Context, record *recordsdomain.Record) er
 }
 
 type byIDUOW struct {
-	appuow.UnitOfWork
+	audituow.AuditUOW
 	orgRepo *byIDOrgRepo
 	appRepo *byIDAppRepo
 	records *byIDRecords
@@ -129,8 +131,8 @@ type byIDUOW struct {
 
 func (u *byIDUOW) Organizations() orgdomain.Repository { return u.orgRepo }
 func (u *byIDUOW) Applications() appdomain.Repository  { return u.appRepo }
-func (u *byIDUOW) Records() recordsdomain.Repository   { return u.records }
-func (u *byIDUOW) Outbox() outboxdomain.Repository     { return nil }
+func (u *byIDUOW) Records() recordsdomain.Repository   { return u.RecordsOrNoop(u.records) }
+func (u *byIDUOW) Outbox() outboxdomain.Repository     { return u.OutboxOrNoop(nil) }
 func (u *byIDUOW) WithinTransaction(ctx context.Context, fn func(context.Context, appuow.UnitOfWork) error) error {
 	return fn(ctx, u)
 }
@@ -234,7 +236,7 @@ func newByIDFixture() byIDFixture {
 	router := chi.NewRouter()
 	RegisterChiRoutes(router, Handler{
 		Service:            apporganizations.Service{Clock: byIDFixedClock{}, UOW: unit},
-		ApplicationService: appapplications.Service{UOW: unit},
+		ApplicationService: appapplications.Service{Clock: clock.SystemClock{}, UOW: unit},
 	})
 	return byIDFixture{router: router, orgs: orgRepo, apps: appRepo, records: records}
 }

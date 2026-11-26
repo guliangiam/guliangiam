@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/guliangiam/guliangiam/internal/platform/clock"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -212,7 +213,7 @@ func globalUsersChainRouter(
 
 	router := globalChainRouter(t, tokens, resolver, pdp, func(router chi.Router) {
 		userstransport.RegisterGlobalChiRoutes(router, userstransport.Handler{
-			Service: appusers.Service{UOW: uow},
+			Service: appusers.Service{Clock: clock.SystemClock{}, UOW: uow},
 		})
 	})
 	return router, repo
@@ -264,13 +265,13 @@ func globalProvidersChainRouter(
 	t.Helper()
 
 	ctrl := gomock.NewController(t)
-	uow := appuowmock.NewMockAuthUoW(ctrl)
+	uow := appuowmock.NewAuditAuthUnitOfWork(ctrl)
 	repo := providermock.NewMockRepository(ctrl)
 	uow.EXPECT().Providers().Return(repo).AnyTimes()
 
 	router := globalChainRouter(t, tokens, resolver, pdp, func(router chi.Router) {
 		providerstransport.RegisterGlobalChiRoutes(router, providerstransport.Handler{
-			Service: appproviders.Service{UOW: uow},
+			Service: appproviders.Service{Clock: clock.SystemClock{}, UOW: uow},
 		})
 	})
 	return router, func() {
@@ -297,13 +298,13 @@ func globalCertsChainRouter(
 	t.Helper()
 
 	ctrl := gomock.NewController(t)
-	uow := appuowmock.NewMockAuthUoW(ctrl)
+	uow := appuowmock.NewAuditAuthUnitOfWork(ctrl)
 	repo := certmock.NewMockRepository(ctrl)
 	uow.EXPECT().Certs().Return(repo).AnyTimes()
 
 	router := globalChainRouter(t, tokens, resolver, pdp, func(router chi.Router) {
 		certstransport.RegisterGlobalChiRoutes(router, certstransport.Handler{
-			Service: appcerts.Service{UOW: uow},
+			Service: appcerts.Service{Clock: clock.SystemClock{}, UOW: uow},
 		})
 	})
 	return router, func() {
@@ -330,13 +331,13 @@ func globalKeysChainRouter(
 	t.Helper()
 
 	ctrl := gomock.NewController(t)
-	uow := appuowmock.NewMockAuthUoW(ctrl)
+	uow := appuowmock.NewAuditAuthUnitOfWork(ctrl)
 	repo := keymock.NewMockRepository(ctrl)
 	uow.EXPECT().Keys().Return(repo).AnyTimes()
 
 	router := globalChainRouter(t, tokens, resolver, pdp, func(router chi.Router) {
 		keystransport.RegisterGlobalChiRoutes(router, keystransport.Handler{
-			Service: appkeys.Service{UOW: uow},
+			Service: appkeys.Service{Clock: clock.SystemClock{}, UOW: uow},
 		})
 	})
 	return router, func() {

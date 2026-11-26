@@ -3,6 +3,7 @@ package auth
 import (
 	"context"
 	"encoding/json"
+	audituow "github.com/guliangiam/guliangiam/internal/app/uow/mock"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -14,9 +15,7 @@ import (
 	appauth "github.com/guliangiam/guliangiam/internal/app/auth"
 	appuow "github.com/guliangiam/guliangiam/internal/app/uow"
 	mfachallengedomain "github.com/guliangiam/guliangiam/internal/domain/mfachallenges"
-	domainoutbox "github.com/guliangiam/guliangiam/internal/domain/outbox"
 	domainproviders "github.com/guliangiam/guliangiam/internal/domain/providers"
-	domainrecords "github.com/guliangiam/guliangiam/internal/domain/records"
 	domainusers "github.com/guliangiam/guliangiam/internal/domain/users"
 	"github.com/guliangiam/guliangiam/internal/platform/clock"
 	apperrors "github.com/guliangiam/guliangiam/internal/platform/errors"
@@ -75,7 +74,7 @@ func (r *pushMfaChallengeRepo) Delete(_ context.Context, id string) error {
 }
 
 type pushMfaChallengeUOW struct {
-	appuow.UnitOfWork
+	audituow.AuditUOW
 	users      *pushMfaUserRepo
 	providers  *pushMfaChallengeProviderRepo
 	challenges *pushMfaChallengeRepo
@@ -88,8 +87,6 @@ func (u *pushMfaChallengeUOW) WithinTransaction(ctx context.Context, fn func(con
 func (u *pushMfaChallengeUOW) Users() domainusers.Repository                { return u.users }
 func (u *pushMfaChallengeUOW) Providers() domainproviders.Repository        { return u.providers }
 func (u *pushMfaChallengeUOW) MfaChallenges() mfachallengedomain.Repository { return u.challenges }
-func (u *pushMfaChallengeUOW) Records() domainrecords.Repository            { return &pushMfaRecordRepo{} }
-func (u *pushMfaChallengeUOW) Outbox() domainoutbox.Repository              { return &pushMfaOutboxRepo{} }
 
 func newPushMfaChallengeTestHandler(t *testing.T) (Handler, *pushMfaUserRepo, *pushMfaChallengeRepo) {
 	users := &pushMfaUserRepo{user: &domainusers.User{

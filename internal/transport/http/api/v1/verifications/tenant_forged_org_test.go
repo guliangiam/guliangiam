@@ -2,6 +2,7 @@ package verifications
 
 import (
 	"context"
+	"github.com/guliangiam/guliangiam/internal/platform/clock"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -30,7 +31,7 @@ func forgedOrgRequest(target string) *http.Request {
 // TestListVerifications_ForgedQueryOrganizationIDIgnored pins GET /verifications.
 func TestListVerifications_ForgedQueryOrganizationIDIgnored(t *testing.T) {
 	ctrl := gomock.NewController(t)
-	uow := appuowmock.NewMockAuthUoW(ctrl)
+	uow := appuowmock.NewAuditAuthUnitOfWork(ctrl)
 	repo := domainmock.NewMockRepository(ctrl)
 	uow.EXPECT().Verifications().Return(repo).AnyTimes()
 	repo.EXPECT().List(gomock.Any(), gomock.Any()).DoAndReturn(
@@ -40,7 +41,7 @@ func TestListVerifications_ForgedQueryOrganizationIDIgnored(t *testing.T) {
 		})
 
 	router := chi.NewRouter()
-	RegisterChiRoutes(router, Handler{Service: apppkg.Service{UOW: uow}})
+	RegisterChiRoutes(router, Handler{Service: apppkg.Service{Clock: clock.SystemClock{}, UOW: uow}})
 	recorder := httptest.NewRecorder()
 	router.ServeHTTP(recorder, forgedOrgRequest("/api/v1/verifications?organizationId="+forgedOrg))
 	require.Equal(t, http.StatusOK, recorder.Code)

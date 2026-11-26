@@ -173,9 +173,8 @@ func newIDORSessionHarness(t *testing.T, sessionOrg string) *idorSessionHarness 
 	authUOW.EXPECT().Sessions().Return(repo).AnyTimes()
 	authUOW.EXPECT().WithinTransaction(gomock.Any(), gomock.Any()).DoAndReturn(
 		func(ctx context.Context, fn func(context.Context, appuow.UnitOfWork) error) error {
-			tx := appuowmock.NewMockUnitOfWork(ctrl)
+			tx := appuowmock.NewAuditUnitOfWork(ctrl)
 			tx.EXPECT().Sessions().Return(repo).AnyTimes()
-			tx.EXPECT().Outbox().Return(nil).AnyTimes()
 			return fn(ctx, tx)
 		},
 	).AnyTimes()

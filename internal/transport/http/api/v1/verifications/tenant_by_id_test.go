@@ -2,6 +2,7 @@ package verifications
 
 import (
 	"context"
+	"github.com/guliangiam/guliangiam/internal/platform/clock"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -73,7 +74,7 @@ func idorVerificationPlatformRequest(method, target string) *http.Request {
 
 func idorVerificationRouter(repo domain.Repository) chi.Router {
 	router := chi.NewRouter()
-	RegisterChiRoutes(router, Handler{Service: appverifications.Service{UOW: &idorVerificationUOW{repo: repo}}})
+	RegisterChiRoutes(router, Handler{Service: appverifications.Service{Clock: clock.SystemClock{}, UOW: &idorVerificationUOW{repo: repo}}})
 	return router
 }
 

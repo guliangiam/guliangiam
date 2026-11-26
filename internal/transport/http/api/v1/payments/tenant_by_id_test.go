@@ -2,6 +2,7 @@ package payments
 
 import (
 	"context"
+	audituow "github.com/guliangiam/guliangiam/internal/app/uow/mock"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -386,14 +387,16 @@ func (r *tenantRecordingRecords) ListChainEntries(context.Context, string) ([]re
 }
 
 type tenantPaymentsUOW struct {
-	appuow.UnitOfWork
+	audituow.AuditUOW
 	payments domain.Repository
 	records  *tenantRecordingRecords
 }
 
-func (u *tenantPaymentsUOW) Payments() domain.Repository       { return u.payments }
-func (u *tenantPaymentsUOW) Records() recordsdomain.Repository { return u.records }
-func (u *tenantPaymentsUOW) Outbox() domainoutbox.Repository   { return nil }
+func (u *tenantPaymentsUOW) Payments() domain.Repository { return u.payments }
+func (u *tenantPaymentsUOW) Records() recordsdomain.Repository {
+	return u.RecordsOrNoop(u.records)
+}
+func (u *tenantPaymentsUOW) Outbox() domainoutbox.Repository { return u.OutboxOrNoop(nil) }
 func (u *tenantPaymentsUOW) WithinTransaction(ctx context.Context, fn func(context.Context, appuow.UnitOfWork) error) error {
 	return fn(ctx, u)
 }

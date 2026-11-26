@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"github.com/guliangiam/guliangiam/internal/platform/clock"
 	"math/big"
 	"net/http"
 	"testing"
@@ -38,7 +39,7 @@ func keyServiceWithKeys(t *testing.T, orgID string, keys ...*domainkeys.Key) *ap
 	t.Helper()
 
 	ctrl := gomock.NewController(t)
-	uow := uowmock.NewMockAuthUoW(ctrl)
+	uow := uowmock.NewAuditAuthUnitOfWork(ctrl)
 	repo := keysmock.NewMockRepository(ctrl)
 	uow.EXPECT().Keys().Return(repo).AnyTimes()
 	repo.EXPECT().List(gomock.Any(), gomock.Any()).DoAndReturn(
@@ -51,7 +52,7 @@ func keyServiceWithKeys(t *testing.T, orgID string, keys ...*domainkeys.Key) *ap
 			}
 			return matched, int64(len(matched)), nil
 		}).AnyTimes()
-	return &appkeys.Service{UOW: uow}
+	return &appkeys.Service{Clock: clock.SystemClock{}, UOW: uow}
 }
 
 // GAP-007: an unwired key service is a dependency failure, not a reason to hand
