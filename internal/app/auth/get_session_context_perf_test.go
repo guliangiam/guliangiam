@@ -2,6 +2,7 @@ package auth
 
 import (
 	"context"
+	audituow "github.com/guliangiam/guliangiam/internal/app/uow/mock"
 	"testing"
 	"time"
 
@@ -52,7 +53,7 @@ func (r *perfPolicyRepo) GetSessionPolicy(_ context.Context, _ string) (map[stri
 // capability and counts transactions. The embedded nil interface supplies all
 // repository accessors the read path does not use.
 type perfUOW struct {
-	appuow.UnitOfWork
+	audituow.AuditUOW
 	sessions sessiondomain.Repository
 	orgs     orgdomain.Repository
 	cached   *sessiondomain.Session
@@ -61,7 +62,7 @@ type perfUOW struct {
 
 func (u *perfUOW) Sessions() sessiondomain.Repository  { return u.sessions }
 func (u *perfUOW) Organizations() orgdomain.Repository { return u.orgs }
-func (u *perfUOW) Records() recordsdomain.Repository   { return nil }
+func (u *perfUOW) Records() recordsdomain.Repository   { return u.RecordsOrNoop(nil) }
 func (u *perfUOW) CachedSession(_ context.Context, id string) (*sessiondomain.Session, bool) {
 	if u.cached != nil && u.cached.ID == id {
 		return u.cached, true

@@ -3,6 +3,7 @@ package auth
 import (
 	"context"
 	"errors"
+	audituow "github.com/guliangiam/guliangiam/internal/app/uow/mock"
 	"testing"
 	"time"
 
@@ -177,8 +178,7 @@ func (r *historyOutboxRepo) Enqueue(_ context.Context, event *outboxdomain.Outbo
 }
 
 type historyUoW struct {
-	appuow.UnitOfWork
-
+	audituow.AuditUOW
 	users         *historyUserRepo
 	orgs          *historyOrgRepo
 	sessions      *historySessionRepo
@@ -201,8 +201,8 @@ func (u *historyUoW) Organizations() orgdomain.Repository           { return u.o
 func (u *historyUoW) Sessions() sessionsdomain.Repository           { return u.sessions }
 func (u *historyUoW) Tokens() tokendomain.Repository                { return u.tokens }
 func (u *historyUoW) Verifications() verificationsdomain.Repository { return u.verifications }
-func (u *historyUoW) Records() recordsdomain.Repository             { return u.records }
-func (u *historyUoW) Outbox() outboxdomain.Repository               { return u.outbox }
+func (u *historyUoW) Records() recordsdomain.Repository             { return u.RecordsOrNoop(u.records) }
+func (u *historyUoW) Outbox() outboxdomain.Repository               { return u.OutboxOrNoop(u.outbox) }
 func (u *historyUoW) Invitations() invitationsdomain.Repository     { return u.invitations }
 
 func newHistoryStack(historyCount int) (*Service, *historyUoW) {

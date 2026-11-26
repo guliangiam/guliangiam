@@ -22,13 +22,13 @@ var stepUpTestNow = time.Date(2026, 5, 15, 10, 0, 0, 0, time.UTC)
 // stepUpTestUnitOfWork reuses the login fakes but returns a session repository
 // that can hold an active session and records which ids were updated.
 type stepUpTestUnitOfWork struct {
-	loginTestUnitOfWork
+	*loginTestUnitOfWork
 	sessions *stepUpTestSessionRepository
 }
 
 func (u stepUpTestUnitOfWork) Sessions() sessiondomain.Repository { return u.sessions }
 
-func (u stepUpTestUnitOfWork) WithinTransaction(ctx context.Context, fn func(ctx context.Context, tx appuow.UnitOfWork) error) error {
+func (u *stepUpTestUnitOfWork) WithinTransaction(ctx context.Context, fn func(ctx context.Context, tx appuow.UnitOfWork) error) error {
 	return fn(ctx, u)
 }
 
@@ -51,7 +51,7 @@ func (r *stepUpTestSessionRepository) Update(_ context.Context, session *session
 	return nil
 }
 
-func newStepUpTestService(uow stepUpTestUnitOfWork) Service {
+func newStepUpTestService(uow *stepUpTestUnitOfWork) Service {
 	return Service{
 		Clock:                  fakeClock{fixedTime: stepUpTestNow},
 		UUIDGenerator:          fakeUUIDGenerator{fixedID: "step-up-challenge-id"},
@@ -103,8 +103,8 @@ func TestSessionValidateAssuranceLevel(t *testing.T) {
 
 func TestBeginStepUpRequiresBoundIdentifiers(t *testing.T) {
 	challengeRepo := &loginTestChallengeRepository{items: map[string]*mfachallengedomain.Challenge{}}
-	uow := stepUpTestUnitOfWork{
-		loginTestUnitOfWork: loginTestUnitOfWork{
+	uow := &stepUpTestUnitOfWork{
+		loginTestUnitOfWork: &loginTestUnitOfWork{
 			userRepo:      &loginTestUserRepository{},
 			challengeRepo: challengeRepo,
 		},
@@ -132,8 +132,8 @@ func TestBeginStepUpRequiresBoundIdentifiers(t *testing.T) {
 
 func TestBeginStepUpCreatesBoundChallenge(t *testing.T) {
 	challengeRepo := &loginTestChallengeRepository{items: map[string]*mfachallengedomain.Challenge{}}
-	uow := stepUpTestUnitOfWork{
-		loginTestUnitOfWork: loginTestUnitOfWork{
+	uow := &stepUpTestUnitOfWork{
+		loginTestUnitOfWork: &loginTestUnitOfWork{
 			userRepo:      &loginTestUserRepository{},
 			challengeRepo: challengeRepo,
 		},
@@ -236,8 +236,8 @@ func TestFinishStepUpRejectsInvalidChallenges(t *testing.T) {
 				items[tc.challenge.ID] = tc.challenge
 			}
 			challengeRepo := &loginTestChallengeRepository{items: items}
-			uow := stepUpTestUnitOfWork{
-				loginTestUnitOfWork: loginTestUnitOfWork{
+			uow := &stepUpTestUnitOfWork{
+				loginTestUnitOfWork: &loginTestUnitOfWork{
 					userRepo:      &loginTestUserRepository{},
 					challengeRepo: challengeRepo,
 				},
@@ -272,8 +272,8 @@ func TestFinishStepUpRejectsMissingTotp(t *testing.T) {
 	userRepo := &loginTestUserRepository{users: map[string]*userdomain.User{
 		"user-1": {ID: "user-1", OrganizationID: "org-1", Revision: 1},
 	}}
-	uow := stepUpTestUnitOfWork{
-		loginTestUnitOfWork: loginTestUnitOfWork{userRepo: userRepo, challengeRepo: challengeRepo},
+	uow := &stepUpTestUnitOfWork{
+		loginTestUnitOfWork: &loginTestUnitOfWork{userRepo: userRepo, challengeRepo: challengeRepo},
 	}
 	service := newStepUpTestService(uow)
 
@@ -336,8 +336,8 @@ func TestFinishStepUpElevatesOnlyCurrentSession(t *testing.T) {
 			},
 		}},
 	}
-	uow := stepUpTestUnitOfWork{
-		loginTestUnitOfWork: loginTestUnitOfWork{userRepo: userRepo, challengeRepo: challengeRepo},
+	uow := &stepUpTestUnitOfWork{
+		loginTestUnitOfWork: &loginTestUnitOfWork{userRepo: userRepo, challengeRepo: challengeRepo},
 		sessions:            sessionRepo,
 	}
 	service := newStepUpTestService(uow)

@@ -60,7 +60,7 @@ func (r *familyAuthCodeRepository) MarkUsed(_ context.Context, id string, usedAt
 }
 
 type familyExchangeUnitOfWork struct {
-	serviceTestUnitOfWork
+	*serviceTestUnitOfWork
 	codeRepo *familyAuthCodeRepository
 }
 
@@ -68,7 +68,7 @@ func (u familyExchangeUnitOfWork) AuthorizationCodes() authorizationcodedomain.R
 	return u.codeRepo
 }
 
-func (u familyExchangeUnitOfWork) WithinTransaction(ctx context.Context, fn func(context.Context, appuow.UnitOfWork) error) error {
+func (u *familyExchangeUnitOfWork) WithinTransaction(ctx context.Context, fn func(context.Context, appuow.UnitOfWork) error) error {
 	return fn(ctx, u)
 }
 
@@ -105,9 +105,9 @@ func TestExchangeAuthorizationCode_RefreshFamilyIsSelfRoot(t *testing.T) {
 		ExpiresAt:       now.Add(5 * time.Minute),
 	}}
 	tokenRepo := &testTokenRepository{}
-	uow := familyExchangeUnitOfWork{
-		serviceTestUnitOfWork: serviceTestUnitOfWork{
-			loginTestUnitOfWork: loginTestUnitOfWork{
+	uow := &familyExchangeUnitOfWork{
+		serviceTestUnitOfWork: &serviceTestUnitOfWork{
+			loginTestUnitOfWork: &loginTestUnitOfWork{
 				appRepo: &loginTestAppRepository{
 					apps:       map[string]*applicationdomain.Application{app.ID: app},
 					byClientID: map[string]*applicationdomain.Application{app.ClientID: app},
@@ -176,7 +176,7 @@ func TestGetJwtBearerToken_BlockedAfterClientAuthentication(t *testing.T) {
 	registerClientJWK(t, repo, testOrgID, testAppJWKKid, "RS256", rsaPublicJWKJSON(t, rsaKey, testAppJWKKid, "RS256"))
 
 	tokenRepo := &testTokenRepository{}
-	svc.UOW = serviceTestUnitOfWork{loginTestUnitOfWork: uow, tokenRepo: tokenRepo}
+	svc.UOW = &serviceTestUnitOfWork{loginTestUnitOfWork: uow, tokenRepo: tokenRepo}
 	svc.UUIDGenerator = &familySeqUUIDGenerator{}
 
 	now := svc.Clock.Now().UTC()

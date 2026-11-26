@@ -53,7 +53,7 @@ func TestCreateWebhook_RejectsInvalidURLBeforeWrite(t *testing.T) {
 	svc := Service{
 		Clock: fakeClock{fixedTime: time.Now()},
 		UUID:  fakeUUIDGenerator{fixedID: "wh-id"},
-		UOW:   testUnitOfWork{webhookRepo: repo, eventRepo: &mockEventRepo{}},
+		UOW:   &testUnitOfWork{webhookRepo: repo, eventRepo: &mockEventRepo{}},
 	}
 	_, err := svc.CreateWebhook(context.Background(), CreateWebhookCommand{
 		OrganizationID: "org-1", Name: "test", URL: "ftp://example.com",
@@ -69,7 +69,7 @@ func TestCreateWebhook_RejectsInvalidHeaders(t *testing.T) {
 	svc := Service{
 		Clock: fakeClock{fixedTime: time.Now()},
 		UUID:  fakeUUIDGenerator{fixedID: "wh-id"},
-		UOW:   testUnitOfWork{webhookRepo: repo, eventRepo: &mockEventRepo{}},
+		UOW:   &testUnitOfWork{webhookRepo: repo, eventRepo: &mockEventRepo{}},
 	}
 	_, err := svc.CreateWebhook(context.Background(), CreateWebhookCommand{
 		OrganizationID: "org-1", Name: "test", URL: "https://example.com/hook", Headers: "{bad",
@@ -111,7 +111,7 @@ func TestPatchWebhook_SecretPointerSemantics(t *testing.T) {
 			}}
 			svc := Service{
 				Clock: fakeClock{fixedTime: now},
-				UOW:   testUnitOfWork{webhookRepo: repo, eventRepo: &mockEventRepo{}},
+				UOW:   &testUnitOfWork{webhookRepo: repo, eventRepo: &mockEventRepo{}},
 			}
 			err := svc.PatchWebhook(context.Background(), "org-1", PatchWebhookCommand{ID: "wh-1", Secret: tc.secret, Revision: 1})
 			if err != nil {

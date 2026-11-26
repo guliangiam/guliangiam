@@ -814,12 +814,14 @@ func (s *Service) EvaluateRisk(ctx context.Context, cmd domain.EvaluateRiskComma
 	return result, nil
 }
 
-// EvaluateAndRecordLoginRisk satisfies domain.LoginRiskEvaluator. Unlike
-// EvaluateRisk it does NOT open a transaction: the caller passes the active
-// one so the risk evidence, the audit chain, and the session write commit or
-// roll back together. It returns an error only for engine/DB failures; the
-// allow/challenge/deny outcome is carried in the result so each channel can
-// apply its own step-up semantics.
+// EvaluateAndRecordLoginRisk satisfies domain.LoginRiskEvaluator. It writes
+// through the caller's transaction so the risk evidence, the audit chain and
+// the session write commit or roll back together — with one exception: a deny is committed on the service's own unit of work, because
+// every login channel rejects by returning an error, which discards the
+// caller's transaction and would take the deny evidence with it (AC-RISK-001
+// requires durable evidence and a surviving alert). It returns an error only
+// for engine/DB failures; the allow/challenge/deny outcome is carried in the
+// result so each channel can apply its own step-up semantics.
 func (s *Service) EvaluateAndRecordLoginRisk(ctx context.Context, tx domain.LoginRiskTx, cmd domain.LoginRiskCommand) (domain.LoginRiskResult, error) {
 	// The audit chain needs Records()+Outbox(), which the narrow domain port
 	// deliberately omits (it would drag the whole UnitOfWork into domain/risk).
@@ -842,11 +844,27 @@ func (s *Service) EvaluateAndRecordLoginRisk(ctx context.Context, tx domain.Logi
 		return domain.LoginRiskResult{}, err
 	}
 
-	result, err := s.recordRiskEvaluation(ctx, full, evaluateCmd, loginMetadata(cmd))
-	if err != nil {
+	result := s.evaluateRiskPure(ctx, evaluateCmd)
+	metadata := loginMetadata(cmd)
+	writeEvidence := func(ctx context.Context, tx appuow.UnitOfWork) error {
+		recorded, err := s.writeRiskEvidence(ctx, tx, evaluateCmd, metadata, result)
+		if err != nil {
+			return err
+		}
+		result = recorded
+		return nil
+	}
+
+	var persistenceErr error
+	if result.Decision == domain.DecisionDeny {
+		persistenceErr = s.UOW.WithinTransaction(ctx, writeEvidence)
+	} else {
+		persistenceErr = writeEvidence(ctx, full)
+	}
+	if persistenceErr != nil {
 		slog.ErrorContext(ctx, "risk.EvaluateAndRecordLoginRisk failed",
-			"organization_id", evaluateCmd.OrganizationID, "channel", evaluateCmd.LoginChannel, "error", err)
-		return domain.LoginRiskResult{}, err
+			"organization_id", evaluateCmd.OrganizationID, "channel", evaluateCmd.LoginChannel, "error", persistenceErr)
+		return domain.LoginRiskResult{}, persistenceErr
 	}
 	return domain.LoginRiskResult{
 		DecisionID: result.DecisionID,
@@ -890,8 +908,13 @@ func (s *Service) evaluateRiskPure(ctx context.Context, cmd domain.EvaluateRiskC
 // list must never turn a security decision into an error, because the deny
 // itself is already enforced and audited.
 func (s *Service) recordRiskEvaluation(ctx context.Context, tx appuow.UnitOfWork, cmd domain.EvaluateRiskCommand, metadata CommandMetadata) (domain.EvaluateRiskResult, error) {
-	result := s.evaluateRiskPure(ctx, cmd)
+	return s.writeRiskEvidence(ctx, tx, cmd, metadata, s.evaluateRiskPure(ctx, cmd))
+}
 
+// writeRiskEvidence persists signal → decision → audit → (critical)
+// notifications through the supplied transaction and returns the scored result
+// with its decision id attached.
+func (s *Service) writeRiskEvidence(ctx context.Context, tx appuow.UnitOfWork, cmd domain.EvaluateRiskCommand, metadata CommandMetadata, result domain.EvaluateRiskResult) (domain.EvaluateRiskResult, error) {
 	now := s.Clock.Now().UTC()
 	signalID, err := s.UUID.NewString()
 	if err != nil {

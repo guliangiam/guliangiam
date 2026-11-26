@@ -79,7 +79,7 @@ func TestVerifyLoginMfaTOTPControlledResyncRequiresLaterWindow(t *testing.T) {
 		UpdatedAt:      now,
 		Revision:       1,
 	}
-	tx := loginMfaTestUnitOfWork{challengeRepo: &loginMfaTestChallengeRepository{
+	tx := &loginMfaTestUnitOfWork{challengeRepo: &loginMfaTestChallengeRepository{
 		items: map[string]*mfachallengedomain.Challenge{challenge.ID: challenge},
 	}}
 
@@ -121,7 +121,7 @@ func TestVerifyLoginMfaTOTPLocksOutAfterMaxAttemptsAcrossReloads(t *testing.T) {
 		Revision:       1,
 	}
 	repo := &loginMfaTestChallengeRepository{items: map[string]*mfachallengedomain.Challenge{challenge.ID: challenge}}
-	tx := loginMfaTestUnitOfWork{challengeRepo: repo}
+	tx := &loginMfaTestUnitOfWork{challengeRepo: repo}
 
 	_, err := verifyLoginMfa(context.Background(), tx, LoginCommand{MfaType: mfaTypeTotp, Passcode: "000000"}, nil, user, challenge, enabledVerifiedMfaMethods(user), now, nil)
 	if err == nil || apperrors.FromError(err).Code != apperrors.CodeUnauthorized {
@@ -162,7 +162,7 @@ func TestPersistMfaChallengeFailureSurvivesRollback(t *testing.T) {
 		Revision:       1,
 	}
 	repo := &loginMfaTestChallengeRepository{items: map[string]*mfachallengedomain.Challenge{challenge.ID: challenge}}
-	svc := &Service{Clock: fakeClock{fixedTime: now}, UOW: loginMfaTestUnitOfWork{challengeRepo: repo}}
+	svc := &Service{Clock: fakeClock{fixedTime: now}, UOW: &loginMfaTestUnitOfWork{challengeRepo: repo}}
 
 	if err := svc.persistMfaChallengeFailure(context.Background(), mfaChallengeFailure{
 		ChallengeID: challenge.ID,
@@ -197,7 +197,7 @@ func TestPersistMfaChallengeFailureDeletesExpiredChallenge(t *testing.T) {
 		Revision:       1,
 	}
 	repo := &loginMfaTestChallengeRepository{items: map[string]*mfachallengedomain.Challenge{challenge.ID: challenge}}
-	svc := &Service{Clock: fakeClock{fixedTime: now}, UOW: loginMfaTestUnitOfWork{challengeRepo: repo}}
+	svc := &Service{Clock: fakeClock{fixedTime: now}, UOW: &loginMfaTestUnitOfWork{challengeRepo: repo}}
 
 	if err := svc.persistMfaChallengeFailure(context.Background(), mfaChallengeFailure{
 		ChallengeID: challenge.ID,

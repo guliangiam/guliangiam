@@ -23,7 +23,7 @@ func TestCollectRiskSignals_RecentFailuresWithinHour(t *testing.T) {
 	now := time.Now()
 	svc := Service{Clock: clock.SystemClock{}}
 	uid := "user-1"
-	uow := loginTestUnitOfWork{
+	uow := &loginTestUnitOfWork{
 		lockoutAttempt: &loginTestLockoutAttemptRepository{attempts: map[string]*lockoutattempts.Attempt{
 			uid: {UserID: uid, Attempts: 4, WindowStartedAt: now.Add(-10 * time.Minute)},
 		}},
@@ -49,7 +49,7 @@ func TestCollectRiskSignals_DeviceFingerprint(t *testing.T) {
 		DeviceCredentialID: digest, UAHash: trustedDeviceUAHash("ua"),
 		CreatedAt: now, LastSeenAt: now, ExpiresAt: now.Add(time.Hour), UpdatedAt: now,
 	}}}
-	uow := loginTestUnitOfWork{trustedDeviceRepo: repo}
+	uow := &loginTestUnitOfWork{trustedDeviceRepo: repo}
 
 	signals := svc.collectRiskSignals(context.Background(), uow, "org-1", &uid, plaintext, "ua", now)
 	assert.Equal(t, false, signals["device_fingerprint_new"], "命中有效信任设备 → 已知设备")
@@ -67,7 +67,7 @@ func TestCollectRiskSignals_DeviceFingerprint(t *testing.T) {
 
 func TestCollectRiskSignals_NoUserNoSignals(t *testing.T) {
 	svc := Service{Clock: clock.SystemClock{}}
-	signals := svc.collectRiskSignals(context.Background(), loginTestUnitOfWork{}, "org-1", nil, "", "ua", time.Now())
+	signals := svc.collectRiskSignals(context.Background(), &loginTestUnitOfWork{}, "org-1", nil, "", "ua", time.Now())
 	assert.Empty(t, signals)
 }
 
@@ -83,7 +83,7 @@ func (e *capturingRiskEvaluator) EvaluateAndRecordLoginRisk(_ context.Context, _
 func TestEvaluateLoginRisk_EnrichesAndCallerOverrides(t *testing.T) {
 	now := time.Now()
 	uid := "user-1"
-	uow := loginTestUnitOfWork{
+	uow := &loginTestUnitOfWork{
 		lockoutAttempt: &loginTestLockoutAttemptRepository{attempts: map[string]*lockoutattempts.Attempt{
 			uid: {UserID: uid, Attempts: 3, WindowStartedAt: now.Add(-5 * time.Minute)},
 		}},

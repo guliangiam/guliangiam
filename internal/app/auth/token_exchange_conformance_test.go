@@ -63,8 +63,8 @@ func exchangeTestService(t *testing.T) (Service, *testTokenRepository) {
 		},
 	}
 
-	uow := serviceTestUnitOfWork{
-		loginTestUnitOfWork: loginTestUnitOfWork{
+	uow := &serviceTestUnitOfWork{
+		loginTestUnitOfWork: &loginTestUnitOfWork{
 			appRepo: &loginTestAppRepository{
 				apps:       map[string]*applicationdomain.Application{caller.ID: caller, other.ID: other},
 				byClientID: map[string]*applicationdomain.Application{caller.ClientID: caller, other.ClientID: other},
@@ -176,7 +176,7 @@ func TestTokenExchange_IssuedTokenTypeIsTheActualType(t *testing.T) {
 	command.SubjectToken = "gl_pat_own-token"
 
 	// Give the caller its own subject token.
-	service.UOW.(serviceTestUnitOfWork).tokenRepo.tokensByHash[platformcrypto.HashTokenValue("gl_pat_own-token")] = &tokendomain.Token{
+	service.UOW.(*serviceTestUnitOfWork).tokenRepo.tokensByHash[platformcrypto.HashTokenValue("gl_pat_own-token")] = &tokendomain.Token{
 		ID:              "token-own",
 		UserID:          "user-1",
 		Username:        "jane",
@@ -239,7 +239,7 @@ func TestTokenExchange_InvalidTargetCarriesProtocolCode(t *testing.T) {
 				c.Resource = resource
 				c.SubjectToken = "gl_pat_own-token"
 			})
-			service.UOW.(serviceTestUnitOfWork).tokenRepo.tokensByHash[platformcrypto.HashTokenValue("gl_pat_own-token")] = &tokendomain.Token{
+			service.UOW.(*serviceTestUnitOfWork).tokenRepo.tokensByHash[platformcrypto.HashTokenValue("gl_pat_own-token")] = &tokendomain.Token{
 				ID:              "token-own",
 				UserID:          "user-1",
 				Username:        "jane",

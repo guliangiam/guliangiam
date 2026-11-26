@@ -3,6 +3,7 @@ package webhooks
 import (
 	"context"
 	"encoding/json"
+	"github.com/guliangiam/guliangiam/internal/platform/clock"
 	"testing"
 
 	appuow "github.com/guliangiam/guliangiam/internal/app/uow"
@@ -38,7 +39,7 @@ type eventTenantHarness struct {
 func newEventTenantHarness(t *testing.T) eventTenantHarness {
 	t.Helper()
 	ctrl := gomock.NewController(t)
-	uow := appuowmock.NewMockUnitOfWork(ctrl)
+	uow := appuowmock.NewAuditUnitOfWork(ctrl)
 	webhooks := whdomainmock.NewMockRepository(ctrl)
 	events := eventdomainmock.NewMockRepository(ctrl)
 
@@ -51,7 +52,7 @@ func newEventTenantHarness(t *testing.T) eventTenantHarness {
 	).AnyTimes()
 
 	return eventTenantHarness{
-		service:  Service{UOW: uow},
+		service:  Service{Clock: clock.SystemClock{}, UOW: uow},
 		webhooks: webhooks,
 		events:   events,
 	}

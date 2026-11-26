@@ -3,6 +3,7 @@ package auth
 import (
 	"context"
 	"errors"
+	audituow "github.com/guliangiam/guliangiam/internal/app/uow/mock"
 	"testing"
 	"time"
 
@@ -129,6 +130,7 @@ func (r *fakeSessionRepo) CleanupExpired(_ context.Context, _ time.Time) (int64,
 // ─── anomalyTestUnitOfWork: AuthUoW 全存根，仅 Sessions() 真实 ─────────────
 
 type anomalyTestUnitOfWork struct {
+	audituow.AuditUOW
 	sessions *fakeSessionRepo
 }
 
@@ -153,25 +155,27 @@ func (u anomalyTestUnitOfWork) PlatformAdmins() platformadmins.PlatformAdminRepo
 func (u anomalyTestUnitOfWork) PlatformAdminScopes() platformadmins.PlatformAdminScopeRepository {
 	return nil
 }
-func (u anomalyTestUnitOfWork) CrossTenantOps() crosstenantops.TicketRepository      { return nil }
-func (u anomalyTestUnitOfWork) Pricings() pricingdomain.Repository                   { return nil }
-func (u anomalyTestUnitOfWork) Products() productdomain.Repository                   { return nil }
-func (u anomalyTestUnitOfWork) Subscriptions() subscriptiondomain.Repository         { return nil }
-func (u anomalyTestUnitOfWork) Tickets() ticketdomain.Repository                     { return nil }
-func (u anomalyTestUnitOfWork) Resources() resourcedomain.Repository                 { return nil }
-func (u anomalyTestUnitOfWork) Consents() consentdomain.Repository                   { return nil }
-func (u anomalyTestUnitOfWork) Gateway() gatewaydomain.Repository                    { return nil }
-func (u anomalyTestUnitOfWork) Groups() groupsdomain.Repository                      { return nil }
-func (u anomalyTestUnitOfWork) Invitations() invitationsdomain.Repository            { return nil }
-func (u anomalyTestUnitOfWork) MfaChallenges() mfachallengedomain.Repository         { return nil }
-func (u anomalyTestUnitOfWork) Organizations() orgdomain.Repository                  { return nil }
-func (u anomalyTestUnitOfWork) Permissions() permissiondomain.Repository             { return nil }
-func (u anomalyTestUnitOfWork) Providers() providerdomain.Repository                 { return nil }
-func (u anomalyTestUnitOfWork) Roles() roledomain.Repository                         { return nil }
-func (u anomalyTestUnitOfWork) Sessions() sessiondomain.Repository                   { return u.sessions }
-func (u anomalyTestUnitOfWork) Tokens() tokendomain.Repository                       { return nil }
-func (u anomalyTestUnitOfWork) Users() userdomain.Repository                         { return nil }
-func (u anomalyTestUnitOfWork) Records() recordsdomain.Repository                    { return nil }
+func (u anomalyTestUnitOfWork) CrossTenantOps() crosstenantops.TicketRepository { return nil }
+func (u anomalyTestUnitOfWork) Pricings() pricingdomain.Repository              { return nil }
+func (u anomalyTestUnitOfWork) Products() productdomain.Repository              { return nil }
+func (u anomalyTestUnitOfWork) Subscriptions() subscriptiondomain.Repository    { return nil }
+func (u anomalyTestUnitOfWork) Tickets() ticketdomain.Repository                { return nil }
+func (u anomalyTestUnitOfWork) Resources() resourcedomain.Repository            { return nil }
+func (u anomalyTestUnitOfWork) Consents() consentdomain.Repository              { return nil }
+func (u anomalyTestUnitOfWork) Gateway() gatewaydomain.Repository               { return nil }
+func (u anomalyTestUnitOfWork) Groups() groupsdomain.Repository                 { return nil }
+func (u anomalyTestUnitOfWork) Invitations() invitationsdomain.Repository       { return nil }
+func (u anomalyTestUnitOfWork) MfaChallenges() mfachallengedomain.Repository    { return nil }
+func (u anomalyTestUnitOfWork) Organizations() orgdomain.Repository             { return nil }
+func (u anomalyTestUnitOfWork) Permissions() permissiondomain.Repository        { return nil }
+func (u anomalyTestUnitOfWork) Providers() providerdomain.Repository            { return nil }
+func (u anomalyTestUnitOfWork) Roles() roledomain.Repository                    { return nil }
+func (u anomalyTestUnitOfWork) Sessions() sessiondomain.Repository              { return u.sessions }
+func (u anomalyTestUnitOfWork) Tokens() tokendomain.Repository                  { return nil }
+func (u anomalyTestUnitOfWork) Users() userdomain.Repository                    { return nil }
+func (u *anomalyTestUnitOfWork) Records() recordsdomain.Repository {
+	return u.RecordsOrNoop(nil)
+}
 func (u anomalyTestUnitOfWork) Coupons() coupondomain.Repository                     { return nil }
 func (u anomalyTestUnitOfWork) CouponUsages() coupondomain.CouponUsageRepository     { return nil }
 func (u anomalyTestUnitOfWork) Entries() entrydomain.Repository                      { return nil }
@@ -204,7 +208,7 @@ func (u anomalyTestUnitOfWork) Rebac() rebac.Repository                     { re
 func (u anomalyTestUnitOfWork) Risk() riskdomain.Repository                 { return nil }
 func (u anomalyTestUnitOfWork) Actions() actionsdomain.Repository           { return nil }
 func (u anomalyTestUnitOfWork) Metering() meteringdomain.Repository         { return nil }
-func (u anomalyTestUnitOfWork) Outbox() domainoutbox.Repository             { return nil }
+func (u *anomalyTestUnitOfWork) Outbox() domainoutbox.Repository            { return u.OutboxOrNoop(nil) }
 func (u anomalyTestUnitOfWork) WithinTransaction(ctx context.Context, fn func(ctx context.Context, tx appuow.UnitOfWork) error) error {
 	return fn(ctx, nil)
 }

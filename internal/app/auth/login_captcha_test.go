@@ -23,7 +23,7 @@ func newCaptchaGateUow(
 	org *orgdomain.Organization,
 	user *userdomain.User,
 	app *applications.Application,
-) loginTestUnitOfWork {
+) *loginTestUnitOfWork {
 	uow := newTestUow(org, user, app)
 	repo := captchamock.NewMockRepository(ctrl)
 	repo.EXPECT().

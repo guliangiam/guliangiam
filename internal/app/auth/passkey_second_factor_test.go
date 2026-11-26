@@ -61,11 +61,11 @@ func TestMfaMethodsWithPasskeySecondFactor(t *testing.T) {
 	t.Run("switch off leaves stored methods untouched", func(t *testing.T) {
 		ctrl := gomock.NewController(t)
 		repo := webauthnmock.NewMockRepository(ctrl)
-		svc := newTestService(loginTestUnitOfWork{webAuthnRepo: repo})
+		svc := newTestService(&loginTestUnitOfWork{webAuthnRepo: repo})
 		org := newTestOrg()
 
 		methods := svc.mfaMethodsWithPasskeySecondFactor(context.Background(),
-			loginTestUnitOfWork{webAuthnRepo: repo}, org, user, totpOnlyMethods())
+			&loginTestUnitOfWork{webAuthnRepo: repo}, org, user, totpOnlyMethods())
 		if len(methods) != 1 || methods[0].MethodType != "totp" {
 			t.Fatalf("methods = %+v, want TOTP only", methods)
 		}
@@ -76,7 +76,7 @@ func TestMfaMethodsWithPasskeySecondFactor(t *testing.T) {
 		repo := webauthnmock.NewMockRepository(ctrl)
 		repo.EXPECT().ListByUserID(gomock.Any(), user.ID).
 			Return([]*webauthndomain.Credential{activePasskeyCredential(user.ID)}, nil)
-		uow := loginTestUnitOfWork{webAuthnRepo: repo}
+		uow := &loginTestUnitOfWork{webAuthnRepo: repo}
 		svc := newTestService(uow)
 		org := newTestOrg(func(o *orgdomain.Organization) {
 			o.Security.MfaPolicy = map[string]any{"passkeyAsSecondFactor": true}
@@ -98,7 +98,7 @@ func TestMfaMethodsWithPasskeySecondFactor(t *testing.T) {
 		revoked.Status = webauthndomain.CredentialStatusRevoked
 		repo.EXPECT().ListByUserID(gomock.Any(), user.ID).
 			Return([]*webauthndomain.Credential{revoked}, nil)
-		uow := loginTestUnitOfWork{webAuthnRepo: repo}
+		uow := &loginTestUnitOfWork{webAuthnRepo: repo}
 		svc := newTestService(uow)
 		org := newTestOrg(func(o *orgdomain.Organization) {
 			o.Security.MfaPolicy = map[string]any{"passkeyAsSecondFactor": true}
@@ -114,7 +114,7 @@ func TestMfaMethodsWithPasskeySecondFactor(t *testing.T) {
 		ctrl := gomock.NewController(t)
 		repo := webauthnmock.NewMockRepository(ctrl)
 		repo.EXPECT().ListByUserID(gomock.Any(), user.ID).Return(nil, context.DeadlineExceeded)
-		uow := loginTestUnitOfWork{webAuthnRepo: repo}
+		uow := &loginTestUnitOfWork{webAuthnRepo: repo}
 		svc := newTestService(uow)
 		org := newTestOrg(func(o *orgdomain.Organization) {
 			o.Security.MfaPolicy = map[string]any{"passkeyAsSecondFactor": true}

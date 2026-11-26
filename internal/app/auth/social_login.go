@@ -18,6 +18,7 @@ import (
 	userdomain "github.com/guliangiam/guliangiam/internal/domain/users"
 	apperrors "github.com/guliangiam/guliangiam/internal/platform/errors"
 	audit "github.com/guliangiam/guliangiam/internal/platform/outbox/providers/audit"
+	"github.com/guliangiam/guliangiam/internal/platform/tenantctx"
 )
 
 // SocialUserInfo contains the normalized user information returned by an IdP.
@@ -163,8 +164,9 @@ func defaultGetSocialRedirectURL(_ context.Context, _ SocialProviderConfig, _ st
 // Flow: exchange code → get user info → match/create user → create session → handleLoggedIn.
 func (s *Service) LoginWithProvider(ctx context.Context, command SocialLoginCommand) (*SocialLoginResult, error) {
 	var result *SocialLoginResult
+	var rejection samlRejectionAudit
 	err := s.UOW.WithinTransaction(ctx, func(ctx context.Context, tx appuow.UnitOfWork) error {
-		loginResult, err := s.loginWithProviderInTx(ctx, tx, command)
+		loginResult, err := s.loginWithProviderInTx(ctx, tx, command, &rejection)
 		if err != nil {
 			return err
 		}
@@ -172,6 +174,9 @@ func (s *Service) LoginWithProvider(ctx context.Context, command SocialLoginComm
 		return nil
 	})
 	if err != nil {
+		// Written after the rollback, in its own transaction, so an audit outage
+		// cannot replace the client's 401 with a 5xx.
+		s.persistSAMLRejectionAudit(tenantctx.System(ctx), rejection)
 		return nil, err
 	}
 	if result.registeredUser != nil {
@@ -184,7 +189,10 @@ func (s *Service) LoginWithProvider(ctx context.Context, command SocialLoginComm
 // loginWithProviderInTx is the transaction-scoped body of LoginWithProvider.
 // The SAML browser ACS and the legacy JSON social-login endpoint both enter
 // here, so SAML state validation has exactly one enforcement point.
-func (s *Service) loginWithProviderInTx(ctx context.Context, tx appuow.UnitOfWork, command SocialLoginCommand) (*SocialLoginResult, error) {
+//
+// rejection collects the SAML rejection sidecar for the caller: the audit must
+// not be written here, because returning an error rolls this transaction back.
+func (s *Service) loginWithProviderInTx(ctx context.Context, tx appuow.UnitOfWork, command SocialLoginCommand, rejection *samlRejectionAudit) (*SocialLoginResult, error) {
 	if strings.TrimSpace(command.ProviderID) == "" {
 		return nil, apperrors.NewInvalidArgument("providerId is required")
 	}
@@ -218,11 +226,10 @@ func (s *Service) loginWithProviderInTx(ctx context.Context, tx appuow.UnitOfWor
 	userInfo, err := exchangeSocialCode(ctx, providerConfig, command.Code)
 	if err != nil {
 		// SAML failures are audited with request/issuer/reason only; the
-		// assertion body and attributes are never persisted.
+		// assertion body and attributes are never persisted. The write itself
+		// is deferred to the caller so it survives this rollback.
 		if strings.EqualFold(string(provider.Category), "saml") {
-			if auditErr := s.auditSAMLRejection(ctx, tx, command, provider, err); auditErr != nil {
-				return nil, auditErr
-			}
+			*rejection = newSAMLRejectionAudit(command, provider, err)
 		}
 		authErr := apperrors.WrapUnauthorized(err, "failed to authenticate with provider")
 		if meta := samlFailureMeta(err); len(meta) > 0 {
@@ -477,43 +484,72 @@ func (s *Service) GetSocialRedirectURL(ctx context.Context, command SocialAuthor
 	return redirectURL, nil
 }
 
-// auditSAMLRejection records a failed SAML assertion consumption in the same
-// transaction that aborted the login. Only the AuthnRequest ID, issuer and
-// rejection reason are persisted — never the assertion XML or attributes.
-func (s *Service) auditSAMLRejection(
-	ctx context.Context,
-	tx appuow.UnitOfWork,
-	command SocialLoginCommand,
-	provider *providerdomain.Provider,
-	failure error,
-) error {
+// samlRejectionAudit is the server-side sidecar of a rejected SAML assertion.
+// It carries the AuthnRequest ID, issuer and rejection reason only — never the
+// assertion XML or attributes.
+type samlRejectionAudit struct {
+	OrganizationID string
+	ProviderID     string
+	ProviderType   string
+	Reason         string
+	Issuer         string
+	RequestID      string
+	IPAddress      string
+	UserAgent      string
+}
+
+func newSAMLRejectionAudit(command SocialLoginCommand, provider *providerdomain.Provider, failure error) samlRejectionAudit {
 	meta := samlFailureMeta(failure)
-	reason := "saml_response_rejected"
+	rejection := samlRejectionAudit{
+		OrganizationID: provider.OrganizationID,
+		ProviderID:     provider.ID,
+		ProviderType:   string(provider.ProviderType),
+		Reason:         "saml_response_rejected",
+		Issuer:         metaString(meta, "samlIssuer"),
+		RequestID:      metaString(meta, "samlRequestId"),
+		IPAddress:      command.IPAddress,
+		UserAgent:      command.UserAgent,
+	}
 	if value := metaString(meta, "samlReason"); value != "" {
-		reason = value
+		rejection.Reason = value
 	}
+	return rejection
+}
 
+// persistSAMLRejectionAudit writes the rejection audit in a standalone
+// transaction, the same boundary persistLoginFailureAudit uses: the login
+// transaction that produced the rejection is already rolled back, and an audit
+// outage must not replace the client-facing rejection with a 5xx.
+func (s *Service) persistSAMLRejectionAudit(ctx context.Context, rejection samlRejectionAudit) {
+	if rejection.ProviderID == "" {
+		return
+	}
 	payload := map[string]any{
-		"providerId":   provider.ID,
-		"providerType": string(provider.ProviderType),
-		"reason":       reason,
+		"providerId":   rejection.ProviderID,
+		"providerType": rejection.ProviderType,
+		"reason":       rejection.Reason,
 	}
-	if issuer := metaString(meta, "samlIssuer"); issuer != "" {
-		payload["issuer"] = issuer
+	if rejection.Issuer != "" {
+		payload["issuer"] = rejection.Issuer
 	}
-	requestID := metaString(meta, "samlRequestId")
-	if requestID != "" {
-		payload["requestId"] = requestID
+	if rejection.RequestID != "" {
+		payload["requestId"] = rejection.RequestID
 	}
 
-	return s.embedAuditEvent(
-		tx, ctx,
-		command.IPAddress, command.UserAgent, "auth", requestID, "",
-		provider.OrganizationID, "",
-		audit.EventAuthLoginFailed, "provider", provider.ID,
-		"provider", audit.EventAuthLoginFailed,
-		payload,
-	)
+	err := s.UOW.WithinTransaction(ctx, func(ctx context.Context, tx appuow.UnitOfWork) error {
+		return s.embedAuditEvent(
+			tx, ctx,
+			rejection.IPAddress, rejection.UserAgent, "auth", rejection.RequestID, "",
+			rejection.OrganizationID, "",
+			audit.EventAuthLoginFailed, "provider", rejection.ProviderID,
+			"provider", audit.EventAuthLoginFailed,
+			payload,
+		)
+	})
+	if err != nil {
+		slog.WarnContext(ctx, "failed to write SAML rejection audit",
+			"provider_id", rejection.ProviderID, "reason", rejection.Reason, "error", err)
+	}
 }
 
 // samlFailureMeta copies the allow-listed SAML rejection metadata attached by

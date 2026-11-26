@@ -117,7 +117,7 @@ func (r rotationTestProviderRepository) GetByID(ctx context.Context, id string) 
 // rotationTestUnitOfWork 复刻真实事务的回滚语义：闭包返回错误时会话表回滚到
 // 调用前的快照。这样测试才能证伪「失败仍留下新会话」。
 type rotationTestUnitOfWork struct {
-	loginTestUnitOfWork
+	*loginTestUnitOfWork
 	sessRepo     *recordingSessionRepository
 	ldapRepo     ldapdomain.Repository
 	providerRepo providerdomain.Repository
@@ -131,7 +131,7 @@ func (u rotationTestUnitOfWork) Providers() providerdomain.Repository { return u
 
 func (u rotationTestUnitOfWork) WithinTransaction(ctx context.Context, fn func(context.Context, appuow.UnitOfWork) error) error {
 	before := u.sessRepo.snapshot()
-	if err := fn(ctx, u); err != nil {
+	if err := fn(ctx, &u); err != nil {
 		u.sessRepo.restore(before)
 		return err
 	}
@@ -371,7 +371,7 @@ func TestExchangeQRCode_RevokePreviousSessionFails_RollsBackRotation(t *testing.
 		revokeErr:                  errors.New("connection reset by peer"),
 	}
 	uow := rotationTestUnitOfWork{
-		loginTestUnitOfWork: loginTestUnitOfWork{
+		loginTestUnitOfWork: &loginTestUnitOfWork{
 			orgRepo:  newQRTestOrgRepository(org),
 			userRepo: newQRTestUserRepository(user),
 			appRepo:  &loginTestAppRepository{apps: map[string]*applications.Application{app.ID: app}},

@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	audituow "github.com/guliangiam/guliangiam/internal/app/uow/mock"
 	"testing"
 	"time"
 
@@ -186,7 +187,7 @@ func (r *recordingOutboxRepository) EnqueueBatch(_ context.Context, events []*ou
 }
 
 type fakeUnitOfWork struct {
-	appuow.UnitOfWork
+	audituow.AuditUOW
 	riskRepository        *fakeRiskRepository
 	records               *recordingRecordsRepository
 	outbox                *recordingOutboxRepository

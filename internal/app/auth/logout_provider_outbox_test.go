@@ -66,7 +66,7 @@ func TestLogoutEnqueuesProviderLogoutInsteadOfCallingProvider(t *testing.T) {
 	outbox := &captureProviderLogoutOutbox{}
 	svc := Service{
 		Clock:  fakeClock{fixedTime: time.Now()},
-		UOW:    logoutTestUOW{sessions: repo, providers: providerRepo},
+		UOW:    &logoutTestUOW{sessions: repo, providers: providerRepo},
 		Outbox: outbox,
 	}
 
@@ -109,7 +109,7 @@ func TestLogoutSucceedsWhenProviderLogoutEnqueueFails(t *testing.T) {
 	outbox := &captureProviderLogoutOutbox{enqueue: apperrors.NewInternal("outbox unavailable")}
 	svc := Service{
 		Clock:  fakeClock{fixedTime: time.Now()},
-		UOW:    logoutTestUOW{sessions: repo},
+		UOW:    &logoutTestUOW{sessions: repo},
 		Outbox: outbox,
 	}
 
@@ -133,7 +133,7 @@ func TestLogoutSkipsProviderLogoutWithoutSealedToken(t *testing.T) {
 	outbox := &captureProviderLogoutOutbox{}
 	svc := Service{
 		Clock:  fakeClock{fixedTime: time.Now()},
-		UOW:    logoutTestUOW{sessions: repo},
+		UOW:    &logoutTestUOW{sessions: repo},
 		Outbox: outbox,
 	}
 

@@ -2,6 +2,7 @@ package auth
 
 import (
 	"context"
+	"github.com/guliangiam/guliangiam/internal/platform/clock"
 	"testing"
 
 	appuowmock "github.com/guliangiam/guliangiam/internal/app/uow/mock"
@@ -63,14 +64,14 @@ func TestGetOIDCDiscovery_TrailingSlash(t *testing.T) {
 
 func TestGetOIDCDiscoveryByApplication_ResolvesClientID(t *testing.T) {
 	ctrl := gomock.NewController(t)
-	uow := appuowmock.NewMockAuthUoW(ctrl)
+	uow := appuowmock.NewAuditAuthUnitOfWork(ctrl)
 	repo := appmock.NewMockRepository(ctrl)
 	uow.EXPECT().Applications().Return(repo).AnyTimes()
 	repo.EXPECT().GetByClientID(gomock.Any(), "client-1").Return(&applicationdomain.Application{
 		ID: "app-id-1", Slug: "app1", ClientID: "client-1", OrganizationID: "org-1",
 	}, nil)
 
-	svc := Service{UOW: uow}
+	svc := Service{Clock: clock.SystemClock{}, UOW: uow}
 	resp, err := svc.GetOIDCDiscoveryByApplication(context.Background(), "https://auth.example.com", "client-1")
 	require.NoError(t, err)
 	assert.Equal(t, "https://auth.example.com/.well-known/app1/jwks.json", resp.JWKSEndpoint,
@@ -79,7 +80,7 @@ func TestGetOIDCDiscoveryByApplication_ResolvesClientID(t *testing.T) {
 
 func TestGetOIDCDiscoveryByApplication_ResolvesSlug(t *testing.T) {
 	ctrl := gomock.NewController(t)
-	uow := appuowmock.NewMockAuthUoW(ctrl)
+	uow := appuowmock.NewAuditAuthUnitOfWork(ctrl)
 	repo := appmock.NewMockRepository(ctrl)
 	uow.EXPECT().Applications().Return(repo).AnyTimes()
 	repo.EXPECT().GetByClientID(gomock.Any(), "app1").Return(nil, apperrors.NewNotFound("application not found"))
@@ -89,7 +90,7 @@ func TestGetOIDCDiscoveryByApplication_ResolvesSlug(t *testing.T) {
 		ID: "app-id-1", Slug: "app1", ClientID: "client-1", OrganizationID: "org-1",
 	}}, int64(1), nil)
 
-	svc := Service{UOW: uow}
+	svc := Service{Clock: clock.SystemClock{}, UOW: uow}
 	resp, err := svc.GetOIDCDiscoveryByApplication(context.Background(), "https://auth.example.com", "app1")
 	require.NoError(t, err)
 	assert.Equal(t, "https://auth.example.com/.well-known/app1/jwks.json", resp.JWKSEndpoint)
@@ -97,13 +98,13 @@ func TestGetOIDCDiscoveryByApplication_ResolvesSlug(t *testing.T) {
 
 func TestGetOIDCDiscoveryByApplication_NotFoundDoesNotFallBackToGlobal(t *testing.T) {
 	ctrl := gomock.NewController(t)
-	uow := appuowmock.NewMockAuthUoW(ctrl)
+	uow := appuowmock.NewAuditAuthUnitOfWork(ctrl)
 	repo := appmock.NewMockRepository(ctrl)
 	uow.EXPECT().Applications().Return(repo).AnyTimes()
 	repo.EXPECT().GetByClientID(gomock.Any(), "missing").Return(nil, apperrors.NewNotFound("application not found"))
 	repo.EXPECT().List(gomock.Any(), gomock.Any()).Return([]*applicationdomain.Application{}, int64(0), nil)
 
-	svc := Service{UOW: uow}
+	svc := Service{Clock: clock.SystemClock{}, UOW: uow}
 	resp, err := svc.GetOIDCDiscoveryByApplication(context.Background(), "https://auth.example.com", "missing")
 	require.Error(t, err)
 	assert.Nil(t, resp)
@@ -112,7 +113,7 @@ func TestGetOIDCDiscoveryByApplication_NotFoundDoesNotFallBackToGlobal(t *testin
 
 func TestResolveOIDCApplication_AmbiguousSlugIsNotFound(t *testing.T) {
 	ctrl := gomock.NewController(t)
-	uow := appuowmock.NewMockAuthUoW(ctrl)
+	uow := appuowmock.NewAuditAuthUnitOfWork(ctrl)
 	repo := appmock.NewMockRepository(ctrl)
 	uow.EXPECT().Applications().Return(repo).AnyTimes()
 	repo.EXPECT().GetByClientID(gomock.Any(), "app1").Return(nil, apperrors.NewNotFound("application not found"))
@@ -121,7 +122,7 @@ func TestResolveOIDCApplication_AmbiguousSlugIsNotFound(t *testing.T) {
 		{Slug: "app1", OrganizationID: "org-2"},
 	}, int64(2), nil)
 
-	svc := Service{UOW: uow}
+	svc := Service{Clock: clock.SystemClock{}, UOW: uow}
 	_, err := svc.ResolveOIDCApplication(context.Background(), "app1")
 	require.Error(t, err)
 	assert.Equal(t, apperrors.CodeNotFound, err.(*apperrors.Error).Code)

@@ -16,18 +16,17 @@ import (
 )
 
 // replayAuditUOW exposes a capturing Records repository on top of the shared
-// hand-written test UOW so replay audit writes become observable. It is not a
-// gomock type, so audit.EmbedAuditEvent does not skip it.
+// hand-written test UOW so replay audit writes become observable.
 type replayAuditUOW struct {
-	testUnitOfWork
+	*testUnitOfWork
 	records *recordsmock.MockRepository
 }
 
-func (u replayAuditUOW) Records() recordsdomain.Repository { return u.records }
+func (u *replayAuditUOW) Records() recordsdomain.Repository { return u.RecordsOrNoop(u.records) }
 
 // Override so the transaction body sees the wrapper (with the capturing
 // Records repo), not the embedded base UOW.
-func (u replayAuditUOW) WithinTransaction(ctx context.Context, fn func(ctx context.Context, tx appuow.UnitOfWork) error) error {
+func (u *replayAuditUOW) WithinTransaction(ctx context.Context, fn func(ctx context.Context, tx appuow.UnitOfWork) error) error {
 	return fn(ctx, u)
 }
 
@@ -56,8 +55,8 @@ func TestService_ReplayWebhookEvent_SingleReplayedAudit(t *testing.T) {
 	svc := Service{
 		Clock: fakeClock{fixedTime: now},
 		UUID:  fakeUUIDGenerator{fixedID: "replay-outbox-1"},
-		UOW: replayAuditUOW{
-			testUnitOfWork: testUnitOfWork{
+		UOW: &replayAuditUOW{
+			testUnitOfWork: &testUnitOfWork{
 				webhookRepo: &mockWebhookRepo{webhooks: []*domain.Webhook{{ID: "wh-1", OrganizationID: "org-9"}}},
 				eventRepo:   eventRepo,
 				outboxRepo:  &captureOutboxRepo{},
@@ -107,8 +106,8 @@ func TestService_ReplayWebhookEvent_AuditOrgFromParentWebhook(t *testing.T) {
 	svc := Service{
 		Clock: fakeClock{fixedTime: now},
 		UUID:  fakeUUIDGenerator{fixedID: "replay-outbox-1"},
-		UOW: replayAuditUOW{
-			testUnitOfWork: testUnitOfWork{webhookRepo: webhookRepo, eventRepo: eventRepo, outboxRepo: &captureOutboxRepo{}},
+		UOW: &replayAuditUOW{
+			testUnitOfWork: &testUnitOfWork{webhookRepo: webhookRepo, eventRepo: eventRepo, outboxRepo: &captureOutboxRepo{}},
 			records:        recordsRepo,
 		},
 	}

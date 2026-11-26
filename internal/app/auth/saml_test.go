@@ -393,7 +393,7 @@ func (r *samlTestCertRepo) List(_ context.Context, _ certdomain.ListQuery) ([]*c
 
 // samlCertTestUoW adds a certificate repository to the login test UoW.
 type samlCertTestUoW struct {
-	loginTestUnitOfWork
+	*loginTestUnitOfWork
 	certs certdomain.Repository
 }
 

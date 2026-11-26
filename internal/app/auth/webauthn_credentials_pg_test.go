@@ -3,6 +3,7 @@ package auth
 import (
 	"context"
 	"errors"
+	"github.com/guliangiam/guliangiam/internal/platform/clock"
 	"os"
 	"testing"
 	"time"
@@ -75,7 +76,7 @@ func TestWebAuthnCredentialsOwnershipPostgres(t *testing.T) {
 	})
 
 	uow := postgresuow.New(fixture)
-	svc := &Service{UOW: uow}
+	svc := &Service{Clock: clock.SystemClock{}, UOW: uow}
 	ctxA := tenantctx.WithTenantScope(context.Background(), orgA.String(), "", tenantctx.TenantFilterStrict)
 	ctxB := tenantctx.WithTenantScope(context.Background(), orgB.String(), "", tenantctx.TenantFilterStrict)
 

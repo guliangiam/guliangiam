@@ -116,8 +116,8 @@ func newDeviceTestService(t *testing.T, entry *deviceauthcodesdomain.DeviceAuthC
 	service := Service{
 		Clock:         fixedAuthClock{},
 		UUIDGenerator: fakeUUIDGenerator{fixedID: "generated"},
-		UOW: serviceTestUnitOfWork{
-			loginTestUnitOfWork: loginTestUnitOfWork{appRepo: &loginTestAppRepository{}},
+		UOW: &serviceTestUnitOfWork{
+			loginTestUnitOfWork: &loginTestUnitOfWork{appRepo: &loginTestAppRepository{}},
 			deviceRepo:          repo,
 		},
 	}

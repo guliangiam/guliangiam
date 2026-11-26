@@ -78,7 +78,7 @@ func TestScanQRCode_AuthenticatedScannerBindsSessionSubject(t *testing.T) {
 			return nil
 		})
 
-	svc := newTestService(loginTestUnitOfWork{
+	svc := newTestService(&loginTestUnitOfWork{
 		orgRepo:  newQRTestOrgRepository(newTestOrg()),
 		userRepo: newQRTestUserRepository(user),
 		qrRepo:   qrRepo,
@@ -103,7 +103,7 @@ func TestScanQRCode_AnonymousCannotBindExistingAccount(t *testing.T) {
 	qrRepo.EXPECT().GetByCode(gomock.Any(), testQRCode).Return(newQRLoginSession(), nil)
 	// 不得发生状态迁移：拒绝必须发生在绑定之前。
 
-	svc := newTestService(loginTestUnitOfWork{
+	svc := newTestService(&loginTestUnitOfWork{
 		orgRepo:  newQRTestOrgRepository(newTestOrg()),
 		userRepo: newQRTestUserRepository(user),
 		qrRepo:   qrRepo,
@@ -136,7 +136,7 @@ func TestScanQRCode_AnonymousAutoRegistersScannerAndIssuesSession(t *testing.T) 
 			return nil
 		})
 
-	svc := newTestService(loginTestUnitOfWork{
+	svc := newTestService(&loginTestUnitOfWork{
 		orgRepo:  newQRTestOrgRepository(org),
 		userRepo: users,
 		qrRepo:   qrRepo,
@@ -181,7 +181,7 @@ func TestScanQRCode_SameDeviceReusesTheGuestAccount(t *testing.T) {
 	first := newQRLoginSession()
 	qrRepo.EXPECT().GetByCode(gomock.Any(), testQRCode).Return(first, nil)
 	qrRepo.EXPECT().UpdateStatus(gomock.Any(), gomock.Any()).Return(nil)
-	svc := newTestService(loginTestUnitOfWork{
+	svc := newTestService(&loginTestUnitOfWork{
 		orgRepo:  newQRTestOrgRepository(org),
 		userRepo: users,
 		qrRepo:   qrRepo,
@@ -227,7 +227,7 @@ func TestScanQRCode_AnonymousRegistrationRespectsOrganizationSwitch(t *testing.T
 	qrRepo := qrmock.NewMockRepository(ctrl)
 	qrRepo.EXPECT().GetByCode(gomock.Any(), testQRCode).Return(newQRLoginSession(), nil)
 
-	svc := newTestService(loginTestUnitOfWork{
+	svc := newTestService(&loginTestUnitOfWork{
 		orgRepo:  newQRTestOrgRepository(org),
 		userRepo: newQRTestUserRepository(),
 		qrRepo:   qrRepo,
@@ -257,7 +257,7 @@ func TestConfirmQRCode_OnlyScanningSubjectCanConfirm(t *testing.T) {
 			return nil
 		})
 
-	svc := newTestService(loginTestUnitOfWork{qrRepo: qrRepo})
+	svc := newTestService(&loginTestUnitOfWork{qrRepo: qrRepo})
 
 	err := svc.ConfirmQRCode(context.Background(), ConfirmQRCodeCommand{
 		Code:                  testQRCode,
@@ -294,7 +294,7 @@ func TestExchangeQRCode_IssuesInitiatorSession(t *testing.T) {
 	// /faceid/complete 同一条路径），控制台路径的产物是 LoginResult。
 	sessRepo := &loginTestSessionRepository{}
 
-	svc := newTestService(loginTestUnitOfWork{
+	svc := newTestService(&loginTestUnitOfWork{
 		orgRepo:  newQRTestOrgRepository(org),
 		userRepo: newQRTestUserRepository(user),
 		appRepo:  &loginTestAppRepository{apps: map[string]*applications.Application{app.ID: app}},
@@ -346,7 +346,7 @@ func TestExchangeQRCode_AppliesOrganizationSessionPolicy(t *testing.T) {
 		sessions: map[string]*sessiondomain.Session{existing.ID: existing},
 	}
 
-	svc := newTestService(loginTestUnitOfWork{
+	svc := newTestService(&loginTestUnitOfWork{
 		orgRepo:  newQRTestOrgRepository(org),
 		userRepo: newQRTestUserRepository(user),
 		appRepo:  &loginTestAppRepository{apps: map[string]*applications.Application{app.ID: app}},

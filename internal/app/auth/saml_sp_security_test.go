@@ -72,7 +72,7 @@ func (r samlChainBUserRepository) List(_ context.Context, query userdomain.ListQ
 }
 
 type samlChainBUoW struct {
-	loginTestUnitOfWork
+	*loginTestUnitOfWork
 	appRepo  applications.Repository
 	userRepo userdomain.Repository
 }
@@ -287,16 +287,16 @@ func (r *samlAuditOutboxRepository) Enqueue(_ context.Context, event *domainoutb
 }
 
 type samlAuditUoW struct {
-	loginTestUnitOfWork
+	*loginTestUnitOfWork
 	providers providerdomain.Repository
 	records   recordsdomain.Repository
 	outbox    domainoutbox.Repository
 }
 
 func (u samlAuditUoW) Providers() providerdomain.Repository { return u.providers }
-func (u samlAuditUoW) Records() recordsdomain.Repository    { return u.records }
-func (u samlAuditUoW) Outbox() domainoutbox.Repository      { return u.outbox }
-func (u samlAuditUoW) WithinTransaction(ctx context.Context, fn func(context.Context, appuow.UnitOfWork) error) error {
+func (u *samlAuditUoW) Records() recordsdomain.Repository   { return u.RecordsOrNoop(u.records) }
+func (u *samlAuditUoW) Outbox() domainoutbox.Repository     { return u.OutboxOrNoop(u.outbox) }
+func (u *samlAuditUoW) WithinTransaction(ctx context.Context, fn func(context.Context, appuow.UnitOfWork) error) error {
 	return fn(ctx, u)
 }
 
@@ -323,7 +323,7 @@ func TestLoginWithProvider_SAMLFailureWritesAuditWithoutAssertion(t *testing.T) 
 	}
 	recordRepo := &samlAuditRecordRepository{}
 	outboxRepo := &samlAuditOutboxRepository{}
-	uow := samlAuditUoW{
+	uow := &samlAuditUoW{
 		loginTestUnitOfWork: newTestUow(newTestOrg(), newTestUser(), newTestApp()),
 		providers:           samlAuditProviderRepository{provider: provider},
 		records:             recordRepo,

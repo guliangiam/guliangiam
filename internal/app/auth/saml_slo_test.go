@@ -63,10 +63,10 @@ func (r *samlSLOUserRepo) List(_ context.Context, _ userdomain.ListQuery) ([]*us
 }
 
 // samlSLOTestUoW overrides the repositories the SLO path touches; Records and
-// Outbox stay nil (EmbedAuditEvent tolerates absent sinks) and the embedded
-// WithinTransaction runs the callback inline.
+// Outbox fall back to the AuditUOW recording sinks (EmbedAuditEvent fails closed
+// on absent sinks) and the embedded WithinTransaction runs the callback inline.
 type samlSLOTestUoW struct {
-	loginTestUnitOfWork
+	*loginTestUnitOfWork
 	apps     *samlSLOAppRepo
 	users    *samlSLOUserRepo
 	sessions *samlSLOSessionRepo
@@ -80,7 +80,7 @@ func (u samlSLOTestUoW) Certs() certdomain.Repository               { return u.c
 
 // The embedded WithinTransaction would hand the callback the inner
 // loginTestUnitOfWork, bypassing these overrides — pass the outer UoW instead.
-func (u samlSLOTestUoW) WithinTransaction(ctx context.Context, fn func(ctx context.Context, tx appuow.UnitOfWork) error) error {
+func (u *samlSLOTestUoW) WithinTransaction(ctx context.Context, fn func(ctx context.Context, tx appuow.UnitOfWork) error) error {
 	return fn(ctx, u)
 }
 
@@ -137,11 +137,14 @@ func newSamlSLOFixture(t *testing.T) (Service, *samlSLOSessionRepo, *rsa.Private
 	user := newSamlTestUser()
 
 	sessions := &samlSLOSessionRepo{revoked: 2}
-	uow := samlSLOTestUoW{
-		apps:     &samlSLOAppRepo{apps: []*applicationdomain.Application{app}},
-		users:    &samlSLOUserRepo{users: []*userdomain.User{user}},
-		sessions: sessions,
-		certs:    &samlTestCertRepo{certs: []*certdomain.Cert{{Certificate: samlTestCertPEM(idpCert), PrivateKey: samlTestKeyPEM(idpKey)}}},
+	uow := &samlSLOTestUoW{
+		// Records/Outbox 提升自内嵌 *loginTestUnitOfWork 的 AuditUOW；
+		// 内嵌指针为 nil 时审计写入会空指针崩溃。
+		loginTestUnitOfWork: &loginTestUnitOfWork{},
+		apps:                &samlSLOAppRepo{apps: []*applicationdomain.Application{app}},
+		users:               &samlSLOUserRepo{users: []*userdomain.User{user}},
+		sessions:            sessions,
+		certs:               &samlTestCertRepo{certs: []*certdomain.Cert{{Certificate: samlTestCertPEM(idpCert), PrivateKey: samlTestKeyPEM(idpKey)}}},
 	}
 	svc := Service{
 		Clock:         fakeClock{fixedTime: now},

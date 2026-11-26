@@ -3,9 +3,11 @@ package webhooks
 import (
 	"context"
 	"encoding/json"
+	"github.com/guliangiam/guliangiam/internal/platform/clock"
 	"testing"
 	"time"
 
+	audituow "github.com/guliangiam/guliangiam/internal/app/uow/mock"
 	crosstenantops "github.com/guliangiam/guliangiam/internal/domain/cross_tenant_operations"
 	domainoutbox "github.com/guliangiam/guliangiam/internal/domain/outbox"
 
@@ -266,6 +268,7 @@ func (r *mockEventRepo) Delete(ctx context.Context, id string) error {
 // ---------------------------------------------------------------------------
 
 type testUnitOfWork struct {
+	audituow.AuditUOW
 	webhookRepo *mockWebhookRepo
 	eventRepo   *mockEventRepo
 	auditCalls  *int
@@ -301,11 +304,11 @@ func (u testUnitOfWork) PlatformAdminScopes() platformadmins.PlatformAdminScopeR
 func (u testUnitOfWork) CrossTenantOps() crosstenantops.TicketRepository                  { return nil }
 func (u testUnitOfWork) Pricings() pricingdomain.Repository                               { return nil }
 func (u testUnitOfWork) Products() productdomain.Repository                               { return nil }
-func (u testUnitOfWork) Records() recordsdomain.Repository {
+func (u *testUnitOfWork) Records() recordsdomain.Repository {
 	if u.auditCalls != nil {
 		*u.auditCalls++
 	}
-	return nil
+	return u.RecordsOrNoop(nil)
 }
 func (u testUnitOfWork) Resources() resourcedomain.Repository                 { return nil }
 func (u testUnitOfWork) Roles() roledomain.Repository                         { return nil }
@@ -349,14 +352,14 @@ func (u testUnitOfWork) Actions() actionsdomain.Repository { return nil }
 
 func (u testUnitOfWork) Metering() meteringdomain.Repository { return nil }
 
-func (u testUnitOfWork) Outbox() domainoutbox.Repository {
+func (u *testUnitOfWork) Outbox() domainoutbox.Repository {
 	if u.auditCalls != nil {
 		*u.auditCalls++
 	}
-	return u.outboxRepo
+	return u.OutboxOrNoop(u.outboxRepo)
 }
 
-func (u testUnitOfWork) WithinTransaction(ctx context.Context, fn func(ctx context.Context, tx appuow.UnitOfWork) error) error {
+func (u *testUnitOfWork) WithinTransaction(ctx context.Context, fn func(ctx context.Context, tx appuow.UnitOfWork) error) error {
 	return fn(ctx, u)
 }
 func (u testUnitOfWork) IGA() igadomain.Repository { return nil }
@@ -370,7 +373,7 @@ func TestService_CreateWebhook_Validation(t *testing.T) {
 	svc := Service{
 		Clock: fakeClock{fixedTime: time.Now()},
 		UUID:  fakeUUIDGenerator{fixedID: "019test-wh-id"},
-		UOW:   testUnitOfWork{webhookRepo: repo, eventRepo: &mockEventRepo{}},
+		UOW:   &testUnitOfWork{webhookRepo: repo, eventRepo: &mockEventRepo{}},
 	}
 
 	tests := []struct {
@@ -418,7 +421,7 @@ func TestService_CreateWebhook_Success(t *testing.T) {
 	svc := Service{
 		Clock: fakeClock{fixedTime: time.Now()},
 		UUID:  fakeUUIDGenerator{fixedID: "019test-wh-id"},
-		UOW:   testUnitOfWork{webhookRepo: repo, eventRepo: &mockEventRepo{}},
+		UOW:   &testUnitOfWork{webhookRepo: repo, eventRepo: &mockEventRepo{}},
 	}
 
 	_, err := svc.CreateWebhook(context.Background(), CreateWebhookCommand{
@@ -452,7 +455,7 @@ func TestService_GetWebhook(t *testing.T) {
 			{ID: "wh-1", OrganizationID: "org-1", Name: "test-webhook", DisplayName: "Test", CreatedAt: now, UpdatedAt: now},
 		},
 	}
-	svc := Service{UOW: testUnitOfWork{webhookRepo: repo, eventRepo: &mockEventRepo{}}}
+	svc := Service{Clock: clock.SystemClock{}, UOW: &testUnitOfWork{webhookRepo: repo, eventRepo: &mockEventRepo{}}}
 
 	detail, err := svc.GetWebhook(context.Background(), "wh-1", "org-1")
 	if err != nil {
@@ -471,7 +474,7 @@ func TestService_ListWebhooks(t *testing.T) {
 			{ID: "wh-2", Name: "webhook-2", CreatedAt: now, UpdatedAt: now},
 		},
 	}
-	svc := Service{UOW: testUnitOfWork{webhookRepo: repo, eventRepo: &mockEventRepo{}}}
+	svc := Service{Clock: clock.SystemClock{}, UOW: &testUnitOfWork{webhookRepo: repo, eventRepo: &mockEventRepo{}}}
 
 	items, total, err := svc.ListWebhooks(context.Background(), ListWebhooksQuery{Page: 1, PageSize: 10})
 	if err != nil {
@@ -491,7 +494,7 @@ func TestService_DeleteWebhook(t *testing.T) {
 			{ID: "wh-1", OrganizationID: "org-1", Name: "test"},
 		},
 	}
-	svc := Service{UOW: testUnitOfWork{webhookRepo: repo, eventRepo: &mockEventRepo{}}}
+	svc := Service{Clock: clock.SystemClock{}, UOW: &testUnitOfWork{webhookRepo: repo, eventRepo: &mockEventRepo{}}}
 
 	err := svc.DeleteWebhook(context.Background(), "wh-1", "org-1")
 	if err != nil {
@@ -510,7 +513,7 @@ func TestService_PatchWebhook_RevisionMismatch(t *testing.T) {
 	}
 	svc := Service{
 		Clock: fakeClock{fixedTime: time.Now()},
-		UOW:   testUnitOfWork{webhookRepo: repo, eventRepo: &mockEventRepo{}},
+		UOW:   &testUnitOfWork{webhookRepo: repo, eventRepo: &mockEventRepo{}},
 	}
 
 	err := svc.PatchWebhook(context.Background(), "org-1", PatchWebhookCommand{
@@ -552,8 +555,9 @@ func TestService_ReplayWebhookEvent(t *testing.T) {
 	}
 	outboxRepo := &captureOutboxRepo{}
 	svc := Service{
-		UUID: fakeUUIDGenerator{fixedID: "replay-outbox-1"},
-		UOW:  testUnitOfWork{webhookRepo: webhookRepo, eventRepo: eventRepo, outboxRepo: outboxRepo},
+		Clock: fakeClock{fixedTime: now},
+		UUID:  fakeUUIDGenerator{fixedID: "replay-outbox-1"},
+		UOW:   &testUnitOfWork{webhookRepo: webhookRepo, eventRepo: eventRepo, outboxRepo: outboxRepo},
 	}
 
 	err := svc.ReplayWebhookEvent(platformScopeContext(), "evt-1", "")
@@ -602,7 +606,7 @@ func TestService_DeleteWebhookEvent(t *testing.T) {
 			{ID: "evt-1"},
 		},
 	}
-	svc := Service{UOW: testUnitOfWork{webhookRepo: &mockWebhookRepo{}, eventRepo: eventRepo}}
+	svc := Service{Clock: clock.SystemClock{}, UOW: &testUnitOfWork{webhookRepo: &mockWebhookRepo{}, eventRepo: eventRepo}}
 
 	err := svc.DeleteWebhookEvent(platformScopeContext(), "evt-1", "")
 	if err != nil {
@@ -615,7 +619,7 @@ func TestService_DeleteWebhookEvent(t *testing.T) {
 
 func TestService_GetWebhook_NotFound(t *testing.T) {
 	repo := &mockWebhookRepo{}
-	svc := Service{UOW: testUnitOfWork{webhookRepo: repo, eventRepo: &mockEventRepo{}}}
+	svc := Service{Clock: clock.SystemClock{}, UOW: &testUnitOfWork{webhookRepo: repo, eventRepo: &mockEventRepo{}}}
 
 	_, err := svc.GetWebhook(context.Background(), "nonexistent", "org-1")
 	if err == nil {
@@ -625,7 +629,7 @@ func TestService_GetWebhook_NotFound(t *testing.T) {
 
 func TestService_DeleteWebhook_NotFound(t *testing.T) {
 	repo := &mockWebhookRepo{}
-	svc := Service{UOW: testUnitOfWork{webhookRepo: repo, eventRepo: &mockEventRepo{}}}
+	svc := Service{Clock: clock.SystemClock{}, UOW: &testUnitOfWork{webhookRepo: repo, eventRepo: &mockEventRepo{}}}
 
 	err := svc.DeleteWebhook(context.Background(), "nonexistent", "org-1")
 	if err == nil {
@@ -635,7 +639,7 @@ func TestService_DeleteWebhook_NotFound(t *testing.T) {
 
 func TestService_DeleteWebhookEvent_NotFound(t *testing.T) {
 	eventRepo := &mockEventRepo{}
-	svc := Service{UOW: testUnitOfWork{webhookRepo: &mockWebhookRepo{}, eventRepo: eventRepo}}
+	svc := Service{Clock: clock.SystemClock{}, UOW: &testUnitOfWork{webhookRepo: &mockWebhookRepo{}, eventRepo: eventRepo}}
 
 	err := svc.DeleteWebhookEvent(platformScopeContext(), "nonexistent", "")
 	if err == nil {
@@ -652,8 +656,9 @@ func TestService_ReplayWebhookEvent_NotFailed(t *testing.T) {
 	}
 	webhookRepo := &mockWebhookRepo{webhooks: []*domain.Webhook{{ID: "wh-1", OrganizationID: "org-1"}}}
 	svc := Service{
-		UUID: fakeUUIDGenerator{fixedID: "replay-outbox-1"},
-		UOW:  testUnitOfWork{webhookRepo: webhookRepo, eventRepo: eventRepo, outboxRepo: &captureOutboxRepo{}},
+		Clock: fakeClock{fixedTime: now},
+		UUID:  fakeUUIDGenerator{fixedID: "replay-outbox-1"},
+		UOW:   &testUnitOfWork{webhookRepo: webhookRepo, eventRepo: eventRepo, outboxRepo: &captureOutboxRepo{}},
 	}
 
 	// ReplayWebhookEvent does not check current state - it always resets to pending
@@ -676,8 +681,9 @@ func TestService_ReplayWebhookEvent_ParentWebhookGone(t *testing.T) {
 	}
 	outboxRepo := &captureOutboxRepo{}
 	svc := Service{
-		UUID: fakeUUIDGenerator{fixedID: "replay-outbox-1"},
-		UOW:  testUnitOfWork{webhookRepo: &mockWebhookRepo{}, eventRepo: eventRepo, outboxRepo: outboxRepo},
+		Clock: fakeClock{fixedTime: now},
+		UUID:  fakeUUIDGenerator{fixedID: "replay-outbox-1"},
+		UOW:   &testUnitOfWork{webhookRepo: &mockWebhookRepo{}, eventRepo: eventRepo, outboxRepo: outboxRepo},
 	}
 
 	err := svc.ReplayWebhookEvent(platformScopeContext(), "evt-1", "")
@@ -694,7 +700,7 @@ func TestService_ReplayWebhookEvent_ParentWebhookGone(t *testing.T) {
 
 func TestService_ReplayWebhookEvent_NotFound(t *testing.T) {
 	eventRepo := &mockEventRepo{}
-	svc := Service{UOW: testUnitOfWork{webhookRepo: &mockWebhookRepo{}, eventRepo: eventRepo}}
+	svc := Service{Clock: clock.SystemClock{}, UOW: &testUnitOfWork{webhookRepo: &mockWebhookRepo{}, eventRepo: eventRepo}}
 
 	err := svc.ReplayWebhookEvent(platformScopeContext(), "nonexistent", "")
 	if err == nil {

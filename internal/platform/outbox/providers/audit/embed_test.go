@@ -2,7 +2,10 @@ package audit
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -11,27 +14,30 @@ import (
 	domainrecords "github.com/guliangiam/guliangiam/internal/domain/records"
 	domainuow "github.com/guliangiam/guliangiam/internal/domain/uow"
 	"github.com/guliangiam/guliangiam/internal/platform/clock"
+	apperrors "github.com/guliangiam/guliangiam/internal/platform/errors"
 	"github.com/guliangiam/guliangiam/internal/platform/requestmeta"
 )
 
 type captureRecords struct {
 	domainrecords.Repository
-	created []*domainrecords.Record
+	created   []*domainrecords.Record
+	createErr error
 }
 
 func (r *captureRecords) Create(_ context.Context, record *domainrecords.Record) error {
 	r.created = append(r.created, record)
-	return nil
+	return r.createErr
 }
 
 type captureOutbox struct {
 	domainoutbox.Repository
-	events []*domainoutbox.OutboxEvent
+	events     []*domainoutbox.OutboxEvent
+	enqueueErr error
 }
 
 func (r *captureOutbox) Enqueue(_ context.Context, event *domainoutbox.OutboxEvent) error {
 	r.events = append(r.events, event)
-	return nil
+	return r.enqueueErr
 }
 
 type captureUOW struct {
@@ -42,6 +48,28 @@ type captureUOW struct {
 
 func (u *captureUOW) Records() domainrecords.Repository { return u.records }
 func (u *captureUOW) Outbox() domainoutbox.Repository   { return u.outbox }
+
+type fixedAuditClock struct{ now time.Time }
+
+func (c fixedAuditClock) Now() time.Time { return c.now }
+
+type nilAuditClock struct{}
+
+func (*nilAuditClock) Now() time.Time { return time.Now() }
+
+type gomockShapeUOW struct {
+	*captureUOW
+	isgomock bool
+}
+
+func embedForTest(c clock.Clock, tx domainuow.UnitOfWork, payload map[string]any) error {
+	return EmbedAuditEvent(
+		c, tx, context.Background(),
+		"", "", "", "", "",
+		"org-1", "actor-1", "x", "x", "x",
+		"x", "x", payload,
+	)
+}
 
 func TestEmbedAuditEventMapsEveryField(t *testing.T) {
 	records := &captureRecords{}
@@ -83,6 +111,42 @@ func TestEmbedAuditEventMapsEveryField(t *testing.T) {
 	assert.Contains(t, string(event.Payload), `"source":"test"`)
 }
 
+func TestEmbedAuditEventUsesInjectedClockForRecordAndOutbox(t *testing.T) {
+	records := &captureRecords{}
+	outbox := &captureOutbox{}
+	fixed := time.Date(2020, 1, 2, 3, 4, 5, 0, time.FixedZone("UTC+8", 8*60*60))
+
+	err := embedForTest(fixedAuditClock{now: fixed}, &captureUOW{records: records, outbox: outbox}, map[string]any{"k": "v"})
+	require.NoError(t, err)
+	require.Len(t, records.created, 1)
+	require.Len(t, outbox.events, 1)
+	assert.Equal(t, fixed.UTC(), records.created[0].CreatedAt)
+	assert.Equal(t, fixed.UTC(), outbox.events[0].AvailableAt)
+	assert.Equal(t, records.created[0].CreatedAt, outbox.events[0].AvailableAt)
+}
+
+func TestEmbedAuditEventPropagatesRepositoryFailures(t *testing.T) {
+	writeErr := errors.New("audit write failed")
+	t.Run("record failure prevents outbox", func(t *testing.T) {
+		records := &captureRecords{createErr: writeErr}
+		outbox := &captureOutbox{}
+
+		err := embedForTest(clock.SystemClock{}, &captureUOW{records: records, outbox: outbox}, map[string]any{})
+		require.ErrorIs(t, err, writeErr)
+		assert.Len(t, records.created, 1)
+		assert.Empty(t, outbox.events)
+	})
+	t.Run("outbox failure propagates", func(t *testing.T) {
+		records := &captureRecords{}
+		outbox := &captureOutbox{enqueueErr: writeErr}
+
+		err := embedForTest(clock.SystemClock{}, &captureUOW{records: records, outbox: outbox}, map[string]any{})
+		require.ErrorIs(t, err, writeErr)
+		assert.Len(t, records.created, 1)
+		assert.Len(t, outbox.events, 1)
+	})
+}
+
 func TestEmbedAuditEventFallsBackToBuiltInOrganization(t *testing.T) {
 	records := &captureRecords{}
 	outbox := &captureOutbox{}
@@ -102,37 +166,114 @@ func TestEmbedAuditEventFallsBackToBuiltInOrganization(t *testing.T) {
 	assert.Equal(t, builtInOrgUUID, *outbox.events[0].OrganizationID)
 }
 
-func TestEmbedAuditEventSkipsWhenClockIsNil(t *testing.T) {
+func TestEmbedAuditEventRequiresClockAndRepositories(t *testing.T) {
+	tests := []struct {
+		name string
+		c    clock.Clock
+		tx   domainuow.UnitOfWork
+	}{
+		{name: "nil clock", tx: &captureUOW{records: &captureRecords{}, outbox: &captureOutbox{}}},
+		{name: "typed nil clock", c: (*nilAuditClock)(nil), tx: &captureUOW{records: &captureRecords{}, outbox: &captureOutbox{}}},
+		{name: "nil transaction", c: clock.SystemClock{}},
+		{name: "typed nil transaction", c: clock.SystemClock{}, tx: (*captureUOW)(nil)},
+		{name: "nil records repository", c: clock.SystemClock{}, tx: &captureUOW{outbox: &captureOutbox{}}},
+		{name: "typed nil records repository", c: clock.SystemClock{}, tx: &captureUOW{records: (*captureRecords)(nil), outbox: &captureOutbox{}}},
+		{name: "nil outbox repository", c: clock.SystemClock{}, tx: &captureUOW{records: &captureRecords{}}},
+		{name: "typed nil outbox repository", c: clock.SystemClock{}, tx: &captureUOW{records: &captureRecords{}, outbox: (*captureOutbox)(nil)}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var err error
+			require.NotPanics(t, func() { err = embedForTest(tt.c, tt.tx, map[string]any{}) })
+			require.Error(t, err)
+			assert.Equal(t, apperrors.CodeInternal, apperrors.FromError(err).Code)
+		})
+	}
+}
+
+func TestEmbedAuditEventWritesThroughGomockShapeWithoutBypass(t *testing.T) {
+	records := &captureRecords{}
+	outbox := &captureOutbox{}
+	uow := &gomockShapeUOW{
+		captureUOW: &captureUOW{records: records, outbox: outbox},
+		isgomock:   true,
+	}
+
+	require.NoError(t, embedForTest(clock.SystemClock{}, uow, map[string]any{}))
+	require.Len(t, records.created, 1)
+	require.Len(t, outbox.events, 1)
+
+	writeErr := errors.New("audit write failed")
+	records.createErr = writeErr
+	outbox.events = nil
+	err := embedForTest(clock.SystemClock{}, uow, map[string]any{})
+	require.ErrorIs(t, err, writeErr)
+	assert.Len(t, records.created, 2)
+	assert.Empty(t, outbox.events)
+}
+
+func TestEmbedAuditEventIDGenerationFailuresPreventWrites(t *testing.T) {
+	original := randomRecordID
+	t.Cleanup(func() { randomRecordID = original })
+	idErr := errors.New("UUID generation failed")
+
+	t.Run("record ID failure prevents all writes", func(t *testing.T) {
+		records := &captureRecords{}
+		outbox := &captureOutbox{}
+		calls := 0
+		randomRecordID = func() (string, error) {
+			calls++
+			return "", idErr
+		}
+
+		err := embedForTest(clock.SystemClock{}, &captureUOW{records: records, outbox: outbox}, map[string]any{})
+		require.ErrorIs(t, err, idErr)
+		assert.Equal(t, apperrors.CodeInternal, apperrors.FromError(err).Code)
+		assert.Equal(t, 1, calls)
+		assert.Empty(t, records.created)
+		assert.Empty(t, outbox.events)
+	})
+
+	t.Run("outbox ID failure prevents outbox write", func(t *testing.T) {
+		records := &captureRecords{}
+		outbox := &captureOutbox{}
+		calls := 0
+		randomRecordID = func() (string, error) {
+			calls++
+			if calls == 1 {
+				return "record-1", nil
+			}
+			return "", idErr
+		}
+
+		err := embedForTest(clock.SystemClock{}, &captureUOW{records: records, outbox: outbox}, map[string]any{})
+		require.ErrorIs(t, err, idErr)
+		assert.Equal(t, apperrors.CodeInternal, apperrors.FromError(err).Code)
+		assert.Equal(t, 2, calls)
+		assert.Len(t, records.created, 1)
+		assert.Empty(t, outbox.events)
+	})
+}
+
+func TestEmbedAuditEventMarshalErrorFailsBeforeWrites(t *testing.T) {
 	records := &captureRecords{}
 	outbox := &captureOutbox{}
 	uow := &captureUOW{records: records, outbox: outbox}
 
-	err := EmbedAuditEvent(nil, uow, context.Background(),
-		"", "", "", "", "", "", "", "x", "x", "x", "x", "x", map[string]any{})
-	require.NoError(t, err)
+	err := embedForTest(clock.SystemClock{}, uow, map[string]any{"bad": make(chan int)})
+	require.Error(t, err)
+	assert.Equal(t, apperrors.CodeInternal, apperrors.FromError(err).Code)
+	var unsupported *json.UnsupportedTypeError
+	assert.True(t, errors.As(err, &unsupported))
 	assert.Empty(t, records.created)
 	assert.Empty(t, outbox.events)
-}
-
-func TestEmbedAuditEventWritesOutboxWithoutRecordsRepo(t *testing.T) {
-	outbox := &captureOutbox{}
-	uow := &captureUOW{outbox: outbox}
-
-	err := EmbedAuditEvent(
-		clock.SystemClock{}, uow, context.Background(),
-		"", "", "", "", "",
-		"org-1", "actor-1", "x", "x", "x",
-		"x", "x", map[string]any{},
-	)
-	require.NoError(t, err)
-	assert.Len(t, outbox.events, 1)
 }
 
 // An application-layer caller passes no request metadata; the values stamped by
 // the transport middleware on ctx must fill the blanks.
 func TestEmbedAuditEventBackfillsRequestMetadata(t *testing.T) {
 	records := &captureRecords{}
-	uow := &captureUOW{records: records}
+	uow := &captureUOW{records: records, outbox: &captureOutbox{}}
 	ctx := requestmeta.With(context.Background(), requestmeta.Metadata{
 		IP:        "203.0.113.7",
 		UserAgent: "agent/1.0",
@@ -163,7 +304,7 @@ func TestEmbedAuditEventBackfillsRequestMetadata(t *testing.T) {
 // not be relabelled by the ambient request metadata.
 func TestEmbedAuditEventKeepsExplicitMetadata(t *testing.T) {
 	records := &captureRecords{}
-	uow := &captureUOW{records: records}
+	uow := &captureUOW{records: records, outbox: &captureOutbox{}}
 	ctx := requestmeta.With(context.Background(), requestmeta.Metadata{
 		IP:        "203.0.113.7",
 		UserAgent: "agent/1.0",

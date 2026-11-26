@@ -20,15 +20,15 @@ import (
 // and hands the callback the outer struct, so the overrides are the ones the
 // service sees (the embedded logoutTestUOW would pass the inner struct).
 type logoutTxTestUOW struct {
-	logoutTestUOW
+	*logoutTestUOW
 	records       domainrecords.Repository
 	outbox        domainoutbox.Repository
 	apps          applicationdomain.Repository
 	sessionsOuter sessiondomain.Repository
 }
 
-func (u logoutTxTestUOW) Records() domainrecords.Repository          { return u.records }
-func (u logoutTxTestUOW) Outbox() domainoutbox.Repository            { return u.outbox }
+func (u *logoutTxTestUOW) Records() domainrecords.Repository         { return u.RecordsOrNoop(u.records) }
+func (u *logoutTxTestUOW) Outbox() domainoutbox.Repository           { return u.OutboxOrNoop(u.outbox) }
 func (u logoutTxTestUOW) Applications() applicationdomain.Repository { return u.apps }
 func (u logoutTxTestUOW) Sessions() sessiondomain.Repository {
 	if u.sessionsOuter != nil {
@@ -36,7 +36,7 @@ func (u logoutTxTestUOW) Sessions() sessiondomain.Repository {
 	}
 	return u.logoutTestUOW.Sessions()
 }
-func (u logoutTxTestUOW) WithinTransaction(ctx context.Context, fn func(ctx context.Context, tx appuow.UnitOfWork) error) error {
+func (u *logoutTxTestUOW) WithinTransaction(ctx context.Context, fn func(ctx context.Context, tx appuow.UnitOfWork) error) error {
 	return fn(ctx, u)
 }
 
@@ -105,8 +105,8 @@ func newLogoutTxService(repo *mockSessionRepoForLogout, records *logoutTxRecords
 	return Service{
 		Clock:     fakeClock{fixedTime: time.Date(2026, 11, 21, 10, 0, 0, 0, time.UTC)},
 		IssuerURL: "https://iam.example.com",
-		UOW: logoutTxTestUOW{
-			logoutTestUOW: logoutTestUOW{sessions: repo},
+		UOW: &logoutTxTestUOW{
+			logoutTestUOW: &logoutTestUOW{sessions: repo},
 			records:       records,
 			outbox:        outbox,
 		},
@@ -190,8 +190,8 @@ func TestSsoLogout_RevokesInsteadOfDeleting(t *testing.T) {
 	outbox := &logoutTxOutbox{}
 	svc := Service{
 		Clock: fakeClock{fixedTime: time.Date(2026, 11, 21, 10, 0, 0, 0, time.UTC)},
-		UOW: logoutTxTestUOW{
-			logoutTestUOW: logoutTestUOW{sessions: &repo.mockSessionRepoForLogout},
+		UOW: &logoutTxTestUOW{
+			logoutTestUOW: &logoutTestUOW{sessions: &repo.mockSessionRepoForLogout},
 			sessionsOuter: repo,
 			records:       records,
 			outbox:        outbox,
@@ -221,8 +221,8 @@ func TestSsoLogout_RevokeFailurePropagates(t *testing.T) {
 	records := &logoutTxRecords{}
 	svc := Service{
 		Clock: fakeClock{fixedTime: time.Date(2026, 11, 21, 10, 0, 0, 0, time.UTC)},
-		UOW: logoutTxTestUOW{
-			logoutTestUOW: logoutTestUOW{sessions: repo},
+		UOW: &logoutTxTestUOW{
+			logoutTestUOW: &logoutTestUOW{sessions: repo},
 			records:       records,
 		},
 	}
@@ -238,8 +238,8 @@ func TestSsoLogout_MissingSessionIsIdempotent(t *testing.T) {
 	records := &logoutTxRecords{}
 	svc := Service{
 		Clock: fakeClock{fixedTime: time.Date(2026, 11, 21, 10, 0, 0, 0, time.UTC)},
-		UOW: logoutTxTestUOW{
-			logoutTestUOW: logoutTestUOW{sessions: &repo.mockSessionRepoForLogout},
+		UOW: &logoutTxTestUOW{
+			logoutTestUOW: &logoutTestUOW{sessions: &repo.mockSessionRepoForLogout},
 			sessionsOuter: repo,
 			records:       records,
 		},
@@ -264,8 +264,8 @@ func TestCasLogout_AuditFailureFailsLogout(t *testing.T) {
 	svc := Service{
 		Clock:         fakeClock{fixedTime: time.Date(2026, 11, 21, 10, 0, 0, 0, time.UTC)},
 		UUIDGenerator: fakeUUIDGenerator{fixedID: "rec-1"},
-		UOW: casLogoutTestUOW{
-			logoutTestUOW: logoutTestUOW{sessions: &repo.mockSessionRepoForLogout},
+		UOW: &casLogoutTestUOW{
+			logoutTestUOW: &logoutTestUOW{sessions: &repo.mockSessionRepoForLogout},
 			sessions:      repo,
 			apps:          logoutTxApps{apps: []*applicationdomain.Application{{ID: "app-1"}}},
 			records:       &logoutTxRecords{err: apperrors.NewInternal("audit unavailable")},

@@ -63,7 +63,7 @@ func TestDomainEventOutboxHandler_FansOutPerAggregate(t *testing.T) {
 			}}}
 			evRepo := &mockEventRepo{}
 			outboxRepo := &fakeDomainOutbox{}
-			uow := testUnitOfWork{webhookRepo: whRepo, eventRepo: evRepo, outboxRepo: outboxRepo}
+			uow := &testUnitOfWork{webhookRepo: whRepo, eventRepo: evRepo, outboxRepo: outboxRepo}
 			handler := NewDomainEventOutboxHandler(uow, nil)
 
 			item := &platformoutbox.OutboxItem{
@@ -126,7 +126,7 @@ func TestDomainEventOutboxHandler_ReplayIsIdempotent(t *testing.T) {
 			}}}
 			outboxRepo := &fakeDomainOutbox{}
 			evRepo := &mockEventRepo{}
-			uow := testUnitOfWork{webhookRepo: whRepo, eventRepo: evRepo, outboxRepo: outboxRepo}
+			uow := &testUnitOfWork{webhookRepo: whRepo, eventRepo: evRepo, outboxRepo: outboxRepo}
 			handler := NewDomainEventOutboxHandler(uow, nil)
 			item := &platformoutbox.OutboxItem{
 				ID: "event-" + tc.aggregate, OrganizationID: &org, AggregateType: tc.aggregate,
@@ -156,7 +156,7 @@ func TestDomainEventOutboxHandler_ReplayIsIdempotent(t *testing.T) {
 }
 
 func TestDomainEventOutboxHandler_ClassifiesPermanentFailures(t *testing.T) {
-	handler := NewDomainEventOutboxHandler(testUnitOfWork{}, nil)
+	handler := NewDomainEventOutboxHandler(&testUnitOfWork{}, nil)
 
 	cases := []struct {
 		name string
@@ -183,7 +183,7 @@ func TestDomainEventOutboxHandler_ClassifiesPermanentFailures(t *testing.T) {
 }
 
 func TestDomainEventOutboxHandler_DependencyErrorIsRetryable(t *testing.T) {
-	handler := NewDomainEventOutboxHandler(testUnitOfWork{
+	handler := NewDomainEventOutboxHandler(&testUnitOfWork{
 		webhookRepo: &mockWebhookRepo{listErr: errors.New("db unavailable")},
 		eventRepo:   &mockEventRepo{},
 		outboxRepo:  &fakeDomainOutbox{},
@@ -203,7 +203,7 @@ func TestDomainEventOutboxHandler_NoSubscribersIsNoOp(t *testing.T) {
 	org := "11111111-1111-1111-1111-111111111111"
 	evRepo := &mockEventRepo{}
 	outboxRepo := &fakeDomainOutbox{}
-	handler := NewDomainEventOutboxHandler(testUnitOfWork{
+	handler := NewDomainEventOutboxHandler(&testUnitOfWork{
 		webhookRepo: &mockWebhookRepo{},
 		eventRepo:   evRepo,
 		outboxRepo:  outboxRepo,
@@ -246,7 +246,7 @@ func TestDomainEventOutboxHandler_BatchFanOut(t *testing.T) {
 	evRepo := &mockEventRepo{}
 	outboxRepo := &fakeDomainOutbox{}
 	handler := NewDomainEventOutboxHandler(
-		testUnitOfWork{webhookRepo: whRepo, eventRepo: evRepo, outboxRepo: outboxRepo}, nil)
+		&testUnitOfWork{webhookRepo: whRepo, eventRepo: evRepo, outboxRepo: outboxRepo}, nil)
 
 	item := &platformoutbox.OutboxItem{
 		ID: "event-batch", OrganizationID: &org, AggregateType: AggregateUser,
@@ -295,7 +295,7 @@ func TestDomainEventOutboxHandler_PartialReplayEnqueuesOnlyMissing(t *testing.T)
 	}}
 	outboxRepo := &fakeDomainOutbox{}
 	handler := NewDomainEventOutboxHandler(
-		testUnitOfWork{webhookRepo: whRepo, eventRepo: evRepo, outboxRepo: outboxRepo}, nil)
+		&testUnitOfWork{webhookRepo: whRepo, eventRepo: evRepo, outboxRepo: outboxRepo}, nil)
 
 	require.NoError(t, handler.Handle(context.Background(), item))
 

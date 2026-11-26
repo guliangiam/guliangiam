@@ -5,8 +5,6 @@ import (
 	"testing"
 	"time"
 
-	domainoutbox "github.com/guliangiam/guliangiam/internal/domain/outbox"
-
 	appuow "github.com/guliangiam/guliangiam/internal/app/uow"
 	"github.com/guliangiam/guliangiam/internal/domain/applications"
 	consentdomain "github.com/guliangiam/guliangiam/internal/domain/consents"
@@ -25,7 +23,7 @@ import (
 
 // serviceTestUnitOfWork extends loginTestUnitOfWork with consent and token repos.
 type serviceTestUnitOfWork struct {
-	loginTestUnitOfWork
+	*loginTestUnitOfWork
 	consentRepo *testConsentRepository
 	tokenRepo   *testTokenRepository
 	deviceRepo  *testDeviceAuthCodeRepository
@@ -35,12 +33,6 @@ type serviceTestUnitOfWork struct {
 	sessionRepo sessiondomain.Repository
 }
 
-func (u serviceTestUnitOfWork) Outbox() domainoutbox.Repository {
-	if u.outboxRepo == nil {
-		return nil
-	}
-	return u.outboxRepo
-}
 func (u serviceTestUnitOfWork) Sessions() sessiondomain.Repository {
 	if u.sessionRepo != nil {
 		return u.sessionRepo
@@ -67,7 +59,7 @@ func (u serviceTestUnitOfWork) DeviceAuthCodes() deviceauthcodesdomain.Repositor
 // We need to re-delegate WithinTransaction to include the extended repos.
 
 func (u serviceTestUnitOfWork) Rebac() rebac.Repository { return nil }
-func (u serviceTestUnitOfWork) WithinTransaction(ctx context.Context, fn func(ctx context.Context, tx appuow.UnitOfWork) error) error {
+func (u *serviceTestUnitOfWork) WithinTransaction(ctx context.Context, fn func(ctx context.Context, tx appuow.UnitOfWork) error) error {
 	return fn(ctx, u)
 }
 
@@ -258,16 +250,16 @@ func (r *testTokenRepository) Delete(ctx context.Context, id string) error {
 // Test helpers for creating extended UoW
 // ---------------------------------------------------------------------------
 
-func newServiceTestUow(org *orgdomain.Organization, user *userdomain.User, app *applications.Application) serviceTestUnitOfWork {
+func newServiceTestUow(org *orgdomain.Organization, user *userdomain.User, app *applications.Application) *serviceTestUnitOfWork {
 	base := newTestUow(org, user, app)
-	return serviceTestUnitOfWork{
+	return &serviceTestUnitOfWork{
 		loginTestUnitOfWork: base,
 		consentRepo:         &testConsentRepository{},
 		tokenRepo:           &testTokenRepository{},
 	}
 }
 
-func newServiceTestService(uow serviceTestUnitOfWork) Service {
+func newServiceTestService(uow *serviceTestUnitOfWork) Service {
 	return Service{
 		Clock:         fakeClock{fixedTime: time.Date(2026, 5, 15, 10, 0, 0, 0, time.UTC)},
 		UUIDGenerator: fakeUUIDGenerator{fixedID: "019test-0000-0000-0000-000000000001"},

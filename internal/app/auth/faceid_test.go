@@ -87,7 +87,7 @@ func newFaceIDTestService(
 	sessRepo *loginTestSessionRepository,
 	faceidRepo *loginTestFaceIDSessionRepository,
 ) Service {
-	uow := loginTestUnitOfWork{
+	uow := &loginTestUnitOfWork{
 		orgRepo:    newQRTestOrgRepository(org),
 		userRepo:   newQRTestUserRepository(user),
 		sessRepo:   sessRepo,

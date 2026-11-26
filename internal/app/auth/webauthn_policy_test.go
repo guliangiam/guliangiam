@@ -2,6 +2,7 @@ package auth
 
 import (
 	"context"
+	"github.com/guliangiam/guliangiam/internal/platform/clock"
 	"testing"
 
 	orgdomain "github.com/guliangiam/guliangiam/internal/domain/organizations"
@@ -17,7 +18,7 @@ func policyTestOrg(policy map[string]any) *orgdomain.Organization {
 }
 
 func policyTestService(organization *orgdomain.Organization) *Service {
-	return &Service{UOW: loginTestUnitOfWork{
+	return &Service{Clock: clock.SystemClock{}, UOW: &loginTestUnitOfWork{
 		orgRepo: &loginTestOrgRepository{orgs: map[string]*orgdomain.Organization{"acme": organization}},
 	}}
 }

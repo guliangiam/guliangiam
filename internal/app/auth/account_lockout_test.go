@@ -2,6 +2,7 @@ package auth
 
 import (
 	"context"
+	audituow "github.com/guliangiam/guliangiam/internal/app/uow/mock"
 	"testing"
 	"time"
 
@@ -79,6 +80,7 @@ import (
 // ---------------------------------------------------------------------------
 
 type lockoutTestUnitOfWork struct {
+	audituow.AuditUOW
 	orgRepo        *loginTestOrgRepository
 	lockoutAttempt *loginTestLockoutAttemptRepository
 }
@@ -102,25 +104,27 @@ func (u lockoutTestUnitOfWork) PlatformAdmins() platformadmins.PlatformAdminRepo
 func (u lockoutTestUnitOfWork) PlatformAdminScopes() platformadmins.PlatformAdminScopeRepository {
 	return nil
 }
-func (u lockoutTestUnitOfWork) CrossTenantOps() crosstenantops.TicketRepository      { return nil }
-func (u lockoutTestUnitOfWork) Pricings() pricingdomain.Repository                   { return nil }
-func (u lockoutTestUnitOfWork) Products() productdomain.Repository                   { return nil }
-func (u lockoutTestUnitOfWork) Subscriptions() subscriptiondomain.Repository         { return nil }
-func (u lockoutTestUnitOfWork) Tickets() ticketdomain.Repository                     { return nil }
-func (u lockoutTestUnitOfWork) Resources() resourcedomain.Repository                 { return nil }
-func (u lockoutTestUnitOfWork) Consents() consentdomain.Repository                   { return nil }
-func (u lockoutTestUnitOfWork) Gateway() gatewaydomain.Repository                    { return nil }
-func (u lockoutTestUnitOfWork) Groups() groupsdomain.Repository                      { return nil }
-func (u lockoutTestUnitOfWork) Invitations() invitationsdomain.Repository            { return nil }
-func (u lockoutTestUnitOfWork) MfaChallenges() mfachallengedomain.Repository         { return nil }
-func (u lockoutTestUnitOfWork) Organizations() orgdomain.Repository                  { return u.orgRepo }
-func (u lockoutTestUnitOfWork) Permissions() permissiondomain.Repository             { return nil }
-func (u lockoutTestUnitOfWork) Providers() providerdomain.Repository                 { return nil }
-func (u lockoutTestUnitOfWork) Roles() roledomain.Repository                         { return nil }
-func (u lockoutTestUnitOfWork) Sessions() sessiondomain.Repository                   { return nil }
-func (u lockoutTestUnitOfWork) Tokens() tokendomain.Repository                       { return nil }
-func (u lockoutTestUnitOfWork) Users() userdomain.Repository                         { return nil }
-func (u lockoutTestUnitOfWork) Records() recordsdomain.Repository                    { return nil }
+func (u lockoutTestUnitOfWork) CrossTenantOps() crosstenantops.TicketRepository { return nil }
+func (u lockoutTestUnitOfWork) Pricings() pricingdomain.Repository              { return nil }
+func (u lockoutTestUnitOfWork) Products() productdomain.Repository              { return nil }
+func (u lockoutTestUnitOfWork) Subscriptions() subscriptiondomain.Repository    { return nil }
+func (u lockoutTestUnitOfWork) Tickets() ticketdomain.Repository                { return nil }
+func (u lockoutTestUnitOfWork) Resources() resourcedomain.Repository            { return nil }
+func (u lockoutTestUnitOfWork) Consents() consentdomain.Repository              { return nil }
+func (u lockoutTestUnitOfWork) Gateway() gatewaydomain.Repository               { return nil }
+func (u lockoutTestUnitOfWork) Groups() groupsdomain.Repository                 { return nil }
+func (u lockoutTestUnitOfWork) Invitations() invitationsdomain.Repository       { return nil }
+func (u lockoutTestUnitOfWork) MfaChallenges() mfachallengedomain.Repository    { return nil }
+func (u lockoutTestUnitOfWork) Organizations() orgdomain.Repository             { return u.orgRepo }
+func (u lockoutTestUnitOfWork) Permissions() permissiondomain.Repository        { return nil }
+func (u lockoutTestUnitOfWork) Providers() providerdomain.Repository            { return nil }
+func (u lockoutTestUnitOfWork) Roles() roledomain.Repository                    { return nil }
+func (u lockoutTestUnitOfWork) Sessions() sessiondomain.Repository              { return nil }
+func (u lockoutTestUnitOfWork) Tokens() tokendomain.Repository                  { return nil }
+func (u lockoutTestUnitOfWork) Users() userdomain.Repository                    { return nil }
+func (u *lockoutTestUnitOfWork) Records() recordsdomain.Repository {
+	return u.RecordsOrNoop(nil)
+}
 func (u lockoutTestUnitOfWork) Coupons() coupondomain.Repository                     { return nil }
 func (u lockoutTestUnitOfWork) CouponUsages() coupondomain.CouponUsageRepository     { return nil }
 func (u lockoutTestUnitOfWork) Entries() entrydomain.Repository                      { return nil }
@@ -159,9 +163,9 @@ func (u lockoutTestUnitOfWork) Actions() actionsdomain.Repository { return nil }
 
 func (u lockoutTestUnitOfWork) Metering() meteringdomain.Repository { return nil }
 
-func (u lockoutTestUnitOfWork) Outbox() domainoutbox.Repository { return nil }
+func (u *lockoutTestUnitOfWork) Outbox() domainoutbox.Repository { return u.OutboxOrNoop(nil) }
 
-func (u lockoutTestUnitOfWork) WithinTransaction(ctx context.Context, fn func(ctx context.Context, tx appuow.UnitOfWork) error) error {
+func (u *lockoutTestUnitOfWork) WithinTransaction(ctx context.Context, fn func(ctx context.Context, tx appuow.UnitOfWork) error) error {
 	return fn(ctx, u)
 }
 func (u lockoutTestUnitOfWork) IGA() igadomain.Repository { return nil }
@@ -264,7 +268,7 @@ func TestLockout_ConsecutiveFailuresReachThreshold(t *testing.T) {
 	}
 	lockoutRepo := &loginTestLockoutAttemptRepository{}
 	orgRepo := &loginTestOrgRepository{orgs: map[string]*orgdomain.Organization{org.Slug: org}}
-	uow := lockoutTestUnitOfWork{orgRepo: orgRepo, lockoutAttempt: lockoutRepo}
+	uow := &lockoutTestUnitOfWork{orgRepo: orgRepo, lockoutAttempt: lockoutRepo}
 
 	userID := "user-lockout-1"
 	policy := resolveLockoutPolicy(org)
@@ -307,7 +311,7 @@ func TestLockout_LockedAccountRejectsLogin(t *testing.T) {
 			},
 		},
 	}
-	uow := lockoutTestUnitOfWork{lockoutAttempt: lockoutRepo}
+	uow := &lockoutTestUnitOfWork{lockoutAttempt: lockoutRepo}
 
 	err := checkAccountLockoutAtTimeWithUOW(context.Background(), uow, userID, now)
 	if err == nil {
@@ -340,7 +344,7 @@ func TestLockout_ExpiredLockoutAutoUnlocks(t *testing.T) {
 			},
 		},
 	}
-	uow := lockoutTestUnitOfWork{lockoutAttempt: lockoutRepo}
+	uow := &lockoutTestUnitOfWork{lockoutAttempt: lockoutRepo}
 
 	err := checkAccountLockoutAtTimeWithUOW(context.Background(), uow, userID, now)
 	if err != nil {
@@ -364,7 +368,7 @@ func TestLockout_SuccessfulLoginResetsFailures(t *testing.T) {
 			},
 		},
 	}
-	uow := lockoutTestUnitOfWork{lockoutAttempt: lockoutRepo}
+	uow := &lockoutTestUnitOfWork{lockoutAttempt: lockoutRepo}
 
 	// Reset login failures (simulating successful login).
 	err := resetLoginFailuresWithTx(context.Background(), uow, userID)
@@ -384,7 +388,7 @@ func TestLockout_NoLockoutEntryMeansNotLocked(t *testing.T) {
 	userID := "user-no-lockout"
 
 	lockoutRepo := &loginTestLockoutAttemptRepository{}
-	uow := lockoutTestUnitOfWork{lockoutAttempt: lockoutRepo}
+	uow := &lockoutTestUnitOfWork{lockoutAttempt: lockoutRepo}
 
 	err := checkAccountLockoutAtTimeWithUOW(context.Background(), uow, userID, now)
 	if err != nil {
@@ -404,7 +408,7 @@ func TestLockout_RecordFailureCreatesNewEntry(t *testing.T) {
 	}
 	lockoutRepo := &loginTestLockoutAttemptRepository{}
 	orgRepo := &loginTestOrgRepository{orgs: map[string]*orgdomain.Organization{org.Slug: org}}
-	uow := lockoutTestUnitOfWork{orgRepo: orgRepo, lockoutAttempt: lockoutRepo}
+	uow := &lockoutTestUnitOfWork{orgRepo: orgRepo, lockoutAttempt: lockoutRepo}
 
 	userID := "user-new-failure"
 	policy := resolveLockoutPolicy(org)
@@ -449,7 +453,7 @@ func TestLockout_RecordFailureDoesNotIncrementWhenLocked(t *testing.T) {
 		},
 	}
 	orgRepo := &loginTestOrgRepository{orgs: map[string]*orgdomain.Organization{org.Slug: org}}
-	uow := lockoutTestUnitOfWork{orgRepo: orgRepo, lockoutAttempt: lockoutRepo}
+	uow := &lockoutTestUnitOfWork{orgRepo: orgRepo, lockoutAttempt: lockoutRepo}
 
 	policy := resolveLockoutPolicy(org)
 	_, err := recordFailureAtTimeWithUOW(context.Background(), uow, userID, policy, now)
@@ -469,7 +473,7 @@ func TestLockout_CheckAccountLockout_ServiceMethod(t *testing.T) {
 	userID := "user-svc-lockout"
 
 	lockoutRepo := &loginTestLockoutAttemptRepository{}
-	uow := lockoutTestUnitOfWork{lockoutAttempt: lockoutRepo}
+	uow := &lockoutTestUnitOfWork{lockoutAttempt: lockoutRepo}
 	svc := Service{
 		Clock:         fakeClock{fixedTime: now},
 		UUIDGenerator: fakeUUIDGenerator{fixedID: "test-id"},
@@ -498,7 +502,7 @@ func TestLockout_ResetLoginFailures_ServiceMethod(t *testing.T) {
 			},
 		},
 	}
-	uow := lockoutTestUnitOfWork{lockoutAttempt: lockoutRepo}
+	uow := &lockoutTestUnitOfWork{lockoutAttempt: lockoutRepo}
 	svc := Service{
 		Clock:         fakeClock{fixedTime: now},
 		UUIDGenerator: fakeUUIDGenerator{fixedID: "test-id"},

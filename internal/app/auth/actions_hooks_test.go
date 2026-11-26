@@ -74,7 +74,7 @@ func denyResult(reason string) *actionsapp.DispatchResult {
 	return &actionsapp.DispatchResult{Allow: false, Reasons: []string{reason}, ActionIDs: []string{"action-1"}}
 }
 
-func actionsAuditUow() (loginTestUnitOfWork, *authTestOutboxRepository) {
+func actionsAuditUow() (*loginTestUnitOfWork, *authTestOutboxRepository) {
 	uow := newTestUow(newTestOrg(), newTestUser(), newTestApp())
 	outbox := &authTestOutboxRepository{}
 	uow.recordsRepo = &authTestRecordsRepository{}
@@ -402,7 +402,7 @@ func deviceActionsFixture(t *testing.T) (*Service, *fakeActionsDispatcher) {
 	}
 	base := newTestUow(newTestOrg(), newTestUser(), app)
 	base.appRepo.byClientID = map[string]*applicationdomain.Application{entry.ClientID: app}
-	uow := serviceTestUnitOfWork{loginTestUnitOfWork: base, deviceRepo: repo}
+	uow := &serviceTestUnitOfWork{loginTestUnitOfWork: base, deviceRepo: repo}
 	svc := newTestService(base)
 	svc.UOW = uow
 	dispatcher := &fakeActionsDispatcher{}

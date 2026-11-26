@@ -210,8 +210,8 @@ func TestSendBackchannelLogout_RejectsCrossUserRevocation(t *testing.T) {
 
 func TestSendBackchannelLogout_RejectsCrossOrganizationApplication(t *testing.T) {
 	ctrl := gomock.NewController(t)
-	uow := uowmock.NewMockAuthUoW(ctrl)
-	fullTx := uowmock.NewMockUnitOfWork(ctrl)
+	uow := uowmock.NewAuditAuthUnitOfWork(ctrl)
+	fullTx := uowmock.NewAuditUnitOfWork(ctrl)
 	appRepo := appmock.NewMockRepository(ctrl)
 
 	uow.EXPECT().WithinTransaction(gomock.Any(), gomock.Any()).DoAndReturn(
@@ -222,7 +222,7 @@ func TestSendBackchannelLogout_RejectsCrossOrganizationApplication(t *testing.T)
 	appRepo.EXPECT().GetByClientID(gomock.Any(), "client-abc").
 		Return(&applicationdomain.Application{ID: "app-1", OrganizationID: "org-2", ClientID: "client-abc"}, nil)
 
-	svc := &Service{UOW: uow}
+	svc := &Service{Clock: clock.SystemClock{}, UOW: uow}
 	result, err := svc.SendBackchannelLogout(context.Background(), SendBackchannelLogoutCommand{
 		UserID:         "user-1",
 		OrganizationID: "org-1",
@@ -244,8 +244,8 @@ func TestSendBackchannelLogout_ApplicationNotFound(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	uow := uowmock.NewMockAuthUoW(ctrl)
-	fullTx := uowmock.NewMockUnitOfWork(ctrl)
+	uow := uowmock.NewAuditAuthUnitOfWork(ctrl)
+	fullTx := uowmock.NewAuditUnitOfWork(ctrl)
 	appRepo := appmock.NewMockRepository(ctrl)
 
 	uow.EXPECT().WithinTransaction(gomock.Any(), gomock.Any()).DoAndReturn(
@@ -256,7 +256,7 @@ func TestSendBackchannelLogout_ApplicationNotFound(t *testing.T) {
 	appRepo.EXPECT().GetByClientID(gomock.Any(), "client-abc").
 		Return((*applicationdomain.Application)(nil), errors.New("not found"))
 
-	svc := &Service{UOW: uow}
+	svc := &Service{Clock: clock.SystemClock{}, UOW: uow}
 	result, err := svc.SendBackchannelLogout(context.Background(), SendBackchannelLogoutCommand{
 		UserID:         "user-1",
 		OrganizationID: "org-1",
@@ -281,8 +281,8 @@ func TestSendBackchannelLogout_SuccessGenerated(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	uow := uowmock.NewMockAuthUoW(ctrl)
-	fullTx := uowmock.NewMockUnitOfWork(ctrl)
+	uow := uowmock.NewAuditAuthUnitOfWork(ctrl)
+	fullTx := uowmock.NewAuditUnitOfWork(ctrl)
 	appRepo := appmock.NewMockRepository(ctrl)
 	tokenRepo := tokenmock.NewMockRepository(ctrl)
 	jwks := mock.NewMockJWKSProvider(ctrl)
@@ -362,8 +362,8 @@ func TestSendBackchannelLogout_SigningAlgorithmFollowsApplication(t *testing.T) 
 			ctrl := gomock.NewController(t)
 			defer ctrl.Finish()
 
-			uow := uowmock.NewMockAuthUoW(ctrl)
-			fullTx := uowmock.NewMockUnitOfWork(ctrl)
+			uow := uowmock.NewAuditAuthUnitOfWork(ctrl)
+			fullTx := uowmock.NewAuditUnitOfWork(ctrl)
 			appRepo := appmock.NewMockRepository(ctrl)
 			tokenRepo := tokenmock.NewMockRepository(ctrl)
 
@@ -418,8 +418,8 @@ func TestSendBackchannelLogout_RejectsUnknownTokenSigningMethod(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	uow := uowmock.NewMockAuthUoW(ctrl)
-	fullTx := uowmock.NewMockUnitOfWork(ctrl)
+	uow := uowmock.NewAuditAuthUnitOfWork(ctrl)
+	fullTx := uowmock.NewAuditUnitOfWork(ctrl)
 	appRepo := appmock.NewMockRepository(ctrl)
 	jwks := mock.NewMockJWKSProvider(ctrl)
 
@@ -524,8 +524,8 @@ func TestSendBackchannelLogout_Delivered(t *testing.T) {
 	}))
 	defer server.Close()
 
-	uow := uowmock.NewMockAuthUoW(ctrl)
-	fullTx := uowmock.NewMockUnitOfWork(ctrl)
+	uow := uowmock.NewAuditAuthUnitOfWork(ctrl)
+	fullTx := uowmock.NewAuditUnitOfWork(ctrl)
 	appRepo := appmock.NewMockRepository(ctrl)
 	tokenRepo := tokenmock.NewMockRepository(ctrl)
 	jwks := mock.NewMockJWKSProvider(ctrl)
@@ -584,8 +584,8 @@ func TestSendBackchannelLogout_DeliveredWithError(t *testing.T) {
 	}))
 	defer server.Close()
 
-	uow := uowmock.NewMockAuthUoW(ctrl)
-	fullTx := uowmock.NewMockUnitOfWork(ctrl)
+	uow := uowmock.NewAuditAuthUnitOfWork(ctrl)
+	fullTx := uowmock.NewAuditUnitOfWork(ctrl)
 	appRepo := appmock.NewMockRepository(ctrl)
 	tokenRepo := tokenmock.NewMockRepository(ctrl)
 	jwks := mock.NewMockJWKSProvider(ctrl)
@@ -636,14 +636,14 @@ func TestSendBackchannelLogoutNotifications_SessionsListError(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	uow := uowmock.NewMockAuthUoW(ctrl)
+	uow := uowmock.NewAuditAuthUnitOfWork(ctrl)
 	sessionRepo := sessionmock.NewMockRepository(ctrl)
 
 	uow.EXPECT().Sessions().Return(sessionRepo)
 	sessionRepo.EXPECT().List(gomock.Any(), gomock.Any()).
 		Return([]*sessiondomain.Session(nil), int64(0), errors.New("db down"))
 
-	svc := &Service{UOW: uow}
+	svc := &Service{Clock: clock.SystemClock{}, UOW: uow}
 	// fire-and-forget，直接调用，不 panic
 	svc.sendBackchannelLogoutNotifications(context.Background(), "user-1", "https://issuer")
 }
@@ -652,14 +652,14 @@ func TestSendBackchannelLogoutNotifications_EmptySessions(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	uow := uowmock.NewMockAuthUoW(ctrl)
+	uow := uowmock.NewAuditAuthUnitOfWork(ctrl)
 	sessionRepo := sessionmock.NewMockRepository(ctrl)
 
 	uow.EXPECT().Sessions().Return(sessionRepo)
 	sessionRepo.EXPECT().List(gomock.Any(), gomock.Any()).
 		Return([]*sessiondomain.Session{}, int64(0), nil)
 
-	svc := &Service{UOW: uow}
+	svc := &Service{Clock: clock.SystemClock{}, UOW: uow}
 	svc.sendBackchannelLogoutNotifications(context.Background(), "user-1", "https://issuer")
 }
 
@@ -667,14 +667,14 @@ func TestSendBackchannelLogoutNotifications_SkipsEmptyApplicationID(t *testing.T
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	uow := uowmock.NewMockAuthUoW(ctrl)
+	uow := uowmock.NewAuditAuthUnitOfWork(ctrl)
 	sessionRepo := sessionmock.NewMockRepository(ctrl)
 
 	uow.EXPECT().Sessions().Return(sessionRepo)
 	sessionRepo.EXPECT().List(gomock.Any(), gomock.Any()).
 		Return([]*sessiondomain.Session{{ApplicationID: ""}}, int64(1), nil)
 
-	svc := &Service{UOW: uow}
+	svc := &Service{Clock: clock.SystemClock{}, UOW: uow}
 	svc.sendBackchannelLogoutNotifications(context.Background(), "user-1", "https://issuer")
 }
 
@@ -682,7 +682,7 @@ func TestSendBackchannelLogoutNotifications_SkipsEmptyBackchannelURI(t *testing.
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	uow := uowmock.NewMockAuthUoW(ctrl)
+	uow := uowmock.NewAuditAuthUnitOfWork(ctrl)
 	sessionRepo := sessionmock.NewMockRepository(ctrl)
 	appRepo := appmock.NewMockRepository(ctrl)
 
@@ -694,7 +694,7 @@ func TestSendBackchannelLogoutNotifications_SkipsEmptyBackchannelURI(t *testing.
 	appRepo.EXPECT().GetByID(gomock.Any(), "app-1").
 		Return(&applicationdomain.Application{BackchannelLogoutUri: ""}, nil)
 
-	svc := &Service{UOW: uow}
+	svc := &Service{Clock: clock.SystemClock{}, UOW: uow}
 	svc.sendBackchannelLogoutNotifications(context.Background(), "user-1", "https://issuer")
 }
 
@@ -712,7 +712,7 @@ func TestSendBackchannelLogoutNotifications_FanOutSuccess(t *testing.T) {
 	}))
 	defer server.Close()
 
-	uow := uowmock.NewMockAuthUoW(ctrl)
+	uow := uowmock.NewAuditAuthUnitOfWork(ctrl)
 	sessionRepo := sessionmock.NewMockRepository(ctrl)
 	appRepo := appmock.NewMockRepository(ctrl)
 	jwks := mock.NewMockJWKSProvider(ctrl)
@@ -764,7 +764,7 @@ func TestSendBackchannelLogoutNotifications_SkipsUnknownTokenSigningMethod(t *te
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	uow := uowmock.NewMockAuthUoW(ctrl)
+	uow := uowmock.NewAuditAuthUnitOfWork(ctrl)
 	sessionRepo := sessionmock.NewMockRepository(ctrl)
 	appRepo := appmock.NewMockRepository(ctrl)
 	jwks := mock.NewMockJWKSProvider(ctrl)

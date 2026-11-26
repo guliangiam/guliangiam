@@ -36,7 +36,7 @@ func newPolicySession(id, userID, ip string, createdAt time.Time) *sessiondomain
 }
 
 func newPolicyTestService(user *userdomain.User, org *orgdomain.Organization, sessRepo *loginTestSessionRepository) Service {
-	return newTestService(loginTestUnitOfWork{
+	return newTestService(&loginTestUnitOfWork{
 		orgRepo:  newQRTestOrgRepository(org),
 		userRepo: newQRTestUserRepository(user),
 		sessRepo: sessRepo,
@@ -123,7 +123,7 @@ func TestApplyLoginSessionPolicies_LocksTheUserBeforeCounting(t *testing.T) {
 	userRepo := newQRTestUserRepository(user)
 	userRepo.callLog = log
 	sessRepo := &loginTestSessionRepository{callLog: log}
-	svc := newTestService(loginTestUnitOfWork{
+	svc := newTestService(&loginTestUnitOfWork{
 		orgRepo:  newQRTestOrgRepository(org),
 		userRepo: userRepo,
 		sessRepo: sessRepo,
@@ -146,7 +146,7 @@ func TestApplyLoginSessionPolicies_DoesNotLockWhenUnlimited(t *testing.T) {
 	userRepo := newQRTestUserRepository(user)
 	userRepo.callLog = log
 	sessRepo := &loginTestSessionRepository{callLog: log}
-	svc := newTestService(loginTestUnitOfWork{
+	svc := newTestService(&loginTestUnitOfWork{
 		orgRepo:  newQRTestOrgRepository(org),
 		userRepo: userRepo,
 		sessRepo: sessRepo,

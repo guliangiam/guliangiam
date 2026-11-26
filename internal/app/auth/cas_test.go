@@ -2,6 +2,7 @@ package auth
 
 import (
 	"context"
+	audituow "github.com/guliangiam/guliangiam/internal/app/uow/mock"
 
 	crosstenantops "github.com/guliangiam/guliangiam/internal/domain/cross_tenant_operations"
 	domainoutbox "github.com/guliangiam/guliangiam/internal/domain/outbox"
@@ -81,6 +82,7 @@ import (
 // ---------------------------------------------------------------------------
 
 type casTestUnitOfWork struct {
+	audituow.AuditUOW
 	orgRepo        *loginTestOrgRepository
 	userRepo       *loginTestUserRepository
 	appRepo        *loginTestAppRepository
@@ -89,7 +91,7 @@ type casTestUnitOfWork struct {
 	lockoutAttempt *loginTestLockoutAttemptRepository
 }
 
-func (u casTestUnitOfWork) Outbox() domainoutbox.Repository                        { return nil }
+func (u *casTestUnitOfWork) Outbox() domainoutbox.Repository                       { return u.OutboxOrNoop(nil) }
 func (u casTestUnitOfWork) Applications() applications.Repository                  { return u.appRepo }
 func (u casTestUnitOfWork) AuthorizationCodes() authorizationcodedomain.Repository { return nil }
 func (u casTestUnitOfWork) Certs() certdomain.Repository                           { return nil }
@@ -127,7 +129,7 @@ func (u casTestUnitOfWork) Roles() roledomain.Repository                        
 func (u casTestUnitOfWork) Sessions() sessiondomain.Repository                   { return u.sessRepo }
 func (u casTestUnitOfWork) Tokens() tokendomain.Repository                       { return nil }
 func (u casTestUnitOfWork) Users() userdomain.Repository                         { return u.userRepo }
-func (u casTestUnitOfWork) Records() recordsdomain.Repository                    { return nil }
+func (u *casTestUnitOfWork) Records() recordsdomain.Repository                   { return u.RecordsOrNoop(nil) }
 func (u casTestUnitOfWork) Coupons() coupondomain.Repository                     { return nil }
 func (u casTestUnitOfWork) CouponUsages() coupondomain.CouponUsageRepository     { return nil }
 func (u casTestUnitOfWork) Entries() entrydomain.Repository                      { return nil }
@@ -166,7 +168,7 @@ func (u casTestUnitOfWork) Actions() actionsdomain.Repository { return nil }
 
 func (u casTestUnitOfWork) Metering() meteringdomain.Repository { return nil }
 
-func (u casTestUnitOfWork) WithinTransaction(ctx context.Context, fn func(ctx context.Context, tx appuow.UnitOfWork) error) error {
+func (u *casTestUnitOfWork) WithinTransaction(ctx context.Context, fn func(ctx context.Context, tx appuow.UnitOfWork) error) error {
 	return fn(ctx, u)
 }
 func (u casTestUnitOfWork) IGA() igadomain.Repository { return nil }
@@ -303,7 +305,7 @@ func TestCASLogin_InvalidCredentials(t *testing.T) {
 	org := newTestOrg()
 	user := newTestUser()
 	app := newTestApp()
-	uow := casTestUnitOfWork{
+	uow := &casTestUnitOfWork{
 		orgRepo: &loginTestOrgRepository{orgs: map[string]*orgdomain.Organization{org.Slug: org}},
 		userRepo: &loginTestUserRepository{
 			users:      map[string]*userdomain.User{user.ID: user},
@@ -343,7 +345,7 @@ func TestCASLogin_Success(t *testing.T) {
 	user := newTestUser()
 	app := newTestApp()
 	casTicketRepo := &casTestTicketRepository{}
-	uow := casTestUnitOfWork{
+	uow := &casTestUnitOfWork{
 		orgRepo: &loginTestOrgRepository{orgs: map[string]*orgdomain.Organization{org.Slug: org}},
 		userRepo: &loginTestUserRepository{
 			users:      map[string]*userdomain.User{user.ID: user},
@@ -425,7 +427,7 @@ func TestCASServiceValidate_MissingService(t *testing.T) {
 
 func TestCASServiceValidate_InvalidTicket(t *testing.T) {
 	casTicketRepo := &casTestTicketRepository{tickets: map[string]*castickets.Ticket{}}
-	uow := casTestUnitOfWork{
+	uow := &casTestUnitOfWork{
 		orgRepo:        &loginTestOrgRepository{orgs: map[string]*orgdomain.Organization{}},
 		userRepo:       &loginTestUserRepository{users: map[string]*userdomain.User{}, usersByOrg: map[string]map[string]*userdomain.User{}},
 		appRepo:        &loginTestAppRepository{apps: map[string]*applications.Application{}},

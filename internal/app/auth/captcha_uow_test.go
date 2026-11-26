@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/guliangiam/guliangiam/internal/app/uow/mock"
+	audituow "github.com/guliangiam/guliangiam/internal/app/uow/mock"
 	captchaproviders "github.com/guliangiam/guliangiam/internal/domain/captchaproviders"
 	captchamock "github.com/guliangiam/guliangiam/internal/domain/captchaproviders/mock"
 	"github.com/guliangiam/guliangiam/internal/platform/clock"
@@ -18,7 +18,7 @@ import (
 func TestGetCaptchaStatus_EmptyOrgID(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
-	uowMock := mock.NewMockUnitOfWork(ctrl)
+	uowMock := audituow.NewAuditUnitOfWork(ctrl)
 	svc := Service{Clock: clock.SystemClock{}, UUIDGenerator: platformuuid.V7Generator{}, UOW: uowMock}
 
 	result, err := svc.GetCaptchaStatus(context.Background(), "")
@@ -29,7 +29,7 @@ func TestGetCaptchaStatus_EmptyOrgID(t *testing.T) {
 func TestGetCaptchaStatus_ProvidersFound(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
-	uowMock := mock.NewMockUnitOfWork(ctrl)
+	uowMock := audituow.NewAuditUnitOfWork(ctrl)
 	captchaRepo := captchamock.NewMockRepository(ctrl)
 	svc := Service{Clock: clock.SystemClock{}, UUIDGenerator: platformuuid.V7Generator{}, UOW: uowMock}
 
@@ -49,7 +49,7 @@ func TestGetCaptchaStatus_ProvidersFound(t *testing.T) {
 func TestGetCaptchaStatus_NoProviders(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
-	uowMock := mock.NewMockUnitOfWork(ctrl)
+	uowMock := audituow.NewAuditUnitOfWork(ctrl)
 	captchaRepo := captchamock.NewMockRepository(ctrl)
 	svc := Service{Clock: clock.SystemClock{}, UUIDGenerator: platformuuid.V7Generator{}, UOW: uowMock}
 
@@ -64,7 +64,7 @@ func TestGetCaptchaStatus_NoProviders(t *testing.T) {
 func TestGetCaptchaStatus_Error_FailOpen(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
-	uowMock := mock.NewMockUnitOfWork(ctrl)
+	uowMock := audituow.NewAuditUnitOfWork(ctrl)
 	captchaRepo := captchamock.NewMockRepository(ctrl)
 	svc := Service{Clock: clock.SystemClock{}, UUIDGenerator: platformuuid.V7Generator{}, UOW: uowMock}
 
@@ -79,7 +79,7 @@ func TestGetCaptchaStatus_Error_FailOpen(t *testing.T) {
 func TestResolveCaptchaProvider_EmptyOrgID(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
-	uowMock := mock.NewMockUnitOfWork(ctrl)
+	uowMock := audituow.NewAuditUnitOfWork(ctrl)
 	svc := Service{Clock: clock.SystemClock{}, UUIDGenerator: platformuuid.V7Generator{}, UOW: uowMock}
 
 	result, row := svc.resolveCaptchaProvider(context.Background(), "")
@@ -90,7 +90,7 @@ func TestResolveCaptchaProvider_EmptyOrgID(t *testing.T) {
 func TestResolveCaptchaProvider_ProvidersFound(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
-	uowMock := mock.NewMockUnitOfWork(ctrl)
+	uowMock := audituow.NewAuditUnitOfWork(ctrl)
 	captchaRepo := captchamock.NewMockRepository(ctrl)
 	svc := Service{Clock: clock.SystemClock{}, UUIDGenerator: platformuuid.V7Generator{}, UOW: uowMock}
 
@@ -108,7 +108,7 @@ func TestResolveCaptchaProvider_ProvidersFound(t *testing.T) {
 func TestResolveCaptchaProvider_Error(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
-	uowMock := mock.NewMockUnitOfWork(ctrl)
+	uowMock := audituow.NewAuditUnitOfWork(ctrl)
 	captchaRepo := captchamock.NewMockRepository(ctrl)
 	svc := Service{Clock: clock.SystemClock{}, UUIDGenerator: platformuuid.V7Generator{}, UOW: uowMock}
 

@@ -2,6 +2,7 @@ package auth
 
 import (
 	"context"
+	audituow "github.com/guliangiam/guliangiam/internal/app/uow/mock"
 	"strings"
 	"testing"
 	"time"
@@ -76,10 +77,11 @@ import (
 )
 
 type loginMfaTestUnitOfWork struct {
+	audituow.AuditUOW
 	challengeRepo *loginMfaTestChallengeRepository
 }
 
-func (u loginMfaTestUnitOfWork) Outbox() domainoutbox.Repository       { return nil }
+func (u *loginMfaTestUnitOfWork) Outbox() domainoutbox.Repository      { return u.OutboxOrNoop(nil) }
 func (u loginMfaTestUnitOfWork) Applications() applications.Repository { return nil }
 func (u loginMfaTestUnitOfWork) AuthorizationCodes() authorizationcodedomain.Repository {
 	return nil
@@ -101,25 +103,27 @@ func (u loginMfaTestUnitOfWork) PlatformAdmins() platformadmins.PlatformAdminRep
 func (u loginMfaTestUnitOfWork) PlatformAdminScopes() platformadmins.PlatformAdminScopeRepository {
 	return nil
 }
-func (u loginMfaTestUnitOfWork) CrossTenantOps() crosstenantops.TicketRepository      { return nil }
-func (u loginMfaTestUnitOfWork) Pricings() pricingdomain.Repository                   { return nil }
-func (u loginMfaTestUnitOfWork) Products() productdomain.Repository                   { return nil }
-func (u loginMfaTestUnitOfWork) Subscriptions() subscriptiondomain.Repository         { return nil }
-func (u loginMfaTestUnitOfWork) Tickets() ticketdomain.Repository                     { return nil }
-func (u loginMfaTestUnitOfWork) Resources() resourcedomain.Repository                 { return nil }
-func (u loginMfaTestUnitOfWork) Consents() consentdomain.Repository                   { return nil }
-func (u loginMfaTestUnitOfWork) Gateway() gatewaydomain.Repository                    { return nil }
-func (u loginMfaTestUnitOfWork) Groups() groupsdomain.Repository                      { return nil }
-func (u loginMfaTestUnitOfWork) Invitations() invitationsdomain.Repository            { return nil }
-func (u loginMfaTestUnitOfWork) MfaChallenges() mfachallengedomain.Repository         { return u.challengeRepo }
-func (u loginMfaTestUnitOfWork) Organizations() orgdomain.Repository                  { return nil }
-func (u loginMfaTestUnitOfWork) Permissions() permissiondomain.Repository             { return nil }
-func (u loginMfaTestUnitOfWork) Providers() providerdomain.Repository                 { return nil }
-func (u loginMfaTestUnitOfWork) Roles() roledomain.Repository                         { return nil }
-func (u loginMfaTestUnitOfWork) Sessions() sessiondomain.Repository                   { return nil }
-func (u loginMfaTestUnitOfWork) Tokens() tokendomain.Repository                       { return nil }
-func (u loginMfaTestUnitOfWork) Users() userdomain.Repository                         { return nil }
-func (u loginMfaTestUnitOfWork) Records() recordsdomain.Repository                    { return nil }
+func (u loginMfaTestUnitOfWork) CrossTenantOps() crosstenantops.TicketRepository { return nil }
+func (u loginMfaTestUnitOfWork) Pricings() pricingdomain.Repository              { return nil }
+func (u loginMfaTestUnitOfWork) Products() productdomain.Repository              { return nil }
+func (u loginMfaTestUnitOfWork) Subscriptions() subscriptiondomain.Repository    { return nil }
+func (u loginMfaTestUnitOfWork) Tickets() ticketdomain.Repository                { return nil }
+func (u loginMfaTestUnitOfWork) Resources() resourcedomain.Repository            { return nil }
+func (u loginMfaTestUnitOfWork) Consents() consentdomain.Repository              { return nil }
+func (u loginMfaTestUnitOfWork) Gateway() gatewaydomain.Repository               { return nil }
+func (u loginMfaTestUnitOfWork) Groups() groupsdomain.Repository                 { return nil }
+func (u loginMfaTestUnitOfWork) Invitations() invitationsdomain.Repository       { return nil }
+func (u loginMfaTestUnitOfWork) MfaChallenges() mfachallengedomain.Repository    { return u.challengeRepo }
+func (u loginMfaTestUnitOfWork) Organizations() orgdomain.Repository             { return nil }
+func (u loginMfaTestUnitOfWork) Permissions() permissiondomain.Repository        { return nil }
+func (u loginMfaTestUnitOfWork) Providers() providerdomain.Repository            { return nil }
+func (u loginMfaTestUnitOfWork) Roles() roledomain.Repository                    { return nil }
+func (u loginMfaTestUnitOfWork) Sessions() sessiondomain.Repository              { return nil }
+func (u loginMfaTestUnitOfWork) Tokens() tokendomain.Repository                  { return nil }
+func (u loginMfaTestUnitOfWork) Users() userdomain.Repository                    { return nil }
+func (u *loginMfaTestUnitOfWork) Records() recordsdomain.Repository {
+	return u.RecordsOrNoop(nil)
+}
 func (u loginMfaTestUnitOfWork) Coupons() coupondomain.Repository                     { return nil }
 func (u loginMfaTestUnitOfWork) CouponUsages() coupondomain.CouponUsageRepository     { return nil }
 func (u loginMfaTestUnitOfWork) Entries() entrydomain.Repository                      { return nil }
@@ -158,7 +162,7 @@ func (u loginMfaTestUnitOfWork) Actions() actionsdomain.Repository { return nil 
 
 func (u loginMfaTestUnitOfWork) Metering() meteringdomain.Repository { return nil }
 
-func (u loginMfaTestUnitOfWork) WithinTransaction(ctx context.Context, fn func(ctx context.Context, tx appuow.UnitOfWork) error) error {
+func (u *loginMfaTestUnitOfWork) WithinTransaction(ctx context.Context, fn func(ctx context.Context, tx appuow.UnitOfWork) error) error {
 	return fn(ctx, u)
 }
 func (u loginMfaTestUnitOfWork) IGA() igadomain.Repository { return nil }
@@ -409,7 +413,7 @@ func TestVerifyLoginMfaWithPush(t *testing.T) {
 	challengeRepo := &loginMfaTestChallengeRepository{items: map[string]*mfachallengedomain.Challenge{
 		challenge.ID: challenge,
 	}}
-	tx := loginMfaTestUnitOfWork{challengeRepo: challengeRepo}
+	tx := &loginMfaTestUnitOfWork{challengeRepo: challengeRepo}
 
 	command := LoginCommand{MfaType: "push"}
 	result, err := verifyLoginMfa(context.Background(), tx, command, nil, user, challenge, enabledVerifiedMfaMethods(user), now, nil)

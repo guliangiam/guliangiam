@@ -2,6 +2,7 @@ package auth
 
 import (
 	"context"
+	"github.com/guliangiam/guliangiam/internal/platform/clock"
 	"testing"
 	"time"
 
@@ -17,7 +18,7 @@ import (
 func webauthnCredentialsTestService(ctrl *gomock.Controller, repo *webauthnmock.MockRepository) *Service {
 	victim := &userdomain.User{ID: "user-victim", OrganizationID: "org-1", Username: "victim"}
 	other := &userdomain.User{ID: "user-other", OrganizationID: "org-2", Username: "other"}
-	return &Service{UOW: loginTestUnitOfWork{
+	return &Service{Clock: clock.SystemClock{}, UOW: &loginTestUnitOfWork{
 		userRepo: &loginTestUserRepository{
 			users: map[string]*userdomain.User{victim.ID: victim, other.ID: other},
 			usersByOrg: map[string]map[string]*userdomain.User{

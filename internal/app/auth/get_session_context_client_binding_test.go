@@ -18,7 +18,7 @@ import (
 )
 
 type bindingTestUOW struct {
-	logoutTestUOW
+	*logoutTestUOW
 	orgs orgdomain.Repository
 }
 
@@ -26,7 +26,7 @@ func (u bindingTestUOW) Organizations() orgdomain.Repository { return u.orgs }
 
 // WithinTransaction must pass this wrapper (not the embedded logoutTestUOW),
 // otherwise tx.Organizations() inside the service would still be nil.
-func (u bindingTestUOW) WithinTransaction(ctx context.Context, fn func(context.Context, appuow.UnitOfWork) error) error {
+func (u *bindingTestUOW) WithinTransaction(ctx context.Context, fn func(context.Context, appuow.UnitOfWork) error) error {
 	return fn(ctx, u)
 }
 
@@ -48,7 +48,7 @@ func bindingSession() *sessiondomain.Session {
 func bindingService(t *testing.T, orgs orgdomain.Repository) *Service {
 	t.Helper()
 	return &Service{
-		UOW:   bindingTestUOW{logoutTestUOW{sessions: &mockSessionRepoForLogout{session: bindingSession()}}, orgs},
+		UOW:   &bindingTestUOW{&logoutTestUOW{sessions: &mockSessionRepoForLogout{session: bindingSession()}}, orgs},
 		Clock: fakeClock{fixedTime: time.Now().UTC()},
 	}
 }
@@ -96,7 +96,9 @@ type recordsBindingUOW struct {
 	records recordsdomain.Repository
 }
 
-func (u recordsBindingUOW) Records() recordsdomain.Repository { return u.records }
+func (u *recordsBindingUOW) Records() recordsdomain.Repository {
+	return u.RecordsOrNoop(u.records)
+}
 
 func TestResolveSessionContextForClient_WritesMismatchAudit(t *testing.T) {
 	ctrl := gomock.NewController(t)
@@ -114,11 +116,11 @@ func TestResolveSessionContextForClient_WritesMismatchAudit(t *testing.T) {
 			return nil
 		})
 	base := bindingTestUOW{
-		logoutTestUOW: logoutTestUOW{sessions: &mockSessionRepoForLogout{session: bindingSession()}},
+		logoutTestUOW: &logoutTestUOW{sessions: &mockSessionRepoForLogout{session: bindingSession()}},
 		orgs:          orgs,
 	}
 	svc := &Service{
-		UOW:   recordsBindingUOW{bindingTestUOW: base, records: recordRepo},
+		UOW:   &recordsBindingUOW{bindingTestUOW: base, records: recordRepo},
 		Clock: fakeClock{fixedTime: time.Now().UTC()},
 	}
 	_, err := svc.ResolveSessionContextForClient(context.Background(), "sess-bind-1", "10.0.0.2", "Mozilla/5.0")

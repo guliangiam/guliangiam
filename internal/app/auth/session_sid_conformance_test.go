@@ -157,7 +157,7 @@ func TestSessionSidFor_ResolvesAndOmits(t *testing.T) {
 
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
-			uow := serviceTestUnitOfWork{
+			uow := &serviceTestUnitOfWork{
 				sessionRepo: &sidTestSessionRepository{
 					sessions: map[string]*sessiondomain.Session{
 						"sess-1": {ID: "sess-1", Sid: "gl_sid_lookup"},
@@ -172,7 +172,7 @@ func TestSessionSidFor_ResolvesAndOmits(t *testing.T) {
 // A session whose sid is empty (a row created before the column existed) must
 // not produce a literal placeholder.
 func TestSessionSidFor_EmptyStoredSidYieldsEmpty(t *testing.T) {
-	uow := serviceTestUnitOfWork{
+	uow := &serviceTestUnitOfWork{
 		sessionRepo: &sidTestSessionRepository{
 			sessions: map[string]*sessiondomain.Session{
 				"sess-legacy": {ID: "sess-legacy"},

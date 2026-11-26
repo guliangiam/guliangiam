@@ -75,6 +75,64 @@ func rememberMeRepo(tx appuow.UnitOfWork) (rememberme.Repository, error) {
 // be exercised with a fake repository and no audit backend.
 type rememberMeAuditSink func(ctx context.Context, action, organizationID, userID, familyID string, payload map[string]any) error
 
+// rememberMeReuseAlertSink persists token-replay evidence outside the caller
+// transaction, naming every revocation step that failed.
+type rememberMeReuseAlertSink func(ctx context.Context, family *rememberme.Family, revocationFailures []string)
+
+// rememberMeSinks are the evidence callbacks the remember-me core needs from
+// its owner. The zero-value/nil form keeps the pure core runnable without any
+// audit backend.
+type rememberMeSinks struct {
+	audit   rememberMeAuditSink
+	onReuse rememberMeReuseAlertSink
+}
+
+// rememberMeSinks wires the reuse alert for one caller; auditTx may be nil.
+func (s *Service) rememberMeSinks(auditTx rememberMeAuditSink) *rememberMeSinks {
+	return &rememberMeSinks{audit: auditTx, onReuse: s.persistRememberMeReuseAlert}
+}
+
+// persistRememberMeReuseAlert records token replay on the service's own unit of
+// work. Both callers reject with 401, which discards their transaction, so an
+// in-transaction audit row would be lost (S-05 requires durable evidence) and a
+// failed revocation would otherwise leave no trace but a log line. The
+// client-facing rejection never changes: an audit outage degrades to a logged
+// error. The alert transaction touches records/outbox only, never the
+// remember-me rows the caller transaction holds locks on.
+func (s *Service) persistRememberMeReuseAlert(ctx context.Context, family *rememberme.Family, revocationFailures []string) {
+	if family == nil {
+		return
+	}
+	if len(revocationFailures) > 0 {
+		slog.ErrorContext(ctx, "remember-me reuse revocation incomplete",
+			"family_id", family.ID, "organization_id", family.OrganizationID, "failed_operations", revocationFailures)
+	}
+	payload := map[string]any{"reason": rememberMeRevokeReasonReuse}
+	if len(revocationFailures) > 0 {
+		payload["revocation_failed"] = revocationFailures
+	}
+	err := s.UOW.WithinTransaction(tenantctx.System(ctx), func(ctx context.Context, tx appuow.UnitOfWork) error {
+		return s.embedAuditOutboxPlain(
+			tx,
+			ctx,
+			"",
+			"",
+			"",
+			family.OrganizationID,
+			family.UserID,
+			"auth.remember_me.reuse_detected",
+			"RememberMeFamily",
+			family.ID,
+			"RememberMeFamily",
+			"auth.remember_me.reuse_detected",
+			payload,
+		)
+	})
+	if err != nil {
+		slog.WarnContext(ctx, "failed to persist remember-me reuse alert", "family_id", family.ID, "error", err)
+	}
+}
+
 func (s *Service) IssueRememberMe(ctx context.Context, organizationID, userID, applicationID string) (*RememberMeIssueResult, error) {
 	organizationID = strings.TrimSpace(organizationID)
 	userID = strings.TrimSpace(userID)
@@ -213,7 +271,7 @@ func (s *Service) ExchangeRememberMe(ctx context.Context, plaintext string) (*Re
 				payload,
 			)
 		}
-		result, resultErr = exchangeRememberMeToken(ctx, repo, plaintext, now, audit)
+		result, resultErr = exchangeRememberMeToken(ctx, repo, plaintext, now, s.rememberMeSinks(audit))
 		if resultErr != nil && !rememberMeAuthRejection(resultErr) {
 			// 存储/生成类错误必须回滚，避免“旧 token 已消费但新 token 未写入”。
 			return resultErr
@@ -232,7 +290,7 @@ func (s *Service) ExchangeRememberMe(ctx context.Context, plaintext string) (*Re
 // exchangeRememberMeToken is the side-effect-only core of the exchange. It
 // rotates a single-use token, revokes the whole family on reuse, and returns a
 // 401-shaped error for every invalid state.
-func exchangeRememberMeToken(ctx context.Context, repo rememberme.Repository, plaintext string, now time.Time, audit rememberMeAuditSink) (*RememberMeExchangeResult, error) {
+func exchangeRememberMeToken(ctx context.Context, repo rememberme.Repository, plaintext string, now time.Time, sinks *rememberMeSinks) (*RememberMeExchangeResult, error) {
 	plaintext = strings.TrimSpace(plaintext)
 	if plaintext == "" {
 		return nil, apperrors.NewUnauthorized("invalid remember-me token")
@@ -258,7 +316,7 @@ func exchangeRememberMeToken(ctx context.Context, repo rememberme.Repository, pl
 	}
 
 	if token.ConsumedAt != nil {
-		return nil, revokeRememberMeFamilyForReuse(ctx, repo, family, now, audit)
+		return nil, revokeRememberMeFamilyForReuse(ctx, repo, family, now, sinks)
 	}
 	if !rememberMeTokenUsable(token, now) || !rememberMeFamilyActive(family, now) {
 		return nil, apperrors.NewUnauthorized("invalid remember-me token")
@@ -269,15 +327,15 @@ func exchangeRememberMeToken(ctx context.Context, repo rememberme.Repository, pl
 			return nil, apperrors.WrapInternal(err, "consume remember-me token")
 		}
 		// 并发下另一个请求先消费了同一 token：按重用处理，撤销整个家族。
-		return nil, revokeRememberMeFamilyForReuse(ctx, repo, family, now, audit)
+		return nil, revokeRememberMeFamilyForReuse(ctx, repo, family, now, sinks)
 	}
 
 	next, nextPlaintext, err := issueRememberMeTokenTx(ctx, repo, family, now)
 	if err != nil {
 		return nil, apperrors.WrapInternal(err, "rotate remember-me token")
 	}
-	if audit != nil {
-		if auditErr := audit(ctx, "auth.remember_me.rotated", family.OrganizationID, family.UserID, family.ID, map[string]any{
+	if sinks != nil && sinks.audit != nil {
+		if auditErr := sinks.audit(ctx, "auth.remember_me.rotated", family.OrganizationID, family.UserID, family.ID, map[string]any{
 			"expires_at": next.ExpiresAt,
 		}); auditErr != nil {
 			slog.WarnContext(ctx, "failed to audit remember-me rotation", "family_id", family.ID, "error", auditErr)
@@ -386,7 +444,7 @@ func (s *Service) VerifyRememberMeForLogin(ctx context.Context, tx appuow.UnitOf
 	}
 
 	if token.ConsumedAt != nil {
-		_ = revokeRememberMeFamilyForReuse(ctx, repo, family, now, nil)
+		_ = revokeRememberMeFamilyForReuse(ctx, repo, family, now, s.rememberMeSinks(nil))
 		slog.DebugContext(ctx, "remember-me reuse detected during login", "family_id", family.ID)
 		return "", time.Time{}, apperrors.NewUnauthorized("invalid remember-me token")
 	}
@@ -397,7 +455,7 @@ func (s *Service) VerifyRememberMeForLogin(ctx context.Context, tx appuow.UnitOf
 		if !rememberMeNotFound(err) {
 			return "", time.Time{}, apperrors.WrapInternal(err, "consume remember-me token")
 		}
-		_ = revokeRememberMeFamilyForReuse(ctx, repo, family, now, nil)
+		_ = revokeRememberMeFamilyForReuse(ctx, repo, family, now, s.rememberMeSinks(nil))
 		return "", time.Time{}, apperrors.NewUnauthorized("invalid remember-me token")
 	}
 
@@ -409,19 +467,18 @@ func (s *Service) VerifyRememberMeForLogin(ctx context.Context, tx appuow.UnitOf
 	return nextPlaintext, next.ExpiresAt, nil
 }
 
-func revokeRememberMeFamilyForReuse(ctx context.Context, repo rememberme.Repository, family *rememberme.Family, now time.Time, audit rememberMeAuditSink) error {
+func revokeRememberMeFamilyForReuse(ctx context.Context, repo rememberme.Repository, family *rememberme.Family, now time.Time, sinks *rememberMeSinks) error {
+	var revocationFailures []string
 	if err := repo.RevokeFamily(ctx, family.ID, now, rememberMeRevokeReasonReuse); err != nil {
 		slog.WarnContext(ctx, "failed to revoke remember-me family on reuse", "family_id", family.ID, "error", err)
+		revocationFailures = append(revocationFailures, "revoke_family")
 	}
 	if err := repo.RevokeTokensByFamily(ctx, family.ID, now); err != nil {
 		slog.WarnContext(ctx, "failed to invalidate remember-me tokens on reuse", "family_id", family.ID, "error", err)
+		revocationFailures = append(revocationFailures, "revoke_tokens")
 	}
-	if audit != nil {
-		if auditErr := audit(ctx, "auth.remember_me.reuse_detected", family.OrganizationID, family.UserID, family.ID, map[string]any{
-			"reason": rememberMeRevokeReasonReuse,
-		}); auditErr != nil {
-			slog.WarnContext(ctx, "failed to audit remember-me reuse", "family_id", family.ID, "error", auditErr)
-		}
+	if sinks != nil && sinks.onReuse != nil {
+		sinks.onReuse(ctx, family, revocationFailures)
 	}
 	return apperrors.NewUnauthorized("remember-me token reuse detected")
 }

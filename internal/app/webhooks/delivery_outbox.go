@@ -29,8 +29,8 @@ const defaultDeliveryTimeoutMs = 10000
 // webhook_events 台账在此同步维护供 UI/API 查询：
 //
 //   - 2xx → delivered
-//   - 永久失败（配置缺失/禁用/无签名密钥/不可重试 4xx，DEF-28）→ failed +
-//     同事务 webhook_event.failed 审计，返回 Permanent → Worker 死信
+//   - 永久失败（配置缺失/禁用/无签名密钥/不可重试 4xx，DEF-28）→ failed，
+//     随后独立事务尽力补写 webhook_event.failed 审计，返回 Permanent → Worker 死信
 //   - 可重试失败且预算未尽 → 台账保持 pending，retry_count=attempts+1，
 //     返回可重试错误 → Worker MarkRetry；next_retry_at 留空（调度事实在
 //     outbox.available_at，台账不再自建第二套调度）
@@ -244,10 +244,13 @@ func (h *DeliveryOutboxHandler) recordAttempt(ctx context.Context, item *platfor
 	}
 }
 
-// finalizeFailed 终结台账为 failed，并在同一事务写 events.yaml 登记的
-// webhook_event.failed 审计；租户优先取已加载的父配置，缺失时系统作用域
-// 事务内尽力解析。落库失败只记日志，不改投递结论（Permanent 仍生效）。
+// finalizeFailed 终结台账为 failed，随后在另一独立事务尽力补写 events.yaml
+// 登记的 webhook_event.failed 审计（BE-024）。分事务的理由：回执与审计同事务时，
+// 审计落库失败会连终态一起回滚，台账滞留 pending 而 Worker 已按 Permanent 死信，
+// 两侧对同一条事件的结论从此不一致。租户优先取已加载的父配置，缺失时在系统
+// 作用域事务内尽力解析。落库失败只记日志，不改投递结论（Permanent 仍生效）。
 func (h *DeliveryOutboxHandler) finalizeFailed(ctx context.Context, ledgerID, orgID string, statusCode int, failBody string) {
+	var eventID, auditOrgID string
 	if err := h.withSystemTx(ctx, func(ctx context.Context, tx appuow.UnitOfWork) error {
 		e, err := tx.WebhookEvents().GetByID(ctx, ledgerID)
 		if err != nil {
@@ -264,22 +267,33 @@ func (h *DeliveryOutboxHandler) finalizeFailed(ctx context.Context, ledgerID, or
 		if err := tx.WebhookEvents().Update(ctx, e); err != nil {
 			return err
 		}
-		auditOrgID := orgID
+		eventID = e.ID
+		auditOrgID = orgID
 		if auditOrgID == "" && e.WebhookID != "" {
 			if wh, whErr := tx.Webhooks().GetByID(ctx, e.WebhookID); whErr == nil && wh != nil {
 				auditOrgID = wh.OrganizationID
 			}
 		}
+		return nil
+	}); err != nil {
+		h.log.Error("failed to finalize webhook event as failed", "event_id", ledgerID, "error", err)
+		return
+	}
+	if eventID == "" {
+		// 台账行已被删除：没有审计对象。
+		return
+	}
+	if err := h.withSystemTx(ctx, func(ctx context.Context, tx appuow.UnitOfWork) error {
 		return audit.EmbedAuditEvent(
 			clock.SystemClock{}, tx, ctx,
 			"", "", "", "", "",
 			auditOrgID, "",
-			"webhook_event.failed", "WebhookEvent", e.ID,
+			"webhook_event.failed", "WebhookEvent", eventID,
 			"WebhookEvent", "webhook_event.failed",
 			map[string]any{"responseCode": statusCode},
 		)
 	}); err != nil {
-		h.log.Error("failed to finalize webhook event as failed", "event_id", ledgerID, "error", err)
+		h.log.Error("failed to record webhook failure audit", "event_id", eventID, "error", err)
 	}
 }
 

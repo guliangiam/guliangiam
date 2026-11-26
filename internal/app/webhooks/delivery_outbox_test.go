@@ -66,7 +66,7 @@ func enabledDeliveryWebhook() *mockWebhookRepo {
 func TestDeliveryOutbox_Success_MarksLedgerDelivered(t *testing.T) {
 	eventRepo := deliveryTestLedger()
 	sender := &mockDeliverySender{result: domain.DeliveryResult{StatusCode: 200, ResponseBody: "ok"}}
-	h := NewDeliveryOutboxHandler(testUnitOfWork{webhookRepo: enabledDeliveryWebhook(), eventRepo: eventRepo}, sender, nil)
+	h := NewDeliveryOutboxHandler(&testUnitOfWork{webhookRepo: enabledDeliveryWebhook(), eventRepo: eventRepo}, sender, nil)
 
 	require.NoError(t, h.Handle(context.Background(), deliveryTestItem(0, 5)))
 	e := eventRepo.events[0]
@@ -85,7 +85,7 @@ func TestDeliveryOutbox_Success_MarksLedgerDelivered(t *testing.T) {
 func TestDeliveryOutbox_ReplayHeadersEventID_MapsToLedger(t *testing.T) {
 	eventRepo := deliveryTestLedger()
 	sender := &mockDeliverySender{result: domain.DeliveryResult{StatusCode: 204}}
-	h := NewDeliveryOutboxHandler(testUnitOfWork{webhookRepo: enabledDeliveryWebhook(), eventRepo: eventRepo}, sender, nil)
+	h := NewDeliveryOutboxHandler(&testUnitOfWork{webhookRepo: enabledDeliveryWebhook(), eventRepo: eventRepo}, sender, nil)
 
 	item := deliveryTestItem(0, 5)
 	item.ID = "replay-outbox-row"
@@ -97,7 +97,7 @@ func TestDeliveryOutbox_ReplayHeadersEventID_MapsToLedger(t *testing.T) {
 
 func TestDeliveryOutbox_LedgerMissing_IsPermanent(t *testing.T) {
 	sender := &mockDeliverySender{result: domain.DeliveryResult{StatusCode: 200}}
-	h := NewDeliveryOutboxHandler(testUnitOfWork{webhookRepo: enabledDeliveryWebhook(), eventRepo: &mockEventRepo{}}, sender, nil)
+	h := NewDeliveryOutboxHandler(&testUnitOfWork{webhookRepo: enabledDeliveryWebhook(), eventRepo: &mockEventRepo{}}, sender, nil)
 
 	err := h.Handle(context.Background(), deliveryTestItem(0, 5))
 	require.Error(t, err)
@@ -108,7 +108,7 @@ func TestDeliveryOutbox_LedgerMissing_IsPermanent(t *testing.T) {
 // BE-B-8 口径保留：父配置已删除 → 台账终结为 failed，不留 pending。
 func TestDeliveryOutbox_ConfigGone_FinalizesFailed(t *testing.T) {
 	eventRepo := deliveryTestLedger()
-	h := NewDeliveryOutboxHandler(testUnitOfWork{webhookRepo: &mockWebhookRepo{}, eventRepo: eventRepo}, nil, nil)
+	h := NewDeliveryOutboxHandler(&testUnitOfWork{webhookRepo: &mockWebhookRepo{}, eventRepo: eventRepo}, nil, nil)
 
 	err := h.Handle(context.Background(), deliveryTestItem(0, 5))
 	require.Error(t, err)
@@ -136,8 +136,8 @@ func TestDeliveryOutbox_DisabledWebhook_FinalizesFailedWithAudit(t *testing.T) {
 			return nil
 		}).Times(1)
 
-	uow := replayAuditUOW{
-		testUnitOfWork: testUnitOfWork{webhookRepo: webhookRepo, eventRepo: eventRepo},
+	uow := &replayAuditUOW{
+		testUnitOfWork: &testUnitOfWork{webhookRepo: webhookRepo, eventRepo: eventRepo},
 		records:        recordsRepo,
 	}
 	h := NewDeliveryOutboxHandler(uow, nil, nil)
@@ -154,7 +154,7 @@ func TestDeliveryOutbox_EmptySecret_RefusesDelivery(t *testing.T) {
 	webhookRepo := enabledDeliveryWebhook()
 	webhookRepo.webhooks[0].Secret = "  "
 	sender := &mockDeliverySender{result: domain.DeliveryResult{StatusCode: 200}}
-	h := NewDeliveryOutboxHandler(testUnitOfWork{webhookRepo: webhookRepo, eventRepo: eventRepo}, sender, nil)
+	h := NewDeliveryOutboxHandler(&testUnitOfWork{webhookRepo: webhookRepo, eventRepo: eventRepo}, sender, nil)
 
 	err := h.Handle(context.Background(), deliveryTestItem(0, 5))
 	require.Error(t, err)
@@ -168,7 +168,7 @@ func TestDeliveryOutbox_EmptySecret_RefusesDelivery(t *testing.T) {
 func TestDeliveryOutbox_NonRetryableStatus_FinalizesFailed(t *testing.T) {
 	eventRepo := deliveryTestLedger()
 	sender := &mockDeliverySender{result: domain.DeliveryResult{StatusCode: 410, ResponseBody: "gone"}}
-	h := NewDeliveryOutboxHandler(testUnitOfWork{webhookRepo: enabledDeliveryWebhook(), eventRepo: eventRepo}, sender, nil)
+	h := NewDeliveryOutboxHandler(&testUnitOfWork{webhookRepo: enabledDeliveryWebhook(), eventRepo: eventRepo}, sender, nil)
 
 	err := h.Handle(context.Background(), deliveryTestItem(0, 5))
 	require.Error(t, err)
@@ -184,7 +184,7 @@ func TestDeliveryOutbox_NonRetryableStatus_FinalizesFailed(t *testing.T) {
 func TestDeliveryOutbox_RetryableStatus_RecordsAttempt(t *testing.T) {
 	eventRepo := deliveryTestLedger()
 	sender := &mockDeliverySender{result: domain.DeliveryResult{StatusCode: 503, ResponseBody: "unavailable"}}
-	h := NewDeliveryOutboxHandler(testUnitOfWork{webhookRepo: enabledDeliveryWebhook(), eventRepo: eventRepo}, sender, nil)
+	h := NewDeliveryOutboxHandler(&testUnitOfWork{webhookRepo: enabledDeliveryWebhook(), eventRepo: eventRepo}, sender, nil)
 
 	err := h.Handle(context.Background(), deliveryTestItem(1, 5))
 	require.Error(t, err)
@@ -211,8 +211,8 @@ func TestDeliveryOutbox_LastAttemptExhausted_FinalizesFailedWithAudit(t *testing
 			assert.Equal(t, "org-9", r.OrganizationID)
 			return nil
 		}).Times(1)
-	uow := replayAuditUOW{
-		testUnitOfWork: testUnitOfWork{webhookRepo: enabledDeliveryWebhook(), eventRepo: eventRepo},
+	uow := &replayAuditUOW{
+		testUnitOfWork: &testUnitOfWork{webhookRepo: enabledDeliveryWebhook(), eventRepo: eventRepo},
 		records:        recordsRepo,
 	}
 	sender := &mockDeliverySender{result: domain.DeliveryResult{StatusCode: 500, ResponseBody: "boom"}}
@@ -229,7 +229,7 @@ func TestDeliveryOutbox_LastAttemptExhausted_FinalizesFailedWithAudit(t *testing
 func TestDeliveryOutbox_SendError_RecordsAttempt(t *testing.T) {
 	eventRepo := deliveryTestLedger()
 	sender := &mockDeliverySender{result: domain.DeliveryResult{Error: assert.AnError}}
-	h := NewDeliveryOutboxHandler(testUnitOfWork{webhookRepo: enabledDeliveryWebhook(), eventRepo: eventRepo}, sender, nil)
+	h := NewDeliveryOutboxHandler(&testUnitOfWork{webhookRepo: enabledDeliveryWebhook(), eventRepo: eventRepo}, sender, nil)
 
 	err := h.Handle(context.Background(), deliveryTestItem(0, 5))
 	require.Error(t, err)
@@ -245,7 +245,7 @@ func TestDeliveryOutbox_TransientLookupError_RecordsAttemptAndRetries(t *testing
 	eventRepo := deliveryTestLedger()
 	webhookRepo := enabledDeliveryWebhook()
 	webhookRepo.getByIDErr = assert.AnError
-	h := NewDeliveryOutboxHandler(testUnitOfWork{webhookRepo: webhookRepo, eventRepo: eventRepo}, nil, nil)
+	h := NewDeliveryOutboxHandler(&testUnitOfWork{webhookRepo: webhookRepo, eventRepo: eventRepo}, nil, nil)
 
 	err := h.Handle(context.Background(), deliveryTestItem(1, 5))
 	require.Error(t, err)
@@ -259,7 +259,7 @@ func TestDeliveryOutbox_TransientLookupError_RecordsAttemptAndRetries(t *testing
 func TestDeliveryOutbox_TransientLedgerReadError_Retryable(t *testing.T) {
 	eventRepo := deliveryTestLedger()
 	eventRepo.getByIDErr = assert.AnError
-	h := NewDeliveryOutboxHandler(testUnitOfWork{webhookRepo: enabledDeliveryWebhook(), eventRepo: eventRepo}, nil, nil)
+	h := NewDeliveryOutboxHandler(&testUnitOfWork{webhookRepo: enabledDeliveryWebhook(), eventRepo: eventRepo}, nil, nil)
 
 	err := h.Handle(context.Background(), deliveryTestItem(0, 5))
 	require.Error(t, err)
@@ -273,7 +273,7 @@ func TestDeliveryOutbox_CustomBodyAndHeaders(t *testing.T) {
 	webhookRepo.webhooks[0].Headers = `{"X-Api-Key":"k"}`
 	webhookRepo.webhooks[0].ContentType = "application/cloudevents+json"
 	sender := &mockDeliverySender{result: domain.DeliveryResult{StatusCode: 200}}
-	h := NewDeliveryOutboxHandler(testUnitOfWork{webhookRepo: webhookRepo, eventRepo: eventRepo}, sender, nil)
+	h := NewDeliveryOutboxHandler(&testUnitOfWork{webhookRepo: webhookRepo, eventRepo: eventRepo}, sender, nil)
 
 	require.NoError(t, h.Handle(context.Background(), deliveryTestItem(0, 5)))
 	assert.Equal(t, `{"custom":true}`, string(sender.gotPayload))

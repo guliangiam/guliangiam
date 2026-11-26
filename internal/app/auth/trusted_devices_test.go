@@ -13,6 +13,7 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
+	"github.com/guliangiam/guliangiam/internal/platform/clock"
 	"strings"
 	"testing"
 	"time"
@@ -363,9 +364,9 @@ func TestTrustedDeviceSatisfiesMfaUsesDigest(t *testing.T) {
 			UpdatedAt:          now,
 		}},
 	}
-	svc := &Service{UOW: loginTestUnitOfWork{trustedDeviceRepo: repo}}
+	svc := &Service{Clock: clock.SystemClock{}, UOW: &loginTestUnitOfWork{trustedDeviceRepo: repo}}
 
-	assert.True(t, svc.trustedDeviceSatisfiesMfa(context.Background(), loginTestUnitOfWork{trustedDeviceRepo: repo}, "org-1", "user-1", plaintext, "test-agent", now))
+	assert.True(t, svc.trustedDeviceSatisfiesMfa(context.Background(), &loginTestUnitOfWork{trustedDeviceRepo: repo}, "org-1", "user-1", plaintext, "test-agent", now))
 	require.Len(t, repo.findCredentialIDs, 1)
 	assert.Equal(t, digest, repo.findCredentialIDs[0], "登录判定只能把摘要送进仓储")
 	assert.NotEqual(t, plaintext, repo.findCredentialIDs[0])
@@ -413,9 +414,9 @@ func TestTrustedDeviceSatisfiesMfaRejectsPlaintextExpiredRevoked(t *testing.T) {
 			tc.row.UserID = "user-1"
 			tc.row.UAHash = trustedDeviceUAHash("test-agent")
 			repo := &capturingTrustedDeviceRepository{rows: []*trusteddevicesdomain.TrustedDevice{tc.row}}
-			svc := &Service{UOW: loginTestUnitOfWork{trustedDeviceRepo: repo}}
+			svc := &Service{Clock: clock.SystemClock{}, UOW: &loginTestUnitOfWork{trustedDeviceRepo: repo}}
 
-			assert.False(t, svc.trustedDeviceSatisfiesMfa(context.Background(), loginTestUnitOfWork{trustedDeviceRepo: repo}, "org-1", "user-1", plaintext, "test-agent", now))
+			assert.False(t, svc.trustedDeviceSatisfiesMfa(context.Background(), &loginTestUnitOfWork{trustedDeviceRepo: repo}, "org-1", "user-1", plaintext, "test-agent", now))
 			assert.Equal(t, 0, repo.touchedLastSeen, "未命中时不得更新 last_seen")
 		})
 	}
@@ -457,7 +458,7 @@ func TestRegisterTrustedDeviceStoresDigestAndMasksResponse(t *testing.T) {
 	svc := &Service{
 		Clock:         fakeClock{fixedTime: now},
 		UUIDGenerator: fakeUUIDGenerator{fixedID: "device-register-1"},
-		UOW: loginTestUnitOfWork{
+		UOW: &loginTestUnitOfWork{
 			trustedDeviceRepo: repo,
 			webAuthnRepo:      webRepo,
 		},
@@ -491,7 +492,7 @@ func TestRegisterTrustedDeviceRejectsWeakCredentialBeforePersistence(t *testing.
 	svc := &Service{
 		Clock:         fakeClock{fixedTime: time.Date(2026, 11, 4, 12, 0, 0, 0, time.UTC)},
 		UUIDGenerator: fakeUUIDGenerator{fixedID: "device-weak-1"},
-		UOW:           loginTestUnitOfWork{trustedDeviceRepo: repo},
+		UOW:           &loginTestUnitOfWork{trustedDeviceRepo: repo},
 	}
 
 	t.Run("empty", func(t *testing.T) {
@@ -536,10 +537,10 @@ func TestRegisterTrustedDeviceRejectsWeakCredentialBeforePersistence(t *testing.
 func TestTrustedDeviceSatisfiesMfaRejectsInvalidCredentialFormat(t *testing.T) {
 	now := time.Date(2026, 11, 4, 12, 0, 0, 0, time.UTC)
 	repo := &capturingTrustedDeviceRepository{}
-	svc := &Service{UOW: loginTestUnitOfWork{trustedDeviceRepo: repo}}
+	svc := &Service{Clock: clock.SystemClock{}, UOW: &loginTestUnitOfWork{trustedDeviceRepo: repo}}
 
 	for _, credential := range []string{"", "credential-1", "abcdefghijklmnopqrstuvwxyz0123+4"} {
-		assert.False(t, svc.trustedDeviceSatisfiesMfa(context.Background(), loginTestUnitOfWork{trustedDeviceRepo: repo}, "org-1", "user-1", credential, "test-agent", now))
+		assert.False(t, svc.trustedDeviceSatisfiesMfa(context.Background(), &loginTestUnitOfWork{trustedDeviceRepo: repo}, "org-1", "user-1", credential, "test-agent", now))
 	}
 	assert.Empty(t, repo.findCredentialIDs, "非法凭据不得触达仓储查询")
 	assert.Zero(t, repo.touchedLastSeen)

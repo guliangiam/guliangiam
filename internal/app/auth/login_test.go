@@ -2,6 +2,7 @@ package auth
 
 import (
 	"context"
+	audituow "github.com/guliangiam/guliangiam/internal/app/uow/mock"
 	"sort"
 	"strings"
 	"testing"
@@ -101,6 +102,7 @@ func (f fakeUUIDGenerator) NewString() (string, error) { return f.fixedID, nil }
 // loginTestUnitOfWork is a mock UnitOfWork that holds in-memory repositories
 // for the domain objects needed by the Login flow.
 type loginTestUnitOfWork struct {
+	audituow.AuditUOW
 	orgRepo        *loginTestOrgRepository
 	userRepo       *loginTestUserRepository
 	appRepo        *loginTestAppRepository
@@ -131,7 +133,9 @@ type loginTestUnitOfWork struct {
 	captchaRepo captchaproviderdomain.Repository
 }
 
-func (u loginTestUnitOfWork) Outbox() domainoutbox.Repository { return u.outboxRepo }
+func (u *loginTestUnitOfWork) Outbox() domainoutbox.Repository {
+	return u.OutboxOrNoop(u.outboxRepo)
+}
 func (u loginTestUnitOfWork) Applications() applications.Repository {
 	return u.appRepo
 }
@@ -155,25 +159,27 @@ func (u loginTestUnitOfWork) PlatformAdmins() platformadmins.PlatformAdminReposi
 func (u loginTestUnitOfWork) PlatformAdminScopes() platformadmins.PlatformAdminScopeRepository {
 	return nil
 }
-func (u loginTestUnitOfWork) CrossTenantOps() crosstenantops.TicketRepository      { return nil }
-func (u loginTestUnitOfWork) Pricings() pricingdomain.Repository                   { return nil }
-func (u loginTestUnitOfWork) Products() productdomain.Repository                   { return nil }
-func (u loginTestUnitOfWork) Subscriptions() subscriptiondomain.Repository         { return nil }
-func (u loginTestUnitOfWork) Tickets() ticketdomain.Repository                     { return nil }
-func (u loginTestUnitOfWork) Resources() resourcedomain.Repository                 { return nil }
-func (u loginTestUnitOfWork) Consents() consentdomain.Repository                   { return nil }
-func (u loginTestUnitOfWork) Gateway() gatewaydomain.Repository                    { return nil }
-func (u loginTestUnitOfWork) Groups() groupsdomain.Repository                      { return nil }
-func (u loginTestUnitOfWork) Invitations() invitationsdomain.Repository            { return nil }
-func (u loginTestUnitOfWork) MfaChallenges() mfachallengedomain.Repository         { return u.challengeRepo }
-func (u loginTestUnitOfWork) Organizations() orgdomain.Repository                  { return u.orgRepo }
-func (u loginTestUnitOfWork) Permissions() permissiondomain.Repository             { return nil }
-func (u loginTestUnitOfWork) Providers() providerdomain.Repository                 { return nil }
-func (u loginTestUnitOfWork) Roles() roledomain.Repository                         { return nil }
-func (u loginTestUnitOfWork) Sessions() sessiondomain.Repository                   { return u.sessRepo }
-func (u loginTestUnitOfWork) Tokens() tokendomain.Repository                       { return u.tokenRepo }
-func (u loginTestUnitOfWork) Users() userdomain.Repository                         { return u.userRepo }
-func (u loginTestUnitOfWork) Records() recordsdomain.Repository                    { return u.recordsRepo }
+func (u loginTestUnitOfWork) CrossTenantOps() crosstenantops.TicketRepository { return nil }
+func (u loginTestUnitOfWork) Pricings() pricingdomain.Repository              { return nil }
+func (u loginTestUnitOfWork) Products() productdomain.Repository              { return nil }
+func (u loginTestUnitOfWork) Subscriptions() subscriptiondomain.Repository    { return nil }
+func (u loginTestUnitOfWork) Tickets() ticketdomain.Repository                { return nil }
+func (u loginTestUnitOfWork) Resources() resourcedomain.Repository            { return nil }
+func (u loginTestUnitOfWork) Consents() consentdomain.Repository              { return nil }
+func (u loginTestUnitOfWork) Gateway() gatewaydomain.Repository               { return nil }
+func (u loginTestUnitOfWork) Groups() groupsdomain.Repository                 { return nil }
+func (u loginTestUnitOfWork) Invitations() invitationsdomain.Repository       { return nil }
+func (u loginTestUnitOfWork) MfaChallenges() mfachallengedomain.Repository    { return u.challengeRepo }
+func (u loginTestUnitOfWork) Organizations() orgdomain.Repository             { return u.orgRepo }
+func (u loginTestUnitOfWork) Permissions() permissiondomain.Repository        { return nil }
+func (u loginTestUnitOfWork) Providers() providerdomain.Repository            { return nil }
+func (u loginTestUnitOfWork) Roles() roledomain.Repository                    { return nil }
+func (u loginTestUnitOfWork) Sessions() sessiondomain.Repository              { return u.sessRepo }
+func (u loginTestUnitOfWork) Tokens() tokendomain.Repository                  { return u.tokenRepo }
+func (u loginTestUnitOfWork) Users() userdomain.Repository                    { return u.userRepo }
+func (u *loginTestUnitOfWork) Records() recordsdomain.Repository {
+	return u.RecordsOrNoop(u.recordsRepo)
+}
 func (u loginTestUnitOfWork) Coupons() coupondomain.Repository                     { return nil }
 func (u loginTestUnitOfWork) CouponUsages() coupondomain.CouponUsageRepository     { return nil }
 func (u loginTestUnitOfWork) Entries() entrydomain.Repository                      { return nil }
@@ -234,7 +240,7 @@ func (u loginTestUnitOfWork) Actions() actionsdomain.Repository { return nil }
 
 func (u loginTestUnitOfWork) Metering() meteringdomain.Repository { return nil }
 
-func (u loginTestUnitOfWork) WithinTransaction(ctx context.Context, fn func(ctx context.Context, tx appuow.UnitOfWork) error) error {
+func (u *loginTestUnitOfWork) WithinTransaction(ctx context.Context, fn func(ctx context.Context, tx appuow.UnitOfWork) error) error {
 	return fn(ctx, u)
 }
 func (u loginTestUnitOfWork) IGA() igadomain.Repository { return nil }
@@ -819,7 +825,7 @@ const (
 )
 
 // newTestService creates a Service with fake dependencies and the given UOW.
-func newTestService(uow loginTestUnitOfWork) Service {
+func newTestService(uow appuow.AuthUoW) Service {
 	return Service{
 		Clock:         fakeClock{fixedTime: time.Date(2026, 5, 15, 10, 0, 0, 0, time.UTC)},
 		UUIDGenerator: fakeUUIDGenerator{fixedID: testSessID},
@@ -911,7 +917,7 @@ func newTestApp(overrides ...func(*applications.Application)) *applications.Appl
 	return app
 }
 
-func newTestUow(org *orgdomain.Organization, user *userdomain.User, app *applications.Application) loginTestUnitOfWork {
+func newTestUow(org *orgdomain.Organization, user *userdomain.User, app *applications.Application) *loginTestUnitOfWork {
 	orgRepo := &loginTestOrgRepository{orgs: map[string]*orgdomain.Organization{org.Slug: org}}
 	userRepo := &loginTestUserRepository{
 		users: map[string]*userdomain.User{user.ID: user},
@@ -922,7 +928,7 @@ func newTestUow(org *orgdomain.Organization, user *userdomain.User, app *applica
 	appRepo := &loginTestAppRepository{apps: map[string]*applications.Application{app.ID: app}}
 	sessRepo := &loginTestSessionRepository{}
 
-	return loginTestUnitOfWork{
+	return &loginTestUnitOfWork{
 		orgRepo:        orgRepo,
 		userRepo:       userRepo,
 		appRepo:        appRepo,
