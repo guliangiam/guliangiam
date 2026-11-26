@@ -2,6 +2,7 @@ package b2b
 
 import (
 	"context"
+	audituow "github.com/guliangiam/guliangiam/internal/app/uow/mock"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -138,15 +139,15 @@ func (d *tenantB2BDNS) LookupTXT(_ context.Context, name string) ([]string, erro
 }
 
 type tenantB2BUOW struct {
-	appuow.UnitOfWork
+	audituow.AuditUOW
 	repo    domainb2b.Repository
 	records *tenantB2BRecords
 	outbox  *tenantB2BOutbox
 }
 
 func (u *tenantB2BUOW) B2BDomains() domainb2b.Repository  { return u.repo }
-func (u *tenantB2BUOW) Records() domainrecords.Repository { return u.records }
-func (u *tenantB2BUOW) Outbox() domainoutbox.Repository   { return u.outbox }
+func (u *tenantB2BUOW) Records() domainrecords.Repository { return u.RecordsOrNoop(u.records) }
+func (u *tenantB2BUOW) Outbox() domainoutbox.Repository   { return u.OutboxOrNoop(u.outbox) }
 func (u *tenantB2BUOW) WithinTransaction(ctx context.Context, fn func(context.Context, appuow.UnitOfWork) error) error {
 	return fn(ctx, u)
 }

@@ -45,13 +45,26 @@ const DefaultMaxVerificationAttempts = 5
 type VerificationPolicy struct {
 	MaxAttempts int
 	Backoff     func(attempts int) time.Duration
+	// ObserveOnly 用于手动触发：失败只记录观测（last_error / last_checked_at），
+	// 不推进 attempts、不终态化。续验预算归 Cron worker 独占。
+	ObserveOnly bool
 }
 
-// DefaultVerificationPolicy 用于 Cron 与手动触发：5 次预算，1/2/4/8/16 分钟退避。
+// DefaultVerificationPolicy 用于 Cron 续验：5 次预算，1/2/4/8/16 分钟退避。
 func DefaultVerificationPolicy() VerificationPolicy {
 	return VerificationPolicy{
 		MaxAttempts: DefaultMaxVerificationAttempts,
 		Backoff:     VerificationBackoff,
+	}
+}
+
+// ManualVerificationPolicy 用于管理员在页面上点击「验证」：失败不消耗重试预算，
+// 域名保持 pending，管理员修正 DNS 记录后可立即再次验证。
+func ManualVerificationPolicy() VerificationPolicy {
+	return VerificationPolicy{
+		MaxAttempts: DefaultMaxVerificationAttempts,
+		Backoff:     VerificationBackoff,
+		ObserveOnly: true,
 	}
 }
 
@@ -271,11 +284,17 @@ func (s Service) VerifySingle(
 		action = "b2b.domain.verified"
 	} else {
 		reason := classifyVerificationFailure(records, lookupErr)
-		if err := pending.RecordVerificationFailure(reason, now, policy.MaxAttempts, policy.Backoff); err != nil {
-			return DomainDTO{}, err
-		}
-		if pending.Status == domainb2b.StatusFailed {
-			action = "b2b.domain.verification_failed"
+		if policy.ObserveOnly {
+			if err := pending.RecordVerificationObservation(reason, now); err != nil {
+				return DomainDTO{}, err
+			}
+		} else {
+			if err := pending.RecordVerificationFailure(reason, now, policy.MaxAttempts, policy.Backoff); err != nil {
+				return DomainDTO{}, err
+			}
+			if pending.Status == domainb2b.StatusFailed {
+				action = "b2b.domain.verification_failed"
+			}
 		}
 	}
 
@@ -471,8 +490,10 @@ func (s Service) DeleteDomain(ctx context.Context, id, organizationID string) er
 // ── VerifyDomainByID（手动触发） ────────────────────────────────────────────
 //
 // handler.go VerifyDomain 调用链：GetByIDForOrganization → VerifySingle。
-// 返回 verified bool 表示最终状态；DNS 不匹配时按续验预算保持 pending 或进入
-// failed 终态（与 Cron 同一套语义）。
+// 返回 verified bool 表示最终状态。DNS 不匹配时走 ManualVerificationPolicy：
+// 只记录观测（last_error / last_checked_at），保持 pending 且不消耗 Cron 的
+// 5 次续验预算 —— 管理员修正 DNS 记录后可立即重试；预算耗尽的 failed 终态
+// 仍由 Cron worker 决定。
 
 func (s Service) VerifyDomainByID(ctx context.Context, id, organizationID string) (DomainDTO, bool, error) {
 	if strings.TrimSpace(organizationID) == "" {
@@ -488,7 +509,7 @@ func (s Service) VerifyDomainByID(ctx context.Context, id, organizationID string
 		return DomainDTO{}, false, err
 	}
 	candidate := *d
-	out, err := s.VerifySingle(ctx, &candidate, DefaultVerificationPolicy())
+	out, err := s.VerifySingle(ctx, &candidate, ManualVerificationPolicy())
 	if err != nil {
 		return DomainDTO{}, false, err
 	}

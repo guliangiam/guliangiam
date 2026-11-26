@@ -215,7 +215,7 @@ func (r *auditOutboxRepo) EnqueueBatch(_ context.Context, events []*domainoutbox
 }
 
 type auditTestUOW struct {
-	appuow.UnitOfWork
+	uowmock.AuditUOW
 	repo         *fakeRepo
 	records      *auditRecordsRepo
 	outbox       *auditOutboxRepo
@@ -223,8 +223,8 @@ type auditTestUOW struct {
 }
 
 func (u *auditTestUOW) B2BDomains() domainb2b.Repository  { return u.repo }
-func (u *auditTestUOW) Records() domainrecords.Repository { return u.records }
-func (u *auditTestUOW) Outbox() domainoutbox.Repository   { return u.outbox }
+func (u *auditTestUOW) Records() domainrecords.Repository { return u.RecordsOrNoop(u.records) }
+func (u *auditTestUOW) Outbox() domainoutbox.Repository   { return u.OutboxOrNoop(u.outbox) }
 func (u *auditTestUOW) WithinTransaction(ctx context.Context, fn func(context.Context, appuow.UnitOfWork) error) error {
 	u.transactions++
 	return fn(ctx, u)
@@ -263,7 +263,7 @@ func setup(t *testing.T) (Service, *fakeDNSResolver, *fakeRepo) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	uow := uowmock.NewMockUnitOfWork(ctrl)
+	uow := uowmock.NewAuditUnitOfWork(ctrl)
 	repo := newFakeRepo()
 	dns := newFakeDNS()
 	uuidGen := &stubUUIDGenerator{values: []string{
@@ -721,7 +721,7 @@ func TestVerifyFailureWithinBudgetPersistsWithoutAudit(t *testing.T) {
 func TestNewService_UsesDefaultDNSResolver(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
-	uow := uowmock.NewMockUnitOfWork(ctrl)
+	uow := uowmock.NewAuditUnitOfWork(ctrl)
 	svc := NewService(clock.SystemClock{}, platformuuid.V7Generator{}, uow)
 	assert.NotNil(t, svc.DNSResolver)
 }
@@ -799,17 +799,15 @@ func TestE2E_Claim_DNSFail_Flow(t *testing.T) {
 	// Step 2: DNS TXT 配错（admin 粘错了 token）
 	dns.with("_guliangiam-verification.mail.example.com", "GuliangIAM-Verification=v1:WRONG")
 
-	// Step 3: 认领一次 → 预算内保持 pending；第 5 次才进入 failed 终态
+	// Step 3: Cron 续验路径 —— 预算内保持 pending；第 5 次才进入 failed 终态
 	claimed, err := svc.ClaimPending(ctx, 50, 5*time.Minute)
 	require.NoError(t, err)
 	require.Len(t, claimed, 1)
 
 	var out DomainDTO
-	var verified bool
 	for attempt := 1; attempt <= DefaultMaxVerificationAttempts; attempt++ {
-		out, verified, err = svc.VerifyDomainByID(ctx, claimed[0].ID, "org-acme")
+		out, err = svc.VerifySingle(ctx, repo.items[claimed[0].ID], DefaultVerificationPolicy())
 		require.NoError(t, err)
-		assert.False(t, verified, "token 不匹配时 verified 必须为 false")
 		if attempt < DefaultMaxVerificationAttempts {
 			assert.Equal(t, domainb2b.StatusPending, out.Status,
 				"预算未耗尽时必须保持 pending 等待续验")
@@ -825,6 +823,40 @@ func TestE2E_Claim_DNSFail_Flow(t *testing.T) {
 	sso, _ := svc.FindForSSO(ctx, "bob@mail.example.com")
 	assert.Nil(t, sso, "failed 域名不得用于 SSO 路由")
 	_ = repo // 保留
+}
+
+// 手动 Verify 只做观测：写 last_error / last_checked_at，不推进 attempts、
+// 不进 failed 终态 —— 续验预算归 Cron worker 独占。
+func TestVerifyDomainByID_ManualDoesNotConsumeBudget(t *testing.T) {
+	svc, dns, repo := setup(t)
+	ctx := context.Background()
+
+	claim, err := svc.ClaimDomain(ctx, ClaimDomainCommand{
+		OrganizationID: "org-acme",
+		Domain:         "manual.example.com",
+	})
+	require.NoError(t, err)
+
+	dns.with("_guliangiam-verification.manual.example.com", "GuliangIAM-Verification=v1:WRONG")
+
+	for i := 1; i <= DefaultMaxVerificationAttempts+2; i++ {
+		out, verified, err := svc.VerifyDomainByID(ctx, claim.ID, "org-acme")
+		require.NoError(t, err)
+		assert.False(t, verified)
+		assert.Equal(t, domainb2b.StatusPending, out.Status,
+			"手动验证不得把域名终态化")
+		assert.Equal(t, 0, out.Attempts,
+			"手动验证不得消耗 Cron 续验预算（第 %d 次调用）", i)
+		assert.NotEmpty(t, out.LastError, "失败原因仍要可观测")
+	}
+
+	for attempt := 1; attempt <= DefaultMaxVerificationAttempts; attempt++ {
+		out, err := svc.VerifySingle(ctx, repo.items[claim.ID], DefaultVerificationPolicy())
+		require.NoError(t, err)
+		assert.Equal(t, attempt, out.Attempts)
+	}
+	assert.Equal(t, domainb2b.StatusFailed, repo.items[claim.ID].Status,
+		"预算耗尽仍由 Cron 路径进入 failed")
 }
 
 func TestE2E_Claim_ManualVerify_ViaVerifyDomainByID(t *testing.T) {
