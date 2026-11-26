@@ -155,7 +155,7 @@ provider 凭据由仓储 mapper 在写入前加密、读取时只接受 envelope
 | RLS（PostgreSQL） | 租户表 `ENABLE` + `FORCE ROW LEVEL SECURITY`，策略谓词由 `contracts/schema` 声明；请求经 `set_config(..., true)` 注入事务级（LOCAL）作用域，事务结束自动失效；连接池 `AfterConnect` 钩子以 SESSION 级空值兜底（fail-closed，`internal/platform/db/rls.go`） | 全部带 `organization_id` 的表 | 无作用域 → 空结果（fail-close） |
 | 显式过滤（MySQL 等无 RLS 方言） | 仓储语句显式 `WHERE organization_id = ?`；租户值来自 handler 的可信上下文，不由客户端决定 | 同上 | 缺失租户 → 拒绝执行 |
 
-**handler 侧强制约束**：请求体/query/header 里的 `organizationId` 不是可信输入，必须经 `auth.TrustedOrganizationID` 解析；只有平台管理员（显式跨租户经 ScopeAuthorizer 批准后落到单一目标租户）才能指定目标租户。该规则把「MySQL 无 RLS」从依赖数据库兜底转成依赖代码契约。显式跨租户的 target 精确过滤决策见 [ADR-036](../adr/ADR-036-scope-aware-rls-hybrid.md)，实现跟踪 `OPEN-API-42`；`system` 与平台管理员无显式 target 的旁路必须写审计。
+**handler 侧强制约束**：请求体/query/header 里的 `organizationId` 不是可信输入，必须经 `auth.TrustedOrganizationID` 解析；只有平台管理员（显式跨租户经 ScopeAuthorizer 批准后落到单一目标租户）才能指定目标租户。该规则把「MySQL 无 RLS」从依赖数据库兜底转成依赖代码契约。显式跨租户的 target 精确过滤与旁路审计约束见 [ADR-036](../adr/ADR-036-scope-aware-rls-hybrid.md)；C2 多租户集合不在该决策范围内，需产品承诺与新 ADR。`system` 与平台管理员无显式 target 的旁路必须写审计。
 
 **中间件层兜底**：`TenantResolutionMiddleware` 把 query `organizationId` 与请求体/header 的
 目标租户一并解析；非平台管理员使用他租户 slug（无法在中间件层解析为 UUID、ScopeAuthorizer

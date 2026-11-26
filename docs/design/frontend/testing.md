@@ -308,7 +308,7 @@ src/shared/i18n/
 
 **预算设计口径**：antd 按组件自然分割、AppShell 懒加载、@ant-design/icons 按需引入、loader 与 API client 动态化、非首屏对话框移出 shell。
 
-**~300 KB 目标不作为性能目标（OPEN-PERF-01）**：React 19 + antd v6（emotion runtime 为强制依赖）技术栈下，框架层最小负载加必需应用逻辑与 antd 组件已超出该目标，物理不可达。后续优化路径（切换组件库或升级 antd 移除 emotion）属独立架构决策，登记于 `OPEN-PERF-01`，不作为预算目标。
+**固定首屏目标不作为性能目标（OPEN-PERF-01）**：React 19 + antd v6（emotion runtime 为强制依赖）技术栈下，框架层最小负载加必需应用逻辑与 antd 组件使固定目标物理不可达；具体数值以 `OPEN-PERF-01` 的评审记录为准，本文不复制。后续优化路径（切换组件库或升级 antd 移除 emotion）属独立架构决策，登记于 `OPEN-PERF-01`，不作为预算目标。
 
 **trade-off**：预算显式化让首屏增量可被门禁持续度量；为压缩少量字节而把登录/工作台所需组件拆成更多请求，会增加首次交互延迟与瀑布风险，收益不确定。
 

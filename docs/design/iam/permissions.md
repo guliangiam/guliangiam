@@ -548,7 +548,7 @@ WITH CHECK (guliangiam.is_super_admin()
        OR organization_id = guliangiam.current_organization_id())
 ```
 
-普通请求以 `app.current_role='member'` 与 `app.current_organization_id=<session org>` 生效，只返回本租户行；`super_admin` 只由 `system` 内部任务与平台管理员无显式 target 的全租户总览路径注入。显式跨租户获准后按目标租户精确过滤（[ADR-036](../../adr/ADR-036-scope-aware-rls-hybrid.md) 的 C1；`TenantFilterCross` 实现跟踪 `OPEN-API-42`），不以角色名放行。多租户集合 / scope 数组（`app.current_tenant_scope`、`app.tenant_mode`）暂缓，不进入 GUC 契约。
+普通请求以 `app.current_role='member'` 与 `app.current_organization_id=<session org>` 生效，只返回本租户行；`super_admin` 只由 `system` 内部任务与平台管理员无显式 target 的全租户总览路径注入。显式跨租户获准后按目标租户精确过滤与旁路审计，约束见 [ADR-036](../../adr/ADR-036-scope-aware-rls-hybrid.md) 的 C1，不以角色名放行。多租户集合 / scope 数组（`app.current_tenant_scope`、`app.tenant_mode`）暂缓，不进入 GUC 契约。
 
 ### 6.2 GUC 契约
 

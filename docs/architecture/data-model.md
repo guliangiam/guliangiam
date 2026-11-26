@@ -67,7 +67,7 @@
 
 #### 多方言能力矩阵
 
-声明式 Schema 与生成 DDL 覆盖 PostgreSQL / MySQL / GaussDB / KingbaseES，但**数据结构等价不等于能力等价**。以下能力只有 PostgreSQL 实现，使用其他方言时属受控降级，必须在部署说明与开放项中登记，不得宣称「全方言等价」：
+声明式 Schema 与生成 DDL 覆盖 PostgreSQL / MySQL / GaussDB / KingbaseES，但**数据结构等价不等于能力等价**。不同方言的部署、隔离与审计边界如下；能力差异必须在部署说明与开放项中登记，不得宣称「全方言等价」：
 
 | 能力 | PostgreSQL | MySQL | 说明与事实源 |
 |---|---|---|---|
@@ -77,7 +77,7 @@
 | 显式 `FOR UPDATE SKIP LOCKED` 队列消费 | 支持 | 由方言实现等价语义 | `internal/platform/db` dialect 能力位 |
 | Dashboard / LDAP Sync | 直接注入 pgx 池 | 构造期注入「能力不可用」实现：请求返回 503 `unavailable`，LDAP Sync scheduler 不启动（无 nil-pointer panic） | 开放项 `OPEN-API-36`（`contracts/registries/open-items.yaml`）；`internal/bootstrap/unavailable_capabilities.go` |
 | SCIM 服务 | `appscim.NewService(unitOfWork)` | 同样走 UoW：`mysqluow` 提供 `Users()` / `Groups()`，可用 | `internal/bootstrap/wire_transport.go` |
-| 完整服务运行期 | 受支持（唯一部署目标） | 不支持：identity 仓储（users）与 Casbin 策略存储（`internal/infra/mysql/casbin`）已与规范化 DDL 对齐，并有真实 MySQL 集成用例；AI Gateway 仓储 / payments 对账 / authorization audit / SSF 仍为 PostgreSQL-only，启动受控拒绝（非 panic） | `internal/infra/mysql/users/integration_test.go`；`internal/infra/mysql/casbin/integration_test.go`；`internal/bootstrap/runtime_factory.go`；ADR-023；开放项 `OPEN-API-37` |
+| 完整服务启动与请求处理 | 产品数据库基线 | 可从组合根启动并处理请求，但不承诺 RLS、平台管理员跨租户或 `records` 合规审计链等 PostgreSQL 独占能力；仓储/schema 探针不匹配时受控 fail-fast | `internal/bootstrap/runtime_factory.go`；`internal/infra/mysql/users/users.Preflight`；ADR-023；`contracts/registries/open-items.yaml` 的 `OPEN-API-37`/`OPEN-API-73`/`OPEN-API-74` |
 
 嵌套事务：App 层的 `WithinTransaction` 允许嵌套调用。PostgreSQL 用 savepoint 语义；MySQL 侧在事务内再次调用时同样以 `SAVEPOINT` / `ROLLBACK TO SAVEPOINT` / `RELEASE SAVEPOINT` 实现独立回滚边界（`internal/infra/mysql/uow`，回归用例 `TestWithinTransaction_Nested*`）。
 

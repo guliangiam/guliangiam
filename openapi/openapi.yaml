@@ -10350,7 +10350,7 @@ paths:
           schema:
             type: string
       responses:
-        '202':
+        '200':
           description: Manually trigger DNS TXT verification
           content:
             application/json:

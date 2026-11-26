@@ -28,6 +28,7 @@
 | [lifecycle.yaml](../../contracts/registries/lifecycle.yaml) | 数据生命周期（保留/归档/清理/隐私擦除策略 + `coverage.required_classes` 覆盖口径） | 结构门禁 `scripts/check-registry-sync.py` + 覆盖门禁 `scripts/check-lifecycle-coverage.py` + 渲染层；保留/清理任务以代码实现为准 |
 | [permissions.yaml](../../contracts/registries/permissions.yaml) | 域级权限点清单 | 结构门禁 `scripts/check-registry-sync.py` + 渲染层；逐端点权限点唯一源为 `route.Definition.Permission` |
 | [events.yaml](../../contracts/registries/events.yaml) | 领域/审计事件名按域登记（事件名 + 域） | 结构门禁 `scripts/check-registry-sync.py` + 渲染层；事件常量生成见 `contracts/registries/events.yaml` 与 `scripts/check-registry-sync.py` |
+| [notification-events.yaml](../../contracts/registries/notification-events.yaml) | 站内通知与多渠道触达事件的分类、收件人、默认渠道、回复约束与规范文案 | 事件名须同时在 `events.yaml` 登记；生产端规范文案核对；独立门禁消费为本注册表的治理出口条件 |
 | [short-lived-state.yaml](../../contracts/registries/short-lived-state.yaml) | 短期状态矩阵：存储位置 / TTL / 多区域 / 失败姿态 / 清理 | 专用门禁 `scripts/check-short-lived-state.py`（四要素闭集校验）；Redis/PG 实现逐项对齐 |
 | [referential-integrity.yaml](../../contracts/registries/referential-integrity.yaml) | 表间引用完整性裁决：UUID `*_id` 列的物理 FK / 逻辑引用 / 待补 FK 分类与理由 | 门禁 `scripts/check-fk-coverage.py` + 渲染层 |
 | [known-red.yaml](../../contracts/registries/known-red.yaml) | **问题与风险清单** / 门禁已知红项基线：severity 严重等级、impact_scope 影响范围、baseline_failures 量化基线、exit_condition 出口条件 | `scripts/verify-docs.sh` 的 `run_gate` 基线机制 + `scripts/check-registry-sync.py` 结构校验 + 渲染层 |
@@ -57,7 +58,7 @@ YAML 文件已全部落地为唯一事实源。剩余纪律：
 
 1. **当前形态**：每张注册表对应一个 YAML 文件，由生成链消费产出 DDL CHECK、Go 常量、前端枚举、限流配置、SLO 看板配置、渲染 md。
 2. **渲染层迁移纪律（防双源）**：YAML 为唯一源；渲染 md 一律为「渲染层」（自动生成、禁止手改），落点 `docs/generated/`。CI 校验 YAML → 渲染 md 的零差异。
-3. **消费方登记**：每个 YAML 的消费方（生成器目标或门禁脚本）登记于本 README 文件清单。`contracts/registries/` 下全部 YAML 均已有门禁消费方（`python3 scripts/check-registry-sync.py --strict` 零缺口）；无渲染层的注册表由专用门禁消费（如 `known-red.yaml` → `verify-docs.sh::run_gate`、`short-lived-state.yaml` → `check-short-lived-state.py`）。
+3. **消费方登记**：每个 YAML 必须具备并登记生成器目标或门禁脚本消费方。`python3 scripts/check-registry-sync.py --strict` 只覆盖其 `REGISTRIES` 清单，不以目录扫描替代消费证明；无渲染层的注册表由专用门禁消费（如 `known-red.yaml` → `verify-docs.sh::run_gate`、`short-lived-state.yaml` → `check-short-lived-state.py`）。`notification-events.yaml` 接入独立门禁前，不得宣称 strict 覆盖。
 4. **不入册项不变**：API 端点清单的唯一事实源仍是生成器与代码（见上文「不入本目录的注册表」）。
 
 ## 引用规则

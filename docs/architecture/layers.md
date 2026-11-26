@@ -400,7 +400,7 @@ Select 组件分层模式：
 | --------- | --------------------------------------- | ------------------------------------------------------------------------------------ |
 | TLS 传输加密  | 生产强制 TLS，禁止明文降级                         | `internal/bootstrap/server.go`、`run.go`                                              |
 | 行级安全（RLS） | 多租户表声明 `rls: true` + 租户谓词，PG 侧 FORCE 生效 | `contracts/schema/*.yaml` 的 `rls` / `rls_predicate` 声明                               |
-| 安全审计      | 写路径同事务写审计记录 + 哈希链                       | `internal/platform/auditoutbox/`、`internal/app/records/`                             |
+| 安全审计      | 写路径同事务写审计记录 + 哈希链                       | `internal/platform/outbox/providers/audit/`、`internal/app/records/`               |
 | 访问控制      | RBAC + ReBAC + 字段级过滤，异常 fail-close      | `internal/infra/casbin`、`internal/domain/rebac`、`internal/transport/http/middleware` |
 | 输入校验      | WAF + CSRF + 限流 + 动态列名白名单               | `middleware/{waf,cors,service_ip_limit}.go`                                          |
 | 令牌绑定      | DPoP（jti 重放检测）+ mTLS，双方言语义一致            | `internal/infra/{postgres,mysql}/dpop/`                                              |

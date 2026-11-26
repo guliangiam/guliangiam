@@ -146,7 +146,7 @@ go run . -migrate -seed  # 启动前应用结构迁移并导入种子（-seed �
 
 **发布顺序**：变更评审（CI 结构门禁，ADR-022 决策 4）→ 回滚演练（存在 V{N}+ 增量时执行升级 → 回滚 → 再升级；V1 全量基线以备份恢复验证替代）→ 发布前逻辑备份（`pg_dump -Fc`）→ 执行迁移 Job → **已有库升级前置：平台管理员 scope 回填（见下）** → 迁移成功后再发布应用。
 
-**MySQL 镜像验证（OPEN-API-37，非运行期支持声明）**：先在隔离 MySQL 8.4+ 上用 `ALLOW_MYSQL_SCHEMA_RESET=1 MYSQL_SOCKET/... bash scripts/dev/replay_mysql_schema.sh` 重放生成 DDL（脚本会校验表数与 `db/mysql/V1` 声明一致），再设置 MYSQL_DSN 执行 scripts/dev/verify_mysql_runtime.sh，复核身份/组织/Casbin 策略存储仓储与 DDL 同构；该脚本通过后，DB_DRIVER=mysql 可从组合根启动并处理首个请求（MySQL 授权审计哈希链已镜像、分区探测仅 PG 启用）；AI Gateway 请求级 E2E 已拆分为 OPEN-API-73；SSF 投递已接入 MySQL 并有真实库端到端用例。OPEN-API-73 关闭前仍不得宣称完整 MySQL 请求级支持。
+**MySQL 镜像验证与运行期边界（ADR-023）**：先在隔离 MySQL 8.4+ 上用 `ALLOW_MYSQL_SCHEMA_RESET=1 MYSQL_SOCKET/... bash scripts/dev/replay_mysql_schema.sh` 重放生成 DDL（脚本会校验表数与 `db/mysql/V1` 声明一致），再设置 MYSQL_DSN 执行 `scripts/dev/verify_mysql_runtime.sh`，复核身份/组织/Casbin 策略存储仓储与 DDL 同构。`DB_DRIVER=mysql` 可从组合根启动并处理请求，但不构成 PostgreSQL 能力等价承诺；运行期证据与能力差异以 ADR-023、ADR-031 和 `contracts/registries/open-items.yaml` 为准。MySQL 的 `authorization_audit` 链不属于 `records` 合规审计哈希链；分区探测仅在 PostgreSQL 池存在时启用。
 
 **已有库升级前置（平台管理员 scope bootstrap）**：已有库的数据链 V1 已记入迁移账本，`migrate -seed` 不会重放种子，`platform_admin_scopes` 的种子行可能仍是 `is_bootstrap=false`。发布应用前执行一次性幂等回填（仅命中 built-in 组织 `admin` 的 all-scope 一行）：
 

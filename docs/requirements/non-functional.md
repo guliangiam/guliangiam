@@ -124,9 +124,9 @@
 | 架构可扩展 | Clean Architecture 分层，领域层不依赖基础设施；新增域无侵入（依赖注入 + 接口反转） |
 | Provider 可扩展 | Factory 模式，新增 Provider 只需实现 `ProviderFactory` + `StorageFactory` 接口，无需修改核心代码 |
 | 权限可扩展 | 多 Enforcer 架构，支持自定义 Casbin 模型（`r = sub, dom, obj, act`），热刷新 < 500ms |
-| 数据库可扩展 | PostgreSQL 是唯一运行期数据库（ADR-023）；MySQL 镜像仅用于 DDL 与仓储兼容性验证，运行期缺口由 `OPEN-API-37` 跟踪；大表按时间分区（ADR-011，月分区 + 自动过期） |
+| 数据库可扩展 | PostgreSQL 为产品数据库基线（ADR-023）；MySQL 仅作为 infra 镜像方言，能力差异与运行期边界以 ADR-023 和 `contracts/registries/open-items.yaml` 为准；大表按时间分区（ADR-011，月分区 + 自动过期） |
 | 监控可扩展 | OpenTelemetry + Prometheus，支持自定义指标注册；自定义指标须自带标签集约束（≤ 10 维） |
-| 前端可扩展 | API v1 限界上下文模块，懒加载路由（首屏 JS ≤ 200KB gzip） |
+| 前端可扩展 | API v1 限界上下文模块，懒加载路由；首屏请求字节与 ratchet 预算以 `scripts/check-bundle-budget.py` 门禁输出为准（统计口径与复现命令见 `docs/design/frontend/testing.md`「首屏字节预算」） |
 | 代码规范 | Go lint + errcheck + gosec 全门禁；函数圈复杂度 ≤ 15；包依赖 ≤ 4 层 |
 | 可观测性 | 每请求 trace_id 全链路贯通；业务错误码唯一来源 contracts/registries/errors.yaml，禁止硬编码 |
 | DB-REQ-005 | 多数据库支持：主键统一 UUIDv7，由应用层生成，数据库不设库函数默认值；仓储 SQL 按方言隔离 |
