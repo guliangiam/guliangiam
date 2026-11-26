@@ -47,7 +47,7 @@ func (r *recordingInvalidator) Invalidate(userID string) { r.ids = append(r.ids,
 
 func TestSetActiveDeactivateRevokesSessionsAndInvalidatesCache(t *testing.T) {
 	ctrl := gomock.NewController(t)
-	mockUow := appuowmock.NewMockUnitOfWork(ctrl)
+	mockUow := appuowmock.NewAuditUnitOfWork(ctrl)
 	adminRepo := &stubPlatformAdminRepo{admin: &platformadmins.PlatformAdmin{ID: "pa-1", UserID: "user-1", IsActive: true}}
 	sessionRepo := sessionsmock.NewMockRepository(ctrl)
 	invalidator := &recordingInvalidator{}
@@ -72,7 +72,7 @@ func TestSetActiveDeactivateRevokesSessionsAndInvalidatesCache(t *testing.T) {
 // 与 SetActive(false) 一致，避免被删管理员的既有会话继续以 platform_admin 通过 Gate。
 func TestDeleteRevokesSessionsAndInvalidatesCache(t *testing.T) {
 	ctrl := gomock.NewController(t)
-	mockUow := appuowmock.NewMockUnitOfWork(ctrl)
+	mockUow := appuowmock.NewAuditUnitOfWork(ctrl)
 	adminRepo := &stubPlatformAdminRepo{admin: &platformadmins.PlatformAdmin{ID: "pa-1", UserID: "user-1", IsActive: true}}
 	sessionRepo := sessionsmock.NewMockRepository(ctrl)
 	invalidator := &recordingInvalidator{}

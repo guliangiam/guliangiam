@@ -38,7 +38,7 @@ func TestUnifiedPatch_IdentityIDVPasswordPersists(t *testing.T) {
 			},
 		},
 	}
-	svc := Service{Clock: fakeClock{fixedTime: now}, UOW: testUnitOfWork{providerRepo: repo}}
+	svc := Service{Clock: fakeClock{fixedTime: now}, UOW: &testUnitOfWork{providerRepo: repo}}
 
 	secret := "real-access-key-secret"
 	admin := "ak-id"

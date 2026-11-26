@@ -126,7 +126,7 @@ func (r dtoScopeRepoStub) HasActiveScopeForTenant(context.Context, string, strin
 
 func TestDTOAdapter_ReadPathsProjectEntities(t *testing.T) {
 	ctrl := gomock.NewController(t)
-	mockUow := appuowmock.NewMockUnitOfWork(ctrl)
+	mockUow := appuowmock.NewAuditUnitOfWork(ctrl)
 	now := time.Now().UTC()
 	admin := &platformadmins.PlatformAdmin{ID: "pa-1", UserID: "user-1", IsActive: true, CreatedAt: now, UpdatedAt: now}
 	scope := &platformadmins.PlatformAdminScope{ID: "scope-1", PlatformAdminID: "pa-1", ScopeType: platformadmins.ScopeTypeAll, ExpiresAt: now.Add(time.Hour), CreatedAt: now}
@@ -162,7 +162,7 @@ func TestDTOAdapter_ReadPathsProjectEntities(t *testing.T) {
 
 func TestDTOAdapter_PropagatesErrors(t *testing.T) {
 	ctrl := gomock.NewController(t)
-	mockUow := appuowmock.NewMockUnitOfWork(ctrl)
+	mockUow := appuowmock.NewAuditUnitOfWork(ctrl)
 	notFound := platformerrors.NewNotFound("platform admin not found")
 	mockUow.EXPECT().PlatformAdmins().Return(dtoAdminRepoStub{err: notFound}).AnyTimes()
 	mockUow.EXPECT().PlatformAdminScopes().Return(dtoScopeRepoStub{err: notFound}).AnyTimes()

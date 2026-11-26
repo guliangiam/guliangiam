@@ -3,6 +3,7 @@ package agents
 import (
 	"context"
 	"errors"
+	"github.com/guliangiam/guliangiam/internal/platform/clock"
 	"testing"
 
 	appuow "github.com/guliangiam/guliangiam/internal/app/uow"
@@ -41,9 +42,9 @@ func TestAgentByID_RequiresOrganization(t *testing.T) {
 // the repository: it comes from the handler-resolved scope, not from the id.
 func TestGetAgent_PassesTrustedOrganization(t *testing.T) {
 	ctrl := gomock.NewController(t)
-	uow := appuowmock.NewMockUnitOfWork(ctrl)
+	uow := appuowmock.NewAuditUnitOfWork(ctrl)
 	repo := agentsmock.NewMockRepository(ctrl)
-	svc := Service{UOW: uow}
+	svc := Service{Clock: clock.SystemClock{}, UOW: uow}
 
 	uow.EXPECT().Agents().Return(repo)
 	repo.EXPECT().GetByID(gomock.Any(), "agent-1", "org-1").
@@ -57,9 +58,9 @@ func TestGetAgent_PassesTrustedOrganization(t *testing.T) {
 // before mutation: a NotFound read leaves Update uncalled and writes no audit.
 func TestPatchAgent_ForeignTenantStopsBeforeUpdate(t *testing.T) {
 	ctrl := gomock.NewController(t)
-	uow := appuowmock.NewMockUnitOfWork(ctrl)
+	uow := appuowmock.NewAuditUnitOfWork(ctrl)
 	repo := agentsmock.NewMockRepository(ctrl)
-	svc := Service{UOW: uow}
+	svc := Service{Clock: clock.SystemClock{}, UOW: uow}
 
 	uow.EXPECT().Agents().Return(repo).AnyTimes()
 	uow.EXPECT().WithinTransaction(gomock.Any(), gomock.Any()).DoAndReturn(
@@ -80,9 +81,9 @@ func TestPatchAgent_ForeignTenantStopsBeforeUpdate(t *testing.T) {
 // rejected before Delete and the audit row carries the entity organization.
 func TestDeleteAgent_ForeignTenantStopsBeforeDelete(t *testing.T) {
 	ctrl := gomock.NewController(t)
-	uow := appuowmock.NewMockUnitOfWork(ctrl)
+	uow := appuowmock.NewAuditUnitOfWork(ctrl)
 	repo := agentsmock.NewMockRepository(ctrl)
-	svc := Service{UOW: uow}
+	svc := Service{Clock: clock.SystemClock{}, UOW: uow}
 
 	uow.EXPECT().Agents().Return(repo).AnyTimes()
 	uow.EXPECT().WithinTransaction(gomock.Any(), gomock.Any()).DoAndReturn(
@@ -103,9 +104,9 @@ func TestDeleteAgent_ForeignTenantStopsBeforeDelete(t *testing.T) {
 // and the audit row is written for the entity's own organization.
 func TestDeleteAgent_PassesEntityOrganizationToDelete(t *testing.T) {
 	ctrl := gomock.NewController(t)
-	uow := appuowmock.NewMockUnitOfWork(ctrl)
+	uow := appuowmock.NewAuditUnitOfWork(ctrl)
 	repo := agentsmock.NewMockRepository(ctrl)
-	svc := Service{UOW: uow}
+	svc := Service{Clock: clock.SystemClock{}, UOW: uow}
 
 	uow.EXPECT().Agents().Return(repo).AnyTimes()
 	uow.EXPECT().WithinTransaction(gomock.Any(), gomock.Any()).DoAndReturn(

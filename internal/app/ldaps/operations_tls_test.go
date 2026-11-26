@@ -23,7 +23,7 @@ func TestService_TestConnection_EnableSslOverridesPlaintextPort(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	mockUOW := appuowmock.NewMockUnitOfWork(ctrl)
+	mockUOW := appuowmock.NewAuditUnitOfWork(ctrl)
 	ldapRepo := ldapsmock.NewMockRepository(ctrl)
 	mockClient := ldapsmock.NewMockLDAPTestClient(ctrl)
 
@@ -58,7 +58,7 @@ func TestService_PreviewUsers_EnableSslReachesSyncer(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	mockUOW := appuowmock.NewMockUnitOfWork(ctrl)
+	mockUOW := appuowmock.NewAuditUnitOfWork(ctrl)
 	ldapRepo := ldapsmock.NewMockRepository(ctrl)
 	mockSyncer := ldapsmock.NewMockLDAPSyncer(ctrl)
 

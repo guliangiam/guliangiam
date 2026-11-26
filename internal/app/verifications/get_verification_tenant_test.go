@@ -3,6 +3,7 @@ package verifications
 import (
 	"context"
 	"errors"
+	"github.com/guliangiam/guliangiam/internal/platform/clock"
 	"testing"
 
 	appuowmock "github.com/guliangiam/guliangiam/internal/app/uow/mock"
@@ -37,9 +38,9 @@ func TestGetVerification_RequiresOrganization(t *testing.T) {
 // TestGetVerification_PassesTrustedOrganization pins the scoped repository call.
 func TestGetVerification_PassesTrustedOrganization(t *testing.T) {
 	ctrl := gomock.NewController(t)
-	uow := appuowmock.NewMockAuthUoW(ctrl)
+	uow := appuowmock.NewAuditAuthUnitOfWork(ctrl)
 	repo := domainmock.NewMockRepository(ctrl)
-	svc := Service{UOW: uow}
+	svc := Service{Clock: clock.SystemClock{}, UOW: uow}
 
 	uow.EXPECT().Verifications().Return(repo)
 	repo.EXPECT().GetByIDForOrganization(gomock.Any(), "ver-1", "org-1").
@@ -54,9 +55,9 @@ func TestGetVerification_PassesTrustedOrganization(t *testing.T) {
 // as not found and never falls back to the system-scoped GetByID.
 func TestGetVerification_ForeignTenantIsNotFound(t *testing.T) {
 	ctrl := gomock.NewController(t)
-	uow := appuowmock.NewMockAuthUoW(ctrl)
+	uow := appuowmock.NewAuditAuthUnitOfWork(ctrl)
 	repo := domainmock.NewMockRepository(ctrl)
-	svc := Service{UOW: uow}
+	svc := Service{Clock: clock.SystemClock{}, UOW: uow}
 
 	uow.EXPECT().Verifications().Return(repo)
 	repo.EXPECT().GetByIDForOrganization(gomock.Any(), "ver-1", "org-1").

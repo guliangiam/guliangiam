@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	audituow "github.com/guliangiam/guliangiam/internal/app/uow/mock"
 	"strings"
 	"testing"
 	"time"
@@ -47,15 +48,15 @@ func (r *redlineOutbox) Enqueue(_ context.Context, event *domainoutbox.OutboxEve
 
 // redlineTx 是事务内可见的 UnitOfWork 视图，持有本事务自己的审计/Outbox 缓冲。
 type redlineTx struct {
-	appuow.UnitOfWork
+	audituow.AuditUOW
 	apps    domain.Repository
 	records *redlineRecords
 	outbox  *redlineOutbox
 }
 
 func (u *redlineTx) Applications() domain.Repository   { return u.apps }
-func (u *redlineTx) Records() recordsdomain.Repository { return u.records }
-func (u *redlineTx) Outbox() domainoutbox.Repository   { return u.outbox }
+func (u *redlineTx) Records() recordsdomain.Repository { return u.RecordsOrNoop(u.records) }
+func (u *redlineTx) Outbox() domainoutbox.Repository   { return u.OutboxOrNoop(u.outbox) }
 
 // redlineUoW 是可回滚的事务宿主。
 type redlineUoW struct {

@@ -93,7 +93,7 @@ func TestCreateAdapter_Success(t *testing.T) {
 	defer ctrl.Finish()
 
 	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
-	uow := uowmock.NewMockUnitOfWork(ctrl)
+	uow := uowmock.NewAuditUnitOfWork(ctrl)
 	repo := adaptersmock.NewMockRepository(ctrl)
 
 	uow.EXPECT().Adapters().Return(repo).AnyTimes()
@@ -126,7 +126,7 @@ func TestListAdapters_Empty(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	uow := uowmock.NewMockUnitOfWork(ctrl)
+	uow := uowmock.NewAuditUnitOfWork(ctrl)
 	repo := adaptersmock.NewMockRepository(ctrl)
 	uow.EXPECT().Adapters().Return(repo).AnyTimes()
 	repo.EXPECT().List(gomock.Any(), gomock.Any()).Return([]*adapterdomain.Adapter{}, int64(0), nil)
@@ -149,7 +149,7 @@ func TestListAdapters_WithData(t *testing.T) {
 	defer ctrl.Finish()
 
 	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
-	uow := uowmock.NewMockUnitOfWork(ctrl)
+	uow := uowmock.NewAuditUnitOfWork(ctrl)
 	repo := adaptersmock.NewMockRepository(ctrl)
 	uow.EXPECT().Adapters().Return(repo).AnyTimes()
 	repo.EXPECT().List(gomock.Any(), gomock.Any()).Return(
@@ -178,7 +178,7 @@ func TestGetAdapter_NotFound(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	uow := uowmock.NewMockUnitOfWork(ctrl)
+	uow := uowmock.NewAuditUnitOfWork(ctrl)
 	repo := adaptersmock.NewMockRepository(ctrl)
 	uow.EXPECT().Adapters().Return(repo).AnyTimes()
 	repo.EXPECT().GetByID(gomock.Any(), "nonexistent", "org-1").Return(nil, apperrors.NewNotFound("adapter not found"))
@@ -199,7 +199,7 @@ func TestGetAdapter_Success(t *testing.T) {
 	defer ctrl.Finish()
 
 	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
-	uow := uowmock.NewMockUnitOfWork(ctrl)
+	uow := uowmock.NewAuditUnitOfWork(ctrl)
 	repo := adaptersmock.NewMockRepository(ctrl)
 	uow.EXPECT().Adapters().Return(repo).AnyTimes()
 	repo.EXPECT().GetByID(gomock.Any(), "a1", "org-1").Return(&adapterdomain.Adapter{
@@ -226,7 +226,7 @@ func TestPatchAdapter_RevisionMismatch(t *testing.T) {
 	defer ctrl.Finish()
 
 	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
-	uow := uowmock.NewMockUnitOfWork(ctrl)
+	uow := uowmock.NewAuditUnitOfWork(ctrl)
 	repo := adaptersmock.NewMockRepository(ctrl)
 	uow.EXPECT().Adapters().Return(repo).AnyTimes()
 	uow.EXPECT().WithinTransaction(gomock.Any(), gomock.Any()).DoAndReturn(
@@ -254,7 +254,7 @@ func TestPatchAdapter_Success(t *testing.T) {
 	defer ctrl.Finish()
 
 	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
-	uow := uowmock.NewMockUnitOfWork(ctrl)
+	uow := uowmock.NewAuditUnitOfWork(ctrl)
 	repo := adaptersmock.NewMockRepository(ctrl)
 	uow.EXPECT().Adapters().Return(repo).AnyTimes()
 	uow.EXPECT().WithinTransaction(gomock.Any(), gomock.Any()).DoAndReturn(
@@ -286,7 +286,7 @@ func TestDeleteAdapter(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	uow := uowmock.NewMockUnitOfWork(ctrl)
+	uow := uowmock.NewAuditUnitOfWork(ctrl)
 	repo := adaptersmock.NewMockRepository(ctrl)
 	uow.EXPECT().Adapters().Return(repo).AnyTimes()
 	uow.EXPECT().WithinTransaction(gomock.Any(), gomock.Any()).DoAndReturn(

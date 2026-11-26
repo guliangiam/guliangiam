@@ -14,7 +14,7 @@ import (
 	"go.uber.org/mock/gomock"
 )
 
-func expectCaptchaUOWTransaction(uow *appuowmock.MockUnitOfWork) {
+func expectCaptchaUOWTransaction(uow *appuowmock.AuditUnitOfWork) {
 	uow.EXPECT().WithinTransaction(gomock.Any(), gomock.Any()).DoAndReturn(
 		func(ctx context.Context, fn func(context.Context, appuow.UnitOfWork) error) error {
 			return fn(ctx, uow)
@@ -26,7 +26,7 @@ func expectCaptchaUOWTransaction(uow *appuowmock.MockUnitOfWork) {
 // for non-HTTP callers that bypass the transport guard.
 func TestCaptchaProviderByID_EmptyOrganizationRejected(t *testing.T) {
 	ctrl := gomock.NewController(t)
-	uow := appuowmock.NewMockUnitOfWork(ctrl)
+	uow := appuowmock.NewAuditUnitOfWork(ctrl)
 	repo := domainmock.NewMockRepository(ctrl)
 	uow.EXPECT().CaptchaProviders().Return(repo).AnyTimes()
 	svc := NewService(fakeClock{}, fakeUUIDGenerator{}, uow)
@@ -49,7 +49,7 @@ func TestCaptchaProviderByID_EmptyOrganizationRejected(t *testing.T) {
 // handed to the repository.
 func TestGetCaptchaProvider_UsesTrustedOrganization(t *testing.T) {
 	ctrl := gomock.NewController(t)
-	uow := appuowmock.NewMockUnitOfWork(ctrl)
+	uow := appuowmock.NewAuditUnitOfWork(ctrl)
 	repo := domainmock.NewMockRepository(ctrl)
 	uow.EXPECT().CaptchaProviders().Return(repo)
 	repo.EXPECT().GetByID(gomock.Any(), "provider-1", "org-trusted").
@@ -65,7 +65,7 @@ func TestGetCaptchaProvider_UsesTrustedOrganization(t *testing.T) {
 // at the scoped read: no delete, no audit, no distinguishable error.
 func TestDeleteCaptchaProvider_ForeignTenantNotFound(t *testing.T) {
 	ctrl := gomock.NewController(t)
-	uow := appuowmock.NewMockUnitOfWork(ctrl)
+	uow := appuowmock.NewAuditUnitOfWork(ctrl)
 	repo := domainmock.NewMockRepository(ctrl)
 	uow.EXPECT().CaptchaProviders().Return(repo).AnyTimes()
 	expectCaptchaUOWTransaction(uow)
@@ -84,7 +84,7 @@ func TestDeleteCaptchaProvider_ForeignTenantNotFound(t *testing.T) {
 // reads the scoped entity first and then deletes with the same tenant.
 func TestDeleteCaptchaProvider_OwnTenantDeleteScoped(t *testing.T) {
 	ctrl := gomock.NewController(t)
-	uow := appuowmock.NewMockUnitOfWork(ctrl)
+	uow := appuowmock.NewAuditUnitOfWork(ctrl)
 	repo := domainmock.NewMockRepository(ctrl)
 	uow.EXPECT().CaptchaProviders().Return(repo).AnyTimes()
 	expectCaptchaUOWTransaction(uow)

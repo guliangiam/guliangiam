@@ -3,6 +3,7 @@ package iga_test
 import (
 	"context"
 	"errors"
+	audituow "github.com/guliangiam/guliangiam/internal/app/uow/mock"
 	"testing"
 	"time"
 
@@ -227,7 +228,7 @@ func (r *workflowOutbox) Enqueue(_ context.Context, event *domainoutbox.OutboxEv
 }
 
 type workflowUOW struct {
-	appuow.UnitOfWork
+	audituow.AuditUOW
 	iga               *workflowRepo
 	sessions          *workflowSessions
 	records           *workflowRecords
@@ -237,8 +238,8 @@ type workflowUOW struct {
 
 func (u *workflowUOW) IGA() domainiga.Repository           { return u.iga }
 func (u *workflowUOW) Sessions() domainsessions.Repository { return u.sessions }
-func (u *workflowUOW) Records() domainrecords.Repository   { return u.records }
-func (u *workflowUOW) Outbox() domainoutbox.Repository     { return u.outbox }
+func (u *workflowUOW) Records() domainrecords.Repository   { return u.RecordsOrNoop(u.records) }
+func (u *workflowUOW) Outbox() domainoutbox.Repository     { return u.OutboxOrNoop(u.outbox) }
 func (u *workflowUOW) WithinTransaction(ctx context.Context, fn func(context.Context, appuow.UnitOfWork) error) error {
 	u.transactionScopes = append(u.transactionScopes, tenantctx.TenantScopeFromContext(ctx))
 	return fn(context.WithValue(ctx, workflowTransactionContextKey{}, true), u)

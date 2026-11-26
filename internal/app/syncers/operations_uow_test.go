@@ -72,7 +72,7 @@ func TestService_TestConnection_WithFactory(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	mockUOW := appuowmock.NewMockUnitOfWork(ctrl)
+	mockUOW := appuowmock.NewAuditUnitOfWork(ctrl)
 	syncerRepo := syncersmock.NewMockRepository(ctrl)
 
 	svc := Service{
@@ -95,7 +95,7 @@ func TestService_TestConnection_FactoryError(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	mockUOW := appuowmock.NewMockUnitOfWork(ctrl)
+	mockUOW := appuowmock.NewAuditUnitOfWork(ctrl)
 	syncerRepo := syncersmock.NewMockRepository(ctrl)
 
 	svc := Service{
@@ -118,7 +118,7 @@ func TestService_RunSyncer_AlreadyRunning(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	mockUOW := appuowmock.NewMockUnitOfWork(ctrl)
+	mockUOW := appuowmock.NewAuditUnitOfWork(ctrl)
 	syncerRepo := syncersmock.NewMockRepository(ctrl)
 
 	svc := Service{
@@ -142,7 +142,7 @@ func TestService_RunSyncer_DisabledSyncer(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	mockUOW := appuowmock.NewMockUnitOfWork(ctrl)
+	mockUOW := appuowmock.NewAuditUnitOfWork(ctrl)
 	syncerRepo := syncersmock.NewMockRepository(ctrl)
 
 	svc := Service{
@@ -166,7 +166,7 @@ func TestService_RunSyncer_FactoryError(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	mockUOW := appuowmock.NewMockUnitOfWork(ctrl)
+	mockUOW := appuowmock.NewAuditUnitOfWork(ctrl)
 	syncerRepo := syncersmock.NewMockRepository(ctrl)
 
 	svc := Service{
@@ -189,7 +189,7 @@ func TestService_RunSyncer_SyncUsersError(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	mockUOW := appuowmock.NewMockUnitOfWork(ctrl)
+	mockUOW := appuowmock.NewAuditUnitOfWork(ctrl)
 	syncerRepo := syncersmock.NewMockRepository(ctrl)
 
 	engine := &mockSyncEngineUOW{userErr: assert.AnError}
@@ -213,7 +213,7 @@ func TestService_RunSyncer_GroupSyncError(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	mockUOW := appuowmock.NewMockUnitOfWork(ctrl)
+	mockUOW := appuowmock.NewAuditUnitOfWork(ctrl)
 	syncerRepo := syncersmock.NewMockRepository(ctrl)
 
 	engine := &mockSyncEngineUOW{
@@ -271,7 +271,7 @@ func TestUserWriteBack_CreatesUUIDIdentity(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	uowMock := appuowmock.NewMockUnitOfWork(ctrl)
+	uowMock := appuowmock.NewAuditUnitOfWork(ctrl)
 	usersRepo := usersmock.NewMockRepository(ctrl)
 	svc := Service{
 		Clock:   clock.SystemClock{},

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	audituow "github.com/guliangiam/guliangiam/internal/app/uow/mock"
 	"testing"
 	"time"
 
@@ -28,7 +29,7 @@ func (r *importFailCreateRepo) Create(context.Context, *domain.Application) erro
 // importTxUOW models commit/rollback: audit writes made inside the callback are
 // staged in per-transaction repos and only published when the callback succeeds.
 type importTxUOW struct {
-	appuow.UnitOfWork
+	audituow.AuditUOW
 	appRepo   domain.Repository
 	records   *auditWrapperRecords
 	outbox    *auditWrapperOutbox
@@ -37,8 +38,8 @@ type importTxUOW struct {
 }
 
 func (u *importTxUOW) Applications() domain.Repository   { return u.appRepo }
-func (u *importTxUOW) Records() domainrecords.Repository { return u.records }
-func (u *importTxUOW) Outbox() domainoutbox.Repository   { return u.outbox }
+func (u *importTxUOW) Records() domainrecords.Repository { return u.RecordsOrNoop(u.records) }
+func (u *importTxUOW) Outbox() domainoutbox.Repository   { return u.OutboxOrNoop(u.outbox) }
 
 func (u *importTxUOW) WithinTransaction(ctx context.Context, fn func(context.Context, appuow.UnitOfWork) error) error {
 	tx := &importTxUOW{

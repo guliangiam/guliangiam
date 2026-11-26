@@ -2,6 +2,8 @@ package sessions
 
 import (
 	"context"
+	audituow "github.com/guliangiam/guliangiam/internal/app/uow/mock"
+	"github.com/guliangiam/guliangiam/internal/platform/clock"
 	"testing"
 	"time"
 
@@ -186,6 +188,7 @@ func (r *svcMockOrgRepo) HasDeletedWithSlug(_ context.Context, _ string) (bool, 
 
 // svcTestUOW
 type svcTestUOW struct {
+	audituow.AuditUOW
 	sessionRepo *svcMockSessionRepo
 	orgRepo     *svcMockOrgRepo
 }
@@ -219,7 +222,7 @@ func (u svcTestUOW) PlatformAdminScopes() platformadmins.PlatformAdminScopeRepos
 func (u svcTestUOW) CrossTenantOps() crosstenantops.TicketRepository                  { return nil }
 func (u svcTestUOW) Pricings() pricingdomain.Repository                               { return nil }
 func (u svcTestUOW) Products() productdomain.Repository                               { return nil }
-func (u svcTestUOW) Records() recordsdomain.Repository                                { return nil }
+func (u *svcTestUOW) Records() recordsdomain.Repository                               { return u.RecordsOrNoop(nil) }
 func (u svcTestUOW) Resources() resourcedomain.Repository                             { return nil }
 func (u svcTestUOW) Roles() roledomain.Repository                                     { return nil }
 func (u svcTestUOW) Syncers() syncerdomain.Repository                                 { return nil }
@@ -262,9 +265,9 @@ func (u svcTestUOW) Actions() actionsdomain.Repository { return nil }
 
 func (u svcTestUOW) Metering() meteringdomain.Repository { return nil }
 
-func (u svcTestUOW) Outbox() domainoutbox.Repository { return nil }
+func (u *svcTestUOW) Outbox() domainoutbox.Repository { return u.OutboxOrNoop(nil) }
 
-func (u svcTestUOW) WithinTransaction(ctx context.Context, fn func(ctx context.Context, tx appuow.UnitOfWork) error) error {
+func (u *svcTestUOW) WithinTransaction(ctx context.Context, fn func(ctx context.Context, tx appuow.UnitOfWork) error) error {
 	return fn(ctx, u)
 }
 func (u svcTestUOW) IGA() igadomain.Repository { return nil }
@@ -279,7 +282,7 @@ func TestService_CleanupExpiredSessions_Success(t *testing.T) {
 	orgRepo := &svcMockOrgRepo{}
 	svc := Service{
 		Clock: svcFakeClock{fixedTime: now},
-		UOW:   svcTestUOW{sessionRepo: repo, orgRepo: orgRepo},
+		UOW:   &svcTestUOW{sessionRepo: repo, orgRepo: orgRepo},
 	}
 
 	deleted, err := svc.CleanupExpiredSessions(context.Background(), 7*24*time.Hour)
@@ -297,7 +300,7 @@ func TestService_CleanupExpiredSessions_NoExpired(t *testing.T) {
 	orgRepo := &svcMockOrgRepo{}
 	svc := Service{
 		Clock: svcFakeClock{fixedTime: now},
-		UOW:   svcTestUOW{sessionRepo: repo, orgRepo: orgRepo},
+		UOW:   &svcTestUOW{sessionRepo: repo, orgRepo: orgRepo},
 	}
 
 	deleted, err := svc.CleanupExpiredSessions(context.Background(), 7*24*time.Hour)
@@ -319,7 +322,7 @@ func TestService_CleanupExpiredSessions_RepositoryError(t *testing.T) {
 	orgRepo := &svcMockOrgRepo{}
 	svc := Service{
 		Clock: svcFakeClock{fixedTime: now},
-		UOW:   svcTestUOW{sessionRepo: repo, orgRepo: orgRepo},
+		UOW:   &svcTestUOW{sessionRepo: repo, orgRepo: orgRepo},
 	}
 
 	_, err := svc.CleanupExpiredSessions(context.Background(), 7*24*time.Hour)
@@ -340,7 +343,7 @@ func TestService_CleanupExpiredSessions_ZeroRetention(t *testing.T) {
 	orgRepo := &svcMockOrgRepo{}
 	svc := Service{
 		Clock: svcFakeClock{fixedTime: now},
-		UOW:   svcTestUOW{sessionRepo: repo, orgRepo: orgRepo},
+		UOW:   &svcTestUOW{sessionRepo: repo, orgRepo: orgRepo},
 	}
 
 	deleted, err := svc.CleanupExpiredSessions(context.Background(), 0)
@@ -365,7 +368,7 @@ func TestService_ListSessions_Success(t *testing.T) {
 		},
 	}
 	orgRepo := &svcMockOrgRepo{}
-	svc := Service{UOW: svcTestUOW{sessionRepo: repo, orgRepo: orgRepo}}
+	svc := Service{Clock: clock.SystemClock{}, UOW: &svcTestUOW{sessionRepo: repo, orgRepo: orgRepo}}
 
 	items, total, err := svc.ListSessions(context.Background(), ListSessionsQuery{UserID: "user-1", Page: 1, PageSize: 50})
 	if err != nil {
@@ -387,7 +390,7 @@ func TestService_DeleteSession_Success(t *testing.T) {
 		},
 	}
 	orgRepo := &mockOrgRepo{}
-	svc := Service{Clock: fakeClock{fixedTime: now}, UOW: testUnitOfWork{sessionRepo: repo, orgRepo: orgRepo}}
+	svc := Service{Clock: fakeClock{fixedTime: now}, UOW: &testUnitOfWork{sessionRepo: repo, orgRepo: orgRepo}}
 
 	err := svc.DeleteSession(context.Background(), "sess-1")
 	if err != nil {
@@ -398,7 +401,7 @@ func TestService_DeleteSession_Success(t *testing.T) {
 func TestService_DeleteSession_NotFound(t *testing.T) {
 	repo := &mockSessionRepo{}
 	orgRepo := &mockOrgRepo{}
-	svc := Service{Clock: fakeClock{fixedTime: time.Now()}, UOW: testUnitOfWork{sessionRepo: repo, orgRepo: orgRepo}}
+	svc := Service{Clock: fakeClock{fixedTime: time.Now()}, UOW: &testUnitOfWork{sessionRepo: repo, orgRepo: orgRepo}}
 
 	err := svc.DeleteSession(context.Background(), "nonexistent")
 	if err == nil {

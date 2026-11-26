@@ -3,6 +3,8 @@ package providers
 import (
 	"context"
 	"errors"
+	audituow "github.com/guliangiam/guliangiam/internal/app/uow/mock"
+	"github.com/guliangiam/guliangiam/internal/platform/clock"
 	"testing"
 	"time"
 
@@ -242,6 +244,7 @@ func (r *mockProviderRepo) snapshot() func() {
 // ---------------------------------------------------------------------------
 
 type testUnitOfWork struct {
+	audituow.AuditUOW
 	providerRepo *mockProviderRepo
 	recordRepo   recordsdomain.Repository
 	outboxRepo   domainoutbox.Repository
@@ -276,31 +279,33 @@ func (u testUnitOfWork) PlatformAdminScopes() platformadmins.PlatformAdminScopeR
 func (u testUnitOfWork) CrossTenantOps() crosstenantops.TicketRepository                  { return nil }
 func (u testUnitOfWork) Pricings() pricingdomain.Repository                               { return nil }
 func (u testUnitOfWork) Products() productdomain.Repository                               { return nil }
-func (u testUnitOfWork) Records() recordsdomain.Repository                                { return u.recordRepo }
-func (u testUnitOfWork) Resources() resourcedomain.Repository                             { return nil }
-func (u testUnitOfWork) Roles() roledomain.Repository                                     { return nil }
-func (u testUnitOfWork) Syncers() syncerdomain.Repository                                 { return nil }
-func (u testUnitOfWork) Sessions() sessiondomain.Repository                               { return nil }
-func (u testUnitOfWork) Subscriptions() subscriptiondomain.Repository                     { return nil }
-func (u testUnitOfWork) Tickets() ticketdomain.Repository                                 { return nil }
-func (u testUnitOfWork) Tokens() tokendomain.Repository                                   { return nil }
-func (u testUnitOfWork) Webhooks() webhookdomain.Repository                               { return nil }
-func (u testUnitOfWork) Users() userdomain.Repository                                     { return nil }
-func (u testUnitOfWork) Coupons() coupondomain.Repository                                 { return nil }
-func (u testUnitOfWork) CouponUsages() coupondomain.CouponUsageRepository                 { return nil }
-func (u testUnitOfWork) Entries() entrydomain.Repository                                  { return nil }
-func (u testUnitOfWork) McpServers() mcpserverdomain.Repository                           { return nil }
-func (u testUnitOfWork) RadiusAccountings() radiusaccountingdomain.Repository             { return nil }
-func (u testUnitOfWork) Verifications() verificationsdomain.Repository                    { return nil }
-func (u testUnitOfWork) WebAuthnCredentials() webauthndomain.Repository                   { return nil }
-func (u testUnitOfWork) FaceIdProviders() faceidproviderdomain.Repository                 { return nil }
-func (u testUnitOfWork) RadiusConfigs() radiusconfigdomain.Repository                     { return nil }
-func (u testUnitOfWork) Rules() ruledomain.Repository                                     { return nil }
-func (u testUnitOfWork) Transactions() transactiondomain.Repository                       { return nil }
-func (u testUnitOfWork) WebhookEvents() webhookeventdomain.Repository                     { return nil }
-func (u testUnitOfWork) Keys() keysdomain.Repository                                      { return nil }
-func (u testUnitOfWork) QRCodeSessions() qrcodesessions.Repository                        { return nil }
-func (u testUnitOfWork) DeviceAuthCodes() deviceauthcodes.Repository                      { return nil }
+func (u *testUnitOfWork) Records() recordsdomain.Repository {
+	return u.RecordsOrNoop(u.recordRepo)
+}
+func (u testUnitOfWork) Resources() resourcedomain.Repository                 { return nil }
+func (u testUnitOfWork) Roles() roledomain.Repository                         { return nil }
+func (u testUnitOfWork) Syncers() syncerdomain.Repository                     { return nil }
+func (u testUnitOfWork) Sessions() sessiondomain.Repository                   { return nil }
+func (u testUnitOfWork) Subscriptions() subscriptiondomain.Repository         { return nil }
+func (u testUnitOfWork) Tickets() ticketdomain.Repository                     { return nil }
+func (u testUnitOfWork) Tokens() tokendomain.Repository                       { return nil }
+func (u testUnitOfWork) Webhooks() webhookdomain.Repository                   { return nil }
+func (u testUnitOfWork) Users() userdomain.Repository                         { return nil }
+func (u testUnitOfWork) Coupons() coupondomain.Repository                     { return nil }
+func (u testUnitOfWork) CouponUsages() coupondomain.CouponUsageRepository     { return nil }
+func (u testUnitOfWork) Entries() entrydomain.Repository                      { return nil }
+func (u testUnitOfWork) McpServers() mcpserverdomain.Repository               { return nil }
+func (u testUnitOfWork) RadiusAccountings() radiusaccountingdomain.Repository { return nil }
+func (u testUnitOfWork) Verifications() verificationsdomain.Repository        { return nil }
+func (u testUnitOfWork) WebAuthnCredentials() webauthndomain.Repository       { return nil }
+func (u testUnitOfWork) FaceIdProviders() faceidproviderdomain.Repository     { return nil }
+func (u testUnitOfWork) RadiusConfigs() radiusconfigdomain.Repository         { return nil }
+func (u testUnitOfWork) Rules() ruledomain.Repository                         { return nil }
+func (u testUnitOfWork) Transactions() transactiondomain.Repository           { return nil }
+func (u testUnitOfWork) WebhookEvents() webhookeventdomain.Repository         { return nil }
+func (u testUnitOfWork) Keys() keysdomain.Repository                          { return nil }
+func (u testUnitOfWork) QRCodeSessions() qrcodesessions.Repository            { return nil }
+func (u testUnitOfWork) DeviceAuthCodes() deviceauthcodes.Repository          { return nil }
 
 func (u testUnitOfWork) Web3Identities() web3identity.Repository     { return nil }
 func (u testUnitOfWork) FaceIDSessions() faceidsessions.Repository   { return nil }
@@ -319,7 +324,7 @@ func (u testUnitOfWork) Actions() actionsdomain.Repository { return nil }
 
 func (u testUnitOfWork) Metering() meteringdomain.Repository { return nil }
 
-func (u testUnitOfWork) Outbox() domainoutbox.Repository { return u.outboxRepo }
+func (u *testUnitOfWork) Outbox() domainoutbox.Repository { return u.OutboxOrNoop(u.outboxRepo) }
 
 func (u testUnitOfWork) WithinTransaction(ctx context.Context, fn func(ctx context.Context, tx appuow.UnitOfWork) error) error {
 	restores := make([]func(), 0, 3)
@@ -332,7 +337,7 @@ func (u testUnitOfWork) WithinTransaction(ctx context.Context, fn func(ctx conte
 	if repo, ok := u.outboxRepo.(interface{ snapshot() func() }); ok {
 		restores = append(restores, repo.snapshot())
 	}
-	err := fn(ctx, u)
+	err := fn(ctx, &u)
 	if err != nil {
 		for i := len(restores) - 1; i >= 0; i-- {
 			restores[i]()
@@ -350,7 +355,7 @@ func TestService_NewProvider(t *testing.T) {
 	clock := fakeClock{fixedTime: time.Now()}
 	uuid := fakeUUIDGenerator{fixedID: "019test-provider-id"}
 
-	svc := Service{Clock: clock, UUID: uuid, UOW: testUnitOfWork{}}
+	svc := Service{Clock: clock, UUID: uuid, UOW: &testUnitOfWork{}}
 
 	provider, err := svc.NewProvider(CreateProviderCommand{
 		OrganizationID: "org-1",
@@ -468,7 +473,7 @@ func TestService_CreateProvider_Validation(t *testing.T) {
 			svc := Service{
 				Clock: fakeClock{fixedTime: time.Now()},
 				UUID:  fakeUUIDGenerator{fixedID: "019test-id"},
-				UOW:   testUnitOfWork{providerRepo: repo},
+				UOW:   &testUnitOfWork{providerRepo: repo},
 			}
 			_, err := svc.CreateProvider(context.Background(), tt.command)
 			if (err != nil) != tt.wantErr {
@@ -480,7 +485,7 @@ func TestService_CreateProvider_Validation(t *testing.T) {
 
 func TestService_CreateProvider_Success(t *testing.T) {
 	repo := &mockProviderRepo{}
-	uow := testUnitOfWork{providerRepo: repo}
+	uow := &testUnitOfWork{providerRepo: repo}
 	svc := Service{
 		Clock: fakeClock{fixedTime: time.Now()},
 		UUID:  fakeUUIDGenerator{fixedID: "019test-provider-id"},
@@ -511,7 +516,7 @@ func TestService_CreateProvider_Success(t *testing.T) {
 }
 
 func TestService_UpdateProviderConfig_Validation(t *testing.T) {
-	svc := Service{Clock: fakeClock{}, UUID: fakeUUIDGenerator{}, UOW: testUnitOfWork{}}
+	svc := Service{Clock: fakeClock{}, UUID: fakeUUIDGenerator{}, UOW: &testUnitOfWork{}}
 
 	tests := []struct {
 		name    string
@@ -551,7 +556,7 @@ func TestService_UpdateProviderConfig_Validation(t *testing.T) {
 			repo := &mockProviderRepo{
 				providers: []*domain.Provider{{ID: "prov-1", OrganizationID: "org-1", Name: "test"}},
 			}
-			svc.UOW = testUnitOfWork{providerRepo: repo}
+			svc.UOW = &testUnitOfWork{providerRepo: repo}
 			err := svc.UpdateProviderConfig(context.Background(), tt.command)
 			if (err != nil) != tt.wantErr {
 				t.Errorf("UpdateProviderConfig() error = %v, wantErr %v", err, tt.wantErr)
@@ -565,7 +570,7 @@ func TestService_UpdateProviderConfig_ProviderNotFound(t *testing.T) {
 	svc := Service{
 		Clock: fakeClock{fixedTime: time.Now()},
 		UUID:  fakeUUIDGenerator{},
-		UOW:   testUnitOfWork{providerRepo: repo},
+		UOW:   &testUnitOfWork{providerRepo: repo},
 	}
 
 	err := svc.UpdateProviderConfig(context.Background(), UpdateProviderConfigCommand{
@@ -587,7 +592,7 @@ func TestService_DeleteProvider(t *testing.T) {
 	}
 	svc := Service{
 		Clock: fakeClock{fixedTime: time.Now()},
-		UOW:   testUnitOfWork{providerRepo: repo},
+		UOW:   &testUnitOfWork{providerRepo: repo},
 	}
 
 	err := svc.DeleteProvider(context.Background(), "prov-1", "org-1", "")
@@ -603,7 +608,7 @@ func TestService_DeleteProvider_NotFound(t *testing.T) {
 	repo := &mockProviderRepo{}
 	svc := Service{
 		Clock: fakeClock{fixedTime: time.Now()},
-		UOW:   testUnitOfWork{providerRepo: repo},
+		UOW:   &testUnitOfWork{providerRepo: repo},
 	}
 
 	err := svc.DeleteProvider(context.Background(), "nonexistent", "org-1", "")
@@ -619,7 +624,7 @@ func TestService_GetProvider(t *testing.T) {
 			{ID: "prov-1", OrganizationID: "org-1", Name: "github", DisplayName: "GitHub", CreatedAt: now, UpdatedAt: now},
 		},
 	}
-	svc := Service{UOW: testUnitOfWork{providerRepo: repo}}
+	svc := Service{Clock: clock.SystemClock{}, UOW: &testUnitOfWork{providerRepo: repo}}
 
 	detail, err := svc.GetProvider(context.Background(), "prov-1", "org-1")
 	if err != nil {
@@ -645,7 +650,7 @@ func requireProviderAppErrorCode(t *testing.T, err error, code apperrors.Code) {
 }
 
 func TestService_GetProvider_EmptyOrganizationRejected(t *testing.T) {
-	svc := Service{UOW: testUnitOfWork{}}
+	svc := Service{Clock: clock.SystemClock{}, UOW: &testUnitOfWork{}}
 
 	_, err := svc.GetProvider(context.Background(), "prov-1", "")
 	requireProviderAppErrorCode(t, err, apperrors.CodeInvalidArgument)
@@ -657,7 +662,7 @@ func TestService_GetProvider_ForeignOrganizationNotFound(t *testing.T) {
 			{ID: "prov-1", OrganizationID: "org-2", Name: "foreign"},
 		},
 	}
-	svc := Service{UOW: testUnitOfWork{providerRepo: repo}}
+	svc := Service{Clock: clock.SystemClock{}, UOW: &testUnitOfWork{providerRepo: repo}}
 
 	_, err := svc.GetProvider(context.Background(), "prov-1", "org-1")
 	requireProviderAppErrorCode(t, err, apperrors.CodeNotFound)
@@ -667,21 +672,21 @@ func TestService_GetProviderConfig_ForeignOrganizationNotFound(t *testing.T) {
 	repo := &mockProviderRepo{
 		providers: []*domain.Provider{{ID: "prov-1", OrganizationID: "org-2"}},
 	}
-	svc := Service{UOW: testUnitOfWork{providerRepo: repo}}
+	svc := Service{Clock: clock.SystemClock{}, UOW: &testUnitOfWork{providerRepo: repo}}
 
 	_, err := svc.GetProviderConfig(context.Background(), "prov-1", "org-1")
 	requireProviderAppErrorCode(t, err, apperrors.CodeNotFound)
 }
 
 func TestService_GetProviderConfig_EmptyOrganizationRejected(t *testing.T) {
-	svc := Service{UOW: testUnitOfWork{}}
+	svc := Service{Clock: clock.SystemClock{}, UOW: &testUnitOfWork{}}
 
 	_, err := svc.GetProviderConfig(context.Background(), "prov-1", "")
 	requireProviderAppErrorCode(t, err, apperrors.CodeInvalidArgument)
 }
 
 func TestService_PatchProvider_EmptyOrganizationRejected(t *testing.T) {
-	svc := Service{Clock: fakeClock{}, UOW: testUnitOfWork{}}
+	svc := Service{Clock: fakeClock{}, UOW: &testUnitOfWork{}}
 	name := "renamed"
 
 	err := svc.PatchProvider(context.Background(), PatchProviderCommand{ID: "prov-1", DisplayName: &name})
@@ -689,7 +694,7 @@ func TestService_PatchProvider_EmptyOrganizationRejected(t *testing.T) {
 }
 
 func TestService_DeleteProvider_EmptyOrganizationRejected(t *testing.T) {
-	svc := Service{UOW: testUnitOfWork{}}
+	svc := Service{Clock: clock.SystemClock{}, UOW: &testUnitOfWork{}}
 
 	err := svc.DeleteProvider(context.Background(), "prov-1", "", "")
 	requireProviderAppErrorCode(t, err, apperrors.CodeInvalidArgument)
@@ -702,7 +707,7 @@ func TestService_ListProviders(t *testing.T) {
 			{ID: "prov-2", Name: "google", CreatedAt: time.Now(), UpdatedAt: time.Now()},
 		},
 	}
-	svc := Service{UOW: testUnitOfWork{providerRepo: repo}}
+	svc := Service{Clock: clock.SystemClock{}, UOW: &testUnitOfWork{providerRepo: repo}}
 
 	items, total, err := svc.ListProviders(context.Background(), ListProvidersQuery{Page: 1, PageSize: 10})
 	if err != nil {
@@ -726,7 +731,7 @@ func TestService_ListProviderSecretStatuses(t *testing.T) {
 			{ID: "ss-1", ProviderID: "prov-1", SecretType: "client_secret", Status: "active", LastRotatedAt: now},
 		},
 	}
-	svc := Service{UOW: testUnitOfWork{providerRepo: repo}}
+	svc := Service{Clock: clock.SystemClock{}, UOW: &testUnitOfWork{providerRepo: repo}}
 
 	items, err := svc.ListProviderSecretStatuses(context.Background(), "prov-1", "org-1")
 	if err != nil {
@@ -749,7 +754,7 @@ func TestService_PatchProvider_Success(t *testing.T) {
 	}
 	svc := Service{
 		Clock: fakeClock{fixedTime: now},
-		UOW:   testUnitOfWork{providerRepo: repo},
+		UOW:   &testUnitOfWork{providerRepo: repo},
 	}
 
 	newDisplayName := "GitHub Updated"
@@ -779,7 +784,7 @@ func TestService_PatchProvider_RevisionMismatch(t *testing.T) {
 	}
 	svc := Service{
 		Clock: fakeClock{fixedTime: now},
-		UOW:   testUnitOfWork{providerRepo: repo},
+		UOW:   &testUnitOfWork{providerRepo: repo},
 	}
 
 	newDisplayName := "GitHub Updated"
@@ -799,7 +804,7 @@ func TestService_PatchProvider_NotFound(t *testing.T) {
 	repo := &mockProviderRepo{}
 	svc := Service{
 		Clock: fakeClock{fixedTime: now},
-		UOW:   testUnitOfWork{providerRepo: repo},
+		UOW:   &testUnitOfWork{providerRepo: repo},
 	}
 
 	newDisplayName := "Updated"
@@ -815,7 +820,7 @@ func TestService_PatchProvider_NotFound(t *testing.T) {
 
 func TestService_GetProvider_NotFound(t *testing.T) {
 	repo := &mockProviderRepo{}
-	svc := Service{UOW: testUnitOfWork{providerRepo: repo}}
+	svc := Service{Clock: clock.SystemClock{}, UOW: &testUnitOfWork{providerRepo: repo}}
 
 	_, err := svc.GetProvider(context.Background(), "nonexistent", "org-1")
 	if err == nil {

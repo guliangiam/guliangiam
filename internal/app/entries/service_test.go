@@ -3,6 +3,7 @@ package entries
 import (
 	"context"
 	"encoding/json"
+	audituow "github.com/guliangiam/guliangiam/internal/app/uow/mock"
 	"strings"
 	"testing"
 	"time"
@@ -137,6 +138,7 @@ func (r *mockEntryRepo) Delete(_ context.Context, id, organizationID string) err
 }
 
 type testUnitOfWork struct {
+	audituow.AuditUOW
 	entryRepo  *mockEntryRepo
 	recordRepo recordsdomain.Repository
 }
@@ -170,31 +172,33 @@ func (u testUnitOfWork) PlatformAdminScopes() platformadmins.PlatformAdminScopeR
 func (u testUnitOfWork) CrossTenantOps() crosstenantops.TicketRepository                  { return nil }
 func (u testUnitOfWork) Pricings() pricingdomain.Repository                               { return nil }
 func (u testUnitOfWork) Products() productdomain.Repository                               { return nil }
-func (u testUnitOfWork) Records() recordsdomain.Repository                                { return u.recordRepo }
-func (u testUnitOfWork) Resources() resourcedomain.Repository                             { return nil }
-func (u testUnitOfWork) Roles() roledomain.Repository                                     { return nil }
-func (u testUnitOfWork) Syncers() syncerdomain.Repository                                 { return nil }
-func (u testUnitOfWork) Sessions() sessiondomain.Repository                               { return nil }
-func (u testUnitOfWork) Subscriptions() subscriptiondomain.Repository                     { return nil }
-func (u testUnitOfWork) Tickets() ticketdomain.Repository                                 { return nil }
-func (u testUnitOfWork) Tokens() tokendomain.Repository                                   { return nil }
-func (u testUnitOfWork) Webhooks() webhookdomain.Repository                               { return nil }
-func (u testUnitOfWork) Users() userdomain.Repository                                     { return nil }
-func (u testUnitOfWork) Coupons() coupondomain.Repository                                 { return nil }
-func (u testUnitOfWork) CouponUsages() coupondomain.CouponUsageRepository                 { return nil }
-func (u testUnitOfWork) Entries() entrydomain.Repository                                  { return u.entryRepo }
-func (u testUnitOfWork) McpServers() mcpserverdomain.Repository                           { return nil }
-func (u testUnitOfWork) RadiusAccountings() radiusaccountingdomain.Repository             { return nil }
-func (u testUnitOfWork) Verifications() verificationsdomain.Repository                    { return nil }
-func (u testUnitOfWork) WebAuthnCredentials() webauthndomain.Repository                   { return nil }
-func (u testUnitOfWork) FaceIdProviders() faceidproviderdomain.Repository                 { return nil }
-func (u testUnitOfWork) RadiusConfigs() radiusconfigdomain.Repository                     { return nil }
-func (u testUnitOfWork) Rules() ruledomain.Repository                                     { return nil }
-func (u testUnitOfWork) Transactions() transactiondomain.Repository                       { return nil }
-func (u testUnitOfWork) WebhookEvents() webhookeventdomain.Repository                     { return nil }
-func (u testUnitOfWork) Keys() keysdomain.Repository                                      { return nil }
-func (u testUnitOfWork) QRCodeSessions() qrcodesessions.Repository                        { return nil }
-func (u testUnitOfWork) DeviceAuthCodes() deviceauthcodes.Repository                      { return nil }
+func (u *testUnitOfWork) Records() recordsdomain.Repository {
+	return u.RecordsOrNoop(u.recordRepo)
+}
+func (u testUnitOfWork) Resources() resourcedomain.Repository                 { return nil }
+func (u testUnitOfWork) Roles() roledomain.Repository                         { return nil }
+func (u testUnitOfWork) Syncers() syncerdomain.Repository                     { return nil }
+func (u testUnitOfWork) Sessions() sessiondomain.Repository                   { return nil }
+func (u testUnitOfWork) Subscriptions() subscriptiondomain.Repository         { return nil }
+func (u testUnitOfWork) Tickets() ticketdomain.Repository                     { return nil }
+func (u testUnitOfWork) Tokens() tokendomain.Repository                       { return nil }
+func (u testUnitOfWork) Webhooks() webhookdomain.Repository                   { return nil }
+func (u testUnitOfWork) Users() userdomain.Repository                         { return nil }
+func (u testUnitOfWork) Coupons() coupondomain.Repository                     { return nil }
+func (u testUnitOfWork) CouponUsages() coupondomain.CouponUsageRepository     { return nil }
+func (u testUnitOfWork) Entries() entrydomain.Repository                      { return u.entryRepo }
+func (u testUnitOfWork) McpServers() mcpserverdomain.Repository               { return nil }
+func (u testUnitOfWork) RadiusAccountings() radiusaccountingdomain.Repository { return nil }
+func (u testUnitOfWork) Verifications() verificationsdomain.Repository        { return nil }
+func (u testUnitOfWork) WebAuthnCredentials() webauthndomain.Repository       { return nil }
+func (u testUnitOfWork) FaceIdProviders() faceidproviderdomain.Repository     { return nil }
+func (u testUnitOfWork) RadiusConfigs() radiusconfigdomain.Repository         { return nil }
+func (u testUnitOfWork) Rules() ruledomain.Repository                         { return nil }
+func (u testUnitOfWork) Transactions() transactiondomain.Repository           { return nil }
+func (u testUnitOfWork) WebhookEvents() webhookeventdomain.Repository         { return nil }
+func (u testUnitOfWork) Keys() keysdomain.Repository                          { return nil }
+func (u testUnitOfWork) QRCodeSessions() qrcodesessions.Repository            { return nil }
+func (u testUnitOfWork) DeviceAuthCodes() deviceauthcodes.Repository          { return nil }
 
 func (u testUnitOfWork) Web3Identities() web3identity.Repository     { return nil }
 func (u testUnitOfWork) FaceIDSessions() faceidsessions.Repository   { return nil }
@@ -213,15 +217,15 @@ func (u testUnitOfWork) Actions() actionsdomain.Repository { return nil }
 
 func (u testUnitOfWork) Metering() meteringdomain.Repository { return nil }
 
-func (u testUnitOfWork) Outbox() domainoutbox.Repository { return nil }
+func (u *testUnitOfWork) Outbox() domainoutbox.Repository { return u.OutboxOrNoop(nil) }
 
-func (u testUnitOfWork) WithinTransaction(ctx context.Context, fn func(ctx context.Context, tx appuow.UnitOfWork) error) error {
+func (u *testUnitOfWork) WithinTransaction(ctx context.Context, fn func(ctx context.Context, tx appuow.UnitOfWork) error) error {
 	return fn(ctx, u)
 }
 func (u testUnitOfWork) IGA() igadomain.Repository { return nil }
 
 func newSvc(repo *mockEntryRepo) Service {
-	return Service{Clock: fakeClock{fixedTime: time.Now()}, UUID: fakeUUIDGenerator{fixedID: "test-id"}, UOW: testUnitOfWork{entryRepo: repo}}
+	return Service{Clock: fakeClock{fixedTime: time.Now()}, UUID: fakeUUIDGenerator{fixedID: "test-id"}, UOW: &testUnitOfWork{entryRepo: repo}}
 }
 
 func TestCreateEntry_Validation(t *testing.T) {

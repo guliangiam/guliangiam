@@ -475,7 +475,7 @@ func TestValidatePatchApplicationCommand_RedirectURILimits(t *testing.T) {
 // TEXT (slug, homepageUrl, …) stay unbounded.
 func TestImportApplication_AcceptsFieldsAtColumnLimits(t *testing.T) {
 	repo := &mockApplicationRepo{}
-	svc := Service{Clock: fakeClock{}, UUID: &fakeUUIDGenerator{fixedID: "import-id"}, UOW: testUnitOfWork{appRepo: repo}}
+	svc := Service{Clock: fakeClock{}, UUID: &fakeUUIDGenerator{fixedID: "import-id"}, UOW: &testUnitOfWork{appRepo: repo}}
 
 	app, err := svc.ImportApplication(context.Background(), ImportPayload{
 		OrganizationID: "org1",
@@ -606,7 +606,7 @@ func TestImportApplication_RejectsFieldsBeyondColumnLimits(t *testing.T) {
 	for _, testCase := range cases {
 		t.Run(testCase.name, func(t *testing.T) {
 			repo := &mockApplicationRepo{}
-			svc := Service{Clock: fakeClock{}, UUID: &fakeUUIDGenerator{fixedID: "import-id"}, UOW: testUnitOfWork{appRepo: repo}}
+			svc := Service{Clock: fakeClock{}, UUID: &fakeUUIDGenerator{fixedID: "import-id"}, UOW: &testUnitOfWork{appRepo: repo}}
 
 			_, err := svc.ImportApplication(context.Background(), ImportPayload{
 				OrganizationID: "org1",

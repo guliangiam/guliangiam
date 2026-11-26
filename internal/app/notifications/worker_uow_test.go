@@ -34,7 +34,7 @@ func TestWorker_ProcessPendingNotifications_ListError(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	uowMock := mockuow.NewMockUnitOfWork(ctrl)
+	uowMock := mockuow.NewAuditUnitOfWork(ctrl)
 	notifRepo := notifmock.NewMockRepository(ctrl)
 
 	uowMock.EXPECT().Notifications().Return(notifRepo)
@@ -48,7 +48,7 @@ func TestWorker_ProcessPendingNotifications_Empty(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	uowMock := mockuow.NewMockUnitOfWork(ctrl)
+	uowMock := mockuow.NewAuditUnitOfWork(ctrl)
 	notifRepo := notifmock.NewMockRepository(ctrl)
 
 	uowMock.EXPECT().Notifications().Return(notifRepo)
@@ -62,7 +62,7 @@ func TestWorker_DeliverNotification_ProviderNotFound(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	uowMock := mockuow.NewMockUnitOfWork(ctrl)
+	uowMock := mockuow.NewAuditUnitOfWork(ctrl)
 	providerRepo := providermock.NewMockRepository(ctrl)
 	notifRepo := notifmock.NewMockRepository(ctrl)
 
@@ -83,7 +83,7 @@ func TestWorker_DeliverNotification_DisabledProvider(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	uowMock := mockuow.NewMockUnitOfWork(ctrl)
+	uowMock := mockuow.NewAuditUnitOfWork(ctrl)
 	providerRepo := providermock.NewMockRepository(ctrl)
 	notifRepo := notifmock.NewMockRepository(ctrl)
 
@@ -109,7 +109,7 @@ func TestWorker_DeliverNotification_NoProviderType(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	uowMock := mockuow.NewMockUnitOfWork(ctrl)
+	uowMock := mockuow.NewAuditUnitOfWork(ctrl)
 	providerRepo := providermock.NewMockRepository(ctrl)
 	notifRepo := notifmock.NewMockRepository(ctrl)
 
@@ -135,7 +135,7 @@ func TestWorker_DeliverNotification_Success(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	uowMock := mockuow.NewMockUnitOfWork(ctrl)
+	uowMock := mockuow.NewAuditUnitOfWork(ctrl)
 	providerRepo := providermock.NewMockRepository(ctrl)
 	notifRepo := notifmock.NewMockRepository(ctrl)
 	factory := notifmock.NewMockNotificationFactory(ctrl)
@@ -168,7 +168,7 @@ func TestWorker_DeliverNotification_SuccessWithWebhookURL(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	uowMock := mockuow.NewMockUnitOfWork(ctrl)
+	uowMock := mockuow.NewAuditUnitOfWork(ctrl)
 	providerRepo := providermock.NewMockRepository(ctrl)
 	notifRepo := notifmock.NewMockRepository(ctrl)
 	factory := notifmock.NewMockNotificationFactory(ctrl)
@@ -204,7 +204,7 @@ func TestWorker_DeliverNotification_LogsMaskedRecipient(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	uowMock := mockuow.NewMockUnitOfWork(ctrl)
+	uowMock := mockuow.NewAuditUnitOfWork(ctrl)
 	providerRepo := providermock.NewMockRepository(ctrl)
 	notifRepo := notifmock.NewMockRepository(ctrl)
 	factory := notifmock.NewMockNotificationFactory(ctrl)
@@ -243,7 +243,7 @@ func TestWorker_DeliverNotification_FailAfterRetries(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	uowMock := mockuow.NewMockUnitOfWork(ctrl)
+	uowMock := mockuow.NewAuditUnitOfWork(ctrl)
 	providerRepo := providermock.NewMockRepository(ctrl)
 	notifRepo := notifmock.NewMockRepository(ctrl)
 	factory := notifmock.NewMockNotificationFactory(ctrl)
@@ -282,7 +282,7 @@ func TestWorker_DeliverNotification_FailureWithBudget_IncrementsOnly(t *testing.
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	uowMock := mockuow.NewMockUnitOfWork(ctrl)
+	uowMock := mockuow.NewAuditUnitOfWork(ctrl)
 	providerRepo := providermock.NewMockRepository(ctrl)
 	notifRepo := notifmock.NewMockRepository(ctrl)
 	factory := notifmock.NewMockNotificationFactory(ctrl)
@@ -318,7 +318,7 @@ func TestWorker_DeliverNotification_LastAttempt_MarksFailed(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	uowMock := mockuow.NewMockUnitOfWork(ctrl)
+	uowMock := mockuow.NewAuditUnitOfWork(ctrl)
 	providerRepo := providermock.NewMockRepository(ctrl)
 	notifRepo := notifmock.NewMockRepository(ctrl)
 	factory := notifmock.NewMockNotificationFactory(ctrl)
@@ -357,7 +357,7 @@ func TestWorker_DeliverNotification_ProviderNotFound_MarkFailedError(t *testing.
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	uowMock := mockuow.NewMockUnitOfWork(ctrl)
+	uowMock := mockuow.NewAuditUnitOfWork(ctrl)
 	providerRepo := providermock.NewMockRepository(ctrl)
 	notifRepo := notifmock.NewMockRepository(ctrl)
 

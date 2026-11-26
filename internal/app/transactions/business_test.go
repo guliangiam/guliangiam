@@ -37,7 +37,7 @@ func TestRecordTransaction_Success(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	mockUOW := appuowmock.NewMockUnitOfWork(ctrl)
+	mockUOW := appuowmock.NewAuditUnitOfWork(ctrl)
 	mockTxRepo := repoMock.NewMockRepository(ctrl)
 
 	mockUOW.EXPECT().Transactions().Return(mockTxRepo).AnyTimes()
@@ -66,7 +66,7 @@ func TestRecordTransaction_WithMetadata(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	mockUOW := appuowmock.NewMockUnitOfWork(ctrl)
+	mockUOW := appuowmock.NewAuditUnitOfWork(ctrl)
 	mockTxRepo := repoMock.NewMockRepository(ctrl)
 
 	mockUOW.EXPECT().Transactions().Return(mockTxRepo).AnyTimes()
@@ -93,7 +93,7 @@ func TestGetOrderTransactions_Success(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	mockUOW := appuowmock.NewMockUnitOfWork(ctrl)
+	mockUOW := appuowmock.NewAuditUnitOfWork(ctrl)
 	mockTxRepo := repoMock.NewMockRepository(ctrl)
 
 	mockUOW.EXPECT().Transactions().Return(mockTxRepo)
@@ -117,7 +117,7 @@ func TestGetOrderTransactions_Error(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	mockUOW := appuowmock.NewMockUnitOfWork(ctrl)
+	mockUOW := appuowmock.NewAuditUnitOfWork(ctrl)
 	mockTxRepo := repoMock.NewMockRepository(ctrl)
 
 	mockUOW.EXPECT().Transactions().Return(mockTxRepo)
@@ -137,7 +137,7 @@ func TestRefundTransaction_Success(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	mockUOW := appuowmock.NewMockUnitOfWork(ctrl)
+	mockUOW := appuowmock.NewAuditUnitOfWork(ctrl)
 	mockTxRepo := repoMock.NewMockRepository(ctrl)
 
 	now := time.Now()
@@ -182,7 +182,7 @@ func TestRefundTransaction_OriginalNotFound(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	mockUOW := appuowmock.NewMockUnitOfWork(ctrl)
+	mockUOW := appuowmock.NewAuditUnitOfWork(ctrl)
 	mockTxRepo := repoMock.NewMockRepository(ctrl)
 
 	mockUOW.EXPECT().Transactions().Return(mockTxRepo)
@@ -202,7 +202,7 @@ func TestRefundTransaction_NotPaymentType(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	mockUOW := appuowmock.NewMockUnitOfWork(ctrl)
+	mockUOW := appuowmock.NewAuditUnitOfWork(ctrl)
 	mockTxRepo := repoMock.NewMockRepository(ctrl)
 
 	originalTx := &domain.Transaction{
@@ -228,7 +228,7 @@ func TestRefundTransaction_NotCompleted(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	mockUOW := appuowmock.NewMockUnitOfWork(ctrl)
+	mockUOW := appuowmock.NewAuditUnitOfWork(ctrl)
 	mockTxRepo := repoMock.NewMockRepository(ctrl)
 
 	originalTx := &domain.Transaction{
@@ -254,7 +254,7 @@ func TestRefundTransaction_WithMetadata(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	mockUOW := appuowmock.NewMockUnitOfWork(ctrl)
+	mockUOW := appuowmock.NewAuditUnitOfWork(ctrl)
 	mockTxRepo := repoMock.NewMockRepository(ctrl)
 
 	originalTx := &domain.Transaction{

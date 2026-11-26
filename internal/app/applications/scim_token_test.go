@@ -3,6 +3,7 @@ package applications
 import (
 	"context"
 	"errors"
+	"github.com/guliangiam/guliangiam/internal/platform/clock"
 	"testing"
 	"time"
 
@@ -17,7 +18,7 @@ import (
 // 单页 PageSize:100 的旧实现会让第 2 页起的应用合法 token 恒 401。
 func TestValidateSCIMBearerToken_SecondPageApplicationMatches(t *testing.T) {
 	ctrl := gomock.NewController(t)
-	uow := appuowmock.NewMockAuthUoW(ctrl)
+	uow := appuowmock.NewAuditAuthUnitOfWork(ctrl)
 	repo := applicationsmock.NewMockRepository(ctrl)
 	uow.EXPECT().Applications().Return(repo).AnyTimes()
 
@@ -54,7 +55,7 @@ func TestValidateSCIMBearerToken_SecondPageApplicationMatches(t *testing.T) {
 			}),
 	)
 
-	svc := Service{UOW: uow}
+	svc := Service{Clock: clock.SystemClock{}, UOW: uow}
 	ok, err := svc.ValidateSCIMBearerToken(context.Background(), "org-1", token)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -67,7 +68,7 @@ func TestValidateSCIMBearerToken_SecondPageApplicationMatches(t *testing.T) {
 // 第 2 页应用的新版可用密钥行（active/grace）同样必须命中。
 func TestValidateSCIMBearerToken_SecondPageUsableSecretMatches(t *testing.T) {
 	ctrl := gomock.NewController(t)
-	uow := appuowmock.NewMockAuthUoW(ctrl)
+	uow := appuowmock.NewAuditAuthUnitOfWork(ctrl)
 	repo := applicationsmock.NewMockRepository(ctrl)
 	uow.EXPECT().Applications().Return(repo).AnyTimes()
 
@@ -96,7 +97,7 @@ func TestValidateSCIMBearerToken_SecondPageUsableSecretMatches(t *testing.T) {
 			return nil, nil
 		}).AnyTimes()
 
-	svc := Service{UOW: uow}
+	svc := Service{Clock: clock.SystemClock{}, UOW: uow}
 	ok, err := svc.ValidateSCIMBearerToken(context.Background(), "org-1", token)
 	if err != nil || !ok {
 		t.Fatalf("ok=%v err=%v, want true/nil", ok, err)
@@ -117,7 +118,7 @@ func TestValidateSCIMBearerToken_EmptyInputs(t *testing.T) {
 
 func TestValidateSCIMBearerToken_NoMatchAfterFullPagination(t *testing.T) {
 	ctrl := gomock.NewController(t)
-	uow := appuowmock.NewMockAuthUoW(ctrl)
+	uow := appuowmock.NewAuditAuthUnitOfWork(ctrl)
 	repo := applicationsmock.NewMockRepository(ctrl)
 	uow.EXPECT().Applications().Return(repo).AnyTimes()
 
@@ -135,7 +136,7 @@ func TestValidateSCIMBearerToken_NoMatchAfterFullPagination(t *testing.T) {
 			return []*domain.Application{{ID: "app-last", OrganizationID: "org-1"}}, 101, nil
 		}).Times(2)
 
-	svc := Service{UOW: uow}
+	svc := Service{Clock: clock.SystemClock{}, UOW: uow}
 	ok, err := svc.ValidateSCIMBearerToken(context.Background(), "org-1", "unknown-token")
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -147,14 +148,14 @@ func TestValidateSCIMBearerToken_NoMatchAfterFullPagination(t *testing.T) {
 
 func TestValidateSCIMBearerToken_ListErrorPropagates(t *testing.T) {
 	ctrl := gomock.NewController(t)
-	uow := appuowmock.NewMockAuthUoW(ctrl)
+	uow := appuowmock.NewAuditAuthUnitOfWork(ctrl)
 	repo := applicationsmock.NewMockRepository(ctrl)
 	uow.EXPECT().Applications().Return(repo).AnyTimes()
 
 	wantErr := errors.New("db down")
 	repo.EXPECT().List(gomock.Any(), gomock.Any()).Return(nil, int64(0), wantErr)
 
-	svc := Service{UOW: uow}
+	svc := Service{Clock: clock.SystemClock{}, UOW: uow}
 	ok, err := svc.ValidateSCIMBearerToken(context.Background(), "org-1", "tok")
 	if ok || !errors.Is(err, wantErr) {
 		t.Fatalf("ok=%v err=%v, want false/%v", ok, err, wantErr)
@@ -163,7 +164,7 @@ func TestValidateSCIMBearerToken_ListErrorPropagates(t *testing.T) {
 
 func TestValidateSCIMBearerToken_SecretsErrorPropagates(t *testing.T) {
 	ctrl := gomock.NewController(t)
-	uow := appuowmock.NewMockAuthUoW(ctrl)
+	uow := appuowmock.NewAuditAuthUnitOfWork(ctrl)
 	repo := applicationsmock.NewMockRepository(ctrl)
 	uow.EXPECT().Applications().Return(repo).AnyTimes()
 
@@ -173,7 +174,7 @@ func TestValidateSCIMBearerToken_SecretsErrorPropagates(t *testing.T) {
 	repo.EXPECT().ListUsableClientSecrets(gomock.Any(), "org-1", "app-1", gomock.Any()).
 		Return(nil, wantErr)
 
-	svc := Service{UOW: uow}
+	svc := Service{Clock: clock.SystemClock{}, UOW: uow}
 	ok, err := svc.ValidateSCIMBearerToken(context.Background(), "org-1", "tok")
 	if ok || !errors.Is(err, wantErr) {
 		t.Fatalf("ok=%v err=%v, want false/%v", ok, err, wantErr)

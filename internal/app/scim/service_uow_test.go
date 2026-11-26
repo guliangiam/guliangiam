@@ -6,7 +6,7 @@ import (
 	"time"
 
 	appuow "github.com/guliangiam/guliangiam/internal/app/uow"
-	"github.com/guliangiam/guliangiam/internal/app/uow/mock"
+	audituow "github.com/guliangiam/guliangiam/internal/app/uow/mock"
 	domaingroups "github.com/guliangiam/guliangiam/internal/domain/groups"
 	groupmock "github.com/guliangiam/guliangiam/internal/domain/groups/mock"
 	sessionsmock "github.com/guliangiam/guliangiam/internal/domain/sessions/mock"
@@ -34,16 +34,16 @@ type scimFixedUUID struct {
 
 func (g scimFixedUUID) NewString() (string, error) { return g.id, g.err }
 
-func setupScimServiceTest(t *testing.T) (*gomock.Controller, *mock.MockUnitOfWork, Service) {
+func setupScimServiceTest(t *testing.T) (*gomock.Controller, *audituow.AuditUnitOfWork, Service) {
 	ctrl := gomock.NewController(t)
-	uowMock := mock.NewMockUnitOfWork(ctrl)
+	uowMock := audituow.NewAuditUnitOfWork(ctrl)
 	svc := NewService(scimFixedClock{now: scimTestNow}, scimFixedUUID{id: scimTestUserID}, uowMock)
 	return ctrl, uowMock, svc
 }
 
 // expectScimTransaction makes the mock run the callback against itself so the
 // transaction-scoped repository calls stay observable.
-func expectScimTransaction(uowMock *mock.MockUnitOfWork) {
+func expectScimTransaction(uowMock *audituow.AuditUnitOfWork) {
 	uowMock.EXPECT().WithinTransaction(gomock.Any(), gomock.Any()).DoAndReturn(
 		func(ctx context.Context, fn func(context.Context, appuow.UnitOfWork) error) error {
 			return fn(ctx, uowMock)

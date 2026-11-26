@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/guliangiam/guliangiam/internal/app/uow/mock"
+	audituow "github.com/guliangiam/guliangiam/internal/app/uow/mock"
 	"github.com/guliangiam/guliangiam/internal/domain/groups"
 	groupsmock "github.com/guliangiam/guliangiam/internal/domain/groups/mock"
 	"github.com/guliangiam/guliangiam/internal/platform/clock"
@@ -18,7 +18,7 @@ import (
 func TestNewService_groups(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
-	uowMock := mock.NewMockUnitOfWork(ctrl)
+	uowMock := audituow.NewAuditUnitOfWork(ctrl)
 	svc := NewService(clock.SystemClock{}, platformuuid.V7Generator{}, uowMock)
 	assert.NotNil(t, svc)
 	assert.Equal(t, uowMock, svc.UOW)
@@ -27,7 +27,7 @@ func TestNewService_groups(t *testing.T) {
 func TestListGroups_Success(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
-	uowMock := mock.NewMockUnitOfWork(ctrl)
+	uowMock := audituow.NewAuditUnitOfWork(ctrl)
 	repo := groupsmock.NewMockRepository(ctrl)
 	svc := Service{Clock: clock.SystemClock{}, UUID: platformuuid.V7Generator{}, UOW: uowMock}
 
@@ -43,7 +43,7 @@ func TestListGroups_Success(t *testing.T) {
 func TestListGroups_Error(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
-	uowMock := mock.NewMockUnitOfWork(ctrl)
+	uowMock := audituow.NewAuditUnitOfWork(ctrl)
 	repo := groupsmock.NewMockRepository(ctrl)
 	svc := Service{Clock: clock.SystemClock{}, UUID: platformuuid.V7Generator{}, UOW: uowMock}
 
@@ -57,7 +57,7 @@ func TestListGroups_Error(t *testing.T) {
 func TestListGroups_PassesSortAndStatusToRepository(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
-	uowMock := mock.NewMockUnitOfWork(ctrl)
+	uowMock := audituow.NewAuditUnitOfWork(ctrl)
 	repo := groupsmock.NewMockRepository(ctrl)
 	svc := Service{Clock: clock.SystemClock{}, UUID: platformuuid.V7Generator{}, UOW: uowMock}
 

@@ -2,6 +2,7 @@ package tickets
 
 import (
 	"context"
+	audituow "github.com/guliangiam/guliangiam/internal/app/uow/mock"
 	"strings"
 	"testing"
 	"time"
@@ -128,6 +129,7 @@ func (r *mockTicketRepo) Delete(_ context.Context, id, organizationID string) er
 }
 
 type testUnitOfWork struct {
+	audituow.AuditUOW
 	ticketRepo *mockTicketRepo
 }
 
@@ -160,7 +162,7 @@ func (u testUnitOfWork) PlatformAdminScopes() platformadmins.PlatformAdminScopeR
 func (u testUnitOfWork) CrossTenantOps() crosstenantops.TicketRepository                  { return nil }
 func (u testUnitOfWork) Pricings() pricingdomain.Repository                               { return nil }
 func (u testUnitOfWork) Products() productdomain.Repository                               { return nil }
-func (u testUnitOfWork) Records() recordsdomain.Repository                                { return nil }
+func (u *testUnitOfWork) Records() recordsdomain.Repository                               { return u.RecordsOrNoop(nil) }
 func (u testUnitOfWork) Resources() resourcedomain.Repository                             { return nil }
 func (u testUnitOfWork) Roles() roledomain.Repository                                     { return nil }
 func (u testUnitOfWork) Syncers() syncerdomain.Repository                                 { return nil }
@@ -203,9 +205,9 @@ func (u testUnitOfWork) Actions() actionsdomain.Repository { return nil }
 
 func (u testUnitOfWork) Metering() meteringdomain.Repository { return nil }
 
-func (u testUnitOfWork) Outbox() domainoutbox.Repository { return nil }
+func (u *testUnitOfWork) Outbox() domainoutbox.Repository { return u.OutboxOrNoop(nil) }
 
-func (u testUnitOfWork) WithinTransaction(ctx context.Context, fn func(ctx context.Context, tx appuow.UnitOfWork) error) error {
+func (u *testUnitOfWork) WithinTransaction(ctx context.Context, fn func(ctx context.Context, tx appuow.UnitOfWork) error) error {
 	return fn(ctx, u)
 }
 func (u testUnitOfWork) IGA() igadomain.Repository { return nil }
@@ -214,7 +216,7 @@ func newSvc(repo *mockTicketRepo) Service {
 	return Service{
 		Clock: fakeClock{fixedTime: time.Now()},
 		UUID:  fakeUUIDGenerator{fixedID: "ticket-id"},
-		UOW:   testUnitOfWork{ticketRepo: repo},
+		UOW:   &testUnitOfWork{ticketRepo: repo},
 	}
 }
 
@@ -390,7 +392,7 @@ func TestPatchTicket_StatusTransition(t *testing.T) {
 	svc := Service{
 		Clock: fakeClock{fixedTime: now},
 		UUID:  fakeUUIDGenerator{fixedID: "id"},
-		UOW:   testUnitOfWork{ticketRepo: repo},
+		UOW:   &testUnitOfWork{ticketRepo: repo},
 	}
 
 	resolved := domain.StatusResolved
@@ -549,7 +551,7 @@ func TestAddTicketMessage_StatusTransition(t *testing.T) {
 	svc := Service{
 		Clock: fakeClock{fixedTime: now},
 		UUID:  fakeUUIDGenerator{fixedID: "id"},
-		UOW:   testUnitOfWork{ticketRepo: repo},
+		UOW:   &testUnitOfWork{ticketRepo: repo},
 	}
 
 	detail, err := svc.AddTicketMessage(context.Background(), "org-1", "t-1", "agent", "reply", "")
@@ -574,7 +576,7 @@ func TestAddTicketMessage_SameCreator(t *testing.T) {
 	svc := Service{
 		Clock: fakeClock{fixedTime: now},
 		UUID:  fakeUUIDGenerator{fixedID: "id"},
-		UOW:   testUnitOfWork{ticketRepo: repo},
+		UOW:   &testUnitOfWork{ticketRepo: repo},
 	}
 
 	detail, err := svc.AddTicketMessage(context.Background(), "org-1", "t-1", "creator", "more info", "")

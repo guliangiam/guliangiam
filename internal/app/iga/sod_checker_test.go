@@ -5,11 +5,12 @@ import (
 	"database/sql"
 	"database/sql/driver"
 	"errors"
+	audituow "github.com/guliangiam/guliangiam/internal/app/uow/mock"
 	"regexp"
 	"testing"
 	"time"
 
-	"github.com/DATA-DOG/go-sqlmock"
+	sqlmock "github.com/DATA-DOG/go-sqlmock"
 	"github.com/guliangiam/guliangiam/internal/app/iga"
 	appuow "github.com/guliangiam/guliangiam/internal/app/uow"
 	domainiga "github.com/guliangiam/guliangiam/internal/domain/iga"
@@ -54,7 +55,7 @@ func newSODRuleRow() []driver.Value {
 // ── 构造一个 sqlmock 驱动的 UOW ───────────────────────────────────
 
 type mockUOW struct {
-	appuow.UnitOfWork
+	audituow.AuditUOW
 	igaRepo domainiga.Repository
 }
 

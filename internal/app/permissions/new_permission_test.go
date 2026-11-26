@@ -199,7 +199,7 @@ func TestService_Enforce_WithCasbinSuccess(t *testing.T) {
 	mgr := &mockCasbinManager{enforceResult: true}
 	svc := Service{
 		CasbinManager: mgr,
-		UOW:           enforceUOW{},
+		UOW:           &enforceUOW{},
 	}
 
 	allowed, err := svc.Enforce(context.Background(), "org-1", "enf-1", EnforceRequest{
@@ -217,7 +217,7 @@ func TestService_Enforce_CasbinError(t *testing.T) {
 	mgr := &mockCasbinManager{enforceErr: apperrors.NewInternal("casbin internal error")}
 	svc := Service{
 		CasbinManager: mgr,
-		UOW:           enforceUOW{},
+		UOW:           &enforceUOW{},
 	}
 
 	_, err := svc.Enforce(context.Background(), "org-1", "enf-1", EnforceRequest{
@@ -232,7 +232,7 @@ func TestService_BatchEnforce_WithCasbinSuccess(t *testing.T) {
 	mgr := &mockCasbinManager{batchEnforceResult: []bool{true, false}}
 	svc := Service{
 		CasbinManager: mgr,
-		UOW:           enforceUOW{},
+		UOW:           &enforceUOW{},
 	}
 
 	results, err := svc.BatchEnforce(context.Background(), "org-1", "enf-1", []EnforceRequest{
@@ -263,7 +263,7 @@ func TestService_GetPolicies_WithEnforcer(t *testing.T) {
 	}
 	svc := Service{
 		CasbinManager: mgr,
-		UOW:           enforceUOWWithPerm{permRepo: repo},
+		UOW:           &enforceUOWWithPerm{permRepo: repo},
 	}
 
 	policies, err := svc.GetPolicies(context.Background(), "org-1", "perm-1")
@@ -279,7 +279,7 @@ func TestService_GetPolicies_PermissionNotFound(t *testing.T) {
 	mgr := &mockCasbinManager{}
 	svc := Service{
 		CasbinManager: mgr,
-		UOW:           enforceUOWWithPerm{permRepo: &mockPermissionRepo{}},
+		UOW:           &enforceUOWWithPerm{permRepo: &mockPermissionRepo{}},
 	}
 
 	_, err := svc.GetPolicies(context.Background(), "org-1", "nonexistent")
@@ -297,7 +297,7 @@ func TestService_GetPolicies_NoEnforcer(t *testing.T) {
 	}
 	svc := Service{
 		CasbinManager: mgr,
-		UOW:           enforceUOWWithPerm{permRepo: repo},
+		UOW:           &enforceUOWWithPerm{permRepo: repo},
 	}
 
 	_, err := svc.GetPolicies(context.Background(), "org-1", "perm-1")
@@ -315,7 +315,7 @@ func TestService_UpdatePolicies_WithEnforcer(t *testing.T) {
 	}
 	svc := Service{
 		CasbinManager: mgr,
-		UOW:           enforceUOWWithPerm{permRepo: repo},
+		UOW:           &enforceUOWWithPerm{permRepo: repo},
 	}
 
 	err := svc.UpdatePolicies(context.Background(), "org-1", "perm-1", []PolicyItem{
@@ -331,7 +331,7 @@ func TestService_UpdatePolicies_PermissionNotFound(t *testing.T) {
 	mgr := &mockCasbinManager{}
 	svc := Service{
 		CasbinManager: mgr,
-		UOW:           enforceUOWWithPerm{permRepo: &mockPermissionRepo{}},
+		UOW:           &enforceUOWWithPerm{permRepo: &mockPermissionRepo{}},
 	}
 
 	err := svc.UpdatePolicies(context.Background(), "org-1", "nonexistent", nil)
@@ -349,7 +349,7 @@ func TestService_GetAllObjects_Success(t *testing.T) {
 	}
 	svc := Service{
 		CasbinManager: mgr,
-		UOW:           enforceUOWWithPerm{permRepo: repo},
+		UOW:           &enforceUOWWithPerm{permRepo: repo},
 	}
 
 	objects, err := svc.GetAllObjects(context.Background(), "org-1", "perm-1")
@@ -370,7 +370,7 @@ func TestService_GetAllActions_Success(t *testing.T) {
 	}
 	svc := Service{
 		CasbinManager: mgr,
-		UOW:           enforceUOWWithPerm{permRepo: repo},
+		UOW:           &enforceUOWWithPerm{permRepo: repo},
 	}
 
 	actions, err := svc.GetAllActions(context.Background(), "org-1", "perm-1")
@@ -391,10 +391,10 @@ type permErrorUUID struct{}
 func (g *permErrorUUID) NewString() (string, error) { return "", apperrors.NewInternal("uuid failed") }
 
 // enforceUOW provides enforcers and models repos for getModelText
-type enforceUOW struct{ testUnitOfWork }
+type enforceUOW struct{ *testUnitOfWork }
 
-func (u enforceUOW) Outbox() domainoutbox.Repository { return nil }
-func (u enforceUOW) IDV() idvdomain.Repository       { return nil }
+func (u *enforceUOW) Outbox() domainoutbox.Repository { return u.OutboxOrNoop(nil) }
+func (u enforceUOW) IDV() idvdomain.Repository        { return nil }
 
 func (u enforceUOW) Workload() workloaddomain.Repository { return nil }
 
@@ -410,11 +410,11 @@ func (u enforceUOW) IGA() igadomain.Repository            { return nil }
 
 // enforceUOWWithPerm provides permission + enforcer + model repos
 type enforceUOWWithPerm struct {
-	testUnitOfWork
+	*testUnitOfWork
 	permRepo *mockPermissionRepo
 }
 
-func (u enforceUOWWithPerm) Outbox() domainoutbox.Repository          { return nil }
+func (u *enforceUOWWithPerm) Outbox() domainoutbox.Repository         { return u.OutboxOrNoop(nil) }
 func (u enforceUOWWithPerm) Permissions() permissiondomain.Repository { return u.permRepo }
 func (u enforceUOWWithPerm) Enforcers() enforcerdomain.Repository     { return &permMockEnforcerRepo{} }
 func (u enforceUOWWithPerm) IDV() idvdomain.Repository                { return nil }

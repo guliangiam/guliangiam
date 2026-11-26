@@ -2,6 +2,7 @@ package coupons
 
 import (
 	"context"
+	audituow "github.com/guliangiam/guliangiam/internal/app/uow/mock"
 	"testing"
 	"time"
 
@@ -175,6 +176,7 @@ func (r *mockCouponUsageRepo) CountByCouponAndUser(_ context.Context, _, _ strin
 }
 
 type testUnitOfWork struct {
+	audituow.AuditUOW
 	couponRepo      *mockCouponRepo
 	couponUsageRepo *mockCouponUsageRepo
 }
@@ -208,7 +210,7 @@ func (u testUnitOfWork) PlatformAdminScopes() platformadmins.PlatformAdminScopeR
 func (u testUnitOfWork) CrossTenantOps() crosstenantops.TicketRepository                  { return nil }
 func (u testUnitOfWork) Pricings() pricingdomain.Repository                               { return nil }
 func (u testUnitOfWork) Products() productdomain.Repository                               { return nil }
-func (u testUnitOfWork) Records() recordsdomain.Repository                                { return nil }
+func (u *testUnitOfWork) Records() recordsdomain.Repository                               { return u.RecordsOrNoop(nil) }
 func (u testUnitOfWork) Resources() resourcedomain.Repository                             { return nil }
 func (u testUnitOfWork) Roles() roledomain.Repository                                     { return nil }
 func (u testUnitOfWork) Syncers() syncerdomain.Repository                                 { return nil }
@@ -251,9 +253,9 @@ func (u testUnitOfWork) Actions() actionsdomain.Repository { return nil }
 
 func (u testUnitOfWork) Metering() meteringdomain.Repository { return nil }
 
-func (u testUnitOfWork) Outbox() domainoutbox.Repository { return nil }
+func (u *testUnitOfWork) Outbox() domainoutbox.Repository { return u.OutboxOrNoop(nil) }
 
-func (u testUnitOfWork) WithinTransaction(ctx context.Context, fn func(ctx context.Context, tx appuow.UnitOfWork) error) error {
+func (u *testUnitOfWork) WithinTransaction(ctx context.Context, fn func(ctx context.Context, tx appuow.UnitOfWork) error) error {
 	return fn(ctx, u)
 }
 func (u testUnitOfWork) IGA() igadomain.Repository { return nil }
@@ -262,7 +264,7 @@ func newSvc(repo *mockCouponRepo) Service {
 	return Service{
 		Clock: fakeClock{fixedTime: time.Now()},
 		UUID:  fakeUUIDGenerator{fixedID: "test-id"},
-		UOW:   testUnitOfWork{couponRepo: repo, couponUsageRepo: &mockCouponUsageRepo{}},
+		UOW:   &testUnitOfWork{couponRepo: repo, couponUsageRepo: &mockCouponUsageRepo{}},
 	}
 }
 
@@ -381,7 +383,7 @@ func TestService_ValidateCoupon_Valid(t *testing.T) {
 		{ID: "c-1", OrganizationID: "org-1", Code: "SAVE10", State: coupondomain.StateActive,
 			DiscountType: "percentage", Discount: 10, CreatedAt: now, UpdatedAt: now},
 	}}
-	svc := Service{Clock: fakeClock{fixedTime: now}, UOW: testUnitOfWork{couponRepo: repo, couponUsageRepo: &mockCouponUsageRepo{}}}
+	svc := Service{Clock: fakeClock{fixedTime: now}, UOW: &testUnitOfWork{couponRepo: repo, couponUsageRepo: &mockCouponUsageRepo{}}}
 	r, err := svc.ValidateCoupon(context.Background(), "org-1", "SAVE10", "", nil, 0)
 	if err != nil {
 		t.Fatalf("error = %v", err)
@@ -397,7 +399,7 @@ func TestService_IncrementCouponUsage(t *testing.T) {
 	usageRepo := &mockCouponUsageRepo{}
 	svc := Service{
 		Clock: fakeClock{fixedTime: now}, UUID: fakeUUIDGenerator{fixedID: "uid"},
-		UOW: testUnitOfWork{couponRepo: repo, couponUsageRepo: usageRepo},
+		UOW: &testUnitOfWork{couponRepo: repo, couponUsageRepo: usageRepo},
 	}
 	if err := svc.IncrementCouponUsage(context.Background(), "c-1", "u-1", "o-1"); err != nil {
 		t.Fatalf("error = %v", err)

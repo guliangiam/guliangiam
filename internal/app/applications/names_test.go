@@ -3,14 +3,14 @@ package applications
 import (
 	"context"
 	"fmt"
+	audituow "github.com/guliangiam/guliangiam/internal/app/uow/mock"
+	"github.com/guliangiam/guliangiam/internal/platform/clock"
 	"testing"
 
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
-
-	appuow "github.com/guliangiam/guliangiam/internal/app/uow"
 	domain "github.com/guliangiam/guliangiam/internal/domain/applications"
 	platformpagination "github.com/guliangiam/guliangiam/internal/platform/pagination"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 // pagedNameApplicationRepository serves one page at a time and reports the
@@ -33,7 +33,7 @@ func (r pagedNameApplicationRepository) List(_ context.Context, query domain.Lis
 }
 
 type pagedNameApplicationUoW struct {
-	appuow.UnitOfWork
+	audituow.AuditUOW
 	repo domain.Repository
 }
 
@@ -52,7 +52,7 @@ func TestService_GetApplicationNames_ScansBeyondTheFirstPage(t *testing.T) {
 		}
 	}
 
-	svc := Service{UOW: pagedNameApplicationUoW{repo: pagedNameApplicationRepository{apps: apps}}}
+	svc := Service{Clock: clock.SystemClock{}, UOW: &pagedNameApplicationUoW{repo: pagedNameApplicationRepository{apps: apps}}}
 	items, err := svc.GetApplicationNames(context.Background())
 	require.NoError(t, err)
 	require.Len(t, items, len(apps))

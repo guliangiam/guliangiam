@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/guliangiam/guliangiam/internal/platform/clock"
 	"strings"
 	"testing"
 
@@ -45,7 +46,7 @@ func (r *entryLookupAppRepo) FindEntryByApplicationSlug(ctx context.Context, slu
 }
 
 type entryLookupUOW struct {
-	appTestUOW
+	*appTestUOW
 	repo *entryLookupAppRepo
 }
 
@@ -53,7 +54,7 @@ func (u entryLookupUOW) Applications() domain.Repository { return u.repo }
 
 // 嵌入的 appTestUOW.WithinTransaction 会把自身（而非本包装）交给回调，
 // 断言不到 SlugEntryReader，因此这里重新绑定 tx。
-func (u entryLookupUOW) WithinTransaction(ctx context.Context, fn func(ctx context.Context, tx appuow.UnitOfWork) error) error {
+func (u *entryLookupUOW) WithinTransaction(ctx context.Context, fn func(ctx context.Context, tx appuow.UnitOfWork) error) error {
 	if u.withinTransactionRan != nil {
 		*u.withinTransactionRan = true
 	}
@@ -89,8 +90,8 @@ func TestService_GetApplicationPublicBySlugOnly_UniqueMatch(t *testing.T) {
 		}},
 	}
 	withinTransactionRan := false
-	svc := Service{UOW: entryLookupUOW{
-		appTestUOW: appTestUOW{appRepo: repo.mockApplicationRepo, withinTransactionRan: &withinTransactionRan},
+	svc := Service{Clock: clock.SystemClock{}, UOW: &entryLookupUOW{
+		appTestUOW: &appTestUOW{appRepo: repo.mockApplicationRepo, withinTransactionRan: &withinTransactionRan},
 		repo:       repo,
 	}}
 
@@ -118,8 +119,8 @@ func TestService_GetApplicationPublicBySlugOnly_UniqueMatch(t *testing.T) {
 
 func TestService_GetApplicationPublicBySlugOnly_ReadScopeIsSystem(t *testing.T) {
 	repo := &entryLookupAppRepo{mockApplicationRepo: &mockApplicationRepo{}}
-	svc := Service{UOW: entryLookupUOW{
-		appTestUOW: appTestUOW{appRepo: repo.mockApplicationRepo},
+	svc := Service{Clock: clock.SystemClock{}, UOW: &entryLookupUOW{
+		appTestUOW: &appTestUOW{appRepo: repo.mockApplicationRepo},
 		repo:       repo,
 	}}
 
@@ -136,7 +137,7 @@ func TestService_GetApplicationPublicBySlugOnly_ReadScopeIsSystem(t *testing.T) 
 }
 
 func TestService_GetApplicationPublicBySlugOnly_EmptySlug(t *testing.T) {
-	svc := Service{UOW: appTestUOW{appRepo: &mockApplicationRepo{}}}
+	svc := Service{Clock: clock.SystemClock{}, UOW: &appTestUOW{appRepo: &mockApplicationRepo{}}}
 
 	_, err := svc.GetApplicationPublicBySlugOnly(context.Background(), "   ")
 	assertErrorCode(t, err, 400, "application slug is required")
@@ -144,7 +145,7 @@ func TestService_GetApplicationPublicBySlugOnly_EmptySlug(t *testing.T) {
 
 func TestService_GetApplicationPublicBySlugOnly_NoMatch(t *testing.T) {
 	repo := &entryLookupAppRepo{mockApplicationRepo: &mockApplicationRepo{}}
-	svc := Service{UOW: entryLookupUOW{appTestUOW: appTestUOW{appRepo: repo.mockApplicationRepo}, repo: repo}}
+	svc := Service{Clock: clock.SystemClock{}, UOW: &entryLookupUOW{appTestUOW: &appTestUOW{appRepo: repo.mockApplicationRepo}, repo: repo}}
 
 	_, err := svc.GetApplicationPublicBySlugOnly(context.Background(), "missing")
 	assertErrorCode(t, err, 404, "missing")
@@ -161,7 +162,7 @@ func TestService_GetApplicationPublicBySlugOnly_AmbiguousSlug(t *testing.T) {
 			{ApplicationID: "app-2", OrganizationID: "org-2", ApplicationSlug: "lims", OrganizationSlug: "guliangtech"},
 		},
 	}
-	svc := Service{UOW: entryLookupUOW{appTestUOW: appTestUOW{appRepo: repo.mockApplicationRepo}, repo: repo}}
+	svc := Service{Clock: clock.SystemClock{}, UOW: &entryLookupUOW{appTestUOW: &appTestUOW{appRepo: repo.mockApplicationRepo}, repo: repo}}
 
 	_, err := svc.GetApplicationPublicBySlugOnly(context.Background(), "lims")
 	// 歧义时不猜、不返回任意一条：要求调用方补 ownerSlug。
@@ -169,7 +170,7 @@ func TestService_GetApplicationPublicBySlugOnly_AmbiguousSlug(t *testing.T) {
 }
 
 func TestService_GetApplicationPublicBySlugOnly_RepositoryWithoutEntryReader(t *testing.T) {
-	svc := Service{UOW: appTestUOW{appRepo: &mockApplicationRepo{}}}
+	svc := Service{Clock: clock.SystemClock{}, UOW: &appTestUOW{appRepo: &mockApplicationRepo{}}}
 
 	_, err := svc.GetApplicationPublicBySlugOnly(context.Background(), "lims")
 	assertErrorCode(t, err, 400, "ownerSlug")

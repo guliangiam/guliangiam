@@ -2,6 +2,7 @@ package metering
 
 import (
 	"context"
+	audituow "github.com/guliangiam/guliangiam/internal/app/uow/mock"
 	"testing"
 	"time"
 
@@ -49,7 +50,7 @@ func (r *quotaDedupRepo) ConsumeQuota(ctx context.Context, organizationID, quota
 // （测试中不会被调用，调用即 panic，正好暴露越界依赖）。
 // Records()/Outbox() 返回 nil，使审计嵌入按「无仓储」跳过。
 type quotaDedupUoW struct {
-	appuow.UnitOfWork
+	audituow.AuditUOW
 	repo domain.Repository
 }
 
@@ -59,9 +60,9 @@ func (u *quotaDedupUoW) WithinTransaction(ctx context.Context, fn func(context.C
 
 func (u *quotaDedupUoW) Metering() domain.Repository { return u.repo }
 
-func (u *quotaDedupUoW) Records() domainrecords.Repository { return nil }
+func (u *quotaDedupUoW) Records() domainrecords.Repository { return u.RecordsOrNoop(nil) }
 
-func (u *quotaDedupUoW) Outbox() domainoutbox.Repository { return nil }
+func (u *quotaDedupUoW) Outbox() domainoutbox.Repository { return u.OutboxOrNoop(nil) }
 
 func newQuotaDedupService(repo *quotaDedupRepo) Service {
 	return Service{Clock: clock.SystemClock{}, UUID: platformuuid.V7Generator{}, UOW: &quotaDedupUoW{repo: repo}}

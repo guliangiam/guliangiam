@@ -2,6 +2,8 @@ package certs
 
 import (
 	"context"
+	audituow "github.com/guliangiam/guliangiam/internal/app/uow/mock"
+	"github.com/guliangiam/guliangiam/internal/platform/clock"
 	"testing"
 	"time"
 
@@ -149,6 +151,7 @@ func (r *mockCertRepo) Delete(ctx context.Context, id, organizationID string) er
 // ---------------------------------------------------------------------------
 
 type testUnitOfWork struct {
+	audituow.AuditUOW
 	certRepo *mockCertRepo
 }
 
@@ -181,7 +184,7 @@ func (u testUnitOfWork) PlatformAdminScopes() platformadmins.PlatformAdminScopeR
 func (u testUnitOfWork) CrossTenantOps() crosstenantops.TicketRepository                  { return nil }
 func (u testUnitOfWork) Pricings() pricingdomain.Repository                               { return nil }
 func (u testUnitOfWork) Products() productdomain.Repository                               { return nil }
-func (u testUnitOfWork) Records() recordsdomain.Repository                                { return nil }
+func (u *testUnitOfWork) Records() recordsdomain.Repository                               { return u.RecordsOrNoop(nil) }
 func (u testUnitOfWork) Resources() resourcedomain.Repository                             { return nil }
 func (u testUnitOfWork) Roles() roledomain.Repository                                     { return nil }
 func (u testUnitOfWork) Syncers() syncerdomain.Repository                                 { return nil }
@@ -224,9 +227,9 @@ func (u testUnitOfWork) Actions() actionsdomain.Repository { return nil }
 
 func (u testUnitOfWork) Metering() meteringdomain.Repository { return nil }
 
-func (u testUnitOfWork) Outbox() domainoutbox.Repository { return nil }
+func (u *testUnitOfWork) Outbox() domainoutbox.Repository { return u.OutboxOrNoop(nil) }
 
-func (u testUnitOfWork) WithinTransaction(ctx context.Context, fn func(ctx context.Context, tx appuow.UnitOfWork) error) error {
+func (u *testUnitOfWork) WithinTransaction(ctx context.Context, fn func(ctx context.Context, tx appuow.UnitOfWork) error) error {
 	return fn(ctx, u)
 }
 func (u testUnitOfWork) IGA() igadomain.Repository { return nil }
@@ -268,7 +271,7 @@ func TestService_CreateCert_Validation(t *testing.T) {
 	svc := Service{
 		Clock: fakeClock{},
 		UUID:  &fakeUUIDGenerator{fixedID: "019test-cert-id-aaaa"},
-		UOW:   testUnitOfWork{certRepo: &mockCertRepo{}},
+		UOW:   &testUnitOfWork{certRepo: &mockCertRepo{}},
 	}
 
 	tests := []struct {
@@ -352,7 +355,7 @@ func TestService_CreateCert_Success(t *testing.T) {
 	svc := Service{
 		Clock: fakeClock{fixedTime: now},
 		UUID:  &fakeUUIDGenerator{fixedID: "019test-cert-id-aaaa"},
-		UOW:   testUnitOfWork{certRepo: repo},
+		UOW:   &testUnitOfWork{certRepo: repo},
 	}
 
 	err := svc.CreateCert(context.Background(), CreateCertCommand{
@@ -377,7 +380,7 @@ func TestService_DeleteCert(t *testing.T) {
 			{ID: "cert-1", OrganizationID: "org-1", Name: "my-cert"},
 		},
 	}
-	svc := Service{UOW: testUnitOfWork{certRepo: repo}}
+	svc := Service{Clock: clock.SystemClock{}, UOW: &testUnitOfWork{certRepo: repo}}
 
 	err := svc.DeleteCert(context.Background(), "org-1", "cert-1")
 	if err != nil {
@@ -390,7 +393,7 @@ func TestService_DeleteCert(t *testing.T) {
 
 func TestService_DeleteCert_NotFound(t *testing.T) {
 	repo := &mockCertRepo{}
-	svc := Service{UOW: testUnitOfWork{certRepo: repo}}
+	svc := Service{Clock: clock.SystemClock{}, UOW: &testUnitOfWork{certRepo: repo}}
 
 	err := svc.DeleteCert(context.Background(), "org-1", "nonexistent")
 	if err == nil {
@@ -407,7 +410,7 @@ func TestService_GetCert(t *testing.T) {
 				Revision: 1, CreatedAt: now, UpdatedAt: now},
 		},
 	}
-	svc := Service{UOW: testUnitOfWork{certRepo: repo}}
+	svc := Service{Clock: clock.SystemClock{}, UOW: &testUnitOfWork{certRepo: repo}}
 
 	detail, err := svc.GetCert(context.Background(), "org-1", "cert-1")
 	if err != nil {
@@ -429,7 +432,7 @@ func TestService_ListCerts(t *testing.T) {
 				Scope: "JWT", CreatedAt: now, UpdatedAt: now},
 		},
 	}
-	svc := Service{UOW: testUnitOfWork{certRepo: repo}}
+	svc := Service{Clock: clock.SystemClock{}, UOW: &testUnitOfWork{certRepo: repo}}
 
 	items, total, err := svc.ListCerts(context.Background(), ListCertsQuery{OrganizationID: "org-1"})
 	if err != nil {
@@ -453,7 +456,7 @@ func TestService_PatchCert(t *testing.T) {
 	}
 	svc := Service{
 		Clock: fakeClock{fixedTime: now},
-		UOW:   testUnitOfWork{certRepo: repo},
+		UOW:   &testUnitOfWork{certRepo: repo},
 	}
 
 	newDisplayName := "Updated Cert"
@@ -484,7 +487,7 @@ func TestService_PatchCert_RevisionMismatch(t *testing.T) {
 	}
 	svc := Service{
 		Clock: fakeClock{fixedTime: now},
-		UOW:   testUnitOfWork{certRepo: repo},
+		UOW:   &testUnitOfWork{certRepo: repo},
 	}
 
 	newDisplayName := "Updated Cert"

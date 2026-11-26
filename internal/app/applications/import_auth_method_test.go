@@ -21,7 +21,7 @@ func TestImportApplication_RejectsMethodsThatNeedClientMaterial(t *testing.T) {
 	for _, method := range cases {
 		t.Run(method, func(t *testing.T) {
 			repo := &mockApplicationRepo{}
-			svc := Service{Clock: fakeClock{}, UUID: &fakeUUIDGenerator{fixedID: "new-uuid"}, UOW: testUnitOfWork{appRepo: repo}}
+			svc := Service{Clock: fakeClock{}, UUID: &fakeUUIDGenerator{fixedID: "new-uuid"}, UOW: &testUnitOfWork{appRepo: repo}}
 
 			_, err := svc.ImportApplication(context.Background(), ImportPayload{
 				OrganizationID: "org1",
@@ -54,7 +54,7 @@ func TestImportApplication_RejectsMethodsThatNeedClientMaterial(t *testing.T) {
 // export carrying it is rejected instead of being silently normalized to none.
 func TestImportApplication_RejectsUnsupportedMethod(t *testing.T) {
 	repo := &mockApplicationRepo{}
-	svc := Service{Clock: fakeClock{}, UUID: &fakeUUIDGenerator{fixedID: "new-uuid"}, UOW: testUnitOfWork{appRepo: repo}}
+	svc := Service{Clock: fakeClock{}, UUID: &fakeUUIDGenerator{fixedID: "new-uuid"}, UOW: &testUnitOfWork{appRepo: repo}}
 
 	_, err := svc.ImportApplication(context.Background(), ImportPayload{
 		OrganizationID: "org1",
@@ -86,7 +86,7 @@ func TestImportApplication_AcceptsSupportedMethods(t *testing.T) {
 	for _, method := range cases {
 		t.Run("method_"+method, func(t *testing.T) {
 			repo := &mockApplicationRepo{}
-			svc := Service{Clock: fakeClock{}, UUID: &fakeUUIDGenerator{fixedID: "new-uuid"}, UOW: testUnitOfWork{appRepo: repo}}
+			svc := Service{Clock: fakeClock{}, UUID: &fakeUUIDGenerator{fixedID: "new-uuid"}, UOW: &testUnitOfWork{appRepo: repo}}
 
 			app, err := svc.ImportApplication(context.Background(), ImportPayload{
 				OrganizationID: "org1",
@@ -116,7 +116,7 @@ func TestImportApplication_AcceptsSupportedMethods(t *testing.T) {
 // compares against.
 func TestImportApplication_NormalizesMethodCase(t *testing.T) {
 	repo := &mockApplicationRepo{}
-	svc := Service{Clock: fakeClock{}, UUID: &fakeUUIDGenerator{fixedID: "new-uuid"}, UOW: testUnitOfWork{appRepo: repo}}
+	svc := Service{Clock: fakeClock{}, UUID: &fakeUUIDGenerator{fixedID: "new-uuid"}, UOW: &testUnitOfWork{appRepo: repo}}
 
 	app, err := svc.ImportApplication(context.Background(), ImportPayload{
 		OrganizationID: "org1",

@@ -3,6 +3,8 @@ package applications
 import (
 	"context"
 	"errors"
+	audituow "github.com/guliangiam/guliangiam/internal/app/uow/mock"
+	"github.com/guliangiam/guliangiam/internal/platform/clock"
 	"testing"
 	"time"
 
@@ -173,6 +175,7 @@ func (r *appTestProviderRepo) ListSecretStatuses(_ context.Context, _ string) ([
 
 // appTestUOW includes both app and org repos
 type appTestUOW struct {
+	audituow.AuditUOW
 	appRepo              *mockApplicationRepo
 	orgRepo              *appTestOrgRepo
 	providerRepo         *appTestProviderRepo
@@ -208,7 +211,7 @@ func (u appTestUOW) PlatformAdminScopes() platformadmins.PlatformAdminScopeRepos
 func (u appTestUOW) CrossTenantOps() crosstenantops.TicketRepository                  { return nil }
 func (u appTestUOW) Pricings() pricingdomain.Repository                               { return nil }
 func (u appTestUOW) Products() productdomain.Repository                               { return nil }
-func (u appTestUOW) Records() recordsdomain.Repository                                { return nil }
+func (u *appTestUOW) Records() recordsdomain.Repository                               { return u.RecordsOrNoop(nil) }
 func (u appTestUOW) Resources() resourcedomain.Repository                             { return nil }
 func (u appTestUOW) Roles() roledomain.Repository                                     { return nil }
 func (u appTestUOW) Syncers() syncerdomain.Repository                                 { return nil }
@@ -252,9 +255,9 @@ func (u appTestUOW) Actions() actionsdomain.Repository { return nil }
 
 func (u appTestUOW) Metering() meteringdomain.Repository { return nil }
 
-func (u appTestUOW) Outbox() domainoutbox.Repository { return nil }
+func (u *appTestUOW) Outbox() domainoutbox.Repository { return u.OutboxOrNoop(nil) }
 
-func (u appTestUOW) WithinTransaction(ctx context.Context, fn func(ctx context.Context, tx appuow.UnitOfWork) error) error {
+func (u *appTestUOW) WithinTransaction(ctx context.Context, fn func(ctx context.Context, tx appuow.UnitOfWork) error) error {
 	if u.withinTransactionRan != nil {
 		*u.withinTransactionRan = true
 	}
@@ -266,7 +269,7 @@ func (u appTestUOW) WithinTransaction(ctx context.Context, fn func(ctx context.C
 // ---------------------------------------------------------------------------
 
 func TestNewService_Applications(t *testing.T) {
-	svc := NewService(fakeClock{}, &fakeUUIDGenerator{fixedID: "test"}, appTestUOW{})
+	svc := NewService(fakeClock{}, &fakeUUIDGenerator{fixedID: "test"}, &appTestUOW{})
 	if svc.Clock == nil {
 		t.Error("Clock should not be nil")
 	}
@@ -296,7 +299,7 @@ func TestService_GetApplicationByOrgAndSlug_Success(t *testing.T) {
 		},
 	}
 
-	svc := Service{UOW: appTestUOW{
+	svc := Service{Clock: clock.SystemClock{}, UOW: &appTestUOW{
 		appRepo:              appRepo,
 		orgRepo:              orgRepo,
 		withinTransactionRan: &withinTransactionRan,
@@ -318,7 +321,7 @@ func TestService_GetApplicationByOrgAndSlug_Success(t *testing.T) {
 }
 
 func TestService_GetApplicationByOrgAndSlug_EmptySlugs(t *testing.T) {
-	svc := Service{UOW: appTestUOW{}}
+	svc := Service{Clock: clock.SystemClock{}, UOW: &appTestUOW{}}
 
 	_, err := svc.GetApplicationByOrgAndSlug(context.Background(), "", "my-app")
 	if err == nil {
@@ -333,7 +336,7 @@ func TestService_GetApplicationByOrgAndSlug_EmptySlugs(t *testing.T) {
 
 func TestService_GetApplicationByOrgAndSlug_OrgNotFound(t *testing.T) {
 	orgRepo := &appTestOrgRepo{} // no orgs
-	svc := Service{UOW: appTestUOW{orgRepo: orgRepo}}
+	svc := Service{Clock: clock.SystemClock{}, UOW: &appTestUOW{orgRepo: orgRepo}}
 
 	_, err := svc.GetApplicationByOrgAndSlug(context.Background(), "nonexistent", "my-app")
 	if err == nil {
@@ -349,7 +352,7 @@ func TestService_GetApplicationByOrgAndSlug_AppNotFound(t *testing.T) {
 	}
 
 	appRepo := &mockApplicationRepo{} // no apps
-	svc := Service{UOW: appTestUOW{appRepo: appRepo, orgRepo: orgRepo}}
+	svc := Service{Clock: clock.SystemClock{}, UOW: &appTestUOW{appRepo: appRepo, orgRepo: orgRepo}}
 
 	_, err := svc.GetApplicationByOrgAndSlug(context.Background(), "org-slug", "nonexistent")
 	if err == nil {
@@ -359,7 +362,7 @@ func TestService_GetApplicationByOrgAndSlug_AppNotFound(t *testing.T) {
 
 func TestService_GetApplicationByOrgAndSlug_PropagatesOrganizationLookupErrors(t *testing.T) {
 	dbErr := errors.New("database unavailable")
-	svc := Service{UOW: appTestUOW{orgRepo: &appTestOrgRepo{getBySlugErr: dbErr}}}
+	svc := Service{Clock: clock.SystemClock{}, UOW: &appTestUOW{orgRepo: &appTestOrgRepo{getBySlugErr: dbErr}}}
 
 	_, err := svc.GetApplicationByOrgAndSlug(context.Background(), "org-slug", "my-app")
 	if !errors.Is(err, dbErr) {
@@ -369,7 +372,7 @@ func TestService_GetApplicationByOrgAndSlug_PropagatesOrganizationLookupErrors(t
 
 func TestService_GetApplicationByOrgAndSlug_PropagatesApplicationLookupErrors(t *testing.T) {
 	dbErr := errors.New("database unavailable")
-	svc := Service{UOW: appTestUOW{
+	svc := Service{Clock: clock.SystemClock{}, UOW: &appTestUOW{
 		orgRepo: &appTestOrgRepo{orgs: []*orgdomain.Organization{{ID: "org-1", Slug: "org-slug"}}},
 		appRepo: &mockApplicationRepo{getByOrganizationAndSlugErr: dbErr},
 	}}
@@ -398,7 +401,7 @@ func TestService_ReplaceProviderBindings_Success(t *testing.T) {
 
 	svc := Service{
 		Clock: fakeClock{fixedTime: now},
-		UOW:   appTestUOW{appRepo: appRepo, providerRepo: providerRepo},
+		UOW:   &appTestUOW{appRepo: appRepo, providerRepo: providerRepo},
 	}
 
 	err := svc.ReplaceProviderBindings(context.Background(), "org-1", "app-1", "", []ReplaceApplicationProviderBindingCommand{
@@ -430,7 +433,7 @@ func TestService_ReplaceProviderBindings_UnknownProviderRejected(t *testing.T) {
 
 	svc := Service{
 		Clock: fakeClock{fixedTime: now},
-		UOW:   appTestUOW{appRepo: appRepo, providerRepo: providerRepo},
+		UOW:   &appTestUOW{appRepo: appRepo, providerRepo: providerRepo},
 	}
 
 	const missingProviderID = "00000000-0000-0000-0000-000000000000"
@@ -458,7 +461,7 @@ func TestService_ReplaceProviderBindings_AppNotFound(t *testing.T) {
 	appRepo := &mockApplicationRepo{} // no apps
 	svc := Service{
 		Clock: fakeClock{},
-		UOW:   appTestUOW{appRepo: appRepo},
+		UOW:   &appTestUOW{appRepo: appRepo},
 	}
 
 	err := svc.ReplaceProviderBindings(context.Background(), "org-1", "nonexistent", "", []ReplaceApplicationProviderBindingCommand{

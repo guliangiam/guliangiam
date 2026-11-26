@@ -3,6 +3,7 @@ package organizations
 import (
 	"context"
 	"fmt"
+	"github.com/guliangiam/guliangiam/internal/platform/clock"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -54,7 +55,7 @@ func TestService_GetOrganizationNames_ScansBeyondTheFirstPage(t *testing.T) {
 		}
 	}
 
-	svc := Service{UOW: pagedOrganizationNameUoW{repo: pagedOrganizationNameRepository{orgs: orgs}}}
+	svc := Service{Clock: clock.SystemClock{}, UOW: pagedOrganizationNameUoW{repo: pagedOrganizationNameRepository{orgs: orgs}}}
 	items, err := svc.GetOrganizationNames(context.Background())
 	require.NoError(t, err)
 	require.Len(t, items, len(orgs))

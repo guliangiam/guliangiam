@@ -38,7 +38,7 @@ func (r *recordingTester) TestDatabaseConnection(_ context.Context, databaseType
 func testConnectionService(t *testing.T, tester ConnectionTester, stored *domain.Adapter) Service {
 	t.Helper()
 	ctrl := gomock.NewController(t)
-	uow := uowmock.NewMockUnitOfWork(ctrl)
+	uow := uowmock.NewAuditUnitOfWork(ctrl)
 	repo := adaptersmock.NewMockRepository(ctrl)
 	uow.EXPECT().Adapters().Return(repo).AnyTimes()
 	repo.EXPECT().GetByID(gomock.Any(), "a1", "org-1").Return(stored, nil)

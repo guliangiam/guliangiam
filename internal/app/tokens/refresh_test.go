@@ -14,7 +14,7 @@ import (
 // ---------------------------------------------------------------------------
 
 func TestService_RefreshAccessToken_EmptyToken(t *testing.T) {
-	svc := Service{Clock: fakeClock{}, UUID: &fakeUUIDGenerator{fixedID: "test"}, UOW: testUnitOfWork{}}
+	svc := Service{Clock: fakeClock{}, UUID: &fakeUUIDGenerator{fixedID: "test"}, UOW: &testUnitOfWork{}}
 
 	_, err := svc.RefreshAccessToken(context.Background(), RefreshAccessTokenCommand{RefreshToken: ""})
 	if err == nil {
@@ -31,7 +31,7 @@ func TestService_RefreshAccessToken_EmptyToken(t *testing.T) {
 }
 
 func TestService_RefreshAccessToken_WhitespaceToken(t *testing.T) {
-	svc := Service{Clock: fakeClock{}, UUID: &fakeUUIDGenerator{fixedID: "test"}, UOW: testUnitOfWork{}}
+	svc := Service{Clock: fakeClock{}, UUID: &fakeUUIDGenerator{fixedID: "test"}, UOW: &testUnitOfWork{}}
 
 	_, err := svc.RefreshAccessToken(context.Background(), RefreshAccessTokenCommand{RefreshToken: "   "})
 	if err == nil {
@@ -49,7 +49,7 @@ func TestService_RefreshAccessToken_InvalidRefreshToken(t *testing.T) {
 	svc := Service{
 		Clock: fakeClock{fixedTime: now},
 		UUID:  &fakeUUIDGenerator{fixedID: "test"},
-		UOW:   testUnitOfWork{tokenRepo: repo, orgRepo: orgRepo, userRepo: userRepo, appRepo: appRepo},
+		UOW:   &testUnitOfWork{tokenRepo: repo, orgRepo: orgRepo, userRepo: userRepo, appRepo: appRepo},
 	}
 
 	_, err := svc.RefreshAccessToken(context.Background(), RefreshAccessTokenCommand{
@@ -95,7 +95,7 @@ func TestService_ValidateCreateTokenCommand_NilScopes(t *testing.T) {
 // ---------------------------------------------------------------------------
 
 func TestNewService(t *testing.T) {
-	svc := NewService(fakeClock{}, &fakeUUIDGenerator{fixedID: "test"}, testUnitOfWork{})
+	svc := NewService(fakeClock{}, &fakeUUIDGenerator{fixedID: "test"}, &testUnitOfWork{})
 	if svc.Clock == nil {
 		t.Error("Clock should not be nil")
 	}

@@ -30,10 +30,10 @@ func (r *byNameGroupRepo) GetByNameForOrganization(ctx context.Context, orgID, n
 	return r.byName(ctx, orgID, name)
 }
 
-func groupUpsertService(t *testing.T, repo groups.Repository) (Service, *appuowmock.MockUnitOfWork) {
+func groupUpsertService(t *testing.T, repo groups.Repository) (Service, *appuowmock.AuditUnitOfWork) {
 	t.Helper()
 	ctrl := gomock.NewController(t)
-	uow := appuowmock.NewMockUnitOfWork(ctrl)
+	uow := appuowmock.NewAuditUnitOfWork(ctrl)
 	uow.EXPECT().Groups().Return(repo).AnyTimes()
 	uow.EXPECT().WithinTransaction(gomock.Any(), gomock.Any()).DoAndReturn(
 		func(ctx context.Context, fn func(context.Context, appuow.UnitOfWork) error) error {

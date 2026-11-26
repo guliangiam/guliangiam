@@ -42,7 +42,7 @@ func refundGuardService(t *testing.T, original *domain.Transaction, refunds []*d
 	t.Helper()
 	ctrl := gomock.NewController(t)
 	t.Cleanup(ctrl.Finish)
-	mockUOW := appuowmock.NewMockUnitOfWork(ctrl)
+	mockUOW := appuowmock.NewAuditUnitOfWork(ctrl)
 	mockTxRepo := repoMock.NewMockRepository(ctrl)
 	mockUOW.EXPECT().Transactions().Return(mockTxRepo).AnyTimes()
 	mockTxRepo.EXPECT().GetByIDForOrganization(gomock.Any(), original.ID, "org-1").Return(original, nil).AnyTimes()
@@ -125,7 +125,7 @@ func TestRefundTransaction_Guards(t *testing.T) {
 func TestRefundTransaction_RequiresOrganization(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
-	mockUOW := appuowmock.NewMockUnitOfWork(ctrl)
+	mockUOW := appuowmock.NewAuditUnitOfWork(ctrl)
 	mockTxRepo := repoMock.NewMockRepository(ctrl)
 	mockUOW.EXPECT().Transactions().Return(mockTxRepo).AnyTimes()
 	mockTxRepo.EXPECT().GetByIDForOrganization(gomock.Any(), "tx-foreign", "org-1").

@@ -133,7 +133,7 @@ func TestCreateRecord_RejectsInvalidCommandBeforeRepositoryWrite(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 	// No Records() expectation: a repository call would fail the test.
-	uow := appuowmock.NewMockUnitOfWork(ctrl)
+	uow := appuowmock.NewAuditUnitOfWork(ctrl)
 
 	_, err := Service{
 		Clock: fakeClock{fixedTime: time.Unix(0, 0)},

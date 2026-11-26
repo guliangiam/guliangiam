@@ -54,7 +54,7 @@ func newTranscriptSvc(entry *entrydomain.Entry) (Service, *mockRecordRepo) {
 	svc := Service{
 		Clock: fakeClock{fixedTime: fixedTestTime()},
 		UUID:  fakeUUIDGenerator{fixedID: "test-id"},
-		UOW:   testUnitOfWork{entryRepo: &mockEntryRepo{entries: []*entrydomain.Entry{entry}}, recordRepo: records},
+		UOW:   &testUnitOfWork{entryRepo: &mockEntryRepo{entries: []*entrydomain.Entry{entry}}, recordRepo: records},
 	}
 	return svc, records
 }
@@ -225,7 +225,7 @@ func TestListEntryTranscript_UsesTenantScopedRepositoryRead(t *testing.T) {
 	svc := Service{
 		Clock: fakeClock{fixedTime: fixedTestTime()},
 		UUID:  fakeUUIDGenerator{fixedID: "test-id"},
-		UOW:   testUnitOfWork{entryRepo: repo, recordRepo: &mockRecordRepo{}},
+		UOW:   &testUnitOfWork{entryRepo: repo, recordRepo: &mockRecordRepo{}},
 	}
 
 	if _, err := svc.ListEntryTranscript(context.Background(), TranscriptQuery{

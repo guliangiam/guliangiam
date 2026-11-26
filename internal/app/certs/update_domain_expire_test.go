@@ -72,19 +72,19 @@ func (o *captureOutbox) EnqueueBatch(ctx context.Context, items []*domainoutbox.
 
 // domainExpireUOW 覆盖 testUnitOfWork 的 Certs/Records/Outbox，使审计写入可断言。
 type domainExpireUOW struct {
-	testUnitOfWork
+	*testUnitOfWork
 	repo    certdomain.Repository
 	records recordsdomain.Repository
 	outbox  domainoutbox.Repository
 }
 
-func (u domainExpireUOW) Certs() certdomain.Repository      { return u.repo }
-func (u domainExpireUOW) Records() recordsdomain.Repository { return u.records }
-func (u domainExpireUOW) Outbox() domainoutbox.Repository   { return u.outbox }
+func (u domainExpireUOW) Certs() certdomain.Repository       { return u.repo }
+func (u *domainExpireUOW) Records() recordsdomain.Repository { return u.RecordsOrNoop(u.records) }
+func (u *domainExpireUOW) Outbox() domainoutbox.Repository   { return u.OutboxOrNoop(u.outbox) }
 
 // 显式实现事务转发：内嵌 testUnitOfWork 的提升方法会把内嵌副本传给回调，
 // 从而绕过上面的 Certs/Records/Outbox 覆盖。
-func (u domainExpireUOW) WithinTransaction(ctx context.Context, fn func(ctx context.Context, tx appuow.UnitOfWork) error) error {
+func (u *domainExpireUOW) WithinTransaction(ctx context.Context, fn func(ctx context.Context, tx appuow.UnitOfWork) error) error {
 	return fn(ctx, u)
 }
 
@@ -120,10 +120,13 @@ func newDomainExpireFixture(t *testing.T, now time.Time) *domainExpireFixture {
 	)
 	f.svc = Service{
 		Clock: fakeClock{fixedTime: now},
-		UOW: domainExpireUOW{
-			repo:    f.repo,
-			records: records,
-			outbox:  f.outbox,
+		UOW: &domainExpireUOW{
+			// RecordsOrNoop / OutboxOrNoop 提升自内嵌 *testUnitOfWork 的
+			// AuditUOW，内嵌指针为 nil 时审计写入会空指针崩溃。
+			testUnitOfWork: &testUnitOfWork{},
+			repo:           f.repo,
+			records:        records,
+			outbox:         f.outbox,
 		},
 	}
 	return f

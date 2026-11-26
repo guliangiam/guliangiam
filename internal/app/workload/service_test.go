@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	audituow "github.com/guliangiam/guliangiam/internal/app/uow/mock"
 	"strings"
 	"testing"
 	"time"
@@ -268,7 +269,7 @@ func (m *mockOutboxRepo) EnqueueBatch(_ context.Context, events []*domainoutbox.
 }
 
 type mockUoW struct {
-	appuow.UnitOfWork
+	audituow.AuditUOW
 	repo         *mockRepo
 	tokens       *mockTokenRepo
 	records      *mockRecordsRepo
@@ -282,8 +283,8 @@ func (u *mockUoW) WithinTransaction(ctx context.Context, fn func(context.Context
 }
 func (u *mockUoW) Workload() domain.Repository       { return u.repo }
 func (u *mockUoW) Tokens() tokendomain.Repository    { return u.tokens }
-func (u *mockUoW) Records() domainrecords.Repository { return u.records }
-func (u *mockUoW) Outbox() domainoutbox.Repository   { return u.outbox }
+func (u *mockUoW) Records() domainrecords.Repository { return u.RecordsOrNoop(u.records) }
+func (u *mockUoW) Outbox() domainoutbox.Repository   { return u.OutboxOrNoop(u.outbox) }
 
 func newSvc(repo *mockRepo) (Service, *mockUoW) {
 	uow := &mockUoW{repo: repo, tokens: &mockTokenRepo{activeByUser: map[string]int64{}}, records: &mockRecordsRepo{}, outbox: &mockOutboxRepo{}}

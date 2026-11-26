@@ -128,7 +128,7 @@ func (r *mockPaymentChannelConfigRepo) Update(ctx context.Context, config *domai
 }
 
 type paymentRotationUnitOfWork struct {
-	testUnitOfWork
+	*testUnitOfWork
 	channelConfigs *mockPaymentChannelConfigRepo
 }
 
@@ -140,7 +140,7 @@ func newUnifiedTestService(now time.Time) (Service, *mockProviderRepo, *provider
 	repo := &mockProviderRepo{}
 	records := &providerRecordRepo{}
 	outbox := &providerOutboxRepo{}
-	uow := testUnitOfWork{providerRepo: repo, recordRepo: records, outboxRepo: outbox}
+	uow := &testUnitOfWork{providerRepo: repo, recordRepo: records, outboxRepo: outbox}
 	svc := NewService(
 		fakeClock{fixedTime: now},
 		&uuidSequence{ids: []string{"provider-1", "secret-1", "secret-2"}},
@@ -374,7 +374,7 @@ func TestServiceListProvidersUsesRegistryFiltersAndDTO(t *testing.T) {
 	identityConfig, err := metadataFromRegistration(identityRegistration, identityRegistration.ID).config(identityRegistration.ID, now)
 	require.NoError(t, err)
 	repo.configs = []*domain.ProviderConfig{aiConfig, identityConfig}
-	svc := Service{Clock: fakeClock{fixedTime: now}, UOW: testUnitOfWork{providerRepo: repo}}
+	svc := Service{Clock: fakeClock{fixedTime: now}, UOW: &testUnitOfWork{providerRepo: repo}}
 
 	items, total, err := svc.ListProviders(context.Background(), ListProvidersQuery{Family: "AI", Kind: "OPENAI", Status: "DRAFT", Page: 1, PageSize: 20})
 	require.NoError(t, err)
@@ -396,7 +396,7 @@ func TestUnifiedServiceDeleteRejectsActiveProvider(t *testing.T) {
 	repo.configs = []*domain.ProviderConfig{config}
 	records := &providerRecordRepo{}
 	outbox := &providerOutboxRepo{}
-	svc := Service{Clock: fakeClock{fixedTime: now}, UOW: testUnitOfWork{providerRepo: repo, recordRepo: records, outboxRepo: outbox}}
+	svc := Service{Clock: fakeClock{fixedTime: now}, UOW: &testUnitOfWork{providerRepo: repo, recordRepo: records, outboxRepo: outbox}}
 
 	err = svc.DeleteProvider(context.Background(), "provider-1", "org-1", "")
 	require.Error(t, err)

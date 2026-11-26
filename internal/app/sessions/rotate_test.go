@@ -55,7 +55,7 @@ func TestService_RotateCurrentSession(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			svc := Service{Clock: fakeClock{fixedTime: now}, UOW: testUnitOfWork{
+			svc := Service{Clock: fakeClock{fixedTime: now}, UOW: &testUnitOfWork{
 				sessionRepo: tt.repo,
 				recordsRepo: &mockRecordsRepo{},
 				outboxRepo:  &mockOutboxRepo{},

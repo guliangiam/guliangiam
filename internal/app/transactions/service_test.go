@@ -2,6 +2,7 @@ package transactions
 
 import (
 	"context"
+	"github.com/guliangiam/guliangiam/internal/platform/clock"
 	"testing"
 	"time"
 
@@ -25,7 +26,7 @@ func (g fakeUUIDGenerator) NewString() (string, error) { return g.fixedID, nil }
 func TestNewService(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
-	mockUOW := appuowmock.NewMockUnitOfWork(ctrl)
+	mockUOW := appuowmock.NewAuditUnitOfWork(ctrl)
 	svc := NewService(fakeClock{fixedTime: time.Now()}, fakeUUIDGenerator{fixedID: "test"}, mockUOW)
 	if svc.Clock == nil {
 		t.Error("Clock should not be nil")
@@ -36,7 +37,7 @@ func TestCreateTransaction_Validation(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	mockUOW := appuowmock.NewMockUnitOfWork(ctrl)
+	mockUOW := appuowmock.NewAuditUnitOfWork(ctrl)
 	svc := Service{
 		Clock: fakeClock{fixedTime: time.Now()},
 		UUID:  fakeUUIDGenerator{fixedID: "tx-001"},
@@ -62,7 +63,7 @@ func TestCreateTransaction_Success(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	mockUOW := appuowmock.NewMockUnitOfWork(ctrl)
+	mockUOW := appuowmock.NewAuditUnitOfWork(ctrl)
 	mockTxRepo := repoMock.NewMockRepository(ctrl)
 
 	mockUOW.EXPECT().Transactions().Return(mockTxRepo).AnyTimes()
@@ -92,7 +93,7 @@ func TestListTransactions_Success(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	mockUOW := appuowmock.NewMockUnitOfWork(ctrl)
+	mockUOW := appuowmock.NewAuditUnitOfWork(ctrl)
 	mockTxRepo := repoMock.NewMockRepository(ctrl)
 
 	now := time.Now()
@@ -104,7 +105,7 @@ func TestListTransactions_Success(t *testing.T) {
 	mockUOW.EXPECT().Transactions().Return(mockTxRepo).AnyTimes()
 	mockTxRepo.EXPECT().List(gomock.Any(), gomock.Any()).Return(txs, int64(2), nil)
 
-	svc := Service{UOW: mockUOW}
+	svc := Service{Clock: clock.SystemClock{}, UOW: mockUOW}
 
 	items, total, err := svc.ListTransactions(context.Background(), ListTransactionsQuery{
 		Page:           1,
@@ -126,7 +127,7 @@ func TestGetTransaction_Success(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	mockUOW := appuowmock.NewMockUnitOfWork(ctrl)
+	mockUOW := appuowmock.NewAuditUnitOfWork(ctrl)
 	mockTxRepo := repoMock.NewMockRepository(ctrl)
 
 	now := time.Now()
@@ -135,7 +136,7 @@ func TestGetTransaction_Success(t *testing.T) {
 	mockUOW.EXPECT().Transactions().Return(mockTxRepo).AnyTimes()
 	mockTxRepo.EXPECT().GetByIDForOrganization(gomock.Any(), "tx-1", "org-1").Return(tx, nil)
 
-	svc := Service{UOW: mockUOW}
+	svc := Service{Clock: clock.SystemClock{}, UOW: mockUOW}
 
 	detail, err := svc.GetTransaction(context.Background(), "org-1", "tx-1")
 	if err != nil {
@@ -150,13 +151,13 @@ func TestGetTransaction_NotFound(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	mockUOW := appuowmock.NewMockUnitOfWork(ctrl)
+	mockUOW := appuowmock.NewAuditUnitOfWork(ctrl)
 	mockTxRepo := repoMock.NewMockRepository(ctrl)
 
 	mockUOW.EXPECT().Transactions().Return(mockTxRepo).AnyTimes()
 	mockTxRepo.EXPECT().GetByIDForOrganization(gomock.Any(), "nonexistent", "org-1").Return(nil, apperrors.NewNotFound("transaction not found"))
 
-	svc := Service{UOW: mockUOW}
+	svc := Service{Clock: clock.SystemClock{}, UOW: mockUOW}
 
 	detail, err := svc.GetTransaction(context.Background(), "org-1", "nonexistent")
 	if err == nil {

@@ -75,7 +75,7 @@ func TestService_PlaceOrder_CouponDiscountsPaymentAndConsumesUsage(t *testing.T)
 	svc := Service{
 		Clock: fakeClock{fixedTime: now},
 		UUID:  &fakeUUIDGenerator{fixedID: "order-1"},
-		UOW: testUnitOfWork{
+		UOW: &testUnitOfWork{
 			orderRepo: repo, productRepo: &mockProductRepo{products: []*productdomain.Product{sellableProduct("p-1", "p-1", 100, "USD")}},
 			couponRepo: couponRepo, couponUsageRepo: usageRepo,
 		},
@@ -121,7 +121,7 @@ func TestService_PlaceOrder_InvalidCouponRejectsOrder(t *testing.T) {
 	svc := Service{
 		Clock: fakeClock{fixedTime: now},
 		UUID:  &fakeUUIDGenerator{fixedID: "order-1"},
-		UOW: testUnitOfWork{
+		UOW: &testUnitOfWork{
 			orderRepo: repo, productRepo: &mockProductRepo{products: []*productdomain.Product{sellableProduct("p-1", "p-1", 100, "USD")}},
 			couponRepo: couponRepo, couponUsageRepo: &checkoutUsageRepo{},
 		},
@@ -156,7 +156,7 @@ func TestService_PlaceOrder_ClientDiscountWithoutCouponIsDropped(t *testing.T) {
 	svc := Service{
 		Clock: fakeClock{fixedTime: now},
 		UUID:  &fakeUUIDGenerator{fixedID: "order-1"},
-		UOW: testUnitOfWork{
+		UOW: &testUnitOfWork{
 			orderRepo: repo, productRepo: &mockProductRepo{products: []*productdomain.Product{sellableProduct("p-1", "p-1", 100, "USD")}},
 		},
 	}
@@ -188,7 +188,7 @@ func TestService_PlaceOrder_ExhaustedCouponRejectsOrder(t *testing.T) {
 	svc := Service{
 		Clock: fakeClock{fixedTime: now},
 		UUID:  &fakeUUIDGenerator{fixedID: "order-1"},
-		UOW: testUnitOfWork{
+		UOW: &testUnitOfWork{
 			orderRepo: repo, productRepo: &mockProductRepo{products: []*productdomain.Product{sellableProduct("p-1", "p-1", 100, "USD")}},
 			couponRepo: &checkoutCouponRepo{coupons: []*coupondomain.Coupon{c}}, couponUsageRepo: &checkoutUsageRepo{},
 		},

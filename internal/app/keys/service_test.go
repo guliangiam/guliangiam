@@ -2,6 +2,7 @@ package keys
 
 import (
 	"context"
+	"github.com/guliangiam/guliangiam/internal/platform/clock"
 	"testing"
 	"time"
 
@@ -25,7 +26,7 @@ func (g fakeUUIDGenerator) NewString() (string, error) { return g.fixedID, nil }
 func TestNewService(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
-	mockUOW := appuowmock.NewMockUnitOfWork(ctrl)
+	mockUOW := appuowmock.NewAuditUnitOfWork(ctrl)
 	svc := NewService(fakeClock{fixedTime: time.Now()}, fakeUUIDGenerator{fixedID: "test"}, mockUOW)
 	if svc.Clock == nil {
 		t.Error("Clock should not be nil")
@@ -36,7 +37,7 @@ func TestCreateKey_Validation(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	mockUOW := appuowmock.NewMockUnitOfWork(ctrl)
+	mockUOW := appuowmock.NewAuditUnitOfWork(ctrl)
 	svc := Service{
 		Clock: fakeClock{fixedTime: time.Now()},
 		UUID:  fakeUUIDGenerator{fixedID: "k-001"},
@@ -71,8 +72,8 @@ func TestService_ByIDRejectsEmptyOrganization(t *testing.T) {
 
 	// No repository/transaction expectation: every call must stop at the
 	// tenant fail-fast before it can touch storage.
-	mockUOW := appuowmock.NewMockUnitOfWork(ctrl)
-	svc := Service{UOW: mockUOW}
+	mockUOW := appuowmock.NewAuditUnitOfWork(ctrl)
+	svc := Service{Clock: clock.SystemClock{}, UOW: mockUOW}
 
 	assertInvalidArgument := func(t *testing.T, err error) {
 		t.Helper()
@@ -95,7 +96,7 @@ func TestCreateKey_Success(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	mockUOW := appuowmock.NewMockUnitOfWork(ctrl)
+	mockUOW := appuowmock.NewAuditUnitOfWork(ctrl)
 	mockKeysRepo := repoMock.NewMockRepository(ctrl)
 
 	mockUOW.EXPECT().Keys().Return(mockKeysRepo).AnyTimes()
@@ -139,7 +140,7 @@ func TestListKeys_Success(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	mockUOW := appuowmock.NewMockUnitOfWork(ctrl)
+	mockUOW := appuowmock.NewAuditUnitOfWork(ctrl)
 	mockKeysRepo := repoMock.NewMockRepository(ctrl)
 
 	now := time.Now()
@@ -151,7 +152,7 @@ func TestListKeys_Success(t *testing.T) {
 	mockUOW.EXPECT().Keys().Return(mockKeysRepo).AnyTimes()
 	mockKeysRepo.EXPECT().List(gomock.Any(), gomock.Any()).Return(keys, int64(2), nil)
 
-	svc := Service{UOW: mockUOW}
+	svc := Service{Clock: clock.SystemClock{}, UOW: mockUOW}
 
 	items, total, err := svc.ListKeys(context.Background(), ListKeysQuery{
 		Page:           1,
@@ -173,7 +174,7 @@ func TestGetKey_Success(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	mockUOW := appuowmock.NewMockUnitOfWork(ctrl)
+	mockUOW := appuowmock.NewAuditUnitOfWork(ctrl)
 	mockKeysRepo := repoMock.NewMockRepository(ctrl)
 
 	now := time.Now()
@@ -182,7 +183,7 @@ func TestGetKey_Success(t *testing.T) {
 	mockUOW.EXPECT().Keys().Return(mockKeysRepo).AnyTimes()
 	mockKeysRepo.EXPECT().GetByID(gomock.Any(), "k-1", "org-1").Return(key, nil)
 
-	svc := Service{UOW: mockUOW}
+	svc := Service{Clock: clock.SystemClock{}, UOW: mockUOW}
 
 	detail, err := svc.GetKey(context.Background(), "org-1", "k-1")
 	if err != nil {
@@ -197,13 +198,13 @@ func TestGetKey_NotFound(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	mockUOW := appuowmock.NewMockUnitOfWork(ctrl)
+	mockUOW := appuowmock.NewAuditUnitOfWork(ctrl)
 	mockKeysRepo := repoMock.NewMockRepository(ctrl)
 
 	mockUOW.EXPECT().Keys().Return(mockKeysRepo).AnyTimes()
 	mockKeysRepo.EXPECT().GetByID(gomock.Any(), "nonexistent", "org-1").Return(nil, apperrors.NewNotFound("key not found"))
 
-	svc := Service{UOW: mockUOW}
+	svc := Service{Clock: clock.SystemClock{}, UOW: mockUOW}
 
 	detail, err := svc.GetKey(context.Background(), "org-1", "nonexistent")
 	if err == nil {

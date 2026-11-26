@@ -2,6 +2,8 @@ package permissions
 
 import (
 	"context"
+	audituow "github.com/guliangiam/guliangiam/internal/app/uow/mock"
+	"github.com/guliangiam/guliangiam/internal/platform/clock"
 	"testing"
 	"time"
 
@@ -166,6 +168,7 @@ func (r *mockPermissionRepo) Delete(ctx context.Context, id, organizationID stri
 // ---------------------------------------------------------------------------
 
 type testUnitOfWork struct {
+	audituow.AuditUOW
 	permissionRepo *mockPermissionRepo
 	userRepo       userdomain.Repository
 	roleRepo       roledomain.Repository
@@ -173,7 +176,7 @@ type testUnitOfWork struct {
 
 func (u testUnitOfWork) Permissions() permissiondomain.Repository { return u.permissionRepo }
 func (u testUnitOfWork) Applications() applications.Repository    { return nil }
-func (u testUnitOfWork) Outbox() domainoutbox.Repository          { return nil }
+func (u *testUnitOfWork) Outbox() domainoutbox.Repository         { return u.OutboxOrNoop(nil) }
 
 func (u testUnitOfWork) AuthorizationCodes() authorizationcodedomain.Repository       { return nil }
 func (u testUnitOfWork) Consents() consentdomain.Repository                           { return nil }
@@ -202,7 +205,7 @@ func (u testUnitOfWork) PlatformAdminScopes() platformadmins.PlatformAdminScopeR
 func (u testUnitOfWork) CrossTenantOps() crosstenantops.TicketRepository                  { return nil }
 func (u testUnitOfWork) Pricings() pricingdomain.Repository                               { return nil }
 func (u testUnitOfWork) Products() productdomain.Repository                               { return nil }
-func (u testUnitOfWork) Records() recordsdomain.Repository                                { return nil }
+func (u *testUnitOfWork) Records() recordsdomain.Repository                               { return u.RecordsOrNoop(nil) }
 func (u testUnitOfWork) Resources() resourcedomain.Repository                             { return nil }
 func (u testUnitOfWork) Roles() roledomain.Repository                                     { return u.roleRepo }
 func (u testUnitOfWork) Syncers() syncerdomain.Repository                                 { return nil }
@@ -244,7 +247,7 @@ func (u testUnitOfWork) Rebac() rebac.Repository     { return nil }
 func (u testUnitOfWork) Risk() riskdomain.Repository { return nil }
 
 func (u testUnitOfWork) Actions() actionsdomain.Repository { return nil }
-func (u testUnitOfWork) WithinTransaction(ctx context.Context, fn func(ctx context.Context, tx appuow.UnitOfWork) error) error {
+func (u *testUnitOfWork) WithinTransaction(ctx context.Context, fn func(ctx context.Context, tx appuow.UnitOfWork) error) error {
 	return fn(ctx, u)
 }
 func (u testUnitOfWork) IGA() igadomain.Repository { return nil }
@@ -285,7 +288,7 @@ func TestService_CreatePermission_Validation(t *testing.T) {
 	svc := Service{
 		Clock: fakeClock{},
 		UUID:  &fakeUUIDGenerator{fixedID: "019test-perm-id-aaaa"},
-		UOW:   testUnitOfWork{permissionRepo: &mockPermissionRepo{}},
+		UOW:   &testUnitOfWork{permissionRepo: &mockPermissionRepo{}},
 	}
 
 	tests := []struct {
@@ -357,7 +360,7 @@ func TestService_CreatePermission_Success(t *testing.T) {
 	svc := Service{
 		Clock: fakeClock{fixedTime: now},
 		UUID:  &fakeUUIDGenerator{fixedID: "019test-perm-id-aaaa"},
-		UOW:   testUnitOfWork{permissionRepo: repo},
+		UOW:   &testUnitOfWork{permissionRepo: repo},
 	}
 
 	err := svc.CreatePermission(context.Background(), CreatePermissionCommand{
@@ -382,7 +385,7 @@ func TestService_DeletePermission(t *testing.T) {
 			{ID: "perm-1", OrganizationID: "org-1", Name: "read", IsEnabled: true},
 		},
 	}
-	svc := Service{UOW: testUnitOfWork{permissionRepo: repo}}
+	svc := Service{Clock: clock.SystemClock{}, UOW: &testUnitOfWork{permissionRepo: repo}}
 
 	err := svc.DeletePermission(context.Background(), "org-1", "perm-1")
 	if err != nil {
@@ -395,7 +398,7 @@ func TestService_DeletePermission(t *testing.T) {
 
 func TestService_DeletePermission_NotFound(t *testing.T) {
 	repo := &mockPermissionRepo{}
-	svc := Service{UOW: testUnitOfWork{permissionRepo: repo}}
+	svc := Service{Clock: clock.SystemClock{}, UOW: &testUnitOfWork{permissionRepo: repo}}
 
 	err := svc.DeletePermission(context.Background(), "org-1", "nonexistent")
 	if err == nil {
@@ -411,7 +414,7 @@ func TestService_GetPermission(t *testing.T) {
 				IsEnabled: true, Revision: 1, CreatedAt: now, UpdatedAt: now},
 		},
 	}
-	svc := Service{UOW: testUnitOfWork{permissionRepo: repo}}
+	svc := Service{Clock: clock.SystemClock{}, UOW: &testUnitOfWork{permissionRepo: repo}}
 
 	detail, err := svc.GetPermission(context.Background(), "org-1", "perm-1")
 	if err != nil {
@@ -429,7 +432,7 @@ func TestService_ListPermissions(t *testing.T) {
 			{ID: "p-1", OrganizationID: "org-1", Name: "read", DisplayName: "Read", IsEnabled: true, CreatedAt: now, UpdatedAt: now},
 		},
 	}
-	svc := Service{UOW: testUnitOfWork{permissionRepo: repo}}
+	svc := Service{Clock: clock.SystemClock{}, UOW: &testUnitOfWork{permissionRepo: repo}}
 
 	items, total, err := svc.ListPermissions(context.Background(), ListPermissionsQuery{OrganizationID: "org-1"})
 	if err != nil {
@@ -453,7 +456,7 @@ func TestService_PatchPermission_Success(t *testing.T) {
 	svc := Service{
 		Clock: fakeClock{fixedTime: now},
 		UUID:  &fakeUUIDGenerator{fixedID: "test"},
-		UOW:   testUnitOfWork{permissionRepo: repo},
+		UOW:   &testUnitOfWork{permissionRepo: repo},
 	}
 
 	newDisplayName := "Read All"
@@ -483,7 +486,7 @@ func TestService_PatchPermission_RevisionMismatch(t *testing.T) {
 	svc := Service{
 		Clock: fakeClock{fixedTime: now},
 		UUID:  &fakeUUIDGenerator{fixedID: "test"},
-		UOW:   testUnitOfWork{permissionRepo: repo},
+		UOW:   &testUnitOfWork{permissionRepo: repo},
 	}
 
 	newDisplayName := "Updated"
@@ -503,7 +506,7 @@ func TestService_PatchPermission_NotFound(t *testing.T) {
 	svc := Service{
 		Clock: fakeClock{fixedTime: now},
 		UUID:  &fakeUUIDGenerator{fixedID: "test"},
-		UOW:   testUnitOfWork{permissionRepo: repo},
+		UOW:   &testUnitOfWork{permissionRepo: repo},
 	}
 
 	newDisplayName := "Updated"
@@ -526,7 +529,7 @@ func TestService_PatchPermission_DisablePermission(t *testing.T) {
 	svc := Service{
 		Clock: fakeClock{fixedTime: now},
 		UUID:  &fakeUUIDGenerator{fixedID: "test"},
-		UOW:   testUnitOfWork{permissionRepo: repo},
+		UOW:   &testUnitOfWork{permissionRepo: repo},
 	}
 
 	isEnabled := false
@@ -545,7 +548,7 @@ func TestService_PatchPermission_DisablePermission(t *testing.T) {
 
 func TestService_GetPermission_NotFound(t *testing.T) {
 	repo := &mockPermissionRepo{}
-	svc := Service{UOW: testUnitOfWork{permissionRepo: repo}}
+	svc := Service{Clock: clock.SystemClock{}, UOW: &testUnitOfWork{permissionRepo: repo}}
 
 	_, err := svc.GetPermission(context.Background(), "org-1", "nonexistent")
 	if err == nil {

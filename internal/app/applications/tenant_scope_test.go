@@ -19,7 +19,7 @@ func TestManagementUseCases_RequireOrganizationID(t *testing.T) {
 	repo := &mockApplicationRepo{apps: []*domain.Application{
 		{ID: "app-1", OrganizationID: "org-1", Slug: "test-app", Revision: 1},
 	}}
-	svc := Service{Clock: fakeClock{fixedTime: time.Now()}, UOW: testUnitOfWork{appRepo: repo}}
+	svc := Service{Clock: fakeClock{fixedTime: time.Now()}, UOW: &testUnitOfWork{appRepo: repo}}
 	ctx := context.Background()
 
 	cases := map[string]func() error{

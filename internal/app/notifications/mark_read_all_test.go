@@ -3,6 +3,7 @@ package notifications
 import (
 	"context"
 	"fmt"
+	"github.com/guliangiam/guliangiam/internal/platform/clock"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -26,7 +27,7 @@ func TestService_MarkAllNotificationsRead_ScansBeyondTheFirstPage(t *testing.T) 
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	uow := uowmock.NewMockUnitOfWork(ctrl)
+	uow := uowmock.NewAuditUnitOfWork(ctrl)
 	repo := nmock.NewMockRepository(ctrl)
 	uow.EXPECT().Notifications().Return(repo).AnyTimes()
 
@@ -59,7 +60,7 @@ func TestService_MarkAllNotificationsRead_ScansBeyondTheFirstPage(t *testing.T) 
 	marked := make([]string, 0, len(pending))
 	uow.EXPECT().WithinTransaction(gomock.Any(), gomock.Any()).DoAndReturn(
 		func(ctx context.Context, fn func(context.Context, domainuow.UnitOfWork) error) error {
-			txUOW := uowmock.NewMockUnitOfWork(ctrl)
+			txUOW := uowmock.NewAuditUnitOfWork(ctrl)
 			txRepo := nmock.NewMockRepository(ctrl)
 			txUOW.EXPECT().Notifications().Return(txRepo).AnyTimes()
 			txRepo.EXPECT().MarkSent(gomock.Any(), gomock.Any()).DoAndReturn(
@@ -70,7 +71,7 @@ func TestService_MarkAllNotificationsRead_ScansBeyondTheFirstPage(t *testing.T) 
 			return fn(ctx, txUOW)
 		}).Times(1)
 
-	svc := Service{UOW: uow}
+	svc := Service{Clock: clock.SystemClock{}, UOW: uow}
 	err := svc.MarkAllNotificationsRead(context.Background(), "org-1")
 	require.NoError(t, err)
 	require.Len(t, marked, len(pending))
@@ -85,7 +86,7 @@ func TestService_MarkAllNotificationsRead_MarkFailureAbortsTransaction(t *testin
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	uow := uowmock.NewMockUnitOfWork(ctrl)
+	uow := uowmock.NewAuditUnitOfWork(ctrl)
 	repo := nmock.NewMockRepository(ctrl)
 	uow.EXPECT().Notifications().Return(repo).AnyTimes()
 	repo.EXPECT().List(gomock.Any(), "org-1", "pending", "", 1, platformpagination.MaxPageSize).Return(
@@ -98,7 +99,7 @@ func TestService_MarkAllNotificationsRead_MarkFailureAbortsTransaction(t *testin
 
 	uow.EXPECT().WithinTransaction(gomock.Any(), gomock.Any()).DoAndReturn(
 		func(ctx context.Context, fn func(context.Context, domainuow.UnitOfWork) error) error {
-			txUOW := uowmock.NewMockUnitOfWork(ctrl)
+			txUOW := uowmock.NewAuditUnitOfWork(ctrl)
 			txRepo := nmock.NewMockRepository(ctrl)
 			txUOW.EXPECT().Notifications().Return(txRepo).AnyTimes()
 			txRepo.EXPECT().MarkSent(gomock.Any(), "n-1").Return(nil)
@@ -106,7 +107,7 @@ func TestService_MarkAllNotificationsRead_MarkFailureAbortsTransaction(t *testin
 			return fn(ctx, txUOW)
 		}).Times(1)
 
-	svc := Service{UOW: uow}
+	svc := Service{Clock: clock.SystemClock{}, UOW: uow}
 	err := svc.MarkAllNotificationsRead(context.Background(), "org-1")
 	require.ErrorIs(t, err, assert.AnError)
 }
@@ -119,7 +120,7 @@ func TestService_MarkAllNotificationsRead_EmptyOrganizationRejected(t *testing.T
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	svc := Service{UOW: uowmock.NewMockUnitOfWork(ctrl)}
+	svc := Service{Clock: clock.SystemClock{}, UOW: uowmock.NewAuditUnitOfWork(ctrl)}
 	err := svc.MarkAllNotificationsRead(context.Background(), "")
 	require.Error(t, err)
 	var appErr *apperrors.Error

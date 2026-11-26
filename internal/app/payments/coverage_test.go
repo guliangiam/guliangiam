@@ -2,6 +2,7 @@ package payments
 
 import (
 	"context"
+	"github.com/guliangiam/guliangiam/internal/platform/clock"
 	"testing"
 	"time"
 
@@ -19,7 +20,7 @@ func TestPatchPayment_Success(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	mockUOW := appuowmock.NewMockUnitOfWork(ctrl)
+	mockUOW := appuowmock.NewAuditUnitOfWork(ctrl)
 	mockRepo := repoMock.NewMockRepository(ctrl)
 	now := time.Now()
 
@@ -50,7 +51,7 @@ func TestPatchPayment_RevisionMismatch(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	mockUOW := appuowmock.NewMockUnitOfWork(ctrl)
+	mockUOW := appuowmock.NewAuditUnitOfWork(ctrl)
 	mockRepo := repoMock.NewMockRepository(ctrl)
 	now := time.Now()
 
@@ -76,7 +77,7 @@ func TestDeletePayment_Success(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	mockUOW := appuowmock.NewMockUnitOfWork(ctrl)
+	mockUOW := appuowmock.NewAuditUnitOfWork(ctrl)
 	mockRepo := repoMock.NewMockRepository(ctrl)
 
 	mockUOW.EXPECT().Payments().Return(mockRepo).AnyTimes()
@@ -90,7 +91,7 @@ func TestDeletePayment_Success(t *testing.T) {
 	}, nil)
 	mockRepo.EXPECT().Delete(gomock.Any(), "p-1", "org-1").Return(nil)
 
-	svc := Service{UOW: mockUOW}
+	svc := Service{Clock: clock.SystemClock{}, UOW: mockUOW}
 	err := svc.DeletePayment(context.Background(), "org-1", "p-1")
 	require.NoError(t, err)
 }
@@ -99,7 +100,7 @@ func TestInvoicePayment_Success(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	mockUOW := appuowmock.NewMockUnitOfWork(ctrl)
+	mockUOW := appuowmock.NewAuditUnitOfWork(ctrl)
 	mockRepo := repoMock.NewMockRepository(ctrl)
 	now := time.Now()
 
@@ -130,7 +131,7 @@ func TestGetUserPayments_Success(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	mockUOW := appuowmock.NewMockUnitOfWork(ctrl)
+	mockUOW := appuowmock.NewAuditUnitOfWork(ctrl)
 	mockRepo := repoMock.NewMockRepository(ctrl)
 	now := time.Now()
 
@@ -139,7 +140,7 @@ func TestGetUserPayments_Success(t *testing.T) {
 		{ID: "p-1", User: "user-1", State: domain.StateSucceeded, CreatedAt: now, UpdatedAt: now},
 	}, int64(1), nil)
 
-	svc := Service{UOW: mockUOW}
+	svc := Service{Clock: clock.SystemClock{}, UOW: mockUOW}
 	items, total, err := svc.GetUserPayments(context.Background(), "org-1", "user-1", "user-1", 1, 20)
 	require.NoError(t, err)
 	assert.Equal(t, int64(1), total)
@@ -150,7 +151,7 @@ func TestGetPaymentResult_Success(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	mockUOW := appuowmock.NewMockUnitOfWork(ctrl)
+	mockUOW := appuowmock.NewAuditUnitOfWork(ctrl)
 	mockRepo := repoMock.NewMockRepository(ctrl)
 	now := time.Now()
 
@@ -161,7 +162,7 @@ func TestGetPaymentResult_Success(t *testing.T) {
 		InvoiceUrl: "https://inv.url", CreatedAt: now, UpdatedAt: now,
 	}, nil)
 
-	svc := Service{UOW: mockUOW}
+	svc := Service{Clock: clock.SystemClock{}, UOW: mockUOW}
 	result, err := svc.GetPaymentResult(context.Background(), "org-1", "p-1")
 	require.NoError(t, err)
 	assert.Equal(t, "p-1", result.ID)

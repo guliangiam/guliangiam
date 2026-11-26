@@ -39,7 +39,7 @@ import (
 // fixture 把 12 个实体仓储接好；每个仓储的 List 走可替换回调，默认返回空。
 // 用例只设置自己关心的回调，避免 gomock 多期望匹配顺序造成的桩遮蔽。
 type fixture struct {
-	uow *appuowmock.MockUnitOfWork
+	uow *appuowmock.AuditUnitOfWork
 
 	organizationsList func(domainorganizations.ListQuery) ([]*domainorganizations.Organization, int64, error)
 	organizationsByID func(string) (*domainorganizations.Organization, error)
@@ -61,7 +61,7 @@ func newFixture(t *testing.T) (Service, *fixture) {
 	ctrl := gomock.NewController(t)
 	t.Cleanup(ctrl.Finish)
 
-	f := &fixture{uow: appuowmock.NewMockUnitOfWork(ctrl)}
+	f := &fixture{uow: appuowmock.NewAuditUnitOfWork(ctrl)}
 	organizations := organizationsmock.NewMockRepository(ctrl)
 	users := usersmock.NewMockRepository(ctrl)
 	applications := applicationsmock.NewMockRepository(ctrl)

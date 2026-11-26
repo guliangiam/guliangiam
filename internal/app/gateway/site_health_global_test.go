@@ -3,6 +3,7 @@ package gateway
 import (
 	"context"
 	"fmt"
+	"github.com/guliangiam/guliangiam/internal/platform/clock"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -21,7 +22,7 @@ func TestService_GetGlobalSites_ScansBeyondTheFirstPage(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	uow := uowmock.NewMockUnitOfWork(ctrl)
+	uow := uowmock.NewAuditUnitOfWork(ctrl)
 	repo := gwmock.NewMockRepository(ctrl)
 	uow.EXPECT().Gateway().Return(repo).AnyTimes()
 
@@ -44,7 +45,7 @@ func TestService_GetGlobalSites_ScansBeyondTheFirstPage(t *testing.T) {
 			return sites[offset:end], total, nil
 		}).Times(3)
 
-	svc := Service{UOW: uow}
+	svc := Service{Clock: clock.SystemClock{}, UOW: uow}
 	items, err := svc.GetGlobalSites(context.Background())
 	require.NoError(t, err)
 	require.Len(t, items, len(sites))

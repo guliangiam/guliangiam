@@ -3,6 +3,7 @@ package scim
 import (
 	"context"
 	"errors"
+	audituow "github.com/guliangiam/guliangiam/internal/app/uow/mock"
 	"testing"
 
 	appuow "github.com/guliangiam/guliangiam/internal/app/uow"
@@ -109,7 +110,7 @@ func (r *scimRecordingRepo) restore(userCopy map[string]*users.User, profileCopy
 // scimRecordingUOW gives WithinTransaction rollback semantics so the tests can
 // assert that a failing profile write leaves no aggregate change behind.
 type scimRecordingUOW struct {
-	appuow.UnitOfWork
+	audituow.AuditUOW
 	repo *scimRecordingRepo
 }
 

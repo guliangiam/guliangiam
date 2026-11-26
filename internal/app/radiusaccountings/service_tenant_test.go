@@ -3,6 +3,7 @@ package radiusaccountings
 import (
 	"context"
 	"errors"
+	"github.com/guliangiam/guliangiam/internal/platform/clock"
 	"testing"
 
 	appuow "github.com/guliangiam/guliangiam/internal/app/uow"
@@ -47,9 +48,9 @@ func TestRadiusAccountingByID_RequiresOrganization(t *testing.T) {
 // argument seen by the repository.
 func TestGetRadiusAccounting_PassesTrustedOrganization(t *testing.T) {
 	ctrl := gomock.NewController(t)
-	uow := appuowmock.NewMockUnitOfWork(ctrl)
+	uow := appuowmock.NewAuditUnitOfWork(ctrl)
 	repo := radiusaccountingsmock.NewMockRepository(ctrl)
-	svc := Service{UOW: uow}
+	svc := Service{Clock: clock.SystemClock{}, UOW: uow}
 
 	uow.EXPECT().RadiusAccountings().Return(repo)
 	repo.EXPECT().GetByID(gomock.Any(), "ra-1", "org-1").
@@ -63,9 +64,9 @@ func TestGetRadiusAccounting_PassesTrustedOrganization(t *testing.T) {
 // is decided before mutation: a NotFound read leaves Update uncalled.
 func TestPatchRadiusAccounting_ForeignTenantStopsBeforeUpdate(t *testing.T) {
 	ctrl := gomock.NewController(t)
-	uow := appuowmock.NewMockUnitOfWork(ctrl)
+	uow := appuowmock.NewAuditUnitOfWork(ctrl)
 	repo := radiusaccountingsmock.NewMockRepository(ctrl)
-	svc := Service{UOW: uow}
+	svc := Service{Clock: clock.SystemClock{}, UOW: uow}
 
 	uow.EXPECT().RadiusAccountings().Return(repo).AnyTimes()
 	uow.EXPECT().WithinTransaction(gomock.Any(), gomock.Any()).DoAndReturn(
@@ -86,9 +87,9 @@ func TestPatchRadiusAccounting_ForeignTenantStopsBeforeUpdate(t *testing.T) {
 // TestDeleteRadiusAccounting_ForeignTenantStopsBeforeDelete pins the pre-read.
 func TestDeleteRadiusAccounting_ForeignTenantStopsBeforeDelete(t *testing.T) {
 	ctrl := gomock.NewController(t)
-	uow := appuowmock.NewMockUnitOfWork(ctrl)
+	uow := appuowmock.NewAuditUnitOfWork(ctrl)
 	repo := radiusaccountingsmock.NewMockRepository(ctrl)
-	svc := Service{UOW: uow}
+	svc := Service{Clock: clock.SystemClock{}, UOW: uow}
 
 	uow.EXPECT().RadiusAccountings().Return(repo).AnyTimes()
 	uow.EXPECT().WithinTransaction(gomock.Any(), gomock.Any()).DoAndReturn(
@@ -109,9 +110,9 @@ func TestDeleteRadiusAccounting_ForeignTenantStopsBeforeDelete(t *testing.T) {
 // and the delete predicate.
 func TestDeleteRadiusAccounting_PassesEntityOrganizationToDelete(t *testing.T) {
 	ctrl := gomock.NewController(t)
-	uow := appuowmock.NewMockUnitOfWork(ctrl)
+	uow := appuowmock.NewAuditUnitOfWork(ctrl)
 	repo := radiusaccountingsmock.NewMockRepository(ctrl)
-	svc := Service{UOW: uow}
+	svc := Service{Clock: clock.SystemClock{}, UOW: uow}
 
 	uow.EXPECT().RadiusAccountings().Return(repo).AnyTimes()
 	uow.EXPECT().WithinTransaction(gomock.Any(), gomock.Any()).DoAndReturn(

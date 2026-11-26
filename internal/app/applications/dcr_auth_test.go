@@ -45,7 +45,7 @@ func dcrTestService(t *testing.T, registrationToken string) Service {
 	service := Service{
 		Clock: fixedApplicationClock{},
 		UUID:  fixedApplicationUUID{},
-		UOW:   appTestUOW{appRepo: repo, orgRepo: &appTestOrgRepo{}},
+		UOW:   &appTestUOW{appRepo: repo, orgRepo: &appTestOrgRepo{}},
 	}
 	return service
 }
@@ -188,7 +188,7 @@ func TestDCRUpdate_InheritedMTLSRequiresRegisteredCertificate(t *testing.T) {
 	t.Cleanup(func() { fakeClientCertificateStore = map[string][]*domain.ClientCertificate{} })
 
 	service := dcrTestService(t, token)
-	repo := service.UOW.(appTestUOW).appRepo
+	repo := service.UOW.(*appTestUOW).appRepo
 	repo.apps[0].TokenEndpointAuthMethod = domain.TokenEndpointAuthMethodTLSClientAuth
 
 	request := DCRRequest{RedirectURIs: []string{"https://rp.example.com/cb"}}
@@ -289,7 +289,7 @@ func TestDCR_RegistrationIssuesRegistrationAccessToken(t *testing.T) {
 	service := Service{
 		Clock: fixedApplicationClock{},
 		UUID:  fixedApplicationUUID{},
-		UOW: appTestUOW{
+		UOW: &appTestUOW{
 			appRepo: repo,
 			orgRepo: &appTestOrgRepo{orgs: []*orgdomain.Organization{{ID: "org-1", Slug: "built-in"}}},
 		},

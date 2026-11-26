@@ -19,7 +19,7 @@ import (
 	"go.uber.org/mock/gomock"
 )
 
-func expectPermissionTransaction(uowMock *appuowmock.MockUnitOfWork) {
+func expectPermissionTransaction(uowMock *appuowmock.AuditUnitOfWork) {
 	uowMock.EXPECT().WithinTransaction(gomock.Any(), gomock.Any()).DoAndReturn(
 		func(ctx context.Context, fn func(context.Context, appuow.UnitOfWork) error) error {
 			return fn(ctx, uowMock)
@@ -32,7 +32,7 @@ func TestCreatePermission_RejectsForeignEnforcer(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	uowMock := appuowmock.NewMockUnitOfWork(ctrl)
+	uowMock := appuowmock.NewAuditUnitOfWork(ctrl)
 	enforcerRepo := enforcermock.NewMockRepository(ctrl)
 	casbin := &policyCountingCasbin{}
 	svc := Service{Clock: clock.SystemClock{}, UUID: platformuuid.V7Generator{}, UOW: uowMock, CasbinManager: casbin}
@@ -59,7 +59,7 @@ func TestCreatePermission_RejectsNonUUIDEnforcerBeforeLookup(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	uowMock := appuowmock.NewMockUnitOfWork(ctrl)
+	uowMock := appuowmock.NewAuditUnitOfWork(ctrl)
 	casbin := &policyCountingCasbin{}
 	svc := Service{Clock: clock.SystemClock{}, UUID: platformuuid.V7Generator{}, UOW: uowMock, CasbinManager: casbin}
 
@@ -84,7 +84,7 @@ func TestPatchPermission_RejectsForeignEnforcer(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	uowMock := appuowmock.NewMockUnitOfWork(ctrl)
+	uowMock := appuowmock.NewAuditUnitOfWork(ctrl)
 	permRepo := permmock.NewMockRepository(ctrl)
 	enforcerRepo := enforcermock.NewMockRepository(ctrl)
 	casbin := &policyCountingCasbin{}
@@ -119,7 +119,7 @@ func TestCreatePermission_RejectsForeignModel(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	uowMock := appuowmock.NewMockUnitOfWork(ctrl)
+	uowMock := appuowmock.NewAuditUnitOfWork(ctrl)
 	enforcerRepo := enforcermock.NewMockRepository(ctrl)
 	modelRepo := modelmock.NewMockRepository(ctrl)
 	casbin := &policyCountingCasbin{}

@@ -21,7 +21,7 @@ func newStockService(repo *mockOrderRepo, products ...*productdomain.Product) Se
 	return Service{
 		Clock: fakeClock{fixedTime: time.Now()},
 		UUID:  &fakeUUIDGenerator{fixedID: "order-1"},
-		UOW:   testUnitOfWork{orderRepo: repo, productRepo: &mockProductRepo{products: products}},
+		UOW:   &testUnitOfWork{orderRepo: repo, productRepo: &mockProductRepo{products: products}},
 	}
 }
 

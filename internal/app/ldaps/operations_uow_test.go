@@ -24,7 +24,7 @@ func TestService_TestConnection_WithClient_Success(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	mockUOW := appuowmock.NewMockUnitOfWork(ctrl)
+	mockUOW := appuowmock.NewAuditUnitOfWork(ctrl)
 	ldapRepo := ldapsmock.NewMockRepository(ctrl)
 	mockClient := ldapsmock.NewMockLDAPTestClient(ctrl)
 
@@ -47,7 +47,7 @@ func TestService_TestConnection_WithClient_TLS(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	mockUOW := appuowmock.NewMockUnitOfWork(ctrl)
+	mockUOW := appuowmock.NewAuditUnitOfWork(ctrl)
 	ldapRepo := ldapsmock.NewMockRepository(ctrl)
 	mockClient := ldapsmock.NewMockLDAPTestClient(ctrl)
 
@@ -70,7 +70,7 @@ func TestService_TestConnection_WithClient_Error(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	mockUOW := appuowmock.NewMockUnitOfWork(ctrl)
+	mockUOW := appuowmock.NewAuditUnitOfWork(ctrl)
 	ldapRepo := ldapsmock.NewMockRepository(ctrl)
 	mockClient := ldapsmock.NewMockLDAPTestClient(ctrl)
 
@@ -93,7 +93,7 @@ func TestService_PreviewUsers_WithSyncer_Success(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	mockUOW := appuowmock.NewMockUnitOfWork(ctrl)
+	mockUOW := appuowmock.NewAuditUnitOfWork(ctrl)
 	ldapRepo := ldapsmock.NewMockRepository(ctrl)
 	mockSyncer := ldapsmock.NewMockLDAPSyncer(ctrl)
 	userRepo := usersmock.NewMockRepository(ctrl)
@@ -126,7 +126,7 @@ func TestService_PreviewUsers_WithSyncer_ExistingUser(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	mockUOW := appuowmock.NewMockUnitOfWork(ctrl)
+	mockUOW := appuowmock.NewAuditUnitOfWork(ctrl)
 	ldapRepo := ldapsmock.NewMockRepository(ctrl)
 	mockSyncer := ldapsmock.NewMockLDAPSyncer(ctrl)
 	userRepo := usersmock.NewMockRepository(ctrl)
@@ -165,7 +165,7 @@ func TestService_SyncLdap_DisabledLdap(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	mockUOW := appuowmock.NewMockUnitOfWork(ctrl)
+	mockUOW := appuowmock.NewAuditUnitOfWork(ctrl)
 	ldapRepo := ldapsmock.NewMockRepository(ctrl)
 	mockSyncer := ldapsmock.NewMockLDAPSyncer(ctrl)
 
@@ -188,7 +188,7 @@ func TestService_SyncLdap_GetMappedError(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	mockUOW := appuowmock.NewMockUnitOfWork(ctrl)
+	mockUOW := appuowmock.NewAuditUnitOfWork(ctrl)
 	ldapRepo := ldapsmock.NewMockRepository(ctrl)
 	mockSyncer := ldapsmock.NewMockLDAPSyncer(ctrl)
 
@@ -211,7 +211,7 @@ func TestService_SyncLdap_EmptyUsername(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	mockUOW := appuowmock.NewMockUnitOfWork(ctrl)
+	mockUOW := appuowmock.NewAuditUnitOfWork(ctrl)
 	ldapRepo := ldapsmock.NewMockRepository(ctrl)
 	mockSyncer := ldapsmock.NewMockLDAPSyncer(ctrl)
 
@@ -302,14 +302,14 @@ func TestService_FindExistingUUIDs_ScansBeyondTheFirstPage(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	uow := appuowmock.NewMockUnitOfWork(ctrl)
+	uow := appuowmock.NewAuditUnitOfWork(ctrl)
 	repo := usersmock.NewMockRepository(ctrl)
 	uow.EXPECT().Users().Return(repo).AnyTimes()
 
 	users := ldapUsers(2*platformpagination.MaxPageSize + 1)
 	pagedUsers(t, repo, users)
 
-	got := (Service{UOW: uow}).findExistingUUIDs(
+	got := (Service{Clock: clock.SystemClock{}, UOW: uow}).findExistingUUIDs(
 		context.Background(),
 		"org1",
 		[]*domain.LDAPPreviewUser{{UUID: "uuid-200"}},
@@ -324,7 +324,7 @@ func TestService_FindUserByLDAPIdentity_ScansBeyondTheFirstPage(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	uow := appuowmock.NewMockUnitOfWork(ctrl)
+	uow := appuowmock.NewAuditUnitOfWork(ctrl)
 	repo := usersmock.NewMockRepository(ctrl)
 	uow.EXPECT().Users().Return(repo).AnyTimes()
 
@@ -332,7 +332,7 @@ func TestService_FindUserByLDAPIdentity_ScansBeyondTheFirstPage(t *testing.T) {
 	pagedUsers(t, repo, users)
 	repo.EXPECT().GetByID(gomock.Any(), "user-200").Return(users[200], nil)
 
-	got := (Service{UOW: uow}).findUserByLDAPIdentity(context.Background(), "org1", "uuid-200")
+	got := (Service{Clock: clock.SystemClock{}, UOW: uow}).findUserByLDAPIdentity(context.Background(), "org1", "uuid-200")
 
 	require.NotNil(t, got)
 	assert.Equal(t, "user-200", got.ID)

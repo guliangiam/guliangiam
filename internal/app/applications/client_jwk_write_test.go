@@ -7,6 +7,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	audituow "github.com/guliangiam/guliangiam/internal/app/uow/mock"
 	"math/big"
 	"sync"
 	"testing"
@@ -62,7 +63,7 @@ func jwksDocument(t *testing.T, keys ...map[string]any) []byte {
 
 // jwkTx/jwkUoW 只在事务成功时提交审计与 Outbox，用来证明回滚语义。
 type jwkTx struct {
-	appuow.UnitOfWork
+	audituow.AuditUOW
 	apps    domain.Repository
 	orgs    orgdomain.Repository
 	records *redlineRecords
@@ -71,11 +72,11 @@ type jwkTx struct {
 
 func (u *jwkTx) Applications() domain.Repository     { return u.apps }
 func (u *jwkTx) Organizations() orgdomain.Repository { return u.orgs }
-func (u *jwkTx) Records() recordsdomain.Repository   { return u.records }
-func (u *jwkTx) Outbox() domainoutbox.Repository     { return u.outbox }
+func (u *jwkTx) Records() recordsdomain.Repository   { return u.RecordsOrNoop(u.records) }
+func (u *jwkTx) Outbox() domainoutbox.Repository     { return u.OutboxOrNoop(u.outbox) }
 
 type jwkUoW struct {
-	appuow.UnitOfWork
+	audituow.AuditUOW
 	apps    domain.Repository
 	orgs    orgdomain.Repository
 	records *redlineRecords
@@ -84,8 +85,8 @@ type jwkUoW struct {
 
 func (u *jwkUoW) Applications() domain.Repository     { return u.apps }
 func (u *jwkUoW) Organizations() orgdomain.Repository { return u.orgs }
-func (u *jwkUoW) Records() recordsdomain.Repository   { return u.records }
-func (u *jwkUoW) Outbox() domainoutbox.Repository     { return u.outbox }
+func (u *jwkUoW) Records() recordsdomain.Repository   { return u.RecordsOrNoop(u.records) }
+func (u *jwkUoW) Outbox() domainoutbox.Repository     { return u.OutboxOrNoop(u.outbox) }
 
 func (u *jwkUoW) WithinTransaction(ctx context.Context, fn func(context.Context, appuow.UnitOfWork) error) error {
 	tx := &jwkTx{apps: u.apps, orgs: u.orgs, records: &redlineRecords{}, outbox: &redlineOutbox{}}

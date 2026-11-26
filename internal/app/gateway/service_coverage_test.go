@@ -19,7 +19,7 @@ func TestService_GetServer(t *testing.T) {
 	defer ctrl.Finish()
 
 	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
-	uow := uowmock.NewMockUnitOfWork(ctrl)
+	uow := uowmock.NewAuditUnitOfWork(ctrl)
 	repo := gwmock.NewMockRepository(ctrl)
 
 	uow.EXPECT().Gateway().Return(repo)
@@ -41,7 +41,7 @@ func TestService_DeleteServer(t *testing.T) {
 	defer ctrl.Finish()
 
 	now := time.Now()
-	uow := uowmock.NewMockUnitOfWork(ctrl)
+	uow := uowmock.NewAuditUnitOfWork(ctrl)
 	repo := gwmock.NewMockRepository(ctrl)
 
 	// DeleteServer 在 WT 内先 scoped GetServerByIDForOrganization，再 DeleteServer
@@ -64,7 +64,7 @@ func TestService_ListServers(t *testing.T) {
 	defer ctrl.Finish()
 
 	now := time.Now()
-	uow := uowmock.NewMockUnitOfWork(ctrl)
+	uow := uowmock.NewAuditUnitOfWork(ctrl)
 	repo := gwmock.NewMockRepository(ctrl)
 
 	uow.EXPECT().Gateway().Return(repo)
@@ -85,7 +85,7 @@ func TestService_GetSite(t *testing.T) {
 	defer ctrl.Finish()
 
 	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
-	uow := uowmock.NewMockUnitOfWork(ctrl)
+	uow := uowmock.NewAuditUnitOfWork(ctrl)
 	repo := gwmock.NewMockRepository(ctrl)
 
 	uow.EXPECT().Gateway().Return(repo)
@@ -107,7 +107,7 @@ func TestService_DeleteSite(t *testing.T) {
 	defer ctrl.Finish()
 
 	now := time.Now()
-	uow := uowmock.NewMockUnitOfWork(ctrl)
+	uow := uowmock.NewAuditUnitOfWork(ctrl)
 	repo := gwmock.NewMockRepository(ctrl)
 
 	// DeleteSite 在 WT 内先 scoped GetSiteByIDForOrganization，再 DeleteSite
@@ -130,7 +130,7 @@ func TestService_ListSites(t *testing.T) {
 	defer ctrl.Finish()
 
 	now := time.Now()
-	uow := uowmock.NewMockUnitOfWork(ctrl)
+	uow := uowmock.NewAuditUnitOfWork(ctrl)
 	repo := gwmock.NewMockRepository(ctrl)
 
 	uow.EXPECT().Gateway().Return(repo)
@@ -150,7 +150,7 @@ func TestService_UpdateServer(t *testing.T) {
 	defer ctrl.Finish()
 
 	now := time.Now()
-	uow := uowmock.NewMockUnitOfWork(ctrl)
+	uow := uowmock.NewAuditUnitOfWork(ctrl)
 	repo := gwmock.NewMockRepository(ctrl)
 
 	uow.EXPECT().Gateway().Return(repo).AnyTimes()
@@ -182,7 +182,7 @@ func TestService_UpdateSite(t *testing.T) {
 	defer ctrl.Finish()
 
 	now := time.Now()
-	uow := uowmock.NewMockUnitOfWork(ctrl)
+	uow := uowmock.NewAuditUnitOfWork(ctrl)
 	repo := gwmock.NewMockRepository(ctrl)
 
 	uow.EXPECT().Gateway().Return(repo).AnyTimes()

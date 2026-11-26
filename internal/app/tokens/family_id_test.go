@@ -31,7 +31,7 @@ func familyTestService(now time.Time, repo *mockTokenRepo) Service {
 	return Service{
 		Clock: fakeClock{fixedTime: now},
 		UUID:  &familySeqUUID{},
-		UOW: testUnitOfWork{
+		UOW: &testUnitOfWork{
 			tokenRepo:   repo,
 			recordsRepo: &mockRecordsRepo{},
 			outboxRepo:  &mockOutboxRepo{},
@@ -124,7 +124,7 @@ func TestRefreshAccessToken_ReuseRevokesFamilyEvenForLegacyNullFamily(t *testing
 	svc := Service{
 		Clock: fakeClock{fixedTime: now},
 		UUID:  &familySeqUUID{},
-		UOW: testUnitOfWork{
+		UOW: &testUnitOfWork{
 			tokenRepo:   repo,
 			recordsRepo: &mockRecordsRepo{},
 			outboxRepo:  &mockOutboxRepo{},

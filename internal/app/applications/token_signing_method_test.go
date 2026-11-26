@@ -34,7 +34,7 @@ func TestCreateApplication_MinimalBodyDefaultsTokenSigningMethod(t *testing.T) {
 	svc := Service{
 		Clock: fakeClock{fixedTime: time.Now()},
 		UUID:  &fakeUUIDGenerator{fixedID: "app-1", altID: "client-1"},
-		UOW:   testUnitOfWork{appRepo: repo},
+		UOW:   &testUnitOfWork{appRepo: repo},
 	}
 
 	if _, err := svc.CreateApplication(context.Background(), CreateApplicationCommand{
@@ -110,7 +110,7 @@ func TestPatchApplication_BlankTokenSigningMethodNormalizesToRS256(t *testing.T)
 			svc := Service{
 				Clock: fakeClock{fixedTime: now},
 				UUID:  &fakeUUIDGenerator{fixedID: "uuid-1"},
-				UOW:   testUnitOfWork{appRepo: repo},
+				UOW:   &testUnitOfWork{appRepo: repo},
 			}
 
 			blank := "   "
@@ -150,7 +150,7 @@ func TestImportApplication_RejectsUnsupportedTokenSigningMethod(t *testing.T) {
 	svc := Service{
 		Clock: fakeClock{fixedTime: time.Now()},
 		UUID:  &fakeUUIDGenerator{fixedID: "app-1", altID: "client-1"},
-		UOW:   testUnitOfWork{appRepo: repo},
+		UOW:   &testUnitOfWork{appRepo: repo},
 	}
 
 	_, err := svc.ImportApplication(context.Background(), ImportPayload{
@@ -187,7 +187,7 @@ func TestImportApplication_NormalizesBlankTokenSigningMethod(t *testing.T) {
 			svc := Service{
 				Clock: fakeClock{fixedTime: time.Now()},
 				UUID:  &fakeUUIDGenerator{fixedID: "app-1", altID: "client-1"},
-				UOW:   testUnitOfWork{appRepo: repo},
+				UOW:   &testUnitOfWork{appRepo: repo},
 			}
 
 			app, err := svc.ImportApplication(context.Background(), ImportPayload{

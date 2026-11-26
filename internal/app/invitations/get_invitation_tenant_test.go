@@ -3,6 +3,7 @@ package invitations
 import (
 	"context"
 	"errors"
+	"github.com/guliangiam/guliangiam/internal/platform/clock"
 	"testing"
 
 	appuowmock "github.com/guliangiam/guliangiam/internal/app/uow/mock"
@@ -39,7 +40,7 @@ func TestGetInvitation_PassesTrustedOrganization(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	uow := appuowmock.NewMockIdentityUoW(ctrl)
 	repo := domainmock.NewMockRepository(ctrl)
-	svc := Service{UOW: uow}
+	svc := Service{Clock: clock.SystemClock{}, UOW: uow}
 
 	uow.EXPECT().Invitations().Return(repo)
 	repo.EXPECT().GetByIDForOrganization(gomock.Any(), "inv-1", "org-1").
@@ -56,7 +57,7 @@ func TestGetInvitation_ForeignTenantIsNotFound(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	uow := appuowmock.NewMockIdentityUoW(ctrl)
 	repo := domainmock.NewMockRepository(ctrl)
-	svc := Service{UOW: uow}
+	svc := Service{Clock: clock.SystemClock{}, UOW: uow}
 
 	uow.EXPECT().Invitations().Return(repo)
 	repo.EXPECT().GetByIDForOrganization(gomock.Any(), "inv-1", "org-1").

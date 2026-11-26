@@ -33,7 +33,7 @@ func TestService_ScheduleAllEnabledAutoSyncs_ScansBeyondTheFirstPage(t *testing.
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	uow := uowmock.NewMockUnitOfWork(ctrl)
+	uow := uowmock.NewAuditUnitOfWork(ctrl)
 	repo := ldapsmock.NewMockRepository(ctrl)
 	uow.EXPECT().Ldaps().Return(repo).AnyTimes()
 

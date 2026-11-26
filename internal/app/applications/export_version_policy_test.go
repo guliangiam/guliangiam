@@ -16,7 +16,7 @@ func TestExportApplication_UsesEffectiveAuthMethodForLegacyRows(t *testing.T) {
 	app.TokenEndpointAuthMethod = ""
 	app.ClientSecretHash = "stored-secret-hash"
 	repo := &mockApplicationRepo{apps: []*applicationdomain.Application{app}}
-	svc := Service{Clock: fakeClock{}, UOW: testUnitOfWork{appRepo: repo}}
+	svc := Service{Clock: fakeClock{}, UOW: &testUnitOfWork{appRepo: repo}}
 
 	payload, err := svc.ExportApplication(context.Background(), "org1", "legacy-app")
 	if err != nil {
@@ -33,7 +33,7 @@ func TestExportApplication_UsesEffectiveAuthMethodForLegacyRows(t *testing.T) {
 // 未知导出版本拒绝导入（422），不会落到仓储。
 func TestImportApplication_RejectsUnknownExportVersion(t *testing.T) {
 	repo := &mockApplicationRepo{}
-	svc := Service{Clock: fakeClock{}, UUID: &fakeUUIDGenerator{fixedID: "new-uuid"}, UOW: testUnitOfWork{appRepo: repo}}
+	svc := Service{Clock: fakeClock{}, UUID: &fakeUUIDGenerator{fixedID: "new-uuid"}, UOW: &testUnitOfWork{appRepo: repo}}
 
 	_, err := svc.ImportApplication(context.Background(), ImportPayload{
 		Version:        "9.9",
@@ -60,7 +60,7 @@ func TestImportApplication_AcceptsLegacyExportVersion(t *testing.T) {
 	for _, version := range []string{"", ExportVersionLegacy} {
 		t.Run("version_"+version, func(t *testing.T) {
 			repo := &mockApplicationRepo{}
-			svc := Service{Clock: fakeClock{}, UUID: &fakeUUIDGenerator{fixedID: "new-uuid"}, UOW: testUnitOfWork{appRepo: repo}}
+			svc := Service{Clock: fakeClock{}, UUID: &fakeUUIDGenerator{fixedID: "new-uuid"}, UOW: &testUnitOfWork{appRepo: repo}}
 
 			_, err := svc.ImportApplication(context.Background(), ImportPayload{
 				Version:        version,

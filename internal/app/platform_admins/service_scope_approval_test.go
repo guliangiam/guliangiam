@@ -84,7 +84,7 @@ func (r *scopeRepoStub) HasActiveScopeForTenant(context.Context, string, string)
 func newScopeTestService(t *testing.T, admins *scopeAdminRepoStub, scopes *scopeRepoStub) Service {
 	t.Helper()
 	ctrl := gomock.NewController(t)
-	mockUow := appuowmock.NewMockUnitOfWork(ctrl)
+	mockUow := appuowmock.NewAuditUnitOfWork(ctrl)
 	mockUow.EXPECT().WithinTransaction(gomock.Any(), gomock.Any()).DoAndReturn(
 		func(ctx context.Context, fn func(context.Context, appuow.UnitOfWork) error) error {
 			return fn(ctx, mockUow)
