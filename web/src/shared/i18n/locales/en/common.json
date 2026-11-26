@@ -577,6 +577,7 @@
   "contentType": "Content Type",
   "contractAddress": "Contract Address",
   "copiedToClipboard": "Copied to clipboard",
+  "clipboardUnavailable": "Clipboard is unavailable in this context — please select and copy the text manually",
   "copy": "Copy",
   "copyCertificate": "Copy Certificate",
   "copyFailed": "Copy failed",

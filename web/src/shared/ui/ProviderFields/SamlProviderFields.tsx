@@ -1,6 +1,7 @@
 import { App, Button, Form, Input, Typography } from "antd";
 import { requestText } from "@/shared/api/http";
 import { AUTH_SAML_ACS } from "@/shared/api/paths";
+import { copyWithFeedback } from "@/shared/lib/copy-feedback";
 import { useTranslation } from "react-i18next";
 
 export type SamlProviderFieldsProps = {
@@ -97,7 +98,7 @@ export function SamlProviderFields({ value, onChange }: SamlProviderFieldsProps)
           suffix={
             <Typography.Link
               onClick={() => {
-                navigator.clipboard.writeText(value.spAcsUrl ?? defaultSpAcsUrl);
+                void copyWithFeedback(value.spAcsUrl ?? defaultSpAcsUrl);
               }}
             >
               Copy
@@ -115,7 +116,7 @@ export function SamlProviderFields({ value, onChange }: SamlProviderFieldsProps)
           suffix={
             <Typography.Link
               onClick={() => {
-                navigator.clipboard.writeText(value.spEntityId ?? defaultSpEntityId);
+                void copyWithFeedback(value.spEntityId ?? defaultSpEntityId);
               }}
             >
               Copy

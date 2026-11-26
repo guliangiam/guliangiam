@@ -15,6 +15,7 @@ import {
 import type { FormInstance } from "antd";
 import { useTranslation } from "react-i18next";
 import { CopyOutlined, LinkOutlined } from "@ant-design/icons";
+import { copyText } from "@/shared/lib/clipboard";
 import { FormSection } from "@/shared/ui/FormSection";
 import type { ApplicationConfigFormValues } from "./types";
 import { checkAccessUrl } from "../access-url-check";
@@ -180,10 +181,9 @@ export function BasicTab({
   const signupIssue = checkAccessUrl(watchedSignupUrl, "signup", context);
 
   const handleCopy = async (value: string) => {
-    try {
-      await navigator.clipboard.writeText(value);
+    if (await copyText(value)) {
       message.success(tr("application.copied"));
-    } catch {
+    } else {
       message.error(tr("application.copyFailed"));
     }
   };

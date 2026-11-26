@@ -577,6 +577,7 @@
   "contentType": "Tipo de contenido",
   "contractAddress": "Dirección del contrato",
   "copiedToClipboard": "Copied to clipboard",
+  "clipboardUnavailable": "El portapapeles no esta disponible en este contexto: selecciona y copia el texto manualmente",
   "copy": "Copiar",
   "copyCertificate": "Copy Certificate",
   "copyFailed": "Copy failed",

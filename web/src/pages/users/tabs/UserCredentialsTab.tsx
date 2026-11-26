@@ -15,6 +15,7 @@ import {
 import { useQueryClient } from "@tanstack/react-query";
 import { CopyOutlined, ExclamationCircleOutlined, WarningOutlined } from "@ant-design/icons";
 import { useTranslation } from "react-i18next";
+import { copyText } from "@/shared/lib/clipboard";
 import { usePermissions } from "@/shared/hooks/usePermissions";
 import { FormSection } from "@/shared/ui/FormSection";
 import { PasswordModal } from "@/shared/ui/PasswordModal";
@@ -68,11 +69,8 @@ export default function UserCredentialsTab({
   const [confirmOpen, setConfirmOpen] = useState(false);
 
   const copySecret = async (text: string) => {
-    try {
-      await navigator.clipboard.writeText(text);
-    } catch {
-      /* 静默：用户可能禁用了剪贴板权限，不阻塞主流程。 */
-    }
+    // 静默降级：非安全上下文或用户拒绝剪贴板权限时，不阻塞口令重置主流程。
+    await copyText(text);
   };
 
   const openConfirm = () => setConfirmOpen(true);

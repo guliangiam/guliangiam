@@ -577,6 +577,7 @@
   "contentType": "コンテンツタイプ",
   "contractAddress": "コントラクトアドレス",
   "copiedToClipboard": "Copied to clipboard",
+  "clipboardUnavailable": "この環境ではクリップボードを使用できません。テキストを選択して手動でコピーしてください",
   "copy": "コピー",
   "copyCertificate": "Copy Certificate",
   "copyFailed": "Copy failed",

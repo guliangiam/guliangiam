@@ -1,5 +1,4 @@
 import {
-  App,
   Button,
   Card,
   Descriptions,
@@ -16,6 +15,7 @@ import { lazy, Suspense, useCallback, useEffect, useMemo } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { DownloadOutlined } from "@ant-design/icons";
+import { copyWithFeedback } from "@/shared/lib/copy-feedback";
 import { OrganizationSelect } from "@/shared/ui/OrganizationSelect";
 import { GlFormRow } from "@/shared/ui/GlForm";
 import { ResourceFormPage, FORM_ITEM_FULL_WIDTH_CLASS } from "@/shared/ui/ResourceFormPage";
@@ -48,7 +48,6 @@ const CustomScopesTab = lazy(() => import("./tabs/CustomScopesTab"));
 export default function ApplicationDetailPage() {
   const { t: tr } = useTranslation("resource");
   const { t: tc } = useTranslation("common");
-  const { message } = App.useApp();
   const navigate = useNavigate();
   const {
     applicationId,
@@ -161,11 +160,8 @@ export default function ApplicationDetailPage() {
 
   const handleCopySecret = useCallback(() => {
     if (!clientSecretReveal) return;
-    void navigator.clipboard?.writeText(clientSecretReveal.plain).then(
-      () => message.success(tr("application.copied")),
-      () => message.error(tr("application.copyFailed")),
-    );
-  }, [clientSecretReveal, message, tr]);
+    void copyWithFeedback(clientSecretReveal.plain, tr("application.copied"));
+  }, [clientSecretReveal, tr]);
 
   if (!isNew && detailQuery.isError) {
     return (

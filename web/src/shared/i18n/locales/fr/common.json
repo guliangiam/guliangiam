@@ -577,6 +577,7 @@
   "contentType": "Type de contenu",
   "contractAddress": "Adresse du contrat",
   "copiedToClipboard": "Copied to clipboard",
+  "clipboardUnavailable": "Le presse-papiers est indisponible dans ce contexte : selectionnez et copiez le texte manuellement",
   "copy": "Copier",
   "copyCertificate": "Copy Certificate",
   "copyFailed": "Copy failed",

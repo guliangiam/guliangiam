@@ -1,6 +1,7 @@
 import { Alert, App, Button, Descriptions, Modal, Space, Typography } from "antd";
 import CopyOutlined from "@ant-design/icons/CopyOutlined";
 import { useTranslation } from "react-i18next";
+import { copyText } from "@/shared/lib/clipboard";
 import type { ServiceAccountCredentials } from "@/shared/api/iam/identity-pools";
 
 type SecretModalProps = {
@@ -13,10 +14,9 @@ export function SecretModal({ credentials, onClose }: SecretModalProps) {
   const { message } = App.useApp();
 
   const copy = async (value: string, label: string) => {
-    try {
-      await navigator.clipboard.writeText(value);
+    if (await copyText(value)) {
       message.success(tc("workload.copied", { label, defaultValue: `${label} copied` }));
-    } catch {
+    } else {
       message.error(tc("workload.copyFailed", { defaultValue: "Failed to copy credentials" }));
     }
   };

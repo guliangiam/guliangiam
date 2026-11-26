@@ -577,6 +577,7 @@
   "contentType": "Loại nội dung",
   "contractAddress": "Địa chỉ Hợp đồng",
   "copiedToClipboard": "Copied to clipboard",
+  "clipboardUnavailable": "Bộ nhớ tạm không khả dụng trong bối cảnh này — vui lòng chọn và sao chép thủ công",
   "copy": "Sao chép",
   "copyCertificate": "Copy Certificate",
   "copyFailed": "Copy failed",

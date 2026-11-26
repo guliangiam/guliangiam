@@ -39,6 +39,7 @@ import { useState } from "react";
 import dayjs, { type Dayjs } from "dayjs";
 
 import { useSessionStore } from "@/features/session/session-store";
+import { copyText } from "@/shared/lib/clipboard";
 import { PermissionGuard } from "@/shared/ui/PermissionGuard";
 import { renderCrudListView } from "@/shared/ui/CrudListPage";
 import { useCrudList } from "@/shared/hooks/useCrudList";
@@ -223,10 +224,9 @@ export default function AIGatewayAPIKeysPage() {
 
   const handleCopyKey = async () => {
     if (!createdPlaintext) return;
-    try {
-      await navigator.clipboard.writeText(createdPlaintext);
+    if (await copyText(createdPlaintext)) {
       message.success(tc("aigateway.keyCopied", "Key copied to clipboard"));
-    } catch {
+    } else {
       message.error(tc("aigateway.copyFailed", "Copy failed — please copy manually"));
     }
   };

@@ -577,6 +577,7 @@
   "contentType": "Тип содержимого",
   "contractAddress": "Адрес контракта",
   "copiedToClipboard": "Copied to clipboard",
+  "clipboardUnavailable": "Буфер обмена недоступен в этом контексте — выделите и скопируйте текст вручную",
   "copy": "Copy",
   "copyCertificate": "Copy Certificate",
   "copyFailed": "Copy failed",

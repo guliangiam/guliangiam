@@ -577,6 +577,7 @@
   "contentType": "Typ zawartości",
   "contractAddress": "Adres kontraktu",
   "copiedToClipboard": "Copied to clipboard",
+  "clipboardUnavailable": "Schowek jest niedostepny w tym kontekscie — zaznacz i skopiuj tekst recznie",
   "copy": "Kopiuj",
   "copyCertificate": "Copy Certificate",
   "copyFailed": "Copy failed",

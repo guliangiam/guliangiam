@@ -12,6 +12,7 @@ import {
   type InvitationDetail,
   type InvitationListParams,
 } from "@/shared/api/iam/invitation";
+import { copyText } from "@/shared/lib/clipboard";
 import { getGroupOptions } from "@/shared/api/iam/group";
 import { getRoleOptions } from "@/shared/api/iam/role";
 import { getOrganizations } from "@/shared/api/iam/organization";
@@ -221,10 +222,9 @@ export function useInvitationsPageController() {
   };
 
   const copyAcceptLink = async (invitation: InvitationDetail) => {
-    try {
-      await navigator.clipboard.writeText(acceptLink(invitation));
+    if (await copyText(acceptLink(invitation))) {
       message.success(tr("invitation.acceptLinkCopied", "Accept link copied"));
-    } catch {
+    } else {
       message.error(tr("invitation.copyFailed", "Copy failed"));
     }
   };

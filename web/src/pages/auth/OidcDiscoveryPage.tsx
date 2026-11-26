@@ -1,6 +1,7 @@
-import { Card, Descriptions, Typography, Skeleton, Tag, Button, message } from "antd";
+import { Card, Descriptions, Typography, Skeleton, Tag, Button } from "antd";
 import { useQuery } from "@tanstack/react-query";
 import { requestDocumentJson } from "@/shared/api/http";
+import { copyWithFeedback } from "@/shared/lib/copy-feedback";
 import { useTranslation } from "react-i18next";
 import { CopyOutlined } from "@ant-design/icons";
 
@@ -27,7 +28,6 @@ type OidcConfig = {
 
 export default function OidcDiscoveryPage() {
   const { t } = useTranslation("resource");
-  const { t: tc } = useTranslation("common");
 
   const query = useQuery({
     queryKey: ["oidc-discovery"],
@@ -39,10 +39,7 @@ export default function OidcDiscoveryPage() {
   });
 
   const copyToClipboard = (text: string) => {
-    navigator.clipboard.writeText(text).then(
-      () => message.success(tc("copySuccess")),
-      () => message.error(tc("copyFailed")),
-    );
+    void copyWithFeedback(text);
   };
 
   if (query.isLoading) {

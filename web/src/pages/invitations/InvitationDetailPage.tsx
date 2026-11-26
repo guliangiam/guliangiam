@@ -9,6 +9,7 @@ import {
   revokeInvitation,
   resendInvitation,
 } from "@/shared/api/iam/invitation";
+import { copyText } from "@/shared/lib/clipboard";
 import { getGroupOptions } from "@/shared/api/iam/group";
 import { getRoleOptions } from "@/shared/api/iam/role";
 import { getOrganizations } from "@/shared/api/iam/organization";
@@ -114,10 +115,9 @@ function InvitationDetailContent() {
     const slug = organizations.find((org) => org.id === invitation.organizationId)?.slug;
     if (slug) params.set("organization", slug);
     const signupUrl = `${window.location.origin}/register/invitation?${params.toString()}`;
-    try {
-      await navigator.clipboard.writeText(signupUrl);
+    if (await copyText(signupUrl)) {
       message.success(tr("invitation.copiedSignupUrl"));
-    } catch {
+    } else {
       message.error(tr("invitation.copyFailed", "Copy failed"));
     }
   };

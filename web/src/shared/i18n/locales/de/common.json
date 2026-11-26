@@ -577,6 +577,7 @@
   "contentType": "Inhaltstyp",
   "contractAddress": "Vertragsadresse",
   "copiedToClipboard": "Copied to clipboard",
+  "clipboardUnavailable": "Die Zwischenablage ist in dieser Umgebung nicht verfügbar — bitte Text manuell markieren und kopieren",
   "copy": "Kopieren",
   "copyCertificate": "Copy Certificate",
   "copyFailed": "Copy failed",

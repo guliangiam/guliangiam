@@ -577,6 +577,7 @@
   "contentType": "İçerik Türü",
   "contractAddress": "Sözleşme Adresi",
   "copiedToClipboard": "Copied to clipboard",
+  "clipboardUnavailable": "Bu bağlamda panoya erişilemiyor — lütfen metni seçip elle kopyalayın",
   "copy": "Kopyala",
   "copyCertificate": "Copy Certificate",
   "copyFailed": "Copy failed",

@@ -577,6 +577,7 @@
   "contentType": "内容类型",
   "contractAddress": "合约地址",
   "copiedToClipboard": "已复制到剪贴板",
+  "clipboardUnavailable": "当前环境不支持复制，请手动选择文本后复制",
   "copy": "复制",
   "copyCertificate": "复制证书",
   "copyFailed": "复制失败",

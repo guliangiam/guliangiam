@@ -12,6 +12,7 @@ import {
 } from "@/shared/api/iam";
 import { queryKeys } from "@/shared/api/query-keys";
 import { useOrganizationNames } from "@/shared/hooks/useResourceNames";
+import { copyWithFeedback } from "@/shared/lib/copy-feedback";
 import { localizedError } from "@/shared/lib/server-error";
 
 export type CertFormValues = {
@@ -140,10 +141,7 @@ export function useCertDetailPageController() {
   });
 
   const handleCopy = (text: string) => {
-    navigator.clipboard.writeText(text).then(
-      () => message.success(tc("copySuccess")),
-      () => message.error(tc("copyFailed")),
-    );
+    void copyWithFeedback(text);
   };
 
   const detail = detailQuery.data as IamCertDetail;

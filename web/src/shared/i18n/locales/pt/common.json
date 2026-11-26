@@ -577,6 +577,7 @@
   "contentType": "Tipo de conteúdo",
   "contractAddress": "Endereço do contrato",
   "copiedToClipboard": "Copied to clipboard",
+  "clipboardUnavailable": "A area de transferencia nao esta disponivel neste contexto: selecione e copie o texto manualmente",
   "copy": "Copiar",
   "copyCertificate": "Copy Certificate",
   "copyFailed": "Copy failed",
