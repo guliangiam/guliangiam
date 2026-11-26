@@ -2,8 +2,15 @@ import { describe, it, expect, vi, beforeEach, afterAll } from "vitest";
 import { renderHook, waitFor, act } from "@testing-library/react";
 
 import { useAccountPage } from "./useAccountPage";
+import type {
+  getCurrentSession as GetCurrentSession,
+  getProviders as GetProviders,
+  getSessions as GetSessions,
+} from "@/shared/api/iam";
+import type { getIDVVerification as GetIDVVerification } from "@/shared/api/iam/idv";
+import type { getOrganizationSettings as GetOrganizationSettings } from "@/shared/api/iam/organization";
 
-import { createTestWrapper } from "../../test-utils/render";
+import { createTestQueryClient, createTestWrapper } from "../../test-utils/render";
 
 // ─────────────────────────────────────────────
 // Mocks
@@ -16,9 +23,11 @@ const mockVerifyOwnIdentification = vi.fn<(...args: unknown[]) => unknown>();
 const mockInitiateOwnMfaSetup = vi.fn<(...args: unknown[]) => unknown>();
 const mockReplaceOwnMfaMethods = vi.fn<(...args: unknown[]) => unknown>();
 const mockUpdateOwnPreferredMfa = vi.fn<(...args: unknown[]) => unknown>();
-const mockGetProviders = vi.fn<(...args: unknown[]) => unknown>();
-const mockGetSessions = vi.fn<(...args: unknown[]) => unknown>();
-const mockGetCurrentSession = vi.fn<(...args: unknown[]) => unknown>();
+const mockGetProviders = vi.fn<typeof GetProviders>();
+const mockGetSessions = vi.fn<typeof GetSessions>();
+const mockGetCurrentSession = vi.fn<typeof GetCurrentSession>();
+const mockGetIDVVerification = vi.fn<typeof GetIDVVerification>();
+const mockGetOrganizationSettings = vi.fn<typeof GetOrganizationSettings>();
 const mockRevokeSession = vi.fn<(...args: unknown[]) => unknown>();
 const mockRevokeOtherSessions = vi.fn<(...args: unknown[]) => unknown>();
 const mockRegisterOwnFaceId = vi.fn<(...args: unknown[]) => unknown>();
@@ -68,11 +77,21 @@ vi.mock("@/shared/api/iam/auth-selfservice", () => ({
 }));
 
 vi.mock("@/shared/api/iam", () => ({
-  getProviders: (...args: unknown[]) => mockGetProviders(...args),
-  getSessions: (...args: unknown[]) => mockGetSessions(...args),
-  getCurrentSession: (...args: unknown[]) => mockGetCurrentSession(...args),
+  getProviders: (...args: Parameters<typeof GetProviders>) => mockGetProviders(...args),
+  getSessions: (...args: Parameters<typeof GetSessions>) => mockGetSessions(...args),
+  getCurrentSession: () => mockGetCurrentSession(),
   revokeSession: (...args: unknown[]) => mockRevokeSession(...args),
   revokeOtherSessions: (...args: unknown[]) => mockRevokeOtherSessions(...args),
+}));
+
+vi.mock("@/shared/api/iam/idv", () => ({
+  getIDVVerification: (...args: Parameters<typeof GetIDVVerification>) =>
+    mockGetIDVVerification(...args),
+}));
+
+vi.mock("@/shared/api/iam/organization", () => ({
+  getOrganizationSettings: (...args: Parameters<typeof GetOrganizationSettings>) =>
+    mockGetOrganizationSettings(...args),
 }));
 
 vi.mock("react-i18next", () => ({
@@ -191,6 +210,84 @@ const mockUserDetail = {
 describe("useAccountPage", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    localStorage.removeItem("idv:pending:user-1");
+    mockGetProviders.mockResolvedValue([]);
+    mockGetSessions.mockResolvedValue([]);
+    mockGetIDVVerification.mockResolvedValue(undefined);
+    mockGetOrganizationSettings.mockResolvedValue({ accountItems: [] });
+    mockGetCurrentSession.mockResolvedValue({
+      id: "session-1",
+      userId: "user-1",
+      username: "admin",
+      organizationId: "org-1",
+      organizationSlug: "default",
+      applicationId: "app-1",
+      applicationSlug: "console",
+      sessionState: "active",
+      ipAddress: "127.0.0.1",
+      userAgent: "vitest",
+      expiresAt: "2099-01-01T00:00:00Z",
+      revokedAt: null,
+      createdAt: "2026-01-01T00:00:00Z",
+      lastSeenAt: "2026-01-01T00:00:00Z",
+      updatedAt: "2026-01-01T00:00:00Z",
+      deviceInfo: {},
+      revision: 1,
+    });
+  });
+
+  it("loads auxiliary account queries without undefined query results", async () => {
+    const consoleError = vi.spyOn(console, "error");
+    const queryClient = createTestQueryClient();
+    mockGetAuthAccountContext.mockResolvedValue(mockAccount);
+    mockGetOwnProfile.mockResolvedValue(mockUserDetail);
+    try {
+      renderHook(() => useAccountPage(), {
+        wrapper: createWrapper({ queryClient }),
+      });
+      const queryKeys = [["providers"], ["sessions", "iam"], ["session", "current"]] as const;
+
+      await waitFor(() => {
+        for (const queryKey of queryKeys) {
+          expect(queryClient.getQueryState(queryKey)?.status).toBe("success");
+          expect(queryClient.getQueryData(queryKey)).not.toBeUndefined();
+        }
+      });
+      expect(consoleError.mock.calls.flat().join(" ")).not.toContain(
+        "Query data cannot be undefined",
+      );
+    } finally {
+      consoleError.mockRestore();
+      queryClient.clear();
+    }
+  });
+
+  it("loads organization settings without entering real fetch", async () => {
+    const fetchSpy = vi
+      .spyOn(globalThis, "fetch")
+      .mockRejectedValue(new Error("unexpected real fetch"));
+    const queryClient = createTestQueryClient();
+    mockGetAuthAccountContext.mockResolvedValue(mockAccount);
+    mockGetOwnProfile.mockResolvedValue(mockUserDetail);
+    try {
+      const { result } = renderHook(() => useAccountPage(), {
+        wrapper: createWrapper({ queryClient }),
+      });
+      await waitFor(() => {
+        expect(result.current.userId).toBe("user-1");
+      });
+      const queryKey = ["organization-settings", "org-1"] as const;
+      await waitFor(() => {
+        expect(queryClient.getQueryState(queryKey)?.status).toBe("success");
+      });
+      expect(queryClient.getQueryData(queryKey)).toEqual({ accountItems: [] });
+      expect(mockGetOrganizationSettings).toHaveBeenCalledTimes(1);
+      expect(mockGetOrganizationSettings).toHaveBeenCalledWith("org-1");
+      expect(fetchSpy).not.toHaveBeenCalled();
+    } finally {
+      fetchSpy.mockRestore();
+      queryClient.clear();
+    }
   });
 
   describe("initial state", () => {
@@ -441,6 +538,7 @@ describe("useAccountPage", () => {
       await waitFor(() => {
         expect(result.current.userId).toBe("user-1");
       });
+      expect(mockGetIDVVerification).not.toHaveBeenCalled();
 
       await act(async () => {
         result.current.updateProfileMutation.mutate({

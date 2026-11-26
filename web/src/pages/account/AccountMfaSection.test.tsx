@@ -18,10 +18,6 @@ vi.mock("react-i18next", () => ({
   Trans: ({ children }: { children: React.ReactNode }) => children,
 }));
 
-vi.mock("qrcode.react", () => ({
-  QRCodeSVG: ({ value }: { value: string }) => <div data-testid="qrcode-svg" data-value={value} />,
-}));
-
 // ─────────────────────────────────────────────
 // Helpers
 // ─────────────────────────────────────────────
@@ -284,6 +280,16 @@ describe("AccountMfaSection", () => {
       await user.type(screen.getByPlaceholderText("000000"), "123456");
       await user.click(screen.getByText("account.mfaVerify"));
     }
+
+    it("gives the setup QR a non-secret accessible name", async () => {
+      const user = userEvent.setup();
+      renderSetupFlow(vi.fn());
+
+      await user.click(screen.getByText("account.setupTotp"));
+
+      const qr = screen.getByRole("img", { name: "account.mfaScanQRCode" });
+      expect(qr).not.toHaveAccessibleName(/SECRET|otpauth/i);
+    });
 
     it("forwards a fresh passcode to the enable mutation", async () => {
       const enableMutate = vi.fn<(...args: unknown[]) => unknown>();

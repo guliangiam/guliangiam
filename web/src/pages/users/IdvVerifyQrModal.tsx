@@ -47,7 +47,7 @@ export default function IdvVerifyQrModal({ open, verifyUrl, onClose }: IdvVerify
           title={t("verifyIdQrHint")}
           style={{ width: "100%", alignItems: "center" }}
         />
-        <QRCodeSVG value={verifyUrl} size={220} />
+        <QRCodeSVG value={verifyUrl} size={220} title={t("verifyIdQrTitle")} />
         {canCopy ? <Button onClick={() => void copyLink()}>{t("verifyIdCopyLink")}</Button> : null}
       </div>
     </Modal>

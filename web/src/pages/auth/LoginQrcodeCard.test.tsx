@@ -10,20 +10,17 @@ vi.mock("react-i18next", () => ({
   }),
 }));
 
-vi.mock("qrcode.react", () => ({
-  QRCodeSVG: ({ value }: { value: string }) => <div data-testid="qr-svg" data-value={value} />,
-}));
-
 function renderCard(state: QrSigninState, onRefresh = vi.fn<(...args: unknown[]) => unknown>()) {
   render(<QrSigninCard state={state} onRefresh={onRefresh} />);
   return onRefresh;
 }
 
 describe("QrSigninCard", () => {
-  it("renders the QR payload with the countdown while pending", () => {
+  it("renders a named QR image without exposing its payload", () => {
     renderCard({ status: "pending", code: "qr-payload", expiresIn: 300, error: null });
 
-    expect(screen.getByTestId("qr-svg")).toHaveAttribute("data-value", "qr-payload");
+    const qr = screen.getByRole("img", { name: "login.qrcode.title" });
+    expect(qr).not.toHaveAccessibleName("qr-payload");
     expect(screen.getByText("login.qrcode.expiresIn:5:00")).toBeInTheDocument();
     expect(screen.getByText("login.qrcode.scanPrompt")).toBeInTheDocument();
   });
@@ -32,7 +29,7 @@ describe("QrSigninCard", () => {
     renderCard({ status: "scanned", code: "qr-payload", expiresIn: 120, error: null });
 
     expect(screen.getByText("login.qrcode.scanned")).toBeInTheDocument();
-    expect(screen.queryByTestId("qr-svg")).not.toBeInTheDocument();
+    expect(screen.queryByRole("img", { name: "login.qrcode.title" })).not.toBeInTheDocument();
   });
 
   it("offers a refresh when the session expired", () => {
@@ -60,13 +57,13 @@ describe("QrSigninCard", () => {
     renderCard({ status: "confirmed", code: "qr-payload", expiresIn: 300, error: null });
 
     expect(screen.getByText("login.qrcode.success")).toBeInTheDocument();
-    expect(screen.queryByTestId("qr-svg")).not.toBeInTheDocument();
+    expect(screen.queryByRole("img", { name: "login.qrcode.title" })).not.toBeInTheDocument();
   });
 
   it("shows the scan prompt while the session is still being created", () => {
     renderCard({ status: "loading", code: null, expiresIn: null, error: null });
 
     expect(screen.getByText("login.qrcode.scanPrompt")).toBeInTheDocument();
-    expect(screen.queryByTestId("qr-svg")).not.toBeInTheDocument();
+    expect(screen.queryByRole("img", { name: "login.qrcode.title" })).not.toBeInTheDocument();
   });
 });

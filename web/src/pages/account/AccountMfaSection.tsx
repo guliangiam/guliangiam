@@ -63,7 +63,7 @@ function renderScanStep({
           borderRadius: 8,
         }}
       >
-        <QRCodeSVG value={url} size={200} />
+        <QRCodeSVG value={url} size={200} title={scanLabel} />
       </div>
       <Typography.Paragraph style={{ marginTop: 12 }}>
         <Typography.Text type="secondary">{secretLabel}</Typography.Text>
