@@ -18,7 +18,13 @@ import { PermissionGuard } from "@/shared/ui/PermissionGuard";
 import { ResourceListCard } from "@/shared/ui/ResourceListCard";
 import type { DomainResponse, DomainStatus } from "@/shared/api/iam/b2b";
 import type { useOrgDomainsPageController } from "./useOrgDomainsPageController";
-import { STATUS_COLOR, DOMAIN_REGEX, dnsTxtHost, normalizeDomain } from "@/shared/lib/b2b-domain";
+import {
+  STATUS_COLOR,
+  DOMAIN_REGEX,
+  DNS_TXT_RELATIVE_HOST,
+  dnsTxtHost,
+  normalizeDomain,
+} from "@/shared/lib/b2b-domain";
 
 type Props = { ctrl: ReturnType<typeof useOrgDomainsPageController> };
 
@@ -242,12 +248,23 @@ export function OrgDomainsPageView({ ctrl }: Props) {
                       defaultValue: "Add this DNS TXT record to {{domain}}:",
                     })}
                   </Text>
-                  <Text code copyable>
-                    {tc("b2b.dnsHost", { defaultValue: "Host" })}:{" "}
-                    {dnsTxtHost(pendingClaimToken.domain)}
-                  </Text>
-                  <Text code copyable>
-                    {tc("b2b.dnsValue", { defaultValue: "Value" })}: {pendingClaimToken.token}
+                  <Space size={6} wrap>
+                    <Text>{tc("b2b.dnsHost", { defaultValue: "Host" })}</Text>
+                    <Text code copyable>
+                      {DNS_TXT_RELATIVE_HOST}
+                    </Text>
+                  </Space>
+                  <Space size={6} wrap>
+                    <Text>{tc("b2b.dnsValue", { defaultValue: "Value" })}</Text>
+                    <Text code copyable>
+                      {pendingClaimToken.token}
+                    </Text>
+                  </Space>
+                  <Text type="secondary" style={{ fontSize: 12 }}>
+                    {tc("b2b.dnsHostFull", {
+                      fqdn: dnsTxtHost(pendingClaimToken.domain),
+                      defaultValue: "Some consoles need the full record name: {{fqdn}}",
+                    })}
                   </Text>
                   <Text type="secondary" style={{ fontSize: 12 }}>
                     {tc("b2b.dnsHint", {

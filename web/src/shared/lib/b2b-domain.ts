@@ -20,6 +20,10 @@ export function normalizeDomain(domain: string): string {
   return domain.trim().toLowerCase().replace(/\.$/, "");
 }
 
+// DNS_TXT_RELATIVE_HOST 是 TXT 记录的主机记录（相对 zone 名称）。DNS 控制台会
+// 自动补上所属域名，因此可复制的必须是相对名称而不是完整域名。
+export const DNS_TXT_RELATIVE_HOST = "_guliangiam-verification";
+
 export function dnsTxtHost(domain: string): string {
-  return `_guliangiam-verification.${domain}`;
+  return `${DNS_TXT_RELATIVE_HOST}.${domain}`;
 }
