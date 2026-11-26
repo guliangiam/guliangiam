@@ -132,6 +132,52 @@ func TestResolveFromRealCasbin_WildcardExpandsGovernanceSurfaces(t *testing.T) {
 	}
 }
 
+func TestResolveFromRealCasbin_WildcardIncludesReBACCheck(t *testing.T) {
+	tests := []struct {
+		name   string
+		object string
+		action string
+	}{
+		{name: "resource wildcard", object: resourceReBAC, action: "*"},
+		{name: "global wildcard", object: "*", action: "*"},
+	}
+
+	for _, testCase := range tests {
+		t.Run(testCase.name, func(t *testing.T) {
+			svc := &Service{CasbinPolicyManager: stubCasbinPolicies{
+				policies: [][]string{{"admin", "built-in", testCase.object, testCase.action}},
+			}}
+
+			actions, resources := svc.resolveFromRealCasbin("org-1", []string{"admin"})
+
+			require.Contains(t, actions, "rebac:check")
+			require.Contains(t, actions, "rebac:read")
+			require.Contains(t, actions, "rebac:write")
+			require.Contains(t, resources, resourceReBAC)
+		})
+	}
+}
+
+func TestResolveFromRealCasbin_UnrelatedWildcardDoesNotIncludeReBACCheck(t *testing.T) {
+	svc := &Service{CasbinPolicyManager: stubCasbinPolicies{
+		policies: [][]string{{"admin", "built-in", resourceUsers, "*"}},
+	}}
+
+	actions, _ := svc.resolveFromRealCasbin("org-1", []string{"admin"})
+
+	require.NotContains(t, actions, "rebac:check")
+}
+
+func TestResolveFromRealCasbin_ExplicitGlobalWriteDoesNotIncludeReBACCheck(t *testing.T) {
+	svc := &Service{CasbinPolicyManager: stubCasbinPolicies{
+		policies: [][]string{{"admin", "built-in", "*", "write"}},
+	}}
+
+	actions, _ := svc.resolveFromRealCasbin("org-1", []string{"admin"})
+
+	require.NotContains(t, actions, "rebac:check")
+}
+
 // 治理面 Casbin obj 与前端 action 前缀同名；四条映射缺失即为本缺口的代码侧根因。
 func TestResourceToActionKey_MapsGovernanceSurfaces(t *testing.T) {
 	for _, resource := range []string{resourceActions, resourceReBAC, resourceRisk, resourceMetering} {

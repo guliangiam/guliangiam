@@ -342,6 +342,9 @@ type MiddlewareConfig struct {
 	// 租户访问是观察（observe，默认）还是拒绝（enforce）。
 	RegionResolver      httpmiddleware.RegionResolver
 	RegionResidencyMode httpmiddleware.RegionResidencyMode
+	// ReBACNamespaceResolver overrides the PostgreSQL-backed default namespace
+	// resolver when a composition supplies one explicitly.
+	ReBACNamespaceResolver authtransport.NamespaceResolver
 	// PasswordGate 强制改密门禁（off/warn/enforce，默认 off）。密码状态按
 	// session 缓存 30s，只有 enforce 模式会返回 403 password_expired。
 	PasswordGate *authtransport.PasswordGate

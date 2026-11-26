@@ -619,9 +619,7 @@ func (s *Service) resolveFromRealCasbin(orgID string, roleSlugs []string) (actio
 				// Colon-scoped aliases are omitted here because the canonical
 				// map keys already produce the frontend-facing prefixes.
 				//
-				// act=="*" 必须展开为 read/write/delete：前端 hasAction /
-				// PermissionGuard 只做精确匹配（含别名），不会把 "prefix:*"
-				// 理解为通配，否则持通配策略的租户管理员会拿到几乎空白的菜单。
+				// act=="*" 默认展开为 read/write/delete；ReBAC 另补已声明的 check，前端仅精确匹配这些键。
 				verbs := []string{act}
 				if act == "*" {
 					verbs = []string{"read", "write", "delete"}
@@ -633,14 +631,21 @@ func (s *Service) resolveFromRealCasbin(orgID string, roleSlugs []string) (actio
 							actions[key+":"+alias] = struct{}{}
 						}
 					}
+					if act == "*" && key == resourceReBAC {
+						actions[key+":check"] = struct{}{}
+					}
 					resources[resource] = struct{}{}
 				}
 				continue
 			}
 
-			// 单个资源上的通配动作（obj 指定、act="*"）同样展开为 CRUD 三动作。
+			// 单个资源上的通配动作默认展开为 CRUD；ReBAC 另补已声明的 check。
 			if act == "*" {
-				for _, verb := range []string{"read", "write", "delete"} {
+				verbs := []string{"read", "write", "delete"}
+				if obj == resourceReBAC {
+					verbs = append(verbs, "check")
+				}
+				for _, verb := range verbs {
 					actionKeys, resourceKeys := frontendPolicyKeys(obj, verb)
 					for _, key := range actionKeys {
 						actions[key] = struct{}{}

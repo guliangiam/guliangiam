@@ -144,6 +144,40 @@ func requestBodyLimitMiddleware(next http.Handler) http.Handler {
 	})
 }
 
+// 显式字面量供 check-route-resource-derivation.py 解析，不能改为省略类型的切片字面量。
+func apiPermissionOverrides() (overrides []auth.PermissionConfig) {
+	overrides = append(overrides,
+		auth.PermissionConfig{
+			Method:     "POST",
+			Pattern:    "/api/v1/users/{id}/set-password",
+			Permission: "users:password:reset",
+		},
+		auth.PermissionConfig{Method: "POST", Pattern: "/api/v1/auth/step-up/begin", Permission: "auth:step_up"},
+		auth.PermissionConfig{Method: "POST", Pattern: "/api/v1/auth/step-up/finish", Permission: "auth:step_up"},
+		auth.PermissionConfig{Method: "POST", Pattern: "/api/v1/auth/trusted-devices/begin", Permission: "auth:trusted_device"},
+		auth.PermissionConfig{Method: "POST", Pattern: "/api/v1/auth/trusted-devices", Permission: "auth:trusted_device"},
+		auth.PermissionConfig{Method: "GET", Pattern: "/api/v1/auth/trusted-devices", Permission: "auth:trusted_device"},
+		auth.PermissionConfig{Method: "DELETE", Pattern: "/api/v1/auth/trusted-devices/{deviceId}", Permission: "auth:trusted_device"},
+		// DEF-02：erase-review 嵌套路径运行期首段推导为 privacy，与声明的
+		// privacy:erase 不一致；显式钉选后 Casbin 按专属权限点裁决（最小权限）。
+		auth.PermissionConfig{Method: "POST", Pattern: "/api/v1/privacy/dsar/{id}/erase-review", Permission: "privacy:erase"},
+		// G8：导出端点返回未脱敏 PEM 材料，必须钉选到独立 export 权限点，
+		// 不能被普通 read 顺带覆盖（与 set-password→users:password:reset 同构）。
+		auth.PermissionConfig{Method: "GET", Pattern: "/api/v1/certs/{id}/export", Permission: "certs:export"},
+		auth.PermissionConfig{Method: "GET", Pattern: "/api/v1/keys/{id}/export", Permission: "keys:export"},
+		// 域名路由嵌套在 organizations 下，必须按 b2b 声明裁决，避免宿主权限替代。
+		auth.PermissionConfig{Method: "POST", Pattern: "/api/v1/organizations/{orgId}/domains", Permission: "b2b:write"},
+		auth.PermissionConfig{Method: "GET", Pattern: "/api/v1/organizations/{orgId}/domains", Permission: "b2b:read"},
+		auth.PermissionConfig{Method: "DELETE", Pattern: "/api/v1/organizations/{orgId}/domains/{domainId}", Permission: "b2b:write"},
+		auth.PermissionConfig{Method: "POST", Pattern: "/api/v1/organizations/{orgId}/domains/{domainId}/verify", Permission: "b2b:write"},
+		// ReBAC 求值是只读操作，必须使用独立 check 权限，不能由 write 顺带覆盖。
+		auth.PermissionConfig{Method: "POST", Pattern: "/api/v1/rebac/namespaces/{namespaceId}/check", Permission: "rebac:check"},
+		auth.PermissionConfig{Method: "POST", Pattern: "/api/v1/rebac/namespaces/{namespaceId}/expand", Permission: "rebac:check"},
+		auth.PermissionConfig{Method: "POST", Pattern: "/api/v1/rebac/namespaces/{namespaceId}/batch-check", Permission: "rebac:check"},
+	)
+	return overrides
+}
+
 func NewChiRouter(runtime *Runtime) chi.Router {
 	validateStartupRoutes()
 	router := chi.NewRouter()
@@ -260,9 +294,11 @@ func NewChiRouter(runtime *Runtime) chi.Router {
 		}
 		return "", ""
 	}))
-	var nsResolver auth.NamespaceResolver
-	if resolver := rebacpostgres.NewNamespaceResolver(runtime.DB.Pool); resolver != nil {
-		nsResolver = resolver
+	var nsResolver auth.NamespaceResolver = runtime.Middleware.ReBACNamespaceResolver
+	if nsResolver == nil {
+		if resolver := rebacpostgres.NewNamespaceResolver(runtime.DB.Pool); resolver != nil {
+			nsResolver = resolver
+		}
 	}
 	// 强制改密门禁：默认 enforce（未设置时）；warn 只计数+结构化日志；enforce 对非豁免路由分别返回
 	// 403 password_change_required（管理员强制）或 password_expired（超过有效期）。
@@ -281,24 +317,7 @@ func NewChiRouter(runtime *Runtime) chi.Router {
 		runtime.Infra.CasbinManager,
 		runtime.Infra.RebacEngine,
 		nsResolver,
-		auth.PermissionConfig{
-			Method:     "POST",
-			Pattern:    "/api/v1/users/{id}/set-password",
-			Permission: "users:password:reset",
-		},
-		auth.PermissionConfig{Method: "POST", Pattern: "/api/v1/auth/step-up/begin", Permission: "auth:step_up"},
-		auth.PermissionConfig{Method: "POST", Pattern: "/api/v1/auth/step-up/finish", Permission: "auth:step_up"},
-		auth.PermissionConfig{Method: "POST", Pattern: "/api/v1/auth/trusted-devices/begin", Permission: "auth:trusted_device"},
-		auth.PermissionConfig{Method: "POST", Pattern: "/api/v1/auth/trusted-devices", Permission: "auth:trusted_device"},
-		auth.PermissionConfig{Method: "GET", Pattern: "/api/v1/auth/trusted-devices", Permission: "auth:trusted_device"},
-		auth.PermissionConfig{Method: "DELETE", Pattern: "/api/v1/auth/trusted-devices/{deviceId}", Permission: "auth:trusted_device"},
-		// DEF-02：erase-review 嵌套路径运行期首段推导为 privacy，与声明的
-		// privacy:erase 不一致；显式钉选后 Casbin 按专属权限点裁决（最小权限）。
-		auth.PermissionConfig{Method: "POST", Pattern: "/api/v1/privacy/dsar/{id}/erase-review", Permission: "privacy:erase"},
-		// G8：导出端点返回未脱敏 PEM 材料，必须钉选到独立 export 权限点，
-		// 不能被普通 read 顺带覆盖（与 set-password→users:password:reset 同构）。
-		auth.PermissionConfig{Method: "GET", Pattern: "/api/v1/certs/{id}/export", Permission: "certs:export"},
-		auth.PermissionConfig{Method: "GET", Pattern: "/api/v1/keys/{id}/export", Permission: "keys:export"},
+		apiPermissionOverrides()...,
 	))
 	// Phase C-Step 2: ScopeAuthorizerMiddleware — 跨租户作用域授权。
 	// 必须在 Casbin 之后（资源级权限先放行），TenantFilterMiddleware 之前（RLS 前决定是否放行）。
