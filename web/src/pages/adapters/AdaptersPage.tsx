@@ -30,8 +30,6 @@ type AdapterParams = {
   page: number;
   pageSize: number;
   search?: string;
-  sortBy?: string;
-  sortOrder?: "asc" | "desc";
   isEnabled?: string;
   databaseType?: string;
 };
@@ -59,8 +57,6 @@ function AdaptersWorkspace() {
     ),
     searchPlaceholder: tr("adapter.searchPlaceholder", "Filter by adapter name"),
     rowKey: "id",
-    defaultSortField: "name",
-    defaultSortOrder: "ascend",
     searchableColumns: [
       { dataIndex: "name", label: tc("name") },
       { dataIndex: "displayName", label: tc("displayName") },
@@ -163,23 +159,11 @@ function AdaptersWorkspace() {
     // ── Hooks ──
     enabled: account !== null,
     buildQueryKey: (p) =>
-      [
-        "adapters",
-        "paginated",
-        p.page,
-        p.pageSize,
-        p.search,
-        p.sortBy,
-        p.sortOrder,
-        p.isEnabled,
-        p.databaseType,
-      ] as const,
-    buildParams: ({ page, pageSize, search, sortField, sortOrder, filters }) => ({
+      ["adapters", "paginated", p.page, p.pageSize, p.search, p.isEnabled, p.databaseType] as const,
+    buildParams: ({ page, pageSize, search, filters }) => ({
       page,
       pageSize,
       search: search || undefined,
-      sortBy: sortField || undefined,
-      sortOrder: sortOrder === "ascend" ? "asc" : sortOrder === "descend" ? "desc" : undefined,
       filters: {
         ...((filters.isEnabled as string | undefined) !== undefined
           ? { isEnabled: filters.isEnabled }

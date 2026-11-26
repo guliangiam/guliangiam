@@ -75,6 +75,11 @@ export function useApplicationsPageController(): CrudListViewConfig<
     deleteFn: (key) => deleteApplication(key.id, key.organizationId),
     invalidateKeysOnDelete: [queryKeys.applications.paginated(), queryKeys.applications.all],
     enabled: organization !== null,
+    allowedSortFields: [],
+    allowedFilterValues: {
+      category: CATEGORY_VALUES,
+      status: APP_STATUS_VALUES,
+    },
   });
 
   // 会话组织切换后回到第 1 页：旧组织的页码可能超出新组织的结果范围。

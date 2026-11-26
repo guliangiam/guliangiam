@@ -23,8 +23,6 @@ type KeyParams = {
   pageSize: number;
   search?: string;
   organizationId?: string;
-  sortBy?: string;
-  sortOrder?: "asc" | "desc";
   filters?: Record<string, string>;
 };
 
@@ -39,24 +37,12 @@ export default function KeysPage() {
   const list = useCrudList<IamKeyItem, KeyParams, string>({
     enabled: account !== null,
     buildQueryKey: (p) =>
-      [
-        "keys",
-        "paginated",
-        p.page,
-        p.pageSize,
-        p.search,
-        p.sortBy,
-        p.sortOrder,
-        p.organizationId,
-        p.filters,
-      ] as const,
-    buildParams: ({ page, pageSize, search, sortField, sortOrder, filters }) => ({
+      ["keys", "paginated", p.page, p.pageSize, p.search, p.organizationId, p.filters] as const,
+    buildParams: ({ page, pageSize, search, filters }) => ({
       page,
       pageSize,
       search: search || undefined,
       organizationId: orgFilter || undefined,
-      sortBy: sortField || undefined,
-      sortOrder: sortOrder === "ascend" ? "asc" : sortOrder === "descend" ? "desc" : undefined,
       filters: {
         ...((filters.keyType as string | undefined) !== undefined
           ? { keyType: filters.keyType }
@@ -70,6 +56,11 @@ export default function KeysPage() {
     deleteFn: deleteIamKey,
     invalidateKeysOnDelete: [["keys"]],
     onDeleteSuccess: () => message.success(tc("deleteSuccess")),
+    allowedSortFields: [],
+    allowedFilterValues: {
+      keyType: KEY_TYPE_OPTIONS.map((option) => option.value),
+      isEnabled: ["true", "false"],
+    },
   });
 
   return renderCrudListView<IamKeyItem, KeyParams, string>(
@@ -79,8 +70,6 @@ export default function KeysPage() {
       description: tr("key.description", "Manage OAuth, API, encryption and signing keys."),
       searchPlaceholder: tr("key.searchPlaceholder", "Filter by key name or display name"),
       rowKey: "id",
-      defaultSortField: "name",
-      defaultSortOrder: "ascend",
       searchableColumns: [
         { dataIndex: "name", label: tc("name") },
         { dataIndex: "displayName", label: tc("displayName") },

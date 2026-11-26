@@ -72,6 +72,8 @@ export default function AIGatewayAliasesPage() {
     invalidateKeysOnDelete: [["aigateway", "aliases"]],
     onDeleteSuccess: () => message.success(tc("aigateway.aliasDeleted", "Alias deleted")),
     enabled: account !== null,
+    allowedSortFields: [],
+    allowedFilterValues: {},
   });
 
   const createMutation = useMutation({

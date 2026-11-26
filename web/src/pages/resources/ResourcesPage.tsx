@@ -68,6 +68,10 @@ export default function ResourcesPage() {
     deleteFn: deleteIamResource,
     invalidateKeysOnDelete: [queryKeys.resources.all],
     onDeleteSuccess: () => message.success(tc("deleteSuccess")),
+    allowedSortFields: [],
+    allowedFilterValues: {
+      type: resourceTypeOptions().map((option) => option.value),
+    },
   });
 
   return renderCrudListView<ResourceRow, ResourceParams, string>(

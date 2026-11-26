@@ -110,6 +110,8 @@ export default function AIGatewayAPIKeysPage() {
     invalidateKeysOnDelete: [["aigateway", "api-keys"]],
     onDeleteSuccess: () => message.success(tc("aigateway.apiKeyDeleted", "API key deleted")),
     enabled: account !== null,
+    allowedSortFields: [],
+    allowedFilterValues: {},
   });
 
   // Alias 多选数据源

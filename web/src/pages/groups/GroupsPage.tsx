@@ -177,6 +177,11 @@ export default function GroupsPage() {
     enabled: account !== null,
     defaultSortField: "name",
     defaultSortOrder: "ascend",
+    allowedSortFields: ["name", "displayName"],
+    allowedFilterValues: {
+      isEnabled: ["enabled", "disabled"],
+      type: groupTypeOptions.map((option) => option.value),
+    },
   });
 
   return renderCrudListView<GroupRow, GroupListParams, GroupDeleteKey>(

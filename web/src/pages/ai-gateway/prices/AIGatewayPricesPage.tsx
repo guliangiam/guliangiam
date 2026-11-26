@@ -84,6 +84,8 @@ export default function AIGatewayPricesPage() {
     invalidateKeysOnDelete: [["aigateway", "prices"]],
     onDeleteSuccess: () => message.success(tc("aigateway.priceDeleted", "Price version deleted")),
     enabled: account !== null,
+    allowedSortFields: [],
+    allowedFilterValues: {},
   });
 
   const modelsQuery = useQuery({

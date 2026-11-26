@@ -26,8 +26,6 @@ type RadiusConfigParams = {
   page: number;
   pageSize: number;
   search?: string;
-  sortBy?: string;
-  sortOrder?: "asc" | "desc";
   authProtocol?: string;
 };
 
@@ -46,8 +44,6 @@ export default function RadiusConfigsPage() {
     ),
     searchPlaceholder: tr("radius.searchPlaceholder", "Filter by configuration name"),
     rowKey: "id",
-    defaultSortField: "name",
-    defaultSortOrder: "ascend",
     searchableColumns: [{ dataIndex: "name", label: tc("name") }],
     filters: [
       {
@@ -68,7 +64,7 @@ export default function RadiusConfigsPage() {
         key: "name",
         width: 200,
         fixed: "left",
-        sorter: true,
+        sorter: (a, b) => a.name.localeCompare(b.name),
         render: (v: string, record: RadiusConfigRow) => (
           <Link to={`/radius-configs/${record.id}`}>{v}</Link>
         ),
@@ -119,22 +115,11 @@ export default function RadiusConfigsPage() {
     // ── Hooks ──
     enabled: account !== null,
     buildQueryKey: (p) =>
-      [
-        "radius-configs",
-        "paginated",
-        p.page,
-        p.pageSize,
-        p.search,
-        p.sortBy,
-        p.sortOrder,
-        p.authProtocol,
-      ] as const,
-    buildParams: ({ page, pageSize, search, sortField, sortOrder, filters }) => ({
+      ["radius-configs", "paginated", p.page, p.pageSize, p.search, p.authProtocol] as const,
+    buildParams: ({ page, pageSize, search, filters }) => ({
       page,
       pageSize,
       search: search || undefined,
-      sortBy: sortField || undefined,
-      sortOrder: sortOrder === "ascend" ? "asc" : sortOrder === "descend" ? "desc" : undefined,
       filters: {
         ...((filters.authProtocol as string | undefined) !== undefined
           ? { authProtocol: filters.authProtocol }

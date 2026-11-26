@@ -12,6 +12,7 @@ import { StateTag } from "@/shared/ui/StateTag";
 import { useOrganizationNames } from "@/shared/hooks/useResourceNames";
 import {
   TICKET_STATUSES,
+  TICKET_TYPES,
   stateOptions,
   ticketPriorityLabel,
   ticketTypeLabel,
@@ -67,8 +68,6 @@ type TicketParams = {
   page: number;
   pageSize: number;
   search?: string;
-  sortBy?: string;
-  sortOrder?: "asc" | "desc";
   status?: string;
   priority?: string;
   type?: string;
@@ -88,24 +87,11 @@ export default function TicketsPage() {
   const list = useCrudList<TicketRow, TicketParams, string>({
     enabled: account !== null,
     buildQueryKey: (p) =>
-      [
-        "tickets",
-        "paginated",
-        p.page,
-        p.pageSize,
-        p.search,
-        p.sortBy,
-        p.sortOrder,
-        p.status,
-        p.priority,
-        p.type,
-      ] as const,
-    buildParams: ({ page, pageSize, search, sortField, sortOrder, filters }) => ({
+      ["tickets", "paginated", p.page, p.pageSize, p.search, p.status, p.priority, p.type] as const,
+    buildParams: ({ page, pageSize, search, filters }) => ({
       page,
       pageSize,
       search: search || undefined,
-      sortBy: sortField || undefined,
-      sortOrder: sortOrder === "ascend" ? "asc" : sortOrder === "descend" ? "desc" : undefined,
       filters: {
         ...((filters.status as string | undefined) !== undefined ? { status: filters.status } : {}),
         ...((filters.priority as string | undefined) !== undefined
@@ -123,8 +109,12 @@ export default function TicketsPage() {
     },
     invalidateKeysOnDelete: [queryKeys.tickets.all],
     onDeleteSuccess: () => message.success(tc("deleteSuccess")),
-    defaultSortField: "name",
-    defaultSortOrder: "ascend",
+    allowedSortFields: [],
+    allowedFilterValues: {
+      status: TICKET_STATUSES,
+      priority: Object.keys(PRIORITY_COLORS),
+      type: TICKET_TYPES,
+    },
   });
 
   const rows = list.query.data ?? [];

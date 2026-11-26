@@ -84,6 +84,8 @@ export default function TokensPage() {
     invalidateKeysOnDelete: [["tokens", "auth"]],
     onDeleteSuccess: () => message.success(t("tokenDeleted")),
     onDeleteError: (error) => message.error(localizedError(error, t, "deleteTokenFailed")),
+    allowedSortFields: [],
+    allowedFilterValues: {},
   });
 
   const revokeMutation = useMutation({

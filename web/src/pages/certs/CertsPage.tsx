@@ -23,8 +23,6 @@ type CertParams = {
   pageSize: number;
   search?: string;
   organizationId?: string;
-  sortBy?: string;
-  sortOrder?: "asc" | "desc";
   filters?: Record<string, string>;
 };
 
@@ -39,24 +37,12 @@ export default function CertsPage() {
   const list = useCrudList<CertRow, CertParams, string>({
     enabled: account !== null,
     buildQueryKey: (p) =>
-      [
-        "certs",
-        "paginated",
-        p.page,
-        p.pageSize,
-        p.search,
-        p.sortBy,
-        p.sortOrder,
-        p.organizationId,
-        p.filters,
-      ] as const,
-    buildParams: ({ page, pageSize, search, sortField, sortOrder, filters }) => ({
+      ["certs", "paginated", p.page, p.pageSize, p.search, p.organizationId, p.filters] as const,
+    buildParams: ({ page, pageSize, search, filters }) => ({
       page,
       pageSize,
       search: search || undefined,
       organizationId: orgFilter || undefined,
-      sortBy: sortField || undefined,
-      sortOrder: sortOrder === "ascend" ? "asc" : sortOrder === "descend" ? "desc" : undefined,
       filters: {
         ...((filters.scope as string | undefined) !== undefined ? { scope: filters.scope } : {}),
         ...((filters.type as string | undefined) !== undefined ? { type: filters.type } : {}),
@@ -66,6 +52,11 @@ export default function CertsPage() {
     deleteFn: deleteIamCert,
     invalidateKeysOnDelete: [["certs"]],
     onDeleteSuccess: () => message.success(tc("deleteSuccess")),
+    allowedSortFields: [],
+    allowedFilterValues: {
+      scope: ["JWT", "SSL"],
+      type: ["x509"],
+    },
   });
 
   return renderCrudListView<CertRow, CertParams, string>(
@@ -75,8 +66,6 @@ export default function CertsPage() {
       description: t("cert.description"),
       searchPlaceholder: t("cert.searchPlaceholder"),
       rowKey: "name",
-      defaultSortField: "name",
-      defaultSortOrder: "ascend",
       searchableColumns: [
         { dataIndex: "name", label: tc("name") },
         { dataIndex: "displayName", label: tc("displayName") },

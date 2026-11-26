@@ -26,8 +26,6 @@ type EnforcerParams = {
   page: number;
   pageSize: number;
   search?: string;
-  sortBy?: string;
-  sortOrder?: "asc" | "desc";
   isEnabled?: string;
 };
 
@@ -58,8 +56,6 @@ export default function EnforcersPage() {
     description: tr("enforcer.description"),
     searchPlaceholder: tr("enforcer.searchPlaceholder"),
     rowKey: "id",
-    defaultSortField: "name",
-    defaultSortOrder: "ascend",
     searchableColumns: [
       { dataIndex: "name", label: tc("name") },
       { dataIndex: "displayName", label: tc("displayName") },
@@ -89,7 +85,7 @@ export default function EnforcersPage() {
         key: "name",
         width: 200,
         fixed: "left" as const,
-        sorter: true,
+        sorter: (a, b) => a.name.localeCompare(b.name),
         render: (v: string, record: EnforcerRow) => <Link to={`/enforcers/${record.id}`}>{v}</Link>,
       },
       { title: tc("displayName"), dataIndex: "displayName", key: "displayName" },
@@ -147,22 +143,11 @@ export default function EnforcersPage() {
     // ── Hooks ──
     enabled: account !== null,
     buildQueryKey: (p) =>
-      [
-        "enforcers",
-        "paginated",
-        p.page,
-        p.pageSize,
-        p.search,
-        p.sortBy,
-        p.sortOrder,
-        p.isEnabled,
-      ] as const,
-    buildParams: ({ page, pageSize, search, sortField, sortOrder, filters }) => ({
+      ["enforcers", "paginated", p.page, p.pageSize, p.search, p.isEnabled] as const,
+    buildParams: ({ page, pageSize, search, filters }) => ({
       page,
       pageSize,
       search: search || undefined,
-      sortBy: sortField || undefined,
-      sortOrder: sortOrder === "ascend" ? "asc" : sortOrder === "descend" ? "desc" : undefined,
       filters: {
         ...((filters.isEnabled as string | undefined) !== undefined
           ? { isEnabled: filters.isEnabled }

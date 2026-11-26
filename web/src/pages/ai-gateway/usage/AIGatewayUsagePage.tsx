@@ -38,12 +38,15 @@ export default function AIGatewayUsagePage() {
     initialPageSize: AI_GATEWAY_DEFAULT_PAGE_SIZE,
     refetchInterval: 30_000,
     enabled: account !== null,
+    allowedSortFields: [],
+    allowedFilterValues: {},
   });
 
   return renderCrudListView(
     {
       title: tc("nav.aiGateway.usage", "Usage Logs"),
       description: tc("aigateway.usageDescription"),
+      hideSearch: true,
       rowKey: "id",
       columns: [
         {

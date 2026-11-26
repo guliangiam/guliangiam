@@ -41,8 +41,6 @@ type RuleParams = {
   page: number;
   pageSize: number;
   search?: string;
-  sortBy?: string;
-  sortOrder?: "asc" | "desc";
   scope?: string;
   ruleType?: string;
   isEnabled?: string;
@@ -63,8 +61,6 @@ export default function RulesPage() {
     ),
     searchPlaceholder: tr("rule.searchPlaceholder", "Filter by rule name"),
     rowKey: (record: RuleRow) => String(record.id ?? ""),
-    defaultSortField: "name",
-    defaultSortOrder: "ascend",
     searchableColumns: [
       { dataIndex: "name", label: tc("name") },
       { dataIndex: "displayName", label: tc("displayName") },
@@ -185,18 +181,14 @@ export default function RulesPage() {
         p.page,
         p.pageSize,
         p.search,
-        p.sortBy,
-        p.sortOrder,
         p.scope,
         p.ruleType,
         p.isEnabled,
       ] as const,
-    buildParams: ({ page, pageSize, search, sortField, sortOrder, filters }) => ({
+    buildParams: ({ page, pageSize, search, filters }) => ({
       page,
       pageSize,
       search: search || undefined,
-      sortBy: sortField || undefined,
-      sortOrder: sortOrder === "ascend" ? "asc" : sortOrder === "descend" ? "desc" : undefined,
       filters: {
         ...((filters.scope as string | undefined) !== undefined ? { scope: filters.scope } : {}),
         ...((filters.ruleType as string | undefined) !== undefined

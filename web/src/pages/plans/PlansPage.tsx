@@ -25,8 +25,6 @@ type PlanParams = {
   page: number;
   pageSize: number;
   search?: string;
-  sortBy?: string;
-  sortOrder?: "asc" | "desc";
   state?: string;
   isExclusive?: string;
 };
@@ -51,8 +49,6 @@ export default function PlansPage() {
     rowKey: "name",
     // 删除 API 只认 UUID id；rowKey 是 name，批删必须映射。
     rowKeyToDeleteKey: (record) => record.id,
-    defaultSortField: "name",
-    defaultSortOrder: "ascend",
     searchableColumns: [
       { dataIndex: "name", label: tc("name") },
       { dataIndex: "displayName", label: tc("displayName") },
@@ -150,23 +146,11 @@ export default function PlansPage() {
     // ── Hooks ──
     enabled: account !== null,
     buildQueryKey: (p) =>
-      [
-        "plans",
-        "paginated",
-        p.page,
-        p.pageSize,
-        p.search,
-        p.sortBy,
-        p.sortOrder,
-        p.state,
-        p.isExclusive,
-      ] as const,
-    buildParams: ({ page, pageSize, search, sortField, sortOrder, filters }) => ({
+      ["plans", "paginated", p.page, p.pageSize, p.search, p.state, p.isExclusive] as const,
+    buildParams: ({ page, pageSize, search, filters }) => ({
       page,
       pageSize,
       search: search || undefined,
-      sortBy: sortField || undefined,
-      sortOrder: sortOrder === "ascend" ? "asc" : sortOrder === "descend" ? "desc" : undefined,
       filters: {
         ...((filters.state as string | undefined) !== undefined ? { state: filters.state } : {}),
         ...((filters.isExclusive as string | undefined) !== undefined

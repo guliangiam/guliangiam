@@ -21,8 +21,6 @@ type AgentParams = {
   page: number;
   pageSize: number;
   search?: string;
-  sortBy?: string;
-  sortOrder?: "asc" | "desc";
 };
 
 export default function AgentsPage() {
@@ -40,8 +38,6 @@ export default function AgentsPage() {
     ),
     searchPlaceholder: tr("agent.searchPlaceholder", "Filter by Agent name or display name"),
     rowKey: "id",
-    defaultSortField: "name",
-    defaultSortOrder: "ascend",
     searchableColumns: [
       { dataIndex: "name", label: tc("name") },
       { dataIndex: "displayName", label: tc("displayName") },
@@ -60,7 +56,7 @@ export default function AgentsPage() {
         key: "name",
         width: 200,
         fixed: "left",
-        sorter: true,
+        sorter: (a, b) => a.name.localeCompare(b.name),
         render: (v: string, record: AgentRow) => <Link to={agentPath(record.id)}>{v}</Link>,
       },
       { title: tc("displayName"), dataIndex: "displayName", key: "displayName" },
@@ -99,14 +95,11 @@ export default function AgentsPage() {
 
     // ── Hooks ──
     enabled: account !== null,
-    buildQueryKey: (p) =>
-      ["agents", "paginated", p.page, p.pageSize, p.search, p.sortBy, p.sortOrder] as const,
-    buildParams: ({ page, pageSize, search, sortField, sortOrder }) => ({
+    buildQueryKey: (p) => ["agents", "paginated", p.page, p.pageSize, p.search] as const,
+    buildParams: ({ page, pageSize, search }) => ({
       page,
       pageSize,
       search: search || undefined,
-      sortBy: sortField || undefined,
-      sortOrder: sortOrder === "ascend" ? "asc" : sortOrder === "descend" ? "desc" : undefined,
     }),
     paginatedFn: getIamAgentsPaginated,
     deleteFn: deleteIamAgent,

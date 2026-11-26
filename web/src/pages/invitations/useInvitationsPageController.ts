@@ -100,6 +100,10 @@ export function useInvitationsPageController() {
     }),
     paginatedFn: getInvitationsPaginated,
     enabled: account !== null,
+    allowedSortFields: [],
+    allowedFilterValues: {
+      status: ["pending", "accepted", "expired", "revoked"],
+    },
   });
 
   // 详情页订阅 ["invitations","auth"]（全量列表，SEMI_STATIC）与

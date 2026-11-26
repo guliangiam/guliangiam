@@ -61,6 +61,8 @@ export default function SessionsPage() {
     ],
     onDeleteSuccess: () => message.success(t("sessionRevoked")),
     onDeleteError: (error) => message.error(localizedError(error, t, "revokeSessionFailed")),
+    allowedSortFields: [],
+    allowedFilterValues: {},
   });
 
   const currentSessionQuery = useQuery({

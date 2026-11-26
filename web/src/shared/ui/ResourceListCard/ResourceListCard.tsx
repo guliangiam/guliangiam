@@ -1,4 +1,4 @@
-import { useCallback, useDeferredValue, useMemo, useState, memo } from "react";
+import { useCallback, useDeferredValue, useEffect, useMemo, useState, memo } from "react";
 import {
   Alert,
   Badge,
@@ -101,6 +101,12 @@ type ResourceListCardProps<T extends object> = {
   serverPagination?: ServerPagination;
   /** Server-side search callback. When provided with serverPagination, shows search input. */
   onSearch?: (value: string) => void;
+  /** Submitted server-side search value restored from the URL. */
+  searchValue?: string;
+  /** History identity used to discard unsubmitted drafts when navigating back or forward. */
+  searchHistoryKey?: string;
+  /** Controlled server-side table sort; an empty object clears sorting. */
+  sort?: { field?: string; order?: "ascend" | "descend" } | null;
   /** Loading state label for accessibility */
   loadingLabel?: string;
   /** Show refresh button in toolbar */
@@ -163,6 +169,9 @@ export const ResourceListCard = memo(function ResourceListCard<T extends object>
   bulkActions,
   serverPagination,
   onSearch,
+  searchValue,
+  searchHistoryKey,
+  sort: controlledSort,
   showRefresh = true,
   badge,
   hideSearch,
@@ -181,6 +190,34 @@ export const ResourceListCard = memo(function ResourceListCard<T extends object>
 }: ResourceListCardProps<T>) {
   const { t } = useTranslation("common");
   const [search, setSearch] = useState("");
+  const [historyRevision, setHistoryRevision] = useState(0);
+  useEffect(() => {
+    const handlePopState = () => setHistoryRevision((revision) => revision + 1);
+    window.addEventListener("popstate", handlePopState);
+    return () => window.removeEventListener("popstate", handlePopState);
+  }, []);
+  const [serverSearchDraft, setServerSearchDraft] = useState({
+    submittedValue: searchValue ?? "",
+    value: searchValue ?? "",
+    historyKey: searchHistoryKey,
+    historyRevision,
+  });
+  const restoredSearch = searchValue ?? "";
+  const searchRestored =
+    serverSearchDraft.submittedValue !== restoredSearch ||
+    serverSearchDraft.historyRevision !== historyRevision ||
+    (searchHistoryKey !== undefined && serverSearchDraft.historyKey !== searchHistoryKey);
+  const serverSearch = searchRestored ? restoredSearch : serverSearchDraft.value;
+  if (searchRestored) {
+    setServerSearchDraft({
+      submittedValue: restoredSearch,
+      value: restoredSearch,
+      historyKey: searchHistoryKey,
+      historyRevision,
+    });
+  } else if (searchHistoryKey === undefined && serverSearchDraft.historyKey !== undefined) {
+    setServerSearchDraft({ ...serverSearchDraft, historyKey: undefined });
+  }
   const [searchedColumn, setSearchedColumn] = useState("");
   const deferredSearch = useDeferredValue(search.trim().toLowerCase());
 
@@ -239,6 +276,17 @@ export const ResourceListCard = memo(function ResourceListCard<T extends object>
   const enhancedColumns = useMemo(() => {
     let cols = columns;
 
+    if (controlledSort !== undefined) {
+      cols = cols.map((col) => {
+        if (!(col as Record<string, unknown>).sorter) return col;
+        const colDataIndex = (col as Record<string, unknown>).dataIndex as string | undefined;
+        return {
+          ...col,
+          sortOrder: colDataIndex === controlledSort?.field ? controlledSort?.order : undefined,
+        };
+      });
+    }
+
     // Apply defaultSortOrder to matching column
     if (defaultSortField) {
       cols = cols.map((col) => {
@@ -290,6 +338,7 @@ export const ResourceListCard = memo(function ResourceListCard<T extends object>
     return cols;
   }, [
     columns,
+    controlledSort,
     searchableColumns,
     highlightRender,
     t,
@@ -389,15 +438,32 @@ export const ResourceListCard = memo(function ResourceListCard<T extends object>
                 }}
               />
             )}
-            {isServerMode && onSearch && (
+            {isServerMode && !hideSearch && onSearch && (
               <Input.Search
                 className="gl-resource-card__search"
                 placeholder={searchPlaceholder || t("placeholder.searchByName")}
                 aria-label={searchPlaceholder || t("placeholder.searchByName")}
                 allowClear
-                onSearch={onSearch}
+                value={serverSearch}
+                onSearch={(value) => {
+                  setServerSearchDraft((current) => ({
+                    ...current,
+                    submittedValue: value,
+                    value,
+                  }));
+                  onSearch(value);
+                }}
                 onChange={(event) => {
-                  if (!event.target.value) onSearch("");
+                  const value = event.target.value;
+                  setServerSearchDraft((current) => ({ ...current, value }));
+                  if (!value) {
+                    setServerSearchDraft((current) => ({
+                      ...current,
+                      submittedValue: "",
+                      value: "",
+                    }));
+                    onSearch("");
+                  }
                 }}
               />
             )}
@@ -449,7 +515,7 @@ export const ResourceListCard = memo(function ResourceListCard<T extends object>
         </BatchActionBar>
       )}
 
-      {query.isLoading ? (
+      {query.isLoading || query.isPlaceholderData ? (
         <Skeleton active paragraph={{ rows: 10 }} title={false} />
       ) : query.isError ? (
         <Alert

@@ -104,6 +104,7 @@ function renderBulkEnableActions({
 export default function AIGatewayProvidersPage() {
   const { t: tc } = useTranslation("common");
   const account = useSessionStore((state) => state.account);
+  const organizationId = useSessionStore((state) => state.organization?.id);
 
   const [createOpen, setCreateOpen] = useState(false);
   const [editTarget, setEditTarget] = useState<ProviderResponse | null>(null);
@@ -118,7 +119,14 @@ export default function AIGatewayProvidersPage() {
   // ── useCrudList（server 分页模式） ──
   const list = useCrudList<ProviderResponse, ListPageParams, string>({
     buildQueryKey: (params) =>
-      ["aigateway", "providers", params.page, params.pageSize, params.search ?? ""] as const,
+      [
+        "aigateway",
+        "providers",
+        organizationId ?? null,
+        params.page,
+        params.pageSize,
+        params.search ?? "",
+      ] as const,
     buildParams: ({ page, pageSize, search }) => ({ page, pageSize, search }),
     paginatedFn: async (params) => {
       const response = await listProviders(params);
@@ -136,6 +144,8 @@ export default function AIGatewayProvidersPage() {
     initialPageSize: AI_GATEWAY_DEFAULT_PAGE_SIZE,
     deleteFn: deleteProvider,
     invalidateKeysOnDelete: [["aigateway", "providers"]],
+    allowedSortFields: [],
+    allowedFilterValues: {},
     onDeleteSuccess: () => message.success(tc("aigateway.providerDeleted", "Provider deleted")),
     enabled: account !== null,
   });

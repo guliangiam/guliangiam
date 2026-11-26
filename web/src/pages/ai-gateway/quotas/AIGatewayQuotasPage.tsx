@@ -132,6 +132,8 @@ export default function AIGatewayQuotasPage() {
     invalidateKeysOnDelete: [["aigateway", "quotas"]],
     onDeleteSuccess: () => message.success(tc("aigateway.quotaDeleted", "Quota deleted")),
     enabled: account !== null,
+    allowedSortFields: [],
+    allowedFilterValues: {},
   });
 
   // scopeRef 的两个懒加载数据源

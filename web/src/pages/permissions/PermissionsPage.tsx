@@ -80,6 +80,11 @@ export default function PermissionsPage() {
     deleteFn: deletePermission,
     invalidateKeysOnDelete: [["permissions"]],
     onDeleteSuccess: () => message.success(tc("deleteSuccess")),
+    allowedSortFields: [],
+    allowedFilterValues: {
+      effect: ["Allow", "Deny"],
+      isEnabled: ["true", "false"],
+    },
   });
 
   const importMutation = useMutation({

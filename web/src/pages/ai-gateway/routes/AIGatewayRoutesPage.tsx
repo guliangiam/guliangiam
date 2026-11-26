@@ -88,6 +88,8 @@ export default function AIGatewayRoutesPage() {
     initialPageSize: AI_GATEWAY_DEFAULT_PAGE_SIZE,
     deleteFn: deleteRoute,
     invalidateKeysOnDelete: [["aigateway", "routes"]],
+    allowedSortFields: [],
+    allowedFilterValues: {},
     onDeleteSuccess: () => message.success(tc("aigateway.routeDeleted", "Route deleted")),
     enabled: account !== null,
   });

@@ -87,6 +87,8 @@ export default function AIGatewayModelsPage() {
     invalidateKeysOnDelete: [["aigateway", "models"]],
     onDeleteSuccess: () => message.success(tc("aigateway.modelDeleted", "Model deleted")),
     enabled: account !== null,
+    allowedSortFields: [],
+    allowedFilterValues: {},
   });
 
   // Provider list for the provider Select dropdown — lazy load when modal opens

@@ -42,6 +42,8 @@ export default function AIGatewayHealthPage() {
     initialPageSize: AI_GATEWAY_DEFAULT_PAGE_SIZE,
     refetchInterval: 30_000,
     enabled: account !== null,
+    allowedSortFields: [],
+    allowedFilterValues: {},
   });
 
   return renderCrudListView(
@@ -51,6 +53,7 @@ export default function AIGatewayHealthPage() {
         "aigateway.healthDescription",
         "Read-only circuit-breaker state per provider. Auto-refreshes every 30s. Healthy = green, Open = red (blocked).",
       ),
+      hideSearch: true,
       rowKey: "id",
       columns: [
         {
