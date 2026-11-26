@@ -7,6 +7,20 @@
   "accessToken": "存取權杖",
   "accountId": "帳戶ID（Account ID）",
   "accountSid": "帳戶 SID",
+  "broadcast": {
+    "sendNotification": "傳送通知",
+    "send": "傳送",
+    "recipients": "收件者",
+    "recipientsRequired": "請至少選擇一位收件者",
+    "selectUsers": "選擇使用者",
+    "title": "標題",
+    "content": "內容",
+    "link": "跳轉連結",
+    "linkPlaceholder": "/tickets 或 https://...",
+    "allowReply": "允許回覆",
+    "result": "已傳送：{{delivered}}；失敗：{{failed}}。",
+    "submitFailed": "通知傳送失敗。"
+  },
   "action": {
     "import": "匯入",
     "export": "匯出",
@@ -377,6 +391,7 @@
     "description": "透過 DNS TXT 驗證認領組織網域，用於 SSO 聯合驗證路由。",
     "dnsHint": "DNS 生效後，點擊網域所在列的「驗證」。排程工作也會自動驗證待驗證網域。",
     "dnsHost": "主機記錄",
+    "dnsHostFull": "部分 DNS 控制台需要填寫完整記錄名：{{fqdn}}",
     "dnsInstructions": "請為 {{domain}} 新增以下 DNS TXT 記錄：",
     "dnsValue": "記錄值",
     "domain": "網域",

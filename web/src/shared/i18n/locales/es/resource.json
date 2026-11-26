@@ -3257,6 +3257,15 @@
     "serverUrlPlaceholder": "Server address"
   },
   "notificationProvider": {
+    "corpIdRequired": "Introduzca el ID de empresa de WeCom",
+    "agentIdRequired": "Introduzca el ID de agente de la aplicación WeCom",
+    "appIdRequired": "Introduzca el ID de la aplicación de la cuenta oficial de WeChat",
+    "templateIdRequired": "Introduzca el ID del mensaje de plantilla",
+    "smtpHostRequired": "Introduzca la dirección del servidor SMTP",
+    "fromAddressRequired": "Introduzca la dirección del remitente",
+    "accessKeyIdRequired": "Introduzca el ID de clave de acceso de SMS",
+    "signNameRequired": "Introduzca la firma de SMS",
+    "templateCodeRequired": "Introduzca el código de la plantilla de SMS",
     "title": "Proveedores de notificaciones",
     "description": "Gestionar proveedores de servicios de notificación, configurar canales de correo/SMS/push.",
     "searchPlaceholder": "Filtrar por nombre de proveedor",

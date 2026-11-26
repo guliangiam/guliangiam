@@ -3257,6 +3257,15 @@
     "serverUrlPlaceholder": "Server address"
   },
   "notificationProvider": {
+    "corpIdRequired": "Lütfen WeCom şirket kimliğini girin",
+    "agentIdRequired": "Lütfen WeCom uygulaması ajan kimliğini girin",
+    "appIdRequired": "Lütfen WeChat resmi hesabı uygulama kimliğini girin",
+    "templateIdRequired": "Lütfen şablon mesajı kimliğini girin",
+    "smtpHostRequired": "Lütfen SMTP sunucu adresini girin",
+    "fromAddressRequired": "Lütfen gönderen adresini girin",
+    "accessKeyIdRequired": "Lütfen SMS erişim anahtarı kimliğini girin",
+    "signNameRequired": "Lütfen SMS imzasını girin",
+    "templateCodeRequired": "Lütfen SMS şablon kodunu girin",
     "title": "Bildirim Sağlayıcıları",
     "description": "Bildirim hizmeti sağlayıcılarını yönetin, e-posta/SMS/push kanallarını yapılandırın.",
     "searchPlaceholder": "Sağlayıcı adına göre filtrele",

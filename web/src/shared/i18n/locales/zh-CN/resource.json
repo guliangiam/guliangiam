@@ -3431,6 +3431,15 @@
     "providerTypeRequired": "请选择提供商类型"
   },
   "notificationProvider": {
+    "corpIdRequired": "请填写企业微信 CorpID",
+    "agentIdRequired": "请填写企业微信应用 AgentID",
+    "appIdRequired": "请填写公众号 AppID",
+    "templateIdRequired": "请填写模板消息 Template ID",
+    "smtpHostRequired": "请填写 SMTP 服务器地址",
+    "fromAddressRequired": "请填写发件人地址",
+    "accessKeyIdRequired": "请填写短信服务 AccessKey ID",
+    "signNameRequired": "请填写短信签名",
+    "templateCodeRequired": "请填写短信模板 Code",
     "title": "通知提供商",
     "description": "管理通知服务提供商，配置邮件/短信/推送渠道。",
     "searchPlaceholder": "按提供商名称过滤",

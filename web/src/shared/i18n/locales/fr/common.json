@@ -7,6 +7,20 @@
   "accessToken": "Jeton d'accès",
   "accountId": "Account ID",
   "accountSid": "SID du compte",
+  "broadcast": {
+    "sendNotification": "Envoyer une notification",
+    "send": "Envoyer",
+    "recipients": "Destinataires",
+    "recipientsRequired": "Sélectionnez au moins un destinataire",
+    "selectUsers": "Sélectionner des utilisateurs",
+    "title": "Titre",
+    "content": "Contenu",
+    "link": "Lien",
+    "linkPlaceholder": "/tickets ou https://...",
+    "allowReply": "Autoriser les réponses",
+    "result": "Livrées : {{delivered}} ; échec : {{failed}}.",
+    "submitFailed": "La notification n’a pas pu être envoyée."
+  },
   "action": {
     "import": "Importer",
     "export": "Exporter",
@@ -377,6 +391,7 @@
     "description": "Revendiquez les domaines de l’organisation par vérification DNS TXT pour le routage de fédération SSO.",
     "dnsHint": "Une fois le DNS propagé, cliquez sur « Vérifier » dans la ligne du domaine. Le worker cron vérifie aussi automatiquement les domaines en attente.",
     "dnsHost": "Hôte",
+    "dnsHostFull": "Certaines consoles exigent le nom complet : {{fqdn}}",
     "dnsInstructions": "Ajoutez cet enregistrement DNS TXT à {{domain}} :",
     "dnsValue": "Valeur",
     "domain": "Domaine",

@@ -3281,6 +3281,15 @@
     "serverUrlPlaceholder": "Server address"
   },
   "notificationProvider": {
+    "corpIdRequired": "WeCom の Corp ID を入力してください",
+    "agentIdRequired": "WeCom アプリケーションの Agent ID を入力してください",
+    "appIdRequired": "WeChat 公式アカウントの App ID を入力してください",
+    "templateIdRequired": "テンプレートメッセージ ID を入力してください",
+    "smtpHostRequired": "SMTP サーバーアドレスを入力してください",
+    "fromAddressRequired": "送信元アドレスを入力してください",
+    "accessKeyIdRequired": "SMS の Access Key ID を入力してください",
+    "signNameRequired": "SMS 署名を入力してください",
+    "templateCodeRequired": "SMS テンプレートコードを入力してください",
     "title": "Notification Providers",
     "description": "Manage notification service providers, configure email/SMS/push channels.",
     "searchPlaceholder": "Filter by provider name",

@@ -3257,6 +3257,15 @@
     "serverUrlPlaceholder": "Server address"
   },
   "notificationProvider": {
+    "corpIdRequired": "Vui lòng nhập ID doanh nghiệp WeCom",
+    "agentIdRequired": "Vui lòng nhập ID tác nhân của ứng dụng WeCom",
+    "appIdRequired": "Vui lòng nhập ID ứng dụng của tài khoản chính thức WeChat",
+    "templateIdRequired": "Vui lòng nhập ID tin nhắn mẫu",
+    "smtpHostRequired": "Vui lòng nhập địa chỉ máy chủ SMTP",
+    "fromAddressRequired": "Vui lòng nhập địa chỉ người gửi",
+    "accessKeyIdRequired": "Vui lòng nhập ID khóa truy cập SMS",
+    "signNameRequired": "Vui lòng nhập chữ ký SMS",
+    "templateCodeRequired": "Vui lòng nhập mã mẫu SMS",
     "title": "Nhà cung cấp Thông báo",
     "description": "Quản lý nhà cung cấp dịch vụ thông báo, cấu hình kênh email/SMS/push.",
     "searchPlaceholder": "Lọc theo tên nhà cung cấp",

@@ -7,6 +7,20 @@
   "accessToken": "アクセストークン",
   "accountId": "アカウントID",
   "accountSid": "アカウント SID",
+  "broadcast": {
+    "sendNotification": "通知を送信",
+    "send": "送信",
+    "recipients": "受信者",
+    "recipientsRequired": "少なくとも 1 人の受信者を選択してください",
+    "selectUsers": "ユーザーを選択",
+    "title": "タイトル",
+    "content": "本文",
+    "link": "リンク",
+    "linkPlaceholder": "/tickets または https://...",
+    "allowReply": "返信を許可",
+    "result": "配信済み：{{delivered}}；失敗：{{failed}}。",
+    "submitFailed": "通知を送信できませんでした。"
+  },
   "action": {
     "viewDetails": "詳細を表示",
     "import": "Import",
@@ -377,6 +391,7 @@
     "description": "DNS TXT 検証で組織ドメインを登録し、SSO フェデレーションルーティングに使用します。",
     "dnsHint": "DNS が反映されたら、ドメイン行の「検証」をクリックしてください。cron ワーカーは保留中のドメインも自動検証します。",
     "dnsHost": "ホスト",
+    "dnsHostFull": "コンソールによっては完全なレコード名が必要です: {{fqdn}}",
     "dnsInstructions": "{{domain}} に次の DNS TXT レコードを追加してください：",
     "dnsValue": "値",
     "domain": "ドメイン",

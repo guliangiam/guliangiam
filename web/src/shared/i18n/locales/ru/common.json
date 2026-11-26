@@ -7,6 +7,20 @@
   "accessToken": "Токен доступа",
   "accountId": "Account ID",
   "accountSid": "SID аккаунта",
+  "broadcast": {
+    "sendNotification": "Отправить уведомление",
+    "send": "Отправить",
+    "recipients": "Получатели",
+    "recipientsRequired": "Выберите хотя бы одного получателя",
+    "selectUsers": "Выбрать пользователей",
+    "title": "Заголовок",
+    "content": "Содержание",
+    "link": "Ссылка",
+    "linkPlaceholder": "/tickets или https://...",
+    "allowReply": "Разрешить ответы",
+    "result": "Доставлено: {{delivered}}; ошибок: {{failed}}.",
+    "submitFailed": "Не удалось отправить уведомление."
+  },
   "action": {
     "refresh": "Обновить",
     "import": "Импорт",
@@ -377,6 +391,7 @@
     "description": "Подтверждайте права на домены организации с помощью DNS TXT для маршрутизации SSO-федерации.",
     "dnsHint": "После распространения DNS нажмите «Проверить» в строке домена. Cron-воркер также автоматически проверяет ожидающие домены.",
     "dnsHost": "Хост",
+    "dnsHostFull": "Некоторые консоли требуют полное имя записи: {{fqdn}}",
     "dnsInstructions": "Добавьте эту DNS TXT-запись для {{domain}}:",
     "dnsValue": "Значение",
     "domain": "Домен",

@@ -3257,6 +3257,15 @@
     "serverUrlPlaceholder": "Server address"
   },
   "notificationProvider": {
+    "corpIdRequired": "Bitte geben Sie die WeCom-Corp-ID ein",
+    "agentIdRequired": "Bitte geben Sie die WeCom-Anwendungs-Agent-ID ein",
+    "appIdRequired": "Bitte geben Sie die App-ID des WeChat-offiziellen Kontos ein",
+    "templateIdRequired": "Bitte geben Sie die Vorlagennachrichten-ID ein",
+    "smtpHostRequired": "Bitte geben Sie die SMTP-Serveradresse ein",
+    "fromAddressRequired": "Bitte geben Sie die Absenderadresse ein",
+    "accessKeyIdRequired": "Bitte geben Sie die SMS-Zugriffsschlüssel-ID ein",
+    "signNameRequired": "Bitte geben Sie die SMS-Signatur ein",
+    "templateCodeRequired": "Bitte geben Sie den SMS-Vorlagencode ein",
     "title": "Benachrichtigungs-Provider",
     "description": "Benachrichtigungsdienst-Provider verwalten, E-Mail/SMS/Push-Kanäle konfigurieren.",
     "searchPlaceholder": "Nach Provider-Name filtern",

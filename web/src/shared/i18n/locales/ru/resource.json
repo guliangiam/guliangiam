@@ -3281,6 +3281,15 @@
     "serverUrlPlaceholder": "Server address"
   },
   "notificationProvider": {
+    "corpIdRequired": "Введите идентификатор компании WeCom",
+    "agentIdRequired": "Введите идентификатор агента приложения WeCom",
+    "appIdRequired": "Введите идентификатор приложения официального аккаунта WeChat",
+    "templateIdRequired": "Введите идентификатор шаблонного сообщения",
+    "smtpHostRequired": "Введите адрес SMTP-сервера",
+    "fromAddressRequired": "Введите адрес отправителя",
+    "accessKeyIdRequired": "Введите идентификатор ключа доступа SMS",
+    "signNameRequired": "Введите подпись SMS",
+    "templateCodeRequired": "Введите код шаблона SMS",
     "title": "Notification Providers",
     "description": "Управлять notification service providers, configure email/SMS/push channels.",
     "searchPlaceholder": "Фильтровать по provider name",

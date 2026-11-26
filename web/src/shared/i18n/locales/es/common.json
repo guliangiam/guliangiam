@@ -7,6 +7,20 @@
   "accessToken": "Token de acceso",
   "accountId": "Account ID",
   "accountSid": "SID de cuenta",
+  "broadcast": {
+    "sendNotification": "Enviar notificación",
+    "send": "Enviar",
+    "recipients": "Destinatarios",
+    "recipientsRequired": "Seleccione al menos un destinatario",
+    "selectUsers": "Seleccionar usuarios",
+    "title": "Título",
+    "content": "Contenido",
+    "link": "Enlace",
+    "linkPlaceholder": "/tickets o https://...",
+    "allowReply": "Permitir respuestas",
+    "result": "Entregadas: {{delivered}}; fallidas: {{failed}}.",
+    "submitFailed": "No se pudo enviar la notificación."
+  },
   "action": {
     "import": "Importar",
     "export": "Exportar",
@@ -377,6 +391,7 @@
     "description": "Reclame dominios de la organización mediante verificación DNS TXT para el enrutamiento de federación SSO.",
     "dnsHint": "Cuando el DNS se propague, haga clic en Verificar en la fila del dominio. El worker cron también verifica automáticamente los dominios pendientes.",
     "dnsHost": "Nombre de host",
+    "dnsHostFull": "Algunas consolas necesitan el nombre completo: {{fqdn}}",
     "dnsInstructions": "Añada este registro DNS TXT a {{domain}}:",
     "dnsValue": "Valor",
     "domain": "Dominio",

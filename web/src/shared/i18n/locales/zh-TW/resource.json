@@ -3431,6 +3431,15 @@
     "providerTypeRequired": "請選擇提供商型別"
   },
   "notificationProvider": {
+    "corpIdRequired": "請填寫企業微信 CorpID",
+    "agentIdRequired": "請填寫企業微信應用 AgentID",
+    "appIdRequired": "請填寫公眾號 AppID",
+    "templateIdRequired": "請填寫範本訊息 Template ID",
+    "smtpHostRequired": "請填寫 SMTP 伺服器位址",
+    "fromAddressRequired": "請填寫寄件者位址",
+    "accessKeyIdRequired": "請填寫簡訊服務 AccessKey ID",
+    "signNameRequired": "請填寫簡訊簽章",
+    "templateCodeRequired": "請填寫簡訊範本 Code",
     "title": "通知提供商",
     "description": "管理通知服務提供商，設定郵件/簡訊/推送渠道。",
     "searchPlaceholder": "按提供商名稱過濾",

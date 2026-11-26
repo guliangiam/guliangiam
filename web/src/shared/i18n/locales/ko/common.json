@@ -7,6 +7,20 @@
   "accessToken": "액세스 토큰",
   "accountId": "계정 ID",
   "accountSid": "계정 SID",
+  "broadcast": {
+    "sendNotification": "알림 보내기",
+    "send": "보내기",
+    "recipients": "수신자",
+    "recipientsRequired": "수신자를 한 명 이상 선택하세요",
+    "selectUsers": "사용자 선택",
+    "title": "제목",
+    "content": "내용",
+    "link": "링크",
+    "linkPlaceholder": "/tickets 또는 https://...",
+    "allowReply": "답장 허용",
+    "result": "전달: {{delivered}}; 실패: {{failed}}.",
+    "submitFailed": "알림을 보내지 못했습니다."
+  },
   "action": {
     "viewDetails": "상세 보기",
     "import": "Import",
@@ -377,6 +391,7 @@
     "description": "DNS TXT 확인을 통해 조직 도메인을 등록하고 SSO 페더레이션 라우팅에 사용합니다.",
     "dnsHint": "DNS가 전파되면 도메인 행에서 '확인'을 클릭하세요. cron 작업도 대기 중인 도메인을 자동으로 확인합니다.",
     "dnsHost": "호스트",
+    "dnsHostFull": "콘솔에 따라 전체 레코드 이름이 필요합니다: {{fqdn}}",
     "dnsInstructions": "{{domain}}에 다음 DNS TXT 레코드를 추가하세요:",
     "dnsValue": "값",
     "domain": "도메인",

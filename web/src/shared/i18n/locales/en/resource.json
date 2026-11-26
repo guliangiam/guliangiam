@@ -3281,6 +3281,15 @@
     "serverUrlPlaceholder": "Server address"
   },
   "notificationProvider": {
+    "corpIdRequired": "Please enter the WeCom Corp ID",
+    "agentIdRequired": "Please enter the WeCom application Agent ID",
+    "appIdRequired": "Please enter the WeChat Official Account App ID",
+    "templateIdRequired": "Please enter the template message ID",
+    "smtpHostRequired": "Please enter the SMTP server address",
+    "fromAddressRequired": "Please enter the sender address",
+    "accessKeyIdRequired": "Please enter the SMS Access Key ID",
+    "signNameRequired": "Please enter the SMS signature",
+    "templateCodeRequired": "Please enter the SMS template code",
     "title": "Notification Providers",
     "description": "Manage notification service providers, configure email/SMS/push channels.",
     "searchPlaceholder": "Filter by provider name",

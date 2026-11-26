@@ -7,6 +7,20 @@
   "accessToken": "Token dostępu",
   "accountId": "Account ID",
   "accountSid": "SID konta",
+  "broadcast": {
+    "sendNotification": "Wyślij powiadomienie",
+    "send": "Wyślij",
+    "recipients": "Odbiorcy",
+    "recipientsRequired": "Wybierz co najmniej jednego odbiorcę",
+    "selectUsers": "Wybierz użytkowników",
+    "title": "Tytuł",
+    "content": "Treść",
+    "link": "Link",
+    "linkPlaceholder": "/tickets lub https://...",
+    "allowReply": "Zezwól na odpowiedzi",
+    "result": "Dostarczone: {{delivered}}; nieudane: {{failed}}.",
+    "submitFailed": "Nie udało się wysłać powiadomienia."
+  },
   "action": {
     "import": "Importuj",
     "export": "Eksportuj",
@@ -377,6 +391,7 @@
     "description": "Zgłaszaj domeny organizacji przez weryfikację DNS TXT na potrzeby routingu federacji SSO.",
     "dnsHint": "Po propagacji DNS kliknij „Weryfikuj” w wierszu domeny. Proces cron również automatycznie weryfikuje oczekujące domeny.",
     "dnsHost": "Nazwa hosta",
+    "dnsHostFull": "Niektóre konsole wymagają pełnej nazwy rekordu: {{fqdn}}",
     "dnsInstructions": "Dodaj ten rekord DNS TXT do domeny {{domain}}:",
     "dnsValue": "Wartość",
     "domain": "Domena",

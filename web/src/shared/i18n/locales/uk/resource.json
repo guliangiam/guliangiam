@@ -3257,6 +3257,15 @@
     "serverUrlPlaceholder": "Server address"
   },
   "notificationProvider": {
+    "corpIdRequired": "Введіть ідентифікатор компанії WeCom",
+    "agentIdRequired": "Введіть ідентифікатор агента застосунку WeCom",
+    "appIdRequired": "Введіть ідентифікатор застосунку офіційного облікового запису WeChat",
+    "templateIdRequired": "Введіть ідентифікатор шаблонного повідомлення",
+    "smtpHostRequired": "Введіть адресу SMTP-сервера",
+    "fromAddressRequired": "Введіть адресу відправника",
+    "accessKeyIdRequired": "Введіть ідентифікатор ключа доступу SMS",
+    "signNameRequired": "Введіть підпис SMS",
+    "templateCodeRequired": "Введіть код шаблону SMS",
     "title": "Постачальники сповіщень",
     "description": "Керуйте постачальниками служб сповіщень, налаштуйте канали електронної пошти/SMS/push.",
     "searchPlaceholder": "Фільтрувати за назвою постачальника",

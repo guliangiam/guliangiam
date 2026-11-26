@@ -7,6 +7,20 @@
   "accessToken": "Zugriffstoken",
   "accountId": "Account ID",
   "accountSid": "Konto-SID",
+  "broadcast": {
+    "sendNotification": "Benachrichtigung senden",
+    "send": "Senden",
+    "recipients": "Empfänger",
+    "recipientsRequired": "Wählen Sie mindestens einen Empfänger aus",
+    "selectUsers": "Benutzer auswählen",
+    "title": "Titel",
+    "content": "Inhalt",
+    "link": "Link",
+    "linkPlaceholder": "/tickets oder https://...",
+    "allowReply": "Antworten erlauben",
+    "result": "Zugestellt: {{delivered}}; fehlgeschlagen: {{failed}}.",
+    "submitFailed": "Die Benachrichtigung konnte nicht gesendet werden."
+  },
   "action": {
     "import": "Importieren",
     "export": "Exportieren",
@@ -377,6 +391,7 @@
     "description": "Beanspruchen Sie Organisationsdomänen per DNS-TXT-Verifizierung für das SSO-Föderationsrouting.",
     "dnsHint": "Klicken Sie nach der DNS-Propagierung in der Domain-Zeile auf „Verifizieren“. Der Cron-Worker verifiziert ausstehende Domänen ebenfalls automatisch.",
     "dnsHost": "Rechnername",
+    "dnsHostFull": "Einige Konsolen benötigen den vollständigen Namen: {{fqdn}}",
     "dnsInstructions": "Fügen Sie diesen DNS-TXT-Eintrag zu {{domain}} hinzu:",
     "dnsValue": "Wert",
     "domain": "Domäne",

@@ -7,6 +7,20 @@
   "accessToken": "访问令牌",
   "accountId": "账户ID（Account ID）",
   "accountSid": "账户 SID",
+  "broadcast": {
+    "sendNotification": "发送通知",
+    "send": "发送",
+    "recipients": "接收人",
+    "recipientsRequired": "请选择至少一个接收人",
+    "selectUsers": "选择用户",
+    "title": "标题",
+    "content": "内容",
+    "link": "跳转链接",
+    "linkPlaceholder": "/tickets 或 https://...",
+    "allowReply": "允许回复",
+    "result": "已送达：{{delivered}}；失败：{{failed}}。",
+    "submitFailed": "通知发送失败。"
+  },
   "action": {
     "import": "导入",
     "export": "导出",
@@ -377,6 +391,7 @@
     "description": "通过 DNS TXT 验证认领组织域名，用于 SSO 联合认证路由。",
     "dnsHint": "DNS 生效后，点击域名所在行的“验证”。定时任务也会自动验证待验证域名。",
     "dnsHost": "主机记录",
+    "dnsHostFull": "部分 DNS 控制台需要填写完整记录名：{{fqdn}}",
     "dnsInstructions": "请为 {{domain}} 添加以下 DNS TXT 记录：",
     "dnsValue": "记录值",
     "domain": "域名",

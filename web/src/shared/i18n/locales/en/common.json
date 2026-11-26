@@ -7,6 +7,20 @@
   "accessToken": "Access Token",
   "accountId": "Account ID",
   "accountSid": "Account SID",
+  "broadcast": {
+    "sendNotification": "Send Notification",
+    "send": "Send",
+    "recipients": "Recipients",
+    "recipientsRequired": "Select at least one recipient",
+    "selectUsers": "Select users",
+    "title": "Title",
+    "content": "Content",
+    "link": "Jump Link",
+    "linkPlaceholder": "/tickets or https://...",
+    "allowReply": "Allow Replies",
+    "result": "Delivered: {{delivered}}; failed: {{failed}}.",
+    "submitFailed": "The notification could not be sent."
+  },
   "action": {
     "import": "Import",
     "export": "Export",
@@ -377,6 +391,7 @@
     "description": "Claim organizational domains through DNS TXT verification for SSO federation routing.",
     "dnsHint": "After DNS propagates, click Verify on the domain row. The cron worker also verifies pending domains automatically.",
     "dnsHost": "Host",
+    "dnsHostFull": "Some consoles need the full record name: {{fqdn}}",
     "dnsInstructions": "Add this DNS TXT record to {{domain}}:",
     "dnsValue": "Value",
     "domain": "Domain",

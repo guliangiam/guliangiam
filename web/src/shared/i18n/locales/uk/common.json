@@ -7,6 +7,20 @@
   "accessToken": "Токен доступу",
   "accountId": "Account ID",
   "accountSid": "SID облікового запису",
+  "broadcast": {
+    "sendNotification": "Надіслати сповіщення",
+    "send": "Надіслати",
+    "recipients": "Одержувачі",
+    "recipientsRequired": "Виберіть принаймні одного одержувача",
+    "selectUsers": "Вибрати користувачів",
+    "title": "Заголовок",
+    "content": "Вміст",
+    "link": "Посилання",
+    "linkPlaceholder": "/tickets або https://...",
+    "allowReply": "Дозволити відповіді",
+    "result": "Доставлено: {{delivered}}; помилок: {{failed}}.",
+    "submitFailed": "Не вдалося надіслати сповіщення."
+  },
   "action": {
     "import": "Імпорт",
     "export": "Експорт",
@@ -377,6 +391,7 @@
     "description": "Підтверджуйте права на домени організації за допомогою DNS TXT для маршрутизації SSO-федерації.",
     "dnsHint": "Після поширення DNS натисніть «Перевірити» в рядку домену. Cron-воркер також автоматично перевіряє домени в очікуванні.",
     "dnsHost": "Хост",
+    "dnsHostFull": "Деякі консолі потребують повну назву запису: {{fqdn}}",
     "dnsInstructions": "Додайте цей DNS TXT-запис для {{domain}}:",
     "dnsValue": "Значення",
     "domain": "Домен",

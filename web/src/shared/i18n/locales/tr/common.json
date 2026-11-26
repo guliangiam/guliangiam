@@ -7,6 +7,20 @@
   "accessToken": "Erişim Belirteci",
   "accountId": "Account ID",
   "accountSid": "Hesap SID",
+  "broadcast": {
+    "sendNotification": "Bildirim Gönder",
+    "send": "Gönder",
+    "recipients": "Alıcılar",
+    "recipientsRequired": "En az bir alıcı seçin",
+    "selectUsers": "Kullanıcı seçin",
+    "title": "Başlık",
+    "content": "İçerik",
+    "link": "Bağlantı",
+    "linkPlaceholder": "/tickets veya https://...",
+    "allowReply": "Yanıtlara izin ver",
+    "result": "Teslim edilen: {{delivered}}; başarısız: {{failed}}.",
+    "submitFailed": "Bildirim gönderilemedi."
+  },
   "action": {
     "import": "İçe Aktar",
     "export": "Dışa Aktar",
@@ -377,6 +391,7 @@
     "description": "SSO federasyon yönlendirmesi için kuruluş alan adlarını DNS TXT doğrulamasıyla sahiplenin.",
     "dnsHint": "DNS yayıldıktan sonra alan adı satırında Doğrula'ya tıklayın. Cron işçisi bekleyen alan adlarını da otomatik doğrular.",
     "dnsHost": "Kayıt adı",
+    "dnsHostFull": "Bazı konsollar tam kayıt adını ister: {{fqdn}}",
     "dnsInstructions": "{{domain}} için şu DNS TXT kaydını ekleyin:",
     "dnsValue": "Değer",
     "domain": "Alan adı",

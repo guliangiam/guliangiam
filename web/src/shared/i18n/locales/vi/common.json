@@ -7,6 +7,20 @@
   "accessToken": "Mã truy cập",
   "accountId": "Account ID",
   "accountSid": "SID tài khoản",
+  "broadcast": {
+    "sendNotification": "Gửi thông báo",
+    "send": "Gửi",
+    "recipients": "Người nhận",
+    "recipientsRequired": "Chọn ít nhất một người nhận",
+    "selectUsers": "Chọn người dùng",
+    "title": "Tiêu đề",
+    "content": "Nội dung",
+    "link": "Liên kết",
+    "linkPlaceholder": "/tickets hoặc https://...",
+    "allowReply": "Cho phép trả lời",
+    "result": "Đã gửi: {{delivered}}; thất bại: {{failed}}.",
+    "submitFailed": "Không thể gửi thông báo."
+  },
   "action": {
     "import": "Nhập",
     "export": "Xuất",
@@ -377,6 +391,7 @@
     "description": "Đăng ký miền tổ chức qua xác minh DNS TXT để định tuyến liên kết SSO.",
     "dnsHint": "Sau khi DNS lan truyền, hãy nhấp Xác minh trên dòng của miền. Tiến trình cron cũng tự động xác minh các miền đang chờ.",
     "dnsHost": "Máy chủ",
+    "dnsHostFull": "Một số bảng điều khiển cần tên bản ghi đầy đủ: {{fqdn}}",
     "dnsInstructions": "Thêm bản ghi DNS TXT này cho {{domain}}:",
     "dnsValue": "Giá trị",
     "domain": "Miền",

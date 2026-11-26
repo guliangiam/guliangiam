@@ -7,6 +7,20 @@
   "accessToken": "Token de acesso",
   "accountId": "Account ID",
   "accountSid": "SID da conta",
+  "broadcast": {
+    "sendNotification": "Enviar notificação",
+    "send": "Enviar",
+    "recipients": "Destinatários",
+    "recipientsRequired": "Selecione pelo menos um destinatário",
+    "selectUsers": "Selecionar usuários",
+    "title": "Título",
+    "content": "Conteúdo",
+    "link": "Link",
+    "linkPlaceholder": "/tickets ou https://...",
+    "allowReply": "Permitir respostas",
+    "result": "Entregues: {{delivered}}; falhas: {{failed}}.",
+    "submitFailed": "Não foi possível enviar a notificação."
+  },
   "action": {
     "import": "Importar",
     "export": "Exportar",
@@ -377,6 +391,7 @@
     "description": "Reivindique domínios da organização por verificação DNS TXT para o roteamento de federação SSO.",
     "dnsHint": "Após a propagação do DNS, clique em Verificar na linha do domínio. O worker cron também verifica automaticamente os domínios pendentes.",
     "dnsHost": "Anfitrião",
+    "dnsHostFull": "Algumas consoles precisam do nome completo: {{fqdn}}",
     "dnsInstructions": "Adicione este registro DNS TXT a {{domain}}:",
     "dnsValue": "Valor",
     "domain": "Domínio",
