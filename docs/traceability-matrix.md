@@ -23,7 +23,7 @@
 | 设计 | **38** | `path 或 section 编号 (如 auth/oauth2, 14.6.3)` |
 | 验收条件 | **200** | `AC-AUTH/AC-TOKEN/AC-PROTO/AC-JWKS/AC-SESSION/AC-...` |
 | ADR | **38** | `ADR-001 ~ ADR-038` |
-| 开放项 | **105** | `OPEN-API/OPEN-DESIGN/OPEN-...` |
+| 开放项 | **106** | `OPEN-API/OPEN-DESIGN/OPEN-...` |
 
 ## 需求（已定义）清单（280 项）
 
@@ -601,7 +601,7 @@
 | `037` | `docs/adr/ADR-037-provider-registry-boundary.md`, `docs/adr/README.md`, `docs/design/infrastructure/providers.md` |
 | `038` | `docs/adr/ADR-038-access-token-subject-model.md`, `docs/adr/README.md` |
 
-## 开放项清单（105 项）
+## 开放项清单（106 项）
 
 | 锚点 | 出现文件 |
 |------|---------|
@@ -690,6 +690,7 @@
 | `OPEN-API-93` | `contracts/registries/open-items.yaml` |
 | `OPEN-API-94` | `contracts/registries/open-items.yaml` |
 | `OPEN-API-95` | `contracts/registries/open-items.yaml` |
+| `OPEN-API-96` | `contracts/registries/open-items.yaml` |
 | `OPEN-DESIGN-01` | `contracts/registries/open-items.yaml` |
 | `OPEN-DESIGN-02` | `contracts/registries/open-items.yaml` |
 | `OPEN-DESIGN-03` | `contracts/registries/open-items.yaml` |

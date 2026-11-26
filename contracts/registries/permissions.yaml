@@ -169,15 +169,15 @@ iam:
     frontend_prefix: "enforcer"
     scenario: "Casbin enforcer 管理：GET=read，POST/PATCH 归 write（DELETE /enforcers/{id} 路由声明为 enforcers:write）；查询侧签发 enforcer:read|write|delete，前端 action 前缀为单数 enforcer"
   certs:
-    actions: [read, write, delete, admin, export]
+    actions: [read, write, delete, export]
     casbin_resource: "certs"
     frontend_prefix: "cert"
-    scenario: "证书管理：GET=read，POST/PATCH 与 domain-expire 操作归 write；DELETE 路由声明为 certs:admin（查询侧/前端镜像签发单数 cert:delete，偏差属 G8-c 审查项）；GET /certs/{id}/export 在 bootstrap/chi.go 钉选 certs:export（通配策略不展开 export，须显式授权或管理员集），前端 action 前缀为单数 cert"
+    scenario: "证书管理：GET=read，POST/PATCH 与 domain-expire 操作归 write，DELETE 归 delete（G8-c 收敛：原声明 certs:admin 使查询侧/前端镜像的 cert:delete 成为死权限点，管理员通配 * 不受影响）；GET /certs/{id}/export 在 bootstrap/chi.go 钉选 certs:export（通配策略不展开 export，须显式授权或管理员集），前端 action 前缀为单数 cert"
   keys:
     actions: [read, write, delete, export]
     casbin_resource: "keys"
     frontend_prefix: "key"
-    scenario: "密钥管理：GET=read（含 /keys/{name} 按名读取），POST/PATCH/DELETE 归 write（DELETE 路由声明为 keys:write）；GET /keys/{id}/export 在 bootstrap/chi.go 钉选 keys:export（通配不展开 export）；查询侧签发 key:read|write|delete|export，前端 action 前缀为单数 key"
+    scenario: "密钥管理：GET=read（含 /keys/{name} 按名读取），POST/PATCH 归 write，DELETE 归 delete（G8-c 收敛：原声明 keys:write 使 editor 可越权删除密钥，且 key:delete 权限点无对应端点）；GET /keys/{id}/export 在 bootstrap/chi.go 钉选 keys:export（通配不展开 export）；查询侧签发 key:read|write|delete|export，前端 action 前缀为单数 key"
 
 # ── 支付域 ──
 # 运行期 resource 由路径首段决定（resourceFromPath），以下资源的 Casbin obj

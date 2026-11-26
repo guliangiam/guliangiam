@@ -4,8 +4,10 @@ import (
 	"errors"
 	"testing"
 
+	platformcrypto "github.com/guliangiam/guliangiam/internal/platform/crypto"
 	apperrors "github.com/guliangiam/guliangiam/internal/platform/errors"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestValidateCreateCertCommand(t *testing.T) {
@@ -77,4 +79,31 @@ func TestCertValidation_Answers422(t *testing.T) {
 			assert.NotNil(t, appErr.Meta["allowed"])
 		})
 	}
+}
+
+func TestAssertAlgorithmMatchesMaterial(t *testing.T) {
+	ecPriv, _, err := platformcrypto.GenerateKeyPairPEM("ES256", 0)
+	require.NoError(t, err)
+	ecCert, _, err := platformcrypto.GenerateSelfSignedCertificatePEM(platformcrypto.SelfSignedCertSpec{
+		PrivateKeyPEM: ecPriv,
+		CommonName:    "ec.example.com",
+	})
+	require.NoError(t, err)
+	rsaPriv, _, err := platformcrypto.GenerateKeyPairPEM("RS256", 2048)
+	require.NoError(t, err)
+	rsaCert, _, err := platformcrypto.GenerateSelfSignedCertificatePEM(platformcrypto.SelfSignedCertSpec{
+		PrivateKeyPEM: rsaPriv,
+		CommonName:    "rsa.example.com",
+	})
+	require.NoError(t, err)
+
+	assert.NoError(t, assertAlgorithmMatchesMaterial("ES256", ecCert, ecPriv))
+	assert.NoError(t, assertAlgorithmMatchesMaterial("RS256", rsaCert, ""))
+	// A record published as RS256 cannot be verified with an ECDSA certificate.
+	err = assertAlgorithmMatchesMaterial("RS256", ecCert, ecPriv)
+	require.Error(t, err)
+	assert.Equal(t, apperrors.CodeUnprocessableEntity, apperrors.FromError(err).Code)
+	// Nothing declared or nothing parsable leaves the decision to the other validators.
+	assert.NoError(t, assertAlgorithmMatchesMaterial("", ecCert, ecPriv))
+	assert.NoError(t, assertAlgorithmMatchesMaterial("RS256", "not a certificate", ""))
 }

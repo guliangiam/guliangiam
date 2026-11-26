@@ -1080,6 +1080,16 @@ items:
     close_condition: "预览复用真实页的同一批派生输入（能力探测结果、应用供应商列表经 auth-provider-signin、可渲染的验证码 widget、真实可用语言列表与 signupUrl/forgetPasswordUrl 来源），去除 preview-only Alert；补「预览渲染出的 tab/控件集合 ≡ 真实登录页」契约测试并附证据。"
     code_reference: web/src/pages/applications/tabs/LoginPreviewPanel.tsx + web/src/pages/auth/useLoginPageAuthContext.ts + web/src/shared/hooks/useCaptchaFlow.ts
 
+  - id: OPEN-API-96
+    status: open
+    surface: API
+    severity: medium
+    impact: "「密钥」模块保存的密钥对不参与任何运行期认证流程：管理员在页面上生成或粘贴的私钥不会被用来签发 ID token、断言或任何签名，也不会被解密路径读取，模块呈现的「签名/验签用密钥」语义与实际效力不符（即用户要求的『摆设式实现』风险点在 keys 侧的实况）。"
+    gap: "签发链全部绕过 keys 表：平台 token/logout/SSF 签名走文件 keyring（internal/platform/jwks/keyring.go LoadKeyRing，经 internal/infra/jwt/jwks_adapter.go SignTokenWithAlgorithm 消费）；private_key_jwt 客户端断言验签取 app_client_jwks 与远端 jwks_uri（internal/app/auth/token_exchange.go 的 ListActiveClientJWKs）；证书材料由 certs 表供给 SAML IdP（internal/app/auth/saml_idp.go）。keys 表唯一的运行期读取点是应用级 JWKS 文档 internal/transport/http/api/v1/wellknown/chi.go:386 appJwksEndpoint，它按人工命名约定 app-signing-<slug> 取公钥，且同函数注释明确「签发使用平台密钥，不用这条记录」；仓库内无任何写入口创建 app-signing-* 记录，也无缺失检测。把 keys 表接入签发链需按租户/应用选钥、轮换与 kid 一致性设计，属跨层契约变更。"
+    current_disposition: "G8-c（2026-11-26）核实并登记，不改签发链：本批只收敛 keys/certs 自身一致性（algorithm↔材料族别校验、SAML 证书/私钥同行配对解析与 app.Certificate 生效、删除权限动词对齐、AES 等非法算法名退出选项），使记录一旦接入即自洽。"
+    close_condition: "二选一落地并附证据：①把 keys 表接成签发密钥来源（按应用选钥 + 轮换 + 失败回落策略 + wellknown JWKS 的 kid 与实际签名密钥一致性回归，并让 app-signing-<slug> 由服务端写入而非人工命名）；②正式裁定 keys 为登记台账，同步收敛 openapi/文档/前端文案中的签名语义，并删除或实现 chi.go:405 的命名约定分支。"
+    code_reference: internal/platform/jwks/keyring.go + internal/infra/jwt/jwks_adapter.go + internal/transport/http/api/v1/wellknown/chi.go + internal/app/keys/crud.go
+
 discipline:
   - "引用形态：代码注释与文档写作 '开放项注册表 OPEN-<面>-<序号>' 或直接写标识"
   - "禁止未登记标识：任何 OPEN-* 标识必须存在于本表"

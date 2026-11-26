@@ -51,7 +51,7 @@ func Routes() []route.Definition {
 			Pattern:     "/api/v1/keys/{id}",
 			OperationID: "DeleteKey",
 			Summary:     "Delete key",
-			Permission:  "keys:write",
+			Permission:  "keys:delete",
 			Surface:     route.SurfaceManagement,
 		},
 		{

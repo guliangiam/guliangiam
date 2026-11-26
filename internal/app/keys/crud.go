@@ -76,6 +76,9 @@ func (s Service) CreateKey(ctx context.Context, c CreateKeyCommand) error {
 		}
 		c.PublicKey, c.PrivateKey = pubPEM, privPEM
 	}
+	if err := assertAlgorithmMatchesMaterial(algorithm, c.PublicKey, c.PrivateKey); err != nil {
+		return err
+	}
 	k := &domain.Key{
 		ID: id, OrganizationID: c.OrganizationID, Name: c.Name,
 		DisplayName: c.DisplayName, KeyType: c.KeyType,
@@ -153,6 +156,9 @@ func (s Service) PatchKey(ctx context.Context, organizationID string, c PatchKey
 		}
 		if c.IsEnabled != nil {
 			k.IsEnabled = *c.IsEnabled
+		}
+		if err := assertAlgorithmMatchesMaterial(k.Algorithm, k.PublicKey, k.PrivateKey); err != nil {
+			return err
 		}
 		k.UpdatedAt = s.Clock.Now()
 		k.Revision++

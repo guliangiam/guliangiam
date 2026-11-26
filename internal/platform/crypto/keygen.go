@@ -30,6 +30,81 @@ var ValidRSABitSizes = []int{2048, 3072, 4096}
 
 const defaultRSABitSize = 2048
 
+// KeyFamilies and SigningAlgorithmVocabulary are the accepted identifiers for
+// asymmetric signing key records: family names plus the JWA names that pin a
+// hash. The generator, the keys-module algorithm check and the front-end option
+// list all read this vocabulary, so a name outside it can only reach the system
+// through a direct API write.
+const (
+	KeyFamilyRSA   = "RSA"
+	KeyFamilyECDSA = "ECDSA"
+)
+
+var SigningAlgorithmVocabulary = []string{
+	"RSA", "ECDSA",
+	"RS256", "RS384", "RS512",
+	"PS256", "PS384", "PS512",
+	"ES256", "ES384", "ES512",
+}
+
+// KeyFamilyForAlgorithm maps an accepted identifier to the key family it names;
+// "" means the identifier is outside the vocabulary (symmetric names such as
+// AES included).
+func KeyFamilyForAlgorithm(algorithm string) string {
+	upper := strings.ToUpper(strings.TrimSpace(algorithm))
+	switch {
+	case upper == KeyFamilyRSA, strings.HasPrefix(upper, "RS"), strings.HasPrefix(upper, "PS"):
+		return KeyFamilyRSA
+	case upper == KeyFamilyECDSA, strings.HasPrefix(upper, "ES"):
+		return KeyFamilyECDSA
+	default:
+		return ""
+	}
+}
+
+// KeyFamilyForMaterial reports the family of the supplied PEM material,
+// preferring the public key and falling back to the private key. It returns ""
+// when no material is present or nothing parses, so callers can leave malformed
+// input to the parsers instead of masking it with a family mismatch.
+func KeyFamilyForMaterial(publicKeyPEM, privateKeyPEM string) string {
+	if pemStr := strings.TrimSpace(publicKeyPEM); pemStr != "" {
+		if pub, err := ParsePublicKeyPEM(pemStr); err == nil {
+			if family := familyOf(pub); family != "" {
+				return family
+			}
+		}
+	}
+	if pemStr := strings.TrimSpace(privateKeyPEM); pemStr != "" {
+		if priv, err := ParsePrivateKeyPEM(pemStr); err == nil {
+			if family := familyOf(priv); family != "" {
+				return family
+			}
+		}
+	}
+	return ""
+}
+
+// KeyFamilyForCertificate reports the family of a certificate's public key; "" when the
+// PEM holds nothing parsable, so callers leave malformed input to the parser.
+func KeyFamilyForCertificate(certificatePEM string) string {
+	bundle, err := ParseCertificatePEMBundle(certificatePEM)
+	if err != nil || len(bundle) == 0 {
+		return ""
+	}
+	return familyOf(bundle[0].PublicKey)
+}
+
+func familyOf(key any) string {
+	switch key.(type) {
+	case *rsa.PrivateKey, *rsa.PublicKey:
+		return KeyFamilyRSA
+	case *ecdsa.PrivateKey, *ecdsa.PublicKey:
+		return KeyFamilyECDSA
+	default:
+		return ""
+	}
+}
+
 // GenerateKeyPairPEM generates a key pair for the given algorithm identifier.
 // Accepted identifiers are JWA names (RS256/RS384/RS512, PS256/PS384/PS512,
 // ES256/ES384/ES512) and family names (RSA, ECDSA); anything else — including
@@ -58,7 +133,7 @@ func GenerateKeyPairPEM(algorithm string, bitSize int) (privPEM, pubPEM string, 
 func generateKeyPair(algorithm string, bitSize int) (crypto.PrivateKey, crypto.PublicKey, error) {
 	upper := strings.ToUpper(strings.TrimSpace(algorithm))
 	switch {
-	case upper == "RSA", strings.HasPrefix(upper, "RS"), strings.HasPrefix(upper, "PS"):
+	case upper == KeyFamilyRSA, strings.HasPrefix(upper, "RS"), strings.HasPrefix(upper, "PS"):
 		bits := bitSize
 		if bits == 0 {
 			bits = defaultRSABitSize
@@ -71,7 +146,7 @@ func generateKeyPair(algorithm string, bitSize int) (crypto.PrivateKey, crypto.P
 			return nil, nil, apperrors.WrapInternal(err, "generate RSA key pair")
 		}
 		return key, &key.PublicKey, nil
-	case upper == "ECDSA", strings.HasPrefix(upper, "ES"):
+	case upper == KeyFamilyECDSA, strings.HasPrefix(upper, "ES"):
 		curve, err := curveForAlgorithm(upper)
 		if err != nil {
 			return nil, nil, err
@@ -82,7 +157,7 @@ func generateKeyPair(algorithm string, bitSize int) (crypto.PrivateKey, crypto.P
 		}
 		return key, &key.PublicKey, nil
 	default:
-		return nil, nil, apperrors.NewWithMeta(apperrors.CodeUnprocessableEntity, "algorithm does not name an asymmetric key family", map[string]any{"field": "algorithm", "value": algorithm, "allowed": []string{"RSA", "ECDSA", "RS256", "RS384", "RS512", "ES256", "ES384", "ES512", "PS256", "PS384", "PS512"}})
+		return nil, nil, apperrors.NewWithMeta(apperrors.CodeUnprocessableEntity, "algorithm does not name an asymmetric key family", map[string]any{"field": "algorithm", "value": algorithm, "allowed": append([]string(nil), SigningAlgorithmVocabulary...)})
 	}
 }
 

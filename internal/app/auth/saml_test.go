@@ -596,3 +596,44 @@ func TestSAML_ParseSamlRequest_DeflateBinding(t *testing.T) {
 		t.Fatalf("unexpected parsed request: %+v", info)
 	}
 }
+
+// TestSAML_ResolveApplicationSigningMaterial pins the paired selection: the certificate the
+// application names must be the signer, and one record must supply both halves.
+func TestSAML_ResolveApplicationSigningMaterial(t *testing.T) {
+	primary, primaryCert := newSamlTestKeyPair(t)
+	secondary, secondaryCert := newSamlTestKeyPair(t)
+	orphan, orphanCert := newSamlTestKeyPair(t)
+
+	app := newSamlTestApp()
+	uow := samlCertTestUoW{
+		loginTestUnitOfWork: newTestUow(newSamlTestOrg(), newSamlTestUser(), app),
+		certs: &samlTestCertRepo{certs: []*certdomain.Cert{
+			{Name: "primary", Certificate: samlTestCertPEM(primaryCert), PrivateKey: samlTestKeyPEM(primary)},
+			{Name: "secondary", Certificate: samlTestCertPEM(secondaryCert), PrivateKey: samlTestKeyPEM(secondary)},
+			{Name: "key-only", PrivateKey: samlTestKeyPEM(orphan)},
+			{Name: "cert-only", Certificate: samlTestCertPEM(orphanCert)},
+		}},
+	}
+	svc := Service{UOW: uow}
+
+	app.Certificate = "secondary"
+	cert, key := svc.resolveApplicationSigningMaterial(context.Background(), app)
+	if cert == nil || key == nil || !cert.Equal(secondaryCert) || key.N.Cmp(secondary.N) != 0 {
+		t.Fatal("expected the named certificate to sign")
+	}
+
+	// The orphan pair is split across two records: stitching the private key of one
+	// with the published certificate of the other yields signatures no SP can verify.
+	app.Certificate = ""
+	cert, key = svc.resolveApplicationSigningMaterial(context.Background(), app)
+	if cert == nil || key == nil || !cert.Equal(primaryCert) || key.N.Cmp(primary.N) != 0 {
+		t.Fatal("expected the first complete record when no certificate is named")
+	}
+
+	// A named record that cannot sign falls back instead of failing SSO outright.
+	app.Certificate = "key-only"
+	cert, _ = svc.resolveApplicationSigningMaterial(context.Background(), app)
+	if cert == nil || !cert.Equal(primaryCert) {
+		t.Fatal("expected fallback to a usable certificate")
+	}
+}

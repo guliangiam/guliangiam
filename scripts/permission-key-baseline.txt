@@ -8,12 +8,8 @@
 # 安全扩展/网关等域尚未登记（D4 G-2 注册表覆盖缺口）。本文件是收敛棘轮，不是豁免：
 # 新增 key、新增前缀或新增共享槽资源都不会被既有条目覆盖。
 action|agent:write|web/src/pages/agents/AgentsPage.tsx:50|AI agent前缀尚未登记到 permissions.yaml（G-2 注册表覆盖缺口）；后端 adminPermissionSet 已派生，下一批补登记
-action|cert:delete|web/src/pages/certs/CertsPage.tsx:165|IAM 核心前缀尚未登记到 permissions.yaml（G-2 注册表覆盖缺口）；后端 adminPermissionSet 已派生，下一批补登记
-action|cert:write|web/src/pages/certs/CertsPage.tsx:119|IAM 核心前缀尚未登记到 permissions.yaml（G-2 注册表覆盖缺口）；后端 adminPermissionSet 已派生，下一批补登记
 action|coupon:write|web/src/pages/coupons/CouponsPage.tsx:74|商业前缀尚未登记到 permissions.yaml（G-2 注册表覆盖缺口）；后端 adminPermissionSet 已派生，下一批补登记
 action|dashboard:read|web/src/pages/dashboard/DashboardPage.tsx:43|系统前缀尚未登记到 permissions.yaml（G-2 注册表覆盖缺口）；后端 adminPermissionSet 已派生，下一批补登记
-action|key:delete|web/src/pages/keys/KeysPage.tsx:172|IAM 核心前缀尚未登记到 permissions.yaml（G-2 注册表覆盖缺口）；后端 adminPermissionSet 已派生，下一批补登记
-action|key:write|web/src/pages/keys/KeysPage.tsx:122|IAM 核心前缀尚未登记到 permissions.yaml（G-2 注册表覆盖缺口）；后端 adminPermissionSet 已派生，下一批补登记
 action|ldaps:write|web/src/pages/ldaps/LdapSyncPage.tsx:132|目录/规则/IGA前缀尚未登记到 permissions.yaml（G-2 注册表覆盖缺口）；后端 adminPermissionSet 已派生，下一批补登记
 action|mcp-server:delete|web/src/pages/mcp-servers/McpServersPage.tsx:99|IAM 核心前缀尚未登记到 permissions.yaml（G-2 注册表覆盖缺口）；后端 adminPermissionSet 已派生，下一批补登记
 action|mcp-server:write|web/src/pages/mcp-servers/McpServersPage.tsx:54|IAM 核心前缀尚未登记到 permissions.yaml（G-2 注册表覆盖缺口）；后端 adminPermissionSet 已派生，下一批补登记
@@ -39,9 +35,7 @@ action|token:write|web/src/pages/tokens/TokensPage.tsx:146|IAM 核心前缀尚�
 action|transaction:write|web/src/pages/transactions/TransactionsPage.tsx:59|商业前缀尚未登记到 permissions.yaml（G-2 注册表覆盖缺口）；后端 adminPermissionSet 已派生，下一批补登记
 action|webhook:write|web/src/pages/webhooks/WebhooksPage.tsx:68|IAM 核心前缀尚未登记到 permissions.yaml（G-2 注册表覆盖缺口）；后端 adminPermissionSet 已派生，下一批补登记
 resource|agents|web/src/pages/agents/AgentsPage.tsx:50|AI agent资源尚未登记到 permissions.yaml（G-2 注册表覆盖缺口）；与同域 action 前缀同批补登记
-resource|certs|web/src/pages/certs/CertsPage.tsx:119|IAM 核心资源尚未登记到 permissions.yaml（G-2 注册表覆盖缺口）；与同域 action 前缀同批补登记
 resource|coupons|web/src/pages/coupons/CouponsPage.tsx:74|商业资源尚未登记到 permissions.yaml（G-2 注册表覆盖缺口）；与同域 action 前缀同批补登记
-resource|keys|web/src/pages/keys/KeysPage.tsx:122|IAM 核心资源尚未登记到 permissions.yaml（G-2 注册表覆盖缺口）；与同域 action 前缀同批补登记
 resource|ldaps|web/src/pages/ldaps/LdapSyncPage.tsx:132|目录/规则/IGA资源尚未登记到 permissions.yaml（G-2 注册表覆盖缺口）；与同域 action 前缀同批补登记
 resource|mcp-servers|web/src/pages/mcp-servers/McpServersPage.tsx:54|IAM 核心资源尚未登记到 permissions.yaml（G-2 注册表覆盖缺口）；与同域 action 前缀同批补登记
 resource|orders|web/src/pages/orders/OrderDetailPageView.tsx:95|商业资源尚未登记到 permissions.yaml（G-2 注册表覆盖缺口）；与同域 action 前缀同批补登记

@@ -214,3 +214,50 @@ func mustParseRSAPub(t *testing.T, pemData string) *rsa.PublicKey {
 	require.True(t, ok)
 	return k
 }
+
+func TestKeyFamilyForAlgorithm(t *testing.T) {
+	cases := []struct {
+		algorithm string
+		want      string
+	}{
+		{"RSA", KeyFamilyRSA},
+		{"rsa", KeyFamilyRSA},
+		{" RS256 ", KeyFamilyRSA},
+		{"PS512", KeyFamilyRSA},
+		{"ECDSA", KeyFamilyECDSA},
+		{"ES384", KeyFamilyECDSA},
+		{"AES", ""},
+		{"HS256", ""},
+		{"", ""},
+	}
+	for _, tc := range cases {
+		if got := KeyFamilyForAlgorithm(tc.algorithm); got != tc.want {
+			t.Errorf("KeyFamilyForAlgorithm(%q) = %q, want %q", tc.algorithm, got, tc.want)
+		}
+	}
+}
+
+func TestKeyFamilyForMaterial(t *testing.T) {
+	rsaPriv, rsaPub, err := GenerateKeyPairPEM("RS256", 0)
+	require.NoError(t, err)
+	ecPriv, ecPub, err := GenerateKeyPairPEM("ES256", 0)
+	require.NoError(t, err)
+
+	cases := []struct {
+		name       string
+		publicPEM  string
+		privatePEM string
+		want       string
+	}{
+		{"public key decides", rsaPub, "", KeyFamilyRSA},
+		{"private key fallback", "", ecPriv, KeyFamilyECDSA},
+		{"public wins over private", ecPub, rsaPriv, KeyFamilyECDSA},
+		{"empty material", "", "", ""},
+		{"unparsable material", "not a pem block", "also not a pem", ""},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			assert.Equal(t, tc.want, KeyFamilyForMaterial(tc.publicPEM, tc.privatePEM))
+		})
+	}
+}

@@ -110,3 +110,26 @@ func validateMaterialFields(bitSize, expireInYears int, certificate, privateKey 
 	}
 	return nil
 }
+
+// assertAlgorithmMatchesMaterial ties the declared cryptoAlgorithm to the family of the
+// stored material. The certificate is what SAML metadata and JWKS consumers verify with,
+// so a record labelled RS256 over an ECDSA key advertises a public key that cannot verify
+// what it is published for. Empty algorithm, absent material and unparsable material are
+// skipped: the first declares nothing, and parse failures belong to validateMaterialFields.
+func assertAlgorithmMatchesMaterial(algorithm, certificate, privateKey string) error {
+	if strings.TrimSpace(algorithm) == "" {
+		return nil
+	}
+	material := platformcrypto.KeyFamilyForCertificate(certificate)
+	if material == "" {
+		material = platformcrypto.KeyFamilyForMaterial("", privateKey)
+	}
+	if material == "" || platformcrypto.KeyFamilyForAlgorithm(algorithm) == material {
+		return nil
+	}
+	return apperrors.NewWithMeta(
+		apperrors.CodeUnprocessableEntity,
+		"cryptoAlgorithm does not match the certificate material",
+		map[string]any{"field": "cryptoAlgorithm", "value": algorithm, "keyFamily": material},
+	)
+}

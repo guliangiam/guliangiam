@@ -83,6 +83,9 @@ func (s Service) CreateCert(ctx context.Context, command CreateCertCommand) erro
 			return err
 		}
 	}
+	if err := assertAlgorithmMatchesMaterial(cert.CryptoAlgorithm, cert.Certificate, cert.PrivateKey); err != nil {
+		return err
+	}
 
 	return s.UOW.WithinTransaction(ctx, func(ctx context.Context, tx appuow.UnitOfWork) error {
 		if err := tx.Certs().Create(ctx, cert); err != nil {

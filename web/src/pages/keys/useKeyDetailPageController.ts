@@ -23,10 +23,20 @@ export const KEY_TYPE_OPTIONS = [
   { label: "Prometheus", value: "Prometheus" },
 ];
 
+/** 与后端生成器/校验接受的算法标识集合一致（internal/platform/crypto/keygen.go SigningAlgorithmVocabulary）；
+ *  AES 等对称名不在其中：keys 记录只承载签名密钥对，algorithm 决定 JWKS 发布口径。 */
 export const KEY_ALGORITHM_OPTIONS = [
+  { label: "RS256", value: "RS256" },
+  { label: "RS384", value: "RS384" },
+  { label: "RS512", value: "RS512" },
+  { label: "PS256", value: "PS256" },
+  { label: "PS384", value: "PS384" },
+  { label: "PS512", value: "PS512" },
+  { label: "ES256", value: "ES256" },
+  { label: "ES384", value: "ES384" },
+  { label: "ES512", value: "ES512" },
   { label: "RSA", value: "RSA" },
   { label: "ECDSA", value: "ECDSA" },
-  { label: "AES", value: "AES" },
 ];
 
 /** 与后端 PatchKeyRequest 完全一致的字段集合（定义见 key-patch-payload.ts）。 */

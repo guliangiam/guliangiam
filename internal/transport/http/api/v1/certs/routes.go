@@ -52,7 +52,7 @@ func Routes() []route.Definition {
 			Pattern:     "/api/v1/certs/{id}",
 			OperationID: "DeleteCert",
 			Summary:     "Delete a certificate",
-			Permission:  "certs:admin",
+			Permission:  "certs:delete",
 			Surface:     route.SurfaceManagement,
 		},
 		{

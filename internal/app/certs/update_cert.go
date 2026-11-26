@@ -100,6 +100,10 @@ func (s Service) PatchCert(ctx context.Context, command PatchCertCommand) error 
 			cert.Domain = append([]string(nil), command.Domain...)
 		}
 
+		if err := assertAlgorithmMatchesMaterial(cert.CryptoAlgorithm, cert.Certificate, cert.PrivateKey); err != nil {
+			return err
+		}
+
 		cert.UpdatedAt = s.Clock.Now()
 		cert.Revision++
 

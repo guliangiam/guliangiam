@@ -8,7 +8,7 @@ import (
 	platformcrypto "github.com/guliangiam/guliangiam/internal/platform/crypto"
 )
 
-var dnsNamePattern = regexp.MustCompile(`^[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?)*$`)
+var dnsNamePattern = regexp.MustCompile(`^(\*\.)?[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?)*$`)
 
 // generateCertMaterial fills the cert with a freshly generated key pair and a
 // self-signed X.509 v3 PEM honoring the declared CryptoAlgorithm, BitSize and
@@ -20,7 +20,10 @@ func (s Service) generateCertMaterial(cert *domain.Cert) error {
 	if algorithm == "" {
 		algorithm = "RS256"
 	}
-	if cert.BitSize == 0 && rsaFamily(algorithm) {
+	// Persist the name the material was actually generated under, otherwise the
+	// record advertises an empty algorithm while carrying RS256 keys.
+	cert.CryptoAlgorithm = algorithm
+	if cert.BitSize == 0 && platformcrypto.KeyFamilyForAlgorithm(algorithm) == platformcrypto.KeyFamilyRSA {
 		cert.BitSize = 2048
 	}
 	years := cert.ExpireInYears
@@ -51,12 +54,8 @@ func (s Service) generateCertMaterial(cert *domain.Cert) error {
 	return nil
 }
 
-func rsaFamily(algorithm string) bool {
-	upper := strings.ToUpper(strings.TrimSpace(algorithm))
-	return upper == "RSA" || strings.HasPrefix(upper, "RS") || strings.HasPrefix(upper, "PS")
-}
-
-// dnsNames keeps only syntactically valid hostnames: x509.CreateCertificate
+// dnsNames keeps only syntactically valid hostnames (a wildcard leftmost label
+// included, the standard shape for a TLS certificate): x509.CreateCertificate
 // rejects an entire template over one malformed SAN entry, and the cert `domain`
 // column may carry free-form labels.
 func dnsNames(entries []string) []string {

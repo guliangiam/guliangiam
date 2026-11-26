@@ -4748,7 +4748,7 @@ paths:
         - "management: certs"
       operationId: DeleteCert
       summary: Delete a certificate
-      x-permission: certs:admin
+      x-permission: certs:delete
       parameters:
         - name: id
           in: path
@@ -8023,7 +8023,7 @@ paths:
         - "management: keys"
       operationId: DeleteKey
       summary: Delete key
-      x-permission: keys:write
+      x-permission: keys:delete
       parameters:
         - name: id
           in: path
