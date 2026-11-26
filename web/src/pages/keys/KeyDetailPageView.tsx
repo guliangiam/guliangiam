@@ -9,11 +9,15 @@ import {
   Result,
   Select,
   Skeleton,
+  Space,
   Switch,
   Tag,
 } from "antd";
+import { CopyOutlined, DownloadOutlined } from "@ant-design/icons";
 import { ResourceFormPage } from "@/shared/ui/ResourceFormPage";
 import { FormSection } from "@/shared/ui/FormSection";
+import { copyWithFeedback } from "@/shared/lib/copy-feedback";
+import { downloadTextFile } from "@/shared/lib/download";
 import {
   KEY_ALGORITHM_OPTIONS,
   KEY_TYPE_OPTIONS,
@@ -24,8 +28,21 @@ import {
 type KeyDetailPageController = ReturnType<typeof useKeyDetailPageController>;
 
 export function KeyDetailPageView({ ctrl }: { ctrl: KeyDetailPageController }) {
-  const { id, tc, tr, navigate, form, orgNameMap, detailQuery, updateMutation, deleteMutation } =
-    ctrl;
+  const {
+    id,
+    tc,
+    tr,
+    navigate,
+    form,
+    orgNameMap,
+    detailQuery,
+    updateMutation,
+    deleteMutation,
+    exportMutation,
+    canExport,
+    handleCopyPrivateKey,
+    handleDownloadPrivateKey,
+  } = ctrl;
 
   if (detailQuery.isLoading) {
     return (
@@ -140,6 +157,30 @@ export function KeyDetailPageView({ ctrl }: { ctrl: KeyDetailPageController }) {
         >
           <Input.TextArea rows={4} style={{ fontFamily: "monospace", fontSize: 12 }} />
         </Form.Item>
+        {/* 公钥是公开材料，详情读模型即全文；复制/下载不需要导出权限。 */}
+        <Space style={{ marginBottom: 16 }}>
+          <Button
+            size="small"
+            icon={<CopyOutlined />}
+            disabled={!detailQuery.data.publicKey}
+            onClick={() => void copyWithFeedback(detailQuery.data.publicKey ?? "")}
+          >
+            {tc("copyPublicKey")}
+          </Button>
+          <Button
+            size="small"
+            icon={<DownloadOutlined />}
+            disabled={!detailQuery.data.publicKey}
+            onClick={() =>
+              downloadTextFile(
+                `${detailQuery.data.name || "key"}.pub`,
+                detailQuery.data.publicKey ?? "",
+              )
+            }
+          >
+            {tc("downloadPublicKey")}
+          </Button>
+        </Space>
         <Form.Item label={tc("privateKey")} name="privateKey" extra={tc("privateKeyKeepHint")}>
           {/* 留空 = 保持已存储私钥不变；仅输入新值时才提交（BE-B-6）。 */}
           <Input.TextArea
@@ -148,6 +189,27 @@ export function KeyDetailPageView({ ctrl }: { ctrl: KeyDetailPageController }) {
             placeholder={tc("privateKeyKeepPlaceholder")}
           />
         </Form.Item>
+        {/* 私钥原文只经 keys:export 权限点的导出端点获取：无权限时不渲染入口。 */}
+        {canExport && (
+          <Space style={{ marginBottom: 16 }}>
+            <Button
+              size="small"
+              icon={<CopyOutlined />}
+              loading={exportMutation.isPending}
+              onClick={() => void handleCopyPrivateKey()}
+            >
+              {tc("copyPrivateKey")}
+            </Button>
+            <Button
+              size="small"
+              icon={<DownloadOutlined />}
+              loading={exportMutation.isPending}
+              onClick={() => void handleDownloadPrivateKey()}
+            >
+              {tc("downloadPrivateKey")}
+            </Button>
+          </Space>
+        )}
       </FormSection>
     </ResourceFormPage>
   );

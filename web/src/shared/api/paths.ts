@@ -343,12 +343,14 @@ export const SYNCER_RUN = (id: string) => `/api/v1/syncers/${id}/run`;
 export const SYNCER_TEST_CONNECTION = (id: string) => `/api/v1/syncers/${id}/test-connection`;
 
 export const CERT_BY_ID = (id: string) => `/api/v1/certs/${id}`;
+export const CERT_EXPORT_BY_ID = (id: string) => `/api/v1/certs/${encodeURIComponent(id)}/export`;
 export const CERT_CHECK_DOMAIN_EXPIRATION = (id: string) =>
   `/api/v1/certs/${encodeURIComponent(id)}/check-domain-expiration`;
 export const CERT_UPDATE_DOMAIN_EXPIRE = (id: string) =>
   `/api/v1/certs/${encodeURIComponent(id)}/update-domain-expire`;
 
 export const KEY_BY_ID = (id: string) => `/api/v1/keys/${id}`;
+export const KEY_EXPORT_BY_ID = (id: string) => `/api/v1/keys/${encodeURIComponent(id)}/export`;
 
 // Plans
 export const PLANS = "/api/v1/plans";

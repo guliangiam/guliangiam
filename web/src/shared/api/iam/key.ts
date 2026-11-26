@@ -7,7 +7,7 @@ import {
   type IamListParams,
   iamListWithPagination,
 } from "./client";
-import { KEYS, KEY_BY_ID } from "@/shared/api/paths";
+import { KEYS, KEY_BY_ID, KEY_EXPORT_BY_ID } from "@/shared/api/paths";
 
 // ─────────────────────────────────────────────
 // Keys
@@ -30,14 +30,21 @@ export type IamKeyItem = {
 export type IamKeyDetail = IamKeyItem & {
   revision: number;
 };
+export type IamKeyExport = {
+  name: string;
+  publicKey: string;
+  privateKey: string;
+};
 export type IamCreateKeyPayload = {
   organizationId: string;
   name: string;
   displayName: string;
   keyType: string;
-  publicKey: string;
+  publicKey?: string;
   privateKey?: string;
   algorithm?: string;
+  bitSize?: number;
+  generate?: boolean;
   expiresAt?: string;
   isEnabled: boolean;
 };
@@ -58,3 +65,6 @@ export const getIamKey = (id: string) => iamGet<IamKeyDetail>(`${KEY_BY_ID(id)}`
 export const createIamKey = (p: IamCreateKeyPayload) => iamCreate(KEYS, p);
 export const patchIamKey = (id: string, p: IamPatchKeyPayload) => iamPatch(`${KEY_BY_ID(id)}`, p);
 export const deleteIamKey = (id: string) => iamDelete(`${KEY_BY_ID(id)}`);
+
+/** Full PEM material (public + private key). Requires the key:export permission. */
+export const exportIamKey = (id: string) => iamGet<IamKeyExport>(`${KEY_EXPORT_BY_ID(id)}`);

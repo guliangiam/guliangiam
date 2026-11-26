@@ -4,9 +4,12 @@ import { App, Form } from "antd";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
-import { deleteIamKey, getIamKey, patchIamKey } from "@/shared/api/iam";
+import { deleteIamKey, exportIamKey, getIamKey, patchIamKey } from "@/shared/api/iam";
 import { useOrganizationNames } from "@/shared/hooks/useResourceNames";
+import { usePermissions } from "@/shared/hooks/usePermissions";
 import { queryKeys } from "@/shared/api/query-keys";
+import { copyWithFeedback } from "@/shared/lib/copy-feedback";
+import { downloadTextFile } from "@/shared/lib/download";
 import { localizedError } from "@/shared/lib/server-error";
 import { buildKeyPatchPayload, type KeyFormValues } from "./key-patch-payload";
 
@@ -37,6 +40,7 @@ export function useKeyDetailPageController() {
   const queryClient = useQueryClient();
   const [form] = Form.useForm<KeyFormValues>();
   const { nameMap: orgNameMap } = useOrganizationNames();
+  const { hasAction } = usePermissions();
 
   const detailQuery = useQuery({
     queryKey: queryKeys.keys.detail(id!),
@@ -89,6 +93,30 @@ export function useKeyDetailPageController() {
     },
   });
 
+  // 私钥原文只存在于导出端点（keys:export）：详情读模型不回传私钥。
+  const exportMutation = useMutation({
+    mutationFn: async () => {
+      if (!detailQuery.data) throw new Error(tc("detailNotLoaded"));
+      return exportIamKey(detailQuery.data.id);
+    },
+    onError: (error) => {
+      message.error(localizedError(error, tc, "exportFailed"));
+    },
+  });
+
+  const handleCopyPrivateKey = async () => {
+    const exported = await exportMutation.mutateAsync();
+    await copyWithFeedback(exported.privateKey);
+  };
+
+  const handleDownloadPrivateKey = async () => {
+    const exported = await exportMutation.mutateAsync();
+    downloadTextFile(
+      `${exported.name || detailQuery.data?.name || "key"}.key`,
+      exported.privateKey,
+    );
+  };
+
   return {
     id,
     tc,
@@ -99,5 +127,9 @@ export function useKeyDetailPageController() {
     detailQuery,
     updateMutation,
     deleteMutation,
+    exportMutation,
+    canExport: hasAction("key:export"),
+    handleCopyPrivateKey,
+    handleDownloadPrivateKey,
   };
 }

@@ -11,6 +11,7 @@ import {
 import {
   CERTS,
   CERT_BY_ID,
+  CERT_EXPORT_BY_ID,
   CERT_CHECK_DOMAIN_EXPIRATION,
   CERT_UPDATE_DOMAIN_EXPIRE,
 } from "@/shared/api/paths";
@@ -41,19 +42,27 @@ export type IamCertItem = {
   revision: number;
 };
 export type IamCertDetail = IamCertItem & {
-  owner?: string;
-  certType?: string;
-  expireAt?: string;
+  certificate?: string;
+  // 后端读模型只回 privateKeySet/privateKeyMasked，永不回私钥原文；
+  // 完整 PEM 仅经 certs:export 权限点的导出端点获取（BE 镜像 dto.go CertDetail）。
+  privateKeySet: boolean;
+  privateKeyMasked?: string;
+  accessSecretSet: boolean;
+  accessSecretMasked?: string;
+  account?: string;
+  accessKey?: string;
+  authorityPublicKey?: string;
+  authorityRootPublicKey?: string;
+  acmeIssuer?: string;
+  acmeEndpoint?: string;
+  domain?: string[];
+  domainExpireTime?: string;
+  revision: number;
+};
+export type IamCertExport = {
+  name: string;
   certificate: string;
   privateKey: string;
-  authorityPublicKey: string;
-  authorityRootPublicKey: string;
-  acmeIssuer: string;
-  acmeEndpoint: string;
-  account: string;
-  accessKey: string;
-  accessSecret: string;
-  domainExpireTime: string;
 };
 export type IamCreateCertPayload = {
   organizationId: string;
@@ -61,11 +70,12 @@ export type IamCreateCertPayload = {
   displayName: string;
   type: string;
   cryptoAlgorithm: string;
-  certificate: string;
-  privateKey: string;
+  certificate?: string;
+  privateKey?: string;
   scope?: string;
   bitSize?: number;
   expireInYears?: number;
+  generate?: boolean;
   authorityPublicKey?: string;
   authorityRootPublicKey?: string;
   acmeIssuer?: string;
@@ -74,6 +84,7 @@ export type IamCreateCertPayload = {
   account?: string;
   accessKey?: string;
   accessSecret?: string;
+  domain?: string[];
 };
 export type IamPatchCertPayload = {
   type?: string;
@@ -103,6 +114,9 @@ export const createIamCert = (p: IamCreateCertPayload) => iamCreate(CERTS, p);
 export const patchIamCert = (id: string, p: IamPatchCertPayload) =>
   iamPatch(`${CERT_BY_ID(id)}`, p);
 export const deleteIamCert = (id: string) => iamDelete(`${CERT_BY_ID(id)}`);
+
+/** Full PEM material (certificate + private key). Requires the cert:export permission. */
+export const exportIamCert = (id: string) => iamGet<IamCertExport>(`${CERT_EXPORT_BY_ID(id)}`);
 
 /** Check and update domain expiration time for an SSL certificate. */
 export const checkDomainExpire = (id: string, domainExpireTime: string) =>

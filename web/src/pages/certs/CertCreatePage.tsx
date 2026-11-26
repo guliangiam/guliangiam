@@ -1,4 +1,4 @@
-import { App, Form, Input, InputNumber, Select } from "antd";
+import { App, Checkbox, Form, Input, InputNumber, Select } from "antd";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
@@ -35,9 +35,10 @@ const JWT_ALGORITHM_OPTIONS = [
 
 // 后端只接受 RS/ES/PS 系列 cryptoAlgorithm（RSA/ECC 会被 validation 拒绝）。
 
+// 与 platformcrypto.ValidRSABitSizes 闭集一致：1024 依 NIST SP 800-131A 不再受接受。
 const BIT_SIZE_OPTIONS = [
-  { label: "1024", value: 1024 },
   { label: "2048", value: 2048 },
+  { label: "3072", value: 3072 },
   { label: "4096", value: 4096 },
 ];
 
@@ -57,6 +58,7 @@ type CertFormValues = {
   expireInYears: number;
   certificate: string;
   privateKey: string;
+  generate?: boolean;
   authorityPublicKey: string;
   authorityRootPublicKey: string;
   acmeIssuer: string;
@@ -76,6 +78,7 @@ export default function CertCreatePage() {
 
   const certType = Form.useWatch("type", form) ?? "JWT";
   const algorithm = Form.useWatch("algorithm", form) ?? "RS256";
+  const generate = Form.useWatch("generate", form) === true;
   const isSSL = certType === "SSL";
   const isES = algorithm.startsWith("ES");
 
@@ -90,6 +93,8 @@ export default function CertCreatePage() {
         cryptoAlgorithm: values.algorithm,
         bitSize: values.bitSize,
         expireInYears: values.expireInYears,
+        // generate 为 true 时由服务端按加密标准生成证书/私钥，粘贴材料被忽略。
+        generate: values.generate === true,
         certificate: values.certificate,
         privateKey: values.privateKey,
         authorityPublicKey: values.authorityPublicKey,
@@ -175,6 +180,14 @@ export default function CertCreatePage() {
             <Input />
           </GlFormRow>
         </Form.Item>
+        {/* 后端 app/certs/validation.go：type=SSL 与 generate 互斥（SSL 证书须外部签发），勾选框随之隐藏。 */}
+        {!isSSL && (
+          <Form.Item name="generate" valuePropName="checked" initialValue={false}>
+            <GlFormRow label={tc("autoGenerate")}>
+              <Checkbox>{tc("autoGenerateCertHint")}</Checkbox>
+            </GlFormRow>
+          </Form.Item>
+        )}
       </FormSection>
 
       {isSSL && (
@@ -207,10 +220,14 @@ export default function CertCreatePage() {
       )}
 
       <FormSection title={tc("certificateContent")}>
-        <Form.Item name="certificate">
+        <Form.Item
+          name="certificate"
+          extra={generate ? tc("generateMaterialIgnoredHint") : undefined}
+        >
           <GlFormRow label={tc("certificate")}>
             <Input.TextArea
               rows={6}
+              disabled={generate}
               style={{ fontFamily: "monospace", fontSize: 12 }}
               placeholder={tc("certificatePlaceholder")}
             />
@@ -220,6 +237,7 @@ export default function CertCreatePage() {
           <GlFormRow label={tc("privateKey")}>
             <Input.TextArea
               rows={6}
+              disabled={generate}
               style={{ fontFamily: "monospace", fontSize: 12 }}
               placeholder={tc("privateKeyPlaceholder")}
             />
