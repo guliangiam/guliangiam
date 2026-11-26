@@ -217,6 +217,7 @@ export async function getPermissionsPaginated(params?: PermissionListParams) {
   if (params?.organizationId) query.set("organizationId", params.organizationId);
   if (params?.state) query.set("state", params.state);
   if (params?.resourceType) query.set("resourceType", params.resourceType);
+  if (params?.effect) query.set("effect", params.effect.toLowerCase());
   if (params?.isEnabled !== undefined) query.set("isEnabled", String(params.isEnabled));
   const response = await requestDocumentJson(`${PERMISSIONS}?${query.toString()}`);
   const parsed = permissionListResponseSchema.parse(response);

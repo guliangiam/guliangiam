@@ -33,8 +33,14 @@ export type IamWebhookEventDetail = IamWebhookEventItem & {
   retryCount: number;
 };
 
+function withEventTypeSearch(params?: IamListParams): IamListParams | undefined {
+  if (!params?.search) return params;
+  const { search: _search, ...rest } = params;
+  return { ...rest, filters: { ...params.filters, eventType: params.search } };
+}
+
 export const getIamWebhookEvents = (webhookId: string, params?: IamListParams) =>
-  iamList<IamWebhookEventItem>(WEBHOOK_EVENTS(webhookId), params);
+  iamList<IamWebhookEventItem>(WEBHOOK_EVENTS(webhookId), withEventTypeSearch(params));
 export const getIamWebhookEvent = (eventId: string) =>
   iamGet<IamWebhookEventDetail>(`${WEBHOOK_EVENT_BY_ID(eventId)}`);
 export const deleteIamWebhookEvent = (eventId: string) =>
@@ -42,4 +48,7 @@ export const deleteIamWebhookEvent = (eventId: string) =>
 export const replayIamWebhookEvent = (eventId: string) => iamPostRaw(WEBHOOK_EVENT_REPLAY(eventId));
 
 export const getIamWebhookEventsPaginated = (webhookId: string, params?: IamListParams) =>
-  iamListWithPagination<IamWebhookEventItem>(WEBHOOK_EVENTS(webhookId), params);
+  iamListWithPagination<IamWebhookEventItem>(
+    WEBHOOK_EVENTS(webhookId),
+    withEventTypeSearch(params),
+  );

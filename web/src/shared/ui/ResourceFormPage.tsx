@@ -197,6 +197,7 @@ export function ResourceFormPage<TValues = Record<string, unknown>>({
   // 提交期间必须放行导航：成功回调通常直接 navigate 到详情/列表页，
   // 而此刻草稿仍是 dirty，若不抑制就会弹出「未保存修改」确认框并取消跳转。
   const [submitting, setSubmitting] = useState(false);
+  const submitPending = saving || submitting;
   const guardedExtraDirty = extraDirty && (preserveExtraDirtyDuringSubmit || !submitting);
   useUnsavedChangesGuard({
     enabled: (draft.dirty && !submitting) || guardedExtraDirty,
@@ -396,17 +397,22 @@ export function ResourceFormPage<TValues = Record<string, unknown>>({
   const submitActions = (
     <>
       {!showSticky && (onFinish || onSubmit) && (
-        <Button type="primary" loading={saving} onClick={handleSubmit} disabled={saving}>
+        <Button
+          type="primary"
+          loading={submitPending}
+          onClick={handleSubmit}
+          disabled={submitPending}
+        >
           {resolvedSubmitText}
         </Button>
       )}
       {!showSticky && showSaveAndExit && (onFinish || onSubmit) && (
         <Button
-          loading={saving}
+          loading={submitPending}
           onClick={async () => {
             if (await handleSubmit()) onCancel();
           }}
-          disabled={saving}
+          disabled={submitPending}
         >
           {resolvedSaveAndExitText}
         </Button>
@@ -430,8 +436,8 @@ export function ResourceFormPage<TValues = Record<string, unknown>>({
     );
 
   const stickyFooterFields = {
-    loading: saving,
-    resetDisabled: saving || submitting,
+    loading: submitPending,
+    resetDisabled: submitPending,
     onReset: form ? handleReset : undefined,
     onSave: handleSubmit,
     onSaveAndExit:
@@ -456,7 +462,7 @@ export function ResourceFormPage<TValues = Record<string, unknown>>({
           <Space>
             {extra}
             {!showSticky && (onFinish || onSubmit) && form && (
-              <Button onClick={handleReset} disabled={saving || submitting}>
+              <Button onClick={handleReset} disabled={submitPending}>
                 {t("reset")}
               </Button>
             )}

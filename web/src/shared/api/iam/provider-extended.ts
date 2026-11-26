@@ -626,6 +626,12 @@ export async function getUnifiedProvidersPaginated(
   }
 
   let rows = (await Promise.all(tasks)).flat();
+  const keyword = search?.trim().toLocaleLowerCase();
+  if (keyword) {
+    rows = rows.filter(
+      (row) => row.source !== "face-id" || row.name.toLocaleLowerCase().includes(keyword),
+    );
+  }
   if (providerType) {
     // 专用源的类型值是后端 kind（recaptcha/dingtalk），统一源可能是 UI 值
     //（reCAPTCHA/DingTalk），归一后比较。

@@ -6,6 +6,7 @@ import { createMemoryRouter, RouterProvider } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createTestQueryClient } from "@/test-utils/render";
 import type { UserDetail } from "@/shared/api/iam/user";
+import type { listUserSessions as ListUserSessions } from "@/shared/api/iam/session";
 import UserDetailPage from "./UserDetailPage";
 import { USER_DETAIL_TABS } from "./user-detail-tabs";
 
@@ -74,7 +75,11 @@ vi.mock("react-i18next", () => ({
 
 vi.mock("@/shared/api/iam/user", () => api);
 vi.mock("@/shared/api/iam/session", () => ({
-  listUserSessions: vi.fn<() => Promise<unknown[]>>(async () => []),
+  listUserSessions: vi.fn<typeof ListUserSessions>(async () => ({
+    items: [],
+    total: 0,
+    page: { page: 1, pageSize: 50, total: 0 },
+  })),
   revokeUserSession: vi.fn<(...args: unknown[]) => Promise<unknown>>(async () => undefined),
   forceLogoutUserSessions: vi.fn<(...args: unknown[]) => Promise<unknown>>(async () => undefined),
 }));
@@ -283,6 +288,25 @@ beforeEach(() => {
   ]);
   queries.getOrganization.mockResolvedValue({ id: "built-in", settings: { accountItems: [] } });
   queries.getApplicationOptions.mockResolvedValue([]);
+});
+
+describe("UserDetailPage session query contract", () => {
+  it("loads the session list without producing an undefined query result", async () => {
+    const consoleError = vi.spyOn(console, "error");
+    try {
+      const { queryClient } = renderPage();
+      const queryKey = ["user", "u-1", "sessions"];
+
+      await waitFor(() => expect(queryClient.getQueryState(queryKey)?.status).toBe("success"));
+
+      expect(queryClient.getQueryData(queryKey)).toEqual([]);
+      expect(consoleError.mock.calls.flat().join(" ")).not.toContain(
+        "Query data cannot be undefined",
+      );
+    } finally {
+      consoleError.mockRestore();
+    }
+  });
 });
 
 describe("UserDetailPage basic/account save", () => {
@@ -544,13 +568,12 @@ describe("UserDetailPage profile-style saves", () => {
 
     // 刷新页面后仍能接上轮询：待收尾标记必须落盘。
     await waitFor(() => expect(localStorage.getItem("idv:pending:u-1")).toBe("v-9"));
-    // jsdom 不跑 rc-motion 的 transitionend，弹窗节点已挂载但仍在入场态：
-    // 页面层只断言「弹窗出现且内容是扫码引导」，可访问名由组件测试覆盖。
-    const dialog = await screen.findByText("verifyIdQrTitle");
-    expect(dialog.textContent).toBe("verifyIdQrTitle");
+    const title = await screen.findByText("verifyIdQrTitle", { selector: ".ant-modal-title" });
+    const dialog = title.closest("[role=dialog]") as HTMLElement;
+    expect(dialog).toBeTruthy();
     expect(document.body.textContent).toContain("verifyIdQrHint");
     expect(
-      within(dialog.closest("[role=dialog]") as HTMLElement).getByRole("button", {
+      within(dialog).getByRole("button", {
         name: "verifyIdCopyLink",
         hidden: true,
       }),

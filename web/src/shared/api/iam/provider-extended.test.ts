@@ -223,6 +223,28 @@ describe("getUnifiedProvidersPaginated", () => {
     expect(page2.items.map((item) => item.name)).toEqual(["C Three", "D Four"]);
   });
 
+  it("filters and totals FaceId rows locally when the backend ignores search", async () => {
+    mockGetFaceId.mockResolvedValue({
+      items: [
+        faceIdRow("f-1", "Alpha Face", "aliyun_facebody"),
+        faceIdRow("f-2", "Beta Face", "aliyun_facebody"),
+      ],
+      total: 2,
+      page: 1,
+      pageSize: 500,
+    });
+
+    const result = await getUnifiedProvidersPaginated({
+      page: 1,
+      pageSize: 1,
+      category: "FaceId",
+      search: "ALPHA",
+    });
+
+    expect(result.total).toBe(1);
+    expect(result.items.map((item) => item.id)).toEqual(["f-1"]);
+  });
+
   it("passes organizationId and search through to every source", async () => {
     await getUnifiedProvidersPaginated({
       page: 1,
