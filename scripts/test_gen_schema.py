@@ -4,17 +4,20 @@ gen_schema.py 的单元测试 — 验证新增列等可加性变更支持
 输入：gen_schema 模块 + 构造的 schema 片段
 输出：pytest/unittest 测试通过/失败
 --check 行为：无 --check；单元测试
-消费方：独立测试文件；不纳入 verify-docs.sh
+消费方：独立测试文件、CI Gate self-tests step；不纳入 verify-docs.sh
 """
 
 from __future__ import annotations
 
 import copy
+import sys
 import tempfile
 import unittest
 from pathlib import Path
 
-from scripts import gen_schema
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from scripts import gen_schema  # noqa: E402
 
 
 class UnsupportedMigrationChangesTests(unittest.TestCase):
