@@ -81,6 +81,94 @@ type loginMfaTestUnitOfWork struct {
 	challengeRepo *loginMfaTestChallengeRepository
 }
 
+type pushProviderTestRepository struct {
+	providerdomain.Repository
+	provider *providerdomain.Provider
+	config   *providerdomain.ProviderConfig
+}
+
+func (r pushProviderTestRepository) GetByID(context.Context, string) (*providerdomain.Provider, error) {
+	return r.provider, nil
+}
+
+func (r pushProviderTestRepository) GetConfig(context.Context, string) (*providerdomain.ProviderConfig, error) {
+	return r.config, nil
+}
+
+type pushProviderTestUnitOfWork struct {
+	*loginMfaTestUnitOfWork
+	providers providerdomain.Repository
+}
+
+func (u *pushProviderTestUnitOfWork) Providers() providerdomain.Repository { return u.providers }
+
+var _ appuow.UnitOfWork = (*pushProviderTestUnitOfWork)(nil)
+
+func TestResolvePushProviderUsesNativeAppIDAndMethod(t *testing.T) {
+	tests := []struct {
+		name       string
+		appID      string
+		method     string
+		config     map[string]any
+		wantAppID  string
+		wantMethod string
+	}{
+		{
+			name:       "native fields take precedence",
+			appID:      " synthetic-native-app ",
+			method:     " POST ",
+			config:     map[string]any{"appId": "config-app", "method": "PUT"},
+			wantAppID:  "synthetic-native-app",
+			wantMethod: "POST",
+		},
+		{
+			name:       "missing native fields use config",
+			config:     map[string]any{"appId": "config-app", "method": "PUT"},
+			wantAppID:  "config-app",
+			wantMethod: "PUT",
+		},
+		{
+			name:       "blank native fields use config",
+			appID:      " ",
+			method:     "\t",
+			config:     map[string]any{"appId": "config-app", "method": "PATCH"},
+			wantAppID:  "config-app",
+			wantMethod: "PATCH",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			uow := &pushProviderTestUnitOfWork{
+				loginMfaTestUnitOfWork: &loginMfaTestUnitOfWork{},
+				providers: pushProviderTestRepository{
+					provider: &providerdomain.Provider{
+						ID:           "provider-1",
+						ProviderType: providerdomain.ProviderType("telegram"),
+						ClientID:     "synthetic-bot-id",
+						ClientSecret: "synthetic-bot-token",
+						AppId:        tt.appID,
+						Method:       tt.method,
+					},
+					config: &providerdomain.ProviderConfig{ProviderID: "provider-1", ConfigType: "default", Config: tt.config},
+				},
+			}
+			got, err := resolvePushProvider(context.Background(), uow, "provider-1")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got.clientID != "synthetic-bot-id" || got.clientSecret != "synthetic-bot-token" {
+				t.Fatalf("client credentials = %q/%q, want native values", got.clientID, got.clientSecret)
+			}
+			if got.appID != tt.wantAppID {
+				t.Fatalf("appID = %q, want %q", got.appID, tt.wantAppID)
+			}
+			if got.method != tt.wantMethod {
+				t.Fatalf("method = %q, want %q", got.method, tt.wantMethod)
+			}
+		})
+	}
+}
+
 func (u *loginMfaTestUnitOfWork) Outbox() domainoutbox.Repository      { return u.OutboxOrNoop(nil) }
 func (u loginMfaTestUnitOfWork) Applications() applications.Repository { return nil }
 func (u loginMfaTestUnitOfWork) AuthorizationCodes() authorizationcodedomain.Repository {

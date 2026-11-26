@@ -116,6 +116,68 @@ func validateSMSProviderConfig(p *domain.Provider) string {
 			return "SMS credentials and sender are required"
 		}
 		return ""
+	case domain.Kind(identityKindAzureACSSMS):
+		var hasEndpoint, hasAccessKey bool
+		for _, part := range strings.Split(p.Password, ";") {
+			key, value, ok := strings.Cut(part, "=")
+			if !ok {
+				continue
+			}
+			switch strings.ToLower(strings.TrimSpace(key)) {
+			case "endpoint":
+				hasEndpoint = strings.TrimRight(strings.TrimSpace(value), "/") != ""
+			case "accesskey":
+				hasAccessKey = strings.TrimSpace(value) != ""
+			}
+		}
+		missing := make([]string, 0, 3)
+		if !hasEndpoint {
+			missing = append(missing, "connectionString endpoint")
+		}
+		if !hasAccessKey {
+			missing = append(missing, "connectionString accesskey")
+		}
+		if strings.TrimSpace(p.Sender) == "" {
+			missing = append(missing, "fromNumber")
+		}
+		if len(missing) > 0 {
+			return fmt.Sprintf("azure acs sms configuration is incomplete: %s required", strings.Join(missing, ", "))
+		}
+		return ""
+	case domain.Kind(identityKindInfobip), domain.Kind(identityKindOsonSMS):
+		endpoint := p.CustomApi
+		if endpoint == "" {
+			endpoint = p.Host
+		}
+		if strings.TrimSpace(endpoint) == "" {
+			return "SMS API endpoint (host/customApi) is required"
+		}
+		if strings.TrimSpace(p.Password) == "" {
+			return "SMS API key (password) is required"
+		}
+		if strings.TrimSpace(p.Sender) == "" {
+			return "SMS sender is required"
+		}
+		return ""
+	case domain.Kind(identityKindMailtrapSMS):
+		if strings.TrimSpace(p.Password) == "" {
+			return "mailtrap sms apiKey (password) is required"
+		}
+		if strings.TrimSpace(p.Sender) == "" {
+			return "mailtrap sms fromNumber (sender) is required"
+		}
+		return ""
+	case domain.Kind(identityKindMsg91):
+		if strings.TrimSpace(p.Password) == "" {
+			return "msg91 authKey (password) is required"
+		}
+		if strings.TrimSpace(p.Sender) == "" {
+			return "msg91 senderId (sender) is required"
+		}
+		if strings.TrimSpace(p.Template) == "" {
+			return "msg91 templateId (template) is required"
+		}
+		return ""
 	default:
 		if strings.TrimSpace(p.Admin) == "" || strings.TrimSpace(p.Password) == "" {
 			return "SMS credentials (accessKeyId/accessKeySecret) are required"
