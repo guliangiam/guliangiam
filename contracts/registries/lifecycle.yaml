@@ -275,6 +275,7 @@ tables:
       - sites
       - subscriptions
       - tickets
+      - user_notifications
       - user_profiles
       - users
     soft_delete_retention_days: 365
