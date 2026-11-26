@@ -204,6 +204,9 @@ func (s *LarkSyncer) getLarkLegacyToken(ctx context.Context, config *SyncerConfi
 	if err != nil {
 		return "", apperrors.WrapInternalf(err, "lark syncer read token response")
 	}
+	if resp.StatusCode < http.StatusOK || resp.StatusCode >= http.StatusMultipleChoices {
+		return "", apperrors.NewInternalf("lark syncer token endpoint status %d", resp.StatusCode)
+	}
 
 	var tokenResp larkTokenResponse
 	if err := json.Unmarshal(body, &tokenResp); err != nil {
@@ -212,6 +215,9 @@ func (s *LarkSyncer) getLarkLegacyToken(ctx context.Context, config *SyncerConfi
 
 	if tokenResp.Code != 0 {
 		return "", apperrors.NewInternalf("lark syncer token error: code=%d, msg=%s", tokenResp.Code, tokenResp.Msg)
+	}
+	if strings.TrimSpace(tokenResp.TenantAccessToken) == "" {
+		return "", apperrors.NewInternalf("lark syncer token response missing tenant_access_token")
 	}
 
 	return tokenResp.TenantAccessToken, nil
