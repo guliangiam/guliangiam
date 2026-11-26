@@ -3,6 +3,8 @@ package users
 import (
 	"context"
 	"errors"
+	audituow "github.com/guliangiam/guliangiam/internal/app/uow/mock"
+	"github.com/guliangiam/guliangiam/internal/platform/clock"
 	"testing"
 	"time"
 
@@ -631,6 +633,7 @@ func (r *fakeRecordsRepo) Create(_ context.Context, record *recordsdomain.Record
 // ---------------------------------------------------------------------------
 
 type testUnitOfWork struct {
+	audituow.AuditUOW
 	users              *mockUserRepo
 	organizations      *mockOrgRepo
 	sessions           *mockSessionRepo
@@ -693,7 +696,7 @@ func (u testUnitOfWork) Roles() roledomain.Repository                         { 
 func (u testUnitOfWork) Sessions() sessiondomain.Repository                   { return u.sessions }
 func (u testUnitOfWork) Tokens() tokendomain.Repository                       { return u.tokens }
 func (u testUnitOfWork) Users() userdomain.Repository                         { return u.users }
-func (u testUnitOfWork) Records() recordsdomain.Repository                    { return u.records }
+func (u *testUnitOfWork) Records() recordsdomain.Repository                   { return u.RecordsOrNoop(u.records) }
 func (u testUnitOfWork) Coupons() coupondomain.Repository                     { return nil }
 func (u testUnitOfWork) CouponUsages() coupondomain.CouponUsageRepository     { return nil }
 func (u testUnitOfWork) Entries() entrydomain.Repository                      { return nil }
@@ -735,9 +738,9 @@ func (u testUnitOfWork) Workload() workloaddomain.Repository { return nil }
 
 func (u testUnitOfWork) Metering() meteringdomain.Repository { return nil }
 
-func (u testUnitOfWork) Outbox() domainoutbox.Repository { return u.outbox }
+func (u *testUnitOfWork) Outbox() domainoutbox.Repository { return u.OutboxOrNoop(u.outbox) }
 
-func (u testUnitOfWork) WithinTransaction(ctx context.Context, fn func(ctx context.Context, tx appuow.UnitOfWork) error) error {
+func (u *testUnitOfWork) WithinTransaction(ctx context.Context, fn func(ctx context.Context, tx appuow.UnitOfWork) error) error {
 	return fn(ctx, u)
 }
 func (u testUnitOfWork) IGA() igadomain.Repository { return nil }
@@ -813,7 +816,7 @@ func TestCreateUser_Success(t *testing.T) {
 		},
 	}
 
-	uow := testUnitOfWork{users: userRepo, records: recordsRepo}
+	uow := &testUnitOfWork{users: userRepo, records: recordsRepo}
 
 	svc := Service{
 		Clock: fakeClock{fixedTime: fixedNow},
@@ -925,7 +928,7 @@ func TestCreateUser_SystemAction_ActorIDEmpty(t *testing.T) {
 	svc := Service{
 		Clock: fakeClock{fixedTime: fixedNow},
 		UUID:  fakeUUIDGenerator{fixedID: fixedUUID},
-		UOW:   testUnitOfWork{users: userRepo, records: recordsRepo},
+		UOW:   &testUnitOfWork{users: userRepo, records: recordsRepo},
 	}
 
 	_, err := svc.CreateUser(context.Background(), CreateUserWithProfileCommand{
@@ -959,7 +962,7 @@ func TestCreateUser_DuplicateUsername(t *testing.T) {
 		},
 	}
 
-	uow := testUnitOfWork{users: userRepo}
+	uow := &testUnitOfWork{users: userRepo}
 
 	svc := Service{
 		Clock: fakeClock{fixedTime: fixedNow},
@@ -1020,9 +1023,9 @@ func TestGetUser_Success(t *testing.T) {
 		},
 	}
 
-	uow := testUnitOfWork{users: userRepo, organizations: orgRepo}
+	uow := &testUnitOfWork{users: userRepo, organizations: orgRepo}
 
-	svc := Service{UOW: uow}
+	svc := Service{Clock: clock.SystemClock{}, UOW: uow}
 
 	detail, err := svc.GetUser(context.Background(), testUserID, testOrganizationID)
 	if err != nil {
@@ -1059,9 +1062,9 @@ func TestGetUser_NotFound(t *testing.T) {
 		},
 	}
 
-	uow := testUnitOfWork{users: userRepo}
+	uow := &testUnitOfWork{users: userRepo}
 
-	svc := Service{UOW: uow}
+	svc := Service{Clock: clock.SystemClock{}, UOW: uow}
 
 	detail, err := svc.GetUser(context.Background(), "nonexistent-id", testOrganizationID)
 	if err == nil {
@@ -1107,9 +1110,9 @@ func TestListUsers_Success(t *testing.T) {
 		},
 	}
 
-	uow := testUnitOfWork{users: userRepo}
+	uow := &testUnitOfWork{users: userRepo}
 
-	svc := Service{UOW: uow}
+	svc := Service{Clock: clock.SystemClock{}, UOW: uow}
 
 	items, total, err := svc.ListUsers(context.Background(), ListUsersQuery{
 		Page:           1,
@@ -1175,7 +1178,7 @@ func TestUpdateUser_Success(t *testing.T) {
 		},
 	}
 
-	uow := testUnitOfWork{users: userRepo}
+	uow := &testUnitOfWork{users: userRepo}
 
 	svc := Service{
 		Clock: fakeClock{fixedTime: fixedNow},
@@ -1290,7 +1293,7 @@ func TestDeleteUser_Success(t *testing.T) {
 		},
 	}
 
-	uow := testUnitOfWork{
+	uow := &testUnitOfWork{
 		users:         userRepo,
 		organizations: orgRepo,
 		sessions:      sessionRepo,
@@ -1367,7 +1370,7 @@ func TestCreateUser_InvalidFields(t *testing.T) {
 	svc := Service{
 		Clock: fakeClock{fixedTime: fixedNow},
 		UUID:  fakeUUIDGenerator{fixedID: fixedUUID},
-		UOW:   testUnitOfWork{users: &mockUserRepo{}},
+		UOW:   &testUnitOfWork{users: &mockUserRepo{}},
 	}
 
 	tests := []struct {
@@ -1463,7 +1466,7 @@ func TestUpdateUser_RevisionMismatch(t *testing.T) {
 		},
 	}
 
-	uow := testUnitOfWork{users: userRepo}
+	uow := &testUnitOfWork{users: userRepo}
 	svc := Service{
 		Clock: fakeClock{fixedTime: fixedNow},
 		UOW:   uow,
@@ -1514,7 +1517,7 @@ func TestPatchUser_MissingRevisionRejected(t *testing.T) {
 
 	svc := Service{
 		Clock: fakeClock{fixedTime: fixedNow},
-		UOW:   testUnitOfWork{users: userRepo},
+		UOW:   &testUnitOfWork{users: userRepo},
 	}
 
 	newStatus := "disabled"
@@ -1547,7 +1550,7 @@ func TestUpdateUser_NotFound(t *testing.T) {
 		},
 	}
 
-	uow := testUnitOfWork{users: userRepo}
+	uow := &testUnitOfWork{users: userRepo}
 	svc := Service{
 		Clock: fakeClock{fixedTime: fixedNow},
 		UOW:   uow,
@@ -1574,7 +1577,7 @@ func TestDeleteUser_NotFound(t *testing.T) {
 		},
 	}
 
-	uow := testUnitOfWork{users: userRepo}
+	uow := &testUnitOfWork{users: userRepo}
 	svc := Service{
 		Clock: fakeClock{fixedTime: fixedNow},
 		UOW:   uow,
@@ -1595,7 +1598,7 @@ func TestDeleteUser_NotFound(t *testing.T) {
 }
 
 func TestDeleteUser_EmptyID(t *testing.T) {
-	svc := Service{UOW: testUnitOfWork{}}
+	svc := Service{Clock: clock.SystemClock{}, UOW: &testUnitOfWork{}}
 
 	err := svc.DeleteUser(context.Background(), DeleteUserCommand{ID: "", OrganizationID: testOrganizationID})
 	if err == nil {
@@ -1618,8 +1621,8 @@ func TestListUsers_Empty(t *testing.T) {
 		},
 	}
 
-	uow := testUnitOfWork{users: userRepo}
-	svc := Service{UOW: uow}
+	uow := &testUnitOfWork{users: userRepo}
+	svc := Service{Clock: clock.SystemClock{}, UOW: uow}
 
 	items, total, err := svc.ListUsers(context.Background(), ListUsersQuery{
 		Page:           1,
@@ -1640,8 +1643,8 @@ func TestListUsers_Empty(t *testing.T) {
 func TestGetUserCount_Success(t *testing.T) {
 	userRepo := &mockUserRepo{}
 
-	uow := testUnitOfWork{users: userRepo}
-	svc := Service{UOW: uow}
+	uow := &testUnitOfWork{users: userRepo}
+	svc := Service{Clock: clock.SystemClock{}, UOW: uow}
 
 	// The default mockUserRepo.Count returns 0, nil
 	count, err := svc.GetUserCount(context.Background(), testOrganizationID)

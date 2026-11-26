@@ -51,7 +51,7 @@ type selfServiceHarness struct {
 }
 
 func newSelfServiceHarness(ctrl *gomock.Controller, configure ...func(*appusers.Service)) *selfServiceHarness {
-	uow := appuowmock.NewMockUnitOfWork(ctrl)
+	uow := appuowmock.NewAuditUnitOfWork(ctrl)
 	users := usermock.NewMockRepository(ctrl)
 	orgs := orgmock.NewMockRepository(ctrl)
 	sessions := sessionsmock.NewMockRepository(ctrl)
@@ -611,10 +611,9 @@ func (r *selfFaceTemplateRepo) RevokeByUser(_ context.Context, _, userID string,
 
 // selfFaceUoW adds the narrow FaceTemplates capability the app asserts for.
 // The transaction callback receives the wrapper (not the inner mock) so the
-// capability survives into the tx; Records/Outbox are stubbed nil because the
-// wrapper is not gomock-detected by the audit embed.
+// capability survives into the tx.
 type selfFaceUoW struct {
-	*appuowmock.MockUnitOfWork
+	*appuowmock.AuditUnitOfWork
 	templates userdomain.FaceTemplateRepository
 }
 
@@ -628,11 +627,11 @@ type selfFaceHarness struct {
 }
 
 func newSelfFaceHarness(ctrl *gomock.Controller) *selfFaceHarness {
-	inner := appuowmock.NewMockUnitOfWork(ctrl)
+	inner := appuowmock.NewAuditUnitOfWork(ctrl)
 	users := usermock.NewMockRepository(ctrl)
 	templates := &selfFaceTemplateRepo{}
 	gateway := &selfFaceGateway{faceID: userdomain.FaceId{ID: "face-1", CreatedAt: "2026-01-01T00:00:00Z"}}
-	uow := selfFaceUoW{MockUnitOfWork: inner, templates: templates}
+	uow := selfFaceUoW{AuditUnitOfWork: inner, templates: templates}
 
 	inner.EXPECT().WithinTransaction(gomock.Any(), gomock.Any()).DoAndReturn(
 		func(ctx context.Context, fn func(context.Context, appuow.UnitOfWork) error) error {
@@ -640,8 +639,6 @@ func newSelfFaceHarness(ctrl *gomock.Controller) *selfFaceHarness {
 		},
 	).AnyTimes()
 	inner.EXPECT().Users().Return(users).AnyTimes()
-	inner.EXPECT().Records().Return(nil).AnyTimes()
-	inner.EXPECT().Outbox().Return(nil).AnyTimes()
 
 	router := chi.NewRouter()
 	RegisterChiRoutes(router, Handler{Service: appusers.Service{

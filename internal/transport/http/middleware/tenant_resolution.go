@@ -426,7 +426,7 @@ func tenantBodyScanError(err error) error {
 // Gate 流程：
 //  1. 无显式 target_tenant → pass-through（本租户操作，Casbin + RLS 已覆盖）
 //  2. 有显式 target_tenant + Casbin 已放行 → 调用 ScopeAuthorizer.Authorize()
-//     deny → 403；allow → 继续下游
+//     deny → 403；error → 保留原始错误分类；allow → 继续下游
 //
 // AuthorizationRequest 构造：
 //   - ActorID / ActorType / SourceTenant 来自 SessionContext（principal_resolver 已填充）
@@ -487,8 +487,7 @@ func ScopeAuthorizerMiddleware(authorizer scopeauthorizer.ScopeAuthorizer) func(
 
 			result, err := authorizer.Authorize(ctx, req)
 			if err != nil {
-				// fail-closed: ScopeAuthorizer 异常 → 403
-				route.WriteError(w, r, apperrors.NewForbidden("scope authorization failed"))
+				route.WriteError(w, r, err)
 				return
 			}
 			if !result.Allowed {

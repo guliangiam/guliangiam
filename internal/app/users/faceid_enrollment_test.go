@@ -3,6 +3,7 @@ package users
 import (
 	"context"
 	"encoding/base64"
+	"github.com/guliangiam/guliangiam/internal/platform/clock"
 	"testing"
 	"time"
 
@@ -86,7 +87,7 @@ func TestEnrollUserFaceID_SealsTemplateAndAudits(t *testing.T) {
 	records := &fakeRecordsRepo{}
 	svc := Service{
 		Clock:            svcFakeClock{fixedTime: time.Now()},
-		UOW:              testUnitOfWork{users: userRepo, records: records, faceTemplates: templates},
+		UOW:              &testUnitOfWork{users: userRepo, records: records, faceTemplates: templates},
 		FaceIDEnrollment: gateway,
 	}
 
@@ -124,7 +125,7 @@ func TestEnrollUserFaceID_SealsTemplateAndAudits(t *testing.T) {
 }
 
 func TestEnrollUserFaceID_GatewayNotWired(t *testing.T) {
-	svc := Service{UOW: testUnitOfWork{users: verifiedUserRepo()}}
+	svc := Service{Clock: clock.SystemClock{}, UOW: &testUnitOfWork{users: verifiedUserRepo()}}
 
 	_, err := svc.EnrollUserFaceID(context.Background(), FaceIDEnrollmentRequest{
 		OrganizationID: "org-1", UserID: testUserID, Data: []byte("x"),
@@ -142,7 +143,7 @@ func TestEnrollUserFaceID_RejectsWhenNotRealNameVerified(t *testing.T) {
 	}
 	templates := &fakeFaceTemplateRepo{}
 	gateway := &fakeFaceIDGateway{faceID: enrolledFaceID()}
-	svc := Service{UOW: testUnitOfWork{users: userRepo, faceTemplates: templates}, FaceIDEnrollment: gateway}
+	svc := Service{Clock: clock.SystemClock{}, UOW: &testUnitOfWork{users: userRepo, faceTemplates: templates}, FaceIDEnrollment: gateway}
 
 	_, err := svc.EnrollUserFaceID(context.Background(), FaceIDEnrollmentRequest{
 		OrganizationID: "org-1", UserID: testUserID, Data: []byte("x"),
@@ -166,7 +167,7 @@ func TestEnrollUserFaceID_GatewayFailureDoesNotPersist(t *testing.T) {
 	}
 	templates := &fakeFaceTemplateRepo{}
 	gateway := &fakeFaceIDGateway{err: apperrors.NewWithMeta(apperrors.CodeUnprocessableEntity, "face liveness check failed", map[string]any{})}
-	svc := Service{UOW: testUnitOfWork{users: userRepo, faceTemplates: templates}, FaceIDEnrollment: gateway}
+	svc := Service{Clock: clock.SystemClock{}, UOW: &testUnitOfWork{users: userRepo, faceTemplates: templates}, FaceIDEnrollment: gateway}
 
 	if _, err := svc.EnrollUserFaceID(context.Background(), FaceIDEnrollmentRequest{
 		OrganizationID: "org-1", UserID: testUserID, Data: []byte("x"),
@@ -185,7 +186,7 @@ func TestEnrollUserFaceID_CrossTenantUserRefusedBeforeProvider(t *testing.T) {
 		},
 	}
 	gateway := &fakeFaceIDGateway{}
-	svc := Service{UOW: testUnitOfWork{users: userRepo}, FaceIDEnrollment: gateway}
+	svc := Service{Clock: clock.SystemClock{}, UOW: &testUnitOfWork{users: userRepo}, FaceIDEnrollment: gateway}
 
 	if _, err := svc.EnrollUserFaceID(context.Background(), FaceIDEnrollmentRequest{
 		OrganizationID: "org-1", UserID: "foreign-user", Data: []byte("x"),
@@ -208,7 +209,7 @@ func TestRevokeUserFaceID_MarksRevokedAndClearsMarker(t *testing.T) {
 	records := &fakeRecordsRepo{}
 	svc := Service{
 		Clock: svcFakeClock{fixedTime: time.Now()},
-		UOW:   testUnitOfWork{users: userRepo, records: records, faceTemplates: templates},
+		UOW:   &testUnitOfWork{users: userRepo, records: records, faceTemplates: templates},
 	}
 
 	if err := svc.RevokeUserFaceID(context.Background(), "org-1", testUserID); err != nil {

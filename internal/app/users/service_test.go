@@ -2,6 +2,8 @@ package users
 
 import (
 	"context"
+	audituow "github.com/guliangiam/guliangiam/internal/app/uow/mock"
+	"github.com/guliangiam/guliangiam/internal/platform/clock"
 	"testing"
 	"time"
 
@@ -359,6 +361,7 @@ func (svcAnyGroupRepo) GetByIDForOrganization(_ context.Context, id, organizatio
 
 // svcTestUnitOfWork implements appuow.UnitOfWork
 type svcTestUnitOfWork struct {
+	audituow.AuditUOW
 	users         *svcMockUserRepo
 	organizations *svcMockOrgRepo
 	roles         roledomain.Repository
@@ -366,7 +369,7 @@ type svcTestUnitOfWork struct {
 	records       recordsdomain.Repository
 }
 
-func (u svcTestUnitOfWork) Outbox() domainoutbox.Repository                        { return nil }
+func (u *svcTestUnitOfWork) Outbox() domainoutbox.Repository                       { return u.OutboxOrNoop(nil) }
 func (u svcTestUnitOfWork) Applications() applications.Repository                  { return nil }
 func (u svcTestUnitOfWork) AuthorizationCodes() authorizationcodedomain.Repository { return nil }
 func (u svcTestUnitOfWork) Certs() certdomain.Repository                           { return nil }
@@ -415,13 +418,15 @@ func (u svcTestUnitOfWork) Organizations() orgdomain.Repository {
 	}
 	return u.organizations
 }
-func (u svcTestUnitOfWork) Permissions() permissiondomain.Repository             { return nil }
-func (u svcTestUnitOfWork) Providers() providerdomain.Repository                 { return nil }
-func (u svcTestUnitOfWork) Roles() roledomain.Repository                         { return u.roles }
-func (u svcTestUnitOfWork) Sessions() sessiondomain.Repository                   { return nil }
-func (u svcTestUnitOfWork) Tokens() tokendomain.Repository                       { return nil }
-func (u svcTestUnitOfWork) Users() userdomain.Repository                         { return u.users }
-func (u svcTestUnitOfWork) Records() recordsdomain.Repository                    { return u.records }
+func (u svcTestUnitOfWork) Permissions() permissiondomain.Repository { return nil }
+func (u svcTestUnitOfWork) Providers() providerdomain.Repository     { return nil }
+func (u svcTestUnitOfWork) Roles() roledomain.Repository             { return u.roles }
+func (u svcTestUnitOfWork) Sessions() sessiondomain.Repository       { return nil }
+func (u svcTestUnitOfWork) Tokens() tokendomain.Repository           { return nil }
+func (u svcTestUnitOfWork) Users() userdomain.Repository             { return u.users }
+func (u *svcTestUnitOfWork) Records() recordsdomain.Repository {
+	return u.RecordsOrNoop(u.records)
+}
 func (u svcTestUnitOfWork) Coupons() coupondomain.Repository                     { return nil }
 func (u svcTestUnitOfWork) CouponUsages() coupondomain.CouponUsageRepository     { return nil }
 func (u svcTestUnitOfWork) Entries() entrydomain.Repository                      { return nil }
@@ -461,7 +466,7 @@ func (u svcTestUnitOfWork) Workload() workloaddomain.Repository { return nil }
 
 func (u svcTestUnitOfWork) Metering() meteringdomain.Repository { return nil }
 
-func (u svcTestUnitOfWork) WithinTransaction(ctx context.Context, fn func(ctx context.Context, tx appuow.UnitOfWork) error) error {
+func (u *svcTestUnitOfWork) WithinTransaction(ctx context.Context, fn func(ctx context.Context, tx appuow.UnitOfWork) error) error {
 	return fn(ctx, u)
 }
 func (u svcTestUnitOfWork) IGA() igadomain.Repository { return nil }
@@ -560,8 +565,8 @@ func TestService_GetUserCount_Success(t *testing.T) {
 		},
 	}
 
-	uow := svcTestUnitOfWork{users: userRepo}
-	svc := Service{UOW: uow}
+	uow := &svcTestUnitOfWork{users: userRepo}
+	svc := Service{Clock: clock.SystemClock{}, UOW: uow}
 
 	count, err := svc.GetUserCount(context.Background(), "org-1")
 	if err != nil {
@@ -579,8 +584,8 @@ func TestService_GetUserCount_RepositoryError(t *testing.T) {
 		},
 	}
 
-	uow := svcTestUnitOfWork{users: userRepo}
-	svc := Service{UOW: uow}
+	uow := &svcTestUnitOfWork{users: userRepo}
+	svc := Service{Clock: clock.SystemClock{}, UOW: uow}
 
 	_, err := svc.GetUserCount(context.Background(), "org-1")
 	if err == nil {
@@ -595,8 +600,8 @@ func TestService_GetUserCount_EmptyOrg(t *testing.T) {
 		},
 	}
 
-	uow := svcTestUnitOfWork{users: userRepo}
-	svc := Service{UOW: uow}
+	uow := &svcTestUnitOfWork{users: userRepo}
+	svc := Service{Clock: clock.SystemClock{}, UOW: uow}
 
 	count, err := svc.GetUserCount(context.Background(), "")
 	if err != nil {
@@ -618,8 +623,8 @@ func TestService_ListUsers_RepositoryError(t *testing.T) {
 		},
 	}
 
-	uow := svcTestUnitOfWork{users: userRepo}
-	svc := Service{UOW: uow}
+	uow := &svcTestUnitOfWork{users: userRepo}
+	svc := Service{Clock: clock.SystemClock{}, UOW: uow}
 
 	_, _, err := svc.ListUsers(context.Background(), ListUsersQuery{
 		Page:           1,
@@ -655,8 +660,8 @@ func TestService_ListUsers_SingleUser(t *testing.T) {
 		},
 	}
 
-	uow := svcTestUnitOfWork{users: userRepo}
-	svc := Service{UOW: uow}
+	uow := &svcTestUnitOfWork{users: userRepo}
+	svc := Service{Clock: clock.SystemClock{}, UOW: uow}
 
 	items, total, err := svc.ListUsers(context.Background(), ListUsersQuery{
 		Page:           1,
@@ -705,8 +710,8 @@ func TestService_GetUser_OrgNotFound(t *testing.T) {
 
 	orgRepo := &svcMockOrgRepo{} // returns NotFound by default
 
-	uow := svcTestUnitOfWork{users: userRepo, organizations: orgRepo}
-	svc := Service{UOW: uow}
+	uow := &svcTestUnitOfWork{users: userRepo, organizations: orgRepo}
+	svc := Service{Clock: clock.SystemClock{}, UOW: uow}
 
 	_, err := svc.GetUser(context.Background(), "user-1", "org-1")
 	if err == nil {

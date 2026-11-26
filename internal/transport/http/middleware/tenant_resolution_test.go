@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/guliangiam/guliangiam/internal/platform/clock"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -20,6 +21,7 @@ import (
 	orgdomain "github.com/guliangiam/guliangiam/internal/domain/organizations"
 	platformadmins "github.com/guliangiam/guliangiam/internal/domain/platform_admins"
 	"github.com/guliangiam/guliangiam/internal/infra/postgres"
+	apperrors "github.com/guliangiam/guliangiam/internal/platform/errors"
 	"github.com/guliangiam/guliangiam/internal/platform/scopeauthorizer"
 	tenantctx "github.com/guliangiam/guliangiam/internal/platform/tenantctx"
 	"github.com/guliangiam/guliangiam/internal/transport/http/api/v1/auth"
@@ -392,10 +394,14 @@ func (r *fakeSlugResolver) Resolve(_ context.Context, slug string) (uuid.UUID, e
 type recordingScopeAuthorizer struct {
 	allowed map[uuid.UUID]bool
 	targets []uuid.UUID
+	err     error
 }
 
 func (a *recordingScopeAuthorizer) Authorize(_ context.Context, req scopeauthorizer.AuthorizationRequest) (scopeauthorizer.AuthorizationResult, error) {
 	a.targets = append(a.targets, req.TargetTenant)
+	if a.err != nil {
+		return scopeauthorizer.AuthorizationResult{}, a.err
+	}
 	if a.allowed[req.TargetTenant] {
 		return scopeauthorizer.AuthorizationResult{Allowed: true, Reason: "scope covers target"}, nil
 	}
@@ -499,6 +505,36 @@ func TestScopeAuthorizerMiddleware_NilAuthorizerFailsClosed(t *testing.T) {
 	}
 	if called {
 		t.Fatal("business handler must not be entered when the scope authorizer is not configured")
+	}
+}
+
+func TestScopeAuthorizerMiddleware_ImpersonateFailureClassification(t *testing.T) {
+	for _, tt := range []struct {
+		name       string
+		err        error
+		wantStatus int
+		wantCode   apperrors.Code
+	}{
+		{name: "denied", wantStatus: http.StatusForbidden, wantCode: apperrors.CodeForbidden},
+		{name: "internal error", err: apperrors.NewInternal("authorizer unavailable"), wantStatus: http.StatusInternalServerError, wantCode: apperrors.CodeInternal},
+		{name: "unavailable", err: apperrors.NewUnavailable("authorizer unavailable"), wantStatus: http.StatusServiceUnavailable, wantCode: apperrors.CodeUnavailable},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			foreign := uuid.NewString()
+			authorizer := &recordingScopeAuthorizer{err: tt.err}
+			called := false
+			handler := scopeChain(nil, authorizer, func(http.ResponseWriter, *http.Request) { called = true })
+			rec := httptest.NewRecorder()
+			handler.ServeHTTP(rec, sessionRequestWithOrg(
+				http.MethodPost, "/api/v1/users/11111111-1111-4111-8111-111111111111/impersonate?organizationId="+foreign,
+				"", "platform_admin", uuid.NewString(), "acme"))
+
+			require.Equal(t, tt.wantStatus, rec.Code, rec.Body.String())
+			require.Contains(t, rec.Body.String(), `"code":"`+string(tt.wantCode)+`"`)
+			require.False(t, called, "business handler must not be entered when authorization fails")
+			require.Len(t, authorizer.targets, 1)
+			require.Equal(t, foreign, authorizer.targets[0].String())
+		})
 	}
 }
 
@@ -935,7 +971,7 @@ func TestScopeAuthorizer_SeedAllScopeListsOrganizations(t *testing.T) {
 	const ownOrg = "01a0ea76-0c00-7000-8000-000000000001"
 
 	router := chi.NewRouter()
-	orghandler.RegisterChiRoutes(router, orghandler.Handler{Service: apppkg.Service{UOW: chainIdentityUoW{
+	orghandler.RegisterChiRoutes(router, orghandler.Handler{Service: apppkg.Service{Clock: clock.SystemClock{}, UOW: chainIdentityUoW{
 		repository: chainOrgRepo{organizations: []*orgdomain.Organization{
 			{ID: "01a0ea76-0c00-7000-8000-000000000001", Slug: "built-in", DisplayName: "Built-in Organization", Status: "active"},
 			{ID: "01a0ea76-0c00-7000-8000-000000000002", Slug: "second-org", DisplayName: "Second Org", Status: "active"},

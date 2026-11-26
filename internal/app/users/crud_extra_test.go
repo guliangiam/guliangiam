@@ -3,6 +3,7 @@ package users
 import (
 	"context"
 	"errors"
+	"github.com/guliangiam/guliangiam/internal/platform/clock"
 	"testing"
 	"time"
 
@@ -16,7 +17,7 @@ import (
 // ---------------------------------------------------------------------------
 
 func TestNewService_Users(t *testing.T) {
-	svc := NewService(svcFakeClock{fixedTime: time.Now()}, svcFakeUUID{fixedID: "test"}, svcTestUnitOfWork{}, nil)
+	svc := NewService(svcFakeClock{fixedTime: time.Now()}, svcFakeUUID{fixedID: "test"}, &svcTestUnitOfWork{}, nil)
 	if svc.Clock == nil {
 		t.Error("Clock should not be nil")
 	}
@@ -45,7 +46,7 @@ func TestService_DeleteUserIdentity_Success(t *testing.T) {
 		},
 	}
 
-	svc := Service{UOW: svcTestUnitOfWork{users: userRepo}}
+	svc := Service{Clock: clock.SystemClock{}, UOW: &svcTestUnitOfWork{users: userRepo}}
 	err := svc.DeleteUserIdentity(context.Background(), "org-1", "user-1", "identity-1")
 	if err != nil {
 		t.Fatalf("DeleteUserIdentity() error = %v", err)
@@ -53,7 +54,7 @@ func TestService_DeleteUserIdentity_Success(t *testing.T) {
 }
 
 func TestService_DeleteUserIdentity_EmptyUserID(t *testing.T) {
-	svc := Service{UOW: svcTestUnitOfWork{}}
+	svc := Service{Clock: clock.SystemClock{}, UOW: &svcTestUnitOfWork{}}
 	err := svc.DeleteUserIdentity(context.Background(), "org-1", "", "identity-1")
 	if err == nil {
 		t.Fatal("expected error for empty userID, got nil")
@@ -68,7 +69,7 @@ func TestService_DeleteUserIdentity_EmptyUserID(t *testing.T) {
 }
 
 func TestService_DeleteUserIdentity_EmptyIdentityID(t *testing.T) {
-	svc := Service{UOW: svcTestUnitOfWork{}}
+	svc := Service{Clock: clock.SystemClock{}, UOW: &svcTestUnitOfWork{}}
 	err := svc.DeleteUserIdentity(context.Background(), "org-1", "user-1", "")
 	if err == nil {
 		t.Fatal("expected error for empty identityID, got nil")
@@ -77,7 +78,7 @@ func TestService_DeleteUserIdentity_EmptyIdentityID(t *testing.T) {
 
 func TestService_DeleteUserIdentity_UserNotFound(t *testing.T) {
 	userRepo := &svcMockUserRepo{} // returns NotFound by default
-	svc := Service{UOW: svcTestUnitOfWork{users: userRepo}}
+	svc := Service{Clock: clock.SystemClock{}, UOW: &svcTestUnitOfWork{users: userRepo}}
 	err := svc.DeleteUserIdentity(context.Background(), "org-1", "user-nonexistent", "identity-1")
 	if err == nil {
 		t.Fatal("expected error when user not found, got nil")
@@ -102,7 +103,7 @@ func TestService_DeleteUserRoleBinding_Success(t *testing.T) {
 		},
 	}
 
-	svc := Service{Clock: svcFakeClock{fixedTime: now}, UOW: svcTestUnitOfWork{users: userRepo}}
+	svc := Service{Clock: svcFakeClock{fixedTime: now}, UOW: &svcTestUnitOfWork{users: userRepo}}
 	err := svc.DeleteUserRoleBinding(context.Background(), "org-1", "user-1", "role-1")
 	if err != nil {
 		t.Fatalf("DeleteUserRoleBinding() error = %v", err)
@@ -110,7 +111,7 @@ func TestService_DeleteUserRoleBinding_Success(t *testing.T) {
 }
 
 func TestService_DeleteUserRoleBinding_EmptyUserID(t *testing.T) {
-	svc := Service{UOW: svcTestUnitOfWork{}}
+	svc := Service{Clock: clock.SystemClock{}, UOW: &svcTestUnitOfWork{}}
 	err := svc.DeleteUserRoleBinding(context.Background(), "org-1", "", "role-1")
 	if err == nil {
 		t.Fatal("expected error for empty userID, got nil")
@@ -118,7 +119,7 @@ func TestService_DeleteUserRoleBinding_EmptyUserID(t *testing.T) {
 }
 
 func TestService_DeleteUserRoleBinding_EmptyRoleID(t *testing.T) {
-	svc := Service{UOW: svcTestUnitOfWork{}}
+	svc := Service{Clock: clock.SystemClock{}, UOW: &svcTestUnitOfWork{}}
 	err := svc.DeleteUserRoleBinding(context.Background(), "org-1", "user-1", "")
 	if err == nil {
 		t.Fatal("expected error for empty roleID, got nil")
@@ -127,7 +128,7 @@ func TestService_DeleteUserRoleBinding_EmptyRoleID(t *testing.T) {
 
 func TestService_DeleteUserRoleBinding_UserNotFound(t *testing.T) {
 	userRepo := &svcMockUserRepo{} // returns NotFound
-	svc := Service{UOW: svcTestUnitOfWork{users: userRepo}}
+	svc := Service{Clock: clock.SystemClock{}, UOW: &svcTestUnitOfWork{users: userRepo}}
 	err := svc.DeleteUserRoleBinding(context.Background(), "org-1", "user-nonexistent", "role-1")
 	if err == nil {
 		t.Fatal("expected error when user not found, got nil")
@@ -152,7 +153,7 @@ func TestService_DeleteUserGroupMembership_Success(t *testing.T) {
 		},
 	}
 
-	svc := Service{Clock: svcFakeClock{fixedTime: now}, UOW: svcTestUnitOfWork{users: userRepo}}
+	svc := Service{Clock: svcFakeClock{fixedTime: now}, UOW: &svcTestUnitOfWork{users: userRepo}}
 	err := svc.DeleteUserGroupMembership(context.Background(), "org-1", "user-1", "group-1")
 	if err != nil {
 		t.Fatalf("DeleteUserGroupMembership() error = %v", err)
@@ -161,7 +162,7 @@ func TestService_DeleteUserGroupMembership_Success(t *testing.T) {
 
 func TestService_DeleteUserGroupMembership_UserNotFound(t *testing.T) {
 	userRepo := &svcMockUserRepo{} // returns NotFound
-	svc := Service{UOW: svcTestUnitOfWork{users: userRepo}}
+	svc := Service{Clock: clock.SystemClock{}, UOW: &svcTestUnitOfWork{users: userRepo}}
 	err := svc.DeleteUserGroupMembership(context.Background(), "org-1", "user-nonexistent", "group-1")
 	if err == nil {
 		t.Fatal("expected error when user not found, got nil")
@@ -183,7 +184,7 @@ func TestService_ReplaceUserIdentities_Success(t *testing.T) {
 	svc := Service{
 		Clock: svcFakeClock{fixedTime: now},
 		UUID:  svcFakeUUID{fixedID: "id-123"},
-		UOW:   svcTestUnitOfWork{users: userRepo},
+		UOW:   &svcTestUnitOfWork{users: userRepo},
 	}
 
 	err := svc.ReplaceUserIdentities(context.Background(), "org-1", "user-1", []ReplaceUserIdentityCommand{
@@ -199,7 +200,7 @@ func TestService_ReplaceUserIdentities_UserNotFound(t *testing.T) {
 	svc := Service{
 		Clock: svcFakeClock{},
 		UUID:  svcFakeUUID{fixedID: "id-123"},
-		UOW:   svcTestUnitOfWork{users: userRepo},
+		UOW:   &svcTestUnitOfWork{users: userRepo},
 	}
 
 	err := svc.ReplaceUserIdentities(context.Background(), "org-1", "user-nonexistent", []ReplaceUserIdentityCommand{
@@ -224,7 +225,7 @@ func TestService_ReplaceUserRoleBindings_Success(t *testing.T) {
 
 	svc := Service{
 		Clock: svcFakeClock{fixedTime: now},
-		UOW:   svcTestUnitOfWork{users: userRepo, roles: svcAnyRoleRepo{}},
+		UOW:   &svcTestUnitOfWork{users: userRepo, roles: svcAnyRoleRepo{}},
 	}
 
 	err := svc.ReplaceUserRoleBindings(context.Background(), "org-1", "user-1", []ReplaceUserRoleBindingCommand{
@@ -240,7 +241,7 @@ func TestService_ReplaceUserRoleBindings_UserNotFound(t *testing.T) {
 	userRepo := &svcMockUserRepo{} // returns NotFound
 	svc := Service{
 		Clock: svcFakeClock{},
-		UOW:   svcTestUnitOfWork{users: userRepo},
+		UOW:   &svcTestUnitOfWork{users: userRepo},
 	}
 
 	err := svc.ReplaceUserRoleBindings(context.Background(), "org-1", "user-nonexistent", []ReplaceUserRoleBindingCommand{
@@ -265,7 +266,7 @@ func TestService_ReplaceUserGroupMemberships_Success(t *testing.T) {
 
 	svc := Service{
 		Clock: svcFakeClock{fixedTime: now},
-		UOW:   svcTestUnitOfWork{users: userRepo, groups: svcAnyGroupRepo{}},
+		UOW:   &svcTestUnitOfWork{users: userRepo, groups: svcAnyGroupRepo{}},
 	}
 
 	err := svc.ReplaceUserGroupMemberships(context.Background(), "org-1", "user-1", []ReplaceUserGroupMembershipCommand{
@@ -299,7 +300,7 @@ func TestService_ReplaceUserMfaMethods_Success(t *testing.T) {
 	svc := Service{
 		Clock: svcFakeClock{fixedTime: now},
 		UUID:  svcFakeUUID{fixedID: "id-123"},
-		UOW:   svcTestUnitOfWork{users: userRepo},
+		UOW:   &svcTestUnitOfWork{users: userRepo},
 	}
 
 	err := svc.ReplaceUserMfaMethods(context.Background(), "org-1", "user-1", 1, []ReplaceUserMfaMethodCommand{
@@ -328,7 +329,7 @@ func TestService_ReplaceUserMfaMethods_ClearPreferredMfa(t *testing.T) {
 	svc := Service{
 		Clock: svcFakeClock{fixedTime: now},
 		UUID:  svcFakeUUID{fixedID: "id-123"},
-		UOW:   svcTestUnitOfWork{users: userRepo},
+		UOW:   &svcTestUnitOfWork{users: userRepo},
 	}
 
 	// Replace with only "totp" - preferred "sms" is no longer enabled, should be cleared
@@ -350,7 +351,7 @@ func newReplaceMfaService(revision int64, methods []userdomain.UserMfaMethod) (S
 	svc := Service{
 		Clock: svcFakeClock{fixedTime: time.Now()},
 		UUID:  svcFakeUUID{fixedID: "generated-id"},
-		UOW: svcTestUnitOfWork{
+		UOW: &svcTestUnitOfWork{
 			users: repo,
 			organizations: &svcMockOrgRepo{
 				getByIDFn: func(_ context.Context, id string) (*orgdomain.Organization, error) {
@@ -486,7 +487,7 @@ func TestService_UpdateUserProfile_Success(t *testing.T) {
 
 	svc := Service{
 		Clock: svcFakeClock{fixedTime: now},
-		UOW:   svcTestUnitOfWork{users: userRepo},
+		UOW:   &svcTestUnitOfWork{users: userRepo},
 	}
 
 	err := svc.UpdateUserProfile(context.Background(), UpdateUserProfileCommand{
@@ -517,7 +518,7 @@ func TestService_UpdateUserProfile_PersistsCertificateFields(t *testing.T) {
 
 	svc := Service{
 		Clock: svcFakeClock{fixedTime: now},
-		UOW:   svcTestUnitOfWork{users: userRepo},
+		UOW:   &svcTestUnitOfWork{users: userRepo},
 	}
 
 	err := svc.UpdateUserProfile(context.Background(), UpdateUserProfileCommand{
@@ -553,7 +554,7 @@ func TestService_UpdateUserProfile_UserNotFound(t *testing.T) {
 	userRepo := &svcMockUserRepo{} // returns NotFound
 	svc := Service{
 		Clock: svcFakeClock{},
-		UOW:   svcTestUnitOfWork{users: userRepo},
+		UOW:   &svcTestUnitOfWork{users: userRepo},
 	}
 
 	err := svc.UpdateUserProfile(context.Background(), UpdateUserProfileCommand{
@@ -576,8 +577,8 @@ func TestService_UpdateUserProfile_SystemKeysExemptWhenNoDefinitions(t *testing.
 	}
 	svc := Service{
 		Clock: svcFakeClock{fixedTime: time.Now()},
-		UOW: customAttributeTestUnitOfWork{
-			svcTestUnitOfWork: svcTestUnitOfWork{users: userRepo},
+		UOW: &customAttributeTestUnitOfWork{
+			svcTestUnitOfWork: &svcTestUnitOfWork{users: userRepo},
 			definitions:       &fakeDefinitionRepo{},
 		},
 	}
@@ -624,7 +625,7 @@ func TestService_UpdateUserPreferredMfa_Success(t *testing.T) {
 
 	svc := Service{
 		Clock: svcFakeClock{fixedTime: now},
-		UOW:   svcTestUnitOfWork{users: userRepo},
+		UOW:   &svcTestUnitOfWork{users: userRepo},
 	}
 
 	err := svc.UpdateUserPreferredMfa(context.Background(), UpdateUserPreferredMfaCommand{
@@ -654,7 +655,7 @@ func TestService_UpdateUserPreferredMfa_RevisionMismatch(t *testing.T) {
 
 	svc := Service{
 		Clock: svcFakeClock{fixedTime: now},
-		UOW:   svcTestUnitOfWork{users: userRepo},
+		UOW:   &svcTestUnitOfWork{users: userRepo},
 	}
 
 	err := svc.UpdateUserPreferredMfa(context.Background(), UpdateUserPreferredMfaCommand{
@@ -690,7 +691,7 @@ func TestService_UpdateUserPreferredMfa_MethodNotEnabled(t *testing.T) {
 
 	svc := Service{
 		Clock: svcFakeClock{fixedTime: now},
-		UOW:   svcTestUnitOfWork{users: userRepo},
+		UOW:   &svcTestUnitOfWork{users: userRepo},
 	}
 
 	err := svc.UpdateUserPreferredMfa(context.Background(), UpdateUserPreferredMfaCommand{

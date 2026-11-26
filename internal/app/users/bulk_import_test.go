@@ -2,6 +2,7 @@ package users
 
 import (
 	"context"
+	"github.com/guliangiam/guliangiam/internal/platform/clock"
 	"testing"
 	"time"
 
@@ -28,7 +29,7 @@ func TestBulkImportUsers_AllSuccess(t *testing.T) {
 		},
 		updateProfileFn: func(_ context.Context, _ *userdomain.UserProfile) error { return nil },
 	}
-	uow := testUnitOfWork{users: userRepo, organizations: defaultOrgRepo()}
+	uow := &testUnitOfWork{users: userRepo, organizations: defaultOrgRepo()}
 	svc := Service{
 		Clock: fakeClock{fixedTime: time.Now()},
 		UUID:  fakeUUIDGenerator{fixedID: "bulk-id"},
@@ -69,7 +70,7 @@ func TestBulkImportUsers_PartialFailure(t *testing.T) {
 		},
 		updateProfileFn: func(_ context.Context, _ *userdomain.UserProfile) error { return nil },
 	}
-	uow := testUnitOfWork{users: userRepo, organizations: defaultOrgRepo()}
+	uow := &testUnitOfWork{users: userRepo, organizations: defaultOrgRepo()}
 	svc := Service{
 		Clock: fakeClock{fixedTime: time.Now()},
 		UUID:  fakeUUIDGenerator{fixedID: "bulk-id"},
@@ -108,7 +109,7 @@ func TestBulkImportUsers_RowOrganizationIDIgnored(t *testing.T) {
 		},
 		updateProfileFn: func(_ context.Context, _ *userdomain.UserProfile) error { return nil },
 	}
-	uow := testUnitOfWork{users: userRepo, organizations: defaultOrgRepo()}
+	uow := &testUnitOfWork{users: userRepo, organizations: defaultOrgRepo()}
 	svc := Service{
 		Clock: fakeClock{fixedTime: time.Now()},
 		UUID:  fakeUUIDGenerator{fixedID: "bulk-id"},
@@ -134,8 +135,8 @@ func TestBulkImportUsers_RowOrganizationIDIgnored(t *testing.T) {
 
 func TestBulkImportUsers_Empty(t *testing.T) {
 	userRepo := &mockUserRepo{}
-	uow := testUnitOfWork{users: userRepo}
-	svc := Service{UOW: uow}
+	uow := &testUnitOfWork{users: userRepo}
+	svc := Service{Clock: clock.SystemClock{}, UOW: uow}
 
 	result, err := svc.BulkImportUsers(context.Background(), "org-1", nil)
 	if err != nil {
@@ -156,7 +157,7 @@ func TestBulkImportUsers_ExceedsRowLimit(t *testing.T) {
 	userRepo := &mockUserRepo{
 		createFn: func(_ context.Context, _ *userdomain.User) error { creates++; return nil },
 	}
-	uow := testUnitOfWork{users: userRepo, organizations: defaultOrgRepo()}
+	uow := &testUnitOfWork{users: userRepo, organizations: defaultOrgRepo()}
 	svc := Service{Clock: fakeClock{fixedTime: time.Now()}, UUID: fakeUUIDGenerator{fixedID: "bulk-id"}, UOW: uow}
 
 	users := make([]ImportUser, maxCSVImportRows+1)

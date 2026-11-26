@@ -79,7 +79,7 @@ func platformAdminNotFound() stubPlatformAdminRepo {
 	return stubPlatformAdminRepo{err: apperrors.NewNotFound("platform admin not found")}
 }
 
-func resetService(uow testUnitOfWork) *Service {
+func resetService(uow *testUnitOfWork) *Service {
 	return &Service{
 		Clock: fakeClock{fixedTime: time.Date(2026, 5, 15, 10, 0, 0, 0, time.UTC)},
 		UUID:  fakeUUIDGenerator{fixedID: "019hist-f000-7000-8000-000000000001"},
@@ -129,7 +129,7 @@ func TestResetUserPassword_CrossOrganizationReturnsNotFound(t *testing.T) {
 			return nil, apperrors.NewNotFound("user not found")
 		},
 	}
-	uow := testUnitOfWork{users: userRepo, platformAdmins: platformAdminNotFound()}
+	uow := &testUnitOfWork{users: userRepo, platformAdmins: platformAdminNotFound()}
 
 	_, err := resetService(uow).ResetUserPassword(context.Background(), baseResetCommand())
 	requireCode(t, err, apperrors.CodeNotFound)
@@ -145,7 +145,7 @@ func TestResetUserPassword_SelfResetRejected(t *testing.T) {
 	command := baseResetCommand()
 	command.ActorID = testUserID
 
-	uow := testUnitOfWork{users: userRepo, platformAdmins: platformAdminNotFound()}
+	uow := &testUnitOfWork{users: userRepo, platformAdmins: platformAdminNotFound()}
 	_, err := resetService(uow).ResetUserPassword(context.Background(), command)
 	requireCode(t, err, apperrors.CodeUnprocessableEntity)
 }
@@ -164,7 +164,7 @@ func TestResetUserPassword_PlatformAdminTargetHiddenFromNonPlatformActor(t *test
 	command := baseResetCommand()
 	command.ActorIsPlatformAdmin = false
 
-	uow := testUnitOfWork{users: userRepo, platformAdmins: adminRepo}
+	uow := &testUnitOfWork{users: userRepo, platformAdmins: adminRepo}
 	_, err := resetService(uow).ResetUserPassword(context.Background(), command)
 	requireCode(t, err, apperrors.CodeNotFound)
 }
@@ -186,7 +186,7 @@ func TestResetUserPassword_BootstrapPlatformAdminAlwaysHidden(t *testing.T) {
 	command := baseResetCommand()
 	command.ActorIsPlatformAdmin = true
 
-	uow := testUnitOfWork{users: userRepo, platformAdmins: adminRepo, platformAdminScope: scopeRepo}
+	uow := &testUnitOfWork{users: userRepo, platformAdmins: adminRepo, platformAdminScope: scopeRepo}
 	_, err := resetService(uow).ResetUserPassword(context.Background(), command)
 	requireCode(t, err, apperrors.CodeNotFound)
 }
@@ -204,7 +204,7 @@ func TestResetUserPassword_PolicyViolationRejected(t *testing.T) {
 	command := baseResetCommand()
 	command.Password = "short"
 
-	uow := testUnitOfWork{users: userRepo, organizations: orgRepo, platformAdmins: platformAdminNotFound()}
+	uow := &testUnitOfWork{users: userRepo, organizations: orgRepo, platformAdmins: platformAdminNotFound()}
 	_, err := resetService(uow).ResetUserPassword(context.Background(), command)
 	requireCode(t, err, apperrors.CodeUnprocessableEntity)
 }
@@ -213,7 +213,7 @@ func TestResetUserPassword_ReasonTooLongRejected(t *testing.T) {
 	command := baseResetCommand()
 	command.Reason = strings.Repeat("长", 129)
 
-	_, err := resetService(testUnitOfWork{}).ResetUserPassword(context.Background(), command)
+	_, err := resetService(&testUnitOfWork{}).ResetUserPassword(context.Background(), command)
 	requireCode(t, err, apperrors.CodeUnprocessableEntity)
 }
 
@@ -254,7 +254,7 @@ func TestResetUserPassword_SuccessRevokesCredentialsAndAudits(t *testing.T) {
 	records := &fakeRecordsRepo{}
 	outbox := &capturingOutbox{}
 
-	uow := testUnitOfWork{
+	uow := &testUnitOfWork{
 		users:          userRepo,
 		organizations:  orgRepo,
 		sessions:       sessions,
@@ -378,7 +378,7 @@ func TestResetUserPassword_NotificationFailureDoesNotFailReset(t *testing.T) {
 	orgRepo := &mockOrgRepo{getByIDFn: func(context.Context, string) (*orgdomain.Organization, error) {
 		return newTestOrganization(), nil
 	}}
-	uow := testUnitOfWork{
+	uow := &testUnitOfWork{
 		users:          userRepo,
 		organizations:  orgRepo,
 		sessions:       &mockSessionRepo{},

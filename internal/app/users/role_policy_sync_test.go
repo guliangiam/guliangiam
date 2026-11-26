@@ -48,7 +48,7 @@ func roleSyncFixture(t *testing.T, manager RolePolicyManager) Service {
 	}
 	return Service{
 		Clock:        svcFakeClock{fixedTime: time.Now()},
-		UOW:          svcTestUnitOfWork{users: userRepo, organizations: orgRepo, roles: svcAnyRoleRepo{}},
+		UOW:          &svcTestUnitOfWork{users: userRepo, organizations: orgRepo, roles: svcAnyRoleRepo{}},
 		RolePolicies: manager,
 	}
 }

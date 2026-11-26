@@ -2,6 +2,7 @@ package users
 
 import (
 	"context"
+	audituow "github.com/guliangiam/guliangiam/internal/app/uow/mock"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -142,7 +143,7 @@ func (r *putRelGroups) GetByIDForOrganization(_ context.Context, id, organizatio
 }
 
 type putRelUnitOfWork struct {
-	appuow.UnitOfWork
+	audituow.AuditUOW
 	users   *putRelUserRepo
 	roles   *putRelRoles
 	groups  *putRelGroups
@@ -154,11 +155,13 @@ func (u *putRelUnitOfWork) WithinTransaction(ctx context.Context, fn func(contex
 	return fn(ctx, u)
 }
 
-func (u *putRelUnitOfWork) Users() userdomain.Repository      { return u.users }
-func (u *putRelUnitOfWork) Roles() roledomain.Repository      { return u.roles }
-func (u *putRelUnitOfWork) Groups() groupsdomain.Repository   { return u.groups }
-func (u *putRelUnitOfWork) Records() recordsdomain.Repository { return u.records }
-func (u *putRelUnitOfWork) Outbox() domainoutbox.Repository   { return u.outbox }
+func (u *putRelUnitOfWork) Users() userdomain.Repository    { return u.users }
+func (u *putRelUnitOfWork) Roles() roledomain.Repository    { return u.roles }
+func (u *putRelUnitOfWork) Groups() groupsdomain.Repository { return u.groups }
+func (u *putRelUnitOfWork) Records() recordsdomain.Repository {
+	return u.RecordsOrNoop(u.records)
+}
+func (u *putRelUnitOfWork) Outbox() domainoutbox.Repository { return u.OutboxOrNoop(u.outbox) }
 
 type putRelHarness struct {
 	repo    *putRelUserRepo

@@ -101,41 +101,53 @@ func registerRelationsRoutes(router chi.Router, handler Handler) {
 
 		callerUsername := ""
 		callerOrgID := ""
-		var callerUserID string
-		var callerOrgUUID uuid.UUID
-		if session, ok := auth.SessionContextFromContext(r.Context()); ok {
-			callerUsername = session.Username
-			callerOrgID = session.OrganizationSlug
-			callerUserID = session.UserID
-			callerOrgUUID, _ = uuid.Parse(session.OrganizationID)
+		session, ok := auth.SessionContextFromContext(r.Context())
+		if !ok || strings.TrimSpace(session.UserID) == "" ||
+			strings.TrimSpace(session.OrganizationID) == "" ||
+			strings.TrimSpace(session.OrganizationSlug) == "" ||
+			strings.TrimSpace(session.Username) == "" {
+			route.WriteError(w, r, apperrors.NewUnauthorized("caller identity is required"))
+			return
+		}
+		actorUUID, err := uuid.Parse(session.UserID)
+		if err != nil || actorUUID == uuid.Nil {
+			route.WriteError(w, r, apperrors.NewUnauthorized("caller user id is invalid"))
+			return
+		}
+		callerOrgUUID, err := uuid.Parse(session.OrganizationID)
+		if err != nil || callerOrgUUID == uuid.Nil {
+			route.WriteError(w, r, apperrors.NewUnauthorized("caller organization id is invalid"))
+			return
+		}
+		targetTenantUUID, err := uuid.Parse(organizationID)
+		if err != nil || targetTenantUUID == uuid.Nil {
+			route.WriteError(w, r, apperrors.NewInvalidArgument("target organization id is invalid"))
+			return
+		}
+		callerUsername = session.Username
+		callerOrgID = callerOrgUUID.String()
+		if handler.ScopeAuthorizer == nil {
+			route.WriteError(w, r, apperrors.NewUnavailable("scope authorizer is not configured"))
+			return
 		}
 
-		// Phase C-Step 3: impersonate 纳入 ScopeAuthorizer（RiskCritical）
-		// 不管是否跨租户，impersonate 都是最高风险操作 → 需要 approved ticket。
-		// ScopeAuthorizer Gate 2 会拦截所有 RiskCritical 请求检查 ticket。
-		// Gate 4 compares SourceTenant with the real target tenant; the trusted
-		// organization is the only source, so a forged query value cannot widen
-		// the target for a non-platform-admin caller.
-		if handler.ScopeAuthorizer != nil && callerUserID != "" {
-			actorUUID, _ := uuid.Parse(callerUserID)
-			req := scopeauthorizer.AuthorizationRequest{
-				ActorID:      actorUUID,
-				ActorType:    scopeauthorizer.PrincipalType(principalTypeFromSession(r.Context())),
-				SourceTenant: callerOrgUUID,
-				TargetTenant: targetTenantUUID(organizationID, callerOrgUUID),
-				ResourceType: "users",
-				Action:       "impersonate",
-				RiskLevel:    scopeauthorizer.RiskCritical,
-			}
-			result, err := handler.ScopeAuthorizer.Authorize(r.Context(), req)
-			if err != nil {
-				route.WriteError(w, r, apperrors.NewForbidden("scope authorization failed for impersonate"))
-				return
-			}
-			if !result.Allowed {
-				route.WriteError(w, r, apperrors.NewForbidden(result.Reason))
-				return
-			}
+		req := scopeauthorizer.AuthorizationRequest{
+			ActorID:      actorUUID,
+			ActorType:    scopeauthorizer.PrincipalType(principalTypeFromSession(r.Context())),
+			SourceTenant: callerOrgUUID,
+			TargetTenant: targetTenantUUID,
+			ResourceType: "users",
+			Action:       "impersonate",
+			RiskLevel:    scopeauthorizer.RiskCritical,
+		}
+		result, err := handler.ScopeAuthorizer.Authorize(r.Context(), req)
+		if err != nil {
+			route.WriteError(w, r, err)
+			return
+		}
+		if !result.Allowed {
+			route.WriteError(w, r, apperrors.NewForbidden(result.Reason))
+			return
 		}
 
 		response, err := handler.Impersonate(r.Context(), callerUsername, callerOrgID, organizationID, chi.URLParam(r, "id"))
@@ -229,17 +241,6 @@ func registerRelationsRoutes(router chi.Router, handler Handler) {
 
 		route.WriteJSON(w, http.StatusOK, presenter.NewActionResponse("updated", "resource updated"))
 	})
-}
-
-// targetTenantUUID prefers the trusted organization resolved for this request.
-// A non-UUID value keeps the caller tenant so the scope authorizer still sees a
-// concrete target; the application layer re-checks ownership with the same
-// trusted organization.
-func targetTenantUUID(organizationID string, fallback uuid.UUID) uuid.UUID {
-	if parsed, err := uuid.Parse(organizationID); err == nil {
-		return parsed
-	}
-	return fallback
 }
 
 // principalTypeFromSession 从 SessionContext 提取 PrincipalType。

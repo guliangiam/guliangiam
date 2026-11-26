@@ -60,7 +60,7 @@ func newCreateUserTenantStack(roles *stubRoleRepo, groups *stubGroupRepo) (*Serv
 			return nil
 		},
 	}
-	uow := testUnitOfWork{users: userRepo, records: &fakeRecordsRepo{}, roles: roles, groups: groups}
+	uow := &testUnitOfWork{users: userRepo, records: &fakeRecordsRepo{}, roles: roles, groups: groups}
 	svc := &Service{
 		Clock: fakeClock{fixedTime: time.Date(2026, 5, 15, 10, 0, 0, 0, time.UTC)},
 		UUID:  fakeUUIDGenerator{fixedID: "019newid-f000-7000-8000-000000000099"},

@@ -82,12 +82,12 @@ func (o *captureOutbox) Enqueue(_ context.Context, event *domainoutbox.OutboxEve
 // capture) that svcTestUnitOfWork does not provide. It overrides
 // WithinTransaction so the callback receives the widest unit of work.
 type customAttributeTestUnitOfWork struct {
-	svcTestUnitOfWork
+	*svcTestUnitOfWork
 	definitions customattributes.Repository
 	outbox      domainoutbox.Repository
 }
 
-func (u customAttributeTestUnitOfWork) WithinTransaction(ctx context.Context, fn func(ctx context.Context, tx appuow.UnitOfWork) error) error {
+func (u *customAttributeTestUnitOfWork) WithinTransaction(ctx context.Context, fn func(ctx context.Context, tx appuow.UnitOfWork) error) error {
 	return fn(ctx, u)
 }
 
@@ -95,7 +95,9 @@ func (u customAttributeTestUnitOfWork) CustomAttributeDefinitions() customattrib
 	return u.definitions
 }
 
-func (u customAttributeTestUnitOfWork) Outbox() domainoutbox.Repository { return u.outbox }
+func (u *customAttributeTestUnitOfWork) Outbox() domainoutbox.Repository {
+	return u.OutboxOrNoop(u.outbox)
+}
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -156,7 +158,7 @@ func TestService_ExitImpersonate_RevokesOnlyImpersonationTokens(t *testing.T) {
 	}
 	svc := Service{
 		Clock: svcFakeClock{fixedTime: now},
-		UOW:   testUnitOfWork{users: userRepo, tokens: tokenRepo, records: &fakeRecordsRepo{}},
+		UOW:   &testUnitOfWork{users: userRepo, tokens: tokenRepo, records: &fakeRecordsRepo{}},
 	}
 
 	err := svc.ExitImpersonate(context.Background(), ExitImpersonateCommand{
@@ -186,7 +188,7 @@ func TestService_ExitImpersonate_EmitsAudit(t *testing.T) {
 	}
 	svc := Service{
 		Clock: svcFakeClock{fixedTime: time.Now()},
-		UOW:   testUnitOfWork{users: userRepo, tokens: &mockTokenRepo{}, records: records},
+		UOW:   &testUnitOfWork{users: userRepo, tokens: &mockTokenRepo{}, records: records},
 	}
 
 	err := svc.ExitImpersonate(context.Background(), ExitImpersonateCommand{
@@ -226,7 +228,7 @@ func TestService_RemoveUserFromGroup_EmitsAudit(t *testing.T) {
 	}
 	svc := Service{
 		Clock: svcFakeClock{fixedTime: time.Now()},
-		UOW:   testUnitOfWork{users: userRepo, records: records},
+		UOW:   &testUnitOfWork{users: userRepo, records: records},
 	}
 
 	err := svc.RemoveUserFromGroup(context.Background(), RemoveFromGroupCommand{
@@ -253,8 +255,8 @@ func TestService_CreateCustomAttribute_EmitsAudit(t *testing.T) {
 	svc := Service{
 		Clock: svcFakeClock{fixedTime: time.Now()},
 		UUID:  svcFakeUUID{fixedID: "def-1"},
-		UOW: customAttributeTestUnitOfWork{
-			svcTestUnitOfWork: svcTestUnitOfWork{records: records},
+		UOW: &customAttributeTestUnitOfWork{
+			svcTestUnitOfWork: &svcTestUnitOfWork{records: records},
 			definitions:       definitions,
 			outbox:            outbox,
 		},
@@ -293,8 +295,8 @@ func TestService_UpdateCustomAttribute_EmitsAudit(t *testing.T) {
 	svc := Service{
 		Clock: svcFakeClock{fixedTime: time.Now()},
 		UUID:  svcFakeUUID{fixedID: "unused"},
-		UOW: customAttributeTestUnitOfWork{
-			svcTestUnitOfWork: svcTestUnitOfWork{records: records},
+		UOW: &customAttributeTestUnitOfWork{
+			svcTestUnitOfWork: &svcTestUnitOfWork{records: records},
 			definitions:       definitions,
 			outbox:            outbox,
 		},
@@ -330,8 +332,8 @@ func TestService_DeleteCustomAttribute_EmitsAudit(t *testing.T) {
 	definitions := &fakeDefinitionRepo{}
 	svc := Service{
 		Clock: svcFakeClock{fixedTime: time.Now()},
-		UOW: customAttributeTestUnitOfWork{
-			svcTestUnitOfWork: svcTestUnitOfWork{records: records},
+		UOW: &customAttributeTestUnitOfWork{
+			svcTestUnitOfWork: &svcTestUnitOfWork{records: records},
 			definitions:       definitions,
 		},
 	}

@@ -18,7 +18,7 @@ import (
 // C08：删除路径的平台管理员目标保护 + 自删守卫
 // ---------------------------------------------------------------------------
 
-func deleteGuardsService(uow testUnitOfWork) *Service {
+func deleteGuardsService(uow *testUnitOfWork) *Service {
 	return &Service{
 		Clock: fakeClock{fixedTime: time.Date(2026, 5, 15, 10, 0, 0, 0, time.UTC)},
 		UOW:   uow,
@@ -32,7 +32,7 @@ func TestDeleteUser_SelfDeleteRejected(t *testing.T) {
 			return user, nil
 		},
 	}
-	uow := testUnitOfWork{users: userRepo, platformAdmins: platformAdminNotFound()}
+	uow := &testUnitOfWork{users: userRepo, platformAdmins: platformAdminNotFound()}
 
 	err := deleteGuardsService(uow).DeleteUser(context.Background(), DeleteUserCommand{
 		OrganizationID: testOrganizationID,
@@ -48,7 +48,7 @@ func TestDeleteUser_PlatformAdminTargetRejectedForNonPlatformActor(t *testing.T)
 			return newTestUser(), nil
 		},
 	}
-	uow := testUnitOfWork{
+	uow := &testUnitOfWork{
 		users: userRepo,
 		platformAdmins: stubPlatformAdminRepo{admin: &platformadmins.PlatformAdmin{
 			ID: "pa-1", UserID: testUserID, IsActive: true,
@@ -70,7 +70,7 @@ func TestDeleteUser_BootstrapPlatformAdminRejectedEvenForPlatformActor(t *testin
 			return newTestUser(), nil
 		},
 	}
-	uow := testUnitOfWork{
+	uow := &testUnitOfWork{
 		users: userRepo,
 		platformAdmins: stubPlatformAdminRepo{admin: &platformadmins.PlatformAdmin{
 			ID: "pa-1", UserID: testUserID, IsActive: true,
@@ -116,7 +116,7 @@ func TestGetUser_BackfillsWebauthnAndConsentCounts(t *testing.T) {
 			return []*webauthndomain.Credential{{}, {}, {}}, nil
 		},
 	}
-	uow := testUnitOfWork{users: userRepo, organizations: orgRepo, webauthn: webauthn}
+	uow := &testUnitOfWork{users: userRepo, organizations: orgRepo, webauthn: webauthn}
 
 	detail, err := deleteGuardsService(uow).GetUser(context.Background(), testUserID, testOrganizationID)
 	require.NoError(t, err)

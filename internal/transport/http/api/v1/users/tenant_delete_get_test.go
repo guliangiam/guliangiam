@@ -3,6 +3,7 @@ package users
 import (
 	"bytes"
 	"context"
+	audituow "github.com/guliangiam/guliangiam/internal/app/uow/mock"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -149,7 +150,7 @@ func (r *delGetTokens) RevokeByQuery(context.Context, tokendomain.RevokeQuery, t
 }
 
 type delGetUnitOfWork struct {
-	appuow.UnitOfWork
+	audituow.AuditUOW
 	users    *delGetUserRepo
 	webauthn *delGetWebAuthn
 	sessions *delGetSessions
@@ -168,8 +169,10 @@ func (u *delGetUnitOfWork) WebAuthnCredentials() webauthndomain.Repository { ret
 func (u *delGetUnitOfWork) Sessions() sessiondomain.Repository             { return u.sessions }
 func (u *delGetUnitOfWork) Transactions() transactiondomain.Repository     { return u.txns }
 func (u *delGetUnitOfWork) Tokens() tokendomain.Repository                 { return u.tokens }
-func (u *delGetUnitOfWork) Records() recordsdomain.Repository              { return u.records }
-func (u *delGetUnitOfWork) Outbox() domainoutbox.Repository                { return u.outbox }
+func (u *delGetUnitOfWork) Records() recordsdomain.Repository {
+	return u.RecordsOrNoop(u.records)
+}
+func (u *delGetUnitOfWork) Outbox() domainoutbox.Repository { return u.OutboxOrNoop(u.outbox) }
 
 type delGetHarness struct {
 	repo     *delGetUserRepo

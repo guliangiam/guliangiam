@@ -85,8 +85,8 @@ func newSelfProfileHarness(user *userdomain.User, getErr error) *selfProfileHarn
 	}
 	h.svc = Service{
 		Clock: svcFakeClock{fixedTime: time.Date(2026, 11, 9, 10, 0, 0, 0, time.UTC)},
-		UOW: customAttributeTestUnitOfWork{
-			svcTestUnitOfWork: svcTestUnitOfWork{users: userRepo, records: h.records},
+		UOW: &customAttributeTestUnitOfWork{
+			svcTestUnitOfWork: &svcTestUnitOfWork{users: userRepo, records: h.records},
 			outbox:            h.outbox,
 		},
 	}

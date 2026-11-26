@@ -100,13 +100,13 @@ func (r *waMockRepo) DeleteExpiredChallenges(context.Context, time.Time) (int64,
 
 // waTestUoW overrides the WebAuthn repository while reusing the users test UoW.
 type waTestUoW struct {
-	svcTestUnitOfWork
+	*svcTestUnitOfWork
 	webauthn webauthndomain.Repository
 }
 
 func (u waTestUoW) WebAuthnCredentials() webauthndomain.Repository { return u.webauthn }
 
-func (u waTestUoW) WithinTransaction(ctx context.Context, fn func(ctx context.Context, tx appuow.UnitOfWork) error) error {
+func (u *waTestUoW) WithinTransaction(ctx context.Context, fn func(ctx context.Context, tx appuow.UnitOfWork) error) error {
 	return fn(ctx, u)
 }
 
@@ -126,8 +126,8 @@ func newAdminWebAuthnService(t *testing.T, repo *waMockRepo, org repoOrgFixture,
 		},
 	}
 	organizations := &svcMockOrgRepo{getByIDFn: org.getByID}
-	uow := waTestUoW{
-		svcTestUnitOfWork: svcTestUnitOfWork{users: usersRepo, organizations: organizations},
+	uow := &waTestUoW{
+		svcTestUnitOfWork: &svcTestUnitOfWork{users: usersRepo, organizations: organizations},
 		webauthn:          repo,
 	}
 	return &Service{
