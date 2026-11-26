@@ -738,6 +738,10 @@ def infer_response_schema(op, is_create):
         # object and a `List*` default as offset paginated with a total, and the
         # transcript has neither a page index nor a total (42.3.13 条 1).
         "GetEntryTranscript": "EntryTranscriptPage",
+        # Export endpoints serve the full unmasked PEM material under a
+        # dedicated permission point (certs:export / keys:export).
+        "ExportCert": "CertExportResponse",
+        "ExportKey": "KeyExportResponse",
     }
     if op["operationId"] in auth_responses:
         return auth_responses[op["operationId"]]
@@ -3133,7 +3137,16 @@ def generate_component_schemas():
         type:
           type: string
         provider:
-          type: string""",
+          type: string
+        generate:
+          type: boolean
+          description: Server-side key pair + self-signed X.509 generation from cryptoAlgorithm/bitSize/expireInYears; not supported for type SSL.
+        cryptoAlgorithm:
+          type: string
+        bitSize:
+          type: integer
+        expireInYears:
+          type: integer""",
         "PatchCertRequest": """      type: object
       properties:
         domain:
@@ -3147,6 +3160,30 @@ def generate_component_schemas():
         type:
           type: string
         algorithm:
+          type: string
+        generate:
+          type: boolean
+          description: Server-side asymmetric key pair generation; publicKey must be supplied when generate is false.
+        bitSize:
+          type: integer
+        privateKey:
+          type: string
+          writeOnly: true""",
+        "CertExportResponse": """      type: object
+      properties:
+        name:
+          type: string
+        certificate:
+          type: string
+        privateKey:
+          type: string""",
+        "KeyExportResponse": """      type: object
+      properties:
+        name:
+          type: string
+        publicKey:
+          type: string
+        privateKey:
           type: string""",
         "PatchKeyRequest": """      type: object
       properties:

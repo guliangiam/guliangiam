@@ -435,14 +435,14 @@ func adminPermissionSet() *UserPermissionSet {
 		"role:read", "role:write", "role:delete",
 		"permission:read", "permission:write", "permission:delete",
 		"provider:read", "provider:write", "provider:delete",
-		"cert:read", "cert:write", "cert:delete",
+		"cert:read", "cert:write", "cert:delete", "cert:export",
 		"webhook:read", "webhook:write", "webhook:delete",
 		"record:read", "record:write",
 		"session:read", "session:write",
 		"token:read", "token:write", "token:delete",
 		"enforcer:read", "enforcer:write", "enforcer:delete",
 		"policy:read", "policy:write", "policy:delete",
-		"key:read", "key:write", "key:delete",
+		"key:read", "key:write", "key:delete", "key:export",
 		// resourceSyncers maps to the "syncer" prefix. "sync:*" is kept as a
 		// compatibility alias until the SyncersPage guard migrates (F3.2b).
 		"syncer:read", "syncer:write", "syncer:delete",

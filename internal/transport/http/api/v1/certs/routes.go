@@ -32,6 +32,14 @@ func Routes() []route.Definition {
 			Surface:     route.SurfaceManagement,
 		},
 		{
+			Method:      "GET",
+			Pattern:     "/api/v1/certs/{id}/export",
+			OperationID: "ExportCert",
+			Summary:     "Export full PEM material (certificate + private key) of a certificate",
+			Permission:  "certs:export",
+			Surface:     route.SurfaceManagement,
+		},
+		{
 			Method:      "PATCH",
 			Pattern:     "/api/v1/certs/{id}",
 			OperationID: "PatchCert",

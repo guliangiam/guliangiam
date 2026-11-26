@@ -21,6 +21,10 @@ type CreateKeyCommand struct {
 	Algorithm      string
 	ExpiresAt      *time.Time
 	IsEnabled      bool
+	// Generate asks the server to create the key pair from Algorithm/BitSize
+	// instead of storing caller-supplied PEM material.
+	Generate bool
+	BitSize  int
 }
 
 type PatchKeyCommand struct {

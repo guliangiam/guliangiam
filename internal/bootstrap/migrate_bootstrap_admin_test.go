@@ -110,8 +110,8 @@ func TestV1BaselineCarriesLifecycleRegistryAndTrustSchema(t *testing.T) {
 
 func TestMigrationsDeclareContiguousStructureChainAndSingleDataBaseline(t *testing.T) {
 	migrations := Migrations()
-	if len(migrations) != 23 {
-		t.Fatalf("chain must declare structure V1..V21 + data V1/V2, got %d", len(migrations))
+	if len(migrations) != 24 {
+		t.Fatalf("chain must declare structure V1..V22 + data V1/V2, got %d", len(migrations))
 	}
 	want := []struct {
 		kind    db.MigrationKind
@@ -138,6 +138,7 @@ func TestMigrationsDeclareContiguousStructureChainAndSingleDataBaseline(t *testi
 		{db.KindStructure, 19},
 		{db.KindStructure, 20},
 		{db.KindStructure, 21},
+		{db.KindStructure, 22},
 		{db.KindData, 1},
 		{db.KindData, 2},
 	}
@@ -160,6 +161,8 @@ func TestMigrationsDeclareContiguousStructureChainAndSingleDataBaseline(t *testi
 	// V20 扩展四个 pay 渠道 CHECK 闭集（square/checkout），打通渠道配置→激活→扣款链。
 	// V21 新增个人通知中心（user_notifications/replies/preferences/channel_bindings）
 	// 与 notifications(user_notification_id/channel/provider_kind)、验证码应用/提供商绑定列。
+	// V22 将 certs.certificate/authority_public_key/authority_root_public_key 拓宽为
+	// TEXT，真实 PEM 不再被 VARCHAR(255) 物理截断（证书导出/上传链前置）。
 	var structureVersions []int64
 	for _, migration := range migrations {
 		if migration.Kind == db.KindStructure {

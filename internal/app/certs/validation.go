@@ -4,6 +4,7 @@ import (
 	"slices"
 	"strings"
 
+	platformcrypto "github.com/guliangiam/guliangiam/internal/platform/crypto"
 	apperrors "github.com/guliangiam/guliangiam/internal/platform/errors"
 )
 
@@ -36,6 +37,12 @@ func validateCreateCertCommand(command CreateCertCommand) error {
 	if command.CryptoAlgorithm != "" && !slices.Contains(validCryptoAlgorithms, command.CryptoAlgorithm) {
 		return apperrors.NewWithMeta(apperrors.CodeUnprocessableEntity, "invalid cryptoAlgorithm", map[string]any{"field": "cryptoAlgorithm", "value": command.CryptoAlgorithm, "allowed": append([]string{}, validCryptoAlgorithms...)})
 	}
+	if command.Generate && command.Type == certTypeSSL {
+		return apperrors.NewInvalidArgument("certificates of type SSL are issued via ACME or upload; server-side generation is not supported")
+	}
+	if err := validateMaterialFields(command.BitSize, command.ExpireInYears, command.Certificate, command.PrivateKey, command.Generate); err != nil {
+		return err
+	}
 	return nil
 }
 
@@ -51,6 +58,55 @@ func validatePatchCertCommand(command PatchCertCommand) error {
 	}
 	if command.CryptoAlgorithm != nil && !slices.Contains(validCryptoAlgorithms, *command.CryptoAlgorithm) {
 		return apperrors.NewWithMeta(apperrors.CodeUnprocessableEntity, "invalid cryptoAlgorithm", map[string]any{"field": "cryptoAlgorithm", "value": *command.CryptoAlgorithm, "allowed": append([]string{}, validCryptoAlgorithms...)})
+	}
+	bitSize, expireInYears, certificate, privateKey := 0, 0, "", ""
+	if command.BitSize != nil {
+		bitSize = *command.BitSize
+	}
+	if command.ExpireInYears != nil {
+		expireInYears = *command.ExpireInYears
+	}
+	if command.Certificate != nil {
+		certificate = *command.Certificate
+	}
+	if command.PrivateKey != nil {
+		privateKey = *command.PrivateKey
+	}
+	if err := validateMaterialFields(bitSize, expireInYears, certificate, privateKey, false); err != nil {
+		return err
+	}
+	return nil
+}
+
+// validateMaterialFields enforces the numeric parameter ranges and, for
+// caller-supplied material, that certificate/privateKey parse as standard PEM
+// and belong to the same key pair. Zero values for bitSize/expireInYears mean
+// "unset" (defaults apply downstream). Skipped for generated material, which
+// is produced by the trusted generator rather than parsed back for trust.
+func validateMaterialFields(bitSize, expireInYears int, certificate, privateKey string, generate bool) error {
+	if bitSize != 0 && !slices.Contains(platformcrypto.ValidRSABitSizes, bitSize) {
+		return apperrors.NewWithMeta(apperrors.CodeUnprocessableEntity, "invalid bitSize, must be 2048, 3072 or 4096", map[string]any{"field": "bitSize", "value": bitSize, "allowed": append([]int(nil), platformcrypto.ValidRSABitSizes...)})
+	}
+	if expireInYears != 0 && (expireInYears < 1 || expireInYears > 30) {
+		return apperrors.NewWithMeta(apperrors.CodeUnprocessableEntity, "invalid expireInYears, must be between 1 and 30", map[string]any{"field": "expireInYears", "value": expireInYears, "min": 1, "max": 30})
+	}
+	if generate {
+		return nil
+	}
+	if strings.TrimSpace(certificate) != "" {
+		if _, err := platformcrypto.ParseCertificatePEMBundle(certificate); err != nil {
+			return err
+		}
+	}
+	if strings.TrimSpace(privateKey) != "" {
+		if _, err := platformcrypto.ParsePrivateKeyPEM(privateKey); err != nil {
+			return err
+		}
+	}
+	if strings.TrimSpace(certificate) != "" && strings.TrimSpace(privateKey) != "" {
+		if err := platformcrypto.AssertPrivateKeyMatchesCertificate(privateKey, certificate); err != nil {
+			return err
+		}
 	}
 	return nil
 }

@@ -57,3 +57,12 @@ func (h Handler) UpdateDomainExpire(ctx context.Context, organizationID, id, dom
 func (h Handler) CheckDomainExpiration(ctx context.Context, organizationID, id string) (*appcerts.CheckDomainExpirationResult, error) {
 	return h.Service.CheckDomainExpiration(ctx, organizationID, id)
 }
+
+// Export returns the full stored PEM material for copy/download flows.
+func (h Handler) Export(ctx context.Context, organizationID, id string) (*CertExportResponse, error) {
+	export, err := h.Service.ExportCert(ctx, organizationID, id)
+	if err != nil {
+		return nil, err
+	}
+	return &CertExportResponse{Name: export.Name, Certificate: export.Certificate, PrivateKey: export.PrivateKey}, nil
+}

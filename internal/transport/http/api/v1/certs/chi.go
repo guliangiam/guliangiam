@@ -73,6 +73,28 @@ func RegisterChiRoutes(router chi.Router, handler Handler) {
 		route.WriteJSON(w, http.StatusOK, response)
 	})
 
+	// Export returns the full unmasked PEM material (certificate + private
+	// key) for copy/download. Gated on the dedicated certs:export permission
+	// point pinned in bootstrap/chi.go — never on plain certs:read — and
+	// audited via the certs.exported event. no-store keeps secrets out of
+	// browser caches.
+	router.Get("/api/v1/certs/{id}/export", func(w http.ResponseWriter, r *http.Request) {
+		organizationID, err := trustedOrgID(r, r.URL.Query().Get("organizationId"))
+		if err != nil {
+			route.WriteError(w, r, err)
+			return
+		}
+
+		w.Header().Set("Cache-Control", "no-store")
+		response, err := handler.Export(r.Context(), organizationID, chi.URLParam(r, "id"))
+		if err != nil {
+			route.WriteError(w, r, err)
+			return
+		}
+
+		route.WriteJSON(w, http.StatusOK, response)
+	})
+
 	router.Patch("/api/v1/certs/{id}", func(w http.ResponseWriter, r *http.Request) {
 		organizationID, err := trustedOrgID(r, r.URL.Query().Get("organizationId"))
 		if err != nil {

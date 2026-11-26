@@ -4836,6 +4836,28 @@ paths:
                 $ref: '#/components/schemas/OperationStatusResponse'
         '500':
           $ref: '#/components/responses/ErrorResponse'
+  /api/v1/certs/{id}/export:
+    get:
+      tags:
+        - "management: certs"
+      operationId: ExportCert
+      summary: Export full PEM material (certificate + private key) of a certificate
+      x-permission: certs:export
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Export full PEM material (certificate + private key) of a certificate
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CertExportResponse'
+        '500':
+          $ref: '#/components/responses/ErrorResponse'
   /api/v1/certs/{id}/update-domain-expire:
     post:
       tags:
@@ -8065,6 +8087,28 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/OperationStatusResponse'
+        '500':
+          $ref: '#/components/responses/ErrorResponse'
+  /api/v1/keys/{id}/export:
+    get:
+      tags:
+        - "management: keys"
+      operationId: ExportKey
+      summary: Export full key material (public + private key)
+      x-permission: keys:export
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Export full key material (public + private key)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KeyExportResponse'
         '500':
           $ref: '#/components/responses/ErrorResponse'
   /api/v1/ldap-sync-configs:
@@ -18668,6 +18712,15 @@ components:
       properties:
         logoutRequest:
           type: string
+    CertExportResponse:
+      type: object
+      properties:
+        name:
+          type: string
+        certificate:
+          type: string
+        privateKey:
+          type: string
     ClientAuthenticateRequest:
       type: object
       required:
@@ -18798,6 +18851,15 @@ components:
           type: string
         provider:
           type: string
+        generate:
+          type: boolean
+          description: Server-side key pair + self-signed X.509 generation from cryptoAlgorithm/bitSize/expireInYears; not supported for type SSL.
+        cryptoAlgorithm:
+          type: string
+        bitSize:
+          type: integer
+        expireInYears:
+          type: integer
     CreateCouponRequest:
       type: object
       properties:
@@ -18914,6 +18976,14 @@ components:
           type: string
         algorithm:
           type: string
+        generate:
+          type: boolean
+          description: Server-side asymmetric key pair generation; publicKey must be supplied when generate is false.
+        bitSize:
+          type: integer
+        privateKey:
+          type: string
+          writeOnly: true
     CreateLdapRequest:
       type: object
       required:
@@ -19550,6 +19620,15 @@ components:
       type: object
       properties:
         spnegoToken:
+          type: string
+    KeyExportResponse:
+      type: object
+      properties:
+        name:
+          type: string
+        publicKey:
+          type: string
+        privateKey:
           type: string
     LdapLoginRequest:
       type: object

@@ -35,6 +35,10 @@ type CreateCertRequest struct {
 	AccessKey              string   `json:"accessKey,omitempty"`
 	AccessSecret           string   `json:"accessSecret,omitempty"`
 	Domain                 []string `json:"domain,omitempty"`
+	// Generate triggers server-side key pair + self-signed X.509 creation
+	// from scope/type/cryptoAlgorithm/bitSize/expireInYears; supplied
+	// certificate/privateKey material is ignored when set.
+	Generate bool `json:"generate,omitempty"`
 }
 
 type PatchCertRequest struct {
@@ -79,6 +83,7 @@ func (r CreateCertRequest) toCommand() appcerts.CreateCertCommand {
 		AccessKey:              r.AccessKey,
 		AccessSecret:           r.AccessSecret,
 		Domain:                 r.Domain,
+		Generate:               r.Generate,
 	}
 }
 

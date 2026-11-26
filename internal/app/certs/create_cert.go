@@ -27,6 +27,10 @@ type CreateCertCommand struct {
 	AccessKey              string
 	AccessSecret           string
 	Domain                 []string
+	// Generate asks the server to create the key pair and a self-signed
+	// X.509 certificate from the declared parameters instead of storing
+	// caller-supplied PEM material.
+	Generate bool
 }
 
 func (s Service) NewCert(command CreateCertCommand) (*domain.Cert, error) {
@@ -72,6 +76,12 @@ func (s Service) CreateCert(ctx context.Context, command CreateCertCommand) erro
 	cert, err := s.NewCert(command)
 	if err != nil {
 		return err
+	}
+
+	if command.Generate {
+		if err := s.generateCertMaterial(cert); err != nil {
+			return err
+		}
 	}
 
 	return s.UOW.WithinTransaction(ctx, func(ctx context.Context, tx appuow.UnitOfWork) error {

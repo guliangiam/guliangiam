@@ -67,6 +67,25 @@ func RegisterChiRoutes(router chi.Router, handler Handler) {
 		route.WriteJSON(w, http.StatusOK, response)
 	})
 
+	// Export returns the full unmasked key material (public + private key)
+	// for copy/download. Gated on the dedicated keys:export permission point
+	// pinned in bootstrap/chi.go — never on plain keys:read — and audited via
+	// the key.exported event. no-store keeps secrets out of browser caches.
+	router.Get("/api/v1/keys/{id}/export", func(w http.ResponseWriter, r *http.Request) {
+		organizationID, err := trustedOrgID(r, r.URL.Query().Get("organizationId"))
+		if err != nil {
+			route.WriteError(w, r, err)
+			return
+		}
+		w.Header().Set("Cache-Control", "no-store")
+		response, err := handler.Export(r.Context(), organizationID, chi.URLParam(r, "id"))
+		if err != nil {
+			route.WriteError(w, r, err)
+			return
+		}
+		route.WriteJSON(w, http.StatusOK, response)
+	})
+
 	router.Patch("/api/v1/keys/{id}", func(w http.ResponseWriter, r *http.Request) {
 		organizationID, err := trustedOrgID(r, r.URL.Query().Get("organizationId"))
 		if err != nil {

@@ -82,6 +82,9 @@ var schemaDDLV20 string
 //go:embed schema_sql/V21__notifications_verifications.sql
 var schemaDDLV21 string
 
+//go:embed schema_sql/V22__certs.sql
+var schemaDDLV22 string
+
 //go:embed seed_sql/V1__guliangiam_seed_init.sql
 var seedDML string
 
@@ -161,6 +164,7 @@ var migrations = []db.Migration{
 	{Kind: db.KindStructure, Version: 19, Name: "user_profiles", SQL: schemaDDLV19},
 	{Kind: db.KindStructure, Version: 20, Name: "ck_pay_attempts_channel_ck_pay_channel_configs_cha", SQL: schemaDDLV20},
 	{Kind: db.KindStructure, Version: 21, Name: "notifications_verifications", SQL: schemaDDLV21},
+	{Kind: db.KindStructure, Version: 22, Name: "certs", SQL: schemaDDLV22},
 	{Kind: db.KindData, Version: 1, Name: "guliangiam_seed_init", SQL: seedDML},
 	{Kind: db.KindData, Version: 2, Name: "admin_profile_enrich", SQL: dataEnrichV2},
 }

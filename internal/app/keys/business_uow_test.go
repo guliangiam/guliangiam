@@ -360,6 +360,7 @@ func TestService_CreateKey_CustomAlgorithm(t *testing.T) {
 		Name:           "test-key",
 		KeyType:        "EC",
 		Algorithm:      "ES256",
+		Generate:       true,
 	})
 	require.NoError(t, err)
 }

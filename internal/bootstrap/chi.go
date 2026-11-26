@@ -295,6 +295,10 @@ func NewChiRouter(runtime *Runtime) chi.Router {
 		// DEF-02：erase-review 嵌套路径运行期首段推导为 privacy，与声明的
 		// privacy:erase 不一致；显式钉选后 Casbin 按专属权限点裁决（最小权限）。
 		auth.PermissionConfig{Method: "POST", Pattern: "/api/v1/privacy/dsar/{id}/erase-review", Permission: "privacy:erase"},
+		// G8：导出端点返回未脱敏 PEM 材料，必须钉选到独立 export 权限点，
+		// 不能被普通 read 顺带覆盖（与 set-password→users:password:reset 同构）。
+		auth.PermissionConfig{Method: "GET", Pattern: "/api/v1/certs/{id}/export", Permission: "certs:export"},
+		auth.PermissionConfig{Method: "GET", Pattern: "/api/v1/keys/{id}/export", Permission: "keys:export"},
 	))
 	// Phase C-Step 2: ScopeAuthorizerMiddleware — 跨租户作用域授权。
 	// 必须在 Casbin 之后（资源级权限先放行），TenantFilterMiddleware 之前（RLS 前决定是否放行）。

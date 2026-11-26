@@ -44,15 +44,15 @@ columns:
   - { name: bit_size, type: INTEGER, nullable: false, default: "2048" }
   - { name: expire_in_years, type: INTEGER, nullable: false, default: "1" }
   - { name: expire_time, type: TIMESTAMPTZ, nullable: true }
-  - { name: certificate, type: VARCHAR(255), nullable: false, default: "''" }
+  - { name: certificate, type: TEXT, nullable: false, default: "''" }
   - { name: private_key, type: TEXT, nullable: false }
   - { name: provider, type: VARCHAR(255), nullable: false, default: "''" }
   - { name: account, type: VARCHAR(255), nullable: false, default: "''" }
   - { name: access_key, type: VARCHAR(255), nullable: false, default: "''" }
   - { name: access_secret, type: TEXT, nullable: false }
   - { name: domain, type: JSONB, nullable: false, default: "'[]'" }
-  - { name: authority_public_key, type: VARCHAR(255), nullable: false, default: "''" }
-  - { name: authority_root_public_key, type: VARCHAR(255), nullable: false, default: "''" }
+  - { name: authority_public_key, type: TEXT, nullable: false, default: "''" }
+  - { name: authority_root_public_key, type: TEXT, nullable: false, default: "''" }
   - { name: acme_issuer, type: VARCHAR(255), nullable: false, default: "''" }
   - { name: acme_endpoint, type: VARCHAR(255), nullable: false, default: "''" }
   - { name: domain_expire_time, type: TIMESTAMPTZ, nullable: true }
