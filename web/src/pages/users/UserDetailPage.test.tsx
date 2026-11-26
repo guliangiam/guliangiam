@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { App } from "antd";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryRouter, RouterProvider } from "react-router-dom";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createTestQueryClient } from "@/test-utils/render";
 import type { UserDetail } from "@/shared/api/iam/user";
 import type { listUserSessions as ListUserSessions } from "@/shared/api/iam/session";
@@ -288,6 +288,12 @@ beforeEach(() => {
   ]);
   queries.getOrganization.mockResolvedValue({ id: "built-in", settings: { accountItems: [] } });
   queries.getApplicationOptions.mockResolvedValue([]);
+});
+
+afterEach(() => {
+  // 桩化 navigator.clipboard 的用例必须复位，否则后续用例看不到「无剪贴板」这一
+  // jsdom 真实分支。
+  Object.defineProperty(navigator, "clipboard", { configurable: true, value: undefined });
 });
 
 describe("UserDetailPage session query contract", () => {
@@ -841,5 +847,13 @@ describe("UserDetailPage section navigation", () => {
 
     const link = await screen.findByRole("link", { name: "resource:user.tabs.realname" });
     expect(link.getAttribute("aria-current")).toBe("location");
+  });
+});
+
+describe("UserDetailPage test isolation", () => {
+  it("leaves no clipboard stub behind for later tests", () => {
+    // jsdom 不实现 Clipboard API：桩化 navigator.clipboard 的用例若不在 afterEach 里
+    // 复位，后续用例会在「已具备剪贴板」的状态下跑，与真实环境不一致。
+    expect(navigator.clipboard).toBeUndefined();
   });
 });

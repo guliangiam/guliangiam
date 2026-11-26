@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type {
   ServiceAccountCredentials,
   ServiceAccountDeletePrecheck,
@@ -95,6 +95,12 @@ function SecretHarness() {
   });
   return <SecretModal credentials={credentials} onClose={() => setCredentials(null)} />;
 }
+
+afterEach(() => {
+  // 一次性口令用例桩化 navigator.clipboard；不复位会让后续用例跑在 jsdom 真实环境中
+  // 不存在的剪贴板上。
+  Object.defineProperty(navigator, "clipboard", { configurable: true, value: undefined });
+});
 
 describe("service account one-time secret", () => {
   beforeEach(() => {
@@ -239,5 +245,13 @@ describe("AccountDeleteModal", () => {
     expect(screen.getByRole("button", { name: "Delete" })).toBeDisabled();
     await user.click(screen.getByRole("button", { name: "Retry" }));
     expect(mockPrecheckRefetch).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("ServiceAccountSecurity test isolation", () => {
+  it("leaves no clipboard stub behind for later tests", () => {
+    // 一次性口令用例桩化了 navigator.clipboard，未复位会让后续用例跑在与真实
+    // jsdom 环境不符的状态下。
+    expect(navigator.clipboard).toBeUndefined();
   });
 });
