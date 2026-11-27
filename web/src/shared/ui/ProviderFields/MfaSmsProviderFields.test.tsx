@@ -1,5 +1,6 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { Form, Input } from "antd";
+import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 
 import MfaProviderFields from "./MfaProviderFields";
@@ -116,6 +117,53 @@ describe("SmsProviderFields vendor layouts (provider_builder fallback chains)", 
     renderSms("Infobip");
     expect(screen.getByText("baseUrl")).toBeTruthy();
     expect(screen.getByText("senderName")).toBeTruthy();
+  });
+
+  it("does not advertise GET for custom HTTP SMS", async () => {
+    renderSms("Custom HTTP SMS");
+    expect(screen.getByText("method")).toBeTruthy();
+    const selector = (await screen.findAllByRole("combobox"))[0];
+    fireEvent.mouseDown(selector!);
+    await waitFor(() => expect(document.querySelector(".ant-select-item-option")).toBeTruthy());
+    const dropdownText = document.querySelector(".ant-select-dropdown")?.textContent ?? "";
+    expect(dropdownText).toContain("POST");
+    expect(dropdownText).toContain("PUT");
+    expect(dropdownText).not.toContain("GET");
+  });
+
+  it("switches the custom HTTP SMS body example with content type", async () => {
+    function StatefulSmsFields() {
+      const [contentType, setContentType] = useState("application/json");
+      return (
+        <SmsProviderFields
+          value={{ contentType }}
+          onChange={(field, val) => {
+            if (field === "contentType") setContentType(val);
+          }}
+          subType="Custom HTTP SMS"
+        />
+      );
+    }
+    render(
+      <Form initialValues={{ contentType: "application/json" }}>
+        <StatefulSmsFields />
+      </Form>,
+    );
+    expect(
+      screen.getByPlaceholderText('{"to":"{{phone}}","message":"Your code is {{code}}"}'),
+    ).toBeTruthy();
+    const selector = screen
+      .getByText("contentType")
+      .closest(".ant-form-item")
+      ?.querySelector('[role="combobox"]');
+    expect(selector).toBeTruthy();
+    fireEvent.mouseDown(selector!);
+    fireEvent.click(await screen.findByTitle("Form"));
+    expect(await screen.findByPlaceholderText("phone={{phone}}&code={{code}}")).toBeTruthy();
+    expect(screen.getByText(/URL-encoded with/)).toBeTruthy();
+    expect(
+      screen.queryByPlaceholderText('{"to":"{{phone}}","message":"Your code is {{code}}"}'),
+    ).toBeNull();
   });
 
   it("renders no credential inputs for MockSMS", () => {

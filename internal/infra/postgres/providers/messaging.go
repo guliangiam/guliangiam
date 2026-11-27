@@ -75,6 +75,7 @@ func (r Repository) scanMessagingProvider(channel domain.MessagingChannel, row p
 		template, customAPI      string
 		customHeader, customBody string
 		contentType, sender      string
+		method                   string
 	)
 
 	if err := row.Scan(
@@ -82,7 +83,7 @@ func (r Repository) scanMessagingProvider(channel domain.MessagingChannel, row p
 		&host, &port, &admin, &password,
 		&appID, &appSecret, &region,
 		&template, &customAPI, &customHeader,
-		&customBody, &contentType, &sender,
+		&customBody, &contentType, &sender, &method,
 	); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, domain.ErrMessagingProviderUnconfigured
@@ -123,6 +124,7 @@ func (r Repository) scanMessagingProvider(channel domain.MessagingChannel, row p
 			"customBody":   customBody,
 			"contentType":  contentType,
 			"sender":       sender,
+			"method":       method,
 		},
 	}, nil
 }

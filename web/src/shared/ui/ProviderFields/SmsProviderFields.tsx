@@ -225,6 +225,7 @@ export function SmsProviderFields({ value, onChange, subType }: SmsProviderField
   const { t } = useTranslation("common");
   const isHttp = HTTP_TYPES.has(subType ?? "");
   const fields = PROVIDER_FIELDS[subType ?? ""] ?? DEFAULT_FIELDS;
+  const isForm = value.contentType === "application/x-www-form-urlencoded";
 
   return (
     <>
@@ -244,7 +245,6 @@ export function SmsProviderFields({ value, onChange, subType }: SmsProviderField
               options={[
                 { label: "POST", value: "POST" },
                 { label: "PUT", value: "PUT" },
-                { label: "GET", value: "GET" },
               ]}
             />
           </Form.Item>
@@ -268,13 +268,21 @@ export function SmsProviderFields({ value, onChange, subType }: SmsProviderField
           </Form.Item>
           <Form.Item
             label={t("customBody")}
-            extra="Custom request body template (JSON with {{code}}, {{phone}} placeholders)"
+            extra={
+              isForm
+                ? "Custom request body template (URL-encoded with {{code}}, {{phone}} placeholders)"
+                : "Custom request body template (JSON with {{code}}, {{phone}} placeholders)"
+            }
           >
             <Input.TextArea
               value={value.customBody ?? ""}
               onChange={(e) => onChange("customBody", e.target.value)}
               rows={4}
-              placeholder='{"to":"{{phone}}","message":"Your code is {{code}}"}'
+              placeholder={
+                isForm
+                  ? "phone={{phone}}&code={{code}}"
+                  : '{"to":"{{phone}}","message":"Your code is {{code}}"}'
+              }
             />
           </Form.Item>
         </>

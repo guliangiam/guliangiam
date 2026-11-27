@@ -169,7 +169,7 @@ SELECT id, organization_id, kind, enabled,
        COALESCE(host, ''), COALESCE(port, 0), COALESCE(admin, ''), COALESCE(password, ''),
        COALESCE(app_id, ''), COALESCE(app_secret, ''), COALESCE(region, ''),
        COALESCE(template, ''), COALESCE(custom_api, ''), COALESCE(custom_header, ''),
-       COALESCE(custom_body, ''), COALESCE(content_type, ''), COALESCE(sender, '')
+       COALESCE(custom_body, ''), COALESCE(content_type, ''), COALESCE(sender, ''), COALESCE(method, '')
 FROM guliangiam.providers
 WHERE organization_id = $1::uuid
   AND family = 'identity'
@@ -188,7 +188,7 @@ SELECT p.id, p.organization_id, p.kind, p.enabled,
        COALESCE(p.host, ''), COALESCE(p.port, 0), COALESCE(p.admin, ''), COALESCE(p.password, ''),
        COALESCE(p.app_id, ''), COALESCE(p.app_secret, ''), COALESCE(p.region, ''),
        COALESCE(p.template, ''), COALESCE(p.custom_api, ''), COALESCE(p.custom_header, ''),
-       COALESCE(p.custom_body, ''), COALESCE(p.content_type, ''), COALESCE(p.sender, '')
+       COALESCE(p.custom_body, ''), COALESCE(p.content_type, ''), COALESCE(p.sender, ''), COALESCE(p.method, '')
 FROM guliangiam.application_provider_bindings b
 JOIN guliangiam.providers p ON p.id = b.provider_id
 WHERE b.application_id = $1::uuid
