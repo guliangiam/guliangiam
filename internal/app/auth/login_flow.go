@@ -62,7 +62,17 @@ func (s *Service) Login(ctx context.Context, command LoginCommand) (*LoginResult
 	// 认证流程固有职责，不属于业务跨租户特权滥用。映射到 super_admin role
 	// → is_super_admin()=true → 三张表 RLS tenant_isolation 放行。
 	systemCtx := tenantctx.System(ctx)
-	err := s.UOW.WithinTransaction(systemCtx, func(ctx context.Context, tx appuow.UnitOfWork) error {
+	radiusProof, radiusFailure, err := s.preverifyRadiusLogin(ctx, command, s.Clock.Now())
+	if err != nil {
+		if radiusFailure != nil {
+			if recordErr := s.persistMfaChallengeFailure(systemCtx, *radiusFailure); recordErr != nil {
+				slog.WarnContext(systemCtx, "failed to persist MFA challenge failure",
+					"challenge_id", radiusFailure.ChallengeID, "error", recordErr)
+			}
+		}
+		return nil, err
+	}
+	err = s.UOW.WithinTransaction(systemCtx, func(ctx context.Context, tx appuow.UnitOfWork) error {
 		now := s.Clock.Now()
 		failedLoginAt = now
 
@@ -266,7 +276,7 @@ func (s *Service) Login(ctx context.Context, command LoginCommand) (*LoginResult
 				return nil
 			}
 
-			verification, err := verifyLoginMfa(ctx, tx, command, organization, user, challenge, methods, now, s.PushNotifier)
+			verification, err := verifyLoginMfaWithRadiusProof(ctx, tx, command, organization, user, challenge, methods, now, s.PushNotifier, radiusProof)
 			if err != nil {
 				failedMfaChallenge = verification.Failure
 				return err

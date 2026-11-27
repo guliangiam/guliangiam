@@ -21,6 +21,9 @@ const mockGetOwnProfile = vi.fn<(...args: unknown[]) => unknown>();
 const mockUpdateOwnProfile = vi.fn<(...args: unknown[]) => unknown>();
 const mockVerifyOwnIdentification = vi.fn<(...args: unknown[]) => unknown>();
 const mockInitiateOwnMfaSetup = vi.fn<(...args: unknown[]) => unknown>();
+const mockVerifyOwnMfaSetup = vi.fn<(...args: unknown[]) => unknown>();
+const mockEnableOwnMfaSetup = vi.fn<(...args: unknown[]) => unknown>();
+const mockListOwnRadiusMfaProviders = vi.fn<(...args: unknown[]) => unknown>();
 const mockReplaceOwnMfaMethods = vi.fn<(...args: unknown[]) => unknown>();
 const mockUpdateOwnPreferredMfa = vi.fn<(...args: unknown[]) => unknown>();
 const mockGetProviders = vi.fn<typeof GetProviders>();
@@ -68,8 +71,9 @@ vi.mock("@/shared/api/iam/auth-selfprofile", () => ({
 
 vi.mock("@/shared/api/iam/auth-selfservice", () => ({
   initiateOwnMfaSetup: (...args: unknown[]) => mockInitiateOwnMfaSetup(...args),
-  verifyOwnMfaSetup: vi.fn<(...args: unknown[]) => unknown>(),
-  enableOwnMfaSetup: vi.fn<(...args: unknown[]) => unknown>(),
+  verifyOwnMfaSetup: (...args: unknown[]) => mockVerifyOwnMfaSetup(...args),
+  enableOwnMfaSetup: (...args: unknown[]) => mockEnableOwnMfaSetup(...args),
+  listOwnRadiusMfaProviders: (...args: unknown[]) => mockListOwnRadiusMfaProviders(...args),
   replaceOwnMfaMethods: (...args: unknown[]) => mockReplaceOwnMfaMethods(...args),
   updateOwnPreferredMfa: (...args: unknown[]) => mockUpdateOwnPreferredMfa(...args),
   deleteOwnIdentity: (...args: unknown[]) => mockDeleteOwnIdentity(...args),
@@ -212,6 +216,7 @@ describe("useAccountPage", () => {
     vi.clearAllMocks();
     localStorage.removeItem("idv:pending:user-1");
     mockGetProviders.mockResolvedValue([]);
+    mockListOwnRadiusMfaProviders.mockResolvedValue([]);
     mockGetSessions.mockResolvedValue([]);
     mockGetIDVVerification.mockResolvedValue(undefined);
     mockGetOrganizationSettings.mockResolvedValue({ accountItems: [] });
@@ -581,10 +586,27 @@ describe("useAccountPage", () => {
   });
 
   describe("MFA setup mutation", () => {
-    it("calls initiateOwnMfaSetup with mfaType (session-bound)", async () => {
+    it("loads RADIUS options from the session-bound endpoint", async () => {
       mockGetAuthAccountContext.mockResolvedValue(mockAccount);
       mockGetOwnProfile.mockResolvedValue(mockUserDetail);
-      mockInitiateOwnMfaSetup.mockResolvedValue({ secret: "abc", url: "otpauth://..." });
+      mockListOwnRadiusMfaProviders.mockResolvedValue([
+        { id: "radius-1", displayName: "Primary RADIUS" },
+      ]);
+
+      const { result } = renderHook(() => useAccountPage(), { wrapper: createWrapper() });
+
+      await waitFor(() => {
+        expect(result.current.radiusProviderOptions).toEqual([
+          { id: "radius-1", displayName: "Primary RADIUS" },
+        ]);
+      });
+      expect(mockListOwnRadiusMfaProviders).toHaveBeenCalledWith();
+    });
+
+    it("calls initiateOwnMfaSetup with the selected provider (session-bound)", async () => {
+      mockGetAuthAccountContext.mockResolvedValue(mockAccount);
+      mockGetOwnProfile.mockResolvedValue(mockUserDetail);
+      mockInitiateOwnMfaSetup.mockResolvedValue({ secret: "radius-1", recoveryCodes: ["r"] });
 
       const { result } = renderHook(() => useAccountPage(), { wrapper: createWrapper() });
 
@@ -593,11 +615,60 @@ describe("useAccountPage", () => {
       });
 
       await act(async () => {
-        result.current.mfaSetupMutation.mutate("totp");
+        result.current.mfaSetupMutation.mutate({ mfaType: "radius", providerId: "radius-1" });
       });
 
       await waitFor(() => {
-        expect(mockInitiateOwnMfaSetup).toHaveBeenCalledWith({ mfaType: "totp" });
+        expect(mockInitiateOwnMfaSetup).toHaveBeenCalledWith({
+          mfaType: "radius",
+          providerId: "radius-1",
+        });
+      });
+    });
+
+    it("forwards the RADIUS username and initiated provider through verify and enable", async () => {
+      mockGetAuthAccountContext.mockResolvedValue(mockAccount);
+      mockGetOwnProfile.mockResolvedValue(mockUserDetail);
+      mockVerifyOwnMfaSetup.mockResolvedValue(undefined);
+      mockEnableOwnMfaSetup.mockResolvedValue(undefined);
+
+      const { result } = renderHook(() => useAccountPage(), { wrapper: createWrapper() });
+      await waitFor(() => expect(result.current.userId).toBe("user-1"));
+
+      await act(async () => {
+        result.current.mfaVerifyMutation.mutate({
+          mfaType: "radius",
+          secret: "radius-1",
+          dest: "radius-user",
+          passcode: "123456",
+        });
+      });
+      await waitFor(() => {
+        expect(mockVerifyOwnMfaSetup).toHaveBeenCalledWith({
+          mfaType: "radius",
+          secret: "radius-1",
+          dest: "radius-user",
+          passcode: "123456",
+        });
+      });
+
+      await act(async () => {
+        result.current.mfaEnableMutation.mutate({
+          mfaType: "radius",
+          secret: "radius-1",
+          dest: "radius-user",
+          passcode: "123456",
+          recoveryCodes: ["r"],
+        });
+      });
+      await waitFor(() => {
+        expect(mockEnableOwnMfaSetup).toHaveBeenCalledWith({
+          mfaType: "radius",
+          secret: "radius-1",
+          dest: "radius-user",
+          passcode: "123456",
+          recoveryCodes: ["r"],
+        });
       });
     });
   });

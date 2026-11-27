@@ -2,16 +2,12 @@ package auth
 
 import (
 	"context"
-	"net"
-	"strconv"
 	"strings"
 	"time"
 
+	"github.com/guliangiam/guliangiam/internal/app/mfa"
 	appuow "github.com/guliangiam/guliangiam/internal/app/uow"
 	apperrors "github.com/guliangiam/guliangiam/internal/platform/errors"
-	"github.com/guliangiam/guliangiam/internal/platform/radiusauth"
-	"layeh.com/radius"
-	"layeh.com/radius/rfc2865"
 )
 
 const sessionTTL = 30 * 24 * time.Hour
@@ -28,17 +24,10 @@ const (
 	mfaTypeRadius          = "radius"
 	mfaTypePush            = "push"
 	mfaTypeRecovery        = "recovery"
-	defaultRadiusPort      = 1812
-	radiusRequestTimeout   = 10 * time.Second
 	tokenPrefixMaxLength   = 18
 )
 
-type radiusProviderConfig struct {
-	host                        string
-	port                        int
-	sharedSecret                string
-	requireMessageAuthenticator bool
-}
+type radiusProviderConfig = mfa.RadiusProviderConfig
 
 type pushProviderConfig struct {
 	providerType  string
@@ -53,84 +42,14 @@ type pushProviderConfig struct {
 	regionID      string
 }
 
-var resolveRadiusProvider = func(ctx context.Context, tx appuow.UnitOfWork, providerID string) (radiusProviderConfig, error) {
+var resolveRadiusProvider = func(ctx context.Context, tx appuow.UnitOfWork, providerID, organizationID string) (radiusProviderConfig, error) {
 	if tx == nil {
 		return radiusProviderConfig{}, apperrors.NewUnauthorized("radius mfa provider is not configured for the user")
 	}
-
-	provider, err := tx.Providers().GetByID(ctx, strings.TrimSpace(providerID))
-	if err != nil {
-		return radiusProviderConfig{}, err
-	}
-	config, err := tx.Providers().GetConfig(ctx, provider.ID)
-	if err != nil {
-		return radiusProviderConfig{}, err
-	}
-
-	host := firstNonEmpty(
-		stringConfigValue(config.Config, "host"),
-		hostFromProviderURL(provider.ProviderURL),
-	)
-	if host == "" {
-		return radiusProviderConfig{}, apperrors.NewUnauthorized("radius mfa provider host is not configured")
-	}
-
-	secret := firstNonEmpty(
-		strings.TrimSpace(provider.ClientSecret),
-		stringConfigValue(config.Config, "sharedSecret"),
-	)
-	if secret == "" {
-		return radiusProviderConfig{}, apperrors.NewUnauthorized("radius mfa provider shared secret is not configured")
-	}
-
-	port := intConfigValue(config.Config, "port")
-	if port <= 0 {
-		port = portFromProviderURL(provider.ProviderURL)
-	}
-	if port <= 0 {
-		port = defaultRadiusPort
-	}
-
-	return radiusProviderConfig{
-		host:                        host,
-		port:                        port,
-		sharedSecret:                secret,
-		requireMessageAuthenticator: provider.RequireMessageAuthenticator,
-	}, nil
+	return mfa.ResolveRadiusProvider(ctx, tx.Providers(), providerID, organizationID)
 }
 
-var verifyRadiusCredentials = func(ctx context.Context, config radiusProviderConfig, username string, password string) error {
-	packet := radius.New(radius.CodeAccessRequest, []byte(config.sharedSecret))
-	if err := rfc2865.UserName_SetString(packet, strings.TrimSpace(username)); err != nil {
-		return apperrors.NewInternal("set radius username")
-	}
-	if err := rfc2865.UserPassword_SetString(packet, strings.TrimSpace(password)); err != nil {
-		return apperrors.NewInternal("set radius password")
-	}
-	if config.requireMessageAuthenticator {
-		if err := radiusauth.Sign(packet); err != nil {
-			return apperrors.NewInternal("sign radius request")
-		}
-	}
-
-	requestCtx, cancel := context.WithTimeout(ctx, radiusRequestTimeout)
-	defer cancel()
-
-	response, err := radius.Exchange(requestCtx, packet, net.JoinHostPort(config.host, strconv.Itoa(config.port)))
-	if err != nil {
-		return apperrors.NewInternal("radius authentication failed")
-	}
-	if config.requireMessageAuthenticator {
-		if err := radiusauth.VerifyResponse(response, packet); err != nil {
-			return apperrors.NewUnauthorized("radius response failed Message-Authenticator verification")
-		}
-	}
-	if response.Code != radius.CodeAccessAccept {
-		return apperrors.NewUnauthorized("radius authentication rejected")
-	}
-
-	return nil
-}
+var verifyRadiusCredentials = mfa.VerifyRadiusCredentials
 
 var resolvePushProvider = func(ctx context.Context, tx appuow.UnitOfWork, providerID string) (pushProviderConfig, error) {
 	if tx == nil {

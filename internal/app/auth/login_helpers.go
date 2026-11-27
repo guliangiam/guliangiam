@@ -2,9 +2,6 @@ package auth
 
 import (
 	"fmt"
-	"net"
-	"net/url"
-	"strconv"
 	"strings"
 
 	"github.com/guliangiam/guliangiam/cred"
@@ -36,82 +33,6 @@ func stringConfigValue(config map[string]any, key string) string {
 	default:
 		return strings.TrimSpace(fmt.Sprint(typed))
 	}
-}
-
-func intConfigValue(config map[string]any, key string) int {
-	if config == nil {
-		return 0
-	}
-	value, ok := config[key]
-	if !ok {
-		return 0
-	}
-	switch typed := value.(type) {
-	case int:
-		return typed
-	case int32:
-		return int(typed)
-	case int64:
-		return int(typed)
-	case float64:
-		return int(typed)
-	case string:
-		parsed, err := strconv.Atoi(strings.TrimSpace(typed))
-		if err != nil {
-			return 0
-		}
-		return parsed
-	default:
-		return 0
-	}
-}
-
-func hostFromProviderURL(raw string) string {
-	trimmed := strings.TrimSpace(raw)
-	if trimmed == "" {
-		return ""
-	}
-	if !strings.Contains(trimmed, "://") {
-		if host, _, err := net.SplitHostPort(trimmed); err == nil {
-			return host
-		}
-		return trimmed
-	}
-	parsed, err := url.Parse(trimmed)
-	if err != nil {
-		return ""
-	}
-	return parsed.Hostname()
-}
-
-func portFromProviderURL(raw string) int {
-	trimmed := strings.TrimSpace(raw)
-	if trimmed == "" {
-		return 0
-	}
-	if !strings.Contains(trimmed, "://") {
-		_, port, err := net.SplitHostPort(trimmed)
-		if err != nil {
-			return 0
-		}
-		parsed, err := strconv.Atoi(port)
-		if err != nil {
-			return 0
-		}
-		return parsed
-	}
-	parsed, err := url.Parse(trimmed)
-	if err != nil {
-		return 0
-	}
-	if parsed.Port() == "" {
-		return 0
-	}
-	port, err := strconv.Atoi(parsed.Port())
-	if err != nil {
-		return 0
-	}
-	return port
 }
 
 // verifyPassword is the single local-password gate. A credential row only

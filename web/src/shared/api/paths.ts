@@ -64,6 +64,7 @@ export const AUTH_WEBAUTHN_AUTHENTICATION_FINISH = "/api/v1/auth/webauthn/authen
 export const AUTH_WEBAUTHN_CREDENTIALS = "/api/v1/auth/webauthn/credentials";
 export const AUTH_WEBAUTHN_CREDENTIAL_BY_ID = (id: string) =>
   `/api/v1/auth/webauthn/credentials/${encodeURIComponent(id)}`;
+export const AUTH_MFA_RADIUS_PROVIDERS = "/api/v1/auth/mfa-setup/radius-providers";
 export const AUTH_MFA_SETUP_INITIATE = "/api/v1/auth/mfa-setup/initiate";
 export const AUTH_MFA_SETUP_VERIFY = "/api/v1/auth/mfa-setup/verify";
 export const AUTH_MFA_SETUP_ENABLE = "/api/v1/auth/mfa-setup/enable";

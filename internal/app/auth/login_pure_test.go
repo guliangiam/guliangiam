@@ -48,60 +48,6 @@ func TestStringConfigValue(t *testing.T) {
 	}
 }
 
-func TestIntConfigValue(t *testing.T) {
-	if v := intConfigValue(nil, "key"); v != 0 {
-		t.Errorf("expected 0 for nil, got %d", v)
-	}
-	m := map[string]any{"key": 42}
-	if v := intConfigValue(m, "key"); v != 42 {
-		t.Errorf("got %d, want 42", v)
-	}
-	m2 := map[string]any{"key": int64(99)}
-	if v := intConfigValue(m2, "key"); v != 99 {
-		t.Errorf("got %d, want 99", v)
-	}
-	m3 := map[string]any{"key": "100"}
-	if v := intConfigValue(m3, "key"); v != 100 {
-		t.Errorf("got %d, want 100", v)
-	}
-	if v := intConfigValue(m, "missing"); v != 0 {
-		t.Errorf("expected 0 for missing key, got %d", v)
-	}
-}
-
-func TestHostFromProviderURL(t *testing.T) {
-	if v := hostFromProviderURL("https://example.com:8443"); v != "example.com" {
-		t.Errorf("got %q, want example.com", v)
-	}
-	if v := hostFromProviderURL("example.com:8443"); v != "example.com" {
-		t.Errorf("got %q, want example.com", v)
-	}
-	if v := hostFromProviderURL("example.com"); v != "example.com" {
-		t.Errorf("got %q, want example.com", v)
-	}
-	if v := hostFromProviderURL(""); v != "" {
-		t.Errorf("got %q, want empty", v)
-	}
-	if v := hostFromProviderURL("  "); v != "" {
-		t.Errorf("got %q, want empty", v)
-	}
-}
-
-func TestPortFromProviderURL(t *testing.T) {
-	if v := portFromProviderURL("https://example.com:8443"); v != 8443 {
-		t.Errorf("got %d, want 8443", v)
-	}
-	if v := portFromProviderURL("example.com:8443"); v != 8443 {
-		t.Errorf("got %d, want 8443", v)
-	}
-	if v := portFromProviderURL("https://example.com"); v != 0 {
-		t.Errorf("got %d, want 0 (no port)", v)
-	}
-	if v := portFromProviderURL(""); v != 0 {
-		t.Errorf("got %d, want 0", v)
-	}
-}
-
 func TestNormalizeSetupMfaType(t *testing.T) {
 	if v := normalizeSetupMfaType("totp"); v != "app" {
 		t.Errorf("got %q, want app", v)

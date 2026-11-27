@@ -3233,6 +3233,22 @@ paths:
                 $ref: '#/components/schemas/OperationStatusResponse'
         '500':
           $ref: '#/components/responses/ErrorResponse'
+  /api/v1/auth/mfa-setup/radius-providers:
+    get:
+      tags:
+        - "authentication: users"
+      operationId: ListSelfRadiusMfaProviders
+      summary: List enabled RADIUS MFA providers available to the authenticated user
+      x-permission: auth.mfa:read
+      responses:
+        '200':
+          description: List enabled RADIUS MFA providers available to the authenticated user
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RadiusMfaProviderOptionList'
+        '500':
+          $ref: '#/components/responses/ErrorResponse'
   /api/v1/auth/mfa-setup/verify:
     post:
       tags:
@@ -19561,6 +19577,8 @@ components:
       properties:
         mfaType:
           type: string
+        providerId:
+          type: string
     InvitationsVerifyResponse:
       type: object
       properties:
@@ -20183,6 +20201,19 @@ components:
           type: string
           description: Base64url-encoded RSA public exponent.
       additionalProperties: false
+    RadiusMfaProviderOptionList:
+      type: array
+      description: Enabled RADIUS MFA providers available to the authenticated user; contains no provider secrets.
+      items:
+        type: object
+        required:
+          - id
+          - displayName
+        properties:
+          id:
+            type: string
+          displayName:
+            type: string
     RegisterOAuthClientRequest:
       type: object
       required:

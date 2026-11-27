@@ -2,13 +2,9 @@ package users
 
 import (
 	"errors"
-	"strings"
 	"testing"
 
 	apperrors "github.com/guliangiam/guliangiam/internal/platform/errors"
-
-	"layeh.com/radius"
-	"layeh.com/radius/rfc2865"
 )
 
 func TestGenerateClientID(t *testing.T) {
@@ -59,7 +55,7 @@ func TestGetMfaUtil(t *testing.T) {
 		{"email", "email", false},
 		{"app", "app", false},
 		{"totp", "totp", false},
-		{"radius", "radius", false},
+		{"radius", "radius", true},
 		{"push", "push", false},
 		{"unknown", "unknown", true},
 	}
@@ -147,24 +143,6 @@ func TestEmailMfaUtil_Initiate(t *testing.T) {
 	}
 }
 
-func TestNewRadiusMfaUtil_NilConfig(t *testing.T) {
-	util := newRadiusMfaUtil(nil)
-	if util == nil {
-		t.Error("expected non-nil radiusMfaUtil")
-	}
-}
-
-func TestRadiusMfaUtil_Initiate(t *testing.T) {
-	util := newRadiusMfaUtil(&mfaSetupProps{MfaType: "radius"})
-	props, err := util.Initiate("user-1", "")
-	if err != nil {
-		t.Fatalf("Initiate() error = %v", err)
-	}
-	if props.MfaType != "radius" {
-		t.Errorf("MfaType = %q, want radius", props.MfaType)
-	}
-}
-
 func TestNewPushMfaUtil_NilConfig(t *testing.T) {
 	util := newPushMfaUtil(nil)
 	if util == nil {
@@ -200,33 +178,5 @@ func TestPushMfaUtil_SetupVerify_EmptyPasscode(t *testing.T) {
 	err := util.SetupVerify("")
 	if err == nil {
 		t.Error("expected error for empty passcode")
-	}
-}
-
-func TestBuildAccessRequest_SetsAttributes(t *testing.T) {
-	packet, err := buildAccessRequest("shared-secret", "alice", "passcode-123")
-	if err != nil {
-		t.Fatalf("buildAccessRequest() error = %v, want nil", err)
-	}
-	if got := rfc2865.UserName_GetString(packet); got != "alice" {
-		t.Errorf("UserName = %q, want alice", got)
-	}
-	if packet.Code != radius.CodeAccessRequest {
-		t.Errorf("Code = %v, want Access-Request", packet.Code)
-	}
-}
-
-// 口令超过 RADIUS 属性上限时必须返回错误，而不是静默发出缺属性请求。
-func TestBuildAccessRequest_RejectsOverlongPassword(t *testing.T) {
-	long := make([]byte, 140)
-	for i := range long {
-		long[i] = 'a'
-	}
-	_, err := buildAccessRequest("shared-secret", "alice", string(long))
-	if err == nil {
-		t.Fatal("expected error for overlong password")
-	}
-	if !strings.Contains(err.Error(), "radius set password") {
-		t.Errorf("error = %v, want it to mention radius set password", err)
 	}
 }

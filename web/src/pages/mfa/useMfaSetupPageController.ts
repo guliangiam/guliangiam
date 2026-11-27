@@ -11,6 +11,7 @@ import {
   verifyUserMfaSetup,
 } from "@/shared/api/iam/user";
 import { getOrganizationIdentityBySlug } from "@/shared/api/iam/organization";
+import { getProvidersPaginated } from "@/shared/api/iam/provider-extended";
 import {
   buildCompletedMfaSetupLoginUrl,
   consumePendingMfaSetup,
@@ -30,6 +31,7 @@ export type SetupFormValues = {
   owner: string;
   name: string;
   mfaType: string;
+  providerId?: string;
   passcode?: string;
   dest?: string;
   countryCode?: string;
@@ -90,6 +92,26 @@ export function useMfaSetupPageController() {
     enabled: userIdentityQuery.data !== null && userIdentityQuery.data !== undefined,
   });
 
+  const radiusProvidersQuery = useQuery({
+    queryKey: ["providers", "mfa-setup", "radius", organizationIdentityQuery.data?.id ?? ""],
+    queryFn: () =>
+      getProvidersPaginated({
+        organizationId: organizationIdentityQuery.data!.id,
+        category: "MFA",
+        providerType: "radius",
+        pageSize: 100,
+      }),
+    enabled: mfaType === "radius" && Boolean(organizationIdentityQuery.data?.id),
+  });
+
+  const radiusProviderOptions = useMemo(
+    () =>
+      (radiusProvidersQuery.data?.items ?? [])
+        .filter((provider) => provider.enabled)
+        .map(({ id, displayName }) => ({ id, displayName })),
+    [radiusProvidersQuery.data],
+  );
+
   const currentMfa = useMemo<MfaPropsItem | null>(() => {
     if (!detailQuery.data) return null;
     return (detailQuery.data.mfaSetupSummary.find((item) => item.mfaType === mfaType) ??
@@ -133,7 +155,10 @@ export function useMfaSetupPageController() {
       if (!userIdentityQuery.data) throw new Error(tr("mfa.userNotResolved"));
       return initiateUserMfaSetup(
         userIdentityQuery.data.id,
-        { mfaType: values.mfaType },
+        {
+          mfaType: values.mfaType,
+          ...(values.mfaType === "radius" ? { providerId: values.providerId } : {}),
+        },
         organizationIdentityQuery.data?.id,
       );
     },
@@ -284,6 +309,8 @@ export function useMfaSetupPageController() {
     organizationIdentityQuery,
     userIdentityQuery,
     detailQuery,
+    radiusProvidersQuery,
+    radiusProviderOptions,
     currentMfa,
     // Mutations
     initiateMutation,

@@ -92,7 +92,7 @@ func requiresMfaVerification(now time.Time, user *userdomain.User) bool {
 }
 
 func hasMfaVerificationAttempt(command LoginCommand) bool {
-	return strings.TrimSpace(command.Passcode) != "" || strings.TrimSpace(command.RecoveryCode) != "" || strings.TrimSpace(command.MfaType) == contactPush
+	return command.Passcode != "" || strings.TrimSpace(command.RecoveryCode) != "" || strings.TrimSpace(command.MfaType) == contactPush
 }
 
 type loginMfaVerificationResult struct {
@@ -106,6 +106,10 @@ type loginMfaVerificationResult struct {
 const maxMfaAttempts = 5
 
 func verifyLoginMfa(ctx context.Context, tx appuow.UnitOfWork, command LoginCommand, organization *orgdomain.Organization, user *userdomain.User, challenge *mfachallengedomain.Challenge, methods []userdomain.UserMfaMethod, now time.Time, pushNotifier PushNotifier) (loginMfaVerificationResult, error) {
+	return verifyLoginMfaWithRadiusProof(ctx, tx, command, organization, user, challenge, methods, now, pushNotifier, nil)
+}
+
+func verifyLoginMfaWithRadiusProof(ctx context.Context, tx appuow.UnitOfWork, command LoginCommand, organization *orgdomain.Organization, user *userdomain.User, challenge *mfachallengedomain.Challenge, methods []userdomain.UserMfaMethod, now time.Time, pushNotifier PushNotifier, radiusProof *radiusLoginProof) (loginMfaVerificationResult, error) {
 	// Check if MFA attempts have been exhausted for this challenge.
 	if challenge != nil && challenge.FailedAttempts >= maxMfaAttempts {
 		// The delete is applied after the rollback; the marker only records the
@@ -139,7 +143,10 @@ func verifyLoginMfa(ctx context.Context, tx appuow.UnitOfWork, command LoginComm
 		return loginMfaVerificationResult{}, apperrors.NewInvalidArgumentf("unsupported mfa type %q", mfaType)
 	}
 
-	passcode := strings.TrimSpace(command.Passcode)
+	passcode := command.Passcode
+	if mfaType != mfaTypeRadius {
+		passcode = strings.TrimSpace(passcode)
+	}
 	if passcode == "" && mfaType != mfaTypePush {
 		return loginMfaVerificationResult{}, apperrors.NewInvalidArgument("missing passcode or recoveryCode")
 	}
@@ -165,7 +172,13 @@ func verifyLoginMfa(ctx context.Context, tx appuow.UnitOfWork, command LoginComm
 			return rejectMfaAttempt(challenge, mfaTypeSms, now, err)
 		}
 	case mfaTypeRadius:
-		if err := verifyRadiusPasscode(ctx, tx, user, passcode); err != nil {
+		var err error
+		if radiusProof != nil {
+			err = verifyRadiusLoginProof(ctx, tx, radiusProof, user, challenge)
+		} else {
+			err = verifyRadiusPasscode(ctx, tx, user, command.Passcode)
+		}
+		if err != nil {
 			return rejectMfaAttempt(challenge, mfaTypeRadius, now, err)
 		}
 	case mfaTypePush:
@@ -212,7 +225,7 @@ func verifyRadiusPasscode(ctx context.Context, tx appuow.UnitOfWork, user *userd
 		return apperrors.NewUnauthorized("radius mfa provider is not configured for the user")
 	}
 
-	config, err := resolveRadiusProvider(ctx, tx, providerID)
+	config, err := resolveRadiusProvider(ctx, tx, providerID, user.OrganizationID)
 	if err != nil {
 		return err
 	}

@@ -279,11 +279,13 @@ func TestUpdateUserPreferredMfaRequest_ToCommand(t *testing.T) {
 func TestInitiateUserMfaSetupRequest_ToCommand(t *testing.T) {
 	t.Run("maps_fields", func(t *testing.T) {
 		r := InitiateUserMfaSetupRequest{
-			MfaType: "totp",
+			MfaType:    "radius",
+			ProviderID: "provider-radius-1",
 		}
 
 		cmd := r.toCommand("user-001")
 		assert.Equal(t, "user-001", cmd.UserID)
-		assert.Equal(t, "totp", cmd.MfaType)
+		assert.Equal(t, "radius", cmd.MfaType)
+		assert.Equal(t, "provider-radius-1", cmd.ProviderID)
 	})
 }

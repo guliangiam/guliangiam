@@ -367,6 +367,7 @@ type svcTestUnitOfWork struct {
 	roles         roledomain.Repository
 	groups        groupsdomain.Repository
 	records       recordsdomain.Repository
+	providers     providerdomain.Repository
 }
 
 func (u *svcTestUnitOfWork) Outbox() domainoutbox.Repository                       { return u.OutboxOrNoop(nil) }
@@ -419,7 +420,7 @@ func (u svcTestUnitOfWork) Organizations() orgdomain.Repository {
 	return u.organizations
 }
 func (u svcTestUnitOfWork) Permissions() permissiondomain.Repository { return nil }
-func (u svcTestUnitOfWork) Providers() providerdomain.Repository     { return nil }
+func (u svcTestUnitOfWork) Providers() providerdomain.Repository     { return u.providers }
 func (u svcTestUnitOfWork) Roles() roledomain.Repository             { return u.roles }
 func (u svcTestUnitOfWork) Sessions() sessiondomain.Repository       { return nil }
 func (u svcTestUnitOfWork) Tokens() tokendomain.Repository           { return nil }

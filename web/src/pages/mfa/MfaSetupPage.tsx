@@ -15,6 +15,7 @@ import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import i18n from "@/shared/i18n";
 import { useTranslation } from "react-i18next";
 import { CountryCodeSelect } from "@/shared/ui/CountryCodeSelect";
+import { ProviderSelect } from "@/shared/ui/ProviderSelect";
 import { toDialCode } from "@/shared/ui/country-data";
 import { useMfaSetupPageController, type SetupFormValues } from "./useMfaSetupPageController";
 import { localizedError } from "@/shared/lib/server-error";
@@ -61,6 +62,8 @@ export default function MfaSetupPage() {
     organizationIdentityQuery,
     userIdentityQuery,
     detailQuery,
+    radiusProvidersQuery,
+    radiusProviderOptions,
     currentMfa,
     mfaType,
     initiateMutation,
@@ -131,8 +134,9 @@ export default function MfaSetupPage() {
             rememberInHours: 0,
           }}
           onValuesChange={(changedValues) => {
-            if (changedValues.mfaType) {
+            if (changedValues.mfaType && changedValues.mfaType !== mfaType) {
               resetSetupState();
+              form.setFieldsValue({ providerId: undefined });
               const nextParams = new URLSearchParams(searchParams);
               nextParams.set("mfaType", changedValues.mfaType);
               setSearchParams(nextParams, { replace: true });
@@ -174,6 +178,22 @@ export default function MfaSetupPage() {
 
           <Alert showIcon type="info" style={{ marginBottom: 16 }} title={getTypeHint(mfaType)} />
 
+          {mfaType === "radius" ? (
+            <Form.Item
+              label={tr("mfa.provider")}
+              name="providerId"
+              rules={[{ required: true, message: tc("required") }]}
+            >
+              <ProviderSelect
+                providers={radiusProviderOptions}
+                loading={radiusProvidersQuery.isFetching}
+                disabled={Boolean(initiated) || initiateMutation.isPending}
+                placeholder={tr("mfa.provider")}
+                style={{ width: "100%" }}
+              />
+            </Form.Item>
+          ) : null}
+
           {showDestField ? (
             <Form.Item
               label={
@@ -211,10 +231,17 @@ export default function MfaSetupPage() {
               loading={initiateMutation.isPending}
               disabled={!userIdentityQuery.data}
               onClick={() => {
-                void form.validateFields(["owner", "name", "mfaType"]).then((values) => {
-                  resetSetupState();
-                  return initiateMutation.mutate(values);
-                });
+                void form
+                  .validateFields(
+                    mfaType === "radius"
+                      ? ["owner", "name", "mfaType", "providerId"]
+                      : ["owner", "name", "mfaType"],
+                  )
+                  .then((values) => {
+                    resetSetupState();
+                    return initiateMutation.mutate(values);
+                  })
+                  .catch(() => undefined);
               }}
             >
               {tr("mfa.generateConfig")}
@@ -225,7 +252,8 @@ export default function MfaSetupPage() {
               onClick={() => {
                 void form
                   .validateFields(["owner", "name", "mfaType", "passcode", "dest", "countryCode"])
-                  .then((values) => verifyMutation.mutate(values));
+                  .then((values) => verifyMutation.mutate(values))
+                  .catch(() => undefined);
               }}
             >
               {tr("mfa.verifyCode")}
@@ -237,7 +265,8 @@ export default function MfaSetupPage() {
               onClick={() => {
                 void form
                   .validateFields()
-                  .then((values: SetupFormValues) => enableMutation.mutate(values));
+                  .then((values: SetupFormValues) => enableMutation.mutate(values))
+                  .catch(() => undefined);
               }}
             >
               {tr("mfa.enable")}

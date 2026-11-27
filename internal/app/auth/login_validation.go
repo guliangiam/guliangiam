@@ -35,20 +35,20 @@ func validateLoginCommand(command LoginCommand) error {
 	if challengeID == "" && strings.TrimSpace(command.ApplicationID) == "" && strings.TrimSpace(command.ResponseType) != "" {
 		return apperrors.NewInvalidArgument("applicationId is required when responseType is set")
 	}
-	if strings.TrimSpace(command.Passcode) != "" && strings.TrimSpace(command.RecoveryCode) != "" {
+	if command.Passcode != "" && strings.TrimSpace(command.RecoveryCode) != "" {
 		return apperrors.NewInvalidArgument("passcode and recoveryCode cannot be provided together")
 	}
 	isPushAttempt := strings.TrimSpace(command.MfaType) == contactPush
 	// A remember-me token is a single-use substitute for the MFA passcode, so it
 	// satisfies the same "second factor present" rules.
 	hasRememberMeToken := strings.TrimSpace(command.RememberMeToken) != ""
-	if challengeID != "" && strings.TrimSpace(command.Passcode) == "" && strings.TrimSpace(command.RecoveryCode) == "" && !isPushAttempt && !hasRememberMeToken {
+	if challengeID != "" && command.Passcode == "" && strings.TrimSpace(command.RecoveryCode) == "" && !isPushAttempt && !hasRememberMeToken {
 		return apperrors.NewInvalidArgument("challengeId requires passcode or recoveryCode")
 	}
-	if strings.TrimSpace(command.MfaType) != "" && strings.TrimSpace(command.Passcode) == "" && !isPushAttempt && !hasRememberMeToken {
+	if strings.TrimSpace(command.MfaType) != "" && command.Passcode == "" && !isPushAttempt && !hasRememberMeToken {
 		return apperrors.NewInvalidArgument("mfaType requires passcode")
 	}
-	if command.EnableMfaRemember && strings.TrimSpace(command.Passcode) == "" && strings.TrimSpace(command.RecoveryCode) == "" && !isPushAttempt && !hasRememberMeToken {
+	if command.EnableMfaRemember && command.Passcode == "" && strings.TrimSpace(command.RecoveryCode) == "" && !isPushAttempt && !hasRememberMeToken {
 		return apperrors.NewInvalidArgument("enableMfaRemember requires passcode or recoveryCode")
 	}
 	return nil

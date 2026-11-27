@@ -34,6 +34,20 @@ func registerSelfServiceRoutes(router chi.Router, handler Handler) {
 	router.Group(func(r chi.Router) {
 		r.Use(route.WithSurface(route.SurfaceAuthentication))
 
+		r.Get("/api/v1/auth/mfa-setup/radius-providers", func(w http.ResponseWriter, req *http.Request) {
+			orgID, userID, ok := selfServicePrincipal(w, req)
+			if !ok {
+				return
+			}
+			options, err := handler.Service.ListSelfRadiusProviders(req.Context(), orgID, userID)
+			if err != nil {
+				route.WriteError(w, req, err)
+				return
+			}
+			w.Header().Set("Cache-Control", "no-store")
+			route.WriteJSON(w, http.StatusOK, options)
+		})
+
 		r.Post("/api/v1/auth/mfa-setup/initiate", func(w http.ResponseWriter, req *http.Request) {
 			orgID, userID, ok := selfServicePrincipal(w, req)
 			if !ok {

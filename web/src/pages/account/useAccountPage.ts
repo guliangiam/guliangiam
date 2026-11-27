@@ -18,6 +18,7 @@ import {
   replaceOwnMfaMethods,
   updateOwnPreferredMfa,
   listOwnConsents,
+  listOwnRadiusMfaProviders,
   deleteOwnIdentity,
 } from "@/shared/api/iam/auth-selfservice";
 import {
@@ -27,7 +28,10 @@ import {
   revokeSession,
   revokeOtherSessions,
 } from "@/shared/api/iam";
-import type { UpdateUserProfilePayload } from "@/shared/api/iam/user-types";
+import type {
+  InitiateUserMfaSetupPayload,
+  UpdateUserProfilePayload,
+} from "@/shared/api/iam/user-types";
 import { queryKeys } from "@/shared/api/query-keys";
 import { isHttpError } from "@/shared/api/http";
 import {
@@ -98,6 +102,14 @@ export function useAccountPage() {
     queryKey: ["auth", "consents"],
     queryFn: () => listOwnConsents(),
   });
+
+  const radiusProvidersQuery = useQuery({
+    queryKey: ["auth", "mfa", "radius-providers", userId],
+    queryFn: () => listOwnRadiusMfaProviders(),
+    enabled: !!userId,
+    retry: false,
+  });
+  const radiusProviderOptions = radiusProvidersQuery.data ?? [];
 
   // After the hosted provider flow redirects back, resume the pending
   // verification: the shared hook polls the read endpoint (which refreshes from
@@ -174,9 +186,9 @@ export function useAccountPage() {
   });
 
   const mfaSetupMutation = useMutation({
-    mutationFn: async (mfaType: string) => {
+    mutationFn: async (payload: InitiateUserMfaSetupPayload) => {
       if (!userId) throw new Error(t("account.userNotLoaded"));
-      return initiateOwnMfaSetup({ mfaType });
+      return initiateOwnMfaSetup(payload);
     },
     onError: (error) => {
       message.error(localizedError(error, t, "account.mfaSetupFailed"));
@@ -184,12 +196,18 @@ export function useAccountPage() {
   });
 
   const mfaVerifyMutation = useMutation({
-    mutationFn: async (params: { mfaType: string; passcode: string; secret?: string }) => {
+    mutationFn: async (params: {
+      mfaType: string;
+      passcode: string;
+      secret?: string;
+      dest?: string;
+    }) => {
       if (!userId) throw new Error(t("account.userNotLoaded"));
       return verifyOwnMfaSetup({
         mfaType: params.mfaType,
         passcode: params.passcode,
         secret: params.secret,
+        dest: params.dest,
       });
     },
     onError: (error) => {
@@ -201,6 +219,7 @@ export function useAccountPage() {
     mutationFn: async (params: {
       mfaType: string;
       secret?: string;
+      dest?: string;
       passcode: string;
       recoveryCodes: string[];
     }) => {
@@ -208,6 +227,7 @@ export function useAccountPage() {
       return enableOwnMfaSetup({
         mfaType: params.mfaType,
         secret: params.secret,
+        dest: params.dest,
         passcode: params.passcode,
         recoveryCodes: params.recoveryCodes,
       });
@@ -341,6 +361,8 @@ export function useAccountPage() {
     identities,
     faceIds,
     consentsQuery,
+    radiusProvidersQuery,
+    radiusProviderOptions,
     profileForm,
     realNameForm,
     idvCollecting,

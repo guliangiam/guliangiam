@@ -16,28 +16,39 @@ import { MobileOutlined, SafetyCertificateOutlined } from "@ant-design/icons";
 import { QRCodeSVG } from "qrcode.react";
 import { useTranslation } from "react-i18next";
 import type { UseMutationResult } from "@tanstack/react-query";
-import type { UserMfaMethod, UserMfaSetupInitiateResult } from "@/shared/api/iam/user-types";
+import type {
+  InitiateUserMfaSetupPayload,
+  UserMfaMethod,
+  UserMfaSetupInitiateResult,
+} from "@/shared/api/iam/user-types";
 import { FormSection } from "@/shared/ui/FormSection";
+import { ProviderSelect } from "@/shared/ui/ProviderSelect";
 
 type AccountMfaSectionProps = {
   mfaMethods: UserMfaMethod[];
   preferredMfa: string | undefined;
-  mfaSetupMutation: UseMutationResult<UserMfaSetupInitiateResult, Error, string>;
+  radiusProviderOptions?: { id: string; displayName: string }[];
+  radiusProvidersLoading?: boolean;
+  mfaSetupMutation: UseMutationResult<
+    UserMfaSetupInitiateResult,
+    Error,
+    InitiateUserMfaSetupPayload
+  >;
   mfaVerifyMutation: UseMutationResult<
     void,
     Error,
-    { mfaType: string; passcode: string; secret?: string }
+    { mfaType: string; passcode: string; secret?: string; dest?: string }
   >;
   mfaEnableMutation: UseMutationResult<
     void,
     Error,
-    { mfaType: string; secret?: string; passcode: string; recoveryCodes: string[] }
+    { mfaType: string; secret?: string; dest?: string; passcode: string; recoveryCodes: string[] }
   >;
   mfaDisableMutation: UseMutationResult<void, Error, string>;
   setPreferredMfaMutation: UseMutationResult<void, Error, string>;
 };
 
-type SetupStep = "scan" | "verify" | "recovery";
+type SetupStep = "configure" | "scan" | "verify" | "recovery";
 
 /** TOTP 绑定弹窗内容 — 扫码阶段 */
 function renderScanStep({
@@ -78,6 +89,8 @@ function renderScanStep({
 export function AccountMfaSection({
   mfaMethods,
   preferredMfa,
+  radiusProviderOptions = [],
+  radiusProvidersLoading = false,
   mfaSetupMutation,
   mfaVerifyMutation,
   mfaEnableMutation,
@@ -85,38 +98,89 @@ export function AccountMfaSection({
   setPreferredMfaMutation,
 }: AccountMfaSectionProps) {
   const { t } = useTranslation("resource");
+  const { t: tc } = useTranslation("common");
   const { modal } = App.useApp();
 
-  // TOTP 三步流状态
   const [setupOpen, setSetupOpen] = useState(false);
   const [setupStep, setSetupStep] = useState<SetupStep>("scan");
+  const [setupType, setSetupType] = useState<"totp" | "radius">("totp");
+  const [radiusProviderId, setRadiusProviderId] = useState<string>();
+  const [radiusUsername, setRadiusUsername] = useState("");
+  const [radiusFormErrors, setRadiusFormErrors] = useState<{
+    providerId?: string;
+    username?: string;
+  }>({});
   const [initiated, setInitiated] = useState<UserMfaSetupInitiateResult | null>(null);
   const [passcode, setPasscode] = useState("");
   const [verifyError, setVerifyError] = useState<string | null>(null);
 
-  const handleSetupTotp = () => {
-    setSetupStep("scan");
+  const resetSetupState = () => {
     setPasscode("");
     setVerifyError(null);
     setInitiated(null);
+    setRadiusProviderId(undefined);
+    setRadiusUsername("");
+    setRadiusFormErrors({});
+  };
+
+  const handleSetupTotp = () => {
+    resetSetupState();
+    setSetupType("totp");
+    setSetupStep("scan");
     setSetupOpen(true);
-    mfaSetupMutation.mutate("totp", {
-      onSuccess: (data) => {
-        if (data?.url) {
-          setInitiated(data);
-        }
+    mfaSetupMutation.mutate(
+      { mfaType: "totp" },
+      {
+        onSuccess: (data) => {
+          if (data?.url) setInitiated(data);
+        },
       },
-    });
+    );
+  };
+
+  const handleSetupRadius = () => {
+    resetSetupState();
+    setSetupType("radius");
+    setSetupStep("configure");
+    setSetupOpen(true);
+  };
+
+  const handleInitiateRadius = () => {
+    const providerId = radiusProviderId?.trim();
+    const username = radiusUsername.trim();
+    const errors = {
+      ...(!providerId ? { providerId: tc("required") } : {}),
+      ...(!username ? { username: tc("required") } : {}),
+    };
+    setRadiusFormErrors(errors);
+    if (!providerId || !username) return;
+    setRadiusUsername(username);
+    mfaSetupMutation.mutate(
+      { mfaType: "radius", providerId },
+      {
+        onSuccess: (data) => {
+          setInitiated(data);
+          setSetupStep("verify");
+        },
+        onError: () => setSetupStep("configure"),
+      },
+    );
   };
 
   const handleVerify = () => {
-    if (!passcode.trim()) {
+    const submittedPasscode = setupType === "radius" ? passcode : passcode.trim();
+    if (!submittedPasscode) {
       setVerifyError(t("account.mfaEnterCode"));
       return;
     }
     setVerifyError(null);
     mfaVerifyMutation.mutate(
-      { mfaType: "totp", passcode: passcode.trim(), secret: initiated?.secret },
+      {
+        mfaType: setupType,
+        passcode: passcode.trim(),
+        secret: initiated?.secret,
+        ...(setupType === "radius" ? { dest: radiusUsername } : {}),
+      },
       {
         onSuccess: () => {
           setSetupStep("recovery");
@@ -136,8 +200,9 @@ export function AccountMfaSection({
     setVerifyError(null);
     mfaEnableMutation.mutate(
       {
-        mfaType: "totp",
+        mfaType: setupType,
         secret: initiated?.secret,
+        ...(setupType === "radius" ? { dest: radiusUsername } : {}),
         passcode: passcode.trim(),
         recoveryCodes: initiated?.recoveryCodes ?? [],
       },
@@ -152,11 +217,10 @@ export function AccountMfaSection({
   };
 
   const handleCloseSetup = () => {
-    if (mfaVerifyMutation.isPending || mfaEnableMutation.isPending) return;
+    if (mfaSetupMutation.isPending || mfaVerifyMutation.isPending || mfaEnableMutation.isPending)
+      return;
     setSetupOpen(false);
-    setInitiated(null);
-    setPasscode("");
-    setVerifyError(null);
+    resetSetupState();
   };
 
   return (
@@ -244,6 +308,9 @@ export function AccountMfaSection({
         >
           {t("account.setupTotp")}
         </Button>
+        <Button icon={<SafetyCertificateOutlined />} onClick={handleSetupRadius}>
+          {t("account.setupRadius")}
+        </Button>
       </Space>
 
       <Modal
@@ -255,7 +322,60 @@ export function AccountMfaSection({
         mask={{ closable: false }}
         destroyOnHidden
       >
-        {setupStep === "scan" && initiated?.url ? (
+        {setupStep === "configure" ? (
+          <Space orientation="vertical" style={{ width: "100%" }} size={16}>
+            <div>
+              <Typography.Paragraph style={{ marginBottom: 8 }}>
+                <Typography.Text id="account-radius-provider-label">
+                  {t("account.radiusProvider")}
+                </Typography.Text>
+              </Typography.Paragraph>
+              <ProviderSelect
+                aria-labelledby="account-radius-provider-label"
+                providers={radiusProviderOptions}
+                loading={radiusProvidersLoading}
+                value={radiusProviderId}
+                onChange={(value) => {
+                  setRadiusProviderId(value);
+                  setRadiusFormErrors((current) => ({ ...current, providerId: undefined }));
+                }}
+                placeholder={t("account.radiusProvider")}
+                style={{ width: "100%" }}
+              />
+              {radiusFormErrors.providerId ? (
+                <Typography.Text type="danger">{radiusFormErrors.providerId}</Typography.Text>
+              ) : null}
+            </div>
+            <div>
+              <Typography.Paragraph style={{ marginBottom: 8 }}>
+                <Typography.Text id="account-radius-username-label">
+                  {t("account.radiusUsername")}
+                </Typography.Text>
+              </Typography.Paragraph>
+              <Input
+                aria-labelledby="account-radius-username-label"
+                placeholder={t("account.radiusUsername")}
+                value={radiusUsername}
+                status={radiusFormErrors.username ? "error" : undefined}
+                onChange={(event) => {
+                  setRadiusUsername(event.target.value);
+                  setRadiusFormErrors((current) => ({ ...current, username: undefined }));
+                }}
+              />
+              {radiusFormErrors.username ? (
+                <Typography.Text type="danger">{radiusFormErrors.username}</Typography.Text>
+              ) : null}
+            </div>
+            <Button
+              type="primary"
+              block
+              loading={mfaSetupMutation.isPending}
+              onClick={handleInitiateRadius}
+            >
+              {t("account.mfaNext")}
+            </Button>
+          </Space>
+        ) : setupStep === "scan" && initiated?.url ? (
           renderScanStep({
             url: initiated.url,
             secret: initiated.secret,
@@ -271,12 +391,17 @@ export function AccountMfaSection({
             <Typography.Paragraph>{t("account.mfaEnterCode")}</Typography.Paragraph>
             <Input
               size="large"
-              placeholder="000000"
+              placeholder={setupType === "totp" ? "000000" : t("account.radiusPassword")}
               value={passcode}
-              maxLength={6}
+              maxLength={setupType === "totp" ? 6 : 255}
+              inputMode={setupType === "totp" ? "numeric" : undefined}
               onChange={(e) => setPasscode(e.target.value)}
               onPressEnter={handleVerify}
-              style={{ textAlign: "center", fontSize: 24, letterSpacing: 8 }}
+              style={
+                setupType === "totp"
+                  ? { textAlign: "center", fontSize: 24, letterSpacing: 8 }
+                  : undefined
+              }
             />
             {verifyError ? <Typography.Text type="danger">{verifyError}</Typography.Text> : null}
             <Button
@@ -320,12 +445,17 @@ export function AccountMfaSection({
             </Typography.Paragraph>
             <Input
               size="large"
-              placeholder="000000"
+              placeholder={setupType === "totp" ? "000000" : t("account.radiusPassword")}
               value={passcode}
-              maxLength={6}
+              maxLength={setupType === "totp" ? 6 : 255}
+              inputMode={setupType === "totp" ? "numeric" : undefined}
               onChange={(e) => setPasscode(e.target.value)}
               onPressEnter={handleEnable}
-              style={{ textAlign: "center", fontSize: 24, letterSpacing: 8 }}
+              style={
+                setupType === "totp"
+                  ? { textAlign: "center", fontSize: 24, letterSpacing: 8 }
+                  : undefined
+              }
             />
             {verifyError ? <Typography.Text type="danger">{verifyError}</Typography.Text> : null}
             <Button

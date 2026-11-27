@@ -9,8 +9,10 @@ import (
 	"strings"
 	"time"
 
+	"github.com/guliangiam/guliangiam/internal/app/mfa"
 	appuow "github.com/guliangiam/guliangiam/internal/app/uow"
 	orgdomain "github.com/guliangiam/guliangiam/internal/domain/organizations"
+	providerdomain "github.com/guliangiam/guliangiam/internal/domain/providers"
 	sessionsdomain "github.com/guliangiam/guliangiam/internal/domain/sessions"
 	userdomain "github.com/guliangiam/guliangiam/internal/domain/users"
 	"github.com/guliangiam/guliangiam/internal/platform/crypto"
@@ -22,6 +24,7 @@ type InitiateUserMfaSetupCommand struct {
 	OrganizationID string
 	UserID         string
 	MfaType        string
+	ProviderID     string
 }
 
 type InitiateUserMfaSetupResult struct {
@@ -69,59 +72,65 @@ func (s *Service) InitiateUserMfaSetup(ctx context.Context, command InitiateUser
 		return nil, err
 	}
 
-	var result *InitiateUserMfaSetupResult
-	err = runInTx(ctx, s.UOW, func(ctx context.Context, tx appuow.UnitOfWork) error {
-		user, err := tx.Users().GetByIDForOrganization(ctx, command.UserID, command.OrganizationID)
-		if err != nil {
-			return err
-		}
-
-		organization, err := tx.Organizations().GetByID(ctx, user.OrganizationID)
-		if err != nil {
-			return err
-		}
-
-		mfaUtil := getMfaUtil(setupType, nil)
-		if mfaUtil == nil {
-			return unsupportedMfaTypeError(command.MfaType)
-		}
-
-		issuer := ""
-		accountName := user.Username
-		if organization != nil {
-			if strings.TrimSpace(organization.DisplayName) != "" {
-				issuer = organization.DisplayName
-			} else {
-				issuer = organization.Slug
-			}
-			accountName = fmt.Sprintf("%s/%s", organization.Slug, user.Username)
-		}
-
-		props, err := mfaUtil.Initiate(accountName, issuer)
-		if err != nil {
-			return err
-		}
-
-		recoveryCode, err := s.UUID.NewString()
-		if err != nil {
-			return err
-		}
-
-		rememberHours, _ := userMfaRememberHours(organization)
-		result = &InitiateUserMfaSetupResult{
-			Secret:             strings.TrimSpace(props.Secret),
-			URL:                strings.TrimSpace(props.URL),
-			RecoveryCodes:      []string{recoveryCode},
-			CountryCode:        user.Profile.CountryCode,
-			MfaRememberInHours: rememberHours,
-		}
-		return nil
-	})
+	user, err := s.UOW.Users().GetByIDForOrganization(ctx, command.UserID, command.OrganizationID)
 	if err != nil {
 		return nil, err
 	}
 
-	return result, nil
+	organization, err := s.UOW.Organizations().GetByID(ctx, user.OrganizationID)
+	if err != nil {
+		return nil, err
+	}
+
+	issuer := ""
+	accountName := user.Username
+	if organization != nil {
+		if strings.TrimSpace(organization.DisplayName) != "" {
+			issuer = organization.DisplayName
+		} else {
+			issuer = organization.Slug
+		}
+		accountName = fmt.Sprintf("%s/%s", organization.Slug, user.Username)
+	}
+
+	props := &mfaSetupProps{MfaType: setupType}
+	if setupType == mfaMethodRadius {
+		providerID := strings.TrimSpace(command.ProviderID)
+		if providerID == "" {
+			return nil, apperrors.NewInvalidArgument("RADIUS provider is missing")
+		}
+		repository, err := s.providerRepository()
+		if err != nil {
+			return nil, err
+		}
+		if _, err := mfa.ResolveRadiusProvider(ctx, repository, providerID, user.OrganizationID); err != nil {
+			return nil, err
+		}
+		props.Secret = providerID
+	} else {
+		mfaUtil := getMfaUtil(setupType, nil)
+		if mfaUtil == nil {
+			return nil, unsupportedMfaTypeError(command.MfaType)
+		}
+		props, err = mfaUtil.Initiate(accountName, issuer)
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	recoveryCode, err := s.UUID.NewString()
+	if err != nil {
+		return nil, err
+	}
+
+	rememberHours, _ := userMfaRememberHours(organization)
+	return &InitiateUserMfaSetupResult{
+		Secret:             strings.TrimSpace(props.Secret),
+		URL:                strings.TrimSpace(props.URL),
+		RecoveryCodes:      []string{recoveryCode},
+		CountryCode:        user.Profile.CountryCode,
+		MfaRememberInHours: rememberHours,
+	}, nil
 }
 
 func (s *Service) VerifyUserMfaSetup(ctx context.Context, command VerifyUserMfaSetupCommand) error {
@@ -137,23 +146,64 @@ func (s *Service) VerifyUserMfaSetup(ctx context.Context, command VerifyUserMfaS
 		return err
 	}
 
-	return runInTx(ctx, s.UOW, func(ctx context.Context, tx appuow.UnitOfWork) error {
-		if _, err := tx.Users().GetByIDForOrganization(ctx, command.UserID, command.OrganizationID); err != nil {
-			return err
-		}
+	user, err := s.UOW.Users().GetByIDForOrganization(ctx, command.UserID, command.OrganizationID)
+	if err != nil {
+		return err
+	}
 
-		config, err := buildUserMfaSetupConfig(setupType, command.Secret, command.Dest, command.CountryCode)
+	config, err := buildUserMfaSetupConfig(setupType, command.Secret, command.Dest, command.CountryCode)
+	if err != nil {
+		return err
+	}
+
+	var repository providerdomain.Repository
+	if setupType == mfaMethodRadius {
+		repository, err = s.providerRepository()
 		if err != nil {
 			return err
 		}
+	}
+	passcode := command.Passcode
+	if setupType != mfaMethodRadius {
+		passcode = strings.TrimSpace(passcode)
+	}
+	return verifyUserMfaSetupPasscode(ctx, repository, user.OrganizationID, setupType, config, passcode)
+}
 
-		mfaUtil := getMfaUtil(setupType, config)
-		if mfaUtil == nil {
-			return unsupportedMfaTypeError(command.MfaType)
-		}
-
-		return mfaUtil.SetupVerify(strings.TrimSpace(command.Passcode))
+func (s *Service) providerRepository() (providerdomain.Repository, error) {
+	source, ok := s.UOW.(interface {
+		Providers() providerdomain.Repository
 	})
+	if !ok {
+		return nil, apperrors.NewInternal("provider registry repository is unavailable")
+	}
+	repository := source.Providers()
+	if repository == nil {
+		return nil, apperrors.NewInternal("provider registry repository is unavailable")
+	}
+	return repository, nil
+}
+
+func verifyUserMfaSetupPasscode(
+	ctx context.Context,
+	repository providerdomain.Repository,
+	organizationID, setupType string,
+	config *mfaSetupProps,
+	passcode string,
+) error {
+	if setupType == mfaMethodRadius {
+		resolved, err := mfa.ResolveRadiusProvider(ctx, repository, config.URL, organizationID)
+		if err != nil {
+			return err
+		}
+		return mfa.VerifyRadiusCredentials(ctx, resolved, config.Secret, passcode)
+	}
+
+	mfaUtil := getMfaUtil(setupType, config)
+	if mfaUtil == nil {
+		return unsupportedMfaTypeError(setupType)
+	}
+	return mfaUtil.SetupVerify(passcode)
 }
 
 func (s *Service) EnableUserMfaSetup(ctx context.Context, command EnableUserMfaSetupCommand) (string, error) {
@@ -169,6 +219,30 @@ func (s *Service) EnableUserMfaSetup(ctx context.Context, command EnableUserMfaS
 		return "", err
 	}
 
+	var radiusProof *mfa.RadiusProviderConfig
+	if setupType == mfaMethodRadius {
+		user, err := s.UOW.Users().GetByIDForOrganization(ctx, command.UserID, command.OrganizationID)
+		if err != nil {
+			return "", err
+		}
+		config, err := buildUserMfaSetupConfig(setupType, command.Secret, command.Dest, command.CountryCode)
+		if err != nil {
+			return "", err
+		}
+		repository, err := s.providerRepository()
+		if err != nil {
+			return "", err
+		}
+		resolved, err := mfa.ResolveRadiusProvider(ctx, repository, config.URL, user.OrganizationID)
+		if err != nil {
+			return "", err
+		}
+		if err := mfa.VerifyRadiusCredentials(ctx, resolved, config.Secret, command.Passcode); err != nil {
+			return "", err
+		}
+		radiusProof = &resolved
+	}
+
 	newSessionID := ""
 	err = runInTx(ctx, s.UOW, func(ctx context.Context, tx appuow.UnitOfWork) error {
 		user, err := tx.Users().GetByIDForOrganization(ctx, command.UserID, command.OrganizationID)
@@ -178,7 +252,7 @@ func (s *Service) EnableUserMfaSetup(ctx context.Context, command EnableUserMfaS
 
 		// Proof of possession must succeed before any state changes: a failed
 		// passcode leaves the factor's verified/enabled state untouched.
-		proof, err := s.verifyUserMfaSetupProof(setupType, storedMethodType, user, command)
+		proof, err := s.verifyUserMfaSetupProof(ctx, tx, setupType, storedMethodType, user, command, radiusProof)
 		if err != nil {
 			return err
 		}
@@ -367,10 +441,28 @@ type userMfaSetupProof struct {
 // verifyUserMfaSetupProof checks the enrollment passcode with the same
 // implementation used at login. It never mutates state, so a rejected passcode
 // leaves the factor's verified/enabled flags untouched.
-func (s *Service) verifyUserMfaSetupProof(setupType, storedMethodType string, user *userdomain.User, command EnableUserMfaSetupCommand) (*userMfaSetupProof, error) {
+func (s *Service) verifyUserMfaSetupProof(
+	ctx context.Context,
+	tx appuow.UnitOfWork,
+	setupType, storedMethodType string,
+	user *userdomain.User,
+	command EnableUserMfaSetupCommand,
+	verifiedRadius *mfa.RadiusProviderConfig,
+) (*userMfaSetupProof, error) {
 	config, err := buildUserMfaSetupConfig(setupType, command.Secret, command.Dest, command.CountryCode)
 	if err != nil {
 		return nil, err
+	}
+
+	if setupType == mfaMethodRadius {
+		current, err := mfa.ResolveRadiusProvider(ctx, tx.Providers(), config.URL, user.OrganizationID)
+		if err != nil {
+			return nil, err
+		}
+		if verifiedRadius == nil || current != *verifiedRadius {
+			return nil, apperrors.NewUnauthorized("radius mfa provider configuration changed")
+		}
+		return &userMfaSetupProof{}, nil
 	}
 
 	passcode := strings.TrimSpace(command.Passcode)
@@ -392,14 +484,10 @@ func (s *Service) verifyUserMfaSetupProof(setupType, storedMethodType string, us
 		return &userMfaSetupProof{LastUsedAt: &matchedAt}, nil
 	}
 
-	mfaUtil := getMfaUtil(setupType, config)
-	if mfaUtil == nil {
-		return nil, unsupportedMfaTypeError(command.MfaType)
-	}
 	if passcode == "" && setupType != mfaMethodPush {
 		return nil, apperrors.NewInvalidArgument("passcode is required")
 	}
-	if err := mfaUtil.SetupVerify(passcode); err != nil {
+	if err := verifyUserMfaSetupPasscode(ctx, tx.Providers(), user.OrganizationID, setupType, config, passcode); err != nil {
 		return nil, err
 	}
 	return &userMfaSetupProof{}, nil

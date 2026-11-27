@@ -390,18 +390,21 @@ func TestVerifyLoginMfaWithRadiusPasscode(t *testing.T) {
 	}()
 
 	calledResolve := false
-	resolveRadiusProvider = func(ctx context.Context, tx appuow.UnitOfWork, providerID string) (radiusProviderConfig, error) {
+	resolveRadiusProvider = func(ctx context.Context, tx appuow.UnitOfWork, providerID, organizationID string) (radiusProviderConfig, error) {
 		calledResolve = true
 		if providerID != "provider-radius-1" {
 			t.Fatalf("resolveRadiusProvider providerID = %q, want %q", providerID, "provider-radius-1")
 		}
-		return radiusProviderConfig{host: "radius.internal", port: 1812, sharedSecret: "secret-1"}, nil
+		if organizationID != "org-1" {
+			t.Fatalf("resolveRadiusProvider organizationID = %q, want %q", organizationID, "org-1")
+		}
+		return radiusProviderConfig{Host: "radius.internal", Port: 1812, SharedSecret: "secret-1"}, nil
 	}
 
 	calledVerify := false
 	verifyRadiusCredentials = func(ctx context.Context, config radiusProviderConfig, username string, password string) error {
 		calledVerify = true
-		if config.host != "radius.internal" || config.port != 1812 || config.sharedSecret != "secret-1" {
+		if config.Host != "radius.internal" || config.Port != 1812 || config.SharedSecret != "secret-1" {
 			t.Fatalf("unexpected radius config: %+v", config)
 		}
 		if username != "jane-radius" {
@@ -414,6 +417,7 @@ func TestVerifyLoginMfaWithRadiusPasscode(t *testing.T) {
 	}
 
 	user := &userdomain.User{
+		OrganizationID:    "org-1",
 		MfaRadiusUsername: "jane-radius",
 		MfaRadiusProvider: "provider-radius-1",
 		MfaMethods: []userdomain.UserMfaMethod{{

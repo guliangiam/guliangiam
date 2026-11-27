@@ -271,7 +271,8 @@ type UpdateUserPreferredMfaRequest struct {
 }
 
 type InitiateUserMfaSetupRequest struct {
-	MfaType string `json:"mfaType"`
+	MfaType    string `json:"mfaType"`
+	ProviderID string `json:"providerId,omitempty"`
 }
 
 type VerifyUserMfaSetupRequest struct {
@@ -638,8 +639,9 @@ func (r UpdateUserPreferredMfaRequest) toCommand(userID string) appusers.UpdateU
 
 func (r InitiateUserMfaSetupRequest) toCommand(userID string) appusers.InitiateUserMfaSetupCommand {
 	return appusers.InitiateUserMfaSetupCommand{
-		UserID:  userID,
-		MfaType: r.MfaType,
+		UserID:     userID,
+		MfaType:    r.MfaType,
+		ProviderID: r.ProviderID,
 	}
 }
 

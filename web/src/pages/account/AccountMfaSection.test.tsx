@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import { AccountMfaSection } from "./AccountMfaSection";
@@ -58,7 +58,10 @@ describe("AccountMfaSection", () => {
         <AccountMfaSection
           mfaMethods={[]}
           preferredMfa={undefined}
-          mfaSetupMutation={createMockMutation<UserMfaSetupInitiateResult, string>()}
+          mfaSetupMutation={createMockMutation<
+            UserMfaSetupInitiateResult,
+            { mfaType: string; providerId?: string }
+          >()}
           mfaDisableMutation={createMockMutation<void, string>()}
           setPreferredMfaMutation={createMockMutation<void, string>()}
         />,
@@ -72,7 +75,10 @@ describe("AccountMfaSection", () => {
         <AccountMfaSection
           mfaMethods={[]}
           preferredMfa={undefined}
-          mfaSetupMutation={createMockMutation<UserMfaSetupInitiateResult, string>()}
+          mfaSetupMutation={createMockMutation<
+            UserMfaSetupInitiateResult,
+            { mfaType: string; providerId?: string }
+          >()}
           mfaDisableMutation={createMockMutation<void, string>()}
           setPreferredMfaMutation={createMockMutation<void, string>()}
         />,
@@ -86,7 +92,10 @@ describe("AccountMfaSection", () => {
         <AccountMfaSection
           mfaMethods={mockMfaMethods}
           preferredMfa="totp"
-          mfaSetupMutation={createMockMutation<UserMfaSetupInitiateResult, string>()}
+          mfaSetupMutation={createMockMutation<
+            UserMfaSetupInitiateResult,
+            { mfaType: string; providerId?: string }
+          >()}
           mfaDisableMutation={createMockMutation<void, string>()}
           setPreferredMfaMutation={createMockMutation<void, string>()}
         />,
@@ -101,7 +110,10 @@ describe("AccountMfaSection", () => {
         <AccountMfaSection
           mfaMethods={[]}
           preferredMfa={undefined}
-          mfaSetupMutation={createMockMutation<UserMfaSetupInitiateResult, string>()}
+          mfaSetupMutation={createMockMutation<
+            UserMfaSetupInitiateResult,
+            { mfaType: string; providerId?: string }
+          >()}
           mfaDisableMutation={createMockMutation<void, string>()}
           setPreferredMfaMutation={createMockMutation<void, string>()}
         />,
@@ -115,7 +127,10 @@ describe("AccountMfaSection", () => {
         <AccountMfaSection
           mfaMethods={mockMfaMethods}
           preferredMfa="totp"
-          mfaSetupMutation={createMockMutation<UserMfaSetupInitiateResult, string>()}
+          mfaSetupMutation={createMockMutation<
+            UserMfaSetupInitiateResult,
+            { mfaType: string; providerId?: string }
+          >()}
           mfaDisableMutation={createMockMutation<void, string>()}
           setPreferredMfaMutation={createMockMutation<void, string>()}
         />,
@@ -134,7 +149,10 @@ describe("AccountMfaSection", () => {
         <AccountMfaSection
           mfaMethods={[{ methodType: "totp", enabled: true, verified: true }]}
           preferredMfa="totp"
-          mfaSetupMutation={createMockMutation<UserMfaSetupInitiateResult, string>()}
+          mfaSetupMutation={createMockMutation<
+            UserMfaSetupInitiateResult,
+            { mfaType: string; providerId?: string }
+          >()}
           mfaDisableMutation={createMockMutation<void, string>()}
           setPreferredMfaMutation={createMockMutation<void, string>()}
         />,
@@ -148,7 +166,10 @@ describe("AccountMfaSection", () => {
         <AccountMfaSection
           mfaMethods={mockMfaMethods}
           preferredMfa="totp"
-          mfaSetupMutation={createMockMutation<UserMfaSetupInitiateResult, string>()}
+          mfaSetupMutation={createMockMutation<
+            UserMfaSetupInitiateResult,
+            { mfaType: string; providerId?: string }
+          >()}
           mfaDisableMutation={createMockMutation<void, string>()}
           setPreferredMfaMutation={createMockMutation<void, string>()}
         />,
@@ -165,7 +186,10 @@ describe("AccountMfaSection", () => {
         <AccountMfaSection
           mfaMethods={mockMfaMethods}
           preferredMfa="totp"
-          mfaSetupMutation={createMockMutation<UserMfaSetupInitiateResult, string>()}
+          mfaSetupMutation={createMockMutation<
+            UserMfaSetupInitiateResult,
+            { mfaType: string; providerId?: string }
+          >()}
           mfaDisableMutation={createMockMutation<void, string>()}
           setPreferredMfaMutation={createMockMutation<void, string>()}
         />,
@@ -201,7 +225,10 @@ describe("AccountMfaSection", () => {
         <AccountMfaSection
           mfaMethods={[{ methodType: "totp", enabled: true, verified: true }]}
           preferredMfa="totp"
-          mfaSetupMutation={createMockMutation<UserMfaSetupInitiateResult, string>()}
+          mfaSetupMutation={createMockMutation<
+            UserMfaSetupInitiateResult,
+            { mfaType: string; providerId?: string }
+          >()}
           mfaDisableMutation={createMockMutation<void, string>({ isPending: true })}
           setPreferredMfaMutation={createMockMutation<void, string>()}
         />,
@@ -231,7 +258,7 @@ describe("AccountMfaSection", () => {
         { wrapper: createWrapper() },
       );
       await user.click(screen.getByText("account.setupTotp"));
-      expect(mockMutate).toHaveBeenCalledWith("totp", expect.any(Object));
+      expect(mockMutate).toHaveBeenCalledWith({ mfaType: "totp" }, expect.any(Object));
     });
   });
 
@@ -326,13 +353,144 @@ describe("AccountMfaSection", () => {
     });
   });
 
+  describe("RADIUS setup flow", () => {
+    function renderRadiusFlow(initiateOverride?: (...args: unknown[]) => unknown) {
+      const initiate = vi.fn<(...args: unknown[]) => unknown>(initiateOverride ?? ((...args: unknown[]) => {
+        const opts = args[1] as { onSuccess?: (data: unknown) => void } | undefined;
+        opts?.onSuccess?.({
+          url: "",
+          secret: "radius-1",
+          recoveryCodes: ["radius-recovery"],
+        });
+      }));
+      const verify = vi.fn<(...args: unknown[]) => unknown>((...args: unknown[]) => {
+        const opts = args[1] as { onSuccess?: () => void } | undefined;
+        opts?.onSuccess?.();
+      });
+      const enable = vi.fn<(...args: unknown[]) => unknown>();
+      render(
+        <AccountMfaSection
+          mfaMethods={[]}
+          preferredMfa={undefined}
+          radiusProviderOptions={[{ id: "radius-1", displayName: "Primary RADIUS" }]}
+          radiusProvidersLoading={false}
+          mfaSetupMutation={createMockMutation<
+            UserMfaSetupInitiateResult,
+            { mfaType: string; providerId?: string }
+          >({ mutate: initiate })}
+          mfaVerifyMutation={createMockMutation<
+            void,
+            { mfaType: string; passcode: string; secret?: string; dest?: string }
+          >({ mutate: verify })}
+          mfaEnableMutation={createMockMutation<
+            void,
+            {
+              mfaType: string;
+              secret?: string;
+              dest?: string;
+              passcode: string;
+              recoveryCodes: string[];
+            }
+          >({ mutate: enable })}
+          mfaDisableMutation={createMockMutation<void, string>()}
+          setPreferredMfaMutation={createMockMutation<void, string>()}
+        />,
+        { wrapper: createWrapper() },
+      );
+      return { initiate, verify, enable };
+    }
+
+    it("uses the initiated provider and RADIUS username throughout setup", async () => {
+      const { initiate, verify, enable } = renderRadiusFlow();
+      const user = userEvent.setup();
+      await user.click(screen.getByText("account.setupRadius"));
+
+      const provider = screen.getByLabelText("account.radiusProvider");
+      fireEvent.keyDown(provider, { key: "ArrowDown", keyCode: 40 });
+      expect(await screen.findByRole("option", { name: "Primary RADIUS" })).toBeInTheDocument();
+      fireEvent.keyDown(provider, { key: "ArrowDown", keyCode: 40 });
+      fireEvent.keyDown(provider, { key: "Enter", keyCode: 13 });
+      await waitFor(() =>
+        expect(provider.closest(".ant-select")).toHaveTextContent("Primary RADIUS"),
+      );
+
+      await user.type(screen.getByLabelText("account.radiusUsername"), "radius-user");
+      await user.click(screen.getByText("account.mfaNext"));
+      expect(initiate).toHaveBeenCalledWith(
+        { mfaType: "radius", providerId: "radius-1" },
+        expect.any(Object),
+      );
+
+      const passcode = await screen.findByPlaceholderText("account.radiusPassword");
+      expect(passcode).toHaveAttribute("type", "password");
+      await user.type(passcode, "  radius password  ");
+      await user.click(screen.getByText("account.mfaVerify"));
+      expect(verify).toHaveBeenCalledWith(
+        {
+          mfaType: "radius",
+          secret: "radius-1",
+          dest: "radius-user",
+          passcode: "  radius password  ",
+        },
+        expect.any(Object),
+      );
+
+      const freshPasscode = screen.getByPlaceholderText("account.radiusPassword");
+      await user.clear(freshPasscode);
+      await user.type(freshPasscode, "rotated-password");
+      await user.click(screen.getByText("account.mfaEnable"));
+      expect(enable).toHaveBeenCalledWith(
+        {
+          mfaType: "radius",
+          secret: "radius-1",
+          dest: "radius-user",
+          passcode: "rotated-password",
+          recoveryCodes: ["radius-recovery"],
+        },
+        expect.any(Object),
+      );
+    });
+
+    it("keeps the configure step available when initiation fails", async () => {
+      renderRadiusFlow((...args: unknown[]) => {
+        const opts = args[1] as { onError?: () => void } | undefined;
+        opts?.onError?.();
+      });
+      const user = userEvent.setup();
+      await user.click(screen.getByText("account.setupRadius"));
+      const provider = screen.getByLabelText("account.radiusProvider");
+      fireEvent.keyDown(provider, { key: "ArrowDown", keyCode: 40 });
+      expect(await screen.findByRole("option", { name: "Primary RADIUS" })).toBeInTheDocument();
+      fireEvent.keyDown(provider, { key: "ArrowDown", keyCode: 40 });
+      fireEvent.keyDown(provider, { key: "Enter", keyCode: 13 });
+      await user.type(screen.getByLabelText("account.radiusUsername"), "radius-user");
+      await user.click(screen.getByText("account.mfaNext"));
+
+      expect(screen.getByLabelText("account.radiusProvider")).toBeInTheDocument();
+      expect(screen.getByLabelText("account.radiusUsername")).toHaveValue("radius-user");
+      expect(screen.queryByText("account.mfaPreparing")).not.toBeInTheDocument();
+    });
+
+    it("requires a provider and RADIUS username before initiating", async () => {
+      const { initiate } = renderRadiusFlow();
+      const user = userEvent.setup();
+      await user.click(screen.getByText("account.setupRadius"));
+      await user.click(screen.getByText("account.mfaNext"));
+      expect(initiate).not.toHaveBeenCalled();
+      await waitFor(() => expect(screen.getAllByText("required").length).toBeGreaterThanOrEqual(2));
+    });
+  });
+
   describe("edge cases", () => {
     it("handles empty MFA methods array", () => {
       render(
         <AccountMfaSection
           mfaMethods={[]}
           preferredMfa={undefined}
-          mfaSetupMutation={createMockMutation<UserMfaSetupInitiateResult, string>()}
+          mfaSetupMutation={createMockMutation<
+            UserMfaSetupInitiateResult,
+            { mfaType: string; providerId?: string }
+          >()}
           mfaDisableMutation={createMockMutation<void, string>()}
           setPreferredMfaMutation={createMockMutation<void, string>()}
         />,
@@ -347,7 +505,10 @@ describe("AccountMfaSection", () => {
         <AccountMfaSection
           mfaMethods={[{ methodType: "totp", enabled: true, verified: true }]}
           preferredMfa={undefined}
-          mfaSetupMutation={createMockMutation<UserMfaSetupInitiateResult, string>()}
+          mfaSetupMutation={createMockMutation<
+            UserMfaSetupInitiateResult,
+            { mfaType: string; providerId?: string }
+          >()}
           mfaDisableMutation={createMockMutation<void, string>()}
           setPreferredMfaMutation={createMockMutation<void, string>()}
         />,
@@ -361,7 +522,10 @@ describe("AccountMfaSection", () => {
         <AccountMfaSection
           mfaMethods={[{ methodType: "totp", enabled: false, verified: false }]}
           preferredMfa={undefined}
-          mfaSetupMutation={createMockMutation<UserMfaSetupInitiateResult, string>()}
+          mfaSetupMutation={createMockMutation<
+            UserMfaSetupInitiateResult,
+            { mfaType: string; providerId?: string }
+          >()}
           mfaDisableMutation={createMockMutation<void, string>()}
           setPreferredMfaMutation={createMockMutation<void, string>()}
         />,

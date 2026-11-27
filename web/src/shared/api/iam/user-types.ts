@@ -369,6 +369,7 @@ export type UpdateUserPreferredMfaPayload = {
 
 export type InitiateUserMfaSetupPayload = {
   mfaType: string;
+  providerId?: string;
 };
 
 export type VerifyUserMfaSetupPayload = {

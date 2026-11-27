@@ -17,6 +17,8 @@ import (
 	appusers "github.com/guliangiam/guliangiam/internal/app/users"
 	orgdomain "github.com/guliangiam/guliangiam/internal/domain/organizations"
 	orgmock "github.com/guliangiam/guliangiam/internal/domain/organizations/mock"
+	providerdomain "github.com/guliangiam/guliangiam/internal/domain/providers"
+	providermock "github.com/guliangiam/guliangiam/internal/domain/providers/mock"
 	sessiondomain "github.com/guliangiam/guliangiam/internal/domain/sessions"
 	sessionsmock "github.com/guliangiam/guliangiam/internal/domain/sessions/mock"
 	userdomain "github.com/guliangiam/guliangiam/internal/domain/users"
@@ -44,6 +46,7 @@ const (
 )
 
 type selfServiceHarness struct {
+	uow      *appuowmock.AuditUnitOfWork
 	router   chi.Router
 	users    *usermock.MockRepository
 	orgs     *orgmock.MockRepository
@@ -75,7 +78,7 @@ func newSelfServiceHarness(ctrl *gomock.Controller, configure ...func(*appusers.
 	}
 	router := chi.NewRouter()
 	RegisterChiRoutes(router, Handler{Service: service})
-	return &selfServiceHarness{router: router, users: users, orgs: orgs, sessions: sessions}
+	return &selfServiceHarness{uow: uow, router: router, users: users, orgs: orgs, sessions: sessions}
 }
 
 func withSelfServiceSession(req *http.Request) *http.Request {
@@ -209,6 +212,35 @@ func TestSelfService_VerifyMfaSetup(t *testing.T) {
 
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	assert.JSONEq(t, `{"status":"verified","msg":"resource verified"}`, rec.Body.String())
+}
+
+func TestSelfService_ListRadiusProviders(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	h := newSelfServiceHarness(ctrl)
+	providers := providermock.NewMockRepository(ctrl)
+	h.uow.EXPECT().Providers().Return(providers)
+	h.users.EXPECT().GetByIDForOrganization(gomock.Any(), selfSvcUserID, selfSvcOrgID).Return(selfSvcUser(), nil)
+	providers.EXPECT().List(gomock.Any(), providerdomain.ListQuery{
+		Page: 1, PageSize: 100, OrganizationID: selfSvcOrgID,
+		Category: string(providerdomain.CategoryMFA), ProviderType: "radius",
+	}).Return([]*providerdomain.Provider{
+		{ID: "radius-1", OrganizationID: selfSvcOrgID, DisplayName: "Primary RADIUS", Category: providerdomain.CategoryMFA, ProviderType: "radius", Enabled: true, ClientSecret: "must-not-leak"},
+		{ID: "radius-2", OrganizationID: selfSvcOrgID, Category: providerdomain.CategoryMFA, ProviderType: "radius", Enabled: false},
+	}, int64(2), nil)
+
+	rec := h.serve(withSelfServiceSession(selfServiceRequest(http.MethodGet,
+		"/api/v1/auth/mfa-setup/radius-providers?organizationId="+selfSvcForeignOrg, "")))
+
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	assert.JSONEq(t, `[{"id":"radius-1","displayName":"Primary RADIUS"}]`, rec.Body.String())
+	assert.NotContains(t, rec.Body.String(), "must-not-leak")
+}
+
+func TestSelfService_ListRadiusProviders_RequiresSession(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	h := newSelfServiceHarness(ctrl)
+	rec := h.serve(selfServiceRequest(http.MethodGet, "/api/v1/auth/mfa-setup/radius-providers", ""))
+	require.Equal(t, http.StatusUnauthorized, rec.Code, rec.Body.String())
 }
 
 func TestSelfService_EnableMfaSetup(t *testing.T) {

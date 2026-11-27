@@ -355,8 +355,8 @@ def extract_path_params(pattern):
 
 
 def is_list_endpoint(op_id, pattern):
-    """Check if an endpoint is a list endpoint."""
-    return op_id.startswith("List") or op_id.startswith("ScimList")
+    """Check if an endpoint is an offset-paginated list endpoint."""
+    return op_id != "ListSelfRadiusMfaProviders" and (op_id.startswith("List") or op_id.startswith("ScimList"))
 
 
 # --- Query parameter contract -------------------------------------------------
@@ -708,6 +708,7 @@ def infer_response_schema(op, is_create):
         "PostAuthTrustedDeviceRegister": "TrustedDeviceView",
         "GetAuthTrustedDevices": "TrustedDeviceListResponse",
         "ListUserTrustedDevices": "TrustedDeviceListResponse",
+        "ListSelfRadiusMfaProviders": "RadiusMfaProviderOptionList",
         "PostAuthStepUpBegin": "StepUpBeginResponse",
         "PostAuthStepUpFinish": "StepUpFinishResponse",
         "PostAuthRememberMeIssue": "RememberMeTokenResponse",
@@ -2643,6 +2644,8 @@ def generate_component_schemas():
         "InitiateMfaSetupRequest": """      type: object
       properties:
         mfaType:
+          type: string
+        providerId:
           type: string""",
         "VerifyMfaSetupRequest": """      type: object
       properties:
@@ -4099,6 +4102,18 @@ def generate_component_schemas():
         "TrustedDeviceListResponse": """      type: array
       items:
         $ref: '#/components/schemas/TrustedDeviceView'""",
+        "RadiusMfaProviderOptionList": """      type: array
+      description: Enabled RADIUS MFA providers available to the authenticated user; contains no provider secrets.
+      items:
+        type: object
+        required:
+          - id
+          - displayName
+        properties:
+          id:
+            type: string
+          displayName:
+            type: string""",
         "StepUpBeginRequest": """      type: object
       required:
         - operationScope
