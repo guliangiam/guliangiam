@@ -20,7 +20,7 @@
 | 类型 | 数量 | 锚点前缀 |
 |------|------|---------|
 | 需求（已定义） | **280** | `AUTH/ORG/USER/APP/PROV/PERM/COMM/INFRA/SEC/FE/REBAC/IGA/RISK/B2B/WLI/EXT/METER/PRIV/DR/DATA/DB-REQ` |
-| 设计 | **38** | `path 或 section 编号 (如 auth/oauth2, 14.6.3)` |
+| 设计 | **39** | `path 或 section 编号 (如 auth/oauth2, 14.6.3)` |
 | 验收条件 | **200** | `AC-AUTH/AC-TOKEN/AC-PROTO/AC-JWKS/AC-SESSION/AC-...` |
 | ADR | **38** | `ADR-001 ~ ADR-038` |
 | 开放项 | **106** | `OPEN-API/OPEN-DESIGN/OPEN-...` |
@@ -310,7 +310,7 @@
 | `WLI-005` | `docs/requirements/functional.md`, `docs/adr/ADR-026-workload-identity-federation.md` |
 | `WLI-006` | `docs/requirements/functional.md`, `docs/GuliangIAM-开发规范.md`, `docs/adr/ADR-026-workload-identity-federation.md` |
 
-## 设计清单（38 项）
+## 设计清单（39 项）
 
 | 锚点 | 出现文件 |
 |------|---------|
@@ -329,6 +329,7 @@
 | `commerce/order` | `docs/design/commerce/order.md` |
 | `commerce/payment` | `docs/design/commerce/payment.md` |
 | `frontend/README` | `docs/design/frontend/README.md` |
+| `frontend/casdoor-parity-checklist` | `docs/design/frontend/casdoor-parity-checklist.md` |
 | `frontend/interaction` | `docs/design/frontend/interaction.md` |
 | `frontend/registry` | `docs/design/frontend/registry.md` |
 | `frontend/security` | `docs/design/frontend/security.md` |

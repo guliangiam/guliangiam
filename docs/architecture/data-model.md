@@ -130,7 +130,7 @@ PostgreSQL 18+ 是唯一受支持的数据库。其 RLS、`SKIP LOCKED`、部分
 → BEGIN 事务（事务级 set_config 注入租户上下文）
 → 写业务聚合（领域校验 + 状态机迁移）
 → 写 Outbox 事件（适用域）
-→ 写 records 审计记录（正常路径同事务计算链列并写 `chain_status='chained'`；写入器失败/熔断时登记 `pending` 交 Worker 补链，ADR-031）
+→ 写 records 审计记录（记录体与链列在同一事务内计算并写 `chain_status='chained'`；审计或链列写入失败时整体回滚，ADR-031）
 → 写幂等响应缓存（PostgreSQL `idempotency_keys`，同事务；TTL 24h，由定时任务分批清理）
 → COMMIT
 → 提交后失效缓存（事件驱动 + TTL 上界兜底）
@@ -150,7 +150,7 @@ PostgreSQL 18+ 是唯一受支持的数据库。其 RLS、`SKIP LOCKED`、部分
 
 **模板红线**：幂等优先于乐观锁；审计与业务同事务；请求路径内禁止任何同步外呼；高风险写操作响应附 `auditId`。
 
-**审计链写入与异步补链语义**：正常路径在同一业务事务内计算链列并以 `chain_status='chained'` 落库（首条按部署档位取 `sha256`/`sm3`，后续继承链尾 `chain_algo`）；同链写入以 `pg_advisory_xact_lock(hashtext(chain_id))` 持锁串行，事务结束自动释放。写入器失败时审计转本地暂存、业务事务照常提交；熔断时新条目登记 `chain_status='pending'`，由链构建 Worker 在独立事务中补链。锚定由 Worker 按锚定周期把链尾快照写入 `audit_chain_anchors` 并推进 `chained → anchored`；链校验按 `entry_hash = H_chain_algo(canonical)` 重算，发现 `prev_hash` 与上一条 `entry_hash` 不连续时置 `chain_status='broken'` 并触发安全事件。状态机 `pending → chained → anchored`、异常分支 `broken`；链列、约束、`canonical` 构成、锚定/验证周期与断链处置以 `contracts/schema/60_audit.yaml` 与 [审计链设计](../design/infrastructure/audit.md) 为准。
+**审计链写入与锚定语义**：审计记录体与链列在同一业务事务内计算并落库，正常写入 `chain_status='chained'`（首条按部署档位取 `sha256`/`sm3`，后续继承链尾 `chain_algo`）；同链写入以 `pg_advisory_xact_lock(hashtext(chain_id))` 持锁串行，事务结束自动释放。审计或链列写入失败时整体回滚，`pending` 不得作为业务提交的降级路径。后台 ChainWorker 按周期把链尾快照写入 `audit_chain_anchors` 并推进 `chained → anchored`，同时按 `entry_hash = H_chain_algo(canonical)` 重算校验；发现 `prev_hash` 与上一条 `entry_hash` 不连续时标记 `broken` 并触发安全事件。链列、约束、`canonical` 构成、锚定/验证周期与断链处置以 `contracts/schema/60_audit.yaml` 与 [审计链设计](../design/infrastructure/audit.md) 为准。
 
 ### 4.2 读路径（Reads） — [REQ:DATA-RD-001]
 

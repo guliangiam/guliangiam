@@ -47,7 +47,7 @@
 
 | Layer     | May Import            | Must NOT Import               |
 | --------- | --------------------- | ----------------------------- |
-| Transport | App, Platform, Infra  | Domain（应走 App 层）          |
+| Transport | App, Platform             | Domain, Infra               |
 | App       | Domain, Platform      | Transport, Infra              |
 | Domain    | Platform (clock/uuid) | App, Transport, Infra         |
 | Infra     | Domain, Platform      | App, Transport                |
@@ -245,7 +245,7 @@ App 层对 Infra 层不得直接引用；跨层协作一律通过 domain 端口�
 
 #### 8.2.2 跨层依赖门禁（`scripts/check-layers.sh`）
 
-门禁规则清单与阻塞行为以 `scripts/check-layers.sh` 实际实现为准（复现：`grep -n 'Rule ' scripts/check-layers.sh`），本文不复写规则计数。Rule 1–5、9 为阻塞判定（违规计入退出码）；Rule 6/7/8 仅报告计数（informational，不计入退出码），收敛目标为 0 违规。Bootstrap 包反向依赖不在脚本判定范围；新增规则必须先 `scripts/check-layers.sh` 与 AC-ARCH-001 同步落地，再更新本表。
+门禁规则清单与阻塞行为以 `scripts/check-layers.sh` 实际实现为准（复现：`grep -n 'Rule ' scripts/check-layers.sh`），本文不复写规则计数。Rule 1–5、9、10 为阻塞判定（违规计入退出码）；Rule 6/7/8 仅报告计数（informational，不计入退出码），收敛目标为 0 违规。Bootstrap 包反向依赖不在脚本判定范围；新增规则必须先 `scripts/check-layers.sh` 与 AC-ARCH-001 同步落地，再更新本表。
 
 | Rule | 层→层检查                                 | 判定                        |
 | ---- | ------------------------------------- | ------------------------- |
@@ -258,6 +258,7 @@ App 层对 Infra 层不得直接引用；跨层协作一律通过 domain 端口�
 | 7    | Platform → App/Infra/Transport（platform→domain 端口引用为合法方向，不计违规） | informational（不计退出码）；收敛目标 0，见 §7.1 B2 |
 | 8    | Infra → App 反向（`*/uow/uow.go` 为设计例外）   | informational（不计退出码）；收敛目标 0，见 §7.1 B5 |
 | 9    | `superAdminCtx` 回潮                   | 阻塞：必须 0                   |
+| 10   | App/Transport/Domain 非测试 SQL 语句字面量 | 阻塞：必须 0；平台维护作业豁免边界见 §1.1 |
 
 ##### 复现命令
 
@@ -334,7 +335,7 @@ find internal -name '*.go' ! -name '*_test.go' ! -path '*/generated/*' | xargs w
 | Down 迁移    | 每个版本化迁移必须同时提供 `V{n}__*__down.sql`（仓库不使用 Flyway；执行入口为 `cmd/migrate` + `guliangiam.schema_migrations` 账本）              |
 | 事务保护       | up/down 均包裹在事务内（PostgreSQL `BEGIN/COMMIT`；MySQL 显式事务并临时关闭 `FOREIGN_KEY_CHECKS`），失败时全量回滚，不得留下半变更 schema |
 | 漂移检测       | `bash scripts/check-migrations.sh` + `python3 scripts/check-schema-parity.py`                          |
-| Seed       | `db/seeds/V{n}__*.sql` 与迁移同版本号                                                                         |
+| Seed       | `db/seeds/V1__guliangiam_seed_init.sql` 为人工种子源，与结构迁移使用独立版本链；当前只改 V1，镜像由 `sync-seed-mirror.sh` 同步；历史 data-enrich V2 不可变 |
 
 ### 8.5 前端结构与技术栈事实源
 
@@ -666,7 +667,7 @@ sequenceDiagram
 | 接口   | Agent Handler 属于 transport 层；复用 `platform/http` 的响应与错误契约         |
 | 通信协议 | HTTP JSON（OpenAPI 生成）+ 异步事件（`platform/outbox`）                   |
 | 部署   | 与主服务同进程，无独立生命周期                                                  |
-| 运维   | Prometheus 指标（`platform/telemetry`）+ OTel trace                  |
+| 运维   | Prometheus 指标（`internal/platform/middleware/prometheus.go`）+ OTel trace                  |
 | 异常处理 | 统一 `platform/errors` → `platform/http.WriteError` → middleware；禁止裸 recover |
 
 ## 13 测试与端到端数据流

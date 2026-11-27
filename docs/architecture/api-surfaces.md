@@ -184,8 +184,10 @@ interface ErrorResponseEnvelope {
 | 普通会话 | 一律使用会话租户；请求体/query/header 中的 `organizationId` 被忽略（伪造值不得把写操作搬到别的租户） |
 | 平台管理员（作用域被提升为 `super_admin` / `system` 的显式跨租户操作） | 允许用请求中的目标租户，且必须经 ScopeAuthorizer 授权并留审计 |
 | 无会话且无租户作用域 | 返回空值并 fail-close（不落库、不查询） |
-| query `organizationId`（列表端点） | 与请求体同等对待：中间件将其解析为显式目标租户；非平台管理员用他租户 UUID 由 ScopeAuthorizer 拒绝，用他租户 slug 直接 403 |
+| query `organizationId`（列表端点） | 与请求体同等对待：中间件将其解析为显式目标租户；普通用户声明他租户 UUID 或 slug 均由 ScopeAuthorizer 统一拒绝并返回 404，不泄露目标租户是否存在 |
 | 本租户 UUID/slug | 不标记为跨租户目标；普通用户携带自身租户参数不会触发跨租户拒绝 |
+
+中间件只负责解析并裁决请求中的目标租户；handler 仍必须从可信上下文读取最终 `organizationId`，不得把原始 query/body/header 值直接用于仓储查询或写入。
 
 响应 DTO 仍返回 `organizationId`，但它表达的是服务端最终采用的租户，而非调用方声明的租户。
 

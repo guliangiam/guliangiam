@@ -38,8 +38,8 @@
 
 **事实源**：`records` 表 + 哈希链（ADR-031）。
 
-- 审计记录与业务同事务写入，与业务同生共死；正常路径在同一事务内计算链列并写 `chain_status='chained'`（《data-model》§4.1，ADR-031；`internal/infra/postgres/records/sql.go`）
-- `chain_status='pending'` 仅出现在写入器失败/熔断分支：新条目登记 pending，由链构建 Worker 在独立事务中补链；链头/链尾锚定同样由 Worker 完成并推进 `chained → anchored`，失败重试不阻塞业务（《data-model》§4.4）
+- 审计记录体与链列必须在同一业务事务内写入；审计写入、链计算或链列落库失败时整体回滚，不得以 pending 暂存换取业务提交（《data-model》§4.1，ADR-031；`internal/infra/postgres/records/sql.go`）
+- 后台 ChainWorker 只负责链尾锚定与全量哈希校验，并推进 `chained → anchored`；锚定或校验失败按链重试并告警，不承担审计写入补链，也不得放宽 S-05 的同事务约束
 - 含 `surface`/`request_id`/`trace_id` 列
 - 哈希链列（`prev_hash`/`entry_hash`/`chain_seq`/`chain_status`/`chain_algo`）支持审计防篡改
 - WORM 归档与签名导出（平台签名密钥 + 清单校验和）
