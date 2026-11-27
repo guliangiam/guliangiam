@@ -40,7 +40,7 @@ scripts/                     门禁、生成器、重放验证
 
 1. **结构只改声明层**：不要手改 `db/postgresql/*.sql`、`internal/bootstrap/schema_sql/*.sql` 或前端生成类型；改 `contracts/schema/*.yaml` 后跑生成器与零差异门禁。
 2. **分层单向**：`domain` 不 import `app/infra/transport`；`app` 不 import `infra/transport`；`transport` 不直接写 SQL；业务 SQL 只在 `internal/infra/**`（`platform/db`、`platform/outbox`、`platform/crypto` 维护作业豁免，边界见 `docs/architecture/layers.md` §1；`app/transport/domain` 非测试 SQL 语句字面量基线 0，Rule 10 固化）。门禁：`bash scripts/check-layers.sh`。
-3. **错误统一**：返回/包装只用 `internal/platform/errors`；HTTP 错误只经 `route.WriteError`。禁止 `fmt.Errorf` 丢失 `%w` 或自造无状态错误类型。
+3. **错误统一**：返回/包装只用 `internal/platform/errors`；管理面/认证面应用错误只经 `route.WriteError`，OAuth 协议错误经 `WriteOAuthError` / `WriteProtocolError` / `WriteResourceError`，SCIM 协议错误经 `WriteSCIMError` / `WriteSCIMErrorWithType`，不得混用响应契约（见 `docs/GuliangIAM-开发规范.md` §4.1.3 与附录 C）。禁止 `fmt.Errorf` 丢失 `%w` 或自造无状态错误类型。
 4. **租户来源可信**：请求 query/body/header 的 `organizationId` 不是可信输入。handler 一律用 `authtransport.TrustedOrganizationID` 或 tenantctx；仓储显式 `organization_id` 过滤（MySQL 无 RLS）。
 5. **凭据与敏感字段**：不写固定生产密钥/真实凭据/真实个人信息到仓库；读接口凭据必须脱敏（`XxxSet` + `XxxMasked`）。开发引导口令仅存在于种子哨兵与文档。
 6. **种子数据链**：只改 `db/seeds/V1__guliangiam_seed_init.sql`；禁止新增种子版本；每条 INSERT 幂等、外键用业务键子查询；改完运行 `bash scripts/sync-seed-mirror.sh` 并提交镜像。服务启动默认不重放迁移、不导入种子；只有 `-migrate`/`-seed` 或显式 `AUTO_MIGRATE`/`AUTO_SEED` 才执行（见 §4.3）。**data-enrich 例外**：`internal/bootstrap/seed_sql/V2__admin_profile_enrich.sql` 是历史数据富化版本（migrate.go 直接声明，无 db/seeds 对应源；镜像门禁按「版本严格大于种子最大版本」接受），已应用版本受账本校验和不可变约束（`internal/platform/db/migrate.go`），删改均 fatal；其演示个人信息已按用户显式批准替换为明显合成的占位数据（示例公司 / `+8613800000000` / `DEMO000000000000` / 示例地址，不对应真实个人；`OPEN-API-88` 已关闭），该文件自此仍不得再编辑（含注释）；新增 data-enrich 版本（V3+）仍禁止，如需引入须另行显式裁决。
@@ -87,7 +87,7 @@ scripts/                     门禁、生成器、重放验证
 
 ### 4.3 启动参数（服务进程）
 
-服务进程默认不碰数据库内容：裸启动只校验 schema 是否存在。重放与导入必须显式开启。
+服务进程默认不重放迁移、不导入种子；裸启动仍校验 schema 存在性与基线完整性。重放与导入必须显式开启。
 
 | 参数         | 作用                      | 默认                      |
 | ---------- | ----------------------- | ----------------------- |
@@ -95,9 +95,10 @@ scripts/                     门禁、生成器、重放验证
 | `-seed`    | 启动前导入种子数据；隐含 `-migrate` | 取 `AUTO_SEED`，未设置则关闭    |
 
 - 优先级：命令行 > 显式 `AUTO_MIGRATE`/`AUTO_SEED`（`true`/`1`/`yes`/`on`） > 默认关闭；`-migrate=false` 可覆盖环境变量。
-- 空库裸启动 fail-fast（`schema is empty and AUTO_MIGRATE is not enabled`）；已初始化库裸启动正常起服，账本与业务数据不变。
+- 空库裸启动 fail-fast（`schema is empty and AUTO_MIGRATE is not enabled`）；已初始化库裸启动不重放、不导入，但仍校验结构/数据迁移账本连续、核心种子表非空与 `admin@built-in` 凭据非空，校验无法执行或任一项失败默认拒绝监听。
+- 完整性边界：`BOOTSTRAP_INTEGRITY_STRICT` 默认严格；仅非生产可显式 `false`/`0` 跳过校验并告警，生产禁止关闭，不可解析值 fail-fast。校验只报告、不修复或重建账本/种子/凭据；变量语义以 `contracts/registries/env.yaml` 为准。
 - 日志：`startup database switches resolved`（开关及来源 `flag`/`env`/`default`）、`database bootstrap skipped|start|finished`（finished 带 `applied_now`/`elapsed_ms`）。
-- 实现：`internal/bootstrap/startup_flags.go`（解析与裁决）、`internal/bootstrap/migrate.go`（执行与日志）；`cmd/migrate up [--seed]` 语义不变。
+- 实现：`internal/bootstrap/startup_flags.go`（解析与裁决）、`internal/bootstrap/migrate.go:235-286`（执行、日志与完整性裁决）、`internal/bootstrap/integrity.go`（账本连续性、种子与管理员校验）；`cmd/migrate up [--seed]` 语义不变。
 - 回归：`ALLOW_SCHEMA_RESET=1 DATABASE_URL=<隔离库维护 DSN> APP_DATABASE_URL=<同库非 superuser 服务 DSN> APP_DATABASE_ROLE=<服务角色> bash scripts/dev/verify_startup_scenarios.sh`。服务 DSN 省略时回退到 `DATABASE_URL`；服务角色省略时脚本不调整其授权。
 
 ## 5. 边界与禁行项
@@ -105,7 +106,7 @@ scripts/                     门禁、生成器、重放验证
 - 不编辑生成物（`db/postgresql`、`schema_sql`、`openapi/openapi.yaml` 生成段、前端契约 TS、`docs/generated`）。
 - 不把过程报告/审计快照写入 `docs/` 根目录；过程证据写入 `.trae/documents/`（门禁 `scripts/check-docs-root.py`）。
 - 不新增种子版本，不在种子中写结构 DDL，不把 `AUTO_SEED` 用于生产。
-- 不让服务启动默认重放/导入：裸启动只校验 schema；重放与导入必须显式 `-migrate`/`-seed` 或环境变量开启。
+- 不让服务启动默认重放/导入：裸启动执行 schema 存在性与基线完整性校验；重放与导入必须显式 `-migrate`/`-seed` 或环境变量开启。
 - 不在 `app/transport/domain` 写 SQL；不跨层 import；不绕过 `UnitOfWork` 事务。
 - 不跳过 hooks/门禁（`--no-verify`）；不推送远端；不执行 `git reset --hard`、`push --force`、删除开发库等破坏性操作。
 - 不在日志、响应、测试快照中暴露凭据；不把真实密钥写进 `.env` 提交。
@@ -163,7 +164,7 @@ pnpm --dir web e2e:pw --project=viewport-1440 --workers=2
 - ADR-023（多方言边界）、ADR-031（MySQL 审计链边界）、ADR-022（声明式 Schema/迁移）。
 - 开发引导口令规则见 §3；种子哨兵检测与 `BOOTSTRAP_ADMIN_PASSWORD` 覆盖逻辑在 `internal/bootstrap/migrate.go`。
 - 种子 data-enrich V2 边界见不变量 6 例外口径：演示个人信息已替换为合成占位值（`OPEN-API-88` 已关闭），V2 文件此后不可变；再次改写属破坏性操作，须另行显式批准。
-- 启动参数（`-migrate`/`-seed`、优先级与日志）见 §4.3；默认关闭，`cmd/migrate` 仍是运维迁移入口。
+- 启动参数与完整性边界（`-migrate`/`-seed`、`BOOTSTRAP_INTEGRITY_STRICT`、优先级与日志）见 §4.3；重放/导入默认关闭，`cmd/migrate` 仍是运维迁移入口。
 - NCI 边界：国家网络身份认证（NCI）仅为规划态设计（`docs/design/auth/network-identity.md`）；未获外部依赖与同批批准前，`internal/`、`web/src/`、`db/`、`contracts/schema/`、`openapi/`、`contracts/registries/` 不落地端口、适配器、表、路由、注册表条目或前端入口（除非另行显式指令）。
 
 ## 8. 交接/报告模板

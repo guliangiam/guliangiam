@@ -70,9 +70,9 @@
 
 ### 2.5 数据和供应链
 
-- Provider/应用/Webhook/LDAP 等 Secret 使用 **AES-256-GCM envelope encryption**（数据密钥 per-Secret、主密钥由 KMS/Vault 托管）
+- Provider/Webhook/LDAP 等需可逆读取的 Secret 使用 **AES-256-GCM envelope encryption**（数据密钥 per-Secret、主密钥由 KMS/Vault 托管）；OAuth Client Secret（`applications.client_secret`）使用 Argon2id 单向哈希，不纳入信封加密
 - 所有 SQL 参数化，动态列名/排序字段/SCIM 属性使用白名单
-- 依赖必须锁版本、执行漏洞扫描（CRASH/SCA）和 SBOM 生成（CycloneDX，每 release 产出）
+- 依赖必须锁版本，执行 SAST/SCA 扫描；每次 release 使用 Syft 生成 SPDX JSON SBOM，随 release 归档并校验产物完整性（工具与门禁口径见《开发规范手册》9.9 与 AC-SEC-006）
 - 依赖扫描阈值：**高危漏洞（CVSS ≥ 7.0）必须在 72 小时内修复或提供受控例外**；严重（CVSS ≥ 9.0）必须 24 小时内响应
 
 ### 2.6 安全域总览
@@ -96,7 +96,7 @@
 
 ### 3.1 SLA 与 RTO/RPO
 
-服务可用性 SLO 与错误预算以 `contracts/registries/slo.yaml` 为唯一事实源（复现：`python3 scripts/check-registry-sync.py --strict`）。RTO/RPO 三档、演练频率与恢复判据以 [backup-dr.md §7](../operations/backup-dr.md#7-rtorpo-三档与恢复演练) 为唯一数值源；§6.2 只保留需求条目与依赖机制说明。
+服务可用性 SLO 与错误预算以 `contracts/registries/slo.yaml` 为唯一事实源（复现：`python3 scripts/check-registry-sync.py --strict`）。RTO/RPO 三档与演练频率以 [`contracts/registries/dr.yaml`](../../contracts/registries/dr.yaml) 为唯一事实源（同一复现命令）；恢复机制见 [backup-dr.md §7](../operations/backup-dr.md#7-rtorpo-三档与恢复演练)。§6.2 与 §6.3 只保留需求条目、场景、依赖机制与归档要求。
 
 ### 3.2 可用性特性清单
 
@@ -122,9 +122,9 @@
 | 需求 | 描述 |
 |------|------|
 | 架构可扩展 | Clean Architecture 分层，领域层不依赖基础设施；新增域无侵入（依赖注入 + 接口反转） |
-| Provider 可扩展 | Factory 模式，新增 Provider 只需实现 `ProviderFactory` + `StorageFactory` 接口，无需修改核心代码 |
+| Provider 可扩展 | 统一 Provider 通过 `providers.ProviderStrategy` 扩展族内语义；存储后端实现 `storage.Provider`，组织级存储通过 `resources.StorageProvider` / `resources.StorageProviderResolver` 端口解析，核心业务不按具体类型分支 |
 | 权限可扩展 | 多 Enforcer 架构，支持自定义 Casbin 模型（`r = sub, dom, obj, act`），热刷新 < 500ms |
-| 数据库可扩展 | PostgreSQL 为产品数据库基线（ADR-023）；MySQL 仅作为 infra 镜像方言，能力差异与运行期边界以 ADR-023 和 `contracts/registries/open-items.yaml` 为准；大表按时间分区（ADR-011，月分区 + 自动过期） |
+| 数据库可扩展 | PostgreSQL 为产品数据库基线（ADR-023）；MySQL 仅作为 infra 镜像方言，能力差异与运行期边界以 ADR-023 和 `contracts/registries/open-items.yaml` 为准；大表先建立 TTL、归档与容量指标，逐表满足 [ADR-011](../adr/ADR-011-time-partitioning.md)「验证证据」全部出口条件后，按 `EXPLAIN (ANALYZE, BUFFERS)` 与迁移锁评估证据启用时间分区；分区周期按写入速率与归档频率裁决，不预设月分区 |
 | 监控可扩展 | OpenTelemetry + Prometheus，支持自定义指标注册；自定义指标须自带标签集约束（≤ 10 维） |
 | 前端可扩展 | API v1 限界上下文模块，懒加载路由；首屏请求字节与 ratchet 预算以 `scripts/check-bundle-budget.py` 门禁输出为准（统计口径与复现命令见 `docs/design/frontend/testing.md`「首屏字节预算」） |
 | 代码规范 | Go lint + errcheck + gosec 全门禁；函数圈复杂度 ≤ 15；包依赖 ≤ 4 层 |
@@ -145,8 +145,8 @@
 | **安全审计** | 高风险操作可追溯 | 记录 actor/目标/时间/IP/request_id/耗时；审计记录保留 ≥ 1 年（商业合规 ≥ 3 年），WORM 归档（不可篡改） | records 查询和审计演练（每季度） |
 | **数据保护** | TLS、字段加密、日志脱敏、Secret 托管 | **TLS 1.3 全链路**；敏感字段 AES-256-GCM 加密；日志中 PII 脱敏（正则覆盖 email/phone/ip）；Secret 不入日志/ConfigMap/CI | 密钥清单和日志扫描（每日自动化） |
 | **隐私权利** | 访问/更正/导出/冻结/擦除 | **DSAR SLA 30 天**；同意记录版本化；数据可携导出（JSON Lines + 校验和）；删除请求 30 天内完成匿名化（privacy_erasure） | 数据生命周期测试报告 |
-| **可用性** | 备份、RTO/RPO、恢复和故障演练 | **RTO < 4h、RPO < 15min**；演练剧本可复现 | 恢复报告（每季度归档） |
-| **供应链** | 锁版本、漏洞扫描、SBOM 和依赖审查 | **高危漏洞 CVSS ≥ 7.0 在 72h 内修复**；严重 CVSS ≥ 9.0 24h 响应；每 release 产出 CycloneDX SBOM | CI/release 证据归档 |
+| **可用性** | 备份、RTO/RPO、恢复和故障演练 | 三档目标与硬闸以 `contracts/registries/dr.yaml` 为准；演练剧本可复现 | 恢复报告（按档位归档） |
+| **供应链** | 锁版本、SAST/SCA、SBOM 和依赖审查 | **高危漏洞 CVSS ≥ 7.0 在 72h 内修复**；严重 CVSS ≥ 9.0 24h 响应；每 release 产出并校验 SPDX JSON SBOM | CI/release 证据归档 |
 | **合规认证** | 等保 2.0 三级、SOC 2 Type II、GDPR | **等保 2.0 三级**认证；**SOC 2 Type II** 连续 12 个月审计报告；GDPR 第 25/30/32 条合规 | 认证证书 + 年度合规审计报告 |
 
 ### 5.2 DSAR 工作台 [PRIV-001 ~ PRIV-010]
@@ -165,7 +165,7 @@
 
 ### 5.3 数据驻留
 
-租户个人数据的存储与处理在其声明区域内完成（`organizations.region_code` 目标列，联动 `deployment_regions`），跨区域访问受控并审计（PRIV-010），区域间**不复制个人数据**（去标识聚合统计除外）。详细区域桶模型与复制语义见 [multi-region.md §1-§2](../architecture/multi-region.md)。
+租户个人数据的存储与处理在其声明区域内完成（组织通过 `organizations.region_code` 声明区域，联动 `deployment_regions`），跨区域访问受控并审计（PRIV-010），区域间**不复制个人数据**（去标识聚合统计除外）。详细区域桶模型与复制语义见 [multi-region.md §1-§2](../architecture/multi-region.md)。
 
 ---
 
@@ -180,34 +180,36 @@
 | **单租户用户数** | **≤ 1,000,000（100 万）** | dedicated 档独立实例目标；shared 档单租户建议 ≤ 10 万触发 dedicated 迁移评估 |
 | **并发认证请求** | **≥ 1,000 并发** | 认证面同时在途请求数（稳态）；峰值 burst 由自动扩容保证 ≥ 3× 稳态 |
 | **单租户峰值 QPS** | **≤ α × C_n** | α 的取值由 multi-region.md §4 冻结；C_n = 单实例容量 × n × 超卖比 |
-| **审计日增量** | **A_tenant ≤ 分区/归档预算** | records 表按月分区；日增量超限触发 dedicated 迁移评估（multi-region.md §4） |
+| **审计日增量** | **A_tenant ≤ 分区/归档预算** | records 表在满足 ADR-011 出口条件后按证据启用时间分区；日增量超限触发 dedicated 迁移评估（multi-region.md §4） |
 | **单租户存储预算** | **≤ S_u × U × os_store** | S_u = 每用户存储占用，os_store = 索引+碎片放大（默认 1.3） |
 
 ### 6.2 RTO/RPO 三档
 
-| 档 | 场景 | RTO | RPO | 依赖机制 |
-|----|------|-----|-----|---------|
-| L1 | Pod / 单实例应用故障 | < 1 分钟 | 0 | K8s 自愈（探针） |
-| L2 | 数据库主库故障 | < 5 分钟 | < 5 分钟 | Patroni 自动 failover + 同步副本 |
-| L3 | 数据库损坏 | < 4 小时 | < 15 分钟（硬闸值） | PITR（物理基备 + WAL ≤ 15min）或逻辑恢复 |
+| 档 | 场景 | 依赖机制 |
+|----|------|---------|
+| L1 | Pod / 单实例应用故障 | K8s 自愈（探针） |
+| L2 | 数据库主库故障 | Patroni 自动 failover + 同步副本 |
+| L3 | 数据库损坏 | PITR（物理基备 + WAL）或逻辑恢复 |
 
-> 注：三档 RTO/RPO 的数值以 [backup-dr.md §7](../operations/backup-dr.md#7-rtorpo-三档与恢复演练) 为唯一数值源，本条只声明需求口径（硬闸值）。跨区域灾备 RTO/RPO 单独声明，且不得优于此处承诺（DR-002 验收 3）。
+> 注：三档 RTO/RPO 数值与演练频率以 [`contracts/registries/dr.yaml`](../../contracts/registries/dr.yaml) 的 `tiers[].rto` / `tiers[].rpo` / `tiers[].drill_frequency` 为唯一事实源（复现：`python3 scripts/check-registry-sync.py --strict`），本条不复写数值。跨区域灾备目标单独声明，且不得优于对应档位硬闸（DR-002 验收 3）。
 
 | 需求编号 | 需求描述 | 优先级 |
 |----------|---------|--------|
 | DR-001 | 控制面与数据面分离：控制面仅持租户注册表/套餐/区域路由等 L2 元数据，数据面区域自治（ADR-031） | P0 |
-| DR-002 | 跨区域复制按数据分级白名单执行；RTO/RPO 三档（L1 < 1min/0、L2 < 5min/< 5min、L3 < 4h/< 15min）为硬闸 | P0 |
+| DR-002 | 跨区域复制按数据分级白名单执行；RTO/RPO 必须满足 `contracts/registries/dr.yaml` 对应档位硬闸 | P0 |
 | DR-003 | BYOK/HYOK 密钥主权：密钥材料留在租户 KMS/HSM，不得跨区域传输，加解密路由到密钥所在区域 | P1 |
 | DR-004 | 国密能力位（SM2/SM3/SM4）可选，不替换国际算法默认值（ADR-031） | P1 |
 | DR-005 | 灾备演练按三档频率执行并归档；实测 RTO/RPO 未达标必须登记差距并追踪至关闭 | P1 |
 
 ### 6.3 演练要求
 
-| 档 | 演练频率 | 归档要求 |
-|----|---------|---------|
-| L1 | 每月单实例恢复演练 | 演练报告归档 ≥ 1 年 |
-| L2 | 每季度备份恢复演练 + 密钥版本切换演练 | 演练报告归档 ≥ 1 年 |
-| L3 | 每季度 PITR 抽演 + 年度跨场景演练 | 演练报告 WORM 归档 ≥ 3 年 |
+> 演练频率以 `contracts/registries/dr.yaml` 的 `tiers[].drill_frequency` 为准；各档归档要求如下。
+
+| 档 | 归档要求 |
+|----|---------|
+| L1 | 演练报告归档 ≥ 1 年 |
+| L2 | 演练报告归档 ≥ 1 年 |
+| L3 | 演练报告 WORM 归档 ≥ 3 年 |
 
 演练硬性要求：记录检测时间、恢复时间、实测 RTO/RPO 与目标值差距、数据一致性核验（校验和比对）、告警证据与整改负责人。实测未达标即登记差距项并追踪至关闭。
 
@@ -223,4 +225,4 @@
 
 ## 7. 验收条件引用
 
-§8 附录（需求优先级、编号分配）和 §12 P0/P1 验收条件只做简要引用说明，具体验收条目登记于 `acceptance-criteria.md`。需求编号空间治理规则见 README.md §4。
+需求优先级、编号分配与保留号段治理见 [需求总纲 §4「需求编号治理」](README.md#4-需求编号治理)；具体验收条目唯一登记于 [acceptance-criteria.md](../acceptance-criteria.md)。
