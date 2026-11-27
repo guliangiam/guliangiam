@@ -15,8 +15,8 @@
 1. **PostgreSQL 是唯一受支持的运行期数据库**。所有部署、安全（RLS / SECURITY DEFINER / 审计哈希链）、迁移版本链（`db/postgresql/V{N}__*.sql`）以 PostgreSQL 为准。
 2. **MySQL 是 infra 层镜像方言**：
    - 仓储接口、UoW 端口、`mysqluow` 子仓储必须与 PostgreSQL 实现同接口同语义（`docs/architecture/layers.md` B8）。
-   - 生成 DDL（`db/mysql/V1__guliangiam_schema_init.sql`）是 MySQL 结构唯一事实源；**Go 仓储 SQL 是它的消费者，不是第二事实源**。
-   - 不承诺 MySQL 具备 RLS、审计哈希链（ADR-031）、平台管理员跨租户仓储等 PostgreSQL 独占能力；缺失能力必须返回明确的「能力不支持」，不得伪造。
+   - 生成 DDL（`db/mysql/V1__guliangiam_schema_init.sql`）是当前结构终态的生成产物；**Go 仓储 SQL 是它的消费者，不是第二事实源**，唯一声明源仍是 `contracts/schema/*.yaml`（ADR-022）。
+   - 不承诺 MySQL 具备 RLS、平台管理员跨租户仓储等 PostgreSQL 独占能力；合规审计 `records`/`audit_chain_anchors` 哈希链仍为 PostgreSQL-only。MySQL `authorization_audit` 已实现 `prev_hash → hash` 授权审计链，不得将其与合规审计链混为同一能力边界（ADR-031）；缺失能力必须返回明确的「能力不支持」，不得伪造。
 3. **镜像的启用条件是运行期证据，不是编译通过**：
    - 新增或修改 `internal/infra/mysql/**` 的仓储 SQL 时，必须在真实 MySQL 8.4 + 生成 DDL 上跑通至少一条读、一条写与一条拒绝路径。
    - 组合根在 MySQL 启动期执行仓储/schema 一致性探针（当前为 `internal/infra/mysql/users/users.Preflight`）；探针失败时**拒绝启动**并给出开放项编号，而不是带病提供服务。

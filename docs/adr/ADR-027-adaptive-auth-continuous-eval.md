@@ -1,11 +1,11 @@
 # ADR-027: 自适应认证与持续访问评估（规则引擎先行 + 风险分 + step-up + CAEP/SSF 下推）
 
-- 状态：[Current]/[Target]（风险规则引擎、风险决策存储/服务与 API 已落地；CAEP/SSF 下推、分级阈值定标与持续评估演练仍为 [Target]）
+- 状态：[Current]/[Target]（风险规则引擎、风险决策存储/服务与 API、CAEP/SSF 签名下推已落地；风险决策入队、上游 RISC 消费、step-up 联动、分级阈值定标与持续评估演练仍为 [Target]）
 - 日期：2026-09-14
 
 ## 背景
 
-SRS RISK-001~016 要求：风险信号采集（设备指纹/IP 信誉/地理速度/撞库模式）、分级决策、step-up/MFA 联动、持续访问评估、CAEP/SSF 事件下推与哈希链审计保全。现状仅有静态防护面：账号锁定（8.18，`lockout_attempts`）、IP 黑白名单（`ip_rules`）、验证码与进程内限流（8.19）——全部为 `[Current]`；风险引擎已实现：`internal/domain/risk/`（决策模型/端口）、`internal/app/risk/`（服务）、`internal/infra/{postgres,mysql}/risk/`（存储）、HTTP 路由 `internal/transport/http/api/v1/risk/`；风险决策落 `risk_decisions` 并可审计。CAEP/SSF 下推与 step-up（acr/amr）联动仍为 `[Target]`。目标表 `risk_decisions` / `ssf_receivers`（[3.2](../architecture/data-model.md#32-repository-约定)；`risk_decisions` 已随生成式 V1 基线声明，`ssf_receivers` 已随 V5 增量迁移声明（组织 RLS + 唯一命名 + 状态 CHECK））。
+SRS RISK-001~016 要求：风险信号采集（设备指纹/IP 信誉/地理速度/撞库模式）、分级决策、step-up/MFA 联动、持续访问评估、CAEP/SSF 事件下推与哈希链审计保全。账号锁定（8.18，`lockout_attempts`）、IP 黑白名单（`ip_rules`）、验证码与限流（8.19）继续作为静态防护面；风险引擎已实现：`internal/domain/risk/`（决策模型/端口）、`internal/app/risk/`（服务）、`internal/infra/{postgres,mysql}/risk/`（存储）、HTTP 路由 `internal/transport/http/api/v1/risk/`；风险决策落 `risk_decisions` 并可审计。CAEP/SSF 签名下推已落地，风险决策入队、上游 RISC 消费与 step-up（acr/amr）联动仍为 `[Target]`。`risk_decisions` 与 `ssf_receivers` 均由声明式 Schema V1 基线声明（[3.2](../architecture/data-model.md#32-repository-约定)；`ssf_receivers` 含组织 RLS、唯一命名与状态 CHECK）。
 
 ## 决策
 
