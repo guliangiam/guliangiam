@@ -1,3 +1,4 @@
+import type * as NotificationApi from "@/shared/api/iam/user-notification";
 import { render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import i18n, { loadLanguageResources } from "@/shared/i18n";
@@ -5,19 +6,19 @@ import { createTestWrapper } from "@/test-utils/render";
 import NotificationInboxPage from "./NotificationInboxPage";
 
 const api = vi.hoisted(() => ({
-  list: vi.fn(),
-  markRead: vi.fn(),
-  markUnread: vi.fn(),
-  delete: vi.fn(),
-  batchDelete: vi.fn(),
-  markAll: vi.fn(),
-  replies: vi.fn(),
-  reply: vi.fn(),
-  preferences: vi.fn(),
-  updatePreferences: vi.fn(),
-  bindings: vi.fn(),
-  deleteBinding: vi.fn(),
-  upsertBinding: vi.fn(),
+  list: vi.fn<typeof NotificationApi.listMyNotifications>(),
+  markRead: vi.fn<typeof NotificationApi.markMyNotificationRead>(),
+  markUnread: vi.fn<typeof NotificationApi.markMyNotificationUnread>(),
+  delete: vi.fn<typeof NotificationApi.deleteMyNotification>(),
+  batchDelete: vi.fn<typeof NotificationApi.batchDeleteMyNotifications>(),
+  markAll: vi.fn<typeof NotificationApi.markAllMyNotificationsRead>(),
+  replies: vi.fn<typeof NotificationApi.listMyNotificationReplies>(),
+  reply: vi.fn<typeof NotificationApi.replyToMyNotification>(),
+  preferences: vi.fn<typeof NotificationApi.listMyNotificationPreferences>(),
+  updatePreferences: vi.fn<typeof NotificationApi.updateMyNotificationPreferences>(),
+  bindings: vi.fn<typeof NotificationApi.listMyNotificationChannelBindings>(),
+  deleteBinding: vi.fn<typeof NotificationApi.deleteMyNotificationChannelBinding>(),
+  upsertBinding: vi.fn<typeof NotificationApi.upsertMyNotificationChannelBinding>(),
 }));
 
 vi.mock("@/features/notifications/useUnreadNotificationCount", () => ({

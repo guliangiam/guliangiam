@@ -336,7 +336,7 @@ export function AccountMfaSection({
                 loading={radiusProvidersLoading}
                 value={radiusProviderId}
                 onChange={(value) => {
-                  setRadiusProviderId(Array.isArray(value) ? value[0] : value);
+                  setRadiusProviderId(value);
                   setRadiusFormErrors((current) => ({ ...current, providerId: undefined }));
                 }}
                 placeholder={t("account.radiusProvider")}
