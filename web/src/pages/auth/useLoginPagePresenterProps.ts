@@ -111,7 +111,17 @@ export function useLoginPagePresenterProps(values: UseLoginPagePresenterPropsVal
     shouldShowSignedInContinuation,
     submitLogin,
   } = authActions;
-  const { captchaReloadSeed, captchaRequired, captchaState, reloadCaptcha } = formFlows;
+  const { captchaReloadSeed, captchaRequired, captchaState, codeSendGate, reloadCaptcha } =
+    formFlows;
+  // 两条人机校验门按登录方式分立：密码方式用「应用 Captcha 登录项 + 组织供应商」的
+  // 题内渲染；验证码方式的发码门改为点击「发送验证码」时弹出的弹框（见 flowState.codeSendGate），
+  // 不再占用登录项渲染槽位。
+  const signinCaptcha = {
+    captchaReloadSeed,
+    captchaRequired,
+    captchaState,
+    reloadCaptcha,
+  };
   const { canRenderGoogleOneTap, handleProviderClick, switchLoginOrganization } = providerActions;
   const { changeLanguage, changeLoginMethod, preferredLanguage, storeSigninUrl } = shellActions;
   const {
@@ -187,11 +197,10 @@ export function useLoginPagePresenterProps(values: UseLoginPagePresenterPropsVal
         termsOfUseEnabled: Boolean(resolvedApplication?.termsOfUse),
       },
       flowState: {
-        captchaReloadSeed,
-        captchaRequired,
-        captchaState,
-        reloadCaptcha,
+        ...signinCaptcha,
         sendCodePending,
+        // 发码弹框门：渲染层据此挂载弹框、驱动按钮倒计时与禁用。
+        codeSendGate,
         qrSigninState,
         onReloadQrSignin: () => {
           reloadQrSignin();

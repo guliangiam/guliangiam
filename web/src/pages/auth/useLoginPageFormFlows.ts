@@ -1,8 +1,9 @@
 import { useCallback } from "react";
 import type { FormInstance } from "antd";
 import { useCaptchaFlow } from "@/shared/hooks/useCaptchaFlow";
+import { useCaptchaSendGate } from "@/shared/hooks/useCaptchaSendGate";
 import { useLoginFormDefaults } from "@/shared/hooks/useLoginFormDefaults";
-import type { LoginMethodKey } from "@/shared/lib/auth-signin-items";
+import { isVerificationCodeMethod, type LoginMethodKey } from "@/shared/lib/auth-signin-items";
 import type { LoginPageAuthContextState } from "./useLoginPageAuthContext";
 
 type LoginFormFlowValues = {
@@ -55,6 +56,16 @@ export function useLoginPageFormFlows(values: UseLoginPageFormFlowsValues) {
     resetCaptchaToken,
   });
 
+  // 验证码登录方式必然发码，而后端 EnforceCaptchaForCodeDelivery 对发码是强制门：
+  // 这条挑战独立于「应用 Captcha 登录项 + 组织供应商」的密码登录门，两者互不影响
+  // （密码登录的人机校验仍是组织可选的，不能被发码门顺带收紧）。发码挑战走弹框门：
+  // 点击「发送验证码」才出题，确认后才把投递提交给服务商。
+  const codeDelivery = isVerificationCodeMethod(loginMethod);
+  const codeSendGate = useCaptchaSendGate(watchedOrganization, {
+    enabled: codeDelivery,
+    force: true,
+  });
+
   // 扫码登录的状态由 useLoginPageAuthActions 持有（它才拿得到登录成功后的后处理），
   // 这里只负责表单默认值与验证码。
   //
@@ -83,6 +94,8 @@ export function useLoginPageFormFlows(values: UseLoginPageFormFlowsValues) {
     captchaRequired,
     captchaReloadSeed,
     reloadCaptcha,
+    // 发码门专用：验证码登录方式的图形码弹框（服务端强制，未配置供应商也出题）。
+    codeSendGate,
   };
 }
 

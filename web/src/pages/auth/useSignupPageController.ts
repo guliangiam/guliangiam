@@ -19,7 +19,8 @@ import {
   getIsSplitLayout,
   getOuterBackground,
 } from "@/shared/lib/auth-signin-items";
-import { useCaptchaChallenge } from "@/shared/hooks/useCaptchaChallenge";
+import { useCaptchaSendGate, type CaptchaAnswer } from "@/shared/hooks/useCaptchaSendGate";
+import { isHttpError } from "@/shared/api/http";
 import { useBrandedDocument } from "@/shared/hooks/useBrandedDocument";
 import { usePublishDiscoveredOrg } from "@/features/theme/discovered-org-store";
 
@@ -97,9 +98,18 @@ export function useSignupPageController() {
   // `/signup/{应用slug}` 解析出的组织才是注册归属组织：发码、验证码与提交都要用它。
   const entryOrganizationSlug = application?.organizationSlug || organizationSlug;
 
-  // 人机验证：由组织启用的验证码供应商裁决（captcha-status.required），
-  // 注册提交携带 token/captchaId 供后端 EnforceCaptcha 校验。
-  const captcha = useCaptchaChallenge(entryOrganizationSlug);
+  // 人机验证：注册页必然提供邮箱/手机号发码，而发码门禁在服务端不可关
+  // （EnforceCaptchaForCodeDelivery）。因此这里强制出题：未配置的组织走内置
+  // default provider，注册提交携带 token/captchaId 供后端 EnforceCaptcha 校验。
+  // 两道门各自独立：发码与注册提交都会在服务端消费一次 token，复用同一张题必然被拒。
+  const sendGate = useCaptchaSendGate(entryOrganizationSlug, {
+    enabled: Boolean(entryOrganizationSlug),
+    force: true,
+  });
+  const submitGate = useCaptchaSendGate(entryOrganizationSlug, {
+    enabled: Boolean(entryOrganizationSlug),
+    force: true,
+  });
 
   // 组织主题匿名跟随：注册页与登录页同一链路（公开投影 theme）。
   usePublishDiscoveredOrg(entryOrganizationSlug);
@@ -131,20 +141,11 @@ export function useSignupPageController() {
     [signupItems],
   );
 
-  // 人机验证的可达性由两段配置共同裁决（此前只读组织供应商，应用的 Captcha
-  // 注册项是死配置）：
-  //   1. 组织已启用验证码供应商（captcha.required）→ 否则无组件可渲染；
-  //   2. 应用「界面定制 → 注册项」未把 Captcha 项设为不可见（visible=false 视为
-  //      管理员对该应用显式关闭）。
-  // 注意：signupItems 已按 visible 过滤，不能用它判断"被关闭"；必须读原始配置。
-  const captchaItemVisible = useMemo(() => {
-    const raw = application?.signupItems;
-    if (!raw || raw.length === 0) return true;
-    const item = raw.find((entry) => entry.name === "Captcha");
-    if (!item) return true;
-    return item.visible !== false;
-  }, [application]);
-  const captchaRequired = captcha.required && captchaItemVisible;
+  // 人机验证是否出现由组织供应商与发码强制性共同裁决：注册页必然提供邮箱/手机号
+  // 发码，而后端 EnforceCaptchaForCodeDelivery 对发码是强制门（内置 default provider
+  // 无需配置即可出题）。应用「界面定制 → 注册项」把 Captcha 设为不可见因此不再能
+  // 关掉这道题——隐藏出题入口只会让注册码流程整条 422。
+  const captchaRequired = sendGate.required;
 
   const resolveSignupField = (field: string) => {
     const leaf = serverFieldLeaf(field);
@@ -167,7 +168,6 @@ export function useSignupPageController() {
       else navigate("/login", { replace: true });
     },
     onError: (error) => {
-      void captcha.reload();
       if (applyServerFieldErrors(form, error, resolveSignupField, t)) return;
       message.error(serverErrorMessage(error, t, "auth:signupFailed"));
     },
@@ -177,51 +177,62 @@ export function useSignupPageController() {
   // 经 auth-verification-shim 走 POST /api/v1/auth/verification-code/send。错误就地
   // 提示并吞掉拒绝（与 ResetContactModal 一致），避免未处理 rejection；按钮在收件人
   // 为空时由 sendVerificationCodeDisabled 禁用。
-  const handleSendVerificationCode = useCallback(async () => {
+  const handleSendVerificationCode = useCallback(() => {
     const email = ((form.getFieldValue("email") as string | undefined) ?? "").trim();
     const phone = ((form.getFieldValue("phone") as string | undefined) ?? "").trim();
     const countryCode = (form.getFieldValue("countryCode") as string | undefined) ?? "";
     const dest = email || phone;
     if (!dest) return;
-    try {
-      await sendVerificationCode({
-        organizationId: entryOrganizationSlug,
-        applicationId: application?.id,
-        dest,
-        type: email ? "email" : "phone",
-        countryCode: email ? undefined : countryCode,
-        invalidPhoneMessage: t("auth:enterValidPhone"),
-        // 组织启用图形验证码时，发码同样要过 captcha 门禁；不传会在后端被拒。
-        captchaToken: captchaRequired ? captcha.token : undefined,
-        captchaId: captchaRequired ? captcha.captchaId : undefined,
-      });
-      message.success(t("auth:codeSent"));
-      // 图形验证码 token 单次有效：发码成功后立即换一张，避免重复提交被拒。
-      void captcha.reload();
-    } catch (error) {
-      void captcha.reload();
-      message.error(serverErrorMessage(error, t, "auth:sendCodeFailed"));
-    }
-  }, [application, captcha, captchaRequired, entryOrganizationSlug, form, message, t]);
+    // 图形码在弹框里答完才提交发码：未确认（或取消）时请求根本不会到达服务商，
+    // 因此不会白烧一次发送次数。
+    void sendGate
+      .requestSend(async (answer: CaptchaAnswer) => {
+        try {
+          await sendVerificationCode({
+            organizationId: entryOrganizationSlug,
+            applicationId: application?.id,
+            dest,
+            type: email ? "email" : "phone",
+            countryCode: email ? undefined : countryCode,
+            invalidPhoneMessage: t("auth:enterValidPhone"),
+            captchaToken: answer.token,
+            captchaId: answer.captchaId,
+          });
+          message.success(t("auth:codeSent"));
+        } catch (error) {
+          message.error(serverErrorMessage(error, t, "auth:sendCodeFailed"));
+          // 服务端已经判定「发得太密」：再弹一张题也只是白答，收起弹框走倒计时。
+          if (isHttpError(error) && error.status === 429 && error.retryAfterSeconds) {
+            sendGate.startCooldown(error.retryAfterSeconds);
+            sendGate.cancel();
+            return;
+          }
+          // 其余失败说明这次提交没被服务商接受：抛回门内，重新出题让人再答一次。
+          throw error;
+        }
+      })
+      .catch(() => undefined);
+  }, [application, entryOrganizationSlug, form, message, sendGate, t]);
 
   const onFinish = (values: Record<string, string>) => {
     if (invitationChecking || invitationInvalid) return;
-    if (captchaRequired && !captcha.token) {
-      message.error(ta("completeCaptchaFirst"));
-      return;
-    }
-    signupMutation.mutate({
-      organizationSlug: entryOrganizationSlug,
-      username: values.username,
-      password: values.password,
-      email: values.email,
-      phone: values.phone,
-      signupAppId: application?.slug || signupAppId,
-      verificationCode: values.verificationCode,
-      invitationCode: invitationCode || undefined,
-      captchaToken: captchaRequired ? captcha.token : undefined,
-      captchaId: captchaRequired ? captcha.captchaId : undefined,
-    });
+    // 注册提交同样先过人机门：提交动作被存进弹框，答完确认才真正打到 /signup。
+    void submitGate
+      .requestSend((answer: CaptchaAnswer) =>
+        signupMutation.mutateAsync({
+          organizationSlug: entryOrganizationSlug,
+          username: values.username,
+          password: values.password,
+          email: values.email,
+          phone: values.phone,
+          signupAppId: application?.slug || signupAppId,
+          verificationCode: values.verificationCode,
+          invitationCode: invitationCode || undefined,
+          captchaToken: answer.token,
+          captchaId: answer.captchaId,
+        }),
+      )
+      .catch(() => undefined);
   };
 
   // 未勾选同意即点击注册时，先弹出《使用条款》《隐私政策》确认弹窗，而非直接提交。
@@ -280,13 +291,10 @@ export function useSignupPageController() {
     signupDisabled,
     // mutation
     signupMutation,
-    // captcha
+    // captcha：两道门各自驱动一个弹框
     captchaRequired,
-    captchaState: captcha.state,
-    captchaSeed: captcha.seed,
-    captchaToken: captcha.token,
-    setCaptchaToken: captcha.setToken,
-    reloadCaptcha: captcha.reload,
+    sendGate,
+    submitGate,
     // invitation
     invitationCode,
     invitationInfo: invitationQuery.data,
@@ -297,6 +305,6 @@ export function useSignupPageController() {
     handleRegisterClick,
     handleAgreeAndContinue,
     handleSendVerificationCode,
-    sendVerificationCodeDisabled: !canSendVerificationCode,
+    sendVerificationCodeDisabled: !canSendVerificationCode || !sendGate.canSend,
   };
 }

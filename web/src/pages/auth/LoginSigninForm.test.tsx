@@ -310,6 +310,37 @@ describe("LoginSigninForm", () => {
       expect(screen.getByTestId("captcha-item")).toBeInTheDocument();
     });
 
+    // 发码门在服务端不可关：应用把 Captcha 项配成不可见时也不能收起出题入口，
+    // 否则验证码登录答不了题、发不出码，整条流程死锁。
+    it("keeps the captcha entry when the app hides it but the server demands one", () => {
+      const authStateHiddenCaptcha: SigninFormAuthState = {
+        ...defaultAuthState,
+        signinItems: [
+          { name: "Username", visible: true },
+          { name: "Password", visible: true },
+          { name: "Captcha", visible: false },
+          { name: "Login button", visible: true },
+        ],
+      };
+      const flowStateForcedCaptcha: SigninFormFlowState = {
+        ...defaultFlowState,
+        captchaRequired: true,
+        captchaState: {
+          type: "default",
+          subType: null,
+          clientId: null,
+          clientSecret: null,
+          clientId2: null,
+          clientSecret2: null,
+        },
+      };
+      render(
+        <TestFormWrapper authState={authStateHiddenCaptcha} flowState={flowStateForcedCaptcha} />,
+        { wrapper: createWrapper() },
+      );
+      expect(screen.getByTestId("captcha-item")).toBeInTheDocument();
+    });
+
     it("renders Forgot password signin item", () => {
       const authStateWithForgot: SigninFormAuthState = {
         ...defaultAuthState,

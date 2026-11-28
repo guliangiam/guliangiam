@@ -164,7 +164,7 @@ func (h Handler) UpdateCollections(ctx context.Context, organizationID, id strin
 // SendContactVerification sends a verification code to the profile's current
 // email or phone. Returns the masked destination only.
 func (h Handler) SendContactVerification(ctx context.Context, organizationID, id string, request ContactVerificationSendRequest) (*appusers.ContactVerificationTicket, error) {
-	return h.Service.SendUserContactVerification(ctx, organizationID, id, request.Channel)
+	return h.Service.SendUserContactVerification(ctx, organizationID, id, request.Channel, request.CaptchaID, request.CaptchaToken)
 }
 
 // VerifyContactVerification consumes the code and marks the channel verified.

@@ -22,6 +22,8 @@ import {
   type CaptchaStateLike,
   type CaptchaWidgetProps,
 } from "./LoginSigninItems";
+import { CaptchaChallengeModal } from "@/shared/ui/CaptchaChallengeModal";
+import type { CaptchaSendGate } from "@/shared/hooks/useCaptchaSendGate";
 
 // Re-export all components for backward compatibility
 export {
@@ -269,9 +271,12 @@ type VerificationCodeSigninItemProps = BaseSigninItemProps & {
   loginMethod: LoginMethodKey;
   sendCodePending: boolean;
   onSendCode: () => void;
+  /** 发码弹框门：图形码在点击「发送验证码」后才以弹框出现，冷却期锁住按钮。 */
+  codeSendGate?: CaptchaSendGate;
 };
 
 export function VerificationCodeSigninItem({
+  codeSendGate,
   item,
   itemKey,
   loginMethod,
@@ -283,6 +288,8 @@ export function VerificationCodeSigninItem({
   if (!isVerificationCodeMethod(loginMethod)) {
     return null;
   }
+
+  const canSend = codeSendGate?.canSend ?? true;
 
   return (
     <div key={itemKey}>
@@ -296,12 +303,21 @@ export function VerificationCodeSigninItem({
           placeholder={t("enterCode")}
           autoComplete="one-time-code"
           suffix={
-            <Button type="link" size="small" loading={sendCodePending} onClick={onSendCode}>
-              {t("sendCode")}
+            <Button
+              type="link"
+              size="small"
+              loading={sendCodePending}
+              disabled={!canSend}
+              onClick={onSendCode}
+            >
+              {canSend
+                ? t("sendCode")
+                : t("resendInSec", { seconds: codeSendGate?.cooldownSeconds ?? 0 })}
             </Button>
           }
         />
       </Form.Item>
+      {codeSendGate ? <CaptchaChallengeModal gate={codeSendGate} /> : null}
     </div>
   );
 }

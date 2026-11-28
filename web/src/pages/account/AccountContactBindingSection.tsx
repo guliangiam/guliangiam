@@ -4,8 +4,8 @@ import { useTranslation } from "react-i18next";
 import { updateOwnAccount } from "@/shared/api/iam/auth";
 import { sendVerificationCode } from "@/shared/lib/auth-verification-shim";
 import { CountryCodeSelect } from "@/shared/ui/CountryCodeSelect";
-import { CaptchaChallengeField } from "@/shared/ui/CaptchaChallengeField";
-import { useCaptchaChallenge } from "@/shared/hooks/useCaptchaChallenge";
+import { CaptchaChallengeModal } from "@/shared/ui/CaptchaChallengeModal";
+import { useCaptchaSendGate, type CaptchaAnswer } from "@/shared/hooks/useCaptchaSendGate";
 import { toDialCode, toE164 } from "@/shared/ui/country-data";
 import { isHttpError } from "@/shared/api/http";
 import {
@@ -43,9 +43,13 @@ export function AccountContactBindingSection({
   const { t } = useTranslation("resource");
   const { t: tc } = useTranslation("common");
   const [form] = Form.useForm<ContactFormValues>();
-  const [sending, setSending] = useState(false);
   const [binding, setBinding] = useState(false);
-  const captcha = useCaptchaChallenge(organizationId, Boolean(organizationId));
+  // 绑定联系方式要先收到码，而发码门禁在服务端不可关：图形码以弹框出现在点击
+  // 「发送验证码」之后，答完确认才把投递提交给服务商，未确认则一次投递都不发生。
+  const captcha = useCaptchaSendGate(organizationId, {
+    enabled: Boolean(organizationId),
+    force: true,
+  });
   const contactType = Form.useWatch("type", form) as ContactType | undefined;
   const countryCode = Form.useWatch("countryCode", form) as string | undefined;
   const dialCode = toDialCode(countryCode ?? "");
@@ -82,30 +86,31 @@ export function AccountContactBindingSection({
     const recipient = buildRecipient(values);
     if (!recipient) return;
 
-    if (captcha.required && !captcha.token) {
-      message.error(tc("auth:completeCaptchaFirst"));
-      return;
-    }
-
-    setSending(true);
-    try {
-      await sendVerificationCode({
-        organizationId,
-        dest: recipient,
-        type: values.type,
-        countryCode,
-        invalidPhoneMessage: tc("form.invalidPhone"),
-        captchaToken: captcha.required ? captcha.token : undefined,
-        captchaId: captcha.required ? captcha.captchaId : undefined,
-      });
-      message.success(tc("auth:codeSent"));
-      void captcha.reload();
-    } catch (error) {
-      void captcha.reload();
-      message.error(localizedError(error, tc, "auth:sendCodeFailed"));
-    } finally {
-      setSending(false);
-    }
+    await captcha
+      .requestSend(async (answer: CaptchaAnswer) => {
+        try {
+          await sendVerificationCode({
+            organizationId,
+            dest: recipient,
+            type: values.type,
+            countryCode,
+            invalidPhoneMessage: tc("form.invalidPhone"),
+            captchaToken: answer.token,
+            captchaId: answer.captchaId,
+          });
+          message.success(tc("auth:codeSent"));
+        } catch (error) {
+          // 服务端的最小发送间隔直接驱动倒计时：429 说明这次没打到服务商，
+          // 弹框收起，用户在窗口结束后再发。
+          if (isHttpError(error) && error.status === 429 && error.retryAfterSeconds) {
+            captcha.startCooldown(error.retryAfterSeconds);
+            captcha.cancel();
+          }
+          message.error(localizedError(error, tc, "auth:sendCodeFailed"));
+          throw error;
+        }
+      })
+      .catch(() => undefined);
   };
 
   const handleFinish = async (values: ContactFormValues) => {
@@ -162,15 +167,6 @@ export function AccountContactBindingSection({
           prefix={<span>{contactType === "phone" ? dialCode : ""}</span>}
         />
       </Form.Item>
-      {captcha.required && (
-        <CaptchaChallengeField
-          state={captcha.state}
-          seed={captcha.seed}
-          token={captcha.token}
-          onChange={captcha.setToken}
-          reload={captcha.reload}
-        />
-      )}
       {/* Form.Item 直接包 Input：id/aria-required 才能落到 input 元素上
           （包 Space.Compact 会把可访问性属性注到无 role 的 div，axe 判非法） */}
       <Form.Item name="verificationCode" rules={[{ required: true }]}>
@@ -183,13 +179,17 @@ export function AccountContactBindingSection({
               size="small"
               style={{ paddingInline: 0 }}
               onClick={() => void handleSendCode()}
-              loading={sending}
+              loading={captcha.busy}
+              disabled={!captcha.canSend}
             >
-              {tc("auth:sendCode")}
+              {captcha.canSend
+                ? tc("auth:sendCode")
+                : tc("auth:resendInSec", { seconds: captcha.cooldownSeconds })}
             </Button>
           }
         />
       </Form.Item>
+      <CaptchaChallengeModal gate={captcha} />
       <Form.Item>
         <Button type="primary" htmlType="submit" loading={binding}>
           {tc("auth:bind")}

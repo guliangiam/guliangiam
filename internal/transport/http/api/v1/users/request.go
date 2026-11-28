@@ -12,8 +12,12 @@ import (
 
 // ContactVerificationSendRequest asks the server to send a code to the contact
 // already stored on the profile. The client never supplies the destination.
+// The captcha pair carries the human check the shared delivery service requires
+// before it will spend a provider slot (same wire names as the public endpoint).
 type ContactVerificationSendRequest struct {
-	Channel string `json:"channel"`
+	Channel      string `json:"channel"`
+	CaptchaToken string `json:"captchaToken,omitempty"`
+	CaptchaID    string `json:"captchaId,omitempty"`
 }
 
 // ContactVerificationVerifyRequest consumes a code for the stored contact.

@@ -2,6 +2,7 @@ import { Fragment, type ComponentType } from "react";
 import { Form, Input, type FormInstance } from "antd";
 import { useTranslation } from "react-i18next";
 import type { CaptchaState } from "@/shared/hooks/useCaptchaFlow";
+import type { CaptchaSendGate } from "@/shared/hooks/useCaptchaSendGate";
 import type { QrSigninState } from "@/shared/hooks/useQrSigninFlow";
 import { sanitizeHtml } from "@/shared/lib/dom-purify";
 import { renderSigninItemCss } from "@/shared/ui/SigninItemStyle";
@@ -97,6 +98,8 @@ export type SigninFormFlowState = {
   captchaState: CaptchaState | null;
   reloadCaptcha: () => Promise<void>;
   sendCodePending: boolean;
+  /** 验证码登录的发码弹框门（点击发送才出题，确认后才投递）。 */
+  codeSendGate?: CaptchaSendGate;
   qrSigninState: QrSigninStateLike;
   onReloadQrSignin: () => void;
   onSendCode: () => void;
@@ -175,6 +178,7 @@ export function LoginSigninForm(props: LoginSigninFormProps) {
     captchaState,
     reloadCaptcha,
     sendCodePending,
+    codeSendGate,
     qrSigninState,
     onReloadQrSignin,
     onSendCode,
@@ -208,7 +212,13 @@ export function LoginSigninForm(props: LoginSigninFormProps) {
   // 为 null：登录表单必须 fail-open 渲染默认项，错误仅由上层提示条展示，
   // 不能整体吞掉表单导致用户无法登录。
   const renderOrderedSigninFormItem = (item: SigninItemConfig, index: number) => {
-    if (!isSigninItemShown(item) && item.name !== "Forgot password?") {
+    // 服务端强制的发码门（EnforceCaptchaForCodeDelivery）不看应用登录项：隐藏 Captcha
+    // 只会让用户答不了题、发不出码，所以 captchaRequired 为真时出题入口必须保留。
+    if (
+      !isSigninItemShown(item) &&
+      item.name !== "Forgot password?" &&
+      !(item.name === "Captcha" && captchaRequired)
+    ) {
       return null;
     }
 
@@ -282,6 +292,7 @@ export function LoginSigninForm(props: LoginSigninFormProps) {
       case "Verification code":
         return (
           <VerificationCodeSigninItem
+            codeSendGate={codeSendGate}
             item={item}
             itemKey={itemKey}
             loginMethod={loginMethod}

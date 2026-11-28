@@ -4,7 +4,8 @@ import { Button, Input, Space } from "antd";
 type SendCodeInputProps = {
   value?: string;
   onChange?: (value: string) => void;
-  onSendCode: () => Promise<void>;
+  // 点击可能只是「打开人机弹框」（同步返回），也可能是直发（返回 Promise）：两者都支持。
+  onSendCode: () => unknown;
   cooldown?: number;
   placeholder?: string;
   sendButtonText?: string;

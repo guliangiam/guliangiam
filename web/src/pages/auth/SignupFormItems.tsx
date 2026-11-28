@@ -25,9 +25,11 @@ type SignupFormItemsProps = {
    * 真实注册页提供：点击「发送验证码」时调用（内部读当前 email/phone 合成收件人发码）。
    * 预览帧省略 → 验证码字段降级为纯输入框（无发码上下文）。
    */
-  onSendVerificationCode?: () => Promise<void>;
+  onSendVerificationCode?: () => void;
   /** 收件人（email/phone）尚未填写时禁用发码按钮，输入框仍可填写。 */
   sendVerificationCodeDisabled?: boolean;
+  /** Countdown label swap for the 60s delivery floor; defaults to 发送验证码. */
+  sendVerificationCodeText?: string;
   t: Translate;
 };
 
@@ -47,6 +49,7 @@ export function SignupFormItems({
   onOpenAgreement,
   onSendVerificationCode,
   sendVerificationCodeDisabled,
+  sendVerificationCodeText,
   t,
 }: SignupFormItemsProps) {
   const agreementItem = items.find((item) => item.name === "Agreement");
@@ -136,9 +139,12 @@ export function SignupFormItems({
           {onSendVerificationCode ? (
             <SendCodeInput
               onSendCode={onSendVerificationCode}
+              // 发码点击只会打开人机弹框，投递成功与否要等弹框确认；倒计时由
+              // useCaptchaSendGate 统一驱动，这里关掉组件内的第二套计时避免提前锁表。
+              cooldown={0}
               sendDisabled={sendVerificationCodeDisabled}
               placeholder={t("auth:enterCodeIfRequired")}
-              sendButtonText={t("auth:sendCode")}
+              sendButtonText={sendVerificationCodeText ?? t("auth:sendCode")}
               autoComplete="one-time-code"
             />
           ) : (
