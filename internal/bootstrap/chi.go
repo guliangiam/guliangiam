@@ -532,6 +532,17 @@ func RegisterManagementRoutes(router chi.Router, runtime *Runtime) {
 	aigatewaytrans.RegisterAdminChiRoutes(router, runtime.Handlers.AIGatewayAdminHandler)
 }
 
+// readyzBody 构造 /readyz 响应体。生产软件 KEK 逃生姿态启用时，无论成功还是
+// degraded 都投影 softwareKekInProduction 标记（docs/design/infrastructure/encryption.md §4.2），
+// 供 Kubernetes 就绪探针与运维告警消费；默认姿态保持既有响应体不变。
+// status 仅取内部固定常量，不含用户输入。
+func readyzBody(status string) []byte {
+	if config.CurrentSoftwareKEKPosture().Escaped {
+		return []byte(`{"status":"` + status + `","softwareKekInProduction":true}`)
+	}
+	return []byte(`{"status":"` + status + `"}`)
+}
+
 // RegisterOpsRoutes wires instance-level ops endpoints (metrics / readiness).
 //
 // 为什么不用 PEP？/metrics 和 /readyz 是实例级端点，不是租户级。
@@ -555,22 +566,22 @@ func RegisterOpsRoutes(router chi.Router, runtime *Runtime) {
 		case runtime.DB.Pool != nil:
 			if err := runtime.DB.Pool.Ping(r.Context()); err != nil {
 				w.WriteHeader(http.StatusServiceUnavailable)
-				_, _ = w.Write([]byte(`{"status":"degraded: db ping failed"}`))
+				_, _ = w.Write(readyzBody("degraded: db ping failed"))
 				return
 			}
 		case runtime.DB.MySQLPool != nil:
 			if err := runtime.DB.MySQLPool.PingContext(r.Context()); err != nil {
 				w.WriteHeader(http.StatusServiceUnavailable)
-				_, _ = w.Write([]byte(`{"status":"degraded: mysql ping failed"}`))
+				_, _ = w.Write(readyzBody("degraded: mysql ping failed"))
 				return
 			}
 		default:
 			w.WriteHeader(http.StatusServiceUnavailable)
-			_, _ = w.Write([]byte(`{"status":"degraded: db unavailable"}`))
+			_, _ = w.Write(readyzBody("degraded: db unavailable"))
 			return
 		}
 		w.WriteHeader(http.StatusOK)
-		_, _ = w.Write([]byte(`{"status":"ok"}`))
+		_, _ = w.Write(readyzBody("ok"))
 	})
 
 	// pprof endpoints — same token-protected ops group

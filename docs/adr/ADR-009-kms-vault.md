@@ -43,3 +43,5 @@
 ## 复审条件
 
 ADR-015 版本化信封落地时联动评审并共享出口条件；云与私有化两套交付形态的 KMS 能力差异定型时确认端口抽象；出现 HSM/FIPS 等合规要求或监管对密钥托管有明确指定时复审。
+
+生产软件 KEK 逃生开关（`ALLOW_SOFTWARE_KEK_IN_PROD`）的设计口径见 `docs/design/infrastructure/encryption.md`（开放项注册表 `OPEN-API-97`）：该开关是对本 ADR 生产托管基线的唯一显式例外，复用 `ALLOW_EPHEMERAL_SIGNING_KEYS` 的 opt-in 裁决模式，只放宽根密钥托管主体、不放宽 S-03 缺失密钥 fail-close。开关落地时联动评审本 ADR 的生产托管基线与出口条件。

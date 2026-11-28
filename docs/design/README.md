@@ -75,6 +75,7 @@
 | [integration.md](infrastructure/integration.md) | 外部系统接口适配（IdP/通知/存储/支付 + SSE 实时事件流） |
 | [providers.md](infrastructure/providers.md) | 统一 Provider 注册与配置中心（身份/AI/支付/通知四族收敛、双轨边界、生命周期、密钥与迁移路径） |
 | [agent.md](infrastructure/agent.md) | Agent 运行时与注册中心 |
+| [encryption.md](infrastructure/encryption.md) | 根密钥托管与生产软件 KEK 逃生开关（KeyProvider 基线、ALLOW_SOFTWARE_KEK_IN_PROD 显式 opt-in、启动告警与就绪面投影、三阶段 KMS/Vault 迁移；契约登记与边界见该文件 §1，开放项 OPEN-API-97） |
 
 ### `frontend/` — 控制台（前端）规范
 

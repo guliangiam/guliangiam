@@ -6,6 +6,7 @@ import (
 	"runtime"
 	"time"
 
+	"github.com/guliangiam/guliangiam/internal/platform/config"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -41,6 +42,10 @@ type SystemInfo struct {
 	StackInuse   uint64 `json:"stackInuse"`
 	OS           string `json:"os"`
 	Arch         string `json:"arch"`
+	// SoftwareKEKInProduction 与 KeyProvider 投影生产软件 KEK 逃生姿态
+	// （docs/design/infrastructure/encryption.md §4.3）。未逃生时省略，保持默认契约。
+	SoftwareKEKInProduction bool   `json:"softwareKekInProduction,omitempty"`
+	KeyProvider             string `json:"keyProvider,omitempty"`
 }
 
 // Handler provides system-level endpoints.
@@ -99,7 +104,7 @@ func (h Handler) GetReady(ctx context.Context) *HealthInfo {
 func (h Handler) GetInfo(_ context.Context) *SystemInfo {
 	var memStats runtime.MemStats
 	runtime.ReadMemStats(&memStats)
-	return &SystemInfo{
+	info := &SystemInfo{
 		GoVersion:    runtime.Version(),
 		NumGoroutine: runtime.NumGoroutine(),
 		NumCPU:       runtime.NumCPU(),
@@ -109,6 +114,11 @@ func (h Handler) GetInfo(_ context.Context) *SystemInfo {
 		OS:           runtime.GOOS,
 		Arch:         runtime.GOARCH,
 	}
+	if posture := config.CurrentSoftwareKEKPosture(); posture.Escaped {
+		info.SoftwareKEKInProduction = true
+		info.KeyProvider = posture.ProviderDescribe
+	}
+	return info
 }
 
 // MetricsInfo contains Prometheus-compatible metrics in JSON format.

@@ -20,10 +20,10 @@
 | 类型 | 数量 | 锚点前缀 |
 |------|------|---------|
 | 需求（已定义） | **280** | `AUTH/ORG/USER/APP/PROV/PERM/COMM/INFRA/SEC/FE/REBAC/IGA/RISK/B2B/WLI/EXT/METER/PRIV/DR/DATA/DB-REQ` |
-| 设计 | **39** | `path 或 section 编号 (如 auth/oauth2, 14.6.3)` |
+| 设计 | **40** | `path 或 section 编号 (如 auth/oauth2, 14.6.3)` |
 | 验收条件 | **200** | `AC-AUTH/AC-TOKEN/AC-PROTO/AC-JWKS/AC-SESSION/AC-...` |
 | ADR | **38** | `ADR-001 ~ ADR-038` |
-| 开放项 | **106** | `OPEN-API/OPEN-DESIGN/OPEN-...` |
+| 开放项 | **107** | `OPEN-API/OPEN-DESIGN/OPEN-...` |
 
 ## 需求（已定义）清单（280 项）
 
@@ -310,7 +310,7 @@
 | `WLI-005` | `docs/requirements/functional.md`, `docs/adr/ADR-026-workload-identity-federation.md` |
 | `WLI-006` | `docs/requirements/functional.md`, `docs/GuliangIAM-开发规范.md`, `docs/adr/ADR-026-workload-identity-federation.md` |
 
-## 设计清单（39 项）
+## 设计清单（40 项）
 
 | 锚点 | 出现文件 |
 |------|---------|
@@ -343,6 +343,7 @@
 | `iga/README` | `docs/design/iga/README.md` |
 | `infrastructure/agent` | `docs/design/infrastructure/agent.md` |
 | `infrastructure/audit` | `docs/design/infrastructure/audit.md` |
+| `infrastructure/encryption` | `docs/design/infrastructure/encryption.md` |
 | `infrastructure/integration` | `docs/design/infrastructure/integration.md` |
 | `infrastructure/outbox` | `docs/design/infrastructure/outbox.md` |
 | `infrastructure/providers` | `docs/design/infrastructure/providers.md` |
@@ -524,7 +525,7 @@
 | `AC-SEC-003` | `docs/acceptance-criteria.md` |
 | `AC-SEC-004` | `docs/acceptance-criteria.md` |
 | `AC-SEC-005` | `docs/acceptance-criteria.md` |
-| `AC-SEC-006` | `docs/acceptance-criteria.md` |
+| `AC-SEC-006` | `docs/acceptance-criteria.md`, `docs/requirements/non-functional.md` |
 | `AC-SESSION-001` | `docs/acceptance-criteria.md` |
 | `AC-SESSION-002` | `docs/acceptance-criteria.md`, `docs/architecture/security-model.md` |
 | `AC-SESSION-003` | `docs/acceptance-criteria.md` |
@@ -571,19 +572,19 @@
 | `006` | `docs/adr/ADR-002-postgresql-source-of-truth.md`, `docs/adr/ADR-006-no-orm.md`, `docs/adr/ADR-022-declarative-schema-versioned-migration.md`, `docs/adr/README.md`, `docs/architecture/data-model.md` ... (+1) |
 | `007` | `docs/GuliangIAM-开发规范.md`, `docs/adr/ADR-005-port-interfaces.md`, `docs/adr/ADR-007-uuidv7.md`, `docs/adr/ADR-022-declarative-schema-versioned-migration.md`, `docs/adr/README.md` ... (+2) |
 | `008` | `docs/GuliangIAM-开发规范.md`, `docs/README.md`, `docs/acceptance-criteria.md`, `docs/adr/ADR-001-modular-monolith.md`, `docs/adr/ADR-005-port-interfaces.md` ... (+17) |
-| `009` | `docs/adr/ADR-005-port-interfaces.md`, `docs/adr/ADR-009-kms-vault.md`, `docs/adr/ADR-015-key-version-rotation.md`, `docs/adr/ADR-031-region-residency-sm-crypto-audit-chain.md`, `docs/adr/README.md` ... (+9) |
+| `009` | `docs/adr/ADR-005-port-interfaces.md`, `docs/adr/ADR-009-kms-vault.md`, `docs/adr/ADR-015-key-version-rotation.md`, `docs/adr/ADR-031-region-residency-sm-crypto-audit-chain.md`, `docs/adr/README.md` ... (+10) |
 | `010` | `docs/adr/ADR-002-postgresql-source-of-truth.md`, `docs/adr/ADR-010-redis-cache.md`, `docs/adr/ADR-013-session-state-machine.md`, `docs/adr/ADR-019-distributed-rate-limit.md`, `docs/adr/README.md` ... (+7) |
 | `011` | `docs/adr/ADR-002-postgresql-source-of-truth.md`, `docs/adr/ADR-005-port-interfaces.md`, `docs/adr/ADR-008-outbox.md`, `docs/adr/ADR-011-time-partitioning.md`, `docs/adr/ADR-017-domain-events.md` ... (+10) |
 | `012` | `docs/README.md`, `docs/adr/ADR-012-openapi-source.md`, `docs/adr/README.md`, `docs/architecture/README.md`, `docs/architecture/api-surfaces.md` ... (+2) |
 | `013` | `docs/acceptance-criteria.md`, `docs/adr/ADR-013-session-state-machine.md`, `docs/adr/README.md`, `docs/architecture/layers.md`, `docs/architecture/security-model.md` ... (+1) |
 | `014` | `docs/GuliangIAM-开发规范.md`, `docs/acceptance-criteria.md`, `docs/adr/ADR-004-pkce-s256.md`, `docs/adr/ADR-014-token-binding.md`, `docs/adr/README.md` ... (+2) |
-| `015` | `docs/GuliangIAM-开发规范.md`, `docs/acceptance-criteria.md`, `docs/adr/ADR-009-kms-vault.md`, `docs/adr/ADR-015-key-version-rotation.md`, `docs/adr/ADR-021-environment-variable-semantics.md` ... (+11) |
-| `016` | `docs/GuliangIAM-开发规范.md`, `docs/README.md`, `docs/acceptance-criteria.md`, `docs/adr/ADR-002-postgresql-source-of-truth.md`, `docs/adr/ADR-003-casbin-tenant-boundary.md` ... (+23) |
+| `015` | `docs/GuliangIAM-开发规范.md`, `docs/acceptance-criteria.md`, `docs/adr/ADR-009-kms-vault.md`, `docs/adr/ADR-015-key-version-rotation.md`, `docs/adr/ADR-021-environment-variable-semantics.md` ... (+12) |
+| `016` | `docs/GuliangIAM-开发规范.md`, `docs/README.md`, `docs/acceptance-criteria.md`, `docs/adr/ADR-002-postgresql-source-of-truth.md`, `docs/adr/ADR-003-casbin-tenant-boundary.md` ... (+24) |
 | `017` | `docs/acceptance-criteria.md`, `docs/adr/ADR-001-modular-monolith.md`, `docs/adr/ADR-008-outbox.md`, `docs/adr/ADR-017-domain-events.md`, `docs/adr/ADR-018-unified-idempotency.md` ... (+2) |
 | `018` | `docs/GuliangIAM-开发规范.md`, `docs/acceptance-criteria.md`, `docs/adr/ADR-008-outbox.md`, `docs/adr/ADR-017-domain-events.md`, `docs/adr/ADR-018-unified-idempotency.md` ... (+6) |
 | `019` | `docs/acceptance-criteria.md`, `docs/adr/ADR-001-modular-monolith.md`, `docs/adr/ADR-002-postgresql-source-of-truth.md`, `docs/adr/ADR-010-redis-cache.md`, `docs/adr/ADR-019-distributed-rate-limit.md` ... (+8) |
 | `020` | `docs/GuliangIAM-开发规范.md`, `docs/acceptance-criteria.md`, `docs/adr/ADR-001-modular-monolith.md`, `docs/adr/ADR-002-postgresql-source-of-truth.md`, `docs/adr/ADR-019-distributed-rate-limit.md` ... (+6) |
-| `021` | `docs/GuliangIAM-开发规范.md`, `docs/adr/ADR-019-distributed-rate-limit.md`, `docs/adr/ADR-021-environment-variable-semantics.md`, `docs/adr/README.md`, `docs/architecture/api-surfaces.md` ... (+6) |
+| `021` | `docs/GuliangIAM-开发规范.md`, `docs/adr/ADR-019-distributed-rate-limit.md`, `docs/adr/ADR-021-environment-variable-semantics.md`, `docs/adr/README.md`, `docs/architecture/api-surfaces.md` ... (+7) |
 | `022` | `docs/GuliangIAM-开发规范.md`, `docs/README.md`, `docs/acceptance-criteria.md`, `docs/adr/ADR-001-modular-monolith.md`, `docs/adr/ADR-002-postgresql-source-of-truth.md` ... (+22) |
 | `023` | `docs/GuliangIAM-开发规范.md`, `docs/adr/ADR-002-postgresql-source-of-truth.md`, `docs/adr/ADR-005-port-interfaces.md`, `docs/adr/ADR-006-no-orm.md`, `docs/adr/ADR-007-uuidv7.md` ... (+18) |
 | `024` | `docs/GuliangIAM-开发规范.md`, `docs/README.md`, `docs/acceptance-criteria.md`, `docs/adr/ADR-003-casbin-tenant-boundary.md`, `docs/adr/ADR-016-rls-tenant-isolation.md` ... (+8) |
@@ -598,11 +599,11 @@
 | `033` | `docs/adr/ADR-033-face-id-provider-spi.md`, `docs/adr/ADR-037-provider-registry-boundary.md`, `docs/adr/README.md` |
 | `034` | `docs/adr/ADR-034-aigateway-deployment-topology.md`, `docs/adr/README.md`, `docs/design/ai-gateway/README.md` |
 | `035` | `docs/adr/ADR-033-face-id-provider-spi.md`, `docs/adr/ADR-035-payment-channel-spi.md`, `docs/adr/ADR-037-provider-registry-boundary.md`, `docs/adr/README.md`, `docs/design/commerce/payment.md` ... (+1) |
-| `036` | `docs/adr/ADR-016-rls-tenant-isolation.md`, `docs/adr/ADR-036-scope-aware-rls-hybrid.md`, `docs/adr/ADR-037-provider-registry-boundary.md`, `docs/adr/README.md`, `docs/architecture/data-model.md` ... (+2) |
+| `036` | `docs/adr/ADR-016-rls-tenant-isolation.md`, `docs/adr/ADR-036-scope-aware-rls-hybrid.md`, `docs/adr/ADR-037-provider-registry-boundary.md`, `docs/adr/README.md`, `docs/architecture/data-model.md` ... (+3) |
 | `037` | `docs/adr/ADR-037-provider-registry-boundary.md`, `docs/adr/README.md`, `docs/design/infrastructure/providers.md` |
 | `038` | `docs/adr/ADR-038-access-token-subject-model.md`, `docs/adr/README.md` |
 
-## 开放项清单（106 项）
+## 开放项清单（107 项）
 
 | 锚点 | 出现文件 |
 |------|---------|
@@ -692,6 +693,7 @@
 | `OPEN-API-94` | `contracts/registries/open-items.yaml` |
 | `OPEN-API-95` | `contracts/registries/open-items.yaml` |
 | `OPEN-API-96` | `contracts/registries/open-items.yaml` |
+| `OPEN-API-97` | `docs/adr/ADR-009-kms-vault.md`, `docs/design/README.md`, `docs/design/infrastructure/encryption.md`, `contracts/registries/open-items.yaml` |
 | `OPEN-DESIGN-01` | `contracts/registries/open-items.yaml` |
 | `OPEN-DESIGN-02` | `contracts/registries/open-items.yaml` |
 | `OPEN-DESIGN-03` | `contracts/registries/open-items.yaml` |

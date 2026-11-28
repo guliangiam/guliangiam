@@ -164,9 +164,10 @@ var validateCryptoProfile = platformcrypto.ValidateRuntimeProfile
 // 启动期接缝：测试用它验证监听器创建前的裁决顺序，以及字段加密器构造失败
 // 会中止启动。生产值恒为真实实现。
 var (
-	initKMSProvider         = config.InitKMSProvider
-	validateConfig          = config.ValidateOrPanic
-	constructFieldEncryptor = platformcrypto.InitFieldEncryptor
+	initKMSProvider          = config.InitKMSProvider
+	validateConfig           = config.ValidateOrPanic
+	constructFieldEncryptor  = platformcrypto.InitFieldEncryptor
+	resolveSoftwareKEKPolicy = config.ResolveSoftwareKEKPolicy
 )
 
 // applyCryptoProfile 执行启动期加密能力裁决：失败只记录日志并返回错误，
@@ -205,14 +206,40 @@ func applyFieldEncryption() error {
 	return nil
 }
 
+// applySoftwareKEKPolicy 裁决生产软件 KEK 逃生开关（docs/design/infrastructure/encryption.md）。
+// 在 InitKMSProvider 之后、配置校验之前运行：生产 + 软件 KEK 默认拒绝启动，
+// 显式 ALLOW_SOFTWARE_KEK_IN_PROD=true 才放行并打印告警横幅、发布逃生姿态。
+// 横幅与姿态只含 provider 类型名，绝不输出密钥材料或 Vault token。
+func applySoftwareKEKPolicy() error {
+	policy, err := resolveSoftwareKEKPolicy(
+		config.IsProduction(), os.Getenv("KMS_PROVIDER"), os.Getenv("ALLOW_SOFTWARE_KEK_IN_PROD"))
+	if err != nil {
+		slog.Error("software KEK policy rejected", "error", err)
+		return err
+	}
+	posture := config.SoftwareKEKPosture{}
+	if policy.Escaped {
+		posture.Escaped = true
+		posture.ProviderDescribe = config.KeyProviderDescribe()
+		slog.Warn("[SECURITY WARNING] Running in PRODUCTION mode with SOFTWARE KEK! This violates 等保三级 compliance.",
+			"provider", posture.ProviderDescribe)
+	}
+	config.SetSoftwareKEKPosture(posture)
+	return nil
+}
+
 // applyStartupConfig 执行监听器创建前的全部 fail-fast 配置步骤。顺序不可颠倒：
 //  1. 解析 KMS provider：密钥存在性校验必须走已选 provider，Vault 托管密钥
 //     不应被误判为“环境变量缺失”（PasswordHistoryPepper 同理由此受益）；
-//  2. 校验环境变量（存在性与格式；密钥内容规则不在这里重复）；
-//  3. 裁决加密能力档位：gm 档缺能力拒绝启动；
-//  4. 构造并校验字段加密器：base64/长度/算法/SM4 可用性的唯一规则集。
+//  2. 裁决生产软件 KEK 逃生开关：默认拒绝，显式 opt-in 才放行并告警；
+//  3. 校验环境变量（存在性与格式；密钥内容规则不在这里重复）；
+//  4. 裁决加密能力档位：gm 档缺能力拒绝启动；
+//  5. 构造并校验字段加密器：base64/长度/算法/SM4 可用性的唯一规则集。
 func applyStartupConfig() error {
 	initKMSProvider(os.Getenv("KMS_PROVIDER"))
+	if err := applySoftwareKEKPolicy(); err != nil {
+		return err
+	}
 	validateConfig()
 	if err := applyCryptoProfile(); err != nil {
 		return err

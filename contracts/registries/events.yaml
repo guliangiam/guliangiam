@@ -61,7 +61,7 @@ domains:
   risk: [risk.critical_alert.dispatched, risk.decision.appeal.rejected, risk.decision.appeal.submitted, risk.decision.reviewed, risk.evaluation.completed, risk.session_governance.transitioned, risk.signal.reported]
   role: [role.assigned, role.created, role.deleted, role.revoked, role.updated]
   secret: [secret.rotated]
-  security: [security.body.limit_exceed, security.csrf.violation, security.panic.recovered, security.ratelimit.deny, security.ssrf.block, security.waf.block, security.whitelist_miss]
+  security: [security.body.limit_exceed, security.csrf.violation, security.panic.recovered, security.ratelimit.deny, security.software_kek.allowed, security.ssrf.block, security.waf.block, security.whitelist_miss]
   service_account: [service_account.created, service_account.deleted, service_account.disabled, service_account.rotated, service_account.secret_rotated, service_account.status_changed]
   session: [session.created, session.deleted, session.hijack_suspected, session.idle_expired, session.revoked, session.revoked.others, session.updated]
   subscription: [subscription.created, subscription.deleted, subscription.renewed, subscription.updated]

@@ -58,6 +58,10 @@ type KeyProvider interface {
 
 var currentKeyProvider KeyProvider = &envKeyProvider{}
 
+// KeyProviderDescribe returns the selected provider's type name for logs and
+// posture projection. It never includes key material (see KeyProvider.Describe).
+func KeyProviderDescribe() string { return currentKeyProvider.Describe() }
+
 // InitKMSProvider 根据 KMS_PROVIDER 环境变量选择 provider。
 // 调用时机：bootstrap 在 ValidateOrPanic 之前调用一次，随后字段加密器构造
 // 读取 provider 提供的密钥。之后 provider 只读。

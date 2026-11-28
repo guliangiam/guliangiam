@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/guliangiam/guliangiam/internal/platform/config"
 	platformcrypto "github.com/guliangiam/guliangiam/internal/platform/crypto"
 	"github.com/guliangiam/guliangiam/internal/platform/crypto/cryptotest"
 )
@@ -82,17 +83,23 @@ func TestApplyStartupConfig_OrdersProviderBeforeKeyCheck(t *testing.T) {
 
 	originalInit, originalValidate := initKMSProvider, validateConfig
 	originalProfile, originalConstruct := validateCryptoProfile, constructFieldEncryptor
+	originalResolve := resolveSoftwareKEKPolicy
 	t.Cleanup(func() {
 		initKMSProvider = originalInit
 		validateConfig = originalValidate
 		validateCryptoProfile = originalProfile
 		constructFieldEncryptor = originalConstruct
+		resolveSoftwareKEKPolicy = originalResolve
 	})
 
 	var order []string
 	initKMSProvider = func(name string) string {
 		order = append(order, "kms")
 		return name
+	}
+	resolveSoftwareKEKPolicy = func(bool, string, string) (config.SoftwareKEKPolicy, error) {
+		order = append(order, "software-kek")
+		return config.SoftwareKEKPolicy{Allowed: true}, nil
 	}
 	validateConfig = func() {
 		order = append(order, "config")
@@ -112,7 +119,7 @@ func TestApplyStartupConfig_OrdersProviderBeforeKeyCheck(t *testing.T) {
 	if err := applyStartupConfig(); err != nil {
 		t.Fatalf("applyStartupConfig: %v", err)
 	}
-	want := []string{"kms", "config", "profile", "field-encryption"}
+	want := []string{"kms", "software-kek", "config", "profile", "field-encryption"}
 	if len(order) != len(want) {
 		t.Fatalf("startup order = %v, want %v", order, want)
 	}

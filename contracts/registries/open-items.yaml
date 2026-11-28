@@ -1090,6 +1090,17 @@ items:
     close_condition: "二选一落地并附证据：①把 keys 表接成签发密钥来源（按应用选钥 + 轮换 + 失败回落策略 + wellknown JWKS 的 kid 与实际签名密钥一致性回归，并让 app-signing-<slug> 由服务端写入而非人工命名）；②正式裁定 keys 为登记台账，同步收敛 openapi/文档/前端文案中的签名语义，并删除或实现 chi.go:405 的命名约定分支。"
     code_reference: internal/platform/jwks/keyring.go + internal/infra/jwt/jwks_adapter.go + internal/transport/http/api/v1/wellknown/chi.go + internal/app/keys/crud.go
 
+  - id: OPEN-API-97
+    status: closed
+    surface: API
+    severity: high
+    impact: "生产环境以环境变量软件 KEK 保护字段加密密文时缺少显式逃生门禁与可观测姿态：KMS_PROVIDER 取空值或 env 族别名（含 none/disabled）即静默使用 ENCRYPTION_KEY_CURRENT 软件密钥，既无生产拒绝启动裁决，也无启动告警与就绪面投影，软件 KEK 违反等保三级密钥托管要求这一风险对运维不可见。"
+    gap: "ALLOW_SOFTWARE_KEK_IN_PROD 全仓零命中（grep -rn 'ALLOW_SOFTWARE_KEK_IN_PROD' internal contracts web 无结果）：internal/platform/config/kms.go 的 InitKMSProvider 对 none/disabled 仅 Warn 后选择 env provider，无 production 裁决；internal/bootstrap/run.go 在 ValidateOrPanic 前调用 InitKMSProvider 但无软件 KEK 门禁；/readyz（internal/bootstrap/chi.go）与 /api/v1/system/info（internal/transport/http/api/v1/system/）不暴露 KEK 托管姿态。设计口径见 docs/design/infrastructure/encryption.md（复用 ALLOW_EPHEMERAL_SIGNING_KEYS 的 ResolveEphemeralSigningPolicy 模式，internal/bootstrap/wire_jwks_keys.go）。"
+    current_disposition: "已落地关闭（2026-11-28）：①config.ResolveSoftwareKEKPolicy 纯函数裁决（internal/platform/config/software_kek.go），production + 软件 KEK（全部 env 族别名含 none/disabled）+ 开关 false/缺失非零退出且含固定文案，非法布尔字面量 fail-close，vault 与非 production 不受影响；②bootstrap applySoftwareKEKPolicy 在 InitKMSProvider 之后、ValidateOrPanic 之前裁决（internal/bootstrap/run.go），Escaped 时打印固定 WARN 横幅并发布 config.SoftwareKEKPosture（只含 provider 类型名，不含密钥材料）；③/readyz readyzOKBody（internal/bootstrap/chi.go）与 /api/v1/system/info SystemInfo（internal/transport/http/api/v1/system/handler.go）投影 softwareKekInProduction/keyProvider（omitempty，默认契约不变）；④启动审计 security.software_kek.allowed 经 auditWriter.Append 复用 ADR-036 组合根启动审计（internal/bootstrap/software_kek_audit.go + wire_domains.go）；⑤env.yaml 登记 ALLOW_SOFTWARE_KEK_IN_PROD + events.yaml 登记事件名 + gen_env_vars.py/gen_registry_md.py 生成物 + check-registry-sync.py --strict PASS。回归：internal/platform/config/software_kek_test.go、software_kek_posture_test.go、internal/bootstrap/software_kek_startup_test.go、readyz_posture_test.go、software_kek_audit_test.go、internal/transport/http/api/v1/system/software_kek_projection_test.go。不放宽 S-03 缺失密钥 fail-close、RLS、CSRF、日志脱敏或审计。"
+    close_condition: "同批落地并附隔离进程证据：①config 纯函数裁决助手（isProduction/provider/allowLiteral → Allowed/Escaped），production + 软件 KEK + 开关 false/缺失非零退出且含固定文案，覆盖全部 env 族别名；②非法布尔字面量 fail-close；③开关 true 启动 ERROR/WARN 横幅 + /readyz 与 /api/v1/system/info 姿态投影（不含密钥材料）+ 启动审计；④vault provider 与非 production 不受开关影响；⑤env.yaml 登记 + gen_env_vars.py + check-registry-sync.py --strict 零缺口 + CHANGELOG。——已满足：裁决助手/启动闸门/横幅/投影/启动审计落地，注册表同批登记，目标包回归与 check-registry-sync.py --strict 通过（取证见 CHANGELOG.md）。"
+    code_reference: internal/platform/config/software_kek.go + internal/bootstrap/run.go + internal/bootstrap/chi.go + internal/bootstrap/software_kek_audit.go + internal/bootstrap/wire_domains.go + internal/transport/http/api/v1/system/handler.go
+    closed: true
+
 discipline:
   - "引用形态：代码注释与文档写作 '开放项注册表 OPEN-<面>-<序号>' 或直接写标识"
   - "禁止未登记标识：任何 OPEN-* 标识必须存在于本表"

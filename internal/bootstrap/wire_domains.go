@@ -83,6 +83,7 @@ import (
 	"github.com/guliangiam/guliangiam/internal/infra/storage"
 	infrasyncer "github.com/guliangiam/guliangiam/internal/infra/syncer"
 	"github.com/guliangiam/guliangiam/internal/platform/clock"
+	"github.com/guliangiam/guliangiam/internal/platform/config"
 	"github.com/guliangiam/guliangiam/internal/platform/scopeauthorizer"
 	platformuuid "github.com/guliangiam/guliangiam/internal/platform/uuid"
 )
@@ -245,6 +246,11 @@ func wireDomains(
 		Decision:     "allow",
 		Reason:       "worker_context_uses_tenant_filter_system",
 	})
+	// 生产软件 KEK 逃生姿态启动审计（OPEN-API-97，encryption.md §4.4）：仅在
+	// ALLOW_SOFTWARE_KEK_IN_PROD 显式放行时记录一条高风险安全姿态事件。
+	if rec, emit := softwareKEKAuditRecord(config.CurrentSoftwareKEKPosture(), builtInOrg); emit {
+		auditWriter.Append(workersCtx, rec)
+	}
 	scopeAuthorizer := scopeauthorizer.NewAllowIfScopedScopeAuthorizer(
 		unitOfWork.PlatformAdmins(),
 		unitOfWork.PlatformAdminScopes(),
