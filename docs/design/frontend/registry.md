@@ -45,7 +45,7 @@
 |---|---|---|---|---|---|---|
 | 1 | `/` | `web/src/pages/dashboard/DashboardPage.tsx` | `DashboardPage` | 仪表盘 | `home` / `/` | （直接使用 http 客户端） |
 | 2 | `*` | `（路由文件内本地声明）` | `RouterErrorElement` | 错误面 | 非导航（兜底错误面） | — |
-| 3 | `/account` | `web/src/pages/account/AccountPage.tsx` | `AccountPage` | 个人中心 | `admin` / `/account` | `GET ${PROVIDERS}?${query.toString()}`、`GET ${SESSIONS}?${query.toString()}`、`GET ${IDV_VERIFICATION_BY_ID(id)}?organizationId=${encodeURIComponent(organizationId)}`、`POST ${USER_SET_PASSWORD(id)}` |
+| 3 | `/account` | `web/src/pages/account/AccountPage.tsx` | `AccountPage` | 个人中心 | `admin` / `/account` | `GET ${PROVIDERS}?${query.toString()}`、`GET ${SESSIONS}?${query.toString()}`、`GET ${IDV_VERIFICATION_BY_ID(id)}?organizationId=${encodeURIComponent(organizationId)}`、`POST ${USER_SET_PASSWORD(id)}`、`POST ${BASE}/providers`、`POST ${PROVIDERS}` |
 | 4 | `/actions` | `web/src/pages/actions/ActionsPage.tsx` | `ActionsPage` | 列表工作台 | `authz` / `/actions` | — |
 | 5 | `/adapters` | `web/src/pages/adapters/AdaptersPage.tsx` | `AdaptersPage` | 列表工作台 | `authz` / `/adapters` | `DELETE ${ADAPTER_BY_ID(id)}` |
 | 6 | `/adapters/:id` | `web/src/pages/adapters/AdapterDetailPage.tsx` | `AdapterDetailPage` | 详情与就地编辑 | 非导航（由列表行或主操作进入） | `DELETE ${ADAPTER_BY_ID(id)}`、`GET ${ADAPTER_BY_ID(id)}`、`PATCH ${ADAPTER_BY_ID(id)}`、`GET ${ORGANIZATIONS}?page=1&pageSize=50` |
@@ -133,7 +133,7 @@
 | 88 | `/login/oauth/authorize` | `web/src/pages/auth/LoginPage.tsx` | `LoginPage` | 协议面 | 非导航（由列表行或主操作进入） | `GET ${ORGANIZATIONS}?page=1&pageSize=50` |
 | 89 | `/login/saml/authorize/:owner/:applicationName` | `web/src/pages/auth/LoginPage.tsx` | `LoginPage` | 协议面 | 非导航（由列表行或主操作进入） | `GET ${ORGANIZATIONS}?page=1&pageSize=50` |
 | 90 | `/metering` | `web/src/pages/metering/MeteringPage.tsx` | `MeteringPage` | 列表工作台 | `business` / `/metering` | — |
-| 91 | `/mfa/setup` | `web/src/pages/mfa/MfaSetupPage.tsx` | `MfaSetupPage` | 列表工作台 | 非导航（由账户页进入） | `POST ${USER_MFA_SETUP_ENABLE(id)}`、`GET ${USER_BY_ID(id)}`、`GET ${USERS}?${query.toString()}`、`POST ${USER_MFA_SETUP_INITIATE(id)}`、`POST ${USER_MFA_SETUP_VERIFY(id)}` |
+| 91 | `/mfa/setup` | `web/src/pages/mfa/MfaSetupPage.tsx` | `MfaSetupPage` | 列表工作台 | 非导航（由账户页进入） | `POST ${USER_MFA_SETUP_ENABLE(id)}`、`GET ${USER_BY_ID(id)}`、`GET ${USERS}?${query.toString()}`、`POST ${USER_MFA_SETUP_INITIATE(id)}`、`POST ${USER_MFA_SETUP_VERIFY(id)}`、`GET ${PROVIDERS}?${query.toString()}`、`POST ${BASE}/providers`、`POST ${PROVIDERS}` 等 9 个 |
 | 92 | `/migration` | `web/src/pages/migration/MigrationPage.tsx` | `MigrationPage` | 作业台 | `integration` / `/migration` | `POST ${SYNCER_RUN(id)}`、`POST ${SYNCER_TEST_CONNECTION(id)}`、`DELETE ${SYNCER_BY_ID(id)}` |
 | 93 | `/models` | `web/src/pages/models/ModelsPage.tsx` | `ModelsPage` | 列表工作台 | `authz` / `/models` | （直接使用 http 客户端） |
 | 94 | `/models/:id` | `web/src/pages/models/ModelDetailPage.tsx` | `ModelDetailPage` | 详情与就地编辑 | 非导航（由列表行或主操作进入） | `GET ${ORGANIZATIONS}?page=1&pageSize=50` |
@@ -148,7 +148,7 @@
 | 103 | `/orders/:id` | `web/src/pages/orders/OrderDetailPage.tsx` | `OrderDetailPage` | 详情与就地编辑 | 非导航（由列表行或主操作进入） | `POST ${ORDER_CANCEL(orderId)}`、`POST ${ORDER_PAY(orderId)}`、`GET ${ORGANIZATIONS}?page=1&pageSize=50`、`GET ${APPLICATIONS}?${query.toString()}`、`GET ${USERS}?${query.toString()}`、`GET ${PROVIDERS}?${query.toString()}` |
 | 104 | `/orders/:id/pay` | `web/src/pages/orders/OrderPayPage.tsx` | `OrderPayPage` | 列表工作台 | 非导航（由列表行或主操作进入） | （直接使用 http 客户端） |
 | 105 | `/orders/new` | `web/src/pages/orders/OrderCreatePage.tsx` | `OrderCreatePage` | 新建向导 | 非导航（由列表行或主操作进入） | `GET ${ORGANIZATIONS}?page=1&pageSize=50`、`GET ${PRODUCTS}?${query.toString()}`、`GET ${USERS}?${query.toString()}` |
-| 106 | `/organizations` | `web/src/pages/organizations/OrganizationsPage.tsx` | `OrganizationsPage` | 列表工作台 | `identity` / `/organizations` | `GET ${ORGANIZATIONS}?${query.toString()}`、`GET ${APPLICATIONS}?${query.toString()}` |
+| 106 | `/organizations` | `web/src/pages/organizations/OrganizationsPage.tsx` | `OrganizationsPage` | 列表工作台 | `identity` / `/organizations` | `GET ${ORGANIZATIONS}?${query.toString()}` |
 | 107 | `/organizations/:organizationName` | `web/src/pages/organizations/OrganizationDetailPage.tsx` | `OrganizationDetailPage` | 详情与就地编辑 | 非导航（由列表行或主操作进入） | `GET ${APPLICATIONS}?${query.toString()}`、`DELETE ${ORGANIZATION_DOMAINS(organizationId)}/${domainId}`、`POST ${ORGANIZATION_DOMAINS(organizationId)}/${domainId}/verify`、`GET ${ORGANIZATIONS}?page=1&pageSize=50` |
 | 108 | `/organizations/:organizationName/domains` | `web/src/pages/org-domains/OrgDomainsPage.tsx` | `OrgDomainsPage` | 列表工作台 | 非导航（由列表行或主操作进入） | `DELETE ${ORGANIZATION_DOMAINS(organizationId)}/${domainId}`、`POST ${ORGANIZATION_DOMAINS(organizationId)}/${domainId}/verify`、`GET ${ORGANIZATIONS}?page=1&pageSize=50` |
 | 109 | `/organizations/new` | `web/src/pages/organizations/OrganizationCreatePage.tsx` | `OrganizationCreatePage` | 新建向导 | 非导航（由列表行或主操作进入） | `GET ${APPLICATIONS}?${query.toString()}`、`GET ${ORGANIZATIONS}?page=1&pageSize=50` |
