@@ -416,7 +416,7 @@ func TestV1ApplicationsRoutes(t *testing.T) {
 
 func TestV1UserMfaSetupRoutes(t *testing.T) {
 	router, orgRepo, userRepo, _, _, _, _, _ := newTestV1Router(t)
-	orgRepo.items["org-1"].Security.SessionPolicy = map[string]any{"mfaRememberHours": 24}
+	orgRepo.items["org-1"].Settings.MfaRememberInHours = 24
 
 	initiateRecorder := performJSONRequest(t, router, http.MethodPost, "/api/v1/users/user-1/mfa-setup/initiate", map[string]any{
 		"mfaType": "app",
