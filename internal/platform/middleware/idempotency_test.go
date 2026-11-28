@@ -51,7 +51,7 @@ func serveIdempotency(repo idempotency.Repository, body io.Reader, requestID str
 			panic("idempotency denial branches must not call the next handler")
 		}))
 	request := httptest.NewRequest(http.MethodPost, "/api/v1/users", body)
-	request.Header.Set(IdempotencyKeyHeader, "idem-e1b3")
+	request.Header.Set(IdempotencyKeyHeader, "0193a7e2-7a3b-700c-9f2a-1b9c0a4d7e99")
 	return serveMiddlewareWithRequestID(handler, request, requestID)
 }
 
@@ -87,18 +87,18 @@ func TestIdempotencyMiddleware_KeyReuseConflictCanonicalEnvelope(t *testing.T) {
 	if repo.lastRecord == nil {
 		t.Fatal("TryAcquire was not called")
 	}
-	if repo.lastRecord.Scope != "acme:user-1:/api/v1/users" {
-		t.Errorf("scope = %q, want acme:user-1:/api/v1/users", repo.lastRecord.Scope)
+	if repo.lastRecord.Scope != "users:/api/v1/users:acme:user-1" {
+		t.Errorf("scope = %q, want users:/api/v1/users:acme:user-1", repo.lastRecord.Scope)
 	}
-	if repo.lastRecord.Key != "idem-e1b3" {
-		t.Errorf("key = %q, want idem-e1b3", repo.lastRecord.Key)
+	if repo.lastRecord.Key != "0193a7e2-7a3b-700c-9f2a-1b9c0a4d7e99" {
+		t.Errorf("key = %q, want canonical UUIDv7", repo.lastRecord.Key)
 	}
 	if repo.lastRecord.RequestHash != hashBody([]byte(`{"email":"a@b.c"}`)) {
 		t.Errorf("request hash = %q, want sha256 of the request body", repo.lastRecord.RequestHash)
 	}
 }
 
-func TestIdempotencyMiddleware_InProgressUnavailableCanonicalEnvelope(t *testing.T) {
+func TestIdempotencyMiddleware_InProgressConflictCanonicalEnvelope(t *testing.T) {
 	const requestID = "req-e1b3-idem-503"
 	body := []byte(`{"email":"a@b.c"}`)
 	repo := &stubIdempotencyRepository{
@@ -113,8 +113,8 @@ func TestIdempotencyMiddleware_InProgressUnavailableCanonicalEnvelope(t *testing
 
 	recorder := serveIdempotency(repo, strings.NewReader(string(body)), requestID)
 
-	assertUnifiedErrorBody(t, recorder, http.StatusServiceUnavailable,
-		string(apperrors.CodeUnavailable), "idempotency: request in progress, retry later", requestID)
+	assertUnifiedErrorBody(t, recorder, http.StatusConflict,
+		string(apperrors.CodeConflict), "idempotency: request in progress, retry later", requestID)
 	if retryAfter := recorder.Header().Get("Retry-After"); retryAfter != "2" {
 		t.Errorf("Retry-After = %q, want 2 (unchanged retry semantics)", retryAfter)
 	}
