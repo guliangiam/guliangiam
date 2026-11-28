@@ -52,7 +52,16 @@ func RegisterChiRoutes(router chi.Router, handler Handler) {
 
 		route.WriteJSON(w, http.StatusOK, response)
 	})
+}
 
+// RegisterAuthChiRoutes mounts the two public code endpoints on the
+// authentication face. Their declaration (routes.go) is
+// Surface=authentication + Permission=public, matching surfaces.yaml
+// public_whitelist and auth_paths.go isAuthLoginFlowPublic: signup, password
+// reset and MFA binding call them before a session exists. Mounting them on the
+// management group would inherit the ADR-018 Idempotency-Key gate (428) and
+// stamp the management surface onto audit and metrics for a public endpoint.
+func RegisterAuthChiRoutes(router chi.Router, handler Handler) {
 	// Send is a delivery endpoint: stack the registered auth IP budget with a
 	// recipient-keyed bucket so one source cannot grind many recipients and
 	// one recipient cannot be SMS/mail-bombed through rotating IPs (BE-A-04).

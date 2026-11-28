@@ -58,9 +58,17 @@ func newHandlerWithNilService() Handler {
 // Real route registration tests (covers chi.go code)
 // ---------------------------------------------------------------------------
 
+// mountTestRoutes registers both faces on one router. Production splits them by
+// declared surface (management list/detail vs the authentication code
+// endpoints); these tests only need every path reachable.
+func mountTestRoutes(router chi.Router, handler Handler) {
+	RegisterChiRoutes(router, handler)
+	RegisterAuthChiRoutes(router, handler)
+}
+
 func TestRealRoutes_GetVerifications(t *testing.T) {
 	router := testRouter()
-	RegisterChiRoutes(router, newHandlerWithNilService())
+	mountTestRoutes(router, newHandlerWithNilService())
 
 	resp := doRequestWithQuery(t, router, http.MethodGet, "/api/v1/verifications",
 		"keyword=test", nil)
@@ -70,7 +78,7 @@ func TestRealRoutes_GetVerifications(t *testing.T) {
 
 func TestRealRoutes_GetVerifications_Id(t *testing.T) {
 	router := testRouter()
-	RegisterChiRoutes(router, newHandlerWithNilService())
+	mountTestRoutes(router, newHandlerWithNilService())
 
 	resp := doRequest(t, router, http.MethodGet, "/api/v1/verifications/{id}", nil)
 	// Request may return various status codes depending on handler
@@ -79,22 +87,22 @@ func TestRealRoutes_GetVerifications_Id(t *testing.T) {
 
 func TestRealRoutes_PostAuth_Verificationcode_Send(t *testing.T) {
 	router := testRouter()
-	RegisterChiRoutes(router, newHandlerWithNilService())
+	mountTestRoutes(router, newHandlerWithNilService())
 
 	body := bytes.NewBufferString(`{}`)
 	resp := doRequest(t, router, http.MethodPost, "/api/v1/auth/verification-code/send", body)
-	// Request may fail validation (400) or reach handler (500/401/404/etc)
-	// Either way, chi.go route code is covered
-	assert.NotEqual(t, 0, resp.StatusCode)
+	// 路由必须真实挂载：404/405 表示端点根本没进路由表，其余状态码
+	// （400 校验、500 空服务）都说明请求到达了 chi.go 处理体。
+	assert.NotContains(t, []int{http.StatusNotFound, http.StatusMethodNotAllowed}, resp.StatusCode,
+		"verification-code send route must be registered")
 }
 
 func TestRealRoutes_PostAuth_Verificationcode_Verify(t *testing.T) {
 	router := testRouter()
-	RegisterChiRoutes(router, newHandlerWithNilService())
+	mountTestRoutes(router, newHandlerWithNilService())
 
 	body := bytes.NewBufferString(`{}`)
 	resp := doRequest(t, router, http.MethodPost, "/api/v1/auth/verification-code/verify", body)
-	// Request may fail validation (400) or reach handler (500/401/404/etc)
-	// Either way, chi.go route code is covered
-	assert.NotEqual(t, 0, resp.StatusCode)
+	assert.NotContains(t, []int{http.StatusNotFound, http.StatusMethodNotAllowed}, resp.StatusCode,
+		"verification-code verify route must be registered")
 }

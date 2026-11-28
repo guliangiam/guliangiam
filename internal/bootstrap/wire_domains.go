@@ -283,10 +283,6 @@ func wireDomains(
 	appauth.WireVerificationAdapters(func() verificationsdomain.Repository {
 		return unitOfWork.Verifications()
 	})
-	// Wire MFA setup verification to use the verifications repository.
-	appusers.WireMfaVerification(func() verificationsdomain.Repository {
-		return unitOfWork.Verifications()
-	})
 	// Wire token family revocation for OAuth 2.1 token reuse detection.
 	appauth.WireTokenFamilyRevocation(func() appuow.UnitOfWork {
 		return unitOfWork

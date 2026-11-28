@@ -51,7 +51,7 @@ func TestVerifyCode_RotatingXFFCannotEscapeIPBudget(t *testing.T) {
 		RateLimiter: limiter,
 	}}
 	router := testRouter()
-	RegisterChiRoutes(router, handler)
+	mountTestRoutes(router, handler)
 
 	for i := 0; i < 10; i++ {
 		body := fmt.Sprintf(`{"type":"email","recipient":"user%d@example.com","code":"000000"}`, i)
@@ -83,7 +83,7 @@ func TestVerifyCode_RotatingXFFCannotEscapeIPBudget(t *testing.T) {
 func TestSendVerificationCode_RecipientBudgetAcrossRotatingIPs(t *testing.T) {
 	t.Setenv("TRUSTED_PROXY_CIDRS", "")
 	router := testRouter()
-	RegisterChiRoutes(router, newHandlerWithNilService())
+	mountTestRoutes(router, newHandlerWithNilService())
 
 	for i := 0; i < 5; i++ {
 		req := httptest.NewRequest(http.MethodPost, "/api/v1/auth/verification-code/send",
@@ -108,7 +108,7 @@ func TestSendVerificationCode_RecipientBudgetAcrossRotatingIPs(t *testing.T) {
 func TestSendVerificationCode_IPBudgetAcrossRotatingXFF(t *testing.T) {
 	t.Setenv("TRUSTED_PROXY_CIDRS", "")
 	router := testRouter()
-	RegisterChiRoutes(router, newHandlerWithNilService())
+	mountTestRoutes(router, newHandlerWithNilService())
 
 	for i := 0; i < 5; i++ {
 		body := fmt.Sprintf(`{"type":"email","recipient":"user%d@example.com"}`, i)

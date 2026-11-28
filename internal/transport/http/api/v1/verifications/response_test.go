@@ -40,7 +40,7 @@ func TestListVerifications_JSONHidesOTPCode(t *testing.T) {
 	}}, int64(1), nil)
 
 	router := testRouter()
-	RegisterChiRoutes(router, Handler{Service: appverifications.Service{Clock: clock.SystemClock{}, UOW: uowMock}})
+	mountTestRoutes(router, Handler{Service: appverifications.Service{Clock: clock.SystemClock{}, UOW: uowMock}})
 
 	recorder := httptest.NewRecorder()
 	router.ServeHTTP(recorder, forgedOrgRequest("/api/v1/verifications?page=1&pageSize=20"))
@@ -101,7 +101,7 @@ func TestGetVerification_JSONHidesOTPCode(t *testing.T) {
 	}, nil)
 
 	router := testRouter()
-	RegisterChiRoutes(router, Handler{Service: appverifications.Service{Clock: clock.SystemClock{}, UOW: uowMock}})
+	mountTestRoutes(router, Handler{Service: appverifications.Service{Clock: clock.SystemClock{}, UOW: uowMock}})
 
 	recorder := httptest.NewRecorder()
 	router.ServeHTTP(recorder, forgedOrgRequest("/api/v1/verifications/verification-1"))

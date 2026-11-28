@@ -74,7 +74,7 @@ func idorVerificationPlatformRequest(method, target string) *http.Request {
 
 func idorVerificationRouter(repo domain.Repository) chi.Router {
 	router := chi.NewRouter()
-	RegisterChiRoutes(router, Handler{Service: appverifications.Service{Clock: clock.SystemClock{}, UOW: &idorVerificationUOW{repo: repo}}})
+	mountTestRoutes(router, Handler{Service: appverifications.Service{Clock: clock.SystemClock{}, UOW: &idorVerificationUOW{repo: repo}}})
 	return router
 }
 

@@ -41,7 +41,7 @@ func TestListVerifications_ForgedQueryOrganizationIDIgnored(t *testing.T) {
 		})
 
 	router := chi.NewRouter()
-	RegisterChiRoutes(router, Handler{Service: apppkg.Service{Clock: clock.SystemClock{}, UOW: uow}})
+	mountTestRoutes(router, Handler{Service: apppkg.Service{Clock: clock.SystemClock{}, UOW: uow}})
 	recorder := httptest.NewRecorder()
 	router.ServeHTTP(recorder, forgedOrgRequest("/api/v1/verifications?organizationId="+forgedOrg))
 	require.Equal(t, http.StatusOK, recorder.Code)
