@@ -137,7 +137,7 @@ describe("OrganizationsPage list", () => {
         {
           ...organizations[0],
           defaultApplicationId: "6f1c0d2e-0000-4000-8000-000000000001",
-          defaultApplication: "员工门户",
+          defaultApplicationName: "员工门户",
         },
       ],
       total: 1,

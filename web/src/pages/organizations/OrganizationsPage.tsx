@@ -37,7 +37,7 @@ export default function OrganizationsPage() {
       status: string;
       logoUrl?: string;
       defaultApplicationId?: string;
-      defaultApplication?: string;
+      defaultApplicationName?: string;
       websiteUrl?: string;
       passwordType?: string;
       balance?: number;
@@ -82,12 +82,12 @@ export default function OrganizationsPage() {
       { title: tc("displayName"), dataIndex: "displayName", key: "displayName" },
       {
         title: t("organization.defaultApplication"),
-        dataIndex: "defaultApplication",
+        dataIndex: "defaultApplicationName",
         key: "defaultApplication",
         render: (_value: string | undefined, record) => {
           const resolved = defaultApplicationLabel(
             record.defaultApplicationId,
-            record.defaultApplication,
+            record.defaultApplicationName,
           );
           if (!resolved) return "-";
           return <span title={resolved.title}>{resolved.label}</span>;
