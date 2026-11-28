@@ -1,11 +1,10 @@
 import { App, Avatar, Button, Tag, Popconfirm } from "antd";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { useSessionStore } from "@/features/session/session-store";
 import { getOrganizationsPaginated, deleteOrganization } from "@/shared/api/iam/organization";
-import { getApplicationOptions } from "@/shared/api/iam/application";
 import { defaultApplicationLabel } from "./default-application";
 import { normalizeOrganizationStatus } from "./organization-status";
 import { queryKeys } from "@/shared/api/query-keys";
@@ -29,19 +28,6 @@ export default function OrganizationsPage() {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const [deletingId, setDeletingId] = useState<string | null>(null);
-  // One batch options query (platform-wide list) maps default application ids to
-  // names; the column never triggers a per-row request.
-  const { data: applicationOptions } = useQuery({
-    queryKey: [...queryKeys.applications.auth(), "options", "all"],
-    queryFn: () => getApplicationOptions(),
-    enabled: account !== null,
-    staleTime: 5 * 60_000,
-  });
-  const applicationNameById = new Map<string, string>();
-  for (const application of applicationOptions ?? []) {
-    applicationNameById.set(application.id, application.displayName || application.slug);
-  }
-
   return renderCrudListPage<
     {
       id: string;
@@ -50,6 +36,7 @@ export default function OrganizationsPage() {
       displayName: string;
       status: string;
       logoUrl?: string;
+      defaultApplicationId?: string;
       defaultApplication?: string;
       websiteUrl?: string;
       passwordType?: string;
@@ -97,8 +84,11 @@ export default function OrganizationsPage() {
         title: t("organization.defaultApplication"),
         dataIndex: "defaultApplication",
         key: "defaultApplication",
-        render: (value: string | undefined) => {
-          const resolved = defaultApplicationLabel(value, applicationNameById);
+        render: (_value: string | undefined, record) => {
+          const resolved = defaultApplicationLabel(
+            record.defaultApplicationId,
+            record.defaultApplication,
+          );
           if (!resolved) return "-";
           return <span title={resolved.title}>{resolved.label}</span>;
         },

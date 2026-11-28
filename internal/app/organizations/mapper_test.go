@@ -43,3 +43,20 @@ func TestOrgToDetail(t *testing.T) {
 		t.Fatal("settings nil")
 	}
 }
+
+func TestOrgToListItem_CarriesDefaultApplicationName(t *testing.T) {
+	now := time.Now()
+	org := &orgdomain.Organization{
+		ID: "o1", Slug: "myorg", DisplayName: "My Org", Status: "active",
+		CreatedAt: now, UpdatedAt: now,
+		Settings:               orgdomain.OrganizationSettings{DefaultApplicationID: "app-uuid-1"},
+		DefaultApplicationName: "员工门户",
+	}
+	item := toListItem(org)
+	if item.DefaultApplicationID != "app-uuid-1" {
+		t.Fatalf("DefaultApplicationID = %q", item.DefaultApplicationID)
+	}
+	if item.DefaultApplicationName != "员工门户" {
+		t.Fatalf("DefaultApplicationName = %q", item.DefaultApplicationName)
+	}
+}

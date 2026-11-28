@@ -23,6 +23,8 @@ func toListItem(application *domain.Application) ApplicationListItem {
 		HomepageURL:    application.HomepageURL,
 		IsVisible:      application.IsVisible,
 		Certificate:    application.Certificate,
+		ClientID:       application.ClientID,
+		RedirectURIs:   append([]string(nil), application.RedirectURIs...),
 		ProviderIDs:    providerIDs,
 		CreatedAt:      application.CreatedAt,
 		UpdatedAt:      application.UpdatedAt,

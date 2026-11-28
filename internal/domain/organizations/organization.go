@@ -68,6 +68,10 @@ type Organization struct {
 	KerberosKdcHost        string
 	KerberosKeytab         string
 	KerberosServiceName    string
+	// DefaultApplicationName 是只读展示投影：由列表查询 JOIN applications 得到，
+	// 不落库、不参与写入。空值表示该租户的默认应用不可见（RLS 过滤）或已删除，
+	// 此时调用方回退到 Settings.DefaultApplicationID。
+	DefaultApplicationName string
 }
 
 // Validate checks the organization fields for business rule violations.

@@ -101,7 +101,7 @@ func scanApplicationRow(s scannable) (applicationRow, error) {
 	return row, err
 }
 
-// scanApplicationListRow scans the 29-column projection returned by queryListApplications.
+// scanApplicationListRow scans the 30-column projection returned by queryListApplications.
 // List query is intentionally slim (apps main table + 2 config tables), so we scan only
 // the columns that exist and zero-value the rest via applicationRow's default init.
 func scanApplicationListRow(s scannable) (applicationRow, error) {
@@ -114,8 +114,8 @@ func scanApplicationListRow(s scannable) (applicationRow, error) {
 		&row.IsPortal, &row.IsVisible, &row.IsShared, &row.Title, &row.Favicon,
 		&row.MenuOrder, &row.MenuMode,
 		&row.CreatedAt, &row.UpdatedAt, &row.DeletedAt, &row.Revision,
-		// oauth config (3 columns)
-		&row.TokenFormat, &row.GrantTypes, &row.TokenEndpointAuthMethod,
+		// oauth config (4 columns)
+		&row.TokenFormat, &row.GrantTypes, &row.TokenEndpointAuthMethod, &row.RedirectURIs,
 		// signin config (3 columns)
 		&row.DisableSignin, &row.EnableSignup,
 	)

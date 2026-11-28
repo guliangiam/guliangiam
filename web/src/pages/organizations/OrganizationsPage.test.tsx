@@ -6,12 +6,10 @@ import { createTestWrapper } from "@/test-utils/render";
 import { useSessionStore } from "@/features/session/session-store";
 import OrganizationsPage from "./OrganizationsPage";
 
-const { mockGetOrganizationsPaginated, mockDeleteOrganization, mockGetApplicationOptions } =
-  vi.hoisted(() => ({
-    mockGetOrganizationsPaginated: vi.fn<(...args: unknown[]) => Promise<unknown>>(),
-    mockDeleteOrganization: vi.fn<(...args: unknown[]) => Promise<unknown>>(),
-    mockGetApplicationOptions: vi.fn<(...args: unknown[]) => Promise<unknown>>(),
-  }));
+const { mockGetOrganizationsPaginated, mockDeleteOrganization } = vi.hoisted(() => ({
+  mockGetOrganizationsPaginated: vi.fn<(...args: unknown[]) => Promise<unknown>>(),
+  mockDeleteOrganization: vi.fn<(...args: unknown[]) => Promise<unknown>>(),
+}));
 
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({
@@ -38,10 +36,6 @@ vi.mock("@/shared/hooks/usePermissions", () => ({
 vi.mock("@/shared/api/iam/organization", () => ({
   getOrganizationsPaginated: (...args: unknown[]) => mockGetOrganizationsPaginated(...args),
   deleteOrganization: (...args: unknown[]) => mockDeleteOrganization(...args),
-}));
-
-vi.mock("@/shared/api/iam/application", () => ({
-  getApplicationOptions: (...args: unknown[]) => mockGetApplicationOptions(...args),
 }));
 
 const organizations = [
@@ -88,7 +82,6 @@ beforeEach(() => {
   });
   mockGetOrganizationsPaginated.mockResolvedValue({ items: organizations, total: 2 });
   mockDeleteOrganization.mockResolvedValue(undefined);
-  mockGetApplicationOptions.mockResolvedValue([]);
 });
 
 describe("OrganizationsPage list", () => {
@@ -135,6 +128,26 @@ describe("OrganizationsPage list", () => {
         expect.objectContaining({ page: 1, status: "active" }),
       ),
     );
+  });
+
+  // 默认应用列显示后端 JOIN 出的名称，id 只留在 title 里供辨认。
+  it("renders the default application name with the id as title", async () => {
+    mockGetOrganizationsPaginated.mockResolvedValue({
+      items: [
+        {
+          ...organizations[0],
+          defaultApplicationId: "6f1c0d2e-0000-4000-8000-000000000001",
+          defaultApplication: "员工门户",
+        },
+      ],
+      total: 1,
+    });
+    renderPage();
+    await screen.findByText("Alpha");
+
+    const cell = await screen.findByText("员工门户");
+    expect(cell).toHaveAttribute("title", "6f1c0d2e-0000-4000-8000-000000000001");
+    expect(screen.queryByText("6f1c0d2e-0000-4000-8000-000000000001")).not.toBeInTheDocument();
   });
 
   it("renders the empty state when no organization exists", async () => {

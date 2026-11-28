@@ -1,0 +1,101 @@
+import { describe, expect, it } from "vitest";
+import {
+  CONSOLE_ENROLLABLE_MFA_TYPES,
+  mfaTypeLabelKey,
+  readOrgMfaItems,
+  resolveAddableMfaTypes,
+} from "./user-mfa-methods";
+
+describe("resolveAddableMfaTypes", () => {
+  // 组织管理里配置的 MFA 方法是控制台可注册范围的唯一来源。
+  it("keeps org-enabled methods and drops disabled or already-bound ones", () => {
+    expect(
+      resolveAddableMfaTypes(
+        [
+          { name: "TOTP", rule: "Required" },
+          { name: "SMS", rule: "Optional" },
+          { name: "Email", rule: "Disabled" },
+        ],
+        ["totp"],
+      ),
+    ).toEqual(["sms"]);
+  });
+
+  // 后端把 TOTP 的注册类型记为 app，列表行存的是 totp；两侧必须按同一口径去重。
+  it("treats a stored totp row as an already-bound authenticator app", () => {
+    expect(resolveAddableMfaTypes([{ name: "TOTP", rule: "Optional" }], ["app"])).toEqual([]);
+  });
+
+  it("offers every console type when the org has not configured a method list", () => {
+    expect(resolveAddableMfaTypes(undefined, [])).toEqual(CONSOLE_ENROLLABLE_MFA_TYPES);
+    expect(resolveAddableMfaTypes([], ["email"])).toEqual(["app", "sms", "radius"]);
+  });
+
+  // Push 的服务端注册校验未实现、WebAuthn 走通行密钥分区，两者都不能出现在此。
+  it("does not offer methods the console cannot enroll", () => {
+    expect(
+      resolveAddableMfaTypes(
+        [
+          { name: "Push", rule: "Required" },
+          { name: "WebAuthn", rule: "Required" },
+          { name: "RADIUS", rule: "Required" },
+        ],
+        [],
+      ),
+    ).toEqual(["radius"]);
+  });
+
+  it("ignores an unknown org method name instead of inventing a type", () => {
+    expect(resolveAddableMfaTypes([{ name: "Fingerprint", rule: "Required" }], [])).toEqual([]);
+  });
+
+  it("tolerates malformed org rows", () => {
+    expect(
+      resolveAddableMfaTypes(
+        [undefined, { name: " sms ", rule: "" }, { rule: "Required" }] as never,
+        [],
+      ),
+    ).toEqual(["sms"]);
+  });
+});
+
+describe("mfaTypeLabelKey", () => {
+  // 键必须落在 resource 命名空间的 user.* 路径下，少一层前缀页面就会把裸键渲染给用户。
+  it("maps stored and setup types to resource:user keys", () => {
+    expect(mfaTypeLabelKey("radius")).toBe("resource:user.mfaTypeRadius");
+    expect(mfaTypeLabelKey("push")).toBe("resource:user.mfaTypePush");
+    expect(mfaTypeLabelKey("totp")).toBe("resource:user.mfaTypeTotp");
+    expect(mfaTypeLabelKey("APP")).toBe("resource:user.mfaTypeTotp");
+  });
+
+  it("returns an empty key for an unlisted type so callers fall back to the raw value", () => {
+    expect(mfaTypeLabelKey("passkey")).toBe("");
+    expect(mfaTypeLabelKey(undefined)).toBe("");
+  });
+});
+
+describe("readOrgMfaItems", () => {
+  // settings 是后端透传记录：只认 {name, rule} 形状，其余一律视为「未配置」。
+  it("reads the mfaItems list out of the organization settings record", () => {
+    expect(
+      readOrgMfaItems({
+        mfaItems: [
+          { name: "SMS", rule: "Required" },
+          { name: "WebAuthn" },
+          null,
+          { rule: "Required" },
+        ],
+      }),
+    ).toEqual([
+      { name: "SMS", rule: "Required" },
+      { name: "WebAuthn", rule: undefined },
+      { name: undefined, rule: "Required" },
+    ]);
+  });
+
+  it("yields an empty list when the org has no settings or a malformed list", () => {
+    expect(readOrgMfaItems(undefined)).toEqual([]);
+    expect(readOrgMfaItems({})).toEqual([]);
+    expect(readOrgMfaItems({ mfaItems: "SMS" })).toEqual([]);
+  });
+});

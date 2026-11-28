@@ -70,7 +70,7 @@ type scannable interface {
 
 // scanAggregateRow 扫描完整 JOIN 查询（GetByID / GetBySlug / List 用）。
 // 列顺序必须与 sql.go queryGetOrganizationByID/Slug 严格一致：
-//   - base organization (44 列)
+//   - base organization (45 列，含默认应用名投影)
 //   - settings (13 列，LEFT JOIN 可 NULL，用指针承接)
 //   - theme (5 列，LEFT JOIN 可 NULL)
 //   - security (8 列，LEFT JOIN 可 NULL)
@@ -116,6 +116,7 @@ func scanAggregateRow(s scannable) (aggregateRow, error) {
 		&secOrgID, &secPwdPolicy, &secPwdDeriveAlg, &secMfaPolicy, &secIpPolicy, &secSessPolicy, &secRiskPolicy, &secLockoutPolicy, &secConcSessPolicy,
 		&row.base.ParentID,
 		&row.base.RegionCode,
+		&row.base.DefaultApplicationName,
 	)
 	if err != nil {
 		return row, err

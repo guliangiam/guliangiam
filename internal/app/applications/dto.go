@@ -23,10 +23,15 @@ type ApplicationListItem struct {
 	IsVisible      bool     `json:"isVisible"`
 	// Certificate 是应用签发 JWT 使用的证书名（与详情同值）；列表投影携带它
 	// 是为了支持证书详情页的"关联应用"反查，不携带任何密钥材料。
-	Certificate string    `json:"certificate"`
-	ProviderIDs []string  `json:"providerIds"`
-	CreatedAt   time.Time `json:"createdAt"`
-	UpdatedAt   time.Time `json:"updatedAt"`
+	Certificate string `json:"certificate"`
+	// ClientID / RedirectURIs 是应用列表页的展示列：管理员需要在列表直接核对
+	// OAuth 客户端标识与回调白名单，而不是逐条进详情。二者不是凭据（密文哈希
+	// 与明文 secret 仍只经 XxxSet/XxxMasked 出口，见不变量 5）。
+	ClientID     string    `json:"clientId"`
+	RedirectURIs []string  `json:"redirectUris"`
+	ProviderIDs  []string  `json:"providerIds"`
+	CreatedAt    time.Time `json:"createdAt"`
+	UpdatedAt    time.Time `json:"updatedAt"`
 }
 
 type ApplicationDetail struct {
@@ -196,22 +201,22 @@ type ApplicationPublicDetail struct {
 	// OrganizationSlug 是入口解析所需的组织标识：`/login/{应用slug}` 这类地址
 	// 不带组织段，登录页要靠它确定提交登录用的 organizationSlug。它不是凭据，
 	// 且已出现在每一个公开登录入口地址里。
-	OrganizationSlug        string                    `json:"organizationSlug"`
-	Slug                    string                    `json:"slug"`
-	Name                    string                    `json:"name"`
-	DisplayName             string                    `json:"displayName"`
-	Description             string                    `json:"description"`
-	HomepageURL             string                    `json:"homepageUrl"`
-	ClientID                string                    `json:"clientId"`
-	Logo                    string                    `json:"logo"`
-	Title                   string                    `json:"title"`
-	Favicon                 string                    `json:"favicon"`
-	IsShared                bool                      `json:"isShared"`
-	EnableAutoSignin        bool                      `json:"enableAutoSignin"`
-	EnableSignup            bool                      `json:"enableSignup"`
-	ForcedRedirectOrigin    string                    `json:"forcedRedirectOrigin"`
-	SignupURL               string                    `json:"signupUrl"`
-	ForgetURL               string                    `json:"forgetUrl"`
+	OrganizationSlug     string `json:"organizationSlug"`
+	Slug                 string `json:"slug"`
+	Name                 string `json:"name"`
+	DisplayName          string `json:"displayName"`
+	Description          string `json:"description"`
+	HomepageURL          string `json:"homepageUrl"`
+	ClientID             string `json:"clientId"`
+	Logo                 string `json:"logo"`
+	Title                string `json:"title"`
+	Favicon              string `json:"favicon"`
+	IsShared             bool   `json:"isShared"`
+	EnableAutoSignin     bool   `json:"enableAutoSignin"`
+	EnableSignup         bool   `json:"enableSignup"`
+	ForcedRedirectOrigin string `json:"forcedRedirectOrigin"`
+	SignupURL            string `json:"signupUrl"`
+	ForgetURL            string `json:"forgetUrl"`
 	// AffiliationURL 是授权页「关联已有账号」的地址，由 prompt 页直接消费
 	// （web/src/shared/lib/auth-prompt.ts 按 `|` 拆成绑定页/选择页两段）。
 	// 它与 signupUrl 同为公开入口链接，不属于内部覆盖地址。

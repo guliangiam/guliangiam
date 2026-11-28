@@ -319,6 +319,7 @@ func (r Repository) List(ctx context.Context, query domain.ListQuery) ([]*domain
 		// List rows carry only the settings column the list projection needs;
 		// without this the API returns defaultApplicationId as "" for every row.
 		item.Settings.DefaultApplicationID = row.DefaultApplicationID
+		item.DefaultApplicationName = row.DefaultApplicationName
 		items = append(items, item)
 	}
 	if rowsErr := rows.Err(); rowsErr != nil {
@@ -519,6 +520,7 @@ func scanOrganizationRow(s scannable) (organizationRow, error) {
 		&row.KerberosServiceName,
 		&row.CreatedAt, &row.UpdatedAt, &row.Revision,
 		&row.DefaultApplicationID,
+		&row.DefaultApplicationName,
 		&row.ParentID,
 		&row.RegionCode,
 	)

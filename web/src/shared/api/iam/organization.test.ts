@@ -66,6 +66,25 @@ describe("Organization API", () => {
       expect(result.total).toBe(1);
     });
 
+    // 列表列显示应用名称：后端在列表投影里 JOIN 出 defaultApplicationName。
+    it("maps the joined application name into the display field", async () => {
+      mockRequestDocumentJson.mockResolvedValue({
+        ...mockOrgListResponse,
+        items: [{ ...mockOrgListResponse.items[0], defaultApplicationName: "员工门户" }],
+      });
+
+      const result = await getOrganizationsPaginated({ page: 1, pageSize: 10 });
+      expect(result.items[0].defaultApplication).toBe("员工门户");
+      expect(result.items[0].defaultApplicationId).toBe("app-1");
+    });
+
+    it("falls back to the application id when the name is unavailable", async () => {
+      mockRequestDocumentJson.mockResolvedValue(mockOrgListResponse);
+
+      const result = await getOrganizationsPaginated({ page: 1, pageSize: 10 });
+      expect(result.items[0].defaultApplication).toBe("app-1");
+    });
+
     it("passes search as keyword param", async () => {
       mockRequestDocumentJson.mockResolvedValue(mockOrgListResponse);
 
@@ -114,6 +133,21 @@ describe("Organization API", () => {
       // Detail GET is served with private,max-age=30 + ETag; the editor must
       // bypass the browser cache so a post-save refetch is not a stale replay.
       expect(mockRequestDocumentJson.mock.calls[0][1]).toEqual({ cache: "no-store" });
+    });
+
+    it("reads the remember window from the settings object the backend returns", async () => {
+      mockRequestDocumentJson.mockResolvedValue({
+        ...mockOrgListResponse.items[0],
+        // 后端把记住时长放在 organization.settings.mfaRememberInHours（映射自
+        // organization_settings.mfa_remember_in_hours 列），顶层没有这个键。
+        settings: { mfaRememberInHours: 18 },
+        theme: {},
+        securityPolicySummary: {},
+        revision: 1,
+      });
+
+      const result = await getOrganization("org-1");
+      expect(result.mfaRememberInHours).toBe(18);
     });
   });
 

@@ -61,3 +61,21 @@ func TestRepository_List_ActiveIncludesLegacyNormal(t *testing.T) {
 	require.Contains(t, listSQL, "o.status IN ('active', 'normal')")
 	require.Contains(t, countSQL, "o.status IN ('active', 'normal')")
 }
+
+// 列表投影必须携带默认应用名：只回 id 会让组织列表显示裸 UUID。
+func TestScanOrganizationListRow_CarriesDefaultApplicationName(t *testing.T) {
+	names := shared.ProjectionColumnNames(queryListOrganizations)
+	require.NotEmpty(t, names)
+	require.Contains(t, names, "default_application_name")
+
+	values := make([]any, len(names))
+	for i, name := range names {
+		if name == "default_application_name" {
+			values[i] = "员工门户"
+		}
+	}
+
+	row, err := scanOrganizationRow(&shared.ProjectionScanner{Values: values})
+	require.NoError(t, err, "scan arity must match the list projection")
+	require.Equal(t, "员工门户", row.DefaultApplicationName)
+}

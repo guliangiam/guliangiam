@@ -63,6 +63,7 @@ func orgAggCols() []string {
 		"p.session_policy", "p.risk_policy", "p.lockout_policy", "p.concurrent_session_policy",
 		"o.parent_id",
 		"o.region_code",
+		"da.default_application_name",
 	}
 }
 
@@ -104,6 +105,7 @@ func newOrgAggRow(withRelations bool) []driver.Value {
 			nil, nil, nil, nil, nil,
 			nil, nil, nil, nil, nil, nil, nil, nil, nil, nil,
 			"",
+			"",
 		)
 	}
 	return append(row,
@@ -136,6 +138,7 @@ func newOrgAggRow(withRelations bool) []driver.Value {
 		[]byte(`{"maxSessions":3}`),
 		testOrgID,
 		"cn-north",
+		"Test App",
 	)
 }
 
@@ -298,9 +301,10 @@ func expectOrganizationConfigWrites(mock sqlmock.Sqlmock, org *domain.Organizati
 
 func TestRowColumnCounts(t *testing.T) {
 	assert.Len(t, newOrgBaseRow(), 44)
-	assert.Len(t, newOrgAggRow(true), 73)
-	assert.Len(t, newOrgAggRow(false), 73)
-	assert.Len(t, orgAggCols(), 73)
+	// 74 = 44 基础列 + 26 关联列 + parent_id/region_code + 默认应用名投影
+	assert.Len(t, newOrgAggRow(true), 74)
+	assert.Len(t, newOrgAggRow(false), 74)
+	assert.Len(t, orgAggCols(), 74)
 }
 
 func TestRepository_GetByID_Found(t *testing.T) {
@@ -522,6 +526,7 @@ func TestRepository_SettingsThemeSecurityPolicy_RoundTrip(t *testing.T) {
 	assert.Equal(t, org.Settings, loaded.Settings)
 	assert.Equal(t, org.Theme, loaded.Theme)
 	assert.Equal(t, org.Security, loaded.Security)
+	assert.Equal(t, "Test App", loaded.DefaultApplicationName)
 	require.NoError(t, mock.ExpectationsWereMet())
 }
 

@@ -113,6 +113,7 @@ func toOrganization(row organizationRow) (*domain.Organization, error) {
 		KerberosKdcHost:        row.KerberosKdcHost,
 		KerberosKeytab:         row.KerberosKeytab,
 		KerberosServiceName:    row.KerberosServiceName,
+		DefaultApplicationName: row.DefaultApplicationName,
 	}, nil
 }
 

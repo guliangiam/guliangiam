@@ -12,6 +12,7 @@ SELECT apps.id, apps.organization_id, apps.slug, apps.display_name,
        COALESCE(oauth.token_format, '') AS token_format,
        COALESCE(oauth.grant_types, ARRAY[]::text[]) AS grant_types,
        COALESCE(oauth.token_endpoint_auth_method, '') AS token_endpoint_auth_method,
+       COALESCE(oauth.redirect_uris, ARRAY[]::text[]) AS redirect_uris,
        COALESCE(signin.disable_signin, false) AS disable_signin,
        COALESCE(signin.enable_signup, false) AS enable_signup
 FROM guliangiam.applications apps

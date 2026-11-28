@@ -179,8 +179,8 @@ function buildUser(): UserDetail {
     ],
     mfaMethods: [{ methodType: "totp", enabled: true, verified: true, displayName: "TOTP" }],
     webauthnCredentialCount: 0,
-    roleBindings: [{ roleId: "role-1", roleName: "Administrator" }],
-    groupMemberships: [{ groupId: "group-1", groupName: "Operators" }],
+    roleBindings: [{ roleId: "role-1" }],
+    groupMemberships: [{ groupId: "group-1" }],
     consentSummary: {},
     balanceCredit: 0,
     balanceCurrency: "CNY",
@@ -213,6 +213,7 @@ function renderPage(initialEntry = "/users/built-in/alice") {
     [
       { path: "/users/:organizationName/:userName", element: <UserDetailPage /> },
       { path: "/users", element: <div data-testid="users-list" /> },
+      { path: "/mfa/setup", element: <div data-testid="mfa-setup" /> },
     ],
     { initialEntries: [initialEntry] },
   );
@@ -225,7 +226,7 @@ function renderPage(initialEntry = "/users/built-in/alice") {
     </QueryClientProvider>,
   );
 
-  return { ...utils, queryClient, invalidateSpy };
+  return { ...utils, queryClient, invalidateSpy, router };
 }
 
 /**
@@ -272,9 +273,17 @@ beforeEach(() => {
   api.listUserOrders.mockResolvedValue({ items: [], total: 0 });
   api.listUserPayments.mockResolvedValue({ items: [], total: 0 });
   queries.getRoleOptions.mockResolvedValue([
+    { id: "role-1", name: "admin", displayName: "Administrator" },
     { id: "role-2", name: "auditor", displayName: "Auditor" },
   ]);
   queries.getGroups.mockResolvedValue([
+    {
+      id: "group-1",
+      owner: "built-in",
+      name: "ops",
+      displayName: "Operators",
+      type: "virtual",
+    },
     {
       id: "group-2",
       owner: "built-in",
@@ -809,7 +818,8 @@ describe("UserDetailPage MFA side effects", () => {
       "built-in",
     ]);
 
-    const row = screen.getByText("totp").closest("tr");
+    // 类型列展示本地化名称而非后端原始码值（radius / push 同样有对应文案）。
+    const row = screen.getByText("resource:user.mfaTypeTotp").closest("tr");
     expect(row).not.toBeNull();
     await user.click(within(row as HTMLElement).getByRole("switch"));
 
@@ -821,6 +831,34 @@ describe("UserDetailPage MFA side effects", () => {
       "built-in",
     ]);
     expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ["user"] });
+  });
+
+  // 用户报「无法正常添加多种多因素验证」：详情页没有注册仪式入口，直接 PUT 又会被
+  // 未验证因子的 422 退回。可注册范围取自组织管理的 MFA 清单，选定类型后进入仪式页。
+  it("routes the add-method control into the setup ceremony scoped to org methods", async () => {
+    const user = userEvent.setup();
+    queries.getOrganization.mockResolvedValue({
+      id: "built-in",
+      settings: { accountItems: [], mfaItems: [{ name: "SMS", rule: "Required" }] },
+    });
+    const { router } = renderPage();
+
+    await openTab(user, "resource:user.tabs.mfa");
+    await user.click(
+      await screen.findByRole("combobox", { name: "resource:user.addMfaMethodLabel" }),
+    );
+    await user.click(
+      await screen.findByText("resource:user.mfaTypeSms", {
+        selector: ".ant-select-item-option-content",
+      }),
+    );
+    await user.click(screen.getByRole("button", { name: "resource:user.addMfaMethod" }));
+
+    await waitFor(() => expect(router.state.location.pathname).toBe("/mfa/setup"));
+    const search = new URLSearchParams(router.state.location.search);
+    expect(search.get("mfaType")).toBe("sms");
+    expect(search.get("owner")).toBe("built-in");
+    expect(search.get("name")).toBe("alice");
   });
 });
 

@@ -15,6 +15,7 @@ import UserMfaTab from "./tabs/UserMfaTab";
 import UserFinanceTab from "./tabs/UserFinanceTab";
 import UserOrdersTab from "./tabs/UserOrdersTab";
 import UserPaymentsTab from "./tabs/UserPaymentsTab";
+import type { MfaSetupType, OrgMfaItem } from "./tabs/user-mfa-methods";
 
 type MfaMethodRow = {
   methodType: string;
@@ -31,6 +32,10 @@ type UserMfaCollapseProps = {
   canWrite?: boolean;
   /** MFA 方法替换进行中，禁用开关避免基于旧快照的连点丢更新。 */
   mfaPending?: boolean;
+  /** 组织管理侧的 MFA 方法清单：可注册因子的范围来源。 */
+  organizationMethods?: readonly OrgMfaItem[];
+  /** 选定类型后由页面跳往注册仪式。 */
+  onAddMfaMethod?: (mfaType: MfaSetupType) => void;
 };
 
 /**
@@ -44,6 +49,8 @@ export function UserMfaCollapse({
   onSetPreferredMfa,
   canWrite = true,
   mfaPending = false,
+  organizationMethods,
+  onAddMfaMethod,
 }: UserMfaCollapseProps) {
   return (
     <UserMfaTab
@@ -52,6 +59,8 @@ export function UserMfaCollapse({
       onSetPreferredMfa={onSetPreferredMfa}
       canWrite={canWrite}
       mfaPending={mfaPending}
+      organizationMethods={organizationMethods}
+      onAddMfaMethod={onAddMfaMethod}
     />
   );
 }

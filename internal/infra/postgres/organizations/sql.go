@@ -59,9 +59,11 @@ WHERE o.slug = $1 AND o.deleted_at IS NULL`
 SELECT o.id, o.slug, o.display_name, o.website_url, o.logo_url, o.logo_dark_url, o.favicon_url, o.status, o.init_score, o.default_avatar, ac.password_obfuscator_type, o.disable_signin, COALESCE(ac.password_options, '{}'), COALESCE(o.enable_soft_deletion, false), COALESCE(o.disable_signup, false), COALESCE(o.ip_whitelist, ''), COALESCE(o.initiate_login_url, ''), COALESCE(bl.balance, 0), COALESCE(bl.currency, 'USD'),
 COALESCE(ac.password_type, 'argon2id'), COALESCE(ac.password_salt, ''), COALESCE(ac.password_obfuscator_key, ''), COALESCE(bl.enable_deposit, false), COALESCE(bl.balance_credit, 0), COALESCE(bl.mu, 0), COALESCE(bl.default_quota, 0), COALESCE(bl.default_currency, ''), COALESCE(br.enable_dark_logo, false), COALESCE(br.has_privilege_consent, false), COALESCE(br.is_profile_public, false), COALESCE(ac.use_email_as_username, false), COALESCE(br.use_permanent_avatar, false), COALESCE(br.enable_tour, false), COALESCE(ac.master_password, ''), COALESCE(ac.master_verification_code, ''), COALESCE(ac.default_password, ''), COALESCE(ac.ldap_attributes, '{}'), COALESCE(kb.kerberos_realm, ''), COALESCE(kb.kerberos_kdc_host, ''), COALESCE(kb.kerberos_keytab, ''), COALESCE(kb.kerberos_service_name, ''),
 o.created_at, o.updated_at, o.revision,
-COALESCE(s.default_application_id::text, ''), o.parent_id, COALESCE(o.region_code, '')
+COALESCE(s.default_application_id::text, ''),
+COALESCE(NULLIF(da.display_name, ''), da.slug, '') AS default_application_name, o.parent_id, COALESCE(o.region_code, '')
 FROM guliangiam.organizations o
 LEFT JOIN guliangiam.organization_settings s ON s.organization_id = o.id
+LEFT JOIN guliangiam.applications da ON da.id::text = s.default_application_id AND da.deleted_at IS NULL
 LEFT JOIN guliangiam.organization_auth_config ac ON ac.organization_id = o.id
 LEFT JOIN guliangiam.organization_kerberos_config kb ON kb.organization_id = o.id
 LEFT JOIN guliangiam.organization_billing bl ON bl.organization_id = o.id

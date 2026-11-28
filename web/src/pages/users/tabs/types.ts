@@ -231,15 +231,6 @@ export const getIdcardTypeOptions = (t: TFn) => [
 
 export const getBalanceCurrencyOptions = (t: TFn) => getCurrencyOptions(t, BALANCE_CURRENCY_CODES);
 
-export const getMfaTypeOptions = (t: TFn) => [
-  { label: t("resource:user.mfaTypeNone"), value: "none" },
-  { label: t("resource:user.mfaTypeTotp"), value: "totp" },
-  { label: t("resource:user.mfaTypeSms"), value: "sms" },
-  { label: t("resource:user.mfaTypeEmail"), value: "email" },
-  { label: t("resource:user.mfaTypeWebauthn"), value: "webauthn" },
-  { label: t("resource:user.mfaTypeRecovery"), value: "recovery" },
-];
-
 export const getLanguageOptions = (t: TFn) => [
   { label: t("resource:user.langEnglish"), value: "en" },
   { label: t("resource:user.langChineseSimplified"), value: "zh-CN" },
@@ -282,15 +273,6 @@ export const IDCARD_TYPE_OPTIONS = [
 ];
 
 export const BALANCE_CURRENCY_OPTIONS = BALANCE_CURRENCY_CODES.map((c) => ({ label: c, value: c }));
-
-export const MFA_TYPE_OPTIONS = [
-  { label: "None", value: "none" },
-  { label: "TOTP", value: "totp" },
-  { label: "SMS", value: "sms" },
-  { label: "Email", value: "email" },
-  { label: "WebAuthn", value: "webauthn" },
-  { label: "Recovery", value: "recovery" },
-];
 
 export const LANGUAGE_OPTIONS = [
   { label: "English", value: "en" },

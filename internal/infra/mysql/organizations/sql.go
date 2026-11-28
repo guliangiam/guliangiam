@@ -14,9 +14,12 @@ const (
 	btSettings = "`organization_settings`"
 	btTheme    = "`organization_theme_settings`"
 	btSecurity = "`organization_security_policies`"
+	// btApplications feeds the default-application name projection: the org list must
+	// render an application name instead of a raw UUID.
+	btApplications = "`applications`"
 )
 
-// organizationAggregateSelect 返回 44 个组织基础字段及 settings/theme/security 的 26 个字段。
+// organizationAggregateSelect 返回 45 个组织基础字段（含默认应用名投影）及 settings/theme/security 的 26 个字段。
 // 基础字段分别来自 organizations、auth、kerberos、billing、branding，不再读取已移除的主表旧列。
 const organizationAggregateSelect = `
 SELECT o.id,
@@ -91,7 +94,8 @@ SELECT o.id,
 	p.lockout_policy,
 	p.concurrent_session_policy,
 	o.parent_id,
-	o.region_code
+	o.region_code,
+	COALESCE(NULLIF(da.display_name, ''), da.slug, '')
 FROM ` + btOrgs + ` o
 LEFT JOIN ` + btSettings + ` s ON s.organization_id = o.id
 LEFT JOIN ` + btTheme + ` t ON t.organization_id = o.id
@@ -100,6 +104,7 @@ LEFT JOIN ` + btAuth + ` ac ON ac.organization_id = o.id
 LEFT JOIN ` + btKerberos + ` kb ON kb.organization_id = o.id
 LEFT JOIN ` + btBilling + ` bl ON bl.organization_id = o.id
 LEFT JOIN ` + btBranding + ` br ON br.organization_id = o.id
+LEFT JOIN ` + btApplications + ` da ON da.id = s.default_application_id AND da.deleted_at IS NULL
 `
 
 const (

@@ -7,20 +7,23 @@ import (
 )
 
 type OrganizationListItem struct {
-	ID                   string    `json:"id"`
-	ParentID             string    `json:"parentId"`
-	RegionCode           string    `json:"regionCode"`
-	Slug                 string    `json:"slug"`
-	DisplayName          string    `json:"displayName"`
-	WebsiteURL           string    `json:"websiteUrl"`
-	LogoURL              string    `json:"logoUrl"`
-	DefaultApplicationID string    `json:"defaultApplicationId"`
-	Status               string    `json:"status"`
-	PasswordType         string    `json:"passwordType"`
-	Balance              float64   `json:"balance"`
-	Currency             string    `json:"currency"`
-	CreatedAt            time.Time `json:"createdAt"`
-	UpdatedAt            time.Time `json:"updatedAt"`
+	ID                   string `json:"id"`
+	ParentID             string `json:"parentId"`
+	RegionCode           string `json:"regionCode"`
+	Slug                 string `json:"slug"`
+	DisplayName          string `json:"displayName"`
+	WebsiteURL           string `json:"websiteUrl"`
+	LogoURL              string `json:"logoUrl"`
+	DefaultApplicationID string `json:"defaultApplicationId"`
+	// DefaultApplicationName 让组织列表直接显示应用名称而不是裸 UUID。缺读取权限
+	// 或默认应用已被删除时为空串，调用方回退到 DefaultApplicationID 展示。
+	DefaultApplicationName string    `json:"defaultApplicationName"`
+	Status                 string    `json:"status"`
+	PasswordType           string    `json:"passwordType"`
+	Balance                float64   `json:"balance"`
+	Currency               string    `json:"currency"`
+	CreatedAt              time.Time `json:"createdAt"`
+	UpdatedAt              time.Time `json:"updatedAt"`
 }
 
 type OrganizationDetail struct {

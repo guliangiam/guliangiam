@@ -12,6 +12,9 @@ interface UserAccountTabProps {
   user: UserDetail | undefined;
   /** signupApplicationId 反查到的应用显示名（无则回退展示 ID）。 */
   signupApplicationName?: string;
+  /** 用户所属组织的角色/用户组目录 id→名称映射；后端绑定只回 id，名称在前端关联。 */
+  roleNameById?: ReadonlyMap<string, string>;
+  groupNameById?: ReadonlyMap<string, string>;
   effectivePermissions: UserEffectivePermission[];
   onRemoveRole: (roleId: string) => void;
   onAddRole: () => void;
@@ -22,6 +25,8 @@ interface UserAccountTabProps {
 export default function UserAccountTab({
   user,
   signupApplicationName,
+  roleNameById,
+  groupNameById,
   effectivePermissions,
   onRemoveRole,
   onAddRole,
@@ -71,7 +76,8 @@ export default function UserAccountTab({
         <Space wrap style={{ marginBottom: 8 }}>
           {(user?.roleBindings ?? []).map((rb: Record<string, unknown>, i: number) => {
             const roleId = String(rb.roleId ?? rb.id ?? "unknown");
-            const roleName = String(rb.roleName ?? rb.displayName ?? roleId);
+            const roleName =
+              roleNameById?.get(roleId) || String(rb.roleName ?? rb.displayName ?? roleId);
             return (
               <PermissionGuard
                 key={i}
@@ -109,7 +115,8 @@ export default function UserAccountTab({
         <Space wrap style={{ marginBottom: 8 }}>
           {(user?.groupMemberships ?? []).map((gm: Record<string, unknown>, i: number) => {
             const groupId = String(gm.groupId ?? gm.id ?? "unknown");
-            const groupName = String(gm.groupName ?? gm.displayName ?? groupId);
+            const groupName =
+              groupNameById?.get(groupId) || String(gm.groupName ?? gm.displayName ?? groupId);
             return (
               <PermissionGuard
                 key={i}

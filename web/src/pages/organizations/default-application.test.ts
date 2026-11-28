@@ -1,22 +1,22 @@
 import { describe, expect, it } from "vitest";
 import { defaultApplicationLabel } from "./default-application";
 
-const names = new Map<string, string>([["app-1", "Console"]]);
-
 describe("defaultApplicationLabel", () => {
-  it("returns the resolved application name", () => {
-    expect(defaultApplicationLabel("app-1", names)).toEqual({ label: "Console", title: "app-1" });
-  });
-
-  it("falls back to the id with a title when the name is unknown", () => {
-    expect(defaultApplicationLabel("app-missing", names)).toEqual({
-      label: "app-missing",
-      title: "app-missing",
+  it("renders the joined application name with the id as title", () => {
+    expect(defaultApplicationLabel("app-1", "Console")).toEqual({
+      label: "Console",
+      title: "app-1",
     });
   });
 
-  it("renders nothing for an empty value", () => {
-    expect(defaultApplicationLabel(undefined, names)).toBeNull();
-    expect(defaultApplicationLabel("  ", names)).toBeNull();
+  it("falls back to the id when the name is unavailable", () => {
+    expect(defaultApplicationLabel("app-1", "")).toEqual({ label: "app-1", title: "app-1" });
+    expect(defaultApplicationLabel("app-1", "   ")).toEqual({ label: "app-1", title: "app-1" });
+    expect(defaultApplicationLabel("app-1")).toEqual({ label: "app-1", title: "app-1" });
+  });
+
+  it("renders nothing for an empty id", () => {
+    expect(defaultApplicationLabel(undefined, "Console")).toBeNull();
+    expect(defaultApplicationLabel("  ", "Console")).toBeNull();
   });
 });
