@@ -12,6 +12,7 @@
  * module.
  */
 import { useSessionStore } from "@/features/session/session-store";
+import { uuidv7 } from "@/shared/lib/uuidv7";
 import { passwordGateNoticeForCode } from "../lib/password-gate-notice";
 import { AUTH_LOGOUT, AUTH_PASSWORD_CHANGE } from "./paths";
 
@@ -260,7 +261,24 @@ function isMutatingMethod(method?: string): boolean {
   return method === "POST" || method === "PUT" || method === "PATCH" || method === "DELETE";
 }
 
-function buildHeaders(init?: RequestInit, json?: boolean) {
+// 幂等门只挂在管理面（ADR-018 面边界）：认证握手与外部协议端点既不要求键，也
+// 不得被缓存重放——登录/令牌响应体承载凭据。绝对 URL 是第三方端点，不发私有头。
+const NON_IDEMPOTENT_FACE_PREFIXES = [
+  "/api/v1/auth/",
+  "/oauth2/",
+  "/oauth/",
+  "/cas/",
+  "/scim/",
+  "/saml/",
+  "/.well-known/",
+];
+
+function requiresIdempotencyKey(path: string | undefined, method?: string): boolean {
+  if (!path?.startsWith("/") || !isMutatingMethod(method)) return false;
+  return !NON_IDEMPOTENT_FACE_PREFIXES.some((prefix) => path.startsWith(prefix));
+}
+
+function buildHeaders(init?: RequestInit, json?: boolean, path?: string) {
   const csrfToken = getCsrfToken();
   // 冒充会话：内存中的 imp token 随所有请求注入 Authorization，后端在 cookie
   // 会话存在时按 impersonated_by 绑定校验后让 imp 身份优先（裁定 Q2-A）。
@@ -273,6 +291,7 @@ function buildHeaders(init?: RequestInit, json?: boolean) {
     "Accept-Language": getAcceptLanguage(),
     ...(json && !isFormData ? { "Content-Type": "application/json" } : {}),
     ...(csrfToken && isMutatingMethod(init?.method) ? { "X-CSRF-Token": csrfToken } : {}),
+    ...(requiresIdempotencyKey(path, init?.method) ? { "Idempotency-Key": uuidv7() } : {}),
     ...(impersonationToken ? { Authorization: `Bearer ${impersonationToken}` } : {}),
     ...(init?.headers ?? {}),
   };
@@ -290,6 +309,7 @@ export async function requestDocumentJson<T = unknown>(
       (init?.method === "POST" || init?.method === "PUT" || init?.method === "PATCH") &&
         init?.body !== null &&
         init?.body !== undefined,
+      path,
     ),
     signal: init?.signal,
   });
@@ -422,7 +442,7 @@ export async function requestDocumentJsonIfChanged<T = unknown>(
   const response = await fetch(path, {
     credentials: "include",
     ...requestInit,
-    headers: buildHeaders(requestInit),
+    headers: buildHeaders(requestInit, undefined, path),
     signal: init?.signal,
   });
 
@@ -469,7 +489,7 @@ export async function requestText(path: string, init?: RequestInit): Promise<str
   const response = await fetch(path, {
     credentials: "include",
     ...init,
-    headers: buildHeaders(init),
+    headers: buildHeaders(init, undefined, path),
     signal: init?.signal,
   });
 
@@ -497,7 +517,7 @@ export async function requestBlob(path: string, init?: RequestInit): Promise<Res
   const response = await fetch(path, {
     credentials: "include",
     ...init,
-    headers: buildHeaders(init),
+    headers: buildHeaders(init, undefined, path),
     signal: init?.signal,
   });
 
