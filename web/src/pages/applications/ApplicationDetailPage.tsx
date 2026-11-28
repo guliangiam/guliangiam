@@ -558,6 +558,11 @@ export default function ApplicationDetailPage() {
                       entityKey={initializedEntityKey}
                       owner={detail?.organizationId ?? sessionOrganizationId}
                       appName={detail?.slug ?? configForm.getFieldValue("slug") ?? ""}
+                      applicationId={detail?.id}
+                      clientId={detail?.clientId}
+                      signupUrl={detail?.signupUrl}
+                      forgetUrl={detail?.forgetUrl}
+                      enableSignUp={detail?.enableSignup}
                       onResetToSaved={resetUiConfigToSaved}
                       onResetToDefaults={resetUiConfigToDefaults}
                       onProgrammaticChange={handleConfigFormChange}

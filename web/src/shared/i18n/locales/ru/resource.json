@@ -1500,7 +1500,6 @@
     "previewDesktop": "Десктоп",
     "previewMobile": "Мобильные",
     "previewLanguage": "Язык предпросмотра",
-    "previewCustomHtmlActive": "Активен пользовательский HTML на всю страницу; форму предоставляет ваш пользовательский HTML.",
     "providerEditor": {
       "order": "Порядок",
       "moveUp": "Вверх",

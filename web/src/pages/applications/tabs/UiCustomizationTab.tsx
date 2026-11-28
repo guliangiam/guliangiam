@@ -14,7 +14,11 @@ import {
 import type { FormInstance } from "antd";
 import { ExpandOutlined, RedoOutlined, UndoOutlined } from "@ant-design/icons";
 import { useMemo, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
+import { getOrganizationSettings } from "@/shared/api/iam/organization";
+import { useProviderOptions } from "@/shared/hooks/useProviderOptions";
+import type { ApplicationItem } from "@/shared/types/domain";
 import { FormSection } from "@/shared/ui/FormSection";
 import { ImageCropUpload } from "@/shared/ui/ImageCropUpload";
 import { CodeEditor } from "@/shared/ui/CodeEditor";
@@ -37,6 +41,13 @@ type UiCustomizationTabProps = {
   owner?: string;
   /** 品牌图片的对象名后缀（应用 slug）。 */
   appName?: string;
+  /** 已保存应用的 id / clientId：登录预览按真实页规则判定扫码 tab 与第三方登录提示。 */
+  applicationId?: string;
+  clientId?: string;
+  /** 应用配置的注册/找回密码入口与注册开关（预览与真实页同源）。 */
+  signupUrl?: string;
+  forgetUrl?: string;
+  enableSignUp?: boolean;
   onResetToSaved: () => void;
   onResetToDefaults: () => void;
   /** setFieldValue 不经过 onValuesChange，程序化写入后手动补脏检查。 */
@@ -202,6 +213,11 @@ export function UiCustomizationTab({
   entityKey,
   owner,
   appName,
+  applicationId,
+  clientId,
+  signupUrl,
+  forgetUrl,
+  enableSignUp,
   onResetToSaved,
   onResetToDefaults,
   onProgrammaticChange,
@@ -248,6 +264,37 @@ export function UiCustomizationTab({
     () => getSignupItems({ signupItems: rawSignupItems }),
     [rawSignupItems],
   );
+
+  // 登录预览的真实化输入（OPEN-FE-12）：绑定项来自本表单（ProvidersTab 编辑的同一份
+  // providerItems），提供商档案与组织语言列表按同一 queryKey 复用既有缓存查询。
+  const previewProviderItems = Form.useWatch("providerItems", { form, preserve: true });
+  const previewProvidersQuery = useProviderOptions(owner, { enabled: Boolean(owner) });
+  const previewOrganizationQuery = useQuery({
+    queryKey: ["organizations", "settings", owner],
+    queryFn: () => getOrganizationSettings(owner ?? ""),
+    enabled: Boolean(owner),
+    staleTime: 60_000,
+  });
+  const previewProviders = useMemo(() => {
+    const catalog = previewProvidersQuery.data ?? [];
+    return (previewProviderItems ?? [])
+      .map((item) => {
+        const key = typeof item?.provider === "string" ? item.provider.trim() : "";
+        const provider = catalog.find((doc) => doc.id === key || doc.name === key);
+        if (!provider) {
+          return null;
+        }
+        return {
+          provider: { ...provider, displayName: provider.name },
+          rule: item.rule,
+          canSignIn: item.canSignIn,
+        };
+      })
+      .filter(
+        (item): item is NonNullable<typeof item> => item !== null,
+      ) as unknown as ApplicationItem["providers"];
+  }, [previewProviderItems, previewProvidersQuery.data]);
+  const previewOrganizationLanguages = previewOrganizationQuery.data?.languages ?? [];
 
   // 两帧默认桌面宽度，移动端预览按帧各自可选：登录/注册的默认视图必须对称，
   // 否则同一次配置在两个预览里看起来是两套版式。
@@ -346,6 +393,14 @@ export function UiCustomizationTab({
           applicationDescription={description ?? undefined}
           logoUrl={logo ?? undefined}
           signinItems={mergedSigninItems as unknown as ApplicationConfigFormValues["signinItems"]}
+          providers={previewProviders}
+          organizationLanguages={previewOrganizationLanguages}
+          applicationId={applicationId}
+          organizationId={owner}
+          clientId={clientId}
+          signupUrl={signupUrl}
+          forgetUrl={forgetUrl}
+          enableSignUp={enableSignUp}
         />
       </div>
     </div>

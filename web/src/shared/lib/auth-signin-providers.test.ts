@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import {
   getFaceIdProvider,
+  getVisibleSigninProviders,
   createQrLoginSession,
   scanQrLogin,
   confirmQrLogin,
@@ -404,5 +405,34 @@ describe("runQrLogin", () => {
 
     expect(settled.status).toBe("expired");
     expect(mockRequestDocumentJson).toHaveBeenCalledTimes(1);
+  });
+});
+
+// FE-B-23（OPEN-FE-12）：登录项 provider 的可见性口径此前只在真实登录页的
+// useLoginPageViewModel 内部私有实现，配置页预览只能自带桩数据 → 预览与线上必然漂移。
+// 收敛到这里成为唯一出口，两侧共用同一判定。
+describe("getVisibleSigninProviders", () => {
+  it("keeps only visible OAuth/SAML provider config items", () => {
+    const application = {
+      providers: [
+        { provider: { name: "okta", displayName: "Okta", category: "OAuth" }, canSignIn: true },
+        { provider: { name: "company-saml", displayName: "SAML", category: "SAML" } },
+        { provider: { name: "revoked", category: "OAuth" }, canSignIn: false },
+        { provider: { name: "mini", category: "OAuth", type: "WeChatMiniProgram" } },
+        { provider: { name: "no-category", category: "" } },
+        { provider: { name: "face", category: "FaceId" } },
+        "legacy-provider-name",
+      ],
+    } as unknown as ApplicationItem;
+
+    const names = getVisibleSigninProviders(application).map(
+      (item) => (item.provider as { name?: string })?.name,
+    );
+    expect(names).toEqual(["okta", "company-saml"]);
+  });
+
+  it("returns an empty list when the application binds no provider", () => {
+    expect(getVisibleSigninProviders(null)).toEqual([]);
+    expect(getVisibleSigninProviders({} as unknown as ApplicationItem)).toEqual([]);
   });
 });

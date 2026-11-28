@@ -1500,7 +1500,6 @@
     "previewDesktop": "Desktop",
     "previewMobile": "Móvel",
     "previewLanguage": "Idioma da pré-visualização",
-    "previewCustomHtmlActive": "O HTML personalizado de página inteira está ativo; o formulário é fornecido pelo seu HTML personalizado.",
     "providerEditor": {
       "order": "Ordem",
       "moveUp": "Mover para cima",

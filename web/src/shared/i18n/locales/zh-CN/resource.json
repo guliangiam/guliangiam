@@ -1500,7 +1500,6 @@
     "previewDesktop": "桌面端",
     "previewMobile": "移动端",
     "previewLanguage": "预览语言",
-    "previewCustomHtmlActive": "整页自定义登录 HTML 已生效，表单由自定义 HTML 提供。",
     "providerEditor": {
       "order": "排序",
       "moveUp": "上移",

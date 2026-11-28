@@ -95,6 +95,31 @@ export function getFaceIdProvider(application: ApplicationItem | null) {
   return (providerItem?.provider as SigninProvider | undefined) ?? null;
 }
 
+/**
+ * 登录页可展示的第三方登录项：真实登录页与配置页预览共用的唯一口径。
+ * 隐藏规则（canSignIn=false / 无 category / 非 OAuth-SAML-Web3 / 小程序）在此集中。
+ */
+export function getVisibleSigninProviders(
+  application: ApplicationItem | null,
+): ApplicationProviderItem[] {
+  return (application?.providers ?? []).filter(isProviderConfigItem).filter((providerItem) => {
+    if (providerItem.canSignIn === false) {
+      return false;
+    }
+
+    const provider = providerItem.provider;
+    if (!provider?.category) {
+      return false;
+    }
+
+    if (!["OAuth", "SAML", "Web3"].includes(provider.category)) {
+      return false;
+    }
+
+    return provider.type !== "WeChatMiniProgram";
+  });
+}
+
 // ─────────────────────────────────────────────
 // QR Code 登录（/api/v1/auth/qrcode 四步 + 可取消轮询）
 // ─────────────────────────────────────────────

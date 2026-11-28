@@ -1502,7 +1502,6 @@
     "previewDesktop": "Desktop",
     "previewMobile": "Mobile",
     "previewLanguage": "Preview language",
-    "previewCustomHtmlActive": "Full-page custom sign-in HTML is active; the form is provided by your custom HTML.",
     "providerEditor": {
       "order": "Order",
       "moveUp": "Move up",

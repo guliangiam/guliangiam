@@ -1500,7 +1500,6 @@
     "previewDesktop": "デスクトップ",
     "previewMobile": "モバイル",
     "previewLanguage": "プレビュー言語",
-    "previewCustomHtmlActive": "ページ全体のカスタム HTML が有効です。フォームはカスタム HTML が提供します。",
     "providerEditor": {
       "order": "順序",
       "moveUp": "上へ移動",

@@ -1500,7 +1500,6 @@
     "previewDesktop": "Escritorio",
     "previewMobile": "Móvil",
     "previewLanguage": "Idioma de vista previa",
-    "previewCustomHtmlActive": "El HTML personalizado de página completa está activo; el formulario lo proporciona tu HTML personalizado.",
     "providerEditor": {
       "order": "Orden",
       "moveUp": "Subir",

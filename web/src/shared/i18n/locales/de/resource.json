@@ -1500,7 +1500,6 @@
     "previewDesktop": "Desktop",
     "previewMobile": "Mobil",
     "previewLanguage": "Vorschau-Sprache",
-    "previewCustomHtmlActive": "Angepasstes HTML für die gesamte Anmeldeseite ist aktiv; das Formular stammt aus Ihrem angepassten HTML.",
     "providerEditor": {
       "order": "Reihenfolge",
       "moveUp": "Nach oben",

@@ -1071,14 +1071,15 @@ items:
     code_reference: contracts/schema/20_identity.yaml + web/src/app/providers/AppProviders.tsx + web/src/pages/applications/tabs/UiCustomizationTab.tsx
 
   - id: OPEN-FE-12
-    status: open
+    status: closed
     surface: FE
     severity: medium
     impact: "界面定制的登录预览在『需要运行期探测或后端数据』的几处仍用桩件：配置了第三方登录、图形验证码、WebAuthn/扫码、多语言的应用，预览看到的 tab 可用性与控件形态和真实登录页不同（例如预览里 WebAuthn/扫码 tab 恒为 disabled、Providers 是三条固定数据、Captcha 不渲染真实挑战、语言切换固定两项）。"
-    gap: "桩件集中在 web/src/pages/applications/tabs/LoginPreviewPanel.tsx：PREVIEW_CAPABILITIES（:71，能力全 false）、PREVIEW_PROVIDERS（:87，硬编码 google/wechat/apple）、PreviewCaptchaWidget（:94，返回 null）、availableLanguages 硬编码 zh-CN/en 两项（:394）、自定义登录 HTML 以 Alert 代替渲染（:358）。真实页对应派生在 web/src/pages/auth/useLoginPageAuthContext.ts（能力探测 + auth-provider-signin 供应商列表）与 shared/hooks/useCaptchaFlow.ts，预览未复用。"
-    current_disposition: "FE-B-17（2026-11-25）已把静态可判定面统一到零漂移：壳与 CSS 注入、背景回退裁决（getOuterBackground/isSafeInlineBackgroundUrl 两页共用）、登录项可见性与顺序、项级样式（shared/ui/SigninItemStyle 单一实现）、注册项以管理员配置为权威、两帧默认 desktop 与同一高度来源；能力/供应商/验证码类偏差按用户裁定留待下一轮『登录预览真实化』。"
+    gap: "修复前桩件集中在 web/src/pages/applications/tabs/LoginPreviewPanel.tsx：PREVIEW_CAPABILITIES（能力全 false）、PREVIEW_PROVIDERS（硬编码 google/wechat/apple）、PreviewCaptchaWidget（返回 null）、availableLanguages 硬编码 zh-CN/en 两项、自定义登录 HTML 以 Alert 代替渲染。真实页对应派生在 web/src/pages/auth/useLoginPageAuthContext.ts（能力探测 + auth-provider-signin 供应商列表）与 shared/hooks/useCaptchaFlow.ts，预览未复用。"
+    current_disposition: "FE-B-23（2026-11-28）按 close_condition 全部落地：LoginPreviewPanel 删除 PREVIEW_CAPABILITIES / PREVIEW_PROVIDERS / PreviewCaptchaWidget / 硬编码语言列表四类桩件与自定义 HTML 的 preview-only Alert，改为复用真实页同一批派生——useBrowserCapabilities + getSigninMethodTabs 决定 tab 可用性、getVisibleSigninProviders（新增为 shared/lib/auth-signin-providers 的单一实现，useLoginPageViewModel 的私有副本已删除并改为调用它）决定 Providers 入口、useCaptchaFlow + 与真实页同一个 lazy CaptchaWidget 决定验证码形态、availableLanguages 取组织 settings.languages、signupUrl/forgetPasswordUrl 取应用自身 signupUrl/forgetUrl/enableSignup 经 getSignupUrl/getForgetPasswordUrl。契约测试以同一批断言覆盖 tab 禁用态、Providers 只渲染本应用绑定项、真实验证码 widget、单语言隐藏切换、自定义 HTML 直接渲染且无 Alert。静态可判定面（FE-B-17 收敛的壳/CSS/背景/登录项顺序与样式）保持不变。"
     close_condition: "预览复用真实页的同一批派生输入（能力探测结果、应用供应商列表经 auth-provider-signin、可渲染的验证码 widget、真实可用语言列表与 signupUrl/forgetPasswordUrl 来源），去除 preview-only Alert；补「预览渲染出的 tab/控件集合 ≡ 真实登录页」契约测试并附证据。"
-    code_reference: web/src/pages/applications/tabs/LoginPreviewPanel.tsx + web/src/pages/auth/useLoginPageAuthContext.ts + web/src/shared/hooks/useCaptchaFlow.ts
+    code_reference: web/src/pages/applications/tabs/LoginPreviewPanel.tsx + web/src/shared/lib/auth-signin-providers.ts + web/src/shared/hooks/useCaptchaFlow.ts
+    closed: true
 
   - id: OPEN-API-96
     status: open

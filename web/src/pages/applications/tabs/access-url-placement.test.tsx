@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
+import { useState } from "react";
 import { render, screen } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { App, Form } from "antd";
 import { BasicTab } from "./BasicTab";
 import { UiCustomizationTab } from "./UiCustomizationTab";
@@ -52,17 +54,22 @@ function renderBasicTab() {
 function renderUiCustomizationTab() {
   function Harness() {
     const [form] = Form.useForm();
+    // 登录预览复用真实页的验证码链路（useCaptchaFlow → react-query），
+    // 因此宿主必须提供 QueryClient；预览未传 id，查询全程 disabled，不发请求。
+    const [queryClient] = useState(() => new QueryClient());
     return (
       <App>
-        <Form form={form}>
-          <UiCustomizationTab
-            form={form}
-            entityKey="app-1"
-            onResetToSaved={() => {}}
-            onResetToDefaults={() => {}}
-            onProgrammaticChange={() => {}}
-          />
-        </Form>
+        <QueryClientProvider client={queryClient}>
+          <Form form={form}>
+            <UiCustomizationTab
+              form={form}
+              entityKey="app-1"
+              onResetToSaved={() => {}}
+              onResetToDefaults={() => {}}
+              onProgrammaticChange={() => {}}
+            />
+          </Form>
+        </QueryClientProvider>
       </App>
     );
   }
