@@ -353,6 +353,22 @@ Captcha 是全局组件，嵌入在 password / verificationCode / ldap 三种方
 Captcha 必需性由 `application.signin_items` 的 "Captcha" 项可见性控制（`getSigninItems` → `isSigninItemShown`）。
 
 
+### 发码前的人机校验（fail-close）
+
+验证码投递是机器重放的唯一入口（短信/邮件轰炸与配额耗尽），因此**发码门与登录门是两条独立门**：
+
+| 项 | 口径 |
+|----|------|
+| 服务端裁决 | `POST /api/v1/auth/verification-code/send` 无条件走 `EnforceCaptchaForCodeDelivery`（`internal/app/auth/captcha_enforce.go`），与组织的 `captcha-status.required` 无关；登录/注册提交仍走可选的 `EnforceCaptcha`（fail-open） |
+| 出题来源 | 组织未配置任何 Provider 时回退内置 `default` provider（`internal/bootstrap/runtime_captcha.go` 始终注册），保证任何组织都能出题、用户都能作答，不形成死锁 |
+| 客户端呈现 | 发码题以**弹框**出现在点击「发送验证码」之后，不再内联占位：`useCaptchaSendGate(organization, { enabled, force: true })` + `CaptchaChallengeModal`。点击只出题（`requestSend` 挂起投递回调），确认答案后 `confirm` 才把请求提交给服务商；取消则一次投递都不发生，不消耗发送次数与配额 |
+| 客户端覆盖入口 | 登录页验证码方式（`useLoginPageFormFlows` 的 `codeSendGate` → `useVerificationCodeFlow` → `VerificationCodeSigninItem`）、注册页（`useSignupPageController`）、MFA 绑定（`useMfaSetupPageController`）、MFA 二次验证（`MfaVerifyCard`）、找回密码（`ForgotPasswordPage`）、账户联系方式绑定（`AccountContactBindingSection`）、联系方式重置弹框（`ResetContactModal`）全部走同一发码门；未接入门的入口视为缺陷 |
+| 与登录题的边界 | 登录/注册**提交**时的 `Captcha` 登录项（含第三方 widget）仍按应用配置内联渲染，它守的是认证而非服务商配额，不改为弹框；应用把该项配成不可见 / `rule="None"` 只关闭这道提交题，不得关闭发码题 |
+| 最小发送间隔 | 服务端 `enforceResendInterval`（`internal/app/verifications/send_verify.go:101`）对同一接收方同一类型强制 ≥60 秒（`minSendIntervalSeconds`），未到期即返回 429 + `Retry-After` 且不联系服务商；该判定排在图形码裁决（`:91`）之后，答错不消耗窗口。客户端按钮由门内倒计时锁定（默认 60 秒，收到 429 时按 `Retry-After` 回写），前端不再叠第二套计时 |
+| token 生命周期 | 图形码 token 单次有效：投递成功后门内 `startCooldown` 并作废旧题；请求已发出但被服务商/服务端拒绝时清空答案并重新出题、保留弹框，用户无需重开 |
+| 面归属 | 发码与验码两个 POST 属**认证面**（`verifications.RegisterAuthChiRoutes`），只读的 `GET /api/v1/auth/captcha*` 属管理面；认证面不挂载 428 幂等门（规范 4.9.1），挂错面会让匿名/登录态发码直接收到「请求缺少版本前提」 |
+| 管理端复验 | 联系方式落库后的二次验证入口 `POST /api/v1/users/{id}/contact-verification/send` 复用同一个 `verifications.Service`，因而同样被发码门与最小间隔拦下；答案由 `ContactVerificationSendRequest` 的 `captchaId`/`captchaToken` 经 `ContactVerificationGateway.Send` → `bootstrap.contactVerificationAdapter` → `SendVerificationCommand` 逐层透传，前端把该入口放在同一个弹框门之后 |
+
 ## 二次验证（step-up）与信任设备
 
 | 项 | 规范 |

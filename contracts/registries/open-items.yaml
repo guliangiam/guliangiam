@@ -1100,6 +1100,46 @@ items:
     close_condition: "同批落地并附隔离进程证据：①config 纯函数裁决助手（isProduction/provider/allowLiteral → Allowed/Escaped），production + 软件 KEK + 开关 false/缺失非零退出且含固定文案，覆盖全部 env 族别名；②非法布尔字面量 fail-close；③开关 true 启动 ERROR/WARN 横幅 + /readyz 与 /api/v1/system/info 姿态投影（不含密钥材料）+ 启动审计；④vault provider 与非 production 不受开关影响；⑤env.yaml 登记 + gen_env_vars.py + check-registry-sync.py --strict 零缺口 + CHANGELOG。——已满足：裁决助手/启动闸门/横幅/投影/启动审计落地，注册表同批登记，目标包回归与 check-registry-sync.py --strict 通过（取证见 CHANGELOG.md）。"
     code_reference: internal/platform/config/software_kek.go + internal/bootstrap/run.go + internal/bootstrap/chi.go + internal/bootstrap/software_kek_audit.go + internal/bootstrap/wire_domains.go + internal/transport/http/api/v1/system/handler.go
     closed: true
+  - id: OPEN-API-98
+    status: open
+    surface: API
+    severity: medium
+    impact: "组织管理侧的「MFA 方法」清单（settings.mfaItems 的 SMS/Email/TOTP/RADIUS/Push/WebAuthn × Required/Optional/Disabled）在服务端没有任何强制点：管理员把某方法置为 Disabled，用户仍可在注册仪式与 PUT /users/{id}/mfa-methods 中注册并启用该因子；置为 Required 也不会强制用户注册。控制台显示的范围限制只是前端门控，绕过控制台（直接调 API）即失效。"
+    gap: "登录链只读 security.mfaPolicy 的布尔 required（internal/app/auth/login_mfa.go:51-55），响应 RequiredMfa 由用户已绑定方法派生（internal/app/auth/mapper.go:183、:227），从不读 org.Settings.MfaItems；用户侧注册/替换（internal/app/users/mfa_setup.go、replace_mfa_methods.go、validation.go）只校验类型闭集与 verified/revision，同样不查组织设置。settings.mfaItems 在服务端仅三处出现：organizations/mapper.go:47 只读投影、infra 序列化（postgres/mysql organizations repository/mapper）、organizations/policy_inheritance.go:83-87 的继承预览只读路径。把它变成强制点需按组织树解析有效值并与既有 mfaPolicy 布尔语义共存，属跨面契约变更。"
+    current_disposition: "FE 批次（2026-11-28，用户详情页 MFA）只在控制台侧收敛：新增 web/src/pages/users/tabs/user-mfa-methods.ts 以 org mfaItems 计算可注册类型并引导走 /mfa/setup 注册仪式，Disabled 类型不再出现在「添加验证方式」下拉；不改服务端授权面，避免无设计口径的强制扩张。"
+    close_condition: "落地服务端裁决并附回归证据：①POST /users/{id}/mfa-setup/{initiate,verify,enable} 与 PUT /users/{id}/mfa-methods 按「组织树解析后的有效 mfaItems」拒绝 Disabled 类型、并对 Required 缺失给出可观测错误码；②登录 RequiredMfa 纳入 per-type rule（与 mfaPolicy.required 的优先级写入 docs/design/auth/mfa.md）；③openapi 错误码与 contracts/registries 同批登记；④跨租户/父组织切换 Enabled↔Disabled 的集成用例覆盖既有已绑定因子的处置口径。"
+    code_reference: internal/app/auth/login_mfa.go + internal/app/auth/mapper.go + internal/app/users/mfa_setup.go + internal/app/organizations/policy_inheritance.go + web/src/pages/users/tabs/user-mfa-methods.ts
+
+  - id: OPEN-API-99
+    status: open
+    surface: API
+    severity: low
+    impact: "Push 因子只有自助面能注册，管理侧的用户注册仪式走不通：管理员在用户详情页/`/mfa/setup` 选择 Push 后 verify 恒 422，「类型闭集含 push」对产品面呈现为可选却不可用。"
+    gap: "自助面链路完整：internal/app/auth/mfa_push.go 提供 InitiatePushMfa/VerifyPushMfa/EnablePushMfa/DisablePushMfa，经 internal/transport/http/api/v1/auth/chi_mfa.go 暴露 /api/v1/auth/mfa/push/{initiate,verify,enable,disable}（前端常量 web/src/shared/api/paths.ts:517-520）。管理侧链路断开：internal/app/users/mfa_util.go:146-151 的 pushSetupVerifyFn 默认实现返回 apperrors.NewUnprocessableEntity(\"push mfa setup verification is not implemented\")，全仓除测试替换（internal/app/users/mfa_setup_verify_test.go:31-49）外无写入者，未复用 app/auth 的挑战存储；类型闭集（internal/app/users/field_names.go）仍含 push，故深链 ?mfaType=push 提交后必然 422。接受任意 passcode 等于允许客户端谎报从未证明的持有关系，当前 fail-close 是刻意设计。"
+    current_disposition: "本轮（2026-11-28）不实现管理侧 push 挑战接线：用户详情页「添加验证方式」的可注册集合（CONSOLE_ENROLLABLE_MFA_TYPES）不含 push，注册仪式的类型选项（web/src/pages/mfa/useMfaSetupPageController.ts 的 MFA_TYPE_VALUES）同步去掉 push，避免可点却必失败；后端 fail-close 与自助面 push 流程保持不变。"
+    close_condition: "①管理侧 push 注册复用 app/auth 的挑战存储（或抽公共端口）下发并核对挑战，覆盖未确认、过期、重放三类拒绝路径；②pushSetupVerifyFn 接线后补 /mfa/setup 的 push 用例；③前端恢复 push 可注册并同批补 i18n 与注册仪式回归；④docs/design/auth/mfa.md 的管理面/自助面类型口径统一。"
+    code_reference: internal/app/users/mfa_util.go + internal/app/auth/mfa_push.go + internal/transport/http/api/v1/auth/chi_mfa.go + web/src/pages/mfa/useMfaSetupPageController.ts + web/src/pages/users/tabs/user-mfa-methods.ts
+
+  - id: OPEN-API-100
+    status: open
+    surface: API
+    severity: low
+    impact: "ADR-018 面边界批（FE-B-19）的已登录态实时证据缺口：管理面缺键 428 在真实运行服务上、以及控制台浏览器 E2E（含 FE-B-18 五项修复）均未取证。单元级证据以真实 chi 路由 + 真实中间件覆盖挂载边界，但未跑通「已认证会话 → 管理面写 → 428/重放」的完整 HTTP 链。"
+    gap: "隔离库 guliangiam_console_verify 的管理员登录停在 mfa_required（TOTP 挑战，无真实验证器可用），未为此放宽认证、解密 totp_secret 或改写测试夹具。因此 curl 侧管理面请求在 APIAuthorization（chi.go:328）即返回 401，从不抵达其后挂载的幂等门。"
+    current_disposition: "2026-11-28 批次以三层证据替代实时链路：①internal/bootstrap/idempotency_face_scope_test.go 三例（含把挂载点改回 protected 会使豁免用例失败的变异校验）；②web 侧 http.test.ts/uuidv7.test.ts 30 例；③运行期确认 POST /api/v1/auth/login 不带 Idempotency-Key 由 428 变 200。未放宽任何门禁。"
+    close_condition: "①以可完成 MFA 的测试夹具（或专用非 MFA 测试主体）跑通已认证管理面写：缺键 428、带键成功、同键同体重放字节一致且 Idempotency-Replayed: true、同键异体 409；②按 AGENTS.md §6 执行 CI= VITE_API_TARGET=... pnpm --dir web e2e:pw --project=viewport-1440 覆盖 FE-B-18 五项页面；③把命令与结果登记到本条并同批更新 ADR-018 验证证据段。"
+    code_reference: internal/bootstrap/idempotency_face_scope_test.go + internal/bootstrap/chi.go + web/src/shared/api/http.ts
+
+  - id: OPEN-API-101
+    status: open
+    surface: DATA
+    severity: medium
+    impact: "check-schema-defaults 自 5bcbaad（feat: add server-side certificate/key generation and export endpoints，G8-a）起在 HEAD 即为红：4 列 TEXT 携带默认值，而 scripts/text-default-baseline.txt 声明存量 0 列且「只减不增」。任何跑 verify-docs.sh 的批次都会被这条既有债务阻断，与本批变更无关。"
+    gap: "债务列：certs.certificate、certs.authority_public_key、certs.authority_root_public_key（contracts/schema/80_governance.yaml:47/54/55）、user_notifications.content（同文件 :507）。历史快照 contracts/schema/history/active/V{1,6,8,9}/80_governance.yaml 中 authority_public_key 原为 VARCHAR(255)，说明类型改动时把默认值一并带进了 TEXT。"
+    current_disposition: "本批（FE-B-19）不改 schema 声明、不调基线：把门禁债务与登录 428 缺陷混入同批会跨越批次边界；调高基线属放宽门禁，须人工裁定并附证据。"
+    close_condition: "优先按基线自身的收敛方向修复而非登记：①从 4 列删除 default（保留 TEXT/LONGTEXT 语义）——已核实全部写入路径在 PostgreSQL 与 MySQL 两个方言中都显式提供这 4 列（internal/infra/postgres/certs/sql.go:44、internal/infra/mysql/certs/sql.go:64、internal/infra/postgres/usernotifications/sql.go:46-47、internal/infra/mysql/usernotifications/repository.go:113-115），且 db/seeds 对 certs 与 user_notifications 的 INSERT 命中数为 0，删除默认值不改变既有行数据；②重生成 V{N} 迁移与四方言镜像，跑 check-migrations.sh、check-schema-parity.py、check-generated-zero-diff.sh 与隔离库重放；③若人工裁定改为登记基线，则同批写 CHANGELOG 说明放宽理由与收敛期限。"
+    code_reference: contracts/schema/80_governance.yaml + scripts/check-schema-defaults.py + scripts/text-default-baseline.txt
+
 
 discipline:
   - "引用形态：代码注释与文档写作 '开放项注册表 OPEN-<面>-<序号>' 或直接写标识"

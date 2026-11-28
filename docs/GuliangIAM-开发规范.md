@@ -1,6 +1,6 @@
 # GuliangIAM 开发规范手册
 
-**文档版本**：V4.398（版本沿革见仓库根目录 [`CHANGELOG.md`](../CHANGELOG.md)）
+**文档版本**：V4.402（版本沿革见仓库根目录 [`CHANGELOG.md`](../CHANGELOG.md)）
 **基线日期**：2026-09-17
 **适用团队**：全体开发 / 测试 / DBA / DevOps / 安全
 **文档状态**：正式发布
@@ -1470,6 +1470,7 @@ CREATE POLICY tenant_isolation_<table> ON guliangiam.<table>
    > **分类器唯一事实源**：`internal/platform/registry/surface.go` 的 `SurfaceFor(pattern)` 实现上述家族的判定（`internal/transport/http/route` 以类型别名桥接），并被 `internal/bootstrap/surface_contract_test.go` 的已知路径用例钉死；本节家族表、该函数、`route.Definition.Surface` 三者中的任何一处漂移都会让门禁变红。
 3. 三面的分离是**显式契约**：路径前缀分组（三组注册）、按面绑定的中间件与限流组（`route.WithSurface`）、指标 `surface` 标签、审计 `records.surface` 列、OpenAPI tag 面前缀、以及本节这张对应表。错误格式按请求上下文的 `surface` 分派：协议面输出 RFC 6749/6750（OAuth2）与 RFC 7644（SCIM）规定的错误体，管理面/认证面输出应用错误体。逐项落地要求见下表。
 4. 限流维度上，`RATE_LIMIT_SIGNUP_*`、`RATE_LIMIT_PASSWORD_RESET_*`、`RATE_LIMIT_OTLP_*`、`RATE_LIMIT_PER_IP_*` 是**路径级/子系统级覆盖**，与三面限流组叠加生效，不得相互替代。
+5. **同一资源的读/写可按面分挂**：`/api/v1/auth/verification-code/*` 的两个只读 GET 属管理面，`send`/`verify` 两个 POST 属认证面（`verifications.RegisterChiRoutes` 与 `RegisterAuthChiRoutes` 分列）。判据是消费者与契约，不是路径前缀——发码是登录页/SPA 的仪式入口，走认证面限流组并在 `verifications.RegisterAuthChiRoutes` 上叠加按接收方为键的同组预算（IP 桶 + recipient 桶，防单接收方被轮换源地址轰炸）；挂到管理面会被 428 幂等门（见 4.9.1）拦死，并把 `surface` 指标/审计标签写错。门禁：`internal/bootstrap/idempotency_face_scope_test.go`。
 
 **三面契约落地项（必须逐项满足）**：
 
@@ -1767,7 +1768,7 @@ GET /api/v1/users?sortField=password_hash&sortOrder=rand()
 
 #### 4.9.1 规则
 
-1. **全部写方法统一**（POST/PUT/PATCH/DELETE，ADR-018「统一幂等」口径）：写请求客户端发送请求头 `Idempotency-Key: <客户端生成的 UUIDv7/ULID>`；服务端对全部写端点接受并按语义处理——非天然幂等端点（创建订单、发起支付、批量写、触发 Webhook 等）**强制要求**（缺失返回 428 Precondition Required）；天然幂等端点（按完整字段的 PUT、条件 DELETE）接受但可选。GET 请求不使用。
+1. **全部写方法统一**（POST/PUT/PATCH/DELETE，ADR-018「统一幂等」口径）：写请求客户端发送请求头 `Idempotency-Key: <客户端生成的 UUIDv7/ULID>`；服务端对管理面全部写端点接受并按语义处理——非天然幂等端点（创建订单、发起支付、批量写、触发 Webhook 等）**强制要求**（缺失返回 428 Precondition Required）；天然幂等端点（按完整字段的 PUT、条件 DELETE）接受但可选。GET 请求不使用。**强制范围限于管理面**：428 门只挂载在管理面路由组上，认证面与协议面不得挂载——认证面握手在响应时尚无可信 `organizationId`/主体，无法满足第 2 条的 scope 构成，且其响应体承载凭据，按键缓存重放等于把同一份凭据二次投递给另一调用者；协议面报文形态由外部标准定义，其客户端不能被要求发送私有请求头。两面收到该头时不得应答 428，是否记录与重放的口径见 ADR-018。
 2. **键作用域**：唯一键为 `(scope, idempotency_key)`，`scope` **必须含租户 + 主体**——用户令牌为 `{面或资源}:{organizationId}:{userId}`，客户端凭据为 `{面或资源}:{organizationId}:{clientId}`（与 3.7.1 及 DDL `uq_idempotency_keys_scope_key` 一致），防止跨租户/跨主体碰撞。
 3. **TTL = 24 小时**（与 `idempotency_keys.expires_at` 默认 `now() + INTERVAL '24 hours'` 一致；19.4 规定到期物理删除）；过期后同键视为新请求。
 4. **请求指纹**：服务端对规范化后的请求体计算 `request_hash`；判定流程：
@@ -1796,6 +1797,8 @@ Content-Type: application/json
 #### 4.9.2 落地要求
 
 - 统一幂等机制 = 幂等中间件 + `idempotency_keys` 仓储（UPSERT 仲裁遵循 3.4.2），完整落实 4.9.1 第 4 条状态机；验收＝并发同键首请求返回 409+`Retry-After`、重放响应字节与首次一致、键同体异返回 409、跨租户键不可互见。
+- 管理面强制范围由路由组挂载表达（`internal/bootstrap/chi.go` 的 `mountIdempotency(face, repo)` 只作用于 management 组），不以路径豁免清单表达：三面划分已是 `chi.go` 的既有事实源，新增豁免注册表会与之重复并随路由漂移。验收＝认证面 `POST /api/v1/auth/login` 与协议面 `POST /oauth2/token` 缺键不得返回 428、管理面缺键必须 428 且在落库前返回（`internal/bootstrap/idempotency_face_scope_test.go`）。
+- 控制台客户端注入由共享请求助手承担（`web/src/shared/api/http.ts` 对同源管理面 POST/PUT/PATCH/DELETE 注入 `Idempotency-Key`），页面与业务 API 模块不得各自生成；键必须是规范 UUIDv7/ULID——`crypto.randomUUID()` 的 v4 会被 422 拒绝，故使用 `web/src/shared/lib/uuidv7.ts`。调用方显式传入的同名头优先，用于上层有意构造的同键重试。
 - 物理表 `guliangiam.idempotency_keys`（见 3.7.1）与业务列 `idempotencyKey` 的分工见 4.9.1 第 6 条。
 - 到期记录由定时任务每小时分批物理删除（清理行数与耗时暴露为指标），清理失败不阻塞请求路径。
 
@@ -2563,7 +2566,8 @@ describe("usePermissions", () => {
 | CSRF | Double Submit Cookie（`CSRFTokenMiddleware`） |
 | 参数校验 | 后端 Zod（前端）/ 应用层校验（后端） |
 | 文件上传 | 校验文件类型、大小，存储到隔离目录 |
-| 速率限制 | 全局 100 req/s，登录端点 10 req/min，验证码 3 次/码，10 次/小时/IP |
+| 速率限制 | 全局 100 req/s，登录端点 10 req/min，验证码 3 次/码，10 次/小时/IP；同一接收方同一渠道的投递最小间隔 60 秒，由服务端 `minSendIntervalSeconds` 强制（超限 429 + `Retry-After`），前端倒计时只是同窗体验 |
+| 人机校验 | 验证码投递前必须通过图形码：服务端 `EnforceCaptchaForCodeDelivery` fail-close（未配置 Provider 时回退内置 `default` 出题），客户端所有发码入口以**点击后弹框**出题、确认答案才投递（口径与入口清单见 [login.md](design/auth/login.md) §发码前的人机校验） |
 | 安全响应头 | SecurityHeaders 中间件强制设置：Content-Security-Policy、X-Content-Type-Options: nosniff、X-Frame-Options: DENY、Strict-Transport-Security（TLS 连接时）、Referrer-Policy: strict-origin-when-cross-origin |
 | URL 重定向 | 使用 `isSafeRedirectUrl` 校验，拒绝 `//evil.com`、`javascript:`、`data:` |
 | SAML RelayState | 使用 HMAC-SHA256 签名 + 常量时间比较 |

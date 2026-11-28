@@ -73,6 +73,20 @@ MFA Challenge 领域常量定义于 `internal/domain/mfachallenges/challenge.go`
 5. 管理员「重绑 TOTP」须重新走注册 ceremony，并写 `mfa.credential.rebound` 审计。
 6. 页面入口与交互以 `docs/design/frontend/registry.md` 与 `design/frontend/interaction.md` 为准。
 
+## 记住时长与因子绑定生命周期
+
+**记住时长（MFA remember）唯一事实源是 `organization_settings.mfa_remember_in_hours` 列**。`security_policies.session_policy` 中的 `mfaRememberHours`/`mfaRememberInHours` 键不被任何产品代码读写，不得作为配置入口或判定依据；`session_policy` 只承载 `idleTimeoutMinutes`、`bindIp`、`bindUserAgent`。
+
+1. 写入端：组织管理详情页「安全」区提交 `settings.mfaRememberInHours`，经 `UpdateSettingsCommand` 落该列（`internal/app/organizations/update_settings.go`）。
+2. 读取端三处必须同源：登录 `mfa_required` 响应的 `mfaRememberInHours` 与成功验证后写入的 `user.mfa_remember_deadline`（`internal/app/auth/mapper.go` 的 `toMfaRequiredLoginResponse`、`internal/app/auth/login_mfa.go` 的 `mfaRememberInHours`/`applyMfaRememberDeadline`）；用户 MFA 注册 Initiate 响应（`internal/app/users/mfa_setup.go` 的 `userMfaRememberHours`）；用户详情 `mfaSetupSummary[].mfaRememberInHours`（`internal/app/users/mapper.go`）。列值为 0 或负数即关闭记住设备，不得回退到任何缺省小时数。
+3. 前端登录页的「记住该设备 N 小时」只取登录响应透传的值（`web/src/shared/lib/auth-login-transitions.ts` 的 `toMfaProps`），不得自行推断或写死。
+
+**因子绑定材料的删除语义**：`PUT /users/{id}/mfa-methods` 是全量替换，不是追加。被移除的方法行删除后，其绑定材料必须同步清空——TOTP 的 `totp_secret`、RADIUS 的 `mfa_radius_provider`/`mfa_radius_username`、Push 的 `mfa_push_enabled`/`mfa_push_provider`/`mfa_push_receiver`（`internal/app/users/replace_mfa_methods.go` 的 `clearRemovedMfaBindings`，与 `internal/app/users/admin_mfa.go` 的管理员重绑同源）。`verified` 由服务端拥有，客户端断言 `verified=true` 返回 422；启用未验证的因子同样 422。删除因子不经过独立的 DELETE 路由，也不得只删镜像集合而留下密钥列残值。
+
+注册 ceremony 的接收方口径：email/sms 的 Initiate 不返回接收方（`internal/app/users/mfa_util.go` 只回填 `MfaType`），发码接收方只能取管理员在表单填写的 `dest`，留空时回退用户档案的邮箱/手机号；TOTP 的 Initiate 返回 `otpauth://` URL，管理端必须渲染为可扫描二维码才能完成验证与启用。
+
+因子绑定的 email/sms 发码与登录/注册共用同一投递端点，因此同样受[发码前的人机校验](login.md#发码前的人机校验fail-close)约束：绑定页与二次验证卡均以 `useCaptchaSendGate(organizationId, { force: true })` 承接点击——题以弹框出现，确认答案后请求才离开浏览器，取消则不消耗任何发送次数；组织没有可用 Provider 时回退内置 `default` 出题；发码成功后按钮按门内 60 秒倒计时锁定（与 `minSendIntervalSeconds` 同窗），服务端 429 的 `Retry-After` 直接回写该倒计时。
+
 ## 协议域声明
 
 完整 OAuth2/OIDC 协议扩展见《design/protocol/oauth2.md》。
