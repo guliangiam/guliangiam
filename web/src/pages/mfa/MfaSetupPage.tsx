@@ -12,9 +12,11 @@ import {
   Typography,
 } from "antd";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { QRCodeSVG } from "qrcode.react";
 import i18n from "@/shared/i18n";
 import { useTranslation } from "react-i18next";
 import { CountryCodeSelect } from "@/shared/ui/CountryCodeSelect";
+import { CaptchaChallengeModal } from "@/shared/ui/CaptchaChallengeModal";
 import { ProviderSelect } from "@/shared/ui/ProviderSelect";
 import { toDialCode } from "@/shared/ui/country-data";
 import { useMfaSetupPageController, type SetupFormValues } from "./useMfaSetupPageController";
@@ -67,17 +69,25 @@ export default function MfaSetupPage() {
     currentMfa,
     mfaType,
     initiateMutation,
+    sendCodeMutation,
+    requestSendCode,
     verifyMutation,
     enableMutation,
+    captcha,
     MFA_TYPE_OPTIONS,
     currentStep,
     showDestField,
     showCountryCodeField,
+    showSendCodeField,
     showSecretInfo,
     resetSetupState,
   } = useMfaSetupPageController();
 
   const watchedCountryCode = Form.useWatch("countryCode", form) as string | undefined;
+  const watchedRememberInHours = Form.useWatch("rememberInHours", form) as
+    | number
+    | null
+    | undefined;
   const dialCode = toDialCode(watchedCountryCode ?? "");
 
   const steps = [
@@ -171,7 +181,10 @@ export default function MfaSetupPage() {
             >
               <Select options={MFA_TYPE_OPTIONS} />
             </Form.Item>
-            <Form.Item label={tr("mfa.rememberHours")} name="rememberInHours">
+            <Form.Item
+              label={tr("mfa.rememberHours", { hours: Number(watchedRememberInHours ?? 0) })}
+              name="rememberInHours"
+            >
               <InputNumber min={0} style={{ width: "100%" }} />
             </Form.Item>
           </div>
@@ -204,6 +217,12 @@ export default function MfaSetupPage() {
                     : tr("mfa.targetAccount")
               }
               name="dest"
+              rules={[
+                {
+                  required: mfaType === "email" || mfaType === "sms",
+                  message: tr("mfa.codeRecipientMissing"),
+                },
+              ]}
             >
               <Input
                 placeholder={tr("mfa.placeholder.fillByProvider")}
@@ -222,7 +241,12 @@ export default function MfaSetupPage() {
           ) : null}
 
           <Form.Item label={t("mfaSetup.passcode")} name="passcode">
-            <Input placeholder={tr("mfa.placeholder.passcode")} />
+            <Input
+              type={mfaType === "radius" ? "password" : "text"}
+              placeholder={
+                mfaType === "radius" ? t("enterRadiusPassword") : tr("mfa.placeholder.passcode")
+              }
+            />
           </Form.Item>
 
           <Space wrap>
@@ -246,6 +270,19 @@ export default function MfaSetupPage() {
             >
               {tr("mfa.generateConfig")}
             </Button>
+            {/* SMS/Email 的验证码由服务端落 verification_codes 行，verify 只做匹配；
+                没有这一步，这两类因子在注册仪式里永远验证不过。 */}
+            {showSendCodeField ? (
+              <Button
+                disabled={!initiated || !captcha.canSend}
+                loading={sendCodeMutation.isPending}
+                onClick={requestSendCode}
+              >
+                {captcha.canSend
+                  ? t("sendMfaCode")
+                  : t("resendInSec", { seconds: captcha.cooldownSeconds })}
+              </Button>
+            ) : null}
             <Button
               loading={verifyMutation.isPending}
               disabled={!initiated || !userIdentityQuery.data}
@@ -273,13 +310,20 @@ export default function MfaSetupPage() {
             </Button>
           </Space>
         </Form>
+        {/* 图形验证码在点击「发送验证码」后以弹框出现：确认通过才把发码请求提交给
+            服务商，未答完或取消都不会消耗一次发送配额。 */}
+        <CaptchaChallengeModal gate={captcha} />
       </Card>
 
       <Card className="gl-panel gl-resource-card" variant="borderless">
         <div className="gl-resource-card__header">
           <div>
             <h2 style={{ marginBottom: 8 }}>{tr("mfa.currentStatus")}</h2>
-            <p style={{ marginBottom: 0 }}>{tr("mfa.currentStatusDesc")}</p>
+            <p style={{ marginBottom: 0 }}>
+              {tr("mfa.currentStatusDesc", {
+                status: currentMfa?.enabled ? tc("enabled") : tc("disabled"),
+              })}
+            </p>
           </div>
         </div>
 
@@ -317,6 +361,23 @@ export default function MfaSetupPage() {
 
         {showSecretInfo && (
           <div style={{ display: "grid", gap: 16, marginTop: 16 }}>
+            {/* Initiate 已返回 otpauth URL（mfa_setup.go:129），只给文本框时管理员无法扫码。 */}
+            {initiated?.url ? (
+              <div style={{ textAlign: "center" }}>
+                <Typography.Paragraph>{tr("mfa.scanQRCode")}</Typography.Paragraph>
+                <div
+                  style={{
+                    display: "inline-block",
+                    padding: 16,
+                    background: "#fff",
+                    border: "1px solid #f0f0f0",
+                    borderRadius: 8,
+                  }}
+                >
+                  <QRCodeSVG value={initiated.url} size={200} title={tr("mfa.scanQRCode")} />
+                </div>
+              </div>
+            ) : null}
             <div>
               <Space align="center" style={{ marginBottom: 4 }}>
                 <Typography.Text strong>{tr("mfa.initiatedSecret", "Secret")}</Typography.Text>

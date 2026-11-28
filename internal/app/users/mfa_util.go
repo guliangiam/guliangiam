@@ -20,6 +20,13 @@ type mfaSetupProps struct {
 
 type mfaUtil interface {
 	Initiate(userID, issuer string) (*mfaSetupProps, error)
+}
+
+// mfaSetupVerifier is implemented only by the factors whose enrollment proof is
+// derived locally from the setup config. Email/SMS codes are verified through the
+// verification-code service instead, and Radius through its provider, so neither
+// appears behind this interface.
+type mfaSetupVerifier interface {
 	SetupVerify(passcode string) error
 }
 
@@ -103,10 +110,6 @@ func (m *smsMfaUtil) Initiate(userID, issuer string) (*mfaSetupProps, error) {
 	return &mfaSetupProps{MfaType: m.props.MfaType}, nil
 }
 
-func (m *smsMfaUtil) SetupVerify(passcode string) error {
-	return smsSetupVerify(m.props.Secret, m.props.CountryCode, passcode)
-}
-
 type emailMfaUtil struct {
 	props *mfaSetupProps
 }
@@ -120,10 +123,6 @@ func newEmailMfaUtil(config *mfaSetupProps) *emailMfaUtil {
 
 func (m *emailMfaUtil) Initiate(userID, issuer string) (*mfaSetupProps, error) {
 	return &mfaSetupProps{MfaType: m.props.MfaType}, nil
-}
-
-func (m *emailMfaUtil) SetupVerify(passcode string) error {
-	return emailSetupVerify(m.props.Secret, passcode)
 }
 
 type pushMfaUtil struct {

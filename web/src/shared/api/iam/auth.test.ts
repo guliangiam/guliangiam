@@ -160,6 +160,27 @@ describe("Auth API", () => {
       expect(result.availableMfaMethods).toHaveLength(1);
     });
 
+    it("keeps the organization remember window in the mfa_required result", async () => {
+      mockRequestDocumentJson.mockResolvedValue({
+        status: "mfa_required",
+        challengeId: "challenge-1",
+        requiredMfa: ["email"],
+        availableMfaMethods: [{ id: "m1", methodType: "email", target: "a@b.com" }],
+        mfaRememberInHours: 12,
+      });
+
+      const result = await loginWithPassword({
+        organizationSlug: "default",
+        username: "admin",
+        password: "password123",
+        applicationId: "app-1",
+      });
+
+      expectStatus(result, "mfa_required");
+      // 解析层若丢掉该字段，登录页的「记住该设备 N 小时」会退回 0。
+      expect(result.mfaRememberInHours).toBe(12);
+    });
+
     it("returns required_mfa_setup status when MFA setup is needed", async () => {
       mockRequestDocumentJson.mockResolvedValue({
         status: "required_mfa_setup",

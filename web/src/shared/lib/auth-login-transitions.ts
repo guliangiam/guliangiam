@@ -89,12 +89,14 @@ function isConsentRequiredResponse(response: ResponseEnvelope) {
 }
 
 export function toMfaProps(result: LoginMfaRequired) {
+  const rememberInHours = Number(result.mfaRememberInHours ?? 0);
   return result.availableMfaMethods.map((item) => ({
     mfaType: item.methodType,
     isPreferred: item.methodType === result.nextMfa,
     secret: item.target ?? null,
     countryCode: item.countryCode ?? null,
     mfaDisplayName: item.displayName ?? null,
+    mfaRememberInHours: rememberInHours,
   }));
 }
 

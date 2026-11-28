@@ -127,6 +127,7 @@ func (s *Service) ReplaceUserMfaMethods(ctx context.Context, organizationID, use
 		}
 
 		user.MfaMethods = methods
+		clearRemovedMfaBindings(user, methods)
 		preferredStillEnabled := false
 		for _, method := range methods {
 			if normalizeExistingUserMfaMethodType(method.MethodType) == normalizeExistingUserMfaMethodType(user.PreferredMfaType) && method.Enabled {
@@ -170,4 +171,26 @@ func (s *Service) ReplaceUserMfaMethods(ctx context.Context, organizationID, use
 		}
 		return nil
 	})
+}
+
+// clearRemovedMfaBindings drops the binding material of every factor type the
+// replacement list no longer contains. A deleted factor must not leave a usable
+// TOTP secret or provider binding on the user row, mirroring AdminRebindTOTP.
+func clearRemovedMfaBindings(user *userdomain.User, methods []userdomain.UserMfaMethod) {
+	present := make(map[string]struct{}, len(methods))
+	for _, method := range methods {
+		present[normalizeExistingUserMfaMethodType(method.MethodType)] = struct{}{}
+	}
+	if _, ok := present[mfaMethodTOTP]; !ok {
+		user.TotpSecret = ""
+	}
+	if _, ok := present[mfaMethodRadius]; !ok {
+		user.MfaRadiusProvider = ""
+		user.MfaRadiusUsername = ""
+	}
+	if _, ok := present[mfaMethodPush]; !ok {
+		user.MfaPushEnabled = false
+		user.MfaPushProvider = ""
+		user.MfaPushReceiver = ""
+	}
 }

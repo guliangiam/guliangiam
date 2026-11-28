@@ -341,6 +341,37 @@ func TestService_ReplaceUserMfaMethods_ClearPreferredMfa(t *testing.T) {
 	}
 }
 
+func TestService_ReplaceUserMfaMethods_RemovedFactorClearsSecretMaterial(t *testing.T) {
+	svc, user := newReplaceMfaService(1, []userdomain.UserMfaMethod{
+		{ID: "method-1", UserID: "user-1", MethodType: "totp", Enabled: true, Verified: true},
+		{ID: "method-2", UserID: "user-1", MethodType: "radius", Enabled: true, Verified: true},
+	})
+	user.TotpSecret = "JBSWY3DPEHPK3PXP"
+	user.MfaRadiusProvider = "provider-1"
+	user.MfaRadiusUsername = "radius-user"
+	user.MfaPushEnabled = true
+	user.MfaPushProvider = "provider-2"
+	user.MfaPushReceiver = "device-1"
+
+	// 管理员把两个因子从清单里删掉（PUT 全量替换）：绑定材料必须一并失效，
+	// 否则已删除因子的口令材料仍留在用户行上。
+	err := svc.ReplaceUserMfaMethods(context.Background(), "org-1", "user-1", 1, []ReplaceUserMfaMethodCommand{
+		{MethodType: "sms", Enabled: false},
+	})
+	if err != nil {
+		t.Fatalf("ReplaceUserMfaMethods() error = %v", err)
+	}
+	if user.TotpSecret != "" {
+		t.Errorf("TotpSecret = %q, want cleared", user.TotpSecret)
+	}
+	if user.MfaRadiusProvider != "" || user.MfaRadiusUsername != "" {
+		t.Errorf("radius binding = %q/%q, want cleared", user.MfaRadiusProvider, user.MfaRadiusUsername)
+	}
+	if user.MfaPushEnabled || user.MfaPushProvider != "" || user.MfaPushReceiver != "" {
+		t.Errorf("push binding = %v/%q/%q, want cleared", user.MfaPushEnabled, user.MfaPushProvider, user.MfaPushReceiver)
+	}
+}
+
 func newReplaceMfaService(revision int64, methods []userdomain.UserMfaMethod) (Service, *userdomain.User) {
 	user := &userdomain.User{ID: "user-1", Revision: revision, MfaMethods: methods}
 	repo := &svcMockUserRepo{

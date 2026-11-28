@@ -13,20 +13,6 @@ func TestTotpMfaUtil_SetupVerify_InvalidPasscode(t *testing.T) {
 	assert.Error(t, err)
 }
 
-func TestSmsMfaUtil_SetupVerify(t *testing.T) {
-	util := newSmsMfaUtil(&mfaSetupProps{MfaType: "sms", Secret: "test-secret", CountryCode: "+86"})
-	err := util.SetupVerify("123456")
-	// smsSetupVerify is defined elsewhere; this tests the delegation
-	_ = err
-}
-
-func TestEmailMfaUtil_SetupVerify(t *testing.T) {
-	util := newEmailMfaUtil(&mfaSetupProps{MfaType: "email", Secret: "test-secret"})
-	err := util.SetupVerify("123456")
-	// emailSetupVerify is defined elsewhere; this tests the delegation
-	_ = err
-}
-
 func TestPushMfaUtil_SetupVerify_NotApproved(t *testing.T) {
 	origPushSetupVerifyFn := pushSetupVerifyFn
 	defer func() { pushSetupVerifyFn = origPushSetupVerifyFn }()

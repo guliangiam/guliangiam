@@ -18,6 +18,7 @@ import (
 	"github.com/guliangiam/guliangiam/internal/platform/crypto"
 	apperrors "github.com/guliangiam/guliangiam/internal/platform/errors"
 	"github.com/guliangiam/guliangiam/internal/platform/mfatotp"
+	"github.com/guliangiam/guliangiam/internal/platform/phonefmt"
 )
 
 type InitiateUserMfaSetupCommand struct {
@@ -151,7 +152,17 @@ func (s *Service) VerifyUserMfaSetup(ctx context.Context, command VerifyUserMfaS
 		return err
 	}
 
-	config, err := buildUserMfaSetupConfig(setupType, command.Secret, command.Dest, command.CountryCode)
+	// The recipient the code was delivered to is resolved server-side, with the
+	// same profile fallback the send endpoint offers. Trusting only the request
+	// body made 验证 fail with "destination is missing" whenever the console left
+	// 接收地址 empty and fell back to the profile address.
+	recipient, err := resolveMfaSetupRecipient(user, setupType, command.Dest, command.CountryCode)
+	if err != nil {
+		return err
+	}
+	command.Dest = recipient
+
+	config, err := buildUserMfaSetupConfig(setupType, command.Secret, recipient, command.CountryCode)
 	if err != nil {
 		return err
 	}
@@ -167,7 +178,7 @@ func (s *Service) VerifyUserMfaSetup(ctx context.Context, command VerifyUserMfaS
 	if setupType != mfaMethodRadius {
 		passcode = strings.TrimSpace(passcode)
 	}
-	return verifyUserMfaSetupPasscode(ctx, repository, user.OrganizationID, setupType, config, passcode)
+	return s.verifyUserMfaSetupPasscode(ctx, repository, user.OrganizationID, setupType, config, passcode, false)
 }
 
 func (s *Service) providerRepository() (providerdomain.Repository, error) {
@@ -184,26 +195,99 @@ func (s *Service) providerRepository() (providerdomain.Repository, error) {
 	return repository, nil
 }
 
-func verifyUserMfaSetupPasscode(
+// verifyUserMfaSetupPasscode dispatches the proof-of-possession check by factor.
+// Email/SMS codes are owned by the verification-code service: 验证 matches the
+// pending row and 启用 is the step that retires it. Radius proves against the
+// provider, TOTP against the shared secret, push against the challenge.
+func (s *Service) verifyUserMfaSetupPasscode(
 	ctx context.Context,
 	repository providerdomain.Repository,
 	organizationID, setupType string,
 	config *mfaSetupProps,
 	passcode string,
+	consume bool,
 ) error {
-	if setupType == mfaMethodRadius {
+	switch setupType {
+	case mfaMethodRadius:
 		resolved, err := mfa.ResolveRadiusProvider(ctx, repository, config.URL, organizationID)
 		if err != nil {
 			return err
 		}
 		return mfa.VerifyRadiusCredentials(ctx, resolved, config.Secret, passcode)
+	case mfaMethodEmail, mfaMethodSMS:
+		channel := verificationChannelForMfaType(setupType)
+		check := mfaCodeVerify
+		if consume {
+			check = mfaCodeConsume
+		}
+		return check(ctx, organizationID, channel, config.Secret, passcode)
 	}
 
-	mfaUtil := getMfaUtil(setupType, config)
-	if mfaUtil == nil {
+	verifier, ok := getMfaUtil(setupType, config).(mfaSetupVerifier)
+	if !ok {
 		return unsupportedMfaTypeError(setupType)
 	}
-	return mfaUtil.SetupVerify(passcode)
+	return verifier.SetupVerify(passcode)
+}
+
+// verificationChannelForMfaType maps the factor type to the stored verification
+// channel. The table speaks "phone" while the factor is "sms"; forwarding the
+// factor type would never match the issued digest.
+func verificationChannelForMfaType(setupType string) string {
+	if setupType == mfaMethodSMS {
+		return "phone"
+	}
+	return setupType
+}
+
+// resolveMfaSetupRecipient returns the address the code must have been delivered
+// to. An explicit destination wins; otherwise the profile value for that channel
+// is used, matching the send endpoint's fallback, and a phone is normalized to
+// E.164 because the stored digest is derived from that spelling.
+func resolveMfaSetupRecipient(user *userdomain.User, setupType, dest, countryCode string) (string, error) {
+	switch setupType {
+	case mfaMethodEmail:
+		if trimmed := strings.TrimSpace(dest); trimmed != "" {
+			return trimmed, nil
+		}
+		if user == nil {
+			return "", apperrors.NewInvalidArgument("destination is missing")
+		}
+		profile := strings.TrimSpace(user.Profile.Email)
+		if profile == "" {
+			return "", apperrors.NewInvalidArgument("destination is missing")
+		}
+		return profile, nil
+	case mfaMethodSMS:
+		number := strings.TrimSpace(dest)
+		hint := countryCode
+		if number == "" && user != nil {
+			number = strings.TrimSpace(user.Profile.Phone)
+			if strings.TrimSpace(hint) == "" {
+				hint = user.Profile.CountryCode
+			}
+		}
+		if number == "" {
+			return "", apperrors.NewInvalidArgument("destination is missing")
+		}
+		return phonefmt.ToE164(number, dialHintForPhone(hint))
+	}
+	return strings.TrimSpace(dest), nil
+}
+
+// dialHintForPhone bridges the profile's ISO 3166-1 selector to the numeric
+// calling code phonefmt prefixes with. phonefmt deliberately refuses to
+// concatenate an ISO value ("CN138…"), so without this bridge a local profile
+// phone could never be re-derived at verify time.
+func dialHintForPhone(hint string) string {
+	trimmed := strings.TrimSpace(hint)
+	if trimmed == "" || phonefmt.IsDialCode(trimmed) {
+		return trimmed
+	}
+	if dial, ok := phonefmt.CallingCode(trimmed); ok {
+		return dial
+	}
+	return trimmed
 }
 
 func (s *Service) EnableUserMfaSetup(ctx context.Context, command EnableUserMfaSetupCommand) (string, error) {
@@ -249,6 +333,15 @@ func (s *Service) EnableUserMfaSetup(ctx context.Context, command EnableUserMfaS
 		if err != nil {
 			return err
 		}
+
+		// Match the send/verify recipient resolution so 启用 proves the same
+		// address the code was delivered to, then re-uses it for the profile
+		// mirror below.
+		recipient, err := resolveMfaSetupRecipient(user, setupType, command.Dest, command.CountryCode)
+		if err != nil {
+			return err
+		}
+		command.Dest = recipient
 
 		// Proof of possession must succeed before any state changes: a failed
 		// passcode leaves the factor's verified/enabled state untouched.
@@ -403,7 +496,11 @@ func buildUserMfaSetupConfig(setupType, secret, dest, countryCode string) (*mfaS
 		if trimmedDest == "" {
 			return nil, apperrors.NewInvalidArgument("destination is missing")
 		}
-		if trimmedCountryCode == "" {
+		// An E.164 destination already carries its dial prefix, so the country
+		// selector is only required to interpret a bare local number. Demanding
+		// it always made 验证 fail with 422 whenever the console sent the
+		// profile's E.164 value without a hint.
+		if trimmedCountryCode == "" && !phonefmt.IsE164(trimmedDest) {
 			return nil, apperrors.NewInvalidArgument("country code is missing")
 		}
 		config.Secret = trimmedDest
@@ -487,7 +584,7 @@ func (s *Service) verifyUserMfaSetupProof(
 	if passcode == "" && setupType != mfaMethodPush {
 		return nil, apperrors.NewInvalidArgument("passcode is required")
 	}
-	if err := verifyUserMfaSetupPasscode(ctx, tx.Providers(), user.OrganizationID, setupType, config, passcode); err != nil {
+	if err := s.verifyUserMfaSetupPasscode(ctx, tx.Providers(), user.OrganizationID, setupType, config, passcode, true); err != nil {
 		return nil, err
 	}
 	return &userMfaSetupProof{}, nil
@@ -525,7 +622,7 @@ func applyUserMfaSetupProfile(profile *userdomain.UserProfile, setupType, dest, 
 			if trimmedDest == "" {
 				return false, apperrors.NewInvalidArgument("destination is missing")
 			}
-			if trimmedCountryCode == "" {
+			if trimmedCountryCode == "" && !phonefmt.IsE164(trimmedDest) {
 				return false, apperrors.NewInvalidArgument("country code is missing")
 			}
 			profile.Phone = trimmedDest
@@ -642,40 +739,6 @@ func userMfaRememberHours(organization *orgdomain.Organization) (int64, bool) {
 		return 0, false
 	}
 
-	return parseUserMfaRememberHours(organization.Security.SessionPolicy)
-}
-
-func parseUserMfaRememberHours(policy map[string]any) (int64, bool) {
-	if len(policy) == 0 {
-		return 0, false
-	}
-
-	for _, key := range []string{"mfaRememberHours", "mfaRememberInHours"} {
-		value, ok := policy[key]
-		if !ok {
-			continue
-		}
-
-		switch typed := value.(type) {
-		case int:
-			return int64(typed), typed > 0
-		case int32:
-			return int64(typed), typed > 0
-		case int64:
-			return typed, typed > 0
-		case float64:
-			return int64(typed), typed > 0
-		case string:
-			trimmed := strings.TrimSpace(typed)
-			if trimmed == "" {
-				return 0, false
-			}
-			var parsed int64
-			if _, err := fmt.Sscan(trimmed, &parsed); err == nil {
-				return parsed, parsed > 0
-			}
-		}
-	}
-
-	return 0, false
+	hours := int64(organization.Settings.MfaRememberInHours)
+	return hours, hours > 0
 }
