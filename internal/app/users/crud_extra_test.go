@@ -805,6 +805,16 @@ func Test_validateVerifyUserMfaSetupCommand(t *testing.T) {
 			command: VerifyUserMfaSetupCommand{UserID: "user-1", MfaType: "totp"},
 			wantErr: true,
 		},
+		{
+			name:    "blank totp passcode",
+			command: VerifyUserMfaSetupCommand{UserID: "user-1", MfaType: "totp", Passcode: "   "},
+			wantErr: true,
+		},
+		{
+			name:    "radius passcode preserves whitespace",
+			command: VerifyUserMfaSetupCommand{UserID: "user-1", MfaType: " radius ", Passcode: "   "},
+			wantErr: false,
+		},
 	}
 
 	for _, tt := range tests {

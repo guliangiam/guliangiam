@@ -6,6 +6,7 @@ import (
 
 	providerdomain "github.com/guliangiam/guliangiam/internal/domain/providers"
 	apperrors "github.com/guliangiam/guliangiam/internal/platform/errors"
+	"github.com/guliangiam/guliangiam/internal/platform/pagination"
 )
 
 type RadiusProviderOption struct {
@@ -28,12 +29,14 @@ func (s *Service) ListSelfRadiusProviders(ctx context.Context, organizationID, u
 	if err != nil {
 		return nil, err
 	}
-	providers, _, err := repository.List(ctx, providerdomain.ListQuery{
-		Page:           1,
-		PageSize:       100,
-		OrganizationID: organizationID,
-		Category:       string(providerdomain.CategoryMFA),
-		ProviderType:   "radius",
+	providers, err := pagination.CollectAll(func(page, pageSize int) ([]*providerdomain.Provider, int64, error) {
+		return repository.List(ctx, providerdomain.ListQuery{
+			Page:           page,
+			PageSize:       pageSize,
+			OrganizationID: organizationID,
+			Category:       string(providerdomain.CategoryMFA),
+			ProviderType:   "radius",
+		})
 	})
 	if err != nil {
 		return nil, err

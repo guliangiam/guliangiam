@@ -145,7 +145,7 @@ func TestService_RadiusSetupUsesProviderConfigurationForVerificationAndEnable(t 
 		providerID   = "provider-radius-1"
 		sharedSecret = "synthetic-radius-secret"
 		username     = "radius-user"
-		passcode     = "radius-passcode"
+		passcode     = "   "
 	)
 
 	for _, entry := range []string{"verify", "enable"} {
@@ -256,6 +256,48 @@ func TestService_RadiusSetupUsesProviderConfigurationForVerificationAndEnable(t 
 			require.NoError(t, server.Shutdown(context.Background()))
 		})
 	}
+}
+
+func TestService_EnableUserMfaSetup_RadiusRejectsEmptyPassword(t *testing.T) {
+	requests := make(chan radiusSetupRequest, 1)
+	addr, server := startRadiusSetupServer(t, "synthetic-radius-secret", requests)
+	_, portString, err := net.SplitHostPort(addr)
+	require.NoError(t, err)
+	port, err := strconv.Atoi(portString)
+	require.NoError(t, err)
+	providers := &radiusSetupProviderRepository{
+		provider: &providerdomain.Provider{
+			ID: "provider-radius-1", OrganizationID: "org-1", Category: providerdomain.CategoryMFA,
+			ProviderType: "radius", Enabled: true, ProviderURL: "radius://127.0.0.1",
+			ClientSecret: "synthetic-radius-secret",
+		},
+		config: &providerdomain.ProviderConfig{ProviderID: "provider-radius-1", Config: map[string]any{"port": port}},
+	}
+	user := &userdomain.User{ID: "user-1", OrganizationID: "org-1", Username: "alice"}
+	uow := &radiusSetupTxUnitOfWork{svcTestUnitOfWork: &svcTestUnitOfWork{
+		users:     &svcMockUserRepo{getByIDFn: func(context.Context, string) (*userdomain.User, error) { return user, nil }},
+		providers: providers,
+	}}
+	svc := Service{Clock: svcFakeClock{fixedTime: time.Now()}, UUID: svcFakeUUID{fixedID: "method-id-1"}, UOW: uow}
+
+	_, err = svc.EnableUserMfaSetup(context.Background(), EnableUserMfaSetupCommand{
+		OrganizationID: "org-1", UserID: "user-1", MfaType: "radius",
+		Secret: "provider-radius-1", Dest: "radius-user", Passcode: "",
+		RecoveryCodes: []string{"synthetic-recovery-code"},
+	})
+	var appErr *apperrors.Error
+	require.ErrorAs(t, err, &appErr)
+	require.Equal(t, apperrors.CodeInvalidArgument, appErr.Code)
+	require.Empty(t, providers.requestedIDs)
+	require.Empty(t, user.MfaMethods)
+	require.Empty(t, user.MfaRadiusProvider)
+	require.Empty(t, user.RecoveryCodeHashes)
+	select {
+	case request := <-requests:
+		t.Fatalf("empty password must not be sent to RADIUS: %+v", request)
+	default:
+	}
+	require.NoError(t, server.Shutdown(context.Background()))
 }
 
 func TestService_EnableUserMfaSetup_RadiusRejectsWithoutChangingState(t *testing.T) {
