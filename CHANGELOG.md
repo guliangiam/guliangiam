@@ -465,6 +465,10 @@
 | **V4.403** | **2026-11-28** | 登录预览真实化（FE-B-23，关闭 OPEN-FE-12）：`LoginPreviewPanel` 移除四类桩件（能力全 false / 硬编码 google·wechat·apple / 空验证码 widget / 固定 zh-CN+en 语言列表）与自定义登录 HTML 的 preview-only Alert，改为复用真实登录页的同一批派生（`useBrowserCapabilities` + `getSigninMethodTabs`、`getVisibleSigninProviders` + `buildProviderSigninOptions`、`useCaptchaFlow` + 与真实页同一个 lazy `CaptchaWidget`、组织 `settings.languages`、应用自身 `signupUrl`/`forgetUrl`/`enableSignup`）；`getVisibleSigninProviders` 上收为 `web/src/shared/lib/auth-signin-providers.ts` 的单一实现，`useLoginPageViewModel.ts` 的私有副本删除 |
 
 ## [Unreleased] — 2026-11-03
+- fix(auditdenial): 拒绝记录去重键纳入组织/动作/资源维度（BE-AUDITDEDUP）
+  - `app/auditdenial.Recorder` 去重键从 actor+targetTenant+resourceType+reason 扩展为 organizationId+actor+targetTenant+action+resourceType+resourceId+reason，修复跨组织、跨动作、跨资源的拒绝事件被并入同一去重窗口导致审计计数失真与告警掩盖的缺陷。
+  - `recorder_test.go` 新增 36 行回归（组织/动作/资源维度各自独立计数断言）。
+  - 验证：与 BE-IDEM-CORE 同 worktree 探针，`app/auditdenial` `go test -count=1` 绿；L6 未执行。
 - fix(idempotency): 幂等 scope 语义对齐规范 4.9.1（BE-IDEM-CORE）
   - `domain/idempotency.ScopeFor` 参数语义由「组织 slug + 用户 + 路径」修正为「资源及具体路径 + 可信 organizationId + 用户/客户端 subject」，明确组织 slug 属展示数据、不得作为租户边界；拼接行为不变，纯语义/注释修正。`app/idempotency` 转出函数与单测同步。
   - 边界：MySQL/PostgreSQL 仓储的过期过滤、failed 行原子重抢与 `response_body` 空串/NULL 透传改动与 V23（`response_body` JSON→TEXT，`contracts/schema/10_tenant.yaml` 在制）运行期耦合，同 ADR-018 重写稿一并待 V23 裁决批次提交，本批未纳入。
