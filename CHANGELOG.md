@@ -465,6 +465,10 @@
 | **V4.403** | **2026-11-28** | 登录预览真实化（FE-B-23，关闭 OPEN-FE-12）：`LoginPreviewPanel` 移除四类桩件（能力全 false / 硬编码 google·wechat·apple / 空验证码 widget / 固定 zh-CN+en 语言列表）与自定义登录 HTML 的 preview-only Alert，改为复用真实登录页的同一批派生（`useBrowserCapabilities` + `getSigninMethodTabs`、`getVisibleSigninProviders` + `buildProviderSigninOptions`、`useCaptchaFlow` + 与真实页同一个 lazy `CaptchaWidget`、组织 `settings.languages`、应用自身 `signupUrl`/`forgetUrl`/`enableSignup`）；`getVisibleSigninProviders` 上收为 `web/src/shared/lib/auth-signin-providers.ts` 的单一实现，`useLoginPageViewModel.ts` 的私有副本删除 |
 
 ## [Unreleased] — 2026-11-03
+- fix(scripts): 追溯矩阵开放项示例锚点与生成器测试（GT-ANCHOR）
+  - `scripts/gen_traceability.py`：渲染示例 `[OPEN:OPEN-API-05]` 改为去前缀重复的 `[OPEN:API-05]`（锚点已含 OPEN: 前缀）；`docs/traceability-matrix.md` 以同批生成器在 HEAD 基线 worktree 再生成（相对 HEAD 仅 1 行）。
+  - 新增 `scripts/test_gen_traceability.py` 锁定该渲染断言。
+  - 验证：探针 worktree `gen_traceability.py --check` 零差异 PASS、`PYTHONPATH=. python3 -m unittest scripts.test_gen_traceability` OK。边界：与 foreign staged 的 `gen_registry_md.py` 批次无交集。
 - feat(ops): 备份/恢复运维脚本与加密原语入库（OPS-BACKUP）
   - `scripts/operations/`：`backup.sh`/`restore.sh`/`test_backup_restore.sh` 与 `archive.go`/`backup_crypto.go`/`publish_*.go`（含测试）落地，补齐已提交 `docs/operations/backup-dr.md` 引用的工具面（此前仅存在于工作树，克隆仓库不可执行）。
   - 纯标准库 `package main`，不 import `internal/`；PBKDF2+AES-GCM 密文清单、原子发布、危险路径/特殊文件/表空间链接拒绝。

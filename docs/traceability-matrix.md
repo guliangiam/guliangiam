@@ -11,7 +11,7 @@
 | 设计 | `[DESIGN:path]` | `[DESIGN:auth/oauth2]` |
 | 验收条件 | `[AC:MODULE-XXX]` | `[AC:AUTH-001]` |
 | ADR | `[ADR:NNN]` | `[ADR:004]` |
-| 开放项 | `[OPEN:xxx-XXX]` | `[OPEN:OPEN-API-05]` |
+| 开放项 | `[OPEN:xxx-XXX]` | `[OPEN:API-05]` |
 
 > 逐号定义只来自 `docs/requirements/**/*.md` 的表格行；章节 `[REQ:… ~ …]` 仅声明编号空间。
 

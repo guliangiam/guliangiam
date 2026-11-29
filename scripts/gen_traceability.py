@@ -448,7 +448,7 @@ def render(index: dict, defs: dict[str, str]) -> str:
     lines.append("| 设计 | `[DESIGN:path]` | `[DESIGN:auth/oauth2]` |")
     lines.append("| 验收条件 | `[AC:MODULE-XXX]` | `[AC:AUTH-001]` |")
     lines.append("| ADR | `[ADR:NNN]` | `[ADR:004]` |")
-    lines.append("| 开放项 | `[OPEN:xxx-XXX]` | `[OPEN:OPEN-API-05]` |")
+    lines.append("| 开放项 | `[OPEN:xxx-XXX]` | `[OPEN:API-05]` |")
     lines.append("")
     lines.append("> 逐号定义只来自 `docs/requirements/**/*.md` 的表格行；章节 `[REQ:… ~ …]` 仅声明编号空间。")
     lines.append("")
