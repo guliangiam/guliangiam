@@ -15,7 +15,10 @@ import (
 	"time"
 
 	apperrors "github.com/guliangiam/guliangiam/internal/platform/errors"
+	"github.com/guliangiam/guliangiam/internal/platform/ssrf"
 )
+
+const maxCheckoutResponseBodyBytes int64 = 1 << 20
 
 // CheckoutGateway implements PaymentGateway via Checkout.com.
 //
@@ -48,7 +51,7 @@ func NewCheckoutGateway(secretKey, webhookSecret string, isSandbox bool) *Checko
 		SecretKey:     secretKey,
 		WebhookSecret: webhookSecret,
 		IsSandbox:     isSandbox,
-		HTTPClient:    &http.Client{Timeout: 15 * time.Second},
+		HTTPClient:    ssrf.SafeHTTPClient(15 * time.Second),
 	}
 }
 
@@ -243,9 +246,12 @@ func (g *CheckoutGateway) doJSON(ctx context.Context, method, path string, body 
 	}
 	defer func() { _ = resp.Body.Close() }()
 
-	raw, err := io.ReadAll(resp.Body)
+	raw, err := io.ReadAll(io.LimitReader(resp.Body, maxCheckoutResponseBodyBytes+1))
 	if err != nil {
-		return newTransportErrorf(err, "checkout read body")
+		return apperrors.NewInternal("checkout: read response body")
+	}
+	if int64(len(raw)) > maxCheckoutResponseBodyBytes {
+		return apperrors.NewInternalf("checkout: response body exceeds %d bytes", maxCheckoutResponseBodyBytes)
 	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		return newUpstreamStatusErrorf(resp.StatusCode, resp.Header, "checkout %s %s", method, path)
