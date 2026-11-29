@@ -55,33 +55,36 @@ func newSAMLTestSigner(t *testing.T) *samlTestSigner {
 }
 
 type samlTestResponseOptions struct {
-	responseID   string
-	assertionID  string
-	issuer       string
-	audience     string
-	recipient    string
-	destination  string
-	inResponseTo string
-	nameID       string
-	notBefore    time.Time
-	notOnOrAfter time.Time
-	sign         bool
+	responseID              string
+	assertionID             string
+	issuer                  string
+	audience                string
+	recipient               string
+	destination             string
+	inResponseTo            string
+	nameID                  string
+	notBefore               time.Time
+	notOnOrAfter            time.Time
+	subjectNotOnOrAfter     time.Time
+	omitSubjectNotOnOrAfter bool
+	sign                    bool
 }
 
 func defaultSAMLTestResponseOptions() samlTestResponseOptions {
 	now := time.Now().UTC()
 	return samlTestResponseOptions{
-		responseID:   "_resp-1",
-		assertionID:  "_assert-1",
-		issuer:       "https://idp.example.com",
-		audience:     "https://sp.example.com",
-		recipient:    "https://sp.example.com/acs",
-		destination:  "https://sp.example.com/acs",
-		inResponseTo: "_req-1",
-		nameID:       "user@example.com",
-		notBefore:    now.Add(-time.Minute),
-		notOnOrAfter: now.Add(5 * time.Minute),
-		sign:         true,
+		responseID:          "_resp-1",
+		assertionID:         "_assert-1",
+		issuer:              "https://idp.example.com",
+		audience:            "https://sp.example.com",
+		recipient:           "https://sp.example.com/acs",
+		destination:         "https://sp.example.com/acs",
+		inResponseTo:        "_req-1",
+		nameID:              "user@example.com",
+		notBefore:           now.Add(-time.Minute),
+		notOnOrAfter:        now.Add(5 * time.Minute),
+		subjectNotOnOrAfter: now.Add(5 * time.Minute),
+		sign:                true,
 	}
 }
 
@@ -116,7 +119,9 @@ func buildSAMLTestResponse(t *testing.T, signer *samlTestSigner, opts samlTestRe
 	confirmation.CreateAttr("Method", "urn:oasis:names:tc:SAML:2.0:cm:bearer")
 	data := confirmation.CreateElement("saml:SubjectConfirmationData")
 	data.CreateAttr("Recipient", opts.recipient)
-	data.CreateAttr("NotOnOrAfter", opts.notOnOrAfter.Format(time.RFC3339))
+	if !opts.omitSubjectNotOnOrAfter {
+		data.CreateAttr("NotOnOrAfter", opts.subjectNotOnOrAfter.Format(time.RFC3339))
+	}
 	if opts.inResponseTo != "" {
 		data.CreateAttr("InResponseTo", opts.inResponseTo)
 	}
@@ -290,6 +295,24 @@ func TestValidateSAMLResponse_RejectsExpiredAssertion(t *testing.T) {
 	_, err := ValidateSAMLResponse(context.Background(), buildSAMLTestResponse(t, signer, opts),
 		validResponseValidationConfig(signer, NewMemoryReplayStore()))
 	assertSAMLReason(t, err, "assertion_expired")
+}
+
+func TestValidateSAMLResponse_RejectsExpiredSubjectConfirmationData(t *testing.T) {
+	signer := newSAMLTestSigner(t)
+	opts := defaultSAMLTestResponseOptions()
+	opts.subjectNotOnOrAfter = time.Now().UTC().Add(-20 * time.Minute)
+	_, err := ValidateSAMLResponse(context.Background(), buildSAMLTestResponse(t, signer, opts),
+		validResponseValidationConfig(signer, NewMemoryReplayStore()))
+	assertSAMLReason(t, err, "assertion_expired")
+}
+
+func TestValidateSAMLResponse_RejectsMissingSubjectConfirmationDataExpiry(t *testing.T) {
+	signer := newSAMLTestSigner(t)
+	opts := defaultSAMLTestResponseOptions()
+	opts.omitSubjectNotOnOrAfter = true
+	_, err := ValidateSAMLResponse(context.Background(), buildSAMLTestResponse(t, signer, opts),
+		validResponseValidationConfig(signer, NewMemoryReplayStore()))
+	assertSAMLReason(t, err, "not_on_or_after_missing")
 }
 
 func TestValidateSAMLResponse_FailsClosedWithoutConfig(t *testing.T) {

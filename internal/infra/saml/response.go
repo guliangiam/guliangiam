@@ -169,10 +169,11 @@ func ValidateSAMLResponse(ctx context.Context, responseXML string, cfg SAMLRespo
 		}
 	}
 
-	// NotOnOrAfter: at least one of Conditions / SubjectConfirmationData must
-	// carry a validity bound, and every present bound must still be open.
-	if assertion.notOnOrAfter == "" && assertion.subjectNotOnOrAfter == "" {
-		return nil, samlReject("not_on_or_after_missing", assertion.issuer, requestID, "SAML assertion has no NotOnOrAfter bound")
+	// NotOnOrAfter: the SubjectConfirmationData window is mandatory and checked
+	// independently of Conditions (设计 saml.md S7: 过期或缺失必须拒绝，不得只依赖
+	// Conditions 时间窗); Conditions, when present, must also still be open.
+	if assertion.subjectNotOnOrAfter == "" {
+		return nil, samlReject("not_on_or_after_missing", assertion.issuer, requestID, "SAML assertion SubjectConfirmationData has no NotOnOrAfter bound")
 	}
 	var expiresAt time.Time
 	for _, raw := range []string{assertion.notOnOrAfter, assertion.subjectNotOnOrAfter} {

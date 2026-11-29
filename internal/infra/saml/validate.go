@@ -111,17 +111,21 @@ func ValidateSPAuthnRequest(in *ValidateSPAuthnRequestInput, cfg ValidateSPAuthn
 // IdP's <Assertion>. We don't need to re-parse the whole XML — the caller
 // (samling_sp.go) already has its own XML struct.
 type ValidateSAMLAssertionInput struct {
-	ID                  string
-	Issuer              string
-	IssueInstant        string
-	SubjectNameID       string
-	NotBefore           string // from Conditions; optional
-	NotOnOrAfter        string // from Conditions; optional
-	Audience            string // single AudienceRestriction.Audience value
-	Recipient           string // SubjectConfirmationData.Recipient
-	InResponseTo        string // SubjectConfirmationData.InResponseTo; should match our AuthnRequest ID
-	SignaturePresent    bool   // whether <ds:Signature> was present on the Assertion element
-	ResponseDestination string // top-level Response Destination (trusted only when Response is signed)
+	ID            string
+	Issuer        string
+	IssueInstant  string
+	SubjectNameID string
+	NotBefore     string // from Conditions; optional
+	NotOnOrAfter  string // from Conditions; optional
+	Audience      string // single AudienceRestriction.Audience value
+	Recipient     string // SubjectConfirmationData.Recipient
+	InResponseTo  string // SubjectConfirmationData.InResponseTo; should match our AuthnRequest ID
+	// SubjectConfirmationNotOnOrAfter is SubjectConfirmationData/@NotOnOrAfter —
+	// the per-subject window, independent of Conditions/NotOnOrAfter. Empty
+	// means the attribute is missing and the assertion must be rejected.
+	SubjectConfirmationNotOnOrAfter string
+	SignaturePresent                bool   // whether <ds:Signature> was present on the Assertion element
+	ResponseDestination             string // top-level Response Destination (trusted only when Response is signed)
 }
 
 // ValidateSAMLAssertionConfig carries the SP's expected values.
@@ -149,6 +153,8 @@ type ValidateSAMLAssertionConfig struct {
 //  3. NotOnOrAfter ≥ now - skew (assertion not expired)
 //  4. AudienceRestriction contains our SP entity ID
 //  5. SubjectConfirmationData.Recipient == our ACS URL
+//  6. SubjectConfirmationData.NotOnOrAfter present and not expired
+//     (independent of the Conditions window)
 //     + Recipient.InResponseTo optional binding check (prevents response replay)
 //     + signature (non-SAMLp: Sign) verification when IdPSigningCert supplied
 func ValidateSAMLAssertion(in *ValidateSAMLAssertionInput, cfg ValidateSAMLAssertionConfig) error {
@@ -224,6 +230,21 @@ func ValidateSAMLAssertion(in *ValidateSAMLAssertionInput, cfg ValidateSAMLAsser
 			return apperrors.NewInvalidArgumentf("assertion expired: NotOnOrAfter=%s, now=%s",
 				in.NotOnOrAfter, now.Format(time.RFC3339))
 		}
+	}
+
+	// SubjectConfirmationData.NotOnOrAfter: the per-subject window is
+	// independent of Conditions/NotOnOrAfter and must be enforced separately
+	// (设计 saml.md S7: 过期或缺失必须拒绝，不得只依赖 Conditions 时间窗).
+	if in.SubjectConfirmationNotOnOrAfter == "" {
+		return apperrors.NewInvalidArgument("assertion SubjectConfirmationData NotOnOrAfter is missing")
+	}
+	scdNoa, err := time.Parse(time.RFC3339, in.SubjectConfirmationNotOnOrAfter)
+	if err != nil {
+		return apperrors.NewInvalidArgumentf("assertion SubjectConfirmationData NotOnOrAfter not RFC3339: %v", err)
+	}
+	if now.After(scdNoa.UTC().Add(cfg.ClockSkew)) {
+		return apperrors.NewInvalidArgumentf("assertion SubjectConfirmationData expired: NotOnOrAfter=%s, now=%s",
+			in.SubjectConfirmationNotOnOrAfter, now.Format(time.RFC3339))
 	}
 
 	// Audience

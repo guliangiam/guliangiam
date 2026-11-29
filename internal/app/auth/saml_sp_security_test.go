@@ -2,6 +2,7 @@ package auth
 
 import (
 	"context"
+	"crypto"
 	"crypto/rand"
 	"crypto/rsa"
 	"crypto/x509"
@@ -10,9 +11,11 @@ import (
 	"encoding/json"
 	"fmt"
 	"math/big"
+	"sync"
 	"testing"
 	"time"
 
+	"github.com/beevik/etree"
 	appuow "github.com/guliangiam/guliangiam/internal/app/uow"
 	"github.com/guliangiam/guliangiam/internal/domain/applications"
 	domainauth "github.com/guliangiam/guliangiam/internal/domain/auth"
@@ -20,8 +23,10 @@ import (
 	providerdomain "github.com/guliangiam/guliangiam/internal/domain/providers"
 	recordsdomain "github.com/guliangiam/guliangiam/internal/domain/records"
 	userdomain "github.com/guliangiam/guliangiam/internal/domain/users"
+	infrasaml "github.com/guliangiam/guliangiam/internal/infra/saml"
 	apperrors "github.com/guliangiam/guliangiam/internal/platform/errors"
 	audit "github.com/guliangiam/guliangiam/internal/platform/outbox/providers/audit"
+	dsig "github.com/russellhaering/goxmldsig"
 )
 
 // ──────────────────────────────────────────────────────────────
@@ -81,7 +86,7 @@ func (u samlChainBUoW) Applications() applications.Repository { return u.appRepo
 func (u samlChainBUoW) Users() userdomain.Repository          { return u.userRepo }
 
 // samlMetadataWithCert builds IdP metadata carrying a throwaway signing cert.
-func samlMetadataWithCert(t *testing.T) string {
+func samlMetadataWithCert(t *testing.T) (string, *rsa.PrivateKey, *x509.Certificate) {
 	t.Helper()
 	key, err := rsa.GenerateKey(rand.Reader, 2048)
 	if err != nil {
@@ -99,6 +104,10 @@ func samlMetadataWithCert(t *testing.T) string {
 	if err != nil {
 		t.Fatalf("create certificate: %v", err)
 	}
+	cert, err := x509.ParseCertificate(der)
+	if err != nil {
+		t.Fatalf("parse certificate: %v", err)
+	}
 	return fmt.Sprintf(`<md:EntityDescriptor xmlns:md="urn:oasis:names:tc:SAML:2.0:metadata" entityID="https://idp.example.com">
   <md:IDPSSODescriptor protocolSupportEnumeration="urn:oasis:names:tc:SAML:2.0:protocol">
     <md:KeyDescriptor use="signing">
@@ -107,7 +116,7 @@ func samlMetadataWithCert(t *testing.T) string {
       </ds:KeyInfo>
     </md:KeyDescriptor>
   </md:IDPSSODescriptor>
-</md:EntityDescriptor>`, base64.StdEncoding.EncodeToString(der))
+</md:EntityDescriptor>`, base64.StdEncoding.EncodeToString(der)), key, cert
 }
 
 func samlChainBResponseXML(nameID, inResponseTo, audience, acsURL string) string {
@@ -145,7 +154,7 @@ func TestSAML_HandleSPInitiatedACS_BindsRequestContextFromRelayState(t *testing.
 	org := newSamlTestOrg()
 	user := newSamlTestUser()
 	app := newSamlTestApp()
-	app.SamlMetadata = samlMetadataWithCert(t)
+	app.SamlMetadata, _, _ = samlMetadataWithCert(t)
 
 	uow := samlChainBUoW{
 		loginTestUnitOfWork: newTestUow(org, user, app),
@@ -159,6 +168,7 @@ func TestSAML_HandleSPInitiatedACS_BindsRequestContextFromRelayState(t *testing.
 		UOW:              uow,
 		RelayStateSigner: fakeRelayStateSigner{},
 		SAMLValidator:    validator,
+		SAMLReplayStore:  infrasaml.NewMemoryReplayStore(),
 	}
 
 	payload := encodeSPRelayState("_test-id", "https://sp.example.com", "https://sp.example.com/acs", "relay-123")
@@ -256,6 +266,161 @@ func TestSAML_HandleSPInitiatedACS_FailsClosedWithoutApplicationMetadata(t *test
 // ──────────────────────────────────────────────────────────────
 // Chain A audit: LoginWithProvider SAML rejection
 // ──────────────────────────────────────────────────────────────
+
+func samlChainBSignedResponse(t *testing.T, key *rsa.PrivateKey, cert *x509.Certificate, requestID, subjectNotOnOrAfter string) string {
+	t.Helper()
+	now := time.Now().UTC()
+	if subjectNotOnOrAfter == "" {
+		subjectNotOnOrAfter = now.Add(5 * time.Minute).Format(time.RFC3339)
+	}
+	root := etree.NewElement("samlp:Response")
+	root.CreateAttr("xmlns:samlp", "urn:oasis:names:tc:SAML:2.0:protocol")
+	root.CreateAttr("xmlns:saml", "urn:oasis:names:tc:SAML:2.0:assertion")
+	root.CreateAttr("ID", "_resp-1")
+	root.CreateAttr("Version", "2.0")
+	root.CreateAttr("IssueInstant", now.Format(time.RFC3339))
+	root.CreateAttr("Destination", "https://sp.example.com/acs")
+	root.CreateAttr("InResponseTo", requestID)
+	root.CreateElement("saml:Issuer").SetText("https://idp.example.com")
+	status := root.CreateElement("samlp:Status")
+	status.CreateElement("samlp:StatusCode").CreateAttr("Value", "urn:oasis:names:tc:SAML:2.0:status:Success")
+	assertion := root.CreateElement("saml:Assertion")
+	assertion.CreateAttr("ID", "_assert-1")
+	assertion.CreateAttr("Version", "2.0")
+	assertion.CreateAttr("IssueInstant", now.Format(time.RFC3339))
+	assertion.CreateElement("saml:Issuer").SetText("https://idp.example.com")
+	subject := assertion.CreateElement("saml:Subject")
+	subject.CreateElement("saml:NameID").SetText("samluser@example.com")
+	confirmation := subject.CreateElement("saml:SubjectConfirmation")
+	confirmation.CreateAttr("Method", "urn:oasis:names:tc:SAML:2.0:cm:bearer")
+	data := confirmation.CreateElement("saml:SubjectConfirmationData")
+	data.CreateAttr("NotOnOrAfter", subjectNotOnOrAfter)
+	data.CreateAttr("Recipient", "https://sp.example.com/acs")
+	data.CreateAttr("InResponseTo", requestID)
+	conditions := assertion.CreateElement("saml:Conditions")
+	conditions.CreateAttr("NotBefore", now.Add(-time.Minute).Format(time.RFC3339))
+	conditions.CreateAttr("NotOnOrAfter", now.Add(5*time.Minute).Format(time.RFC3339))
+	restriction := conditions.CreateElement("saml:AudienceRestriction")
+	restriction.CreateElement("saml:Audience").SetText("https://sp.example.com")
+
+	signingContext, err := dsig.NewSigningContext(key, [][]byte{cert.Raw})
+	if err != nil {
+		t.Fatalf("create signing context: %v", err)
+	}
+	signingContext.Canonicalizer = dsig.MakeC14N10ExclusiveCanonicalizerWithPrefixList("")
+	signingContext.Hash = crypto.SHA256
+	signed, err := signingContext.SignEnveloped(root)
+	if err != nil {
+		t.Fatalf("sign response: %v", err)
+	}
+	doc := etree.NewDocument()
+	doc.SetRoot(signed)
+	out, err := doc.WriteToString()
+	if err != nil {
+		t.Fatalf("serialize response: %v", err)
+	}
+	return out
+}
+
+func newSAMLChainBSecurityService(t *testing.T) (Service, *rsa.PrivateKey, *x509.Certificate) {
+	t.Helper()
+	org := newSamlTestOrg()
+	user := newSamlTestUser()
+	app := newSamlTestApp()
+	metadata, key, cert := samlMetadataWithCert(t)
+	app.SamlMetadata = metadata
+	uow := samlChainBUoW{
+		loginTestUnitOfWork: newTestUow(org, user, app),
+		appRepo:             samlChainBAppRepository{app: app},
+		userRepo:            samlChainBUserRepository{user: user},
+	}
+	return Service{
+		Clock:            fakeClock{fixedTime: time.Now().UTC()},
+		UUIDGenerator:    fakeUUIDGenerator{fixedID: "test-id"},
+		UOW:              uow,
+		RelayStateSigner: fakeRelayStateSigner{},
+		SAMLValidator:    infrasaml.NewValidator(),
+		SAMLReplayStore:  infrasaml.NewMemoryReplayStore(),
+	}, key, cert
+}
+
+func samlChainBSecurityCommand(requestID, response string) HandleSPInitiatedACSCommand {
+	payload := encodeSPRelayState(requestID, "https://sp.example.com", "https://sp.example.com/acs", "relay")
+	return HandleSPInitiatedACSCommand{
+		OrganizationSlug: "saml-org",
+		ApplicationSlug:  "saml-app",
+		SAMLResponse:     base64.StdEncoding.EncodeToString([]byte(response)),
+		RelayState:       "signed:saml-org:saml-app:" + payload,
+	}
+}
+
+func TestSAML_HandleSPInitiatedACS_RejectsExpiredSubjectConfirmationData(t *testing.T) {
+	svc, key, cert := newSAMLChainBSecurityService(t)
+	response := samlChainBSignedResponse(t, key, cert, "_request-1", time.Now().UTC().Add(-20*time.Minute).Format(time.RFC3339))
+	_, err := svc.HandleSPInitiatedACS(context.Background(), samlChainBSecurityCommand("_request-1", response))
+	if err == nil {
+		t.Fatal("assertion with expired SubjectConfirmationData was accepted")
+	}
+	if apperrors.FromError(err).Code != apperrors.CodeUnauthorized {
+		t.Fatalf("error code = %s, want unauthorized", apperrors.FromError(err).Code)
+	}
+}
+
+func TestSAML_HandleSPInitiatedACS_RejectsAssertionReplayWithFreshRequestState(t *testing.T) {
+	svc, key, cert := newSAMLChainBSecurityService(t)
+	first := samlChainBSignedResponse(t, key, cert, "_request-1", "")
+	second := samlChainBSignedResponse(t, key, cert, "_request-2", "")
+
+	if _, err := svc.HandleSPInitiatedACS(context.Background(), samlChainBSecurityCommand("_request-1", first)); err != nil {
+		t.Fatalf("first consumption failed: %v", err)
+	}
+	_, err := svc.HandleSPInitiatedACS(context.Background(), samlChainBSecurityCommand("_request-2", second))
+	if err == nil {
+		t.Fatal("same assertion ID was accepted with a fresh request state")
+	}
+	if apperrors.FromError(err).Code != apperrors.CodeUnauthorized {
+		t.Fatalf("error code = %s, want unauthorized", apperrors.FromError(err).Code)
+	}
+}
+
+func TestSAML_HandleSPInitiatedACS_ConcurrentSameAssertionConsumedOnce(t *testing.T) {
+	org := newSamlTestOrg()
+	user := newSamlTestUser()
+	app := newSamlTestApp()
+	metadata, key, cert := samlMetadataWithCert(t)
+	app.SamlMetadata = metadata
+	// One shared replay store across independent replicas (services/UoWs) is the
+	// multi-replica guarantee; Reserve must admit exactly one issuer.
+	store := infrasaml.NewMemoryReplayStore()
+	response := samlChainBSignedResponse(t, key, cert, "_request-1", "")
+
+	var wg sync.WaitGroup
+	var mu sync.Mutex
+	successes := 0
+	for range 4 {
+		svc := Service{
+			Clock:            fakeClock{fixedTime: time.Now().UTC()},
+			UUIDGenerator:    fakeUUIDGenerator{fixedID: "test-id"},
+			UOW:              samlChainBUoW{loginTestUnitOfWork: newTestUow(org, user, app), appRepo: samlChainBAppRepository{app: app}, userRepo: samlChainBUserRepository{user: user}},
+			RelayStateSigner: fakeRelayStateSigner{},
+			SAMLValidator:    infrasaml.NewValidator(),
+			SAMLReplayStore:  store,
+		}
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			if _, err := svc.HandleSPInitiatedACS(context.Background(), samlChainBSecurityCommand("_request-1", response)); err == nil {
+				mu.Lock()
+				successes++
+				mu.Unlock()
+			}
+		}()
+	}
+	wg.Wait()
+	if successes != 1 {
+		t.Fatalf("concurrent ACS accepted %d consumptions of one assertion, want exactly 1", successes)
+	}
+}
 
 type samlAuditProviderRepository struct {
 	providerdomain.Repository
