@@ -1054,6 +1054,21 @@ func TestService_NotifyOrderPayment_RejectsAmountMismatch(t *testing.T) {
 	}
 }
 
+func TestService_NotifyOrderPayment_RejectsSubcentAmountMismatch(t *testing.T) {
+	now := time.Now()
+	repo := &mockOrderRepo{orders: []*domain.Order{
+		{ID: "order-1", State: domain.StatePaymentPending, TradeNo: "trade-1", Price: 10, Currency: "USD", Revision: 1, CreatedAt: now, UpdatedAt: now},
+	}}
+	svc := Service{Clock: fakeClock{fixedTime: now}, UOW: &testUnitOfWork{orderRepo: repo}}
+
+	if err := svc.NotifyOrderPayment(context.Background(), "trade-1", "alipay", "TRADE_SUCCESS", 10.005, "USD"); err == nil {
+		t.Fatal("NotifyOrderPayment() error = nil, want an error for a sub-cent amount mismatch")
+	}
+	if repo.orders[0].State != domain.StatePaymentPending {
+		t.Errorf("State = %q, want it untouched at %q", repo.orders[0].State, domain.StatePaymentPending)
+	}
+}
+
 // TestService_NotifyOrderPayment_RejectsCurrencyMismatch pins the currency binding.
 func TestService_NotifyOrderPayment_RejectsCurrencyMismatch(t *testing.T) {
 	now := time.Now()

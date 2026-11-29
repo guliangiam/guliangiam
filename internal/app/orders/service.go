@@ -817,8 +817,7 @@ func verifyCallbackBinding(ctx context.Context, o *domain.Order, outcome payment
 			"order_id", o.ID, "trade_no", o.TradeNo)
 		return apperrors.NewInvalidArgument("payment callback carries no verifiable amount")
 	}
-	const amountTolerance = 0.01
-	if amount > 0 && (amount < o.Price-amountTolerance || amount > o.Price+amountTolerance) {
+	if amount > 0 && !payments.AmountsEqual(amount, o.Price) {
 		slog.WarnContext(ctx, "payment callback amount does not match order, rejecting state transition",
 			"order_id", o.ID, "trade_no", o.TradeNo,
 			"order_price", o.Price, "callback_amount", amount)

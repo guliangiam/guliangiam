@@ -48,6 +48,13 @@ func validateRefundState(paymentID, state string) error {
 
 func validateRefundAmount(amount float64) error {
 	if amount > 0 {
+		if _, err := domain.ParseAmount(amount); err != nil {
+			return apperrors.NewWithMeta(
+				apperrors.CodeUnprocessableEntity,
+				"refund amount must have at most four decimal places within the supported range",
+				map[string]any{"field": "amount", "value": amount},
+			)
+		}
 		return nil
 	}
 	return apperrors.NewWithMeta(
@@ -57,13 +64,16 @@ func validateRefundAmount(amount float64) error {
 	)
 }
 
-// refundTolerance absorbs binary rounding between the DECIMAL amounts stored in
-// the ledger and the float64 amounts carried by the API; anything larger is a
-// real request for more money than the payment still holds.
-const refundTolerance = 0.0001
-
 func validateRefundAvailable(amount, available float64) error {
-	if amount <= available+refundTolerance {
+	comparison, err := domain.CompareAmounts(amount, available)
+	if err != nil {
+		return apperrors.NewWithMeta(
+			apperrors.CodeUnprocessableEntity,
+			"invalid refund amount or available balance",
+			map[string]any{"field": "amount", "value": amount, "max": available},
+		)
+	}
+	if comparison <= 0 {
 		return nil
 	}
 	return apperrors.NewWithMeta(

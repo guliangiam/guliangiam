@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"regexp"
+	"strings"
 	"testing"
 
 	"github.com/DATA-DOG/go-sqlmock"
@@ -22,6 +23,18 @@ func TestRepository_ScopedQueriesCarryTenantPredicate(t *testing.T) {
 	assert.Contains(t, reconBatchGetByIDForOrganization, "WHERE id = ? AND organization_id = ?")
 	assert.Contains(t, reconItemListForOrganization, "b.organization_id = ?")
 	assert.Contains(t, reconItemResolveForOrganization, "b.organization_id = ?")
+}
+
+func TestReconItemQueriesMatchScannerProjection(t *testing.T) {
+	for name, query := range map[string]string{
+		"unscoped":     reconItemList,
+		"organization": reconItemListForOrganization,
+	} {
+		t.Run(name, func(t *testing.T) {
+			projection := strings.ReplaceAll(query, "i.", "")
+			assert.Contains(t, projection, "resolved, resolution_state, approved_by, approved_at, resolved_by")
+		})
+	}
 }
 
 func TestChannelConfigsRepository_GetByIDForOrganization(t *testing.T) {

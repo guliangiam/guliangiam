@@ -182,15 +182,18 @@ func scanReconBatch(sc interface{ Scan(...interface{}) error }) (*domain.ReconBa
 // resolved, resolved_by, resolved_at, note, created_at.
 func scanReconItem(sc interface{ Scan(...interface{}) error }) (*domain.ReconItem, error) {
 	var i domain.ReconItem
+	var channelAmount, localAmount domain.NullableAmount
 	err := sc.Scan(
 		&i.ID, &i.BatchID, &i.DiffType, &i.ChannelOrderNo, &i.LocalPaymentID,
-		&i.ChannelAmount, &i.LocalAmount, &i.ChannelState, &i.LocalState,
+		&channelAmount, &localAmount, &i.ChannelState, &i.LocalState,
 		&i.Resolved, &i.ResolutionState, &i.ApprovedBy, &i.ApprovedAt,
 		&i.ResolvedBy, &i.ResolvedAt, &i.Note, &i.CreatedAt,
 	)
 	if err != nil {
 		return nil, err
 	}
+	i.ChannelAmount = channelAmount.Float64Pointer()
+	i.LocalAmount = localAmount.Float64Pointer()
 	return &i, nil
 }
 
@@ -266,9 +269,17 @@ func (r ReconRepository) UpdateBatch(ctx context.Context, b *domain.ReconBatch) 
 }
 
 func (r ReconRepository) CreateItem(ctx context.Context, item *domain.ReconItem) error {
-	_, err := r.db.Exec(ctx, ReconItemInsert,
+	channelAmount, err := domain.NewNullableAmount(item.ChannelAmount)
+	if err != nil {
+		return err
+	}
+	localAmount, err := domain.NewNullableAmount(item.LocalAmount)
+	if err != nil {
+		return err
+	}
+	_, err = r.db.Exec(ctx, ReconItemInsert,
 		item.ID, item.BatchID, item.DiffType, item.ChannelOrderNo, item.LocalPaymentID,
-		item.ChannelAmount, item.LocalAmount, item.ChannelState, item.LocalState,
+		channelAmount, localAmount, item.ChannelState, item.LocalState,
 		item.Resolved, item.ResolvedBy, item.ResolvedAt, item.Note, item.CreatedAt,
 	)
 	if err != nil {

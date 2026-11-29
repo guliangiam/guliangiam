@@ -92,6 +92,10 @@ func (r Repository) List(ctx context.Context, q domain.ListQuery) ([]*domain.Pay
 
 // Create 插入 Payment，products 用 JSON 字符串，idempotency_key nullable → sql.NullString。
 func (r Repository) Create(ctx context.Context, p *domain.Payment) error {
+	price, err := domain.FormatAmount(p.Price)
+	if err != nil {
+		return err
+	}
 	productsJSON, err := json.Marshal(p.Products)
 	if err != nil {
 		return err
@@ -103,7 +107,7 @@ func (r Repository) Create(ctx context.Context, p *domain.Payment) error {
 	_, err = r.db.ExecContext(ctx, queryInsertPayment,
 		p.ID, p.OrganizationID, p.Name, p.DisplayName, p.Provider, p.Type,
 		string(productsJSON), p.ProductName, p.ProductDisplayName, p.Detail,
-		p.Currency, p.Price, p.User, p.PersonName, p.PersonIdCard,
+		p.Currency, price, p.User, p.PersonName, p.PersonIdCard,
 		p.PersonEmail, p.PersonPhone, p.InvoiceType, p.InvoiceTitle,
 		p.InvoiceTaxId, p.InvoiceRemark, p.InvoiceUrl, p.Order,
 		p.OutOrderId, p.PayUrl, p.SuccessUrl, p.State, p.Message,
@@ -150,12 +154,13 @@ type scannable interface {
 // scanPaymentRow 扫描一行 Payment，处理 products JSON 和 idempotency_key nullable。
 func scanPaymentRow(sc scannable) (*domain.Payment, error) {
 	var p domain.Payment
+	var price domain.Amount
 	var productsStr string
 	var idempotencyKey sql.NullString
 	err := sc.Scan(
 		&p.ID, &p.OrganizationID, &p.Name, &p.DisplayName, &p.Provider, &p.Type,
 		&productsStr, &p.ProductName, &p.ProductDisplayName, &p.Detail,
-		&p.Currency, &p.Price, &p.User, &p.PersonName, &p.PersonIdCard,
+		&p.Currency, &price, &p.User, &p.PersonName, &p.PersonIdCard,
 		&p.PersonEmail, &p.PersonPhone, &p.InvoiceType, &p.InvoiceTitle,
 		&p.InvoiceTaxId, &p.InvoiceRemark, &p.InvoiceUrl, &p.Order,
 		&p.OutOrderId, &p.PayUrl, &p.SuccessUrl, &p.State, &p.Message,
@@ -164,6 +169,7 @@ func scanPaymentRow(sc scannable) (*domain.Payment, error) {
 	if err != nil {
 		return nil, err
 	}
+	p.Price = price.Float64()
 	if idempotencyKey.Valid {
 		p.IdempotencyKey = idempotencyKey.String
 	}

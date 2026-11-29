@@ -103,12 +103,29 @@ func (p *Payment) Validate() error {
 	if err := States.Validate("state", p.State); err != nil {
 		return err
 	}
+	if _, err := ParseAmount(p.Price); err != nil {
+		return apperrors.NewWithMeta(
+			apperrors.CodeUnprocessableEntity,
+			"price must be a decimal with at most four places within the supported range",
+			map[string]any{"field": "price", "value": p.Price},
+		)
+	}
 	if p.Price < 0 {
 		return apperrors.NewWithMeta(
 			apperrors.CodeUnprocessableEntity,
 			"price must be non-negative",
 			map[string]any{"field": "price", "value": p.Price, "min": 0},
 		)
+	}
+	for field, amount := range map[string]float64{
+		"refundedAmount": p.RefundedAmount, "refundingAmount": p.RefundingAmount,
+	} {
+		if _, err := ParseAmount(amount); err != nil {
+			return apperrors.NewWithMeta(apperrors.CodeUnprocessableEntity, "invalid refund total", map[string]any{"field": field, "value": amount})
+		}
+		if amount < 0 {
+			return apperrors.NewWithMeta(apperrors.CodeUnprocessableEntity, "refund totals must be non-negative", map[string]any{"field": field, "value": amount, "min": 0})
+		}
 	}
 	return nil
 }
@@ -139,8 +156,12 @@ func (p *Payment) CanRefund() bool {
 // AvailableForRefund is the amount still open for refunds. The upper bound
 // is price minus what is already refunded or in-flight; callers must also
 // hold the SELECT FOR UPDATE row lock before writing.
-func (p *Payment) AvailableForRefund() float64 {
-	return p.Price - p.RefundedAmount - p.RefundingAmount
+func (p *Payment) AvailableForRefund() (float64, error) {
+	remaining, err := SubtractAmounts(p.Price, p.RefundedAmount)
+	if err != nil {
+		return 0, err
+	}
+	return SubtractAmounts(remaining, p.RefundingAmount)
 }
 
 // CanTransitionTo checks whether the payment may move to the given state.

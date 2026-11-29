@@ -22,19 +22,25 @@ var _ domain.RefundsRepo = RefundsRepository{}
 
 func (r RefundsRepository) scanRefund(sc interface{ Scan(...interface{}) error }) (*domain.Refund, error) {
 	var ref domain.Refund
+	var amount domain.Amount
 	err := sc.Scan(
 		&ref.ID, &ref.OrganizationID, &ref.PaymentID, &ref.OutRefundNo,
-		&ref.Channel, &ref.Amount, &ref.Currency, &ref.Reason,
+		&ref.Channel, &amount, &ref.Currency, &ref.Reason,
 		&ref.State, &ref.ChannelRefundNo, &ref.ErrorCode, &ref.ErrorMessage,
 		&ref.RequestedAt, &ref.CompletedAt, nil, nil, nil,
 	)
 	if err != nil {
 		return nil, err
 	}
+	ref.Amount = amount.Float64()
 	return &ref, nil
 }
 
 func (r RefundsRepository) Create(ctx context.Context, ref *domain.Refund) error {
+	amount, err := domain.FormatAmount(ref.Amount)
+	if err != nil {
+		return err
+	}
 	var errCode, errMsg *string
 	if ref.ErrorCode != nil {
 		s := *ref.ErrorCode
@@ -44,9 +50,9 @@ func (r RefundsRepository) Create(ctx context.Context, ref *domain.Refund) error
 		s := *ref.ErrorMessage
 		errMsg = &s
 	}
-	_, err := r.db.Exec(ctx, RefundInsert,
+	_, err = r.db.Exec(ctx, RefundInsert,
 		ref.ID, ref.OrganizationID, ref.PaymentID, ref.OutRefundNo,
-		ref.Channel, ref.Amount, ref.Currency, ref.Reason, ref.State,
+		ref.Channel, amount, ref.Currency, ref.Reason, ref.State,
 		ref.ChannelRefundNo, errCode, errMsg,
 		ref.RequestedAt, ref.CompletedAt, ref.CreatedAt, ref.UpdatedAt, ref.Revision,
 	)
@@ -128,8 +134,9 @@ func (r RefundsRepository) List(ctx context.Context, organizationID string, limi
 // LockPaymentForRefund 用 SELECT FOR UPDATE 锁住 payment 行，并派生已退/在途金额。
 func (r RefundsRepository) LockPaymentForRefund(ctx context.Context, paymentID string) (*domain.LockedPayment, error) {
 	var p domain.LockedPayment
+	var refunded, refunding, price domain.Amount
 	err := r.db.QueryRow(ctx, RefundLockPayment, paymentID).Scan(
-		&p.RefundedAmount, &p.RefundingAmount, &p.Price, &p.Status,
+		&refunded, &refunding, &price, &p.Status,
 		&p.Provider, &p.OutTradeNo, &p.Currency,
 	)
 	if err != nil {
@@ -138,6 +145,9 @@ func (r RefundsRepository) LockPaymentForRefund(ctx context.Context, paymentID s
 		}
 		return nil, err
 	}
+	p.RefundedAmount = refunded.Float64()
+	p.RefundingAmount = refunding.Float64()
+	p.Price = price.Float64()
 	return &p, nil
 }
 
@@ -156,18 +166,22 @@ var _ domain.AttemptsRepo = AttemptsRepository{}
 // occurred_at, raw_response (jsonb).
 func scanPayAttempt(sc interface{ Scan(...interface{}) error }) (*domain.PayAttempt, error) {
 	var a domain.PayAttempt
+	var amount domain.NullableAmount
 	var rawResponseBytes []byte
 	var stateStr string
 	err := sc.Scan(
 		&a.ID, &a.OrganizationID, &a.PaymentID, &a.RefundID, &a.Channel,
 		&a.AttemptType, &a.AttemptNo, &a.ChannelOrderNo, &a.ChannelRequestID,
-		&stateStr, &a.Amount, &a.Currency, &a.ErrorCode, &a.ErrorMessage, &a.LatencyMs,
+		&stateStr, &amount, &a.Currency, &a.ErrorCode, &a.ErrorMessage, &a.LatencyMs,
 		&a.OccurredAt, &rawResponseBytes,
 	)
 	if err != nil {
 		return nil, err
 	}
 	a.State = domain.AttemptState(stateStr)
+	if amount.Valid {
+		a.Amount = amount.Float64Pointer()
+	}
 	if len(rawResponseBytes) > 0 && string(rawResponseBytes) != jsonNullLiteral {
 		if err := json.Unmarshal(rawResponseBytes, &a.RawResponse); err != nil {
 			return nil, apperrors.WrapInternalf(err, "unmarshal raw_response")
@@ -244,6 +258,14 @@ func (r AttemptsRepository) ListByRefund(ctx context.Context, refundID string) (
 }
 
 func (r AttemptsRepository) Create(ctx context.Context, a *domain.PayAttempt) error {
+	var amount domain.NullableAmount
+	if a.Amount != nil {
+		parsed, err := domain.ParseAmount(*a.Amount)
+		if err != nil {
+			return err
+		}
+		amount = domain.NullableAmount{Amount: parsed, Valid: true}
+	}
 	var rawBytes []byte
 	if len(a.RawResponse) > 0 {
 		var err error
@@ -255,7 +277,7 @@ func (r AttemptsRepository) Create(ctx context.Context, a *domain.PayAttempt) er
 	_, err := r.db.Exec(ctx, AttemptInsert,
 		a.ID, a.OrganizationID, a.PaymentID, a.RefundID, a.Channel,
 		a.AttemptType, a.AttemptNo, a.ChannelOrderNo, a.ChannelRequestID,
-		string(a.State), a.Amount, a.Currency, a.ErrorCode, a.ErrorMessage, a.LatencyMs,
+		string(a.State), amount, a.Currency, a.ErrorCode, a.ErrorMessage, a.LatencyMs,
 		a.OccurredAt, rawBytes,
 	)
 	if err != nil {

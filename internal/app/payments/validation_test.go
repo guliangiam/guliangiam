@@ -75,12 +75,17 @@ func TestValidateRefundAmount(t *testing.T) {
 
 func TestValidateRefundAvailable(t *testing.T) {
 	require.NoError(t, validateRefundAvailable(10, 10))
-	// The float tolerance keeps an honest request at the ceiling passing.
-	require.NoError(t, validateRefundAvailable(10.00005, 10))
+	require.NoError(t, validateRefundAvailable(0.1, 0.1))
+	require.NoError(t, validateRefundAvailable(0.0001, 0.0001))
+
+	appErr, ok := validateRefundAvailable(10.0001, 10).(*apperrors.Error)
+	require.True(t, ok)
+	require.Equal(t, apperrors.CodePaymentRefundExceedsBalance, appErr.Code)
+	require.Equal(t, 422, appErr.HTTPStatus())
 
 	err := validateRefundAvailable(10.01, 10)
 	require.Error(t, err)
-	appErr, ok := err.(*apperrors.Error)
+	appErr, ok = err.(*apperrors.Error)
 	require.True(t, ok, "guard must return *apperrors.Error, got %T", err)
 	assert.Equal(t, apperrors.CodePaymentRefundExceedsBalance, appErr.Code)
 	assert.Equal(t, 422, appErr.HTTPStatus())

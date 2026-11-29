@@ -186,7 +186,7 @@ func TestRepository_Create(t *testing.T) {
 		WithArgs(
 			testPayID, testOrgID6, "my-pay", "My Payment", "stripe", "subscription",
 			string(productsJSON), "Pro Plan", "Pro Plan Display", "Monthly subscription",
-			"USD", 29.99, testUserID, "张三", "ID123456",
+			"USD", "29.9900", testUserID, "张三", "ID123456",
 			"zhangsan@example.com", "+8613800138000", "personal", "张三",
 			"TAX001", "no remark", "", "order-abc",
 			"out-xyz", "https://pay.example.com", "https://success.example.com",
@@ -242,7 +242,7 @@ func TestRepository_Create_NoIdem(t *testing.T) {
 		WithArgs(
 			testPayID, testOrgID6, "my-pay", "My Payment", "stripe", "subscription",
 			string(productsJSON), "Pro Plan", "", "",
-			"USD", 29.99, testUserID, "张三", "",
+			"USD", "29.9900", testUserID, "张三", "",
 			"", "", "", "",
 			"", "", "", "order-abc",
 			"", "", "", "created", "",

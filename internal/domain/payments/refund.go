@@ -67,8 +67,12 @@ type LockedPayment struct {
 // CalculateNewRefundedAmount is the lock-free estimate the caller can use
 // before acquiring the SELECT FOR UPDATE guard. Actual write-side locking
 // happens in the App layer — this method only computes the target total.
-func (r *Refund) CalculateNewRefundedAmount(currentRefunded, currentRefunding float64) float64 {
-	return currentRefunded + currentRefunding + r.Amount
+func (r *Refund) CalculateNewRefundedAmount(currentRefunded, currentRefunding float64) (float64, error) {
+	total, err := AddAmounts(currentRefunded, currentRefunding)
+	if err != nil {
+		return 0, err
+	}
+	return AddAmounts(total, r.Amount)
 }
 
 func (r *Refund) Validate() error {
@@ -83,6 +87,13 @@ func (r *Refund) Validate() error {
 	}
 	if r.OutRefundNo == "" {
 		return apperrors.NewInvalidArgument("outRefundNo is required")
+	}
+	if _, err := ParseAmount(r.Amount); err != nil {
+		return apperrors.NewWithMeta(
+			apperrors.CodeUnprocessableEntity,
+			"amount must be a decimal with at most four places within the supported range",
+			map[string]any{"field": "amount", "value": r.Amount},
+		)
 	}
 	if r.Amount <= 0 {
 		return apperrors.NewWithMeta(apperrors.CodeUnprocessableEntity, "amount must be positive", map[string]any{"field": "amount", "value": r.Amount, "min": 0})

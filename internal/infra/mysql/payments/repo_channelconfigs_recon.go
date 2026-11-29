@@ -233,13 +233,13 @@ func (r ReconRepository) CreateItem(ctx context.Context, item *domain.ReconItem)
 	if item.LocalPaymentID != nil {
 		localPaymentID = sql.NullString{String: *item.LocalPaymentID, Valid: true}
 	}
-	var channelAmount sql.NullFloat64
-	if item.ChannelAmount != nil {
-		channelAmount = sql.NullFloat64{Float64: *item.ChannelAmount, Valid: true}
+	channelAmount, err := domain.NewNullableAmount(item.ChannelAmount)
+	if err != nil {
+		return err
 	}
-	var localAmount sql.NullFloat64
-	if item.LocalAmount != nil {
-		localAmount = sql.NullFloat64{Float64: *item.LocalAmount, Valid: true}
+	localAmount, err := domain.NewNullableAmount(item.LocalAmount)
+	if err != nil {
+		return err
 	}
 	var channelState sql.NullString
 	if item.ChannelState != nil {
@@ -262,7 +262,7 @@ func (r ReconRepository) CreateItem(ctx context.Context, item *domain.ReconItem)
 	if item.Note != nil {
 		note = sql.NullString{String: *item.Note, Valid: true}
 	}
-	_, err := r.db.ExecContext(ctx, reconItemInsert,
+	_, err = r.db.ExecContext(ctx, reconItemInsert,
 		item.ID, item.BatchID, item.DiffType, channelOrderNo, localPaymentID,
 		channelAmount, localAmount, channelState, localState,
 		item.Resolved, resolvedBy, resolvedAt, note, item.CreatedAt,

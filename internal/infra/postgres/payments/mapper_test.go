@@ -1,11 +1,13 @@
 package payments
 
 import (
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"testing"
 	"time"
 
+	domain "github.com/guliangiam/guliangiam/internal/domain/payments"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -23,6 +25,13 @@ func (m *mockScanner) Scan(dest ...interface{}) error {
 		return errors.New("not enough values")
 	}
 	for i, d := range dest {
+		switch d.(type) {
+		case *domain.Amount, *domain.NullableAmount:
+			if err := d.(sql.Scanner).Scan(m.values[i]); err != nil {
+				return err
+			}
+			continue
+		}
 		switch v := m.values[i].(type) {
 		case int64:
 			if ptr, ok := d.(*int64); ok {

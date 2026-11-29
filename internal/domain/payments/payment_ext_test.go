@@ -38,7 +38,10 @@ func TestPayment_AvailableForRefund(t *testing.T) {
 	p := &payments.Payment{
 		Price: 100.0, RefundedAmount: 20.0, RefundingAmount: 10.0,
 	}
-	got := p.AvailableForRefund()
+	got, err := p.AvailableForRefund()
+	if err != nil {
+		t.Fatalf("AvailableForRefund: %v", err)
+	}
 	want := 70.0
 	if got != want {
 		t.Errorf("AvailableForRefund = %v, want %v", got, want)
