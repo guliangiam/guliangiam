@@ -122,6 +122,10 @@ func (s Service) CASLogin(ctx context.Context, command CASLoginCommand) (*CASLog
 	uid := user.ID
 	var ticketCreateErr error
 	err = s.UOW.WithinTransaction(ctx, func(ctx context.Context, tx appuow.UnitOfWork) error {
+		now := s.Clock.Now()
+		if err := checkPaidUserSubscription(ctx, tx, user, now); err != nil {
+			return err
+		}
 		if evalErr := s.evaluateLoginRisk(ctx, tx, "cas", organization.ID, &uid,
 			"", "", "", map[string]any{}); evalErr != nil {
 			switch evalErr.(type) {
@@ -138,7 +142,6 @@ func (s Service) CASLogin(ctx context.Context, command CASLoginCommand) (*CASLog
 			return err
 		}
 
-		now := s.Clock.Now()
 		ticketDBID, _ := platformuuid.V7Generator{}.NewString()
 		ticket := &casdomain.Ticket{
 			ID:         ticketDBID,
