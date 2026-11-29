@@ -315,7 +315,7 @@ CREATE TABLE IF NOT EXISTS `idempotency_keys` (
     `request_hash` TEXT NOT NULL,
     `status` VARCHAR(64) NOT NULL DEFAULT 'in_progress',
     `response_status` INT,
-    `response_body` JSON,
+    `response_body` MEDIUMTEXT,
     `content_type` TEXT,
     `completed_at` TIMESTAMP,
     `expires_at` TIMESTAMP NOT NULL,

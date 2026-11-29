@@ -134,6 +134,7 @@ func (r *Repository) tryAcquireDB(ctx context.Context, db shared.DBTX, rec *doma
 			rec.Scope, rec.Key, rec.RequestMethod, rec.RequestPath, rec.RequestHash)
 		reacquired, rerr := scanRecord(row)
 		if rerr == nil {
+			rec.ID = reacquired.ID
 			return reacquired, true, nil
 		}
 		if !stderrors.Is(rerr, pgx.ErrNoRows) {
@@ -239,7 +240,7 @@ func scanRecord(row interface{ Scan(dest ...any) error }) (*domainidem.Record, e
 		s := *respStatus
 		rec.ResponseStatus = &s
 	}
-	if respBody != nil && *respBody != "" {
+	if respBody != nil {
 		rec.ResponseBody = respBody
 	}
 	if contentType != nil && *contentType != "" {

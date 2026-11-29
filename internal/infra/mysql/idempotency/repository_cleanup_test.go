@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/assert"
 
 	domainidem "github.com/guliangiam/guliangiam/internal/domain/idempotency"
+	apperrors "github.com/guliangiam/guliangiam/internal/platform/errors"
 )
 
 func newMockDB(t *testing.T) (*sql.DB, sqlmock.Sqlmock) {
@@ -18,6 +19,119 @@ func newMockDB(t *testing.T) (*sql.DB, sqlmock.Sqlmock) {
 	db, mock, err := sqlmock.New()
 	assert.NoError(t, err)
 	return db, mock
+}
+
+func TestRepository_TryAcquireInsertUsesExecAndReadsCreatedRecord(t *testing.T) {
+	db, mock := newMockDB(t)
+	defer db.Close()
+	cols := []string{
+		"id", "organization_id", "scope", "idempotency_key",
+		"request_method", "request_path", "request_hash", "status",
+		"response_status", "response_body", "content_type", "completed_at", "expires_at", "created_at",
+	}
+	now := time.Date(2026, 11, 10, 10, 0, 0, 0, time.UTC)
+	const scope = "orders:/api/v1/orders:org-1:user-1"
+	const key = "0193a7e2-7a3b-700c-9f2a-1b9c0a4d7e99"
+	rec := &domainidem.Record{ID: "rec-new", Scope: scope, Key: key, RequestMethod: "POST", RequestPath: "/api/v1/orders", RequestHash: "h1"}
+
+	mock.ExpectExec(regexp.QuoteMeta(QueryTryAcquire)).
+		WithArgs("rec-new", nil, scope, key, "POST", "/api/v1/orders", "h1").
+		WillReturnResult(sqlmock.NewResult(0, 1))
+	mock.ExpectQuery(regexp.QuoteMeta(QueryGetByScopeKey)).WithArgs(scope, key).
+		WillReturnRows(sqlmock.NewRows(cols).AddRow(
+			"rec-new", nil, scope, key, "POST", "/api/v1/orders", "h1", "in_progress",
+			nil, nil, nil, nil, now.Add(24*time.Hour), now,
+		))
+
+	out, acquired, err := NewRepository(db).TryAcquire(context.Background(), rec)
+	assert.NoError(t, err)
+	assert.True(t, acquired)
+	if assert.NotNil(t, out) {
+		assert.Equal(t, "rec-new", out.ID)
+		assert.Equal(t, domainidem.StatusInProgress, out.Status)
+	}
+	assert.NoError(t, mock.ExpectationsWereMet())
+}
+
+func TestRepository_TryAcquireReclaimsExpiredRecordBeforeRetry(t *testing.T) {
+	db, mock := newMockDB(t)
+	defer db.Close()
+	cols := []string{
+		"id", "organization_id", "scope", "idempotency_key",
+		"request_method", "request_path", "request_hash", "status",
+		"response_status", "response_body", "content_type", "completed_at", "expires_at", "created_at",
+	}
+	now := time.Date(2026, 11, 10, 10, 0, 0, 0, time.UTC)
+	const scope = "orders:/api/v1/orders:org-1:user-1"
+	const key = "0193a7e2-7a3b-700c-9f2a-1b9c0a4d7e99"
+	rec := &domainidem.Record{ID: "rec-new", Scope: scope, Key: key, RequestMethod: "POST", RequestPath: "/api/v1/orders", RequestHash: "h1"}
+
+	mock.ExpectExec(regexp.QuoteMeta(QueryTryAcquire)).
+		WithArgs("rec-new", nil, scope, key, "POST", "/api/v1/orders", "h1").
+		WillReturnResult(sqlmock.NewResult(0, 0))
+	mock.ExpectExec(regexp.QuoteMeta(`DELETE FROM guliangiam.idempotency_keys
+			WHERE scope = ? AND idempotency_key = ? AND expires_at <= NOW()`)).
+		WithArgs(scope, key).
+		WillReturnResult(sqlmock.NewResult(0, 1))
+	mock.ExpectExec(regexp.QuoteMeta(QueryTryAcquire)).
+		WithArgs("rec-new", nil, scope, key, "POST", "/api/v1/orders", "h1").
+		WillReturnResult(sqlmock.NewResult(0, 1))
+	mock.ExpectQuery(regexp.QuoteMeta(QueryGetByScopeKey)).WithArgs(scope, key).
+		WillReturnRows(sqlmock.NewRows(cols).AddRow(
+			"rec-new", nil, scope, key, "POST", "/api/v1/orders", "h1", "in_progress",
+			nil, nil, nil, nil, now.Add(24*time.Hour), now,
+		))
+
+	out, acquired, err := NewRepository(db).TryAcquire(context.Background(), rec)
+	assert.NoError(t, err)
+	assert.True(t, acquired)
+	if assert.NotNil(t, out) {
+		assert.Equal(t, "rec-new", out.ID)
+	}
+	assert.NoError(t, mock.ExpectationsWereMet())
+}
+
+func TestRepository_TryAcquireFailedSameHashReacquired(t *testing.T) {
+	db, mock := newMockDB(t)
+	defer db.Close()
+	cols := []string{
+		"id", "organization_id", "scope", "idempotency_key",
+		"request_method", "request_path", "request_hash", "status",
+		"response_status", "response_body", "content_type", "completed_at", "expires_at", "created_at",
+	}
+	now := time.Date(2026, 11, 10, 10, 0, 0, 0, time.UTC)
+	const scope = "orders:/api/v1/orders:org-1:user-1"
+	const key = "0193a7e2-7a3b-700c-9f2a-1b9c0a4d7e99"
+	rec := &domainidem.Record{Scope: scope, Key: key, RequestMethod: "POST", RequestPath: "/api/v1/orders", RequestHash: "h1"}
+	mock.ExpectExec(regexp.QuoteMeta(QueryTryAcquire)).
+		WithArgs(sqlmock.AnyArg(), nil, scope, key, "POST", "/api/v1/orders", "h1").
+		WillReturnResult(sqlmock.NewResult(0, 0))
+	mock.ExpectExec(regexp.QuoteMeta(QueryDeleteExpiredByKey)).WithArgs(scope, key).
+		WillReturnResult(sqlmock.NewResult(0, 0))
+	mock.ExpectQuery(regexp.QuoteMeta(QueryGetByScopeKey)).WithArgs(scope, key).
+		WillReturnRows(sqlmock.NewRows(cols).AddRow(
+			"rec-1", nil, scope, key, "POST", "/api/v1/orders", "h1", "failed",
+			500, `{"error":true}`, "application/json", now, now.Add(time.Hour), now,
+		))
+	mock.ExpectExec(regexp.QuoteMeta(`UPDATE guliangiam.idempotency_keys
+				SET status = 'in_progress', request_method = ?, request_path = ?, request_hash = ?,
+				    response_status = NULL, response_body = NULL, content_type = NULL,
+				    completed_at = NULL, expires_at = DATE_ADD(NOW(), INTERVAL 24 HOUR), updated_at = NOW()
+				WHERE scope = ? AND idempotency_key = ? AND status = 'failed' AND expires_at > NOW()`)).
+		WithArgs("POST", "/api/v1/orders", "h1", scope, key).
+		WillReturnResult(sqlmock.NewResult(0, 1))
+	mock.ExpectQuery(regexp.QuoteMeta(QueryGetByScopeKey)).WithArgs(scope, key).
+		WillReturnRows(sqlmock.NewRows(cols).AddRow(
+			"rec-1", nil, scope, key, "POST", "/api/v1/orders", "h1", "in_progress",
+			nil, nil, nil, nil, now.Add(24*time.Hour), now,
+		))
+
+	out, acquired, err := NewRepository(db).TryAcquire(context.Background(), rec)
+	assert.NoError(t, err)
+	assert.True(t, acquired)
+	assert.Equal(t, "rec-1", out.ID)
+	assert.Equal(t, domainidem.StatusInProgress, out.Status)
+	assert.NoError(t, mock.ExpectationsWereMet())
 }
 
 func TestRepository_DeleteExpired(t *testing.T) {
@@ -70,6 +184,22 @@ func TestRepository_Complete_EmptyContentTypeStoresNull(t *testing.T) {
 
 // TestRepository_GetByScopeAndKey_ContentTypeShape pins the 14-column scan
 // (content_type after response_body) and the NULL fallback for legacy rows.
+func TestRepository_CompleteRejectsMissingOrNonInProgressRecord(t *testing.T) {
+	db, mock := newMockDB(t)
+	defer db.Close()
+
+	mock.ExpectExec(regexp.QuoteMeta(QueryComplete)).
+		WithArgs("succeeded", 200, `{"ok":true}`, "application/json", "rec-1").
+		WillReturnResult(sqlmock.NewResult(0, 0))
+
+	err := NewRepository(db).Complete(context.Background(), "rec-1", domainidem.StatusSucceeded, 200, `{"ok":true}`, "application/json")
+	var appErr *apperrors.Error
+	if assert.ErrorAs(t, err, &appErr) {
+		assert.Equal(t, apperrors.CodeConflict, appErr.Code)
+	}
+	assert.NoError(t, mock.ExpectationsWereMet())
+}
+
 func TestRepository_GetByScopeAndKey_ContentTypeShape(t *testing.T) {
 	db, mock := newMockDB(t)
 	defer db.Close()

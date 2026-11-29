@@ -543,7 +543,7 @@ CREATE TABLE IF NOT EXISTS guliangiam.idempotency_keys (
     request_hash TEXT NOT NULL,
     status VARCHAR(64) NOT NULL DEFAULT 'in_progress',
     response_status INTEGER,
-    response_body JSONB,
+    response_body TEXT,
     content_type TEXT,
     completed_at TIMESTAMPTZ,
     expires_at TIMESTAMPTZ NOT NULL DEFAULT now() + INTERVAL '24 hours',

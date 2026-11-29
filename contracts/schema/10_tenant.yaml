@@ -677,7 +677,7 @@ columns:
   type: INTEGER
   nullable: true
 - name: response_body
-  type: JSONB
+  type: LONGTEXT
   nullable: true
 - name: content_type
   type: TEXT

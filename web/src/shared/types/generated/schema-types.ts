@@ -835,7 +835,7 @@ export type IdempotencyKeys = {
   request_hash: string; // NOT NULL
   status: string; // NOT NULL
   response_status: number | null;
-  response_body: unknown | null;
+  response_body: string | null;
   content_type: string | null;
   completed_at: string | null;
   expires_at: string; // NOT NULL

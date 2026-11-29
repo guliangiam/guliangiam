@@ -95,28 +95,92 @@ func (r Repository) TryAcquire(ctx context.Context, rec *domainidem.Record) (*do
 		rec.ID = id.String()
 	}
 
-	row := r.db.QueryRowContext(ctx, QueryTryAcquire,
+	created, inserted, err := r.insertAcquire(ctx, rec)
+	if err != nil || inserted {
+		return created, inserted, err
+	}
+
+	tag, err := r.db.ExecContext(ctx, QueryDeleteExpiredByKey, rec.Scope, rec.Key)
+	if err != nil {
+		return nil, false, apperrors.WrapInternalf(err, "idempotency: reclaim expired key")
+	}
+	reclaimed, err := tag.RowsAffected()
+	if err != nil {
+		return nil, false, apperrors.WrapInternalf(err, "idempotency: reclaim expired key rows")
+	}
+	if reclaimed > 0 {
+		created, inserted, err = r.insertAcquire(ctx, rec)
+		if err != nil || inserted {
+			return created, inserted, err
+		}
+	}
+	return r.readOnConflict(ctx, rec)
+}
+
+func (r Repository) insertAcquire(ctx context.Context, rec *domainidem.Record) (*domainidem.Record, bool, error) {
+	res, err := r.db.ExecContext(ctx, QueryTryAcquire,
 		rec.ID, orgIDArg(rec.OrganizationID), rec.Scope, rec.Key,
 		rec.RequestMethod, rec.RequestPath, rec.RequestHash,
 	)
-	created, err := scanRecord(row)
 	if err != nil {
-		if stderrors.Is(err, sql.ErrNoRows) {
-			// MySQL ON DUPLICATE KEY UPDATE scope=scope + RETURNING — 冲突时返回 no rows
-			return r.readOnConflict(ctx, rec.Scope, rec.Key)
-		}
 		return nil, false, apperrors.WrapInternalf(err, "idempotency: try acquire")
+	}
+	affected, err := res.RowsAffected()
+	if err != nil {
+		return nil, false, apperrors.WrapInternalf(err, "idempotency: try acquire rows")
+	}
+	if affected == 0 {
+		return nil, false, nil
+	}
+	created, err := r.GetByScopeAndKey(ctx, rec.Scope, rec.Key)
+	if err != nil {
+		return nil, false, err
+	}
+	if created == nil || created.ID != rec.ID {
+		return nil, false, nil
 	}
 	return created, true, nil
 }
 
-func (r Repository) readOnConflict(ctx context.Context, scope, key string) (*domainidem.Record, bool, error) {
-	existing, err := r.GetByScopeAndKey(ctx, scope, key)
+func (r Repository) readOnConflict(ctx context.Context, rec *domainidem.Record) (*domainidem.Record, bool, error) {
+	existing, err := r.GetByScopeAndKey(ctx, rec.Scope, rec.Key)
 	if err != nil {
 		return nil, false, err
 	}
 	if existing == nil {
 		return nil, false, apperrors.NewConflict("idempotency: key exists but not readable")
+	}
+	if existing.Status == domainidem.StatusFailed && existing.RequestHash == rec.RequestHash {
+		res, err := r.db.ExecContext(ctx, QueryReacquireFailed,
+			rec.RequestMethod, rec.RequestPath, rec.RequestHash, rec.Scope, rec.Key)
+		if err != nil {
+			return nil, false, apperrors.WrapInternalf(err, "idempotency: reacquire failed record")
+		}
+		affected, err := res.RowsAffected()
+		if err != nil {
+			return nil, false, apperrors.WrapInternalf(err, "idempotency: reacquire failed rows")
+		}
+		if affected > 0 {
+			current, err := r.GetByScopeAndKey(ctx, rec.Scope, rec.Key)
+			if err != nil {
+				return nil, false, err
+			}
+			if current == nil {
+				return nil, false, apperrors.NewConflict("idempotency: key exists but not readable")
+			}
+			rec.ID = current.ID
+			return current, true, nil
+		}
+		// A concurrent retry won. Return its current state to the middleware;
+		// never run a second business execution.
+		current, err := r.GetByScopeAndKey(ctx, rec.Scope, rec.Key)
+		if err != nil {
+			return nil, false, err
+		}
+		if current == nil {
+			return nil, false, apperrors.NewConflict("idempotency: key exists but not readable")
+		}
+		return current, false, nil
 	}
 	return existing, false, nil
 }
@@ -127,11 +191,18 @@ func (r Repository) Complete(ctx context.Context, id string, status domainidem.S
 	if respContentType != "" {
 		contentType = respContentType
 	}
-	_, err := r.db.ExecContext(ctx, QueryComplete,
+	res, err := r.db.ExecContext(ctx, QueryComplete,
 		string(status), respStatus, respBody, contentType, id,
 	)
 	if err != nil {
-		return apperrors.WrapInternalf(err, "idempotency complete")
+		return apperrors.WrapInternalf(err, "idempotency: complete")
+	}
+	affected, err := res.RowsAffected()
+	if err != nil {
+		return apperrors.WrapInternalf(err, "idempotency: complete rows")
+	}
+	if affected == 0 {
+		return apperrors.NewConflict("idempotency: record not found or not in_progress")
 	}
 	return nil
 }
