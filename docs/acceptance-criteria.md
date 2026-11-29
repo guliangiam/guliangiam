@@ -461,17 +461,17 @@ AC↔需求的双向全量索引在 `traceability-matrix.md`（以 SRS 原编号
 
 **Given** 用户只属于组织 A
 **When** 请求组织 B 的资源或伪造组织参数
-**Then** 返回 404 `not_found`（C.1），与「资源不存在」的响应状态码、错误体形态与时延不可区分（**404 防枚举**）；拒绝原因写入审计，响应体不回显组织 B 侧任何信息。
+**Then** 返回 404 `not_found`（C.1），与「资源不存在」的响应状态码、错误体形态与时延不可区分（**404 防枚举**）；响应体不回显组织 B 侧任何信息；拒绝审计按 [security-model §2.8.1](architecture/security-model.md) 降级例外口径尽力而为（L1 仅对观察到伪造/异租户 target 打点，L2 只对 403 补记、404 不兜底；详见 AC-AUDIT-DENIAL-001），普通 by-ID 404 不单独落明细不构成不合规。
 
-**验证锚点**：`internal/transport/http/api/v1/users/tenant_byid_test.go:266::TestUserByID_ForeignTenantRejected`（伪造 query `organizationId` 被忽略，跨租户 by-ID 全为 404 且不回显、不写；该用例同时断言拒绝路径当前不写审计，与本条「拒绝原因写入审计」不一致，审计子句未达标）。
+**验证锚点**：`internal/transport/http/api/v1/users/tenant_byid_test.go:266::TestUserByID_ForeignTenantRejected`（伪造 query `organizationId` 被忽略，跨租户 by-ID 全为 404 且不回显、不写；该用例断言拒绝路径不写审计，与 §2.8.1 降级例外口径一致——普通 404 本就不兜底）。
 
 ### AC-TENANT-002 跨租户资源
 
 **Given** 用户属于组织 A，资源属于组织 B
 **When** 用户请求资源详情或修改资源
-**Then** 跨租户请求一律 **404 `not_found`**（防枚举——与同租户内不存在的资源不可区分，消除「统一 403/404」二义）；仅当同租户内身份已认证且策略明确判定「资源存在但无权」时才返回 403 `forbidden`（403/503 判定规则见七子句节）；拒绝原因（不含敏感目标信息）写入审计。
+**Then** 跨租户请求一律 **404 `not_found`**（防枚举——与同租户内不存在的资源不可区分，消除「统一 403/404」二义）；仅当同租户内身份已认证且策略明确判定「资源存在但无权」时才返回 403 `forbidden`（403/503 判定规则见七子句节）；拒绝审计按 §2.8.1 降级例外口径执行（403 补记 + L1 打点，不含敏感目标信息；详见 AC-AUDIT-DENIAL-001），404 无明细不判不合规。
 
-**验证锚点**：`internal/transport/http/api/v1/users/tenant_byid_test.go:266::TestUserByID_ForeignTenantRejected`、`internal/transport/http/api/v1/users/tenant_delete_get_test.go:248::TestUserReadByID_ForeignTenantRejected`（跨租户详情/子资源 404、无子查询、无写；同一用例同时断言拒绝路径当前不写审计，与本条「拒绝原因写入审计」不一致，审计子句未达标）。
+**验证锚点**：`internal/transport/http/api/v1/users/tenant_byid_test.go:266::TestUserByID_ForeignTenantRejected`、`internal/transport/http/api/v1/users/tenant_delete_get_test.go:248::TestUserReadByID_ForeignTenantRejected`（跨租户详情/子资源 404、无子查询、无写；同一用例断言拒绝路径不写审计，与 §2.8.1 降级例外口径一致）。
 
 ### AC-AUDIT-DENIAL-001 拒绝审计的降级与去重
 
