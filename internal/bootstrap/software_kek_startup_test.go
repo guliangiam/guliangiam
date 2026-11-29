@@ -23,7 +23,7 @@ func stubDownstreamStartupSeams(t *testing.T) (validationCalled *bool) {
 		constructFieldEncryptor = oc
 	})
 	called := false
-	initKMSProvider = func(string) string { return "" }
+	initKMSProvider = func(string) error { return nil }
 	validateConfig = func() { called = true }
 	validateCryptoProfile = func() (platformcrypto.ProfileReport, error) {
 		return platformcrypto.ProfileReport{Profile: string(platformcrypto.ProfileDefault), Available: true}, nil

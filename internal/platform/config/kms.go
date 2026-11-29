@@ -65,7 +65,8 @@ func KeyProviderDescribe() string { return currentKeyProvider.Describe() }
 // InitKMSProvider 根据 KMS_PROVIDER 环境变量选择 provider。
 // 调用时机：bootstrap 在 ValidateOrPanic 之前调用一次，随后字段加密器构造
 // 读取 provider 提供的密钥。之后 provider 只读。
-func InitKMSProvider(name string) string {
+// 未知取值返回错误且不改变当前 provider，绝不回退到环境变量密钥。
+func InitKMSProvider(name string) error {
 	switch strings.ToLower(strings.TrimSpace(name)) {
 	case "", "env", "environment":
 		currentKeyProvider = &envKeyProvider{}
@@ -75,11 +76,10 @@ func InitKMSProvider(name string) string {
 		slog.Warn("KMS_PROVIDER=none — 使用 EnvKeyProvider（仅开发/测试）")
 		currentKeyProvider = &envKeyProvider{}
 	default:
-		slog.Warn("未知 KMS_PROVIDER，回退 EnvKeyProvider", "provider", name)
-		currentKeyProvider = &envKeyProvider{}
+		return apperrors.New(apperrors.CodeInvalidArgument, "KMS_PROVIDER must select the env or vault provider; unknown values are not supported")
 	}
 	slog.Info("KMS provider initialized", "provider", currentKeyProvider.Describe())
-	return currentKeyProvider.Describe()
+	return nil
 }
 
 // ----------------------------------------------------------------------------
@@ -210,7 +210,8 @@ func (p *vaultKeyProvider) ReadAll() {
 
 func (p *vaultKeyProvider) Describe() string {
 	if p.readErr != nil {
-		return fmt.Sprintf("vault (stub, error: %v)", p.readErr)
+		// readErr may contain the remote response body; never copy it to startup logs.
+		return "vault (stub, initialization failed)"
 	}
 	return fmt.Sprintf("vault (%s/%s)", p.addr, p.path)
 }

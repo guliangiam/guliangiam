@@ -236,7 +236,10 @@ func applySoftwareKEKPolicy() error {
 //  4. 裁决加密能力档位：gm 档缺能力拒绝启动；
 //  5. 构造并校验字段加密器：base64/长度/算法/SM4 可用性的唯一规则集。
 func applyStartupConfig() error {
-	initKMSProvider(os.Getenv("KMS_PROVIDER"))
+	if err := initKMSProvider(os.Getenv("KMS_PROVIDER")); err != nil {
+		slog.Error("KMS provider initialization failed", "error", err)
+		return err
+	}
 	if err := applySoftwareKEKPolicy(); err != nil {
 		return err
 	}
