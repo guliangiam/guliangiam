@@ -466,7 +466,7 @@
 
 ## [Unreleased] — 2026-11-03
 
-- fix(governance): 措辞化 TEXT 默认值门禁理由——明确其为项目策略而非 MySQL 能力限制（MySQL 8.4 已支持文本表达式默认值），多方言 JSON/数组渲染策略统一指向 ADR-023；门禁对 HEAD 声明层保持 PASS（0 债务）（R3-B 措辞批）
+- docs(security): 收口 S-09 与实现的设计差——公开白名单口径登记为「精确模板 + 与 surfaces.yaml 协议面一一对应的前缀族」双形态，明确泛型 `/cas/*` 根族豁免仅覆盖租户级协议端点、会话内 `/api/v1/auth/cas/*`（含 /login）属受保护协议端点不入公开豁免（L5 F3/收口清单第 16 条）；文档八门禁 PASS
 
 - fix(governance): 措辞化 TEXT 默认值门禁理由——明确其为项目策略而非 MySQL 能力限制（MySQL 8.4 已支持文本表达式默认值），多方言 JSON/数组渲染策略统一指向 ADR-023；门禁对 HEAD 声明层保持 PASS（0 债务）（R3-B 措辞批）
 - 红线裁决 R5 落地（任务 #35/#49 支付审查收口）：`contracts/schema/70_commerce.yaml` 为 `payments` 增补 `ck_payments_refund_limit` CHECK（`refunded_amount>=0 AND refunding_amount>=0 AND refunded_amount+refunding_amount<=price`），补齐 state-machine-registry 不变量早已登记但 DDL 缺失的强制源；生成 V25 迁移（含条件化 ADD/DROP CONSTRAINT 回滚）+ 四方言镜像 + 运行期账本（27 链）。`docs/design/commerce/payment.md` 按用户批准并入目标态重写稿（能力验收矩阵、回调失败闭锁、单一退款并发协议），追溯矩阵随之 ±2 行再生成。
