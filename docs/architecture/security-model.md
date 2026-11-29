@@ -18,7 +18,7 @@
 | ID | 安全不变量 | 声明锚点 | AC 覆盖 | 落点 |
 |---|---|---|---|---|
 | S-01 | 三类密码学资产（随机串 / 密钥对 / 证书）各有独立存储形态与读面，不得混用 | 本节；§2.7 | AC-CRYPTO-004 | `contracts/schema/20_identity.yaml`（`client_secret_hash`）、`contracts/schema/40_session.yaml`（`token_hash`）、`contracts/schema/80_governance.yaml`（`keys`/`certs`） |
-| S-02 | 私钥只以密文形态落库或仅在部署期注入，读接口与导出不得回传明文 | §2.7；AC-JWKS-001 | AC-JWKS-001 | `internal/app/keys/dto.go`、`internal/app/certs/mapper.go` |
+| S-02 | 私钥只以密文形态落库或仅在部署期注入，读接口不得回传明文；唯一放行的明文出口是同时满足三重闸门（钉选专属权限点 `keys:export`/`certs:export`、`key.exported`/`certs.exported` 审计、`Cache-Control: no-store`）的一次性导出端点（G8 系列经显式授权能力，见 AC-KEY-004） | §2.7；AC-JWKS-001；AC-KEY-004 | AC-JWKS-001、AC-KEY-004 | `internal/app/keys/dto.go`、`internal/app/certs/mapper.go`、`internal/app/keys/export_key.go`、`internal/app/certs/export_cert.go` |
 | S-03 | 缺失密钥 fail-close：所有环境拒绝启动，无明文降级；签发路径不得改用占位密钥 | §2.7 红线；§2.21 | AC-KEY-003、AC-CRYPTO-001 | `internal/platform/crypto/field_encryption.go`、`internal/bootstrap/wire_jwks_keys.go` |
 | S-04 | 所有 bearer 凭据只存哈希（可带前缀），明文仅在创建/轮换响应出现一次 | §2.17 | AC-TOKEN-013、AC-SESSION-002 | `internal/platform/crypto/token_hash.go`、`contracts/schema/40_session.yaml` |
 | S-05 | 审计与业务同事务写入，`records` 以哈希链串联并锚定 | [ADR-031](../adr/ADR-031-region-residency-sm-crypto-audit-chain.md)；[audit.md](../design/infrastructure/audit.md) | AC-AUDITCHAIN-001、AC-AUDITCHAIN-002 | `contracts/schema/60_audit.yaml`、`internal/platform/outbox/providers/audit/chain.go` |
