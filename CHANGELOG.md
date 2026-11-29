@@ -465,6 +465,7 @@
 | **V4.403** | **2026-11-28** | 登录预览真实化（FE-B-23，关闭 OPEN-FE-12）：`LoginPreviewPanel` 移除四类桩件（能力全 false / 硬编码 google·wechat·apple / 空验证码 widget / 固定 zh-CN+en 语言列表）与自定义登录 HTML 的 preview-only Alert，改为复用真实登录页的同一批派生（`useBrowserCapabilities` + `getSigninMethodTabs`、`getVisibleSigninProviders` + `buildProviderSigninOptions`、`useCaptchaFlow` + 与真实页同一个 lazy `CaptchaWidget`、组织 `settings.languages`、应用自身 `signupUrl`/`forgetUrl`/`enableSignup`）；`getVisibleSigninProviders` 上收为 `web/src/shared/lib/auth-signin-providers.ts` 的单一实现，`useLoginPageViewModel.ts` 的私有副本删除 |
 
 ## [Unreleased] — 2026-11-03
+- security(masking): 凭证脱敏门禁扩面（L5-F1 选项 B）——扫描范围从 internal/app 扩至 internal/transport，读侧结构名后缀纳入 `Export`，无 json tag 字段按字段名匹配（Go 序列化行为），消除 `PrivateKey string` 类盲点；13 处一次性下发/协议载荷（G8-a 三重闸门导出、令牌/轮换/TOTP/域名挑战签发响应）逐条登记理由化豁免，负向探针证实扩面可捕获真实泄漏。
 - docs(security): 补正 S-02 行落地并清洗 traceability-matrix——`65103a2` 探针 worktree 误置副本致矩阵混入幻影来源，本次以无副本全新生成矩阵覆盖；七项文档门禁 exit 0 复验（L5-F1 收口补正）
 - docs(security): S-02 权威源冲突收口——security-model 读面禁明文条款 carve-out 三重闸门（keys:export/certs:export 钉选 + key.exported/certs.exported 审计 + no-store）一次性导出通道，新增 AC-KEY-004 固化验收锚点（L5-F1 文档债）
 - docs(ac): AC-TENANT-001/002 拒绝审计子句按 security-model §2.8.1 降级例外口径对齐（404 不兜底为既定裁决），移除「审计子句未达标」自述矛盾（L5-F4 文档债收口）

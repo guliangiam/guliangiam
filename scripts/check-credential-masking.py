@@ -43,7 +43,7 @@ Usage: python3 scripts/check-credential-masking.py
 Exit code 0 = every read-side credential field is masked or allowlisted,
             1 = an unmasked read-side credential field was found.
 
-输入：internal/app/**/dto.go、response.go
+输入：internal/app/** 与 internal/transport/** 的 .go 文件
 输出：PASS/FAIL + 未脱敏字段列表
 --check 行为：无 --check；失败即 exit 1
 消费方：verify-docs.sh(RUN_CODE_CHECKS=1)、CI
@@ -54,11 +54,17 @@ import re
 import sys
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-APP_DIR = os.path.join(REPO_ROOT, "internal", "app")
+APP_DIRS = [
+    os.path.join(REPO_ROOT, "internal", "app"),
+    os.path.join(REPO_ROOT, "internal", "transport"),
+]
 
 # Structs whose JSON is returned to a client. Substring before the suffix so
-# `ProviderConfigDetail` / `WebhookEventListItem` are covered too.
-READ_SIDE_SUFFIX = re.compile(r"(Detail|ListItem|Response)$")
+# `ProviderConfigDetail` / `WebhookEventListItem` are covered too. `Export`
+# covers one-shot material exports (`KeyExport`/`CertExport`): sanctioned
+# plaintext must be registered in ALLOWLIST with the AC-KEY-004 triple-gate
+# reason instead of hiding from the scan under a non-read-side name.
+READ_SIDE_SUFFIX = re.compile(r"(Detail|ListItem|Response|Export)$")
 
 STRUCT_DECL = re.compile(r"^type\s+(\w+)\s+struct\s*\{", re.MULTILINE)
 
@@ -133,6 +139,46 @@ ALLOWLIST = {
         "应用层已就地脱敏（first4****last4），非明文泄露；脱敏机制不同于 "
         "XxxSet/XxxMasked 范式，统一为独立工作项"
     ),
+    "KeyExport.*": (
+        "G8-a 一次性导出通道（应用层 DTO）：受 AC-KEY-004 三重闸门约束"
+        "（keys:export 钉选权限 + key.exported 审计 + Cache-Control: no-store），"
+        "返回完整材料即该端点的契约本身"
+    ),
+    "CertExport.*": (
+        "G8-a 一次性导出通道（应用层 DTO）：受 AC-KEY-004 三重闸门约束"
+        "（certs:export 钉选权限 + certs.exported 审计 + Cache-Control: no-store）"
+    ),
+    "KeyExportResponse.*": (
+        "G8-a 导出端点的传输层响应壳，与 app 层 KeyExport 同一三重闸门通道"
+    ),
+    "CertExportResponse.*": (
+        "G8-a 导出端点的传输层响应壳，与 app 层 CertExport 同一三重闸门通道"
+    ),
+    "DomainResponse.VerificationToken": (
+        "B2B 域名验证挑战值：需由域名所有者公开发布为 DNS TXT 记录，"
+        "明文回显即其功能本身，不是机密存储凭据"
+    ),
+    "CreateTokenResponse.*": (
+        "PAT/令牌签发响应，令牌即响应载荷本身（一次性下发，存储侧只存哈希），"
+        "口径同 LoginResponse.*"
+    ),
+    "RefreshTokenResponse.*": (
+        "令牌刷新响应，新令牌即响应载荷本身，口径同 LoginResponse.*"
+    ),
+    "ImpersonateResponse.Token": (
+        "冒充会话签发响应，会话令牌即响应载荷本身，口径同 LoginResponse.*"
+    ),
+    "InitiateUserMfaSetupResponse.Secret": (
+        "TOTP 初始化一次性下发：密钥必须回显给用户以完成验证器扫码绑定，"
+        "属协议性一次性凭据签发"
+    ),
+    "UpdateUserCredentialsResponse.AccessSecret": (
+        "轮换时新生成的一次性下发（update_credentials.go 仅存哈希，"
+        "明文只出现在本次响应），非存储凭据回显"
+    ),
+    "RotateAccessKeyResponse.AccessSecret": (
+        "AK/SK 轮换一次性下发，存储侧只存哈希，口径同上"
+    ),
 }
 
 
@@ -175,6 +221,13 @@ def parse_structs(source):
             if not stripped:
                 continue
             if "`" not in code:
+                field = FIELD.match(stripped)
+                if field:
+                    # Go marshals untagged fields under the field name itself:
+                    # `PrivateKey string` ships `"PrivateKey"`, so an untagged
+                    # credential field is a leak, not an escape hatch.
+                    fields[field.group(1)] = field.group(1)
+                    continue
                 emb = EMBEDDED.match(stripped)
                 if emb:
                     embedded.append(emb.group(1))
@@ -243,7 +296,8 @@ def main():
     violations = []
     allowlisted_hits = 0
 
-    for dirpath, _dirs, files in os.walk(APP_DIR):
+    for app_dir in APP_DIRS:
+      for dirpath, _dirs, files in os.walk(app_dir):
         for name in sorted(files):
             if not name.endswith(".go") or name.endswith("_test.go"):
                 continue
