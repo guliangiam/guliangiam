@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"io"
 	"net/http"
 
 	"github.com/guliangiam/guliangiam/internal/platform/ssrf"
@@ -79,8 +78,10 @@ func (n *LineNotifier) Send(ctx context.Context, notif *Notification) error {
 	defer resp.Body.Close()
 
 	if resp.StatusCode != http.StatusOK {
-		respBody, _ := io.ReadAll(resp.Body)
-		return apperrors.NewInternalf("line notification: unexpected status %d: %s", resp.StatusCode, string(respBody))
+		if _, err := readProviderResponseBody("line", resp); err != nil {
+			return err
+		}
+		return providerHTTPError("line", resp.StatusCode)
 	}
 
 	return nil

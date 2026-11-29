@@ -2,9 +2,13 @@ package notification
 
 import (
 	"context"
+	"io"
+	"net/http"
+	"strings"
 	"testing"
 
 	domainnotifications "github.com/guliangiam/guliangiam/internal/domain/notifications"
+	apperrors "github.com/guliangiam/guliangiam/internal/platform/errors"
 	"github.com/stretchr/testify/assert"
 )
 
@@ -17,6 +21,27 @@ func (m *mockProvider) Send(ctx context.Context, n *Notification) error { return
 func TestNewNotificationFactory(t *testing.T) {
 	f := NewFactory()
 	assert.NotNil(t, f)
+}
+
+type notificationRoundTripFunc func(*http.Request) (*http.Response, error)
+
+func (f notificationRoundTripFunc) RoundTrip(request *http.Request) (*http.Response, error) {
+	return f(request)
+}
+
+func TestSlackNotifierClassifiesProviderHTTPStatusWithoutLeakingBody(t *testing.T) {
+	for _, status := range []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound, http.StatusTooManyRequests, http.StatusBadGateway} {
+		t.Run(http.StatusText(status), func(t *testing.T) {
+			const secret = "synthetic-provider-secret"
+			notifier := &SlackNotifier{HTTPClient: &http.Client{Transport: notificationRoundTripFunc(func(*http.Request) (*http.Response, error) {
+				return &http.Response{StatusCode: status, Body: io.NopCloser(strings.NewReader(secret)), Header: make(http.Header)}, nil
+			})}}
+			err := notifier.Send(context.Background(), &Notification{Recipient: "https://example.invalid/webhook", Content: "test"})
+			appErr := apperrors.FromError(err)
+			assert.Equal(t, status, appErr.Meta["providerStatus"])
+			assert.NotContains(t, err.Error(), secret)
+		})
+	}
 }
 
 func TestNotificationFactory_RegisterAndGet(t *testing.T) {

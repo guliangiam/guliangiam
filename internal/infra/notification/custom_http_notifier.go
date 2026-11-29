@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"io"
 	"net/http"
 
 	apperrors "github.com/guliangiam/guliangiam/internal/platform/errors"
@@ -75,13 +74,15 @@ func (n *CustomHTTPNotifier) Send(ctx context.Context, notif *Notification) erro
 
 	resp, err := n.HTTPClient.Do(req)
 	if err != nil {
-		return apperrors.WrapInternalf(err, "custom http notification: send request")
+		return providerTransportError("custom http", "send request", err)
 	}
 	defer resp.Body.Close()
 
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		respBody, _ := io.ReadAll(resp.Body)
-		return apperrors.NewInternalf("custom http notification: unexpected status %d: %s", resp.StatusCode, string(respBody))
+		if _, err := readProviderResponseBody("custom http", resp); err != nil {
+			return err
+		}
+		return providerHTTPError("custom http", resp.StatusCode)
 	}
 
 	return nil

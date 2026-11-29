@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"io"
 	"net/http"
 
 	"github.com/guliangiam/guliangiam/internal/platform/ssrf"
@@ -98,9 +97,12 @@ func (n *ViberNotifier) Send(ctx context.Context, notif *Notification) error {
 	}
 	defer resp.Body.Close()
 
-	respBody, _ := io.ReadAll(resp.Body)
+	respBody, err := readProviderResponseBody("viber", resp)
+	if err != nil {
+		return err
+	}
 	if resp.StatusCode != http.StatusOK {
-		return apperrors.NewInternalf("viber notification: unexpected status %d: %s", resp.StatusCode, string(respBody))
+		return providerHTTPError("viber", resp.StatusCode)
 	}
 	// Viber Bot API answers HTTP 200 with a body status code; status 0 is the
 	// only success signal per the send_message spec.

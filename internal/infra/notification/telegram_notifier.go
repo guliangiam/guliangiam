@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"io"
 	"net/http"
 
 	"github.com/guliangiam/guliangiam/internal/platform/ssrf"
@@ -65,13 +64,12 @@ func (n *TelegramNotifier) Send(ctx context.Context, notif *Notification) error 
 
 	resp, err := n.HTTPClient.Do(req)
 	if err != nil {
-		return apperrors.WrapInternalf(err, "telegram notification: send request")
+		return providerTransportError("telegram", "send request", err)
 	}
 	defer resp.Body.Close()
 
 	if resp.StatusCode != http.StatusOK {
-		respBody, _ := io.ReadAll(resp.Body)
-		return apperrors.NewInternalf("telegram notification: unexpected status %d: %s", resp.StatusCode, string(respBody))
+		return providerHTTPError("telegram", resp.StatusCode)
 	}
 
 	return nil

@@ -465,6 +465,12 @@
 | **V4.403** | **2026-11-28** | 登录预览真实化（FE-B-23，关闭 OPEN-FE-12）：`LoginPreviewPanel` 移除四类桩件（能力全 false / 硬编码 google·wechat·apple / 空验证码 widget / 固定 zh-CN+en 语言列表）与自定义登录 HTML 的 preview-only Alert，改为复用真实登录页的同一批派生（`useBrowserCapabilities` + `getSigninMethodTabs`、`getVisibleSigninProviders` + `buildProviderSigninOptions`、`useCaptchaFlow` + 与真实页同一个 lazy `CaptchaWidget`、组织 `settings.languages`、应用自身 `signupUrl`/`forgetUrl`/`enableSignup`）；`getVisibleSigninProviders` 上收为 `web/src/shared/lib/auth-signin-providers.ts` 的单一实现，`useLoginPageViewModel.ts` 的私有副本删除 |
 
 ## [Unreleased] — 2026-11-03
+- fix(notification): WebhookURL 工厂回退链接通，厂商响应统一收口且凭据不入错误（BE-NOTIF）
+  - `factory.go`：`SendNotification` 在收件人为空且 provider 属于 webhook 型（dingtalk/lark/wecom/slack/discord/rocketchat/teams）时回退 `Metadata["webhook_url"]`；其他 provider 收件人语义保持不变；非法 webhook 元数据拒绝。
+  - `provider.go` 统一助手：`providerHTTPError`（仅 provider+状态码，不回显响应体）、`providerTransportError`（保留 `context.Canceled`/`DeadlineExceeded` 语义，其余丢弃内嵌含凭据 URL 的原始传输错误文本）、`readProviderResponseBody`（`maxProviderResponseBodyBytes=1 MiB` 上限，读错与超限均为不泄内容错误）、`checkRequiredProviderCodeBody`/`checkProviderCodes`（必需结果码字段缺失即 invalid provider response；厂商拒绝仅返回 `field=value`，`providerCodeResponse` 移除 errmsg/msg/status_message 不再外泄正文）。
+  - 29 个 notifier 文件（含 bark/custom_http/googlechat/gotify/lark/line/matrix/ntfy/opsgenie/pagerduty/pushbullet/pushover/reddit/rocketchat/serverchan/slack/teams/telegram/twitter/viber/webpush/wechat_official/wecom/wecom_app 等）切换到上述助手：错误不再拼接厂商响应体与含凭据 URL；超限/读错路径统一。
+  - 新增 `factory_webhook_test.go`（回退链 3 用例）与 `provider_response_test.go`（无效成功体、读错、错误不暴露响应机密、超限、URL/query 凭据脱敏等 11 用例）；`factory_test.go` 同步更新。
+  - 验证：HEAD 基线隔离 worktree 携该 31 文件簇 `go build ./internal/...` 通过、`go test -count=1 ./internal/infra/notification` 绿；提交后 worktree 复验。边界：L6 真实厂商发送未执行；SSRF 拨号边界沿用各 notifier 既有 `ssrf` 客户端。
 - fix(web): 支付金额按 DECIMAL(19,4) 精确规范化，消除前端浮点提交误差（FE-PAY-DECIMAL）
   - 新增 `web/src/pages/payments/amount.ts`：`paymentAmountNumber` 以 bigint 十分位万分之一单位（与后端 `AmountScale=10000`、`MaxAmountUnits` 同界）解析 number/string，超过四位小数或越界抛出可展示错误，输出仍可精确表示的十进制值。
   - `PaymentCreatePage.tsx` 金额字段增加校验规则并在提交前经 `paymentAmountNumber` 规范化；`PaymentDetailPage.tsx`、`PaymentsPage.tsx`、`PaymentsReconPage.tsx` 展示与提交金额同型走该规范化。

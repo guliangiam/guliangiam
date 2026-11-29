@@ -3,7 +3,11 @@ package notification
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"io"
+	"net/http"
 	"strconv"
+	"strings"
 
 	apperrors "github.com/guliangiam/guliangiam/internal/platform/errors"
 )
@@ -82,37 +86,83 @@ func (n *Notification) MetadataTemplateData() map[string]string {
 // answer HTTP 200 even on business failures, so the body code is the real
 // success signal per each official spec.
 type providerCodeResponse struct {
-	Errcode       *int   `json:"errcode"`
-	Code          *int   `json:"code"`
-	Status        *int   `json:"status"`
-	Errmsg        string `json:"errmsg"`
-	Msg           string `json:"msg"`
-	StatusMessage string `json:"status_message"`
+	Errcode *int `json:"errcode"`
+	Code    *int `json:"code"`
+	Status  *int `json:"status"`
 }
 
 // checkProviderCodeBody parses a 2xx response body and fails when a provider
 // result code field is present and non-zero. Non-JSON or code-free bodies
 // (e.g. Slack "ok") are treated as success.
 func checkProviderCodeBody(provider, body string) error {
-	if body == "" {
+	if strings.TrimSpace(body) == "" {
 		return nil
 	}
 	var r providerCodeResponse
 	if err := json.Unmarshal([]byte(body), &r); err != nil {
 		return nil
 	}
+	return checkProviderCodes(provider, &r)
+}
+
+func checkRequiredProviderCodeBody(provider, body, requiredField string) error {
+	if strings.TrimSpace(body) == "" {
+		return apperrors.NewInternalf("%s notification: invalid provider response", provider)
+	}
+	var r providerCodeResponse
+	if err := json.Unmarshal([]byte(body), &r); err != nil {
+		return apperrors.NewInternalf("%s notification: invalid provider response", provider)
+	}
+	var value *int
+	switch requiredField {
+	case "errcode":
+		value = r.Errcode
+	case "code":
+		value = r.Code
+	case "status":
+		value = r.Status
+	}
+	if value == nil {
+		return apperrors.NewInternalf("%s notification: provider response is missing %s", provider, requiredField)
+	}
+	return checkProviderCodes(provider, &r)
+}
+
+func checkProviderCodes(provider string, response *providerCodeResponse) error {
 	for _, pair := range []struct {
 		name  string
 		value *int
-		msg   string
 	}{
-		{"errcode", r.Errcode, r.Errmsg},
-		{"code", r.Code, r.Msg},
-		{"status", r.Status, r.StatusMessage},
+		{"errcode", response.Errcode},
+		{"code", response.Code},
+		{"status", response.Status},
 	} {
 		if pair.value != nil && *pair.value != 0 {
-			return apperrors.NewInternalf("%s notification: provider rejected request (%s=%d: %s)", provider, pair.name, *pair.value, pair.msg)
+			return apperrors.NewInternalf("%s notification: provider rejected request (%s=%d)", provider, pair.name, *pair.value)
 		}
 	}
 	return nil
+}
+
+const maxProviderResponseBodyBytes int64 = 1 << 20
+
+func providerTransportError(provider, operation string, err error) error {
+	if errors.Is(err, context.Canceled) {
+		return apperrors.WrapInternalf(context.Canceled, "%s notification: %s", provider, operation)
+	}
+	if errors.Is(err, context.DeadlineExceeded) {
+		return apperrors.WrapInternalf(context.DeadlineExceeded, "%s notification: %s", provider, operation)
+	}
+	return apperrors.NewInternalf("%s notification: %s", provider, operation)
+}
+
+func readProviderResponseBody(provider string, resp *http.Response) ([]byte, error) {
+	body, err := io.ReadAll(io.LimitReader(resp.Body, maxProviderResponseBodyBytes+1))
+	if err != nil {
+		return nil, apperrors.NewInternalf("%s notification: read provider response", provider)
+	}
+	if int64(len(body)) > maxProviderResponseBodyBytes {
+		return nil, apperrors.NewInternalf("%s notification: provider response exceeds %d bytes", provider, maxProviderResponseBodyBytes)
+	}
+	return body, nil
 }

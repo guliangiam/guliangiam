@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"io"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -101,12 +100,15 @@ func (n *WeComAppNotifier) Send(ctx context.Context, notif *Notification) error 
 
 	resp, err := n.HTTPClient.Do(req)
 	if err != nil {
-		return apperrors.WrapInternalf(err, "wecom_app notification: send request")
+		return providerTransportError("wecom_app", "send request", err)
 	}
 	defer resp.Body.Close()
-	respBody, _ := io.ReadAll(resp.Body)
+	respBody, err := readProviderResponseBody("wecom_app", resp)
+	if err != nil {
+		return err
+	}
 	if resp.StatusCode != http.StatusOK {
-		return apperrors.NewInternalf("wecom_app notification: unexpected status %d: %s", resp.StatusCode, string(respBody))
+		return providerHTTPError("wecom_app", resp.StatusCode)
 	}
 	return checkProviderCodeBody("wecom_app", string(respBody))
 }
@@ -126,17 +128,20 @@ func (n *WeComAppNotifier) token(ctx context.Context) (string, error) {
 	}
 	resp, err := n.HTTPClient.Do(req)
 	if err != nil {
-		return "", apperrors.WrapInternalf(err, "wecom_app notification: token request")
+		return "", providerTransportError("wecom_app", "token request", err)
 	}
 	defer resp.Body.Close()
-	respBody, _ := io.ReadAll(resp.Body)
+	respBody, err := readProviderResponseBody("wecom_app", resp)
+	if err != nil {
+		return "", err
+	}
 
 	var parsed weComTokenResponse
 	if err := json.Unmarshal(respBody, &parsed); err != nil {
 		return "", apperrors.WrapInternalf(err, "wecom_app notification: decode token response")
 	}
 	if parsed.ErrCode != 0 {
-		return "", apperrors.NewInternalf("wecom_app notification: token rejected (%d): %s", parsed.ErrCode, parsed.ErrMsg)
+		return "", apperrors.NewInternalf("wecom_app notification: token rejected (%d)", parsed.ErrCode)
 	}
 	if parsed.AccessToken == "" {
 		return "", apperrors.NewInternal("wecom_app notification: empty access_token")

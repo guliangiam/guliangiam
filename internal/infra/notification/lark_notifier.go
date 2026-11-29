@@ -7,7 +7,6 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
-	"io"
 	"net/http"
 	"strconv"
 	"time"
@@ -91,15 +90,18 @@ func (n *LarkNotifier) Send(ctx context.Context, notif *Notification) error {
 
 	resp, err := n.HTTPClient.Do(req)
 	if err != nil {
-		return apperrors.WrapInternalf(err, "lark notification: send request")
+		return providerTransportError("lark", "send request", err)
 	}
 	defer resp.Body.Close()
 
-	respBody, _ := io.ReadAll(resp.Body)
+	respBody, err := readProviderResponseBody("lark", resp)
+	if err != nil {
+		return err
+	}
 	if resp.StatusCode != http.StatusOK {
-		return apperrors.NewInternalf("lark notification: unexpected status %d: %s", resp.StatusCode, string(respBody))
+		return providerHTTPError("lark", resp.StatusCode)
 	}
 	// Lark answers HTTP 200 even for rejected messages; body code is the
 	// authoritative result per the custom-bot spec.
-	return checkProviderCodeBody("lark", string(respBody))
+	return checkRequiredProviderCodeBody("lark", string(respBody), "code")
 }
