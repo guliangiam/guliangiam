@@ -465,6 +465,8 @@
 | **V4.403** | **2026-11-28** | 登录预览真实化（FE-B-23，关闭 OPEN-FE-12）：`LoginPreviewPanel` 移除四类桩件（能力全 false / 硬编码 google·wechat·apple / 空验证码 widget / 固定 zh-CN+en 语言列表）与自定义登录 HTML 的 preview-only Alert，改为复用真实登录页的同一批派生（`useBrowserCapabilities` + `getSigninMethodTabs`、`getVisibleSigninProviders` + `buildProviderSigninOptions`、`useCaptchaFlow` + 与真实页同一个 lazy `CaptchaWidget`、组织 `settings.languages`、应用自身 `signupUrl`/`forgetUrl`/`enableSignup`）；`getVisibleSigninProviders` 上收为 `web/src/shared/lib/auth-signin-providers.ts` 的单一实现，`useLoginPageViewModel.ts` 的私有副本删除 |
 
 ## [Unreleased] — 2026-11-03
+
+- fix(governance): 措辞化 TEXT 默认值门禁理由——明确其为项目策略而非 MySQL 能力限制（MySQL 8.4 已支持文本表达式默认值），多方言 JSON/数组渲染策略统一指向 ADR-023；门禁对 HEAD 声明层保持 PASS（0 债务）（R3-B 措辞批）
 - 红线裁决 R5 落地（任务 #35/#49 支付审查收口）：`contracts/schema/70_commerce.yaml` 为 `payments` 增补 `ck_payments_refund_limit` CHECK（`refunded_amount>=0 AND refunding_amount>=0 AND refunded_amount+refunding_amount<=price`），补齐 state-machine-registry 不变量早已登记但 DDL 缺失的强制源；生成 V25 迁移（含条件化 ADD/DROP CONSTRAINT 回滚）+ 四方言镜像 + 运行期账本（27 链）。`docs/design/commerce/payment.md` 按用户批准并入目标态重写稿（能力验收矩阵、回调失败闭锁、单一退款并发协议），追溯矩阵随之 ±2 行再生成。
 - 红线裁决 R6 落地（L5 刷新新发现 P1）：去除 `certs.certificate/authority_public_key/authority_root_public_key` 与 `user_notifications.content` 四处 TEXT 列默认值（写链 INSERT 显式列 + 读链 COALESCE 兜底，语义不变），新增结构迁移 V24（DROP DEFAULT，回滚 SET DEFAULT）并同步 gaussdb/kingbasees 镜像与运行期账本；`check-schema-defaults` 由 FAIL 转 0 债务 PASS，四方言 zero-diff、check-migrations、隔离库双次全量重放全绿。
 - feat(schema): V23 将 idempotency_keys.response_body 由 JSONB 放宽为 TEXT（L5 裁决 R1/R2 方案 A）：声明层 LONGTEXT、四方言镜像与前端 schema-types 以已提交生成器重生成、迁移账本登记 V23（bootstrap 链测试同步）、infra 幂等仓储过期过滤/failed 重抢/空串透传语义落地、ADR-018 重写同批；隔离库双重重放、零差异、check-migrations 与三包测试全绿。

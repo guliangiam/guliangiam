@@ -1,10 +1,9 @@
 #!/usr/bin/env python3
 """check-schema-defaults.py — 声明式 Schema 默认值的方言可移植性门禁
 
-背景：MySQL 严格模式禁止 TEXT/BLOB/JSON 携带 DEFAULT，因此声明式 Schema 里
-逻辑类型为 TEXT 的列一旦声明默认值，该默认值在 MySQL 产物中不可表达。此前
-生成器对此「静默丢弃」：同一份声明式 Schema 在 PostgreSQL 与 MySQL 上给出不同
-契约，而没有任何门禁能发现。
+背景：项目规定 TEXT/LONGTEXT 不新增默认值，以控制跨版本方言差异与大文本存储成本。
+MySQL 8.4 已支持文本表达式默认值，因此本门禁是项目策略，不再表示 MySQL 无法表达。
+JSON/数组等多方言默认值渲染策略以 docs/adr/ADR-023-multi-dialect-abstraction.md 为准。
 
 规则：
   1. LONGTEXT 是显式的「无上界」类型，**禁止**携带默认值（硬失败）。
