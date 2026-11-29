@@ -46,51 +46,59 @@ func SafeTransport(dialTimeout time.Duration) *http.Transport {
 // allowlist 接受 net.IP 或 "CIDR" 字符串。
 func SafeTransportWithAllowlist(dialTimeout time.Duration, allowlist []string) *http.Transport {
 	allowed := parseAllowlist(allowlist)
-	dialer := &net.Dialer{
-		Timeout:   dialTimeout,
-		KeepAlive: 30 * time.Second,
-		Control:   controlSocket,
-	}
 
 	return &http.Transport{
 		Proxy: nil,
 		DialContext: func(ctx context.Context, network, addr string) (net.Conn, error) {
-			host, port, err := net.SplitHostPort(addr)
-			if err != nil {
-				return nil, apperrors.WrapInvalidArgumentf(err, "ssrf: invalid address %q", addr)
-			}
-
-			resolved, err := resolveHost(ctx, host)
-			if err != nil {
-				return nil, apperrors.WrapInternalf(err, "ssrf: resolve %q", host)
-			}
-
-			// fail-closed：任一解析结果不安全即整组拒绝
-			for _, a := range resolved {
-				if allowed.contains(a.IP) {
-					continue
-				}
-				if !IsSafeIP(a.IP) {
-					return nil, apperrors.NewForbiddenf("ssrf: blocked target %s (%s)", addr, a.IP)
-				}
-			}
-
-			// 直接按已校验的 numeric IP 拨号，杜绝“校验后再解析”的 DNS rebinding 窗口。
-			var lastErr error
-			for _, a := range resolved {
-				conn, err := dialer.DialContext(ctx, network, joinHostPort(a, port))
-				if err == nil {
-					return conn, nil
-				}
-				lastErr = err
-			}
-			return nil, lastErr
+			return safeDialContext(ctx, network, addr, dialTimeout, allowed)
 		},
 		ForceAttemptHTTP2:   true,
 		MaxIdleConns:        100,
 		MaxIdleConnsPerHost: 10,
 		IdleConnTimeout:     90 * time.Second,
 	}
+}
+
+// SafeDialContext validates every resolved address and dials the numeric IP directly.
+// Non-HTTP integrations can reuse the same SSRF and DNS-rebinding boundary.
+func SafeDialContext(ctx context.Context, network, addr string, dialTimeout time.Duration, allowlist []string) (net.Conn, error) {
+	return safeDialContext(ctx, network, addr, dialTimeout, parseAllowlist(allowlist))
+}
+
+func safeDialContext(ctx context.Context, network, addr string, dialTimeout time.Duration, allowed ipAllowlist) (net.Conn, error) {
+	if network != "tcp" && network != "tcp4" && network != "tcp6" {
+		return nil, apperrors.NewInvalidArgumentf("ssrf: network %q not allowed", network)
+	}
+	dialer := &net.Dialer{Timeout: dialTimeout, KeepAlive: 30 * time.Second, Control: controlSocket}
+	host, port, err := net.SplitHostPort(addr)
+	if err != nil {
+		return nil, apperrors.WrapInvalidArgumentf(err, "ssrf: invalid address %q", addr)
+	}
+	if _, err := net.LookupPort(network, port); err != nil {
+		return nil, apperrors.WrapInvalidArgumentf(err, "ssrf: invalid port %q", port)
+	}
+	resolved, err := resolveHost(ctx, host)
+	if err != nil {
+		return nil, apperrors.WrapInternalf(err, "ssrf: resolve %q", host)
+	}
+	if len(resolved) == 0 {
+		return nil, apperrors.NewUnavailablef("ssrf: no addresses resolved for %q", host)
+	}
+	for _, a := range resolved {
+		if allowed.contains(a.IP) || IsSafeIP(a.IP) {
+			continue
+		}
+		return nil, apperrors.NewForbiddenf("ssrf: blocked target %s (%s)", addr, a.IP)
+	}
+	var lastErr error
+	for _, a := range resolved {
+		conn, err := dialer.DialContext(ctx, network, joinHostPort(a, port))
+		if err == nil {
+			return conn, nil
+		}
+		lastErr = err
+	}
+	return nil, lastErr
 }
 
 // SafeProxyTransport is SafeTransport with the environment HTTP proxy enabled.

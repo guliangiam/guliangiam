@@ -1,6 +1,7 @@
 package ldap
 
 import (
+	"context"
 	"crypto/tls"
 	"fmt"
 	"net"
@@ -8,6 +9,7 @@ import (
 	"time"
 
 	apperrors "github.com/guliangiam/guliangiam/internal/platform/errors"
+	"github.com/guliangiam/guliangiam/internal/platform/ssrf"
 
 	"github.com/go-ldap/ldap/v3"
 	domainldaps "github.com/guliangiam/guliangiam/internal/domain/ldaps"
@@ -44,7 +46,33 @@ func ldapURL(host string, port int, useTLS bool) string {
 	if useTLS {
 		scheme = "ldaps"
 	}
-	return fmt.Sprintf("%s://%s:%d", scheme, host, port)
+	return fmt.Sprintf("%s://%s", scheme, net.JoinHostPort(host, fmt.Sprint(port)))
+}
+
+func safeLDAPDial(ctx context.Context, host string, port int, useTLS bool) (*ldap.Conn, error) {
+	address := net.JoinHostPort(host, fmt.Sprint(port))
+	raw, err := ssrf.SafeDialContext(ctx, "tcp", address, ldapDialTimeout, nil)
+	if err != nil {
+		return nil, err
+	}
+	if !useTLS {
+		conn := ldap.NewConn(raw, false)
+		conn.Start()
+		return conn, nil
+	}
+	tlsConn := tls.Client(raw, &tls.Config{ServerName: host, MinVersion: tls.VersionTLS12})
+	_ = raw.SetDeadline(time.Now().Add(ldapDialTimeout))
+	if err := tlsConn.HandshakeContext(ctx); err != nil {
+		raw.Close()
+		return nil, apperrors.WrapInternalf(err, "ldap tls handshake")
+	}
+	if err := raw.SetDeadline(time.Time{}); err != nil {
+		raw.Close()
+		return nil, apperrors.WrapInternalf(err, "ldap clear connection deadline")
+	}
+	conn := ldap.NewConn(tlsConn, true)
+	conn.Start()
+	return conn, nil
 }
 
 // Connect establishes a connection to the LDAP server and authenticates.
@@ -54,23 +82,11 @@ func ldapURL(host string, port int, useTLS bool) string {
 // bindPassword: Password for the bind DN
 // useTLS: Whether to use TLS (LDAPS)
 func (c *Client) Connect(host string, port int, bindDN, bindPassword string, useTLS bool) (*ldap.Conn, error) {
-	url := ldapURL(host, port, useTLS)
-
-	var conn *ldap.Conn
-	var err error
-
-	dialer := ldap.DialWithDialer(&net.Dialer{Timeout: ldapDialTimeout})
-	if useTLS {
-		conn, err = ldap.DialURL(url, dialer, ldap.DialWithTLSConfig(&tls.Config{
-			ServerName: host,
-			MinVersion: tls.VersionTLS12,
-		}))
-	} else {
-		conn, err = ldap.DialURL(url, dialer)
-	}
-
+	ctx, cancel := context.WithTimeout(context.Background(), ldapDialTimeout)
+	defer cancel()
+	conn, err := safeLDAPDial(ctx, host, port, useTLS)
 	if err != nil {
-		return nil, apperrors.WrapInternalf(err, "ldap connect to %s", url)
+		return nil, apperrors.WrapInternalf(err, "ldap connect to %s", net.JoinHostPort(host, fmt.Sprint(port)))
 	}
 
 	conn.SetTimeout(ldapOperationTimeout)

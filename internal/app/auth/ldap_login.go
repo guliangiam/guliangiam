@@ -101,10 +101,6 @@ func (s *Service) LoginWithLDAP(ctx context.Context, command LdapLoginCommand) (
 		if err != nil {
 			return apperrors.WrapInternal(err, "load organization")
 		}
-		// Human-check gate before any directory bind (anti-bot, mirrors Login/Signup).
-		if err := s.EnforceCaptcha(ctx, organization.ID, command.CaptchaToken, command.CaptchaID, command.IPAddress); err != nil {
-			return err
-		}
 		if organization.DisableSignin {
 			return apperrors.NewForbidden("organization has sign-in disabled")
 		}
@@ -114,8 +110,15 @@ func (s *Service) LoginWithLDAP(ctx context.Context, command LdapLoginCommand) (
 		if err != nil {
 			return err
 		}
+		// Human-check policy belongs to the resolved application; the
+		// organization provider only supplies the verification capability.
 		if application.DisableSignin {
 			return apperrors.NewForbidden("application has sign-in disabled")
+		}
+		if application.CaptchaSigninVisible() {
+			if err := s.EnforceCaptcha(ctx, organization.ID, command.CaptchaToken, command.CaptchaID, command.IPAddress); err != nil {
+				return err
+			}
 		}
 
 		// 3. Find the LDAP configuration.

@@ -46,6 +46,12 @@ func (s Service) CreateLdap(ctx context.Context, c CreateLdapCommand) error {
 	if err := validateLdapPort(c.Port); err != nil {
 		return err
 	}
+	if err := ValidateLDAPAttributeName(c.AttributeName); err != nil {
+		return err
+	}
+	if err := ValidateLDAPFilter(c.Filter); err != nil {
+		return err
+	}
 	id, err := s.UUID.NewString()
 	if err != nil {
 		return err
@@ -114,6 +120,16 @@ func (s Service) PatchLdap(ctx context.Context, organizationID string, c PatchLd
 	}
 	if c.Port != nil {
 		if err := validateLdapPort(*c.Port); err != nil {
+			return err
+		}
+	}
+	if c.AttributeName != nil {
+		if err := ValidateLDAPAttributeName(*c.AttributeName); err != nil {
+			return err
+		}
+	}
+	if c.Filter != nil {
+		if err := ValidateLDAPFilter(*c.Filter); err != nil {
 			return err
 		}
 	}

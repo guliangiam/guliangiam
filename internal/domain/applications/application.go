@@ -195,6 +195,26 @@ type SigninItemConfig struct {
 	IsCustom    bool   `json:"isCustom,omitempty"`
 }
 
+func (a Application) CaptchaSigninVisible() bool {
+	visible := true
+	for _, item := range a.SigninItems {
+		if item.Name == "Captcha" {
+			visible = item.Visible && item.Rule != "None"
+		}
+	}
+	return visible
+}
+
+func (a Application) CaptchaSignupVisible() bool {
+	visible := true
+	for _, item := range a.SignupItems {
+		if item.Name == "Captcha" {
+			visible = item.Visible && item.Rule != "None"
+		}
+	}
+	return visible
+}
+
 // EffectiveTokenEndpointAuthMethod 返回已注册的认证方式。
 //
 // 历史数据可能把 method 留空、仅在 app_oauth_config.client_secret_hash 写入哈希：

@@ -3,10 +3,11 @@ package bootstrap
 import (
 	"context"
 	"errors"
-	"fmt"
 	"strings"
 
+	"github.com/go-ldap/ldap/v3"
 	appauth "github.com/guliangiam/guliangiam/internal/app/auth"
+	appldaps "github.com/guliangiam/guliangiam/internal/app/ldaps"
 	appuow "github.com/guliangiam/guliangiam/internal/app/uow"
 	paymentsdomain "github.com/guliangiam/guliangiam/internal/domain/payments"
 	"github.com/guliangiam/guliangiam/internal/domain/providers"
@@ -123,10 +124,40 @@ func socialDomainProvider(config appauth.SocialProviderConfig) *providers.Provid
 	}
 }
 
+// buildLDAPLoginFilter keeps the three trust boundaries separate: the login
+// username is an assertion value and is escaped, attributeName is validated as
+// bare filter structure, and the administrator filter is preserved verbatim as
+// one complete child of the final AND expression.
+func buildLDAPLoginFilter(username, attributeName, filter string) (string, error) {
+	if attributeName == "" {
+		attributeName = "uid"
+	}
+	if err := appldaps.ValidateLDAPAttributeName(attributeName); err != nil {
+		return "", err
+	}
+	if err := appldaps.ValidateLDAPFilter(filter); err != nil {
+		return "", err
+	}
+
+	userFilter := "(" + attributeName + "=" + ldap.EscapeFilter(username) + ")"
+	if filter == "" {
+		return userFilter, nil
+	}
+	return "(&" + filter + userFilter + ")", nil
+}
+
 // ldapBindAndSearch is the adapter that connects the app layer's LDAP login
 // to the actual LDAP client infrastructure. It performs a user bind + search
 // to authenticate and retrieve user info from an external LDAP directory.
 func ldapBindAndSearch(ctx context.Context, host string, port int, bindDN, bindPassword, baseDN string, useTLS bool, username, password, filter, attributeName string) (*appauth.LdapUserInfo, error) {
+	// Validate and compose the filter before opening a directory connection.
+	// This also protects login from unsafe historical configuration rows that
+	// predate create/patch validation.
+	searchFilter, err := buildLDAPLoginFilter(username, attributeName, filter)
+	if err != nil {
+		return nil, err
+	}
+
 	client := infraldap.NewClient()
 
 	// Step 1: Connect with the service account (bindDN) to search for the user.
@@ -136,13 +167,7 @@ func ldapBindAndSearch(ctx context.Context, host string, port int, bindDN, bindP
 	}
 	defer conn.Close()
 
-	// Step 2: Build the search filter to find the user.
-	searchFilter := fmt.Sprintf("(%s=%s)", attributeName, username)
-	if filter != "" {
-		searchFilter = fmt.Sprintf("(&%s%s)", filter, searchFilter)
-	}
-
-	// Step 3: Search for the user entry.
+	// Step 2: Search for the user entry.
 	users, err := client.SearchUsers(conn, baseDN, searchFilter, nil)
 	if err != nil {
 		return nil, apperrors.WrapInternalf(err, "LDAP user search failed")
