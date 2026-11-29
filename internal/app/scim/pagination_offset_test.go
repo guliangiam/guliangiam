@@ -31,7 +31,7 @@ func TestService_ListUsers_StartIndexIsRowOffset(t *testing.T) {
 	resp, err := svc.ListUsers(context.Background(), "org-1", ScimListQuery{StartIndex: 2, Count: 100})
 	require.NoError(t, err)
 	assert.Equal(t, 2, resp.StartIndex)
-	assert.Equal(t, 100, resp.ItemsPerPage)
+	assert.Equal(t, 0, resp.ItemsPerPage)
 }
 
 func TestService_ListUsers_DefaultStartIndexOffsetZero(t *testing.T) {

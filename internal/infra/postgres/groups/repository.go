@@ -2,6 +2,7 @@ package groups
 
 import (
 	"context"
+	"fmt"
 	"strings"
 
 	domain "github.com/guliangiam/guliangiam/internal/domain/groups"
@@ -79,8 +80,16 @@ func (r Repository) List(ctx context.Context, query domain.ListQuery) ([]*domain
 	if orderErr != nil {
 		return nil, 0, orderErr
 	}
-	listSQL := queryListGroups + " " + orderBy + " LIMIT $5 OFFSET $6"
-	rows, err := r.db.Query(ctx, listSQL, query.OrganizationID, query.Keyword, query.Status, query.Type, shared.ClampPageSize(query.PageSize), offset)
+	filterClause, filterArgs, err := compileGroupListFilter(query.Filter, 5)
+	if err != nil {
+		return nil, 0, err
+	}
+	limitOrdinal := 5 + len(filterArgs)
+	listSQL := fmt.Sprintf("%s%s %s LIMIT $%d OFFSET $%d", queryListGroups, filterClause, orderBy, limitOrdinal, limitOrdinal+1)
+	args := []any{query.OrganizationID, query.Keyword, query.Status, query.Type}
+	args = append(args, filterArgs...)
+	args = append(args, shared.ClampPageSize(query.PageSize), offset)
+	rows, err := r.db.Query(ctx, listSQL, args...)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -110,7 +119,10 @@ func (r Repository) List(ctx context.Context, query domain.ListQuery) ([]*domain
 	}
 
 	var total int64
-	if err := r.db.QueryRow(ctx, queryCountGroups, query.OrganizationID, query.Keyword, query.Status, query.Type).Scan(&total); err != nil {
+	countSQL := queryCountGroups + filterClause
+	countArgs := []any{query.OrganizationID, query.Keyword, query.Status, query.Type}
+	countArgs = append(countArgs, filterArgs...)
+	if err := r.db.QueryRow(ctx, countSQL, countArgs...).Scan(&total); err != nil {
 		return nil, 0, err
 	}
 

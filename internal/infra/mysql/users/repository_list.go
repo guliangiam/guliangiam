@@ -23,13 +23,17 @@ func (r Repository) List(ctx context.Context, query domain.ListQuery) ([]*domain
 		return nil, 0, orderErr
 	}
 
-	// Build column-specific search clause if searchField/searchValue are provided
+	filterClause, filterArgs, err := compileUserListFilter(query.Filter, 12)
+	if err != nil {
+		return nil, 0, err
+	}
 	columnSearchClause, columnSearchValue := buildColumnSearch(query.SearchField, query.SearchValue)
+	extraArgs := append([]any{}, filterArgs...)
+	if columnSearchValue != nil {
+		extraArgs = append(extraArgs, columnSearchValue)
+	}
 
-	listSQL := fmt.Sprintf("%s %s %s LIMIT ? OFFSET ?", queryListUsers, columnSearchClause, orderBy)
-
-	// queryListUsers 参数按 SQL 顺序：orgID×2、keyword×3（前缀守卫 + username/external_id 两次 LIKE）、
-	// status×2、userType×2、isAdmin×2，然后 LIMIT/OFFSET；columnSearchValue 追加在最后。
+	listSQL := fmt.Sprintf("%s%s %s %s LIMIT ? OFFSET ?", queryListUsers, filterClause, columnSearchClause, orderBy)
 	isAdminValue := isAdminArg(query.IsAdmin)
 	args := []any{
 		query.OrganizationID, query.OrganizationID,
@@ -37,11 +41,9 @@ func (r Repository) List(ctx context.Context, query domain.ListQuery) ([]*domain
 		query.Status, query.Status,
 		query.UserType, query.UserType,
 		isAdminValue, isAdminValue,
-		mysqlshared.ClampPageSize(query.PageSize), offset,
 	}
-	if columnSearchValue != nil {
-		args = append(args, columnSearchValue)
-	}
+	args = append(args, extraArgs...)
+	args = append(args, mysqlshared.ClampPageSize(query.PageSize), offset)
 
 	rows, err := r.db.QueryContext(ctx, listSQL, args...)
 	if err != nil {
@@ -90,13 +92,8 @@ func (r Repository) List(ctx context.Context, query domain.ListQuery) ([]*domain
 		query.UserType, query.UserType,
 		isAdminValue, isAdminValue,
 	}
-	if columnSearchValue != nil {
-		countArgs = append(countArgs, columnSearchValue)
-	}
-	countSQL := queryCountUsers
-	if columnSearchClause != "" {
-		countSQL = queryCountUsers + " " + columnSearchClause
-	}
+	countArgs = append(countArgs, extraArgs...)
+	countSQL := fmt.Sprintf("%s%s %s", queryCountUsers, filterClause, columnSearchClause)
 	if err := r.db.QueryRowContext(ctx, countSQL, countArgs...).Scan(&total); err != nil {
 		return nil, 0, err
 	}

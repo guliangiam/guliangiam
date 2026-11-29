@@ -37,13 +37,12 @@ func (s Service) ListUsers(ctx context.Context, orgID string, query ScimListQuer
 		SortOrder: sortOrder,
 	}
 
-	// Apply filter
 	if query.Filter != "" {
-		filterNode, err := ParseFilter(query.Filter)
+		filter, err := parseListFilter(query.Filter, userFilterAttributes)
 		if err != nil {
-			return nil, apperrors.NewInvalidArgumentf("invalid filter: %s", err)
+			return nil, err
 		}
-		applyUserFilterAST(filterNode, &userQuery)
+		userQuery.Filter = filter
 	}
 
 	domainUsers, total, err := s.UOW.Users().List(ctx, userQuery)
@@ -58,7 +57,7 @@ func (s Service) ListUsers(ctx context.Context, orgID string, query ScimListQuer
 
 	return &ScimListResponse[ScimUser]{
 		TotalResults: int(total),
-		ItemsPerPage: count,
+		ItemsPerPage: len(resources),
 		StartIndex:   startIndex,
 		Schemas:      []string{SchemaListResponse},
 		Resources:    resources,

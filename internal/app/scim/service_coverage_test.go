@@ -5,7 +5,9 @@ import (
 	"time"
 
 	"github.com/guliangiam/guliangiam/internal/domain/groups"
+	domainquery "github.com/guliangiam/guliangiam/internal/domain/query"
 	"github.com/guliangiam/guliangiam/internal/domain/users"
+	apperrors "github.com/guliangiam/guliangiam/internal/platform/errors"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -100,118 +102,43 @@ func TestToScimGroup_NoMembers(t *testing.T) {
 	assert.Nil(t, sg.Members)
 }
 
-func TestApplyUserFilterAST_Nil(t *testing.T) {
-	query := &users.ListQuery{}
-	applyUserFilterAST(nil, query)
-	assert.Empty(t, query.Keyword)
-}
-
-func TestApplyUserFilterAST_UsernameEq(t *testing.T) {
-	query := &users.ListQuery{}
-	node := &FilterNode{Op: FilterEq, AttrPath: "userName", Value: "alice"}
-	applyUserFilterAST(node, query)
-	assert.Equal(t, "username", query.SearchField)
-	assert.Equal(t, "alice", query.SearchValue)
-}
-
-func TestApplyUserFilterAST_UsernameSw(t *testing.T) {
-	query := &users.ListQuery{}
-	node := &FilterNode{Op: FilterSw, AttrPath: "userName", Value: "ali"}
-	applyUserFilterAST(node, query)
-	assert.Equal(t, "ali", query.Keyword)
-}
-
-func TestApplyUserFilterAST_EmailEq(t *testing.T) {
-	query := &users.ListQuery{}
-	node := &FilterNode{Op: FilterEq, AttrPath: "emails.value", Value: "alice@example.com"}
-	applyUserFilterAST(node, query)
-	assert.Equal(t, "email", query.SearchField)
-	assert.Equal(t, "alice@example.com", query.SearchValue)
-}
-
-func TestApplyUserFilterAST_ActiveEq(t *testing.T) {
-	query := &users.ListQuery{}
-	node := &FilterNode{Op: FilterEq, AttrPath: "active", Value: "true"}
-	applyUserFilterAST(node, query)
-	assert.Equal(t, "active", query.Status)
-}
-
-func TestApplyUserFilterAST_ActiveNe(t *testing.T) {
-	query := &users.ListQuery{}
-	node := &FilterNode{Op: FilterNe, AttrPath: "active", Value: "true"}
-	applyUserFilterAST(node, query)
-	assert.Equal(t, "disabled", query.Status)
-}
-
-func TestApplyUserFilterAST_ActiveFalse(t *testing.T) {
-	query := &users.ListQuery{}
-	node := &FilterNode{Op: FilterEq, AttrPath: "active", Value: "false"}
-	applyUserFilterAST(node, query)
-	assert.Equal(t, "disabled", query.Status)
-}
-
-func TestApplyUserFilterAST_ExternalIdEq(t *testing.T) {
-	query := &users.ListQuery{}
-	node := &FilterNode{Op: FilterEq, AttrPath: "externalId", Value: "ext-1"}
-	applyUserFilterAST(node, query)
-	assert.Equal(t, "external_id", query.SearchField)
-	assert.Equal(t, "ext-1", query.SearchValue)
-}
-
-func TestApplyUserFilterAST_DisplayNameCo(t *testing.T) {
-	query := &users.ListQuery{}
-	node := &FilterNode{Op: FilterCo, AttrPath: "displayName", Value: "alice"}
-	applyUserFilterAST(node, query)
-	assert.Equal(t, "alice", query.Keyword)
-}
-
-func TestApplyUserFilterAST_And(t *testing.T) {
-	query := &users.ListQuery{}
-	node := &FilterNode{
-		Op:    FilterAnd,
-		Left:  &FilterNode{Op: FilterEq, AttrPath: "userName", Value: "alice"},
-		Right: &FilterNode{Op: FilterEq, AttrPath: "active", Value: "true"},
+func TestTranslateListFilter_PreservesOperatorsAndBranches(t *testing.T) {
+	tests := []struct {
+		filter string
+		op     domainquery.Operator
+	}{
+		{`userName eq "alice"`, domainquery.Eq},
+		{`userName ne "alice"`, domainquery.Ne},
+		{`userName sw "ali"`, domainquery.Sw},
+		{`userName ew "ice"`, domainquery.Ew},
+		{`userName co "lic"`, domainquery.Co},
+		{`userName pr`, domainquery.Pr},
+		{`meta.created gt "2026-01-01T00:00:00Z"`, domainquery.Gt},
+		{`meta.created lt "2026-01-01T00:00:00Z"`, domainquery.Lt},
+		{`meta.created ge "2026-01-01T00:00:00Z"`, domainquery.Ge},
+		{`meta.created le "2026-01-01T00:00:00Z"`, domainquery.Le},
 	}
-	applyUserFilterAST(node, query)
-	assert.Equal(t, "username", query.SearchField)
-	assert.Equal(t, "alice", query.SearchValue)
-	assert.Equal(t, "active", query.Status)
-}
-
-func TestApplyUserFilterAST_Or(t *testing.T) {
-	query := &users.ListQuery{}
-	node := &FilterNode{
-		Op:   FilterOr,
-		Left: &FilterNode{Op: FilterEq, AttrPath: "userName", Value: "alice"},
+	for _, tt := range tests {
+		t.Run(tt.filter, func(t *testing.T) {
+			got, err := parseListFilter(tt.filter, userFilterAttributes)
+			require.NoError(t, err)
+			assert.Equal(t, tt.op, got.Operator)
+		})
 	}
-	applyUserFilterAST(node, query)
-	assert.Equal(t, "username", query.SearchField)
+
+	got, err := parseListFilter(`userName eq "alice" or not (active eq true and emails.value pr)`, userFilterAttributes)
+	require.NoError(t, err)
+	assert.Equal(t, domainquery.Or, got.Operator)
+	assert.Equal(t, "username", got.Left.Attribute)
+	assert.Equal(t, domainquery.Not, got.Right.Operator)
+	assert.Equal(t, domainquery.And, got.Right.Left.Operator)
+	assert.Equal(t, "emails.value", got.Right.Left.Right.Attribute)
 }
 
-func TestApplyUserFilterAST_Not(t *testing.T) {
-	query := &users.ListQuery{}
-	node := &FilterNode{
-		Op:   FilterNot,
-		Left: &FilterNode{Op: FilterEq, AttrPath: "userName", Value: "alice"},
-	}
-	applyUserFilterAST(node, query)
-	// NOT is not directly supported, should be a no-op
-	assert.Empty(t, query.SearchField)
-}
-
-func TestApplyUserFilterAST_Pr(t *testing.T) {
-	query := &users.ListQuery{}
-	node := &FilterNode{Op: FilterPr, AttrPath: "userName"}
-	applyUserFilterAST(node, query)
-	// "pr" is not directly supported, should be a no-op
-	assert.Empty(t, query.SearchField)
-}
-
-func TestApplyUserFilterAST_DefaultFallback(t *testing.T) {
-	query := &users.ListQuery{}
-	node := &FilterNode{Op: FilterEq, AttrPath: "unknownAttr", Value: "test"}
-	applyUserFilterAST(node, query)
-	assert.Equal(t, "test", query.Keyword)
+func TestTranslateListFilter_RejectsUnsupportedAttributes(t *testing.T) {
+	_, err := parseListFilter(`unknownAttr eq "test"`, userFilterAttributes)
+	require.Error(t, err)
+	assert.Equal(t, "invalidFilter", apperrors.FromError(err).Meta["scimType"])
 }
 
 func TestApplyPatchReplace_Active_Bool(t *testing.T) {
@@ -458,27 +385,4 @@ func TestRemoveStringFromSlice_Empty(t *testing.T) {
 func TestRemoveStringFromSlice_Nil(t *testing.T) {
 	result := removeStringFromSlice(nil, "a")
 	assert.Empty(t, result)
-}
-
-func TestApplyUserComparisonFilter_UsernameEq(t *testing.T) {
-	query := &users.ListQuery{}
-	node := &FilterNode{Op: FilterEq, AttrPath: "username", Value: "alice"}
-	applyUserComparisonFilter(node, query)
-	assert.Equal(t, "username", query.SearchField)
-	assert.Equal(t, "alice", query.SearchValue)
-}
-
-func TestApplyUserComparisonFilter_UsernameKeywordOps(t *testing.T) {
-	for _, op := range []FilterOp{FilterSw, FilterCo} {
-		query := &users.ListQuery{}
-		applyUserComparisonFilter(&FilterNode{Op: op, AttrPath: "username", Value: "ali"}, query)
-		assert.Equal(t, "ali", query.Keyword)
-	}
-}
-
-func TestApplyUserComparisonFilter_UsernameUnsupportedOp(t *testing.T) {
-	query := &users.ListQuery{}
-	applyUserComparisonFilter(&FilterNode{Op: FilterEw, AttrPath: "username", Value: "ali"}, query)
-	assert.Empty(t, query.Keyword)
-	assert.Empty(t, query.SearchField)
 }

@@ -40,7 +40,8 @@ LEFT JOIN ` + "`user_signin_tracking`" + ` st ON st.user_id = u.id
 LEFT JOIN ` + "`user_mfa_config`" + ` mc ON mc.user_id = u.id
 LEFT JOIN ` + "`user_financials`" + ` fin ON fin.user_id = u.id
 LEFT JOIN ` + "`user_collections`" + ` col ON col.user_id = u.id
-LEFT JOIN ` + "`user_custom_attributes`" + ` ca ON ca.user_id = u.id`
+LEFT JOIN ` + "`user_custom_attributes`" + ` ca ON ca.user_id = u.id
+LEFT JOIN ` + "`user_profiles`" + ` p ON p.user_id = u.id AND p.deleted_at IS NULL`
 
 	queryGetUserByID = `SELECT ` + userAggregateColumns + userAggregateFrom + `
 WHERE u.id = ? AND u.deleted_at IS NULL`
@@ -79,6 +80,7 @@ WHERE (? = '' OR u.organization_id = ?)
 	queryCountUsers = `
 SELECT COUNT(*)
 FROM ` + "`users`" + ` u
+LEFT JOIN ` + "`user_profiles`" + ` p ON p.user_id = u.id AND p.deleted_at IS NULL
 WHERE (? = '' OR u.organization_id = ?)
   AND (? = '' OR u.username LIKE CONCAT('%', ?, '%') OR u.external_id LIKE CONCAT('%', ?, '%'))
   AND u.deleted_at IS NULL

@@ -65,6 +65,7 @@ LEFT JOIN guliangiam.user_mfa_config mc ON mc.user_id = u.id
 LEFT JOIN guliangiam.user_financials fin ON fin.user_id = u.id
 LEFT JOIN guliangiam.user_collections col ON col.user_id = u.id
 LEFT JOIN guliangiam.user_custom_attributes ca ON ca.user_id = u.id
+LEFT JOIN guliangiam.user_profiles p ON p.user_id = u.id AND p.deleted_at IS NULL
 WHERE (CASE WHEN $1 = '' THEN TRUE ELSE u.organization_id = guliangiam.resolve_org_id($1) END)
   AND ($2 = '' OR u.username ILIKE '%' || $2 || '%' OR u.external_id ILIKE '%' || $2 || '%')
   AND u.deleted_at IS NULL
@@ -80,6 +81,7 @@ LEFT JOIN guliangiam.user_mfa_config mc ON mc.user_id = u.id
 LEFT JOIN guliangiam.user_financials fin ON fin.user_id = u.id
 LEFT JOIN guliangiam.user_collections col ON col.user_id = u.id
 LEFT JOIN guliangiam.user_custom_attributes ca ON ca.user_id = u.id
+LEFT JOIN guliangiam.user_profiles p ON p.user_id = u.id AND p.deleted_at IS NULL
 WHERE (CASE WHEN $1 = '' THEN TRUE ELSE u.organization_id = guliangiam.resolve_org_id($1) END)
   AND ($2 = '' OR u.username ILIKE '%' || $2 || '%' OR u.external_id ILIKE '%' || $2 || '%')
   AND u.deleted_at IS NULL

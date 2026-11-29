@@ -9,7 +9,6 @@ import (
 	apperrors "github.com/guliangiam/guliangiam/internal/platform/errors"
 	platformsorting "github.com/guliangiam/guliangiam/internal/platform/sorting"
 	"github.com/guliangiam/guliangiam/internal/platform/sqlguard"
-	"github.com/jackc/pgx/v5"
 )
 
 func (r Repository) List(ctx context.Context, query domain.ListQuery) ([]*domain.User, int64, error) {
@@ -22,18 +21,22 @@ func (r Repository) List(ctx context.Context, query domain.ListQuery) ([]*domain
 		return nil, 0, orderErr
 	}
 
-	// Build column-specific search clause if searchField/searchValue are provided
-	columnSearchClause, columnSearchValue := buildColumnSearch(query.SearchField, query.SearchValue)
-
-	listSQL := fmt.Sprintf("%s %s %s LIMIT $6 OFFSET $7", queryListUsers, columnSearchClause, orderBy)
-
-	var rows pgx.Rows
-	var err error
-	if columnSearchValue != nil {
-		rows, err = r.db.Query(ctx, listSQL, query.OrganizationID, query.Keyword, query.Status, query.UserType, isAdminArg(query.IsAdmin), shared.ClampPageSize(query.PageSize), offset, columnSearchValue)
-	} else {
-		rows, err = r.db.Query(ctx, listSQL, query.OrganizationID, query.Keyword, query.Status, query.UserType, isAdminArg(query.IsAdmin), shared.ClampPageSize(query.PageSize), offset)
+	filterClause, filterArgs, err := compileUserListFilter(query.Filter, 6)
+	if err != nil {
+		return nil, 0, err
 	}
+	columnSearchClause, columnSearchValue := buildColumnSearchAt(query.SearchField, query.SearchValue, 6+len(filterArgs))
+	extraArgs := append([]any{}, filterArgs...)
+	if columnSearchValue != nil {
+		extraArgs = append(extraArgs, columnSearchValue)
+	}
+	limitOrdinal := 6 + len(extraArgs)
+	listSQL := fmt.Sprintf("%s%s %s %s LIMIT $%d OFFSET $%d", queryListUsers, filterClause, columnSearchClause, orderBy, limitOrdinal, limitOrdinal+1)
+	args := []any{query.OrganizationID, query.Keyword, query.Status, query.UserType, isAdminArg(query.IsAdmin)}
+	args = append(args, extraArgs...)
+	args = append(args, shared.ClampPageSize(query.PageSize), offset)
+
+	rows, err := r.db.Query(ctx, listSQL, args...)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -79,17 +82,13 @@ func (r Repository) List(ctx context.Context, query domain.ListQuery) ([]*domain
 		}
 	}
 
-	// Count query with same column search filter
+	// Count query uses the identical filter before pagination.
 	var total int64
-	if columnSearchValue != nil {
-		countSQL := fmt.Sprintf("%s %s", queryCountUsers, columnSearchClause)
-		if err := r.db.QueryRow(ctx, countSQL, query.OrganizationID, query.Keyword, query.Status, query.UserType, isAdminArg(query.IsAdmin), columnSearchValue).Scan(&total); err != nil {
-			return nil, 0, err
-		}
-	} else {
-		if err := r.db.QueryRow(ctx, queryCountUsers, query.OrganizationID, query.Keyword, query.Status, query.UserType, isAdminArg(query.IsAdmin)).Scan(&total); err != nil {
-			return nil, 0, err
-		}
+	countSQL := fmt.Sprintf("%s%s %s", queryCountUsers, filterClause, columnSearchClause)
+	countArgs := []any{query.OrganizationID, query.Keyword, query.Status, query.UserType, isAdminArg(query.IsAdmin)}
+	countArgs = append(countArgs, extraArgs...)
+	if err := r.db.QueryRow(ctx, countSQL, countArgs...).Scan(&total); err != nil {
+		return nil, 0, err
 	}
 
 	return items, total, nil
@@ -151,6 +150,10 @@ var allowedSearchFields = map[string]string{
 // buildColumnSearch constructs an AND clause for column-specific ILIKE search.
 // Returns ("", nil) if no column search is requested.
 func buildColumnSearch(searchField, searchValue string) (clause string, value any) {
+	return buildColumnSearchAt(searchField, searchValue, 8)
+}
+
+func buildColumnSearchAt(searchField, searchValue string, ordinal int) (clause string, value any) {
 	if searchField == "" || searchValue == "" {
 		return "", nil
 	}
@@ -163,7 +166,7 @@ func buildColumnSearch(searchField, searchValue string) (clause string, value an
 	if err := sqlguard.ValidColumnIdentifier(column); err != nil {
 		return "", nil // 降级为空，行为同 whitelist miss
 	}
-	return fmt.Sprintf("AND %s ILIKE '%%' || $8 || '%%'", column), searchValue
+	return fmt.Sprintf("AND %s ILIKE '%%' || $%d || '%%'", column, ordinal), searchValue
 }
 
 // buildOrderBy constructs the ORDER BY clause from the client's sort parameters.
