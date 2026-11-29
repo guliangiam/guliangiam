@@ -1,8 +1,8 @@
 # AGENTS.md — GuliangIAM 工程代理契约
 
 > 适用对象：在本仓库内执行编码、审查、迁移、文档或发布任务的 AI Agent 与人类协作者。
-> 唯一权威源优先级：`docs/GuliangIAM-开发规范.md` 与 `docs/adr/` > `contracts/**` 声明/注册表 > 现有代码。
-> 本文件是操作契约，不复制规范正文；冲突时以权威源为准，并在同一变更中修正本文件。
+> 权威源按事实类型分立：设计规范以 `docs/GuliangIAM-开发规范.md` 与 `docs/adr/` 为准；结构与接口事实以 `contracts/schema/*.yaml`、`contracts/registries/*.yaml` 及路由声明为准；运行期行为以代码和真实测试证据为准。生成物不得手改，也不得用文档替代事实源。
+> 本文件是操作契约，不复制规范正文；冲突时先判定事实类型，再以对应权威源为准，并在同一变更中修正本文件。
 
 ## 1. 项目速览
 
@@ -12,7 +12,7 @@
 | 后端    | Go 模块化单体，Clean Architecture：`domain → app → infra → transport`，`platform` 为横切                            |
 | 前端    | React 19 + Vite + TypeScript + Ant Design 6，代码在 `web/`                                                   |
 | 数据库   | PostgreSQL 唯一运行期基线；MySQL 为 infra 镜像方言，可启动，能力边界见 `open-items.yaml`（ADR-023）                                              |
-| 结构事实源 | `contracts/schema/*.yaml`（ADR-022）；DDL、迁移、OpenAPI、前端类型均为生成物                                              |
+| 结构事实源 | `contracts/schema/*.yaml`（ADR-022）；DDL、迁移与前端结构类型均为生成物；OpenAPI 由路由声明生成（ADR-012/ADR-022） |
 | 治理事实源 | `contracts/registries/*.yaml`、`openapi/openapi.yaml`、`CHANGELOG.md`                                      |
 | 入口    | 后端 `main.go` → `internal/bootstrap`（启动参数 `-migrate`/`-seed`，默认关闭）；迁移 `cmd/migrate`；前端 `web/src/main.tsx` |
 
@@ -122,17 +122,19 @@ go build ./... && go vet ./... && go test ./...
 bash scripts/check-layers.sh
 bash scripts/check-migrations.sh
 
-# 种子/迁移（隔离库，勿指向开发库）
+# 种子/迁移（下列 DATABASE_URL 必须指向隔离库，勿指向开发库）
+export DATABASE_URL='postgres://.../guliangiam_seed_audit'
 bash scripts/sync-seed-mirror.sh
-ALLOW_SCHEMA_RESET=1 DATABASE_URL=postgres://.../guliangiam_seed_audit \
-  BOOTSTRAP_ADMIN_PASSWORD='...' bash scripts/dev/validate_schema_replay.sh
-go run ./cmd/migrate up --seed -dsn "$POSTGRES_DSN"
+ALLOW_SCHEMA_RESET=1 BOOTSTRAP_ADMIN_PASSWORD='...' \
+  bash scripts/dev/validate_schema_replay.sh
+go run ./cmd/migrate up --seed -dsn "$DATABASE_URL"
 
 # 服务启动的显式开关（默认关闭；-seed 隐含 -migrate，命令行优先于环境变量）
+# DATABASE_URL 继续指向上面的隔离库。
 go run . -migrate
 go run . -migrate -seed
 
-# 三场景回归（隔离库：空库拒绝 / 已初始化库跳过 / 仅重放 / 重放+导入）
+# 四场景回归（隔离库：空库拒绝 / 已初始化库跳过 / 仅重放 / 重放+导入）
 ALLOW_SCHEMA_RESET=1 DATABASE_URL=postgres://operator@.../guliangiam_startup_verify \
   APP_DATABASE_URL=postgres://guliangiam@.../guliangiam_startup_verify \
   MIGRATION_DATABASE_URL=postgres://guliangiam_migrator@.../guliangiam_startup_verify \
@@ -144,8 +146,8 @@ ALLOW_SCHEMA_RESET=1 DATABASE_URL=postgres://operator@.../guliangiam_startup_ver
 pnpm --dir web typecheck && pnpm --dir web lint && pnpm --dir web format:check
 pnpm --dir web test --run && pnpm --dir web build
 
-# 文档/生成物全量
-python3 scripts/gen_registry_md.py && python3 scripts/gen_traceability.py
+# 文档/生成物全量（只检查，不改写生成物）
+python3 scripts/gen_registry_md.py --check && python3 scripts/gen_traceability.py --check
 SQL_CHECK_DSN=postgres://... RUN_CODE_CHECKS=1 bash scripts/verify-docs.sh
 ```
 

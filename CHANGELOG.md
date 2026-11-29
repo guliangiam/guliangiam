@@ -465,6 +465,9 @@
 | **V4.403** | **2026-11-28** | 登录预览真实化（FE-B-23，关闭 OPEN-FE-12）：`LoginPreviewPanel` 移除四类桩件（能力全 false / 硬编码 google·wechat·apple / 空验证码 widget / 固定 zh-CN+en 语言列表）与自定义登录 HTML 的 preview-only Alert，改为复用真实登录页的同一批派生（`useBrowserCapabilities` + `getSigninMethodTabs`、`getVisibleSigninProviders` + `buildProviderSigninOptions`、`useCaptchaFlow` + 与真实页同一个 lazy `CaptchaWidget`、组织 `settings.languages`、应用自身 `signupUrl`/`forgetUrl`/`enableSignup`）；`getVisibleSigninProviders` 上收为 `web/src/shared/lib/auth-signin-providers.ts` 的单一实现，`useLoginPageViewModel.ts` 的私有副本删除 |
 
 ## [Unreleased] — 2026-11-03
+- docs(agents): AGENTS.md 操作契约事实源与验证矩阵校准（DOCS-AGENTS）
+  - 权威源改为按事实类型分立（设计规范/结构接口/运行期行为），结构事实源行区分 OpenAPI 由路由声明生成；验证矩阵生成器改 `--check` 只检查不改写、显式 export 隔离库 `DATABASE_URL`；启动回归计数与脚本现状对齐（四场景）。
+  - 验证：陈述逐项对 HEAD 复核（`validate_schema_replay.sh` 以 `DATABASE_URL` 为必填；`verify_startup_scenarios.sh` 四场景 8041..8044；`gen_registry_md.py`/`gen_traceability.py` 支持 `--check`）；tip 级全量门禁见 2026-11-29 closeout §2.1。边界：纯文档契约，不影响 schema/注册表/运行期；不 push。
 - docs(nci): 网络身份认证设计文批准前置口径收紧（NCI-DOCS）
   - `docs/design/auth/network-identity.md`：目标态用语改为「批准前置约束」口径；明确批准前不得创建 Go 端口/Schema 声明/迁移/测试骨架，「建模」仅指本文与契约讨论；红线与 AGENTS.md §5/§7 NCI 边界一致，无运行期断言变化。
   - 验证：探针 worktree 文档四门禁 + `gen_traceability.py --check` 零差异 PASS（矩阵无涉及）。边界：纯设计文档，不落地任何代码（红线维持）。
