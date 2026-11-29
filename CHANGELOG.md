@@ -465,6 +465,10 @@
 | **V4.403** | **2026-11-28** | 登录预览真实化（FE-B-23，关闭 OPEN-FE-12）：`LoginPreviewPanel` 移除四类桩件（能力全 false / 硬编码 google·wechat·apple / 空验证码 widget / 固定 zh-CN+en 语言列表）与自定义登录 HTML 的 preview-only Alert，改为复用真实登录页的同一批派生（`useBrowserCapabilities` + `getSigninMethodTabs`、`getVisibleSigninProviders` + `buildProviderSigninOptions`、`useCaptchaFlow` + 与真实页同一个 lazy `CaptchaWidget`、组织 `settings.languages`、应用自身 `signupUrl`/`forgetUrl`/`enableSignup`）；`getVisibleSigninProviders` 上收为 `web/src/shared/lib/auth-signin-providers.ts` 的单一实现，`useLoginPageViewModel.ts` 的私有副本删除 |
 
 ## [Unreleased] — 2026-11-03
+- feat(ops): 备份/恢复运维脚本与加密原语入库（OPS-BACKUP）
+  - `scripts/operations/`：`backup.sh`/`restore.sh`/`test_backup_restore.sh` 与 `archive.go`/`backup_crypto.go`/`publish_*.go`（含测试）落地，补齐已提交 `docs/operations/backup-dr.md` 引用的工具面（此前仅存在于工作树，克隆仓库不可执行）。
+  - 纯标准库 `package main`，不 import `internal/`；PBKDF2+AES-GCM 密文清单、原子发布、危险路径/特殊文件/表空间链接拒绝。
+  - 验证：HEAD 基线隔离 worktree 携 10 文件 `gofmt -l` 空、`go vet`、`go test ./scripts/operations` 绿、`bash scripts/operations/test_backup_restore.sh` 全 PASS（含 TLS/危险归档/发布竞态）、`go build ./...` exit 0、`check-layers.sh` PASS。边界：真实数据库 PITR 证据仍为文档声明的运维职责，L6 未执行。
 - docs(outbox): 设计文档与已提交运行期事实对齐（DOCS-OUTBOX）
   - `docs/design/infrastructure/outbox.md`：出站防护覆盖范围改为逐适配器核验口径（含 `SCIM_ALLOW_PRIVATE_TARGETS` 显式豁免边界）；Worker 崩溃恢复表述对齐 `LockBatch` 租约回收现态；死信终态与 `MarkDead` 落库口径对齐 BE-OUTBOX `0ed1f49`。
   - 验证：HEAD 基线隔离 worktree 上六项文档门禁（facts/anchors/links/redlines/ac-anchors/docs-root）全 PASS + `gen_traceability.py --check` 零差异。边界：push outbox 在制块相关段落未纳入本文件（无引用）；L6 未执行。
