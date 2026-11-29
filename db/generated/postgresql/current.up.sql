@@ -3756,6 +3756,7 @@ CREATE TABLE IF NOT EXISTS guliangiam.payments (
     idempotency_key TEXT,
     CONSTRAINT uq_payments_org_name UNIQUE (organization_id, name),
     CONSTRAINT ck_payments_status CHECK (status IN ('created', 'processing', 'succeeded', 'failed', 'cancelled', 'refunded')),
+    CONSTRAINT ck_payments_refund_limit CHECK (refunded_amount >= 0 AND refunding_amount >= 0 AND refunded_amount + refunding_amount <= price),
     CONSTRAINT fk_payments_order_id_orders FOREIGN KEY (order_id) REFERENCES guliangiam.orders(id) ON DELETE SET NULL,
     CONSTRAINT fk_payments_organization_id_organizations FOREIGN KEY (organization_id) REFERENCES guliangiam.organizations(id) ON DELETE CASCADE,
     CONSTRAINT fk_payments_user_id_users FOREIGN KEY (user_id) REFERENCES guliangiam.users(id) ON DELETE SET NULL

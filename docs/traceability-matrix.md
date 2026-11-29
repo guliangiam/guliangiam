@@ -589,7 +589,7 @@
 | `020` | `docs/GuliangIAM-开发规范.md`, `docs/acceptance-criteria.md`, `docs/adr/ADR-001-modular-monolith.md`, `docs/adr/ADR-002-postgresql-source-of-truth.md`, `docs/adr/ADR-019-distributed-rate-limit.md` ... (+6) |
 | `021` | `docs/GuliangIAM-开发规范.md`, `docs/adr/ADR-019-distributed-rate-limit.md`, `docs/adr/ADR-021-environment-variable-semantics.md`, `docs/adr/README.md`, `docs/architecture/security-model.md` ... (+6) |
 | `022` | `docs/GuliangIAM-开发规范.md`, `docs/README.md`, `docs/acceptance-criteria.md`, `docs/adr/ADR-001-modular-monolith.md`, `docs/adr/ADR-002-postgresql-source-of-truth.md` ... (+22) |
-| `023` | `docs/GuliangIAM-开发规范.md`, `docs/adr/ADR-002-postgresql-source-of-truth.md`, `docs/adr/ADR-005-port-interfaces.md`, `docs/adr/ADR-006-no-orm.md`, `docs/adr/ADR-007-uuidv7.md` ... (+19) |
+| `023` | `docs/GuliangIAM-开发规范.md`, `docs/adr/ADR-002-postgresql-source-of-truth.md`, `docs/adr/ADR-005-port-interfaces.md`, `docs/adr/ADR-006-no-orm.md`, `docs/adr/ADR-007-uuidv7.md` ... (+18) |
 | `024` | `docs/GuliangIAM-开发规范.md`, `docs/README.md`, `docs/acceptance-criteria.md`, `docs/adr/ADR-003-casbin-tenant-boundary.md`, `docs/adr/ADR-016-rls-tenant-isolation.md` ... (+8) |
 | `025` | `docs/GuliangIAM-开发规范.md`, `docs/adr/ADR-025-iga-jit-access-lifecycle.md`, `docs/adr/ADR-030-scim-outbound-jml-provisioning.md`, `docs/adr/ADR-031-region-residency-sm-crypto-audit-chain.md`, `docs/adr/README.md` ... (+2) |
 | `026` | `docs/GuliangIAM-开发规范.md`, `docs/adr/ADR-026-workload-identity-federation.md`, `docs/adr/README.md`, `docs/architecture/data-model.md`, `docs/architecture/security-model.md` ... (+3) |
@@ -672,7 +672,7 @@
 | `OPEN-API-68` | `contracts/registries/open-items.yaml` |
 | `OPEN-API-69` | `contracts/registries/open-items.yaml` |
 | `OPEN-API-70` | `contracts/registries/open-items.yaml` |
-| `OPEN-API-71` | `docs/design/commerce/payment.md`, `contracts/registries/open-items.yaml` |
+| `OPEN-API-71` | `contracts/registries/open-items.yaml` |
 | `OPEN-API-72` | `docs/design/iam/permissions.md`, `contracts/registries/open-items.yaml` |
 | `OPEN-API-73` | `docs/adr/ADR-023-multi-dialect-abstraction.md`, `docs/architecture/data-model.md`, `docs/operations/deployment.md`, `contracts/registries/open-items.yaml` |
 | `OPEN-API-74` | `docs/adr/ADR-023-multi-dialect-abstraction.md`, `docs/architecture/data-model.md`, `contracts/registries/open-items.yaml` |
