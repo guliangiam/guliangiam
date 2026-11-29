@@ -465,6 +465,13 @@
 | **V4.403** | **2026-11-28** | 登录预览真实化（FE-B-23，关闭 OPEN-FE-12）：`LoginPreviewPanel` 移除四类桩件（能力全 false / 硬编码 google·wechat·apple / 空验证码 widget / 固定 zh-CN+en 语言列表）与自定义登录 HTML 的 preview-only Alert，改为复用真实登录页的同一批派生（`useBrowserCapabilities` + `getSigninMethodTabs`、`getVisibleSigninProviders` + `buildProviderSigninOptions`、`useCaptchaFlow` + 与真实页同一个 lazy `CaptchaWidget`、组织 `settings.languages`、应用自身 `signupUrl`/`forgetUrl`/`enableSignup`）；`getVisibleSigninProviders` 上收为 `web/src/shared/lib/auth-signin-providers.ts` 的单一实现，`useLoginPageViewModel.ts` 的私有副本删除 |
 
 ## [Unreleased] — 2026-11-03
+- fix(web): shared 层草稿脱敏、CAPTCHA 规则闭集、appSecret 表单贯通与编辑壳收敛（FE-SHARED）
+  - `shared/hooks/useGlDraft.ts`：敏感键掩码闭集扩展（passcode/recoveryCode/accessToken/token/credential）；新增敏感 HTTP 头值不落盘（Authorization/Cookie/Set-Cookie/api-key 等，头名保留）；数组/嵌套对象递归净化；旧无信封草稿兼容并按当前版本重写脱敏；配置变更时取消挂起 debounce timer。
+  - `shared/ui/GlForm/GlEditShell.tsx`：删除与 useGlDraft 重复的草稿实现，统一复用共享 hook（-123 行），消除无脱敏旁路落盘。
+  - `shared/hooks/useCaptchaFlow.ts`：CAPTCHA 规则改由登录配置项闭集推导（shown→Always，否则 Never），删除 provider 列表启发式；与统一 CAPTCHA 服务端门禁（#24）语义对齐。
+  - `shared/hooks/useProviderDetail.ts` / `shared/api/iam/provider-extended.ts`：`appSecret` 表单值与 create/update payload 贯通（详情读取不回显明文）；`shared/ui/ProviderItemsEditor.tsx` 新增 `persistedProviderValues` 豁免已持久化历史值的未知项提示。
+  - 新增 `useCaptchaFlow.test.ts`、`GlEditShell.test.tsx`，更新 `useGlDraft.test.ts`（+231 行）、`useProviderDetail.test.ts`。
+  - 验证：HEAD 基线隔离 worktree（不含生成物 `schema-types.ts` 脏改动）vitest 4 文件 77 用例绿、`tsc -b` exit 0、`pnpm lint` 0 errors（5 warnings 均为既有 pages 基线）、prettier check 绿。边界：生成类型改动属 schema 红线批次未纳入；浏览器 L6 未执行。
 - fix(postgres): advisory lock 改用专用会话连接，规避业务池死锁（BE-ADVISLOCK）
   - `infra/postgres/advisory_lock.go`：`TryLock` 不再从 pgxpool 借连接——按池配置复制 ConnConfig（含 BeforeConnect 钩子）建立独立会话持有 session 级锁；修复 MaxConns 较小时长持有目录同步锁会耗尽业务池导致死锁的问题；解锁/关闭走 5s 有界超时 context，会话断开即释放锁；新增 `connectLockConn` 注入点仅测试使用，生产路径不变。
   - `advisory_lock_test.go` +187 行覆盖建连失败、锁占用、释放与有界关闭路径。

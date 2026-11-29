@@ -116,6 +116,7 @@ export type CreateProviderPayload = {
   admin?: string;
   password?: string;
   appId?: string;
+  appSecret?: string;
   agentId?: string;
   contentType?: string;
   sender?: string;
@@ -175,6 +176,7 @@ export type UpdateProviderPayload = {
   admin?: string;
   password?: string;
   appId?: string;
+  appSecret?: string;
   agentId?: string;
   contentType?: string;
   sender?: string;

@@ -31,6 +31,7 @@ describe("createDefaultProvider", () => {
     expect(result.method).toBe("");
     expect(result.clientId).toBe("");
     expect(result.clientSecret).toBe("");
+    expect(result.appSecret).toBe("");
     expect(result.authUrl).toBe("");
     expect(result.tokenUrl).toBe("");
     expect(result.host).toBe("");
@@ -116,6 +117,7 @@ describe("detailToFormValues", () => {
   it("blanks clientSecret2 for security", () => {
     const result = detailToFormValues(baseDetail);
     expect(result.clientSecret2).toBe("");
+    expect(result.appSecret).toBe("");
   });
 
   it("blanks password for security", () => {
@@ -255,6 +257,7 @@ describe("buildCreatePayload", () => {
     admin: "",
     password: "",
     appId: "",
+    appSecret: "",
     contentType: "",
     sender: "",
     receiver: "",
@@ -304,6 +307,20 @@ describe("buildCreatePayload", () => {
     // `undefined` keys disappear when the payload is serialized for the wire,
     // so the backend sees "no change" rather than an empty credential.
     expect(JSON.parse(JSON.stringify(payload))).not.toHaveProperty("clientSecret");
+  });
+
+  it("includes appSecret when non-empty and omits a blank credential", () => {
+    const values = {
+      ...baseValues,
+      clientSecret: "",
+      appSecret: "app-secret",
+    } as ProviderFormValues;
+    const payload = buildCreatePayload(values);
+    expect(payload).toHaveProperty("appSecret", "app-secret");
+    expect(JSON.parse(JSON.stringify(payload))).not.toHaveProperty("clientSecret");
+    expect(
+      JSON.parse(JSON.stringify(buildCreatePayload({ ...values, appSecret: "" }))),
+    ).not.toHaveProperty("appSecret");
   });
 
   it("parses the userMapping JSON string into the API object", () => {
@@ -373,6 +390,7 @@ describe("buildUpdatePayload", () => {
     admin: "",
     password: "",
     appId: "",
+    appSecret: "",
     contentType: "",
     sender: "",
     receiver: "",
@@ -408,6 +426,17 @@ describe("buildUpdatePayload", () => {
     expect(wire).not.toHaveProperty("clientSecret2");
     expect(wire).not.toHaveProperty("password");
     expect(wire.revision).toBe(9);
+  });
+
+  it("includes appSecret only when a replacement is entered", () => {
+    const values = {
+      ...baseValues,
+      clientSecret: "",
+      appSecret: "rotated-app-secret",
+    } as ProviderFormValues;
+    expect(buildUpdatePayload(values, 4)).toHaveProperty("appSecret", "rotated-app-secret");
+    const wire = JSON.parse(JSON.stringify(buildUpdatePayload({ ...values, appSecret: "" }, 4)));
+    expect(wire).not.toHaveProperty("appSecret");
   });
 
   it("does not include organizationId or name (update only)", () => {

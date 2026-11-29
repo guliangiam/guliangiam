@@ -103,6 +103,8 @@ type Props = {
   value: ProviderItemValue[];
   onChange: (value: ProviderItemValue[]) => void;
   providerOptions?: ProviderSelectOption[];
+  /** 已持久化但已不在候选中的历史值；仅豁免未知值提示，不加入下拉候选。 */
+  persistedProviderValues?: ReadonlySet<string>;
   /** signupGroup 下拉的候选组来源组织（后端 signupGroup 存组名）。 */
   organizationId?: string;
   readOnly?: boolean;
@@ -112,6 +114,7 @@ const ProviderItemsEditor: FC<Props> = ({
   value,
   onChange,
   providerOptions = [],
+  persistedProviderValues,
   organizationId,
   readOnly,
 }) => {
@@ -148,12 +151,16 @@ const ProviderItemsEditor: FC<Props> = ({
       if (value.some((item, i) => i !== index && item.provider === provider)) {
         return t("application.providerEditor.duplicate");
       }
-      if (providerOptions.length > 0 && !providerValues.has(provider)) {
+      if (
+        providerOptions.length > 0 &&
+        !providerValues.has(provider) &&
+        !persistedProviderValues?.has(provider)
+      ) {
         return t("application.providerEditor.unknown");
       }
       return undefined;
     },
-    [value, providerOptions.length, providerValues, t],
+    [value, providerOptions.length, providerValues, persistedProviderValues, t],
   );
 
   const handleAdd = useCallback(() => {
