@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
@@ -15,6 +15,7 @@ import {
 } from "@/shared/api/iam";
 import type { Policy } from "@/shared/api/iam/enforcer";
 import { serverErrorMessage } from "@/shared/lib/server-error";
+import { useOrganizationNames } from "@/shared/hooks/useResourceNames";
 
 export type RoleFormValues = {
   displayName: string;
@@ -66,6 +67,14 @@ export function useRoleDetailPageController() {
     queryFn: () => getEnforcerPolicies(enforcerId!),
     enabled: !!enforcerId,
   });
+
+  const { nameMap: orgNameMap } = useOrganizationNames();
+  const organizationLabel = matchedRole && (orgNameMap.get(matchedRole.owner) || matchedRole.owner);
+
+  const roleNameById = useMemo(
+    () => new Map((listQuery.data ?? []).map((r) => [r.id, r.displayName || r.name] as const)),
+    [listQuery.data],
+  );
 
   // 只在切换到另一个 enforcer 时同步策略；后台 refetch 返回新对象不得覆盖
   // 用户未保存的策略编辑（保存成功后 invalidate 触发的刷新同样不覆盖）。
@@ -170,6 +179,8 @@ export function useRoleDetailPageController() {
     groups,
     roleIds,
     // helpers
+    organizationLabel,
+    roleNameById,
     getUserOptions,
     getGroups,
     getRoleOptions,

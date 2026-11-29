@@ -466,6 +466,8 @@
 
 ## [Unreleased] — 2026-11-03
 
+- fix(web): 角色列表页组织列、角色详情页组织字段与嵌套角色子表改显名称而非 UUID（复用 useOrganizationNames 缓存映射与角色列表 displayName/name）；新增 RolesPage/RoleDetailPage 组件级用例锁定不回退（前端 typecheck/lint/format/test 2737/build 全绿）
+
 - docs(security): 收口 S-09 与实现的设计差——公开白名单口径登记为「精确模板 + 与 surfaces.yaml 协议面一一对应的前缀族」双形态，明确泛型 `/cas/*` 根族豁免仅覆盖租户级协议端点、会话内 `/api/v1/auth/cas/*`（含 /login）属受保护协议端点不入公开豁免（L5 F3/收口清单第 16 条）；文档八门禁 PASS
 
 - fix(governance): 措辞化 TEXT 默认值门禁理由——明确其为项目策略而非 MySQL 能力限制（MySQL 8.4 已支持文本表达式默认值），多方言 JSON/数组渲染策略统一指向 ADR-023；门禁对 HEAD 声明层保持 PASS（0 债务）（R3-B 措辞批）

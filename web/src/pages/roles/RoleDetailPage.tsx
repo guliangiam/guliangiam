@@ -47,6 +47,8 @@ export default function RoleDetailPage() {
     users,
     groups,
     roleIds,
+    organizationLabel,
+    roleNameById,
   } = useRoleDetailPageController();
 
   if (listQuery.isLoading) {
@@ -93,7 +95,7 @@ export default function RoleDetailPage() {
           <span>{matchedRole.name}</span>
         </Form.Item>
         <Form.Item label={tr("role.organization")}>
-          <span>{matchedRole.owner}</span>
+          <span>{organizationLabel || matchedRole.owner}</span>
         </Form.Item>
         <Form.Item label={tc("statusLabel")}>
           {matchedRole.isEnabled ? (
@@ -175,8 +177,11 @@ export default function RoleDetailPage() {
         <FormSection title={tr("role.nestedRoles")}>
           <SubTable
             title={tr("role.nestedRoles")}
-            columns={[{ title: tc("roleId", "Role ID"), dataIndex: "value" }]}
-            dataSource={roleIds.map((r, i) => ({ key: i, value: r }))}
+            columns={[{ title: tc("name"), dataIndex: "value" }]}
+            dataSource={roleIds.map((r, i) => ({
+              key: i,
+              value: roleNameById.get(r) ?? r,
+            }))}
             onChange={() => {}}
             addable={false}
             deletable={false}
