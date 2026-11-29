@@ -14,15 +14,16 @@
 | 资源指标 | Go runtime、DB 连接池、Redis 连接池、内存、CPU | 标准 exporter；连接池满载时 PoolGuard 快速失败（见 §2） |
 | 业务指标 | 登录成功率、令牌签发量、审计写入量、计量事件量 | 分面统计 |
 
-**分面 SLO**：SLO/错误预算唯一口径见 `contracts/registries/slo.yaml`。SLI 精确公式、28 天滚动窗口与错误预算换算、错误预算策略、告警四级响应时限与升级路径，均以该注册表为准。
+**分面 SLO**：SLO/错误预算唯一口径见 `contracts/registries/slo.yaml`。SLI 精确公式、滚动窗口、错误预算换算、错误预算策略、告警四级响应时限与升级路径均以该注册表为准，不在本文复制数值；人类可读渲染物见 [slo-registry](../generated/slo-registry.md)，复现与校验：`python3 scripts/gen_registry_md.py --check`。
 
 ### 1.2 Tracing（追踪）
 
 **事实源**：OpenTelemetry TracingMiddleware（`internal/platform/middleware/tracing.go`）。
 
 - W3C Trace Context 传播
-- OTLP exporter 与采样器为部署配置要求：endpoint/资源属性/采样器 `ParentBased(TraceIDRatioBased(1%))`，错误 100%；TracerProvider 装配位置 `internal/bootstrap/telemetry.go`，exporter 与采样器的配置口径见《开发规范手册》可观测章节
-- `OTEL_*` 变量按《开发规范手册》可观测章节配置
+- **TracerProvider 装配边界**：`internal/bootstrap/telemetry.go` 合并 SDK 默认 resource 并显式设置 `service.name=guliangiam`，未显式配置 exporter 或 sampler
+- **目标配置而非既有能力**：OTLP exporter、比例基础采样与错误感知/尾部采样属于部署目标；「1% 基础比例 + 错误 100%」不能由当前装配边界推导，单独的 `ParentBased(TraceIDRatioBased(1%))` 也不构成错误 100% 保留。目标须显式接线 exporter，并确保错误 Span 通过错误感知或尾部采样保留
+- `OTEL_*` 变量按《开发规范手册》12.14 的目标配置基线登记与接线
 - 跨链路关联：`request_id` / `trace_id` / `audit_id` 三元关联
 
 ### 1.3 Logs（日志）
@@ -79,7 +80,7 @@
 
 | 组件 | 配置 | 事实源 |
 |------|------|--------|
-| OTLP exporter | endpoint/资源属性/采样器 `ParentBased(TraceIDRatioBased(1%))`，错误 100% | 《开发规范手册》可观测章节 |
+| OTLP exporter | 目标：显式 exporter + 比例基础采样 + 错误感知/尾部采样；`telemetry.go` 仅明确装配 `service.name` | 《开发规范手册》12.14；`internal/bootstrap/telemetry.go` |
 | `/metrics` 端点 | 独立端口 + 鉴权 | — |
 | Web Vitals RUM | 前端管道 | — |
 | 分面 SLO 度量 | Prometheus 数据管道 | `contracts/registries/slo.yaml` |
@@ -89,7 +90,7 @@
 
 ## 4. 指标与告警契约
 
-> 本章给出指标**命名与标签契约**及告警规则要求；不登记实现状态，现行实现以 `internal/platform/middleware/prometheus.go` 与 `deploy/alertmanager-rules.yml` 为准。
+> 本章给出指标**命名与标签契约**及告警规则要求；运行期行为以 `internal/platform/middleware/prometheus.go`、`internal/bootstrap/telemetry.go` 与 `deploy/alertmanager-rules.yml` 为准，不在文档中登记实现进度。
 
 ### 4.1 指标命名与标签契约
 
@@ -132,9 +133,10 @@
 | Argon2id P99 < 100ms | `..._argon2_duration_seconds` | `histogram_quantile(0.99, ...) > 0.1` |
 | MTTD < 5min | `up{job="guliangiam"}` | `up{job="guliangiam"} == 0` 持续 5m |
 | MTTR < 15min | Pod 重启计数 | `rate(kube_pod_container_status_restarts_total[15m]) > 0` |
-| SLA ≥ 99.9% | 错误率 | `sum(rate(..._total{status=~"5.."}[5m])) / sum(rate(..._total[5m])) > 0.001` |
 
-规则文件的唯一位置是 `deploy/alertmanager-rules.yml`，其阈值必须与本表逐条一致。
+规则文件的唯一位置是 `deploy/alertmanager-rules.yml`。本表是 NFR 到告警表达式的映射要求，不表示每条 NFR 都已有同名规则；实际覆盖与表达式以该规则文件和运行验证为准。
+
+**SLO 与错误预算告警**：分面可用性、错误预算、burn rate、告警级别与响应策略只引用 `contracts/registries/slo.yaml`（渲染物 [slo-registry](../generated/slo-registry.md)），不在 NFR 表或本文另写一套 SLA 数值。`deploy/alertmanager-rules.yml` 是独立维护的可执行规则文件，不宣称由注册表自动生成。
 
 ### 4.3 histogram bucket 定制
 

@@ -4,31 +4,23 @@
 
 ## 1. 三面定义
 
-在单体内部，对外 HTTP 接口按**契约与消费者**分为三个面。分类依据不是「是否需认证」（管理面与认证面都需要认证），而是消费者、契约来源与限流策略。
+在单体内部，对外 HTTP 接口按**契约与消费者**分面。面集合与分类规则以 `contracts/registries/surfaces.yaml` 和 `internal/platform/registry/surface.go` 为准，分类依据不是「是否需认证」（管理面与认证面都需要认证），而是消费者、契约来源与限流策略。注册表渲染物见 [surfaces-registry](../generated/surfaces-registry.md)，复现与校验：`python3 scripts/gen_registry_md.py --check`。
 
 | 面 | 路径前缀 | 消费者 | 契约来源 |
 |---|---|---|---|
 | **管理面** `management` | `/api/v1/*`（排除下方两面） | 控制台 / 管理员 API | 本项目自定 REST |
 | **认证面** `authentication` | `/api/v1/auth/*` 中的页面与会话类端点 | 本系统登录页 / SPA | 本项目自定 REST |
-| **协议面** `protocol` | **多个前缀家族**（见下；家族清单唯一事实源为 `contracts/registries/surfaces.yaml`） | 外部标准客户端（RP/SP/IdP/SCIM/DCR） | RFC / OASIS 规定 |
+| **协议面** `protocol` | 前缀家族与已知路径由 `contracts/registries/surfaces.yaml` 登记 | 外部标准客户端（RP/SP/IdP/SCIM/DCR） | RFC / OASIS 规定 |
 
-协议面的前缀家族（完整清单与判据以 `contracts/registries/surfaces.yaml` 为唯一事实源；本节只写分类依据）：
+协议面的前缀家族、已知路径与判据以 `contracts/registries/surfaces.yaml` 为唯一事实源，本节不复写数量或清单。
 
-1. 根级 `/oauth2/*`
-2. 根级 `/.well-known/*`
-3. 根级 `/cas/{organizationSlug}/{applicationSlug}/*`
-4. 根级 `/scim/v2/*`
-5. `/api/v1/auth/*` 内的协议端点
-6. `/api/v1/saml/*`
-7. `/api/v1/ai/faces/*`（AI 网关对外的 OpenAI / Anthropic / Gemini 兼容协议面）
-
-> **关键事实**：协议端点没有统一的顶层前缀，而是分散在多个前缀家族。简单的路径前缀正则无法可靠判定面归属，因此面归属由路由声明显式携带，分类器仅作启动自检。
+> **关键事实**：协议端点没有统一的顶层前缀，而是分散在登记的前缀家族中。简单的路径前缀正则无法可靠判定面归属，因此面归属由路由声明显式携带，分类器用于启动与契约测试自检。
 
 ## 2. SurfaceFor 分类器
 
-**三面分类的唯一事实源**：`contracts/registries/surfaces.yaml` 登记所有声明面归属的路由条目（含 pattern、Surface 枚举、挂载端点族）。`route.Definition.Surface` 是运行时面归属的**唯一来源**（显式声明，禁止推断）。
+**三面分类的权威源分工**：`contracts/registries/surfaces.yaml` 登记面枚举、分类规则、协议家族、公开白名单与已知路径断言，不是全部路由条目的副本；`route.Definition.Surface` 是每条路由的显式面归属；`internal/platform/registry/surface.go` 的 `SurfaceFor(pattern)` 是路径分类器，`internal/transport/http/route` 以类型别名桥接。
 
-`SurfaceFor(pattern)` 函数**仅用于启动自检断言**（断言 `route.Definition.Surface` 的声明值 == `SurfaceFor(pattern)` 的推断值），**不参与运行时判定**；推断值只用于辅助发现「忘记声明 Surface」或「声明与 pattern 明显矛盾」的情况。`internal/bootstrap/surface_contract_test.go` 遍历全部路由声明，断言 `Surface` 非空且等于 `SurfaceFor(pattern)`，任何不一致即 CI 阻塞。
+`SurfaceFor(pattern)` 用于契约断言：比较显式声明值与路径推断值，并在请求元数据缺失时提供兜底分类。`internal/bootstrap/surface_contract_test.go` 遍历全部路由声明，断言 `Surface` 非空且等于 `SurfaceFor(pattern)`；`scripts/check-registry-sync.py --strict` 校验注册表面枚举、协议家族与代码分类器一致。已知路径以注册表和契约测试为准，不按单前缀假设增删入口。
 
 ## 3. 三面运行时差异
 
@@ -41,9 +33,11 @@
 
 **错误格式分离**：`route.WriteError` 按请求上下文的 `surface` 分派——协议面输出 RFC 6749/6750 错误体（SCIM 走 RFC 7644 的 `application/scim+json`），管理面/认证面输出应用错误体。
 
-## 4. 协议面单权威前缀（目标态）
+## 4. 协议面入口契约
 
-CAS 唯一入口为根级 `/cas/{organizationSlug}/{applicationSlug}/*`（标准 CAS 2.0 URL 形态），SAML 唯一入口为 `/api/v1/saml/*`（元数据/SSO/SLO）。**从零建设无存量消费方，不设兼容别名、不设双前缀过渡**。路由声明与运行时注册双向差集门禁 + OpenAPI 生成保证「声明即实现」。
+协议入口以 `contracts/registries/surfaces.yaml`、`route.Definition.Surface` 与 `SurfaceFor(pattern)` 的共同校验为准。CAS/SAML 在认证路径内与根级路径上的入口均由注册表 `explicit_paths` 和路由契约测试明确覆盖，不把它们描述为「待收敛兼容别名」，也不预设单权威前缀或双前缀过渡。未在注册表与路由声明中登记的别名不得新增；既有入口的变更按版本与弃用契约处理。
+
+路由声明与运行时注册双向差集门禁、OpenAPI 生成和 surface 契约测试共同保证「声明、注册、分类、文档」一致，复现：`python3 scripts/check-registry-sync.py --strict`。
 
 ## 5. OpenAPI 路由覆盖
 
@@ -53,7 +47,7 @@ CAS 唯一入口为根级 `/cas/{organizationSlug}/{applicationSlug}/*`（标准
 2. OpenAPI 生成（`python3 scripts/gen_openapi.py` 从 `routes.go` 生成 `openapi/openapi.yaml`，生成结果与工作区文件零差异为 CI 阻塞门禁，ADR-012）
 3. 路由契约测试（声明集与 chi 运行时注册集双向差集为空，由 `internal/bootstrap/route_contract_test.go` 阻塞校验）
 
-**引用 contracts/registries/surfaces.yaml 作为 API 契约唯一口径**——具体路由清单不在本文书写，复现命令：`python3 scripts/gen_openapi.py && diff openapi/openapi.yaml <(git show HEAD:openapi/openapi.yaml)`。
+**事实源分工**：`contracts/registries/surfaces.yaml` 负责面分类与已知路径断言，`route.Definition` 负责端点声明，`openapi/openapi.yaml` 是生成物。具体路由清单不在本文书写；只读复现与校验使用 `python3 scripts/gen_openapi.py --check`，注册表同步使用 `python3 scripts/check-registry-sync.py --strict`，不通过生成命令改写工作区后与 `HEAD` 比较。
 
 > **定位说明**：三面的权威表述在本节；[docs/design/](../design/README.md) 的对应章节是同一主题在开发设计视角下的对应章节。
 
@@ -313,9 +307,9 @@ grep -rnE '"/api/v1/|`/api/v1/' web/src --include='*.ts' --include='*.tsx' \
   | grep -v '\.test\.' | grep -v '/paths\.ts' | grep -v '/generated/' | grep -v '/e2e/'
 ```
 
-### 与 env.go 的同构关系
+### 与环境变量治理的同构关系
 
-后端 `platform/config/env.go` 是环境变量的唯一事实源（ADR-021 决策 5），前端 `shared/api/paths.ts` 是 API 路径的唯一事实源——两者遵循同一模式：只定义路径本体与变量名而不构造查询参数、按领域分节便于检索、以门禁命令验证约束不被违反。
+环境变量声明与默认值的唯一事实源是 `contracts/registries/env.yaml`，运行期读取入口为 `internal/platform/config/env_*.go` 与 `internal/bootstrap/`；`.env.example` 由 `scripts/gen_env_vars.py` 生成，消费覆盖由 `scripts/check-registry-sync.py --strict` 校验。前端 `web/src/shared/api/paths.ts` 是 API 路径常量入口。二者都按领域分节，路径本体或变量名不在调用处散写；环境变量不在前端路径模块中重复声明。
 
 ### 前端组件化与路径收敛要求
 

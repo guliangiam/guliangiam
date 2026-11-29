@@ -880,7 +880,7 @@ go build ./...
 
 GuliangIAM 的**唯一运行期数据库基线是 PostgreSQL 18+**（ADR-023）。RLS、`SKIP LOCKED`、部分索引、`ON CONFLICT`/`RETURNING`、GIN/JSONB、数组、`DISTINCT ON`、`ILIKE`、:: 转型、`INET`/`CIDR`、生成列、事务内 DDL 均直接依赖，不做运行期兼容层。
 
-MySQL 为 **infra 镜像方言**（ADR-023 多方言边界）：仅用于 DDL 与仓储兼容性验证（`db/mysql/`、`internal/infra/mysql/`），运行期缺口由 `OPEN-API-37` 跟踪，`DB_DRIVER=mysql` 启动探针 fail-fast；不得在没有真实 MySQL 重放证据时宣称 MySQL 可用。方言边界与开放项状态以 `contracts/registries/open-items.yaml` 为准。
+MySQL 为 **infra 镜像方言**（ADR-023 多方言边界）：可用于 DDL、仓储兼容性验证及受限服务启动（`db/mysql/`、`internal/infra/mysql/`）；`DB_DRIVER=mysql` 不再被无条件拒绝，但仓储/schema 一致性探针不匹配时必须受控 `unavailable` 并拒绝带病服务。MySQL 不获得 PostgreSQL 的 RLS 与合规部署承诺，能力边界以 `contracts/registries/open-items.yaml` 和《[data-model.md](architecture/data-model.md)》的多方言能力矩阵为准；不得在没有真实 MySQL 重放证据时宣称能力等价。
 
 ### 3.1 设计总则与 DDL 维护约定
 
@@ -1157,8 +1157,8 @@ CREATE POLICY tenant_isolation_<table> ON guliangiam.<table>
 
 会话侧约定：
 
-1. 每个事务开始时执行 `SELECT set_config('app.current_organization_id', $1, true)`（第三参数 `true` = 事务级，事务结束自动失效）。
-2. 连接归还连接池前必须 `RESET ALL`，防止租户上下文跨请求残留（ADR-016）。
+1. 每个事务开始时同时设置角色与组织 GUC：`SELECT set_config('app.current_role', $1, true), set_config('app.current_organization_id', $2, true)`；第三参数 `true` 表示事务级，提交或回滚后自动恢复。
+2. 新物理连接建立时由 `AfterConnect` 以 `is_local=false` 将两个 GUC 初始化为空值，构成 fail-closed 默认；连接归还时不依赖 `RESET ALL`，请求作用域只能通过事务级 `set_config` 设置，事务结束自动失效。不得把 `set_config(..., true)` 用于连接池初始化，也不得在连接池默认值中写入租户身份（[rls.go](../internal/platform/db/rls.go)、ADR-016）。
 3. RLS 是**第二道防线**：应用层 `TenantFilter` 严格模式（租户上下文缺失即拒绝请求）仍是第一道防线，二者缺一不可。
 
 ### 3.7 宽表与子表
@@ -1172,7 +1172,7 @@ CREATE POLICY tenant_isolation_<table> ON guliangiam.<table>
 | `users` | `user_password_history` | 追加型历史 |
 | `organizations` | `organization_settings` / `organization_theme_settings` / `organization_security_policies` | 配置类字段按域拆分 |
 | `providers` | `provider_configs` / `provider_secrets` | 配置与密钥分离，密钥独立轮换 |
-| `webhook_events` | `outbox` | 事件（事实）留 `webhook_events`；投递（可重试状态）归 `outbox`（`aggregate_type='webhook'`） |
+| `webhook_events` | `outbox` | 事件与投递结果留 `webhook_events` 业务台账；重试、退避与死信调度归 `outbox`（`aggregate_type='webhook'`） |
 
 子表统一约定：以 `{主表}_{域}` 命名；主表主键作为子表主键（1:1）或外键（1:N）；子表不重复存储主表已有字段。
 
@@ -1216,8 +1216,8 @@ CREATE POLICY tenant_isolation_<table> ON guliangiam.<table>
 
 约定：
 
-- `outbox` 是**唯一**允许承载跨模块异步副作用的表；禁止在业务表内写 `retry_count`/`delivery_status` 之类的投递字段。
-- **Webhook 投递不另建表**：投递统一走 `outbox`（`aggregate_type='webhook'`、`aggregate_id=webhook_id`），禁止保留或新建 `webhook_deliveries` 类投递表；`http_status_code` 记入 `outbox.headers`、`response_body` 截断记入 `outbox.last_error`，不得为此新增列污染 `outbox` 通用语义；`outbox.max_attempts` 默认值为 12（对齐 design/infrastructure/outbox.md 的 `max_attempts` 唯一口径）。
+- `outbox` 是**唯一**允许承载跨模块异步副作用及其重试调度的表；禁止在业务表内另建第二套 `available_at`/退避/死信调度状态。
+- **Webhook 业务台账与调度分离**：`webhook_events` 是供 UI/API 查询的业务投递台账，`status`/`retry_count`/`next_retry_at`/`response_code`/`response_body` 是投递结果投影，不是调度事实源。Webhook 投递统一走 `outbox`（`aggregate_type='webhook'`、`aggregate_id=webhook_id`），`attempts`/`max_attempts`/`status`/`available_at` 由 `platform/outbox.Worker` 负责；禁止新建 `webhook_deliveries` 类投递队列表。2xx 使台账转为 `delivered`；永久失败或重试预算耗尽转为 `failed` 并由 Worker 死信；可重试失败且预算未尽时台账保持 `pending`、`retry_count` 对齐本次尝试、`next_retry_at` 留空，下一次调度只取 `outbox.available_at`。代码边界见 `internal/app/webhooks/delivery_outbox.go`。
 - `idempotency_keys` 的 `scope` 必须包含租户与主体（如 `orders:{organization_id}:{user_id}`），防止跨租户键碰撞。
 - `encryption_keys` **只存密钥引用与指纹，禁止存密钥材料**；`key_material_ref` 指向 KMS/Vault 或 Secret 名。
 
@@ -1243,7 +1243,7 @@ CREATE POLICY tenant_isolation_<table> ON guliangiam.<table>
 - [ ] 所有 `CHECK` 约束命名 `ck_{表名}_{语义}`，表达式引用列均为该表自有列（禁止跨表 `CHECK`，由应用层保障）；枚举类 `CHECK` 取值与状态机注册表一致，由 `scripts/check-enums.py` + `scripts/check-schema-parity.py --check` 双重校验
 - [ ] 无冗余索引：任何显式索引不得被唯一约束/唯一索引的最左前缀完全覆盖；同一表上不得出现 `(a, b)` 与 `(a)` 共存（后者被前者覆盖），由 `scripts/check-schema-parity.py --redundant-index` 阻塞门禁
 - [ ] 高增长表的清理/归档路径已定义（见第 19 章），且 `expires_at` 类列带索引
-- [ ] 新增的跨模块异步副作用走 `outbox`，未在业务表内新增投递状态列
+- [ ] 新增的跨模块异步副作用走 `outbox`，未在业务表内新增退避/死信调度字段；业务台账如需保留投递结果投影，须明确其不参与重试调度（见 3.7.1）
 - [ ] 写操作若可重试，已在 `idempotency_keys` 语义下定义 `scope` 与 `request_hash`
 - [ ] 新增密钥用途时已在 `encryption_keys.purpose` 登记，且禁止落明文密钥材料
 - [ ] 敏感数据已加密或哈希（见第 14 章）；机密列接入字段加密，加密密钥在所有环境必填，缺失即拒绝启动
@@ -1285,6 +1285,8 @@ CREATE POLICY tenant_isolation_<table> ON guliangiam.<table>
 
 > **范围**：本节约束 `db/seeds/V{N}__{主题}_{动作}.sql` 及其嵌入副本 `internal/bootstrap/seed_sql/`。数据链与结构链是两条独立版本链，账本主键 `(kind, version)`（ADR-022 决策 6 / 附录 A.2.2）。
 
+**历史 data-enrich 例外（不可变）**：`internal/bootstrap/seed_sql/V2__admin_profile_enrich.sql` 是已登记的历史数据富化迁移，在 `internal/bootstrap/migrate.go` 中直接声明为 `kind=data, version=2`，**没有对应的 `db/seeds/` 源文件**，不属于可编辑、可同步的 V1 种子镜像链。它依赖 V1，已应用版本的校验和受 `guliangiam.schema_migrations` 保护；该文件（含注释）自此永久不可编辑、删除或重建，也不得新增 V3+ data-enrich 版本。`scripts/check-migrations.sh` 仅对这类「所有种子版本均低于该版本、且已嵌入并声明」的独立文件接受镜像例外；该门禁例外不构成新增版本的授权。
+
 **形态：人工编写的唯一事实源，无声明层、无生成器。** 结构链是"声明 → 生成物"，因为结构不变量（外键目标、索引列、RLS 列、回滚逆拓扑、方言一致性）可由声明静态推导；种子的不变量全部是执行期语义，声明层提供不了额外蕴含，只会引入第二份表示与第二个漂移面。因此 `db/seeds/` 下**只允许**版本化 `.sql`，出现 `*.yaml`/`*.yml`/`*.json` 等声明文件即门禁失败（`scripts/check-migrations.sh` 第 3 项）。
 
 | 规则 | 说明 |
@@ -1294,8 +1296,8 @@ CREATE POLICY tenant_isolation_<table> ON guliangiam.<table>
 | 幂等 | 每条 `INSERT` 必须带 `ON CONFLICT … DO NOTHING`，仲裁列必须与真实唯一约束/索引列集合一致（部分唯一索引必须原样重复谓词，见 3.4.2）；`UPDATE` 必须自带收敛性 `WHERE`，重放第二次不得再改任何行 |
 | 类别纯度 | 数据链只允许 DML（`INSERT`/`UPDATE`/`DELETE`），禁止任何 DDL；结构链反之（见 3.1） |
 | 引用方式 | 主键为显式 UUIDv7 字面量（ADR-022 §7，主键无库函数默认值）；外键必须用子查询关联（`(SELECT id FROM … WHERE …)`），不得硬编码另一行的 UUID，也不得依赖 `RETURNING` 串联 |
-| 副本一致 | `db/seeds/<name>.sql` 与 `internal/bootstrap/seed_sql/<name>.sql` 必须逐字节一致（SHA-256 门禁，第 5 项）；改动只允许改 `db/seeds/` 下的源文件，然后同步副本 |
-| 执行与账本 | 数据链由 `AUTO_SEED`（或服务启动参数 `-seed`）控制，在结构链之后执行，记录写入 `guliangiam.schema_migrations` 的 `(kind='data', version=N)`；`checksum` 与镜像不一致即拒绝启动 |
+| 副本一致 | 适用于 `db/seeds/<name>.sql` 与同名 `internal/bootstrap/seed_sql/<name>.sql`：两者必须逐字节一致（SHA-256 门禁，第 5 项）；改动只允许改 `db/seeds/` 源文件后同步副本。无 `db/seeds` 源的 V2 历史 data-enrich 文件按上方例外处理 |
+| 执行与账本 | 数据链由 `AUTO_SEED`、服务启动参数 `-seed` 或 `cmd/migrate up --seed` 显式控制，在结构链之后执行，记录写入 `guliangiam.schema_migrations` 的 `(kind='data', version=N)`；已应用版本的 `checksum` 不得改写，生产拒绝校验和漂移，V2 另受永久不可变约束 |
 | 不复用结构树 | 种子脚本不得声明表、索引、约束或 RLS；需要新结构时必须新增结构迁移，再在种子中引用 |
 | 安全约束 | 种子不得包含生产密钥、真实凭据、有效证书、真实个人信息或任何**生产**引导口令；引导账号凭据由数据链 V1 写入开发哨兵 Argon2id 哈希，播种执行器在提供 `BOOTSTRAP_ADMIN_PASSWORD` 时以环境口令替换它；两种来源都必须携带强制首登改密标记（`user_credentials.need_update_password = true`），用户自定义的非空哈希不得被重放覆盖。允许在数据链 V1 内嵌「开发哨兵」Argon2id 哈希：仅用于本地/测试环境，必须同时满足（a）`need_update_password = true`；（b）`APP_ENV=production` 时执行器检测到哨兵即 fail-close，除非环境口令覆盖；（c）环境口令优先级高于哨兵；（d）哨兵明文只记录在 `AGENTS.md` 与部署/运维文档，不写入日志/响应。规则与实现见 `internal/bootstrap/migrate.go::SeedBootstrapAdminHash`，回归用例 `internal/bootstrap/seed_credential_test.go` |
 | 镜像同步 | 改动只允许改 `db/seeds/` 下的源文件，随后运行 `bash scripts/sync-seed-mirror.sh` 同步 `internal/bootstrap/seed_sql/`；逐字节一致性由该脚本 cmp 与 `scripts/check-migrations.sh` 第 5 项双重校验 |
@@ -1443,31 +1445,18 @@ CREATE POLICY tenant_isolation_<table> ON guliangiam.<table>
 
 #### 4.1.3 API 面划分（管理面 / 认证面 / 协议面）
 
-本系统将 HTTP 接口按**服务对象与契约来源**分为三个面。三面共用同一进程、同一数据库、同一 OpenAPI 文件，**不拆进程、不拆域名、不拆库**；拆分的目的是让路由分组、中间件链、错误格式、限流组、指标标签、审计字段和 OpenAPI tag 可以**分别配置和验收**。
+本系统将 HTTP 接口按**服务对象与契约来源**分面，面集合与分类规则以 `contracts/registries/surfaces.yaml` 和 `internal/platform/registry/surface.go` 为准。各面共用同一进程、同一数据库、同一 OpenAPI 文件，**不拆进程、不拆域名、不拆库**；拆分的目的是让路由分组、中间件链、错误格式、限流组、指标标签、审计字段和 OpenAPI tag 可以**分别配置和验收**。注册表渲染物为 `generated/surfaces-registry.md`，复现与校验：`python3 scripts/gen_registry_md.py --check`。
 
-| 面 | 路径前缀 | 服务对象 | 契约来源 | 错误格式 | 限流组 | SLO（可用性） |
+| 面 | 路径归属 | 服务对象 | 契约来源 | 错误格式 | 限流组 | SLO（可用性） |
 |---|---|---|---|---|---|---|
-| **管理面** management | `/api/v1/*`，**排除**下方两面的路径 | 控制台与管理员 API 调用方 | 本项目自定 REST | `{error:{code,message,details},requestId,traceId}`（附录 C） | `RATE_LIMIT_GLOBAL_RATE/BURST`（默认 100/200） | 99.5% |
-| **认证面** authentication | `/api/v1/auth/*` 中的**页面与会话类**端点（登录、注册、密码重置、MFA、验证码、会话、社交/Passkey 登录） | 本系统自带登录页与 SPA | 本项目自定 REST | 同上 | `RATE_LIMIT_AUTH_RATE/BURST`（默认 10/5，分钟）+ 防枚举（登录/注册/密码重置不得因账号存在与否返回不同状态码或时延） | 99.9% |
-| **协议面** protocol | **多个前缀家族**： ① 根级 `/oauth2/*`（`/oauth2/register`、`/oauth2/register/{clientID}`、`/oauth2/userinfo`）；② 根级 `/.well-known/*`；③ 根级 `/cas/{organizationSlug}/{applicationSlug}/*`；④ 根级 `/scim/v2/*`；⑤ `/api/v1/auth/*` 中的**协议端点**（`authorize`、`tokens:exchange`、`device/authorize`、`device/token`、`oauth2/revoke`、`oauth2/introspect`、`webauthn/*`、`cas/*`、`saml/*`）；⑥ `/api/v1/saml/*`；⑦ `/api/v1/ai/faces/*`（AI 网关 OpenAI / Anthropic / Gemini 协议兼容面） | 外部标准客户端（RP、SP、IdP、SCIM 客户端、RFC 7591 DCR 客户端、LLM 工具客户端） | RFC / OASIS 标准**规定**的响应体 | 按标准：OAuth2 用 `error`/`error_description`/`error_uri`；SCIM 用 `schemas`/`detail`/`status`；其余面同管理面 | `RATE_LIMIT_TOKEN_RATE/BURST`（默认 30/10，分钟） | 99.9% |
+| **管理面** management | `/api/v1/*`，**排除**认证面与协议面路径 | 控制台与管理员 API 调用方 | 本项目自定 REST | `{error:{code,message,details},requestId,traceId}`（附录 C） | `RATE_LIMIT_GLOBAL_RATE/BURST`（参数见 `contracts/registries/limits.yaml`） | 以 `contracts/registries/slo.yaml` 的 management SLI 为准 |
+| **认证面** authentication | `/api/v1/auth/*` 中的**页面与会话类**端点 | 本系统自带登录页与 SPA | 本项目自定 REST | 同上 | `RATE_LIMIT_AUTH_RATE/BURST` + 防枚举（参数见 `limits.yaml`） | 以 `slo.yaml` 的 authentication SLI 为准 |
+| **协议面** protocol | 前缀家族与已知路径以 `contracts/registries/surfaces.yaml` 的 `protocol_families`/`explicit_paths` 为准 | 外部标准客户端（RP、SP、IdP、SCIM/DCR、LLM 工具客户端） | RFC / OASIS 标准**规定**的响应体 | 按标准：OAuth2 用 `error`/`error_description`/`error_uri`；SCIM 用 `schemas`/`detail`/`status`；其余面同管理面 | `RATE_LIMIT_TOKEN_RATE/BURST`（参数见 `limits.yaml`） | 以 `slo.yaml` 的 protocol SLI 为准 |
 
 **判读要点**：
 
 1. 面的划分依据是**契约与消费者**，不是「是否需认证」。管理面与认证面都需要认证，差异在于消费者和限流策略。
-2. **协议面没有统一的 `/oauth/*` 顶层前缀**（这是常见的对标误解）。协议端点分布在**多个前缀家族**中：
-
-   | 家族 | 路径 | 注册位置 |
-   |---|---|---|
-   | ① 根级 `/oauth2/*` | `POST /oauth2/register`、`GET /oauth2/register/{clientID}`、`GET /oauth2/userinfo` | `dcr/chi.go`、`wellknown/chi.go` |
-   | ② 根级 `/.well-known/*` | `openid-configuration`、`{application}/openid-configuration`、`jwks.json`、`{application}/jwks.json`、`webfinger`、`oauth-authorization-server`、`oauth-protected-resource`、`{application}/oauth-protected-resource` | `wellknown/chi.go` |
-   | ③ 根级 `/cas/{organizationSlug}/{applicationSlug}/*` | `validate`、`serviceValidate`、`proxyValidate`、`proxy`、`p3/serviceValidate`、`p3/proxyValidate`、`samlValidate` | `cas/chi.go`（经 `bootstrap.RegisterProtocolRoutes` 注册于根路由） |
-   | ④ 根级 `/scim/v2/*` | `Users`、`Users/{id}`、`Groups`、`Groups/{id}`、`ServiceProviderConfig`、`ResourceTypes`、`Schemas` | `scim/routes.go`；`bootstrap.RegisterProtocolRoutes` 的 `router.Mount("/", …)` |
-   | ⑤ `/api/v1/auth/*` 内的协议端点 | `authorize`、`tokens:exchange`、`device/authorize`、`device/token`、`oauth2/revoke`、`oauth2/introspect`、`webauthn/*`、`cas/{login,serviceValidate,proxyValidate,proxy,logout}`、`saml/{redirect,metadata,acs}`、`kerberos/login` | `auth/chi_protocol.go` 的 `registerProtocolRoutes`、`webauthn/chi.go`、`saml/chi.go`、`kerberos/chi.go` |
-   | ⑥ `/api/v1/saml/*` | `metadata/{applicationId}`、`sso/{applicationId}`（GET/POST）、`slo/{applicationId}`、`slo`（GET/POST） | `saml/chi.go`（经 `bootstrap.RegisterProtocolRoutes` 注册于根路由） |
-   | ⑦ `/api/v1/ai/faces/*` | `{openai,anthropic,gemini}/chat/completions`、`{openai,anthropic,gemini}/embeddings`、`{openai,anthropic,gemini}/models` | `aigateway/chi.go`（协议面 API Key 鉴权，不走受保护会话链） |
-
-   即**协议端点被拆在多个前缀家族中**，这正是需要「面」这一抽象层的原因——简单的路径前缀区间正则无法可靠判定面归属。若将来把协议端点搬到统一的 `/oauth/*` 顶层前缀，属**破坏性变更**，必须走 4.2 的版本策略。
-   > **分类器唯一事实源**：`internal/platform/registry/surface.go` 的 `SurfaceFor(pattern)` 实现上述家族的判定（`internal/transport/http/route` 以类型别名桥接），并被 `internal/bootstrap/surface_contract_test.go` 的已知路径用例钉死；本节家族表、该函数、`route.Definition.Surface` 三者中的任何一处漂移都会让门禁变红。
+2. **协议面没有统一的 `/oauth/*` 顶层前缀**。协议端点分布在注册表登记的前缀家族中，不能仅凭一个顶层前缀区间判定；家族数量、路径与注册位置不在本节复写。`contracts/registries/surfaces.yaml` 是面分类的注册表事实源，`internal/platform/registry/surface.go` 的 `SurfaceFor(pattern)` 是分类器实现，`route.Definition.Surface` 是每条路由的显式声明；`internal/bootstrap/surface_contract_test.go` 断言声明值合法且等于分类结果。注册表包含已知路径断言，CAS/SAML 在认证路径内与根级路径上的并存入口均是已登记契约，不得在文档中擅自改称「待收敛兼容别名」或指定单一权威前缀。新增路径须同批对齐注册表、路由声明与公开白名单；变更既有入口按 4.2 的版本策略处理。复现：`python3 scripts/check-registry-sync.py --strict`。
 3. 三面的分离是**显式契约**：路径前缀分组（三组注册）、按面绑定的中间件与限流组（`route.WithSurface`）、指标 `surface` 标签、审计 `records.surface` 列、OpenAPI tag 面前缀、以及本节这张对应表。错误格式按请求上下文的 `surface` 分派：协议面输出 RFC 6749/6750（OAuth2）与 RFC 7644（SCIM）规定的错误体，管理面/认证面输出应用错误体。逐项落地要求见下表。
 4. 限流维度上，`RATE_LIMIT_SIGNUP_*`、`RATE_LIMIT_PASSWORD_RESET_*`、`RATE_LIMIT_OTLP_*`、`RATE_LIMIT_PER_IP_*` 是**路径级/子系统级覆盖**，与三面限流组叠加生效，不得相互替代。
 5. **同一资源的读/写可按面分挂**：`/api/v1/auth/verification-code/*` 的两个只读 GET 属管理面，`send`/`verify` 两个 POST 属认证面（`verifications.RegisterChiRoutes` 与 `RegisterAuthChiRoutes` 分列）。判据是消费者与契约，不是路径前缀——发码是登录页/SPA 的仪式入口，走认证面限流组并在 `verifications.RegisterAuthChiRoutes` 上叠加按接收方为键的同组预算（IP 桶 + recipient 桶，防单接收方被轮换源地址轰炸）；挂到管理面会被 428 幂等门（见 4.9.1）拦死，并把 `surface` 指标/审计标签写错。门禁：`internal/bootstrap/idempotency_face_scope_test.go`。
@@ -1483,7 +1472,7 @@ CREATE POLICY tenant_isolation_<table> ON guliangiam.<table>
 | 5 | 指标带 `surface="management\|authentication\|protocol"` 标签 | 12.2 / `PrometheusMiddleware` | `http_requests_total` 标签为 `{method,path,status,surface}`，`http_request_duration_seconds` 为 `{method,path,surface}`；取值由 `route.SurfaceFor(routePattern)` 从**路由模板**派生，与三面契约门禁同源，标签基数受控 |
 | 6 | 审计写入带 `surface` | `records` 表 + `infra/postgres/records` + `mapper.go` | `records` 表含 `surface`、`request_id`、`trace_id` 三列（结构以 `contracts/schema/60_audit.yaml` 为准，见 12.12）；写入链路 `transport（handler 取请求元数据）→ app（命令）→ domain（`Record`）→ infra` 全部承载三字段，`surface` 由服务端元数据填充、**不接受客户端传参**，`domain.NormalizeSurface` 兜底为 `management` |
 | 7 | OpenAPI tag 前缀 `management:` / `authentication:` / `protocol:` | `scripts/gen_openapi.py` 的 `get_tag_name` / `TAG_MAP` | `gen_openapi.py` 解析声明中的 `Surface:` 字段并输出 `management: <module>` 形式；一个模块跨面时产生多个 tag（如 `auth` → `authentication: auth` + `protocol: auth`），tag 名含冒号故加引号 |
-| 8 | 协议前缀单一化：CAS/SAML 权威族 = 根级家族 | `auth/chi.go`、`cas/chi.go`、`saml/chi.go` | CAS 权威前缀为根级 `/cas/{organizationSlug}/{applicationSlug}/*`；SAML 同口径。`/api/v1/auth/cas/*`、`/api/v1/saml/*` 等兼容前缀仅允许作为兼容期薄适配（弃用日志 + `Deprecation` 头），并按 4.2 弃用流程公告后停用；公开白名单必须与权威前缀一致 |
+| 8 | 协议入口与注册表对齐，不设未声明别名 | `contracts/registries/surfaces.yaml`、`internal/platform/registry/surface.go`、各协议 `routes.go`/`chi.go` | 面归属与入口以注册表、分类器和显式 `route.Definition.Surface` 共同校验；已登记的 CAS/SAML 多入口直接按路由契约测试，不追加单前缀迁移假设。公开白名单按「方法 + 路径模板」与路由声明对齐；新增或废弃入口同批更新注册表、路由与 OpenAPI |
 
 **不建议做的事**（保持与 [system-overview.md §3 物理部署视图](architecture/system-overview.md#3-物理部署视图)「第一阶段保持单体部署」一致）：不拆进程、不拆域名、不拆数据库、不拆 OpenAPI 文件。
 
@@ -1769,9 +1758,9 @@ GET /api/v1/users?sortField=password_hash&sortOrder=rand()
 #### 4.9.1 规则
 
 1. **全部写方法统一**（POST/PUT/PATCH/DELETE，ADR-018「统一幂等」口径）：写请求客户端发送请求头 `Idempotency-Key: <客户端生成的 UUIDv7/ULID>`；服务端对管理面全部写端点接受并按语义处理——非天然幂等端点（创建订单、发起支付、批量写、触发 Webhook 等）**强制要求**（缺失返回 428 Precondition Required）；天然幂等端点（按完整字段的 PUT、条件 DELETE）接受但可选。GET 请求不使用。**强制范围限于管理面**：428 门只挂载在管理面路由组上，认证面与协议面不得挂载——认证面握手在响应时尚无可信 `organizationId`/主体，无法满足第 2 条的 scope 构成，且其响应体承载凭据，按键缓存重放等于把同一份凭据二次投递给另一调用者；协议面报文形态由外部标准定义，其客户端不能被要求发送私有请求头。两面收到该头时不得应答 428，是否记录与重放的口径见 ADR-018。
-2. **键作用域**：唯一键为 `(scope, idempotency_key)`，`scope` **必须含租户 + 主体**——用户令牌为 `{面或资源}:{organizationId}:{userId}`，客户端凭据为 `{面或资源}:{organizationId}:{clientId}`（与 3.7.1 及 DDL `uq_idempotency_keys_scope_key` 一致），防止跨租户/跨主体碰撞。
-3. **TTL = 24 小时**（与 `idempotency_keys.expires_at` 默认 `now() + INTERVAL '24 hours'` 一致；19.4 规定到期物理删除）；过期后同键视为新请求。
-4. **请求指纹**：服务端对规范化后的请求体计算 `request_hash`；判定流程：
+2. **键作用域**：唯一键为 `(scope, idempotency_key)`，`scope` **必须含面/资源、具体请求路径、可信租户与主体**，实现为 `{资源}:{请求路径}:{organizationId}:{userId|clientId|已验证 subject}`（与 3.7.1 及 DDL `uq_idempotency_keys_scope_key` 一致）。具体路径防止同一资源下不同 Item 共享键空间；组织 ID 必须来自可信上下文，主体必须来自认证结果，禁止读取 query/body/header 中的 `organizationId`。
+3. **TTL = 24 小时**（与 `idempotency_keys.expires_at` 默认 `now() + INTERVAL '24 hours'` 一致；19.4 规定到期物理删除）；过期后同键视为新请求。PostgreSQL 与 MySQL 读取均过滤未过期记录，首次获取冲突后可定点回收同键过期行并重试。
+4. **请求语义指纹**：服务端按固定顺序对 HTTP 方法、完整 `RequestURI`（路径与原始查询串）、`Content-Type`、`If-Match`、`If-None-Match` 与**原始请求体**计算 SHA-256 `request_hash`；不使用会丢失操作语义的 body-only 哈希。键控请求体超过 1 MiB 返回 413，且不执行、不落库。判定流程：
 
 | 情形 | 响应 |
 |------|------|
@@ -1779,7 +1768,8 @@ GET /api/v1/users?sortField=password_hash&sortOrder=rand()
 | 同键**首次请求仍在处理中**（并发/快速重试） | **409 Conflict** + `Retry-After: <建议秒数>`，错误码 `conflict` |
 | 同键且 `request_hash` **相同**、已完成 | **重放原响应**：原封返回首次的状态码、响应体与 `Content-Type`（不重新执行业务） |
 | 同键但 `request_hash` **不同** | **409**（键被复用为不同请求，同键异体，错误码 `conflict`） |
-| 键格式非法（非 UUID/超长） | 422 |
+| 同键同指纹且上次为 `failed` | 原子重抢为 `in_progress` 后重新执行；并发重抢只能有一个赢家 |
+| 键格式非法（非规范 UUIDv7/ULID 或超长） | 422 |
 
 5. **与 `If-Match` 的判定顺序**：认证鉴权 → 幂等键判定（命中已完成直接重放、处理中 409、键体冲突 409）→ `If-Match`/`revision` 乐观锁校验（4.10）→ 业务执行。即幂等重放优先短路，不再重复校验版本前提。
 6. 幂等键只保护**请求级**副作用；业务列上的 `idempotencyKey`（订单/支付/Webhook 事件）是**外部渠道流水号去重**，两者不互相替代。
@@ -1796,7 +1786,8 @@ Content-Type: application/json
 
 #### 4.9.2 落地要求
 
-- 统一幂等机制 = 幂等中间件 + `idempotency_keys` 仓储（UPSERT 仲裁遵循 3.4.2），完整落实 4.9.1 第 4 条状态机；验收＝并发同键首请求返回 409+`Retry-After`、重放响应字节与首次一致、键同体异返回 409、跨租户键不可互见。
+- 统一幂等机制 = 幂等中间件 + `idempotency_keys` 仓储（UPSERT 仲裁遵循 3.4.2），完整落实 4.9.1 第 4 条状态机；验收＝并发同键首请求返回 409+`Retry-After`、重放响应字节与首次一致、同键异请求语义返回 409、跨租户/跨主体/跨 Item 键不可互见。PostgreSQL 以 `RETURNING` 获取首写结果；MySQL 无 `RETURNING`，必须以 `ExecContext + RowsAffected + SELECT` 回读，禁止把 INSERT 当查询结果集扫描。`Complete` 必须核对影响行数，零行视为记录缺失或状态已变更。
+- 从 body-only 指纹升级到请求语义指纹时，旧未过期记录会在最长 24 小时 TTL 窗口内返回 409；发布说明必须明确该兼容边界，客户端对新的逻辑请求生成新键，禁止用换键绕过同一操作的处理中状态。
 - 管理面强制范围由路由组挂载表达（`internal/bootstrap/chi.go` 的 `mountIdempotency(face, repo)` 只作用于 management 组），不以路径豁免清单表达：三面划分已是 `chi.go` 的既有事实源，新增豁免注册表会与之重复并随路由漂移。验收＝认证面 `POST /api/v1/auth/login` 与协议面 `POST /oauth2/token` 缺键不得返回 428、管理面缺键必须 428 且在落库前返回（`internal/bootstrap/idempotency_face_scope_test.go`）。
 - 控制台客户端注入由共享请求助手承担（`web/src/shared/api/http.ts` 对同源管理面 POST/PUT/PATCH/DELETE 注入 `Idempotency-Key`），页面与业务 API 模块不得各自生成；键必须是规范 UUIDv7/ULID——`crypto.randomUUID()` 的 v4 会被 422 拒绝，故使用 `web/src/shared/lib/uuidv7.ts`。调用方显式传入的同名头优先，用于上层有意构造的同键重试。
 - 物理表 `guliangiam.idempotency_keys`（见 3.7.1）与业务列 `idempotencyKey` 的分工见 4.9.1 第 6 条。
@@ -2377,7 +2368,7 @@ Closes #123
 | App | > 70% | 业务逻辑编排、输入校验、错误分支 |
 | Transport | > 50% | 请求解析、响应序列化、中间件 |
 | Infra | > 50% | SQL 映射、事务管理 |
-| **整体** | **> 30%** | **CI 门禁** |
+| **整体** | 见 8.5 覆盖率门槛分域 | **CI 门禁** |
 
 **Go 测试约定**：
 
@@ -2653,7 +2644,7 @@ describe("usePermissions", () => {
 | # | 触发场景 | 说明 |
 |---|---------|------|
 | 1 | 新业务模块 | 新增 `/api/v1/<module>` 资源面（新增 `route.Definition` 所在模块） |
-| 2 | 新协议端点 | 4.1.3 六前缀家族（`/oauth2/*`、`/.well-known/*`、`/cas/*`、`/scim/v2/*`、`/api/v1/auth/*` 协议端点、`/api/v1/saml/*`）任何新增 |
+| 2 | 新协议端点 | `contracts/registries/surfaces.yaml` 登记的协议前缀家族或已知路径中任何新增；具体清单以注册表与路由声明为准，不在本节复写 |
 | 3 | 新外部集成 | 新增 Provider 类型、存储后端、支付/消息/验证码渠道、LDAP/Kerberos 上游等 |
 | 4 | 敏感数据处理变化 | 新增 D3 级数据字段（见 9.16 分级）、新增导出通道、新增审计消费方 |
 | 5 | 公开白名单变更 | 9.2 白名单新增任何「方法 + 路径模板」条目（AC-PERM-004） |
@@ -2747,7 +2738,7 @@ describe("usePermissions", () => {
 
 ### 9.13 协议合规测试
 
-IAM 的协议面（4.1.3 六前缀家族）以标准符合性为交付物的一部分，**协议合规测试纳入 E2E 层级**（8.2 表；随 17.3 发布流程第 4 步烟雾测试/第 5 步性能测试一同执行，作为发布门槛的组成部分）：
+IAM 的协议面（4.1.3；入口清单以 `contracts/registries/surfaces.yaml` 与路由声明为准）以标准符合性为交付物的一部分，**协议合规测试纳入 E2E 层级**（8.2 表；随 17.3 发布流程第 4 步烟雾测试/第 5 步性能测试一同执行，作为发布门槛的组成部分）：
 
 | 协议 | 合规目标 | 用例来源 | 衔接 |
 |------|---------|---------|------|
@@ -2758,7 +2749,7 @@ IAM 的协议面（4.1.3 六前缀家族）以标准符合性为交付物的一�
 
 执行约定：
 
-1. **权威前缀**：合规用例按 4.1.3 定义的权威前缀编写（CAS/SAML 权威族 = 根级家族）；旧兼容前缀的合规用例转为重定向断言。
+1. **入口覆盖**：合规用例按 `surfaces.yaml` 的 `explicit_paths`、路由声明与生成 OpenAPI 编写；CAS/SAML 已登记的认证路径内与根级入口均须覆盖，不预设单前缀收敛，也不把已登记入口降格为兼容别名。
 2. 合规测试发现的偏差按 9.10 SLA 定级（协议漏洞默认 High 起）。
 3. OIDC certified 认证属商业化交付项，其结果（通过/未通过 + 套件版本）登记入 10.1 制品清单。
 
@@ -2775,23 +2766,24 @@ IAM 的协议面（4.1.3 六前缀家族）以标准符合性为交付物的一�
 | `Cache-Control: no-store, no-transform` | — | **令牌端点、个人数据端点、授权端点响应**（access/refresh token 签发与内省、用户详情含 D2/D3 字段、`/api/v1/auth/*` 会话端点） | 防中间层/浏览器缓存令牌与 PII；`no-transform` 防代理改写体破坏签名/HMAC |
 | `X-Content-Type-Options: nosniff`、`X-Frame-Options: DENY`、`Strict-Transport-Security`、`Referrer-Policy` | 维持 9.1 既有值 | 全部响应 | 由 SecurityHeaders 中间件统一实现 |
 
-**落地要求**：SecurityHeaders 中间件统一扩展上述头；令牌/个人数据端点以 route 元数据声明「敏感响应」并自动追加 `Cache-Control: no-store, no-transform`。验收＝对 `/oauth2/userinfo`、`tokens:exchange`、任一含 `idCard` 字段的端点验证五类新头与 no-store 齐备；HTML 响应带 COOP/Permissions-Policy。
+**落地要求**：SecurityHeaders 中间件统一扩展上述头；令牌/个人数据端点以 route 元数据声明「敏感响应」并自动追加 `Cache-Control: no-store, no-transform`。验收＝对 `/oauth2/userinfo`、`tokens/exchange`、任一含 `idCard` 字段的端点验证五类新头与 no-store 齐备；HTML 响应带 COOP/Permissions-Policy。
 
 ### 9.15 TLS 基线与证书到期监控
 
 | 项 | 基线 | 说明 |
 |----|------|------|
-| 最低版本 | **TLS 1.2**；**TLS 1.3 优先**（配置为 `MinVersion: TLS1.2` 且优先协商 1.3） | 终止点在 Ingress（13.3：cert-manager + nginx 支持 TLS 1.3）；应用内直连场景（如自托管部署）同基线 |
-| 套件白名单（1.3） | `TLS_AES_128_GCM_SHA256`、`TLS_AES_256_GCM_SHA384`、`TLS_CHACHA20_POLY1305_SHA256` | 1.3 套件本就受限，白名单为断言用途 |
-| 套件白名单（1.2） | 仅 `ECDHE` 密钥交换 + AEAD（`AES_128_GCM`/`AES_256_GCM`/`CHACHA20_POLY1305`） | **禁止** CBC、3DES、RC4、静态 RSA、SHA-1 签名套件 |
-| HSTS | 由 SecurityHeaders 下发（9.1）；`max-age` ≥ 15552000 且先做 1 周灰度 | 防 SSL 剥离 |
-| 证书签发 | cert-manager 自动（13.7：60 天周期）+ `ACME_ENABLED` 自托管路径（环境变量注册表 D.9） | 自动化不豁免监控（见下行） |
-| 到期监控链 | **30 天（信息级）/ 14 天（中）/ 7 天（高）/ 1 天（严重）** 四级告警，接入 12.6 告警四级词汇与通知矩阵 | 必须监控**全部**终止点证书（Ingress、自托管 TLS、数据库客户端证书）；自动续期失败是静默故障，监控链是兜底 |
-| 传输层 mTLS（内网服务间） | 服务间调用（含数据库/Redis/出站 HTTP 下游）启用双向 TLS，内部 CA 签发，短期证书（≤ 24h）轮换 | 见下方 mTLS 澄清第 (a) 条 |
+| 入口 TLS（Ingress/LB） | TLS 1.2 + TLS 1.3，套件与 HSTS 按部署配置 | 权威口径见 [deployment.md §4](operations/deployment.md#4-tls-与边界安全) 与 [security-ops.md §3.4](operations/security-ops.md#34-tls-配置)；该配置不等于应用进程内监听基线 |
+| 进程内 HTTPS | 同时配置 `TLS_CERT_FILE`/`TLS_KEY_FILE` 时由 `ListenAndServeTLS` 提供；生产或配置进程内证书时使用 `MinVersion: tls.VersionTLS13` | 代码见 `internal/bootstrap/server.go`、`internal/bootstrap/run.go`；仅由 Ingress 终止 TLS 时不得据此声称应用自身监听 HTTPS |
+| 进程内 TLS 1.3 套件 | `TLS_AES_128_GCM_SHA256`、`TLS_AES_256_GCM_SHA384`、`TLS_CHACHA20_POLY1305_SHA256` | `internal/bootstrap/server.go::productionTLSConfig`；不套用到入口或出站适配器 |
+| 进程内曲线偏好 | `X25519`、`CurveP256` | 同上；属于进程内 TLS 配置 |
+| HSTS | `max-age=31536000; includeSubDomains; preload` | SecurityHeaders 仅在直接 TLS 或可信代理 `X-Forwarded-Proto=https` 时下发；HTTP→HTTPS 重定向由入口层负责，应用中间件不提供 301 |
+| 证书签发 | Ingress 由 cert-manager 管理；进程内 HTTPS 使用挂载的证书/私钥；其他部署路径按其证书运维流程 | 自动化不豁免监控；入口注解不能替代进程内 `TLS_CERT_FILE`/`TLS_KEY_FILE` |
+| 到期监控链 | **30 天（信息级）/ 14 天（中）/ 7 天（高）/ 1 天（严重）** 四级告警，接入 12.6 告警四级词汇与通知矩阵 | 覆盖实际部署的入口与进程内终止点，以及使用客户端证书的数据库/外部连接 |
+| 传输层 mTLS | 入口或进程内为可选配置；客户端证书请求使用 `RequestClientCert`，证书链与注册绑定由应用层校验。内部/出站连接按各自适配器或 DSN 的 TLS 配置执行 | 不声明所有数据库/Redis/出站 HTTP 默认启用统一 mTLS，也不设统一内部证书有效期；见 `internal/bootstrap/server.go`、`internal/platform/mtls/forwarded.go` 及各适配器 |
 
 **mTLS 两层澄清（评审红线）**：
 
-1. **传输层 mTLS**（本节）：内网服务间/南北向管理员通道的双向 TLS，属传输加密基线。
+1. **传输层 mTLS**（本节）：入口或应用进程内的双向 TLS；可信代理模式只从配置的代理 CIDR 接收已校验证书头。它与数据库 DSN、Redis、出站 HTTP 等各自连接的 TLS 配置是不同边界，不得互相替代。
 2. **令牌绑定 mTLS**（RFC 8705）：Access Token 以 `cnf.x5t#S256` 绑定客户端证书，属**令牌发送方约束**，按 **ADR-014**（`docs/adr/ADR-014-token-binding.md`）落地。ADR-014 红线：`applications.ClientCert` 字段是应用联邦 SSL/SAML 配置属性，**不是**令牌绑定，**不得据此声称 mTLS 已支持**。两者不得混用表述；外部文档引用 mTLS 时必须写明指哪一层。
 
 ### 9.16 PII 资产清单、数据分级与 DPIA
@@ -3045,7 +3037,7 @@ IAM 的协议面（4.1.3 六前缀家族）以标准符合性为交付物的一�
 
 | 规则 | 说明 |
 |------|------|
-| 采样 | 生产环境 1% 基础采样，错误 100% 采样 |
+| 采样 | 目标为比例基础采样 + 错误感知/尾部采样，确保错误 Span 不丢失；`internal/bootstrap/telemetry.go` 仅是 TracerProvider 装配边界，不声明该目标策略已接线，比例与目标环境策略须在部署配置中显式登记 |
 | Span 命名 | `{http.method} {route_template}` 或 `{package}.{operation}` |
 | 关键 Span | HTTP 入口、DB 查询、外部调用、Casbin Enforce、JWT 签发 |
 | 属性注入 | `user.id`、`org.id`、`session.id`、`error.type` |
@@ -3237,19 +3229,19 @@ IAM 的协议面（4.1.3 六前缀家族）以标准符合性为交付物的一�
 
 **口径红线**：RUM/Web Vitals 数据**不得**用于 SLI/SLO 判定（SLO 只认服务端遥测，11.6 采样口径；SLO 数值与错误预算见 `generated/slo-registry.md`）；RUM 仅用于前端体验监控与 PERF §13 预算验证。
 
-### 12.14 OTLP 基线
+### 12.14 OTLP 目标配置基线
 
-> Trace/Metrics/Logs 出口的技术选型与 OTLP 基线（配置下限）。
+> Trace/Metrics/Logs 出口的技术选型与目标配置下限；不是对装配代码能力的声明。`internal/bootstrap/telemetry.go` 的代码边界是合并 SDK 默认 resource 并设置 `service.name=guliangiam`，未显式配置 exporter 或 sampler；下表为部署目标，接线与验证须另附证据。
 
 **`/metrics` 鉴权纪律**：`/metrics` 不得无鉴权裸奔——收敛为单一暴露点（受保护或独立端口），并由 ServiceMonitor 以合规通道抓取（[deployment.md §2.3](operations/deployment.md#23-k8s-生产清单-8-项上线门槛)）；禁止多处重复暴露 `promhttp.Handler()`。
 
-**OTLP 基线（配置下限）**：
+**OTLP 目标配置（配置下限）**：
 
-| 项 | 基线 |
+| 项 | 目标配置 |
 |---|---|
 | endpoint | `OTEL_EXPORTER_OTLP_ENDPOINT`（gRPC :4317 或 HTTP :4318），指向自建 OTel Collector/网关，不直连厂商 SaaS；网络放行边界按 OPS §5 表 1 |
-| 资源属性 | `service.name=guliangiam`、`service.version`（与 `SENTRY_RELEASE` 同源 git sha）、`deployment.environment=APP_ENV`、`service.caller`（surface，可选）——与 12.10 日志资源属性同集 |
-| 采样器 | 生产 `ParentBased(TraceIDRatioBased(1%))`（对齐 12.3）；错误 100%（异常 Span 强制保留）；开发环境 `AlwaysSample` |
+| 资源属性 | `service.name=guliangiam`、`service.version`（与 `SENTRY_RELEASE` 同源 git sha）、`deployment.environment=APP_ENV`、`service.caller`（surface，可选）——与 12.10 日志资源属性同集；只有 `service.name` 属于 `telemetry.go` 的明确装配边界 |
+| 采样器 | 比例基础采样与错误感知/尾部采样组合，错误 Span 保留为目标结果；单独的 `ParentBased(TraceIDRatioBased(...))` 不能推导出「错误 100%」 |
 | 可靠性 | exporter 失败本地缓冲 + 丢弃计数暴露为自监控指标；Collector 不可达不得阻塞请求路径 |
 | 变量登记 | `OTEL_*` 环境变量落地时登记环境变量注册表 D.4（不在本节展开） |
 
@@ -3309,7 +3301,7 @@ guliangiam-server
 
 ### 13.4 部署顺序
 
-1. **数据库迁移**（如需要）：`psql -f db/postgresql/V{N}__*.sql`（迁移文件唯一目录为 `db/postgresql/`，与第 19 章一致；不存在 `sql/` 目录）
+1. **数据库迁移**（如需要）：通过 `go run ./cmd/migrate up -dsn "$POSTGRES_DSN"` 或受控的 `guliangiam-migrate` Job 执行（发布 Job 配置见 [deployment.md §3.4](operations/deployment.md#34-受控迁移流水线)）。迁移文件目录为 `db/postgresql/`，与第 19 章一致，不存在 `sql/` 目录。**禁止用 `psql -f` 直接执行版本迁移**，不得绕过 `guliangiam.schema_migrations` 的 `(kind, version)` 账本与已应用版本校验和检查；首次初始化如需种子，使用显式的 `cmd/migrate up --seed` 入口，不把播种混入普通应用启动。
 2. **配置注入**：更新 ConfigMap / Secret
 3. **镜像滚动更新**：`kubectl rollout` 或 HPA 自动
 4. **健康检查验证**：`curl /healthz`（存活探针，`bootstrap.RegisterPublicRoutes`）；就绪探针使用 `curl -H "X-Metrics-Token: $METRICS_SCRAPE_TOKEN" /readyz`；需要业务版本信息时使用 `curl /api/v1/system/version`（`system/chi.go` 实际注册；`/api/v1/system/*` 与 `/metrics` 同组，均需 metrics token；`/api/v1/system/health` 仅 legacy liveness）
@@ -3363,7 +3355,7 @@ guliangiam-server
 
 > 实现要求：注册表登记的字段一律经字段加密器加解密，并遵守 14.3 的双密钥过渡与存量回填；**不能**只改文档不改代码，也不能只改代码不回填存量数据。任何「需要还原明文」的 D3 字段不得以明文 `TEXT` 列存储。
 
-> `applications` 的 Client Secret **不属于本清单**：它以 Argon2id 单向哈希存储于 `applications.client_secret_hash`（`internal/platform/crypto/client_secret.go`），无需也无法解密，应作为哈希校验而非字段加密实现。
+> `applications` 的 Client Secret **不属于本清单**：它以 Argon2id 单向哈希存储于 `app_client_secrets.secret_hash`（`internal/platform/crypto/client_secret.go`），无需也无法解密，应作为哈希校验而非字段加密实现。
 
 #### 14.2.1 判定边界：何时用「哈希」、何时用「字段加密」
 
@@ -3374,12 +3366,12 @@ guliangiam-server
 | 系统是否需要**还原明文**使用？ | 否 | **是** |
 | 校验方式 | 重新计算摘要后**比对**（`Verify(hash, input)`） | 解密后**使用**（如作为出站请求的签名材料、上游连接的认证凭据） |
 | 存储位置与实现 | `*_hash` 命名列；`internal/platform/crypto/client_secret.go`（Client Secret）/ `internal/infra/cred/`（用户密码） | 密文列；`internal/platform/crypto/field_encryption.go`（`Encryptor`） |
-| 锚点案例 | `applications.client_secret_hash`：仅参与 OAuth 客户端认证比对，从不被还原 | `webhooks.secret`：`internal/infra/webhook/http_sender.go:104` 以 `hmac.New(sha256.New, []byte(secret))` 对出站请求体签名，**必须先解密拿到明文**，故为字段加密而非哈希 |
+| 锚点案例 | `app_client_secrets.secret_hash`：仅参与 OAuth 客户端认证比对，从不被还原 | `webhooks.secret`：`internal/infra/webhook/http_sender.go:104` 以 `hmac.New(sha256.New, []byte(secret))` 对出站请求体签名，**必须先解密拿到明文**，故为字段加密而非哈希 |
 
 **红线**：
 
 1. 凡「需要还原明文」的字段，**不得**以哈希存储（哈希后无法使用）；凡「只需比对」的字段，**不得**以字段加密替代哈希（可逆存储扩大了泄露面）。
-2. `applications.client_secret_hash` 与 `webhooks.secret` 是同一类「共享密钥」但归属不同机制的两个锚点案例，评审时不得混用；新增同类字段必须明确归属并在 `DefaultEncryptedColumns` 登记。
+2. `app_client_secrets.secret_hash` 与 `webhooks.secret` 是同一类「共享密钥」但归属不同机制的两个锚点案例，评审时不得混用；新增同类字段必须明确归属并在 `DefaultEncryptedColumns` 登记。
 3. 字段加密的密钥轮换、双密钥过渡与回滚流程见 14.3；哈希字段不参与密钥轮换（仅当算法参数升级时才需要重算，走用户下次登录或强制重置路径）。
 
 ### 14.3 密钥轮换
@@ -3470,7 +3462,7 @@ guliangiam-server
 
 ### 14.8 Workload 凭据规范
 
-> 工作负载凭据的目标模型为服务账号及其凭据子表（表名/列名以 `contracts/schema/*.yaml` 申报为准；未申报前不得在 API/OpenAPI/文档中宣称其存在，[security-model §4](architecture/security-model.md#4-workload-身份平面adr-026)，ADR-026）；凭据子表落地前，client_credentials 以 `applications.client_secret_hash`（Argon2id）承载。协议面 `POST /api/v1/auth/tokens:exchange` 承载联邦交换语义。本节随 [security-model §4](architecture/security-model.md#4-workload-身份平面adr-026) 落地强制执行。
+> 工作负载凭据的目标模型为服务账号及其凭据子表（表名/列名以 `contracts/schema/*.yaml` 申报为准；未申报前不得在 API/OpenAPI/文档中宣称其存在，[security-model §4](architecture/security-model.md#4-workload-身份平面adr-026)，ADR-026）；凭据子表落地前，client_credentials 以 `app_client_secrets.secret_hash`（Argon2id）承载。协议面 `POST /api/v1/auth/tokens/exchange` 承载联邦交换语义。本节随 [security-model §4](architecture/security-model.md#4-workload-身份平面adr-026) 落地强制执行。
 
 | 环节 | 规范 | 锚点 |
 |------|------|------|
@@ -3553,24 +3545,11 @@ guliangiam-server
 
 ### 16.1 语言覆盖
 
-必须支持 14 种语言：
+支持的语言集合以 `web/src/shared/i18n/locales/` 的目录清单为唯一事实源；新增语言必须同时建立并补齐全部已注册命名空间，删除语言不得残留无调用方的地域文案。目录清单复现：
 
-| Locale | Language |
-|--------|----------|
-| zh-CN | 简体中文 |
-| zh-TW | 繁体中文 |
-| en | English |
-| ja | 日本語 |
-| ko | 한국어 |
-| de | Deutsch |
-| fr | Français |
-| es | Español |
-| pt | Português |
-| pl | Polski |
-| ru | Русский |
-| tr | Türkçe |
-| uk | Українська |
-| vi | Tiếng Việt |
+```bash
+find web/src/shared/i18n/locales -mindepth 1 -maxdepth 1 -type d -exec basename {} \; | sort
+```
 
 ### 16.2 命名空间
 
@@ -3669,7 +3648,7 @@ guliangiam-server
 | 1. Lint（前端） | `oxlint` + `oxfmt`：`pnpm lint` = `oxlint -c .oxlintrc.json src`；`pnpm format:check` = `oxfmt -c oxfmt.json --check .`；prettier 降级为 `format:prettier` / `format:prettier:check` | 阻塞 |
 | 1b. Lint（后端） | `golangci-lint` | 阻塞 |
 | 2. 类型 | `go build ./...` + `npx tsc --noEmit` | 阻塞 |
-| 3. 分层检查 | `scripts/check-layers.sh`（CI `gates` 作业阻塞步骤；规则排除 `*_test.go`） | 阻塞 |
+| 3. 分层检查 | `scripts/check-layers.sh`（CI `gates` 作业阻塞步骤；规则 1–8、10 排除 `*_test.go`，规则 9 扫描全部 Go 文件） | 按脚本规则严重级别阻断 |
 | 4. 单元测试 | `go test ./...` + `pnpm test`：`backend` 作业跑 `go test -cover -race -count=1 -timeout=120s ./internal/...`；`gates` 作业经 `RUN_CODE_CHECKS=1 verify-docs.sh` 执行 | 阻塞 |
 | 5. 覆盖率 | `go test -cover`，阈值见 8.5 | 阻塞 |
 | 6. 安全扫描 | `gosec`（`ci.yml` security-gosec）+ `govulncheck`（`ci.yml` security）+ `actions/dependency-review-action@v4`（`ci.yml` security）；`pnpm audit` 已接线 `ci.yml` Frontend CI「Dependency audit」步骤（`--audit-level=high`，不得以 `\|\| true` 吞错，见 8.9） | 阻塞（Critical/High） |
@@ -3690,7 +3669,7 @@ guliangiam-server
 | `go vet` | 0 告警 | 强制 |
 | Lint | 0 Error | 强制 |
 | 单元测试 | 100% 通过 | 强制 |
-| 覆盖率 | ≥ 30%（整体），≥ 70%（新增文件） | 强制 |
+| 覆盖率 | 见 8.5「覆盖率门槛分域」 | 强制；不在本节重复或新增阈值 |
 | 分层违规 | 0 | 强制 |
 | 硬编码中文 | 0 | 强制 |
 | 标准库 `log` | 0 引用 | 强制 |
@@ -3893,78 +3872,26 @@ _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock($1)", lockID)
 
 ## 附录 A. 分层违规自动化检查脚本
 
-**文件**：`scripts/check-layers.sh`
+**文件**：[scripts/check-layers.sh](../scripts/check-layers.sh)。本节只解释真实脚本的规则与退出语义，不复制内联实现，避免产生第二份门禁逻辑。
+
+| 规则 | 检查范围 | 语义 |
+|---|---|---|
+| 1 | `app/` 非测试 Go 文件直接导入 `infra/` | 违规计数并影响退出码 |
+| 2 | `transport/` 非测试 Go 文件直接导入 `domain/` 或 `infra/` | 违规计数并影响退出码 |
+| 3 | `domain/` 非测试 Go 文件反向导入 `infra/` 或 `app/` | 违规计数并影响退出码 |
+| 4 | 非测试 Go 文件中 `fmt.Errorf` 包装已有错误但缺少 `%w`；启发式匹配，排除 `sqlguard` | 违规计数并影响退出码 |
+| 5 | 非测试 Go 文件调用标准库 `log.Print*`/`log.Fatal*` | 违规计数并影响退出码 |
+| 6 | 非测试 Go 文件中的 `TODO(phase3)` | 仅告警 |
+| 7 | `platform/` 非测试 Go 文件导入 `app/`/`infra/`/`transport/`；`platform → domain` 不属于此规则 | 信息级，不影响退出码 |
+| 8 | `infra/` 非测试 Go 文件反向导入 `app/`，排除 `*/uow/uow.go` | 信息级，不影响退出码 |
+| 9 | 全部 Go 文件（含测试）中的 `superAdminCtx` 回潮 | 阻断，基线为 0 |
+| 10 | `app/`/`transport/`/`domain/` 非测试 Go 文件中的 SQL 语句字面量 | 阻断，基线为 0；维护作业豁免边界见 [layers.md §1](architecture/layers.md#1-依赖方向) |
 
 ```bash
-#!/bin/bash
-# 分层违规检查脚本
-# 用法: bash scripts/check-layers.sh
-
-set -e
-EXIT_CODE=0
-
-echo "=== 检查 1: app 层禁止导入 infra 层 ==="
-if grep -rn "internal/infra" internal/app/ 2>/dev/null; then
-    echo "❌ FAIL: app 层存在 infra 导入"
-    EXIT_CODE=1
-else
-    echo "✅ PASS: app 层无 infra 导入"
-fi
-
-echo "=== 检查 2: domain 层禁止导入 app/transport/infra ==="
-if grep -rn "internal/\(app\|transport\|infra\)/" internal/domain/ 2>/dev/null; then
-    echo "❌ FAIL: domain 层存在上层导入"
-    EXIT_CODE=1
-else
-    echo "✅ PASS: domain 层无上层导入"
-fi
-
-echo "=== 检查 3: platform 层禁止导入其他层 ==="
-if grep -rn "internal/\(app\|transport\|infra\|domain\|bootstrap\)/" internal/platform/ 2>/dev/null; then
-    echo "❌ FAIL: platform 层存在上层导入"
-    EXIT_CODE=1
-else
-    echo "✅ PASS: platform 层无上层导入"
-fi
-
-echo "=== 检查 4: 禁止标准库 log 包 ==="
-if grep -rn '^import.*"log"' internal/ 2>/dev/null | grep -v "_test.go"; then
-    echo "❌ FAIL: 存在标准库 log 导入"
-    EXIT_CODE=1
-else
-    echo "✅ PASS: 无标准库 log 导入"
-fi
-
-echo "=== 检查 5: 禁止无 %w 的 fmt.Errorf ==="
-if grep -rn 'fmt\.Errorf("[^"]*")' internal/ 2>/dev/null | grep -v "%w"; then
-    echo "⚠️  WARN: 存在无 %w 的 fmt.Errorf（应使用 errors.New*）"
-fi
-
-echo "=== 检查 6: 禁止 SELECT * ==="
-if grep -rn 'SELECT \*' internal/infra/postgres/ 2>/dev/null; then
-    echo "❌ FAIL: 存在 SELECT * 语句"
-    EXIT_CODE=1
-else
-    echo "✅ PASS: 无 SELECT * 语句"
-fi
-
-echo "=== 检查 7: 前端硬编码中文 ==="
-if grep -rPn "[\x{4e00}-\x{9fff}]" web/src/ --exclude-dir=i18n --exclude-dir=node_modules 2>/dev/null; then
-    echo "⚠️  WARN: 前端存在硬编码中文"
-fi
-
-echo "=== 检查 8: SQL 字符串拼接 ==="
-if grep -rn 'Exec(ctx, "[^"]*" +' internal/infra/postgres/ 2>/dev/null; then
-    echo "❌ FAIL: 存在 SQL 字符串拼接"
-    EXIT_CODE=1
-else
-    echo "✅ PASS: 无 SQL 字符串拼接"
-fi
-
-exit $EXIT_CODE
+bash scripts/check-layers.sh
 ```
 
-**CI 集成**：`ci.yml` 的 `gates` 作业将本脚本作为**独立阻塞步骤**执行；本机复现命令与 CI 命令完全一致。
+**CI 集成**：`ci.yml` 的 `gates` 作业执行该脚本；本机复现命令与 CI 命令一致。规则 6 的告警与规则 7–8 的信息级输出不按阻断违规计数，不得在文档中把十条规则统称为全部阻断。
 
 ---
 
@@ -3974,7 +3901,7 @@ exit $EXIT_CODE
 
 **按 API 面分布**：`route.Definition.Surface` 显式标注面归属（管理 / 认证 / 协议，见 4.1.3），分布由 `internal/bootstrap/surface_contract_test.go::TestSurfaceContract` 断言；OpenAPI tag 带面前缀（`management: <module>` 等）。各面的路径家族见 4.1.3，不在本附录复写。
 
-**根级与内联注册**：根级协议路由（`/.well-known/*`、`/cas/*`、`/oauth2/register`、`/healthz`、`/metrics` 等）的注册位置与家族归属见 4.1.3 的家族表；其存在性与路径以 `openapi/openapi.yaml` 与 `internal/bootstrap/route_contract_test.go` 为准。
+**根级与内联注册**：协议路由的家族与已知路径以 `contracts/registries/surfaces.yaml` 为准，分类判据见 4.1.3 与 `internal/platform/registry/surface.go`；其存在性与路径以 `openapi/openapi.yaml` 与 `internal/bootstrap/route_contract_test.go` 为准，不在本附录复写清单。
 
 **总计口径**：`openapi/openapi.yaml` 的 operation / path / `$ref` 总数由生成器产出，并由 `check-openapi-contract.sh` 对账；悬空 `$ref` 必须为 0。
 

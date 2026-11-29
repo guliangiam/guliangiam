@@ -1,6 +1,6 @@
 # ADR-009: KMS/Vault 根密钥托管
 
-- 状态：[Current]/[Target] — 根密钥 Provider 端口 + env/Vault（KV v2 HTTP）启动选择已接线；真实 Vault/云 KMS 集成与凭据轮换、故障演练取证为 Target（出口条件见验证证据）
+- 状态：[Current]/[Target] — 根密钥 Provider 端口 + env/Vault（KV v2 HTTP）启动选择已接线，未知 provider 与 Vault 取钥失败均拒绝启动；真实 Vault/云 KMS 集成与凭据轮换、故障演练取证为 Target（出口条件见验证证据）
 - 日期：2026-09-14
 
 ## 背景
@@ -27,7 +27,7 @@
 **现状事实（[Current] 子事实）**：
 
 - `internal/platform/crypto/field_encryption.go:35-45` 读取 `ENCRYPTION_KEY_CURRENT`（优先）、`ENCRYPTION_KEY`（legacy）、`ENCRYPTION_KEY_PREVIOUS`（仅解密回退），即环境变量双密钥方案。
-- 根密钥 Provider 端口与启动选择已接线：`internal/platform/config/kms.go` 的 `KeyProvider` 端口 + `InitKMSProvider`（`internal/bootstrap/run.go` 在 `ValidateOrPanic` 前调用，`KMS_PROVIDER=env|vault`，默认 env）。`vault` 分支为 Vault KV v2 的 HTTP 读取实现（`VAULT_ADDR`/`VAULT_TOKEN`/`VAULT_KEYS_PATH`，无 Vault SDK 依赖；未配置或读取失败时密钥解析为空、由 `config/validate.go` fail-fast），代码注释自述 stub，**尚无真实 Vault 集成测试与生产演练取证**。
+- 根密钥 Provider 端口与启动选择已接线：`internal/platform/config/kms.go` 的 `KeyProvider` 端口 + `InitKMSProvider`（`internal/bootstrap/run.go` 在 `ValidateOrPanic` 前调用并处理其错误）。provider 名按 `TrimSpace` + 小写规范化；空值、`env`、`environment` 选择环境密钥 Provider（默认 `env`），`vault` 选择 Vault KV v2 HTTP 实现；`none`/`disabled` 仅为开发/测试兼容别名，仍选择 env 并告警。未知值返回错误、不改变当前 provider，启动路径在配置校验与监听器创建前以退出码 1 中止，不回退环境密钥。`vault` 分支实现 `VAULT_ADDR`/`VAULT_TOKEN`/`VAULT_KEYS_PATH` 读取（无 Vault SDK 依赖；未配置或读取失败时密钥解析为空、由 `config/validate.go` fail-fast；读取失败日志不包含远端响应体），代码注释自述 stub，**尚无真实 Vault 集成测试与生产演练取证**。
 - `internal/platform/crypto/kms/` 另有契约级占位件：`port.go`（`KeyManagementService` 端口）、`local_env.go`（`LocalEnvAdapter`，仅限开发）、`vault_stub.go`（`VaultStubAdapter`，内存明文，**不是安全边界**）；该包未被组合根接线（注释中的 `KMS_BACKEND` 门控无实现，实际门控是上述 `KMS_PROVIDER`）。云 KMS 适配器无实现（`grep -in 'vault\|kms' go.mod` 无外部 KMS/Vault SDK 依赖）；`grep -rn 'key_access' internal --include='*.go'` → 0 命中（KMS 密钥访问审计尚未落地，出口条件 4 的前提）。
 - 配套元数据表 `guliangiam.encryption_keys` 已建（见 ADR-015）。
 
@@ -35,7 +35,7 @@
 
 1. **生产集成取证**：`KeyProvider` 端口与 env/Vault 选择已接线、Vault KV v2 HTTP 读取路径已实现（见现状事实）；剩余：真实 Vault/Secret Manager 集成测试与生产演练取证，云 KMS 适配器实现；应用启动经 `KMS_PROVIDER=vault`（或云 KMS）取钥而非 `ENCRYPTION_KEY_*` 环境变量（`crypto/kms` 占位件不构成生产边界）。
 2. **在线轮换与批量重加密**：`go run ./scripts/dev/rotate_key.go --old-version v1 --new-version v2` 执行双版本在线轮换，加密通道自动切换到新密钥，解密通道保留旧密钥版本；批量重加密脚本支持 Ctrl+C 断点续跑（`--resume-from checkpoint.json`），`pg_stat_progress_copy` 可见进度；旧密钥撤销后新密文不再引用该版本。
-3. **取钥失败显式拒绝启动**：在隔离进程环境中设置 `KMS_PROVIDER=vault` 且不提供 `VAULT_ADDR`/`VAULT_TOKEN`（或注入不可用的 Vault 端点），启动必须在配置校验阶段以非零退出码失败，错误包含 `ENCRYPTION_KEY_CURRENT (or ENCRYPTION_KEY) is required in every environment; confidential fields must not fall back to plaintext`。不得以环境变量回退到明文存储；具体退出时限以隔离启动实测记录为准。
+3. **取钥失败显式拒绝启动**：在隔离进程环境中设置 `KMS_PROVIDER=vault` 且不提供 `VAULT_ADDR`/`VAULT_TOKEN`（或注入不可用的 Vault 端点），启动必须在配置校验阶段以非零退出码失败，错误包含 `ENCRYPTION_KEY_CURRENT (or ENCRYPTION_KEY) is required in every environment; confidential fields must not fall back to plaintext`。设置未知 `KMS_PROVIDER` 时也必须在隔离进程中以非零退出码失败，错误包含 `KMS_PROVIDER`，不得回退环境密钥。具体退出时限以隔离启动实测记录为准。
 4. **密钥访问审计与恢复演练**：所有 KMS/Vault 密钥访问调用生成审计记录（调用方、密钥 id、操作类型、耗时、状态码）存入 `guliangiam.records`（`grep -c 'key_access' records` ≥ 最近轮换周期内的访问次数）；恢复演练：密钥被误撤销后，通过 KMS/Vault 的「软撤销恢复」或紧急密钥版本恢复，密文在 30 分钟内重新可解密，演练记录归档至《部署与运维指南》。
 
 **待取证项**：云与私有化两套交付形态的 KMS 能力差异定型（确定端口抽象的最小公共子集）；双人审批流程的具体接入方式；HSM/FIPS 合规要求的触发条件。

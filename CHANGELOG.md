@@ -465,6 +465,10 @@
 | **V4.403** | **2026-11-28** | 登录预览真实化（FE-B-23，关闭 OPEN-FE-12）：`LoginPreviewPanel` 移除四类桩件（能力全 false / 硬编码 google·wechat·apple / 空验证码 widget / 固定 zh-CN+en 语言列表）与自定义登录 HTML 的 preview-only Alert，改为复用真实登录页的同一批派生（`useBrowserCapabilities` + `getSigninMethodTabs`、`getVisibleSigninProviders` + `buildProviderSigninOptions`、`useCaptchaFlow` + 与真实页同一个 lazy `CaptchaWidget`、组织 `settings.languages`、应用自身 `signupUrl`/`forgetUrl`/`enableSignup`）；`getVisibleSigninProviders` 上收为 `web/src/shared/lib/auth-signin-providers.ts` 的单一实现，`useLoginPageViewModel.ts` 的私有副本删除 |
 
 ## [Unreleased] — 2026-11-03
+- docs: 设计文档全面审查修订收口（DOCS-REVIEW）
+  - 依据 AGENT_REVIEW_PROMPT 文档审查阶段结论批量落地：开发规范（webhook 台账/调度分离、Argon2id 与信封加密表述修正等 223 行修订）、architecture 7 篇事实修正（api-surfaces/data-model/layers/multi-region/observability/security-model/system-overview）、ADR-009/ADR-022 口径对齐、design 面 16 篇（auth/login、webauthn、frontend 5、iam 3、infrastructure 3、protocol/oauth2、privacy、rebac、design/README）、operations 4 篇、requirements 4 篇修订；`docs/traceability-matrix.md` 由本批文档态经 `gen_traceability.py` 再生成（非手改）。
+  - 边界：ADR-018 与幂等仓储簇（待 V23 裁决）、ADR-023/ADR-026（红线）、`docs/design/commerce/payment.md`（schema/注册表红线，§3.4）、`docs/design/auth/mfa.md`/`qrcode.md`（auth 混合块与 domain 端口在制）、`docs/design/ai-gateway/README.md`（aigateway 块）、`docs/design/workload/README.md`（WLI 联邦块）、`docs/generated/*`（注册表红线/foreign staged）均未纳入，留待对应批次。
+  - 验证：HEAD 基线 worktree 携本批 `check-doc-facts.sh`/`check-doc-anchors.py`(312)/`check-doc-links.py`(656/0 断链)/`check-doc-redlines.py`/`check-doc-ac-anchors.py`/`check-docs-root.py` 全 PASS；`gen_traceability.py --check` 零差异（REQ 280 / AC 200 / OPEN 111，未定义引用 0）。
 - fix(web): shared 层草稿脱敏、CAPTCHA 规则闭集、appSecret 表单贯通与编辑壳收敛（FE-SHARED）
   - `shared/hooks/useGlDraft.ts`：敏感键掩码闭集扩展（passcode/recoveryCode/accessToken/token/credential）；新增敏感 HTTP 头值不落盘（Authorization/Cookie/Set-Cookie/api-key 等，头名保留）；数组/嵌套对象递归净化；旧无信封草稿兼容并按当前版本重写脱敏；配置变更时取消挂起 debounce timer。
   - `shared/ui/GlForm/GlEditShell.tsx`：删除与 useGlDraft 重复的草稿实现，统一复用共享 hook（-123 行），消除无脱敏旁路落盘。

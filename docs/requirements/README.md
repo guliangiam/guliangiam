@@ -135,7 +135,7 @@ GuliangIAM 在系统拓扑中处于身份认证的核心枢纽位置。与外部
 
 ### 5.3 开发者接入 OAuth/OIDC
 
-创建应用 → 保存一次性 client secret → 精确配置 redirect URI → 使用 PKCE S256 → 兑换短期 access token → 旋转 refresh token → 撤销和审计。错误码必须稳定，不得泄露客户端密钥或用户存在性。
+创建应用 → 保存一次性 client secret → 精确配置 redirect URI → 使用 PKCE S256 → 兑换短期 access token → 旋转 refresh token → 撤销和审计。错误码必须稳定，不得泄露客户端密钥或用户存在性。错误码与协议面注册事实统一以 `contracts/registries/*.yaml` 为唯一机器可读源；其中应用/协议错误码声明为 `contracts/registries/errors.yaml`，Go 常量、手册与生成文档均为投影（复现：`python3 scripts/check-registry-sync.py --strict`）。
 
 ---
 

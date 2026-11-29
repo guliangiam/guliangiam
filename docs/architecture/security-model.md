@@ -61,12 +61,12 @@ RelayState 的签名与校验**只发生在后端**，密钥不进入浏览器�
 - 前端：只透传 RelayState；`stripRelayStateEnvelope` 仅用于本地解析，不作为安全校验。
 - IdP 角色（`HandleSAMLRedirect`、`handleLoggedInSAML`）：外部 SP 传入的 RelayState 必须原样回传（SAML 2.0 §3.4），不重签、不改写。
 
-### 2.3 TLS 1.3 强制
+### 2.3 TLS 终止边界与进程内协商基线
 
-- 生产环境 `MinVersion: tls.VersionTLS13`
-- 密码套件：`TLS_AES_128_GCM_SHA256`, `TLS_AES_256_GCM_SHA384`, `TLS_CHACHA20_POLY1305_SHA256`
-- 曲线偏好：`X25519`, `CurveP256`
-- HTTP 请求 → 301 重定向至 HTTPS
+- **入口终止**：Ingress/LB 的协议版本、套件与 HTTP→HTTPS 重定向属于部署配置，见 [deployment.md §4](../operations/deployment.md#4-tls-与边界安全) 与 [security-ops.md §3.4](../operations/security-ops.md#34-tls-配置)；应用 SecurityHeaders 中间件不提供 301 重定向。
+- **进程内 HTTPS**：`internal/bootstrap/run.go` 仅在同时配置 `TLS_CERT_FILE`/`TLS_KEY_FILE` 时调用 `ListenAndServeTLS`。`internal/bootstrap/server.go` 在生产环境或配置进程内证书时使用 `MinVersion: tls.VersionTLS13`，套件为 `TLS_AES_128_GCM_SHA256`、`TLS_AES_256_GCM_SHA384`、`TLS_CHACHA20_POLY1305_SHA256`，曲线偏好为 `X25519`、`CurveP256`。由 Ingress 终止 TLS 时，该进程内基线不构成实际应用监听能力。
+- **可选客户端证书**：进程内配置使用 `tls.RequestClientCert`，握手请求证书但不在 TLS 层拒绝未知证书；`tls_client_auth` 的证书链与注册绑定由应用层验证。可信代理模式只从 `TRUSTED_PROXY_CIDRS` 指定的直连代理接收转发的已校验证书，见 `internal/platform/mtls/forwarded.go` 与 deployment §2.2。
+- **内部/出站连接**：数据库使用 DSN 的 `sslmode`，LDAP、SMTP、syslog、KMS 等适配器各自配置 TLS；不得把入口或进程内 TLS 基线推广为所有内部连接统一 mTLS 或统一证书有效期。
 
 ### 2.4 HSTS Preload
 
@@ -92,7 +92,7 @@ RelayState 的签名与校验**只发生在后端**，密钥不进入浏览器�
 
 provider 凭据由仓储 mapper 在写入前加密、读取时只接受 envelope 令牌；历史明文行读取 fail-closed，必须由 `go run ./cmd/migrate encrypt-provider-secrets` 回填（`-dry-run` 只统计、`-verify` 存在明文即非零退出）。密钥轮换覆盖的列以 `internal/platform/crypto/reencrypt_job.go` 的 `DefaultEncryptedColumns` 为唯一事实源，一致性由 `scripts/check-encrypted-columns.py` 校验；轮换必须发生在回填之后。
 
-> **红线**：`ENCRYPTION_KEY_CURRENT` 缺失时**所有环境**拒绝启动（无明文降级路径，ADR-021）。`applications.client_secret` 使用 Argon2id 单向哈希存储，不属于 AES-256-GCM 加密适用场景。哈希 vs 字段加密的判定边界见《开发规范手册》。
+> **红线**：`ENCRYPTION_KEY_CURRENT` 缺失时**所有环境**拒绝启动（无明文降级路径，ADR-021）。OAuth Client Secret 的当前哈希写入 `app_client_secrets.secret_hash`，活动凭据实例登记于同一表；`app_oauth_config.client_secret_hash` 仅为待弃用的历史兼容列，新写入不再使用。哈希使用 Argon2id 单向算法，不属于 AES-256-GCM 加密适用场景。哈希 vs 字段加密的判定边界见《开发规范手册》。
 
 ### 2.8 Fail-Close 机制
 
@@ -339,7 +339,7 @@ Service Account（SA）作为**非人主体一等公民**，与人类用户并�
 ### 4.3 与令牌通道的合流
 
 - SA 走 client_credentials（协议面令牌端点承载）为「直接凭证」路径
-- 联邦信任经 Token Exchange（协议面 `POST /api/v1/auth/tokens:exchange`）为「外部身份换发」路径
+- 联邦信任经 Token Exchange（协议面 `POST /api/v1/auth/tokens/exchange`）为「外部身份换发」路径
 - 两条路径产出同一令牌语义（相同 claim 框架、可区分 actor/subject）
 
 ### 4.4 短期凭据与凭据主权

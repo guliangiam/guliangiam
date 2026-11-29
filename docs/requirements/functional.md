@@ -46,7 +46,7 @@
 | AUTH-020 | 系统必须支持 Refresh Token 刷新令牌模式 | P0 |
 | AUTH-021 | 系统必须支持 Device Authorization (RFC 8628) | P1 |
 | AUTH-022 | 系统必须支持 Token Exchange (RFC 8693) | P1 |
-| AUTH-023 | 系统必须支持 JWT Bearer Grant (RFC 7523) | P1 |
+| AUTH-023 | 系统必须支持 JWT Bearer Grant (RFC 7523)；`private_key_jwt` / `client_secret_jwt` 仅作为客户端认证机制，不替代授权 grant | P1 |
 | AUTH-024 | 系统必须支持 DPoP (RFC 9449) 令牌绑定证明 | P1 |
 | AUTH-025 | 系统必须支持 Dynamic Client Registration (RFC 7591) | P1 |
 | AUTH-026 | 系统必须支持 Token Introspection (RFC 7662) | P0 |
@@ -57,6 +57,8 @@
 | AUTH-031 | 系统必须支持 Consent 管理（grant/check/revoke） | P0 |
 | AUTH-032 | 系统必须支持 Native SSO | P2 |
 | AUTH-033 | 系统必须支持 Back-channel Logout | P1 |
+
+应用错误码与协议错误码（含 OAuth/OIDC/SCIM）统一以 `contracts/registries/errors.yaml` 为唯一机器可读声明；`contracts/registries` 是协议面注册事实的机器源目录。Go 常量、错误写入器、手册与生成文档只消费或投影该声明，不得反向定义、新增未登记码或另建事实源（复现：`python3 scripts/check-registry-sync.py --strict`）。
 
 ### 1.4 SAML 2.0 [REQ:AUTH-034 ~ AUTH-038]
 
@@ -181,13 +183,13 @@
 以下以 **OAuth 2.0 Authorization Code + PKCE 登录** 为例描述端到端步骤：
 
 1. **参与者**：终端用户（浏览器）→ **操作**：在业务应用点击「使用 GuliangIAM 登录」，浏览器被重定向到 `/oauth/authorize?client_id=<app_id>&redirect_uri=<回调>&code_challenge=<S256哈希>&code_challenge_method=S256&state=<防CSRF随机值>`
-2. **系统**：GuliangIAM 接收请求，依次执行：校验 `client_id` 合法性 → 校验 `redirect_uri` 是否在应用白名单（精确匹配/通配符子域名）→ 校验应用状态（active）→ 生成 PKCE `authorization_code`（绑定 code_challenge、有效期 5 分钟、一次性）
-   - **响应**：浏览器被重定向到 `redirect_uri?code=<授权码>&state=<原样回传>`
-3. **参与者**：业务应用后端 → **操作**：在服务端用 `code_verifier` 向 `/oauth/token` 发起 POST（携带 `client_id`、`client_secret_basic`、`code`、`code_verifier`、`grant_type=authorization_code`）
-4. **系统**：校验授权码有效性（未消费、未过期、code_challenge 匹配）→ 签发 RS256 Access Token（60 分钟）+ Refresh Token（30 天，rotation 首次）
-   - **响应**：返回 JSON `{ access_token, refresh_token, token_type: "Bearer", expires_in: 3600 }`；同时创建服务端会话
-5. **数据落盘**：`authorization_codes` 表标记已消费（`revoked_at`）；`refresh_tokens` 表写入新族 + 关联 `family_id`；`sessions` 表创建活跃会话（含 user_agent、ip、remember_device 标志）；`access_tokens` 表按需记录 revocation 条目
-6. **审计记录**：`records` 表同事务写入事件 `protocol.token.issued`，包含 actor（用户 UUID）、target（client_id）、action、source_ip、user_agent、request_id、签发令牌类型；同时 Outbox 写入 `protocol.token.issued` 域事件供 SIEM 投递（事件名唯一源 `contracts/registries/events.yaml`，下同）
+2. **系统**：GuliangIAM 接收请求，依次执行：校验 `client_id` 合法性 → 按完整字符串精确匹配 `redirect_uri`（仅回环字面量端口例外，禁止通配符）→ 校验应用状态（active）→ 生成 PKCE `authorization_code`（绑定 code_challenge、有效期 5 分钟、一次性）
+   - **响应**：浏览器被重定向到 `redirect_uri?code=<授权码>&state=<防CSRF随机值>`；`state` 必须一次性绑定发起登录的浏览器会话，并在回调时精确校验，禁止仅原样回显
+3. **参与者**：业务应用后端 → **操作**：在服务端用 `code_verifier` 向 `/oauth/token` 发起 POST（携带 `client_id`、所选客户端认证凭据、`code`、`code_verifier`、`grant_type=authorization_code`）
+4. **系统**：校验授权码有效性（未消费、未过期、code_challenge 匹配）→ 签发 `gl_pat_` 前缀的不透明 Access Token（数据库仅存哈希）+ Refresh Token（按应用配置，最长 30 天，rotation 首次）；scope 含 `openid` 时另签发应用签名算法配置的 ID Token
+   - **响应**：返回 JSON `{ access_token, refresh_token, token_type: "Bearer", expires_in }`；交互式登录会话由登录流程创建，授权码兑换不额外创建会话
+5. **数据落盘**：`authorization_codes` 标记 `used_at`；`refresh_tokens` 写入新族 + 关联 `family_id`；`access_tokens` 写入令牌哈希、前缀、租户、应用、scope、audience 与过期时间；`sessions` 仅在登录流程创建
+6. **审计记录**：`records` 与 Outbox 在同事务写入令牌签发事件（事件名、必填字段以 `contracts/registries/events.yaml` 与 audit 设计为准），包括 actor（用户 UUID）、target（client_id）、source_ip、user_agent、request_id 与令牌类型
 
 ---
 
@@ -210,6 +212,8 @@
 ### 2.1 端到端流程图
 
 以下以 **新租户开通 + 组织安全策略配置** 为例描述端到端步骤：
+
+> **创建组织的归属规则**：请求体不得携带 `organizationId` 或待创建组织的归属 UUID；新组织 UUID 由服务端生成。调用者的租户与 scope 来自认证中间件注入的 `tenantctx` 可信上下文；需要显式组织参数的入口必须经 `TrustedOrganizationID` 裁决，不得由 body、query 或 header 自行声明。可选的 `parentId` 只表达组织树关系，必须按可信租户范围校验，不构成资源归属声明。
 
 1. **参与者**：租户管理员（平台运营侧）→ **操作**：在平台控制台提交「开通租户」表单（输入租户名、套餐档位、区域归属、管理员邮箱、计费信息）
 2. **系统**：校验租户名唯一性（跨组织全局）→ 依据套餐档位准备数据隔离拓扑（shared：行级过滤；bridged：独立 schema；dedicated：独立实例）→ 生成租户级默认安全策略模板（继承平台基线）
@@ -283,26 +287,26 @@
 | APP-002 | 系统必须支持 OAuth Client ID / Client Secret 管理 | P0 |
 | APP-003 | 系统必须支持应用 by-client-id 查询 | P0 |
 | APP-004 | 系统必须支持应用 org+app slug 解析 | P1 |
-| APP-005 | 系统必须支持 Redirect URI 配置与安全校验（精确匹配、通配符子域名、localhost开发） | P0 |
-| APP-006 | 系统必须支持 Grant Types 配置（authorization_code, client_credentials, refresh_token, device_code, token-exchange, jwt-bearer） | P0 |
+| APP-005 | 系统必须支持 Redirect URI 配置与安全校验：HTTPS 精确匹配；仅 `127.0.0.1` / `::1` 回环字面量适用 RFC 8252 明文 HTTP 例外；禁止通配符、正则、后缀匹配、fragment 与 userinfo | P0 |
+| APP-006 | 系统必须支持 Grant Types 配置；可选闭集以 `contracts/registries/grant-types.yaml` 为准。配置能力不等于签发能力；Client Credentials 与 JWT Bearer 的签发必须由对应验收条件与 token endpoint 运行期测试单独证明 | P0 |
 | APP-007 | 系统必须支持 Token Endpoint Auth Method（client_secret_basic, client_secret_post, none） | P0 |
 | APP-008 | 系统必须支持自定义 Scope 定义 | P1 |
 | APP-009 | 系统必须支持 Provider 绑定（M:N 关系，整体替换） | P0 |
 | APP-010 | 系统必须支持应用删除预检（返回关联资源摘要） | P1 |
-| APP-011 | 系统必须支持应用自定义 CSS/JavaScript 注入 | P1 |
+| APP-011 | 系统必须支持应用登录页主题 CSS 定制；自定义 JavaScript 注入（`CustomJs`）已废弃，禁止恢复执行租户任意脚本 | P1 |
 | APP-012 | 系统必须支持应用自定义登录页 URL | P1 |
 
 ### 4.1 端到端流程图
 
 以下以 **注册新应用 + 配置 Redirect URI + 绑定 Provider** 为例描述端到端步骤：
 
-1. **参与者**：应用管理员（app_admin 角色）→ **操作**：调用 `POST /api/v1/applications`（body：name、slug、organization_id、grant_types、redirect_uris=["https://myapp.example.com/callback"]、token_endpoint_auth_method="client_secret_basic"）
-2. **系统**：Casbin 评估通过 → 校验 slug 租户内唯一 → 生成 Client ID（UUIDv7）+ Client Secret（32 字节随机，仅存 Argon2id 哈希，永不存可逆密文）→ 对 redirect_uris 做格式校验（精确匹配/通配符子域名/localhost 开发）
+1. **参与者**：应用管理员（app_admin 角色）→ **操作**：调用 `POST /api/v1/applications`（body：name、slug、grant_types、redirect_uris=["https://myapp.example.com/callback"]、token_endpoint_auth_method="client_secret_basic"；所属组织由可信租户上下文裁决，平台管理员选择其他目标组织也须经可信 scope 解析与显式授权，body 不构成归属依据）
+2. **系统**：Casbin 评估通过 → 校验 slug 租户内唯一 → 生成 Client ID（UUIDv7）+ Client Secret（32 字节随机，仅存 Argon2id 哈希，永不存可逆密文）→ 对 redirect_uris 做绝对 URL、HTTPS/回环例外与精确匹配校验，拒绝任何通配符
    - **响应**：返回应用 UUID + client_id + client_secret（仅本次返回明文，此后数据库只存 Argon2id 哈希，读接口按 `XxxSet` + `XxxMasked` 脱敏）
 3. **参与者**：应用管理员 → **操作**：调用 `PUT /api/v1/applications/{uuid}/providers`，整体替换绑定为本地 Provider + Google OAuth Provider
 4. **系统**：校验 Provider 归属当前租户 → 事务内更新 `application_provider_bindings` → 热刷新应用级策略
    - **响应**：返回最新绑定列表
-5. **数据落盘**：`applications` 表插入应用主行；Client Secret 哈希落 `app_client_secrets.secret_hash`（Argon2id，Schema 事实源 `contracts/schema/20_identity.yaml`；OAuth 配置在 `app_oauth_config.client_secret_hash`）；`application_provider_bindings` 表批量 UPSERT；`keys` 表按需写入新应用级签名密钥引用
+5. **数据落盘**：`applications` 表插入应用主行；Client Secret 的唯一写入路径是 `app_client_secrets.secret_hash`（Argon2id，Schema 事实源 `contracts/schema/20_identity.yaml`）；`app_oauth_config.client_secret_hash` 仅可用于 legacy 兼容读取，不得作为新密钥写入路径；`application_provider_bindings` 表批量 UPSERT；`keys` 表按需写入新应用级签名密钥引用
 6. **审计记录**：`records` 表写入 `application.created`（actor、client_id、grant_types 列表）、`application.updated`（redirect_uris diff）、`application.provider_bindings.replaced`；Outbox 写入 `application.created` 供计量链路消费（事件名唯一源 `contracts/registries/events.yaml`）
 
 ---
@@ -750,7 +754,9 @@
 
 ### 16.1 端到端流程图
 
-以下以 **Service Account 创建 + OIDC 联邦令牌换取（Token Exchange RFC 8693）** 为例描述端到端步骤：
+> **能力验收边界**：本节定义 Service Account、身份池与联邦信任的目标态流程，不构成运行期签发能力声明。Client Credentials / Token Exchange 的令牌签发、非人主体授权与吊销联动必须分别通过验收条件、契约测试与真实运行期测试；任一环节缺失时不得宣称该流程可用。
+
+以下以 **Service Account 创建 + OIDC 联邦令牌换取（Token Exchange RFC 8693）** 为例描述目标态步骤：
 
 1. **参与者**：系统运维 / 租户管理员 → **操作**：先在身份池下创建 Service Account：调用 `POST /api/v1/identity-pools/{poolId}/service-accounts`（name="order-service"，绑定角色 `orders:read_write`；身份池通过 `POST /api/v1/identity-pools` 预先创建）
 2. **系统**：Casbin 评估通过 → 创建 Service Account（生成 Client ID + 一次性 Client Secret）→ 创建短期凭据策略（access_token_ttl=15min、refresh_token 禁用、scope 限制）
@@ -760,7 +766,7 @@
    - **响应**：返回 Access Token + expires_in=900
 5. **参与者**：order-service → **操作**：携带 Access Token 调用 `/api/v1/orders/{uuid}`
 6. **系统**：API 层 JWT 校验（RS256、aud、iss、exp）→ Casbin Enforce（sub=workload_uuid、dom=tenant_uuid、obj=orders、act=read）→ 通过
-7. **数据落盘**：`users` 表插入 Service Account（`type=service_account`）；`user_credentials` 表写入 Client Secret 哈希；`user_role_bindings` 写入角色绑定；令牌签发过程按需写入 `access_tokens` revocation 表
+7. **数据落盘**：`service_accounts` 写入工作负载主体、`client_id`、`client_secret_hash`、scope 与令牌 TTL；身份池与信任分别写 `identity_pools` / `federation_trusts`。Service Account 不得写入 `users` / `user_credentials`；非人主体角色绑定与 `access_tokens` 吊销联动必须与统一 Principal/Token 模型一致
 8. **审计记录**：`records` 表写入 `service_account.created`（actor、workload_uuid、scope）、`protocol.token.issued`（workload、令牌类型、scope）；凭据使用审计按《开发规范》§14.8 全链口径落 `records`（who / where / when 可查询）
 
 ---

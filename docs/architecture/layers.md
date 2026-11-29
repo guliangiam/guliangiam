@@ -100,7 +100,7 @@
 | 概念      | 本项目实际存储                                                                               | 备注                                                   |
 | ------- | ------------------------------------------------------------------------------------- | ---------------------------------------------------- |
 | 身份记录    | `users`、`user_profiles`                                                               | `users` 只存身份主数据；凭据（密码哈希等）独立存 `user_credentials`，列清单见 `contracts/schema/20_identity.yaml` |
-| 凭据      | `user_credentials`、`user_password_history`、`applications.client_secret_hash`          | 哈希边界见《开发规范手册》                                        |
+| 凭据      | `user_credentials`、`user_password_history`、`app_client_secrets.secret_hash`          | 哈希边界见《开发规范手册》                                        |
 | 组织与角色授权 | `organizations`、`roles`、`user_role_bindings`、`permissions`、`enforcers`、`casbin_rules` | 策略事实源只有 `casbin_rules` 一张表                           |
 | 会话与令牌   | `sessions`、`access_tokens`、`refresh_tokens`                                           | `sessions.session_state` 为会话状态机字段（ADR-013）           |
 | 策略点与模型  | `models`（Casbin 模型文本）、`adapters`（策略适配器）                                               | 由 `internal/infra/casbin.Manager` 装配                 |
@@ -441,7 +441,7 @@ Select 组件分层模式：
 | 目标      | 判据                                                                                                                                                   |
 | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 依赖方向单向  | §8.2.2 全部规则 0 违规（阻塞判定以脚本退出码为准，informational 规则以收敛目标衡量）                                                                                                                                |
-| 唯一事实源闭合 | 配置（`platform/config/env.go`）、路由面（`transport/http/route`）、Schema（`contracts/schema/*.yaml`）、前端路径（`web/src/shared/api/paths.ts`）四层各有唯一入口，并由 CI gate 阻塞 |
+| 唯一事实源闭合 | 环境变量（`contracts/registries/env.yaml`，运行期读取于 `internal/platform/config/env_*.go`）、路由面（`transport/http/route`）、Schema（`contracts/schema/*.yaml`）、前端路径（`web/src/shared/api/paths.ts`）四层各有唯一入口，并由 CI gate 阻塞 |
 | 安全纵深完整  | §8.7 全部强制控制落地，回归由 §8.2.2 与安全扫描门禁阻塞                                                                                                                   |
 | 版本跟随    | 版本以 `go.mod` / `web/package.json` 为准，升级策略见 §9.4                                                                                                      |
 | 可复用模式   | 方言镜像（`internal/infra/{postgres,mysql}/<能力>`）、端口接口（`internal/domain/*/repository.go`）、AsyncSearchSelect 包装、DI 分关注点拆分（`bootstrap/wire_*.go`）           |

@@ -168,7 +168,7 @@ flowchart TB
 3. 路由声明是端点唯一源（ADR-012）
 4. DTO/IDL 是字段契约源
 5. 模块化单体 + 逻辑控制面/数据面（ADR-001）
-6. 协议面单权威前缀，无兼容期
+6. 协议面入口以 `contracts/registries/surfaces.yaml` 与路由声明为准，不设未声明别名（分类复现：`python3 scripts/check-registry-sync.py --strict`）
 7. 所有写接口幂等优先于乐观锁（ADR-018）
 8. 所有外部副作用走 Outbox/Worker（ADR-008）
 9. 审计同事务 + 哈希链 + 锚定 + WORM（ADR-031）

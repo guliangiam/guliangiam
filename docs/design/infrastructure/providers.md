@@ -139,8 +139,10 @@ rotate secret、test-connection 返回 422，元数据为 `field=kind`、`value=
 | 单活版本 | `(provider_id)` 唯一，条件 `status = 'active' AND deleted_at IS NULL`（支付族） |
 
 新增唯一索引后必须同步删除被其最左前缀覆盖的普通索引，否则
-`python3 scripts/check-redundant-index.py` 会判定冗余。`TEXT` 列不得携带默认值
-（`python3 scripts/check-schema-defaults.py`），新增枚举列使用 `VARCHAR` + CHECK。
+`python3 scripts/check-redundant-index.py` 会判定冗余。项目仍规定 `TEXT`/`LONGTEXT`
+列不新增默认值（`python3 scripts/check-schema-defaults.py`），这是跨版本方言与存储成本策略，
+不再以「MySQL 无法表达」为依据；MySQL 8.4 的文本表达式默认值能力见
+[ADR-023](../../adr/ADR-023-multi-dialect-abstraction.md)。新增枚举列使用 `VARCHAR` + CHECK。
 
 ### 3.5 密钥与脱敏
 
@@ -171,10 +173,17 @@ rotate secret、test-connection 返回 422，元数据为 `field=kind`、`value=
 | `GET/PATCH/DELETE /api/v1/providers/{id}` | 详情、局部更新、软删除 |
 | `POST /api/v1/providers/{id}/test-connection` | 连接测试（只读探测，不写状态/审计） |
 | `POST /api/v1/providers/{id}/enable` | 显式启用（探测通过后由操作者触发，`draft→testing→active`） |
-| `GET/PATCH /api/v1/providers/{id}/config` | 族配置读取/更新；PATCH 提交 secret 字段即触发密钥轮换用例（`RotateProviderSecretCommand`，明文仅创建/轮换响应一次性返回） |
+| `GET/PUT /api/v1/providers/{id}/config` | 族配置读取/更新；只接受 `configType` 与非机密 `config`，不接收 secret 字段 |
+| `PATCH /api/v1/providers/{id}` | 局部更新；提交非空 secret 字段触发密钥轮换用例（`RotateProviderSecretCommand`），同一事务写版本状态、审计与 Outbox |
 | `GET /api/v1/providers/{id}/secret-status` | 密钥版本与指纹状态 |
 
 端点、方法与权限的唯一事实源为 `internal/transport/http/api/v1/providers/routes.go` 的 `route.Definition` 声明（不存在独立的 `:rotate-secret` 端点；轮换经 PATCH secret 字段收敛，见 `internal/app/providers/unified_mutation.go`）。
+
+`appSecret` 是 identity 族 Provider 的受追踪密钥。创建时可初始化 `clientSecret` 或 `appSecret`，
+但不得同时提交两者：当前创建事务只维护一个主 `secretType` 版本状态。PATCH 省略 `appSecret`
+表示保持存量；提交非空值表示以 `app_secret` 类型轮换并递增版本；显式空值或纯空白返回
+`invalid_argument`，不得清空存量。其他族不接受该字段。读响应仅返回 `appSecretSet` 与
+`appSecretMasked`，审计和 Outbox 载荷不得包含明文。
 
 托管 kind 在上表的 create、kind 变更、enable、secret 轮换（PATCH secret 字段）、test-connection 上返回
 422；list / get / disable / delete 保留，delete 仍受「先停用再删除」保护。`PATCH` 中

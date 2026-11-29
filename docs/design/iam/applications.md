@@ -48,7 +48,7 @@
 - **redirect_uri**：精确等值匹配（scheme/host/port/path 逐字节相等），禁通配/子串/后缀
 - **禁用 Implicit**：只接受 `code`，拒绝 `response_type=token`/`id_token`
 - **禁用 Password Grant**：永不实现 Resource Owner Password Credentials
-- **服务端 state Cookie**：`__Host-ars`（一次性消费、与 redirect_uri + nonce + code_challenge 绑定）
+- **服务端 state Cookie**：`__Host-ars` 为规划态增强，定义见《[oauth2.md](../protocol/oauth2.md)》§14.6.2 与开放项 `OPEN-API-79`；运行期基线使用客户端回显 `state`，该 Cookie 不属于运行期强制门控
 
 ## Provider 绑定
 
@@ -112,8 +112,8 @@ ApplicationsPage 工具栏 Upload（`accept=".json"`）→ 浏览器端 `JSON.pa
 
 | 项 | 规范 |
 |---|---|
-| 存储 | `client_secret` 仅存 Argon2id 哈希（`applications.client_secret_hash`），明文只在创建/轮换响应出现一次 |
-| 轮换 | 轮换写 `application.client_secret.rotated` 审计；旧 secret 立即失效；并发轮换以 revision 乐观锁仲裁 |
+| 存储 | 当前 `client_secret` 仅存 Argon2id 哈希于 `app_client_secrets.secret_hash`；`app_oauth_config.client_secret_hash` 仅为待弃用的历史兼容列。明文只在创建/轮换响应出现一次 |
+| 轮换 | 轮换写 `application.client_secret.rotated` 审计；旧 active 凭据在同一事务内转为 grace，在 `CLIENT_SECRET_ROTATION_GRACE_HOURS` 配置窗口内仍可认证，窗口默认 24h；新凭据立即 active；并发轮换以 revision 乐观锁仲裁 |
 | 认证方式 | 支持 `client_secret_basic` / `client_secret_post`；`client_secret_jwt` 不支持（OPEN-API-60 已关闭），DCR 传该值返回 400 `invalid_client_metadata` |
 | DCR | `registration_access_token` 只存哈希；RFC 7592 管理端点必须携带该凭据；创建响应一次性返回 secret |
 | 导入/导出 | 导入不得接收 secret 字段；导出不含 secret；`client_secret` 读面一律 `XxxSet` + `XxxMasked` |

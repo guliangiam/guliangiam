@@ -87,7 +87,7 @@ kubectl rollout status deployment/guliangiam
 
 ### 3.4 TLS 配置
 
-cert-manager 自动签发续期（ACME `letsencrypt-prod`）。Ingress 注解加固：TLSv1.2+TLSv1.3、ECDHE-ECDSA/RSA AES-GCM 套件、HSTS 一年 + preload。手动 TLS（非 cert-manager 环境）禁止在生产使用。
+cert-manager 自动签发续期（ACME `letsencrypt-prod`）。本节描述的是 **Ingress 入口配置**：TLSv1.2+TLSv1.3、ECDHE-ECDSA/RSA AES-GCM 套件、HSTS 一年 + preload；HTTP→HTTPS 重定向也由入口层负责，应用中间件不提供 301。进程内 HTTPS 是可选独立路径，只有同时挂载 `TLS_CERT_FILE`/`TLS_KEY_FILE` 才启用，其协商基线见 [security-model.md §2.3](../architecture/security-model.md#23-tls-终止边界与进程内协商基线)。数据库与出站适配器按各自 DSN/TLS 配置执行，不套用 Ingress 套件，也不声明默认统一 mTLS。手动入口 TLS（非 cert-manager 环境）禁止在生产使用；进程内 HTTPS 的证书挂载是应用运行配置，不能以 Ingress 注解替代，也不豁免该生产准入约束。
 
 ---
 

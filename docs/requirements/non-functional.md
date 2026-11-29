@@ -24,7 +24,7 @@
 | JWT RS256 签发 | P99 单次签发 | **< 1ms** | ≥2048 位 RSA 密钥（默认 2048） |
 | Argon2id 密码哈希 | P99 单次 | **< 100ms** | 用户口令路径 m=64MiB, t=1, p=NumCPU（alexedwards DefaultParams，`internal/infra/cred/argon2id.go`） |
 
-**测量分层**（唯一方法学见《性能测量基线》§1）：
+**测量分层**（本表定义非功能性测量的最小证据层级）：
 
 | 层级 | 内容 | 能否作为生产 SLO |
 |------|------|-----------------|
@@ -44,13 +44,18 @@
 |--------|---------|------|
 | 等保 | **等保 2.0 三级** | 国家信息安全等级保护三级认证（GB/T 22239-2019） |
 | 审计合规 | **SOC 2 Type II** | 美国注册会计师协会服务组织控制报告，连续审计期 ≥ 12 个月 |
-| 隐私合规 | **GDPR 全适用** | 欧盟通用数据保护条例，含第 25 条设计默认、第 32 条安全处理、第 30 条处理日志 |
+| 隐私合规 | **GDPR 全适用** | 欧盟通用数据保护条例，含第 25 条设计默认、第 32 条安全处理、第 30 条处理活动记录（records of processing activities） |
 
 ### 2.2 身份与令牌
 
 - 浏览器和移动端使用 Authorization Code + PKCE S256；**严格禁止 implicit grant 和未校验的 redirect URI**
 - Access Token 短时有效（默认 60 分钟），Refresh Token 必须旋转、绑定 family、检测重用并支持主动吊销（默认 30 天最大 TTL）
-- **JWT 严格校验** `iss`、`aud`、`exp`、`nbf`、`nonce`、`kid` 和算法白名单；**ID Token 签名算法由应用 `token_signing_method` 选择**（封闭枚举 `RS256` / `SM2-SM3`，事实源 `internal/platform/jwks/id_token_algorithms.go`；RSA 密钥不低于 2048 位（默认 2048，常量 `jwtSigningKeySize`），见 `internal/bootstrap/wire_jwks_keys.go` 与 `internal/platform/jwks/manager.go`）。密钥轮换宽限期 ≥ 2 × max token TTL = 60 天（ADR-015）
+- **JWT 按用途/profile 校验**：对实际 JWT 验签并校验算法白名单、`kid` 与密钥状态，再按对应 profile 校验 `iss`、`aud`、`exp`、`nbf` 等 claim；不得把单一 claim 集合套用到所有 JWT
+- **Access Token / Refresh Token**：不得仅因采用 JWT 就要求 `nonce`。平台 Access / Refresh Token 采用 `gl_pat_` / `gl_prt_` 前缀的不透明令牌，不做 JWT claim 校验；Access Token 按服务端状态、过期与吊销规则验证，Refresh Token 绑定 family、强制旋转并检测重用
+- **客户端 assertion**：`private_key_jwt` / `client_secret_jwt` 及 JWT Bearer assertion 按客户端认证或授权 profile 校验 `iss`、`sub`、`aud`、`exp`、`jti` 与签名头；以 `jti` 做一次性重放保护，`nonce` 不是通用必填 claim
+- **ID Token / OIDC profile**：授权请求携带 `nonce` 时，ID Token 必须回显该值且验证时精确匹配；授权请求未携带时不把 `nonce` 设为必填。入站 OIDC 验证同样以预期 nonce 为条件，不向其他令牌或 assertion 扩散该规则
+- **DPoP proof nonce**：是 DPoP 证明的独立服务端挑战/重放机制，不得与 OIDC ID Token 的 `nonce` 混用
+- **ID Token 签名算法由应用 `token_signing_method` 选择**（封闭枚举 `RS256` / `SM2-SM3`，事实源 `internal/platform/jwks/id_token_algorithms.go`；RSA 密钥不低于 2048 位（默认 2048，常量 `jwtSigningKeySize`），见 `internal/bootstrap/wire_jwks_keys.go` 与 `internal/platform/jwks/manager.go`）。密钥轮换宽限期 ≥ 2 × max token TTL = 60 天（ADR-015）
 - MFA 优先 WebAuthn，TOTP 为兼容方式；恢复码只展示一次且只存哈希
 
 ### 2.3 传输与密码安全
@@ -70,7 +75,7 @@
 
 ### 2.5 数据和供应链
 
-- Provider/Webhook/LDAP 等需可逆读取的 Secret 使用 **AES-256-GCM envelope encryption**（数据密钥 per-Secret、主密钥由 KMS/Vault 托管）；OAuth Client Secret（`applications.client_secret`）使用 Argon2id 单向哈希，不纳入信封加密
+- Provider/Webhook/LDAP 等需可逆读取的 Secret 使用 **AES-256-GCM envelope encryption**（数据密钥 per-Secret、主密钥由 KMS/Vault 托管）；OAuth Client Secret 必须写入 `app_client_secrets.secret_hash`，`app_oauth_config.client_secret_hash` 仅作 legacy 兼容读取；Client Secret 使用 Argon2id 单向哈希，不纳入信封加密
 - 所有 SQL 参数化，动态列名/排序字段/SCIM 属性使用白名单
 - 依赖必须锁版本，执行 SAST/SCA 扫描；每次 release 使用 Syft 生成 SPDX JSON SBOM，随 release 归档并校验产物完整性（工具与门禁口径见《开发规范手册》9.9 与 AC-SEC-006）
 - 依赖扫描阈值：**高危漏洞（CVSS ≥ 7.0）必须在 72 小时内修复或提供受控例外**；严重（CVSS ≥ 9.0）必须 24 小时内响应
@@ -128,7 +133,7 @@
 | 监控可扩展 | OpenTelemetry + Prometheus，支持自定义指标注册；自定义指标须自带标签集约束（≤ 10 维） |
 | 前端可扩展 | API v1 限界上下文模块，懒加载路由；首屏请求字节与 ratchet 预算以 `scripts/check-bundle-budget.py` 门禁输出为准（统计口径与复现命令见 `docs/design/frontend/testing.md`「首屏字节预算」） |
 | 代码规范 | Go lint + errcheck + gosec 全门禁；函数圈复杂度 ≤ 15；包依赖 ≤ 4 层 |
-| 可观测性 | 每请求 trace_id 全链路贯通；业务错误码唯一来源 contracts/registries/errors.yaml，禁止硬编码 |
+| 可观测性 | 每请求 trace_id 全链路贯通；错误码与协议面注册事实统一以 `contracts/registries/*.yaml` 为唯一机器可读源（错误码声明为 `contracts/registries/errors.yaml`；复现：`python3 scripts/check-registry-sync.py --strict`）；Go 常量、手册与生成文档均为投影，禁止硬编码或另立事实源 |
 | DB-REQ-005 | 多数据库支持：主键统一 UUIDv7，由应用层生成，数据库不设库函数默认值；仓储 SQL 按方言隔离 |
 
 ---

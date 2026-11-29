@@ -2,7 +2,7 @@
 
 > 设计锚点：[DESIGN:auth/webauthn]
 
-> 目标态规范「WebAuthn/Passkey 与浏览器会话安全」；写作约束见 [docs/README.md](../../README.md)。
+> 设计规范「WebAuthn/Passkey 与浏览器会话安全」；写作约束见 [docs/README.md](../../README.md)。
 
 ---
 
@@ -54,7 +54,7 @@
 | 6 | ES256 签名 | `verify.go` |
 | 7 | origin 全等比对 | `verify.go` 的 `MatchOrigin` |
 | 8 | UV 策略开关（部署级） | `internal/app/auth/service.go` 的 `WebAuthnRequireUV` |
-| 9 | BE/BS 解析 | 缺口登记：`contracts/registries/security-readiness.yaml` S1 |
+| 9 | BE/BS 解析 | `internal/platform/webauthn/verify.go`；能力边界引用 `contracts/registries/security-readiness.yaml` S1，解析结果不得升级为硬件保证 |
 | 10 | allowCredentials 严格过滤 | `webauthn_authenticate.go`（挑战会话用户绑定 + 凭证属主校验） |
 | 11 | 认证 finish 成功后签发**会话** | `webauthn_authenticate.go`（同事务签发） |
 
@@ -67,9 +67,17 @@
 - begin 响应返回 `userVerification`（`required` / `preferred`），与 finish 的 UV 策略同源；不得只在 finish 侧校验。
 - 认证器可不上报计数器（received=0，规范允许）：收到 0 时不写回，避免仓储单调性谓词把 0/0 误判为回退；真正的回退（received>0 且 < stored）仍在写入前拒绝。
 
+### 应用绑定与认证强度边界
+
+- `application_id` **不是所有 WebAuthn 登录的普遍必填项**。普通控制台登录不传 `applicationId` 且不带 `responseType` 时，finish 解析组织的默认应用（`app-<orgSlug>`），再以该应用创建会话。
+- 协议登录带 `responseType` 时，`applicationId` 必须非空；显式传入的应用还必须属于该用户组织。不得把普通控制台登录也描述为必须提供 `application_id`，也不得让协议登录静默采用默认应用。
+- 应用、组织与用户必须在签发事务内重新读取并校验，随后按固定顺序执行 common login admission、paid-user entitlement 与统一 `evaluateLoginRisk`，再执行 pre-login actions 和会话签发。WebAuthn finish 必须把 `webauthn` 作为登录通道传入统一风险门；`deny`、`challenge`（无 step-up 路径）与评估器故障均拒绝签发。验收必须包含 `internal/app/auth/webauthn_test.go` 的风险门正反用例与 `risk_signals_test.go` 的信号注入用例（复现：`go test ./internal/app/auth -run 'WebAuthn|EvaluateLoginRisk'`）。
+- WebAuthn/Passkey 证明的是 RP 作用域内 challenge 上的私钥持有与用户验证，**不等同于 FIDO2 硬件因子**。BE/BS=1/1 表示同步式 passkey，BE/BS=0/0 表示设备绑定凭证；设备绑定也不必然证明安全密钥或硬件可信执行环境。注册侧允许 `none` attestation，不得从 AAGUID、BE/BS 或 attestation 日志推导出统一的硬件保证。
+- 成功会话的 `AuthenticationLevel=fido2` 是兼容标签，不是认证器硬件来源证明，不得据此把该会话标记为“硬件因子已核验”。若产品需要硬件/防钓鱼强度分级，必须另行定义可验证的 authenticator 证据、证明策略与审计字段。
+
 ### 凭证状态闭环
 
-`webauthn_credentials` 状态机：`active ↔ deactivated`，终态 → `revoked`（管理员吊销/泄露处置，无恢复边）。删除 = 置 `revoked` + 撤销该用户全部会话（级联触发点已联动）。
+`webauthn_credentials` 状态机：`active ↔ deactivated`，终态 → `revoked`（管理员吊销/泄露处置，无恢复边）。删除 = 置 `revoked` + 在同一事务撤销该用户全部会话。
 
 ## Challenge 生命周期
 
@@ -112,6 +120,14 @@
 ### Conditional UI
 
 前端 `navigator.credentials.get({mediation:'conditional'})` + `<input autocomplete="username webauthn">`；服务端 begin 匿名可达 + 限流。
+
+### 密码登录 MFA 与第二因子策略边界
+
+组织策略 `passkeyAsSecondFactor` 默认关闭，且仅在 `passkeyEnabled` / `webAuthnEnabled` 允许 WebAuthn 时生效。它控制**已认证会话的 step-up Passkey 分支**，不表示密码登录的 MFA challenge 可直接由 Passkey 完成。
+
+密码登录的 `mfa_required` 响应只返回用户已启用且已验证的存储 MFA 方法。不得仅因用户存在 active WebAuthn 凭证就追加虚拟 `passkey` 选项：`/auth/webauthn/authentication/{begin,finish}` 是独立的主登录 ceremony，不携带、不绑定、也不消费密码登录的 `login_challenges`，finish 会另行签发会话。任何登录第二因子选项都必须具备绑定当前 challenge 的原子验证与消费路径；仅放宽验证器类型闭集或允许独立 WebAuthn finish 都不满足该约束。
+
+Passkey 可作为无密码主登录凭证和受策略控制的 step-up 因子。“密码 + Passkey”登录完成链必须同时定义 WebAuthn challenge 与 `login_challenges` 的用户、组织、应用、有效期和一次性消费绑定，补齐前端 ceremony、审计及并发回归后才允许开放响应选项。
 
 ## Cookie 属性与 SameSite 矩阵
 
@@ -165,7 +181,7 @@ CSRF 双提交的放行路径只有四类（事实源：`internal/platform/middl
 | 会话绝对寿命 | `expires_at = 创建时间 + sessionTTL`（**30d**） | `internal/app/auth/login.go` 的 `sessionTTL` |
 | Cookie Max-Age | 30d（收敛为会话绝对寿命） | `internal/transport/http/api/v1/auth/cookie.go` 的 `sessionCookieTTL` |
 
-独立的 `absolute_timeout` 参数（如 12h/控制台 8h 分级）为**规划态**产品决策，运行期无该配置锚点（复现：`grep -rn 'absolute_timeout' internal/ contracts/registries/`）；已登记开放项注册表 OPEN-API-80。
+独立的 `absolute_timeout` 参数（如 12h/控制台 8h 分级）必须经产品裁决后写入组织策略、生命周期注册表与会话读取路径，并附会话强制失效回归；裁决前只以 OPEN-API-80 登记，不得伪造配置锚点或默认值（复现：`python3 -c "import yaml; print(next(i for i in yaml.safe_load(open('contracts/registries/open-items.yaml'))['items'] if i['id']=='OPEN-API-80'))"`）。
 
 ## 管理员强制下线 API
 
@@ -201,7 +217,7 @@ CSRF 双提交的放行路径只有四类（事实源：`internal/platform/middl
 | 管理员代注册 | `users.webauthn.credential.registered` | `internal/app/users/webauthn_admin.go` |
 | 认证期签名计数异常 | `webauthn.credential.clone_suspected` | 触发凭证吊销与强制下线，按 critical 安全事件告警（`webauthn_authenticate.go`、`step_up.go`） |
 
-`webauthn.credential.added` / `webauthn.credential.registration_failed` 为注册表已登记的**目标态**注册审计事件；运行期发射点以复现命令为准（`grep -rn 'webauthn.credential.added\|webauthn.credential.registration_failed' internal/`），登记与发射的对齐属契约登记事项。
+`webauthn.credential.added` / `webauthn.credential.registration_failed` 必须在注册成功/失败路径发射，并与 `contracts/registries/events.yaml` 登记一致；验收须同时检查审计记录、Outbox 与失败回滚语义（复现：`grep -rn 'webauthn.credential.added\|webauthn.credential.registration_failed' internal/ contracts/registries/events.yaml`，`go test ./internal/app/auth -run WebAuthn`）。
 
 失败与拒绝同样写 `records`；审计 actor 取会话主体，不取请求体自报身份。
 

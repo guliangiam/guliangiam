@@ -15,7 +15,11 @@
 | 状态 | 语义 |
 |------|------|
 | active | 正常 |
-| forbidden | 禁止登录（SCIM DELETE/停用语义） |
+| disabled | 管理侧停用 |
+| locked | 登录保护锁定 |
+| pending_verification | 待完成注册/身份验证 |
+
+`status` 的闭集为 `active/disabled/locked/pending_verification`（声明源：`contracts/registries/state-machines.yaml` 的 `users_status`）。`is_forbidden` 是独立布尔登录门禁，承载 SCIM DELETE/停用语义，不与 `status` 合并；`CanLogin` 同时检查该布尔值与软删除状态（`internal/domain/users/user.go`）。
 
 ## 用户属性（核心）
 
@@ -27,7 +31,7 @@
 | displayName | `user_profiles.display_name` | 显示名 |
 | organization_id | `users.organization_id` | 所属组织 |
 | user_type | `users.user_type` | normal / guest / service_account |
-| is_forbidden | `users.is_forbidden` | 状态 |
+| is_forbidden | `users.is_forbidden` | 独立禁止登录布尔值；不等同于 `status` 枚举 |
 | external_id | `users.external_id` | SCIM/IdP 外部标识 |
 
 ## 身份绑定
@@ -72,7 +76,7 @@ UsersPage（CrudListPage config 直套）共 16 列 + Actions 列：
 | 9 | registerType | `registerType` | 纯文本，空值显示 `-` |
 | 10 | userType | `userType` | Tag |
 | 11 | signupApplicationId | `signupApplicationId` | Link → ApplicationDetailPage（用 appNameMap 替换） |
-| 12 | status | `status` | Switch（active/inactive，乐观更新 + revision） |
+| 12 | status | `status` | Switch 只切换 active/disabled；locked/pending_verification 也显示为关闭，不提供独立切换动作；乐观更新携带 revision |
 | 13 | isAdmin | `isAdmin` | Switch + revision |
 | 14 | isVerified | `isVerified` | Green Tag |
 | 15 | isForbidden | `isForbidden` | Red Tag |

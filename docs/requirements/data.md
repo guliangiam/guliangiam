@@ -92,18 +92,19 @@ python3 scripts/check-schema-parity.py      # 声明与 DDL 结构等价
 > 分级口径遵循《网络安全等级保护 2.0 数据分类分级指南》（GB/T 43697-2024）。定义四个敏感级别：
 > - **公开（L1）**：对外可公开，泄露无影响
 > - **内部（L2）**：仅限内部使用，泄露造成轻微影响
-> - **敏感（L3）**：需严格控制访问，泄露造成较大影响；对应 GDPR 个人数据（Art 4.1）
-> - **机密（L4）**：最高级保护，泄露造成严重影响；对应 GDPR 特殊个人数据（Art 9）+ 密钥/凭证/审计链
+> - **敏感（L3）**：需严格控制访问，泄露造成较大影响；其中属于 GDPR 个人数据的内容适用 Art 4.1，但技术分级不等于法律类别
+> - **机密（L4）**：技术敏感度最高，泄露造成严重影响；涵盖密钥、凭证、审计链及其他高影响数据。L4 不整体等同 GDPR 特殊个人数据（Art 9），法律类别须按数据内容与处理目的另行判定
 
 | 分级 \ 表名 | 表清单 | 访问控制 | 存储加密 | 保留约束 |
 |------------|--------|---------|---------|---------|
 | **公开（L1）** | — | — | — | — |
 | **内部（L2）** | `organization_settings`, `organization_theme_settings`, `applications`（不含 client_secret）, `provider_configs`, `products`, `plans`, `pricings`, `roles`, `permissions`, `groups`, `resources`, `webhooks`（不含签名密钥）, `ip_rules`, `models`, `adapters`, `enforcers`, `enforcement_rules`, `keys`（元数据不含材料） | 租户内 RLS + Casbin；跨租户显式授权 | TLS 传输；列级无强制（PKI 元数据除外） | 常规生命周期 + 审计链（records） |
 | **敏感（L3）** | `users`（含 email/username/phone）, `user_profiles`（实名/头像）, `user_identities`, `user_role_bindings`, `user_group_memberships`, `sessions`, `access_tokens`, `refresh_tokens`, `authorization_codes`, `consents`, `user_mfa_methods`, `subscriptions`, `orders`（不含金额明细）, `tickets`, `ticket_messages`, `invitations` | 租户内 RLS + Casbin + ReBAC 对象级共享；跨租户访问强制审计 | TLS 1.3 + **AES-256-GCM 字段级加密**（email、phone、real_name）；密钥 KMS 托管 | 留存遵循 lifecycle.yaml；GDPR DSAR SLA 30 天 |
-| **机密（L4）** | `user_credentials`（密码哈希）, `user_password_history`, `provider_secrets`（Secret 密文 + 指纹）, `payments`, `transactions`（金额+支付渠道）, `secret_rotation_audit`, `records`（审计记录 + 哈希链）, `lockout_attempts`, `web3_nonces`, `face_id_sessions`, `login_challenges`, `device_auth_codes`, `keys`（含密钥材料引用）, `certs` | **Fail-Close**：默认拒绝，显式授权；访问强制全量审计 + 告警；密钥/凭证/审计链操作额外 requiring 双重审批（IGA 审批式提权） | TLS 1.3 + **字段级 AES-256-GCM 信封加密**；密码 Argon2id（用户口令：alexedwards DefaultParams，m=64MiB/t=1/p=NumCPU，`internal/infra/cred/argon2id.go`；Client Secret：m=64MiB/t=3/p=2，`internal/platform/crypto/client_secret.go`；仅存哈希）；Access Secret 仅哈希不落明文；审计链 WORM 归档 | 审计链 **WORM 归档 ≥ 1 年（商业合规 ≥ 3 年）**；密钥轮换 60 天宽限期；支付/交易流水不可变、追加写入 |
+| **机密（L4）** | `user_credentials`（密码哈希、Access Secret 哈希）, `user_password_history`, `provider_secrets`（Secret 密文 + 指纹）, `payments`, `transactions`（金额+支付渠道）, `secret_rotation_audit`, `records`（审计记录 + 哈希链）, `lockout_attempts`, `web3_nonces`, `face_id_sessions`, `login_challenges`, `device_auth_codes`, `keys`（含密钥材料引用）, `certs` | **Fail-Close**：默认拒绝，显式授权；访问强制全量审计 + 告警；密钥/凭证/审计链操作额外 requiring 双重审批（IGA 审批式提权） | TLS 1.3；需可逆的密钥材料与 Provider Secret 使用 AES-256-GCM 信封加密；用户密码与 Client Secret 使用 Argon2id **单向哈希**（用户口令：alexedwards DefaultParams，m=64MiB/t=1/p=NumCPU，`internal/infra/cred/argon2id.go`；Client Secret：m=64MiB/t=3/p=2，`internal/platform/crypto/client_secret.go`）；Access Secret 仅哈希不落明文；审计链 WORM 归档 | 审计链 **WORM 归档 ≥ 1 年（商业合规 ≥ 3 年）**；密钥轮换 60 天宽限期；支付/交易流水不可变、追加写入 |
 
 > **单元格说明**：
-> - 同一表内不同列可跨分级。`users` 表主体为 L3，但 `password_hash`、`access_secret_hash` 列按 L4 处理（字段级加密 + 独立访问路径）
+> - 同一表内不同列可跨分级。`users` 表主体为 L3；密码与 Access Secret 凭据不在该表，而在 1:1 的 `user_credentials` 表，按 L4 处理。字段清单以声明式 Schema 为准。
+> - L1–L4 是技术保密/敏感级别；GDPR Art 4.1 个人数据与 Art 9 特殊类别是法律分类，二者不得互相替代。L4 中的密钥、凭证或审计链不因处于 L4 就自动成为 Art 9 数据；Art 9 数据也不得因技术定级而减免相应法律保护
 > - L4 表的任意访问请求必须经过 Casbin + **ReBAC 双重评估**，且审计记录强制实时写入 `records`（不允许异步）
 > - L4 表禁止 `DELETE`（物理），仅允许软删除 + 字段匿名化（隐私擦除场景除外，按 lifecycle.yaml privacy_erasure 执行）
 > - 新增表/列的分级必须在声明式 Schema 中显式标注，未经分级默认 L3 处理

@@ -73,7 +73,7 @@ docker run -d --name guliangiam -p 8000:8000 guliangiam:latest
 
 `ConfigMap` 只存放非敏感配置，`Secret` 只存放敏感值；生产必填项与敏感标记以 [../generated/env-registry.md](../generated/env-registry.md) 为准。生产 Secret 由 External Secrets Operator 或 Secrets Store CSI 从 KMS/Secret Manager 同步，集群内不落明文 stringData；缺失任一生产必填项时 Pod 在配置校验阶段拒绝启动。
 
-> 进程内 TLS/mTLS（可选）：同时设置 `TLS_CERT_FILE`/`TLS_KEY_FILE` 时应用自行终止 TLS；再设置 `TLS_CLIENT_CA_FILE` 时启用可选客户端证书校验（`VerifyClientCertIfGiven`），用于 RFC 8705 mTLS 令牌绑定。仅设置 CA 而未设置证书/私钥（且未启用代理模式）会启动失败；集群由 Ingress 终止 TLS 时保持三者皆空。
+> 进程内 TLS/mTLS（可选）：同时设置 `TLS_CERT_FILE`/`TLS_KEY_FILE` 时应用自行终止 TLS；再设置 `TLS_CLIENT_CA_FILE` 时，TLS 配置使用 `tls.RequestClientCert` 请求客户端证书，未知证书不会在 TLS 握手层被拒绝，`tls_client_auth` 的证书链与注册绑定由应用层验证（RFC 8705 令牌绑定是另一层语义）。仅设置 CA 而未设置证书/私钥（且未启用代理模式）会启动失败；集群由 Ingress 终止 TLS 时保持三者皆空。代码边界见 `internal/bootstrap/server.go`。
 
 > 反向代理终止 TLS 且需要 mTLS（可选）：设置 `MTLS_PROXY_CLIENT_CERT_HEADER`（例如 `X-Forwarded-Client-Cert`），并把 Ingress/网关配置为「校验客户端证书 + 用校验后的证书链覆盖该头」。该模式默认关闭（空值=忽略所有转发证书头），且必须同时设置 `TRUSTED_PROXY_CIDRS` 为代理的真实出口 CIDR，否则启动失败。应用只读取直连 peer 命中该列表的请求；XFCC 取最后一个 `Cert` 元素，畸形或超限值一律拒绝。使用 `tls_client_auth` 时还需设置 `TLS_CLIENT_CA_FILE` 供应用层复验证书链（此场景无需 `TLS_CERT_FILE`/`TLS_KEY_FILE`）。
 
@@ -231,10 +231,12 @@ CI 分层：PR 阻断只执行 PostgreSQL 运行期门禁（`scripts/check-schem
 
 ## 4. TLS 与边界安全
 
-> 完整 TLS 配置见 security-ops.md §3。
+> 入口 TLS 配置见 [security-ops.md §3.4](security-ops.md#34-tls-配置)；进程内 HTTPS 与客户端证书边界见 §2.2 和 [security-model.md §2.3](../architecture/security-model.md#23-tls-终止边界与进程内协商基线)，二者不得混用。
 
 cert-manager 自动签发续期（ACME `letsencrypt-prod`，续期提前 15 天）。Ingress 注解加固：
 - `ssl-protocols: TLSv1.2 TLSv1.3`
 - `ssl-ciphers` 限定 ECDHE-ECDSA/RSA AES-GCM 套件
 - `ssl-prefer-server-ciphers: true`
 - HSTS：`max-age=31536000; includeSubDomains; preload`
+
+应用的 SecurityHeaders 只在直接 TLS 或可信代理 `X-Forwarded-Proto=https` 时下发 HSTS，不实现 HTTP→HTTPS 301；入口重定向、证书终止与进程内 HTTPS 是不同配置边界。

@@ -31,13 +31,13 @@ received → verifying → in_progress → fulfilled
 | verifying → in_progress | 身份核验通过且请求范围可执行 |
 | verifying → rejected | 身份无法核验、请求超出范围或命中法律豁免（必须记录理由） |
 | in_progress → fulfilled | 处置完成并产出证据包（导出/擦除记录/更正 diff）；erase 请求须待冷静期结束 |
-| in_progress → rejected | erase 请求在冷静期内由数据主体撤回（可恢复，必须记录理由） |
+| in_progress → rejected | erase 请求在冷静期内由数据主体撤回（必须记录理由） |
 
 终态 `fulfilled`/`rejected` 不可逆；超 SLA 未终结必须告警并计入合规指标。
 
 状态机实现（唯一声明）：`internal/domain/privacy/dsar.go` 的 `transitions` 表；`DsarRequest.TransitionTo` 强制终态不可逆、`rejected` 必须带理由、终态写 `closedAt`；`SLABudget` = 30 天，超期由 `IsOverdue` 判定。
 
-**擦除冷静期（AC-PRIV-002）**：erase 请求进入 in_progress 时登记 cooling_until = now + CoolingWindow（7 天）；冷静期内允许 in_progress → rejected 撤回（可恢复、写审计），冷静期结束前拒绝 in_progress → fulfilled（处置不可逆）。实现锚点：DsarRequest.InCooling / CoolingWindow，列 dsar_requests.cooling_until。
+**擦除冷静期（AC-PRIV-002）**：erase 请求进入 in_progress 时登记 cooling_until = now + CoolingWindow（7 天）；冷静期内允许 in_progress → rejected 撤回并写审计；`rejected` 是终态，原请求不可恢复，数据主体可重新提交新请求并重新计算 SLA 与冷静期。冷静期结束前拒绝 in_progress → fulfilled（处置不可逆）。实现锚点：DsarRequest.InCooling / CoolingWindow，列 dsar_requests.cooling_until。
 
 ## 4. 请求类型与处置
 

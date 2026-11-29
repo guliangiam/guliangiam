@@ -23,14 +23,11 @@
 | S3/OSS | `infra/storage/` | aws-sdk-go-v2 S3 兼容 | 预签名 URL + server-side encryption |
 | 邮件/短信 | `infra/messaging/` | Factory 模式 | Outbox 投递（不阻塞主链路） |
 
-## SSRF 出口管控（覆盖所有出站 HTTP）
+## SSRF 出口管控
 
-1. 禁内网 IP 段（RFC 1918 全部 + `127.0.0.0/8` + `::1` + `169.254.0.0/16`）
-2. 禁止跟随重定向；确需支持时**限 1 跳**且对目标重新执行全部校验
-3. DNS rebinding 防护：解析后**固定 IP 连接**
-4. URL scheme 白名单 `https`（开发环境允许 `http` 并在启动日志标注）
+当前统一边界以《[infrastructure/outbox.md](outbox.md)》的「SSRF 出口边界」为准：拒绝回环、私网、链路本地、云元数据、CGNAT、组播与保留地址；DNS 解析后按数值 IP 拨号；`http`/`https` 均可且不按环境切换 scheme；最多跟随 10 次重定向，每跳复核 scheme 并在连接时复核 IP；`SafeProxyHTTPClient` 仅在管理员显式启用时生效，不作为默认边界。适配器不得复制另一套 IP、scheme 或重定向参数。
 
-**覆盖范围**：Webhook、pgtUrl 回调、LDAP/Syncer 出站连接、SCIM 出站 Client、支付网关回调确认、邮件/短信/通知投递。
+该边界不是全仓自动覆盖：Webhook、pgtUrl 回调、LDAP/Syncer、SCIM Client、支付回调确认与通知投递等调用点仍须逐项按同一事实源核验。
 
 ## 凭据安全存储
 

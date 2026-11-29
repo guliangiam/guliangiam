@@ -2,7 +2,7 @@
 
 > 设计锚点：[DESIGN:auth/login]
 
-> 目标态规范「登录认证流程」；写作约束见 [docs/README.md](../../README.md)。
+> 设计规范「登录认证流程」；写作约束见 [docs/README.md](../../README.md)。
 
 ---
 
@@ -14,12 +14,72 @@
 前端 → Transport → App → Domain
 ```
 
-1. 前端 `POST /login`
+1. 前端 `POST /api/v1/auth/login`
 2. Transport 层调用 `Login()`
-3. App 层依次调用 `GetOrg()` → `GetUser()` → `VerifyPwd()`
-4. Domain 层凭据校验
-5. 凭据校验通过但需 MFA 时，返回 `mfa_required`（Challenge 创建逻辑见《design/auth/mfa.md》）
-6. MFA Challenge 通过后 → 创建会话（会话模型见《architecture/security-model.md》）
+3. App 层先解析组织/用户并执行凭据前的锁定与策略检查，再由 `resolveLoginContext` 解析应用、挑战与凭据，不能简化为 `GetOrg() → GetUser() → VerifyPwd()`
+4. Domain/平台层完成密码或一次性验证码校验
+5. 风险引擎 `allow` 继续，`challenge` 可返回 `mfa_required` 并创建/复用 MFA challenge（Challenge 创建逻辑见《design/auth/mfa.md》）；无 step-up 路径时拒绝
+6. MFA Challenge 通过后重新绑定请求并复核签发门禁，再执行 pre-login actions 与会话签发（会话模型见《architecture/security-model.md》）
+
+## 登录准入顺序
+
+密码/验证码首次提交、challenge 后续提交及各独立渠道必须遵循以下固定准入与签发顺序。实现锚点为 `internal/app/auth/login_util.go`、`login_flow.go`、`login_context.go`、`account_lockout.go` 及 `checkLoginAdmission`；渠道契约测试必须证明这些门在签发事务内按序完成，不能把解析或凭据校验成功解释为登录准入完成。
+
+### 密码/验证码首次提交（无 `challengeID`）
+
+1. 在系统租户作用域事务内按 slug 解析组织；拒绝服务账号使用本地密码登录。
+2. 按登录标识解析用户；用户不存在与密码错误统一返回 401 `invalid username or password`，不暴露账号存在性。
+3. 检查账户锁定；锁定账户也返回同一个 401 错误，剩余锁定时间只进入服务端日志/审计。
+4. 检查用户状态与 `IsForbidden`；再检查组织 `DisableSignin`。
+5. 解析应用并检查应用 `DisableSignin`；按应用策略执行 Captcha；随后检查应用 `Tags` 与用户 `Tag`。
+6. `resolveLoginContext` 重新解析并绑定组织、应用、用户，校验密码或绑定用户联系方式的邮箱/手机一次性验证码。
+7. 在凭据验证后的同一事务内再次调用 `checkLoginAdmission`，防止前置检查与签发之间状态漂移。
+8. 重置登录失败计数；检查 paid-user 订阅权益；验证 RADIUS/MFA 状态与会话并发触发的 MFA 要求。
+9. 风险引擎 `deny` 拒绝，`challenge` 对密码渠道创建/复用 MFA challenge，`allow` 继续；评估器未注入时跳过，评估器故障 fail-closed。
+10. pre-login actions → 创建会话、撤销旧会话与会话策略收口 → 协议产物。凭据失败计数和审计在主登录事务回滚后由独立事务落库。
+
+带 `challengeID` 的后续提交不重复第 1–5 组的密码前检查，而是从 challenge 读取并重新绑定组织、应用、用户，校验 challenge 有效期/状态及调用方绑定，再执行第 7–10 组。
+
+### 通用准入函数的固定顺序
+
+`checkLoginAdmission` 必须按以下固定顺序执行：
+
+```
+accountLockoutStatus → 用户状态/封禁 → organization.DisableSignin
+→ application.DisableSignin（存在应用时）→ application.Tags/user.Tag（存在应用时）
+```
+
+paid-user 权益不在此函数内：仅 `user.UserType == "paid-user"` 触发检查，订阅必须为 `active` 或 `past_due` 且 `IsEntitled(now)` 为真，否则返回 403 `paid user has no active subscription`。其他用户类型直接通过。
+
+### 锁定策略
+
+| 维度 | 强制契约 |
+|------|----------|
+| 默认阈值 | 连续 **5 次**失败触发锁定；组织的 `Security.LockoutPolicy.maxAttempts` 正值可覆盖 |
+| 观察窗口 | **15 分钟**；窗口内累积失败，窗口过期后下一次失败从 1 重新开始 |
+| 首次锁定 | 默认 **30 分钟**；组织的 `lockoutDurationMinutes` 正值可覆盖 |
+| 再次锁定 | 锁定结束或观察窗过期后，失败计数从 1 重新开始，但保留 `LockoutLevel`；再次达到阈值时依次 **6 小时 → 24 小时**，第 3 级及以后保持 24 小时 |
+| 锁定结束后 | 下一次失败开启新的观察窗口并从 1 开始，不继续叠加旧计数；后退级别不重置，成功登录才删除整行并重置级别 |
+| 并发计数 | `LockoutAttempts.RecordFailure` 单条 SQL 原子完成资格检查、递增与锁定升级 |
+
+### 各渠道门禁契约
+
+所有独立渠道必须在会话/令牌签发边界统一复用“锁定 → 用户状态 → 组织禁用 → 应用禁用/tag → paid-user 权益 → 风险 → pre-login actions”，并保留各协议合法的前置检查、专用校验与错误形态。`pre-login actions` 与风险引擎是独立门，不得相互替代。
+
+| 渠道 | 通用准入与 paid-user 权益 | 风险契约 | 必须保留的渠道门禁 |
+|------|---------------------------|----------|--------------------|
+| 密码 / 邮箱或手机验证码 | 凭据前检查 + 签发事务复核；paid-user 必须校验 | 必须调用 `evaluateLoginRisk` 并传实际登录通道；`challenge` 可转 MFA | 服务账号禁用密码；应用 Captcha/tag 在密码验证前 |
+| RADIUS MFA 续登 | 签发事务复核；paid-user 必须校验 | 沿用 `Login` 风险门 | RADIUS 方法快照、MFA 状态、attempt 预留与 revision |
+| WebAuthn/Passkey | finish 事务复核；paid-user 必须校验 | finish 必须调用 `evaluateLoginRisk`（通道 `webauthn`），`deny`/`challenge` 拒绝 | begin/finish 前置检查；`fido2` 是会话兼容标签，不等于只接受硬件认证器 |
+| Face ID | complete 事务复核；paid-user 必须校验 | 调用 FaceID 风险门；`challenge` 按拒绝 | 实名、底图与统一 challenge/session/score 契约，见 `faceid.md` |
+| QR exchange | exchange 事务复核；paid-user 必须校验 | exchange 与匿名扫码端会话签发均调用 `evaluateLoginRisk`（通道 `qrcode`），`challenge` 按拒绝 | 匿名扫码端已评估不得替代 exchange 评估；pre-login actions 必须保留 |
+| 社交 / SAML 联邦 | 签发事务复核；paid-user 必须校验 | 必须以实际通道调用 `evaluateLoginRisk`；`challenge` 按拒绝 | 用户状态与自动注册分支的 `DisableSignup`/`DisableSignin`；协议校验不得被通用门替代 |
+| Kerberos | 签发事务复核；paid-user 必须校验 | 必须以 `kerberos` 通道调用 `evaluateLoginRisk`；`challenge` 按拒绝 | 组织 `DisableSignin`、用户状态与应用 TTL |
+| CAS | 签发事务复核；paid-user 必须校验 | 调用统一风险门；`challenge` 按拒绝 | 本地密码与协议票据校验；代理链边界见 SAML/CAS 文档 |
+| LDAP | 签发事务复核；paid-user 必须校验 | 必须以 `ldap` 通道调用 `evaluateLoginRisk`；`challenge` 按拒绝 | 组织/应用 `DisableSignin`、Captcha、用户状态与应用 tag |
+| Device Flow token 交换 | 签发事务复核 paid-user 权益 | 调用统一风险门；`challenge` 按拒绝 | 浏览器授权后的 pre-login/pre-token actions 与设备授权状态机 |
+
+风险结果 `deny`、无 step-up 路径的 `challenge` 以及评估器故障均拒绝签发；未注入评估器时的兼容跳过分支不得作为生产装配依据。验收锚点为 `internal/app/auth/login_flow.go`、`login_test.go`、`risk_signals_test.go` 及各渠道契约测试，复现命令为 `go test ./internal/app/auth -run 'Login|EvaluateLoginRisk|WebAuthn|QRCode|SAML|LDAP|CAS|Kerberos'`。
 
 ## 涉及的登录路径
 
@@ -28,14 +88,16 @@
 | 用户名密码 | 本文件 §调用链 |
 | QR Code 扫码 | 《design/auth/qrcode.md》 |
 | WebAuthn/Passkey | 《design/auth/webauthn.md》 |
-| OAuth2 授权码 | 《design/auth/oauth2.md》 + 《design/protocol/oauth2.md》§14.6 |
+| OAuth2 授权码 | 《design/protocol/oauth2.md》§14.6 |
 | SAML | 《design/auth/saml.md》 |
 | Face ID | 《design/auth/faceid.md》 |
 | 国家网络身份认证 | 《design/auth/network-identity.md》 |
 
 ## 国家网络身份认证
 
-登录页的 NCI 方法、提供商配置卡片与实名入口由《[network-identity.md](network-identity.md)》定义；本文件不复制领域端口、表结构与数字信封细节。NCI 方法与密码登录并列展示，网关不可用时停留在本方法并展示 `unavailable`，不自动切换到密码。
+> **批准前置约束**：登录页 NCI 方法、提供商配置卡片与实名入口的外部准入、端口/适配器、Schema/迁移、注册表和前端实现均须等待外部依赖与同批批准；未批准前，登录页不得声称存在 NCI 入口，也不得创建 Go 端口、Schema 声明、迁移或测试骨架。批准前只允许本设计文档与契约讨论。
+
+交互契约见《[network-identity.md](network-identity.md)》：NCI 方法与密码登录并列展示，网关不可用时停留在本方法并展示 `unavailable`，不自动切换到密码。本文不复制领域端口、表结构与数字信封细节。
 
 ## 会话 Cookie 属性
 
@@ -72,7 +134,7 @@ CSRF Cookie：安全模式下 `__Host-csrf`，HTTP 开发模式下 `csrf_token`�
 
 ## 控制台实时事件流（SSE）
 
-> **规划态章节**：控制台会话/审计事件流为目标态能力，运行期事件流端点以路由声明为准（复现：`grep -rn 'text/event-stream' internal/transport/`，仅 AI 网关流式响应命中）；本节协议选型决策先行固化。
+> **协议契约**：控制台会话/审计事件流采用 SSE；实现必须提供 `text/event-stream` 路由并纳入 `route.Definition` 声明，以 `grep -rn 'text/event-stream' internal/transport/` 与路由契约测试验证。AI 网关流式响应命中不能替代本端点存在的证据。
 
 协议选型：**Server-Sent Events (SSE)**，不采用 WebSocket。IAM 实时需求以单向推送为主（会话事件、审计通知、风险告警），SSE 复用 HTTP 认证与 CORS 且客户端自带断线重连；仅当出现真实双向需求（如交互式权限决策）时再按需引入 WebSocket。
 
@@ -150,7 +212,7 @@ CSRF Cookie：安全模式下 `__Host-csrf`，HTTP 开发模式下 `csrf_token`�
 │ │ │  │ [密码] [验证码] [WebAuthn] [扫码] [Face ID] [LDAP]  │ │ │ │
 │ │ │  └───────────────────────────────────────────────────┘ │ │ │
 │ │ │  ┌───────────────────────────────────────────────────┐ │ │ │
-│ │ │  │ MethodPanel（方法面板切换；XState 为目标态）           │ │ │ │
+│ │ │  │ MethodPanel（方法面板切换；XState 状态机契约）         │ │ │ │
 │ │ │  │  password          → LoginSigninForm                │ │ │ │
 │ │ │  │  verificationCode  → 邮箱/手机验证码表单              │ │ │ │
 │ │ │  │  webauthn          → Web3LoginPanel                  │ │ │ │
@@ -217,17 +279,17 @@ useBrowserCapabilities()            ─────▶  { supportsWebAuthn,
 
 **禁止项**：前端 Tab 渲染层**不得**根据客户端 OS / UA 做额外禁用判定。所有禁用条件必须上收为 `getSigninMethodTabs` 返回的 `disabled: boolean` —— 这与"注册表驱动一切可枚举事实"（系统不变量 §2）一致。
 
-### XState 登录方法切换状态机（目标态）
+### XState 登录方法切换状态机
 
-> **规划态章节**：XState 为目标态技术选型（《frontend/README.md》技术栈表），运行期依赖以 `web/package.json` 为准（复现：`grep -n 'xstate' web/package.json`）；方法切换由 `LoginSigninItems.tsx` 的 `loginMethod` 分支渲染承载。
+> **状态机契约**：登录、MFA 与 OAuth 授权的异步流程采用 XState；实现与依赖声明必须以 `web/package.json`、`web/src/pages/auth/` 和对应测试为准。下列方法切换状态机是强制行为契约，验收不得以字符串分支渲染替代状态转换、guard 与表单值隔离断言。
 
 前端技术栈选择 **XState** 管理登录/MFA/OAuth 授权等异步流程状态机。登录方法切换使用轻量状态机，核心职责是：在不重新装载整个 `LoginShellLayout` 的情况下平滑切换方法面板，保证 Tab 激活状态与表单值独立。
 
 ```typescript
-// 目标态：登录方法切换状态机（XState）
+// 登录方法切换状态机（XState）
 import { createMachine, assign } from "xstate";
 
-// 与现行 LoginMethodKey 闭集对齐（web/src/shared/lib/auth-signin-items.ts）：
+// 与 LoginMethodKey 闭集对齐（web/src/shared/lib/auth-signin-items.ts）：
 // verificationCode 为邮箱/手机验证码的父键，两个子键独立可切换。
 export type LoginMethod =
   | "password"
@@ -291,12 +353,13 @@ const methodMachine = createMachine({
 });
 ```
 
-**为什么轻量状态机**：`LoginSigninItems.tsx` 以 `loginMethod` 字符串分支渲染各方法面板，状态分散为多个 `useState`。XState 切换后：
-1. Tab 点击 → `send({ type: "SWITCH" })` 一次 action，Tab 激活与方法面板切换原子化
-2. `availableMethods` 初始值由 `useLoginPageController` 从 `getSigninMethodTabs` 计算好传入，Tab disabled 与状态机 guard 语义一致
-3. 未来扩展新方法（如 Magic Link / Apple / Google One Tap 独立 Tab）只需加一个 state，不改 switch 分支
+**轻量状态机验收规则**：
+1. Tab 点击 → `send({ type: "SWITCH" })` 一次 action，Tab 激活与方法面板切换必须原子化
+2. `availableMethods` 初始值由 `useLoginPageController` 从 `getSigninMethodTabs` 计算好传入，Tab disabled 与状态机 guard 语义必须一致
+3. 扩展新方法（如 Magic Link / Apple / Google One Tap 独立 Tab）必须同时加入 `LoginMethod` 闭集、状态机与配置驱动渲染，不得保留不可达分支
+4. 验收锚点为 `web/src/pages/auth/LoginSigninItems.tsx`、`web/src/features/auth/login-flow.test.tsx`、`web/src/shared/hooks/useLoginTransitionFlow.test.tsx` 与 `web/src/shared/lib/auth-login-transitions.test.ts`；复现：`pnpm --dir web test --run Login`。
 
-**渐进替换策略**：auth 组件清单以 `web/src/pages/auth/` 目录为准（复现：`find web/src/pages/auth -name '*.tsx' ! -name '*.test.tsx'`），XState 引入后先做 **Tab 切换层** 的轻量状态化，再逐步下沉到 MFA / OAuth 授权码流程（这些流程有真正的异步状态需要状态机管理）。
+**迁移约束**：auth 组件清单以 `web/src/pages/auth/` 目录为准（复现：`find web/src/pages/auth -name '*.tsx' ! -name '*.test.tsx'`）；状态机改造必须先覆盖 Tab 切换层，再按相同事件、guard、失败与重试契约下沉到 MFA / OAuth 授权码流程，不得以迁移过程放松任一道门禁。
 
 ### 浏览器能力检测 Hook
 
@@ -318,7 +381,7 @@ type BrowserCapabilities = {
 | `supportsPlatformAuth` | mount 后 Promise 异步回填 | 平台认证器可用性提示 |
 | `hasMediaDevices` | mount 时同步检测 | Face ID Tab 禁用判定 |
 
-Conditional UI（`mediation:'conditional'`）检测为目标态增强，接口字段以 Hook 事实源为准（复现：`grep -n 'BrowserCapabilities' web/src/shared/hooks/useBrowserCapabilities.ts`）。
+Conditional UI（`mediation:'conditional'`）属于能力增强；启用时必须扩展 `BrowserCapabilities` 并以 Hook 契约测试验证，接口字段以 Hook 事实源为准（复现：`grep -n 'BrowserCapabilities' web/src/shared/hooks/useBrowserCapabilities.ts`）。
 
 检测失败的处置：**不降级功能**（fail-close，《security-model》§2.8），只禁用对应 Tab 并在 Tab 上悬浮 tooltip 说明原因（i18n 键 `auth:signin.tab.disabledReason.*`）。
 
@@ -350,8 +413,14 @@ Captcha 是全局组件，嵌入在 password / verificationCode / ldap 三种方
 | Turnstile | Suspense + Cloudflare script | token 校验 |
 | GeeTest | Suspense + GeeTest SDK | token 校验 |
 
-Captcha 必需性由 `application.signin_items` 的 "Captcha" 项可见性控制（`getSigninItems` → `isSigninItemShown`）。
+Captcha 的“应用策略”与“组织能力”是两个独立事实源，实际挑战必须同时满足两者：
 
+| 配置层 | 权威字段 | 语义 |
+|--------|----------|------|
+| 应用策略 | 登录 `application.signin_items`、注册 `application.signup_items` 的 `Captcha` 项 | 有覆盖项时，`visible=false` 或 `rule="None"` 表示该应用明确关闭；无覆盖项时默认可见 |
+| 组织能力 | `captcha_providers` 中启用行与 `captcha-status.required` | 没有可用 Provider 时不渲染、不强制，不因缺少组件而阻断登录或注册 |
+
+前端只在实际挑战同时满足“应用策略可见”和“组织能力可用”时渲染组件并携带 `captchaToken` / `captchaId`；后端密码登录、LDAP 登录和注册先解析应用，再按上述应用策略决定是否调用组织级 `EnforceCaptcha`。因此“组织有 Provider、应用隐藏 Captcha”和“应用显示 Captcha、组织无 Provider”均不得阻断提交。找回密码请求没有应用标识，继续使用组织级门禁，不套用应用策略。
 
 ### 发码前的人机校验（fail-close）
 
@@ -362,12 +431,15 @@ Captcha 必需性由 `application.signin_items` 的 "Captcha" 项可见性控制
 | 服务端裁决 | `POST /api/v1/auth/verification-code/send` 无条件走 `EnforceCaptchaForCodeDelivery`（`internal/app/auth/captcha_enforce.go`），与组织的 `captcha-status.required` 无关；登录/注册提交仍走可选的 `EnforceCaptcha`（fail-open） |
 | 出题来源 | 组织未配置任何 Provider 时回退内置 `default` provider（`internal/bootstrap/runtime_captcha.go` 始终注册），保证任何组织都能出题、用户都能作答，不形成死锁 |
 | 客户端呈现 | 发码题以**弹框**出现在点击「发送验证码」之后，不再内联占位：`useCaptchaSendGate(organization, { enabled, force: true })` + `CaptchaChallengeModal`。点击只出题（`requestSend` 挂起投递回调），确认答案后 `confirm` 才把请求提交给服务商；取消则一次投递都不发生，不消耗发送次数与配额 |
-| 客户端覆盖入口 | 登录页验证码方式（`useLoginPageFormFlows` 的 `codeSendGate` → `useVerificationCodeFlow` → `VerificationCodeSigninItem`）、注册页（`useSignupPageController`）、MFA 绑定（`useMfaSetupPageController`）、MFA 二次验证（`MfaVerifyCard`）、找回密码（`ForgotPasswordPage`）、账户联系方式绑定（`AccountContactBindingSection`）、联系方式重置弹框（`ResetContactModal`）全部走同一发码门；未接入门的入口视为缺陷 |
+| 客户端覆盖入口 | 登录页验证码方式（`useLoginPageFormFlows` 的 `codeSendGate` → `useVerificationCodeFlow` → `VerificationCodeSigninItem`）、注册页（`useSignupPageController`）、MFA 绑定（`useMfaSetupPageController`）、MFA 二次验证（`MfaVerifyCard`）、找回密码（`ForgotPasswordPage`）、账户联系方式绑定（`AccountContactBindingSection`）、联系方式重置弹框（`ResetContactModal`）全部走同一发码门；任何入口未通过该门均为缺陷 |
 | 与登录题的边界 | 登录/注册**提交**时的 `Captcha` 登录项（含第三方 widget）仍按应用配置内联渲染，它守的是认证而非服务商配额，不改为弹框；应用把该项配成不可见 / `rule="None"` 只关闭这道提交题，不得关闭发码题 |
 | 最小发送间隔 | 服务端 `enforceResendInterval`（`internal/app/verifications/send_verify.go:101`）对同一接收方同一类型强制 ≥60 秒（`minSendIntervalSeconds`），未到期即返回 429 + `Retry-After` 且不联系服务商；该判定排在图形码裁决（`:91`）之后，答错不消耗窗口。客户端按钮由门内倒计时锁定（默认 60 秒，收到 429 时按 `Retry-After` 回写），前端不再叠第二套计时 |
 | token 生命周期 | 图形码 token 单次有效：投递成功后门内 `startCooldown` 并作废旧题；请求已发出但被服务商/服务端拒绝时清空答案并重新出题、保留弹框，用户无需重开 |
 | 面归属 | 发码与验码两个 POST 属**认证面**（`verifications.RegisterAuthChiRoutes`），只读的 `GET /api/v1/auth/captcha*` 属管理面；认证面不挂载 428 幂等门（规范 4.9.1），挂错面会让匿名/登录态发码直接收到「请求缺少版本前提」 |
 | 管理端复验 | 联系方式落库后的二次验证入口 `POST /api/v1/users/{id}/contact-verification/send` 复用同一个 `verifications.Service`，因而同样被发码门与最小间隔拦下；答案由 `ContactVerificationSendRequest` 的 `captchaId`/`captchaToken` 经 `ContactVerificationGateway.Send` → `bootstrap.contactVerificationAdapter` → `SendVerificationCommand` 逐层透传，前端把该入口放在同一个弹框门之后 |
+
+专用 `captcha_providers` 行不属于统一 `application_provider_bindings`：应用 ProviderItems 编辑器不得再将其列为新增候选，也不得把其 ID 写入统一 Provider 外键。历史 `providerItems` 行保持原样，可随应用配置继续保存；不删除、不静默迁移。登录与注册前端不得再读取历史 `providerItems.rule` 的 `Always` / `Dynamic` / `Internet-Only` 作为 Captcha 裁决依据。
+
 
 ## 二次验证（step-up）与信任设备
 

@@ -10,27 +10,35 @@
 
 | Cookie | 属性 | 值 |
 |--------|------|-----|
-| `session` | HttpOnly | ✓ |
-| | Secure | 跟随 `COOKIE_SECURE`；未设置时 production 默认 true、其他环境默认 false |
-| | SameSite | 安全模式 **Strict**；HTTP 开发模式 **Lax** |
+| `__Host-session` | HttpOnly | ✓ |
+| | Secure | `COOKIE_SECURE=true`；未设置时 production 默认 true、其他环境默认 false |
+| | SameSite | **Strict** |
 | | Path | `/` |
 | | Max-Age | 30d（与会话 absolute_timeout 是两个独立维度） |
-| | 名称 | 安全模式下 `__Host-session`（Path=/、无 Domain、Secure 三条件同时满足） |
+| | 名称 / Domain | `__Host-session`（Path=/、无 Domain、Secure 三条件同时满足） |
+| `session_id` | HttpOnly | ✓ |
+| | Secure | `COOKIE_SECURE=false` 的 HTTP / 本地开发模式 |
+| | SameSite | **Lax** |
+| | Path | `/` |
+| | Max-Age | 30d（与会话 absolute_timeout 是两个独立维度） |
+| | 名称 / Domain | `session_id`；不使用 `__Host-` 前缀 |
 | `csrf_token` | HttpOnly=false（JS 可读） | ✓ |
 | | Secure | 与会话 Cookie 使用同一 `COOKIE_SECURE` 开关 |
 | | SameSite | Lax |
 | | 名称 | 安全模式 `__Host-csrf`；HTTP 开发模式 `csrf_token`；256-bit 随机双提交值，不使用会话 HMAC |
 
-## SameSite 矩阵（回调形态 × 属性）
+## SameSite 矩阵（回调形态 × Cookie 模式）
 
-| 场景 | 请求形态 | SameSite=Lax 下会话随行？ | 处置 |
-|------|---------|--------------------------|------|
-| OIDC 授权码回调 | 跨站顶级 GET redirect | **是**（Lax 允许顶级 GET） | 维持 Lax |
-| SAML ACS / CAS serviceValidate | 跨站顶级 POST | **否**（Lax 屏蔽） | 二选一：(a) IdP 发起跳转经本域 302 中转（top-level GET）；(b) 回调端点凭 state/RelayState 绑定的请求上下文重建会话（Cookie 无随行时拒绝静默降级） |
-| Front-Channel Logout iframe | 跨站 iframe 内 | 否 | logout 端点凭 URL 携带的 iss+sid 签名参数撤销，不依赖 Cookie 随行 |
-| SPA 同站 XHR | 同站 | 是 | 维持 |
+会话 Cookie 的模式必须与 `internal/transport/http/api/v1/auth/cookie.go` 一致：HTTPS / `COOKIE_SECURE=true` 使用 `__Host-session` + `SameSite=Strict`；HTTP / 本地开发使用 `session_id` + `SameSite=Lax`。
 
-**禁止**为协议端点全局改 SameSite=None——CSRF 面扩大，须 Secure+白名单，仅当 (a)(b) 均不可行且经评审。
+| 场景 | 请求形态 | HTTP：Lax 下会话随行？ | HTTPS：Strict 下会话随行？ | 处置 |
+|------|---------|-----------------------|---------------------------|------|
+| OIDC 授权码回调 | 跨站顶级 GET redirect | **是**（Lax 允许顶级 GET） | **否**（Strict 不允许跨站请求） | 回调不得假定已有 Cookie 必然随行；安全模式按协议重走认证所需步骤，Cookie 缺失时不伪造已认证会话 |
+| SAML ACS / CAS serviceValidate | 跨站顶级 POST | **否** | **否** | HTTP Lax 可二选一：(a) IdP 发起跳转经本域 302 中转（top-level GET）；(b) 回调端点凭 state/RelayState 绑定的请求上下文重建会话。HTTPS Strict 下跨站顶级 GET 也不随行，须采用 (b)（同站 IdP 除外）；Cookie 无随行时拒绝静默降级 |
+| Front-Channel Logout iframe | 跨站 iframe 内 | 否 | 否 | logout 端点凭 URL 携带的 iss+sid 签名参数撤销，不依赖 Cookie 随行 |
+| SPA 同站 XHR | 同站 | 是 | 是 | 两种模式均按既定 CSRF 双提交规则处理 mutating 请求 |
+
+“同站”按 registrable domain 判定，不等于同 origin；Strict 允许同站请求，但不会放宽跨站限制。**禁止**为协议端点全局改 SameSite=None——CSRF 面扩大，须 Secure+白名单，仅当 (a)(b) 均不可行且经评审。
 
 ## CSRF 双提交与豁免边界
 
@@ -76,14 +84,29 @@ DPoP（RFC 9449）允许公开客户端在 OAuth 流程中以 DPoP 证明替代�
 
 ### Skip Link（键盘导航起点）
 
-所有页面必须提供 Skip Link——键盘 Tab 的第一个焦点，点击后跳到主内容区：
+所有页面必须提供 Skip Link——键盘 Tab 的第一个焦点，点击后跳到主内容区。`AppShell` 页面复用 `href="#main-content"`、`<main id="main-content" tabIndex={-1}>` 的语义结构；不装配 AppShell 的独立页面提供等价的可见主内容目标与键盘入口。Skip Link 默认隐藏、获焦时显示，并通过键盘与屏幕阅读器测试验收。
 
 ```tsx
-// src/app/layout/AppShell.tsx
-<SkipLink href="#main-content">跳转到主内容</SkipLink>
+// AppShell 中的语义示例
+<a href="#main-content">跳转到主内容</a>
+<main id="main-content" tabIndex={-1}>...</main>
 ```
 
-Skip Link 默认隐藏，获焦时显示；主内容区必须有 `id="main-content"` + `tabIndex={-1}`。
+### 路由焦点与图标按钮名称
+
+| 能力 | 验收要求 |
+|------|----------|
+| 主标题聚焦 | 路由切换后将焦点移至该页主标题（`<h1 id="page-title" tabindex="-1">`）；标题不存在或迟加载时不得静默丢失焦点 |
+| 图标按钮可访问名称 | 所有仅图标按钮必须具有可见文本或本地化 `aria-label`；Tooltip 不替代可访问名称；纯装饰图标使用 `aria-hidden="true"` |
+
+主标题聚焦的代码形态：
+
+```tsx
+// 路由级焦点管理目标
+<h1 id="page-title" tabIndex={-1}>{pageTitle}</h1>
+// 路由切换且标题就绪后执行
+document.getElementById("page-title")?.focus();
+```
 
 ### ARIA Live Region
 
