@@ -4,6 +4,9 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/base64"
+	"encoding/json"
+	"math"
+	"strconv"
 	"strings"
 	"time"
 
@@ -11,9 +14,11 @@ import (
 	applicationdomain "github.com/guliangiam/guliangiam/internal/domain/applications"
 	"github.com/guliangiam/guliangiam/internal/domain/faceidproviders"
 	faceiddomain "github.com/guliangiam/guliangiam/internal/domain/faceidsessions"
+	orgdomain "github.com/guliangiam/guliangiam/internal/domain/organizations"
 	sessiondomain "github.com/guliangiam/guliangiam/internal/domain/sessions"
 	userdomain "github.com/guliangiam/guliangiam/internal/domain/users"
 	apperrors "github.com/guliangiam/guliangiam/internal/platform/errors"
+	"github.com/guliangiam/guliangiam/internal/platform/tenantctx"
 )
 
 const (
@@ -75,18 +80,26 @@ type CompleteFaceIDLoginCommand struct {
 
 var faceIdVerifyLivenessFunc faceIdVerifyLivenessFuncType = defaultVerifyLiveness
 
-type faceIdVerifyLivenessFuncType func(ctx context.Context, providerType, accessKeyID, accessKeySecret, endpoint string, imageData string, deviceInfo string) (isLive bool, score float64, sessionID string, err error)
+type faceIdVerifyLivenessFuncType func(
+	ctx context.Context,
+	providerType, accessKeyID, accessKeySecret, endpoint string,
+	sessionID, challenge, imageData, deviceInfo string,
+) (isLive bool, score float64, scoreScale, providerSessionID string, challengeBound bool, err error)
 
-func defaultVerifyLiveness(_ context.Context, _, _, _, _, _, _ string) (bool, float64, string, error) {
-	return false, 0, "", apperrors.NewUnimplemented("face ID liveness verification not configured: faceIdVerifyLivenessFunc not wired")
+func defaultVerifyLiveness(_ context.Context, _, _, _, _, _, _, _, _ string) (bool, float64, string, string, bool, error) {
+	return false, 0, "", "", false, apperrors.NewUnimplemented("face ID liveness verification not configured: faceIdVerifyLivenessFunc not wired")
 }
 
 var faceIdCompareFaceFunc faceIdCompareFaceFuncType = defaultCompareFace
 
-type faceIdCompareFaceFuncType func(ctx context.Context, providerType, accessKeyID, accessKeySecret, endpoint string, imageData string, storedTemplate string) (isMatch bool, confidence float64, err error)
+type faceIdCompareFaceFuncType func(
+	ctx context.Context,
+	providerType, accessKeyID, accessKeySecret, endpoint string,
+	sessionID, challenge, imageData, storedTemplate string,
+) (isMatch bool, confidence float64, scoreScale string, challengeBound bool, err error)
 
-func defaultCompareFace(_ context.Context, _, _, _, _, _, _ string) (bool, float64, error) {
-	return false, 0, apperrors.NewUnimplemented("face ID comparison not configured: faceIdCompareFaceFunc not wired")
+func defaultCompareFace(_ context.Context, _, _, _, _, _, _, _, _ string) (bool, float64, string, bool, error) {
+	return false, 0, "", false, apperrors.NewUnimplemented("face ID comparison not configured: faceIdCompareFaceFunc not wired")
 }
 
 // SetFaceIdAdapters wires the Face ID adapter functions.
@@ -97,6 +110,94 @@ func SetFaceIdAdapters(verifyLivenessFn faceIdVerifyLivenessFuncType, compareFac
 	if compareFaceFn != nil {
 		faceIdCompareFaceFunc = compareFaceFn
 	}
+}
+
+// Provider score scales declared by the Face ID SPI (faceid.md §1.1 强制契约).
+// The App normalizes raw provider scores and configured thresholds onto the
+// 0-1 dimension before adjudication; 0-1 and 0-100 values are never compared
+// directly.
+const (
+	faceIDScoreScale0To1   = "0-1"
+	faceIDScoreScale0To100 = "0-100"
+
+	faceIDLivenessThresholdKey = "liveness_threshold"
+	faceIDMatchThresholdKey    = "match_threshold"
+)
+
+// normalizeFaceIDScore maps a raw score onto the 0-1 dimension for the declared
+// scale. Unknown scales, NaN/Inf and out-of-range values are provider faults:
+// they fail closed without consuming a business attempt.
+func normalizeFaceIDScore(score float64, scoreScale string) (float64, error) {
+	var normalized float64
+	switch scoreScale {
+	case faceIDScoreScale0To1:
+		normalized = score
+	case faceIDScoreScale0To100:
+		normalized = score / 100
+	default:
+		return 0, apperrors.NewUnimplemented("face id provider score scale is unusable")
+	}
+	if math.IsNaN(normalized) || math.IsInf(normalized, 0) || normalized < 0 || normalized > 1 {
+		return 0, apperrors.NewUnimplemented("face id provider score is out of range")
+	}
+	return normalized, nil
+}
+
+// normalizeFaceIDThreshold parses provider.config.<key> and interprets it in
+// the same scale as the accompanying provider score (faceid.md §2.2 同源解析).
+// Missing or non-numeric thresholds are configuration faults, never defaults.
+func normalizeFaceIDThreshold(config map[string]any, key, scoreScale string) (float64, error) {
+	raw, ok := config[key]
+	if !ok {
+		return 0, apperrors.NewUnimplemented("face id provider threshold is not configured")
+	}
+	value, ok := faceIDConfigFloat(raw)
+	if !ok {
+		return 0, apperrors.NewUnimplemented("face id provider threshold is not numeric")
+	}
+	return normalizeFaceIDScore(value, scoreScale)
+}
+
+func faceIDConfigFloat(raw any) (float64, bool) {
+	switch v := raw.(type) {
+	case float64:
+		return v, true
+	case float32:
+		return float64(v), true
+	case int:
+		return float64(v), true
+	case int64:
+		return float64(v), true
+	case json.Number:
+		f, err := v.Float64()
+		return f, err == nil
+	case string:
+		f, err := strconv.ParseFloat(strings.TrimSpace(v), 64)
+		return f, err == nil
+	default:
+		return 0, false
+	}
+}
+
+// adjudicateFaceIDScore is the single App-level gate for one SPI score. A
+// missing challenge binding or a normalized score below the configured
+// threshold is a business rejection (reported as pass=false so the caller
+// consumes an attempt); an unusable score, scale or threshold is a
+// provider/configuration fault returned as err so no attempt is consumed.
+// Provider booleans (isLive / isMatch) are derived results and never authority.
+func adjudicateFaceIDScore(bound bool, score float64, scoreScale string, config map[string]any, thresholdKey string) (pass bool, err error) {
+	normalized, err := normalizeFaceIDScore(score, scoreScale)
+	if err != nil {
+		return false, err
+	}
+	threshold, err := normalizeFaceIDThreshold(config, thresholdKey, scoreScale)
+	if err != nil {
+		return false, err
+	}
+	if !bound {
+		return false, nil
+	}
+	return normalized >= threshold, nil
 }
 
 // InitiateFaceID creates a new Face ID verification session persisted to the database.
@@ -182,7 +283,10 @@ func (s *Service) VerifyFaceID(ctx context.Context, command VerifyFaceIDCommand)
 	}
 
 	now := s.Clock.Now()
-	if now.After(session.ExpiresAt) {
+	// Validity is strictly expires_at > now (faceid.md §1.3 #3): the expiry
+	// instant itself is already expired, matching the RecordFailedAttempt SQL
+	// predicate expires_at > now.
+	if !session.ExpiresAt.After(now) {
 		_ = s.UOW.FaceIDSessions().DeleteBySessionID(ctx, command.SessionID)
 		return nil, apperrors.NewInvalidArgument("session has expired")
 	}
@@ -206,30 +310,38 @@ func (s *Service) VerifyFaceID(ctx context.Context, command VerifyFaceIDCommand)
 
 	provider, err := resolveFaceIdProvider(ctx, s.UOW, user.OrganizationID)
 	if err != nil {
-		return nil, apperrors.NewInternalf("face id provider not available: %v", err)
+		return nil, sanitizeFaceIDProviderError(err, "face id provider not available")
 	}
 
-	livenessOK, _, _, err := faceIdVerifyLivenessFunc(
+	// The persisted challenge is the binding anchor for this ceremony; a session
+	// row without it can never carry challenge proof.
+	if strings.TrimSpace(session.Challenge) == "" {
+		return nil, apperrors.NewConflict("face id session challenge is missing")
+	}
+
+	_, livenessScore, livenessScale, _, livenessBound, err := faceIdVerifyLivenessFunc(
 		ctx,
 		provider.ProviderType,
 		provider.AccessKeyID,
 		provider.AccessKeySecret,
 		provider.Endpoint,
+		command.SessionID,
+		session.Challenge,
 		command.ImageData,
 		command.DeviceInfo,
 	)
 	if err != nil {
-		// 保留适配器的错误码（unimplemented 必须原样拒绝，不能被包装成 500 后
-		// 让调用方误判为可重试的瞬时故障）。
-		return nil, err
+		return nil, sanitizeFaceIDProviderError(err, "face id liveness verification failed")
+	}
+	livenessPass, err := adjudicateFaceIDScore(livenessBound, livenessScore, livenessScale, provider.Config, faceIDLivenessThresholdKey)
+	if err != nil {
+		return nil, sanitizeFaceIDProviderError(err, "face id liveness verification failed")
 	}
 
-	if !livenessOK {
-		session.AttemptCount++
-		session.LivenessOK = false
-		session.Verified = false
-		session.UpdatedAt = now
-		if err := s.UOW.FaceIDSessions().Update(ctx, session); err != nil {
+	// Below-threshold or unbound liveness is a business failure: it must not
+	// reach comparison and must atomically reserve one attempt (faceid.md §1.3 #7).
+	if !livenessPass {
+		if err := s.recordFaceIDFailedAttempt(ctx, command.SessionID, s.Clock.Now()); err != nil {
 			return nil, err
 		}
 		return &VerifyFaceIDResult{
@@ -243,34 +355,64 @@ func (s *Service) VerifyFaceID(ctx context.Context, command VerifyFaceIDCommand)
 		return nil, apperrors.NewInternal(err.Error())
 	}
 
-	matched, _, err := faceIdCompareFaceFunc(
+	_, compareScore, compareScale, compareBound, err := faceIdCompareFaceFunc(
 		ctx,
 		provider.ProviderType,
 		provider.AccessKeyID,
 		provider.AccessKeySecret,
 		provider.Endpoint,
+		command.SessionID,
+		session.Challenge,
 		command.ImageData,
 		faceTemplate,
 	)
 	if err != nil {
-		return nil, apperrors.NewInternalf("face comparison failed: %v", err)
+		return nil, sanitizeFaceIDProviderError(err, "face comparison failed")
+	}
+	comparisonPass, err := adjudicateFaceIDScore(compareBound, compareScore, compareScale, provider.Config, faceIDMatchThresholdKey)
+	if err != nil {
+		return nil, sanitizeFaceIDProviderError(err, "face comparison failed")
 	}
 
-	// Face comparison 失败也递增 attempt_count；系统错误（err != nil）不递增。
-	if !matched {
-		session.AttemptCount++
+	// Comparison failures reserve an attempt atomically; provider errors above
+	// are operational failures and do not consume business attempts.
+	if !comparisonPass {
+		if err := s.recordFaceIDFailedAttempt(ctx, command.SessionID, s.Clock.Now()); err != nil {
+			return nil, err
+		}
+		return &VerifyFaceIDResult{Verified: false, LivenessPassed: true}, nil
 	}
-	session.Verified = matched
-	session.LivenessOK = livenessOK
-	session.UpdatedAt = now
+	// Proof of a challenge-bound success is represented by the existing column
+	// state: non-empty persisted challenge + verified + liveness_ok. Only this
+	// adjudicated path may establish it; Complete re-checks all three.
+	session.Verified = true
+	session.LivenessOK = true
+	session.UpdatedAt = s.Clock.Now()
 	if err := s.UOW.FaceIDSessions().Update(ctx, session); err != nil {
 		return nil, err
 	}
 
 	return &VerifyFaceIDResult{
-		Verified:       matched,
-		LivenessPassed: livenessOK,
+		Verified:       true,
+		LivenessPassed: true,
 	}, nil
+}
+
+// recordFaceIDFailedAttempt delegates eligibility and increment to one database
+// statement. A stale in-memory count is never authoritative.
+func (s *Service) recordFaceIDFailedAttempt(ctx context.Context, sessionID string, now time.Time) error {
+	reserved, err := s.UOW.FaceIDSessions().RecordFailedAttempt(ctx, sessionID, now, faceIDMaxAttempts)
+	if err != nil {
+		return err
+	}
+	if reserved {
+		return nil
+	}
+	latest, err := s.UOW.FaceIDSessions().GetBySessionID(ctx, sessionID)
+	if err == nil && !latest.Verified && latest.AttemptCount >= faceIDMaxAttempts {
+		return apperrors.NewAccountLocked("too many failed face verification attempts, please re-initiate")
+	}
+	return apperrors.NewConflict("face id session changed during verification")
 }
 
 // CompleteFaceIDLogin completes a Face ID login by issuing tokens.
@@ -284,51 +426,27 @@ func (s *Service) CompleteFaceIDLogin(ctx context.Context, command CompleteFaceI
 		return nil, apperrors.NewInvalidArgument("invalid or expired session")
 	}
 
-	if !session.Verified {
+	// Challenge proof on the current schema is the persisted state combination
+	// non-empty challenge + verified + liveness_ok, establishable only by an
+	// adjudicated challenge-bound Verify. A row missing any part never signs in.
+	if !faceIDChallengeProof(session) {
 		return nil, apperrors.NewUnauthorized("face id verification not completed")
 	}
-
-	// Consume the session before issuing anything. The delete is the gate: two
-	// concurrent completions for the same session would otherwise both see
-	// Verified=true and both mint a token pair.
-	if err := s.UOW.FaceIDSessions().ConsumeVerified(ctx, command.SessionID); err != nil {
-		return nil, err
+	if !session.ExpiresAt.After(s.Clock.Now()) {
+		return nil, apperrors.NewInvalidArgument("session has expired")
 	}
 
-	user, err := s.UOW.Users().GetByID(ctx, session.UserID)
+	// The opaque session identifies the user; use a system read only to discover
+	// the tenant, then narrow all signing reads and writes to that tenant.
+	discoveredUser, err := s.UOW.Users().GetByID(tenantctx.System(ctx), session.UserID)
 	if err != nil {
 		return nil, err
 	}
-
-	// 实名门槛在签发边界再校验一次：Initiate 之后管理员可能撤销实名，
-	// 已验证的 faceid 会话也不得给未实名用户签发 Token/Session。
-	if !user.IsVerified {
-		return nil, apperrors.NewUnauthorized("face id login requires real-name verification")
-	}
-
-	organization, err := s.UOW.Organizations().GetByID(ctx, user.OrganizationID)
-	if err != nil {
-		return nil, err
-	}
-
-	// 协议上下文的目标应用（与 /qrcode/exchange、WebAuthn finish 同义）：控制台在
-	// 授权页发起 Face ID 登录时会带上 applicationId。此前这里恒为 nil 却照样把
-	// responseType 交给 handleLoggedIn，OIDC 授权码流程会在 nil application 上取字段
-	// panic（HTTP 500），现在缺应用直接拦成 422。
-	var application *applicationdomain.Application
-	if strings.TrimSpace(command.ApplicationID) != "" {
-		application, err = s.UOW.Applications().GetByID(ctx, command.ApplicationID)
-		if err != nil {
-			return nil, err
-		}
-	}
-	if application == nil && strings.TrimSpace(command.ResponseType) != "" {
-		return nil, apperrors.NewInvalidArgument("applicationId is required when responseType is set")
-	}
+	ctx = tenantctx.WithTenantScope(ctx, discoveredUser.OrganizationID, "", tenantctx.TenantFilterCross)
 
 	loginCmd := LoginCommand{
-		OrganizationSlug: organization.Slug,
-		Username:         user.Username,
+		OrganizationSlug: discoveredUser.OrganizationID,
+		Username:         discoveredUser.Username,
 		ApplicationID:    command.ApplicationID,
 		ResponseType:     command.ResponseType,
 		RedirectURI:      command.RedirectURI,
@@ -337,9 +455,61 @@ func (s *Service) CompleteFaceIDLogin(ctx context.Context, command CompleteFaceI
 		Scope:            command.Scope,
 	}
 
+	var user *userdomain.User
+	var organization *orgdomain.Organization
 	var result *LoginResult
 	err = s.UOW.WithinTransaction(ctx, func(ctx context.Context, tx appuow.UnitOfWork) error {
 		now := s.Clock.Now()
+
+		// Re-read and admit inside the signing transaction. Conditional consume
+		// below is the single-issuance gate; any rejection rolls it back, so a
+		// denied admission cannot turn a verified session into an ambiguous replay.
+		session, err = tx.FaceIDSessions().GetBySessionID(ctx, command.SessionID)
+		if err != nil {
+			return apperrors.NewInvalidArgument("invalid or expired session")
+		}
+		if !faceIDChallengeProof(session) {
+			return apperrors.NewUnauthorized("face id verification not completed")
+		}
+		if !session.ExpiresAt.After(now) {
+			return apperrors.NewInvalidArgument("session has expired")
+		}
+		user, err = tx.Users().GetByID(ctx, session.UserID)
+		if err != nil {
+			return err
+		}
+		if !user.IsVerified {
+			return apperrors.NewUnauthorized("face id login requires real-name verification")
+		}
+		organization, err = tx.Organizations().GetByID(ctx, user.OrganizationID)
+		if err != nil {
+			return err
+		}
+
+		var application *applicationdomain.Application
+		if strings.TrimSpace(command.ApplicationID) != "" {
+			application, err = tx.Applications().GetByIDForOrganization(ctx, command.ApplicationID, user.OrganizationID)
+			if err != nil {
+				return err
+			}
+			if application == nil || application.OrganizationID != user.OrganizationID {
+				return apperrors.NewUnauthorized("face id application does not belong to the user organization")
+			}
+		}
+		if application == nil && strings.TrimSpace(command.ResponseType) != "" {
+			return apperrors.NewInvalidArgument("applicationId is required when responseType is set")
+		}
+		if err := checkLoginAdmission(ctx, tx, organization, application, user, now); err != nil {
+			return err
+		}
+		if err := checkPaidUserSubscription(ctx, tx, user, now); err != nil {
+			return err
+		}
+		if err := tx.FaceIDSessions().ConsumeVerified(ctx, command.SessionID); err != nil {
+			return err
+		}
+		loginCmd.OrganizationSlug = organization.Slug
+		loginCmd.Username = user.Username
 
 		// ── Risk engine evaluation (faceid channel) ────────────────────
 		// Face ID itself is a strong second factor — challenge is treated
@@ -487,6 +657,22 @@ func (s *Service) CompleteFaceIDLogin(ctx context.Context, command CompleteFaceI
 	return result, nil
 }
 
+// faceIDChallengeProof is the current-schema representation of a completed,
+// challenge-bound Face ID verification (no dedicated proof column exists in
+// contracts/schema/50_protocol.yaml): the persisted random challenge plus the
+// two result booleans, all of which only an adjudicated Verify may set.
+func faceIDChallengeProof(session *faceiddomain.Session) bool {
+	return session != nil && session.Verified && session.LivenessOK &&
+		strings.TrimSpace(session.Challenge) != ""
+}
+
+// sanitizeFaceIDProviderError keeps the stable application/domain status while
+// preventing provider responses, credentials, or infrastructure details from
+// crossing the authentication API boundary.
+func sanitizeFaceIDProviderError(err error, message string) error {
+	return apperrors.New(apperrors.FromError(err).Code, message)
+}
+
 func resolveFaceIdProvider(ctx context.Context, uow appuow.AuthUoW, orgID string) (*faceidproviders.FaceIdProvider, error) {
 	isEnabled := true
 	providers, _, err := uow.FaceIdProviders().List(ctx, faceidproviders.ListQuery{
@@ -496,7 +682,9 @@ func resolveFaceIdProvider(ctx context.Context, uow appuow.AuthUoW, orgID string
 		PageSize:       1,
 	})
 	if err != nil {
-		return nil, apperrors.WrapInternal(err, "query face id providers")
+		// Repository/app errors already carry a stable code; the caller sanitizes
+		// their text before crossing the provider boundary.
+		return nil, err
 	}
 
 	if len(providers) == 0 {

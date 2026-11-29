@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"database/sql/driver"
 	"regexp"
+	"strings"
 	"testing"
 	"time"
 
@@ -44,6 +45,62 @@ func newSessionRow() []driver.Value {
 }
 
 // ── GetBySessionID ───────────────────────────────────────────────
+
+func TestRepository_RecordFailedAttempt_AtomicEligibility(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		affected int64
+		want     bool
+	}{
+		{name: "reserved", affected: 1, want: true},
+		{name: "exhausted_expired_verified_or_missing", affected: 0, want: false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			db, mock := newMockDB(t)
+			defer db.Close()
+			mock.ExpectExec(regexp.QuoteMeta(queryRecordFailedAttempt)).
+				WithArgs(fixedNow, testSessionID, fixedNow, 3).
+				WillReturnResult(sqlmock.NewResult(0, tc.affected))
+			repo := NewRepository(db)
+			counter, ok := any(repo).(interface {
+				RecordFailedAttempt(context.Context, string, time.Time, int) (bool, error)
+			})
+			assert.True(t, ok, "repository must expose an atomic failed-attempt reservation")
+			if !ok {
+				return
+			}
+			got, err := counter.RecordFailedAttempt(context.Background(), testSessionID, fixedNow, 3)
+			assert.NoError(t, err)
+			assert.Equal(t, tc.want, got)
+			normalized := strings.Join(strings.Fields(queryRecordFailedAttempt), " ")
+			assert.Contains(t, normalized, "attempt_count = attempt_count + 1")
+			assert.Contains(t, normalized, "verified = false")
+			assert.Contains(t, normalized, "expires_at >")
+			assert.Contains(t, normalized, "attempt_count <")
+			assert.NoError(t, mock.ExpectationsWereMet())
+		})
+	}
+}
+
+func TestRepository_RecordFailedAttempt_StorageError(t *testing.T) {
+	db, mock := newMockDB(t)
+	defer db.Close()
+	mock.ExpectExec(regexp.QuoteMeta(queryRecordFailedAttempt)).
+		WithArgs(fixedNow, testSessionID, fixedNow, 3).
+		WillReturnError(sql.ErrConnDone)
+	repo := NewRepository(db)
+	counter, ok := any(repo).(interface {
+		RecordFailedAttempt(context.Context, string, time.Time, int) (bool, error)
+	})
+	assert.True(t, ok)
+	if !ok {
+		return
+	}
+	reserved, err := counter.RecordFailedAttempt(context.Background(), testSessionID, fixedNow, 3)
+	assert.ErrorIs(t, err, sql.ErrConnDone)
+	assert.False(t, reserved)
+	assert.NoError(t, mock.ExpectationsWereMet())
+}
 
 func TestRepository_GetBySessionID_Found(t *testing.T) {
 	db, mock := newMockDB(t)
@@ -110,7 +167,7 @@ func TestRepository_Update_Success(t *testing.T) {
 	defer db.Close()
 
 	mock.ExpectExec(regexp.QuoteMeta(queryUpdate)).
-		WithArgs(true, true, 0, fixedNow, testSessionID).
+		WithArgs(true, true, true, 0, fixedNow, testSessionID).
 		WillReturnResult(sqlmock.NewResult(1, 1))
 
 	r := NewRepository(db)
@@ -130,7 +187,7 @@ func TestRepository_Update_Conflict(t *testing.T) {
 	defer db.Close()
 
 	mock.ExpectExec(regexp.QuoteMeta(queryUpdate)).
-		WithArgs(true, true, 0, fixedNow, testSessionID).
+		WithArgs(true, true, true, 0, fixedNow, testSessionID).
 		WillReturnResult(sqlmock.NewResult(1, 0)) // 0 affected → conflict
 
 	r := NewRepository(db)

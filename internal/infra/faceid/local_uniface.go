@@ -98,7 +98,11 @@ func (v *LocalUniFaceVerifier) CompareFace(ctx context.Context, imageData, store
 	if err := json.Unmarshal(responseBody, &result); err != nil {
 		return nil, apperrors.WrapInternalf(err, "local uniface compare decode")
 	}
-	return &CompareResult{IsMatch: result.Matched, Confidence: result.Score}, nil
+	return &CompareResult{
+		IsMatch:    result.Matched,
+		Confidence: result.Score,
+		ScoreScale: ScoreScale0To1,
+	}, nil
 }
 
 // compile-time assertion that the local verifier satisfies the shared port.

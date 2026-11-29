@@ -2,6 +2,7 @@ package auth
 
 import (
 	"context"
+	"sync"
 	"testing"
 	"time"
 
@@ -9,6 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	applications "github.com/guliangiam/guliangiam/internal/domain/applications"
+	"github.com/guliangiam/guliangiam/internal/domain/faceidproviders"
 	faceidsessions "github.com/guliangiam/guliangiam/internal/domain/faceidsessions"
 	orgdomain "github.com/guliangiam/guliangiam/internal/domain/organizations"
 	sessiondomain "github.com/guliangiam/guliangiam/internal/domain/sessions"
@@ -22,23 +24,46 @@ import (
 
 // loginTestFaceIDSessionRepository 是 Face ID 会话仓储的内存实现。
 type loginTestFaceIDSessionRepository struct {
-	sessions map[string]*faceidsessions.Session
-	consumed []string
+	mu          sync.Mutex
+	sessions    map[string]*faceidsessions.Session
+	consumed    []string
+	reads       int
+	readBarrier chan struct{}
 }
 
 func (r *loginTestFaceIDSessionRepository) GetBySessionID(_ context.Context, sessionID string) (*faceidsessions.Session, error) {
+	r.mu.Lock()
 	session, ok := r.sessions[sessionID]
 	if !ok {
+		r.mu.Unlock()
 		return nil, apperrors.NewNotFound("face id session not found")
 	}
-	return session, nil
+	copy := *session
+	r.reads++
+	r.mu.Unlock()
+	if r.readBarrier != nil {
+		r.mu.Lock()
+		if r.reads >= 2 {
+			select {
+			case <-r.readBarrier:
+			default:
+				close(r.readBarrier)
+			}
+		}
+		r.mu.Unlock()
+		<-r.readBarrier
+	}
+	return &copy, nil
 }
 
 func (r *loginTestFaceIDSessionRepository) Create(_ context.Context, session *faceidsessions.Session) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
 	if r.sessions == nil {
 		r.sessions = map[string]*faceidsessions.Session{}
 	}
-	r.sessions[session.SessionID] = session
+	copy := *session
+	r.sessions[session.SessionID] = &copy
 	return nil
 }
 
@@ -47,20 +72,44 @@ func (r *loginTestFaceIDSessionRepository) Update(ctx context.Context, session *
 }
 
 func (r *loginTestFaceIDSessionRepository) ConsumeVerified(_ context.Context, sessionID string) error {
-	if _, ok := r.sessions[sessionID]; !ok {
-		return apperrors.NewNotFound("face id session not found")
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	session, ok := r.sessions[sessionID]
+	// 与 queryConsumeVerified 同谓词：只消费具备挑战证明（verified + liveness_ok +
+	// 非空 challenge）的行。
+	if !ok || !session.Verified || !session.LivenessOK || session.Challenge == "" {
+		return apperrors.NewConflict("face id session has already been consumed")
 	}
 	r.consumed = append(r.consumed, sessionID)
+	delete(r.sessions, sessionID)
 	return nil
 }
 
 func (r *loginTestFaceIDSessionRepository) DeleteBySessionID(_ context.Context, sessionID string) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
 	delete(r.sessions, sessionID)
 	return nil
 }
 
 func (r *loginTestFaceIDSessionRepository) DeleteExpired(context.Context) (int64, error) {
 	return 0, nil
+}
+
+// RecordFailedAttempt models the database's guarded increment, not a stale
+// read-modify-write. It lets the service concurrency test exercise the contract.
+func (r *loginTestFaceIDSessionRepository) RecordFailedAttempt(_ context.Context, sessionID string, now time.Time, maxAttempts int) (bool, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	session, ok := r.sessions[sessionID]
+	if !ok || session.Verified || !now.Before(session.ExpiresAt) || session.AttemptCount >= maxAttempts {
+		return false, nil
+	}
+	session.AttemptCount++
+	session.LivenessOK = false
+	session.Verified = false
+	session.UpdatedAt = now
+	return true, nil
 }
 
 // newVerifiedFaceIDSession 放入一条已验证的 Face ID 会话并返回 sessionId。
@@ -128,6 +177,117 @@ func TestCompleteFaceIDLogin_IssuesSessionWithApplicationContext(t *testing.T) {
 
 	require.NotNil(t, user.LastSigninAt, "服务端登录路径同样要记录 signin 统计")
 	assert.Equal(t, "203.0.113.7", user.LastSigninIP)
+}
+
+func TestCompleteFaceIDLogin_RejectsExpiredVerifiedSession(t *testing.T) {
+	user := newTestUser(func(u *userdomain.User) { u.IsVerified = true })
+	faceidRepo := &loginTestFaceIDSessionRepository{}
+	sessionID := newVerifiedFaceIDSession(faceidRepo, user.ID)
+	sessRepo := &loginTestSessionRepository{}
+	svc := newFaceIDTestService(user, newTestOrg(), nil, sessRepo, faceidRepo)
+	faceidRepo.sessions[sessionID].ExpiresAt = svc.Clock.Now().Add(-time.Nanosecond)
+
+	result, err := svc.CompleteFaceIDLogin(context.Background(), CompleteFaceIDLoginCommand{
+		SessionID: sessionID,
+	})
+
+	require.Error(t, err)
+	assert.Nil(t, result)
+	assert.Equal(t, apperrors.CodeInvalidArgument, apperrors.FromError(err).Code)
+	assert.Empty(t, sessRepo.sessions, "过期 Face ID 会话不得签发登录会话")
+	assert.Empty(t, faceidRepo.consumed, "过期会话应在消费前拒绝")
+}
+
+func TestCompleteFaceIDLogin_ExpirationBoundary(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		expiresIn time.Duration
+		wantError bool
+	}{
+		{name: "before_expiry_is_valid", expiresIn: time.Nanosecond},
+		{name: "at_expiry_is_rejected", expiresIn: 0, wantError: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			user := newTestUser(func(u *userdomain.User) { u.IsVerified = true })
+			faceidRepo := &loginTestFaceIDSessionRepository{}
+			sessionID := newVerifiedFaceIDSession(faceidRepo, user.ID)
+			sessRepo := &loginTestSessionRepository{}
+			svc := newFaceIDTestService(user, newTestOrg(), nil, sessRepo, faceidRepo)
+			faceidRepo.sessions[sessionID].ExpiresAt = svc.Clock.Now().Add(tc.expiresIn)
+
+			result, err := svc.CompleteFaceIDLogin(context.Background(), CompleteFaceIDLoginCommand{
+				SessionID: sessionID,
+			})
+
+			if tc.wantError {
+				require.Error(t, err)
+				assert.Nil(t, result)
+				assert.Equal(t, apperrors.CodeInvalidArgument, apperrors.FromError(err).Code)
+				assert.Empty(t, sessRepo.sessions)
+				assert.Empty(t, faceidRepo.consumed)
+				return
+			}
+			require.NoError(t, err)
+			require.NotNil(t, result)
+			assert.Len(t, sessRepo.sessions, 1)
+			assert.Equal(t, []string{sessionID}, faceidRepo.consumed)
+		})
+	}
+}
+
+func TestCompleteFaceIDLogin_RejectsMissingOrUnverifiedSession(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		exists   bool
+		verified bool
+		wantCode apperrors.Code
+	}{
+		{name: "missing", wantCode: apperrors.CodeInvalidArgument},
+		{name: "unverified", exists: true, wantCode: apperrors.CodeUnauthorized},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			user := newTestUser(func(u *userdomain.User) { u.IsVerified = true })
+			faceidRepo := &loginTestFaceIDSessionRepository{}
+			sessionID := "missing-faceid-session"
+			if tc.exists {
+				sessionID = newVerifiedFaceIDSession(faceidRepo, user.ID)
+				faceidRepo.sessions[sessionID].Verified = tc.verified
+			}
+			sessRepo := &loginTestSessionRepository{}
+			svc := newFaceIDTestService(user, newTestOrg(), nil, sessRepo, faceidRepo)
+
+			result, err := svc.CompleteFaceIDLogin(context.Background(), CompleteFaceIDLoginCommand{
+				SessionID: sessionID,
+			})
+
+			require.Error(t, err)
+			assert.Nil(t, result)
+			assert.Equal(t, tc.wantCode, apperrors.FromError(err).Code)
+			assert.Empty(t, sessRepo.sessions)
+			assert.Empty(t, faceidRepo.consumed)
+		})
+	}
+}
+
+func TestCompleteFaceIDLogin_RejectsConsumedSessionWithoutIssuingAnother(t *testing.T) {
+	user := newTestUser(func(u *userdomain.User) { u.IsVerified = true })
+	faceidRepo := &loginTestFaceIDSessionRepository{}
+	sessionID := newVerifiedFaceIDSession(faceidRepo, user.ID)
+	sessRepo := &loginTestSessionRepository{}
+	svc := newFaceIDTestService(user, newTestOrg(), nil, sessRepo, faceidRepo)
+	command := CompleteFaceIDLoginCommand{SessionID: sessionID}
+
+	first, err := svc.CompleteFaceIDLogin(context.Background(), command)
+	require.NoError(t, err)
+	require.NotNil(t, first)
+	require.Len(t, sessRepo.sessions, 1)
+
+	second, err := svc.CompleteFaceIDLogin(context.Background(), command)
+	require.Error(t, err)
+	assert.Nil(t, second)
+	assert.Equal(t, apperrors.CodeInvalidArgument, apperrors.FromError(err).Code)
+	assert.Len(t, sessRepo.sessions, 1, "已消费会话不得再签发登录会话")
+	assert.Equal(t, []string{sessionID}, faceidRepo.consumed, "已消费会话不得重复消费")
 }
 
 func TestCompleteFaceIDLogin_RequiresApplicationForProtocolContext(t *testing.T) {
@@ -240,4 +400,130 @@ func TestInitiateFaceID_Rejects_WhenNotRealNameVerified(t *testing.T) {
 	require.Error(t, err)
 	assert.Equal(t, apperrors.CodeUnauthorized, apperrors.FromError(err).Code)
 	assert.Empty(t, faceidRepo.sessions, "未实名不得创建 faceid 会话")
+}
+
+func newVerifyFaceIDTestService(user *userdomain.User, faceRepo *loginTestFaceIDSessionRepository, provider *faceidproviders.FaceIdProvider) Service {
+	uow := &loginFaceIDProviderUOW{
+		loginTestUnitOfWork: &loginTestUnitOfWork{
+			userRepo:   newQRTestUserRepository(user),
+			faceidRepo: faceRepo,
+		},
+		providers: loginFaceIDProviderRepository{provider: provider},
+	}
+	return newTestService(uow)
+}
+
+func TestVerifyFaceID_RejectsMissingLivenessScore(t *testing.T) {
+	originalLiveness, originalCompare := faceIdVerifyLivenessFunc, faceIdCompareFaceFunc
+	t.Cleanup(func() { faceIdVerifyLivenessFunc, faceIdCompareFaceFunc = originalLiveness, originalCompare })
+	faceIdVerifyLivenessFunc = func(context.Context, string, string, string, string, string, string, string, string) (bool, float64, string, string, bool, error) {
+		return true, 0, "0-1", "synthetic-session", true, nil
+	}
+	compareCalled := false
+	faceIdCompareFaceFunc = func(context.Context, string, string, string, string, string, string, string, string) (bool, float64, string, bool, error) {
+		compareCalled = true
+		return true, 1, "0-1", true, nil
+	}
+	user := newTestUser(func(user *userdomain.User) {
+		user.IsVerified = true
+		user.FaceIds = []userdomain.FaceId{{ImageUrl: "synthetic-template"}}
+	})
+	faceRepo := &loginTestFaceIDSessionRepository{sessions: map[string]*faceidsessions.Session{
+		"verify-session": {SessionID: "verify-session", UserID: user.ID, Challenge: "challenge", ExpiresAt: time.Now().Add(time.Minute)},
+	}}
+	svc := newVerifyFaceIDTestService(user, faceRepo, &faceidproviders.FaceIdProvider{
+		ProviderType: "synthetic",
+		Config:       map[string]any{"liveness_threshold": 0.8, "match_threshold": 0.8},
+	})
+
+	result, err := svc.VerifyFaceID(context.Background(), VerifyFaceIDCommand{SessionID: "verify-session", ImageData: "synthetic-image"})
+
+	require.NoError(t, err)
+	require.NotNil(t, result)
+	assert.False(t, result.Verified, "缺少活体分值不得凭 provider 布尔值放行")
+	assert.False(t, result.LivenessPassed)
+	assert.False(t, compareCalled, "活体分值未达阈值时不得进入比对")
+	assert.Equal(t, 1, faceRepo.sessions["verify-session"].AttemptCount)
+}
+
+func TestVerifyFaceID_RejectsMissingComparisonScore(t *testing.T) {
+	originalLiveness, originalCompare := faceIdVerifyLivenessFunc, faceIdCompareFaceFunc
+	t.Cleanup(func() { faceIdVerifyLivenessFunc, faceIdCompareFaceFunc = originalLiveness, originalCompare })
+	faceIdVerifyLivenessFunc = func(context.Context, string, string, string, string, string, string, string, string) (bool, float64, string, string, bool, error) {
+		return true, 1, "0-1", "synthetic-session", true, nil
+	}
+	faceIdCompareFaceFunc = func(context.Context, string, string, string, string, string, string, string, string) (bool, float64, string, bool, error) {
+		return true, 0, "0-1", true, nil
+	}
+	user := newTestUser(func(user *userdomain.User) {
+		user.IsVerified = true
+		user.FaceIds = []userdomain.FaceId{{ImageUrl: "synthetic-template"}}
+	})
+	faceRepo := &loginTestFaceIDSessionRepository{sessions: map[string]*faceidsessions.Session{
+		"verify-session": {SessionID: "verify-session", UserID: user.ID, Challenge: "challenge", ExpiresAt: time.Now().Add(time.Minute)},
+	}}
+	svc := newVerifyFaceIDTestService(user, faceRepo, &faceidproviders.FaceIdProvider{
+		ProviderType: "synthetic",
+		Config:       map[string]any{"liveness_threshold": 0.8, "match_threshold": 0.8},
+	})
+
+	result, err := svc.VerifyFaceID(context.Background(), VerifyFaceIDCommand{SessionID: "verify-session", ImageData: "synthetic-image"})
+
+	require.NoError(t, err)
+	require.NotNil(t, result)
+	assert.False(t, result.Verified, "缺少比对分值不得凭 provider 布尔值放行")
+	assert.True(t, result.LivenessPassed)
+	assert.Equal(t, 1, faceRepo.sessions["verify-session"].AttemptCount)
+}
+
+func TestVerifyFaceID_RejectsSessionAtExpiryBoundary(t *testing.T) {
+	originalLiveness, originalCompare := faceIdVerifyLivenessFunc, faceIdCompareFaceFunc
+	t.Cleanup(func() { faceIdVerifyLivenessFunc, faceIdCompareFaceFunc = originalLiveness, originalCompare })
+	providerCalled := false
+	faceIdVerifyLivenessFunc = func(context.Context, string, string, string, string, string, string, string, string) (bool, float64, string, string, bool, error) {
+		providerCalled = true
+		return true, 1, "0-1", "synthetic-session", true, nil
+	}
+	faceIdCompareFaceFunc = func(context.Context, string, string, string, string, string, string, string, string) (bool, float64, string, bool, error) {
+		return true, 1, "0-1", true, nil
+	}
+	user := newTestUser(func(user *userdomain.User) {
+		user.IsVerified = true
+		user.FaceIds = []userdomain.FaceId{{ImageUrl: "synthetic-template"}}
+	})
+	faceRepo := &loginTestFaceIDSessionRepository{sessions: map[string]*faceidsessions.Session{
+		"verify-session": {SessionID: "verify-session", UserID: user.ID, Challenge: "challenge", ExpiresAt: time.Now().Add(time.Minute)},
+	}}
+	svc := newVerifyFaceIDTestService(user, faceRepo, &faceidproviders.FaceIdProvider{
+		ProviderType: "synthetic",
+		Config:       map[string]any{"liveness_threshold": 0.8, "match_threshold": 0.8},
+	})
+	faceRepo.sessions["verify-session"].ExpiresAt = svc.Clock.Now()
+
+	result, err := svc.VerifyFaceID(context.Background(), VerifyFaceIDCommand{SessionID: "verify-session", ImageData: "synthetic-image"})
+
+	require.Error(t, err)
+	assert.Nil(t, result)
+	assert.Equal(t, apperrors.CodeInvalidArgument, apperrors.FromError(err).Code)
+	assert.False(t, providerCalled, "到期边界必须早于 provider 调用拒绝")
+	assert.NotContains(t, faceRepo.sessions, "verify-session", "过期 session 应立即删除")
+}
+
+func TestCompleteFaceIDLogin_RejectsVerifiedSessionWithoutChallengeProof(t *testing.T) {
+	user := newTestUser(func(user *userdomain.User) { user.IsVerified = true })
+	faceRepo := &loginTestFaceIDSessionRepository{}
+	sessionID := newVerifiedFaceIDSession(faceRepo, user.ID)
+	// 挑战证明 = 持久化 challenge + verified + liveness_ok 的组合状态；
+	// 未活体绑定成功的行缺 liveness_ok，即使 verified 被置位也不得签发。
+	faceRepo.sessions[sessionID].LivenessOK = false
+	sessRepo := &loginTestSessionRepository{}
+	svc := newFaceIDTestService(user, newTestOrg(), nil, sessRepo, faceRepo)
+
+	result, err := svc.CompleteFaceIDLogin(context.Background(), CompleteFaceIDLoginCommand{SessionID: sessionID})
+
+	require.Error(t, err)
+	assert.Nil(t, result)
+	assert.Equal(t, apperrors.CodeUnauthorized, apperrors.FromError(err).Code)
+	assert.Empty(t, sessRepo.sessions, "缺少 challenge-proof 的已验证 session 不得签发")
+	assert.Empty(t, faceRepo.consumed)
 }

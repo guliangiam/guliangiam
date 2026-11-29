@@ -139,9 +139,10 @@ func (v *AliyunVerifier) VerifyLiveness(ctx context.Context, imageData, deviceIn
 	}
 
 	return &LivenessResult{
-		IsLive:    suggestion == "pass",
-		Score:     rate,
-		SessionID: sessionID,
+		IsLive:     suggestion == "pass",
+		Score:      rate,
+		ScoreScale: ScoreScale0To100,
+		SessionID:  sessionID,
 	}, nil
 }
 
@@ -187,6 +188,7 @@ func (v *AliyunVerifier) CompareFace(ctx context.Context, imageData, storedTempl
 	return &CompareResult{
 		IsMatch:    result.Data.Confidence >= compareThreshold,
 		Confidence: result.Data.Confidence,
+		ScoreScale: ScoreScale0To100,
 	}, nil
 }
 

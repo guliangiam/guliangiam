@@ -238,42 +238,53 @@ func queryPaymentWithGateway(ctx context.Context, outTradeNo string) (paymentsdo
 	return paymentsdomain.TranslateTradeStatus(providerType, result.Status), nil
 }
 
-// newFaceVerifier selects the FaceVerifier for a provider row. The Local
-// UniFace service performs comparison only; its adapter fails closed for
-// liveness. Unknown/legacy types keep the Aliyun implementation so existing
-// rows are unaffected.
-func newFaceVerifier(providerType, accessKeyID, accessKeySecret, endpoint string) infrafaceid.FaceVerifier {
-	if isLocalUniFaceType(providerType) {
-		return infrafaceid.NewLocalUniFaceVerifier(endpoint, accessKeySecret)
-	}
-	return infrafaceid.NewAliyunVerifier(accessKeyID, accessKeySecret, endpoint)
-}
-
-func isLocalUniFaceType(providerType string) bool {
+// newFaceVerifier selects the FaceVerifier for a provider row. Unknown, empty
+// and unadapted provider types fail closed; there is no Aliyun compatibility
+// fallback.
+func newFaceVerifier(providerType, accessKeyID, accessKeySecret, endpoint string) (infrafaceid.FaceVerifier, error) {
 	normalized := strings.ToLower(strings.NewReplacer(" ", "", "-", "", "_", "").Replace(providerType))
-	return normalized == "localuniface" || normalized == "uniface"
+	switch normalized {
+	case "localuniface", "uniface":
+		return infrafaceid.NewLocalUniFaceVerifier(endpoint, accessKeySecret), nil
+	case "aliyun", "aliyunfacebody":
+		return infrafaceid.NewAliyunVerifier(accessKeyID, accessKeySecret, endpoint), nil
+	default:
+		return nil, apperrors.NewUnimplemented("unsupported face id provider type")
+	}
 }
 
 // verifyFaceIdLiveness is the adapter that wires the app layer's Face ID login
 // to the actual FaceVerifier infrastructure.
-func verifyFaceIdLiveness(ctx context.Context, providerType, accessKeyID, accessKeySecret, endpoint, imageData, deviceInfo string) (isLive bool, score float64, sessionID string, err error) {
-	verifier := newFaceVerifier(providerType, accessKeyID, accessKeySecret, endpoint)
+func verifyFaceIdLiveness(ctx context.Context, providerType, accessKeyID, accessKeySecret, endpoint, sessionID, challenge, imageData, deviceInfo string) (isLive bool, score float64, scoreScale, providerSessionID string, challengeBound bool, err error) {
+	if strings.TrimSpace(sessionID) == "" || strings.TrimSpace(challenge) == "" {
+		return false, 0, "", "", false, apperrors.NewUnauthorized("face id session or challenge is missing")
+	}
+	verifier, err := newFaceVerifier(providerType, accessKeyID, accessKeySecret, endpoint)
+	if err != nil {
+		return false, 0, "", "", false, err
+	}
 	result, err := verifier.VerifyLiveness(ctx, imageData, deviceInfo)
 	if err != nil {
-		return false, 0, "", err
+		return false, 0, "", "", false, err
 	}
-	return result.IsLive, result.Score, result.SessionID, nil
+	return result.IsLive, result.Score, result.ScoreScale, result.SessionID, false, nil
 }
 
 // compareFaceIdWithTemplate is the adapter that wires the app layer's Face ID
 // login to the actual FaceVerifier infrastructure.
-func compareFaceIdWithTemplate(ctx context.Context, providerType, accessKeyID, accessKeySecret, endpoint, imageData, storedTemplate string) (matched bool, score float64, err error) {
-	verifier := newFaceVerifier(providerType, accessKeyID, accessKeySecret, endpoint)
+func compareFaceIdWithTemplate(ctx context.Context, providerType, accessKeyID, accessKeySecret, endpoint, sessionID, challenge, imageData, storedTemplate string) (matched bool, score float64, scoreScale string, challengeBound bool, err error) {
+	if strings.TrimSpace(sessionID) == "" || strings.TrimSpace(challenge) == "" {
+		return false, 0, "", false, apperrors.NewUnauthorized("face id session or challenge is missing")
+	}
+	verifier, err := newFaceVerifier(providerType, accessKeyID, accessKeySecret, endpoint)
+	if err != nil {
+		return false, 0, "", false, err
+	}
 	result, err := verifier.CompareFace(ctx, imageData, storedTemplate)
 	if err != nil {
-		return false, 0, err
+		return false, 0, "", false, err
 	}
-	return result.IsMatch, result.Confidence, nil
+	return result.IsMatch, result.Confidence, result.ScoreScale, false, nil
 }
 
 var (

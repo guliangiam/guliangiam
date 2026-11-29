@@ -9,6 +9,7 @@ import (
 	appuow "github.com/guliangiam/guliangiam/internal/app/uow"
 	applicationdomain "github.com/guliangiam/guliangiam/internal/domain/applications"
 	mfachallengedomain "github.com/guliangiam/guliangiam/internal/domain/mfachallenges"
+	orgdomain "github.com/guliangiam/guliangiam/internal/domain/organizations"
 	subscriptiondomain "github.com/guliangiam/guliangiam/internal/domain/subscriptions"
 	userdomain "github.com/guliangiam/guliangiam/internal/domain/users"
 	apperrors "github.com/guliangiam/guliangiam/internal/platform/errors"
@@ -26,6 +27,29 @@ func invalidChallengeError() error {
 // server-side logs and audit payloads.
 func genericLoginFailureError() error {
 	return apperrors.NewUnauthorized("invalid username or password")
+}
+
+func checkLoginAdmission(ctx context.Context, tx appuow.UnitOfWork, organization *orgdomain.Organization, application *applicationdomain.Application, user *userdomain.User, now time.Time) error {
+	locked, _, err := accountLockoutStatus(ctx, tx, user.ID, now)
+	if err != nil {
+		return err
+	}
+	if locked {
+		return genericLoginFailureError()
+	}
+	if !isUserAllowedToLogin(user.Status, user.IsForbidden) {
+		return apperrors.NewUnauthorized("user cannot sign in")
+	}
+	if organization.DisableSignin {
+		return apperrors.NewUnauthorized("organization has sign-in disabled")
+	}
+	if application != nil && application.DisableSignin {
+		return apperrors.NewUnauthorized("application has sign-in disabled")
+	}
+	if application == nil {
+		return nil
+	}
+	return checkApplicationTagAccess(application, user)
 }
 
 func checkApplicationTagAccess(application *applicationdomain.Application, user *userdomain.User) error {
