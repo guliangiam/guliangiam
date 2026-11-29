@@ -465,6 +465,9 @@
 | **V4.403** | **2026-11-28** | 登录预览真实化（FE-B-23，关闭 OPEN-FE-12）：`LoginPreviewPanel` 移除四类桩件（能力全 false / 硬编码 google·wechat·apple / 空验证码 widget / 固定 zh-CN+en 语言列表）与自定义登录 HTML 的 preview-only Alert，改为复用真实登录页的同一批派生（`useBrowserCapabilities` + `getSigninMethodTabs`、`getVisibleSigninProviders` + `buildProviderSigninOptions`、`useCaptchaFlow` + 与真实页同一个 lazy `CaptchaWidget`、组织 `settings.languages`、应用自身 `signupUrl`/`forgetUrl`/`enableSignup`）；`getVisibleSigninProviders` 上收为 `web/src/shared/lib/auth-signin-providers.ts` 的单一实现，`useLoginPageViewModel.ts` 的私有副本删除 |
 
 ## [Unreleased] — 2026-11-03
+- test(lockout): 锁定尝试 PG 并发套件按瞬时比较时间断言（LOCKOUT-PG-ASSERT）
+  - `internal/infra/postgres/lockoutattempts/concurrency_pg_test.go`：五处 `require.Equal` 对 `timestamptz` 做结构化深比较（含 `*Location` 指针），pgx 驱动扫入 `time.Local` 后任何机器上都不可能通过；改为 `requireInstantEqual` 按瞬时相等断言。DSN 门控套件此前从未真实执行，属潜伏测试缺陷，非生产缺陷。
+  - 验证：`GIAM_TEST_PG_DSN` 指向隔离库 `guliangiam_l6_live` 时 `go test -count=1` PASS（0.694s，四用例真实执行）；无 DSN 跳过路径 PASS；`go vet` 干净。边界：仅测试文件，生产代码与契约无变化。
 - docs(agents): AGENTS.md 操作契约事实源与验证矩阵校准（DOCS-AGENTS）
   - 权威源改为按事实类型分立（设计规范/结构接口/运行期行为），结构事实源行区分 OpenAPI 由路由声明生成；验证矩阵生成器改 `--check` 只检查不改写、显式 export 隔离库 `DATABASE_URL`；启动回归计数与脚本现状对齐（四场景）。
   - 验证：陈述逐项对 HEAD 复核（`validate_schema_replay.sh` 以 `DATABASE_URL` 为必填；`verify_startup_scenarios.sh` 四场景 8041..8044；`gen_registry_md.py`/`gen_traceability.py` 支持 `--check`）；tip 级全量门禁见 2026-11-29 closeout §2.1。边界：纯文档契约，不影响 schema/注册表/运行期；不 push。
