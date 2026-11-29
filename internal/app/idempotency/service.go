@@ -14,9 +14,8 @@ const (
 	StatusFailed     = domain.StatusFailed
 )
 
-// ScopeFor derives the idempotency scope from an organization slug, the
-// authenticated user ID and the request path (BE-E-01: user dimension prevents
-// cross-user replay of stored responses within the same tenant).
-func ScopeFor(orgSlug, userID, path string) string {
-	return domain.ScopeFor(orgSlug, userID, path)
+// ScopeFor derives the scope from face/resource, trusted organization ID and
+// authenticated user or client ID (规范 4.9.1).
+func ScopeFor(resource, organizationID, subject string) string {
+	return domain.ScopeFor(resource, organizationID, subject)
 }
