@@ -10,6 +10,7 @@ import { StateTag } from "@/shared/ui/StateTag";
 import { PAYMENT_STATES, stateOptions } from "@/shared/constants/enums";
 import { LinkButton } from "@/shared/ui/LinkButton";
 import { localizedError } from "@/shared/lib/server-error";
+import { formatPaymentAmount } from "./amount";
 
 type PaymentRow = {
   id: string;
@@ -89,7 +90,7 @@ export default function PaymentsPage() {
         key: "price",
         width: 130,
         render: (v: number | undefined, record: PaymentRow) =>
-          `${v ?? 0} ${record.currency ?? ""}`.trim(),
+          `${formatPaymentAmount(v ?? 0)} ${record.currency ?? ""}`.trim(),
       },
       {
         title: tc("statusLabel"),

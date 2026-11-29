@@ -50,6 +50,7 @@ import { StateTag } from "@/shared/ui/StateTag";
 import { PAYMENT_STATES } from "@/shared/constants/enums";
 import { PAYMENT_TRANSITIONS, allowedTargets } from "@/shared/constants/lifecycles";
 import { isHttpError } from "@/shared/api/http";
+import { formatPaymentAmount } from "./amount";
 import {
   applyServerFieldErrors,
   buildServerFieldResolver,
@@ -405,7 +406,7 @@ function PaymentDetailForm({ id }: { id: string }) {
               {data.productName || data.product || tc("none")}
             </Descriptions.Item>
             <Descriptions.Item label={tc("price")}>
-              {data.price} {data.currency}
+              {formatPaymentAmount(data.price)} {data.currency}
             </Descriptions.Item>
             <Descriptions.Item label={tc("payUrl")} span={{ xs: 1, sm: 2 }}>
               {data.payUrl || tc("none")}
@@ -669,7 +670,7 @@ function AttemptsTable({
       align: "right",
       render: (_, r) =>
         r.amount !== null && r.amount !== undefined
-          ? `${r.amount.toFixed(2)} ${r.currency ?? ""}`
+          ? `${formatPaymentAmount(r.amount)} ${r.currency ?? ""}`
           : "—",
     },
     {
@@ -777,7 +778,7 @@ function RefundsTable({
       align: "right",
       render: (_, r) => (
         <Text type="danger">
-          -{r.amount.toFixed(2)} {r.currency}
+          -{formatPaymentAmount(r.amount)} {r.currency}
         </Text>
       ),
     },

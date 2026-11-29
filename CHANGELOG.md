@@ -465,6 +465,12 @@
 | **V4.403** | **2026-11-28** | 登录预览真实化（FE-B-23，关闭 OPEN-FE-12）：`LoginPreviewPanel` 移除四类桩件（能力全 false / 硬编码 google·wechat·apple / 空验证码 widget / 固定 zh-CN+en 语言列表）与自定义登录 HTML 的 preview-only Alert，改为复用真实登录页的同一批派生（`useBrowserCapabilities` + `getSigninMethodTabs`、`getVisibleSigninProviders` + `buildProviderSigninOptions`、`useCaptchaFlow` + 与真实页同一个 lazy `CaptchaWidget`、组织 `settings.languages`、应用自身 `signupUrl`/`forgetUrl`/`enableSignup`）；`getVisibleSigninProviders` 上收为 `web/src/shared/lib/auth-signin-providers.ts` 的单一实现，`useLoginPageViewModel.ts` 的私有副本删除 |
 
 ## [Unreleased] — 2026-11-03
+- fix(web): 支付金额按 DECIMAL(19,4) 精确规范化，消除前端浮点提交误差（FE-PAY-DECIMAL）
+  - 新增 `web/src/pages/payments/amount.ts`：`paymentAmountNumber` 以 bigint 十分位万分之一单位（与后端 `AmountScale=10000`、`MaxAmountUnits` 同界）解析 number/string，超过四位小数或越界抛出可展示错误，输出仍可精确表示的十进制值。
+  - `PaymentCreatePage.tsx` 金额字段增加校验规则并在提交前经 `paymentAmountNumber` 规范化；`PaymentDetailPage.tsx`、`PaymentsPage.tsx`、`PaymentsReconPage.tsx` 展示与提交金额同型走该规范化。
+  - 新增 `amount.test.ts` 覆盖精度、上限、非法输入与往返；支付页面既有交互测试保持通过。
+  - 与后端 `d512ca6` BE-PAY-DECIMAL 同批语义，前后端金额边界口径一致。
+  - 验证：工作树 `vitest run src/pages/payments` 5 文件 76 用例全绿；`pnpm --dir web typecheck`（`tsc -b`）通过。边界：浏览器 L6 与真实支付栈未执行；`schema-types.ts` 为生成物未纳入本批。
 - fix(commerce): 支付/订单金额改为十进制精确运算，消除浮点容差误判（BE-PAY-DECIMAL）
   - 新增 `internal/domain/payments/amount.go`：`Amount` 以 DECIMAL(19,4) 万分之一整数单位承载金额（`AmountScale=10000`、`MaxAmountUnits` 保证经 JSON number/JS Number 精确往返），提供 `ParseAmount`/`ParseAmountString`/`SubtractAmounts`/`CompareAmounts`/`AmountsEqual` 与 SQL driver 值接口；domain/app 投影与 API wire 仍为 float64，计算与数据库边界一律经 `Amount`。
   - `app/payments/validation.go` 移除 `refundTolerance=0.0001` 浮点容差：退款金额先 `ParseAmount` 校验（超过四位小数或越界返回 422 field=amount），可用余额比较改为 `CompareAmounts` 精确比较；`refund.go` 可退余额计算改为两次 `SubtractAmounts`（溢出即报错）。

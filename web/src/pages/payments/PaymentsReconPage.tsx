@@ -82,6 +82,7 @@ import {
 import { PermissionGuard } from "@/shared/ui/PermissionGuard";
 import { useSessionStore } from "@/features/session/session-store";
 import { usePayChannels, type PayChannelOption } from "./usePayChannels";
+import { formatPaymentAmount } from "./amount";
 
 const { Title, Text } = Typography;
 const QUERY_KEY = ["commerce", "recon"];
@@ -527,7 +528,7 @@ function ItemsTable({
   const [tc] = useTranslation("common");
 
   const amountStr = (v: number | null | undefined) =>
-    v === null || v === undefined ? "—" : v.toFixed(2);
+    v === null || v === undefined ? "—" : formatPaymentAmount(v);
 
   const columns: ColumnsType<ReconItemView> = [
     {
@@ -796,7 +797,7 @@ function ResolveModal({
 
   const diffOpt = RECON_DIFF_TYPE.find((x) => x.value === item.diffType);
   const amountStr = (v: number | null | undefined) =>
-    v === null || v === undefined ? "—" : v.toFixed(2);
+    v === null || v === undefined ? "—" : formatPaymentAmount(v);
 
   return (
     <Modal
