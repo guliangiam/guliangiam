@@ -465,6 +465,9 @@
 | **V4.403** | **2026-11-28** | 登录预览真实化（FE-B-23，关闭 OPEN-FE-12）：`LoginPreviewPanel` 移除四类桩件（能力全 false / 硬编码 google·wechat·apple / 空验证码 widget / 固定 zh-CN+en 语言列表）与自定义登录 HTML 的 preview-only Alert，改为复用真实登录页的同一批派生（`useBrowserCapabilities` + `getSigninMethodTabs`、`getVisibleSigninProviders` + `buildProviderSigninOptions`、`useCaptchaFlow` + 与真实页同一个 lazy `CaptchaWidget`、组织 `settings.languages`、应用自身 `signupUrl`/`forgetUrl`/`enableSignup`）；`getVisibleSigninProviders` 上收为 `web/src/shared/lib/auth-signin-providers.ts` 的单一实现，`useLoginPageViewModel.ts` 的私有副本删除 |
 
 ## [Unreleased] — 2026-11-03
+- docs(nci): 网络身份认证设计文批准前置口径收紧（NCI-DOCS）
+  - `docs/design/auth/network-identity.md`：目标态用语改为「批准前置约束」口径；明确批准前不得创建 Go 端口/Schema 声明/迁移/测试骨架，「建模」仅指本文与契约讨论；红线与 AGENTS.md §5/§7 NCI 边界一致，无运行期断言变化。
+  - 验证：探针 worktree 文档四门禁 + `gen_traceability.py --check` 零差异 PASS（矩阵无涉及）。边界：纯设计文档，不落地任何代码（红线维持）。
 - fix(scripts): 追溯矩阵开放项示例锚点与生成器测试（GT-ANCHOR）
   - `scripts/gen_traceability.py`：渲染示例 `[OPEN:OPEN-API-05]` 改为去前缀重复的 `[OPEN:API-05]`（锚点已含 OPEN: 前缀）；`docs/traceability-matrix.md` 以同批生成器在 HEAD 基线 worktree 再生成（相对 HEAD 仅 1 行）。
   - 新增 `scripts/test_gen_traceability.py` 锁定该渲染断言。

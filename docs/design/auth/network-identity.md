@@ -2,11 +2,11 @@
 
 > 设计锚点：[DESIGN:auth/network-identity]
 
-> 目标态规范「国家网络身份认证接入」；写作约束见 [docs/README.md](../../README.md)。
+> 设计规范「国家网络身份认证接入」；写作约束见 [docs/README.md](../../README.md)。
 
 ---
 
-## 1. 定位、规划态与边界
+## 1. 定位与批准前置边界
 
 国家网络身份认证（下称 NCI）作为身份提供方接入，承担两类互斥职责：
 
@@ -17,9 +17,9 @@
 
 NCI 网关返回的**去标识化网络身份应用标识**是平台可持有的唯一身份材料。平台不接收、不存储、不转发姓名、证件号、人脸图像或任何可还原自然人的明文数据。
 
-**规划态**：NCI 接入以外部准入为前提，本文定义目标态端口契约、适配器边界与验收口径。运行期启用依赖外部 NCI 网关准入、机构审批与联调材料（网关地址、SP 标识、国密双证书、测试回调通道）；外部依赖不改变本文的 fail-close 与去标识化约束。适配器、`contracts/registries/provider-kinds.yaml` 条目、声明式 Schema 与验收测试在同一变更交付；在外部依赖满足前，NCI 不进入运行期路由与注册表，管理面不得暴露不可解析的类型。
+**批准前置约束**：NCI 接入以外部准入为前提。本文定义获批后必须满足的领域契约、适配器边界与验收口径，不构成实现证明。运行期启用必须同时具备外部 NCI 网关准入、机构审批与联调材料（网关地址、SP 标识、国密双证书、测试回调通道）；外部依赖不改变本文的 fail-close 与去标识化约束。获批后，适配器、`contracts/registries/provider-kinds.yaml` 条目、声明式 Schema 与验收测试必须在同一变更交付；在外部依赖与同批批准前，NCI 不得进入运行期路由与注册表，管理面不得暴露不可解析的类型。
 
-**红线**：NCI 为规划态；未获外部依赖与同批批准前，禁止在 `internal/`、`web/src/`、`db/`、`contracts/schema/`、`openapi/`、`contracts/registries/` 落地任何端口、适配器、表、路由、注册表条目或前端入口。
+**红线**：未获外部依赖与同批批准前，禁止在 `internal/`、`web/src/`、`db/`、`contracts/schema/`、`openapi/`、`contracts/registries/` 落地任何端口、适配器、表、路由、注册表条目或前端入口。批准前的“建模”仅指本文及契约讨论，不创建 Go 端口、Schema 声明、迁移或测试骨架。
 
 NCI 是独立认证方法，与密码登录并列展示。网关或加密链路失败时，NCI 方法停留在不可用状态，**不得自动回退密码登录**，也不得复用上一次成功结果；失败姿态见 §5.3。
 
@@ -27,7 +27,7 @@ NCI 是独立认证方法，与密码登录并列展示。网关或加密链路�
 
 ### 2.1 领域端口
 
-端口定义在 `internal/domain/networkidentity`，不依赖 `app/infra/transport`：
+以下 Go 接口是获批后必须在 `internal/domain/networkidentity` 实现的契约，不依赖 `app/infra/transport`；批准前不得创建该端口：
 
 ```go
 type NetworkIdentityProvider interface {
@@ -76,14 +76,14 @@ type VerifyResult struct {
 
 ### 2.2 身份类型
 
-`user_identities.identity_type` 的目标值增加 `network_identity`。该类型的 `Subject` 存去标识化网络身份应用标识；同一组织内同一标识唯一，复用既有 `uq_identity_provider_subject` 约束收敛重复绑定。`network_identity` 与适配器、`contracts/registries/provider-kinds.yaml` 条目在同一变更进入运行期闭集，管理面不得提前暴露无法解析的类型。
+获批后，`user_identities.identity_type` 闭集必须增加 `network_identity`。该类型的 `Subject` 存去标识化网络身份应用标识；同一组织内同一标识唯一，复用既有 `uq_identity_provider_subject` 约束收敛重复绑定。`network_identity` 与适配器、`contracts/registries/provider-kinds.yaml` 条目必须在同一变更进入运行期闭集；批准前不得修改 Schema 或在管理面暴露该类型。
 
 ## 3. 基础设施适配器边界
 
-`internal/infra/identity/ncidas` 是唯一与 NCI 网关通信的组件，职责边界如下：
+`internal/infra/identity/ncidas` 是获批后唯一与 NCI 网关通信的组件，批准前不得创建。其职责边界如下：
 
-| 维度 | 目标态约束 |
-|------|------------|
+| 维度 | 强制约束 |
+|------|----------|
 | 传输 | 国密 TLS 双证书双向认证；客户端证书与服务端 CA 校验均不可关闭；`gm_tls` 能力位不可用时 NCI 拒绝启用，不降级标准 TLS |
 | 数字信封 | 每个请求动态生成 SM4 会话密钥；SM2 公钥加密会话密钥，密文按 **C1C3C2** 排序；业务报文使用 SM4-ECB + PKCS#5 填充（实现按 PKCS#7 填充）；会话密钥单次使用、只驻留内存 |
 | 响应解封 | 使用平台 SM2 私钥解封会话密钥，校验 PKCS#5 填充（实现按 PKCS#7 填充）后再解业务报文；填充或摘要校验失败一律拒绝 |
@@ -102,7 +102,7 @@ type VerifyResult struct {
 
 ### 4.1 `network_identity_sessions`
 
-目标表 `guliangiam.network_identity_sessions` 保存发起与回调的一次性绑定关系。表、列、约束与索引以声明式 Schema `contracts/schema/20_identity.yaml` 为唯一事实源，随 NCI 适配器同批引入；本文只定义语义，不复制列清单。
+`guliangiam.network_identity_sessions` 必须保存发起与回调的一次性绑定关系。获批后，表、列、约束与索引以声明式 Schema `contracts/schema/20_identity.yaml` 为唯一事实源，随 NCI 适配器同批引入；批准前不得添加该表，本文只定义语义，不复制列清单。
 
 约束：
 
@@ -133,7 +133,7 @@ type VerifyResult struct {
 1. 登录页选择 NCI 方法，前端向应用服务发起登录初始化。
 2. App 层校验组织/应用已启用 NCI、生成 32 位 `biz_seq`，写入 `mode='login'` 的 pending 行。
 3. App 层调用 `InitiateAuth`，将网关授权地址返回前端；前端只做跳转，不接触证书、密钥或 `biz_seq` 之外的绑定信息。
-4. 网关回调进入协议回调端点；服务端按 `biz_seq` 查行并校验 `org_id`/`app_id`/`mode` 一致，随后调用 `VerifyAuth`。
+4. 网关回调进入协议回调端点；服务端按 `biz_seq` 查行并校验 `organization_id`/`application_id`/`mode` 一致，随后调用 `VerifyAuth`。
 5. `Verified=true` 时绑定/复用 `identity_type='network_identity'` 的用户身份，消费会话行，建立安全会话；会话 `acr` 为 `ncidas`，`amr` 为 `network_identity`。
 6. `Verified=false`、`biz_seq` 过期或已消费时拒绝登录，按 AC-NCIDAS-001/004 返回确定错误码。
 
@@ -181,6 +181,8 @@ NCI 审计事件走统一审计写入器；除统一记录字段外，NCI 相关
 
 ## 8. 配置与事实源
 
+下表列出获批后必须交付的事实源与同批约束；批准前不得据此添加 NCI 类型、表、环境变量、生命周期或 provider kind 条目。
+
 | 配置面 | 唯一事实源 | 本文约定 |
 |--------|------------|----------|
 | 加密能力位、缺失策略、`default`/`gm` 档位 | `contracts/registries/crypto.yaml`（渲染层 `docs/generated/crypto-registry.md`，生成命令 `python3 scripts/gen_registry_md.py`） | 只引用能力位 ID 与 `failure_mode`，不复写能力位清单 |
@@ -200,13 +202,13 @@ NCI 审计事件走统一审计写入器；除统一记录字段外，NCI 相关
 5. 同批交付：适配器、`provider-kinds.yaml` 条目、声明式 Schema 与验收测试同一变更引入；管理面不得提前暴露不可解析类型（§1、§8）。
 6. 结构只改声明层：`network_identity_sessions` 与身份类型闭集变更通过 `contracts/schema/*.yaml` 生成迁移，禁止手写 DDL。
 
-## 10. 落地顺序、外部依赖与验收映射
+## 10. 交付前置条件与验收映射
 
-| 阶段 | 范围 | 同批约束 |
-|------|------|----------|
-| 建模 | 领域端口、`identity_type=network_identity` 目标值、`network_identity_sessions` 声明与迁移 | 不引入运行期注册表条目；不暴露管理面类型 |
-| 适配器 | `internal/infra/identity/ncidas`、国密 TLS/信封/时钟自检、结构化失败、审计接入 | 适配器、`provider-kinds.yaml` 条目、Schema 迁移与验收测试同批合并；缺一不得上线 |
-| 前端 | 登录页方法、提供商配置卡片、实名入口、失败态与 i18n | 方法与配置项从注册表/配置读取，不在组件内硬编码类型或字段清单 |
+| 范围 | 强制交付物 | 前置约束 |
+|------|------------|----------|
+| 批准前文档/契约设计 | 本文中的领域端口形状、身份类型约束、表语义、流程、安全约束与验收映射 | **只允许文档/契约设计**；不得创建端口、适配器、Schema 声明、迁移、注册表/OpenAPI 条目、前端入口或测试骨架 |
+| 获批后同批实现 | 领域端口、`identity_type=network_identity`、`network_identity_sessions` 声明与生成迁移、适配器与 App 编排 | 适配器、`provider-kinds.yaml` 条目、Schema 迁移、消费方与验收测试同批合并；缺一不得上线 |
+| 前端 | 登录页方法、提供商配置卡片、实名入口、失败态与 i18n | 获批后与可解析的后端类型同批交付；方法与配置项从注册表/配置读取，不在组件内硬编码类型或字段清单 |
 
 外部强依赖：
 
@@ -219,17 +221,17 @@ NCI 审计事件走统一审计写入器；除统一记录字段外，NCI 相关
 
 ### 10.1 验收映射
 
-| AC 编号 | 设计条款 | 验证锚点 |
-|---------|----------|----------|
-| AC-NCIDAS-001 | §3 失败分类、§5.3 | 错误码 `unavailable`（`contracts/registries/errors.yaml`）；同批交付测试（当前不存在）：`internal/infra/identity/ncidas/*_test.go`（失败注入） |
-| AC-NCIDAS-002 | §2.1、§4.1、§6 | `contracts/schema/20_identity.yaml`、`contracts/schema/60_audit.yaml`（现有声明不含 `network_identity_sessions`，目标表随适配器同批引入）；同批交付测试（当前不存在）：`internal/infra/identity/ncidas/*_test.go`（载荷断言） |
-| AC-NCIDAS-003 | §3 时钟 | `gm_tls`（`contracts/registries/crypto.yaml`；通用材料自检见 `internal/platform/crypto/gm_tls_test.go`，仅证明通用能力）；同批交付测试（当前不存在）：`internal/infra/identity/ncidas/*_test.go`（时钟自检） |
-| AC-NCIDAS-004 | §2.2、§4.2、§5 | `uq_identity_provider_subject`（`contracts/schema/20_identity.yaml`；仅证明通用身份绑定唯一性）；同批交付测试（当前不存在）：`internal/app/networkidentity/*_test.go`（并发重放） |
-| AC-NCIDAS-005 | §5 流程隔离 | 同批交付测试（当前不存在）：`internal/app/networkidentity/*_test.go`（登录/实名分离）；失败路径复用 AC-NCIDAS-001 |
-| AC-NCIDAS-006 | §5.1 登录流程、§4.1 `network_identity_sessions` | 同批交付测试（当前不存在）：会话建立、`biz_seq` 一次性消费与单会话计数 |
-| AC-NCIDAS-007 | §5.3 失败处置、§4.1 绑定行 | 同批交付测试（当前不存在）：租户与应用绑定、404 防枚举与响应形态对比 |
-| AC-NCIDAS-008 | §6 审计口径 | 同批交付测试（当前不存在）：审计字段最小化断言 |
+| AC 编号 | 设计条款 | 必须交付的验证锚点 |
+|---------|----------|--------------------|
+| AC-NCIDAS-001 | §3 失败分类、§5.3 | 错误码 `unavailable`（`contracts/registries/errors.yaml`）；`internal/infra/identity/ncidas/*_test.go` 必须覆盖 TLS、信封、时钟与网络失败注入 |
+| AC-NCIDAS-002 | §2.1、§4.1、§6 | `contracts/schema/20_identity.yaml`、`contracts/schema/60_audit.yaml` 与生成迁移；`internal/infra/identity/ncidas/*_test.go` 必须断言绑定行结构与审计载荷最小化 |
+| AC-NCIDAS-003 | §3 时钟 | `gm_tls`（`contracts/registries/crypto.yaml`）；`internal/infra/identity/ncidas/*_test.go` 必须覆盖 3 秒边界与每次发起前复核。`internal/platform/crypto/gm_tls_test.go` 只证明通用能力 |
+| AC-NCIDAS-004 | §2.2、§4.2、§5 | `uq_identity_provider_subject`（`contracts/schema/20_identity.yaml`）；`internal/app/networkidentity/*_test.go` 必须覆盖并发核验与重放。通用唯一约束不替代 NCI 幂等测试 |
+| AC-NCIDAS-005 | §5 流程隔离 | `internal/app/networkidentity/*_test.go` 必须证明登录可建立会话、实名不建立会话/令牌且状态互不污染；失败路径复用 AC-NCIDAS-001 |
+| AC-NCIDAS-006 | §5.1 登录流程、§4.1 `network_identity_sessions` | `internal/app/networkidentity/*_test.go` 必须证明会话建立、`biz_seq` 原子一次性消费与单会话计数 |
+| AC-NCIDAS-007 | §5.3 失败处置、§4.1 绑定行 | `internal/app/networkidentity/*_test.go` 必须证明租户/应用绑定、404 防枚举、409 重放与无副作用 |
+| AC-NCIDAS-008 | §6 审计口径 | `internal/app/networkidentity/*_test.go` 必须断言成功/失败/越权/重放审计字段最小化，且不含姓名、证件号、手机号、人脸、证书、密钥或密文 |
 
-> 规划态备注：NCI 适配器、`network_identity_sessions` 声明、`provider-kinds.yaml` 条目与上表「同批交付测试（当前不存在）」随外部依赖满足同批引入；Schema、注册表、`gm_tls` 与设计条款锚点只能证明通用能力，不能证明 NCI 已实现。
+批准前，Schema、注册表、`gm_tls` 通用测试与设计条款锚点只能证明其各自边界，不得作为 NCI 实现证据。获批后，上述同批测试必须全部通过；复现：`go test ./internal/app/networkidentity ./internal/infra/identity/ncidas`。
 
 验收条件见 [acceptance-criteria.md](../../acceptance-criteria.md) 的 `AC-NCIDAS-001` ~ `AC-NCIDAS-008`；登录页集成位置见 [login.md](login.md) 的「国家网络身份认证」小节。
