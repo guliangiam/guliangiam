@@ -25,7 +25,7 @@
 | S-06 | 租户隔离双防线：RLS FORCE 强制 + TenantFilter 作用域注入（StrictMode=false，未认证请求显式回落 built-in 供公开 discovery），无作用域即空结果 | §2.9.1；ADR-016、ADR-036 | AC-TENANT-003、AC-RLS-001、AC-RLS-002 | `contracts/registries/tenant-isolation.yaml`、`internal/platform/db/rls.go`、`internal/transport/http/middleware/tenant_filter.go` |
 | S-07 | 授权 fail-close：Casbin/ReBAC 不可用或评估出错一律拒绝（503） | §2.8 | AC-PERM-001、AC-PERM-003、AC-PERM-004 | `internal/transport/http/api/v1/auth/auth_middleware.go`、`route.Definition.Permission` |
 | S-08 | 跨租户访问统一返回 404，与「资源不存在」不可区分 | §2.9.1 | AC-TENANT-001、AC-TENANT-002 | `internal/transport/http/middleware/tenant_resolution.go`、`internal/transport/http/route` |
-| S-09 | 公开白名单精确到「方法 + 路径模板」，禁止整前缀豁免 | §2.8 | AC-PERM-004 | `internal/transport/http/api/v1/auth/auth_paths.go`、`contracts/registries/surfaces.yaml` |
+| S-09 | 公开白名单仅两种形态：精确「方法 + 路径模板」（`PublicRuleExact`）与协议前缀族（`PublicRuleFamily`）；前缀族必须与 `contracts/registries/surfaces.yaml` 声明的协议面逐一对应且只覆盖租户级协议端点（如根级 CAS 为 `/cas/{organizationSlug}/{applicationSlug}/*` 作用域模板），不得覆盖管理面/业务面。挂载在受保护组内的会话内协议端点（如 `/api/v1/auth/cas/*`，含 `/login` 重定向入口与 `serviceValidate` 等）经认证中间件保护，不属于公开前缀豁免；根路径未挂载的族前缀（泛型 `/cas/`）在路由契约中无对应端点，豁免仅在真实协议端点上生效 | §2.8 | AC-PERM-004 | `internal/transport/http/api/v1/auth/auth_paths.go`、`contracts/registries/surfaces.yaml` |
 | S-10 | 拒绝与越权同样写审计，不存在「只拒绝不记录」路径 | §2.9 | AC-TENANT-001/002 的审计子句 | `internal/app/*/audit_outbox.go`、`records` |
 | S-11 | 缓存只承载可重建数据，缺失回源，吊销事件驱动失效 | §2.8；ADR-010 | AC-TOKEN-004、AC-PERM-002 | `contracts/registries/cache.yaml` |
 | S-12 | 一切外部副作用经 Outbox 异步投递，请求路径禁同步外呼 | ADR-008；[outbox.md](../design/infrastructure/outbox.md) | AC-OUTBOX-001/002/003、AC-EVENT-001/002 | `internal/platform/outbox`、`contracts/registries/outbox.yaml` |
