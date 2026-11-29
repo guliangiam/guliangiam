@@ -71,7 +71,9 @@ export function FederationTrustsTab({ poolId }: FederationTrustsTabProps) {
         description={tc("workload.trusts.description", {
           defaultValue: "OIDC issuers and explicit subject patterns trusted by this pool.",
         })}
-        query={query}
+        query={query.query}
+        serverPagination={query.serverPagination}
+        hideSearch
         tableId="workload-federation-trusts"
         emptyContent={
           <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={tc("noData")}>

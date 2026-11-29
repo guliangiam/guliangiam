@@ -17,7 +17,7 @@ type IdentityPoolsTabProps = {
 export function IdentityPoolsTab({ onSelectPool, activePoolId }: IdentityPoolsTabProps) {
   const { t: tc } = useTranslation("common");
   const [createOpen, setCreateOpen] = useState(false);
-  const query = useIdentityPools();
+  const list = useIdentityPools();
 
   return (
     <>
@@ -26,7 +26,8 @@ export function IdentityPoolsTab({ onSelectPool, activePoolId }: IdentityPoolsTa
         description={tc("workload.pools.description", {
           defaultValue: "Select a pool to configure its federation trusts and service accounts.",
         })}
-        query={query}
+        query={list.query}
+        serverPagination={list.serverPagination}
         tableId="workload-identity-pools"
         emptyContent={
           <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={tc("noData")}>

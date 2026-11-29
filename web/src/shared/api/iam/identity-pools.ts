@@ -77,6 +77,11 @@ export type ServiceAccountDeletePrecheck = {
   revision: number;
 };
 
+export type IdentityPoolListParams = {
+  page: number;
+  pageSize: number;
+};
+
 export type CreateIdentityPoolRequest = {
   name: string;
   displayName?: string;
@@ -117,12 +122,22 @@ export type ServiceAccountCredentials = {
   clientSecretPlain: string;
 };
 
-function withOrganization(path: string, organizationId: string, list = false): string {
+function withOrganization(
+  path: string,
+  organizationId: string,
+  pagination?: IdentityPoolListParams,
+): string {
   // Inline the list paging params instead of spreading a shared constant:
   // the static API-parameter gate reads object spreads as literal query keys
   // and reported a phantom "LIST_QUERY" parameter that no handler reads.
   const query = new URLSearchParams(
-    list ? { organizationId, page: "1", pageSize: "100" } : { organizationId },
+    pagination
+      ? {
+          organizationId,
+          page: String(pagination.page),
+          pageSize: String(pagination.pageSize),
+        }
+      : { organizationId },
   );
   return `${path}?${query.toString()}`;
 }
@@ -135,9 +150,9 @@ async function requestRequired<T>(path: string, init?: RequestInit): Promise<T> 
   return response;
 }
 
-export function listIdentityPools(organizationId: string) {
+export function listIdentityPools(organizationId: string, pagination: IdentityPoolListParams) {
   return requestRequired<IamListResponse<IdentityPoolItem>>(
-    withOrganization(IDENTITY_POOLS, organizationId, true),
+    withOrganization(IDENTITY_POOLS, organizationId, pagination),
   );
 }
 
@@ -154,9 +169,13 @@ export function createIdentityPool(organizationId: string, input: CreateIdentity
   });
 }
 
-export function listFederationTrusts(organizationId: string, poolId: string) {
+export function listFederationTrusts(
+  organizationId: string,
+  poolId: string,
+  pagination: IdentityPoolListParams = { page: 1, pageSize: 100 },
+) {
   return requestRequired<IamListResponse<FederationTrustItem>>(
-    withOrganization(IDENTITY_POOL_FEDERATION_TRUSTS(poolId), organizationId, true),
+    withOrganization(IDENTITY_POOL_FEDERATION_TRUSTS(poolId), organizationId, pagination),
   );
 }
 
@@ -207,9 +226,13 @@ export function matchFederationTrustSubject(
   );
 }
 
-export function listServiceAccounts(organizationId: string, poolId: string) {
+export function listServiceAccounts(
+  organizationId: string,
+  poolId: string,
+  pagination: IdentityPoolListParams = { page: 1, pageSize: 100 },
+) {
   return requestRequired<IamListResponse<ServiceAccountItem>>(
-    withOrganization(IDENTITY_POOL_SERVICE_ACCOUNTS(poolId), organizationId, true),
+    withOrganization(IDENTITY_POOL_SERVICE_ACCOUNTS(poolId), organizationId, pagination),
   );
 }
 

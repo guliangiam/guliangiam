@@ -84,7 +84,9 @@ export function ServiceAccountsTab({ poolId }: ServiceAccountsTabProps) {
         description={tc("workload.serviceAccounts.description", {
           defaultValue: "Issue scoped, short-lived workload credentials for this pool.",
         })}
-        query={query}
+        query={query.query}
+        serverPagination={query.serverPagination}
+        hideSearch
         tableId="workload-service-accounts"
         emptyContent={
           <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={tc("noData")}>

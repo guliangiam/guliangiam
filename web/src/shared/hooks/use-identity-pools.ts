@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useSessionStore } from "@/features/session/session-store";
 import { queryKeys } from "@/shared/api/query-keys";
+import { useCrudList } from "./useCrudList";
 import {
   createFederationTrust,
   createIdentityPool,
@@ -21,7 +22,11 @@ import {
   type CreateFederationTrustRequest,
   type CreateIdentityPoolRequest,
   type CreateServiceAccountRequest,
+  type IdentityPoolItem,
+  type IdentityPoolListParams,
+  type FederationTrustItem,
   type MatchSubjectRequest,
+  type ServiceAccountItem,
   type WorkloadMutableStatus,
 } from "@/shared/api/iam/identity-pools";
 
@@ -44,12 +49,15 @@ function requirePoolScope(organizationId: string | undefined, poolId: string | u
 
 export function useIdentityPools() {
   const organizationId = useOrganizationId();
-  return useQuery({
-    queryKey: queryKeys["identity-pools"].lists(organizationId ?? ""),
-    queryFn: () => listIdentityPools(requireOrganization(organizationId)),
+  return useCrudList<IdentityPoolItem, IdentityPoolListParams, string>({
+    initialPageSize: 20,
+    buildQueryKey: (params) => queryKeys["identity-pools"].list(organizationId ?? "", params),
+    buildParams: ({ page, pageSize }) => ({ page, pageSize }),
+    paginatedFn: async (params) => {
+      const result = await listIdentityPools(requireOrganization(organizationId), params);
+      return { items: result.items, total: result.page.total };
+    },
     enabled: Boolean(organizationId),
-    select: (data) => data.items,
-    staleTime: POOL_STALE,
   });
 }
 
@@ -80,15 +88,19 @@ export function useCreateIdentityPool() {
 
 export function useFederationTrusts(poolId: string | undefined) {
   const organizationId = useOrganizationId();
-  return useQuery({
-    queryKey: queryKeys["identity-pools"]["federation-trusts"](organizationId ?? "", poolId ?? ""),
-    queryFn: () => {
+  return useCrudList<FederationTrustItem, IdentityPoolListParams, string>({
+    initialPageSize: 20,
+    buildQueryKey: (params) => [
+      ...queryKeys["identity-pools"]["federation-trusts"](organizationId ?? "", poolId ?? ""),
+      params,
+    ],
+    buildParams: ({ page, pageSize }) => ({ page, pageSize }),
+    paginatedFn: async (params) => {
       const scope = requirePoolScope(organizationId, poolId);
-      return listFederationTrusts(scope.orgId, scope.poolId);
+      const result = await listFederationTrusts(scope.orgId, scope.poolId, params);
+      return { items: result.items, total: result.page.total };
     },
     enabled: Boolean(organizationId && poolId),
-    select: (data) => data.items,
-    staleTime: POOL_STALE,
   });
 }
 
@@ -178,15 +190,19 @@ export function useDeleteFederationTrust(poolId: string | undefined) {
 
 export function useServiceAccounts(poolId: string | undefined) {
   const organizationId = useOrganizationId();
-  return useQuery({
-    queryKey: queryKeys["identity-pools"]["service-accounts"](organizationId ?? "", poolId ?? ""),
-    queryFn: () => {
+  return useCrudList<ServiceAccountItem, IdentityPoolListParams, string>({
+    initialPageSize: 20,
+    buildQueryKey: (params) => [
+      ...queryKeys["identity-pools"]["service-accounts"](organizationId ?? "", poolId ?? ""),
+      params,
+    ],
+    buildParams: ({ page, pageSize }) => ({ page, pageSize }),
+    paginatedFn: async (params) => {
       const scope = requirePoolScope(organizationId, poolId);
-      return listServiceAccounts(scope.orgId, scope.poolId);
+      const result = await listServiceAccounts(scope.orgId, scope.poolId, params);
+      return { items: result.items, total: result.page.total };
     },
     enabled: Boolean(organizationId && poolId),
-    select: (data) => data.items,
-    staleTime: POOL_STALE,
   });
 }
 
