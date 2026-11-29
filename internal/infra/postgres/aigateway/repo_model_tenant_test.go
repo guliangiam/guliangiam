@@ -61,7 +61,7 @@ func TestModelsRepository_UpdateForOrganization_BindsTenantPredicate(t *testing.
 
 	require.Contains(t, call.sql, "organization_id = guliangiam.resolve_org_id($11)")
 	require.Len(t, call.args, 11)
-	require.Equal(t, int64(1), call.args[8], "revision guard stays at $9")
+	require.Equal(t, int64(2), call.args[8], "revision guard binds the fetched revision at $9")
 	require.Equal(t, "m-1", call.args[9])
 	require.Equal(t, "org-1", call.args[10], "trusted tenant is the last predicate")
 }
@@ -101,7 +101,7 @@ func TestAliasesRepository_UpdateForOrganization_BindsTenantPredicate(t *testing
 
 	require.Contains(t, call.sql, "organization_id = guliangiam.resolve_org_id($8)")
 	require.Len(t, call.args, 8)
-	require.Equal(t, int64(1), call.args[5], "revision guard stays at $6")
+	require.Equal(t, int64(2), call.args[5], "revision guard binds the fetched revision at $6")
 	require.Equal(t, "a-1", call.args[6])
 	require.Equal(t, "org-1", call.args[7], "trusted tenant is the last predicate")
 }

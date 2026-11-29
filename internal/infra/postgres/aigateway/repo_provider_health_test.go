@@ -123,7 +123,7 @@ func TestProvidersRepository_UpdateForOrganization_BindsTenantPredicate(t *testi
 
 	require.Contains(t, capturedSQL, "organization_id = guliangiam.resolve_org_id($20)")
 	require.Len(t, capturedArgs, 20)
-	require.Equal(t, int64(1), capturedArgs[17], "revision guard stays at $18")
+	require.Equal(t, int64(2), capturedArgs[17], "revision guard binds the fetched revision at $18")
 	require.Equal(t, "p-1", capturedArgs[18])
 	require.Equal(t, "org-1", capturedArgs[19], "trusted tenant is the last predicate")
 }

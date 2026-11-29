@@ -6,6 +6,7 @@ import (
 	"time"
 
 	domain "github.com/guliangiam/guliangiam/internal/domain/aigateway"
+	"github.com/guliangiam/guliangiam/internal/infra/postgres/pgerror"
 	"github.com/guliangiam/guliangiam/internal/infra/postgres/shared"
 	apperrors "github.com/guliangiam/guliangiam/internal/platform/errors"
 	"github.com/jackc/pgx/v5"
@@ -90,7 +91,7 @@ func (r QuotaPoliciesRepository) Create(ctx context.Context, q *domain.LlmQuotaP
 		q.LimitType, q.LimitValue, q.ResetCycle, q.Status,
 		q.CreatedAt, q.UpdatedAt, q.DeletedAt, q.Revision,
 	)
-	return err
+	return pgerror.Map(err)
 }
 
 func (r QuotaPoliciesRepository) Update(ctx context.Context, q *domain.LlmQuotaPolicy) error {
@@ -98,13 +99,13 @@ func (r QuotaPoliciesRepository) Update(ctx context.Context, q *domain.LlmQuotaP
 	err := r.db.QueryRow(ctx, queryQuotaPolicyUpdate,
 		q.Scope, q.ScopeRef, q.LimitType, q.LimitValue, q.ResetCycle, q.Status,
 		q.UpdatedAt, q.DeletedAt,
-		q.Revision-1, q.ID,
+		q.Revision, q.ID,
 	).Scan(&newRevision)
 	if err != nil {
 		if err == pgx.ErrNoRows {
 			return apperrors.NewConflict("quota policy revision conflict")
 		}
-		return err
+		return pgerror.Map(err)
 	}
 	q.Revision = newRevision
 	return nil
@@ -112,7 +113,7 @@ func (r QuotaPoliciesRepository) Update(ctx context.Context, q *domain.LlmQuotaP
 
 func (r QuotaPoliciesRepository) Delete(ctx context.Context, id string) error {
 	_, err := r.db.Exec(ctx, queryQuotaPolicyDelete, id)
-	return err
+	return pgerror.Map(err)
 }
 
 // UpdateForOrganization persists the aggregate only inside organizationID.
@@ -129,7 +130,7 @@ func (r QuotaPoliciesRepository) UpdateForOrganization(ctx context.Context, q *d
 		if err == pgx.ErrNoRows {
 			return apperrors.NewConflict("quota policy revision conflict")
 		}
-		return err
+		return pgerror.Map(err)
 	}
 	q.Revision = newRevision
 	return nil
@@ -140,7 +141,7 @@ func (r QuotaPoliciesRepository) UpdateForOrganization(ctx context.Context, q *d
 func (r QuotaPoliciesRepository) DeleteForOrganization(ctx context.Context, organizationID, id string) error {
 	tag, err := r.db.Exec(ctx, queryQuotaPolicyDeleteForOrganization, id, organizationID)
 	if err != nil {
-		return err
+		return pgerror.Map(err)
 	}
 	if tag.RowsAffected() == 0 {
 		return apperrors.NewNotFound("quota policy not found")

@@ -5,6 +5,7 @@ import (
 	"time"
 
 	domain "github.com/guliangiam/guliangiam/internal/domain/aigateway"
+	"github.com/guliangiam/guliangiam/internal/infra/postgres/pgerror"
 	"github.com/guliangiam/guliangiam/internal/infra/postgres/shared"
 	apperrors "github.com/guliangiam/guliangiam/internal/platform/errors"
 	"github.com/jackc/pgx/v5"
@@ -103,7 +104,7 @@ func (r ModelsRepository) Create(ctx context.Context, m *domain.LlmModel) error 
 		caps, m.MaxContextTokens, m.MaxOutputTokens,
 		m.Status, m.CreatedAt, m.UpdatedAt, m.DeletedAt, m.Revision,
 	)
-	return err
+	return pgerror.Map(err)
 }
 
 func (r ModelsRepository) Update(ctx context.Context, m *domain.LlmModel) error {
@@ -116,13 +117,13 @@ func (r ModelsRepository) Update(ctx context.Context, m *domain.LlmModel) error 
 		m.ProviderModelName, m.DisplayName, caps,
 		m.MaxContextTokens, m.MaxOutputTokens, m.Status,
 		m.UpdatedAt, m.DeletedAt,
-		m.Revision-1, m.ID,
+		m.Revision, m.ID,
 	).Scan(&newRevision)
 	if err != nil {
 		if err == pgx.ErrNoRows {
 			return apperrors.NewConflict("model revision conflict")
 		}
-		return err
+		return pgerror.Map(err)
 	}
 	m.Revision = newRevision
 	return nil
@@ -130,7 +131,7 @@ func (r ModelsRepository) Update(ctx context.Context, m *domain.LlmModel) error 
 
 func (r ModelsRepository) Delete(ctx context.Context, id string) error {
 	_, err := r.db.Exec(ctx, queryModelDelete, id)
-	return err
+	return pgerror.Map(err)
 }
 
 // UpdateForOrganization persists the aggregate only inside organizationID.
@@ -146,13 +147,13 @@ func (r ModelsRepository) UpdateForOrganization(ctx context.Context, m *domain.L
 		m.ProviderModelName, m.DisplayName, caps,
 		m.MaxContextTokens, m.MaxOutputTokens, m.Status,
 		m.UpdatedAt, m.DeletedAt,
-		m.Revision-1, m.ID, organizationID,
+		m.Revision, m.ID, organizationID,
 	).Scan(&newRevision)
 	if err != nil {
 		if err == pgx.ErrNoRows {
 			return apperrors.NewConflict("model revision conflict")
 		}
-		return err
+		return pgerror.Map(err)
 	}
 	m.Revision = newRevision
 	return nil
@@ -163,7 +164,7 @@ func (r ModelsRepository) UpdateForOrganization(ctx context.Context, m *domain.L
 func (r ModelsRepository) DeleteForOrganization(ctx context.Context, organizationID, id string) error {
 	tag, err := r.db.Exec(ctx, queryModelDeleteForOrganization, id, organizationID)
 	if err != nil {
-		return err
+		return pgerror.Map(err)
 	}
 	if tag.RowsAffected() == 0 {
 		return apperrors.NewNotFound("model not found")
@@ -271,7 +272,7 @@ func (r AliasesRepository) Create(ctx context.Context, a *domain.LlmModelAlias) 
 		a.ID, a.OrganizationID, a.Alias, a.DisplayName,
 		a.Status, a.CreatedAt, a.UpdatedAt, a.DeletedAt, a.Revision,
 	)
-	return err
+	return pgerror.Map(err)
 }
 
 func (r AliasesRepository) Update(ctx context.Context, a *domain.LlmModelAlias) error {
@@ -279,13 +280,13 @@ func (r AliasesRepository) Update(ctx context.Context, a *domain.LlmModelAlias) 
 	err := r.db.QueryRow(ctx, queryAliasUpdate,
 		a.Alias, a.DisplayName, a.Status,
 		a.UpdatedAt, a.DeletedAt,
-		a.Revision-1, a.ID,
+		a.Revision, a.ID,
 	).Scan(&newRevision)
 	if err != nil {
 		if err == pgx.ErrNoRows {
 			return apperrors.NewConflict("alias revision conflict")
 		}
-		return err
+		return pgerror.Map(err)
 	}
 	a.Revision = newRevision
 	return nil
@@ -293,7 +294,7 @@ func (r AliasesRepository) Update(ctx context.Context, a *domain.LlmModelAlias) 
 
 func (r AliasesRepository) Delete(ctx context.Context, id string) error {
 	_, err := r.db.Exec(ctx, queryAliasDelete, id)
-	return err
+	return pgerror.Map(err)
 }
 
 // UpdateForOrganization persists the aggregate only inside organizationID.
@@ -304,13 +305,13 @@ func (r AliasesRepository) UpdateForOrganization(ctx context.Context, a *domain.
 	err := r.db.QueryRow(ctx, queryAliasUpdateForOrganization,
 		a.Alias, a.DisplayName, a.Status,
 		a.UpdatedAt, a.DeletedAt,
-		a.Revision-1, a.ID, organizationID,
+		a.Revision, a.ID, organizationID,
 	).Scan(&newRevision)
 	if err != nil {
 		if err == pgx.ErrNoRows {
 			return apperrors.NewConflict("alias revision conflict")
 		}
-		return err
+		return pgerror.Map(err)
 	}
 	a.Revision = newRevision
 	return nil
@@ -321,7 +322,7 @@ func (r AliasesRepository) UpdateForOrganization(ctx context.Context, a *domain.
 func (r AliasesRepository) DeleteForOrganization(ctx context.Context, organizationID, id string) error {
 	tag, err := r.db.Exec(ctx, queryAliasDeleteForOrganization, id, organizationID)
 	if err != nil {
-		return err
+		return pgerror.Map(err)
 	}
 	if tag.RowsAffected() == 0 {
 		return apperrors.NewNotFound("alias not found")
@@ -409,7 +410,7 @@ func (r PriceVersionsRepository) Create(ctx context.Context, v *domain.LlmPriceV
 		v.InputPricePer1M, v.OutputPricePer1M, v.Currency, v.EffectiveFrom,
 		v.CreatedAt, v.UpdatedAt, v.DeletedAt, v.Revision,
 	)
-	return err
+	return pgerror.Map(err)
 }
 
 func (r PriceVersionsRepository) List(ctx context.Context, organizationID string) ([]*domain.LlmPriceVersion, error) {
@@ -436,7 +437,7 @@ func (r PriceVersionsRepository) Update(ctx context.Context, v *domain.LlmPriceV
 		v.Currency, v.EffectiveFrom, v.UpdatedAt, v.ID,
 	)
 	if err != nil {
-		return err
+		return pgerror.Map(err)
 	}
 	if tag.RowsAffected() == 0 {
 		return apperrors.NewNotFound("price version not found")
@@ -448,7 +449,7 @@ func (r PriceVersionsRepository) Delete(ctx context.Context, id string) error {
 	now := time.Now().UTC()
 	tag, err := r.db.Exec(ctx, queryPriceVersionSoftDelete, now, now, id)
 	if err != nil {
-		return err
+		return pgerror.Map(err)
 	}
 	if tag.RowsAffected() == 0 {
 		return apperrors.NewNotFound("price version not found")
@@ -470,7 +471,7 @@ func (r PriceVersionsRepository) UpdateForOrganization(ctx context.Context, v *d
 		if err == pgx.ErrNoRows {
 			return apperrors.NewConflict("price version revision conflict")
 		}
-		return err
+		return pgerror.Map(err)
 	}
 	v.Revision = newRevision
 	return nil
@@ -482,7 +483,7 @@ func (r PriceVersionsRepository) DeleteForOrganization(ctx context.Context, orga
 	now := time.Now().UTC()
 	tag, err := r.db.Exec(ctx, queryPriceVersionDeleteForOrganization, now, now, id, organizationID)
 	if err != nil {
-		return err
+		return pgerror.Map(err)
 	}
 	if tag.RowsAffected() == 0 {
 		return apperrors.NewNotFound("price version not found")

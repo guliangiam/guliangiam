@@ -4,6 +4,7 @@ import (
 	"context"
 
 	domain "github.com/guliangiam/guliangiam/internal/domain/aigateway"
+	"github.com/guliangiam/guliangiam/internal/infra/postgres/pgerror"
 	"github.com/guliangiam/guliangiam/internal/infra/postgres/shared"
 	apperrors "github.com/guliangiam/guliangiam/internal/platform/errors"
 	"github.com/jackc/pgx/v5"
@@ -102,7 +103,7 @@ func (r ProvidersRepository) Create(ctx context.Context, p *domain.LlmProvider) 
 		p.RPMLimit, p.TPMLimit,
 		p.CreatedAt, p.UpdatedAt, p.DeletedAt, p.Revision,
 	)
-	return err
+	return pgerror.Map(err)
 }
 
 func (r ProvidersRepository) Update(ctx context.Context, p *domain.LlmProvider) error {
@@ -117,13 +118,13 @@ func (r ProvidersRepository) Update(ctx context.Context, p *domain.LlmProvider) 
 		p.RequestTimeoutMs, p.MaxRetries, p.Priority, p.Weight,
 		p.RPMLimit, p.TPMLimit,
 		p.UpdatedAt, p.DeletedAt,
-		p.Revision-1, p.ID,
+		p.Revision, p.ID,
 	).Scan(&newRevision)
 	if err != nil {
 		if err == pgx.ErrNoRows {
 			return apperrors.NewConflict("provider revision conflict")
 		}
-		return err
+		return pgerror.Map(err)
 	}
 	p.Revision = newRevision
 	return nil
@@ -131,7 +132,7 @@ func (r ProvidersRepository) Update(ctx context.Context, p *domain.LlmProvider) 
 
 func (r ProvidersRepository) Delete(ctx context.Context, id string) error {
 	_, err := r.db.Exec(ctx, queryProviderDelete, id)
-	return err
+	return pgerror.Map(err)
 }
 
 // UpdateForOrganization persists the aggregate only inside organizationID.
@@ -149,13 +150,13 @@ func (r ProvidersRepository) UpdateForOrganization(ctx context.Context, p *domai
 		p.RequestTimeoutMs, p.MaxRetries, p.Priority, p.Weight,
 		p.RPMLimit, p.TPMLimit,
 		p.UpdatedAt, p.DeletedAt,
-		p.Revision-1, p.ID, organizationID,
+		p.Revision, p.ID, organizationID,
 	).Scan(&newRevision)
 	if err != nil {
 		if err == pgx.ErrNoRows {
 			return apperrors.NewConflict("provider revision conflict")
 		}
-		return err
+		return pgerror.Map(err)
 	}
 	p.Revision = newRevision
 	return nil
@@ -166,7 +167,7 @@ func (r ProvidersRepository) UpdateForOrganization(ctx context.Context, p *domai
 func (r ProvidersRepository) DeleteForOrganization(ctx context.Context, organizationID, id string) error {
 	tag, err := r.db.Exec(ctx, queryProviderDeleteForOrganization, id, organizationID)
 	if err != nil {
-		return err
+		return pgerror.Map(err)
 	}
 	if tag.RowsAffected() == 0 {
 		return apperrors.NewNotFound("provider not found")
