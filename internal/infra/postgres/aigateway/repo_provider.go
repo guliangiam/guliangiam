@@ -88,8 +88,14 @@ func (r ProvidersRepository) Create(ctx context.Context, p *domain.LlmProvider) 
 	if err != nil {
 		return err
 	}
+	// provider_id 锚定统一注册层 providers(id)。专用控制台创建的供应商没有
+	// 注册行，必须写 NULL；此前误传自身 ID 触发 fk_llm_providers_provider_id_providers。
+	var providerID any
+	if p.ProviderID != "" {
+		providerID = p.ProviderID
+	}
 	_, err = r.db.Exec(ctx, queryProviderInsert,
-		p.ID, p.OrganizationID, p.ID, p.Name, p.DisplayName, p.ProviderType,
+		p.ID, p.OrganizationID, providerID, p.Name, p.DisplayName, p.ProviderType,
 		protocols, p.PreferredProtocol, p.BaseURL,
 		p.APIKeySealed, p.APIKeyFingerprint, p.Status,
 		p.RequestTimeoutMs, p.MaxRetries, p.Priority, p.Weight,

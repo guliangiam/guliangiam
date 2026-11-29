@@ -133,7 +133,8 @@ func (s *UnifiedService) newProvider(ctx context.Context, tx appuow.UnitOfWork, 
 			return nil, err
 		}
 		provider.Detail = &domainai.LlmProvider{
-			ID: id, OrganizationID: command.OrganizationID, Name: command.Name, DisplayName: displayName,
+			ID: id, OrganizationID: command.OrganizationID, ProviderID: id,
+			Name: command.Name, DisplayName: displayName,
 			ProviderType: config.ProviderType, BaseURL: config.BaseURL, APIKeySealed: sealed,
 			APIKeyFingerprint: fingerprintSecret(config.APIKey), Status: domainai.ProviderStatusTesting,
 			SupportedProtocols: append([]string(nil), config.SupportedProtocols...), PreferredProtocol: config.PreferredProtocol,
