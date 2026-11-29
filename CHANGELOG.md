@@ -465,6 +465,14 @@
 | **V4.403** | **2026-11-28** | 登录预览真实化（FE-B-23，关闭 OPEN-FE-12）：`LoginPreviewPanel` 移除四类桩件（能力全 false / 硬编码 google·wechat·apple / 空验证码 widget / 固定 zh-CN+en 语言列表）与自定义登录 HTML 的 preview-only Alert，改为复用真实登录页的同一批派生（`useBrowserCapabilities` + `getSigninMethodTabs`、`getVisibleSigninProviders` + `buildProviderSigninOptions`、`useCaptchaFlow` + 与真实页同一个 lazy `CaptchaWidget`、组织 `settings.languages`、应用自身 `signupUrl`/`forgetUrl`/`enableSignup`）；`getVisibleSigninProviders` 上收为 `web/src/shared/lib/auth-signin-providers.ts` 的单一实现，`useLoginPageViewModel.ts` 的私有副本删除 |
 
 ## [Unreleased] — 2026-11-03
+- fix(providers): appSecret 创建/补丁写链接通加密轮换与互斥校验（BE-APPSEC）
+  - `CreateProviderCommand`/`PatchProviderCommand`/`CreateProviderRequest`/`PatchProviderRequest` 新增 `AppSecret` 字段并贯通 toCommand 映射。
+  - `unified_native.go`：创建原生 provider 时 `AppSecret` 进入加密存储路径（`secretTypeAppSecret` + 指纹 + 当前密钥版本），此前仅 `ClientSecret` 生效导致 appSecret 明文路径缺失。
+  - `unified_mutation.go`：补丁 `AppSecret` 自动转为 `RotateProviderSecretCommand{SecretType: app_secret}`，与 clientSecret 同语义。
+  - `strategies.go`：`patchRotatesSecret` 将 AppSecret 计入轮换判定。
+  - `validation.go`：创建时 `clientSecret` 与 `appSecret` 互斥（不可同时初始化）；补丁时空白 appSecret 拒绝（清除须走显式轮换语义）。
+  - 新增 `unified_app_secret_test.go`（9 用例）与 `request_test.go` 更新。
+  - 验证：HEAD 基线隔离 worktree 携 9 文件簇 `go build ./internal/...` 通过、`go test -count=1 ./internal/app/providers ./internal/transport/http/api/v1/providers` 双包绿。边界：`openapi.yaml` 的 appSecret schema 段属在制 `scripts/gen_openapi.py` 升级批（并行会话），本批未携带；HEAD 生成器输出与本批代码零差异成立。L6 真实厂商密钥写入未执行。
 - fix(notification): WebhookURL 工厂回退链接通，厂商响应统一收口且凭据不入错误（BE-NOTIF）
   - `factory.go`：`SendNotification` 在收件人为空且 provider 属于 webhook 型（dingtalk/lark/wecom/slack/discord/rocketchat/teams）时回退 `Metadata["webhook_url"]`；其他 provider 收件人语义保持不变；非法 webhook 元数据拒绝。
   - `provider.go` 统一助手：`providerHTTPError`（仅 provider+状态码，不回显响应体）、`providerTransportError`（保留 `context.Canceled`/`DeadlineExceeded` 语义，其余丢弃内嵌含凭据 URL 的原始传输错误文本）、`readProviderResponseBody`（`maxProviderResponseBodyBytes=1 MiB` 上限，读错与超限均为不泄内容错误）、`checkRequiredProviderCodeBody`/`checkProviderCodes`（必需结果码字段缺失即 invalid provider response；厂商拒绝仅返回 `field=value`，`providerCodeResponse` 移除 errmsg/msg/status_message 不再外泄正文）。

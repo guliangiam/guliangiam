@@ -21,6 +21,9 @@ func (s *UnifiedService) Patch(ctx context.Context, command PatchProviderCommand
 	if command.Secret == nil && command.ClientSecret != nil {
 		command.Secret = &RotateProviderSecretCommand{SecretType: secretTypeClientSecret, Plaintext: *command.ClientSecret}
 	}
+	if command.Secret == nil && command.AppSecret != nil {
+		command.Secret = &RotateProviderSecretCommand{SecretType: secretTypeAppSecret, Plaintext: *command.AppSecret}
+	}
 	if command.Secret == nil && command.Payment != nil {
 		if command.Payment.Config != "" {
 			command.Secret = &RotateProviderSecretCommand{SecretType: secretTypeConfig, Plaintext: command.Payment.Config}

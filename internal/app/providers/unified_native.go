@@ -100,7 +100,7 @@ func (s *UnifiedService) newProvider(ctx context.Context, tx appuow.UnitOfWork, 
 			Host: command.Host, Port: command.Port, DatabaseType: command.DatabaseType,
 			UserMapping: command.UserMapping, Template: command.Template,
 			CustomApi: command.CustomApi, CustomHeader: command.CustomHeader, CustomBody: command.CustomBody,
-			Admin: command.Admin, Password: command.Password, AppId: command.AppId,
+			Admin: command.Admin, Password: command.Password, AppId: command.AppId, AppSecret: command.AppSecret,
 			AgentID:     command.AgentID,
 			ContentType: command.ContentType, Sender: command.Sender, Receiver: command.Receiver,
 			EmailRegex: command.EmailRegex, EnablePkce: command.EnablePkce, EnableProxy: command.EnableProxy,
@@ -113,6 +113,11 @@ func (s *UnifiedService) newProvider(ctx context.Context, tx appuow.UnitOfWork, 
 			provider.secretType = secretTypeClientSecret
 			provider.plaintext = command.ClientSecret
 			provider.fingerprint = fingerprintSecret(command.ClientSecret)
+			provider.keyVersion = s.cipher().CurrentKeyVersion()
+		} else if command.AppSecret != "" {
+			provider.secretType = secretTypeAppSecret
+			provider.plaintext = command.AppSecret
+			provider.fingerprint = fingerprintSecret(command.AppSecret)
 			provider.keyVersion = s.cipher().CurrentKeyVersion()
 		}
 	case domain.FamilyAI:

@@ -45,6 +45,7 @@ type PatchProviderCommand struct {
 	CustomBody    *string
 	Admin         *string
 	Password      *string
+	AppSecret     *string
 	AppId         *string
 	AgentID       *string
 	ContentType   *string

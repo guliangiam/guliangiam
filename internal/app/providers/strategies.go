@@ -206,7 +206,7 @@ func validateDelegatedIdentityPatch(provider *Provider, command PatchProviderCom
 // clientSecret2/password are written directly to the native row.
 func patchRotatesSecret(command PatchProviderCommand) bool {
 	return command.Secret != nil || command.ClientSecret != nil ||
-		command.ClientSecret2 != nil || command.Password != nil
+		command.ClientSecret2 != nil || command.Password != nil || command.AppSecret != nil
 }
 
 type aiStrategy struct{ client *http.Client }

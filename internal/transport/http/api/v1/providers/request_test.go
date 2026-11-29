@@ -16,6 +16,7 @@ func TestCreateProviderRequest_ToCommand(t *testing.T) {
 			ProviderType:   "google",
 			ClientID:       "client-123",
 			ClientSecret:   "secret-456",
+			AppSecret:     "app-secret-789",
 			ProviderURL:    "https://accounts.google.com",
 			AgentID:        "1000002",
 		}
@@ -27,6 +28,7 @@ func TestCreateProviderRequest_ToCommand(t *testing.T) {
 		assert.Equal(t, "OIDC", cmd.Category)
 		assert.Equal(t, "google", cmd.ProviderType)
 		assert.Equal(t, "client-123", cmd.ClientID)
+		assert.Equal(t, "app-secret-789", cmd.AppSecret)
 		assert.Equal(t, "https://accounts.google.com", cmd.ProviderURL)
 		assert.Equal(t, "1000002", cmd.AgentID)
 	})
@@ -37,10 +39,12 @@ func TestPatchProviderRequest_ToCommand(t *testing.T) {
 		displayName := "Updated Provider"
 		category := "SAML"
 		agentID := "1000002"
+		appSecret := "rotated-app-secret"
 		req := PatchProviderRequest{
 			DisplayName: &displayName,
 			Category:    &category,
 			AgentID:     &agentID,
+			AppSecret:   &appSecret,
 			Revision:    2,
 		}
 
@@ -50,6 +54,7 @@ func TestPatchProviderRequest_ToCommand(t *testing.T) {
 		assert.Equal(t, &displayName, cmd.DisplayName)
 		assert.Equal(t, &category, cmd.Category)
 		assert.Equal(t, &agentID, cmd.AgentID)
+		assert.Equal(t, &appSecret, cmd.AppSecret)
 		assert.Equal(t, int64(2), cmd.Revision)
 	})
 }
