@@ -545,6 +545,14 @@ AC↔需求的双向全量索引在 `traceability-matrix.md`（以 SRS 原编号
 
 **验证锚点**：`internal/transport/http/api/v1/auth/auth_paths.go`（单一声明的方法+路径精确白名单，`IsPublicRequest` 为唯一判定入口）、`internal/bootstrap/route_contract.go:26`（启动期逐条校验豁免判定）；精确到段的回归：`internal/transport/http/api/v1/auth/login_challenge_paths_test.go:16::TestIsTrulyPublicRequest_LoginChallengeReadMatchesRealSegment`、`internal/transport/http/api/v1/auth/mfa_push_paths_test.go:19::TestPushMfaPathsAreSessionRequired`。
 
+### AC-PERM-005 平台管理员 scope 有效性判定公式（[security-model](architecture/security-model.md)，ADR-036）
+
+**Given** 平台管理员持有 `platform_admin_scopes` 记录（引导哨兵 `is_bootstrap` 与常规审批两类来源）
+**When** 任何管理面或跨租户操作消费平台管理员 scope
+**Then** 有效性判定必须且只能复用同一权威式 `expires_at > now() AND (is_bootstrap OR approved_by IS NOT NULL)`；全部读查询经同一谓词片段（无并行的第二判定实现）；已过期或未经批准的 scope 一律无效，拒绝按 403 `forbidden` 语义处理且不与枚举探测可区分；冒充铸发路径在执行授权前对该口径 fail-close（授权错误保留原始分类，不得吞没为允许）。
+
+**验证锚点**：`internal/infra/postgres/platform_admins/sql.go::scopeValidity`（唯一权威式）、`internal/infra/postgres/platform_admins/sql_test.go::TestScopeQueriesShareSingleValidityPredicate`（全部查询复用同一谓词的结构性断言）；`internal/app/users/impersonate_user.go::ImpersonateUser`（铸发前置校验，closeout 提交 `2b221be` 语义）；登记面 `contracts/registries/lifecycle.yaml`（`platform_admin_scopes`）。
+
 ### AC-SEC-001 速率限制
 
 **Given** 登录端速率限制为 10 req/min
@@ -1074,6 +1082,20 @@ AC↔需求的双向全量索引在 `traceability-matrix.md`（以 SRS 原编号
 **验证锚点**：`internal/platform/outbox/providers/audit/chain_verify_test.go::TestVerifyChainRecords_SM3TamperLocatesSeq`、`TestVerifyChainRecords_RejectsMixedAlgorithms`；`internal/platform/crypto/chain_algo_test.go::TestHashByChainAlgorithm`；`cmd/audit-verify/main.go::verifyChain`、`loadChainRecords`（查询+校验可注入，CLI 参数/输出/退出码不变）；`cmd/audit-verify/integration_test.go::TestVerifyChainIntegration`（真实 PG：3 条 SM3 链、`chain_seq=2` 篡改定位、`chain_seq=3` 计数、SHA-256 控制组、自清理）；真实 PG 复现：`AUDIT_VERIFY_TEST_DSN=postgres://.../guliangiam_audit_crypto003_20261103 go test ./cmd/audit-verify/... -run TestVerifyChainIntegration -count=1`、`go run ./cmd/audit-verify -chain <organization-id> -dsn "$DSN"`。
 
 **真实 PG 用例锚点**：`internal/infra/postgres/records/chain_sm3_pg_test.go::TestAuditChainSM3Postgres`（`GIAM_TEST_PG_DSN` 门控；DSN 须指向已迁移到当前基线的可丢弃库，且角色可绕过 FORCE RLS——迁移角色、表所有者或 Superuser；测试自建组织与链，只清理自身行）：单链 4 条 SM3 记录全链通过；payload 单点篡改与 `entry_hash` 单点篡改均按 `chain_seq` 与记录 id 定位到断点；同链混用 `sha256` 在切换记录处拒绝；`chain_algo='gost'` 同时被 `ck_records_chain_algo` CHECK（SQLSTATE `23514`）与平台算法分派拒绝，且无 `sha256` 回落。复现：`GIAM_TEST_PG_DSN='postgres://.../guliangiam_sm3_verify?sslmode=disable' GOCACHE=/tmp/giam-r2-cache go test ./internal/infra/postgres/records -run TestAuditChainSM3Postgres -count=1 -v`。
+
+### AC-CRYPTO-004 三类密码学资产形态分离与算法↔材料族一致性（[security-model](architecture/security-model.md)，G8 系列）
+
+**Given** 平台存在三类密码学资产：随机串凭据（client secret / refresh token）、非对称密钥对（`keys`）、X.509 证书（`certs`）
+**When** 任一资产被创建、轮换、读取或导出
+**Then** 全部断言成立：
+
+| # | 断言 |
+|---|------|
+| 1 | 存储形态分离且不可互换：client secret 仅存 Argon2id 哈希（`20_identity.yaml.client_secret_hash`），令牌仅存哈希（`40_session.yaml.token_hash`），密钥与证书材料独立存于 `80_governance.yaml` 的 `keys`/`certs` 列；三类列族互不承载对方明文/密文 |
+| 2 | 族别判定唯一：`KeyFamilyForAlgorithm` 与 `KeyFamilyForMaterial` 给出同一族别口径，算法与材料跨族（RSA/EC/SM2 等）在密钥/证书 create/patch 路径一律 422 拒绝，无静默回落 |
+| 3 | 读面不串型：验签材料解析必须经应用签发链配对断言（证书与其公钥来源同校验），SAML 签名材料取用要求证书-密钥配对，族别不符 fail-close |
+
+**验证锚点**：`internal/platform/crypto/keygen_test.go::TestKeyFamilyForAlgorithm`、`::TestKeyFamilyForMaterial`、`::TestGenerateKeyPairPEM_Rejections`；`internal/app/keys/validation_test.go::TestAssertAlgorithmMatchesMaterial`、`::TestCreateKey_RejectsAlgorithmMaterialMismatch`、`::TestPatchKey_RejectsAlgorithmMaterialMismatch`；`internal/app/certs/validation_test.go::TestAssertAlgorithmMatchesMaterial`、`::TestValidateCreateCertCommand`、`::TestCertValidation_Answers422`；列族声明以 `contracts/schema/20_identity.yaml`、`40_session.yaml`、`80_governance.yaml` 为准。
 
 ### AC-EVENT-001 领域事件
 

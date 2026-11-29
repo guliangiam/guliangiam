@@ -17,7 +17,7 @@
 
 | ID | 安全不变量 | 声明锚点 | AC 覆盖 | 落点 |
 |---|---|---|---|---|
-| S-01 | 三类密码学资产（随机串 / 密钥对 / 证书）各有独立存储形态与读面，不得混用 | 本节；§2.7 | （待补 AC） | `contracts/schema/20_identity.yaml`（`client_secret_hash`）、`contracts/schema/40_session.yaml`（`token_hash`）、`contracts/schema/80_governance.yaml`（`keys`/`certs`） |
+| S-01 | 三类密码学资产（随机串 / 密钥对 / 证书）各有独立存储形态与读面，不得混用 | 本节；§2.7 | AC-CRYPTO-004 | `contracts/schema/20_identity.yaml`（`client_secret_hash`）、`contracts/schema/40_session.yaml`（`token_hash`）、`contracts/schema/80_governance.yaml`（`keys`/`certs`） |
 | S-02 | 私钥只以密文形态落库或仅在部署期注入，读接口与导出不得回传明文 | §2.7；AC-JWKS-001 | AC-JWKS-001 | `internal/app/keys/dto.go`、`internal/app/certs/mapper.go` |
 | S-03 | 缺失密钥 fail-close：所有环境拒绝启动，无明文降级；签发路径不得改用占位密钥 | §2.7 红线；§2.21 | AC-KEY-003、AC-CRYPTO-001 | `internal/platform/crypto/field_encryption.go`、`internal/bootstrap/wire_jwks_keys.go` |
 | S-04 | 所有 bearer 凭据只存哈希（可带前缀），明文仅在创建/轮换响应出现一次 | §2.17 | AC-TOKEN-013、AC-SESSION-002 | `internal/platform/crypto/token_hash.go`、`contracts/schema/40_session.yaml` |
@@ -35,7 +35,7 @@
 | S-16 | 密钥轮换重叠窗口 ≥ 2 × max token TTL；retired 后宽限期结束才物理删除 | ADR-015；§2.17 | AC-JWKS-001、AC-JWKS-002、AC-TOKEN-007 | `contracts/registries/lifecycle.yaml`（`rotation_overlap_days`） |
 | S-17 | 审计链锚定 + WORM 归档，链段闭环前禁止物理删除 | ADR-031；[audit.md](../design/infrastructure/audit.md) | AC-AUDITCHAIN-002 | `contracts/schema/60_audit.yaml`（`audit_chain_anchors`） |
 | S-18 | 个人数据与审计数据按区域落盘，不跨区域复制 | ADR-031；[multi-region.md](multi-region.md) | AC-DR-002 | `contracts/schema/10_tenant.yaml`（`organizations.region_code`） |
-| S-19 | 平台管理员跨租户 scope 有效性 = 未过期 && (is_bootstrap ‖ approved_by 非空) | [permissions.md §7.4](../design/iam/permissions.md#74-作用域有效性判定口径)；ADR-036 | （待补 AC） | `contracts/registries/lifecycle.yaml`（`platform_admin_scopes`）、`internal/infra/postgres/platform_admins/sql.go` |
+| S-19 | 平台管理员跨租户 scope 有效性 = 未过期 && (is_bootstrap ‖ approved_by 非空) | [permissions.md §7.4](../design/iam/permissions.md#74-作用域有效性判定口径)；ADR-036 | AC-PERM-005 | `contracts/registries/lifecycle.yaml`（`platform_admin_scopes`）、`internal/infra/postgres/platform_admins/sql.go` |
 | S-20 | 密码存储用 Argon2id；平台基线 ≥14 位 + 密码历史 + 过期 + 泄露检查 | §2.11、§2.12 | AC-AUTH-003（复杂度）；历史/过期/泄露检查（待补 AC） | `internal/app/users/password_validation.go`（复杂度与历史）、`internal/domain/organizations/password_policy.go`（`DefaultPasswordMinLength`）、`internal/app/auth/password_state.go`（过期） |
 | S-21 | 账号锁定：15 分钟窗口 5 次失败 → 锁定 30 分钟，锁定判定先于密码校验 | §2.18 | AC-AUTH-002、AC-AUTH-006 | `internal/app/auth/account_lockout.go`、`contracts/schema/80_governance.yaml` |
 

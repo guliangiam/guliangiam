@@ -21,7 +21,7 @@
 |------|------|---------|
 | 需求（已定义） | **280** | `AUTH/ORG/USER/APP/PROV/PERM/COMM/INFRA/SEC/FE/REBAC/IGA/RISK/B2B/WLI/EXT/METER/PRIV/DR/DATA/DB-REQ` |
 | 设计 | **40** | `path 或 section 编号 (如 auth/oauth2, 14.6.3)` |
-| 验收条件 | **200** | `AC-AUTH/AC-TOKEN/AC-PROTO/AC-JWKS/AC-SESSION/AC-...` |
+| 验收条件 | **202** | `AC-AUTH/AC-TOKEN/AC-PROTO/AC-JWKS/AC-SESSION/AC-...` |
 | ADR | **38** | `ADR-001 ~ ADR-038` |
 | 开放项 | **111** | `OPEN-API/OPEN-DESIGN/OPEN-...` |
 
@@ -355,7 +355,7 @@
 | `risk/README` | `docs/design/risk/README.md` |
 | `workload/README` | `docs/design/workload/README.md` |
 
-## 验收条件清单（200 项）
+## 验收条件清单（202 项）
 
 | 锚点 | 出现文件 |
 |------|---------|
@@ -416,6 +416,7 @@
 | `AC-CRYPTO-001` | `docs/acceptance-criteria.md`, `docs/architecture/security-model.md` |
 | `AC-CRYPTO-002` | `docs/acceptance-criteria.md` |
 | `AC-CRYPTO-003` | `docs/acceptance-criteria.md` |
+| `AC-CRYPTO-004` | `docs/acceptance-criteria.md`, `docs/architecture/security-model.md` |
 | `AC-DATA-001` | `docs/acceptance-criteria.md` |
 | `AC-DATA-002` | `docs/acceptance-criteria.md` |
 | `AC-DATA-003` | `docs/acceptance-criteria.md` |
@@ -497,6 +498,7 @@
 | `AC-PERM-002` | `docs/acceptance-criteria.md`, `docs/architecture/security-model.md` |
 | `AC-PERM-003` | `docs/GuliangIAM-开发规范.md`, `docs/acceptance-criteria.md`, `docs/architecture/security-model.md` |
 | `AC-PERM-004` | `docs/GuliangIAM-开发规范.md`, `docs/acceptance-criteria.md`, `docs/adr/ADR-003-casbin-tenant-boundary.md`, `docs/architecture/security-model.md` |
+| `AC-PERM-005` | `docs/acceptance-criteria.md`, `docs/architecture/security-model.md` |
 | `AC-PRIV-001` | `docs/acceptance-criteria.md`, `docs/design/privacy/README.md` |
 | `AC-PRIV-002` | `docs/acceptance-criteria.md`, `docs/design/privacy/README.md` |
 | `AC-PROTO-001` | `docs/GuliangIAM-开发规范.md`, `docs/acceptance-criteria.md` |
@@ -599,7 +601,7 @@
 | `033` | `docs/adr/ADR-033-face-id-provider-spi.md`, `docs/adr/ADR-037-provider-registry-boundary.md`, `docs/adr/README.md` |
 | `034` | `docs/adr/ADR-034-aigateway-deployment-topology.md`, `docs/adr/README.md`, `docs/design/ai-gateway/README.md` |
 | `035` | `docs/adr/ADR-033-face-id-provider-spi.md`, `docs/adr/ADR-035-payment-channel-spi.md`, `docs/adr/ADR-037-provider-registry-boundary.md`, `docs/adr/README.md`, `docs/design/commerce/payment.md` ... (+1) |
-| `036` | `docs/adr/ADR-016-rls-tenant-isolation.md`, `docs/adr/ADR-036-scope-aware-rls-hybrid.md`, `docs/adr/ADR-037-provider-registry-boundary.md`, `docs/adr/README.md`, `docs/architecture/data-model.md` ... (+3) |
+| `036` | `docs/acceptance-criteria.md`, `docs/adr/ADR-016-rls-tenant-isolation.md`, `docs/adr/ADR-036-scope-aware-rls-hybrid.md`, `docs/adr/ADR-037-provider-registry-boundary.md`, `docs/adr/README.md` ... (+4) |
 | `037` | `docs/adr/ADR-037-provider-registry-boundary.md`, `docs/adr/README.md`, `docs/design/infrastructure/providers.md` |
 | `038` | `docs/adr/ADR-038-access-token-subject-model.md`, `docs/adr/README.md` |
 
