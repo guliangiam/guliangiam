@@ -21,7 +21,7 @@
 |------|------|---------|
 | 需求（已定义） | **280** | `AUTH/ORG/USER/APP/PROV/PERM/COMM/INFRA/SEC/FE/REBAC/IGA/RISK/B2B/WLI/EXT/METER/PRIV/DR/DATA/DB-REQ` |
 | 设计 | **40** | `path 或 section 编号 (如 auth/oauth2, 14.6.3)` |
-| 验收条件 | **202** | `AC-AUTH/AC-TOKEN/AC-PROTO/AC-JWKS/AC-SESSION/AC-...` |
+| 验收条件 | **203** | `AC-AUTH/AC-TOKEN/AC-PROTO/AC-JWKS/AC-SESSION/AC-...` |
 | ADR | **38** | `ADR-001 ~ ADR-038` |
 | 开放项 | **111** | `OPEN-API/OPEN-DESIGN/OPEN-...` |
 
@@ -355,7 +355,7 @@
 | `risk/README` | `docs/design/risk/README.md` |
 | `workload/README` | `docs/design/workload/README.md` |
 
-## 验收条件清单（202 项）
+## 验收条件清单（203 项）
 
 | 锚点 | 出现文件 |
 |------|---------|
@@ -385,15 +385,15 @@
 | `AC-ARCH-001` | `docs/acceptance-criteria.md`, `docs/architecture/layers.md` |
 | `AC-ARCH-002` | `docs/acceptance-criteria.md` |
 | `AC-ARCH-003` | `docs/acceptance-criteria.md` |
-| `AC-AUDIT-DENIAL-001` | `docs/acceptance-criteria.md`, `docs/architecture/security-model.md` |
-| `AC-AUDITCHAIN-001` | `docs/acceptance-criteria.md`, `docs/architecture/README.md`, `docs/architecture/security-model.md` |
-| `AC-AUDITCHAIN-002` | `docs/acceptance-criteria.md`, `docs/architecture/security-model.md` |
+| `AC-AUDIT-DENIAL-001` | `docs/acceptance-criteria.md`, `docs/architecture/security-model.md`, `docs/security-model.md` |
+| `AC-AUDITCHAIN-001` | `docs/acceptance-criteria.md`, `docs/architecture/README.md`, `docs/architecture/security-model.md`, `docs/security-model.md` |
+| `AC-AUDITCHAIN-002` | `docs/acceptance-criteria.md`, `docs/architecture/security-model.md`, `docs/security-model.md` |
 | `AC-AUTH-001` | `docs/acceptance-criteria.md` |
-| `AC-AUTH-002` | `docs/acceptance-criteria.md`, `docs/architecture/security-model.md` |
-| `AC-AUTH-003` | `docs/acceptance-criteria.md`, `docs/architecture/security-model.md` |
+| `AC-AUTH-002` | `docs/acceptance-criteria.md`, `docs/architecture/security-model.md`, `docs/security-model.md` |
+| `AC-AUTH-003` | `docs/acceptance-criteria.md`, `docs/architecture/security-model.md`, `docs/security-model.md` |
 | `AC-AUTH-004` | `docs/acceptance-criteria.md` |
-| `AC-AUTH-005` | `docs/acceptance-criteria.md`, `docs/architecture/security-model.md` |
-| `AC-AUTH-006` | `docs/acceptance-criteria.md`, `docs/architecture/security-model.md` |
+| `AC-AUTH-005` | `docs/acceptance-criteria.md`, `docs/architecture/security-model.md`, `docs/security-model.md` |
+| `AC-AUTH-006` | `docs/acceptance-criteria.md`, `docs/architecture/security-model.md`, `docs/security-model.md` |
 | `AC-AUTH-007` | `docs/acceptance-criteria.md` |
 | `AC-AUTH-008` | `docs/acceptance-criteria.md` |
 | `AC-AUTH-009` | `docs/acceptance-criteria.md` |
@@ -413,10 +413,10 @@
 | `AC-COMM-005` | `docs/acceptance-criteria.md` |
 | `AC-COMM-006` | `docs/acceptance-criteria.md` |
 | `AC-COMM-007` | `docs/acceptance-criteria.md` |
-| `AC-CRYPTO-001` | `docs/acceptance-criteria.md`, `docs/architecture/security-model.md` |
+| `AC-CRYPTO-001` | `docs/acceptance-criteria.md`, `docs/architecture/security-model.md`, `docs/security-model.md` |
 | `AC-CRYPTO-002` | `docs/acceptance-criteria.md` |
 | `AC-CRYPTO-003` | `docs/acceptance-criteria.md` |
-| `AC-CRYPTO-004` | `docs/acceptance-criteria.md`, `docs/architecture/security-model.md` |
+| `AC-CRYPTO-004` | `docs/acceptance-criteria.md`, `docs/architecture/security-model.md`, `docs/security-model.md` |
 | `AC-DATA-001` | `docs/acceptance-criteria.md` |
 | `AC-DATA-002` | `docs/acceptance-criteria.md` |
 | `AC-DATA-003` | `docs/acceptance-criteria.md` |
@@ -427,8 +427,8 @@
 | `AC-DATA-008` | `docs/acceptance-criteria.md` |
 | `AC-DATA-015` | `docs/acceptance-criteria.md` |
 | `AC-DR-001` | `docs/acceptance-criteria.md` |
-| `AC-DR-002` | `docs/acceptance-criteria.md`, `docs/architecture/security-model.md`, `docs/design/privacy/README.md` |
-| `AC-EVENT-001` | `docs/acceptance-criteria.md`, `docs/architecture/security-model.md` |
+| `AC-DR-002` | `docs/acceptance-criteria.md`, `docs/architecture/security-model.md`, `docs/design/privacy/README.md`, `docs/security-model.md` |
+| `AC-EVENT-001` | `docs/acceptance-criteria.md`, `docs/architecture/security-model.md`, `docs/security-model.md` |
 | `AC-EVENT-002` | `docs/acceptance-criteria.md` |
 | `AC-EXT-001` | `docs/acceptance-criteria.md`, `docs/design/actions/README.md` |
 | `AC-EXT-002` | `docs/acceptance-criteria.md`, `docs/design/actions/README.md` |
@@ -463,11 +463,12 @@
 | `AC-IDEM-003` | `docs/acceptance-criteria.md` |
 | `AC-IGA-001` | `docs/acceptance-criteria.md`, `docs/design/frontend/workbenches.md`, `docs/design/iga/README.md` |
 | `AC-IGA-002` | `docs/acceptance-criteria.md`, `docs/design/frontend/workbenches.md`, `docs/design/iga/README.md` |
-| `AC-JWKS-001` | `docs/acceptance-criteria.md`, `docs/architecture/security-model.md` |
-| `AC-JWKS-002` | `docs/acceptance-criteria.md`, `docs/architecture/security-model.md` |
+| `AC-JWKS-001` | `docs/acceptance-criteria.md`, `docs/architecture/security-model.md`, `docs/security-model.md` |
+| `AC-JWKS-002` | `docs/acceptance-criteria.md`, `docs/architecture/security-model.md`, `docs/security-model.md` |
 | `AC-KEY-001` | `docs/acceptance-criteria.md` |
 | `AC-KEY-002` | `docs/acceptance-criteria.md` |
-| `AC-KEY-003` | `docs/acceptance-criteria.md`, `docs/adr/ADR-021-environment-variable-semantics.md`, `docs/architecture/security-model.md` |
+| `AC-KEY-003` | `docs/acceptance-criteria.md`, `docs/adr/ADR-021-environment-variable-semantics.md`, `docs/architecture/security-model.md`, `docs/security-model.md` |
+| `AC-KEY-004` | `docs/acceptance-criteria.md`, `docs/security-model.md` |
 | `AC-METER-001` | `docs/acceptance-criteria.md` |
 | `AC-METER-002` | `docs/acceptance-criteria.md`, `docs/requirements/functional.md` |
 | `AC-MIGRATE-001` | `docs/acceptance-criteria.md` |
@@ -481,7 +482,7 @@
 | `AC-NCIDAS-007` | `docs/acceptance-criteria.md`, `docs/design/auth/network-identity.md` |
 | `AC-NCIDAS-008` | `docs/acceptance-criteria.md`, `docs/design/auth/network-identity.md` |
 | `AC-OAUTH-001` | `docs/GuliangIAM-开发规范.md`, `docs/acceptance-criteria.md` |
-| `AC-OUTBOX-001` | `docs/acceptance-criteria.md`, `docs/architecture/security-model.md` |
+| `AC-OUTBOX-001` | `docs/acceptance-criteria.md`, `docs/architecture/security-model.md`, `docs/security-model.md` |
 | `AC-OUTBOX-002` | `docs/acceptance-criteria.md` |
 | `AC-OUTBOX-003` | `docs/acceptance-criteria.md` |
 | `AC-PAY-001` | `docs/acceptance-criteria.md`, `docs/design/commerce/payment.md` |
@@ -494,11 +495,11 @@
 | `AC-PAY-008` | `docs/acceptance-criteria.md`, `docs/design/commerce/payment.md` |
 | `AC-PAY-009` | `docs/acceptance-criteria.md`, `docs/design/commerce/payment.md` |
 | `AC-PAY-010` | `docs/acceptance-criteria.md`, `docs/design/commerce/payment.md` |
-| `AC-PERM-001` | `docs/GuliangIAM-开发规范.md`, `docs/acceptance-criteria.md`, `docs/architecture/security-model.md` |
-| `AC-PERM-002` | `docs/acceptance-criteria.md`, `docs/architecture/security-model.md` |
-| `AC-PERM-003` | `docs/GuliangIAM-开发规范.md`, `docs/acceptance-criteria.md`, `docs/architecture/security-model.md` |
-| `AC-PERM-004` | `docs/GuliangIAM-开发规范.md`, `docs/acceptance-criteria.md`, `docs/adr/ADR-003-casbin-tenant-boundary.md`, `docs/architecture/security-model.md` |
-| `AC-PERM-005` | `docs/acceptance-criteria.md`, `docs/architecture/security-model.md` |
+| `AC-PERM-001` | `docs/GuliangIAM-开发规范.md`, `docs/acceptance-criteria.md`, `docs/architecture/security-model.md`, `docs/security-model.md` |
+| `AC-PERM-002` | `docs/acceptance-criteria.md`, `docs/architecture/security-model.md`, `docs/security-model.md` |
+| `AC-PERM-003` | `docs/GuliangIAM-开发规范.md`, `docs/acceptance-criteria.md`, `docs/architecture/security-model.md`, `docs/security-model.md` |
+| `AC-PERM-004` | `docs/GuliangIAM-开发规范.md`, `docs/acceptance-criteria.md`, `docs/adr/ADR-003-casbin-tenant-boundary.md`, `docs/architecture/security-model.md`, `docs/security-model.md` |
+| `AC-PERM-005` | `docs/acceptance-criteria.md`, `docs/architecture/security-model.md`, `docs/security-model.md` |
 | `AC-PRIV-001` | `docs/acceptance-criteria.md`, `docs/design/privacy/README.md` |
 | `AC-PRIV-002` | `docs/acceptance-criteria.md`, `docs/design/privacy/README.md` |
 | `AC-PROTO-001` | `docs/GuliangIAM-开发规范.md`, `docs/acceptance-criteria.md` |
@@ -520,8 +521,8 @@
 | `AC-RISK-001` | `docs/acceptance-criteria.md`, `docs/design/frontend/workbenches.md`, `docs/design/risk/README.md` |
 | `AC-RISK-002` | `docs/acceptance-criteria.md`, `docs/design/frontend/workbenches.md`, `docs/design/risk/README.md` |
 | `AC-RISK-003` | `docs/acceptance-criteria.md`, `docs/design/frontend/workbenches.md`, `docs/design/risk/README.md` |
-| `AC-RLS-001` | `docs/acceptance-criteria.md`, `docs/architecture/security-model.md` |
-| `AC-RLS-002` | `docs/acceptance-criteria.md`, `docs/architecture/security-model.md` |
+| `AC-RLS-001` | `docs/acceptance-criteria.md`, `docs/architecture/security-model.md`, `docs/security-model.md` |
+| `AC-RLS-002` | `docs/acceptance-criteria.md`, `docs/architecture/security-model.md`, `docs/security-model.md` |
 | `AC-SEC-001` | `docs/acceptance-criteria.md` |
 | `AC-SEC-002` | `docs/acceptance-criteria.md` |
 | `AC-SEC-003` | `docs/acceptance-criteria.md` |
@@ -529,30 +530,30 @@
 | `AC-SEC-005` | `docs/acceptance-criteria.md` |
 | `AC-SEC-006` | `docs/acceptance-criteria.md`, `docs/requirements/non-functional.md` |
 | `AC-SESSION-001` | `docs/acceptance-criteria.md` |
-| `AC-SESSION-002` | `docs/acceptance-criteria.md`, `docs/architecture/security-model.md` |
+| `AC-SESSION-002` | `docs/acceptance-criteria.md`, `docs/architecture/security-model.md`, `docs/security-model.md` |
 | `AC-SESSION-003` | `docs/acceptance-criteria.md` |
 | `AC-SESSION-004` | `docs/acceptance-criteria.md` |
 | `AC-SLO-001` | `docs/acceptance-criteria.md` |
 | `AC-SLO-002` | `docs/acceptance-criteria.md` |
-| `AC-TENANT-001` | `docs/GuliangIAM-开发规范.md`, `docs/acceptance-criteria.md`, `docs/architecture/security-model.md` |
-| `AC-TENANT-002` | `docs/GuliangIAM-开发规范.md`, `docs/acceptance-criteria.md`, `docs/architecture/security-model.md` |
-| `AC-TENANT-003` | `docs/acceptance-criteria.md`, `docs/architecture/security-model.md` |
+| `AC-TENANT-001` | `docs/GuliangIAM-开发规范.md`, `docs/acceptance-criteria.md`, `docs/architecture/security-model.md`, `docs/security-model.md` |
+| `AC-TENANT-002` | `docs/GuliangIAM-开发规范.md`, `docs/acceptance-criteria.md`, `docs/architecture/security-model.md`, `docs/security-model.md` |
+| `AC-TENANT-003` | `docs/acceptance-criteria.md`, `docs/architecture/security-model.md`, `docs/security-model.md` |
 | `AC-TENANT-004` | `docs/acceptance-criteria.md` |
-| `AC-TOKEN-001` | `docs/GuliangIAM-开发规范.md`, `docs/acceptance-criteria.md`, `docs/architecture/security-model.md` |
+| `AC-TOKEN-001` | `docs/GuliangIAM-开发规范.md`, `docs/acceptance-criteria.md`, `docs/architecture/security-model.md`, `docs/security-model.md` |
 | `AC-TOKEN-002` | `docs/acceptance-criteria.md` |
 | `AC-TOKEN-003` | `docs/acceptance-criteria.md` |
-| `AC-TOKEN-004` | `docs/acceptance-criteria.md`, `docs/architecture/security-model.md` |
-| `AC-TOKEN-005` | `docs/acceptance-criteria.md`, `docs/architecture/security-model.md` |
+| `AC-TOKEN-004` | `docs/acceptance-criteria.md`, `docs/architecture/security-model.md`, `docs/security-model.md` |
+| `AC-TOKEN-005` | `docs/acceptance-criteria.md`, `docs/architecture/security-model.md`, `docs/security-model.md` |
 | `AC-TOKEN-006` | `docs/acceptance-criteria.md` |
-| `AC-TOKEN-007` | `docs/acceptance-criteria.md`, `docs/architecture/security-model.md` |
+| `AC-TOKEN-007` | `docs/acceptance-criteria.md`, `docs/architecture/security-model.md`, `docs/security-model.md` |
 | `AC-TOKEN-008` | `docs/acceptance-criteria.md` |
 | `AC-TOKEN-009` | `docs/acceptance-criteria.md` |
 | `AC-TOKEN-010` | `docs/acceptance-criteria.md` |
 | `AC-TOKEN-011` | `docs/acceptance-criteria.md` |
-| `AC-TOKEN-012` | `docs/acceptance-criteria.md`, `docs/architecture/security-model.md` |
-| `AC-TOKEN-013` | `docs/acceptance-criteria.md`, `docs/architecture/security-model.md` |
+| `AC-TOKEN-012` | `docs/acceptance-criteria.md`, `docs/architecture/security-model.md`, `docs/security-model.md` |
+| `AC-TOKEN-013` | `docs/acceptance-criteria.md`, `docs/architecture/security-model.md`, `docs/security-model.md` |
 | `AC-TOKEN-014` | `docs/acceptance-criteria.md` |
-| `AC-TOKEN-015` | `docs/acceptance-criteria.md`, `docs/architecture/security-model.md` |
+| `AC-TOKEN-015` | `docs/acceptance-criteria.md`, `docs/architecture/security-model.md`, `docs/security-model.md` |
 | `AC-TOKEN-016` | `docs/acceptance-criteria.md` |
 | `AC-USER-001` | `docs/acceptance-criteria.md` |
 | `AC-USER-002` | `docs/acceptance-criteria.md` |
@@ -568,40 +569,40 @@
 |------|---------|
 | `001` | `docs/adr/ADR-001-modular-monolith.md`, `docs/adr/ADR-003-casbin-tenant-boundary.md`, `docs/adr/ADR-005-port-interfaces.md`, `docs/adr/ADR-019-distributed-rate-limit.md`, `docs/adr/README.md` ... (+3) |
 | `002` | `docs/adr/ADR-002-postgresql-source-of-truth.md`, `docs/adr/ADR-010-redis-cache.md`, `docs/adr/ADR-017-domain-events.md`, `docs/adr/ADR-019-distributed-rate-limit.md`, `docs/adr/ADR-023-multi-dialect-abstraction.md` ... (+2) |
-| `003` | `docs/adr/ADR-003-casbin-tenant-boundary.md`, `docs/adr/ADR-005-port-interfaces.md`, `docs/adr/ADR-016-rls-tenant-isolation.md`, `docs/adr/ADR-024-rebac-relation-tuple-authz.md`, `docs/adr/README.md` ... (+4) |
+| `003` | `docs/adr/ADR-003-casbin-tenant-boundary.md`, `docs/adr/ADR-005-port-interfaces.md`, `docs/adr/ADR-016-rls-tenant-isolation.md`, `docs/adr/ADR-024-rebac-relation-tuple-authz.md`, `docs/adr/README.md` ... (+5) |
 | `004` | `docs/adr/ADR-002-postgresql-source-of-truth.md`, `docs/adr/ADR-004-pkce-s256.md`, `docs/adr/README.md`, `docs/architecture/README.md` |
 | `005` | `docs/GuliangIAM-开发规范.md`, `docs/adr/ADR-001-modular-monolith.md`, `docs/adr/ADR-005-port-interfaces.md`, `docs/adr/ADR-006-no-orm.md`, `docs/adr/ADR-033-face-id-provider-spi.md` ... (+4) |
 | `006` | `docs/adr/ADR-002-postgresql-source-of-truth.md`, `docs/adr/ADR-006-no-orm.md`, `docs/adr/ADR-022-declarative-schema-versioned-migration.md`, `docs/adr/README.md`, `docs/architecture/data-model.md` ... (+1) |
 | `007` | `docs/GuliangIAM-开发规范.md`, `docs/adr/ADR-005-port-interfaces.md`, `docs/adr/ADR-007-uuidv7.md`, `docs/adr/ADR-022-declarative-schema-versioned-migration.md`, `docs/adr/README.md` ... (+2) |
-| `008` | `docs/GuliangIAM-开发规范.md`, `docs/README.md`, `docs/acceptance-criteria.md`, `docs/adr/ADR-001-modular-monolith.md`, `docs/adr/ADR-005-port-interfaces.md` ... (+17) |
-| `009` | `docs/adr/ADR-005-port-interfaces.md`, `docs/adr/ADR-009-kms-vault.md`, `docs/adr/ADR-015-key-version-rotation.md`, `docs/adr/ADR-031-region-residency-sm-crypto-audit-chain.md`, `docs/adr/README.md` ... (+11) |
-| `010` | `docs/adr/ADR-002-postgresql-source-of-truth.md`, `docs/adr/ADR-010-redis-cache.md`, `docs/adr/ADR-013-session-state-machine.md`, `docs/adr/ADR-019-distributed-rate-limit.md`, `docs/adr/README.md` ... (+7) |
+| `008` | `docs/GuliangIAM-开发规范.md`, `docs/README.md`, `docs/acceptance-criteria.md`, `docs/adr/ADR-001-modular-monolith.md`, `docs/adr/ADR-005-port-interfaces.md` ... (+18) |
+| `009` | `docs/adr/ADR-005-port-interfaces.md`, `docs/adr/ADR-009-kms-vault.md`, `docs/adr/ADR-015-key-version-rotation.md`, `docs/adr/ADR-031-region-residency-sm-crypto-audit-chain.md`, `docs/adr/README.md` ... (+12) |
+| `010` | `docs/adr/ADR-002-postgresql-source-of-truth.md`, `docs/adr/ADR-010-redis-cache.md`, `docs/adr/ADR-013-session-state-machine.md`, `docs/adr/ADR-019-distributed-rate-limit.md`, `docs/adr/README.md` ... (+8) |
 | `011` | `docs/adr/ADR-002-postgresql-source-of-truth.md`, `docs/adr/ADR-005-port-interfaces.md`, `docs/adr/ADR-008-outbox.md`, `docs/adr/ADR-011-time-partitioning.md`, `docs/adr/ADR-017-domain-events.md` ... (+10) |
-| `012` | `docs/README.md`, `docs/adr/ADR-012-openapi-source.md`, `docs/adr/README.md`, `docs/architecture/README.md`, `docs/architecture/api-surfaces.md` ... (+2) |
-| `013` | `docs/acceptance-criteria.md`, `docs/adr/ADR-013-session-state-machine.md`, `docs/adr/README.md`, `docs/architecture/layers.md`, `docs/architecture/security-model.md` ... (+1) |
+| `012` | `docs/README.md`, `docs/adr/ADR-012-openapi-source.md`, `docs/adr/README.md`, `docs/architecture/README.md`, `docs/architecture/api-surfaces.md` ... (+3) |
+| `013` | `docs/acceptance-criteria.md`, `docs/adr/ADR-013-session-state-machine.md`, `docs/adr/README.md`, `docs/architecture/layers.md`, `docs/architecture/security-model.md` ... (+2) |
 | `014` | `docs/GuliangIAM-开发规范.md`, `docs/acceptance-criteria.md`, `docs/adr/ADR-004-pkce-s256.md`, `docs/adr/ADR-014-token-binding.md`, `docs/adr/README.md` ... (+2) |
-| `015` | `docs/GuliangIAM-开发规范.md`, `docs/acceptance-criteria.md`, `docs/adr/ADR-009-kms-vault.md`, `docs/adr/ADR-015-key-version-rotation.md`, `docs/adr/ADR-021-environment-variable-semantics.md` ... (+12) |
-| `016` | `docs/GuliangIAM-开发规范.md`, `docs/README.md`, `docs/acceptance-criteria.md`, `docs/adr/ADR-002-postgresql-source-of-truth.md`, `docs/adr/ADR-003-casbin-tenant-boundary.md` ... (+24) |
+| `015` | `docs/GuliangIAM-开发规范.md`, `docs/acceptance-criteria.md`, `docs/adr/ADR-009-kms-vault.md`, `docs/adr/ADR-015-key-version-rotation.md`, `docs/adr/ADR-021-environment-variable-semantics.md` ... (+13) |
+| `016` | `docs/GuliangIAM-开发规范.md`, `docs/README.md`, `docs/acceptance-criteria.md`, `docs/adr/ADR-002-postgresql-source-of-truth.md`, `docs/adr/ADR-003-casbin-tenant-boundary.md` ... (+25) |
 | `017` | `docs/acceptance-criteria.md`, `docs/adr/ADR-001-modular-monolith.md`, `docs/adr/ADR-008-outbox.md`, `docs/adr/ADR-017-domain-events.md`, `docs/adr/ADR-018-unified-idempotency.md` ... (+2) |
-| `018` | `docs/GuliangIAM-开发规范.md`, `docs/acceptance-criteria.md`, `docs/adr/ADR-008-outbox.md`, `docs/adr/ADR-017-domain-events.md`, `docs/adr/ADR-018-unified-idempotency.md` ... (+6) |
-| `019` | `docs/acceptance-criteria.md`, `docs/adr/ADR-001-modular-monolith.md`, `docs/adr/ADR-002-postgresql-source-of-truth.md`, `docs/adr/ADR-010-redis-cache.md`, `docs/adr/ADR-019-distributed-rate-limit.md` ... (+8) |
+| `018` | `docs/GuliangIAM-开发规范.md`, `docs/acceptance-criteria.md`, `docs/adr/ADR-008-outbox.md`, `docs/adr/ADR-017-domain-events.md`, `docs/adr/ADR-018-unified-idempotency.md` ... (+7) |
+| `019` | `docs/acceptance-criteria.md`, `docs/adr/ADR-001-modular-monolith.md`, `docs/adr/ADR-002-postgresql-source-of-truth.md`, `docs/adr/ADR-010-redis-cache.md`, `docs/adr/ADR-019-distributed-rate-limit.md` ... (+9) |
 | `020` | `docs/GuliangIAM-开发规范.md`, `docs/acceptance-criteria.md`, `docs/adr/ADR-001-modular-monolith.md`, `docs/adr/ADR-002-postgresql-source-of-truth.md`, `docs/adr/ADR-019-distributed-rate-limit.md` ... (+6) |
-| `021` | `docs/GuliangIAM-开发规范.md`, `docs/adr/ADR-019-distributed-rate-limit.md`, `docs/adr/ADR-021-environment-variable-semantics.md`, `docs/adr/README.md`, `docs/architecture/security-model.md` ... (+6) |
-| `022` | `docs/GuliangIAM-开发规范.md`, `docs/README.md`, `docs/acceptance-criteria.md`, `docs/adr/ADR-001-modular-monolith.md`, `docs/adr/ADR-002-postgresql-source-of-truth.md` ... (+22) |
+| `021` | `docs/GuliangIAM-开发规范.md`, `docs/adr/ADR-019-distributed-rate-limit.md`, `docs/adr/ADR-021-environment-variable-semantics.md`, `docs/adr/README.md`, `docs/architecture/security-model.md` ... (+7) |
+| `022` | `docs/GuliangIAM-开发规范.md`, `docs/README.md`, `docs/acceptance-criteria.md`, `docs/adr/ADR-001-modular-monolith.md`, `docs/adr/ADR-002-postgresql-source-of-truth.md` ... (+23) |
 | `023` | `docs/GuliangIAM-开发规范.md`, `docs/adr/ADR-002-postgresql-source-of-truth.md`, `docs/adr/ADR-005-port-interfaces.md`, `docs/adr/ADR-006-no-orm.md`, `docs/adr/ADR-007-uuidv7.md` ... (+19) |
-| `024` | `docs/GuliangIAM-开发规范.md`, `docs/README.md`, `docs/acceptance-criteria.md`, `docs/adr/ADR-003-casbin-tenant-boundary.md`, `docs/adr/ADR-016-rls-tenant-isolation.md` ... (+8) |
+| `024` | `docs/GuliangIAM-开发规范.md`, `docs/README.md`, `docs/acceptance-criteria.md`, `docs/adr/ADR-003-casbin-tenant-boundary.md`, `docs/adr/ADR-016-rls-tenant-isolation.md` ... (+9) |
 | `025` | `docs/GuliangIAM-开发规范.md`, `docs/adr/ADR-025-iga-jit-access-lifecycle.md`, `docs/adr/ADR-030-scim-outbound-jml-provisioning.md`, `docs/adr/ADR-031-region-residency-sm-crypto-audit-chain.md`, `docs/adr/README.md` ... (+2) |
-| `026` | `docs/GuliangIAM-开发规范.md`, `docs/adr/ADR-026-workload-identity-federation.md`, `docs/adr/README.md`, `docs/architecture/data-model.md`, `docs/architecture/security-model.md` ... (+3) |
-| `027` | `docs/GuliangIAM-开发规范.md`, `docs/adr/ADR-027-adaptive-auth-continuous-eval.md`, `docs/adr/README.md`, `docs/architecture/security-model.md`, `docs/architecture/system-overview.md` ... (+2) |
+| `026` | `docs/GuliangIAM-开发规范.md`, `docs/adr/ADR-026-workload-identity-federation.md`, `docs/adr/README.md`, `docs/architecture/data-model.md`, `docs/architecture/security-model.md` ... (+4) |
+| `027` | `docs/GuliangIAM-开发规范.md`, `docs/adr/ADR-027-adaptive-auth-continuous-eval.md`, `docs/adr/README.md`, `docs/architecture/security-model.md`, `docs/architecture/system-overview.md` ... (+3) |
 | `028` | `docs/adr/ADR-028-multi-level-org-domain-federation.md`, `docs/adr/README.md`, `docs/architecture/system-overview.md`, `docs/design/b2b/README.md`, `docs/requirements/functional.md` |
 | `029` | `docs/GuliangIAM-开发规范.md`, `docs/adr/ADR-029-identity-actions-sandbox.md`, `docs/adr/README.md`, `docs/architecture/system-overview.md`, `docs/architecture/technology-selection.md` ... (+3) |
 | `030` | `docs/adr/ADR-025-iga-jit-access-lifecycle.md`, `docs/adr/ADR-030-scim-outbound-jml-provisioning.md`, `docs/adr/README.md`, `docs/architecture/README.md`, `docs/architecture/system-overview.md` ... (+1) |
-| `031` | `docs/GuliangIAM-开发规范.md`, `docs/acceptance-criteria.md`, `docs/adr/ADR-022-declarative-schema-versioned-migration.md`, `docs/adr/ADR-023-multi-dialect-abstraction.md`, `docs/adr/ADR-025-iga-jit-access-lifecycle.md` ... (+17) |
+| `031` | `docs/GuliangIAM-开发规范.md`, `docs/acceptance-criteria.md`, `docs/adr/ADR-022-declarative-schema-versioned-migration.md`, `docs/adr/ADR-023-multi-dialect-abstraction.md`, `docs/adr/ADR-025-iga-jit-access-lifecycle.md` ... (+18) |
 | `032` | `docs/adr/ADR-032-frontend-controller-view-separation.md`, `docs/adr/README.md` |
 | `033` | `docs/adr/ADR-033-face-id-provider-spi.md`, `docs/adr/ADR-037-provider-registry-boundary.md`, `docs/adr/README.md` |
 | `034` | `docs/adr/ADR-034-aigateway-deployment-topology.md`, `docs/adr/README.md`, `docs/design/ai-gateway/README.md` |
 | `035` | `docs/adr/ADR-033-face-id-provider-spi.md`, `docs/adr/ADR-035-payment-channel-spi.md`, `docs/adr/ADR-037-provider-registry-boundary.md`, `docs/adr/README.md`, `docs/design/commerce/payment.md` ... (+1) |
-| `036` | `docs/acceptance-criteria.md`, `docs/adr/ADR-016-rls-tenant-isolation.md`, `docs/adr/ADR-036-scope-aware-rls-hybrid.md`, `docs/adr/ADR-037-provider-registry-boundary.md`, `docs/adr/README.md` ... (+4) |
+| `036` | `docs/acceptance-criteria.md`, `docs/adr/ADR-016-rls-tenant-isolation.md`, `docs/adr/ADR-036-scope-aware-rls-hybrid.md`, `docs/adr/ADR-037-provider-registry-boundary.md`, `docs/adr/README.md` ... (+5) |
 | `037` | `docs/adr/ADR-037-provider-registry-boundary.md`, `docs/adr/README.md`, `docs/design/infrastructure/providers.md` |
 | `038` | `docs/adr/ADR-038-access-token-subject-model.md`, `docs/adr/README.md` |
 

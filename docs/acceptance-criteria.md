@@ -1041,6 +1041,14 @@ AC↔需求的双向全量索引在 `traceability-matrix.md`（以 SRS 原编号
 
 **验证锚点**：`internal/platform/crypto/field_encryption_test.go:99::TestFieldEncryptor_MissingKeyRefusesStartup`、`internal/platform/config/validate_test.go:37::TestValidateOrPanic_MissingEncryptionKey`（缺钥拒绝启动）；无明文降级 `internal/platform/crypto/envelope_strict_test.go:89::TestDecryptEnvelopeField_RejectsPlaintext`、`:121::TestDecryptEnvelopeField_RejectsLegacyToken`、`:133::TestDecryptEnvelopeField_WrongKeyFailsClosed`。
 
+### AC-KEY-004 密钥/证书一次性导出的三重闸门（[security-model](architecture/security-model.md)，G8 系列）
+
+**Given** 平台提供 `GET /api/v1/keys/{id}/export` 与 `GET /api/v1/certs/{id}/export`，返回完整密钥/证书材料（经用户显式授权的 G8-a 能力）
+**When** 任一导出端点被调用
+**Then** 三重闸门必须同时成立，缺一即不构成合法明文出口：① 权限闸——组合根钉选专属权限点 `keys:export`/`certs:export`（通配策略不展开 export，`keys:read`/`certs:read`/write 均不放行）；② 审计闸——导出写 `key.exported`/`certs.exported` 事件且组织归属取实体租户；③ 缓存闸——响应头 `Cache-Control: no-store`。读接口（详情/列表）不受本条豁免，一律脱敏不回传明文（AC-CRYPTO-004、不变量 5）；除这两个端点外任何接口回传私钥明文即违反 S-02；导出内容不得进入日志、快照或缓存。
+
+**验证锚点**：`internal/bootstrap/chi.go`（`PermissionConfig` 钉选 `keys:export`/`certs:export`）；`internal/transport/http/api/v1/keys/chi.go` 与 `internal/transport/http/api/v1/certs/chi.go`（`Cache-Control: no-store` 与专属闸注释）；`internal/app/keys/export_key.go::ExportKey`、`internal/app/certs/export_cert.go::ExportCert`（审计事件写入）；`internal/app/keys/service_test.go::TestExportKey_ReturnsFullStoredMaterial`、`internal/app/keys/effectiveness_test.go::TestExportKey_ReturnsPairableMaterial`、`internal/app/certs/generate_export_test.go::TestExportCert_ReturnsFullStoredMaterial`、`::TestExportCert_NotFoundScopedToOrganization`；权限点登记 `contracts/registries/permissions.yaml`（certs/keys 域 scenario 注记）。
+
 ### AC-CRYPTO-001 国密能力缺失即拒绝启动（PRIV-009/DR-004，ADR-031）
 
 **Given** 部署配置 `CRYPTO_PROFILE=gm`

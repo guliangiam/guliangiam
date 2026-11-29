@@ -465,6 +465,7 @@
 | **V4.403** | **2026-11-28** | 登录预览真实化（FE-B-23，关闭 OPEN-FE-12）：`LoginPreviewPanel` 移除四类桩件（能力全 false / 硬编码 google·wechat·apple / 空验证码 widget / 固定 zh-CN+en 语言列表）与自定义登录 HTML 的 preview-only Alert，改为复用真实登录页的同一批派生（`useBrowserCapabilities` + `getSigninMethodTabs`、`getVisibleSigninProviders` + `buildProviderSigninOptions`、`useCaptchaFlow` + 与真实页同一个 lazy `CaptchaWidget`、组织 `settings.languages`、应用自身 `signupUrl`/`forgetUrl`/`enableSignup`）；`getVisibleSigninProviders` 上收为 `web/src/shared/lib/auth-signin-providers.ts` 的单一实现，`useLoginPageViewModel.ts` 的私有副本删除 |
 
 ## [Unreleased] — 2026-11-03
+- docs(security): S-02 权威源冲突收口——security-model 读面禁明文条款 carve-out 三重闸门（keys:export/certs:export 钉选 + key.exported/certs.exported 审计 + no-store）一次性导出通道，新增 AC-KEY-004 固化验收锚点（L5-F1 文档债）
 - docs(ac): AC-TENANT-001/002 拒绝审计子句按 security-model §2.8.1 降级例外口径对齐（404 不兜底为既定裁决），移除「审计子句未达标」自述矛盾（L5-F4 文档债收口）
 - docs(ac): 补 AC-CRYPTO-004 与 AC-PERM-005，闭合 L5 安全模型 S-01/S-19 验收条件缺口；security-model AC 列同步更新，traceability-matrix 重生成（L5-GAP 收口）
 - refactor(errors): 应用层七处 `fmt.Errorf` 包装改类型化 `WrapInternal(f)`（BE-ERR-TYPED / L5-F7）
