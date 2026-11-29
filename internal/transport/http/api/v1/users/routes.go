@@ -527,12 +527,13 @@ func Routes() []route.Definition {
 		// (auth.isAuthRequiringSession). Permissions use the auth.* self-service
 		// family (auth.mfa / auth.identity / auth.consent).
 		{
-			Method:      "GET",
-			Pattern:     "/api/v1/auth/mfa-setup/radius-providers",
-			OperationID: "ListSelfRadiusMfaProviders",
-			Summary:     "List enabled RADIUS MFA providers available to the authenticated user",
-			Permission:  "auth.mfa:read",
-			Surface:     route.SurfaceAuthentication,
+			Method:          "GET",
+			Pattern:         "/api/v1/auth/mfa-setup/radius-providers",
+			OperationID:     "ListSelfRadiusMfaProviders",
+			Summary:         "List enabled RADIUS MFA providers available to the authenticated user",
+			Permission:      "auth.mfa:read",
+			Surface:         route.SurfaceAuthentication,
+			ResponseHeaders: []string{"Cache-Control"},
 		},
 		{
 			Method:      "POST",

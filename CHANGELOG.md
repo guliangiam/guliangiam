@@ -465,6 +465,10 @@
 | **V4.403** | **2026-11-28** | 登录预览真实化（FE-B-23，关闭 OPEN-FE-12）：`LoginPreviewPanel` 移除四类桩件（能力全 false / 硬编码 google·wechat·apple / 空验证码 widget / 固定 zh-CN+en 语言列表）与自定义登录 HTML 的 preview-only Alert，改为复用真实登录页的同一批派生（`useBrowserCapabilities` + `getSigninMethodTabs`、`getVisibleSigninProviders` + `buildProviderSigninOptions`、`useCaptchaFlow` + 与真实页同一个 lazy `CaptchaWidget`、组织 `settings.languages`、应用自身 `signupUrl`/`forgetUrl`/`enableSignup`）；`getVisibleSigninProviders` 上收为 `web/src/shared/lib/auth-signin-providers.ts` 的单一实现，`useLoginPageViewModel.ts` 的私有副本删除 |
 
 ## [Unreleased] — 2026-11-03
+- feat(http): RADIUS 自助列表响应头契约与 FaceID 权限策略字面量断言（TR-SELF）
+  - `internal/transport/http/api/v1/users/routes.go`：`ListSelfRadiusMfaProviders` 声明 `ResponseHeaders: [Cache-Control]`，`openapi/openapi.yaml` 以 HEAD 基线 worktree 运行 `scripts/gen_openapi.py` 再生成（相对 HEAD 仅该操作 +5 行，未混入其他在制路由的生成差异）。
+  - `chi_selfservice_test.go`：断言该端点 `no-store` 响应头 + `CollectAll` 跨页全量收集回归（承接 BE-USERS `555c4c8`）；`security_headers_test.go`：Permissions-Policy 改为字面量断言并锁死 `camera=(self)` 与无通配符（承接 #31 已提交生产常量）。
+  - 验证：HEAD 基线隔离 worktree 携 4 文件 `go build ./internal/...` + `middleware`/`users` 包测试绿；`gen_openapi.py --check` PASS、`check-openapi-contract.sh` PASS（561 paths/776 ops/0 dangling）。边界：L6 真实栈未执行。
 - fix(web): 应用详情页写权限守卫与 provider 历史值贯通（FE-APPPAGES）
   - `ApplicationDetailPage.tsx`：编辑提交挂 `submitPermission app:write/applications` 守卫（补齐 #45 只读权限守卫的写侧）；`tabs/ProvidersTab.tsx` 将已持久化 `providerItems` 作为历史值集合下传 `ProviderItemsEditor.persistedProviderValues`（历史专用 provider 可原样保存、不进新候选）。
   - `useApplicationDetailPageController.ts`：控制器收敛（-74 行冗余投影），配套 controller 测试 +138 行；新增 `ApplicationDetailPage.permission-guards.test.tsx`、`tabs/ProvidersTab.test.tsx`；`providers/ProviderDetailPage.test.tsx` 断言补齐。

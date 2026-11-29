@@ -34,9 +34,6 @@ func TestSecurityHeaders_DefaultConfig(t *testing.T) {
 	if v := rec.Header().Get("Referrer-Policy"); v != "strict-origin-when-cross-origin" {
 		t.Errorf("Referrer-Policy = %q, want %q", v, "strict-origin-when-cross-origin")
 	}
-	if v := rec.Header().Get("Permissions-Policy"); v != DefaultPermissionsPolicy {
-		t.Errorf("Permissions-Policy = %q, want %q", v, DefaultPermissionsPolicy)
-	}
 	// The default policy must stay report-only: enforcing it breaks the SAML
 	// POST binding, whose auto-submit form relies on an inline event handler.
 	// See SecurityHeadersConfig.CSPReportOnly.
@@ -45,6 +42,32 @@ func TestSecurityHeaders_DefaultConfig(t *testing.T) {
 	}
 	if v := rec.Header().Get("Content-Security-Policy"); v != "" {
 		t.Errorf("Content-Security-Policy = %q, want empty (default is report-only)", v)
+	}
+}
+
+func TestSecurityHeaders_DefaultPermissionsPolicyAllowsFaceIDCamera(t *testing.T) {
+	t.Setenv("CSP_REPORT_TO_URL", "")
+	cfg := DefaultSecurityHeadersConfig()
+	handler := SecurityHeaders(cfg)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	}))
+
+	req := httptest.NewRequest(http.MethodGet, "/", http.NoBody)
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+
+	// FaceID uses getUserMedia, which camera=() disables before browser consent.
+	// Keep this expectation literal so changing the production constant cannot
+	// silently weaken either the camera allowance or the other feature denials.
+	const want = "camera=(self), " +
+		"microphone=(), geolocation=(), payment=(), usb=(), serial=(), bluetooth=(), " +
+		"midi=(), display-capture=(), idle-detection=(), magnetometer=(), gyroscope=(), " +
+		"accelerometer=(), publickey-credentials-get=(self), publickey-credentials-create=(self)"
+	if v := rec.Header().Get("Permissions-Policy"); v != want {
+		t.Errorf("Permissions-Policy = %q, want %q", v, want)
+	}
+	if strings.Contains(rec.Header().Get("Permissions-Policy"), "*") {
+		t.Error("Permissions-Policy must not allow powerful features with a wildcard")
 	}
 }
 

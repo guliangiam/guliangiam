@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
@@ -234,6 +235,30 @@ func TestSelfService_ListRadiusProviders(t *testing.T) {
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	assert.JSONEq(t, `[{"id":"radius-1","displayName":"Primary RADIUS"}]`, rec.Body.String())
 	assert.NotContains(t, rec.Body.String(), "must-not-leak")
+	assert.Equal(t, "no-store", rec.Header().Get("Cache-Control"))
+}
+
+func TestSelfService_ListRadiusProviders_CollectsAllPages(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	h := newSelfServiceHarness(ctrl)
+	providers := providermock.NewMockRepository(ctrl)
+	h.uow.EXPECT().Providers().Return(providers)
+	h.users.EXPECT().GetByIDForOrganization(gomock.Any(), selfSvcUserID, selfSvcOrgID).Return(selfSvcUser(), nil)
+	firstPage := make([]*providerdomain.Provider, 100)
+	for i := range firstPage {
+		firstPage[i] = &providerdomain.Provider{ID: fmt.Sprintf("radius-%03d", i), OrganizationID: selfSvcOrgID, Category: providerdomain.CategoryMFA, ProviderType: "radius", Enabled: true}
+	}
+	query := providerdomain.ListQuery{Page: 1, PageSize: 100, OrganizationID: selfSvcOrgID, Category: string(providerdomain.CategoryMFA), ProviderType: "radius"}
+	gomock.InOrder(
+		providers.EXPECT().List(gomock.Any(), query).Return(firstPage, int64(101), nil),
+		providers.EXPECT().List(gomock.Any(), providerdomain.ListQuery{Page: 2, PageSize: 100, OrganizationID: selfSvcOrgID, Category: string(providerdomain.CategoryMFA), ProviderType: "radius"}).Return([]*providerdomain.Provider{
+			{ID: "radius-100", OrganizationID: selfSvcOrgID, Category: providerdomain.CategoryMFA, ProviderType: "radius", Enabled: true},
+		}, int64(101), nil),
+	)
+
+	rec := h.serve(withSelfServiceSession(selfServiceRequest(http.MethodGet, "/api/v1/auth/mfa-setup/radius-providers", "")))
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	assert.Contains(t, rec.Body.String(), `"id":"radius-100"`)
 }
 
 func TestSelfService_ListRadiusProviders_RequiresSession(t *testing.T) {

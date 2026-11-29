@@ -3247,6 +3247,11 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/RadiusMfaProviderOptionList'
+          headers:
+            Cache-Control:
+              description: Value of the Cache-Control response header.
+              schema:
+                type: string
         '500':
           $ref: '#/components/responses/ErrorResponse'
   /api/v1/auth/mfa-setup/verify:
