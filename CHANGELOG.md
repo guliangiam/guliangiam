@@ -465,6 +465,9 @@
 | **V4.403** | **2026-11-28** | 登录预览真实化（FE-B-23，关闭 OPEN-FE-12）：`LoginPreviewPanel` 移除四类桩件（能力全 false / 硬编码 google·wechat·apple / 空验证码 widget / 固定 zh-CN+en 语言列表）与自定义登录 HTML 的 preview-only Alert，改为复用真实登录页的同一批派生（`useBrowserCapabilities` + `getSigninMethodTabs`、`getVisibleSigninProviders` + `buildProviderSigninOptions`、`useCaptchaFlow` + 与真实页同一个 lazy `CaptchaWidget`、组织 `settings.languages`、应用自身 `signupUrl`/`forgetUrl`/`enableSignup`）；`getVisibleSigninProviders` 上收为 `web/src/shared/lib/auth-signin-providers.ts` 的单一实现，`useLoginPageViewModel.ts` 的私有副本删除 |
 
 ## [Unreleased] — 2026-11-03
+- refactor(errors): 应用层七处 `fmt.Errorf` 包装改类型化 `WrapInternal(f)`（BE-ERR-TYPED / L5-F7）
+  - `internal/app/auth/transaction_error.go`、`internal/app/providers/registry_metadata.go`、`internal/app/users/impersonate_user.go`、`internal/app/aigateway/outbox_handlers.go`：无类型错误形状收敛到 `internal/platform/errors`（不变量 3），错误链 `Unwrap` 语义与消息文本保持 `message: cause` 等价。
+  - 验证：四文件 `gofmt` 干净；`internal/app/providers`/`internal/app/users` 工作树 `go test -count=1` PASS；`internal/app/auth`/`internal/app/aigateway` 因并行在制块在 HEAD 基线探针 worktree 携本批 2 文件 `go vet` + `go test -count=1` PASS（auth 13.1s 真实执行）。边界：仅错误包装形状，不改状态码映射与拒绝路径。
 - test(lockout): 锁定尝试 PG 并发套件按瞬时比较时间断言（LOCKOUT-PG-ASSERT）
   - `internal/infra/postgres/lockoutattempts/concurrency_pg_test.go`：五处 `require.Equal` 对 `timestamptz` 做结构化深比较（含 `*Location` 指针），pgx 驱动扫入 `time.Local` 后任何机器上都不可能通过；改为 `requireInstantEqual` 按瞬时相等断言。DSN 门控套件此前从未真实执行，属潜伏测试缺陷，非生产缺陷。
   - 验证：`GIAM_TEST_PG_DSN` 指向隔离库 `guliangiam_l6_live` 时 `go test -count=1` PASS（0.694s，四用例真实执行）；无 DSN 跳过路径 PASS；`go vet` 干净。边界：仅测试文件，生产代码与契约无变化。

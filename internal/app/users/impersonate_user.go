@@ -2,7 +2,6 @@ package users
 
 import (
 	"context"
-	"fmt"
 	"strings"
 	"time"
 
@@ -85,7 +84,7 @@ func (s *Service) ImpersonateUser(ctx context.Context, callerUsername, callerOrg
 		}
 		authResult, err := s.ScopeAuthorizer.Authorize(ctx, req)
 		if err != nil {
-			return fmt.Errorf("scope authorization failed: %w", err)
+			return apperrors.WrapInternal(err, "scope authorization failed")
 		}
 		if !authResult.Allowed {
 			return apperrors.NewForbidden(authResult.Reason)
