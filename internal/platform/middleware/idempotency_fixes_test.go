@@ -193,11 +193,12 @@ func TestIdempotencyMiddleware_CompleteSurvivesClientDisconnect(t *testing.T) {
 // terminal state instead of passing through untracked.
 func TestIdempotencyMiddleware_FailedRecordRetryIsCaptured(t *testing.T) {
 	body := []byte(`{"sku":"x"}`)
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/orders", bytes.NewReader(body))
 	repo := &stubIdempotencyRepository{
 		existing: &idempotency.Record{
 			ID:          "rec-failed-1",
 			Status:      idempotency.StatusFailed,
-			RequestHash: hashBody(body),
+			RequestHash: requestFingerprint(req, body),
 		},
 		acquired: false,
 	}
@@ -209,7 +210,6 @@ func TestIdempotencyMiddleware_FailedRecordRetryIsCaptured(t *testing.T) {
 			_, _ = w.Write([]byte(`{"ok":true}`))
 		}))
 
-	req := httptest.NewRequest(http.MethodPost, "/api/v1/orders", bytes.NewReader(body))
 	req.Header.Set(IdempotencyKeyHeader, "0193a7e2-7a3b-700c-9f2a-1b9c0a4d7e04")
 	handler.ServeHTTP(httptest.NewRecorder(), req)
 
@@ -270,13 +270,14 @@ func TestIdempotencyMiddleware_ContentTypeCapturedAndReplayed(t *testing.T) {
 // set the header) replay without an explicit Content-Type — the pre-fix behavior.
 func TestIdempotencyMiddleware_ContentTypeNullFallsBack(t *testing.T) {
 	body := []byte(`{"sku":"x"}`)
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/orders", bytes.NewReader(body))
 	repo := newMemoryIdempotencyRepo()
 	// Legacy succeeded row: response captured before content_type existed.
 	repo.rows["orders:/api/v1/orders:acme:u|0193a7e2-7a3b-700c-9f2a-1b9c0a4d7e06"] = &idempotency.Record{
 		ID:             "rec-legacy",
 		Scope:          "orders:/api/v1/orders:acme:u",
 		Key:            "0193a7e2-7a3b-700c-9f2a-1b9c0a4d7e06",
-		RequestHash:    hashBody(body),
+		RequestHash:    requestFingerprint(req, body),
 		Status:         idempotency.StatusSucceeded,
 		ResponseStatus: func() *int { s := http.StatusOK; return &s }(),
 		ResponseBody:   func() *string { s := `{"ok":true}`; return &s }(),
@@ -287,7 +288,6 @@ func TestIdempotencyMiddleware_ContentTypeNullFallsBack(t *testing.T) {
 			t.Fatal("legacy succeeded row must replay, not execute")
 		}))
 
-	req := httptest.NewRequest(http.MethodPost, "/api/v1/orders", bytes.NewReader(body))
 	req.Header.Set(IdempotencyKeyHeader, "0193a7e2-7a3b-700c-9f2a-1b9c0a4d7e06")
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
@@ -405,13 +405,13 @@ func TestIdempotencyContract_AcceptsCanonicalULID(t *testing.T) {
 
 func TestIdempotencyContract_InProgressIsConflict(t *testing.T) {
 	body := []byte(`{"x":1}`)
+	key := "01ARZ3NDEKTSV4RRFFQ69G5FAV"
 	repo := &stubIdempotencyRepository{existing: &idempotency.Record{
-		Status: idempotency.StatusInProgress, RequestHash: hashBody(body),
+		Status: idempotency.StatusInProgress, RequestHash: requestFingerprint(contractRequest(http.MethodPost, key, body), body),
 	}}
 	handler := IdempotencyMiddleware(repo, func(context.Context) (string, string) {
 		return "org", "user"
 	})(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { t.Fatal("in-progress request executed") }))
-	key := "01ARZ3NDEKTSV4RRFFQ69G5FAV"
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, contractRequest(http.MethodPost, key, body))
 	if rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), `"code":"conflict"`) {
@@ -579,23 +579,37 @@ func TestIdempotencyContract_ScopeUsesOrganizationIDAndResource(t *testing.T) {
 	}
 }
 
-func TestIdempotencyContract_UnsetContentTypeStoredNull(t *testing.T) {
+func TestIdempotencyContract_UnsetContentTypeMatchesReplay(t *testing.T) {
 	repo := newMemoryIdempotencyRepo()
+	var executions int
 	handler := IdempotencyMiddleware(repo, func(context.Context) (string, string) { return "acme", "u" })(
 		http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			executions++
 			_, _ = w.Write([]byte("plain-body"))
 		}))
+	request := func() *http.Request {
+		req := httptest.NewRequest(http.MethodPost, "/api/v1/orders", strings.NewReader(`{"sku":"x"}`))
+		req.Header.Set(IdempotencyKeyHeader, "0193a7e2-7a3b-700c-9f2a-1b9c0a4d7e07")
+		return req
+	}
 
-	req := httptest.NewRequest(http.MethodPost, "/api/v1/orders", strings.NewReader(`{"sku":"x"}`))
-	req.Header.Set(IdempotencyKeyHeader, "0193a7e2-7a3b-700c-9f2a-1b9c0a4d7e07")
-	handler.ServeHTTP(httptest.NewRecorder(), req)
+	first := httptest.NewRecorder()
+	handler.ServeHTTP(first, request())
+	replay := httptest.NewRecorder()
+	handler.ServeHTTP(replay, request())
 
+	if executions != 1 || replay.Header().Get(IdempotencyReplayedHeader) != "true" {
+		t.Fatalf("executions/replayed = %d/%q, want 1/true", executions, replay.Header().Get(IdempotencyReplayedHeader))
+	}
+	if first.Header().Get("Content-Type") != replay.Header().Get("Content-Type") {
+		t.Fatalf("Content-Type first/replay = %q/%q, want identical", first.Header().Get("Content-Type"), replay.Header().Get("Content-Type"))
+	}
 	if repo.completes != 1 {
 		t.Fatalf("Complete calls = %d, want 1", repo.completes)
 	}
 	for _, row := range repo.rows {
-		if row.ContentType != nil {
-			t.Fatalf("stored ContentType = %q, want nil when handler set none", *row.ContentType)
+		if row.ContentType == nil || *row.ContentType != first.Header().Get("Content-Type") {
+			t.Fatalf("stored ContentType = %v, want effective first-response value %q", row.ContentType, first.Header().Get("Content-Type"))
 		}
 	}
 }

@@ -1,6 +1,7 @@
 package middleware
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"io"
@@ -66,6 +67,56 @@ func TestIdempotencyMiddleware_UnreadableBodyCanonicalEnvelope(t *testing.T) {
 	}
 }
 
+func TestIdempotencyMiddleware_FingerprintIncludesRequestTarget(t *testing.T) {
+	repo := &stubIdempotencyRepository{acquired: true}
+	handler := IdempotencyMiddleware(repo, func(context.Context) (string, string) { return "acme", "user-1" })(
+		http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) }))
+	serve := func(target string) {
+		request := httptest.NewRequest(http.MethodPost, target, strings.NewReader(`{"enabled":true}`))
+		request.Header.Set(IdempotencyKeyHeader, "0193a7e2-7a3b-700c-9f2a-1b9c0a4d7e99")
+		recorder := serveMiddlewareWithRequestID(handler, request, "req-idem-fingerprint")
+		if recorder.Code != http.StatusNoContent {
+			t.Fatalf("status = %d, want 204", recorder.Code)
+		}
+	}
+
+	serve("/api/v1/users?mode=invite")
+	firstHash := repo.lastRecord.RequestHash
+	serve("/api/v1/users?mode=reactivate")
+	if repo.lastRecord.RequestHash == firstHash {
+		t.Fatal("different request targets must produce different idempotency fingerprints")
+	}
+}
+
+func TestIdempotencyMiddleware_FingerprintIncludesOperationSemantics(t *testing.T) {
+	body := []byte(`{"enabled":true}`)
+	base := func() *http.Request {
+		req := httptest.NewRequest(http.MethodPost, "/api/v1/users/1", bytes.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("If-Match", `"rev-1"`)
+		return req
+	}
+	want := requestFingerprint(base(), body)
+	for _, tc := range []struct {
+		name   string
+		mutate func(*http.Request)
+	}{
+		{name: "method", mutate: func(r *http.Request) { r.Method = http.MethodPut }},
+		{name: "target", mutate: func(r *http.Request) { r.URL.RawQuery = "mode=reactivate" }},
+		{name: "content type", mutate: func(r *http.Request) { r.Header.Set("Content-Type", "application/x-www-form-urlencoded") }},
+		{name: "if match", mutate: func(r *http.Request) { r.Header.Set("If-Match", `"rev-2"`) }},
+		{name: "if none match", mutate: func(r *http.Request) { r.Header.Set("If-None-Match", "*") }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			req := base()
+			tc.mutate(req)
+			if got := requestFingerprint(req, body); got == want {
+				t.Fatal("changed operation semantics must produce a different fingerprint")
+			}
+		})
+	}
+}
+
 func TestIdempotencyMiddleware_KeyReuseConflictCanonicalEnvelope(t *testing.T) {
 	const requestID = "req-e1b3-idem-409"
 	repo := &stubIdempotencyRepository{
@@ -93,8 +144,8 @@ func TestIdempotencyMiddleware_KeyReuseConflictCanonicalEnvelope(t *testing.T) {
 	if repo.lastRecord.Key != "0193a7e2-7a3b-700c-9f2a-1b9c0a4d7e99" {
 		t.Errorf("key = %q, want canonical UUIDv7", repo.lastRecord.Key)
 	}
-	if repo.lastRecord.RequestHash != hashBody([]byte(`{"email":"a@b.c"}`)) {
-		t.Errorf("request hash = %q, want sha256 of the request body", repo.lastRecord.RequestHash)
+	if repo.lastRecord.RequestHash != requestFingerprint(httptest.NewRequest(http.MethodPost, "/api/v1/users", nil), []byte(`{"email":"a@b.c"}`)) {
+		t.Errorf("request hash = %q, want fingerprint of method, target, semantic headers and body", repo.lastRecord.RequestHash)
 	}
 }
 
@@ -104,7 +155,7 @@ func TestIdempotencyMiddleware_InProgressConflictCanonicalEnvelope(t *testing.T)
 	repo := &stubIdempotencyRepository{
 		existing: &idempotency.Record{
 			Status:        idempotency.StatusInProgress,
-			RequestHash:   hashBody(body),
+			RequestHash:   requestFingerprint(httptest.NewRequest(http.MethodPost, "/api/v1/users", nil), body),
 			RequestMethod: http.MethodPost,
 			RequestPath:   "/api/v1/users",
 		},

@@ -1,6 +1,7 @@
 package middleware
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"crypto/sha256"
@@ -8,6 +9,7 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"net"
 	"net/http"
 	"strings"
 	"time"
@@ -32,7 +34,8 @@ const IdempotencyReplayedHeader = "Idempotency-Replayed"
 // without an idempotency record); unkeyed naturally-idempotent requests bypass
 // this middleware and remain subject to the bootstrap request-body wall.
 const idempotencyBodyLimit = 1 << 20 // 1 MiB
-const maxIdempotencyKeyLength = 36   // canonical UUIDv7 length; ULID is 26
+const idempotencyResponseLimit = 1 << 20
+const maxIdempotencyKeyLength = 36 // canonical UUIDv7 length; ULID is 26
 
 // idempotencyCompleteTimeout bounds the post-response Complete write, which
 // runs on a context detached from the request (BE-E-06) so a client
@@ -97,7 +100,7 @@ func IdempotencyMiddleware(repo idempotency.Repository, identity func(ctx contex
 			_ = r.Body.Close()
 			r.Body = io.NopCloser(bytes.NewReader(body))
 
-			hash := hashBody(body)
+			hash := requestFingerprint(r, body)
 			organizationID, subject := identity(r.Context())
 			if organizationID == "" || subject == "" {
 				httperr.WriteError(w, r, apperrors.NewUnauthorized("idempotency: authenticated identity required"))
@@ -174,6 +177,15 @@ func IdempotencyMiddleware(repo idempotency.Repository, identity func(ctx contex
 			cw := &captureWriter{ResponseWriter: w}
 			next.ServeHTTP(cw, r)
 
+			if cw.overflow {
+				slog.WarnContext(r.Context(), "idempotency: response exceeds replay limit; retaining in_progress record",
+					"scope", scope,
+					"request_path", r.URL.Path,
+					"status", cw.status,
+				)
+				return
+			}
+
 			// 记录响应
 			status := idempotency.StatusSucceeded
 			if cw.status >= 500 {
@@ -240,13 +252,24 @@ func isVersionSegment(s string) bool {
 	return len(s) > 1 && s[0] == 'v' && strings.Trim(s[1:], "0123456789") == ""
 }
 
-func hashBody(body []byte) string {
-	h := sha256.Sum256(body)
-	return hex.EncodeToString(h[:])
+func requestFingerprint(r *http.Request, body []byte) string {
+	h := sha256.New()
+	_, _ = h.Write([]byte(r.Method))
+	_, _ = h.Write([]byte{'\n'})
+	_, _ = h.Write([]byte(r.URL.RequestURI()))
+	_, _ = h.Write([]byte{'\n'})
+	_, _ = h.Write([]byte(r.Header.Get("Content-Type")))
+	_, _ = h.Write([]byte{'\n'})
+	_, _ = h.Write([]byte(r.Header.Get("If-Match")))
+	_, _ = h.Write([]byte{'\n'})
+	_, _ = h.Write([]byte(r.Header.Get("If-None-Match")))
+	_, _ = h.Write([]byte{'\n'})
+	_, _ = h.Write(body)
+	return hex.EncodeToString(h.Sum(nil))
 }
 
 func intSafe(p *int, def int) int {
-	if p != nil {
+	if p != nil && *p >= 100 && *p <= 999 {
 		return *p
 	}
 	return def
@@ -262,6 +285,20 @@ type captureWriter struct {
 	status      int
 	body        bytes.Buffer
 	contentType string
+	overflow    bool
+}
+
+func (c *captureWriter) capture(p []byte) {
+	if c.overflow || len(p) == 0 {
+		return
+	}
+	remaining := idempotencyResponseLimit - c.body.Len()
+	if len(p) > remaining {
+		c.overflow = true
+		c.body.Reset()
+		return
+	}
+	_, _ = c.body.Write(p)
 }
 
 func (c *captureWriter) WriteHeader(code int) {
@@ -275,6 +312,40 @@ func (c *captureWriter) Write(b []byte) (int, error) {
 		c.status = http.StatusOK
 		c.contentType = c.Header().Get("Content-Type")
 	}
-	c.body.Write(b)
-	return c.ResponseWriter.Write(b)
+	n, err := c.ResponseWriter.Write(b)
+	c.capture(b[:n])
+	if c.contentType == "" && n > 0 {
+		c.contentType = c.Header().Get("Content-Type")
+	}
+	return n, err
+}
+
+func (c *captureWriter) Unwrap() http.ResponseWriter {
+	return c.ResponseWriter
+}
+
+func (c *captureWriter) FlushError() error {
+	if c.status == 0 {
+		c.WriteHeader(http.StatusOK)
+	}
+	return http.NewResponseController(c.ResponseWriter).Flush()
+}
+
+func (c *captureWriter) Flush() {
+	_ = c.FlushError()
+}
+
+func (c *captureWriter) Hijack() (net.Conn, *bufio.ReadWriter, error) {
+	return http.NewResponseController(c.ResponseWriter).Hijack()
+}
+
+func (c *captureWriter) Push(target string, opts *http.PushOptions) error {
+	if pusher, ok := c.ResponseWriter.(http.Pusher); ok {
+		return pusher.Push(target, opts)
+	}
+	return http.ErrNotSupported
+}
+
+func (c *captureWriter) ReadFrom(src io.Reader) (int64, error) {
+	return io.Copy(struct{ io.Writer }{c}, src)
 }
