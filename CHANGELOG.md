@@ -465,6 +465,11 @@
 | **V4.403** | **2026-11-28** | 登录预览真实化（FE-B-23，关闭 OPEN-FE-12）：`LoginPreviewPanel` 移除四类桩件（能力全 false / 硬编码 google·wechat·apple / 空验证码 widget / 固定 zh-CN+en 语言列表）与自定义登录 HTML 的 preview-only Alert，改为复用真实登录页的同一批派生（`useBrowserCapabilities` + `getSigninMethodTabs`、`getVisibleSigninProviders` + `buildProviderSigninOptions`、`useCaptchaFlow` + 与真实页同一个 lazy `CaptchaWidget`、组织 `settings.languages`、应用自身 `signupUrl`/`forgetUrl`/`enableSignup`）；`getVisibleSigninProviders` 上收为 `web/src/shared/lib/auth-signin-providers.ts` 的单一实现，`useLoginPageViewModel.ts` 的私有副本删除 |
 
 ## [Unreleased] — 2026-11-03
+- fix(web): 应用详情页写权限守卫与 provider 历史值贯通（FE-APPPAGES）
+  - `ApplicationDetailPage.tsx`：编辑提交挂 `submitPermission app:write/applications` 守卫（补齐 #45 只读权限守卫的写侧）；`tabs/ProvidersTab.tsx` 将已持久化 `providerItems` 作为历史值集合下传 `ProviderItemsEditor.persistedProviderValues`（历史专用 provider 可原样保存、不进新候选）。
+  - `useApplicationDetailPageController.ts`：控制器收敛（-74 行冗余投影），配套 controller 测试 +138 行；新增 `ApplicationDetailPage.permission-guards.test.tsx`、`tabs/ProvidersTab.test.tsx`；`providers/ProviderDetailPage.test.tsx` 断言补齐。
+  - 依赖：FE-SHARED `21c4e6c`（persistedProviderValues 与 appSecret 字段）。
+  - 验证：HEAD 基线隔离 worktree 携 7 文件，vitest applications+providers 19 文件 228 用例绿、`tsc -b` exit 0。边界：account 页两文件属 push/MFA 待提交块与 foreign staged 范围未纳入；浏览器 L6 未执行。
 - docs: 设计文档全面审查修订收口（DOCS-REVIEW）
   - 依据 AGENT_REVIEW_PROMPT 文档审查阶段结论批量落地：开发规范（webhook 台账/调度分离、Argon2id 与信封加密表述修正等 223 行修订）、architecture 7 篇事实修正（api-surfaces/data-model/layers/multi-region/observability/security-model/system-overview）、ADR-009/ADR-022 口径对齐、design 面 16 篇（auth/login、webauthn、frontend 5、iam 3、infrastructure 3、protocol/oauth2、privacy、rebac、design/README）、operations 4 篇、requirements 4 篇修订；`docs/traceability-matrix.md` 由本批文档态经 `gen_traceability.py` 再生成（非手改）。
   - 边界：ADR-018 与幂等仓储簇（待 V23 裁决）、ADR-023/ADR-026（红线）、`docs/design/commerce/payment.md`（schema/注册表红线，§3.4）、`docs/design/auth/mfa.md`/`qrcode.md`（auth 混合块与 domain 端口在制）、`docs/design/ai-gateway/README.md`（aigateway 块）、`docs/design/workload/README.md`（WLI 联邦块）、`docs/generated/*`（注册表红线/foreign staged）均未纳入，留待对应批次。

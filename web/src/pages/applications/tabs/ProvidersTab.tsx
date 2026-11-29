@@ -14,11 +14,13 @@ function ProviderItemsEditorInput({
   value,
   onChange,
   providerOptions,
+  persistedProviderValues,
   organizationId,
 }: {
   value?: ProviderItem[];
   onChange?: (value: ProviderItem[]) => void;
   providerOptions: ProviderSelectOption[];
+  persistedProviderValues?: ReadonlySet<string>;
   organizationId?: string;
 }) {
   return (
@@ -26,6 +28,7 @@ function ProviderItemsEditorInput({
       value={value ?? []}
       onChange={(v) => onChange?.(v)}
       providerOptions={providerOptions}
+      persistedProviderValues={persistedProviderValues}
       organizationId={organizationId}
     />
   );
@@ -42,6 +45,7 @@ const TYPE_SUGGESTION_METHODS = new Set(["WeChat", "DingTalk", "Lark"]);
 
 // 稳定空数组：Form.useWatch 未加载时回退，避免每次渲染新建引用触发 memo 失效。
 const EMPTY_METHODS: string[] = [];
+const EMPTY_PROVIDER_ITEMS: ProviderItem[] = [];
 
 function isProviderSuggested(
   option: { category?: string; type?: string },
@@ -59,11 +63,18 @@ function isProviderSuggested(
 type ProvidersTabProps = {
   form: FormInstance<ApplicationConfigFormValues>;
   providerOptions: ProviderSelectOption[];
+  /** 已持久化的 providerItems：历史专用 provider 可原样保存，但不进入新候选。 */
+  persistedProviderItems?: ProviderItem[];
   /** signupGroup 候选组的来源组织（应用所属组织）。 */
   organizationId?: string;
 };
 
-export function ProvidersTab({ form, providerOptions, organizationId }: ProvidersTabProps) {
+export function ProvidersTab({
+  form,
+  providerOptions,
+  persistedProviderItems = EMPTY_PROVIDER_ITEMS,
+  organizationId,
+}: ProvidersTabProps) {
   const { t } = useTranslation();
   const [createProviderOpen, setCreateProviderOpen] = useState(false);
 
@@ -83,6 +94,15 @@ export function ProvidersTab({ form, providerOptions, organizationId }: Provider
       })),
     [providerOptions, enabledMethods],
   );
+  const persistedProviderValues = useMemo(
+    () =>
+      new Set(
+        persistedProviderItems
+          .map((item) => (item.provider ?? "").trim())
+          .filter((provider) => provider !== ""),
+      ),
+    [persistedProviderItems],
+  );
 
   const validateProviderItems = async (_rule: unknown, items: ProviderItem[] = []) => {
     const rows = items ?? [];
@@ -95,7 +115,10 @@ export function ProvidersTab({ form, providerOptions, organizationId }: Provider
       throw new Error(t("resource:application.providerEditor.duplicate"));
     }
     if (providerOptions.length > 0) {
-      const allowed = new Set(providerOptions.map((option) => option.value));
+      const allowed = new Set([
+        ...providerOptions.map((option) => option.value),
+        ...persistedProviderValues,
+      ]);
       const unknown = names.find((name) => !allowed.has(name));
       if (unknown) {
         throw new Error(t("resource:application.providerEditor.unknown"));
@@ -140,6 +163,7 @@ export function ProvidersTab({ form, providerOptions, organizationId }: Provider
       >
         <ProviderItemsEditorInput
           providerOptions={optionsWithSuggestion}
+          persistedProviderValues={persistedProviderValues}
           organizationId={organizationId}
         />
       </Form.Item>

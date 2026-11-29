@@ -23,7 +23,6 @@ import type {
 import { getOrganizationOptions } from "@/shared/api/iam/organization";
 import { getGroups } from "@/shared/api/iam/group";
 import { getIamFaceIdProvidersPaginated } from "@/shared/api/iam/face-id-provider";
-import { getIamCaptchaProvidersPaginated } from "@/shared/api/iam/captcha-provider";
 import { getIamNotificationProvidersPaginated } from "@/shared/api/iam/notification-provider";
 import { useProviderOptions } from "@/shared/hooks/useProviderOptions";
 import { getErrorDetails, isErrorCode, isHttpError } from "@/shared/api/http";
@@ -108,7 +107,8 @@ function sameProviderIds(left: string[] | undefined, right: string[] | undefined
  * Casdoor 数据，后端 social_binding 也兼容两种写法），而 PUT
  * provider-bindings 只接受存在的 provider ID。这里先按 provider 目录把名称
  * 解析成 ID；无法解析的名称跳过，避免主配置已保存后绑定返回 422。
- * provider 目录未加载时保持原值（这些值来自编辑器，通常是 ID）。
+ * provider 目录未加载或为空时不返回任何值，避免把 CAPTCHA 等专用表的
+ * 历史 ID 透传给 application_provider_bindings 的统一 providers FK。
  */
 function deriveProviderIds(
   items: ApplicationConfigFormValues["providerItems"],
@@ -117,7 +117,6 @@ function deriveProviderIds(
   const raw = [
     ...new Set((items ?? []).map((item) => (item.provider ?? "").trim()).filter(Boolean)),
   ];
-  if (providers.length === 0) return raw;
 
   const knownIDs = new Set<string>();
   const idByName = new Map<string, string>();
@@ -236,20 +235,9 @@ export function useApplicationDetailPageController() {
     staleTime: 60_000,
   });
 
-  // Captcha / Notification 专用台行同样不在统一目录里，但应用的验证码与
-  // 通知配置需要引用它们；与 FaceID 相同：仅并入展示选项，绑定派生仍只用统一目录。
-  const captchaProvidersQuery = useQuery({
-    queryKey: ["captcha-providers", "options", detailQuery.data?.organizationId ?? "all"],
-    queryFn: () =>
-      getIamCaptchaProvidersPaginated({
-        organizationId: detailQuery.data?.organizationId,
-        page: 1,
-        pageSize: 100,
-      }),
-    enabled: !isNew && detailQuery.data?.organizationId !== undefined,
-    staleTime: 60_000,
-  });
-
+  // Notification 专用表行同样不在统一目录里，但应用的通知配置需要引用它；
+  // 与 FaceID 相同：仅并入展示选项，绑定派生仍只用统一目录。
+  // CAPTCHA 专用表 ID 绝不作为 ProviderItems 新候选，也不得写入统一绑定 FK。
   const notificationProvidersQuery = useQuery({
     queryKey: ["notification-providers", "options", detailQuery.data?.organizationId ?? "all"],
     queryFn: () =>
@@ -525,22 +513,25 @@ export function useApplicationDetailPageController() {
       // 绑定仍写 provider_bindings（与 providerItems 是两套存储），但由同一
       // 次保存动作提交；登记清单以 providerItems 为唯一可编辑源，保存时派生
       // 并同步。主配置已落库时必须把“绑定失败”与“保存失败”区分开。
-      const derivedProviderIds = deriveProviderIds(values.providerItems, providersQuery.data ?? []);
-      if (!sameProviderIds(derivedProviderIds, current.providerIds)) {
-        try {
-          const bindingsResult = await updateApplicationProviderBindings(
-            applicationId,
-            derivedProviderIds,
-            current.organizationId,
-          );
-          // 绑定写入同样 bump revision，必须就地同步，否则下一次保存必然 409。
-          if (bindingsResult && bindingsResult.revision > 0) revision = bindingsResult.revision;
-        } catch (error) {
-          throw new ApplicationBindingsPartialError(
-            tr("application.bindingsPartialFailure", {
-              reason: serverErrorMessage(error, tr, "common:operationFailed"),
-            }),
-          );
+      // 统一目录尚未加载时跳过绑定同步，避免把未知历史值误判为删除。
+      if (providersQuery.data !== undefined) {
+        const derivedProviderIds = deriveProviderIds(values.providerItems, providersQuery.data);
+        if (!sameProviderIds(derivedProviderIds, current.providerIds)) {
+          try {
+            const bindingsResult = await updateApplicationProviderBindings(
+              applicationId,
+              derivedProviderIds,
+              current.organizationId,
+            );
+            // 绑定写入同样 bump revision，必须就地同步，否则下一次保存必然 409。
+            if (bindingsResult && bindingsResult.revision > 0) revision = bindingsResult.revision;
+          } catch (error) {
+            throw new ApplicationBindingsPartialError(
+              tr("application.bindingsPartialFailure", {
+                reason: serverErrorMessage(error, tr, "common:operationFailed"),
+              }),
+            );
+          }
         }
       }
       // Switching from a non-secret method to a secret method while no active
@@ -710,13 +701,6 @@ export function useApplicationDetailPageController() {
       category: "FaceId",
       orgName: provider.organizationId ? (orgNameMap.get(provider.organizationId) ?? "") : "",
     }));
-    const captcha = (captchaProvidersQuery.data?.items ?? []).map((provider) => ({
-      label: provider.name,
-      value: provider.id,
-      type: provider.providerType ?? "",
-      category: "Captcha",
-      orgName: provider.organizationId ? (orgNameMap.get(provider.organizationId) ?? "") : "",
-    }));
     const notification = (notificationProvidersQuery.data?.items ?? []).map((provider) => ({
       label: provider.name,
       value: provider.id,
@@ -724,14 +708,8 @@ export function useApplicationDetailPageController() {
       category: "Notification",
       orgName: provider.organizationId ? (orgNameMap.get(provider.organizationId) ?? "") : "",
     }));
-    return [...unified, ...faceId, ...captcha, ...notification];
-  }, [
-    providersQuery.data,
-    faceIdProvidersQuery.data,
-    captchaProvidersQuery.data,
-    notificationProvidersQuery.data,
-    orgNameMap,
-  ]);
+    return [...unified, ...faceId, ...notification];
+  }, [providersQuery.data, faceIdProvidersQuery.data, notificationProvidersQuery.data, orgNameMap]);
 
   const organizationOptions = useMemo(
     () =>

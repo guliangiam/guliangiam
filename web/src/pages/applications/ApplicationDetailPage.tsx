@@ -366,6 +366,7 @@ export default function ApplicationDetailPage() {
         onFinish={(values) => handleSave(values)}
         onValuesChange={() => handleConfigFormChange()}
         onCancel={() => navigate("/applications")}
+        submitPermission={{ permission: "app:write", resource: "applications" }}
         submitText={isNew ? tr("application.createApplication") : tr("application.saveConfig")}
         extra={
           !isNew ? (
@@ -519,6 +520,7 @@ export default function ApplicationDetailPage() {
                       <ProvidersTab
                         form={configForm}
                         providerOptions={providerOptions}
+                        persistedProviderItems={detail?.providerItems}
                         organizationId={
                           isNew ? watchedOrganizationId : (detail?.organizationId ?? "")
                         }
