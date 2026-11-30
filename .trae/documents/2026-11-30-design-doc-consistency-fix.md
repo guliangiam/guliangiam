@@ -8,6 +8,7 @@
 | `docs/acceptance-criteria.md` | 错误码验证锚点指向生成附录 | 锚点改为注册表与 `internal/platform/errors/errors.go` |
 | `docs/architecture/api-surfaces.md` | entries transcript `limit` 写成 1-500 | 按运行时代码修正为 1-200，超限 422 |
 | `docs/architecture/layers.md` | 目标事件总线仍写 Kafka，与系统设计矛盾 | 统一为 NATS JetStream，并保持“拆分信号触发后”的目标态限定 |
+| `docs/architecture/layers.md` | 同一章节的事件消费者拆分阈值分别为 `≥ 5` 与 `> 5` | 统一为 `≥ 5`，避免边界系统数出现两种拆分决策 |
 | `docs/architecture/system-overview.md` | 架构图将 Kafka 作为未来事件总线 | 三处图节点、连线和分类统一为 NATS JetStream |
 | `docs/requirements/README.md` | 认证 P99 写成 500ms | 与 non-functional §1.1 统一为 100ms |
 | `docs/requirements/functional.md` | 角色创建示例把 body organizationId 当归属依据 | 改为可信会话/scope 裁决，明确 body 参数不构成归属依据 |
