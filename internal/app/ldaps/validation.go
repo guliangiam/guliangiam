@@ -20,7 +20,7 @@ func ValidateLDAPAttributeName(attributeName string) error {
 		return nil
 	}
 	if !ldapAttributeNamePattern.MatchString(attributeName) {
-		return apperrors.NewWithMeta(apperrors.CodeInvalidArgument,
+		return apperrors.NewWithMeta(apperrors.CodeUnprocessableEntity,
 			"attributeName must be a bare LDAP attribute name", map[string]any{"field": "attributeName"})
 	}
 	return nil
@@ -37,12 +37,13 @@ func ValidateLDAPFilter(filter string) error {
 		return nil
 	}
 	if strings.IndexByte(filter, 0) >= 0 {
-		return apperrors.NewWithMeta(apperrors.CodeInvalidArgument,
+		return apperrors.NewWithMeta(apperrors.CodeUnprocessableEntity,
 			"filter must not contain a raw NUL byte", map[string]any{"field": "filter"})
 	}
 	if _, err := ldap.CompileFilter(filter); err != nil {
-		return apperrors.Wrapf(apperrors.CodeInvalidArgument, err,
-			"filter must be one complete LDAP filter expression")
+		return apperrors.NewWithMeta(apperrors.CodeUnprocessableEntity,
+			"filter must be one complete LDAP filter expression",
+			map[string]any{"field": "filter", "format": "ldap-filter"})
 	}
 	return nil
 }

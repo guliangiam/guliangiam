@@ -177,7 +177,7 @@ export function AccountMfaSection({
     mfaVerifyMutation.mutate(
       {
         mfaType: setupType,
-        passcode: passcode.trim(),
+        passcode: submittedPasscode,
         secret: initiated?.secret,
         ...(setupType === "radius" ? { dest: radiusUsername } : {}),
       },
@@ -193,7 +193,8 @@ export function AccountMfaSection({
   };
 
   const handleEnable = () => {
-    if (!passcode.trim()) {
+    const submittedPasscode = setupType === "radius" ? passcode : passcode.trim();
+    if (!submittedPasscode) {
       setVerifyError(t("account.mfaEnterCode"));
       return;
     }
@@ -203,7 +204,7 @@ export function AccountMfaSection({
         mfaType: setupType,
         secret: initiated?.secret,
         ...(setupType === "radius" ? { dest: radiusUsername } : {}),
-        passcode: passcode.trim(),
+        passcode: submittedPasscode,
         recoveryCodes: initiated?.recoveryCodes ?? [],
       },
       {
@@ -391,6 +392,7 @@ export function AccountMfaSection({
             <Typography.Paragraph>{t("account.mfaEnterCode")}</Typography.Paragraph>
             <Input
               size="large"
+              type={setupType === "radius" ? "password" : "text"}
               placeholder={setupType === "totp" ? "000000" : t("account.radiusPassword")}
               value={passcode}
               maxLength={setupType === "totp" ? 6 : 255}
@@ -445,6 +447,7 @@ export function AccountMfaSection({
             </Typography.Paragraph>
             <Input
               size="large"
+              type={setupType === "radius" ? "password" : "text"}
               placeholder={setupType === "totp" ? "000000" : t("account.radiusPassword")}
               value={passcode}
               maxLength={setupType === "totp" ? 6 : 255}

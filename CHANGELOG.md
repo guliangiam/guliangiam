@@ -478,6 +478,8 @@
 
 ## [Unreleased] — 2026-11-03
 
+- 2026-11-30 **fix(errors)：语义校验错误码与公开字段元数据收口**：提供商双密钥互斥、验证码类型闭集、RADIUS 口令长度、密钥算法/材料匹配及 LDAP 属性/filter 校验统一返回 422；验证码各公开入口分别报告 `type`、`channel`、`verificationType`、`mfaType`，RADIUS 使用 `passcode`，LDAP 不返回底层 filter 解析内容。通知 API 两个动态调用点改为静态可解析模板，HTTP 方法门禁不扩大豁免；登录设计文档的错误码表述与规范统一；认证面前缀收敛到 `paths.ts` 的 `AUTH_BASE`，消除路径硬编码并保持幂等门边界。同步修复前端格式门禁阻断，以及 RADIUS 设置口令输入框明文显示、验证/启用时裁剪首尾空白导致口令失真。证据：`.trae/documents/2026-11-30-error-semantics-fix.md`。
+
 - 2026-11-30 **fix(schema)：验证码上下文引用完整性收口**：`user_notifications.source_id` 登记为多态逻辑引用；V26 将 `verifications.application_id` / `provider_id` 落为 `applications` / `providers` 物理外键并级联失效短期验证码；发码前校验应用归属，缺失或跨租户返回 422。隔离 PostgreSQL 证明全链迁移、级联、悬空拒绝、孤儿数据阻断且不写账本、清理后重试；全仓 Go build/vet/test 484 包通过。证据：`.trae/documents/2026-11-30-verification-referential-integrity-fix.md`。
 
 - 2026-11-30 **fix(security)：组织密码策略不得弱化平台基线**：后端拒绝低于 14 位、关闭复杂度、少于 5 条历史或超过 90 天过期的配置，运行期归一化历史弱值；前端锁定必选复杂度并在加载与提交时归一化。RED→GREEN、全量 Go/前端门禁通过；证据：`.trae/documents/2026-11-30-password-policy-baseline-fix.md`。

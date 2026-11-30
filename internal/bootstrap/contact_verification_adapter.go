@@ -42,5 +42,5 @@ func (a contactVerificationAdapter) Send(ctx context.Context, organizationID, ch
 }
 
 func (a contactVerificationAdapter) Consume(ctx context.Context, organizationID, channel, recipient, code string) error {
-	return a.service.ConsumeVerificationCodeWithClientIP(ctx, organizationID, channel, recipient, code, "")
+	return a.service.ConsumeVerificationCodeForContact(ctx, organizationID, channel, recipient, code)
 }

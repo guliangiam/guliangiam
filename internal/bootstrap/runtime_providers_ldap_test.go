@@ -88,7 +88,7 @@ func TestLDAPBindAndSearch_RejectsUnsafeConfigurationBeforeDial(t *testing.T) {
 			)
 			require.Nil(t, user)
 			require.Error(t, err)
-			assert.Equal(t, apperrors.CodeInvalidArgument, apperrors.FromError(err).Code,
+			assert.Equal(t, apperrors.CodeUnprocessableEntity, apperrors.FromError(err).Code,
 				"configuration must fail closed before any directory connection")
 		})
 	}

@@ -87,7 +87,11 @@ func VerifyRadiusCredentials(ctx context.Context, config RadiusProviderConfig, u
 		return apperrors.NewInternal("set radius username")
 	}
 	if err := rfc2865.UserPassword_SetString(packet, password); err != nil {
-		return apperrors.NewInvalidArgument("radius password must not exceed 128 bytes")
+		return apperrors.NewWithMeta(
+			apperrors.CodeUnprocessableEntity,
+			"radius password must not exceed 128 bytes",
+			map[string]any{"field": "passcode", "max": 128},
+		)
 	}
 	if config.RequireMessageAuthenticator {
 		if err := radiusauth.Sign(packet); err != nil {

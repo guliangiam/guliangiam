@@ -51,7 +51,7 @@ func assertAlgorithmMatchesMaterial(algorithm, publicKey, privateKey string) err
 	}
 	if declared := platformcrypto.KeyFamilyForAlgorithm(algorithm); declared != material {
 		return apperrors.NewWithMeta(
-			apperrors.CodeInvalidArgument,
+			apperrors.CodeUnprocessableEntity,
 			"algorithm does not match the key material",
 			map[string]any{
 				"field":     "algorithm",

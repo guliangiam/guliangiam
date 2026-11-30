@@ -142,7 +142,7 @@
 | 97 | `/notification-providers` | `（路由文件内本地声明）` | `Navigate` | 列表工作台 | 非导航（由列表行或主操作进入） | — |
 | 98 | `/notification-providers/:id` | `web/src/pages/notification-providers/NotificationProviderDetailPage.tsx` | `NotificationProviderDetailPage` | 详情与就地编辑 | 非导航（由列表行或主操作进入） | `DELETE ${NOTIFICATION_PROVIDER_BY_ID(id)}`、`GET ${NOTIFICATION_PROVIDER_BY_ID(id)}`、`PATCH ${NOTIFICATION_PROVIDER_BY_ID(id)}` |
 | 99 | `/notification-providers/new` | `web/src/pages/notification-providers/NotificationProviderCreatePage.tsx` | `NotificationProviderCreatePage` | 新建向导 | 非导航（由列表行或主操作进入） | `GET ${ORGANIZATIONS}?page=1&pageSize=50` |
-| 100 | `/notifications` | `web/src/pages/notifications/NotificationInboxPage.tsx` | `NotificationInboxPage` | 列表工作台 | `admin` / `/notifications` | （直接使用 http 客户端） |
+| 100 | `/notifications` | `web/src/pages/notifications/NotificationInboxPage.tsx` | `NotificationInboxPage` | 列表工作台 | `admin` / `/notifications` | `GET ${MY_NOTIFICATIONS}?${query.toString()}`、`POST ${MY_NOTIFICATIONS_READ_ALL}${suffix}` |
 | 101 | `/oidc-discovery` | `web/src/pages/auth/OidcDiscoveryPage.tsx` | `OidcDiscoveryPage` | 协议面 | `home` / `/oidc-discovery` | （直接使用 http 客户端） |
 | 102 | `/orders` | `web/src/pages/orders/OrdersPage.tsx` | `OrdersPage` | 列表工作台 | `business` / `/orders` | （直接使用 http 客户端） |
 | 103 | `/orders/:id` | `web/src/pages/orders/OrderDetailPage.tsx` | `OrderDetailPage` | 详情与就地编辑 | 非导航（由列表行或主操作进入） | `POST ${ORDER_CANCEL(orderId)}`、`POST ${ORDER_PAY(orderId)}`、`GET ${ORGANIZATIONS}?page=1&pageSize=50`、`GET ${APPLICATIONS}?${query.toString()}`、`GET ${USERS}?${query.toString()}`、`GET ${PROVIDERS}?${query.toString()}` |

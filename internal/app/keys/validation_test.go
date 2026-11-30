@@ -45,8 +45,12 @@ func TestAssertAlgorithmMatchesMaterial(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			err := assertAlgorithmMatchesMaterial(tc.algorithm, tc.publicKey, tc.privateKey)
 			if tc.wantErr {
-				if apperrors.FromError(err).Code != apperrors.CodeInvalidArgument {
-					t.Fatalf("err = %v, want invalid_argument", err)
+				if apperrors.FromError(err).Code != apperrors.CodeUnprocessableEntity {
+					t.Fatalf("err = %v, want unprocessable_entity", err)
+				}
+				appErr := apperrors.FromError(err)
+				if appErr.Meta["field"] != "algorithm" || appErr.Meta["value"] != tc.algorithm {
+					t.Fatalf("metadata = %#v, want algorithm field and submitted value", appErr.Meta)
 				}
 				return
 			}
@@ -76,8 +80,8 @@ func TestCreateKey_RejectsAlgorithmMaterialMismatch(t *testing.T) {
 		OrganizationID: "org-1", Name: "mismatched", KeyType: "Application",
 		Algorithm: "RS256", PublicKey: ecPub,
 	})
-	if apperrors.FromError(err).Code != apperrors.CodeInvalidArgument {
-		t.Fatalf("err = %v, want invalid_argument", err)
+	if apperrors.FromError(err).Code != apperrors.CodeUnprocessableEntity {
+		t.Fatalf("err = %v, want unprocessable_entity", err)
 	}
 }
 
@@ -108,7 +112,7 @@ func TestPatchKey_RejectsAlgorithmMaterialMismatch(t *testing.T) {
 	algorithm := "ES256"
 	svc := Service{Clock: fakeClock{fixedTime: time.Now()}, UOW: mockUOW}
 	err = svc.PatchKey(context.Background(), "org-1", PatchKeyCommand{ID: "k-001", Algorithm: &algorithm})
-	if apperrors.FromError(err).Code != apperrors.CodeInvalidArgument {
-		t.Fatalf("err = %v, want invalid_argument", err)
+	if apperrors.FromError(err).Code != apperrors.CodeUnprocessableEntity {
+		t.Fatalf("err = %v, want unprocessable_entity", err)
 	}
 }

@@ -900,7 +900,13 @@ func (s Service) IsVerificationCodeValid(ctx context.Context, verificationType, 
 // ConsumeVerificationCode validates and marks a verification code as used.
 // It enforces rate limiting: 3 failed attempts invalidate the code.
 func (s Service) ConsumeVerificationCode(ctx context.Context, verificationType, recipient, code string) error {
-	return s.consumeVerificationCode(ctx, "", verificationType, recipient, code, "")
+	return s.consumeVerificationCode(ctx, "", verificationType, "type", recipient, code, "")
+}
+
+// ConsumeVerificationCodeForContact reports validation failures against the
+// contact endpoint's channel field.
+func (s Service) ConsumeVerificationCodeForContact(ctx context.Context, organizationID, verificationType, recipient, code string) error {
+	return s.consumeVerificationCode(ctx, strings.TrimSpace(organizationID), verificationType, "channel", recipient, code, "")
 }
 
 // ConsumeVerificationCodeWithClientIP is the login entry point: it adds the
@@ -908,11 +914,11 @@ func (s Service) ConsumeVerificationCode(ctx context.Context, verificationType, 
 // than the tenant resolved from the login request.
 func (s Service) ConsumeVerificationCodeWithClientIP(ctx context.Context, organizationID, verificationType, recipient, code, clientIP string) error {
 	return s.consumeVerificationCode(ctx, strings.TrimSpace(organizationID),
-		verificationType, recipient, code, strings.TrimSpace(clientIP))
+		verificationType, "verificationType", recipient, code, strings.TrimSpace(clientIP))
 }
 
-func (s Service) consumeVerificationCode(ctx context.Context, organizationID, verificationType, recipient, code, clientIP string) error {
-	verification, err := s.matchIssuedCode(ctx, organizationID, verificationType, recipient, code, clientIP)
+func (s Service) consumeVerificationCode(ctx context.Context, organizationID, verificationType, typeField, recipient, code, clientIP string) error {
+	verification, err := s.matchIssuedCode(ctx, organizationID, verificationType, typeField, recipient, code, clientIP)
 	if err != nil {
 		return err
 	}

@@ -89,7 +89,8 @@ func TestCreateLdap_RejectsUnsafeAttributeNameBeforeDependencies(t *testing.T) {
 				})
 			}, "unsafe attributeName must be rejected before persistence")
 			require.Error(t, err)
-			assert.Equal(t, apperrors.CodeInvalidArgument, apperrors.FromError(err).Code)
+			assert.Equal(t, apperrors.CodeUnprocessableEntity, apperrors.FromError(err).Code)
+			assert.Equal(t, "attributeName", apperrors.FromError(err).Meta["field"])
 		})
 	}
 }
@@ -117,7 +118,8 @@ func TestCreateLdap_RejectsMalformedAdministratorFilterBeforeDependencies(t *tes
 				})
 			}, "malformed administrator filter must be rejected before persistence")
 			require.Error(t, err)
-			assert.Equal(t, apperrors.CodeInvalidArgument, apperrors.FromError(err).Code)
+			assert.Equal(t, apperrors.CodeUnprocessableEntity, apperrors.FromError(err).Code)
+			assert.Equal(t, "filter", apperrors.FromError(err).Meta["field"])
 		})
 	}
 }
@@ -144,7 +146,7 @@ func TestPatchLdap_RejectsUnsafeFilterConfigurationBeforeTransaction(t *testing.
 				})
 			}, "unsafe filter configuration must be rejected before opening a transaction")
 			require.Error(t, err)
-			assert.Equal(t, apperrors.CodeInvalidArgument, apperrors.FromError(err).Code)
+			assert.Equal(t, apperrors.CodeUnprocessableEntity, apperrors.FromError(err).Code)
 		})
 	}
 }

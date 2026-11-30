@@ -297,10 +297,24 @@ describe("requestDocumentJson Idempotency-Key", () => {
     expect(sentHeaders()["Idempotency-Key"]).toBeUndefined();
   });
 
-  it("keeps protocol handshakes out of response replay", async () => {
+  it.each([
+    "/api/v1/auth/login",
+    "/oauth2/token",
+    "/oauth/token",
+    "/cas/login",
+    "/scim/v2/Users",
+    "/saml/acs",
+    "/.well-known/openid-configuration",
+  ])("keeps %s out of response replay", async (path) => {
     fetchMock.mockResolvedValue(mockJsonResponse(200, { access_token: "x" }));
-    await requestDocumentJson("/oauth2/token", { method: "POST", body: "grant_type=code" });
+    await requestDocumentJson(path, { method: "POST", body: "{}" });
     expect(sentHeaders()["Idempotency-Key"]).toBeUndefined();
+  });
+
+  it("does not treat similarly prefixed management paths as authentication", async () => {
+    fetchMock.mockResolvedValue(mockJsonResponse(200, { id: "u-1" }));
+    await requestDocumentJson("/api/v1/authz/policies", { method: "POST", body: "{}" });
+    expect(sentHeaders()["Idempotency-Key"]).toMatch(CANONICAL_V7);
   });
 
   it("does not key reads", async () => {

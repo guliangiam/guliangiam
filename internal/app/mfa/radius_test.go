@@ -275,7 +275,9 @@ func TestVerifyRadiusCredentialsRejectsOverlongPassword(t *testing.T) {
 	}, "radius-user", string(make([]byte, 140)))
 	var appErr *apperrors.Error
 	require.ErrorAs(t, err, &appErr)
-	require.Equal(t, apperrors.CodeInvalidArgument, appErr.Code)
+	require.Equal(t, apperrors.CodeUnprocessableEntity, appErr.Code)
+	require.Equal(t, "passcode", appErr.Meta["field"])
+	require.Equal(t, 128, appErr.Meta["max"])
 }
 
 func TestVerifyRadiusCredentialsHonorsCanceledContext(t *testing.T) {

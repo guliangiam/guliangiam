@@ -355,14 +355,17 @@ describe("AccountMfaSection", () => {
 
   describe("RADIUS setup flow", () => {
     function renderRadiusFlow(initiateOverride?: (...args: unknown[]) => unknown) {
-      const initiate = vi.fn<(...args: unknown[]) => unknown>(initiateOverride ?? ((...args: unknown[]) => {
-        const opts = args[1] as { onSuccess?: (data: unknown) => void } | undefined;
-        opts?.onSuccess?.({
-          url: "",
-          secret: "radius-1",
-          recoveryCodes: ["radius-recovery"],
-        });
-      }));
+      const initiate = vi.fn<(...args: unknown[]) => unknown>(
+        initiateOverride ??
+          ((...args: unknown[]) => {
+            const opts = args[1] as { onSuccess?: (data: unknown) => void } | undefined;
+            opts?.onSuccess?.({
+              url: "",
+              secret: "radius-1",
+              recoveryCodes: ["radius-recovery"],
+            });
+          }),
+      );
       const verify = vi.fn<(...args: unknown[]) => unknown>((...args: unknown[]) => {
         const opts = args[1] as { onSuccess?: () => void } | undefined;
         opts?.onSuccess?.();
@@ -436,15 +439,16 @@ describe("AccountMfaSection", () => {
       );
 
       const freshPasscode = screen.getByPlaceholderText("account.radiusPassword");
+      expect(freshPasscode).toHaveAttribute("type", "password");
       await user.clear(freshPasscode);
-      await user.type(freshPasscode, "rotated-password");
+      await user.type(freshPasscode, "  rotated password  ");
       await user.click(screen.getByText("account.mfaEnable"));
       expect(enable).toHaveBeenCalledWith(
         {
           mfaType: "radius",
           secret: "radius-1",
           dest: "radius-user",
-          passcode: "rotated-password",
+          passcode: "  rotated password  ",
           recoveryCodes: ["radius-recovery"],
         },
         expect.any(Object),

@@ -13,14 +13,22 @@ import (
 // issue-time digest match and the BE-A-20 tenant binding. Every failure records
 // against the recipient budget so 「失败 3 次即失效」 holds for every caller,
 // including the MFA setup ceremony, which used to bypass this file entirely.
-func (s Service) matchIssuedCode(ctx context.Context, organizationID, verificationType, recipient, code, clientIP string) (*verificationsdomain.Verification, error) {
+func (s Service) matchIssuedCode(ctx context.Context, organizationID, verificationType, typeField, recipient, code, clientIP string) (*verificationsdomain.Verification, error) {
 	recipient = strings.TrimSpace(recipient)
 	code = strings.TrimSpace(code)
 	switch verificationType {
 	case VerificationTypeEmail, VerificationTypePhone:
 		// valid
 	default:
-		return nil, apperrors.NewInvalidArgument("verification type must be \"email\" or \"phone\"")
+		return nil, apperrors.NewWithMeta(
+			apperrors.CodeUnprocessableEntity,
+			"verification type must be \"email\" or \"phone\"",
+			map[string]any{
+				"field":   typeField,
+				"value":   verificationType,
+				"allowed": []string{VerificationTypeEmail, VerificationTypePhone},
+			},
+		)
 	}
 	if recipient == "" || code == "" {
 		return nil, apperrors.NewInvalidArgument("recipient and code are required")
@@ -58,11 +66,11 @@ func (s Service) matchIssuedCode(ctx context.Context, organizationID, verificati
 // failed at the last button. A replay after 启用 is still refused because
 // ConsumeMfaCode only accepts a pending row.
 func (s Service) VerifyMfaCode(ctx context.Context, organizationID, verificationType, recipient, code string) error {
-	_, err := s.matchIssuedCode(ctx, strings.TrimSpace(organizationID), verificationType, recipient, code, "")
+	_, err := s.matchIssuedCode(ctx, strings.TrimSpace(organizationID), verificationType, "mfaType", recipient, code, "")
 	return err
 }
 
 // ConsumeMfaCode is the terminal proof: match the pending code and retire it.
 func (s Service) ConsumeMfaCode(ctx context.Context, organizationID, verificationType, recipient, code string) error {
-	return s.consumeVerificationCode(ctx, strings.TrimSpace(organizationID), verificationType, recipient, code, "")
+	return s.consumeVerificationCode(ctx, strings.TrimSpace(organizationID), verificationType, "mfaType", recipient, code, "")
 }
