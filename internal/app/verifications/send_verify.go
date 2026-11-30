@@ -84,6 +84,10 @@ func (s Service) SendVerification(ctx context.Context, command SendVerificationC
 		return nil, err
 	}
 	command.OrganizationID = organizationID
+	command.ApplicationID = strings.TrimSpace(command.ApplicationID)
+	if err := s.validateApplicationContext(ctx, command.OrganizationID, command.ApplicationID); err != nil {
+		return nil, err
+	}
 	recipient := strings.TrimSpace(command.Recipient)
 
 	// Human-check gate before delivery: limits code sends to verified humans
@@ -227,6 +231,33 @@ func (s Service) VerifyCode(ctx context.Context, command VerifyCodeCommand) erro
 	}
 
 	return nil
+}
+
+func (s Service) validateApplicationContext(ctx context.Context, organizationID, applicationID string) error {
+	if applicationID == "" {
+		return nil
+	}
+	if !platformuuid.IsValid(applicationID) {
+		return apperrors.NewInvalidArgument("application not found")
+	}
+	resolver, ok := s.UOW.Applications().(interface {
+		GetOrganizationIDByIDPublic(context.Context, string) (string, error)
+	})
+	if !ok {
+		return apperrors.NewUnavailable("application tenant resolution is unavailable")
+	}
+	owner, err := resolver.GetOrganizationIDByIDPublic(ctx, applicationID)
+	if err == nil {
+		if strings.EqualFold(owner, organizationID) {
+			return nil
+		}
+		return apperrors.NewInvalidArgument("application not found")
+	}
+	var appErr *apperrors.Error
+	if errors.As(err, &appErr) && appErr.Code == apperrors.CodeNotFound {
+		return apperrors.NewInvalidArgument("application not found")
+	}
+	return err
 }
 
 // resolveSender returns the sender for the requested channel. A nil resolver

@@ -47,6 +47,12 @@ WHERE recipient = $1
   AND type = $3
   AND status = 'pending'
   AND expires_at > NOW()
+  AND (application_id IS NULL OR EXISTS (
+      SELECT 1 FROM "guliangiam".applications a WHERE a.id = application_id AND a.deleted_at IS NULL
+  ))
+  AND (provider_id IS NULL OR EXISTS (
+      SELECT 1 FROM "guliangiam".providers p WHERE p.id = provider_id AND p.deleted_at IS NULL
+  ))
 ORDER BY created_at DESC
 LIMIT 1`
 
@@ -57,6 +63,12 @@ WHERE recipient = $1
   AND type = $2
   AND status = 'pending'
   AND expires_at > NOW()
+  AND (application_id IS NULL OR EXISTS (
+      SELECT 1 FROM "guliangiam".applications a WHERE a.id = application_id AND a.deleted_at IS NULL
+  ))
+  AND (provider_id IS NULL OR EXISTS (
+      SELECT 1 FROM "guliangiam".providers p WHERE p.id = provider_id AND p.deleted_at IS NULL
+  ))
 ORDER BY created_at DESC
 LIMIT 1`
 

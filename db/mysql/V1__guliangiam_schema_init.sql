@@ -1134,7 +1134,9 @@ CREATE TABLE IF NOT EXISTS `verifications` (
     `provider_id` CHAR(36) COMMENT 'Unified provider selected for this send (application binding or organization fallback)',
     `expires_at` TIMESTAMP NOT NULL,
     `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    CONSTRAINT fk_verifications_organization_id_organizations FOREIGN KEY (`organization_id`) REFERENCES `organizations`(`id`) ON DELETE CASCADE
+    CONSTRAINT fk_verifications_organization_id_organizations FOREIGN KEY (`organization_id`) REFERENCES `organizations`(`id`) ON DELETE CASCADE,
+    CONSTRAINT fk_verifications_application_id_applications FOREIGN KEY (`application_id`) REFERENCES `applications`(`id`) ON DELETE CASCADE,
+    CONSTRAINT fk_verifications_provider_id_providers FOREIGN KEY (`provider_id`) REFERENCES `providers`(`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 SET @_idx_exists := (SELECT INDEX_NAME FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'verifications' AND INDEX_NAME = 'idx_verifications_org_created_at_desc' LIMIT 1);
 SET @_sql := IF(@_idx_exists IS NULL, 'CREATE INDEX `idx_verifications_org_created_at_desc` ON `verifications` (`organization_id`, `created_at`)', 'SELECT 1');

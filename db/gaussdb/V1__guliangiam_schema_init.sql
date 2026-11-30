@@ -1814,7 +1814,9 @@ CREATE TABLE IF NOT EXISTS guliangiam.verifications (
     provider_id UUID,
     expires_at TIMESTAMPTZ NOT NULL,
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-    CONSTRAINT fk_verifications_organization_id_organizations FOREIGN KEY (organization_id) REFERENCES guliangiam.organizations(id) ON DELETE CASCADE
+    CONSTRAINT fk_verifications_organization_id_organizations FOREIGN KEY (organization_id) REFERENCES guliangiam.organizations(id) ON DELETE CASCADE,
+    CONSTRAINT fk_verifications_application_id_applications FOREIGN KEY (application_id) REFERENCES guliangiam.applications(id) ON DELETE CASCADE,
+    CONSTRAINT fk_verifications_provider_id_providers FOREIGN KEY (provider_id) REFERENCES guliangiam.providers(id) ON DELETE CASCADE
 );
 CREATE INDEX IF NOT EXISTS idx_verifications_org_created_at_desc ON guliangiam.verifications (organization_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_verifications_recipient ON guliangiam.verifications (recipient);

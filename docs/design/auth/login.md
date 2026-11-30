@@ -443,6 +443,8 @@ Captcha 的“应用策略”与“组织能力”是两个独立事实源，实
 
 专用 `captcha_providers` 行不属于统一 `application_provider_bindings`：应用 ProviderItems 编辑器不得再将其列为新增候选，也不得把其 ID 写入统一 Provider 外键。历史 `providerItems` 行保持原样，可随应用配置继续保存；不删除、不静默迁移。登录与注册前端不得再读取历史 `providerItems.rule` 的 `Always` / `Dynamic` / `Internet-Only` 作为 Captcha 裁决依据。
 
+发码请求的 `applicationId` 是不可信输入：服务端先校验 UUID 格式，再通过受限公共连接只读取应用所属组织，按可信组织校验应用存在且归属该组织；该校验位于 Captcha、限流、Provider 解析与投递之前，不得使用受租户 RLS 影响的管理面聚合查询。不存在或跨租户统一返回 422 `invalid_argument`，不得回退到组织 Provider 后继续保存引用。`verifications.application_id` 与 `provider_id` 分别物理外键引用 `applications` / `providers`，均为 `ON DELETE CASCADE`：验证码是短期凭证，上下文物理删除后立即失效；应用与 Provider 的业务删除为软删除，验证码匹配查询必须同时排除已软删除的上下文，使其在删除后不可用。升级到 V26 前须核查存量悬空引用；迁移遇到此类数据必须失败且不得写入 V26 账本，清理或修正引用后重试，禁止通过 `NOT VALID` 外键或关闭约束绕过。
+
 
 ## 二次验证（step-up）与信任设备
 

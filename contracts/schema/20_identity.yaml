@@ -2115,6 +2115,12 @@ fk_constraints:
 - column: organization_id
   ref_table: guliangiam.organizations
   on_delete: CASCADE
+- column: application_id
+  ref_table: guliangiam.applications
+  on_delete: CASCADE
+- column: provider_id
+  ref_table: guliangiam.providers
+  on_delete: CASCADE
 ---
 table_name: guliangiam.captcha_providers
 pk: id
