@@ -1,6 +1,6 @@
 # GuliangIAM 开发规范手册
 
-**文档版本**：V4.406（版本沿革见仓库根目录 [`CHANGELOG.md`](../CHANGELOG.md)）
+**文档版本**：V4.407（版本沿革见仓库根目录 [`CHANGELOG.md`](../CHANGELOG.md)）
 **基线日期**：2026-09-17
 **适用团队**：全体开发 / 测试 / DBA / DevOps / 安全
 **文档状态**：正式发布
@@ -1820,7 +1820,7 @@ If-Match: "3"
 #### 4.10.2 落地要求
 
 - GET 侧强 ETag 缓存中间件（`internal/transport/http/middleware/etag.go`）：对 2xx body 做 HMAC-SHA256，输出**带引号的强 ETag**，`If-None-Match` 命中改 304；仅作用于 GET、跳过写路径；`ETAG_HMAC_KEY` 生产强制显式配置（多实例共享），禁止缺省随机回落。
-- 乐观锁 SQL 口径：`WHERE id=$n AND revision=$m RETURNING revision`；零行更新统一转为 **409** `conflict`（`infra/postgres/shared/optimistic_lock.go`）。
+- 乐观锁 SQL 口径：`WHERE id=$n AND revision=$m RETURNING revision`；写入前按租户与 ID 查询，资源不存在返回 **404**；对已确认存在资源的 CAS 零行更新统一转为 **412** `precondition_failed`（`infra/postgres/shared/optimistic_lock.go`），不得以 409 替代版本冲突。
 - 写前提头 412/428 与 SQL 乐观锁接通；ETag 与 `revision` 建立确定性映射，使 GET ETag 可直接用于写前提。
 
 ### 4.11 批量操作

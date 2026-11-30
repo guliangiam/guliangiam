@@ -468,6 +468,8 @@
 
 | **V4.406** | **2026-11-30** | 设计文档事实一致性修正：错误码唯一源统一为 `contracts/registries/errors.yaml`（附录 C 仅为生成投影），entries transcript 上限修正为 200，事件总线目标态统一为 NATS JetStream，认证 P99 与非功能需求统一为 100ms，角色创建示例明确组织归属由可信会话/scope 裁决 |
 
+| **V4.407** | **2026-11-30** | 乐观锁规范纠偏：版本前提失败统一为 412 `precondition_failed`，不存在为 404，409 保留给非版本冲突；workload CAS 返回当前 revision |
+
 ## [Unreleased] — 2026-11-03
 
 - 2026-11-30 **fix(workload)：乐观锁错误码收口**：服务账号 revision 预检与 PostgreSQL CAS 零行更新统一返回 412 `precondition_failed`，服务预检响应携带当前 revision；409 保留给非版本冲突。RED→GREEN 与 workload app/infra/transport 测试通过。证据：`.trae/documents/2026-11-30-optimistic-lock-error-code-fix.md`。
