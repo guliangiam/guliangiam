@@ -36,6 +36,8 @@ const queryListByUserID = `SELECT id, user_id, credential_id, public_key, attest
 // queryUpdateSignCount 占位符：sign_count(1), updated_at(2), id(3)
 const queryUpdateSignCount = `UPDATE ` + btWebAuthn + ` SET sign_count = ?, updated_at = ? WHERE id = ? AND sign_count < ?`
 
+const queryUpdateSignCountForActiveOwner = `UPDATE ` + btWebAuthn + ` SET sign_count = ?, updated_at = ? WHERE id = ? AND user_id = ? AND status = 'active' AND (sign_count < ? OR (? = 0 AND sign_count = 0))`
+
 // queryUpdateCredential 占位符：name(1), updated_at(2), id(3)
 const queryUpdateCredential = `UPDATE ` + btWebAuthn + ` SET name = ?, updated_at = ? WHERE id = ?`
 

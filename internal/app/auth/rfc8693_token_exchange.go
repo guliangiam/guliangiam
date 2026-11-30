@@ -343,7 +343,7 @@ func (s *Service) GetTokenExchangeToken(ctx context.Context, command GetTokenExc
 		return nil
 	})
 	if err != nil {
-		return nil, err
+		return nil, s.settleActionsRejection(ctx, err)
 	}
 
 	return response, nil

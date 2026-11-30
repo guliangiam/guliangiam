@@ -58,6 +58,9 @@ func (r *waMockRepo) ListByUserID(ctx context.Context, userID string) ([]*webaut
 }
 
 func (r *waMockRepo) UpdateSignCount(context.Context, string, int64) error { return nil }
+func (r *waMockRepo) UpdateSignCountForActiveOwner(context.Context, string, string, int64) error {
+	return nil
+}
 
 func (r *waMockRepo) Update(ctx context.Context, credential *webauthndomain.Credential) error {
 	if r.updateFn != nil {

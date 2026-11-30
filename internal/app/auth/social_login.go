@@ -177,7 +177,7 @@ func (s *Service) LoginWithProvider(ctx context.Context, command SocialLoginComm
 		// Written after the rollback, in its own transaction, so an audit outage
 		// cannot replace the client's 401 with a 5xx.
 		s.persistSAMLRejectionAudit(tenantctx.System(ctx), rejection)
-		return nil, err
+		return nil, s.settleActionsRejection(ctx, err)
 	}
 	if result.registeredUser != nil {
 		s.dispatchPostRegistration(ctx, result.registeredUser.OrganizationID, result.registeredUser.ID,

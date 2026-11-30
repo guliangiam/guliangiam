@@ -88,7 +88,7 @@ func (s *Service) GrantConsent(ctx context.Context, command GrantConsentCommand)
 		return nil
 	})
 	if err != nil {
-		return nil, err
+		return nil, s.settleActionsRejection(ctx, err)
 	}
 
 	return response, nil

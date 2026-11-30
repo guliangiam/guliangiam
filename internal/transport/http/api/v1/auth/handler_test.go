@@ -397,14 +397,15 @@ func TestHandler_CreateQRCodeRequest_ToCommand(t *testing.T) {
 }
 
 func TestHandler_ScanQRCodeRequest_ToCommand(t *testing.T) {
-	req := ScanQRCodeRequest{
-		Code: "qr-payload", Username: "alice",
-		IPAddress: "127.0.0.1", UserAgent: "TestAgent",
-	}
-	cmd := req.toCommand("", "")
+	req := ScanQRCodeRequest{Code: "qr-payload", Username: "alice"}
+	httpRequest := httptest.NewRequest(http.MethodPost, "/api/v1/auth/qrcode/scan", nil)
+	httpRequest.RemoteAddr = "127.0.0.1:43210"
+	httpRequest.Header.Set("User-Agent", "TestAgent")
+	cmd := req.toCommand(httpRequest, "", "")
 	assert.Equal(t, "qr-payload", cmd.Code)
 	assert.Equal(t, "alice", cmd.Username)
 	assert.Equal(t, "127.0.0.1", cmd.IPAddress)
+	assert.Equal(t, "TestAgent", cmd.UserAgent)
 }
 
 func TestHandler_ConfirmQRCodeRequest_ToCommand(t *testing.T) {

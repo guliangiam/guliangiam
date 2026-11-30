@@ -513,10 +513,11 @@ func TestScanQRCodeRequest_ToCommand(t *testing.T) {
 			Code:        "qr-payload",
 			Username:    "testuser",
 			DisplayName: "Test User",
-			IPAddress:   "127.0.0.1",
-			UserAgent:   "Mozilla/5.0",
 		}
-		cmd := r.toCommand("", "")
+		httpRequest := httptest.NewRequest(http.MethodPost, "/api/v1/auth/qrcode/scan", nil)
+		httpRequest.RemoteAddr = "127.0.0.1:43210"
+		httpRequest.Header.Set("User-Agent", "Mozilla/5.0")
+		cmd := r.toCommand(httpRequest, "", "")
 		assert.Equal(t, "qr-payload", cmd.Code)
 		assert.Equal(t, "testuser", cmd.Username)
 		assert.Equal(t, "Test User", cmd.DisplayName)
@@ -528,7 +529,7 @@ func TestScanQRCodeRequest_ToCommand(t *testing.T) {
 
 	t.Run("session_identity_is_carried_separately_from_the_body", func(t *testing.T) {
 		r := ScanQRCodeRequest{Code: "qr-payload", Username: "body-supplied"}
-		cmd := r.toCommand("alice", "org-uuid")
+		cmd := r.toCommand(httptest.NewRequest(http.MethodPost, "/api/v1/auth/qrcode/scan", nil), "alice", "org-uuid")
 		assert.Equal(t, "alice", cmd.ScannerUsername)
 		assert.Equal(t, "org-uuid", cmd.ScannerOrganizationID)
 	})

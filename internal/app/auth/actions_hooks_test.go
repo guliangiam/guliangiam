@@ -533,17 +533,22 @@ func TestActionsMFA_DenyAndErrorSemantics(t *testing.T) {
 
 	err := svc.enforceActionsMFA(context.Background(), testOrgID, testUserID, testUsername, testAppID, mfaTypeTotp)
 	require.Error(t, err)
+	var rejection *uncommittedActionsRejection
+	require.ErrorAs(t, err, &rejection)
+	assert.Empty(t, outbox.events, "denial evidence must wait until the caller transaction rolls back")
+	require.Len(t, dispatcher.callsFor("mfa"), 1)
+	assert.Equal(t, mfaTypeTotp, dispatcher.callsFor("mfa")[0].input["mfa_type"])
+	err = svc.settleActionsRejection(context.Background(), err)
 	var typed *apperrors.Error
 	require.ErrorAs(t, err, &typed)
 	assert.Equal(t, apperrors.CodeUnauthorized, typed.Code)
 	assert.Equal(t, "login denied by policy", typed.Message)
-	require.Len(t, dispatcher.callsFor("mfa"), 1)
-	assert.Equal(t, mfaTypeTotp, dispatcher.callsFor("mfa")[0].input["mfa_type"])
 	assertActionsDenyAudit(t, outbox, "actions.mfa.denied")
 
 	dispatcher.errs = map[string]error{"mfa": errors.New("engine down")}
 	err = svc.enforceActionsMFA(context.Background(), testOrgID, testUserID, testUsername, testAppID, mfaTypeTotp)
 	require.Error(t, err)
+	err = svc.settleActionsRejection(context.Background(), err)
 	require.ErrorAs(t, err, &typed)
 	assert.Equal(t, apperrors.CodeUnavailable, typed.Code)
 
@@ -570,6 +575,7 @@ func TestActionsPreToken_InputCarriesOnlyMetadata(t *testing.T) {
 	err = svc.enforceActionsPreToken(context.Background(), testOrgID, testUserID, testUsername, testAppID,
 		grantAuthorizationCode, nil, newInvalidGrantError("token issuance denied by policy"))
 	require.Error(t, err)
+	err = svc.settleActionsRejection(context.Background(), err)
 	var protocolErr apperrors.ProtocolCodeError
 	require.ErrorAs(t, err, &protocolErr)
 	assert.Equal(t, "invalid_grant", protocolErr.ProtocolCode())

@@ -263,6 +263,43 @@ func (s *Service) Login(ctx context.Context, command LoginCommand) (*LoginResult
 			}
 		}
 
+		riskEvaluated := false
+		evaluateRisk := func() (bool, error) {
+			riskEvaluated = true
+			var userIDPtr *string
+			uid := user.ID
+			userIDPtr = &uid
+			evalErr := s.evaluateLoginRisk(ctx, tx, channelFromCommand(command), organization.ID, userIDPtr,
+				command.IPAddress, command.UserAgent, command.TrustedDeviceCredentialID, map[string]any{})
+			switch e := evalErr.(type) {
+			case nil:
+				return true, nil
+			case *RiskDeniedError:
+				return false, apperrors.NewUnauthorized("login blocked by risk assessment")
+			case *RiskChallengeError:
+				if authLevel == loginMethodMFA {
+					return true, nil
+				}
+				if challenge == nil {
+					challenge, err = s.createLoginChallenge(ctx, tx, organization.ID, user.ID, application.ID, now)
+					if err != nil {
+						return false, err
+					}
+				}
+				methods := enabledVerifiedMfaMethods(user)
+				if len(methods) == 0 {
+					slog.WarnContext(ctx, "risk challenge requested but user has no MFA methods",
+						"organization_id", organization.ID, "user_id", user.ID, "decision_id", e.DecisionID)
+					return false, apperrors.NewUnauthorized("additional verification required but no method available")
+				}
+				availableMethods := s.mfaMethodsWithPasskeySecondFactor(ctx, tx, organization, user, methods)
+				result = &LoginResult{Response: toMfaRequiredLoginResponse(user, user.PreferredMfaType, availableMethods, challenge.ID, challenge.State, challenge.ExpiresAt)}
+				return false, nil
+			default:
+				return false, evalErr
+			}
+		}
+
 		if methods := enabledVerifiedMfaMethods(user); !trustedDeviceSatisfied && !rememberMeSatisfied && len(methods) > 0 && requiresMfaVerification(now, user) {
 			if !hasMfaVerificationAttempt(command) {
 				if challenge == nil {
@@ -288,6 +325,12 @@ func (s *Service) Login(ctx context.Context, command LoginCommand) (*LoginResult
 
 			// MFA 实际完成验证 — 提升认证等级
 			authLevel = loginMethodMFA
+
+			if proceed, riskErr := evaluateRisk(); riskErr != nil {
+				return riskErr
+			} else if !proceed {
+				return nil
+			}
 
 			// ADR-029 mfa extension point: challenge verified, gate before
 			// the authenticated session proceeds. Fail-closed.
@@ -317,6 +360,7 @@ func (s *Service) Login(ctx context.Context, command LoginCommand) (*LoginResult
 				); err != nil {
 					return err
 				}
+				challenge = nil
 			}
 
 			// The aggregate update uses the optimistic-lock convention (the
@@ -363,28 +407,6 @@ func (s *Service) Login(ctx context.Context, command LoginCommand) (*LoginResult
 					loginRememberMeExpiresAt = &issued.ExpiresAt
 				}
 			}
-		} else if challenge != nil {
-			if err := tx.MfaChallenges().Delete(ctx, challenge.ID); err != nil {
-				return err
-			}
-
-			if err := s.embedAuditOutboxPlain(
-				tx,
-				ctx,
-				"",
-				"",
-				"",
-				organization.ID,
-				"",
-				"mfa.challenge.deleted",
-				loginMethodMFA,
-				challenge.ID,
-				loginMethodMFA,
-				"mfa.challenge.deleted",
-				map[string]any{},
-			); err != nil {
-				return err
-			}
 		}
 
 		// OPEN-API-18 Phase 3: require_mfa 两阶段拆分 pre-check
@@ -407,39 +429,24 @@ func (s *Service) Login(ctx context.Context, command LoginCommand) (*LoginResult
 			return nil
 		}
 
-		// ── Risk engine evaluation ──────────────────────────────────────
-		// Pre-session risk gate (AC-RISK-001): deny → reject outright,
-		// challenge → force MFA (password login can step up),
-		// allow → proceed. nil evaluator skips the check (backward-compat).
-		var userIDPtr *string
-		uid := user.ID
-		userIDPtr = &uid
-		evalErr := s.evaluateLoginRisk(ctx, tx, channelFromCommand(command), organization.ID, userIDPtr,
-			command.IPAddress, command.UserAgent, command.TrustedDeviceCredentialID, map[string]any{})
-		switch e := evalErr.(type) {
-		case nil: // allow
-		case *RiskDeniedError:
-			return apperrors.NewUnauthorized("login blocked by risk assessment")
-		case *RiskChallengeError:
-			if authLevel != loginMethodMFA {
-				if challenge == nil {
-					challenge, err = s.createLoginChallenge(ctx, tx, organization.ID, user.ID, application.ID, now)
-					if err != nil {
-						return err
-					}
-				}
-				methods := enabledVerifiedMfaMethods(user)
-				if len(methods) == 0 {
-					slog.WarnContext(ctx, "risk challenge requested but user has no MFA methods",
-						"organization_id", organization.ID, "user_id", user.ID, "decision_id", e.DecisionID)
-					return apperrors.NewUnauthorized("additional verification required but no method available")
-				}
-				availableMethods := s.mfaMethodsWithPasskeySecondFactor(ctx, tx, organization, user, methods)
-				result = &LoginResult{Response: toMfaRequiredLoginResponse(user, user.PreferredMfaType, availableMethods, challenge.ID, challenge.State, challenge.ExpiresAt)}
+		if !riskEvaluated {
+			if proceed, riskErr := evaluateRisk(); riskErr != nil {
+				return riskErr
+			} else if !proceed {
 				return nil
 			}
-		default: // engine unavailable → fail-closed
-			return evalErr
+		}
+
+		if challenge != nil {
+			if err := tx.MfaChallenges().Delete(ctx, challenge.ID); err != nil {
+				return err
+			}
+			if err := s.embedAuditOutboxPlain(
+				tx, ctx, "", "", "", organization.ID, "", "mfa.challenge.deleted",
+				loginMethodMFA, challenge.ID, loginMethodMFA, "mfa.challenge.deleted", map[string]any{},
+			); err != nil {
+				return err
+			}
 		}
 
 		// ── ADR-029 pre_login extension point ───────────────────────────
@@ -620,7 +627,7 @@ func (s *Service) Login(ctx context.Context, command LoginCommand) (*LoginResult
 					"reason", failedLoginReason, "user_id", failedLoginUserID, "error", auditErr)
 			}
 		}
-		return nil, err
+		return nil, s.settleActionsRejection(systemCtx, err)
 	}
 
 	return result, nil

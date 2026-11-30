@@ -120,7 +120,7 @@ func (s *Service) CompleteSAMLSocialLogin(ctx context.Context, command CompleteS
 		// above is rolled back by this error, so an audit written inside it
 		// would never reach the records table.
 		s.persistSAMLRejectionAudit(tenantctx.System(ctx), rejection)
-		return nil, err
+		return nil, s.settleActionsRejection(ctx, err)
 	}
 	if result.registeredUser != nil {
 		s.dispatchPostRegistration(ctx, result.registeredUser.OrganizationID, result.registeredUser.ID,

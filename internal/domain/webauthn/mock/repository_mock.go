@@ -71,21 +71,6 @@ func (mr *MockRepositoryMockRecorder) Create(ctx, credential any) *gomock.Call {
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Create", reflect.TypeOf((*MockRepository)(nil).Create), ctx, credential)
 }
 
-// DeleteExpiredChallenges mocks base method.
-func (m *MockRepository) DeleteExpiredChallenges(ctx context.Context, cutoff time.Time) (int64, error) {
-	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "DeleteExpiredChallenges", ctx, cutoff)
-	ret0, _ := ret[0].(int64)
-	ret1, _ := ret[1].(error)
-	return ret0, ret1
-}
-
-// DeleteExpiredChallenges indicates an expected call of DeleteExpiredChallenges.
-func (mr *MockRepositoryMockRecorder) DeleteExpiredChallenges(ctx, cutoff any) *gomock.Call {
-	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "DeleteExpiredChallenges", reflect.TypeOf((*MockRepository)(nil).DeleteExpiredChallenges), ctx, cutoff)
-}
-
 // CreateChallenge mocks base method.
 func (m *MockRepository) CreateChallenge(ctx context.Context, challenge *webauthn.Challenge) error {
 	m.ctrl.T.Helper()
@@ -112,6 +97,21 @@ func (m *MockRepository) Delete(ctx context.Context, id string) error {
 func (mr *MockRepositoryMockRecorder) Delete(ctx, id any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Delete", reflect.TypeOf((*MockRepository)(nil).Delete), ctx, id)
+}
+
+// DeleteExpiredChallenges mocks base method.
+func (m *MockRepository) DeleteExpiredChallenges(ctx context.Context, cutoff time.Time) (int64, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "DeleteExpiredChallenges", ctx, cutoff)
+	ret0, _ := ret[0].(int64)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// DeleteExpiredChallenges indicates an expected call of DeleteExpiredChallenges.
+func (mr *MockRepositoryMockRecorder) DeleteExpiredChallenges(ctx, cutoff any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "DeleteExpiredChallenges", reflect.TypeOf((*MockRepository)(nil).DeleteExpiredChallenges), ctx, cutoff)
 }
 
 // GetByCredentialID mocks base method.
@@ -158,20 +158,6 @@ func (mr *MockRepositoryMockRecorder) Update(ctx, credential any) *gomock.Call {
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Update", reflect.TypeOf((*MockRepository)(nil).Update), ctx, credential)
 }
 
-// UpdateStatus mocks base method.
-func (m *MockRepository) UpdateStatus(ctx context.Context, id string, status webauthn.CredentialStatus) error {
-	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "UpdateStatus", ctx, id, status)
-	ret0, _ := ret[0].(error)
-	return ret0
-}
-
-// UpdateStatus indicates an expected call of UpdateStatus.
-func (mr *MockRepositoryMockRecorder) UpdateStatus(ctx, id, status any) *gomock.Call {
-	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "UpdateStatus", reflect.TypeOf((*MockRepository)(nil).UpdateStatus), ctx, id, status)
-}
-
 // UpdateSignCount mocks base method.
 func (m *MockRepository) UpdateSignCount(ctx context.Context, id string, signCount int64) error {
 	m.ctrl.T.Helper()
@@ -184,4 +170,32 @@ func (m *MockRepository) UpdateSignCount(ctx context.Context, id string, signCou
 func (mr *MockRepositoryMockRecorder) UpdateSignCount(ctx, id, signCount any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "UpdateSignCount", reflect.TypeOf((*MockRepository)(nil).UpdateSignCount), ctx, id, signCount)
+}
+
+// UpdateSignCountForActiveOwner mocks base method.
+func (m *MockRepository) UpdateSignCountForActiveOwner(ctx context.Context, id, userID string, signCount int64) error {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "UpdateSignCountForActiveOwner", ctx, id, userID, signCount)
+	ret0, _ := ret[0].(error)
+	return ret0
+}
+
+// UpdateSignCountForActiveOwner indicates an expected call of UpdateSignCountForActiveOwner.
+func (mr *MockRepositoryMockRecorder) UpdateSignCountForActiveOwner(ctx, id, userID, signCount any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "UpdateSignCountForActiveOwner", reflect.TypeOf((*MockRepository)(nil).UpdateSignCountForActiveOwner), ctx, id, userID, signCount)
+}
+
+// UpdateStatus mocks base method.
+func (m *MockRepository) UpdateStatus(ctx context.Context, id string, status webauthn.CredentialStatus) error {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "UpdateStatus", ctx, id, status)
+	ret0, _ := ret[0].(error)
+	return ret0
+}
+
+// UpdateStatus indicates an expected call of UpdateStatus.
+func (mr *MockRepositoryMockRecorder) UpdateStatus(ctx, id, status any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "UpdateStatus", reflect.TypeOf((*MockRepository)(nil).UpdateStatus), ctx, id, status)
 }

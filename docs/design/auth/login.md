@@ -35,7 +35,7 @@
 6. `resolveLoginContext` 重新解析并绑定组织、应用、用户，校验密码或绑定用户联系方式的邮箱/手机一次性验证码。
 7. 在凭据验证后的同一事务内再次调用 `checkLoginAdmission`，防止前置检查与签发之间状态漂移。
 8. 重置登录失败计数；检查 paid-user 订阅权益；验证 RADIUS/MFA 状态与会话并发触发的 MFA 要求。
-9. 风险引擎 `deny` 拒绝，`challenge` 对密码渠道创建/复用 MFA challenge，`allow` 继续；评估器未注入时跳过，评估器故障 fail-closed。
+9. 风险引擎 `deny` 拒绝，`challenge` 对密码渠道创建/复用 MFA challenge，`allow` 继续；评估器未注入时跳过，评估器故障 fail-closed。MFA 第二因子通过后立即执行本门，且必须在删除 challenge、更新用户或写入 `user.updated` / `mfa.challenge.deleted` 等 caller 审计之前完成，避免独立风险证据事务等待 caller 已持有的组织审计链锁。
 10. pre-login actions → 创建会话、撤销旧会话与会话策略收口 → 协议产物。凭据失败计数和审计在主登录事务回滚后由独立事务落库。
 
 带 `challengeID` 的后续提交不重复第 1–5 组的密码前检查，而是从 challenge 读取并重新绑定组织、应用、用户，校验 challenge 有效期/状态及调用方绑定，再执行第 7–10 组。
@@ -66,6 +66,8 @@ paid-user 权益不在此函数内：仅 `user.UserType == "paid-user"` 触发�
 
 所有独立渠道必须在会话/令牌签发边界统一复用“锁定 → 用户状态 → 组织禁用 → 应用禁用/tag → paid-user 权益 → 风险 → pre-login actions”，并保留各协议合法的前置检查、专用校验与错误形态。`pre-login actions` 与风险引擎是独立门，不得相互替代。
 
+pre-login、pre-token、MFA 与 consent 的拒绝/故障证据必须在 caller 业务事务回滚后，由独立事务写入；caller 事务内只返回延迟拒绝标记，不得嵌套开启证据事务并等待 caller 已持有的组织审计链锁。回滚后结算保持原协议错误类型与 actor 语义；匿名注册尚未提交的用户不得作为审计 actor 外键。验收锚点：`internal/app/auth/channel_risk_gate_test.go::TestActionsDenialAuditRunsAfterLoginTransactionRollback`，期望事务顺序为 `begin → end → begin → audit → end`。
+
 | 渠道 | 通用准入与 paid-user 权益 | 风险契约 | 必须保留的渠道门禁 |
 |------|---------------------------|----------|--------------------|
 | 密码 / 邮箱或手机验证码 | 凭据前检查 + 签发事务复核；paid-user 必须校验 | 必须调用 `evaluateLoginRisk` 并传实际登录通道；`challenge` 可转 MFA | 服务账号禁用密码；应用 Captcha/tag 在密码验证前 |
@@ -79,7 +81,7 @@ paid-user 权益不在此函数内：仅 `user.UserType == "paid-user"` 触发�
 | LDAP | 签发事务复核；paid-user 必须校验 | 必须以 `ldap` 通道调用 `evaluateLoginRisk`；`challenge` 按拒绝 | 组织/应用 `DisableSignin`、Captcha、用户状态与应用 tag |
 | Device Flow token 交换 | 签发事务复核 paid-user 权益 | 调用统一风险门；`challenge` 按拒绝 | 浏览器授权后的 pre-login/pre-token actions 与设备授权状态机 |
 
-风险结果 `deny`、无 step-up 路径的 `challenge` 以及评估器故障均拒绝签发；未注入评估器时的兼容跳过分支不得作为生产装配依据。验收锚点为 `internal/app/auth/login_flow.go`、`login_test.go`、`risk_signals_test.go` 及各渠道契约测试，复现命令为 `go test ./internal/app/auth -run 'Login|EvaluateLoginRisk|WebAuthn|QRCode|SAML|LDAP|CAS|Kerberos'`。
+风险结果 `deny`、无 step-up 路径的 `challenge` 以及评估器故障均拒绝签发；未注入评估器时的兼容跳过分支不得作为生产装配依据。`allow` 的风险证据与调用方会话同事务提交；`deny`/`challenge` 证据由风险服务通过独立事务提交，避免无 step-up 渠道把 `challenge` 映射为拒绝后回滚调用方事务而丢失安全证据；风险证据写入失败时登录失败且不得签发。验收锚点为 `internal/app/auth/login_flow.go`、`login_test.go`、`risk_signals_test.go`、`channel_risk_gate_test.go`、`channel_admission_gate_test.go` 及各渠道契约测试，复现命令为 `go test ./internal/app/auth ./internal/app/risk -run 'Login|EvaluateLoginRisk|WebAuthn|QRCode|SessionChannels|SAML|LDAP|CAS|Kerberos|ChallengeEvidence'`。
 
 ## 涉及的登录路径
 

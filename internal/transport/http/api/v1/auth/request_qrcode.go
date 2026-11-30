@@ -1,7 +1,10 @@
 package auth
 
 import (
+	"net/http"
+
 	appauth "github.com/guliangiam/guliangiam/internal/app/auth"
+	"github.com/guliangiam/guliangiam/internal/transport/http/util"
 )
 
 type CreateQRCodeRequest struct {
@@ -20,19 +23,17 @@ type ScanQRCodeRequest struct {
 	Code        string `json:"code"`
 	Username    string `json:"username,omitempty"`
 	DisplayName string `json:"displayName,omitempty"`
-	IPAddress   string `json:"ipAddress,omitempty"`
-	UserAgent   string `json:"userAgent,omitempty"`
 }
 
-func (r ScanQRCodeRequest) toCommand(sessionUsername string, sessionOrganizationID string) appauth.ScanQRCodeCommand {
+func (r ScanQRCodeRequest) toCommand(request *http.Request, sessionUsername string, sessionOrganizationID string) appauth.ScanQRCodeCommand {
 	return appauth.ScanQRCodeCommand{
 		Code:                  r.Code,
 		Username:              r.Username,
 		DisplayName:           r.DisplayName,
 		ScannerUsername:       sessionUsername,
 		ScannerOrganizationID: sessionOrganizationID,
-		IPAddress:             r.IPAddress,
-		UserAgent:             r.UserAgent,
+		IPAddress:             util.ClientIP(request),
+		UserAgent:             request.UserAgent(),
 	}
 }
 

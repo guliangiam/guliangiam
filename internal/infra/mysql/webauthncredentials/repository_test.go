@@ -16,12 +16,12 @@ import (
 // ── 基础设施 ────────────────────────────────────────────────────
 
 var (
-	fixedNow      = time.Date(2026, 9, 24, 10, 0, 0, 0, time.UTC)
-	testCredID    = "00000000-0000-0000-0000-000000000001" // naming-allow: legacy test var
-	testUserID    = "00000000-0000-0000-0000-000000000002"
-	credentialID  = []byte{0xDE, 0xAD, 0xBE, 0xEF}
-	publicKey     = []byte{0xCA, 0xFE, 0xBA, 0xBE}
-	transportJSON = []byte(`["hybrid","usb"]`)
+	fixedNow         = time.Date(2026, 9, 24, 10, 0, 0, 0, time.UTC)
+	testCredentialID = "00000000-0000-0000-0000-000000000001"
+	testUserID       = "00000000-0000-0000-0000-000000000002"
+	credentialID     = []byte{0xDE, 0xAD, 0xBE, 0xEF}
+	publicKey        = []byte{0xCA, 0xFE, 0xBA, 0xBE}
+	transportJSON    = []byte(`["hybrid","usb"]`)
 )
 
 func newMockDB(t *testing.T) (*sql.DB, sqlmock.Sqlmock) {
@@ -41,7 +41,7 @@ func credCols() []string {
 
 func newCredRow() []driver.Value {
 	return []driver.Value{
-		testCredID, testUserID, credentialID, publicKey, "none", // naming-allow: legacy test var
+		testCredentialID, testUserID, credentialID, publicKey, "none",
 		transportJSON, int64(42), "my-passkey", "00000000-0000-0000-0000-000000000003",
 		"active", fixedNow, fixedNow,
 	}
@@ -55,7 +55,7 @@ func TestRepository_Create(t *testing.T) {
 
 	mock.ExpectExec(regexp.QuoteMeta(queryInsertCredential)).
 		WithArgs(
-			testCredID, testUserID, credentialID, publicKey, "none", // naming-allow: legacy test var
+			testCredentialID, testUserID, credentialID, publicKey, "none",
 			transportJSON, int64(42), "my-passkey",
 			"00000000-0000-0000-0000-000000000003", "active", fixedNow, fixedNow,
 		).
@@ -63,7 +63,7 @@ func TestRepository_Create(t *testing.T) {
 
 	r := NewRepository(db)
 	err := r.Create(context.Background(), &domain.Credential{
-		ID:              testCredID, // naming-allow: legacy test var
+		ID:              testCredentialID,
 		UserID:          testUserID,
 		CredentialID:    credentialID,
 		PublicKey:       publicKey,
@@ -94,7 +94,7 @@ func TestRepository_GetByCredentialID_Found(t *testing.T) {
 	c, err := r.GetByCredentialID(context.Background(), credentialID)
 	assert.NoError(t, err)
 	assert.NotNil(t, c)
-	assert.Equal(t, testCredID, c.ID) // naming-allow: legacy test var
+	assert.Equal(t, testCredentialID, c.ID)
 	assert.Equal(t, credentialID, c.CredentialID)
 	assert.Equal(t, []string{"hybrid", "usb"}, c.Transport)
 	assert.Equal(t, domain.CredentialStatusActive, c.Status)
@@ -129,7 +129,7 @@ func TestRepository_ListByUserID(t *testing.T) {
 	items, err := r.ListByUserID(context.Background(), testUserID)
 	assert.NoError(t, err)
 	assert.Len(t, items, 1)
-	assert.Equal(t, testCredID, items[0].ID) // naming-allow: legacy test var
+	assert.Equal(t, testCredentialID, items[0].ID)
 	assert.Equal(t, []string{"hybrid", "usb"}, items[0].Transport)
 	assert.NoError(t, mock.ExpectationsWereMet())
 }
@@ -142,11 +142,11 @@ func TestRepository_UpdateSignCount_Success(t *testing.T) {
 
 	// time.Now() 会传入，我们用 AnyTime() 或直接期望有值
 	mock.ExpectExec(regexp.QuoteMeta(queryUpdateSignCount)).
-		WithArgs(int64(100), sqlmock.AnyArg(), testCredID, int64(100)). // naming-allow: legacy test var
+		WithArgs(int64(100), sqlmock.AnyArg(), testCredentialID, int64(100)).
 		WillReturnResult(sqlmock.NewResult(1, 1))
 
 	r := NewRepository(db)
-	err := r.UpdateSignCount(context.Background(), testCredID, 100) // naming-allow: legacy test var
+	err := r.UpdateSignCount(context.Background(), testCredentialID, 100)
 	assert.NoError(t, err)
 	assert.NoError(t, mock.ExpectationsWereMet())
 }
@@ -156,14 +156,63 @@ func TestRepository_UpdateSignCount_NotMonotonic(t *testing.T) {
 	defer db.Close()
 
 	mock.ExpectExec(regexp.QuoteMeta(queryUpdateSignCount)).
-		WithArgs(int64(10), sqlmock.AnyArg(), testCredID, int64(10)). // naming-allow: legacy test var
+		WithArgs(int64(10), sqlmock.AnyArg(), testCredentialID, int64(10)).
 		WillReturnResult(sqlmock.NewResult(0, 0))
 
 	r := NewRepository(db)
-	err := r.UpdateSignCount(context.Background(), testCredID, 10) // naming-allow: legacy test var
+	err := r.UpdateSignCount(context.Background(), testCredentialID, 10)
 	assert.Error(t, err)
 	assert.Contains(t, err.Error(), "monotonic")
 	assert.NoError(t, mock.ExpectationsWereMet())
+}
+
+func TestRepository_UpdateSignCountForActiveOwner_Success(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		signCount int64
+	}{
+		{name: "increasing", signCount: 100},
+		{name: "zero_counter_authenticator", signCount: 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			db, mock := newMockDB(t)
+			defer db.Close()
+			mock.ExpectExec(regexp.QuoteMeta(queryUpdateSignCountForActiveOwner)).
+				WithArgs(tc.signCount, sqlmock.AnyArg(), testCredentialID, testUserID, tc.signCount, tc.signCount).
+				WillReturnResult(sqlmock.NewResult(1, 1))
+
+			err := NewRepository(db).UpdateSignCountForActiveOwner(context.Background(), testCredentialID, testUserID, tc.signCount)
+			assert.NoError(t, err)
+			assert.NoError(t, mock.ExpectationsWereMet())
+		})
+	}
+}
+
+func TestRepository_UpdateSignCountForActiveOwner_RejectsInactiveOwnerOrRollback(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		userID string
+		count  int64
+	}{
+		{name: "revoked", userID: testUserID, count: 100},
+		{name: "other_owner", userID: "00000000-0000-0000-0000-000000000099", count: 100},
+		{name: "counter_rollback", userID: testUserID, count: 10},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			db, mock := newMockDB(t)
+			defer db.Close()
+			mock.ExpectExec(regexp.QuoteMeta(queryUpdateSignCountForActiveOwner)).
+				WithArgs(tc.count, sqlmock.AnyArg(), testCredentialID, tc.userID, tc.count, tc.count).
+				WillReturnResult(sqlmock.NewResult(0, 0))
+
+			err := NewRepository(db).UpdateSignCountForActiveOwner(context.Background(), testCredentialID, tc.userID, tc.count)
+			assert.Error(t, err)
+			assert.NoError(t, mock.ExpectationsWereMet())
+		})
+	}
+	assert.Contains(t, queryUpdateSignCountForActiveOwner, "user_id = ?")
+	assert.Contains(t, queryUpdateSignCountForActiveOwner, "status = 'active'")
+	assert.Contains(t, queryUpdateSignCountForActiveOwner, "sign_count < ? OR (? = 0 AND sign_count = 0)")
 }
 
 // ── Delete ────────────────────────────────────────────────────────
@@ -173,11 +222,11 @@ func TestRepository_Delete(t *testing.T) {
 	defer db.Close()
 
 	mock.ExpectExec(regexp.QuoteMeta(queryDeleteCredential)).
-		WithArgs(testCredID). // naming-allow: legacy test var
+		WithArgs(testCredentialID).
 		WillReturnResult(sqlmock.NewResult(1, 1))
 
 	r := NewRepository(db)
-	err := r.Delete(context.Background(), testCredID) // naming-allow: legacy test var
+	err := r.Delete(context.Background(), testCredentialID)
 	assert.NoError(t, err)
 	assert.NoError(t, mock.ExpectationsWereMet())
 }

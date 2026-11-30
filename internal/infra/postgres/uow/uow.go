@@ -193,7 +193,7 @@ func (u UnitOfWork) CustomAttributeDefinitions() customattributes.Repository {
 }
 
 func (u UnitOfWork) Applications() applications.Repository {
-	return applicationrepo.NewRepository(u.db)
+	return applicationrepo.NewRepository(u.db, u.pool)
 }
 
 func (u UnitOfWork) AuthorizationCodes() authorizationcodes.Repository {
@@ -531,7 +531,7 @@ func (u UnitOfWork) Keys() keys.Repository {
 }
 
 func (u UnitOfWork) QRCodeSessions() qrcodesessions.Repository {
-	return qrcodesessionrepo.NewRepository(u.db)
+	return qrcodesessionrepo.NewRepository(u.db, u.pool)
 }
 
 func (u UnitOfWork) DeviceAuthCodes() deviceauthcodes.Repository {

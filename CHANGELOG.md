@@ -472,6 +472,8 @@
 
 | **V4.408** | **2026-11-30** | 组织密码策略平台基线收口：写入口锁定 14–128 位、四类字符、5–24 条历史与 1–90 天过期，历史弱配置运行期归一化，前端表单与提交同步 |
 | **V4.409** | **2026-11-30** | 口令历史不可判定结果 fail-close：严格校验 legacy 与 Argon2id 参数格式、解码前材料及成本边界，前序命中不掩盖后续损坏，自助改密读取失败经 SAVEPOINT 恢复后 fail-open，管理员重置补齐历史裁剪 |
+| **V4.410** | **2026-11-30** | QR scan/exchange 与 WebAuthn finish 补齐统一登录风险门：三条签发边界 fail-closed，拒绝与评估器故障不创建会话，WebAuthn 风险拒绝不推进签名计数器；扫码绑定前复核账号锁定、组织/应用开关、应用标签与付费权益，匿名标签受限应用拒绝注册；WebAuthn pre-login actions 先于计数器与会话副作用，策略拒绝与故障均 fail-closed；签发事务内复核准入与付费权益，可信请求元数据不可由客户端覆盖，deny/challenge 证据独立提交，匿名 QR 风险门前移至访客账号创建前且拒绝证据使用空用户；撤销失败回滚新会话与签名计数器；匿名 QR 公共租户解析与事务内重读修复非 built-in 组织 RLS 阻断，pending 会话 nullable 用户映射闭环，匿名策略拒绝审计延迟至回滚后以空 actor 写入并保留访客元数据；MFA 风险门前移至 caller 审计链锁之前，消除拒绝/挑战证据事务死锁，QR PostgreSQL 回归改用非超级用户、非 BYPASSRLS 服务角色并断言完整清理 |
+| **V4.411** | **2026-11-30** | 认证渠道安全边界收口（FULLCHAIN-BE-045）：QR exchange 按 `code_id + revision` 原子抢占后同事务完成准入、风险、actions、会话与旧会话撤销，失败保留 confirmed 码，真实 PG 证明并发单胜者、风险拒绝不烧码、严格租户隔离与 fixture 清理；Confirm 拒绝/过期删除失败传播；WebAuthn 匿名组织发现改用受限公共投影，begin/finish 的完整组织、用户、challenge 与凭据进入租户事务，主登录与 step-up 在签发事务内复核凭据，并以 active-owner/计数单调性原子更新覆盖 `0/0`，PG/MySQL 仓储契约一致；actions 全渠道拒绝审计改为 caller 回滚后独立写入，匿名注册 actor 为空，消除组织审计链锁死锁并保留协议错误；可信请求元数据、统一风控与 admission 顺序同步固化 |
 
 ## [Unreleased] — 2026-11-03
 

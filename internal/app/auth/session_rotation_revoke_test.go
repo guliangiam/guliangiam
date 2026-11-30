@@ -364,7 +364,7 @@ func TestExchangeQRCode_RevokePreviousSessionFails_RollsBackRotation(t *testing.
 	})
 	qrRepo := qrmock.NewMockRepository(ctrl)
 	qrRepo.EXPECT().GetByCodeID(gomock.Any(), confirmed.CodeID).Return(confirmed, nil)
-	qrRepo.EXPECT().DeleteByCodeID(gomock.Any(), confirmed.CodeID).Return(nil)
+	qrRepo.EXPECT().UpdateStatus(gomock.Any(), gomock.Any()).Return(nil)
 
 	repo := &recordingSessionRepository{
 		loginTestSessionRepository: &loginTestSessionRepository{},

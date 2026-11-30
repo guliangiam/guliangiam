@@ -29,12 +29,15 @@ import (
 // 顶替，测试就不再证明任何事。
 
 // testChallengeID 是 finish 用例里 begin 返回的挑战句柄（仓储由用例自己 stub）。
-const testChallengeID = "019chal-0000-0000-0000-000000000001"
+const (
+	testChallengeID     = "019chal-0000-0000-0000-000000000001"
+	defaultConsoleAppID = "019app-default-0000-0000-000000000001"
+)
 
 // defaultConsoleApp 构造组织默认控制台应用（app-<orgSlug>）：普通控制台登录
 // 不携带 applicationId，finish 用它补全会话的 application_id 外键。
 func defaultConsoleApp(orgID, orgSlug string) *applications.Application {
-	return &applications.Application{ID: "019app-default-0000-0000-000000000001", OrganizationID: orgID, Slug: "app-" + orgSlug}
+	return &applications.Application{ID: defaultConsoleAppID, OrganizationID: orgID, Slug: "app-" + orgSlug}
 }
 
 // stubIssuedChallenge 让挑战仓储在 finish 时原子消费成功，返回 begin 时签发的那一行。
@@ -124,6 +127,43 @@ func activeCredential(userID string, publicKey []byte) *webauthndomain.Credentia
 	}
 }
 
+func TestWebAuthnAuthenticationFinishRejectsCredentialRevokedBeforeIssuance(t *testing.T) {
+	for _, signCount := range []uint32{0, 1} {
+		t.Run(fmt.Sprintf("sign_count_%d", signCount), func(t *testing.T) {
+			ctrl := gomock.NewController(t)
+			org := newTestOrg()
+			user := newTestUser()
+			challenge := "server-issued-challenge"
+			clientData, authData, signature, coseKey := signWebAuthnAssertion(t, org.Slug, challenge, signCount)
+			credential := activeCredential(user.ID, coseKey)
+			revoked := *credential
+			revoked.Status = webauthndomain.CredentialStatusRevoked
+			credentialRepo := webauthnmock.NewMockRepository(ctrl)
+			stubIssuedChallenge(t, credentialRepo, webauthndomain.CeremonyTypeAuthentication, challenge, user.ID, org.Slug)
+			credentialRepo.EXPECT().GetByCredentialID(gomock.Any(), credential.CredentialID).Return(credential, nil).Times(1)
+			credentialRepo.EXPECT().GetByCredentialID(gomock.Any(), credential.CredentialID).Return(&revoked, nil).Times(1)
+			sessions := &loginTestSessionRepository{}
+			app := defaultConsoleApp(org.ID, org.Slug)
+			svc := newTestService(&loginTestUnitOfWork{
+				orgRepo:      newQRTestOrgRepository(org),
+				appRepo:      &loginTestAppRepository{apps: map[string]*applications.Application{app.ID: app}},
+				userRepo:     newQRTestUserRepository(user),
+				sessRepo:     sessions,
+				webAuthnRepo: credentialRepo,
+			})
+
+			_, sessionID, err := svc.WebAuthnAuthenticationFinish(context.Background(), WebAuthnAuthenticationFinishCommand{
+				OrganizationSlug: org.Slug, Username: user.Username, ChallengeID: testChallengeID,
+				Challenge: challenge, CredentialID: base64.RawURLEncoding.EncodeToString(credential.CredentialID),
+				ClientDataJSON: clientData, AuthenticatorData: authData, Signature: signature,
+			})
+			require.Error(t, err)
+			assert.Empty(t, sessionID)
+			assert.Empty(t, sessions.sessions)
+		})
+	}
+}
+
 func TestWebAuthnAuthenticationFinish_IssuesSessionAndConsumesChallenge(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	org := newTestOrg()
@@ -135,13 +175,13 @@ func TestWebAuthnAuthenticationFinish_IssuesSessionAndConsumesChallenge(t *testi
 
 	credentialRepo := webauthnmock.NewMockRepository(ctrl)
 	stubIssuedChallenge(t, credentialRepo, webauthndomain.CeremonyTypeAuthentication, challenge, user.ID, org.Slug)
-	credentialRepo.EXPECT().GetByCredentialID(gomock.Any(), credential.CredentialID).Return(credential, nil)
-	credentialRepo.EXPECT().UpdateSignCount(gomock.Any(), credential.ID, int64(1)).Return(nil)
+	credentialRepo.EXPECT().GetByCredentialID(gomock.Any(), credential.CredentialID).Return(credential, nil).AnyTimes()
+	credentialRepo.EXPECT().UpdateSignCountForActiveOwner(gomock.Any(), credential.ID, user.ID, int64(1)).Return(nil)
 
 	sessionRepo := &loginTestSessionRepository{}
 	svc := newTestService(&loginTestUnitOfWork{
 		orgRepo:      newQRTestOrgRepository(org),
-		appRepo:      &loginTestAppRepository{apps: map[string]*applications.Application{"default-console": defaultConsoleApp(org.ID, org.Slug)}},
+		appRepo:      &loginTestAppRepository{apps: map[string]*applications.Application{defaultConsoleAppID: defaultConsoleApp(org.ID, org.Slug)}},
 		userRepo:     newQRTestUserRepository(user),
 		sessRepo:     sessionRepo,
 		webAuthnRepo: credentialRepo,
@@ -205,13 +245,13 @@ func TestWebAuthnAuthenticationFinish_AcceptsZeroSignCountAuthenticator(t *testi
 
 	credentialRepo := webauthnmock.NewMockRepository(ctrl)
 	stubIssuedChallenge(t, credentialRepo, webauthndomain.CeremonyTypeAuthentication, challenge, user.ID, org.Slug)
-	credentialRepo.EXPECT().GetByCredentialID(gomock.Any(), credential.CredentialID).Return(credential, nil)
-	// UpdateSignCount 不得被调用：0/0 在仓储层会命中 0 行并被判成 409。
+	credentialRepo.EXPECT().GetByCredentialID(gomock.Any(), credential.CredentialID).Return(credential, nil).AnyTimes()
+	credentialRepo.EXPECT().UpdateSignCountForActiveOwner(gomock.Any(), credential.ID, user.ID, int64(0)).Return(nil)
 
 	sessionRepo := &loginTestSessionRepository{}
 	svc := newTestService(&loginTestUnitOfWork{
 		orgRepo:      newQRTestOrgRepository(org),
-		appRepo:      &loginTestAppRepository{apps: map[string]*applications.Application{"default-console": defaultConsoleApp(org.ID, org.Slug)}},
+		appRepo:      &loginTestAppRepository{apps: map[string]*applications.Application{defaultConsoleAppID: defaultConsoleApp(org.ID, org.Slug)}},
 		userRepo:     newQRTestUserRepository(user),
 		sessRepo:     sessionRepo,
 		webAuthnRepo: credentialRepo,
@@ -245,7 +285,7 @@ func TestWebAuthnAuthenticationFinish_RejectsSignCountRegression(t *testing.T) {
 
 	credentialRepo := webauthnmock.NewMockRepository(ctrl)
 	stubIssuedChallenge(t, credentialRepo, webauthndomain.CeremonyTypeAuthentication, challenge, user.ID, org.Slug)
-	credentialRepo.EXPECT().GetByCredentialID(gomock.Any(), credential.CredentialID).Return(credential, nil)
+	credentialRepo.EXPECT().GetByCredentialID(gomock.Any(), credential.CredentialID).Return(credential, nil).AnyTimes()
 	credentialRepo.EXPECT().
 		UpdateStatus(gomock.Any(), credential.ID, webauthndomain.CredentialStatusRevoked).
 		Return(nil)
@@ -254,7 +294,7 @@ func TestWebAuthnAuthenticationFinish_RejectsSignCountRegression(t *testing.T) {
 	sessionRepo := &loginTestSessionRepository{}
 	svc := newTestService(&loginTestUnitOfWork{
 		orgRepo:      newQRTestOrgRepository(org),
-		appRepo:      &loginTestAppRepository{apps: map[string]*applications.Application{"default-console": defaultConsoleApp(org.ID, org.Slug)}},
+		appRepo:      &loginTestAppRepository{apps: map[string]*applications.Application{defaultConsoleAppID: defaultConsoleApp(org.ID, org.Slug)}},
 		userRepo:     newQRTestUserRepository(user),
 		sessRepo:     sessionRepo,
 		webAuthnRepo: credentialRepo,
@@ -290,8 +330,8 @@ func TestWebAuthnAuthenticationFinish_AppliesOrganizationSessionPolicy(t *testin
 
 	credentialRepo := webauthnmock.NewMockRepository(ctrl)
 	stubIssuedChallenge(t, credentialRepo, webauthndomain.CeremonyTypeAuthentication, challenge, user.ID, org.Slug)
-	credentialRepo.EXPECT().GetByCredentialID(gomock.Any(), credential.CredentialID).Return(credential, nil)
-	credentialRepo.EXPECT().UpdateSignCount(gomock.Any(), credential.ID, int64(1)).Return(nil)
+	credentialRepo.EXPECT().GetByCredentialID(gomock.Any(), credential.CredentialID).Return(credential, nil).AnyTimes()
+	credentialRepo.EXPECT().UpdateSignCountForActiveOwner(gomock.Any(), credential.ID, user.ID, int64(1)).Return(nil)
 
 	existing := newPolicySession("019ses-existing", user.ID, "203.0.113.9", time.Now().Add(-time.Hour))
 	sessionRepo := &loginTestSessionRepository{
@@ -299,7 +339,7 @@ func TestWebAuthnAuthenticationFinish_AppliesOrganizationSessionPolicy(t *testin
 	}
 	svc := newTestService(&loginTestUnitOfWork{
 		orgRepo:      newQRTestOrgRepository(org),
-		appRepo:      &loginTestAppRepository{apps: map[string]*applications.Application{"default-console": defaultConsoleApp(org.ID, org.Slug)}},
+		appRepo:      &loginTestAppRepository{apps: map[string]*applications.Application{defaultConsoleAppID: defaultConsoleApp(org.ID, org.Slug)}},
 		userRepo:     newQRTestUserRepository(user),
 		sessRepo:     sessionRepo,
 		webAuthnRepo: credentialRepo,
@@ -339,7 +379,7 @@ func TestWebAuthnAuthenticationFinish_RejectsCredentialOwnedByAnotherUser(t *tes
 	sessionRepo := &loginTestSessionRepository{}
 	svc := newTestService(&loginTestUnitOfWork{
 		orgRepo:      newQRTestOrgRepository(org),
-		appRepo:      &loginTestAppRepository{apps: map[string]*applications.Application{"default-console": defaultConsoleApp(org.ID, org.Slug)}},
+		appRepo:      &loginTestAppRepository{apps: map[string]*applications.Application{defaultConsoleAppID: defaultConsoleApp(org.ID, org.Slug)}},
 		userRepo:     newQRTestUserRepository(user),
 		sessRepo:     sessionRepo,
 		webAuthnRepo: credentialRepo,
@@ -373,7 +413,7 @@ func TestWebAuthnAuthenticationFinish_RejectsMismatchedChallenge(t *testing.T) {
 	stubIssuedChallenge(t, credentialRepo, webauthndomain.CeremonyTypeAuthentication, challenge, user.ID, org.Slug)
 	svc := newTestService(&loginTestUnitOfWork{
 		orgRepo:      newQRTestOrgRepository(org),
-		appRepo:      &loginTestAppRepository{apps: map[string]*applications.Application{"default-console": defaultConsoleApp(org.ID, org.Slug)}},
+		appRepo:      &loginTestAppRepository{apps: map[string]*applications.Application{defaultConsoleAppID: defaultConsoleApp(org.ID, org.Slug)}},
 		userRepo:     newQRTestUserRepository(user),
 		sessRepo:     &loginTestSessionRepository{},
 		webAuthnRepo: credentialRepo,
@@ -402,11 +442,11 @@ func TestWebAuthnAuthenticationFinish_RequiresApplicationForProtocolContext(t *t
 
 	credentialRepo := webauthnmock.NewMockRepository(ctrl)
 	stubIssuedChallenge(t, credentialRepo, webauthndomain.CeremonyTypeAuthentication, challenge, user.ID, org.Slug)
-	credentialRepo.EXPECT().GetByCredentialID(gomock.Any(), credential.CredentialID).Return(credential, nil)
+	credentialRepo.EXPECT().GetByCredentialID(gomock.Any(), credential.CredentialID).Return(credential, nil).AnyTimes()
 
 	svc := newTestService(&loginTestUnitOfWork{
 		orgRepo:      newQRTestOrgRepository(org),
-		appRepo:      &loginTestAppRepository{apps: map[string]*applications.Application{"default-console": defaultConsoleApp(org.ID, org.Slug)}},
+		appRepo:      &loginTestAppRepository{apps: map[string]*applications.Application{defaultConsoleAppID: defaultConsoleApp(org.ID, org.Slug)}},
 		userRepo:     newQRTestUserRepository(user),
 		sessRepo:     &loginTestSessionRepository{},
 		webAuthnRepo: credentialRepo,
@@ -446,7 +486,7 @@ func TestWebAuthnAuthenticationBegin_StoresOnlyTheChallengeHash(t *testing.T) {
 
 	svc := newTestService(&loginTestUnitOfWork{
 		orgRepo:      newQRTestOrgRepository(org),
-		appRepo:      &loginTestAppRepository{apps: map[string]*applications.Application{"default-console": defaultConsoleApp(org.ID, org.Slug)}},
+		appRepo:      &loginTestAppRepository{apps: map[string]*applications.Application{defaultConsoleAppID: defaultConsoleApp(org.ID, org.Slug)}},
 		userRepo:     newQRTestUserRepository(user),
 		webAuthnRepo: credentialRepo,
 	})
@@ -484,7 +524,7 @@ func TestWebAuthnAuthenticationBegin_AdvertisesRequiredUserVerification(t *testi
 
 	svc := newTestService(&loginTestUnitOfWork{
 		orgRepo:      newQRTestOrgRepository(org),
-		appRepo:      &loginTestAppRepository{apps: map[string]*applications.Application{"default-console": defaultConsoleApp(org.ID, org.Slug)}},
+		appRepo:      &loginTestAppRepository{apps: map[string]*applications.Application{defaultConsoleAppID: defaultConsoleApp(org.ID, org.Slug)}},
 		userRepo:     newQRTestUserRepository(user),
 		webAuthnRepo: credentialRepo,
 	})
@@ -510,7 +550,7 @@ func TestWebAuthnAuthenticationBegin_FailsWithoutDerivableRPID(t *testing.T) {
 
 	svc := newTestService(&loginTestUnitOfWork{
 		orgRepo:      newQRTestOrgRepository(org),
-		appRepo:      &loginTestAppRepository{apps: map[string]*applications.Application{"default-console": defaultConsoleApp(org.ID, org.Slug)}},
+		appRepo:      &loginTestAppRepository{apps: map[string]*applications.Application{defaultConsoleAppID: defaultConsoleApp(org.ID, org.Slug)}},
 		userRepo:     newQRTestUserRepository(user),
 		webAuthnRepo: credentialRepo,
 	})
@@ -537,7 +577,7 @@ func TestWebAuthnAuthenticationFinish_RejectsChallengeOfAnotherCeremony(t *testi
 	stubIssuedChallenge(t, credentialRepo, webauthndomain.CeremonyTypeRegistration, challenge, user.ID, org.Slug)
 	svc := newTestService(&loginTestUnitOfWork{
 		orgRepo:      newQRTestOrgRepository(org),
-		appRepo:      &loginTestAppRepository{apps: map[string]*applications.Application{"default-console": defaultConsoleApp(org.ID, org.Slug)}},
+		appRepo:      &loginTestAppRepository{apps: map[string]*applications.Application{defaultConsoleAppID: defaultConsoleApp(org.ID, org.Slug)}},
 		userRepo:     newQRTestUserRepository(user),
 		sessRepo:     &loginTestSessionRepository{},
 		webAuthnRepo: credentialRepo,
@@ -583,13 +623,13 @@ func TestWebAuthnAuthenticationFinish_RejectsForeignOrigin(t *testing.T) {
 
 	credentialRepo := webauthnmock.NewMockRepository(ctrl)
 	stubIssuedChallenge(t, credentialRepo, webauthndomain.CeremonyTypeAuthentication, challenge, user.ID, org.Slug)
-	credentialRepo.EXPECT().GetByCredentialID(gomock.Any(), credential.CredentialID).Return(credential, nil)
+	credentialRepo.EXPECT().GetByCredentialID(gomock.Any(), credential.CredentialID).Return(credential, nil).AnyTimes()
 	// UpdateSignCount 不得被调用：origin 校验失败必须发生在任何写入之前。
 
 	sessionRepo := &loginTestSessionRepository{}
 	svc := newTestService(&loginTestUnitOfWork{
 		orgRepo:      newQRTestOrgRepository(org),
-		appRepo:      &loginTestAppRepository{apps: map[string]*applications.Application{"default-console": defaultConsoleApp(org.ID, org.Slug)}},
+		appRepo:      &loginTestAppRepository{apps: map[string]*applications.Application{defaultConsoleAppID: defaultConsoleApp(org.ID, org.Slug)}},
 		userRepo:     newQRTestUserRepository(user),
 		sessRepo:     sessionRepo,
 		webAuthnRepo: credentialRepo,
@@ -619,7 +659,7 @@ func TestWebAuthnAuthenticationFinish_FailsClosedWithoutOriginConfig(t *testing.
 	credentialRepo := webauthnmock.NewMockRepository(ctrl)
 	svc := newTestService(&loginTestUnitOfWork{
 		orgRepo:      newQRTestOrgRepository(org),
-		appRepo:      &loginTestAppRepository{apps: map[string]*applications.Application{"default-console": defaultConsoleApp(org.ID, org.Slug)}},
+		appRepo:      &loginTestAppRepository{apps: map[string]*applications.Application{defaultConsoleAppID: defaultConsoleApp(org.ID, org.Slug)}},
 		userRepo:     newQRTestUserRepository(user),
 		sessRepo:     &loginTestSessionRepository{},
 		webAuthnRepo: credentialRepo,
@@ -655,7 +695,7 @@ func TestWebAuthnAuthenticationFinish_RevokesCredentialOnSignCountRegression(t *
 
 	credentialRepo := webauthnmock.NewMockRepository(ctrl)
 	stubIssuedChallenge(t, credentialRepo, webauthndomain.CeremonyTypeAuthentication, challenge, user.ID, org.Slug)
-	credentialRepo.EXPECT().GetByCredentialID(gomock.Any(), credential.CredentialID).Return(credential, nil)
+	credentialRepo.EXPECT().GetByCredentialID(gomock.Any(), credential.CredentialID).Return(credential, nil).AnyTimes()
 	// 关键断言一：凭证被置为 revoked（撤销后连真私钥也过不了 S3 守卫）。
 	credentialRepo.EXPECT().
 		UpdateStatus(gomock.Any(), credential.ID, webauthndomain.CredentialStatusRevoked).
@@ -664,7 +704,7 @@ func TestWebAuthnAuthenticationFinish_RevokesCredentialOnSignCountRegression(t *
 
 	svc := newTestService(&loginTestUnitOfWork{
 		orgRepo:      newQRTestOrgRepository(org),
-		appRepo:      &loginTestAppRepository{apps: map[string]*applications.Application{"default-console": defaultConsoleApp(org.ID, org.Slug)}},
+		appRepo:      &loginTestAppRepository{apps: map[string]*applications.Application{defaultConsoleAppID: defaultConsoleApp(org.ID, org.Slug)}},
 		userRepo:     newQRTestUserRepository(user),
 		sessRepo:     &loginTestSessionRepository{},
 		webAuthnRepo: credentialRepo,
@@ -698,13 +738,13 @@ func TestWebAuthnAuthenticationFinish_RequiresUserVerificationWhenPolicyEnabled(
 
 	credentialRepo := webauthnmock.NewMockRepository(ctrl)
 	stubIssuedChallenge(t, credentialRepo, webauthndomain.CeremonyTypeAuthentication, challenge, user.ID, org.Slug)
-	credentialRepo.EXPECT().GetByCredentialID(gomock.Any(), credential.CredentialID).Return(credential, nil)
+	credentialRepo.EXPECT().GetByCredentialID(gomock.Any(), credential.CredentialID).Return(credential, nil).AnyTimes()
 	// UpdateSignCount 不得被调用：策略拒绝必须发生在任何写入之前。
 
 	sessionRepo := &loginTestSessionRepository{}
 	svc := newTestService(&loginTestUnitOfWork{
 		orgRepo:      newQRTestOrgRepository(org),
-		appRepo:      &loginTestAppRepository{apps: map[string]*applications.Application{"default-console": defaultConsoleApp(org.ID, org.Slug)}},
+		appRepo:      &loginTestAppRepository{apps: map[string]*applications.Application{defaultConsoleAppID: defaultConsoleApp(org.ID, org.Slug)}},
 		userRepo:     newQRTestUserRepository(user),
 		sessRepo:     sessionRepo,
 		webAuthnRepo: credentialRepo,
@@ -740,13 +780,13 @@ func TestWebAuthnAuthenticationFinish_AcceptsUserVerifiedAssertionUnderPolicy(t 
 
 	credentialRepo := webauthnmock.NewMockRepository(ctrl)
 	stubIssuedChallenge(t, credentialRepo, webauthndomain.CeremonyTypeAuthentication, challenge, user.ID, org.Slug)
-	credentialRepo.EXPECT().GetByCredentialID(gomock.Any(), credential.CredentialID).Return(credential, nil)
-	credentialRepo.EXPECT().UpdateSignCount(gomock.Any(), credential.ID, int64(1)).Return(nil)
+	credentialRepo.EXPECT().GetByCredentialID(gomock.Any(), credential.CredentialID).Return(credential, nil).AnyTimes()
+	credentialRepo.EXPECT().UpdateSignCountForActiveOwner(gomock.Any(), credential.ID, user.ID, int64(1)).Return(nil)
 
 	sessionRepo := &loginTestSessionRepository{}
 	svc := newTestService(&loginTestUnitOfWork{
 		orgRepo:      newQRTestOrgRepository(org),
-		appRepo:      &loginTestAppRepository{apps: map[string]*applications.Application{"default-console": defaultConsoleApp(org.ID, org.Slug)}},
+		appRepo:      &loginTestAppRepository{apps: map[string]*applications.Application{defaultConsoleAppID: defaultConsoleApp(org.ID, org.Slug)}},
 		userRepo:     newQRTestUserRepository(user),
 		sessRepo:     sessionRepo,
 		webAuthnRepo: credentialRepo,

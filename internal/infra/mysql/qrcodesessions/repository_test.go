@@ -42,7 +42,7 @@ func qrCols() []string {
 func newQRRow() []driver.Value {
 	return []driver.Value{
 		testQRID, testCodeID, "https://qr.example.com/abc", testOrgID7, testAppID7,
-		fixedLater, "pending", "", "", "", "", fixedNow7, fixedNow7, int64(1),
+		fixedLater, "pending", nil, "", "", "", fixedNow7, fixedNow7, int64(1),
 	}
 }
 
@@ -62,6 +62,7 @@ func TestRepository_GetByCodeID_Found(t *testing.T) {
 	assert.NotNil(t, s)
 	assert.Equal(t, testQRID, s.ID)
 	assert.Equal(t, "pending", s.Status)
+	assert.Empty(t, s.UserID)
 	assert.NoError(t, mock.ExpectationsWereMet())
 }
 
@@ -107,7 +108,7 @@ func TestRepository_Create(t *testing.T) {
 	mock.ExpectExec(regexp.QuoteMeta(queryCreate)).
 		WithArgs(
 			testQRID, testCodeID, "https://qr.example.com/abc", testOrgID7, testAppID7,
-			fixedLater, "pending", "", "", "", "", fixedNow7, fixedNow7, int64(1),
+			fixedLater, "pending", nil, "", "", "", fixedNow7, fixedNow7, int64(1),
 		).
 		WillReturnResult(sqlmock.NewResult(1, 1))
 

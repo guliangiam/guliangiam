@@ -3,6 +3,7 @@ package auth
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"log/slog"
 
 	actionsapp "github.com/guliangiam/guliangiam/internal/app/actions"
@@ -51,6 +52,13 @@ func (s Service) enforceActionsPreLogin(ctx context.Context, channel, orgID, use
 	if s.Actions == nil {
 		return nil
 	}
+	input := preLoginActionsInput(channel, orgID, userID, username, applicationID, ip, userAgent)
+	result, err := s.Actions.DispatchPreLogin(ctx, orgID, actionsInput(input))
+	return s.actionsGateOutcome(ctx, "actions.pre_login.denied", orgID, userID, input, result, err,
+		apperrors.NewUnauthorized("login denied by policy"))
+}
+
+func preLoginActionsInput(channel, orgID, userID, username, applicationID, ip, userAgent string) map[string]any {
 	input := actionsBaseInput(orgID, userID, username, applicationID)
 	input["channel"] = channel
 	if ip != "" {
@@ -59,9 +67,43 @@ func (s Service) enforceActionsPreLogin(ctx context.Context, channel, orgID, use
 	if userAgent != "" {
 		input["user_agent"] = userAgent
 	}
+	return input
+}
+
+type uncommittedActionsRejection struct {
+	event       string
+	orgID       string
+	actorID     string
+	input       map[string]any
+	result      *actionsapp.DispatchResult
+	dispatchErr error
+	denyErr     error
+}
+
+func (e *uncommittedActionsRejection) Error() string { return e.denyErr.Error() }
+func (e *uncommittedActionsRejection) Unwrap() error { return e.denyErr }
+
+// 匿名注册的拒绝审计必须等调用方回滚后写入：独立事务既不能引用未提交用户，
+// 也不能等待调用方持有的审计链锁。
+func (s Service) enforceActionsPreLoginUncommitted(ctx context.Context, channel, orgID, userID, username, applicationID, ip, userAgent string) error {
+	if s.Actions == nil {
+		return nil
+	}
+	input := preLoginActionsInput(channel, orgID, userID, username, applicationID, ip, userAgent)
 	result, err := s.Actions.DispatchPreLogin(ctx, orgID, actionsInput(input))
-	return s.actionsGateOutcome(ctx, "actions.pre_login.denied", orgID, userID, input, result, err,
-		apperrors.NewUnauthorized("login denied by policy"))
+	if err != nil {
+		return &uncommittedActionsRejection{
+			event: "actions.pre_login.denied", orgID: orgID, input: input, dispatchErr: err,
+			denyErr: apperrors.NewUnavailable("actions policy engine unavailable"),
+		}
+	}
+	if result != nil && !result.Allow {
+		return &uncommittedActionsRejection{
+			event: "actions.pre_login.denied", orgID: orgID, input: input, result: result,
+			denyErr: apperrors.NewUnauthorized("login denied by policy"),
+		}
+	}
+	return nil
 }
 
 // enforceActionsPreToken 是令牌签发前的门禁（fail-closed）。denyErr 由
@@ -124,18 +166,31 @@ func (s Service) dispatchPostRegistration(ctx context.Context, orgID, userID, us
 	s.recordActionsOutcome(ctx, "actions.post_registration.failed", orgID, userID, input, result, err)
 }
 
-// actionsGateOutcome 把 dispatch 结果映射成门禁裁决：出错 → fail-closed
-// 503；Allow=false → 调用方协议风格的拒绝错误。两种拒绝都先落审计。
+// actionsGateOutcome returns a delayed rejection. The caller must settle it only
+// after its business transaction has rolled back, otherwise denial evidence can
+// wait forever on that transaction's organization audit-chain lock.
 func (s Service) actionsGateOutcome(ctx context.Context, event, orgID, actorID string, input map[string]any, result *actionsapp.DispatchResult, dispatchErr, denyErr error) error {
 	if dispatchErr != nil {
-		s.recordActionsOutcome(ctx, event, orgID, actorID, input, nil, dispatchErr)
-		return apperrors.NewUnavailable("actions policy engine unavailable")
+		return &uncommittedActionsRejection{
+			event: event, orgID: orgID, actorID: actorID, input: input, dispatchErr: dispatchErr,
+			denyErr: apperrors.NewUnavailable("actions policy engine unavailable"),
+		}
 	}
 	if result != nil && !result.Allow {
-		s.recordActionsOutcome(ctx, event, orgID, actorID, input, result, nil)
-		return denyErr
+		return &uncommittedActionsRejection{
+			event: event, orgID: orgID, actorID: actorID, input: input, result: result, denyErr: denyErr,
+		}
 	}
 	return nil
+}
+
+func (s Service) settleActionsRejection(ctx context.Context, err error) error {
+	var rejection *uncommittedActionsRejection
+	if !errors.As(err, &rejection) {
+		return err
+	}
+	s.recordActionsOutcome(ctx, rejection.event, rejection.orgID, rejection.actorID, rejection.input, rejection.result, rejection.dispatchErr)
+	return rejection.denyErr
 }
 
 // recordActionsOutcome 在独立事务里写拒绝/失败审计：门禁拒绝会让外层
@@ -163,7 +218,7 @@ func (s Service) recordActionsOutcome(ctx context.Context, event, orgID, actorID
 		return s.embedAuditOutboxPlain(
 			tx, ctx,
 			"", "", "",
-			orgID, actorID, event, "action", event, "action", event,
+			orgID, actorID, event, "action", orgID, "action", event,
 			payload,
 		)
 	}); err != nil {

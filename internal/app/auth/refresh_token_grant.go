@@ -109,7 +109,7 @@ func (s *Service) ExchangeRefreshToken(ctx context.Context, command ExchangeRefr
 	if gateErr := s.enforceActionsPreToken(ctx, app.OrganizationID, "", "", app.ID,
 		oauthRefreshToken, normalizeScopesFromString(command.Scope),
 		newInvalidGrantError("token issuance denied by policy")); gateErr != nil {
-		return nil, gateErr
+		return nil, s.settleActionsRejection(ctx, gateErr)
 	}
 
 	result, err := s.RefreshTokens.ExchangeRefreshToken(applicationTenantScope(ctx, app), RefreshTokenExchangeRequest{

@@ -43,6 +43,14 @@ SET sign_count = $1, updated_at = $2
 WHERE id = $3::uuid
   AND sign_count < $1`
 
+	queryUpdateSignCountForActiveOwner = `
+UPDATE "guliangiam".webauthn_credentials
+SET sign_count = $1, updated_at = $2
+WHERE id = $3::uuid
+  AND user_id = $4::uuid
+  AND status = 'active'
+  AND (sign_count < $1 OR ($1 = 0 AND sign_count = 0))`
+
 	queryUpdateCredential = `
 UPDATE "guliangiam".webauthn_credentials
 SET name = $1, updated_at = $2

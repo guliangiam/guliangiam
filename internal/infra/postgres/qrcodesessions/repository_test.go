@@ -1,6 +1,7 @@
 package qrcodesessions
 
 import (
+	"database/sql"
 	"testing"
 	"time"
 
@@ -18,7 +19,7 @@ func TestToDomain(t *testing.T) {
 		ApplicationID:  "019app",
 		ExpiresAt:      now.Add(5 * time.Minute),
 		Status:         "pending",
-		UserID:         "",
+		UserID:         sql.NullString{},
 		Username:       "",
 		IPAddress:      "",
 		UserAgent:      "",
@@ -36,7 +37,7 @@ func TestToDomain(t *testing.T) {
 	assert.Equal(t, row.ApplicationID, result.ApplicationID)
 	assert.Equal(t, row.ExpiresAt, result.ExpiresAt)
 	assert.Equal(t, row.Status, result.Status)
-	assert.Equal(t, row.UserID, result.UserID)
+	assert.Equal(t, row.UserID.String, result.UserID)
 	assert.Equal(t, row.Username, result.Username)
 	assert.Equal(t, row.IPAddress, result.IPAddress)
 	assert.Equal(t, row.UserAgent, result.UserAgent)
@@ -55,7 +56,7 @@ func TestToDomain_ScannedState(t *testing.T) {
 		ApplicationID:  "019app",
 		ExpiresAt:      now.Add(5 * time.Minute),
 		Status:         "scanned",
-		UserID:         "019user",
+		UserID:         sql.NullString{String: "019user", Valid: true},
 		Username:       "alice",
 		IPAddress:      "192.168.1.1",
 		UserAgent:      "Mozilla/5.0",

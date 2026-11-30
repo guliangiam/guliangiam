@@ -13,7 +13,7 @@ func toDomain(row sessionRow) *domain.Session {
 		ApplicationID:  row.ApplicationID,
 		ExpiresAt:      row.ExpiresAt,
 		Status:         row.Status,
-		UserID:         row.UserID,
+		UserID:         row.UserID.String,
 		Username:       row.Username,
 		IPAddress:      row.IPAddress,
 		UserAgent:      row.UserAgent,

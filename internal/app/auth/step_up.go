@@ -437,11 +437,8 @@ func (s *Service) verifyStepUpPasskeyAssertion(
 		return nil, apperrors.NewUnprocessableEntityf("WebAuthn assertion verification failed: %s", verifyErr.Error())
 	}
 
-	// 计数器恒为 0 的认证器（未上报）不写回，避免 0/0 被仓储单调性谓词误判为回退。
-	if newSignCount > 0 {
-		if err := tx.WebAuthnCredentials().UpdateSignCount(ctx, credential.ID, newSignCount); err != nil {
-			return nil, err
-		}
+	if err := tx.WebAuthnCredentials().UpdateSignCountForActiveOwner(ctx, credential.ID, user.ID, newSignCount); err != nil {
+		return nil, err
 	}
 	return nil, nil
 }

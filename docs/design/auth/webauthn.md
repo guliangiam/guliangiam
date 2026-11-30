@@ -60,24 +60,27 @@
 
 ### 认证前置与反枚举
 
-- begin/finish 均要求 `organizationSlug`；组织 slug 解析使用 `tenantctx.System` 仅覆盖「slug → 组织」这一步，随后立即收窄到该组织的租户作用域。
+- begin/finish 均要求 `organizationSlug`；匿名组织发现只通过 `GetBySlugPublic` 的受限公共投影解析 `slug → organization_id/slug`，不得把请求中的租户标识作为可信来源，也不得用 `tenantctx.System` 提升后续业务查询权限。公共投影不包含 `Security.MfaPolicy`，完整组织、用户、挑战与凭据读取必须在已设置组织租户作用域的 `WithinTransaction` 内重读；PostgreSQL restricted role 只有在该事务内取得租户 GUC，直接经根 UOW/pool 查询租户表必须零行返回。
+- begin 的用户查询、active 凭据列举与 challenge 写入位于同一租户事务；finish 的完整组织与用户重读、challenge 原子消费、ceremony/challenge/user 绑定校验及凭据读取也位于同一租户事务。challenge 消费成功后，即使 ceremony、challenge、user 绑定或 credential ID 编码校验失败，消费状态仍随该事务提交，且不得继续查询凭据；数据库或租户事务错误则整体回滚。应用解析与准入检查位于最终会话签发事务，避免事务外根 UOW 查询和签发前 TOCTOU。
 - 组织 `disable_signin`、用户被禁用/封禁、应用 `disableSignin` 一律 **403**。
 - `allowCredentials` 只包含 `active` 凭证；`deactivated/revoked` 凭证不进入浏览器选择列表，避免“弹窗成功但 finish 被拒”。
 - 用户不存在与“无 active 凭证”折叠为同一个 **422 credential_not_found**，防止匿名 begin 成为用户名枚举探针。
 - begin 响应返回 `userVerification`（`required` / `preferred`），与 finish 的 UV 策略同源；不得只在 finish 侧校验。
-- 认证器可不上报计数器（received=0，规范允许）：收到 0 时不写回，避免仓储单调性谓词把 0/0 误判为回退；真正的回退（received>0 且 < stored）仍在写入前拒绝。
+- 认证器可不上报计数器（received=0，规范允许）：stored=0 且 received=0 是合法结果，但仍须执行带属主与 active 状态谓词的条件更新，不得以“零计数不写回”绕过撤销检查；真正的回退（received>0 且 < stored）仍在写入前拒绝。
 
 ### 应用绑定与认证强度边界
 
 - `application_id` **不是所有 WebAuthn 登录的普遍必填项**。普通控制台登录不传 `applicationId` 且不带 `responseType` 时，finish 解析组织的默认应用（`app-<orgSlug>`），再以该应用创建会话。
 - 协议登录带 `responseType` 时，`applicationId` 必须非空；显式传入的应用还必须属于该用户组织。不得把普通控制台登录也描述为必须提供 `application_id`，也不得让协议登录静默采用默认应用。
-- 应用、组织与用户必须在签发事务内重新读取并校验，随后按固定顺序执行 common login admission、paid-user entitlement 与统一 `evaluateLoginRisk`，再执行 pre-login actions 和会话签发。WebAuthn finish 必须把 `webauthn` 作为登录通道传入统一风险门；`deny`、`challenge`（无 step-up 路径）与评估器故障均拒绝签发。验收必须包含 `internal/app/auth/webauthn_test.go` 的风险门正反用例与 `risk_signals_test.go` 的信号注入用例（复现：`go test ./internal/app/auth -run 'WebAuthn|EvaluateLoginRisk'`）。
+- 应用、组织与用户必须在签发事务内重新读取并校验，随后按固定顺序执行 common login admission、paid-user entitlement 与统一 `evaluateLoginRisk`，再执行 pre-login actions、签名计数器、会话创建和旧会话撤销。WebAuthn finish 必须把 `webauthn` 作为登录通道传入统一风险门；`deny`、`challenge`（无 step-up 路径）与评估器故障均拒绝签发。会话创建成功但旧会话撤销失败时，新会话、签名计数器和撤销记录必须一并回滚。验收必须包含 `internal/app/auth/channel_risk_gate_test.go::TestWebAuthnSessionIssuanceRequiresRiskAllow`（风险门正反用例与计数器零副作用）、`::TestWebAuthnPreLoginActionsGateSessionIssuance`（风险评估、pre-login actions、签名计数器、会话与撤销的固定顺序及策略拒绝零副作用）、`internal/app/auth/channel_admission_gate_test.go::TestSessionChannelsRecheckAdmissionAndEntitlementAtIssuance`、`::TestSessionChannelsRollBackIssuedSessionWhenPreviousSessionRevokeFails`、`internal/app/auth/webauthn_test.go` 的会话签发与计数器回归，以及 `risk_signals_test.go::TestEvaluateLoginRisk_EnrichesAndCallerOverrides` 的信号注入用例。签发前撤销的 TOCTOU 回归见 `internal/app/auth/webauthn_test.go::TestWebAuthnAuthenticationFinishRejectsCredentialRevokedBeforeIssuance`，真实数据库条件更新见 `internal/app/auth/webauthn_credentials_pg_test.go::TestWebAuthnActiveOwnerSignCountUpdatePostgres`，MySQL 契约见 `internal/infra/mysql/webauthncredentials/repository_test.go::TestRepository_UpdateSignCountForActiveOwner_Success` 与 `::TestRepository_UpdateSignCountForActiveOwner_RejectsInactiveOwnerOrRollback`（复现：`go test ./internal/app/auth -run 'WebAuthn|SessionChannels|EvaluateLoginRisk'`）。
 - WebAuthn/Passkey 证明的是 RP 作用域内 challenge 上的私钥持有与用户验证，**不等同于 FIDO2 硬件因子**。BE/BS=1/1 表示同步式 passkey，BE/BS=0/0 表示设备绑定凭证；设备绑定也不必然证明安全密钥或硬件可信执行环境。注册侧允许 `none` attestation，不得从 AAGUID、BE/BS 或 attestation 日志推导出统一的硬件保证。
 - 成功会话的 `AuthenticationLevel=fido2` 是兼容标签，不是认证器硬件来源证明，不得据此把该会话标记为“硬件因子已核验”。若产品需要硬件/防钓鱼强度分级，必须另行定义可验证的 authenticator 证据、证明策略与审计字段。
 
 ### 凭证状态闭环
 
 `webauthn_credentials` 状态机：`active ↔ deactivated`，终态 → `revoked`（管理员吊销/泄露处置，无恢复边）。删除 = 置 `revoked` + 在同一事务撤销该用户全部会话。
+
+断言验证与会话签发之间不得留下凭证状态窗口：finish 必须在签发事务内通过包含 `id + user_id + status='active'` 与签名计数单调性谓词的原子 UPDATE 复核凭据，再创建会话。管理员在断言验证后撤销凭据、转移属主或发生计数回退时，条件更新零行命中并拒绝签发；`0/0` 认证器也执行同一属主/状态校验。PostgreSQL 与 MySQL 仓储必须保持相同谓词，不能仅依赖签发前的事务外读取。step-up Passkey 与主登录复用该原子更新契约，零计数也执行属主/状态校验；step-up challenge 批准、会话提升与计数器更新在同一事务内提交。
 
 ## Challenge 生命周期
 

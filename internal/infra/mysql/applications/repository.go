@@ -111,6 +111,17 @@ func scanApplicationRow(s scannable) (applicationRow, error) {
 	return row, err
 }
 
+func (r Repository) GetOrganizationIDByIDPublic(ctx context.Context, applicationID string) (string, error) {
+	var organizationID string
+	if err := r.db.QueryRowContext(ctx, queryGetApplicationOrganizationID, applicationID).Scan(&organizationID); err != nil {
+		if err == sql.ErrNoRows {
+			return "", apperrors.NewNotFound("application not found")
+		}
+		return "", err
+	}
+	return organizationID, nil
+}
+
 func (r Repository) GetByID(ctx context.Context, id string) (*domain.Application, error) {
 	return r.getByIDQuery(ctx, queryGetApplicationByID, id)
 }

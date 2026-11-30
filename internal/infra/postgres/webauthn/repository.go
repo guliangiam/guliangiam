@@ -78,6 +78,17 @@ func (r Repository) UpdateSignCount(ctx context.Context, id string, signCount in
 	return nil
 }
 
+func (r Repository) UpdateSignCountForActiveOwner(ctx context.Context, id, userID string, signCount int64) error {
+	result, err := r.db.Exec(ctx, queryUpdateSignCountForActiveOwner, signCount, time.Now().UTC(), id, userID)
+	if err != nil {
+		return err
+	}
+	if result.RowsAffected() == 0 {
+		return apperrors.NewUnauthorized("webauthn credential is no longer active for this user")
+	}
+	return nil
+}
+
 // Update 持久化凭证的可变元数据（显示名与 updated_at）。状态与签名计数走各自的
 // 专用方法，避免绕过状态机与单调计数保护。
 func (r Repository) Update(ctx context.Context, c *domain.Credential) error {

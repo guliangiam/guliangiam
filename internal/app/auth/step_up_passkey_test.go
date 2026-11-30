@@ -108,7 +108,7 @@ func TestFinishStepUpWithPasskeyElevatesOnlyCurrentSession(t *testing.T) {
 	repo.EXPECT().ConsumeChallenge(gomock.Any(), stepUpPasskeyChallengeID, gomock.Any()).
 		Return(passkeyStepUpWebAuthnChallenge(org, user, stepUpPasskeyPlain), nil)
 	repo.EXPECT().GetByCredentialID(gomock.Any(), credential.CredentialID).Return(credential, nil)
-	repo.EXPECT().UpdateSignCount(gomock.Any(), credential.ID, int64(1)).Return(nil)
+	repo.EXPECT().UpdateSignCountForActiveOwner(gomock.Any(), credential.ID, user.ID, int64(1)).Return(nil)
 
 	challengeRepo := &loginTestChallengeRepository{items: map[string]*mfachallengedomain.Challenge{
 		"challenge-1": passkeyStepUpChallenge(org, user, "sess-1", "sessions:write"),
@@ -139,6 +139,77 @@ func TestFinishStepUpWithPasskeyElevatesOnlyCurrentSession(t *testing.T) {
 	assert.Equal(t, int64(1), sessionRepo.sessions["sess-2"].Revision)
 
 	assert.Equal(t, mfachallengedomain.StateApproved, challengeRepo.items["challenge-1"].State)
+}
+
+func TestFinishStepUpWithPasskeyRejectsCredentialNoLongerActiveAtCounterUpdate(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	org := passkeyStepUpOrg(true)
+	user := newTestUser()
+
+	clientData, authData, signature, coseKey := signWebAuthnAssertion(t, stepUpPasskeyRPID, stepUpPasskeyPlain, 1)
+	credential := activeCredential(user.ID, coseKey)
+
+	repo := webauthnmock.NewMockRepository(ctrl)
+	repo.EXPECT().ConsumeChallenge(gomock.Any(), stepUpPasskeyChallengeID, gomock.Any()).
+		Return(passkeyStepUpWebAuthnChallenge(org, user, stepUpPasskeyPlain), nil)
+	repo.EXPECT().GetByCredentialID(gomock.Any(), credential.CredentialID).Return(credential, nil)
+	repo.EXPECT().UpdateSignCountForActiveOwner(
+		gomock.Any(), credential.ID, user.ID, int64(1),
+	).Return(apperrors.NewUnauthorized("webauthn credential is no longer active for this user"))
+
+	challengeRepo := &loginTestChallengeRepository{items: map[string]*mfachallengedomain.Challenge{
+		"challenge-1": passkeyStepUpChallenge(org, user, "sess-1", "sessions:write"),
+	}}
+	sessionRepo := passkeyStepUpSessions()
+	svc := newStepUpTestService(&stepUpTestUnitOfWork{
+		loginTestUnitOfWork: &loginTestUnitOfWork{
+			orgRepo:       newQRTestOrgRepository(org),
+			userRepo:      &loginTestUserRepository{users: map[string]*userdomain.User{user.ID: user}},
+			challengeRepo: challengeRepo,
+			webAuthnRepo:  repo,
+		},
+		sessions: sessionRepo,
+	})
+
+	_, err := svc.FinishStepUp(context.Background(), stepUpPasskeyCommand(stepUpPasskeyPlain, signature, authData, clientData, string(credential.CredentialID)))
+	require.Error(t, err)
+	assert.Equal(t, apperrors.CodeUnauthorized, apperrors.FromError(err).Code)
+	assert.Empty(t, sessionRepo.updated)
+	assert.Equal(t, mfachallengedomain.StatePending, challengeRepo.items["challenge-1"].State)
+}
+
+func TestFinishStepUpWithPasskeyAcceptsZeroCounterWithActiveOwnerGuard(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	org := passkeyStepUpOrg(true)
+	user := newTestUser()
+
+	clientData, authData, signature, coseKey := signWebAuthnAssertion(t, stepUpPasskeyRPID, stepUpPasskeyPlain, 0)
+	credential := activeCredential(user.ID, coseKey)
+
+	repo := webauthnmock.NewMockRepository(ctrl)
+	repo.EXPECT().ConsumeChallenge(gomock.Any(), stepUpPasskeyChallengeID, gomock.Any()).
+		Return(passkeyStepUpWebAuthnChallenge(org, user, stepUpPasskeyPlain), nil)
+	repo.EXPECT().GetByCredentialID(gomock.Any(), credential.CredentialID).Return(credential, nil)
+	repo.EXPECT().UpdateSignCountForActiveOwner(
+		gomock.Any(), credential.ID, user.ID, int64(0),
+	).Return(nil)
+
+	challengeRepo := &loginTestChallengeRepository{items: map[string]*mfachallengedomain.Challenge{
+		"challenge-1": passkeyStepUpChallenge(org, user, "sess-1", "sessions:write"),
+	}}
+	svc := newStepUpTestService(&stepUpTestUnitOfWork{
+		loginTestUnitOfWork: &loginTestUnitOfWork{
+			orgRepo:       newQRTestOrgRepository(org),
+			userRepo:      &loginTestUserRepository{users: map[string]*userdomain.User{user.ID: user}},
+			challengeRepo: challengeRepo,
+			webAuthnRepo:  repo,
+		},
+		sessions: passkeyStepUpSessions(),
+	})
+
+	result, err := svc.FinishStepUp(context.Background(), stepUpPasskeyCommand(stepUpPasskeyPlain, signature, authData, clientData, string(credential.CredentialID)))
+	require.NoError(t, err)
+	assert.Equal(t, sessiondomain.AssuranceLevelAAL2, result.AssuranceLevel)
 }
 
 func TestFinishStepUpWithPasskeyRejectsInvalidAssertion(t *testing.T) {
@@ -190,7 +261,7 @@ func TestFinishStepUpWithPasskeyRejectsReplayedStepUpChallenge(t *testing.T) {
 	repo.EXPECT().ConsumeChallenge(gomock.Any(), stepUpPasskeyChallengeID, gomock.Any()).
 		Return(passkeyStepUpWebAuthnChallenge(org, user, stepUpPasskeyPlain), nil)
 	repo.EXPECT().GetByCredentialID(gomock.Any(), credential.CredentialID).Return(credential, nil)
-	repo.EXPECT().UpdateSignCount(gomock.Any(), credential.ID, int64(1)).Return(nil)
+	repo.EXPECT().UpdateSignCountForActiveOwner(gomock.Any(), credential.ID, user.ID, int64(1)).Return(nil)
 
 	challengeRepo := &loginTestChallengeRepository{items: map[string]*mfachallengedomain.Challenge{
 		"challenge-1": passkeyStepUpChallenge(org, user, "sess-1", "sessions:write"),

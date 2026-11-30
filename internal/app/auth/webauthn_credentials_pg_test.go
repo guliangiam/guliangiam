@@ -236,3 +236,80 @@ func TestWebAuthnCredentialRollbackLeavesNoPartialRowPostgres(t *testing.T) {
 	require.Error(t, err)
 	require.Equal(t, apperrors.CodeNotFound, apperrors.FromError(err).Code)
 }
+
+func TestWebAuthnActiveOwnerSignCountUpdatePostgres(t *testing.T) {
+	dsn := os.Getenv("GIAM_TEST_PG_ADMIN_DSN")
+	if dsn == "" {
+		dsn = os.Getenv("GIAM_TEST_PG_DSN")
+	}
+	if dsn == "" {
+		t.Skip("GIAM_TEST_PG_ADMIN_DSN or GIAM_TEST_PG_DSN is required for the WebAuthn sign-count test")
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+	fixture, err := pgxpool.New(ctx, dsn)
+	require.NoError(t, err)
+	t.Cleanup(fixture.Close)
+
+	suffix := uuid.NewString()[:8]
+	orgID, userID, otherUserID, credentialRowID := uuid.New(), uuid.New(), uuid.New(), uuid.New()
+	credentialID := []byte("sign-count-" + suffix)
+	tx, err := fixture.Begin(ctx)
+	require.NoError(t, err)
+	_, err = tx.Exec(ctx, "SELECT set_config('app.current_role', 'super_admin', true)")
+	require.NoError(t, err)
+	_, err = tx.Exec(ctx, "INSERT INTO guliangiam.organizations (id, slug, display_name) VALUES ($1, $2, $3)", orgID, "wa-count-"+suffix, "WA Count")
+	require.NoError(t, err)
+	_, err = tx.Exec(ctx, "INSERT INTO guliangiam.users (id, organization_id, username) VALUES ($1, $2, $3), ($4, $5, $6)",
+		userID, orgID, "wa-count-a-"+suffix, otherUserID, orgID, "wa-count-b-"+suffix)
+	require.NoError(t, err)
+	_, err = tx.Exec(ctx, "INSERT INTO guliangiam.webauthn_credentials (id, user_id, credential_id, public_key, name, status, sign_count) VALUES ($1, $2, $3, $4, $5, 'active', 5)",
+		credentialRowID, userID, credentialID, []byte{1, 2, 3}, "Counter")
+	require.NoError(t, err)
+	require.NoError(t, tx.Commit(ctx))
+	t.Cleanup(func() {
+		cleanupCtx, cleanupCancel := context.WithTimeout(context.Background(), time.Minute)
+		defer cleanupCancel()
+		cleanupTx, beginErr := fixture.Begin(cleanupCtx)
+		if beginErr != nil {
+			return
+		}
+		_, _ = cleanupTx.Exec(cleanupCtx, "SELECT set_config('app.current_role', 'super_admin', true)")
+		_, _ = cleanupTx.Exec(cleanupCtx, "DELETE FROM guliangiam.webauthn_credentials WHERE id = $1", credentialRowID)
+		_, _ = cleanupTx.Exec(cleanupCtx, "DELETE FROM guliangiam.users WHERE id = ANY($1::uuid[])", []uuid.UUID{userID, otherUserID})
+		_, _ = cleanupTx.Exec(cleanupCtx, "DELETE FROM guliangiam.organizations WHERE id = $1", orgID)
+		_ = cleanupTx.Commit(cleanupCtx)
+	})
+
+	uow := postgresuow.New(fixture)
+	txCtx := tenantctx.WithTenantScope(context.Background(), orgID.String(), "", tenantctx.TenantFilterStrict)
+	require.NoError(t, uow.WithinTransaction(txCtx, func(ctx context.Context, tx appuow.UnitOfWork) error {
+		repo := tx.WebAuthnCredentials()
+		require.NoError(t, repo.UpdateSignCountForActiveOwner(ctx, credentialRowID.String(), userID.String(), 6))
+		err := repo.UpdateSignCountForActiveOwner(ctx, credentialRowID.String(), otherUserID.String(), 7)
+		require.Equal(t, apperrors.CodeUnauthorized, apperrors.FromError(err).Code)
+		err = repo.UpdateSignCountForActiveOwner(ctx, credentialRowID.String(), userID.String(), 4)
+		require.Equal(t, apperrors.CodeUnauthorized, apperrors.FromError(err).Code)
+		return nil
+	}))
+	var signCount int64
+	require.NoError(t, fixture.QueryRow(ctx, "SELECT sign_count FROM guliangiam.webauthn_credentials WHERE id = $1", credentialRowID).Scan(&signCount))
+	require.EqualValues(t, 6, signCount)
+
+	_, err = fixture.Exec(ctx, "UPDATE guliangiam.webauthn_credentials SET sign_count = 0 WHERE id = $1", credentialRowID)
+	require.NoError(t, err)
+	require.NoError(t, uow.WithinTransaction(txCtx, func(ctx context.Context, tx appuow.UnitOfWork) error {
+		return tx.WebAuthnCredentials().UpdateSignCountForActiveOwner(ctx, credentialRowID.String(), userID.String(), 0)
+	}))
+	_, err = fixture.Exec(ctx, "UPDATE guliangiam.webauthn_credentials SET status = 'revoked' WHERE id = $1", credentialRowID)
+	require.NoError(t, err)
+	require.NoError(t, uow.WithinTransaction(txCtx, func(ctx context.Context, tx appuow.UnitOfWork) error {
+		err := tx.WebAuthnCredentials().UpdateSignCountForActiveOwner(ctx, credentialRowID.String(), userID.String(), 1)
+		require.Equal(t, apperrors.CodeUnauthorized, apperrors.FromError(err).Code)
+		return nil
+	}))
+	require.NoError(t, fixture.QueryRow(ctx, "SELECT sign_count FROM guliangiam.webauthn_credentials WHERE id = $1", credentialRowID).Scan(&signCount))
+	require.Zero(t, signCount)
+	require.Equal(t, "revoked", webauthnCredentialStatusForTest(t, ctx, fixture, credentialRowID))
+}

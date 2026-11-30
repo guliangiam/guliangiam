@@ -143,6 +143,10 @@ const (
 	queryGetApplicationByID = applicationAggregateSelect + `
 WHERE apps.id = ? AND apps.deleted_at IS NULL`
 
+	queryGetApplicationOrganizationID = `
+SELECT apps.organization_id FROM applications apps
+WHERE apps.id = ? AND apps.deleted_at IS NULL`
+
 	// queryGetApplicationByIDForOrganization 是管理面 by-ID 路由的读取口（MySQL 无
 	// RLS，租户谓词是唯一的隔离层）；跨租户 id 与不存在都返回 0 行。
 	queryGetApplicationByIDForOrganization = applicationAggregateSelect + `

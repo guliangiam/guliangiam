@@ -130,7 +130,8 @@ type loginTestUnitOfWork struct {
 	outboxRepo domainoutbox.Repository
 	// captchaRepo is only wired by the login captcha-gate tests (nil keeps the
 	// "no provider configured → fail-open" behaviour for every other flow).
-	captchaRepo captchaproviderdomain.Repository
+	captchaRepo      captchaproviderdomain.Repository
+	subscriptionRepo subscriptiondomain.Repository
 }
 
 func (u *loginTestUnitOfWork) Outbox() domainoutbox.Repository {
@@ -162,7 +163,7 @@ func (u loginTestUnitOfWork) PlatformAdminScopes() platformadmins.PlatformAdminS
 func (u loginTestUnitOfWork) CrossTenantOps() crosstenantops.TicketRepository { return nil }
 func (u loginTestUnitOfWork) Pricings() pricingdomain.Repository              { return nil }
 func (u loginTestUnitOfWork) Products() productdomain.Repository              { return nil }
-func (u loginTestUnitOfWork) Subscriptions() subscriptiondomain.Repository    { return nil }
+func (u loginTestUnitOfWork) Subscriptions() subscriptiondomain.Repository    { return u.subscriptionRepo }
 func (u loginTestUnitOfWork) Tickets() ticketdomain.Repository                { return nil }
 func (u loginTestUnitOfWork) Resources() resourcedomain.Repository            { return nil }
 func (u loginTestUnitOfWork) Consents() consentdomain.Repository              { return nil }
@@ -200,8 +201,16 @@ func (u loginTestUnitOfWork) RadiusConfigs() radiusconfigdomain.Repository     {
 func (u loginTestUnitOfWork) Keys() keysdomain.Repository                      { return nil }
 func (u loginTestUnitOfWork) Transactions() transactiondomain.Repository       { return nil }
 func (u loginTestUnitOfWork) WebhookEvents() webhookeventdomain.Repository     { return nil }
-func (u loginTestUnitOfWork) QRCodeSessions() qrcodesessions.Repository        { return u.qrRepo }
-func (u loginTestUnitOfWork) DeviceAuthCodes() deviceauthcodes.Repository      { return nil }
+func (u loginTestUnitOfWork) QRCodeSessions() qrcodesessions.Repository {
+	if u.qrRepo == nil {
+		return nil
+	}
+	if _, ok := u.qrRepo.(qrCodeTenantResolver); ok {
+		return u.qrRepo
+	}
+	return qrTenantResolverRepository{Repository: u.qrRepo, organizationID: testOrgID}
+}
+func (u loginTestUnitOfWork) DeviceAuthCodes() deviceauthcodes.Repository { return nil }
 
 // fakeWeb3IdentitiesRepo — 最小 fake，所有方法返回 ErrNotFound。
 // V8 Layer 2 地址关联是可选功能（没有 web3_identity_mapping 也能登录），
@@ -557,6 +566,14 @@ func (r *loginTestAppRepository) GetByID(ctx context.Context, id string) (*appli
 	}
 	return app, nil
 }
+func (r *loginTestAppRepository) GetOrganizationIDByIDPublic(_ context.Context, id string) (string, error) {
+	app, ok := r.apps[id]
+	if !ok {
+		return "", apperrors.NewNotFound("application not found")
+	}
+	return app.OrganizationID, nil
+}
+
 func (r *loginTestAppRepository) GetByIDForOrganization(ctx context.Context, id, organizationID string) (*applications.Application, error) {
 	app, ok := r.apps[id]
 	if !ok || app.OrganizationID != organizationID {

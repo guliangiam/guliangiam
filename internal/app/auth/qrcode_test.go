@@ -2,6 +2,7 @@ package auth
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"time"
 
@@ -12,6 +13,7 @@ import (
 	applications "github.com/guliangiam/guliangiam/internal/domain/applications"
 	orgdomain "github.com/guliangiam/guliangiam/internal/domain/organizations"
 	qrcodedomain "github.com/guliangiam/guliangiam/internal/domain/qrcodesessions"
+	qrcodesessions "github.com/guliangiam/guliangiam/internal/domain/qrcodesessions"
 	qrmock "github.com/guliangiam/guliangiam/internal/domain/qrcodesessions/mock"
 	sessiondomain "github.com/guliangiam/guliangiam/internal/domain/sessions"
 	userdomain "github.com/guliangiam/guliangiam/internal/domain/users"
@@ -21,6 +23,19 @@ import (
 // QR Code 登录的服务层用例：身份绑定（OPEN-API-15）、自动注册、以及 exchange 的
 // 会话签发（OPEN-API-16）。字段名与状态取值对齐 internal/app/auth/qrcode.go。
 const testQRCode = "qr-payload-001"
+
+type qrTenantResolverRepository struct {
+	qrcodesessions.Repository
+	organizationID string
+}
+
+func (r qrTenantResolverRepository) GetOrganizationIDByCodePublic(context.Context, string) (string, error) {
+	return r.organizationID, nil
+}
+
+func (r qrTenantResolverRepository) GetOrganizationIDByCodeIDPublic(context.Context, string) (string, error) {
+	return r.organizationID, nil
+}
 
 // newQRLoginSession builds a pending QR session owned by the test org/app.
 func newQRLoginSession(overrides ...func(*qrcodedomain.Session)) *qrcodedomain.Session {
@@ -81,6 +96,7 @@ func TestScanQRCode_AuthenticatedScannerBindsSessionSubject(t *testing.T) {
 	svc := newTestService(&loginTestUnitOfWork{
 		orgRepo:  newQRTestOrgRepository(newTestOrg()),
 		userRepo: newQRTestUserRepository(user),
+		appRepo:  &loginTestAppRepository{apps: map[string]*applications.Application{testAppID: newTestApp()}},
 		qrRepo:   qrRepo,
 		sessRepo: &loginTestSessionRepository{},
 	})
@@ -106,6 +122,7 @@ func TestScanQRCode_AnonymousCannotBindExistingAccount(t *testing.T) {
 	svc := newTestService(&loginTestUnitOfWork{
 		orgRepo:  newQRTestOrgRepository(newTestOrg()),
 		userRepo: newQRTestUserRepository(user),
+		appRepo:  &loginTestAppRepository{apps: map[string]*applications.Application{testAppID: newTestApp()}},
 		qrRepo:   qrRepo,
 		sessRepo: &loginTestSessionRepository{},
 	})
@@ -139,6 +156,7 @@ func TestScanQRCode_AnonymousAutoRegistersScannerAndIssuesSession(t *testing.T) 
 	svc := newTestService(&loginTestUnitOfWork{
 		orgRepo:  newQRTestOrgRepository(org),
 		userRepo: users,
+		appRepo:  &loginTestAppRepository{apps: map[string]*applications.Application{testAppID: newTestApp()}},
 		qrRepo:   qrRepo,
 		sessRepo: sessRepo,
 	})
@@ -184,6 +202,7 @@ func TestScanQRCode_SameDeviceReusesTheGuestAccount(t *testing.T) {
 	svc := newTestService(&loginTestUnitOfWork{
 		orgRepo:  newQRTestOrgRepository(org),
 		userRepo: users,
+		appRepo:  &loginTestAppRepository{apps: map[string]*applications.Application{testAppID: newTestApp()}},
 		qrRepo:   qrRepo,
 		sessRepo: sessRepo,
 	})
@@ -230,6 +249,7 @@ func TestScanQRCode_AnonymousRegistrationRespectsOrganizationSwitch(t *testing.T
 	svc := newTestService(&loginTestUnitOfWork{
 		orgRepo:  newQRTestOrgRepository(org),
 		userRepo: newQRTestUserRepository(),
+		appRepo:  &loginTestAppRepository{apps: map[string]*applications.Application{testAppID: newTestApp()}},
 		qrRepo:   qrRepo,
 		sessRepo: &loginTestSessionRepository{},
 	})
@@ -277,6 +297,25 @@ func TestConfirmQRCode_OnlyScanningSubjectCanConfirm(t *testing.T) {
 	require.NoError(t, err)
 }
 
+func TestConfirmQRCodeRejectionPropagatesCleanupFailure(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	scanned := newQRLoginSession(func(session *qrcodedomain.Session) {
+		session.Status = "scanned"
+		session.UserID = testUserID
+		session.Username = testUsername
+	})
+	cleanupErr := errors.New("delete unavailable")
+	qrRepo := qrmock.NewMockRepository(ctrl)
+	qrRepo.EXPECT().GetByCode(gomock.Any(), testQRCode).Return(scanned, nil)
+	qrRepo.EXPECT().DeleteByCodeID(gomock.Any(), scanned.CodeID).Return(cleanupErr)
+	svc := newTestService(&loginTestUnitOfWork{qrRepo: qrRepo})
+
+	err := svc.ConfirmQRCode(context.Background(), ConfirmQRCodeCommand{
+		Code: testQRCode, ScannerUsername: testUsername, ScannerOrganizationID: testOrgID, Approved: false,
+	})
+	require.ErrorIs(t, err, cleanupErr)
+}
+
 func TestExchangeQRCode_IssuesInitiatorSession(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	org := newTestOrg()
@@ -289,6 +328,7 @@ func TestExchangeQRCode_IssuesInitiatorSession(t *testing.T) {
 	})
 	qrRepo := qrmock.NewMockRepository(ctrl)
 	qrRepo.EXPECT().GetByCodeID(gomock.Any(), confirmed.CodeID).Return(confirmed, nil)
+	qrRepo.EXPECT().UpdateStatus(gomock.Any(), gomock.Any()).Return(nil)
 	qrRepo.EXPECT().DeleteByCodeID(gomock.Any(), confirmed.CodeID).Return(nil)
 	// exchange 不再签发一次性 access token：会话创建后走 handleLoggedIn（与
 	// /faceid/complete 同一条路径），控制台路径的产物是 LoginResult。
@@ -339,7 +379,7 @@ func TestExchangeQRCode_AppliesOrganizationSessionPolicy(t *testing.T) {
 	})
 	qrRepo := qrmock.NewMockRepository(ctrl)
 	qrRepo.EXPECT().GetByCodeID(gomock.Any(), confirmed.CodeID).Return(confirmed, nil)
-	qrRepo.EXPECT().DeleteByCodeID(gomock.Any(), confirmed.CodeID).Return(nil)
+	qrRepo.EXPECT().UpdateStatus(gomock.Any(), gomock.Any()).Return(nil)
 
 	existing := newPolicySession("019ses-existing", user.ID, "203.0.113.9", time.Now().Add(-time.Hour))
 	sessRepo := &loginTestSessionRepository{

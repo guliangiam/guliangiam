@@ -22,9 +22,10 @@ func NewRepository(db mysqlshared.DBTX) Repository {
 // GetByCodeID 按 code_id 查 Session。
 func (r Repository) GetByCodeID(ctx context.Context, codeID string) (*domain.Session, error) {
 	var s domain.Session
+	var userID sql.NullString
 	err := r.db.QueryRowContext(ctx, queryGetByCodeID, codeID).Scan(
 		&s.ID, &s.CodeID, &s.Code, &s.OrganizationID, &s.ApplicationID,
-		&s.ExpiresAt, &s.Status, &s.UserID, &s.Username,
+		&s.ExpiresAt, &s.Status, &userID, &s.Username,
 		&s.IPAddress, &s.UserAgent, &s.CreatedAt, &s.UpdatedAt, &s.Revision,
 	)
 	if err != nil {
@@ -33,15 +34,17 @@ func (r Repository) GetByCodeID(ctx context.Context, codeID string) (*domain.Ses
 		}
 		return nil, err
 	}
+	s.UserID = userID.String
 	return &s, nil
 }
 
 // GetByCode 按二维码载荷 code 查 Session（扫码/确认端点使用）。
 func (r Repository) GetByCode(ctx context.Context, code string) (*domain.Session, error) {
 	var s domain.Session
+	var userID sql.NullString
 	err := r.db.QueryRowContext(ctx, queryGetByCode, code).Scan(
 		&s.ID, &s.CodeID, &s.Code, &s.OrganizationID, &s.ApplicationID,
-		&s.ExpiresAt, &s.Status, &s.UserID, &s.Username,
+		&s.ExpiresAt, &s.Status, &userID, &s.Username,
 		&s.IPAddress, &s.UserAgent, &s.CreatedAt, &s.UpdatedAt, &s.Revision,
 	)
 	if err != nil {
@@ -50,15 +53,39 @@ func (r Repository) GetByCode(ctx context.Context, code string) (*domain.Session
 		}
 		return nil, err
 	}
+	s.UserID = userID.String
 	return &s, nil
+}
+
+func (r Repository) GetOrganizationIDByCodePublic(ctx context.Context, code string) (string, error) {
+	return r.getOrganizationID(ctx, queryGetOrganizationIDByCode, code)
+}
+
+func (r Repository) GetOrganizationIDByCodeIDPublic(ctx context.Context, codeID string) (string, error) {
+	return r.getOrganizationID(ctx, queryGetOrganizationIDByCodeID, codeID)
+}
+
+func (r Repository) getOrganizationID(ctx context.Context, query string, handle string) (string, error) {
+	var organizationID string
+	if err := r.db.QueryRowContext(ctx, query, handle).Scan(&organizationID); err != nil {
+		if err == sql.ErrNoRows {
+			return "", apperrors.NewNotFound("qr code session not found")
+		}
+		return "", err
+	}
+	return organizationID, nil
 }
 
 // Create 插入 Session。
 func (r Repository) Create(ctx context.Context, session *domain.Session) error {
+	var userID any
+	if session.UserID != "" {
+		userID = session.UserID
+	}
 	_, err := r.db.ExecContext(ctx, queryCreate,
 		session.ID, session.CodeID, session.Code, session.OrganizationID,
 		session.ApplicationID, session.ExpiresAt, session.Status,
-		session.UserID, session.Username, session.IPAddress, session.UserAgent,
+		userID, session.Username, session.IPAddress, session.UserAgent,
 		session.CreatedAt, session.UpdatedAt, session.Revision,
 	)
 	return err
