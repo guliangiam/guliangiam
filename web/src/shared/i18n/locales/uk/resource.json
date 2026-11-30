@@ -876,7 +876,7 @@
     "passwordRejectUsername": "Заборонити ім'я користувача в паролі",
     "passwordMaxLength": "Максимальна довжина пароля",
     "passwordHistoryCount": "Кількість перевірюваних попередніх паролів",
-    "passwordHistoryCountHint": "Забороняє повторне використання останніх N паролів; 0 вимикає перевірку.",
+    "passwordHistoryCountHint": "Забороняє повторне використання останніх N паролів; платформна база вимагає щонайменше 5 записів.",
     "passwordMinLengthRange": "Мінімальна довжина пароля має бути від {{min}} до {{max}}",
     "passwordMaxLengthRange": "Максимальна довжина пароля має бути від {{min}} до {{max}}",
     "passwordHistoryCountRange": "Кількість перевірюваних паролів має бути від {{min}} до {{max}}",

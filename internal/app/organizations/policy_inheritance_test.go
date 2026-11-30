@@ -73,7 +73,7 @@ func TestUpdateSecurityPolicy_AncestorLockForbidden(t *testing.T) {
 
 	err := service.UpdateOrganizationSecurityPolicy(context.Background(), UpdateOrganizationSecurityPolicyCommand{
 		OrganizationID: "child",
-		PasswordPolicy: map[string]any{"minLength": 8},
+		PasswordPolicy: map[string]any{"minLength": 16},
 	})
 	require.Error(t, err)
 	var appErr *apperrors.Error

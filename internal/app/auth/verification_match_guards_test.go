@@ -186,7 +186,7 @@ func resetWithRotation(t *testing.T, service *Service) {
 		OrganizationSlug:  testOrgSlug,
 		Username:          testUsername,
 		VerificationCode:  "123456",
-		NewPassword:       "Reset!A2026",
+		NewPassword:       "Reset!A2026Lp4$Q",
 		PreviousSessionID: "sess-old-1",
 	}); err != nil {
 		t.Fatalf("reset password: %v", err)

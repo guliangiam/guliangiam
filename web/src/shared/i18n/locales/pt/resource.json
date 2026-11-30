@@ -876,7 +876,7 @@
     "passwordRejectUsername": "Rejeitar o nome de usuário na senha",
     "passwordMaxLength": "Comprimento máximo da senha",
     "passwordHistoryCount": "Quantidade de senhas anteriores verificadas",
-    "passwordHistoryCountHint": "Proíbe reutilizar as últimas N senhas; 0 desativa a verificação.",
+    "passwordHistoryCountHint": "Proíbe reutilizar as últimas N senhas; a linha de base da plataforma exige pelo menos 5 entradas.",
     "passwordMinLengthRange": "O comprimento mínimo deve estar entre {{min}} e {{max}}",
     "passwordMaxLengthRange": "O comprimento máximo deve estar entre {{min}} e {{max}}",
     "passwordHistoryCountRange": "A quantidade de senhas anteriores deve estar entre {{min}} e {{max}}",

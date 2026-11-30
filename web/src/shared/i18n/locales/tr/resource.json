@@ -876,7 +876,7 @@
     "passwordRejectUsername": "Parolada kullanıcı adını reddet",
     "passwordMaxLength": "Parola azami uzunluğu",
     "passwordHistoryCount": "Geçmiş parola kontrol sayısı",
-    "passwordHistoryCountHint": "Son N parolanın tekrarını engeller; 0 kontrolü kapatır.",
+    "passwordHistoryCountHint": "Son N parolanın tekrarını engeller; platform temeli en az 5 kayıt gerektirir.",
     "passwordMinLengthRange": "Parola asgari uzunluğu {{min}} ile {{max}} arasında olmalı",
     "passwordMaxLengthRange": "Parola azami uzunluğu {{min}} ile {{max}} arasında olmalı",
     "passwordHistoryCountRange": "Geçmiş parola kontrol sayısı {{min}} ile {{max}} arasında olmalı",

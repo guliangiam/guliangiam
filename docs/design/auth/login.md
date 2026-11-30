@@ -177,9 +177,9 @@ CSRF Cookie：安全模式下 `__Host-csrf`，HTTP 开发模式下 `csrf_token`�
 ### 密码策略与口令历史（PasswordHistoryCount）
 
 - 字段：`organization_security_policies.password_policy` 的 JSONB 键 `passwordHistoryCount`（结构声明见 `contracts/schema/10_tenant.yaml`）；接口字段为 `passwordPolicy.passwordHistoryCount`（`PUT /api/v1/organizations/{id}/security-policy`，`UpdateOrganizationSecurityPolicy`）。
-- 默认值：组织策略未配置 `passwordHistoryCount` 时为 `5`，未配置 `passwordMaxAgeDays` 时为 `90`，分别与非功能需求的安全基线一致（`internal/domain/organizations/password_policy.go`）。显式配置 `0` 仍分别表示关闭历史校验或关闭密码过期；`built-in` 种子显式设置历史回溯 `5`、过期 `0`（`db/seeds/V1__guliangiam_seed_init.sql`），该覆盖不改变其他组织的默认值。`DefaultPasswordHistoryCount` 在调用方传入 `<= 0` 时作为历史检查上限兜底。
-- 配置入口：组织详情 → 密码策略 → “扩展 JSON”（`passwordPolicyExtraJson`，`web/src/pages/organizations/tabs/PasswordPolicyTab.tsx`），写入 `{"passwordHistoryCount": N}`；平台设置页的安全策略表单未单独暴露该字段。
-- 语义：`0` = 不校验历史（“旧口令可复用”属该配置的定义行为，不是校验缺陷）。
+- 默认值与下限：未配置时历史为 `5`、过期为 `90` 天；组织只能加严，历史取值 `5–24` 的整数、过期取值 `1–90` 的整数。`0`、负数、小数、缺省或非数字不能关闭平台基线，历史弱配置由 `EffectivePasswordPolicy` 归一化。`built-in` 种子的历史弱值（最小长度 `8`、过期 `0`）仅作为兼容数据保留，运行期同样按平台基线生效；不得将其解释为豁免。
+- 配置入口：组织详情 → 登录与密码 → 密码规则 → “历史检查次数”标准输入框（`OrganizationPasswordFields.tsx`）；扩展 JSON 仅承载 `passwordHistoryCount` 等 10 个标准键之外的策略。平台设置页的安全策略表单未单独暴露该字段。
+- 语义：历史至少检查 `5` 条；突破基线的配置在写入口返回 422，历史数据在运行期归一化，不提供“关闭历史校验”选项。
 - 可用性降级（fail-open）：历史表读取失败（迁移缺失、查询错误、数据库抖动）时**降级为不校验历史、照常放行改密**，同时 `password_history_fail_open_total` 计数器 +1 并输出 `event=password_history_fail_open` 结构化日志。口令历史是策略加分项、不是安全边界：enforce 下“改不了密码”等于把用户彻底锁死，最坏降级只是允许复用一次旧口令。
 - 重置流写入口令，不写旧口令：管理员重置与找回口令拿不到旧明文，历史中记录的是**新口令**。因此“管理员重置后用户又把口令改回旧值”无法被历史拦截——这是已知取舍，端点描述不得声称可以拦截。
 

@@ -876,7 +876,7 @@
     "passwordRejectUsername": "禁止包含用户名",
     "passwordMaxLength": "密码最大长度",
     "passwordHistoryCount": "历史密码检查数量",
-    "passwordHistoryCountHint": "不允许与最近 N 次使用的密码重复；0 表示不启用。",
+    "passwordHistoryCountHint": "不允许与最近 N 次使用的密码重复；平台基线要求至少保留 5 条。",
     "passwordMinLengthRange": "密码最小长度需在 {{min}} 到 {{max}} 之间",
     "passwordMaxLengthRange": "密码最大长度需在 {{min}} 到 {{max}} 之间",
     "passwordHistoryCountRange": "历史密码检查数量需在 {{min}} 到 {{max}} 之间",

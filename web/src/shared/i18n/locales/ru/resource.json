@@ -876,7 +876,7 @@
     "passwordRejectUsername": "Запретить имя пользователя в пароле",
     "passwordMaxLength": "Максимальная длина пароля",
     "passwordHistoryCount": "Количество проверяемых предыдущих паролей",
-    "passwordHistoryCountHint": "Запрещает повторять последние N паролей; 0 отключает проверку.",
+    "passwordHistoryCountHint": "Запрещает повторять последние N паролей; базовая политика платформы требует не менее 5 записей.",
     "passwordMinLengthRange": "Минимальная длина пароля должна быть от {{min}} до {{max}}",
     "passwordMaxLengthRange": "Максимальная длина пароля должна быть от {{min}} до {{max}}",
     "passwordHistoryCountRange": "Количество проверяемых паролей должно быть от {{min}} до {{max}}",

@@ -876,7 +876,7 @@
     "passwordRejectUsername": "Benutzernamen im Passwort ablehnen",
     "passwordMaxLength": "Maximale Passwortlänge",
     "passwordHistoryCount": "Prüfung früherer Passwörter (Anzahl)",
-    "passwordHistoryCountHint": "Wiederverwendung der letzten N Passwörter verbieten; 0 deaktiviert die Prüfung.",
+    "passwordHistoryCountHint": "Wiederverwendung der letzten N Passwörter verbieten; die Plattformbasis verlangt mindestens 5 Einträge.",
     "passwordMinLengthRange": "Minimale Passwortlänge muss zwischen {{min}} und {{max}} liegen",
     "passwordMaxLengthRange": "Maximale Passwortlänge muss zwischen {{min}} und {{max}} liegen",
     "passwordHistoryCountRange": "Die Anzahl geprüfter früherer Passwörter muss zwischen {{min}} und {{max}} liegen",

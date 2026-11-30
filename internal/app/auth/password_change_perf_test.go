@@ -90,7 +90,7 @@ func TestChangePassword_CPUBoundChecksRunOutsideTransaction(t *testing.T) {
 		OrganizationSlug: testOrgSlug,
 		Username:         testUsername,
 		OldPassword:      testPassword,
-		NewPassword:      "Hist0ry!B2026",
+		NewPassword:      "Hist0ry!B2026Lp4$",
 	})
 	require.NoError(t, err)
 
@@ -112,7 +112,7 @@ func TestChangePassword_ConcurrentChangeRejected(t *testing.T) {
 		OrganizationSlug: testOrgSlug,
 		Username:         testUsername,
 		OldPassword:      testPassword,
-		NewPassword:      "Hist0ry!B2026",
+		NewPassword:      "Hist0ry!B2026Lp4$",
 	})
 	require.Error(t, err)
 

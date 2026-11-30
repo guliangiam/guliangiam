@@ -56,33 +56,56 @@ func TestResolvePasswordPolicy_CustomValues(t *testing.T) {
 	org := &orgdomain.Organization{
 		Security: orgdomain.OrganizationSecurityPolicy{
 			PasswordPolicy: map[string]interface{}{
-				"minLength":            8,
-				"maxLength":            256,
-				"requireUppercase":     false,
-				"requireDigit":         false,
-				"passwordHistoryCount": 5,
-				"passwordMaxAgeDays":   90,
+				"minLength":            16,
+				"maxLength":            128,
+				"requireUppercase":     true,
+				"requireDigit":         true,
+				"passwordHistoryCount": 10,
+				"passwordMaxAgeDays":   30,
 			},
 		},
 	}
 	policy := resolvePasswordPolicy(org)
-	if policy.MinLength != 8 {
-		t.Errorf("MinLength = %d, want 8", policy.MinLength)
+	if policy.MinLength != 16 {
+		t.Errorf("MinLength = %d, want 16", policy.MinLength)
 	}
-	if policy.MaxLength != 256 {
-		t.Errorf("MaxLength = %d, want 256", policy.MaxLength)
+	if policy.MaxLength != 128 {
+		t.Errorf("MaxLength = %d, want 128", policy.MaxLength)
 	}
-	if policy.RequireUppercase {
-		t.Error("RequireUppercase should be false")
+	if !policy.RequireUppercase {
+		t.Error("RequireUppercase should be true")
 	}
-	if policy.RequireDigit {
-		t.Error("RequireDigit should be false")
+	if !policy.RequireDigit {
+		t.Error("RequireDigit should be true")
 	}
-	if policy.PasswordHistoryCount != 5 {
-		t.Errorf("PasswordHistoryCount = %d, want 5", policy.PasswordHistoryCount)
+	if policy.PasswordHistoryCount != 10 {
+		t.Errorf("PasswordHistoryCount = %d, want 10", policy.PasswordHistoryCount)
 	}
-	if policy.PasswordMaxAgeDays != 90 {
-		t.Errorf("PasswordMaxAgeDays = %d, want 90", policy.PasswordMaxAgeDays)
+	if policy.PasswordMaxAgeDays != 30 {
+		t.Errorf("PasswordMaxAgeDays = %d, want 30", policy.PasswordMaxAgeDays)
+	}
+}
+
+func TestResolvePasswordPolicy_LegacyWeakPolicyCannotBypassValidation(t *testing.T) {
+	org := &orgdomain.Organization{
+		Security: orgdomain.OrganizationSecurityPolicy{
+			PasswordPolicy: map[string]interface{}{
+				"minLength":             6,
+				"requireUppercase":      false,
+				"requireLowercase":      false,
+				"requireDigit":          false,
+				"requireSpecial":        false,
+				"rejectCommonPasswords": false,
+				"rejectUsername":        false,
+			},
+		},
+	}
+	policy := resolvePasswordPolicy(org)
+	if err := validatePasswordAgainstPolicy("QwErTyPlKjHgFdSa", "testuser", policy); err == nil {
+		t.Fatal("legacy weak policy accepted a password without a digit or special character")
+	}
+	if err := validatePasswordAgainstPolicy("Ab3!QwErTy", "testuser", policy); err == nil {
+		t.Fatal("legacy weak policy accepted a password shorter than the platform minimum")
 	}
 }
 

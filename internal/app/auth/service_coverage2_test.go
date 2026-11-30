@@ -154,7 +154,7 @@ func TestValidatePasswordPolicy_Success(t *testing.T) {
 	uow := newServiceTestUow(org, user, app)
 	svc := newServiceTestService(uow)
 
-	err := svc.ValidatePasswordPolicy(context.Background(), testOrgID, testUsername, "Str0ng!Pass")
+	err := svc.ValidatePasswordPolicy(context.Background(), testOrgID, testUsername, "Str0ng!Passw0rdLp4$")
 	if err != nil {
 		t.Errorf("ValidatePasswordPolicy() error = %v, want nil", err)
 	}
@@ -180,7 +180,7 @@ func TestValidatePasswordPolicy_OrgNotFound(t *testing.T) {
 	uow := newServiceTestUow(org, user, app)
 	svc := newServiceTestService(uow)
 
-	err := svc.ValidatePasswordPolicy(context.Background(), "nonexistent-org-id", testUsername, "Str0ng!Pass")
+	err := svc.ValidatePasswordPolicy(context.Background(), "nonexistent-org-id", testUsername, "Str0ng!Passw0rdLp4$")
 	if err == nil {
 		t.Error("expected error for non-existent org")
 	}
@@ -517,7 +517,7 @@ func TestValidatePasswordPolicyWithHistory_Success(t *testing.T) {
 	uow := newServiceTestUow(org, user, app)
 	svc := newServiceTestService(uow)
 
-	err := svc.ValidatePasswordPolicyWithHistory(context.Background(), uow, testOrgID, testUserID, testUsername, "Str0ng!Pass")
+	err := svc.ValidatePasswordPolicyWithHistory(context.Background(), uow, testOrgID, testUserID, testUsername, "Str0ng!Passw0rdLp4$")
 	if err != nil {
 		t.Errorf("ValidatePasswordPolicyWithHistory() error = %v, want nil", err)
 	}
@@ -543,7 +543,7 @@ func TestValidatePasswordPolicyWithHistory_OrgNotFound(t *testing.T) {
 	uow := newServiceTestUow(org, user, app)
 	svc := newServiceTestService(uow)
 
-	err := svc.ValidatePasswordPolicyWithHistory(context.Background(), uow, "nonexistent-org", testUserID, testUsername, "Str0ng!Pass")
+	err := svc.ValidatePasswordPolicyWithHistory(context.Background(), uow, "nonexistent-org", testUserID, testUsername, "Str0ng!Passw0rdLp4$")
 	if err == nil {
 		t.Error("expected error for non-existent org")
 	}

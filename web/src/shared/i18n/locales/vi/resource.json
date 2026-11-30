@@ -876,7 +876,7 @@
     "passwordRejectUsername": "Cấm chứa tên người dùng trong mật khẩu",
     "passwordMaxLength": "Độ dài tối đa mật khẩu",
     "passwordHistoryCount": "Số mật khẩu cũ được kiểm tra",
-    "passwordHistoryCountHint": "Không cho phép dùng lại N mật khẩu gần nhất; 0 để tắt.",
+    "passwordHistoryCountHint": "Không cho phép dùng lại N mật khẩu gần nhất; tiêu chuẩn nền tảng yêu cầu lưu ít nhất 5 mục.",
     "passwordMinLengthRange": "Độ dài tối thiểu phải từ {{min}} đến {{max}}",
     "passwordMaxLengthRange": "Độ dài tối đa phải từ {{min}} đến {{max}}",
     "passwordHistoryCountRange": "Số mật khẩu cũ kiểm tra phải từ {{min}} đến {{max}}",

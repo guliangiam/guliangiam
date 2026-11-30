@@ -876,7 +876,7 @@
     "passwordRejectUsername": "Odrzucaj nazwę użytkownika w haśle",
     "passwordMaxLength": "Maksymalna długość hasła",
     "passwordHistoryCount": "Liczba sprawdzanych poprzednich haseł",
-    "passwordHistoryCountHint": "Zabrania ponownego użycia ostatnich N haseł; 0 wyłącza sprawdzanie.",
+    "passwordHistoryCountHint": "Zabrania ponownego użycia ostatnich N haseł; podstawa platformy wymaga co najmniej 5 wpisów.",
     "passwordMinLengthRange": "Minimalna długość hasła musi być od {{min}} do {{max}}",
     "passwordMaxLengthRange": "Maksymalna długość hasła musi być od {{min}} do {{max}}",
     "passwordHistoryCountRange": "Liczba sprawdzanych haseł musi być od {{min}} do {{max}}",

@@ -876,7 +876,7 @@
     "passwordRejectUsername": "禁止包含使用者名稱",
     "passwordMaxLength": "密碼最大長度",
     "passwordHistoryCount": "歷史密碼檢查數量",
-    "passwordHistoryCountHint": "不允許與最近 N 次使用的密碼重複；0 表示不啟用。",
+    "passwordHistoryCountHint": "不允許與最近 N 次使用的密碼重複；平台基線要求至少保留 5 條。",
     "passwordMinLengthRange": "密碼最小長度需在 {{min}} 到 {{max}} 之間",
     "passwordMaxLengthRange": "密碼最大長度需在 {{min}} 到 {{max}} 之間",
     "passwordHistoryCountRange": "歷史密碼檢查數量需在 {{min}} 到 {{max}} 之間",

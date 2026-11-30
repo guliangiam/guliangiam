@@ -33,7 +33,7 @@ func TestResetPasswordRejectsMissingCaptchaWhenOrganizationEnablesIt(t *testing.
 		OrganizationSlug: testOrgSlug,
 		Username:         testUsername,
 		VerificationCode: "123456",
-		NewPassword:      "Reset!A2026",
+		NewPassword:      "Reset!A2026Lp4$Q",
 	})
 	require.Error(t, err)
 	assert.Equal(t, apperrors.CodeInvalidArgument, apperrors.FromError(err).Code)
@@ -56,7 +56,7 @@ func TestResetPasswordAcceptsValidCaptchaWhenOrganizationEnablesIt(t *testing.T)
 		OrganizationSlug: testOrgSlug,
 		Username:         testUsername,
 		VerificationCode: "123456",
-		NewPassword:      "Reset!A2026",
+		NewPassword:      "Reset!A2026Lp4$Q",
 		CaptchaToken:     "123456",
 		CaptchaID:        "cap-1",
 		ClientIP:         "1.2.3.4",

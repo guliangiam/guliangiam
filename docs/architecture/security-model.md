@@ -176,9 +176,9 @@ E2E 必须判失败而不是 SKIP（`web/e2e/route-sweep.spec.ts`）。
 
 ### 2.11 密码策略加固
 
-- 组织级 `PasswordPolicy` 强制：MinLength/MaxLength/RequireUppercase/RequireLowercase/RequireDigit/RequireSpecial
+- 组织级 `PasswordPolicy` 只能加严平台基线：最小长度 14–128、最大长度 14–128 且不小于最小长度、大小写/数字/特殊字符四类全部必选、常见密码与用户名拒绝、历史至少 5 条、过期 1–90 天；写入口突破基线返回 422，历史弱配置由 `EffectivePasswordPolicy` 运行期归一化，不得回退为弱策略。
 - 密码历史检查：新密码与 `user_password_history` 表中最近 N 个哈希对比
-- 密码过期：登录检查 `passwordExpireDays`，过期时设置 `NeedUpdatePassword=true`
+- 密码过期：登录与请求门禁依据生效策略 `passwordMaxAgeDays` 检查 `PasswordUpdatedAt`，过期时要求改密；该字段不存在或历史弱值均不能关闭平台过期基线。
 
 ### 2.12 密码哈希
 

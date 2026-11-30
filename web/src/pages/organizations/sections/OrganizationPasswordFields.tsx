@@ -12,6 +12,7 @@ import { ConditionalField } from "@/shared/ui/ConditionalField";
 import { GlFormRow } from "@/shared/ui/GlForm";
 import { PasswordGeneratorInput } from "@/shared/ui/PasswordGenerator";
 import { StructuredJsonField } from "../StructuredJsonEditor";
+import { PASSWORD_POLICY_BASELINE } from "../organization-payload";
 import type { OrganizationSectionMode } from "./types";
 
 const passwordTypeOptions = [
@@ -49,6 +50,22 @@ const complexityRules = [
 type OrganizationPasswordFieldsProps = {
   mode: OrganizationSectionMode;
 };
+
+function validatePolicyInteger(
+  value: unknown,
+  min: number,
+  max: number,
+  message: string,
+): Promise<void> {
+  if (
+    value === null ||
+    value === undefined ||
+    (typeof value === "number" && Number.isInteger(value) && value >= min && value <= max)
+  ) {
+    return Promise.resolve();
+  }
+  return Promise.reject(new Error(message));
+}
 
 export function OrganizationPasswordFields({ mode }: OrganizationPasswordFieldsProps) {
   const { t: tc } = useTranslation("common");
@@ -108,9 +125,9 @@ export function OrganizationPasswordFields({ mode }: OrganizationPasswordFieldsP
           </Col>
           {complexityRules.map((rule) => (
             <Col xs={24} md={12} key={rule.name}>
-              <Form.Item name={rule.name} valuePropName="checked">
+              <Form.Item name={rule.name} valuePropName="checked" initialValue>
                 <GlFormRow label={tr(`organization.${rule.labelKey}`)}>
-                  <Checkbox />
+                  <Checkbox disabled />
                 </GlFormRow>
               </Form.Item>
             </Col>
@@ -121,27 +138,81 @@ export function OrganizationPasswordFields({ mode }: OrganizationPasswordFieldsP
               rules={[
                 {
                   required: true,
-                  message: tr("organization.passwordMinLengthRange", { min: 6, max: 128 }),
+                  message: tr("organization.passwordMinLengthRange", {
+                    min: PASSWORD_POLICY_BASELINE.minLength,
+                    max: PASSWORD_POLICY_BASELINE.maxLength,
+                  }),
+                },
+                {
+                  validator: (_, value) =>
+                    validatePolicyInteger(
+                      value,
+                      PASSWORD_POLICY_BASELINE.minLength,
+                      PASSWORD_POLICY_BASELINE.maxLength,
+                      tr("organization.passwordMinLengthRange", {
+                        min: PASSWORD_POLICY_BASELINE.minLength,
+                        max: PASSWORD_POLICY_BASELINE.maxLength,
+                      }),
+                    ),
                 },
               ]}
             >
               <GlFormRow label={tr("organization.passwordMinLength")} required>
-                <InputNumber min={6} max={128} style={{ width: "100%" }} />
+                <InputNumber
+                  min={PASSWORD_POLICY_BASELINE.minLength}
+                  max={PASSWORD_POLICY_BASELINE.maxLength}
+                  precision={0}
+                  step={1}
+                  style={{ width: "100%" }}
+                />
               </GlFormRow>
             </Form.Item>
           </Col>
           <Col xs={24} md={12}>
             <Form.Item
               name="passwordMaxLength"
+              dependencies={["passwordMinLength"]}
               rules={[
                 {
                   required: true,
-                  message: tr("organization.passwordMaxLengthRange", { min: 8, max: 1024 }),
+                  message: tr("organization.passwordMaxLengthRange", {
+                    min: PASSWORD_POLICY_BASELINE.minLength,
+                    max: PASSWORD_POLICY_BASELINE.maxLength,
+                  }),
                 },
+                ({ getFieldValue }) => ({
+                  validator(_, value) {
+                    const rangeMessage = tr("organization.passwordMaxLengthRange", {
+                      min: getFieldValue("passwordMinLength"),
+                      max: PASSWORD_POLICY_BASELINE.maxLength,
+                    });
+                    return validatePolicyInteger(
+                      value,
+                      PASSWORD_POLICY_BASELINE.minLength,
+                      PASSWORD_POLICY_BASELINE.maxLength,
+                      rangeMessage,
+                    ).then(() => {
+                      if (
+                        value === null ||
+                        value === undefined ||
+                        value >= getFieldValue("passwordMinLength")
+                      ) {
+                        return;
+                      }
+                      throw new Error(rangeMessage);
+                    });
+                  },
+                }),
               ]}
             >
               <GlFormRow label={tr("organization.passwordMaxLength")} required>
-                <InputNumber min={8} max={1024} style={{ width: "100%" }} />
+                <InputNumber
+                  min={PASSWORD_POLICY_BASELINE.minLength}
+                  max={PASSWORD_POLICY_BASELINE.maxLength}
+                  precision={0}
+                  step={1}
+                  style={{ width: "100%" }}
+                />
               </GlFormRow>
             </Form.Item>
           </Col>
@@ -151,7 +222,22 @@ export function OrganizationPasswordFields({ mode }: OrganizationPasswordFieldsP
               rules={[
                 {
                   required: true,
-                  message: tr("organization.passwordHistoryCountRange", { min: 0, max: 24 }),
+                  message: tr("organization.passwordHistoryCountRange", {
+                    min: PASSWORD_POLICY_BASELINE.historyCount,
+                    max: 24,
+                  }),
+                },
+                {
+                  validator: (_, value) =>
+                    validatePolicyInteger(
+                      value,
+                      PASSWORD_POLICY_BASELINE.historyCount,
+                      24,
+                      tr("organization.passwordHistoryCountRange", {
+                        min: PASSWORD_POLICY_BASELINE.historyCount,
+                        max: 24,
+                      }),
+                    ),
                 },
               ]}
             >
@@ -160,7 +246,13 @@ export function OrganizationPasswordFields({ mode }: OrganizationPasswordFieldsP
                 required
                 extra={tr("organization.passwordHistoryCountHint")}
               >
-                <InputNumber min={0} max={24} style={{ width: "100%" }} />
+                <InputNumber
+                  min={PASSWORD_POLICY_BASELINE.historyCount}
+                  max={24}
+                  precision={0}
+                  step={1}
+                  style={{ width: "100%" }}
+                />
               </GlFormRow>
             </Form.Item>
           </Col>
@@ -170,14 +262,31 @@ export function OrganizationPasswordFields({ mode }: OrganizationPasswordFieldsP
               rules={[
                 {
                   required: true,
-                  message: tr("organization.passwordExpireDaysRange", { min: 0, max: 365 }),
+                  message: tr("organization.passwordExpireDaysRange", {
+                    min: 1,
+                    max: PASSWORD_POLICY_BASELINE.maxAgeDays,
+                  }),
+                },
+                {
+                  validator: (_, value) =>
+                    validatePolicyInteger(
+                      value,
+                      1,
+                      PASSWORD_POLICY_BASELINE.maxAgeDays,
+                      tr("organization.passwordExpireDaysRange", {
+                        min: 1,
+                        max: PASSWORD_POLICY_BASELINE.maxAgeDays,
+                      }),
+                    ),
                 },
               ]}
             >
               <GlFormRow label={tr("organization.passwordExpireDays")} required>
                 <InputNumber
-                  min={0}
-                  max={365}
+                  min={1}
+                  max={PASSWORD_POLICY_BASELINE.maxAgeDays}
+                  precision={0}
+                  step={1}
                   style={{ width: "100%" }}
                   suffix={tr("organization.daysUnit")}
                 />

@@ -93,7 +93,7 @@ func TestUpdateOrganizationSecurityPolicy_Success(t *testing.T) {
 
 	err := svc.UpdateOrganizationSecurityPolicy(context.Background(), UpdateOrganizationSecurityPolicyCommand{
 		OrganizationID: "org-1",
-		PasswordPolicy: map[string]any{"minLength": 8},
+		PasswordPolicy: map[string]any{"minLength": 16},
 		MfaPolicy:      map[string]any{"enabled": true},
 	})
 	require.NoError(t, err)
@@ -227,7 +227,7 @@ func TestUpdateOrganizationSecurityPolicy_CallsSubtable(t *testing.T) {
 
 	err := svc.UpdateOrganizationSecurityPolicy(context.Background(), UpdateOrganizationSecurityPolicyCommand{
 		OrganizationID: "org-1",
-		PasswordPolicy: map[string]any{"minLength": 8},
+		PasswordPolicy: map[string]any{"minLength": 16},
 	})
 	require.NoError(t, err)
 }

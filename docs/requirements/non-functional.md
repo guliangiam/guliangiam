@@ -63,7 +63,7 @@
 | 项目 | 量化阈值 |
 |------|---------|
 | **传输层** | **TLS 1.3 全链路强制**（HTTP → HTTPS 301；HSTS `max-age=63072000; includeSubDomains; preload`）；TLS 1.2 仅允许作为 FAPI 2.0 兼容降级路径且必须 mTLS |
-| **密码哈希** | **Argon2id 双路径参数**：用户口令 m=64MiB, t=1, p=NumCPU（alexedwards DefaultParams，`internal/infra/cred/argon2id.go`）；Client Secret m=64MiB, t=3, p=2（`internal/platform/crypto/client_secret.go`）。密码最低长度 ≥ **14 位**，强制大小写 + 数字 + 特殊字符至少 3 类，密码历史回溯默认 5 条（新写入 argon2id + pepper，遗留 SHA-256 历史仅兼容校验），密码过期默认 90 天 |
+| **密码哈希** | **Argon2id 双路径参数**：用户口令 m=64MiB, t=1, p=NumCPU（alexedwards DefaultParams，`internal/infra/cred/argon2id.go`）；Client Secret m=64MiB, t=3, p=2（`internal/platform/crypto/client_secret.go`）。密码最低长度 ≥ **14 位**，强制大小写 + 数字 + 特殊字符四类，密码历史回溯默认 5 条（新写入 argon2id + pepper，遗留 SHA-256 历史仅兼容校验），密码过期默认 90 天 |
 | **密码泄露检查** | Have I Been Pwned k-匿名协议（P2 优先级），命中即强制重置 |
 | **密钥托管** | 生产根密钥由 KMS/Vault 管理（ADR-009/015），禁止写入代码、镜像、ConfigMap、日志或 CI 输出；密钥从 JWKS 移除（retired）到物理删除的宽限期 ≥ 60 天 |
 

@@ -207,7 +207,7 @@ func (u *historyUoW) Invitations() invitationsdomain.Repository     { return u.i
 
 func newHistoryStack(historyCount int) (*Service, *historyUoW) {
 	org := newTestOrg(func(o *orgdomain.Organization) {
-		o.Security.PasswordPolicy = map[string]any{"passwordHistoryCount": historyCount, "minLength": 8}
+		o.Security.PasswordPolicy = map[string]any{"passwordHistoryCount": historyCount, "minLength": 16}
 	})
 	uow := &historyUoW{
 		users:         &historyUserRepo{user: newTestUser()},
@@ -241,8 +241,8 @@ func mustChangePassword(t *testing.T, service *Service, oldPassword, newPassword
 
 func TestChangePasswordRejectsPasswordFromHistory(t *testing.T) {
 	const (
-		passwordB = "Hist0ry!B2026"
-		passwordC = "Hist0ry!C2026"
+		passwordB = "Hist0ry!B2026Lp4$"
+		passwordC = "Hist0ry!C2026Lp4$"
 	)
 	service, uow := newHistoryStack(5)
 
@@ -292,15 +292,21 @@ func TestChangePasswordRejectsPasswordFromHistory(t *testing.T) {
 	}
 }
 
-func TestChangePasswordAllowsReuseWhenHistoryDisabled(t *testing.T) {
+func TestChangePasswordCannotDisablePlatformHistoryBaseline(t *testing.T) {
 	service, _ := newHistoryStack(0)
 
-	mustChangePassword(t, service, testPassword, "Hist0ry!B2026")
-	mustChangePassword(t, service, "Hist0ry!B2026", testPassword)
+	mustChangePassword(t, service, testPassword, "Hist0ry!B2026Lp4$")
+	_, _, err := service.ChangePassword(context.Background(), ChangePasswordCommand{
+		OrganizationSlug: testOrgSlug,
+		Username:         testUsername,
+		OldPassword:      "Hist0ry!B2026Lp4$",
+		NewPassword:      testPassword,
+	})
+	assertAppErrorCode(t, err, apperrors.CodeUnprocessableEntity)
 }
 
 func TestPasswordHistoryLookupFailureFailsOpenAndCounts(t *testing.T) {
-	const newPassword = "Hist0ry!B2026"
+	const newPassword = "Hist0ry!B2026Lp4$"
 	service, uow := newHistoryStack(5)
 	uow.users.failRead = errors.New("history store unavailable")
 
@@ -351,7 +357,7 @@ func TestChangePasswordHistoryWriteFailureRollsBack(t *testing.T) {
 		OrganizationSlug: testOrgSlug,
 		Username:         testUsername,
 		OldPassword:      testPassword,
-		NewPassword:      "Hist0ry!B2026",
+		NewPassword:      "Hist0ry!B2026Lp4$",
 	})
 	if err == nil {
 		t.Fatal("history write failure must surface")
@@ -374,7 +380,7 @@ func TestChangePasswordHistoryWriteFailureRollsBack(t *testing.T) {
 }
 
 func TestSignupWritesPepperedHistory(t *testing.T) {
-	const password = "Signup!A2026"
+	const password = "Signup!A2026Lp4$"
 	service, uow := newHistoryStack(5)
 	uow.users.user = nil
 
@@ -397,7 +403,7 @@ func TestSignupWritesPepperedHistory(t *testing.T) {
 }
 
 func TestResetPasswordWritesPepperedHistory(t *testing.T) {
-	const password = "Reset!A2026"
+	const password = "Reset!A2026Lp4$Q"
 	service, uow := newHistoryStack(5)
 
 	if _, _, err := service.ResetPassword(context.Background(), ResetPasswordCommand{

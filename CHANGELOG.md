@@ -470,7 +470,11 @@
 
 | **V4.407** | **2026-11-30** | 乐观锁规范纠偏：版本前提失败统一为 412 `precondition_failed`，不存在为 404，409 保留给非版本冲突；workload CAS 返回当前 revision |
 
+| **V4.408** | **2026-11-30** | 组织密码策略平台基线收口：写入口锁定 14–128 位、四类字符、5–24 条历史与 1–90 天过期，历史弱配置运行期归一化，前端表单与提交同步 |
+
 ## [Unreleased] — 2026-11-03
+
+- 2026-11-30 **fix(security)：组织密码策略不得弱化平台基线**：后端拒绝低于 14 位、关闭复杂度、少于 5 条历史或超过 90 天过期的配置，运行期归一化历史弱值；前端锁定必选复杂度并在加载与提交时归一化。RED→GREEN、全量 Go/前端门禁通过；证据：`.trae/documents/2026-11-30-password-policy-baseline-fix.md`。
 
 - 2026-11-30 **fix(workload)：乐观锁错误码收口**：服务账号 revision 预检与 PostgreSQL CAS 零行更新统一返回 412 `precondition_failed`，服务预检响应携带当前 revision；409 保留给非版本冲突。RED→GREEN 与 workload app/infra/transport 测试通过。证据：`.trae/documents/2026-11-30-optimistic-lock-error-code-fix.md`。
 

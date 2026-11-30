@@ -819,7 +819,7 @@ const (
 
 	testOrgSlug     = "test-org"
 	testUsername    = "testuser"
-	testPassword    = "TestP@ss123" // not a common password
+	testPassword    = "Str0ng!Passw0rdLp4$" // not a common password
 	testAppName     = "test-app"
 	testAppClientID = "test-client-id"
 )
@@ -888,11 +888,11 @@ func newTestOrg(overrides ...func(*orgdomain.Organization)) *orgdomain.Organizat
 		ID:        testOrgID,
 		Slug:      testOrgSlug,
 		UpdatedAt: now,
-		// 测试固定 8 位口令以覆盖算法/历史路径；生产默认下限由
+		// 测试固定 16 位口令以覆盖算法/历史路径；生产默认下限由
 		// domain.DefaultPasswordMinLength（14）提供（DEF-11）。
 		Security: orgdomain.OrganizationSecurityPolicy{
 			OrganizationID: testOrgID,
-			PasswordPolicy: map[string]any{"minLength": 8},
+			PasswordPolicy: map[string]any{"minLength": 16},
 		},
 	}
 	for _, fn := range overrides {

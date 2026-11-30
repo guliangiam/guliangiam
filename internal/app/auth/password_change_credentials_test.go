@@ -33,7 +33,7 @@ func TestChangePassword_PreservesAccessCredentials(t *testing.T) {
 		OrganizationSlug: testOrgSlug,
 		Username:         testUsername,
 		OldPassword:      testPassword,
-		NewPassword:      "Xq7!mK2#vR9z",
+		NewPassword:      "Xq7!mK2#vR9zLp4$",
 	})
 	require.NoError(t, err)
 
@@ -83,7 +83,7 @@ func TestChangePassword_WritesAuditAndOutbox(t *testing.T) {
 		OrganizationSlug:  testOrgSlug,
 		Username:          testUsername,
 		OldPassword:       testPassword,
-		NewPassword:       "Xq7!mK2#vR9z",
+		NewPassword:       "Xq7!mK2#vR9zLp4$",
 		PreviousSessionID: previousSessionID,
 	})
 	require.NoError(t, err)
@@ -132,7 +132,7 @@ func TestChangePassword_NotifiesSecurityInbox(t *testing.T) {
 		OrganizationSlug: testOrgSlug,
 		Username:         testUsername,
 		OldPassword:      testPassword,
-		NewPassword:      "Xq7!mK2#vR9z",
+		NewPassword:      "Xq7!mK2#vR9zLp4$",
 	})
 	require.NoError(t, err)
 
@@ -160,7 +160,7 @@ func TestChangePassword_NotificationFailureDoesNotFailChange(t *testing.T) {
 		OrganizationSlug: testOrgSlug,
 		Username:         testUsername,
 		OldPassword:      testPassword,
-		NewPassword:      "Xq7!mK2#vR9z",
+		NewPassword:      "Xq7!mK2#vR9zLp4$",
 	})
 	require.NoError(t, err)
 	require.NotNil(t, result)

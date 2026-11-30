@@ -876,7 +876,7 @@
     "passwordRejectUsername": "사용자 이름 포함 비밀번호 금지",
     "passwordMaxLength": "비밀번호 최대 길이",
     "passwordHistoryCount": "이전 비밀번호 검사 수",
-    "passwordHistoryCountHint": "최근 N회 비밀번호 재사용을 금지합니다. 0이면 비활성화됩니다.",
+    "passwordHistoryCountHint": "최근 N회 비밀번호 재사용을 금지합니다. 플랫폼 기준은 최소 5개 기록을 요구합니다.",
     "passwordMinLengthRange": "비밀번호 최소 길이는 {{min}}~{{max}} 사이여야 합니다",
     "passwordMaxLengthRange": "비밀번호 최대 길이는 {{min}}~{{max}} 사이여야 합니다",
     "passwordHistoryCountRange": "이전 비밀번호 검사 수는 {{min}}~{{max}} 사이여야 합니다",

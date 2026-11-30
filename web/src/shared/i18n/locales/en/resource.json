@@ -876,7 +876,7 @@
     "passwordRejectUsername": "Reject passwords containing the username",
     "passwordMaxLength": "Maximum Password Length",
     "passwordHistoryCount": "Password History Check Count",
-    "passwordHistoryCountHint": "Disallow reusing the last N passwords; 0 disables the check.",
+    "passwordHistoryCountHint": "Disallow reusing the last N passwords; the platform baseline requires at least 5 entries.",
     "passwordMinLengthRange": "Minimum password length must be between {{min}} and {{max}}",
     "passwordMaxLengthRange": "Maximum password length must be between {{min}} and {{max}}",
     "passwordHistoryCountRange": "Password history check count must be between {{min}} and {{max}}",

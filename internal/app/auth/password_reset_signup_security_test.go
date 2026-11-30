@@ -85,7 +85,7 @@ func TestResetPasswordRunsUnderSystemTenantScope(t *testing.T) {
 		OrganizationSlug: testOrgSlug,
 		Username:         testUsername,
 		VerificationCode: "123456",
-		NewPassword:      "Reset!A2026",
+		NewPassword:      "Reset!A2026Lp4$Q",
 	}); err != nil {
 		t.Fatalf("reset password: %v", err)
 	}
@@ -105,7 +105,7 @@ func TestSignupRunsUnderSystemTenantScope(t *testing.T) {
 	if _, err := service.Signup(context.Background(), SignupCommand{
 		OrganizationSlug: testOrgSlug,
 		Username:         "newuser",
-		Password:         "Signup!A2026",
+		Password:         "Signup!A2026Lp4$",
 		Email:            "newuser@example.com",
 	}); err != nil {
 		t.Fatalf("signup: %v", err)
@@ -148,7 +148,7 @@ func TestResetPasswordPolicyErrorDoesNotRevealUserExistence(t *testing.T) {
 		OrganizationSlug: testOrgSlug,
 		Username:         "ghost",
 		VerificationCode: "123456",
-		NewPassword:      "Reset!A2026",
+		NewPassword:      "Reset!A2026Lp4$Q",
 	})
 	if err != nil {
 		t.Fatalf("strong password for nonexistent user must return the generic result, got %v", err)
@@ -172,7 +172,7 @@ func TestSignupInvitationAlreadyUsed(t *testing.T) {
 	_, err := service.Signup(context.Background(), SignupCommand{
 		OrganizationSlug: testOrgSlug,
 		Username:         "newuser",
-		Password:         "Signup!A2026",
+		Password:         "Signup!A2026Lp4$",
 		InvitationCode:   "invite-code",
 	})
 	assertAppErrorCode(t, err, apperrors.CodeInvitationUsed)
@@ -199,7 +199,7 @@ func TestSignupInvitationExpired(t *testing.T) {
 			_, err := service.Signup(context.Background(), SignupCommand{
 				OrganizationSlug: testOrgSlug,
 				Username:         "newuser",
-				Password:         "Signup!A2026",
+				Password:         "Signup!A2026Lp4$",
 				InvitationCode:   "invite-code",
 			})
 			assertAppErrorCode(t, err, apperrors.CodeInvitationExpired)
@@ -217,7 +217,7 @@ func TestSignupInvitationEmailMismatchRejected(t *testing.T) {
 	_, err := service.Signup(context.Background(), SignupCommand{
 		OrganizationSlug: testOrgSlug,
 		Username:         "newuser",
-		Password:         "Signup!A2026",
+		Password:         "Signup!A2026Lp4$",
 		Email:            "someone-else@example.com",
 		InvitationCode:   "invite-code",
 	})
@@ -235,7 +235,7 @@ func TestSignupInvitationEmailInherited(t *testing.T) {
 	if _, err := service.Signup(context.Background(), SignupCommand{
 		OrganizationSlug: testOrgSlug,
 		Username:         "newuser",
-		Password:         "Signup!A2026",
+		Password:         "Signup!A2026Lp4$",
 		InvitationCode:   "invite-code",
 	}); err != nil {
 		t.Fatalf("signup: %v", err)
@@ -267,7 +267,7 @@ func TestSignupInvitationConcurrentReuseRejected(t *testing.T) {
 	_, err := service.Signup(context.Background(), SignupCommand{
 		OrganizationSlug: testOrgSlug,
 		Username:         "newuser",
-		Password:         "Signup!A2026",
+		Password:         "Signup!A2026Lp4$",
 		InvitationCode:   "invite-code",
 	})
 	assertAppErrorCode(t, err, apperrors.CodeInvitationUsed)

@@ -876,7 +876,7 @@
     "passwordRejectUsername": "ユーザー名を含むパスワードを禁止",
     "passwordMaxLength": "パスワード最大長",
     "passwordHistoryCount": "履歴パスワードチェック数",
-    "passwordHistoryCountHint": "直近 N 回のパスワードの再利用を禁止します。0 で無効。",
+    "passwordHistoryCountHint": "直近 N 回のパスワードの再利用を禁止します。プラットフォーム基準では最低 5 件の保持が必要です。",
     "passwordMinLengthRange": "パスワード最小長は {{min}}〜{{max}} の範囲で入力してください",
     "passwordMaxLengthRange": "パスワード最大長は {{min}}〜{{max}} の範囲で入力してください",
     "passwordHistoryCountRange": "履歴パスワードチェック数は {{min}}〜{{max}} の範囲で入力してください",

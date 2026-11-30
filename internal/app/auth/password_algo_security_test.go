@@ -35,7 +35,7 @@ func TestChangePassword_WritesArgon2IDForLegacyHash(t *testing.T) {
 	uow.tokenRepo = &testTokenRepository{}
 	svc := newTestService(uow)
 
-	const newPassword = "Xq7!mK2#vR9z"
+	const newPassword = "Xq7!mK2#vR9zLp4$"
 	_, _, err := svc.ChangePassword(context.Background(), ChangePasswordCommand{
 		OrganizationSlug: testOrgSlug,
 		Username:         testUsername,
@@ -70,7 +70,7 @@ func TestChangePassword_ClearsNeedUpdatePassword(t *testing.T) {
 		OrganizationSlug: testOrgSlug,
 		Username:         testUsername,
 		OldPassword:      testPassword,
-		NewPassword:      "Xq7!mK2#vR9z",
+		NewPassword:      "Xq7!mK2#vR9zLp4$",
 	})
 	require.NoError(t, err)
 

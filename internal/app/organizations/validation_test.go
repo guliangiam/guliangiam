@@ -255,11 +255,73 @@ func TestValidateUpdateOrganizationSecurityPolicyCommand(t *testing.T) {
 	})
 	t.Run("valid_positive", func(t *testing.T) {
 		err := validateUpdateOrganizationSecurityPolicyCommand(UpdateOrganizationSecurityPolicyCommand{
-			PasswordPolicy: map[string]any{"minLength": 8},
+			PasswordPolicy: map[string]any{"minLength": 16},
 		})
 		if err != nil {
 			t.Fatal(err)
 		}
+	})
+	t.Run("valid_platform_baseline", func(t *testing.T) {
+		err := validateUpdateOrganizationSecurityPolicyCommand(UpdateOrganizationSecurityPolicyCommand{
+			PasswordPolicy: map[string]any{
+				"minLength":             14,
+				"maxLength":             14,
+				"passwordHistoryCount":  5,
+				"passwordMaxAgeDays":    90,
+				"requireUppercase":      true,
+				"requireLowercase":      true,
+				"requireDigit":          true,
+				"requireSpecial":        true,
+				"rejectCommonPasswords": true,
+				"rejectUsername":        true,
+			},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+	})
+	for _, tc := range []struct {
+		name  string
+		key   string
+		value any
+	}{
+		{"minimum_length_below_baseline", "minLength", 13},
+		{"minimum_length_above_maximum", "minLength", 129},
+		{"minimum_length_must_be_integer", "minLength", 14.5},
+		{"maximum_length_above_baseline", "maxLength", 129},
+		{"maximum_length_must_be_integer", "maxLength", 64.5},
+		{"history_disabled", "passwordHistoryCount", 0},
+		{"history_below_baseline", "passwordHistoryCount", 4},
+		{"history_above_maximum", "passwordHistoryCount", 25},
+		{"history_must_be_integer", "passwordHistoryCount", 5.5},
+		{"expiry_disabled", "passwordMaxAgeDays", 0},
+		{"expiry_above_baseline", "passwordMaxAgeDays", 91},
+		{"expiry_must_be_integer", "passwordMaxAgeDays", 30.5},
+		{"uppercase_disabled", "requireUppercase", false},
+		{"lowercase_disabled", "requireLowercase", false},
+		{"digit_disabled", "requireDigit", false},
+		{"special_disabled", "requireSpecial", false},
+		{"common_password_check_disabled", "rejectCommonPasswords", false},
+		{"username_check_disabled", "rejectUsername", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			err := validateUpdateOrganizationSecurityPolicyCommand(UpdateOrganizationSecurityPolicyCommand{
+				PasswordPolicy: map[string]any{tc.key: tc.value},
+			})
+			assertAppError(t, err, apperrors.CodeUnprocessableEntity)
+		})
+	}
+	t.Run("maximum_length_must_be_typed", func(t *testing.T) {
+		err := validateUpdateOrganizationSecurityPolicyCommand(UpdateOrganizationSecurityPolicyCommand{
+			PasswordPolicy: map[string]any{"maxLength": "bad"},
+		})
+		assertAppError(t, err, apperrors.CodeUnprocessableEntity)
+	})
+	t.Run("maximum_length_must_not_be_below_minimum", func(t *testing.T) {
+		err := validateUpdateOrganizationSecurityPolicyCommand(UpdateOrganizationSecurityPolicyCommand{
+			PasswordPolicy: map[string]any{"minLength": 16, "maxLength": 15},
+		})
+		assertAppError(t, err, apperrors.CodeUnprocessableEntity)
 	})
 	t.Run("invalid_not_number", func(t *testing.T) {
 		err := validateUpdateOrganizationSecurityPolicyCommand(UpdateOrganizationSecurityPolicyCommand{

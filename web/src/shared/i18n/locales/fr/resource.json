@@ -876,7 +876,7 @@
     "passwordRejectUsername": "Refuser le nom d'utilisateur dans le mot de passe",
     "passwordMaxLength": "Longueur maximale du mot de passe",
     "passwordHistoryCount": "Nombre d'anciens mots de passe vérifiés",
-    "passwordHistoryCountHint": "Interdire la réutilisation des N derniers mots de passe ; 0 désactive le contrôle.",
+    "passwordHistoryCountHint": "Interdire la réutilisation des N derniers mots de passe ; la base de la plateforme exige au moins 5 entrées.",
     "passwordMinLengthRange": "La longueur minimale doit être comprise entre {{min}} et {{max}}",
     "passwordMaxLengthRange": "La longueur maximale doit être comprise entre {{min}} et {{max}}",
     "passwordHistoryCountRange": "Le nombre d'anciens mots de passe vérifiés doit être compris entre {{min}} et {{max}}",
