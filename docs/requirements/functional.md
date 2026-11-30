@@ -370,7 +370,7 @@
 
 以下以 **自定义角色创建 + 权限绑定 + 用户角色分配 + 请求执行** 为例描述端到端步骤：
 
-1. **参与者**：租户管理员 → **操作**：调用 `POST /api/v1/roles`（name="财务编辑"、organization_id），随后调用 `PUT /api/v1/roles/{uuid}/permissions` 整体替换绑定为 `[users:read, orders:read_write, payments:read]`
+1. **参与者**：租户管理员 → **操作**：调用 `POST /api/v1/roles`（body: name="财务编辑"；组织由可信会话/scope 裁决，body organizationId 不构成归属依据），随后调用 `PUT /api/v1/roles/{uuid}/permissions` 整体替换绑定为 `[users:read, orders:read_write, payments:read]`
 2. **系统**：校验角色名租户内唯一 → 事务内写入 `roles` + `casbin_rules`（p 行）→ 热刷新该租户 Enforcer（调用 `RefreshPolicy`，无需重启）
    - **响应**：返回角色 UUID + 最新策略摘要
 3. **参与者**：租户管理员 → **操作**：调用 `PUT /api/v1/users/{uuid}/roles` 把某用户角色整体替换为 `["财务编辑"]`

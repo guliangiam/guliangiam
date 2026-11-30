@@ -1,6 +1,6 @@
 # GuliangIAM 开发规范手册
 
-**文档版本**：V4.403（版本沿革见仓库根目录 [`CHANGELOG.md`](../CHANGELOG.md)）
+**文档版本**：V4.406（版本沿革见仓库根目录 [`CHANGELOG.md`](../CHANGELOG.md)）
 **基线日期**：2026-09-17
 **适用团队**：全体开发 / 测试 / DBA / DevOps / 安全
 **文档状态**：正式发布
@@ -914,7 +914,7 @@ MySQL 为 **infra 镜像方言**（ADR-023 多方言边界）：可用于 DDL、
 | API 路径 | 资源名复数、路径小写+连字符、`/api/v1/` 前缀（见 4.1.1） | `/api/v1/captcha-providers` |
 | API 字段 | 管理面 / 认证面 camelCase；协议面按 RFC 标准 snake_case（见 4.5） | `organizationId` / `start_index` |
 | 事件名 | 领域事件 `{域}.{对象过去式}`，复合事件 `{域}.{对象}_{过去式动作}`（命名裁决 N13）全小写，事件域与事件名唯一登记于 `contracts/registries/events.yaml`（口径见 12.5） | `organization.created` |
-| 错误码 | 应用错误码与协议错误码唯一登记于附录 C（见 4.1.2 映射） | `not_found` |
+| 错误码 | 应用错误码与协议错误码唯一登记于 `contracts/registries/errors.yaml`；附录 C 为生成投影，不得作为独立事实源（见 4.1.2 映射） | `not_found` |
 
 #### 3.2.1 文件、目录、符号与生成物命名
 
@@ -3081,7 +3081,7 @@ IAM 的协议面（4.1.3；入口清单以 `contracts/registries/surfaces.yaml` 
 | `outcome` | 是 | `success` / `failure`/`denied` |
 | `org_id` | 是（全局事件除外） | 租户范围 |
 | `actor_id` | 否 | 操作主体；系统触发时为空 |
-| `reason_code` | 失败时必填 | 使用附录 C 的错误码，不得自造 |
+| `reason_code` | 失败时必填 | 使用 `contracts/registries/errors.yaml` 登记的错误码，不得自造 |
 | `request_id` / `trace_id` | HTTP 路径必填 | 关联日志与追踪 |
 | `ip` / `user_agent` | 是 | 审计取证需要 |
 

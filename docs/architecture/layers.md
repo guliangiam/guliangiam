@@ -475,7 +475,7 @@ Select 组件分层模式：
 | ------------- | ----------------- | ----------------- | ----------------------------------------- |
 | 高可用           | 多副本 + 健康检查自动切流    | 生产部署计划            | Deployment replicas ≥ 2 + PDB             |
 | Outbox Worker | 独立 Worker 进程      | Worker 积压告警       | K8s Deployment / systemd 独立扩缩             |
-| Kafka         | 引入 Kafka + 独立事件总线 | 跨系统事件订阅 ≥ 5 个不同系统 | `platform/outbox` Kafka Bridge            |
+| NATS JetStream | 维持 Outbox；拆分信号触发后引入事件总线 | 跨系统事件订阅 ≥ 5 个不同系统 | `platform/outbox` NATS JetStream Bridge            |
 | 多区域           | 跨区域部署（主从 + 就近读）   | 业务进入多法域           | [multi-region.md](multi-region.md) §4     |
 | KMS/Vault     | 生产根密钥托管           | 等保 2.0 正式评测       | ADR-009 落地                                |
 | 性能压测          | 独立第三方压测 + 容量基线    | 生产部署前             | [observability.md](observability.md) 基线口径 |
@@ -491,7 +491,7 @@ Select 组件分层模式：
 | 单体进程 CPU > 70%（P99）连续 7 天 | 容量瓶颈 | 拆分认证面（Auth）→ 独立服务 |
 | 跨模块变更 CI 时间 > 10 分钟       | 开发效率 | 按契约隔离 + 独立流水线     |
 | 需要独立扩缩容的模块出现              | 运维成本 | 管理面 vs 认证面分别扩缩    |
-| 外部事件消费者 > 5 个不同系统         | 事件风暴 | 引入 Kafka + 事件总线   |
+| 外部事件消费者 > 5 个不同系统         | 事件风暴 | 引入 NATS JetStream + 事件总线   |
 | 跨法域部署合规要求                 | 合规   | 多区域 + 就近读副本       |
 
 **未触发阈值前维持模块化单体** — 模块边界用 Go 包隔离 + Port interface 约束，已在 §8.2 验证合规。
@@ -527,8 +527,8 @@ Phase 1: 独立 Outbox Worker
   ├── Worker 进程化（systemd/K8s）
   └── 与主进程解耦故障域
 
-Phase 2: Kafka Bridge
-  ├── Outbox → Kafka 桥接
+Phase 2: NATS JetStream Bridge
+  ├── Outbox → NATS JetStream 桥接
   └── 事件总线就绪，消费者独立部署
 
 Phase 3: 按需微服务

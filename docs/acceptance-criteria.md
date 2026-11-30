@@ -1381,9 +1381,9 @@ AC↔需求的双向全量索引在 `traceability-matrix.md`（以 SRS 原编号
 
 ## 7. API 契约
 
-> 本节条件对应 [openapi/openapi.yaml](../openapi/openapi.yaml) 的错误契约与《开发规范手册》附录 C。应用错误码定义源**唯一**为附录 C。
+> 本节条件对应 [openapi/openapi.yaml](../openapi/openapi.yaml) 的错误契约与《开发规范手册》附录 C。应用错误码与协议错误码定义源**唯一**为 `contracts/registries/errors.yaml`；附录 C 仅为其生成投影。
 
-**验证锚点**：门禁 `scripts/check-i18n-keys.py`（14 语言键一致）；语言包 `web/src/shared/i18n/locales/en/common.json`；错误码契约 `docs/GuliangIAM-开发规范.md` 附录 C。
+**验证锚点**：门禁 `scripts/check-i18n-keys.py`（14 语言键一致）；语言包 `web/src/shared/i18n/locales/en/common.json`；错误码契约 `contracts/registries/errors.yaml` 与 `internal/platform/errors/errors.go`。
 
 ### AC-API-001 错误码命名空间分离
 

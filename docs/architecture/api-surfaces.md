@@ -109,7 +109,7 @@
 | 参数 | 类型 | 默认 | 约束 |
 |------|------|------|------|
 | `cursor` | string | 空（首页） | opaque，仅由服务器签发 |
-| `limit` | int | 50 | 1-500 |
+| `limit` | int | 50 | 1-200；当前 entries transcript 超限返回 422 |
 
 响应体：`{ items: [...], nextCursor: string | null }`；`nextCursor` 为空表示无下一页；游标基于 `(sortField, id)` 稳定排序，**禁止 offset + cursor 混用**。
 
