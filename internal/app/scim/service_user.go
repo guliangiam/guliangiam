@@ -198,6 +198,9 @@ func (s Service) ReplaceUser(ctx context.Context, orgID, id string, scimUser Sci
 	if err := requireWriteScope(orgID, id); err != nil {
 		return nil, err
 	}
+	if scimUser.UserName == "" {
+		return nil, apperrors.NewInvalidArgument("userName is required")
+	}
 
 	user, err := s.loadUserForOrganization(ctx, orgID, id)
 	if err != nil {

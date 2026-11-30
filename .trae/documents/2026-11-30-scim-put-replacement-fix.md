@@ -11,13 +11,14 @@ RFC 7644 的 PUT 是完整替换，但 `ReplaceUser` 对省略的 ExternalID、D
 - 邮件或手机号与旧值不同时，将对应验证标记重置为 false。
 - 保持 ID、组织、CreatedAt、管理字段、PreferredMfaType 和 Profile.Properties 不变。
 - 保留租户条件持久化、Revision 递增及既有事务边界。
+- SCIM User 必填的 `userName` 省略或为空时返回 400 `invalid_argument`，且不执行任何持久化。
 
 ## 验证证据
 
-- 新增 `TestService_ReplaceUser_ClearsOmittedWritableAttributes`，分别覆盖字段省略和空数组。
-- RED：旧实现保留旧值；GREEN：修复后断言全部通过。
-- `go test -count=1 ./internal/app/scim/... ./internal/transport/http/api/v1/scim/...`：通过。
-- `go build ./...`、`go vet ./...`：通过。
+- 新增 `TestService_ReplaceUser_ClearsOmittedWritableAttributes`，分别覆盖字段省略和空数组，并断言余额、恢复码哈希、MFA 集合、地址和应用授权集合保持不变。
+- 新增 `TestService_ReplaceUser_RequiresUserName` 与 `TestService_ReplaceUser_ContactVerificationFollowsValueChanges`。
+- RED：旧实现保留旧值且接受空 `userName`；GREEN：修复后断言全部通过。
+- `go build ./... && go vet ./... && go test -count=1 ./...`：通过。
 
 ## 未验证边界
 

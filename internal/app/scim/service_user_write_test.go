@@ -276,6 +276,13 @@ func TestService_ReplaceUser_ClearsOmittedWritableAttributes(t *testing.T) {
 			seeded.Profile.EmailVerified = true
 			seeded.Profile.PhoneVerified = true
 			seeded.Profile.Properties = map[string]any{"managementAttribute": "keep"}
+			seeded.Balance = 12.5
+			seeded.BalanceCurrency = "CNY"
+			seeded.RecoveryCodeHashes = []string{"keep-recovery-hash"}
+			seeded.MfaItems = []users.MfaItem{{}}
+			seeded.MfaAccounts = []users.MfaAccount{{}}
+			seeded.Addresses = []users.Address{{ID: "address-1"}}
+			seeded.ApplicationScopes = []users.ConsentRecord{{}}
 			repo.store[seeded.ID] = seeded
 			repo.profiles[seeded.ID] = seeded.Profile
 			svc := newSCIMRecordingService(repo)
@@ -304,6 +311,78 @@ func TestService_ReplaceUser_ClearsOmittedWritableAttributes(t *testing.T) {
 			assert.Equal(t, seeded.CreatedAt, stored.CreatedAt)
 			assert.Equal(t, "keep-1", stored.Custom1)
 			assert.Equal(t, "totp", stored.PreferredMfaType)
+			assert.Equal(t, seeded.Balance, stored.Balance)
+			assert.Equal(t, seeded.BalanceCurrency, stored.BalanceCurrency)
+			assert.Equal(t, seeded.RecoveryCodeHashes, stored.RecoveryCodeHashes)
+			assert.Equal(t, seeded.MfaItems, stored.MfaItems)
+			assert.Equal(t, seeded.MfaAccounts, stored.MfaAccounts)
+			assert.Equal(t, seeded.Addresses, stored.Addresses)
+			assert.Equal(t, seeded.ApplicationScopes, stored.ApplicationScopes)
+		})
+	}
+}
+
+func TestService_ReplaceUser_RequiresUserName(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		userName string
+	}{
+		{name: "omitted"},
+		{name: "empty", userName: ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			repo := newSCIMRecordingRepo()
+			seeded := seedSCIMRecordingUser(repo)
+			svc := newSCIMRecordingService(repo)
+
+			_, err := svc.ReplaceUser(context.Background(), seeded.OrganizationID, seeded.ID, ScimUser{
+				UserName: tc.userName,
+				Active:   true,
+			})
+			require.Error(t, err)
+			var appErr *apperrors.Error
+			require.ErrorAs(t, err, &appErr)
+			assert.Equal(t, apperrors.CodeInvalidArgument, appErr.Code)
+			assert.Zero(t, repo.updateCalls)
+			assert.Zero(t, repo.profileCalls)
+			assert.Equal(t, seeded.Username, repo.store[seeded.ID].Username)
+			assert.Equal(t, seeded.Revision, repo.store[seeded.ID].Revision)
+		})
+	}
+}
+
+func TestService_ReplaceUser_ContactVerificationFollowsValueChanges(t *testing.T) {
+	for _, tc := range []struct {
+		name              string
+		email             string
+		phone             string
+		wantEmailVerified bool
+		wantPhoneVerified bool
+	}{
+		{name: "same values stay verified", email: "alice@example.com", phone: "+8613800000000", wantEmailVerified: true, wantPhoneVerified: true},
+		{name: "different values invalidate verification", email: "new@example.com", phone: "+8613800000001"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			repo := newSCIMRecordingRepo()
+			seeded := seedSCIMRecordingUser(repo)
+			seeded.Profile.Email = "alice@example.com"
+			seeded.Profile.Phone = "+8613800000000"
+			seeded.Profile.EmailVerified = true
+			seeded.Profile.PhoneVerified = true
+			repo.store[seeded.ID] = seeded
+			repo.profiles[seeded.ID] = seeded.Profile
+			svc := newSCIMRecordingService(repo)
+
+			_, err := svc.ReplaceUser(context.Background(), seeded.OrganizationID, seeded.ID, ScimUser{
+				UserName:     seeded.Username,
+				Active:       true,
+				Emails:       []ScimEmail{{Value: tc.email}},
+				PhoneNumbers: []ScimPhone{{Value: tc.phone}},
+			})
+			require.NoError(t, err)
+			profile := repo.profiles[seeded.ID]
+			assert.Equal(t, tc.wantEmailVerified, profile.EmailVerified)
+			assert.Equal(t, tc.wantPhoneVerified, profile.PhoneVerified)
 		})
 	}
 }
