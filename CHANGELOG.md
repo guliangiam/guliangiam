@@ -470,6 +470,8 @@
 
 ## [Unreleased] — 2026-11-03
 
+- 2026-11-30 **fix(workload)：乐观锁错误码收口**：服务账号 revision 预检与 PostgreSQL CAS 零行更新统一返回 412 `precondition_failed`，服务预检响应携带当前 revision；409 保留给非版本冲突。RED→GREEN 与 workload app/infra/transport 测试通过。证据：`.trae/documents/2026-11-30-optimistic-lock-error-code-fix.md`。
+
 - 2026-11-30 **docs：事件总线目标态一致性收口**：`docs/architecture/layers.md` 的组件选择与拆分触发器统一采用 NATS JetStream，并将外部事件消费者阈值统一为 `≥ 5`。
 
 - 2026-11-30 **fix(scim)：PUT 必填属性与验证状态边界**：缺失/空 userName 返回 400 且不写入；相同联系方式保持验证状态，变化时失效；补强余额、恢复码、MFA、地址和应用授权集合保留断言。定向 RED→GREEN 与 Go build/vet/test 全绿。证据：`.trae/documents/2026-11-30-scim-put-replacement-fix.md`。

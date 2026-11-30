@@ -658,7 +658,7 @@ func validateNonEmptyValuesAllowEmpty(field string, values []string) error {
 
 func checkRevision(current, expected int64) error {
 	if current != expected {
-		return apperrors.NewConflict("service account revision conflict")
+		return apperrors.NewWithMeta(apperrors.CodePreconditionFailed, "service account revision conflict", map[string]any{"currentRevision": current})
 	}
 	return nil
 }

@@ -501,8 +501,13 @@ func TestSetAccountStatusRevisionAndDeletedGuard(t *testing.T) {
 	if len(uow.tokens.revokedUsers) != 1 {
 		t.Fatalf("enabling an account must not revoke tokens again: %v", uow.tokens.revokedUsers)
 	}
-	if _, err := svc.SetAccountStatus(context.Background(), SetAccountStatusCommand{OrganizationID: "org", PoolID: "pool", AccountID: "sa", Status: domain.SAStatusActive, Revision: 1}); apperrors.FromError(err).Code != apperrors.CodeConflict {
-		t.Fatalf("stale revision must conflict: %v", err)
+	_, err = svc.SetAccountStatus(context.Background(), SetAccountStatusCommand{OrganizationID: "org", PoolID: "pool", AccountID: "sa", Status: domain.SAStatusActive, Revision: 1})
+	appErr := apperrors.FromError(err)
+	if appErr.Code != apperrors.CodePreconditionFailed {
+		t.Fatalf("stale revision must fail its precondition: %v", err)
+	}
+	if appErr.Meta["currentRevision"] != int64(3) {
+		t.Fatalf("precondition failure must expose current revision: %+v", appErr.Meta)
 	}
 	account.Status = domain.SAStatusDeleted
 	if _, err := svc.SetAccountStatus(context.Background(), SetAccountStatusCommand{OrganizationID: "org", PoolID: "pool", AccountID: "sa", Status: domain.SAStatusActive, Revision: 3}); err == nil || !strings.Contains(err.Error(), "deleted") {
