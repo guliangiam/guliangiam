@@ -15,12 +15,13 @@
 - 应用归属同时接受 `application` / `applications`（大小写不敏感）及 `metadata.applicationId`，查询使用文本比较避免 UUID 转换错误。
 - 前端优先使用后端名称，再使用现有名称映射，最后回退原始 UUID；原始标识保留在 `title`。
 - 审计 Outbox 将用于哈希计算的同一 payload 写入 `Metadata`。
+- 独立复审补充：Application 直接资源与 metadata-only 应用记录在操作日志、错误日志、原始记录中均展示应用名称；PostgreSQL/MySQL 外层名称关联后重复白名单排序并稳定 `id` tiebreaker，避免非时间字段排序与翻页顺序丢失。
 
 ## 验证证据
 
-- `GIAM_TEST_PG_DSN='postgres://guoxingu@localhost/guliangiam_audit_verify_1796008414?sslmode=disable' go test -count=1 ./internal/infra/postgres/records -run TestAuditDisplayNamesPostgres -v`：6/6 通过。覆盖原始记录列表/搜索、操作日志、应用筛选、目标删除回退、metadata 应用解析。
-- `PLAYWRIGHT_CHANNEL=chrome pnpm --dir web exec playwright test e2e/audit-name-display.spec.ts --project=chromium-light --workers=1`：4/4 通过。覆盖 `/audit/operation-logs`、`/audit/error-logs`、`/records`、`/audit/login-logs`。
-- `pnpm --dir web test --run`：258 个文件、2745 个测试全部通过。
+- `GIAM_TEST_PG_DSN='postgres://guoxingu@localhost/guliangiam_audit_verify_1796008414?sslmode=disable' go test -count=1 ./internal/infra/postgres/records -run TestAuditDisplayNamesPostgres -v`：8/8 通过（含非时间排序跨名称关联的分页确定性）。覆盖原始记录列表/搜索、操作日志、应用筛选、目标删除回退、metadata 应用解析。
+- `PLAYWRIGHT_CHANNEL=chrome pnpm --dir web exec playwright test e2e/audit-name-display.spec.ts --project=chromium-light --workers=1`：4/4 通过。覆盖 `/audit/operation-logs`、`/audit/error-logs`、`/records`、`/audit/login-logs`，并覆盖 Application 直接资源与 metadata-only 名称。
+- `pnpm --dir web test --run`：258 个文件、2751 个测试全部通过。
 - `pnpm --dir web format:check`、`pnpm --dir web typecheck`、`pnpm --dir web build`：通过。
 - 审计相关前端文件 `oxlint`：0 warnings / 0 errors。
 - `go test -count=1 ./internal/app/scim/... ./internal/transport/http/api/v1/scim/... ./internal/infra/postgres/records ./internal/platform/outbox/providers/audit`：通过。

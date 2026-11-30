@@ -30,6 +30,12 @@ var recordSortSpec = platformsorting.NewSpec(map[string]string{
 	"surface":      "surface",
 })
 
+func renderRecordQuery(template, orderBy string) string {
+	outerOrderBy := strings.Replace(orderBy, "ORDER BY ", "ORDER BY r.", 1)
+	outerOrderBy = strings.Replace(outerOrderBy, ", id ASC", ", r.id ASC", 1)
+	return strings.NewReplacer("{ORDER_BY}", orderBy, "{OUTER_ORDER_BY}", outerOrderBy).Replace(template)
+}
+
 // scanRecordRow 扫描单条 records 行（List / Search 共用）。
 // 列顺序必须与 sql.go queryListRecords / querySearchRecords 的 SELECT 严格一致（18 列）。
 func scanRecordRow(s interface{ Scan(dest ...any) error }) (recordRow, error) {
@@ -92,7 +98,7 @@ func (r Repository) List(ctx context.Context, q domain.ListQuery) ([]*domain.Rec
 		return nil, 0, err
 	}
 
-	listSQL := strings.Replace(queryListRecords, "{ORDER_BY}", orderBy, 1)
+	listSQL := renderRecordQuery(queryListRecords, orderBy)
 	args := make([]interface{}, 0, 16)
 	args = append(args,
 		q.OrganizationID, q.OrganizationID,
@@ -161,7 +167,7 @@ func (r Repository) Search(ctx context.Context, c domain.SearchCriteria) ([]*dom
 		return nil, 0, err
 	}
 
-	searchSQL := strings.Replace(querySearchRecords, "{ORDER_BY}", orderBy, 1)
+	searchSQL := renderRecordQuery(querySearchRecords, orderBy)
 	args := make([]interface{}, 0, 20)
 	args = append(args,
 		c.OrganizationID, c.OrganizationID,

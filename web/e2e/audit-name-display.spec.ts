@@ -21,6 +21,28 @@ const record = {
   createdAt: "2026-11-30T00:00:00Z",
 };
 
+const applicationRecord = {
+  ...record,
+  id: "77777777-7777-7777-8777-777777777777",
+  action: "application.update.failed",
+  resourceType: "Application",
+  resourceId: applicationId,
+  applicationId,
+  applicationName: "Audit Portal",
+  resourceName: null,
+};
+
+const metadataApplicationRecord = {
+  ...record,
+  id: "88888888-8888-8888-8888-888888888888",
+  action: "auth.login.failed",
+  resourceType: "session",
+  resourceId: "",
+  applicationId,
+  applicationName: "Audit Portal",
+  resourceName: null,
+};
+
 function list(items: unknown[]) {
   return { items, page: { page: 1, pageSize: 50, total: items.length } };
 }
@@ -48,7 +70,7 @@ test.beforeEach(async ({ page }) => {
         resources: ["record"],
       };
     } else if (path === "/api/v1/records/audit-logs") {
-      body = list([record]);
+      body = list([record, applicationRecord, metadataApplicationRecord]);
     } else if (path === "/api/v1/records/login-logs") {
       body = list([
         {
@@ -65,7 +87,7 @@ test.beforeEach(async ({ page }) => {
         },
       ]);
     } else if (path === "/api/v1/records") {
-      body = list([record]);
+      body = list([record, applicationRecord, metadataApplicationRecord]);
     } else if (path === "/api/v1/users") {
       body = list([
         {
@@ -126,10 +148,12 @@ for (const path of ["/audit/operation-logs", "/audit/error-logs", "/records"]) {
   test(`audit names render without UUID-only labels: ${path}`, async ({ page }) => {
     await page.goto(path);
     await expect(page.getByText("Backend Auditor", { exact: true })).toBeVisible();
-    await expect(page.getByText("Mapped Actor", { exact: true })).toBeVisible();
+    await expect(page.getByText("Audit Portal", { exact: true })).toHaveCount(2);
+    await expect(page.getByTitle(applicationId)).toHaveCount(2);
+    await expect(page.getByText("Mapped Actor", { exact: true })).toHaveCount(3);
     await expect(page.getByText(actorId, { exact: true })).toHaveCount(0);
     await expect(page.getByText(roleId, { exact: true })).toHaveCount(0);
-    await expect(page.getByTitle(actorId)).toBeVisible();
+    await expect(page.getByTitle(actorId)).toHaveCount(3);
     await expect(page.getByTitle(roleId)).toBeVisible();
   });
 }

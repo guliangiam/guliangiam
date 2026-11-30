@@ -470,6 +470,8 @@
 
 ## [Unreleased] — 2026-11-03
 
+- 2026-11-30 **fix(audit)：审计应用名称与排序确定性复审收口**：操作/错误/原始记录统一展示 Application 直接资源或 metadata 应用名称；PostgreSQL/MySQL 名称关联后重复白名单排序并保留 id tiebreaker，分类与登录日志增加稳定排序；隔离 PostgreSQL 8/8、浏览器 4/4、前端 258 文件/2751 测试及全量 Go 门禁通过。证据：`.trae/documents/2026-11-30-audit-name-display-fix.md`。
+
 - 2026-11-30 **fix(scim)：PUT 完整替换语义**：`ReplaceUser` 对协议可写属性先清空再赋值，省略/空数组均清除旧值；邮件或手机号变化时重置对应验证标记，保持 ID、组织、CreatedAt、管理字段与事务边界。证据：新增 omitted/empty arrays 回归，RED→GREEN，SCIM app/transport 与 Go build/vet/test 全绿。边界：多值/扩展模型与 PATCH 验证失效不在本批。证据：`.trae/documents/2026-11-30-scim-put-replacement-fix.md`。
 
 - 2026-11-30 **fix(audit)：审计日志名称投影与不可变展示**：PostgreSQL/MySQL 原始记录列表与搜索在分页子查询外联接只读名称，操作/错误/登录日志 DTO 与前端优先展示名称、保留原始 ID 于 title，未知或删除目标回退 UUID；应用筛选兼容 application/applications 与 metadata.applicationId；审计 Outbox Metadata 改为写入与哈希输入相同的 payload。证据：真实 PostgreSQL 6/6、MySQL 包测 6/6、Playwright 四路由 4/4、前端 258 文件/2745 测试、Go build/vet/test 全绿。边界：MySQL SQL 使用 sqlmock 验证，未连接真实 MySQL；不 push。证据：`.trae/documents/2026-11-30-audit-name-display-fix.md`。

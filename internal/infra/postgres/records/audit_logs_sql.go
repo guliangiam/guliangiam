@@ -29,9 +29,9 @@ WHERE (CASE WHEN $1 = '' THEN TRUE ELSE organization_id = guliangiam.resolve_org
   AND ($7 = '' OR STRPOS(LOWER(actor_id::text), LOWER($7)) > 0
        OR STRPOS(LOWER(action), LOWER($7)) > 0
        OR STRPOS(LOWER(resource_id), LOWER($7)) > 0)
-ORDER BY created_at DESC
+ORDER BY created_at DESC, id ASC
 LIMIT $8 OFFSET $9) r` + recordDisplayJoins + `
-ORDER BY r.created_at DESC`
+ORDER BY r.created_at DESC, r.id ASC`
 
 	queryCountAuditLogs = `
 SELECT COUNT(*)
@@ -101,7 +101,7 @@ SELECT logs.id, logs.result, logs.username, logs.organization_id, logs.applicati
 ) logs
 LEFT JOIN guliangiam.organizations org ON org.id::text = logs.organization_id
 LEFT JOIN guliangiam.applications app ON app.id::text = logs.application_id
-ORDER BY logs.created_at DESC
+ORDER BY logs.created_at DESC, logs.id ASC
 LIMIT $7 OFFSET $8`
 
 	queryCountLoginLogs = `

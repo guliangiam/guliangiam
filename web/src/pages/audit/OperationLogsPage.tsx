@@ -72,7 +72,14 @@ export default function OperationLogsPage() {
             width: 220,
             ellipsis: true,
             render: (value: string, record) => {
-              const display = auditDisplayName({ id: value, name: record.resourceName });
+              const resourceType = record.resourceType.toLowerCase();
+              const applicationResource =
+                resourceType === "application" || resourceType === "applications" || !value;
+              const display = auditDisplayName({
+                id: value || record.applicationId,
+                name:
+                  record.resourceName || (applicationResource ? record.applicationName : undefined),
+              });
               return <Typography.Text title={display.id}>{display.label}</Typography.Text>;
             },
           },

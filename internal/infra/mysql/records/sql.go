@@ -82,10 +82,10 @@ var (
 SELECT ` + recordDisplayColumns + `
 FROM (
   SELECT * FROM ` + btRecords + recordsFilter + recordsKeyword + `
-  ORDER BY created_at DESC
+  {ORDER_BY}
   LIMIT ? OFFSET ?
 ) r` + recordDisplayJoins + `
-ORDER BY r.created_at DESC`
+{OUTER_ORDER_BY}`
 
 	queryCountRecords = `
 SELECT COUNT(*)
@@ -100,10 +100,10 @@ SELECT ` + recordDisplayColumns + `
 FROM (
   SELECT * FROM ` + btRecords + recordsFilter + `
   AND (? = '' OR resource_id = ?)` + recordsTimeRange + recordsKeyword + `
-  ORDER BY created_at DESC
+  {ORDER_BY}
   LIMIT ? OFFSET ?
 ) r` + recordDisplayJoins + `
-ORDER BY r.created_at DESC`
+{OUTER_ORDER_BY}`
 
 	queryCountSearchRecords = `
 SELECT COUNT(*)

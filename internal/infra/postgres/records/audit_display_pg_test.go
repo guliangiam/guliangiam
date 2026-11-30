@@ -108,6 +108,56 @@ func TestAuditDisplayNamesPostgres(t *testing.T) {
 		assert.Empty(t, items[0].ResourceName)
 	})
 
+	t.Run("non-time sort keeps pagination deterministic across display joins", func(t *testing.T) {
+		firstID, secondID := uuid.NewString(), uuid.NewString()
+		for _, id := range []string{firstID, secondID} {
+			require.NoError(t, repo.Create(ctx, &domain.Record{
+				ID: id, OrganizationID: orgID, ActorID: actorID, Action: "sort.same",
+				ResourceType: "role", ResourceID: roleID, CreatedAt: now.Add(4 * time.Second),
+			}))
+		}
+		if firstID > secondID {
+			firstID, secondID = secondID, firstID
+		}
+
+		for _, tc := range []struct {
+			name string
+			read func(page int) ([]*domain.Record, error)
+		}{
+			{
+				name: "list",
+				read: func(page int) ([]*domain.Record, error) {
+					items, _, err := repo.List(ctx, domain.ListQuery{
+						OrganizationID: orgID, Action: "sort.same", Page: page, PageSize: 1,
+						SortField: "action", SortOrder: "asc",
+					})
+					return items, err
+				},
+			},
+			{
+				name: "search",
+				read: func(page int) ([]*domain.Record, error) {
+					items, _, err := repo.Search(ctx, domain.SearchCriteria{
+						OrganizationID: orgID, Action: "sort.same", Page: page, PageSize: 1,
+						SortField: "action", SortOrder: "asc",
+					})
+					return items, err
+				},
+			},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				firstPage, err := tc.read(1)
+				require.NoError(t, err)
+				require.Len(t, firstPage, 1)
+				assert.Equal(t, firstID, firstPage[0].ID)
+				secondPage, err := tc.read(2)
+				require.NoError(t, err)
+				require.Len(t, secondPage, 1)
+				assert.Equal(t, secondID, secondPage[0].ID)
+			})
+		}
+	})
+
 	t.Run("failed login resolves metadata application name", func(t *testing.T) {
 		items, total, err := repo.ListLoginLogs(ctx, domain.LoginLogQuery{OrganizationID: orgID, Result: domain.AuditResultFailure, ApplicationID: appID, Page: 1, PageSize: 10})
 		require.NoError(t, err)

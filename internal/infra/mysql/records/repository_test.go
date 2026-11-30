@@ -114,7 +114,7 @@ func TestRepository_List_Found(t *testing.T) {
 	listArgs = append(listArgs, emptyKw()...) // 11
 	listArgs = append(listArgs, 20, 0)        // 2 → 21
 
-	mock.ExpectQuery(regexp.QuoteMeta(queryListRecords)).
+	mock.ExpectQuery(regexp.QuoteMeta(renderRecordQuery(queryListRecords, "ORDER BY created_at ASC, id ASC"))).
 		WithArgs(listArgs...).
 		WillReturnRows(sqlmock.NewRows(recCols()).AddRow(newRecRow()...))
 
@@ -150,7 +150,7 @@ func TestRepository_List_Empty(t *testing.T) {
 	listArgs = append(listArgs, "", "", "", "", "", "", "", "")
 	listArgs = append(listArgs, emptyKw()...)
 	listArgs = append(listArgs, 20, 0)
-	mock.ExpectQuery(regexp.QuoteMeta(queryListRecords)).WithArgs(listArgs...).WillReturnRows(sqlmock.NewRows(recCols()))
+	mock.ExpectQuery(regexp.QuoteMeta(renderRecordQuery(queryListRecords, "ORDER BY created_at ASC, id ASC"))).WithArgs(listArgs...).WillReturnRows(sqlmock.NewRows(recCols()))
 
 	countArgs := make([]driver.Value, 0, 19)
 	countArgs = append(countArgs, "", "", "", "", "", "", "", "")
@@ -178,7 +178,7 @@ func TestRepository_List_WithFilters(t *testing.T) {
 	)
 	listArgs = append(listArgs, kw("test")...)
 	listArgs = append(listArgs, 20, 0)
-	mock.ExpectQuery(regexp.QuoteMeta(queryListRecords)).WithArgs(listArgs...).WillReturnRows(sqlmock.NewRows(recCols()))
+	mock.ExpectQuery(regexp.QuoteMeta(renderRecordQuery(queryListRecords, "ORDER BY created_at ASC, id ASC"))).WithArgs(listArgs...).WillReturnRows(sqlmock.NewRows(recCols()))
 
 	countArgs := make([]driver.Value, 0, 19)
 	countArgs = append(countArgs,
@@ -207,6 +207,58 @@ func TestRepository_List_WithFilters(t *testing.T) {
 	assert.NoError(t, mock.ExpectationsWereMet())
 }
 
+func TestRepository_List_UsesRequestedSortInsideAndOutsidePagination(t *testing.T) {
+	db, mock := newMockDB(t)
+	defer db.Close()
+
+	args := make([]driver.Value, 0, 16)
+	args = append(args, "", "", "", "", "", "", "", "")
+	args = append(args, emptyKw()...)
+	args = append(args, 20, 0)
+	mock.ExpectQuery(`(?s)ORDER BY action ASC, id ASC.*ORDER BY r.action ASC, r.id ASC`).
+		WithArgs(args...).
+		WillReturnRows(sqlmock.NewRows(recCols()))
+
+	countArgs := make([]driver.Value, 0, 14)
+	countArgs = append(countArgs, "", "", "", "", "", "", "", "")
+	countArgs = append(countArgs, emptyKw()...)
+	mock.ExpectQuery(regexp.QuoteMeta(queryCountRecords)).WithArgs(countArgs...).
+		WillReturnRows(sqlmock.NewRows([]string{"c"}).AddRow(int64(0)))
+
+	_, _, err := NewRepository(db).List(context.Background(), domain.ListQuery{
+		Page: 1, PageSize: 20, SortField: "action", SortOrder: "asc",
+	})
+	assert.NoError(t, err)
+	assert.NoError(t, mock.ExpectationsWereMet())
+}
+
+func TestRepository_Search_UsesRequestedSortInsideAndOutsidePagination(t *testing.T) {
+	db, mock := newMockDB(t)
+	defer db.Close()
+
+	args := make([]driver.Value, 0, 22)
+	args = append(args, "", "", "", "", "", "", "", "", "", "")
+	args = append(args, nil, nil, nil, nil)
+	args = append(args, emptyKw()...)
+	args = append(args, 20, 0)
+	mock.ExpectQuery(`(?s)ORDER BY surface DESC, id ASC.*ORDER BY r.surface DESC, r.id ASC`).
+		WithArgs(args...).
+		WillReturnRows(sqlmock.NewRows(recCols()))
+
+	countArgs := make([]driver.Value, 0, 20)
+	countArgs = append(countArgs, "", "", "", "", "", "", "", "", "", "")
+	countArgs = append(countArgs, nil, nil, nil, nil)
+	countArgs = append(countArgs, emptyKw()...)
+	mock.ExpectQuery(regexp.QuoteMeta(queryCountSearchRecords)).WithArgs(countArgs...).
+		WillReturnRows(sqlmock.NewRows([]string{"c"}).AddRow(int64(0)))
+
+	_, _, err := NewRepository(db).Search(context.Background(), domain.SearchCriteria{
+		Page: 1, PageSize: 20, SortField: "surface", SortOrder: "desc",
+	})
+	assert.NoError(t, err)
+	assert.NoError(t, mock.ExpectationsWereMet())
+}
+
 // ── Search ───────────────────────────────────────────────────────
 // Search 参数（27 个）：
 //   org_id×2(2), actor_id×2(2), action×2(2), resource_type×2(2), resource_id×2(2),
@@ -230,7 +282,7 @@ func TestRepository_Search_Found(t *testing.T) {
 	)
 	listArgs = append(listArgs, emptyKw()...)
 	listArgs = append(listArgs, 20, 0)
-	mock.ExpectQuery(regexp.QuoteMeta(querySearchRecords)).WithArgs(listArgs...).
+	mock.ExpectQuery(regexp.QuoteMeta(renderRecordQuery(querySearchRecords, "ORDER BY created_at ASC, id ASC"))).WithArgs(listArgs...).
 		WillReturnRows(sqlmock.NewRows(recCols()).AddRow(newRecRow()...))
 
 	countArgs := make([]driver.Value, 0, 25)
@@ -281,7 +333,7 @@ func TestRepository_Search_WithTimeRange(t *testing.T) {
 	)
 	listArgs = append(listArgs, kw("kw")...)
 	listArgs = append(listArgs, 20, 0)
-	mock.ExpectQuery(regexp.QuoteMeta(querySearchRecords)).WithArgs(listArgs...).
+	mock.ExpectQuery(regexp.QuoteMeta(renderRecordQuery(querySearchRecords, "ORDER BY created_at ASC, id ASC"))).WithArgs(listArgs...).
 		WillReturnRows(sqlmock.NewRows(recCols()))
 
 	countArgs := make([]driver.Value, 0, 25)

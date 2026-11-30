@@ -87,6 +87,12 @@ var recordSortSpec = platformsorting.NewSpec(map[string]string{
 	"surface":      "surface",
 })
 
+func renderRecordQuery(template, orderBy string) string {
+	outerOrderBy := strings.Replace(orderBy, "ORDER BY ", "ORDER BY r.", 1)
+	outerOrderBy = strings.Replace(outerOrderBy, ", id ASC", ", r.id ASC", 1)
+	return strings.NewReplacer("{ORDER_BY}", orderBy, "{OUTER_ORDER_BY}", outerOrderBy).Replace(template)
+}
+
 func (r Repository) List(ctx context.Context, query domain.ListQuery) ([]*domain.Record, int64, error) {
 	limit, offset := platformpagination.ClampPageSize(query.PageSize), platformpagination.Offset(query.Page, query.PageSize)
 	orderBy, err := recordSortSpec.Resolve(query.SortField, query.SortOrder, "created_at")
@@ -97,7 +103,7 @@ func (r Repository) List(ctx context.Context, query domain.ListQuery) ([]*domain
 	// from the whitelist and a closed direction set, so nothing the client sent
 	// reaches the statement text. A token replace rather than Sprintf, because
 	// these statements carry literal `%` (ILIKE wildcards).
-	listSQL := strings.Replace(queryListRecords, "{ORDER_BY}", orderBy, 1)
+	listSQL := renderRecordQuery(queryListRecords, orderBy)
 	rows, err := r.db.Query(ctx, listSQL, query.OrganizationID, query.ActorID, query.Action, query.ResourceType, query.RequestID, query.Keyword, limit, offset)
 	if err != nil {
 		return nil, 0, err
@@ -136,7 +142,7 @@ func (r Repository) Search(ctx context.Context, criteria domain.SearchCriteria) 
 	if err != nil {
 		return nil, 0, err
 	}
-	searchSQL := strings.Replace(querySearchRecords, "{ORDER_BY}", orderBy, 1)
+	searchSQL := renderRecordQuery(querySearchRecords, orderBy)
 	rows, err := r.db.Query(ctx, searchSQL,
 		criteria.OrganizationID, criteria.ActorID, criteria.Action, criteria.ResourceType,
 		criteria.ResourceID, criteria.StartTime, criteria.EndTime, criteria.RequestID, criteria.Keyword,

@@ -97,7 +97,8 @@ SELECT id, organization_id, actor_id, action, resource_type, resource_id, ip::te
 FROM guliangiam.records` + recordsFilter + `
   AND ($5 = '' OR request_id = $5)` + keywordFor("$6") + `
 {ORDER_BY}
-LIMIT $7 OFFSET $8) r` + recordDisplayJoins
+LIMIT $7 OFFSET $8) r` + recordDisplayJoins + `
+{OUTER_ORDER_BY}`
 
 	queryCountRecords = `
 SELECT COUNT(*)
@@ -112,7 +113,8 @@ FROM guliangiam.records` + recordsFilter + `
   AND ($5 = '' OR resource_id = $5)
   AND ($8 = '' OR request_id = $8)` + recordsTimeRange + keywordFor("$9") + `
 {ORDER_BY}
-LIMIT $10 OFFSET $11) r` + recordDisplayJoins
+LIMIT $10 OFFSET $11) r` + recordDisplayJoins + `
+{OUTER_ORDER_BY}`
 
 	queryCountSearchRecords = `
 SELECT COUNT(*)
