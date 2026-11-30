@@ -36,6 +36,7 @@ func (r Repository) ListAuditLogs(ctx context.Context, query domain.AuditLogQuer
 			&row.ID, &row.OrganizationID, &row.ActorID, &row.Action, &row.ResourceType,
 			&row.ResourceID, &row.IP, &row.UserAgent, &row.Surface, &row.RequestID,
 			&row.TraceID, &row.Metadata, &row.CreatedAt,
+			&row.ActorName, &row.OrganizationName, &row.ApplicationID, &row.ApplicationName, &row.ResourceName,
 		); err != nil {
 			return nil, 0, err
 		}
@@ -87,6 +88,7 @@ func (r Repository) ListLoginLogs(ctx context.Context, query domain.LoginLogQuer
 		var result string
 		if err := rows.Scan(
 			&item.ID, &result, &item.Username, &item.OrganizationID, &item.ApplicationID,
+			&item.OrganizationName, &item.ApplicationName,
 			&item.IP, &item.UserAgent, &item.Reason, &item.CreatedAt,
 		); err != nil {
 			return nil, 0, err

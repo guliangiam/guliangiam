@@ -58,13 +58,46 @@ VALUES ($1, $2::uuid, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, 
 // literal `%` characters — the ILIKE wildcards in recordsKeyword and
 // recordsFilter. `fmt.Sprintf` would treat each of those as a verb and corrupt
 // the pattern, which is also why the users query escapes them as `%%`.
+const recordDisplayJoins = `
+LEFT JOIN guliangiam.users actor ON actor.id = r.actor_id AND actor.organization_id = r.organization_id
+LEFT JOIN guliangiam.user_profiles actor_profile ON actor_profile.user_id = actor.id
+LEFT JOIN guliangiam.organizations org ON org.id = r.organization_id
+LEFT JOIN guliangiam.applications app ON app.id::text = COALESCE(
+  CASE WHEN LOWER(r.resource_type) IN ('application', 'applications') THEN r.resource_id END,
+  r.metadata->>'applicationId', '') AND app.organization_id = r.organization_id
+LEFT JOIN guliangiam.resources resource ON resource.id::text = r.resource_id
+  AND resource.organization_id = r.organization_id
+  AND LOWER(r.resource_type) IN ('resource', 'resources')
+LEFT JOIN guliangiam.users target_user ON target_user.id::text = r.resource_id
+  AND target_user.organization_id = r.organization_id
+  AND LOWER(r.resource_type) IN ('user', 'users')
+LEFT JOIN guliangiam.roles target_role ON target_role.id::text = r.resource_id
+  AND target_role.organization_id = r.organization_id
+  AND LOWER(r.resource_type) IN ('role', 'roles')
+LEFT JOIN guliangiam.groups target_group ON target_group.id::text = r.resource_id
+  AND target_group.organization_id = r.organization_id
+  AND LOWER(r.resource_type) IN ('group', 'groups')`
+
+const recordDisplayColumns = `
+r.id, r.organization_id, r.actor_id, r.action, r.resource_type, r.resource_id,
+r.ip::text, r.user_agent, r.surface, r.request_id, r.trace_id, r.metadata, r.created_at,
+COALESCE(NULLIF(actor_profile.display_name, ''), actor.username, ''),
+COALESCE(org.display_name, ''),
+COALESCE(app.id::text, ''),
+COALESCE(NULLIF(app.display_name, ''), app.slug, ''),
+COALESCE(NULLIF(resource.display_name, ''), resource.name,
+  NULLIF(target_user.username, ''), NULLIF(target_role.display_name, ''), target_role.name,
+  NULLIF(target_group.display_name, ''), target_group.name, '')`
+
 var (
 	queryListRecords = `
+SELECT ` + recordDisplayColumns + `
+FROM (` + `
 SELECT id, organization_id, actor_id, action, resource_type, resource_id, ip::text, user_agent, surface, request_id, trace_id, metadata, created_at
 FROM guliangiam.records` + recordsFilter + `
   AND ($5 = '' OR request_id = $5)` + keywordFor("$6") + `
 {ORDER_BY}
-LIMIT $7 OFFSET $8`
+LIMIT $7 OFFSET $8) r` + recordDisplayJoins
 
 	queryCountRecords = `
 SELECT COUNT(*)
@@ -72,12 +105,14 @@ FROM guliangiam.records` + recordsFilter + `
   AND ($5 = '' OR request_id = $5)` + keywordFor("$6")
 
 	querySearchRecords = `
+SELECT ` + recordDisplayColumns + `
+FROM (` + `
 SELECT id, organization_id, actor_id, action, resource_type, resource_id, ip::text, user_agent, surface, request_id, trace_id, metadata, created_at
 FROM guliangiam.records` + recordsFilter + `
   AND ($5 = '' OR resource_id = $5)
   AND ($8 = '' OR request_id = $8)` + recordsTimeRange + keywordFor("$9") + `
 {ORDER_BY}
-LIMIT $10 OFFSET $11`
+LIMIT $10 OFFSET $11) r` + recordDisplayJoins
 
 	queryCountSearchRecords = `
 SELECT COUNT(*)

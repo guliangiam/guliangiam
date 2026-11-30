@@ -38,6 +38,8 @@ const loginLogItemSchema = z.object({
   userAgent: z.string().optional().nullable(),
   reason: z.string().optional().nullable(),
   createdAt: z.string(),
+  organizationName: z.string().optional().nullable(),
+  applicationName: z.string().optional().nullable(),
 });
 
 export type LoginLogItem = z.infer<typeof loginLogItemSchema>;
@@ -53,6 +55,11 @@ const recordListItemSchema = z.object({
   userAgent: z.string().optional().nullable(),
   metadata: z.record(z.string(), z.any()).optional().nullable(),
   createdAt: z.string(),
+  actorName: z.string().optional().nullable(),
+  organizationName: z.string().optional().nullable(),
+  applicationId: z.string().optional().nullable(),
+  applicationName: z.string().optional().nullable(),
+  resourceName: z.string().optional().nullable(),
 });
 
 function buildQuery(params: AuditLogParams): string {

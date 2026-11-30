@@ -1,3 +1,4 @@
+import { Typography } from "antd";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AuditSectionNav } from "@/features/navigation/AuditSectionNav";
@@ -8,6 +9,7 @@ import { useUserNames } from "@/shared/hooks/useResourceNames";
 import { AuditFilterBar } from "./AuditFilterBar";
 import type { AuditFilterValue } from "./AuditFilterBar";
 import { auditFilterParams } from "./audit-filter-params";
+import { auditDisplayName } from "./audit-display";
 
 function formatDateTime(value?: string | null) {
   if (!value) return "-";
@@ -46,7 +48,10 @@ export default function OperationLogsPage() {
             dataIndex: "actorId",
             key: "actorId",
             width: 180,
-            render: (value: string) => (value ? userNameMap.get(value) || value : "-"),
+            render: (value: string, record) => {
+              const display = auditDisplayName({ id: value, name: record.actorName }, userNameMap);
+              return <Typography.Text title={display.id}>{display.label}</Typography.Text>;
+            },
           },
           {
             title: t("audit.operationLogs.action"),
@@ -66,6 +71,10 @@ export default function OperationLogsPage() {
             key: "resourceId",
             width: 220,
             ellipsis: true,
+            render: (value: string, record) => {
+              const display = auditDisplayName({ id: value, name: record.resourceName });
+              return <Typography.Text title={display.id}>{display.label}</Typography.Text>;
+            },
           },
           { title: t("audit.operationLogs.ip"), dataIndex: "ip", key: "ip", width: 140 },
           {

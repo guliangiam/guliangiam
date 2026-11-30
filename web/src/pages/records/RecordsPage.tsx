@@ -4,7 +4,8 @@ import { AuditSectionNav } from "@/features/navigation/AuditSectionNav";
 import { useSessionStore } from "@/features/session/session-store";
 import { getRecordsPaginated } from "@/shared/api/iam/record";
 import { renderCrudListPage } from "@/shared/ui/CrudListPage";
-import { useUserNames } from "@/shared/hooks/useResourceNames";
+import { useOrganizationNames, useUserNames } from "@/shared/hooks/useResourceNames";
+import { auditDisplayName } from "@/pages/audit/audit-display";
 
 const ACTION_VALUES = [
   "login",
@@ -43,7 +44,10 @@ function renderActionTag(action: string) {
 type RecordRow = {
   id: string;
   organizationId?: string;
+  organizationName?: string | null;
   actorId: string;
+  actorName?: string | null;
+  resourceName?: string | null;
   action: string;
   resourceType: string;
   resourceId: string;
@@ -65,16 +69,21 @@ type RecordParams = {
 export interface RecordExpandDetailProps {
   record: RecordRow;
   tRecord: (key: string) => string;
+  organizationNames: ReadonlyMap<string, string>;
 }
 
-function RecordExpandDetail({ record, tRecord }: RecordExpandDetailProps) {
+function RecordExpandDetail({ record, tRecord, organizationNames }: RecordExpandDetailProps) {
   return (
     <div style={{ display: "grid", gap: 4, padding: "4px 8px" }}>
       <div>
         {tRecord("record.id")}: {record.id}
       </div>
       <div>
-        {tRecord("record.organizationId")}: {record.organizationId || "-"}
+        {tRecord("record.organizationId")}:{" "}
+        {auditDisplayName(
+          { id: record.organizationId, name: record.organizationName },
+          organizationNames,
+        ).label || "-"}
       </div>
       <div>
         {tRecord("record.userAgent")}: {record.userAgent || "-"}
@@ -97,9 +106,14 @@ function RecordExpandDetail({ record, tRecord }: RecordExpandDetailProps) {
   );
 }
 
-function createExpandedRowRender(tRecord: (key: string) => string) {
+function createExpandedRowRender(
+  tRecord: (key: string) => string,
+  organizationNames: ReadonlyMap<string, string>,
+) {
   return function renderRow(record: RecordRow) {
-    return <RecordExpandDetail record={record} tRecord={tRecord} />;
+    return (
+      <RecordExpandDetail record={record} tRecord={tRecord} organizationNames={organizationNames} />
+    );
   };
 }
 
@@ -108,7 +122,8 @@ export default function RecordsPage() {
   const { t: tr } = useTranslation("resource");
   const account = useSessionStore((state) => state.account);
   const organization = useSessionStore((state) => state.organization);
-  const { nameMap: userNameMap } = useUserNames();
+  const { nameMap: userNameMap } = useUserNames(organization?.id ?? undefined);
+  const { nameMap: organizationNames } = useOrganizationNames();
 
   return (
     <div className="gl-resource-page">
@@ -141,7 +156,10 @@ export default function RecordsPage() {
             key: "actorId",
             width: 150,
             fixed: "left",
-            render: (v: string) => (v ? userNameMap.get(v) || v : "-"),
+            render: (v: string, record) => {
+              const display = auditDisplayName({ id: v, name: record.actorName }, userNameMap);
+              return <Typography.Text title={display.id}>{display.label}</Typography.Text>;
+            },
           },
           {
             title: t("actions"),
@@ -157,6 +175,10 @@ export default function RecordsPage() {
             key: "resourceId",
             width: 200,
             ellipsis: true,
+            render: (value: string, record) => {
+              const display = auditDisplayName({ id: value, name: record.resourceName });
+              return <Typography.Text title={display.id}>{display.label}</Typography.Text>;
+            },
           },
           { title: tr("record.ip"), dataIndex: "ip", key: "ip", width: 140 },
           {
@@ -190,7 +212,7 @@ export default function RecordsPage() {
           organizationId: organization?.id ?? undefined,
         }),
         expandable: {
-          expandedRowRender: createExpandedRowRender(tr),
+          expandedRowRender: createExpandedRowRender(tr, organizationNames),
         },
         paginatedFn: getRecordsPaginated,
       })}

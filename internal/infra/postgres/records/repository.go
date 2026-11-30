@@ -111,6 +111,7 @@ func (r Repository) List(ctx context.Context, query domain.ListQuery) ([]*domain
 			&row.ID, &row.OrganizationID, &row.ActorID, &row.Action, &row.ResourceType,
 			&row.ResourceID, &row.IP, &row.UserAgent, &row.Surface, &row.RequestID,
 			&row.TraceID, &row.Metadata, &row.CreatedAt,
+			&row.ActorName, &row.OrganizationName, &row.ApplicationID, &row.ApplicationName, &row.ResourceName,
 		); err != nil {
 			return nil, 0, err
 		}
@@ -153,6 +154,7 @@ func (r Repository) Search(ctx context.Context, criteria domain.SearchCriteria) 
 			&row.ID, &row.OrganizationID, &row.ActorID, &row.Action, &row.ResourceType,
 			&row.ResourceID, &row.IP, &row.UserAgent, &row.Surface, &row.RequestID,
 			&row.TraceID, &row.Metadata, &row.CreatedAt,
+			&row.ActorName, &row.OrganizationName, &row.ApplicationID, &row.ApplicationName, &row.ResourceName,
 		); err != nil {
 			return nil, 0, err
 		}

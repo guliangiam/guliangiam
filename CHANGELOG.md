@@ -468,6 +468,8 @@
 
 ## [Unreleased] — 2026-11-03
 
+- 2026-11-30 **fix(audit)：审计日志名称投影与不可变展示**：PostgreSQL/MySQL 原始记录列表与搜索在分页子查询外联接只读名称，操作/错误/登录日志 DTO 与前端优先展示名称、保留原始 ID 于 title，未知或删除目标回退 UUID；应用筛选兼容 application/applications 与 metadata.applicationId；审计 Outbox Metadata 改为写入与哈希输入相同的 payload。证据：真实 PostgreSQL 6/6、MySQL 包测 6/6、Playwright 四路由 4/4、前端 258 文件/2745 测试、Go build/vet/test 全绿。边界：MySQL SQL 使用 sqlmock 验证，未连接真实 MySQL；不 push。证据：`.trae/documents/2026-11-30-audit-name-display-fix.md`。
+
 - fix(web): 角色列表页组织列、角色详情页组织字段与嵌套角色子表改显名称而非 UUID（复用 useOrganizationNames 缓存映射与角色列表 displayName/name）；新增 RolesPage/RoleDetailPage 组件级用例锁定不回退（前端 typecheck/lint/format/test 2737/build 全绿）
 
 - docs(security): 收口 S-09 与实现的设计差——公开白名单口径登记为「精确模板 + 与 surfaces.yaml 协议面一一对应的前缀族」双形态，明确泛型 `/cas/*` 根族豁免仅覆盖租户级协议端点、会话内 `/api/v1/auth/cas/*`（含 /login）属受保护协议端点不入公开豁免（L5 F3/收口清单第 16 条）；文档八门禁 PASS

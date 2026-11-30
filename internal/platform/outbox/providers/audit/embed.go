@@ -108,6 +108,7 @@ func EmbedAuditEvent(
 		Action: action, ResourceType: resourceType, ResourceID: resourceID,
 		IP: ipAddress, UserAgent: userAgent, Surface: surface,
 		RequestID: requestID, TraceID: traceID,
+		Metadata:  payload,
 		CreatedAt: now,
 	}
 	if err := records.Create(ctx, record); err != nil {

@@ -2,13 +2,16 @@ import { Alert, Tag, Typography } from "antd";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useSearchParams } from "react-router-dom";
+import { useSessionStore } from "@/features/session/session-store";
 import { AuditSectionNav } from "@/features/navigation/AuditSectionNav";
 import { getLoginLogs } from "@/shared/api/iam/audit-log";
 import type { AuditLogResult, LoginLogItem } from "@/shared/api/iam/audit-log";
 import { renderCrudListPage } from "@/shared/ui/CrudListPage";
+import { useApplicationNames, useOrganizationNames } from "@/shared/hooks/useResourceNames";
 import { AuditFilterBar } from "./AuditFilterBar";
 import type { AuditFilterValue } from "./AuditFilterBar";
 import { auditFilterParams } from "./audit-filter-params";
+import { auditDisplayName } from "./audit-display";
 
 function formatDateTime(value?: string | null) {
   if (!value) return "-";
@@ -29,7 +32,11 @@ type LoginLogParams = {
 
 export default function LoginLogsPage() {
   const { t } = useTranslation("resource");
+  const { t: tc } = useTranslation("common");
   const [searchParams] = useSearchParams();
+  const organization = useSessionStore((state) => state.organization);
+  const { nameMap: organizationNames } = useOrganizationNames();
+  const { nameMap: applicationNames } = useApplicationNames(organization?.id ?? undefined);
   const initialApplicationId = searchParams.get("applicationId") ?? undefined;
   const [filters, setFilters] = useState<AuditFilterValue>({
     applicationId: initialApplicationId,
@@ -44,7 +51,11 @@ export default function LoginLogsPage() {
           showIcon
           style={{ marginBottom: 16 }}
           title={t("audit.loginLogs.filteredByApplication")}
-          description={<Typography.Text code>{initialApplicationId}</Typography.Text>}
+          description={
+            <Typography.Text code>
+              {applicationNames.get(initialApplicationId) || initialApplicationId}
+            </Typography.Text>
+          }
         />
       ) : null}
       {renderCrudListPage<LoginLogItem, LoginLogParams, string>({
@@ -83,12 +94,32 @@ export default function LoginLogsPage() {
             ),
           },
           {
-            title: t("audit.loginLogs.applicationId"),
+            title: tc("organization"),
+            dataIndex: "organizationId",
+            key: "organizationId",
+            width: 180,
+            ellipsis: true,
+            render: (value: string | null | undefined, record) => {
+              const display = auditDisplayName(
+                { id: value, name: record.organizationName },
+                organizationNames,
+              );
+              return <Typography.Text title={display.id}>{display.label}</Typography.Text>;
+            },
+          },
+          {
+            title: tc("application"),
             dataIndex: "applicationId",
             key: "applicationId",
             width: 220,
             ellipsis: true,
-            render: (value?: string | null) => value || "-",
+            render: (value: string | null | undefined, record) => {
+              const display = auditDisplayName(
+                { id: value, name: record.applicationName },
+                applicationNames,
+              );
+              return <Typography.Text title={display.id}>{display.label}</Typography.Text>;
+            },
           },
           { title: t("audit.loginLogs.ip"), dataIndex: "ip", key: "ip", width: 140 },
           {

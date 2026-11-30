@@ -98,6 +98,7 @@ func TestEmbedAuditEventMapsEveryField(t *testing.T) {
 	assert.Equal(t, "management", record.Surface)
 	assert.Equal(t, "req-1", record.RequestID)
 	assert.Equal(t, "trace-1", record.TraceID)
+	assert.Equal(t, map[string]any{"source": "test"}, record.Metadata)
 	assert.NotEmpty(t, record.ID)
 	assert.False(t, record.CreatedAt.IsZero())
 

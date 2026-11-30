@@ -31,13 +31,14 @@ var recordSortSpec = platformsorting.NewSpec(map[string]string{
 })
 
 // scanRecordRow 扫描单条 records 行（List / Search 共用）。
-// 列顺序必须与 sql.go queryListRecords / querySearchRecords 的 SELECT 严格一致（13 列）。
+// 列顺序必须与 sql.go queryListRecords / querySearchRecords 的 SELECT 严格一致（18 列）。
 func scanRecordRow(s interface{ Scan(dest ...any) error }) (recordRow, error) {
 	var row recordRow
 	err := s.Scan(
 		&row.ID, &row.OrganizationID, &row.ActorID, &row.Action, &row.ResourceType,
 		&row.ResourceID, &row.IP, &row.UserAgent, &row.Surface, &row.RequestID,
 		&row.TraceID, &row.Metadata, &row.CreatedAt,
+		&row.ActorName, &row.OrganizationName, &row.ApplicationID, &row.ApplicationName, &row.ResourceName,
 	)
 	return row, err
 }

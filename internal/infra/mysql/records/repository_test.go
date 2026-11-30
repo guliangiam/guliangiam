@@ -42,21 +42,23 @@ func newMockDB(t *testing.T) (*sql.DB, sqlmock.Sqlmock) {
 	return db, mock
 }
 
-// ── 列定义（与 recordRow 扫描顺序严格一致，共 13 列）────────
+// ── 列定义（与 recordRow 扫描顺序严格一致，共 18 列）────────
 
 func recCols() []string {
 	return []string{
 		"id", "organization_id", "actor_id", "action", "resource_type", "resource_id",
 		"ip", "user_agent", "surface", "request_id", "trace_id", "metadata", "created_at",
+		"actor_name", "organization_name", "application_id", "application_name", "resource_name",
 	}
 }
 
-// newRecRow 严格匹配 scanRecordRow 的 13 个 Scan 参数顺序。
+// newRecRow 严格匹配 scanRecordRow 的 18 个 Scan 参数顺序。
 func newRecRow() []driver.Value {
 	return []driver.Value{
 		testRecID, testOrgID, testActor, testAction, testResType, testResID,
 		"127.0.0.1", "test-ua", "management", "req-001", "trace-001",
 		[]byte(`{"key":"value"}`), fixedNow,
+		"Mapped Actor", "Mapped Organization", "", "", "Mapped Resource",
 	}
 }
 
@@ -133,6 +135,9 @@ func TestRepository_List_Found(t *testing.T) {
 	assert.Equal(t, int64(1), total)
 	assert.Equal(t, testRecID, items[0].ID)
 	assert.Equal(t, "login", items[0].Action)
+	assert.Equal(t, "Mapped Actor", items[0].ActorName)
+	assert.Equal(t, "Mapped Organization", items[0].OrganizationName)
+	assert.Equal(t, "Mapped Resource", items[0].ResourceName)
 	assert.NotNil(t, items[0].Metadata)
 	assert.NoError(t, mock.ExpectationsWereMet())
 }
@@ -254,6 +259,9 @@ func TestRepository_Search_Found(t *testing.T) {
 	assert.NoError(t, err)
 	assert.Len(t, items, 1)
 	assert.Equal(t, int64(1), total)
+	assert.Equal(t, "Mapped Actor", items[0].ActorName)
+	assert.Equal(t, "Mapped Organization", items[0].OrganizationName)
+	assert.Equal(t, "Mapped Resource", items[0].ResourceName)
 	assert.NoError(t, mock.ExpectationsWereMet())
 }
 
