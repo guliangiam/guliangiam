@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"strings"
 
+	appuow "github.com/guliangiam/guliangiam/internal/app/uow"
 	userdomain "github.com/guliangiam/guliangiam/internal/domain/users"
 	apperrors "github.com/guliangiam/guliangiam/internal/platform/errors"
 	"github.com/guliangiam/guliangiam/internal/platform/passwordhistory"
@@ -67,22 +68,29 @@ func (s *Service) CheckPasswordHistory(ctx context.Context, command CheckPasswor
 	}
 
 	// Retrieve password history.
-	history, err := s.UOW.Users().GetPasswordHistory(ctx, command.UserID, limit)
-	if err != nil {
+	// FORCE RLS history reads require the transaction-local tenant scope.
+	var history []userdomain.PasswordHistoryEntry
+	if err := s.UOW.WithinTransaction(ctx, func(ctx context.Context, tx appuow.UnitOfWork) error {
+		var err error
+		history, err = tx.Users().GetPasswordHistory(ctx, command.UserID, limit)
+		return err
+	}); err != nil {
 		return err
 	}
 
 	// Check against each historical entry using verification (supports both
 	// legacy SHA-256 and new argon2id hashes).
+	matched := false
 	for _, entry := range history {
-		matched, err := verifyPasswordHistoryHash(command.Password, entry.PasswordHash)
+		entryMatched, err := verifyPasswordHistoryEntry(command.Password, entry)
 		if err != nil {
 			slog.WarnContext(ctx, "failed to verify password history entry", "error", err)
-			continue
+			return apperrors.NewInternal("verify password history entry")
 		}
-		if matched {
-			return passwordHistoryReuseError(limit)
-		}
+		matched = matched || entryMatched
+	}
+	if matched {
+		return passwordHistoryReuseError(limit)
 	}
 
 	return nil
@@ -101,6 +109,14 @@ func createPasswordHistoryHash(password string) (string, error) {
 //   - New argon2id hashes (prefixed with "$argon2id$")
 func verifyPasswordHistoryHash(password, storedHash string) (bool, error) {
 	return passwordhistory.Verify(password, storedHash)
+}
+
+func verifyPasswordHistoryEntry(password string, entry userdomain.PasswordHistoryEntry) (bool, error) {
+	algorithm, ok := entry.PasswordVerificationAlgorithm()
+	if !ok || algorithm != userdomain.PasswordAlgorithmArgon2ID {
+		return false, apperrors.NewInternal("unsupported password history algorithm")
+	}
+	return verifyPasswordHistoryHash(password, entry.PasswordHash)
 }
 
 // hashPasswordForHistorySHA256 is the legacy SHA-256 hashing function kept for
@@ -124,17 +140,14 @@ func ValidatePasswordNotReused(ctx context.Context, store passwordHistoryStore, 
 	if limit <= 0 {
 		limit = DefaultPasswordHistoryCount
 	}
-	history := fetchPasswordHistoryForReuse(ctx, store.Users(), userID, limit)
-	return checkPasswordHistoryEntries(history, newPassword, limit)
+	history, err := store.Users().GetPasswordHistory(ctx, userID, limit)
+	if err != nil {
+		return err
+	}
+	return checkPasswordHistoryEntries(ctx, history, newPassword, limit)
 }
 
-// fetchPasswordHistoryForReuse reads history entries with the deliberate
-// fail-open policy: password history is a policy add-on, not an authentication
-// boundary. When the store is unavailable (missing migration, query failure,
-// database hiccup) blocking the change would leave an enforced user unable to
-// clear need_update_password — i.e. locked out with no self-service path. The
-// worst degradation is one reused password; the event must stay alertable.
-func fetchPasswordHistoryForReuse(ctx context.Context, users userdomain.Repository, userID string, limit int) []userdomain.PasswordHistoryEntry {
+func readPasswordHistoryForReuse(ctx context.Context, users userdomain.Repository, userID string, limit int) ([]userdomain.PasswordHistoryEntry, error) {
 	if limit <= 0 {
 		limit = DefaultPasswordHistoryCount
 	}
@@ -144,27 +157,29 @@ func fetchPasswordHistoryForReuse(ctx context.Context, users userdomain.Reposito
 		slog.ErrorContext(ctx, "password history lookup failed; skipping reuse check",
 			"event", "password_history_fail_open",
 			"error", err, "user_id", userID)
-		return nil
+		return nil, err
 	}
-	return history
+	return history, nil
 }
 
 // checkPasswordHistoryEntries compares a candidate password against
 // pre-fetched entries, outside any transaction. Callers on a FORCE RLS store
 // must fetch entries inside a tenant-scoped transaction (see changePassword).
-func checkPasswordHistoryEntries(history []userdomain.PasswordHistoryEntry, newPassword string, limit int) error {
+func checkPasswordHistoryEntries(ctx context.Context, history []userdomain.PasswordHistoryEntry, newPassword string, limit int) error {
 	if limit <= 0 {
 		limit = DefaultPasswordHistoryCount
 	}
+	matched := false
 	for _, entry := range history {
-		matched, err := verifyPasswordHistoryHash(newPassword, entry.PasswordHash)
+		entryMatched, err := verifyPasswordHistoryEntry(newPassword, entry)
 		if err != nil {
-			slog.Warn("failed to verify password history entry", "error", err)
-			continue
+			slog.WarnContext(ctx, "failed to verify password history entry", "error", err)
+			return apperrors.NewInternal("verify password history entry")
 		}
-		if matched {
-			return passwordHistoryReuseError(limit)
-		}
+		matched = matched || entryMatched
+	}
+	if matched {
+		return passwordHistoryReuseError(limit)
 	}
 	return nil
 }

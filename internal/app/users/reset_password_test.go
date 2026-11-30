@@ -235,12 +235,20 @@ func TestResetUserPassword_SuccessRevokesCredentialsAndAudits(t *testing.T) {
 		return nil
 	}
 	var historyEntry *userdomain.PasswordHistoryEntry
+	var prunedUserID string
+	var prunedKeepCount int
+	userRepo.deletePasswordHistoryBeyondFn = func(_ context.Context, userID string, keepCount int) error {
+		prunedUserID, prunedKeepCount = userID, keepCount
+		return nil
+	}
 	userRepo.createPasswordHistoryFn = func(_ context.Context, entry *userdomain.PasswordHistoryEntry) error {
 		historyEntry = entry
 		return nil
 	}
 	orgRepo := &mockOrgRepo{getByIDFn: func(context.Context, string) (*orgdomain.Organization, error) {
-		return newTestOrganization(), nil
+		org := newTestOrganization()
+		org.Security.PasswordPolicy = map[string]any{"passwordHistoryCount": 9}
+		return org, nil
 	}}
 
 	sessions := &mockSessionRepo{revokeByUserFn: func(context.Context, string, time.Time) (int64, error) {
@@ -299,6 +307,10 @@ func TestResetUserPassword_SuccessRevokesCredentialsAndAudits(t *testing.T) {
 	matched, err := passwordhistory.Verify("NewPassw0rd!2026", historyEntry.PasswordHash)
 	if err != nil || !matched {
 		t.Fatalf("history hash is not verifiable with the history algorithm: matched=%v err=%v", matched, err)
+	}
+
+	if prunedUserID != testUserID || prunedKeepCount != 9 {
+		t.Fatalf("history prune scope = %s/%d, want %s/9", prunedUserID, prunedKeepCount, testUserID)
 	}
 
 	if result.SessionsRevoked != 2 || result.RefreshRevoked != 1 || result.AccessRevoked != 3 || result.TrustedDevicesRevoked != 4 {
@@ -366,8 +378,119 @@ func TestResetUserPassword_SuccessRevokesCredentialsAndAudits(t *testing.T) {
 	}
 }
 
-// TestResetUserPassword_NotificationFailureDoesNotFailReset 覆盖：通知投递失败
-// 只记录日志，不影响已完成的口令重置与审计。
+func TestResetUserPassword_UnverifiableHistoryHasNoSideEffects(t *testing.T) {
+	validHash, err := passwordhistory.Hash(baseResetCommand().Password)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tests := []struct {
+		name       string
+		entry      userdomain.PasswordHistoryEntry
+		historyErr error
+		wantCode   apperrors.Code
+	}{
+		{
+			name:     "malformed legacy hash",
+			entry:    userdomain.PasswordHistoryEntry{PasswordAlgo: userdomain.PasswordAlgorithmArgon2ID, PasswordHash: strings.Repeat("z", 64)},
+			wantCode: apperrors.CodeInternal,
+		},
+		{
+			name:     "unknown algorithm",
+			entry:    userdomain.PasswordHistoryEntry{PasswordAlgo: "unknown", PasswordHash: validHash},
+			wantCode: apperrors.CodeInternal,
+		},
+		{
+			name:       "history lookup failure",
+			historyErr: apperrors.NewUnavailable("history store unavailable"),
+			wantCode:   apperrors.CodeUnavailable,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			user := newResetTarget()
+			originalRevision, originalUpdatedAt := user.Revision, user.UpdatedAt
+			userRepo := &mockUserRepo{
+				getByIDForOrganizationFn: func(context.Context, string, string) (*userdomain.User, error) {
+					return user, nil
+				},
+				getPasswordHistoryFn: func(context.Context, string, int) ([]userdomain.PasswordHistoryEntry, error) {
+					if tt.historyErr != nil {
+						return nil, tt.historyErr
+					}
+					return []userdomain.PasswordHistoryEntry{tt.entry}, nil
+				},
+			}
+			orgRepo := &mockOrgRepo{getByIDFn: func(context.Context, string) (*orgdomain.Organization, error) {
+				return newTestOrganization(), nil
+			}}
+			var wroteCredential, wroteHistory, updatedUser, prunedHistory bool
+			userRepo.updatePasswordCredentialFn = func(context.Context, *userdomain.UserCredentials) error {
+				wroteCredential = true
+				return nil
+			}
+			userRepo.createPasswordHistoryFn = func(context.Context, *userdomain.PasswordHistoryEntry) error {
+				wroteHistory = true
+				return nil
+			}
+			userRepo.deletePasswordHistoryBeyondFn = func(context.Context, string, int) error {
+				prunedHistory = true
+				return nil
+			}
+			userRepo.updateForOrganizationFn = func(context.Context, *userdomain.User, string) error {
+				updatedUser = true
+				return nil
+			}
+			var revokedSessions, revokedRefresh, revokedAccess bool
+			sessions := &mockSessionRepo{revokeByUserFn: func(context.Context, string, time.Time) (int64, error) {
+				revokedSessions = true
+				return 0, nil
+			}}
+			tokens := &mockTokenRepo{
+				revokeRefreshByUserFn: func(context.Context, string, time.Time) (int64, error) {
+					revokedRefresh = true
+					return 0, nil
+				},
+				revokeByQueryFn: func(context.Context, tokendomain.RevokeQuery, time.Time) (int64, error) {
+					revokedAccess = true
+					return 0, nil
+				},
+			}
+			devices := &stubTrustedDevices{}
+			records := &fakeRecordsRepo{}
+			outbox := &capturingOutbox{}
+			notifier := &capturingNotifier{}
+			uow := &testUnitOfWork{
+				users:          userRepo,
+				organizations:  orgRepo,
+				sessions:       sessions,
+				tokens:         tokens,
+				records:        records,
+				outbox:         outbox,
+				trustedDevices: devices,
+				platformAdmins: platformAdminNotFound(),
+			}
+			service := resetService(uow)
+			service.Notifier = notifier
+
+			_, err := service.ResetUserPassword(context.Background(), baseResetCommand())
+			requireCode(t, err, tt.wantCode)
+			if wroteCredential || wroteHistory || updatedUser || prunedHistory {
+				t.Fatalf("password reset writes: credential=%v history=%v user=%v prune=%v", wroteCredential, wroteHistory, updatedUser, prunedHistory)
+			}
+			if revokedSessions || revokedRefresh || revokedAccess || len(devices.orgIDs) != 0 {
+				t.Fatalf("password reset revocations: sessions=%v refresh=%v access=%v devices=%v", revokedSessions, revokedRefresh, revokedAccess, devices.orgIDs)
+			}
+			if len(records.created) != 0 || len(outbox.events) != 0 || len(notifier.commands) != 0 {
+				t.Fatalf("password reset events: audit=%d outbox=%d notifications=%d", len(records.created), len(outbox.events), len(notifier.commands))
+			}
+			if user.Revision != originalRevision || user.UpdatedAt != originalUpdatedAt {
+				t.Fatalf("target user was mutated: revision=%d updatedAt=%v", user.Revision, user.UpdatedAt)
+			}
+		})
+	}
+}
+
 func TestResetUserPassword_NotificationFailureDoesNotFailReset(t *testing.T) {
 	user := newResetTarget()
 	userRepo := &mockUserRepo{

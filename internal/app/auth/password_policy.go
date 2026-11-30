@@ -70,15 +70,17 @@ func checkPasswordHistory(ctx context.Context, tx appuow.UnitOfWork, userID, new
 		return apperrors.NewInternal("retrieve password history")
 	}
 
+	matched := false
 	for i := range history {
-		matched, err := verifyPasswordHistoryHash(newPassword, history[i].PasswordHash)
+		entryMatched, err := verifyPasswordHistoryEntry(newPassword, history[i])
 		if err != nil {
 			slog.WarnContext(ctx, "failed to verify password history entry", "error", err)
-			continue
+			return apperrors.NewInternal("verify password history entry")
 		}
-		if matched {
-			return passwordHistoryReuseError(historyCount)
-		}
+		matched = matched || entryMatched
+	}
+	if matched {
+		return passwordHistoryReuseError(historyCount)
 	}
 
 	return nil

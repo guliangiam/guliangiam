@@ -120,25 +120,31 @@ func (r *historyOrgRepo) GetByID(_ context.Context, _ string) (*orgdomain.Organi
 
 type historySessionRepo struct {
 	sessionsdomain.Repository
+	revocations int
 }
 
 func (r *historySessionRepo) RevokeByUserExcept(_ context.Context, _ string, _ string, _ time.Time) (int64, error) {
+	r.revocations++
 	return 0, nil
 }
 
 func (r *historySessionRepo) RevokeByUser(_ context.Context, _ string, _ time.Time) (int64, error) {
+	r.revocations++
 	return 0, nil
 }
 
 type historyTokenRepo struct {
 	tokendomain.Repository
+	revocations int
 }
 
 func (r *historyTokenRepo) RevokeRefreshByUser(_ context.Context, _ string, _ time.Time) (int64, error) {
+	r.revocations++
 	return 0, nil
 }
 
 func (r *historyTokenRepo) RevokeByQuery(_ context.Context, _ tokendomain.RevokeQuery, _ time.Time) (int64, error) {
+	r.revocations++
 	return 0, nil
 }
 

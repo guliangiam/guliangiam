@@ -112,7 +112,15 @@ func (s *Service) changePassword(ctx context.Context, command ChangePasswordComm
 			return err
 		}
 		if p := resolvePasswordPolicy(org); p.PasswordHistoryCount > 0 {
-			historyEntries = fetchPasswordHistoryForReuse(ctx, tx.Users(), user.ID, p.PasswordHistoryCount)
+			var historyErr error
+			// A failed query aborts PostgreSQL's current transaction; the nested
+			// transaction rolls back to a savepoint before fail-open is applied.
+			if err := tx.WithinTransaction(ctx, func(ctx context.Context, historyTx appuow.UnitOfWork) error {
+				historyEntries, historyErr = readPasswordHistoryForReuse(ctx, historyTx.Users(), user.ID, p.PasswordHistoryCount)
+				return historyErr
+			}); err != nil && historyErr == nil {
+				return err
+			}
 		}
 		return nil
 	}); readErr != nil {
@@ -136,7 +144,7 @@ func (s *Service) changePassword(ctx context.Context, command ChangePasswordComm
 	// Enforce password history — cannot reuse recent passwords. Entries were
 	// fetched in the read transaction; comparison is pure CPU here.
 	if policy.PasswordHistoryCount > 0 {
-		if histErr := checkPasswordHistoryEntries(historyEntries, command.NewPassword, policy.PasswordHistoryCount); histErr != nil {
+		if histErr := checkPasswordHistoryEntries(ctx, historyEntries, command.NewPassword, policy.PasswordHistoryCount); histErr != nil {
 			return histErr
 		}
 	}

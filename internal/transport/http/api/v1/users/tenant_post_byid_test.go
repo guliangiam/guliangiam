@@ -65,6 +65,7 @@ type postByIDRepo struct {
 	replaceGroups      int
 	remainingGroups    []string
 	createdHistory     int
+	prunedHistory      int
 	updatePasswordCred int
 }
 
@@ -143,6 +144,14 @@ func (r *postByIDRepo) GetPasswordHistory(context.Context, string, int) ([]userd
 
 func (r *postByIDRepo) CreatePasswordHistory(context.Context, *userdomain.PasswordHistoryEntry) error {
 	r.createdHistory++
+	return nil
+}
+
+func (r *postByIDRepo) DeletePasswordHistoryBeyond(_ context.Context, userID string, keepCount int) error {
+	if userID != r.user.ID || keepCount < 5 {
+		return apperrors.NewInvalidArgument("invalid history prune scope")
+	}
+	r.prunedHistory++
 	return nil
 }
 
@@ -531,6 +540,7 @@ var postByIDRoutes = []postByIDRoute{
 			assert.Equal(t, 1, h.repo.updateCalls, "own tenant must persist the user once")
 			assert.Equal(t, 1, h.repo.updatePasswordCred, "reset must write the password columns once")
 			assert.Equal(t, 1, h.repo.createdHistory, "previous password must be archived once")
+			assert.Equal(t, 1, h.repo.prunedHistory, "password history must be pruned to policy")
 			assert.Equal(t, 1, h.sessions.revokeByUserCalls, "password reset cascades sessions")
 			assert.Equal(t, 1, h.tokens.revokeCalls, "password reset cascades access tokens")
 			assert.Equal(t, 1, h.devices.revokeByUserCalls, "password reset cascades trusted devices")

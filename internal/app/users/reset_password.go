@@ -3,6 +3,7 @@ package users
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -16,6 +17,7 @@ import (
 	userdomain "github.com/guliangiam/guliangiam/internal/domain/users"
 	apperrors "github.com/guliangiam/guliangiam/internal/platform/errors"
 	"github.com/guliangiam/guliangiam/internal/platform/passwordhistory"
+	"github.com/guliangiam/guliangiam/internal/platform/redact"
 )
 
 const maxResetReasonRunes = 128
@@ -140,6 +142,13 @@ func (s *Service) ResetUserPassword(ctx context.Context, command ResetUserPasswo
 			NeedUpdatePassword: true,
 		}); err != nil {
 			return err
+		}
+
+		if policy.PasswordHistoryCount > 0 {
+			if pruneErr := tx.Users().DeletePasswordHistoryBeyond(ctx, user.ID, policy.PasswordHistoryCount); pruneErr != nil {
+				slog.WarnContext(ctx, "password history prune failed",
+					"user_id", user.ID, "error_category", redact.ErrorCategory(pruneErr))
+			}
 		}
 
 		user.UpdatedAt = now

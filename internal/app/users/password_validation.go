@@ -74,23 +74,29 @@ func passwordRuleError(message string, extra map[string]any) error {
 // comparison must use the same algorithm; the returned 422 carries a failures
 // list so clients can render every failed rule.
 func checkPasswordHistoryAgainstEntries(entries []userdomain.PasswordHistoryEntry, newPassword string, historyCount int) error {
+	matched := false
 	for i := range entries {
-		matched, err := passwordhistory.Verify(newPassword, entries[i].PasswordHash)
+		algorithm, ok := entries[i].PasswordVerificationAlgorithm()
+		if !ok || algorithm != userdomain.PasswordAlgorithmArgon2ID {
+			return apperrors.NewInternal("unsupported password history algorithm")
+		}
+		entryMatched, err := passwordhistory.Verify(newPassword, entries[i].PasswordHash)
 		if err != nil {
-			continue
+			return apperrors.NewInternal("verify password history entry")
 		}
-		if matched {
-			message := fmt.Sprintf("password cannot be reused (checked against last %d passwords)", historyCount)
-			return passwordRuleError(message, map[string]any{
-				"rule":         "password_history",
-				"historyCount": historyCount,
-				"failures": []map[string]any{{
-					metaKeyField: "password",
-					"rule":       "password_history",
-					"message":    message,
-				}},
-			})
-		}
+		matched = matched || entryMatched
+	}
+	if matched {
+		message := fmt.Sprintf("password cannot be reused (checked against last %d passwords)", historyCount)
+		return passwordRuleError(message, map[string]any{
+			"rule":         "password_history",
+			"historyCount": historyCount,
+			"failures": []map[string]any{{
+				metaKeyField: "password",
+				"rule":       "password_history",
+				"message":    message,
+			}},
+		})
 	}
 	return nil
 }

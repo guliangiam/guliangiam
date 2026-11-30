@@ -1,6 +1,6 @@
 # GuliangIAM 开发规范手册
 
-**文档版本**：V4.408（版本沿革见仓库根目录 [`CHANGELOG.md`](../CHANGELOG.md)）
+**文档版本**：V4.409（版本沿革见仓库根目录 [`CHANGELOG.md`](../CHANGELOG.md)）
 **基线日期**：2026-09-17
 **适用团队**：全体开发 / 测试 / DBA / DevOps / 安全
 **文档状态**：正式发布
@@ -3422,6 +3422,7 @@ guliangiam-server
 |------|------|------|
 | Argon2id（用户口令） | 默认，新账户 | alexedwards `DefaultParams`：memory=64MiB, iterations=1, parallelism=NumCPU, salt=16B, hash=32B（事实源 `internal/infra/cred/argon2id.go`） |
 | Argon2id（Client Secret） | 应用客户端密钥哈希 | memory=64MiB, iterations=3, parallelism=2, salt=16B, hash=32B（事实源 `internal/platform/crypto/client_secret.go`） |
+| Argon2id（口令历史） | 历史口令校验，带 pepper | memory=64MiB, iterations=3, parallelism=2, salt=16B, hash=32B（事实源 `internal/platform/passwordhistory/passwordhistory.go`） |
 | bcrypt | 遗留兼容 | cost=10 |
 | PBKDF2-SHA256 | 遗留兼容 | 600,000 iterations |
 | PBKDF2-SHA512 | 遗留兼容 | - |
@@ -3431,6 +3432,8 @@ guliangiam-server
 | Plain | 仅测试 | - |
 
 **自动升级**：登录时若检测到遗留算法（非 Argon2id），自动以 Argon2id 重新哈希并持久化。
+
+**口令历史失败语义**：历史读取失败仅允许自助改密复用检查 fail-open，且 PostgreSQL 必须在嵌套事务中回滚 SAVEPOINT 后再继续；管理员重置、找回重置和显式校验读取失败必须拒绝。成功读取后必须校验全部条目，任何空哈希、损坏格式、未知算法或校验错误均 fail-close（500 `internal`），前序命中不得掩盖后续损坏，且不得产生凭据、历史、吊销、审计、Outbox 或通知副作用。Argon2id 校验须先限制编码总长度、参数段和 salt/key 编码段，严格校验参数段为规范十进制 `m/t/p` 格式，再限制成本参数与解码后材料长度，legacy 仅接受严格 64 位十六进制 SHA-256。
 
 ### 14.6 Secret 轮换审计
 
