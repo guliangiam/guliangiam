@@ -210,16 +210,27 @@ func (s Service) ReplaceUser(ctx context.Context, orgID, id string, scimUser Sci
 	user.ExternalID = scimUser.ExternalID
 	user.IsForbidden = !scimUser.Active
 	user.Profile.DisplayName = scimUser.DisplayName
-
+	user.Profile.FirstName = ""
+	user.Profile.LastName = ""
 	if scimUser.Name != nil {
 		user.Profile.FirstName = scimUser.Name.GivenName
 		user.Profile.LastName = scimUser.Name.FamilyName
 	}
+	previousEmail := user.Profile.Email
+	previousPhone := user.Profile.Phone
+	user.Profile.Email = ""
+	user.Profile.Phone = ""
 	if len(scimUser.Emails) > 0 {
 		user.Profile.Email = scimUser.Emails[0].Value
 	}
 	if len(scimUser.PhoneNumbers) > 0 {
 		user.Profile.Phone = scimUser.PhoneNumbers[0].Value
+	}
+	if user.Profile.Email != previousEmail {
+		user.Profile.EmailVerified = false
+	}
+	if user.Profile.Phone != previousPhone {
+		user.Profile.PhoneVerified = false
 	}
 
 	user.UpdatedAt = s.Clock.Now()
