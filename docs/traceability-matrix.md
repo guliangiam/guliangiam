@@ -604,7 +604,7 @@
 | `035` | `docs/adr/ADR-033-face-id-provider-spi.md`, `docs/adr/ADR-035-payment-channel-spi.md`, `docs/adr/ADR-037-provider-registry-boundary.md`, `docs/adr/README.md`, `docs/design/commerce/payment.md` ... (+1) |
 | `036` | `docs/acceptance-criteria.md`, `docs/adr/ADR-016-rls-tenant-isolation.md`, `docs/adr/ADR-036-scope-aware-rls-hybrid.md`, `docs/adr/ADR-037-provider-registry-boundary.md`, `docs/adr/README.md` ... (+4) |
 | `037` | `docs/adr/ADR-037-provider-registry-boundary.md`, `docs/adr/README.md`, `docs/design/infrastructure/providers.md` |
-| `038` | `docs/adr/ADR-038-access-token-subject-model.md`, `docs/adr/README.md` |
+| `038` | `docs/acceptance-criteria.md`, `docs/adr/ADR-038-access-token-subject-model.md`, `docs/adr/README.md`, `docs/design/protocol/oauth2.md` |
 
 ## 开放项清单（111 项）
 
