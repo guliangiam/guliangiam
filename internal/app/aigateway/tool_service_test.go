@@ -287,8 +287,8 @@ func TestGatewayService_Chat_ToolExecutor_Integration(t *testing.T) {
 	router := &mockRouter{
 		res: &domain.RouteResolution{
 			Provider:     &domain.LlmProvider{ID: "p-1", OrganizationID: "org-1", Name: "openai"},
-			Model:        &domain.LlmModel{ID: "m-1", ProviderModelName: "gpt-4"},
-			Route:        &domain.LlmRoute{ID: "r-1", AliasID: "a-1", ModelID: "m-1", Priority: 1},
+			Model:        &domain.LlmModel{ID: "m-1", OrganizationID: "org-1", ProviderModelName: "gpt-4"},
+			Route:        &domain.LlmRoute{ID: "r-1", OrganizationID: "org-1", AliasID: "a-1", ModelID: "m-1", Priority: 1},
 			ProtocolFace: "openai",
 			Health:       &domain.ProviderHealth{},
 		},
@@ -296,7 +296,7 @@ func TestGatewayService_Chat_ToolExecutor_Integration(t *testing.T) {
 	registry := newMockRegistry()
 	registry.Register("openai", upstream)
 
-	svc := buildServiceWithDeps(t, nil, nil, &fakeApiKeysWithLimits{rpm: &rpm, tpm: &tpm})
+	svc := buildServiceWithDeps(t, nil, &mockOutboxRepo{}, &fakeApiKeysWithLimits{rpm: &rpm, tpm: &tpm})
 	svc.Upstreams = registry
 	svc.Routers = router
 	svc.ToolExecutor = exec
@@ -357,8 +357,8 @@ func TestGatewayService_Chat_NoMCPBinding_Passthrough(t *testing.T) {
 	router := &mockRouter{
 		res: &domain.RouteResolution{
 			Provider:     &domain.LlmProvider{ID: "p-1", OrganizationID: "org-1", Name: "openai"},
-			Model:        &domain.LlmModel{ID: "m-1", ProviderModelName: "gpt-4"},
-			Route:        &domain.LlmRoute{ID: "r-1", AliasID: "a-1", ModelID: "m-1", Priority: 1},
+			Model:        &domain.LlmModel{ID: "m-1", OrganizationID: "org-1", ProviderModelName: "gpt-4"},
+			Route:        &domain.LlmRoute{ID: "r-1", OrganizationID: "org-1", AliasID: "a-1", ModelID: "m-1", Priority: 1},
 			ProtocolFace: "openai",
 			Health:       &domain.ProviderHealth{},
 		},
@@ -366,7 +366,7 @@ func TestGatewayService_Chat_NoMCPBinding_Passthrough(t *testing.T) {
 	registry := newMockRegistry()
 	registry.Register("openai", upstream)
 
-	svc := buildServiceWithDeps(t, nil, nil, &fakeApiKeysWithLimits{rpm: &rpm, tpm: &tpm})
+	svc := buildServiceWithDeps(t, nil, &mockOutboxRepo{}, &fakeApiKeysWithLimits{rpm: &rpm, tpm: &tpm})
 	svc.Upstreams = registry
 	svc.Routers = router
 	svc.ToolExecutor = exec

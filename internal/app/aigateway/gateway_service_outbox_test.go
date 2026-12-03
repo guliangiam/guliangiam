@@ -215,18 +215,21 @@ func TestGatewayService_Chat_TPMExceeded_EmitsQuotaExceeded(t *testing.T) {
 	t.Logf("TPM quota exceeded payload: %s", string(evt.Payload))
 }
 
-func TestGatewayService_OutboxNil_NoPanic(t *testing.T) {
+func TestGatewayService_OutboxNil_FailsClosedAndRollsBackUsage(t *testing.T) {
 	rpm := 1000
 	tpm := 50000
 	meter := newMockQuotaMeter()
 
 	svc := buildServiceWithDeps(t, meter, nil, &fakeApiKeysWithLimits{rpm: &rpm, tpm: &tpm})
+	usage := svc.UsageLogs.(*mockUsageLogsRepo)
 
-	_, err := svc.Chat(context.Background(), "hash-xyz", "gpt-4", makeValidReq())
-	if err != nil {
-		t.Fatalf("unexpected err with outbox=nil: %v", err)
+	resp, err := svc.Chat(context.Background(), "hash-xyz", "gpt-4", makeValidReq())
+	if err == nil || resp != nil {
+		t.Fatal("missing outbox must fail the completed call and roll back usage")
 	}
-	// 不崩溃 = 通过
+	if usage.calls != 0 || usage.last != nil {
+		t.Fatal("outbox failure must not commit a usage row")
+	}
 }
 
 // ── helpers ───────────────────────────────────────────────────────────
@@ -269,8 +272,8 @@ func buildServiceWithDeps(
 			Provider: &domain.LlmProvider{
 				ID: "p-1", OrganizationID: "org-1", Name: "openai",
 			},
-			Model:        &domain.LlmModel{ID: "m-1", ProviderModelName: "gpt-4o"},
-			Route:        &domain.LlmRoute{ID: "r-1", AliasID: "a-1", ModelID: "m-1", Priority: 1},
+			Model:        &domain.LlmModel{ID: "m-1", OrganizationID: "org-1", ProviderModelName: "gpt-4o"},
+			Route:        &domain.LlmRoute{ID: "r-1", OrganizationID: "org-1", AliasID: "a-1", ModelID: "m-1", Priority: 1},
 			ProtocolFace: "openai",
 			Health:       &domain.ProviderHealth{}, // empty state = healthy
 		},
@@ -295,7 +298,7 @@ func buildServiceWithDeps(
 
 	usageLogs := &mockUsageLogsRepo{}
 
-	return NewGatewayService(
+	svc := NewGatewayService(
 		mockClock{t: fixedNow},
 		mockUUID{s: "uuid-fixed", e: nil},
 		router, registry,
@@ -303,6 +306,12 @@ func buildServiceWithDeps(
 		apiKeys, nil, &stubProviderRepo{}, &stubHealthRepo{},
 		meter, outbox,
 	)
+	var txOutbox *mockOutboxRepo
+	if outbox != nil {
+		txOutbox = outbox.(*mockOutboxRepo)
+	}
+	svc.UoW = &mockAIGatewayUoW{usage: usageLogs, outbox: txOutbox}
+	return svc
 }
 
 // silence "imported and not used" warning

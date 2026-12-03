@@ -12,7 +12,9 @@ import (
 	"time"
 
 	appgateway "github.com/guliangiam/guliangiam/internal/app/aigateway"
+	appuow "github.com/guliangiam/guliangiam/internal/app/uow"
 	domain "github.com/guliangiam/guliangiam/internal/domain/aigateway"
+	domainoutbox "github.com/guliangiam/guliangiam/internal/domain/outbox"
 	platformclock "github.com/guliangiam/guliangiam/internal/platform/clock"
 	apperrors "github.com/guliangiam/guliangiam/internal/platform/errors"
 	platformuuid "github.com/guliangiam/guliangiam/internal/platform/uuid"
@@ -227,6 +229,33 @@ func (m *gwMockUsageLogsRepo) QueryStats(ctx context.Context, org string, days i
 	return &domain.UsageStats{}, nil
 }
 
+type gwMockOutboxRepo struct {
+	events []*domainoutbox.OutboxEvent
+}
+
+func (m *gwMockOutboxRepo) Enqueue(ctx context.Context, item *domainoutbox.OutboxEvent) error {
+	m.events = append(m.events, item)
+	return nil
+}
+func (m *gwMockOutboxRepo) EnqueueBatch(ctx context.Context, items []*domainoutbox.OutboxEvent) error {
+	m.events = append(m.events, items...)
+	return nil
+}
+
+// gwMockUoW provides the transaction-bound usage/outbox capability the data
+// plane requires; without it Chat/Embedding fail closed after a successful call.
+type gwMockUoW struct {
+	appuow.UnitOfWork
+	usage  domain.UsageLogsRepo
+	outbox domainoutbox.Repository
+}
+
+func (u gwMockUoW) WithinTransaction(ctx context.Context, fn func(context.Context, appuow.UnitOfWork) error) error {
+	return fn(ctx, u)
+}
+func (u gwMockUoW) UsageLogs() domain.UsageLogsRepo { return u.usage }
+func (u gwMockUoW) Outbox() domainoutbox.Repository { return u.outbox }
+
 type gwStubProvidersRepo struct{}
 
 func (gwStubProvidersRepo) GetByID(ctx context.Context, id string) (*domain.LlmProvider, error) {
@@ -287,8 +316,8 @@ func newTestGatewayRouter(t *testing.T) (chi.Router, *gwFakeApiKeysRepo, *gwFake
 
 	// Route resolution: alias → model → provider
 	provider := &domain.LlmProvider{ID: "p-1", OrganizationID: "org-1", Name: "openai"}
-	model := &domain.LlmModel{ID: "m-1", ProviderModelName: "gpt-4o"}
-	route := &domain.LlmRoute{ID: "r-1", AliasID: "a-1", ModelID: "m-1", Priority: 1}
+	model := &domain.LlmModel{ID: "m-1", OrganizationID: "org-1", ProviderModelName: "gpt-4o"}
+	route := &domain.LlmRoute{ID: "r-1", OrganizationID: "org-1", AliasID: "a-1", ModelID: "m-1", Priority: 1}
 	resolution := &domain.RouteResolution{
 		Provider:     provider,
 		Model:        model,
@@ -344,6 +373,7 @@ func newTestGatewayRouter(t *testing.T) (chi.Router, *gwFakeApiKeysRepo, *gwFake
 		nil, // meter disabled
 		nil, // outbox disabled
 	)
+	svc.UoW = gwMockUoW{usage: &gwMockUsageLogsRepo{}, outbox: &gwMockOutboxRepo{}}
 
 	handler := NewHandler(svc)
 
@@ -599,8 +629,8 @@ func TestGatewayHandler_ChatStream_OpenAI_Face(t *testing.T) {
 	registry.Register("gemini", upstream)
 
 	provider := &domain.LlmProvider{ID: "p-1", OrganizationID: "org-1", Name: "openai"}
-	model := &domain.LlmModel{ID: "m-1", ProviderModelName: "gpt-4o"}
-	route := &domain.LlmRoute{ID: "r-1", AliasID: "a-1", ModelID: "m-1", Priority: 1}
+	model := &domain.LlmModel{ID: "m-1", OrganizationID: "org-1", ProviderModelName: "gpt-4o"}
+	route := &domain.LlmRoute{ID: "r-1", OrganizationID: "org-1", AliasID: "a-1", ModelID: "m-1", Priority: 1}
 	router := &gwMockRouter{res: &domain.RouteResolution{
 		Provider:     provider,
 		Model:        model,

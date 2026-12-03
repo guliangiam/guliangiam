@@ -4,6 +4,7 @@ import (
 	"context"
 
 	domain "github.com/guliangiam/guliangiam/internal/domain/aigateway"
+	apperrors "github.com/guliangiam/guliangiam/internal/platform/errors"
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/promauto"
 )
@@ -78,6 +79,17 @@ var (
 			Help:      "Total number of tool_use blocks executed by the gateway (MCP-backed)",
 		},
 		[]string{metaOrganization, metaProvider, "tool_name", metaStatus},
+	)
+
+	// gatewayUsageLedgerFailures 记录用量/Outbox 原子事务失败。
+	// 仅使用低基数的组织、计量状态与净化错误码，不暴露 request/api key。
+	gatewayUsageLedgerFailures = promauto.NewCounterVec(
+		prometheus.CounterOpts{
+			Namespace: metricNamespace,
+			Name:      "aigateway_usage_ledger_failures_total",
+			Help:      "Total failed AI Gateway usage/outbox atomic transactions",
+		},
+		[]string{metaOrganization, metaStatus, "error_code"},
 	)
 
 	// gatewayCircuitState 记录 provider 健康状态（Gauge）。
@@ -215,6 +227,11 @@ func RecordQuotaExceeded(orgID, apiKeyID, scope, limitType string) {
 
 // RecordToolExecution 记录工具调用执行（成功或失败）。
 // toolName: MCP tool name; status: "success" / "failure"
+// RecordUsageLedgerFailure 记录已回滚的用量/Outbox 事务失败。
+func RecordUsageLedgerFailure(orgID, status string, code apperrors.Code) {
+	gatewayUsageLedgerFailures.WithLabelValues(orgID, status, string(code)).Inc()
+}
+
 func RecordToolExecution(orgID, providerID, toolName, status string) {
 	gatewayToolExecutionsTotal.WithLabelValues(orgID, providerID, toolName, status).Inc()
 }

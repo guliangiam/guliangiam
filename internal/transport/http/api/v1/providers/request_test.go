@@ -16,7 +16,7 @@ func TestCreateProviderRequest_ToCommand(t *testing.T) {
 			ProviderType:   "google",
 			ClientID:       "client-123",
 			ClientSecret:   "secret-456",
-			AppSecret:      "app-secret-789",
+			AppSecret:     "app-secret-789",
 			ProviderURL:    "https://accounts.google.com",
 			AgentID:        "1000002",
 		}

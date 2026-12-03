@@ -21,7 +21,10 @@ func NewRoutesRepository(db shared.DBTX) RoutesRepository {
 	return RoutesRepository{db: db}
 }
 
-var _ domain.RoutesRepo = RoutesRepository{}
+var (
+	_ domain.RoutesRepo             = RoutesRepository{}
+	_ domain.TenantScopedRoutesRepo = RoutesRepository{}
+)
 
 func (r RoutesRepository) GetByID(ctx context.Context, id string) (*domain.LlmRoute, error) {
 	row := r.db.QueryRow(ctx, queryRouteGetByID, id)
@@ -37,6 +40,27 @@ func (r RoutesRepository) GetByID(ctx context.Context, id string) (*domain.LlmRo
 
 func (r RoutesRepository) ListByAlias(ctx context.Context, aliasID string) ([]*domain.LlmRoute, error) {
 	rows, err := r.db.Query(ctx, queryRouteListByAlias, aliasID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	routes := make([]*domain.LlmRoute, 0, 8)
+	for rows.Next() {
+		rt, err := scanLlmRoute(rows)
+		if err != nil {
+			return nil, err
+		}
+		routes = append(routes, rt)
+	}
+	if rowsErr := rows.Err(); rowsErr != nil {
+		return nil, rowsErr
+	}
+	return routes, nil
+}
+
+func (r RoutesRepository) ListByAliasForOrganization(ctx context.Context, organizationID, aliasID string) ([]*domain.LlmRoute, error) {
+	rows, err := r.db.Query(ctx, queryRouteListByAliasForOrganization, organizationID, aliasID)
 	if err != nil {
 		return nil, err
 	}

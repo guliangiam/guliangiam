@@ -19,8 +19,8 @@ type ModelsRepository struct {
 	db mysqlshared.DBTX
 }
 
-func NewModelsRepository(db mysqlshared.DBTX) ModelsRepository {
-	return ModelsRepository{db: db}
+func NewModelsRepository(db mysqlshared.DBTX) *ModelsRepository {
+	return &ModelsRepository{db: db}
 }
 
 var _ domain.ModelsRepo = (*ModelsRepository)(nil)
@@ -178,8 +178,8 @@ type AliasesRepository struct {
 	db mysqlshared.DBTX
 }
 
-func NewAliasesRepository(db mysqlshared.DBTX) AliasesRepository {
-	return AliasesRepository{db: db}
+func NewAliasesRepository(db mysqlshared.DBTX) *AliasesRepository {
+	return &AliasesRepository{db: db}
 }
 
 var _ domain.AliasesRepo = (*AliasesRepository)(nil)
@@ -334,8 +334,8 @@ type PriceVersionsRepository struct {
 	db mysqlshared.DBTX
 }
 
-func NewPriceVersionsRepository(db mysqlshared.DBTX) PriceVersionsRepository {
-	return PriceVersionsRepository{db: db}
+func NewPriceVersionsRepository(db mysqlshared.DBTX) *PriceVersionsRepository {
+	return &PriceVersionsRepository{db: db}
 }
 
 var _ domain.PriceVersionsRepo = (*PriceVersionsRepository)(nil)

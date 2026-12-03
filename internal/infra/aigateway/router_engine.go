@@ -74,28 +74,86 @@ func (e *DefaultRouterEngine) Resolve(ctx context.Context, orgID, alias string, 
 			}
 		}
 	}
-	if a == nil {
+	if a == nil || !a.IsAvailable() {
 		return nil, apperrors.NewUnavailablef("alias %s not found", alias)
 	}
 
-	// 2. Routes
-	routes, err := e.RoutesRepo.ListByAlias(ctx, a.ID)
-	if err != nil || len(routes) == 0 {
+	if orgID != "" && a.OrganizationID != orgID {
+		return nil, apperrors.NewUnauthorized("alias organization mismatch")
+	}
+
+	// 2. Routes — 优先使用带可信组织谓词的窄能力（MySQL 无 RLS）。
+	var routes []*domain.LlmRoute
+	var err error
+	if scoped, ok := e.RoutesRepo.(domain.TenantScopedRoutesRepo); ok && orgID != "" {
+		routes, err = scoped.ListByAliasForOrganization(ctx, orgID, a.ID)
+	} else {
+		routes, err = e.RoutesRepo.ListByAlias(ctx, a.ID)
+	}
+	if err != nil {
+		return nil, apperrors.WrapInternalf(err, "list routes for alias %s", alias)
+	}
+	if len(routes) == 0 {
 		return nil, apperrors.NewUnavailablef("no routes for alias %s", alias)
 	}
 
-	// 3. 解析 chain + 过滤熔断
+	healthByProvider := make(map[string]*domain.ProviderHealth)
+	if orgID != "" {
+		healthRows, healthErr := e.HealthRepo.ListByOrganization(ctx, orgID)
+		if healthErr != nil {
+			return nil, apperrors.WrapInternalf(healthErr, "list provider health for organization %s", orgID)
+		}
+		for _, h := range healthRows {
+			if h != nil {
+				healthByProvider[h.ProviderID] = h
+			}
+		}
+	}
+
+	// 3. 解析 chain + 过滤不可用实体与熔断；自定义 repo 回退路径也必须排斥外租户路由。
 	var cands []resolvedRoute
 	for _, r := range routes {
-		model, _ := e.ModelsRepo.GetByID(ctx, r.ModelID)
-		if model == nil {
+		if r == nil || (orgID != "" && r.OrganizationID != orgID) ||
+			r.Status != domain.RouteStatusActive || r.DeletedAt != nil {
 			continue
 		}
-		provider, _ := e.ProvidersRepo.GetByID(ctx, model.ProviderID)
-		if provider == nil {
+
+		var model *domain.LlmModel
+		if scoped, ok := e.ModelsRepo.(domain.TenantScopedModelsRepo); ok && orgID != "" {
+			model, err = scoped.GetByIDForOrganization(ctx, orgID, r.ModelID)
+		} else {
+			model, err = e.ModelsRepo.GetByID(ctx, r.ModelID)
+		}
+		if err != nil {
+			return nil, apperrors.WrapInternalf(err, "lookup model %s", r.ModelID)
+		}
+		if model == nil || (orgID != "" && model.OrganizationID != orgID) || !model.CanAcceptTraffic() {
 			continue
 		}
-		health, _ := e.HealthRepo.GetByProvider(ctx, provider.ID)
+
+		var provider *domain.LlmProvider
+		if scoped, ok := e.ProvidersRepo.(domain.TenantScopedProvidersRepo); ok && orgID != "" {
+			provider, err = scoped.GetByIDForOrganization(ctx, orgID, model.ProviderID)
+		} else {
+			provider, err = e.ProvidersRepo.GetByID(ctx, model.ProviderID)
+		}
+		if err != nil {
+			return nil, apperrors.WrapInternalf(err, "lookup provider %s", model.ProviderID)
+		}
+		if provider == nil || (orgID != "" && provider.OrganizationID != orgID) ||
+			!provider.IsAvailable() || provider.DeletedAt != nil {
+			continue
+		}
+
+		var health *domain.ProviderHealth
+		if orgID != "" {
+			health = healthByProvider[provider.ID]
+		} else {
+			health, err = e.HealthRepo.GetByProvider(ctx, provider.ID)
+			if err != nil {
+				return nil, apperrors.WrapInternalf(err, "lookup provider health %s", provider.ID)
+			}
+		}
 		if health != nil && health.State == domain.HealthStateOpen {
 			continue
 		}

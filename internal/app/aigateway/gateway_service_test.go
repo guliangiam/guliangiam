@@ -7,9 +7,12 @@ import (
 	"testing"
 	"time"
 
+	appuow "github.com/guliangiam/guliangiam/internal/app/uow"
 	domain "github.com/guliangiam/guliangiam/internal/domain/aigateway"
+	domainoutbox "github.com/guliangiam/guliangiam/internal/domain/outbox"
 	"github.com/guliangiam/guliangiam/internal/platform/clock"
 	apperrors "github.com/guliangiam/guliangiam/internal/platform/errors"
+	"github.com/guliangiam/guliangiam/internal/platform/tenantctx"
 	"github.com/guliangiam/guliangiam/internal/platform/uuid"
 )
 
@@ -38,19 +41,26 @@ func (m *mockRouter) Resolve(ctx context.Context, orgID, alias string, req *doma
 }
 
 type mockUpstream struct {
-	name      string
-	proto     string
-	chatResp  *domain.CanonicalResponse
-	chatErr   error
-	embedResp *domain.CanonicalResponse
-	embedErr  error
-	streamCh  chan *domain.CanonicalStreamEvent
-	streamErr error
+	name       string
+	proto      string
+	chatResp   *domain.CanonicalResponse
+	chatErr    error
+	embedResp  *domain.CanonicalResponse
+	embedErr   error
+	streamCh   chan *domain.CanonicalStreamEvent
+	streamErr  error
+	chatCalls  int
+	embedCalls int
+	onChat     func(context.Context)
 }
 
 func (m *mockUpstream) Name() string              { return m.name }
 func (m *mockUpstream) SupportedProtocol() string { return m.proto }
 func (m *mockUpstream) Chat(ctx context.Context, req *domain.CanonicalRequest) (*domain.CanonicalResponse, error) {
+	m.chatCalls++
+	if m.onChat != nil {
+		m.onChat(ctx)
+	}
 	return m.chatResp, m.chatErr
 }
 func (m *mockUpstream) ChatStream(ctx context.Context, req *domain.CanonicalRequest) (<-chan *domain.CanonicalStreamEvent, error) {
@@ -66,6 +76,7 @@ func (m *mockUpstream) ChatStream(ctx context.Context, req *domain.CanonicalRequ
 	return ch, nil
 }
 func (m *mockUpstream) Embedding(ctx context.Context, req *domain.CanonicalRequest) (*domain.CanonicalResponse, error) {
+	m.embedCalls++
 	return m.embedResp, m.embedErr
 }
 
@@ -133,17 +144,25 @@ func (m *mockPriceRepo) Update(ctx context.Context, v *domain.LlmPriceVersion) e
 func (m *mockPriceRepo) Delete(ctx context.Context, id string) error                 { return nil }
 
 // 其他 Repo 空实现，GatewayService 目前不直接用
-type stubRepo struct{}
+type stubRepo struct {
+	organizationID string
+	allowedAliases []string
+}
 
 func (s *stubRepo) GetByID(ctx context.Context, id string) (*domain.LlmApiKey, error) {
 	return nil, nil
 }
 func (s *stubRepo) GetByHash(ctx context.Context, hash string) (*domain.LlmApiKey, error) {
 	// 返回 active key，让 authenticate 通过
+	orgID := s.organizationID
+	if orgID == "" {
+		orgID = "org-1"
+	}
 	return &domain.LlmApiKey{
-		ID: "k-1", OrganizationID: "org-1", Name: "test",
+		ID: "k-1", OrganizationID: orgID, Name: "test",
 		KeyPrefix: "sk-xxx", KeyHash: hash, Status: domain.APIKeyStatusActive,
-		Currency: "USD", CreatedAt: time.Now(), UpdatedAt: time.Now(),
+		AllowedAliases: s.allowedAliases,
+		Currency:       "USD", CreatedAt: time.Now(), UpdatedAt: time.Now(),
 	}, nil
 }
 func (s *stubRepo) List(ctx context.Context, org string) ([]*domain.LlmApiKey, error) {
@@ -202,6 +221,88 @@ func (s *stubQuotaRepo) Create(ctx context.Context, q *domain.LlmQuotaPolicy) er
 func (s *stubQuotaRepo) Update(ctx context.Context, q *domain.LlmQuotaPolicy) error { return nil }
 func (s *stubQuotaRepo) Delete(ctx context.Context, id string) error                { return nil }
 
+// mockAIGatewayUoW stages both writes and publishes them to the backing mocks
+// only after the callback succeeds, making rollback behavior observable.
+type mockAIGatewayUoW struct {
+	appuow.UnitOfWork
+	usage     *mockUsageLogsRepo
+	outbox    *mockOutboxRepo
+	beginErr  error
+	calls     int
+	rollbacks int
+	stagedLog *domain.UsageLog
+	stagedEvt *domainoutbox.OutboxEvent
+	onCreate  func(context.Context, *domain.UsageLog) error
+	// usageScope records the tenant scope seen by the transaction-bound usage
+	// write, letting tests assert the tx context the service hands to the repo.
+	usageScope tenantctx.TenantScope
+}
+
+func (u *mockAIGatewayUoW) WithinTransaction(ctx context.Context, fn func(context.Context, appuow.UnitOfWork) error) error {
+	u.calls++
+	u.stagedLog, u.stagedEvt = nil, nil
+	if u.beginErr != nil {
+		return u.beginErr
+	}
+	if err := fn(ctx, u); err != nil {
+		u.rollbacks++
+		u.stagedLog, u.stagedEvt = nil, nil
+		return err
+	}
+	if u.stagedLog != nil && u.usage != nil {
+		u.usage.last = u.stagedLog
+		u.usage.calls++
+	}
+	if u.stagedEvt != nil && u.outbox != nil {
+		u.outbox.events = append(u.outbox.events, u.stagedEvt)
+	}
+	return nil
+}
+
+func (u *mockAIGatewayUoW) UsageLogs() domain.UsageLogsRepo { return &stagedUsageRepo{uow: u} }
+func (u *mockAIGatewayUoW) Outbox() domainoutbox.Repository { return &stagedOutboxRepo{uow: u} }
+
+type stagedUsageRepo struct{ uow *mockAIGatewayUoW }
+
+func (r *stagedUsageRepo) Create(ctx context.Context, log *domain.UsageLog) error {
+	r.uow.usageScope = tenantctx.TenantScopeFromContext(ctx)
+	if r.uow.usage == nil {
+		return errors.New("usage repository not configured")
+	}
+	if r.uow.usage.err != nil {
+		return r.uow.usage.err
+	}
+	if r.uow.onCreate != nil {
+		if err := r.uow.onCreate(ctx, log); err != nil {
+			return err
+		}
+	}
+	r.uow.stagedLog = log
+	return nil
+}
+func (*stagedUsageRepo) List(context.Context, string, int, int) ([]*domain.UsageLog, int64, error) {
+	return nil, 0, nil
+}
+func (*stagedUsageRepo) QueryStats(context.Context, string, int) (*domain.UsageStats, error) {
+	return &domain.UsageStats{}, nil
+}
+
+type stagedOutboxRepo struct{ uow *mockAIGatewayUoW }
+
+func (r *stagedOutboxRepo) Enqueue(_ context.Context, evt *domainoutbox.OutboxEvent) error {
+	if r.uow.outbox == nil {
+		return errors.New("outbox repository not configured")
+	}
+	if r.uow.outbox.err != nil {
+		return r.uow.outbox.err
+	}
+	r.uow.stagedEvt = evt
+	return nil
+}
+func (*stagedOutboxRepo) EnqueueBatch(context.Context, []*domainoutbox.OutboxEvent) error {
+	return nil
+}
+
 // ─── fixtures ────────────────────────────────────────────────────
 
 func makeValidReq() *domain.CanonicalRequest {
@@ -230,8 +331,8 @@ func makeService(t *testing.T) (*GatewayService, *mockRouter, *mockUpstream, *mo
 	registry.Register("openai", upstream)
 
 	provider := &domain.LlmProvider{ID: "p-1", OrganizationID: "org-1", Name: "openai"}
-	model := &domain.LlmModel{ID: "m-1", ProviderModelName: "gpt-4o"}
-	route := &domain.LlmRoute{ID: "r-1", AliasID: "a-1", ModelID: "m-1", Priority: 1}
+	model := &domain.LlmModel{ID: "m-1", OrganizationID: "org-1", ProviderModelName: "gpt-4o"}
+	route := &domain.LlmRoute{ID: "r-1", OrganizationID: "org-1", AliasID: "a-1", ModelID: "m-1", Priority: 1}
 	resolution := &domain.RouteResolution{
 		Provider:     provider,
 		Model:        model,
@@ -241,6 +342,7 @@ func makeService(t *testing.T) (*GatewayService, *mockRouter, *mockUpstream, *mo
 	router := &mockRouter{res: resolution}
 
 	usageLogs := &mockUsageLogsRepo{}
+	outbox := &mockOutboxRepo{}
 	prices := &mockPriceRepo{
 		pv: &domain.LlmPriceVersion{
 			ID:               "pv-1",
@@ -258,9 +360,10 @@ func makeService(t *testing.T) (*GatewayService, *mockRouter, *mockUpstream, *mo
 		router, registry,
 		&stubQuotaRepo{}, prices, usageLogs,
 		&stubRepo{}, nil, &stubProviderRepo{}, &stubHealthRepo{},
-		nil, // meter: disabled (Fail-Open)
-		nil, // outbox: disabled (Fail-Open)
+		nil, // meter: explicitly unconfigured
+		outbox,
 	)
+	svc.UoW = &mockAIGatewayUoW{usage: usageLogs, outbox: outbox}
 	return svc, router, upstream, usageLogs
 }
 
@@ -466,34 +569,29 @@ func TestGatewayService_Embedding_Success(t *testing.T) {
 	}
 }
 
-func TestGatewayService_UsageLogCreateFails_DoesNotBlockResponse(t *testing.T) {
+func TestGatewayService_UsageLogCreateFails_FailsClosed(t *testing.T) {
 	svc, _, _, usageLogs := makeService(t)
 	usageLogs.err = fmt.Errorf("db down")
 
 	resp, err := svc.Chat(context.Background(), "h", "gpt-4", makeValidReq())
-	if err != nil {
-		t.Fatalf("usage log create failure should not block: %v", err)
+	if err == nil || resp != nil {
+		t.Fatalf("usage failure must return an explicit error without a successful response, got resp=%v err=%v", resp, err)
 	}
-	if resp == nil {
-		t.Fatal("expected response despite usage log failure")
-	}
-	if usageLogs.calls != 1 {
-		t.Errorf("expected create attempted even with error, got calls=%d", usageLogs.calls)
+	if usageLogs.calls != 0 {
+		t.Fatalf("failed usage transaction must not commit, got calls=%d", usageLogs.calls)
 	}
 }
 
-func TestGatewayService_UsageLogsRepoNil_SkipsRecording(t *testing.T) {
+func TestGatewayService_UsageLogsRepoNil_FailsClosed(t *testing.T) {
 	svc, _, upstream, _ := makeService(t)
-	// 替换 UsageLogs 为 nil
-	svc.UsageLogs = nil
-	_ = upstream
+	svc.UoW.(*mockAIGatewayUoW).usage = nil
 
 	resp, err := svc.Chat(context.Background(), "h", "gpt-4", makeValidReq())
-	if err != nil {
-		t.Fatalf("unexpected err with nil UsageLogs: %v", err)
+	if err == nil || resp != nil {
+		t.Fatal("missing transaction-bound usage repository must fail closed")
 	}
-	if resp == nil {
-		t.Fatal("expected response even with nil UsageLogs repo")
+	if upstream.chatCalls != 1 {
+		t.Fatal("upstream completion must remain observable")
 	}
 }
 

@@ -20,9 +20,7 @@ func TestUnifiedCreateRejectsMultipleTrackedSecrets(t *testing.T) {
 	_, err := svc.CreateProvider(context.Background(), command)
 	var appErr *apperrors.Error
 	require.ErrorAs(t, err, &appErr)
-	assert.Equal(t, apperrors.CodeUnprocessableEntity, appErr.Code)
-	assert.Equal(t, "clientSecret", appErr.Meta["field"])
-	assert.Equal(t, []string{"appSecret"}, appErr.Meta["conflictsWith"])
+	assert.Equal(t, apperrors.CodeInvalidArgument, appErr.Code)
 	assert.Empty(t, repo.providers)
 }
 

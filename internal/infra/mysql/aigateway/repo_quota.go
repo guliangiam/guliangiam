@@ -18,8 +18,8 @@ type QuotaPoliciesRepository struct {
 	db mysqlshared.DBTX
 }
 
-func NewQuotaPoliciesRepository(db mysqlshared.DBTX) QuotaPoliciesRepository {
-	return QuotaPoliciesRepository{db: db}
+func NewQuotaPoliciesRepository(db mysqlshared.DBTX) *QuotaPoliciesRepository {
+	return &QuotaPoliciesRepository{db: db}
 }
 
 var _ domain.QuotaPoliciesRepo = (*QuotaPoliciesRepository)(nil)
@@ -142,8 +142,8 @@ type ProviderHealthRepository struct {
 	db mysqlshared.DBTX
 }
 
-func NewProviderHealthRepository(db mysqlshared.DBTX) ProviderHealthRepository {
-	return ProviderHealthRepository{db: db}
+func NewProviderHealthRepository(db mysqlshared.DBTX) *ProviderHealthRepository {
+	return &ProviderHealthRepository{db: db}
 }
 
 var _ domain.ProviderHealthRepo = (*ProviderHealthRepository)(nil)
@@ -261,8 +261,8 @@ type UsageLogsRepository struct {
 	db mysqlshared.DBTX
 }
 
-func NewUsageLogsRepository(db mysqlshared.DBTX) UsageLogsRepository {
-	return UsageLogsRepository{db: db}
+func NewUsageLogsRepository(db mysqlshared.DBTX) *UsageLogsRepository {
+	return &UsageLogsRepository{db: db}
 }
 
 var _ domain.UsageLogsRepo = (*UsageLogsRepository)(nil)

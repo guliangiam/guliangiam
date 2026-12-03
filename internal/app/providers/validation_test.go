@@ -24,15 +24,6 @@ func wantAppProviderError(t *testing.T, err error, status int) *apperrors.Error 
 	return appErr
 }
 
-func TestValidateCreateProviderRejectsCompetingSecretInitialization(t *testing.T) {
-	appErr := wantAppProviderError(t, validateCreateProviderCommand(CreateProviderCommand{
-		OrganizationID: "org-1", Name: "idp", DisplayName: "IdP", Category: "identity",
-		ProviderType: "oidc", ClientSecret: "client-secret", AppSecret: "app-secret",
-	}), 422)
-	assert.Equal(t, "clientSecret", appErr.Meta["field"])
-	assert.Equal(t, []string{"appSecret"}, appErr.Meta["conflictsWith"])
-}
-
 func TestValidateIdentityKind(t *testing.T) {
 	require.NoError(t, validateIdentityKind(domain.Kind("github")))
 

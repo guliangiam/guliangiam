@@ -11,6 +11,8 @@ import (
 	_ "github.com/go-sql-driver/mysql"
 	domain "github.com/guliangiam/guliangiam/internal/domain/aigateway"
 	mysqlag "github.com/guliangiam/guliangiam/internal/infra/mysql/aigateway"
+	mysqloutbox "github.com/guliangiam/guliangiam/internal/infra/mysql/outbox"
+	mysqluow "github.com/guliangiam/guliangiam/internal/infra/mysql/uow"
 	"github.com/stretchr/testify/require"
 )
 
@@ -41,8 +43,8 @@ func TestGatewayService_Chat_MySQLUsage(t *testing.T) {
 	registry.Register("openai", upstream)
 	resolution := &domain.RouteResolution{
 		Provider:     &domain.LlmProvider{ID: "p-1", OrganizationID: orgID, Name: "openai"},
-		Model:        &domain.LlmModel{ID: "m-1", ProviderModelName: "gpt-4o"},
-		Route:        &domain.LlmRoute{ID: "r-1", AliasID: "a-1", ModelID: "m-1", Priority: 1},
+		Model:        &domain.LlmModel{ID: "m-1", OrganizationID: orgID, ProviderModelName: "gpt-4o"},
+		Route:        &domain.LlmRoute{ID: "r-1", OrganizationID: orgID, AliasID: "a-1", ModelID: "m-1", Priority: 1},
 		ProtocolFace: "openai",
 	}
 	_, err = db.ExecContext(ctx, `INSERT IGNORE INTO llm_providers (id, organization_id, name, provider_type, base_url, api_key_sealed, api_key_fingerprint, supported_protocols) VALUES ('p-1', ?, 'openai-mysql', 'openai', 'https://stub.invalid/v1', '', '', '["openai"]')`, orgID)
@@ -57,14 +59,16 @@ func TestGatewayService_Chat_MySQLUsage(t *testing.T) {
 		_, _ = db.Exec(`DELETE FROM llm_providers WHERE id = 'p-1'`)
 	})
 	usageLogs := mysqlag.NewUsageLogsRepository(db)
+	outbox := mysqloutbox.NewRepository(db)
 	svc := NewGatewayService(
 		mockClock{t: time.Date(2026, 10, 14, 0, 0, 0, 0, time.UTC)},
 		mockUUID{s: "uuid-fixed"}, &mockRouter{res: resolution}, registry,
 		&stubQuotaRepo{},
 		&mockPriceRepo{pv: &domain.LlmPriceVersion{ID: "pv-1", OrganizationID: orgID, ModelID: "m-1", InputPricePer1M: 5, OutputPricePer1M: 15, Currency: "USD"}},
-		&usageLogs,
-		&stubRepo{}, nil, &stubProviderRepo{}, &stubHealthRepo{}, nil, nil,
+		usageLogs,
+		&stubRepo{organizationID: orgID}, nil, &stubProviderRepo{}, &stubHealthRepo{}, nil, outbox,
 	)
+	svc.UoW = mysqluow.New(db)
 	resp, err := svc.Chat(ctx, "hash-xyz", "gpt-4", makeValidReq())
 	require.NoError(t, err)
 	require.Equal(t, "hello", resp.Content[0].Text)
@@ -76,7 +80,10 @@ func TestGatewayService_Chat_MySQLUsage(t *testing.T) {
 	latest := logs[0]
 	require.Equal(t, orgID, latest.OrganizationID)
 	require.Equal(t, domain.UsageStatusSucceeded, latest.Status)
-	t.Cleanup(func() { _, _ = db.Exec(`DELETE FROM llm_usage_logs WHERE id = ?`, latest.ID) })
+	t.Cleanup(func() {
+		_, _ = db.Exec(`DELETE FROM llm_usage_logs WHERE id = ?`, latest.ID)
+		_, _ = db.Exec(`DELETE FROM outbox_events WHERE aggregate_type = 'llm_usage' AND aggregate_id = ?`, latest.ID)
+	})
 
 	failureUpstream := &mockUpstream{
 		name: "openai_compat", proto: "openai", chatErr: errors.New("upstream unavailable"),
@@ -88,9 +95,10 @@ func TestGatewayService_Chat_MySQLUsage(t *testing.T) {
 		mockUUID{s: "uuid-fixed-2"}, &mockRouter{res: resolution}, failureRegistry,
 		&stubQuotaRepo{},
 		&mockPriceRepo{pv: &domain.LlmPriceVersion{ID: "pv-1", OrganizationID: orgID, ModelID: "m-1", InputPricePer1M: 5, OutputPricePer1M: 15, Currency: "USD"}},
-		&usageLogs,
-		&stubRepo{}, nil, &stubProviderRepo{}, &stubHealthRepo{}, nil, nil,
+		usageLogs,
+		&stubRepo{organizationID: orgID}, nil, &stubProviderRepo{}, &stubHealthRepo{}, nil, outbox,
 	)
+	failureService.UoW = mysqluow.New(db)
 	_, err = failureService.Chat(ctx, "hash-xyz", "gpt-4", makeValidReq())
 	require.Error(t, err)
 	failureLogs, _, err := usageLogs.List(ctx, orgID, 10, 0)

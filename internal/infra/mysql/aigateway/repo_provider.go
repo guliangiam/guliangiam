@@ -18,8 +18,8 @@ type ProvidersRepository struct {
 	db mysqlshared.DBTX
 }
 
-func NewProvidersRepository(db mysqlshared.DBTX) ProvidersRepository {
-	return ProvidersRepository{db: db}
+func NewProvidersRepository(db mysqlshared.DBTX) *ProvidersRepository {
+	return &ProvidersRepository{db: db}
 }
 
 var _ domain.ProvidersRepo = (*ProvidersRepository)(nil)

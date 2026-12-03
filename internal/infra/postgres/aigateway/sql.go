@@ -235,6 +235,12 @@ FROM guliangiam.llm_routes
 WHERE alias_id = $1 AND deleted_at IS NULL
 ORDER BY priority DESC, weight DESC`
 
+	queryRouteListByAliasForOrganization = `
+SELECT id, organization_id, alias_id, model_id, weight, priority, status, created_at, updated_at, deleted_at, revision
+FROM guliangiam.llm_routes
+WHERE organization_id = $1 AND alias_id = $2 AND deleted_at IS NULL
+ORDER BY priority DESC, weight DESC`
+
 	queryRouteList = `
 SELECT id, organization_id, alias_id, model_id, weight, priority, status, created_at, updated_at, deleted_at, revision
 FROM guliangiam.llm_routes

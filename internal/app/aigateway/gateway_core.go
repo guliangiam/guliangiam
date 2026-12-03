@@ -3,6 +3,7 @@ package aigateway
 import (
 	"context"
 
+	appuow "github.com/guliangiam/guliangiam/internal/app/uow"
 	domain "github.com/guliangiam/guliangiam/internal/domain/aigateway"
 	domainoutbox "github.com/guliangiam/guliangiam/internal/domain/outbox"
 	"github.com/guliangiam/guliangiam/internal/platform/clock"
@@ -22,8 +23,9 @@ import (
 //  5. QuotaMeter.Incr — 成功后递增 Redis 计数器
 //
 // Every dependency is a Domain Port — infra implementations are injected at
-// bootstrap time; the Core never imports an infra package. See ADR-035.
-// Meter 字段为 nil 时所有配额检查跳过（Fail-Open，开发环境友好）。
+// bootstrap time; the Core never imports an infra package. See docs/design/ai-gateway/README.md.
+// Meter 字段为 nil 表示显式未配置配额计数器；非 nil 端点的运行错误 fail-close。
+// UoW 是用量/Outbox 的必需事务能力，缺失时数据面拒绝计量，绝不回退 pool 直写。
 type GatewayService struct {
 	Clock clock.Clock
 	UUID  uuid.Generator
@@ -38,13 +40,15 @@ type GatewayService struct {
 	Providers domain.ProvidersRepo
 	Health    domain.ProviderHealthRepo
 
-	// Meter 是 Redis 配额计数器端口。nil 表示配额治理未启用——enforceQuota
-	// 和 incrementCounters 会直接跳过（Fail-Open，开发环境友好；生产应配置）。
+	// Meter 是 Redis 配额计数器端口。nil 仅表示开发环境显式未配置；
+	// 已配置端点的 Get/TryIncr/Incr 错误必须阻断或显式报告，不得 fail-open。
 	Meter domain.QuotaMeter
 
-	// Outbox 是审计事件投递端口。nil 表示审计投递关闭——Enqueue 事件会
-	// 被静默跳过（Fail-Open，开发环境友好；生产应配置以便 metering_events
-	// 和通知下游消费）。
+	// UoW 提供 UsageLogs + Outbox 的事务绑定仓储。生产组合根必须注入；
+	// UsageLogs/Outbox 顶层仓储仅供管理面与旁路事件，不参与用量原子写。
+	UoW appuow.AIGatewayUoW
+
+	// Outbox 是健康/配额等旁路审计事件端口；用量事件只使用 UoW 事务内仓储。
 	Outbox domainoutbox.Repository
 
 	// ToolExecutor 是工具调用执行端口。nil 时 tool_use 块原样透传给
@@ -54,7 +58,7 @@ type GatewayService struct {
 }
 
 // NewGatewayService wires the Core with all its Domain Port dependencies.
-// meter / outbox 可以为 nil——此时对应能力分别关闭（Fail-Open）。
+// meter 可以为 nil（显式关闭配额）；调用方必须设置 UoW 才能执行数据面计量。
 func NewGatewayService(
 	ck clock.Clock,
 	uid uuid.Generator,
@@ -130,6 +134,18 @@ func bindKeyTenant(ctx context.Context, key *domain.LlmApiKey) context.Context {
 	return tenantctx.WithTenantScope(ctx, key.OrganizationID, "", tenantctx.TenantFilterStrict)
 }
 
+func authorizeAPIKeyAlias(key *domain.LlmApiKey, alias string) error {
+	if len(key.AllowedAliases) == 0 {
+		return nil
+	}
+	for _, allowed := range key.AllowedAliases {
+		if alias == allowed {
+			return nil
+		}
+	}
+	return apperrors.NewForbiddenf("api key is not allowed to use alias %s", alias)
+}
+
 // ListAliases returns available model aliases for the GET /models endpoint.
 // It maps domain Alias objects into App-layer AliasSummary DTOs so the
 // transport layer never touches domain types.
@@ -140,7 +156,24 @@ func (s *GatewayService) ListAliasesForAPIKey(ctx context.Context, apiKeyHash st
 	if err != nil {
 		return nil, err
 	}
-	return s.ListAliases(bindKeyTenant(ctx, key), key.OrganizationID)
+	aliases, err := s.ListAliases(bindKeyTenant(ctx, key), key.OrganizationID)
+	if err != nil {
+		return nil, err
+	}
+	if len(key.AllowedAliases) == 0 {
+		return aliases, nil
+	}
+	allowed := make(map[string]struct{}, len(key.AllowedAliases))
+	for _, alias := range key.AllowedAliases {
+		allowed[alias] = struct{}{}
+	}
+	filtered := make([]AliasSummary, 0, len(aliases))
+	for _, alias := range aliases {
+		if _, ok := allowed[alias.Alias]; ok {
+			filtered = append(filtered, alias)
+		}
+	}
+	return filtered, nil
 }
 
 func (s *GatewayService) ListAliases(ctx context.Context, orgID string) ([]AliasSummary, error) {

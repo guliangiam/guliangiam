@@ -3,6 +3,7 @@ package aigateway
 import (
 	"context"
 	"testing"
+	"time"
 
 	domain "github.com/guliangiam/guliangiam/internal/domain/aigateway"
 	apperrors "github.com/guliangiam/guliangiam/internal/platform/errors"
@@ -54,7 +55,10 @@ func (f *fakeAliasesRepo) Update(ctx context.Context, a *domain.LlmModelAlias) e
 func (f *fakeAliasesRepo) Delete(ctx context.Context, id string) error               { return nil }
 
 type fakeRoutesRepo struct {
-	byAliasID map[string][]*domain.LlmRoute
+	byAliasID   map[string][]*domain.LlmRoute
+	listErr     error
+	rawCalls    int
+	scopedCalls []string
 }
 
 func newFakeRoutesRepo() *fakeRoutesRepo {
@@ -67,7 +71,12 @@ func (f *fakeRoutesRepo) GetByID(ctx context.Context, id string) (*domain.LlmRou
 	return nil, nil
 }
 func (f *fakeRoutesRepo) ListByAlias(ctx context.Context, aliasID string) ([]*domain.LlmRoute, error) {
-	return f.byAliasID[aliasID], nil
+	f.rawCalls++
+	return f.byAliasID[aliasID], f.listErr
+}
+func (f *fakeRoutesRepo) ListByAliasForOrganization(ctx context.Context, organizationID, aliasID string) ([]*domain.LlmRoute, error) {
+	f.scopedCalls = append(f.scopedCalls, organizationID+"|"+aliasID)
+	return f.byAliasID[aliasID], f.listErr
 }
 func (f *fakeRoutesRepo) List(ctx context.Context, orgID string) ([]*domain.LlmRoute, error) {
 	return nil, nil
@@ -77,7 +86,10 @@ func (f *fakeRoutesRepo) Update(ctx context.Context, r *domain.LlmRoute) error {
 func (f *fakeRoutesRepo) Delete(ctx context.Context, id string) error          { return nil }
 
 type fakeProvidersRepo struct {
-	byID map[string]*domain.LlmProvider
+	byID        map[string]*domain.LlmProvider
+	getErr      error
+	rawCalls    int
+	scopedCalls []string
 }
 
 func newFakeProvidersRepo() *fakeProvidersRepo {
@@ -85,7 +97,16 @@ func newFakeProvidersRepo() *fakeProvidersRepo {
 }
 func (f *fakeProvidersRepo) Add(p *domain.LlmProvider) { f.byID[p.ID] = p }
 func (f *fakeProvidersRepo) GetByID(ctx context.Context, id string) (*domain.LlmProvider, error) {
-	return f.byID[id], nil
+	f.rawCalls++
+	return f.byID[id], f.getErr
+}
+func (f *fakeProvidersRepo) GetByIDForOrganization(ctx context.Context, organizationID, id string) (*domain.LlmProvider, error) {
+	f.scopedCalls = append(f.scopedCalls, organizationID+"|"+id)
+	p := f.byID[id]
+	if p != nil && p.OrganizationID != organizationID {
+		return nil, nil
+	}
+	return p, f.getErr
 }
 func (f *fakeProvidersRepo) List(ctx context.Context, orgID string) ([]*domain.LlmProvider, error) {
 	return nil, nil
@@ -96,9 +117,18 @@ func (f *fakeProvidersRepo) Delete(ctx context.Context, id string) error        
 func (f *fakeProvidersRepo) GetByName(ctx context.Context, org, name string) (*domain.LlmProvider, error) {
 	return nil, nil
 }
+func (f *fakeProvidersRepo) UpdateForOrganization(ctx context.Context, p *domain.LlmProvider, organizationID string) error {
+	return nil
+}
+func (f *fakeProvidersRepo) DeleteForOrganization(ctx context.Context, organizationID, id string) error {
+	return nil
+}
 
 type fakeModelsRepo struct {
-	byID map[string]*domain.LlmModel
+	byID        map[string]*domain.LlmModel
+	getErr      error
+	rawCalls    int
+	scopedCalls []string
 }
 
 func newFakeModelsRepo() *fakeModelsRepo {
@@ -106,7 +136,16 @@ func newFakeModelsRepo() *fakeModelsRepo {
 }
 func (f *fakeModelsRepo) Add(m *domain.LlmModel) { f.byID[m.ID] = m }
 func (f *fakeModelsRepo) GetByID(ctx context.Context, id string) (*domain.LlmModel, error) {
-	return f.byID[id], nil
+	f.rawCalls++
+	return f.byID[id], f.getErr
+}
+func (f *fakeModelsRepo) GetByIDForOrganization(ctx context.Context, organizationID, id string) (*domain.LlmModel, error) {
+	f.scopedCalls = append(f.scopedCalls, organizationID+"|"+id)
+	m := f.byID[id]
+	if m != nil && m.OrganizationID != organizationID {
+		return nil, nil
+	}
+	return m, f.getErr
 }
 func (f *fakeModelsRepo) List(ctx context.Context, orgID string) ([]*domain.LlmModel, error) {
 	return nil, nil
@@ -117,9 +156,19 @@ func (f *fakeModelsRepo) ListByProvider(ctx context.Context, pid string) ([]*dom
 func (f *fakeModelsRepo) Create(ctx context.Context, m *domain.LlmModel) error { return nil }
 func (f *fakeModelsRepo) Update(ctx context.Context, m *domain.LlmModel) error { return nil }
 func (f *fakeModelsRepo) Delete(ctx context.Context, id string) error          { return nil }
+func (f *fakeModelsRepo) UpdateForOrganization(ctx context.Context, m *domain.LlmModel, organizationID string) error {
+	return nil
+}
+func (f *fakeModelsRepo) DeleteForOrganization(ctx context.Context, organizationID, id string) error {
+	return nil
+}
 
 type fakeHealthRepo struct {
-	byProviderID map[string]*domain.ProviderHealth
+	byProviderID   map[string]*domain.ProviderHealth
+	getErr         error
+	listByOrgErr   error
+	rawCalls       int
+	listByOrgCalls []string
 }
 
 func newFakeHealthRepo() *fakeHealthRepo {
@@ -138,13 +187,22 @@ func (f *fakeHealthRepo) GetByIDForOrganization(ctx context.Context, orgID, id s
 	return nil, nil
 }
 func (f *fakeHealthRepo) GetByProvider(ctx context.Context, providerID string) (*domain.ProviderHealth, error) {
-	return f.byProviderID[providerID], nil
+	f.rawCalls++
+	return f.byProviderID[providerID], f.getErr
 }
 func (f *fakeHealthRepo) ListAll(ctx context.Context) ([]*domain.ProviderHealth, error) {
 	return nil, nil
 }
 func (f *fakeHealthRepo) ListByOrganization(ctx context.Context, orgID string) ([]*domain.ProviderHealth, error) {
-	return nil, nil
+	f.listByOrgCalls = append(f.listByOrgCalls, orgID)
+	if f.listByOrgErr != nil {
+		return nil, f.listByOrgErr
+	}
+	out := make([]*domain.ProviderHealth, 0, len(f.byProviderID))
+	for _, h := range f.byProviderID {
+		out = append(out, h)
+	}
+	return out, nil
 }
 func (f *fakeHealthRepo) Upsert(ctx context.Context, h *domain.ProviderHealth) error { return nil }
 func (f *fakeHealthRepo) ListOpen(ctx context.Context) ([]*domain.ProviderHealth, error) {
@@ -183,13 +241,13 @@ func (f *engineFixture) populate() {
 	alias := &domain.LlmModelAlias{ID: "a-1", OrganizationID: "org-1", Alias: "gpt-4o", Status: "active"}
 	f.aliases.AddOrgAlias("org-1", "gpt-4o", alias)
 
-	provider := &domain.LlmProvider{ID: "p-1", OrganizationID: "org-1", ProviderType: "openai", PreferredProtocol: "openai"}
+	provider := &domain.LlmProvider{ID: "p-1", OrganizationID: "org-1", ProviderType: "openai", PreferredProtocol: "openai", Status: domain.ProviderStatusActive}
 	f.providers.Add(provider)
 
-	model := &domain.LlmModel{ID: "m-1", ProviderID: "p-1", ProviderModelName: "gpt-4o-2024"}
+	model := &domain.LlmModel{OrganizationID: "org-1", ID: "m-1", ProviderID: "p-1", ProviderModelName: "gpt-4o-2024", Status: domain.ModelStatusActive}
 	f.models.Add(model)
 
-	f.routes.Add("a-1", &domain.LlmRoute{ID: "r-1", AliasID: "a-1", ModelID: "m-1", Priority: 100, Weight: 10})
+	f.routes.Add("a-1", &domain.LlmRoute{OrganizationID: "org-1", ID: "r-1", AliasID: "a-1", ModelID: "m-1", Priority: 100, Weight: 10, Status: domain.RouteStatusActive})
 }
 
 // ── Tests ──────────────────────────────────────────────────────────────
@@ -241,11 +299,11 @@ func TestDefaultRouterEngine_Resolve_PriorityOrdering(t *testing.T) {
 	fx.populate()
 
 	// Add a second provider with LOWER priority → should NOT be selected
-	provider2 := &domain.LlmProvider{ID: "p-2", OrganizationID: "org-1", ProviderType: "anthropic", PreferredProtocol: "anthropic"}
+	provider2 := &domain.LlmProvider{ID: "p-2", OrganizationID: "org-1", ProviderType: "anthropic", PreferredProtocol: "anthropic", Status: domain.ProviderStatusActive}
 	fx.providers.Add(provider2)
-	model2 := &domain.LlmModel{ID: "m-2", ProviderID: "p-2", ProviderModelName: "claude-sonnet"}
+	model2 := &domain.LlmModel{OrganizationID: "org-1", ID: "m-2", ProviderID: "p-2", ProviderModelName: "claude-sonnet", Status: domain.ModelStatusActive}
 	fx.models.Add(model2)
-	fx.routes.Add("a-1", &domain.LlmRoute{ID: "r-2", AliasID: "a-1", ModelID: "m-2", Priority: 50, Weight: 10})
+	fx.routes.Add("a-1", &domain.LlmRoute{OrganizationID: "org-1", ID: "r-2", AliasID: "a-1", ModelID: "m-2", Priority: 50, Weight: 10, Status: domain.RouteStatusActive})
 
 	// Run many times — due to weighted-randomness we expect >99% of selections
 	// to be the high-priority r-1 (p-1). Priority is strictly higher than weight.
@@ -266,11 +324,11 @@ func TestDefaultRouterEngine_Resolve_AllHealthySamePriority_WeightedSelection(t 
 	fx := newEngineFixture()
 	fx.populate()
 
-	provider2 := &domain.LlmProvider{ID: "p-2", OrganizationID: "org-1", ProviderType: "anthropic"}
+	provider2 := &domain.LlmProvider{ID: "p-2", OrganizationID: "org-1", ProviderType: "anthropic", Status: domain.ProviderStatusActive}
 	fx.providers.Add(provider2)
-	model2 := &domain.LlmModel{ID: "m-2", ProviderID: "p-2", ProviderModelName: "claude-sonnet"}
+	model2 := &domain.LlmModel{OrganizationID: "org-1", ID: "m-2", ProviderID: "p-2", ProviderModelName: "claude-sonnet", Status: domain.ModelStatusActive}
 	fx.models.Add(model2)
-	fx.routes.Add("a-1", &domain.LlmRoute{ID: "r-2", AliasID: "a-1", ModelID: "m-2", Priority: 100, Weight: 30})
+	fx.routes.Add("a-1", &domain.LlmRoute{OrganizationID: "org-1", ID: "r-2", AliasID: "a-1", ModelID: "m-2", Priority: 100, Weight: 30, Status: domain.RouteStatusActive})
 
 	// Run enough times to verify weighted selection roughly respects the 10:30 ratio (1:3)
 	var p1Wins, p2Wins int
@@ -293,7 +351,7 @@ func TestDefaultRouterEngine_Resolve_ModelMissing(t *testing.T) {
 	alias := &domain.LlmModelAlias{ID: "a-3", OrganizationID: "org-1", Alias: "ghost", Status: "active"}
 	fx.aliases.AddOrgAlias("org-1", "ghost", alias)
 	// route points to non-existent model
-	fx.routes.Add("a-3", &domain.LlmRoute{ID: "r-ghost", AliasID: "a-3", ModelID: "m-deleted", Priority: 100, Weight: 10})
+	fx.routes.Add("a-3", &domain.LlmRoute{OrganizationID: "org-1", ID: "r-ghost", AliasID: "a-3", ModelID: "m-deleted", Priority: 100, Weight: 10, Status: domain.RouteStatusActive})
 
 	_, err := fx.engine.Resolve(context.Background(), "org-1", "ghost", nil)
 	require.Error(t, err)
@@ -305,10 +363,10 @@ func TestDefaultRouterEngine_Resolve_CrossOrgRejected(t *testing.T) {
 	// alias 只存在于另一个组织，且挂有完整可用链路
 	alias := &domain.LlmModelAlias{ID: "a-99", OrganizationID: "org-other", Alias: "crossorg", Status: "active"}
 	fx.aliases.AddOrgAlias("org-other", "crossorg", alias)
-	provider := &domain.LlmProvider{ID: "p-99", OrganizationID: "org-other", ProviderType: "openai"}
+	provider := &domain.LlmProvider{ID: "p-99", OrganizationID: "org-other", ProviderType: "openai", Status: domain.ProviderStatusActive}
 	fx.providers.Add(provider)
-	fx.models.Add(&domain.LlmModel{ID: "m-99", ProviderID: "p-99", ProviderModelName: "gpt-4o"})
-	fx.routes.Add("a-99", &domain.LlmRoute{ID: "r-99", AliasID: "a-99", ModelID: "m-99", Priority: 100, Weight: 10})
+	fx.models.Add(&domain.LlmModel{OrganizationID: "org-other", ID: "m-99", ProviderID: "p-99", ProviderModelName: "gpt-4o", Status: domain.ModelStatusActive})
+	fx.routes.Add("a-99", &domain.LlmRoute{OrganizationID: "org-other", ID: "r-99", AliasID: "a-99", ModelID: "m-99", Priority: 100, Weight: 10, Status: domain.RouteStatusActive})
 
 	// orgID 非空 → 绝不跨组织 fallback，即使别名在别的组织完整可用
 	_, err := fx.engine.Resolve(context.Background(), "org-1", "crossorg", nil)
@@ -352,11 +410,11 @@ func TestDefaultRouterEngine_Resolve_OpenProviderFiltered(t *testing.T) {
 	fx.populate()
 
 	// Add a healthy alternative with same priority
-	provider2 := &domain.LlmProvider{ID: "p-2", OrganizationID: "org-1", ProviderType: "openai"}
+	provider2 := &domain.LlmProvider{ID: "p-2", OrganizationID: "org-1", ProviderType: "openai", Status: domain.ProviderStatusActive}
 	fx.providers.Add(provider2)
-	model2 := &domain.LlmModel{ID: "m-2", ProviderID: "p-2", ProviderModelName: "gpt-4o-backup"}
+	model2 := &domain.LlmModel{OrganizationID: "org-1", ID: "m-2", ProviderID: "p-2", ProviderModelName: "gpt-4o-backup", Status: domain.ModelStatusActive}
 	fx.models.Add(model2)
-	fx.routes.Add("a-1", &domain.LlmRoute{ID: "r-2", AliasID: "a-1", ModelID: "m-2", Priority: 100, Weight: 10})
+	fx.routes.Add("a-1", &domain.LlmRoute{OrganizationID: "org-1", ID: "r-2", AliasID: "a-1", ModelID: "m-2", Priority: 100, Weight: 10, Status: domain.RouteStatusActive})
 
 	// Open the primary provider → only p-2 should be eligible
 	fx.health.SetOpen("p-1")
@@ -368,6 +426,75 @@ func TestDefaultRouterEngine_Resolve_OpenProviderFiltered(t *testing.T) {
 		require.NoError(t, err)
 		assert.Equal(t, "p-2", res.Provider.ID, "open provider p-1 must be filtered out, iteration=%d", i)
 	}
+}
+
+func TestDefaultRouterEngine_Resolve_RejectsInactiveChain(t *testing.T) {
+	now := time.Now()
+	cases := []struct {
+		name   string
+		mutate func(*engineFixture)
+	}{
+		{"disabled alias", func(f *engineFixture) { f.aliases.byOrgName["org-1|gpt-4o"].Status = domain.AliasStatusDisabled }},
+		{"deleted alias", func(f *engineFixture) { f.aliases.byOrgName["org-1|gpt-4o"].DeletedAt = &now }},
+		{"disabled route", func(f *engineFixture) { f.routes.byAliasID["a-1"][0].Status = domain.RouteStatusDisabled }},
+		{"deleted route", func(f *engineFixture) { f.routes.byAliasID["a-1"][0].DeletedAt = &now }},
+		{"deprecated model", func(f *engineFixture) { f.models.byID["m-1"].Status = domain.ModelStatusDeprecated }},
+		{"deleted model", func(f *engineFixture) { f.models.byID["m-1"].DeletedAt = &now }},
+		{"disabled provider", func(f *engineFixture) { f.providers.byID["p-1"].Status = domain.ProviderStatusDisabled }},
+		{"testing provider", func(f *engineFixture) { f.providers.byID["p-1"].Status = domain.ProviderStatusTesting }},
+		{"deleted provider", func(f *engineFixture) { f.providers.byID["p-1"].DeletedAt = &now }},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			fx := newEngineFixture()
+			fx.populate()
+			tc.mutate(fx)
+
+			_, err := fx.engine.Resolve(context.Background(), "org-1", "gpt-4o", nil)
+			require.Error(t, err)
+			assert.Equal(t, apperrors.CodeUnavailable, apperrors.FromError(err).Code)
+		})
+	}
+}
+
+func TestDefaultRouterEngine_Resolve_RepositoryErrorsPropagate(t *testing.T) {
+	cases := []struct {
+		name   string
+		mutate func(*engineFixture)
+	}{
+		{"routes", func(f *engineFixture) { f.routes.listErr = apperrors.NewUnavailable("routes db down") }},
+		{"models", func(f *engineFixture) { f.models.getErr = apperrors.NewUnavailable("models db down") }},
+		{"providers", func(f *engineFixture) { f.providers.getErr = apperrors.NewUnavailable("providers db down") }},
+		{"health", func(f *engineFixture) { f.health.listByOrgErr = apperrors.NewUnavailable("health db down") }},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			fx := newEngineFixture()
+			fx.populate()
+			tc.mutate(fx)
+
+			_, err := fx.engine.Resolve(context.Background(), "org-1", "gpt-4o", nil)
+			require.Error(t, err)
+			assert.Contains(t, err.Error(), "db down")
+			assert.NotContains(t, err.Error(), "unhealthy")
+		})
+	}
+}
+
+func TestDefaultRouterEngine_Resolve_UsesTenantScopedReads(t *testing.T) {
+	fx := newEngineFixture()
+	fx.populate()
+
+	_, err := fx.engine.Resolve(context.Background(), "org-1", "gpt-4o", nil)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"org-1|a-1"}, fx.routes.scopedCalls)
+	assert.Equal(t, []string{"org-1|m-1"}, fx.models.scopedCalls)
+	assert.Equal(t, []string{"org-1|p-1"}, fx.providers.scopedCalls)
+	assert.Equal(t, []string{"org-1"}, fx.health.listByOrgCalls)
+	assert.Zero(t, fx.routes.rawCalls)
+	assert.Zero(t, fx.models.rawCalls)
+	assert.Zero(t, fx.providers.rawCalls)
+	assert.Zero(t, fx.health.rawCalls)
 }
 
 // ── inferProtocolFace helpers ───────────────────────────────────────────

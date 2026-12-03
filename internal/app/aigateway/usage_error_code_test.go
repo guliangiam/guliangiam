@@ -21,6 +21,7 @@ func TestGatewayService_UsageErrorCode_IsNormalizedAndBounded(t *testing.T) {
 	svc, _, upstream, usageLogs := makeService(t)
 	outbox := &mockOutboxRepo{}
 	svc.Outbox = outbox
+	svc.UoW.(*mockAIGatewayUoW).outbox = outbox
 	upstream.chatErr = apperrors.NewUnavailablef("%s", raw)
 
 	_, err := svc.Chat(context.Background(), "h", "gpt-4", makeValidReq())
@@ -48,6 +49,7 @@ func TestGatewayService_UsageErrorCode_TimeoutIsPreserved(t *testing.T) {
 	svc, _, upstream, usageLogs := makeService(t)
 	outbox := &mockOutboxRepo{}
 	svc.Outbox = outbox
+	svc.UoW.(*mockAIGatewayUoW).outbox = outbox
 	upstream.chatErr = apperrors.Wrap(apperrors.CodeUnavailable, context.DeadlineExceeded, "gemini: request failed")
 
 	_, err := svc.Chat(context.Background(), "h", "gpt-4", makeValidReq())

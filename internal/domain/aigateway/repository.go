@@ -81,6 +81,12 @@ type RoutesRepo interface {
 	Delete(ctx context.Context, id string) error
 }
 
+// TenantScopedRoutesRepo 是数据面路由解析的可选窄能力。MySQL 无 RLS，
+// 必须同时以 alias + 可信组织过滤；未实现时 RouterEngine 回退并在应用层校验。
+type TenantScopedRoutesRepo interface {
+	ListByAliasForOrganization(ctx context.Context, organizationID, aliasID string) ([]*LlmRoute, error)
+}
+
 type ApiKeysRepo interface {
 	GetByID(ctx context.Context, id string) (*LlmApiKey, error)
 	GetByHash(ctx context.Context, hash string) (*LlmApiKey, error)
