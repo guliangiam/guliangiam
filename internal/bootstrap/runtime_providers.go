@@ -8,9 +8,10 @@ import (
 	"github.com/go-ldap/ldap/v3"
 	appauth "github.com/guliangiam/guliangiam/internal/app/auth"
 	appldaps "github.com/guliangiam/guliangiam/internal/app/ldaps"
+	apporders "github.com/guliangiam/guliangiam/internal/app/orders"
+	apppayments "github.com/guliangiam/guliangiam/internal/app/payments"
 	appuow "github.com/guliangiam/guliangiam/internal/app/uow"
 	commerceuow "github.com/guliangiam/guliangiam/internal/app/uow/commerce"
-	paymentsdomain "github.com/guliangiam/guliangiam/internal/domain/payments"
 	"github.com/guliangiam/guliangiam/internal/domain/providers"
 	infrafaceid "github.com/guliangiam/guliangiam/internal/infra/faceid"
 	"github.com/guliangiam/guliangiam/internal/infra/idp"
@@ -233,10 +234,10 @@ func createPaymentWithGateway(ctx context.Context, orderID string, amount float6
 
 // queryPaymentWithGateway is the adapter that wires the app layer's order service
 // to the actual payment gateway infrastructure for querying payment status.
-func queryPaymentWithGateway(ctx context.Context, outTradeNo string) (paymentsdomain.Outcome, error) {
+func queryPaymentWithGateway(ctx context.Context, outTradeNo string) (apporders.PaymentOutcome, error) {
 	providerType := envOrEmpty("PAYMENT_PROVIDER")
 	if providerType == "" {
-		return paymentsdomain.OutcomeUnknown, apperrors.NewUnavailable("payment gateway not configured: PAYMENT_PROVIDER env var not set")
+		return apporders.PaymentOutcomeUnknown, apperrors.NewUnavailable("payment gateway not configured: PAYMENT_PROVIDER env var not set")
 	}
 
 	config := map[string]string{
@@ -250,18 +251,17 @@ func queryPaymentWithGateway(ctx context.Context, outTradeNo string) (paymentsdo
 
 	gateway, err := infrapayment.NewGateway(providerType, config)
 	if err != nil {
-		return paymentsdomain.OutcomeUnknown, apperrors.WrapInternalf(err, "create payment gateway")
+		return apporders.PaymentOutcomeUnknown, apperrors.WrapInternalf(err, "create payment gateway")
 	}
 
 	result, err := gateway.QueryPayment(ctx, outTradeNo)
 	if err != nil {
-		return paymentsdomain.OutcomeUnknown, apperrors.WrapInternalf(err, "query payment")
+		return apporders.PaymentOutcomeUnknown, apperrors.WrapInternalf(err, "query payment")
 	}
 
-	// The channel speaks its own status vocabulary; this boundary is the only
-	// place that knows it, so the translation happens here and the app layer
-	// receives a domain Outcome.
-	return paymentsdomain.TranslateTradeStatus(providerType, result.Status), nil
+	// The channel speaks its own status vocabulary; the payment port is the
+	// only translator, so orders receives an already-resolved outcome.
+	return apppayments.OrderPaymentPort{}.TranslateTradeStatus(providerType, result.Status), nil
 }
 
 // newFaceVerifier selects the FaceVerifier for a provider row. Unknown, empty

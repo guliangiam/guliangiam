@@ -16,7 +16,6 @@ import (
 	commerceuow "github.com/guliangiam/guliangiam/internal/app/uow/commerce"
 	coupondomain "github.com/guliangiam/guliangiam/internal/domain/coupons"
 	domain "github.com/guliangiam/guliangiam/internal/domain/orders"
-	"github.com/guliangiam/guliangiam/internal/domain/payments"
 	"github.com/guliangiam/guliangiam/internal/platform/clock"
 	apperrors "github.com/guliangiam/guliangiam/internal/platform/errors"
 	"github.com/guliangiam/guliangiam/internal/platform/scopeauthorizer"
@@ -32,7 +31,7 @@ type CreatePaymentFunc func(ctx context.Context, orderID string, amount float64,
 // It is wired to the actual payment infrastructure in the bootstrap layer, which is also
 // where the channel's own status vocabulary is resolved into a domain Outcome — the app
 // layer never sees a third-party status string.
-type QueryPaymentFunc func(ctx context.Context, outTradeNo string) (outcome payments.Outcome, err error)
+type QueryPaymentFunc func(ctx context.Context, outTradeNo string) (outcome PaymentOutcome, err error)
 
 // paymentAdapters 是 SetPaymentAdapters 写入的共享适配器快照（BE-C-21）。
 // 用 atomic.Pointer 整体替换取代两个裸包级可变函数变量：并发测试/装配
@@ -48,8 +47,8 @@ func defaultCreatePayment(ctx context.Context, orderID string, amount float64, c
 	return "", "", apperrors.NewUnavailable("payment gateway not configured: createPaymentFn not wired")
 }
 
-func defaultQueryPayment(ctx context.Context, outTradeNo string) (payments.Outcome, error) {
-	return payments.OutcomeUnknown, apperrors.NewUnavailable("payment gateway not configured: queryPaymentFn not wired")
+func defaultQueryPayment(ctx context.Context, outTradeNo string) (PaymentOutcome, error) {
+	return PaymentOutcomeUnknown, apperrors.NewUnavailable("payment gateway not configured: queryPaymentFn not wired")
 }
 
 // SetPaymentAdapters wires the payment adapter functions.
@@ -84,7 +83,7 @@ func (s Service) createPayment(ctx context.Context, orderID string, amount float
 }
 
 // queryPayment 解析本 Service 的支付查询适配器，优先级同 createPayment。
-func (s Service) queryPayment(ctx context.Context, outTradeNo string) (payments.Outcome, error) {
+func (s Service) queryPayment(ctx context.Context, outTradeNo string) (PaymentOutcome, error) {
 	if s.QueryPayment != nil {
 		return s.QueryPayment(ctx, outTradeNo)
 	}
@@ -102,6 +101,9 @@ type Service struct {
 	// 测试与多网关装配直接挂在 Service 上，不再改写包级变量。
 	CreatePayment CreatePaymentFunc
 	QueryPayment  QueryPaymentFunc
+	// PaymentPort 是支付域结论翻译/金额等价的最小依赖；未注入时
+	// 回调路径 fail-closed（unavailable）。
+	PaymentPort PaymentPort
 }
 
 func NewService(clk clock.Clock, uuidGenerator platformuuid.Generator, unitOfWork appuow.UnitOfWork) Service {
@@ -676,24 +678,24 @@ func (s Service) PayOrder(ctx context.Context, organizationID, id, paymentRef st
 // verdict whose target state is unreachable from the current state is ignored
 // rather than forced: callbacks arrive out of order and are retried, so a stale
 // duplicate must be a no-op, never an error and never a write.
-func (s Service) applyGatewayOutcome(ctx context.Context, o *domain.Order, outcome payments.Outcome, raw string) error {
+func (s Service) applyGatewayOutcome(ctx context.Context, o *domain.Order, outcome PaymentOutcome, raw string) error {
 	var target, message string
 	switch outcome {
-	case payments.OutcomeSucceeded:
+	case PaymentOutcomeSucceeded:
 		target = domain.StatePaid
-	case payments.OutcomePending:
+	case PaymentOutcomePending:
 		target = domain.StatePaymentPending
-	case payments.OutcomeFailed:
+	case PaymentOutcomeFailed:
 		target = domain.StateFailed
 		message = "payment rejected by gateway"
 		if raw != "" {
 			message += ": " + raw
 		}
-	case payments.OutcomeCancelled:
+	case PaymentOutcomeCancelled:
 		target = domain.StateCancelled
-	case payments.OutcomeRefunded:
+	case PaymentOutcomeRefunded:
 		target = domain.StateRefunded
-	case payments.OutcomeUnknown:
+	case PaymentOutcomeUnknown:
 		slog.WarnContext(ctx, "unrecognized gateway trade status, leaving order state untouched",
 			"order_id", o.ID, "trade_no", o.TradeNo, "trade_status", raw)
 		return nil
@@ -785,8 +787,12 @@ func (s Service) NotifyOrderPayment(ctx context.Context, tradeNo, providerType, 
 	if err != nil {
 		return err
 	}
-	outcome := payments.TranslateTradeStatus(providerType, tradeStatus)
-	if outcome == payments.OutcomeUnknown {
+	port := s.paymentPort()
+	if port == nil {
+		return apperrors.NewUnavailable("payment port is not configured")
+	}
+	outcome := port.TranslateTradeStatus(providerType, tradeStatus)
+	if outcome == PaymentOutcomeUnknown {
 		slog.WarnContext(ctx, "ignoring payment notify with unrecognized trade status",
 			"order_id", o.ID, "trade_no", tradeNo,
 			"provider_type", providerType, "trade_status", tradeStatus)
@@ -799,7 +805,7 @@ func (s Service) NotifyOrderPayment(ctx context.Context, tradeNo, providerType, 
 			"order_id", o.ID, "trade_no", tradeNo, "current_state", o.State)
 		return nil
 	}
-	if err := verifyCallbackBinding(ctx, o, outcome, amount, currency); err != nil {
+	if err := verifyCallbackBinding(ctx, o, port, outcome, amount, currency); err != nil {
 		return err
 	}
 	return s.applyGatewayOutcome(ctx, o, outcome, tradeStatus)
@@ -810,16 +816,16 @@ func (s Service) NotifyOrderPayment(ctx context.Context, tradeNo, providerType, 
 // gateway can retry forever for all we care, the order must never be marked
 // paid for money it did not ask for. Partial refunds legitimately carry a
 // smaller amount than the order, so they are exempt from the amount check.
-func verifyCallbackBinding(ctx context.Context, o *domain.Order, outcome payments.Outcome, amount float64, currency string) error {
-	if outcome == payments.OutcomeRefunded {
+func verifyCallbackBinding(ctx context.Context, o *domain.Order, port PaymentPort, outcome PaymentOutcome, amount float64, currency string) error {
+	if outcome == PaymentOutcomeRefunded {
 		return nil
 	}
-	if outcome == payments.OutcomeSucceeded && amount <= 0 {
+	if outcome == PaymentOutcomeSucceeded && amount <= 0 {
 		slog.WarnContext(ctx, "rejecting payment confirmation without a verifiable amount",
 			"order_id", o.ID, "trade_no", o.TradeNo)
 		return apperrors.NewInvalidArgument("payment callback carries no verifiable amount")
 	}
-	if amount > 0 && !payments.AmountsEqual(amount, o.Price) {
+	if amount > 0 && !port.AmountsEqual(amount, o.Price) {
 		slog.WarnContext(ctx, "payment callback amount does not match order, rejecting state transition",
 			"order_id", o.ID, "trade_no", o.TradeNo,
 			"order_price", o.Price, "callback_amount", amount)

@@ -38,19 +38,6 @@ type AIProviderConfig struct {
 	TPMLimit           *int     `json:"tpmLimit,omitempty"`
 }
 
-type AIProviderPatch struct {
-	ProviderType       *string  `json:"providerType,omitempty"`
-	BaseURL            *string  `json:"baseUrl,omitempty"`
-	SupportedProtocols []string `json:"supportedProtocols,omitempty"`
-	PreferredProtocol  *string  `json:"preferredProtocol,omitempty"`
-	RequestTimeoutMs   *int     `json:"requestTimeoutMs,omitempty"`
-	MaxRetries         *int     `json:"maxRetries,omitempty"`
-	Priority           *int     `json:"priority,omitempty"`
-	Weight             *int     `json:"weight,omitempty"`
-	RPMLimit           *int     `json:"rpmLimit,omitempty"`
-	TPMLimit           *int     `json:"tpmLimit,omitempty"`
-}
-
 type PaymentProviderConfig struct {
 	Channel      string   `json:"channel"`
 	Environment  string   `json:"environment"`

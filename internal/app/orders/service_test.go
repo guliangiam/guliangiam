@@ -458,8 +458,8 @@ func TestService_PayOrder_RequiresChannelConfirmation(t *testing.T) {
 		{ID: "order-1", OrganizationID: "org-1", State: domain.StatePaymentPending, TradeNo: "trade-1", Revision: 1, CreatedAt: now, UpdatedAt: now},
 	}}
 	svc := Service{Clock: fakeClock{fixedTime: now}, UOW: commerceuow.NewUnitOfWork(&testUnitOfWork{orderRepo: repo})}
-	stubQueryPayment(t, func(context.Context, string) (paymentdomain.Outcome, error) {
-		return paymentdomain.OutcomeSucceeded, nil
+	stubQueryPayment(t, func(context.Context, string) (PaymentOutcome, error) {
+		return PaymentOutcomeSucceeded, nil
 	})
 
 	if err := svc.PayOrder(context.Background(), "org-1", "order-1", "pay-ref-001"); err != nil {
@@ -485,8 +485,8 @@ func TestService_PayOrder_ChannelStillPending(t *testing.T) {
 		{ID: "order-1", OrganizationID: "org-1", State: domain.StatePaymentPending, TradeNo: "trade-1", Revision: 1, CreatedAt: now, UpdatedAt: now},
 	}}
 	svc := Service{Clock: fakeClock{fixedTime: now}, UOW: commerceuow.NewUnitOfWork(&testUnitOfWork{orderRepo: repo})}
-	stubQueryPayment(t, func(context.Context, string) (paymentdomain.Outcome, error) {
-		return paymentdomain.OutcomePending, nil
+	stubQueryPayment(t, func(context.Context, string) (PaymentOutcome, error) {
+		return PaymentOutcomePending, nil
 	})
 
 	if err := svc.PayOrder(context.Background(), "org-1", "order-1", ""); err != nil {
@@ -503,8 +503,8 @@ func TestService_PayOrder_ChannelRejected(t *testing.T) {
 		{ID: "order-1", OrganizationID: "org-1", State: domain.StatePaymentPending, TradeNo: "trade-1", Revision: 1, CreatedAt: now, UpdatedAt: now},
 	}}
 	svc := Service{Clock: fakeClock{fixedTime: now}, UOW: commerceuow.NewUnitOfWork(&testUnitOfWork{orderRepo: repo})}
-	stubQueryPayment(t, func(context.Context, string) (paymentdomain.Outcome, error) {
-		return paymentdomain.OutcomeFailed, nil
+	stubQueryPayment(t, func(context.Context, string) (PaymentOutcome, error) {
+		return PaymentOutcomeFailed, nil
 	})
 
 	if err := svc.PayOrder(context.Background(), "org-1", "order-1", ""); err != nil {
@@ -535,9 +535,9 @@ func TestService_PayOrder_IdempotentOnSettledOrder(t *testing.T) {
 	}}
 	svc := Service{Clock: fakeClock{fixedTime: now}, UOW: commerceuow.NewUnitOfWork(&testUnitOfWork{orderRepo: repo})}
 	called := false
-	stubQueryPayment(t, func(context.Context, string) (paymentdomain.Outcome, error) {
+	stubQueryPayment(t, func(context.Context, string) (PaymentOutcome, error) {
 		called = true
-		return paymentdomain.OutcomeSucceeded, nil
+		return PaymentOutcomeSucceeded, nil
 	})
 
 	if err := svc.PayOrder(context.Background(), "org-1", "order-1", "pay-ref-002"); err != nil {
@@ -619,8 +619,8 @@ func TestService_PayOrder_ChannelUnreachableOnQuery(t *testing.T) {
 		{ID: "order-1", OrganizationID: "org-1", State: domain.StatePaymentPending, TradeNo: "trade-1", Revision: 1, CreatedAt: now, UpdatedAt: now},
 	}}
 	svc := Service{Clock: fakeClock{fixedTime: now}, UOW: commerceuow.NewUnitOfWork(&testUnitOfWork{orderRepo: repo})}
-	stubQueryPayment(t, func(context.Context, string) (paymentdomain.Outcome, error) {
-		return paymentdomain.OutcomeUnknown, apperrors.NewUnavailable("channel down")
+	stubQueryPayment(t, func(context.Context, string) (PaymentOutcome, error) {
+		return PaymentOutcomeUnknown, apperrors.NewUnavailable("channel down")
 	})
 
 	err := svc.PayOrder(context.Background(), "org-1", "order-1", "")

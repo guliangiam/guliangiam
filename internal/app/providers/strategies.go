@@ -10,7 +10,6 @@ import (
 	"time"
 
 	appuow "github.com/guliangiam/guliangiam/internal/app/uow"
-	domainai "github.com/guliangiam/guliangiam/internal/domain/aigateway"
 	domainnotification "github.com/guliangiam/guliangiam/internal/domain/notificationproviders"
 	domainpayment "github.com/guliangiam/guliangiam/internal/domain/payments"
 	domain "github.com/guliangiam/guliangiam/internal/domain/providers"
@@ -23,7 +22,7 @@ var probeAllowlist = []string{"127.0.0.0/8", "10.0.0.0/8", "172.16.0.0/12", "192
 func (s *UnifiedService) defaultStrategies() map[domain.Family]ProviderStrategy {
 	return map[domain.Family]ProviderStrategy{
 		domain.FamilyIdentity:     &identityStrategy{client: s.HTTPClient, idvProbe: s.IDVProbe},
-		domain.FamilyAI:           &aiStrategy{client: s.HTTPClient},
+		domain.FamilyAI:           &aiStrategy{client: s.HTTPClient, port: s.effectiveAIPort()},
 		domain.FamilyPayment:      &paymentStrategy{tester: s.PaymentTester, cipher: s.cipher, now: s.Clock.Now},
 		domain.FamilyNotification: &notificationStrategy{client: s.HTTPClient, tester: s.NotificationTester},
 	}
@@ -209,40 +208,58 @@ func patchRotatesSecret(command PatchProviderCommand) bool {
 		command.ClientSecret2 != nil || command.Password != nil || command.AppSecret != nil
 }
 
-type aiStrategy struct{ client *http.Client }
+type aiStrategy struct {
+	client *http.Client
+	port   AIProviderPort
+}
 
 func (s *aiStrategy) Family() domain.Family { return domain.FamilyAI }
 func (s *aiStrategy) Validate(provider *Provider) error {
 	if err := provider.Registration.Validate(); err != nil {
 		return err
 	}
-	detail := provider.Detail.(*domainai.LlmProvider)
-	if detail.APIKeySealed == "" {
-		return apperrors.NewInvalidArgument("apiKey is required")
+	if s.port == nil {
+		return apperrors.NewUnavailable("ai provider port is not configured")
 	}
-	return detail.Validate()
+	return s.port.ValidateDetail(provider.Detail)
 }
 func (s *aiStrategy) TestConnection(ctx context.Context, provider *Provider) (*TestConnectionResult, error) {
-	detail := provider.Detail.(*domainai.LlmProvider)
-	timeout := time.Duration(max(detail.RequestTimeoutMs, 3000)) * time.Millisecond
-	return probeHTTP(ctx, s.client, detail.BaseURL, timeout)
+	if s.port == nil {
+		return nil, apperrors.NewUnavailable("ai provider port is not configured")
+	}
+	url, timeout, err := s.port.ProbeTarget(provider.Detail)
+	if err != nil {
+		return nil, err
+	}
+	return probeHTTP(ctx, s.client, url, timeout)
 }
 func (s *aiStrategy) Sanitize(provider *Provider) map[string]any {
-	p := provider.Detail.(*domainai.LlmProvider)
+	if s.port == nil {
+		return nil
+	}
+	view, err := s.port.View(provider.Detail)
+	if err != nil {
+		return nil
+	}
 	return map[string]any{
-		"providerType": p.ProviderType, "baseUrl": p.BaseURL, metaKeyStatus: p.Status,
-		"supportedProtocols": p.SupportedProtocols, "preferredProtocol": p.PreferredProtocol,
-		"requestTimeoutMs": p.RequestTimeoutMs, "maxRetries": p.MaxRetries,
-		"priority": p.Priority, "weight": p.Weight, "rpmLimit": p.RPMLimit, "tpmLimit": p.TPMLimit,
-		"apiKeySet": p.APIKeySealed != "", "apiKeyMasked": maskedCredential(p.APIKeySealed),
-		"apiKeyFingerprint": p.APIKeyFingerprint, metaKeyRevision: p.Revision,
+		"providerType": view.ProviderType, "baseUrl": view.BaseURL, metaKeyStatus: view.Status,
+		"supportedProtocols": view.SupportedProtocols, "preferredProtocol": view.PreferredProtocol,
+		"requestTimeoutMs": view.RequestTimeoutMs, "maxRetries": view.MaxRetries,
+		"priority": view.Priority, "weight": view.Weight,
+		"rpmLimit": view.RPMLimit, "tpmLimit": view.TPMLimit,
+		"apiKeySet": view.APIKeySealed != "", "apiKeyMasked": maskedCredential(view.APIKeySealed),
+		"apiKeyFingerprint": view.APIKeyFingerprint, metaKeyRevision: view.Revision,
 	}
 }
-func (s *aiStrategy) BeforeActivate(_ context.Context, _ appuow.UnitOfWork, provider *Provider) error {
+func (s *aiStrategy) BeforeActivate(ctx context.Context, _ appuow.UnitOfWork, provider *Provider) error {
 	if err := s.Validate(provider); err != nil {
 		return err
 	}
-	return platformssrf.ValidateURL(provider.Detail.(*domainai.LlmProvider).BaseURL)
+	url, err := s.port.BaseURL(provider.Detail)
+	if err != nil {
+		return err
+	}
+	return platformssrf.ValidateURL(url)
 }
 
 type paymentStrategy struct {

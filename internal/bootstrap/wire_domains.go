@@ -202,6 +202,8 @@ func wireDomains(
 	// Wire payment gateway adapters: connect the app layer to the payment
 	// infrastructure without creating a direct import dependency (app layer must not import infra).
 	apporders.SetPaymentAdapters(createPaymentWithGateway, queryPaymentWithGateway)
+	// orders 只消费支付域翻译后的结论；实现在支付上下文，组合根注入。
+	apporders.SetPaymentPort(apppayments.OrderPaymentPort{})
 
 	paymentService := apppayments.NewService(clockProvider, uuidGenerator, unitOfWork)
 	planService := appplans.NewService(clockProvider, uuidGenerator, unitOfWork)
@@ -209,6 +211,8 @@ func wireDomains(
 	pricingService := apppricings.NewService(clockProvider, uuidGenerator, unitOfWork)
 	productService := appproducts.NewService(clockProvider, uuidGenerator, unitOfWork)
 	providerService := appproviders.NewService(clockProvider, uuidGenerator, unitOfWork)
+	// AI 家族的原生明细由 AI 上下文承载；共享内核只经端口调用。
+	appproviders.SetAIProviderPort(appaigateway.ProviderPort{})
 	recordService := apprecords.NewService(clockProvider, uuidGenerator, unitOfWork)
 
 	storageProvider := buildStorageProvider()

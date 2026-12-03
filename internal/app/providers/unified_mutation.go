@@ -7,7 +7,6 @@ import (
 	"strings"
 
 	appuow "github.com/guliangiam/guliangiam/internal/app/uow"
-	domainai "github.com/guliangiam/guliangiam/internal/domain/aigateway"
 	domainpayment "github.com/guliangiam/guliangiam/internal/domain/payments"
 	domain "github.com/guliangiam/guliangiam/internal/domain/providers"
 	apperrors "github.com/guliangiam/guliangiam/internal/platform/errors"
@@ -58,7 +57,7 @@ func (s *UnifiedService) Patch(ctx context.Context, command PatchProviderCommand
 		if command.Revision > 0 && provider.Registration.Revision != command.Revision {
 			return apperrors.NewConflict("provider revision mismatch")
 		}
-		if err := applyProviderPatch(provider, command); err != nil {
+		if err := applyProviderPatch(provider, command, s.effectiveAIPort()); err != nil {
 			return err
 		}
 		legacyIdentity := provider.legacy && provider.Registration.Family == domain.FamilyIdentity
@@ -172,15 +171,12 @@ func (s *UnifiedService) ChangeStatus(ctx context.Context, command ChangeProvide
 		now := s.Clock.Now()
 		provider.Registration.UpdatedAt = now
 		provider.Registration.Revision++
-		switch detail := provider.Detail.(type) {
-		case *domainpayment.PayChannelConfig:
+		if detail, ok := provider.Detail.(*domainpayment.PayChannelConfig); ok {
 			if target == domain.StatusActive {
 				detail.ActivatedAt = &now
 			} else {
 				detail.DisabledAt = &now
 			}
-		case *domainai.LlmProvider:
-			detail.UpdatedAt = now
 		}
 		if provider.Registration.Family != domain.FamilyIdentity {
 			if err := s.updateNativeDetail(ctx, tx, provider); err != nil {
