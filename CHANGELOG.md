@@ -478,6 +478,8 @@
 
 ## [Unreleased] — 2026-11-03
 
+- 2026-12-03 **fix(auth)：联邦/workload 主体令牌交换写库前拒绝**：`GetTokenExchangeToken` 解析出的合成 `fed:` 主体（`isFederatedSubject`）其 `UserID` 为外部 `sub` 字符串，写入 `access_tokens.user_id`（非空 `UUID`、外键→`users`）会在真实库以 `22P02`/`23503` 失败；现于写库前返回 400 `unsupported_grant_type` 并保留 `invalid_client` 认证语义，不再写 access/refresh 令牌，用户主体 token exchange 不受影响。`oauth2.md` 新增 §14.24.3 主体边界，ADR-038 记录该封堵事实。证据：`.trae/documents/2026-12-03-federation-subject-boundary.md`。
+
 - 2026-12-03 **feat(payments)：支付回调五阶段管线生产接通**：验签先行（Alipay RSA2 / WeChat V3 / Stripe HMAC，消费原始字节），验签通过后按服务端支付单解析可信租户，不采信回调组织参数；收件 `received→verified→normalized→accepted/duplicated` 全程 UoW，阶段 5 单事务写 `pay_attempts(callback)`、支付状态与 `attempt_count`、审计 record 与 Outbox 领域事件，能力缺失即回滚；Notify 端注入管线后为单一验签路径并按错误类别映射 401/503/failure；`payment.md` §5.2 阶段顺序同步为与实现一致。证据：`.trae/documents/2026-12-03-payment-callback-pipeline.md`。
 
 - 2026-11-30 **fix(errors)：语义校验错误码与公开字段元数据收口**：提供商双密钥互斥、验证码类型闭集、RADIUS 口令长度、密钥算法/材料匹配及 LDAP 属性/filter 校验统一返回 422；验证码各公开入口分别报告 `type`、`channel`、`verificationType`、`mfaType`，RADIUS 使用 `passcode`，LDAP 不返回底层 filter 解析内容。通知 API 两个动态调用点改为静态可解析模板，HTTP 方法门禁不扩大豁免；登录设计文档的错误码表述与规范统一；认证面前缀收敛到 `paths.ts` 的 `AUTH_BASE`，消除路径硬编码并保持幂等门边界。同步修复前端格式门禁阻断，以及 RADIUS 设置口令输入框明文显示、验证/启用时裁剪首尾空白导致口令失真。证据：`.trae/documents/2026-11-30-error-semantics-fix.md`。

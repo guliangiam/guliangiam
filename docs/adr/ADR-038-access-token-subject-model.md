@@ -37,7 +37,7 @@
 - `ApplicationID` 只有 service account 分支没有设置，因此空 `$3::uuid` 只发生在 service account 分支。
 - `jwt-bearer` 决策时同样写入空 `UserID`（`internal/app/auth/jwt_bearer_token.go`，`UserID: ""` 的 access 与 refresh 构造）并签发 refresh token；该路径现已封堵，refresh 签发分支已删除（见下）。
 
-现行封堵事实（核验 2026-11-21）：`ExchangeClientCredentials` 在 `authenticateClientCredentials` 解析出 application/service account 主体后，统一返回 400 `unsupported_grant_type`（"token subjects are limited to users"），认证失败仍返回 401 `invalid_client`；不再构造 token、不再写 `metadata["principalType"]`。`GetJwtBearerToken` 镜像同一模式：断言通过客户端认证（含 jti 消费提交，重放保护保留）后统一返回 400 `unsupported_grant_type`，认证失败仍 401；access/refresh 构造与签发代码已整体删除。决策时「代码把主体类型放在 `metadata`」的事实已随封堵重构消失；「多态主体」由本 ADR 提升为正式列的决策不变。
+现行封堵事实（核验 2026-11-21）：`ExchangeClientCredentials` 在 `authenticateClientCredentials` 解析出 application/service account 主体后，统一返回 400 `unsupported_grant_type`（"token subjects are limited to users"），认证失败仍返回 401 `invalid_client`；不再构造 token、不再写 `metadata["principalType"]`。`GetJwtBearerToken` 镜像同一模式：断言通过客户端认证（含 jti 消费提交，重放保护保留）后统一返回 400 `unsupported_grant_type`，认证失败仍 401；access/refresh 构造与签发代码已整体删除。`GetTokenExchangeToken` 对 `isFederatedSubject` 命中的合成 `fed:` 主体同样在写库前返回 400 `unsupported_grant_type`（"token subjects are limited to users"），不再把外部 `sub` 写入 `access_tokens.user_id`（真实库会以 `22P02`/`23503` 失败），也不再为其签发 Refresh Token；用户主体（`user`）的 token exchange 不受影响。决策时「代码把主体类型放在 `metadata`」的事实已随封堵重构消失；「多态主体」由本 ADR 提升为正式列的决策不变。
 
 ### 门禁为什么没有暴露该缺陷
 

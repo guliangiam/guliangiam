@@ -432,6 +432,10 @@ poll / ping / push 三模式按客户端注册选择；速率限制按 `client_i
 
 全参数：`subject_token` / `subject_token_type` / `actor_token` / `requested_token_type` / `audience` / `resource` / `scope`；仅允许服务端客户端发起；拒绝超过 2 跳的链式委托；返回值保留 `act` 声明。
 
+### 14.24.3 联邦 / workload 主体边界
+
+联邦（workload identity）主体解析出的合成令牌 `UserID` 是外部 `sub` 字符串，而 `access_tokens.user_id` / `refresh_tokens.user_id` 为非空 `UUID` 且外键指向 `users(id)`（`contracts/schema/40_session.yaml`）。该主体当前无法写入令牌表，因此 token endpoint 必须在写库前就地返回 HTTP 400 `unsupported_grant_type`，不得以写库失败（`22P02`/`23503`）暴露 5xx；主体模型（`principal_type='workload'`）落地前也不得为其签发 Refresh Token。实现锚点：`internal/app/auth/rfc8693_token_exchange.go`（`isFederatedSubject` 守卫），目标态见 `docs/adr/ADR-038-access-token-subject-model.md`。
+
 ## 14.25 JWT 客户端认证（RFC 7523）
 
 RFC 7523 定义 JWT 客户端认证；本系统仅支持 @@private_key_jwt@@（@@client_secret_jwt@@ 不支持，见 @@OPEN-API-60@@）。

@@ -2,6 +2,7 @@ package auth
 
 import (
 	"context"
+	"net/http"
 	"strings"
 	"time"
 
@@ -160,6 +161,22 @@ func (s *Service) GetTokenExchangeToken(ctx context.Context, command GetTokenExc
 	}
 	if !subjectToken.ExpiresAt.After(s.Clock.Now().UTC()) {
 		return nil, apperrors.NewUnauthorized("subject token has expired")
+	}
+
+	// A federated/workload subject resolves to a synthetic in-memory token whose
+	// UserID is the external `sub` string (rfc8693_federation.go). access_tokens
+	// and refresh_tokens require a non-null `user_id UUID` with FK -> users(id)
+	// (contracts/schema/40_session.yaml), so persisting this subject would fail at
+	// the write (22P02/23503) and surface as a 5xx. Until the principal model in
+	// ADR-038 (principal_type='workload') lands, the token endpoint must answer
+	// truthfully with 400 unsupported_grant_type — the same posture oauth2.md
+	// §14.25 mandates for jwt-bearer when the token-subject model is not closed.
+	if isFederatedSubject(subjectToken) {
+		return nil, newClientCredentialsProtocolError(
+			http.StatusBadRequest,
+			"unsupported_grant_type",
+			"token exchange is unsupported for federated/workload subjects: token subjects are limited to users",
+		)
 	}
 
 	// Ownership predicate (设计报告 14.24.2). Without this check any

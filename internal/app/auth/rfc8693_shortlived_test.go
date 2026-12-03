@@ -12,9 +12,12 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// WLI 短期凭据回归：联邦（workload identity）主体换发的凭据必须短寿命，
-// 不得签发 30 天 Refresh Token —— 否则外部 IdP 的会话约束被本地刷新令牌架空。
-func TestTokenExchange_FederatedSubjectGetsNoRefreshToken(t *testing.T) {
+// ADR-038 / oauth2.md §14.25：联邦（workload identity）主体解析出的合成 Token
+// 的 UserID 是外部 `sub` 字符串，而 access_tokens.user_id 是非空 UUID 且外键指向
+// users(id)。把它落库会在真实库以 22P02/23503 失败。主体模型（principal_type）
+// 落地前，token endpoint 必须就地返回 400 unsupported_grant_type，不得以写库失败
+// 暴露 5xx，也不得为其签发 Refresh Token。
+func TestTokenExchange_FederatedSubjectRejectedBeforePersist(t *testing.T) {
 	service, tokenRepo := exchangeTestService(t)
 
 	resolver := newStubTrustResolver()
@@ -43,9 +46,18 @@ func TestTokenExchange_FederatedSubjectGetsNoRefreshToken(t *testing.T) {
 	})
 
 	response, err := service.GetTokenExchangeToken(context.Background(), command)
-	require.NoError(t, err)
-	assert.NotEmpty(t, response.AccessToken, "federated exchange should still issue a short-lived access token")
-	assert.Empty(t, response.RefreshToken, "federated/workload subjects must not receive refresh tokens")
+	require.Error(t, err)
+	assert.Nil(t, response)
+
+	protocolErr, ok := err.(interface {
+		ProtocolCode() string
+		HTTPStatus() int
+	})
+	require.True(t, ok, "federated rejection must surface as a protocol error, got %T", err)
+	assert.Equal(t, "unsupported_grant_type", protocolErr.ProtocolCode())
+	assert.Equal(t, 400, protocolErr.HTTPStatus())
+
+	assert.Empty(t, tokenRepo.tokens, "no access token row may be written for a federated subject")
 	assert.Empty(t, tokenRepo.createdRefresh, "no refresh token row may be persisted for federated subjects")
 }
 
