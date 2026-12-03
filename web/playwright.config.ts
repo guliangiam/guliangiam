@@ -1,4 +1,6 @@
+import path from "node:path";
 import { defineConfig, devices } from "@playwright/test";
+import { resolveIsolatedE2EConfig } from "./e2e/isolated-database";
 
 /**
  * Playwright E2E 测试配置
@@ -24,6 +26,60 @@ const BASE_URL = `http://localhost:${PORT}`;
 // 默认用 Playwright 自带的 chromium；CI 与本地若只有系统 Chrome（或不想再下载
 // 浏览器二进制），可用 PLAYWRIGHT_CHANNEL=chrome 切换，配置只保留一处口径。
 const CHANNEL = process.env.PLAYWRIGHT_CHANNEL;
+const ISOLATED_E2E = resolveIsolatedE2EConfig();
+const API_ORIGIN =
+  ISOLATED_E2E?.apiOrigin ?? process.env.VITE_API_TARGET ?? "http://localhost:8000";
+const INHERITED_ENV = Object.fromEntries(
+  Object.entries(process.env).filter((entry): entry is [string, string] => entry[1] !== undefined),
+);
+
+if (ISOLATED_E2E && !process.env.ENCRYPTION_KEY_CURRENT?.trim()) {
+  throw new Error("隔离夹具 E2E 要求显式提供 ENCRYPTION_KEY_CURRENT");
+}
+
+const WEB_SERVERS = [
+  ...(ISOLATED_E2E
+    ? [
+        {
+          name: "isolated API",
+          command: "go run .",
+          cwd: path.resolve(import.meta.dirname, ".."),
+          url: `${API_ORIGIN}/healthz`,
+          reuseExistingServer: false,
+          timeout: 180_000,
+          gracefulShutdown: { signal: "SIGTERM" as const, timeout: 5_000 },
+          env: {
+            ...INHERITED_ENV,
+            APP_ENV: "development",
+            DB_DRIVER: "postgres",
+            DB_DSN: ISOLATED_E2E.dsn,
+            POSTGRES_DSN: "",
+            DATABASE_URL: "",
+            APP_DATABASE_URL: "",
+            MIGRATION_DATABASE_URL: "",
+            PGHOST: "",
+            PGHOSTADDR: "",
+            HTTP_ADDR: `127.0.0.1:${ISOLATED_E2E.apiPort}`,
+            HTTP_PORT: String(ISOLATED_E2E.apiPort),
+            COOKIE_SECURE: "false",
+            RATE_LIMIT_AUTH_RATE: "10000",
+            RATE_LIMIT_AUTH_BURST: "10000",
+            RATE_LIMIT_GLOBAL_RATE: "10000",
+            RATE_LIMIT_GLOBAL_BURST: "10000",
+          },
+        },
+      ]
+    : []),
+  {
+    // 与 vite.config.ts 的 server.port 一致；strictPort 防止回退到其他端口后
+    // 测试静默连上别人的 dev server（历史故障）。
+    command: "pnpm dev --strictPort",
+    env: { ...INHERITED_ENV, VITE_API_TARGET: API_ORIGIN },
+    url: BASE_URL,
+    reuseExistingServer: ISOLATED_E2E ? false : !process.env.CI,
+    timeout: 120_000,
+  },
+];
 
 export default defineConfig({
   testDir: "./e2e",
@@ -81,7 +137,7 @@ export default defineConfig({
       { name: "viewport-1920", width: 1920, height: 1080 },
     ].map(({ name, width, height }) => ({
       name,
-      testMatch: /(responsive|route-sweep|page-audit)\.spec\.ts/,
+      testMatch: /(responsive|route-sweep|page-audit|fe-b-18-data)\.spec\.ts/,
       dependencies: ["setup", "fixtures"],
       use: {
         ...devices["Desktop Chrome"],
@@ -90,12 +146,5 @@ export default defineConfig({
       },
     })),
   ],
-  webServer: {
-    // 与 vite.config.ts 的 server.port 一致；strictPort 防止回退到其他端口后
-    // 测试静默连上别人的 dev server（历史故障）。
-    command: "pnpm dev --strictPort",
-    url: BASE_URL,
-    reuseExistingServer: !process.env.CI,
-    timeout: 120_000,
-  },
+  webServer: WEB_SERVERS,
 });

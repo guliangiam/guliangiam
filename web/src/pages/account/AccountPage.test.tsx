@@ -76,6 +76,15 @@ vi.mock("@/shared/api/iam", () => ({
     .mockResolvedValue({}),
 }));
 
+// 联系方式绑定区的发码门改为服务端强制（挂载即出题）：桩 HTTP 层而不是组件，
+// 否则真实请求在 jsdom 里以相对 URL 抛出未处理拒绝。
+vi.mock("@/shared/lib/auth-captcha-shim", () => ({
+  getCaptchaStatus: () => Promise.resolve({ required: false, providerType: null, siteKey: null }),
+  getCaptcha: () =>
+    Promise.resolve({ captchaId: "cap-1", captchaImage: "c3ludGhldGlj", type: "default" }),
+  getCaptchaClientSecret: () => "",
+}));
+
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({
     t: (key: string) => key,

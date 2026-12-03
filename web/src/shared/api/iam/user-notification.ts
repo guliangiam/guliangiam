@@ -100,14 +100,18 @@ function countOf(response: unknown): number {
   return typeof raw === "number" ? raw : Number(raw ?? 0) || 0;
 }
 
-export async function listMyNotifications(params: ListMyNotificationsParams = {}) {
+function queryOf(params: ListMyNotificationsParams) {
   const query = new URLSearchParams();
   if (params.category) query.set("category", params.category);
   if (params.isRead !== undefined) query.set("isRead", String(params.isRead));
   if (params.keyword) query.set("keyword", params.keyword);
   query.set("page", String(params.page ?? 1));
   query.set("pageSize", String(params.pageSize ?? 20));
-  const response = await requestDocumentJson(`${MY_NOTIFICATIONS}?${query.toString()}`);
+  return `${MY_NOTIFICATIONS}?${query.toString()}`;
+}
+
+export async function listMyNotifications(params: ListMyNotificationsParams = {}) {
+  const response = await requestDocumentJson(queryOf(params));
   return userNotificationListSchema.parse(
     response ?? { items: [], total: 0, page: 1, pageSize: 20 },
   );
@@ -132,10 +136,10 @@ export async function markMyNotificationUnread(id: string) {
 }
 
 export async function markAllMyNotificationsRead(category?: string): Promise<number> {
-  const suffix = category ? `?category=${encodeURIComponent(category)}` : "";
-  const response = await requestDocumentJson<unknown>(`${MY_NOTIFICATIONS_READ_ALL}${suffix}`, {
-    method: "POST",
-  });
+  const path = category
+    ? `${MY_NOTIFICATIONS_READ_ALL}?category=${encodeURIComponent(category)}`
+    : MY_NOTIFICATIONS_READ_ALL;
+  const response = await requestDocumentJson<unknown>(path, { method: "POST" });
   return countOf(response);
 }
 

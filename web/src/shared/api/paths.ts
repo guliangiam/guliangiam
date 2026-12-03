@@ -34,7 +34,6 @@ export const APPLICATION_BY_CLIENT_ID = (clientId: string) =>
 // ============================================================================
 // Auth
 // ============================================================================
-export const AUTH_BASE = "/api/v1/auth";
 export const AUTH_ACCOUNT = "/api/v1/auth/account";
 export const AUTH_AUTHORIZE = "/api/v1/auth/authorize";
 export const AUTH_CAPTCHA = "/api/v1/auth/captcha";

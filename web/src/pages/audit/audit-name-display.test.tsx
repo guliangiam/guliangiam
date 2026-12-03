@@ -3,6 +3,8 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createTestQueryClient } from "@/test-utils/render";
+import { getAuditLogs } from "@/shared/api/iam/audit-log";
+import { getRecordsPaginated } from "@/shared/api/iam/record";
 import OperationLogsPage from "./OperationLogsPage";
 import ErrorLogsPage from "./ErrorLogsPage";
 import LoginLogsPage from "./LoginLogsPage";
@@ -112,6 +114,71 @@ describe("audit name display", () => {
     expect(screen.getByText("Auditor")).toHaveAttribute("title", "role-1");
     expect(screen.queryByText("actor-1")).not.toBeInTheDocument();
     expect(screen.queryByText("role-1")).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ["operation logs", OperationLogsPage],
+    ["error logs", ErrorLogsPage],
+    ["raw records", RecordsPage],
+  ])("%s display application resource names", async (_name, Page) => {
+    const result = {
+      items: [
+        {
+          ...record,
+          id: "record-application",
+          resourceType: "Application",
+          resourceId: "app-1",
+          applicationId: "app-1",
+          applicationName: "Audit Portal",
+          resourceName: null,
+        },
+      ],
+      page: 1,
+      pageSize: 50,
+      total: 1,
+    };
+    if (Page === RecordsPage) {
+      vi.mocked(getRecordsPaginated).mockResolvedValueOnce(result);
+    } else {
+      vi.mocked(getAuditLogs).mockResolvedValueOnce(result);
+    }
+
+    renderPage(<Page />);
+
+    expect(await screen.findByText("Audit Portal")).toHaveAttribute("title", "app-1");
+    expect(screen.queryByText("app-1")).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ["operation logs", OperationLogsPage],
+    ["error logs", ErrorLogsPage],
+    ["raw records", RecordsPage],
+  ])("%s resolve metadata-only application names", async (_name, Page) => {
+    const result = {
+      items: [
+        {
+          ...record,
+          id: "record-metadata-application",
+          resourceType: "session",
+          resourceId: "",
+          applicationId: "app-1",
+          applicationName: "Audit Portal",
+          resourceName: null,
+        },
+      ],
+      page: 1,
+      pageSize: 50,
+      total: 1,
+    };
+    if (Page === RecordsPage) {
+      vi.mocked(getRecordsPaginated).mockResolvedValueOnce(result);
+    } else {
+      vi.mocked(getAuditLogs).mockResolvedValueOnce(result);
+    }
+
+    renderPage(<Page />);
+
+    expect(await screen.findByText("Audit Portal")).toHaveAttribute("title", "app-1");
   });
 
   it("login logs prefer mapped organization and application names", async () => {

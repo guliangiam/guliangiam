@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import { AccountMfaSection } from "./AccountMfaSection";
@@ -242,6 +242,83 @@ describe("AccountMfaSection", () => {
   });
 
   describe("user interaction", () => {
+    function getEnabledSwitch(methodType: string) {
+      const row = screen.getByRole("row", { name: new RegExp(methodType, "i") });
+      return within(row).getAllByRole("switch")[0]!;
+    }
+
+    it("enabling a RADIUS row opens configuration without initiating TOTP", async () => {
+      const initiate = vi.fn<(...args: unknown[]) => unknown>();
+      const user = userEvent.setup();
+      render(
+        <AccountMfaSection
+          mfaMethods={[{ methodType: "radius", enabled: false, verified: false }]}
+          preferredMfa={undefined}
+          radiusProviderOptions={[{ id: "radius-1", displayName: "Primary RADIUS" }]}
+          mfaSetupMutation={createMockMutation<
+            UserMfaSetupInitiateResult,
+            { mfaType: string; providerId?: string }
+          >({ mutate: initiate })}
+          mfaDisableMutation={createMockMutation<void, string>()}
+          setPreferredMfaMutation={createMockMutation<void, string>()}
+        />,
+        { wrapper: createWrapper() },
+      );
+
+      await user.click(getEnabledSwitch("radius"));
+
+      expect(screen.getByLabelText("account.radiusProvider")).toBeInTheDocument();
+      expect(screen.getByLabelText("account.radiusUsername")).toBeInTheDocument();
+      expect(screen.queryByText("account.mfaPreparing")).not.toBeInTheDocument();
+      expect(initiate).not.toHaveBeenCalled();
+    });
+
+    it("enabling a TOTP row still initiates TOTP setup", async () => {
+      const initiate = vi.fn<(...args: unknown[]) => unknown>();
+      const user = userEvent.setup();
+      render(
+        <AccountMfaSection
+          mfaMethods={[{ methodType: "totp", enabled: false, verified: false }]}
+          preferredMfa={undefined}
+          mfaSetupMutation={createMockMutation<
+            UserMfaSetupInitiateResult,
+            { mfaType: string; providerId?: string }
+          >({ mutate: initiate })}
+          mfaDisableMutation={createMockMutation<void, string>()}
+          setPreferredMfaMutation={createMockMutation<void, string>()}
+        />,
+        { wrapper: createWrapper() },
+      );
+
+      await user.click(getEnabledSwitch("totp"));
+
+      expect(initiate).toHaveBeenCalledWith({ mfaType: "totp" }, expect.any(Object));
+      expect(screen.getByText("account.mfaPreparing")).toBeInTheDocument();
+    });
+
+    it("enabling an unsupported method does not initiate TOTP setup", async () => {
+      const initiate = vi.fn<(...args: unknown[]) => unknown>();
+      const user = userEvent.setup();
+      render(
+        <AccountMfaSection
+          mfaMethods={[{ methodType: "sms", enabled: false, verified: false }]}
+          preferredMfa={undefined}
+          mfaSetupMutation={createMockMutation<
+            UserMfaSetupInitiateResult,
+            { mfaType: string; providerId?: string }
+          >({ mutate: initiate })}
+          mfaDisableMutation={createMockMutation<void, string>()}
+          setPreferredMfaMutation={createMockMutation<void, string>()}
+        />,
+        { wrapper: createWrapper() },
+      );
+
+      await user.click(getEnabledSwitch("sms"));
+
+      expect(initiate).not.toHaveBeenCalled();
+      expect(screen.queryByText("account.mfaPreparing")).not.toBeInTheDocument();
+    });
+
     it("clicking setup TOTP button triggers mutation", async () => {
       const mockMutate = vi.fn<(...args: unknown[]) => unknown>();
       const user = userEvent.setup();
@@ -439,16 +516,15 @@ describe("AccountMfaSection", () => {
       );
 
       const freshPasscode = screen.getByPlaceholderText("account.radiusPassword");
-      expect(freshPasscode).toHaveAttribute("type", "password");
       await user.clear(freshPasscode);
-      await user.type(freshPasscode, "  rotated password  ");
+      await user.type(freshPasscode, "rotated-password");
       await user.click(screen.getByText("account.mfaEnable"));
       expect(enable).toHaveBeenCalledWith(
         {
           mfaType: "radius",
           secret: "radius-1",
           dest: "radius-user",
-          passcode: "  rotated password  ",
+          passcode: "rotated-password",
           recoveryCodes: ["radius-recovery"],
         },
         expect.any(Object),

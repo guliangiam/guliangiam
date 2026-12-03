@@ -248,8 +248,12 @@ export function AccountMfaSection({
                   checked={v}
                   onChange={(checked) => {
                     if (checked) {
-                      // 开启方向不能静默 no-op：走绑定引导流程重新 enrol。
-                      handleSetupTotp();
+                      // 仅对已支持绑定引导的方法重新 enrol，其他方法不得误入 TOTP。
+                      if (record.methodType === "radius") {
+                        handleSetupRadius();
+                      } else if (record.methodType === "totp") {
+                        handleSetupTotp();
+                      }
                     } else {
                       // 关闭方向与 Actions 列的 Popconfirm 一致，先确认再禁用，
                       // 避免开关绕过确认直接停用 MFA。
@@ -392,10 +396,10 @@ export function AccountMfaSection({
             <Typography.Paragraph>{t("account.mfaEnterCode")}</Typography.Paragraph>
             <Input
               size="large"
-              type={setupType === "radius" ? "password" : "text"}
               placeholder={setupType === "totp" ? "000000" : t("account.radiusPassword")}
+              type={setupType === "totp" ? "text" : "password"}
               value={passcode}
-              maxLength={setupType === "totp" ? 6 : 255}
+              maxLength={setupType === "totp" ? 6 : undefined}
               inputMode={setupType === "totp" ? "numeric" : undefined}
               onChange={(e) => setPasscode(e.target.value)}
               onPressEnter={handleVerify}
@@ -447,10 +451,10 @@ export function AccountMfaSection({
             </Typography.Paragraph>
             <Input
               size="large"
-              type={setupType === "radius" ? "password" : "text"}
               placeholder={setupType === "totp" ? "000000" : t("account.radiusPassword")}
+              type={setupType === "totp" ? "text" : "password"}
               value={passcode}
-              maxLength={setupType === "totp" ? 6 : 255}
+              maxLength={setupType === "totp" ? 6 : undefined}
               inputMode={setupType === "totp" ? "numeric" : undefined}
               onChange={(e) => setPasscode(e.target.value)}
               onPressEnter={handleEnable}

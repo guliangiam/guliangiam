@@ -14,7 +14,7 @@
 import { useSessionStore } from "@/features/session/session-store";
 import { uuidv7 } from "@/shared/lib/uuidv7";
 import { passwordGateNoticeForCode } from "../lib/password-gate-notice";
-import { AUTH_BASE, AUTH_LOGOUT, AUTH_PASSWORD_CHANGE } from "./paths";
+import { AUTH_LOGOUT, AUTH_PASSWORD_CHANGE } from "./paths";
 
 export interface AuthFlowResponse {
   status: string;
@@ -264,7 +264,7 @@ function isMutatingMethod(method?: string): boolean {
 // 幂等门只挂在管理面（ADR-018 面边界）：认证握手与外部协议端点既不要求键，也
 // 不得被缓存重放——登录/令牌响应体承载凭据。绝对 URL 是第三方端点，不发私有头。
 const NON_IDEMPOTENT_FACE_PREFIXES = [
-  `${AUTH_BASE}/`,
+  "/api/v1/auth/",
   "/oauth2/",
   "/oauth/",
   "/cas/",
