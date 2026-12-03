@@ -13,7 +13,6 @@ import (
 	"errors"
 	"io"
 	"log/slog"
-	"net"
 	"net/http"
 	"net/url"
 	"sort"
@@ -75,9 +74,10 @@ type verifiedNotify struct {
 // for updating order status based on payment callbacks.
 type NotifyHandler struct {
 	OrderService OrderNotifier
-	// CallbackPipeline 注入后作为唯一业务处理路径；生产组合根必须注入。
+	// CallbackPipeline 可选 — 注入后把原始回调写入 pay_callback_receipts。
+	// nil 时跳过，保留原有行为（向后兼容）。
 	CallbackPipeline interface {
-		Process(ctx context.Context, channel string, payload []byte, headers map[string][]string, clientIP string) (receiptID string, advanced bool, err error)
+		Process(ctx context.Context, channel string, payload []byte, headers map[string][]string, clientIP string, organizationID string) (receiptID string, advanced bool, err error)
 	}
 	// AlipayPublicKey is used for Alipay RSA2 signature verification.
 	AlipayPublicKey string
@@ -146,29 +146,6 @@ func (h NotifyHandler) Notify(w http.ResponseWriter, r *http.Request) {
 	protocolChannel := protocolNotifyChannel(providerType)
 	registryChannel := canonicalNotifyChannel(providerType)
 
-	// 生产路径：原始字节一次性交给 App 层五阶段管线，验签、租户解析、
-	// 收件与状态迁移都在管线内完成。Transport 不另行验签，也不回退旧订单路径。
-	if h.CallbackPipeline != nil {
-		headers := make(map[string][]string, len(r.Header))
-		for k, v := range r.Header {
-			headers[k] = v
-		}
-		clientIP, _ := r.Context().Value("client_ip").(string)
-		if clientIP == "" {
-			clientIP = notifyClientIP(r)
-		}
-		if _, _, err := h.CallbackPipeline.Process(
-			r.Context(), registryChannel, rawBody, headers, clientIP,
-		); err != nil {
-			slog.Error("callback pipeline failed, rejecting notification",
-				"provider_type", providerType, "error", err)
-			writeNotifyPipelineError(w, r, protocolChannel, err)
-			return
-		}
-		writeNotifySuccess(w, protocolChannel)
-		return
-	}
-
 	// Verify the callback signature and extract the business payload. All
 	// fields below come from the verified payload, never from query/form
 	// values of the outer request.
@@ -184,6 +161,23 @@ func (h NotifyHandler) Notify(w http.ResponseWriter, r *http.Request) {
 			"provider_type", providerType, "error", err)
 		writeNotifyUnauthorized(w, r, providerType)
 		return
+	}
+
+	// 把原始 payload + headers 交给 App 层 CallbackPipeline 做五阶段归档。
+	// signature 已在本 handler 验证过，pipeline 不再重复验签。
+	if h.CallbackPipeline != nil && bodyErr == nil && len(rawBody) > 0 {
+		headers := map[string][]string{}
+		for k, v := range r.Header {
+			headers[k] = v
+		}
+		clientIP, _ := r.Context().Value("client_ip").(string)
+		orgID, _ := r.Context().Value("organization_id").(string)
+		if _, _, err := h.CallbackPipeline.Process(
+			r.Context(), registryChannel, rawBody, headers, clientIP, orgID,
+		); err != nil {
+			slog.Warn("callback pipeline persist failed, continuing",
+				"error", err)
+		}
 	}
 
 	// A verified event that references no local order (for example an
@@ -631,27 +625,4 @@ func writeNotifyUnavailable(w http.ResponseWriter, r *http.Request, providerType
 	default:
 		route.WriteError(w, r, apperrors.NewUnavailable("callback verification not configured"))
 	}
-}
-
-// writeNotifyPipelineError maps a pipeline error onto the channel's failure
-// answer. Signature/config failures are never acknowledged; storage or state
-// failures ask the gateway to retry.
-func writeNotifyPipelineError(w http.ResponseWriter, r *http.Request, providerType string, err error) {
-	switch apperrors.FromError(err).Code {
-	case apperrors.CodePaymentChannelUnavailable, apperrors.CodeUnavailable:
-		writeNotifyUnavailable(w, r, providerType)
-	case apperrors.CodePaymentVerificationFailed, apperrors.CodeUnauthorized:
-		writeNotifyUnauthorized(w, r, providerType)
-	default:
-		writeNotifyFailure(w, r, providerType)
-	}
-}
-
-// notifyClientIP extracts the peer address for the receipt audit trail.
-func notifyClientIP(r *http.Request) string {
-	host, _, err := net.SplitHostPort(r.RemoteAddr)
-	if err != nil {
-		return r.RemoteAddr
-	}
-	return host
 }

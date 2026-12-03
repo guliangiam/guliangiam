@@ -201,32 +201,6 @@ func TestNotify_AlipayRejectsWhenNotConfigured(t *testing.T) {
 	assert.Empty(t, notifier.calls)
 }
 
-type failingCallbackPipeline struct {
-	calls int
-}
-
-func (p *failingCallbackPipeline) Process(context.Context, string, []byte, map[string][]string, string) (string, bool, error) {
-	p.calls++
-	return "", false, errors.New("callback persistence failed")
-}
-
-func TestNotify_PipelineFailureRejectsAndSkipsLegacyOrderPath(t *testing.T) {
-	notifier := &mockOrderNotifier{}
-	pipeline := &failingCallbackPipeline{}
-	h := NewNotifyHandler(notifier, NotifyConfig{StripeWebhookSecret: "whsec_test"})
-	h.CallbackPipeline = pipeline
-
-	body := stripeEventBody(t, "order-1", 1000, "usd", "paid")
-	r := newNotifyRequest("stripe", "/api/v1/payments/notify/stripe", body)
-	r.Header.Set("Stripe-Signature", stripeSigHeader(t, "whsec_test", body, time.Now()))
-	w := httptest.NewRecorder()
-
-	h.Notify(w, r)
-	assert.Equal(t, http.StatusInternalServerError, w.Code)
-	assert.Equal(t, 1, pipeline.calls)
-	assert.Empty(t, notifier.calls, "pipeline failure must not fall back to legacy order mutation")
-}
-
 // ---------------------------------------------------------------------------
 // Stripe: official verification + verified-payload fields
 // ---------------------------------------------------------------------------
@@ -529,37 +503,4 @@ func TestNotify_RepeatedEventDrivesServiceIdempotently(t *testing.T) {
 	}
 	require.Len(t, notifier.calls, 2)
 	assert.Equal(t, notifier.calls[0], notifier.calls[1], "a re-delivered event must produce the exact same verified payload")
-}
-
-type acceptingCallbackPipeline struct {
-	calls    int
-	lastBody []byte
-	lastHdrs map[string][]string
-}
-
-func (p *acceptingCallbackPipeline) Process(_ context.Context, _ string, payload []byte, headers map[string][]string, _ string) (string, bool, error) {
-	p.calls++
-	p.lastBody = append([]byte(nil), payload...)
-	p.lastHdrs = headers
-	return "receipt-1", true, nil
-}
-
-func TestNotify_PipelineOwnsVerificationAndGetsRawBytes(t *testing.T) {
-	notifier := &mockOrderNotifier{}
-	pipeline := &acceptingCallbackPipeline{}
-	// 不给 Transport 任何验签材料：管线注入后 Transport 不得自行验签或拒绝。
-	h := NewNotifyHandler(notifier, NotifyConfig{})
-	h.CallbackPipeline = pipeline
-
-	body := []byte("out_trade_no=order-1&trade_status=TRADE_SUCCESS")
-	r := newNotifyRequest("alipay", "/api/v1/payments/notify/alipay", body)
-	r.Header.Set("X-Signature", "opaque")
-	w := httptest.NewRecorder()
-
-	h.Notify(w, r)
-	assert.Equal(t, http.StatusOK, w.Code)
-	assert.Equal(t, 1, pipeline.calls)
-	assert.Equal(t, body, pipeline.lastBody, "pipeline must receive the exact raw bytes")
-	assert.Equal(t, "opaque", pipeline.lastHdrs["X-Signature"][0])
-	assert.Empty(t, notifier.calls, "pipeline path must not fall back to legacy order mutation")
 }

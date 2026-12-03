@@ -5,75 +5,34 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"log/slog"
 
-	domainoutbox "github.com/guliangiam/guliangiam/internal/domain/outbox"
 	domain "github.com/guliangiam/guliangiam/internal/domain/payments"
-	domainrecords "github.com/guliangiam/guliangiam/internal/domain/records"
 	"github.com/guliangiam/guliangiam/internal/platform/clock"
 	apperrors "github.com/guliangiam/guliangiam/internal/platform/errors"
 	"github.com/guliangiam/guliangiam/internal/platform/uuid"
 )
 
-// CallbackTx 暴露回调管线在单个事务内需要的仓储。
-type CallbackTx interface {
-	Payments() domain.Repository
-	Receipts() domain.CallbackReceiptsRepo
-	Attempts() domain.AttemptsRepo
-}
-
-// CallbackOutbox / CallbackRecords 是阶段 5 同事务副作用所需的窄能力，
-// 避免依赖完整仓储接口；组合根与测试替身都可直接实现。
-type CallbackOutbox interface {
-	Enqueue(ctx context.Context, item *domainoutbox.OutboxEvent) error
-}
-
-type CallbackRecords interface {
-	Create(ctx context.Context, record *domainrecords.Record) error
-}
-
-// CallbackEffects 是事务可选的同事务副作用能力。
-// 阶段 5 必须同时具备 Outbox 与审计写入能力，缺失即失败回滚。
-type CallbackEffects interface {
-	Outbox() CallbackOutbox
-	Records() CallbackRecords
-}
-
-// CallbackRunner 提供回调管线需要的两种事务作用域：
-//   - WithSystemTx：super_admin RLS，用于按 (channel, out_trade_no) 解析可信租户；
-//   - WithTenantTx：受限租户 RLS，用于写收件与推进支付状态。
-//
-// 生产组合根必须注入；未注入时管线仅使用直接仓储（单元测试路径）。
-type CallbackRunner interface {
-	WithSystemTx(ctx context.Context, fn func(ctx context.Context, tx CallbackTx) error) error
-	WithTenantTx(ctx context.Context, organizationID string, fn func(ctx context.Context, tx CallbackTx) error) error
-}
-
 // CallbackPipeline 实现五阶段回调管线：
 //
-//	阶段 1 收件去重：按 (channel, payload_sha256) 全局查重
-//	阶段 2 验签解密：ChannelGateway.ParseCallback 校验原始字节
-//	阶段 3 租户解析：验签通过后按 (channel, out_trade_no) 从服务端支付单解析租户
-//	阶段 4 收件落库：received → verified → normalized（每步独立持久化）
-//	阶段 5 状态迁移：单 UoW 内锁读支付单、推进状态、收件终结
+//	阶段 1 收件：Transport 层 notify 端点 → 写 pay_callback_receipts
+//	阶段 2 验签：adapter.ParseCallback 返回已归一化 CallbackEvent
+//	阶段 3 去重：payload_sha256 唯一键 / event_key 唯一键
+//	阶段 4 归一化：adapter 输出 → CallbackEvent 结构
+//	阶段 5 状态迁移：advance payment 状态机 + Outbox 事件
 //
-// 租户从不采信回调 URL/query/body/header 中的组织参数：验签失败或支付单不存在时
-// 无法确定租户，直接拒绝且不写租户域收件、不返回成功 ACK。
+// 每个阶段失败都写入 ErrorMessage 并终止后续。
 type CallbackPipeline struct {
 	Clock    clock.Clock
 	UUID     uuid.Generator
-	Registry *GatewayRegistry
-	Runner   CallbackRunner
-
-	// Payments/Receipts/Attempts/Outbox/Records 仅在 Runner 为 nil 时使用（单元测试）。
 	Payments domain.Repository
 	Receipts domain.CallbackReceiptsRepo
-	Attempts domain.AttemptsRepo
-	Outbox   CallbackOutbox
-	Records  CallbackRecords
+	Registry *GatewayRegistry
 }
 
 // GatewayRegistry 维护 channel name → domain.ChannelGateway SPI 的映射。
+// bootstrap 时调用 RegisterAll 注入 infra/payment factory 创建的 adapter。
 type GatewayRegistry struct {
 	adapters map[string]domain.ChannelGateway
 }
@@ -99,85 +58,24 @@ func (r *GatewayRegistry) Names() []string {
 	return names
 }
 
-type staticCallbackTx struct {
-	payments domain.Repository
-	receipts domain.CallbackReceiptsRepo
-	attempts domain.AttemptsRepo
-	outbox   CallbackOutbox
-	records  CallbackRecords
-}
-
-func (s staticCallbackTx) Payments() domain.Repository           { return s.payments }
-func (s staticCallbackTx) Receipts() domain.CallbackReceiptsRepo { return s.receipts }
-func (s staticCallbackTx) Attempts() domain.AttemptsRepo         { return s.attempts }
-func (s staticCallbackTx) Outbox() CallbackOutbox                { return s.outbox }
-func (s staticCallbackTx) Records() CallbackRecords              { return s.records }
-
-func (p *CallbackPipeline) systemTx(ctx context.Context, fn func(context.Context, CallbackTx) error) error {
-	if p.Runner != nil {
-		return p.Runner.WithSystemTx(ctx, fn)
-	}
-	return fn(ctx, staticCallbackTx{payments: p.Payments, receipts: p.Receipts, attempts: p.Attempts, outbox: p.Outbox, records: p.Records})
-}
-
-func (p *CallbackPipeline) tenantTx(ctx context.Context, organizationID string, fn func(context.Context, CallbackTx) error) error {
-	if p.Runner != nil {
-		return p.Runner.WithTenantTx(ctx, organizationID, fn)
-	}
-	return fn(ctx, staticCallbackTx{payments: p.Payments, receipts: p.Receipts, attempts: p.Attempts, outbox: p.Outbox, records: p.Records})
-}
-
-// Process 是管线入口。返回 receiptID 与是否推进了支付状态机；
-// 只有返回 nil 错误时 Transport 才可返回成功 ACK。
-func (p *CallbackPipeline) Process(ctx context.Context, channel string, payload []byte, headers map[string][]string, clientIP string) (receiptID string, advanced bool, err error) {
-	if len(payload) == 0 {
-		return "", false, apperrors.NewInvalidArgument("callback payload is empty")
-	}
+// Process 是管线入口 — 对应 Transport 层 notify endpoint。
+// 返回 receipt.ID 和是否推进了 payment 状态机（调用方据此返回 HTTP 200 OK / 409 Dup）。
+func (p *CallbackPipeline) Process(ctx context.Context, channel string, payload []byte, headers map[string][]string, clientIP, organizationID string) (receiptID string, advanced bool, err error) {
 	now := p.Clock.Now()
+	// ─── 阶段 1 收件 ────────────────────────────────────────────────────
 	h := sha256.Sum256(payload)
 	sha := hex.EncodeToString(h[:])
 
-	// ─── 阶段 1 收件去重（全局唯一键，按 system 作用域查） ────────────────
-	existing, err := p.lookupReceiptByHash(ctx, channel, sha)
-	if err != nil {
-		return "", false, err
+	// 先查是否已存在 — 幂等短路。NotFound 才是"首次投递"；其他错误必须上抛，
+	// 否则去重失效、重复 payload 会被再次处理（BE-C-08）。
+	existing, lookupErr := p.Receipts.GetByPayloadHash(ctx, channel, sha)
+	if lookupErr != nil && apperrors.FromError(lookupErr).Code != apperrors.CodeNotFound {
+		return "", false, apperrors.WrapInternalf(lookupErr, "lookup callback receipt by payload hash")
 	}
 	if existing != nil {
-		if terminalReceipt(existing.ProcessState) {
-			return existing.ID, false, nil
-		}
-		return existing.ID, false, apperrors.NewWithMeta(
-			apperrors.CodePaymentVerificationFailed,
-			"callback receipt is still non-terminal",
-			map[string]any{"field": "processState", "value": existing.ProcessState},
-		)
+		return existing.ID, false, nil // 200 OK，重复请求不报错
 	}
 
-	// ─── 阶段 2 验签解密 ────────────────────────────────────────────────
-	gw, ok := p.Registry.Get(channel)
-	if !ok {
-		return "", false, domain.ErrChannelUnavailable
-	}
-	event, parseErr := gw.ParseCallback(ctx, domain.CallbackRequest{
-		Channel:  channel,
-		Payload:  payload,
-		Headers:  headers,
-		ClientIP: clientIP,
-	})
-	if parseErr != nil {
-		return "", false, apperrors.Wrapf(apperrors.CodePaymentVerificationFailed, parseErr, "parse callback: %v", parseErr)
-	}
-	if event.OutTradeNo == "" {
-		return "", false, apperrors.NewInvalidArgument("callback carries no out_trade_no")
-	}
-
-	// ─── 阶段 3 租户解析（服务端可信支付单） ─────────────────────────────
-	organizationID, err := p.resolveTenant(ctx, channel, event.OutTradeNo)
-	if err != nil {
-		return "", false, err
-	}
-
-	// ─── 阶段 4 收件落库 received → verified → normalized ────────────────
 	id, err := p.UUID.NewString()
 	if err != nil {
 		return "", false, apperrors.WrapInternalf(err, "generate receipt id")
@@ -197,14 +95,30 @@ func (p *CallbackPipeline) Process(ctx context.Context, channel string, payload 
 	if clientIP != "" {
 		receipt.ClientIP = &clientIP
 	}
-	if err := p.createReceipt(ctx, organizationID, receipt); err != nil {
-		// 并发同报文：Create 撞唯一键后回读既有收件。
-		if dup, lookupErr := p.lookupReceiptByHash(ctx, channel, sha); lookupErr == nil && dup != nil {
-			return existingResult(dup)
-		}
+	if err := p.Receipts.Create(ctx, receipt); err != nil {
 		return "", false, apperrors.Wrap(apperrors.CodePaymentReceiptStorageFailed, err, "create callback receipt")
 	}
 
+	// ─── 阶段 2 验签 ────────────────────────────────────────────────────
+	gw, ok := p.Registry.Get(channel)
+	if !ok {
+		p.markFailed(ctx, receipt, fmt.Sprintf("no adapter registered for channel %s", channel))
+		return receipt.ID, false, domain.ErrChannelUnavailable
+	}
+
+	cbReq := domain.CallbackRequest{
+		Channel:  channel,
+		Payload:  payload,
+		Headers:  headers,
+		ClientIP: clientIP,
+	}
+	event, parseErr := gw.ParseCallback(ctx, cbReq)
+	if parseErr != nil {
+		p.markFailed(ctx, receipt, fmt.Sprintf("parse callback failed: %v", parseErr))
+		return receipt.ID, false, apperrors.Wrapf(apperrors.CodePaymentVerificationFailed, parseErr, "parse callback: %v", parseErr)
+	}
+
+	// ─── 阶段 3+4 归一化 ─────────────────────────────────────────────────
 	evtKey := event.EventKey
 	outTradeNo := event.OutTradeNo
 	receipt.EventKey = &evtKey
@@ -213,315 +127,74 @@ func (p *CallbackPipeline) Process(ctx context.Context, channel string, payload 
 		"rawStatus": event.RawStatus,
 		"state":     string(event.State),
 	}
-	if err := p.advanceReceipt(ctx, organizationID, receipt, domain.ReceiptStateVerified); err != nil {
-		return receipt.ID, false, err
+	if err := receipt.TransitionTo(domain.ReceiptStateNormalized); err != nil {
+		return receipt.ID, false, apperrors.WrapInternalf(err, "transition receipt to normalized")
 	}
-	if err := p.advanceReceipt(ctx, organizationID, receipt, domain.ReceiptStateNormalized); err != nil {
-		return receipt.ID, false, err
-	}
-
-	// ─── 阶段 4b 事件键去重 ─────────────────────────────────────────────
-	if evtKey != "" {
-		dup, dupErr := p.lookupReceiptByEventKey(ctx, channel, evtKey)
-		if dupErr != nil {
-			return receipt.ID, false, dupErr
-		}
-		if dup != nil && dup.ID != receipt.ID {
-			if !terminalReceipt(dup.ProcessState) {
-				return receipt.ID, false, apperrors.NewWithMeta(
-					apperrors.CodePaymentVerificationFailed,
-					"duplicate event key is still non-terminal",
-					map[string]any{"field": "eventKey", "value": evtKey},
-				)
-			}
-			if err := p.advanceReceipt(ctx, organizationID, receipt, domain.ReceiptStateDuplicated); err != nil {
-				return receipt.ID, false, err
-			}
-			return receipt.ID, false, nil
-		}
+	receipt.UpdatedAt = p.Clock.Now()
+	if err := p.Receipts.Update(ctx, receipt); err != nil {
+		return receipt.ID, false, apperrors.WrapInternalf(err, "update receipt normalized")
 	}
 
-	// ─── 阶段 5 单事务状态迁移 ──────────────────────────────────────────
-	advanced, err = p.applyPayment(ctx, organizationID, channel, receipt, event)
+	// ─── 阶段 5 状态迁移 ────────────────────────────────────────────────
+	// 按 outTradeNo + channel 查 payment
+	payment, err := p.Payments.GetByOutTradeNo(ctx, channel, outTradeNo)
 	if err != nil {
-		p.rejectReceipt(ctx, organizationID, receipt, err)
-		return receipt.ID, false, err
+		p.markFailed(ctx, receipt, fmt.Sprintf("payment not found: %v", err))
+		return receipt.ID, false, apperrors.WrapInternalf(err, "payment lookup failed")
 	}
+
+	// 状态机推进
+	advanced, advanceErr := advancePaymentFromEvent(payment, event)
+	if advanceErr != nil {
+		p.markFailed(ctx, receipt, fmt.Sprintf("advance payment: %v", advanceErr))
+		return receipt.ID, false, advanceErr
+	}
+
+	if advanced {
+		// BE-C-08: the state advance must be persisted, not just mutated in
+		// memory — an Accepted receipt over a still-`created` payment row is a
+		// lost settlement. The payment write lands before the receipt flips to
+		// accepted; a retry of the same payload is a no-op on the payment and
+		// converges the receipt, so the ordering is crash-safe.
+		payment.UpdatedAt = p.Clock.Now()
+		payment.Revision++
+		if err := p.Payments.Update(ctx, payment); err != nil {
+			p.markFailed(ctx, receipt, fmt.Sprintf("persist payment advance: %v", err))
+			return receipt.ID, false, apperrors.WrapInternalf(err, "persist payment state advance")
+		}
+		if err := receipt.TransitionTo(domain.ReceiptStateAccepted); err != nil {
+			return receipt.ID, true, apperrors.WrapInternalf(err, "transition receipt to accepted")
+		}
+		receipt.UpdatedAt = p.Clock.Now()
+		if err := p.Receipts.Update(ctx, receipt); err != nil {
+			return receipt.ID, true, apperrors.WrapInternalf(err, "update receipt accepted")
+		}
+	} else {
+		if err := receipt.TransitionTo(domain.ReceiptStateDuplicated); err != nil {
+			return receipt.ID, false, apperrors.WrapInternalf(err, "transition receipt to duplicated")
+		}
+		receipt.UpdatedAt = p.Clock.Now()
+		if err := p.Receipts.Update(ctx, receipt); err != nil {
+			slog.WarnContext(ctx, "callback receipt update failed",
+				"receipt_id", receipt.ID, "state", receipt.ProcessState, "error", err)
+		}
+	}
+
 	return receipt.ID, advanced, nil
 }
 
-func existingResult(rec *domain.CallbackReceipt) (string, bool, error) {
-	if terminalReceipt(rec.ProcessState) {
-		return rec.ID, false, nil
-	}
-	return rec.ID, false, apperrors.NewWithMeta(
-		apperrors.CodePaymentVerificationFailed,
-		"callback receipt is still non-terminal",
-		map[string]any{"field": "processState", "value": rec.ProcessState},
-	)
-}
-
-func terminalReceipt(state string) bool {
-	return state == domain.ReceiptStateAccepted || state == domain.ReceiptStateDuplicated
-}
-
-func (p *CallbackPipeline) lookupReceiptByHash(ctx context.Context, channel, sha string) (*domain.CallbackReceipt, error) {
-	var out *domain.CallbackReceipt
-	err := p.systemTx(ctx, func(ctx context.Context, tx CallbackTx) error {
-		recs := tx.Receipts()
-		if recs == nil {
-			return apperrors.NewInternal("callback pipeline: receipts repository unavailable")
-		}
-		rec, err := recs.GetByPayloadHash(ctx, channel, sha)
-		if err != nil {
-			if apperrors.FromError(err).Code == apperrors.CodeNotFound {
-				return nil
-			}
-			return apperrors.WrapInternalf(err, "lookup callback receipt by payload hash")
-		}
-		out = rec
-		return nil
-	})
-	return out, err
-}
-
-func (p *CallbackPipeline) lookupReceiptByEventKey(ctx context.Context, channel, eventKey string) (*domain.CallbackReceipt, error) {
-	var out *domain.CallbackReceipt
-	err := p.systemTx(ctx, func(ctx context.Context, tx CallbackTx) error {
-		recs := tx.Receipts()
-		if recs == nil {
-			return apperrors.NewInternal("callback pipeline: receipts repository unavailable")
-		}
-		rec, err := recs.GetByEventKey(ctx, channel, eventKey)
-		if err != nil {
-			if apperrors.FromError(err).Code == apperrors.CodeNotFound {
-				return nil
-			}
-			return apperrors.WrapInternalf(err, "lookup callback receipt by event key")
-		}
-		out = rec
-		return nil
-	})
-	return out, err
-}
-
-func (p *CallbackPipeline) resolveTenant(ctx context.Context, channel, outTradeNo string) (string, error) {
-	var organizationID string
-	err := p.systemTx(ctx, func(ctx context.Context, tx CallbackTx) error {
-		pay, err := tx.Payments().GetByOutTradeNo(ctx, channel, outTradeNo)
-		if err != nil {
-			if apperrors.FromError(err).Code == apperrors.CodeNotFound {
-				return apperrors.NewInvalidArgument("callback references unknown payment")
-			}
-			return apperrors.WrapInternalf(err, "resolve callback tenant")
-		}
-		if pay.OrganizationID == "" {
-			return apperrors.NewInternalf("payment %s has no organization", pay.ID)
-		}
-		organizationID = pay.OrganizationID
-		return nil
-	})
-	if err != nil {
-		return "", err
-	}
-	return organizationID, nil
-}
-
-func (p *CallbackPipeline) createReceipt(ctx context.Context, organizationID string, receipt *domain.CallbackReceipt) error {
-	return p.tenantTx(ctx, organizationID, func(ctx context.Context, tx CallbackTx) error {
-		recs := tx.Receipts()
-		if recs == nil {
-			return apperrors.NewInternal("callback pipeline: receipts repository unavailable")
-		}
-		return recs.Create(ctx, receipt)
-	})
-}
-
-// advanceReceipt 在一个租户事务里持久化单步状态迁移。
-func (p *CallbackPipeline) advanceReceipt(ctx context.Context, organizationID string, receipt *domain.CallbackReceipt, state string) error {
-	return p.tenantTx(ctx, organizationID, func(ctx context.Context, tx CallbackTx) error {
-		if err := receipt.TransitionTo(state); err != nil {
-			return apperrors.WrapInternalf(err, "transition receipt to %s", state)
-		}
-		receipt.UpdatedAt = p.Clock.Now()
-		recs := tx.Receipts()
-		if recs == nil {
-			return apperrors.NewInternal("callback pipeline: receipts repository unavailable")
-		}
-		if err := recs.Update(ctx, receipt); err != nil {
-			return apperrors.WrapInternalf(err, "update receipt %s", state)
-		}
-		return nil
-	})
-}
-
-// applyPayment 在同一租户事务里锁读支付单、推进状态，并同事务写
-// pay_attempts(attempt_type='callback')、Outbox 领域事件与审计记录，最后把收件置为终态。
-// 任一写入失败即回滚，绝不产生"状态已推进但无尝试/事件/审计"的静默缺口。
-func (p *CallbackPipeline) applyPayment(ctx context.Context, organizationID, channel string, receipt *domain.CallbackReceipt, event *domain.CallbackEvent) (bool, error) {
-	var advanced bool
-	err := p.tenantTx(ctx, organizationID, func(ctx context.Context, tx CallbackTx) error {
-		pay, err := tx.Payments().GetByOutTradeNo(ctx, channel, event.OutTradeNo)
-		if err != nil {
-			return apperrors.WrapInternalf(err, "load payment for callback")
-		}
-		if pay.OrganizationID != organizationID {
-			return apperrors.NewForbidden("callback payment does not belong to the resolved tenant")
-		}
-		attempts := tx.Attempts()
-		effects, ok := tx.(CallbackEffects)
-		if attempts == nil || !ok || effects.Outbox() == nil || effects.Records() == nil {
-			return apperrors.NewInternal("callback pipeline: stage-5 side-effect capabilities unavailable")
-		}
-		outbox := effects.Outbox()
-		records := effects.Records()
-
-		adv, err := advancePaymentFromEvent(pay, event)
-		if err != nil {
-			return err
-		}
-		now := p.Clock.Now()
-
-		attemptID, err := p.UUID.NewString()
-		if err != nil {
-			return apperrors.WrapInternalf(err, "generate callback attempt id")
-		}
-		state := event.State
-		if state == "" {
-			state = domain.AttemptStatePending
-		}
-		attempt := &domain.PayAttempt{
-			ID:             attemptID,
-			OrganizationID: organizationID,
-			PaymentID:      pay.ID,
-			Channel:        channel,
-			AttemptType:    domain.AttemptTypeCallback,
-			AttemptNo:      pay.AttemptCount + 1,
-			State:          state,
-			OccurredAt:     now,
-		}
-		if event.ChannelOrderNo != "" {
-			channelOrderNo := event.ChannelOrderNo
-			attempt.ChannelOrderNo = &channelOrderNo
-		}
-		if event.Amount != nil {
-			attempt.Amount = event.Amount
-		}
-		if pay.Currency != "" {
-			currency := pay.Currency
-			attempt.Currency = &currency
-		}
-		if err := attempts.Create(ctx, attempt); err != nil {
-			return apperrors.WrapInternalf(err, "record callback attempt")
-		}
-
-		pay.AttemptCount++
-		pay.UpdatedAt = now
-		pay.Revision++
-		if err := tx.Payments().Update(ctx, pay); err != nil {
-			return apperrors.WrapInternalf(err, "persist payment state advance")
-		}
-
-		eventType := callbackEventType(pay.State)
-		auditID, err := p.UUID.NewString()
-		if err != nil {
-			return apperrors.WrapInternalf(err, "generate callback audit id")
-		}
-		payload, err := json.Marshal(map[string]any{
-			"paymentId": pay.ID,
-			"channel":   channel,
-			"receiptId": receipt.ID,
-			"eventKey":  event.EventKey,
-			"state":     pay.State,
-		})
-		if err != nil {
-			return apperrors.WrapInternalf(err, "marshal callback outbox payload")
-		}
-		org := organizationID
-		outboxEvent := &domainoutbox.OutboxEvent{
-			ID:             auditID,
-			OrganizationID: &org,
-			AggregateType:  "payment",
-			AggregateID:    pay.ID,
-			EventType:      eventType,
-			EventVersion:   1,
-			Payload:        payload,
-			MaxAttempts:    3,
-			AvailableAt:    now,
-		}
-		record := &domainrecords.Record{
-			ID:             auditID,
-			OrganizationID: organizationID,
-			ActorID:        "system",
-			Action:         eventType,
-			ResourceType:   "payment",
-			ResourceID:     pay.ID,
-			Surface:        domainrecords.SurfaceProtocol,
-			Metadata: map[string]any{
-				"channel":   channel,
-				"receiptId": receipt.ID,
-				"eventKey":  event.EventKey,
-				"state":     pay.State,
-			},
-			CreatedAt: now,
-		}
-		if err := records.Create(ctx, record); err != nil {
-			return apperrors.WrapInternalf(err, "write callback audit record")
-		}
-		if err := outbox.Enqueue(ctx, outboxEvent); err != nil {
-			return apperrors.WrapInternalf(err, "enqueue callback outbox event")
-		}
-
-		target := domain.ReceiptStateDuplicated
-		if adv {
-			target = domain.ReceiptStateAccepted
-		}
-		if err := receipt.TransitionTo(target); err != nil {
-			return apperrors.WrapInternalf(err, "transition receipt to %s", target)
-		}
-		receipt.UpdatedAt = now
-		recs := tx.Receipts()
-		if recs == nil {
-			return apperrors.NewInternal("callback pipeline: receipts repository unavailable")
-		}
-		if err := recs.Update(ctx, receipt); err != nil {
-			return apperrors.WrapInternalf(err, "update receipt %s", target)
-		}
-		advanced = adv
-		return nil
-	})
-	return advanced, err
-}
-
-// callbackEventType 把支付单最终状态映射到已登记的 payment 领域事件。
-func callbackEventType(state string) string {
-	switch state {
-	case domain.StateSucceeded:
-		return "payment.captured"
-	case domain.StateFailed:
-		return "payment.charge.failed"
-	default:
-		return "payment.notified"
-	}
-}
-
-// rejectReceipt 尽力把非终态收件标记为 rejected；失败只告警，不影响失败响应。
-func (p *CallbackPipeline) rejectReceipt(ctx context.Context, organizationID string, receipt *domain.CallbackReceipt, cause error) {
-	msg := cause.Error()
-	if err := p.tenantTx(ctx, organizationID, func(ctx context.Context, tx CallbackTx) error {
-		if err := receipt.TransitionTo(domain.ReceiptStateRejected); err != nil {
-			return err
-		}
-		receipt.ErrorMessage = &msg
-		receipt.UpdatedAt = p.Clock.Now()
-		recs := tx.Receipts()
-		if recs == nil {
-			return apperrors.NewInternal("callback pipeline: receipts repository unavailable")
-		}
-		return recs.Update(ctx, receipt)
-	}); err != nil {
-		slog.WarnContext(ctx, "callback receipt mark-rejected failed",
+// markFailed 把 receipt 标记为 rejected 并写入 ErrorMessage。
+func (p *CallbackPipeline) markFailed(ctx context.Context, receipt *domain.CallbackReceipt, msg string) {
+	if err := receipt.TransitionTo(domain.ReceiptStateRejected); err != nil {
+		slog.WarnContext(ctx, "callback receipt reject transition failed",
 			"receipt_id", receipt.ID, "state", receipt.ProcessState, "error", err)
+		return
+	}
+	receipt.ErrorMessage = &msg
+	receipt.UpdatedAt = p.Clock.Now()
+	if err := p.Receipts.Update(ctx, receipt); err != nil {
+		slog.WarnContext(ctx, "callback receipt mark-failed update failed",
+			"receipt_id", receipt.ID, "error", err)
 	}
 }
 
@@ -563,7 +236,7 @@ func attemptStateToPaymentState(s domain.AttemptState) string {
 	return ""
 }
 
-// ReceiptNormalized 序列化收件的归一化事件（诊断用）。
+// 保留 ReceiptNormalized 给后续 refactor 可能使用的归一化 JSON。
 func (p *CallbackPipeline) ReceiptNormalized(receipt *domain.CallbackReceipt) (string, error) {
 	b, err := json.Marshal(receipt.RawEvent)
 	if err != nil {

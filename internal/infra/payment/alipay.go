@@ -26,7 +26,6 @@ import (
 //     transport 层完成，向量测试钉契约（notify.go/notify_security_test.go）。
 type AlipayGateway struct {
 	Client    *alipay.Client
-	PublicKey string
 	IsSandbox bool
 }
 
@@ -45,7 +44,6 @@ func NewAlipayGateway(appID, privateKey, publicKey string, isSandbox bool) (*Ali
 
 	return &AlipayGateway{
 		Client:    client,
-		PublicKey: publicKey,
 		IsSandbox: isSandbox,
 	}, nil
 }

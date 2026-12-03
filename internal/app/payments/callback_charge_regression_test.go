@@ -26,7 +26,7 @@ func TestCallbackPipeline_PersistsPaymentAdvance(t *testing.T) {
 	reg.Register("stripe", &stubGateway{})
 	p := newPipeline(receipts, payments, reg)
 
-	_, advanced, err := p.Process(context.Background(), "stripe", []byte(`{"ok":1}`), nil, "")
+	_, advanced, err := p.Process(context.Background(), "stripe", []byte(`{"ok":1}`), nil, "", "org-1")
 	if err != nil {
 		t.Fatalf("unexpected err: %v", err)
 	}
@@ -66,7 +66,7 @@ func TestCallbackPipeline_PaymentPersistFailureRejectsReceipt(t *testing.T) {
 	reg.Register("stripe", &stubGateway{})
 	p := newPipeline(receipts, payments, reg)
 
-	_, advanced, err := p.Process(context.Background(), "stripe", []byte(`{"ok":1}`), nil, "")
+	_, advanced, err := p.Process(context.Background(), "stripe", []byte(`{"ok":1}`), nil, "", "org-1")
 	if err == nil {
 		t.Fatal("expected error when payment persistence fails")
 	}
@@ -90,7 +90,7 @@ func TestCallbackPipeline_DedupeLookupErrorPropagates(t *testing.T) {
 	reg.Register("stripe", &stubGateway{})
 	p := newPipeline(receipts, payments, reg)
 
-	_, _, err := p.Process(context.Background(), "stripe", []byte(`{"ok":1}`), nil, "")
+	_, _, err := p.Process(context.Background(), "stripe", []byte(`{"ok":1}`), nil, "", "org-1")
 	if err == nil {
 		t.Fatal("dedupe lookup error must propagate")
 	}
@@ -112,7 +112,7 @@ func TestCallbackPipeline_DedupeNotFoundProceeds(t *testing.T) {
 	reg.Register("stripe", &stubGateway{})
 	p := newPipeline(receipts, payments, reg)
 
-	_, advanced, err := p.Process(context.Background(), "stripe", []byte(`{"ok":1}`), nil, "")
+	_, advanced, err := p.Process(context.Background(), "stripe", []byte(`{"ok":1}`), nil, "", "org-1")
 	if err != nil {
 		t.Fatalf("NotFound must be treated as first delivery: %v", err)
 	}

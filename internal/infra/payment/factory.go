@@ -54,13 +54,12 @@ func NewGateway(providerType string, config map[string]string) (PaymentGateway, 
 			config["appId"],
 			config["mchId"],
 			config["serialNo"],
-			config["apiV3Key"],
 			privateKey,
 			platformCerts,
 			sandboxEnabled(config),
 		)
 	case "stripe":
-		return NewStripeGatewayWithSecret(config["apiKey"], config["webhookSecret"]), nil
+		return NewStripeGateway(config["apiKey"]), nil
 	case "paypal":
 		return NewPayPalGateway(
 			config["clientId"],

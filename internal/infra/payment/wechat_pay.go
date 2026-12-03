@@ -28,20 +28,18 @@ import (
 //     经官方 notify 解析器完成（payments/notify.go，向量测试钉契约）；
 //   - 元→分转换修复为 math.Round（原 float64 截断 88.88 元→8887 分，资损偏差）。
 type WeChatPayGateway struct {
-	Svc           *native.NativeApiService
-	RefundSvc     *refunddomestic.RefundsApiService
-	AppID         string
-	MchID         string
-	APIv3Key      string
-	PlatformCerts []*x509.Certificate
-	IsSandbox     bool
+	Svc       *native.NativeApiService
+	RefundSvc *refunddomestic.RefundsApiService
+	AppID     string
+	MchID     string
+	IsSandbox bool
 }
 
 // NewWeChatPayGateway creates a new WeChat Pay gateway.
 // It requires a merchant ID, certificate serial number, and RSA private key
 // for signing requests, plus the WeChat Pay platform X.509 certificates
 // for verifying responses.
-func NewWeChatPayGateway(appID, mchID, certSerialNo, apiV3Key string, privateKey *rsa.PrivateKey, wechatPayCerts []*x509.Certificate, isSandbox bool) (*WeChatPayGateway, error) {
+func NewWeChatPayGateway(appID, mchID, certSerialNo string, privateKey *rsa.PrivateKey, wechatPayCerts []*x509.Certificate, isSandbox bool) (*WeChatPayGateway, error) {
 	ctx := context.Background()
 
 	opts := []core.ClientOption{
@@ -58,13 +56,11 @@ func NewWeChatPayGateway(appID, mchID, certSerialNo, apiV3Key string, privateKey
 	refundSvc := &refunddomestic.RefundsApiService{Client: client}
 
 	return &WeChatPayGateway{
-		Svc:           svc,
-		RefundSvc:     refundSvc,
-		AppID:         appID,
-		MchID:         mchID,
-		APIv3Key:      apiV3Key,
-		PlatformCerts: wechatPayCerts,
-		IsSandbox:     isSandbox,
+		Svc:       svc,
+		RefundSvc: refundSvc,
+		AppID:     appID,
+		MchID:     mchID,
+		IsSandbox: isSandbox,
 	}, nil
 }
 
