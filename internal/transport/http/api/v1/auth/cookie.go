@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/guliangiam/guliangiam/internal/platform/config"
+	apperrors "github.com/guliangiam/guliangiam/internal/platform/errors"
 	"github.com/guliangiam/guliangiam/internal/transport/http/util"
 )
 
@@ -34,18 +35,24 @@ var SessionCookieName = sessionCookieName()
 
 const sessionCookieTTL = 30 * 24 * time.Hour
 
-func sessionContextFromRepository(r *http.Request, handler Handler) (SessionContext, bool) {
+func sessionContextFromRepository(r *http.Request, handler Handler) (SessionContext, bool, error) {
 	cookie, err := r.Cookie(sessionCookieName())
 	if err != nil || strings.TrimSpace(cookie.Value) == "" {
-		return SessionContext{}, false
+		return SessionContext{}, false, nil
 	}
 
 	resolved, err := handler.ResolveSessionContextForClient(r.Context(), strings.TrimSpace(cookie.Value), util.ClientIP(r), r.UserAgent())
-	if err != nil || resolved == nil {
-		return SessionContext{}, false
+	if err != nil {
+		if apperrors.FromError(err).Code == apperrors.CodeUnauthorized {
+			return SessionContext{}, false, nil
+		}
+		return SessionContext{}, false, err
+	}
+	if resolved == nil {
+		return SessionContext{}, false, nil
 	}
 
-	return *resolved, true
+	return *resolved, true, nil
 }
 
 func OpaqueSessionIDFromRequest(r *http.Request) (string, bool) {

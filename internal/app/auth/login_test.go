@@ -119,6 +119,8 @@ type loginTestUnitOfWork struct {
 	webAuthnRepo webauthndomain.Repository
 	// faceidRepo is only wired by the Face ID login tests.
 	faceidRepo faceidsessions.Repository
+	// subscriptionRepo is wired by tests that exercise paid-user admission.
+	subscriptionRepo subscriptiondomain.Repository
 	// workloadRepo is nil in legacy login tests and explicitly supplied by WLI tests.
 	workloadRepo workloaddomain.Repository
 	// trustedDeviceRepo is only wired by trusted-device login tests (nil keeps
@@ -130,8 +132,7 @@ type loginTestUnitOfWork struct {
 	outboxRepo domainoutbox.Repository
 	// captchaRepo is only wired by the login captcha-gate tests (nil keeps the
 	// "no provider configured → fail-open" behaviour for every other flow).
-	captchaRepo      captchaproviderdomain.Repository
-	subscriptionRepo subscriptiondomain.Repository
+	captchaRepo captchaproviderdomain.Repository
 }
 
 func (u *loginTestUnitOfWork) Outbox() domainoutbox.Repository {
@@ -163,21 +164,23 @@ func (u loginTestUnitOfWork) PlatformAdminScopes() platformadmins.PlatformAdminS
 func (u loginTestUnitOfWork) CrossTenantOps() crosstenantops.TicketRepository { return nil }
 func (u loginTestUnitOfWork) Pricings() pricingdomain.Repository              { return nil }
 func (u loginTestUnitOfWork) Products() productdomain.Repository              { return nil }
-func (u loginTestUnitOfWork) Subscriptions() subscriptiondomain.Repository    { return u.subscriptionRepo }
-func (u loginTestUnitOfWork) Tickets() ticketdomain.Repository                { return nil }
-func (u loginTestUnitOfWork) Resources() resourcedomain.Repository            { return nil }
-func (u loginTestUnitOfWork) Consents() consentdomain.Repository              { return nil }
-func (u loginTestUnitOfWork) Gateway() gatewaydomain.Repository               { return nil }
-func (u loginTestUnitOfWork) Groups() groupsdomain.Repository                 { return nil }
-func (u loginTestUnitOfWork) Invitations() invitationsdomain.Repository       { return nil }
-func (u loginTestUnitOfWork) MfaChallenges() mfachallengedomain.Repository    { return u.challengeRepo }
-func (u loginTestUnitOfWork) Organizations() orgdomain.Repository             { return u.orgRepo }
-func (u loginTestUnitOfWork) Permissions() permissiondomain.Repository        { return nil }
-func (u loginTestUnitOfWork) Providers() providerdomain.Repository            { return nil }
-func (u loginTestUnitOfWork) Roles() roledomain.Repository                    { return nil }
-func (u loginTestUnitOfWork) Sessions() sessiondomain.Repository              { return u.sessRepo }
-func (u loginTestUnitOfWork) Tokens() tokendomain.Repository                  { return u.tokenRepo }
-func (u loginTestUnitOfWork) Users() userdomain.Repository                    { return u.userRepo }
+func (u loginTestUnitOfWork) Subscriptions() subscriptiondomain.Repository {
+	return u.subscriptionRepo
+}
+func (u loginTestUnitOfWork) Tickets() ticketdomain.Repository             { return nil }
+func (u loginTestUnitOfWork) Resources() resourcedomain.Repository         { return nil }
+func (u loginTestUnitOfWork) Consents() consentdomain.Repository           { return nil }
+func (u loginTestUnitOfWork) Gateway() gatewaydomain.Repository            { return nil }
+func (u loginTestUnitOfWork) Groups() groupsdomain.Repository              { return nil }
+func (u loginTestUnitOfWork) Invitations() invitationsdomain.Repository    { return nil }
+func (u loginTestUnitOfWork) MfaChallenges() mfachallengedomain.Repository { return u.challengeRepo }
+func (u loginTestUnitOfWork) Organizations() orgdomain.Repository          { return u.orgRepo }
+func (u loginTestUnitOfWork) Permissions() permissiondomain.Repository     { return nil }
+func (u loginTestUnitOfWork) Providers() providerdomain.Repository         { return nil }
+func (u loginTestUnitOfWork) Roles() roledomain.Repository                 { return nil }
+func (u loginTestUnitOfWork) Sessions() sessiondomain.Repository           { return u.sessRepo }
+func (u loginTestUnitOfWork) Tokens() tokendomain.Repository               { return u.tokenRepo }
+func (u loginTestUnitOfWork) Users() userdomain.Repository                 { return u.userRepo }
 func (u *loginTestUnitOfWork) Records() recordsdomain.Repository {
 	return u.RecordsOrNoop(u.recordsRepo)
 }
@@ -201,16 +204,8 @@ func (u loginTestUnitOfWork) RadiusConfigs() radiusconfigdomain.Repository     {
 func (u loginTestUnitOfWork) Keys() keysdomain.Repository                      { return nil }
 func (u loginTestUnitOfWork) Transactions() transactiondomain.Repository       { return nil }
 func (u loginTestUnitOfWork) WebhookEvents() webhookeventdomain.Repository     { return nil }
-func (u loginTestUnitOfWork) QRCodeSessions() qrcodesessions.Repository {
-	if u.qrRepo == nil {
-		return nil
-	}
-	if _, ok := u.qrRepo.(qrCodeTenantResolver); ok {
-		return u.qrRepo
-	}
-	return qrTenantResolverRepository{Repository: u.qrRepo, organizationID: testOrgID}
-}
-func (u loginTestUnitOfWork) DeviceAuthCodes() deviceauthcodes.Repository { return nil }
+func (u loginTestUnitOfWork) QRCodeSessions() qrcodesessions.Repository        { return u.qrRepo }
+func (u loginTestUnitOfWork) DeviceAuthCodes() deviceauthcodes.Repository      { return nil }
 
 // fakeWeb3IdentitiesRepo — 最小 fake，所有方法返回 ErrNotFound。
 // V8 Layer 2 地址关联是可选功能（没有 web3_identity_mapping 也能登录），
@@ -566,14 +561,6 @@ func (r *loginTestAppRepository) GetByID(ctx context.Context, id string) (*appli
 	}
 	return app, nil
 }
-func (r *loginTestAppRepository) GetOrganizationIDByIDPublic(_ context.Context, id string) (string, error) {
-	app, ok := r.apps[id]
-	if !ok {
-		return "", apperrors.NewNotFound("application not found")
-	}
-	return app.OrganizationID, nil
-}
-
 func (r *loginTestAppRepository) GetByIDForOrganization(ctx context.Context, id, organizationID string) (*applications.Application, error) {
 	app, ok := r.apps[id]
 	if !ok || app.OrganizationID != organizationID {
@@ -649,8 +636,12 @@ type loginTestSessionRepository struct {
 	callLog *loginTestCallLog
 }
 
-func (r *loginTestSessionRepository) GetByID(ctx context.Context, id string) (*sessiondomain.Session, error) {
-	return nil, apperrors.NewNotFound("session not found")
+func (r *loginTestSessionRepository) GetByID(_ context.Context, id string) (*sessiondomain.Session, error) {
+	session, ok := r.sessions[id]
+	if !ok {
+		return nil, apperrors.NewNotFound("session not found")
+	}
+	return session, nil
 }
 func (r *loginTestSessionRepository) GetByIDForOrganization(ctx context.Context, id, organizationID string) (*sessiondomain.Session, error) {
 	return nil, apperrors.NewNotFound("session not found")
@@ -817,6 +808,15 @@ func (r *loginTestChallengeRepository) Update(ctx context.Context, challenge *mf
 	return nil
 }
 
+func (r *loginTestChallengeRepository) Consume(_ context.Context, challenge *mfachallengedomain.Challenge) error {
+	current, ok := r.items[challenge.ID]
+	if !ok || current.Revision != challenge.Revision || current.State != challenge.State {
+		return apperrors.NewConflict("login challenge state changed")
+	}
+	delete(r.items, challenge.ID)
+	return nil
+}
+
 func (r *loginTestChallengeRepository) Delete(ctx context.Context, id string) error {
 	if r.items != nil {
 		delete(r.items, id)
@@ -905,7 +905,7 @@ func newTestOrg(overrides ...func(*orgdomain.Organization)) *orgdomain.Organizat
 		ID:        testOrgID,
 		Slug:      testOrgSlug,
 		UpdatedAt: now,
-		// 测试固定 16 位口令以覆盖算法/历史路径；生产默认下限由
+		// 测试固定 8 位口令以覆盖算法/历史路径；生产默认下限由
 		// domain.DefaultPasswordMinLength（14）提供（DEF-11）。
 		Security: orgdomain.OrganizationSecurityPolicy{
 			OrganizationID: testOrgID,

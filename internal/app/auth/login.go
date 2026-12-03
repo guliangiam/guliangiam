@@ -7,6 +7,7 @@ import (
 
 	"github.com/guliangiam/guliangiam/internal/app/mfa"
 	appuow "github.com/guliangiam/guliangiam/internal/app/uow"
+	providerdomain "github.com/guliangiam/guliangiam/internal/domain/providers"
 	apperrors "github.com/guliangiam/guliangiam/internal/platform/errors"
 )
 
@@ -29,6 +30,8 @@ const (
 
 type radiusProviderConfig = mfa.RadiusProviderConfig
 
+type PushProviderConfig = pushProviderConfig
+
 type pushProviderConfig struct {
 	providerType  string
 	clientID      string
@@ -40,6 +43,9 @@ type pushProviderConfig struct {
 	title         string
 	metadata      string
 	regionID      string
+	webhookURL    string
+	accessToken   string
+	nativeConfig  map[string]any
 }
 
 var resolveRadiusProvider = func(ctx context.Context, tx appuow.UnitOfWork, providerID, organizationID string) (radiusProviderConfig, error) {
@@ -51,39 +57,69 @@ var resolveRadiusProvider = func(ctx context.Context, tx appuow.UnitOfWork, prov
 
 var verifyRadiusCredentials = mfa.VerifyRadiusCredentials
 
-var resolvePushProvider = func(ctx context.Context, tx appuow.UnitOfWork, providerID string) (pushProviderConfig, error) {
-	if tx == nil {
+var resolvePushProvider = func(ctx context.Context, tx appuow.UnitOfWork, providerID, organizationID string) (pushProviderConfig, error) {
+	if tx == nil || tx.Providers() == nil || tx.NotificationProviders() == nil || strings.TrimSpace(organizationID) == "" {
 		return pushProviderConfig{}, apperrors.NewUnauthorized("push mfa provider is not configured for the user")
 	}
 
-	provider, err := tx.Providers().GetByID(ctx, strings.TrimSpace(providerID))
+	provider, err := tx.Providers().GetByIDForOrganization(ctx, strings.TrimSpace(providerID), organizationID)
 	if err != nil {
+		if apperrors.FromError(err).Code == apperrors.CodeNotFound {
+			return pushProviderConfig{}, apperrors.NewUnauthorized("push mfa provider is not configured for the user")
+		}
 		return pushProviderConfig{}, err
 	}
-	config, err := tx.Providers().GetConfig(ctx, provider.ID)
+	if provider == nil || provider.OrganizationID != organizationID ||
+		provider.Category != providerdomain.CategoryNotification || !provider.Enabled {
+		return pushProviderConfig{}, apperrors.NewUnauthorized("push mfa provider is not configured for the user")
+	}
+
+	providerType := strings.TrimSpace(string(provider.ProviderType))
+	if err := validatePushProviderType(providerType); err != nil {
+		return pushProviderConfig{}, apperrors.NewUnauthorized("push mfa provider type is not supported")
+	}
+	native, err := tx.NotificationProviders().GetByIDForOrganization(ctx, provider.ID, organizationID)
 	if err != nil {
+		if apperrors.FromError(err).Code == apperrors.CodeNotFound {
+			return pushProviderConfig{}, apperrors.NewUnauthorized("push mfa provider is not configured for the user")
+		}
 		return pushProviderConfig{}, err
 	}
-
-	providerType := firstNonEmpty(string(provider.ProviderType), stringConfigValue(config.Config, "type"))
-	if providerType == "" {
-		return pushProviderConfig{}, apperrors.NewUnauthorized("push mfa provider type is not configured")
+	if native == nil || native.OrganizationID != organizationID || !native.IsEnabled ||
+		!strings.EqualFold(native.ProviderType, providerType) {
+		return pushProviderConfig{}, apperrors.NewUnauthorized("push mfa provider is not configured for the user")
 	}
 
-	return pushProviderConfig{
+	resolved := pushProviderConfig{
 		providerType:  providerType,
-		clientID:      firstNonEmpty(provider.ClientID, stringConfigValue(config.Config, "clientId")),
-		clientSecret:  firstNonEmpty(provider.ClientSecret, stringConfigValue(config.Config, "clientSecret")),
-		clientID2:     stringConfigValue(config.Config, "clientId2"),
-		clientSecret2: stringConfigValue(config.Config, "clientSecret2"),
-		appID:         firstNonEmpty(provider.AppId, stringConfigValue(config.Config, "appId")),
-		method:        firstNonEmpty(provider.Method, stringConfigValue(config.Config, "method")),
-		title:         stringConfigValue(config.Config, "title"),
-		metadata:      stringConfigValue(config.Config, "metadata"),
-		regionID:      stringConfigValue(config.Config, "regionId"),
-	}, nil
+		clientID:      stringConfigValue(native.Config, "clientId"),
+		clientSecret:  stringConfigValue(native.Config, "clientSecret"),
+		clientID2:     stringConfigValue(native.Config, "clientId2"),
+		clientSecret2: stringConfigValue(native.Config, "clientSecret2"),
+		appID:         stringConfigValue(native.Config, "appId"),
+		method:        stringConfigValue(native.Config, "method"),
+		title:         stringConfigValue(native.Config, "title"),
+		metadata:      stringConfigValue(native.Config, "metadata"),
+		regionID:      stringConfigValue(native.Config, "regionId"),
+		webhookURL:    strings.TrimSpace(native.WebhookURL),
+		accessToken:   strings.TrimSpace(native.AccessToken),
+		nativeConfig:  native.Config,
+	}
+	switch strings.ToLower(providerType) {
+	case "pushbullet", "pushover", "telegram":
+		if resolved.accessToken == "" {
+			return pushProviderConfig{}, apperrors.NewUnauthorized("push mfa provider access token is not configured")
+		}
+	case "slack", "dingtalk", "lark", "wecom":
+		if resolved.webhookURL == "" {
+			return pushProviderConfig{}, apperrors.NewUnauthorized("push mfa provider webhook url is not configured")
+		}
+	}
+	return resolved, nil
 }
 
+// sendPushAuthentication remains an injectable test seam. Production Push MFA
+// delivery exclusively runs through PushMfaOutboxHandler after commit.
 var sendPushAuthentication = func(ctx context.Context, config pushProviderConfig, receiver string, title string, message string) error {
 	notifier := NewDefaultPushNotifier(nil)
 	return notifier.Send(ctx, config.providerType, config, receiver, title, message)

@@ -122,6 +122,21 @@ func TestToSuccessfulLoginResponse_AllFields(t *testing.T) {
 	}
 }
 
+func TestToMfaRequiredLoginResponse_RememberHoursFromOrganizationColumn(t *testing.T) {
+	// 记住时长唯一来源是 organization_settings.mfa_remember_in_hours 列：组织管理
+	// 详情页写它，登录页「记住该设备 N 小时」与后端落库的截止时间必须读同一列。
+	org := &orgdomain.Organization{Settings: orgdomain.OrganizationSettings{MfaRememberInHours: 12}}
+	user := &userdomain.User{Profile: userdomain.UserProfile{Email: "alice@example.com"}}
+	methods := []userdomain.UserMfaMethod{{ID: "mfa-1", MethodType: "email", DisplayName: "Email"}}
+	expiresAt := time.Date(2026, 6, 12, 10, 10, 0, 0, time.UTC)
+
+	resp := toMfaRequiredLoginResponse(org, user, "email", methods, "challenge-4", "pending", expiresAt)
+
+	if resp.MfaRememberInHours != 12 {
+		t.Errorf("MfaRememberInHours = %d, want 12", resp.MfaRememberInHours)
+	}
+}
+
 func TestToMfaRequiredLoginResponse_SingleMethod(t *testing.T) {
 	user := &userdomain.User{
 		Profile: userdomain.UserProfile{
@@ -133,7 +148,7 @@ func TestToMfaRequiredLoginResponse_SingleMethod(t *testing.T) {
 	}
 	expiresAt := time.Date(2026, 6, 12, 10, 10, 0, 0, time.UTC)
 
-	resp := toMfaRequiredLoginResponse(user, "totp", methods, "challenge-1", "pending", expiresAt)
+	resp := toMfaRequiredLoginResponse(&orgdomain.Organization{}, user, "totp", methods, "challenge-1", "pending", expiresAt)
 
 	if resp.Status != LoginStatusMfaRequired {
 		t.Errorf("Status = %q, want %q", resp.Status, LoginStatusMfaRequired)
@@ -172,7 +187,7 @@ func TestToMfaRequiredLoginResponse_MultipleMethods(t *testing.T) {
 	}
 	expiresAt := time.Date(2026, 6, 12, 10, 10, 0, 0, time.UTC)
 
-	resp := toMfaRequiredLoginResponse(user, "email", methods, "challenge-2", "pending", expiresAt)
+	resp := toMfaRequiredLoginResponse(&orgdomain.Organization{}, user, "email", methods, "challenge-2", "pending", expiresAt)
 
 	if resp.NextMfa != "email" {
 		t.Errorf("NextMfa = %q, want %q (preferred)", resp.NextMfa, "email")
@@ -197,7 +212,7 @@ func TestToMfaRequiredLoginResponse_DuplicateMethodTypes(t *testing.T) {
 	}
 	expiresAt := time.Date(2026, 6, 12, 10, 10, 0, 0, time.UTC)
 
-	resp := toMfaRequiredLoginResponse(user, "", methods, "challenge-3", "pending", expiresAt)
+	resp := toMfaRequiredLoginResponse(&orgdomain.Organization{}, user, "", methods, "challenge-3", "pending", expiresAt)
 
 	// Duplicate method types should be deduplicated in RequiredMfa
 	if len(resp.RequiredMfa) != 1 {

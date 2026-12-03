@@ -138,7 +138,7 @@ func toSuccessfulLoginResponse(account AccountContext) LoginResponse {
 	}
 }
 
-func toMfaRequiredLoginResponse(user *userdomain.User, preferredMfaType string, methods []userdomain.UserMfaMethod, challengeID, challengeState string, challengeExpiresAt time.Time) LoginResponse {
+func toMfaRequiredLoginResponse(organization *orgdomain.Organization, user *userdomain.User, preferredMfaType string, methods []userdomain.UserMfaMethod, challengeID, challengeState string, challengeExpiresAt time.Time) LoginResponse {
 	availableMethods := make([]LoginMfaMethod, 0, len(methods))
 	requiredMfa := make([]string, 0, len(methods))
 	seen := make(map[string]struct{}, len(methods))
@@ -182,6 +182,7 @@ func toMfaRequiredLoginResponse(user *userdomain.User, preferredMfaType string, 
 		ChallengeExpiresAt:  &expiresAt,
 		RequiredMfa:         requiredMfa,
 		AvailableMfaMethods: availableMethods,
+		MfaRememberInHours:  mfaRememberInHours(organization),
 	}
 }
 

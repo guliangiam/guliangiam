@@ -311,7 +311,7 @@ func (s *Service) LoginWithLDAP(ctx context.Context, command LdapLoginCommand) (
 		return nil
 	})
 	if err != nil {
-		return nil, s.settleActionsRejection(ctx, err)
+		return nil, err
 	}
 
 	if registeredUser != nil {

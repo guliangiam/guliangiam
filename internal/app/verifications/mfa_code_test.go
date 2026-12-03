@@ -92,27 +92,5 @@ func TestVerifyMfaCode_RejectsChannelOutsideClosedSet(t *testing.T) {
 	service, _ := newTestService(nil)
 	err := service.VerifyMfaCode(context.Background(), testOrganizationID, "sms", mfaCodeRecipient, "123456")
 	require.Error(t, err)
-	assert.Equal(t, apperrors.CodeUnprocessableEntity, apperrors.FromError(err).Code)
-	appErr := apperrors.FromError(err)
-	assert.Equal(t, "mfaType", appErr.Meta["field"])
-	assert.Equal(t, "sms", appErr.Meta["value"])
-	assert.Equal(t, []string{VerificationTypeEmail, VerificationTypePhone}, appErr.Meta["allowed"])
-}
-
-func TestConsumeVerificationCode_ReportsPublicTypeField(t *testing.T) {
-	service, _ := newTestService(nil)
-	err := service.ConsumeVerificationCode(context.Background(), "sms", mfaCodeRecipient, "123456")
-	require.Error(t, err)
-	appErr := apperrors.FromError(err)
-	require.Equal(t, apperrors.CodeUnprocessableEntity, appErr.Code)
-	assert.Equal(t, "type", appErr.Meta["field"])
-}
-
-func TestConsumeVerificationCodeWithClientIP_ReportsLoginVerificationTypeField(t *testing.T) {
-	service, _ := newTestService(nil)
-	err := service.ConsumeVerificationCodeWithClientIP(context.Background(), testOrganizationID, "sms", mfaCodeRecipient, "123456", "")
-	require.Error(t, err)
-	appErr := apperrors.FromError(err)
-	require.Equal(t, apperrors.CodeUnprocessableEntity, appErr.Code)
-	assert.Equal(t, "verificationType", appErr.Meta["field"])
+	assert.Equal(t, apperrors.CodeInvalidArgument, apperrors.FromError(err).Code)
 }

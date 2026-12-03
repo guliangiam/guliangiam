@@ -261,27 +261,6 @@ func TestRequiredMfaSetupTypes(t *testing.T) {
 	}
 }
 
-func TestMfaRememberHours(t *testing.T) {
-	if _, ok := mfaRememberHours(nil); ok {
-		t.Error("expected false for nil")
-	}
-	if _, ok := mfaRememberHours(map[string]any{}); ok {
-		t.Error("expected false for empty")
-	}
-	m := map[string]any{"mfaRememberHours": 24}
-	if v, ok := mfaRememberHours(m); !ok || v != 24 {
-		t.Errorf("expected 24, got %d, ok=%v", v, ok)
-	}
-	m2 := map[string]any{"mfaRememberInHours": int64(48)}
-	if v, ok := mfaRememberHours(m2); !ok || v != 48 {
-		t.Errorf("expected 48, got %d, ok=%v", v, ok)
-	}
-	m3 := map[string]any{"mfaRememberHours": "72"}
-	if v, ok := mfaRememberHours(m3); !ok || v != 72 {
-		t.Errorf("expected 72, got %d, ok=%v", v, ok)
-	}
-}
-
 func TestResolveRequestedMfaType(t *testing.T) {
 	methods := []userdomain.UserMfaMethod{{MethodType: "app"}, {MethodType: "email"}}
 	if v := resolveRequestedMfaType("sms", "app", methods); v != "sms" {

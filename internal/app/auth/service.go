@@ -204,6 +204,9 @@ type LoginChallengeCommand struct {
 	// challenge ID alone.
 	SessionUserID         string
 	SessionOrganizationID string
+	SessionID             string
+	SessionAccessToken    string
+	CredentialKind        string
 }
 
 type LogoutCommand struct {

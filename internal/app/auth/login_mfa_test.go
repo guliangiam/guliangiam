@@ -78,7 +78,7 @@ import (
 
 type loginMfaTestUnitOfWork struct {
 	audituow.AuditUOW
-	challengeRepo *loginMfaTestChallengeRepository
+	challengeRepo mfachallengedomain.Repository
 }
 
 type pushProviderTestRepository struct {
@@ -87,8 +87,22 @@ type pushProviderTestRepository struct {
 	config   *providerdomain.ProviderConfig
 }
 
-func (r pushProviderTestRepository) GetByID(context.Context, string) (*providerdomain.Provider, error) {
+func (r pushProviderTestRepository) GetByID(_ context.Context, id string) (*providerdomain.Provider, error) {
+	if r.provider == nil || r.provider.ID != id {
+		return nil, apperrors.NewNotFound("provider not found")
+	}
 	return r.provider, nil
+}
+
+func (r pushProviderTestRepository) GetByIDForOrganization(_ context.Context, id, organizationID string) (*providerdomain.Provider, error) {
+	provider, err := r.GetByID(context.Background(), id)
+	if err != nil {
+		return nil, err
+	}
+	if provider.OrganizationID != organizationID {
+		return nil, apperrors.NewNotFound("provider not found")
+	}
+	return provider, nil
 }
 
 func (r pushProviderTestRepository) GetConfig(context.Context, string) (*providerdomain.ProviderConfig, error) {
@@ -97,75 +111,52 @@ func (r pushProviderTestRepository) GetConfig(context.Context, string) (*provide
 
 type pushProviderTestUnitOfWork struct {
 	*loginMfaTestUnitOfWork
-	providers providerdomain.Repository
+	providers             providerdomain.Repository
+	notificationProviders notificationproviderdomain.Repository
 }
 
 func (u *pushProviderTestUnitOfWork) Providers() providerdomain.Repository { return u.providers }
 
+func (u *pushProviderTestUnitOfWork) NotificationProviders() notificationproviderdomain.Repository {
+	return u.notificationProviders
+}
+
 var _ appuow.UnitOfWork = (*pushProviderTestUnitOfWork)(nil)
 
-func TestResolvePushProviderUsesNativeAppIDAndMethod(t *testing.T) {
-	tests := []struct {
-		name       string
-		appID      string
-		method     string
-		config     map[string]any
-		wantAppID  string
-		wantMethod string
-	}{
-		{
-			name:       "native fields take precedence",
-			appID:      " synthetic-native-app ",
-			method:     " POST ",
-			config:     map[string]any{"appId": "config-app", "method": "PUT"},
-			wantAppID:  "synthetic-native-app",
-			wantMethod: "POST",
+func TestResolvePushProviderUsesNativeConfigAndToken(t *testing.T) {
+	uow := &pushProviderTestUnitOfWork{
+		loginMfaTestUnitOfWork: &loginMfaTestUnitOfWork{},
+		providers: pushProviderTestRepository{
+			provider: &providerdomain.Provider{
+				ID:             "provider-1",
+				OrganizationID: testOrgID,
+				Category:       providerdomain.CategoryNotification,
+				Enabled:        true,
+				ProviderType:   providerdomain.ProviderType("telegram"),
+				ClientID:       "legacy-shell-id",
+				ClientSecret:   "legacy-shell-token",
+				AppId:          "legacy-shell-app",
+				Method:         "PUT",
+			},
+			config: &providerdomain.ProviderConfig{ProviderID: "provider-1", ConfigType: "default", Config: map[string]any{
+				"appId": "legacy-config-app", "method": "PATCH",
+			}},
 		},
-		{
-			name:       "missing native fields use config",
-			config:     map[string]any{"appId": "config-app", "method": "PUT"},
-			wantAppID:  "config-app",
-			wantMethod: "PUT",
-		},
-		{
-			name:       "blank native fields use config",
-			appID:      " ",
-			method:     "\t",
-			config:     map[string]any{"appId": "config-app", "method": "PATCH"},
-			wantAppID:  "config-app",
-			wantMethod: "PATCH",
-		},
+		notificationProviders: &pushNativeProviderRepository{provider: &notificationproviderdomain.NotificationProvider{
+			ID: "provider-1", OrganizationID: testOrgID, ProviderType: "telegram",
+			AccessToken: "native-bot-token", IsEnabled: true,
+			Config: map[string]any{"appId": "native-app", "method": "POST"},
+		}},
 	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			uow := &pushProviderTestUnitOfWork{
-				loginMfaTestUnitOfWork: &loginMfaTestUnitOfWork{},
-				providers: pushProviderTestRepository{
-					provider: &providerdomain.Provider{
-						ID:           "provider-1",
-						ProviderType: providerdomain.ProviderType("telegram"),
-						ClientID:     "synthetic-bot-id",
-						ClientSecret: "synthetic-bot-token",
-						AppId:        tt.appID,
-						Method:       tt.method,
-					},
-					config: &providerdomain.ProviderConfig{ProviderID: "provider-1", ConfigType: "default", Config: tt.config},
-				},
-			}
-			got, err := resolvePushProvider(context.Background(), uow, "provider-1")
-			if err != nil {
-				t.Fatal(err)
-			}
-			if got.clientID != "synthetic-bot-id" || got.clientSecret != "synthetic-bot-token" {
-				t.Fatalf("client credentials = %q/%q, want native values", got.clientID, got.clientSecret)
-			}
-			if got.appID != tt.wantAppID {
-				t.Fatalf("appID = %q, want %q", got.appID, tt.wantAppID)
-			}
-			if got.method != tt.wantMethod {
-				t.Fatalf("method = %q, want %q", got.method, tt.wantMethod)
-			}
-		})
+	got, err := resolvePushProvider(context.Background(), uow, "provider-1", testOrgID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.clientID != "" || got.clientSecret != "" || got.accessToken != "native-bot-token" {
+		t.Fatalf("provider credentials = %q/%q/%q, want only native token", got.clientID, got.clientSecret, got.accessToken)
+	}
+	if got.appID != "native-app" || got.method != "POST" {
+		t.Fatalf("appID/method = %q/%q, want native config values", got.appID, got.method)
 	}
 }
 
@@ -280,6 +271,15 @@ func (r *loginMfaTestChallengeRepository) Update(ctx context.Context, challenge 
 	return nil
 }
 
+func (r *loginMfaTestChallengeRepository) Consume(_ context.Context, challenge *mfachallengedomain.Challenge) error {
+	current, ok := r.items[challenge.ID]
+	if !ok || current.Revision != challenge.Revision || current.State != challenge.State {
+		return apperrors.NewConflict("login challenge state changed")
+	}
+	delete(r.items, challenge.ID)
+	return nil
+}
+
 func (r *loginMfaTestChallengeRepository) Delete(ctx context.Context, id string) error {
 	if _, ok := r.items[id]; !ok {
 		return apperrors.NewNotFound("login challenge not found")
@@ -381,7 +381,7 @@ func TestVerifyLoginMfaWithSmsPasscode(t *testing.T) {
 	}
 }
 
-func TestVerifyLoginMfaWithRadiusPasscode(t *testing.T) {
+func TestVerifyLoginMfaRequiresRadiusProof(t *testing.T) {
 	originalResolveRadiusProvider := resolveRadiusProvider
 	originalVerifyRadiusCredentials := verifyRadiusCredentials
 	defer func() {
@@ -392,27 +392,11 @@ func TestVerifyLoginMfaWithRadiusPasscode(t *testing.T) {
 	calledResolve := false
 	resolveRadiusProvider = func(ctx context.Context, tx appuow.UnitOfWork, providerID, organizationID string) (radiusProviderConfig, error) {
 		calledResolve = true
-		if providerID != "provider-radius-1" {
-			t.Fatalf("resolveRadiusProvider providerID = %q, want %q", providerID, "provider-radius-1")
-		}
-		if organizationID != "org-1" {
-			t.Fatalf("resolveRadiusProvider organizationID = %q, want %q", organizationID, "org-1")
-		}
-		return radiusProviderConfig{Host: "radius.internal", Port: 1812, SharedSecret: "secret-1"}, nil
+		return radiusProviderConfig{}, nil
 	}
-
 	calledVerify := false
-	verifyRadiusCredentials = func(ctx context.Context, config radiusProviderConfig, username string, password string) error {
+	verifyRadiusCredentials = func(context.Context, radiusProviderConfig, string, string) error {
 		calledVerify = true
-		if config.Host != "radius.internal" || config.Port != 1812 || config.SharedSecret != "secret-1" {
-			t.Fatalf("unexpected radius config: %+v", config)
-		}
-		if username != "jane-radius" {
-			t.Fatalf("verifyRadiusCredentials username = %q, want %q", username, "jane-radius")
-		}
-		if password != "radius-pass" {
-			t.Fatalf("verifyRadiusCredentials password = %q, want %q", password, "radius-pass")
-		}
 		return nil
 	}
 
@@ -421,72 +405,46 @@ func TestVerifyLoginMfaWithRadiusPasscode(t *testing.T) {
 		MfaRadiusUsername: "jane-radius",
 		MfaRadiusProvider: "provider-radius-1",
 		MfaMethods: []userdomain.UserMfaMethod{{
-			ID:         "mfa-radius-1",
-			MethodType: "radius",
-			Enabled:    true,
-			Verified:   true,
+			ID: "mfa-radius-1", MethodType: "radius", Enabled: true, Verified: true,
 		}},
 	}
 
 	command := LoginCommand{MfaType: "radius", Passcode: "radius-pass"}
 	now := time.Date(2026, 3, 25, 12, 0, 0, 0, time.UTC)
 	result, err := verifyLoginMfa(context.Background(), nil, command, nil, user, nil, enabledVerifiedMfaMethods(user), now, nil)
-	if err != nil {
-		t.Fatalf("verifyLoginMfa() error = %v", err)
+	if err == nil || apperrors.FromError(err).Code != apperrors.CodeUnauthorized {
+		t.Fatalf("verifyLoginMfa() error = %v, want unauthorized missing proof", err)
 	}
-	if !result.Completed {
-		t.Fatalf("expected radius verification to complete login, got %+v", result)
+	if result.Completed {
+		t.Fatal("RADIUS MFA must not complete without an out-of-transaction proof")
 	}
-	if !calledResolve {
-		t.Fatalf("expected resolveRadiusProvider to be called")
+	if calledResolve || calledVerify {
+		t.Fatalf("missing proof must not resolve provider or perform UDP: resolve=%t verify=%t", calledResolve, calledVerify)
 	}
-	if !calledVerify {
-		t.Fatalf("expected verifyRadiusCredentials to be called")
-	}
-	if user.MfaMethods[0].LastUsedAt == nil || !user.MfaMethods[0].LastUsedAt.Equal(now) {
-		t.Fatalf("expected radius MFA method last used timestamp to be updated, got %+v", user.MfaMethods[0].LastUsedAt)
+	if user.MfaMethods[0].LastUsedAt != nil {
+		t.Fatalf("rejected RADIUS MFA must not update LastUsedAt: %+v", user.MfaMethods[0].LastUsedAt)
 	}
 }
 
 func TestVerifyLoginMfaWithPush(t *testing.T) {
 	originalResolvePushProvider := resolvePushProvider
-	originalSendPushAuthentication := sendPushAuthentication
 	defer func() {
 		resolvePushProvider = originalResolvePushProvider
-		sendPushAuthentication = originalSendPushAuthentication
 	}()
 
 	calledResolve := false
-	resolvePushProvider = func(ctx context.Context, tx appuow.UnitOfWork, providerID string) (pushProviderConfig, error) {
+	resolvePushProvider = func(ctx context.Context, tx appuow.UnitOfWork, providerID, organizationID string) (pushProviderConfig, error) {
 		calledResolve = true
-		if providerID != "provider-push-1" {
+		if providerID != "provider-push-1" || organizationID != testOrgID {
 			t.Fatalf("resolvePushProvider providerID = %q, want %q", providerID, "provider-push-1")
 		}
 		return pushProviderConfig{providerType: "Pushbullet", clientSecret: "push-secret"}, nil
 	}
 
-	calledSend := false
-	sendPushAuthentication = func(ctx context.Context, config pushProviderConfig, receiver string, title string, message string) error {
-		calledSend = true
-		if config.providerType != "Pushbullet" || config.clientSecret != "push-secret" {
-			t.Fatalf("unexpected push config: %+v", config)
-		}
-		if receiver != "device-token-1" {
-			t.Fatalf("sendPushAuthentication receiver = %q, want %q", receiver, "device-token-1")
-		}
-		if title != "MFA Verification Request" {
-			t.Fatalf("sendPushAuthentication title = %q, want %q", title, "MFA Verification Request")
-		}
-		if message == "" {
-			t.Fatalf("expected push message to be populated")
-		}
-		if !strings.Contains(message, "sign-in") {
-			t.Fatalf("expected push message to contain action type %q, got %q", "sign-in", message)
-		}
-		return nil
-	}
-
+	notifier := &recordingPushNotifier{}
 	user := &userdomain.User{
+		ID:              testUserID,
+		OrganizationID:  testOrgID,
 		MfaPushReceiver: "device-token-1",
 		MfaPushProvider: "provider-push-1",
 		MfaMethods: []userdomain.UserMfaMethod{{
@@ -498,9 +456,11 @@ func TestVerifyLoginMfaWithPush(t *testing.T) {
 	}
 	now := time.Date(2026, 3, 25, 12, 0, 0, 0, time.UTC)
 	challenge := &mfachallengedomain.Challenge{
-		ID:        "challenge-push-1",
-		State:     mfachallengedomain.StatePending,
-		ExpiresAt: now.Add(10 * time.Minute),
+		ID:             "challenge-push-1",
+		OrganizationID: testOrgID,
+		UserID:         testUserID,
+		State:          mfachallengedomain.StatePending,
+		ExpiresAt:      now.Add(10 * time.Minute),
 	}
 	challengeRepo := &loginMfaTestChallengeRepository{items: map[string]*mfachallengedomain.Challenge{
 		challenge.ID: challenge,
@@ -508,7 +468,7 @@ func TestVerifyLoginMfaWithPush(t *testing.T) {
 	tx := &loginMfaTestUnitOfWork{challengeRepo: challengeRepo}
 
 	command := LoginCommand{MfaType: "push"}
-	result, err := verifyLoginMfa(context.Background(), tx, command, nil, user, challenge, enabledVerifiedMfaMethods(user), now, nil)
+	result, err := verifyLoginMfa(context.Background(), tx, command, nil, user, challenge, enabledVerifiedMfaMethods(user), now, notifier)
 	if err != nil {
 		t.Fatalf("verifyLoginMfa() error = %v", err)
 	}
@@ -521,8 +481,21 @@ func TestVerifyLoginMfaWithPush(t *testing.T) {
 	if !calledResolve {
 		t.Fatalf("expected resolvePushProvider to be called")
 	}
-	if !calledSend {
-		t.Fatalf("expected sendPushAuthentication to be called")
+	if notifier.calls != 0 {
+		t.Fatalf("expected no synchronous push send, got %d", notifier.calls)
+	}
+	events := tx.AuditEvents()
+	pushEvents := 0
+	for _, event := range events {
+		if event.AggregateType == PushMfaOutboxAggregateType && event.AggregateID == challenge.ID {
+			pushEvents++
+			if strings.Contains(string(event.Payload), "push-secret") {
+				t.Fatal("push outbox payload contains provider credentials")
+			}
+		}
+	}
+	if pushEvents != 1 {
+		t.Fatalf("expected one push outbox event, got %d", pushEvents)
 	}
 	if challenge.State != mfachallengedomain.StatePushPending {
 		t.Fatalf("expected challenge state to become push_pending, got %q", challenge.State)

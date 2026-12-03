@@ -10,37 +10,53 @@ import (
 )
 
 type PushNotifier interface {
-	Send(ctx context.Context, providerType string, config pushProviderConfig, receiver, title, body string) error
+	Send(ctx context.Context, providerType string, config PushProviderConfig, receiver, title, body string) error
 }
 
 type defaultPushNotifier struct {
 	factory domainnotif.NotificationFactory
 }
 
+func validatePushProviderType(providerType string) error {
+	switch strings.ToLower(strings.TrimSpace(providerType)) {
+	case "pushbullet", "pushover", "slack", "dingtalk", "lark", "wecom", "bark", "telegram":
+		return nil
+	default:
+		return apperrors.NewInvalidArgument("push mfa provider type is not supported")
+	}
+}
+
 func NewDefaultPushNotifier(factory domainnotif.NotificationFactory) PushNotifier {
 	return &defaultPushNotifier{factory: factory}
 }
 
-func (n *defaultPushNotifier) Send(ctx context.Context, providerType string, config pushProviderConfig, receiver, title, body string) error {
+func (n *defaultPushNotifier) Send(ctx context.Context, providerType string, config PushProviderConfig, receiver, title, body string) error {
 	if n.factory == nil {
 		return apperrors.NewUnavailable("notification factory is not configured")
 	}
 
 	metadata := make(map[string]interface{})
+	for key, value := range config.nativeConfig {
+		metadata[key] = value
+	}
+	recipient := receiver
 	switch strings.ToLower(providerType) {
 	case "pushbullet":
-		metadata["accessToken"] = config.clientSecret
+		metadata["accessToken"] = firstNonEmpty(config.accessToken, config.clientSecret)
 	case "pushover":
-		metadata["accessToken"] = config.clientSecret
+		metadata["accessToken"] = firstNonEmpty(config.accessToken, config.clientSecret)
 	case "slack":
-		webhookURL := firstNonEmpty(config.clientSecret, config.metadata)
+		webhookURL := firstNonEmpty(config.webhookURL, config.clientSecret, config.metadata)
 		if webhookURL == "" {
 			return apperrors.NewInvalidArgument("slack webhook url is required")
 		}
+		recipient = webhookURL
 		metadata["webhook_url"] = webhookURL
 	case "dingtalk":
 		var webhookURL string
 		switch {
+		case config.webhookURL != "":
+			webhookURL = config.webhookURL
 		case strings.HasPrefix(config.clientID, "http"):
 			webhookURL = config.clientID
 		case strings.HasPrefix(config.metadata, "http"):
@@ -51,27 +67,31 @@ func (n *defaultPushNotifier) Send(ctx context.Context, providerType string, con
 		if webhookURL == "" {
 			return apperrors.NewInvalidArgument("dingtalk webhook url or access token is required")
 		}
+		recipient = webhookURL
 		metadata["webhook_url"] = webhookURL
 	case "lark":
-		webhookURL := firstNonEmpty(config.clientSecret, config.metadata)
+		webhookURL := firstNonEmpty(config.webhookURL, config.clientSecret, config.metadata)
 		if webhookURL == "" {
 			return apperrors.NewInvalidArgument("lark webhook url is required")
 		}
+		recipient = webhookURL
 		metadata["webhook_url"] = webhookURL
 	case "wecom":
-		webhookURL := firstNonEmpty(config.clientSecret, config.metadata)
+		webhookURL := firstNonEmpty(config.webhookURL, config.clientSecret, config.metadata)
 		if webhookURL == "" {
 			return apperrors.NewInvalidArgument("wecom webhook url is required")
 		}
+		recipient = webhookURL
 		metadata["webhook_url"] = webhookURL
 	case "bark":
-		deviceKey := firstNonEmpty(config.clientSecret, config.clientID)
+		deviceKey := strings.TrimSpace(receiver)
 		if deviceKey == "" {
 			return apperrors.NewInvalidArgument("bark device key is required")
 		}
+		recipient = deviceKey
 		metadata["deviceKey"] = deviceKey
 	case "telegram":
-		botToken := firstNonEmpty(config.clientSecret, config.clientID)
+		botToken := firstNonEmpty(config.accessToken, config.clientSecret, config.clientID)
 		if botToken == "" {
 			return apperrors.NewInvalidArgument("telegram bot token is required")
 		}
@@ -82,7 +102,7 @@ func (n *defaultPushNotifier) Send(ctx context.Context, providerType string, con
 
 	notif := &domainnotif.SendNotification{
 		Type:      strings.ToLower(providerType),
-		Recipient: receiver,
+		Recipient: recipient,
 		Subject:   title,
 		Content:   body,
 		Metadata:  metadata,

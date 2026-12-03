@@ -41,6 +41,20 @@ func (m *MockRepository) EXPECT() *MockRepositoryMockRecorder {
 	return m.recorder
 }
 
+// Consume mocks base method.
+func (m *MockRepository) Consume(ctx context.Context, challenge *mfachallenges.Challenge) error {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "Consume", ctx, challenge)
+	ret0, _ := ret[0].(error)
+	return ret0
+}
+
+// Consume indicates an expected call of Consume.
+func (mr *MockRepositoryMockRecorder) Consume(ctx, challenge any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Consume", reflect.TypeOf((*MockRepository)(nil).Consume), ctx, challenge)
+}
+
 // Create mocks base method.
 func (m *MockRepository) Create(ctx context.Context, challenge *mfachallenges.Challenge) error {
 	m.ctrl.T.Helper()

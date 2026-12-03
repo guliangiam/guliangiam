@@ -27,11 +27,12 @@ type SessionContext struct {
 	// ClientID and Subject come only from verified token claims. They preserve
 	// the authenticated principal when UserID is empty (client credentials or
 	// external workload subjects); request headers/body values are never used.
-	ClientID    string
-	Subject     string
-	Username    string
-	AccessToken string
-	Source      string
+	ClientID       string
+	Subject        string
+	Username       string
+	AccessToken    string
+	Source         string
+	CredentialKind string
 	// AuthTime is when the user authenticated, carried so the authorize endpoint
 	// can put it in the ID token's auth_time claim (设计报告 14.8).
 	AuthTime time.Time

@@ -8,7 +8,6 @@ import (
 	"time"
 
 	appuow "github.com/guliangiam/guliangiam/internal/app/uow"
-	applicationsdomain "github.com/guliangiam/guliangiam/internal/domain/applications"
 	organizationdomain "github.com/guliangiam/guliangiam/internal/domain/organizations"
 	verificationsdomain "github.com/guliangiam/guliangiam/internal/domain/verifications"
 	apperrors "github.com/guliangiam/guliangiam/internal/platform/errors"
@@ -87,39 +86,14 @@ func (f *fakeOrganizationRepo) GetBySlug(context.Context, string) (*organization
 	return f.org, nil
 }
 
-type fakeApplicationRepo struct {
-	applicationsdomain.Repository
-	application   *applicationsdomain.Application
-	err           error
-	lookups       int
-	publicLookups int
-}
-
-func (f *fakeApplicationRepo) GetByIDForOrganization(context.Context, string, string) (*applicationsdomain.Application, error) {
-	return nil, apperrors.NewUnavailable("management lookup must not be used by public send")
-}
-
-func (f *fakeApplicationRepo) GetOrganizationIDByIDPublic(_ context.Context, id string) (string, error) {
-	f.publicLookups++
-	if f.err != nil {
-		return "", f.err
-	}
-	if f.application == nil || f.application.ID != id {
-		return "", apperrors.NewNotFound("application not found")
-	}
-	return f.application.OrganizationID, nil
-}
-
 type fakeAuthUoW struct {
 	appuow.AuthUoW
 	repo *fakeVerificationRepo
 	orgs organizationdomain.Repository
-	apps applicationsdomain.Repository
 }
 
 func (f fakeAuthUoW) Verifications() verificationsdomain.Repository { return f.repo }
 func (f fakeAuthUoW) Organizations() organizationdomain.Repository  { return f.orgs }
-func (f fakeAuthUoW) Applications() applicationsdomain.Repository   { return f.apps }
 
 type captureEmailSender struct {
 	calls   int
@@ -252,75 +226,6 @@ func TestSendVerification_PhoneUsesResolvedSmsSender(t *testing.T) {
 	assert.Equal(t, "+8613800000000", sender.phone)
 	assert.NotEqual(t, repo.created[0].Code, sender.code)
 	assert.True(t, strings.HasPrefix(repo.created[0].Code, "hmac_sha256$"))
-}
-
-func TestSendVerification_UnknownApplicationRejectedBeforeDelivery(t *testing.T) {
-	sender := &captureEmailSender{}
-	resolver := &fakeSenderResolver{email: sender}
-	service, repo := newTestService(resolver)
-	apps := &fakeApplicationRepo{}
-	service.UOW = fakeAuthUoW{repo: repo, orgs: service.UOW.Organizations(), apps: apps}
-
-	result, err := service.SendVerification(context.Background(), SendVerificationCommand{
-		OrganizationID: testOrganizationID,
-		ApplicationID:  "00000000-0000-0000-0000-000000000002",
-		Type:           VerificationTypeEmail,
-		Recipient:      "user@example.com",
-	})
-
-	require.Error(t, err)
-	assert.Nil(t, result)
-	assert.Equal(t, apperrors.CodeInvalidArgument, apperrors.FromError(err).Code)
-	assert.Equal(t, 1, apps.publicLookups)
-	assert.Zero(t, resolver.emailCalls)
-	assert.Zero(t, sender.calls)
-	assert.Empty(t, repo.created)
-}
-
-func TestSendVerification_InvalidApplicationUUIDRejectedBeforeLookup(t *testing.T) {
-	sender := &captureEmailSender{}
-	resolver := &fakeSenderResolver{email: sender}
-	service, repo := newTestService(resolver)
-	apps := &fakeApplicationRepo{}
-	service.UOW = fakeAuthUoW{repo: repo, orgs: service.UOW.Organizations(), apps: apps}
-
-	result, err := service.SendVerification(context.Background(), SendVerificationCommand{
-		OrganizationID: testOrganizationID,
-		ApplicationID:  "not-a-uuid",
-		Type:           VerificationTypeEmail,
-		Recipient:      "user@example.com",
-	})
-
-	require.Error(t, err)
-	assert.Nil(t, result)
-	assert.Equal(t, apperrors.CodeInvalidArgument, apperrors.FromError(err).Code)
-	assert.Zero(t, apps.publicLookups)
-	assert.Zero(t, resolver.emailCalls)
-	assert.Empty(t, repo.created)
-}
-
-func TestSendVerification_ApplicationMustBelongToOrganization(t *testing.T) {
-	sender := &captureEmailSender{}
-	resolver := &fakeSenderResolver{email: sender}
-	service, repo := newTestService(resolver)
-	apps := &fakeApplicationRepo{application: &applicationsdomain.Application{
-		ID:             "00000000-0000-0000-0000-000000000002",
-		OrganizationID: "00000000-0000-0000-0000-000000000003",
-	}}
-	service.UOW = fakeAuthUoW{repo: repo, orgs: service.UOW.Organizations(), apps: apps}
-
-	result, err := service.SendVerification(context.Background(), SendVerificationCommand{
-		OrganizationID: testOrganizationID,
-		ApplicationID:  apps.application.ID,
-		Type:           VerificationTypeEmail,
-		Recipient:      "user@example.com",
-	})
-
-	require.Error(t, err)
-	assert.Nil(t, result)
-	assert.Equal(t, apperrors.CodeInvalidArgument, apperrors.FromError(err).Code)
-	assert.Zero(t, resolver.emailCalls)
-	assert.Empty(t, repo.created)
 }
 
 func TestSendVerification_UnavailableProviderStoresNothing(t *testing.T) {

@@ -29,6 +29,10 @@ WHERE code_id = $1 AND revision = $2`
 DELETE FROM "guliangiam".qr_code_sessions
 WHERE code_id = $1`
 
+	queryDeleteConfirmed = `
+DELETE FROM "guliangiam".qr_code_sessions
+WHERE code_id = $1 AND revision = $2 AND status = 'confirmed' AND expires_at >= $3`
+
 	queryDeleteExpired = `
 DELETE FROM "guliangiam".qr_code_sessions
 WHERE expires_at < NOW()`

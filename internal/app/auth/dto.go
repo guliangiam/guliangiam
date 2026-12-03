@@ -64,6 +64,9 @@ type LoginResponse struct {
 	ChallengeExpiresAt  *time.Time            `json:"challengeExpiresAt,omitempty"`
 	RequiredMfa         []string              `json:"requiredMfa,omitempty"`
 	AvailableMfaMethods []LoginMfaMethod      `json:"availableMfaMethods,omitempty"`
+	// MfaRememberInHours mirrors the organization remember window so the login
+	// prompt and the server-side deadline share one source.
+	MfaRememberInHours int64 `json:"mfaRememberInHours,omitempty"`
 	// HandleLoggedIn response fields
 	Code         string `json:"code,omitempty"`
 	RedirectTo   string `json:"redirectTo,omitempty"`

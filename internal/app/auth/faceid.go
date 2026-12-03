@@ -651,7 +651,7 @@ func (s *Service) CompleteFaceIDLogin(ctx context.Context, command CompleteFaceI
 		return nil
 	})
 	if err != nil {
-		return nil, s.settleActionsRejection(ctx, err)
+		return nil, err
 	}
 
 	return result, nil

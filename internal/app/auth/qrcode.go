@@ -4,7 +4,6 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/base64"
-	"errors"
 	"log/slog"
 	"strings"
 	"time"
@@ -24,36 +23,6 @@ const (
 	qrCodeTTL          = 5 * time.Minute
 	qrCodePollInterval = 3 * time.Second
 )
-
-type qrCodeTenantResolver interface {
-	GetOrganizationIDByCodePublic(ctx context.Context, code string) (string, error)
-	GetOrganizationIDByCodeIDPublic(ctx context.Context, codeID string) (string, error)
-}
-
-type applicationTenantResolver interface {
-	GetOrganizationIDByIDPublic(ctx context.Context, applicationID string) (string, error)
-}
-
-func (s *Service) qrCodeTenantContext(ctx context.Context, code, codeID string) (context.Context, string, error) {
-	resolver, ok := s.UOW.QRCodeSessions().(qrCodeTenantResolver)
-	if !ok {
-		return ctx, "", apperrors.NewUnavailable("qr code tenant resolution is unavailable")
-	}
-	var organizationID string
-	var err error
-	if code != "" {
-		organizationID, err = resolver.GetOrganizationIDByCodePublic(ctx, code)
-	} else {
-		organizationID, err = resolver.GetOrganizationIDByCodeIDPublic(ctx, codeID)
-	}
-	if err != nil {
-		return ctx, "", err
-	}
-	if organizationID == "" {
-		return ctx, "", apperrors.NewNotFound("qr code session not found")
-	}
-	return tenantctx.WithTenantScope(ctx, organizationID, organizationID, tenantctx.TenantFilterStrict), organizationID, nil
-}
 
 // CreateQRCodeCommand contains parameters for creating a QR code login session.
 type CreateQRCodeCommand struct {
@@ -123,21 +92,19 @@ func (s *Service) CreateQRCode(ctx context.Context, command CreateQRCodeCommand)
 	if applicationID == "" {
 		return nil, apperrors.NewInvalidArgument("applicationId is required")
 	}
-	// 创建是匿名端点：应用 ID 是定位凭据，组织归属只能由服务端解析结果决定。
-	// 调用方自报的 organizationId 仅用于一致性校验，不能扩大或改变租户作用域。
-	resolver, ok := s.UOW.Applications().(applicationTenantResolver)
-	if !ok {
-		return nil, apperrors.NewUnavailable("application tenant resolution is unavailable")
-	}
-	resolvedOrganizationID, err := resolver.GetOrganizationIDByIDPublic(ctx, applicationID)
+	// 创建是匿名端点：把不存在的应用与跨组织的应用挡在会话创建之前，
+	// 否则只会落到外键错误（500），或建出一个永远无法完成登录的会话。
+	application, err := s.UOW.Applications().GetByID(ctx, applicationID)
 	if err != nil {
 		return nil, apperrors.NewInvalidArgument("application not found")
 	}
-	if resolvedOrganizationID != organizationID {
+	if application.OrganizationID != organizationID {
 		return nil, apperrors.NewInvalidArgument("application does not belong to organization")
 	}
-	organizationID = resolvedOrganizationID
-	ctx = tenantctx.WithTenantScope(ctx, organizationID, organizationID, tenantctx.TenantFilterStrict)
+	// 匿名创建端点没有会话租户上下文；qr_code_sessions 受 FORCE RLS 保护，
+	// 必须显式把已校验的组织钉进 TenantScope（与 saml_acs_audit 同一模式），
+	// 否则 INSERT 被 WITH CHECK 拒绝成 500。
+	ctx = tenantctx.WithTenantScope(ctx, organizationID, "", tenantctx.TenantFilterOptional)
 
 	codeBytes := make([]byte, qrCodeLength)
 	if _, err := rand.Read(codeBytes); err != nil {
@@ -168,10 +135,6 @@ func (s *Service) CreateQRCode(ctx context.Context, command CreateQRCodeCommand)
 	// RLS 的租户 GUC 只在 UOW 事务内注入（uow.setTenantContext），
 	// 仓储直连池不会应用 TenantScope，因此 INSERT 必须走事务。
 	if err := s.UOW.WithinTransaction(ctx, func(txCtx context.Context, tx appuow.UnitOfWork) error {
-		application, err := tx.Applications().GetByID(txCtx, applicationID)
-		if err != nil || application.OrganizationID != organizationID {
-			return apperrors.NewInvalidArgument("application not found")
-		}
 		return tx.QRCodeSessions().Create(txCtx, session)
 	}); err != nil {
 		return nil, err
@@ -202,18 +165,9 @@ func (s *Service) ScanQRCode(ctx context.Context, command ScanQRCodeCommand) (*S
 	var registeredUser *userdomain.User
 	var registeredAppID string
 
-	resolvedCtx, resolvedOrganizationID, err := s.qrCodeTenantContext(ctx, code, "")
-	if err != nil {
-		return nil, "", apperrors.NewInvalidArgument("invalid qr code")
-	}
-	ctx = resolvedCtx
-
-	err = s.UOW.WithinTransaction(ctx, func(ctx context.Context, tx appuow.UnitOfWork) error {
+	err := s.UOW.WithinTransaction(ctx, func(ctx context.Context, tx appuow.UnitOfWork) error {
 		session, err := tx.QRCodeSessions().GetByCode(ctx, code)
 		if err != nil {
-			return apperrors.NewInvalidArgument("invalid qr code")
-		}
-		if session.OrganizationID != resolvedOrganizationID {
 			return apperrors.NewInvalidArgument("invalid qr code")
 		}
 
@@ -253,11 +207,6 @@ func (s *Service) ScanQRCode(ctx context.Context, command ScanQRCodeCommand) (*S
 		return nil
 	})
 	if err != nil {
-		var rejection *uncommittedActionsRejection
-		if errors.As(err, &rejection) {
-			s.recordActionsOutcome(ctx, rejection.event, rejection.orgID, rejection.actorID, rejection.input, rejection.result, rejection.dispatchErr)
-			return nil, "", rejection.denyErr
-		}
 		return nil, "", err
 	}
 
@@ -271,9 +220,9 @@ func (s *Service) ScanQRCode(ctx context.Context, command ScanQRCodeCommand) (*S
 
 // resolveQrScanner decides whose identity the scan binds.
 //
-// 已认证调用方：身份取自会话，并在绑定前复核 common admission、付费权益与风险；
-// 请求体里的身份字段被完全忽略。匿名调用方：按组织与应用开关自动注册新账号，
-// 风险门通过后才建号；若同名账号已存在则拒绝——这正是 OPEN-API-15 关闭的位置。
+// 已认证调用方：身份取自会话（GetByUsername + 组织一致性 + 可登录性校验），
+// 请求体里的身份字段被完全忽略。匿名调用方：按组织开关自动注册新账号，
+// 若同名账号已存在则拒绝——这正是 OPEN-API-15 关闭的位置。
 func (s *Service) resolveQrScanner(ctx context.Context, tx appuow.UnitOfWork, qrSession *qrcodedomain.Session, command ScanQRCodeCommand, now time.Time) (scanner *userdomain.User, created bool, message string, err error) {
 	scannerUsername := strings.TrimSpace(command.ScannerUsername)
 	if scannerUsername != "" {
@@ -281,29 +230,17 @@ func (s *Service) resolveQrScanner(ctx context.Context, tx appuow.UnitOfWork, qr
 		if organizationID == "" {
 			return nil, false, "", apperrors.NewUnauthorized("authentication required")
 		}
-		if qrSession.OrganizationID == "" || organizationID != qrSession.OrganizationID {
-			return nil, false, "", apperrors.NewUnauthorized("account does not belong to the application organization")
-		}
 
 		user, err := tx.Users().GetByUsername(ctx, organizationID, scannerUsername)
 		if err != nil || user == nil {
 			return nil, false, "", apperrors.NewUnauthorized("scanning account not found")
 		}
-		if user.OrganizationID != qrSession.OrganizationID {
-			return nil, false, "", apperrors.NewUnauthorized("account does not belong to the application organization")
+		if !isUserAllowedToLogin(user.Status, user.IsForbidden) {
+			return nil, false, "", apperrors.NewForbidden("user cannot sign in")
 		}
-		organization, application, err := s.loadQrScanAdmissionContext(ctx, tx, qrSession)
-		if err != nil {
-			return nil, false, "", err
-		}
-		if err := checkLoginAdmission(ctx, tx, organization, application, user, now); err != nil {
-			return nil, false, "", err
-		}
-		if err := checkPaidUserSubscription(ctx, tx, user, now); err != nil {
-			return nil, false, "", err
-		}
-		if err := s.gateQrScanRisk(ctx, tx, organization.ID, &user.ID, command); err != nil {
-			return nil, false, "", err
+		// 二维码会话的组织即被登录应用的组织：不允许跨组织把会话换给别的组织的账号。
+		if qrSession.OrganizationID != "" && user.OrganizationID != qrSession.OrganizationID {
+			return nil, false, "", apperrors.NewForbidden("account does not belong to the application organization")
 		}
 		return user, false, "", nil
 	}
@@ -316,30 +253,20 @@ func (s *Service) resolveQrScanner(ctx context.Context, tx appuow.UnitOfWork, qr
 		return nil, false, "", apperrors.NewForbidden("qr session has no organization; anonymous registration is unavailable")
 	}
 
-	organization, application, err := s.loadQrScanAdmissionContext(ctx, tx, qrSession)
+	organization, err := tx.Organizations().GetByID(ctx, qrSession.OrganizationID)
 	if err != nil {
-		return nil, false, "", err
+		return nil, false, "", apperrors.NewInvalidArgument("organization not found")
 	}
 	if organization.DisableSignup {
 		return nil, false, "", apperrors.NewForbidden("organization does not allow sign-up")
 	}
 	if organization.DisableSignin {
-		return nil, false, "", apperrors.NewUnauthorized("organization has sign-in disabled")
-	}
-	if application.DisableSignin {
-		return nil, false, "", apperrors.NewUnauthorized("application has sign-in disabled")
-	}
-	if len(application.Tags) > 0 {
-		return nil, false, "", apperrors.NewUnauthorized("application is restricted to tagged users")
+		return nil, false, "", apperrors.NewForbidden("organization has sign-in disabled")
 	}
 
 	// 关键：匿名扫码只能创建新账号，不能绑定既有账号。
 	if existing, err := tx.Users().GetByUsername(ctx, organization.ID, username); err == nil && existing != nil {
 		return nil, false, "", apperrors.NewForbidden("account already exists; sign in before scanning")
-	}
-
-	if err := s.gateQrScanRisk(ctx, tx, organization.ID, nil, command); err != nil {
-		return nil, false, "", err
 	}
 
 	user, err := s.autoRegisterQrScanUser(ctx, tx, organization, qrSession, username, command.DisplayName, now)
@@ -355,37 +282,8 @@ func (s *Service) resolveQrScanner(ctx context.Context, tx appuow.UnitOfWork, qr
 	return user, true, scannerSessionID, nil
 }
 
-func (s Service) loadQrScanAdmissionContext(ctx context.Context, tx appuow.UnitOfWork, qrSession *qrcodedomain.Session) (*orgdomain.Organization, *applications.Application, error) {
-	organization, err := tx.Organizations().GetByID(ctx, qrSession.OrganizationID)
-	if err != nil {
-		return nil, nil, apperrors.NewInvalidArgument("organization not found")
-	}
-	application, err := tx.Applications().GetByID(ctx, qrSession.ApplicationID)
-	if err != nil {
-		return nil, nil, apperrors.NewInvalidArgument("application not found")
-	}
-	if application.OrganizationID != organization.ID {
-		return nil, nil, apperrors.NewUnauthorized("application does not belong to organization")
-	}
-	return organization, application, nil
-}
-
-func (s Service) gateQrScanRisk(ctx context.Context, tx appuow.UnitOfWork, organizationID string, userID *string, command ScanQRCodeCommand) error {
-	if evalErr := s.evaluateLoginRisk(ctx, tx, "qrcode", organizationID, userID,
-		strings.TrimSpace(command.IPAddress), strings.TrimSpace(command.UserAgent), "",
-		map[string]any{fieldCode: strings.TrimSpace(command.Code)}); evalErr != nil {
-		switch evalErr.(type) {
-		case *RiskDeniedError, *RiskChallengeError:
-			return apperrors.NewUnauthorized("access denied by risk assessment")
-		default:
-			return evalErr
-		}
-	}
-	return nil
-}
-
 // autoRegisterQrScanUser creates the account an anonymous scan registers.
-// 门控（组织/应用开关与标签限制、风险）由调用方先行校验，字段口径对齐 Signup 与
+// 门控（DisableSignup/DisableSignin）由调用方先行校验，字段口径对齐 Signup 与
 // autoRegisterSocialUser：无密码凭据，register_type/register_source 记录来源。
 func (s *Service) autoRegisterQrScanUser(ctx context.Context, tx appuow.UnitOfWork, organization *orgdomain.Organization, qrSession *qrcodedomain.Session, username, displayName string, now time.Time) (*userdomain.User, error) {
 	userID, err := s.UUIDGenerator.NewString()
@@ -445,9 +343,24 @@ func (s *Service) autoRegisterQrScanUser(ctx context.Context, tx appuow.UnitOfWo
 // 就是「设备记忆」：sessionTTL 为 30 天，同一设备下次扫码时 scan 走已认证路径、
 // 身份取自会话，直接复用同一账号，不会重复建号（回归见 qrcode_test.go 的复用用例）。
 func (s *Service) issueQrScannerSession(ctx context.Context, tx appuow.UnitOfWork, organization *orgdomain.Organization, qrSession *qrcodedomain.Session, user *userdomain.User, command ScanQRCodeCommand, now time.Time) (string, error) {
+	// ── Risk engine evaluation (qrcode channel) ───────────────────────
+	// Anonymous registration + first session — gate before we commit the
+	// session row. No step-up path, so challenge is deny.
+	uid := user.ID
+	if evalErr := s.evaluateLoginRisk(ctx, tx, "qrcode", organization.ID, &uid,
+		strings.TrimSpace(command.IPAddress), strings.TrimSpace(command.UserAgent), "",
+		map[string]any{fieldCode: strings.TrimSpace(command.Code)}); evalErr != nil {
+		switch evalErr.(type) {
+		case *RiskDeniedError, *RiskChallengeError:
+			return "", apperrors.NewUnauthorized("access denied by risk assessment")
+		default:
+			return "", evalErr
+		}
+	}
+
 	// ADR-029 pre_login (qrcode channel): fail-closed policy gate before
 	// the scanner session is committed.
-	if err := s.enforceActionsPreLoginUncommitted(ctx, "qrcode", organization.ID, user.ID, user.Username,
+	if err := s.enforceActionsPreLogin(ctx, "qrcode", organization.ID, user.ID, user.Username,
 		qrSession.ApplicationID, command.IPAddress, command.UserAgent); err != nil {
 		return "", err
 	}
@@ -512,39 +425,39 @@ func (s *Service) ConfirmQRCode(ctx context.Context, command ConfirmQRCodeComman
 		return apperrors.NewInvalidArgument("code is required")
 	}
 
-	return s.UOW.WithinTransaction(ctx, func(ctx context.Context, tx appuow.UnitOfWork) error {
-		session, err := tx.QRCodeSessions().GetByCode(ctx, code)
-		if err != nil {
-			return apperrors.NewInvalidArgument("invalid qr code")
-		}
+	session, err := s.UOW.QRCodeSessions().GetByCode(ctx, code)
+	if err != nil {
+		return apperrors.NewInvalidArgument("invalid qr code")
+	}
 
-		now := s.Clock.Now()
-		if now.After(session.ExpiresAt) {
-			return tx.QRCodeSessions().DeleteByCodeID(ctx, session.CodeID)
-		}
+	now := s.Clock.Now()
+	if now.After(session.ExpiresAt) {
+		_ = s.UOW.QRCodeSessions().DeleteByCodeID(ctx, session.CodeID)
+		return apperrors.NewInvalidArgument("qr code has expired")
+	}
 
-		if session.Status != "scanned" {
-			return apperrors.NewConflict("qr code has not been scanned yet")
-		}
+	if session.Status != "scanned" {
+		return apperrors.NewConflict("qr code has not been scanned yet")
+	}
 
-		// 只有扫码绑定的人能确认：否则任何拿到二维码载荷的人都能把别人的会话推进到
-		// confirmed，进而让 PC 端换到那个人的令牌。
-		if strings.TrimSpace(command.ScannerUsername) != session.Username ||
-			(strings.TrimSpace(command.ScannerOrganizationID) != "" &&
-				session.OrganizationID != "" &&
-				strings.TrimSpace(command.ScannerOrganizationID) != session.OrganizationID) {
-			return apperrors.NewForbidden("only the scanning account can confirm")
-		}
+	// 只有扫码绑定的人能确认：否则任何拿到二维码载荷的人都能把别人的会话推进到
+	// confirmed，进而让 PC 端换到那个人的令牌。
+	if strings.TrimSpace(command.ScannerUsername) != session.Username ||
+		(strings.TrimSpace(command.ScannerOrganizationID) != "" &&
+			session.OrganizationID != "" &&
+			strings.TrimSpace(command.ScannerOrganizationID) != session.OrganizationID) {
+		return apperrors.NewForbidden("only the scanning account can confirm")
+	}
 
-		if command.Approved {
-			session.Status = "confirmed"
-			session.UpdatedAt = now
-			return tx.QRCodeSessions().UpdateStatus(ctx, session)
-		}
+	if command.Approved {
+		session.Status = "confirmed"
+		session.UpdatedAt = now
+		return s.UOW.QRCodeSessions().UpdateStatus(ctx, session)
+	}
 
-		// Rejected - remove the entry.
-		return tx.QRCodeSessions().DeleteByCodeID(ctx, session.CodeID)
-	})
+	// Rejected - remove the entry.
+	_ = s.UOW.QRCodeSessions().DeleteByCodeID(ctx, session.CodeID)
+	return nil
 }
 
 // PollQRCodeStatus returns the current status of a QR code login session.
@@ -553,28 +466,8 @@ func (s *Service) PollQRCodeStatus(ctx context.Context, codeID string) (*PollQRC
 		return nil, apperrors.NewInvalidArgument("codeId is required")
 	}
 
-	resolvedCtx, resolvedOrganizationID, err := s.qrCodeTenantContext(ctx, "", codeID)
+	session, err := s.UOW.QRCodeSessions().GetByCodeID(ctx, codeID)
 	if err != nil {
-		slog.DebugContext(ctx, "qr code tenant lookup failed; reporting expired", "error", err)
-		return &PollQRCodeResult{Status: "expired", CodeID: codeID}, nil
-	}
-	ctx = resolvedCtx
-
-	var session *qrcodedomain.Session
-	if err := s.UOW.WithinTransaction(ctx, func(ctx context.Context, tx appuow.UnitOfWork) error {
-		var lookupErr error
-		session, lookupErr = tx.QRCodeSessions().GetByCodeID(ctx, codeID)
-		if lookupErr != nil {
-			return lookupErr
-		}
-		if session.OrganizationID != resolvedOrganizationID {
-			return apperrors.NewNotFound("qr code session not found")
-		}
-		if s.Clock.Now().After(session.ExpiresAt) {
-			_ = tx.QRCodeSessions().DeleteByCodeID(ctx, codeID)
-		}
-		return nil
-	}); err != nil {
 		// Unknown or already-consumed code is reported as expired; log the miss
 		// so genuine storage failures remain diagnosable.
 		slog.DebugContext(ctx, "qr code session lookup failed; reporting expired", "error", err)
@@ -583,6 +476,7 @@ func (s *Service) PollQRCodeStatus(ctx context.Context, codeID string) (*PollQRC
 
 	now := s.Clock.Now()
 	if now.After(session.ExpiresAt) {
+		_ = s.UOW.QRCodeSessions().DeleteByCodeID(ctx, codeID)
 		return &PollQRCodeResult{Status: "expired", CodeID: codeID}, nil
 	}
 
@@ -623,57 +517,57 @@ type ExchangeQRCodeCommand struct {
 // redirectUri/state/nonce/scope）透传给 handleLoggedIn，因此授权页上的扫码登录也能拿到
 // 授权码/回调地址，而不是只落一个会话（OPEN-API-17）。返回的 sessionID 由传输层写成 cookie。
 func (s *Service) ExchangeQRCode(ctx context.Context, command ExchangeQRCodeCommand) (*LoginResult, string, error) {
-	if strings.TrimSpace(command.CodeID) == "" {
+	codeID := strings.TrimSpace(command.CodeID)
+	if codeID == "" {
 		return nil, "", apperrors.NewInvalidArgument("codeId is required")
 	}
 
-	resolvedCtx, resolvedOrganizationID, err := s.qrCodeTenantContext(ctx, "", strings.TrimSpace(command.CodeID))
+	// The anonymous initiator has no trusted tenant context. Use the opaque
+	// code handle only to discover the tenant; no authorization decision is made
+	// from this snapshot. All state and binding checks happen again below on the
+	// transaction handle, under the discovered tenant's RLS scope.
+	discovery, err := s.UOW.QRCodeSessions().GetByCodeID(ctx, codeID)
 	if err != nil {
 		return nil, "", apperrors.NewInvalidArgument("invalid qr code")
 	}
-	ctx = resolvedCtx
+	if discovery.OrganizationID == "" {
+		return nil, "", apperrors.NewUnauthorized("qr code has no associated organization")
+	}
+	ctx = tenantctx.WithTenantScope(ctx, discovery.OrganizationID, "", tenantctx.TenantFilterOptional)
 
 	var result *LoginResult
 	var issuedSessionID string
 	err = s.UOW.WithinTransaction(ctx, func(ctx context.Context, tx appuow.UnitOfWork) error {
-		now := s.Clock.Now()
-		session, err := tx.QRCodeSessions().GetByCodeID(ctx, command.CodeID)
+		session, err := tx.QRCodeSessions().GetByCodeID(ctx, codeID)
 		if err != nil {
 			return apperrors.NewInvalidArgument("invalid qr code")
 		}
-		if session.OrganizationID != resolvedOrganizationID {
-			return apperrors.NewInvalidArgument("invalid qr code")
-		}
+
+		now := s.Clock.Now()
 		if now.After(session.ExpiresAt) {
-			_ = tx.QRCodeSessions().DeleteByCodeID(ctx, command.CodeID)
 			return apperrors.NewInvalidArgument("qr code has expired")
 		}
 		if session.Status != "confirmed" {
 			return apperrors.NewUnauthorized("qr code not confirmed")
 		}
-		if session.UserID == "" {
-			return apperrors.NewUnauthorized("qr code has no associated user")
-		}
-		// 在同一 caller 事务内抢占一次性状态；后续准入、风控或签发失败会整体回滚，
-		// 并发 exchange 则通过 revision 条件更新保证只有一个提交成功。
-		session.Status = "exchanged"
-		session.UpdatedAt = now
-		if err := tx.QRCodeSessions().UpdateStatus(ctx, session); err != nil {
-			return err
+		if session.UserID == "" || session.OrganizationID == "" {
+			return apperrors.NewUnauthorized("qr code has no associated user or organization")
 		}
 
 		user, err := tx.Users().GetByID(ctx, session.UserID)
 		if err != nil {
 			return err
 		}
-
-		organizationID := session.OrganizationID
-		if organizationID == "" {
-			organizationID = user.OrganizationID
+		if user == nil || user.OrganizationID != session.OrganizationID {
+			return apperrors.NewUnauthorized("qr code user does not belong to the session organization")
 		}
-		organization, err := tx.Organizations().GetByID(ctx, organizationID)
+
+		organization, err := tx.Organizations().GetByID(ctx, session.OrganizationID)
 		if err != nil {
 			return err
+		}
+		if organization == nil || organization.ID != session.OrganizationID {
+			return apperrors.NewUnauthorized("qr code organization binding is invalid")
 		}
 
 		var application *applications.Application
@@ -682,8 +576,8 @@ func (s *Service) ExchangeQRCode(ctx context.Context, command ExchangeQRCodeComm
 			if err != nil {
 				return err
 			}
-			if application == nil || application.OrganizationID != organization.ID {
-				return apperrors.NewUnauthorized("qr code application does not belong to the user organization")
+			if application == nil || application.OrganizationID != session.OrganizationID {
+				return apperrors.NewUnauthorized("qr code application does not belong to the session organization")
 			}
 		}
 		if err := checkLoginAdmission(ctx, tx, organization, application, user, now); err != nil {
@@ -693,16 +587,15 @@ func (s *Service) ExchangeQRCode(ctx context.Context, command ExchangeQRCodeComm
 			return err
 		}
 
-		uid := user.ID
-		if evalErr := s.evaluateLoginRisk(ctx, tx, "qrcode", organization.ID, &uid,
-			command.IPAddress, command.UserAgent, "",
-			map[string]any{"code_id": command.CodeID}); evalErr != nil {
-			switch evalErr.(type) {
-			case *RiskDeniedError, *RiskChallengeError:
-				return apperrors.NewUnauthorized("access denied by risk assessment")
-			default:
-				return evalErr
-			}
+		// The conditional DELETE is the single-consumption gate. A concurrent
+		// exchange, state/revision change, or expiry crossing makes it delete zero
+		// rows; neither that nor a storage failure may authorize a new session.
+		consumed, err := tx.QRCodeSessions().DeleteConfirmed(ctx, codeID, session.Revision, now)
+		if err != nil {
+			return err
+		}
+		if consumed != 1 {
+			return apperrors.NewConflict("qr code session was modified by another request")
 		}
 
 		if err := s.enforceActionsPreLogin(
@@ -817,10 +710,10 @@ func (s *Service) ExchangeQRCode(ctx context.Context, command ExchangeQRCodeComm
 
 		result = &LoginResult{SessionID: sessionID, Response: *loginResponse}
 		issuedSessionID = sessionID
-		return tx.QRCodeSessions().DeleteByCodeID(ctx, command.CodeID)
+		return nil
 	})
 	if err != nil {
-		return nil, "", s.settleActionsRejection(ctx, err)
+		return nil, "", err
 	}
 
 	return result, issuedSessionID, nil

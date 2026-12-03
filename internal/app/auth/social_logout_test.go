@@ -39,6 +39,8 @@ func TestSocialSessionDeviceInfoSealsAccessToken(t *testing.T) {
 }
 
 func TestSocialSessionDeviceInfoOmitsTokenWithoutCipher(t *testing.T) {
+	t.Setenv("ENCRYPTION_KEY_CURRENT", "")
+	t.Setenv("ENCRYPTION_KEY", "")
 	service := Service{}
 	provider := &providerdomain.Provider{ID: "provider-1", ProviderType: providerdomain.ProviderCustom}
 

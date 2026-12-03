@@ -5,8 +5,11 @@ import (
 	"testing"
 	"time"
 
+	appuow "github.com/guliangiam/guliangiam/internal/app/uow"
 	mfachallengedomain "github.com/guliangiam/guliangiam/internal/domain/mfachallenges"
+	domainrecords "github.com/guliangiam/guliangiam/internal/domain/records"
 	userdomain "github.com/guliangiam/guliangiam/internal/domain/users"
+	platformauditdenial "github.com/guliangiam/guliangiam/internal/platform/auditdenial"
 	apperrors "github.com/guliangiam/guliangiam/internal/platform/errors"
 	"github.com/pquerna/otp/totp"
 )
@@ -144,8 +147,87 @@ func TestVerifyLoginMfaTOTPLocksOutAfterMaxAttemptsAcrossReloads(t *testing.T) {
 	if err := svc.persistMfaChallengeFailure(context.Background(), *result.Failure); err != nil {
 		t.Fatalf("persistMfaChallengeFailure() error = %v", err)
 	}
-	if _, ok := repo.items[challenge.ID]; ok {
-		t.Fatalf("expected exhausted challenge to be deleted after persistence")
+	if _, ok := repo.items[challenge.ID]; !ok {
+		t.Fatalf("expected exhausted challenge to remain until successful consumption or expiry")
+	}
+}
+
+func TestPersistMfaChallengeFailurePreservesExhaustedReservation(t *testing.T) {
+	now := time.Date(2026, 3, 25, 12, 0, 0, 0, time.UTC)
+	challenge := &mfachallengedomain.Challenge{
+		ID:             "challenge-reserved-last-attempt",
+		OrganizationID: "org-1",
+		UserID:         "user-1",
+		State:          mfachallengedomain.StatePending,
+		FailedAttempts: maxMfaAttempts,
+		ExpiresAt:      now.Add(5 * time.Minute),
+		CreatedAt:      now.Add(-time.Minute),
+		UpdatedAt:      now,
+		Revision:       2,
+	}
+	repo := &loginMfaTestChallengeRepository{items: map[string]*mfachallengedomain.Challenge{challenge.ID: challenge}}
+	svc := &Service{Clock: fakeClock{fixedTime: now}, UOW: &loginMfaTestUnitOfWork{challengeRepo: repo}}
+
+	if err := svc.persistMfaChallengeFailure(context.Background(), mfaChallengeFailure{
+		ChallengeID: challenge.ID,
+		Now:         now,
+		Exhausted:   true,
+	}); err != nil {
+		t.Fatalf("persistMfaChallengeFailure() error = %v", err)
+	}
+	persisted, ok := repo.items[challenge.ID]
+	if !ok {
+		t.Fatal("an exhausted observer must not delete a challenge with an in-flight reserved attempt")
+	}
+	if persisted.FailedAttempts != maxMfaAttempts || persisted.Revision != 2 {
+		t.Fatalf("exhausted observer changed the reserved attempt: %+v", persisted)
+	}
+}
+
+type conflictOnceChallengeRepository struct {
+	*loginMfaTestChallengeRepository
+	updates int
+	current *mfachallengedomain.Challenge
+}
+
+func (r *conflictOnceChallengeRepository) GetByID(ctx context.Context, id string) (*mfachallengedomain.Challenge, error) {
+	challenge, err := r.loginMfaTestChallengeRepository.GetByID(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	current := *challenge
+	r.current = &current
+	return &current, nil
+}
+
+func (r *conflictOnceChallengeRepository) Update(_ context.Context, challenge *mfachallengedomain.Challenge) error {
+	r.updates++
+	if r.updates == 1 {
+		return apperrors.NewConflict("login challenge revision conflict")
+	}
+	return r.loginMfaTestChallengeRepository.Update(context.Background(), r.current)
+}
+
+func TestPersistMfaChallengeFailureRetriesRevisionConflict(t *testing.T) {
+	now := time.Date(2026, 3, 25, 12, 0, 0, 0, time.UTC)
+	challenge := &mfachallengedomain.Challenge{
+		ID: "challenge-conflict", OrganizationID: "org-1", UserID: "user-1",
+		State: mfachallengedomain.StatePending, ExpiresAt: now.Add(5 * time.Minute),
+		CreatedAt: now, UpdatedAt: now, Revision: 1,
+	}
+	repo := &conflictOnceChallengeRepository{loginMfaTestChallengeRepository: &loginMfaTestChallengeRepository{
+		items: map[string]*mfachallengedomain.Challenge{challenge.ID: challenge},
+	}}
+	svc := &Service{Clock: fakeClock{fixedTime: now}, UOW: &loginMfaTestUnitOfWork{challengeRepo: repo}}
+
+	if err := svc.persistMfaChallengeFailure(context.Background(), mfaChallengeFailure{
+		ChallengeID: challenge.ID, MethodType: mfaTypeEmail, Now: now,
+	}); err != nil {
+		t.Fatalf("persistMfaChallengeFailure() error = %v", err)
+	}
+	persisted := repo.items[challenge.ID]
+	if repo.updates != 2 || persisted.FailedAttempts != 1 || persisted.Revision != 2 {
+		t.Fatalf("updates=%d persisted=%+v, want one retried failure", repo.updates, persisted)
 	}
 }
 
@@ -220,5 +302,69 @@ func TestChallengeRecordFailureMirrorsMetadata(t *testing.T) {
 	}
 	if got, ok := challenge.Metadata[mfachallengedomain.MetadataKeyFailedAttempts]; !ok || got != 1 {
 		t.Fatalf("metadata failed attempts = %v (present=%v), want 1", got, ok)
+	}
+}
+
+type failingResyncRecords struct {
+	domainrecords.Repository
+}
+
+func (failingResyncRecords) Create(context.Context, *domainrecords.Record) error {
+	return apperrors.NewInternal("audit store unavailable")
+}
+
+type resyncDenialRecorder struct {
+	events []platformauditdenial.Event
+}
+
+func (r *resyncDenialRecorder) Record(_ context.Context, event platformauditdenial.Event) {
+	r.events = append(r.events, event)
+}
+
+type resyncFailureUOW struct {
+	*loginMfaTestUnitOfWork
+}
+
+func (u *resyncFailureUOW) Records() domainrecords.Repository {
+	return failingResyncRecords{}
+}
+
+// The promoted helper hands its embedded UOW to the callback, which would
+// bypass the failing records repository above.
+func (u *resyncFailureUOW) WithinTransaction(ctx context.Context, fn func(context.Context, appuow.UnitOfWork) error) error {
+	return fn(ctx, u)
+}
+
+func TestPersistMfaChallengeFailureCompensatesResyncAuditFailure(t *testing.T) {
+	now := time.Date(2026, 3, 25, 12, 0, 0, 0, time.UTC)
+	challenge := &mfachallengedomain.Challenge{
+		ID: "challenge-resync-audit", OrganizationID: "org-1", UserID: "user-1",
+		State: mfachallengedomain.StatePending, MethodType: mfaTypeTotp,
+		FailedAttempts: totpResyncAfterFailures - 1,
+		ExpiresAt:      now.Add(5 * time.Minute), CreatedAt: now.Add(-time.Minute),
+		UpdatedAt: now, Revision: 1,
+	}
+	repo := &loginMfaTestChallengeRepository{items: map[string]*mfachallengedomain.Challenge{challenge.ID: challenge}}
+	recorder := &resyncDenialRecorder{}
+	ctx := platformauditdenial.WithRecorder(context.Background(), recorder)
+	svc := &Service{Clock: fakeClock{fixedTime: now}, UOW: &resyncFailureUOW{
+		loginMfaTestUnitOfWork: &loginMfaTestUnitOfWork{challengeRepo: repo},
+	}}
+
+	if err := svc.persistMfaChallengeFailure(ctx, mfaChallengeFailure{
+		ChallengeID: challenge.ID, MethodType: mfaTypeTotp, Now: now,
+	}); err != nil {
+		t.Fatalf("persistMfaChallengeFailure() error = %v", err)
+	}
+	if got := repo.items[challenge.ID].FailedAttempts; got != totpResyncAfterFailures {
+		t.Fatalf("FailedAttempts = %d, want %d", got, totpResyncAfterFailures)
+	}
+	if len(recorder.events) != 1 {
+		t.Fatalf("compensated denial events = %d, want 1", len(recorder.events))
+	}
+	event := recorder.events[0]
+	if event.OrganizationID != challenge.OrganizationID || event.ActorID != challenge.UserID ||
+		event.Action != "mfa.totp.resync_required" || event.ResourceID != challenge.ID {
+		t.Fatalf("unexpected compensation event: %+v", event)
 	}
 }

@@ -223,6 +223,7 @@ func wireAuthSecurity(
 	notificationFactory, notificationWorker := registerNotificationProviders(
 		senderFactory, emailProvider, smsProvider, unitOfWork,
 	)
+	wirePushMfaNotifier(authService, notificationFactory)
 	notificationWorker.Start(ctx)
 
 	return authSecurityDeps{
@@ -239,6 +240,10 @@ func wireAuthSecurity(
 		RemoteJWKS:         federationJWKSCache,
 		ProviderCache:      providerCache,
 	}, nil
+}
+
+func wirePushMfaNotifier(authService *appauth.Service, factory *notification.Factory) {
+	authService.PushNotifier = appauth.NewDefaultPushNotifier(factory)
 }
 
 func configureFederation(authService *appauth.Service) *platformjwks.RemoteJWKSCache {

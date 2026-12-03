@@ -9,6 +9,9 @@ import (
 	"github.com/stretchr/testify/require"
 
 	mfachallengedomain "github.com/guliangiam/guliangiam/internal/domain/mfachallenges"
+	sessiondomain "github.com/guliangiam/guliangiam/internal/domain/sessions"
+	tokendomain "github.com/guliangiam/guliangiam/internal/domain/tokens"
+	platformcrypto "github.com/guliangiam/guliangiam/internal/platform/crypto"
 	apperrors "github.com/guliangiam/guliangiam/internal/platform/errors"
 )
 
@@ -21,6 +24,12 @@ func newLoginChallengeTestService(t *testing.T, challenges ...*mfachallengedomai
 	t.Helper()
 
 	uow := newTestUow(newTestOrg(), newTestUser(), newTestApp())
+	uow.sessRepo.sessions = map[string]*sessiondomain.Session{
+		testSessID: {
+			ID: testSessID, UserID: testUserID, OrganizationID: testOrgID, ApplicationID: testAppID,
+			SessionState: sessiondomain.StateActive, ExpiresAt: time.Date(2026, 5, 15, 11, 0, 0, 0, time.UTC),
+		},
+	}
 	repo := uow.challengeRepo
 	repo.items = make(map[string]*mfachallengedomain.Challenge, len(challenges))
 	for _, challenge := range challenges {
@@ -55,6 +64,29 @@ func assertLoginChallengeRejected(t *testing.T, err error) {
 	assert.Empty(t, typed.Meta, "rejection must not carry challenge details")
 }
 
+func TestPushChallengeBindingRejectsRevokedSessionAndExactExpiry(t *testing.T) {
+	now := time.Date(2026, 5, 15, 10, 0, 0, 0, time.UTC)
+	challenge := pendingLoginChallenge("challenge-binding", testOrgID, testUserID)
+	svc, _ := newLoginChallengeTestService(t, challenge)
+	uow := svc.UOW.(*loginTestUnitOfWork)
+	uow.sessRepo.sessions[testSessID].RevokedAt = &now
+	_, err := pushChallengeApplicationID(context.Background(), uow, testSessID, "", testUserID, testOrgID, now)
+	assertLoginChallengeRejected(t, err)
+	uow.sessRepo.sessions[testSessID].RevokedAt = nil
+	uow.sessRepo.sessions[testSessID].ExpiresAt = now
+	_, err = pushChallengeApplicationID(context.Background(), uow, testSessID, "", testUserID, testOrgID, now)
+	assertLoginChallengeRejected(t, err)
+
+	raw := "gl_pat_exact-expiry"
+	uow.tokenRepo = &testTokenRepository{tokensByHash: map[string]*tokendomain.Token{
+		platformcrypto.HashTokenValue(raw): {
+			UserID: testUserID, OrganizationID: testOrgID, ApplicationID: testAppID, ExpiresAt: now,
+		},
+	}}
+	_, err = pushChallengeApplicationID(context.Background(), uow, "", raw, testUserID, testOrgID, now)
+	assertLoginChallengeRejected(t, err)
+}
+
 func TestApproveLoginChallenge_OwnerSucceeds(t *testing.T) {
 	challenge := pendingLoginChallenge("challenge-own", testOrgID, testUserID)
 	svc, repo := newLoginChallengeTestService(t, challenge)
@@ -84,6 +116,42 @@ func TestRejectLoginChallenge_OwnerSucceeds(t *testing.T) {
 	require.NotNil(t, response)
 	assert.Equal(t, mfachallengedomain.StateRejected, response.State)
 	assert.Equal(t, mfachallengedomain.StateRejected, repo.items[challenge.ID].State)
+}
+
+func TestPushLoginChallengeRequiresPushPendingStateAndMethod(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		state  string
+		method string
+		action string
+	}{
+		{name: "approve pending push", state: mfachallengedomain.StatePending, method: mfaTypePush, action: "approve"},
+		{name: "approve non push", state: mfachallengedomain.StatePushPending, method: mfaTypeTotp, action: "approve"},
+		{name: "reject approved push", state: mfachallengedomain.StateApproved, method: mfaTypePush, action: "reject"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			challenge := pendingLoginChallenge("challenge-invalid-transition", testOrgID, testUserID)
+			challenge.State = tc.state
+			challenge.MethodType = tc.method
+			svc, repo := newLoginChallengeTestService(t, challenge)
+			command := LoginChallengeCommand{
+				ChallengeID: challenge.ID, SessionUserID: testUserID, SessionOrganizationID: testOrgID, SessionID: testSessID,
+			}
+
+			var err error
+			if tc.action == "approve" {
+				_, err = svc.ApproveLoginChallenge(context.Background(), command)
+			} else {
+				_, err = svc.RejectLoginChallenge(context.Background(), command)
+			}
+			if err == nil {
+				t.Fatal("invalid push challenge transition was accepted")
+			}
+			if repo.items[challenge.ID].State != tc.state || repo.items[challenge.ID].Revision != 1 {
+				t.Fatalf("rejected transition mutated challenge: %+v", repo.items[challenge.ID])
+			}
+		})
+	}
 }
 
 func TestApproveLoginChallenge_OtherTenantUserRejected(t *testing.T) {
@@ -148,6 +216,26 @@ func TestApproveLoginChallenge_MissingAndForeignChallengesAreIndistinguishable(t
 	assert.Equal(t, missingTyped.Code, foreignTyped.Code)
 	assert.Equal(t, missingTyped.Message, foreignTyped.Message)
 	assert.Equal(t, missingTyped.HTTPStatus(), foreignTyped.HTTPStatus())
+}
+
+func TestGetLoginChallenge_RejectsExpiredChallenge(t *testing.T) {
+	for _, methodType := range []string{loginMethodMFA, mfaTypePush} {
+		t.Run(methodType, func(t *testing.T) {
+			challenge := pendingLoginChallenge("challenge-expired", testOrgID, testUserID)
+			challenge.MethodType = methodType
+			challenge.State = mfachallengedomain.StatePushPending
+			challenge.ExpiresAt = time.Date(2026, 5, 15, 9, 59, 0, 0, time.UTC)
+			svc, repo := newLoginChallengeTestService(t, challenge)
+
+			_, err := svc.GetLoginChallenge(context.Background(), LoginChallengeCommand{
+				ChallengeID: challenge.ID, SessionUserID: testUserID,
+				SessionOrganizationID: testOrgID, SessionID: testSessID,
+			})
+
+			assertLoginChallengeRejected(t, err)
+			assert.Contains(t, repo.items, challenge.ID, "reads must not consume an expired challenge")
+		})
+	}
 }
 
 func TestGetLoginChallenge_RequiresOwnerSession(t *testing.T) {

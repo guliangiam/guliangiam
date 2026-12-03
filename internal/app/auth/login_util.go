@@ -111,9 +111,22 @@ type mfaChallengeFailure struct {
 	ChallengeID string
 	MethodType  string
 	Now         time.Time
-	// Exhausted marks a request that found the challenge already at the
-	// attempt limit; the challenge row is removed instead of incremented.
+	// Exhausted marks an observer rejected before reserving another attempt.
+	// The exhausted challenge remains until consumption or expiry so an
+	// in-flight RADIUS reservation can still finish its final attempt.
 	Exhausted bool
+	// AlreadyReserved marks a RADIUS attempt counted atomically before UDP.
+	AlreadyReserved bool
+}
+
+func consumeMfaChallenge(ctx context.Context, tx appuow.UnitOfWork, challenge *mfachallengedomain.Challenge) error {
+	if err := tx.MfaChallenges().Consume(ctx, challenge); err != nil {
+		if apperrors.FromError(err).Code == apperrors.CodeConflict {
+			return invalidChallengeError()
+		}
+		return err
+	}
+	return nil
 }
 
 // recordMfaFailure mutates the in-memory challenge so the current request can
@@ -134,37 +147,45 @@ func mfaFailureOf(challenge *mfachallengedomain.Challenge, methodType string, no
 
 // persistMfaChallengeFailure applies a rejected MFA attempt after the login
 // transaction has rolled back. Reloading the challenge keeps the optimistic
-// revision honest; the row is deleted when the attempt limit is reached or the
-// challenge has expired meanwhile. Failures only warn at the call site and never
-// change the response returned to the caller.
+// revision honest. Exhausted challenges remain locked out until successful
+// consumption or expiry; only expired rows are deleted here. Failures only warn
+// at the call site and never change the response returned to the caller.
 func (s *Service) persistMfaChallengeFailure(ctx context.Context, failure mfaChallengeFailure) error {
-	return s.UOW.WithinTransaction(tenantctx.System(ctx), func(ctx context.Context, tx appuow.UnitOfWork) error {
-		challenge, err := tx.MfaChallenges().GetByID(ctx, failure.ChallengeID)
-		if err != nil {
-			if apperrors.FromError(err).Code == apperrors.CodeNotFound {
+	for attempt := 0; ; attempt++ {
+		err := s.UOW.WithinTransaction(tenantctx.System(ctx), func(ctx context.Context, tx appuow.UnitOfWork) error {
+			challenge, err := tx.MfaChallenges().GetByID(ctx, failure.ChallengeID)
+			if err != nil {
+				if apperrors.FromError(err).Code == apperrors.CodeNotFound {
+					return nil
+				}
+				return err
+			}
+			if challenge == nil {
 				return nil
 			}
-			return err
-		}
-		if challenge == nil {
-			return nil
-		}
-		if failure.Exhausted || !challenge.ExpiresAt.After(failure.Now) {
-			return tx.MfaChallenges().Delete(ctx, challenge.ID)
-		}
+			if !challenge.ExpiresAt.After(failure.Now) {
+				return tx.MfaChallenges().Delete(ctx, challenge.ID)
+			}
+			if failure.Exhausted || failure.AlreadyReserved || challenge.FailedAttempts >= maxMfaAttempts {
+				return nil
+			}
 
-		prior := challenge.FailedAttempts
-		challenge.RecordFailure(failure.Now)
-		challenge.Revision++
-		if err := tx.MfaChallenges().Update(ctx, challenge); err != nil {
+			prior := challenge.FailedAttempts
+			challenge.RecordFailure(failure.Now)
+			challenge.Revision++
+			if err := tx.MfaChallenges().Update(ctx, challenge); err != nil {
+				return err
+			}
+			if failure.MethodType == mfaTypeTotp &&
+				prior < totpResyncAfterFailures && challenge.FailedAttempts >= totpResyncAfterFailures {
+				emitTotpResyncAudit(ctx, tx, challenge)
+			}
+			return nil
+		})
+		if err == nil || attempt >= 2 || apperrors.FromError(err).Code != apperrors.CodeConflict {
 			return err
 		}
-		if failure.MethodType == mfaTypeTotp &&
-			prior < totpResyncAfterFailures && challenge.FailedAttempts >= totpResyncAfterFailures {
-			emitTotpResyncAudit(ctx, tx, challenge)
-		}
-		return nil
-	})
+	}
 }
 
 // deleteExpiredLoginChallenge drops a challenge that the rolled back login

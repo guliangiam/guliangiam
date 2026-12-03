@@ -2,66 +2,22 @@ package qrcodesessions
 
 import (
 	"context"
+	"time"
 
 	domain "github.com/guliangiam/guliangiam/internal/domain/qrcodesessions"
 	"github.com/guliangiam/guliangiam/internal/infra/postgres/shared"
 	apperrors "github.com/guliangiam/guliangiam/internal/platform/errors"
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 // Repository implements domain.Repository with PostgreSQL.
 type Repository struct {
-	db         shared.DBTX
-	publicPool *pgxpool.Pool
+	db shared.DBTX
 }
 
 // NewRepository creates a new QR code session repository.
-func NewRepository(db shared.DBTX, pools ...*pgxpool.Pool) Repository {
-	r := Repository{db: db}
-	if len(pools) > 0 {
-		r.publicPool = pools[0]
-	}
-	return r
-}
-
-// GetOrganizationIDByCodePublic resolves only the tenant owning a high-entropy
-// QR payload. The caller must pin that tenant and re-read the full session.
-func (r Repository) GetOrganizationIDByCodePublic(ctx context.Context, code string) (string, error) {
-	return r.getOrganizationIDPublic(ctx, `SELECT organization_id::text FROM "guliangiam".qr_code_sessions WHERE code = $1`, code)
-}
-
-// GetOrganizationIDByCodeIDPublic resolves only the tenant owning the opaque
-// polling/exchange handle. It never returns the QR payload or subject fields.
-func (r Repository) GetOrganizationIDByCodeIDPublic(ctx context.Context, codeID string) (string, error) {
-	return r.getOrganizationIDPublic(ctx, `SELECT organization_id::text FROM "guliangiam".qr_code_sessions WHERE code_id = $1`, codeID)
-}
-
-func (r Repository) getOrganizationIDPublic(ctx context.Context, query, handle string) (string, error) {
-	if r.publicPool == nil {
-		return "", apperrors.NewUnavailable("qr code tenant resolution is unavailable")
-	}
-	conn, err := r.publicPool.Acquire(ctx)
-	if err != nil {
-		return "", err
-	}
-	defer conn.Release()
-	tx, err := conn.Begin(ctx)
-	if err != nil {
-		return "", err
-	}
-	defer func() { _ = tx.Rollback(ctx) }()
-	if _, err := tx.Exec(ctx, `SELECT set_config('app.current_role', 'super_admin', true)`); err != nil {
-		return "", err
-	}
-	var organizationID string
-	if err := tx.QueryRow(ctx, query, handle).Scan(&organizationID); err != nil {
-		if err == pgx.ErrNoRows {
-			return "", apperrors.NewNotFound("qr code session not found")
-		}
-		return "", err
-	}
-	return organizationID, nil
+func NewRepository(db shared.DBTX) Repository {
+	return Repository{db: db}
 }
 
 func (r Repository) GetByCodeID(ctx context.Context, codeID string) (*domain.Session, error) {
@@ -129,6 +85,14 @@ func (r Repository) UpdateStatus(ctx context.Context, session *domain.Session) e
 func (r Repository) DeleteByCodeID(ctx context.Context, codeID string) error {
 	_, err := r.db.Exec(ctx, queryDeleteByCodeID, codeID)
 	return err
+}
+
+func (r Repository) DeleteConfirmed(ctx context.Context, codeID string, revision int64, now time.Time) (int64, error) {
+	tag, err := r.db.Exec(ctx, queryDeleteConfirmed, codeID, revision, now)
+	if err != nil {
+		return 0, err
+	}
+	return tag.RowsAffected(), nil
 }
 
 func (r Repository) DeleteExpired(ctx context.Context) (int64, error) {

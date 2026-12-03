@@ -163,7 +163,7 @@ func (s Service) CASLogin(ctx context.Context, command CASLoginCommand) (*CASLog
 		return nil, apperrors.WrapInternal(ticketCreateErr, "create CAS service ticket")
 	}
 	if err != nil {
-		return nil, s.settleActionsRejection(ctx, err)
+		return nil, err
 	}
 
 	return &CASLoginResult{

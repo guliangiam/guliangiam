@@ -375,10 +375,25 @@ func (s *Service) Signup(ctx context.Context, command SignupCommand) (*SignupRes
 		return nil, err
 	}
 
-	// Human-check gate: when the organization enables a captcha provider, a
-	// valid response is required before any account is created (anti-bot).
-	if err := s.EnforceCaptcha(ctx, organization.ID, command.CaptchaToken, command.CaptchaID, command.ClientIP); err != nil {
-		return nil, err
+	// The application controls whether signup renders CAPTCHA; the organization
+	// provider only supplies the verification capability. An omitted app id uses
+	// the same organization-default resolution as the signup page.
+	applicationReference := strings.TrimSpace(command.SignupAppID)
+	if applicationReference == "" {
+		applicationReference = organization.Slug
+	}
+	captchaVisible := true
+	if applications := s.UOW.Applications(); applications != nil {
+		application, appErr := resolveApplicationReference(ctx, applications, organization, applicationReference)
+		if appErr != nil {
+			return nil, appErr
+		}
+		captchaVisible = application.CaptchaSignupVisible()
+	}
+	if captchaVisible {
+		if err := s.EnforceCaptcha(ctx, organization.ID, command.CaptchaToken, command.CaptchaID, command.ClientIP); err != nil {
+			return nil, err
+		}
 	}
 
 	// Check if organization allows self-registration.

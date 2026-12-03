@@ -45,7 +45,7 @@ func validateLoginCommand(command LoginCommand) error {
 	if challengeID != "" && command.Passcode == "" && strings.TrimSpace(command.RecoveryCode) == "" && !isPushAttempt && !hasRememberMeToken {
 		return apperrors.NewInvalidArgument("challengeId requires passcode or recoveryCode")
 	}
-	if strings.TrimSpace(command.MfaType) != "" && command.Passcode == "" && !isPushAttempt && !hasRememberMeToken {
+	if strings.TrimSpace(command.MfaType) != "" && command.Passcode == "" && strings.TrimSpace(command.RecoveryCode) == "" && !isPushAttempt && !hasRememberMeToken {
 		return apperrors.NewInvalidArgument("mfaType requires passcode")
 	}
 	if command.EnableMfaRemember && command.Passcode == "" && strings.TrimSpace(command.RecoveryCode) == "" && !isPushAttempt && !hasRememberMeToken {

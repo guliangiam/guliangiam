@@ -80,6 +80,23 @@ func TestSessionContextFromHeaders_PopulatesVerifiedSubject(t *testing.T) {
 	assert.Equal(t, "valid-token", session.AccessToken)
 }
 
+func TestSessionContextFromHeaders_PopulatesVerifiedClientAndSubject(t *testing.T) {
+	verifier := tokenVerifierFunc(func(string) (map[string]interface{}, error) {
+		return map[string]interface{}{
+			"sub": "workload-external-subject", "client_id": "verified-client",
+			"username": "workload", "organization_id": "org-001",
+		}, nil
+	})
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/users", nil)
+	req.Header.Set("Authorization", "Bearer valid-token")
+	req.Header.Set("X-Client-Id", "forged-client")
+
+	session, ok := sessionContextFromHeaders(req, verifier)
+	assert.True(t, ok)
+	assert.Equal(t, "verified-client", session.ClientID)
+	assert.Equal(t, "workload-external-subject", session.Subject)
+}
+
 func TestSessionContextFromHeaders_DoesNotMapExternalSubjectToLocalUser(t *testing.T) {
 	verifier := tokenVerifierFunc(func(string) (map[string]interface{}, error) {
 		return map[string]interface{}{

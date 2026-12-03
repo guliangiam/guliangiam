@@ -177,7 +177,7 @@ func (s *Service) LoginWithProvider(ctx context.Context, command SocialLoginComm
 		// Written after the rollback, in its own transaction, so an audit outage
 		// cannot replace the client's 401 with a 5xx.
 		s.persistSAMLRejectionAudit(tenantctx.System(ctx), rejection)
-		return nil, s.settleActionsRejection(ctx, err)
+		return nil, err
 	}
 	if result.registeredUser != nil {
 		s.dispatchPostRegistration(ctx, result.registeredUser.OrganizationID, result.registeredUser.ID,
@@ -301,6 +301,9 @@ func (s *Service) loginWithProviderInTx(ctx context.Context, tx appuow.UnitOfWor
 	// 7. Check if user is allowed to login.
 	if !isUserAllowedToLogin(user.Status, user.IsForbidden) {
 		return nil, apperrors.NewForbidden("user cannot sign in")
+	}
+	if err := checkPaidUserSubscription(ctx, tx, user, now); err != nil {
+		return nil, err
 	}
 
 	// ADR-029 pre_login (social channel): fail-closed policy gate before

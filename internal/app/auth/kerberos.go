@@ -90,6 +90,9 @@ func (s *Service) KerberosLogin(ctx context.Context, command KerberosLoginComman
 		if !isUserAllowedToLogin(user.Status, user.IsForbidden) {
 			return apperrors.NewForbidden("user cannot sign in")
 		}
+		if err := checkPaidUserSubscription(ctx, tx, user, now); err != nil {
+			return err
+		}
 
 		_ = resetLoginFailuresWithTx(ctx, tx, user.ID)
 

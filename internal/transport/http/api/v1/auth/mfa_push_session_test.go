@@ -15,6 +15,7 @@ import (
 
 	appauth "github.com/guliangiam/guliangiam/internal/app/auth"
 	appuow "github.com/guliangiam/guliangiam/internal/app/uow"
+	notificationproviderdomain "github.com/guliangiam/guliangiam/internal/domain/notificationproviders"
 	domainproviders "github.com/guliangiam/guliangiam/internal/domain/providers"
 	domainsessions "github.com/guliangiam/guliangiam/internal/domain/sessions"
 	domaintokens "github.com/guliangiam/guliangiam/internal/domain/tokens"
@@ -24,10 +25,12 @@ import (
 )
 
 const (
-	pushMfaSessionUser = "session-user-a"
+	pushMfaSessionUser = "01a0ea76-0c00-7000-8000-000000000003"
 	pushMfaForeignUser = "body-user-b"
 	pushMfaOrgID       = "org-a"
 	pushMfaProviderID  = "provider-a"
+	pushMfaSessionID   = "session-a"
+	pushMfaBearerToken = "gl_pat_synthetic-push-bearer-token"
 )
 
 type pushMfaUserRepo struct {
@@ -42,6 +45,17 @@ func (r *pushMfaUserRepo) GetByID(_ context.Context, id string) (*domainusers.Us
 		return nil, apperrors.NewNotFound("user not found")
 	}
 	return r.user, nil
+}
+
+func (r *pushMfaUserRepo) GetByIDForOrganization(ctx context.Context, id, organizationID string) (*domainusers.User, error) {
+	user, err := r.GetByID(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	if user.OrganizationID != organizationID {
+		return nil, apperrors.NewNotFound("user not found")
+	}
+	return user, nil
 }
 
 func (r *pushMfaUserRepo) Update(_ context.Context, _ *domainusers.User) error { return nil }
@@ -60,6 +74,21 @@ func (r *pushMfaProviderRepo) GetByID(_ context.Context, id string) (*domainprov
 		return nil, apperrors.NewNotFound("provider not found")
 	}
 	return r.provider, nil
+}
+
+func (r *pushMfaProviderRepo) GetConfig(_ context.Context, providerID string) (*domainproviders.ProviderConfig, error) {
+	return &domainproviders.ProviderConfig{ProviderID: providerID, Config: map[string]any{}}, nil
+}
+
+func (r *pushMfaProviderRepo) GetByIDForOrganization(_ context.Context, id, organizationID string) (*domainproviders.Provider, error) {
+	provider, err := r.GetByID(context.Background(), id)
+	if err != nil {
+		return nil, err
+	}
+	if provider.OrganizationID != organizationID {
+		return nil, apperrors.NewNotFound("provider not found")
+	}
+	return provider, nil
 }
 
 type pushMfaSessionRepo struct {
@@ -95,10 +124,11 @@ func (pushMfaUUID) NewString() (string, error) { return "generated-push-mfa-id",
 // callback type; every repository used by the push MFA mutations is overridden.
 type pushMfaTestUOW struct {
 	audituow.AuditUOW
-	users     *pushMfaUserRepo
-	providers *pushMfaProviderRepo
-	sessions  *pushMfaSessionRepo
-	tokens    *pushMfaTokenRepo
+	users                 *pushMfaUserRepo
+	providers             *pushMfaProviderRepo
+	notificationProviders *pushMfaChallengeNativeProviderRepo
+	sessions              *pushMfaSessionRepo
+	tokens                *pushMfaTokenRepo
 }
 
 func (u *pushMfaTestUOW) WithinTransaction(ctx context.Context, fn func(context.Context, appuow.UnitOfWork) error) error {
@@ -108,6 +138,10 @@ func (u *pushMfaTestUOW) WithinTransaction(ctx context.Context, fn func(context.
 func (u *pushMfaTestUOW) Users() domainusers.Repository { return u.users }
 
 func (u *pushMfaTestUOW) Providers() domainproviders.Repository { return u.providers }
+
+func (u *pushMfaTestUOW) NotificationProviders() notificationproviderdomain.Repository {
+	return u.notificationProviders
+}
 
 func (u *pushMfaTestUOW) Sessions() domainsessions.Repository { return u.sessions }
 
@@ -129,7 +163,14 @@ func newPushMfaTestHandler(t *testing.T) (Handler, *pushMfaUserRepo, *pushMfaSes
 	uow := &pushMfaTestUOW{
 		users: users,
 		providers: &pushMfaProviderRepo{provider: &domainproviders.Provider{
-			ID: pushMfaProviderID, Category: domainproviders.ProviderCategory("Notification"),
+			ID: pushMfaProviderID, OrganizationID: pushMfaOrgID,
+			Category:     domainproviders.ProviderCategory("Notification"),
+			ProviderType: domainproviders.ProviderType("pushbullet"),
+			Enabled:      true,
+		}},
+		notificationProviders: &pushMfaChallengeNativeProviderRepo{provider: &notificationproviderdomain.NotificationProvider{
+			ID: pushMfaProviderID, OrganizationID: pushMfaOrgID, ProviderType: "pushbullet",
+			AccessToken: "synthetic-native-token", IsEnabled: true,
 		}},
 		sessions: sessions,
 		tokens:   tokens,
@@ -145,7 +186,7 @@ func pushMfaSessionRequest(path, body, userID string) *http.Request {
 		return req
 	}
 	ctx := WithSessionContext(req.Context(), SessionContext{
-		UserID: userID, Username: "alice", OrganizationID: pushMfaOrgID,
+		ID: pushMfaSessionID, UserID: userID, Username: "alice", OrganizationID: pushMfaOrgID,
 	})
 	return req.WithContext(ctx)
 }

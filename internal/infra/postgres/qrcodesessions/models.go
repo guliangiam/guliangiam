@@ -1,9 +1,6 @@
 package qrcodesessions
 
-import (
-	"database/sql"
-	"time"
-)
+import "time"
 
 type sessionRow struct {
 	ID             string
@@ -13,7 +10,7 @@ type sessionRow struct {
 	ApplicationID  string
 	ExpiresAt      time.Time
 	Status         string
-	UserID         sql.NullString
+	UserID         string
 	Username       string
 	IPAddress      string
 	UserAgent      string

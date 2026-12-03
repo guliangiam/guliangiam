@@ -9,6 +9,7 @@ import (
 	appuow "github.com/guliangiam/guliangiam/internal/app/uow"
 	applications "github.com/guliangiam/guliangiam/internal/domain/applications"
 	ldapdomain "github.com/guliangiam/guliangiam/internal/domain/ldaps"
+	notificationproviderdomain "github.com/guliangiam/guliangiam/internal/domain/notificationproviders"
 	providerdomain "github.com/guliangiam/guliangiam/internal/domain/providers"
 	qrcodedomain "github.com/guliangiam/guliangiam/internal/domain/qrcodesessions"
 	qrmock "github.com/guliangiam/guliangiam/internal/domain/qrcodesessions/mock"
@@ -105,6 +106,11 @@ func (r *staticLdapRepository) Delete(ctx context.Context, id, organizationID st
 type rotationTestProviderRepository struct {
 	providerdomain.Repository
 	provider *providerdomain.Provider
+	config   map[string]any
+}
+
+func (r rotationTestProviderRepository) GetConfig(_ context.Context, providerID string) (*providerdomain.ProviderConfig, error) {
+	return &providerdomain.ProviderConfig{ProviderID: providerID, Config: r.config}, nil
 }
 
 func (r rotationTestProviderRepository) GetByID(ctx context.Context, id string) (*providerdomain.Provider, error) {
@@ -114,13 +120,25 @@ func (r rotationTestProviderRepository) GetByID(ctx context.Context, id string) 
 	return r.provider, nil
 }
 
+func (r rotationTestProviderRepository) GetByIDForOrganization(ctx context.Context, id, organizationID string) (*providerdomain.Provider, error) {
+	provider, err := r.GetByID(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	if provider.OrganizationID != organizationID {
+		return nil, apperrors.NewNotFound("provider not found")
+	}
+	return provider, nil
+}
+
 // rotationTestUnitOfWork 复刻真实事务的回滚语义：闭包返回错误时会话表回滚到
 // 调用前的快照。这样测试才能证伪「失败仍留下新会话」。
 type rotationTestUnitOfWork struct {
 	*loginTestUnitOfWork
-	sessRepo     *recordingSessionRepository
-	ldapRepo     ldapdomain.Repository
-	providerRepo providerdomain.Repository
+	sessRepo              *recordingSessionRepository
+	ldapRepo              ldapdomain.Repository
+	providerRepo          providerdomain.Repository
+	notificationProviders notificationproviderdomain.Repository
 }
 
 func (u rotationTestUnitOfWork) Sessions() sessiondomain.Repository { return u.sessRepo }
@@ -128,6 +146,10 @@ func (u rotationTestUnitOfWork) Sessions() sessiondomain.Repository { return u.s
 func (u rotationTestUnitOfWork) Ldaps() ldapdomain.Repository { return u.ldapRepo }
 
 func (u rotationTestUnitOfWork) Providers() providerdomain.Repository { return u.providerRepo }
+
+func (u rotationTestUnitOfWork) NotificationProviders() notificationproviderdomain.Repository {
+	return u.notificationProviders
+}
 
 func (u rotationTestUnitOfWork) WithinTransaction(ctx context.Context, fn func(context.Context, appuow.UnitOfWork) error) error {
 	before := u.sessRepo.snapshot()
@@ -363,8 +385,8 @@ func TestExchangeQRCode_RevokePreviousSessionFails_RollsBackRotation(t *testing.
 		session.Username = user.Username
 	})
 	qrRepo := qrmock.NewMockRepository(ctrl)
-	qrRepo.EXPECT().GetByCodeID(gomock.Any(), confirmed.CodeID).Return(confirmed, nil)
-	qrRepo.EXPECT().UpdateStatus(gomock.Any(), gomock.Any()).Return(nil)
+	qrRepo.EXPECT().GetByCodeID(gomock.Any(), confirmed.CodeID).Return(confirmed, nil).Times(2)
+	qrRepo.EXPECT().DeleteConfirmed(gomock.Any(), confirmed.CodeID, confirmed.Revision, gomock.Any()).Return(int64(1), nil)
 
 	repo := &recordingSessionRepository{
 		loginTestSessionRepository: &loginTestSessionRepository{},
@@ -460,7 +482,12 @@ func TestEnablePushMfa_RevokePreviousSessionFails_RollsBackRotation(t *testing.T
 		OrganizationID: testOrgID,
 		Name:           "corp-push",
 		Category:       providerdomain.ProviderCategory("Notification"),
+		ProviderType:   providerdomain.ProviderType("pushbullet"),
 		Enabled:        true,
+	}}
+	uow.notificationProviders = &pushNativeProviderRepository{provider: &notificationproviderdomain.NotificationProvider{
+		ID: rotationTestPushProviderID, OrganizationID: testOrgID, ProviderType: "pushbullet",
+		AccessToken: "synthetic-native-token", IsEnabled: true,
 	}}
 	svc := newRotationTestService(uow)
 

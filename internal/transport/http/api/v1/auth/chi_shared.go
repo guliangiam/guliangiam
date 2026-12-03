@@ -157,6 +157,9 @@ func loginChallengeCommandFromRequest(r *http.Request) appauth.LoginChallengeCom
 	if session, ok := SessionContextFromContext(r.Context()); ok {
 		command.SessionUserID = session.UserID
 		command.SessionOrganizationID = session.OrganizationID
+		command.SessionID = session.ID
+		command.SessionAccessToken = session.AccessToken
+		command.CredentialKind = session.CredentialKind
 	}
 	return command
 }

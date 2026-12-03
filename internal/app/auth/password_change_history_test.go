@@ -10,6 +10,7 @@ import (
 	"github.com/prometheus/client_golang/prometheus"
 
 	appuow "github.com/guliangiam/guliangiam/internal/app/uow"
+	applicationsdomain "github.com/guliangiam/guliangiam/internal/domain/applications"
 	captchaproviders "github.com/guliangiam/guliangiam/internal/domain/captchaproviders"
 	invitationsdomain "github.com/guliangiam/guliangiam/internal/domain/invitations"
 	orgdomain "github.com/guliangiam/guliangiam/internal/domain/organizations"
@@ -187,6 +188,7 @@ type historyUoW struct {
 	audituow.AuditUOW
 	users         *historyUserRepo
 	orgs          *historyOrgRepo
+	apps          *loginTestAppRepository
 	sessions      *historySessionRepo
 	tokens        *historyTokenRepo
 	verifications *historyVerificationRepo
@@ -204,6 +206,7 @@ func (u *historyUoW) WithinTransaction(ctx context.Context, fn func(context.Cont
 
 func (u *historyUoW) Users() userdomain.Repository                  { return u.users }
 func (u *historyUoW) Organizations() orgdomain.Repository           { return u.orgs }
+func (u *historyUoW) Applications() applicationsdomain.Repository   { return u.apps }
 func (u *historyUoW) Sessions() sessionsdomain.Repository           { return u.sessions }
 func (u *historyUoW) Tokens() tokendomain.Repository                { return u.tokens }
 func (u *historyUoW) Verifications() verificationsdomain.Repository { return u.verifications }
@@ -215,9 +218,13 @@ func newHistoryStack(historyCount int) (*Service, *historyUoW) {
 	org := newTestOrg(func(o *orgdomain.Organization) {
 		o.Security.PasswordPolicy = map[string]any{"passwordHistoryCount": historyCount, "minLength": 16}
 	})
+	app := newTestApp(func(application *applicationsdomain.Application) {
+		application.Slug = testOrgSlug
+	})
 	uow := &historyUoW{
 		users:         &historyUserRepo{user: newTestUser()},
 		orgs:          &historyOrgRepo{org: org},
+		apps:          &loginTestAppRepository{apps: map[string]*applicationsdomain.Application{app.ID: app}},
 		sessions:      &historySessionRepo{},
 		tokens:        &historyTokenRepo{},
 		verifications: &historyVerificationRepo{verification: &verificationsdomain.Verification{ID: "verification-1", OrganizationID: testOrgID}},

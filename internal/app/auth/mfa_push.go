@@ -2,7 +2,6 @@ package auth
 
 import (
 	"context"
-	"log/slog"
 	"strings"
 	"time"
 
@@ -33,8 +32,8 @@ type InitiatePushMfaResult struct {
 	ExpiresAt      time.Time
 }
 
-// InitiatePushMfa sends a push notification to the user's configured receiver
-// via their push MFA provider and creates a challenge for tracking the approval.
+// InitiatePushMfa creates a challenge and enqueues its push notification in the
+// same transaction. The Outbox handler delivers the notification after commit.
 func (s *Service) InitiatePushMfa(ctx context.Context, command InitiatePushMfaCommand) (*InitiatePushMfaResult, error) {
 	// The target always comes from the verified session. An empty subject is
 	// rejected before any lookup, and a session principal without a local row
@@ -57,6 +56,26 @@ func (s *Service) InitiatePushMfa(ctx context.Context, command InitiatePushMfaCo
 			return err
 		}
 
+		requestedOrganizationID := strings.TrimSpace(command.OrganizationID)
+		if requestedOrganizationID != "" && requestedOrganizationID != user.OrganizationID {
+			return apperrors.NewForbidden("organization does not belong to the authenticated user")
+		}
+		organization, err := tx.Organizations().GetByID(ctx, user.OrganizationID)
+		if err != nil {
+			return err
+		}
+		applicationReference := strings.TrimSpace(command.ApplicationID)
+		if applicationReference == "" {
+			applicationReference = organization.Slug
+		}
+		application, err := resolveApplicationReference(ctx, tx.Applications(), organization, applicationReference)
+		if err != nil {
+			return err
+		}
+		if application.OrganizationID != user.OrganizationID {
+			return apperrors.NewInvalidArgument("application does not belong to organization")
+		}
+
 		receiver := strings.TrimSpace(user.MfaPushReceiver)
 		if receiver == "" {
 			return apperrors.NewUnauthorized("push mfa receiver is not configured for the user")
@@ -66,28 +85,12 @@ func (s *Service) InitiatePushMfa(ctx context.Context, command InitiatePushMfaCo
 			return apperrors.NewUnauthorized("push mfa provider is not configured for the user")
 		}
 
-		config, err := resolvePushProvider(ctx, tx, providerID)
-		if err != nil {
+		if _, err := resolvePushProvider(ctx, tx, providerID, user.OrganizationID); err != nil {
 			return err
 		}
 
-		// Build notification content with contextual information.
-		notification := BuildMfaPushNotification(MfaPushNotificationParams{
-			LoginTime:  now,
-			IPAddress:  command.IPAddress,
-			ActionType: "sign-in",
-		})
-
-		if s.PushNotifier != nil {
-			err = s.PushNotifier.Send(ctx, config.providerType, config, receiver, notification.Title, notification.Body)
-		} else {
-			err = sendPushAuthentication(ctx, config, receiver, notification.Title, notification.Body)
-		}
-		if err != nil {
-			return err
-		}
-
-		// Create a challenge to track the push approval.
+		// Create the challenge before enqueueing its notification. Both writes
+		// share this transaction; a rollback therefore cannot leak a push.
 		challengeID, err := s.UUIDGenerator.NewString()
 		if err != nil {
 			return apperrors.NewInternal("generate challenge id")
@@ -95,9 +98,9 @@ func (s *Service) InitiatePushMfa(ctx context.Context, command InitiatePushMfaCo
 
 		challenge := &mfachallengedomain.Challenge{
 			ID:             challengeID,
-			OrganizationID: command.OrganizationID,
+			OrganizationID: user.OrganizationID,
 			UserID:         command.UserID,
-			ApplicationID:  command.ApplicationID,
+			ApplicationID:  application.ID,
 			State:          mfachallengedomain.StatePushPending,
 			MethodType:     mfaTypePush,
 			ExpiresAt:      now.Add(mfaChallengeTTL),
@@ -111,11 +114,11 @@ func (s *Service) InitiatePushMfa(ctx context.Context, command InitiatePushMfaCo
 		if err := s.embedAuditOutboxPlain(
 			tx,
 			ctx,
+			command.IPAddress,
 			"",
 			"",
-			"",
-			"",
-			"",
+			challenge.OrganizationID,
+			challenge.UserID,
 			"mfa.challenge.created",
 			loginMethodMFA,
 			challenge.ID,
@@ -123,6 +126,9 @@ func (s *Service) InitiatePushMfa(ctx context.Context, command InitiatePushMfaCo
 			"mfa.challenge.created",
 			map[string]any{},
 		); err != nil {
+			return err
+		}
+		if err := enqueuePushMfaNotification(ctx, tx, challenge, user, now, command.IPAddress); err != nil {
 			return err
 		}
 
@@ -144,8 +150,10 @@ func (s *Service) InitiatePushMfa(ctx context.Context, command InitiatePushMfaCo
 type VerifyPushMfaCommand struct {
 	ChallengeID string
 	// UserID is the authenticated session user; transport binds it. The
-	// challenge must belong to this user before it can be read or consumed.
-	UserID string
+	// challenge must belong to this user before its state can be observed.
+	UserID             string
+	SessionID          string
+	SessionAccessToken string
 }
 
 // VerifyPushMfaResult represents the result of verifying a push MFA approval.
@@ -153,7 +161,8 @@ type VerifyPushMfaResult struct {
 	Approved bool
 }
 
-// VerifyPushMfa checks whether a push MFA challenge has been approved by the user.
+// VerifyPushMfa only polls challenge state. Login is the sole successful
+// consumption point, so approval polling cannot race the conditional delete.
 func (s *Service) VerifyPushMfa(ctx context.Context, command VerifyPushMfaCommand) (*VerifyPushMfaResult, error) {
 	challengeID := strings.TrimSpace(command.ChallengeID)
 	if challengeID == "" {
@@ -171,6 +180,21 @@ func (s *Service) VerifyPushMfa(ctx context.Context, command VerifyPushMfaComman
 	err := s.UOW.WithinTransaction(ctx, func(ctx context.Context, tx appuow.UnitOfWork) error {
 		now := s.Clock.Now()
 
+		user, err := tx.Users().GetByID(ctx, sessionUserID)
+		if err != nil {
+			if apperrors.FromError(err).Code == apperrors.CodeNotFound {
+				return invalidChallengeError()
+			}
+			return err
+		}
+		if user == nil || user.OrganizationID == "" {
+			return invalidChallengeError()
+		}
+		sessionApplicationID, err := pushChallengeApplicationID(ctx, tx, command.SessionID, command.SessionAccessToken, sessionUserID, user.OrganizationID, now)
+		if err != nil {
+			return err
+		}
+
 		challenge, err := tx.MfaChallenges().GetByID(ctx, challengeID)
 		if err != nil {
 			if appErr := apperrors.FromError(err); appErr.Code == apperrors.CodeNotFound {
@@ -183,84 +207,26 @@ func (s *Service) VerifyPushMfa(ctx context.Context, command VerifyPushMfaComman
 			auditPushMfaRejection(ctx, challenge.ID, sessionUserID, "challenge_not_owned")
 			return invalidChallengeError()
 		}
+		if challenge.OrganizationID != user.OrganizationID {
+			auditPushMfaRejection(ctx, challenge.ID, sessionUserID, "challenge_organization_mismatch")
+			return invalidChallengeError()
+		}
+		if challenge.MethodType != mfaTypePush || challenge.ApplicationID != sessionApplicationID {
+			auditPushMfaRejection(ctx, challenge.ID, sessionUserID, "challenge_method_or_application_mismatch")
+			return invalidChallengeError()
+		}
 
 		if !challenge.ExpiresAt.After(now) {
-			if err := tx.MfaChallenges().Delete(ctx, challenge.ID); err != nil {
-				slog.WarnContext(ctx, "push mfa: delete expired challenge failed", "challenge_id", challenge.ID, "error", err)
-			}
 			auditPushMfaRejection(ctx, challenge.ID, sessionUserID, "challenge_expired")
-			if err := s.embedAuditOutboxPlain(
-				tx,
-				ctx,
-				"",
-				"",
-				"",
-				"",
-				"",
-				"mfa.challenge.deleted",
-				loginMethodMFA,
-				challenge.ID,
-				loginMethodMFA,
-				"mfa.challenge.deleted",
-				map[string]any{},
-			); err != nil {
-				return err
-			}
 			return apperrors.NewUnauthorized("push mfa challenge has expired")
 		}
 
 		switch challenge.State {
 		case mfachallengedomain.StateApproved:
-			// Consume exactly once: a concurrent verifier that loses the delete
-			// race sees not-found and is rejected instead of approving twice.
-			if err := tx.MfaChallenges().Delete(ctx, challenge.ID); err != nil {
-				if appErr := apperrors.FromError(err); appErr.Code == apperrors.CodeNotFound {
-					auditPushMfaRejection(ctx, challenge.ID, sessionUserID, "challenge_already_consumed")
-					return invalidChallengeError()
-				}
-				return err
-			}
-			if err := s.embedAuditOutboxPlain(
-				tx,
-				ctx,
-				"",
-				"",
-				"",
-				"",
-				"",
-				"mfa.challenge.deleted",
-				loginMethodMFA,
-				challenge.ID,
-				loginMethodMFA,
-				"mfa.challenge.deleted",
-				map[string]any{},
-			); err != nil {
-				return err
-			}
 			result = &VerifyPushMfaResult{Approved: true}
 			return nil
 		case mfachallengedomain.StateRejected:
-			if err := tx.MfaChallenges().Delete(ctx, challenge.ID); err != nil {
-				slog.WarnContext(ctx, "push mfa: delete rejected challenge failed", "challenge_id", challenge.ID, "error", err)
-			}
 			auditPushMfaRejection(ctx, challenge.ID, sessionUserID, "challenge_rejected")
-			if err := s.embedAuditOutboxPlain(
-				tx,
-				ctx,
-				"",
-				"",
-				"",
-				"",
-				"",
-				"mfa.challenge.deleted",
-				loginMethodMFA,
-				challenge.ID,
-				loginMethodMFA,
-				"mfa.challenge.deleted",
-				map[string]any{},
-			); err != nil {
-				return err
-			}
 			return apperrors.NewUnauthorized("push approval rejected")
 		case mfachallengedomain.StatePushPending:
 			result = &VerifyPushMfaResult{Approved: false}
@@ -317,13 +283,8 @@ func (s *Service) EnablePushMfa(ctx context.Context, command EnablePushMfaComman
 			return apperrors.NewInvalidArgument("mfaPushProvider is required")
 		}
 
-		// Validate that the provider exists and is a notification provider.
-		provider, err := tx.Providers().GetByID(ctx, providerID)
-		if err != nil {
-			return apperrors.NewInvalidArgument("push mfa provider not found")
-		}
-		if strings.TrimSpace(string(provider.Category)) != "Notification" {
-			return apperrors.NewInvalidArgument("push mfa provider must be a notification provider")
+		if _, err := resolvePushProvider(ctx, tx, providerID, user.OrganizationID); err != nil {
+			return err
 		}
 
 		// Update user push MFA fields.

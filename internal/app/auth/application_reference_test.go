@@ -2,6 +2,7 @@ package auth
 
 import (
 	"context"
+	"strings"
 	"testing"
 
 	applicationdomain "github.com/guliangiam/guliangiam/internal/domain/applications"
@@ -73,6 +74,27 @@ func TestResolveApplicationReference_UUID(t *testing.T) {
 	assert.Empty(t, repository.slugLookups, "a UUID must never be re-queried as a slug")
 }
 
+func TestResolveApplicationReference_NormalizesAcceptedUUIDForms(t *testing.T) {
+	variants := map[string]string{
+		"uppercase": strings.ToUpper(builtinAppID),
+		"raw":       strings.ReplaceAll(builtinAppID, "-", ""),
+		"braced":    "{" + builtinAppID + "}",
+		"urn":       "urn:uuid:" + builtinAppID,
+	}
+	for name, reference := range variants {
+		t.Run(name, func(t *testing.T) {
+			repository, organization, expected := builtinFixture()
+
+			application, err := resolveApplicationReference(context.Background(), repository, organization, reference)
+
+			require.NoError(t, err)
+			assert.Equal(t, expected, application)
+			assert.Equal(t, []string{builtinAppID}, repository.idLookups)
+			assert.Empty(t, repository.slugLookups)
+		})
+	}
+}
+
 func TestResolveApplicationReference_ApplicationSlug(t *testing.T) {
 	repository, organization, expected := builtinFixture()
 
@@ -95,6 +117,22 @@ func TestResolveApplicationReference_OrganizationSlugFallsBackToDefaultApplicati
 	require.NoError(t, err)
 	assert.Equal(t, expected, application)
 	assert.Empty(t, repository.idLookups)
+}
+
+func TestResolveApplicationReference_UnknownUUIDIsInvalidArgument(t *testing.T) {
+	repository, organization, _ := builtinFixture()
+	unknownID := "01a0ea76-0c00-7000-8000-000000000099"
+
+	application, err := resolveApplicationReference(context.Background(), repository, organization, unknownID)
+
+	assert.Nil(t, application)
+	require.Error(t, err)
+	typed, ok := err.(*apperrors.Error)
+	require.True(t, ok)
+	assert.Equal(t, apperrors.CodeInvalidArgument, typed.Code)
+	assert.Equal(t, 400, typed.HTTPStatus())
+	assert.Equal(t, []string{unknownID}, repository.idLookups)
+	assert.Empty(t, repository.slugLookups)
 }
 
 func TestResolveApplicationReference_UnknownNameIsInvalidArgument(t *testing.T) {

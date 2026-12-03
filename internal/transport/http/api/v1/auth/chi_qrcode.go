@@ -34,7 +34,7 @@ func registerQrcodeRoutes(router chi.Router, handler Handler) {
 		sessionUsername, sessionOrganizationID := sessionSubjectFromRequest(r)
 		result, sessionID, err := handler.ScanQRCode(
 			r.Context(),
-			request.toCommand(r, sessionUsername, sessionOrganizationID),
+			request.toCommand(sessionUsername, sessionOrganizationID),
 		)
 		if err != nil {
 			route.WriteError(w, r, err)

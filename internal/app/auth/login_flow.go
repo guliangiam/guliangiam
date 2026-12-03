@@ -62,284 +62,347 @@ func (s *Service) Login(ctx context.Context, command LoginCommand) (*LoginResult
 	// 认证流程固有职责，不属于业务跨租户特权滥用。映射到 super_admin role
 	// → is_super_admin()=true → 三张表 RLS tenant_isolation 放行。
 	systemCtx := tenantctx.System(ctx)
-	radiusProof, radiusFailure, err := s.preverifyRadiusLogin(ctx, command, s.Clock.Now())
-	if err != nil {
-		if radiusFailure != nil {
-			if recordErr := s.persistMfaChallengeFailure(systemCtx, *radiusFailure); recordErr != nil {
-				slog.WarnContext(systemCtx, "failed to persist MFA challenge failure",
-					"challenge_id", radiusFailure.ChallengeID, "error", recordErr)
-			}
-		}
-		return nil, err
-	}
-	err = s.UOW.WithinTransaction(systemCtx, func(ctx context.Context, tx appuow.UnitOfWork) error {
-		now := s.Clock.Now()
-		failedLoginAt = now
+	var radiusProof *radiusLoginProof
+	var credentialProof *loginCredentialProof
+	var err error
+	radiusPreverificationRetry := false
+	for {
+		err = s.UOW.WithinTransaction(systemCtx, func(ctx context.Context, tx appuow.UnitOfWork) error {
+			now := s.Clock.Now()
+			failedLoginAt = now
 
-		// --- Security Enhancement: Account Lockout Check ---
-		// Before resolving the login context (which verifies the password),
-		// check if the user is currently locked out. We need to look up the user
-		// first to get the userID for the lockout check.
-		// If a challengeID is provided, the user has already been authenticated
-		// and is just completing MFA, so skip the lockout check for the initial
-		// user lookup.
-		challengeID := strings.TrimSpace(command.ChallengeID)
-		if challengeID == "" {
-			// Look up the user to check account lockout before password verification.
-			preOrg, err := tx.Organizations().GetBySlug(ctx, command.OrganizationSlug)
-			if err != nil {
-				return err
-			}
-			// Human-check gate: when the organization enables a captcha provider,
-			// a valid response is required before any credential check runs
-			// (anti-bot, mirrors the Signup gate). The provider is resolved
-			// server-side, so a caller cannot downgrade or skip it.
-			if err := s.EnforceCaptcha(ctx, preOrg.ID, command.CaptchaToken, command.CaptchaID, command.IPAddress); err != nil {
-				return err
-			}
-			if err := rejectServiceAccountPasswordLogin(ctx, tx, preOrg.ID, command.Username); err != nil {
-				return err
-			}
-			preUser, err := tx.Users().GetByLoginIdentifier(ctx, preOrg.ID, command.Username)
-			if err != nil {
-				// User not found - return a generic error to avoid user enumeration.
-				// The audit trail still records the attempt, scoped to the
-				// organization slug the caller supplied.
-				failedLoginOrgID = preOrg.ID
-				failedLoginReason = loginFailureReasonInvalidCredentials
-				return genericLoginFailureError()
-			}
-			failedLoginUserID = preUser.ID
-			failedLoginOrgID = preOrg.ID
-
-			// Check if the account is locked due to too many failed login attempts.
-			// A locked account is answered exactly like a wrong password; the
-			// remaining lock window is only logged and audited server-side.
-			locked, remaining, lockErr := accountLockoutStatus(ctx, tx, preUser.ID, now)
-			if lockErr != nil {
-				return lockErr
-			}
-			if locked {
-				failedLoginReason = loginFailureReasonAccountLocked
-				failedLoginLockoutRemaining = remaining
-				return genericLoginFailureError()
-			}
-
-			// Pre-login checks before password verification.
-			if !isUserAllowedToLogin(preUser.Status, preUser.IsForbidden) {
-				return apperrors.NewUnauthorized("user cannot sign in")
-			}
-			if preOrg.DisableSignin {
-				return apperrors.NewUnauthorized("organization has sign-in disabled")
-			}
-			preApplicationReference := strings.TrimSpace(command.ApplicationID)
-			if preApplicationReference == "" && strings.TrimSpace(command.ResponseType) == "" {
-				preApplicationReference = preOrg.Slug
-			}
-			if preApplicationReference != "" {
-				preApp, appErr := resolveApplicationReference(ctx, tx.Applications(), preOrg, preApplicationReference)
-				if appErr != nil {
-					return appErr
-				}
-				if preApp.DisableSignin {
-					return apperrors.NewUnauthorized("application has sign-in disabled")
-				}
-				if err := checkApplicationTagAccess(preApp, preUser); err != nil {
-					return err
-				}
-			}
-		}
-
-		organization, application, user, challenge, err := s.resolveLoginContext(ctx, tx, command, now)
-		if err != nil {
-			credentialFailure = isCredentialError(err)
-			if credentialFailure && failedLoginUserID != "" {
-				failedLoginReason = loginFailureReasonInvalidCredentials
-			}
-			// The expired-challenge cleanup in resolveLoginContext would be
-			// rolled back with the rejection; remember it for the post-rollback
-			// transaction, which re-checks expiry before deleting.
-			if strings.TrimSpace(command.ChallengeID) != "" && challenge == nil {
-				staleChallengeID = strings.TrimSpace(command.ChallengeID)
-			}
-			return err
-		}
-
-		// --- Security Enhancement: Reset Login Failures on Successful Authentication ---
-		if resetErr := resetLoginFailuresWithTx(ctx, tx, user.ID); resetErr != nil {
-			slog.WarnContext(ctx, "failed to reset login failures", "user_id", user.ID, "error", resetErr)
-		}
-
-		// --- Entitlement Check ---
-		// A `paid-user` may only receive a session while a subscription still
-		// grants entitlement. The check sits here, after the credentials are
-		// verified and before any session is issued, so every sign-in path is
-		// covered by one gate.
-		if subErr := checkPaidUserSubscription(ctx, tx, user, now); subErr != nil {
-			return subErr
-		}
-
-		// --- Password Algorithm Auto-Upgrade ---
-		// If the user's password was verified with a legacy algorithm (not argon2id),
-		// automatically re-hash it with argon2id and persist the upgrade. The
-		// upgrade mutates the credential value, so the old algorithm must be
-		// captured first or the logs would report argon2id as both sides.
-		oldPasswordAlgo := strings.TrimSpace(user.Credentials.PasswordAlgo)
-		if oldPasswordAlgo != "" &&
-			!strings.EqualFold(oldPasswordAlgo, hashArgon2ID) &&
-			strings.TrimSpace(command.Password) != "" {
-			if upgraded, upgradeErr := upgradePasswordAlgorithm(command.Password, &user.Credentials); upgradeErr != nil {
-				slog.WarnContext(ctx, "failed to upgrade password algorithm",
-					"user_id", user.ID,
-					"old_algorithm", oldPasswordAlgo,
-					"error", upgradeErr,
-				)
-			} else if upgraded {
-				if persistErr := tx.Users().UpdateCredentials(ctx, &user.Credentials); persistErr != nil {
-					slog.WarnContext(ctx, "failed to persist password algorithm upgrade",
-						"user_id", user.ID,
-						"old_algorithm", oldPasswordAlgo,
-						"error", persistErr,
-					)
-				} else {
-					slog.InfoContext(ctx, "password algorithm upgraded",
-						"user_id", user.ID,
-						"old_algorithm", oldPasswordAlgo,
-						"new_algorithm", hashArgon2ID,
-					)
-				}
-			}
-		}
-
-		// --- Password Expiration Check ---
-		// EvaluatePasswordState is the single threshold source shared with the
-		// request-time password gate. Login must not persist a max-age result
-		// into need_update_password: doing so would make every later request hit
-		// the flag branch and password_expired would be unreachable. The state is
-		// applied to the login response only; the admin-forced flag is maintained
-		// by the administrator write paths.
-		passwordState := EvaluatePasswordState(user.Credentials, resolvePasswordPolicy(organization), now)
-
-		if requiredSetupTypes := requiredMfaSetupTypes(organization, user); len(requiredSetupTypes) > 0 {
-			if challenge == nil {
-				challenge, err = s.createLoginChallenge(ctx, tx, organization.ID, user.ID, application.ID, now)
+			// --- Security Enhancement: Account Lockout Check ---
+			// Before resolving the login context (which verifies the password),
+			// check if the user is currently locked out. We need to look up the user
+			// first to get the userID for the lockout check.
+			// If a challengeID is provided, the user has already been authenticated
+			// and is just completing MFA, so skip the lockout check for the initial
+			// user lookup.
+			challengeID := strings.TrimSpace(command.ChallengeID)
+			if challengeID == "" {
+				// Look up the user to check account lockout before password verification.
+				preOrg, err := tx.Organizations().GetBySlug(ctx, command.OrganizationSlug)
 				if err != nil {
 					return err
 				}
-			}
-			result = &LoginResult{Response: toMfaSetupRequiredLoginResponse(requiredSetupTypes, challenge.ID, challenge.ExpiresAt)}
-			return nil
-		}
-
-		// OPEN-API-18: authLevel 追踪本次登录的认证等级。
-		// 声明在 MFA 检查之前，在 MFA 验证通过后被修改为 "mfa"，
-		// session 创建时据此写入 AuthenticationLevel。
-		authLevel := loginMethodPassword
-
-		// F1: 信任设备命中时跳过本次 MFA 校验（第二因子已在 30 天信任窗口内满足）。
-		// 任何错误都 fall through 到原 MFA 流程，不向调用方暴露。
-		trustedDeviceSatisfied := false
-		if credentialID := strings.TrimSpace(command.TrustedDeviceCredentialID); credentialID != "" {
-			if s.trustedDeviceSatisfiesMfa(ctx, tx, organization.ID, user.ID, credentialID, command.UserAgent, now) {
-				trustedDeviceSatisfied = true
-				authLevel = loginMethodMFA
-			}
-		}
-
-		// F3: a valid remember-me token substitutes the MFA passcode and rotates
-		// in place. Any error is silent: the normal MFA flow below still runs.
-		rememberMeSatisfied := false
-		if token := strings.TrimSpace(command.RememberMeToken); token != "" {
-			if methods := enabledVerifiedMfaMethods(user); len(methods) > 0 && requiresMfaVerification(now, user) {
-				rotated, expiresAt, verifyErr := s.VerifyRememberMeForLogin(ctx, tx, organization.ID, user.ID, token, now)
-				if verifyErr != nil {
-					slog.DebugContext(ctx, "remember-me token rejected; falling back to MFA", "user_id", user.ID)
-				} else {
-					rememberMeSatisfied = true
-					authLevel = loginMethodMFA
-					loginRememberMeToken = rotated
-					loginRememberMeExpiresAt = &expiresAt
+				if err := rejectServiceAccountPasswordLogin(ctx, tx, preOrg.ID, command.Username); err != nil {
+					return err
 				}
-			}
-		}
-
-		riskEvaluated := false
-		evaluateRisk := func() (bool, error) {
-			riskEvaluated = true
-			var userIDPtr *string
-			uid := user.ID
-			userIDPtr = &uid
-			evalErr := s.evaluateLoginRisk(ctx, tx, channelFromCommand(command), organization.ID, userIDPtr,
-				command.IPAddress, command.UserAgent, command.TrustedDeviceCredentialID, map[string]any{})
-			switch e := evalErr.(type) {
-			case nil:
-				return true, nil
-			case *RiskDeniedError:
-				return false, apperrors.NewUnauthorized("login blocked by risk assessment")
-			case *RiskChallengeError:
-				if authLevel == loginMethodMFA {
-					return true, nil
+				preUser, err := tx.Users().GetByLoginIdentifier(ctx, preOrg.ID, command.Username)
+				if err != nil {
+					// User not found - return a generic error to avoid user enumeration.
+					// The audit trail still records the attempt, scoped to the
+					// organization slug the caller supplied.
+					failedLoginOrgID = preOrg.ID
+					failedLoginReason = loginFailureReasonInvalidCredentials
+					return genericLoginFailureError()
 				}
-				if challenge == nil {
-					challenge, err = s.createLoginChallenge(ctx, tx, organization.ID, user.ID, application.ID, now)
-					if err != nil {
-						return false, err
+				failedLoginUserID = preUser.ID
+				failedLoginOrgID = preOrg.ID
+
+				// Check if the account is locked due to too many failed login attempts.
+				// A locked account is answered exactly like a wrong password; the
+				// remaining lock window is only logged and audited server-side.
+				locked, remaining, lockErr := accountLockoutStatus(ctx, tx, preUser.ID, now)
+				if lockErr != nil {
+					return lockErr
+				}
+				if locked {
+					failedLoginReason = loginFailureReasonAccountLocked
+					failedLoginLockoutRemaining = remaining
+					return genericLoginFailureError()
+				}
+
+				// Pre-login checks before password verification.
+				if !isUserAllowedToLogin(preUser.Status, preUser.IsForbidden) {
+					return apperrors.NewUnauthorized("user cannot sign in")
+				}
+				if preOrg.DisableSignin {
+					return apperrors.NewUnauthorized("organization has sign-in disabled")
+				}
+				preApplicationReference := strings.TrimSpace(command.ApplicationID)
+				if preApplicationReference == "" && strings.TrimSpace(command.ResponseType) == "" {
+					preApplicationReference = preOrg.Slug
+				}
+				if preApplicationReference != "" {
+					preApp, appErr := resolveApplicationReference(ctx, tx.Applications(), preOrg, preApplicationReference)
+					if appErr != nil {
+						return appErr
+					}
+					if preApp.DisableSignin {
+						return apperrors.NewUnauthorized("application has sign-in disabled")
+					}
+					if radiusProof == nil && preApp.CaptchaSigninVisible() {
+						if err := s.EnforceCaptcha(ctx, preOrg.ID, command.CaptchaToken, command.CaptchaID, command.IPAddress); err != nil {
+							return err
+						}
+					}
+					if err := checkApplicationTagAccess(preApp, preUser); err != nil {
+						return err
 					}
 				}
-				methods := enabledVerifiedMfaMethods(user)
-				if len(methods) == 0 {
-					slog.WarnContext(ctx, "risk challenge requested but user has no MFA methods",
-						"organization_id", organization.ID, "user_id", user.ID, "decision_id", e.DecisionID)
-					return false, apperrors.NewUnauthorized("additional verification required but no method available")
-				}
-				availableMethods := s.mfaMethodsWithPasskeySecondFactor(ctx, tx, organization, user, methods)
-				result = &LoginResult{Response: toMfaRequiredLoginResponse(user, user.PreferredMfaType, availableMethods, challenge.ID, challenge.State, challenge.ExpiresAt)}
-				return false, nil
-			default:
-				return false, evalErr
 			}
-		}
 
-		if methods := enabledVerifiedMfaMethods(user); !trustedDeviceSatisfied && !rememberMeSatisfied && len(methods) > 0 && requiresMfaVerification(now, user) {
-			if !hasMfaVerificationAttempt(command) {
+			contextProof := credentialProof
+			if radiusProof != nil {
+				contextProof = radiusProof.credentialProof()
+			}
+			organization, application, user, challenge, err := s.resolveLoginContext(ctx, tx, command, contextProof, now)
+			if err != nil {
+				credentialFailure = isCredentialError(err)
+				if credentialFailure && failedLoginUserID != "" {
+					failedLoginReason = loginFailureReasonInvalidCredentials
+				}
+				// The expired-challenge cleanup in resolveLoginContext would be
+				// rolled back with the rejection; remember it for the post-rollback
+				// transaction, which re-checks expiry before deleting.
+				if strings.TrimSpace(command.ChallengeID) != "" && challenge == nil {
+					staleChallengeID = strings.TrimSpace(command.ChallengeID)
+				}
+				return err
+			}
+
+			if credentialProof == nil {
+				credentialProof = &loginCredentialProof{
+					organizationID: organization.ID,
+					applicationID:  application.ID,
+					userID:         user.ID,
+				}
+				if challenge != nil {
+					credentialProof.challengeID = challenge.ID
+				}
+			}
+
+			if err := checkLoginAdmission(ctx, tx, organization, application, user, now); err != nil {
+				return err
+			}
+
+			// --- Security Enhancement: Reset Login Failures on Successful Authentication ---
+			if resetErr := resetLoginFailuresWithTx(ctx, tx, user.ID); resetErr != nil {
+				slog.WarnContext(ctx, "failed to reset login failures", "user_id", user.ID, "error", resetErr)
+			}
+
+			// --- Entitlement Check ---
+			// A `paid-user` may only receive a session while a subscription still
+			// grants entitlement. The check sits here, after the credentials are
+			// verified and before any session is issued, so every sign-in path is
+			// covered by one gate.
+			if subErr := checkPaidUserSubscription(ctx, tx, user, now); subErr != nil {
+				return subErr
+			}
+			if radiusProof != nil {
+				if err := verifyRadiusLoginState(radiusProof, command, user, now); err != nil {
+					return err
+				}
+			}
+
+			// --- Password Algorithm Auto-Upgrade ---
+			// If the user's password was verified with a legacy algorithm (not argon2id),
+			// automatically re-hash it with argon2id and persist the upgrade. The
+			// upgrade mutates the credential value, so the old algorithm must be
+			// captured first or the logs would report argon2id as both sides.
+			oldPasswordAlgo := strings.TrimSpace(user.Credentials.PasswordAlgo)
+			if oldPasswordAlgo != "" &&
+				!strings.EqualFold(oldPasswordAlgo, hashArgon2ID) &&
+				strings.TrimSpace(command.Password) != "" {
+				if upgraded, upgradeErr := upgradePasswordAlgorithm(command.Password, &user.Credentials); upgradeErr != nil {
+					slog.WarnContext(ctx, "failed to upgrade password algorithm",
+						"user_id", user.ID,
+						"old_algorithm", oldPasswordAlgo,
+						"error", upgradeErr,
+					)
+				} else if upgraded {
+					if persistErr := tx.Users().UpdateCredentials(ctx, &user.Credentials); persistErr != nil {
+						slog.WarnContext(ctx, "failed to persist password algorithm upgrade",
+							"user_id", user.ID,
+							"old_algorithm", oldPasswordAlgo,
+							"error", persistErr,
+						)
+					} else {
+						slog.InfoContext(ctx, "password algorithm upgraded",
+							"user_id", user.ID,
+							"old_algorithm", oldPasswordAlgo,
+							"new_algorithm", hashArgon2ID,
+						)
+					}
+				}
+			}
+
+			// --- Password Expiration Check ---
+			// EvaluatePasswordState is the single threshold source shared with the
+			// request-time password gate. Login must not persist a max-age result
+			// into need_update_password: doing so would make every later request hit
+			// the flag branch and password_expired would be unreachable. The state is
+			// applied to the login response only; the admin-forced flag is maintained
+			// by the administrator write paths.
+			passwordState := EvaluatePasswordState(user.Credentials, resolvePasswordPolicy(organization), now)
+
+			if requiredSetupTypes := requiredMfaSetupTypes(organization, user); len(requiredSetupTypes) > 0 {
 				if challenge == nil {
 					challenge, err = s.createLoginChallenge(ctx, tx, organization.ID, user.ID, application.ID, now)
 					if err != nil {
 						return err
 					}
 				}
-				availableMethods := s.mfaMethodsWithPasskeySecondFactor(ctx, tx, organization, user, methods)
-				result = &LoginResult{Response: toMfaRequiredLoginResponse(user, user.PreferredMfaType, availableMethods, challenge.ID, challenge.State, challenge.ExpiresAt)}
+				result = &LoginResult{Response: toMfaSetupRequiredLoginResponse(requiredSetupTypes, challenge.ID, challenge.ExpiresAt)}
 				return nil
 			}
 
-			verification, err := verifyLoginMfaWithRadiusProof(ctx, tx, command, organization, user, challenge, methods, now, s.PushNotifier, radiusProof)
-			if err != nil {
-				failedMfaChallenge = verification.Failure
-				return err
-			}
-			if !verification.Completed {
-				result = &LoginResult{Response: verification.Response}
-				return nil
-			}
+			// OPEN-API-18: authLevel 追踪本次登录的认证等级。
+			// 声明在 MFA 检查之前，在 MFA 验证通过后被修改为 "mfa"，
+			// session 创建时据此写入 AuthenticationLevel。
+			authLevel := loginMethodPassword
 
-			// MFA 实际完成验证 — 提升认证等级
-			authLevel = loginMethodMFA
-
-			if proceed, riskErr := evaluateRisk(); riskErr != nil {
-				return riskErr
-			} else if !proceed {
-				return nil
+			// F1: 信任设备命中时跳过本次 MFA 校验（第二因子已在 30 天信任窗口内满足）。
+			// 任何错误都 fall through 到原 MFA 流程，不向调用方暴露。
+			trustedDeviceSatisfied := false
+			if credentialID := strings.TrimSpace(command.TrustedDeviceCredentialID); credentialID != "" {
+				if s.trustedDeviceSatisfiesMfa(ctx, tx, organization.ID, user.ID, credentialID, command.UserAgent, now) {
+					trustedDeviceSatisfied = true
+					authLevel = loginMethodMFA
+				}
 			}
 
-			// ADR-029 mfa extension point: challenge verified, gate before
-			// the authenticated session proceeds. Fail-closed.
-			if err := s.enforceActionsMFA(ctx, organization.ID, user.ID, user.Username, application.ID, command.MfaType); err != nil {
-				return err
+			// F3: a valid remember-me token substitutes the MFA passcode and rotates
+			// in place. Any error is silent: the normal MFA flow below still runs.
+			rememberMeSatisfied := false
+			if token := strings.TrimSpace(command.RememberMeToken); token != "" {
+				if methods := enabledVerifiedMfaMethods(user); len(methods) > 0 && requiresMfaVerification(now, user) {
+					rotated, expiresAt, verifyErr := s.VerifyRememberMeForLogin(ctx, tx, organization.ID, user.ID, token, now)
+					if verifyErr != nil {
+						slog.DebugContext(ctx, "remember-me token rejected; falling back to MFA", "user_id", user.ID)
+					} else {
+						rememberMeSatisfied = true
+						authLevel = loginMethodMFA
+						loginRememberMeToken = rotated
+						loginRememberMeExpiresAt = &expiresAt
+					}
+				}
 			}
 
-			if challenge != nil {
-				if err := tx.MfaChallenges().Delete(ctx, challenge.ID); err != nil {
+			if radiusProof != nil && (trustedDeviceSatisfied || rememberMeSatisfied) {
+				if err := verifyRadiusLoginProof(ctx, tx, radiusProof, user, challenge); err != nil {
+					return err
+				}
+			}
+
+			if methods := enabledVerifiedMfaMethods(user); !trustedDeviceSatisfied && !rememberMeSatisfied && len(methods) > 0 && requiresMfaVerification(now, user) {
+				if !hasMfaVerificationAttempt(command) {
+					if challenge == nil {
+						challenge, err = s.createLoginChallenge(ctx, tx, organization.ID, user.ID, application.ID, now)
+						if err != nil {
+							return err
+						}
+					}
+					result = &LoginResult{Response: toMfaRequiredLoginResponse(organization, user, user.PreferredMfaType, methods, challenge.ID, challenge.State, challenge.ExpiresAt)}
+					return nil
+				}
+
+				reservedAttempt := radiusProof != nil && challenge != nil &&
+					challenge.FailedAttempts == radiusProof.reservedAttempts &&
+					challenge.Revision == radiusProof.reservationRevision
+				if challenge != nil && challenge.FailedAttempts >= maxMfaAttempts && !reservedAttempt {
+					failedMfaChallenge = &mfaChallengeFailure{
+						ChallengeID: challenge.ID,
+						Now:         now,
+						Exhausted:   true,
+					}
+					return apperrors.NewForbidden("too many failed MFA attempts, please start a new login")
+				}
+
+				if strings.TrimSpace(command.RecoveryCode) == "" && resolveRequestedMfaType(command.MfaType, user.PreferredMfaType, methods) == mfaTypeRadius && radiusProof == nil {
+					return errRadiusProofRequired
+				}
+
+				verification, err := verifyLoginMfaWithRadiusProof(ctx, tx, command, organization, user, challenge, methods, now, s.PushNotifier, radiusProof)
+				if err != nil {
+					failedMfaChallenge = verification.Failure
+					return err
+				}
+				if !verification.Completed {
+					result = &LoginResult{Response: verification.Response}
+					return nil
+				}
+
+				// MFA 实际完成验证 — 提升认证等级
+				authLevel = loginMethodMFA
+
+				// ADR-029 mfa extension point: challenge verified, gate before
+				// the authenticated session proceeds. Fail-closed.
+				if err := s.enforceActionsMFA(ctx, organization.ID, user.ID, user.Username, application.ID, command.MfaType); err != nil {
+					return err
+				}
+
+				if challenge != nil {
+					if err := consumeMfaChallenge(ctx, tx, challenge); err != nil {
+						return err
+					}
+
+					if err := s.embedAuditOutboxPlain(
+						tx,
+						ctx,
+						"",
+						"",
+						"",
+						organization.ID,
+						user.ID,
+						"mfa.challenge.deleted",
+						loginMethodMFA,
+						challenge.ID,
+						loginMethodMFA,
+						"mfa.challenge.deleted",
+						map[string]any{},
+					); err != nil {
+						return err
+					}
+				}
+
+				// The aggregate update uses the optimistic-lock convention (the
+				// repository expects the post-increment revision and guards on
+				// Revision-1), so the MFA success path must bump it here; without
+				// this every MFA login ended in a 409 revision conflict.
+				user.UpdatedAt = now
+				user.Revision++
+				if err := tx.Users().Update(ctx, user); err != nil {
+					return err
+				}
+
+				if err := tx.Users().ReplaceMfaMethods(ctx, user.ID, user.MfaMethods); err != nil {
+					return err
+				}
+
+				if err := s.embedAuditOutboxPlain(
+					tx,
+					ctx,
+					"",
+					"",
+					"",
+					user.OrganizationID,
+					user.ID,
+					"user.updated",
+					"user",
+					user.ID,
+					"user",
+					"user.updated",
+					map[string]any{},
+				); err != nil {
+					return err
+				}
+
+				// F3: EnableMfaRemember mints a standalone remember-me family once MFA
+				// actually completes. Failures are warn-only so the login still succeeds.
+				if command.EnableMfaRemember {
+					if repo, repoErr := rememberMeRepo(tx); repoErr != nil {
+						slog.WarnContext(ctx, "remember-me repository unavailable; skipping issuance", "user_id", user.ID, "error", repoErr)
+					} else if issued, issueErr := s.issueRememberMeInTx(ctx, tx, repo, organization.ID, user.ID, application.ID, now); issueErr != nil {
+						slog.WarnContext(ctx, "failed to issue remember-me token after MFA", "user_id", user.ID, "error", issueErr)
+					} else {
+						loginRememberMeToken = issued.Token
+						loginRememberMeExpiresAt = &issued.ExpiresAt
+					}
+				}
+			} else if challenge != nil {
+				if err := consumeMfaChallenge(ctx, tx, challenge); err != nil {
 					return err
 				}
 
@@ -350,7 +413,7 @@ func (s *Service) Login(ctx context.Context, command LoginCommand) (*LoginResult
 					"",
 					"",
 					organization.ID,
-					"",
+					user.ID,
 					"mfa.challenge.deleted",
 					loginMethodMFA,
 					challenge.ID,
@@ -360,20 +423,109 @@ func (s *Service) Login(ctx context.Context, command LoginCommand) (*LoginResult
 				); err != nil {
 					return err
 				}
-				challenge = nil
 			}
 
-			// The aggregate update uses the optimistic-lock convention (the
-			// repository expects the post-increment revision and guards on
-			// Revision-1), so the MFA success path must bump it here; without
-			// this every MFA login ended in a 409 revision conflict.
-			user.UpdatedAt = now
-			user.Revision++
-			if err := tx.Users().Update(ctx, user); err != nil {
+			// OPEN-API-18 Phase 3: require_mfa 两阶段拆分 pre-check
+			// session 创建前检查并发策略是否触发 require_mfa：
+			//  超限 + require_mfa + authLevel < "mfa" → 返回 MFA challenge（同组织级 MFA 复用）
+			//  authLevel 已经是 "mfa"/"fido2"（本次登录里已经过了 MFA / FaceID / WebAuthn）→ 直接跳过
+			//  并发上限未超限 / 策略不是 require_mfa → 跳过
+			//  用户没有 MFA 方法 + require_mfa → fail-closed（无法满足策略）
+			if triggered, err := preCheckRequireMFA(ctx, tx, user, organization.ID, authLevel); err != nil {
+				return err
+			} else if triggered {
+				if challenge == nil {
+					challenge, err = s.createLoginChallenge(ctx, tx, organization.ID, user.ID, application.ID, now)
+					if err != nil {
+						return err
+					}
+				}
+				methods := enabledVerifiedMfaMethods(user)
+				result = &LoginResult{Response: toMfaRequiredLoginResponse(organization, user, user.PreferredMfaType, methods, challenge.ID, challenge.State, challenge.ExpiresAt)}
+				return nil
+			}
+
+			// ── Risk engine evaluation ──────────────────────────────────────
+			// Pre-session risk gate (AC-RISK-001): deny → reject outright,
+			// challenge → force MFA (password login can step up),
+			// allow → proceed. nil evaluator skips the check (backward-compat).
+			var userIDPtr *string
+			uid := user.ID
+			userIDPtr = &uid
+			evalErr := s.evaluateLoginRisk(ctx, tx, channelFromCommand(command), organization.ID, userIDPtr,
+				command.IPAddress, command.UserAgent, command.TrustedDeviceCredentialID, map[string]any{})
+			switch e := evalErr.(type) {
+			case nil: // allow
+			case *RiskDeniedError:
+				return apperrors.NewUnauthorized("login blocked by risk assessment")
+			case *RiskChallengeError:
+				if authLevel != loginMethodMFA {
+					if challenge == nil {
+						challenge, err = s.createLoginChallenge(ctx, tx, organization.ID, user.ID, application.ID, now)
+						if err != nil {
+							return err
+						}
+					}
+					methods := enabledVerifiedMfaMethods(user)
+					if len(methods) == 0 {
+						slog.WarnContext(ctx, "risk challenge requested but user has no MFA methods",
+							"organization_id", organization.ID, "user_id", user.ID, "decision_id", e.DecisionID)
+						return apperrors.NewUnauthorized("additional verification required but no method available")
+					}
+					result = &LoginResult{Response: toMfaRequiredLoginResponse(organization, user, user.PreferredMfaType, methods, challenge.ID, challenge.State, challenge.ExpiresAt)}
+					return nil
+				}
+			default: // engine unavailable → fail-closed
+				return evalErr
+			}
+
+			// ── ADR-029 pre_login extension point ───────────────────────────
+			// Credentials verified, risk passed; policy actions get the final
+			// say before a session exists. Fail-closed; deny reasons stay
+			// server-side (audit/execution logs), never echoed to the caller.
+			if err := s.enforceActionsPreLogin(ctx, channelFromCommand(command), organization.ID, user.ID, user.Username,
+				application.ID, command.IPAddress, command.UserAgent); err != nil {
 				return err
 			}
 
-			if err := tx.Users().ReplaceMfaMethods(ctx, user.ID, user.MfaMethods); err != nil {
+			sessionID, err := s.UUIDGenerator.NewString()
+			if err != nil {
+				return apperrors.NewInternal("generate session id")
+			}
+
+			// Determine session TTL based on EnableSigninSession flag.
+			effectiveTTL := sessionTTL
+			if !application.EnableSigninSession {
+				effectiveTTL = shortSessionTTL
+			}
+
+			// authLevel 已在 MFA 检查之前声明（"password" / "mfa"），
+			// 依据 MFA 是否实际完成验证来决定。
+			sid, err := newSessionSid()
+			if err != nil {
+				return err
+			}
+			session := &sessiondomain.Session{
+				ID:                  sessionID,
+				Sid:                 sid,
+				UserID:              user.ID,
+				Username:            user.Username,
+				OrganizationID:      organization.ID,
+				OrganizationSlug:    organization.Slug,
+				ApplicationID:       application.ID,
+				ApplicationSlug:     application.Slug,
+				SessionState:        statusActive,
+				DeviceInfo:          map[string]any{},
+				IPAddress:           strings.TrimSpace(command.IPAddress),
+				UserAgent:           strings.TrimSpace(command.UserAgent),
+				ExpiresAt:           now.Add(effectiveTTL),
+				CreatedAt:           now,
+				LastSeenAt:          now,
+				UpdatedAt:           now,
+				Revision:            1,
+				AuthenticationLevel: authLevel,
+			}
+			if err := tx.Sessions().Create(ctx, session); err != nil {
 				return err
 			}
 
@@ -383,190 +535,90 @@ func (s *Service) Login(ctx context.Context, command LoginCommand) (*LoginResult
 				"",
 				"",
 				"",
-				user.OrganizationID,
-				user.ID,
-				"user.updated",
-				"user",
-				user.ID,
-				"user",
-				"user.updated",
+				session.OrganizationID,
+				session.UserID,
+				"session.created",
+				"session",
+				session.ID,
+				"session",
+				"session.created",
 				map[string]any{},
 			); err != nil {
 				return err
 			}
-
-			// F3: EnableMfaRemember mints a standalone remember-me family once MFA
-			// actually completes. Failures are warn-only so the login still succeeds.
-			if command.EnableMfaRemember {
-				if repo, repoErr := rememberMeRepo(tx); repoErr != nil {
-					slog.WarnContext(ctx, "remember-me repository unavailable; skipping issuance", "user_id", user.ID, "error", repoErr)
-				} else if issued, issueErr := s.issueRememberMeInTx(ctx, tx, repo, organization.ID, user.ID, application.ID, now); issueErr != nil {
-					slog.WarnContext(ctx, "failed to issue remember-me token after MFA", "user_id", user.ID, "error", issueErr)
-				} else {
-					loginRememberMeToken = issued.Token
-					loginRememberMeExpiresAt = &issued.ExpiresAt
+			// S9: revoke the session carried by the request (prevents session fixation
+			// when an attacker has pre-planted a cookie on the victim's browser).
+			// Not best-effort: if the revoke fails, the whole login transaction rolls
+			// back, because keeping both sessions alive would silently defeat the
+			// rotation. Missing/already-revoked sessions stay tolerated (see
+			// revokePreviousSessionForRotation).
+			if strings.TrimSpace(command.PreviousSessionID) != "" {
+				if err := revokePreviousSessionForRotation(ctx, tx.Sessions(), command.PreviousSessionID, now); err != nil {
+					return err
 				}
-			}
-		}
-
-		// OPEN-API-18 Phase 3: require_mfa 两阶段拆分 pre-check
-		// session 创建前检查并发策略是否触发 require_mfa：
-		//  超限 + require_mfa + authLevel < "mfa" → 返回 MFA challenge（同组织级 MFA 复用）
-		//  authLevel 已经是 "mfa"/"fido2"（本次登录里已经过了 MFA / FaceID / WebAuthn）→ 直接跳过
-		//  并发上限未超限 / 策略不是 require_mfa → 跳过
-		//  用户没有 MFA 方法 + require_mfa → fail-closed（无法满足策略）
-		if triggered, err := preCheckRequireMFA(ctx, tx, user, organization.ID, authLevel); err != nil {
-			return err
-		} else if triggered {
-			if challenge == nil {
-				challenge, err = s.createLoginChallenge(ctx, tx, organization.ID, user.ID, application.ID, now)
-				if err != nil {
+				if err := s.embedAuditOutboxPlain(
+					tx,
+					ctx,
+					"",
+					"",
+					"",
+					organization.ID,
+					"",
+					"session.revoked",
+					"session",
+					command.PreviousSessionID,
+					"session",
+					"session.revoked",
+					map[string]any{},
+				); err != nil {
 					return err
 				}
 			}
-			methods := s.mfaMethodsWithPasskeySecondFactor(ctx, tx, organization, user, enabledVerifiedMfaMethods(user))
-			result = &LoginResult{Response: toMfaRequiredLoginResponse(user, user.PreferredMfaType, methods, challenge.ID, challenge.State, challenge.ExpiresAt)}
+
+			// 登录方式无关的会话策略与 signin 统计（排他登录 / 并发上限 / LastSignin*）。
+			if err := s.applyLoginSessionPolicies(ctx, tx, user, application, organization.ID, session, now); err != nil {
+				return err
+			}
+			// 异常登录检测只记录告警，不阻断登录。
+			s.warnAnomalousLogin(ctx, tx, user.ID, session.IPAddress)
+
+			// HandleLoggedIn: generate the appropriate response based on response_type.
+			loginResponse, err := s.handleLoggedIn(ctx, tx, command, organization, application, user, sid, now)
+			if err != nil {
+				return err
+			}
+			applyPasswordStateNotice(loginResponse, user.Credentials, resolvePasswordPolicy(organization), passwordState)
+
+			result = &LoginResult{
+				SessionID:           sessionID,
+				Response:            *loginResponse,
+				RememberMeToken:     loginRememberMeToken,
+				RememberMeExpiresAt: loginRememberMeExpiresAt,
+			}
 			return nil
+		})
+		if err != errRadiusProofRequired {
+			break
 		}
-
-		if !riskEvaluated {
-			if proceed, riskErr := evaluateRisk(); riskErr != nil {
-				return riskErr
-			} else if !proceed {
-				return nil
-			}
+		if radiusPreverificationRetry {
+			return nil, apperrors.NewInternal("radius mfa preverification did not produce a proof")
 		}
-
-		if challenge != nil {
-			if err := tx.MfaChallenges().Delete(ctx, challenge.ID); err != nil {
-				return err
-			}
-			if err := s.embedAuditOutboxPlain(
-				tx, ctx, "", "", "", organization.ID, "", "mfa.challenge.deleted",
-				loginMethodMFA, challenge.ID, loginMethodMFA, "mfa.challenge.deleted", map[string]any{},
-			); err != nil {
-				return err
-			}
-		}
-
-		// ── ADR-029 pre_login extension point ───────────────────────────
-		// Credentials verified, risk passed; policy actions get the final
-		// say before a session exists. Fail-closed; deny reasons stay
-		// server-side (audit/execution logs), never echoed to the caller.
-		if err := s.enforceActionsPreLogin(ctx, channelFromCommand(command), organization.ID, user.ID, user.Username,
-			application.ID, command.IPAddress, command.UserAgent); err != nil {
-			return err
-		}
-
-		sessionID, err := s.UUIDGenerator.NewString()
+		radiusPreverificationRetry = true
+		credentialFailure = false
+		failedMfaChallenge = nil
+		staleChallengeID = ""
+		var radiusFailure *mfaChallengeFailure
+		radiusProof, radiusFailure, err = s.preverifyRadiusLogin(ctx, command, credentialProof, s.Clock.Now())
 		if err != nil {
-			return apperrors.NewInternal("generate session id")
-		}
-
-		// Determine session TTL based on EnableSigninSession flag.
-		effectiveTTL := sessionTTL
-		if !application.EnableSigninSession {
-			effectiveTTL = shortSessionTTL
-		}
-
-		// authLevel 已在 MFA 检查之前声明（"password" / "mfa"），
-		// 依据 MFA 是否实际完成验证来决定。
-		sid, err := newSessionSid()
-		if err != nil {
-			return err
-		}
-		session := &sessiondomain.Session{
-			ID:                  sessionID,
-			Sid:                 sid,
-			UserID:              user.ID,
-			Username:            user.Username,
-			OrganizationID:      organization.ID,
-			OrganizationSlug:    organization.Slug,
-			ApplicationID:       application.ID,
-			ApplicationSlug:     application.Slug,
-			SessionState:        statusActive,
-			DeviceInfo:          map[string]any{},
-			IPAddress:           strings.TrimSpace(command.IPAddress),
-			UserAgent:           strings.TrimSpace(command.UserAgent),
-			ExpiresAt:           now.Add(effectiveTTL),
-			CreatedAt:           now,
-			LastSeenAt:          now,
-			UpdatedAt:           now,
-			Revision:            1,
-			AuthenticationLevel: authLevel,
-		}
-		if err := tx.Sessions().Create(ctx, session); err != nil {
-			return err
-		}
-
-		if err := s.embedAuditOutboxPlain(
-			tx,
-			ctx,
-			"",
-			"",
-			"",
-			session.OrganizationID,
-			session.UserID,
-			"session.created",
-			"session",
-			session.ID,
-			"session",
-			"session.created",
-			map[string]any{},
-		); err != nil {
-			return err
-		}
-		// S9: revoke the session carried by the request (prevents session fixation
-		// when an attacker has pre-planted a cookie on the victim's browser).
-		// Not best-effort: if the revoke fails, the whole login transaction rolls
-		// back, because keeping both sessions alive would silently defeat the
-		// rotation. Missing/already-revoked sessions stay tolerated (see
-		// revokePreviousSessionForRotation).
-		if strings.TrimSpace(command.PreviousSessionID) != "" {
-			if err := revokePreviousSessionForRotation(ctx, tx.Sessions(), command.PreviousSessionID, now); err != nil {
-				return err
+			if radiusFailure != nil {
+				if recordErr := s.persistMfaChallengeFailure(systemCtx, *radiusFailure); recordErr != nil {
+					slog.WarnContext(systemCtx, "failed to persist MFA challenge failure",
+						"challenge_id", radiusFailure.ChallengeID, "error", recordErr)
+				}
 			}
-			if err := s.embedAuditOutboxPlain(
-				tx,
-				ctx,
-				"",
-				"",
-				"",
-				organization.ID,
-				"",
-				"session.revoked",
-				"session",
-				command.PreviousSessionID,
-				"session",
-				"session.revoked",
-				map[string]any{},
-			); err != nil {
-				return err
-			}
+			return nil, err
 		}
-
-		// 登录方式无关的会话策略与 signin 统计（排他登录 / 并发上限 / LastSignin*）。
-		if err := s.applyLoginSessionPolicies(ctx, tx, user, application, organization.ID, session, now); err != nil {
-			return err
-		}
-		// 异常登录检测只记录告警，不阻断登录。
-		s.warnAnomalousLogin(ctx, tx, user.ID, session.IPAddress)
-
-		// HandleLoggedIn: generate the appropriate response based on response_type.
-		loginResponse, err := s.handleLoggedIn(ctx, tx, command, organization, application, user, sid, now)
-		if err != nil {
-			return err
-		}
-		applyPasswordStateNotice(loginResponse, user.Credentials, resolvePasswordPolicy(organization), passwordState)
-
-		result = &LoginResult{
-			SessionID:           sessionID,
-			Response:            *loginResponse,
-			RememberMeToken:     loginRememberMeToken,
-			RememberMeExpiresAt: loginRememberMeExpiresAt,
-		}
-		return nil
-	})
+	}
 	if err != nil {
 		// The main login transaction has already rolled back. Persist the
 		// failure counter in its own transaction so lockout increments survive
@@ -627,7 +679,7 @@ func (s *Service) Login(ctx context.Context, command LoginCommand) (*LoginResult
 					"reason", failedLoginReason, "user_id", failedLoginUserID, "error", auditErr)
 			}
 		}
-		return nil, s.settleActionsRejection(systemCtx, err)
+		return nil, err
 	}
 
 	return result, nil

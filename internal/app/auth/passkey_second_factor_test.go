@@ -55,79 +55,7 @@ func TestPasskeyAsSecondFactorPolicyDefaultsOff(t *testing.T) {
 	}
 }
 
-func TestMfaMethodsWithPasskeySecondFactor(t *testing.T) {
-	user := newTestUser()
-
-	t.Run("switch off leaves stored methods untouched", func(t *testing.T) {
-		ctrl := gomock.NewController(t)
-		repo := webauthnmock.NewMockRepository(ctrl)
-		svc := newTestService(&loginTestUnitOfWork{webAuthnRepo: repo})
-		org := newTestOrg()
-
-		methods := svc.mfaMethodsWithPasskeySecondFactor(context.Background(),
-			&loginTestUnitOfWork{webAuthnRepo: repo}, org, user, totpOnlyMethods())
-		if len(methods) != 1 || methods[0].MethodType != "totp" {
-			t.Fatalf("methods = %+v, want TOTP only", methods)
-		}
-	})
-
-	t.Run("active credential appends passkey and keeps TOTP", func(t *testing.T) {
-		ctrl := gomock.NewController(t)
-		repo := webauthnmock.NewMockRepository(ctrl)
-		repo.EXPECT().ListByUserID(gomock.Any(), user.ID).
-			Return([]*webauthndomain.Credential{activePasskeyCredential(user.ID)}, nil)
-		uow := &loginTestUnitOfWork{webAuthnRepo: repo}
-		svc := newTestService(uow)
-		org := newTestOrg(func(o *orgdomain.Organization) {
-			o.Security.MfaPolicy = map[string]any{"passkeyAsSecondFactor": true}
-		})
-
-		methods := svc.mfaMethodsWithPasskeySecondFactor(context.Background(), uow, org, user, totpOnlyMethods())
-		if len(methods) != 2 {
-			t.Fatalf("methods = %+v, want TOTP + passkey", methods)
-		}
-		if methods[0].MethodType != "totp" || methods[1].MethodType != loginMfaMethodPasskey {
-			t.Fatalf("methods = %+v, want TOTP then passkey", methods)
-		}
-	})
-
-	t.Run("revoked credential is not offered", func(t *testing.T) {
-		ctrl := gomock.NewController(t)
-		repo := webauthnmock.NewMockRepository(ctrl)
-		revoked := activePasskeyCredential(user.ID)
-		revoked.Status = webauthndomain.CredentialStatusRevoked
-		repo.EXPECT().ListByUserID(gomock.Any(), user.ID).
-			Return([]*webauthndomain.Credential{revoked}, nil)
-		uow := &loginTestUnitOfWork{webAuthnRepo: repo}
-		svc := newTestService(uow)
-		org := newTestOrg(func(o *orgdomain.Organization) {
-			o.Security.MfaPolicy = map[string]any{"passkeyAsSecondFactor": true}
-		})
-
-		methods := svc.mfaMethodsWithPasskeySecondFactor(context.Background(), uow, org, user, totpOnlyMethods())
-		if len(methods) != 1 {
-			t.Fatalf("methods = %+v, want TOTP only when the passkey is revoked", methods)
-		}
-	})
-
-	t.Run("lookup failure degrades to stored methods", func(t *testing.T) {
-		ctrl := gomock.NewController(t)
-		repo := webauthnmock.NewMockRepository(ctrl)
-		repo.EXPECT().ListByUserID(gomock.Any(), user.ID).Return(nil, context.DeadlineExceeded)
-		uow := &loginTestUnitOfWork{webAuthnRepo: repo}
-		svc := newTestService(uow)
-		org := newTestOrg(func(o *orgdomain.Organization) {
-			o.Security.MfaPolicy = map[string]any{"passkeyAsSecondFactor": true}
-		})
-
-		methods := svc.mfaMethodsWithPasskeySecondFactor(context.Background(), uow, org, user, totpOnlyMethods())
-		if len(methods) != 1 {
-			t.Fatalf("methods = %+v, want TOTP only on lookup failure", methods)
-		}
-	})
-}
-
-func TestPasswordLogin_MfaRequiredOffersPasskeyWhenOrganizationOptsIn(t *testing.T) {
+func TestPasswordLoginMfaRequiredDoesNotOfferUnboundPasskeyCeremony(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	org := newTestOrg(func(o *orgdomain.Organization) {
 		o.Security = orgdomain.OrganizationSecurityPolicy{
@@ -144,9 +72,6 @@ func TestPasswordLogin_MfaRequiredOffersPasskeyWhenOrganizationOptsIn(t *testing
 	app := newTestApp()
 
 	repo := webauthnmock.NewMockRepository(ctrl)
-	studentID := user.ID
-	repo.EXPECT().ListByUserID(gomock.Any(), studentID).
-		Return([]*webauthndomain.Credential{activePasskeyCredential(studentID)}, nil)
 
 	uow := newTestUow(org, user, app)
 	uow.webAuthnRepo = repo
@@ -177,7 +102,7 @@ func TestPasswordLogin_MfaRequiredOffersPasskeyWhenOrganizationOptsIn(t *testing
 	if !hasTotp {
 		t.Fatalf("available methods = %+v, want TOTP fallback", result.Response.AvailableMfaMethods)
 	}
-	if !hasPasskey {
-		t.Fatalf("available methods = %+v, want passkey second factor", result.Response.AvailableMfaMethods)
+	if hasPasskey {
+		t.Fatalf("available methods = %+v, want no passkey without a challenge-bound ceremony", result.Response.AvailableMfaMethods)
 	}
 }

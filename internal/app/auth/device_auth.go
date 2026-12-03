@@ -266,10 +266,10 @@ func (s *Service) DeviceToken(ctx context.Context, command DeviceTokenCommand) (
 		return nil
 	})
 	if actionsGateErr != nil {
-		return nil, s.settleActionsRejection(ctx, actionsGateErr)
+		return nil, actionsGateErr
 	}
 	if err != nil {
-		return nil, apperrors.WrapInternal(s.settleActionsRejection(ctx, err), "device token transaction")
+		return nil, apperrors.WrapInternal(err, "device token transaction")
 	}
 
 	return response, nil

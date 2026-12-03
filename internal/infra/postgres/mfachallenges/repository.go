@@ -65,6 +65,17 @@ func challengeMetadataJSON(challenge *domain.Challenge) ([]byte, error) {
 	return shared.MarshalJSON(challenge.Metadata)
 }
 
+func (r Repository) Consume(ctx context.Context, challenge *domain.Challenge) error {
+	result, err := r.db.Exec(ctx, queryConsumeChallenge, challenge.ID, challenge.Revision, challenge.State)
+	if err != nil {
+		return err
+	}
+	if result.RowsAffected() == 0 {
+		return apperrors.NewConflict("login challenge state changed")
+	}
+	return nil
+}
+
 func (r Repository) Delete(ctx context.Context, id string) error {
 	result, err := r.db.Exec(ctx, queryDeleteChallenge, id)
 	if err != nil {

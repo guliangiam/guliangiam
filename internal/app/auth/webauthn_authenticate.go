@@ -12,7 +12,6 @@ import (
 	appuow "github.com/guliangiam/guliangiam/internal/app/uow"
 	applicationdomain "github.com/guliangiam/guliangiam/internal/domain/applications"
 	sessionsdomain "github.com/guliangiam/guliangiam/internal/domain/sessions"
-	userdomain "github.com/guliangiam/guliangiam/internal/domain/users"
 	web3identitydomain "github.com/guliangiam/guliangiam/internal/domain/web3identity"
 	webauthndomain "github.com/guliangiam/guliangiam/internal/domain/webauthn"
 	apperrors "github.com/guliangiam/guliangiam/internal/platform/errors"
@@ -28,88 +27,87 @@ func (s *Service) WebAuthnAuthenticationBegin(ctx context.Context, command WebAu
 		return nil, apperrors.NewInvalidArgument("organizationSlug is required")
 	}
 
-	organization, err := s.UOW.Organizations().GetBySlugPublic(ctx, command.OrganizationSlug)
+	// 匿名登录没有可信租户作用域，只有两处需要越权读取：
+	// 1) 组织 slug → 组织实体（组织目录本身是登录前就必须可见的公共信息）；
+	// 2) 之后的用户/凭证/挑战全部收窄到该组织，不再使用全库可见的 System 作用域。
+	organization, err := s.UOW.Organizations().GetBySlug(tenantctx.System(ctx), command.OrganizationSlug)
 	if err != nil {
 		return nil, err
 	}
 	ctx = tenantctx.WithTenantScope(ctx, organization.ID, organization.Slug, tenantctx.TenantFilterCross)
+	if !passkeyEnabled(organization) {
+		return nil, apperrors.NewForbidden("passkey is disabled for this organization")
+	}
+	if organization.DisableSignin {
+		return nil, apperrors.NewForbidden("organization has sign-in disabled")
+	}
 
-	var user *userdomain.User
-	var allowedIDs []string
-	var challenge, challengeID, rpID string
-	err = s.UOW.WithinTransaction(ctx, func(ctx context.Context, tx appuow.UnitOfWork) error {
-		organization, err = tx.Organizations().GetByID(ctx, organization.ID)
-		if err != nil {
-			return err
-		}
-		if !passkeyEnabled(organization) {
-			return apperrors.NewForbidden("passkey is disabled for this organization")
-		}
-		if organization.DisableSignin {
-			return apperrors.NewForbidden("organization has sign-in disabled")
-		}
+	user, err := s.UOW.Users().GetByUsername(ctx, organization.ID, command.Username)
+	if err != nil {
+		return nil, mapWebAuthnUserLookupError(err)
+	}
+	if !isUserAllowedToLogin(user.Status, user.IsForbidden) {
+		return nil, apperrors.NewForbidden("user cannot sign in")
+	}
 
-		user, err = tx.Users().GetByUsername(ctx, organization.ID, command.Username)
-		if err != nil {
-			return mapWebAuthnUserLookupError(err)
-		}
-		if !isUserAllowedToLogin(user.Status, user.IsForbidden) {
-			return apperrors.NewForbidden("user cannot sign in")
-		}
-
-		credentials, err := tx.WebAuthnCredentials().ListByUserID(ctx, user.ID)
-		if err != nil {
-			return err
-		}
-		if len(credentials) == 0 {
-			return apperrors.NewWithMeta(apperrors.CodeInvalidArgument,
-				"no WebAuthn credentials registered for this user",
-				map[string]any{"reason": "credential_not_found"})
-		}
-
-		allowedIDs = make([]string, 0, len(credentials))
-		for _, cred := range credentials {
-			if cred.Status == webauthndomain.CredentialStatusActive {
-				allowedIDs = append(allowedIDs, base64.RawURLEncoding.EncodeToString(cred.CredentialID))
-			}
-		}
-		if len(allowedIDs) == 0 {
-			return apperrors.NewWithMeta(apperrors.CodeInvalidArgument,
-				"no active WebAuthn credentials registered for this user",
-				map[string]any{"reason": "credential_not_found"})
-		}
-
-		challenge, err = generateWebAuthnChallenge()
-		if err != nil {
-			return apperrors.NewInternal("generate webauthn challenge")
-		}
-		rpID, err = s.webAuthnRelyingPartyID()
-		if err != nil {
-			return err
-		}
-		now := s.Clock.Now()
-		challengeID, err = s.UUIDGenerator.NewString()
-		if err != nil {
-			return apperrors.NewInternal("generate webauthn challenge id")
-		}
-		if err := tx.WebAuthnCredentials().CreateChallenge(ctx, &webauthndomain.Challenge{
-			ID:             challengeID,
-			ChallengeHash:  webauthndomain.HashChallenge(challenge),
-			CeremonyType:   webauthndomain.CeremonyTypeAuthentication,
-			UserID:         user.ID,
-			OrganizationID: organization.ID,
-			RelyingPartyID: rpID,
-			ExpiresAt:      now.Add(webAuthnChallengeTimeout),
-			CreatedAt:      now,
-			UpdatedAt:      now,
-			Revision:       1,
-		}); err != nil {
-			return apperrors.NewInternal("store webauthn challenge")
-		}
-		return nil
-	})
+	// Look up existing credentials for this user.
+	credentials, err := s.UOW.WebAuthnCredentials().ListByUserID(ctx, user.ID)
 	if err != nil {
 		return nil, err
+	}
+
+	if len(credentials) == 0 {
+		return nil, apperrors.NewWithMeta(apperrors.CodeInvalidArgument,
+			"no WebAuthn credentials registered for this user",
+			map[string]any{"reason": "credential_not_found"})
+	}
+
+	// 已撤销的凭证不进 allowCredentials：否则浏览器会把它当作可用项让用户确认，
+	// 直到 finish 才被 S3 守卫拒绝，表现为「弹窗成功但登录失败」。
+	allowedIDs := make([]string, 0, len(credentials))
+	for _, cred := range credentials {
+		if cred.Status != webauthndomain.CredentialStatusActive {
+			continue
+		}
+		allowedIDs = append(allowedIDs, base64.RawURLEncoding.EncodeToString(cred.CredentialID))
+	}
+
+	if len(allowedIDs) == 0 {
+		return nil, apperrors.NewWithMeta(apperrors.CodeInvalidArgument,
+			"no active WebAuthn credentials registered for this user",
+			map[string]any{"reason": "credential_not_found"})
+	}
+
+	challenge, err := generateWebAuthnChallenge()
+	if err != nil {
+		return nil, apperrors.NewInternal("generate webauthn challenge")
+	}
+
+	// 挑战落到服务端表里（只存哈希），finish 才能在任何副本上原子消费它。
+	// RP ID 与注册路径同一来源（服务端推导），finish 以行里固化的值为准。
+	rpID, err := s.webAuthnRelyingPartyID()
+	if err != nil {
+		return nil, err
+	}
+
+	now := s.Clock.Now()
+	challengeID, err := s.UUIDGenerator.NewString()
+	if err != nil {
+		return nil, apperrors.NewInternal("generate webauthn challenge id")
+	}
+	if err := s.UOW.WebAuthnCredentials().CreateChallenge(ctx, &webauthndomain.Challenge{
+		ID:             challengeID,
+		ChallengeHash:  webauthndomain.HashChallenge(challenge),
+		CeremonyType:   webauthndomain.CeremonyTypeAuthentication,
+		UserID:         user.ID,
+		OrganizationID: organization.ID,
+		RelyingPartyID: rpID,
+		ExpiresAt:      now.Add(webAuthnChallengeTimeout),
+		CreatedAt:      now,
+		UpdatedAt:      now,
+		Revision:       1,
+	}); err != nil {
+		return nil, apperrors.NewInternal("store webauthn challenge")
 	}
 
 	// 与 finish 同一策略来源：浏览器拿到的 UV 要求必须与服务端校验口径一致。
@@ -150,78 +148,66 @@ func (s *Service) WebAuthnAuthenticationFinish(ctx context.Context, command WebA
 		return nil, "", err
 	}
 
+	// 与 begin 同口径：仅组织 slug 解析使用跨租户读取，随后立即收窄到目标组织。
 	if strings.TrimSpace(command.OrganizationSlug) == "" {
 		return nil, "", apperrors.NewInvalidArgument("organizationSlug is required")
 	}
-	organization, err := s.UOW.Organizations().GetBySlugPublic(ctx, command.OrganizationSlug)
+	organization, err := s.UOW.Organizations().GetBySlug(tenantctx.System(ctx), command.OrganizationSlug)
 	if err != nil {
 		return nil, "", err
 	}
 	ctx = tenantctx.WithTenantScope(ctx, organization.ID, organization.Slug, tenantctx.TenantFilterCross)
-
-	var user *userdomain.User
-	var sessionData *webauthndomain.Challenge
-	var credential *webauthndomain.Credential
-	var credentialIDBytes []byte
-	var challengeErr error
-	err = s.UOW.WithinTransaction(ctx, func(ctx context.Context, tx appuow.UnitOfWork) error {
-		organization, err = tx.Organizations().GetByID(ctx, organization.ID)
-		if err != nil {
-			return err
-		}
-		if !passkeyEnabled(organization) {
-			return apperrors.NewForbidden("passkey is disabled for this organization")
-		}
-		if organization.DisableSignin {
-			return apperrors.NewForbidden("organization has sign-in disabled")
-		}
-
-		user, err = tx.Users().GetByUsername(ctx, organization.ID, command.Username)
-		if err != nil {
-			return mapWebAuthnUserLookupError(err)
-		}
-		if !isUserAllowedToLogin(user.Status, user.IsForbidden) {
-			return apperrors.NewForbidden("user cannot sign in")
-		}
-
-		sessionData, err = tx.WebAuthnCredentials().ConsumeChallenge(ctx, command.ChallengeID, s.Clock.Now())
-		if err != nil {
-			return apperrors.NewWithMeta(apperrors.CodeGone,
-				"authentication challenge is missing, expired or already used",
-				map[string]any{"reason": "challenge_expired"})
-		}
-		if sessionData.CeremonyType != webauthndomain.CeremonyTypeAuthentication {
-			challengeErr = apperrors.NewForbidden("challenge was issued for another ceremony")
-			return nil
-		}
-		if strings.TrimSpace(command.Challenge) == "" || !sessionData.MatchesChallenge(command.Challenge) {
-			challengeErr = apperrors.NewWithMeta(apperrors.CodeUnprocessableEntity,
-				"challenge does not match the one issued by begin",
-				map[string]any{"reason": "challenge_mismatch"})
-			return nil
-		}
-		if sessionData.UserID != user.ID {
-			challengeErr = apperrors.NewForbidden("challenge session user does not match submitted username")
-			return nil
-		}
-		credentialIDBytes, err = base64.RawURLEncoding.DecodeString(command.CredentialID)
-		if err != nil {
-			challengeErr = apperrors.NewInvalidArgument("invalid credentialId encoding")
-			return nil
-		}
-		credential, err = tx.WebAuthnCredentials().GetByCredentialID(ctx, credentialIDBytes)
-		if err != nil {
-			return apperrors.NewWithMeta(apperrors.CodeUnprocessableEntity,
-				"credential not found",
-				map[string]any{"reason": "credential_not_found"})
-		}
-		return nil
-	})
-	if err != nil {
-		return nil, "", err
+	if !passkeyEnabled(organization) {
+		return nil, "", apperrors.NewForbidden("passkey is disabled for this organization")
 	}
-	if challengeErr != nil {
-		return nil, "", challengeErr
+	if organization.DisableSignin {
+		return nil, "", apperrors.NewForbidden("organization has sign-in disabled")
+	}
+
+	user, err := s.UOW.Users().GetByUsername(ctx, organization.ID, command.Username)
+	if err != nil {
+		return nil, "", mapWebAuthnUserLookupError(err)
+	}
+	if !isUserAllowedToLogin(user.Status, user.IsForbidden) {
+		return nil, "", apperrors.NewForbidden("user cannot sign in")
+	}
+
+	// 原子消费挑战行：只有「未消费且未过期」的行能被抢到，并发 finish 只有一个能赢。
+	sessionData, consumeErr := s.UOW.WebAuthnCredentials().ConsumeChallenge(ctx, command.ChallengeID, s.Clock.Now())
+	if consumeErr != nil {
+		// 缺失 / 已消费 / 已过期在仓储层同为 NotFound，这里统一 410 且消息一致，
+		// 调用方无法据此枚举挑战是否曾经存在。
+		return nil, "", apperrors.NewWithMeta(apperrors.CodeGone,
+			"authentication challenge is missing, expired or already used",
+			map[string]any{"reason": "challenge_expired"})
+	}
+	// 两个 ceremony 共用一张表：拿注册挑战来完成认证同样是跨 ceremony 重放。
+	if sessionData.CeremonyType != webauthndomain.CeremonyTypeAuthentication {
+		return nil, "", apperrors.NewForbidden("challenge was issued for another ceremony")
+	}
+	// 明文挑战不落库，用客户端回传的明文重算哈希比对；空明文一律拒绝。
+	if strings.TrimSpace(command.Challenge) == "" || !sessionData.MatchesChallenge(command.Challenge) {
+		return nil, "", apperrors.NewWithMeta(apperrors.CodeUnprocessableEntity,
+			"challenge does not match the one issued by begin",
+			map[string]any{"reason": "challenge_mismatch"})
+	}
+
+	// S2: bind the submitted username to the session-bound user ID.
+	if sessionData.UserID != user.ID {
+		return nil, "", apperrors.NewForbidden("challenge session user does not match submitted username")
+	}
+
+	// Decode the credential ID and look up the stored credential.
+	credentialIDBytes, err := base64.RawURLEncoding.DecodeString(command.CredentialID)
+	if err != nil {
+		return nil, "", apperrors.NewInvalidArgument("invalid credentialId encoding")
+	}
+
+	credential, err := s.UOW.WebAuthnCredentials().GetByCredentialID(ctx, credentialIDBytes)
+	if err != nil {
+		return nil, "", apperrors.NewWithMeta(apperrors.CodeUnprocessableEntity,
+			"credential not found",
+			map[string]any{"reason": "credential_not_found"})
 	}
 
 	// S3 guard: revoked/deactivated credentials must not authenticate.
@@ -303,7 +289,34 @@ func (s *Service) WebAuthnAuthenticationFinish(ctx context.Context, command WebA
 			map[string]any{"reason": reason})
 	}
 
+	// 协议上下文的目标应用。普通控制台登录不带 applicationId，此时解析组织的
+	// 默认应用（app-<orgSlug>）——sessions.application_id 是 NOT NULL 外键，
+	// 留空会让会话创建在 Postgres 侧以 22P02（invalid uuid）失败并变成 500。
 	var application *applicationdomain.Application
+	if strings.TrimSpace(command.ApplicationID) != "" {
+		application, err = s.UOW.Applications().GetByIDForOrganization(ctx, command.ApplicationID, organization.ID)
+		if err != nil {
+			return nil, "", err
+		}
+		if application == nil || application.OrganizationID != organization.ID {
+			return nil, "", apperrors.NewUnauthorized("webauthn application does not belong to the user organization")
+		}
+	} else if strings.TrimSpace(command.ResponseType) == "" {
+		// 仅普通控制台登录（无协议上下文）才补默认应用；带 responseType 的
+		// 协议登录必须显式给出 applicationId，否则不能臆测目标应用。
+		var source applicationReferenceSource
+		application, source, err = resolveApplicationReferenceWithSource(ctx, s.UOW.Applications(), organization, organization.Slug)
+		if err != nil {
+			return nil, "", err
+		}
+		slog.InfoContext(ctx, "default application resolved",
+			"organization_id", organization.ID, "application_id", application.ID, "source", string(source))
+	}
+	// 协议产物必须以目标应用为输入（回调地址白名单、client_id、SAML SP 等都在
+	// 应用上）。缺应用时 handleLoggedIn 会在 nil 指针上取字段，这里提前拦成 422。
+	if application == nil && strings.TrimSpace(command.ResponseType) != "" {
+		return nil, "", apperrors.NewInvalidArgument("applicationId is required when responseType is set")
+	}
 	loginCommand := LoginCommand{
 		OrganizationSlug: organization.Slug,
 		Username:         user.Username,
@@ -320,40 +333,26 @@ func (s *Service) WebAuthnAuthenticationFinish(ctx context.Context, command WebA
 	err = s.UOW.WithinTransaction(ctx, func(ctx context.Context, tx appuow.UnitOfWork) error {
 		now := s.Clock.Now()
 
-		organization, err = tx.Organizations().GetByID(ctx, organization.ID)
-		if err != nil {
-			return err
-		}
-		if !passkeyEnabled(organization) {
-			return apperrors.NewForbidden("passkey is disabled for this organization")
-		}
+		// Admission uses current rows on the signing transaction, not the snapshot
+		// observed before cryptographic verification.
 		user, err = tx.Users().GetByID(ctx, user.ID)
 		if err != nil {
 			return err
 		}
-		if strings.TrimSpace(command.ApplicationID) != "" {
-			application, err = tx.Applications().GetByID(ctx, command.ApplicationID)
-			if err != nil {
-				return err
-			}
-		} else if strings.TrimSpace(command.ResponseType) == "" {
-			var source applicationReferenceSource
-			application, source, err = resolveApplicationReferenceWithSource(ctx, tx.Applications(), organization, organization.Slug)
-			if err != nil {
-				return err
-			}
-			slog.InfoContext(ctx, "default application resolved",
-				"organization_id", organization.ID, "application_id", application.ID, "source", string(source))
+		if user.OrganizationID != organization.ID {
+			return apperrors.NewUnauthorized("webauthn user does not belong to the organization")
 		}
-		if application == nil && strings.TrimSpace(command.ResponseType) != "" {
-			return apperrors.NewInvalidArgument("applicationId is required when responseType is set")
+		organization, err = tx.Organizations().GetByID(ctx, organization.ID)
+		if err != nil {
+			return err
 		}
 		if application != nil {
-			if application.OrganizationID != organization.ID {
-				return apperrors.NewUnauthorized("passkey application does not belong to the user organization")
+			application, err = tx.Applications().GetByIDForOrganization(ctx, application.ID, organization.ID)
+			if err != nil {
+				return err
 			}
-			if application.DisableSignin {
-				return apperrors.NewForbidden("application has sign-in disabled")
+			if application.OrganizationID != organization.ID {
+				return apperrors.NewUnauthorized("webauthn application does not belong to the user organization")
 			}
 		}
 		if err := checkLoginAdmission(ctx, tx, organization, application, user, now); err != nil {
@@ -363,38 +362,17 @@ func (s *Service) WebAuthnAuthenticationFinish(ctx context.Context, command WebA
 			return err
 		}
 
-		uid := user.ID
-		if evalErr := s.evaluateLoginRisk(ctx, tx, "webauthn", organization.ID, &uid,
-			command.IPAddress, command.UserAgent, "",
-			map[string]any{"credential_id": credential.ID, "challenge_id": command.ChallengeID}); evalErr != nil {
-			switch evalErr.(type) {
-			case *RiskDeniedError, *RiskChallengeError:
-				return apperrors.NewUnauthorized("access denied by risk assessment")
-			default:
-				return evalErr
+		// 签名计数器与登录态同事务推进：要么「计数器 + 会话」一起生效，
+		// 要么都不生效，不留下计数器已前进但没有登录态的中间态。
+		//
+		// 认证器可以不上报计数器（received=0，规范允许），此时不写回：仓储的
+		// `sign_count < $1` 单调性谓词在 stored=0 / received=0 时命中 0 行，
+		// 会把合法登录误判成回退。真正的回退（received>0 且 < stored）已在
+		// VerifyAssertion 里于写入前拦截。
+		if newSignCount > 0 {
+			if err := tx.WebAuthnCredentials().UpdateSignCount(ctx, credential.ID, newSignCount); err != nil {
+				return err
 			}
-		}
-
-		applicationID := ""
-		if application != nil {
-			applicationID = application.ID
-		}
-		if err := s.enforceActionsPreLogin(ctx, "webauthn", organization.ID, user.ID, user.Username,
-			applicationID, command.IPAddress, command.UserAgent); err != nil {
-			return err
-		}
-
-		activeCredential, err := tx.WebAuthnCredentials().GetByCredentialID(ctx, credentialIDBytes)
-		if err != nil {
-			return apperrors.NewUnauthorized("webauthn credential is no longer available")
-		}
-		if activeCredential.ID != credential.ID || activeCredential.UserID != user.ID || activeCredential.Status != webauthndomain.CredentialStatusActive {
-			return apperrors.NewUnauthorized("webauthn credential is no longer active for this user")
-		}
-		// 条件 UPDATE 在签发前原子复核属主、active 状态与计数单调性；
-		// 重读后的状态撤销也无法在签发事务中重新打开窗口。
-		if err := tx.WebAuthnCredentials().UpdateSignCountForActiveOwner(ctx, credential.ID, user.ID, newSignCount); err != nil {
-			return err
 		}
 
 		// Layer 2: touch passkey → EVM mapping last_used_at (if any) and
@@ -512,7 +490,7 @@ func (s *Service) WebAuthnAuthenticationFinish(ctx context.Context, command WebA
 		return nil
 	})
 	if err != nil {
-		return nil, "", s.settleActionsRejection(ctx, err)
+		return nil, "", err
 	}
 
 	return result, issuedSessionID, nil

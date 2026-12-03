@@ -5,10 +5,11 @@ import (
 	"log/slog"
 	"strings"
 
+	"github.com/google/uuid"
+
 	applicationdomain "github.com/guliangiam/guliangiam/internal/domain/applications"
 	orgdomain "github.com/guliangiam/guliangiam/internal/domain/organizations"
 	apperrors "github.com/guliangiam/guliangiam/internal/platform/errors"
-	"github.com/guliangiam/guliangiam/internal/platform/uuid"
 )
 
 // applicationReferenceRepository is the slice of the applications repository a
@@ -30,11 +31,10 @@ type applicationReferenceRepository interface {
 // Resolution order — every lookup is scoped to the already-resolved
 // organization, so a reference can never cross a tenant:
 //
-//  1. a syntactically valid UUID  -> GetByID
-//  2. an application slug         -> GetByOrganizationAndSlug
-//  3. the organization's own slug -> that organization's default application
-//     (`app-<orgSlug>`), which is what callers mean when they
-//     send the organization name instead of an application name
+//  1. a syntactically valid UUID  -> GetByID (not found is a client error)
+//  2. the organization's own slug -> configured default application, then
+//     the legacy `app-<orgSlug>` fallback
+//  3. an application slug         -> GetByOrganizationAndSlug
 //
 // Anything else is a client error: 400 invalid_argument, never a database
 // failure.
@@ -74,9 +74,13 @@ func resolveApplicationReferenceWithSource(
 		return nil, "", apperrors.NewInvalidArgument("applicationId is required")
 	}
 
-	if uuid.IsValid(ref) {
-		app, err := apps.GetByID(ctx, ref)
+	if parsed, parseErr := uuid.Parse(ref); parseErr == nil {
+		canonicalID := parsed.String()
+		app, err := apps.GetByID(ctx, canonicalID)
 		if err != nil {
+			if isNotFoundError(err) {
+				return nil, applicationSourceUUID, apperrors.NewInvalidArgument("application not found: " + ref)
+			}
 			return nil, applicationSourceUUID, apperrors.WrapInternalf(err, "lookup application by UUID %q", ref)
 		}
 		return app, applicationSourceUUID, nil
@@ -84,16 +88,6 @@ func resolveApplicationReferenceWithSource(
 
 	if organization == nil {
 		return nil, "", apperrors.NewInvalidArgument("applicationId must be a UUID when no organization is given")
-	}
-
-	application, err := apps.GetByOrganizationAndSlug(ctx, organization.ID, ref)
-	if err == nil {
-		return application, applicationSourceSlug, nil
-	}
-	if !isNotFoundError(err) {
-		slog.ErrorContext(ctx, "application lookup by slug failed",
-			"application", ref, "organization_id", organization.ID, "error", err)
-		return nil, applicationSourceSlug, apperrors.WrapInternalf(err, "lookup application by slug %q in organization %s", ref, organization.ID)
 	}
 
 	orgSlug := strings.TrimSpace(organization.Slug)
@@ -114,6 +108,16 @@ func resolveApplicationReferenceWithSource(
 		if !isNotFoundError(defaultErr) {
 			return nil, applicationSourceLegacySlug, apperrors.WrapInternalf(defaultErr, "lookup default application app-%s in organization %s", orgSlug, organization.ID)
 		}
+	}
+
+	application, err := apps.GetByOrganizationAndSlug(ctx, organization.ID, ref)
+	if err == nil {
+		return application, applicationSourceSlug, nil
+	}
+	if !isNotFoundError(err) {
+		slog.ErrorContext(ctx, "application lookup by slug failed",
+			"application", ref, "organization_id", organization.ID, "error", err)
+		return nil, applicationSourceSlug, apperrors.WrapInternalf(err, "lookup application by slug %q in organization %s", ref, organization.ID)
 	}
 
 	return nil, "", apperrors.NewInvalidArgument("application not found: " + ref)

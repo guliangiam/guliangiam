@@ -294,7 +294,7 @@ func (s *Service) ExchangeAuthorizationCode(ctx context.Context, command Exchang
 	})
 	if err != nil {
 		s.persistClientAuthMismatchAudit(ctx, err)
-		return nil, s.settleActionsRejection(ctx, err)
+		return nil, err
 	}
 
 	return response, nil

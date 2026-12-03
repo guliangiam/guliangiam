@@ -4,9 +4,11 @@ import (
 	"context"
 	"log/slog"
 	"strings"
+	"time"
 
 	appuow "github.com/guliangiam/guliangiam/internal/app/uow"
 	mfachallengedomain "github.com/guliangiam/guliangiam/internal/domain/mfachallenges"
+	platformcrypto "github.com/guliangiam/guliangiam/internal/platform/crypto"
 	apperrors "github.com/guliangiam/guliangiam/internal/platform/errors"
 )
 
@@ -27,6 +29,7 @@ func (s *Service) GetLoginChallenge(ctx context.Context, command LoginChallengeC
 
 	var response *LoginChallengeResponse
 	err := s.UOW.WithinTransaction(ctx, func(ctx context.Context, tx appuow.UnitOfWork) error {
+		now := s.Clock.Now()
 		challenge, err := tx.MfaChallenges().GetByID(ctx, challengeID)
 		if err != nil {
 			if appErr := apperrors.FromError(err); appErr.Code == apperrors.CodeNotFound {
@@ -34,8 +37,21 @@ func (s *Service) GetLoginChallenge(ctx context.Context, command LoginChallengeC
 			}
 			return err
 		}
-		if challenge.UserID != sessionUserID || challenge.OrganizationID != sessionOrgID {
+		if challenge.UserID != sessionUserID || challenge.OrganizationID != sessionOrgID || !challenge.ExpiresAt.After(now) {
 			return invalidChallengeError()
+		}
+		if command.CredentialKind == PushMfaCredentialKind &&
+			(challenge.MethodType != mfaTypePush || challenge.State != mfachallengedomain.StatePushPending) {
+			return invalidChallengeError()
+		}
+		if challenge.MethodType == mfaTypePush {
+			sessionApplicationID, err := pushChallengeApplicationID(ctx, tx, command.SessionID, command.SessionAccessToken, sessionUserID, sessionOrgID, now)
+			if err != nil {
+				return err
+			}
+			if challenge.ApplicationID != sessionApplicationID {
+				return invalidChallengeError()
+			}
 		}
 		response = toLoginChallengeResponse(challenge)
 		return nil
@@ -88,6 +104,22 @@ func (s *Service) updateLoginChallengeState(ctx context.Context, command LoginCh
 		}
 		if challenge.UserID != sessionUserID || challenge.OrganizationID != sessionOrgID {
 			return invalidChallengeError()
+		}
+		if command.CredentialKind == PushMfaCredentialKind &&
+			(challenge.MethodType != mfaTypePush || challenge.State != mfachallengedomain.StatePushPending) {
+			return invalidChallengeError()
+		}
+		if challenge.MethodType == mfaTypePush || challenge.State == mfachallengedomain.StatePushPending {
+			sessionApplicationID, err := pushChallengeApplicationID(ctx, tx, command.SessionID, command.SessionAccessToken, sessionUserID, sessionOrgID, now)
+			if err != nil {
+				return err
+			}
+			if challenge.MethodType != mfaTypePush || challenge.ApplicationID != sessionApplicationID {
+				return invalidChallengeError()
+			}
+			if challenge.State != mfachallengedomain.StatePushPending {
+				return apperrors.NewConflict("push challenge is not pending approval")
+			}
 		}
 		if !challenge.ExpiresAt.After(now) {
 			if err := tx.MfaChallenges().Delete(ctx, challenge.ID); err != nil {
@@ -155,6 +187,48 @@ func (s *Service) updateLoginChallengeState(ctx context.Context, command LoginCh
 	}
 
 	return response, nil
+}
+
+func pushChallengeApplicationID(ctx context.Context, tx appuow.UnitOfWork, sessionID, accessToken, userID, organizationID string, now time.Time) (string, error) {
+	if tx == nil {
+		return "", invalidChallengeError()
+	}
+	if strings.TrimSpace(sessionID) != "" {
+		return pushChallengeSessionApplicationID(ctx, tx, sessionID, userID, organizationID, now)
+	}
+	accessToken = strings.TrimSpace(accessToken)
+	if accessToken == "" || tx.Tokens() == nil {
+		return "", invalidChallengeError()
+	}
+	token, err := tx.Tokens().GetByTokenHash(ctx, platformcrypto.HashTokenValue(accessToken))
+	if err != nil {
+		if apperrors.FromError(err).Code == apperrors.CodeNotFound {
+			return "", invalidChallengeError()
+		}
+		return "", err
+	}
+	if !validatePushMfaBearerToken(accessToken, token, userID, organizationID, now) {
+		return "", invalidChallengeError()
+	}
+	return token.ApplicationID, nil
+}
+
+func pushChallengeSessionApplicationID(ctx context.Context, tx appuow.UnitOfWork, sessionID, userID, organizationID string, now time.Time) (string, error) {
+	if tx.Sessions() == nil || strings.TrimSpace(sessionID) == "" {
+		return "", invalidChallengeError()
+	}
+	session, err := tx.Sessions().GetByID(ctx, strings.TrimSpace(sessionID))
+	if err != nil {
+		if apperrors.FromError(err).Code == apperrors.CodeNotFound {
+			return "", invalidChallengeError()
+		}
+		return "", err
+	}
+	if session == nil || session.UserID != userID || session.OrganizationID != organizationID ||
+		session.ApplicationID == "" || session.SessionState != statusActive || session.IsRevoked() || !session.ExpiresAt.After(now) {
+		return "", invalidChallengeError()
+	}
+	return session.ApplicationID, nil
 }
 
 func toLoginChallengeResponse(challenge *mfachallengedomain.Challenge) *LoginChallengeResponse {

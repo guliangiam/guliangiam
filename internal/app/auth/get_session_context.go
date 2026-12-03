@@ -143,6 +143,11 @@ func (s *Service) resolveSessionFromStore(ctx context.Context, sessionID string,
 		// （第三个参数 true = LOCAL，事务内有效），所以 tx 里所有查询 RLS 放行。
 		session, err := tx.Sessions().GetByID(txCtx, sessionID)
 		if err != nil {
+			// 未知 session_id 是认证失败而非资源缺失：历史签名 Cookie 等
+			// 不落库的来源必须得到 401（并触发重新登录），而不是 404。
+			if apperrors.FromError(err).Code == apperrors.CodeNotFound {
+				return apperrors.NewUnauthorized("session not found")
+			}
 			return err
 		}
 

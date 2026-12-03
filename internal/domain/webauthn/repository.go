@@ -12,7 +12,6 @@ type Repository interface {
 	GetByCredentialID(ctx context.Context, credentialID []byte) (*Credential, error)
 	ListByUserID(ctx context.Context, userID string) ([]*Credential, error)
 	UpdateSignCount(ctx context.Context, id string, signCount int64) error
-	UpdateSignCountForActiveOwner(ctx context.Context, id, userID string, signCount int64) error
 	// Update 持久化凭证的可变元数据（显示名与 updated_at）。状态与签名计数走各自的
 	// 专用方法，避免绕过状态机与单调计数保护。
 	Update(ctx context.Context, credential *Credential) error

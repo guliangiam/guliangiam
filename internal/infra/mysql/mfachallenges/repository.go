@@ -76,7 +76,7 @@ func (r Repository) Update(ctx context.Context, challenge *domain.Challenge) err
 	}
 	result, err := r.db.ExecContext(ctx, queryUpdateChallenge,
 		challenge.State, challenge.MethodType, metadata, challenge.ExpiresAt, challenge.VerifiedAt,
-		challenge.UpdatedAt, challenge.ID, challenge.Revision,
+		challenge.UpdatedAt, challenge.ID, challenge.Revision-1,
 	)
 	if err != nil {
 		return err
@@ -95,6 +95,21 @@ func (r Repository) Update(ctx context.Context, challenge *domain.Challenge) err
 		return err
 	}
 	challenge.Revision = newRevision
+	return nil
+}
+
+func (r Repository) Consume(ctx context.Context, challenge *domain.Challenge) error {
+	result, err := r.db.ExecContext(ctx, queryConsumeChallenge, challenge.ID, challenge.Revision, challenge.State)
+	if err != nil {
+		return err
+	}
+	affected, err := result.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if affected == 0 {
+		return apperrors.NewConflict("login challenge state changed")
+	}
 	return nil
 }
 
