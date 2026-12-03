@@ -60,7 +60,7 @@ func isGomockMock(v any) bool {
 // here.
 func EmbedAuditOutboxPlain(
 	c clock.Clock,
-	tx domainuow.UnitOfWork, ctx context.Context,
+	tx domainuow.Accessors, ctx context.Context,
 	ipAddress, userAgent, surface, requestID, traceID string,
 	orgID, actorID, action, resourceType, resourceID,
 	aggregateType, eventType string,

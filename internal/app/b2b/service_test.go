@@ -263,8 +263,8 @@ func setup(t *testing.T) (Service, *fakeDNSResolver, *fakeRepo) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	uow := uowmock.NewAuditUnitOfWork(ctrl)
 	repo := newFakeRepo()
+	uow := &b2bTestUOW{AuditUnitOfWork: uowmock.NewAuditUnitOfWork(ctrl), repo: repo}
 	dns := newFakeDNS()
 	uuidGen := &stubUUIDGenerator{values: []string{
 		"domain-id-001",
@@ -273,7 +273,6 @@ func setup(t *testing.T) (Service, *fakeDNSResolver, *fakeRepo) {
 		"token-xxx-yyy-zzz",
 	}}
 
-	uow.EXPECT().B2BDomains().AnyTimes().Return(repo)
 	uow.EXPECT().WithinTransaction(gomock.Any(), gomock.Any()).AnyTimes().DoAndReturn(
 		func(ctx context.Context, fn func(context.Context, appuow.UnitOfWork) error) error {
 			return fn(ctx, uow)
@@ -284,8 +283,19 @@ func setup(t *testing.T) (Service, *fakeDNSResolver, *fakeRepo) {
 	return svc, dns, repo
 }
 
+// b2bTestUOW 把 B2B 访问器叠加到 gomock UnitOfWork 上（B2BUoW 不属于
+// 通用 UnitOfWork，需在夹具侧显式组合）。
+//
 //go:generate 声明（占位 —— domain/b2b 尚无 mockgen）
+type b2bTestUOW struct {
+	*uowmock.AuditUnitOfWork
+	repo *fakeRepo
+}
+
+func (u *b2bTestUOW) B2BDomains() domainb2b.Repository { return u.repo }
+
 var _ appuow.UnitOfWork = (*uowmock.MockUnitOfWork)(nil)
+var _ interface{ B2BDomains() domainb2b.Repository } = (*b2bTestUOW)(nil)
 var _ domainb2b.Repository = (*fakeRepo)(nil)
 
 // ── ClaimDomain 测试 ────────────────────────────────────────────────────────

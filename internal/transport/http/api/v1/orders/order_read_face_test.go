@@ -2,12 +2,13 @@ package orders
 
 import (
 	"encoding/json"
-	"github.com/guliangiam/guliangiam/internal/platform/clock"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"testing"
 	"time"
+
+	"github.com/guliangiam/guliangiam/internal/platform/clock"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
@@ -32,7 +33,7 @@ func newReadFaceRouter(t *testing.T, order *orderdomain.Order) chi.Router {
 	t.Helper()
 
 	ctrl := gomock.NewController(t)
-	uow := uowmock.NewAuditUnitOfWork(ctrl)
+	uow := uowmock.NewCommerceAuditUnitOfWork(ctrl)
 	repo := ordersmock.NewMockRepository(ctrl)
 
 	uow.EXPECT().Orders().Return(repo).AnyTimes()

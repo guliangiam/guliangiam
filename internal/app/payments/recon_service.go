@@ -7,6 +7,8 @@ import (
 	"time"
 
 	appuow "github.com/guliangiam/guliangiam/internal/app/uow"
+
+	commerceuow "github.com/guliangiam/guliangiam/internal/app/uow/commerce"
 	domainoutbox "github.com/guliangiam/guliangiam/internal/domain/outbox"
 	domain "github.com/guliangiam/guliangiam/internal/domain/payments"
 	domainrecords "github.com/guliangiam/guliangiam/internal/domain/records"
@@ -43,7 +45,7 @@ type reconService struct {
 	Recon  domain.ReconRepo
 	Runner domain.ReconRunner
 	UUID   platformuuid.Generator
-	UOW    appuow.UnitOfWork
+	UOW    commerceuow.CommerceUnitOfWork
 }
 
 // NewReconService 构造 ReconService。
@@ -55,9 +57,9 @@ func NewReconService(recon domain.ReconRepo, runner domain.ReconRunner, uuid pla
 	if uuid == nil {
 		uuid = platformuuid.V7Generator{}
 	}
-	var work appuow.UnitOfWork
-	if len(uow) > 0 {
-		work = uow[0]
+	var work commerceuow.CommerceUnitOfWork
+	if len(uow) > 0 && uow[0] != nil {
+		work = commerceuow.NewUnitOfWork(uow[0])
 	}
 	return &reconService{Recon: recon, Runner: runner, UUID: uuid, UOW: work}
 }
@@ -147,7 +149,7 @@ func (s *reconService) recordApproval(ctx context.Context, organizationID, itemI
 		slog.WarnContext(ctx, "recon approval audit id", "error", err)
 		return
 	}
-	err = s.UOW.WithinTransaction(tenantctx.System(ctx), func(txCtx context.Context, tx appuow.UnitOfWork) error {
+	err = s.UOW.WithinTransaction(tenantctx.System(ctx), func(txCtx context.Context, tx commerceuow.CommerceAccessors) error {
 		if err := tx.Records().Create(txCtx, record); err != nil {
 			return err
 		}

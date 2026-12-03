@@ -21,13 +21,13 @@ func TestNewService_agents(t *testing.T) {
 	uowMock := audituow.NewAuditUnitOfWork(ctrl)
 	svc := NewService(clock.SystemClock{}, platformuuid.V7Generator{}, uowMock)
 	assert.NotNil(t, svc)
-	assert.Equal(t, uowMock, svc.UOW)
+	assert.NotNil(t, svc.UOW)
 }
 
 func TestListAgents_Success(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
-	uowMock := audituow.NewAuditUnitOfWork(ctrl)
+	uowMock := audituow.NewAuditAIUnitOfWork(ctrl)
 	repo := agentsmock.NewMockRepository(ctrl)
 	svc := Service{Clock: clock.SystemClock{}, UUID: platformuuid.V7Generator{}, UOW: uowMock}
 
@@ -43,7 +43,7 @@ func TestListAgents_Success(t *testing.T) {
 func TestListAgents_Error(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
-	uowMock := audituow.NewAuditUnitOfWork(ctrl)
+	uowMock := audituow.NewAuditAIUnitOfWork(ctrl)
 	repo := agentsmock.NewMockRepository(ctrl)
 	svc := Service{Clock: clock.SystemClock{}, UUID: platformuuid.V7Generator{}, UOW: uowMock}
 

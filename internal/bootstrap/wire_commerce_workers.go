@@ -19,6 +19,7 @@ import (
 	apppayments "github.com/guliangiam/guliangiam/internal/app/payments"
 	appproviders "github.com/guliangiam/guliangiam/internal/app/providers"
 	appuow "github.com/guliangiam/guliangiam/internal/app/uow"
+	aiuow "github.com/guliangiam/guliangiam/internal/app/uow/ai"
 
 	domainldaps "github.com/guliangiam/guliangiam/internal/domain/ldaps"
 	infrapg "github.com/guliangiam/guliangiam/internal/infra/postgres"
@@ -56,7 +57,11 @@ func wireCommerceWorkers(
 	// ── metering AggregateWorker ──────────────────────────────────────────
 	// 周期性扫 metering_events → 幂等 RefreshAggregate 入 metering_aggregates。
 	// 与 outbox worker 独立 goroutine，metering_events 追加型 + RefreshAggregate 幂等 SUM → 安全并发。
-	meteringAggregateWorker := appmetering.NewAggregateWorker(unitOfWork.Metering(), slog.Default(), 5*time.Minute)
+	aiAccessors, ok := unitOfWork.(aiuow.AIAccessors)
+	if !ok {
+		panic("unit of work does not implement AIAccessors")
+	}
+	meteringAggregateWorker := appmetering.NewAggregateWorker(aiAccessors.Metering(), slog.Default(), 5*time.Minute)
 	recover.SafeGo("metering-aggregate", func() {
 		if err := meteringAggregateWorker.Start(workersCtx); err != nil {
 			slog.Warn("metering aggregate worker returned", "err", err)

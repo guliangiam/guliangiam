@@ -1,11 +1,14 @@
 package orders
 
 import (
+	commerceuow "github.com/guliangiam/guliangiam/internal/app/uow/commerce"
+
 	"context"
-	audituow "github.com/guliangiam/guliangiam/internal/app/uow/mock"
-	"github.com/guliangiam/guliangiam/internal/platform/clock"
 	"testing"
 	"time"
+
+	audituow "github.com/guliangiam/guliangiam/internal/app/uow/mock"
+	"github.com/guliangiam/guliangiam/internal/platform/clock"
 
 	crosstenantops "github.com/guliangiam/guliangiam/internal/domain/cross_tenant_operations"
 	domainoutbox "github.com/guliangiam/guliangiam/internal/domain/outbox"
@@ -348,7 +351,7 @@ func TestService_CreateOrder(t *testing.T) {
 	svc := Service{
 		Clock: fakeClock{fixedTime: now},
 		UUID:  &fakeUUIDGenerator{fixedID: "019order-test-id-aaaaa"},
-		UOW:   &testUnitOfWork{orderRepo: repo},
+		UOW:   commerceuow.NewUnitOfWork(&testUnitOfWork{orderRepo: repo}),
 	}
 	ctx := context.Background()
 	err := svc.CreateOrder(ctx, CreateOrderCommand{
@@ -381,7 +384,7 @@ func TestService_CreateOrder_Validation(t *testing.T) {
 	svc := Service{
 		Clock: fakeClock{fixedTime: time.Now()},
 		UUID:  &fakeUUIDGenerator{fixedID: "test"},
-		UOW:   &testUnitOfWork{orderRepo: &mockOrderRepo{}},
+		UOW:   commerceuow.NewUnitOfWork(&testUnitOfWork{orderRepo: &mockOrderRepo{}}),
 	}
 	ctx := context.Background()
 	tests := []struct {
@@ -411,7 +414,7 @@ func TestService_CancelOrder(t *testing.T) {
 		{ID: "order-1", OrganizationID: "org-1", State: domain.StateCreated, Revision: 1, CreatedAt: now, UpdatedAt: now},
 		{ID: "order-2", OrganizationID: "org-1", State: domain.StatePaid, Revision: 1, CreatedAt: now, UpdatedAt: now, PaidAt: &now},
 	}}
-	svc := Service{Clock: fakeClock{fixedTime: now}, UOW: &testUnitOfWork{orderRepo: repo}}
+	svc := Service{Clock: fakeClock{fixedTime: now}, UOW: commerceuow.NewUnitOfWork(&testUnitOfWork{orderRepo: repo})}
 	ctx := context.Background()
 	err := svc.CancelOrder(ctx, "org-1", "order-1", 1)
 	if err != nil {
@@ -454,7 +457,7 @@ func TestService_PayOrder_RequiresChannelConfirmation(t *testing.T) {
 	repo := &mockOrderRepo{orders: []*domain.Order{
 		{ID: "order-1", OrganizationID: "org-1", State: domain.StatePaymentPending, TradeNo: "trade-1", Revision: 1, CreatedAt: now, UpdatedAt: now},
 	}}
-	svc := Service{Clock: fakeClock{fixedTime: now}, UOW: &testUnitOfWork{orderRepo: repo}}
+	svc := Service{Clock: fakeClock{fixedTime: now}, UOW: commerceuow.NewUnitOfWork(&testUnitOfWork{orderRepo: repo})}
 	stubQueryPayment(t, func(context.Context, string) (paymentdomain.Outcome, error) {
 		return paymentdomain.OutcomeSucceeded, nil
 	})
@@ -481,7 +484,7 @@ func TestService_PayOrder_ChannelStillPending(t *testing.T) {
 	repo := &mockOrderRepo{orders: []*domain.Order{
 		{ID: "order-1", OrganizationID: "org-1", State: domain.StatePaymentPending, TradeNo: "trade-1", Revision: 1, CreatedAt: now, UpdatedAt: now},
 	}}
-	svc := Service{Clock: fakeClock{fixedTime: now}, UOW: &testUnitOfWork{orderRepo: repo}}
+	svc := Service{Clock: fakeClock{fixedTime: now}, UOW: commerceuow.NewUnitOfWork(&testUnitOfWork{orderRepo: repo})}
 	stubQueryPayment(t, func(context.Context, string) (paymentdomain.Outcome, error) {
 		return paymentdomain.OutcomePending, nil
 	})
@@ -499,7 +502,7 @@ func TestService_PayOrder_ChannelRejected(t *testing.T) {
 	repo := &mockOrderRepo{orders: []*domain.Order{
 		{ID: "order-1", OrganizationID: "org-1", State: domain.StatePaymentPending, TradeNo: "trade-1", Revision: 1, CreatedAt: now, UpdatedAt: now},
 	}}
-	svc := Service{Clock: fakeClock{fixedTime: now}, UOW: &testUnitOfWork{orderRepo: repo}}
+	svc := Service{Clock: fakeClock{fixedTime: now}, UOW: commerceuow.NewUnitOfWork(&testUnitOfWork{orderRepo: repo})}
 	stubQueryPayment(t, func(context.Context, string) (paymentdomain.Outcome, error) {
 		return paymentdomain.OutcomeFailed, nil
 	})
@@ -530,7 +533,7 @@ func TestService_PayOrder_IdempotentOnSettledOrder(t *testing.T) {
 			PaidAt: &paidAt, Revision: 7, CreatedAt: now, UpdatedAt: now,
 		},
 	}}
-	svc := Service{Clock: fakeClock{fixedTime: now}, UOW: &testUnitOfWork{orderRepo: repo}}
+	svc := Service{Clock: fakeClock{fixedTime: now}, UOW: commerceuow.NewUnitOfWork(&testUnitOfWork{orderRepo: repo})}
 	called := false
 	stubQueryPayment(t, func(context.Context, string) (paymentdomain.Outcome, error) {
 		called = true
@@ -560,7 +563,7 @@ func TestService_PayOrder_NoTradeRequestsOne(t *testing.T) {
 	repo := &mockOrderRepo{orders: []*domain.Order{
 		{ID: "order-1", OrganizationID: "org-1", Name: "order-1", DisplayName: "Order", State: domain.StateCreated, Price: 10, Currency: "USD", Revision: 1, CreatedAt: now, UpdatedAt: now},
 	}}
-	svc := Service{Clock: fakeClock{fixedTime: now}, UOW: &testUnitOfWork{orderRepo: repo}}
+	svc := Service{Clock: fakeClock{fixedTime: now}, UOW: commerceuow.NewUnitOfWork(&testUnitOfWork{orderRepo: repo})}
 	stubCreatePayment(t, func(context.Context, string, float64, string, string, string, string) (string, string, error) {
 		return "https://pay.example.com/trade-1", "trade-1", nil
 	})
@@ -588,7 +591,7 @@ func TestService_PayOrder_GatewayDownKeepsOrderRetryable(t *testing.T) {
 	repo := &mockOrderRepo{orders: []*domain.Order{
 		{ID: "order-1", OrganizationID: "org-1", Name: "order-1", State: domain.StateCreated, Price: 10, Currency: "USD", Revision: 1, CreatedAt: now, UpdatedAt: now},
 	}}
-	svc := Service{Clock: fakeClock{fixedTime: now}, UOW: &testUnitOfWork{orderRepo: repo}}
+	svc := Service{Clock: fakeClock{fixedTime: now}, UOW: commerceuow.NewUnitOfWork(&testUnitOfWork{orderRepo: repo})}
 	stubCreatePayment(t, func(context.Context, string, float64, string, string, string, string) (string, string, error) {
 		return "", "", apperrors.NewUnavailable("channel down")
 	})
@@ -615,7 +618,7 @@ func TestService_PayOrder_ChannelUnreachableOnQuery(t *testing.T) {
 	repo := &mockOrderRepo{orders: []*domain.Order{
 		{ID: "order-1", OrganizationID: "org-1", State: domain.StatePaymentPending, TradeNo: "trade-1", Revision: 1, CreatedAt: now, UpdatedAt: now},
 	}}
-	svc := Service{Clock: fakeClock{fixedTime: now}, UOW: &testUnitOfWork{orderRepo: repo}}
+	svc := Service{Clock: fakeClock{fixedTime: now}, UOW: commerceuow.NewUnitOfWork(&testUnitOfWork{orderRepo: repo})}
 	stubQueryPayment(t, func(context.Context, string) (paymentdomain.Outcome, error) {
 		return paymentdomain.OutcomeUnknown, apperrors.NewUnavailable("channel down")
 	})
@@ -634,7 +637,7 @@ func TestService_PayOrder_InvalidState(t *testing.T) {
 	repo := &mockOrderRepo{orders: []*domain.Order{
 		{ID: "order-1", OrganizationID: "org-1", State: domain.StateCancelled, Revision: 1, CreatedAt: now, UpdatedAt: now},
 	}}
-	svc := Service{Clock: fakeClock{fixedTime: now}, UOW: &testUnitOfWork{orderRepo: repo}}
+	svc := Service{Clock: fakeClock{fixedTime: now}, UOW: commerceuow.NewUnitOfWork(&testUnitOfWork{orderRepo: repo})}
 	ctx := context.Background()
 	err := svc.PayOrder(ctx, "org-1", "order-1", "")
 	if err == nil {
@@ -647,7 +650,7 @@ func TestService_DeleteOrder(t *testing.T) {
 	repo := &mockOrderRepo{orders: []*domain.Order{
 		{ID: "order-1", OrganizationID: "org-1", State: domain.StateCreated, Revision: 1, CreatedAt: now, UpdatedAt: now},
 	}}
-	svc := Service{Clock: fakeClock{fixedTime: now}, UOW: &testUnitOfWork{orderRepo: repo}}
+	svc := Service{Clock: fakeClock{fixedTime: now}, UOW: commerceuow.NewUnitOfWork(&testUnitOfWork{orderRepo: repo})}
 	ctx := context.Background()
 	err := svc.DeleteOrder(ctx, "org-1", "order-1")
 	if err != nil {
@@ -661,7 +664,7 @@ func TestService_DeleteOrder(t *testing.T) {
 func TestService_DeleteOrder_NotFound(t *testing.T) {
 	now := time.Now()
 	repo := &mockOrderRepo{}
-	svc := Service{Clock: fakeClock{fixedTime: now}, UOW: &testUnitOfWork{orderRepo: repo}}
+	svc := Service{Clock: fakeClock{fixedTime: now}, UOW: commerceuow.NewUnitOfWork(&testUnitOfWork{orderRepo: repo})}
 	ctx := context.Background()
 	err := svc.DeleteOrder(ctx, "org-1", "nonexistent")
 	if err == nil {
@@ -674,7 +677,7 @@ func TestService_GetOrder_Success(t *testing.T) {
 	repo := &mockOrderRepo{orders: []*domain.Order{
 		{ID: "order-1", OrganizationID: "org-1", Name: "test-order", DisplayName: "Test Order", State: domain.StateCreated, Price: 99.99, Currency: "USD", Revision: 1, CreatedAt: now, UpdatedAt: now},
 	}}
-	svc := Service{Clock: clock.SystemClock{}, UOW: &testUnitOfWork{orderRepo: repo}}
+	svc := Service{Clock: clock.SystemClock{}, UOW: commerceuow.NewUnitOfWork(&testUnitOfWork{orderRepo: repo})}
 	ctx := context.Background()
 	detail, err := svc.GetOrder(ctx, "org-1", "order-1")
 	if err != nil {
@@ -693,7 +696,7 @@ func TestService_GetOrder_Success(t *testing.T) {
 
 func TestService_GetOrder_NotFound(t *testing.T) {
 	repo := &mockOrderRepo{}
-	svc := Service{Clock: clock.SystemClock{}, UOW: &testUnitOfWork{orderRepo: repo}}
+	svc := Service{Clock: clock.SystemClock{}, UOW: commerceuow.NewUnitOfWork(&testUnitOfWork{orderRepo: repo})}
 	ctx := context.Background()
 	_, err := svc.GetOrder(ctx, "org-1", "nonexistent")
 	if err == nil {
@@ -707,7 +710,7 @@ func TestService_ListOrders_Success(t *testing.T) {
 		{ID: "order-1", Name: "order-1", State: domain.StateCreated, CreatedAt: now, UpdatedAt: now},
 		{ID: "order-2", Name: "order-2", State: domain.StatePaid, CreatedAt: now, UpdatedAt: now},
 	}}
-	svc := Service{Clock: clock.SystemClock{}, UOW: &testUnitOfWork{orderRepo: repo}}
+	svc := Service{Clock: clock.SystemClock{}, UOW: commerceuow.NewUnitOfWork(&testUnitOfWork{orderRepo: repo})}
 	ctx := context.Background()
 	items, total, err := svc.ListOrders(ctx, ListOrdersQuery{Page: 1, PageSize: 50})
 	if err != nil {
@@ -726,7 +729,7 @@ func TestService_PatchOrder_Success(t *testing.T) {
 	repo := &mockOrderRepo{orders: []*domain.Order{
 		{ID: "order-1", OrganizationID: "org-1", Name: "test-order", DisplayName: "Test Order", State: domain.StateCreated, Revision: 1, CreatedAt: now, UpdatedAt: now},
 	}}
-	svc := Service{Clock: fakeClock{fixedTime: now}, UOW: &testUnitOfWork{orderRepo: repo}}
+	svc := Service{Clock: fakeClock{fixedTime: now}, UOW: commerceuow.NewUnitOfWork(&testUnitOfWork{orderRepo: repo})}
 	ctx := context.Background()
 
 	newDisplayName := "Updated Order"
@@ -753,7 +756,7 @@ func TestService_PatchOrder_DoesNotTouchLifecycle(t *testing.T) {
 	repo := &mockOrderRepo{orders: []*domain.Order{
 		{ID: "order-1", OrganizationID: "org-1", Name: "test-order", State: domain.StatePaymentPending, Revision: 1, CreatedAt: now, UpdatedAt: now},
 	}}
-	svc := Service{Clock: fakeClock{fixedTime: now}, UOW: &testUnitOfWork{orderRepo: repo}}
+	svc := Service{Clock: fakeClock{fixedTime: now}, UOW: commerceuow.NewUnitOfWork(&testUnitOfWork{orderRepo: repo})}
 	ctx := context.Background()
 
 	newName := "Renamed"
@@ -772,7 +775,7 @@ func TestService_PatchOrder_RevisionMismatch(t *testing.T) {
 	repo := &mockOrderRepo{orders: []*domain.Order{
 		{ID: "order-1", OrganizationID: "org-1", Name: "test-order", State: domain.StateCreated, Revision: 5, CreatedAt: now, UpdatedAt: now},
 	}}
-	svc := Service{Clock: fakeClock{fixedTime: now}, UOW: &testUnitOfWork{orderRepo: repo}}
+	svc := Service{Clock: fakeClock{fixedTime: now}, UOW: commerceuow.NewUnitOfWork(&testUnitOfWork{orderRepo: repo})}
 	ctx := context.Background()
 
 	newDisplayName := "Updated Order"
@@ -789,7 +792,7 @@ func TestService_PatchOrder_RevisionMismatch(t *testing.T) {
 func TestService_PatchOrder_NotFound(t *testing.T) {
 	now := time.Now()
 	repo := &mockOrderRepo{}
-	svc := Service{Clock: fakeClock{fixedTime: now}, UOW: &testUnitOfWork{orderRepo: repo}}
+	svc := Service{Clock: fakeClock{fixedTime: now}, UOW: commerceuow.NewUnitOfWork(&testUnitOfWork{orderRepo: repo})}
 	ctx := context.Background()
 
 	newDisplayName := "Updated Order"
@@ -807,7 +810,7 @@ func TestService_CancelOrder_RevisionMismatch(t *testing.T) {
 	repo := &mockOrderRepo{orders: []*domain.Order{
 		{ID: "order-1", OrganizationID: "org-1", State: domain.StateCreated, Revision: 5, CreatedAt: now, UpdatedAt: now},
 	}}
-	svc := Service{Clock: fakeClock{fixedTime: now}, UOW: &testUnitOfWork{orderRepo: repo}}
+	svc := Service{Clock: fakeClock{fixedTime: now}, UOW: commerceuow.NewUnitOfWork(&testUnitOfWork{orderRepo: repo})}
 	ctx := context.Background()
 
 	err := svc.CancelOrder(ctx, "org-1", "order-1", 3) // stale revision
@@ -821,7 +824,7 @@ func TestService_CancelOrder_PendingState(t *testing.T) {
 	repo := &mockOrderRepo{orders: []*domain.Order{
 		{ID: "order-1", OrganizationID: "org-1", State: domain.StatePaymentPending, Revision: 1, CreatedAt: now, UpdatedAt: now},
 	}}
-	svc := Service{Clock: fakeClock{fixedTime: now}, UOW: &testUnitOfWork{orderRepo: repo}}
+	svc := Service{Clock: fakeClock{fixedTime: now}, UOW: commerceuow.NewUnitOfWork(&testUnitOfWork{orderRepo: repo})}
 	ctx := context.Background()
 
 	err := svc.CancelOrder(ctx, "org-1", "order-1", 1)
@@ -836,7 +839,7 @@ func TestService_CancelOrder_PendingState(t *testing.T) {
 func TestService_CancelOrder_NotFound(t *testing.T) {
 	now := time.Now()
 	repo := &mockOrderRepo{}
-	svc := Service{Clock: fakeClock{fixedTime: now}, UOW: &testUnitOfWork{orderRepo: repo}}
+	svc := Service{Clock: fakeClock{fixedTime: now}, UOW: commerceuow.NewUnitOfWork(&testUnitOfWork{orderRepo: repo})}
 	ctx := context.Background()
 
 	err := svc.CancelOrder(ctx, "org-1", "nonexistent", 1)
@@ -855,7 +858,7 @@ func TestService_PlaceOrder_RequestsATrade(t *testing.T) {
 	svc := Service{
 		Clock: fakeClock{fixedTime: now},
 		UUID:  &fakeUUIDGenerator{fixedID: "order-1"},
-		UOW:   &testUnitOfWork{orderRepo: repo, productRepo: &mockProductRepo{products: []*productdomain.Product{sellableProduct("plan-1", "plan-1", 10, "USD")}}},
+		UOW:   commerceuow.NewUnitOfWork(&testUnitOfWork{orderRepo: repo, productRepo: &mockProductRepo{products: []*productdomain.Product{sellableProduct("plan-1", "plan-1", 10, "USD")}}}),
 	}
 	stubCreatePayment(t, func(context.Context, string, float64, string, string, string, string) (string, string, error) {
 		return "https://pay.example.com/trade-1", "trade-1", nil
@@ -888,8 +891,8 @@ func TestService_PlaceOrder_RejectsAClientPriceThatDisagreesWithTheCatalog(t *te
 	svc := Service{
 		Clock: fakeClock{fixedTime: now},
 		UUID:  &fakeUUIDGenerator{fixedID: "order-1"},
-		UOW: &testUnitOfWork{orderRepo: repo,
-			productRepo: &mockProductRepo{products: []*productdomain.Product{sellableProduct("plan-1", "plan-1", 999, "USD")}}},
+		UOW: commerceuow.NewUnitOfWork(&testUnitOfWork{orderRepo: repo,
+			productRepo: &mockProductRepo{products: []*productdomain.Product{sellableProduct("plan-1", "plan-1", 999, "USD")}}}),
 	}
 	stubCreatePayment(t, func(context.Context, string, float64, string, string, string, string) (string, string, error) {
 		return "https://pay.example.com/trade-1", "trade-1", nil
@@ -915,8 +918,8 @@ func TestService_PlaceOrder_PricesAndNamesAnUnlabelledBasket(t *testing.T) {
 	svc := Service{
 		Clock: fakeClock{fixedTime: now},
 		UUID:  &fakeUUIDGenerator{fixedID: "0190f0aa-bbbb-cccc-dddd-eeeeffff0000"},
-		UOW: &testUnitOfWork{orderRepo: repo,
-			productRepo: &mockProductRepo{products: []*productdomain.Product{sellableProduct("prod-1", "pro-license", 25, "EUR")}}},
+		UOW: commerceuow.NewUnitOfWork(&testUnitOfWork{orderRepo: repo,
+			productRepo: &mockProductRepo{products: []*productdomain.Product{sellableProduct("prod-1", "pro-license", 25, "EUR")}}}),
 	}
 	stubCreatePayment(t, func(ctx context.Context, _ string, amount float64, currency string, _ string, _ string, _ string) (string, string, error) {
 		if amount != 25 || currency != "EUR" {
@@ -953,8 +956,8 @@ func TestService_PlaceOrder_RefusesAnUnsellableProduct(t *testing.T) {
 	svc := Service{
 		Clock: fakeClock{fixedTime: now},
 		UUID:  &fakeUUIDGenerator{fixedID: "order-1"},
-		UOW: &testUnitOfWork{orderRepo: repo,
-			productRepo: &mockProductRepo{products: []*productdomain.Product{sellableProduct("prod-1", "prod-1", 10, "USD"), draft}}},
+		UOW: commerceuow.NewUnitOfWork(&testUnitOfWork{orderRepo: repo,
+			productRepo: &mockProductRepo{products: []*productdomain.Product{sellableProduct("prod-1", "prod-1", 10, "USD"), draft}}}),
 	}
 	stubCreatePayment(t, func(context.Context, string, float64, string, string, string, string) (string, string, error) {
 		return "https://pay.example.com/trade-1", "trade-1", nil
@@ -980,8 +983,8 @@ func TestService_PlaceOrder_GatewayDownStaysCreated(t *testing.T) {
 	svc := Service{
 		Clock: fakeClock{fixedTime: now},
 		UUID:  &fakeUUIDGenerator{fixedID: "order-1"},
-		UOW: &testUnitOfWork{orderRepo: repo,
-			productRepo: &mockProductRepo{products: []*productdomain.Product{sellableProduct("plan-1", "plan-1", 10, "USD")}}},
+		UOW: commerceuow.NewUnitOfWork(&testUnitOfWork{orderRepo: repo,
+			productRepo: &mockProductRepo{products: []*productdomain.Product{sellableProduct("plan-1", "plan-1", 10, "USD")}}}),
 	}
 	stubCreatePayment(t, func(context.Context, string, float64, string, string, string, string) (string, string, error) {
 		return "", "", apperrors.NewUnavailable("channel down")
@@ -1022,7 +1025,7 @@ func TestService_NotifyOrderPayment_ConfirmsPayment(t *testing.T) {
 	repo := &mockOrderRepo{orders: []*domain.Order{
 		{ID: "order-1", State: domain.StatePaymentPending, TradeNo: "trade-1", Price: 10, Currency: "USD", Revision: 1, CreatedAt: now, UpdatedAt: now},
 	}}
-	svc := Service{Clock: fakeClock{fixedTime: now}, UOW: &testUnitOfWork{orderRepo: repo}}
+	svc := Service{Clock: fakeClock{fixedTime: now}, UOW: commerceuow.NewUnitOfWork(&testUnitOfWork{orderRepo: repo})}
 
 	if err := svc.NotifyOrderPayment(context.Background(), "trade-1", "alipay", "TRADE_SUCCESS", 10, "USD"); err != nil {
 		t.Fatalf("NotifyOrderPayment() error = %v", err)
@@ -1044,7 +1047,7 @@ func TestService_NotifyOrderPayment_RejectsAmountMismatch(t *testing.T) {
 	repo := &mockOrderRepo{orders: []*domain.Order{
 		{ID: "order-1", State: domain.StatePaymentPending, TradeNo: "trade-1", Price: 10, Currency: "USD", Revision: 1, CreatedAt: now, UpdatedAt: now},
 	}}
-	svc := Service{Clock: fakeClock{fixedTime: now}, UOW: &testUnitOfWork{orderRepo: repo}}
+	svc := Service{Clock: fakeClock{fixedTime: now}, UOW: commerceuow.NewUnitOfWork(&testUnitOfWork{orderRepo: repo})}
 
 	if err := svc.NotifyOrderPayment(context.Background(), "trade-1", "alipay", "TRADE_SUCCESS", 1, "USD"); err == nil {
 		t.Fatal("NotifyOrderPayment() error = nil, want an error for an amount mismatch")
@@ -1059,7 +1062,7 @@ func TestService_NotifyOrderPayment_RejectsSubcentAmountMismatch(t *testing.T) {
 	repo := &mockOrderRepo{orders: []*domain.Order{
 		{ID: "order-1", State: domain.StatePaymentPending, TradeNo: "trade-1", Price: 10, Currency: "USD", Revision: 1, CreatedAt: now, UpdatedAt: now},
 	}}
-	svc := Service{Clock: fakeClock{fixedTime: now}, UOW: &testUnitOfWork{orderRepo: repo}}
+	svc := Service{Clock: fakeClock{fixedTime: now}, UOW: commerceuow.NewUnitOfWork(&testUnitOfWork{orderRepo: repo})}
 
 	if err := svc.NotifyOrderPayment(context.Background(), "trade-1", "alipay", "TRADE_SUCCESS", 10.005, "USD"); err == nil {
 		t.Fatal("NotifyOrderPayment() error = nil, want an error for a sub-cent amount mismatch")
@@ -1075,7 +1078,7 @@ func TestService_NotifyOrderPayment_RejectsCurrencyMismatch(t *testing.T) {
 	repo := &mockOrderRepo{orders: []*domain.Order{
 		{ID: "order-1", State: domain.StatePaymentPending, TradeNo: "trade-1", Price: 10, Currency: "USD", Revision: 1, CreatedAt: now, UpdatedAt: now},
 	}}
-	svc := Service{Clock: fakeClock{fixedTime: now}, UOW: &testUnitOfWork{orderRepo: repo}}
+	svc := Service{Clock: fakeClock{fixedTime: now}, UOW: commerceuow.NewUnitOfWork(&testUnitOfWork{orderRepo: repo})}
 
 	if err := svc.NotifyOrderPayment(context.Background(), "trade-1", "alipay", "TRADE_SUCCESS", 10, "EUR"); err == nil {
 		t.Fatal("NotifyOrderPayment() error = nil, want an error for a currency mismatch")
@@ -1093,7 +1096,7 @@ func TestService_NotifyOrderPayment_RejectsSuccessWithoutAmount(t *testing.T) {
 	repo := &mockOrderRepo{orders: []*domain.Order{
 		{ID: "order-1", State: domain.StatePaymentPending, TradeNo: "trade-1", Price: 10, Currency: "USD", Revision: 1, CreatedAt: now, UpdatedAt: now},
 	}}
-	svc := Service{Clock: fakeClock{fixedTime: now}, UOW: &testUnitOfWork{orderRepo: repo}}
+	svc := Service{Clock: fakeClock{fixedTime: now}, UOW: commerceuow.NewUnitOfWork(&testUnitOfWork{orderRepo: repo})}
 
 	if err := svc.NotifyOrderPayment(context.Background(), "trade-1", "alipay", "TRADE_SUCCESS", 0, ""); err == nil {
 		t.Fatal("NotifyOrderPayment() error = nil, want an error for a confirmation without an amount")
@@ -1111,7 +1114,7 @@ func TestService_NotifyOrderPayment_DuplicateEventIdempotent(t *testing.T) {
 	repo := &mockOrderRepo{orders: []*domain.Order{
 		{ID: "order-1", State: domain.StatePaymentPending, TradeNo: "trade-1", Price: 10, Currency: "USD", Revision: 1, CreatedAt: now, UpdatedAt: now},
 	}}
-	svc := Service{Clock: fakeClock{fixedTime: now}, UOW: &testUnitOfWork{orderRepo: repo}}
+	svc := Service{Clock: fakeClock{fixedTime: now}, UOW: commerceuow.NewUnitOfWork(&testUnitOfWork{orderRepo: repo})}
 
 	for i := 0; i < 2; i++ {
 		if err := svc.NotifyOrderPayment(context.Background(), "trade-1", "alipay", "TRADE_SUCCESS", 10, "USD"); err != nil {
@@ -1134,7 +1137,7 @@ func TestService_NotifyOrderPayment_IgnoresUnknownStatus(t *testing.T) {
 	repo := &mockOrderRepo{orders: []*domain.Order{
 		{ID: "order-1", State: domain.StatePaymentPending, TradeNo: "trade-1", Revision: 1, CreatedAt: now, UpdatedAt: now},
 	}}
-	svc := Service{Clock: fakeClock{fixedTime: now}, UOW: &testUnitOfWork{orderRepo: repo}}
+	svc := Service{Clock: fakeClock{fixedTime: now}, UOW: commerceuow.NewUnitOfWork(&testUnitOfWork{orderRepo: repo})}
 
 	if err := svc.NotifyOrderPayment(context.Background(), "trade-1", "alipay", "SOMETHING_NEW", 0, ""); err != nil {
 		t.Fatalf("NotifyOrderPayment() error = %v", err)
@@ -1158,7 +1161,7 @@ func TestService_NotifyOrderPayment_IgnoresDuplicateCallback(t *testing.T) {
 			PaidAt: &paidAt, Revision: 4, CreatedAt: now, UpdatedAt: now,
 		},
 	}}
-	svc := Service{Clock: fakeClock{fixedTime: now}, UOW: &testUnitOfWork{orderRepo: repo}}
+	svc := Service{Clock: fakeClock{fixedTime: now}, UOW: commerceuow.NewUnitOfWork(&testUnitOfWork{orderRepo: repo})}
 
 	if err := svc.NotifyOrderPayment(context.Background(), "trade-1", "alipay", "TRADE_SUCCESS", 0, ""); err != nil {
 		t.Fatalf("NotifyOrderPayment() error = %v", err)
@@ -1180,7 +1183,7 @@ func TestService_NotifyOrderPayment_IgnoresOutOfOrderVerdict(t *testing.T) {
 	repo := &mockOrderRepo{orders: []*domain.Order{
 		{ID: "order-1", State: domain.StateCompleted, TradeNo: "trade-1", Revision: 3, CreatedAt: now, UpdatedAt: now},
 	}}
-	svc := Service{Clock: fakeClock{fixedTime: now}, UOW: &testUnitOfWork{orderRepo: repo}}
+	svc := Service{Clock: fakeClock{fixedTime: now}, UOW: commerceuow.NewUnitOfWork(&testUnitOfWork{orderRepo: repo})}
 
 	if err := svc.NotifyOrderPayment(context.Background(), "trade-1", "alipay", "WAIT_BUYER_PAY", 0, ""); err != nil {
 		t.Fatalf("NotifyOrderPayment() error = %v", err)
@@ -1193,7 +1196,7 @@ func TestService_NotifyOrderPayment_IgnoresOutOfOrderVerdict(t *testing.T) {
 func TestService_NotifyOrderPayment_UnknownTrade(t *testing.T) {
 	now := time.Now()
 	repo := &mockOrderRepo{}
-	svc := Service{Clock: fakeClock{fixedTime: now}, UOW: &testUnitOfWork{orderRepo: repo}}
+	svc := Service{Clock: fakeClock{fixedTime: now}, UOW: commerceuow.NewUnitOfWork(&testUnitOfWork{orderRepo: repo})}
 
 	if err := svc.NotifyOrderPayment(context.Background(), "trade-missing", "alipay", "TRADE_SUCCESS", 0, ""); err == nil {
 		t.Fatal("NotifyOrderPayment() error = nil, want a not-found error for an unknown trade")

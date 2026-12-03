@@ -5,7 +5,7 @@ import (
 	"strings"
 	"time"
 
-	appuow "github.com/guliangiam/guliangiam/internal/app/uow"
+	commerceuow "github.com/guliangiam/guliangiam/internal/app/uow/commerce"
 	domain "github.com/guliangiam/guliangiam/internal/domain/coupons"
 	"github.com/guliangiam/guliangiam/internal/platform/clock"
 	apperrors "github.com/guliangiam/guliangiam/internal/platform/errors"
@@ -70,7 +70,7 @@ func DiscountAmount(c *domain.Coupon, orderAmount float64) float64 {
 // (its revision pins the subsequent atomic usage increment). Every rejection
 // is a hard 422 so an invalid coupon can never silently price an order
 // (BE-C-07). productNames are the catalog product names of the basket.
-func ResolveCheckoutCoupon(ctx context.Context, tx appuow.UnitOfWork, clk clock.Clock, orgID, code, userID string, productNames []string, orderAmount float64) (float64, *domain.Coupon, error) {
+func ResolveCheckoutCoupon(ctx context.Context, tx commerceuow.CommerceAccessors, clk clock.Clock, orgID, code, userID string, productNames []string, orderAmount float64) (float64, *domain.Coupon, error) {
 	lookup, ok := tx.Coupons().(domain.CodeLookup)
 	if !ok {
 		return 0, nil, apperrors.NewUnimplemented("coupon exact-code lookup is not supported by this dialect")
@@ -107,7 +107,7 @@ func checkoutRejectionReason(c *domain.Coupon, now time.Time, userID string, use
 // the atomic guarded increment (BE-C-06), the per-user usage row and both audit
 // events commit together with the order. An empty userID (anonymous checkout)
 // skips the per-user row, which the SQL guard also tolerates.
-func RecordUsageInTx(ctx context.Context, tx appuow.UnitOfWork, clk clock.Clock, gen platformuuid.Generator, c *domain.Coupon, userID, orderID string) error {
+func RecordUsageInTx(ctx context.Context, tx commerceuow.CommerceAccessors, clk clock.Clock, gen platformuuid.Generator, c *domain.Coupon, userID, orderID string) error {
 	inc, ok := tx.Coupons().(domain.UsageIncrementer)
 	if !ok {
 		return apperrors.NewUnimplemented("coupon atomic usage increment is not supported by this dialect")

@@ -6,6 +6,8 @@ import (
 	"time"
 
 	appuow "github.com/guliangiam/guliangiam/internal/app/uow"
+
+	commerceuow "github.com/guliangiam/guliangiam/internal/app/uow/commerce"
 	domain "github.com/guliangiam/guliangiam/internal/domain/products"
 	"github.com/guliangiam/guliangiam/internal/platform/clock"
 	apperrors "github.com/guliangiam/guliangiam/internal/platform/errors"
@@ -15,11 +17,11 @@ import (
 type Service struct {
 	Clock clock.Clock
 	UUID  platformuuid.Generator
-	UOW   appuow.CommerceUoW
+	UOW   commerceuow.CommerceUnitOfWork
 }
 
 func NewService(clk clock.Clock, uuidGenerator platformuuid.Generator, unitOfWork appuow.UnitOfWork) Service {
-	return Service{Clock: clk, UUID: uuidGenerator, UOW: unitOfWork}
+	return Service{Clock: clk, UUID: uuidGenerator, UOW: commerceuow.NewUnitOfWork(unitOfWork)}
 }
 
 type ListProductsQuery struct {
@@ -137,7 +139,7 @@ func (s Service) CreateProduct(ctx context.Context, c CreateProductCommand) erro
 	if err := p.Validate(); err != nil {
 		return err
 	}
-	return s.UOW.WithinTransaction(ctx, func(ctx context.Context, tx appuow.UnitOfWork) error {
+	return s.UOW.WithinTransaction(ctx, func(ctx context.Context, tx commerceuow.CommerceAccessors) error {
 		if err := tx.Products().Create(ctx, p); err != nil {
 			return err
 		}
@@ -159,7 +161,7 @@ func (s Service) PatchProduct(ctx context.Context, organizationID string, c Patc
 	if err := requireOrganizationID(organizationID); err != nil {
 		return err
 	}
-	return s.UOW.WithinTransaction(ctx, func(ctx context.Context, tx appuow.UnitOfWork) error {
+	return s.UOW.WithinTransaction(ctx, func(ctx context.Context, tx commerceuow.CommerceAccessors) error {
 		// Ownership is decided before any mutation: a foreign or missing id
 		// returns NotFound and leaves no write and no audit record behind.
 		p, err := tx.Products().GetByIDForOrganization(ctx, c.ID, organizationID)
@@ -244,7 +246,7 @@ func (s Service) DeleteProduct(ctx context.Context, organizationID, id string) e
 	if err := requireOrganizationID(organizationID); err != nil {
 		return err
 	}
-	return s.UOW.WithinTransaction(ctx, func(ctx context.Context, tx appuow.UnitOfWork) error {
+	return s.UOW.WithinTransaction(ctx, func(ctx context.Context, tx commerceuow.CommerceAccessors) error {
 		// Read first so a foreign id is rejected before the delete and the
 		// audit row carries the entity's real organization.
 		p, err := tx.Products().GetByIDForOrganization(ctx, id, organizationID)

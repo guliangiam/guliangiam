@@ -1,3 +1,12 @@
+// Package uow 定义 IAM 核心的事务与仓储访问端口。
+//
+// 边界（ADR / IAM 边界治理 A 档）：
+//   - 本包只允许 import IAM 核心域；禁止 import AI Gateway 域
+//     （aigateway/agents/mcpservers/metering/llm_api_keys）与 Commerce 域
+//     （orders/payments/plans/pricings/products/subscriptions/coupons/transactions）。
+//   - AI Gateway 的事务能力见 internal/app/uow/ai，Commerce 见 internal/app/uow/commerce；
+//     两者以本包的 Accessors/UnitOfWork 为基础扩展，不反向污染本包。
+//   - 这是守住 "IAM Core 不依赖 AI/Commerce" 的关键：所有 IAM 包经 app/uow 传递依赖本包。
 package uow
 
 import (
@@ -5,8 +14,6 @@ import (
 
 	actions "github.com/guliangiam/guliangiam/internal/domain/actions"
 	"github.com/guliangiam/guliangiam/internal/domain/adapters"
-	"github.com/guliangiam/guliangiam/internal/domain/agents"
-	aigateway "github.com/guliangiam/guliangiam/internal/domain/aigateway"
 	"github.com/guliangiam/guliangiam/internal/domain/applications"
 	"github.com/guliangiam/guliangiam/internal/domain/authorizationcodes"
 	"github.com/guliangiam/guliangiam/internal/domain/b2b"
@@ -14,7 +21,6 @@ import (
 	"github.com/guliangiam/guliangiam/internal/domain/castickets"
 	"github.com/guliangiam/guliangiam/internal/domain/certs"
 	"github.com/guliangiam/guliangiam/internal/domain/consents"
-	"github.com/guliangiam/guliangiam/internal/domain/coupons"
 	crosstenantops "github.com/guliangiam/guliangiam/internal/domain/cross_tenant_operations"
 	"github.com/guliangiam/guliangiam/internal/domain/deviceauthcodes"
 	"github.com/guliangiam/guliangiam/internal/domain/enforcers"
@@ -31,21 +37,14 @@ import (
 	"github.com/guliangiam/guliangiam/internal/domain/keys"
 	"github.com/guliangiam/guliangiam/internal/domain/ldaps"
 	"github.com/guliangiam/guliangiam/internal/domain/lockoutattempts"
-	"github.com/guliangiam/guliangiam/internal/domain/mcpservers"
-	metering "github.com/guliangiam/guliangiam/internal/domain/metering"
 	"github.com/guliangiam/guliangiam/internal/domain/mfachallenges"
 	"github.com/guliangiam/guliangiam/internal/domain/models"
 	"github.com/guliangiam/guliangiam/internal/domain/notificationproviders"
 	"github.com/guliangiam/guliangiam/internal/domain/notifications"
-	"github.com/guliangiam/guliangiam/internal/domain/orders"
 	"github.com/guliangiam/guliangiam/internal/domain/organizations"
 	domainoutbox "github.com/guliangiam/guliangiam/internal/domain/outbox"
-	"github.com/guliangiam/guliangiam/internal/domain/payments"
 	"github.com/guliangiam/guliangiam/internal/domain/permissions"
-	"github.com/guliangiam/guliangiam/internal/domain/plans"
 	platformadmins "github.com/guliangiam/guliangiam/internal/domain/platform_admins"
-	"github.com/guliangiam/guliangiam/internal/domain/pricings"
-	"github.com/guliangiam/guliangiam/internal/domain/products"
 	"github.com/guliangiam/guliangiam/internal/domain/providers"
 	"github.com/guliangiam/guliangiam/internal/domain/qrcodesessions"
 	"github.com/guliangiam/guliangiam/internal/domain/radiusaccountings"
@@ -57,12 +56,10 @@ import (
 	"github.com/guliangiam/guliangiam/internal/domain/roles"
 	"github.com/guliangiam/guliangiam/internal/domain/rules"
 	"github.com/guliangiam/guliangiam/internal/domain/sessions"
-	"github.com/guliangiam/guliangiam/internal/domain/subscriptions"
 	"github.com/guliangiam/guliangiam/internal/domain/syncers"
 	"github.com/guliangiam/guliangiam/internal/domain/tenants"
 	"github.com/guliangiam/guliangiam/internal/domain/tickets"
 	"github.com/guliangiam/guliangiam/internal/domain/tokens"
-	"github.com/guliangiam/guliangiam/internal/domain/transactions"
 	"github.com/guliangiam/guliangiam/internal/domain/usernotifications"
 	"github.com/guliangiam/guliangiam/internal/domain/users"
 	"github.com/guliangiam/guliangiam/internal/domain/verifications"
@@ -73,8 +70,17 @@ import (
 	workload "github.com/guliangiam/guliangiam/internal/domain/workload"
 )
 
-type IdentityUoW interface {
-	WithinTransaction(ctx context.Context, fn func(ctx context.Context, tx UnitOfWork) error) error
+// ---------------------------------------------------------------------------
+// 仓储访问器（Accessors）—— 不含 WithinTransaction。
+//
+// 拆出 Accessors 的原因：AI/Commerce 上下文的事务门面需要在外层组合
+// "IAM 访问器 + 本上下文访问器"，并覆写 WithinTransaction 的回调参数类型。
+// Go 接口方法签名不具备协变性，若 Accessors 内已含 WithinTransaction，
+// 上层再声明同名的窄回调将构成重复方法定义（非法）。因此访问器与事务执行
+// 在此分层：XxxAccessors 只暴露仓储，XxxUoW = XxxAccessors + WithinTransaction。
+// ---------------------------------------------------------------------------
+
+type IdentityAccessors interface {
 	Users() users.Repository
 	Organizations() organizations.Repository
 	Groups() groups.Repository
@@ -84,20 +90,45 @@ type IdentityUoW interface {
 	WebAuthnCredentials() webauthn.Repository
 }
 
-// PlatformAdminUoW 平台管理员 + 作用域 + 跨租户 ticket CRUD。
+type IdentityUoW interface {
+	IdentityAccessors
+	WithinTransaction(ctx context.Context, fn func(ctx context.Context, tx UnitOfWork) error) error
+}
+
+// PlatformAdminAccessors 平台管理员 + 作用域 + 跨租户 ticket CRUD。
 // 对应 V5 platform_admins + platform_admin_scopes + cross_tenant_operations 表。
 // 所有操作 RLS 要求 is_super_admin() — 走 TenantFilterSystem ctx。
-type PlatformAdminUoW interface {
-	WithinTransaction(ctx context.Context, fn func(ctx context.Context, tx UnitOfWork) error) error
+type PlatformAdminAccessors interface {
 	PlatformAdmins() platformadmins.PlatformAdminRepository
 	PlatformAdminScopes() platformadmins.PlatformAdminScopeRepository
 	CrossTenantOps() crosstenantops.TicketRepository
 }
 
-type AuthUoW interface {
-	IdentityUoW
-	AuthnUoW
+type PlatformAdminUoW interface {
+	PlatformAdminAccessors
 	WithinTransaction(ctx context.Context, fn func(ctx context.Context, tx UnitOfWork) error) error
+}
+
+type AuthnAccessors interface {
+	AuthorizationCodes() authorizationcodes.Repository
+	DeviceAuthCodes() deviceauthcodes.Repository
+	QRCodeSessions() qrcodesessions.Repository
+	Web3Identities() web3identity.Repository
+	FaceIDSessions() faceidsessions.Repository
+	CASTickets() castickets.Repository
+	KerberosTickets() kerberostickets.Repository
+	LockoutAttempts() lockoutattempts.Repository
+	MfaChallenges() mfachallenges.Repository
+}
+
+type AuthnUoW interface {
+	AuthnAccessors
+	WithinTransaction(ctx context.Context, fn func(ctx context.Context, tx UnitOfWork) error) error
+}
+
+type AuthAccessors interface {
+	IdentityAccessors
+	AuthnAccessors
 	Applications() applications.Repository
 	Providers() providers.Repository
 	Certs() certs.Repository
@@ -111,46 +142,31 @@ type AuthUoW interface {
 	FaceIdProviders() faceidproviders.Repository
 }
 
-type AuthnUoW interface {
+type AuthUoW interface {
+	AuthAccessors
 	WithinTransaction(ctx context.Context, fn func(ctx context.Context, tx UnitOfWork) error) error
-	AuthorizationCodes() authorizationcodes.Repository
-	DeviceAuthCodes() deviceauthcodes.Repository
-	QRCodeSessions() qrcodesessions.Repository
-	Web3Identities() web3identity.Repository
-	FaceIDSessions() faceidsessions.Repository
-	CASTickets() castickets.Repository
-	KerberosTickets() kerberostickets.Repository
-	LockoutAttempts() lockoutattempts.Repository
-	MfaChallenges() mfachallenges.Repository
 }
 
-type AuditUoW interface {
-	WithinTransaction(ctx context.Context, fn func(ctx context.Context, tx UnitOfWork) error) error
+// AuditAccessors 审计面仓储。
+// 注意：Transactions() 属于 Commerce 上下文，已迁出至 app/uow/commerce。
+type AuditAccessors interface {
 	Records() records.Repository
 	Entries() entries.Repository
 	WebhookEvents() webhookevents.Repository
-	Transactions() transactions.Repository
 	Rules() rules.Repository
 }
 
-type CommerceUoW interface {
+type AuditUoW interface {
+	AuditAccessors
 	WithinTransaction(ctx context.Context, fn func(ctx context.Context, tx UnitOfWork) error) error
-	Orders() orders.Repository
-	Payments() payments.Repository
-	Plans() plans.Repository
-	Pricings() pricings.Repository
-	Products() products.Repository
-	Subscriptions() subscriptions.Repository
-	Coupons() coupons.Repository
-	CouponUsages() coupons.CouponUsageRepository
-	Tickets() tickets.Repository
 }
 
-type InfraUoW interface {
-	WithinTransaction(ctx context.Context, fn func(ctx context.Context, tx UnitOfWork) error) error
+// InfraAccessors 基础设施面仓储。
+// 注意：Agents()/McpServers() 属于 AI Gateway 上下文，已迁出至 app/uow/ai；
+// Tickets() 属于 IAM（domain/tickets），从原 CommerceUoW 迁入本处。
+type InfraAccessors interface {
 	Outbox() domainoutbox.Repository
 	Adapters() adapters.Repository
-	Agents() agents.Repository
 	Enforcers() enforcers.Repository
 	Forms() forms.Repository
 	Models() models.Repository
@@ -164,44 +180,85 @@ type InfraUoW interface {
 	FaceIdProviders() faceidproviders.Repository
 	RadiusConfigs() radiusconfigs.Repository
 	RadiusAccountings() radiusaccountings.Repository
-	McpServers() mcpservers.Repository
 	Resources() resources.Repository
+	Tickets() tickets.Repository
 }
 
-type AuthzUoW interface {
+type InfraUoW interface {
+	InfraAccessors
 	WithinTransaction(ctx context.Context, fn func(ctx context.Context, tx UnitOfWork) error) error
+}
+
+type AuthzAccessors interface {
 	Rebac() rebac.Repository
 }
 
-type RiskUoW interface {
+type AuthzUoW interface {
+	AuthzAccessors
 	WithinTransaction(ctx context.Context, fn func(ctx context.Context, tx UnitOfWork) error) error
+}
+
+type RiskAccessors interface {
 	Risk() risk.Repository
 }
 
-type IDVUoW interface {
+type RiskUoW interface {
+	RiskAccessors
 	WithinTransaction(ctx context.Context, fn func(ctx context.Context, tx UnitOfWork) error) error
+}
+
+type IDVAccessors interface {
 	IDV() idv.Repository
 }
 
-type ActionsUoW interface {
+type IDVUoW interface {
+	IDVAccessors
 	WithinTransaction(ctx context.Context, fn func(ctx context.Context, tx UnitOfWork) error) error
+}
+
+type ActionsAccessors interface {
 	Actions() actions.Repository
 }
 
-type MeteringUoW interface {
+type ActionsUoW interface {
+	ActionsAccessors
 	WithinTransaction(ctx context.Context, fn func(ctx context.Context, tx UnitOfWork) error) error
-	Metering() metering.Repository
 }
 
-type WorkloadUoW interface {
-	WithinTransaction(ctx context.Context, fn func(ctx context.Context, tx UnitOfWork) error) error
+type WorkloadAccessors interface {
 	Workload() workload.Repository
 }
 
-type IGAUoW interface {
+type WorkloadUoW interface {
+	WorkloadAccessors
 	WithinTransaction(ctx context.Context, fn func(ctx context.Context, tx UnitOfWork) error) error
+}
+
+type IGAAccessors interface {
 	IGA() iga.Repository
 	Sessions() sessions.Repository
+}
+
+type IGAUoW interface {
+	IGAAccessors
+	WithinTransaction(ctx context.Context, fn func(ctx context.Context, tx UnitOfWork) error) error
+}
+
+// Accessors 是 IAM 核心全部仓储访问器的聚合（不含事务执行）。
+// AI/Commerce 上下文以本接口为基础扩展各自的仓储方法。
+type Accessors interface {
+	IdentityAccessors
+	PlatformAdminAccessors
+	AuthnAccessors
+	AuthAccessors
+	AuditAccessors
+	InfraAccessors
+	AuthzAccessors
+	RiskAccessors
+	IDVAccessors
+	ActionsAccessors
+	WorkloadAccessors
+	IGAAccessors
 }
 
 // TxRunner 是最小化事务执行接口。域UoW Service 可通过类型断言获取
@@ -220,20 +277,7 @@ func EnsureTxRunner(uow any) (TxRunner, bool) {
 }
 
 type UnitOfWork interface {
-	IdentityUoW
-	AuthUoW
-	AuthnUoW
-	AuthzUoW
-	RiskUoW
-	IDVUoW
-	ActionsUoW
-	MeteringUoW
-	WorkloadUoW
-	IGAUoW
-	AuditUoW
-	CommerceUoW
-	InfraUoW
-	PlatformAdminUoW
+	Accessors
 	WithinTransaction(ctx context.Context, fn func(ctx context.Context, tx UnitOfWork) error) error
 }
 
@@ -287,13 +331,4 @@ type UserNotificationsUoW interface {
 type B2BUoW interface {
 	WithinTransaction(ctx context.Context, fn func(ctx context.Context, tx UnitOfWork) error) error
 	B2BDomains() b2b.Repository
-}
-
-// AIGatewayUoW 是 AI 数据面的窄事务能力：用量与 Outbox 必须共享同一个
-// DBTX。独立接口避免迫使无关域的 fake 扩展 UnitOfWork；真实实现与测试
-// fake 均通过类型断言取得。Outbox 方法在事务内返回 tx 绑定仓储。
-type AIGatewayUoW interface {
-	WithinTransaction(ctx context.Context, fn func(ctx context.Context, tx UnitOfWork) error) error
-	UsageLogs() aigateway.UsageLogsRepo
-	Outbox() domainoutbox.Repository
 }

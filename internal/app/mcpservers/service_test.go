@@ -1,10 +1,13 @@
 package mcpservers
 
 import (
+	aiuow "github.com/guliangiam/guliangiam/internal/app/uow/ai"
+
 	"context"
-	audituow "github.com/guliangiam/guliangiam/internal/app/uow/mock"
 	"testing"
 	"time"
+
+	audituow "github.com/guliangiam/guliangiam/internal/app/uow/mock"
 
 	crosstenantops "github.com/guliangiam/guliangiam/internal/domain/cross_tenant_operations"
 	domainoutbox "github.com/guliangiam/guliangiam/internal/domain/outbox"
@@ -212,7 +215,7 @@ func (u *testUnitOfWork) WithinTransaction(ctx context.Context, fn func(ctx cont
 func (u testUnitOfWork) IGA() igadomain.Repository { return nil }
 
 func newSvc(repo *mockMcpServerRepo) Service {
-	return Service{Clock: fakeClock{fixedTime: time.Now()}, UUID: fakeUUIDGenerator{fixedID: "test-id"}, UOW: &testUnitOfWork{mcpServerRepo: repo}}
+	return Service{Clock: fakeClock{fixedTime: time.Now()}, UUID: fakeUUIDGenerator{fixedID: "test-id"}, UOW: aiuow.NewUnitOfWork(&testUnitOfWork{mcpServerRepo: repo})}
 }
 
 func TestCreateMcpServer_Validation(t *testing.T) {

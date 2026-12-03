@@ -5,6 +5,8 @@ import (
 	"strings"
 	"time"
 
+	aiuow "github.com/guliangiam/guliangiam/internal/app/uow/ai"
+
 	appuow "github.com/guliangiam/guliangiam/internal/app/uow"
 	domain "github.com/guliangiam/guliangiam/internal/domain/agents"
 	"github.com/guliangiam/guliangiam/internal/platform/clock"
@@ -15,13 +17,13 @@ import (
 type Service struct {
 	Clock clock.Clock
 	UUID  platformuuid.Generator
-	UOW   appuow.InfraUoW
+	UOW   aiuow.AIUnitOfWork
 }
 
 // 安全边界：PEP 中间件（APIAuthorizationMiddleware）已通过 Casbin 验证了权限。
 // RLS 提升只在 service 内部生效（事务内 LOCAL set_config），事务结束自动清除。
-func NewService(clk clock.Clock, uuidGenerator platformuuid.Generator, unitOfWork appuow.InfraUoW) Service {
-	return Service{Clock: clk, UUID: uuidGenerator, UOW: unitOfWork}
+func NewService(clk clock.Clock, uuidGenerator platformuuid.Generator, unitOfWork appuow.UnitOfWork) Service {
+	return Service{Clock: clk, UUID: uuidGenerator, UOW: aiuow.NewUnitOfWork(unitOfWork)}
 }
 
 type ListAgentsQuery struct {
@@ -129,7 +131,7 @@ func (s Service) CreateAgent(ctx context.Context, c CreateAgentCommand) error {
 		Type: c.Type, Host: c.Host, Port: c.Port, Url: c.Url, Token: c.Token, ApplicationID: c.ApplicationID,
 		IsEnabled: isEnabled,
 		CreatedAt: now, UpdatedAt: now, Revision: 1}
-	return s.UOW.WithinTransaction(ctx, func(ctx context.Context, tx appuow.UnitOfWork) error {
+	return s.UOW.WithinTransaction(ctx, func(ctx context.Context, tx aiuow.AIAccessors) error {
 		if err := tx.Agents().Create(ctx, a); err != nil {
 			return err
 		}
@@ -151,7 +153,7 @@ func (s Service) PatchAgent(ctx context.Context, organizationID string, c PatchA
 	if err := requireOrganizationID(organizationID); err != nil {
 		return err
 	}
-	return s.UOW.WithinTransaction(ctx, func(ctx context.Context, tx appuow.UnitOfWork) error {
+	return s.UOW.WithinTransaction(ctx, func(ctx context.Context, tx aiuow.AIAccessors) error {
 		// Ownership is decided before any mutation: a foreign or missing id
 		// returns NotFound and leaves no write and no audit record behind.
 		a, err := tx.Agents().GetByID(ctx, c.ID, organizationID)
@@ -205,7 +207,7 @@ func (s Service) DeleteAgent(ctx context.Context, organizationID, id string) err
 	if err := requireOrganizationID(organizationID); err != nil {
 		return err
 	}
-	return s.UOW.WithinTransaction(ctx, func(ctx context.Context, tx appuow.UnitOfWork) error {
+	return s.UOW.WithinTransaction(ctx, func(ctx context.Context, tx aiuow.AIAccessors) error {
 		// Read first so a foreign id is rejected before the delete and the
 		// audit row carries the entity's real organization.
 		a, err := tx.Agents().GetByID(ctx, id, organizationID)

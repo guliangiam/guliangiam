@@ -1,14 +1,17 @@
 package orders
 
 import (
+	commerceuow "github.com/guliangiam/guliangiam/internal/app/uow/commerce"
+
 	"context"
-	audituow "github.com/guliangiam/guliangiam/internal/app/uow/mock"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
+
+	audituow "github.com/guliangiam/guliangiam/internal/app/uow/mock"
 
 	"github.com/go-chi/chi/v5"
 	apporders "github.com/guliangiam/guliangiam/internal/app/orders"
@@ -183,7 +186,7 @@ func newIDOROrderHarness(orders ...*domain.Order) (*idorOrderRepo, *idorOrderRec
 	records := &idorOrderRecords{}
 	service := apporders.Service{
 		Clock: idorOrderClock{}, UUID: idorOrderUUID{},
-		UOW: &idorOrderUOW{repo: repo, records: records},
+		UOW: commerceuow.NewUnitOfWork(&idorOrderUOW{repo: repo, records: records}),
 	}
 	router := chi.NewRouter()
 	RegisterChiRoutes(router, Handler{Service: service})
@@ -196,7 +199,7 @@ func newIDOROrderCreateHarness(products ...*productdomain.Product) (*idorOrderRe
 	productRepo := &idorOrderProductRepo{products: products}
 	service := apporders.Service{
 		Clock: idorOrderClock{}, UUID: idorOrderUUID{},
-		UOW: &idorOrderUOW{repo: repo, records: records, products: productRepo},
+		UOW: commerceuow.NewUnitOfWork(&idorOrderUOW{repo: repo, records: records, products: productRepo}),
 	}
 	router := chi.NewRouter()
 	RegisterChiRoutes(router, Handler{Service: service})

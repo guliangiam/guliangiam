@@ -9,6 +9,7 @@ import (
 	appauth "github.com/guliangiam/guliangiam/internal/app/auth"
 	appldaps "github.com/guliangiam/guliangiam/internal/app/ldaps"
 	appuow "github.com/guliangiam/guliangiam/internal/app/uow"
+	commerceuow "github.com/guliangiam/guliangiam/internal/app/uow/commerce"
 	paymentsdomain "github.com/guliangiam/guliangiam/internal/domain/payments"
 	"github.com/guliangiam/guliangiam/internal/domain/providers"
 	infrafaceid "github.com/guliangiam/guliangiam/internal/infra/faceid"
@@ -313,18 +314,18 @@ func compareFaceIdWithTemplate(ctx context.Context, providerType, accessKeyID, a
 }
 
 var (
-	_ appuow.UnitOfWork  = (*postgresuow.UnitOfWork)(nil)
-	_ appuow.IdentityUoW = (*postgresuow.UnitOfWork)(nil)
-	_ appuow.AuthUoW     = (*postgresuow.UnitOfWork)(nil)
-	_ appuow.AuthnUoW    = (*postgresuow.UnitOfWork)(nil)
-	_ appuow.AuditUoW    = (*postgresuow.UnitOfWork)(nil)
-	_ appuow.CommerceUoW = (*postgresuow.UnitOfWork)(nil)
-	_ appuow.InfraUoW    = (*postgresuow.UnitOfWork)(nil)
-	_ appuow.UnitOfWork  = postgresuow.UnitOfWork{}
-	_ appuow.IdentityUoW = postgresuow.UnitOfWork{}
-	_ appuow.AuthUoW     = postgresuow.UnitOfWork{}
-	_ appuow.AuthnUoW    = postgresuow.UnitOfWork{}
-	_ appuow.AuditUoW    = postgresuow.UnitOfWork{}
-	_ appuow.CommerceUoW = postgresuow.UnitOfWork{}
-	_ appuow.InfraUoW    = postgresuow.UnitOfWork{}
+	_ appuow.UnitOfWork             = (*postgresuow.UnitOfWork)(nil)
+	_ appuow.IdentityUoW            = (*postgresuow.UnitOfWork)(nil)
+	_ appuow.AuthUoW                = (*postgresuow.UnitOfWork)(nil)
+	_ appuow.AuthnUoW               = (*postgresuow.UnitOfWork)(nil)
+	_ appuow.AuditUoW               = (*postgresuow.UnitOfWork)(nil)
+	_ commerceuow.CommerceAccessors = (*postgresuow.UnitOfWork)(nil)
+	_ appuow.InfraUoW               = (*postgresuow.UnitOfWork)(nil)
+	_ appuow.UnitOfWork             = postgresuow.UnitOfWork{}
+	_ appuow.IdentityUoW            = postgresuow.UnitOfWork{}
+	_ appuow.AuthUoW                = postgresuow.UnitOfWork{}
+	_ appuow.AuthnUoW               = postgresuow.UnitOfWork{}
+	_ appuow.AuditUoW               = postgresuow.UnitOfWork{}
+	_ commerceuow.CommerceAccessors = postgresuow.UnitOfWork{}
+	_ appuow.InfraUoW               = postgresuow.UnitOfWork{}
 )

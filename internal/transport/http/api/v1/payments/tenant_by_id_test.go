@@ -2,13 +2,15 @@ package payments
 
 import (
 	"context"
-	audituow "github.com/guliangiam/guliangiam/internal/app/uow/mock"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
+
+	commerceuow "github.com/guliangiam/guliangiam/internal/app/uow/commerce"
+	audituow "github.com/guliangiam/guliangiam/internal/app/uow/mock"
 
 	"github.com/go-chi/chi/v5"
 	apppayments "github.com/guliangiam/guliangiam/internal/app/payments"
@@ -404,7 +406,7 @@ func (u *tenantPaymentsUOW) WithinTransaction(ctx context.Context, fn func(conte
 func newTenantPaymentService(repo *tenantPaymentRepo) (apppayments.Service, *tenantRecordingRecords) {
 	records := &tenantRecordingRecords{}
 	uow := &tenantPaymentsUOW{payments: repo, records: records}
-	return apppayments.Service{Clock: tenantSystemClock{}, UUID: tenantUUIDGenerator{}, UOW: uow}, records
+	return apppayments.Service{Clock: tenantSystemClock{}, UUID: tenantUUIDGenerator{}, UOW: commerceuow.NewUnitOfWork(uow)}, records
 }
 
 type tenantSystemClock struct{}

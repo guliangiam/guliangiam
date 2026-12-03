@@ -20,6 +20,7 @@ import (
 	appauth "github.com/guliangiam/guliangiam/internal/app/auth"
 	appproviders "github.com/guliangiam/guliangiam/internal/app/providers"
 	appuow "github.com/guliangiam/guliangiam/internal/app/uow"
+	aiuow "github.com/guliangiam/guliangiam/internal/app/uow/ai"
 	appusernotifications "github.com/guliangiam/guliangiam/internal/app/usernotifications"
 	appwebhooks "github.com/guliangiam/guliangiam/internal/app/webhooks"
 
@@ -126,7 +127,11 @@ func wireOutboxDeps(ctx context.Context, pool *pgxpool.Pool, mysqlDB *sql.DB, dr
 		slog.Warn("ssf outbox delivery is unavailable on this database driver; events stay queued",
 			"driver", driver, "aggregate_type", ssfoutbound.AggregateType)
 	}
-	billingRepo := unitOfWork.Metering() // Commerce metering_events repo
+	aiAccessors, ok := unitOfWork.(aiuow.AIAccessors)
+	if !ok {
+		panic("unit of work does not implement AIAccessors")
+	}
+	billingRepo := aiAccessors.Metering() // Commerce metering_events repo
 	// 个人收件箱事件处理器：领域事件（注册欢迎）与 AI 网关的配额/熔断告警
 	// 共用同一个处理器，保证这些运维事件也出现在通知中心而不是只写审计。
 	var inboxHandler *appusernotifications.InboxEventHandler

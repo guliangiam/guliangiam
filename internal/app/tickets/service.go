@@ -24,12 +24,12 @@ import (
 type Service struct {
 	Clock clock.Clock
 	UUID  platformuuid.Generator
-	UOW   appuow.CommerceUoW
+	UOW   appuow.UnitOfWork
 	// Notifier 可选：注入后工单创建/回复会同步写入个人通知中心。
 	Notifier Notifier
 }
 
-func NewService(clk clock.Clock, uuidGenerator platformuuid.Generator, unitOfWork appuow.CommerceUoW) Service {
+func NewService(clk clock.Clock, uuidGenerator platformuuid.Generator, unitOfWork appuow.UnitOfWork) Service {
 	return Service{Clock: clk, UUID: uuidGenerator, UOW: unitOfWork}
 }
 

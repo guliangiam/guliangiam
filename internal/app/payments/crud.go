@@ -6,7 +6,7 @@ import (
 
 	"github.com/google/uuid"
 
-	appuow "github.com/guliangiam/guliangiam/internal/app/uow"
+	commerceuow "github.com/guliangiam/guliangiam/internal/app/uow/commerce"
 	domain "github.com/guliangiam/guliangiam/internal/domain/payments"
 	apperrors "github.com/guliangiam/guliangiam/internal/platform/errors"
 	"github.com/guliangiam/guliangiam/internal/platform/scopeauthorizer"
@@ -63,7 +63,7 @@ func (s Service) CreatePayment(ctx context.Context, c CreatePaymentCommand) erro
 	if err := p.Validate(); err != nil {
 		return err
 	}
-	return s.UOW.WithinTransaction(ctx, func(ctx context.Context, tx appuow.UnitOfWork) error {
+	return s.UOW.WithinTransaction(ctx, func(ctx context.Context, tx commerceuow.CommerceAccessors) error {
 		if err := tx.Payments().Create(ctx, p); err != nil {
 			return err
 		}
@@ -87,7 +87,7 @@ func (s Service) PatchPayment(ctx context.Context, organizationID string, c Patc
 	if err := requireOrganizationID(organizationID); err != nil {
 		return err
 	}
-	return s.UOW.WithinTransaction(ctx, func(ctx context.Context, tx appuow.UnitOfWork) error {
+	return s.UOW.WithinTransaction(ctx, func(ctx context.Context, tx commerceuow.CommerceAccessors) error {
 		// Ownership is decided before any mutation: a foreign or missing id
 		// returns NotFound and leaves no write and no audit record behind.
 		p, err := tx.Payments().GetByIDForOrganization(ctx, c.ID, organizationID)
@@ -163,7 +163,7 @@ func (s Service) DeletePayment(ctx context.Context, organizationID, id string) e
 	if err := requireOrganizationID(organizationID); err != nil {
 		return err
 	}
-	return s.UOW.WithinTransaction(ctx, func(ctx context.Context, tx appuow.UnitOfWork) error {
+	return s.UOW.WithinTransaction(ctx, func(ctx context.Context, tx commerceuow.CommerceAccessors) error {
 		// Read first so a foreign id is rejected before the delete and the
 		// audit row carries the entity's real organization.
 		p, err := tx.Payments().GetByIDForOrganization(ctx, id, organizationID)
@@ -196,7 +196,7 @@ func (s Service) InvoicePayment(ctx context.Context, organizationID string, cmd 
 	if err := requireOrganizationID(organizationID); err != nil {
 		return err
 	}
-	return s.UOW.WithinTransaction(ctx, func(ctx context.Context, tx appuow.UnitOfWork) error {
+	return s.UOW.WithinTransaction(ctx, func(ctx context.Context, tx commerceuow.CommerceAccessors) error {
 		p, err := tx.Payments().GetByIDForOrganization(ctx, cmd.ID, organizationID)
 		if err != nil {
 			return err

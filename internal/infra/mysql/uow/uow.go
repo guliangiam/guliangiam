@@ -7,6 +7,8 @@ import (
 	"sync/atomic"
 	"time"
 
+	aiuow "github.com/guliangiam/guliangiam/internal/app/uow/ai"
+
 	appuow "github.com/guliangiam/guliangiam/internal/app/uow"
 	mysqlactions "github.com/guliangiam/guliangiam/internal/infra/mysql/actions"
 	mysqladapters "github.com/guliangiam/guliangiam/internal/infra/mysql/adapters"
@@ -644,4 +646,4 @@ func (u UnitOfWork) WithinTransaction(ctx context.Context, fn func(context.Conte
 	return nil
 }
 
-var _ appuow.AIGatewayUoW = UnitOfWork{}
+var _ aiuow.AIGatewayUoW = UnitOfWork{}

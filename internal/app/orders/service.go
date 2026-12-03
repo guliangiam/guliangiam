@@ -7,11 +7,13 @@ import (
 	"sync/atomic"
 	"time"
 
+	appuow "github.com/guliangiam/guliangiam/internal/app/uow"
+
 	"github.com/google/uuid"
 
 	appcoupons "github.com/guliangiam/guliangiam/internal/app/coupons"
 	appproducts "github.com/guliangiam/guliangiam/internal/app/products"
-	appuow "github.com/guliangiam/guliangiam/internal/app/uow"
+	commerceuow "github.com/guliangiam/guliangiam/internal/app/uow/commerce"
 	coupondomain "github.com/guliangiam/guliangiam/internal/domain/coupons"
 	domain "github.com/guliangiam/guliangiam/internal/domain/orders"
 	"github.com/guliangiam/guliangiam/internal/domain/payments"
@@ -95,7 +97,7 @@ func (s Service) queryPayment(ctx context.Context, outTradeNo string) (payments.
 type Service struct {
 	Clock clock.Clock
 	UUID  platformuuid.Generator
-	UOW   appuow.CommerceUoW
+	UOW   commerceuow.CommerceUnitOfWork
 	// CreatePayment/QueryPayment 是可选的按实例注入点（BE-C-21）：
 	// 测试与多网关装配直接挂在 Service 上，不再改写包级变量。
 	CreatePayment CreatePaymentFunc
@@ -103,7 +105,7 @@ type Service struct {
 }
 
 func NewService(clk clock.Clock, uuidGenerator platformuuid.Generator, unitOfWork appuow.UnitOfWork) Service {
-	return Service{Clock: clk, UUID: uuidGenerator, UOW: unitOfWork}
+	return Service{Clock: clk, UUID: uuidGenerator, UOW: commerceuow.NewUnitOfWork(unitOfWork)}
 }
 
 type ListOrdersQuery struct {
@@ -240,7 +242,7 @@ func (s Service) CreateOrder(ctx context.Context, c CreateOrderCommand) error {
 	if err := o.Validate(); err != nil {
 		return err
 	}
-	return s.UOW.WithinTransaction(ctx, func(ctx context.Context, tx appuow.UnitOfWork) error {
+	return s.UOW.WithinTransaction(ctx, func(ctx context.Context, tx commerceuow.CommerceAccessors) error {
 		if err := tx.Orders().Create(ctx, o); err != nil {
 			return err
 		}
@@ -261,7 +263,7 @@ func (s Service) PatchOrder(ctx context.Context, organizationID string, c PatchO
 	if err := requireOrganizationID(organizationID); err != nil {
 		return err
 	}
-	return s.UOW.WithinTransaction(ctx, func(ctx context.Context, tx appuow.UnitOfWork) error {
+	return s.UOW.WithinTransaction(ctx, func(ctx context.Context, tx commerceuow.CommerceAccessors) error {
 		// Ownership is decided before any mutation, so a cross-tenant request
 		// leaves no write and no audit record behind.
 		o, err := tx.Orders().GetByIDForOrganization(ctx, c.ID, organizationID)
@@ -329,7 +331,7 @@ func (s Service) DeleteOrder(ctx context.Context, organizationID, id string) err
 	if err := requireOrganizationID(organizationID); err != nil {
 		return err
 	}
-	return s.UOW.WithinTransaction(ctx, func(ctx context.Context, tx appuow.UnitOfWork) error {
+	return s.UOW.WithinTransaction(ctx, func(ctx context.Context, tx commerceuow.CommerceAccessors) error {
 		// Read first so a foreign id is rejected before the delete and the audit
 		// row carries the entity's real organization.
 		o, err := tx.Orders().GetByIDForOrganization(ctx, id, organizationID)
@@ -399,7 +401,7 @@ func (s Service) PlaceOrder(ctx context.Context, c CreateOrderCommand) (*OrderDe
 		CreatedAt:      now, UpdatedAt: now, Revision: 1,
 	}
 
-	if err := s.UOW.WithinTransaction(ctx, func(ctx context.Context, tx appuow.UnitOfWork) error {
+	if err := s.UOW.WithinTransaction(ctx, func(ctx context.Context, tx commerceuow.CommerceAccessors) error {
 		pricing, err := resolveCatalog(ctx, tx, c.OrganizationID, c.Products, c.Price, c.Currency)
 		if err != nil {
 			return err
@@ -504,7 +506,7 @@ func (s Service) recordOrderMessage(ctx context.Context, o *domain.Order, messag
 	o.Message = message
 	o.UpdatedAt = s.Clock.Now()
 	o.Revision++
-	return s.UOW.WithinTransaction(ctx, func(ctx context.Context, tx appuow.UnitOfWork) error {
+	return s.UOW.WithinTransaction(ctx, func(ctx context.Context, tx commerceuow.CommerceAccessors) error {
 		return tx.Orders().Update(ctx, o)
 	})
 }
@@ -531,7 +533,7 @@ func (s Service) applyOrderState(ctx context.Context, o *domain.Order, state, me
 	if o.State == state {
 		return nil
 	}
-	return s.UOW.WithinTransaction(ctx, func(ctx context.Context, tx appuow.UnitOfWork) error {
+	return s.UOW.WithinTransaction(ctx, func(ctx context.Context, tx commerceuow.CommerceAccessors) error {
 		if err := o.TransitionTo(state); err != nil {
 			return err
 		}
@@ -557,7 +559,7 @@ func (s Service) CancelOrder(ctx context.Context, organizationID, id string, rev
 	if err := requireOrganizationID(organizationID); err != nil {
 		return err
 	}
-	return s.UOW.WithinTransaction(ctx, func(ctx context.Context, tx appuow.UnitOfWork) error {
+	return s.UOW.WithinTransaction(ctx, func(ctx context.Context, tx commerceuow.CommerceAccessors) error {
 		o, err := tx.Orders().GetByIDForOrganization(ctx, id, organizationID)
 		if err != nil {
 			return err
@@ -612,7 +614,7 @@ func (s Service) PayOrder(ctx context.Context, organizationID, id, paymentRef st
 	// the only lookup this path performs, so a foreign id can never reach the
 	// channel or a state write.
 	var o *domain.Order
-	if err := s.UOW.WithinTransaction(ctx, func(ctx context.Context, tx appuow.UnitOfWork) error {
+	if err := s.UOW.WithinTransaction(ctx, func(ctx context.Context, tx commerceuow.CommerceAccessors) error {
 		found, err := tx.Orders().GetByIDForOrganization(ctx, id, organizationID)
 		if err != nil {
 			return err

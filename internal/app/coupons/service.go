@@ -6,6 +6,8 @@ import (
 	"time"
 
 	appuow "github.com/guliangiam/guliangiam/internal/app/uow"
+
+	commerceuow "github.com/guliangiam/guliangiam/internal/app/uow/commerce"
 	domain "github.com/guliangiam/guliangiam/internal/domain/coupons"
 	"github.com/guliangiam/guliangiam/internal/platform/clock"
 	apperrors "github.com/guliangiam/guliangiam/internal/platform/errors"
@@ -15,11 +17,11 @@ import (
 type Service struct {
 	Clock clock.Clock
 	UUID  platformuuid.Generator
-	UOW   appuow.CommerceUoW
+	UOW   commerceuow.CommerceUnitOfWork
 }
 
 func NewService(clk clock.Clock, uuidGenerator platformuuid.Generator, unitOfWork appuow.UnitOfWork) Service {
-	return Service{Clock: clk, UUID: uuidGenerator, UOW: unitOfWork}
+	return Service{Clock: clk, UUID: uuidGenerator, UOW: commerceuow.NewUnitOfWork(unitOfWork)}
 }
 
 type ListCouponsQuery struct {
@@ -133,7 +135,7 @@ func (s Service) CreateCoupon(ctx context.Context, c CreateCouponCommand) error 
 	if err := coupon.Validate(); err != nil {
 		return err
 	}
-	return s.UOW.WithinTransaction(ctx, func(ctx context.Context, tx appuow.UnitOfWork) error {
+	return s.UOW.WithinTransaction(ctx, func(ctx context.Context, tx commerceuow.CommerceAccessors) error {
 		if err := tx.Coupons().Create(ctx, coupon); err != nil {
 			return err
 		}
@@ -158,7 +160,7 @@ func (s Service) PatchCoupon(ctx context.Context, organizationID string, c Patch
 	if err := requireOrganizationID(organizationID); err != nil {
 		return err
 	}
-	return s.UOW.WithinTransaction(ctx, func(ctx context.Context, tx appuow.UnitOfWork) error {
+	return s.UOW.WithinTransaction(ctx, func(ctx context.Context, tx commerceuow.CommerceAccessors) error {
 		// Ownership is decided before any mutation: a foreign or missing id
 		// returns NotFound and leaves no write and no audit record behind.
 		coupon, err := tx.Coupons().GetByIDForOrganization(ctx, c.ID, organizationID)
@@ -325,7 +327,7 @@ func couponAppliesToUser(users []string, user string) bool {
 // an atomic guarded increment (BE-C-06): used_count is bumped in SQL with the
 // quantity/per-user guards and the revision predicate, never read-modify-write.
 func (s Service) IncrementCouponUsage(ctx context.Context, id, userID, orderID string) error {
-	return s.UOW.WithinTransaction(ctx, func(ctx context.Context, tx appuow.UnitOfWork) error {
+	return s.UOW.WithinTransaction(ctx, func(ctx context.Context, tx commerceuow.CommerceAccessors) error {
 		coupon, err := tx.Coupons().GetByID(ctx, id)
 		if err != nil {
 			return err
@@ -351,7 +353,7 @@ func (s Service) DeleteCoupon(ctx context.Context, organizationID, id string) er
 	if err := requireOrganizationID(organizationID); err != nil {
 		return err
 	}
-	return s.UOW.WithinTransaction(ctx, func(ctx context.Context, tx appuow.UnitOfWork) error {
+	return s.UOW.WithinTransaction(ctx, func(ctx context.Context, tx commerceuow.CommerceAccessors) error {
 		// Read first so a foreign id is rejected before the delete and the
 		// audit row carries the entity's real organization.
 		coupon, err := tx.Coupons().GetByIDForOrganization(ctx, id, organizationID)

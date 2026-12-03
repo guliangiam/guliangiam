@@ -1,12 +1,14 @@
 package pricings
 
 import (
+	commerceuow "github.com/guliangiam/guliangiam/internal/app/uow/commerce"
+
 	"context"
 	"errors"
-	"github.com/guliangiam/guliangiam/internal/platform/clock"
 	"testing"
 
-	appuow "github.com/guliangiam/guliangiam/internal/app/uow"
+	"github.com/guliangiam/guliangiam/internal/platform/clock"
+
 	appuowmock "github.com/guliangiam/guliangiam/internal/app/uow/mock"
 	"github.com/guliangiam/guliangiam/internal/domain/pricings"
 	pricingsmock "github.com/guliangiam/guliangiam/internal/domain/pricings/mock"
@@ -47,7 +49,7 @@ func TestPricingByID_RequiresOrganization(t *testing.T) {
 
 func TestGetPricing_PassesTrustedOrganization(t *testing.T) {
 	ctrl := gomock.NewController(t)
-	uow := appuowmock.NewAuditUnitOfWork(ctrl)
+	uow := appuowmock.NewCommerceAuditUnitOfWork(ctrl)
 	repo := pricingsmock.NewMockRepository(ctrl)
 	svc := Service{Clock: clock.SystemClock{}, UOW: uow}
 
@@ -61,13 +63,13 @@ func TestGetPricing_PassesTrustedOrganization(t *testing.T) {
 
 func TestPatchPricing_ForeignTenantStopsBeforeUpdate(t *testing.T) {
 	ctrl := gomock.NewController(t)
-	uow := appuowmock.NewAuditUnitOfWork(ctrl)
+	uow := appuowmock.NewCommerceAuditUnitOfWork(ctrl)
 	repo := pricingsmock.NewMockRepository(ctrl)
 	svc := Service{Clock: clock.SystemClock{}, UOW: uow}
 
 	uow.EXPECT().Pricings().Return(repo).AnyTimes()
 	uow.EXPECT().WithinTransaction(gomock.Any(), gomock.Any()).DoAndReturn(
-		func(ctx context.Context, fn func(context.Context, appuow.UnitOfWork) error) error {
+		func(ctx context.Context, fn func(context.Context, commerceuow.CommerceAccessors) error) error {
 			return fn(ctx, uow)
 		},
 	)
@@ -82,13 +84,13 @@ func TestPatchPricing_ForeignTenantStopsBeforeUpdate(t *testing.T) {
 
 func TestDeletePricing_ForeignTenantStopsBeforeDelete(t *testing.T) {
 	ctrl := gomock.NewController(t)
-	uow := appuowmock.NewAuditUnitOfWork(ctrl)
+	uow := appuowmock.NewCommerceAuditUnitOfWork(ctrl)
 	repo := pricingsmock.NewMockRepository(ctrl)
 	svc := Service{Clock: clock.SystemClock{}, UOW: uow}
 
 	uow.EXPECT().Pricings().Return(repo).AnyTimes()
 	uow.EXPECT().WithinTransaction(gomock.Any(), gomock.Any()).DoAndReturn(
-		func(ctx context.Context, fn func(context.Context, appuow.UnitOfWork) error) error {
+		func(ctx context.Context, fn func(context.Context, commerceuow.CommerceAccessors) error) error {
 			return fn(ctx, uow)
 		},
 	)
@@ -102,13 +104,13 @@ func TestDeletePricing_ForeignTenantStopsBeforeDelete(t *testing.T) {
 
 func TestDeletePricing_PassesEntityOrganizationToDelete(t *testing.T) {
 	ctrl := gomock.NewController(t)
-	uow := appuowmock.NewAuditUnitOfWork(ctrl)
+	uow := appuowmock.NewCommerceAuditUnitOfWork(ctrl)
 	repo := pricingsmock.NewMockRepository(ctrl)
 	svc := Service{Clock: clock.SystemClock{}, UOW: uow}
 
 	uow.EXPECT().Pricings().Return(repo).AnyTimes()
 	uow.EXPECT().WithinTransaction(gomock.Any(), gomock.Any()).DoAndReturn(
-		func(ctx context.Context, fn func(context.Context, appuow.UnitOfWork) error) error {
+		func(ctx context.Context, fn func(context.Context, commerceuow.CommerceAccessors) error) error {
 			return fn(ctx, uow)
 		},
 	)

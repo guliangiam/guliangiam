@@ -2,11 +2,12 @@ package transactions
 
 import (
 	"context"
-	"github.com/guliangiam/guliangiam/internal/platform/clock"
 	"testing"
 	"time"
 
-	appuow "github.com/guliangiam/guliangiam/internal/app/uow"
+	"github.com/guliangiam/guliangiam/internal/platform/clock"
+
+	commerceuow "github.com/guliangiam/guliangiam/internal/app/uow/commerce"
 	appuowmock "github.com/guliangiam/guliangiam/internal/app/uow/mock"
 	domain "github.com/guliangiam/guliangiam/internal/domain/transactions"
 	repoMock "github.com/guliangiam/guliangiam/internal/domain/transactions/mock"
@@ -37,7 +38,7 @@ func TestCreateTransaction_Validation(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	mockUOW := appuowmock.NewAuditUnitOfWork(ctrl)
+	mockUOW := appuowmock.NewCommerceAuditUnitOfWork(ctrl)
 	svc := Service{
 		Clock: fakeClock{fixedTime: time.Now()},
 		UUID:  fakeUUIDGenerator{fixedID: "tx-001"},
@@ -63,12 +64,12 @@ func TestCreateTransaction_Success(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	mockUOW := appuowmock.NewAuditUnitOfWork(ctrl)
+	mockUOW := appuowmock.NewCommerceAuditUnitOfWork(ctrl)
 	mockTxRepo := repoMock.NewMockRepository(ctrl)
 
 	mockUOW.EXPECT().Transactions().Return(mockTxRepo).AnyTimes()
 	mockUOW.EXPECT().WithinTransaction(gomock.Any(), gomock.Any()).DoAndReturn(
-		func(ctx context.Context, fn func(context.Context, appuow.UnitOfWork) error) error {
+		func(ctx context.Context, fn func(context.Context, commerceuow.CommerceAccessors) error) error {
 			return fn(ctx, mockUOW)
 		},
 	)
@@ -93,7 +94,7 @@ func TestListTransactions_Success(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	mockUOW := appuowmock.NewAuditUnitOfWork(ctrl)
+	mockUOW := appuowmock.NewCommerceAuditUnitOfWork(ctrl)
 	mockTxRepo := repoMock.NewMockRepository(ctrl)
 
 	now := time.Now()
@@ -127,7 +128,7 @@ func TestGetTransaction_Success(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	mockUOW := appuowmock.NewAuditUnitOfWork(ctrl)
+	mockUOW := appuowmock.NewCommerceAuditUnitOfWork(ctrl)
 	mockTxRepo := repoMock.NewMockRepository(ctrl)
 
 	now := time.Now()
@@ -151,7 +152,7 @@ func TestGetTransaction_NotFound(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	mockUOW := appuowmock.NewAuditUnitOfWork(ctrl)
+	mockUOW := appuowmock.NewCommerceAuditUnitOfWork(ctrl)
 	mockTxRepo := repoMock.NewMockRepository(ctrl)
 
 	mockUOW.EXPECT().Transactions().Return(mockTxRepo).AnyTimes()

@@ -10,7 +10,6 @@ import (
 	applicationdomain "github.com/guliangiam/guliangiam/internal/domain/applications"
 	mfachallengedomain "github.com/guliangiam/guliangiam/internal/domain/mfachallenges"
 	orgdomain "github.com/guliangiam/guliangiam/internal/domain/organizations"
-	subscriptiondomain "github.com/guliangiam/guliangiam/internal/domain/subscriptions"
 	userdomain "github.com/guliangiam/guliangiam/internal/domain/users"
 	apperrors "github.com/guliangiam/guliangiam/internal/platform/errors"
 	"github.com/guliangiam/guliangiam/internal/platform/tenantctx"
@@ -68,28 +67,37 @@ func checkApplicationTagAccess(application *applicationdomain.Application, user 
 	return apperrors.NewUnauthorized("user tag does not match any application tag")
 }
 
+// SubscriptionEntitlementChecker is the login path's minimal dependency on the
+// Commerce subscription domain. IAM auth must not import domain/subscriptions,
+// so the composition root injects an implementation (app/subscriptions).
+type SubscriptionEntitlementChecker interface {
+	HasEntitledSubscription(ctx context.Context, tx appuow.UnitOfWork, userID string, now time.Time) (bool, error)
+}
+
+// subscriptionEntitlement is written once at the composition root before the
+// server starts serving (appauth.SetSubscriptionEntitlement).
+var subscriptionEntitlement SubscriptionEntitlementChecker
+
+// SetSubscriptionEntitlement wires the paid-user entitlement checker.
+func SetSubscriptionEntitlement(checker SubscriptionEntitlementChecker) {
+	subscriptionEntitlement = checker
+}
+
 func checkPaidUserSubscription(ctx context.Context, tx appuow.UnitOfWork, user *userdomain.User, now time.Time) error {
 	if user.UserType != "paid-user" {
 		return nil
 	}
-
-	// Filter on the two states that can still grant entitlement (§1.3);
-	// `expired`/`cancelled` are terminal and can never do so.
-	for _, state := range []string{subscriptiondomain.StateActive, subscriptiondomain.StatePastDue} {
-		matched, _, err := tx.Subscriptions().List(ctx, subscriptiondomain.ListQuery{
-			User:     user.ID,
-			State:    &state,
-			PageSize: 1,
-		})
-		if err != nil {
-			return apperrors.WrapInternal(err, "check subscription")
-		}
-		if len(matched) > 0 && matched[0].IsEntitled(now) {
-			return nil
-		}
+	if subscriptionEntitlement == nil {
+		return apperrors.NewUnavailable("paid subscription entitlement checker is not configured")
 	}
-
-	return apperrors.NewForbidden("paid user has no active subscription")
+	entitled, err := subscriptionEntitlement.HasEntitledSubscription(ctx, tx, user.ID, now)
+	if err != nil {
+		return err
+	}
+	if !entitled {
+		return apperrors.NewForbidden("paid user has no active subscription")
+	}
+	return nil
 }
 
 func isCredentialError(err error) bool {

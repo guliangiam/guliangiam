@@ -1,12 +1,14 @@
 package payments
 
 import (
+	commerceuow "github.com/guliangiam/guliangiam/internal/app/uow/commerce"
+
 	"context"
-	"github.com/guliangiam/guliangiam/internal/platform/clock"
 	"testing"
 	"time"
 
-	appuow "github.com/guliangiam/guliangiam/internal/app/uow"
+	"github.com/guliangiam/guliangiam/internal/platform/clock"
+
 	appuowmock "github.com/guliangiam/guliangiam/internal/app/uow/mock"
 	domain "github.com/guliangiam/guliangiam/internal/domain/payments"
 	repoMock "github.com/guliangiam/guliangiam/internal/domain/payments/mock"
@@ -20,13 +22,13 @@ func TestPatchPayment_Success(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	mockUOW := appuowmock.NewAuditUnitOfWork(ctrl)
+	mockUOW := appuowmock.NewCommerceAuditUnitOfWork(ctrl)
 	mockRepo := repoMock.NewMockRepository(ctrl)
 	now := time.Now()
 
 	mockUOW.EXPECT().Payments().Return(mockRepo).AnyTimes()
 	mockUOW.EXPECT().WithinTransaction(gomock.Any(), gomock.Any()).DoAndReturn(
-		func(ctx context.Context, fn func(context.Context, appuow.UnitOfWork) error) error {
+		func(ctx context.Context, fn func(context.Context, commerceuow.CommerceAccessors) error) error {
 			return fn(ctx, mockUOW)
 		},
 	)
@@ -51,13 +53,13 @@ func TestPatchPayment_RevisionMismatch(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	mockUOW := appuowmock.NewAuditUnitOfWork(ctrl)
+	mockUOW := appuowmock.NewCommerceAuditUnitOfWork(ctrl)
 	mockRepo := repoMock.NewMockRepository(ctrl)
 	now := time.Now()
 
 	mockUOW.EXPECT().Payments().Return(mockRepo).AnyTimes()
 	mockUOW.EXPECT().WithinTransaction(gomock.Any(), gomock.Any()).DoAndReturn(
-		func(ctx context.Context, fn func(context.Context, appuow.UnitOfWork) error) error {
+		func(ctx context.Context, fn func(context.Context, commerceuow.CommerceAccessors) error) error {
 			return fn(ctx, mockUOW)
 		},
 	)
@@ -77,12 +79,12 @@ func TestDeletePayment_Success(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	mockUOW := appuowmock.NewAuditUnitOfWork(ctrl)
+	mockUOW := appuowmock.NewCommerceAuditUnitOfWork(ctrl)
 	mockRepo := repoMock.NewMockRepository(ctrl)
 
 	mockUOW.EXPECT().Payments().Return(mockRepo).AnyTimes()
 	mockUOW.EXPECT().WithinTransaction(gomock.Any(), gomock.Any()).DoAndReturn(
-		func(ctx context.Context, fn func(context.Context, appuow.UnitOfWork) error) error {
+		func(ctx context.Context, fn func(context.Context, commerceuow.CommerceAccessors) error) error {
 			return fn(ctx, mockUOW)
 		},
 	)
@@ -100,13 +102,13 @@ func TestInvoicePayment_Success(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	mockUOW := appuowmock.NewAuditUnitOfWork(ctrl)
+	mockUOW := appuowmock.NewCommerceAuditUnitOfWork(ctrl)
 	mockRepo := repoMock.NewMockRepository(ctrl)
 	now := time.Now()
 
 	mockUOW.EXPECT().Payments().Return(mockRepo).AnyTimes()
 	mockUOW.EXPECT().WithinTransaction(gomock.Any(), gomock.Any()).DoAndReturn(
-		func(ctx context.Context, fn func(context.Context, appuow.UnitOfWork) error) error {
+		func(ctx context.Context, fn func(context.Context, commerceuow.CommerceAccessors) error) error {
 			return fn(ctx, mockUOW)
 		},
 	)
@@ -131,7 +133,7 @@ func TestGetUserPayments_Success(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	mockUOW := appuowmock.NewAuditUnitOfWork(ctrl)
+	mockUOW := appuowmock.NewCommerceAuditUnitOfWork(ctrl)
 	mockRepo := repoMock.NewMockRepository(ctrl)
 	now := time.Now()
 
@@ -151,7 +153,7 @@ func TestGetPaymentResult_Success(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	mockUOW := appuowmock.NewAuditUnitOfWork(ctrl)
+	mockUOW := appuowmock.NewCommerceAuditUnitOfWork(ctrl)
 	mockRepo := repoMock.NewMockRepository(ctrl)
 	now := time.Now()
 

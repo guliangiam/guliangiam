@@ -8,7 +8,8 @@ import (
 	"strings"
 	"time"
 
-	appuow "github.com/guliangiam/guliangiam/internal/app/uow"
+	aiuow "github.com/guliangiam/guliangiam/internal/app/uow/ai"
+
 	domainauth "github.com/guliangiam/guliangiam/internal/domain/auth"
 	apperrors "github.com/guliangiam/guliangiam/internal/platform/errors"
 )
@@ -83,7 +84,7 @@ func (s Service) GetAccessToken(ctx context.Context, organizationID, serverID, u
 // tenant only: a cross-tenant attempt must not write into the server's tenant.
 // A failed denial audit is logged rather than promoted, so the 404 stands.
 func (s Service) auditAccessTokenDecision(ctx context.Context, organizationID, serverID, userID, result string, cause error) error {
-	auditErr := s.UOW.WithinTransaction(ctx, func(ctx context.Context, tx appuow.UnitOfWork) error {
+	auditErr := s.UOW.WithinTransaction(ctx, func(ctx context.Context, tx aiuow.AIAccessors) error {
 		return s.embedAuditEvent(
 			tx, ctx,
 			"", "", "", "", "",

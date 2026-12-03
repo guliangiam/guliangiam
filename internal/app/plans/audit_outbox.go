@@ -5,14 +5,15 @@ package plans
 import (
 	"context"
 
-	appuow "github.com/guliangiam/guliangiam/internal/app/uow"
+	commerceuow "github.com/guliangiam/guliangiam/internal/app/uow/commerce"
+
 	audit "github.com/guliangiam/guliangiam/internal/platform/outbox/providers/audit"
 )
 
 // embedAuditEvent 为 Service 在同一事务内写一条审计 Record + 一条
 // OutboxEvent。内部委托给 platform/outbox/providers/audit.EmbedAuditEvent。
 func (s *Service) embedAuditEvent(
-	tx appuow.UnitOfWork, ctx context.Context,
+	tx commerceuow.CommerceAccessors, ctx context.Context,
 	ipAddress, userAgent, surface, requestID, traceID string,
 	orgID, actorID, action, resourceType, resourceID,
 	aggregateType, eventType string,

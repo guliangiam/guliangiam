@@ -6,6 +6,8 @@ import (
 	"log/slog"
 	"time"
 
+	aiuow "github.com/guliangiam/guliangiam/internal/app/uow/ai"
+
 	appuow "github.com/guliangiam/guliangiam/internal/app/uow"
 	domain "github.com/guliangiam/guliangiam/internal/domain/aigateway"
 	apperrors "github.com/guliangiam/guliangiam/internal/platform/errors"
@@ -483,7 +485,7 @@ func (s *GatewayService) recordUsage(
 	}
 
 	if err := s.UoW.WithinTransaction(ctx, func(ctx context.Context, tx appuow.UnitOfWork) error {
-		txLedger, ok := tx.(appuow.AIGatewayUoW)
+		txLedger, ok := tx.(aiuow.AIGatewayUoW)
 		if !ok || txLedger.UsageLogs() == nil || txLedger.Outbox() == nil {
 			return apperrors.NewUnavailable("transaction-bound usage or outbox repository not configured")
 		}

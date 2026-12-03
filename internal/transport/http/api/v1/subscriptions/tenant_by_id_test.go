@@ -1,14 +1,17 @@
 package subscriptions
 
 import (
+	commerceuow "github.com/guliangiam/guliangiam/internal/app/uow/commerce"
+
 	"context"
-	audituow "github.com/guliangiam/guliangiam/internal/app/uow/mock"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
+
+	audituow "github.com/guliangiam/guliangiam/internal/app/uow/mock"
 
 	"github.com/go-chi/chi/v5"
 	appsubscriptions "github.com/guliangiam/guliangiam/internal/app/subscriptions"
@@ -115,7 +118,7 @@ func newIDORSubscriptionHarness(subs ...*domain.Subscription) (*idorSubscription
 	records := &idorSubscriptionRecords{}
 	service := appsubscriptions.Service{
 		Clock: idorSubscriptionClock{}, UUID: idorSubscriptionUUID{},
-		UOW: &idorSubscriptionUOW{repo: repo, records: records},
+		UOW: commerceuow.NewUnitOfWork(&idorSubscriptionUOW{repo: repo, records: records}),
 	}
 	router := chi.NewRouter()
 	RegisterChiRoutes(router, Handler{Service: service})

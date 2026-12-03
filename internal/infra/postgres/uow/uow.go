@@ -2,11 +2,13 @@ package uow
 
 import (
 	"context"
-	customattributes "github.com/guliangiam/guliangiam/internal/domain/customattributes"
-	customattributerepo "github.com/guliangiam/guliangiam/internal/infra/postgres/customattributes"
 	"log/slog"
 	"sync"
 	"time"
+
+	aiuow "github.com/guliangiam/guliangiam/internal/app/uow/ai"
+	customattributes "github.com/guliangiam/guliangiam/internal/domain/customattributes"
+	customattributerepo "github.com/guliangiam/guliangiam/internal/infra/postgres/customattributes"
 
 	apperrors "github.com/guliangiam/guliangiam/internal/platform/errors"
 
@@ -692,6 +694,6 @@ func isValidUUID(s string) bool {
 }
 
 var (
-	_ appuow.UnitOfWork   = UnitOfWork{}
-	_ appuow.AIGatewayUoW = UnitOfWork{}
+	_ appuow.UnitOfWork  = UnitOfWork{}
+	_ aiuow.AIGatewayUoW = UnitOfWork{}
 )

@@ -1,10 +1,13 @@
 package metering
 
 import (
+	aiuow "github.com/guliangiam/guliangiam/internal/app/uow/ai"
+
 	"context"
-	audituow "github.com/guliangiam/guliangiam/internal/app/uow/mock"
 	"testing"
 	"time"
+
+	audituow "github.com/guliangiam/guliangiam/internal/app/uow/mock"
 
 	appuow "github.com/guliangiam/guliangiam/internal/app/uow"
 	domain "github.com/guliangiam/guliangiam/internal/domain/metering"
@@ -65,7 +68,7 @@ func (u *quotaDedupUoW) Records() domainrecords.Repository { return u.RecordsOrN
 func (u *quotaDedupUoW) Outbox() domainoutbox.Repository { return u.OutboxOrNoop(nil) }
 
 func newQuotaDedupService(repo *quotaDedupRepo) Service {
-	return Service{Clock: clock.SystemClock{}, UUID: platformuuid.V7Generator{}, UOW: &quotaDedupUoW{repo: repo}}
+	return Service{Clock: clock.SystemClock{}, UUID: platformuuid.V7Generator{}, UOW: aiuow.NewUnitOfWork(&quotaDedupUoW{repo: repo})}
 }
 
 func ingestCmds(keys ...string) []IngestEventCommand {

@@ -11,6 +11,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	appsessions "github.com/guliangiam/guliangiam/internal/app/sessions"
+	apptransactions "github.com/guliangiam/guliangiam/internal/app/transactions"
 	appuow "github.com/guliangiam/guliangiam/internal/app/uow"
 	appusers "github.com/guliangiam/guliangiam/internal/app/users"
 	domainoutbox "github.com/guliangiam/guliangiam/internal/domain/outbox"
@@ -211,6 +212,7 @@ func newDelGetHarness(ownerOrg string) *delGetHarness {
 	RegisterChiRoutes(h.router, Handler{
 		Service: appusers.Service{
 			Clock: postByIDClock{}, UUID: postByIDUUID{}, UOW: uow,
+			TransactionLister: apptransactions.UserTransactionLister{},
 		},
 		SessionService: appsessions.Service{Clock: postByIDClock{}, UOW: uow},
 	})

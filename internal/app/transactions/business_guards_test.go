@@ -1,11 +1,12 @@
 package transactions
 
 import (
+	commerceuow "github.com/guliangiam/guliangiam/internal/app/uow/commerce"
+
 	"context"
 	"testing"
 	"time"
 
-	appuow "github.com/guliangiam/guliangiam/internal/app/uow"
 	appuowmock "github.com/guliangiam/guliangiam/internal/app/uow/mock"
 	domain "github.com/guliangiam/guliangiam/internal/domain/transactions"
 	repoMock "github.com/guliangiam/guliangiam/internal/domain/transactions/mock"
@@ -42,13 +43,13 @@ func refundGuardService(t *testing.T, original *domain.Transaction, refunds []*d
 	t.Helper()
 	ctrl := gomock.NewController(t)
 	t.Cleanup(ctrl.Finish)
-	mockUOW := appuowmock.NewAuditUnitOfWork(ctrl)
+	mockUOW := appuowmock.NewCommerceAuditUnitOfWork(ctrl)
 	mockTxRepo := repoMock.NewMockRepository(ctrl)
 	mockUOW.EXPECT().Transactions().Return(mockTxRepo).AnyTimes()
 	mockTxRepo.EXPECT().GetByIDForOrganization(gomock.Any(), original.ID, "org-1").Return(original, nil).AnyTimes()
 	mockTxRepo.EXPECT().List(gomock.Any(), gomock.Any()).Return(refunds, int64(len(refunds)), nil).AnyTimes()
 	mockUOW.EXPECT().WithinTransaction(gomock.Any(), gomock.Any()).DoAndReturn(
-		func(ctx context.Context, fn func(context.Context, appuow.UnitOfWork) error) error {
+		func(ctx context.Context, fn func(context.Context, commerceuow.CommerceAccessors) error) error {
 			return fn(ctx, mockUOW)
 		},
 	).AnyTimes()
@@ -125,7 +126,7 @@ func TestRefundTransaction_Guards(t *testing.T) {
 func TestRefundTransaction_RequiresOrganization(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
-	mockUOW := appuowmock.NewAuditUnitOfWork(ctrl)
+	mockUOW := appuowmock.NewCommerceAuditUnitOfWork(ctrl)
 	mockTxRepo := repoMock.NewMockRepository(ctrl)
 	mockUOW.EXPECT().Transactions().Return(mockTxRepo).AnyTimes()
 	mockTxRepo.EXPECT().GetByIDForOrganization(gomock.Any(), "tx-foreign", "org-1").

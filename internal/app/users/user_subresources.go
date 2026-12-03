@@ -2,10 +2,8 @@ package users
 
 import (
 	"context"
-	"time"
 
 	appuow "github.com/guliangiam/guliangiam/internal/app/uow"
-	"github.com/guliangiam/guliangiam/internal/domain/transactions"
 	userdomain "github.com/guliangiam/guliangiam/internal/domain/users"
 	apperrors "github.com/guliangiam/guliangiam/internal/platform/errors"
 )
@@ -31,6 +29,14 @@ type UserConsentItem struct {
 	RevokedAt       string   `json:"revokedAt,omitempty"`
 }
 
+// TransactionLister reads a user's transactions from the Commerce transaction
+// domain. IAM users must not import domain/transactions, so the composition
+// root injects an implementation (app/transactions). Nil means the endpoint
+// reports 503 instead of fabricating data.
+type TransactionLister interface {
+	ListUserTransactions(ctx context.Context, tx appuow.UnitOfWork, organizationID, userID string, page, pageSize int) ([]UserTransactionItem, int64, error)
+}
+
 // ListUserTransactions returns transactions for a specific user.
 func (s *Service) ListUserTransactions(ctx context.Context, organizationID, userID string, page, pageSize int) ([]UserTransactionItem, int64, error) {
 	if err := requireOrganizationID(organizationID); err != nil {
@@ -40,7 +46,7 @@ func (s *Service) ListUserTransactions(ctx context.Context, organizationID, user
 		return nil, 0, apperrors.NewInvalidArgument("userId is required")
 	}
 
-	var txns []*transactions.Transaction
+	var items []UserTransactionItem
 	var total int64
 
 	err := runInTx(ctx, s.UOW, func(ctx context.Context, tx appuow.UnitOfWork) error {
@@ -49,30 +55,15 @@ func (s *Service) ListUserTransactions(ctx context.Context, organizationID, user
 		if _, err := tx.Users().GetByIDForOrganization(ctx, userID, organizationID); err != nil {
 			return err
 		}
-		var qerr error
-		txns, total, qerr = tx.Transactions().List(ctx, transactions.ListQuery{
-			Page:           page,
-			PageSize:       pageSize,
-			OrganizationID: organizationID,
-			UserID:         userID,
-		})
-		return qerr
+		if s.TransactionLister == nil {
+			return apperrors.NewUnavailable("transaction lister is not configured")
+		}
+		var lerr error
+		items, total, lerr = s.TransactionLister.ListUserTransactions(ctx, tx, organizationID, userID, page, pageSize)
+		return lerr
 	})
 	if err != nil {
 		return nil, 0, err
-	}
-
-	items := make([]UserTransactionItem, 0, len(txns))
-	for _, txn := range txns {
-		items = append(items, UserTransactionItem{
-			ID:              txn.ID,
-			TransactionType: txn.TransactionType,
-			Amount:          txn.Amount,
-			Currency:        txn.Currency,
-			Status:          txn.Status,
-			ProviderType:    txn.ProviderType,
-			CreatedAt:       txn.CreatedAt.Format(time.RFC3339),
-		})
 	}
 
 	return items, total, nil

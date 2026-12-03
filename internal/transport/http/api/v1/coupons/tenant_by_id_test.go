@@ -1,14 +1,17 @@
 package coupons
 
 import (
+	commerceuow "github.com/guliangiam/guliangiam/internal/app/uow/commerce"
+
 	"context"
-	audituow "github.com/guliangiam/guliangiam/internal/app/uow/mock"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
+
+	audituow "github.com/guliangiam/guliangiam/internal/app/uow/mock"
 
 	"github.com/go-chi/chi/v5"
 	appcoupons "github.com/guliangiam/guliangiam/internal/app/coupons"
@@ -156,7 +159,7 @@ func (u *idorUOW) WithinTransaction(ctx context.Context, fn func(context.Context
 
 func newTenantService(repo domain.Repository) (appcoupons.Service, *idorRecords) {
 	records := &idorRecords{}
-	return appcoupons.Service{UOW: &idorUOW{repo: repo, records: records}, Clock: idorClock{}, UUID: idorUUID{}}, records
+	return appcoupons.Service{UOW: commerceuow.NewUnitOfWork(&idorUOW{repo: repo, records: records}), Clock: idorClock{}, UUID: idorUUID{}}, records
 }
 
 func couponFixture(id, orgID string) *domain.Coupon {

@@ -3,11 +3,12 @@ package payments
 import (
 	"context"
 	"errors"
-	"github.com/guliangiam/guliangiam/internal/platform/clock"
 	"testing"
 	"time"
 
-	appuow "github.com/guliangiam/guliangiam/internal/app/uow"
+	commerceuow "github.com/guliangiam/guliangiam/internal/app/uow/commerce"
+	"github.com/guliangiam/guliangiam/internal/platform/clock"
+
 	appuowmock "github.com/guliangiam/guliangiam/internal/app/uow/mock"
 	domain "github.com/guliangiam/guliangiam/internal/domain/payments"
 	repoMock "github.com/guliangiam/guliangiam/internal/domain/payments/mock"
@@ -51,7 +52,7 @@ func TestPaymentByID_RequiresOrganization(t *testing.T) {
 // by the repository.
 func TestGetPayment_PassesTrustedOrganization(t *testing.T) {
 	ctrl := gomock.NewController(t)
-	uow := appuowmock.NewAuditUnitOfWork(ctrl)
+	uow := appuowmock.NewCommerceAuditUnitOfWork(ctrl)
 	repo := repoMock.NewMockRepository(ctrl)
 	svc := Service{Clock: clock.SystemClock{}, UOW: uow}
 
@@ -67,13 +68,13 @@ func TestGetPayment_PassesTrustedOrganization(t *testing.T) {
 // before mutation: a NotFound read leaves Update uncalled and writes no audit.
 func TestPatchPayment_ForeignTenantStopsBeforeUpdate(t *testing.T) {
 	ctrl := gomock.NewController(t)
-	uow := appuowmock.NewAuditUnitOfWork(ctrl)
+	uow := appuowmock.NewCommerceAuditUnitOfWork(ctrl)
 	repo := repoMock.NewMockRepository(ctrl)
 	svc := Service{Clock: clock.SystemClock{}, UOW: uow}
 
 	uow.EXPECT().Payments().Return(repo).AnyTimes()
 	uow.EXPECT().WithinTransaction(gomock.Any(), gomock.Any()).DoAndReturn(
-		func(ctx context.Context, fn func(context.Context, appuow.UnitOfWork) error) error {
+		func(ctx context.Context, fn func(context.Context, commerceuow.CommerceAccessors) error) error {
 			return fn(ctx, uow)
 		},
 	)
@@ -90,13 +91,13 @@ func TestPatchPayment_ForeignTenantStopsBeforeUpdate(t *testing.T) {
 // rejected before Delete and the audit row carries the entity organization.
 func TestDeletePayment_ForeignTenantStopsBeforeDelete(t *testing.T) {
 	ctrl := gomock.NewController(t)
-	uow := appuowmock.NewAuditUnitOfWork(ctrl)
+	uow := appuowmock.NewCommerceAuditUnitOfWork(ctrl)
 	repo := repoMock.NewMockRepository(ctrl)
 	svc := Service{Clock: clock.SystemClock{}, UOW: uow}
 
 	uow.EXPECT().Payments().Return(repo).AnyTimes()
 	uow.EXPECT().WithinTransaction(gomock.Any(), gomock.Any()).DoAndReturn(
-		func(ctx context.Context, fn func(context.Context, appuow.UnitOfWork) error) error {
+		func(ctx context.Context, fn func(context.Context, commerceuow.CommerceAccessors) error) error {
 			return fn(ctx, uow)
 		},
 	)
@@ -112,13 +113,13 @@ func TestDeletePayment_ForeignTenantStopsBeforeDelete(t *testing.T) {
 // same-tenant delete and the repository arguments.
 func TestDeletePayment_PassesEntityOrganizationToDelete(t *testing.T) {
 	ctrl := gomock.NewController(t)
-	uow := appuowmock.NewAuditUnitOfWork(ctrl)
+	uow := appuowmock.NewCommerceAuditUnitOfWork(ctrl)
 	repo := repoMock.NewMockRepository(ctrl)
 	svc := Service{Clock: clock.SystemClock{}, UOW: uow}
 
 	uow.EXPECT().Payments().Return(repo).AnyTimes()
 	uow.EXPECT().WithinTransaction(gomock.Any(), gomock.Any()).DoAndReturn(
-		func(ctx context.Context, fn func(context.Context, appuow.UnitOfWork) error) error {
+		func(ctx context.Context, fn func(context.Context, commerceuow.CommerceAccessors) error) error {
 			return fn(ctx, uow)
 		},
 	)

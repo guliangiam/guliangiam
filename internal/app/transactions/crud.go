@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"strings"
 
-	appuow "github.com/guliangiam/guliangiam/internal/app/uow"
+	commerceuow "github.com/guliangiam/guliangiam/internal/app/uow/commerce"
 	domain "github.com/guliangiam/guliangiam/internal/domain/transactions"
 	apperrors "github.com/guliangiam/guliangiam/internal/platform/errors"
 )
@@ -74,7 +74,7 @@ func (s Service) CreateTransaction(ctx context.Context, c CreateTransactionComma
 	if err := t.Validate(); err != nil {
 		return err
 	}
-	return s.UOW.WithinTransaction(ctx, func(ctx context.Context, tx appuow.UnitOfWork) error {
+	return s.UOW.WithinTransaction(ctx, func(ctx context.Context, tx commerceuow.CommerceAccessors) error {
 
 		if err := tx.Transactions().Create(ctx, t); err != nil {
 			return err
@@ -109,7 +109,7 @@ func (s Service) PatchTransaction(ctx context.Context, organizationID string, c 
 	if err := requireOrganizationID(organizationID); err != nil {
 		return err
 	}
-	return s.UOW.WithinTransaction(ctx, func(ctx context.Context, tx appuow.UnitOfWork) error {
+	return s.UOW.WithinTransaction(ctx, func(ctx context.Context, tx commerceuow.CommerceAccessors) error {
 		// Ownership is decided before any mutation, so a cross-tenant request
 		// leaves no write and no audit record behind.
 		t, err := tx.Transactions().GetByIDForOrganization(ctx, c.ID, organizationID)
@@ -166,7 +166,7 @@ func (s Service) DeleteTransaction(ctx context.Context, organizationID, id strin
 	if err := requireOrganizationID(organizationID); err != nil {
 		return err
 	}
-	return s.UOW.WithinTransaction(ctx, func(ctx context.Context, tx appuow.UnitOfWork) error {
+	return s.UOW.WithinTransaction(ctx, func(ctx context.Context, tx commerceuow.CommerceAccessors) error {
 		// Read first so a foreign id is rejected before the delete and the audit
 		// row carries the entity's real organization.
 		t, err := tx.Transactions().GetByIDForOrganization(ctx, id, organizationID)

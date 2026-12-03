@@ -3,7 +3,8 @@ package aigateway
 import (
 	"context"
 
-	appuow "github.com/guliangiam/guliangiam/internal/app/uow"
+	aiuow "github.com/guliangiam/guliangiam/internal/app/uow/ai"
+
 	domain "github.com/guliangiam/guliangiam/internal/domain/aigateway"
 	domainoutbox "github.com/guliangiam/guliangiam/internal/domain/outbox"
 	"github.com/guliangiam/guliangiam/internal/platform/clock"
@@ -46,7 +47,7 @@ type GatewayService struct {
 
 	// UoW 提供 UsageLogs + Outbox 的事务绑定仓储。生产组合根必须注入；
 	// UsageLogs/Outbox 顶层仓储仅供管理面与旁路事件，不参与用量原子写。
-	UoW appuow.AIGatewayUoW
+	UoW aiuow.AIGatewayUoW
 
 	// Outbox 是健康/配额等旁路审计事件端口；用量事件只使用 UoW 事务内仓储。
 	Outbox domainoutbox.Repository

@@ -87,7 +87,7 @@ func TestByIDRejectsForeignEntityReturnedByRepository(t *testing.T) {
 	repo := &regressedScopeRepo{ticket: foreign}
 
 	ctrl := gomock.NewController(t)
-	uow := appuowmock.NewMockCommerceUoW(ctrl)
+	uow := appuowmock.NewMockUnitOfWork(ctrl)
 	tx := appuowmock.NewAuditUnitOfWork(ctrl)
 	uow.EXPECT().Tickets().Return(repo).AnyTimes()
 	uow.EXPECT().WithinTransaction(gomock.Any(), gomock.Any()).DoAndReturn(

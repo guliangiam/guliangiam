@@ -2,13 +2,15 @@ package products
 
 import (
 	"context"
-	audituow "github.com/guliangiam/guliangiam/internal/app/uow/mock"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
+
+	commerceuow "github.com/guliangiam/guliangiam/internal/app/uow/commerce"
+	audituow "github.com/guliangiam/guliangiam/internal/app/uow/mock"
 
 	"github.com/go-chi/chi/v5"
 	appproducts "github.com/guliangiam/guliangiam/internal/app/products"
@@ -125,7 +127,7 @@ func newIDORHarness(items ...*domain.Product) *idorHarness {
 	repo := &idorRepo{products: items}
 	records := &idorRecords{}
 	uow := &idorUOW{repo: repo, records: records}
-	service := appproducts.Service{Clock: idorClock{}, UOW: uow}
+	service := appproducts.Service{Clock: idorClock{}, UOW: commerceuow.NewUnitOfWork(uow)}
 	router := chi.NewRouter()
 	RegisterChiRoutes(router, Handler{Service: service})
 	return &idorHarness{repo: repo, records: records, router: router}

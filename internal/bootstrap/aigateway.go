@@ -17,7 +17,7 @@ import (
 	"time"
 
 	appgateway "github.com/guliangiam/guliangiam/internal/app/aigateway"
-	appuow "github.com/guliangiam/guliangiam/internal/app/uow"
+	aiuow "github.com/guliangiam/guliangiam/internal/app/uow/ai"
 	domain "github.com/guliangiam/guliangiam/internal/domain/aigateway"
 	domainoutbox "github.com/guliangiam/guliangiam/internal/domain/outbox"
 	infragw "github.com/guliangiam/guliangiam/internal/infra/aigateway"
@@ -115,7 +115,7 @@ func (m unavailableQuotaMeter) TryIncr(context.Context, string, int64, int64, ti
 
 // NewAIGatewayService 构造 PostgreSQL 数据面。uow 是用量与 Outbox 的唯一
 // 事务写入口；顶层 UsageLogs 仓储不参与数据面写入。
-func NewAIGatewayService(db shared.DBTX, meter domain.QuotaMeter, outbox domainoutbox.Repository, uow appuow.AIGatewayUoW) *appgateway.GatewayService {
+func NewAIGatewayService(db shared.DBTX, meter domain.QuotaMeter, outbox domainoutbox.Repository, uow aiuow.AIGatewayUoW) *appgateway.GatewayService {
 	repos := newAIGatewayRepos(db)
 	return newAIGatewayDataPlaneService(repos.Aliases, repos.Routes, repos.Providers, repos.Models,
 		repos.ProviderHealth, repos.APIKeys, repos.QuotaPolicies, repos.PriceVersions, repos.UsageLogs,
@@ -124,7 +124,7 @@ func NewAIGatewayService(db shared.DBTX, meter domain.QuotaMeter, outbox domaino
 
 // NewMySQLAIGatewayService 使用 MySQL 仓库与同一个 MySQL UoW 事务端口，
 // 不借用 PostgreSQL pool，也不保留 pool 直写用量旁路。
-func NewMySQLAIGatewayService(db *sql.DB, meter domain.QuotaMeter, outbox domainoutbox.Repository, uow appuow.AIGatewayUoW) *appgateway.GatewayService {
+func NewMySQLAIGatewayService(db *sql.DB, meter domain.QuotaMeter, outbox domainoutbox.Repository, uow aiuow.AIGatewayUoW) *appgateway.GatewayService {
 	return newAIGatewayDataPlaneService(
 		mysqlag.NewAliasesRepository(db), mysqlag.NewRoutesRepository(db),
 		mysqlag.NewProvidersRepository(db), mysqlag.NewModelsRepository(db),
@@ -138,7 +138,7 @@ func newAIGatewayDataPlaneService(
 	aliases domain.AliasesRepo, routes domain.RoutesRepo, providers domain.ProvidersRepo, models domain.ModelsRepo,
 	health domain.ProviderHealthRepo, apiKeys domain.ApiKeysRepo, quotas domain.QuotaPoliciesRepo,
 	prices domain.PriceVersionsRepo, usageLogs domain.UsageLogsRepo,
-	meter domain.QuotaMeter, outbox domainoutbox.Repository, uow appuow.AIGatewayUoW,
+	meter domain.QuotaMeter, outbox domainoutbox.Repository, uow aiuow.AIGatewayUoW,
 ) *appgateway.GatewayService {
 	routerEngine := infragw.NewDefaultRouterEngine(aliases, routes, providers, models, health)
 	factory := aiupstream.NewAdapterFactory()

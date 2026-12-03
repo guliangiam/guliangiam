@@ -1,11 +1,14 @@
 package agents
 
 import (
+	aiuow "github.com/guliangiam/guliangiam/internal/app/uow/ai"
+
 	"context"
 	"errors"
-	audituow "github.com/guliangiam/guliangiam/internal/app/uow/mock"
 	"testing"
 	"time"
+
+	audituow "github.com/guliangiam/guliangiam/internal/app/uow/mock"
 
 	crosstenantops "github.com/guliangiam/guliangiam/internal/domain/cross_tenant_operations"
 	domainoutbox "github.com/guliangiam/guliangiam/internal/domain/outbox"
@@ -205,7 +208,7 @@ func (u *testUnitOfWork) WithinTransaction(ctx context.Context, fn func(ctx cont
 func (u testUnitOfWork) IGA() igadomain.Repository { return nil }
 
 func newSvc(repo *mockAgentRepo) Service {
-	return Service{Clock: fakeClock{fixedTime: time.Now()}, UUID: fakeUUIDGenerator{fixedID: "test-id"}, UOW: &testUnitOfWork{agentRepo: repo}}
+	return Service{Clock: fakeClock{fixedTime: time.Now()}, UUID: fakeUUIDGenerator{fixedID: "test-id"}, UOW: aiuow.NewUnitOfWork(&testUnitOfWork{agentRepo: repo})}
 }
 
 // assertNotFound pins the "foreign or missing is indistinguishable" contract:
@@ -361,7 +364,7 @@ func TestPatchAgent_Success(t *testing.T) {
 func TestCreateAgent_WithIsEnabled(t *testing.T) {
 	repo := &mockAgentRepo{}
 	enabled := false
-	svc := Service{Clock: fakeClock{fixedTime: time.Now()}, UUID: fakeUUIDGenerator{fixedID: "test-id"}, UOW: &testUnitOfWork{agentRepo: repo}}
+	svc := Service{Clock: fakeClock{fixedTime: time.Now()}, UUID: fakeUUIDGenerator{fixedID: "test-id"}, UOW: aiuow.NewUnitOfWork(&testUnitOfWork{agentRepo: repo})}
 	err := svc.CreateAgent(context.Background(), CreateAgentCommand{OrganizationID: "org-1", Name: "a-1", IsEnabled: &enabled})
 	if err != nil {
 		t.Fatalf("error = %v", err)
