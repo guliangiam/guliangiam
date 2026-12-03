@@ -18,8 +18,8 @@ fi
 # contracts/registries/known-red.yaml 登记「已知红项」的 rule_id 与其基线失败数。
 # 约定：门禁失败时，若该 rule_id 已登记且 baseline_failures > 0，则把**实测失败数**
 # 与基线比较：actual > baseline 硬 FAIL（已知红项不是无限预算）；actual <= baseline
-# 才降级为 WARN。未登记或基线为 0 的失败仍为硬 FAIL。基线只增不减；任何基线调整
-# 须同步 CHANGELOG。
+# 才降级为 WARN。未登记或基线为 0 的失败仍为硬 FAIL。失败预算不得上调；实测失败
+# 下降时应下调，任何基线调整须同步 CHANGELOG。
 known_red_baseline() {
   python3 - "$1" <<'PY' 2>/dev/null || true
 import sys, yaml
