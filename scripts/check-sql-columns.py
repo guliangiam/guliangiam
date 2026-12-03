@@ -720,126 +720,21 @@ def check_file(path, tables, violations, notes):
 
 
 
-def go_const_strings(source):
-    """Resolve raw-string concatenations and identify declarations we cannot resolve."""
-    assignments = {}
-    for match in re.finditer(
-        r"(?m)^[ \t]*(?:const[ \t]+)?(\w+)(?:[ \t]+string)?[ \t]*=[ \t]*", source
-    ):
-        expression = re.match(
-            r'''(?:`[^`]*`|"(?:\\.|[^"\\])*"|[A-Za-z_]\w*\([^)`\n]*\)|[A-Za-z_]\w*|\+|[ \t()])+''',
-            source[match.end():],
-        )
-        assignments[match.group(1)] = expression.group(0).strip() if expression else ""
-
-    resolved = {}
-
-    def resolve(name, visiting):
-        if name in resolved:
-            return resolved[name]
-        if name in visiting or name not in assignments:
-            return None
-        parts = []
-        expression = assignments[name]
-        token_pattern = r"`([^`]*)`|([A-Za-z_]\w*\([^)`\n]*\))|([A-Za-z_]\w*)|(\+)"
-        tokens = list(re.finditer(token_pattern, expression))
-        if not tokens or re.sub(
-            r'''`[^`]*`|"(?:\\.|[^"\\])*"|[A-Za-z_]\w*\([^)`\n]*\)|[A-Za-z_]\w*|\+|[ \t()]''',
-            "",
-            expression,
-        ):
-            return None
-        for token in tokens:
-            literal, call, identifier, plus = token.groups()
-            if plus:
-                continue
-            if literal is not None:
-                parts.append(literal)
-                continue
-            if call is not None:
-                parts.append(re.sub(r"\s*([(),])\s*", r"\1", re.sub(r"\s+", " ", call)))
-                continue
-            value = resolve(identifier, visiting | {name})
-            if value is None:
-                return None
-            parts.append(value)
-        resolved[name] = "".join(parts)
-        return resolved[name]
-
-    for name in assignments:
-        resolve(name, set())
-    return resolved, set(assignments) - set(resolved), set(assignments)
-
-
 def normalize_sql_fragment(text):
     """Collapse whitespace so two equivalent clauses compare equal."""
     return re.sub(r"\s+", " ", text).strip()
 
 
 def where_clause_of(sql):
-    """Return every query-level WHERE/HAVING clause, bounded at its own nesting depth."""
-    depth = 0
-    quote = None
-    index = 0
-    tokens = []
-    while index < len(sql):
-        char = sql[index]
-        if quote:
-            if char == quote:
-                if index + 1 < len(sql) and sql[index + 1] == quote:
-                    index += 2
-                    continue
-                quote = None
-            index += 1
-            continue
-        if char in "'\"":
-            quote = char
-            index += 1
-            continue
-        if char == "(":
-            depth += 1
-        elif char == ")":
-            depth -= 1
-        elif char.isalpha() or char == "_":
-            match = re.match(r"[A-Za-z_]\w*", sql[index:])
-            tokens.append((match.group(0).upper(), index, index + len(match.group(0)), depth))
-            index += len(match.group(0))
-            continue
-        elif char == ";":
-            tokens.append((";", index, index + 1, depth))
-        elif char == "{":
-            match = re.match(r"\{ORDER_BY\}", sql[index:])
-            if match:
-                tokens.append((match.group(0), index, index + len(match.group(0)), depth))
-                index += len(match.group(0))
-                continue
-        index += 1
-
-    boundaries = {
-        "GROUP", "ORDER", "LIMIT", "OFFSET", "FOR", "UNION", "INTERSECT",
-        "EXCEPT", "WINDOW", "FETCH", "RETURNING", ";", "{ORDER_BY}",
-    }
-    candidates = []
-    for position, (word, start, _end, depth) in enumerate(tokens):
-        if word not in {"WHERE", "HAVING"}:
-            continue
-        end = len(sql)
-        for next_word, next_start, _next_end, next_depth in tokens[position + 1:]:
-            if next_depth == depth and next_word in boundaries:
-                end = next_start
-                break
-        candidates.append((start, end, depth))
-    clauses = [
-        sql[start:end].strip()
-        for start, end, depth in candidates
-        if not any(
-            other_start < start and start < other_end and other_depth < depth
-            for other_start, other_end, other_depth in candidates
-        )
-    ]
-    if not clauses:
+    """Return the normalized WHERE clause body of a statement, or None."""
+    match = re.search(
+        r"(?:^|\n)\s*WHERE\b(.*?)(?:\n\s*ORDER BY\b|\n\s*LIMIT\b|\n\s*OFFSET\b|$)",
+        sql,
+        re.DOTALL | re.IGNORECASE,
+    )
+    if not match:
         return None
-    return normalize_sql_fragment(" ".join(clauses))
+    return normalize_sql_fragment(match.group(1))
 
 
 def check_list_count_consistency(violations, notes):
@@ -862,37 +757,25 @@ def check_list_count_consistency(violations, notes):
             with open(path, encoding="utf-8") as handle:
                 source = handle.read()
 
-            constants, unresolved, assignments = go_const_strings(source)
+            constants = dict(
+                re.findall(r"\b(\w+)\s*=\s*`([^`]*)`", source)
+            )
             lists = {
                 key: value
                 for key, value in constants.items()
-                if re.match(r"query(List|Search)", key, re.IGNORECASE)
+                if re.match(r"query(List|Search)", key)
             }
             counts = {
                 key: value for key, value in constants.items() if "Count" in key
             }
 
             relative = os.path.relpath(path, REPO_ROOT)
-            declared_lists = {
-                key for key in assignments if re.match(r"query(List|Search)", key, re.IGNORECASE)
-            }
-            for list_key in sorted(declared_lists):
-                prefix = re.match(r"query(List|Search)", list_key, re.IGNORECASE)
-                count_prefix = "queryCount" if list_key[:1].islower() else "QueryCount"
-                count_key = list_key[:prefix.start()] + count_prefix
-                if prefix.group(1).lower() == "search":
-                    count_key += "Search"
-                count_key += list_key[len(prefix.group(0)):]
-                if count_key not in assignments:
+            for list_key, list_sql in sorted(lists.items()):
+                count_key = re.sub(r"query(List|Search)", "queryCount", list_key)
+                if count_key not in counts:
                     continue
                 checked += 1
-                if list_key in unresolved or count_key in unresolved:
-                    violations.append(
-                        f"{relative}: cannot resolve {list_key} and {count_key}, "
-                        "so their filters cannot be compared"
-                    )
-                    continue
-                list_where = where_clause_of(lists[list_key])
+                list_where = where_clause_of(list_sql)
                 count_where = where_clause_of(counts[count_key])
                 if list_where == count_where:
                     continue

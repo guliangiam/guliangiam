@@ -3,7 +3,7 @@
 
 背景：项目规定 TEXT/LONGTEXT 不新增默认值，以控制跨版本方言差异与大文本存储成本。
 MySQL 8.4 已支持文本表达式默认值，因此本门禁是项目策略，不再表示 MySQL 无法表达。
-JSON/数组等多方言默认值渲染策略以 docs/adr/ADR-023-multi-dialect-abstraction.md 为准。
+JSON/数组默认值由 gen_schema.py 渲染为 MySQL 8.4 表达式，真实重放证据见 ADR-023。
 
 规则：
   1. LONGTEXT 是显式的「无上界」类型，**禁止**携带默认值（硬失败）。

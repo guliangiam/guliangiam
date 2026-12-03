@@ -18571,6 +18571,8 @@ components:
                 type: string
               countryCode:
                 type: string
+        mfaRememberInHours:
+          type: integer
         code:
           type: string
         redirectTo:
@@ -19171,18 +19173,118 @@ components:
     CreateProviderRequest:
       type: object
       required:
-        - type
+        - organizationId
         - name
+        - displayName
+        - category
+        - providerType
       properties:
-        type:
+        organizationId:
           type: string
         name:
           type: string
+        displayName:
+          type: string
         category:
           type: string
-        config:
+        providerType:
+          type: string
+        subType:
+          type: string
+        method:
+          type: string
+        clientId:
+          type: string
+        clientSecret:
+          type: string
+        clientId2:
+          type: string
+        clientSecret2:
+          type: string
+        providerUrl:
+          type: string
+        authUrl:
+          type: string
+        tokenUrl:
+          type: string
+        userInfoUrl:
+          type: string
+        callbackUrl:
+          type: string
+        signingAlg:
+          type: string
+        scopes:
+          type: array
+          items:
+            type: string
+        idpEntityId:
+          type: string
+        ssoUrl:
+          type: string
+        sloUrl:
+          type: string
+        metadata:
+          type: string
+        issuerUrl:
+          type: string
+        region:
+          type: string
+        host:
+          type: string
+        port:
+          type: integer
+        databaseType:
+          type: string
+        userMapping:
           type: object
           additionalProperties: true
+        template:
+          type: string
+        customApi:
+          type: string
+        customHeader:
+          type: string
+        customBody:
+          type: string
+        admin:
+          type: string
+        password:
+          type: string
+        appSecret:
+          type: string
+          description: Initial application secret. Cannot be initialized together with clientSecret.
+        appId:
+          type: string
+        agentId:
+          type: string
+        contentType:
+          type: string
+        sender:
+          type: string
+        receiver:
+          type: string
+        emailRegex:
+          type: string
+        enablePkce:
+          type: boolean
+        enableProxy:
+          type: boolean
+        httpHeaders:
+          type: object
+          additionalProperties:
+            type: string
+        requireMessageAuthenticator:
+          type: boolean
+        enableSignAuthnRequest:
+          type: boolean
+        customLogoutUrl:
+          type: string
+        customLogo:
+          type: string
+        cert:
+          type: string
+        state:
+          type: string
     CreateRadiusAccountingRequest:
       type: object
       properties:
@@ -20003,11 +20105,110 @@ components:
     PatchProviderRequest:
       type: object
       properties:
-        name:
+        displayName:
           type: string
-        config:
+        category:
+          type: string
+        providerType:
+          type: string
+        subType:
+          type: string
+        method:
+          type: string
+        clientId:
+          type: string
+        clientSecret:
+          type: string
+        clientId2:
+          type: string
+        clientSecret2:
+          type: string
+        providerUrl:
+          type: string
+        authUrl:
+          type: string
+        tokenUrl:
+          type: string
+        userInfoUrl:
+          type: string
+        callbackUrl:
+          type: string
+        signingAlg:
+          type: string
+        scopes:
+          type: array
+          items:
+            type: string
+        idpEntityId:
+          type: string
+        ssoUrl:
+          type: string
+        sloUrl:
+          type: string
+        metadata:
+          type: string
+        issuerUrl:
+          type: string
+        region:
+          type: string
+        host:
+          type: string
+        port:
+          type: integer
+        databaseType:
+          type: string
+        userMapping:
           type: object
           additionalProperties: true
+        template:
+          type: string
+        customApi:
+          type: string
+        customHeader:
+          type: string
+        customBody:
+          type: string
+        admin:
+          type: string
+        password:
+          type: string
+        appSecret:
+          type: string
+          description: Omit to keep the stored secret; a non-empty value rotates it. Blank values are rejected.
+        appId:
+          type: string
+        agentId:
+          type: string
+        contentType:
+          type: string
+        sender:
+          type: string
+        receiver:
+          type: string
+        emailRegex:
+          type: string
+        enablePkce:
+          type: boolean
+        enableProxy:
+          type: boolean
+        httpHeaders:
+          type: object
+          additionalProperties:
+            type: string
+        requireMessageAuthenticator:
+          type: boolean
+        enableSignAuthnRequest:
+          type: boolean
+        customLogoutUrl:
+          type: string
+        customLogo:
+          type: string
+        cert:
+          type: string
+        state:
+          type: string
+        revision:
+          type: integer
     PatchRadiusAccountingRequest:
       type: object
       properties:
@@ -20955,11 +21156,6 @@ components:
               type: boolean
             bindUserAgent:
               type: boolean
-            mfaRememberHours:
-              type: integer
-            mfaRememberInHours:
-              type: integer
-              deprecated: true
         riskPolicy:
           type: object
           additionalProperties: true
@@ -20996,10 +21192,16 @@ components:
                   type: string
     UpdateProviderConfigRequest:
       type: object
+      required:
+        - configType
       properties:
+        configType:
+          type: string
+          description: Provider configuration namespace; currently default.
         config:
           type: object
           additionalProperties: true
+          description: Non-secret provider configuration. Secret rotation uses PATCH /api/v1/providers/{id}.
     UpdateTranslationsRequest:
       type: object
       properties:

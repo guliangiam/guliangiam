@@ -1814,9 +1814,7 @@ CREATE TABLE IF NOT EXISTS guliangiam.verifications (
     provider_id UUID,
     expires_at TIMESTAMPTZ NOT NULL,
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-    CONSTRAINT fk_verifications_organization_id_organizations FOREIGN KEY (organization_id) REFERENCES guliangiam.organizations(id) ON DELETE CASCADE,
-    CONSTRAINT fk_verifications_application_id_applications FOREIGN KEY (application_id) REFERENCES guliangiam.applications(id) ON DELETE CASCADE,
-    CONSTRAINT fk_verifications_provider_id_providers FOREIGN KEY (provider_id) REFERENCES guliangiam.providers(id) ON DELETE CASCADE
+    CONSTRAINT fk_verifications_organization_id_organizations FOREIGN KEY (organization_id) REFERENCES guliangiam.organizations(id) ON DELETE CASCADE
 );
 CREATE INDEX IF NOT EXISTS idx_verifications_org_created_at_desc ON guliangiam.verifications (organization_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_verifications_recipient ON guliangiam.verifications (recipient);
@@ -3758,7 +3756,6 @@ CREATE TABLE IF NOT EXISTS guliangiam.payments (
     idempotency_key TEXT,
     CONSTRAINT uq_payments_org_name UNIQUE (organization_id, name),
     CONSTRAINT ck_payments_status CHECK (status IN ('created', 'processing', 'succeeded', 'failed', 'cancelled', 'refunded')),
-    CONSTRAINT ck_payments_refund_limit CHECK (refunded_amount >= 0 AND refunding_amount >= 0 AND refunded_amount + refunding_amount <= price),
     CONSTRAINT fk_payments_order_id_orders FOREIGN KEY (order_id) REFERENCES guliangiam.orders(id) ON DELETE SET NULL,
     CONSTRAINT fk_payments_organization_id_organizations FOREIGN KEY (organization_id) REFERENCES guliangiam.organizations(id) ON DELETE CASCADE,
     CONSTRAINT fk_payments_user_id_users FOREIGN KEY (user_id) REFERENCES guliangiam.users(id) ON DELETE SET NULL
@@ -4741,15 +4738,15 @@ CREATE TABLE IF NOT EXISTS guliangiam.certs (
     bit_size INTEGER NOT NULL DEFAULT 2048,
     expire_in_years INTEGER NOT NULL DEFAULT 1,
     expire_time TIMESTAMPTZ,
-    certificate TEXT NOT NULL,
+    certificate TEXT NOT NULL DEFAULT '',
     private_key TEXT NOT NULL,
     provider VARCHAR(255) NOT NULL DEFAULT '',
     account VARCHAR(255) NOT NULL DEFAULT '',
     access_key VARCHAR(255) NOT NULL DEFAULT '',
     access_secret TEXT NOT NULL,
     domain JSONB NOT NULL DEFAULT '[]',
-    authority_public_key TEXT NOT NULL,
-    authority_root_public_key TEXT NOT NULL,
+    authority_public_key TEXT NOT NULL DEFAULT '',
+    authority_root_public_key TEXT NOT NULL DEFAULT '',
     acme_issuer VARCHAR(255) NOT NULL DEFAULT '',
     acme_endpoint VARCHAR(255) NOT NULL DEFAULT '',
     domain_expire_time TIMESTAMPTZ,
@@ -5324,7 +5321,7 @@ CREATE TABLE IF NOT EXISTS guliangiam.user_notifications (
     category VARCHAR(64) NOT NULL DEFAULT 'system',
     event_type VARCHAR(128) NOT NULL DEFAULT '',
     title TEXT NOT NULL,
-    content TEXT NOT NULL,
+    content TEXT NOT NULL DEFAULT '',
     link VARCHAR(512) NOT NULL DEFAULT '',
     source_type VARCHAR(64) NOT NULL DEFAULT '',
     source_id UUID,

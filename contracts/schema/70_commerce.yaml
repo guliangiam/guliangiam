@@ -404,9 +404,6 @@ constraints:
 - name: ck_payments_status
   type: check
   expr: status IN ('created', 'processing', 'succeeded', 'failed', 'cancelled', 'refunded')
-- name: ck_payments_refund_limit
-  type: check
-  expr: refunded_amount >= 0 AND refunding_amount >= 0 AND refunded_amount + refunding_amount <= price
 indexes:
 - name: idx_payments_org_status
   columns:

@@ -896,19 +896,8 @@ def render_column_mysql(col: dict) -> str:
     parts = [col_name, mysql_type]
     if not col.get("nullable", True):
         parts.append("NOT NULL")
-    has_default = col.get("default") is not None
-    # MySQL 严格模式不允许 BLOB/TEXT/JSON 系列类型有 DEFAULT。声明式为这些列写的默认值
-    # 在 MySQL 上无法表达，生成器只能去掉——去掉是「响亮地少一个默认值」，比换成有界
-    # VARCHAR 换取默认值安全：后者会静默改写列语义。
-    if has_default and mysql_type in ("JSON", "LONGTEXT", "MEDIUMTEXT", "TEXT", "BLOB"):
-        has_default = False
-    # MySQL TIMESTAMP DEFAULT 不允许算术表达式（如 now() + INTERVAL），去掉
-    if has_default and mysql_type.startswith("TIMESTAMP"):
-        raw = str(col["default"]).strip()
-        if any(op in raw for op in ("INTERVAL", "+", "-", "*", "/")):
-            has_default = False
-    if has_default:
-        default = _mysql_clean_default(str(col["default"]))
+    if col.get("default") is not None:
+        default = _mysql_clean_default(str(col["default"]), col["type"])
         parts.append(f"DEFAULT {default}")
     if col.get("comment"):
         cmt = col["comment"].replace("'", "''")
@@ -916,10 +905,72 @@ def render_column_mysql(col: dict) -> str:
     return " ".join(parts)
 
 
-def _mysql_clean_default(val: str) -> str:
-    """把 PostgreSQL default 值转为 MySQL 兼容形式。"""
-    import re
+def _mysql_string_literal(value: str) -> str:
+    return "'" + value.replace("'", "''") + "'"
+
+
+def _mysql_array_default(val: str, logical_type: str) -> str:
+    import json
+
+    literal = re.fullmatch(r"'((?:[^']|'')*)'(?:::[\w\[\]]+)?", val.strip())
+    if literal is None:
+        raise SchemaError(f"MySQL 数组默认值不是单一 PostgreSQL 字符串字面量: {val}")
+    raw = literal.group(1).replace("''", "'")
+    if not (raw.startswith("{") and raw.endswith("}")):
+        raise SchemaError(f"MySQL 数组默认值缺少 PostgreSQL 数组定界符: {val}")
+    raw = raw[1:-1]
+    if raw == "":
+        return "(JSON_ARRAY())"
+    try:
+        values = json.loads("[" + raw + "]")
+    except (ValueError, TypeError) as exc:
+        raise SchemaError(f"MySQL 数组默认值无法无歧义转换为 JSON: {val}") from exc
+    if not isinstance(values, list) or not values:
+        raise SchemaError(f"MySQL 数组默认值不是非空 JSON 数组: {val}")
+    element_type = logical_type[:-2].split("(", 1)[0].upper()
+    rendered: list[str] = []
+    for value in values:
+        if value is None or isinstance(value, (list, dict)):
+            raise SchemaError(f"MySQL 数组默认值包含不支持的元素: {val}")
+        if element_type in {"INT", "INTEGER", "BIGINT", "SMALLINT"}:
+            if type(value) is not int:
+                raise SchemaError(f"MySQL 整数数组默认值包含非整数: {val}")
+            rendered.append(str(value))
+        elif element_type == "BOOLEAN":
+            if type(value) is not bool:
+                raise SchemaError(f"MySQL 布尔数组默认值包含非布尔值: {val}")
+            rendered.append("TRUE" if value else "FALSE")
+        elif element_type == "DECIMAL":
+            if type(value) not in {int, float}:
+                raise SchemaError(f"MySQL 定点数组默认值包含非数值: {val}")
+            rendered.append(json.dumps(value, allow_nan=False))
+        else:
+            if type(value) is not str:
+                raise SchemaError(f"MySQL 文本数组默认值包含非文本: {val}")
+            rendered.append(_mysql_string_literal(value))
+    return "(JSON_ARRAY(" + ", ".join(rendered) + "))"
+
+
+def _mysql_clean_default(val: str, logical_type: str = "") -> str:
+    """把 PostgreSQL default 值转换为 MySQL 8.4 兼容表达式。"""
+    import json
+
     v = val.strip()
+    mysql_type = mysql_type_of(logical_type) if logical_type else ""
+    if logical_type.endswith("[]"):
+        return _mysql_array_default(v, logical_type)
+    if mysql_type in {"JSON", "TEXT", "MEDIUMTEXT", "LONGTEXT", "BLOB"}:
+        literal = re.fullmatch(r"'((?:[^']|'')*)'(?:::[A-Za-z_][A-Za-z0-9_\[\]]*)?", v)
+        if literal is None:
+            raise SchemaError(f"MySQL {mysql_type} 默认值必须是字符串字面量: {val}")
+        raw = literal.group(1).replace("''", "'")
+        if mysql_type == "JSON":
+            try:
+                json.loads(raw)
+            except ValueError as exc:
+                raise SchemaError(f"MySQL JSON 默认值不是合法 JSON: {val}") from exc
+            return f"(CAST({_mysql_string_literal(raw)} AS JSON))"
+        return f"({_mysql_string_literal(raw)})"
     # 去掉 PostgreSQL 类型转换：::jsonb, ::text, ::uuid, ::timestamptz 等
     while "::" in v:
         v = v.rsplit("::", 1)[0]
@@ -933,7 +984,33 @@ def _mysql_clean_default(val: str) -> str:
         unit = unit.replace("S", "")  # hours → HOUR, days → DAY
         return f"INTERVAL {num} {unit}"
     v = re.sub(r"INTERVAL\s+'(\d+)\s+(\w+)'", _fix_interval, v, flags=re.IGNORECASE)
+    if mysql_type.startswith("TIMESTAMP") and v != "CURRENT_TIMESTAMP":
+        interval_default = re.fullmatch(
+            r"CURRENT_TIMESTAMP\s*([+-])\s*INTERVAL\s+(\d+)\s+"
+            r"(MICROSECOND|SECOND|MINUTE|HOUR|DAY|WEEK|MONTH|QUARTER|YEAR)",
+            v,
+        )
+        if interval_default is None:
+            raise SchemaError(f"MySQL TIMESTAMP 默认值必须为 CURRENT_TIMESTAMP 或其 INTERVAL 表达式: {val}")
+        return f"((CURRENT_TIMESTAMP {interval_default.group(1)} INTERVAL {interval_default.group(2)} {interval_default.group(3)}))"
     return v
+
+
+def _mysql_generated_check_name(constraint: str, column: str) -> str:
+    name = f"gen_{constraint}_{column}"
+    if len(name) <= 64:
+        return name
+    digest = hashlib.sha256(name.encode()).hexdigest()[:12]
+    return name[:51] + "_" + digest
+
+
+def _mysql_replace_check_reference(expr: str, column: str, replacement: str) -> str:
+    parts = re.split(r"('(?:[^']|'')*')", expr)
+    pattern = re.compile(rf"(?<![\w`]){re.escape(column)}(?![\w`])")
+    return "".join(
+        part if index % 2 else pattern.sub(f"`{replacement}`", part)
+        for index, part in enumerate(parts)
+    )
 
 
 def _mysql_check_expr(expr: str) -> str:
@@ -1016,12 +1093,43 @@ def render_table_mysql(table: dict, tables_by_short: dict[str, dict],
             cd += " PRIMARY KEY"
         lines.append(f"    {cd}")
 
+    referential_action_columns = {
+        column
+        for fk in table.get("fk_constraints") or []
+        if fk.get("on_delete") or fk.get("on_update")
+        for column in fk_columns(fk)
+    }
+    check_references: dict[tuple[str, str], str] = {}
+    helper_lines: list[str] = []
+    for constraint in table.get("constraints") or []:
+        if constraint.get("type") != "check":
+            continue
+        expression = _mysql_check_expr(constraint["expr"])
+        unquoted = "".join(re.split(r"('(?:[^']|'')*')", expression)[::2])
+        for column in sorted(referential_action_columns):
+            if not re.search(rf"(?<![\w`]){re.escape(column)}(?![\w`])", unquoted):
+                continue
+            helper = _mysql_generated_check_name(constraint["name"], column)
+            check_references[(constraint["name"], column)] = helper
+            helper_line = (
+                f"    `{helper}` {mysql_type_of(cols_by_name[column]['type'])} "
+                f"GENERATED ALWAYS AS (`{column}`) VIRTUAL INVISIBLE"
+            )
+            if helper_line not in helper_lines:
+                helper_lines.append(helper_line)
+    lines.extend(helper_lines)
+
     if not inline_pk:
         lines.append(f"    PRIMARY KEY ({_mysql_col_list(pk, cols_by_name)})")
 
     for c in table.get("constraints") or []:
         if c.get("type") == "check":
-            lines.append(f"    CONSTRAINT {c['name']} CHECK ({_mysql_check_expr(c['expr'])})")
+            expression = _mysql_check_expr(c["expr"])
+            for column in sorted(referential_action_columns):
+                helper = check_references.get((c["name"], column))
+                if helper:
+                    expression = _mysql_replace_check_reference(expression, column, helper)
+            lines.append(f"    CONSTRAINT {c['name']} CHECK ({expression})")
         elif c.get("type") == "unique":
             lines.append(f"    CONSTRAINT {c['name']} UNIQUE ({_mysql_col_list(c['columns'], cols_by_name)})")
         elif c.get("type") == "unique_partial":
@@ -1846,6 +1954,24 @@ def render_migration_up(diff: dict, version: int, prev_version: int,
     return "\n".join(lines).rstrip("\n") + "\n"
 
 
+def render_jsonb_rollback_preflight(full: str, column: str) -> list[str]:
+    return [
+        "DO $$",
+        "DECLARE",
+        "    invalid_value TEXT;",
+        "BEGIN",
+        f"    FOR invalid_value IN SELECT {column} FROM {full} WHERE {column} IS NOT NULL",
+        "    LOOP",
+        "        BEGIN",
+        "            PERFORM invalid_value::JSONB;",
+        "        EXCEPTION WHEN invalid_text_representation THEN",
+        f"            RAISE EXCEPTION 'rollback blocked: {full}.{column} contains non-JSON bytes; archive or delete affected rows before retrying';",
+        "        END;",
+        "    END LOOP;",
+        "END $$;",
+    ]
+
+
 def render_migration_down(diff: dict, version: int, prev_version: int,
                           renames: list[tuple[str, str, str]] | None = None) -> str:
     """渲染增量回滚脚本 —— 正脚本的逆运算。
@@ -1961,6 +2087,8 @@ def render_migration_down(diff: dict, version: int, prev_version: int,
         full = change["table"]["table_name"]
         for old, new in change["modified"]:
             if old.get("type", "") != new.get("type", ""):
+                if old.get("type", "").upper() == "JSONB" and new.get("type", "").upper() in {"TEXT", "LONGTEXT"}:
+                    lines.extend(render_jsonb_rollback_preflight(full, old["name"]))
                 lines.append(
                     f"ALTER TABLE {full} ALTER COLUMN {old['name']} "
                     f"TYPE {old['type']} USING ({old['name']}::{old['type'].split('(')[0]});"

@@ -6,6 +6,19 @@ BEGIN;
 
 -- === 回退 ALTER COLUMN（恢复到上版本状态）===
 
+DO $$
+DECLARE
+    invalid_value TEXT;
+BEGIN
+    FOR invalid_value IN SELECT response_body FROM guliangiam.idempotency_keys WHERE response_body IS NOT NULL
+    LOOP
+        BEGIN
+            PERFORM invalid_value::JSONB;
+        EXCEPTION WHEN invalid_text_representation THEN
+            RAISE EXCEPTION 'rollback blocked: guliangiam.idempotency_keys.response_body contains non-JSON bytes; archive or delete affected rows before retrying';
+        END;
+    END LOOP;
+END $$;
 ALTER TABLE guliangiam.idempotency_keys ALTER COLUMN response_body TYPE JSONB USING (response_body::JSONB);
 
 COMMIT;

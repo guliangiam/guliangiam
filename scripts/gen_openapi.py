@@ -1371,6 +1371,88 @@ def generate_openapi(defs):
     return "\n".join(lines)
 
 
+def provider_request_schema(*, patch: bool) -> str:
+    fields = [
+        ("displayName", "string"),
+        ("category", "string"),
+        ("providerType", "string"),
+        ("subType", "string"),
+        ("method", "string"),
+        ("clientId", "string"),
+        ("clientSecret", "string"),
+        ("clientId2", "string"),
+        ("clientSecret2", "string"),
+        ("providerUrl", "string"),
+        ("authUrl", "string"),
+        ("tokenUrl", "string"),
+        ("userInfoUrl", "string"),
+        ("callbackUrl", "string"),
+        ("signingAlg", "string"),
+        ("scopes", "array"),
+        ("idpEntityId", "string"),
+        ("ssoUrl", "string"),
+        ("sloUrl", "string"),
+        ("metadata", "string"),
+        ("issuerUrl", "string"),
+        ("region", "string"),
+        ("host", "string"),
+        ("port", "integer"),
+        ("databaseType", "string"),
+        ("userMapping", "object"),
+        ("template", "string"),
+        ("customApi", "string"),
+        ("customHeader", "string"),
+        ("customBody", "string"),
+        ("admin", "string"),
+        ("password", "string"),
+        ("appSecret", "string"),
+        ("appId", "string"),
+        ("agentId", "string"),
+        ("contentType", "string"),
+        ("sender", "string"),
+        ("receiver", "string"),
+        ("emailRegex", "string"),
+        ("enablePkce", "boolean"),
+        ("enableProxy", "boolean"),
+        ("httpHeaders", "string_map"),
+        ("requireMessageAuthenticator", "boolean"),
+        ("enableSignAuthnRequest", "boolean"),
+        ("customLogoutUrl", "string"),
+        ("customLogo", "string"),
+        ("cert", "string"),
+        ("state", "string"),
+    ]
+    required = []
+    if not patch:
+        fields = [("organizationId", "string"), ("name", "string"), *fields]
+        required = ["organizationId", "name", "displayName", "category", "providerType"]
+    else:
+        fields.append(("revision", "integer"))
+
+    lines = ["      type: object"]
+    if required:
+        lines.append("      required:")
+        lines.extend(f"        - {name}" for name in required)
+    lines.append("      properties:")
+    for name, field_type in fields:
+        lines.append(f"        {name}:")
+        if field_type == "array":
+            lines.extend(["          type: array", "          items:", "            type: string"])
+        elif field_type == "object":
+            lines.extend(["          type: object", "          additionalProperties: true"])
+        elif field_type == "string_map":
+            lines.extend(["          type: object", "          additionalProperties:", "            type: string"])
+        else:
+            lines.append(f"          type: {field_type}")
+        if name == "appSecret":
+            if patch:
+                description = "Omit to keep the stored secret; a non-empty value rotates it. Blank values are rejected."
+            else:
+                description = "Initial application secret. Cannot be initialized together with clientSecret."
+            lines.extend(["          description: " + description])
+    return "\n".join(lines)
+
+
 def generate_component_schemas():
     """Generate all component schemas."""
     lines = []
@@ -1639,6 +1721,8 @@ def generate_component_schemas():
                 type: string
               countryCode:
                 type: string
+        mfaRememberInHours:
+          type: integer
         code:
           type: string
         redirectTo:
@@ -2775,40 +2859,22 @@ def generate_component_schemas():
               type: boolean
             bindUserAgent:
               type: boolean
-            mfaRememberHours:
-              type: integer
-            mfaRememberInHours:
-              type: integer
-              deprecated: true
         riskPolicy:
           type: object
           additionalProperties: true""",
-        "CreateProviderRequest": """      type: object
-      required:
-        - type
-        - name
-      properties:
-        type:
-          type: string
-        name:
-          type: string
-        category:
-          type: string
-        config:
-          type: object
-          additionalProperties: true""",
-        "PatchProviderRequest": """      type: object
-      properties:
-        name:
-          type: string
-        config:
-          type: object
-          additionalProperties: true""",
+        "CreateProviderRequest": provider_request_schema(patch=False),
+        "PatchProviderRequest": provider_request_schema(patch=True),
         "UpdateProviderConfigRequest": """      type: object
+      required:
+        - configType
       properties:
+        configType:
+          type: string
+          description: Provider configuration namespace; currently default.
         config:
           type: object
-          additionalProperties: true""",
+          additionalProperties: true
+          description: Non-secret provider configuration. Secret rotation uses PATCH /api/v1/providers/{id}.""",
         "CreatePermissionRequest": """      type: object
       required:
         - name

@@ -1021,15 +1021,15 @@ items:
     closed: false
 
   - id: OPEN-API-93
-    status: open
+    status: closed
     surface: API
     severity: medium
-    impact: "Captcha 必需性的裁决面不一致：设计 login.md 规定由 application.signin_items 的 Captcha 项控制，前端登录按应用 Captcha provider rule（getCaptchaRule，Never 不渲染挑战）、注册按组织 captcha-status.required 渲染；后端登录/注册却无条件调用组织级 EnforceCaptcha，组织存在启用提供商行即 fail-close。组织启用提供商而应用未绑定 Captcha signin item 时，前端不渲染挑战、后端拒绝提交，密码登录/注册被 400 captcha is required 阻断且无 UI 出路。"
-    gap: "internal/app/auth/login_flow.go 与 password_reset_signup.go 的 EnforceCaptcha 调用不感知应用 signin_items/provider rule；docs/design/auth/login.md 的 signin_items 控制口径未在后端登录/注册链路落地；登录与注册前端裁决面也不一致（应用 rule vs 组织 captcha-status）。种子占位行已随 G7-f 禁用消除播种态阻断，但语义分歧仍在。"
-    current_disposition: "G7-f（2026-11-23）登记：种子 built-in-captcha 占位行改为 is_enabled=false 并幂等修正现存库（重放/启动场景门禁通过），恢复播种态可登录；组织级 fail-close 与应用级 signin_items 的权威裁决面属认证契约设计裁决，不单方面改动，待用户裁定。"
-    close_condition: "裁定 Captcha 必需性权威裁决面（应用 signin_items/provider rule 或组织级启用行）并统一登录/注册前后端实现与设计文档，附『组织启用提供商 + 应用未绑定 Captcha』组合的回归证据；或正式裁定接受双层语义并修订 login.md 口径。"
-    code_reference: internal/app/auth/login_flow.go + internal/app/auth/password_reset_signup.go + docs/design/auth/login.md + web/src/shared/hooks/useCaptchaFlow.ts + web/src/pages/auth/useSignupPageController.ts
-    closed: false
+    impact: "Captcha 必需性的裁决面曾不一致：设计 login.md 规定由 application.signin_items 的 Captcha 项控制，前端登录按应用 Captcha provider rule 渲染、注册只按组织 captcha-status.required；后端登录/注册却无条件调用组织级 EnforceCaptcha，导致前端无挑战而服务端拒绝。"
+    gap: "已关闭：统一为应用策略与组织能力两层模型。应用 signin_items/signup_items 的 Captcha 项决定策略（visible=false 或 rule=None 为隐藏），组织启用 Provider 决定能力；实际挑战必须同时满足两者。后端密码登录、LDAP 登录与注册均先解析应用，再决定是否执行组织级门禁；前端登录与注册共用同一可见性语义。"
+    current_disposition: "2026-11-28 完成 RED→GREEN 与聚焦回归：应用隐藏 Captcha 时不查询组织 Provider；组织无 Provider 时不阻断；登录/LDAP/注册后端及两端前端一致。专用 captcha_providers ID 不再进入应用 ProviderItems 新增候选或统一绑定；历史 providerItems 原样保留，不删除、不静默迁移。完整真实 Provider/浏览器组合仍受外部凭据与环境约束。"
+    close_condition: "应用策略与组织能力的双层语义已统一并写入 docs/design/auth/login.md；登录、LDAP、注册及前端门禁回归通过；专用 CAPTCHA 行与统一绑定边界已由应用详情回归覆盖。"
+    code_reference: internal/domain/applications/application.go + internal/app/auth/login_flow.go + internal/app/auth/ldap_login.go + internal/app/auth/password_reset_signup.go + web/src/shared/hooks/useCaptchaFlow.ts + web/src/pages/auth/useSignupPageController.ts + web/src/pages/applications/tabs/ProvidersTab.tsx + docs/design/auth/login.md
+    closed: true
 
   - id: OPEN-API-94
     status: open

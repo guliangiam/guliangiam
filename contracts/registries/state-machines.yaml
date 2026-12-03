@@ -560,9 +560,9 @@ pay_callback_receipts:
   - accepted
   transitions:
     received:
-    - verified      # 验签成功且中间态持久化后才可归一化
+    - normalized    # 验签+归一化在 adapter.ParseCallback 内同一步完成（callback_pipeline.go）
     - rejected
-    verified:
+    verified:       # 历史兼容态：现行管线不产生，存量行仍可前进/拒绝
     - normalized
     - rejected
     normalized:
@@ -573,7 +573,7 @@ pay_callback_receipts:
   - rejected
   - duplicated
   - accepted
-  note: 管线状态赋值一律经 CallbackReceipt.TransitionTo（validReceiptTransitions 唯一事实源）；正常运行必须持久化 received→verified→normalized，终态不可回退或被重复投递改写
+  note: 管线状态赋值一律经 CallbackReceipt.TransitionTo（validReceiptTransitions 唯一事实源）；design/commerce/payment.md §5.1 的持久化 verified 中间态与 UPSERT 冲突去重为目标态口径，运行期边界见该节注记
 
 # ───────────────────────────────────────────────────────────────────────────
 # 审计链与身份生命周期状态（Phase 3 声明式 Schema 约束对齐）
