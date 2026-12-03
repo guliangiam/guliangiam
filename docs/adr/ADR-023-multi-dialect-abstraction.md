@@ -12,31 +12,18 @@
 
 ## 决策
 
-1. **PostgreSQL 是唯一受支持的运行期数据库**。所有部署、安全（RLS / SECURITY DEFINER / 审计哈希链）、迁移版本链（`db/postgresql/V{N}__*.sql`）以 PostgreSQL 为准。
+1. **PostgreSQL 是唯一产品与合规部署基线**。所有生产部署、安全（RLS / SECURITY DEFINER / 审计哈希链）与升级承诺以 PostgreSQL 为准。MySQL 仅作为 infra 层镜像方言提供受支持的启动与验证路径，不获得合规部署承诺；PostgreSQL 版本链为 `db/postgresql/V{N}__*.sql`，MySQL V1 是当前声明态重渲染，不是既有数据库升级脚本。
 2. **MySQL 是 infra 层镜像方言**：
    - 仓储接口、UoW 端口、`mysqluow` 子仓储必须与 PostgreSQL 实现同接口同语义（`docs/architecture/layers.md` B8）。
    - 生成 DDL（`db/mysql/V1__guliangiam_schema_init.sql`）是当前结构终态的生成产物；**Go 仓储 SQL 是它的消费者，不是第二事实源**，唯一声明源仍是 `contracts/schema/*.yaml`（ADR-022）。
    - 不承诺 MySQL 具备 RLS、平台管理员跨租户仓储等 PostgreSQL 独占能力；合规审计 `records`/`audit_chain_anchors` 哈希链仍为 PostgreSQL-only。MySQL `authorization_audit` 已实现 `prev_hash → hash` 授权审计链，不得将其与合规审计链混为同一能力边界（ADR-031）；缺失能力必须返回明确的「能力不支持」，不得伪造。
+   - MySQL 8.4 的 JSON、TEXT、BLOB 与 PostgreSQL 数组默认值统一渲染为表达式默认值；无法无歧义转换时生成器失败，不静默丢弃。TIMESTAMP 仅接受 `CURRENT_TIMESTAMP` 及其显式 `INTERVAL` 表达式。`TEXT`/`LONGTEXT` 不新增默认值仍是项目策略，但不是 MySQL 能力限制。
+   - MySQL 禁止 CHECK 直接引用带 `ON UPDATE`/`ON DELETE` 动作的外键列。生成器为这类列增加 `VIRTUAL INVISIBLE` 投影列并让 CHECK 引用投影列，保留原外键删除语义与硬约束，同时不改变 `SELECT *` 的可见列。不得通过删除 CHECK 或把 `SET NULL` 改成 `RESTRICT` 绕过。
 3. **镜像的启用条件是运行期证据，不是编译通过**：
    - 新增或修改 `internal/infra/mysql/**` 的仓储 SQL 时，必须在真实 MySQL 8.4 + 生成 DDL 上跑通至少一条读、一条写与一条拒绝路径。
    - 组合根在 MySQL 启动期执行仓储/schema 一致性探针（当前为 `internal/infra/mysql/users/users.Preflight`）；探针失败时**拒绝启动**并给出开放项编号，而不是带病提供服务。
    - 探针随模块逐步推广；OPEN-API-37 关闭的条件是身份链路与非身份链路（AI Gateway / payments / audit / SSF）全部通过，并移除启动阻断。（现状：该条件已满足，`OPEN-API-37` 及拆分的 `OPEN-API-73`/`OPEN-API-74` 均已关闭；组合根移除了无条件拒绝启动，保留 `Preflight` 一致性探针作为 fail-fast 校验，见 `contracts/registries/open-items.yaml`。）
 4. **方言能力探测保持 fail-closed**（ADR-022 第 4 条第 10 项）：缺失 RLS、部分唯一索引、`SKIP LOCKED`、JSON、数组等能力时，必须落地等价方案并登记 ADR，或拒绝启动；禁止静默降级安全能力。
-
-以下两节为决策当日（2026-10-30 / 2026-10-31）的阶段快照，其中「`OPEN-API-37` 保持开放」「拒绝启动完整 MySQL 服务」等状态描述仅反映当时事实；现行状态以本文头部与 `contracts/registries/open-items.yaml` 为准。
-
-### 2026-10-30 第一阶段进展（身份仓储）
-
-- `internal/infra/mysql/users` 已按声明的 5 张 `user_*` 子表重写读/写/分页/锁：聚合 SELECT 使用 LEFT JOIN + COALESCE，写入使用「主表 core INSERT/UPDATE + 5 条子表 `ON DUPLICATE KEY UPDATE`」，乐观锁 `WHERE revision = user.Revision-1` 与 PostgreSQL 语义一致。
-- 证据：`internal/infra/mysql/users/integration_test.go` 在真实 MySQL 8.4 + 生成 DDL 上完成 Create → GetByID → List → Update（过期 revision 返回 conflict）→ Delete → `Preflight`/`PreflightWrite`；sqlmock 单测锁定列顺序与参数数量。
-- 边界：AI Gateway 仓储、payments 对账、authorization audit 与 SSF 投递仍为 PostgreSQL-only；组合根继续拒绝启动完整 MySQL 服务（受控 `unavailable`），`OPEN-API-37` 保持开放。
-
-### 2026-10-31 第二阶段进展（Casbin 策略存储）
-
-- `internal/infra/casbin.Manager` 不再直接持有 pgx `Adapter`，改为依赖 `PolicyStore` 端口（`internal/infra/casbin/policy_store.go`）：策略读写五个方法 + 角色分组投影 + JIT 时间窗 + enforcer 解析。PostgreSQL 由 `Adapter` 实现，MySQL 由新增的 `internal/infra/mysql/casbin.Store` 实现。
-- MySQL 实现的差异仅在方言层：无 `guliangiam` schema 前缀、无 RLS（解析 enforcer 不需要 GUC）、ID 由 Go 生成；JIT 的 `v4`（失效时间）与 `v5`（JSON 元数据）是 VARCHAR，故候选行取出后在 Go 内求值（lifecycle 匹配、`startsAt <= now < expiresAt`），不依赖 `timestamptz`/`jsonb` 运算。
-- 证据：`internal/infra/mysql/casbin/integration_test.go` 在真实 MySQL 8.4 + 生成 DDL 上完成 SavePolicy → LoadPolicy → Add/RemovePolicy → ReplaceUserGroupings（两轮收敛）→ JIT 窗口放行/过期/生命周期不匹配 → LoadPolicy 排除 JIT 行 → enforcer 解析，并用真实 `casbin.NewEnforcer` 消费该 store 执行 Enforce；sqlmock 单测覆盖参数数量与通配删除。
-- 边界：组合根按 driver 注入存储（`newCasbinPolicyStore`），但完整 MySQL 运行仍因 AI Gateway / payments recon / audit / SSF 被拒绝启动，`OPEN-API-37` 保持开放。
 
 ## 后果
 
@@ -44,6 +31,7 @@
 - `DB_DRIVER=mysql` 可正常启动完整服务（`internal/bootstrap/runtime_factory.go` 已移除无条件拒绝）；仓储/schema 一致性探针（`mysqlusers.Preflight`）不匹配时仍受控 fail-fast（`unavailable`，非 panic）——在镜像 SQL 与 DDL 漂移时拒绝带病提供服务是**设计内行为**。
 - 已修复的 nil-pool 路径（Outbox ChainWorker、WAF 规则仓储、PoolGuard、`/readyz`）仍然保留：它们保证任意方言下都不会因缺少 pgx 池而崩溃，且 PostgreSQL 行为不变。
 - MySQL 不因此获得 RLS、SECURITY DEFINER、分区等 PostgreSQL 独占能力；租户隔离在 MySQL 侧始终依赖仓储显式 `organization_id` 过滤。
+- MySQL V1 是当前声明态重渲染，不是 V2+ 增量迁移链。修复只保证新建隔离库按最新生成基线初始化；既有 MySQL 数据库不会因重渲染自动获得列默认值或约束变化，升级必须在隔离库验证后单独执行受控迁移，不得把 V1 重渲染当作已应用数据库的升级脚本。
 
 ## 替代方案
 
@@ -64,6 +52,7 @@
 | AI Gateway completion（成功/失败路径，usage 落 MySQL） | `internal/app/aigateway/gateway_mysql_integration_test.go`（`OPEN-API-73`） | PASS ✅ |
 | SSF 投递经 MySQL receiver 注册表 | `internal/outbound/ssf/handler_mysql_integration_test.go`（`OPEN-API-74`） | PASS ✅ |
 | 运行期重放脚本 | `bash scripts/dev/verify_mysql_runtime.sh`（隔离 MySQL） | 可重放 ✅ |
+| 完整生成 DDL 与支付审批约束 | MySQL 8.4.13 临时实例重放 `db/mysql/V1__guliangiam_schema_init.sql`；`TestReconApprovalConstraintMySQL` 覆盖自审批拒绝、合法审批与父用户删除置空 | 164 表 PASS；CHECK/FK 语义保持 |
 | 启动探针 fail-fast | `runtime_factory.go`：`mysqlusers.Preflight` 不匹配 → 受控 `unavailable` | 保留 ✅ |
 
 ## 复审条件

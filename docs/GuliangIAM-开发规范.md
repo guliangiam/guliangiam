@@ -1,6 +1,6 @@
 # GuliangIAM 开发规范手册
 
-**文档版本**：V4.412（版本沿革见仓库根目录 [`CHANGELOG.md`](../CHANGELOG.md)）
+**文档版本**：V4.407（版本沿革见仓库根目录 [`CHANGELOG.md`](../CHANGELOG.md)）
 **基线日期**：2026-09-17
 **适用团队**：全体开发 / 测试 / DBA / DevOps / 安全
 **文档状态**：正式发布

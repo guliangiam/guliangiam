@@ -148,7 +148,7 @@ func Init(cfg *config.PaymentChannels) *ChannelRegistry {
 - 生产组合根必须为每个启用的回调渠道构造并注入 `CallbackPipeline`、`GatewayRegistry`、收件仓储、事务适配器、Outbox 与审计能力；`NotifyHandler.CallbackPipeline` 不得是可选旁路。缺少任一依赖时，相关渠道必须拒绝启动。
 - `NotifyHandler` 必须把原始请求字节、头、客户端 IP 与服务端裁决的租户上下文一次性交给管线，不得在 Transport 中先走另一套验签/订单更新路径。管线错误必须映射为渠道失败响应；只记录告警后继续处理并返回成功 ACK 的行为被禁止。
 - 成功 ACK 只能发生在阶段 5 事务提交后、新收件的 `duplicated` 终态持久化后，或已确认既有收件处于 `accepted/duplicated` 终态后。阶段 1 限流/限幅通过不等于业务 ACK；存储、验签、归一化、去重、状态迁移、Outbox 或审计任一失败，均不得返回成功 ACK。
-- 租户归属必须由服务端渠道配置、商户路由或可信支付单解析确定；不得采信回调 URL、query、body 或 header 中的组织参数。属于租户域的收件记录只能在租户被可信确定后写入：验签失败或支付单无法解析时返回非成功响应，且不得把报文归入任何请求方可指定的租户。无法可信确定租户时拒绝请求且不返回成功 ACK。
+- 租户归属必须由服务端渠道配置、商户路由或可信支付单解析确定；不得采信回调 URL、query、body 或 header 中的组织参数。无法可信确定租户时拒绝请求且不返回成功 ACK。
 
 ### 5.2 强制流程与状态一致性
 
@@ -158,36 +158,35 @@ func Init(cfg *config.PaymentChannels) *ChannelRegistry {
   ├─ 请求体上限（按 channel 配置，默认 64KB）
   └─ 仅通过接入校验，不返回业务成功 ACK
   ▼
-阶段 2 · 原始收件去重（全局幂等键）
-  ├─ 计算 payload_sha256，按 (channel, payload_sha256) 在 system 作用域查收件
-  ├─ 命中 accepted/duplicated → 按 §3.4 返回成功 ACK
-  ├─ 命中 received/verified/normalized → 返回可重试失败，不提前 ACK
-  └─ DB 读取失败 → 返回渠道非成功响应
+阶段 2 · 原始收件（幂等落库）
+  ├─ 计算 payload_sha256，解析可信 organization_id
+  ├─ INSERT pay_callback_receipts(..., process_state='received')
+  ├─ 唯一键冲突 → 读取既有收件；仅 accepted/duplicated 可成功 ACK
+  │               非终态按断点续处理或返回可重试失败，不得提前 ACK
+  └─ DB INSERT/读取失败 → 返回渠道非成功响应
   ▼
 阶段 3 · 验签解密（ChannelGateway.ParseCallback）
-  ├─ 调用 gateway.ParseCallback(ctx, CallbackRequest{原始字节/头/IP})
-  ├─ 验签失败 → 返回渠道非成功响应；租户不可信，不写租户域收件
-  └─ 验签成功 → 事件进入租户解析
+  ├─ 按 channel 加载 pay_channel_configs（active + production）
+  ├─ 调用 gateway.ParseCallback(ctx, CallbackRequest{...})
+  ├─ 验签失败 → 持久化 process_state='rejected' + 返回渠道非成功响应
+  └─ 验签成功 → 持久化 process_state='verified'；写库失败则失败返回
   ▼
-阶段 4 · 租户解析 + 收件落库
-  ├─ 按 (channel, out_trade_no) 在 system 作用域读取服务端支付单解析 organization_id
-  ├─ 支付单不存在 / 无组织 → 拒绝且不写租户域收件
-  ├─ INSERT pay_callback_receipts(..., process_state='received')（租户作用域）
-  ├─ 唯一键冲突 → 读取既有收件；仅 accepted/duplicated 可成功 ACK
-  ├─ received → verified → normalized：每步独立事务持久化；失败则失败返回
-  ├─ 校验并规范化 event_key/out_trade_no/金额/状态；同 event_key 已终结
-  │   → 本收件置 'duplicated' 后 ACK；原事件未终结 → 可重试失败，不提前 ACK
-  └─ 任一写库失败 → 返回渠道非成功响应
+阶段 4 · 事件规范化 + 去重
+  ├─ 校验并规范化 event_key/out_trade_no/金额/币种/商户/状态
+  ├─ 原子占用 (channel, event_key)；唯一冲突且原事件已 accepted/duplicated
+  │   → 按 §3.4 裁决将本收件置 'duplicated' 或返回原终态；可靠持久化/读取后 ACK
+  ├─ 唯一冲突但原事件未终结 → 返回可重试失败，不提前 ACK
+  └─ 占用成功 → 持久化 process_state='normalized'；失败则失败返回
   ▼
-阶段 5 · 单事务状态迁移（同一 UoW，租户作用域）
+阶段 5 · 单事务状态迁移（同一 UoW）
   ├─ SELECT payments WHERE out_trade_no = ? FOR UPDATE
-  ├─ 校验租户归属、金额与状态迁移合法性（不属于解析租户 → 拒绝）
+  ├─ 校验租户、金额、币种、商户号与渠道关联
   ├─ INSERT pay_attempts(attempt_type='callback', ...)
   ├─ UPDATE payments SET status=?, channel_order_no=?, attempt_count=attempt_count+1, ...
   │   （按 TransitionTo 状态机校验，非法迁移拒绝）
   ├─ 若事件类型含 refund.* → 按 §6 协议维护 pay_refunds 与两个金额投影
   ├─ UPDATE pay_callback_receipts SET process_state='accepted'
-  │   （业务已处于请求对应状态时，按 §3.4 幂等语义同事务写 'duplicated'）
+  │   （业务已处于请求对应状态时，按 §3.4 幂等语义同事务写 'duplicated' 或保留 'accepted'）
   ├─ OUTBOX: 同事务写支付/退款领域事件
   ├─ 审计: records 同事务写
   └─ 提交事务 → 返回渠道成功 ACK；任一写入失败则回滚且失败返回

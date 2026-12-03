@@ -27,8 +27,6 @@
 
 落点：`internal/domain/risk/risk.go`（分级与规则端口）、`internal/app/risk/service.go`（编排、审计、告警）。
 
-风险证据的事务边界必须与渠道结果一致：`allow` 与调用方会话/令牌同事务提交；`deny` 与 `challenge` 通过风险服务自己的 UnitOfWork 独立提交，确保无 step-up 渠道将 `challenge` 映射为拒绝并回滚调用方事务后，信号、决策与审计仍然可追溯。调用方必须在获取组织审计链锁之前完成风险判定与拒绝/挑战证据写入；MFA 密码登录在第二因子验证通过后立即评估风险，再删除 challenge、更新用户或写入 caller 审计，避免独立证据事务与 caller 审计链互相等待。若风险 `allow` 已与 caller 事务共同写入、随后 pre-login/pre-token/consent actions 拒绝，则 caller 必须整体回滚，并由独立事务在回滚后记录 actions 拒绝证据，不得在 caller 仍持有组织审计链锁时嵌套开启证据事务。，拒绝证据不得携带尚未提交的用户外键，使用空 `user_id` 并在信号中保留渠道上下文。评估器或证据写入失败均 fail-closed，不得签发会话或令牌。
-
 ## 4. API 与页面
 
 - API 家族：`/api/v1/risk/signals`、`/api/v1/risk/decisions`、`/api/v1/risk/decisions/{id}`、`/api/v1/risk/decisions/{id}/review`、`/api/v1/risk/decisions/{id}/appeal`、`/api/v1/risk/session-governance`、`/api/v1/risk/audit-integrity`；权限点 `risk:read` / `risk:write`（以 `routes.go` 与 `openapi/openapi.yaml` 为准）。
@@ -36,7 +34,7 @@
 
 ## 5. 审计
 
-信号、决策、治理动作、复核与申诉全部写 `records`，事件命名空间 `risk.*`；事件名唯一事实源为 `contracts/registries/events.yaml` 的 `risk` 命名空间。登录决策的证据提交边界按 §3 执行，不得因调用方回滚而丢失拒绝或 step-up 证据。
+信号、决策、治理动作、复核与申诉全部写 `records`（同事务），事件命名空间 `risk.*`；事件名唯一事实源为 `contracts/registries/events.yaml` 的 `risk` 命名空间。
 
 ## 6. 验收锚点
 
