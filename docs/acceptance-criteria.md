@@ -1627,7 +1627,7 @@ AC↔需求的双向全量索引在 `traceability-matrix.md`（以 SRS 原编号
 **When** 工作负载以联邦断言换取本系统令牌
 **Then** 白名单内 subject 换发成功、白名单外拒绝并审计；aud 不匹配被拒；换发令牌时效 **≤ 1 小时**（默认短期，WLI-003）；JWKS 轮换平滑（AC-TOKEN-007 同口径）；静态长效凭据创建被门禁拦截（豁免留痕），凭据使用记录可查询。
 
-**验证锚点**：`internal/app/auth/rfc8693_federation_test.go:89::TestResolveJWTSubject_FederationFound`、`:139::TestResolveJWTSubject_FederationDisabled_Skips`；短期令牌 `internal/app/auth/rfc8693_shortlived_test.go:17::TestTokenExchange_FederatedSubjectGetsNoRefreshToken`、`:52::TestTokenExchange_FederatedTrustMustMatchCallerOrganization`；白名单与拒绝审计 `internal/app/auth/wli_auth_test.go:375::TestResolveJWTSubject_FederationCandidatesRequireCompleteMatch`、`:408::TestResolveJWTSubject_FederationRejectionAuditAndOutbox`；信任/TTL 校验 `internal/app/workload/service_test.go:319::TestCreateTrustValidationMatrix`、`:392::TestAccessTokenTTLValidation`。
+**验证锚点**：`internal/app/auth/rfc8693_federation_test.go:89::TestResolveJWTSubject_FederationFound`、`:139::TestResolveJWTSubject_FederationDisabled_Skips`；主体边界（目标态换发成功待 `docs/adr/ADR-038-access-token-subject-model.md` 的 `principal_type` 落地，当前对联邦/workload 主体在落库前返回 400 `unsupported_grant_type`）`internal/app/auth/rfc8693_shortlived_test.go:20::TestTokenExchange_FederatedSubjectRejectedBeforePersist`、`:64::TestTokenExchange_FederatedTrustMustMatchCallerOrganization`；白名单与拒绝审计 `internal/app/auth/wli_auth_test.go:375::TestResolveJWTSubject_FederationCandidatesRequireCompleteMatch`、`:408::TestResolveJWTSubject_FederationRejectionAuditAndOutbox`；信任/TTL 校验 `internal/app/workload/service_test.go:320::TestCreateTrustValidationMatrix`、`:393::TestAccessTokenTTLValidation`。
 
 ### AC-RISK-001 风险分级决策与 step-up 联动（RISK-005）
 
