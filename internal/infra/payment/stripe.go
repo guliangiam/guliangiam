@@ -23,15 +23,23 @@ import (
 //   - Webhook Stripe-Signature（t=,v1= HMAC-SHA256 + 时间戳容差）验签在 transport
 //     层经官方 webhook.ConstructEventWithOptions 完成（payments/notify.go，已复核）。
 type StripeGateway struct {
-	APIKey string
-	client *stripe.Client
+	APIKey        string
+	WebhookSecret string
+	client        *stripe.Client
 }
 
 // NewStripeGateway creates a new Stripe payment gateway.
 func NewStripeGateway(apiKey string) *StripeGateway {
+	return NewStripeGatewayWithSecret(apiKey, "")
+}
+
+// NewStripeGatewayWithSecret creates a Stripe gateway that can also verify
+// webhook callbacks with the endpoint's signing secret.
+func NewStripeGatewayWithSecret(apiKey, webhookSecret string) *StripeGateway {
 	return &StripeGateway{
-		APIKey: apiKey,
-		client: stripe.NewClient(apiKey),
+		APIKey:        apiKey,
+		WebhookSecret: webhookSecret,
+		client:        stripe.NewClient(apiKey),
 	}
 }
 

@@ -9,10 +9,9 @@ import (
 
 // process_state 是五阶段回调管线的流水线状态：
 //
-//	received → normalized → accepted / duplicated
+//	received → verified → normalized → accepted / duplicated
 //
-// 验签与归一化在 adapter.ParseCallback 内同一步完成，管线不单独落库 verified
-// 中间态（verified 保留为历史兼容态，现行管线不产生）；任一非终态可转 rejected。
+// 验签成功后必须先持久化 verified，再进入归一化；任一非终态可转 rejected。
 const (
 	ReceiptStateReceived   = "received"
 	ReceiptStateVerified   = "verified"
@@ -23,7 +22,7 @@ const (
 )
 
 var validReceiptTransitions = map[string][]string{
-	ReceiptStateReceived:   {ReceiptStateNormalized, ReceiptStateRejected},
+	ReceiptStateReceived:   {ReceiptStateVerified, ReceiptStateRejected},
 	ReceiptStateVerified:   {ReceiptStateNormalized, ReceiptStateRejected},
 	ReceiptStateNormalized: {ReceiptStateAccepted, ReceiptStateDuplicated, ReceiptStateRejected},
 	// rejected, duplicated, accepted are terminal

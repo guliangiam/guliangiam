@@ -182,6 +182,16 @@ func wireTransport(
 	// refundExecutor 提供，与 charge 共用同一渠道注册表。
 	paymentHandler.Refund = refundExecutor{uow: unitOfWork, registry: paymentGatewayRegistry}
 
+	// 五阶段回调管线（BE-C-08）：生产入口唯一业务路径。原始字节由 Transport
+	// 直接交给管线；验签在 Registry 的适配器内完成，租户由服务端支付单解析。
+	paymentNotifyHandler := paymenttransport.NewNotifyHandler(services.OrderService, loadPaymentNotifyConfig())
+	paymentNotifyHandler.CallbackPipeline = &apppayments.CallbackPipeline{
+		Clock:    clock.SystemClock{},
+		UUID:     platformuuid.V7Generator{},
+		Registry: paymentGatewayRegistry,
+		Runner:   callbackRunner{uow: unitOfWork},
+	}
+
 	// Transport 层只依赖 app 层接口，不直接碰 domain/infra。
 	// BE-B-12：providerID → 实体 → ProviderType 两级解析需要租户 scoped 的
 	// provider 仓储；不注入 lookup 时 SendNotification 的 providerID 路径不可用。
@@ -218,7 +228,7 @@ func wireTransport(
 		PermissionHandler:           permissiontransport.NewHandler(services.PermissionService),
 		OrderHandler:                ordertransport.NewHandler(services.OrderService),
 		PaymentHandler:              paymentHandler,
-		PaymentNotifyHandler:        paymenttransport.NewNotifyHandler(services.OrderService, loadPaymentNotifyConfig()),
+		PaymentNotifyHandler:        paymentNotifyHandler,
 		ReconHandler:                paymenttransport.NewReconHandler(paymentsReconService),
 		ChannelConfigHandler:        paymenttransport.NewChannelConfigHandler(paymentsChannelConfigService),
 		ChannelCatalogHandler:       paymenttransport.NewChannelCatalogHandler(apppayments.NewChannelCatalogService(infrapayment.ChannelCatalog{})),

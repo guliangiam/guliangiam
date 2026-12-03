@@ -61,8 +61,8 @@ func TestCallbackReceipt_Validate(t *testing.T) {
 
 func TestCallbackReceipt_StateMachine(t *testing.T) {
 	r := &payments.CallbackReceipt{ProcessState: payments.ReceiptStateReceived}
-	// 验签与归一化在 ParseCallback 内同一步完成：received → normalized 直达。
 	stages := []string{
+		payments.ReceiptStateVerified,
 		payments.ReceiptStateNormalized,
 		payments.ReceiptStateAccepted,
 	}
@@ -87,8 +87,11 @@ func TestCallbackReceipt_RejectedBranch(t *testing.T) {
 	}
 }
 
-func TestCallbackReceipt_ReceivedCannotSkipNormalization(t *testing.T) {
+func TestCallbackReceipt_ReceivedCannotSkipVerification(t *testing.T) {
 	r := &payments.CallbackReceipt{ProcessState: payments.ReceiptStateReceived}
+	if err := r.TransitionTo(payments.ReceiptStateNormalized); err == nil {
+		t.Error("received → normalized should fail (must persist verified first)")
+	}
 	if err := r.TransitionTo(payments.ReceiptStateAccepted); err == nil {
 		t.Error("received → accepted should fail (must pass normalized first)")
 	}
@@ -107,8 +110,7 @@ func TestCallbackReceipt_DuplicatedBranch(t *testing.T) {
 	}
 }
 
-func TestCallbackReceipt_LegacyVerifiedState(t *testing.T) {
-	// verified 为历史兼容态：现行管线不产生，但存量行仍可前进或拒绝。
+func TestCallbackReceipt_VerifiedState(t *testing.T) {
 	r := &payments.CallbackReceipt{ProcessState: payments.ReceiptStateVerified}
 	if err := r.TransitionTo(payments.ReceiptStateNormalized); err != nil {
 		t.Fatalf("verified → normalized: %v", err)

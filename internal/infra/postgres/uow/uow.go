@@ -248,6 +248,16 @@ func (u UnitOfWork) Refunds() payments.RefundsRepo {
 	return paymentrepo.NewRefundsRepository(u.db)
 }
 
+// CallbackReceipts 暴露 tx 绑定的支付回调收件仓储（五阶段回调管线，BE-C-08）。
+// 不经 UnitOfWork 组合接口暴露：只有回调管线需要，避免所有 fake UoW 被迫实现。
+func (u UnitOfWork) CallbackReceipts() payments.CallbackReceiptsRepo {
+	return paymentrepo.NewCallbackReceiptsRepository(u.db)
+}
+
+func (u UnitOfWork) Attempts() payments.AttemptsRepo {
+	return paymentrepo.NewAttemptsRepository(u.db)
+}
+
 func (u UnitOfWork) Plans() plans.Repository {
 	return planrepo.NewRepository(u.db)
 }

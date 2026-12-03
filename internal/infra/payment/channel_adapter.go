@@ -112,8 +112,11 @@ func (a *ChannelAdapter) Close(ctx context.Context, req domain.CloseRequest) (*d
 }
 
 func (a *ChannelAdapter) ParseCallback(ctx context.Context, req domain.CallbackRequest) (*domain.CallbackEvent, error) {
+	if verifier, ok := a.inner.(RawCallbackVerifier); ok {
+		return verifier.VerifyCallback(ctx, req)
+	}
 	if req.Channel == channelAlipay || req.Channel == channelWeChatPay {
-		return nil, &channelUnsupportedError{channel: req.Channel, reason: "body-only callback needs dedicated adapter"}
+		return nil, &channelUnsupportedError{channel: req.Channel, reason: "gateway cannot verify raw-body callbacks"}
 	}
 	params := map[string]string{}
 	for k, vs := range req.Headers {

@@ -478,6 +478,8 @@
 
 ## [Unreleased] — 2026-11-03
 
+- 2026-12-03 **feat(payments)：支付回调五阶段管线生产接通**：验签先行（Alipay RSA2 / WeChat V3 / Stripe HMAC，消费原始字节），验签通过后按服务端支付单解析可信租户，不采信回调组织参数；收件 `received→verified→normalized→accepted/duplicated` 全程 UoW，阶段 5 单事务写 `pay_attempts(callback)`、支付状态与 `attempt_count`、审计 record 与 Outbox 领域事件，能力缺失即回滚；Notify 端注入管线后为单一验签路径并按错误类别映射 401/503/failure；`payment.md` §5.2 阶段顺序同步为与实现一致。证据：`.trae/documents/2026-12-03-payment-callback-pipeline.md`。
+
 - 2026-11-30 **fix(errors)：语义校验错误码与公开字段元数据收口**：提供商双密钥互斥、验证码类型闭集、RADIUS 口令长度、密钥算法/材料匹配及 LDAP 属性/filter 校验统一返回 422；验证码各公开入口分别报告 `type`、`channel`、`verificationType`、`mfaType`，RADIUS 使用 `passcode`，LDAP 不返回底层 filter 解析内容。通知 API 两个动态调用点改为静态可解析模板，HTTP 方法门禁不扩大豁免；登录设计文档的错误码表述与规范统一；认证面前缀收敛到 `paths.ts` 的 `AUTH_BASE`，消除路径硬编码并保持幂等门边界。同步修复前端格式门禁阻断，以及 RADIUS 设置口令输入框明文显示、验证/启用时裁剪首尾空白导致口令失真。证据：`.trae/documents/2026-11-30-error-semantics-fix.md`。
 
 - 2026-11-30 **fix(schema)：验证码上下文引用完整性收口**：`user_notifications.source_id` 登记为多态逻辑引用；V26 将 `verifications.application_id` / `provider_id` 落为 `applications` / `providers` 物理外键并级联失效短期验证码；发码前校验应用归属，缺失或跨租户返回 422。隔离 PostgreSQL 证明全链迁移、级联、悬空拒绝、孤儿数据阻断且不写账本、清理后重试；全仓 Go build/vet/test 484 包通过。证据：`.trae/documents/2026-11-30-verification-referential-integrity-fix.md`。

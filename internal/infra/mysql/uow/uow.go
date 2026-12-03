@@ -210,6 +210,15 @@ func (u UnitOfWork) Refunds() payments.RefundsRepo {
 	return mysqlpayments.NewRefundsRepository(u.db)
 }
 
+// CallbackReceipts 暴露 tx 绑定的支付回调收件仓储（与 postgres 镜像同形）。
+func (u UnitOfWork) CallbackReceipts() payments.CallbackReceiptsRepo {
+	return mysqlpayments.NewCallbackReceiptsRepository(u.db)
+}
+
+func (u UnitOfWork) Attempts() payments.AttemptsRepo {
+	return mysqlpayments.NewAttemptsRepository(u.db)
+}
+
 func (u UnitOfWork) Plans() plans.Repository {
 	return mysqlplans.NewRepository(u.db)
 }
