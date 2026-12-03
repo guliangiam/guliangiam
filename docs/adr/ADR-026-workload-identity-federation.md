@@ -9,7 +9,7 @@
 
 ## 决策
 
-1. **SA 作为非人主体一等公民**（WLI-001）：独立生命周期（创建/轮换/禁用/删除，删除前预检关联凭据与授权）、属主（用户或组织）、可绑定角色与组、审计身份与人类可区分、不可登录交互式 UI；落 `service_accounts` / `service_account_credentials`（`credential_kind`=federated/static_key）。
+1. **SA 作为非人主体一等公民**（WLI-001）：独立生命周期（创建/轮换/禁用/删除，删除前预检关联凭据与授权）、属主（用户或组织）、可绑定角色与组、审计身份与人类可区分、不可登录交互式 UI；落 `service_accounts`，凭据内嵌该表列（`credential_kind`=federated/static_key，读取脱敏、静态凭据加密），不存在单独的 `service_account_credentials` 表。
 2. **OIDC 联邦信任**（WLI-002）：外部 OIDC Issuer 注册为信任源，校验 issuer、JWKS、aud 白名单与 **subject 白名单**（精确或受控通配，如 `repo:org/app:ref:main`）；白名单外断言拒绝并审计；信任配置变更双审；落 `federation_trusts`。
 3. **Token Exchange（RFC 8693）为联邦换发通道**（WLI-005）：在既有 `tokens:exchange` 端点扩展 subject_token 类型白名单（access_token/id_token JWT）与 actor/act 链语义（AUTH-093 目标态）；换发令牌 scope 只能收敛；身份池 `identitypools` 把外部联邦身份映射到平台角色/权限集并作为授权出口（WLI-004）。SA 直接凭证（client_credentials）与联邦换发两条路径产出同一 claim 框架、可区分 actor/subject。
 4. **短期凭据与凭据主权**（WLI-003）：联邦换发令牌默认 ≤ 1 小时；静态 Access Key/Secret 仅在不可联邦场景经审批保留并强制轮换（`last_rotated_at`）；**禁止新增长效 secret 用例**（门禁拦截、豁免留痕，与 8.13 `secret_rotation_audit` 衔接）。

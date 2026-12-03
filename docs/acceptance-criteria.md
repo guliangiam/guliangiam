@@ -132,7 +132,7 @@ AC↔需求的双向全量索引在 `traceability-matrix.md`（以 SRS 原编号
 
 **Given** 同一账号在 15 分钟窗口内并发提交 N≥5 个失败认证请求
 **When** 全部并发请求完成
-**Then** 失败计数恰好为 N（原子递增，不超计/不少计）；达到 5 次阈值后**恰好触发一次**锁定事件（审计中锁定事件唯一）；第 6 次起直接命中锁定短路路径（不进入密码哈希比对，AC-AUTH-002 顺序约束）。
+**Then** 阈值前的并发失败请求各自原子递增（不超计/不少计）；累计达到 5 次阈值的那一次**恰好触发一次**锁定事件（审计中锁定事件唯一）；第 6 次起直接命中锁定短路路径（不进入密码哈希比对、不再递增失败计数，AC-AUTH-002 顺序约束）；因此最终失败计数为 `min(N,5)`——`N=5` 时恰为 5，`N>5` 时饱和为 5，而不是 N。
 
 **验证锚点**：`internal/infra/postgres/lockoutattempts/concurrency_pg_test.go:113::TestLockoutAttemptsPostgres_ConcurrentRecordFailureCountsEveryAttempt`（16 并发、阈值高于 N 时 `attempts == N`，无丢失/重复递增；`GIAM_TEST_PG_DSN` 缺失时 SKIP）、`internal/infra/postgres/lockoutattempts/concurrency_pg_test.go:145::TestLockoutAttemptsPostgres_ConcurrentThresholdLocksOnce`（阈值 5 时 16 并发只有一次锁定窗口写入、`attempts` 饱和为 5 且锁定期不递增）、`internal/app/auth/lockout_short_circuit_test.go:21::TestPasswordLogin_LockedAccountSkipsPasswordHashVerification`（锁定后登录在密码哈希解析前短路，审计 `reason=account_locked`）；`internal/app/auth/login_failure_hardening_test.go:143::TestPasswordLogin_LockedAndWrongPasswordResponsesMatch`（锁定/凭证错误响应全等，锁定期失败计数不递增）。
 
