@@ -42,7 +42,7 @@ func qrCols() []string {
 func newQRRow() []driver.Value {
 	return []driver.Value{
 		testQRID, testCodeID, "https://qr.example.com/abc", testOrgID7, testAppID7,
-		fixedLater, "pending", nil, "", "", "", fixedNow7, fixedNow7, int64(1),
+		fixedLater, "pending", "", "", "", "", fixedNow7, fixedNow7, int64(1),
 	}
 }
 
@@ -62,7 +62,6 @@ func TestRepository_GetByCodeID_Found(t *testing.T) {
 	assert.NotNil(t, s)
 	assert.Equal(t, testQRID, s.ID)
 	assert.Equal(t, "pending", s.Status)
-	assert.Empty(t, s.UserID)
 	assert.NoError(t, mock.ExpectationsWereMet())
 }
 
@@ -108,7 +107,7 @@ func TestRepository_Create(t *testing.T) {
 	mock.ExpectExec(regexp.QuoteMeta(queryCreate)).
 		WithArgs(
 			testQRID, testCodeID, "https://qr.example.com/abc", testOrgID7, testAppID7,
-			fixedLater, "pending", nil, "", "", "", fixedNow7, fixedNow7, int64(1),
+			fixedLater, "pending", "", "", "", "", fixedNow7, fixedNow7, int64(1),
 		).
 		WillReturnResult(sqlmock.NewResult(1, 1))
 
@@ -198,6 +197,45 @@ func TestRepository_DeleteByCodeID(t *testing.T) {
 	r := NewRepository(db)
 	err := r.DeleteByCodeID(context.Background(), testCodeID)
 	assert.NoError(t, err)
+	assert.NoError(t, mock.ExpectationsWereMet())
+}
+
+func TestRepository_DeleteConfirmed(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		affected int64
+		want     int64
+	}{
+		{name: "consumed", affected: 1, want: 1},
+		{name: "state revision or expiry changed", affected: 0, want: 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			db, mock := newQRMockDB(t)
+			defer db.Close()
+			mock.ExpectExec(regexp.QuoteMeta(queryDeleteConfirmed)).
+				WithArgs(testCodeID, int64(3), fixedNow7).
+				WillReturnResult(sqlmock.NewResult(0, tc.affected))
+
+			r := NewRepository(db)
+			affected, err := r.DeleteConfirmed(context.Background(), testCodeID, 3, fixedNow7)
+			assert.NoError(t, err)
+			assert.Equal(t, tc.want, affected)
+			assert.NoError(t, mock.ExpectationsWereMet())
+		})
+	}
+}
+
+func TestRepository_DeleteConfirmed_Error(t *testing.T) {
+	db, mock := newQRMockDB(t)
+	defer db.Close()
+	mock.ExpectExec(regexp.QuoteMeta(queryDeleteConfirmed)).
+		WithArgs(testCodeID, int64(3), fixedNow7).
+		WillReturnError(assert.AnError)
+
+	r := NewRepository(db)
+	affected, err := r.DeleteConfirmed(context.Background(), testCodeID, 3, fixedNow7)
+	assert.ErrorIs(t, err, assert.AnError)
+	assert.Zero(t, affected)
 	assert.NoError(t, mock.ExpectationsWereMet())
 }
 

@@ -174,7 +174,26 @@ func registerAuthenticationRoutes(router chi.Router, handler *Handler) {
 			return
 		}
 
-		result, sessionID, err := handler.AuthService.WebAuthnAuthenticationFinish(r.Context(), authenticationFinishCommand(r, request))
+		result, sessionID, err := handler.AuthService.WebAuthnAuthenticationFinish(r.Context(), appauth.WebAuthnAuthenticationFinishCommand{
+			OrganizationSlug:  request.OrganizationSlug,
+			Username:          request.Username,
+			ChallengeID:       request.ChallengeID,
+			Challenge:         request.Challenge,
+			CredentialID:      request.CredentialID,
+			Signature:         request.Signature,
+			AuthenticatorData: request.AuthenticatorData,
+			ClientDataJSON:    request.ClientDataJSON,
+			ApplicationID:     request.ApplicationID,
+			ResponseType:      request.ResponseType,
+			RedirectURI:       request.RedirectURI,
+			State:             request.State,
+			Nonce:             request.Nonce,
+			Scope:             request.Scope,
+			PreviousSessionID: apiauth.ExtractPreviousSessionIDFromRequest(r),
+			// 会话元数据由服务端从连接与请求头解析，不接受客户端自报。
+			IPAddress: util.ClientIP(r),
+			UserAgent: r.UserAgent(),
+		})
 		if err != nil {
 			route.WriteError(w, r, err)
 			return
@@ -187,28 +206,6 @@ func registerAuthenticationRoutes(router chi.Router, handler *Handler) {
 
 		route.WriteJSON(w, http.StatusOK, result.Response)
 	})
-}
-
-func authenticationFinishCommand(r *http.Request, request WebAuthnAuthenticationFinishRequest) appauth.WebAuthnAuthenticationFinishCommand {
-	return appauth.WebAuthnAuthenticationFinishCommand{
-		OrganizationSlug:  request.OrganizationSlug,
-		Username:          request.Username,
-		ChallengeID:       request.ChallengeID,
-		Challenge:         request.Challenge,
-		CredentialID:      request.CredentialID,
-		Signature:         request.Signature,
-		AuthenticatorData: request.AuthenticatorData,
-		ClientDataJSON:    request.ClientDataJSON,
-		ApplicationID:     request.ApplicationID,
-		ResponseType:      request.ResponseType,
-		RedirectURI:       request.RedirectURI,
-		State:             request.State,
-		Nonce:             request.Nonce,
-		Scope:             request.Scope,
-		PreviousSessionID: apiauth.ExtractPreviousSessionIDFromRequest(r),
-		IPAddress:         util.ClientIP(r),
-		UserAgent:         r.UserAgent(),
-	}
 }
 
 // Request types.
