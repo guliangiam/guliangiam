@@ -178,13 +178,20 @@ func TestWorker_DeliverNotification_SuccessWithWebhookURL(t *testing.T) {
 		ID:             "prov1",
 		OrganizationID: "org1",
 		IsEnabled:      true,
-		ProviderType:   "webhook",
+		ProviderType:   "slack",
 		WebhookURL:     "https://hooks.example.com",
 		AccessToken:    "token123",
 		Config:         map[string]any{"key": "value"},
 	}, nil)
 
-	factory.EXPECT().SendNotification(gomock.Any(), "webhook", gomock.Any()).Return(nil)
+	factory.EXPECT().SendNotification(gomock.Any(), "slack", gomock.Any()).
+		DoAndReturn(func(_ context.Context, _ string, notification *domain.SendNotification) error {
+			assert.Empty(t, notification.Recipient)
+			assert.Equal(t, "https://hooks.example.com", notification.Metadata["webhook_url"])
+			assert.Equal(t, "token123", notification.Metadata["access_token"])
+			assert.Equal(t, "value", notification.Metadata["key"])
+			return nil
+		})
 
 	uowMock.EXPECT().Notifications().Return(notifRepo)
 	notifRepo.EXPECT().MarkSent(gomock.Any(), "notif1").Return(nil)
@@ -194,7 +201,6 @@ func TestWorker_DeliverNotification_SuccessWithWebhookURL(t *testing.T) {
 		ID:             "notif1",
 		ProviderID:     "prov1",
 		OrganizationID: "org1",
-		Recipient:      "user@example.com",
 		Subject:        "Test",
 		Content:        "Hello",
 	})

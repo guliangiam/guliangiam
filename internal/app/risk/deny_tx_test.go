@@ -52,9 +52,9 @@ func TestEvaluateAndRecordLoginRisk_AllowStaysInCallerTransaction(t *testing.T) 
 	assert.Zero(t, root.uow.commits)
 }
 
-// A channel without step-up maps challenge to rejection, so its evidence must
-// survive the caller rollback just like deny evidence.
-func TestEvaluateAndRecordLoginRisk_ChallengeEvidenceSurvivesCallerRollback(t *testing.T) {
+// A challenge on a channel that can step up continues in the same transaction,
+// so only deny detours to an independent commit.
+func TestEvaluateAndRecordLoginRisk_ChallengeStaysInCallerTransaction(t *testing.T) {
 	root := newAlertFixture()
 	caller := newAlertFixture()
 	user := root.addUser(testActorID, "erin", "erin@example.com", false)
@@ -66,9 +66,6 @@ func TestEvaluateAndRecordLoginRisk_ChallengeEvidenceSurvivesCallerRollback(t *t
 	require.NoError(t, err)
 	require.Equal(t, "challenge", result.Decision)
 
-	require.Nil(t, caller.repo.decision, "the caller transaction is discarded when challenge becomes rejection")
-	require.NotNil(t, root.repo.decision, "challenge evidence must survive a channel without step-up")
-	assert.Equal(t, result.DecisionID, root.repo.decision.ID)
-	assert.Equal(t, 1, root.uow.commits)
-	require.NotEmpty(t, root.uow.records.records, "challenge audit evidence must survive the rejected login")
+	require.NotNil(t, caller.repo.decision)
+	assert.Zero(t, root.uow.commits)
 }

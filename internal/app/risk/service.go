@@ -815,13 +815,13 @@ func (s *Service) EvaluateRisk(ctx context.Context, cmd domain.EvaluateRiskComma
 }
 
 // EvaluateAndRecordLoginRisk satisfies domain.LoginRiskEvaluator. It writes
-// through the caller's transaction so allow evidence and the session write
-// commit or roll back together. Deny and challenge evidence is committed on the
-// service's own unit of work because channels without step-up map either result
-// to rejection, which discards the caller's transaction (AC-RISK-001 requires
-// durable evidence). It returns an error only for engine/DB failures; the
-// allow/challenge/deny outcome is carried in the result so each channel can
-// apply its own step-up semantics.
+// through the caller's transaction so the risk evidence, the audit chain and
+// the session write commit or roll back together — with one exception: a deny is committed on the service's own unit of work, because
+// every login channel rejects by returning an error, which discards the
+// caller's transaction and would take the deny evidence with it (AC-RISK-001
+// requires durable evidence and a surviving alert). It returns an error only
+// for engine/DB failures; the allow/challenge/deny outcome is carried in the
+// result so each channel can apply its own step-up semantics.
 func (s *Service) EvaluateAndRecordLoginRisk(ctx context.Context, tx domain.LoginRiskTx, cmd domain.LoginRiskCommand) (domain.LoginRiskResult, error) {
 	// The audit chain needs Records()+Outbox(), which the narrow domain port
 	// deliberately omits (it would drag the whole UnitOfWork into domain/risk).
@@ -856,7 +856,7 @@ func (s *Service) EvaluateAndRecordLoginRisk(ctx context.Context, tx domain.Logi
 	}
 
 	var persistenceErr error
-	if result.Decision == domain.DecisionDeny || result.Decision == domain.DecisionChallenge {
+	if result.Decision == domain.DecisionDeny {
 		persistenceErr = s.UOW.WithinTransaction(ctx, writeEvidence)
 	} else {
 		persistenceErr = writeEvidence(ctx, full)
