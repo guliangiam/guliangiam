@@ -12,7 +12,6 @@ import (
 	tenantctx "github.com/guliangiam/guliangiam/internal/platform/tenantctx"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
-	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 // beginner is implemented by both pgx.Pool and pgx.Tx (which uses savepoints).
@@ -24,47 +23,11 @@ type beginner interface {
 }
 
 type Repository struct {
-	db         shared.DBTX
-	publicPool *pgxpool.Pool
+	db shared.DBTX
 }
 
-func NewRepository(db shared.DBTX, pools ...*pgxpool.Pool) Repository {
-	r := Repository{db: db}
-	if len(pools) > 0 {
-		r.publicPool = pools[0]
-	}
-	return r
-}
-
-// GetOrganizationIDByIDPublic resolves only the owner of an application used by
-// anonymous login initiation. Configuration and credentials are never selected.
-func (r Repository) GetOrganizationIDByIDPublic(ctx context.Context, applicationID string) (string, error) {
-	if r.publicPool == nil {
-		return "", apperrors.NewUnavailable("application tenant resolution is unavailable")
-	}
-	conn, err := r.publicPool.Acquire(ctx)
-	if err != nil {
-		return "", err
-	}
-	defer conn.Release()
-	tx, err := conn.Begin(ctx)
-	if err != nil {
-		return "", err
-	}
-	defer func() { _ = tx.Rollback(ctx) }()
-	if _, err := tx.Exec(ctx, `SELECT set_config('app.current_role', 'super_admin', true)`); err != nil {
-		return "", err
-	}
-	var organizationID string
-	if err := tx.QueryRow(ctx, `
-		SELECT organization_id::text FROM guliangiam.applications
-		WHERE id = $1::uuid AND deleted_at IS NULL`, applicationID).Scan(&organizationID); err != nil {
-		if err == pgx.ErrNoRows {
-			return "", apperrors.NewNotFound("application not found")
-		}
-		return "", err
-	}
-	return organizationID, nil
+func NewRepository(db shared.DBTX) Repository {
+	return Repository{db: db}
 }
 
 // withinTransaction executes fn inside a database transaction. If r.db implements

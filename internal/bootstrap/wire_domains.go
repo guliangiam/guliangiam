@@ -322,13 +322,30 @@ func wireDomains(
 	transactionService := apptransactions.NewService(clockProvider, uuidGenerator, unitOfWork)
 	keyService := appkeys.NewService(clockProvider, uuidGenerator, unitOfWork)
 	searchService := appsearch.NewService(unitOfWork)
-	aigatewayService := NewAIGatewayService(pool, wireQuotaMeter(), outboxRepo)
+	aigatewayUOW, ok := unitOfWork.(appuow.AIGatewayUoW)
+	if !ok {
+		panic("unit of work does not implement AIGatewayUoW")
+	}
+	quotaMeter := wireQuotaMeter()
+	var aigatewayService *appaigateway.GatewayService
+	if driver == "mysql" {
+		aigatewayService = NewMySQLAIGatewayService(mysqlDB, quotaMeter, outboxRepo, aigatewayUOW)
+	} else {
+		aigatewayService = NewAIGatewayService(pool, quotaMeter, outboxRepo, aigatewayUOW)
+	}
 	// Wire ToolExecutor: adapter wraps mcpservers.Service's MCPProxy.CallTool
 	// into domain.ToolExecutor Port (Clean Architecture — composition root only
 	// knows both, app layer remains unaware of mcpservers).
 	aigatewayService.ToolExecutor = &mcpToolExecutor{mcp: mcpServerService.MCP}
-	aigatewayAdminService := NewAIGatewayAdminService(pool)
-	aigatewayProbeWorker := NewHealthProbeWorker(infrapg.NewInstrumentedDBTX(pool), outboxRepo, slog.Default())
+	var aigatewayAdminService *appaigateway.AdminService
+	var aigatewayProbeWorker *appaigateway.HealthProbeWorker
+	if driver == "mysql" {
+		aigatewayAdminService = NewMySQLAIGatewayAdminService(mysqlDB)
+		aigatewayProbeWorker = NewMySQLHealthProbeWorker(mysqlDB, outboxRepo, slog.Default())
+	} else {
+		aigatewayAdminService = NewAIGatewayAdminService(pool)
+		aigatewayProbeWorker = NewHealthProbeWorker(infrapg.NewInstrumentedDBTX(pool), outboxRepo, slog.Default())
+	}
 	aigatewayProbeWorker.Start(workersCtx)
 
 	return AppServices{

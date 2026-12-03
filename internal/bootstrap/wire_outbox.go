@@ -6,6 +6,7 @@ import (
 	"context"
 	"database/sql"
 	"log/slog"
+	"sync"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -16,6 +17,7 @@ import (
 	providerdomain "github.com/guliangiam/guliangiam/internal/domain/providers"
 
 	appgateway "github.com/guliangiam/guliangiam/internal/app/aigateway"
+	appauth "github.com/guliangiam/guliangiam/internal/app/auth"
 	appproviders "github.com/guliangiam/guliangiam/internal/app/providers"
 	appuow "github.com/guliangiam/guliangiam/internal/app/uow"
 	appusernotifications "github.com/guliangiam/guliangiam/internal/app/usernotifications"
@@ -36,6 +38,7 @@ import (
 	ssfoutbound "github.com/guliangiam/guliangiam/internal/outbound/ssf"
 	platformclock "github.com/guliangiam/guliangiam/internal/platform/clock"
 	platformcrypto "github.com/guliangiam/guliangiam/internal/platform/crypto"
+	apperrors "github.com/guliangiam/guliangiam/internal/platform/errors"
 	platformoutbox "github.com/guliangiam/guliangiam/internal/platform/outbox"
 	auditprovider "github.com/guliangiam/guliangiam/internal/platform/outbox/providers/audit"
 	"github.com/guliangiam/guliangiam/internal/platform/ssrf"
@@ -59,10 +62,10 @@ type outboxDeps struct {
 //
 // 方言边界（ADR-023 / ADR-031）：
 //   - PostgreSQL：outbox / idempotency / metering / SSF / 审计链 worker 全部启用。
-//   - MySQL：outbox / idempotency / metering 使用 mysql 镜像仓储；审计哈希链
-//     按 ADR-031 不提供（不启动 ChainWorker）；SSF 投递无 MySQL 镜像，跳过处理器
-//     并记录告警，事件保留在 outbox 等待管理员处置，而不是在 nil 连接上 panic。
-func wireOutboxDeps(ctx context.Context, pool *pgxpool.Pool, mysqlDB *sql.DB, driver string, unitOfWork appuow.UnitOfWork) outboxDeps {
+//   - MySQL：outbox / idempotency / metering / SSF 使用 mysql 镜像仓储；审计哈希链
+//     按 ADR-031 不提供（不启动 ChainWorker）。缺少可用数据库连接时不注册 SSF
+//     Handler，事件保留在 outbox 等待管理员处置，而不是在 nil 连接上 panic。
+func wireOutboxDeps(ctx context.Context, pool *pgxpool.Pool, mysqlDB *sql.DB, driver string, unitOfWork appuow.UnitOfWork, pushNotifier func() appauth.PushNotifier) outboxDeps {
 	// ── Outbox / Idempotency / Metering 仓储按方言选择 ──────────────────
 	var (
 		platformRepo platformoutbox.Repository
@@ -96,6 +99,7 @@ func wireOutboxDeps(ctx context.Context, pool *pgxpool.Pool, mysqlDB *sql.DB, dr
 	//     (b) metering_events — Commerce billing 计费表 (仅 llm_usage + ai.usage.recorded)
 	ssfSignerHolder := ssfoutbound.NewSignerHolder()
 	outboxRegistry := platformoutbox.MapRegistry{
+		appauth.PushMfaOutboxAggregateType:    appauth.NewPushMfaOutboxHandler(unitOfWork, pushNotifierSource{load: pushNotifier}, platformclock.SystemClock{}, slog.Default()),
 		appproviders.ConsistencyAggregateType: appproviders.NewConsistencyOutboxHandler(slog.Default()),
 		"webhook":                             appwebhooks.NewDeliveryOutboxHandler(unitOfWork, webhookDeliverySender, slog.Default()),
 	}
@@ -183,6 +187,42 @@ func wireOutboxDeps(ctx context.Context, pool *pgxpool.Pool, mysqlDB *sql.DB, dr
 		SSFSigner:        ssfSignerHolder,
 		AuditChainWorker: auditChainWorker,
 	}
+}
+
+// deferredPushNotifier safely bridges runtime assembly: the Outbox worker starts
+// before wireDomains constructs the auth service, but delivery may already poll.
+type deferredPushNotifier struct {
+	mu       sync.RWMutex
+	notifier appauth.PushNotifier
+}
+
+func (h *deferredPushNotifier) store(notifier appauth.PushNotifier) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.notifier = notifier
+}
+
+func (h *deferredPushNotifier) load() appauth.PushNotifier {
+	h.mu.RLock()
+	defer h.mu.RUnlock()
+	return h.notifier
+}
+
+// pushNotifierSource defers resolving the notifier until delivery. The auth
+// service is assembled after the Outbox repository needed by other domains.
+type pushNotifierSource struct {
+	load func() appauth.PushNotifier
+}
+
+func (s pushNotifierSource) Send(ctx context.Context, providerType string, config appauth.PushProviderConfig, receiver, title, body string) error {
+	if s.load == nil {
+		return apperrors.NewUnavailable("push mfa notifier is not configured")
+	}
+	notifier := s.load()
+	if notifier == nil {
+		return apperrors.NewUnavailable("push mfa notifier is not configured")
+	}
+	return notifier.Send(ctx, providerType, config, receiver, title, body)
 }
 
 // compositeOutboxHandler 让同一个 aggregate_type 按顺序执行多个投递处理器：

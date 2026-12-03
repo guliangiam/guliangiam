@@ -40,6 +40,8 @@ type (
 	SessionCacheUoW = domainuow.SessionCacheUoW
 	// UserNotificationsUoW 是个人通知中心的窄能力接口（app/usernotifications 按需断言）。
 	UserNotificationsUoW = domainuow.UserNotificationsUoW
+	// AIGatewayUoW 是用量与 Outbox 的窄事务能力（数据面按需断言）。
+	AIGatewayUoW = domainuow.AIGatewayUoW
 )
 
 // EnsureTxRunner 从任意域 UoW 接口提取事务执行器。

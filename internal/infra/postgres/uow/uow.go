@@ -193,7 +193,7 @@ func (u UnitOfWork) CustomAttributeDefinitions() customattributes.Repository {
 }
 
 func (u UnitOfWork) Applications() applications.Repository {
-	return applicationrepo.NewRepository(u.db, u.pool)
+	return applicationrepo.NewRepository(u.db)
 }
 
 func (u UnitOfWork) AuthorizationCodes() authorizationcodes.Repository {
@@ -246,16 +246,6 @@ func (u UnitOfWork) Payments() payments.Repository {
 // LockPaymentForRefund（SELECT FOR UPDATE），bootstrap 经能力断言取用。
 func (u UnitOfWork) Refunds() payments.RefundsRepo {
 	return paymentrepo.NewRefundsRepository(u.db)
-}
-
-// CallbackReceipts 暴露 tx 绑定的支付回调收件仓储（五阶段回调管线，BE-C-08）。
-// 不经 UnitOfWork 组合接口暴露：只有回调管线需要，避免所有 fake UoW 被迫实现。
-func (u UnitOfWork) CallbackReceipts() payments.CallbackReceiptsRepo {
-	return paymentrepo.NewCallbackReceiptsRepository(u.db)
-}
-
-func (u UnitOfWork) Attempts() payments.AttemptsRepo {
-	return paymentrepo.NewAttemptsRepository(u.db)
 }
 
 func (u UnitOfWork) Plans() plans.Repository {
@@ -516,6 +506,12 @@ func (u UnitOfWork) UserNotifications() usernotifications.Repository {
 	return usernotificationrepo.NewRepository(u.db)
 }
 
+// UsageLogs 返回当前 DBTX（顶层 pool 或 WithinTransaction 的 pgx.Tx）绑定的
+// 用量仓储。数据面只通过 AIGatewayUoW 事务能力调用本方法。
+func (u UnitOfWork) UsageLogs() aidomain.UsageLogsRepo {
+	return aigatewayrepo.NewUsageLogsRepository(u.db)
+}
+
 func (u UnitOfWork) RadiusConfigs() radiusconfigs.Repository {
 	return radiusconfigrepo.NewRepository(u.db)
 }
@@ -541,7 +537,7 @@ func (u UnitOfWork) Keys() keys.Repository {
 }
 
 func (u UnitOfWork) QRCodeSessions() qrcodesessions.Repository {
-	return qrcodesessionrepo.NewRepository(u.db, u.pool)
+	return qrcodesessionrepo.NewRepository(u.db)
 }
 
 func (u UnitOfWork) DeviceAuthCodes() deviceauthcodes.Repository {
@@ -695,4 +691,7 @@ func isValidUUID(s string) bool {
 	return true
 }
 
-var _ appuow.UnitOfWork = UnitOfWork{}
+var (
+	_ appuow.UnitOfWork   = UnitOfWork{}
+	_ appuow.AIGatewayUoW = UnitOfWork{}
+)

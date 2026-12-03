@@ -480,7 +480,10 @@ func NewRuntime(ctx context.Context, pool *pgxpool.Pool, mysqlDB *sql.DB, driver
 	// ── Outbox (ADR-008) + Idempotency (ADR-018) ─────────────────────────
 	// 抽离到 wire_outbox.go — outboxWorker Start() 在函数内部。
 	// outboxRepo 作为 domainoutbox.Repository 传给 AI Gateway 等模块写入审计事件。
-	outbox := wireOutboxDeps(workersCtx, pool, mysqlDB, driver, unitOfWork)
+	var services AppServices
+	var infraDeps domainInfraDeps
+	var pushNotifier deferredPushNotifier
+	outbox := wireOutboxDeps(workersCtx, pool, mysqlDB, driver, unitOfWork, pushNotifier.load)
 	outboxWorker := outbox.OutboxWorker
 	idempotencyRepo := outbox.Idempotency
 	outboxRepo := outbox.OutboxRepo
@@ -489,7 +492,7 @@ func NewRuntime(ctx context.Context, pool *pgxpool.Pool, mysqlDB *sql.DB, driver
 
 	// ── 领域 service 装配（wire_domains.go）──
 	// 返回完整 AppServices；clock/uuid 在本函数构造并供后续 wire_*.go 复用
-	services, infraDeps := wireDomains(mysqlDB, driver, pool, unitOfWork, outboxRepo, workersCtx, sessionCache)
+	services, infraDeps = wireDomains(mysqlDB, driver, pool, unitOfWork, outboxRepo, workersCtx, sessionCache)
 	casbinManager := infraDeps.Casbin
 	storageProvider := infraDeps.Storage
 	principalResolver := infraDeps.PrincipalResolver
@@ -558,6 +561,7 @@ func NewRuntime(ctx context.Context, pool *pgxpool.Pool, mysqlDB *sql.DB, driver
 	if err != nil {
 		return nil, err
 	}
+	pushNotifier.store(services.AuthService.PushNotifier)
 	wafMiddleware := authDeps.WAF
 	ipRulesMiddleware := authDeps.IPRules
 	jwtIssuer := authDeps.JWTIssuer

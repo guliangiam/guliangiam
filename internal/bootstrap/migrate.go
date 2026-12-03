@@ -88,15 +88,6 @@ var schemaDDLV22 string
 //go:embed schema_sql/V23__idempotency_keys.sql
 var schemaDDLV23 string
 
-//go:embed schema_sql/V24__certs_user_notifications.sql
-var schemaDDLV24 string
-
-//go:embed schema_sql/V25__payments.sql
-var schemaDDLV25 string
-
-//go:embed schema_sql/V26__verifications.sql
-var schemaDDLV26 string
-
 //go:embed seed_sql/V1__guliangiam_seed_init.sql
 var seedDML string
 
@@ -178,9 +169,6 @@ var migrations = []db.Migration{
 	{Kind: db.KindStructure, Version: 21, Name: "notifications_verifications", SQL: schemaDDLV21},
 	{Kind: db.KindStructure, Version: 22, Name: "certs", SQL: schemaDDLV22},
 	{Kind: db.KindStructure, Version: 23, Name: "idempotency_keys", SQL: schemaDDLV23},
-	{Kind: db.KindStructure, Version: 24, Name: "certs_user_notifications", SQL: schemaDDLV24},
-	{Kind: db.KindStructure, Version: 25, Name: "payments", SQL: schemaDDLV25},
-	{Kind: db.KindStructure, Version: 26, Name: "verifications", SQL: schemaDDLV26},
 	{Kind: db.KindData, Version: 1, Name: "guliangiam_seed_init", SQL: seedDML},
 	{Kind: db.KindData, Version: 2, Name: "admin_profile_enrich", SQL: dataEnrichV2},
 }

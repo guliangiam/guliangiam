@@ -11,6 +11,7 @@ import (
 	mysqlactions "github.com/guliangiam/guliangiam/internal/infra/mysql/actions"
 	mysqladapters "github.com/guliangiam/guliangiam/internal/infra/mysql/adapters"
 	mysqlagents "github.com/guliangiam/guliangiam/internal/infra/mysql/agents"
+	mysqlaigateway "github.com/guliangiam/guliangiam/internal/infra/mysql/aigateway"
 	mysqlapplications "github.com/guliangiam/guliangiam/internal/infra/mysql/applications"
 	mysqlauthorizationcodes "github.com/guliangiam/guliangiam/internal/infra/mysql/authorizationcodes"
 	mysqlb2b "github.com/guliangiam/guliangiam/internal/infra/mysql/b2b"
@@ -79,6 +80,7 @@ import (
 	actionsdomain "github.com/guliangiam/guliangiam/internal/domain/actions"
 	"github.com/guliangiam/guliangiam/internal/domain/adapters"
 	"github.com/guliangiam/guliangiam/internal/domain/agents"
+	aigatewaydomain "github.com/guliangiam/guliangiam/internal/domain/aigateway"
 	"github.com/guliangiam/guliangiam/internal/domain/applications"
 	"github.com/guliangiam/guliangiam/internal/domain/authorizationcodes"
 	"github.com/guliangiam/guliangiam/internal/domain/b2b"
@@ -208,15 +210,6 @@ func (u UnitOfWork) Payments() payments.Repository {
 // Refunds 暴露 tx 绑定的退款仓储（BE-C-09，与 postgres 镜像同形）。
 func (u UnitOfWork) Refunds() payments.RefundsRepo {
 	return mysqlpayments.NewRefundsRepository(u.db)
-}
-
-// CallbackReceipts 暴露 tx 绑定的支付回调收件仓储（与 postgres 镜像同形）。
-func (u UnitOfWork) CallbackReceipts() payments.CallbackReceiptsRepo {
-	return mysqlpayments.NewCallbackReceiptsRepository(u.db)
-}
-
-func (u UnitOfWork) Attempts() payments.AttemptsRepo {
-	return mysqlpayments.NewAttemptsRepository(u.db)
 }
 
 func (u UnitOfWork) Plans() plans.Repository {
@@ -537,6 +530,12 @@ func (u UnitOfWork) UserNotifications() usernotifications.Repository {
 	return mysqlusernotifications.NewRepository(u.db)
 }
 
+// UsageLogs 与 Outbox 均绑定当前 DBTX；WithinTransaction 传入 *sql.Tx，
+// 任一写入失败都会由事务执行器回滚。
+func (u UnitOfWork) UsageLogs() aigatewaydomain.UsageLogsRepo {
+	return mysqlaigateway.NewUsageLogsRepository(u.db)
+}
+
 func (u UnitOfWork) RadiusConfigs() radiusconfigs.Repository {
 	return mysqlradiusconfigs.NewRepository(u.db)
 }
@@ -644,3 +643,5 @@ func (u UnitOfWork) WithinTransaction(ctx context.Context, fn func(context.Conte
 	}
 	return nil
 }
+
+var _ appuow.AIGatewayUoW = UnitOfWork{}

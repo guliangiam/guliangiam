@@ -6,6 +6,7 @@ import (
 	actions "github.com/guliangiam/guliangiam/internal/domain/actions"
 	"github.com/guliangiam/guliangiam/internal/domain/adapters"
 	"github.com/guliangiam/guliangiam/internal/domain/agents"
+	aigateway "github.com/guliangiam/guliangiam/internal/domain/aigateway"
 	"github.com/guliangiam/guliangiam/internal/domain/applications"
 	"github.com/guliangiam/guliangiam/internal/domain/authorizationcodes"
 	"github.com/guliangiam/guliangiam/internal/domain/b2b"
@@ -286,4 +287,13 @@ type UserNotificationsUoW interface {
 type B2BUoW interface {
 	WithinTransaction(ctx context.Context, fn func(ctx context.Context, tx UnitOfWork) error) error
 	B2BDomains() b2b.Repository
+}
+
+// AIGatewayUoW 是 AI 数据面的窄事务能力：用量与 Outbox 必须共享同一个
+// DBTX。独立接口避免迫使无关域的 fake 扩展 UnitOfWork；真实实现与测试
+// fake 均通过类型断言取得。Outbox 方法在事务内返回 tx 绑定仓储。
+type AIGatewayUoW interface {
+	WithinTransaction(ctx context.Context, fn func(ctx context.Context, tx UnitOfWork) error) error
+	UsageLogs() aigateway.UsageLogsRepo
+	Outbox() domainoutbox.Repository
 }
