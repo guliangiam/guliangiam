@@ -190,7 +190,7 @@ AC↔需求的双向全量索引在 `traceability-matrix.md`（以 SRS 原编号
 **When** 使用恢复码完成 MFA 旁路登录
 **Then** 单码一次性消费，重放已用码被拒并触发安全通知；全部恢复码耗尽后强制重新生成流程并审计；恢复码不写入日志（《开发规范》§9.5 日志脱敏清单含 `recoveryCodes`）。
 
-**验证锚点**：`internal/app/auth/login_pure_test.go:365::TestVerifyRecoveryCode`（单码一次性消费、已用码重放被拒）；`internal/app/auth/login_validation_test.go:144::TestValidateLoginCommand_PasscodeAndRecoveryCodeConflict`。
+**验证锚点**：`internal/app/auth/login_pure_test.go:290::TestVerifyRecoveryCode`（单码一次性消费、已用码重放被拒）；`internal/app/auth/login_validation_test.go:144::TestValidateLoginCommand_PasscodeAndRecoveryCodeConflict`。
 
 ### AC-AUTH-014 MFA 记住设备与撤销（AUTH-051/104）
 
