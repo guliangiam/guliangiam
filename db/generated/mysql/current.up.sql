@@ -1134,7 +1134,9 @@ CREATE TABLE IF NOT EXISTS `verifications` (
     `provider_id` CHAR(36) COMMENT 'Unified provider selected for this send (application binding or organization fallback)',
     `expires_at` TIMESTAMP NOT NULL,
     `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    CONSTRAINT fk_verifications_organization_id_organizations FOREIGN KEY (`organization_id`) REFERENCES `organizations`(`id`) ON DELETE CASCADE
+    CONSTRAINT fk_verifications_organization_id_organizations FOREIGN KEY (`organization_id`) REFERENCES `organizations`(`id`) ON DELETE CASCADE,
+    CONSTRAINT fk_verifications_application_id_applications FOREIGN KEY (`application_id`) REFERENCES `applications`(`id`) ON DELETE CASCADE,
+    CONSTRAINT fk_verifications_provider_id_providers FOREIGN KEY (`provider_id`) REFERENCES `providers`(`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 SET @_idx_exists := (SELECT INDEX_NAME FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'verifications' AND INDEX_NAME = 'idx_verifications_org_created_at_desc' LIMIT 1);
 SET @_sql := IF(@_idx_exists IS NULL, 'CREATE INDEX `idx_verifications_org_created_at_desc` ON `verifications` (`organization_id`, `created_at`)', 'SELECT 1');
@@ -2453,6 +2455,7 @@ CREATE TABLE IF NOT EXISTS `payments` (
     CONSTRAINT uq_payments_org_name UNIQUE (`organization_id`, `name`),
     CONSTRAINT uq_payments_idempotency_key UNIQUE (`idempotency_key`(255)),
     CONSTRAINT ck_payments_status CHECK (status IN ('created', 'processing', 'succeeded', 'failed', 'cancelled', 'refunded')),
+    CONSTRAINT ck_payments_refund_limit CHECK (refunded_amount >= 0 AND refunding_amount >= 0 AND refunded_amount + refunding_amount <= price),
     CONSTRAINT fk_payments_order_id_orders FOREIGN KEY (`order_id`) REFERENCES `orders`(`id`) ON DELETE SET NULL,
     CONSTRAINT fk_payments_organization_id_organizations FOREIGN KEY (`organization_id`) REFERENCES `organizations`(`id`) ON DELETE CASCADE,
     CONSTRAINT fk_payments_user_id_users FOREIGN KEY (`user_id`) REFERENCES `users`(`id`) ON DELETE SET NULL
@@ -3160,15 +3163,15 @@ CREATE TABLE IF NOT EXISTS `certs` (
     `bit_size` INT NOT NULL DEFAULT 2048,
     `expire_in_years` INT NOT NULL DEFAULT 1,
     `expire_time` TIMESTAMP,
-    `certificate` TEXT NOT NULL DEFAULT (''),
+    `certificate` TEXT NOT NULL,
     `private_key` TEXT NOT NULL,
     `provider` VARCHAR(255) NOT NULL DEFAULT '',
     `account` VARCHAR(255) NOT NULL DEFAULT '',
     `access_key` VARCHAR(255) NOT NULL DEFAULT '',
     `access_secret` TEXT NOT NULL,
     `domain` JSON NOT NULL DEFAULT (CAST('[]' AS JSON)),
-    `authority_public_key` TEXT NOT NULL DEFAULT (''),
-    `authority_root_public_key` TEXT NOT NULL DEFAULT (''),
+    `authority_public_key` TEXT NOT NULL,
+    `authority_root_public_key` TEXT NOT NULL,
     `acme_issuer` VARCHAR(255) NOT NULL DEFAULT '',
     `acme_endpoint` VARCHAR(255) NOT NULL DEFAULT '',
     `domain_expire_time` TIMESTAMP,
@@ -3549,7 +3552,7 @@ CREATE TABLE IF NOT EXISTS `user_notifications` (
     `category` VARCHAR(64) NOT NULL DEFAULT 'system',
     `event_type` VARCHAR(128) NOT NULL DEFAULT '',
     `title` TEXT NOT NULL,
-    `content` TEXT NOT NULL DEFAULT (''),
+    `content` TEXT NOT NULL,
     `link` VARCHAR(512) NOT NULL DEFAULT '',
     `source_type` VARCHAR(64) NOT NULL DEFAULT '',
     `source_id` CHAR(36),

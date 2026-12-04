@@ -605,7 +605,7 @@
 | `036` | `docs/acceptance-criteria.md`, `docs/adr/ADR-016-rls-tenant-isolation.md`, `docs/adr/ADR-036-scope-aware-rls-hybrid.md`, `docs/adr/ADR-037-provider-registry-boundary.md`, `docs/adr/README.md` ... (+4) |
 | `037` | `docs/adr/ADR-037-provider-registry-boundary.md`, `docs/adr/ADR-039-iam-bounded-contexts-control-plane.md`, `docs/adr/README.md`, `docs/design/infrastructure/providers.md` |
 | `038` | `docs/adr/ADR-038-access-token-subject-model.md`, `docs/adr/README.md` |
-| `039` | `docs/adr/ADR-039-iam-bounded-contexts-control-plane.md`, `docs/adr/README.md`, `docs/architecture/layers.md` |
+| `039` | `docs/adr/ADR-039-iam-bounded-contexts-control-plane.md`, `docs/adr/README.md`, `docs/architecture/layers.md`, `docs/architecture/security-model.md` |
 
 ## 开放项清单（111 项）
 
