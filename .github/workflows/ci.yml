@@ -312,6 +312,8 @@ jobs:
       # ── Go / 静态契约门禁 ──
       - name: Layer check
         run: bash scripts/check-layers.sh
+      - name: Module boundary check
+        run: bash scripts/check-module-boundaries.sh --strict
       - name: DB convention check
         run: bash scripts/check-db-conventions.sh
       - name: Schema parity check

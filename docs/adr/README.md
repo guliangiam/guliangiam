@@ -39,7 +39,7 @@ ADR 按**依赖方向**分为五层：上层依赖下层，同层互相解耦。
 │  L2 架构与工程实践                                               │
 │  ADR-005 端口接口 │ ADR-006 无 ORM │ ADR-007 UUIDv7              │
 │  ADR-012 OpenAPI 生成链 │ ADR-022 声明式 Schema │ ADR-023 多方言 │
-│  ADR-032 前端 Controller/View 分离                               │
+│  ADR-032 前端 Controller/View 分离 │ ADR-039 有界上下文与控制面   │
 ├─────────────────────────────────────────────────────────────────┤
 │  L1 基础设施与事实源（无依赖，被几乎所有其他层依赖）              │
 │  ADR-001 模块化单体 │ ADR-002 PG 事实源 │ ADR-004 PKCE-S256      │
@@ -98,3 +98,4 @@ ADR 按**依赖方向**分为五层：上层依赖下层，同层互相解耦。
 | [ADR-036](ADR-036-scope-aware-rls-hybrid.md) | Scope-aware RLS 混合模式（C1） | [Current] | L3 |
 | [ADR-037](ADR-037-provider-registry-boundary.md) | Provider 双轨边界与统一注册入口封口 | [Current] | L2 |
 | [ADR-038](ADR-038-access-token-subject-model.md) | access_tokens 的主体模型（Principal Model） | [Target] | L3 |
+| [ADR-039](ADR-039-iam-bounded-contexts-control-plane.md) | AI/Commerce 作为有界上下文（IAM 为控制面） | [Current]/[Target] | L2 |

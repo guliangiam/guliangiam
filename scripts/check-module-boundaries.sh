@@ -16,10 +16,14 @@
 # 注意（与 roadmap 的差异，以代码为准）：domain/models 是 Casbin 授权模型（IAM），
 # 不是 AI 的 LLM 模型；因此 models 归 IAM，不归 AI。
 #
-# 检查项（基于传递依赖，捕获“经 uow 的隐式拖入”）：
-#   A. IAM Core → AI/Commerce 反向依赖（违反数 = 命中源包数量）
-#   B. AI ↔ Commerce 直接/传递依赖（违反数 = 命中源包数量，两个方向合并）
+# 检查项：
+#   A. IAM Core → AI/Commerce 反向依赖（传递，违反数 = 命中源包数量）
+#   B. AI ↔ Commerce 直接/传递依赖（传递，违反数 = 命中源包数量，两个方向合并）
 #   C. 两条必须切断的直连边：app/orders→domain/payments、app/providers→domain/aigateway
+#   D. 共享 provider 内核纯净（直连）：domain/providers、app/providers 不得 import
+#      AI 域或 Commerce 业务域。例外：domain/payments 是支付族「连接配置」实体
+#      （ADR-035/037：支付 Provider 走统一注册层与支付族明细表），属 provider-connection
+#      关注面，不算 Commerce 业务编排；该例外是有意为之，不放宽其它 Commerce 业务域。
 #
 # 用法：
 #   bash scripts/check-module-boundaries.sh            # 只报告（默认，exit 0）
@@ -125,7 +129,25 @@ check_direct() {
 check_direct "internal/app/orders" "internal/domain/payments"
 check_direct "internal/app/providers" "internal/domain/aigateway"
 
-TOTAL=$((A + B + C))
+# --- 5) 共享 provider 内核纯净（D，直连） ---
+# domain/payments 故意不在禁止列表内：它是支付族连接配置（ADR-035/037）。
+KERNEL_D=0
+KERNEL_ROWS=""
+KERNEL_FORBIDDEN='internal/domain/(aigateway|agents|mcpservers|metering|llm_api_keys|orders|plans|pricings|products|subscriptions|coupons|transactions|pay_recon_items)|internal/app/(aigateway|agents|mcpservers|metering|orders|plans|pricings|products|subscriptions|coupons|transactions)'
+check_kernel() {
+  local src="$MOD/$1"
+  local hits
+  hits=$(awk -F'|' -v s="$src" '$1==s{print $2}' "$TMPD/direct.txt" \
+    | tr ',' '\n' | grep -E "$KERNEL_FORBIDDEN" | sed "s|^$MOD/||" | paste -sd', ' - || true)
+  if [ -n "$hits" ]; then
+    KERNEL_D=$((KERNEL_D + 1))
+    KERNEL_ROWS="${KERNEL_ROWS}  $1 -> ${hits}"$'\n'
+  fi
+}
+check_kernel "internal/domain/providers"
+check_kernel "internal/app/providers"
+
+TOTAL=$((A + B + C + KERNEL_D))
 
 echo "=========================================="
 echo "  GuliangIAM 模块边界检查 (go list import graph)"
@@ -133,8 +155,9 @@ echo "=========================================="
 echo "  A. IAM Core -> AI/Commerce 反向依赖 (传递) : $A"
 echo "  B. AI <-> Commerce 依赖 (传递)            : $B"
 echo "  C. 直连跨上下文边                          : $C"
+echo "  D. provider 内核不纯 (直连业务域)          : $KERNEL_D"
 echo "  ------------------------------------------"
-echo "  基线违规总数 (A+B+C)                       : $TOTAL"
+echo "  基线违规总数 (A+B+C+D)                     : $TOTAL"
 echo "=========================================="
 
 if [ "$A" -gt 0 ]; then
@@ -151,6 +174,11 @@ if [ "$C" -gt 0 ]; then
   echo ""
   echo "[C] 直连边明细："
   printf '%s' "$DIRECT_ROWS"
+fi
+if [ "$KERNEL_D" -gt 0 ]; then
+  echo ""
+  echo "[D] provider 内核直连业务域明细（domain/payments 例外不算）："
+  printf '%s' "$KERNEL_ROWS"
 fi
 
 echo ""

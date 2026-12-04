@@ -39,7 +39,7 @@ scripts/                     门禁、生成器、重放验证
 ## 2. 不可违反的不变量
 
 1. **结构只改声明层**：不要手改 `db/postgresql/*.sql`、`internal/bootstrap/schema_sql/*.sql` 或前端生成类型；改 `contracts/schema/*.yaml` 后跑生成器与零差异门禁。
-2. **分层单向**：`domain` 不 import `app/infra/transport`；`app` 不 import `infra/transport`；`transport` 不直接写 SQL；业务 SQL 只在 `internal/infra/**`（`platform/db`、`platform/outbox`、`platform/crypto` 维护作业豁免，边界见 `docs/architecture/layers.md` §1；`app/transport/domain` 非测试 SQL 语句字面量基线 0，Rule 10 固化）。门禁：`bash scripts/check-layers.sh`。
+2. **分层单向**：`domain` 不 import `app/infra/transport`；`app` 不 import `infra/transport`；`transport` 不直接写 SQL；业务 SQL 只在 `internal/infra/**`（`platform/db`、`platform/outbox`、`platform/crypto` 维护作业豁免，边界见 `docs/architecture/layers.md` §1；`app/transport/domain` 非测试 SQL 语句字面量基线 0，Rule 10 固化）。门禁：`bash scripts/check-layers.sh`。**上下文边界**（IAM 控制面 / AI / Commerce，见 ADR-039）门禁：`bash scripts/check-module-boundaries.sh --strict`。
 3. **错误统一**：返回/包装只用 `internal/platform/errors`；管理面/认证面应用错误只经 `route.WriteError`，OAuth 协议错误经 `WriteOAuthError` / `WriteProtocolError` / `WriteResourceError`，SCIM 协议错误经 `WriteSCIMError` / `WriteSCIMErrorWithType`，不得混用响应契约（见 `docs/GuliangIAM-开发规范.md` §4.1.3 与附录 C）。禁止 `fmt.Errorf` 丢失 `%w` 或自造无状态错误类型。
 4. **租户来源可信**：请求 query/body/header 的 `organizationId` 不是可信输入。handler 一律用 `authtransport.TrustedOrganizationID` 或 tenantctx；仓储显式 `organization_id` 过滤（MySQL 无 RLS）。
 5. **凭据与敏感字段**：不写固定生产密钥/真实凭据/真实个人信息到仓库；读接口凭据必须脱敏（`XxxSet` + `XxxMasked`）。开发引导口令仅存在于种子哨兵与文档。
@@ -68,7 +68,7 @@ scripts/                     门禁、生成器、重放验证
 | ----------- | ---------------- | ---------------------------------------------------------- | ------------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
 | Schema/迁移变更 | 新增表/列/索引/约束      | `contracts/schema/*.yaml`、ADR-022、`scripts/gen_schema.py`  | 改声明 → 生成 V{N} 与回滚 → 更新快照 → 重生成四方言                                         | `check-migrations.sh`、`check-schema-parity.py`、`check-generated-zero-diff.sh`   |
 | 种子变更        | 内置组织/管理员/目录/测试数据 | `db/seeds/V1…sql`、本文件 §2.6                                 | 改 V1 → `sync-seed-mirror.sh` → 隔离库重放两次 → 启动组合回归                           | `check-migrations.sh`、`validate_schema_replay.sh`、`verify_startup_scenarios.sh` |
-| 后端领域/接口     | 新端点、新用例、新仓储      | 目标域 `domain/app/infra/transport` 现有实现                      | Domain 端口 → App 用例（事务/审计/Outbox） → Infra SQL → Transport + routes/OpenAPI | `go build/vet/test`、`check-layers.sh`、`check-openapi-contract.sh`               |
+| 后端领域/接口     | 新端点、新用例、新仓储      | 目标域 `domain/app/infra/transport` 现有实现                      | Domain 端口 → App 用例（事务/审计/Outbox） → Infra SQL → Transport + routes/OpenAPI | `go build/vet/test`、`check-layers.sh`、`check-module-boundaries.sh`、`check-openapi-contract.sh`               |
 | 前端页面/表单     | 新页面、表单/选择器/宽度    | `web/src/pages` 同族页面、`shared/ui/ResourceFormPage.tsx`      | Controller/View 分离 → 语义宽度类 → 复用选择器 → i18n → registry                      | `pnpm typecheck/lint/format:check/test/build`、路由/页面审计                           |
 | 安全/租户       | 认证、授权、跨租户、凭据     | `security-model.md`、`tenant_resolution.go`、scopeauthorizer | 可信租户裁决 → 授权前置 → 审计嵌入 → 回归拒绝路径                                             | `check-rls.sh`、`check-credential-masking.py`、安全用例                               |
 | 缺陷修复        | 复现失败、运行期 5xx、回归  | 相关模块 + 最近报告                                                | 复现 → 最小修复 → 回归用例 → 记录未验证边界                                                | 对应门禁 + 目标用例                                                                     |
@@ -120,6 +120,7 @@ scripts/                     门禁、生成器、重放验证
 python3 -m pip install -r scripts/requirements.txt
 go build ./... && go vet ./... && go test ./...
 bash scripts/check-layers.sh
+bash scripts/check-module-boundaries.sh --strict
 bash scripts/check-migrations.sh
 
 # 种子/迁移（下列 DATABASE_URL 必须指向隔离库，勿指向开发库）

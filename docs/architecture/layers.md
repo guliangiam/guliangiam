@@ -165,17 +165,16 @@ Casbin 只负责策略执行，不负责替代租户隔离。身份、组织、�
 | IAM Core              | users、organizations、applications、providers、roles、permissions、groups、sessions、tokens、authorizationcodes     | 用户/组织/应用/Provider/RBAC/会话/令牌                     |
 | Authentication        | mfachallenges、qrcodesessions、deviceauthcodes、web3nonces、faceidsessions、castickets、kerberostickets、consents | MFA/二维码/设备流/Passkey/CAS/Kerberos/OAuth Consent      |
 | Identity Verification | verifications、idv、captchaproviders、faceidproviders                                                         | 邮箱/手机验证、身份核验、CAPTCHA                             |
-| Infrastructure        | certs、keys、webhooks、ldaps、syncers、agents、forms                                                             | 证书、密钥、Webhook、LDAP、同步                            |
+| Infrastructure        | certs、keys、webhooks、ldaps、syncers、forms                                                                     | 证书、密钥、Webhook、LDAP、同步                            |
 | Authorization         | models、adapters、enforcers                                                                                  | Casbin 模型、适配器、Enforcer                           |
 | Commerce              | products、orders、payments、plans、pricings、subscriptions、coupons、tickets、transactions                         | 商业产品/订单/支付/订阅                                    |
 | Networking            | gateway、radiusconfigs、radiusaccountings                                                                    | API 网关、RADIUS                                    |
 | Security              | rules                                                                                                      | 安全规则定义                                           |
 | Audit and Monitoring  | records、entries                                                                                            | 审计记录、系统日志                                        |
 | System                | resources、invitations、notifications、notificationproviders                                                  | 系统资源、邀请、通知                                       |
-| AI/MCP                | mcpservers                                                                                                 | MCP 服务器管理                                        |
-| AI 网关                 | aigateway、agents、mcpservers                                                                                | LLM 供应商管理、多协议面网关、MCP tool\_use                   |
-| Protocol              | scim                                                                                                       | SCIM v2 用户/组供应                                   |
-| **扩展域**               | rebac、risk、iga、b2b、workload、cross\_tenant\_operations、platform\_admins、aigateway                           | 对象级授权、风险引擎、身份治理、B2B 域治理、工作负载身份、跨租户授权、平台管理员、AI 网关 |
+| AI 网关                 | aigateway、agents、mcpservers、metering、llm_api_keys                                                          | LLM 供应商管理、多协议面网关、MCP tool\_use、计量/配额、API Key |
+| Protocol              | scim、connectors                                                                                            | SCIM v2 用户/组供应、出站 Provisioning 连接器                |
+| **扩展域**               | rebac、risk、iga、b2b、workload、cross\_tenant\_operations、platform\_admins                                   | 对象级授权、风险引擎、身份治理、B2B 域治理、工作负载身份、跨租户授权、平台管理员 |
 
 ## 7. 模块解耦
 
@@ -197,7 +196,7 @@ App 层对 Infra 层不得直接引用；跨层协作一律通过 domain 端口�
 
 ## 7.1 模块边界收敛要求（目标态）
 
-本节每一条都是**目标态硬要求**，由 `scripts/check-layers.sh` 与 CI 门禁阻塞；「验证」列给出可直接复现的判据。
+本节每一条都是**目标态硬要求**，由 `scripts/check-layers.sh`、`scripts/check-module-boundaries.sh` 与 CI 门禁阻塞；「验证」列给出可直接复现的判据。
 
 | #   | 要求              | 内容                                                                                                                          | 验证                                                                                                                                                |
 | --- | --------------- | --------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -212,6 +211,7 @@ App 层对 Infra 层不得直接引用；跨层协作一律通过 domain 端口�
 | B9  | 写路径审计嵌入         | 每个业务 app 包提供 `audit_outbox.go`：业务写入、审计记录与 Outbox 事件同事务提交                                                                    | `ls internal/app/*/audit_outbox.go`                                                                                                               |
 | B10 | 前端路径常量唯一        | 生产代码不得出现 `/api/v1/` 字面量；唯一常量源为 `web/src/shared/api/paths.ts`                                                                | CI `paths.ts gate`                                                                                                                                |
 | B11 | 关联字段交互          | 关联选择字段一律用 Select 组件，禁止裸 Input；展示用可读名、内部值用 ID                                                                                | [design/frontend/interaction.md](../design/frontend/interaction.md)                                                                               |
+| B12 | 上下文边界（IAM 控制面）   | IAM Core 不得反向依赖 AI/Commerce（含经 `uow` 的传递依赖）；AI 与 Commerce 互不依赖；`app/orders→domain/payments`、`app/providers→domain/aigateway` 直连为 0；共享 provider 内核对 AI/Commerce 业务域零依赖（`domain/payments` 作为支付族连接配置是显式例外）。决策见 [ADR-039](../adr/ADR-039-iam-bounded-contexts-control-plane.md) | `bash scripts/check-module-boundaries.sh --strict`（A/B/C/D 全为 0）                                                                                  |
 
 ***
 
