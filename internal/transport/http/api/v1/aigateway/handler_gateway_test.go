@@ -420,16 +420,20 @@ func authHeaders() map[string]string {
 func TestGatewayHandler_NoAuth_Rejected(t *testing.T) {
 	router, _, _ := newTestGatewayRouter(t)
 
-	// POST /chat/completions with no auth → handler returns errAPIKeyRequired
-	// which route.WriteError maps to 401 (or 500 if Surface metadata missing —
-	// either is "not success"). We assert != 200 since the transport layer
-	// correctly rejects anonymous calls before hitting the service.
 	body := map[string]any{
 		"model":    "gpt-4o",
 		"messages": []map[string]any{{"role": "user", "content": "hi"}},
 	}
+	// errAPIKeyRequired is apperrors.NewUnauthorized, so the anonymous call must
+	// be 401 on the wire — not merely "not 200".
 	rec := performGatewayJSON(t, router, http.MethodPost, "/api/v1/ai/faces/openai/chat/completions", body, nil)
-	assert.NotEqual(t, http.StatusOK, rec.Code, "no auth must be rejected, body=%s", rec.Body.String())
+	assert.Equal(t, http.StatusUnauthorized, rec.Code, "no auth must be 401, body=%s", rec.Body.String())
+
+	// An unknown key must not authenticate: the key store lookup misses and the
+	// handler surfaces unauthorized before the gateway service is reached.
+	rec = performGatewayJSON(t, router, http.MethodPost, "/api/v1/ai/faces/openai/chat/completions", body,
+		map[string]string{"Authorization": "Bearer sk-not-issued"})
+	assert.Equal(t, http.StatusUnauthorized, rec.Code, "unknown key must be 401, body=%s", rec.Body.String())
 }
 
 // ── Issued key must authenticate across every supported header form ─────

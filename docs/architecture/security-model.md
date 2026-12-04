@@ -361,6 +361,19 @@ SA/身份池身份命名采用可映射到 SPIFFE ID（`spiffe://trust-domain/pa
 - PDP/PEP/PIP 映射与 fail-close：《layers》§5.1
 - RBAC/ABAC/ReBAC 三引擎分工：《layers》§5.2
 
+### 5.1 上下文资源服务器契约（AI / Commerce）
+
+AI 网关与 Commerce 作为有界上下文，**不持有第二套身份存储**（[ADR-039](../adr/ADR-039-iam-bounded-contexts-control-plane.md)）。它们对外的 HTTP 边界按面分工如下，租户一律来自可信来源，请求中的 `organizationId` 不作为凭据：
+
+| 面 | 代表路径 | 认证 | 租户来源 | 拒绝语义 | 实现锚点 |
+| --- | --- | --- | --- | --- | --- |
+| AI 管理面 | `/api/v1/ai/**`（providers/models/aliases/routes/api-keys/quotas/usage/prices/health） | IAM 会话 + PEP | 会话租户作用域，平台管理员可显式 target | 无会话 401；权限不足 403；ReBAC 不可用 503 | `internal/transport/http/api/v1/auth/auth_middleware.go`、`aigateway/tenant_scope.go` |
+| AI 数据面 | `/api/v1/ai/faces/{openai,anthropic,gemini}/**` | AI API Key（`Authorization`/`x-api-key`） | 由认证 key 的 `organizationId` 绑定，Strict 作用域 | 缺 key / 未知 key / 吊销 / 过期 401；解析链跨租户 401 | `internal/app/aigateway/gateway_core.go`、`gateway_quota.go`（`route`） |
+| Commerce 管理面 | `/api/v1/orders`、`/api/v1/pay-channel-configs` 等 | IAM 会话 + PEP | 会话租户作用域 | 无会话 401；权限不足 403 | `internal/transport/http/api/v1/auth/auth_middleware.go` |
+| 支付回调 | `/api/v1/payments/notify/{providerType}` | 渠道签名/验签（无 IAM 会话，独立注册） | 负载中的 trade no；App 层回查本地订单校验金额/币种绑定 | 验签失败 401 且不落账；验签材料未配置 fail-closed 503；重复投递幂等 no-op | `internal/transport/http/api/v1/payments/notify.go`、`payments/chi.go`（`RegisterNotifyChiRoutes`） |
+
+跨进程/外部资源服务器不依赖本地会话：以 IAM 签发的访问令牌 + introspection（`/api/v1/auth/oauth2/introspect`、`/api/v1/tokens/introspect`）或权限决策结果作为唯一鉴权依据；拒绝路径（无令牌、越权、跨租户）由 `internal/transport/http/api/v1/auth/authorization_face_deny_test.go` 与 `internal/app/aigateway/gateway_tenant_deny_test.go` 固定。
+
 ## 6. 等保 2.0 三级合规口径
 
 本节只登记等保条款到控制类的承接关系，不登记实现状态、计数或覆盖率：
