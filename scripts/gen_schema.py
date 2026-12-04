@@ -1950,6 +1950,23 @@ def render_migration_up(diff: dict, version: int, prev_version: int,
             )
         lines.append("")
 
+    # V27 起：增量迁移必须重新授予应用角色全表 DML，且必须放在全部 DDL 之后。
+    # V1 的 GRANT ON ALL TABLES 只授权当时已存在的表，新增表不会自动继承
+    # （未配置 ALTER DEFAULT PRIVILEGES）；放在 BEGIN 之后、CREATE TABLE 之前
+    # 会漏掉本版本新建的表。仅对新版本生效，避免重写已校验的历史迁移。
+    if version >= 27:
+        lines.append("-- === 重新授权应用角色（覆盖本版本新建的表/函数）===")
+        lines.append("")
+        for role in infra.get("roles") or []:
+            name = role["name"]
+            for grant in role.get("grants") or []:
+                if grant["object"] in {"ALL_TABLES", "ALL_FUNCTIONS", "ALL_SEQUENCES"}:
+                    lines.append(
+                        f"GRANT {grant['privilege']} ON {grant['object'].replace('_', ' ')} "
+                        f"IN SCHEMA {grant['target']} TO {name};"
+                    )
+        lines.append("")
+
     lines.append("COMMIT;")
     return "\n".join(lines).rstrip("\n") + "\n"
 

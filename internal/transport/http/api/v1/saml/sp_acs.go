@@ -68,6 +68,23 @@ func (h Handler) handleSPACS(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	previousSessionID := ""
+	if cookie, cookieErr := r.Cookie(authtransport.SessionCookieName); cookieErr == nil && cookie.Value != "" {
+		resolver := h.ACSContextResolver
+		if resolver == nil && h.AuthService != nil {
+			resolver = h.AuthService
+		}
+		if resolver != nil {
+			identity, resolveErr := resolver.ResolveSessionContextForClient(r.Context(), cookie.Value, util.ClientIP(r), r.UserAgent())
+			if resolveErr != nil && apperrors.FromError(resolveErr).Code != apperrors.CodeUnauthorized {
+				route.WriteError(w, r, resolveErr)
+				return
+			}
+			if identity != nil {
+				previousSessionID = identity.ID
+			}
+		}
+	}
 	result, err := h.completeSPACS(r.Context(), appauth.CompleteSAMLSocialLoginCommand{
 		OrganizationSlug:  orgSlug,
 		ProviderID:        providerID,
@@ -75,7 +92,7 @@ func (h Handler) handleSPACS(w http.ResponseWriter, r *http.Request) {
 		RelayState:        relayState,
 		IPAddress:         util.ClientIP(r),
 		UserAgent:         strings.TrimSpace(r.UserAgent()),
-		PreviousSessionID: authtransport.ExtractPreviousSessionIDFromRequest(r),
+		PreviousSessionID: previousSessionID,
 	})
 	if err != nil {
 		mw.RecordLoginError(orgSlug, "saml", "acs_failed")
@@ -96,8 +113,8 @@ func (h Handler) handleSPACS(w http.ResponseWriter, r *http.Request) {
 	}
 
 	mw.RecordLoginAttempt(orgSlug, "saml", "success")
-	if result != nil && strings.TrimSpace(result.SessionID) != "" {
-		authtransport.SetOpaqueSessionCookie(w, result.SessionID)
+	if result != nil && strings.TrimSpace(result.SessionCredential) != "" {
+		authtransport.SetOpaqueSessionCookie(w, result.SessionCredential)
 	}
 
 	target := "/"

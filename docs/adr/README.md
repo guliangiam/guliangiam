@@ -99,3 +99,4 @@ ADR 按**依赖方向**分为五层：上层依赖下层，同层互相解耦。
 | [ADR-037](ADR-037-provider-registry-boundary.md) | Provider 双轨边界与统一注册入口封口 | [Current] | L2 |
 | [ADR-038](ADR-038-access-token-subject-model.md) | access_tokens 的主体模型（Principal Model） | [Target] | L3 |
 | [ADR-039](ADR-039-iam-bounded-contexts-control-plane.md) | AI/Commerce 作为有界上下文（IAM 为控制面） | [Current]/[Target] | L2 |
+| [ADR-040](ADR-040-session-cookie-credential-hash.md) | 会话 Cookie 凭据与内部会话主键分离（令牌哈希存储） | [Current] | L1 |

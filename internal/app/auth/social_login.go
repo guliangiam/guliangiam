@@ -355,9 +355,13 @@ func (s *Service) loginWithProviderInTx(ctx context.Context, tx appuow.UnitOfWor
 		Revision:            1,
 		AuthenticationLevel: authLevel,
 	}
+	if _, err := sessiondomain.IssueCredential(session); err != nil {
+		return nil, err
+	}
 	if err := tx.Sessions().Create(ctx, session); err != nil {
 		return nil, err
 	}
+	sessionCredential := session.CredentialPlaintext
 
 	if err := s.embedAuditOutboxPlain(
 		tx,
@@ -426,7 +430,7 @@ func (s *Service) loginWithProviderInTx(ctx context.Context, tx appuow.UnitOfWor
 	}
 
 	socialResult := &SocialLoginResult{
-		LoginResult: LoginResult{SessionID: sessionID, Response: *loginResponse},
+		LoginResult: LoginResult{SessionID: sessionID, SessionCredential: sessionCredential, Response: *loginResponse},
 		IsNewUser:   isNewUser,
 	}
 	if isNewUser {

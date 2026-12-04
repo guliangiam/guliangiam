@@ -166,7 +166,13 @@ func TestScanQRCode_AnonymousAutoRegistersScannerAndIssuesSession(t *testing.T) 
 	assert.Equal(t, "guest", created.UserType, "匿名扫码只能注册访客账号，联系方式由本人后续绑定")
 	assert.False(t, created.Credentials.HasPassword, "扫码注册的账号不带密码凭据")
 
-	issued := sessRepo.sessions[sessionID]
+	var issued *sessiondomain.Session
+	for _, candidate := range sessRepo.sessions {
+		if candidate.TokenHash == sessiondomain.HashCredential(sessionID) {
+			issued = candidate
+			break
+		}
+	}
 	require.NotNil(t, issued)
 	assert.Equal(t, created.ID, issued.UserID)
 	assert.Equal(t, "qrcode", issued.DeviceInfo["loginMethod"])
@@ -315,10 +321,17 @@ func TestExchangeQRCode_IssuesInitiatorSession(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, result)
 	require.NotEmpty(t, sessionID, "匿名 PC 的登录态必须在 exchange 签发")
-	assert.Equal(t, sessionID, result.SessionID)
+	assert.Equal(t, result.SessionCredential, sessionID)
+	assert.NotEqual(t, result.SessionID, sessionID, "cookie value must differ from internal session ID")
 	assert.Equal(t, "success", result.Response.Status)
 
-	issued := sessRepo.sessions[sessionID]
+	var issued *sessiondomain.Session
+	for _, candidate := range sessRepo.sessions {
+		if candidate.ID == result.SessionID {
+			issued = candidate
+			break
+		}
+	}
 	require.NotNil(t, issued)
 	assert.Equal(t, user.ID, issued.UserID)
 	assert.Equal(t, "qrcode", issued.DeviceInfo["loginMethod"])

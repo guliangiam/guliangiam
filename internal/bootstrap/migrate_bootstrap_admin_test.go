@@ -110,8 +110,8 @@ func TestV1BaselineCarriesLifecycleRegistryAndTrustSchema(t *testing.T) {
 
 func TestMigrationsDeclareContiguousStructureChainAndSingleDataBaseline(t *testing.T) {
 	migrations := Migrations()
-	if len(migrations) != 28 {
-		t.Fatalf("chain must declare structure V1..V26 + data V1/V2, got %d", len(migrations))
+	if len(migrations) != 29 {
+		t.Fatalf("chain must declare structure V1..V27 + data V1/V2, got %d", len(migrations))
 	}
 	want := []struct {
 		kind    db.MigrationKind
@@ -143,6 +143,7 @@ func TestMigrationsDeclareContiguousStructureChainAndSingleDataBaseline(t *testi
 		{db.KindStructure, 24},
 		{db.KindStructure, 25},
 		{db.KindStructure, 26},
+		{db.KindStructure, 27},
 		{db.KindData, 1},
 		{db.KindData, 2},
 	}
@@ -294,5 +295,49 @@ func TestStructureSchemaFilesAreRegistered(t *testing.T) {
 	}
 	if len(matched) != len(registered) {
 		t.Fatalf("Migrations() declares %d structure versions, schema_sql/ has %d", len(registered), len(matched))
+	}
+}
+
+// V27 新增 session_credentials 后必须重新向应用角色授权。V1 的
+// `GRANT ... ON ALL TABLES` 只覆盖当时已存在的表，后续迁移没有默认权限；
+// 生成器自 V27 起在每个迁移事务开头补授权，避免新表对 guliangiam_app 不可见
+// （ADR-040 审查 G）。
+func TestV27SessionCredentialsMigrationGrantsAppRole(t *testing.T) {
+	entries, err := os.ReadDir("schema_sql")
+	if err != nil {
+		t.Fatalf("read schema_sql: %v", err)
+	}
+	var body string
+	for _, entry := range entries {
+		if strings.HasPrefix(entry.Name(), "V27__") && strings.HasSuffix(entry.Name(), ".sql") {
+			raw, readErr := os.ReadFile("schema_sql/" + entry.Name())
+			if readErr != nil {
+				t.Fatalf("read %s: %v", entry.Name(), readErr)
+			}
+			body = string(raw)
+			break
+		}
+	}
+	if body == "" {
+		t.Fatal("V27 schema SQL not found")
+	}
+	for _, grant := range []string{
+		"GRANT SELECT ON ALL TABLES IN SCHEMA guliangiam TO guliangiam_app",
+		"GRANT INSERT ON ALL TABLES IN SCHEMA guliangiam TO guliangiam_app",
+		"GRANT UPDATE ON ALL TABLES IN SCHEMA guliangiam TO guliangiam_app",
+		"GRANT DELETE ON ALL TABLES IN SCHEMA guliangiam TO guliangiam_app",
+		"GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA guliangiam TO guliangiam_app",
+	} {
+		if !strings.Contains(body, grant) {
+			t.Errorf("V27 is missing %q", grant)
+		}
+	}
+	if !strings.Contains(body, "CREATE TABLE IF NOT EXISTS guliangiam.session_credentials") {
+		t.Error("V27 must create guliangiam.session_credentials")
+	}
+	createIdx := strings.Index(body, "CREATE TABLE IF NOT EXISTS guliangiam.session_credentials")
+	grantIdx := strings.Index(body, "GRANT SELECT ON ALL TABLES IN SCHEMA guliangiam TO guliangiam_app")
+	if createIdx < 0 || grantIdx < 0 || grantIdx < createIdx {
+		t.Error("V27 role grants must run AFTER CREATE TABLE; grants before DDL miss newly created tables")
 	}
 }

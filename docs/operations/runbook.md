@@ -437,6 +437,14 @@ go run ./cmd/migrate up --seed -dsn "$DSN"
 
 撤销/回滚：增量迁移优先执行 `db/rollback/` 配对回滚脚本；开发库可直接删库重建；基线级恢复以备份恢复为准。
 
+**ADR-040 会话凭据硬切换的例外**：V27 的配对 down 只删除 `session_credentials`，不等于安全回滚。恢复接受 `sessions.id` 作为 Cookie 的旧应用前，必须先在维护窗口撤销全部未过期会话并清空共享会话缓存，否则旧 UUID 会重新成为可用 bearer，且 Redis 中的旧投影可能继续通过鉴权。顺序：
+
+1. 停止或隔离旧版本流量（避免回滚期间新登录写入无凭据行的会话）；
+2. 经高权数据库通道撤销全部会话：`UPDATE guliangiam.sessions SET session_state='revoked', revoked_at=now(), updated_at=now() WHERE revoked_at IS NULL;`（FORCE RLS 下不得使用应用账号执行全量操作）；
+3. 清空所有实例的 `session:` 缓存（Redis 使用 `SCAN session:*` + `DEL`，禁止在生产执行 `KEYS`；内存缓存随进程重启清空）；
+4. 再执行 V27 回滚并恢复旧应用，用一个历史 UUID Cookie 验证返回 401；
+5. 记录回滚执行人、影响窗口与缓存清理证据。若只回滚应用而不回滚数据库，旧应用仍不具备 `GetByTokenHash` 能力，不得作为兼容方案。
+
 ---
 
 ## 测试与性能回归（事实源引用）

@@ -299,7 +299,7 @@ func TestPushMfaRejectsUnsupportedNotificationProvider(t *testing.T) {
 
 			var err error
 			if operation == "enable" {
-				_, err = svc.EnablePushMfa(context.Background(), EnablePushMfaCommand{UserID: user.ID, MfaPushReceiver: "receiver-b", MfaPushProvider: "provider-push"})
+				_, _, err = svc.EnablePushMfa(context.Background(), EnablePushMfaCommand{UserID: user.ID, MfaPushReceiver: "receiver-b", MfaPushProvider: "provider-push"})
 			} else {
 				_, err = svc.InitiatePushMfa(context.Background(), InitiatePushMfaCommand{UserID: user.ID, ApplicationID: testAppID})
 			}
@@ -324,7 +324,7 @@ func TestEnablePushMfaPreservesProviderRepositoryFailures(t *testing.T) {
 	uow.providers.(*pushMfaProviderRepository).getErr = storageErr
 
 	svc := newTestService(uow)
-	_, err := svc.EnablePushMfa(context.Background(), EnablePushMfaCommand{UserID: user.ID, MfaPushReceiver: "receiver-b", MfaPushProvider: "provider-push"})
+	_, _, err := svc.EnablePushMfa(context.Background(), EnablePushMfaCommand{UserID: user.ID, MfaPushReceiver: "receiver-b", MfaPushProvider: "provider-push"})
 	if !errors.Is(err, storageErr) || apperrors.FromError(err).Code != apperrors.CodeInternal {
 		t.Fatalf("EnablePushMfa() error = %v, want preserved internal storage failure", err)
 	}

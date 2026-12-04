@@ -119,9 +119,11 @@ func (h Handler) CasLogout(w http.ResponseWriter, r *http.Request) {
 	report := route.QueryOptionalString(r, "redirect")
 	reportOnly := report != nil && *report == casLogoutRedirectReport
 
-	sessionID := ""
-	if cookie, err := r.Cookie(SessionCookieName); err == nil {
-		sessionID = strings.TrimSpace(cookie.Value)
+	sessionID, resolveErr := ResolveCurrentSessionID(r, h)
+	if resolveErr != nil {
+		ClearSessionCookie(w)
+		route.WriteError(w, r, resolveErr)
+		return
 	}
 
 	result := &appauth.CasLogoutResult{}

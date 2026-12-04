@@ -150,7 +150,7 @@ func (s *Service) ResetPassword(ctx context.Context, command ResetPasswordComman
 		return nil, "", apperrors.NewInternal("hash password")
 	}
 
-	newSessionID := ""
+	sessionCredential := ""
 	err = s.UOW.WithinTransaction(ctx, func(ctx context.Context, tx appuow.UnitOfWork) error {
 		// Verify the verification code WITHIN the transaction to prevent TOCTOU attacks.
 		// A concurrent request cannot consume the same code between validation and consumption.
@@ -242,33 +242,30 @@ func (s *Service) ResetPassword(ctx context.Context, command ResetPasswordComman
 		}
 
 		// AC-AUTH-009: password reset is a credential-changing operation. Cascade
-		// revoke the user's ENTIRE session set + refresh family + access tokens,
-		// then issue a fresh session for the caller so they don't get logged out.
+		// revoke the user's ENTIRE session set + refresh family + access tokens.
+		// This must not depend on whether the caller presented a currently valid
+		// session: an attacker-held session on another device would otherwise
+		// survive a reset performed through the email/SMS verification flow.
+		if _, err := tx.Sessions().RevokeByUser(ctx, user.ID, now); err != nil {
+			return err
+		}
+		if _, err := tx.Tokens().RevokeRefreshByUser(ctx, user.ID, now); err != nil {
+			return err
+		}
+		if _, err := tx.Tokens().RevokeByQuery(ctx, tokendomain.RevokeQuery{UserID: user.ID}, now); err != nil {
+			return err
+		}
+
+		// Only a resolvable previous session opts this browser into a replacement
+		// session, inheriting its application's sign-in session policy. An absent,
+		// expired or revoked cookie must not suppress the global revocation above.
 		if strings.TrimSpace(command.PreviousSessionID) != "" {
 			var oldSess *sessionsdomain.Session
 			if sess, getErr := tx.Sessions().GetByID(ctx, command.PreviousSessionID); getErr == nil {
 				oldSess = sess
 			}
 
-			if _, err := tx.Sessions().RevokeByUser(ctx, user.ID, now); err != nil {
-				return err
-			}
-			if _, err := tx.Tokens().RevokeRefreshByUser(ctx, user.ID, now); err != nil {
-				return err
-			}
-			if _, err := tx.Tokens().RevokeByQuery(ctx, tokendomain.RevokeQuery{UserID: user.ID}, now); err != nil {
-				return err
-			}
-
 			if oldSess != nil {
-				sessID, idErr := s.UUIDGenerator.NewString()
-				if idErr != nil {
-					return apperrors.NewInternal("generate rotated session id")
-				}
-				sid, sidErr := newSessionSid()
-				if sidErr != nil {
-					return sidErr
-				}
 				// 轮换会话继承原会话应用的签到会话策略（login_flow.go 同口径）：
 				// 未启用 EnableSigninSession 的应用只发短 TTL，不再硬编码 30 天。
 				effectiveTTL := sessionTTL
@@ -277,28 +274,14 @@ func (s *Service) ResetPassword(ctx context.Context, command ResetPasswordComman
 						effectiveTTL = shortSessionTTL
 					}
 				}
-				if cErr := tx.Sessions().Create(ctx, &sessionsdomain.Session{
-					ID:               sessID,
-					Sid:              sid,
-					UserID:           oldSess.UserID,
-					Username:         oldSess.Username,
-					OrganizationID:   oldSess.OrganizationID,
-					OrganizationSlug: oldSess.OrganizationSlug,
-					ApplicationID:    oldSess.ApplicationID,
-					ApplicationSlug:  oldSess.ApplicationSlug,
-					SessionState:     statusActive,
-					DeviceInfo:       oldSess.DeviceInfo,
-					IPAddress:        oldSess.IPAddress,
-					UserAgent:        oldSess.UserAgent,
-					ExpiresAt:        now.Add(effectiveTTL),
-					CreatedAt:        now,
-					LastSeenAt:       now,
-					UpdatedAt:        now,
-					Revision:         1,
-				}); cErr != nil {
+				fresh, credential, issErr := rotateSessionIssuance(s, oldSess, now, now.Add(effectiveTTL))
+				if issErr != nil {
+					return issErr
+				}
+				if cErr := createRotatedSession(ctx, tx, fresh); cErr != nil {
 					return cErr
 				}
-				newSessionID = sessID
+				sessionCredential = credential
 			}
 		}
 		return nil
@@ -323,7 +306,7 @@ func (s *Service) ResetPassword(ctx context.Context, command ResetPasswordComman
 		SourceID:       user.ID,
 	})
 
-	return &ResetPasswordResult{Status: verificationPurposeReset}, newSessionID, nil
+	return &ResetPasswordResult{Status: verificationPurposeReset}, sessionCredential, nil
 }
 
 func (s *Service) CheckPassword(ctx context.Context, command CheckPasswordCommand) (*CheckPasswordResult, error) {

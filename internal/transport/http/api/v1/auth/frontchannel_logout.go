@@ -21,9 +21,13 @@ var frontChannelPage = template.Must(template.New("front-channel-logout").Parse(
 
 func registerFrontChannelRoutes(router chi.Router, handler Handler) {
 	router.Get("/frontchannel-logout", func(w http.ResponseWriter, r *http.Request) {
-		sessionID, ok := OpaqueSessionIDFromRequest(r)
-		if !ok {
-			route.WriteError(w, r, apperrors.NewUnauthorized("session id is required"))
+		sessionID, present, resolveErr := ResolveLogoutSessionID(r, handler)
+		if resolveErr != nil {
+			route.WriteError(w, r, resolveErr)
+			return
+		}
+		if !present {
+			route.WriteError(w, r, apperrors.NewUnauthorized("session is required"))
 			return
 		}
 		result, err := handler.BuildFrontChannelLogout(r.Context(), sessionID, "")

@@ -127,7 +127,10 @@ var sendPushAuthentication = func(ctx context.Context, config pushProviderConfig
 
 type LoginResult struct {
 	SessionID string
-	Response  LoginResponse
+	// SessionCredential is the one-time plaintext cookie value. It is distinct
+	// from SessionID (internal UUID) and must only be written to Set-Cookie.
+	SessionCredential string `json:"-"`
+	Response          LoginResponse
 	// RememberMeToken is the rotated/new plaintext handed to the client exactly
 	// once. Empty when no remember-me flow took part in this login.
 	RememberMeToken     string

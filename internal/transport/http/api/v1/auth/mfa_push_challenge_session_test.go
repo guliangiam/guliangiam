@@ -179,6 +179,10 @@ func (r *pushMfaChallengeSessionRepo) GetByID(_ context.Context, id string) (*do
 	return r.session, nil
 }
 
+func (r *pushMfaChallengeSessionRepo) GetByTokenHash(ctx context.Context, _ string) (*domainsessions.Session, error) {
+	return r.GetByID(ctx, pushMfaSessionID)
+}
+
 type pushMfaChallengeUOW struct {
 	audituow.AuditUOW
 	users                 *pushMfaUserRepo

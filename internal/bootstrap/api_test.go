@@ -3088,6 +3088,13 @@ func newTestV1RouterWithSessions(t *testing.T) (chi.Router, *fakeOrganizationRep
 	recordRepo := &fakeRecordRepository{items: map[string]*recordsdomain.Record{}}
 	verificationRepo := &fakeVerificationRepository{items: map[string]*verificationsdomain.Verification{}}
 	lockoutRepo := &fakeLockoutAttemptRepository{items: map[string]*lockoutattempts.Attempt{}}
+	// Route tests present deterministic fixture IDs as cookie values. Model the
+	// new credential contract by giving each fixture the matching token hash.
+	for id, item := range sessionRepo.items {
+		if item.TokenHash == "" {
+			item.TokenHash = sessiondomain.HashCredential(id)
+		}
+	}
 	uow := &fakeUnitOfWork{applications: applicationRepo, authorizationCodes: authorizationCodeRepo, consents: consentRepo, groups: groupRepo, organizations: orgRepo, permissions: permissionRepo, providers: providerRepo, roles: roleRepo, sessions: sessionRepo, tokens: tokenRepo, mfaChallenges: challengeRepo, users: userRepo, records: recordRepo, verifications: verificationRepo, lockoutAttempts: lockoutRepo, enforcers: enforcerRepo, models: modelRepo}
 	applicationService := appapplications.NewService(fixedClock{}, &fixedUUID{values: []string{"00000000-0000-0000-0000-000000000301"}}, uow)
 	orgService := apporganizations.NewService(fixedClock{}, &fixedUUID{values: []string{"00000000-0000-0000-0000-000000000101"}}, uow)
@@ -3873,6 +3880,17 @@ func (r *fakeSessionRepository) GetByID(ctx context.Context, id string) (*sessio
 		return nil, apperrors.NewNotFound("session not found")
 	}
 	return session, nil
+}
+
+func (r *fakeSessionRepository) GetByTokenHash(ctx context.Context, tokenHash string) (*sessiondomain.Session, error) {
+	for _, session := range r.items {
+		if session.TokenHash == tokenHash {
+			return session, nil
+		}
+	}
+	// Test fixtures predate credentials; the raw fixture ID is also accepted
+	// here so route tests can keep using their deterministic cookie values.
+	return r.GetByID(ctx, tokenHash)
 }
 
 func (r *fakeSessionRepository) GetByIDForOrganization(ctx context.Context, id, organizationID string) (*sessiondomain.Session, error) {

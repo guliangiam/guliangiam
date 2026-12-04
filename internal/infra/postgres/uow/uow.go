@@ -335,12 +335,12 @@ func (u UnitOfWork) Sessions() sessions.Repository {
 // needed on the cache-miss fallback, which still goes through withinTransaction.
 // It mirrors CachedRepository's freshness check (not expired, not revoked) and
 // never mutates the shared cached pointer.
-func (u UnitOfWork) CachedSession(ctx context.Context, id string) (*sessions.Session, bool) {
+func (u UnitOfWork) CachedSession(ctx context.Context, key string) (*sessions.Session, bool) {
 	cache := sessionCache()
-	if cache == nil || id == "" {
+	if cache == nil || key == "" {
 		return nil, false
 	}
-	cached, ok := cache.Get(ctx, id)
+	cached, ok := cache.GetByTokenHash(ctx, key)
 	if !ok || cached == nil {
 		return nil, false
 	}

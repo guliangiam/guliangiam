@@ -2702,6 +2702,34 @@ BEGIN
     END IF;
 END $$;
 
+CREATE TABLE IF NOT EXISTS guliangiam.session_credentials (
+    session_id UUID NOT NULL PRIMARY KEY,
+    token_hash TEXT NOT NULL,
+    hash_version INTEGER NOT NULL DEFAULT 1,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    CONSTRAINT uq_session_credentials_token_hash UNIQUE (token_hash),
+    CONSTRAINT fk_session_credentials_session_id_sessions FOREIGN KEY (session_id) REFERENCES guliangiam.sessions(id) ON DELETE CASCADE
+);
+COMMENT ON TABLE guliangiam.session_credentials IS 'External bearer credentials for session cookies, separated from the internal session primary key and OIDC sid (ADR-040).';
+COMMENT ON COLUMN guliangiam.session_credentials.session_id IS 'Session primary key; one credential row per session';
+COMMENT ON COLUMN guliangiam.session_credentials.token_hash IS 'SHA-256 hex digest of the opaque session cookie bearer token; plaintext never persisted';
+COMMENT ON COLUMN guliangiam.session_credentials.hash_version IS 'Hash algorithm version; 1 = unsalted SHA-256 of a 256-bit random token';
+ALTER TABLE guliangiam.session_credentials ENABLE ROW LEVEL SECURITY;
+ALTER TABLE guliangiam.session_credentials FORCE ROW LEVEL SECURITY;
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_policies
+        WHERE schemaname = 'guliangiam'
+          AND tablename = 'session_credentials'
+          AND policyname = 'tenant_isolation'
+    ) THEN
+        CREATE POLICY tenant_isolation ON guliangiam.session_credentials
+            USING (guliangiam.is_super_admin() OR EXISTS (SELECT 1 FROM guliangiam.sessions s JOIN guliangiam.users u ON u.id = s.user_id WHERE s.id = session_credentials.session_id AND u.organization_id = guliangiam.current_organization_id()))
+            WITH CHECK (guliangiam.is_super_admin() OR EXISTS (SELECT 1 FROM guliangiam.sessions s JOIN guliangiam.users u ON u.id = s.user_id WHERE s.id = session_credentials.session_id AND u.organization_id = guliangiam.current_organization_id()));
+    END IF;
+END $$;
+
 CREATE TABLE IF NOT EXISTS guliangiam.access_tokens (
     id UUID NOT NULL PRIMARY KEY,
     user_id UUID NOT NULL,

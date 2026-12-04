@@ -2271,6 +2271,14 @@ export type ServiceAccounts = {
   revision: number; // NOT NULL
 };
 
+// SessionCredentials — rows of guliangiam.session_credentials.
+export type SessionCredentials = {
+  session_id: string; // NOT NULL
+  token_hash: string; // NOT NULL
+  hash_version: number; // NOT NULL
+  created_at: string; // NOT NULL
+};
+
 // SessionGovernance — rows of guliangiam.session_governance.
 export type SessionGovernance = {
   id: string; // NOT NULL

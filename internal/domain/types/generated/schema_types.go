@@ -2275,6 +2275,14 @@ type ServiceAccounts struct {
 	Revision              int64      `db:"revision"`                 // NOT NULL
 }
 
+// SessionCredentials maps to guliangiam.session_credentials.
+type SessionCredentials struct {
+	SessionID   string    `db:"session_id"`   // NOT NULL
+	TokenHash   string    `db:"token_hash"`   // NOT NULL
+	HashVersion int       `db:"hash_version"` // NOT NULL
+	CreatedAt   time.Time `db:"created_at"`   // NOT NULL
+}
+
 // SessionGovernance maps to guliangiam.session_governance.
 type SessionGovernance struct {
 	ID             string    `db:"id"`              // NOT NULL

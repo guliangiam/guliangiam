@@ -10,9 +10,10 @@ import (
 func registerSsoRoutes(router chi.Router, handler Handler) {
 	// SSO Logout (front-channel)
 	ssoLogoutHandler := func(w http.ResponseWriter, r *http.Request) {
-		sessionID := ""
-		if cookie, err := r.Cookie(SessionCookieName); err == nil && cookie.Value != "" {
-			sessionID = cookie.Value
+		sessionID, resolveErr := ResolveCurrentSessionID(r, handler)
+		if resolveErr != nil {
+			route.WriteError(w, r, resolveErr)
+			return
 		}
 
 		result, err := handler.SsoLogout(r.Context(), sessionID)

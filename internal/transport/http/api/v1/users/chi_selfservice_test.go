@@ -303,6 +303,10 @@ func TestSelfService_EnableMfaSetup_RotatesSessionCookie(t *testing.T) {
 
 	body := `{"mfaType":"totp","passcode":"` + currentSelfSvcTotpCode(t) + `","secret":"` + selfSvcTotpSecret + `","recoveryCodes":["rc-1"]}`
 	req := withSelfServiceSession(selfServiceRequest(http.MethodPost, "/api/v1/auth/mfa-setup/enable", body))
+	req = req.WithContext(authtransport.WithSessionContext(req.Context(), authtransport.SessionContext{
+		ID: "prev-session", UserID: selfSvcUserID, OrganizationID: selfSvcOrgID,
+		OrganizationSlug: "self-org", Username: "self-user",
+	}))
 	req.AddCookie(&http.Cookie{Name: authtransport.SessionCookieName, Value: "prev-session"})
 	rec := h.serve(req)
 

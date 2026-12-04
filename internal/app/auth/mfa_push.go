@@ -266,8 +266,9 @@ type EnablePushMfaCommand struct {
 
 // EnablePushMfa enables Push MFA for the user, storing the receiver and provider
 // configuration and adding a push method to the user's MFA methods.
-func (s *Service) EnablePushMfa(ctx context.Context, command EnablePushMfaCommand) (string, error) {
+func (s *Service) EnablePushMfa(ctx context.Context, command EnablePushMfaCommand) (string, string, error) {
 	newSessionID := ""
+	sessionCredential := ""
 	err := s.UOW.WithinTransaction(ctx, func(ctx context.Context, tx appuow.UnitOfWork) error {
 		user, err := tx.Users().GetByID(ctx, command.UserID)
 		if err != nil {
@@ -373,41 +374,20 @@ func (s *Service) EnablePushMfa(ctx context.Context, command EnablePushMfaComman
 				if err := revokePreviousSessionForRotation(ctx, tx.Sessions(), command.PreviousSessionID, now); err != nil {
 					return err
 				}
-				sessID, idErr := s.UUIDGenerator.NewString()
-				if idErr != nil {
-					return apperrors.NewInternal("generate rotated session id")
+				fresh, credential, issErr := rotateSessionIssuance(s, oldSess, now, now.Add(30*24*time.Hour))
+				if issErr != nil {
+					return issErr
 				}
-				sid, sidErr := newSessionSid()
-				if sidErr != nil {
-					return sidErr
-				}
-				if cErr := tx.Sessions().Create(ctx, &sessionsdomain.Session{
-					ID:               sessID,
-					Sid:              sid,
-					UserID:           oldSess.UserID,
-					Username:         oldSess.Username,
-					OrganizationID:   oldSess.OrganizationID,
-					OrganizationSlug: oldSess.OrganizationSlug,
-					ApplicationID:    oldSess.ApplicationID,
-					ApplicationSlug:  oldSess.ApplicationSlug,
-					SessionState:     statusActive,
-					DeviceInfo:       oldSess.DeviceInfo,
-					IPAddress:        oldSess.IPAddress,
-					UserAgent:        oldSess.UserAgent,
-					ExpiresAt:        now.Add(30 * 24 * time.Hour),
-					CreatedAt:        now,
-					LastSeenAt:       now,
-					UpdatedAt:        now,
-					Revision:         1,
-				}); cErr != nil {
+				if cErr := createRotatedSession(ctx, tx, fresh); cErr != nil {
 					return cErr
 				}
-				newSessionID = sessID
+				sessionCredential = credential
+				newSessionID = fresh.ID
 			}
 		}
 		return nil
 	})
-	return newSessionID, err
+	return newSessionID, sessionCredential, err
 }
 
 // DisablePushMfaCommand represents the command to disable push MFA for a user.
@@ -420,8 +400,9 @@ type DisablePushMfaCommand struct {
 
 // DisablePushMfa disables Push MFA for the user, clearing the receiver and provider
 // configuration and removing the push method from the user's MFA methods.
-func (s *Service) DisablePushMfa(ctx context.Context, command DisablePushMfaCommand) (string, error) {
+func (s *Service) DisablePushMfa(ctx context.Context, command DisablePushMfaCommand) (string, string, error) {
 	newSessionID := ""
+	sessionCredential := ""
 	err := s.UOW.WithinTransaction(ctx, func(ctx context.Context, tx appuow.UnitOfWork) error {
 		user, err := tx.Users().GetByID(ctx, command.UserID)
 		if err != nil {
@@ -490,38 +471,17 @@ func (s *Service) DisablePushMfa(ctx context.Context, command DisablePushMfaComm
 
 		// Issue fresh session for caller so they stay logged in after the downgrade.
 		if oldSess != nil {
-			sessID, idErr := s.UUIDGenerator.NewString()
-			if idErr != nil {
-				return apperrors.NewInternal("generate rotated session id")
+			fresh, credential, issErr := rotateSessionIssuance(s, oldSess, now, now.Add(30*24*time.Hour))
+			if issErr != nil {
+				return issErr
 			}
-			sid, sidErr := newSessionSid()
-			if sidErr != nil {
-				return sidErr
-			}
-			if cErr := tx.Sessions().Create(ctx, &sessionsdomain.Session{
-				ID:               sessID,
-				Sid:              sid,
-				UserID:           oldSess.UserID,
-				Username:         oldSess.Username,
-				OrganizationID:   oldSess.OrganizationID,
-				OrganizationSlug: oldSess.OrganizationSlug,
-				ApplicationID:    oldSess.ApplicationID,
-				ApplicationSlug:  oldSess.ApplicationSlug,
-				SessionState:     statusActive,
-				DeviceInfo:       oldSess.DeviceInfo,
-				IPAddress:        oldSess.IPAddress,
-				UserAgent:        oldSess.UserAgent,
-				ExpiresAt:        now.Add(30 * 24 * time.Hour),
-				CreatedAt:        now,
-				LastSeenAt:       now,
-				UpdatedAt:        now,
-				Revision:         1,
-			}); cErr != nil {
+			if cErr := createRotatedSession(ctx, tx, fresh); cErr != nil {
 				return cErr
 			}
-			newSessionID = sessID
+			sessionCredential = credential
+			newSessionID = fresh.ID
 		}
 		return nil
 	})
-	return newSessionID, err
+	return newSessionID, sessionCredential, err
 }

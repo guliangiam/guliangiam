@@ -14,6 +14,7 @@ import (
 
 	appauth "github.com/guliangiam/guliangiam/internal/app/auth"
 	apperrors "github.com/guliangiam/guliangiam/internal/platform/errors"
+	authtransport "github.com/guliangiam/guliangiam/internal/transport/http/api/v1/auth"
 )
 
 type fakeSPACSCompleter struct {
@@ -27,6 +28,17 @@ func (f *fakeSPACSCompleter) CompleteSAMLSocialLogin(_ context.Context, command 
 	return f.result, f.err
 }
 
+type fakeACSContextResolver struct {
+	identity   *appauth.SessionIdentity
+	err        error
+	credential string
+}
+
+func (f *fakeACSContextResolver) ResolveSessionContextForClient(_ context.Context, sessionID, _, _ string) (*appauth.SessionIdentity, error) {
+	f.credential = sessionID
+	return f.identity, f.err
+}
+
 func spACSRequest(t *testing.T, path string, form url.Values) *http.Request {
 	t.Helper()
 	req := httptest.NewRequest(http.MethodPost, path, strings.NewReader(form.Encode()))
@@ -38,8 +50,9 @@ func TestRegisterPublicChiRoutes_FormParsingAndRedirect(t *testing.T) {
 	completer := &fakeSPACSCompleter{
 		result: &appauth.SocialLoginResult{
 			LoginResult: appauth.LoginResult{
-				SessionID: "session-1",
-				Response:  appauth.LoginResponse{RedirectTo: "/"},
+				SessionID:         "session-1",
+				SessionCredential: "gl_sess_test-credential",
+				Response:          appauth.LoginResponse{RedirectTo: "/"},
 			},
 		},
 	}
@@ -58,7 +71,7 @@ func TestRegisterPublicChiRoutes_FormParsingAndRedirect(t *testing.T) {
 	require.Equal(t, http.StatusSeeOther, resp.StatusCode)
 	assert.Equal(t, "/", resp.Header.Get("Location"))
 	require.Len(t, resp.Cookies(), 1)
-	assert.Equal(t, "session-1", resp.Cookies()[0].Value)
+	assert.Equal(t, "gl_sess_test-credential", resp.Cookies()[0].Value)
 
 	require.NotNil(t, completer.command)
 	assert.Equal(t, "test-org", completer.command.OrganizationSlug)
@@ -147,4 +160,53 @@ func TestRegisterPublicChiRoutes_OnlyAcceptsPost(t *testing.T) {
 	rec := httptest.NewRecorder()
 	router.ServeHTTP(rec, req)
 	assert.Equal(t, http.StatusMethodNotAllowed, rec.Result().StatusCode)
+}
+
+func acsForm() url.Values {
+	return url.Values{
+		"SAMLResponse": {"saml-response"},
+		"RelayState":   {"signed-state"},
+	}
+}
+
+// 回归（ADR-040 审查 J）：ACS 位于无会话中间件的 public group，必须自行用
+// Cookie 凭据换出内部 session ID，供登录成功后撤除旧会话；不能把原始凭据
+// 当作 PreviousSessionID 传入，也不能因缺少 SessionContext 而跳过撤销。
+func TestRegisterPublicChiRoutes_ResolvesPreviousSessionFromCookie(t *testing.T) {
+	completer := &fakeSPACSCompleter{
+		result: &appauth.SocialLoginResult{
+			LoginResult: appauth.LoginResult{SessionCredential: "gl_sess_new-credential"},
+		},
+	}
+	resolver := &fakeACSContextResolver{identity: &appauth.SessionIdentity{ID: "internal-session-id"}}
+	router := testRouter()
+	RegisterPublicChiRoutes(router, &Handler{SPACSCompleter: completer, ACSContextResolver: resolver})
+
+	req := spACSRequest(t, "/api/v1/auth/saml/acs/test-org/01a00000-0000-7000-8000-0000000000b1", acsForm())
+	req.AddCookie(&http.Cookie{Name: authtransport.SessionCookieName, Value: "gl_sess_previous-credential"})
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+
+	require.Equal(t, http.StatusSeeOther, rec.Result().StatusCode)
+	assert.Equal(t, "gl_sess_previous-credential", resolver.credential)
+	require.NotNil(t, completer.command)
+	assert.Equal(t, "internal-session-id", completer.command.PreviousSessionID)
+	assert.NotEqual(t, "gl_sess_previous-credential", completer.command.PreviousSessionID)
+}
+
+// 非 401 的会话解析故障必须中止 ACS 并写出错误（BE-06），不得静默跳过旧会话
+// 撤销后继续签发新会话。
+func TestRegisterPublicChiRoutes_PreviousSessionResolutionErrorAborts(t *testing.T) {
+	completer := &fakeSPACSCompleter{}
+	resolver := &fakeACSContextResolver{err: apperrors.NewInternal("session store unavailable")}
+	router := testRouter()
+	RegisterPublicChiRoutes(router, &Handler{SPACSCompleter: completer, ACSContextResolver: resolver})
+
+	req := spACSRequest(t, "/api/v1/auth/saml/acs/test-org/01a00000-0000-7000-8000-0000000000b1", acsForm())
+	req.AddCookie(&http.Cookie{Name: authtransport.SessionCookieName, Value: "gl_sess_previous-credential"})
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+
+	assert.GreaterOrEqual(t, rec.Result().StatusCode, http.StatusInternalServerError)
+	assert.Nil(t, completer.command, "ACS completion must not run when previous-session resolution fails")
 }

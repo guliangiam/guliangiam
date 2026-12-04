@@ -393,6 +393,9 @@ func (s *Service) issueQrScannerSession(ctx context.Context, tx appuow.UnitOfWor
 		UpdatedAt:        now,
 		Revision:         1,
 	}
+	if _, err := sessiondomain.IssueCredential(sess); err != nil {
+		return "", err
+	}
 	if err := tx.Sessions().Create(ctx, sess); err != nil {
 		return "", err
 	}
@@ -415,7 +418,7 @@ func (s *Service) issueQrScannerSession(ctx context.Context, tx appuow.UnitOfWor
 		return "", err
 	}
 
-	return sessionID, nil
+	return sess.CredentialPlaintext, nil
 }
 
 // ConfirmQRCode confirms or rejects a QR code login from the scanning device.
@@ -536,7 +539,7 @@ func (s *Service) ExchangeQRCode(ctx context.Context, command ExchangeQRCodeComm
 	ctx = tenantctx.WithTenantScope(ctx, discovery.OrganizationID, "", tenantctx.TenantFilterOptional)
 
 	var result *LoginResult
-	var issuedSessionID string
+	var issuedCredential string
 	err = s.UOW.WithinTransaction(ctx, func(ctx context.Context, tx appuow.UnitOfWork) error {
 		session, err := tx.QRCodeSessions().GetByCodeID(ctx, codeID)
 		if err != nil {
@@ -640,9 +643,13 @@ func (s *Service) ExchangeQRCode(ctx context.Context, command ExchangeQRCodeComm
 		if application != nil {
 			loginSession.ApplicationSlug = application.Slug
 		}
+		if _, err := sessiondomain.IssueCredential(loginSession); err != nil {
+			return err
+		}
 		if err := tx.Sessions().Create(ctx, loginSession); err != nil {
 			return err
 		}
+		sessionCredential := loginSession.CredentialPlaintext
 		if err := s.embedAuditOutboxPlain(
 			tx,
 			ctx,
@@ -708,13 +715,13 @@ func (s *Service) ExchangeQRCode(ctx context.Context, command ExchangeQRCodeComm
 			return err
 		}
 
-		result = &LoginResult{SessionID: sessionID, Response: *loginResponse}
-		issuedSessionID = sessionID
+		result = &LoginResult{SessionID: sessionID, SessionCredential: sessionCredential, Response: *loginResponse}
+		issuedCredential = sessionCredential
 		return nil
 	})
 	if err != nil {
 		return nil, "", err
 	}
 
-	return result, issuedSessionID, nil
+	return result, issuedCredential, nil
 }

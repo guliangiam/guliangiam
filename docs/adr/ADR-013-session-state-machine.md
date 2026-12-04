@@ -36,3 +36,5 @@
 ## 复审条件
 
 会话存储迁移到专用高吞吐存储（超出 PG 会话表承载）时重审；双超时模型无法满足业务分级（如按信任等级给不同绝对寿命）时复审；OIDC 会话管理/注销规范更新；ADR-010 的共享失效通道选型确定后联动复核。
+
+**会话标识语义的后续裁决**：Cookie 值曾直接使用内部主键 `sessions.id`（UUIDv7 明文）。外部 Cookie 凭据、内部主键与 OIDC `sid` 的三分模型、硬切换与缓存索引已由 [ADR-040](ADR-040-session-cookie-credential-hash.md) 落地：`gl_sess_` 随机凭据的 SHA-256 存于 `session_credentials`，内部 ID 继续用于状态机/审计/CAS。本 ADR 的「登录后重新生成会话 ID」在新模型下指新会话行、新内部 ID 与新 Cookie 凭据同时轮换。MySQL 镜像适配仍跟踪 `OPEN-API-102`。

@@ -19,9 +19,10 @@ import (
 // how many activity touches happened.
 type perfSessionRepo struct {
 	sessiondomain.Repository
-	session      *sessiondomain.Session
-	getByIDCalls int
-	touchCalls   int
+	session        *sessiondomain.Session
+	getByIDCalls   int
+	getByHashCalls int
+	touchCalls     int
 }
 
 func (r *perfSessionRepo) GetByID(_ context.Context, id string) (*sessiondomain.Session, error) {
@@ -30,6 +31,14 @@ func (r *perfSessionRepo) GetByID(_ context.Context, id string) (*sessiondomain.
 		return r.session, nil
 	}
 	return nil, apperrors.NewNotFound("session not found")
+}
+
+func (r *perfSessionRepo) GetByTokenHash(ctx context.Context, tokenHash string) (*sessiondomain.Session, error) {
+	r.getByHashCalls++
+	if r.session != nil && r.session.TokenHash == tokenHash {
+		return r.session, nil
+	}
+	return r.GetByID(ctx, tokenHash)
 }
 
 func (r *perfSessionRepo) Touch(_ context.Context, _ string, _ time.Time) error {
@@ -64,7 +73,7 @@ func (u *perfUOW) Sessions() sessiondomain.Repository  { return u.sessions }
 func (u *perfUOW) Organizations() orgdomain.Repository { return u.orgs }
 func (u *perfUOW) Records() recordsdomain.Repository   { return u.RecordsOrNoop(nil) }
 func (u *perfUOW) CachedSession(_ context.Context, id string) (*sessiondomain.Session, bool) {
-	if u.cached != nil && u.cached.ID == id {
+	if u.cached != nil && (u.cached.ID == id || u.cached.TokenHash == id) {
 		return u.cached, true
 	}
 	return nil, false
@@ -78,6 +87,7 @@ func (u *perfUOW) WithinTransaction(ctx context.Context, fn func(context.Context
 func perfActiveSession(now time.Time) *sessiondomain.Session {
 	return &sessiondomain.Session{
 		ID:               "sess-perf-1",
+		TokenHash:        HashSessionCredential("cred-perf-1"),
 		UserID:           "user-perf-1",
 		OrganizationID:   "org-perf-1",
 		OrganizationSlug: "perf",
@@ -101,7 +111,7 @@ func TestResolveSessionContext_CacheHitUsesSinglePolicyReadTx(t *testing.T) {
 	uow := &perfUOW{sessions: sessionRepo, orgs: policyRepo, cached: session}
 
 	svc := &Service{UOW: uow, Clock: fakeClock{fixedTime: now}}
-	identity, err := svc.ResolveSessionContextForClient(context.Background(), session.ID, "", "")
+	identity, err := svc.ResolveSessionContextForClient(context.Background(), "cred-perf-1", "", "")
 	require.NoError(t, err)
 
 	assert.Equal(t, 1, uow.txCount, "warm cache opens exactly the RLS-scoped policy read transaction")
@@ -120,11 +130,12 @@ func TestResolveSessionContext_CacheMissFallsBackToTransaction(t *testing.T) {
 	uow := &perfUOW{sessions: sessionRepo, orgs: policyRepo}
 
 	svc := &Service{UOW: uow, Clock: fakeClock{fixedTime: now}}
-	identity, err := svc.ResolveSessionContextForClient(context.Background(), session.ID, "", "")
+	identity, err := svc.ResolveSessionContextForClient(context.Background(), "cred-perf-1", "", "")
 	require.NoError(t, err)
 
 	assert.Equal(t, 1, uow.txCount, "cache miss must keep the transactional read")
-	assert.Equal(t, 1, sessionRepo.getByIDCalls)
+	assert.Equal(t, 1, sessionRepo.getByHashCalls)
+	assert.Equal(t, 0, sessionRepo.getByIDCalls)
 	assert.Equal(t, 1, policyRepo.calls)
 	assert.Equal(t, "sess-perf-1", identity.ID)
 }
@@ -142,7 +153,7 @@ func TestResolveSessionContext_ActivityTouchUsesItsOwnTransaction(t *testing.T) 
 	uow := &perfUOW{sessions: sessionRepo, orgs: policyRepo, cached: session}
 
 	svc := &Service{UOW: uow, Clock: fakeClock{fixedTime: now}}
-	_, err := svc.ResolveSessionContextForClient(context.Background(), session.ID, "", "")
+	_, err := svc.ResolveSessionContextForClient(context.Background(), "cred-perf-1", "", "")
 	require.NoError(t, err)
 
 	assert.Equal(t, 2, uow.txCount, "policy-read transaction plus the dedicated touch transaction")

@@ -110,8 +110,9 @@ func TestVerificationMatchError_PreservesExhaustedBudget(t *testing.T) {
 
 type resetRotationSessionRepo struct {
 	sessionsdomain.Repository
-	old     *sessionsdomain.Session
-	created []*sessionsdomain.Session
+	old        *sessionsdomain.Session
+	created    []*sessionsdomain.Session
+	revokedFor string
 }
 
 func (r *resetRotationSessionRepo) GetByID(_ context.Context, id string) (*sessionsdomain.Session, error) {
@@ -126,7 +127,8 @@ func (r *resetRotationSessionRepo) Create(_ context.Context, session *sessionsdo
 	return nil
 }
 
-func (r *resetRotationSessionRepo) RevokeByUser(_ context.Context, _ string, _ time.Time) (int64, error) {
+func (r *resetRotationSessionRepo) RevokeByUser(_ context.Context, userID string, _ time.Time) (int64, error) {
+	r.revokedFor = userID
 	return 1, nil
 }
 
@@ -229,4 +231,29 @@ func TestResetPassword_RotatedSessionHonorsSigninSessionPolicy(t *testing.T) {
 			t.Fatalf("rotated session ExpiresAt = %v, want %v", got, want)
 		}
 	})
+}
+
+// 回归（ADR-040 复核）：无当前会话（例如验证码重置的匿名请求）也必须撤销
+// 该用户全部既有会话与令牌；是否签发替换会话是独立决策。
+func TestResetPassword_RevokesAllSessionsWithoutPreviousSession(t *testing.T) {
+	service, uow := newResetRotationStack(false)
+
+	_, credential, err := service.ResetPassword(context.Background(), ResetPasswordCommand{
+		OrganizationSlug: testOrgSlug,
+		Username:         testUsername,
+		VerificationCode: "123456",
+		NewPassword:      "Reset!A2026Lp4$Q",
+	})
+	if err != nil {
+		t.Fatalf("reset password without previous session: %v", err)
+	}
+	if credential != "" {
+		t.Fatalf("unexpected replacement credential when no previous session: %q", credential)
+	}
+	if uow.sessions.revokedFor != testUserID {
+		t.Fatalf("RevokeByUser user = %q, want %q", uow.sessions.revokedFor, testUserID)
+	}
+	if len(uow.sessions.created) != 0 {
+		t.Fatalf("created %d replacement sessions without previous session, want 0", len(uow.sessions.created))
+	}
 }

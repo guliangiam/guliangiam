@@ -94,7 +94,31 @@ func (r *pushMfaProviderRepo) GetByIDForOrganization(_ context.Context, id, orga
 type pushMfaSessionRepo struct {
 	domainsessions.Repository
 	revokedUsers []string
+	getErr       error
 }
+
+func (r *pushMfaSessionRepo) GetByID(_ context.Context, id string) (*domainsessions.Session, error) {
+	if r.getErr != nil {
+		return nil, r.getErr
+	}
+	if id != pushMfaSessionID {
+		return nil, apperrors.NewNotFound("session not found")
+	}
+	now := time.Now()
+	return &domainsessions.Session{
+		ID: id, UserID: pushMfaSessionUser, Username: "alice",
+		OrganizationID: pushMfaOrgID, SessionState: domainsessions.StateActive,
+		ExpiresAt: now.Add(time.Hour), LastSeenAt: now,
+	}, nil
+}
+
+func (r *pushMfaSessionRepo) GetByTokenHash(ctx context.Context, _ string) (*domainsessions.Session, error) {
+	return r.GetByID(ctx, pushMfaSessionID)
+}
+
+func (r *pushMfaSessionRepo) Create(_ context.Context, _ *domainsessions.Session) error { return nil }
+
+func (r *pushMfaSessionRepo) Revoke(_ context.Context, _ string, _ time.Time) error { return nil }
 
 func (r *pushMfaSessionRepo) RevokeByUser(_ context.Context, userID string, _ time.Time) (int64, error) {
 	r.revokedUsers = append(r.revokedUsers, userID)

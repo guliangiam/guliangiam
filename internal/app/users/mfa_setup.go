@@ -327,7 +327,7 @@ func (s *Service) EnableUserMfaSetup(ctx context.Context, command EnableUserMfaS
 		radiusProof = &resolved
 	}
 
-	newSessionID := ""
+	sessionCredential := ""
 	err = runInTx(ctx, s.UOW, func(ctx context.Context, tx appuow.UnitOfWork) error {
 		user, err := tx.Users().GetByIDForOrganization(ctx, command.UserID, command.OrganizationID)
 		if err != nil {
@@ -412,7 +412,7 @@ func (s *Service) EnableUserMfaSetup(ctx context.Context, command EnableUserMfaS
 				if idErr != nil {
 					return apperrors.NewInternal("generate rotated session id")
 				}
-				if cErr := tx.Sessions().Create(ctx, &sessionsdomain.Session{
+				fresh := &sessionsdomain.Session{
 					ID:               sessID,
 					Sid:              newSessionSidLocal(),
 					UserID:           sess.UserID,
@@ -430,15 +430,20 @@ func (s *Service) EnableUserMfaSetup(ctx context.Context, command EnableUserMfaS
 					LastSeenAt:       now,
 					UpdatedAt:        now,
 					Revision:         1,
-				}); cErr != nil {
+				}
+				credential, issueErr := sessionsdomain.IssueCredential(fresh)
+				if issueErr != nil {
+					return issueErr
+				}
+				if cErr := tx.Sessions().Create(ctx, fresh); cErr != nil {
 					return cErr
 				}
-				newSessionID = sessID
+				sessionCredential = credential
 			}
 		}
 		return nil
 	})
-	return newSessionID, err
+	return sessionCredential, err
 }
 
 // newSessionSidLocal generates an OIDC session identifier. Duplicated here

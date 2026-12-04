@@ -1700,6 +1700,15 @@ SET @_idx_exists := (SELECT INDEX_NAME FROM information_schema.STATISTICS WHERE 
 SET @_sql := IF(@_idx_exists IS NULL, 'CREATE INDEX `idx_sessions_user_id_created` ON `sessions` (`user_id`, `created_at`)', 'SELECT 1');
 PREPARE stmt FROM @_sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
 
+CREATE TABLE IF NOT EXISTS `session_credentials` (
+    `session_id` CHAR(36) NOT NULL COMMENT 'Session primary key; one credential row per session' PRIMARY KEY,
+    `token_hash` TEXT NOT NULL COMMENT 'SHA-256 hex digest of the opaque session cookie bearer token; plaintext never persisted',
+    `hash_version` INT NOT NULL DEFAULT 1 COMMENT 'Hash algorithm version; 1 = unsalted SHA-256 of a 256-bit random token',
+    `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT 'Credential issuance timestamp',
+    CONSTRAINT uq_session_credentials_token_hash UNIQUE (`token_hash`(255)),
+    CONSTRAINT fk_session_credentials_session_id_sessions FOREIGN KEY (`session_id`) REFERENCES `sessions`(`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='External bearer credentials for session cookies, separated from the internal session primary key and OIDC sid (ADR-040).';
+
 CREATE TABLE IF NOT EXISTS `access_tokens` (
     `id` CHAR(36) NOT NULL COMMENT 'Access token primary key (UUID)' PRIMARY KEY,
     `user_id` CHAR(36) NOT NULL COMMENT 'Token owner user',

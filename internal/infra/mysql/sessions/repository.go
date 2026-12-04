@@ -143,6 +143,12 @@ func nullableBool(b *bool) sql.NullBool {
 // ── Write ───────────────────────────────────────────────────────────────
 
 func (r Repository) Create(ctx context.Context, session *domain.Session) error {
+	// ADR-040: MySQL session-credential lookup is not implemented in the first
+	// batch. Refuse to create a session that could never be authenticated again
+	// (and never silently fall back to the internal ID as the cookie value).
+	if session.TokenHash != "" {
+		return apperrors.NewUnavailable("session credential storage is not implemented for MySQL")
+	}
 	deviceInfo, err := json.Marshal(session.DeviceInfo)
 	if err != nil {
 		return err

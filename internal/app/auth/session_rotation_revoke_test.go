@@ -491,7 +491,7 @@ func TestEnablePushMfa_RevokePreviousSessionFails_RollsBackRotation(t *testing.T
 	}}
 	svc := newRotationTestService(uow)
 
-	newSessionID, err := svc.EnablePushMfa(context.Background(), EnablePushMfaCommand{
+	newSessionID, _, err := svc.EnablePushMfa(context.Background(), EnablePushMfaCommand{
 		UserID:            testUserID,
 		MfaPushReceiver:   "push@example.com",
 		MfaPushProvider:   rotationTestPushProviderID,

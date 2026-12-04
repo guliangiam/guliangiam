@@ -1,6 +1,42 @@
 package sessions
 
 const (
+	queryGetSessionByTokenHash = `
+SELECT s.id,
+       s.user_id,
+       u.username,
+       u.organization_id,
+       o.slug,
+       s.application_id,
+       a.slug,
+       s.session_state,
+       s.sid,
+       s.device_info,
+       COALESCE(HOST(s.ip), ''),
+       COALESCE(s.user_agent, ''),
+       s.expires_at,
+       s.revoked_at,
+       s.created_at,
+       s.last_seen_at,
+       s.updated_at,
+       s.revision,
+       s.authentication_level,
+       s.assurance_level,
+       s.is_privileged,
+       COALESCE(s.lifecycle_id::text, ''),
+       COALESCE(s.ticket_id::text, ''),
+       COALESCE(c.token_hash, '')
+FROM guliangiam.sessions s
+JOIN guliangiam.session_credentials c ON c.session_id = s.id
+JOIN guliangiam.users u ON u.id = s.user_id
+JOIN guliangiam.organizations o ON o.id = u.organization_id
+JOIN guliangiam.applications a ON a.id = s.application_id
+WHERE c.token_hash = $1`
+
+	queryInsertSessionCredential = `
+INSERT INTO guliangiam.session_credentials (session_id, token_hash, hash_version)
+VALUES ($1::uuid, $2, $3)`
+
 	queryGetSessionByID = `
 SELECT s.id,
        s.user_id,
@@ -24,8 +60,10 @@ SELECT s.id,
        s.assurance_level,
        s.is_privileged,
        COALESCE(s.lifecycle_id::text, ''),
-       COALESCE(s.ticket_id::text, '')
+       COALESCE(s.ticket_id::text, ''),
+       COALESCE(c.token_hash, '')
 FROM guliangiam.sessions s
+LEFT JOIN guliangiam.session_credentials c ON c.session_id = s.id
 JOIN guliangiam.users u ON u.id = s.user_id
 JOIN guliangiam.organizations o ON o.id = u.organization_id
 JOIN guliangiam.applications a ON a.id = s.application_id
@@ -56,8 +94,10 @@ SELECT s.id,
        s.assurance_level,
        s.is_privileged,
        COALESCE(s.lifecycle_id::text, ''),
-       COALESCE(s.ticket_id::text, '')
+       COALESCE(s.ticket_id::text, ''),
+       COALESCE(c.token_hash, '')
 FROM guliangiam.sessions s
+LEFT JOIN guliangiam.session_credentials c ON c.session_id = s.id
 JOIN guliangiam.users u ON u.id = s.user_id
 JOIN guliangiam.organizations o ON o.id = u.organization_id
 JOIN guliangiam.applications a ON a.id = s.application_id
@@ -87,8 +127,10 @@ SELECT s.id,
        s.assurance_level,
        s.is_privileged,
        COALESCE(s.lifecycle_id::text, ''),
-       COALESCE(s.ticket_id::text, '')
+       COALESCE(s.ticket_id::text, ''),
+       COALESCE(c.token_hash, '')
 FROM guliangiam.sessions s
+LEFT JOIN guliangiam.session_credentials c ON c.session_id = s.id
 JOIN guliangiam.users u ON u.id = s.user_id
 JOIN guliangiam.organizations o ON o.id = u.organization_id
 JOIN guliangiam.applications a ON a.id = s.application_id

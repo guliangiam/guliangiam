@@ -113,6 +113,18 @@ func (r *delGetSessions) List(_ context.Context, query sessiondomain.ListQuery) 
 	}}, 1, nil
 }
 
+func (r *delGetSessions) GetByID(_ context.Context, id string) (*sessiondomain.Session, error) {
+	return &sessiondomain.Session{
+		ID: id, UserID: postByIDCallerID, Username: postByIDCallerName,
+		OrganizationID: forgedOrgSessionID, SessionState: sessiondomain.StateActive,
+		ExpiresAt: time.Now().Add(time.Hour), LastSeenAt: time.Now(),
+	}, nil
+}
+
+func (r *delGetSessions) Create(_ context.Context, _ *sessiondomain.Session) error { return nil }
+
+func (r *delGetSessions) Revoke(_ context.Context, _ string, _ time.Time) error { return nil }
+
 func (r *delGetSessions) RevokeByUser(context.Context, string, time.Time) (int64, error) {
 	r.revokeByUserCalls++
 	return 1, nil

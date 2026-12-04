@@ -329,7 +329,7 @@ func (s *Service) WebAuthnAuthenticationFinish(ctx context.Context, command WebA
 	}
 
 	var result *LoginResult
-	var issuedSessionID string
+	var issuedCredential string
 	err = s.UOW.WithinTransaction(ctx, func(ctx context.Context, tx appuow.UnitOfWork) error {
 		now := s.Clock.Now()
 
@@ -427,9 +427,13 @@ func (s *Service) WebAuthnAuthenticationFinish(ctx context.Context, command WebA
 			sess.ApplicationID = application.ID
 			sess.ApplicationSlug = application.Slug
 		}
+		if _, err := sessionsdomain.IssueCredential(sess); err != nil {
+			return err
+		}
 		if err := tx.Sessions().Create(ctx, sess); err != nil {
 			return err
 		}
+		sessionCredential := sess.CredentialPlaintext
 		if err := s.embedAuditOutboxPlain(
 			tx,
 			ctx,
@@ -485,15 +489,15 @@ func (s *Service) WebAuthnAuthenticationFinish(ctx context.Context, command WebA
 		}
 
 		loginResponse.DeviceInfo = sess.DeviceInfo
-		result = &LoginResult{SessionID: sessionID, Response: *loginResponse}
-		issuedSessionID = sessionID
+		result = &LoginResult{SessionID: sessionID, SessionCredential: sessionCredential, Response: *loginResponse}
+		issuedCredential = sessionCredential
 		return nil
 	})
 	if err != nil {
 		return nil, "", err
 	}
 
-	return result, issuedSessionID, nil
+	return result, issuedCredential, nil
 }
 
 // webAuthnFailureReason 把 VerifyAssertion 的哨兵错误映射为稳定的 details.reason。

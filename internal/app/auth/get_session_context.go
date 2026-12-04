@@ -49,21 +49,66 @@ func (s *Service) ResolveSessionContextForClient(ctx context.Context, sessionID,
 	return s.resolveSessionContext(ctx, sessionID, clientIP, clientUserAgent)
 }
 
-func (s *Service) resolveSessionContext(ctx context.Context, sessionID, clientIP, clientUserAgent string) (*SessionIdentity, error) {
-	if strings.TrimSpace(sessionID) == "" {
-		return nil, apperrors.NewUnauthorized("session id is required")
+// ResolveSessionIDByCredential resolves the internal session ID for logout and
+// SSO endpoints without applying expiry, revocation or client-binding checks.
+//
+// Logout is idempotent and must still perform CAS fan-out / front-channel RP
+// notification when the OP session has already expired or been revoked. Those
+// checks belong to authenticated API requests, not to terminal-session cleanup.
+// Unknown credentials and legacy UUID cookies return an empty ID; dependency
+// failures must be surfaced so callers do not report a completed logout (BE-06).
+func (s *Service) ResolveSessionIDByCredential(ctx context.Context, credential string) (string, error) {
+	credential = strings.TrimSpace(credential)
+	if credential == "" {
+		return "", nil
+	}
+	tokenHash := HashSessionCredential(credential)
+	if tokenHash == "" {
+		return "", nil
+	}
+
+	var sessionID string
+	systemCtx := tenantctx.System(ctx)
+	err := s.UOW.WithinTransaction(systemCtx, func(txCtx context.Context, tx domainuow.UnitOfWork) error {
+		session, err := getSessionByTokenHash(txCtx, tx.Sessions(), tokenHash)
+		if err != nil {
+			// Unknown/expired row is the normal repeat-logout case. A legacy
+			// UUID cookie has no session_credentials row and is also rejected.
+			if code := apperrors.FromError(err).Code; code == apperrors.CodeNotFound || code == apperrors.CodeUnauthorized {
+				return nil
+			}
+			return err
+		}
+		if session != nil {
+			sessionID = session.ID
+		}
+		return nil
+	})
+	if err != nil {
+		return "", wrapTransactionError(err, "resolve terminal session credential")
+	}
+	return sessionID, nil
+}
+
+func (s *Service) resolveSessionContext(ctx context.Context, credential, clientIP, clientUserAgent string) (*SessionIdentity, error) {
+	credential = strings.TrimSpace(credential)
+	if credential == "" {
+		return nil, apperrors.NewUnauthorized("session credential is required")
+	}
+	tokenHash := HashSessionCredential(credential)
+	if tokenHash == "" {
+		return nil, apperrors.NewUnauthorized("session credential is required")
 	}
 
 	now := s.Clock.Now().UTC()
 
-	// 快路径：会话来自进程级缓存 → 不需要事务，也不需要读 sessions 表。
-	// CachedSession 只在条目未过期、未撤销时返回 true，与 CachedRepository
-	// 的判定完全一致；任何偏差都会回落到下面的事务路径。
-	if cached, ok := s.cachedSession(ctx, sessionID); ok {
+	// Fast path: the cache resolves tokenHash → internal ID → session. The
+	// returned session.ID is then used for touch/audit and revocation.
+	if cached, ok := s.cachedSession(ctx, tokenHash); ok {
 		return s.resolveCachedSession(ctx, cached, now, clientIP, clientUserAgent)
 	}
 
-	return s.resolveSessionFromStore(ctx, sessionID, now, clientIP, clientUserAgent)
+	return s.resolveSessionFromStore(ctx, tokenHash, now, clientIP, clientUserAgent)
 }
 
 // cachedSession reads the optional session-cache capability without touching
@@ -118,11 +163,22 @@ func (s *Service) resolveCachedSession(ctx context.Context, session *sessiondoma
 	return identity, nil
 }
 
+// getSessionByTokenHash uses the optional credential capability. Repositories
+// without it (notably MySQL until implemented) fail closed: treating the hash
+// as an internal UUID would either error or, worse, reopen the old bearer path.
+func getSessionByTokenHash(ctx context.Context, repo sessiondomain.Repository, tokenHash string) (*sessiondomain.Session, error) {
+	credentialRepo, ok := repo.(sessiondomain.CredentialRepository)
+	if !ok {
+		return nil, apperrors.NewUnavailable("session credential lookup is not supported by this repository")
+	}
+	return credentialRepo.GetByTokenHash(ctx, tokenHash)
+}
+
 // resolveSessionFromStore is the authoritative cache-miss path. It keeps the
 // existing transactional read (RLS needs the system role) but performs no
 // writes inside that transaction: the activity touch runs afterwards in its
 // own short transaction.
-func (s *Service) resolveSessionFromStore(ctx context.Context, sessionID string, now time.Time, clientIP, clientUserAgent string) (*SessionIdentity, error) {
+func (s *Service) resolveSessionFromStore(ctx context.Context, tokenHash string, now time.Time, clientIP, clientUserAgent string) (*SessionIdentity, error) {
 	// 用 TenantFilterSystem ctx 包事务：WithinTransaction 内部 setTenantContext
 	// 会把 system mode 映射到 super_admin role → 所有 FORCE RLS 表放行。
 	systemCtx := tenantctx.System(ctx)
@@ -141,7 +197,7 @@ func (s *Service) resolveSessionFromStore(ctx context.Context, sessionID string,
 		// tx 是 WithinTransaction 里创建的事务内 UOW，用 tx (pgx.Tx) 跑 SQL —
 		// setTenantContext 已经在 tx 上调用了 set_config('app.current_role','super_admin',true)
 		// （第三个参数 true = LOCAL，事务内有效），所以 tx 里所有查询 RLS 放行。
-		session, err := tx.Sessions().GetByID(txCtx, sessionID)
+		session, err := getSessionByTokenHash(txCtx, tx.Sessions(), tokenHash)
 		if err != nil {
 			// 未知 session_id 是认证失败而非资源缺失：历史签名 Cookie 等
 			// 不落库的来源必须得到 401（并触发重新登录），而不是 404。
@@ -168,7 +224,7 @@ func (s *Service) resolveSessionFromStore(ctx context.Context, sessionID string,
 	}
 
 	if touch {
-		if err := s.touchSessionActivity(ctx, sessionID, now); err != nil {
+		if err := s.touchSessionActivity(ctx, result.ID, now); err != nil {
 			return nil, wrapTransactionError(err, "touch session activity")
 		}
 	}

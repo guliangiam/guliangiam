@@ -34,6 +34,7 @@ func bindingSession() *sessiondomain.Session {
 	now := time.Now().UTC()
 	return &sessiondomain.Session{
 		ID:             "sess-bind-1",
+		TokenHash:      HashSessionCredential("cred-bind-1"),
 		UserID:         "user-1",
 		OrganizationID: "org-1",
 		SessionState:   sessiondomain.StateActive,
@@ -61,7 +62,7 @@ func TestResolveSessionContextForClient_BindingEnabledRejectsChangedIP(t *testin
 		Security: orgdomain.OrganizationSecurityPolicy{SessionPolicy: map[string]any{"bindIp": true}},
 	}, nil)
 
-	_, err := bindingService(t, orgs).ResolveSessionContextForClient(context.Background(), "sess-bind-1", "10.0.0.2", "Mozilla/5.0")
+	_, err := bindingService(t, orgs).ResolveSessionContextForClient(context.Background(), "cred-bind-1", "10.0.0.2", "Mozilla/5.0")
 	require.Error(t, err)
 }
 
@@ -73,7 +74,7 @@ func TestResolveSessionContextForClient_BindingEnabledRejectsChangedUserAgent(t 
 		Security: orgdomain.OrganizationSecurityPolicy{SessionPolicy: map[string]any{"bindUserAgent": true}},
 	}, nil)
 
-	_, err := bindingService(t, orgs).ResolveSessionContextForClient(context.Background(), "sess-bind-1", "10.0.0.1", "curl/8")
+	_, err := bindingService(t, orgs).ResolveSessionContextForClient(context.Background(), "cred-bind-1", "10.0.0.1", "curl/8")
 	require.Error(t, err)
 }
 
@@ -85,7 +86,7 @@ func TestResolveSessionContextForClient_BindingDisabledAllowsChangedClient(t *te
 		Security: orgdomain.OrganizationSecurityPolicy{SessionPolicy: map[string]any{}},
 	}, nil)
 
-	identity, err := bindingService(t, orgs).ResolveSessionContextForClient(context.Background(), "sess-bind-1", "10.0.0.2", "curl/8")
+	identity, err := bindingService(t, orgs).ResolveSessionContextForClient(context.Background(), "cred-bind-1", "10.0.0.2", "curl/8")
 	require.NoError(t, err)
 	assert.Equal(t, "sess-bind-1", identity.ID)
 	assert.Equal(t, "user-1", identity.UserID)
@@ -123,6 +124,6 @@ func TestResolveSessionContextForClient_WritesMismatchAudit(t *testing.T) {
 		UOW:   &recordsBindingUOW{bindingTestUOW: base, records: recordRepo},
 		Clock: fakeClock{fixedTime: time.Now().UTC()},
 	}
-	_, err := svc.ResolveSessionContextForClient(context.Background(), "sess-bind-1", "10.0.0.2", "Mozilla/5.0")
+	_, err := svc.ResolveSessionContextForClient(context.Background(), "cred-bind-1", "10.0.0.2", "Mozilla/5.0")
 	require.Error(t, err)
 }

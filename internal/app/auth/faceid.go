@@ -568,9 +568,13 @@ func (s *Service) CompleteFaceIDLogin(ctx context.Context, command CompleteFaceI
 			sess.ApplicationID = application.ID
 			sess.ApplicationSlug = application.Slug
 		}
+		if _, err := sessiondomain.IssueCredential(sess); err != nil {
+			return err
+		}
 		if err := tx.Sessions().Create(ctx, sess); err != nil {
 			return err
 		}
+		sessionCredential := sess.CredentialPlaintext
 
 		if err := s.embedAuditOutboxPlain(
 			tx,
@@ -647,7 +651,7 @@ func (s *Service) CompleteFaceIDLogin(ctx context.Context, command CompleteFaceI
 			return err
 		}
 
-		result = &LoginResult{SessionID: sessionID, Response: *loginResponse}
+		result = &LoginResult{SessionID: sessionID, SessionCredential: sessionCredential, Response: *loginResponse}
 		return nil
 	})
 	if err != nil {

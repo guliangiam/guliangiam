@@ -135,6 +135,10 @@ func (c *countingSessionCache) Get(ctx context.Context, id string) (*domainsessi
 	return s, ok
 }
 
+func (c *countingSessionCache) GetByTokenHash(ctx context.Context, tokenHash string) (*domainsessions.Session, bool) {
+	return c.inner.GetByTokenHash(ctx, tokenHash)
+}
+
 func (c *countingSessionCache) Set(ctx context.Context, s *domainsessions.Session) {
 	c.inner.Set(ctx, s)
 }

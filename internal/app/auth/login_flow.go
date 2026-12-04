@@ -525,9 +525,13 @@ func (s *Service) Login(ctx context.Context, command LoginCommand) (*LoginResult
 				Revision:            1,
 				AuthenticationLevel: authLevel,
 			}
+			if _, err := sessiondomain.IssueCredential(session); err != nil {
+				return err
+			}
 			if err := tx.Sessions().Create(ctx, session); err != nil {
 				return err
 			}
+			sessionCredential := session.CredentialPlaintext
 
 			if err := s.embedAuditOutboxPlain(
 				tx,
@@ -591,6 +595,7 @@ func (s *Service) Login(ctx context.Context, command LoginCommand) (*LoginResult
 
 			result = &LoginResult{
 				SessionID:           sessionID,
+				SessionCredential:   sessionCredential,
 				Response:            *loginResponse,
 				RememberMeToken:     loginRememberMeToken,
 				RememberMeExpiresAt: loginRememberMeExpiresAt,

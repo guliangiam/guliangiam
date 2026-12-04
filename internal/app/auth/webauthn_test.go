@@ -165,10 +165,11 @@ func TestWebAuthnAuthenticationFinish_IssuesSessionAndConsumesChallenge(t *testi
 	require.NoError(t, err)
 	require.NotNil(t, result)
 	require.NotEmpty(t, sessionID, "登录态必须在 finish 签发")
-	assert.Equal(t, sessionID, result.SessionID)
+	assert.Equal(t, sessionID, result.SessionCredential)
+	assert.NotEqual(t, result.SessionID, sessionID)
 	assert.Equal(t, "success", result.Response.Status)
 
-	issued := sessionRepo.sessions[sessionID]
+	issued := sessionRepo.sessions[result.SessionID]
 	require.NotNil(t, issued)
 	assert.Equal(t, user.ID, issued.UserID)
 	assert.Equal(t, org.ID, issued.OrganizationID)

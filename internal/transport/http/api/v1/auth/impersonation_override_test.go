@@ -109,12 +109,14 @@ func cookieSessionService(t *testing.T, ctrl *gomock.Controller) *appauth.Servic
 		func(ctx context.Context, fn func(context.Context, appuow.UnitOfWork) error) error {
 			return fn(ctx, tx)
 		}).AnyTimes()
-	tx.EXPECT().Sessions().Return(sessionRepo).AnyTimes()
-	sessionRepo.EXPECT().GetByID(gomock.Any(), "sess-admin").Return(&sessiondomain.Session{
-		ID: "sess-admin", UserID: "admin-1", Username: "admin",
+	adminSession := &sessiondomain.Session{
+		ID: "sess-admin", TokenHash: appauth.HashSessionCredential("sess-admin"),
+		UserID: "admin-1", Username: "admin",
 		OrganizationID: "org-1", OrganizationSlug: "acme",
 		ExpiresAt: now.Add(time.Hour), LastSeenAt: now,
-	}, nil).AnyTimes()
+	}
+	sessionRepo.EXPECT().GetByID(gomock.Any(), "sess-admin").Return(adminSession, nil).AnyTimes()
+	tx.EXPECT().Sessions().Return(&credentialAwareSessionRepo{Repository: sessionRepo, byHash: adminSession}).AnyTimes()
 	tx.EXPECT().Organizations().Return(orgRepo).AnyTimes()
 	orgRepo.EXPECT().GetByID(gomock.Any(), "org-1").Return(&orgdomain.Organization{ID: "org-1", Slug: "acme"}, nil).AnyTimes()
 

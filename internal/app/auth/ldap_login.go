@@ -237,9 +237,13 @@ func (s *Service) LoginWithLDAP(ctx context.Context, command LdapLoginCommand) (
 			UpdatedAt:        now,
 			Revision:         1,
 		}
+		if _, err := sessiondomain.IssueCredential(session); err != nil {
+			return err
+		}
 		if err := tx.Sessions().Create(ctx, session); err != nil {
 			return err
 		}
+		sessionCredential := session.CredentialPlaintext
 
 		if err := s.embedAuditOutboxPlain(
 			tx,
@@ -306,7 +310,7 @@ func (s *Service) LoginWithLDAP(ctx context.Context, command LdapLoginCommand) (
 		}
 
 		result = &LdapLoginResult{
-			LoginResult: LoginResult{SessionID: sessionID, Response: *loginResponse},
+			LoginResult: LoginResult{SessionID: sessionID, SessionCredential: sessionCredential, Response: *loginResponse},
 		}
 		return nil
 	})

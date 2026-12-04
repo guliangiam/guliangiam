@@ -92,6 +92,13 @@ func (r *mockSessionRepoForLogout) GetByID(ctx context.Context, id string) (*ses
 	return nil, apperrors.NewNotFound("session not found")
 }
 
+func (r *mockSessionRepoForLogout) GetByTokenHash(ctx context.Context, tokenHash string) (*sessiondomain.Session, error) {
+	if r.session != nil && r.session.TokenHash == tokenHash {
+		return r.session, nil
+	}
+	return r.GetByID(ctx, tokenHash)
+}
+
 func (r *mockSessionRepoForLogout) GetByIDForOrganization(ctx context.Context, id, organizationID string) (*sessiondomain.Session, error) {
 	session, err := r.GetByID(ctx, id)
 	if err != nil {
