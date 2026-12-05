@@ -1,6 +1,6 @@
 # ADR-040: 会话 Cookie 凭据与内部会话主键分离（令牌哈希存储）
 
-- 状态：[Current]（PostgreSQL 与 MySQL 会话凭据读写均已落地；剩余浏览器 E2E、真实 Redis 多进程与 PG 回滚演练登记 `OPEN-API-102`）
+- 状态：[Current]（PostgreSQL 与 MySQL 会话凭据读写、真实 Redis 多进程撤销、PG 回滚、password/LDAP/MySQL 完整服务链路均已取证；其余特殊登录入口 E2E 登记 `OPEN-API-102`）
 - 日期：2026-12-04
 - 关联：修订 [ADR-013](ADR-013-session-state-machine.md) 的会话标识语义；落实 [security-model.md](../architecture/security-model.md) S-04 与 [AC-SESSION-002](../acceptance-criteria.md)
 
@@ -137,7 +137,7 @@
 
 ## 验证证据
 
-当前 PostgreSQL 与 MySQL 凭据读写均已落地（2026-12-05），证据如下；真实浏览器全入口 E2E、真实 Redis 多进程撤销与 PG 安全回滚演练仍未完成，保留在 `OPEN-API-102`。
+当前 PostgreSQL 与 MySQL 凭据读写均已落地（2026-12-05），证据如下；真实 Redis 多进程撤销、PG 安全回滚、LDAP 与 MySQL 完整服务组合均已完成，剩余特殊登录入口 E2E 保留在 `OPEN-API-102`。
 
 1. **结构（已取证）**：`contracts/schema/40_session.yaml` 新增 `session_credentials`（`session_id` 主键/级联外键、`token_hash` 唯一、`hash_version`）；V27 正/回滚与四方言产物由生成器产出，`check-migrations.sh` PASS、`check-schema-parity.py` PASS（165 表）、`gen_schema.py --check` 零差异。隔离 PG 库从 V1 连续迁移至 V27 成功；全新库 `guliangiam_f2_grant_verify` 迁移后以 `has_table_privilege` 实测 `guliangiam_app` 对 `session_credentials` 的 SELECT/INSERT/UPDATE/DELETE 均为 true，`SET ROLE guliangiam_app` 查询该表受 FORCE RLS 约束（无租户上下文时仅见 0 行）；另以非属主 `guliangiam_app` + `app.current_role=member` 实测同租户 SELECT/INSERT 成功、切换到他租户 UUID 后 SELECT 为 0 行。生成器自 V27 起在全部 DDL 之后重放应用角色授权——授权若置于 `CREATE TABLE` 之前会漏掉新表（真实 PG 复验发现并修正）。
 2. **签发（单元/路由回归）**：`domain/sessions/credential.go` 使用 256 bit CSPRNG + `gl_sess_` 前缀，`CredentialPlaintext` 标记 `json:"-"`；password/LDAP/social/Kerberos/Face ID/QR（含匿名扫码）/WebAuthn/SAML/MFA/改密与重置轮换均已接入。Kerberos login/negotiate 有回归用例断言明文凭据只出现在 Set-Cookie、不出现在 JSON；SAML ACS 有回归用例断言 public 路由从 Cookie 解析内部 `PreviousSessionID`，且非 401 解析失败中止 ACS。`go test ./...` 全绿。
@@ -150,7 +150,10 @@
 8. **安全回滚（2026-12-05 真实 PG 演练）**：全新隔离库 V1→V27，插入会话与凭据；撤销全部会话、删除独立测试 Redis 中的 `session:` 键后，执行 `migrate rollback -version 27 -yes`。实测 `session_credentials` 消失、结构账本最大值回到 26、`structure/27` 账本行删除、旧 UUID 活跃会话数为 0；再次 `migrate up` 恢复 V27 成功。回滚命令在同一事务执行生成的 down 与账本删除，仅允许最新结构版本，V1 禁止，生产需额外显式开关。
 9. **真实 HTTP/浏览器与双实例（2026-12-05）**：隔离 PG + 非 superuser 应用角色 + 独立 Redis，管理员 password 登录返回 `gl_sess_` HttpOnly Cookie，响应体不含明文凭据；DB 中 `token_hash` 均为 64 位 SHA-256，无 `gl_sess_` 明文。当前 Cookie 访问 `/auth/account` 200，内部 UUID 与随机凭据均 401；直接 DB 撤销后 Redis 旧键仍存在，但请求立即 401。两个真实后端进程共享 PG/Redis：A 登录、B 访问 200，DB 撤销后 B 立即 401。`PLAYWRIGHT_CHANNEL=chrome` 的浏览器 setup 登录通过。特殊协议入口未在本轮外部依赖环境逐一重放，不宣称“全入口 E2E 完成”。
 
-剩余出口（关闭 OPEN-API-102 前）：特殊登录入口（LDAP/social/Kerberos/Face ID/QR/WebAuthn/SAML/MFA/改密）在真实外部依赖或完整夹具下的专项 Cookie E2E，以及 MySQL 完整服务启动/登录组合。真实浏览器 password 主链路、旧 UUID/随机值拒绝、双实例 Redis/DB 撤销与 PG 安全回滚均已取证。
+10. **MySQL 完整服务链路（2026-12-05 真实 HTTP）**：隔离 MySQL 8.4.13 + 生成 DDL + 真实后端 `DB_DRIVER=mysql` 启动，password 登录 200 并下发 `gl_sess_` HttpOnly Cookie，响应体无凭据；`session_credentials.token_hash` 为 64 位 hex 且无 `gl_sess_` 明文，当前 Cookie `/auth/account` 200，内部 UUID、随机凭据与 DB 撤销后均 401；再次登录后 logout 清除 Cookie、会话置 `revoked`、`/auth/account` 401。链路中修复三个真实阻断：`GetByLoginIdentifier` 重复 JOIN `user_profiles p`（Error 1066）；`records.Create` 对所有未入链记录写 `chain_id=''`/`chain_seq=0` 导致同组织第二条记录唯一键 1062，以及空 `actor_id=''` 违反可空 FK 导致匿名审计 1452；用户聚合把 `created_ip`/`register_type`/`mfa_radius_*` 等 NOT NULL 列误绑 NULL（1048）。按 ADR-031，MySQL 审计行不计算链哈希，改用逐记录唯一的 `pending:<recordID>` 占位 `chain_id`，保持 `chain_status=pending`、`entry_hash=NULL`，不伪造可校验链。另跳过 MySQL 下仅 PG 仓储的 payments query/reconcile 与 provider consistency 后台 worker，消除 nil `pgxpool` 首轮 panic。
+11. **LDAP 真实目录链路（2026-12-05 真实 HTTP）**：隔离 PG + 独立 Redis，连接真实公网 OpenLDAP 测试目录（Forumsys 公共测试服务，仅使用其公开测试账号），`POST /api/v1/auth/login/ldap` 首次登录自动注册成功并显式写入 `user_identities`，再次登录按 provider identity 命中且不重复建用户；两次均返回 `gl_sess_` HttpOnly Cookie，响应体无凭据，DB 为 64 位 SHA-256 且无明文；当前 Cookie `/auth/account` 200，内部 UUID 401，logout 清 Cookie、会话 `revoked`、后续 `/auth/account` 401。修复 LDAP/social 自动注册漏填 `Profile.UserID` 导致 PG `user_profiles.user_id` UUID 参数 22P02（PG/MySQL 用户聚合 Create 统一以 `User.ID` 回填），以及 LDAP 身份只存在内存、未在同一事务调用 `CreateIdentity` 的缺口。本地私网 LDAP 按 [LDAP 出站安全契约](../design/protocol/ldap.md) 默认拒绝，未以环境变量绕过；内网 allowlist 需独立安全审批，不属于本次凭据链路验证的例外。
+
+剩余出口（关闭 OPEN-API-102 前）：其余特殊登录入口（social/Kerberos/Face ID/QR/WebAuthn/SAML/MFA/改密）在真实外部依赖或完整夹具下的专项 Cookie E2E。LDAP、MySQL 完整服务组合、真实浏览器 password 主链路、旧 UUID/随机值拒绝、双实例 Redis/DB 撤销与 PG 安全回滚均已取证。
 
 ## 复审条件
 

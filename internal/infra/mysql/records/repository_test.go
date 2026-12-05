@@ -74,7 +74,7 @@ func TestRepository_Create(t *testing.T) {
 			sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(),
 			sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(),
 			sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(),
-			"", int64(0), nil, nil, // chain fields
+			"pending:"+testRecID, int64(0), nil, nil, // chain fields: unique placeholder, no hashes
 		).
 		WillReturnResult(sqlmock.NewResult(1, 1))
 
@@ -96,6 +96,28 @@ func TestRepository_Create(t *testing.T) {
 	}
 	err := r.Create(context.Background(), rec)
 	assert.NoError(t, err)
+	assert.NoError(t, mock.ExpectationsWereMet())
+}
+
+func TestRepository_Create_AnonymousActorIsNull(t *testing.T) {
+	db, mock := newMockDB(t)
+	defer db.Close()
+
+	mock.ExpectExec(regexp.QuoteMeta(queryCreateRecord)).
+		WithArgs(
+			testRecID, testOrgID, nil, testAction, testResType, testResID,
+			"", "", "authentication", "", "", []byte(`{}`), fixedNow,
+			"pending:"+testRecID, int64(0), nil, nil,
+		).
+		WillReturnResult(sqlmock.NewResult(1, 1))
+
+	r := NewRepository(db)
+	rec := &domain.Record{
+		ID: testRecID, OrganizationID: testOrgID,
+		Action: testAction, ResourceType: testResType, ResourceID: testResID,
+		Surface: "authentication", Metadata: map[string]any{}, CreatedAt: fixedNow,
+	}
+	assert.NoError(t, r.Create(context.Background(), rec))
 	assert.NoError(t, mock.ExpectationsWereMet())
 }
 

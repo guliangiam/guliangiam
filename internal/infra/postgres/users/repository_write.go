@@ -10,6 +10,13 @@ import (
 )
 
 func (r Repository) Create(ctx context.Context, user *domain.User) error {
+	// 聚合持久化键以 User.ID 为准。LDAP/social 等自动注册路径构造 User 时
+	// 可能只填 Profile 的业务字段而漏掉 UserID；空字符串写入 user_profiles.user_id
+	// （UUID NOT NULL）会报 22P02 并回滚整个登录事务。
+	if user.Profile.UserID == "" {
+		user.Profile.UserID = user.ID
+	}
+
 	// User + profile + credentials must be created atomically to ensure aggregate consistency.
 	return r.withinTransaction(ctx, func(ctx context.Context, tx shared.DBTX) error {
 		recoveryCodeHashes := user.RecoveryCodeHashes

@@ -10,6 +10,12 @@ import (
 )
 
 func (r Repository) Create(ctx context.Context, user *domain.User) error {
+	// 与 PG 仓储一致：聚合持久化键以 User.ID 为准，避免 LDAP/social 自动注册
+	// 漏填 Profile.UserID 时把空字符串写入 user_profiles.user_id。
+	if user.Profile.UserID == "" {
+		user.Profile.UserID = user.ID
+	}
+
 	return r.withinTransaction(ctx, func(ctx context.Context, tx mysqlshared.DBTX) error {
 		recoveryCodes, err := mysqlshared.MarshalJSON(user.RecoveryCodeHashes)
 		if err != nil {
@@ -47,8 +53,8 @@ func (r Repository) Create(ctx context.Context, user *domain.User) error {
 		if _, err := tx.ExecContext(ctx, queryInsertUserCore,
 			user.ID, user.OrganizationID, user.Username, nullableString(user.ExternalID),
 			user.UserType, user.Status, user.IsAdmin, user.IsForbidden, user.IsVerified, user.IsOnline,
-			nullableString(user.CreatedIp), nullableString(user.SignupApplicationID),
-			nullableString(user.RegisterType), nullableString(user.RegisterSource),
+			user.CreatedIp, nullableString(user.SignupApplicationID),
+			user.RegisterType, nullableString(user.RegisterSource),
 			user.Tag, user.Score,
 			user.IsDeleted, user.IpWhitelist,
 			user.CreatedAt, user.UpdatedAt, nullTimeArg(user.DeletedAt), user.Revision,
@@ -178,8 +184,10 @@ func userUpdateCoreArgs(user *domain.User) []any {
 	return []any{
 		nullableString(user.ExternalID),
 		user.UserType, user.Status, user.IsAdmin, user.IsForbidden, user.IsVerified, user.IsOnline,
-		nullableString(user.CreatedIp), nullableString(user.SignupApplicationID),
-		nullableString(user.RegisterType), nullableString(user.RegisterSource),
+		// created_ip / register_type 在生成 DDL 中是 NOT NULL DEFAULT ''；
+		// 绑定 nil 会让每次登录后的用户聚合更新报 Error 1048。
+		user.CreatedIp, nullableString(user.SignupApplicationID),
+		user.RegisterType, nullableString(user.RegisterSource),
 		user.Tag, user.Score,
 		user.IsDeleted, user.IpWhitelist,
 		user.UpdatedAt, nullTimeArg(user.DeletedAt),
@@ -202,7 +210,8 @@ func (r Repository) upsertUserSubtables(ctx context.Context, tx mysqlshared.DBTX
 	}
 	if _, err := tx.ExecContext(ctx, queryUpsertUserMfaConfig,
 		user.ID, nullableString(user.PreferredMfaType), recoveryCodes, nullableString(totpSecret),
-		nullableString(user.MfaRadiusUsername), nullableString(user.MfaRadiusProvider),
+		// mfa_radius_username/provider 同为 NOT NULL DEFAULT ''。
+		user.MfaRadiusUsername, user.MfaRadiusProvider,
 		user.MfaPushReceiver, user.MfaPushProvider, user.MfaPushEnabled,
 		nullTimeArg(user.MfaRememberDeadline)); err != nil {
 		return err

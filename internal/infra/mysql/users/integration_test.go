@@ -120,6 +120,15 @@ func TestIntegration_UsersAggregateRoundTrip(t *testing.T) {
 	repo := NewRepository(db)
 	require.NoError(t, repo.Create(ctx, u))
 
+	// 登录标识查询在真实 MySQL 上执行：曾因重复 JOIN user_profiles p 报
+	// Error 1066，导致所有密码/LDAP 登录在预处理阶段失败。
+	byLogin, err := repo.GetByLoginIdentifier(ctx, orgID, u.Username)
+	require.NoError(t, err)
+	require.Equal(t, userID, byLogin.ID)
+	byEmail, err := repo.GetByLoginIdentifier(ctx, orgID, "it@example.com")
+	require.NoError(t, err)
+	require.Equal(t, userID, byEmail.ID)
+
 	got, err := repo.GetByID(ctx, userID)
 	require.NoError(t, err)
 	require.Equal(t, userID, got.ID)

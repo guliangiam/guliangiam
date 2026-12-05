@@ -467,6 +467,8 @@
 
 ## [Unreleased] — 2026-11-03
 
+- 2026-12-05 **fix(auth)：LDAP 与 MySQL 完整登录链路取证及阻断修复（OPEN-API-102）**：真实 MySQL 8.4 服务启动 + password 登录验证 `gl_sess_` HttpOnly Cookie、DB 仅 SHA-256、旧 UUID/随机值/撤销/登出拒绝；修复 MySQL 登录标识重复 JOIN `user_profiles`（1066）、审计 `chain_id=''` 唯一键冲突（1062）与匿名 actor 空串外键（1452）、用户 NOT NULL 列误绑 NULL（1048），并跳过 MySQL 下仅 PG 的 commerce 后台 worker。真实公网 OpenLDAP 首次/再次登录验证同一 Cookie/哈希/登出链路；修复自动注册 `Profile.UserID` 漏填（PG 22P02）与 LDAP identity 未持久化。回归覆盖 sqlmock、真实 MySQL 集成与 LDAP 自动注册；`go test ./...` 全绿。OPEN-API-102 剩余仅为其他特殊登录入口专项 E2E；LDAP 私网目标仍按设计默认拒绝，内网 allowlist 须独立安全审批。
+
 - 2026-12-05 **test(auth)：F2 真实 HTTP/浏览器与双实例取证（OPEN-API-102）**：隔离 PG + 非 superuser 应用角色 + 独立 Redis 下，password 登录下发 `gl_sess_` HttpOnly Cookie、响应不回传凭据、DB 仅 64 位 SHA-256；当前 Cookie `/auth/account` 200，内部 UUID 与随机值均 401；DB 撤销后旧 Redis 键仍在但请求 401。两个真实后端共享 PG/Redis 时，A 登录、B 访问 200，撤销后 B 立即 401；系统 Chrome 的 Playwright setup 登录通过。特殊协议入口与 MySQL 完整服务组合仍保留在 OPEN-API-102，不宣称全入口 E2E 完成。
 
 - 2026-12-05 **feat(migrate)：受控结构回滚与 ADR-040 安全回滚演练（OPEN-API-102）**：新增 `migrate rollback -version N -yes`，仅允许回滚当前最新结构版本、校验正向 checksum、在同一事务执行嵌入 down 与删除账本行，V1 禁止；生产需 `ALLOW_PRODUCTION_ROLLBACK=1`。V27 down 纳入显式 embed 与一致性门禁，生成器仅同步已登记的回滚副本。全新 PG 隔离库实测：撤销全部会话并清空独立测试 Redis 后回滚，`session_credentials` 消失、账本回 V26、旧 UUID 活跃会话为 0，再次 `up` 恢复 V27。runbook/ADR-022 同步账本处理与安全顺序。

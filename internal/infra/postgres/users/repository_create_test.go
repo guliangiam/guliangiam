@@ -59,6 +59,25 @@ func TestRepository_Create_NilRecoveryCodeHashesStoredAsEmptyArray(t *testing.T)
 
 // 空白邮箱必须写成 NULL：uq_user_profiles_email_active 只排除 NULL，
 // 若写入空字符串，第二个未填邮箱的用户会命中唯一索引，创建返回 500。
+func TestRepository_Create_BackfillsProfileUserID(t *testing.T) {
+	var profileArgs []any
+	mockDB := &shared.MockDBTX{
+		ExecFn: func(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error) {
+			if strings.Contains(sql, "user_profiles") {
+				profileArgs = append([]any(nil), args...)
+			}
+			return pgconn.NewCommandTag("INSERT 1"), nil
+		},
+	}
+	repo := NewRepository(mockDB)
+	const userID = "00000000-0000-0000-0000-000000000042"
+	entity := &domain.User{ID: userID, Profile: domain.UserProfile{DisplayName: "LDAP User"}}
+	require.NoError(t, repo.Create(context.Background(), entity))
+	require.NotEmpty(t, profileArgs)
+	require.Equal(t, userID, profileArgs[0])
+	require.Equal(t, userID, entity.Profile.UserID)
+}
+
 func TestRepository_Create_BlankProfileEmailStoredAsNull(t *testing.T) {
 	var profileArgs []any
 	mockDB := &shared.MockDBTX{

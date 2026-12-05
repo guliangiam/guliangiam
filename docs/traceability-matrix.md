@@ -597,7 +597,7 @@
 | `028` | `docs/adr/ADR-028-multi-level-org-domain-federation.md`, `docs/adr/README.md`, `docs/architecture/system-overview.md`, `docs/design/b2b/README.md`, `docs/requirements/functional.md` |
 | `029` | `docs/GuliangIAM-开发规范.md`, `docs/adr/ADR-029-identity-actions-sandbox.md`, `docs/adr/README.md`, `docs/architecture/system-overview.md`, `docs/architecture/technology-selection.md` ... (+3) |
 | `030` | `docs/adr/ADR-025-iga-jit-access-lifecycle.md`, `docs/adr/ADR-030-scim-outbound-jml-provisioning.md`, `docs/adr/README.md`, `docs/architecture/README.md`, `docs/architecture/system-overview.md` ... (+1) |
-| `031` | `docs/GuliangIAM-开发规范.md`, `docs/acceptance-criteria.md`, `docs/adr/ADR-022-declarative-schema-versioned-migration.md`, `docs/adr/ADR-023-multi-dialect-abstraction.md`, `docs/adr/ADR-025-iga-jit-access-lifecycle.md` ... (+17) |
+| `031` | `docs/GuliangIAM-开发规范.md`, `docs/acceptance-criteria.md`, `docs/adr/ADR-022-declarative-schema-versioned-migration.md`, `docs/adr/ADR-023-multi-dialect-abstraction.md`, `docs/adr/ADR-025-iga-jit-access-lifecycle.md` ... (+18) |
 | `032` | `docs/adr/ADR-032-frontend-controller-view-separation.md`, `docs/adr/README.md` |
 | `033` | `docs/adr/ADR-033-face-id-provider-spi.md`, `docs/adr/ADR-037-provider-registry-boundary.md`, `docs/adr/README.md` |
 | `034` | `docs/adr/ADR-034-aigateway-deployment-topology.md`, `docs/adr/README.md`, `docs/design/ai-gateway/README.md` |

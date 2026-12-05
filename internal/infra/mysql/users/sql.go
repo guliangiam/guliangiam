@@ -63,8 +63,10 @@ WHERE (? = '' OR u.organization_id = ?) AND u.username = ? AND u.deleted_at IS N
 
 	// queryGetUserByLoginIdentifier 与 PG 同构：用户名精确 > 邮箱忽略大小写 > 手机号精确。
 	// MySQL 没有 schema 前缀与 resolve_org_id 函数，租户谓词直接用两个 ?。
+	// userAggregateFrom 已 LEFT JOIN user_profiles p；此处不能再次 JOIN 同一
+	// 别名，否则 MySQL 在 preparing 阶段直接报 Error 1066 (Not unique table/alias)，
+	// 登录会被误判为凭据失败。
 	queryGetUserByLoginIdentifier = `SELECT ` + userAggregateColumns + userAggregateFrom + `
-LEFT JOIN ` + "`user_profiles`" + ` p ON p.user_id = u.id AND p.deleted_at IS NULL
 WHERE (? = '' OR u.organization_id = ?) AND u.deleted_at IS NULL
   AND (u.username = ? OR LOWER(p.email) = LOWER(?) OR p.phone = ?)
 LIMIT 5`

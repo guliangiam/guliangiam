@@ -14,6 +14,7 @@ import (
 	qrcodedomain "github.com/guliangiam/guliangiam/internal/domain/qrcodesessions"
 	qrmock "github.com/guliangiam/guliangiam/internal/domain/qrcodesessions/mock"
 	sessiondomain "github.com/guliangiam/guliangiam/internal/domain/sessions"
+	userdomain "github.com/guliangiam/guliangiam/internal/domain/users"
 	apperrors "github.com/guliangiam/guliangiam/internal/platform/errors"
 	"go.uber.org/mock/gomock"
 )
@@ -214,6 +215,52 @@ func TestLogin_RevokePreviousSessionFails_RollsBackRotation(t *testing.T) {
 	}
 	if len(repo.sessions) != 0 {
 		t.Fatalf("sessions = %d, want 0 after rollback", len(repo.sessions))
+	}
+}
+
+// TestLoginWithLDAP_AutoRegisterPersistsIdentity 钉住首次 LDAP 登录：
+// Users().Create 不写 user_identities，身份链接必须在同一事务内显式创建。
+func TestLoginWithLDAP_AutoRegisterPersistsIdentity(t *testing.T) {
+	originalBind := ldapBindAndSearchFunc
+	ldapBindAndSearchFunc = func(ctx context.Context, host string, port int, bindDN, bindPassword, baseDN string, useTLS bool, username, password, filter, attributeName string) (*LdapUserInfo, error) {
+		return &LdapUserInfo{UID: "new-ldap-user", CommonName: "New LDAP User", Email: "new@example.com", DN: "uid=new-ldap-user,dc=example,dc=com"}, nil
+	}
+	t.Cleanup(func() { ldapBindAndSearchFunc = originalBind })
+
+	org := newTestOrg()
+	existing := newTestUser()
+	app := newTestApp()
+	base := newTestUow(org, existing, app)
+	// 自动注册路径按 provider identity / username 查找，两者都必须未命中。
+	base.userRepo.usersByOrg[org.ID] = map[string]*userdomain.User{}
+	sess := &recordingSessionRepository{loginTestSessionRepository: base.sessRepo}
+	base.sessRepo = nil
+	uow := rotationTestUnitOfWork{
+		loginTestUnitOfWork: base,
+		sessRepo:            sess,
+		ldapRepo: &staticLdapRepository{ldap: &ldapdomain.Ldap{
+			ID: rotationTestLdapID, OrganizationID: testOrgID, Host: "ldap.example.com",
+			Port: 389, BaseDN: "dc=example,dc=com", IsEnabled: true,
+		}},
+	}
+	svc := newRotationTestService(uow)
+
+	_, err := svc.LoginWithLDAP(context.Background(), LdapLoginCommand{
+		OrganizationSlug: testOrgSlug, Username: "new-ldap-user", Password: "ldap-secret",
+		LdapID: rotationTestLdapID, ApplicationID: testAppID,
+	})
+	if err != nil {
+		t.Fatalf("LoginWithLDAP() error = %v", err)
+	}
+	if len(base.userRepo.created) != 1 {
+		t.Fatalf("created users = %d, want 1", len(base.userRepo.created))
+	}
+	if len(base.userRepo.createdIdentities) != 1 {
+		t.Fatalf("created identities = %d, want 1", len(base.userRepo.createdIdentities))
+	}
+	identity := base.userRepo.createdIdentities[0]
+	if identity.ProviderID != rotationTestLdapID || identity.Subject != "new-ldap-user" || identity.UserID != base.userRepo.created[0].ID {
+		t.Fatalf("unexpected identity: %+v", identity)
 	}
 }
 

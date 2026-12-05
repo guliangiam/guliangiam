@@ -318,6 +318,7 @@ type loginTestUserRepository struct {
 	locked []string
 	// updatedCredentials 记录每次 UpdateCredentials 的入参，供算法升级/改密断言。
 	updatedCredentials []*userdomain.UserCredentials
+	createdIdentities  []*userdomain.UserIdentity
 	callLog            *loginTestCallLog
 	// revisionGuard 打开后，Update 复刻生产仓储的乐观锁约定：入参 revision
 	// 必须等于载入时的 revision+1（SQL 用 Revision-1 作为 WHERE 值）。
@@ -502,6 +503,7 @@ func (r *loginTestUserRepository) ReplaceIdentities(ctx context.Context, userID 
 	return nil
 }
 func (r *loginTestUserRepository) CreateIdentity(ctx context.Context, identity *userdomain.UserIdentity) error {
+	r.createdIdentities = append(r.createdIdentities, identity)
 	return nil
 }
 func (r *loginTestUserRepository) DeleteIdentity(ctx context.Context, userID, identityID string) error {
