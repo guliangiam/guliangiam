@@ -350,6 +350,19 @@ func replayDriftedMigration(ctx context.Context, pool *pgxpool.Pool, m Migration
 	return nil
 }
 
+// ConfirmProductionRollback enforces the extra production approval switch for
+// the explicit rollback CLI. Non-production remains guarded by -yes and the
+// latest-version checks in RollbackMigration.
+func ConfirmProductionRollback(appEnv string) error {
+	if appEnv != "production" {
+		return nil
+	}
+	if os.Getenv("ALLOW_PRODUCTION_ROLLBACK") == "1" {
+		return nil
+	}
+	return apperrors.NewForbidden("production rollback requires ALLOW_PRODUCTION_ROLLBACK=1 and change-specific approval")
+}
+
 // RollbackMigration executes one generated down artifact and removes its
 // ledger row in the same transaction. It is intentionally explicit and single-
 // version: callers must first perform any data-safety steps required by the

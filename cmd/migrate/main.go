@@ -209,8 +209,8 @@ func runRollback(argv []string) int {
 		fmt.Fprintln(os.Stderr, "rollback requires -version N (N >= 2) and -yes; perform change-specific data-safety steps first")
 		return 2
 	}
-	if os.Getenv("APP_ENV") == "production" && os.Getenv("ALLOW_PRODUCTION_ROLLBACK") != "1" {
-		fmt.Fprintln(os.Stderr, "refusing production rollback without ALLOW_PRODUCTION_ROLLBACK=1 and change-specific approval")
+	if err := db.ConfirmProductionRollback(os.Getenv("APP_ENV")); err != nil {
+		fmt.Fprintf(os.Stderr, "migrate rollback: %v\n", err)
 		return 1
 	}
 

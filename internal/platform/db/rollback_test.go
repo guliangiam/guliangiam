@@ -6,6 +6,20 @@ import (
 	"testing"
 )
 
+func TestConfirmProductionRollback(t *testing.T) {
+	t.Setenv("ALLOW_PRODUCTION_ROLLBACK", "")
+	if err := ConfirmProductionRollback("development"); err != nil {
+		t.Fatalf("development rollback should not require production switch: %v", err)
+	}
+	if err := ConfirmProductionRollback("production"); err == nil {
+		t.Fatal("production rollback without explicit approval must fail")
+	}
+	t.Setenv("ALLOW_PRODUCTION_ROLLBACK", "1")
+	if err := ConfirmProductionRollback("production"); err != nil {
+		t.Fatalf("production rollback with approval should pass: %v", err)
+	}
+}
+
 func TestRollbackMigrationValidationDoesNotTouchDatabase(t *testing.T) {
 	migrations := []Migration{
 		structure(1, "baseline", "SELECT 1"),
