@@ -36,15 +36,19 @@ const (
 
 // Migration is one versioned, forward-only migration unit.
 //
-// Forward-only is deliberate: rollback is executed by the deploy pipeline from
-// the generated `db/rollback/*.down.sql` artifacts, never by the running
-// process. A process that can silently reverse a schema change is a production
-// hazard, and the operator path (migration Job) already owns that step.
+// Forward-only is the default: forward migration planning never reverses a
+// change. A reviewed operator path (explicit `migrate rollback`) may execute one
+// embedded DownSQL artifact and its ledger delete atomically; the running
+// server never invokes it.
 type Migration struct {
 	Kind    MigrationKind
 	Version int64
 	Name    string
 	SQL     string
+	// DownSQL is the reviewed, generated rollback artifact. It is optional for
+	// historical entries and only used by the explicit operator rollback command;
+	// forward migration planning never executes it.
+	DownSQL string
 }
 
 // AppliedMigration is one ledger row read back from the database. It is
@@ -343,6 +347,100 @@ func replayDriftedMigration(ctx context.Context, pool *pgxpool.Pool, m Migration
 		return apperrors.WrapInternalf(err, "commit drifted %s migration V%d replay", m.Kind, m.Version)
 	}
 	committed = true
+	return nil
+}
+
+// RollbackMigration executes one generated down artifact and removes its
+// ledger row in the same transaction. It is intentionally explicit and single-
+// version: callers must first perform any data-safety steps required by the
+// change (for ADR-040, revoke all sessions and clear shared caches).
+//
+// The target must be the latest applied structure version. Refusing gaps keeps
+// the contiguous-chain invariant and prevents dropping a dependency still used
+// by a later version.
+func RollbackMigration(ctx context.Context, pool *pgxpool.Pool, migrations []Migration, version int64) error {
+	if version < 2 {
+		return apperrors.NewInvalidArgument("structure V1 is the frozen baseline and cannot be rolled back by this command")
+	}
+	ordered, err := validateMigrations(migrations)
+	if err != nil {
+		return err
+	}
+	var target *Migration
+	for i := range ordered {
+		if ordered[i].Kind == KindStructure && ordered[i].Version == version {
+			target = &ordered[i]
+			break
+		}
+	}
+	if target == nil {
+		return apperrors.NewNotFoundf("structure migration V%d is not present in this image", version)
+	}
+	if strings.TrimSpace(target.DownSQL) == "" {
+		return apperrors.NewInvalidArgumentf("structure V%d has no embedded down artifact", version)
+	}
+
+	applied, err := readApplied(ctx, pool)
+	if err != nil {
+		return err
+	}
+	var latestStructure int64
+	var recorded *AppliedMigration
+	for i := range applied {
+		a := &applied[i]
+		if a.Kind != KindStructure {
+			continue
+		}
+		if a.Version > latestStructure {
+			latestStructure = a.Version
+		}
+		if a.Version == version {
+			recorded = a
+		}
+	}
+	if recorded == nil {
+		return apperrors.NewNotFoundf("structure V%d is not recorded as applied", version)
+	}
+	if latestStructure != version {
+		return apperrors.NewInvalidArgumentf(
+			"only the latest applied structure version can be rolled back: requested V%d, latest V%d",
+			version, latestStructure)
+	}
+	if got, want := recorded.Checksum, contentSHA256(target.SQL); got != want {
+		return apperrors.NewInvalidArgumentf(
+			"structure V%d checksum mismatch: ledger %s, image %s; refusing to roll back an edited migration",
+			version, got, want)
+	}
+
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		return apperrors.WrapInternalf(err, "begin rollback V%d", version)
+	}
+	committed := false
+	defer func() {
+		if !committed {
+			_ = tx.Rollback(context.WithoutCancel(ctx))
+		}
+	}()
+
+	if _, err := tx.Exec(ctx, target.DownSQL); err != nil {
+		return apperrors.WrapInternalf(err, "execute down migration V%d", version)
+	}
+	tag, err := tx.Exec(ctx,
+		`DELETE FROM guliangiam.schema_migrations WHERE kind = $1 AND version = $2`,
+		string(KindStructure), version,
+	)
+	if err != nil {
+		return apperrors.WrapInternalf(err, "delete structure V%d ledger row", version)
+	}
+	if tag.RowsAffected() != 1 {
+		return apperrors.NewInternalf("structure V%d ledger delete affected %d rows, want 1", version, tag.RowsAffected())
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return apperrors.WrapInternalf(err, "commit rollback V%d", version)
+	}
+	committed = true
+	slog.Warn("structure migration rolled back", "version", version, "name", target.Name)
 	return nil
 }
 

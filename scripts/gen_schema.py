@@ -2314,6 +2314,12 @@ def build_outputs(tables: list[dict], dialect: str) -> dict[Path, str]:
             targets[ROOT / "db/postgresql" / name] = up_sql
             targets[ROOT / "internal/bootstrap/schema_sql" / name] = up_sql
             targets[ROOT / "db/rollback" / name.replace(".sql", ".down.sql")] = down_sql
+            # Only versions explicitly registered for executable rollback are
+            # mirrored into the bootstrap embed directory. Registration in
+            # migrate.go remains an explicit operator-capability decision.
+            rollback_embed = ROOT / "internal/bootstrap/rollback_sql" / name.replace(".sql", ".down.sql")
+            if rollback_embed.exists():
+                targets[rollback_embed] = down_sql
     else:
         # 非 PostgreSQL 方言不维护增量链（ADR-023）：V1 即当前结构终态的重渲染。
         targets[ROOT / "db" / dialect / "V1__guliangiam_schema_init.sql"] = current_up

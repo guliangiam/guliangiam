@@ -475,6 +475,18 @@ else
     base=$(basename "$src")
     grep -q "go:embed seed_sql/$base" "$BOOTSTRAP" || fail "$BOOTSTRAP 未嵌入 seed_sql/$base"
   done
+  # 可执行回滚是显式登记的运维能力；嵌入副本必须与 db/rollback 逐字节一致。
+  if [ -d "internal/bootstrap/rollback_sql" ]; then
+    for src in $(collect "internal/bootstrap/rollback_sql" 'V*.down.sql'); do
+      base=$(basename "$src")
+      grep -q "go:embed rollback_sql/$base" "$BOOTSTRAP" || fail "$BOOTSTRAP 未嵌入 rollback_sql/$base"
+      if [ ! -f "db/rollback/$base" ]; then
+        fail "回滚嵌入副本 $src 在 db/rollback/ 缺少同名源文件"
+      elif ! cmp -s "$src" "db/rollback/$base"; then
+        fail "回滚嵌入副本 $src 与 db/rollback/$base 不一致（应通过 gen_schema.py 同步）"
+      fi
+    done
+  fi
 
   # 声明顺序必须与迁移版本链一致：声明里的版本号即执行顺序，错序会导致升级路径错乱
   prev=0

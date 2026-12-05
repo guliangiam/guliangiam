@@ -467,6 +467,8 @@
 
 ## [Unreleased] — 2026-11-03
 
+- 2026-12-05 **feat(migrate)：受控结构回滚与 ADR-040 安全回滚演练（OPEN-API-102）**：新增 `migrate rollback -version N -yes`，仅允许回滚当前最新结构版本、校验正向 checksum、在同一事务执行嵌入 down 与删除账本行，V1 禁止；生产需 `ALLOW_PRODUCTION_ROLLBACK=1`。V27 down 纳入显式 embed 与一致性门禁，生成器仅同步已登记的回滚副本。全新 PG 隔离库实测：撤销全部会话并清空独立测试 Redis 后回滚，`session_credentials` 消失、账本回 V26、旧 UUID 活跃会话为 0，再次 `up` 恢复 V27。runbook/ADR-022 同步账本处理与安全顺序。
+
 - 2026-12-05 **feat(auth)：MySQL 会话凭据读写对齐 PostgreSQL（OPEN-API-102）**：`sessions` 创建时同连接写入 `session_credentials`，新增 `GetByTokenHash`/`GetActivity`，GetByID/List 回填 `token_hash`，移除首批 `unavailable` 拒绝；不回退 UUID 认证。sqlmock 覆盖双写、哈希回源与撤销活性，新增 `MYSQL_DSN` 真实集成用例；隔离 MySQL 8.4.13 + 生成 DDL 实测 Create 双写、DB 无明文、哈希命中、未知哈希 404、撤销后活性查询通过。MySQL UoW 暂不接 Redis 快速路径，统一走 DB 回源。
 
 - 2026-12-05 **fix(auth)：缓存会话撤销以数据库活性为准（OPEN-API-102）**：新增可选 `ActivityRepository.GetActivity` 主键窄查询；缓存命中不再直接信任 Redis/内存投影中的 `revoked_at/expires_at/last_seen_at`，而是在同一 RLS 策略事务内读取权威状态并覆盖副本，避免 Redis DEL 失败或另一实例残留 active 旧值导致已撤销会话继续可用；内存缓存共享指针不再被鉴权路径原地修改。新增 stale-active-projection 回归、PG 活性扫描测试与 miniredis 双实例共享 hash 索引/撤销测试；`go test ./...` 全绿。代价：每次缓存命中增加一次 sessions 主键查询，PERF-01“只读 organizations”口径同步修正。

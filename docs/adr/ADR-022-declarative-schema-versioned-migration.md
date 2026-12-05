@@ -127,7 +127,7 @@ db/seeds/V1__guliangiam_seed_init.sql                  # 正向，无回滚；�
 
 ### A.2.2 迁移账本
 
-结构链与数据链共用账本 `guliangiam.schema_migrations (kind, version, name, checksum, applied_at, execution_ms)`，主键 `(kind, version)`。语义：① 每个版本在同一事务内完成"执行迁移 + 写账本行"，不存在已执行未记账或已记账未执行的中间态；② 已记账版本的 `checksum` 必须与镜像内该版本 SHA-256 一致，不一致即拒绝启动；③ 账本存在镜像外版本（回滚到旧镜像）时拒绝启动；④ 迁移前向单向，回滚由发布流水线显式执行 `db/rollback/` 产物，应用自身不回滚；⑤ `SCHEMA_CONTENT_HASH` 只对结构链求哈希，编辑种子不触发结构指纹变更。
+结构链与数据链共用账本 `guliangiam.schema_migrations (kind, version, name, checksum, applied_at, execution_ms)`，主键 `(kind, version)`。语义：① 每个版本在同一事务内完成"执行迁移 + 写账本行"，不存在已执行未记账或已记账未执行的中间态；② 已记账版本的 `checksum` 必须与镜像内该版本 SHA-256 一致，不一致即拒绝启动；③ 账本存在镜像外版本（回滚到旧镜像）时拒绝启动；④ 迁移前向单向，服务启动/`migrate up` 不执行回滚；回滚由发布流水线显式执行 `db/rollback/` 产物。对已登记 `DownSQL` 的版本，`migrate rollback -version N -yes` 可在同一事务执行 down 并删除对应账本行（仅最新结构版本、V1 禁止、生产需 `ALLOW_PRODUCTION_ROLLBACK=1`），应用自身不回滚；⑤ `SCHEMA_CONTENT_HASH` 只对结构链求哈希，编辑种子不触发结构指纹变更。
 
 ### A.3 表逻辑与引用逻辑生成规则
 

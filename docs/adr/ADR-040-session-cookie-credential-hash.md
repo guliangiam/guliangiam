@@ -147,7 +147,9 @@
 6. **审计与日志**：未新增 Cookie 明文日志；明文只经 `Set-Cookie` 与请求内存流转。既有全量日志脱敏门禁待最终 `verify-docs.sh`/CI 复核。
 7. **MySQL（2026-12-05 已适配）**：`internal/infra/mysql/sessions/repository.go` 与 PG 对齐：Create 写 `sessions` + `session_credentials`，提供 `GetByTokenHash`、`GetActivity`，GetByID/List 回填 `TokenHash`，不回退 `WHERE id = ?` 认证。sqlmock 契约测试通过；在隔离 MySQL 8.4.13 + 生成的当前态 DDL 上，真实覆盖 Create 双写、DB 只存哈希、哈希命中、GetByID 回填、未知哈希 404、撤销后 GetActivity；另在真实事务中 Create 后 ROLLBACK，验证 sessions 与 session_credentials 均为 0 行（同连接同事务，不会留下无会话凭据）。MySQL UoW 暂未接 SessionCacheUoW，因此走 DB 回源与权威活性查询，不使用 Redis 快速路径。
 
-剩余出口（关闭 OPEN-API-102 前）：真实浏览器全登录入口 Cookie 断言、真实 Redis 多进程撤销/故障注入、隔离 PG 安全回滚演练。MySQL 代码与真实 8.4 仓储集成已完成；完整 MySQL 服务启动/登录组合仍随双方言发布验证执行。
+8. **安全回滚（2026-12-05 真实 PG 演练）**：全新隔离库 V1→V27，插入会话与凭据；撤销全部会话、删除独立测试 Redis 中的 `session:` 键后，执行 `migrate rollback -version 27 -yes`。实测 `session_credentials` 消失、结构账本最大值回到 26、`structure/27` 账本行删除、旧 UUID 活跃会话数为 0；再次 `migrate up` 恢复 V27 成功。回滚命令在同一事务执行生成的 down 与账本删除，仅允许最新结构版本，V1 禁止，生产需额外显式开关。
+
+剩余出口（关闭 OPEN-API-102 前）：真实浏览器全登录入口 Cookie 断言、真实 Redis 多进程撤销/故障注入。PG 安全回滚演练已于 2026-12-05 完成；MySQL 代码与真实 8.4 仓储集成已完成，完整 MySQL 服务启动/登录组合仍随双方言发布验证执行。
 
 ## 复审条件
 

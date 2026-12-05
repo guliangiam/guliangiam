@@ -442,8 +442,13 @@ go run ./cmd/migrate up --seed -dsn "$DSN"
 1. 停止或隔离旧版本流量（避免回滚期间新登录写入无凭据行的会话）；
 2. 经高权数据库通道撤销全部会话：`UPDATE guliangiam.sessions SET session_state='revoked', revoked_at=now(), updated_at=now() WHERE revoked_at IS NULL;`（FORCE RLS 下不得使用应用账号执行全量操作）；
 3. 清空所有实例的 `session:` 缓存（Redis 使用 `SCAN session:*` + `DEL`，禁止在生产执行 `KEYS`；内存缓存随进程重启清空）；
-4. 再执行 V27 回滚并恢复旧应用，用一个历史 UUID Cookie 验证返回 401；
-5. 记录回滚执行人、影响窗口与缓存清理证据。若只回滚应用而不回滚数据库，旧应用仍不具备 `GetByTokenHash` 能力，不得作为兼容方案。
+4. 执行受控回滚（会在同一事务执行 down SQL 并删除 V27 账本行；仅允许当前最新结构版本，V1 不可回滚）：
+   ```bash
+   go run ./cmd/migrate rollback -dsn "$DATABASE_URL" -version 27 -yes
+   # production 还必须显式设置 ALLOW_PRODUCTION_ROLLBACK=1
+   ```
+   再恢复旧应用，用一个历史 UUID Cookie 验证返回 401；
+5. 记录回滚执行人、影响窗口与缓存清理证据。若只手工执行 `db/rollback/V27__*.down.sql`，必须同时按发布流程处理账本中的 `structure/27` 记录，否则旧镜像会因“账本存在镜像外版本”fail-fast；优先使用上述命令。若只回滚应用而不回滚数据库，旧应用仍不具备 `GetByTokenHash` 能力，不得作为兼容方案。
 
 ---
 
