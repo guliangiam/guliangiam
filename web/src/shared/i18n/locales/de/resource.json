@@ -1454,7 +1454,7 @@
       "affiliationUrlHint": "Adresse zum Verknüpfen eines vorhandenen Kontos. Zwei URLs durch einen senkrechten Strich trennen: die erste ist die Bindungsseite, die zweite die Auswählseite.",
       "runtimeNoopHint": "Diese Einstellung wird in der aktuellen Version zur Laufzeit nicht gelesen; Speichern ändert kein Verhalten.",
       "groupPolicy": "Nutzungsbedingungen und Datenschutz",
-      "groupPolicyDesc": "Wird in den Hinweisdialogen von Anmelde- und Registrierungsseite gelesen. Der Wert wird als HTML-Inhalt dargestellt (kein Link) und ist auf 255 Zeichen begrenzt; leer greift der Standardtext.",
+      "groupPolicyDesc": "Wird in den Hinweisdialogen von Anmelde- und Registrierungsseite gelesen. Der Wert wird als HTML-Inhalt dargestellt (kein Link) und ist auf 100000 Zeichen begrenzt; leer greift der Standardtext.",
       "groupLogout": "Abmeldung und Sitzung",
       "groupLogoutDesc": "Adressen, die beim Single Logout und in den OIDC-Abmeldeabläufen aufgerufen werden.",
       "recordOnlyHint": "In der aktuellen Version dient diese Adresse nur der Erfassung und Anzeige; die Laufzeitausrichtung nutzt weiterhin Organisations- und Anwendungs-Kennung."

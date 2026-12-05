@@ -1454,7 +1454,7 @@
       "affiliationUrlHint": "Dirección para vincular una cuenta existente. Puede indicar dos URL separadas por una barra vertical: la primera es la página de vinculación y la segunda la de selección.",
       "runtimeNoopHint": "En esta versión la configuración no se consulta durante la ejecución; guardarla no cambia el comportamiento.",
       "groupPolicy": "Términos y privacidad",
-      "groupPolicyDesc": "Lo consultan los diálogos de términos de las páginas de inicio de sesión y registro. El valor se interpreta como contenido HTML (no como enlace) y admite hasta 255 caracteres; si está vacío se usa el texto predeterminado.",
+      "groupPolicyDesc": "Lo consultan los diálogos de términos de las páginas de inicio de sesión y registro. El valor se interpreta como contenido HTML (no como enlace) y admite hasta 100000 caracteres; si está vacío se usa el texto predeterminado.",
       "groupLogout": "Cierre de sesión y sesión",
       "groupLogoutDesc": "Direcciones invocadas durante el cierre de sesión único y los flujos de cierre de sesión de OIDC.",
       "recordOnlyHint": "En esta versión esta dirección solo se registra y muestra; la resolución en tiempo de ejecución sigue usando los identificadores de organización y aplicación."

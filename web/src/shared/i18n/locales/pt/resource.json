@@ -1454,7 +1454,7 @@
       "affiliationUrlHint": "Endereço para vincular a uma conta existente. Informe dois URLs separados por barra vertical: o primeiro é a página de vinculação e o segundo a de seleção.",
       "runtimeNoopHint": "Nesta versão a configuração não é lida em tempo de execução; salvá-la não altera o comportamento.",
       "groupPolicy": "Termos e privacidade",
-      "groupPolicyDesc": "Lidos pelos diálogos de termos das páginas de login e cadastro. O valor é renderizado como conteúdo HTML (não como link) e limitado a 255 caracteres; em branco usa o texto padrão.",
+      "groupPolicyDesc": "Lidos pelos diálogos de termos das páginas de login e cadastro. O valor é renderizado como conteúdo HTML (não como link) e limitado a 100000 caracteres; em branco usa o texto padrão.",
       "groupLogout": "Logout e sessão",
       "groupLogoutDesc": "Endereços chamados durante o logout único e os fluxos de logout do OIDC.",
       "recordOnlyHint": "Nesta versão este endereço serve apenas para registro e exibição; a resolução em tempo de execução continua usando os identificadores de organização e aplicação."

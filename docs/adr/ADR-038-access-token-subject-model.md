@@ -2,6 +2,7 @@
 
 - 状态：[Target] — 决策方向已定；落地路径步骤 1 已完成：`client_credentials` 两个主体分支与 `jwt-bearer` 均已在认证后、写入前显式返回 400 `unsupported_grant_type`（`internal/app/auth/client_credentials.go` 的 `ExchangeClientCredentials` 与 `internal/app/auth/jwt_bearer_token.go` 的 `GetJwtBearerToken` 封堵分支；jwt-bearer 的 refresh 签发分支已删除，R1 违反关闭）；Schema 与其余代码未按本 ADR 改造；出口条件见「验证证据」
 - 日期：2026-11-06
+- 决策增补：2026-12-05 B2 正式确认 `client_secret_jwt`（HS256）为永久非目标；该增补不改变 2026-11-06 的主体模型决策，也不把永久非目标结论追溯为原决策当日已批准
 - 影响面：`contracts/schema/40_session.yaml`、`contracts/schema/60_audit.yaml`、`internal/domain/tokens`、`internal/app/auth`、`internal/app/tokens`、`internal/app/workload`、`internal/infra/{postgres,mysql}/tokens`、`internal/infra/postgres/{dashboard,records}`、`internal/infra/jwt`
 
 ## 背景
@@ -270,7 +271,8 @@ oauth_clients
 
 ### 与 OPEN-API-60 / OPEN-API-64 / OPEN-API-65 的关系
 
-- **OPEN-API-60**（`client_secret_jwt` 不实现，状态 open）：缺口是原始 secret 的可逆存储与 HS256 验签设施缺失（`contracts/registries/open-items.yaml` 的 `OPEN-API-60` 条目）。本 ADR 不解决 secret 存储，也不改变「不实现 `client_secret_jwt`」的结论；关闭条件仍由 OPEN-API-60 持有。
+- **OPEN-API-60 的 2026-11-06 历史语境**：本 ADR 当日只记录「不实现 `client_secret_jwt`」，原因是原始 secret 的可逆存储与 HS256 验签设施缺失（`contracts/registries/open-items.yaml` 的 `OPEN-API-60` 条目）；当时将后续处置留给该开放项，并未批准永久排除。
+- **2026-12-05 B2 正式裁决**：`client_secret_jwt`（HS256）确认为**永久非目标**。注册闭集不接受、discovery 不宣告、token 及复用统一客户端认证的运行期路径不接受；DCR 提交返回 400 `invalid_client_metadata`，控制台创建提交返回 422 `unprocessable_entity`。client secret 仅存 Argon2id 哈希，且没有可用于该路径的 DB 托管 KEK/KMS；即使开放项注册表中的后续 KMS 能力落地，也不自动重开本非目标，只有新的正式架构决策才能复审。本 ADR 不替代注册表的事实记录；`OPEN-API-60` 已在同一正式裁决落地后关闭，编号仅用于历史追溯。若未来重开，须以新的正式架构决策为准，而不是恢复旧的 KMS 实现条件。
 - **OPEN-API-64**（revoke/introspect 客户端认证，已关闭）：两条端点已复用 token endpoint 的统一客户端认证裁决（含 `private_key_jwt` 与 mTLS），认证失败统一 401 `invalid_client`（闭环记录见 `contracts/registries/open-items.yaml`）。本 ADR 不扩展这两条端点的客户端认证方式，只改令牌主体存储。
 - **OPEN-API-65**（revoke 认证失败响应，已关闭）：认证失败已统一为 401 `invalid_client`（三种失败消息逐字一致，防枚举）；令牌存在性语义（有效/无效均 200）不变。与令牌主体模型无关，本 ADR 不改变该行为。
 

@@ -240,6 +240,8 @@ var resourceToActionKey = map[string]string{
 	resourceIdentityPools: resourceIdentityPools,
 	// ── Localization ──
 	resourceI18n: resourceI18n,
+	// ── Instance administration ──
+	resourceSystem: resourceSystem,
 }
 
 // frontendResourceAlias derives the frontend-facing resource slug and action
@@ -504,7 +506,7 @@ func adminPermissionSet() *UserPermissionSet {
 		// Localization
 		"i18n:read", "i18n:write",
 		// System
-		"dashboard:read",
+		"dashboard:read", "system:read",
 	}
 	resources := []string{
 		// IAM core
@@ -538,6 +540,8 @@ func adminPermissionSet() *UserPermissionSet {
 		resourceActions, resourceReBAC, resourceRisk, resourceMetering,
 		// Localization
 		resourceI18n,
+		// Instance administration
+		resourceSystem,
 	}
 	return &UserPermissionSet{Menus: fullMenus, Actions: actions, Resources: resources}
 }
@@ -625,6 +629,18 @@ func (s *Service) resolveFromRealCasbin(orgID string, roleSlugs []string) (actio
 					verbs = []string{"read", "write", "delete"}
 				}
 				for resource, key := range resourceToActionKey {
+					// system:read is an explicit grant (OPEN-API-84). A wildcard
+					// role policy must not make the UI request endpoints that the
+					// route-level exact-grant model will reject. Only the full
+					// "*"/"*" super-admin policy expands to this single read key;
+					// system has no write/delete route or frontend guard.
+					if resource == resourceSystem {
+						if obj == "*" && act == "*" {
+							actions[key+":read"] = struct{}{}
+							resources[resource] = struct{}{}
+						}
+						continue
+					}
 					for _, verb := range verbs {
 						actions[key+":"+verb] = struct{}{}
 						if alias, changed := crudActionAlias(verb); changed {
@@ -636,6 +652,12 @@ func (s *Service) resolveFromRealCasbin(orgID string, roleSlugs []string) (actio
 					}
 					resources[resource] = struct{}{}
 				}
+				continue
+			}
+
+			// system:* is not accepted by the route exact-grant model; do not
+			// advertise a synthesized system:read key.
+			if obj == resourceSystem && act == "*" {
 				continue
 			}
 
@@ -684,12 +706,18 @@ func (s *Service) resolveFromHardcodedSemantics(orgID string, roleSlugs []string
 		switch actor {
 		case "editor":
 			for resource, key := range resourceToActionKey {
+				if resource == resourceSystem {
+					continue
+				}
 				actions[key+":read"] = struct{}{}
 				actions[key+":write"] = struct{}{}
 				resources[resource] = struct{}{}
 			}
 		case "operator":
 			for resource, key := range resourceToActionKey {
+				if resource == resourceSystem {
+					continue
+				}
 				actions[key+":read"] = struct{}{}
 				actions[key+":write"] = struct{}{}
 				switch resource {
@@ -702,11 +730,17 @@ func (s *Service) resolveFromHardcodedSemantics(orgID string, roleSlugs []string
 			}
 		case "viewer":
 			for resource, key := range resourceToActionKey {
+				if resource == resourceSystem {
+					continue
+				}
 				actions[key+":read"] = struct{}{}
 				resources[resource] = struct{}{}
 			}
 		default:
 			for resource, key := range resourceToActionKey {
+				if resource == resourceSystem {
+					continue
+				}
 				actions[key+":read"] = struct{}{}
 				resources[resource] = struct{}{}
 			}

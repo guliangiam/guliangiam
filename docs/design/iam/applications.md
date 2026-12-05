@@ -114,7 +114,7 @@ ApplicationsPage 工具栏 Upload（`accept=".json"`）→ 浏览器端 `JSON.pa
 |---|---|
 | 存储 | 当前 `client_secret` 仅存 Argon2id 哈希于 `app_client_secrets.secret_hash`；`app_oauth_config.client_secret_hash` 仅为待弃用的历史兼容列。明文只在创建/轮换响应出现一次 |
 | 轮换 | 轮换写 `application.client_secret.rotated` 审计；旧 active 凭据在同一事务内转为 grace，在 `CLIENT_SECRET_ROTATION_GRACE_HOURS` 配置窗口内仍可认证，窗口默认 24h；新凭据立即 active；并发轮换以 revision 乐观锁仲裁 |
-| 认证方式 | 支持 `client_secret_basic` / `client_secret_post`；`client_secret_jwt` 不支持（OPEN-API-60 已关闭），DCR 传该值返回 400 `invalid_client_metadata` |
+| 认证方式 | 支持 `client_secret_basic` / `client_secret_post`、`private_key_jwt` 与 mTLS 客户端认证；`client_secret_jwt`（HS256）为永久非目标（B2，2026-12-05），不支持、不在 discovery 宣告。DCR 提交该值返回 400 `invalid_client_metadata`，控制台创建提交该值返回 422 `unprocessable_entity`。HS256 需要原始 secret，而 client secret 仅以 Argon2id 哈希保存，且没有可用于该路径的 DB 托管 KEK/KMS；后续 KMS 能力不自动重开此非目标。`OPEN-API-60` 仅作追溯编号，其状态不构成实现计划 |
 | DCR | `registration_access_token` 只存哈希；RFC 7592 管理端点必须携带该凭据；创建响应一次性返回 secret |
 | 导入/导出 | 导入不得接收 secret 字段；导出不含 secret；`client_secret` 读面一律 `XxxSet` + `XxxMasked` |
 

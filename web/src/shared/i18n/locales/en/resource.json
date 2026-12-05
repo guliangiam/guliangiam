@@ -1456,7 +1456,7 @@
       "affiliationUrlHint": "“Link existing account” address. You can enter two URLs separated by a pipe: the first is the linking page, the second the selection page.",
       "runtimeNoopHint": "This setting is not read at runtime in the current version; saving it changes no behavior.",
       "groupPolicy": "Terms and privacy",
-      "groupPolicyDesc": "Read by the terms dialogs on the sign-in and sign-up pages. The value is rendered as HTML body content (not a link) and is limited to 255 characters; when empty the built-in default is used.",
+      "groupPolicyDesc": "Read by the terms dialogs on the sign-in and sign-up pages. The value is rendered as HTML body content (not a link) and is limited to 100000 characters; when empty the built-in default is used.",
       "groupLogout": "Logout and session",
       "groupLogoutDesc": "Addresses called during single logout and the OIDC logout flows.",
       "recordOnlyHint": "In the current version this address is recorded and displayed only; runtime resolution still relies on the organization and application identifiers."

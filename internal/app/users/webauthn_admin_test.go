@@ -14,6 +14,8 @@ import (
 
 	appuow "github.com/guliangiam/guliangiam/internal/app/uow"
 	orgdomain "github.com/guliangiam/guliangiam/internal/domain/organizations"
+	sessiondomain "github.com/guliangiam/guliangiam/internal/domain/sessions"
+	tokendomain "github.com/guliangiam/guliangiam/internal/domain/tokens"
 	userdomain "github.com/guliangiam/guliangiam/internal/domain/users"
 	webauthndomain "github.com/guliangiam/guliangiam/internal/domain/webauthn"
 	apperrors "github.com/guliangiam/guliangiam/internal/platform/errors"
@@ -156,6 +158,94 @@ func newOrgFixture() repoOrgFixture {
 			}
 			return org, nil
 		},
+	}
+}
+
+func TestDeleteUserWebAuthnCredential_RotationPreservesAuthenticationLevel(t *testing.T) {
+	const (
+		oldID     = "previous-session"
+		rotatedID = "rotated-session"
+	)
+	tests := []struct {
+		name           string
+		authentication string
+		assurance      string
+	}{
+		{name: "password AAL1", authentication: "password", assurance: sessiondomain.AssuranceLevelAAL1},
+		{name: "mfa AAL2", authentication: "mfa", assurance: sessiondomain.AssuranceLevelAAL2},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			oldSession := &sessiondomain.Session{
+				ID:                  oldID,
+				UserID:              testUserID,
+				OrganizationID:      testOrganizationID,
+				Username:            testUsername,
+				AuthenticationLevel: tt.authentication,
+				AssuranceLevel:      tt.assurance,
+			}
+			var created *sessiondomain.Session
+			revokedUserID := ""
+			sessions := &mockSessionRepo{
+				getByIDFn: func(_ context.Context, id string) (*sessiondomain.Session, error) {
+					if id != oldID {
+						t.Fatalf("GetByID session = %q, want %q", id, oldID)
+					}
+					return oldSession, nil
+				},
+				revokeByUserFn: func(_ context.Context, userID string, revokedAt time.Time) (int64, error) {
+					revokedUserID = userID
+					if !revokedAt.Equal(waFixedNow) {
+						t.Fatalf("revokedAt = %v, want %v", revokedAt, waFixedNow)
+					}
+					return 1, nil
+				},
+				createFn: func(_ context.Context, session *sessiondomain.Session) error {
+					created = session
+					return nil
+				},
+			}
+			tokens := &mockTokenRepo{
+				revokeRefreshByUserFn: func(context.Context, string, time.Time) (int64, error) { return 0, nil },
+				revokeByQueryFn: func(context.Context, tokendomain.RevokeQuery, time.Time) (int64, error) {
+					return 0, nil
+				},
+			}
+			webauthn := &waMockRepo{
+				getByCredentialIDFn: func(context.Context, []byte) (*webauthndomain.Credential, error) {
+					return &webauthndomain.Credential{
+						ID:     "cred-1",
+						UserID: testUserID,
+						Status: webauthndomain.CredentialStatusActive,
+					}, nil
+				},
+			}
+			uow := &testUnitOfWork{
+				users: &mockUserRepo{
+					getByIDForOrganizationFn: func(context.Context, string, string) (*userdomain.User, error) {
+						return newTestUser(), nil
+					},
+				},
+				sessions: sessions,
+				tokens:   tokens,
+				records:  &fakeRecordsRepo{},
+				webauthn: webauthn,
+			}
+			svc := Service{Clock: svcFakeClock{fixedTime: waFixedNow}, UUID: svcFakeUUID{fixedID: rotatedID}, UOW: uow}
+
+			credential, err := svc.DeleteUserWebAuthnCredential(
+				context.Background(), testOrganizationID, testUserID,
+				base64.RawURLEncoding.EncodeToString([]byte("credential-id")), oldID,
+			)
+			require.NoError(t, err)
+			assert.NotEmpty(t, credential)
+			assert.Equal(t, testUserID, revokedUserID)
+			require.NotNil(t, created)
+			assert.Equal(t, rotatedID, created.ID)
+			assert.Equal(t, tt.authentication, created.AuthenticationLevel)
+			assert.Equal(t, tt.assurance, created.AssuranceLevel)
+			assert.Equal(t, sessiondomain.HashCredential(credential), created.TokenHash)
+		})
 	}
 }
 

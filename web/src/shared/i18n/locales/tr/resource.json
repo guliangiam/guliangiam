@@ -1454,7 +1454,7 @@
       "affiliationUrlHint": "Mevcut hesapla ilişkilendirme adresi. Dikey çizgiyle ayrılmış iki URL girebilirsiniz: ilki ilişkilendirme, ikincisi seçim sayfasıdır.",
       "runtimeNoopHint": "Bu sürümde çalışma zamanında okunmaz; kaydetmek davranışı değiştirmez.",
       "groupPolicy": "Koşullar ve gizlilik",
-      "groupPolicyDesc": "Giriş ve kayıt sayfalarındaki koşul pencereleri tarafından okunur. Değer bağlantı olarak değil HTML içeriği olarak işlenir ve 255 karakterle sınırlıdır; boşsa varsayılan metin kullanılır.",
+      "groupPolicyDesc": "Giriş ve kayıt sayfalarındaki koşul pencereleri tarafından okunur. Değer bağlantı olarak değil HTML içeriği olarak işlenir ve 100000 karakterle sınırlıdır; boşsa varsayılan metin kullanılır.",
       "groupLogout": "Çıkış ve oturum",
       "groupLogoutDesc": "Tek çıkış ve OIDC çıkış akışlarında çağrılan adresler.",
       "recordOnlyHint": "Bu sürümde bu adres yalnızca kayıt ve gösterim için kullanılır; çalışma zamanı çözümlemesi yine kuruluş/uygulama tanımlayıcılarına dayanır."

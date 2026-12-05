@@ -1454,7 +1454,7 @@
       "affiliationUrlHint": "Adres powiązania z istniejącym kontem. Możesz podać dwa adresy URL rozdzielone pionową kreską: pierwszy to strona powiązania, drugi strona wyboru.",
       "runtimeNoopHint": "W tej wersji ustawienie nie jest odczytywane w czasie działania; zapis nie zmienia żadnego zachowania.",
       "groupPolicy": "Warunki i prywatność",
-      "groupPolicyDesc": "Odczytywane przez okna warunków na stronach logowania i rejestracji. Wartość jest renderowana jako treść HTML (nie odnośnik) i jest ograniczona do 255 znaków; puste oznacza tekst domyślny.",
+      "groupPolicyDesc": "Odczytywane przez okna warunków na stronach logowania i rejestracji. Wartość jest renderowana jako treść HTML (nie odnośnik) i jest ograniczona do 100000 znaków; puste oznacza tekst domyślny.",
       "groupLogout": "Wylogowanie i sesja",
       "groupLogoutDesc": "Adresy wywoływane podczas pojedynczego wylogowania i przepływów wylogowania OIDC.",
       "recordOnlyHint": "W tej wersji adres służy wyłącznie do rejestracji i wyświetlania; rozpoznawanie w czasie działania nadal opiera się na identyfikatorach organizacji i aplikacji."

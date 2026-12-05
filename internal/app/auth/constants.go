@@ -109,6 +109,9 @@ const (
 	// Workload identity pools: Casbin resource and frontend action prefix share
 	// the same hyphenated slug, so the derived action is "identity-pools:read".
 	resourceIdentityPools = "identity-pools"
+	// System runtime information is explicitly granted; wildcard read/write
+	// policies must not manufacture this frontend action for ordinary roles.
+	resourceSystem = "system"
 )
 
 // 路径首段资源：Casbin obj 与前端 action 前缀同名（resourceFromPath 不改名）。

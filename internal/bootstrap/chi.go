@@ -214,6 +214,16 @@ func apiPermissionOverrides() (overrides []auth.PermissionConfig) {
 		auth.PermissionConfig{Method: "POST", Pattern: "/api/v1/rebac/namespaces/{namespaceId}/check", Permission: "rebac:check"},
 		auth.PermissionConfig{Method: "POST", Pattern: "/api/v1/rebac/namespaces/{namespaceId}/expand", Permission: "rebac:check"},
 		auth.PermissionConfig{Method: "POST", Pattern: "/api/v1/rebac/namespaces/{namespaceId}/batch-check", Permission: "rebac:check"},
+		// OPEN-API-84: instance runtime data is administration-only. PEP derives
+		// "system"/read from these paths already; the explicit pins select the
+		// exact-grant model so tenant-wide "*"/read and "*"/write policies do not
+		// implicitly expose process metrics or readiness details. "*"/"*" remains
+		// reserved for the built-in super administrator.
+		auth.PermissionConfig{Method: "GET", Pattern: "/api/v1/system/ready", Permission: "system:read", RestrictWildcardPolicies: true, SkipReBAC: true},
+		auth.PermissionConfig{Method: "GET", Pattern: "/api/v1/system/info", Permission: "system:read", RestrictWildcardPolicies: true, SkipReBAC: true},
+		auth.PermissionConfig{Method: "GET", Pattern: "/api/v1/system/version", Permission: "system:read", RestrictWildcardPolicies: true, SkipReBAC: true},
+		auth.PermissionConfig{Method: "GET", Pattern: "/api/v1/system/metrics", Permission: "system:read", RestrictWildcardPolicies: true, SkipReBAC: true},
+		auth.PermissionConfig{Method: "GET", Pattern: "/api/v1/system/prometheus-info", Permission: "system:read", RestrictWildcardPolicies: true, SkipReBAC: true},
 	)
 	return overrides
 }
@@ -552,6 +562,7 @@ func RegisterManagementRoutes(router chi.Router, runtime *Runtime) {
 	idvtransport.RegisterCallbackChiRoutes(router, runtime.Handlers.IDVHandler)
 	webhookeventstransport.RegisterChiRoutes(router, runtime.Handlers.WebhookEventHandler)
 	actionstransport.RegisterChiRoutes(router, runtime.Handlers.ActionsHandler)
+	systemtransport.RegisterManagementChiRoutes(router, runtime.DB.Pool)
 
 	providers.RegisterGlobalChiRoutes(router, runtime.Handlers.ProviderHandler)
 	certs.RegisterGlobalChiRoutes(router, runtime.Handlers.CertHandler)
@@ -625,6 +636,7 @@ func RegisterOpsRoutes(router chi.Router, runtime *Runtime) {
 	ops.Get("/debug/pprof/symbol", http.HandlerFunc(pprof.Symbol))
 	ops.Get("/debug/pprof/trace", http.HandlerFunc(pprof.Trace))
 
-	// System-level routes under ops — handler 带 DB pool
-	systemtransport.RegisterChiRoutes(ops, runtime.DB.Pool)
+	// CLI download remains an ops-token route; the five system runtime data
+	// endpoints and health/live are registered on the protected management face.
+	systemtransport.RegisterOpsChiRoutes(ops)
 }

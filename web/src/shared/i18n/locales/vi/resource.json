@@ -1454,7 +1454,7 @@
       "affiliationUrlHint": "Địa chỉ liên kết với tài khoản hiện có. Có thể nhập hai URL phân tách bằng dấu gạch dọc: liên kết đầu là trang liên kết, liên kết sau là trang lựa chọn.",
       "runtimeNoopHint": "Phiên bản hiện tại không đọc cấu hình này khi chạy; lưu lại không thay đổi hành vi.",
       "groupPolicy": "Điều khoản và quyền riêng tư",
-      "groupPolicyDesc": "Được hộp thoại điều khoản trên trang đăng nhập và đăng ký đọc. Giá trị hiển thị dưới dạng nội dung HTML (không phải liên kết) và giới hạn 255 ký tự; để trống sẽ dùng mặc định.",
+      "groupPolicyDesc": "Được hộp thoại điều khoản trên trang đăng nhập và đăng ký đọc. Giá trị hiển thị dưới dạng nội dung HTML (không phải liên kết) và giới hạn 100000 ký tự; để trống sẽ dùng mặc định.",
       "groupLogout": "Đăng xuất và phiên",
       "groupLogoutDesc": "Địa chỉ được gọi trong quy trình đăng xuất một lần và đăng xuất OIDC.",
       "recordOnlyHint": "Phiên bản hiện tại chỉ ghi nhận và hiển thị địa chỉ này; việc phân giải khi chạy vẫn dựa trên định danh tổ chức và ứng dụng."

@@ -434,7 +434,7 @@ poll / ping / push 三模式按客户端注册选择；速率限制按 `client_i
 
 ## 14.25 JWT 客户端认证（RFC 7523）
 
-RFC 7523 定义 JWT 客户端认证；本系统仅支持 @@private_key_jwt@@（@@client_secret_jwt@@ 不支持，见 @@OPEN-API-60@@）。
+RFC 7523 定义 JWT 客户端认证；本系统支持 `private_key_jwt`。`client_secret_jwt`（HS256）是 B2 于 2026-12-05 正式确认的永久非目标，不支持、不在 discovery 宣告；`OPEN-API-60` 已于 2026-12-05 按本裁决关闭，编号仅作历史追溯，不构成未来实现承诺。
 
 必须区分客户端认证与授权 grant：`private_key_jwt` 的 `client_assertion_type=urn:ietf:params:oauth:client-assertion-type:jwt-bearer` 只证明客户端身份，不表示支持 `grant_type=urn:ietf:params:oauth:grant-type:jwt-bearer`。JWT Bearer grant 只有在令牌主体模型、持久化、scope/受众约束与签发路径全部闭合后才能开放；主体模型未闭合时，token endpoint 必须返回 HTTP 400 `unsupported_grant_type`，不得通过写库失败暴露 5xx。实现锚点：`internal/app/auth/jwt_bearer_token.go`。
 
@@ -445,7 +445,7 @@ Discovery 必须仅宣告可实际签发的 grant。`internal/app/auth/oidc_gran
 | 项 | 规范 |
 |---|---|
 | 支持方式 | 仅 `private_key_jwt`（`client_assertion_type=urn:ietf:params:oauth:client-assertion-type:jwt-bearer`，签名算法 RS256/ES256/PS256） |
-| 不支持 | `client_secret_jwt`（OPEN-API-60 已关闭）：DCR 传该值返回 400 `invalid_client_metadata`，控制台创建返回 422 `unsupported` |
+| 永久非目标 | `client_secret_jwt`（HS256；B2，2026-12-05）：不进入注册闭集、不在 discovery 宣告、运行期客户端认证不接受；DCR 传该值返回 400 `invalid_client_metadata`，控制台创建返回 422 `unprocessable_entity`。原始 secret 的可逆存储与 HS256 验签设施缺失是安全原因；后续 KMS 能力不自动重开。`OPEN-API-60` 已于 2026-12-05 按本裁决关闭，编号仅作历史追溯，不构成未来实现承诺 |
 | claims | `iss`=`sub`=client_id；`aud`=issuer 或 token endpoint 绝对 URL；`jti` 唯一；`exp` ≤5min；`iat` 必填 |
 | 密钥 | 客户端注册的 JWKS 提供公钥；`kid` 必须命中其 JWKS；验签算法必须命中算法白名单 |
 | 时钟 | 允许 ±60s 偏移；`exp`/`iat` 任一越界即拒绝 |

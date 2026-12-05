@@ -100,18 +100,28 @@ function countOf(response: unknown): number {
   return typeof raw === "number" ? raw : Number(raw ?? 0) || 0;
 }
 
-function queryOf(params: ListMyNotificationsParams) {
+function withQuery(
+  base: string,
+  params?: Record<string, string | number | boolean | undefined>,
+): string {
   const query = new URLSearchParams();
-  if (params.category) query.set("category", params.category);
-  if (params.isRead !== undefined) query.set("isRead", String(params.isRead));
-  if (params.keyword) query.set("keyword", params.keyword);
-  query.set("page", String(params.page ?? 1));
-  query.set("pageSize", String(params.pageSize ?? 20));
-  return `${MY_NOTIFICATIONS}?${query.toString()}`;
+  for (const [key, value] of Object.entries(params ?? {})) {
+    if (value !== undefined && value !== "") query.set(key, String(value));
+  }
+  const encoded = query.toString();
+  return encoded ? `${base}?${encoded}` : base;
 }
 
 export async function listMyNotifications(params: ListMyNotificationsParams = {}) {
-  const response = await requestDocumentJson(queryOf(params));
+  const response = await requestDocumentJson(
+    withQuery(MY_NOTIFICATIONS, {
+      category: params.category,
+      isRead: params.isRead,
+      keyword: params.keyword,
+      page: params.page ?? 1,
+      pageSize: params.pageSize ?? 20,
+    }),
+  );
   return userNotificationListSchema.parse(
     response ?? { items: [], total: 0, page: 1, pageSize: 20 },
   );
@@ -136,10 +146,10 @@ export async function markMyNotificationUnread(id: string) {
 }
 
 export async function markAllMyNotificationsRead(category?: string): Promise<number> {
-  const path = category
-    ? `${MY_NOTIFICATIONS_READ_ALL}?category=${encodeURIComponent(category)}`
-    : MY_NOTIFICATIONS_READ_ALL;
-  const response = await requestDocumentJson<unknown>(path, { method: "POST" });
+  const response = await requestDocumentJson<unknown>(
+    withQuery(MY_NOTIFICATIONS_READ_ALL, { category }),
+    { method: "POST" },
+  );
   return countOf(response);
 }
 

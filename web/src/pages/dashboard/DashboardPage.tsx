@@ -32,6 +32,7 @@ import {
 import { getSystemMetrics } from "@/shared/api/iam/system";
 import { StatCard } from "@/shared/ui/charts/StatCard";
 import { PermissionGuard } from "@/shared/ui/PermissionGuard";
+import { usePermissions } from "@/shared/hooks/usePermissions";
 import { QueryErrorResult } from "@/shared/ui/QueryErrorResult";
 import { BarChart } from "@/shared/ui/charts/BarChart";
 import { PieChart } from "@/shared/ui/charts/PieChart";
@@ -53,7 +54,9 @@ function DashboardContent() {
   const { token } = theme.useToken();
   const navigate = useNavigate();
   const account = useSessionStore((state) => state.account);
+  const { hasAction: hasSystemRead } = usePermissions();
   const enabled = account !== null;
+  const systemMetricsEnabled = enabled && hasSystemRead("system:read");
 
   const statsQuery = useQuery({
     queryKey: ["dashboard", "stats"],
@@ -118,7 +121,7 @@ function DashboardContent() {
   const metricsQuery = useQuery({
     queryKey: ["system", "metrics"],
     queryFn: () => getSystemMetrics(),
-    enabled,
+    enabled: systemMetricsEnabled,
   });
 
   const isLoading = statsQuery.isLoading || userQuery.isLoading || authQuery.isLoading;
@@ -311,39 +314,44 @@ function DashboardContent() {
         </Row>
       </section>
 
-      <section>
-        <Card variant="borderless" loading={metricsQuery.isLoading}>
-          {/* WCAG 1.3.1 Info and Relationships — fix heading level skip h2→h5 to h2→h3 (D-01) */}
-          <Typography.Title level={3} style={{ fontSize: 16 }}>
-            <DashboardOutlined style={{ marginRight: 8 }} />
-            {t("dashboard.runtimeMetrics")}
-          </Typography.Title>
-          {metricsQuery.data ? (
-            <Row gutter={[20, 20]}>
-              <Col xs={12} sm={6}>
-                <Statistic
-                  title={t("dashboard.goroutines")}
-                  value={metricsQuery.data.numGoroutine}
-                />
-              </Col>
-              <Col xs={12} sm={6}>
-                <Statistic
-                  title={t("dashboard.heapAlloc")}
-                  value={metricsQuery.data.heapAllocMB.toFixed(1)}
-                />
-              </Col>
-              <Col xs={12} sm={6}>
-                <Statistic title={t("dashboard.numGC")} value={metricsQuery.data.numGC} />
-              </Col>
-              <Col xs={12} sm={6}>
-                <Statistic title={t("dashboard.uptime")} value={metricsQuery.data.uptimeSeconds} />
-              </Col>
-            </Row>
-          ) : !metricsQuery.isLoading ? (
-            <Empty description={t("dashboard.noMetrics")} image={Empty.PRESENTED_IMAGE_SIMPLE} />
-          ) : null}
-        </Card>
-      </section>
+      {systemMetricsEnabled && (
+        <section>
+          <Card variant="borderless" loading={metricsQuery.isLoading}>
+            {/* WCAG 1.3.1 Info and Relationships — fix heading level skip h2→h5 to h2→h3 (D-01) */}
+            <Typography.Title level={3} style={{ fontSize: 16 }}>
+              <DashboardOutlined style={{ marginRight: 8 }} />
+              {t("dashboard.runtimeMetrics")}
+            </Typography.Title>
+            {metricsQuery.data ? (
+              <Row gutter={[20, 20]}>
+                <Col xs={12} sm={6}>
+                  <Statistic
+                    title={t("dashboard.goroutines")}
+                    value={metricsQuery.data.numGoroutine}
+                  />
+                </Col>
+                <Col xs={12} sm={6}>
+                  <Statistic
+                    title={t("dashboard.heapAlloc")}
+                    value={metricsQuery.data.heapAllocMB.toFixed(1)}
+                  />
+                </Col>
+                <Col xs={12} sm={6}>
+                  <Statistic title={t("dashboard.numGC")} value={metricsQuery.data.numGC} />
+                </Col>
+                <Col xs={12} sm={6}>
+                  <Statistic
+                    title={t("dashboard.uptime")}
+                    value={metricsQuery.data.uptimeSeconds}
+                  />
+                </Col>
+              </Row>
+            ) : !metricsQuery.isLoading ? (
+              <Empty description={t("dashboard.noMetrics")} image={Empty.PRESENTED_IMAGE_SIMPLE} />
+            ) : null}
+          </Card>
+        </section>
+      )}
 
       <section>
         <Card variant="borderless" loading={mfaQuery.isLoading}>

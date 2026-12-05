@@ -274,6 +274,7 @@ export const ADMIN_FULL_PERMISSIONS: UserPermissionSet = {
     "i18n:write",
     // System
     "dashboard:read",
+    "system:read",
   ],
   resources: [
     "users",
@@ -345,6 +346,8 @@ export const ADMIN_FULL_PERMISSIONS: UserPermissionSet = {
     "metering",
     // Localization
     "i18n",
+    // Instance administration
+    "system",
   ],
 };
 

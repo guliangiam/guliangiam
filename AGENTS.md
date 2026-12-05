@@ -3,6 +3,7 @@
 > 适用对象：在本仓库内执行编码、审查、迁移、文档或发布任务的 AI Agent 与人类协作者。
 > 权威源按事实类型分立：设计规范以 `docs/GuliangIAM-开发规范.md` 与 `docs/adr/` 为准；结构与接口事实以 `contracts/schema/*.yaml`、`contracts/registries/*.yaml` 及路由声明为准；运行期行为以代码和真实测试证据为准。生成物不得手改，也不得用文档替代事实源。
 > 本文件是操作契约，不复制规范正文；冲突时先判定事实类型，再以对应权威源为准，并在同一变更中修正本文件。
+> 全仓审查的证据分级、前端 D1-D6 与报告格式可参考本地过程手册 `AGENT_REVIEW_PROMPT.md`（按 `.gitignore` 约定不入库，仅在当前工作区存在时适用）；该文件不另设一套与本文件冲突的授权规则。
 
 ## 1. 项目速览
 
@@ -46,6 +47,8 @@ scripts/                     门禁、生成器、重放验证
 6. **种子数据链**：只改 `db/seeds/V1__guliangiam_seed_init.sql`；禁止新增种子版本；每条 INSERT 幂等、外键用业务键子查询；改完运行 `bash scripts/sync-seed-mirror.sh` 并提交镜像。服务启动默认不重放迁移、不导入种子；只有 `-migrate`/`-seed` 或显式 `AUTO_MIGRATE`/`AUTO_SEED` 才执行（见 §4.3）。**data-enrich 例外**：`internal/bootstrap/seed_sql/V2__admin_profile_enrich.sql` 是历史数据富化版本（migrate.go 直接声明，无 db/seeds 对应源；镜像门禁按「版本严格大于种子最大版本」接受），已应用版本受账本校验和不可变约束（`internal/platform/db/migrate.go`），删改均 fatal；其演示个人信息已按用户显式批准替换为明显合成的占位数据（示例公司 / `+8613800000000` / `DEMO000000000000` / 示例地址，不对应真实个人；`OPEN-API-88` 已关闭），该文件自此仍不得再编辑（含注释）；新增 data-enrich 版本（V3+）仍禁止，如需引入须另行显式裁决。
 7. **契约登记**：新增/修改路由、权限点、错误码、环境变量、表、枚举，必须同步对应注册表与生成物；禁止只改一处。
 8. **文档红线**（`docs/README.md`）：不手写可生成事实（表数/路由数/字段清单）、不写变更叙事、不登记现状偏差；历史只写 `CHANGELOG.md`。
+9. **开放项关闭必须有证据**：`contracts/registries/open-items.yaml` 的 `closed: true`/`status: closed` 只能在实现、测试或正式裁决满足 `close_condition` 后设置；未验证的外部 E2E、缺少审批的安全能力和大型规划不得为降低数量而关闭。保留 open 时必须写清当前缺口、阻塞原因与可复验的下一步。
+10. **授权随任务明确**：用户批准“兼容修复可直接做”时，可实施向后兼容的代码、Schema 声明/前向迁移、DTO 可选字段及有证据的注册表状态更新；删除/重命名 API、AC/需求/菜单/i18n key、改变安全默认值、重开已关闭决策、生产或共享开发库写操作仍须单独确认。未明确授权时按只读审查或先方案后实施处理。
 
 ## 3. 开发引导口令（仅本地/测试）
 
@@ -73,6 +76,7 @@ scripts/                     门禁、生成器、重放验证
 | 安全/租户       | 认证、授权、跨租户、凭据     | `security-model.md`、`tenant_resolution.go`、scopeauthorizer | 可信租户裁决 → 授权前置 → 审计嵌入 → 回归拒绝路径                                             | `check-rls.sh`、`check-credential-masking.py`、安全用例                               |
 | 缺陷修复        | 复现失败、运行期 5xx、回归  | 相关模块 + 最近报告                                                | 复现 → 最小修复 → 回归用例 → 记录未验证边界                                                | 对应门禁 + 目标用例                                                                     |
 | 文档/注册表治理    | 设计文档、注册表 YAML    | `docs/README.md`、`contracts/registries`                    | 改 YAML/正文 → 重新生成渲染层 → 链接/锚点门禁                                             | `gen_registry_md.py`、`gen_traceability.py`、`check-doc-*`                        |
+| 环境变量契约      | 新增/修改 `env.yaml` 变量 | `contracts/registries/env.yaml`、`scripts/gen_env_vars.py` | 改 `internal/**` 读取点与注册表 → `python3 scripts/gen_env_vars.py` 重生成 `.env.example` | `check-registry-sync.py --strict`、`check-generated-zero-diff.sh`                |
 | 发布/回滚       | 部署、迁移 Job、回滚演练   | `docs/operations/{deployment,runbook,backup-dr}.md`        | 先迁移后应用 → 备份快照 → 观察窗口 → 回滚脚本配对                                             | `verify-docs.sh`、部署检查清单                                                         |
 
 ### 4.2 调用逻辑（决策树）
@@ -82,8 +86,10 @@ scripts/                     门禁、生成器、重放验证
 3. 请求涉及 `internal/transport`、`openapi`、权限点 → **API 流**；先查现有路由声明与注册表。
 4. 请求涉及 `web/src/pages`、`shared/ui` → **前端流**；先找同族页面与共享壳。
 5. 请求涉及认证/授权/租户/凭据/审计 → **安全流**；先确认可信租户与拒绝路径。
-6. 请求是"审阅/分析/报告" → **只读流**；不改代码，只产出证据与缺口。
+6. 请求是"审阅/分析/报告" → **只读流**；不改代码，只产出证据与缺口。若同一请求明确要求“审查并修复/优化”，则按已批准 spec 和授权进入修复流，审查台账写入 `.trae/documents/`。
 7. 请求范围、凭据、目标环境、是否允许破坏性操作不明确 → **先提问**，不猜测执行。
+8. 全仓审查或开放项复核 → 先建立 ID 台账、证据分级和风险队列（本地有 `AGENT_REVIEW_PROMPT.md` 时按其执行）；优先 P0/P1 与同根因兼容修复，外部依赖/产品裁决/大型能力分别登记，不以“关闭全部 OPEN”作为唯一完成标准。
+9. 每批结束核对：目标回归、Go/前端适用门禁、分层/模块边界、Schema/OpenAPI/注册表/文档生成物、`CHANGELOG.md` 与未验证边界；是否提交/commit 以用户当次指令为准。
 
 ### 4.3 启动参数（服务进程）
 

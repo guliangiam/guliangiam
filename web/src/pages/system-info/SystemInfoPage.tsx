@@ -10,6 +10,7 @@ import {
   RocketOutlined,
 } from "@ant-design/icons";
 import { getSystemVersion, getSystemInfo, getSystemHealth } from "@/shared/api/iam/system";
+import { PermissionGuard } from "@/shared/ui/PermissionGuard";
 
 function formatBytes(bytes: number): string {
   if (bytes === 0) return "0 B";
@@ -19,6 +20,14 @@ function formatBytes(bytes: number): string {
 }
 
 export default function SystemInfoPage() {
+  return (
+    <PermissionGuard action="system:read">
+      <SystemInfoContent />
+    </PermissionGuard>
+  );
+}
+
+function SystemInfoContent() {
   const { t } = useTranslation("common");
 
   const versionQuery = useQuery({

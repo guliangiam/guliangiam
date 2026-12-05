@@ -1489,13 +1489,11 @@ columns:
   nullable: false
   default: ''''''
 - name: terms_of_use
-  type: VARCHAR(255)
-  nullable: false
-  default: ''''''
+  type: LONGTEXT
+  nullable: true
 - name: privacy_policy
-  type: VARCHAR(255)
-  nullable: false
-  default: ''''''
+  type: LONGTEXT
+  nullable: true
 revision: true
 rls: true
 rls_predicate: guliangiam.is_super_admin() OR EXISTS (SELECT 1 FROM guliangiam.applications

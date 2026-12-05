@@ -52,7 +52,8 @@
 - Access Token 短时有效（默认 60 分钟），Refresh Token 必须旋转、绑定 family、检测重用并支持主动吊销（默认 30 天最大 TTL）
 - **JWT 按用途/profile 校验**：对实际 JWT 验签并校验算法白名单、`kid` 与密钥状态，再按对应 profile 校验 `iss`、`aud`、`exp`、`nbf` 等 claim；不得把单一 claim 集合套用到所有 JWT
 - **Access Token / Refresh Token**：不得仅因采用 JWT 就要求 `nonce`。平台 Access / Refresh Token 采用 `gl_pat_` / `gl_prt_` 前缀的不透明令牌，不做 JWT claim 校验；Access Token 按服务端状态、过期与吊销规则验证，Refresh Token 绑定 family、强制旋转并检测重用
-- **客户端 assertion**：`private_key_jwt` / `client_secret_jwt` 及 JWT Bearer assertion 按客户端认证或授权 profile 校验 `iss`、`sub`、`aud`、`exp`、`jti` 与签名头；以 `jti` 做一次性重放保护，`nonce` 不是通用必填 claim
+- **客户端 assertion**：`private_key_jwt` 及 JWT Bearer assertion 按客户端认证或授权 profile 校验 `iss`、`sub`、`aud`、`exp`、`jti` 与签名头；以 `jti` 做一次性重放保护，`nonce` 不是通用必填 claim
+- **`client_secret_jwt`（HS256；B2，2026-12-05）永久非目标**：不支持、不在 discovery 宣告，也不得作为受支持的客户端 assertion 进入验签流程；注册与运行期拒绝契约见功能需求的 JWT 客户端认证条款。安全理由是 client secret 仅以 Argon2id 哈希保存，而 HS256 验签需要原始 secret，且没有可用于该路径的 DB 托管 KEK/KMS；后续 KMS 能力不自动重开此非目标，重开须另行正式决策
 - **ID Token / OIDC profile**：授权请求携带 `nonce` 时，ID Token 必须回显该值且验证时精确匹配；授权请求未携带时不把 `nonce` 设为必填。入站 OIDC 验证同样以预期 nonce 为条件，不向其他令牌或 assertion 扩散该规则
 - **DPoP proof nonce**：是 DPoP 证明的独立服务端挑战/重放机制，不得与 OIDC ID Token 的 `nonce` 混用
 - **ID Token 签名算法由应用 `token_signing_method` 选择**（封闭枚举 `RS256` / `SM2-SM3`，事实源 `internal/platform/jwks/id_token_algorithms.go`；RSA 密钥不低于 2048 位（默认 2048，常量 `jwtSigningKeySize`），见 `internal/bootstrap/wire_jwks_keys.go` 与 `internal/platform/jwks/manager.go`）。密钥轮换宽限期 ≥ 2 × max token TTL = 60 天（ADR-015）

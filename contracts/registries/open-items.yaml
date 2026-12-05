@@ -257,9 +257,9 @@ items:
     status: open
     surface: FE
     gap: "Provider Center 统一入口与后端 kind 归属不一致：/providers 统一列表已聚合 captcha/notification/face-id 三类数据（专用列表路由 301 重定向 /providers?category=...），但这些 kind 的数据与写入仍走专用 API（/api/v1/captcha-providers、/api/v1/notification-providers、/api/v1/face-id-providers）与专用表（captcha_providers 等）；统一 /api/v1/providers 对 delegated kinds 的创建/改 kind/启用/轮换返回 422（internal/app/providers/delegated.go），kind 收敛未完成"
-    current_disposition: "前端统一 UI 入口、保留专用 API：ProvidersPage 已移除 kind Tabs 与专用 Panel，单一列表由 getUnifiedProvidersPaginated 并行聚合统一 + 三个专用端点，以「类别」+「身份提供商类型」字段为唯一分类依据，编辑/删除/启停按行来源分流回各自端点，租户隔离由各端点服务端 trustedOrgID 裁决保证；验证码测试融合进验证码提供商配置页（CaptchaProviderDetailPage 操作入口 + CaptchaTestModal），独立 /captcha/test 页删除并重定向；后端 kind 收敛（统一 providers 表承载 captcha/faceid/notification）待提供商适配器校准批次之后另行决策"
-    close_condition: "统一 /api/v1/providers 能管理 captcha/faceid/notification kinds，或产品明确决策永久保留专用 API 并将该决策登记入 provider-kinds.yaml 的 managed_via 与本注册表后关闭"
-    code_reference: web/src/pages/providers/ProvidersPage.tsx
+    current_disposition: "前端统一列表与按来源编辑/删除/启停已存在；captcha 创建分流专用端点，FaceId 创建重定向。2026-12-05 深挖修正了此前“Notification 选择后成功 POST /api/v1/providers 并误建身份行”的判断：统一 app/providers 已支持同事务写 providers 与 notification_providers，但 HTTP CreateProviderRequest/PatchProviderRequest 没有 notification 配置，前端 buildCreatePayload 也未提交该字段，因此创建会在 newProvider 的“notification provider config is required”处失败，而不是成功误建。通用 Notification 表单还缺少 webhookUrl/accessToken/config 的完整渠道映射；Push MFA 解析要求同一 ID 的统一目录行与原生行同时存在，不能简单重定向到独立通知创建页。"
+    close_condition: "二选一并附回归证据：①统一 /api/v1/providers 完整支持 Notification（请求/前端按渠道映射 providerType、webhookUrl、accessToken、config 与启用状态，同事务建立目录行和原生行，密钥不明文回显），同时保留 captcha/faceid 的既定委托边界；或②产品明确将 Push MFA 目录提供商与出站通知渠道拆成两个创建流程，修订 Push 解析/建档与现有“Notification 保持统一可创建”测试，并将永久专用 API 决策登记入 provider-kinds.yaml 的 managed_via 与本条目。仅做前端重定向不满足关闭条件。"
+    code_reference: web/src/pages/providers/ProvidersPage.tsx + web/src/shared/hooks/useProviderDetail.ts + internal/transport/http/api/v1/providers/request.go + internal/app/providers/unified_native.go + internal/app/auth/login.go
 
   - id: OPEN-API-29
     status: closed
@@ -560,9 +560,9 @@ items:
     status: open
     surface: API
     severity: high
-    impact: "迁移政策已切换为 ADR-022 声明式 Schema + 生成增量迁移（V1 冻结、V2+ 只增不改，当前结构链 V18），旧「开发期 V1 就地改写/删库重建」政策下的运行期列缺失风险已消除。残留缺口为发布前置：正式首版基线快照归档与生产回滚演练签署尚未完成，完成前生产发布被 readiness 门禁阻断。"
+    impact: "迁移政策已切换为 ADR-022 声明式 Schema + 生成增量迁移（V1 冻结、V2+ 只增不改），旧「开发期 V1 就地改写/删库重建」政策下的运行期列缺失风险已消除。残留缺口为发布前置：正式首版基线快照归档与生产回滚演练签署尚未完成，严格 readiness 仍要求人工证据。"
     gap: "历史 gap（V1 允许就地改写导致账本与文件失配、存量库缺列）已随 ADR-022 落地关闭：结构唯一事实源 contracts/schema/*.yaml，DDL/迁移/回滚均为生成物，check-migrations.sh / check-schema-parity.py / check-generated-zero-diff.sh 门禁承载。现存 gap：① 正式首版基线（初始库快照）归档；② 生产回滚演练记录与签署。"
-    current_disposition: "自动化前置已落地并持续生效：scripts/release/check_release_readiness.py 生成/校验 deploy/release/v1-checksums.sha256（四方言 V1 + schema_sql 镜像 + active V1 快照目录摘要）并扫描部署清单 ALLOW_CHECKSUM_DRIFT；internal/platform/db/migrate.go 在 APP_ENV=production 且 ALLOW_CHECKSUM_DRIFT 为真时 fail-fast；scripts/release/rehearse_v1_restore.py 已在隔离 _drill 库完成 dump→重建→restore→表数比对演练。开发期删库重建仅限隔离审计库（ALLOW_SCHEMA_RESET=1），操作步骤与边界见 docs/operations/runbook.md §12；服务启动默认不重放不导入（-migrate/-seed 显式开关）。仍需人工完成：正式首版基线快照归档与生产回滚演练签署。"
+    current_disposition: "自动化前置已落地并持续生效：scripts/release/check_release_readiness.py 生成/校验 deploy/release/v1-checksums.sha256（四方言 V1 + schema_sql 镜像 + active V1 快照目录摘要）并扫描部署清单 ALLOW_CHECKSUM_DRIFT；internal/platform/db/migrate.go 在 APP_ENV=production 且 ALLOW_CHECKSUM_DRIFT 为真时 fail-fast；scripts/release/rehearse_v1_restore.py 已在隔离 _drill 库完成 dump→重建→restore→表数比对演练。开发期删库重建仅限隔离审计库（ALLOW_SCHEMA_RESET=1），操作步骤与边界见 docs/operations/runbook.md §12；服务启动默认不重放不导入（-migrate/-seed 显式开关）。仍需人工完成：正式首版基线快照归档与生产回滚演练签署。2026-12-05 经用户明确批准，仅更正首次提交即与实际字节不符的六项 manifest 摘要，未改写 V1 内容；Git 证据与旧摘要见 .trae/documents/2026-12-05-open-items-reaudit.md，普通 check_release_readiness.py 已 PASS。MySQL/GaussDB/KingbaseES V1 是 ADR-023 当前态全量重渲染产物，V28 最终形态再次改变三者摘要并已同步 manifest；是否应继续纳入“不可变 V1”摘要仍需发布负责人裁决，不能把每次重算当作历史冻结证明。"
     close_condition: "正式上线批次完成：V1 checksum 已冻结并有比对证据；生产部署清单经审计无 ALLOW_CHECKSUM_DRIFT；首版基线快照与一次完整回滚演练记录归档签署。增量迁移纪律（V2+ 只增、配对回滚、零差异门禁）已由 ADR-022 流程承载，不待本项关闭。"
     code_reference: docs/operations/runbook.md + internal/platform/db/migrate.go + scripts/release/check_release_readiness.py + deploy/release/v1-checksums.sha256 + contracts/schema/history/active/V1
     closed: false
@@ -590,15 +590,15 @@ items:
     closed: true
 
   - id: OPEN-API-60
-    status: open
+    status: closed
     surface: API
     severity: high
-    impact: "client_secret_jwt 无法实现：HS256 验签需要原始 secret，但凭据只存 argon2id 哈希，且本仓库没有可用的 DB 托管密钥设施（见 OPEN-API-39：encryption_keys 无写入方、无服务层、无密钥解析，运行期字段加密走环境变量）。"
-    gap: "encryption_keys 仅有只读元数据仓储（internal/infra/postgres/crypto/repository.go 的 ListActiveForOrg/ListForDecrypt/GetByVersion），返回 KeyMaterialRef/KeyFingerprint 而非密钥材料；无服务层、无写入方、无种子行，无法完成信封加密/解密往返。因此不能把原始 client secret 以信封加密方式落库。"
-    current_disposition: "定稿（B2）按拍板结论降级：client_secret_jwt 不实现、不写入 token_endpoint_auth_methods_supported、不在前端认证方式下拉出现；DCR /register 传该值返回 400 invalid_client_metadata（不回显内部原因），控制台创建返回 422 unsupported；app_client_secrets 只存 argon2id 哈希，不保留 ciphertext 空壳列，也不依赖 encryption_keys。禁止另建一套密钥管理，禁止假实现。"
-    close_condition: "①encryption_keys 具备密钥材料解析服务与写入方（BYOK/HYOK 管理面或运维入口），且有真实加解密往返测试；②client_secret_jwt 使用该设施完成信封加密存储与 HS256 验签（secret ≥32 字节），失败一律 401 invalid_client；③发现文档声明该方式并同步 OpenAPI/注册表/前端 14 语言。"
-    code_reference: internal/app/applications/validation.go
-    closed: false
+    impact: "经 2026-12-05 用户正式裁决，client_secret_jwt（HS256）为永久非目标：不支持、不宣告、不进入验签流程；DCR 提交返回 400 invalid_client_metadata，控制台创建/PATCH 提交返回 422 unsupported，且不得静默归一化为其他认证方式。该裁决不以未来 KMS/BYOK 落地为自动重开条件。"
+    gap: "技术原因仍成立：HS256 需要原始 secret，而 client secret 仅存 argon2id 哈希；OPEN-API-39 的 KMS/BYOK 是独立能力建设，不改变本次非目标裁决。"
+    current_disposition: "B2 既有处置已升级为正式需求裁决：AUTH-023、安全需求、验收标准、ADR-038、oauth2.md 与 applications.md 已统一为拒绝/不宣告契约，删除“必须支持”和“待 KMS 后实现”的矛盾口径；运行期既有拒绝测试与 discovery 闭集保持不变。"
+    close_condition: "已满足：产品/用户明确选择永久非目标；需求、ADR、设计与注册表一致；DCR 400、控制台 422、discovery 不宣告及 token 不接受的代码/测试证据存在。若未来重开，须另行正式决策并新建开放项，不得复用本条的实现条件自动重开。"
+    code_reference: internal/app/applications/validation.go + internal/app/applications/dcr.go + docs/requirements/functional.md + docs/requirements/non-functional.md + docs/adr/ADR-038-access-token-subject-model.md
+    closed: true
 
 
   - id: OPEN-API-61
@@ -839,7 +839,7 @@ items:
     severity: low
     impact: "多副本部署且 Redis 不可用（未配置 REDIS_ADDR 或 Ping 失败）时，本地图形验证码（default / go_captcha）答案降级存于各实例进程内存，挑战与校验跨实例不共享：实例 A 生成的 captchaId 由实例 B 校验必然失败（用户表现为验证码重试一次即通过）。"
     gap: "Redis Store 的 fail-open 降级边界：CAPTCHA_STORE_DRIVER=redis 或配置 REDIS_ADDR 时启用共享 Redis Store（键前缀 captcha: / gc:，TTL 5min），Ping 失败仅告警并回落 MemoryStore，不阻断启动与登录。"
-    current_disposition: "正式接受该边界（2026-11-14）：与 SESSION_CACHE_DRIVER 的 fail-open 先例一致；单实例部署无影响；多实例生产部署应配置可达 Redis 或显式 CAPTCHA_STORE_DRIVER=memory 并接受会话粘性。"
+    current_disposition: "正式接受该边界（2026-11-14）：与 SESSION_CACHE_DRIVER 的 fail-open 先例一致；单实例部署无影响；多实例生产部署应配置可达 Redis 或显式 CAPTCHA_STORE_DRIVER=memory 并接受会话粘性。2026-12-05 增加显式门控的真实 Redis 回归 `TestCaptchaRedisStore_SharedAcrossInstances`：`REDIS_TEST_ADDR=127.0.0.1:6379` 下确认 captchaLocalStore 选择 RedisStore、两个独立客户端 Set/Get 共享、TTL≤5m、删除后另一方不可读；测试使用唯一 key 且不 FLUSHDB。该证据只覆盖隔离实例，不证明任何生产部署已配置 Redis 或粘性会话，故不关闭。"
     close_condition: "部署侧提供可达 Redis（REDIS_ADDR + CAPTCHA_STORE_DRIVER=redis）后降级路径不再触发；或负载均衡保证验证码挑战/校验同实例粘性。"
     code_reference: internal/infra/captcha/local_store.go + internal/bootstrap/runtime_captcha.go
     closed: false
@@ -905,8 +905,8 @@ items:
     severity: medium
     impact: "CAS proxyValidate 不强制代理链深度上限，「最多 5 层」目标态约束未落地，深层代理链不会被拒绝。"
     gap: "design/auth/saml.md（CAS 代理票据节）声明 5 层上限为目标态约束；internal/app/auth/cas.go 无 depth 解析与限制逻辑（grep 零命中）。"
-    current_disposition: "正式登记为目标态开放项（2026-11-21，G4-l 注册表批）：现行代理票据校验以 cas.go 为准；深度约束需解析 proxyValidate 代理链并补拒绝路径。"
-    close_condition: "代理链深度上限落地 cas.go（含拒绝审计与测试），设计章节由目标态转运行期约束。"
+    current_disposition: "2026-12-05 复核确认不能只补 depth 计数：casValidateTicket 只接受 ST- 并按 ticket ID 消费，proxyValidate 复用同一链；PGT 兑换 PT 时没有父 PGT/深度，cas_tickets 无 parent/depth/proxy-chain 列，CASValidateResult 与 proxies 回显也没有链事实。因此当前既没有可执行的代理链，也无可靠的第 6 层拒绝点。需先选择完整实现 PGT 派生链+PT proxyValidate+proxies 回显，或正式裁定不支持 CAS 代理链并收敛表面路由/设计。"
+    close_condition: "二选一：①建立 PGT 父链/深度事实，PT 携带链信息，proxyValidate 接受 PT 并回显 proxies，限制最多 5 层且第 6 层/断链/伪造拒绝有审计与 PG/MySQL 测试；②正式裁定不支持 CAS 代理链，修订设计目标与路由/响应口径并返回明确不支持错误。仅在现有 cas.go 增加计数不满足关闭条件。"
     code_reference: docs/design/auth/saml.md + internal/app/auth/cas.go
     closed: false
 
@@ -922,15 +922,15 @@ items:
     closed: false
 
   - id: OPEN-API-84
-    status: open
+    status: closed
     surface: API
     severity: low
-    impact: "/api/v1/system/ready 声明层 Permission=system:read，但实际装配挂在 ops 组（MetricsTokenMiddleware 实例级令牌门禁），权限点不经租户 PEP 强制——声明与装配语义不一致。"
-    gap: "internal/transport/http/api/v1/system/routes.go 声明 system:read（SurfaceManagement）；internal/bootstrap/chi.go 将 RegisterChiRoutes 挂入 ops 组（ops.Use(MetricsTokenMiddleware)），与 /metrics、/readyz 同门禁。"
-    current_disposition: "正式登记为声明/装配分歧开放项（2026-11-21，G4-l 注册表批）：运行期保护不缺位（ops 令牌门禁生效）；需裁决对齐方向——声明改 ops 语义或端点移入 PEP。"
-    close_condition: "裁决落地：routes 声明与 ops 装配语义对齐（surface/permission 口径修订）或端点移入 PEP 强制，附门禁证据。"
-    code_reference: internal/transport/http/api/v1/system/routes.go + internal/bootstrap/chi.go
-    closed: false
+    impact: "五个 system 运行时端点已从 Metrics Token ops 组移入受会话与 PEP 保护的管理面，并采用精确 system:read 授权；声明、装配、权限投影和控制台行为一致。"
+    gap: "原 ops 挂载导致仪表盘/系统信息页无 Metrics Token 不可用，且 system:read 未注册。现超级管理员全通配可直接访问，其他角色需显式 system/read；viewer/editor/operator 的租户通配 read/write、system:* 均不能访问。health/live 保持精确公开 liveness，CLI 下载与 /metrics、/readyz、pprof 仍由 ops Token 保护。"
+    current_disposition: "2026-12-05 用户批准“移入管理面并管理员限定”。新增 restrictedPermissionModel（仅精确 obj/act 或 */* 匹配）及 SkipReBAC 实例能力开关；permissions.yaml 注册 system:read，admin 回退集与前端 ADMIN_FULL_PERMISSIONS 同步。为遵守“禁止修改已应用 data V1/新增 data V3 需另行裁决”，未修改历史种子：内置 admin 的 */* 已可访问；其他 built-in-admin 成员需由有权限的管理员显式授予 system/read（或经另行批准的数据迁移补授权）。真实 chi 装配测试覆盖匿名即使携带 ops token 也 401、通配策略 403、显式授权/角色继承/*/* 成功、跨租户拒绝、五端点 200、health/live 匿名 200、/readyz 仍 ops Token。auth/bootstrap 全包测试与 registry strict PASS；前端仪表盘无权限跳过指标查询、系统信息页显示 403，两组 11 项测试通过。"
+    close_condition: "已满足：routes 声明与管理面装配一致，system:read 经真实 PEP 强制；ops 探针/metrics 门禁未回退；权限注册表、前端权限投影、runbook 与回归证据齐全；既有非 admin 角色的显式授权部署步骤已记录，不宣称自动补权。"
+    code_reference: internal/bootstrap/chi.go + internal/bootstrap/system_routes_authorization_test.go + internal/transport/http/api/v1/auth/auth_rbac_models.go + internal/app/auth/permissions_query.go + web/src/pages/dashboard/DashboardPage.tsx
+    closed: true
 
   - id: OPEN-API-85
     status: closed
@@ -1052,13 +1052,14 @@ items:
     code_reference: web/src/pages/applications/tabs/BasicTab.tsx + web/src/shared/lib/auth-application-loader.ts + internal/app/applications/dto.go
 
   - id: OPEN-API-95
-    status: open
+    status: closed
     surface: API
-    impact: "应用级《使用条款》/《隐私政策》按 HTML 正文消费，但承载列是 VARCHAR(255)：租户写一份真实条款正文（平台内置默认正文即数千字符）必然在写入时报错或被截断，前端拿到的仍是残缺 HTML，协议弹窗渲染出半句话——管理员看到『保存成功』而用户看到破损内容。"
-    gap: "contracts/schema/20_identity.yaml 的 app_form_config.terms_of_use / privacy_policy 声明为 VARCHAR(255)（与同为正文的 header_html/footer_html/signup_html 用 TEXT 不一致）；internal/infra/postgres/applications/sql_writes.go 直接写入该两列；internal/app/users 与 applications 侧均无长度或形态校验（toConfig 原样透传 *r.TermsOfUse）；消费端 web/src/shared/lib/legal-documents.ts 明确注释 termsOfUse 是 HTML 正文（渲染前 sanitizeHtml），不是 URL。改列型属结构变更，须走声明层 Schema 流与零差异门禁。"
-    current_disposition: "FE-B-15（2026-11-25）核实并登记，不单方面改结构：整组 URL/政策字段迁入「访问入口」并按消费点分组，输入框说明写明「当前版本按 HTML 正文渲染，不是链接；上限 255 字符」（application.accessUrl.groupPolicyDesc），避免管理员误填 URL；不改列型、不改消费端语义。"
-    close_condition: "二选一落地并附证据：①改声明层把两列扩为 TEXT（gen_schema → 迁移与回滚配对 → check-migrations/check-schema-parity/check-generated-zero-diff + MySQL 镜像同步），并在 app 层加正文形态校验；②裁定该两字段语义为 URL，改造 legal-documents 消费端为链接跳转并同步管理页说明。任一方案都需同步 i18n 分组说明与 CHANGELOG。"
-    code_reference: contracts/schema/20_identity.yaml + internal/infra/postgres/applications/sql_writes.go + web/src/shared/lib/legal-documents.ts
+    impact: "应用级《使用条款》/《隐私政策》已按 HTML 正文契约承载：V28 将 app_form_config 两列从 VARCHAR(255) 扩为逻辑 LONGTEXT（PostgreSQL/ GaussDB/KingbaseES 为 TEXT，MySQL 为 MEDIUMTEXT），并移除 TEXT 默认值；创建、PATCH、导入统一限制 100000 字符且拒绝 NUL，超长输入在写库前返回带 field/max 的 422。"
+    gap: "原 255 限制与真实长条款不兼容的问题已消除；CreateApplicationRequest 的 termsOfUse/privacyPolicy 此前在转 Create 命令时被丢弃，现已接入聚合创建。未覆盖任意 100000 字符 HTML 的消毒/安全审计，也未在真实 MySQL 上重放 V28（MySQL 方言无增量链，仅验证当前态生成与 parity）。"
+    current_disposition: "2026-12-05 完成方案①（保留 HTML 正文）：contracts/schema/20_identity.yaml → V28 正/回滚与四方言产物；应用服务新增法律正文校验，创建/更新/导入复用；管理页改为带字数统计的 TextArea 并同步 14 语言上限说明；OpenAPI Create/PATCH 标注 maxLength。隔离 PostgreSQL 18.7 从 V1 重放至 V28，实测 100000/3213 字符往返及 MD5 一致；含超长数据时 V28 down 因 22001 回滚且列保持 TEXT，清空数据后 down 恢复 VARCHAR(255)/默认值。go test 应用与 HTTP 包、check-migrations、check-schema-defaults、check-schema-parity、gen_schema --check、check-generated-zero-diff 通过。"
+    close_condition: "已满足：声明层扩为 TEXT 家族、迁移与回滚配对、四方言镜像和生成/parity/默认值门禁通过；app 层正文大小与 NUL 校验、创建丢失修复、前端长文本录入及回归测试落地；隔离 PG 长文往返与回滚保护有真实证据。"
+    code_reference: contracts/schema/20_identity.yaml + db/postgresql/V28__app_form_config.sql + internal/app/applications/validation.go + internal/transport/http/api/v1/applications/legal_text_validation_test.go + web/src/pages/applications/tabs/BasicTab.tsx
+    closed: true
 
   - id: OPEN-FE-11
     status: open
@@ -1132,14 +1133,15 @@ items:
     code_reference: internal/bootstrap/idempotency_face_scope_test.go + internal/bootstrap/chi.go + web/src/shared/api/http.ts
 
   - id: OPEN-API-101
-    status: open
+    status: closed
     surface: DATA
     severity: medium
-    impact: "check-schema-defaults 自 5bcbaad（feat: add server-side certificate/key generation and export endpoints，G8-a）起在 HEAD 即为红：4 列 TEXT 携带默认值，而 scripts/text-default-baseline.txt 声明存量 0 列且「只减不增」。任何跑 verify-docs.sh 的批次都会被这条既有债务阻断，与本批变更无关。"
-    gap: "债务列：certs.certificate、certs.authority_public_key、certs.authority_root_public_key（contracts/schema/80_governance.yaml:47/54/55）、user_notifications.content（同文件 :507）。历史快照 contracts/schema/history/active/V{1,6,8,9}/80_governance.yaml 中 authority_public_key 原为 VARCHAR(255)，说明类型改动时把默认值一并带进了 TEXT。"
-    current_disposition: "本批（FE-B-19）不改 schema 声明、不调基线：把门禁债务与登录 428 缺陷混入同批会跨越批次边界；调高基线属放宽门禁，须人工裁定并附证据。"
-    close_condition: "优先按基线自身的收敛方向修复而非登记：①从 4 列删除 default（保留 TEXT/LONGTEXT 语义）——已核实全部写入路径在 PostgreSQL 与 MySQL 两个方言中都显式提供这 4 列（internal/infra/postgres/certs/sql.go:44、internal/infra/mysql/certs/sql.go:64、internal/infra/postgres/usernotifications/sql.go:46-47、internal/infra/mysql/usernotifications/repository.go:113-115），且 db/seeds 对 certs 与 user_notifications 的 INSERT 命中数为 0，删除默认值不改变既有行数据；②重生成 V{N} 迁移与四方言镜像，跑 check-migrations.sh、check-schema-parity.py、check-generated-zero-diff.sh 与隔离库重放；③若人工裁定改为登记基线，则同批写 CHANGELOG 说明放宽理由与收敛期限。"
-    code_reference: contracts/schema/80_governance.yaml + scripts/check-schema-defaults.py + scripts/text-default-baseline.txt
+    impact: "原四个 TEXT 默认值债务已由 V24 清除；当前声明与 scripts/text-default-baseline.txt 的 0 列基线一致，check-schema-defaults.py 已恢复通过，无需调高基线。"
+    gap: "certs.certificate、certs.authority_public_key、certs.authority_root_public_key 与 user_notifications.content 均不再携带默认值；写入路径显式提供相关列。2026-12-05 新增的 V28 两列最初保留空串默认值时被同一门禁拦截，已在迁移冻结前改为无默认值，未放宽基线。"
+    current_disposition: "2026-12-05 复核当前 contracts/schema/80_governance.yaml 与 V24 正/回滚；运行 python3 scripts/check-schema-defaults.py 输出 TEXT 默认值 0 / 基线 0、LONGTEXT 默认值 0，PASS；check-migrations.sh、check-schema-parity.py、gen_schema --check 与 check-generated-zero-diff.sh 在 V28 最终形态下通过。"
+    close_condition: "已满足：四列 default 已删除且写入路径显式供值，V24 迁移/回滚与四方言产物齐全；默认值门禁与迁移/ parity /零差异检查通过，基线仍为 0。"
+    code_reference: contracts/schema/80_governance.yaml + db/postgresql/V24__certs_user_notifications.sql + scripts/check-schema-defaults.py + scripts/text-default-baseline.txt
+    closed: true
 
   - id: OPEN-API-102
     status: open

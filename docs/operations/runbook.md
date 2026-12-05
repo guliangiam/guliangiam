@@ -16,7 +16,7 @@
 | livenessProbe | `/healthz` | 重启容器 | 仅判进程存活（死锁/卡死）；响应体含加密能力位 `status`/`profile`/`missing`/`degraded`；`CRYPTO_PROFILE=gm` 且必需能力缺失时进程在监听前 fail-fast（`/healthz` 不可达，不产生运行期 503），仅 `gm_tls` 缺失时返回 200 `status=degraded`；`unavailable`→503 仅覆盖已发布报告的防御/注入用例（`internal/platform/crypto/suite.go`） |
 | readinessProbe | `/readyz` | 摘流（不重启） | 需 `X-Metrics-Token` 或 `Authorization: Bearer <METRICS_SCRAPE_TOKEN>`；实际执行当前驱动 DB Ping（pgx `Ping` / MySQL `PingContext`），失败返回 503 |
 
-**readiness 语义**：`/readyz` 必须先完成真实依赖探测再返回 `{"status":"ok"}`，不得以固定响应充当 readiness；`/api/v1/system/ready` 是同一 DB Ping 的管理面等价端点：运行期装配挂在 ops 组、由 `MetricsTokenMiddleware` 保护（需 `X-Metrics-Token`，与 `/metrics` 同一 token，见 `internal/bootstrap/chi.go` 的 RegisterOpsRoutes）；路由声明层的 `Permission: system:read`（`internal/transport/http/api/v1/system/routes.go`）是契约占位，鉴权口径以装配事实为准（与 §3.4 一致）。`/livez`、`/api/v1/system/health`（legacy 别名）、`/api/v1/system/live` 均为 liveness（`{"status":"ok"}`），不得用作 readiness。应用必须注册 SIGTERM 优雅停机（`signal.Notify` → `http.Server.Shutdown`）。
+**readiness 语义**：`/readyz` 必须先完成真实依赖探测再返回 `{"status":"ok"}`，不得以固定响应充当 readiness；`/api/v1/system/ready` 是同一 DB Ping 的管理面等价端点，需有效会话与显式 `system:read`（不接受租户级 `*`/`read`、`*`/`write` 或 `system`/`*` 通配，超级管理员 `*`/`*` 除外），不接受 Metrics Token。`/api/v1/system/{info,version,metrics,prometheus-info}` 同属该精确授权模型；升级后内置 `admin` 用户的 `*`/`*` 策略可直接访问，其他 `built-in-admin` 成员需由管理员显式授予 `system`/`read`（不要用租户级 `*`/`read` 代替）。`/metrics` 与 `/readyz` 继续由 `MetricsTokenMiddleware` 保护，CLI 下载仍留在 ops 组。`/livez`、`/api/v1/system/health`（legacy 别名）、`/api/v1/system/live` 均为公开 liveness（`{"status":"ok"}`），不得用作 readiness。应用必须注册 SIGTERM 优雅停机（`signal.Notify` → `http.Server.Shutdown`）。
 
 **优雅停机时序**：
 

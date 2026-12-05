@@ -394,33 +394,49 @@ func newReplaceMfaService(revision int64, methods []userdomain.UserMfaMethod) (S
 	return svc, user
 }
 
-func assertMfaConflict(t *testing.T, err error) {
+func requireMfaPreconditionError(t *testing.T, err error, code apperrors.Code, status int) *apperrors.Error {
 	t.Helper()
 	var appErr *apperrors.Error
 	if !errors.As(err, &appErr) {
 		t.Fatalf("expected *apperrors.Error, got %T (%v)", err, err)
 	}
-	if appErr.Code != apperrors.CodeConflict || appErr.HTTPStatus() != 409 {
-		t.Fatalf("code = %q status = %d, want conflict/409", appErr.Code, appErr.HTTPStatus())
+	if appErr.Code != code || appErr.HTTPStatus() != status {
+		t.Fatalf("code = %q status = %d, want %s/%d", appErr.Code, appErr.HTTPStatus(), code, status)
 	}
+	return appErr
 }
 
 func TestService_ReplaceUserMfaMethods_RequiresRevision(t *testing.T) {
-	svc, _ := newReplaceMfaService(1, nil)
+	svc, user := newReplaceMfaService(1, nil)
 	err := svc.ReplaceUserMfaMethods(context.Background(), "org-1", "user-1", 0, []ReplaceUserMfaMethodCommand{
 		{MethodType: "totp", Enabled: false},
 	})
-	assertMfaConflict(t, err)
+	appErr := requireMfaPreconditionError(t, err, apperrors.CodePreconditionRequired, 428)
+	if appErr.Meta["field"] != "revision" {
+		t.Fatalf("missing revision meta = %v, want field=revision", appErr.Meta)
+	}
+	if user.Revision != 1 {
+		t.Fatalf("revision = %d, want unchanged 1", user.Revision)
+	}
 }
 
-func TestService_ReplaceUserMfaMethods_StaleRevisionConflict(t *testing.T) {
-	svc, _ := newReplaceMfaService(2, []userdomain.UserMfaMethod{
+func TestService_ReplaceUserMfaMethods_StaleRevisionPreconditionFailed(t *testing.T) {
+	svc, user := newReplaceMfaService(2, []userdomain.UserMfaMethod{
 		{ID: "method-1", UserID: "user-1", MethodType: "totp", Enabled: true, Verified: true},
 	})
 	err := svc.ReplaceUserMfaMethods(context.Background(), "org-1", "user-1", 1, []ReplaceUserMfaMethodCommand{
 		{ID: "method-1", MethodType: "totp", Enabled: true},
 	})
-	assertMfaConflict(t, err)
+	appErr := requireMfaPreconditionError(t, err, apperrors.CodePreconditionFailed, 412)
+	if appErr.Meta["revision"] != int64(2) {
+		t.Errorf("meta revision = %v, want current 2 (meta=%v)", appErr.Meta, appErr.Meta)
+	}
+	if appErr.Meta["expected"] != int64(2) || appErr.Meta["provided"] != int64(1) {
+		t.Errorf("meta expected/provided = %v/%v, want 2/1", appErr.Meta["expected"], appErr.Meta["provided"])
+	}
+	if user.Revision != 2 {
+		t.Fatalf("revision = %d, want unchanged 2", user.Revision)
+	}
 }
 
 func TestService_ReplaceUserMfaMethods_RejectsClientVerified(t *testing.T) {
@@ -495,7 +511,10 @@ func TestService_ReplaceUserMfaMethods_RevisionIncrementsAndReplayIsRejected(t *
 	err := svc.ReplaceUserMfaMethods(context.Background(), "org-1", "user-1", 1, []ReplaceUserMfaMethodCommand{
 		{ID: "method-1", MethodType: "totp", Enabled: true},
 	})
-	assertMfaConflict(t, err)
+	appErr := requireMfaPreconditionError(t, err, apperrors.CodePreconditionFailed, 412)
+	if appErr.Meta["revision"] != int64(2) || appErr.Meta["provided"] != int64(1) {
+		t.Fatalf("stale replay meta = %v, want current revision 2 and provided 1", appErr.Meta)
+	}
 }
 
 // ---------------------------------------------------------------------------

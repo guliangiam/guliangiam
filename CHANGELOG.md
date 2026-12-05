@@ -467,6 +467,22 @@
 
 ## [Unreleased] — 2026-11-03
 
+- 2026-12-05 **fix(system)：系统运行时端点回归管理面精确授权（OPEN-API-84）**：`ready/info/version/metrics/prometheus-info` 移出 Metrics Token ops 组，改由会话+PEP 强制 `system:read`，拒绝租户 `*`/read、`*`/write 与 `system`/`*`，仅精确授权或 `*`/`*` 放行；health/live 保持公开，`/readyz`、`/metrics`、pprof 与 CLI 下载保持 ops Token。新增权限注册、前端无权限查询门控/403 状态和真实 chi 授权矩阵；`admin` 全通配不受影响，其他 `built-in-admin` 成员需按 runbook 显式补授 `system/read`（未修改不可变 data V1，也未擅自新增 data V3）。
+
+- 2026-12-05 **chore(web)：恢复 pnpm 冻结安装下的 Vue 间接依赖解析**：`web/.npmrc` 仅提升 `vue` 到 public hoist，解决 Scalar/vue-sonner 在 Rolldown 构建中找不到 peer `vue` 的问题，锁文件不变；`pnpm --dir web build` 通过。另将通知列表 query 构造改为静态可识别包装，`check-http-methods.py` 658 个请求全部匹配注册路由；活动 Schema 历史门禁忽略 Finder `.DS_Store`，其他未知文件仍失败。
+
+- 2026-12-05 **docs(auth)：正式裁定 client_secret_jwt 为永久非目标（OPEN-API-60）**：AUTH-023、安全需求、验收标准、ADR-038 与 OAuth/应用设计统一为“不支持、不宣告、不进入验签；DCR 400、控制台创建/PATCH 422”，并补上 PATCH 未知认证方式在归一化前的闭集校验，防止 `client_secret_jwt` 被静默改写为 `none`/`client_secret_basic`；不再把 KMS/BYOK 写成自动重开条件。未来重开须另行正式决策。
+
+- 2026-12-05 **chore(release)：更正首次清单即存在的 V1 SHA-256 记录（OPEN-API-57 未关闭）**：Git 证据确认 PG/active V1 自 `562397e` 未变，旧 manifest 与同一提交实际字节不符；经用户批准仅按当前脚本重算摘要，未改写 V1 内容。普通 release readiness PASS，正式基线快照与恢复/回滚签署仍缺，严格人工检查不通过；其他方言 V1 作为当前态全量重渲染是否应纳入不可变冻结范围待发布裁决。
+
+- 2026-12-05 **test(captcha)：真实 Redis 跨实例答案共享回归（OPEN-API-76 未关闭）**：新增 `REDIS_TEST_ADDR` 显式门控用例，验证两个独立 Store 的 Set/Get、TTL 与删除可见性；隔离 Redis 8.10.3 实测通过，唯一 key、不 FLUSHDB。生产部署/粘性会话证据仍未提供。
+
+- 2026-12-05 **fix(applications)：法律正文长文本契约与创建字段持久化（OPEN-API-95）**：V28 将 `app_form_config.terms_of_use`/`privacy_policy` 从 `VARCHAR(255)` 扩为 LONGTEXT 逻辑类型（PG/ GaussDB/KingbaseES TEXT、MySQL MEDIUMTEXT），移除默认空串；创建、PATCH、导入统一按 rune 限制 100000 字符并拒绝 NUL，422 返回 `field/max`，前端改为带计数 TextArea 并同步 14 语言说明。修复 `POST /applications` 接收该两字段却未映射到 Create 命令的数据丢失。隔离 PG 18.7 验证 V1→V28、100000/3213 字符往返、超长数据下 down 事务失败不截断及清空后回滚/再前滚；未宣称真实 MySQL 重放或任意 HTML 安全审计完成。
+
+- 2026-12-05 **fix(users)：MFA 乐观锁状态码与会话等级不降级**：`PUT /users/{id}/mfa-methods`（及 self-service 对应入口）缺 revision 返回 428、陈旧 revision 返回 412，并保留当前 `revision/expected/provided` 元数据；MFA enable 与 WebAuthn 管理侧删除后的会话轮换复制旧 `AuthenticationLevel`/`AssuranceLevel`，不再被仓储默认成 password/AAL1，未自行提升首次启用 MFA 的认证等级。同步修正 PatchUser/PatchGroup OpenAPI 请求组件与运行时 DTO 的字段漂移；PATCH null 三态仍由 OPEN-API-91 跟踪。
+
+- 2026-12-05 **chore(schema)：OPEN-API-101 关闭与 SQL 检查器表达式修复**：确认四个 TEXT 默认值已由 V24 清除、0 基线未放宽；修复 `check-sql-columns.py` 只解析 Go 拼接 SQL 首个裸字符串导致 list/COUNT WHERE 漏检，支持常量表达式与 `querySearch*`/`queryCountSearch*` 配对，并新增 3 个回归用例。复核 OPEN-FE-09 后修正 Notification 结论：统一后端具备目录行+原生行同事务创建能力，真实缺口是 HTTP/前端未提交原生 notification 配置及渠道字段映射，不以重定向或改表草草关闭。
+
 - 2026-12-05 **fix(auth)：LDAP 与 MySQL 完整登录链路取证及阻断修复（OPEN-API-102）**：真实 MySQL 8.4 服务启动 + password 登录验证 `gl_sess_` HttpOnly Cookie、DB 仅 SHA-256、旧 UUID/随机值/撤销/登出拒绝；修复 MySQL 登录标识重复 JOIN `user_profiles`（1066）、审计 `chain_id=''` 唯一键冲突（1062）与匿名 actor 空串外键（1452）、用户 NOT NULL 列误绑 NULL（1048），并跳过 MySQL 下仅 PG 的 commerce 后台 worker。真实公网 OpenLDAP 首次/再次登录验证同一 Cookie/哈希/登出链路；修复自动注册 `Profile.UserID` 漏填（PG 22P02）与 LDAP identity 未持久化。回归覆盖 sqlmock、真实 MySQL 集成与 LDAP 自动注册；`go test ./...` 全绿。OPEN-API-102 剩余仅为其他特殊登录入口专项 E2E；LDAP 私网目标仍按设计默认拒绝，内网 allowlist 须独立安全审批。
 
 - 2026-12-05 **test(auth)：F2 真实 HTTP/浏览器与双实例取证（OPEN-API-102）**：隔离 PG + 非 superuser 应用角色 + 独立 Redis 下，password 登录下发 `gl_sess_` HttpOnly Cookie、响应不回传凭据、DB 仅 64 位 SHA-256；当前 Cookie `/auth/account` 200，内部 UUID 与随机值均 401；DB 撤销后旧 Redis 键仍在但请求 401。两个真实后端共享 PG/Redis 时，A 登录、B 访问 200，撤销后 B 立即 401；系统 Chrome 的 Playwright setup 登录通过。特殊协议入口与 MySQL 完整服务组合仍保留在 OPEN-API-102，不宣称全入口 E2E 完成。

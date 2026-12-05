@@ -3,7 +3,7 @@ import { useState } from "react";
 import { render, screen } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { App, Form } from "antd";
-import { BasicTab } from "./BasicTab";
+import { BasicTab, MAX_APPLICATION_LEGAL_TEXT_LENGTH } from "./BasicTab";
 import { UiCustomizationTab } from "./UiCustomizationTab";
 import { UI_CUSTOMIZATION_FIELDS } from "../application-payload";
 
@@ -98,6 +98,17 @@ describe("访问入口 URL 字段的归属", () => {
     expect(screen.getAllByText("application.accessUrl.runtimeNoopHint").length).toBe(2);
     expect(screen.getByText("application.accessUrl.recordOnlyHint")).toBeInTheDocument();
   });
+
+  it.each(["termsOfUse", "privacyPolicy"])(
+    "%s 使用可容纳真实协议正文的多行输入并声明 100000 字符上限",
+    (field) => {
+      renderBasicTab();
+      const input = document.querySelector(`textarea#${field}`);
+      expect(input).not.toBeNull();
+      expect(input).toHaveAttribute("maxlength", String(MAX_APPLICATION_LEGAL_TEXT_LENGTH));
+      expect(input).toHaveAttribute("rows", "4");
+    },
+  );
 });
 
 /** FE-B-17：品牌三项（Logo/图标/标题）从「访问入口」搬到「界面定制 · 应用品牌」。 */

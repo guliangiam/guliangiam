@@ -8,6 +8,7 @@ import (
 	"time"
 
 	orgdomain "github.com/guliangiam/guliangiam/internal/domain/organizations"
+	sessiondomain "github.com/guliangiam/guliangiam/internal/domain/sessions"
 	userdomain "github.com/guliangiam/guliangiam/internal/domain/users"
 	platformcrypto "github.com/guliangiam/guliangiam/internal/platform/crypto"
 	apperrors "github.com/guliangiam/guliangiam/internal/platform/errors"
@@ -768,6 +769,113 @@ func TestService_EnableUserMfaSetup_Success_Totp(t *testing.T) {
 		assert.Equal(t, "Built In", user.MfaAccounts[0].Issuer)
 		assert.Equal(t, secret, user.MfaAccounts[0].SecretKey)
 		assert.Equal(t, "totp", user.MfaAccounts[0].Origin)
+	}
+}
+
+func TestService_EnableUserMfaSetup_RotationPreservesAuthenticationLevel(t *testing.T) {
+	const (
+		secret    = "JBSWY3DPEHPK3PXP"
+		oldID     = "previous-session"
+		rotatedID = "rotated-session"
+	)
+	tests := []struct {
+		name           string
+		authentication string
+		assurance      string
+	}{
+		{name: "password AAL1", authentication: "password", assurance: sessiondomain.AssuranceLevelAAL1},
+		{name: "mfa AAL2", authentication: "mfa", assurance: sessiondomain.AssuranceLevelAAL2},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			now := timeNow()
+			user := &userdomain.User{
+				ID:             "user-1",
+				OrganizationID: "org-1",
+				Username:       "alice",
+				Profile:        userdomain.UserProfile{},
+			}
+			oldSession := &sessiondomain.Session{
+				ID:                  oldID,
+				UserID:              user.ID,
+				OrganizationID:      user.OrganizationID,
+				Username:            user.Username,
+				AuthenticationLevel: tt.authentication,
+				AssuranceLevel:      tt.assurance,
+			}
+			var created *sessiondomain.Session
+			revokedID := ""
+			sessions := &mockSessionRepo{
+				getByIDFn: func(_ context.Context, id string) (*sessiondomain.Session, error) {
+					if id != oldID {
+						t.Fatalf("GetByID session = %q, want %q", id, oldID)
+					}
+					return oldSession, nil
+				},
+				revokeFn: func(_ context.Context, id string, revokedAt time.Time) error {
+					revokedID = id
+					if !revokedAt.Equal(now) {
+						t.Fatalf("revokedAt = %v, want %v", revokedAt, now)
+					}
+					return nil
+				},
+				createFn: func(_ context.Context, session *sessiondomain.Session) error {
+					created = session
+					return nil
+				},
+			}
+			uow := &testUnitOfWork{
+				users: &mockUserRepo{
+					getByIDForOrganizationFn: func(_ context.Context, _, _ string) (*userdomain.User, error) {
+						return user, nil
+					},
+				},
+				organizations: &mockOrgRepo{
+					getByIDFn: func(_ context.Context, id string) (*orgdomain.Organization, error) {
+						return &orgdomain.Organization{ID: id, Slug: "built-in", DisplayName: "Built In"}, nil
+					},
+				},
+				sessions: sessions,
+				tokens:   &mockTokenRepo{},
+				records:  &fakeRecordsRepo{},
+			}
+			svc := Service{
+				Clock: svcFakeClock{fixedTime: now},
+				UUID:  svcFakeUUID{fixedID: rotatedID},
+				UOW:   uow,
+			}
+
+			credential, err := svc.EnableUserMfaSetup(ctx(), EnableUserMfaSetupCommand{
+				OrganizationID:    "org-1",
+				UserID:            user.ID,
+				MfaType:           "totp",
+				Secret:            secret,
+				Passcode:          validTotpCode(t, secret, now),
+				RecoveryCodes:     []string{"recovery1"},
+				PreviousSessionID: oldID,
+			})
+			assert.NoError(t, err)
+			if credential == "" {
+				t.Fatal("rotated session credential is empty")
+			}
+			if revokedID != oldID {
+				t.Errorf("revoked session = %q, want %q", revokedID, oldID)
+			}
+			if created == nil {
+				t.Fatal("rotated session was not created")
+			}
+			if created.ID != rotatedID {
+				t.Errorf("new session ID = %q, want %q", created.ID, rotatedID)
+			}
+			if created.AuthenticationLevel != tt.authentication || created.AssuranceLevel != tt.assurance {
+				t.Errorf("new session levels = %q/%q, want %q/%q",
+					created.AuthenticationLevel, created.AssuranceLevel, tt.authentication, tt.assurance)
+			}
+			wantHash := sessiondomain.HashCredential(credential)
+			if created.TokenHash == "" || created.TokenHash != wantHash {
+				t.Errorf("new session credential hash = %q, want SHA-256 of returned credential", created.TokenHash)
+			}
+		})
 	}
 }
 

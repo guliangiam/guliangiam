@@ -27,6 +27,60 @@ func TestAdminPermissionSet_IncludesB2BDomains(t *testing.T) {
 	require.Contains(t, set.Resources, "domains")
 }
 
+func TestSystemReadRequiresExplicitGrantInPermissionProjection(t *testing.T) {
+	t.Run("admin fallback includes system read", func(t *testing.T) {
+		set := adminPermissionSet()
+		require.Contains(t, set.Actions, "system:read")
+		require.Contains(t, set.Resources, resourceSystem)
+	})
+
+	for _, policy := range [][]string{
+		{"viewer", "built-in", "*", "read"},
+		{"editor", "built-in", "*", "read"},
+		{"editor", "built-in", "*", "write"},
+		{"operator", "built-in", "*", "delete"},
+		{"role", "built-in", "system", "*"},
+	} {
+		t.Run(strings.Join(policy, "/"), func(t *testing.T) {
+			svc := &Service{CasbinPolicyManager: stubCasbinPolicies{
+				policies: [][]string{policy},
+			}}
+			actions, resources := svc.resolveFromRealCasbin("org-1", []string{"role"})
+			require.NotContains(t, actions, "system:read")
+			require.NotContains(t, resources, resourceSystem)
+		})
+	}
+
+	t.Run("explicit system read is emitted", func(t *testing.T) {
+		svc := &Service{CasbinPolicyManager: stubCasbinPolicies{
+			policies: [][]string{{"built-in-admin", "built-in", "system", "read"}},
+		}}
+		actions, resources := svc.resolveFromRealCasbin("org-1", []string{"built-in-admin"})
+		require.Contains(t, actions, "system:read")
+		require.Contains(t, resources, resourceSystem)
+	})
+
+	t.Run("full super-admin wildcard emits only system read", func(t *testing.T) {
+		svc := &Service{CasbinPolicyManager: stubCasbinPolicies{
+			policies: [][]string{{"admin", "built-in", "*", "*"}},
+		}}
+		actions, resources := svc.resolveFromRealCasbin("org-1", []string{"admin"})
+		require.Contains(t, actions, "system:read")
+		require.NotContains(t, actions, "system:write")
+		require.NotContains(t, actions, "system:delete")
+		require.Contains(t, resources, resourceSystem)
+	})
+
+	for _, role := range []string{"viewer", "editor", "operator"} {
+		t.Run("hardcoded "+role+" fallback omits system", func(t *testing.T) {
+			svc := &Service{}
+			actions, resources := svc.resolveFromHardcodedSemantics("org-1", []string{role})
+			require.NotContains(t, actions, "system:read")
+			require.NotContains(t, resources, resourceSystem)
+		})
+	}
+}
+
 // 三个安全扩展 provider 的路由 DELETE 均声明为 write（无独立 delete 动作），
 // 管理员回退集不得下发无路由支撑的 :delete，否则前端多出永远无效的权限点。
 func TestAdminPermissionSet_OmitsProviderDeleteKeys(t *testing.T) {

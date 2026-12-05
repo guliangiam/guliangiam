@@ -430,6 +430,11 @@ func (s *Service) EnableUserMfaSetup(ctx context.Context, command EnableUserMfaS
 					LastSeenAt:       now,
 					UpdatedAt:        now,
 					Revision:         1,
+					// Rotation must not silently downgrade the caller's existing
+					// authentication assurance; enabling the first factor does not
+					// by itself imply a completed MFA authentication.
+					AuthenticationLevel: sess.AuthenticationLevel,
+					AssuranceLevel:      sess.AssuranceLevel,
 				}
 				credential, issueErr := sessionsdomain.IssueCredential(fresh)
 				if issueErr != nil {

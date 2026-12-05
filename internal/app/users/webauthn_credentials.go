@@ -371,6 +371,11 @@ func (s *Service) revokeUserAccessCascade(ctx context.Context, tx appuow.UnitOfW
 		LastSeenAt:       now,
 		UpdatedAt:        now,
 		Revision:         1,
+		// The access-revocation cascade rotates the surviving caller session;
+		// preserve its established authentication level instead of letting
+		// the repository defaults downgrade mfa/AAL2 to password/AAL1.
+		AuthenticationLevel: oldSess.AuthenticationLevel,
+		AssuranceLevel:      oldSess.AssuranceLevel,
 	}
 	credential, err := sessionsdomain.IssueCredential(fresh)
 	if err != nil {

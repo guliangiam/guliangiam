@@ -127,6 +127,8 @@ func APIAuthorizationMiddleware(casbinManager AuthorizationPDP, rebacEngine *app
 			// authorize without rewriting either policy family.
 			actions := casbinActionCandidates(r.Method)
 			action := actions[0]
+			restrictWildcardPolicies := false
+			skipReBAC := false
 			// 显式权限点覆盖：少数子资源动作不能被父资源的 write 顺带覆盖
 			// （例如 POST /users/{id}/set-password 必须用 users:password:reset，
 			// 而 POST 的方法别名是 users:write）。覆盖规则来自 route 声明层，
@@ -134,6 +136,8 @@ func APIAuthorizationMiddleware(casbinManager AuthorizationPDP, rebacEngine *app
 			if override, ok := matchPermissionOverride(r.Method, r.URL.Path, overrides); ok {
 				resource, action = splitDeclaredPermission(override.Permission)
 				actions = []string{action}
+				restrictWildcardPolicies = override.RestrictWildcardPolicies
+				skipReBAC = override.SkipReBAC
 			}
 
 			// Resolve enforcer UUID from organization UUID.
@@ -151,6 +155,9 @@ func APIAuthorizationMiddleware(casbinManager AuthorizationPDP, rebacEngine *app
 				return
 			}
 			modelText := principalModel(session.PrincipalType)
+			if restrictWildcardPolicies {
+				modelText = restrictedPermissionModel(session.PrincipalType)
+			}
 
 			// ── Gate 5: Casbin 裁决 ───────────────────────────────────────
 			// OTel span: child of TracingMiddleware top-level HTTP span.
@@ -160,7 +167,7 @@ func APIAuthorizationMiddleware(casbinManager AuthorizationPDP, rebacEngine *app
 				var err error
 				for _, candidate := range actions {
 					action = candidate
-					if session.IsPrivileged {
+					if session.IsPrivileged && !restrictWildcardPolicies {
 						privilegedManager, ok := casbinManager.(PrivilegedAuthorizationPDP)
 						if !ok {
 							span.End()
@@ -194,9 +201,11 @@ func APIAuthorizationMiddleware(casbinManager AuthorizationPDP, rebacEngine *app
 
 			// ── Gate 5b: ReBAC 覆盖检查（Casbin allow 后 ReBAC deny → 403）──
 			// 端点自身就是 ReBAC API → 跳过（否则死循环 / 自证）。
+			// 显式标记 SkipReBAC 的实例级能力没有资源级关系元组，Casbin 精确
+			// 授权即为最终策略；其余管理面仍执行 ReBAC 覆盖。
 			// nsUUID 为空 = 该 org 尚未 seed default namespace → clean skip
 			// （不是 fail-open；只是没有 ReBAC policy 可评估）。
-			if !isRebacEndpoint(r.URL.Path) {
+			if !isRebacEndpoint(r.URL.Path) && !skipReBAC {
 				if rebacEngine == nil {
 					logWarn(r.Context(), "rebac engine unavailable")
 					fields := audit.RequestAuditFields(r, session.Username, resource)

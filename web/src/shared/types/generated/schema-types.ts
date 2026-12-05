@@ -190,8 +190,8 @@ export type AppFormConfig = {
   signin_html: string | null;
   page_html: string | null;
   custom_js: string; // NOT NULL
-  terms_of_use: string; // NOT NULL
-  privacy_policy: string; // NOT NULL
+  terms_of_use: string | null;
+  privacy_policy: string | null;
   created_at: string; // NOT NULL
   updated_at: string; // NOT NULL
   revision: number; // NOT NULL

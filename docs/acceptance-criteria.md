@@ -236,9 +236,9 @@ AC↔需求的双向全量索引在 `traceability-matrix.md`（以 SRS 原编号
 
 **Given** RP 请求 `/.well-known/openid-configuration` 与 `jwks_uri`
 **When** 解析文档并拉取 JWKS
-**Then** 14.13 必备字段与实际路由一致；JWKS 多 kid 重叠窗口：旧 key 保留 ≥ **2× max token TTL**（26.5）；`kid` 未知回源一次（14.8 规则），回源失败拒绝验签且不得使用未知 kid。
+**Then** 14.13 必备字段与实际路由一致；`token_endpoint_auth_methods_supported` 不得包含 `client_secret_jwt`，且 token 运行期不得接受该客户端认证方式；JWKS 多 kid 重叠窗口：旧 key 保留 ≥ **2× max token TTL**（26.5）；`kid` 未知回源一次（14.8 规则），回源失败拒绝验签且不得使用未知 kid。
 
-**验证锚点**：`internal/app/auth/oidc_discovery_test.go:16::TestGetOIDCDiscovery`（issuer、authorize/token/jwks 端点与 scopes/grants/claims 列表）；`internal/platform/jwks/remote_unknown_kid_test.go:142::TestUnknownKidTriggersSingleSourceRefreshAndResolvesNewKey`、`internal/platform/jwks/remote_unknown_kid_test.go:172::TestUnknownKidAfterRefreshRejects`、`internal/platform/jwks/remote_unknown_kid_test.go:379::TestRetiredKeyRemovedFromJWKSStillVerifiesFromCache`（未知 `kid` 单次回源、回源失败拒绝、退役 key 仍可验证）；`internal/platform/jwks/keyring_test.go:63::TestParseKeyRingAcceptsMultipleKeys`（多 `kid` 重叠窗口）。
+**验证锚点**：`internal/app/auth/oidc_discovery.go` 的 `TokenEndpointAuthMethodsSupported` 与 `internal/app/auth/client_auth.go` 的未知/不支持认证方式拒绝分支；`internal/app/auth/oidc_discovery_test.go:16::TestGetOIDCDiscovery`（issuer、authorize/token/jwks 端点与 scopes/grants/claims 列表）；`internal/platform/jwks/remote_unknown_kid_test.go:142::TestUnknownKidTriggersSingleSourceRefreshAndResolvesNewKey`、`internal/platform/jwks/remote_unknown_kid_test.go:172::TestUnknownKidAfterRefreshRejects`、`internal/platform/jwks/remote_unknown_kid_test.go:379::TestRetiredKeyRemovedFromJWKSStillVerifiesFromCache`（未知 `kid` 单次回源、回源失败拒绝、退役 key 仍可验证）；`internal/platform/jwks/keyring_test.go:63::TestParseKeyRingAcceptsMultipleKeys`（多 `kid` 重叠窗口）。
 
 ### AC-TOKEN-008 Consent 管理（AUTH-031）
 
@@ -1870,17 +1870,17 @@ AC↔需求的双向全量索引在 `traceability-matrix.md`（以 SRS 原编号
 
 **Given** 已认证管理员且具备 `applications:write`
 **When** 创建/更新/删除 OAuth 客户端应用，或轮换 client secret
-**Then** 创建成功返回一次性 secret（此后只存 Argon2id 哈希、读接口掩码）；重复 `client_id` 返回 409 `conflict`；非法 `redirect_uri` 返回 422 `unprocessable_entity`；删除前预检关联绑定，存在依赖时拒绝并给出原因；全部写操作写 `records`。
+**Then** 创建成功返回一次性 secret（此后只存 Argon2id 哈希、读接口掩码）；重复 `client_id` 返回 409 `conflict`；非法 `redirect_uri` 返回 422 `unprocessable_entity`；创建或 PATCH 提交 `client_secret_jwt` 同样返回 422 `unprocessable_entity`，不得保存或静默归一化为其他认证方式；删除前预检关联绑定，存在依赖时拒绝并给出原因；全部写操作写 `records`。
 
-**验证锚点**：`internal/app/applications/create_application.go`、`client_secret.go`；`internal/app/applications/client_secret_redline_test.go`、`client_secret_fake_test.go`；路由 `internal/transport/http/api/v1/applications/routes.go`；设计见 [design/iam/applications.md](design/iam/applications.md)。
+**验证锚点**：`internal/app/applications/create_application.go`、`client_secret.go`、`validation.go`；`internal/app/applications/client_secret_redline_test.go`、`client_secret_fake_test.go`；路由 `internal/transport/http/api/v1/applications/routes.go`；设计见 [design/iam/applications.md](design/iam/applications.md)。
 
 ### AC-APP-002 DCR 与导入导出（APP-006/007/009）
 
 **Given** 调用者具备应用管理权限
 **When** 通过 RFC 7591/7592 动态注册或管理客户端，或导入/导出应用配置
-**Then** DCR 校验 `redirect_uri` 长度与白名单、`private_key_jwt` 必须携带 JWKS（缺失 400 `invalid_client_metadata`）；注册响应一次性返回 secret，管理凭据只存哈希；导入不得接收 secret 字段；导出不含任何 secret/私钥；以上均写审计。
+**Then** DCR 校验 `redirect_uri` 长度与白名单、`private_key_jwt` 必须携带 JWKS（缺失 400 `invalid_client_metadata`）；提交 `client_secret_jwt` 返回 400 `invalid_client_metadata` 且不得创建客户端；注册响应一次性返回 secret，管理凭据只存哈希；导入不得接收 secret 字段；导出不含任何 secret/私钥；以上均写审计。
 
-**验证锚点**：`internal/app/applications/dcr.go`；`internal/app/applications/dcr_test.go`（`TestDCRRegistration_RejectsPrivateKeyJWTWithoutJWKS` / `TestDCRRegistration_AcceptsPrivateKeyJWTWithJWKS` / `TestDCRRegistration_DefaultsTokenSigningMethodToRS256`）；设计见 [design/protocol/oauth2.md §14.28](design/protocol/oauth2.md)。
+**验证锚点**：`internal/app/applications/dcr.go`；`internal/app/applications/dcr_test.go`（`TestDCRRegistration_RejectsPrivateKeyJWTWithoutJWKS` / `TestDCRRegistration_AcceptsPrivateKeyJWTWithJWKS` / `TestDCRRegistration_DefaultsTokenSigningMethodToRS256` / `TestValidateDCRRequest` 的 `client_secret_jwt_rejected_as_metadata_error` 子测试）；设计见 [design/protocol/oauth2.md §14.28](design/protocol/oauth2.md)。
 
 ### AC-PROV-001 Provider 注册与健康（PROV-001/002）
 

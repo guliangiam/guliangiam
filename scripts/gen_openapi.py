@@ -2639,16 +2639,69 @@ def generate_component_schemas():
           format: uuid""",
         "PatchUserRequest": """      type: object
       properties:
-        displayName:
+        externalId:
           type: string
-        email:
+        signupApplicationId:
           type: string
-        phone:
+        userType:
           type: string
-        enabled:
+        status:
+          type: string
+        isAdmin:
           type: boolean
-        locked:
-          type: boolean""",
+        isForbidden:
+          type: boolean
+        isDeleted:
+          type: boolean
+        isOnline:
+          type: boolean
+        createdIp:
+          type: string
+        tag:
+          type: string
+        score:
+          type: integer
+        karma:
+          type: integer
+        ranking:
+          type: integer
+        language:
+          type: string
+        title:
+          type: string
+        balance:
+          type: number
+          format: double
+        balanceCredit:
+          type: number
+          format: double
+        balanceCurrency:
+          type: string
+        ipWhitelist:
+          type: string
+        custom1:
+          type: string
+        custom2:
+          type: string
+        custom3:
+          type: string
+        custom4:
+          type: string
+        custom5:
+          type: string
+        custom6:
+          type: string
+        custom7:
+          type: string
+        custom8:
+          type: string
+        custom9:
+          type: string
+        custom10:
+          type: string
+        revision:
+          type: integer
+          format: int64""",
         "UpdateUserProfileRequest": """      type: object
       properties:
         firstName:
@@ -2999,11 +3052,29 @@ def generate_component_schemas():
       properties:
         name:
           type: string
-        description:
+        displayName:
+          type: string
+        manager:
+          type: string
+        contactEmail:
           type: string
         type:
           type: string
-          enum: [virtual, physical, department]""",
+        parentId:
+          type: string
+        isTopGroup:
+          type: boolean
+        isEnabled:
+          type: boolean
+        homepage:
+          type: string
+        users:
+          type: array
+          items:
+            type: string
+        revision:
+          type: integer
+          format: int64""",
         "BulkImportGroupsRequest": """      type: object
       properties:
         groups:
@@ -3970,6 +4041,14 @@ def generate_component_schemas():
         organizationId:
           type: string
           format: uuid
+        termsOfUse:
+          type: string
+          maxLength: 100000
+          description: Sanitized HTML body content for the sign-in terms dialog; empty uses the built-in default.
+        privacyPolicy:
+          type: string
+          maxLength: 100000
+          description: Sanitized HTML body content for the sign-up privacy dialog; empty uses the built-in default.
         tokenSigningMethod:
           type: string
           enum:
@@ -4008,6 +4087,14 @@ def generate_component_schemas():
           type: string
         description:
           type: string
+        termsOfUse:
+          type: string
+          maxLength: 100000
+          description: HTML body content; omit to preserve the current value, send an empty string to clear it.
+        privacyPolicy:
+          type: string
+          maxLength: 100000
+          description: HTML body content; omit to preserve the current value, send an empty string to clear it.
         tokenSigningMethod:
           type: string
           enum:

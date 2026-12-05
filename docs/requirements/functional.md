@@ -46,7 +46,7 @@
 | AUTH-020 | 系统必须支持 Refresh Token 刷新令牌模式 | P0 |
 | AUTH-021 | 系统必须支持 Device Authorization (RFC 8628) | P1 |
 | AUTH-022 | 系统必须支持 Token Exchange (RFC 8693) | P1 |
-| AUTH-023 | 系统必须支持 JWT Bearer Grant (RFC 7523)；`private_key_jwt` / `client_secret_jwt` 仅作为客户端认证机制，不替代授权 grant | P1 |
+| AUTH-023 | 系统必须支持 JWT Bearer Grant (RFC 7523)；客户端认证支持 `private_key_jwt` 等既有机制，且任何 JWT 客户端断言均不替代授权 grant。`client_secret_jwt`（HS256；B2，2026-12-05）为永久非目标，不得注册、宣告或接受 | P1 |
 | AUTH-024 | 系统必须支持 DPoP (RFC 9449) 令牌绑定证明 | P1 |
 | AUTH-025 | 系统必须支持 Dynamic Client Registration (RFC 7591) | P1 |
 | AUTH-026 | 系统必须支持 Token Introspection (RFC 7662) | P0 |

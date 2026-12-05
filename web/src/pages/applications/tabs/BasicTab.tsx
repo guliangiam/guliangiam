@@ -30,6 +30,10 @@ import {
   isCustomAccessUrl,
 } from "../application-urls";
 
+// Keep in sync with internal/app/applications/field_names.go. The database
+// columns are LONGTEXT/TEXT; the ceiling is an API and request-size bound.
+export const MAX_APPLICATION_LEGAL_TEXT_LENGTH = 100_000;
+
 type BasicTabProps = {
   form: FormInstance<ApplicationConfigFormValues>;
   isNew: boolean;
@@ -542,12 +546,22 @@ export function BasicTab({
         >
           <Col xs={24} md={12}>
             <Form.Item label={tr("application.termsOfUse")} name="termsOfUse">
-              <Input placeholder="<p>...</p>" />
+              <Input.TextArea
+                rows={4}
+                maxLength={MAX_APPLICATION_LEGAL_TEXT_LENGTH}
+                showCount
+                placeholder="<p>...</p>"
+              />
             </Form.Item>
           </Col>
           <Col xs={24} md={12}>
             <Form.Item label={tr("application.privacyPolicy")} name="privacyPolicy">
-              <Input placeholder="<p>...</p>" />
+              <Input.TextArea
+                rows={4}
+                maxLength={MAX_APPLICATION_LEGAL_TEXT_LENGTH}
+                showCount
+                placeholder="<p>...</p>"
+              />
             </Form.Item>
           </Col>
         </AccessUrlGroup>

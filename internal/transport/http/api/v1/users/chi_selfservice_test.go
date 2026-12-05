@@ -26,6 +26,7 @@ import (
 	usermock "github.com/guliangiam/guliangiam/internal/domain/users/mock"
 	"github.com/guliangiam/guliangiam/internal/platform/clock"
 	apperrors "github.com/guliangiam/guliangiam/internal/platform/errors"
+	httperr "github.com/guliangiam/guliangiam/internal/platform/http"
 	platformuuid "github.com/guliangiam/guliangiam/internal/platform/uuid"
 	authtransport "github.com/guliangiam/guliangiam/internal/transport/http/api/v1/auth"
 	"github.com/pquerna/otp/totp"
@@ -340,6 +341,63 @@ func TestSelfService_ReplaceMfaMethods(t *testing.T) {
 
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	assert.JSONEq(t, `{"status":"updated","msg":"resource updated"}`, rec.Body.String())
+}
+
+func TestReplaceMfaMethods_RevisionPreconditionStatuses(t *testing.T) {
+	tests := []struct {
+		name            string
+		path            string
+		body            string
+		currentRevision int64
+		wantStatus      int
+		wantCode        apperrors.Code
+		wantDetails     map[string]any
+	}{
+		{
+			name: "self service missing revision is 428 before user lookup",
+			path: "/api/v1/auth/mfa-methods", body: `{"items":[]}`,
+			wantStatus: http.StatusPreconditionRequired, wantCode: apperrors.CodePreconditionRequired,
+			wantDetails: map[string]any{"field": "revision"},
+		},
+		{
+			name: "self service stale revision is 412 with current revision",
+			path: "/api/v1/auth/mfa-methods", body: `{"revision":1,"items":[]}`, currentRevision: 2,
+			wantStatus: http.StatusPreconditionFailed, wantCode: apperrors.CodePreconditionFailed,
+			wantDetails: map[string]any{"field": "revision", "revision": float64(2), "expected": float64(2), "provided": float64(1)},
+		},
+		{
+			name: "management missing revision is 428 before user lookup",
+			path: "/api/v1/users/target-user/mfa-methods", body: `{"items":[]}`,
+			wantStatus: http.StatusPreconditionRequired, wantCode: apperrors.CodePreconditionRequired,
+			wantDetails: map[string]any{"field": "revision"},
+		},
+		{
+			name: "management stale revision is 412 with current revision",
+			path: "/api/v1/users/target-user/mfa-methods", body: `{"revision":1,"items":[]}`, currentRevision: 2,
+			wantStatus: http.StatusPreconditionFailed, wantCode: apperrors.CodePreconditionFailed,
+			wantDetails: map[string]any{"field": "revision", "revision": float64(2), "expected": float64(2), "provided": float64(1)},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			ctrl := gomock.NewController(t)
+			h := newSelfServiceHarness(ctrl)
+			if tt.currentRevision > 0 {
+				user := selfSvcUser()
+				user.Revision = tt.currentRevision
+				h.users.EXPECT().GetByIDForOrganization(gomock.Any(), gomock.Any(), selfSvcOrgID).Return(user, nil)
+			}
+
+			rec := h.serve(withSelfServiceSession(selfServiceRequest(http.MethodPut, tt.path, tt.body)))
+
+			require.Equal(t, tt.wantStatus, rec.Code, rec.Body.String())
+			var response httperr.ErrorResponse
+			require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &response))
+			assert.Equal(t, string(tt.wantCode), response.Error.Code)
+			assert.Equal(t, tt.wantDetails, response.Error.Details)
+			assert.Equal(t, response.Error.Details, response.Error.Meta)
+		})
+	}
 }
 
 func TestSelfService_UpdatePreferredMfa(t *testing.T) {

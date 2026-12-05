@@ -324,6 +324,7 @@ func TestService_CreateApplication(t *testing.T) {
 	created, err := svc.CreateApplication(ctx, CreateApplicationCommand{
 		OrganizationID: "org-001", ActorID: actorID, Slug: "my-app", DisplayName: "My Application",
 		Category: "web", AppType: "native", Status: "active",
+		TermsOfUse: "<h1>Terms</h1><p>long legal body</p>", PrivacyPolicy: "<p>privacy body</p>",
 		ClientID:     "", // Empty → must auto-generate
 		RedirectURIs: []string{"https://example.com/callback"},
 		GrantTypes:   []string{"authorization_code"},
@@ -343,6 +344,9 @@ func TestService_CreateApplication(t *testing.T) {
 	}
 	if app.Slug != "my-app" {
 		t.Errorf("expected Slug 'my-app', got %q", app.Slug)
+	}
+	if app.TermsOfUse != "<h1>Terms</h1><p>long legal body</p>" || app.PrivacyPolicy != "<p>privacy body</p>" {
+		t.Errorf("legal texts were not carried through create: terms=%q privacy=%q", app.TermsOfUse, app.PrivacyPolicy)
 	}
 	if len(repo.apps) != 1 {
 		t.Fatalf("expected 1 application in repo, got %d", len(repo.apps))
