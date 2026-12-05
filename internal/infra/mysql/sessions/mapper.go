@@ -34,6 +34,7 @@ func toSession(row sessionRow) (*domain.Session, error) {
 		IsPrivileged:        row.IsPrivileged,
 		LifecycleID:         row.LifecycleID,
 		TicketID:            row.TicketID,
+		TokenHash:           row.TokenHash,
 		DeviceInfo:          map[string]any{},
 	}
 

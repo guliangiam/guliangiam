@@ -615,7 +615,7 @@
 | `OPEN-API-05` | `contracts/registries/open-items.yaml` |
 | `OPEN-API-100` | `contracts/registries/open-items.yaml` |
 | `OPEN-API-101` | `contracts/registries/open-items.yaml` |
-| `OPEN-API-102` | `docs/acceptance-criteria.md`, `docs/adr/ADR-013-session-state-machine.md`, `docs/adr/ADR-040-session-cookie-credential-hash.md`, `docs/architecture/security-model.md`, `contracts/registries/open-items.yaml` |
+| `OPEN-API-102` | `docs/acceptance-criteria.md`, `docs/adr/ADR-013-session-state-machine.md`, `docs/adr/ADR-040-session-cookie-credential-hash.md`, `contracts/registries/open-items.yaml` |
 | `OPEN-API-11` | `contracts/registries/open-items.yaml` |
 | `OPEN-API-12` | `contracts/registries/open-items.yaml` |
 | `OPEN-API-13` | `contracts/registries/open-items.yaml` |

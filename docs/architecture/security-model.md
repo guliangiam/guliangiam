@@ -20,7 +20,7 @@
 | S-01 | 三类密码学资产（随机串 / 密钥对 / 证书）各有独立存储形态与读面，不得混用 | 本节；§2.7 | AC-CRYPTO-004 | `contracts/schema/20_identity.yaml`（`client_secret_hash`）、`contracts/schema/40_session.yaml`（`token_hash`）、`contracts/schema/80_governance.yaml`（`keys`/`certs`） |
 | S-02 | 私钥只以密文形态落库或仅在部署期注入，读接口不得回传明文；唯一放行的明文出口是同时满足三重闸门（钉选专属权限点 `keys:export`/`certs:export`、`key.exported`/`certs.exported` 审计、`Cache-Control: no-store`）的一次性导出端点（G8 系列经显式授权能力，见 AC-KEY-004） | §2.7；AC-JWKS-001；AC-KEY-004 | AC-JWKS-001、AC-KEY-004 | `internal/app/keys/dto.go`、`internal/app/certs/mapper.go`、`internal/app/keys/export_key.go`、`internal/app/certs/export_cert.go` |
 | S-03 | 缺失密钥 fail-close：所有环境拒绝启动，无明文降级；签发路径不得改用占位密钥 | §2.7 红线；§2.21 | AC-KEY-003、AC-CRYPTO-001 | `internal/platform/crypto/field_encryption.go`、`internal/bootstrap/wire_jwks_keys.go` |
-| S-04 | 所有 bearer 凭据只存哈希（可带前缀），明文仅在创建/轮换响应出现一次 | §2.17 | AC-TOKEN-013、AC-SESSION-002 | `internal/platform/crypto/token_hash.go`、`internal/domain/sessions/credential.go`、`contracts/schema/40_session.yaml`（`session_credentials.token_hash`）；MySQL 镜像会话写入按 ADR-040 显式 unavailable，跟踪 OPEN-API-102 |
+| S-04 | 所有 bearer 凭据只存哈希（可带前缀），明文仅在创建/轮换响应出现一次 | §2.17 | AC-TOKEN-013、AC-SESSION-002 | `internal/platform/crypto/token_hash.go`、`internal/domain/sessions/credential.go`、`contracts/schema/40_session.yaml`（`session_credentials.token_hash`）；PostgreSQL/MySQL 均已实现凭据读写，真实 MySQL 8.4 仓储集成证据见 ADR-040 |
 | S-05 | 审计与业务同事务写入，`records` 以哈希链串联并锚定 | [ADR-031](../adr/ADR-031-region-residency-sm-crypto-audit-chain.md)；[audit.md](../design/infrastructure/audit.md) | AC-AUDITCHAIN-001、AC-AUDITCHAIN-002 | `contracts/schema/60_audit.yaml`、`internal/platform/outbox/providers/audit/chain.go` |
 | S-06 | 租户隔离双防线：RLS FORCE 强制 + TenantFilter 作用域注入（StrictMode=false，未认证请求显式回落 built-in 供公开 discovery），无作用域即空结果 | §2.9.1；ADR-016、ADR-036 | AC-TENANT-003、AC-RLS-001、AC-RLS-002 | `contracts/registries/tenant-isolation.yaml`、`internal/platform/db/rls.go`、`internal/transport/http/middleware/tenant_filter.go` |
 | S-07 | 授权 fail-close：Casbin/ReBAC 不可用或评估出错一律拒绝（503） | §2.8 | AC-PERM-001、AC-PERM-003、AC-PERM-004 | `internal/transport/http/api/v1/auth/auth_middleware.go`、`route.Definition.Permission` |
@@ -240,7 +240,7 @@ Refresh token 轮换 + 族撤销：
 4. 检测并缓解 token 盗窃：攻击者使用窃取的 token 后，合法客户端的下一次轮换将触发族撤销
 5. Access token 和 refresh token 以 SHA-256 哈希存储；原始值创建后不再返回
 6. Refresh token 密文以固定可识别前缀标记；落库只存 SHA-256 哈希，原始密文仅存在于换码端点的内存中，不落盘、不入日志
-7. **会话 Cookie 已哈希化（ADR-040）**：Cookie 值为 `gl_sess_` 前缀的 256 bit 随机凭据，`session_credentials` 只存 SHA-256；内部 `sessions.id` 仅用于审计、管理面与 CAS 关联，OIDC `sid` 保持独立。缓存以 token 哈希为索引、内部 ID 为会话键；缓存命中时仍在同一 RLS 策略事务内按内部 ID 读取权威活性字段，撤销不依赖 Redis DEL 成功。MySQL 镜像首批未实现凭据表读写，登录创建会话显式返回 unavailable，不回退按主键认证。
+7. **会话 Cookie 已哈希化（ADR-040）**：Cookie 值为 `gl_sess_` 前缀的 256 bit 随机凭据，`session_credentials` 只存 SHA-256；内部 `sessions.id` 仅用于审计、管理面与 CAS 关联，OIDC `sid` 保持独立。缓存以 token 哈希为索引、内部 ID 为会话键；缓存命中时仍在同一 RLS 策略事务内按内部 ID 读取权威活性字段，撤销不依赖 Redis DEL 成功。MySQL 仓储同样实现凭据表与哈希回源，不回退按主键认证；其 UoW 暂不使用 Redis 快速路径。
 
 ### 2.18 账户锁定
 

@@ -61,6 +61,7 @@ func (r Repository) queryByID(ctx context.Context, query string, args ...any) (*
 		&row.UserAgent, &row.ExpiresAt, &row.RevokedAt, &row.CreatedAt,
 		&row.LastSeenAt, &row.UpdatedAt, &row.Revision, &row.AuthenticationLevel,
 		&row.AssuranceLevel, &row.IsPrivileged, &row.LifecycleID, &row.TicketID,
+		&row.TokenHash,
 	)
 	if err != nil {
 		if err == sql.ErrNoRows {
@@ -74,6 +75,39 @@ func (r Repository) queryByID(ctx context.Context, query string, args ...any) (*
 		return nil, apperrors.NewInternal("decode session")
 	}
 	return session, nil
+}
+
+// GetByTokenHash resolves the external cookie credential through its SHA-256
+// digest. The returned ID is always the internal session UUID (ADR-040).
+func (r Repository) GetByTokenHash(ctx context.Context, tokenHash string) (*domain.Session, error) {
+	return r.queryByID(ctx, queryGetSessionByTokenHash, tokenHash)
+}
+
+// GetActivity returns authoritative liveness fields for cache-hit validation.
+func (r Repository) GetActivity(ctx context.Context, id string) (*domain.Session, error) {
+	var (
+		session   domain.Session
+		state     string
+		expiresAt time.Time
+		revokedAt sql.NullTime
+		lastSeen  time.Time
+		revision  int64
+	)
+	err := r.db.QueryRowContext(ctx, queryGetSessionActivity, id).Scan(
+		&session.ID, &state, &expiresAt, &revokedAt, &lastSeen, &revision,
+	)
+	if err != nil {
+		if err == sql.ErrNoRows {
+			return nil, apperrors.NewNotFound("session not found")
+		}
+		return nil, err
+	}
+	session.SessionState = domain.State(state)
+	session.ExpiresAt = expiresAt
+	session.RevokedAt = nullTimePtr(revokedAt)
+	session.LastSeenAt = lastSeen
+	session.Revision = revision
+	return &session, nil
 }
 
 func (r Repository) List(ctx context.Context, q domain.ListQuery) ([]*domain.Session, int64, error) {
@@ -105,6 +139,7 @@ func (r Repository) List(ctx context.Context, q domain.ListQuery) ([]*domain.Ses
 			&row.UserAgent, &row.ExpiresAt, &row.RevokedAt, &row.CreatedAt,
 			&row.LastSeenAt, &row.UpdatedAt, &row.Revision, &row.AuthenticationLevel,
 			&row.AssuranceLevel, &row.IsPrivileged, &row.LifecycleID, &row.TicketID,
+			&row.TokenHash,
 		); err != nil {
 			return nil, 0, err
 		}
@@ -143,12 +178,6 @@ func nullableBool(b *bool) sql.NullBool {
 // ── Write ───────────────────────────────────────────────────────────────
 
 func (r Repository) Create(ctx context.Context, session *domain.Session) error {
-	// ADR-040: MySQL session-credential lookup is not implemented in the first
-	// batch. Refuse to create a session that could never be authenticated again
-	// (and never silently fall back to the internal ID as the cookie value).
-	if session.TokenHash != "" {
-		return apperrors.NewUnavailable("session credential storage is not implemented for MySQL")
-	}
 	deviceInfo, err := json.Marshal(session.DeviceInfo)
 	if err != nil {
 		return err
@@ -167,6 +196,13 @@ func (r Repository) Create(ctx context.Context, session *domain.Session) error {
 		session.Revision,
 		authLevel, assuranceLevel,
 	)
+	if err != nil {
+		return err
+	}
+	if session.TokenHash == "" {
+		return apperrors.NewInternal("session token hash is required")
+	}
+	_, err = r.db.ExecContext(ctx, queryInsertSessionCredential, session.ID, session.TokenHash, domain.CredentialHashVersion)
 	return err
 }
 

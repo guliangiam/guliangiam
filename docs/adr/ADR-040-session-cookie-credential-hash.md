@@ -1,6 +1,6 @@
 # ADR-040: 会话 Cookie 凭据与内部会话主键分离（令牌哈希存储）
 
-- 状态：[Current]（PostgreSQL 首批已落地；MySQL 镜像适配仍登记 `OPEN-API-102` 后续边界）
+- 状态：[Current]（PostgreSQL 与 MySQL 会话凭据读写均已落地；剩余浏览器 E2E、真实 Redis 多进程与 PG 回滚演练登记 `OPEN-API-102`）
 - 日期：2026-12-04
 - 关联：修订 [ADR-013](ADR-013-session-state-machine.md) 的会话标识语义；落实 [security-model.md](../architecture/security-model.md) S-04 与 [AC-SESSION-002](../acceptance-criteria.md)
 
@@ -137,7 +137,7 @@
 
 ## 验证证据
 
-当前 PostgreSQL 首批已落地（2026-12-04），证据如下；MySQL 适配与真实浏览器全入口 E2E 仍未完成，保留在 `OPEN-API-102`。
+当前 PostgreSQL 与 MySQL 凭据读写均已落地（2026-12-05），证据如下；真实浏览器全入口 E2E、真实 Redis 多进程撤销与 PG 安全回滚演练仍未完成，保留在 `OPEN-API-102`。
 
 1. **结构（已取证）**：`contracts/schema/40_session.yaml` 新增 `session_credentials`（`session_id` 主键/级联外键、`token_hash` 唯一、`hash_version`）；V27 正/回滚与四方言产物由生成器产出，`check-migrations.sh` PASS、`check-schema-parity.py` PASS（165 表）、`gen_schema.py --check` 零差异。隔离 PG 库从 V1 连续迁移至 V27 成功；全新库 `guliangiam_f2_grant_verify` 迁移后以 `has_table_privilege` 实测 `guliangiam_app` 对 `session_credentials` 的 SELECT/INSERT/UPDATE/DELETE 均为 true，`SET ROLE guliangiam_app` 查询该表受 FORCE RLS 约束（无租户上下文时仅见 0 行）；另以非属主 `guliangiam_app` + `app.current_role=member` 实测同租户 SELECT/INSERT 成功、切换到他租户 UUID 后 SELECT 为 0 行。生成器自 V27 起在全部 DDL 之后重放应用角色授权——授权若置于 `CREATE TABLE` 之前会漏掉新表（真实 PG 复验发现并修正）。
 2. **签发（单元/路由回归）**：`domain/sessions/credential.go` 使用 256 bit CSPRNG + `gl_sess_` 前缀，`CredentialPlaintext` 标记 `json:"-"`；password/LDAP/social/Kerberos/Face ID/QR（含匿名扫码）/WebAuthn/SAML/MFA/改密与重置轮换均已接入。Kerberos login/negotiate 有回归用例断言明文凭据只出现在 Set-Cookie、不出现在 JSON；SAML ACS 有回归用例断言 public 路由从 Cookie 解析内部 `PreviousSessionID`，且非 401 解析失败中止 ACS。`go test ./...` 全绿。
@@ -145,9 +145,9 @@
 4. **缓存与撤销（单元回归）**：内存/Redis 均维护 `token_hash → 内部 ID` 索引，会话主体仍按内部 ID 缓存；Delete 同步删除索引，批量撤销 `InvalidateAll`。`internal/infra/cache` 与 `internal/infra/postgres/sessions` 测试通过。
 5. **协议（现有回归）**：CAS/OIDC `sid` 未改动；`go test ./...` 含 CAS、OIDC、front/back-channel logout、SAML ACS 用例。登出族新增终态解析：过期/撤销会话仍能按凭据取得内部 ID 并执行 CAS/front-channel 清理，依赖故障返回错误而非按“未知 Cookie”静默成功；密码重置新增无当前会话时仍 `RevokeByUser` + 撤销 refresh/access token 的回归。尚未执行真实 RP/浏览器栈 E2E。
 6. **审计与日志**：未新增 Cookie 明文日志；明文只经 `Set-Cookie` 与请求内存流转。既有全量日志脱敏门禁待最终 `verify-docs.sh`/CI 复核。
-7. **MySQL 边界**：`internal/infra/mysql/sessions/repository.go` 在 `TokenHash != ""` 时返回 `unavailable`，不回退 `WHERE id = ?`；`GetByTokenHash` 未实现，app 层 fail-closed。
+7. **MySQL（2026-12-05 已适配）**：`internal/infra/mysql/sessions/repository.go` 与 PG 对齐：Create 写 `sessions` + `session_credentials`，提供 `GetByTokenHash`、`GetActivity`，GetByID/List 回填 `TokenHash`，不回退 `WHERE id = ?` 认证。sqlmock 契约测试通过；在隔离 MySQL 8.4.13 + 生成的当前态 DDL 上，真实覆盖 Create 双写、DB 只存哈希、哈希命中、GetByID 回填、未知哈希 404、撤销后 GetActivity；另在真实事务中 Create 后 ROLLBACK，验证 sessions 与 session_credentials 均为 0 行（同连接同事务，不会留下无会话凭据）。MySQL UoW 暂未接 SessionCacheUoW，因此走 DB 回源与权威活性查询，不使用 Redis 快速路径。
 
-剩余出口（关闭 OPEN-API-102 前）：真实浏览器全登录入口 Cookie 断言、Redis 跨实例撤销集成、隔离 PG 回滚演练、MySQL 适配或正式登记长期能力边界。
+剩余出口（关闭 OPEN-API-102 前）：真实浏览器全登录入口 Cookie 断言、真实 Redis 多进程撤销/故障注入、隔离 PG 安全回滚演练。MySQL 代码与真实 8.4 仓储集成已完成；完整 MySQL 服务启动/登录组合仍随双方言发布验证执行。
 
 ## 复审条件
 

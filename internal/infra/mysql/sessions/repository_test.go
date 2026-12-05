@@ -33,7 +33,7 @@ var sessionCols = []string{
 	"session_state", "sid", "device_info", "ip", "user_agent",
 	"expires_at", "revoked_at", "created_at", "last_seen_at",
 	"updated_at", "revision", "authentication_level",
-	"assurance_level", "is_privileged", "lifecycle_id", "ticket_id",
+	"assurance_level", "is_privileged", "lifecycle_id", "ticket_id", "token_hash",
 }
 
 // 固定时间戳，避免测试依赖 now()
@@ -59,7 +59,7 @@ func newTestSessionRow(id, userID, username, appSlug string) []driver.Value {
 		deviceInfo, "127.0.0.1", "Mozilla/5.0",
 		// 13-20: expires_at, revoked_at, created_at, last_seen_at, updated_at, revision, authentication_level, assurance_level
 		fixedExpires, nil, fixedNow, fixedNow, fixedNow, int64(1), "password", "aal1",
-		false, "", "",
+		false, "", "", "token-hash-value",
 	}
 }
 
@@ -130,6 +130,9 @@ func TestRepository_Create(t *testing.T) {
 			"aal1",     // assurance_level 由认证等级归一
 		).
 		WillReturnResult(sqlmock.NewResult(1, 1))
+	mock.ExpectExec(regexp.QuoteMeta("INSERT INTO `session_credentials`")).
+		WithArgs("sess-1", "test-token-hash", domain.CredentialHashVersion).
+		WillReturnResult(sqlmock.NewResult(1, 1))
 
 	r := NewRepository(db)
 	s := &domain.Session{
@@ -138,6 +141,7 @@ func TestRepository_Create(t *testing.T) {
 		ApplicationID: "app-1",
 		SessionState:  domain.StateActive,
 		Sid:           "sid-xyz",
+		TokenHash:     "test-token-hash",
 		DeviceInfo:    map[string]any{"browser": "Safari"},
 		IPAddress:     "10.0.0.1",
 		UserAgent:     "Safari/18",
@@ -150,6 +154,41 @@ func TestRepository_Create(t *testing.T) {
 
 	err := r.Create(context.Background(), s)
 	assert.NoError(t, err)
+}
+
+func TestRepository_GetByTokenHash_Found(t *testing.T) {
+	db, mock := newMockDB(t)
+	defer db.Close()
+
+	mock.ExpectQuery(regexp.QuoteMeta("SELECT s.id")).
+		WithArgs("credential-hash").
+		WillReturnRows(sqlmock.NewRows(sessionCols).AddRow(newTestSessionRow("sess-1", "user-1", "alice", "my-app")...))
+
+	r := NewRepository(db)
+	s, err := r.GetByTokenHash(context.Background(), "credential-hash")
+	assert.NoError(t, err)
+	assert.Equal(t, "sess-1", s.ID)
+	assert.Equal(t, "token-hash-value", s.TokenHash)
+}
+
+func TestRepository_GetActivity_ReturnsRevokedState(t *testing.T) {
+	db, mock := newMockDB(t)
+	defer db.Close()
+	revokedAt := fixedNow.Add(-time.Minute)
+	activityCols := []string{"id", "session_state", "expires_at", "revoked_at", "last_seen_at", "revision"}
+	mock.ExpectQuery(regexp.QuoteMeta("SELECT id, session_state, expires_at, revoked_at, last_seen_at, revision")).
+		WithArgs("sess-1").
+		WillReturnRows(sqlmock.NewRows(activityCols).
+			AddRow("sess-1", "revoked", fixedExpires, revokedAt, fixedNow, int64(7)))
+
+	r := NewRepository(db)
+	activity, err := r.GetActivity(context.Background(), "sess-1")
+	assert.NoError(t, err)
+	assert.Equal(t, domain.StateRevoked, activity.SessionState)
+	if assert.NotNil(t, activity.RevokedAt) {
+		assert.Equal(t, revokedAt, *activity.RevokedAt)
+	}
+	assert.Equal(t, int64(7), activity.Revision)
 }
 
 // ─── Revoke ──────────────────────────────────────────────────────────
