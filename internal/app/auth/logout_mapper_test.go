@@ -99,6 +99,10 @@ func (r *mockSessionRepoForLogout) GetByTokenHash(ctx context.Context, tokenHash
 	return r.GetByID(ctx, tokenHash)
 }
 
+func (r *mockSessionRepoForLogout) GetActivity(ctx context.Context, id string) (*sessiondomain.Session, error) {
+	return r.GetByID(ctx, id)
+}
+
 func (r *mockSessionRepoForLogout) GetByIDForOrganization(ctx context.Context, id, organizationID string) (*sessiondomain.Session, error) {
 	session, err := r.GetByID(ctx, id)
 	if err != nil {

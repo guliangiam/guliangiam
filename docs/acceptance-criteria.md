@@ -983,7 +983,7 @@ AC↔需求的双向全量索引在 `traceability-matrix.md`（以 SRS 原编号
 **When** 登录成功
 **Then** 会话标识重新生成，旧会话被撤销；会话 Token 仅以哈希入库，明文只存在于 HttpOnly Cookie。
 
-**验证锚点**：凭据生成/哈希 `internal/domain/sessions/credential.go` 与 `credential_test.go`；PG 哈希回源 `internal/infra/postgres/sessions/sql.go`（`queryGetSessionByTokenHash`）；请求解析 `internal/app/auth/get_session_context.go`；Cookie 下发 `internal/transport/http/api/v1/auth/cookie.go`；会话固定与轮换 `internal/app/sessions/rotate_test.go:14::TestService_RotateCurrentSession`、`internal/app/auth/session_rotation_revoke_test.go`；登录后会话策略 `internal/app/auth/post_login_test.go:55::TestApplyLoginSessionPolicies_ExclusiveSigninRevokesSiblings`。真实 PG 集成与全入口浏览器 E2E 剩余项见 `OPEN-API-102`。
+**验证锚点**：凭据生成/哈希 `internal/domain/sessions/credential.go` 与 `credential_test.go`；PG 哈希回源 `internal/infra/postgres/sessions/sql.go`（`queryGetSessionByTokenHash`）；请求解析与缓存命中权威活性校验 `internal/app/auth/get_session_context.go`（`resolveCachedSession`、`mergeAuthoritativeActivity`）及 `get_session_context_perf_test.go`（撤销投影回归）；Cookie 下发 `internal/transport/http/api/v1/auth/cookie.go`；会话固定与轮换 `internal/app/sessions/rotate_test.go:14::TestService_RotateCurrentSession`、`internal/app/auth/session_rotation_revoke_test.go`；登录后会话策略 `internal/app/auth/post_login_test.go:55::TestApplyLoginSessionPolicies_ExclusiveSigninRevokesSiblings`。真实 PG 集成与全入口浏览器 E2E 剩余项见 `OPEN-API-102`。
 
 ### AC-SESSION-003 会话劫持检测
 

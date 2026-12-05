@@ -29,6 +29,33 @@ func (r Repository) GetByTokenHash(ctx context.Context, tokenHash string) (*doma
 	return r.queryByID(ctx, queryGetSessionByTokenHash, tokenHash)
 }
 
+// GetActivity returns authoritative liveness fields for cache-hit validation.
+func (r Repository) GetActivity(ctx context.Context, id string) (*domain.Session, error) {
+	var (
+		session   domain.Session
+		state     string
+		expiresAt time.Time
+		revokedAt *time.Time
+		lastSeen  time.Time
+		revision  int64
+	)
+	err := r.db.QueryRow(ctx, queryGetSessionActivity, id).Scan(
+		&session.ID, &state, &expiresAt, &revokedAt, &lastSeen, &revision,
+	)
+	if err != nil {
+		if err == pgx.ErrNoRows {
+			return nil, apperrors.NewNotFound("session not found")
+		}
+		return nil, err
+	}
+	session.SessionState = domain.State(state)
+	session.ExpiresAt = expiresAt
+	session.RevokedAt = revokedAt
+	session.LastSeenAt = lastSeen
+	session.Revision = revision
+	return &session, nil
+}
+
 // GetByIDForOrganization scopes the lookup to the tenant that owns the session.
 // sessions has no organization_id column, so the SQL joins users (the same
 // association the RLS predicate uses).

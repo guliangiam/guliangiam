@@ -91,6 +91,16 @@ func (c *CachedRepository) GetByTokenHash(ctx context.Context, tokenHash string)
 	return s, nil
 }
 
+// GetActivity delegates the authoritative liveness read to the raw repository.
+// It must never be served from the cache being validated.
+func (c *CachedRepository) GetActivity(ctx context.Context, id string) (*domainsessions.Session, error) {
+	activityRepo, ok := c.next.(domainsessions.ActivityRepository)
+	if !ok {
+		return nil, apperrors.NewUnavailable("session activity lookup is not supported by the underlying repository")
+	}
+	return activityRepo.GetActivity(ctx, id)
+}
+
 // GetByIDForOrganization is the tenant-scoped read used by management by-ID
 // routes. A cached row is served only when it belongs to the requested tenant;
 // anything else falls through to the scoped repository, which reports a

@@ -37,6 +37,13 @@ WHERE c.token_hash = $1`
 INSERT INTO guliangiam.session_credentials (session_id, token_hash, hash_version)
 VALUES ($1::uuid, $2, $3)`
 
+	// queryGetSessionActivity is deliberately narrow: cache-hit authentication
+	// only needs authoritative terminal state, not the joined user/app rows.
+	queryGetSessionActivity = `
+SELECT id, session_state, expires_at, revoked_at, last_seen_at, revision
+FROM guliangiam.sessions
+WHERE id = $1::uuid`
+
 	queryGetSessionByID = `
 SELECT s.id,
        s.user_id,

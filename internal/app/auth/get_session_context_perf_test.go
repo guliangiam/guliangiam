@@ -19,10 +19,19 @@ import (
 // how many activity touches happened.
 type perfSessionRepo struct {
 	sessiondomain.Repository
-	session        *sessiondomain.Session
-	getByIDCalls   int
-	getByHashCalls int
-	touchCalls     int
+	session          *sessiondomain.Session
+	getByIDCalls     int
+	getByHashCalls   int
+	getActivityCalls int
+	touchCalls       int
+}
+
+func (r *perfSessionRepo) GetActivity(_ context.Context, id string) (*sessiondomain.Session, error) {
+	r.getActivityCalls++
+	if r.session != nil && r.session.ID == id {
+		return r.session, nil
+	}
+	return nil, apperrors.NewNotFound("session not found")
 }
 
 func (r *perfSessionRepo) GetByID(_ context.Context, id string) (*sessiondomain.Session, error) {
@@ -106,7 +115,7 @@ func perfActiveSession(now time.Time) *sessiondomain.Session {
 func TestResolveSessionContext_CacheHitUsesSinglePolicyReadTx(t *testing.T) {
 	now := time.Now().UTC()
 	session := perfActiveSession(now)
-	sessionRepo := &perfSessionRepo{}
+	sessionRepo := &perfSessionRepo{session: session}
 	policyRepo := &perfPolicyRepo{policy: map[string]any{"idleTimeoutMinutes": 30}}
 	uow := &perfUOW{sessions: sessionRepo, orgs: policyRepo, cached: session}
 
@@ -114,10 +123,34 @@ func TestResolveSessionContext_CacheHitUsesSinglePolicyReadTx(t *testing.T) {
 	identity, err := svc.ResolveSessionContextForClient(context.Background(), "cred-perf-1", "", "")
 	require.NoError(t, err)
 
-	assert.Equal(t, 1, uow.txCount, "warm cache opens exactly the RLS-scoped policy read transaction")
+	assert.Equal(t, 1, uow.txCount, "warm cache opens exactly one RLS-scoped policy+liveness transaction")
 	assert.Equal(t, 1, policyRepo.calls, "exactly one narrow policy read")
-	assert.Equal(t, 0, sessionRepo.getByIDCalls, "sessions table must not be read")
+	assert.Equal(t, 1, sessionRepo.getActivityCalls, "cache hit validates authoritative liveness by primary key")
+	assert.Equal(t, 0, sessionRepo.getByIDCalls, "full joined session row must not be read")
 	assert.Equal(t, "sess-perf-1", identity.ID)
+}
+
+// TestResolveSessionContext_CacheHitRejectsRevokedDatabaseState reproduces the
+// stale Redis projection window: cache says active, DB says revoked. The narrow
+// activity read must win, and the shared cached object must not be mutated.
+func TestResolveSessionContext_CacheHitRejectsRevokedDatabaseState(t *testing.T) {
+	now := time.Now().UTC()
+	cached := perfActiveSession(now)
+	authoritative := perfActiveSession(now)
+	revokedAt := now.Add(-time.Minute)
+	authoritative.SessionState = sessiondomain.StateRevoked
+	authoritative.RevokedAt = &revokedAt
+	sessionRepo := &perfSessionRepo{session: authoritative}
+	policyRepo := &perfPolicyRepo{policy: map[string]any{}}
+	uow := &perfUOW{sessions: sessionRepo, orgs: policyRepo, cached: cached}
+
+	svc := &Service{UOW: uow, Clock: fakeClock{fixedTime: now}}
+	identity, err := svc.ResolveSessionContextForClient(context.Background(), "cred-perf-1", "", "")
+	require.Error(t, err)
+	assert.Nil(t, identity)
+	assert.Equal(t, sessiondomain.StateActive, cached.SessionState, "cache projection must remain untouched")
+	assert.Nil(t, cached.RevokedAt)
+	assert.Equal(t, 1, sessionRepo.getActivityCalls)
 }
 
 // TestResolveSessionContext_CacheMissFallsBackToTransaction pins the fallback:
@@ -148,7 +181,7 @@ func TestResolveSessionContext_ActivityTouchUsesItsOwnTransaction(t *testing.T) 
 	now := time.Now().UTC()
 	session := perfActiveSession(now)
 	session.LastSeenAt = now.Add(-10 * time.Minute) // beyond the 5-minute window
-	sessionRepo := &perfSessionRepo{}
+	sessionRepo := &perfSessionRepo{session: session}
 	policyRepo := &perfPolicyRepo{policy: map[string]any{"idleTimeoutMinutes": 30}}
 	uow := &perfUOW{sessions: sessionRepo, orgs: policyRepo, cached: session}
 

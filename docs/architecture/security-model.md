@@ -240,7 +240,7 @@ Refresh token 轮换 + 族撤销：
 4. 检测并缓解 token 盗窃：攻击者使用窃取的 token 后，合法客户端的下一次轮换将触发族撤销
 5. Access token 和 refresh token 以 SHA-256 哈希存储；原始值创建后不再返回
 6. Refresh token 密文以固定可识别前缀标记；落库只存 SHA-256 哈希，原始密文仅存在于换码端点的内存中，不落盘、不入日志
-7. **会话 Cookie 已哈希化（ADR-040）**：Cookie 值为 `gl_sess_` 前缀的 256 bit 随机凭据，`session_credentials` 只存 SHA-256；内部 `sessions.id` 仅用于审计、管理面与 CAS 关联，OIDC `sid` 保持独立。缓存以 token 哈希为索引、内部 ID 为会话键，撤销链仍按内部 ID 失效。MySQL 镜像首批未实现凭据表读写，登录创建会话显式返回 unavailable，不回退按主键认证。
+7. **会话 Cookie 已哈希化（ADR-040）**：Cookie 值为 `gl_sess_` 前缀的 256 bit 随机凭据，`session_credentials` 只存 SHA-256；内部 `sessions.id` 仅用于审计、管理面与 CAS 关联，OIDC `sid` 保持独立。缓存以 token 哈希为索引、内部 ID 为会话键；缓存命中时仍在同一 RLS 策略事务内按内部 ID 读取权威活性字段，撤销不依赖 Redis DEL 成功。MySQL 镜像首批未实现凭据表读写，登录创建会话显式返回 unavailable，不回退按主键认证。
 
 ### 2.18 账户锁定
 
@@ -264,7 +264,8 @@ Refresh token 轮换 + 族撤销：
 | Cookie HttpOnly | Yes | Prevents XSS-based token theft |
 | Cookie Secure | Yes | HTTPS only |
 | Cookie SameSite | Lax | Prevents CSRF while allowing top-level navigations |
-| Session storage | Server-side (PostgreSQL) | Cookie contains only session ID |
+| Session storage | Server-side (PostgreSQL) | Cookie contains only a hashed-at-rest `gl_sess_` credential, never the internal session ID (ADR-040) |
+| Cache revocation | Authoritative DB liveness on every cache-hit auth | Redis hash/session index is a projection only; the policy transaction also reads `sessions.state/expires_at/revoked_at/last_seen_at` by internal ID, so failed cross-instance deletion cannot resurrect a revoked session |
 | Session expiry | Configurable per application | Idle + absolute timeout |
 | Session state machine | 见 ADR-013 | 固定/劫持防护 |
 

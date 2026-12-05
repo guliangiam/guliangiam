@@ -138,6 +138,50 @@ func TestSessions_GetByID_PopulatesTokenHash(t *testing.T) {
 	assert.Equal(t, hash, item.TokenHash)
 }
 
+type activityRow struct {
+	id        string
+	state     string
+	expiresAt time.Time
+	revokedAt *time.Time
+	lastSeen  time.Time
+	revision  int64
+}
+
+// Scan implements pgx.Row directly because shared.MockRow intentionally only
+// supports basic scalar types, not *time.Time/**time.Time destinations.
+func (r activityRow) Scan(dest ...any) error {
+	*(dest[0].(*string)) = r.id
+	*(dest[1].(*string)) = r.state
+	*(dest[2].(*time.Time)) = r.expiresAt
+	*(dest[3].(**time.Time)) = r.revokedAt
+	*(dest[4].(*time.Time)) = r.lastSeen
+	*(dest[5].(*int64)) = r.revision
+	return nil
+}
+
+func TestSessions_GetActivity_ScansAuthoritativeTerminalState(t *testing.T) {
+	now := time.Date(2026, 12, 5, 10, 0, 0, 0, time.UTC)
+	revokedAt := now.Add(-time.Minute)
+	db := &shared.MockDBTX{
+		QueryRowFn: func(_ context.Context, query string, args ...any) pgx.Row {
+			assert.Contains(t, query, "SELECT id, session_state, expires_at, revoked_at, last_seen_at, revision")
+			assert.Equal(t, []any{"session-1"}, args)
+			return activityRow{
+				id: "session-1", state: "revoked", expiresAt: now.Add(time.Hour),
+				revokedAt: &revokedAt, lastSeen: now, revision: 7,
+			}
+		},
+	}
+	repo := NewRepository(db)
+
+	activity, err := repo.GetActivity(t.Context(), "session-1")
+	require.NoError(t, err)
+	assert.Equal(t, domain.StateRevoked, activity.SessionState)
+	require.NotNil(t, activity.RevokedAt)
+	assert.Equal(t, revokedAt, *activity.RevokedAt)
+	assert.Equal(t, int64(7), activity.Revision)
+}
+
 func TestSessions_GetByTokenHash_UsesCredentialJoinAndPopulatesID(t *testing.T) {
 	const hash = "credential-hash"
 	var capturedQuery string

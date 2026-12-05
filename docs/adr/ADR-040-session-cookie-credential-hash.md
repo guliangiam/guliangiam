@@ -80,7 +80,7 @@
 - 缓存键改为 `session:token_hash`（或带版本前缀 `session:v2:<hash>`），值仍是完整会话投影（含内部 `id`）。
 - 选择哈希而非明文作为缓存键，避免 Redis `KEYS`/监控/慢日志泄露可用凭据。
 - 撤销、闲置判定、`last_seen` 更新、审计关联仍使用内部 `id`；管理面撤销按 `id` 操作后删除对应 `token_hash` 缓存键。仓储需提供 `GetByTokenHash`（返回会话投影与内部 ID），撤销路径需能由内部 ID 找到缓存键（可在会话实体中携带 `TokenHash`，或维护 `id → hash` 的短期映射；不得要求调用方重新计算明文）。
-- 多实例撤销语义不变（ADR-010）：DB 为事实源，共享缓存失效。
+- 多实例撤销语义（2026-12-05 加固）：缓存仅保存可重建投影，**不是撤销事实源**。缓存命中时在同一个 RLS 策略事务内通过 `ActivityRepository.GetActivity(internalID)` 读取 `session_state/expires_at/revoked_at/last_seen_at/revision` 并覆盖投影的终态字段；因此 Redis `DEL` 失败、key 未过期或另一实例持有旧值都不能让已撤销会话继续通过鉴权。代价是每次缓存命中增加一次主键窄查询（不再是“只读 organizations”），但仍避免 users/applications 多表 JOIN 与完整会话扫描。不支持该可选能力的仓储 fail-closed。
 
 ### D5. CAS、OIDC 与管理面边界
 

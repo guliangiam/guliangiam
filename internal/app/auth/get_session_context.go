@@ -105,7 +105,10 @@ func (s *Service) resolveSessionContext(ctx context.Context, credential, clientI
 	// Fast path: the cache resolves tokenHash → internal ID → session. The
 	// returned session.ID is then used for touch/audit and revocation.
 	if cached, ok := s.cachedSession(ctx, tokenHash); ok {
-		return s.resolveCachedSession(ctx, cached, now, clientIP, clientUserAgent)
+		// Memory cache returns a shared pointer; overlay DB liveness on a copy so
+		// concurrent requests neither race nor mutate the cached projection.
+		projection := *cached
+		return s.resolveCachedSession(ctx, &projection, now, clientIP, clientUserAgent)
 	}
 
 	return s.resolveSessionFromStore(ctx, tokenHash, now, clientIP, clientUserAgent)
@@ -138,6 +141,23 @@ func (s *Service) resolveCachedSession(ctx context.Context, session *sessiondoma
 	// app.current_organization_id 后才能看见本组织行。
 	var policy sessionpolicy.Policy
 	if txErr := s.UOW.WithinTransaction(policyCtx, func(ctx context.Context, tx appuow.UnitOfWork) error {
+		// The cache projection is not authoritative for terminal state: a failed
+		// cache deletion or another instance's stale Redis entry must not keep a
+		// revoked session usable. This narrow primary-key read shares the same
+		// RLS-scoped transaction as the policy lookup.
+		activityRepo, ok := tx.Sessions().(sessiondomain.ActivityRepository)
+		if !ok {
+			return apperrors.NewUnavailable("session activity lookup is not supported by this repository")
+		}
+		activity, activityErr := activityRepo.GetActivity(ctx, session.ID)
+		if activityErr != nil {
+			if apperrors.FromError(activityErr).Code == apperrors.CodeNotFound {
+				return apperrors.NewUnauthorized("session not found")
+			}
+			return activityErr
+		}
+		mergeAuthoritativeActivity(session, activity)
+
 		var resolveErr error
 		policy, resolveErr = sessionpolicy.ResolvePolicy(ctx, tx.Organizations(), session.OrganizationID)
 		return resolveErr
@@ -161,6 +181,20 @@ func (s *Service) resolveCachedSession(ctx context.Context, session *sessiondoma
 	}
 
 	return identity, nil
+}
+
+// mergeAuthoritativeActivity overlays DB terminal/activity fields onto a cached
+// projection. Identity, tenant, application and client-binding fields remain
+// cached because they are immutable after session creation.
+func mergeAuthoritativeActivity(cached, authoritative *sessiondomain.Session) {
+	if cached == nil || authoritative == nil {
+		return
+	}
+	cached.SessionState = authoritative.SessionState
+	cached.ExpiresAt = authoritative.ExpiresAt
+	cached.RevokedAt = authoritative.RevokedAt
+	cached.LastSeenAt = authoritative.LastSeenAt
+	cached.Revision = authoritative.Revision
 }
 
 // getSessionByTokenHash uses the optional credential capability. Repositories

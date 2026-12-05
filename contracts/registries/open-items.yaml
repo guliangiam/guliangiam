@@ -1145,9 +1145,9 @@ items:
     status: open
     surface: API
     severity: medium
-    impact: "F2 核心风险已在 PostgreSQL 首批收口：Cookie 不再承载 sessions.id，改为 gl_sess_ 随机凭据，session_credentials 只存 SHA-256；内部 ID 与 OIDC sid 分离。剩余影响限于验证完整性与 MySQL 镜像：真实浏览器全入口、Redis 跨实例撤销与隔离库回滚尚未取证；MySQL 登录创建会话显式 unavailable。"
-    gap: "ADR-040 的 PostgreSQL 代码/结构已落地，但 OPEN 项保留用于跟踪：①真实浏览器/外部 RP 全登录入口与旧 UUID 拒绝 E2E；②Redis 双实例撤销集成；③V27 回滚演练；④MySQL GetByTokenHash 与凭据写入适配或正式长期边界。"
-    current_disposition: "2026-12-04 按 ADR-040 完成首批实施并通过两轮代码复核：V27 session_credentials（DDL 后重放 app 角色 GRANT）；全部登录/轮换入口签发 gl_sess_；PG GetByTokenHash 与 GetByID 哈希回填；内存/Redis 哈希索引；CAS/OIDC 继续使用内部 ID；登出族对过期/撤销会话保留终态解析与 RP 通知；密码重置无当前会话时仍撤销全部会话/令牌；go test ./... 全绿、迁移/parity/生成零差异通过、真实 PG 哈希查询 + 租户 RLS 实测通过。硬切换导致存量会话失效（发布需提示重新登录）。MySQL 不静默回退 id 查询。既有 Redis 撤销删除失败开放（DB 已撤销但缓存投影可能短暂残留）并入②的取证/修复范围，不是 F2 新引入。"
+    impact: "F2 核心风险已在 PostgreSQL 收口：Cookie 不再承载 sessions.id，改为 gl_sess_ 随机凭据，session_credentials 只存 SHA-256；内部 ID 与 OIDC sid 分离；缓存命中仍以 DB 权威活性为准。剩余影响限于验证完整性与 MySQL 镜像：真实浏览器全入口与隔离库回滚尚未取证；MySQL 登录创建会话显式 unavailable。"
+    gap: "ADR-040 的 PostgreSQL 代码/结构已落地，但 OPEN 项保留用于跟踪：①真实浏览器/外部 RP 全登录入口与旧 UUID 拒绝 E2E；②真实 Redis 双实例撤销/故障注入集成（miniredis 共享索引与应用层 stale-projection 回归已覆盖，尚非真实多进程）；③V27 回滚演练；④MySQL GetByTokenHash 与凭据写入适配或正式长期边界。"
+    current_disposition: "2026-12-05 完成缓存撤销加固：新增 ActivityRepository.GetActivity 窄查询，缓存命中在同一 RLS 策略事务内用 sessions 权威状态覆盖投影；即使 Redis DEL 失败或另一实例残留 active 旧值，撤销/过期/删除仍立即生效，不依赖缓存失效成功。miniredis 双实例共享 hash 索引/删除回归与 stale-active-projection 单元回归通过；go test ./... 全绿。其余 F2 首批证据保持：V27、全入口签发、PG 哈希查询、权限与租户 RLS、登出终态解析、重置全局撤销。硬切换导致存量会话失效。MySQL 不静默回退 id 查询。"
     close_condition: "补齐 ADR-040 剩余出口：①真实浏览器/HTTP 全入口断言 Cookie 前缀、DB 无明文、旧 UUID/随机值 401；②Redis 跨实例撤销；③隔离 PG V27 回滚与撤销存量会话演练；④MySQL 适配并通过双方言契约测试，或经用户正式裁决登记为长期不支持并同步 ADR-023/open-items。全部完成后关闭。"
     code_reference: internal/domain/sessions/credential.go + internal/transport/http/api/v1/auth/cookie.go + internal/app/auth/get_session_context.go + internal/infra/postgres/sessions/sql.go + internal/infra/cache/session_cache.go + contracts/schema/40_session.yaml + docs/adr/ADR-040-session-cookie-credential-hash.md
     closed: false
