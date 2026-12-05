@@ -148,8 +148,9 @@
 7. **MySQL（2026-12-05 已适配）**：`internal/infra/mysql/sessions/repository.go` 与 PG 对齐：Create 写 `sessions` + `session_credentials`，提供 `GetByTokenHash`、`GetActivity`，GetByID/List 回填 `TokenHash`，不回退 `WHERE id = ?` 认证。sqlmock 契约测试通过；在隔离 MySQL 8.4.13 + 生成的当前态 DDL 上，真实覆盖 Create 双写、DB 只存哈希、哈希命中、GetByID 回填、未知哈希 404、撤销后 GetActivity；另在真实事务中 Create 后 ROLLBACK，验证 sessions 与 session_credentials 均为 0 行（同连接同事务，不会留下无会话凭据）。MySQL UoW 暂未接 SessionCacheUoW，因此走 DB 回源与权威活性查询，不使用 Redis 快速路径。
 
 8. **安全回滚（2026-12-05 真实 PG 演练）**：全新隔离库 V1→V27，插入会话与凭据；撤销全部会话、删除独立测试 Redis 中的 `session:` 键后，执行 `migrate rollback -version 27 -yes`。实测 `session_credentials` 消失、结构账本最大值回到 26、`structure/27` 账本行删除、旧 UUID 活跃会话数为 0；再次 `migrate up` 恢复 V27 成功。回滚命令在同一事务执行生成的 down 与账本删除，仅允许最新结构版本，V1 禁止，生产需额外显式开关。
+9. **真实 HTTP/浏览器与双实例（2026-12-05）**：隔离 PG + 非 superuser 应用角色 + 独立 Redis，管理员 password 登录返回 `gl_sess_` HttpOnly Cookie，响应体不含明文凭据；DB 中 `token_hash` 均为 64 位 SHA-256，无 `gl_sess_` 明文。当前 Cookie 访问 `/auth/account` 200，内部 UUID 与随机凭据均 401；直接 DB 撤销后 Redis 旧键仍存在，但请求立即 401。两个真实后端进程共享 PG/Redis：A 登录、B 访问 200，DB 撤销后 B 立即 401。`PLAYWRIGHT_CHANNEL=chrome` 的浏览器 setup 登录通过。特殊协议入口未在本轮外部依赖环境逐一重放，不宣称“全入口 E2E 完成”。
 
-剩余出口（关闭 OPEN-API-102 前）：真实浏览器全登录入口 Cookie 断言、真实 Redis 多进程撤销/故障注入。PG 安全回滚演练已于 2026-12-05 完成；MySQL 代码与真实 8.4 仓储集成已完成，完整 MySQL 服务启动/登录组合仍随双方言发布验证执行。
+剩余出口（关闭 OPEN-API-102 前）：特殊登录入口（LDAP/social/Kerberos/Face ID/QR/WebAuthn/SAML/MFA/改密）在真实外部依赖或完整夹具下的专项 Cookie E2E，以及 MySQL 完整服务启动/登录组合。真实浏览器 password 主链路、旧 UUID/随机值拒绝、双实例 Redis/DB 撤销与 PG 安全回滚均已取证。
 
 ## 复审条件
 

@@ -467,6 +467,8 @@
 
 ## [Unreleased] — 2026-11-03
 
+- 2026-12-05 **test(auth)：F2 真实 HTTP/浏览器与双实例取证（OPEN-API-102）**：隔离 PG + 非 superuser 应用角色 + 独立 Redis 下，password 登录下发 `gl_sess_` HttpOnly Cookie、响应不回传凭据、DB 仅 64 位 SHA-256；当前 Cookie `/auth/account` 200，内部 UUID 与随机值均 401；DB 撤销后旧 Redis 键仍在但请求 401。两个真实后端共享 PG/Redis 时，A 登录、B 访问 200，撤销后 B 立即 401；系统 Chrome 的 Playwright setup 登录通过。特殊协议入口与 MySQL 完整服务组合仍保留在 OPEN-API-102，不宣称全入口 E2E 完成。
+
 - 2026-12-05 **feat(migrate)：受控结构回滚与 ADR-040 安全回滚演练（OPEN-API-102）**：新增 `migrate rollback -version N -yes`，仅允许回滚当前最新结构版本、校验正向 checksum、在同一事务执行嵌入 down 与删除账本行，V1 禁止；生产需 `ALLOW_PRODUCTION_ROLLBACK=1`。V27 down 纳入显式 embed 与一致性门禁，生成器仅同步已登记的回滚副本。全新 PG 隔离库实测：撤销全部会话并清空独立测试 Redis 后回滚，`session_credentials` 消失、账本回 V26、旧 UUID 活跃会话为 0，再次 `up` 恢复 V27。runbook/ADR-022 同步账本处理与安全顺序。
 
 - 2026-12-05 **feat(auth)：MySQL 会话凭据读写对齐 PostgreSQL（OPEN-API-102）**：`sessions` 创建时同连接写入 `session_credentials`，新增 `GetByTokenHash`/`GetActivity`，GetByID/List 回填 `token_hash`，移除首批 `unavailable` 拒绝；不回退 UUID 认证。sqlmock 覆盖双写、哈希回源与撤销活性，新增 `MYSQL_DSN` 真实集成用例；隔离 MySQL 8.4.13 + 生成 DDL 实测 Create 双写、DB 无明文、哈希命中、未知哈希 404、撤销后活性查询通过。MySQL UoW 暂不接 Redis 快速路径，统一走 DB 回源。
