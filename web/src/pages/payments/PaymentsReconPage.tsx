@@ -147,8 +147,7 @@ export default function PaymentsReconPage() {
       });
       message.success(tc("commerce.recon.approved", "Item approved"));
     },
-    onError: (error) =>
-      message.error(localizedError(error, tc, "commerce.recon.approveFailed")),
+    onError: (error) => message.error(localizedError(error, tc, "commerce.recon.approveFailed")),
   });
 
   const resolveMut = useMutation({
@@ -621,7 +620,10 @@ function ItemsTable({
           </PermissionGuard>
           <PermissionGuard action="pay-recon-items:approve" fallback={null}>
             <Popconfirm
-              title={tc("commerce.recon.approveConfirmTitle", "Approve this reconciliation decision?")}
+              title={tc(
+                "commerce.recon.approveConfirmTitle",
+                "Approve this reconciliation decision?",
+              )}
               description={tc(
                 "commerce.recon.approveConfirmDesc",
                 "Approval records an accounting adjudication and may release downstream processing. Verify the local and channel amounts before continuing.",

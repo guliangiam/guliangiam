@@ -58,7 +58,9 @@ export default function ServersPage() {
         width: 200,
         fixed: "left",
         render: (v: string, record: ServerRow) => (
-          <Link to={`/servers/${encodeURIComponent(record.organizationId)}/${encodeURIComponent(record.name)}`}>
+          <Link
+            to={`/servers/${encodeURIComponent(record.organizationId)}/${encodeURIComponent(record.name)}`}
+          >
             {v}
           </Link>
         ),

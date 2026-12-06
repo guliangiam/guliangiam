@@ -59,9 +59,7 @@ describe("normalizePasswordResetUsername", () => {
 
   it("leaves usernames and email addresses unchanged", () => {
     expect(normalizePasswordResetUsername("alice", "CN")).toBe("alice");
-    expect(normalizePasswordResetUsername("alice@example.com", "CN")).toBe(
-      "alice@example.com",
-    );
+    expect(normalizePasswordResetUsername("alice@example.com", "CN")).toBe("alice@example.com");
   });
 });
 

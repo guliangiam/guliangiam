@@ -9,12 +9,7 @@ vi.mock("@/shared/api/http", async (importOriginal) => {
   };
 });
 
-import {
-  collectAllPages,
-  listProviders,
-  listUsageLogs,
-  paginateClientFiltered,
-} from "./aigateway";
+import { collectAllPages, listProviders, listUsageLogs, paginateClientFiltered } from "./aigateway";
 
 describe("aigateway admin list pagination", () => {
   beforeEach(() => {

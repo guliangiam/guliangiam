@@ -2024,5 +2024,7 @@
   },
   "yes": "是",
   "zoomIn": "放大",
-  "zoomOut": "缩小"
+  "zoomOut": "缩小",
+  "paymentSettlementConfirmTitle": "确认支付状态变更",
+  "paymentSettlementConfirmDesc": "你正在手动记录结算或退款状态。这会影响支付与账务记录。仅在掌握独立渠道凭证后继续。"
 }

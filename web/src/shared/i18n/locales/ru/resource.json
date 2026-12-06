@@ -3172,6 +3172,8 @@
     "displayNameRequired": "Пожалуйста, введите display name"
   },
   "radiusConfig": {
+    "onlyPapRuntime": "Only PAP is supported by the current runtime.",
+    "legacyProtocolReadonlyHint": "This saved value is retained for compatibility but authentication requests use PAP. Reconfigure the server or plan a protocol implementation before relying on CHAP/MS-CHAPv2/EAP.",
     "title": "RADIUS Configuration",
     "description": "Управлять RADIUS server configurations for network authentication.",
     "searchPlaceholder": "Фильтровать по configuration name",
@@ -3680,6 +3682,7 @@
     "deleteImpactLoadFailed": "Failed to load application delete impact"
   },
   "migration": {
+    "runPartial": "Sync completed with failures (failed items: {{count}})",
     "title": "Data Migration",
     "description": "Управлять data migration tasks to import users and groups from external identity providers.",
     "searchPlaceholder": "Фильтровать по migration name or display name",

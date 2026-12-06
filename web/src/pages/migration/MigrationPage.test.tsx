@@ -84,5 +84,4 @@ describe("MigrationPage accessibility", () => {
     await user.click(screen.getByRole("button", { name: "OK" }));
     await waitFor(() => expect(mockDeleteIamMigrationSyncer).toHaveBeenCalledWith("syncer-1"));
   });
-
 });

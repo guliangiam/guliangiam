@@ -237,9 +237,7 @@ export async function getGatewaySite(
   id: string,
   organizationId?: string,
 ): Promise<GatewaySiteDetail> {
-  const response = await requestDocumentJson(
-    withOrgQuery(GATEWAY_SITE_BY_ID(id), organizationId),
-  );
+  const response = await requestDocumentJson(withOrgQuery(GATEWAY_SITE_BY_ID(id), organizationId));
   return gatewaySiteDetailSchema.parse(response);
 }
 
@@ -281,12 +279,9 @@ export type CertStatusResult = {
 };
 
 export const provisionSiteCert = (id: string, organizationId?: string) =>
-  requestDocumentJson(
-    withOrgQuery(GATEWAY_SITE_PROVISION_CERT(id), organizationId),
-    {
-      method: "POST",
-    },
-  );
+  requestDocumentJson(withOrgQuery(GATEWAY_SITE_PROVISION_CERT(id), organizationId), {
+    method: "POST",
+  });
 
 export const renewSiteCert = (id: string, organizationId?: string) =>
   requestDocumentJson(withOrgQuery(GATEWAY_SITE_RENEW_CERT(id), organizationId), {
@@ -297,9 +292,7 @@ export const getSiteCertStatus = (
   id: string,
   organizationId?: string,
 ): Promise<CertStatusResult | undefined> =>
-  requestDocumentJson<CertStatusResult>(
-    withOrgQuery(GATEWAY_SITE_CERT_STATUS(id), organizationId),
-  );
+  requestDocumentJson<CertStatusResult>(withOrgQuery(GATEWAY_SITE_CERT_STATUS(id), organizationId));
 
 // ─────────────────────────────────────────────
 // API Functions — Site Health Monitoring
@@ -326,9 +319,7 @@ export const getSiteHealth = (
   id: string,
   organizationId?: string,
 ): Promise<HealthCheckResult | undefined> =>
-  requestDocumentJson<HealthCheckResult>(
-    withOrgQuery(GATEWAY_SITE_HEALTH(id), organizationId),
-  );
+  requestDocumentJson<HealthCheckResult>(withOrgQuery(GATEWAY_SITE_HEALTH(id), organizationId));
 
 // ─────────────────────────────────────────────
 // API Functions — Global Sites

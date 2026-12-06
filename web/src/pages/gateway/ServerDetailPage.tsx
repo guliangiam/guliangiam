@@ -69,13 +69,17 @@ export default function ServerDetailPage() {
 
   const updateMutation = useMutation({
     mutationFn: async (values: ServerFormValues) => {
-      return updateGatewayServer(matchedServer!.id, {
-        name: values.name,
-        endpoint: values.endpoint,
-        protocol: values.protocol,
-        status: values.status,
-        revision: server!.revision,
-      }, server!.organizationId);
+      return updateGatewayServer(
+        matchedServer!.id,
+        {
+          name: values.name,
+          endpoint: values.endpoint,
+          protocol: values.protocol,
+          status: values.status,
+          revision: server!.revision,
+        },
+        server!.organizationId,
+      );
     },
     onSuccess: (_result, values) => {
       message.success(tc("updateSuccess"));
@@ -85,7 +89,8 @@ export default function ServerDetailPage() {
         // 新名称匹配不到旧缓存而闪出 NotFound。
         queryClient.setQueryData<GatewayServerDetail[]>(
           ["gateway-servers", "auth", targetOrganizationId],
-          (prev) => prev?.map((s) => (s.id === matchedServer?.id ? { ...s, name: values.name } : s)),
+          (prev) =>
+            prev?.map((s) => (s.id === matchedServer?.id ? { ...s, name: values.name } : s)),
         );
       }
       queryClient.invalidateQueries({ queryKey: ["gateway-servers"] });

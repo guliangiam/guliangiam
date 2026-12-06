@@ -82,10 +82,26 @@ describe("invitation detail and action organization context", () => {
   });
 
   it.each([
-    ["detail", () => getInvitation("inv-1", "org-9"), "/api/v1/invitations/inv-1?organizationId=org-9"],
-    ["revoke", () => revokeInvitation("inv-1", "org-9"), "/api/v1/invitations/inv-1/revoke?organizationId=org-9"],
-    ["resend", () => resendInvitation("inv-1", "org-9"), "/api/v1/invitations/inv-1/resend?organizationId=org-9"],
-    ["send", () => sendInvitation("inv-1", "org-9"), "/api/v1/invitations/inv-1/send?organizationId=org-9"],
+    [
+      "detail",
+      () => getInvitation("inv-1", "org-9"),
+      "/api/v1/invitations/inv-1?organizationId=org-9",
+    ],
+    [
+      "revoke",
+      () => revokeInvitation("inv-1", "org-9"),
+      "/api/v1/invitations/inv-1/revoke?organizationId=org-9",
+    ],
+    [
+      "resend",
+      () => resendInvitation("inv-1", "org-9"),
+      "/api/v1/invitations/inv-1/resend?organizationId=org-9",
+    ],
+    [
+      "send",
+      () => sendInvitation("inv-1", "org-9"),
+      "/api/v1/invitations/inv-1/send?organizationId=org-9",
+    ],
   ])("carries the target organization for %s", async (_name, run, expectedUrl) => {
     await run();
     expect(String(mockRequestDocumentJson.mock.calls.at(-1)?.[0])).toBe(expectedUrl);

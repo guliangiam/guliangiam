@@ -85,7 +85,10 @@ describe("metering server pagination", () => {
     await waitFor(() => expect(container.querySelector(".ant-pagination-item-2 a")).not.toBeNull());
     const next = container.querySelector(".ant-pagination-item-2 a");
     await user.click(next!);
-    await waitFor(() => expect(mocks.listEvents.mock.calls.some(([params]) => params?.page === 2)).toBe(true), { timeout: 3000 });
+    await waitFor(
+      () => expect(mocks.listEvents.mock.calls.some(([params]) => params?.page === 2)).toBe(true),
+      { timeout: 3000 },
+    );
   });
 
   it("requests the next aggregates page", async () => {
@@ -97,6 +100,10 @@ describe("metering server pagination", () => {
     await waitFor(() => expect(container.querySelector(".ant-pagination-item-2 a")).not.toBeNull());
     const next = container.querySelector(".ant-pagination-item-2 a");
     await user.click(next!);
-    await waitFor(() => expect(mocks.listAggregates.mock.calls.some(([params]) => params?.page === 2)).toBe(true), { timeout: 3000 });
+    await waitFor(
+      () =>
+        expect(mocks.listAggregates.mock.calls.some(([params]) => params?.page === 2)).toBe(true),
+      { timeout: 3000 },
+    );
   });
 });

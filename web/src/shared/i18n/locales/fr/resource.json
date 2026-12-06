@@ -3148,6 +3148,8 @@
     "deleted": "Face ID provider deleted"
   },
   "radiusConfig": {
+    "onlyPapRuntime": "Only PAP is supported by the current runtime.",
+    "legacyProtocolReadonlyHint": "This saved value is retained for compatibility but authentication requests use PAP. Reconfigure the server or plan a protocol implementation before relying on CHAP/MS-CHAPv2/EAP.",
     "title": "Configuration RADIUS",
     "description": "Gérer les configurations de serveur RADIUS pour l'authentification réseau.",
     "searchPlaceholder": "Filtrer par nom de configuration",
@@ -3783,6 +3785,7 @@
     "noOrganization": "No organization context available"
   },
   "migration": {
+    "runPartial": "Sync completed with failures (failed items: {{count}})",
     "title": "Data Migration",
     "description": "Manage data migration tasks to import users and groups from external identity providers.",
     "searchPlaceholder": "Filter by migration name or display name",

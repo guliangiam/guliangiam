@@ -52,7 +52,9 @@ export default function SitesPage() {
         width: 200,
         fixed: "left",
         render: (v: string, record: SiteRow) => (
-          <Link to={`/sites/${encodeURIComponent(record.organizationId)}/${encodeURIComponent(record.name)}`}>
+          <Link
+            to={`/sites/${encodeURIComponent(record.organizationId)}/${encodeURIComponent(record.name)}`}
+          >
             {v}
           </Link>
         ),

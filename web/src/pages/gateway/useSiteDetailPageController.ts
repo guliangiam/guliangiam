@@ -83,22 +83,26 @@ export function useSiteDetailPageController() {
       const current = site!;
       // 后端 UpdateSite 为全量替换：未随表单提交的字段（证书绑定、告警渠道、
       // metadata）必须回传当前值，否则任意保存都会清空它们。
-      return updateGatewaySite(matchedSite!.id, {
-        name: values.name,
-        host: values.host,
-        status: values.status,
-        sslMode: values.sslMode ?? current.sslMode,
-        certId: current.certId,
-        forceHttps: values.forceHttps ?? current.forceHttps,
-        enableHealthCheck: values.enableHealthCheck ?? current.enableHealthCheck,
-        healthCheckInterval: values.healthCheckInterval ?? current.healthCheckInterval,
-        enableAlert: values.enableAlert ?? current.enableAlert,
-        alertInterval: values.alertInterval ?? current.alertInterval,
-        alertTryTimes: values.alertTryTimes ?? current.alertTryTimes,
-        alertProviderIds: current.alertProviderIds,
-        metadata: current.metadata ?? undefined,
-        revision: current.revision,
-      }, current.organizationId);
+      return updateGatewaySite(
+        matchedSite!.id,
+        {
+          name: values.name,
+          host: values.host,
+          status: values.status,
+          sslMode: values.sslMode ?? current.sslMode,
+          certId: current.certId,
+          forceHttps: values.forceHttps ?? current.forceHttps,
+          enableHealthCheck: values.enableHealthCheck ?? current.enableHealthCheck,
+          healthCheckInterval: values.healthCheckInterval ?? current.healthCheckInterval,
+          enableAlert: values.enableAlert ?? current.enableAlert,
+          alertInterval: values.alertInterval ?? current.alertInterval,
+          alertTryTimes: values.alertTryTimes ?? current.alertTryTimes,
+          alertProviderIds: current.alertProviderIds,
+          metadata: current.metadata ?? undefined,
+          revision: current.revision,
+        },
+        current.organizationId,
+      );
     },
     onSuccess: (_result, values) => {
       message.success(tc("updateSuccess"));

@@ -81,8 +81,7 @@ function InvitationDetailContent() {
   });
 
   const revokeMutation = useMutation({
-    mutationFn: () =>
-      revokeInvitation(matchedInvitation!.id, matchedInvitation!.organizationId),
+    mutationFn: () => revokeInvitation(matchedInvitation!.id, matchedInvitation!.organizationId),
     onSuccess: () => {
       message.success(tr("invitation.revoked"));
       queryClient.invalidateQueries({ queryKey: ["invitations", "auth"] });
@@ -96,8 +95,7 @@ function InvitationDetailContent() {
   });
 
   const resendMutation = useMutation({
-    mutationFn: () =>
-      resendInvitation(matchedInvitation!.id, matchedInvitation!.organizationId),
+    mutationFn: () => resendInvitation(matchedInvitation!.id, matchedInvitation!.organizationId),
     onSuccess: () => {
       message.success(tr("invitation.resent"));
       queryClient.invalidateQueries({ queryKey: ["invitations", "auth"] });

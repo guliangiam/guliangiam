@@ -204,7 +204,8 @@ export function useSyncerDetailPageController() {
   });
 
   const testConnectionMutation = useMutation({
-    mutationFn: () => testIamSyncerConnection(id!, detailQuery.data?.organizationId ?? organizationId),
+    mutationFn: () =>
+      testIamSyncerConnection(id!, detailQuery.data?.organizationId ?? organizationId),
     onSuccess: () => message.success(tr("syncer.connectionTestSuccess")),
     onError: (error) =>
       message.error(

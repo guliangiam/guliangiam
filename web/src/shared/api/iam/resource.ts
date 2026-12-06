@@ -58,10 +58,7 @@ export const getIamResourcesPaginated = (params?: IamListParams) =>
 export const getIamResource = (id: string, organizationId?: string) =>
   iamGet<IamResourceDetail>(withOrgQuery(RESOURCE_BY_ID(id), organizationId));
 export const createIamResource = (p: IamCreateResourcePayload) => iamCreate(RESOURCES, p);
-export const patchIamResource = (
-  id: string,
-  p: IamPatchResourcePayload,
-  organizationId?: string,
-) => iamPatch(withOrgQuery(RESOURCE_BY_ID(id), organizationId), p);
+export const patchIamResource = (id: string, p: IamPatchResourcePayload, organizationId?: string) =>
+  iamPatch(withOrgQuery(RESOURCE_BY_ID(id), organizationId), p);
 export const deleteIamResource = (id: string, organizationId?: string) =>
   iamDelete(withOrgQuery(RESOURCE_BY_ID(id), organizationId));

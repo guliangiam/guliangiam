@@ -113,7 +113,8 @@ export function useWebhookDetailPageController() {
 
   const eventsQuery = useQuery({
     queryKey: ["webhook-events", "iam", id],
-    queryFn: () => getIamWebhookEvents(id!, undefined, detailQuery.data?.organizationId ?? organizationId),
+    queryFn: () =>
+      getIamWebhookEvents(id!, undefined, detailQuery.data?.organizationId ?? organizationId),
     enabled: !!id,
   });
 

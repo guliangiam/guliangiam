@@ -157,15 +157,7 @@ export default function RolesPage() {
         // ── Hooks ──
         enabled: account !== null,
         buildQueryKey: (p) =>
-          [
-            "roles",
-            "paginated",
-            p.page,
-            p.pageSize,
-            p.search,
-            p.isEnabled,
-            orgFilter,
-          ] as const,
+          ["roles", "paginated", p.page, p.pageSize, p.search, p.isEnabled, orgFilter] as const,
         buildParams: ({ page, pageSize, search, filters }) => ({
           page,
           pageSize,

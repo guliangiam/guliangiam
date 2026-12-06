@@ -18,9 +18,7 @@ describe("summarizeSyncerRun", () => {
   });
 
   it("accepts a clean result and an empty legacy payload", () => {
-    expect(summarizeSyncerRun({ userSync: { failedUsers: 0 }, groupSync: {} }).partial).toBe(
-      false,
-    );
+    expect(summarizeSyncerRun({ userSync: { failedUsers: 0 }, groupSync: {} }).partial).toBe(false);
     expect(summarizeSyncerRun(undefined).partial).toBe(false);
   });
 });

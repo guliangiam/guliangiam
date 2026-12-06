@@ -23,8 +23,7 @@ vi.mock("@/shared/api/iam/invitation", () => ({
     mockRevokeInvitation(id, organizationId),
   resendInvitation: (id: string, organizationId?: string) =>
     mockResendInvitation(id, organizationId),
-  sendInvitation: (id: string, organizationId?: string) =>
-    mockSendInvitation(id, organizationId),
+  sendInvitation: (id: string, organizationId?: string) => mockSendInvitation(id, organizationId),
 }));
 
 vi.mock("@/shared/api/iam/role", () => ({

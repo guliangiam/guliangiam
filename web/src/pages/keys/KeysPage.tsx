@@ -177,7 +177,9 @@ export default function KeysPage() {
                 <Popconfirm
                   title={tc("confirmDelete")}
                   okButtonProps={{ danger: true, loading: list.deleteMutation.isPending }}
-                  onConfirm={() => list.deleteMutation.mutate(toOrganizationScopedDeleteKey(record))}
+                  onConfirm={() =>
+                    list.deleteMutation.mutate(toOrganizationScopedDeleteKey(record))
+                  }
                 >
                   <Button type="link" size="small" danger>
                     {tc("delete")}

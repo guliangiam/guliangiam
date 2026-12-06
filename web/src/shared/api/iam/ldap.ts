@@ -145,15 +145,10 @@ export const deleteIamLdap = (id: string, organizationId?: string) =>
 
 // LDAP Sync operations
 export const getIamLdapPreviewUsers = (id: string, organizationId?: string) =>
-  iamGet<IamLdapPreviewResult>(
-    withOrgQuery(LDAP_PREVIEW_USERS(id), organizationId),
-  );
+  iamGet<IamLdapPreviewResult>(withOrgQuery(LDAP_PREVIEW_USERS(id), organizationId));
 
-export const syncIamLdap = (
-  id: string,
-  payload?: { uuids?: string[] },
-  organizationId?: string,
-) => iamCreate(withOrgQuery(LDAP_SYNC(id), organizationId), payload ?? {});
+export const syncIamLdap = (id: string, payload?: { uuids?: string[] }, organizationId?: string) =>
+  iamCreate(withOrgQuery(LDAP_SYNC(id), organizationId), payload ?? {});
 
 export const testIamLdapConnection = (id: string, organizationId?: string) =>
   iamPostRaw(withOrgQuery(LDAP_TEST_CONNECTION(id), organizationId));

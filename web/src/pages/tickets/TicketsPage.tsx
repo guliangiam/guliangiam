@@ -243,19 +243,13 @@ export default function TicketsPage() {
                 <Popconfirm
                   okButtonProps={{
                     loading:
-                      list.deleteMutation.isPending &&
-                      list.deleteMutation.variables === rowKey,
+                      list.deleteMutation.isPending && list.deleteMutation.variables === rowKey,
                     disabled: list.deleteMutation.isPending,
                   }}
                   title={tc("confirmDelete")}
                   onConfirm={() => list.deleteMutation.mutate(rowKey)}
                 >
-                  <Button
-                    type="link"
-                    size="small"
-                    danger
-                    disabled={list.deleteMutation.isPending}
-                  >
+                  <Button type="link" size="small" danger disabled={list.deleteMutation.isPending}>
                     {tc("delete")}
                   </Button>
                 </Popconfirm>

@@ -400,18 +400,18 @@ function PaymentDetailForm({ id }: { id: string }) {
             </Popconfirm>
           </PermissionGuard>
           <PermissionGuard action="payment:delete" resource="payments" fallback={null}>
-          <Popconfirm
-            title={tc("deleteConfirm")}
-            description={tc("paymentDeleteDesc")}
-            onConfirm={confirmDelete}
-            okText={tc("delete")}
-            cancelText={tc("cancel")}
-            okButtonProps={{ danger: true, loading: deleteMutation.isPending }}
-          >
-            <Button danger disabled={writePending}>
-              {tc("delete")}
-            </Button>
-          </Popconfirm>
+            <Popconfirm
+              title={tc("deleteConfirm")}
+              description={tc("paymentDeleteDesc")}
+              onConfirm={confirmDelete}
+              okText={tc("delete")}
+              cancelText={tc("cancel")}
+              okButtonProps={{ danger: true, loading: deleteMutation.isPending }}
+            >
+              <Button danger disabled={writePending}>
+                {tc("delete")}
+              </Button>
+            </Popconfirm>
           </PermissionGuard>
         </>
       }

@@ -61,11 +61,15 @@ export default function ResourceDetailPage() {
   const updateMutation = useMutation({
     mutationFn: async (values: ResourceFormValues) => {
       if (!detailQuery.data) throw new Error(tc("detailNotLoaded"));
-      return patchIamResource(detailQuery.data.id, {
-        displayName: values.displayName,
-        tag: values.tag,
-        revision: detailQuery.data.revision,
-      }, detailQuery.data.organizationId);
+      return patchIamResource(
+        detailQuery.data.id,
+        {
+          displayName: values.displayName,
+          tag: values.tag,
+          revision: detailQuery.data.revision,
+        },
+        detailQuery.data.organizationId,
+      );
     },
     onSuccess: () => {
       message.success(tc("updateSuccess"));

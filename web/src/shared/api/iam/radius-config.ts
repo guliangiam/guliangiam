@@ -52,9 +52,7 @@ export const getIamRadiusConfigs = (params?: IamListParams) =>
 export const getIamRadiusConfigsPaginated = (params?: IamListParams) =>
   iamListWithPagination<IamRadiusConfigItem>(RADIUS_CONFIGS, params);
 export const getIamRadiusConfig = (id: string, organizationId?: string) =>
-  iamGet<IamRadiusConfigDetail>(
-    withOrgQuery(RADIUS_CONFIG_BY_ID(id), organizationId),
-  );
+  iamGet<IamRadiusConfigDetail>(withOrgQuery(RADIUS_CONFIG_BY_ID(id), organizationId));
 export const createIamRadiusConfig = (p: IamCreateRadiusConfigPayload) =>
   iamCreate(RADIUS_CONFIGS, p);
 export const patchIamRadiusConfig = (

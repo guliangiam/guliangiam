@@ -240,9 +240,10 @@ describe("Enforcer API", () => {
   describe("batchEnforceIamEnforcer", () => {
     it("returns the backend results field", async () => {
       mockIamPostRaw.mockResolvedValue({ results: [true, false] });
-      await expect(
-        batchEnforceIamEnforcer("enc-1", { requests: [] }),
-      ).resolves.toEqual([true, false]);
+      await expect(batchEnforceIamEnforcer("enc-1", { requests: [] })).resolves.toEqual([
+        true,
+        false,
+      ]);
     });
 
     it("returns boolean array from data", async () => {

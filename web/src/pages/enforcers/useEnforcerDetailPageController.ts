@@ -69,12 +69,14 @@ export function useEnforcerDetailPageController() {
   // 不是 ACL/RBAC 之类的枚举名，因此选项要从对应资源加载。
   const modelsQuery = useQuery({
     queryKey: ["models", "iam", "enforcer-options"],
-    queryFn: () => getIamModels({ pageSize: 100, organizationId: detailQuery.data?.organizationId }),
+    queryFn: () =>
+      getIamModels({ pageSize: 100, organizationId: detailQuery.data?.organizationId }),
     enabled: !!detailQuery.data?.organizationId,
   });
   const adaptersQuery = useQuery({
     queryKey: ["adapters", "iam", "enforcer-options"],
-    queryFn: () => getIamAdapters({ pageSize: 100, organizationId: detailQuery.data?.organizationId }),
+    queryFn: () =>
+      getIamAdapters({ pageSize: 100, organizationId: detailQuery.data?.organizationId }),
     enabled: !!detailQuery.data?.organizationId,
   });
   const modelOptions = (modelsQuery.data ?? []).map((m) => ({
@@ -89,15 +91,19 @@ export function useEnforcerDetailPageController() {
   const updateMutation = useMutation({
     mutationFn: async (values: EnforcerFormValues) => {
       if (!detailQuery.data) throw new Error(tr("enforcer.detailNotLoaded"));
-      return patchIamEnforcer(detailQuery.data.id, {
-        owner: values.owner,
-        displayName: values.displayName,
-        description: values.description,
-        modelId: values.modelId || undefined,
-        adapterId: values.adapterId || undefined,
-        isEnabled: values.isEnabled,
-        revision: detailQuery.data.revision,
-      }, detailQuery.data.organizationId);
+      return patchIamEnforcer(
+        detailQuery.data.id,
+        {
+          owner: values.owner,
+          displayName: values.displayName,
+          description: values.description,
+          modelId: values.modelId || undefined,
+          adapterId: values.adapterId || undefined,
+          isEnabled: values.isEnabled,
+          revision: detailQuery.data.revision,
+        },
+        detailQuery.data.organizationId,
+      );
     },
     onSuccess: () => {
       message.success(tc("updateSuccess"));

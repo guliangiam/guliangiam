@@ -125,9 +125,7 @@ export function useInvitationCreateController() {
         // 已成功的地址必须从草稿移除；失败地址原样保留。此时绝不导航或清空草稿，
         // 否则用户无法只重试失败项，也无法修正其中的无效邮箱。
         form.setFieldValue("emails", failures.map((failure) => failure.email).join("\n"));
-        const detail = failures
-          .map((failure) => `${failure.email}: ${failure.reason}`)
-          .join("\n");
+        const detail = failures.map((failure) => `${failure.email}: ${failure.reason}`).join("\n");
         if (succeeded === 0) {
           message.error({
             content: `${tr("invitation.batchFailedEmails", { emails: failures.map((failure) => failure.email).join(", ") })}\n${detail}`,
