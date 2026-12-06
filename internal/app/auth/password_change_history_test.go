@@ -3,9 +3,11 @@ package auth
 import (
 	"context"
 	"errors"
-	audituow "github.com/guliangiam/guliangiam/internal/app/uow/mock"
+	"strings"
 	"testing"
 	"time"
+
+	audituow "github.com/guliangiam/guliangiam/internal/app/uow/mock"
 
 	"github.com/prometheus/client_golang/prometheus"
 
@@ -37,7 +39,7 @@ type historyUserRepo struct {
 }
 
 func (r *historyUserRepo) GetByUsername(_ context.Context, organizationID, username string) (*userdomain.User, error) {
-	if r.user != nil && r.user.OrganizationID == organizationID && r.user.Username == username {
+	if r.user != nil && r.user.OrganizationID == organizationID && strings.EqualFold(r.user.Username, username) {
 		return r.user, nil
 	}
 	return nil, apperrors.NewNotFound("user not found")
@@ -50,7 +52,7 @@ func (r *historyUserRepo) GetByLoginIdentifier(ctx context.Context, organization
 		return user, nil
 	}
 	if r.user != nil && r.user.OrganizationID == organizationID &&
-		(identifier == r.user.Profile.Email || identifier == r.user.Profile.Phone) {
+		(strings.EqualFold(identifier, r.user.Profile.Email) || identifier == r.user.Profile.Phone) {
 		return r.user, nil
 	}
 	return nil, apperrors.NewNotFound("user not found")
@@ -165,9 +167,16 @@ func (r *historyTokenRepo) RevokeByQuery(_ context.Context, _ tokendomain.Revoke
 type historyVerificationRepo struct {
 	verificationsdomain.Repository
 	verification *verificationsdomain.Verification
+	recipient    string
+	vType        string
 }
 
-func (r *historyVerificationRepo) GetActiveByRecipientAndCode(_ context.Context, _ string, _ string, _ string) (*verificationsdomain.Verification, error) {
+func (r *historyVerificationRepo) GetActiveByRecipientAndCode(_ context.Context, recipient string, _ string, vType string) (*verificationsdomain.Verification, error) {
+	r.recipient = recipient
+	r.vType = vType
+	if r.verification == nil {
+		return nil, apperrors.NewNotFound("verification not found")
+	}
 	return r.verification, nil
 }
 
@@ -425,6 +434,59 @@ func TestSignupWritesPepperedHistory(t *testing.T) {
 	matched, err := passwordhistory.Verify(password, uow.users.history[0].PasswordHash)
 	if err != nil || !matched {
 		t.Fatalf("signup history is not a history-pepper hash: matched=%v err=%v", matched, err)
+	}
+}
+
+func TestResetPasswordUsesPhoneRecipientWhenPhoneIsIdentifier(t *testing.T) {
+	const password = "Reset!Phone2026Lp4$Q"
+	service, uow := newHistoryStack(5)
+	uow.users.user.Profile.Email = "testuser@example.com"
+	uow.users.user.Profile.Phone = "+8613800000000"
+
+	if _, _, err := service.ResetPassword(context.Background(), ResetPasswordCommand{
+		OrganizationSlug: testOrgSlug,
+		Username:         "+8613800000000",
+		VerificationCode: "123456",
+		NewPassword:      password,
+	}); err != nil {
+		t.Fatalf("reset by phone: %v", err)
+	}
+	if uow.verifications.recipient != "+8613800000000" || uow.verifications.vType != contactPhone {
+		t.Fatalf("verification recipient/type = %q/%q, want phone identifier", uow.verifications.recipient, uow.verifications.vType)
+	}
+}
+
+func TestResetPasswordMatchesEmailRecipientCaseInsensitively(t *testing.T) {
+	const password = "Reset!Email2026Lp4$Q"
+	service, uow := newHistoryStack(5)
+
+	if _, _, err := service.ResetPassword(context.Background(), ResetPasswordCommand{
+		OrganizationSlug: testOrgSlug,
+		Username:         "TESTUSER@EXAMPLE.COM",
+		VerificationCode: "123456",
+		NewPassword:      password,
+	}); err != nil {
+		t.Fatalf("reset by mixed-case email: %v", err)
+	}
+	if uow.verifications.recipient != "TESTUSER@EXAMPLE.COM" || uow.verifications.vType != contactEmail {
+		t.Fatalf("verification recipient/type = %q/%q, want exact identifier used at send", uow.verifications.recipient, uow.verifications.vType)
+	}
+}
+
+func TestResetPasswordUsernameLookupIsCaseInsensitive(t *testing.T) {
+	const password = "Reset!UserCase2026Lp4$Q"
+	service, uow := newHistoryStack(5)
+
+	if _, _, err := service.ResetPassword(context.Background(), ResetPasswordCommand{
+		OrganizationSlug: testOrgSlug,
+		Username:         "TESTUSER",
+		VerificationCode: "123456",
+		NewPassword:      password,
+	}); err != nil {
+		t.Fatalf("reset by case-variant username: %v", err)
+	}
+	if uow.verifications.recipient != "testuser@example.com" || uow.verifications.vType != contactEmail {
+		t.Fatalf("username reset recipient/type = %q/%q, want stored email", uow.verifications.recipient, uow.verifications.vType)
 	}
 }
 

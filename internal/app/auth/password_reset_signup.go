@@ -84,6 +84,28 @@ func resolveVerificationType(email, phone string) (recipient, vType string) {
 	return "", ""
 }
 
+// resolveResetRecipient binds the code challenge to the identifier the user
+// actually supplied. Preferring email unconditionally makes phone-only reset
+// fail when the account has both contacts and the code was sent by SMS.
+// Username retains the historical email-first behaviour; email matching is
+// case-insensitive like GetByLoginIdentifier, while phone remains exact.
+func resolveResetRecipient(identifier, username, email, phone string) (string, string) {
+	identifier = strings.TrimSpace(identifier)
+	if phone != "" && identifier == phone {
+		return phone, contactPhone
+	}
+	if email != "" && strings.EqualFold(identifier, email) {
+		// The code was issued to the identifier typed at the send step. Keep
+		// that exact casing: verification recipient lookup is case-sensitive
+		// even though user login/email lookup is not.
+		return identifier, contactEmail
+	}
+	if strings.EqualFold(identifier, username) {
+		return resolveVerificationType(email, phone)
+	}
+	return "", ""
+}
+
 // ResetPassword resets a user's password after verifying the verification code.
 // Returns a generic success message regardless of whether the user exists,
 // to prevent user enumeration attacks.
@@ -134,7 +156,9 @@ func (s *Service) ResetPassword(ctx context.Context, command ResetPasswordComman
 	}
 
 	// Determine the recipient and verification type.
-	recipient, vType := resolveVerificationType(user.Profile.Email, user.Profile.Phone)
+	recipient, vType := resolveResetRecipient(
+		command.Username, user.Username, user.Profile.Email, user.Profile.Phone,
+	)
 	if recipient == "" {
 		// Return generic message to avoid revealing user has no contact info.
 		return &ResetPasswordResult{Status: verificationPurposeReset}, "", nil
