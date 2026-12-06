@@ -419,7 +419,11 @@ export default function TicketCreatePage() {
         <Input />
       </Form.Item>
       <Form.Item>
-        <GlFormRow label={tr("ticket.attachments")} extra={tr("ticket.attachmentsHint")}>
+        <GlFormRow
+          label={tr("ticket.attachments")}
+          extra={tr("ticket.attachmentsHint")}
+          helpKey="tickets.attachments"
+        >
           <div>
             <div style={{ marginBottom: "var(--gl-space-3, 12px)" }}>
               <Button

@@ -165,7 +165,10 @@ export default function RuleCreatePage() {
         </GlFormRow>
       </Form.Item>
       <Form.Item>
-        <GlFormRow label={tr("rule.matchConditions", "Match Conditions")}>
+        <GlFormRow
+          label={tr("rule.matchConditions", "Match Conditions")}
+          helpKey="rules.matchConditions"
+        >
           <Form.List name="conditions">
             {(fields, { add, remove }) => (
               <>
@@ -209,7 +212,7 @@ export default function RuleCreatePage() {
         </GlFormRow>
       </Form.Item>
       <Form.Item>
-        <GlFormRow label={tc("validateExpressions")}>
+        <GlFormRow label={tc("validateExpressions")} helpKey="rules.validateExpressions">
           <Space orientation="vertical" style={{ width: "100%" }}>
             <Button
               icon={

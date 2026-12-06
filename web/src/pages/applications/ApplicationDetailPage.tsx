@@ -421,7 +421,11 @@ export default function ApplicationDetailPage() {
                           },
                         ]}
                       >
-                        <GlFormRow label={tr("application.organizationId")} required>
+                        <GlFormRow
+                          label={tr("application.organizationId")}
+                          required
+                          helpKey="concept.organizationId"
+                        >
                           <OrganizationSelect
                             placeholder={tr("application.placeholder.selectOrganization")}
                           />
@@ -432,7 +436,10 @@ export default function ApplicationDetailPage() {
                     <FormSection title={tr("application.organizationSection")}>
                       {/* GlFormRow 内部用 Form.Item.useStatus()，必须位于 Form.Item 之内 */}
                       <Form.Item noStyle>
-                        <GlFormRow label={tr("application.organizationId")}>
+                        <GlFormRow
+                          label={tr("application.organizationId")}
+                          helpKey="concept.organizationId"
+                        >
                           <Typography.Text strong>
                             {orgNameMap.get(detail?.organizationId ?? "") || detail?.organizationId}
                           </Typography.Text>
@@ -535,7 +542,10 @@ export default function ApplicationDetailPage() {
                         {tr("application.providerBindingsDerivedDesc")}
                       </Typography.Paragraph>
                       <Form.Item noStyle>
-                        <GlFormRow label={tr("application.boundProviders")}>
+                        <GlFormRow
+                          label={tr("application.boundProviders")}
+                          helpKey="concept.boundProviders"
+                        >
                           {derivedProviderLabels.length > 0 ? (
                             <Space size={[8, 8]} wrap>
                               {derivedProviderLabels.map((label) => (

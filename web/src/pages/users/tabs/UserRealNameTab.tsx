@@ -107,7 +107,7 @@ export default function UserRealNameTab({
           <>
             <Row gutter={16}>
               <Col span={12}>
-                <Form.Item label={t("idCardFront", "ID Card Front")}>
+                <Form.Item label={t("idCardFront", "ID Card Front")} data-help-field="idCardFront">
                   <ImageCropUpload
                     value={form.getFieldValue("idCardFront" as never)}
                     onChange={(url) => form.setFieldValue("idCardFront" as never, url)}
@@ -121,7 +121,7 @@ export default function UserRealNameTab({
                 </Form.Item>
               </Col>
               <Col span={12}>
-                <Form.Item label={t("idCardBack", "ID Card Back")}>
+                <Form.Item label={t("idCardBack", "ID Card Back")} data-help-field="idCardBack">
                   <ImageCropUpload
                     value={form.getFieldValue("idCardBack" as never)}
                     onChange={(url) => form.setFieldValue("idCardBack" as never, url)}
@@ -137,7 +137,10 @@ export default function UserRealNameTab({
             </Row>
             <Row gutter={16}>
               <Col span={12}>
-                <Form.Item label={t("idCardWithPerson", "ID Card with Person")}>
+                <Form.Item
+                  label={t("idCardWithPerson", "ID Card with Person")}
+                  data-help-field="idCardWithPerson"
+                >
                   <ImageCropUpload
                     value={form.getFieldValue("idCardWithPerson" as never)}
                     onChange={(url) => form.setFieldValue("idCardWithPerson" as never, url)}
@@ -228,6 +231,7 @@ export default function UserRealNameTab({
           <Col xs={24} sm={12} md={8}>
             <Form.Item
               label={t("resource:user.documentType.label", { defaultValue: "Document type" })}
+              data-help-field="documentType"
             >
               <Select
                 value={documentType}
@@ -242,7 +246,10 @@ export default function UserRealNameTab({
           </Col>
           {documentType === "id_card" && (
             <Col xs={24} sm={12} md={8}>
-              <Form.Item label={t("resource:user.documentSideLabel", { defaultValue: "Side" })}>
+              <Form.Item
+                label={t("resource:user.documentSideLabel", { defaultValue: "Side" })}
+                data-help-field="side"
+              >
                 <Select
                   value={documentSide}
                   disabled={isVerified || !canWrite}

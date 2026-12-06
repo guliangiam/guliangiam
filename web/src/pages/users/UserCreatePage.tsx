@@ -568,7 +568,7 @@ export default function UserCreatePage() {
               {({ getFieldValue }) => {
                 const passwordSet = Boolean(getFieldValue("password"));
                 return (
-                  <GlFormRow label={tc("password")}>
+                  <GlFormRow label={tc("password")} helpKey="users.password">
                     <Button onClick={handleOpenPasswordModal}>
                       {passwordSet ? tc("changePassword") : tc("setPassword")}
                     </Button>

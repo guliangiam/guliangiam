@@ -124,12 +124,12 @@ export default function UserFinanceTab({
         </Row>
         <Row gutter={16}>
           <Col xs={24} sm={12} md={8}>
-            <Form.Item label={t("registerType")}>
+            <Form.Item label={t("registerType")} data-help-field="registerType">
               <Input value={user?.registerType || "-"} disabled />
             </Form.Item>
           </Col>
           <Col xs={24} sm={12} md={8}>
-            <Form.Item label={t("registerSource")}>
+            <Form.Item label={t("registerSource")} data-help-field="registerSource">
               <Input value={user?.registerSource || "-"} disabled />
             </Form.Item>
           </Col>

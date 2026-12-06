@@ -116,6 +116,26 @@ describe("FieldHelpInjector", () => {
     expect(label.querySelector(".gl-help-slot")).not.toHaveAttribute("data-gl-help-fallback");
   });
 
+  it("无 for/id 的本地化标签可用 data-gl-help-field 精确命中概念键", async () => {
+    renderInjector(
+      "/users",
+      <form>
+        {/* eslint-disable-next-line jsx-a11y/label-has-associated-control */}
+        <label className="gl-form-row__label" data-help-field="idCardFront">
+          身份证正面
+        </label>
+      </form>,
+    );
+
+    const label = screen.getByText("身份证正面").closest("label")!;
+    await waitFor(() => expect(label.querySelector(".gl-help-slot")).not.toBeNull());
+    expect(label.querySelector(".gl-help-slot")).toHaveAttribute(
+      "data-gl-help-resolved-key",
+      "concept.idCardFront",
+    );
+    expect(label.querySelector(".gl-help-slot")).not.toHaveAttribute("data-gl-help-fallback");
+  });
+
   it("无 for/id 时优先使用当前路由 scope，并规范化括号标签", async () => {
     renderInjector(
       "/organizations/current",
@@ -128,7 +148,9 @@ describe("FieldHelpInjector", () => {
     );
 
     await waitFor(() => {
-      const scoped = document.querySelector("[data-gl-help-resolved-key='organizations.adminNavigation']");
+      const scoped = document.querySelector(
+        "[data-gl-help-resolved-key='organizations.adminNavigation']",
+      );
       expect(scoped).not.toBeNull();
       expect(scoped).not.toHaveAttribute("data-gl-help-fallback");
       const card = document.querySelector("[data-gl-help-resolved-key='concept.iDCardFront']");
@@ -211,7 +233,9 @@ describe("FieldHelpInjector", () => {
     }
 
     expect(document.querySelectorAll("body > div .gl-help-slot").length).toBeGreaterThanOrEqual(2);
-    expect(document.querySelectorAll(".gl-help-slot[data-gl-help-resolved-key*='modalField']")).toHaveLength(0);
+    expect(
+      document.querySelectorAll(".gl-help-slot[data-gl-help-resolved-key*='modalField']"),
+    ).toHaveLength(0);
   });
 
   it("为异步插入的字段补注入图标", async () => {

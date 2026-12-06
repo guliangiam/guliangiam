@@ -107,7 +107,10 @@ export default function UserCredentialsTab({
         )}
         <Row gutter={16} style={{ marginTop: 16 }}>
           <Col span={12}>
-            <Form.Item label={t("resource:user.rotateAccessSecret")}>
+            <Form.Item
+              label={t("resource:user.rotateAccessSecret")}
+              data-help-field="rotateAccessSecret"
+            >
               <Button
                 danger
                 onClick={openConfirm}

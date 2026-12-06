@@ -101,6 +101,23 @@ export function FieldHelpInjector() {
         element.closest<HTMLElement>("[data-gl-help-key]")?.dataset.glHelpKey;
       if (explicit) return explicit;
       if (!(element instanceof HTMLLabelElement)) return null;
+      // Custom upload/read-only controls often have no `for`/`id`. Accept an
+      // explicit field name instead of deriving a broken key from localized
+      // label text; this still resolves current-scope help before concept.
+      const explicitField =
+        element.dataset.helpField?.trim() ||
+        element.querySelector<HTMLElement>("[data-help-field]")?.dataset.helpField?.trim() ||
+        element
+          .closest<HTMLElement>(".ant-form-item-row[data-help-field]")
+          ?.dataset.helpField?.trim();
+      if (explicitField) {
+        const field = camelize(explicitField);
+        const scoped = [`${scope}.${field}`, `${scope}.${field}Help`];
+        for (const key of scoped) {
+          if (i18n.exists(key, { ns: "help" })) return key;
+        }
+        return `concept.${field}`;
+      }
       const rawId = fieldIdOf(element);
       if (rawId) {
         const candidates = candidateKeys(scope, rawId);
@@ -213,9 +230,7 @@ export function FieldHelpInjector() {
         slot.remove();
       });
       setTargets((previous) =>
-        previous.filter(
-          (target) => !createdSlots.some((created) => created.slot === target.slot),
-        ),
+        previous.filter((target) => !createdSlots.some((created) => created.slot === target.slot)),
       );
     };
   }, [pathname, i18n]);
