@@ -808,13 +808,20 @@ export function useApplicationDetailPageController() {
   );
 
   const handleReset = useCallback(() => {
+    // resetFields() only restores initialValues (usually empty for edit pages);
+    // detail values were applied with setFieldsValue. Reapply the last loaded
+    // server snapshot explicitly so Reset is a real undo of unsaved edits.
     configForm.resetFields();
-    // Reset baseline too — resetFields moves Form back to the last setFieldsValue state,
-    // which may be ahead of initialConfigRef (e.g., after a save). Keep them in sync.
+    if (!isNew && detailQuery.data) {
+      configForm.setFieldsValue(detailToConfigFormValues(detailQuery.data));
+    } else {
+      configForm.setFieldsValue(createDefaultApplicationConfigFormValues(sessionOrganizationId));
+    }
     initialConfigRef.current = normalizeConfigSnapshot(tr, configForm.getFieldsValue(true));
+    uiBaselineRef.current = pickUiFields(configForm.getFieldsValue(true));
     isDirtyRef.current = false;
     setIsDirty(false);
-  }, [configForm, tr]);
+  }, [configForm, detailQuery.data, isNew, sessionOrganizationId, tr]);
 
   const resetUiConfigToSaved = useCallback(() => {
     if (!uiBaselineRef.current) return;

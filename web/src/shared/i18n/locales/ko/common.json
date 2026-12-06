@@ -498,6 +498,7 @@
   "captchaTestConnection": "Test Connection",
   "captchaTestFailed": "Captcha provider test failed",
   "captchaTestNetworkError": "네트워크 오류: CAPTCHA 서비스에 연결할 수 없습니다. 연결을 확인한 후 다시 시도하세요.",
+  "captchaTestScopeHint": "This runtime check uses the captcha provider currently enabled for the selected organization, not necessarily the provider row from which you opened this dialog. To test this specific row, make it the organization's active provider first.",
   "captchaTestSuccess": "Captcha provider is reachable",
   "captchaType": "캡차 유형",
   "captchaWidget": "Widget",
@@ -2023,5 +2024,7 @@
   },
   "yes": "예",
   "zoomIn": "확대",
-  "zoomOut": "축소"
+  "zoomOut": "축소",
+  "paymentSettlementConfirmTitle": "Confirm payment state change",
+  "paymentSettlementConfirmDesc": "You are manually recording a settlement or refund state. This affects payment and accounting records. Continue only with independent channel evidence."
 }

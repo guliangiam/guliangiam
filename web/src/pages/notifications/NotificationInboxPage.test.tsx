@@ -1,5 +1,6 @@
 import type * as NotificationApi from "@/shared/api/iam/user-notification";
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import i18n, { loadLanguageResources } from "@/shared/i18n";
 import { createTestWrapper } from "@/test-utils/render";
@@ -80,5 +81,19 @@ describe("NotificationInboxPage list rendering", () => {
     } finally {
       consoleErrors.mockRestore();
     }
+  });
+
+  it("clears selected notifications when the unread filter changes", async () => {
+    const user = userEvent.setup();
+    render(<NotificationInboxPage />, { wrapper: createTestWrapper() });
+    expect(await screen.findByText("维护通知")).toBeInTheDocument();
+
+    await user.click(screen.getAllByRole("checkbox")[1]);
+    expect(await screen.findByRole("button", { name: /批量删除/ })).toBeInTheDocument();
+
+    await user.click(screen.getByRole("switch"));
+    await waitFor(() =>
+      expect(screen.queryByRole("button", { name: /批量删除/ })).not.toBeInTheDocument(),
+    );
   });
 });

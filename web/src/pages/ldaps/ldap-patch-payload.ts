@@ -35,7 +35,11 @@ export function buildLdapPatchPayload(
   values: LdapPatchFormValues,
   revision: number,
 ): IamPatchLdapPayload {
-  let customAttributes: Record<string, string> | undefined;
+  // PATCH uses "present map replaces the stored map". An empty editor means
+  // "clear all mappings", so send {} rather than omitting the key. Invalid JSON
+  // is blocked by jsonObjectFieldRule before onFinish; keep {} as a defensive
+  // fallback for programmatic callers instead of silently retaining old data.
+  let customAttributes: Record<string, string> = {};
   if (values.customAttributes?.trim()) {
     try {
       const parsed = JSON.parse(values.customAttributes) as unknown;
@@ -43,7 +47,7 @@ export function buildLdapPatchPayload(
         customAttributes = parsed as Record<string, string>;
       }
     } catch {
-      // Invalid JSON is ignored, matching the previous inline behaviour.
+      customAttributes = {};
     }
   }
 

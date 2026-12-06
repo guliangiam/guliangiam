@@ -6,7 +6,6 @@ import { getIamRulesPaginated, deleteIamRule } from "@/shared/api/iam";
 import { renderCrudListPage } from "@/shared/ui/CrudListPage";
 import { PermissionGuard } from "@/shared/ui/PermissionGuard";
 import { LinkButton } from "@/shared/ui/LinkButton";
-import { localizedError } from "@/shared/lib/server-error";
 
 const scopeColorMap: Record<string, string> = {
   org: "blue",
@@ -100,7 +99,7 @@ export default function RulesPage() {
         </LinkButton>
       </PermissionGuard>
     ),
-    columns: [
+    columns: (list) => [
       {
         title: tr("rule.name", "Name"),
         dataIndex: "name",
@@ -157,11 +156,8 @@ export default function RulesPage() {
             </LinkButton>
             <Popconfirm
               title={tc("confirmDelete")}
-              onConfirm={() =>
-                deleteIamRule(record.id)
-                  .then(() => message.success(tc("deleteSuccess")))
-                  .catch((e) => message.error(localizedError(e, tc, "common:error")))
-              }
+              okButtonProps={{ danger: true, loading: list.deleteMutation.isPending }}
+              onConfirm={() => list.deleteMutation.mutate(record.id)}
             >
               <Button type="link" size="small" danger>
                 {tc("delete")}

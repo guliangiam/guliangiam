@@ -40,12 +40,21 @@ type Filters = {
 
 export default function MeteringAggregatesTab() {
   const { t } = useTranslation("common");
-  const [filters, setFilters] = useState<Filters>({});
+  const [filters, setFiltersState] = useState<Filters>({});
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(50);
+
+  const setFilters = (next: Filters | ((previous: Filters) => Filters)) => {
+    setPage(1);
+    setFiltersState(next);
+  };
 
   const query = useMeteringAggregates({
     period: filters.period,
     subject: filters.subject || undefined,
     metric: filters.metric,
+    page,
+    pageSize,
   });
 
   const refreshMutation = useRefreshMeteringAggregate();
@@ -203,13 +212,13 @@ export default function MeteringAggregatesTab() {
           loading={query.isLoading}
         />
         <Statistic
-          title={t("metering.aggregates.summary.tokens", "Total tokens (filtered)")}
+          title={t("metering.aggregates.summary.tokens", "Tokens on this page")}
           value={totalTokens}
           styles={{ content: { fontVariantNumeric: "tabular-nums" } }}
           loading={query.isLoading}
         />
         <Statistic
-          title={t("metering.aggregates.summary.cost", "Total cost (milli-yuan)")}
+          title={t("metering.aggregates.summary.cost", "Cost on this page (milli-yuan)")}
           value={totalCostMilli}
           styles={{ content: { fontVariantNumeric: "tabular-nums" } }}
           loading={query.isLoading}
@@ -278,10 +287,15 @@ export default function MeteringAggregatesTab() {
         size="small"
         scroll={{ x: 1100 }}
         pagination={{
+          current: page,
+          pageSize,
           total: query.data?.page?.total ?? 0,
-          pageSize: 50,
           showSizeChanger: true,
           showQuickJumper: true,
+          onChange: (nextPage, nextPageSize) => {
+            setPage(nextPage);
+            setPageSize(nextPageSize);
+          },
           showTotal: (total) =>
             t("metering.aggregates.pagination.total", "{total} aggregate cells", { total }),
         }}

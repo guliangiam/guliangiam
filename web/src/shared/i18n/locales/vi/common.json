@@ -498,6 +498,7 @@
   "captchaTestConnection": "Kiểm tra kết nối",
   "captchaTestFailed": "Captcha provider test failed",
   "captchaTestNetworkError": "Lỗi mạng: không thể kết nối tới dịch vụ captcha. Hãy kiểm tra kết nối và thử lại.",
+  "captchaTestScopeHint": "This runtime check uses the captcha provider currently enabled for the selected organization, not necessarily the provider row from which you opened this dialog. To test this specific row, make it the organization's active provider first.",
   "captchaTestSuccess": "Captcha provider is reachable",
   "captchaType": "Loại Captcha",
   "captchaWidget": "Widget",
@@ -2023,5 +2024,7 @@
   },
   "yes": "Có",
   "zoomIn": "Phóng to",
-  "zoomOut": "Thu nhỏ"
+  "zoomOut": "Thu nhỏ",
+  "paymentSettlementConfirmTitle": "Confirm payment state change",
+  "paymentSettlementConfirmDesc": "You are manually recording a settlement or refund state. This affects payment and accounting records. Continue only with independent channel evidence."
 }

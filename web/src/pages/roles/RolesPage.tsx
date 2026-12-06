@@ -164,7 +164,7 @@ export default function RolesPage() {
             p.pageSize,
             p.search,
             p.isEnabled,
-            p.organizationId,
+            orgFilter,
           ] as const,
         buildParams: ({ page, pageSize, search, filters }) => ({
           page,

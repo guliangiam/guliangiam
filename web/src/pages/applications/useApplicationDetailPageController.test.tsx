@@ -599,6 +599,19 @@ describe("useApplicationDetailPageController edit flow", () => {
     expect(mockUpdateApplicationProviderBindings).not.toHaveBeenCalled();
   });
 
+  it("restores the loaded server snapshot on reset instead of clearing to initialValues", async () => {
+    mockGetApplication.mockResolvedValue(createApplicationDetail());
+
+    const { result } = renderController();
+    await waitFor(() => expect(result.current.initializedEntityKey).toBe("app-1"));
+
+    act(() => result.current.configForm.setFieldValue("displayName", "Unsaved Name"));
+    act(() => result.current.handleReset());
+
+    expect(result.current.configForm.getFieldValue("displayName")).toBe("Existing App");
+    expect(result.current.configForm.getFieldValue("revision")).toBe(3);
+  });
+
   it("sends certificates built from the editor inside the configuration PATCH", async () => {
     mockGetApplication.mockResolvedValue(
       createApplicationDetail({

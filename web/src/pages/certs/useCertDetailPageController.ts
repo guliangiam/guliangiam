@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useParams } from "react-router-dom";
+import { useTargetOrganizationId } from "@/shared/hooks/useTargetOrganizationId";
 import { useTranslation } from "react-i18next";
 import { App, Form } from "antd";
 import {
@@ -10,7 +11,6 @@ import {
   patchIamCert,
   checkDomainExpiration,
   type IamCertDetail,
-  type IamPatchCertPayload,
 } from "@/shared/api/iam";
 import { queryKeys } from "@/shared/api/query-keys";
 import { useOrganizationNames } from "@/shared/hooks/useResourceNames";
@@ -18,25 +18,9 @@ import { usePermissions } from "@/shared/hooks/usePermissions";
 import { copyWithFeedback } from "@/shared/lib/copy-feedback";
 import { downloadTextFile } from "@/shared/lib/download";
 import { localizedError } from "@/shared/lib/server-error";
+import { buildCertPatchPayload, type CertPatchFormValues } from "./cert-patch-payload";
 
-export type CertFormValues = {
-  displayName: string;
-  scope: string;
-  type: string;
-  algorithm: string;
-  bitSize: number;
-  expireInYears: number;
-  certificate: string;
-  privateKey: string;
-  authorityPublicKey: string;
-  authorityRootPublicKey: string;
-  acmeIssuer: string;
-  acmeEndpoint: string;
-  provider: string;
-  account: string;
-  accessKey: string;
-  accessSecret: string;
-};
+export type CertFormValues = CertPatchFormValues;
 
 export function useCertDetailPageController() {
   const { id } = useParams<{ id: string }>();
@@ -45,6 +29,7 @@ export function useCertDetailPageController() {
   const { t: tr } = useTranslation("resource");
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+  const organizationId = useTargetOrganizationId();
   const [form] = Form.useForm<CertFormValues>();
   const { nameMap: orgNameMap } = useOrganizationNames();
   const { hasAction } = usePermissions();
@@ -55,8 +40,8 @@ export function useCertDetailPageController() {
   const isES = algorithm.startsWith("ES");
 
   const detailQuery = useQuery({
-    queryKey: queryKeys.certs.detail(id!),
-    queryFn: () => getIamCert(id!),
+    queryKey: [...queryKeys.certs.detail(id!), organizationId],
+    queryFn: () => getIamCert(id!, organizationId),
     enabled: !!id,
   });
 
@@ -89,26 +74,8 @@ export function useCertDetailPageController() {
   const updateMutation = useMutation({
     mutationFn: async (values: CertFormValues) => {
       if (!detailQuery.data) throw new Error(tc("detailNotLoaded"));
-      const patch: IamPatchCertPayload = { revision: detailQuery.data.revision };
-      // 只提交被编辑过的字段：未填/留空一律省略，避免 *string 空串覆盖存量。
-      if (values.displayName) patch.displayName = values.displayName;
-      if (values.scope) patch.scope = values.scope;
-      if (values.type) patch.type = values.type;
-      if (values.algorithm) patch.cryptoAlgorithm = values.algorithm;
-      if (values.bitSize) patch.bitSize = values.bitSize;
-      if (values.expireInYears) patch.expireInYears = values.expireInYears;
-      if (values.certificate?.trim()) patch.certificate = values.certificate;
-      if (values.privateKey?.trim()) patch.privateKey = values.privateKey;
-      if (values.authorityPublicKey?.trim()) patch.authorityPublicKey = values.authorityPublicKey;
-      if (values.authorityRootPublicKey?.trim())
-        patch.authorityRootPublicKey = values.authorityRootPublicKey;
-      if (values.acmeIssuer?.trim()) patch.acmeIssuer = values.acmeIssuer;
-      if (values.acmeEndpoint?.trim()) patch.acmeEndpoint = values.acmeEndpoint;
-      if (values.provider?.trim()) patch.provider = values.provider;
-      if (values.account?.trim()) patch.account = values.account;
-      if (values.accessKey?.trim()) patch.accessKey = values.accessKey;
-      if (values.accessSecret?.trim()) patch.accessSecret = values.accessSecret;
-      return patchIamCert(detailQuery.data.id, patch);
+      const patch = buildCertPatchPayload(values, detailQuery.data.revision);
+      return patchIamCert(detailQuery.data.id, patch, detailQuery.data.organizationId);
     },
     onSuccess: () => {
       message.success(tc("updateSuccess"));
@@ -122,7 +89,7 @@ export function useCertDetailPageController() {
   const deleteMutation = useMutation({
     mutationFn: async () => {
       if (!detailQuery.data) throw new Error(tc("detailNotLoaded"));
-      return deleteIamCert(detailQuery.data.id);
+      return deleteIamCert(detailQuery.data.id, detailQuery.data.organizationId);
     },
     onSuccess: () => {
       message.success(tc("deleteSuccess"));
@@ -137,7 +104,7 @@ export function useCertDetailPageController() {
   const checkDomainMutation = useMutation({
     mutationFn: async () => {
       if (!detailQuery.data) throw new Error(tc("detailNotLoaded"));
-      return checkDomainExpiration(detailQuery.data.id);
+      return checkDomainExpiration(detailQuery.data.id, detailQuery.data.organizationId);
     },
     onSuccess: () => {
       message.success(tc("domainExpireChecked"));
@@ -152,7 +119,7 @@ export function useCertDetailPageController() {
   const exportMutation = useMutation({
     mutationFn: async () => {
       if (!detailQuery.data) throw new Error(tc("detailNotLoaded"));
-      return exportIamCert(detailQuery.data.id);
+      return exportIamCert(detailQuery.data.id, detailQuery.data.organizationId);
     },
     onError: (error) => {
       message.error(localizedError(error, tc, "exportFailed"));

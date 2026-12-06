@@ -1391,7 +1391,7 @@
         "name": "Select field",
         "label": "Etykieta",
         "rule": "e.g. required",
-        "placeholder": "Placeholder text",
+        "placeholder": "Opcjonalnie: podpowiedź wyświetlana w pustym polu rejestracji, np. „Wprowadź numer telefonu”",
         "customCss": "CSS dla tego pola"
       },
       "yes": "Yes",

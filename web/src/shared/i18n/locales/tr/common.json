@@ -498,6 +498,7 @@
   "captchaTestConnection": "Bağlantıyı Test Et",
   "captchaTestFailed": "Captcha provider test failed",
   "captchaTestNetworkError": "Ağ hatası: captcha hizmetine ulaşılamıyor. Bağlantınızı kontrol edip tekrar deneyin.",
+  "captchaTestScopeHint": "This runtime check uses the captcha provider currently enabled for the selected organization, not necessarily the provider row from which you opened this dialog. To test this specific row, make it the organization's active provider first.",
   "captchaTestSuccess": "Captcha provider is reachable",
   "captchaType": "Captcha Türü",
   "captchaWidget": "Widget",
@@ -2023,5 +2024,7 @@
   },
   "yes": "Evet",
   "zoomIn": "Yakınlaştır",
-  "zoomOut": "Uzaklaştır"
+  "zoomOut": "Uzaklaştır",
+  "paymentSettlementConfirmTitle": "Confirm payment state change",
+  "paymentSettlementConfirmDesc": "You are manually recording a settlement or refund state. This affects payment and accounting records. Continue only with independent channel evidence."
 }

@@ -3,6 +3,7 @@ import dayjs from "dayjs";
 import { App, Form } from "antd";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useParams } from "react-router-dom";
+import { useTargetOrganizationId } from "@/shared/hooks/useTargetOrganizationId";
 import { useTranslation } from "react-i18next";
 import { deleteIamKey, exportIamKey, getIamKey, patchIamKey } from "@/shared/api/iam";
 import { useOrganizationNames } from "@/shared/hooks/useResourceNames";
@@ -48,13 +49,14 @@ export function useKeyDetailPageController() {
   const { t: tr } = useTranslation("resource");
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+  const organizationId = useTargetOrganizationId();
   const [form] = Form.useForm<KeyFormValues>();
   const { nameMap: orgNameMap } = useOrganizationNames();
   const { hasAction } = usePermissions();
 
   const detailQuery = useQuery({
-    queryKey: queryKeys.keys.detail(id!),
-    queryFn: () => getIamKey(id!),
+    queryKey: [...queryKeys.keys.detail(id!), organizationId],
+    queryFn: () => getIamKey(id!, organizationId),
     enabled: !!id,
   });
 
@@ -80,6 +82,7 @@ export function useKeyDetailPageController() {
       return patchIamKey(
         detailQuery.data.id,
         buildKeyPatchPayload(values, detailQuery.data.revision),
+        detailQuery.data.organizationId,
       );
     },
     onSuccess: () => {
@@ -91,7 +94,7 @@ export function useKeyDetailPageController() {
   const deleteMutation = useMutation({
     mutationFn: async () => {
       if (!detailQuery.data) throw new Error(tc("detailNotLoaded"));
-      return deleteIamKey(detailQuery.data.id);
+      return deleteIamKey(detailQuery.data.id, detailQuery.data.organizationId);
     },
     onSuccess: () => {
       message.success(tc("deleteSuccess"));
@@ -107,7 +110,7 @@ export function useKeyDetailPageController() {
   const exportMutation = useMutation({
     mutationFn: async () => {
       if (!detailQuery.data) throw new Error(tc("detailNotLoaded"));
-      return exportIamKey(detailQuery.data.id);
+      return exportIamKey(detailQuery.data.id, detailQuery.data.organizationId);
     },
     onError: (error) => {
       message.error(localizedError(error, tc, "exportFailed"));

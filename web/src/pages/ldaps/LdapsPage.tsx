@@ -6,9 +6,14 @@ import { getIamLdapsPaginated, deleteIamLdap } from "@/shared/api/iam";
 import { renderCrudListPage } from "@/shared/ui/CrudListPage";
 import { PermissionGuard } from "@/shared/ui/PermissionGuard";
 import { LinkButton } from "@/shared/ui/LinkButton";
+import {
+  toOrganizationScopedDeleteKey,
+  type OrganizationScopedDeleteKey,
+} from "@/shared/hooks/useTargetOrganizationId";
 
 type LdapRow = {
   id: string;
+  organizationId: string;
   name: string;
   displayName?: string;
   host?: string;
@@ -29,7 +34,8 @@ export default function LdapsPage() {
   const { message } = App.useApp();
   const account = useSessionStore((state) => state.account);
 
-  return renderCrudListPage<LdapRow, LdapParams, string>({
+  return renderCrudListPage<LdapRow, LdapParams, OrganizationScopedDeleteKey>({
+    rowKeyToDeleteKey: toOrganizationScopedDeleteKey,
     // ── UI ──
     title: t("ldap.title"),
     description: t("ldap.description"),
@@ -64,7 +70,13 @@ export default function LdapsPage() {
         key: "name",
         width: 200,
         fixed: "left" as const,
-        render: (v: string, record: LdapRow) => <Link to={`/ldaps/${record.id}`}>{v}</Link>,
+        render: (v: string, record: LdapRow) => (
+          <Link
+            to={`/ldaps/${record.id}?organizationId=${encodeURIComponent(record.organizationId)}`}
+          >
+            {v}
+          </Link>
+        ),
       },
       { title: tc("displayName"), dataIndex: "displayName", key: "displayName" },
       { title: t("ldap.host"), dataIndex: "host", key: "host" },
@@ -83,16 +95,24 @@ export default function LdapsPage() {
         fixed: "right" as const,
         render: (_, record) => (
           <div style={{ display: "flex", gap: 4, flexWrap: "nowrap" }}>
-            <LinkButton type="link" size="small" to={`/ldaps/${record.id}`}>
+            <LinkButton
+              type="link"
+              size="small"
+              to={`/ldaps/${record.id}?organizationId=${encodeURIComponent(record.organizationId)}`}
+            >
               {tc("edit")}
             </LinkButton>
-            <LinkButton type="link" size="small" to={`/ldaps/${record.id}/sync`}>
+            <LinkButton
+              type="link"
+              size="small"
+              to={`/ldaps/${record.id}/sync?organizationId=${encodeURIComponent(record.organizationId)}`}
+            >
               {t("ldap.syncAction")}
             </LinkButton>
             <Popconfirm
               title={tc("confirmDelete")}
               okButtonProps={{ danger: true, loading: list.deleteMutation.isPending }}
-              onConfirm={() => list.deleteMutation.mutate(record.id)}
+              onConfirm={() => list.deleteMutation.mutate(toOrganizationScopedDeleteKey(record))}
             >
               <Button type="link" size="small" danger>
                 {tc("delete")}
@@ -118,13 +138,11 @@ export default function LdapsPage() {
       },
     }),
     paginatedFn: getIamLdapsPaginated,
-    deleteFn: deleteIamLdap,
+    deleteFn: ({ id, organizationId }) => deleteIamLdap(id, organizationId),
     invalidateKeysOnDelete: [["ldaps"]],
     onDeleteSuccess: () => message.success(tc("deleteSuccess")),
 
     // ── Bulk Delete ──
     enableBulkDelete: true,
-    // rowKey 是 name，删除 API 只认 id —— 批删必须映射，否则把 name 当 id 删。
-    rowKeyToDeleteKey: (record) => record.id,
   });
 }

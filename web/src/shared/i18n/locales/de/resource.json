@@ -1391,7 +1391,7 @@
         "name": "Select field",
         "label": "Beschriftung",
         "rule": "e.g. required",
-        "placeholder": "Placeholder text",
+        "placeholder": "Optional: Hinweis im leeren Registrierungsfeld, z. B. „Telefonnummer eingeben“",
         "customCss": "CSS für dieses Feld"
       },
       "yes": "Yes",

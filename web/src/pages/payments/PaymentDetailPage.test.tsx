@@ -346,6 +346,19 @@ describe("PaymentDetailPage form boundaries", () => {
     expect(personName).toHaveValue("Keep this invoice edit");
   });
 
+  it("asks for confirmation before manually recording a succeeded payment", async () => {
+    const { user } = await renderPage();
+    const stateSelect = screen.getByRole("combobox", { name: "statusLabel" });
+    await user.click(stateSelect);
+    await user.click(await screen.findByText("enumValues.succeeded"));
+    await user.click(screen.getByRole("button", { name: "save", exact: true }));
+
+    expect(await screen.findByText("paymentSettlementConfirmTitle")).toBeInTheDocument();
+    expect(mockPatchPayment).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "cancel" }));
+    expect(mockPatchPayment).not.toHaveBeenCalled();
+  });
+
   it("submits only payment fields when saving payment details", async () => {
     const { user } = await renderPage();
     const displayName = screen.getByLabelText("displayName");

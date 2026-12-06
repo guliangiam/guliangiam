@@ -1391,7 +1391,7 @@
         "name": "Select field",
         "label": "Nhãn",
         "rule": "e.g. required",
-        "placeholder": "Placeholder text",
+        "placeholder": "Tùy chọn: gợi ý hiển thị khi ô đăng ký trống, ví dụ “Nhập số điện thoại của bạn”",
         "customCss": "CSS cho trường này"
       },
       "yes": "Yes",

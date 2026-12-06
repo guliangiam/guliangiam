@@ -46,7 +46,7 @@ export default function SessionsPage() {
   const list = useCrudList<SessionItem, SessionParams, string>({
     enabled: organization !== null,
     buildQueryKey: (p) =>
-      ["sessions", "auth", p.organizationId, p.page, p.pageSize, p.search] as const,
+      ["sessions", "auth", orgFilter || undefined, p.page, p.pageSize, p.search] as const,
     buildParams: ({ page, pageSize, search }) => ({
       page,
       pageSize,

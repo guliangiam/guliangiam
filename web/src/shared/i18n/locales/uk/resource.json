@@ -1391,7 +1391,7 @@
         "name": "Select field",
         "label": "Мітка",
         "rule": "e.g. required",
-        "placeholder": "Placeholder text",
+        "placeholder": "Необов’язково: підказка в порожньому полі реєстрації, наприклад «Введіть номер телефону»",
         "customCss": "CSS для цього поля"
       },
       "yes": "Yes",

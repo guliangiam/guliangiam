@@ -32,6 +32,7 @@ import {
   Form,
   Input,
   Modal,
+  Popconfirm,
   Row,
   Segmented,
   Select,
@@ -146,7 +147,8 @@ export default function PaymentsReconPage() {
       });
       message.success(tc("commerce.recon.approved", "Item approved"));
     },
-    onError: () => message.error(tc("commerce.recon.approveFailed", "Approve failed")),
+    onError: (error) =>
+      message.error(localizedError(error, tc, "commerce.recon.approveFailed")),
   });
 
   const resolveMut = useMutation({
@@ -618,14 +620,24 @@ function ItemsTable({
             </Button>
           </PermissionGuard>
           <PermissionGuard action="pay-recon-items:approve" fallback={null}>
-            <Button
-              size="small"
-              disabled={!row.resolved || row.resolutionState === "approved"}
-              loading={approveLoading}
-              onClick={() => onApprove(row)}
+            <Popconfirm
+              title={tc("commerce.recon.approveConfirmTitle", "Approve this reconciliation decision?")}
+              description={tc(
+                "commerce.recon.approveConfirmDesc",
+                "Approval records an accounting adjudication and may release downstream processing. Verify the local and channel amounts before continuing.",
+              )}
+              okText={tc("commerce.recon.approve", "Approve")}
+              cancelText={tc("cancel", "Cancel")}
+              onConfirm={() => onApprove(row)}
             >
-              {tc("commerce.recon.approve", "Approve")}
-            </Button>
+              <Button
+                size="small"
+                disabled={!row.resolved || row.resolutionState === "approved"}
+                loading={approveLoading}
+              >
+                {tc("commerce.recon.approve", "Approve")}
+              </Button>
+            </Popconfirm>
           </PermissionGuard>
         </Space>
       ),

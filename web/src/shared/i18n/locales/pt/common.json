@@ -498,6 +498,7 @@
   "captchaTestConnection": "Testar conexão",
   "captchaTestFailed": "Captcha provider test failed",
   "captchaTestNetworkError": "Erro de rede: não foi possível acessar o serviço de captcha. Verifique sua conexão e tente novamente.",
+  "captchaTestScopeHint": "This runtime check uses the captcha provider currently enabled for the selected organization, not necessarily the provider row from which you opened this dialog. To test this specific row, make it the organization's active provider first.",
   "captchaTestSuccess": "Captcha provider is reachable",
   "captchaType": "Tipo de captcha",
   "captchaWidget": "Widget",
@@ -2023,5 +2024,7 @@
   },
   "yes": "Sim",
   "zoomIn": "Aumentar zoom",
-  "zoomOut": "Diminuir zoom"
+  "zoomOut": "Diminuir zoom",
+  "paymentSettlementConfirmTitle": "Confirm payment state change",
+  "paymentSettlementConfirmDesc": "You are manually recording a settlement or refund state. This affects payment and accounting records. Continue only with independent channel evidence."
 }

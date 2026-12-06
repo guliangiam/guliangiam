@@ -1391,7 +1391,7 @@
         "name": "Select field",
         "label": "Label",
         "rule": "e.g. required",
-        "placeholder": "Placeholder text",
+        "placeholder": "선택 사항. 등록 입력란이 비어 있을 때 표시되는 안내(예: 전화번호 입력)",
         "customCss": "이 필드의 CSS"
       },
       "yes": "Yes",

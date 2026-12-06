@@ -1391,7 +1391,7 @@
         "name": "Select field",
         "label": "Label",
         "rule": "e.g. required",
-        "placeholder": "Placeholder text",
+        "placeholder": "Необязательно: подсказка в пустом поле регистрации, например «Введите номер телефона»",
         "customCss": "CSS для этого поля"
       },
       "yes": "Yes",

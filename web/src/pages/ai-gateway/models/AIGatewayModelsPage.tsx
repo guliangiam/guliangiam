@@ -33,6 +33,7 @@ import { useCrudList } from "@/shared/hooks/useCrudList";
 import {
   AI_GATEWAY_DEFAULT_PAGE_SIZE,
   matchSearch,
+  paginateClientFiltered,
   collectAllPages,
   createModel,
   deleteModel,
@@ -71,17 +72,10 @@ export default function AIGatewayModelsPage() {
     buildQueryKey: (params) =>
       ["aigateway", "models", params.page, params.pageSize, params.search ?? ""] as const,
     buildParams: ({ page, pageSize, search }) => ({ page, pageSize, search }),
-    paginatedFn: async (params) => {
-      const response = await listModels(params);
-      const all = response?.items ?? [];
-      // 后端列表无 keyword 参数，搜索只能客户端过滤（FE-C-14）；无搜索时保留
-      // 服务端 total 以维持分页，搜索时以过滤后的条数作为 total。
-      const searching = Boolean(params.search?.trim());
-      const items = searching
-        ? all.filter((it) => matchSearch(it, params.search, ["providerModelName", "displayName"]))
-        : all;
-      return { items, total: searching ? items.length : (response?.page?.total ?? items.length) };
-    },
+    paginatedFn: (params) =>
+      paginateClientFiltered(params, listModels, (item, search) =>
+        matchSearch(item, search, ["providerModelName", "displayName"]),
+      ),
     initialPageSize: AI_GATEWAY_DEFAULT_PAGE_SIZE,
     deleteFn: deleteModel,
     invalidateKeysOnDelete: [["aigateway", "models"]],

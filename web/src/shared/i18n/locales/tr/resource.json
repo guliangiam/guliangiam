@@ -1391,7 +1391,7 @@
         "name": "Select field",
         "label": "Etiket",
         "rule": "e.g. required",
-        "placeholder": "Placeholder text",
+        "placeholder": "İsteğe bağlı: kayıt alanı boşken gösterilen ipucu, ör. “Telefon numaranızı girin”",
         "customCss": "Bu alan için CSS"
       },
       "yes": "Yes",

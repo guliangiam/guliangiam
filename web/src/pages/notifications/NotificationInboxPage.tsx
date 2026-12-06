@@ -196,6 +196,7 @@ export default function NotificationInboxPage() {
             onChange={(checked) => {
               setUnreadOnly(checked);
               setPage(1);
+              setSelectedIds([]);
             }}
           />
           <span>{t("unreadOnly", "仅未读")}</span>
@@ -209,6 +210,7 @@ export default function NotificationInboxPage() {
           onSearch={(value) => {
             setSearchTerm(value.trim());
             setPage(1);
+            setSelectedIds([]);
           }}
         />
         <Button onClick={() => markAllMutation.mutate()} loading={markAllMutation.isPending}>

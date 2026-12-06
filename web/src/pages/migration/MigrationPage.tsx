@@ -13,6 +13,7 @@ import { useCrudList } from "@/shared/hooks/useCrudList";
 import { renderCrudListView } from "@/shared/ui/CrudListPage";
 import { LinkButton } from "@/shared/ui/LinkButton";
 import { serverErrorMessage } from "@/shared/lib/server-error";
+import { summarizeSyncerRun, type SyncerRunOutcome } from "./migration-run-outcome";
 
 const { Text } = Typography;
 
@@ -68,9 +69,17 @@ export default function MigrationPage() {
 
   // ── 页面级自定义 mutations（run/test 不适合 deleteFn 模式） ──
   const runMutation = useMutation({
-    mutationFn: runIamMigrationSyncer,
-    onSuccess: () => {
-      message.success(t("migration.runSuccess"));
+    mutationFn: async (id: string) =>
+      (await runIamMigrationSyncer(id)) as SyncerRunOutcome | undefined,
+    onSuccess: (result) => {
+      const { failed, errors, partial } = summarizeSyncerRun(result);
+      if (partial) {
+        message.warning(
+          `${t("migration.runPartial", "Sync completed with failures (failed items: {{count}})", { count: failed })}${errors.length > 0 ? `: ${errors.join("; ")}` : ""}`,
+        );
+      } else {
+        message.success(t("migration.runSuccess"));
+      }
       list.refetch();
     },
     onError: (error) => message.error(serverErrorMessage(error, t, "migration.runFailed")),

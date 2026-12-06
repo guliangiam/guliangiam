@@ -148,6 +148,16 @@ export function useOrganizationDetailPageController() {
     },
   });
 
+  const handleReset = () => {
+    form.resetFields();
+    if (detailQuery.data) {
+      const values = buildOrganizationFormValues(detailQuery.data);
+      // 凭据输入不参与重置/草稿：重置后仍保持「留空 = 不修改」。
+      for (const field of ORGANIZATION_CREDENTIAL_FIELDS) delete values[field];
+      form.setFieldsValue(values);
+    }
+  };
+
   // ── 删除 mutation ──
   const deleteMutation = useMutation({
     mutationFn: async () => {
@@ -174,9 +184,10 @@ export function useOrganizationDetailPageController() {
     detailQuery,
     applicationsQuery,
     regionOptionsQuery,
-    // Mutations
+    // Mutations and form actions
     saveMutation,
     deleteMutation,
+    handleReset,
     // Constants
     organizationName,
     orgId,

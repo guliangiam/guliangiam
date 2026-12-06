@@ -400,6 +400,23 @@ describe("UserDetailPage basic/account save", () => {
     expect(api.updateUserCredentials).not.toHaveBeenCalled();
   });
 
+  it("does not refetch and overwrite inputs when the first users PATCH fails", async () => {
+    const user = userEvent.setup();
+    const { invalidateSpy } = renderPage();
+    api.updateUser.mockRejectedValueOnce(new Error("users unavailable"));
+
+    const externalId = await screen.findByLabelText("resource:user.externalId");
+    invalidateSpy.mockClear();
+    await user.clear(externalId);
+    await user.type(externalId, "ext-unsaved");
+    await user.click(screen.getByRole("button", { name: "save" }));
+
+    expect(await screen.findByText("users unavailable")).toBeInTheDocument();
+    await waitFor(() => expect(api.updateUser).toHaveBeenCalledTimes(1));
+    expect(invalidateSpy).not.toHaveBeenCalledWith({ queryKey: ["user"] });
+    expect(screen.getByLabelText("resource:user.externalId")).toHaveValue("ext-unsaved");
+  });
+
   it("names the failed stage when a later request in the serial save fails", async () => {
     const user = userEvent.setup();
     const { invalidateSpy } = renderPage();

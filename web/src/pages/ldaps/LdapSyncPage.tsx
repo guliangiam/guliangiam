@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useParams, useNavigate } from "react-router-dom";
+import { useTargetOrganizationId } from "@/shared/hooks/useTargetOrganizationId";
 import { Card, Table, Button, Steps, Tag, Space, Alert, Skeleton, Typography, App } from "antd";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
@@ -21,6 +22,7 @@ export default function LdapSyncPage() {
   const { t } = useTranslation("resource");
   const { t: tc } = useTranslation("common");
   const { message } = App.useApp();
+  const organizationId = useTargetOrganizationId();
 
   const [currentStep, setCurrentStep] = useState(0);
   const [selectedUUIDs, setSelectedUUIDs] = useState<string[]>([]);
@@ -29,18 +31,18 @@ export default function LdapSyncPage() {
   // Step 0: Preview users
   const previewQuery = useQuery({
     queryKey: ["ldap", id, "preview-users"],
-    queryFn: () => getIamLdapPreviewUsers(id!),
+    queryFn: () => getIamLdapPreviewUsers(id!, organizationId),
     enabled: !!id && currentStep === 0,
   });
 
   // Test connection mutation
   const testConnectionMutation = useMutation({
-    mutationFn: () => testIamLdapConnection(id!),
+    mutationFn: () => testIamLdapConnection(id!, organizationId),
   });
 
   // Sync mutation
   const syncMutation = useMutation({
-    mutationFn: (uuids: string[]) => syncIamLdap(id!, { uuids }),
+    mutationFn: (uuids: string[]) => syncIamLdap(id!, { uuids }, organizationId),
     onSuccess: (data) => {
       setSyncResult(data as unknown as IamLdapSyncResult);
       setCurrentStep(2);

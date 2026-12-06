@@ -1,5 +1,4 @@
 import { App, Button, Popconfirm, Tag } from "antd";
-import { useState } from "react";
 import { Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { useSessionStore } from "@/features/session/session-store";
@@ -19,7 +18,6 @@ import {
   ticketTypeOptions,
 } from "@/shared/constants/enums";
 import { LinkButton } from "@/shared/ui/LinkButton";
-import { localizedError } from "@/shared/lib/server-error";
 
 // Ticket priority has no registry set: it is a queue ordering hint rather than a
 // lifecycle, so it carries no transition table and no server `CHECK`. It is still
@@ -82,7 +80,6 @@ export default function TicketsPage() {
   // 平台管理员判定与创建页一致：会话组织属于 built-in 组织。
   const isPlatformAdmin = account?.owner === "built-in";
   const { nameMap: orgNameMap } = useOrganizationNames();
-  const [deletingKey, setDeletingKey] = useState<string | null>(null);
 
   const list = useCrudList<TicketRow, TicketParams, string>({
     enabled: account !== null,
@@ -245,23 +242,20 @@ export default function TicketsPage() {
                 </LinkButton>
                 <Popconfirm
                   okButtonProps={{
-                    loading: deletingKey === rowKey,
-                    disabled: deletingKey !== null,
+                    loading:
+                      list.deleteMutation.isPending &&
+                      list.deleteMutation.variables === rowKey,
+                    disabled: list.deleteMutation.isPending,
                   }}
                   title={tc("confirmDelete")}
-                  onConfirm={async () => {
-                    setDeletingKey(rowKey);
-                    try {
-                      await deleteIamTicket(record.id, record.organizationId);
-                      message.success(tc("deleteSuccess"));
-                    } catch (e) {
-                      message.error(localizedError(e, tc, "common:error"));
-                    } finally {
-                      setDeletingKey(null);
-                    }
-                  }}
+                  onConfirm={() => list.deleteMutation.mutate(rowKey)}
                 >
-                  <Button type="link" size="small" danger disabled={deletingKey !== null}>
+                  <Button
+                    type="link"
+                    size="small"
+                    danger
+                    disabled={list.deleteMutation.isPending}
+                  >
                     {tc("delete")}
                   </Button>
                 </Popconfirm>

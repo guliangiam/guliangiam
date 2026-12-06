@@ -1391,7 +1391,7 @@
         "name": "Select field",
         "label": "Etiqueta",
         "rule": "e.g. required",
-        "placeholder": "Placeholder text",
+        "placeholder": "Opcional: sugerencia que se muestra cuando el campo de registro está vacío, p. ej. «Introduce tu número de teléfono»",
         "customCss": "CSS para este campo"
       },
       "yes": "Yes",

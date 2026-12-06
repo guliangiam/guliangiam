@@ -1394,7 +1394,7 @@
         "name": "Select field",
         "label": "Label",
         "rule": "e.g. required",
-        "placeholder": "Placeholder text",
+        "placeholder": "Optional hint shown in the empty signup input, e.g. “Enter your phone number”",
         "customCss": "CSS for this field"
       },
       "yes": "Yes",
@@ -3200,7 +3200,9 @@
     "orgIdRequired": "Please enter organization ID",
     "nameRequired": "Please enter configuration name",
     "hostRequired": "Please enter host address",
-    "dataNotLoaded": "RADIUS configuration data not loaded"
+    "dataNotLoaded": "RADIUS configuration data not loaded",
+    "onlyPapRuntime": "Only PAP is supported by the current runtime.",
+    "legacyProtocolReadonlyHint": "This saved value is retained for compatibility but authentication requests use PAP. Reconfigure the server or plan a protocol implementation before relying on CHAP/MS-CHAPv2/EAP."
   },
   "adapter": {
     "title": "Adapters",
@@ -3692,7 +3694,8 @@
     "runFailed": "Failed to run migration",
     "test": "Test",
     "testSuccess": "Connection test passed",
-    "testFailed": "Connection test failed"
+    "testFailed": "Connection test failed",
+    "runPartial": "Sync completed with failures (failed items: {{count}})"
   },
   "oidcDiscovery": {
     "title": "OIDC Discovery",

@@ -1391,7 +1391,7 @@
         "name": "Select field",
         "label": "ラベル",
         "rule": "e.g. required",
-        "placeholder": "Placeholder text",
+        "placeholder": "任意。登録入力欄が空のときに表示するヒント（例：電話番号を入力）",
         "customCss": "このフィールドの CSS"
       },
       "yes": "Yes",

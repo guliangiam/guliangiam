@@ -498,6 +498,7 @@
   "captchaTestConnection": "接続をテスト",
   "captchaTestFailed": "Captcha provider test failed",
   "captchaTestNetworkError": "ネットワークエラー：CAPTCHAサービスに接続できません。接続を確認して再試行してください。",
+  "captchaTestScopeHint": "This runtime check uses the captcha provider currently enabled for the selected organization, not necessarily the provider row from which you opened this dialog. To test this specific row, make it the organization's active provider first.",
   "captchaTestSuccess": "Captcha provider is reachable",
   "captchaType": "CAPTCHA タイプ",
   "captchaWidget": "Widget",
@@ -2023,5 +2024,7 @@
   },
   "yes": "はい",
   "zoomIn": "拡大",
-  "zoomOut": "縮小"
+  "zoomOut": "縮小",
+  "paymentSettlementConfirmTitle": "Confirm payment state change",
+  "paymentSettlementConfirmDesc": "You are manually recording a settlement or refund state. This affects payment and accounting records. Continue only with independent channel evidence."
 }

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useParams } from "react-router-dom";
+import { useTargetOrganizationId } from "@/shared/hooks/useTargetOrganizationId";
 import { useTranslation } from "react-i18next";
 import { App, Form } from "antd";
 import { deleteIamLdap, getIamLdap, patchIamLdap, getIamLdapPreviewUsers } from "@/shared/api/iam";
@@ -16,18 +17,19 @@ export function useLdapDetailPageController() {
   const { t: tc } = useTranslation("common");
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+  const organizationId = useTargetOrganizationId();
   const [form] = Form.useForm<LdapFormValues>();
   const [previewOpen, setPreviewOpen] = useState(false);
 
   const detailQuery = useQuery({
-    queryKey: queryKeys.ldaps.detail(id!),
-    queryFn: () => getIamLdap(id!),
+    queryKey: [...queryKeys.ldaps.detail(id!), organizationId],
+    queryFn: () => getIamLdap(id!, organizationId),
     enabled: !!id,
   });
 
   const previewQuery = useQuery({
     queryKey: ["ldap", "iam", "preview", id],
-    queryFn: () => getIamLdapPreviewUsers(id!),
+    queryFn: () => getIamLdapPreviewUsers(id!, detailQuery.data?.organizationId ?? organizationId),
     enabled: !!id && previewOpen,
   });
 
@@ -70,6 +72,7 @@ export function useLdapDetailPageController() {
       return patchIamLdap(
         detailQuery.data.id,
         buildLdapPatchPayload(values, detailQuery.data.revision),
+        detailQuery.data.organizationId,
       );
     },
     onSuccess: () => {
@@ -81,7 +84,7 @@ export function useLdapDetailPageController() {
   const deleteMutation = useMutation({
     mutationFn: async () => {
       if (!detailQuery.data) throw new Error(tc("detailNotLoaded"));
-      return deleteIamLdap(detailQuery.data.id);
+      return deleteIamLdap(detailQuery.data.id, detailQuery.data.organizationId);
     },
     onSuccess: () => {
       message.success(tc("deleteSuccess"));

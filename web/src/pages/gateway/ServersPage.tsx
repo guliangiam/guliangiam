@@ -58,7 +58,9 @@ export default function ServersPage() {
         width: 200,
         fixed: "left",
         render: (v: string, record: ServerRow) => (
-          <Link to={`/servers/${record.organizationId}/${record.name}`}>{v}</Link>
+          <Link to={`/servers/${encodeURIComponent(record.organizationId)}/${encodeURIComponent(record.name)}`}>
+            {v}
+          </Link>
         ),
       },
       { title: tr("gateway.servers.endpoint", "Endpoint"), dataIndex: "endpoint", key: "endpoint" },
@@ -90,7 +92,7 @@ export default function ServersPage() {
           <LinkButton
             type="link"
             size="small"
-            to={`/servers/${record.organizationId}/${record.name}`}
+            to={`/servers/${encodeURIComponent(record.organizationId)}/${encodeURIComponent(record.name)}`}
           >
             {tr("gateway.servers.edit", "Edit")}
           </LinkButton>

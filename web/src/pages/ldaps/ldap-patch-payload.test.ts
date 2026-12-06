@@ -49,9 +49,14 @@ describe("buildLdapPatchPayload", () => {
     expect(parsed.customAttributes).toEqual({ ldapAttr: "guliangiamField" });
 
     const invalid = buildLdapPatchPayload({ ...baseValues, customAttributes: "{bad" }, 7);
-    expect(invalid.customAttributes).toBeUndefined();
+    expect(invalid.customAttributes).toEqual({});
 
     const array = buildLdapPatchPayload({ ...baseValues, customAttributes: "[]" }, 7);
-    expect(array.customAttributes).toBeUndefined();
+    expect(array.customAttributes).toEqual({});
+  });
+
+  it("sends an empty map when the editor is cleared so stored attributes are removed", () => {
+    const payload = buildLdapPatchPayload({ ...baseValues, customAttributes: "  " }, 7);
+    expect(payload.customAttributes).toEqual({});
   });
 });

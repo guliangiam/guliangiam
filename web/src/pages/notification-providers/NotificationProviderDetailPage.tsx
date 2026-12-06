@@ -25,11 +25,14 @@ import { PermissionGuard } from "@/shared/ui/PermissionGuard";
 import { GlFormRow } from "@/shared/ui/GlForm";
 import { queryKeys } from "@/shared/api/query-keys";
 import { localizedError } from "@/shared/lib/server-error";
+import { buildNotificationChannelConfig } from "./notification-patch-payload";
 
 type NotificationProviderFormValues = {
   webhookUrl: string;
   accessToken?: string;
   isEnabled: boolean;
+  /** Untyped native keys preserved across full-map PATCH replacement. */
+  nativeConfig?: Record<string, unknown>;
   corpId?: string;
   agentId?: string;
   appId?: string;
@@ -43,38 +46,13 @@ type NotificationProviderFormValues = {
   templateCode?: string;
 };
 
-/** 渠道专属非敏感参数 → provider.config（与新建页保持一致）。 */
-function buildChannelConfig(
-  providerType: string,
-  values: NotificationProviderFormValues,
-): Record<string, unknown> | undefined {
-  if (providerType === "wecom_app") {
-    return { corp_id: values.corpId ?? "", agent_id: values.agentId ?? "" };
-  }
-  if (providerType === "wechat_official") {
-    return { app_id: values.appId ?? "", template_id: values.templateId ?? "" };
-  }
-  if (providerType === "email") {
-    return {
-      host: values.smtpHost ?? "",
-      port: values.smtpPort ?? "",
-      from: values.fromAddress ?? "",
-      username: values.smtpUsername ?? "",
-    };
-  }
-  if (providerType === "sms") {
-    return {
-      access_key_id: values.accessKeyId ?? "",
-      sign_name: values.signName ?? "",
-      template_code: values.templateCode ?? "",
-    };
-  }
-  return undefined;
-}
-
 function configString(config: Record<string, unknown> | undefined, key: string): string {
   const value = config?.[key];
-  return typeof value === "string" ? value : value == null ? "" : String(value);
+  return typeof value === "string"
+    ? value
+    : value === null || value === undefined
+      ? ""
+      : String(value);
 }
 
 export default function NotificationProviderDetailPage() {
@@ -120,6 +98,11 @@ function NotificationProviderDetailContent() {
         accessKeyId: configString(detailQuery.data.config, "access_key_id"),
         signName: configString(detailQuery.data.config, "sign_name"),
         templateCode: configString(detailQuery.data.config, "template_code"),
+        // Push-MFA directory rows carry their receiver/credential settings in
+        // the same native config map. Preserve keys this dedicated form does not
+        // render; otherwise saving a webhook/channel form would replace config
+        // and silently delete clientId/clientSecret/metadata needed by Push.
+        nativeConfig: detailQuery.data.config ?? {},
       });
     }
   }, [detailQuery.data, form]);
@@ -133,9 +116,7 @@ function NotificationProviderDetailContent() {
         {
           webhookUrl: values.webhookUrl,
           ...(accessToken ? { accessToken } : {}),
-          ...(buildChannelConfig(detailQuery.data.providerType, values)
-            ? { config: buildChannelConfig(detailQuery.data.providerType, values) }
-            : {}),
+          config: buildNotificationChannelConfig(detailQuery.data.providerType, values),
           isEnabled: values.isEnabled,
           revision: detailQuery.data.revision,
         },
@@ -222,7 +203,11 @@ function NotificationProviderDetailContent() {
         resource: "notification-providers",
       }}
       onFinish={async (values: NotificationProviderFormValues) => {
-        await updateMutation.mutateAsync(values);
+        // nativeConfig has no visible Form.Item, so validateFields() omits it.
+        await updateMutation.mutateAsync({
+          ...values,
+          nativeConfig: form.getFieldValue("nativeConfig"),
+        });
       }}
       extra={
         <PermissionGuard

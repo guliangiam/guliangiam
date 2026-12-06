@@ -9,7 +9,7 @@ import { PermissionGuard } from "@/shared/ui/PermissionGuard";
 import { StateTag } from "@/shared/ui/StateTag";
 import { PAYMENT_STATES, stateOptions } from "@/shared/constants/enums";
 import { LinkButton } from "@/shared/ui/LinkButton";
-import { localizedError } from "@/shared/lib/server-error";
+
 import { formatPaymentAmount } from "./amount";
 
 type PaymentRow = {
@@ -50,6 +50,8 @@ export default function PaymentsPage() {
     description: t("payment.description"),
     searchPlaceholder: t("payment.searchPlaceholder"),
     rowKey: "name",
+    // 行选择使用可见 name；DELETE 端点只接受 UUID id。
+    rowKeyToDeleteKey: (record) => record.id,
     searchableColumns: [
       { dataIndex: "name", label: tc("name") },
       { dataIndex: "displayName", label: tc("displayName") },
@@ -68,7 +70,7 @@ export default function PaymentsPage() {
         </LinkButton>
       </PermissionGuard>
     ),
-    columns: [
+    columns: (list) => [
       {
         title: tc("name"),
         dataIndex: "name",
@@ -115,20 +117,17 @@ export default function PaymentsPage() {
             <LinkButton type="link" size="small" to={`/payments/${record.id}`}>
               {tc("edit")}
             </LinkButton>
-            <Popconfirm
-              title={tc("confirmDelete")}
-              onConfirm={() =>
-                deleteIamPayment(record.id)
-                  .then(() => message.success(tc("deleteSuccess")))
-                  .catch((e) => message.error(localizedError(e, tc, "common:error")))
-              }
-            >
-              <PermissionGuard action="payment:delete" resource="payments" fallback={null}>
+            <PermissionGuard action="payment:delete" resource="payments" fallback={null}>
+              <Popconfirm
+                title={tc("confirmDelete")}
+                okButtonProps={{ danger: true, loading: list.deleteMutation.isPending }}
+                onConfirm={() => list.deleteMutation.mutate(record.id)}
+              >
                 <Button type="link" size="small" danger>
                   {tc("delete")}
                 </Button>
-              </PermissionGuard>
-            </Popconfirm>
+              </Popconfirm>
+            </PermissionGuard>
           </div>
         ),
       },

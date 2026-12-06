@@ -137,6 +137,7 @@ function CaptchaTestModalSession({
             ID: {providerId}
           </Text>
         </div>
+        <Alert type="info" showIcon message={t("captchaTestScopeHint")} />
 
         {!canTest && (
           <Alert

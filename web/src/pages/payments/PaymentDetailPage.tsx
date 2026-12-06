@@ -51,6 +51,7 @@ import { PAYMENT_STATES } from "@/shared/constants/enums";
 import { PAYMENT_TRANSITIONS, allowedTargets } from "@/shared/constants/lifecycles";
 import { isHttpError } from "@/shared/api/http";
 import { formatPaymentAmount } from "./amount";
+import { requiresPaymentStateConfirmation } from "./payment-state-confirmation";
 import {
   applyServerFieldErrors,
   buildServerFieldResolver,
@@ -97,6 +98,7 @@ function PaymentDetailForm({ id }: { id: string }) {
   const [invoiceDirty, setInvoiceDirty] = useState(false);
   const [invoiceSubmitError, setInvoiceSubmitError] = useState<string | null>(null);
   const [invoiceCanRetry, setInvoiceCanRetry] = useState(false);
+  const [pendingPaymentValues, setPendingPaymentValues] = useState<PaymentFormValues | null>(null);
   // Sub-resource lists are paged by the server; the console owns the page
   // cursor so the request and the table always describe the same slice.
   const [attemptsPage, setAttemptsPage] = useState(1);
@@ -272,10 +274,15 @@ function PaymentDetailForm({ id }: { id: string }) {
   }
 
   const data = detailQuery.data;
-  const submitPayment = async (values: PaymentFormValues) => {
+  const submitPayment = async (values: PaymentFormValues, confirmed = false) => {
     if (!mountedRef.current || !isCurrentRoute() || !canWrite || writePendingRef.current) {
       return false;
     }
+    if (!confirmed && requiresPaymentStateConfirmation(data.state, values.state)) {
+      setPendingPaymentValues(values);
+      return false;
+    }
+    setPendingPaymentValues(null);
     lockWrite();
     try {
       await updateMutation.mutateAsync(values);
@@ -368,10 +375,31 @@ function PaymentDetailForm({ id }: { id: string }) {
         setInvoiceDirty(false);
         setInvoiceSubmitError(null);
         setInvoiceCanRetry(false);
+        setPendingPaymentValues(null);
       }}
       submitPermission={{ permission: "payment:write", resource: "payments" }}
       extra={
-        <PermissionGuard action="payment:delete" resource="payments" fallback={null}>
+        <>
+          <PermissionGuard action="payment:write" resource="payments" fallback={null}>
+            <Popconfirm
+              open={pendingPaymentValues !== null}
+              title={tc("paymentSettlementConfirmTitle", "Confirm payment state change")}
+              description={tc(
+                "paymentSettlementConfirmDesc",
+                "You are manually recording a settlement or refund state. This affects payment and accounting records. Continue only with independent channel evidence.",
+              )}
+              okText={tc("confirm")}
+              cancelText={tc("cancel")}
+              okButtonProps={{ danger: true }}
+              onConfirm={() => {
+                if (pendingPaymentValues) void submitPayment(pendingPaymentValues, true);
+              }}
+              onCancel={() => setPendingPaymentValues(null)}
+            >
+              <span />
+            </Popconfirm>
+          </PermissionGuard>
+          <PermissionGuard action="payment:delete" resource="payments" fallback={null}>
           <Popconfirm
             title={tc("deleteConfirm")}
             description={tc("paymentDeleteDesc")}
@@ -384,7 +412,8 @@ function PaymentDetailForm({ id }: { id: string }) {
               {tc("delete")}
             </Button>
           </Popconfirm>
-        </PermissionGuard>
+          </PermissionGuard>
+        </>
       }
     >
       <div className="gl-form-grid">

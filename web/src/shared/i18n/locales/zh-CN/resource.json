@@ -1391,7 +1391,7 @@
         "name": "选择字段",
         "label": "显示名",
         "rule": "例如 required",
-        "placeholder": "占位文案",
+        "placeholder": "选填，注册输入框为空时显示的提示，例如“请输入手机号”",
         "customCss": "该字段的 CSS"
       },
       "yes": "是",
@@ -3683,7 +3683,8 @@
     "runFailed": "迁移执行失败",
     "test": "测试",
     "testSuccess": "连接测试通过",
-    "testFailed": "连接测试失败"
+    "testFailed": "连接测试失败",
+    "runPartial": "同步完成但存在失败（失败条目：{{count}}）"
   },
   "oidcDiscovery": {
     "title": "OIDC 发现",
@@ -3922,7 +3923,9 @@
     "orgIdRequired": "请输入组织 ID",
     "nameRequired": "请输入配置名称",
     "hostRequired": "请输入主机地址",
-    "dataNotLoaded": "RADIUS 配置数据未加载"
+    "dataNotLoaded": "RADIUS 配置数据未加载",
+    "onlyPapRuntime": "当前运行期仅支持 PAP。",
+    "legacyProtocolReadonlyHint": "该历史配置值会保留，但认证请求仍使用 PAP。在依赖 CHAP/MS-CHAPv2/EAP 前，请重新配置服务器或另行完成协议实现。"
   },
   "radiusAccounting": {
     "title": "RADIUS 计费",

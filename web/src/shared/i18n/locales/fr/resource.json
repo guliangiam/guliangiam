@@ -1391,7 +1391,7 @@
         "name": "Select field",
         "label": "Étiquette",
         "rule": "e.g. required",
-        "placeholder": "Placeholder text",
+        "placeholder": "Facultatif : indication affichée lorsque le champ d’inscription est vide, par ex. « Saisissez votre numéro de téléphone »",
         "customCss": "CSS pour ce champ"
       },
       "yes": "Yes",

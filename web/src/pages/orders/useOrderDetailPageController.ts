@@ -94,10 +94,22 @@ export function useOrderDetailPageController() {
     mutationFn: async () => {
       if (!detailQuery.data) throw new Error(tc("detailNotLoaded"));
       const paymentRef = detailQuery.data.tradeNo || detailQuery.data.payUrl;
-      return payExistingOrder(detailQuery.data.id, paymentRef);
+      await payExistingOrder(detailQuery.data.id, paymentRef);
+      // /pay 的 200 只表示“已向渠道发起/查询”，不代表已收款。必须读取渠道核对后的
+      // 最新订单状态，避免 pending/failed 也被提示成支付成功。
+      const latest = await detailQuery.refetch();
+      return latest.data;
     },
-    onSuccess: () => {
-      message.success(tr("order.paymentSuccess"));
+    onSuccess: (order) => {
+      if (order?.state === "paid" || order?.state === "completed") {
+        message.success(tr("order.paymentSuccess"));
+      } else if (order?.state === "failed") {
+        message.error(tr("order.paymentFailed"));
+      } else if (["cancelled", "refunded", "closed"].includes(order?.state ?? "")) {
+        message.warning(`${tr("order.currentStatus")}: ${order?.state}`);
+      } else {
+        message.info(tr("order.pay.waitingPayment"));
+      }
       void queryClient.invalidateQueries({ queryKey: queryKeys.orders.all });
     },
     onError: (error) => {
