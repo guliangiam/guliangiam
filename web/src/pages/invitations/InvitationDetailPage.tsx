@@ -51,13 +51,13 @@ function InvitationDetailContent() {
     enabled: account !== null && Boolean(organizationName) && Boolean(invitationName),
   });
 
-  const matchedInvitation = listQuery.data?.find(
-    (inv) => inv.organizationId === organizationName && inv.email === invitationName,
-  );
+  // 列表请求已把路由中的组织标识（slug 或 UUID）交给服务端过滤，响应中的
+  // organizationId 则始终是 UUID，不能再与路由 slug 做字符串相等比较。
+  const matchedInvitation = listQuery.data?.find((inv) => inv.email === invitationName);
 
   const detailQuery = useQuery({
     queryKey: ["invitation", "auth", "detail", matchedInvitation?.id],
-    queryFn: () => getInvitation(matchedInvitation!.id),
+    queryFn: () => getInvitation(matchedInvitation!.id, matchedInvitation!.organizationId),
     enabled: !!matchedInvitation?.id,
   });
 
@@ -81,7 +81,8 @@ function InvitationDetailContent() {
   });
 
   const revokeMutation = useMutation({
-    mutationFn: () => revokeInvitation(matchedInvitation!.id),
+    mutationFn: () =>
+      revokeInvitation(matchedInvitation!.id, matchedInvitation!.organizationId),
     onSuccess: () => {
       message.success(tr("invitation.revoked"));
       queryClient.invalidateQueries({ queryKey: ["invitations", "auth"] });
@@ -95,7 +96,8 @@ function InvitationDetailContent() {
   });
 
   const resendMutation = useMutation({
-    mutationFn: () => resendInvitation(matchedInvitation!.id),
+    mutationFn: () =>
+      resendInvitation(matchedInvitation!.id, matchedInvitation!.organizationId),
     onSuccess: () => {
       message.success(tr("invitation.resent"));
       queryClient.invalidateQueries({ queryKey: ["invitations", "auth"] });

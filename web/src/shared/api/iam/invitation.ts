@@ -89,8 +89,23 @@ export async function getInvitationsPaginated(params?: InvitationListParams) {
   };
 }
 
-export async function getInvitation(id: string): Promise<InvitationDetail> {
-  const response = await requestDocumentJson(`${INVITATION_BY_ID(id)}`);
+/**
+ * query 仅表达组织选择/跨租户 scope，不是可信身份；handler 必须经
+ * TrustedOrganizationID/tenantctx 与授权裁决。平台管理员显式选择目标组织时
+ * 携带该参数，普通租户仍由会话租户约束。
+ */
+function withOrganizationQuery(path: string, organizationId?: string): string {
+  if (!organizationId) return path;
+  return `${path}?organizationId=${encodeURIComponent(organizationId)}`;
+}
+
+export async function getInvitation(
+  id: string,
+  organizationId?: string,
+): Promise<InvitationDetail> {
+  const response = await requestDocumentJson(
+    withOrganizationQuery(INVITATION_BY_ID(id), organizationId),
+  );
   return invitationDetailSchema.parse(response);
 }
 
@@ -102,14 +117,14 @@ export async function createInvitation(payload: CreateInvitationPayload) {
   });
 }
 
-export async function revokeInvitation(id: string) {
-  await requestDocumentJson(`${INVITATION_REVOKE(id)}`, {
+export async function revokeInvitation(id: string, organizationId?: string) {
+  await requestDocumentJson(withOrganizationQuery(INVITATION_REVOKE(id), organizationId), {
     method: "POST",
   });
 }
 
-export async function resendInvitation(id: string) {
-  await requestDocumentJson(`${INVITATION_RESEND(id)}`, {
+export async function resendInvitation(id: string, organizationId?: string) {
+  await requestDocumentJson(withOrganizationQuery(INVITATION_RESEND(id), organizationId), {
     method: "POST",
   });
 }
@@ -134,8 +149,8 @@ export async function verifyInvitation(code: string): Promise<VerifyInvitationRe
   return response as VerifyInvitationResult;
 }
 
-export async function sendInvitation(id: string): Promise<void> {
-  await requestDocumentJson(`${INVITATION_SEND(id)}`, {
+export async function sendInvitation(id: string, organizationId?: string): Promise<void> {
+  await requestDocumentJson(withOrganizationQuery(INVITATION_SEND(id), organizationId), {
     method: "POST",
   });
 }

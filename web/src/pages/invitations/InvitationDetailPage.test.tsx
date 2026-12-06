@@ -14,9 +14,11 @@ const mockHasResource = vi.fn<(...args: unknown[]) => unknown>();
 
 vi.mock("@/shared/api/iam/invitation", () => ({
   getInvitations: (...args: unknown[]) => mockGetInvitations(...args),
-  getInvitation: (id: string) => mockGetInvitation(id),
-  revokeInvitation: (id: string) => mockRevokeInvitation(id),
-  resendInvitation: (id: string) => mockResendInvitation(id),
+  getInvitation: (id: string, organizationId?: string) => mockGetInvitation(id, organizationId),
+  revokeInvitation: (id: string, organizationId?: string) =>
+    mockRevokeInvitation(id, organizationId),
+  resendInvitation: (id: string, organizationId?: string) =>
+    mockResendInvitation(id, organizationId),
 }));
 
 vi.mock("@/shared/api/iam/role", () => ({
@@ -74,7 +76,8 @@ vi.mock("@/shared/ui/GlForm", () => ({
 
 const invitation = {
   id: "invitation-1",
-  organizationId: "org-1",
+  // 路由参数可以是组织 slug（测试沿用 org-1），列表响应始终是 UUID。
+  organizationId: "00000000-0000-0000-0000-000000000001",
   email: "alice@example.com",
   code: "code-123",
   roleIds: [],

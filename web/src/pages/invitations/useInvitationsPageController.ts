@@ -117,7 +117,8 @@ export function useInvitationsPageController() {
   };
 
   const revokeMutation = useMutation({
-    mutationFn: (id: string) => revokeInvitation(id),
+    mutationFn: ({ id, organizationId }: { id: string; organizationId?: string }) =>
+      revokeInvitation(id, organizationId),
     onSuccess: () => {
       message.success(tr("invitation.revoked"));
       refetch();
@@ -128,7 +129,8 @@ export function useInvitationsPageController() {
   });
 
   const resendMutation = useMutation({
-    mutationFn: (id: string) => resendInvitation(id),
+    mutationFn: ({ id, organizationId }: { id: string; organizationId?: string }) =>
+      resendInvitation(id, organizationId),
     onSuccess: () => {
       message.success(tr("invitation.resent"));
       refetch();
@@ -139,7 +141,8 @@ export function useInvitationsPageController() {
   });
 
   const sendMutation = useMutation({
-    mutationFn: (id: string) => sendInvitation(id),
+    mutationFn: ({ id, organizationId }: { id: string; organizationId?: string }) =>
+      sendInvitation(id, organizationId),
     onSuccess: () => {
       message.success(tr("invitation.sendSuccess", "Invitation sent"));
       refetch();
@@ -151,18 +154,27 @@ export function useInvitationsPageController() {
 
   // ── 批量操作：后端只有单条 send/revoke/resend 端点，逐条并发调用后汇总 ──
   const bulkActionMutation = useMutation({
-    mutationFn: async ({ action, ids }: { action: InvitationBulkAction; ids: string[] }) => {
+    mutationFn: async ({
+      action,
+      items,
+    }: {
+      action: InvitationBulkAction;
+      items: Array<{ id: string; organizationId?: string }>;
+    }) => {
       const fn = BULK_ACTION_FN[action];
+      const ids = items.map((item) => item.id);
       let succeeded = 0;
       const failedIds: string[] = [];
-      for (let i = 0; i < ids.length; i += BULK_ACTION_BATCH_SIZE) {
-        const batch = ids.slice(i, i + BULK_ACTION_BATCH_SIZE);
-        const results = await Promise.allSettled(batch.map((id) => fn(id)));
+      for (let i = 0; i < items.length; i += BULK_ACTION_BATCH_SIZE) {
+        const batch = items.slice(i, i + BULK_ACTION_BATCH_SIZE);
+        const results = await Promise.allSettled(
+          batch.map((item) => fn(item.id, item.organizationId)),
+        );
         results.forEach((result, index) => {
           if (result.status === "fulfilled") {
             succeeded += 1;
           } else {
-            failedIds.push(batch[index]);
+            failedIds.push(batch[index].id);
           }
         });
       }
