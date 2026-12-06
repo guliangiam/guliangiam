@@ -18,7 +18,7 @@
 | Goth 通用 Provider | `infra/idp/goth.go` | Goth 框架适配 | 同 OAuth 2.0 |
 | SAML IdP | `infra/saml/` | etree + dsig 签名 | RSA-SHA256 验签 + RelayState 绑定 |
 | LDAP | `infra/ldap/` | go-ldap/v3 | 凭据信封加密存储 |
-| RADIUS | `infra/radius/` | layeh.com/radius | PAP/CHAP |
+| RADIUS | `infra/radius/` | layeh.com/radius | 当前认证请求固定使用 PAP；非 PAP 历史配置不代表对应协议可用，共享密钥加密存储 |
 | Stripe/PayPal | `infra/payment/` | 各 Provider SDK | Webhook 验签（HMAC-SHA256 / 证书链） |
 | S3/OSS | `infra/storage/` | aws-sdk-go-v2 S3 兼容 | 预签名 URL + server-side encryption |
 | 邮件/短信 | `infra/messaging/` | Factory 模式 | Outbox 投递（不阻塞主链路） |

@@ -5,6 +5,7 @@ import {
   iamPostRaw,
   type IamListParams,
   iamListWithPagination,
+  withOrgQuery,
 } from "./client";
 import { WEBHOOK_EVENT_BY_ID, WEBHOOK_EVENTS, WEBHOOK_EVENT_REPLAY } from "@/shared/api/paths";
 
@@ -39,13 +40,21 @@ function withEventTypeSearch(params?: IamListParams): IamListParams | undefined 
   return { ...rest, filters: { ...params.filters, eventType: params.search } };
 }
 
-export const getIamWebhookEvents = (webhookId: string, params?: IamListParams) =>
-  iamList<IamWebhookEventItem>(WEBHOOK_EVENTS(webhookId), withEventTypeSearch(params));
+export const getIamWebhookEvents = (
+  webhookId: string,
+  params?: IamListParams,
+  organizationId?: string,
+) =>
+  iamList<IamWebhookEventItem>(
+    withOrgQuery(WEBHOOK_EVENTS(webhookId), organizationId),
+    withEventTypeSearch(params),
+  );
 export const getIamWebhookEvent = (eventId: string) =>
   iamGet<IamWebhookEventDetail>(`${WEBHOOK_EVENT_BY_ID(eventId)}`);
-export const deleteIamWebhookEvent = (eventId: string) =>
-  iamDelete(`${WEBHOOK_EVENT_BY_ID(eventId)}`);
-export const replayIamWebhookEvent = (eventId: string) => iamPostRaw(WEBHOOK_EVENT_REPLAY(eventId));
+export const deleteIamWebhookEvent = (eventId: string, organizationId?: string) =>
+  iamDelete(withOrgQuery(WEBHOOK_EVENT_BY_ID(eventId), organizationId));
+export const replayIamWebhookEvent = (eventId: string, organizationId?: string) =>
+  iamPostRaw(withOrgQuery(WEBHOOK_EVENT_REPLAY(eventId), organizationId));
 
 export const getIamWebhookEventsPaginated = (webhookId: string, params?: IamListParams) =>
   iamListWithPagination<IamWebhookEventItem>(

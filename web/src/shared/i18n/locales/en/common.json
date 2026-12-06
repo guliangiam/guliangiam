@@ -498,6 +498,7 @@
   "captchaTestConnection": "Test Connection",
   "captchaTestFailed": "Captcha provider test failed",
   "captchaTestNetworkError": "Network error: unable to reach the captcha service. Check your connection and try again.",
+  "captchaTestScopeHint": "This runtime check uses the captcha provider currently enabled for the selected organization, not necessarily the provider row from which you opened this dialog. To test this specific row, make it the organization's active provider first.",
   "captchaTestSuccess": "Captcha provider is reachable",
   "captchaType": "Captcha Type",
   "captchaWidget": "Widget",

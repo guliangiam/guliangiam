@@ -7,6 +7,7 @@ import {
   iamPostRaw,
   type IamListParams,
   iamListWithPagination,
+  withOrgQuery,
 } from "./client";
 import {
   CERTS,
@@ -109,22 +110,25 @@ export type IamPatchCertPayload = {
 export const getIamCerts = (params?: IamListParams) => iamList<IamCertItem>(CERTS, params);
 export const getIamCertsPaginated = (params?: IamListParams) =>
   iamListWithPagination<IamCertItem>(CERTS, params);
-export const getIamCert = (id: string) => iamGet<IamCertDetail>(`${CERT_BY_ID(id)}`);
+export const getIamCert = (id: string, organizationId?: string) =>
+  iamGet<IamCertDetail>(withOrgQuery(CERT_BY_ID(id), organizationId));
 export const createIamCert = (p: IamCreateCertPayload) => iamCreate(CERTS, p);
-export const patchIamCert = (id: string, p: IamPatchCertPayload) =>
-  iamPatch(`${CERT_BY_ID(id)}`, p);
-export const deleteIamCert = (id: string) => iamDelete(`${CERT_BY_ID(id)}`);
+export const patchIamCert = (id: string, p: IamPatchCertPayload, organizationId?: string) =>
+  iamPatch(withOrgQuery(CERT_BY_ID(id), organizationId), p);
+export const deleteIamCert = (id: string, organizationId?: string) =>
+  iamDelete(withOrgQuery(CERT_BY_ID(id), organizationId));
 
 /** Full PEM material (certificate + private key). Requires the cert:export permission. */
-export const exportIamCert = (id: string) => iamGet<IamCertExport>(`${CERT_EXPORT_BY_ID(id)}`);
+export const exportIamCert = (id: string, organizationId?: string) =>
+  iamGet<IamCertExport>(withOrgQuery(CERT_EXPORT_BY_ID(id), organizationId));
 
 /** Check and update domain expiration time for an SSL certificate. */
 export const checkDomainExpire = (id: string, domainExpireTime: string) =>
   iamPostRaw(`${CERT_UPDATE_DOMAIN_EXPIRE(id)}`, { domainExpireTime });
 
 /** Check domain expiration for a certificate by parsing its NotAfter. */
-export const checkDomainExpiration = (id: string) =>
-  iamPostRaw(`${CERT_CHECK_DOMAIN_EXPIRATION(id)}`);
+export const checkDomainExpiration = (id: string, organizationId?: string) =>
+  iamPostRaw(withOrgQuery(CERT_CHECK_DOMAIN_EXPIRATION(id), organizationId));
 
 export async function getCertOptions(): Promise<{ label: string; value: string }[]> {
   try {

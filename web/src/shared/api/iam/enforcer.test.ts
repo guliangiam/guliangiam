@@ -30,16 +30,20 @@ const mockIamDelete = vi.fn<(...args: unknown[]) => unknown>();
 const mockIamUpdate = vi.fn<(...args: unknown[]) => unknown>();
 const mockIamPostRaw = vi.fn<(...args: unknown[]) => unknown>();
 
-vi.mock("./client", () => ({
-  iamList: (...args: unknown[]) => mockIamList(...args),
-  iamListWithPagination: (...args: unknown[]) => mockIamListWithPagination(...args),
-  iamGet: (...args: unknown[]) => mockIamGet(...args),
-  iamCreate: (...args: unknown[]) => mockIamCreate(...args),
-  iamPatch: (...args: unknown[]) => mockIamPatch(...args),
-  iamDelete: (...args: unknown[]) => mockIamDelete(...args),
-  iamUpdate: (...args: unknown[]) => mockIamUpdate(...args),
-  iamPostRaw: (...args: unknown[]) => mockIamPostRaw(...args),
-}));
+vi.mock("./client", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./client")>();
+  return {
+    ...actual,
+    iamList: (...args: unknown[]) => mockIamList(...args),
+    iamListWithPagination: (...args: unknown[]) => mockIamListWithPagination(...args),
+    iamGet: (...args: unknown[]) => mockIamGet(...args),
+    iamCreate: (...args: unknown[]) => mockIamCreate(...args),
+    iamPatch: (...args: unknown[]) => mockIamPatch(...args),
+    iamDelete: (...args: unknown[]) => mockIamDelete(...args),
+    iamUpdate: (...args: unknown[]) => mockIamUpdate(...args),
+    iamPostRaw: (...args: unknown[]) => mockIamPostRaw(...args),
+  };
+});
 
 describe("Enforcer API", () => {
   beforeEach(() => {
@@ -120,7 +124,13 @@ describe("Enforcer API", () => {
   // ── Structured Policy ──
 
   describe("getEnforcerPolicies", () => {
-    it("maps raw policy rows to Policy objects", async () => {
+    it("maps the backend's bare policy row array", async () => {
+      mockIamGet.mockResolvedValue([["p", "alice", "data1", "read"]]);
+      const policies = await getEnforcerPolicies("enc-1");
+      expect(policies).toEqual([{ ptype: "p", subject: "alice", object: "data1", action: "read" }]);
+    });
+
+    it("maps raw policy rows from the legacy data envelope", async () => {
       mockIamGet.mockResolvedValue({ data: [["p", "alice", "data1", "read"]] });
       const policies = await getEnforcerPolicies("enc-1");
       expect(policies).toEqual([{ ptype: "p", subject: "alice", object: "data1", action: "read" }]);
@@ -203,6 +213,11 @@ describe("Enforcer API", () => {
   // ── Enforce ──
 
   describe("enforceIamEnforcer", () => {
+    it("reads the backend allow field", async () => {
+      mockIamPostRaw.mockResolvedValue({ allow: true });
+      await expect(enforceIamEnforcer("enc-1", { v0: "alice", v1: "data1" })).resolves.toBe(true);
+    });
+
     it("returns true when data is true", async () => {
       mockIamPostRaw.mockResolvedValue({ data: true });
       const result = await enforceIamEnforcer("enc-1", { v0: "alice", v1: "data1", v2: "read" });
@@ -223,6 +238,13 @@ describe("Enforcer API", () => {
   });
 
   describe("batchEnforceIamEnforcer", () => {
+    it("returns the backend results field", async () => {
+      mockIamPostRaw.mockResolvedValue({ results: [true, false] });
+      await expect(
+        batchEnforceIamEnforcer("enc-1", { requests: [] }),
+      ).resolves.toEqual([true, false]);
+    });
+
     it("returns boolean array from data", async () => {
       mockIamPostRaw.mockResolvedValue({ data: [true, false, true] });
       const result = await batchEnforceIamEnforcer("enc-1", {

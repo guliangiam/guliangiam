@@ -18,7 +18,7 @@
 | 机密客户端（confidential） | authorization_code + client_credentials + refresh_token | OAuth2/OIDC |
 | SAML SP | — | SAML 2.0 HTTP-Redirect/POST |
 | CAS Client | — | CAS 2.0/3.0 |
-| RADIUS Client | — | RADIUS PAP/CHAP |
+| RADIUS Client | — | RADIUS PAP（当前认证请求固定使用 PAP；CHAP/MS-CHAPv2/EAP 仅为历史配置值，不代表这些协议可用） |
 | SCIM Client | — | SCIM 2.0（Bearer Token） |
 
 ## OAuth Client 属性

@@ -43,6 +43,21 @@ export type IamListParams = {
 // Default pagination for IAM API queries.
 const defaultPageSize = 50;
 
+/**
+ * Append the trusted target organization to a detail/action URL.
+ *
+ * List/create bodies already carry organizationId, but detail PATCH/DELETE and
+ * export endpoints resolve the tenant from `?organizationId`. Platform admins
+ * opening a row outside their session organization must pass the row's org;
+ * ordinary users may omit it and the server derives the tenant from session.
+ */
+export function withOrgQuery(path: string, organizationId?: string): string {
+  const organization = organizationId?.trim();
+  if (!organization) return path;
+  const separator = path.includes("?") ? "&" : "?";
+  return `${path}${separator}organizationId=${encodeURIComponent(organization)}`;
+}
+
 export function buildQueryString(params?: IamListParams): string {
   if (!params) return `page=1&pageSize=${defaultPageSize}`;
   const parts: string[] = [];

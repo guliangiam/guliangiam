@@ -68,6 +68,29 @@ export async function collectAllPages<T>(
   return all;
 }
 
+/**
+ * AI 网关列表不支持服务端 keyword。有关键字时必须先跨页收集再过滤并切片；
+ * 只过滤当前页会让落在其他页的匹配项不可见。无关键字时保留原服务端分页。
+ */
+export async function paginateClientFiltered<T>(
+  params: ListPageParams,
+  fetchPage: (params: ListPageParams) => Promise<Paginated<T> | undefined>,
+  predicate: (item: T, search: string | undefined) => boolean,
+): Promise<{ items: T[]; total: number }> {
+  const searching = Boolean(params.search?.trim());
+  if (!searching) {
+    const response = await fetchPage(params);
+    const items = response?.items ?? [];
+    return { items, total: response?.page?.total ?? items.length };
+  }
+  const all = await collectAllPages(fetchPage);
+  const filtered = all.filter((item) => predicate(item, params.search));
+  const page = params.page ?? 1;
+  const pageSize = params.pageSize ?? AI_GATEWAY_DEFAULT_PAGE_SIZE;
+  const start = (page - 1) * pageSize;
+  return { items: filtered.slice(start, start + pageSize), total: filtered.length };
+}
+
 // ── Provider Types ──────────────────────────────────────────────────────────
 
 export interface ProviderCreate {

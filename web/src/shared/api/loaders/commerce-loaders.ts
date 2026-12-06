@@ -1,5 +1,6 @@
 import { createDetailLoader, createListLoader } from "@/shared/api/loaders/factory";
 import { requestDocumentJson } from "@/shared/api/http";
+import { withOrgQuery } from "@/shared/api/iam/client";
 
 import {
   KEYS,
@@ -46,5 +47,6 @@ export const keysListLoader = createListLoader({
     ),
 });
 export const keyDetailLoader = createDetailLoader({
-  fetch: async (_ctx, id) => requestDocumentJson(`${KEY_BY_ID(id)}`),
+  fetch: async (ctx, id) =>
+    requestDocumentJson(withOrgQuery(KEY_BY_ID(id), ctx.targetOrganizationId)),
 });

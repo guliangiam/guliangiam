@@ -6,6 +6,7 @@ import {
   iamDelete,
   type IamListParams,
   iamListWithPagination,
+  withOrgQuery,
 } from "./client";
 import { KEYS, KEY_BY_ID, KEY_EXPORT_BY_ID } from "@/shared/api/paths";
 
@@ -61,10 +62,14 @@ export type IamPatchKeyPayload = {
 export const getIamKeys = (params?: IamListParams) => iamList<IamKeyItem>(KEYS, params);
 export const getIamKeysPaginated = (params?: IamListParams) =>
   iamListWithPagination<IamKeyItem>(KEYS, params);
-export const getIamKey = (id: string) => iamGet<IamKeyDetail>(`${KEY_BY_ID(id)}`);
+export const getIamKey = (id: string, organizationId?: string) =>
+  iamGet<IamKeyDetail>(withOrgQuery(KEY_BY_ID(id), organizationId));
 export const createIamKey = (p: IamCreateKeyPayload) => iamCreate(KEYS, p);
-export const patchIamKey = (id: string, p: IamPatchKeyPayload) => iamPatch(`${KEY_BY_ID(id)}`, p);
-export const deleteIamKey = (id: string) => iamDelete(`${KEY_BY_ID(id)}`);
+export const patchIamKey = (id: string, p: IamPatchKeyPayload, organizationId?: string) =>
+  iamPatch(withOrgQuery(KEY_BY_ID(id), organizationId), p);
+export const deleteIamKey = (id: string, organizationId?: string) =>
+  iamDelete(withOrgQuery(KEY_BY_ID(id), organizationId));
 
 /** Full PEM material (public + private key). Requires the key:export permission. */
-export const exportIamKey = (id: string) => iamGet<IamKeyExport>(`${KEY_EXPORT_BY_ID(id)}`);
+export const exportIamKey = (id: string, organizationId?: string) =>
+  iamGet<IamKeyExport>(withOrgQuery(KEY_EXPORT_BY_ID(id), organizationId));

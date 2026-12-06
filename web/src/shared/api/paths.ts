@@ -34,6 +34,8 @@ export const APPLICATION_BY_CLIENT_ID = (clientId: string) =>
 // ============================================================================
 // Auth
 // ============================================================================
+/** Authentication-face prefix used by HTTP policy; includes the trailing slash. */
+export const AUTH_API_PREFIX = "/api/v1/auth/";
 export const AUTH_ACCOUNT = "/api/v1/auth/account";
 export const AUTH_AUTHORIZE = "/api/v1/auth/authorize";
 export const AUTH_CAPTCHA = "/api/v1/auth/captcha";

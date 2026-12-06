@@ -498,6 +498,7 @@
   "captchaTestConnection": "测试连接",
   "captchaTestFailed": "验证码提供者测试失败",
   "captchaTestNetworkError": "网络错误：无法访问验证码服务，请检查网络连接后重试。",
+  "captchaTestScopeHint": "该运行期测试使用所选组织当前启用的验证码提供商，不一定是您打开弹窗时所在的这一行。若要测试本行，请先将其设为组织当前启用的提供商。",
   "captchaTestSuccess": "验证码提供者可达",
   "captchaType": "验证码类型",
   "captchaWidget": "组件",

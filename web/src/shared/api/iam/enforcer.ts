@@ -8,6 +8,7 @@ import {
   iamPostRaw,
   type IamListParams,
   iamListWithPagination,
+  withOrgQuery,
 } from "./client";
 import {
   ENFORCERS,
@@ -67,30 +68,63 @@ export const getIamEnforcers = (params?: IamListParams) =>
   iamList<IamEnforcerItem>(ENFORCERS, params);
 export const getIamEnforcersPaginated = (params?: IamListParams) =>
   iamListWithPagination<IamEnforcerItem>(ENFORCERS, params);
-export const getIamEnforcer = (id: string) => iamGet<IamEnforcerDetail>(ENFORCER_BY_ID(id));
+export const getIamEnforcer = (id: string, organizationId?: string) =>
+  iamGet<IamEnforcerDetail>(withOrgQuery(ENFORCER_BY_ID(id), organizationId));
 export const createIamEnforcer = (p: IamCreateEnforcerPayload) => iamCreate(ENFORCERS, p);
-export const patchIamEnforcer = (id: string, p: IamPatchEnforcerPayload) =>
-  iamPatch(ENFORCER_BY_ID(id), p);
-export const deleteIamEnforcer = (id: string) => iamDelete(ENFORCER_BY_ID(id));
+export const patchIamEnforcer = (id: string, p: IamPatchEnforcerPayload, organizationId?: string) =>
+  iamPatch(withOrgQuery(ENFORCER_BY_ID(id), organizationId), p);
+export const deleteIamEnforcer = (id: string, organizationId?: string) =>
+  iamDelete(withOrgQuery(ENFORCER_BY_ID(id), organizationId));
 
 // Policy management
-export const getIamEnforcerPolicies = async (id: string): Promise<IamPolicyRule[]> => {
-  const res = await iamGet<{ data: IamPolicyRule[] }>(ENFORCER_POLICIES(id));
-  return ((res as Record<string, unknown>).data as IamPolicyRule[]) ?? [];
+function unwrapList<T>(res: unknown, key = "data"): T[] {
+  if (Array.isArray(res)) return res as T[];
+  if (res && typeof res === "object") {
+    const value = (res as Record<string, unknown>)[key];
+    if (Array.isArray(value)) return value as T[];
+  }
+  return [];
+}
+
+export const getIamEnforcerPolicies = async (
+  id: string,
+  organizationId?: string,
+): Promise<IamPolicyRule[]> => {
+  const res = await iamGet<unknown>(withOrgQuery(ENFORCER_POLICIES(id), organizationId));
+  // chi writes [][]string directly; the {data} branch keeps older fixtures/
+  // gateways compatible.
+  return unwrapList<IamPolicyRule>(res);
 };
 
-export const addIamEnforcerPolicy = (id: string, pType: string, rules: string[]) =>
-  iamCreate(ENFORCER_POLICIES(id), { pType, rules });
+export const addIamEnforcerPolicy = (
+  id: string,
+  pType: string,
+  rules: string[],
+  organizationId?: string,
+) => iamCreate(withOrgQuery(ENFORCER_POLICIES(id), organizationId), { pType, rules });
 
-export const removeIamEnforcerPolicy = (id: string, pType: string, rules: string[]) =>
-  iamDelete(ENFORCER_POLICIES(id), { pType, rules });
+export const removeIamEnforcerPolicy = (
+  id: string,
+  pType: string,
+  rules: string[],
+  organizationId?: string,
+) => iamDelete(withOrgQuery(ENFORCER_POLICIES(id), organizationId), { pType, rules });
 
-export const updateIamEnforcerPolicy = (id: string, oldPolicy: string[], newPolicy: string[]) =>
-  iamUpdate(ENFORCER_POLICIES(id), { oldPolicy, newPolicy });
+export const updateIamEnforcerPolicy = (
+  id: string,
+  oldPolicy: string[],
+  newPolicy: string[],
+  organizationId?: string,
+) =>
+  iamUpdate(withOrgQuery(ENFORCER_POLICIES(id), organizationId), {
+    oldPolicy,
+    newPolicy,
+  });
 
 export const refreshIamEnforcerEngines = () => iamPostRaw(ENFORCER_REFRESH_ENGINES);
 
-export const reloadIamEnforcerPolicy = (id: string) => iamPostRaw(ENFORCER_RELOAD(id));
+export const reloadIamEnforcerPolicy = (id: string, organizationId?: string) =>
+  iamPostRaw(withOrgQuery(ENFORCER_RELOAD(id), organizationId));
 
 // ─────────────────────────────────────────────
 // Structured Policy API (Policy type)
@@ -102,8 +136,11 @@ export type Policy = {
   action: string;
 };
 
-export const getEnforcerPolicies = async (enforcerId: string): Promise<Policy[]> => {
-  const raw = await getIamEnforcerPolicies(enforcerId);
+export const getEnforcerPolicies = async (
+  enforcerId: string,
+  organizationId?: string,
+): Promise<Policy[]> => {
+  const raw = await getIamEnforcerPolicies(enforcerId, organizationId);
   return raw.map((row) => ({
     ptype: row[0] ?? "p",
     subject: row[1] ?? "",
@@ -112,28 +149,39 @@ export const getEnforcerPolicies = async (enforcerId: string): Promise<Policy[]>
   }));
 };
 
-export const addEnforcerPolicy = (enforcerId: string, policy: Policy) =>
-  iamCreate(ENFORCER_POLICIES(enforcerId), {
-    pType: policy.ptype,
-    rules: [policy.subject, policy.object, policy.action],
-  });
+export const addEnforcerPolicy = (enforcerId: string, policy: Policy, organizationId?: string) =>
+  addIamEnforcerPolicy(
+    enforcerId,
+    policy.ptype,
+    [policy.subject, policy.object, policy.action],
+    organizationId,
+  );
 
-export const removeEnforcerPolicy = (enforcerId: string, policy: Policy) =>
+export const removeEnforcerPolicy = (enforcerId: string, policy: Policy, organizationId?: string) =>
   // The rule is identified in the body (`PolicyRequest`), matching
   // addEnforcerPolicy. There is no per-index endpoint.
-  iamDelete(ENFORCER_POLICIES(enforcerId), {
-    pType: policy.ptype,
-    rules: [policy.subject, policy.object, policy.action],
-  });
+  removeIamEnforcerPolicy(
+    enforcerId,
+    policy.ptype,
+    [policy.subject, policy.object, policy.action],
+    organizationId,
+  );
 
-export const updateEnforcerPolicy = (enforcerId: string, oldPolicy: Policy, newPolicy: Policy) =>
+export const updateEnforcerPolicy = (
+  enforcerId: string,
+  oldPolicy: Policy,
+  newPolicy: Policy,
+  organizationId?: string,
+) =>
   // `oldPolicy`/`newPolicy` are the full Casbin rows, ptype included: the
   // handler passes them straight to Enforcer.UpdatePolicy, which matches on the
   // whole rule. Sending only [subject, object, action] would match nothing.
-  iamUpdate(ENFORCER_POLICIES(enforcerId), {
-    oldPolicy: [oldPolicy.ptype, oldPolicy.subject, oldPolicy.object, oldPolicy.action],
-    newPolicy: [newPolicy.ptype, newPolicy.subject, newPolicy.object, newPolicy.action],
-  });
+  updateIamEnforcerPolicy(
+    enforcerId,
+    [oldPolicy.ptype, oldPolicy.subject, oldPolicy.object, oldPolicy.action],
+    [newPolicy.ptype, newPolicy.subject, newPolicy.object, newPolicy.action],
+    organizationId,
+  );
 
 /**
  * Atomically replace all policies of an enforcer with the given list.
@@ -169,7 +217,11 @@ export type BatchEnforceRequest = {
 
 export const enforceIamEnforcer = async (id: string, req: EnforceRequest): Promise<boolean> => {
   const res = await iamPostRaw(ENFORCER_ENFORCE(id), req);
-  return (res as Record<string, unknown>).data === true || res === true;
+  if (res === true) return true;
+  if (!res || typeof res !== "object") return false;
+  const body = res as Record<string, unknown>;
+  // app/enforcers.EnforceResult serializes {allow}; data/raw boolean are legacy.
+  return body.allow === true || body.data === true;
 };
 
 export const batchEnforceIamEnforcer = async (
@@ -177,29 +229,47 @@ export const batchEnforceIamEnforcer = async (
   req: BatchEnforceRequest,
 ): Promise<boolean[]> => {
   const res = await iamPostRaw(ENFORCER_BATCH_ENFORCE(id), req);
-  return ((res as Record<string, unknown>).data as boolean[]) ?? [];
+  if (Array.isArray(res)) return res as boolean[];
+  if (!res || typeof res !== "object") return [];
+  const body = res as Record<string, unknown>;
+  // app/enforcers.BatchEnforceResult serializes {results}.
+  if (Array.isArray(body.results)) return body.results as boolean[];
+  if (Array.isArray(body.data)) return body.data as boolean[];
+  return [];
 };
 
 // ─────────────────────────────────────────────
 // Enforcer metadata (subjects, objects, actions, roles)
 // ─────────────────────────────────────────────
 
-export const getIamEnforcerSubjects = async (id: string): Promise<string[]> => {
-  const res = await iamGet<{ data: string[] }>(ENFORCER_SUBJECTS(id));
-  return ((res as Record<string, unknown>).data as string[]) ?? [];
+export const getIamEnforcerSubjects = async (
+  id: string,
+  organizationId?: string,
+): Promise<string[]> => {
+  const res = await iamGet<unknown>(withOrgQuery(ENFORCER_SUBJECTS(id), organizationId));
+  return unwrapList<string>(res);
 };
 
-export const getIamEnforcerObjects = async (id: string): Promise<string[]> => {
-  const res = await iamGet<{ data: string[] }>(ENFORCER_OBJECTS(id));
-  return ((res as Record<string, unknown>).data as string[]) ?? [];
+export const getIamEnforcerObjects = async (
+  id: string,
+  organizationId?: string,
+): Promise<string[]> => {
+  const res = await iamGet<unknown>(withOrgQuery(ENFORCER_OBJECTS(id), organizationId));
+  return unwrapList<string>(res);
 };
 
-export const getIamEnforcerActions = async (id: string): Promise<string[]> => {
-  const res = await iamGet<{ data: string[] }>(ENFORCER_ACTIONS(id));
-  return ((res as Record<string, unknown>).data as string[]) ?? [];
+export const getIamEnforcerActions = async (
+  id: string,
+  organizationId?: string,
+): Promise<string[]> => {
+  const res = await iamGet<unknown>(withOrgQuery(ENFORCER_ACTIONS(id), organizationId));
+  return unwrapList<string>(res);
 };
 
-export const getIamEnforcerRoles = async (id: string): Promise<string[]> => {
-  const res = await iamGet<{ data: string[] }>(ENFORCER_ROLES(id));
-  return ((res as Record<string, unknown>).data as string[]) ?? [];
+export const getIamEnforcerRoles = async (
+  id: string,
+  organizationId?: string,
+): Promise<string[]> => {
+  const res = await iamGet<unknown>(withOrgQuery(ENFORCER_ROLES(id), organizationId));
+  return unwrapList<string>(res);
 };

@@ -498,6 +498,7 @@
   "captchaTestConnection": "测试连接",
   "captchaTestFailed": "验证码提供者测试失败",
   "captchaTestNetworkError": "網路錯誤：無法存取驗證碼服務，請檢查網路連線後重試。",
+  "captchaTestScopeHint": "此執行期測試使用所選組織目前啟用的驗證碼提供者，不一定是您開啟對話框時所在的這一列。若要測試本列，請先將其設為組織目前啟用的提供者。",
   "captchaTestSuccess": "验证码提供者可达",
   "captchaType": "驗證碼型別",
   "captchaWidget": "组件",

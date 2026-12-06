@@ -6,6 +6,7 @@ import {
   iamDelete,
   type IamListParams,
   iamListWithPagination,
+  withOrgQuery,
 } from "./client";
 import { RESOURCES, RESOURCE_BY_ID } from "@/shared/api/paths";
 
@@ -54,8 +55,13 @@ export const getIamResources = (params?: IamListParams) =>
   iamList<IamResourceItem>(RESOURCES, params);
 export const getIamResourcesPaginated = (params?: IamListParams) =>
   iamListWithPagination<IamResourceItem>(RESOURCES, params);
-export const getIamResource = (id: string) => iamGet<IamResourceDetail>(RESOURCE_BY_ID(id));
+export const getIamResource = (id: string, organizationId?: string) =>
+  iamGet<IamResourceDetail>(withOrgQuery(RESOURCE_BY_ID(id), organizationId));
 export const createIamResource = (p: IamCreateResourcePayload) => iamCreate(RESOURCES, p);
-export const patchIamResource = (id: string, p: IamPatchResourcePayload) =>
-  iamPatch(RESOURCE_BY_ID(id), p);
-export const deleteIamResource = (id: string) => iamDelete(RESOURCE_BY_ID(id));
+export const patchIamResource = (
+  id: string,
+  p: IamPatchResourcePayload,
+  organizationId?: string,
+) => iamPatch(withOrgQuery(RESOURCE_BY_ID(id), organizationId), p);
+export const deleteIamResource = (id: string, organizationId?: string) =>
+  iamDelete(withOrgQuery(RESOURCE_BY_ID(id), organizationId));
