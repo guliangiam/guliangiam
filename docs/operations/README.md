@@ -56,7 +56,7 @@
 | 文件体量 | 单文件 ≤ 500 行；God File（> 900 行，非测试非生成）阻塞合并 | 见 [architecture/layers.md §8.3](../architecture/layers.md#83-文件体量阈值) 复现命令 |
 | 分层合规 | App → Infra 穿透 = 0；Platform 边界纯净；Bootstrap 不被非 Bootstrap 包 import | `bash scripts/check-layers.sh` |
 | 配置集中 | 裸 `os.Getenv`（排除 config/bootstrap/migrate）= 0 | `grep -rn 'os\.Getenv' internal/ --include='*.go' \| grep -v _test.go \| grep -v config \| grep -v bootstrap \| grep -v migrate` |
-| 构建门禁 | `go build ./...` 零错误；`npx tsc --noEmit` 零错误 | CI |
+| 构建门禁 | `go build ./...` 零错误；`pnpm --dir web typecheck` 零错误 | CI |
 | Schema 门禁 | `check-migrations.sh` / `check-db-conventions.sh` / `check-sql-portability.sh` / `check-schema-parity.py` / 重放验证 全部 PASS | CI |
 | 审计嵌入 | 每个业务 app 包提供 `audit_outbox.go`（业务写入与审计记录、事件同事务） | `ls internal/app/*/audit_outbox.go` |
 | 安全断言 | 安全能力在双方言实现同接口同语义（如 DPoP jti 重放检测） | `ls internal/infra/postgres/dpop/ internal/infra/mysql/dpop/` |

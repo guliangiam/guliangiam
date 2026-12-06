@@ -1155,6 +1155,28 @@ items:
     code_reference: internal/domain/sessions/credential.go + internal/transport/http/api/v1/auth/cookie.go + internal/app/auth/get_session_context.go + internal/app/auth/ldap_login.go + internal/infra/postgres/sessions/sql.go + internal/infra/postgres/users/repository_write.go + internal/infra/mysql/users/sql.go + internal/infra/mysql/records/repository.go + internal/infra/cache/session_cache.go + contracts/schema/40_session.yaml + docs/adr/ADR-040-session-cookie-credential-hash.md
     closed: false
 
+  - id: OPEN-API-103
+    status: open
+    surface: API
+    severity: medium
+    impact: "规范 §4.10 与 AC-DATA-001 要求纯 revision 前提不匹配统一返回 412 并携带当前 revision；除 subscriptions/coupons 外，users、organizations、roles、orders、payments、providers、certs、gateway 等多个历史模块仍在 app 预检或仓储 CAS 零行分支返回 409，部分未携带当前 revision。客户端无法用统一逻辑区分可刷新后重试的版本前提失败与唯一性/状态/额度冲突。"
+    gap: "尚未逐域区分三类零行：①请求已带 revision 且当前行存在、版本不同；②行不存在或跨租户；③同一条件 UPDATE 同时包含状态、额度、过期、单次消费等业务谓词。第①类需统一 412 + 当前 revision；第②类保持 404；第③类需按业务语义拆分或保留 409，不能机械替换。真实并发 CAS、双方言当前读、错误 Meta 与前端 If-Match/revision 重试也需逐域验证。"
+    current_disposition: "2026-12-06 提交后文档—代码反校验登记：orders/service.go 的 PatchOrder/CancelOrder 预检仍为 NewConflict('order revision mismatch')，与 order.md 的 0 行 409 描述一致但与 §4.10 冲突；qrcode DeleteConfirmed 和优惠券核销混合状态/过期/额度条件，不能仅凭零行判定为版本冲突。subscriptions/coupons 已完成同根因修复并具有真实 PG 并发证据，不在本项缺口内。本轮未扩大为全仓状态码破坏性替换；删除/重命名 API、改变既有错误码兼容语义需按契约变更单独确认。"
+    close_condition: "逐域列出纯 revision CAS 清单并经批准统一为 412 + Meta.revision，消失/跨租户保持 404，混合业务条件按明确错误码区分；更新双方言实现、回归测试、OpenAPI/AC/设计文档与前端冲突处理，且目标包、registry strict、OpenAPI contract 与真实 PG 并发用例通过。若正式裁决某些域保留 409，则必须在 §4.10、errors 注册表和对应 AC 中登记明确例外，删除‘统一 412’表述。"
+    code_reference: docs/GuliangIAM-开发规范.md §4.10 + docs/acceptance-criteria.md AC-DATA-001 + internal/app/orders/service.go + internal/app/users/update_user.go + internal/infra/postgres/shared/optimistic_lock.go + internal/infra/mysql
+    closed: false
+
+  - id: OPEN-API-104
+    status: open
+    surface: API
+    severity: medium
+    impact: "密码找回对不存在用户返回通用成功，但已存在用户提交错误/过期验证码时返回可区分的 400；匿名调用方可据此探测邮箱/手机号是否已注册。该反馈差异早于本轮 identifier 修复，不是 resolveResetRecipient 新增的分支。"
+    gap: "尚未在不破坏错误码契约、验证码尝试次数和用户可理解反馈的前提下统一账号枚举响应。需要安全/产品裁决采用统一伪校验、统一延迟与通用错误，还是明确接受该枚举风险；不能仅把错误文案改成通用而保留状态码/时序差异。"
+    current_disposition: "2026-12-06 独立 Review R1-F4 登记，保持 open。本轮只修复手机/邮箱与发码记录的匹配，不改变用户不存在时的通用 200，也不改变既有错码 400 契约。"
+    close_condition: "形成经批准的防枚举错误/时序契约；对存在与不存在主体的错误码、响应体和可观察延迟有自动化或真实 HTTP 对照测试，且不削弱验证码失败次数限制；同步 auth 设计、AC、错误注册表与前端字段映射。"
+    code_reference: internal/app/auth/password_reset_signup.go + internal/app/auth/verification_adapter.go + docs/design/auth/login.md
+    closed: false
+
 
 discipline:
   - "引用形态：代码注释与文档写作 '开放项注册表 OPEN-<面>-<序号>' 或直接写标识"

@@ -815,7 +815,7 @@ AC↔需求的双向全量索引在 `traceability-matrix.md`（以 SRS 原编号
 **When** 两个并发更新同时提交
 **Then** 一个更新成功，另一个返回 412 `precondition_failed` 并携带当前 `revision`，不得静默覆盖；唯一约束等非版本冲突仍为 409。
 
-**验证锚点**：`internal/app/subscriptions/service_test.go::TestPatchSubscription_RevisionMismatch`、`internal/app/coupons/service_test.go::TestService_PatchCoupon_RevisionMismatch`（revision 冲突→412 且 Details.revision 为当前版本）；错误码契约 `contracts/registries/errors.yaml` 与 `internal/platform/errors/errors.go`。
+**验证锚点**：`internal/app/subscriptions/service_test.go::TestPatchSubscription_RevisionMismatch`、`internal/app/coupons/service_test.go::TestService_PatchCoupon_RevisionMismatch`（revision 冲突→412 且 Meta.revision 为当前版本）；错误码契约 `contracts/registries/errors.yaml` 与 `internal/platform/errors/errors.go`。
 
 ### AC-DATA-002 迁移
 
@@ -1130,7 +1130,7 @@ AC↔需求的双向全量索引在 `traceability-matrix.md`（以 SRS 原编号
 **When** 相同键相同请求体重复提交
 **Then** 返回首次响应并标记 `Idempotency-Replayed: true`；相同键不同请求体返回冲突，不重复产生副作用。
 
-**验证锚点**：`internal/platform/middleware/idempotency.go`（重放缓存与 `Idempotency-Replayed` 头实现）、`internal/platform/middleware/idempotency_test.go:69::TestIdempotencyMiddleware_KeyReuseConflictCanonicalEnvelope`；`[证据不足：当前 L4，成功重放路径缺专属测试]`。
+**验证锚点**：`internal/platform/middleware/idempotency.go`（重放缓存与 `Idempotency-Replayed` 头实现）、`internal/platform/middleware/idempotency_test.go::TestIdempotencyMiddleware_KeyReuseConflictCanonicalEnvelope`；`[证据不足：当前 L4，成功重放路径缺专属测试]`。
 
 ### AC-IDEM-002 幂等键同键异体冲突（ADR-018）
 
@@ -1138,7 +1138,7 @@ AC↔需求的双向全量索引在 `traceability-matrix.md`（以 SRS 原编号
 **When** 携同一 `K` 但不同请求体（`request_hash` 不一致）的请求到达
 **Then** 返回 `409 conflict`（同键异体），不进入业务处理，不覆盖首次响应缓存。
 
-**验证锚点**：`internal/platform/middleware/idempotency_test.go:69::TestIdempotencyMiddleware_KeyReuseConflictCanonicalEnvelope`（同键异体 409 + 不覆盖缓存）、`:101::TestIdempotencyMiddleware_InProgressUnavailableCanonicalEnvelope`。
+**验证锚点**：`internal/platform/middleware/idempotency_test.go::TestIdempotencyMiddleware_KeyReuseConflictCanonicalEnvelope`（同键异体 409 + 不覆盖缓存）、`::TestIdempotencyMiddleware_InProgressConflictCanonicalEnvelope`。
 
 ### AC-IDEM-003 幂等键并发请求恰好一次副作用（ADR-018）
 
@@ -1146,7 +1146,7 @@ AC↔需求的双向全量索引在 `traceability-matrix.md`（以 SRS 原编号
 **When** 全部请求完成
 **Then** 恰好一个请求执行业务写入，其余返回首次响应（`Idempotency-Replayed: true`）或等待后重放；副作用计数恰好为 1（`uq_idempotency_keys_scope_key` 唯一约束仲裁；与 `If-Match` 组合场景判定见 AC-API-003 (d)）。
 
-**验证锚点**：唯一约束声明 `contracts/schema/00_platform.yaml`（`uq_idempotency_keys_scope_key`）；中间件仲裁 `internal/platform/middleware/idempotency_test.go:69`、`:101`；`[证据不足：当前 L4，K≥2 并发恰好一次副作用需 L6 并发夹具]` → LEFT-R22-01。
+**验证锚点**：唯一约束声明 `contracts/schema/00_platform.yaml`（`uq_idempotency_keys_scope_key`）；中间件仲裁 `internal/platform/middleware/idempotency_test.go::TestIdempotencyMiddleware_KeyReuseConflictCanonicalEnvelope`、`::TestIdempotencyMiddleware_InProgressConflictCanonicalEnvelope`；`[证据不足：当前 L4，K≥2 并发恰好一次副作用需 L6 并发夹具]` → LEFT-R22-01。
 
 ### AC-RATE-001 分布式限流（ADR-019）
 

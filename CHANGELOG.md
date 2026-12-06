@@ -467,6 +467,8 @@
 
 ## [Unreleased] — 2026-11-03
 
+- 2026-12-06 **fix(auth)/web/docs：提交后复核与找回/邀请闭环**：密码找回按用户实际标识选择邮箱或短信接收方，邮箱匹配与登录一样忽略大小写，修复双联系方式下手机找回无法命中验证码；邀请创建从已验证会话绑定 actor，普通管理员不得伪造他人 `invitedBy`，平台管理员指定的邀请人也必须属于目标组织；自助资料保存不再把未触碰的历史 `+86` 国家码规范为空并清除。补齐无 `for/id` 自定义控件的显式帮助字段解析与六项目标页真实 DOM 复查。同步修正启动脚本必填变量、幂等测试符号、前端 typecheck/oxfmt 与 MySQL Preflight 路径等文档漂移；全仓其他历史模块的纯 revision 409/412 差异登记 `OPEN-API-103`，找回流程的账号枚举反馈差异登记 `OPEN-API-104`，均未擅自改变既有错误契约。另补齐支付/RADIUS/迁移提示的 14 语言键、格式化与 frontend registry 生成漂移；独立 PG 库验证 CAS 与 4 个 OTel 集成用例。`web/package.json`/锁文件的并行依赖升级不属于本记录。
+
 - 2026-12-06 **fix(web)/docs：全页面交互、帮助提示与文档—代码对齐批次**：建立可重跑的 478 个非测试 TSX / 191 条路由交互清单与 105 份人工文档台账，按身份应用、Provider 基础设施、商业 AI 治理三域修复跨组织上下文、资料保存、邀请深链、批量选择、分页/筛选、订单与购物车重复提交、行删失效、凭据掩码、站点改名、假成功及危险操作确认等断点；公开认证路由统一挂载帮助注入器，修复 HelpLabel 重复图标与批量 DOM 变更漏注入，三语帮助源改写/新增 264 键并生成 14 语言包，清理全部 `Placeholder text` 未完成资源值。审查手册新增 D7 与全量口径，运维/架构/AC/ADR 的已证实漂移同步修正；经用户裁决，subscriptions/coupons revision 冲突统一为 **412 precondition_failed** 并携带当前 revision，非版本冲突仍为 409。新增盘点器、帮助内容、路由解析与表单括号解析回归。隔离 PG V1–V28 + 真实 HTTP 验证管理写幂等链，viewport-1440 Playwright **407 passed / 3 skipped**（FE-B-18 五项无 skip），`OPEN-API-100` 据此关闭；`OPEN-API-76` 追加真实 Redis 复测但保持 open。未执行 MySQL/GaussDB/KingbaseES 真实重放、外部厂商/E2E、生产部署或备份恢复；Syncer 权限细化、RADIUS 协议、统一 Notification、对账/计量汇总与购物车语义仍按台账和 open-items 跟踪。
 
 - 2026-12-05 **fix(system)：系统运行时端点回归管理面精确授权（OPEN-API-84）**：`ready/info/version/metrics/prometheus-info` 移出 Metrics Token ops 组，改由会话+PEP 强制 `system:read`，拒绝租户 `*`/read、`*`/write 与 `system`/`*`，仅精确授权或 `*`/`*` 放行；health/live 保持公开，`/readyz`、`/metrics`、pprof 与 CLI 下载保持 ops Token。新增权限注册、前端无权限查询门控/403 状态和真实 chi 授权矩阵；`admin` 全通配不受影响，其他 `built-in-admin` 成员需按 runbook 显式补授 `system/read`（未修改不可变 data V1，也未擅自新增 data V3）。

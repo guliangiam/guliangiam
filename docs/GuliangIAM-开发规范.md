@@ -863,8 +863,8 @@ const validTabKeys = useMemo(() => {
 # 审计脚本（Pattern A-F 必须全绿；Pattern G 已知误报，按说明过滤）
 python3 scripts/check-form-detail-patterns.py
 
-# TypeScript 编译（零错误）
-cd web && npx tsc --noEmit
+# 前端 TypeScript solution / 项目引用编译（零错误）
+pnpm --dir web typecheck
 
 # Go 编译（零错误）
 go build ./...
@@ -3648,9 +3648,9 @@ find web/src/shared/i18n/locales -mindepth 1 -maxdepth 1 -type d -exec basename 
 
 | 阶段 | 目标检查 | 失败处理 |
 |------|---------|---------|
-| 1. Lint（前端） | `oxlint` + `oxfmt`：`pnpm lint` = `oxlint -c .oxlintrc.json src`；`pnpm format:check` = `oxfmt -c oxfmt.json --check .`；prettier 降级为 `format:prettier` / `format:prettier:check` | 阻塞 |
+| 1. Lint（前端） | `oxlint` + `oxfmt`：`pnpm --dir web lint` = `oxlint -c .oxlintrc.json src`；`pnpm --dir web format:check` = `oxfmt -c oxfmt.json --check .` | 阻塞 |
 | 1b. Lint（后端） | `golangci-lint` | 阻塞 |
-| 2. 类型 | `go build ./...` + `npx tsc --noEmit` | 阻塞 |
+| 2. 类型 | `go build ./...` + `pnpm --dir web typecheck`（`tsc -b`） | 阻塞 |
 | 3. 分层检查 | `scripts/check-layers.sh`（CI `gates` 作业阻塞步骤；规则 1–8、10 排除 `*_test.go`，规则 9 扫描全部 Go 文件） | 按脚本规则严重级别阻断 |
 | 4. 单元测试 | `go test ./...` + `pnpm test`：`backend` 作业跑 `go test -cover -race -count=1 -timeout=120s ./internal/...`；`gates` 作业经 `RUN_CODE_CHECKS=1 verify-docs.sh` 执行 | 阻塞 |
 | 5. 覆盖率 | `go test -cover`，阈值见 8.5 | 阻塞 |

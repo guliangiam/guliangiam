@@ -72,7 +72,7 @@ scripts/                     门禁、生成器、重放验证
 | Schema/迁移变更 | 新增表/列/索引/约束      | `contracts/schema/*.yaml`、ADR-022、`scripts/gen_schema.py`  | 改声明 → 生成 V{N} 与回滚 → 更新快照 → 重生成四方言                                         | `check-migrations.sh`、`check-schema-parity.py`、`check-generated-zero-diff.sh`   |
 | 种子变更        | 内置组织/管理员/目录/测试数据 | `db/seeds/V1…sql`、本文件 §2.6                                 | 改 V1 → `sync-seed-mirror.sh` → 隔离库重放两次 → 启动组合回归                           | `check-migrations.sh`、`validate_schema_replay.sh`、`verify_startup_scenarios.sh` |
 | 后端领域/接口     | 新端点、新用例、新仓储      | 目标域 `domain/app/infra/transport` 现有实现                      | Domain 端口 → App 用例（事务/审计/Outbox） → Infra SQL → Transport + routes/OpenAPI | `go build/vet/test`、`check-layers.sh`、`check-module-boundaries.sh`、`check-openapi-contract.sh`               |
-| 前端页面/表单     | 新页面、表单/选择器/宽度/帮助提示 | `web/src/pages` 同族页面、`shared/ui/ResourceFormPage.tsx`、`docs/design/frontend/interaction.md` | Controller/View 分离 → 语义宽度类 → 复用选择器 → i18n/help → registry；写操作必须可提交、可反馈、可刷新 | `pnpm --dir web typecheck/lint/format:check/test/build`、`check-frontend-coverage.py`、`check-ui-wiring.py`、`check-form-detail-patterns.py --strict` |
+| 前端页面/表单     | 新页面、表单/选择器/宽度/帮助提示 | `web/src/pages` 同族页面、`shared/ui/ResourceFormPage.tsx`、`docs/design/frontend/interaction.md` | Controller/View 分离 → 语义宽度类 → 复用选择器 → i18n/help → registry；写操作必须可提交、可反馈、可刷新 | `pnpm --dir web typecheck/lint/format:check/test/build`、`check-frontend-coverage.py`、`gen_frontend_registry.py --check`、`check-i18n-keys.py`、`check-ui-wiring.py`、`check-form-detail-patterns.py --strict` |
 | 全量交互/帮助审查 | 全页面遍历、按钮/提示/placeholder 审计 | `.trae/documents/` 最新交互清单、`web/src/shared/i18n/help/descriptions.json` | 运行 `audit_frontend_interactions.py` → 按路由/模块逐项判定 → 修复真实断点 → 更新清单状态；帮助源经 `gen-help-locales.py` 生成 | 清单覆盖全部页面模块、`check-i18n-keys.py`、help 生成零差异、目标组件/E2E 回归 |
 | 安全/租户       | 认证、授权、跨租户、凭据     | `security-model.md`、`tenant_resolution.go`、scopeauthorizer | 可信租户裁决 → 授权前置 → 审计嵌入 → 回归拒绝路径                                             | `check-rls.sh`、`check-credential-masking.py`、安全用例                               |
 | 缺陷修复        | 复现失败、运行期 5xx、回归  | 相关模块 + 最近报告                                                | 复现 → 最小修复 → 回归用例 → 记录未验证边界                                                | 对应门禁 + 目标用例                                                                     |
@@ -107,7 +107,7 @@ scripts/                     门禁、生成器、重放验证
 - 完整性边界：`BOOTSTRAP_INTEGRITY_STRICT` 默认严格；仅非生产可显式 `false`/`0` 跳过校验并告警，生产禁止关闭，不可解析值 fail-fast。校验只报告、不修复或重建账本/种子/凭据；变量语义以 `contracts/registries/env.yaml` 为准。
 - 日志：`startup database switches resolved`（开关及来源 `flag`/`env`/`default`）、`database bootstrap skipped|start|finished`（finished 带 `applied_now`/`elapsed_ms`）。
 - 实现：`internal/bootstrap/startup_flags.go`（解析与裁决）、`internal/bootstrap/migrate.go`（迁移执行、日志与完整性裁决）、`internal/bootstrap/integrity.go`（账本连续性、种子与管理员校验）；以函数和当前代码为准，不依赖易漂移的行号；`cmd/migrate up [--seed]` 语义不变。
-- 回归：`ALLOW_SCHEMA_RESET=1 DATABASE_URL=<隔离库维护 DSN> APP_DATABASE_URL=<同库非 superuser 服务 DSN> APP_DATABASE_ROLE=<服务角色> bash scripts/dev/verify_startup_scenarios.sh`。服务 DSN 省略时回退到 `DATABASE_URL`；服务角色省略时脚本不调整其授权。
+- 回归：`ALLOW_SCHEMA_RESET=1 DATABASE_URL=<隔离库维护 DSN> APP_DATABASE_URL=<同库非 superuser 服务 DSN> MIGRATION_DATABASE_URL=<同库非 superuser 迁移 DSN> APP_DATABASE_ROLE=<服务角色> MIGRATION_DATABASE_ROLE=<迁移角色> bash scripts/dev/verify_startup_scenarios.sh`。`APP_DATABASE_URL`、`MIGRATION_DATABASE_URL` 与 `MIGRATION_DATABASE_ROLE` 均为脚本必填项；`APP_DATABASE_ROLE` 可省略，省略时脚本不调整其数据授权。
 
 ## 5. 边界与禁行项
 
@@ -127,6 +127,11 @@ scripts/                     门禁、生成器、重放验证
 # 通用（python 门禁依赖先装：清单唯一来源 scripts/requirements.txt）
 python3 -m pip install -r scripts/requirements.txt
 go build ./... && go vet ./... && go test ./...
+# 真实 PG 集成测试：POSTGRES_TEST_DSN 必须指向新建的隔离库；SetupPostgres 会重放
+# V1，部分用例会 TRUNCATE 全部业务表。多个包共享同一 DSN 时必须 -p=1 串行执行，
+# 禁止并行重放同一库；先用 SELECT current_database() 核对目标，禁止指向开发库。
+# 服务 DSN 另受 DB_DSN > POSTGRES_DSN > DATABASE_URL 优先级与根 .env 注入影响，
+# 隔离启动须显式清空未使用的高优先级变量并核对启动日志中的数据库名。
 bash scripts/check-layers.sh
 bash scripts/check-module-boundaries.sh --strict
 bash scripts/check-migrations.sh

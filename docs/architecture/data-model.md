@@ -77,7 +77,7 @@
 | 显式 `FOR UPDATE SKIP LOCKED` 队列消费 | 支持 | 由方言实现等价语义 | `internal/platform/db` dialect 能力位 |
 | Dashboard / LDAP Sync | 直接注入 pgx 池 | 构造期注入「能力不可用」实现：请求返回 503 `unavailable`，LDAP Sync scheduler 不启动（无 nil-pointer panic） | 开放项 `OPEN-API-36`（`contracts/registries/open-items.yaml`）；`internal/bootstrap/unavailable_capabilities.go` |
 | SCIM 服务 | `appscim.NewService(unitOfWork)` | 同样走 UoW：`mysqluow` 提供 `Users()` / `Groups()`，可用 | `internal/bootstrap/wire_transport.go` |
-| 完整服务启动与请求处理 | 产品数据库基线 | 可从组合根启动并处理请求，但不承诺 RLS、平台管理员跨租户或 `records` 合规审计链等 PostgreSQL 独占能力；仓储/schema 探针不匹配时受控 fail-fast | `internal/bootstrap/runtime_factory.go`；`internal/infra/mysql/users/users.Preflight`；ADR-023；`contracts/registries/open-items.yaml` 的 `OPEN-API-37`/`OPEN-API-73`/`OPEN-API-74` |
+| 完整服务启动与请求处理 | 产品数据库基线 | 可从组合根启动并处理请求，但不承诺 RLS、平台管理员跨租户或 `records` 合规审计链等 PostgreSQL 独占能力；仓储/schema 探针不匹配时受控 fail-fast | `internal/bootstrap/runtime_factory.go`；`internal/infra/mysql/users.Preflight`；ADR-023；`contracts/registries/open-items.yaml` 的 `OPEN-API-37`/`OPEN-API-73`/`OPEN-API-74` |
 
 嵌套事务：App 层的 `WithinTransaction` 允许嵌套调用。PostgreSQL 用 savepoint 语义；MySQL 侧在事务内再次调用时同样以 `SAVEPOINT` / `ROLLBACK TO SAVEPOINT` / `RELEASE SAVEPOINT` 实现独立回滚边界（`internal/infra/mysql/uow`，回归用例 `TestWithinTransaction_Nested*`）。
 

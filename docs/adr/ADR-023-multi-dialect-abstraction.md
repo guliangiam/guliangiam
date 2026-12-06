@@ -21,7 +21,7 @@
    - MySQL 禁止 CHECK 直接引用带 `ON UPDATE`/`ON DELETE` 动作的外键列。生成器为这类列增加 `VIRTUAL INVISIBLE` 投影列并让 CHECK 引用投影列，保留原外键删除语义与硬约束，同时不改变 `SELECT *` 的可见列。不得通过删除 CHECK 或把 `SET NULL` 改成 `RESTRICT` 绕过。
 3. **镜像的启用条件是运行期证据，不是编译通过**：
    - 新增或修改 `internal/infra/mysql/**` 的仓储 SQL 时，必须在真实 MySQL 8.4 + 生成 DDL 上跑通至少一条读、一条写与一条拒绝路径。
-   - 组合根在 MySQL 启动期执行仓储/schema 一致性探针（当前为 `internal/infra/mysql/users/users.Preflight`）；探针失败时**拒绝启动**并给出开放项编号，而不是带病提供服务。
+   - 组合根在 MySQL 启动期执行仓储/schema 一致性探针（当前为 `internal/infra/mysql/users.Preflight`）；探针失败时**拒绝启动**并给出开放项编号，而不是带病提供服务。
    - 探针随模块逐步推广；OPEN-API-37 关闭的条件是身份链路与非身份链路（AI Gateway / payments / audit / SSF）全部通过，并移除启动阻断。（现状：该条件已满足，`OPEN-API-37` 及拆分的 `OPEN-API-73`/`OPEN-API-74` 均已关闭；组合根移除了无条件拒绝启动，保留 `Preflight` 一致性探针作为 fail-fast 校验，见 `contracts/registries/open-items.yaml`。）
 4. **方言能力探测保持 fail-closed**（ADR-022 第 4 条第 10 项）：缺失 RLS、部分唯一索引、`SKIP LOCKED`、JSON、数组等能力时，必须落地等价方案并登记 ADR，或拒绝启动；禁止静默降级安全能力。
 
