@@ -464,6 +464,28 @@ describe("AccountProfileSection", () => {
     await waitFor(() => expect(mutateAsync).toHaveBeenCalledTimes(1));
   });
 
+  it("omits an untouched legacy dial-prefix country code instead of clearing it", async () => {
+    const mutateAsync = vi.fn<(...args: unknown[]) => Promise<unknown>>(async () => undefined);
+    const legacyUser = {
+      ...mockUser,
+      profile: { ...mockUser.profile, countryCode: "+86", phone: "13800138000" },
+    };
+    render(<TestWrapper user={legacyUser} mutationOverrides={{ mutateAsync }} />, {
+      wrapper: createWrapper(),
+    });
+
+    await waitFor(() => {
+      expect(screen.getByRole("textbox", { name: /account\.displayName/i })).toHaveValue(
+        "Admin User",
+      );
+    });
+    fireEvent.click(screen.getByRole("button", { name: /account\.saveChanges/i }));
+
+    await waitFor(() => expect(mutateAsync).toHaveBeenCalledTimes(1));
+    const payload = mutateAsync.mock.calls[0][0] as UpdateUserProfilePayload;
+    expect(payload).not.toHaveProperty("countryCode");
+  });
+
   describe("phone normalization", () => {
     it("submits E.164 phone with ISO country code", async () => {
       const user = userEvent.setup();

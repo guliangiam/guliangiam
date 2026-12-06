@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { Button, Form, Input, Select } from "antd";
 import type { Rule } from "antd/es/form";
 import { useTranslation } from "react-i18next";
@@ -37,6 +37,8 @@ export function AccountProfileSection({
   const { t } = useTranslation("resource");
   const { t: tc } = useTranslation("common");
   const watchedCountryCode = Form.useWatch("countryCode", profileForm) as string | undefined;
+  const legacyCountryCodeRef = useRef<string | null>(null);
+  const countryChangedByUserRef = useRef(false);
   const dialCode = toDialCode(watchedCountryCode ?? "");
   const itemsMap = useAccountItems({ accountItems, viewerRole: "self" });
 
@@ -62,6 +64,12 @@ export function AccountProfileSection({
     const profileCountryCode = typeof profile.countryCode === "string" ? profile.countryCode : "";
     const profilePhone = typeof profile.phone === "string" ? profile.phone : "";
     const countryCode = normalizeIsoCountryCode(profileCountryCode);
+    // Preserve a legacy dial-prefix value (+86) when the operator edits other
+    // fields: the select cannot represent it, but an untouched invalid value
+    // must not be converted to "" and silently cleared on save.
+    legacyCountryCodeRef.current =
+      profileCountryCode.trim() && !countryCode ? profileCountryCode.trim() : null;
+    countryChangedByUserRef.current = false;
     const storedDialCode = toDialCode(countryCode);
     const storedPhone = profilePhone || user.phone || "";
     // Display the local part when the stored E.164 number matches the selected
@@ -96,10 +104,23 @@ export function AccountProfileSection({
         // Email/phone are read-only here: the strict self-profile DTO rejects
         // them, and verified changes go through the contact binding flow.
         const { email: _email, phone: _phone, ...editableValues } = profileValues;
+        const nextValues: UpdateUserProfilePayload = { ...editableValues };
+        if (countryCode) {
+          nextValues.countryCode = countryCode;
+        } else if (
+          legacyCountryCodeRef.current &&
+          !countryChangedByUserRef.current &&
+          !profileValues.countryCode
+        ) {
+          // Omit the untouched legacy value; sending "" would clear it.
+          delete nextValues.countryCode;
+        } else {
+          nextValues.countryCode = "";
+        }
         // Await the mutation so the submit button stays locked until the request
         // settles; the mutation's onError already surfaces the failure message.
         try {
-          await updateProfileMutation.mutateAsync({ ...editableValues, countryCode });
+          await updateProfileMutation.mutateAsync(nextValues);
         } catch (error) {
           // 裸 Form 没有 ResourceFormPage 的集中标红，这里自行落字段红字；
           // toast 仍由 mutation onError 发出。
@@ -111,11 +132,11 @@ export function AccountProfileSection({
     >
       <FormSection title={t("user.basicSection")} description={t("user.basicSectionDesc")}>
         {isFieldVisible(itemsMap, "Username") && (
-          <Form.Item label={t("account.username")}>
+          <Form.Item label={t("account.username")} data-help-field="username">
             <span>{account?.account?.name ?? "N/A"}</span>
           </Form.Item>
         )}
-        <Form.Item label={t("account.organization")}>
+        <Form.Item label={t("account.organization")} data-help-field="organization">
           <span>{account?.organization?.displayName ?? account?.account?.owner ?? "N/A"}</span>
         </Form.Item>
         {isFieldVisible(itemsMap, "Display name") && (
@@ -138,10 +159,7 @@ export function AccountProfileSection({
           </Form.Item>
         )}
         {isFieldVisible(itemsMap, "Phone") && (
-          <Form.Item
-            label={t("account.phone")}
-            name="phone"
-          >
+          <Form.Item label={t("account.phone")} name="phone">
             {/* prefix 常驻渲染：账号数据到达后动态增删前后缀会触发 antd 的 DOM 重排警告 */}
             <Input
               prefix={<span>{dialCode}</span>}
@@ -160,6 +178,9 @@ export function AccountProfileSection({
               ariaLabel={tc("auth:countryCode")}
               style={{ width: "100%" }}
               disabled={isFieldDisabled(itemsMap, "Country/Region")}
+              onChange={() => {
+                countryChangedByUserRef.current = true;
+              }}
             />
           </Form.Item>
         )}

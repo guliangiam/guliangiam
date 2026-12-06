@@ -131,6 +131,55 @@ func TestUpdateSelfProfile_MergesOnlySuppliedFields(t *testing.T) {
 	}
 }
 
+func TestUpdateSelfProfile_PreservesLegacyCountryCodeOnlyWhenOmitted(t *testing.T) {
+	newLegacyHarness := func() *selfProfileHarness {
+		user := selfProfileTestUser()
+		user.Profile.CountryCode = "+86"
+		return newSelfProfileHarness(user, nil)
+	}
+
+	t.Run("omitted country code does not block other edits", func(t *testing.T) {
+		h := newLegacyHarness()
+		err := h.svc.UpdateSelfProfile(context.Background(), UpdateSelfProfileCommand{
+			OrganizationID: "org-1", UserID: "user-1", DisplayName: strPtr("New Name"),
+		})
+		if err != nil {
+			t.Fatalf("unrelated edit rejected by legacy country code: %v", err)
+		}
+		if h.savedProfile == nil || h.savedProfile.CountryCode != "+86" {
+			t.Fatalf("legacy country code was not preserved: %+v", h.savedProfile)
+		}
+	})
+
+	t.Run("explicit empty country code is still validated", func(t *testing.T) {
+		h := newLegacyHarness()
+		err := h.svc.UpdateSelfProfile(context.Background(), UpdateSelfProfileCommand{
+			OrganizationID: "org-1", UserID: "user-1", CountryCode: strPtr(""),
+		})
+		// Empty is the documented clear value and must pass; invalid non-empty
+		// values remain rejected below.
+		if err != nil {
+			t.Fatalf("explicit empty country code should clear: %v", err)
+		}
+		if h.savedProfile == nil || h.savedProfile.CountryCode != "" {
+			t.Fatalf("explicit empty was not applied: %+v", h.savedProfile)
+		}
+	})
+
+	t.Run("explicit invalid country code is rejected", func(t *testing.T) {
+		h := newLegacyHarness()
+		err := h.svc.UpdateSelfProfile(context.Background(), UpdateSelfProfileCommand{
+			OrganizationID: "org-1", UserID: "user-1", CountryCode: strPtr("+86"),
+		})
+		if err == nil {
+			t.Fatal("explicit invalid country code must remain rejected")
+		}
+		if h.savedProfile != nil {
+			t.Fatal("validation failure must not write profile")
+		}
+	})
+}
+
 // TestUpdateSelfProfile_PropertiesMergeAndDelete: overlay keys win, explicit
 // empty string / null delete the key, folded fields follow pointer semantics.
 func TestUpdateSelfProfile_PropertiesMergeAndDelete(t *testing.T) {
