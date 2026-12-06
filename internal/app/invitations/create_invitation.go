@@ -2,10 +2,13 @@ package invitations
 
 import (
 	"context"
+	"errors"
+	"strings"
 	"time"
 
 	appuow "github.com/guliangiam/guliangiam/internal/app/uow"
 	domain "github.com/guliangiam/guliangiam/internal/domain/invitations"
+	apperrors "github.com/guliangiam/guliangiam/internal/platform/errors"
 )
 
 func (s *Service) CreateInvitation(ctx context.Context, command CreateInvitationCommand) (*domain.Invitation, error) {
@@ -40,6 +43,20 @@ func (s *Service) CreateInvitation(ctx context.Context, command CreateInvitation
 		groupIDs = []string{}
 	}
 
+	invitedBy := strings.TrimSpace(command.InvitedBy)
+	actorID := strings.TrimSpace(command.ActorUserID)
+	if command.ActorBound && !command.ActorPrivileged {
+		if actorID == "" {
+			return nil, apperrors.NewForbidden("authenticated actor is required")
+		}
+		if invitedBy == "" {
+			invitedBy = actorID
+		}
+		if invitedBy != actorID {
+			return nil, apperrors.NewForbidden("invitedBy must match the authenticated user")
+		}
+	}
+
 	now := s.Clock.Now()
 	// 有效期：command.ValidDays 为 0 时沿用默认 7 天（校验层已限定 1..365）。
 	validDays := command.ValidDays
@@ -55,13 +72,22 @@ func (s *Service) CreateInvitation(ctx context.Context, command CreateInvitation
 		GroupIDs:       groupIDs,
 		Status:         domain.StatusPending,
 		ExpiresAt:      now.Add(time.Duration(validDays) * 24 * time.Hour),
-		InvitedBy:      command.InvitedBy,
+		InvitedBy:      invitedBy,
 		CreatedAt:      now,
 		UpdatedAt:      now,
 		Revision:       1,
 	}
 
 	return invitation, runInTx(ctx, s.UOW, func(ctx context.Context, tx appuow.UnitOfWork) error {
+		if invitedBy != "" {
+			if _, err := tx.Users().GetByIDForOrganization(ctx, invitedBy, command.OrganizationID); err != nil {
+				var appErr *apperrors.Error
+				if errors.As(err, &appErr) && appErr.Code == apperrors.CodeNotFound {
+					return apperrors.NewInvalidArgument("invitedBy must identify a user in the target organization")
+				}
+				return err
+			}
+		}
 		if err := tx.Invitations().Create(ctx, invitation); err != nil {
 			return err
 		}

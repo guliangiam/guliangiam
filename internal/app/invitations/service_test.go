@@ -3,9 +3,11 @@ package invitations
 import (
 	"context"
 	"errors"
-	audituow "github.com/guliangiam/guliangiam/internal/app/uow/mock"
+	"strings"
 	"testing"
 	"time"
+
+	audituow "github.com/guliangiam/guliangiam/internal/app/uow/mock"
 
 	crosstenantops "github.com/guliangiam/guliangiam/internal/domain/cross_tenant_operations"
 	domainoutbox "github.com/guliangiam/guliangiam/internal/domain/outbox"
@@ -240,6 +242,7 @@ type testUnitOfWork struct {
 	audituow.AuditUOW
 	invitationRepo *mockInvitationRepo
 	orgRepo        *mockOrganizationsRepo
+	users          userdomain.Repository
 }
 
 func (u testUnitOfWork) Applications() applications.Repository                        { return nil }
@@ -280,7 +283,7 @@ func (u testUnitOfWork) Subscriptions() subscriptiondomain.Repository           
 func (u testUnitOfWork) Tickets() ticketdomain.Repository                                 { return nil }
 func (u testUnitOfWork) Tokens() tokendomain.Repository                                   { return nil }
 func (u testUnitOfWork) Webhooks() webhookdomain.Repository                               { return nil }
-func (u testUnitOfWork) Users() userdomain.Repository                                     { return nil }
+func (u testUnitOfWork) Users() userdomain.Repository                                     { return u.users }
 func (u testUnitOfWork) Coupons() coupondomain.Repository                                 { return nil }
 func (u testUnitOfWork) CouponUsages() coupondomain.CouponUsageRepository                 { return nil }
 func (u testUnitOfWork) Entries() entrydomain.Repository                                  { return nil }
@@ -716,6 +719,72 @@ func TestService_ResendInvitation_EmptyID(t *testing.T) {
 // ---------------------------------------------------------------------------
 // 批次7：有效期天数、Verify/Send 拒绝路径回归
 // ---------------------------------------------------------------------------
+
+type invitationActorUserRepo struct {
+	userdomain.Repository
+	orgID string
+}
+
+func (r *invitationActorUserRepo) GetByIDForOrganization(_ context.Context, id, organizationID string) (*userdomain.User, error) {
+	if organizationID != r.orgID || !strings.HasSuffix(id, "0101") {
+		return nil, apperrors.NewNotFound("user not found")
+	}
+	return &userdomain.User{ID: id, OrganizationID: organizationID}, nil
+}
+
+func TestService_CreateInvitation_ActorBinding(t *testing.T) {
+	newSvc := func() (*Service, *mockInvitationRepo) {
+		repo := &mockInvitationRepo{}
+		uow := &testUnitOfWork{
+			invitationRepo: repo,
+			users:          &invitationActorUserRepo{orgID: "org-1"},
+		}
+		return &Service{
+			Clock: fakeClock{fixedTime: time.Now()},
+			UUID:  &fakeUUIDGenerator{fixedID: "019test-inv-id-aaaaaa", altID: "019test-code-id-bbbbbb"},
+			UOW:   uow,
+		}, repo
+	}
+	base := CreateInvitationCommand{
+		OrganizationID: "org-1", Email: "user@example.com", ValidDays: 7,
+		ActorBound: true, ActorUserID: "01900000-0000-7000-8000-000000000101",
+	}
+
+	t.Run("ordinary actor defaults to self", func(t *testing.T) {
+		svc, repo := newSvc()
+		cmd := base
+		inv, err := svc.CreateInvitation(context.Background(), cmd)
+		if err != nil {
+			t.Fatalf("create: %v", err)
+		}
+		if inv.InvitedBy != cmd.ActorUserID || len(repo.invitations) != 1 {
+			t.Fatalf("invitedBy=%q, want actor %q", inv.InvitedBy, cmd.ActorUserID)
+		}
+	})
+
+	t.Run("ordinary actor cannot spoof another inviter", func(t *testing.T) {
+		svc, _ := newSvc()
+		cmd := base
+		cmd.InvitedBy = "01900000-0000-7000-8000-000000000102"
+		_, err := svc.CreateInvitation(context.Background(), cmd)
+		var appErr *apperrors.Error
+		if !errors.As(err, &appErr) || appErr.Code != apperrors.CodeForbidden {
+			t.Fatalf("expected 403 from actor binding, got %v", err)
+		}
+	})
+
+	t.Run("privileged actor must select target-org member", func(t *testing.T) {
+		svc, _ := newSvc()
+		cmd := base
+		cmd.ActorPrivileged = true
+		cmd.InvitedBy = "01900000-0000-7000-8000-000000000103"
+		_, err := svc.CreateInvitation(context.Background(), cmd)
+		var appErr *apperrors.Error
+		if !errors.As(err, &appErr) || appErr.Code != apperrors.CodeInvalidArgument {
+			t.Fatalf("expected 400 for non-member invitedBy, got %v", err)
+		}
+	})
+}
 
 func TestService_CreateInvitation_ValidDays(t *testing.T) {
 	now := time.Now()

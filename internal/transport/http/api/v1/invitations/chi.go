@@ -5,6 +5,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	apperrors "github.com/guliangiam/guliangiam/internal/platform/errors"
+	"github.com/guliangiam/guliangiam/internal/platform/tenantctx"
 	authtransport "github.com/guliangiam/guliangiam/internal/transport/http/api/v1/auth"
 	"github.com/guliangiam/guliangiam/internal/transport/http/presenter"
 	"github.com/guliangiam/guliangiam/internal/transport/http/route"
@@ -48,8 +49,15 @@ func RegisterChiRoutes(router chi.Router, handler Handler) {
 			return
 		}
 		request.OrganizationID = organizationID
+		session, _ := authtransport.SessionContextFromContext(r.Context())
+		scope := tenantctx.TenantScopeFromContext(r.Context())
+		privileged := scope.Mode == tenantctx.TenantFilterSuperAdmin ||
+			scope.Mode == tenantctx.TenantFilterSystem ||
+			scope.Mode == tenantctx.TenantFilterCross ||
+			session.PrincipalType == "platform_admin"
+		command := request.toCommandWithActor(session.UserID, privileged)
 
-		response, err := handler.Create(r.Context(), request)
+		response, err := handler.CreateCommand(r.Context(), command) // returns action response envelope
 		if err != nil {
 			route.WriteError(w, r, err)
 			return

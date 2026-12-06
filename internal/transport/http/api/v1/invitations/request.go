@@ -20,13 +20,20 @@ type CreateInvitationRequest struct {
 }
 
 func (r CreateInvitationRequest) toCommand() appinvitations.CreateInvitationCommand {
+	return r.toCommandWithActor("", false)
+}
+
+func (r CreateInvitationRequest) toCommandWithActor(actorUserID string, privileged bool) appinvitations.CreateInvitationCommand {
 	return appinvitations.CreateInvitationCommand{
-		OrganizationID: r.OrganizationID,
-		Email:          r.Email,
-		RoleIDs:        r.RoleIDs,
-		GroupIDs:       r.GroupIDs,
-		InvitedBy:      r.InvitedBy,
-		ValidDays:      r.ValidDays,
+		OrganizationID:  r.OrganizationID,
+		Email:           r.Email,
+		RoleIDs:         r.RoleIDs,
+		GroupIDs:        r.GroupIDs,
+		InvitedBy:       r.InvitedBy,
+		ActorUserID:     actorUserID,
+		ActorPrivileged: privileged,
+		ActorBound:      true,
+		ValidDays:       r.ValidDays,
 	}
 }
 
