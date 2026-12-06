@@ -111,6 +111,49 @@ def pattern_d_switch_missing_valuepropname() -> list[Finding]:
                 filepath.replace(str(REPO)+"/", ""), lineno, content[lineno-1][:80] if lineno <= len(content) else "", "MEDIUM"))
     return findings
 
+def balanced_braced_body(source: str, open_brace: int) -> str | None:
+    """Return code inside a ``{...}`` block, ignoring strings and comments.
+
+    A regex such as ``[^}]+`` stops at the first nested ``if`` block.  That
+    truncated real reset handlers before their baseline update and produced a
+    false positive on ApplicationDetailPage.
+    """
+    depth = 0
+    i = open_brace
+    n = len(source)
+    quote: str | None = None
+    while i < n:
+        char = source[i]
+        if quote is not None:
+            if char == "\\":
+                i += 2
+                continue
+            if char == quote:
+                quote = None
+            i += 1
+            continue
+        if char in "\"'`":
+            quote = char
+            i += 1
+            continue
+        if source.startswith("//", i):
+            newline = source.find("\n", i + 2)
+            i = n if newline == -1 else newline + 1
+            continue
+        if source.startswith("/*", i):
+            end = source.find("*/", i + 2)
+            i = n if end == -1 else end + 2
+            continue
+        if char == "{":
+            depth += 1
+        elif char == "}":
+            depth -= 1
+            if depth == 0:
+                return source[open_brace + 1 : i]
+        i += 1
+    return None
+
+
 def pattern_e_handle_reset_baseline() -> list[Finding]:
     """Pattern E: handleReset calls resetFields() but doesn't update dirty baseline ref"""
     findings = []
@@ -123,11 +166,16 @@ def pattern_e_handle_reset_baseline() -> list[Finding]:
             content = Path(filepath).read_text()
         except Exception:
             continue
-        # Find the handleReset function body
-        reset_match = re.search(r'handleReset\s*=\s*useCallback\([^)]+\)\s*=>\s*\{([^}]+)\}', content, re.DOTALL)
+        reset_match = re.search(
+            r'handleReset\s*=\s*useCallback\([^)]*\)\s*=>\s*\{',
+            content,
+            re.DOTALL,
+        )
         if not reset_match:
             continue
-        body = reset_match.group(1)
+        body = balanced_braced_body(content, reset_match.end() - 1)
+        if body is None:
+            continue
         has_reset_fields = "resetFields()" in body
         has_baseline_update = "initialConfigRef" in body or "normalizeConfigSnapshot" in body or "deepEqual" in body
         if has_reset_fields and not has_baseline_update:

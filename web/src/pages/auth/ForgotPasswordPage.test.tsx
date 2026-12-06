@@ -4,7 +4,7 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import ForgotPasswordPage from "./ForgotPasswordPage";
+import ForgotPasswordPage, { normalizePasswordResetUsername } from "./ForgotPasswordPage";
 
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({ t: (key: string) => key }),
@@ -50,6 +50,20 @@ function renderPage() {
   );
   return render(<ForgotPasswordPage />, { wrapper });
 }
+
+describe("normalizePasswordResetUsername", () => {
+  it("normalizes local phone numbers like the verification-code request", () => {
+    expect(normalizePasswordResetUsername("13800138000", "CN")).toBe("+8613800138000");
+    expect(normalizePasswordResetUsername("+8613800138000", "CN")).toBe("+8613800138000");
+  });
+
+  it("leaves usernames and email addresses unchanged", () => {
+    expect(normalizePasswordResetUsername("alice", "CN")).toBe("alice");
+    expect(normalizePasswordResetUsername("alice@example.com", "CN")).toBe(
+      "alice@example.com",
+    );
+  });
+});
 
 describe("ForgotPasswordPage 人机验证弹框", () => {
   beforeEach(() => {

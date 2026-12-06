@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Form } from "antd";
 
@@ -364,34 +364,22 @@ describe("AccountProfileSection", () => {
       expect(displayNameInput).toHaveValue("New Name");
     });
 
-    it("allows typing in email field", async () => {
+    it("keeps email read-only because contact changes require verified binding", async () => {
       const user = userEvent.setup();
       render(<TestWrapper />, { wrapper: createWrapper() });
 
-      await waitFor(() => {
-        expect(screen.getByRole("textbox", { name: /account\.email/i })).toBeInTheDocument();
-      });
-
-      const emailInput = screen.getByRole("textbox", { name: /account\.email/i });
-      await user.clear(emailInput);
-      await user.type(emailInput, "new@example.com");
-
-      expect(emailInput).toHaveValue("new@example.com");
+      const emailInput = await screen.findByRole("textbox", { name: /account\.email/i });
+      expect(emailInput).toHaveAttribute("readonly");
+      await user.click(emailInput);
+      await user.keyboard("{Control>}a{/Control>}new@example.com");
+      expect(emailInput).toHaveValue("admin@example.com");
     });
 
-    it("allows typing in phone field", async () => {
-      const user = userEvent.setup();
+    it("keeps phone read-only because contact changes require verified binding", async () => {
       render(<TestWrapper />, { wrapper: createWrapper() });
 
-      await waitFor(() => {
-        expect(screen.getByRole("textbox", { name: /account\.phone/i })).toBeInTheDocument();
-      });
-
-      const phoneInput = screen.getByRole("textbox", { name: /account\.phone/i });
-      await user.clear(phoneInput);
-      await user.type(phoneInput, "13900139000");
-
-      expect(phoneInput).toHaveValue("13900139000");
+      const phoneInput = await screen.findByRole("textbox", { name: /account\.phone/i });
+      expect(phoneInput).toHaveAttribute("readonly");
     });
 
     it("allows typing in region field", async () => {
@@ -456,6 +444,26 @@ describe("AccountProfileSection", () => {
     });
   });
 
+  it("does not block saving other fields when a legacy phone has no ISO country", async () => {
+    const mutateAsync = vi.fn<(...args: unknown[]) => Promise<unknown>>(async () => undefined);
+    const legacyUser = {
+      ...mockUser,
+      profile: { ...mockUser.profile, countryCode: "", phone: "13800138000" },
+    };
+    render(<TestWrapper user={legacyUser} mutationOverrides={{ mutateAsync }} />, {
+      wrapper: createWrapper(),
+    });
+
+    await waitFor(() => {
+      expect(screen.getByRole("textbox", { name: /account\.displayName/i })).toHaveValue(
+        "Admin User",
+      );
+    });
+    fireEvent.click(screen.getByRole("button", { name: /account\.saveChanges/i }));
+
+    await waitFor(() => expect(mutateAsync).toHaveBeenCalledTimes(1));
+  });
+
   describe("phone normalization", () => {
     it("submits E.164 phone with ISO country code", async () => {
       const user = userEvent.setup();
@@ -471,7 +479,8 @@ describe("AccountProfileSection", () => {
         expect(mutateAsync).toHaveBeenCalled();
       });
       const payload = mutateAsync.mock.calls.at(-1)?.[0] as UpdateUserProfilePayload;
-      expect(payload.phone).toBe("+8613800138000");
+      expect(payload.phone).toBeUndefined();
+      expect(payload.email).toBeUndefined();
       expect(payload.countryCode).toBe("CN");
     });
   });

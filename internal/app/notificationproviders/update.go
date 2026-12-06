@@ -47,10 +47,17 @@ func (s Service) PatchNotificationProvider(ctx context.Context, command PatchNot
 			provider.WebhookURL = *command.WebhookURL
 		}
 		if command.AccessToken != nil {
-			provider.AccessToken = *command.AccessToken
+			next := *command.AccessToken
+			// The console omits a blank token; an echoed mask also means "keep".
+			// An explicit empty string still clears, preserving PATCH semantics.
+			if next == maskSecret(provider.AccessToken) && provider.AccessToken != "" {
+				// keep the stored token
+			} else {
+				provider.AccessToken = next
+			}
 		}
 		if command.Config != nil {
-			provider.Config = command.Config
+			provider.Config = mergeNotificationConfig(provider.Config, command.Config)
 		}
 		if command.IsEnabled != nil {
 			provider.IsEnabled = *command.IsEnabled

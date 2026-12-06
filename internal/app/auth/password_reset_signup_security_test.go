@@ -75,6 +75,23 @@ func newSignupInvitation(mutators ...func(*invitationsdomain.Invitation)) *invit
 	return invitation
 }
 
+func TestResetPasswordAcceptsEmailLoginIdentifier(t *testing.T) {
+	service, uow := newHistoryStack(0)
+
+	_, _, err := service.ResetPassword(context.Background(), ResetPasswordCommand{
+		OrganizationSlug: testOrgSlug,
+		Username:         "testuser@example.com",
+		VerificationCode: "123456",
+		NewPassword:      "Reset!A2026Lp4$Q",
+	})
+	if err != nil {
+		t.Fatalf("reset by email: %v", err)
+	}
+	if uow.users.user.Credentials.PasswordHash == testPasswordHash {
+		t.Fatal("email identifier returned generic success without updating password")
+	}
+}
+
 // R2-A01: anonymous reset/signup must resolve org/user rows under the system
 // tenant scope (mirrors Login, login_flow.go); without it FORCE RLS rejects the
 // lookup for every non-built-in tenant.

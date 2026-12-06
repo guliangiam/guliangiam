@@ -146,6 +146,18 @@ func TestResolveFromRealCasbin_WildcardEmitsPluralOrganizationsKeys(t *testing.T
 // 管理员此前拿不到 Actions/ReBAC/Risk/Metering 的写权限：它们既不在
 // adminPermissionSet，也未在 permissions.yaml 登记，前端 PermissionGuard
 // 因此把写按钮全部隐藏。本用例钉住管理员回退集与注册表的同批补齐。
+func TestAdminPermissionSet_IncludesSyncerExecutionAndAdministration(t *testing.T) {
+	set := adminPermissionSet()
+	require.Contains(t, set.Actions, "syncer:run")
+	require.Contains(t, set.Actions, "syncer:admin")
+	require.Contains(t, set.Resources, resourceSyncers)
+
+	actions, _ := frontendPolicyKeys(resourceSyncers, "run")
+	require.Contains(t, actions, "syncer:run")
+	actions, _ = frontendPolicyKeys(resourceSyncers, "admin")
+	require.Contains(t, actions, "syncer:admin")
+}
+
 func TestAdminPermissionSet_IncludesGovernanceDomains(t *testing.T) {
 	set := adminPermissionSet()
 	for _, key := range []string{
@@ -210,6 +222,30 @@ func TestResolveFromRealCasbin_WildcardIncludesReBACCheck(t *testing.T) {
 			require.Contains(t, resources, resourceReBAC)
 		})
 	}
+}
+
+func TestResolveFromRealCasbin_WildcardIncludesSyncerRunAdmin(t *testing.T) {
+	for _, object := range []string{"*", resourceSyncers} {
+		t.Run(object, func(t *testing.T) {
+			svc := &Service{CasbinPolicyManager: stubCasbinPolicies{
+				policies: [][]string{{"operator", "built-in", object, "*"}},
+			}}
+			actions, resources := svc.resolveFromRealCasbin("org-1", []string{"operator"})
+			require.Contains(t, actions, "syncer:run")
+			require.Contains(t, actions, "syncer:admin")
+			require.Contains(t, actions, "syncer:read")
+			require.Contains(t, resources, resourceSyncers)
+		})
+	}
+}
+
+func TestResolveFromRealCasbin_UnrelatedWildcardDoesNotExpandSyncerActions(t *testing.T) {
+	svc := &Service{CasbinPolicyManager: stubCasbinPolicies{
+		policies: [][]string{{"operator", "built-in", resourceUsers, "*"}},
+	}}
+	actions, _ := svc.resolveFromRealCasbin("org-1", []string{"operator"})
+	require.NotContains(t, actions, "syncer:run")
+	require.NotContains(t, actions, "syncer:admin")
 }
 
 func TestResolveFromRealCasbin_UnrelatedWildcardDoesNotIncludeReBACCheck(t *testing.T) {

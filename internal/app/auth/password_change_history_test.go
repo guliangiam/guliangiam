@@ -43,6 +43,19 @@ func (r *historyUserRepo) GetByUsername(_ context.Context, organizationID, usern
 	return nil, apperrors.NewNotFound("user not found")
 }
 
+// GetByLoginIdentifier mirrors the production username > email > phone lookup
+// so reset tests can exercise the same identifier contract as password login.
+func (r *historyUserRepo) GetByLoginIdentifier(ctx context.Context, organizationID, identifier string) (*userdomain.User, error) {
+	if user, err := r.GetByUsername(ctx, organizationID, identifier); err == nil {
+		return user, nil
+	}
+	if r.user != nil && r.user.OrganizationID == organizationID &&
+		(identifier == r.user.Profile.Email || identifier == r.user.Profile.Phone) {
+		return r.user, nil
+	}
+	return nil, apperrors.NewNotFound("user not found")
+}
+
 func (r *historyUserRepo) Create(_ context.Context, user *userdomain.User) error {
 	r.user = user
 	return nil

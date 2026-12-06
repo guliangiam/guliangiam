@@ -124,7 +124,9 @@ func (s *Service) ResetPassword(ctx context.Context, command ResetPasswordComman
 		return nil, "", breachErr
 	}
 
-	user, err := s.UOW.Users().GetByUsername(ctx, organization.ID, command.Username)
+	// 找回密码入口允许用户名、邮箱或手机号（与密码登录同一标识解析契约）。
+	// 不能只按 username 查：否则邮箱/手机用户会收到通用成功响应但密码未改。
+	user, err := s.UOW.Users().GetByLoginIdentifier(ctx, organization.ID, command.Username)
 	if err != nil {
 		// Return generic message to avoid revealing user existence.
 		slog.DebugContext(ctx, "password reset user lookup failed", "error", err)
@@ -163,7 +165,7 @@ func (s *Service) ResetPassword(ctx context.Context, command ResetPasswordComman
 		}
 
 		// Check password history within the transaction
-		if err := s.ValidatePasswordPolicyWithHistory(ctx, tx, organization.ID, user.ID, command.Username, command.NewPassword); err != nil {
+		if err := s.ValidatePasswordPolicyWithHistory(ctx, tx, organization.ID, user.ID, user.Username, command.NewPassword); err != nil {
 			return err
 		}
 

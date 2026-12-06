@@ -7,7 +7,7 @@ import type { AuthAccountContext } from "@/shared/api/iam/auth";
 import type { AccountItem } from "@/shared/api/iam/organization";
 import type { UseMutationResult } from "@tanstack/react-query";
 import { CountryCodeSelect } from "@/shared/ui/CountryCodeSelect";
-import { normalizeIsoCountryCode, toDialCode, toE164 } from "@/shared/ui/country-data";
+import { normalizeIsoCountryCode, toDialCode } from "@/shared/ui/country-data";
 import { FormSection } from "@/shared/ui/FormSection";
 import { isHttpError } from "@/shared/api/http";
 import { applyServerFieldErrors, buildServerFieldResolver } from "@/shared/lib/server-error";
@@ -85,24 +85,6 @@ export function AccountProfileSection({
     });
   }, [user, profileForm]);
 
-  const validateCountryCode = async (_: unknown, value: string | undefined) => {
-    if (!profileForm.getFieldValue("phone")) return;
-    if (!normalizeIsoCountryCode(value)) {
-      throw new Error(tc("auth:selectCountryCode"));
-    }
-  };
-
-  const validatePhone = async (_: unknown, value: string | undefined) => {
-    if (!value) return;
-    const countryCode = normalizeIsoCountryCode(profileForm.getFieldValue("countryCode"));
-    if (!countryCode) {
-      throw new Error(tc("auth:selectCountryCode"));
-    }
-    if (!toE164(countryCode, value)) {
-      throw new Error(tc("form.invalidPhone"));
-    }
-  };
-
   return (
     <Form
       form={profileForm}
@@ -111,16 +93,13 @@ export function AccountProfileSection({
       onFinish={async (values) => {
         const profileValues = values as UpdateUserProfilePayload;
         const countryCode = normalizeIsoCountryCode(profileValues.countryCode);
-        const phone = profileValues.phone ? toE164(countryCode, profileValues.phone) : "";
-        if (profileValues.phone && !phone) {
-          profileForm.setFields([{ name: "phone", errors: [tc("form.invalidPhone")] }]);
-          return;
-        }
+        // Email/phone are read-only here: the strict self-profile DTO rejects
+        // them, and verified changes go through the contact binding flow.
+        const { email: _email, phone: _phone, ...editableValues } = profileValues;
         // Await the mutation so the submit button stays locked until the request
         // settles; the mutation's onError already surfaces the failure message.
         try {
-          // Store numbers as E.164 and keep `countryCode` as ISO alpha-2.
-          await updateProfileMutation.mutateAsync({ ...profileValues, countryCode, phone });
+          await updateProfileMutation.mutateAsync({ ...editableValues, countryCode });
         } catch (error) {
           // 裸 Form 没有 ResourceFormPage 的集中标红，这里自行落字段红字；
           // toast 仍由 mutation onError 发出。
@@ -155,24 +134,27 @@ export function AccountProfileSection({
       <FormSection title={t("user.profileSection")} description={t("user.profileSectionDesc")}>
         {isFieldVisible(itemsMap, "Email") && (
           <Form.Item label={t("account.email")} name="email" rules={withPattern([], "Email")}>
-            <Input type="email" disabled={isFieldDisabled(itemsMap, "Email")} />
+            <Input type="email" readOnly disabled={isFieldDisabled(itemsMap, "Email")} />
           </Form.Item>
         )}
         {isFieldVisible(itemsMap, "Phone") && (
           <Form.Item
             label={t("account.phone")}
             name="phone"
-            rules={withPattern([{ validator: validatePhone }], "Phone")}
           >
             {/* prefix 常驻渲染：账号数据到达后动态增删前后缀会触发 antd 的 DOM 重排警告 */}
-            <Input prefix={<span>{dialCode}</span>} disabled={isFieldDisabled(itemsMap, "Phone")} />
+            <Input
+              prefix={<span>{dialCode}</span>}
+              readOnly
+              disabled={isFieldDisabled(itemsMap, "Phone")}
+            />
           </Form.Item>
         )}
         {isFieldVisible(itemsMap, "Country/Region") && (
           <Form.Item
             label={tc("auth:countryCode")}
             name="countryCode"
-            rules={withPattern([{ validator: validateCountryCode }], "Country/Region")}
+            rules={withPattern([], "Country/Region")}
           >
             <CountryCodeSelect
               ariaLabel={tc("auth:countryCode")}

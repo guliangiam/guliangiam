@@ -13,6 +13,7 @@ import {
   serverFieldLeaf,
 } from "@/shared/lib/server-error";
 import { CountryCodeSelect } from "@/shared/ui/CountryCodeSelect";
+import { toE164 } from "@/shared/ui/country-data";
 import { CaptchaChallengeModal } from "@/shared/ui/CaptchaChallengeModal";
 import { SendCodeInput } from "@/shared/ui/SendCodeInput";
 import { useCaptchaSendGate, type CaptchaAnswer } from "@/shared/hooks/useCaptchaSendGate";
@@ -21,6 +22,15 @@ import { isHttpError } from "@/shared/api/http";
 // 仅用于区分「应用 UUID」和「应用名/slug」；不能限定版本号，因为仓库的应用
 // 主键是 UUIDv7（如 01a0ea76-…-7000-…），限定 v1–v5 会把合法 ID 误判为名称。
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** 手机找回时验证发码与重置必须使用同一 E.164 标识；用户名/邮箱不转换。 */
+export function normalizePasswordResetUsername(identifier: string, countryCode?: string): string {
+  const value = identifier.trim();
+  if (value.includes("@")) return value;
+  // 与页面的手机判定一致：不含 @ 的标识可能是用户名。只有确实能按手机号
+  // 解析时才转换，避免把普通用户名强行加上国际区号。
+  return toE164(countryCode ?? "", value) || value;
+}
 
 export default function ForgotPasswordPage() {
   const { t } = useTranslation("auth");
@@ -170,7 +180,10 @@ export default function ForgotPasswordPage() {
       .requestSend((answer) =>
         resetMutation.mutateAsync({
           organizationSlug,
-          username,
+          username: normalizePasswordResetUsername(
+            username,
+            identifyForm.getFieldValue("countryCode") as string | undefined,
+          ),
           verificationCode: values.verificationCode,
           newPassword: values.newPassword,
           captchaToken: answer.token,

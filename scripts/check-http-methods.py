@@ -260,7 +260,7 @@ LEADING_IDENTIFIER = re.compile(r"[A-Za-z_$][\w$]*")
 # Local wrappers that only append a query string to a path. Resolving their
 # first argument keeps real call sites visible instead of losing them to the
 # wrapper's variable name.
-PATH_WRAPPERS = {"withOrganization", "withQuery", "withOrgQuery"}
+PATH_WRAPPERS = {"withOrganization", "withOrganizationQuery", "withQuery", "withOrgQuery"}
 
 # Call sites whose path is a runtime value by design. Every entry must name a
 # file, helper and first-argument token, with the reason; a skip that is not
