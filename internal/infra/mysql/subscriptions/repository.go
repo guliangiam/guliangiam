@@ -3,6 +3,7 @@ package subscriptions
 import (
 	"context"
 	"database/sql"
+	"errors"
 
 	domain "github.com/guliangiam/guliangiam/internal/domain/subscriptions"
 	mysqlshared "github.com/guliangiam/guliangiam/internal/infra/mysql/shared"
@@ -116,11 +117,11 @@ func (r Repository) Create(ctx context.Context, s *domain.Subscription) error {
 	return err
 }
 
-// Update 更新 Subscription（带租户谓词）。
+// Update 更新 Subscription（带租户与 expected revision 谓词）。
 func (r Repository) Update(ctx context.Context, s *domain.Subscription) error {
 	res, err := r.db.ExecContext(ctx, queryUpdateSubscription,
-		s.DisplayName, s.State, s.StartAt, s.EndAt, s.ExpireAt, s.UpdatedAt,
-		s.ID, s.OrganizationID,
+		s.DisplayName, s.State, s.StartAt, s.EndAt, s.ExpireAt, s.UpdatedAt, s.Revision,
+		s.ID, s.OrganizationID, s.Revision-1,
 	)
 	if err != nil {
 		return err
@@ -130,7 +131,16 @@ func (r Repository) Update(ctx context.Context, s *domain.Subscription) error {
 		return err
 	}
 	if n == 0 {
-		return apperrors.NewNotFound("subscription not found")
+		var currentRevision int64
+		getErr := r.db.QueryRowContext(ctx, queryCurrentRevisionForOrganization, s.ID, s.OrganizationID).Scan(&currentRevision)
+		if getErr != nil {
+			if errors.Is(getErr, sql.ErrNoRows) {
+				return apperrors.NewNotFound("subscription not found")
+			}
+			return getErr
+		}
+		return apperrors.NewWithMeta(apperrors.CodePreconditionFailed,
+			"subscription revision mismatch", map[string]any{"revision": currentRevision})
 	}
 	return nil
 }

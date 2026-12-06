@@ -302,8 +302,12 @@ func TestPatchSubscription_RevisionMismatch(t *testing.T) {
 	repo := &mockSubscriptionRepo{subscriptions: []*subscriptiondomain.Subscription{{ID: "x-1", OrganizationID: "org-1", Revision: 2}}}
 	svc := newSvc(repo)
 	err := svc.PatchSubscription(context.Background(), "org-1", PatchSubscriptionCommand{ID: "x-1", Revision: 1})
-	if err == nil {
-		t.Error("expected error")
+	appErr := apperrors.FromError(err)
+	if appErr.Code != apperrors.CodePreconditionFailed || appErr.HTTPStatus() != 412 {
+		t.Fatalf("error = %v, want 412 precondition_failed", err)
+	}
+	if appErr.Meta["revision"] != int64(2) && appErr.Meta["revision"] != 2 {
+		t.Fatalf("meta = %#v, want current revision 2", appErr.Meta)
 	}
 }
 

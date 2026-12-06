@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"database/sql/driver"
+	"errors"
 	"math"
 	"regexp"
 	"testing"
@@ -241,7 +242,7 @@ func TestRepository_Update(t *testing.T) {
 			`["product-1"]`, `["user-1"]`,
 			100, 1, "2026-09-01", "2026-12-31",
 			0.0, "USD", "active", fixedNow, int64(2),
-			testID, testOrgID,
+			testID, testOrgID, int64(1),
 		).
 		WillReturnResult(sqlmock.NewResult(1, 1))
 
@@ -267,6 +268,87 @@ func TestRepository_Update(t *testing.T) {
 		Revision:        2,
 	})
 	require.NoError(t, err)
+	assert.NoError(t, mock.ExpectationsWereMet())
+}
+
+func TestRepository_Update_ZeroRowsWithRowPresentIsPreconditionFailed(t *testing.T) {
+	db, mock := newMockDB(t)
+	defer db.Close()
+
+	mock.ExpectExec(regexp.QuoteMeta(queryUpdate)).
+		WithArgs(
+			"Welcome Coupon", "desc", 10.0, 50.0, "all",
+			`["product-1"]`, `["user-1"]`,
+			100, 1, "2026-09-01", "2026-12-31",
+			0.0, "USD", "active", fixedNow, int64(3),
+			testID, testOrgID, int64(2),
+		).
+		WillReturnResult(sqlmock.NewResult(0, 0))
+	mock.ExpectQuery(regexp.QuoteMeta(queryCurrentRevisionForOrganization)).
+		WithArgs(testID, testOrgID).
+		WillReturnRows(sqlmock.NewRows([]string{"revision"}).AddRow(int64(9)))
+
+	err := NewRepository(db).Update(context.Background(), &domain.Coupon{
+		ID: testID, OrganizationID: testOrgID, DisplayName: "Welcome Coupon", Description: "desc",
+		DiscountType: "percentage", Discount: 10, MaxDiscount: 50, Scope: "all",
+		Products: []string{"product-1"}, Users: []string{"user-1"}, Quantity: 100,
+		MaxUsagePerUser: 1, StartTime: "2026-09-01", ExpireTime: "2026-12-31",
+		Currency: "USD", State: "active", UpdatedAt: fixedNow, Revision: 3,
+	})
+	var appErr *apperrors.Error
+	require.ErrorAs(t, err, &appErr)
+	assert.Equal(t, apperrors.CodePreconditionFailed, appErr.Code)
+	assert.Equal(t, 412, appErr.HTTPStatus())
+	assert.Equal(t, int64(9), appErr.Meta["revision"])
+	assert.NoError(t, mock.ExpectationsWereMet())
+}
+
+func TestRepository_Update_ZeroRowsWithRowGoneIsNotFound(t *testing.T) {
+	db, mock := newMockDB(t)
+	defer db.Close()
+
+	mock.ExpectExec(regexp.QuoteMeta(queryUpdate)).
+		WithArgs(
+			"Welcome Coupon", "desc", 10.0, 50.0, "all",
+			`["product-1"]`, `["user-1"]`,
+			100, 1, "2026-09-01", "2026-12-31",
+			0.0, "USD", "active", fixedNow, int64(3),
+			testID, testOrgID, int64(2),
+		).
+		WillReturnResult(sqlmock.NewResult(0, 0))
+	mock.ExpectQuery(regexp.QuoteMeta(queryCurrentRevisionForOrganization)).
+		WithArgs(testID, testOrgID).
+		WillReturnRows(sqlmock.NewRows([]string{"revision"}))
+
+	err := NewRepository(db).Update(context.Background(), &domain.Coupon{
+		ID: testID, OrganizationID: testOrgID, DisplayName: "Welcome Coupon", Description: "desc",
+		DiscountType: "percentage", Discount: 10, MaxDiscount: 50, Scope: "all",
+		Products: []string{"product-1"}, Users: []string{"user-1"}, Quantity: 100,
+		MaxUsagePerUser: 1, StartTime: "2026-09-01", ExpireTime: "2026-12-31",
+		Currency: "USD", State: "active", UpdatedAt: fixedNow, Revision: 3,
+	})
+	var appErr *apperrors.Error
+	require.ErrorAs(t, err, &appErr)
+	assert.Equal(t, apperrors.CodeNotFound, appErr.Code)
+	assert.NoError(t, mock.ExpectationsWereMet())
+}
+
+func TestRepository_Update_ZeroRowsRereadErrorPropagates(t *testing.T) {
+	db, mock := newMockDB(t)
+	defer db.Close()
+	rereadErr := errors.New("timeout")
+
+	mock.ExpectExec(regexp.QuoteMeta(queryUpdate)).
+		WillReturnResult(sqlmock.NewResult(0, 0))
+	mock.ExpectQuery(regexp.QuoteMeta(queryCurrentRevisionForOrganization)).
+		WithArgs(testID, testOrgID).
+		WillReturnError(rereadErr)
+
+	err := NewRepository(db).Update(context.Background(), &domain.Coupon{
+		ID: testID, OrganizationID: testOrgID, Revision: 3,
+	})
+	require.ErrorIs(t, err, rereadErr)
+	assert.NotEqual(t, apperrors.CodeNotFound, apperrors.FromError(err).Code)
 	assert.NoError(t, mock.ExpectationsWereMet())
 }
 

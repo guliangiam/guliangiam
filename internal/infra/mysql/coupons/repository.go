@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 
 	domain "github.com/guliangiam/guliangiam/internal/domain/coupons"
 	mysqlshared "github.com/guliangiam/guliangiam/internal/infra/mysql/shared"
@@ -224,7 +225,7 @@ func (r Repository) Update(ctx context.Context, c *domain.Coupon) error {
 		string(productsJSON), string(usersJSON),
 		c.Quantity, c.MaxUsagePerUser, c.StartTime, c.ExpireTime,
 		c.MinOrderAmount, c.Currency, c.State, c.UpdatedAt, c.Revision,
-		c.ID, c.OrganizationID,
+		c.ID, c.OrganizationID, c.Revision-1,
 	)
 	if err != nil {
 		return err
@@ -234,8 +235,18 @@ func (r Repository) Update(ctx context.Context, c *domain.Coupon) error {
 		return err
 	}
 	if n == 0 {
-		// 实体已在 app 层按租户读取：0 affected 表示行已被并发删除。
-		return apperrors.NewNotFound("coupon not found")
+		// 0 affected 可能是并发删除，也可能是 revision 已变化；当前读用于区分，
+		// 并把最新 revision 返回给客户端刷新后重试。
+		var currentRevision int64
+		getErr := r.db.QueryRowContext(ctx, queryCurrentRevisionForOrganization, c.ID, c.OrganizationID).Scan(&currentRevision)
+		if getErr != nil {
+			if errors.Is(getErr, sql.ErrNoRows) {
+				return apperrors.NewNotFound("coupon not found")
+			}
+			return getErr
+		}
+		return apperrors.NewWithMeta(apperrors.CodePreconditionFailed,
+			"coupon revision mismatch", map[string]any{"revision": currentRevision})
 	}
 	return nil
 }

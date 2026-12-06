@@ -66,12 +66,21 @@ func (r Repository) Create(ctx context.Context, s *domain.Subscription) error {
 }
 
 func (r Repository) Update(ctx context.Context, s *domain.Subscription) error {
-	tag, err := r.db.Exec(ctx, QueryUpdate, s.DisplayName, s.State, s.StartAt, s.EndAt, s.ExpireAt, s.UpdatedAt, s.Revision, s.ID, s.OrganizationID)
+	// Callers bump s.Revision before Update; expected revision is the value they
+	// read. The UPDATE predicate is the authoritative compare-and-swap guard.
+	tag, err := r.db.Exec(ctx, QueryUpdate, s.DisplayName, s.State, s.StartAt, s.EndAt, s.ExpireAt, s.UpdatedAt, s.Revision, s.ID, s.OrganizationID, s.Revision-1)
 	if err != nil {
 		return err
 	}
 	if tag.RowsAffected() == 0 {
-		return apperrors.NewNotFound("subscription not found")
+		current, getErr := r.GetByIDForOrganization(ctx, s.ID, s.OrganizationID)
+		if getErr != nil {
+			// GetByID already maps pgx.ErrNoRows to NotFound. Connection and
+			// timeout errors must propagate so the transaction rolls back.
+			return getErr
+		}
+		return apperrors.NewWithMeta(apperrors.CodePreconditionFailed,
+			"subscription revision mismatch", map[string]any{"revision": current.Revision})
 	}
 	return nil
 }

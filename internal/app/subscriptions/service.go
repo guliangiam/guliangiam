@@ -146,7 +146,8 @@ func (svc Service) PatchSubscription(ctx context.Context, organizationID string,
 			return err
 		}
 		if c.Revision > 0 && s.Revision != c.Revision {
-			return apperrors.NewConflict("subscription revision mismatch")
+			return apperrors.NewWithMeta(apperrors.CodePreconditionFailed,
+				"subscription revision mismatch", map[string]any{"revision": s.Revision})
 		}
 		if c.DisplayName != nil {
 			s.DisplayName = *c.DisplayName

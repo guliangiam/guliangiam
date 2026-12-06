@@ -168,7 +168,8 @@ func (s Service) PatchCoupon(ctx context.Context, organizationID string, c Patch
 			return err
 		}
 		if c.Revision > 0 && coupon.Revision != c.Revision {
-			return apperrors.NewConflict("coupon revision mismatch")
+			return apperrors.NewWithMeta(apperrors.CodePreconditionFailed,
+				"coupon revision mismatch", map[string]any{"revision": coupon.Revision})
 		}
 		if c.DisplayName != nil {
 			coupon.DisplayName = *c.DisplayName

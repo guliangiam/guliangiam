@@ -28,6 +28,14 @@ WHERE id = ?`
 const queryGetByIDForOrganization = couponSelectBase + `
 WHERE id = ? AND organization_id = ?`
 
+// queryCurrentRevisionForOrganization uses a locking current read after a CAS
+// miss so MySQL REPEATABLE READ cannot expose the earlier transaction snapshot.
+const queryCurrentRevisionForOrganization = `
+SELECT revision
+FROM ` + btCoupons + `
+WHERE id = ? AND organization_id = ?
+FOR UPDATE`
+
 // queryList: org_id×2(2), keyword×3(3), state×2(2), discount_type×2(2), limit, offset(2) = 11
 //
 //	 CASE WHEN ? = '' THEN TRUE ELSE organization_id = ? END                     → 2
@@ -62,14 +70,14 @@ INSERT INTO ` + btCoupons + `
      quantity, used_count, max_usage_per_user, start_time, expire_time, min_order_amount, currency, state, created_at, updated_at, revision)
 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
 
-// queryUpdate: 16 个 SET 参数 + WHERE id = ? + organization_id = ? → 18
+// queryUpdate: 16 个 SET 参数 + WHERE id + organization_id + expected revision → 19
 const queryUpdate = `
 UPDATE ` + btCoupons + `
 SET display_name = ?, description = ?, discount = ?, max_discount = ?, scope = ?,
     products = ?, users = ?, quantity = ?, max_usage_per_user = ?,
     start_time = ?, expire_time = ?, min_order_amount = ?, currency = ?,
     state = ?, updated_at = ?, revision = ?
-WHERE id = ? AND organization_id = ?`
+WHERE id = ? AND organization_id = ? AND revision = ?`
 
 // queryDelete: id(1), organization_id(2)
 const queryDelete = `

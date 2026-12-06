@@ -17,6 +17,16 @@ SELECT id, organization_id, name, display_name, user_id, plan_id, pricing_id, st
 FROM ` + btSubscriptions + `
 WHERE id = ? AND organization_id = ?`
 
+// queryCurrentRevisionForOrganization is a current read used after a failed
+// CAS UPDATE. Under MySQL REPEATABLE READ a plain SELECT may use the transaction
+// snapshot created by the earlier pre-read and return a stale revision (or an
+// already-deleted row). FOR UPDATE reads the latest committed version.
+const queryCurrentRevisionForOrganization = `
+SELECT revision
+FROM ` + btSubscriptions + `
+WHERE id = ? AND organization_id = ?
+FOR UPDATE`
+
 // queryListSubscriptions
 //
 //	org_id: CASE WHEN ?='' THEN TRUE ELSE organization_id=? END    → 2
@@ -49,11 +59,12 @@ WHERE (CASE WHEN ? = '' THEN TRUE ELSE organization_id = ? END)
 const queryInsertSubscription = `
 INSERT INTO ` + btSubscriptions + ` (id, organization_id, name, display_name, user_id, plan_id, pricing_id, state, start_at, end_at, expire_at, created_at, updated_at, revision) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
 
-// queryUpdateSubscription: display_name(1), state(1), start_at(1), end_at(1), expire_at(1), updated_at(1), id(1), organization_id(1) → 8
+// queryUpdateSubscription: 6 个 SET 值 + 递增 revision + id + organization_id +
+// expected revision → 10。最后的 revision 谓词是并发写的 compare-and-swap 守卫。
 const queryUpdateSubscription = `
 UPDATE ` + btSubscriptions + `
-SET display_name = ?, state = ?, start_at = ?, end_at = ?, expire_at = ?, updated_at = ?
-WHERE id = ? AND organization_id = ?`
+SET display_name = ?, state = ?, start_at = ?, end_at = ?, expire_at = ?, updated_at = ?, revision = ?
+WHERE id = ? AND organization_id = ? AND revision = ?`
 
 // queryDeleteSubscription: id(1), organization_id(1)
 const queryDeleteSubscription = `
