@@ -130,9 +130,9 @@ AC↔需求的双向全量索引在 `traceability-matrix.md`（以 SRS 原编号
 
 ### AC-AUTH-006 锁定计数并发原子性（并发子句补齐）
 
-**Given** 同一账号在 15 分钟窗口内并发提交 N≥5 个失败认证请求
+**Given** 同一账号在 15 分钟窗口内并发提交失败认证请求
 **When** 全部并发请求完成
-**Then** 失败计数恰好为 N（原子递增，不超计/不少计）；达到 5 次阈值后**恰好触发一次**锁定事件（审计中锁定事件唯一）；第 6 次起直接命中锁定短路路径（不进入密码哈希比对，AC-AUTH-002 顺序约束）。
+**Then** 阈值以下（N<5）的并发失败计数原子递增至 N，不超计/不少计；达到 5 次阈值后失败计数饱和为 5，**恰好触发一次**锁定事件（审计中锁定事件唯一）；锁定后的请求直接命中锁定短路路径（不进入密码哈希比对，AC-AUTH-002 顺序约束），不再增加失败计数。因此 N≥5 时不得把“计数恰好为 N”作为断言，最终计数为 `min(N,5)`。
 
 **验证锚点**：`internal/infra/postgres/lockoutattempts/concurrency_pg_test.go:113::TestLockoutAttemptsPostgres_ConcurrentRecordFailureCountsEveryAttempt`（16 并发、阈值高于 N 时 `attempts == N`，无丢失/重复递增；`GIAM_TEST_PG_DSN` 缺失时 SKIP）、`internal/infra/postgres/lockoutattempts/concurrency_pg_test.go:145::TestLockoutAttemptsPostgres_ConcurrentThresholdLocksOnce`（阈值 5 时 16 并发只有一次锁定窗口写入、`attempts` 饱和为 5 且锁定期不递增）、`internal/app/auth/lockout_short_circuit_test.go:21::TestPasswordLogin_LockedAccountSkipsPasswordHashVerification`（锁定后登录在密码哈希解析前短路，审计 `reason=account_locked`）；`internal/app/auth/login_failure_hardening_test.go:143::TestPasswordLogin_LockedAndWrongPasswordResponsesMatch`（锁定/凭证错误响应全等，锁定期失败计数不递增）。
 
@@ -813,9 +813,9 @@ AC↔需求的双向全量索引在 `traceability-matrix.md`（以 SRS 原编号
 
 **Given** 同一资源 revision 为 1
 **When** 两个并发更新同时提交
-**Then** 一个更新成功，另一个返回 409，不得静默覆盖。
+**Then** 一个更新成功，另一个返回 412 `precondition_failed` 并携带当前 `revision`，不得静默覆盖；唯一约束等非版本冲突仍为 409。
 
-**验证锚点**：`internal/app/subscriptions/service_test.go:294::TestPatchSubscription_RevisionMismatch`、`internal/app/coupons/service_test.go:328::TestService_PatchCoupon_RevisionMismatch`（revision 冲突→409）；错误码契约 `internal/platform/errors/errors.go`。
+**验证锚点**：`internal/app/subscriptions/service_test.go::TestPatchSubscription_RevisionMismatch`、`internal/app/coupons/service_test.go::TestService_PatchCoupon_RevisionMismatch`（revision 冲突→412 且 Details.revision 为当前版本）；错误码契约 `contracts/registries/errors.yaml` 与 `internal/platform/errors/errors.go`。
 
 ### AC-DATA-002 迁移
 
@@ -1405,7 +1405,7 @@ AC↔需求的双向全量索引在 `traceability-matrix.md`（以 SRS 原编号
 
 **Given** 写接口声明需要幂等，且可编辑资源返回 `ETag`
 **When** (a) 以相同 `Idempotency-Key` 与相同请求体重放；(b) 以相同 key 但不同请求体重放；(c) 使用过期 `If-Match` 提交更新
-**Then** (a) 返回首次响应并附 `Idempotency-Replayed: true`，且**不**重复写入 `records`；(b) 返回 `409 conflict`；(c) 返回 `409` 且错误码属于冲突语义并附当前 `revision`。三种情况下 `idempotency_keys` 与 `revision` 的状态均可核验。
+**Then** (a) 返回首次响应并附 `Idempotency-Replayed: true`，且**不**重复写入 `records`；(b) 返回 `409 conflict`；(c) 返回 `412 precondition_failed` 并附当前 `revision`。三种情况下 `idempotency_keys` 与 `revision` 的状态均可核验。
 
 **(d) 幂等键与 `If-Match` 同时出现（组合场景，必须明确定义）**
 
@@ -1416,11 +1416,11 @@ AC↔需求的双向全量索引在 `traceability-matrix.md`（以 SRS 原编号
 |---|---|---|
 | 键已存在且 `request_hash` 一致 | 直接重放缓存响应，**不**校验 `If-Match` | 重放不得因当前 `revision` 已变化而失败；否则客户端永远无法安全重试 |
 | 键已存在、`request_hash` 不一致 | `409`（同键异体） | 不进入乐观锁判定 |
-| 键不存在（首次请求）、`If-Match` 不匹配 | `409` 乐观锁冲突 | 键记录以 `failed` 写入，**不**缓存响应体，允许客户端以新 `If-Match` 重试同一键 |
+| 键不存在（首次请求）、`If-Match` 不匹配 | `412 precondition_failed` 乐观锁冲突 | 键记录以 `failed` 写入，**不**缓存响应体，允许客户端以新 `If-Match` 重试同一键 |
 | 键不存在、`If-Match` 匹配 | 成功；写业务事实 + 递增 `revision` + 回填 `idempotency_keys.response_*` | 幂等重放本身**不**递增 `revision`，也**不**新增 `records` 行 |
 | `If-Match: *` | 视为无条件更新 | 仅用于明确声明“不在乎并发”的接口，默认禁止 |
 
-**验证锚点**：`internal/platform/middleware/idempotency_test.go`（幂等先于乐观锁）；乐观锁冲突用例 `internal/app/subscriptions/service_test.go:294::TestPatchSubscription_RevisionMismatch`（`409 conflict`）。
+**验证锚点**：`internal/platform/middleware/idempotency_test.go`（幂等先于乐观锁）；乐观锁冲突用例 `internal/app/subscriptions/service_test.go::TestPatchSubscription_RevisionMismatch`（`412 precondition_failed` + 当前 `revision`）。
 
 ### AC-API-004 契约与路由同源
 

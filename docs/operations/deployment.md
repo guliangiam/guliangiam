@@ -8,12 +8,19 @@
 
 ### 1.1 Quick Start
 
+Compose 的 `app` 服务同时读取 `.env.production` 与可选 `.env`，变量插值还要求 `POSTGRES_PASSWORD`；因此仅复制为 `.env.local` 后直接 `up` 不满足当前配置前提。
+
 ```bash
 git clone https://github.com/guliangiam/guliangiam.git
 cd guliangiam
-cp .env.example .env.local
-docker compose up -d
+cp .env.example .env
+# 在 .env 中设置 POSTGRES_PASSWORD，并按环境变量注册表填齐全部必填项；
+# ENCRYPTION_KEY_CURRENT 在所有环境必填。
+# 本地开发还需确保 .env.production 存在（不要提交真实密钥）。
+docker compose --profile dev up -d
 ```
+
+未显式设置 `APP_ENV` 时 Compose 默认使用 `production`，且 `AUTO_MIGRATE`/`AUTO_SEED` 默认关闭；`dev` profile 将应用设为 `development`，并默认开启结构迁移与种子导入，但不会移除 `.env.production` 或绕过必填变量。生产以及未开启自动迁移的环境，空库初始化与升级须显式执行 `cmd/migrate up`（需要种子时加 `--seed`）或独立迁移 Job；生产不得使用 `AUTO_SEED`。生产必填项、敏感标记与默认值以 [../generated/env-registry.md](../generated/env-registry.md) 为准。
 
 ### 1.2 生产环境变量注入基线
 
@@ -26,7 +33,7 @@ docker compose up -d
 - 应用启动路径不执行迁移/播种（启动开关显式关闭）：结构变更一律走受控迁移流水线
 - 缺失任一生产必填项时进程 fail-close（启动校验见 `internal/platform/config/validate.go`）
 
-> 生产进程不加载 `.env`/`.env.local`（见 [开发规范附录 D](../GuliangIAM-开发规范.md#附录-d-环境变量完整清单引用)），必填项由编排层注入；本地复制 `.env.example` 后可用开发哨兵启动，但生产缺少任一必填项都会 fail-close。
+> 应用进程不自行读取 `.env`/`.env.local`；Compose 通过 `env_file` 与变量插值注入配置，其他编排环境由 Secret/ConfigMap 注入（见 [开发规范附录 D](../GuliangIAM-开发规范.md#附录-d-环境变量完整清单引用)）。生产缺少任一必填项都会 fail-close；本地开发也须先满足上述 Compose 文件、`POSTGRES_PASSWORD` 与 `ENCRYPTION_KEY_CURRENT` 前提。
 
 **验收红线**：compose 生产服务的 `environment` 不出现 Beego 遗留变量；全仓不得存在 `:-password` 形态的默认口令注入与生产路径的 `sslmode=disable`；`docker compose config` 输出包含上述全部目标变量且值来自 secret/env 文件。
 
@@ -146,7 +153,19 @@ go run . -migrate -seed  # 启动前应用结构迁移并导入种子（-seed �
 
 **发布顺序**：变更评审（CI 结构门禁，ADR-022 决策 4）→ 回滚演练（存在 V{N}+ 增量时执行升级 → 回滚 → 再升级；V1 全量基线以备份恢复验证替代）→ 发布前逻辑备份（`pg_dump -Fc`）→ 执行迁移 Job → **已有库升级前置：平台管理员 scope 回填（见下）** → 迁移成功后再发布应用。
 
-**MySQL 镜像验证与运行期边界（ADR-023）**：先在隔离 MySQL 8.4+ 上用 `ALLOW_MYSQL_SCHEMA_RESET=1 MYSQL_SOCKET/... bash scripts/dev/replay_mysql_schema.sh` 重放生成 DDL（脚本会校验表数与 `db/mysql/V1` 声明一致），再设置 MYSQL_DSN 执行 `scripts/dev/verify_mysql_runtime.sh`，复核身份/组织/Casbin 策略存储仓储与 DDL 同构。`DB_DRIVER=mysql` 可从组合根启动并处理请求，但不构成 PostgreSQL 能力等价承诺；运行期证据与能力差异以 ADR-023、ADR-031 和 `contracts/registries/open-items.yaml` 为准。MySQL 的 `authorization_audit` 链不属于 `records` 合规审计哈希链；分区探测仅在 PostgreSQL 池存在时启用。
+**MySQL 镜像验证与运行期边界（ADR-023）**：先在隔离 MySQL 8.4+ 上重放生成 DDL。`scripts/dev/replay_mysql_schema.sh` 要求 `MYSQL_DATABASE`（名称须含 `_test`）、`MYSQL_USER` 与 `ALLOW_MYSQL_SCHEMA_RESET=1`，可用 `MYSQL_SOCKET` 或 `MYSQL_HOST`/`MYSQL_PORT` 连接；脚本会删除并重建目标测试库。
+
+```bash
+ALLOW_MYSQL_SCHEMA_RESET=1 \
+MYSQL_DATABASE='guliangiam_mysql_test' \
+MYSQL_USER='<test-user>' \
+MYSQL_SOCKET='/path/to/mysql.sock' \
+bash scripts/dev/replay_mysql_schema.sh
+
+MYSQL_DSN='<go-sql-driver DSN>' bash scripts/dev/verify_mysql_runtime.sh
+```
+
+重放文件为 `db/mysql/V1__guliangiam_schema_init.sql`，脚本校验实际表数与该 DDL 一致；`verify_mysql_runtime.sh` 要求 `MYSQL_DSN`，用于复核身份/组织/Casbin 策略存储等仓储与 DDL 同构。上述仅为命令约定，实际重放与运行时结论以隔离库执行证据为准。`DB_DRIVER=mysql` 可从组合根启动并处理请求，但不构成 PostgreSQL 能力等价承诺；运行期证据与能力差异以 ADR-023、ADR-031 和 `contracts/registries/open-items.yaml` 为准。MySQL 的 `authorization_audit` 链不属于 `records` 合规审计哈希链；分区探测仅在 PostgreSQL 池存在时启用。
 
 **已有库升级前置（平台管理员 scope bootstrap）**：已有库的数据链 V1 已记入迁移账本，`migrate -seed` 不会重放种子，`platform_admin_scopes` 的种子行可能仍是 `is_bootstrap=false`。发布应用前执行一次性幂等回填（仅命中 built-in 组织 `admin` 的 all-scope 一行）：
 

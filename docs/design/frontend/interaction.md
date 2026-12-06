@@ -109,10 +109,11 @@ function UsersListPage() {
 - 页级 `Tabs` 标签包一层 `HelpLabel`，键为 `tabs.<页面>.<标签>`（如 `tabs.iga.campaigns`）；标签帮助文案不得与标签文字相同，需说明该视图承载的功能范围。
 - 全局兜底：`FieldHelpInjector` 在 AppShell 挂载一次，为全部表单 label 与带 `data-gl-help-key` 的元素注入图标，动态挂载（Tabs / Drawer）同样覆盖。
 - 文案：`help` 命名空间，键为 `<路由首段 camelCase>.<字段名>`；与业务命名空间同名冲突时追加 `Help` 后缀（如 `account.emailHelp`）。
-- 概念层：同名语义字段（`name`、`status`、`description`、`endpoint` 等）统一落到 `concept.<字段名>`，一条真实说明在全系统复用；解析顺序为 `<scope>.<field>` → `<scope>.<field>Help` → 概念层 → 按标签文本推导的概念键。
-- 说明源文件：`web/src/shared/i18n/help/descriptions.json`（唯一人工维护源，含 `en` / `zh-CN` / `zh-TW`），运行 `python3 scripts/gen-help-locales.py` 合并到 `web/src/shared/i18n/locales/<lang>/help.json`；语言集合以 `web/src/shared/i18n/locales/` 目录枚举为准，未翻译语言暂用英文并在审计中计为未覆盖。
-- 兜底：未登记字段使用 `help:fallback.field`，不允许出现无说明的裸图标；注入器会在 `span.gl-help-slot` 上写入 `data-gl-help-resolved-key` 与 `data-gl-help-fallback="1"`，供巡检脚本统计真实覆盖。
-- 交互与可访问性：悬停与键盘 focus 均可触发，`button` + `aria-label`，`placement="topLeft"`，`mouseEnterDelay={0.15}`，提示框最大宽 320。
+- 概念层：同名语义字段（`name`、`status`、`description`、`endpoint` 等）可落到 `concept.<字段名>`，一条真实说明在全系统复用；解析顺序为 `<scope>.<field>` → `<scope>.<field>Help` → 概念层 → 按标签文本推导的概念键。概念说明必须保留跨页面语义边界，不得把某一实体的唯一性、可改性、默认值或内部存储结构泛化为所有同名属性的共同规则；高风险或歧义字段使用 `<scope>.<field>` 专项说明。
+- 内容边界：帮助正文优先说明真实用途、格式、单位、唯一性、是否可改以及运行期后果，不写 `TEXT` / `VARCHAR` / `UUID` 列类型、索引与约束名、`uq_*`、`RLS` 谓词、外键级联等易随实现漂移的细节。`tabs.*` 可解释架构概念和视图职责，但不得把未经代码、测试或正式决策证实的自动审批、SLA、保留周期或级联处置写成确定行为。
+- 说明源文件：`web/src/shared/i18n/help/descriptions.json`（唯一人工维护源，含 `en` / `zh-CN` / `zh-TW`），运行 `python3 scripts/gen-help-locales.py` 合并到 `web/src/shared/i18n/locales/<lang>/help.json`；语言集合以 `web/src/shared/i18n/locales/` 目录枚举为准，未翻译语言暂用英文并在审计中计为未覆盖。修改源文件后须重新生成，并运行 `python3 scripts/test_help_content.py` 校验三语完整性、禁用占位文本和生成包同步。
+- 兜底：未登记字段使用 `help:fallback.field`，不允许出现无说明的裸图标；注入器会在 `span.gl-help-slot` 上写入 `data-gl-help-resolved-key` 与 `data-gl-help-fallback="1"`，供巡检脚本统计真实覆盖。`GlFormRow` 在 `help` 或已解析的 `helpKey` 存在时自行渲染图标，并在 label 上设置 `data-gl-help-done="1"`；注入器跳过已处理 label，避免重复图标。
+- 交互与可访问性：悬停与键盘 focus 均可触发；实际 `HelpTip` 为 `span[role="img"]` + `tabIndex={0}` + `aria-label`，不是 `button`，以避免嵌入 Tabs 标签等交互容器时产生 `nested-interactive`。点击仅阻止冒泡，`placement="topLeft"`，`mouseEnterDelay={0.15}`，提示框最大宽 320。
 - 安全：提示文本只来自 i18n 资源，禁止 `dangerouslySetInnerHTML`；后端错误文案不得直接回显，统一经 `localizedError`。
 
 ## 多语言覆盖与审计规范

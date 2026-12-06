@@ -51,7 +51,9 @@
 
 **已取证（面边界与前端适配）**：`go test ./internal/bootstrap -count=1` 通过，`internal/bootstrap/idempotency_face_scope_test.go` 以真实 chi 路由 + 真实中间件证明三条边界——管理面 POST 缺键 428 且在落库前返回、认证面 `POST /api/v1/auth/login` 与协议面 `POST /oauth2/token` 不由该门应答；把挂载点改回 `protected` 会使两条豁免用例失败（`precondition_required`），证明断言非空洞。前端 `pnpm --dir web test --run src/shared/api/http.test.ts src/shared/lib/uuidv7.test.ts` 26+4 通过，覆盖管理面 POST/PATCH 注入规范 UUIDv7、认证/协议前缀与 GET 不注入、调用方显式键优先。生成键已用服务端同一判定链复核：`github.com/google/uuid` 解析后 `Version()==7 && Variant()==RFC4122 && String()==原串` 为真，而 `crypto.randomUUID()` 的 v4 为假（会被 422 拒绝）。运行期取证：隔离库 `guliangiam_console_verify` 上 `POST /api/v1/auth/login`（携带 CSRF 双提交、不携带 `Idempotency-Key`）返回 **200 `status: mfa_required`**，不再出现 428。
 
-**遗留项（`[Target]`）**：OpenAPI 无 `Idempotency-Key` 声明；认证面与协议面的可选键记录未实现；外部客户端仍需适配。已登录态下的管理面 428 实时链路与控制台浏览器 E2E 未取证：隔离库中管理员登录停在 `mfa_required`（TOTP 挑战无法在无真实验证器下完成），未为此放宽认证或改写测试夹具；该边界由上述真实路由单元用例与前端单元用例覆盖。端点级 PUT/DELETE 天然幂等白名单、容量监控/告警、ADR-008/ADR-017 消费者幂等联动验证，以及真实 PostgreSQL/MySQL 集成重放仍待取证。
+**已取证（2026-12-06 已登录实时链路与控制台 E2E）**：在本地 PostgreSQL 18.7 隔离库 `guliangiam_e2e_fullaudit_20261206` 完成 V1–V28 重放与 V1/V2 种子导入，仅在该库关闭测试管理员的强制改密标记，使用无 SUPERUSER/BYPASSRLS 的应用角色启动真实服务；未放宽 MFA、CSRF 或租户校验。`POST /api/v1/groups` 缺 `Idempotency-Key` 返回 **428**；固定键首次 **201**，同键同体再次 **201**，两份原始响应体 `cmp` 逐字节一致且第二次 `Idempotency-Replayed: true`；同键异体 **409**。同一隔离环境执行 `ENABLE_E2E=true PLAYWRIGHT_CHANNEL=chrome pnpm --dir web e2e:pw --project=viewport-1440 --workers=2`，结果 **407 passed / 3 skipped / 0 failed**，FE-B-18 五项桌面数据断言均执行通过。OPEN-API-100 的关闭条件由此满足。
+
+**遗留项（`[Target]`）**：OpenAPI 无 `Idempotency-Key` 声明；认证面与协议面的可选键记录未实现；外部客户端仍需适配。端点级 PUT/DELETE 天然幂等白名单、容量监控/告警、ADR-008/ADR-017 消费者幂等联动验证，以及真实 MySQL 集成重放仍待取证；上述浏览器结果也不代表全部外部协议或厂商 E2E。
 
 ## 复审条件
 

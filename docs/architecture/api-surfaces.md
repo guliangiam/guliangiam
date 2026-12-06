@@ -109,7 +109,7 @@
 | 参数 | 类型 | 默认 | 约束 |
 |------|------|------|------|
 | `cursor` | string | 空（首页） | opaque，仅由服务器签发 |
-| `limit` | int | 50 | 1-200；当前 entries transcript 超限返回 422 |
+| `limit` | int | 50（entries transcript） | 通用 cursor 端点上限 100；entries transcript 为专用例外，范围 1-200，超限返回 422 |
 
 响应体：`{ items: [...], nextCursor: string | null }`；`nextCursor` 为空表示无下一页；游标基于 `(sortField, id)` 稳定排序，**禁止 offset + cursor 混用**。
 
@@ -344,6 +344,6 @@ grep -rnE '"/api/v1/|`/api/v1/' web/src --include='*.ts' --include='*.tsx' \
 | `GET /api/v1/system/health` | `TestSystemHealth_ResponseContract` |
 | `GET /api/v1/system/ready` | 同上；nil 池退化为 liveness（`TestSystemReady_NilPoolDegradesToLiveness`） |
 
-`/api/v1/system/*` 与 `/healthz` / `/livez` / `/readyz` 的分层：`/api/v1/system/*` 挂在 ops 组（`MetricsTokenMiddleware`，与 `/metrics` 同一 `METRICS_SCRAPE_TOKEN`）；`/healthz`（liveness）额外暴露加密能力状态（结构见 `internal/platform/crypto/suite.go` 的 `HealthStatus`）：`CRYPTO_PROFILE=gm` 且必需能力缺失时进程在监听前 fail-fast（端点不可达，不产生运行期 503），仅 `gm_tls` 缺失时返回 200 `status=degraded` 并披露 `degraded_reasons`；`status=unavailable`→503 仅覆盖已发布报告的防御/注入用例。`/livez`（liveness）与 `/readyz`（readiness，当前驱动 DB Ping）由 `internal/bootstrap/chi.go` 直接挂载。
+`/api/v1/system/{ready,info,version,metrics,prometheus-info}` 挂在受保护管理面，需要有效会话与精确 `system:read`，不接受 Metrics Token；`/api/v1/system/health` 与 `/api/v1/system/live` 是公开 liveness，CLI 下载仍留在 ops 组。`/metrics` 与 `/readyz` 由 `MetricsTokenMiddleware` 保护；`/readyz` 对当前驱动执行 pgx `Ping` 或 MySQL `PingContext`，失败返回 503。`/api/v1/system/ready` 只使用注册时注入的 pgx 池：nil 池时退化为 liveness，不执行 MySQL Ping；Ping 失败时返回 503，并在 `status` 中给出 degraded 信息。`/healthz`（liveness）额外暴露加密能力状态（结构见 `internal/platform/crypto/suite.go` 的 `HealthStatus`）：`CRYPTO_PROFILE=gm` 且必需能力缺失时进程在监听前 fail-fast（端点不可达，不产生运行期 503），仅 `gm_tls` 缺失时返回 200 `status=degraded` 并披露 `degraded_reasons`；`status=unavailable`→503 仅覆盖已发布报告的防御/注入用例。`/livez` 与 `/readyz` 由 `internal/bootstrap/chi.go` 直接挂载。
 
 约束：前端 Zod schema（`web/src/shared/api/iam/system.ts`）与 handler 响应结构必须同时修改；任何字段重命名都会在两侧测试之一失败。

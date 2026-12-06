@@ -16,7 +16,7 @@
 | livenessProbe | `/healthz` | 重启容器 | 仅判进程存活（死锁/卡死）；响应体含加密能力位 `status`/`profile`/`missing`/`degraded`；`CRYPTO_PROFILE=gm` 且必需能力缺失时进程在监听前 fail-fast（`/healthz` 不可达，不产生运行期 503），仅 `gm_tls` 缺失时返回 200 `status=degraded`；`unavailable`→503 仅覆盖已发布报告的防御/注入用例（`internal/platform/crypto/suite.go`） |
 | readinessProbe | `/readyz` | 摘流（不重启） | 需 `X-Metrics-Token` 或 `Authorization: Bearer <METRICS_SCRAPE_TOKEN>`；实际执行当前驱动 DB Ping（pgx `Ping` / MySQL `PingContext`），失败返回 503 |
 
-**readiness 语义**：`/readyz` 必须先完成真实依赖探测再返回 `{"status":"ok"}`，不得以固定响应充当 readiness；`/api/v1/system/ready` 是同一 DB Ping 的管理面等价端点，需有效会话与显式 `system:read`（不接受租户级 `*`/`read`、`*`/`write` 或 `system`/`*` 通配，超级管理员 `*`/`*` 除外），不接受 Metrics Token。`/api/v1/system/{info,version,metrics,prometheus-info}` 同属该精确授权模型；升级后内置 `admin` 用户的 `*`/`*` 策略可直接访问，其他 `built-in-admin` 成员需由管理员显式授予 `system`/`read`（不要用租户级 `*`/`read` 代替）。`/metrics` 与 `/readyz` 继续由 `MetricsTokenMiddleware` 保护，CLI 下载仍留在 ops 组。`/livez`、`/api/v1/system/health`（legacy 别名）、`/api/v1/system/live` 均为公开 liveness（`{"status":"ok"}`），不得用作 readiness。应用必须注册 SIGTERM 优雅停机（`signal.Notify` → `http.Server.Shutdown`）。
+**readiness 语义**：`/readyz` 必须先完成当前驱动的真实 DB Ping（pgx `Ping` / MySQL `PingContext`），失败返回 503，不得以固定响应充当 readiness。`/api/v1/system/ready` 是受保护管理面的 pgx 池检查，不等同于 `/readyz`：nil 池时退化为 liveness，且不执行 MySQL Ping。它需要有效会话与显式 `system:read`（不接受租户级 `*`/`read`、`*`/`write` 或 `system`/`*` 通配，超级管理员 `*`/`*` 除外），不接受 Metrics Token。`/api/v1/system/{info,version,metrics,prometheus-info}` 同属该精确授权模型；升级后内置 `admin` 用户的 `*`/`*` 策略可直接访问，其他 `built-in-admin` 成员需由管理员显式授予 `system`/`read`（不要用租户级 `*`/`read` 代替）。`/metrics` 与 `/readyz` 继续由 `MetricsTokenMiddleware` 保护，CLI 下载仍留在 ops 组。`/livez`、`/api/v1/system/health`（legacy 别名）、`/api/v1/system/live` 均为公开 liveness（`{"status":"ok"}`），不得用作 readiness。应用必须注册 SIGTERM 优雅停机（`signal.Notify` → `http.Server.Shutdown`）。
 
 **优雅停机时序**：
 
@@ -56,8 +56,9 @@ kubectl -n guliangiam rollout undo deployment/guliangiam
 手动金丝雀：
 
 ```bash
-# 部署 canary Deployment（replicas=1, track=canary）
-kubectl -n guliangiam apply -f k8s/canary-deployment.yaml
+# 先在部署仓库准备 canary Deployment（replicas=1, track=canary）。
+# 本仓库不提供 k8s/canary-deployment.yaml；使用部署仓库中的实际清单路径。
+kubectl -n guliangiam apply -f /path/to/deploy-repo/canary-deployment.yaml
 
 # Ingress 注解分流 5%
 kubectl -n guliangiam annotate ingress guliangiam \
@@ -88,7 +89,7 @@ kubectl -n guliangiam scale deployment/guliangiam-canary --replicas=0
 
 ### 3.2 SLO 看板
 
-按管理面（99.5%）/认证面（99.9%）/协议面（99.9%）三面 SLO 组织。指标定义、看板与阈值唯一口径见 [../generated/slo-registry.md](../generated/slo-registry.md)。
+按管理面、认证面、协议面三面 SLO 组织。目标值、统计窗口、指标定义、看板与阈值唯一口径以 [`contracts/registries/slo.yaml`](../../contracts/registries/slo.yaml) 及其渲染层 [slo-registry.md](../generated/slo-registry.md) 为准。
 
 ### 3.3 日志
 
@@ -105,11 +106,11 @@ curl http://localhost:8000/healthz
 # 就绪（readiness：当前驱动 DB Ping）
 curl -H "X-Metrics-Token: $METRICS_SCRAPE_TOKEN" http://localhost:8000/readyz
 
-# 管理面等价端点（与 /metrics 同组，需同一 token）
-curl -H "X-Metrics-Token: $METRICS_SCRAPE_TOKEN" http://localhost:8000/api/v1/system/ready
+# 管理面 pgx 池检查（需已登录会话与显式 system:read，不接受 Metrics Token）
+curl --cookie "$SESSION_COOKIE" http://localhost:8000/api/v1/system/ready
 ```
 
-readiness 的唯一运行期判据是当前驱动的 DB Ping；迁移内容哈希与 schema 存在性由启动校验与部署门禁承担。
+其中 `SESSION_COOKIE` 代表运维从安全登录流程取得的会话 Cookie，不是 `METRICS_SCRAPE_TOKEN`。`/readyz` 的运行期判据是当前驱动的 DB Ping；`/api/v1/system/ready` 的 nil 池退化与 MySQL 边界见 §1。迁移内容哈希与 schema 存在性由启动校验与部署门禁承担。
 
 ### 3.5 每方言监控指标
 
@@ -442,7 +443,7 @@ go run ./cmd/migrate up --seed -dsn "$DSN"
 1. 停止或隔离旧版本流量（避免回滚期间新登录写入无凭据行的会话）；
 2. 经高权数据库通道撤销全部会话：`UPDATE guliangiam.sessions SET session_state='revoked', revoked_at=now(), updated_at=now() WHERE revoked_at IS NULL;`（FORCE RLS 下不得使用应用账号执行全量操作）；
 3. 清空所有实例的 `session:` 缓存（Redis 使用 `SCAN session:*` + `DEL`，禁止在生产执行 `KEYS`；内存缓存随进程重启清空）；
-4. 执行受控回滚（会在同一事务执行 down SQL 并删除 V27 账本行；仅允许当前最新结构版本，V1 不可回滚）：
+4. 先执行 `go run ./cmd/migrate status -dsn "$DATABASE_URL"` 确认版本。仅当 **V27 是最新已应用结构版本** 时，才在该历史发布场景使用下列 V27 受控回滚（同一事务执行 down SQL 并删除 V27 账本行；V1 不可回滚）。若存在更高已应用版本，该命令会被“仅允许最新版本”检查拒绝，须先按更高版本的发布与回滚预案处理，不得直接回滚 V27：
    ```bash
    go run ./cmd/migrate rollback -dsn "$DATABASE_URL" -version 27 -yes
    # production 还必须显式设置 ALLOW_PRODUCTION_ROLLBACK=1

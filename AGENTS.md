@@ -3,7 +3,7 @@
 > 适用对象：在本仓库内执行编码、审查、迁移、文档或发布任务的 AI Agent 与人类协作者。
 > 权威源按事实类型分立：设计规范以 `docs/GuliangIAM-开发规范.md` 与 `docs/adr/` 为准；结构与接口事实以 `contracts/schema/*.yaml`、`contracts/registries/*.yaml` 及路由声明为准；运行期行为以代码和真实测试证据为准。生成物不得手改，也不得用文档替代事实源。
 > 本文件是操作契约，不复制规范正文；冲突时先判定事实类型，再以对应权威源为准，并在同一变更中修正本文件。
-> 全仓审查的证据分级、前端 D1-D6 与报告格式可参考本地过程手册 `AGENT_REVIEW_PROMPT.md`（按 `.gitignore` 约定不入库，仅在当前工作区存在时适用）；该文件不另设一套与本文件冲突的授权规则。
+> 全仓审查的证据分级、前端 D1-D7、全量交互盘点与报告格式可参考本地过程手册 `AGENT_REVIEW_PROMPT.md`（按 `.gitignore` 约定不入库，仅在当前工作区存在时适用）；该文件不另设一套与本文件冲突的授权规则。
 
 ## 1. 项目速览
 
@@ -72,7 +72,8 @@ scripts/                     门禁、生成器、重放验证
 | Schema/迁移变更 | 新增表/列/索引/约束      | `contracts/schema/*.yaml`、ADR-022、`scripts/gen_schema.py`  | 改声明 → 生成 V{N} 与回滚 → 更新快照 → 重生成四方言                                         | `check-migrations.sh`、`check-schema-parity.py`、`check-generated-zero-diff.sh`   |
 | 种子变更        | 内置组织/管理员/目录/测试数据 | `db/seeds/V1…sql`、本文件 §2.6                                 | 改 V1 → `sync-seed-mirror.sh` → 隔离库重放两次 → 启动组合回归                           | `check-migrations.sh`、`validate_schema_replay.sh`、`verify_startup_scenarios.sh` |
 | 后端领域/接口     | 新端点、新用例、新仓储      | 目标域 `domain/app/infra/transport` 现有实现                      | Domain 端口 → App 用例（事务/审计/Outbox） → Infra SQL → Transport + routes/OpenAPI | `go build/vet/test`、`check-layers.sh`、`check-module-boundaries.sh`、`check-openapi-contract.sh`               |
-| 前端页面/表单     | 新页面、表单/选择器/宽度    | `web/src/pages` 同族页面、`shared/ui/ResourceFormPage.tsx`      | Controller/View 分离 → 语义宽度类 → 复用选择器 → i18n → registry                      | `pnpm typecheck/lint/format:check/test/build`、路由/页面审计                           |
+| 前端页面/表单     | 新页面、表单/选择器/宽度/帮助提示 | `web/src/pages` 同族页面、`shared/ui/ResourceFormPage.tsx`、`docs/design/frontend/interaction.md` | Controller/View 分离 → 语义宽度类 → 复用选择器 → i18n/help → registry；写操作必须可提交、可反馈、可刷新 | `pnpm --dir web typecheck/lint/format:check/test/build`、`check-frontend-coverage.py`、`check-ui-wiring.py`、`check-form-detail-patterns.py --strict` |
+| 全量交互/帮助审查 | 全页面遍历、按钮/提示/placeholder 审计 | `.trae/documents/` 最新交互清单、`web/src/shared/i18n/help/descriptions.json` | 运行 `audit_frontend_interactions.py` → 按路由/模块逐项判定 → 修复真实断点 → 更新清单状态；帮助源经 `gen-help-locales.py` 生成 | 清单覆盖全部页面模块、`check-i18n-keys.py`、help 生成零差异、目标组件/E2E 回归 |
 | 安全/租户       | 认证、授权、跨租户、凭据     | `security-model.md`、`tenant_resolution.go`、scopeauthorizer | 可信租户裁决 → 授权前置 → 审计嵌入 → 回归拒绝路径                                             | `check-rls.sh`、`check-credential-masking.py`、安全用例                               |
 | 缺陷修复        | 复现失败、运行期 5xx、回归  | 相关模块 + 最近报告                                                | 复现 → 最小修复 → 回归用例 → 记录未验证边界                                                | 对应门禁 + 目标用例                                                                     |
 | 文档/注册表治理    | 设计文档、注册表 YAML    | `docs/README.md`、`contracts/registries`                    | 改 YAML/正文 → 重新生成渲染层 → 链接/锚点门禁                                             | `gen_registry_md.py`、`gen_traceability.py`、`check-doc-*`                        |
@@ -88,8 +89,9 @@ scripts/                     门禁、生成器、重放验证
 5. 请求涉及认证/授权/租户/凭据/审计 → **安全流**；先确认可信租户与拒绝路径。
 6. 请求是"审阅/分析/报告" → **只读流**；不改代码，只产出证据与缺口。若同一请求明确要求“审查并修复/优化”，则按已批准 spec 和授权进入修复流，审查台账写入 `.trae/documents/`。
 7. 请求范围、凭据、目标环境、是否允许破坏性操作不明确 → **先提问**，不猜测执行。
-8. 全仓审查或开放项复核 → 先建立 ID 台账、证据分级和风险队列（本地有 `AGENT_REVIEW_PROMPT.md` 时按其执行）；优先 P0/P1 与同根因兼容修复，外部依赖/产品裁决/大型能力分别登记，不以“关闭全部 OPEN”作为唯一完成标准。
+8. 全仓审查或开放项复核 → 先建立 ID 台账、证据分级和风险队列（本地有 `AGENT_REVIEW_PROMPT.md` 时按其执行）；全页面任务还必须建立路由/模块级表单、按钮、帮助和 placeholder 清单。优先 P0/P1 与同根因兼容修复，外部依赖/产品裁决/大型能力分别登记，不以“关闭全部 OPEN”作为唯一完成标准。
 9. 每批结束核对：目标回归、Go/前端适用门禁、分层/模块边界、Schema/OpenAPI/注册表/文档生成物、`CHANGELOG.md` 与未验证边界；是否提交/commit 以用户当次指令为准。
+10. 帮助与 placeholder 先分类再修改：合法格式示例保留；TODO/TBD/“待补充”/无意义复述等未完成提示必须替换；业务上的“占位字段”设计器是真实功能，不得按占位文案删除。zh-CN/zh-TW/en 维护真实语义，其余语言由 help 生成器回退英语并记录未翻译覆盖。
 
 ### 4.3 启动参数（服务进程）
 
@@ -104,7 +106,7 @@ scripts/                     门禁、生成器、重放验证
 - 空库裸启动 fail-fast（`schema is empty and AUTO_MIGRATE is not enabled`）；已初始化库裸启动不重放、不导入，但仍校验结构/数据迁移账本连续、核心种子表非空与 `admin@built-in` 凭据非空，校验无法执行或任一项失败默认拒绝监听。
 - 完整性边界：`BOOTSTRAP_INTEGRITY_STRICT` 默认严格；仅非生产可显式 `false`/`0` 跳过校验并告警，生产禁止关闭，不可解析值 fail-fast。校验只报告、不修复或重建账本/种子/凭据；变量语义以 `contracts/registries/env.yaml` 为准。
 - 日志：`startup database switches resolved`（开关及来源 `flag`/`env`/`default`）、`database bootstrap skipped|start|finished`（finished 带 `applied_now`/`elapsed_ms`）。
-- 实现：`internal/bootstrap/startup_flags.go`（解析与裁决）、`internal/bootstrap/migrate.go:235-286`（执行、日志与完整性裁决）、`internal/bootstrap/integrity.go`（账本连续性、种子与管理员校验）；`cmd/migrate up [--seed]` 语义不变。
+- 实现：`internal/bootstrap/startup_flags.go`（解析与裁决）、`internal/bootstrap/migrate.go`（迁移执行、日志与完整性裁决）、`internal/bootstrap/integrity.go`（账本连续性、种子与管理员校验）；以函数和当前代码为准，不依赖易漂移的行号；`cmd/migrate up [--seed]` 语义不变。
 - 回归：`ALLOW_SCHEMA_RESET=1 DATABASE_URL=<隔离库维护 DSN> APP_DATABASE_URL=<同库非 superuser 服务 DSN> APP_DATABASE_ROLE=<服务角色> bash scripts/dev/verify_startup_scenarios.sh`。服务 DSN 省略时回退到 `DATABASE_URL`；服务角色省略时脚本不调整其授权。
 
 ## 5. 边界与禁行项

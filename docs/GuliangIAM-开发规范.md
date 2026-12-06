@@ -1117,7 +1117,7 @@ create unique index `uq_users_org_username_active`
 |------|------|
 | 列定义 | `revision BIGINT NOT NULL DEFAULT 1`（**禁止 `DEFAULT 0`**） |
 | 更新 | `UPDATE ... SET ..., revision = revision + 1, updated_at = now() WHERE id = $1 AND revision = $2` |
-| 冲突 | 影响行数为 0 → 返回 `409 Conflict`（错误码见附录 C） |
+| 冲突 | 已确认资源存在而版本不匹配（含写入前 revision 预检与 CAS 零行）→ 返回 `412 Precondition Failed` / `precondition_failed`；唯一约束等非版本冲突仍为 `409 Conflict`（错误码以 `contracts/registries/errors.yaml` 为准） |
 | 例外 | 纯追加表（如审计、事件）可不加 `revision`，但也**不应**定义 `updated_at` |
 | 密钥版本 | `provider_secrets.version` 表示密钥版本（轮换用），与 `revision` 语义不同，两者并存 |
 
@@ -1283,7 +1283,7 @@ CREATE POLICY tenant_isolation_<table> ON guliangiam.<table>
 
 ### 3.10 种子数据规范（数据链）
 
-> **范围**：本节约束 `db/seeds/V{N}__{主题}_{动作}.sql` 及其嵌入副本 `internal/bootstrap/seed_sql/`。数据链与结构链是两条独立版本链，账本主键 `(kind, version)`（ADR-022 决策 6 / 附录 A.2.2）。
+> **范围**：本节约束唯一可编辑种子源 `db/seeds/V1__guliangiam_seed_init.sql` 及其同名嵌入副本 `internal/bootstrap/seed_sql/V1__guliangiam_seed_init.sql`。禁止新增 V2+ 种子版本；`internal/bootstrap/seed_sql/V2__admin_profile_enrich.sql` 仅是下方所述不可变历史 data-enrich 例外。数据链与结构链是两条独立版本链，账本主键 `(kind, version)`（ADR-022 决策 6 / 附录 A.2.2）。
 
 **历史 data-enrich 例外（不可变）**：`internal/bootstrap/seed_sql/V2__admin_profile_enrich.sql` 是已登记的历史数据富化迁移，在 `internal/bootstrap/migrate.go` 中直接声明为 `kind=data, version=2`，**没有对应的 `db/seeds/` 源文件**，不属于可编辑、可同步的 V1 种子镜像链。它依赖 V1，已应用版本的校验和受 `guliangiam.schema_migrations` 保护；该文件（含注释）自此永久不可编辑、删除或重建，也不得新增 V3+ data-enrich 版本。`scripts/check-migrations.sh` 仅对这类「所有种子版本均低于该版本、且已嵌入并声明」的独立文件接受镜像例外；该门禁例外不构成新增版本的授权。
 
@@ -1291,7 +1291,7 @@ CREATE POLICY tenant_isolation_<table> ON guliangiam.<table>
 
 | 规则 | 说明 |
 |------|------|
-| 命名与版本 | `V{N}__{主题}_{动作}.sql`，`^V[0-9]+__[a-z0-9_]+\.sql$`；版本号在数据链内自 1 起连续，无空洞；与结构链版本号互不约束 |
+| 命名与版本 | 可编辑种子源只有 `V1__guliangiam_seed_init.sql`，禁止新增 V2+ 种子版本；文件须符合 `^V[0-9]+__[a-z0-9_]+\.sql$`。历史 data-enrich V2 按上方例外只读保留；数据链账本版本与结构链版本号互不约束 |
 | 头部契约行 | 脚本头部必须有且仅有一行 `-- @seed-chain: authored file={本文件名}`；`file=` 与实际文件名不一致即失败（防止改名后残留旧文件名） |
 | 幂等 | 每条 `INSERT` 必须带 `ON CONFLICT … DO NOTHING`，仲裁列必须与真实唯一约束/索引列集合一致（部分唯一索引必须原样重复谓词，见 3.4.2）；`UPDATE` 必须自带收敛性 `WHERE`，重放第二次不得再改任何行 |
 | 类别纯度 | 数据链只允许 DML（`INSERT`/`UPDATE`/`DELETE`），禁止任何 DDL；结构链反之（见 3.1） |
@@ -1301,7 +1301,7 @@ CREATE POLICY tenant_isolation_<table> ON guliangiam.<table>
 | 不复用结构树 | 种子脚本不得声明表、索引、约束或 RLS；需要新结构时必须新增结构迁移，再在种子中引用 |
 | 安全约束 | 种子不得包含生产密钥、真实凭据、有效证书、真实个人信息或任何**生产**引导口令；引导账号凭据由数据链 V1 写入开发哨兵 Argon2id 哈希，播种执行器在提供 `BOOTSTRAP_ADMIN_PASSWORD` 时以环境口令替换它；两种来源都必须携带强制首登改密标记（`user_credentials.need_update_password = true`），用户自定义的非空哈希不得被重放覆盖。允许在数据链 V1 内嵌「开发哨兵」Argon2id 哈希：仅用于本地/测试环境，必须同时满足（a）`need_update_password = true`；（b）`APP_ENV=production` 时执行器检测到哨兵即 fail-close，除非环境口令覆盖；（c）环境口令优先级高于哨兵；（d）哨兵明文只记录在 `AGENTS.md` 与部署/运维文档，不写入日志/响应。规则与实现见 `internal/bootstrap/migrate.go::SeedBootstrapAdminHash`，回归用例 `internal/bootstrap/seed_credential_test.go` |
 | 镜像同步 | 改动只允许改 `db/seeds/` 下的源文件，随后运行 `bash scripts/sync-seed-mirror.sh` 同步 `internal/bootstrap/seed_sql/`；逐字节一致性由该脚本 cmp 与 `scripts/check-migrations.sh` 第 5 项双重校验 |
-| 变更流程 | 内容变更直接改 `db/seeds/V{N}__*.sql`（禁止新增增量种子脚本改变历史语义），随后必须通过：`bash scripts/check-migrations.sh`，以及 `ALLOW_SCHEMA_RESET=1 DATABASE_URL=… BOOTSTRAP_ADMIN_PASSWORD=… bash scripts/dev/validate_schema_replay.sh`（真实 PostgreSQL 上连续重放两次证明幂等，并逐个解析全部 `ON CONFLICT` 仲裁目标） |
+| 变更流程 | 内容变更只改 `db/seeds/V1__guliangiam_seed_init.sql`，不得新增种子版本或改写已应用版本的账本校验和；随后必须通过：`bash scripts/check-migrations.sh`、`bash scripts/sync-seed-mirror.sh`，以及 `ALLOW_SCHEMA_RESET=1 DATABASE_URL=… BOOTSTRAP_ADMIN_PASSWORD=… bash scripts/dev/validate_schema_replay.sh`（隔离 PostgreSQL 上连续重放两次证明幂等，并逐个解析全部 `ON CONFLICT` 仲裁目标；未执行真实重放不得宣称通过） |
 
 ### 3.11 前瞻目标表规范：ReBAC / 计量 / 审批 / 风险 / 联邦
 
@@ -1711,7 +1711,7 @@ GET /api/v1/users?page_num=2&page_size=99999
 
 | 规则 | 约定 |
 |------|------|
-| 参数 | `cursor`（不透明字符串，首次请求不传）+ `limit`（上限同为 100） |
+| 参数 | `cursor`（不透明字符串，首次请求不传）+ `limit`（通用上限 100；`entries transcript` 为专用例外，默认 50、上限 200，超限返回 422） |
 | 响应 | `{"items":[...],"nextCursor":"...","hasMore":true}`；不承诺返回 `total` |
 | 不透明性 | 游标为服务端签发的 **HMAC-SHA256 签名 + Base64URL** 令牌，客户端**不得解析、构造或持久化跨会话复用** |
 | 签名密钥 | `CURSOR_HMAC_KEY`（环境变量注册表 D.1），生产**必填**，缺失即拒绝启动；禁止内置默认值回落；多实例共享同一密钥以支持跨实例重放游标 |
@@ -3304,7 +3304,7 @@ guliangiam-server
 1. **数据库迁移**（如需要）：通过 `go run ./cmd/migrate up -dsn "$POSTGRES_DSN"` 或受控的 `guliangiam-migrate` Job 执行（发布 Job 配置见 [deployment.md §3.4](operations/deployment.md#34-受控迁移流水线)）。迁移文件目录为 `db/postgresql/`，与第 19 章一致，不存在 `sql/` 目录。**禁止用 `psql -f` 直接执行版本迁移**，不得绕过 `guliangiam.schema_migrations` 的 `(kind, version)` 账本与已应用版本校验和检查；首次初始化如需种子，使用显式的 `cmd/migrate up --seed` 入口，不把播种混入普通应用启动。
 2. **配置注入**：更新 ConfigMap / Secret
 3. **镜像滚动更新**：`kubectl rollout` 或 HPA 自动
-4. **健康检查验证**：`curl /healthz`（存活探针，`bootstrap.RegisterPublicRoutes`）；就绪探针使用 `curl -H "X-Metrics-Token: $METRICS_SCRAPE_TOKEN" /readyz`；需要业务版本信息时使用 `curl /api/v1/system/version`（`system/chi.go` 实际注册；`/api/v1/system/*` 与 `/metrics` 同组，均需 metrics token；`/api/v1/system/health` 仅 legacy liveness）
+4. **健康检查验证**：`curl /healthz`（存活探针，`bootstrap.RegisterPublicRoutes`）；`/readyz` 使用 `curl -H "X-Metrics-Token: $METRICS_SCRAPE_TOKEN" /readyz` 验证当前驱动 DB Ping。需要业务版本信息时，使用带已登录管理会话的请求访问 `/api/v1/system/version`，该端点要求精确 `system:read`，不接受 Metrics Token；`/api/v1/system/ready` 同为管理面 pgx 池检查，nil 池退化为 liveness，不等同于 `/readyz` 的 MySQL 探针；`/api/v1/system/health` 与 `/api/v1/system/live` 仅作公开 liveness
 5. **烟雾测试**：核心端点可用
 
 ### 13.5 回滚规范
@@ -3963,7 +3963,7 @@ bash scripts/check-layers.sh
 | PostgreSQL-first | 本项目对多数据库策略的命名：**PostgreSQL 18+ 是唯一受支持的运行期数据库**，`first` 表示部署、安全能力与迁移版本链均以 PostgreSQL 为准；MySQL 仅为 infra 层镜像方言，运行期可用性受 `OPEN-API-37` 约束（ADR-023） |
 | 管理面 / 认证面 / 协议面 | 见 4.1.3。按**契约与消费者**划分的三类 HTTP 接口：管理面（`/api/v1/*`，控制台与管理员）、认证面（`/api/v1/auth/*` 页面与会话类、自带登录页）、协议面（RFC/OASIS 标准规定响应体的端点） |
 | `surface` | 三面标识，取值仅限 `management` / `authentication` / `protocol`；用于指标标签、审计列与 OpenAPI tag 前缀（见 4.1.3、12.2、12.5） |
-| PEP | Policy Enforcement Point，策略执行点。本项目中指 `internal/transport/http/middleware.APIPermissionMiddleware`（由 `auth.APIAuthorizationMiddleware` 装配进 `bootstrap/chi.go` 的 `protected` 链） |
+| PEP | Policy Enforcement Point，策略执行点。本项目中指 `internal/transport/http/api/v1/auth.APIAuthorizationMiddleware`，由 `bootstrap/chi.go` 装配进 `protected` 链 |
 | PDP | Policy Decision Point，策略决策点。本项目中指 `internal/infra/casbin.Manager`（`Enforce` / `GetOrCreateEnforcer`，模型来自 `models` 表、适配器来自 `adapters` 表） |
 | PIP | Policy Information Point，策略信息点。本项目中指策略与属性的来源集合：`internal/domain/permissions.CasbinPolicyManager`、`internal/app/permissions`、`casbin_rules` 表、`middleware.RBACAuthz` 的角色提取与 `TenantFilterMiddleware` 的租户属性 |
 | Identity Warehouse | 身份仓库，指系统内承载身份事实的存储层集合（用户与档案、凭据、组织与授权、会话与令牌、外部身份映射），见 [system-overview.md §2](architecture/system-overview.md) |

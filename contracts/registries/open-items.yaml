@@ -839,7 +839,7 @@ items:
     severity: low
     impact: "多副本部署且 Redis 不可用（未配置 REDIS_ADDR 或 Ping 失败）时，本地图形验证码（default / go_captcha）答案降级存于各实例进程内存，挑战与校验跨实例不共享：实例 A 生成的 captchaId 由实例 B 校验必然失败（用户表现为验证码重试一次即通过）。"
     gap: "Redis Store 的 fail-open 降级边界：CAPTCHA_STORE_DRIVER=redis 或配置 REDIS_ADDR 时启用共享 Redis Store（键前缀 captcha: / gc:，TTL 5min），Ping 失败仅告警并回落 MemoryStore，不阻断启动与登录。"
-    current_disposition: "正式接受该边界（2026-11-14）：与 SESSION_CACHE_DRIVER 的 fail-open 先例一致；单实例部署无影响；多实例生产部署应配置可达 Redis 或显式 CAPTCHA_STORE_DRIVER=memory 并接受会话粘性。2026-12-05 增加显式门控的真实 Redis 回归 `TestCaptchaRedisStore_SharedAcrossInstances`：`REDIS_TEST_ADDR=127.0.0.1:6379` 下确认 captchaLocalStore 选择 RedisStore、两个独立客户端 Set/Get 共享、TTL≤5m、删除后另一方不可读；测试使用唯一 key 且不 FLUSHDB。该证据只覆盖隔离实例，不证明任何生产部署已配置 Redis 或粘性会话，故不关闭。"
+    current_disposition: "正式接受该边界（2026-11-14）：与 SESSION_CACHE_DRIVER 的 fail-open 先例一致；单实例部署无影响；多实例生产部署应配置可达 Redis 或显式 CAPTCHA_STORE_DRIVER=memory 并接受会话粘性。2026-12-05 增加显式门控的真实 Redis 回归 `TestCaptchaRedisStore_SharedAcrossInstances`：`REDIS_TEST_ADDR=127.0.0.1:6379` 下确认 captchaLocalStore 选择 RedisStore、两个独立客户端 Set/Get 共享、TTL≤5m、删除后另一方不可读；测试使用唯一 key 且不 FLUSHDB。该证据只覆盖隔离实例，不证明任何生产部署已配置 Redis 或粘性会话，故不关闭。2026-12-06 在本机 Redis 再次执行 `REDIS_TEST_ADDR=127.0.0.1:6379 go test ./internal/bootstrap -run '^TestCaptchaRedisStore_SharedAcrossInstances$' -count=1`，PASS（0.01s）；仍只证明共享存储机制，不证明部署侧已启用可达 Redis 或配置粘性会话，状态保持 open。"
     close_condition: "部署侧提供可达 Redis（REDIS_ADDR + CAPTCHA_STORE_DRIVER=redis）后降级路径不再触发；或负载均衡保证验证码挑战/校验同实例粘性。"
     code_reference: internal/infra/captcha/local_store.go + internal/bootstrap/runtime_captcha.go
     closed: false
@@ -1123,14 +1123,15 @@ items:
     code_reference: internal/app/users/mfa_util.go + internal/app/auth/mfa_push.go + internal/transport/http/api/v1/auth/chi_mfa.go + web/src/pages/mfa/useMfaSetupPageController.ts + web/src/pages/users/tabs/user-mfa-methods.ts
 
   - id: OPEN-API-100
-    status: open
+    status: closed
     surface: API
     severity: low
-    impact: "ADR-018 面边界批（FE-B-19）的已登录态实时证据缺口：管理面缺键 428 在真实运行服务上、以及控制台浏览器 E2E（含 FE-B-18 五项修复）均未取证。单元级证据以真实 chi 路由 + 真实中间件覆盖挂载边界，但未跑通「已认证会话 → 管理面写 → 428/重放」的完整 HTTP 链。"
-    gap: "隔离库 guliangiam_console_verify 的管理员登录停在 mfa_required（TOTP 挑战，无真实验证器可用），未为此放宽认证、解密 totp_secret 或改写测试夹具。因此 curl 侧管理面请求在 APIAuthorization（chi.go:328）即返回 401，从不抵达其后挂载的幂等门。"
-    current_disposition: "2026-11-28 批次以三层证据替代实时链路：①internal/bootstrap/idempotency_face_scope_test.go 三例（含把挂载点改回 protected 会使豁免用例失败的变异校验）；②web 侧 http.test.ts/uuidv7.test.ts 30 例；③运行期确认 POST /api/v1/auth/login 不带 Idempotency-Key 由 428 变 200。未放宽任何门禁。"
-    close_condition: "①以可完成 MFA 的测试夹具（或专用非 MFA 测试主体）跑通已认证管理面写：缺键 428、带键成功、同键同体重放字节一致且 Idempotency-Replayed: true、同键异体 409；②按 AGENTS.md §6 执行 CI= VITE_API_TARGET=... pnpm --dir web e2e:pw --project=viewport-1440 覆盖 FE-B-18 五项页面；③把命令与结果登记到本条并同批更新 ADR-018 验证证据段。"
-    code_reference: internal/bootstrap/idempotency_face_scope_test.go + internal/bootstrap/chi.go + web/src/shared/api/http.ts
+    impact: "原 ADR-018 已登录态实时证据缺口已闭合；本项只保留历史范围，不再表示管理面 428/重放或 FE-B-18 浏览器旅程未验证。"
+    gap: "本项无剩余缺口。MySQL 真实集成重放、容量监控/告警及外部协议 E2E 不属本项关闭条件，仍由相应验证矩阵与开放项跟踪。"
+    current_disposition: "2026-12-06 已补齐实时证据：在本地 PostgreSQL 18.7 隔离库 guliangiam_e2e_fullaudit_20261206 从 V1 重放至 V28 并导入 V1/V2 种子，仅在该隔离库将测试管理员 need_update_password 置 false；使用无 SUPERUSER/BYPASSRLS 的应用角色启动真实后端，未放宽 MFA、CSRF 或租户校验。POST /api/v1/groups 实测缺 Idempotency-Key 返回 428；带固定键首次 201，同键同体再次 201，响应体经 cmp 逐字节一致且第二次 Idempotency-Replayed: true；同键异体返回 409。随后以 ENABLE_E2E=true、PLAYWRIGHT_CHANNEL=chrome、独立 DSN 与显式限流覆盖运行 pnpm --dir web e2e:pw --project=viewport-1440 --workers=2：407 passed / 3 skipped / 0 failed，FE-B-18 五项桌面数据断言均执行通过（无 skip），另含路由、控制台错误、5xx、响应式及关键写路径。证据见 ADR-018 与 .trae/documents/2026-12-06-final-delivery.md。"
+    close_condition: "已满足：①可完成登录的隔离测试管理员跑通真实已认证管理面写，缺键 428、首次成功、同键同体状态与原始响应体逐字节一致且重放头 true、同键异体 409；②viewport-1440 E2E 覆盖 FE-B-18 五项页面并全部通过；③命令、环境与结果已登记本条并同步 ADR-018。"
+    code_reference: internal/bootstrap/idempotency_face_scope_test.go + internal/bootstrap/chi.go + web/src/shared/api/http.ts + docs/adr/ADR-018-unified-idempotency.md
+    closed: true
 
   - id: OPEN-API-101
     status: closed
