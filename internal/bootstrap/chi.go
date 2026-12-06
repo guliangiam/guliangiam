@@ -205,6 +205,11 @@ func apiPermissionOverrides() (overrides []auth.PermissionConfig) {
 		// 不能被普通 read 顺带覆盖（与 set-password→users:password:reset 同构）。
 		auth.PermissionConfig{Method: "GET", Pattern: "/api/v1/certs/{id}/export", Permission: "certs:export"},
 		auth.PermissionConfig{Method: "GET", Pattern: "/api/v1/keys/{id}/export", Permission: "keys:export"},
+		// Directory synchronization has distinct administration and execution
+		// powers; do not collapse DELETE/run/test into path-derived write.
+		auth.PermissionConfig{Method: "DELETE", Pattern: "/api/v1/syncers/{id}", Permission: "syncers:admin"},
+		auth.PermissionConfig{Method: "POST", Pattern: "/api/v1/syncers/{id}/run", Permission: "syncers:run"},
+		auth.PermissionConfig{Method: "POST", Pattern: "/api/v1/syncers/{id}/test-connection", Permission: "syncers:run"},
 		// 域名路由嵌套在 organizations 下，必须按 b2b 声明裁决，避免宿主权限替代。
 		auth.PermissionConfig{Method: "POST", Pattern: "/api/v1/organizations/{orgId}/domains", Permission: "b2b:write"},
 		auth.PermissionConfig{Method: "GET", Pattern: "/api/v1/organizations/{orgId}/domains", Permission: "b2b:read"},

@@ -447,7 +447,7 @@ func adminPermissionSet() *UserPermissionSet {
 		"key:read", "key:write", "key:delete", "key:export",
 		// resourceSyncers maps to the "syncer" prefix. "sync:*" is kept as a
 		// compatibility alias until the SyncersPage guard migrates (F3.2b).
-		"syncer:read", "syncer:write", "syncer:delete",
+		"syncer:read", "syncer:write", "syncer:delete", "syncer:admin", "syncer:run",
 		"sync:read", "sync:write", "sync:delete",
 		"resource:read", "resource:write", "resource:delete",
 		"group:read", "group:write", "group:delete",
@@ -629,6 +629,13 @@ func (s *Service) resolveFromRealCasbin(orgID string, roleSlugs []string) (actio
 					verbs = []string{"read", "write", "delete"}
 				}
 				for resource, key := range resourceToActionKey {
+					// syncers:run/admin are route-enforced actions in addition to
+					// CRUD. A wildcard policy that includes syncer access must
+					// project them or the frontend hides executable controls.
+					if resource == resourceSyncers && act == "*" {
+						actions[key+":run"] = struct{}{}
+						actions[key+":admin"] = struct{}{}
+					}
 					// system:read is an explicit grant (OPEN-API-84). A wildcard
 					// role policy must not make the UI request endpoints that the
 					// route-level exact-grant model will reject. Only the full
@@ -666,6 +673,9 @@ func (s *Service) resolveFromRealCasbin(orgID string, roleSlugs []string) (actio
 				verbs := []string{"read", "write", "delete"}
 				if obj == resourceReBAC {
 					verbs = append(verbs, "check")
+				}
+				if obj == resourceSyncers {
+					verbs = append(verbs, "run", "admin")
 				}
 				for _, verb := range verbs {
 					actionKeys, resourceKeys := frontendPolicyKeys(obj, verb)

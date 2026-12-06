@@ -84,7 +84,7 @@ iam:
   syncers:
     actions: [read, write, admin, run]
     frontend_prefix: "syncer"
-    scenario: "目录同步器；前端 action 前缀为 syncer"
+    scenario: "目录同步器；前端 action 前缀为 syncer。DELETE 经显式 PEP 覆盖要求 syncers:admin，手动运行与连通性测试要求 syncers:run；普通读写仍按路由声明与方法裁决。"
   adapters:
     actions: [read, write, delete]
     casbin_resource: "adapters"

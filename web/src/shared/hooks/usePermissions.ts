@@ -145,6 +145,8 @@ export const ADMIN_FULL_PERMISSIONS: UserPermissionSet = {
     "syncer:read",
     "syncer:write",
     "syncer:delete",
+    "syncer:admin",
+    "syncer:run",
     // Legacy aliases kept until the SyncersPage guard migrates (F3.2b).
     "sync:read",
     "sync:write",

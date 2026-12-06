@@ -52,7 +52,7 @@ func Routes() []route.Definition {
 			Pattern:     "/api/v1/syncers/{id}/run",
 			OperationID: "RunSyncer",
 			Summary:     "Manually run a syncer",
-			Permission:  "syncers.run",
+			Permission:  "syncers:run",
 			Surface:     route.SurfaceManagement,
 		},
 		{
@@ -60,7 +60,7 @@ func Routes() []route.Definition {
 			Pattern:     "/api/v1/syncers/{id}/test-connection",
 			OperationID: "TestSyncerConnection",
 			Summary:     "Test syncer connection",
-			Permission:  "syncers.run",
+			Permission:  "syncers:run",
 			Surface:     route.SurfaceManagement,
 		},
 	}

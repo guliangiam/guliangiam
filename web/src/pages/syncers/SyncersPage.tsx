@@ -7,9 +7,14 @@ import { queryKeys } from "@/shared/api/query-keys";
 import { renderCrudListPage } from "@/shared/ui/CrudListPage";
 import { PermissionGuard } from "@/shared/ui/PermissionGuard";
 import { LinkButton } from "@/shared/ui/LinkButton";
+import {
+  toOrganizationScopedDeleteKey,
+  type OrganizationScopedDeleteKey,
+} from "@/shared/hooks/useTargetOrganizationId";
 
 type SyncerRow = {
   id: string;
+  organizationId: string;
   name: string;
   displayName?: string;
   type?: string;
@@ -39,14 +44,13 @@ export default function SyncersPage() {
   const { message } = App.useApp();
   const account = useSessionStore((state) => state.account);
 
-  return renderCrudListPage<SyncerRow, SyncerParams, string>({
+  return renderCrudListPage<SyncerRow, SyncerParams, OrganizationScopedDeleteKey>({
+    rowKeyToDeleteKey: toOrganizationScopedDeleteKey,
     // ── UI ──
     title: t("syncer.title"),
     description: t("syncer.description"),
     searchPlaceholder: t("syncer.searchPlaceholder"),
     rowKey: "name",
-    // rowKey is the visible name, but DELETE takes the record id.
-    rowKeyToDeleteKey: (record) => record.id,
     searchableColumns: [
       { dataIndex: "name", label: tc("name") },
       { dataIndex: "displayName", label: tc("displayName") },
@@ -75,7 +79,13 @@ export default function SyncersPage() {
         key: "name",
         width: 200,
         fixed: "left" as const,
-        render: (v: string, record: SyncerRow) => <Link to={`/syncers/${record.id}`}>{v}</Link>,
+        render: (v: string, record: SyncerRow) => (
+          <Link
+            to={`/syncers/${record.id}?organizationId=${encodeURIComponent(record.organizationId)}`}
+          >
+            {v}
+          </Link>
+        ),
       },
       { title: tc("displayName"), dataIndex: "displayName", key: "displayName" },
       { title: tc("type"), dataIndex: "type", key: "type" },
@@ -114,18 +124,24 @@ export default function SyncersPage() {
         fixed: "right" as const,
         render: (_, record) => (
           <div style={{ display: "flex", gap: 4, flexWrap: "nowrap" }}>
-            <LinkButton type="link" size="small" to={`/syncers/${record.id}`}>
+            <LinkButton
+              type="link"
+              size="small"
+              to={`/syncers/${record.id}?organizationId=${encodeURIComponent(record.organizationId)}`}
+            >
               {tc("edit")}
             </LinkButton>
-            <Popconfirm
-              title={tc("confirmDelete")}
-              okButtonProps={{ danger: true, loading: list.deleteMutation.isPending }}
-              onConfirm={() => list.deleteMutation.mutate(record.id)}
-            >
-              <Button type="link" size="small" danger>
-                {tc("delete")}
-              </Button>
-            </Popconfirm>
+            <PermissionGuard action="syncer:admin" resource="syncers" fallback={null}>
+              <Popconfirm
+                title={tc("confirmDelete")}
+                okButtonProps={{ danger: true, loading: list.deleteMutation.isPending }}
+                onConfirm={() => list.deleteMutation.mutate(toOrganizationScopedDeleteKey(record))}
+              >
+                <Button type="link" size="small" danger>
+                  {tc("delete")}
+                </Button>
+              </Popconfirm>
+            </PermissionGuard>
           </div>
         ),
       },
@@ -146,11 +162,12 @@ export default function SyncersPage() {
       },
     }),
     paginatedFn: getIamSyncersPaginated,
-    deleteFn: deleteIamSyncer,
+    deleteFn: ({ id, organizationId }) => deleteIamSyncer(id, organizationId),
     invalidateKeysOnDelete: [queryKeys.syncers.all],
     onDeleteSuccess: () => message.success(tc("deleteSuccess")),
 
     // ── Bulk Delete ──
     enableBulkDelete: true,
+    bulkDeletePermission: { permission: "syncer:admin", resource: "syncers" },
   });
 }

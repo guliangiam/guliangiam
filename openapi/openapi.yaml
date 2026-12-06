@@ -14526,7 +14526,7 @@ paths:
         - "management: syncers"
       operationId: RunSyncer
       summary: Manually run a syncer
-      x-permission: syncers.run
+      x-permission: syncers:run
       parameters:
         - name: id
           in: path
@@ -14548,7 +14548,7 @@ paths:
         - "management: syncers"
       operationId: TestSyncerConnection
       summary: Test syncer connection
-      x-permission: syncers.run
+      x-permission: syncers:run
       parameters:
         - name: id
           in: path
