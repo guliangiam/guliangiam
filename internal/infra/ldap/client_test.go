@@ -1,6 +1,9 @@
 package ldap
 
 import (
+	"context"
+	"errors"
+	"strings"
 	"testing"
 	"time"
 )
@@ -27,6 +30,51 @@ func TestLDAPURL(t *testing.T) {
 
 // TestShouldUseTLS pins the LDAPS port set: 636 (LDAPS well-known) and
 // 3269 (AD Global Catalog over SSL) use TLS; 389/3268 stay plain.
+func TestConnectBlocksPrivateAndMetadataTargetsBeforeDial(t *testing.T) {
+	for _, host := range []string{"127.0.0.1", "10.1.2.3", "169.254.169.254", "192.168.1.10", "::1"} {
+		t.Run(host, func(t *testing.T) {
+			for _, useTLS := range []bool{false, true} {
+				name := "ldap"
+				if useTLS {
+					name = "ldaps"
+				}
+				t.Run(name, func(t *testing.T) {
+					conn, err := NewClient().Connect(host, 389, "", "", useTLS)
+					if conn != nil {
+						conn.Close()
+					}
+					if err == nil {
+						t.Fatal("private target must be rejected")
+					}
+					if !strings.Contains(err.Error(), "ssrf: blocked target") {
+						t.Fatalf("Connect() error = %v, want SSRF rejection", err)
+					}
+				})
+			}
+		})
+	}
+}
+
+func TestSafeLDAPDialHonorsCanceledContext(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	conn, err := safeLDAPDial(ctx, "8.8.8.8", 389, false)
+	if conn != nil {
+		conn.Close()
+	}
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("safeLDAPDial() error = %v, want context.Canceled", err)
+	}
+}
+
+func TestConnectRejectsInvalidPortBeforeDial(t *testing.T) {
+	_, err := NewClient().Connect("ldap.example.com", 70000, "", "", false)
+	if err == nil || !strings.Contains(err.Error(), "invalid port") {
+		t.Fatalf("Connect() error = %v, want invalid port", err)
+	}
+}
+
 func TestShouldUseTLS(t *testing.T) {
 	tests := []struct {
 		port int

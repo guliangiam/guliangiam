@@ -101,10 +101,6 @@ func (s *Service) LoginWithLDAP(ctx context.Context, command LdapLoginCommand) (
 		if err != nil {
 			return apperrors.WrapInternal(err, "load organization")
 		}
-		// Human-check gate before any directory bind (anti-bot, mirrors Login/Signup).
-		if err := s.EnforceCaptcha(ctx, organization.ID, command.CaptchaToken, command.CaptchaID, command.IPAddress); err != nil {
-			return err
-		}
 		if organization.DisableSignin {
 			return apperrors.NewForbidden("organization has sign-in disabled")
 		}
@@ -114,8 +110,15 @@ func (s *Service) LoginWithLDAP(ctx context.Context, command LdapLoginCommand) (
 		if err != nil {
 			return err
 		}
+		// Human-check policy belongs to the resolved application; the
+		// organization provider only supplies the verification capability.
 		if application.DisableSignin {
 			return apperrors.NewForbidden("application has sign-in disabled")
+		}
+		if application.CaptchaSigninVisible() {
+			if err := s.EnforceCaptcha(ctx, organization.ID, command.CaptchaToken, command.CaptchaID, command.IPAddress); err != nil {
+				return err
+			}
 		}
 
 		// 3. Find the LDAP configuration.
@@ -234,9 +237,13 @@ func (s *Service) LoginWithLDAP(ctx context.Context, command LdapLoginCommand) (
 			UpdatedAt:        now,
 			Revision:         1,
 		}
+		if _, err := sessiondomain.IssueCredential(session); err != nil {
+			return err
+		}
 		if err := tx.Sessions().Create(ctx, session); err != nil {
 			return err
 		}
+		sessionCredential := session.CredentialPlaintext
 
 		if err := s.embedAuditOutboxPlain(
 			tx,
@@ -303,7 +310,7 @@ func (s *Service) LoginWithLDAP(ctx context.Context, command LdapLoginCommand) (
 		}
 
 		result = &LdapLoginResult{
-			LoginResult: LoginResult{SessionID: sessionID, Response: *loginResponse},
+			LoginResult: LoginResult{SessionID: sessionID, SessionCredential: sessionCredential, Response: *loginResponse},
 		}
 		return nil
 	})
@@ -403,6 +410,14 @@ func (s *Service) autoRegisterLdapUser(ctx context.Context, tx appuow.UnitOfWork
 
 	if err := tx.Users().Create(ctx, user); err != nil {
 		return nil, apperrors.WrapInternal(err, "create user")
+	}
+	// Users().Create 只持久化用户聚合本身，不写 user_identities；必须在同一
+	// 登录事务内显式落 LDAP 身份链接，否则下次登录无法按 provider identity
+	// 命中，只能退化为按用户名匹配（用户名变更后会重复自动注册）。
+	for i := range user.Identities {
+		if err := tx.Users().CreateIdentity(ctx, &user.Identities[i]); err != nil {
+			return nil, apperrors.WrapInternal(err, "create LDAP user identity")
+		}
 	}
 
 	return user, nil

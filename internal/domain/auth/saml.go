@@ -74,16 +74,20 @@ type SAMLSPAuthnRequestConfig struct {
 
 // SAMLAssertionInput carries the decoded fields from the IdP's <Assertion>.
 type SAMLAssertionInput struct {
-	ID               string
-	Issuer           string
-	IssueInstant     string
-	SubjectNameID    string
-	NotBefore        string
-	NotOnOrAfter     string
-	Audience         string
-	Recipient        string
-	InResponseTo     string
-	SignaturePresent bool
+	ID            string
+	Issuer        string
+	IssueInstant  string
+	SubjectNameID string
+	NotBefore     string
+	NotOnOrAfter  string
+	Audience      string
+	Recipient     string
+	InResponseTo  string
+	// SubjectConfirmationNotOnOrAfter is <SubjectConfirmationData NotOnOrAfter>.
+	// It is a per-subject validity window independent of Conditions and must be
+	// checked separately; empty means the attribute is missing (reject).
+	SubjectConfirmationNotOnOrAfter string
+	SignaturePresent                bool
 	// ResponseDestination is the top-level <Response Destination> value. It is
 	// only trustworthy when the Response element itself is signed.
 	ResponseDestination string

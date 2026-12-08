@@ -95,6 +95,11 @@ export function useUsersPageController() {
     enabled: account !== null,
     defaultSortField: DEFAULT_SORT_FIELD,
     defaultSortOrder: DEFAULT_SORT_ORDER,
+    allowedSortFields: ["username", "createdAt"],
+    allowedFilterValues: {
+      statusFilter: ["active", "disabled"],
+      userTypeFilter: ["normal", "manager", "service"],
+    },
   });
 
   const impersonateMutation = useMutation({

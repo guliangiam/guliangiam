@@ -42,6 +42,11 @@ WHERE id = $8::uuid
   AND revision = $10
 RETURNING revision`
 
+	queryConnectorRevision = `
+SELECT revision
+FROM guliangiam.connectors
+WHERE id = $1::uuid AND organization_id = $2::uuid`
+
 	queryConnectorDelete = `
 DELETE FROM guliangiam.connectors
 WHERE id = $1::uuid AND organization_id = $2::uuid`

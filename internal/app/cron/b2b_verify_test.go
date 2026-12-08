@@ -2,6 +2,7 @@ package cron
 
 import (
 	"context"
+	audituow "github.com/guliangiam/guliangiam/internal/app/uow/mock"
 	"log/slog"
 	"testing"
 	"time"
@@ -92,15 +93,16 @@ func (r *workerTestRepo) Update(_ context.Context, d *domainb2b.OrganizationDoma
 }
 
 type workerTestUOW struct {
+	audituow.AuditUOW
 	appuow.UnitOfWork // 未实现的方法仅在被调用时 panic
 	repo              *workerTestRepo
 }
 
 func (u *workerTestUOW) B2BDomains() domainb2b.Repository { return u.repo }
 
-func (u *workerTestUOW) Records() domainrecords.Repository { return nil }
+func (u *workerTestUOW) Records() domainrecords.Repository { return u.RecordsOrNoop(nil) }
 
-func (u *workerTestUOW) Outbox() domainoutbox.Repository { return nil }
+func (u *workerTestUOW) Outbox() domainoutbox.Repository { return u.OutboxOrNoop(nil) }
 
 func (u *workerTestUOW) WithinTransaction(ctx context.Context, fn func(context.Context, appuow.UnitOfWork) error) error {
 	return fn(ctx, u)

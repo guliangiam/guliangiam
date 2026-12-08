@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	audituow "github.com/guliangiam/guliangiam/internal/app/uow/mock"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -137,7 +138,7 @@ func (r *httpRecordsRepository) Create(_ context.Context, record *recordsdomain.
 }
 
 type httpUnitOfWork struct {
-	appuow.UnitOfWork
+	audituow.AuditUOW
 	risk    *httpRiskRepository
 	records *httpRecordsRepository
 	commits int
@@ -145,9 +146,9 @@ type httpUnitOfWork struct {
 
 func (u *httpUnitOfWork) Risk() domain.Repository { return u.risk }
 
-func (u *httpUnitOfWork) Records() recordsdomain.Repository { return u.records }
+func (u *httpUnitOfWork) Records() recordsdomain.Repository { return u.RecordsOrNoop(u.records) }
 
-func (u *httpUnitOfWork) Outbox() outboxdomain.Repository { return nil }
+func (u *httpUnitOfWork) Outbox() outboxdomain.Repository { return u.OutboxOrNoop(nil) }
 
 func (u *httpUnitOfWork) WithinTransaction(ctx context.Context, fn func(context.Context, appuow.UnitOfWork) error) error {
 	if err := fn(ctx, u); err != nil {

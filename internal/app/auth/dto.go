@@ -64,6 +64,9 @@ type LoginResponse struct {
 	ChallengeExpiresAt  *time.Time            `json:"challengeExpiresAt,omitempty"`
 	RequiredMfa         []string              `json:"requiredMfa,omitempty"`
 	AvailableMfaMethods []LoginMfaMethod      `json:"availableMfaMethods,omitempty"`
+	// MfaRememberInHours mirrors the organization remember window so the login
+	// prompt and the server-side deadline share one source.
+	MfaRememberInHours int64 `json:"mfaRememberInHours,omitempty"`
 	// HandleLoggedIn response fields
 	Code         string `json:"code,omitempty"`
 	RedirectTo   string `json:"redirectTo,omitempty"`
@@ -91,9 +94,9 @@ type LoginChallengeResponse struct {
 }
 
 type SessionIdentity struct {
-	// ID is the internal session row's primary key — opaque value the client
-	// sends back in the `__Host-session` cookie and the CAS ticket exchange
-	// handler uses to resolve the live session.
+	// ID is the internal session row's primary key. It is used for revocation,
+	// audit and CAS relations; the cookie carries a separate external
+	// credential and must never be assigned to this field (ADR-040).
 	ID string
 	// UserID is the application user's UUID — used by ScopeAuthorizer to check
 	// platform_admins membership. Phase C-Step 1 added.

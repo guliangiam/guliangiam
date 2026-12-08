@@ -29,10 +29,12 @@
 - `db/postgresql/V1__guliangiam_schema_init.sql` 的 `guliangiam.sessions` 表：`session_state TEXT NOT NULL DEFAULT 'active'`、`expires_at`、`revoked_at`、`last_seen_at`（用于会话恢复/闲置超时/设备管理）与 `CONSTRAINT uq_sessions_sid UNIQUE (sid)`、`ck_sessions_state CHECK (session_state IN ('active','idle','expired','revoked'))`。
 - 闲置超时不在库中落 `idle_expires_at` 列：`internal/app/sessionpolicy.ResolvePolicy` 一次解析组织策略，`IsIdleExpired(now, last_seen_at, idle_timeout)` 在读取时判定；登录路径统一执行 S9（撤销请求携带的旧会话，`internal/app/auth/login_flow.go` 等）防会话固定。
 - 客户端绑定：`OrganizationSecurityPolicy.SessionPolicy` 的 `bindIp`/`bindUserAgent`（默认 false）开启后，`ResolveSessionContextForClient` 比较会话与请求的 IP/User-Agent；不一致返回 401 要求重新认证（不静默注销），策略解析与比较函数有单元测试。
-- 跨实例撤销：认证解析每请求经由事务内仓储读取 `sessions`（DB 为事实源，不经过进程内缓存），撤销写入后其他实例下一次请求即生效；可选缓存装饰器在单条撤销时删除共享缓存键、批量撤销/清理时 `InvalidateAll`，`cached_repository_revocation_test.go` 用两个实例共享同一缓存验证「A 撤销后 B 不再从缓存返回已撤销会话」。
-- Front-Channel Logout 已落地：声明式 Schema V3 新增 `app_oauth_config.frontchannel_logout_uri` 与 `frontchannel_logout_session_required`（生成 V3 前滚/回滚迁移，Application DTO/更新/导入导出与双方言仓储同步）；服务端 `BuildFrontChannelLogout` 按用户活跃会话收集 RP URI，`GET /api/v1/auth/frontchannel-logout` 先构建目标、再撤销 OP 会话/清 Cookie 并渲染隐藏 iframe 页（`iss` 必带；`sid` 按应用 `session_required` 携带）；discovery 宣告 `frontchannel_logout_supported`/`frontchannel_logout_session_supported`。控制台登出沿用既有 ssoLogout 隐藏 iframe 流程；OIDC Front-Channel 页面供 OIDC RP 登出链路使用。
-- 撤销事件经 `internal/app/sessions/revoke_*.go` 写入 Outbox；OIDC Back-Channel Logout 已实现（`internal/app/auth/backchannel_logout.go` + `POST /api/v1/auth/backchannel-logout`）；认证解析直读 DB，撤销跨实例即时生效；共享缓存失效由 `cached_repository_revocation_test.go` 覆盖。
+- 跨实例撤销：DB 是会话事实源；认证解析在会话缓存命中时直接判定有效会话，未命中或缓存不可用时回源事务内 `sessions` 仓储。组合根默认装配内存缓存，也可通过 `SESSION_CACHE_DRIVER=redis` 使用共享缓存；多实例部署必须使用共享缓存，撤销写入后其他实例下一次请求即生效。单条撤销删除共享缓存键，批量撤销/清理执行 `InvalidateAll`；`cached_repository_revocation_test.go` 用两个实例共享同一缓存验证「A 撤销后 B 不再从缓存返回已撤销会话」。
+- Front-Channel Logout 已落地：`app_oauth_config.frontchannel_logout_uri` 与 `frontchannel_logout_session_required` 由声明式 Schema V1 基线声明；服务端 `BuildFrontChannelLogout` 按用户活跃会话收集 RP URI，`GET /api/v1/auth/frontchannel-logout` 先构建目标、再撤销 OP 会话/清 Cookie 并渲染隐藏 iframe 页（`iss` 必带；`sid` 按应用 `session_required` 携带）；discovery 宣告 `frontchannel_logout_supported`/`frontchannel_logout_session_supported`。控制台登出沿用既有 ssoLogout 隐藏 iframe 流程；OIDC Front-Channel 页面供 OIDC RP 登出链路使用。
+- 撤销事件经 `internal/app/sessions/revoke_*.go` 写入 Outbox；OIDC Back-Channel Logout 已实现（`internal/app/auth/backchannel_logout.go` + `POST /api/v1/auth/backchannel-logout`）；DB 回源与共享缓存失效共同保证撤销跨实例生效，相关路径由 `cached_repository_revocation_test.go` 覆盖。
 
 ## 复审条件
 
 会话存储迁移到专用高吞吐存储（超出 PG 会话表承载）时重审；双超时模型无法满足业务分级（如按信任等级给不同绝对寿命）时复审；OIDC 会话管理/注销规范更新；ADR-010 的共享失效通道选型确定后联动复核。
+
+**会话标识语义的后续裁决**：Cookie 值曾直接使用内部主键 `sessions.id`（UUIDv7 明文）。外部 Cookie 凭据、内部主键与 OIDC `sid` 的三分模型、硬切换与缓存索引已由 [ADR-040](ADR-040-session-cookie-credential-hash.md) 落地：`gl_sess_` 随机凭据的 SHA-256 存于 `session_credentials`，内部 ID 继续用于状态机/审计/CAS。本 ADR 的「登录后重新生成会话 ID」在新模型下指新会话行、新内部 ID 与新 Cookie 凭据同时轮换。MySQL 镜像适配仍跟踪 `OPEN-API-102`。

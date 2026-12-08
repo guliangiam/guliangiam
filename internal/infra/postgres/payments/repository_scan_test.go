@@ -1,6 +1,7 @@
 package payments
 
 import (
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"testing"
@@ -26,6 +27,13 @@ func (m *mockScannerEx) Scan(dest ...interface{}) error {
 		return errors.New("not enough values")
 	}
 	for i, d := range dest {
+		switch d.(type) {
+		case *domain.Amount, *domain.NullableAmount:
+			if err := d.(sql.Scanner).Scan(m.values[i]); err != nil {
+				return err
+			}
+			continue
+		}
 		switch v := m.values[i].(type) {
 		case int:
 			if ptr, ok := d.(*int); ok {
@@ -119,7 +127,7 @@ func TestScanPayAttempt_AllFields(t *testing.T) {
 	ex := &mockScannerEx{values: []interface{}{
 		"att-1", "org-1", "pay-1", &refundID, "alipay",
 		"charge", 2, &orderNo, &reqID,
-		"succeeded", &amount, &currency, &errCode, &errMsg, &latency,
+		"succeeded", amount, &currency, &errCode, &errMsg, &latency,
 		now, rawBytes,
 	}}
 	a, err := scanPayAttempt(ex)
@@ -237,7 +245,7 @@ func TestScanReconItem_AllFields(t *testing.T) {
 
 	ex := &mockScannerEx{values: []interface{}{
 		"ri-1", "rb-test-20251001", "amount_mismatch", &orderNo, &payID,
-		&chAmt, &la, &chSt, &ls,
+		chAmt, la, &chSt, &ls,
 		true, "approved", &approvedBy, &approvedAt, &resolvedBy, &resolvedAt, &note, now,
 	}}
 	i, err := scanReconItem(ex)

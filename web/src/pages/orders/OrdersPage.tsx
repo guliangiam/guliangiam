@@ -25,8 +25,6 @@ type OrderParams = {
   page: number;
   pageSize: number;
   search?: string;
-  sortBy?: string;
-  sortOrder?: "asc" | "desc";
   state?: string;
 };
 
@@ -50,8 +48,6 @@ export default function OrdersPage() {
     rowKey: "name",
     // 删除 API 只认 UUID id；rowKey 是 name，批删必须映射。
     rowKeyToDeleteKey: (record) => record.id,
-    defaultSortField: "name",
-    defaultSortOrder: "ascend",
     searchableColumns: [
       { dataIndex: "name", label: tc("name") },
       { dataIndex: "displayName", label: tc("displayName") },
@@ -77,7 +73,7 @@ export default function OrdersPage() {
         key: "name",
         width: 200,
         fixed: "left",
-        sorter: true,
+        sorter: (a, b) => a.name.localeCompare(b.name),
         render: (v: string, record: OrderRow) => <Link to={`/orders/${record.id}`}>{v}</Link>,
       },
       { title: tc("displayName"), dataIndex: "displayName", key: "displayName" },
@@ -133,23 +129,11 @@ export default function OrdersPage() {
 
     // ── Hooks ──
     enabled: account !== null,
-    buildQueryKey: (p) =>
-      [
-        "orders",
-        "paginated",
-        p.page,
-        p.pageSize,
-        p.search,
-        p.sortBy,
-        p.sortOrder,
-        p.state,
-      ] as const,
-    buildParams: ({ page, pageSize, search, sortField, sortOrder, filters }) => ({
+    buildQueryKey: (p) => ["orders", "paginated", p.page, p.pageSize, p.search, p.state] as const,
+    buildParams: ({ page, pageSize, search, filters }) => ({
       page,
       pageSize,
       search: search || undefined,
-      sortBy: sortField || undefined,
-      sortOrder: sortOrder === "ascend" ? "asc" : sortOrder === "descend" ? "desc" : undefined,
       filters: {
         ...((filters.state as string | undefined) !== undefined ? { state: filters.state } : {}),
       },

@@ -6,7 +6,7 @@ import (
 	"time"
 
 	appuow "github.com/guliangiam/guliangiam/internal/app/uow"
-	"github.com/guliangiam/guliangiam/internal/app/uow/mock"
+	audituow "github.com/guliangiam/guliangiam/internal/app/uow/mock"
 	orgdomain "github.com/guliangiam/guliangiam/internal/domain/organizations"
 	orgmock "github.com/guliangiam/guliangiam/internal/domain/organizations/mock"
 	domain "github.com/guliangiam/guliangiam/internal/domain/sessions"
@@ -18,9 +18,9 @@ import (
 	"go.uber.org/mock/gomock"
 )
 
-func setupSessionTest(t *testing.T) (ctrlOut *gomock.Controller, uow *mock.MockUnitOfWork, sessions *sessionmock.MockRepository, orgs *orgmock.MockRepository, svcOut Service) {
+func setupSessionTest(t *testing.T) (ctrlOut *gomock.Controller, uow *audituow.AuditUnitOfWork, sessions *sessionmock.MockRepository, orgs *orgmock.MockRepository, svcOut Service) {
 	ctrl := gomock.NewController(t)
-	uowMock := mock.NewMockUnitOfWork(ctrl)
+	uowMock := audituow.NewAuditUnitOfWork(ctrl)
 	sessionRepo := sessionmock.NewMockRepository(ctrl)
 	orgRepo := orgmock.NewMockRepository(ctrl)
 	svc := Service{
@@ -33,7 +33,7 @@ func setupSessionTest(t *testing.T) (ctrlOut *gomock.Controller, uow *mock.MockU
 func TestNewService(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
-	uowMock := mock.NewMockUnitOfWork(ctrl)
+	uowMock := audituow.NewAuditUnitOfWork(ctrl)
 	svc := NewService(clock.SystemClock{}, uowMock)
 	assert.Equal(t, uowMock, svc.UOW)
 }

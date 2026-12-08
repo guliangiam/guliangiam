@@ -393,6 +393,9 @@ func (s *Service) issueQrScannerSession(ctx context.Context, tx appuow.UnitOfWor
 		UpdatedAt:        now,
 		Revision:         1,
 	}
+	if _, err := sessiondomain.IssueCredential(sess); err != nil {
+		return "", err
+	}
 	if err := tx.Sessions().Create(ctx, sess); err != nil {
 		return "", err
 	}
@@ -415,7 +418,7 @@ func (s *Service) issueQrScannerSession(ctx context.Context, tx appuow.UnitOfWor
 		return "", err
 	}
 
-	return sessionID, nil
+	return sess.CredentialPlaintext, nil
 }
 
 // ConfirmQRCode confirms or rejects a QR code login from the scanning device.
@@ -517,47 +520,57 @@ type ExchangeQRCodeCommand struct {
 // redirectUri/state/nonce/scope）透传给 handleLoggedIn，因此授权页上的扫码登录也能拿到
 // 授权码/回调地址，而不是只落一个会话（OPEN-API-17）。返回的 sessionID 由传输层写成 cookie。
 func (s *Service) ExchangeQRCode(ctx context.Context, command ExchangeQRCodeCommand) (*LoginResult, string, error) {
-	if strings.TrimSpace(command.CodeID) == "" {
+	codeID := strings.TrimSpace(command.CodeID)
+	if codeID == "" {
 		return nil, "", apperrors.NewInvalidArgument("codeId is required")
 	}
 
-	session, err := s.UOW.QRCodeSessions().GetByCodeID(ctx, command.CodeID)
+	// The anonymous initiator has no trusted tenant context. Use the opaque
+	// code handle only to discover the tenant; no authorization decision is made
+	// from this snapshot. All state and binding checks happen again below on the
+	// transaction handle, under the discovered tenant's RLS scope.
+	discovery, err := s.UOW.QRCodeSessions().GetByCodeID(ctx, codeID)
 	if err != nil {
 		return nil, "", apperrors.NewInvalidArgument("invalid qr code")
 	}
-
-	now := s.Clock.Now()
-	if now.After(session.ExpiresAt) {
-		_ = s.UOW.QRCodeSessions().DeleteByCodeID(ctx, command.CodeID)
-		return nil, "", apperrors.NewInvalidArgument("qr code has expired")
+	if discovery.OrganizationID == "" {
+		return nil, "", apperrors.NewUnauthorized("qr code has no associated organization")
 	}
-
-	if session.Status != "confirmed" {
-		return nil, "", apperrors.NewUnauthorized("qr code not confirmed")
-	}
-
-	if session.UserID == "" {
-		return nil, "", apperrors.NewUnauthorized("qr code has no associated user")
-	}
-
-	// Consume the session immediately to prevent replay.
-	_ = s.UOW.QRCodeSessions().DeleteByCodeID(ctx, command.CodeID)
+	ctx = tenantctx.WithTenantScope(ctx, discovery.OrganizationID, "", tenantctx.TenantFilterOptional)
 
 	var result *LoginResult
-	var issuedSessionID string
+	var issuedCredential string
 	err = s.UOW.WithinTransaction(ctx, func(ctx context.Context, tx appuow.UnitOfWork) error {
+		session, err := tx.QRCodeSessions().GetByCodeID(ctx, codeID)
+		if err != nil {
+			return apperrors.NewInvalidArgument("invalid qr code")
+		}
+
+		now := s.Clock.Now()
+		if now.After(session.ExpiresAt) {
+			return apperrors.NewInvalidArgument("qr code has expired")
+		}
+		if session.Status != "confirmed" {
+			return apperrors.NewUnauthorized("qr code not confirmed")
+		}
+		if session.UserID == "" || session.OrganizationID == "" {
+			return apperrors.NewUnauthorized("qr code has no associated user or organization")
+		}
+
 		user, err := tx.Users().GetByID(ctx, session.UserID)
 		if err != nil {
 			return err
 		}
-
-		organizationID := session.OrganizationID
-		if organizationID == "" {
-			organizationID = user.OrganizationID
+		if user == nil || user.OrganizationID != session.OrganizationID {
+			return apperrors.NewUnauthorized("qr code user does not belong to the session organization")
 		}
-		organization, err := tx.Organizations().GetByID(ctx, organizationID)
+
+		organization, err := tx.Organizations().GetByID(ctx, session.OrganizationID)
 		if err != nil {
 			return err
+		}
+		if organization == nil || organization.ID != session.OrganizationID {
+			return apperrors.NewUnauthorized("qr code organization binding is invalid")
 		}
 
 		var application *applications.Application
@@ -566,6 +579,26 @@ func (s *Service) ExchangeQRCode(ctx context.Context, command ExchangeQRCodeComm
 			if err != nil {
 				return err
 			}
+			if application == nil || application.OrganizationID != session.OrganizationID {
+				return apperrors.NewUnauthorized("qr code application does not belong to the session organization")
+			}
+		}
+		if err := checkLoginAdmission(ctx, tx, organization, application, user, now); err != nil {
+			return err
+		}
+		if err := checkPaidUserSubscription(ctx, tx, user, now); err != nil {
+			return err
+		}
+
+		// The conditional DELETE is the single-consumption gate. A concurrent
+		// exchange, state/revision change, or expiry crossing makes it delete zero
+		// rows; neither that nor a storage failure may authorize a new session.
+		consumed, err := tx.QRCodeSessions().DeleteConfirmed(ctx, codeID, session.Revision, now)
+		if err != nil {
+			return err
+		}
+		if consumed != 1 {
+			return apperrors.NewConflict("qr code session was modified by another request")
 		}
 
 		if err := s.enforceActionsPreLogin(
@@ -610,9 +643,13 @@ func (s *Service) ExchangeQRCode(ctx context.Context, command ExchangeQRCodeComm
 		if application != nil {
 			loginSession.ApplicationSlug = application.Slug
 		}
+		if _, err := sessiondomain.IssueCredential(loginSession); err != nil {
+			return err
+		}
 		if err := tx.Sessions().Create(ctx, loginSession); err != nil {
 			return err
 		}
+		sessionCredential := loginSession.CredentialPlaintext
 		if err := s.embedAuditOutboxPlain(
 			tx,
 			ctx,
@@ -678,13 +715,13 @@ func (s *Service) ExchangeQRCode(ctx context.Context, command ExchangeQRCodeComm
 			return err
 		}
 
-		result = &LoginResult{SessionID: sessionID, Response: *loginResponse}
-		issuedSessionID = sessionID
+		result = &LoginResult{SessionID: sessionID, SessionCredential: sessionCredential, Response: *loginResponse}
+		issuedCredential = sessionCredential
 		return nil
 	})
 	if err != nil {
 		return nil, "", err
 	}
 
-	return result, issuedSessionID, nil
+	return result, issuedCredential, nil
 }

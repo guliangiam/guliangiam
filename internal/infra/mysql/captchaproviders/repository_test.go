@@ -243,15 +243,18 @@ func TestCaptcha_Update(t *testing.T) {
 	assert.NoError(t, mock.ExpectationsWereMet())
 }
 
-// TestCaptcha_Update_ZeroAffectedRowsIsConflict pin the 0-row semantics: a
-// scoped read already rejected foreign tenants, so an UPDATE that matches no
-// row can only be a revision mismatch and stays a conflict (not NotFound).
-func TestCaptcha_Update_ZeroAffectedRowsIsConflict(t *testing.T) {
+// TestCaptcha_Update_ZeroAffectedRowsIsPreconditionFailure pins the 0-row
+// semantics: a visible row whose revision changed is a 412 with the current
+// revision, not a generic conflict or NotFound.
+func TestCaptcha_Update_ZeroAffectedRowsIsPreconditionFailure(t *testing.T) {
 	db, mock := newMockDB2(t)
 	defer db.Close()
 
 	mock.ExpectExec(regexp.QuoteMeta(queryUpdateCaptchaProvider)).
 		WillReturnResult(sqlmock.NewResult(1, 0))
+	mock.ExpectQuery(regexp.QuoteMeta(querySelectRevisionCaptchaProvider)).
+		WithArgs(testCaptchaID, "foreign-org").
+		WillReturnRows(sqlmock.NewRows([]string{"revision"}).AddRow(int64(3)))
 
 	r := NewRepository(db)
 	err := r.Update(context.Background(), &domain.CaptchaProvider{
@@ -259,7 +262,8 @@ func TestCaptcha_Update_ZeroAffectedRowsIsConflict(t *testing.T) {
 	})
 	var appErr *apperrors.Error
 	require.ErrorAs(t, err, &appErr)
-	assert.Equal(t, apperrors.CodeConflict, appErr.Code)
+	assert.Equal(t, apperrors.CodePreconditionFailed, appErr.Code)
+	assert.Equal(t, int64(3), appErr.Meta["revision"])
 	assert.NoError(t, mock.ExpectationsWereMet())
 }
 

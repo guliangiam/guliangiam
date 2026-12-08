@@ -16,7 +16,9 @@ func TestToListItem(t *testing.T) {
 		ProviderBindings: []domain.ApplicationProviderBinding{
 			{ProviderID: "p1"}, {ProviderID: "p2"},
 		},
-		CreatedAt: now, UpdatedAt: now,
+		ClientID:     "my-app-client",
+		RedirectURIs: []string{"https://myapp.example.com/cb"},
+		CreatedAt:    now, UpdatedAt: now,
 	}
 	item := toListItem(app)
 	if item.ID != "a1" || item.Slug != "my-app" || item.Name != "my-app" {
@@ -27,6 +29,12 @@ func TestToListItem(t *testing.T) {
 	}
 	if len(item.ProviderIDs) != 2 {
 		t.Fatalf("got %d", len(item.ProviderIDs))
+	}
+	if item.ClientID != "my-app-client" {
+		t.Fatalf("ClientID = %q", item.ClientID)
+	}
+	if len(item.RedirectURIs) != 1 || item.RedirectURIs[0] != "https://myapp.example.com/cb" {
+		t.Fatalf("RedirectURIs = %v", item.RedirectURIs)
 	}
 }
 

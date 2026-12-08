@@ -2029,11 +2029,22 @@ paths:
       tags:
         - "management: applications"
       operationId: ResolveApplication
-      summary: Resolve application by owner and app slug
+      summary: Resolve application by app slug (owner slug optional)
       x-permission: public
+      parameters:
+        - name: appSlug
+          in: query
+          required: true
+          schema:
+            type: string
+        - name: ownerSlug
+          in: query
+          required: false
+          schema:
+            type: string
       responses:
         '200':
-          description: Resolve application by owner and app slug
+          description: Resolve application by app slug (owner slug optional)
           content:
             application/json:
               schema:
@@ -3220,6 +3231,27 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/OperationStatusResponse'
+        '500':
+          $ref: '#/components/responses/ErrorResponse'
+  /api/v1/auth/mfa-setup/radius-providers:
+    get:
+      tags:
+        - "authentication: users"
+      operationId: ListSelfRadiusMfaProviders
+      summary: List enabled RADIUS MFA providers available to the authenticated user
+      x-permission: auth.mfa:read
+      responses:
+        '200':
+          description: List enabled RADIUS MFA providers available to the authenticated user
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RadiusMfaProviderOptionList'
+          headers:
+            Cache-Control:
+              description: Value of the Cache-Control response header.
+              schema:
+                type: string
         '500':
           $ref: '#/components/responses/ErrorResponse'
   /api/v1/auth/mfa-setup/verify:
@@ -4737,7 +4769,7 @@ paths:
         - "management: certs"
       operationId: DeleteCert
       summary: Delete a certificate
-      x-permission: certs:admin
+      x-permission: certs:delete
       parameters:
         - name: id
           in: path
@@ -4823,6 +4855,28 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/OperationStatusResponse'
+        '500':
+          $ref: '#/components/responses/ErrorResponse'
+  /api/v1/certs/{id}/export:
+    get:
+      tags:
+        - "management: certs"
+      operationId: ExportCert
+      summary: Export full PEM material (certificate + private key) of a certificate
+      x-permission: certs:export
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Export full PEM material (certificate + private key) of a certificate
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CertExportResponse'
         '500':
           $ref: '#/components/responses/ErrorResponse'
   /api/v1/certs/{id}/update-domain-expire:
@@ -7990,7 +8044,7 @@ paths:
         - "management: keys"
       operationId: DeleteKey
       summary: Delete key
-      x-permission: keys:write
+      x-permission: keys:delete
       parameters:
         - name: id
           in: path
@@ -8054,6 +8108,28 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/OperationStatusResponse'
+        '500':
+          $ref: '#/components/responses/ErrorResponse'
+  /api/v1/keys/{id}/export:
+    get:
+      tags:
+        - "management: keys"
+      operationId: ExportKey
+      summary: Export full key material (public + private key)
+      x-permission: keys:export
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Export full key material (public + private key)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KeyExportResponse'
         '500':
           $ref: '#/components/responses/ErrorResponse'
   /api/v1/ldap-sync-configs:
@@ -10339,7 +10415,7 @@ paths:
           schema:
             type: string
       responses:
-        '202':
+        '200':
           description: Manually trigger DNS TXT verification
           content:
             application/json:
@@ -14450,7 +14526,7 @@ paths:
         - "management: syncers"
       operationId: RunSyncer
       summary: Manually run a syncer
-      x-permission: syncers.run
+      x-permission: syncers:run
       parameters:
         - name: id
           in: path
@@ -14472,7 +14548,7 @@ paths:
         - "management: syncers"
       operationId: TestSyncerConnection
       summary: Test syncer connection
-      x-permission: syncers.run
+      x-permission: syncers:run
       parameters:
         - name: id
           in: path
@@ -18144,6 +18220,8 @@ components:
           type: string
         organizationId:
           type: string
+        organizationSlug:
+          type: string
         slug:
           type: string
         name:
@@ -18173,6 +18251,8 @@ components:
         signupUrl:
           type: string
         forgetUrl:
+          type: string
+        affiliationUrl:
           type: string
         termsOfUse:
           type: string
@@ -18491,6 +18571,8 @@ components:
                 type: string
               countryCode:
                 type: string
+        mfaRememberInHours:
+          type: integer
         code:
           type: string
         redirectTo:
@@ -18653,6 +18735,15 @@ components:
       properties:
         logoutRequest:
           type: string
+    CertExportResponse:
+      type: object
+      properties:
+        name:
+          type: string
+        certificate:
+          type: string
+        privateKey:
+          type: string
     ClientAuthenticateRequest:
       type: object
       required:
@@ -18733,6 +18824,14 @@ components:
         organizationId:
           type: string
           format: uuid
+        termsOfUse:
+          type: string
+          maxLength: 100000
+          description: Sanitized HTML body content for the sign-in terms dialog; empty uses the built-in default.
+        privacyPolicy:
+          type: string
+          maxLength: 100000
+          description: Sanitized HTML body content for the sign-up privacy dialog; empty uses the built-in default.
         tokenSigningMethod:
           type: string
           enum:
@@ -18783,6 +18882,15 @@ components:
           type: string
         provider:
           type: string
+        generate:
+          type: boolean
+          description: Server-side key pair + self-signed X.509 generation from cryptoAlgorithm/bitSize/expireInYears; not supported for type SSL.
+        cryptoAlgorithm:
+          type: string
+        bitSize:
+          type: integer
+        expireInYears:
+          type: integer
     CreateCouponRequest:
       type: object
       properties:
@@ -18899,6 +19007,14 @@ components:
           type: string
         algorithm:
           type: string
+        generate:
+          type: boolean
+          description: Server-side asymmetric key pair generation; publicKey must be supplied when generate is false.
+        bitSize:
+          type: integer
+        privateKey:
+          type: string
+          writeOnly: true
     CreateLdapRequest:
       type: object
       required:
@@ -19065,18 +19181,118 @@ components:
     CreateProviderRequest:
       type: object
       required:
-        - type
+        - organizationId
         - name
+        - displayName
+        - category
+        - providerType
       properties:
-        type:
+        organizationId:
           type: string
         name:
           type: string
+        displayName:
+          type: string
         category:
           type: string
-        config:
+        providerType:
+          type: string
+        subType:
+          type: string
+        method:
+          type: string
+        clientId:
+          type: string
+        clientSecret:
+          type: string
+        clientId2:
+          type: string
+        clientSecret2:
+          type: string
+        providerUrl:
+          type: string
+        authUrl:
+          type: string
+        tokenUrl:
+          type: string
+        userInfoUrl:
+          type: string
+        callbackUrl:
+          type: string
+        signingAlg:
+          type: string
+        scopes:
+          type: array
+          items:
+            type: string
+        idpEntityId:
+          type: string
+        ssoUrl:
+          type: string
+        sloUrl:
+          type: string
+        metadata:
+          type: string
+        issuerUrl:
+          type: string
+        region:
+          type: string
+        host:
+          type: string
+        port:
+          type: integer
+        databaseType:
+          type: string
+        userMapping:
           type: object
           additionalProperties: true
+        template:
+          type: string
+        customApi:
+          type: string
+        customHeader:
+          type: string
+        customBody:
+          type: string
+        admin:
+          type: string
+        password:
+          type: string
+        appSecret:
+          type: string
+          description: Initial application secret. Cannot be initialized together with clientSecret.
+        appId:
+          type: string
+        agentId:
+          type: string
+        contentType:
+          type: string
+        sender:
+          type: string
+        receiver:
+          type: string
+        emailRegex:
+          type: string
+        enablePkce:
+          type: boolean
+        enableProxy:
+          type: boolean
+        httpHeaders:
+          type: object
+          additionalProperties:
+            type: string
+        requireMessageAuthenticator:
+          type: boolean
+        enableSignAuthnRequest:
+          type: boolean
+        customLogoutUrl:
+          type: string
+        customLogo:
+          type: string
+        cert:
+          type: string
+        state:
+          type: string
     CreateRadiusAccountingRequest:
       type: object
       properties:
@@ -19476,6 +19692,8 @@ components:
       properties:
         mfaType:
           type: string
+        providerId:
+          type: string
     InvitationsVerifyResponse:
       type: object
       properties:
@@ -19535,6 +19753,15 @@ components:
       type: object
       properties:
         spnegoToken:
+          type: string
+    KeyExportResponse:
+      type: object
+      properties:
+        name:
+          type: string
+        publicKey:
+          type: string
+        privateKey:
           type: string
     LdapLoginRequest:
       type: object
@@ -19688,6 +19915,14 @@ components:
           type: string
         description:
           type: string
+        termsOfUse:
+          type: string
+          maxLength: 100000
+          description: HTML body content; omit to preserve the current value, send an empty string to clear it.
+        privacyPolicy:
+          type: string
+          maxLength: 100000
+          description: HTML body content; omit to preserve the current value, send an empty string to clear it.
         tokenSigningMethod:
           type: string
           enum:
@@ -19777,11 +20012,29 @@ components:
       properties:
         name:
           type: string
-        description:
+        displayName:
+          type: string
+        manager:
+          type: string
+        contactEmail:
           type: string
         type:
           type: string
-          enum: [virtual, physical, department]
+        parentId:
+          type: string
+        isTopGroup:
+          type: boolean
+        isEnabled:
+          type: boolean
+        homepage:
+          type: string
+        users:
+          type: array
+          items:
+            type: string
+        revision:
+          type: integer
+          format: int64
     PatchKeyRequest:
       type: object
       properties:
@@ -19886,11 +20139,110 @@ components:
     PatchProviderRequest:
       type: object
       properties:
-        name:
+        displayName:
           type: string
-        config:
+        category:
+          type: string
+        providerType:
+          type: string
+        subType:
+          type: string
+        method:
+          type: string
+        clientId:
+          type: string
+        clientSecret:
+          type: string
+        clientId2:
+          type: string
+        clientSecret2:
+          type: string
+        providerUrl:
+          type: string
+        authUrl:
+          type: string
+        tokenUrl:
+          type: string
+        userInfoUrl:
+          type: string
+        callbackUrl:
+          type: string
+        signingAlg:
+          type: string
+        scopes:
+          type: array
+          items:
+            type: string
+        idpEntityId:
+          type: string
+        ssoUrl:
+          type: string
+        sloUrl:
+          type: string
+        metadata:
+          type: string
+        issuerUrl:
+          type: string
+        region:
+          type: string
+        host:
+          type: string
+        port:
+          type: integer
+        databaseType:
+          type: string
+        userMapping:
           type: object
           additionalProperties: true
+        template:
+          type: string
+        customApi:
+          type: string
+        customHeader:
+          type: string
+        customBody:
+          type: string
+        admin:
+          type: string
+        password:
+          type: string
+        appSecret:
+          type: string
+          description: Omit to keep the stored secret; a non-empty value rotates it. Blank values are rejected.
+        appId:
+          type: string
+        agentId:
+          type: string
+        contentType:
+          type: string
+        sender:
+          type: string
+        receiver:
+          type: string
+        emailRegex:
+          type: string
+        enablePkce:
+          type: boolean
+        enableProxy:
+          type: boolean
+        httpHeaders:
+          type: object
+          additionalProperties:
+            type: string
+        requireMessageAuthenticator:
+          type: boolean
+        enableSignAuthnRequest:
+          type: boolean
+        customLogoutUrl:
+          type: string
+        customLogo:
+          type: string
+        cert:
+          type: string
+        state:
+          type: string
+        revision:
+          type: integer
     PatchRadiusAccountingRequest:
       type: object
       properties:
@@ -19986,16 +20338,69 @@ components:
     PatchUserRequest:
       type: object
       properties:
-        displayName:
+        externalId:
           type: string
-        email:
+        signupApplicationId:
           type: string
-        phone:
+        userType:
           type: string
-        enabled:
+        status:
+          type: string
+        isAdmin:
           type: boolean
-        locked:
+        isForbidden:
           type: boolean
+        isDeleted:
+          type: boolean
+        isOnline:
+          type: boolean
+        createdIp:
+          type: string
+        tag:
+          type: string
+        score:
+          type: integer
+        karma:
+          type: integer
+        ranking:
+          type: integer
+        language:
+          type: string
+        title:
+          type: string
+        balance:
+          type: number
+          format: double
+        balanceCredit:
+          type: number
+          format: double
+        balanceCurrency:
+          type: string
+        ipWhitelist:
+          type: string
+        custom1:
+          type: string
+        custom2:
+          type: string
+        custom3:
+          type: string
+        custom4:
+          type: string
+        custom5:
+          type: string
+        custom6:
+          type: string
+        custom7:
+          type: string
+        custom8:
+          type: string
+        custom9:
+          type: string
+        custom10:
+          type: string
+        revision:
+          type: integer
+          format: int64
     PatchWebhookRequest:
       type: object
       properties:
@@ -20089,6 +20494,19 @@ components:
           type: string
           description: Base64url-encoded RSA public exponent.
       additionalProperties: false
+    RadiusMfaProviderOptionList:
+      type: array
+      description: Enabled RADIUS MFA providers available to the authenticated user; contains no provider secrets.
+      items:
+        type: object
+        required:
+          - id
+          - displayName
+        properties:
+          id:
+            type: string
+          displayName:
+            type: string
     RegisterOAuthClientRequest:
       type: object
       required:
@@ -20211,7 +20629,7 @@ components:
         revision:
           type: integer
           format: int64
-          description: Expected users.revision from the read API; a stale or missing value is rejected with 409.
+          description: Expected users.revision from the read API; a stale value is rejected with 412 and a missing precondition with 428.
         items:
           type: array
           items:
@@ -20825,11 +21243,6 @@ components:
               type: boolean
             bindUserAgent:
               type: boolean
-            mfaRememberHours:
-              type: integer
-            mfaRememberInHours:
-              type: integer
-              deprecated: true
         riskPolicy:
           type: object
           additionalProperties: true
@@ -20866,10 +21279,16 @@ components:
                   type: string
     UpdateProviderConfigRequest:
       type: object
+      required:
+        - configType
       properties:
+        configType:
+          type: string
+          description: Provider configuration namespace; currently default.
         config:
           type: object
           additionalProperties: true
+          description: Non-secret provider configuration. Secret rotation uses PATCH /api/v1/providers/{id}.
     UpdateTranslationsRequest:
       type: object
       properties:

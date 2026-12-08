@@ -304,6 +304,47 @@ func TestApplication_SigninMethods(t *testing.T) {
 	}
 }
 
+func TestApplication_CaptchaPolicyVisibility(t *testing.T) {
+	tests := []struct {
+		name        string
+		signinItems []SigninItemConfig
+		signupItems []SignupItem
+		wantSignin  bool
+		wantSignup  bool
+	}{
+		{name: "defaults visible", wantSignin: true, wantSignup: true},
+		{
+			name:        "explicit hidden",
+			signinItems: []SigninItemConfig{{Name: "Captcha", Visible: false}},
+			signupItems: []SignupItem{{Name: "Captcha", Visible: false}},
+		},
+		{
+			name:        "none rule hidden",
+			signinItems: []SigninItemConfig{{Name: "Captcha", Visible: true, Rule: "None"}},
+			signupItems: []SignupItem{{Name: "Captcha", Visible: true, Rule: "None"}},
+		},
+		{
+			name:        "explicit visible",
+			signinItems: []SigninItemConfig{{Name: "Captcha", Visible: true}},
+			signupItems: []SignupItem{{Name: "Captcha", Visible: true}},
+			wantSignin:  true,
+			wantSignup:  true,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			app := Application{SigninItems: tt.signinItems, SignupItems: tt.signupItems}
+			if got := app.CaptchaSigninVisible(); got != tt.wantSignin {
+				t.Errorf("CaptchaSigninVisible() = %v, want %v", got, tt.wantSignin)
+			}
+			if got := app.CaptchaSignupVisible(); got != tt.wantSignup {
+				t.Errorf("CaptchaSignupVisible() = %v, want %v", got, tt.wantSignup)
+			}
+		})
+	}
+}
+
 func TestApplication_SigninItemConfigs(t *testing.T) {
 	app := Application{
 		ID: "app-1",

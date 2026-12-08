@@ -36,7 +36,7 @@ func TestNewService(t *testing.T) {
 	t.Parallel()
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
-	uow := uowmock.NewMockUnitOfWork(ctrl)
+	uow := uowmock.NewAuditUnitOfWork(ctrl)
 
 	svc := NewService(fakeClock{fixedTime: time.Now()}, fakeUUIDGenerator{fixedID: "test"}, uow)
 	assert.NotNil(t, svc.Clock)
@@ -48,7 +48,7 @@ func TestNewServiceWithScheduler(t *testing.T) {
 	t.Parallel()
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
-	uow := uowmock.NewMockUnitOfWork(ctrl)
+	uow := uowmock.NewAuditUnitOfWork(ctrl)
 
 	svc := NewServiceWithScheduler(fakeClock{fixedTime: time.Now()}, fakeUUIDGenerator{fixedID: "test"}, uow, nil)
 	assert.Nil(t, svc.Scheduler)
@@ -122,7 +122,7 @@ func TestService_CreateLdap_Success(t *testing.T) {
 	defer ctrl.Finish()
 
 	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
-	uow := uowmock.NewMockUnitOfWork(ctrl)
+	uow := uowmock.NewAuditUnitOfWork(ctrl)
 	ldapRepo := ldapsmock.NewMockRepository(ctrl)
 
 	uow.EXPECT().Ldaps().Return(ldapRepo).AnyTimes()
@@ -154,7 +154,7 @@ func TestService_CreateLdap_IsEnabledFalse(t *testing.T) {
 	defer ctrl.Finish()
 
 	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
-	uow := uowmock.NewMockUnitOfWork(ctrl)
+	uow := uowmock.NewAuditUnitOfWork(ctrl)
 	ldapRepo := ldapsmock.NewMockRepository(ctrl)
 
 	uow.EXPECT().Ldaps().Return(ldapRepo).AnyTimes()
@@ -189,7 +189,7 @@ func TestService_ListLdaps_Empty(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	uow := uowmock.NewMockUnitOfWork(ctrl)
+	uow := uowmock.NewAuditUnitOfWork(ctrl)
 	ldapRepo := ldapsmock.NewMockRepository(ctrl)
 	uow.EXPECT().Ldaps().Return(ldapRepo).AnyTimes()
 	ldapRepo.EXPECT().List(gomock.Any(), gomock.Any()).Return([]*domain.Ldap{}, int64(0), nil)
@@ -212,7 +212,7 @@ func TestService_ListLdaps_WithData(t *testing.T) {
 	defer ctrl.Finish()
 
 	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
-	uow := uowmock.NewMockUnitOfWork(ctrl)
+	uow := uowmock.NewAuditUnitOfWork(ctrl)
 	ldapRepo := ldapsmock.NewMockRepository(ctrl)
 	uow.EXPECT().Ldaps().Return(ldapRepo).AnyTimes()
 	ldapRepo.EXPECT().List(gomock.Any(), gomock.Any()).Return(
@@ -241,7 +241,7 @@ func TestService_GetLdap_NotFound(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	uow := uowmock.NewMockUnitOfWork(ctrl)
+	uow := uowmock.NewAuditUnitOfWork(ctrl)
 	ldapRepo := ldapsmock.NewMockRepository(ctrl)
 	uow.EXPECT().Ldaps().Return(ldapRepo).AnyTimes()
 	ldapRepo.EXPECT().GetByIDForOrganization(gomock.Any(), "nonexistent", "org-1").Return(nil, apperrors.NewNotFound("ldap not found"))
@@ -262,7 +262,7 @@ func TestService_GetLdap_Success(t *testing.T) {
 	defer ctrl.Finish()
 
 	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
-	uow := uowmock.NewMockUnitOfWork(ctrl)
+	uow := uowmock.NewAuditUnitOfWork(ctrl)
 	ldapRepo := ldapsmock.NewMockRepository(ctrl)
 	uow.EXPECT().Ldaps().Return(ldapRepo).AnyTimes()
 	ldapRepo.EXPECT().GetByIDForOrganization(gomock.Any(), "l1", "org-1").Return(&domain.Ldap{
@@ -291,7 +291,7 @@ func TestService_PatchLdap_RevisionMismatch(t *testing.T) {
 	defer ctrl.Finish()
 
 	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
-	uow := uowmock.NewMockUnitOfWork(ctrl)
+	uow := uowmock.NewAuditUnitOfWork(ctrl)
 	ldapRepo := ldapsmock.NewMockRepository(ctrl)
 	uow.EXPECT().Ldaps().Return(ldapRepo).AnyTimes()
 	uow.EXPECT().WithinTransaction(gomock.Any(), gomock.Any()).DoAndReturn(
@@ -310,7 +310,8 @@ func TestService_PatchLdap_RevisionMismatch(t *testing.T) {
 	err := svc.PatchLdap(context.Background(), "org-1", PatchLdapCommand{ID: "l1", Revision: 1})
 	require.Error(t, err)
 	appErr := apperrors.FromError(err)
-	assert.Equal(t, apperrors.CodeConflict, appErr.Code)
+	assert.Equal(t, apperrors.CodePreconditionFailed, appErr.Code)
+	assert.Equal(t, int64(2), appErr.Meta["revision"])
 }
 
 func TestService_PatchLdap_Success(t *testing.T) {
@@ -319,7 +320,7 @@ func TestService_PatchLdap_Success(t *testing.T) {
 	defer ctrl.Finish()
 
 	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
-	uow := uowmock.NewMockUnitOfWork(ctrl)
+	uow := uowmock.NewAuditUnitOfWork(ctrl)
 	ldapRepo := ldapsmock.NewMockRepository(ctrl)
 	uow.EXPECT().Ldaps().Return(ldapRepo).AnyTimes()
 	uow.EXPECT().WithinTransaction(gomock.Any(), gomock.Any()).DoAndReturn(
@@ -353,7 +354,7 @@ func TestService_DeleteLdap(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	uow := uowmock.NewMockUnitOfWork(ctrl)
+	uow := uowmock.NewAuditUnitOfWork(ctrl)
 	ldapRepo := ldapsmock.NewMockRepository(ctrl)
 	uow.EXPECT().Ldaps().Return(ldapRepo).AnyTimes()
 	uow.EXPECT().WithinTransaction(gomock.Any(), gomock.Any()).DoAndReturn(
@@ -403,7 +404,7 @@ func TestService_TestConnection_NoClient(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	uow := uowmock.NewMockUnitOfWork(ctrl)
+	uow := uowmock.NewAuditUnitOfWork(ctrl)
 	ldapRepo := ldapsmock.NewMockRepository(ctrl)
 	uow.EXPECT().Ldaps().Return(ldapRepo).AnyTimes()
 	ldapRepo.EXPECT().GetByIDForOrganization(gomock.Any(), "l1", "org-1").Return(&domain.Ldap{
@@ -427,7 +428,7 @@ func TestService_PreviewUsers_NoSyncer(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	uow := uowmock.NewMockUnitOfWork(ctrl)
+	uow := uowmock.NewAuditUnitOfWork(ctrl)
 	ldapRepo := ldapsmock.NewMockRepository(ctrl)
 	uow.EXPECT().Ldaps().Return(ldapRepo).AnyTimes()
 	ldapRepo.EXPECT().GetByIDForOrganization(gomock.Any(), "l1", "org-1").Return(&domain.Ldap{ID: "l1", OrganizationID: "org-1"}, nil)
@@ -449,7 +450,7 @@ func TestService_SyncLdap_NoSyncer(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	uow := uowmock.NewMockUnitOfWork(ctrl)
+	uow := uowmock.NewAuditUnitOfWork(ctrl)
 	ldapRepo := ldapsmock.NewMockRepository(ctrl)
 	uow.EXPECT().Ldaps().Return(ldapRepo).AnyTimes()
 	ldapRepo.EXPECT().GetByIDForOrganization(gomock.Any(), "l1", "org-1").Return(&domain.Ldap{ID: "l1", OrganizationID: "org-1", IsEnabled: true}, nil)
@@ -471,7 +472,7 @@ func TestService_SyncLdap_Disabled(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	uow := uowmock.NewMockUnitOfWork(ctrl)
+	uow := uowmock.NewAuditUnitOfWork(ctrl)
 	ldapRepo := ldapsmock.NewMockRepository(ctrl)
 	uow.EXPECT().Ldaps().Return(ldapRepo).AnyTimes()
 	ldapRepo.EXPECT().GetByIDForOrganization(gomock.Any(), "l1", "org-1").Return(&domain.Ldap{ID: "l1", OrganizationID: "org-1", IsEnabled: false}, nil)

@@ -217,6 +217,12 @@ func (s *Service) ImportApplication(ctx context.Context, payload ImportPayload) 
 	if err := validateApplicationTextLength("description", payload.Export.Description); err != nil {
 		return nil, err
 	}
+	if err := validateApplicationLegalText("termsOfUse", payload.Export.TermsOfUse); err != nil {
+		return nil, err
+	}
+	if err := validateApplicationLegalText("privacyPolicy", payload.Export.PrivacyPolicy); err != nil {
+		return nil, err
+	}
 	if err := validateRedirectURILimits("redirectUris", redirectURIs); err != nil {
 		return nil, err
 	}

@@ -47,7 +47,7 @@ func (n *GoogleChatNotifier) Send(ctx context.Context, notification *Notificatio
 
 	resp, err := n.HTTPClient.Do(req)
 	if err != nil {
-		return apperrors.WrapInternalf(err, "send google chat notification")
+		return providerTransportError("google chat", "send request", err)
 	}
 	defer resp.Body.Close()
 

@@ -2,6 +2,7 @@ package aigateway
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"time"
 
@@ -75,6 +76,28 @@ func quotaTestKey() *domain.LlmApiKey {
 	return &domain.LlmApiKey{ID: "k-1", OrganizationID: "org-1", Status: domain.APIKeyStatusActive}
 }
 
+func TestBuildQuotaKey_NamespacesOrganization(t *testing.T) {
+	now := time.Date(2026, 10, 14, 12, 0, 0, 0, time.UTC)
+	organization := &domain.LlmQuotaPolicy{
+		OrganizationID: "org-1", Scope: "organization", LimitType: domain.LimitTypeRPM,
+	}
+	otherOrganization := *organization
+	otherOrganization.OrganizationID = "org-2"
+	if buildQuotaKey(organization, now) == buildQuotaKey(&otherOrganization, now) {
+		t.Fatal("organization quota counters must not collide across tenants")
+	}
+
+	alias := &domain.LlmQuotaPolicy{
+		OrganizationID: "org-1", Scope: "alias", ScopeRef: strPtr("shared"),
+		LimitType: domain.LimitTypeTPM,
+	}
+	otherAlias := *alias
+	otherAlias.OrganizationID = "org-2"
+	if buildQuotaKey(alias, now) == buildQuotaKey(&otherAlias, now) {
+		t.Fatal("alias quota counters must not collide across tenants")
+	}
+}
+
 func TestEnforceQuota_DisabledRPMPolicyNotEnforced(t *testing.T) {
 	meter := newMockQuotaMeter()
 	p := &domain.LlmQuotaPolicy{
@@ -145,6 +168,55 @@ func TestEnforceQuota_ListActivePreferred(t *testing.T) {
 	}
 }
 
+type failingQuotaMeter struct{ err error }
+
+func (m failingQuotaMeter) Incr(context.Context, string, int64, time.Duration) (int64, error) {
+	return 0, m.err
+}
+func (m failingQuotaMeter) Get(context.Context, string) (int64, error) { return 0, m.err }
+func (m failingQuotaMeter) TryIncr(context.Context, string, int64, int64, time.Duration) (bool, int64, error) {
+	return false, 0, m.err
+}
+
+func TestEnforceQuota_RuntimeErrorsFailClosed(t *testing.T) {
+	meterErr := errors.New("redis unavailable")
+	cases := []struct {
+		name string
+		key  *domain.LlmApiKey
+	}{
+		{name: "rpm", key: &domain.LlmApiKey{ID: "k-1", OrganizationID: "org-1", RPMLimit: intPtr(10)}},
+		{name: "tpm", key: &domain.LlmApiKey{ID: "k-1", OrganizationID: "org-1", TPMLimit: intPtr(10)}},
+		{name: "budget", key: &domain.LlmApiKey{ID: "k-1", OrganizationID: "org-1", MonthlyBudget: float64Ptr(1)}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			svc := quotaTestService(failingQuotaMeter{err: meterErr}, nil)
+			err := svc.enforceQuota(context.Background(), tc.key, "gpt-4", makeValidReq())
+			if err == nil || apperrors.FromError(err).Code != apperrors.CodeUnavailable {
+				t.Fatalf("meter runtime error must fail closed, got %v", err)
+			}
+		})
+	}
+}
+
+func TestEnforceQuota_PolicyRuntimeErrorsFailClosed(t *testing.T) {
+	meterErr := errors.New("redis unavailable")
+	svc := quotaTestService(failingQuotaMeter{err: meterErr}, &fakeQuotaListRepo{listErr: meterErr})
+	if err := svc.enforceQuota(context.Background(), quotaTestKey(), "gpt-4", makeValidReq()); err == nil {
+		t.Fatal("policy repository failure must not silently disable quota enforcement")
+	}
+}
+
+func TestEnforceQuota_NilMeterIsExplicitlyDisabled(t *testing.T) {
+	svc := quotaTestService(nil, &fakeQuotaListRepo{listErr: errors.New("must not be read")})
+	if err := svc.enforceQuota(context.Background(), quotaTestKey(), "gpt-4", makeValidReq()); err != nil {
+		t.Fatalf("nil meter is the explicit development disablement, got %v", err)
+	}
+}
+
+func intPtr(v int) *int             { return &v }
+func float64Ptr(v float64) *float64 { return &v }
+
 // ── BE-C-04: MonthlyBudget 请求前比对 ──────────────────────────────────
 
 func TestEnforceQuota_MonthlyBudgetExceeded(t *testing.T) {
@@ -179,16 +251,6 @@ func TestEnforceQuota_MonthlyBudgetUnderLimit(t *testing.T) {
 
 // ── BE-C-05: 数据面租户上下文 ──────────────────────────────────────────
 
-type scopeCapturingUsageLogs struct {
-	mockUsageLogsRepo
-	scope tenantctx.TenantScope
-}
-
-func (m *scopeCapturingUsageLogs) Create(ctx context.Context, u *domain.UsageLog) error {
-	m.scope = tenantctx.TenantScopeFromContext(ctx)
-	return m.mockUsageLogsRepo.Create(ctx, u)
-}
-
 type scopeCapturingApiKeys struct {
 	stubRepo
 	scope tenantctx.TenantScope
@@ -201,9 +263,8 @@ func (f *scopeCapturingApiKeys) GetByHash(ctx context.Context, hash string) (*do
 
 func TestGatewayService_Chat_BindsKeyTenant(t *testing.T) {
 	svc, _, _, _ := makeService(t)
-	usage := &scopeCapturingUsageLogs{}
 	keys := &scopeCapturingApiKeys{}
-	svc.UsageLogs = usage
+	uow := svc.UoW.(*mockAIGatewayUoW)
 	svc.ApiKeys = keys
 
 	if _, err := svc.Chat(context.Background(), "hash-xyz", "gpt-4", makeValidReq()); err != nil {
@@ -214,22 +275,21 @@ func TestGatewayService_Chat_BindsKeyTenant(t *testing.T) {
 		t.Fatalf("GetByHash must run under system scope, got %q", keys.scope.Mode)
 	}
 	// 业务落库：必须绑定 key.OrganizationID（Strict）
-	if usage.scope.Mode != tenantctx.TenantFilterStrict || usage.scope.OrganizationID != "org-1" {
-		t.Fatalf("usage write must run under strict key tenant, got mode=%q org=%q", usage.scope.Mode, usage.scope.OrganizationID)
+	if uow.usageScope.Mode != tenantctx.TenantFilterStrict || uow.usageScope.OrganizationID != "org-1" {
+		t.Fatalf("usage write must run under strict key tenant, got mode=%q org=%q", uow.usageScope.Mode, uow.usageScope.OrganizationID)
 	}
 }
 
 func TestGatewayService_Embedding_BindsKeyTenant(t *testing.T) {
 	svc, _, upstream, _ := makeService(t)
 	upstream.embedResp = &domain.CanonicalResponse{InputTokens: 1, TotalTokens: 1}
-	usage := &scopeCapturingUsageLogs{}
-	svc.UsageLogs = usage
+	uow := svc.UoW.(*mockAIGatewayUoW)
 
 	if _, err := svc.Embedding(context.Background(), "hash-xyz", "emb", makeValidReq()); err != nil {
 		t.Fatalf("unexpected err: %v", err)
 	}
-	if usage.scope.Mode != tenantctx.TenantFilterStrict || usage.scope.OrganizationID != "org-1" {
-		t.Fatalf("embedding usage write must run under strict key tenant, got mode=%q org=%q", usage.scope.Mode, usage.scope.OrganizationID)
+	if uow.usageScope.Mode != tenantctx.TenantFilterStrict || uow.usageScope.OrganizationID != "org-1" {
+		t.Fatalf("embedding usage write must run under strict key tenant, got mode=%q org=%q", uow.usageScope.Mode, uow.usageScope.OrganizationID)
 	}
 }
 

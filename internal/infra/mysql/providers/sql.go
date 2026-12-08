@@ -175,10 +175,14 @@ SET display_name = ?,
     variant = ?,
     name = ?
 WHERE id = ? AND revision = ?
-  AND (? = '' OR organization_id = ?)`
+  AND (? = '' OR organization_id = ?)
+  AND deleted_at IS NULL`
 
-	// querySelectRevision 回读 revision
-	querySelectRevision = `SELECT revision FROM ` + btProviders + ` WHERE id = ?`
+	// querySelectRevision 回读 revision；租户与软删可见性同 UPDATE。
+	querySelectRevision = `SELECT revision FROM ` + btProviders + `
+WHERE id = ?
+  AND (? = '' OR organization_id = ?)
+  AND deleted_at IS NULL`
 
 	// queryUpsertProviderConfig — 方言敏感：UPSERT 经 mysqlshared.Dialect.Upsert 生成
 	queryUpsertProviderConfig = `INSERT INTO ` + btProviderConfigs + ` (provider_id, config_type, config, updated_at) VALUES (?, ?, ?, ?)

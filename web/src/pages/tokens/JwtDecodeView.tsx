@@ -1,7 +1,8 @@
 import { useState } from "react";
-import { App, Button, Card, Input, Space, Typography } from "antd";
+import { Button, Card, Input, Space, Typography } from "antd";
 import { CopyOutlined } from "@ant-design/icons";
 import { useTranslation } from "react-i18next";
+import { copyWithFeedback } from "@/shared/lib/copy-feedback";
 
 type DecodedPart = {
   header: Record<string, unknown>;
@@ -41,8 +42,6 @@ function JsonBlock({
   color: string;
 }) {
   const { t } = useTranslation("resource");
-  const { t: tc } = useTranslation("common");
-  const { message } = App.useApp();
   const text = JSON.stringify(data, null, 2);
   const entries = Object.entries(data);
 
@@ -71,10 +70,7 @@ function JsonBlock({
           size="small"
           icon={<CopyOutlined />}
           onClick={() => {
-            void navigator.clipboard.writeText(text).then(
-              () => message.success(tc("copySuccess")),
-              () => message.error(tc("copyFailed")),
-            );
+            void copyWithFeedback(text);
           }}
         >
           {t("token.jwt.copy")}

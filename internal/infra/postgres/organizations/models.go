@@ -53,6 +53,9 @@ type organizationRow struct {
 	// DefaultApplicationID comes from the LEFT JOINed organization_settings row;
 	// it is empty when the organization has no settings row (same as detail).
 	DefaultApplicationID string
+	// DefaultApplicationName 来自 LEFT JOIN applications：默认应用不可见（RLS）
+	// 或已删除时为空串。
+	DefaultApplicationName string
 }
 
 type organizationSettingsRow struct {

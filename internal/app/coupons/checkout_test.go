@@ -1,6 +1,8 @@
 package coupons
 
 import (
+	commerceuow "github.com/guliangiam/guliangiam/internal/app/uow/commerce"
+
 	"context"
 	"testing"
 	"time"
@@ -16,7 +18,7 @@ func TestService_ValidateCoupon_ExactCodeOnly(t *testing.T) {
 		{ID: "c-1", OrganizationID: "org-1", Code: "SUMMER20", State: coupondomain.StateActive,
 			DiscountType: "percentage", Discount: 20, CreatedAt: now, UpdatedAt: now},
 	}}
-	svc := Service{Clock: fakeClock{fixedTime: now}, UOW: testUnitOfWork{couponRepo: repo, couponUsageRepo: &mockCouponUsageRepo{}}}
+	svc := Service{Clock: fakeClock{fixedTime: now}, UOW: commerceuow.NewUnitOfWork(&testUnitOfWork{couponRepo: repo, couponUsageRepo: &mockCouponUsageRepo{}})}
 	r, err := svc.ValidateCoupon(context.Background(), "org-1", "SUM", "", nil, 100)
 	if err != nil {
 		t.Fatalf("error = %v", err)
@@ -36,7 +38,7 @@ func TestService_ValidateCoupon_CrossTenantNotFound(t *testing.T) {
 		{ID: "c-1", OrganizationID: "org-2", Code: "SAVE10", State: coupondomain.StateActive,
 			DiscountType: "fixed", Discount: 10, CreatedAt: now, UpdatedAt: now},
 	}}
-	svc := Service{Clock: fakeClock{fixedTime: now}, UOW: testUnitOfWork{couponRepo: repo, couponUsageRepo: &mockCouponUsageRepo{}}}
+	svc := Service{Clock: fakeClock{fixedTime: now}, UOW: commerceuow.NewUnitOfWork(&testUnitOfWork{couponRepo: repo, couponUsageRepo: &mockCouponUsageRepo{}})}
 	r, err := svc.ValidateCoupon(context.Background(), "org-1", "SAVE10", "", nil, 100)
 	if err != nil {
 		t.Fatalf("error = %v", err)
@@ -52,7 +54,7 @@ func TestService_ValidateCoupon_Exhausted(t *testing.T) {
 		{ID: "c-1", OrganizationID: "org-1", Code: "SAVE10", State: coupondomain.StateActive,
 			DiscountType: "fixed", Discount: 10, Quantity: 1, UsedCount: 1, CreatedAt: now, UpdatedAt: now},
 	}}
-	svc := Service{Clock: fakeClock{fixedTime: now}, UOW: testUnitOfWork{couponRepo: repo, couponUsageRepo: &mockCouponUsageRepo{}}}
+	svc := Service{Clock: fakeClock{fixedTime: now}, UOW: commerceuow.NewUnitOfWork(&testUnitOfWork{couponRepo: repo, couponUsageRepo: &mockCouponUsageRepo{}})}
 	r, err := svc.ValidateCoupon(context.Background(), "org-1", "SAVE10", "", nil, 100)
 	if err != nil {
 		t.Fatalf("error = %v", err)
@@ -70,7 +72,7 @@ func TestService_IncrementCouponUsage_QuantityGuard(t *testing.T) {
 	}}
 	usageRepo := &mockCouponUsageRepo{}
 	svc := Service{Clock: fakeClock{fixedTime: now}, UUID: fakeUUIDGenerator{fixedID: "uid"},
-		UOW: testUnitOfWork{couponRepo: repo, couponUsageRepo: usageRepo}}
+		UOW: commerceuow.NewUnitOfWork(&testUnitOfWork{couponRepo: repo, couponUsageRepo: usageRepo})}
 	err := svc.IncrementCouponUsage(context.Background(), "c-1", "u-1", "o-1")
 	if err == nil {
 		t.Fatal("expected conflict when quantity exhausted")
@@ -111,7 +113,7 @@ func TestService_IncrementCouponUsage_DisabledRejected(t *testing.T) {
 		{ID: "c-1", OrganizationID: "org-1", State: coupondomain.StateDisabled, Revision: 1, CreatedAt: now, UpdatedAt: now},
 	}}
 	svc := Service{Clock: fakeClock{fixedTime: now}, UUID: fakeUUIDGenerator{fixedID: "uid"},
-		UOW: testUnitOfWork{couponRepo: repo, couponUsageRepo: &mockCouponUsageRepo{}}}
+		UOW: commerceuow.NewUnitOfWork(&testUnitOfWork{couponRepo: repo, couponUsageRepo: &mockCouponUsageRepo{}})}
 	if err := svc.IncrementCouponUsage(context.Background(), "c-1", "u-1", "o-1"); err == nil {
 		t.Fatal("disabled coupon must not be consumable")
 	}
@@ -141,7 +143,7 @@ func TestResolveCheckoutCoupon_DiscountCapped(t *testing.T) {
 			c.CreatedAt = now
 			c.UpdatedAt = now
 			repo := &mockCouponRepo{coupons: []*coupondomain.Coupon{&c}}
-			tx := testUnitOfWork{couponRepo: repo, couponUsageRepo: &mockCouponUsageRepo{}}
+			tx := &testUnitOfWork{couponRepo: repo, couponUsageRepo: &mockCouponUsageRepo{}}
 			discount, coupon, err := ResolveCheckoutCoupon(context.Background(), tx, fakeClock{fixedTime: now}, "org-1", "SAVE", "u-1", nil, tt.amount)
 			if err != nil {
 				t.Fatalf("error = %v", err)
@@ -176,7 +178,7 @@ func TestResolveCheckoutCoupon_Rejections(t *testing.T) {
 				tt.mutate(&c)
 			}
 			repo := &mockCouponRepo{coupons: []*coupondomain.Coupon{&c}}
-			tx := testUnitOfWork{couponRepo: repo, couponUsageRepo: &mockCouponUsageRepo{}}
+			tx := &testUnitOfWork{couponRepo: repo, couponUsageRepo: &mockCouponUsageRepo{}}
 			_, _, err := ResolveCheckoutCoupon(context.Background(), tx, fakeClock{fixedTime: now}, "org-1", tt.code, "u-1", nil, 100)
 			if err == nil {
 				t.Fatal("expected rejection")
@@ -194,7 +196,7 @@ func TestRecordUsageInTx_PersistsIncrementAndUsage(t *testing.T) {
 	c := &coupondomain.Coupon{ID: "c-1", OrganizationID: "org-1", State: coupondomain.StateActive, Revision: 1, CreatedAt: now, UpdatedAt: now}
 	repo := &mockCouponRepo{coupons: []*coupondomain.Coupon{c}}
 	usageRepo := &mockCouponUsageRepo{}
-	tx := testUnitOfWork{couponRepo: repo, couponUsageRepo: usageRepo}
+	tx := &testUnitOfWork{couponRepo: repo, couponUsageRepo: usageRepo}
 	if err := RecordUsageInTx(context.Background(), tx, fakeClock{fixedTime: now}, fakeUUIDGenerator{fixedID: "usage-1"}, c, "u-1", "o-1"); err != nil {
 		t.Fatalf("error = %v", err)
 	}

@@ -38,7 +38,7 @@ func TestResolvePasswordPolicy_StringIntValues(t *testing.T) {
 	}
 }
 
-func TestResolvePasswordPolicy_BoolStringValues(t *testing.T) {
+func TestResolvePasswordPolicy_FalseStringCannotDisableBaseline(t *testing.T) {
 	org := &orgdomain.Organization{
 		Security: orgdomain.OrganizationSecurityPolicy{
 			PasswordPolicy: map[string]interface{}{
@@ -51,8 +51,8 @@ func TestResolvePasswordPolicy_BoolStringValues(t *testing.T) {
 	if !policy.RequireUppercase {
 		t.Error("RequireUppercase should be true (from string 'true')")
 	}
-	if policy.RequireDigit {
-		t.Error("RequireDigit should be false (from string 'false')")
+	if !policy.RequireDigit {
+		t.Error("RequireDigit must remain true even when a legacy value says 'false'")
 	}
 }
 

@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"io"
 	"net/http"
 
 	"github.com/guliangiam/guliangiam/internal/platform/ssrf"
@@ -64,15 +63,18 @@ func (n *WeComNotifier) Send(ctx context.Context, notif *Notification) error {
 
 	resp, err := n.HTTPClient.Do(req)
 	if err != nil {
-		return apperrors.WrapInternalf(err, "wecom notification: send request")
+		return providerTransportError("wecom", "send request", err)
 	}
 	defer resp.Body.Close()
 
-	respBody, _ := io.ReadAll(resp.Body)
+	respBody, err := readProviderResponseBody("wecom", resp)
+	if err != nil {
+		return err
+	}
 	if resp.StatusCode != http.StatusOK {
-		return apperrors.NewInternalf("wecom notification: unexpected status %d: %s", resp.StatusCode, string(respBody))
+		return providerHTTPError("wecom", resp.StatusCode)
 	}
 	// WeCom group robot answers HTTP 200 even for rejected messages; the body
 	// errcode is the authoritative result per the webhook/send spec.
-	return checkProviderCodeBody("wecom", string(respBody))
+	return checkRequiredProviderCodeBody("wecom", string(respBody), "errcode")
 }

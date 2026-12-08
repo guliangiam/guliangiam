@@ -2,6 +2,7 @@ package keys
 
 import (
 	"context"
+	"encoding/json"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -15,6 +16,7 @@ import (
 	appuowmock "github.com/guliangiam/guliangiam/internal/app/uow/mock"
 	domain "github.com/guliangiam/guliangiam/internal/domain/keys"
 	domainmock "github.com/guliangiam/guliangiam/internal/domain/keys/mock"
+	platformcrypto "github.com/guliangiam/guliangiam/internal/platform/crypto"
 	apperrors "github.com/guliangiam/guliangiam/internal/platform/errors"
 	"github.com/guliangiam/guliangiam/internal/platform/tenantctx"
 	authtransport "github.com/guliangiam/guliangiam/internal/transport/http/api/v1/auth"
@@ -27,6 +29,16 @@ const (
 	forgedOrgSessionID = "11111111-1111-1111-1111-111111111111"
 	forgedOrgRequestID = "22222222-2222-2222-2222-222222222222"
 )
+
+// patchPrivatePEM is real PKCS#8 material so the patch passes the app-layer
+// PEM validation introduced alongside the export/generate routes.
+var patchPrivatePEM = func() string {
+	priv, _, err := platformcrypto.GenerateKeyPairPEM("ES256", 0)
+	if err != nil {
+		panic(err)
+	}
+	return priv
+}()
 
 type forgedOrgClock struct{}
 
@@ -52,7 +64,7 @@ func forgedOrgRequest(method, target string, body io.Reader) *http.Request {
 // requests a tenant; the authenticated scope decides the repository filter.
 func TestListKeys_ForgedQueryOrganizationIDIgnored(t *testing.T) {
 	ctrl := gomock.NewController(t)
-	uow := appuowmock.NewMockUnitOfWork(ctrl)
+	uow := appuowmock.NewAuditUnitOfWork(ctrl)
 	repo := domainmock.NewMockRepository(ctrl)
 	uow.EXPECT().Keys().Return(repo).AnyTimes()
 	repo.EXPECT().List(gomock.Any(), gomock.Any()).DoAndReturn(
@@ -75,7 +87,7 @@ func TestListKeys_ForgedQueryOrganizationIDIgnored(t *testing.T) {
 // tenant predicate has to live in the lookup itself.
 func TestGetKey_ForeignTenantIDIsNotReturned(t *testing.T) {
 	ctrl := gomock.NewController(t)
-	mockUOW := appuowmock.NewMockUnitOfWork(ctrl)
+	mockUOW := appuowmock.NewAuditUnitOfWork(ctrl)
 	repo := domainmock.NewMockRepository(ctrl)
 
 	mockUOW.EXPECT().Keys().Return(repo).AnyTimes()
@@ -95,7 +107,7 @@ func TestGetKey_ForeignTenantIDIsNotReturned(t *testing.T) {
 
 func TestPatchKey_ForeignTenantIDIsNotReturned(t *testing.T) {
 	ctrl := gomock.NewController(t)
-	mockUOW := appuowmock.NewMockUnitOfWork(ctrl)
+	mockUOW := appuowmock.NewAuditUnitOfWork(ctrl)
 	repo := domainmock.NewMockRepository(ctrl)
 
 	mockUOW.EXPECT().Keys().Return(repo).AnyTimes()
@@ -121,7 +133,7 @@ func TestPatchKey_ForeignTenantIDIsNotReturned(t *testing.T) {
 
 func TestDeleteKey_ForeignTenantIDIsNotReturned(t *testing.T) {
 	ctrl := gomock.NewController(t)
-	mockUOW := appuowmock.NewMockUnitOfWork(ctrl)
+	mockUOW := appuowmock.NewAuditUnitOfWork(ctrl)
 	repo := domainmock.NewMockRepository(ctrl)
 
 	mockUOW.EXPECT().Keys().Return(repo).AnyTimes()
@@ -185,7 +197,7 @@ func TestPatchKey_MissingTenantRejectedBeforeBodyDecode(t *testing.T) {
 
 func TestGetKey_OwnTenantReturnsDetail(t *testing.T) {
 	ctrl := gomock.NewController(t)
-	mockUOW := appuowmock.NewMockUnitOfWork(ctrl)
+	mockUOW := appuowmock.NewAuditUnitOfWork(ctrl)
 	repo := domainmock.NewMockRepository(ctrl)
 
 	own := &domain.Key{
@@ -207,7 +219,7 @@ func TestGetKey_OwnTenantReturnsDetail(t *testing.T) {
 
 func TestPatchKey_OwnTenantUpdates(t *testing.T) {
 	ctrl := gomock.NewController(t)
-	mockUOW := appuowmock.NewMockUnitOfWork(ctrl)
+	mockUOW := appuowmock.NewAuditUnitOfWork(ctrl)
 	repo := domainmock.NewMockRepository(ctrl)
 
 	own := &domain.Key{ID: "own-key", OrganizationID: forgedOrgSessionID, Revision: 1}
@@ -221,8 +233,9 @@ func TestPatchKey_OwnTenantUpdates(t *testing.T) {
 	repo.EXPECT().Update(gomock.Any(), gomock.Any()).DoAndReturn(
 		func(_ context.Context, k *domain.Key) error {
 			// The existing write semantics still accept private_key updates;
-			// encryption happens in the infra repository.
-			assert.Equal(t, "PATCH-PRIVATE-MATERIAL", k.PrivateKey)
+			// encryption happens in the infra repository. Material must be
+			// parsable PEM — the app layer rejects opaque strings.
+			assert.Equal(t, patchPrivatePEM, k.PrivateKey)
 			return nil
 		},
 	)
@@ -230,17 +243,18 @@ func TestPatchKey_OwnTenantUpdates(t *testing.T) {
 	router := chi.NewRouter()
 	RegisterChiRoutes(router, Handler{Service: appkeys.NewService(forgedOrgClock{}, forgedOrgUUID{}, mockUOW)})
 	recorder := httptest.NewRecorder()
-	router.ServeHTTP(recorder, forgedOrgRequest(http.MethodPatch, "/api/v1/keys/own-key",
-		strings.NewReader(`{"displayName":"renamed","revision":1,"privateKey":"PATCH-PRIVATE-MATERIAL"}`)))
+	patchBody, err := json.Marshal(map[string]any{"displayName": "renamed", "revision": 1, "privateKey": patchPrivatePEM})
+	require.NoError(t, err)
+	router.ServeHTTP(recorder, forgedOrgRequest(http.MethodPatch, "/api/v1/keys/own-key", strings.NewReader(string(patchBody))))
 
 	require.Equal(t, http.StatusOK, recorder.Code)
-	assert.NotContains(t, recorder.Body.String(), "PATCH-PRIVATE-MATERIAL")
+	assert.NotContains(t, recorder.Body.String(), "BEGIN PRIVATE KEY")
 	assert.NotContains(t, recorder.Body.String(), "privateKey")
 }
 
 func TestDeleteKey_OwnTenantDeletes(t *testing.T) {
 	ctrl := gomock.NewController(t)
-	mockUOW := appuowmock.NewMockUnitOfWork(ctrl)
+	mockUOW := appuowmock.NewAuditUnitOfWork(ctrl)
 	repo := domainmock.NewMockRepository(ctrl)
 
 	own := &domain.Key{ID: "own-key", OrganizationID: forgedOrgSessionID, Revision: 1}

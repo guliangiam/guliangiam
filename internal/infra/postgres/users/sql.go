@@ -65,6 +65,7 @@ LEFT JOIN guliangiam.user_mfa_config mc ON mc.user_id = u.id
 LEFT JOIN guliangiam.user_financials fin ON fin.user_id = u.id
 LEFT JOIN guliangiam.user_collections col ON col.user_id = u.id
 LEFT JOIN guliangiam.user_custom_attributes ca ON ca.user_id = u.id
+LEFT JOIN guliangiam.user_profiles p ON p.user_id = u.id AND p.deleted_at IS NULL
 WHERE (CASE WHEN $1 = '' THEN TRUE ELSE u.organization_id = guliangiam.resolve_org_id($1) END)
   AND ($2 = '' OR u.username ILIKE '%' || $2 || '%' OR u.external_id ILIKE '%' || $2 || '%')
   AND u.deleted_at IS NULL
@@ -80,6 +81,7 @@ LEFT JOIN guliangiam.user_mfa_config mc ON mc.user_id = u.id
 LEFT JOIN guliangiam.user_financials fin ON fin.user_id = u.id
 LEFT JOIN guliangiam.user_collections col ON col.user_id = u.id
 LEFT JOIN guliangiam.user_custom_attributes ca ON ca.user_id = u.id
+LEFT JOIN guliangiam.user_profiles p ON p.user_id = u.id AND p.deleted_at IS NULL
 WHERE (CASE WHEN $1 = '' THEN TRUE ELSE u.organization_id = guliangiam.resolve_org_id($1) END)
   AND ($2 = '' OR u.username ILIKE '%' || $2 || '%' OR u.external_id ILIKE '%' || $2 || '%')
   AND u.deleted_at IS NULL
@@ -154,11 +156,16 @@ SET external_id = $1,
     revision = revision + 1
   WHERE id = $19::uuid AND revision = $18 AND organization_id = guliangiam.resolve_org_id($20) AND deleted_at IS NULL`
 
-	// queryUserExistsForOrganization 只在 scoped UPDATE 影响 0 行后被调用，用来区分
-	// 「同租户但 revision 过期」（Conflict）与「跨租户/不存在」（NotFound）。谓词与
-	// UPDATE 完全同构，因此不会泄露其他组织的行是否存在。
-	queryUserExistsForOrganization = `
-SELECT 1 FROM guliangiam.users
+	// queryUserRevisionByID and queryUserRevisionForOrganization classify an
+	// ambiguous zero-row CAS result. Their visibility predicates match the
+	// corresponding core UPDATE exactly. The scoped probe never reveals a row
+	// owned by another organization or a soft-deleted user.
+	queryUserRevisionByID = `
+SELECT revision FROM guliangiam.users
+WHERE id = $1::uuid`
+
+	queryUserRevisionForOrganization = `
+SELECT revision FROM guliangiam.users
 WHERE id = $1::uuid AND organization_id = guliangiam.resolve_org_id($2) AND deleted_at IS NULL`
 	queryUpsertUserSigninTracking = `INSERT INTO guliangiam.user_signin_tracking (user_id, signin_wrong_times, last_signin_wrong_time, last_signin_at, last_signin_ip) VALUES ($1::uuid, $2, $3, $4, $5)
 ON CONFLICT (user_id)

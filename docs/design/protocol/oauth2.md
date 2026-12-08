@@ -2,7 +2,7 @@
 
 > 设计锚点：[DESIGN:protocol/oauth2]
 
-> 目标态规范「OAuth2/OIDC 协议扩展（集中存放）」；写作约束见 [docs/README.md](../../README.md)。
+> 设计规范「OAuth2/OIDC 协议扩展（集中存放）」；写作约束见 [docs/README.md](../../README.md)。
 
 ---
 
@@ -70,11 +70,11 @@
 |--------|---------|
 | `scopes_supported` | `app_oauth_config.custom_scopes`（JSONB） |
 | `grant_types_supported` | `app_oauth_config.grant_types`（TEXT[]） |
-| `response_types_supported` | 目标态应用级列 `app_oauth_config.response_types TEXT[]`（**禁从 grant_types 派生**） |
+| `response_types_supported` | 应用级列 `app_oauth_config.response_types TEXT[]`（**禁从 grant_types 派生**） |
 | `token_endpoint_auth_methods_supported` | `app_oauth_config.token_endpoint_auth_method` |
 | `code_challenge_methods_supported` | 固定 `["S256"]` |
 
-> 运行期 discovery（根级与按应用）宣告固定能力集，尚未按上述配置列逐应用裁剪（复现：`grep -n 'ResponseTypesSupported\|GrantTypesSupported' internal/app/auth/oidc_discovery.go internal/transport/http/api/v1/wellknown/chi.go`）；按应用读取配置列与 `response_types` 列声明为目标态设计。grant_types 白名单的**运行期判定**（授权与令牌端点）经 application 聚合读取 `app_oauth_config.grant_types`（`internal/app/auth/authorize.go`、`token_exchange.go`）。
+> **按应用裁剪契约**：根级与按应用 discovery 必须从应用配置列读取并裁剪 `scopes_supported`、`grant_types_supported`、`response_types_supported` 与 `token_endpoint_auth_methods_supported`；不得宣告固定能力集冒充逐应用结果。`response_types` 列必须经声明式 Schema 与生成迁移引入。授权与令牌端点的 grant 判定必须读取 `app_oauth_config.grant_types`（`internal/app/auth/authorize.go`、`token_exchange.go`）。验证锚点为 `internal/app/auth/oidc_discovery.go`、`internal/transport/http/api/v1/wellknown/chi.go` 及 discovery 契约测试（复现：`grep -n 'ResponseTypesSupported\|GrantTypesSupported' internal/app/auth/oidc_discovery.go internal/transport/http/api/v1/wellknown/chi.go`）。
 
 Discovery 端点：
 
@@ -112,15 +112,15 @@ Discovery 端点：
 | # | 控制项 | 规则值 |
 |---|--------|--------|
 | 1 | PKCE | **全部客户端强制** `code_challenge` + `code_challenge_method=S256`；`plain` 一律拒绝 |
-| 2 | state | 客户端 `state` 原样回显（运行期基线）；`__Host-ars` 授权请求 Cookie 绑定为**规划态**增强，见 §14.6.2 |
+| 2 | state | 客户端 `state` 原样回显；`__Host-ars` 授权请求 Cookie 绑定是必须交付的增强，见 §14.6.2 与 `OPEN-API-79` |
 | 3 | redirect_uri | 精确等值匹配（scheme/host/port/path 逐字节相等）；禁通配/子串/后缀；loopback 例外见 §14.6.3（RFC 8252 §7，`internal/domain/applications/redirect_uri.go` 的 `MatchRedirectURI`） |
 | 4 | grant_types 白名单 | 服务端统一以 `app_oauth_config.grant_types` 判定（经 application 聚合读取） |
 | 5 | 禁用 response_type=token | OAuth 2.1 移除 Implicit；只接受 `code` |
 | 6 | 禁用 password grant | 永不实现 |
 
-### 14.6.2 state 生成、Cookie 绑定与一次性消费（规划态）
+### 14.6.2 state 生成、Cookie 绑定与一次性消费
 
-> **规划态章节**：运行期 authorize 端点不下发、不消费 `__Host-ars` Cookie（复现：`grep -rn '__Host-ars' internal/` 零命中）；本节定义目标态控制，已登记开放项注册表 OPEN-API-79。
+> **建设边界（OPEN-API-79）**：授权端点必须下发并消费 `__Host-ars` Cookie；该能力登记于开放项 `OPEN-API-79`。在对应实现与测试通过前，不得宣称 Cookie 绑定已经生效，state 原样回显不得替代该绑定。
 
 | 设计点 | 规则 |
 |--------|------|
@@ -157,13 +157,13 @@ Discovery 端点：
 
 **Client Credentials（RFC 6749 §4.4）**：
 
-> **运行期边界**：客户端认证通过后，该 grant 一律返回 400 `unsupported_grant_type`（令牌主体仅限用户，application/service account 主体无法落库为令牌 subject；`internal/app/auth/client_credentials.go`，复现：`grep -n 'unsupported_grant_type' internal/app/auth/client_credentials.go`）。discovery 刻意不宣告该 grant（§14.13.2）。下表令牌语义为**目标态**，仅在令牌主体模型扩展后生效；路由 `POST /api/v1/auth/tokens/client-credentials` 存在但不可成功换取令牌。
+> **开放前置约束**：在令牌主体模型支持 application/service account 前，客户端认证通过后该 grant 必须一律返回 400 `unsupported_grant_type`，不得以写库失败暴露 5xx。`POST /api/v1/auth/tokens/client-credentials` 必须保持该拒绝契约，discovery 不得宣告该 grant（§14.13.2）。实现与拒绝路径锚点为 `internal/app/auth/client_credentials.go`（复现：`grep -n 'unsupported_grant_type' internal/app/auth/client_credentials.go`）。下表规定主体模型扩展后的强制语义，不构成开放证明。
 
 | 设计点 | 规则 |
 |--------|------|
 | 客户端资格 | **仅机密客户端**；公开客户端拒绝 |
 | 认证 | basic/post，argon2id 校验；失败 `401 invalid_client` |
-| 令牌语义（目标态） | **无用户主体**：sub/用户名为 `client:{client_id}`；TTL 1h |
+| 令牌语义（主体模型扩展后） | **无用户主体**：sub/用户名为 `client:{client_id}`；TTL 1h |
 | scope | 请求 scope 必须 ⊆ 应用获准 scope |
 
 **Refresh Token 旋转与 family 重用检测**（RFC 6749 §6）：
@@ -295,7 +295,7 @@ sid 取值为 `gl_sid_` + 32 字节 `crypto/rand`（base64url 无填充），由
 | 能力 | 宣告 |
 |------|------|
 | `response_types_supported` | `["code"]`（无 Implicit） |
-| `grant_types_supported` | `["authorization_code", "refresh_token", "urn:ietf:params:oauth:grant-type:device_code", "urn:ietf:params:oauth:grant-type:token-exchange", "urn:ietf:params:oauth:grant-type:jwt-bearer"]`（client_credentials 因令牌主体模型暂不宣告） |
+| `grant_types_supported` | 可签发能力必须与 `contracts/registries/grant-types.yaml` 及 token endpoint 行为一致；基线为 `["authorization_code", "refresh_token", "urn:ietf:params:oauth:grant-type:device_code", "urn:ietf:params:oauth:grant-type:token-exchange"]`，不包含 `jwt-bearer` 或 `client_credentials` |
 | `code_challenge_methods_supported` | `["S256"]` |
 | `token_endpoint_auth_methods_supported` | `["client_secret_basic", "client_secret_post"]` |
 | `subject_types_supported` | `["public"]` |
@@ -342,7 +342,7 @@ JWKS 多 kid 并列支持滚动窗口。轮换流程：
 
 ## 14.18 Pushed Authorization Requests（PAR，RFC 9126）
 
-> **规划态章节**：运行期无 PAR 端点与 `request_uri` 处理（复现：`grep -rn 'request_uri' internal/` 零命中）；本节为目标态规范。
+> **建设边界（OPEN-API-81）**：PAR 端点与 `request_uri` 处理属于开放建设边界；实现必须提供下列端点、状态存储与 discovery 宣告。`OPEN-API-81` 未收敛前，不得宣告或接受 `request_uri`，也不得把本节契约解释为已具备 PAR 能力。
 
 PAR 把授权请求参数前置到 backchannel 端点，前端只携带 `request_uri`，降低授权 URL 长度与参数篡改面。
 
@@ -358,7 +358,7 @@ TTL 默认 90 秒（建议区间 60–600 秒），一次性消费；前缀 `urn
 
 ## 14.19 JWT Secured Authorization Request（JAR，RFC 9101）
 
-> **规划态章节**：运行期无 request object 提交与校验链；本节为目标态规范。
+> **建设边界（OPEN-API-81）**：JAR request object 提交与校验链属于开放建设边界。实现必须完成签名、issuer/audience、时间、jti 重放与参数冲突校验；`OPEN-API-81` 未收敛前，不得接受 request object 或宣告 JAR 能力。
 
 JAR 以签名 request object 承载授权参数，参数完整性与来源由客户端签名保证。
 ### 14.19.1 request object 提交与校验链
@@ -370,7 +370,7 @@ request 为 JWS（RS256/ES256/PS256），`kid` 必须命中客户端注册 JWKS�
 
 ## 14.20 JWT Secured Authorization Response Mode（JARM）
 
-> **规划态章节**：运行期 `response_mode` 仅支持 `query`/`fragment`（discovery 宣告同集合），无 `.jwt` 变体；本节为目标态规范。
+> **建设边界（OPEN-API-81）**：JARM 属于开放建设边界。实现必须支持并准确宣告下列 `.jwt` 响应模式；`OPEN-API-81` 未收敛前，discovery 不得宣告 JARM，授权端点也不得接受 `.jwt` 变体。
 
 JARM 以签名 JWT 返回授权响应，响应完整性由 issuer 签名保证。
 ### 14.20.1 response_modes 与 discovery
@@ -382,7 +382,7 @@ JARM 以签名 JWT 返回授权响应，响应完整性由 issuer 签名保证�
 
 ## 14.21 Client-Initiated Backchannel Authentication（CIBA，OpenID CIBA 1.0）
 
-> **规划态章节**：运行期无 CIBA backchannel 端点与 `auth_req_id` 状态机（复现：`grep -rni 'ciba' internal/` 零命中）；本节为目标态规范。
+> **建设边界（OPEN-API-81）**：CIBA backchannel 端点与 `auth_req_id` 状态机属于开放建设边界。实现必须提供带外认证、通知、轮询、限速与一次性状态消费；`OPEN-API-81` 未收敛前，不得接受 CIBA grant 或宣告该能力。
 
 CIBA 用于无浏览器设备的带外认证：认证设备完成确认，发起端轮询换取令牌。
 ### 14.21.1 backchannel 端点与请求三件套
@@ -400,9 +400,7 @@ poll / ping / push 三模式按客户端注册选择；速率限制按 `client_i
 
 ## 14.22 Rich Authorization Requests（RAR，RFC 9396）
 
-> **规划态章节**：运行期无 `authorization_details` 解析（复现：`grep -rn 'authorization_details' internal/` 零命中）；本节为目标态规范。
-
-RFC 9396 `authorization_details` 以结构化对象表达细粒度授权；目标态支持 type 白名单（如 payment_initiation），未知 type 返回 `invalid_request`；授权详情随 code 与 token 传递并在令牌中保留声明；与 `scope` 并存时取交集。
+> **建设边界（OPEN-API-81）**：RAR `authorization_details` 解析与传递属于开放建设边界。实现必须支持 type 白名单（如 payment_initiation），未知 type 返回 `invalid_request`；授权详情必须随 code 与 token 传递并在令牌中保留声明，与 `scope` 并存时取交集。`OPEN-API-81` 未收敛前，不得解析或宣告 `authorization_details`。
 
 ## 14.23 Device Authorization Grant 补全（RFC 8628）
 > Grant type 已在 §14.13.2 能力宣告中声明支持。
@@ -424,26 +422,30 @@ RFC 9396 `authorization_details` 以结构化对象表达细粒度授权；目�
 `verification_uri_complete` 携带 user_code 一次直达；限速按 IP 维与 device_code 维叠加；QR 展示与短链同源于 issuer。
 
 ## 14.24 OAuth 2.0 Token Exchange（RFC 8693）
-> Grant type 已在 §14.13.2 能力宣告中声明支持。
+> Grant type 的 Discovery 宣告必须与 token endpoint 的可签发能力一致；注册表中的配置项不构成签发证明。
 
 ### 14.24.1 实现落点
 
 实现见 `internal/app/auth/token_exchange.go`（RFC 8693 委派语义）。
 
-### 14.24.2 全参数与目标态
+### 14.24.2 全参数与强制约束
 
 全参数：`subject_token` / `subject_token_type` / `actor_token` / `requested_token_type` / `audience` / `resource` / `scope`；仅允许服务端客户端发起；拒绝超过 2 跳的链式委托；返回值保留 `act` 声明。
 
 ## 14.25 JWT 客户端认证（RFC 7523）
 
-RFC 7523 定义 JWT 客户端认证；本系统仅支持 @@private_key_jwt@@（@@client_secret_jwt@@ 不支持，见 @@OPEN-API-60@@）。
+RFC 7523 定义 JWT 客户端认证；本系统支持 `private_key_jwt`。`client_secret_jwt`（HS256）是 B2 于 2026-12-05 正式确认的永久非目标，不支持、不在 discovery 宣告；`OPEN-API-60` 已于 2026-12-05 按本裁决关闭，编号仅作历史追溯，不构成未来实现承诺。
+
+必须区分客户端认证与授权 grant：`private_key_jwt` 的 `client_assertion_type=urn:ietf:params:oauth:client-assertion-type:jwt-bearer` 只证明客户端身份，不表示支持 `grant_type=urn:ietf:params:oauth:grant-type:jwt-bearer`。JWT Bearer grant 只有在令牌主体模型、持久化、scope/受众约束与签发路径全部闭合后才能开放；主体模型未闭合时，token endpoint 必须返回 HTTP 400 `unsupported_grant_type`，不得通过写库失败暴露 5xx。实现锚点：`internal/app/auth/jwt_bearer_token.go`。
+
+Discovery 必须仅宣告可实际签发的 grant。`internal/app/auth/oidc_grant_types_gen.go` 由 `contracts/registries/grant-types.yaml` 生成，声明与运行期拒绝之间的偏差必须通过注册表、生成物和 token endpoint 行为测试同批收敛，不得把配置声明当作签发能力。
 
 ### 14.25.1 断言 claims 与支持范围
 
 | 项 | 规范 |
 |---|---|
 | 支持方式 | 仅 `private_key_jwt`（`client_assertion_type=urn:ietf:params:oauth:client-assertion-type:jwt-bearer`，签名算法 RS256/ES256/PS256） |
-| 不支持 | `client_secret_jwt`（OPEN-API-60 已关闭）：DCR 传该值返回 400 `invalid_client_metadata`，控制台创建返回 422 `unsupported` |
+| 永久非目标 | `client_secret_jwt`（HS256；B2，2026-12-05）：不进入注册闭集、不在 discovery 宣告、运行期客户端认证不接受；DCR 传该值返回 400 `invalid_client_metadata`，控制台创建返回 422 `unprocessable_entity`。原始 secret 的可逆存储与 HS256 验签设施缺失是安全原因；后续 KMS 能力不自动重开。`OPEN-API-60` 已于 2026-12-05 按本裁决关闭，编号仅作历史追溯，不构成未来实现承诺 |
 | claims | `iss`=`sub`=client_id；`aud`=issuer 或 token endpoint 绝对 URL；`jti` 唯一；`exp` ≤5min；`iat` 必填 |
 | 密钥 | 客户端注册的 JWKS 提供公钥；`kid` 必须命中其 JWKS；验签算法必须命中算法白名单 |
 | 时钟 | 允许 ±60s 偏移；`exp`/`iat` 任一越界即拒绝 |
@@ -477,7 +479,7 @@ RFC 7523 定义 JWT 客户端认证；本系统仅支持 @@private_key_jwt@@（@
 
 服务端 nonce 由 issuer 签发并缓存（TTL ≤ 5 分钟），经 `DPoP-Nonce` 头返回；`jti` 去重存储不可用时拒绝请求（fail-close）；共享存储按区域独立。
 
-运行期落点：nonce 存储经 `NonceStore` 接口双实现——配置 Redis 会话缓存时走 `RedisNonceStore`（SET NX 签发 / GETDEL 原子一次性消费，跨副本互认，Redis 错误 fail-close）；未配置时回退进程内 `LocalNonceStore`（启动 Warn 宣告单实例假设，多副本边界见 operations/deployment.md §3.6）。装配与 SAML 重放防护同构（复用 session-cache Redis 连接）；短期状态登记见 short-lived-state.yaml `dpop_nonce`（OPEN-API-86 已关闭）。
+装配契约：nonce 存储经 `NonceStore` 接口双实现——配置 Redis 会话缓存时走 `RedisNonceStore`（SET NX 签发 / GETDEL 原子一次性消费，跨副本互认，Redis 错误 fail-close）；未配置时回退进程内 `LocalNonceStore`（启动 Warn 宣告单实例假设，多副本边界见 operations/deployment.md §3.6）。装配与 SAML 重放防护同构（复用 session-cache Redis 连接）；短期状态登记见 short-lived-state.yaml `dpop_nonce`（OPEN-API-86 已关闭）。
 
 ## 14.28 Dynamic Client Registration 管理（RFC 7591/7592）
 > 实现位置 internal/transport/http/api/v1/dcr/。
@@ -486,12 +488,12 @@ RFC 7523 定义 JWT 客户端认证；本系统仅支持 @@private_key_jwt@@（@
 
 实现见 `internal/transport/http/api/v1/dcr/`。
 
-### 14.28.2 目标态
+### 14.28.2 注册与管理契约
 
-目标态：RFC 7591 注册 + RFC 7592 管理；`registration_access_token` 只存哈希；`client_secret` 一次性返回并存 Argon2id；`redirect_uri` 精确匹配；`software_statement` 验证为预留决策项。
+RFC 7591 注册 + RFC 7592 管理必须满足：`registration_access_token` 只存哈希；`client_secret` 一次性返回并存 Argon2id；`redirect_uri` 精确匹配；`software_statement` 在验证策略批准前保持预留，不得默认接受或静默忽略。
 
 ## 14.29 FAPI 2.0 Security Profile 对齐
 
-> **规划态章节**：FAPI profile 依赖 PAR/JAR（§14.18/§14.19，均为规划态）；运行期 discovery 不宣告 `fapi_profile_supported`。本节为目标态规范。
+> **建设边界（OPEN-API-81）**：FAPI profile 依赖 PAR/JAR（§14.18/§14.19），均登记于 `OPEN-API-81`。实现必须满足本节叠加约束；在依赖与 profile 验收通过前，discovery 不得宣告 `fapi_profile_supported=true`。
 
 FAPI 2.0 对齐项：强制 PAR + JAR、mTLS 或 DPoP 绑定、code binding、S256 强制、无 implicit/hybrid；与既有 PKCE 基线叠加；discovery 以 `fapi_profile_supported` 区分是否满足 profile。

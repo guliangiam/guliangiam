@@ -2,7 +2,6 @@ package users
 
 import (
 	"context"
-	"fmt"
 	"strings"
 	"time"
 
@@ -14,6 +13,7 @@ import (
 	platformcrypto "github.com/guliangiam/guliangiam/internal/platform/crypto"
 	apperrors "github.com/guliangiam/guliangiam/internal/platform/errors"
 	scopeauth "github.com/guliangiam/guliangiam/internal/platform/scopeauthorizer"
+	"github.com/guliangiam/guliangiam/internal/platform/tenantctx"
 )
 
 type ImpersonateUserResult struct {
@@ -30,57 +30,64 @@ func (s *Service) ImpersonateUser(ctx context.Context, callerUsername, callerOrg
 	if err := requireOrganizationID(organizationID); err != nil {
 		return result, err
 	}
+	requestedTargetTenantUUID, err := uuid.Parse(organizationID)
+	if err != nil || requestedTargetTenantUUID == uuid.Nil {
+		return result, apperrors.NewInvalidArgument("target organization id is invalid")
+	}
+	if s.ScopeAuthorizer == nil {
+		return result, apperrors.NewUnavailable("scope authorizer is not configured")
+	}
+	if strings.TrimSpace(callerUsername) == "" || strings.TrimSpace(callerOrgID) == "" {
+		return result, apperrors.NewUnauthorized("caller identity is required")
+	}
+
+	// The caller is visible only in its source tenant; the target transaction must not be elevated.
+	callerCtx := tenantctx.WithTenantScope(ctx, callerOrgID, "", tenantctx.TenantFilterStrict)
+	caller, err := s.UOW.Users().GetByUsername(callerCtx, callerOrgID, callerUsername)
+	if err != nil {
+		if apperrors.FromError(err).Code == apperrors.CodeNotFound {
+			return result, apperrors.NewUnauthorized("caller not found")
+		}
+		return result, err
+	}
+	if !caller.IsAdmin {
+		return result, apperrors.NewForbidden("only admins can impersonate users")
+	}
+	callerAdminID := caller.ID
+	callerUUID, err := uuid.Parse(caller.ID)
+	if err != nil || callerUUID == uuid.Nil {
+		return result, apperrors.NewUnauthorized("caller user id is invalid")
+	}
+	sourceTenantUUID, err := uuid.Parse(caller.OrganizationID)
+	if err != nil || sourceTenantUUID == uuid.Nil {
+		return result, apperrors.NewUnauthorized("caller organization id is invalid")
+	}
 
 	return result, runInTx(ctx, s.UOW, func(ctx context.Context, tx appuow.UnitOfWork) error {
-		// Verify the caller is an admin.
-		callerAdminID := ""
-		var callerUUID, sourceTenantUUID, targetTenantUUID uuid.UUID
-		if callerUsername != "" && callerOrgID != "" {
-			caller, err := tx.Users().GetByUsername(ctx, callerOrgID, callerUsername)
-			if err != nil {
-				return apperrors.NewForbidden("caller not found")
-			}
-			if !caller.IsAdmin {
-				return apperrors.NewForbidden("only admins can impersonate users")
-			}
-			callerAdminID = caller.ID
-			callerUUID, _ = uuid.Parse(caller.ID)
-			sourceTenantUUID, _ = uuid.Parse(caller.OrganizationID)
-		}
-
-		// Phase D-Step 3: impersonate RiskCritical 检查下沉到 Service 层
-		// 不管是否跨租户，impersonate 都是最高风险操作 → 需要 approved ticket。
-		if s.ScopeAuthorizer != nil && callerUUID != uuid.Nil {
-			user, err := tx.Users().GetByIDForOrganization(ctx, userID, organizationID)
-			if err != nil {
-				return err
-			}
-			targetTenantUUID, _ = uuid.Parse(user.OrganizationID)
-
-			// actorType 从 PrincipalResolver 查 — 但 ctx 已在 transport 层注入。
-			// Service 层简化：先用 platform_admin（假设 admin 用户通常是 platform_admin）。
-			// Phase D-Step 3 后续优化：从 SessionContext 读 PrincipalType。
-			req := scopeauth.AuthorizationRequest{
-				ActorID:      callerUUID,
-				ActorType:    scopeauth.PrincipalPlatformAdmin,
-				SourceTenant: sourceTenantUUID,
-				TargetTenant: targetTenantUUID,
-				ResourceType: "users",
-				Action:       "impersonate",
-				RiskLevel:    scopeauth.RiskCritical,
-			}
-			authResult, err := s.ScopeAuthorizer.Authorize(ctx, req)
-			if err != nil {
-				return fmt.Errorf("scope authorization failed: %w", err)
-			}
-			if !authResult.Allowed {
-				return apperrors.NewForbidden(authResult.Reason)
-			}
-		}
-
 		user, err := tx.Users().GetByIDForOrganization(ctx, userID, organizationID)
 		if err != nil {
 			return err
+		}
+		targetTenantUUID, err := uuid.Parse(user.OrganizationID)
+		if err != nil || targetTenantUUID == uuid.Nil {
+			return apperrors.NewInvalidArgument("target organization id is invalid")
+		}
+
+		req := scopeauth.AuthorizationRequest{
+			ActorID:      callerUUID,
+			ActorType:    scopeauth.PrincipalPlatformAdmin,
+			SourceTenant: sourceTenantUUID,
+			TargetTenant: targetTenantUUID,
+			ResourceType: "users",
+			Action:       "impersonate",
+			RiskLevel:    scopeauth.RiskCritical,
+		}
+		authResult, err := s.ScopeAuthorizer.Authorize(ctx, req)
+		if err != nil {
+			return apperrors.WrapInternal(err, "scope authorization failed")
+		}
+		if !authResult.Allowed {
+			return apperrors.NewForbidden(authResult.Reason)
 		}
 
 		tokenID, err := s.UUID.NewString()

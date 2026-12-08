@@ -14,7 +14,7 @@ import {
   Tooltip,
   Typography,
 } from "antd";
-import { EditOutlined } from "@ant-design/icons";
+import { DeleteOutlined, EditOutlined } from "@ant-design/icons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -22,7 +22,9 @@ import { FormSection } from "@/shared/ui/FormSection";
 import WebAuthnCredentialsTab from "./WebAuthnCredentialsTab";
 import { listUserTrustedDevices, revokeUserTrustedDevice } from "@/shared/api/iam/user";
 import { serverErrorMessage } from "@/shared/lib/server-error";
-import { formatDateTime, MFA_TYPE_OPTIONS } from "./types";
+import { formatDateTime } from "./types";
+import { mfaTypeLabelKey, resolveAddableMfaTypes } from "./user-mfa-methods";
+import type { MfaSetupType, OrgMfaItem } from "./user-mfa-methods";
 import type { UserDetail } from "./types";
 import type { TrustedDeviceItem, UserMfaMethod } from "@/shared/api/iam/user";
 
@@ -36,6 +38,10 @@ interface UserMfaTabProps {
   canWrite?: boolean;
   /** MFA 方法替换请求进行中：禁用所有开关，避免基于旧快照的快速连点丢失上一次修改。 */
   mfaPending?: boolean;
+  /** 组织管理侧配置的 MFA 方法（organization.settings.mfaItems）：可注册类型的唯一来源。 */
+  organizationMethods?: readonly OrgMfaItem[];
+  /** 选定类型后进入注册仪式；路由由页面编排，本组件只负责取值。 */
+  onAddMfaMethod?: (mfaType: MfaSetupType) => void;
 }
 
 export default function UserMfaTab({
@@ -44,17 +50,42 @@ export default function UserMfaTab({
   onSetPreferredMfa,
   canWrite = true,
   mfaPending = false,
+  organizationMethods,
+  onAddMfaMethod,
 }: UserMfaTabProps) {
   const { t } = useTranslation();
   const [renameTarget, setRenameTarget] = useState<UserMfaMethod | null>(null);
   const [renameForm] = Form.useForm<{ displayName: string }>();
+  const [addType, setAddType] = useState<MfaSetupType | null>(null);
 
   // 首选因子只能从「已启用且已验证」的方法中选择；后端同样拒绝其它类型。
   const verifiedMethods = (user?.mfaMethods ?? []).filter((m) => m.enabled && m.verified);
-  const preferredOptions = MFA_TYPE_OPTIONS.filter(
-    (option) =>
-      option.value !== "none" && verifiedMethods.some((m) => m.methodType === option.value),
+  // 选项直接来自已验证的行，而不是硬编码类型表：后端按 methodType 原值比对
+  // （internal/app/users/update_preferred_mfa.go），漏掉的类型（如 radius）会让
+  // 已绑定的因子永远无法被设为首选。
+  const preferredOptions = Array.from(
+    new Set(verifiedMethods.map((m) => String(m.methodType ?? ""))),
+  )
+    .filter(Boolean)
+    .map((methodType) => {
+      const labelKey = mfaTypeLabelKey(methodType);
+      return { value: methodType, label: labelKey ? t(labelKey) : methodType };
+    });
+
+  // 未验证的因子不算已绑定：只有重走注册仪式才能把它救活。
+  const addableTypes = resolveAddableMfaTypes(
+    organizationMethods,
+    (user?.mfaMethods ?? []).filter((m) => m.verified).map((m) => m.methodType),
   );
+  const addOptions = addableTypes.map((value) => {
+    const labelKey = mfaTypeLabelKey(value);
+    return { value, label: labelKey ? t(labelKey) : value };
+  });
+
+  const typeLabel = (methodType: string) => {
+    const labelKey = mfaTypeLabelKey(methodType);
+    return labelKey ? t(labelKey) : methodType;
+  };
 
   const submitRename = async () => {
     const values = await renameForm.validateFields();
@@ -78,6 +109,7 @@ export default function UserMfaTab({
             <Select
               value={user?.preferredMfaType || undefined}
               options={preferredOptions}
+              aria-label={t("resource:user.preferredMfa")}
               placeholder={t("resource:user.mfaPreferredUnavailable")}
               size="small"
               style={{ width: 160 }}
@@ -97,6 +129,7 @@ export default function UserMfaTab({
               title: t("resource:user.mfaType", "Type"),
               dataIndex: "methodType",
               key: "methodType",
+              render: (v: string) => typeLabel(v),
             },
             {
               title: t("enabled", "Enabled"),
@@ -155,6 +188,41 @@ export default function UserMfaTab({
                 ) : null,
             },
             {
+              title: "",
+              key: "delete",
+              width: 64,
+              render: (_: unknown, record: UserMfaMethod) =>
+                canWrite ? (
+                  <Popconfirm
+                    title={t("resource:user.mfaDeleteConfirm")}
+                    okButtonProps={{ danger: true }}
+                    disabled={mfaPending}
+                    onConfirm={() =>
+                      onUpdateMfaMethods(
+                        (user?.mfaMethods ?? [])
+                          .filter((m: UserMfaMethod) => m.methodType !== record.methodType)
+                          .map((m: UserMfaMethod) => ({
+                            methodType: m.methodType,
+                            enabled: m.enabled,
+                            displayName: m.displayName,
+                          })),
+                      )
+                    }
+                  >
+                    <Tooltip title={t("resource:user.deleteMfaMethod")}>
+                      <Button
+                        type="text"
+                        size="small"
+                        danger
+                        aria-label={`${t("resource:user.deleteMfaMethod")} ${String(record.methodType ?? "")}`}
+                        disabled={mfaPending}
+                        icon={<DeleteOutlined />}
+                      />
+                    </Tooltip>
+                  </Popconfirm>
+                ) : null,
+            },
+            {
               title: t("resource:user.lastUsed", "Last Used"),
               dataIndex: "lastUsedAt",
               key: "lastUsedAt",
@@ -180,6 +248,34 @@ export default function UserMfaTab({
           size="small"
           rowKey="_idx"
         />
+        {/* 因子必须先经注册仪式验证，直接往列表里加一行会被后端 422 拒绝；
+            可注册范围由组织管理的 MFA 方法清单给出，这里只选类型并交页面跳转。 */}
+        {onAddMfaMethod && addOptions.length > 0 ? (
+          <Space wrap style={{ marginTop: 12 }}>
+            <Select
+              aria-label={t("resource:user.addMfaMethodLabel")}
+              placeholder={t("resource:user.addMfaMethodLabel")}
+              value={addType ?? undefined}
+              options={addOptions}
+              size="small"
+              style={{ width: 180 }}
+              disabled={!canWrite || mfaPending}
+              onChange={(value) => setAddType(value as MfaSetupType)}
+            />
+            <Button
+              size="small"
+              type="primary"
+              disabled={!canWrite || mfaPending || !addType}
+              onClick={() => addType && onAddMfaMethod(addType)}
+            >
+              {t("resource:user.addMfaMethod")}
+            </Button>
+          </Space>
+        ) : (
+          <Typography.Text type="secondary" style={{ display: "block", marginTop: 12 }}>
+            {t("resource:user.mfaNoAddableMethod")}
+          </Typography.Text>
+        )}
       </FormSection>
 
       {/* ─── 2. 通行密钥 / WebAuthn ─── */}

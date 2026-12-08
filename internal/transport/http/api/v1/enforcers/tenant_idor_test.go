@@ -3,6 +3,7 @@ package enforcers
 import (
 	"bytes"
 	"context"
+	audituow "github.com/guliangiam/guliangiam/internal/app/uow/mock"
 	"io"
 	"mime/multipart"
 	"net/http"
@@ -269,7 +270,7 @@ func (o *idorOutbox) EnqueueBatch(_ context.Context, events []*domainoutbox.Outb
 }
 
 type idorUOW struct {
-	appuow.UnitOfWork
+	audituow.AuditUOW
 	repo    domain.Repository
 	models  *idorModels
 	records *idorRecords
@@ -278,8 +279,8 @@ type idorUOW struct {
 
 func (u *idorUOW) Enforcers() domain.Repository      { return u.repo }
 func (u *idorUOW) Models() modeldomain.Repository    { return u.models }
-func (u *idorUOW) Records() recordsdomain.Repository { return u.records }
-func (u *idorUOW) Outbox() domainoutbox.Repository   { return u.outbox }
+func (u *idorUOW) Records() recordsdomain.Repository { return u.RecordsOrNoop(u.records) }
+func (u *idorUOW) Outbox() domainoutbox.Repository   { return u.OutboxOrNoop(u.outbox) }
 func (u *idorUOW) WithinTransaction(ctx context.Context, fn func(context.Context, appuow.UnitOfWork) error) error {
 	return fn(ctx, u)
 }

@@ -11,12 +11,22 @@
 ### 列表页模板
 
 ```tsx
-// 标准列表页结构
-<PageLayout>
-  <PageHeader title={t("users:title")} extra={<Button type="primary">新建</Button>} />
-  <CrudListPage config={listConfig} />
-</PageLayout>
+// 标准列表页结构：在页面组件中调用渲染函数
+function UsersListPage() {
+  const listConfig = {
+    // title / columns / buildQueryKey / buildParams / paginatedFn
+  };
+
+  return (
+    <PageLayout>
+      <PageHeader title={t("users:title")} extra={<Button type="primary">新建</Button>} />
+      {renderCrudListPage(listConfig)}
+    </PageLayout>
+  );
+}
 ```
+
+`CrudListPage.tsx` 导出的是 `renderCrudListPage` 与 `renderCrudListView` 两个函数，不是可直接写成 JSX 的 `CrudListPage` 组件。两者内部使用 React hooks，必须在组件渲染过程中调用，不得放入循环、条件分支或异步回调。
 
 ### 详情页模板
 
@@ -99,16 +109,17 @@
 - 页级 `Tabs` 标签包一层 `HelpLabel`，键为 `tabs.<页面>.<标签>`（如 `tabs.iga.campaigns`）；标签帮助文案不得与标签文字相同，需说明该视图承载的功能范围。
 - 全局兜底：`FieldHelpInjector` 在 AppShell 挂载一次，为全部表单 label 与带 `data-gl-help-key` 的元素注入图标，动态挂载（Tabs / Drawer）同样覆盖。
 - 文案：`help` 命名空间，键为 `<路由首段 camelCase>.<字段名>`；与业务命名空间同名冲突时追加 `Help` 后缀（如 `account.emailHelp`）。
-- 概念层：同名语义字段（`name`、`status`、`description`、`endpoint` 等）统一落到 `concept.<字段名>`，一条真实说明在全系统复用；解析顺序为 `<scope>.<field>` → `<scope>.<field>Help` → 概念层 → 按标签文本推导的概念键。
-- 说明源文件：`web/src/shared/i18n/help/descriptions.json`（唯一人工维护源，含 `en` / `zh-CN` / `zh-TW`），运行 `python3 scripts/gen-help-locales.py` 合并进 14 个 `help.json`；未翻译语言暂用英文并在审计中计为未覆盖。
-- 兜底：未登记字段使用 `help:fallback.field`，不允许出现无说明的裸图标；注入器会在 `span.gl-help-slot` 上写入 `data-gl-help-resolved-key` 与 `data-gl-help-fallback="1"`，供巡检脚本统计真实覆盖。
-- 交互与可访问性：悬停与键盘 focus 均可触发，`button` + `aria-label`，`placement="topLeft"`，`mouseEnterDelay={0.15}`，提示框最大宽 320。
+- 概念层：同名语义字段（`name`、`status`、`description`、`endpoint` 等）可落到 `concept.<字段名>`，一条真实说明在全系统复用；解析顺序为 `<scope>.<field>` → `<scope>.<field>Help` → 概念层 → 按标签文本推导的概念键。概念说明必须保留跨页面语义边界，不得把某一实体的唯一性、可改性、默认值或内部存储结构泛化为所有同名属性的共同规则；高风险或歧义字段使用 `<scope>.<field>` 专项说明。
+- 内容边界：帮助正文优先说明真实用途、格式、单位、唯一性、是否可改以及运行期后果，不写 `TEXT` / `VARCHAR` / `UUID` 列类型、索引与约束名、`uq_*`、`RLS` 谓词、外键级联等易随实现漂移的细节。`tabs.*` 可解释架构概念和视图职责，但不得把未经代码、测试或正式决策证实的自动审批、SLA、保留周期或级联处置写成确定行为。
+- 说明源文件：`web/src/shared/i18n/help/descriptions.json`（唯一人工维护源，含 `en` / `zh-CN` / `zh-TW`），运行 `python3 scripts/gen-help-locales.py` 合并到 `web/src/shared/i18n/locales/<lang>/help.json`；语言集合以 `web/src/shared/i18n/locales/` 目录枚举为准，未翻译语言暂用英文并在审计中计为未覆盖。修改源文件后须重新生成，并运行 `python3 scripts/test_help_content.py` 校验三语完整性、禁用占位文本和生成包同步。
+- 兜底：未登记字段使用 `help:fallback.field`，不允许出现无说明的裸图标；注入器会在 `span.gl-help-slot` 上写入 `data-gl-help-resolved-key` 与 `data-gl-help-fallback="1"`，供巡检脚本统计真实覆盖。`GlFormRow` 在 `help` 或已解析的 `helpKey` 存在时自行渲染图标，并在 label 上设置 `data-gl-help-done="1"`；注入器跳过已处理 label，避免重复图标。
+- 交互与可访问性：悬停与键盘 focus 均可触发；实际 `HelpTip` 为 `span[role="img"]` + `tabIndex={0}` + `aria-label`，不是 `button`，以避免嵌入 Tabs 标签等交互容器时产生 `nested-interactive`。点击仅阻止冒泡，`placement="topLeft"`，`mouseEnterDelay={0.15}`，提示框最大宽 320。
 - 安全：提示文本只来自 i18n 资源，禁止 `dangerouslySetInnerHTML`；后端错误文案不得直接回显，统一经 `localizedError`。
 
 ## 多语言覆盖与审计规范
 
 - 覆盖口径：UI 静态文案、枚举/状态标签、按钮/占位符/标题、前端提示与错误消息计入；用户或系统录入的业务数据（通知正文、审计详情、自定义字段值）不计入。
-- 事实源：`web/src/shared/i18n/locales/<lang>/{common,auth,resource,help}.json`；四语言包键树必须完全一致，由 `python3 scripts/check-i18n-keys.py` 保证。
+- 事实源：`web/src/shared/i18n/locales/<lang>/{common,auth,resource,help}.json`；目录枚举的全部 14 种语言包键树必须完全一致，由 `python3 scripts/check-i18n-keys.py` 保证。语言集合变化时以目录枚举和该门禁为准，不在正文维护第二份语言清单。
 - 覆盖度测量：`python3 scripts/audit-i18n-coverage.py` 输出每语言/命名空间的 `sameAsEnglish`、`multiwordEnglish`、`referenced`、`referencedUntranslated`；`--json/--md` 供报告引用，`--list <lang>` 输出明细。
 - 术语白名单：品牌与协议名（`API`、`JWT`、`OIDC`、`SAML`、`AWS S3`、`Azure AD`、`reCAPTCHA`、`Cloudflare Turnstile` 等）与格式片段（` · {{type}}`、`{"key": "value"}`）保留原文，不计为未覆盖。
 - 错误文案：后端响应不直接展示；HTTP 状态/错误码经 `serverErrorMessage` 映射，前端本地 `Error` 保留其已本地化 message，未知值回退调用方 key。
@@ -342,22 +353,24 @@ export function useRoleName(
 
 ## CrudListPage 列表页抽象
 
-> 列表页抽象的唯一实现见 `web/src/shared/ui/CrudListPage.tsx`；本节只给架构要点。
+> 列表页抽象的唯一实现见 `web/src/shared/ui/CrudListPage.tsx`；该文件导出 `renderCrudListPage` 与 `renderCrudListView` 两个渲染函数，不存在同名 JSX 组件。本节只给架构要点。
 
 ### 三层架构
 
 ```
-CrudListPage (组件级封装 / 入口 A)
-├─ config 对象 → useCrudList → CrudListView
-├─ 适合：标准 CRUD 列表页（拿不到 list 结果）
+renderCrudListPage (渲染函数 / 入口 A)
+├─ config 对象 → useCrudList → renderCrudListView
+├─ 适合：标准 CRUD 列表页（页面壳不需要直接操作 list）
 └─ 例：OrganizationsPage
-CrudListView (纯渲染层 / 入口 B)
+renderCrudListView (视图组合函数 / 入口 B，内部也使用 React hooks)
 ├─ (UI config, CrudListResult) → ResourceListCard
-├─ 适合：页面壳自己要持有 useCrudList 结果的场景
-└─ 例：UsersPage（需要 bulkDeleteMutation）
+├─ 适合：页面壳自己持有 useCrudList 结果的场景
+└─ 例：UsersPage（需要独立 mutations / resetAll）
 useCrudList (hook)
 └─ 封装 state + query + mutations + handlers
 ```
+
+两个渲染函数都在页面组件渲染过程中调用。`renderCrudListPage` 负责组装 hook 与视图；`renderCrudListView` 只消费页面壳提供的 `CrudListResult` 与 UI config，不重新创建驱动该结果的 `useCrudList` 实例。
 
 ### 三驾马车（必填）
 
@@ -371,35 +384,44 @@ useCrudList (hook)
 
 | 模式 | 适用场景 | 示例 |
 |------|---------|------|
-| **CrudListPage config 直套** | 标准 CRUD，页面壳不需要 list 的 setter/mutation | OrganizationsPage / RolesPage |
-| **useCrudList + CrudListView** | 需要 `rowSelectable` 保护谓词 / resetAll / 独立 mutations | UsersPage（保护用户 + 4 个独立 mutations） |
+| **调用 `renderCrudListPage(config)`** | 标准 CRUD，页面壳不需要 list 的 setter/mutation | OrganizationsPage / RolesPage |
+| **`useCrudList` + 调用 `renderCrudListView(config, list)`** | 需要 `rowSelectable` 保护谓词 / resetAll / 独立 mutations | UsersPage（保护用户 + 4 个独立 mutations） |
+
+```tsx
+// 页面组件中的调用形态
+return renderCrudListPage(listConfig);
+
+// 或由页面壳持有同一份 CrudListResult
+const crud = useCrudList(crudConfig);
+return renderCrudListView(viewConfig, crud);
+```
 
 ### 高级场景
 
 - **闭包引用外层 state**（如 orgFilter）：`buildParams` 是普通闭包，可引用组件作用域任何 state
 - **Reset All 按钮**：先走 `useCrudList` 拿到 crud 对象，暴露的 4 个 setter（setSearch / setFilters / setSortField / setSortOrder）组合实现
 - **sortOrder 映射**：Ant Design `"ascend"/"descend"` → 后端 `"asc"/"desc"` 在 `buildParams` 里统一映射
-- **独立 mutations**：CrudListPage **不接管** export / impersonate / optimistic update——留在页面壳
+- **独立 mutations**：`renderCrudListPage` **不接管** export / impersonate / optimistic update——留在页面壳
 
 ### 页面模式清单
 
 | 页面 | 模式 | 特殊点 |
 |------|------|--------|
-| OrganizationsPage | CrudListPage config 直套 | 最简模板 |
-| RolesPage | CrudListPage config | PermissionGuard + importModal 壳 |
-| GroupsPage | CrudListPage config | JSON + Excel import |
-| ApplicationsPage | CrudListPage config | 异步 delete summary Popconfirm + Duplicate/Export/Import 独立 mutations（行内 Duplicate/Export + 工具栏 Import Upload） |
-| `UsersPage` | useCrudList + CrudListView | **`rowSelectable` 保护自己与 built-in admin + 4 个独立 mutations + resetAll + orgFilter 闭包** |
+| OrganizationsPage | 调用 `renderCrudListPage` | 最简模板 |
+| RolesPage | 调用 `renderCrudListPage` | PermissionGuard + importModal 壳 |
+| GroupsPage | 调用 `renderCrudListPage` | JSON + Excel import |
+| ApplicationsPage | 调用 `renderCrudListPage` | 异步 delete summary Popconfirm + Duplicate/Export/Import 独立 mutations（行内 Duplicate/Export + 工具栏 Import Upload） |
+| `UsersPage` | `useCrudList` + 调用 `renderCrudListView` | **`rowSelectable` 保护自己与 built-in admin + 4 个独立 mutations + resetAll + orgFilter 闭包** |
 
 ### 选型决策
 
 ```
 新页面从这里开始:
 ├─ 有标准 CRUD query + delete + filter + sort？
-│   ├─ YES → CrudListPage config 直套    (参考 OrganizationsPage)
+│   ├─ YES → 调用 renderCrudListPage(config)    (参考 OrganizationsPage)
 │   └─ NO  → 页面壳自己要 crud 的 setter / mutation / query？
-│            └─ useCrudList + CrudListView (参考 UsersPage)
-└─ 两者都不满足（Kanban / 日历 / 复杂表单）→ 不用 CrudListPage
+│            └─ useCrudList + renderCrudListView(config, crud) (参考 UsersPage)
+└─ 两者都不满足（Kanban / 日历 / 复杂表单）→ 不用该列表抽象
 ```
 
 ### 消除的 boilerplate
@@ -442,7 +464,7 @@ reducer + 6 个 useState + 1 个 useMemo + 4 个 handler + 1 个 deleteMutation 
 **共享层职责划分**
 
 - `useCrudList`：维护选中集合、按批次执行删除、汇总 `succeeded/failed/failedKeys`、失败行保留选中、视图变化时清空选择。
-- `CrudListView`：始终渲染选择列、组装默认删除动作与页面扩展动作、提供 `rowSelectable` 置灰。
+- `renderCrudListView`：始终渲染选择列、组装默认删除动作与页面扩展动作、提供 `rowSelectable` 置灰。
 - `ResourceListCard`：只负责批量操作栏布局（已选计数 + 动作 + 取消选择）。
 - 页面：声明开关、保护谓词与额外管理动作，不实现删除语义。
 
@@ -491,51 +513,37 @@ export const router = createBrowserRouter([
 ```typescript
 // src/app/router/users.ts
 import { lazy } from "react";
+import type { RouteObject } from "react-router-dom";
+import { withSuspense } from "./shared";
 
-const UsersPage = lazy(() => import("@/domains/users/views/UsersListPage"));
-const UserDetailPage = lazy(() => import("@/domains/users/views/UserDetailPage"));
-const UserCreatePage = lazy(() => import("@/domains/users/views/UserCreatePage"));
-
-/** 路由级数据预取 */
-async function userDetailLoader({ params }: { params: { id: string } }) {
-  const queryClient = getQueryClient();
-  return queryClient.ensureQueryData({
-    queryKey: queryKeys.users.detail(params.id),
-    queryFn: () => getUser(params.id),
-  });
-}
+const UsersPage = lazy(() => import("@/pages/users/UsersPage"));
+const UserDetailPage = lazy(() => import("@/pages/users/UserDetailPage"));
+const UserCreatePage = lazy(() => import("@/pages/users/UserCreatePage"));
 
 export const userRoutes: RouteObject[] = [
+  { path: "users", element: withSuspense(<UsersPage />) },
+  { path: "users/new", element: withSuspense(<UserCreatePage />) },
   {
-    path: "users",
-    element: <RequirePermission permission="users:read"><UsersPage /></RequirePermission>,
-  },
-  {
-    path: "users/new",
-    element: <RequirePermission permission="users:create"><UserCreatePage /></RequirePermission>,
-  },
-  {
-    path: "users/:id",
-    loader: userDetailLoader,
-    element: <RequirePermission permission="users:read"><UserDetailPage /></RequirePermission>,
+    path: "users/:organizationName/:userName",
+    element: withSuspense(<UserDetailPage />),
     errorElement: <RouteErrorElement />,
   },
 ];
 ```
 
-### 路由守卫
+### 权限守卫
 
-```typescript
-// src/app/router/RequirePermission.tsx
-export function RequirePermission({ permission, children }) {
-  const { permissions, isLoading } = usePermissions();
-  if (isLoading) return <PageSkeleton />;
-  if (!permissions.actions.includes(permission)) return <ForbiddenPage />;
-  return <>{children}</>;
-}
+页面和操作入口使用 `@/shared/ui/PermissionGuard`，通过 `action` 与可选 `resource` 声明权限；默认拒绝态为 403 `Result`，局部操作可传 `fallback={null}` 隐藏入口。权限加载期间显示 `Skeleton`。示例：
+
+```tsx
+import { PermissionGuard } from "@/shared/ui/PermissionGuard";
+
+<PermissionGuard action="users:write" resource="users" fallback={null}>
+  <CreateUserButton />
+</PermissionGuard>;
 ```
 
-后端 PEP 判定与前端路由守卫**独立双保险**——前端守卫是 UX 优化（不让无权限用户看到页面），后端 Enforcer 是安全边界。
+路由壳只负责认证、资源语言包加载、懒加载和错误边界，不把 `PermissionGuard` 当作服务端授权替代品。后端 PEP/Enforcer 判定是安全边界；前端守卫仅改善 UX，最终权限仍由每个 API 请求独立校验。
 
 ### 懒加载策略
 
@@ -661,7 +669,7 @@ function useOptimisticUserStatus() {
 |------|------|
 | 创建/更新/删除 | `invalidateQueries` 失效相关 query key |
 | 乐观更新 | `onMutate` 手动 setQueryData → `onSettled` invalidate |
-| 独立 mutations | 页面壳自己管理（CrudListPage 不接管 export/impersonate 等） |
+| 独立 mutations | 页面壳自己管理（`renderCrudListPage` 不接管 export/impersonate 等） |
 
 ### Zustand Store 定义模板
 

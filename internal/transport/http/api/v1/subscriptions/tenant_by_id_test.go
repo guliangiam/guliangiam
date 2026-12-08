@@ -1,6 +1,8 @@
 package subscriptions
 
 import (
+	commerceuow "github.com/guliangiam/guliangiam/internal/app/uow/commerce"
+
 	"context"
 	"io"
 	"net/http"
@@ -8,6 +10,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	audituow "github.com/guliangiam/guliangiam/internal/app/uow/mock"
 
 	"github.com/go-chi/chi/v5"
 	appsubscriptions "github.com/guliangiam/guliangiam/internal/app/subscriptions"
@@ -95,14 +99,16 @@ func (r *idorSubscriptionRecords) Create(_ context.Context, record *recordsdomai
 }
 
 type idorSubscriptionUOW struct {
-	appuow.UnitOfWork
+	audituow.AuditUOW
 	repo    domain.Repository
 	records *idorSubscriptionRecords
 }
 
-func (u *idorSubscriptionUOW) Subscriptions() domain.Repository  { return u.repo }
-func (u *idorSubscriptionUOW) Records() recordsdomain.Repository { return u.records }
-func (u *idorSubscriptionUOW) Outbox() domainoutbox.Repository   { return nil }
+func (u *idorSubscriptionUOW) Subscriptions() domain.Repository { return u.repo }
+func (u *idorSubscriptionUOW) Records() recordsdomain.Repository {
+	return u.RecordsOrNoop(u.records)
+}
+func (u *idorSubscriptionUOW) Outbox() domainoutbox.Repository { return u.OutboxOrNoop(nil) }
 func (u *idorSubscriptionUOW) WithinTransaction(ctx context.Context, fn func(context.Context, appuow.UnitOfWork) error) error {
 	return fn(ctx, u)
 }
@@ -112,7 +118,7 @@ func newIDORSubscriptionHarness(subs ...*domain.Subscription) (*idorSubscription
 	records := &idorSubscriptionRecords{}
 	service := appsubscriptions.Service{
 		Clock: idorSubscriptionClock{}, UUID: idorSubscriptionUUID{},
-		UOW: &idorSubscriptionUOW{repo: repo, records: records},
+		UOW: commerceuow.NewUnitOfWork(&idorSubscriptionUOW{repo: repo, records: records}),
 	}
 	router := chi.NewRouter()
 	RegisterChiRoutes(router, Handler{Service: service})

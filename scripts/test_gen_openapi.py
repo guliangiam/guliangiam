@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import importlib.util
 import os
+import re
 import tempfile
 import unittest
 from pathlib import Path
@@ -129,6 +130,32 @@ class ErrorResponseTests(unittest.TestCase):
         self.assertLess(spec.index("        '422':"), spec.index("        '500':"))
 
 
+class RadiusProviderOptionTests(unittest.TestCase):
+    def test_self_service_options_are_unpaginated_and_no_store(self) -> None:
+        spec = generate(
+            route(
+                "GET",
+                OperationID='"ListSelfRadiusMfaProviders"',
+                Pattern='"/api/v1/auth/mfa-setup/radius-providers"',
+                ResponseHeaders='[]string{"Cache-Control"}',
+            )
+        )
+        operation = spec.split(
+            "  /api/v1/auth/mfa-setup/radius-providers:", 1
+        )[1].split("\ncomponents:", 1)[0]
+        self.assertIn("$ref: '#/components/schemas/RadiusMfaProviderOptionList'", operation)
+        self.assertNotIn("PaginatedResponse", operation)
+        self.assertIn("Cache-Control:", operation)
+        schema = spec.split("    RadiusMfaProviderOptionList:", 1)[1].split(
+            "    RegisterOAuthClientRequest:", 1
+        )[0]
+        self.assertIn("      type: array", schema)
+        self.assertIn("          - id", schema)
+        self.assertIn("          - displayName", schema)
+        for secret_field in ("clientSecret", "sharedSecret", "config"):
+            self.assertNotIn(secret_field, schema)
+
+
 class ApplicationDetailSchemaTests(unittest.TestCase):
     """The masked client-secret projection belongs only to the application detail read."""
 
@@ -149,6 +176,147 @@ class ApplicationDetailSchemaTests(unittest.TestCase):
         self.assertIn("clientSecretSet:", detail)
         self.assertIn("clientSecretMasked:", detail)
         self.assertNotIn("clientSecret:", detail, "plaintext key must never be declared")
+
+
+class ProviderRequestSchemaTests(unittest.TestCase):
+    def test_provider_request_schemas_match_transport_dto_fields(self) -> None:
+        root = Path(__file__).resolve().parents[1]
+        source = (root / "internal/transport/http/api/v1/providers/request.go").read_text()
+        schemas = "\n".join(gen_openapi.generate_component_schemas())
+        for schema_name, struct_name in (
+            ("CreateProviderRequest", "CreateProviderRequest"),
+            ("PatchProviderRequest", "PatchProviderRequest"),
+            ("UpdateProviderConfigRequest", "UpdateProviderConfigRequest"),
+        ):
+            with self.subTest(schema=schema_name):
+                body = re.search(rf"type {struct_name} struct \{{(.*?)\n\}}", source, re.S)
+                self.assertIsNotNone(body)
+                dto_fields = re.findall(r'json:"([^",]+)(,omitempty)?"', body.group(1))
+                section = re.split(
+                    r"\n    [A-Za-z]\w*:\n",
+                    schemas.split(f"    {schema_name}:\n", 1)[1],
+                    maxsplit=1,
+                )[0]
+                schema_fields = set(re.findall(r"^        (\w+):$", section, re.M))
+                schema_required = set(re.findall(r"^        - (\w+)$", section, re.M))
+                self.assertEqual({name for name, _ in dto_fields}, schema_fields)
+                self.assertEqual(
+                    {name for name, optional in dto_fields if not optional},
+                    schema_required,
+                )
+
+    def test_provider_patch_declares_secret_and_revision_contract(self) -> None:
+        schemas = "\n".join(gen_openapi.generate_component_schemas())
+        patch = re.split(
+            r"\n    [A-Za-z]\w*:\n",
+            schemas.split("    PatchProviderRequest:\n", 1)[1],
+            maxsplit=1,
+        )[0]
+        self.assertIn("        appSecret:", patch)
+        self.assertIn("        revision:", patch)
+        self.assertNotIn("        name:", patch)
+        self.assertNotIn("        config:", patch)
+        config = re.split(
+            r"\n    [A-Za-z]\w*:\n",
+            schemas.split("    UpdateProviderConfigRequest:\n", 1)[1],
+            maxsplit=1,
+        )[0]
+        self.assertIn("        configType:", config)
+        self.assertNotIn("        clientSecret:", config)
+
+
+class PatchUserGroupSchemaTests(unittest.TestCase):
+    """PATCH component properties must follow the transport DTOs, not legacy UI fields."""
+
+    @staticmethod
+    def _component_section(schemas: str, schema_name: str) -> str:
+        return re.split(
+            r"\n    [A-Za-z]\w*:\n",
+            schemas.split(f"    {schema_name}:\n", 1)[1],
+            maxsplit=1,
+        )[0]
+
+    def _assert_matches_transport_dto(
+        self, package: str, struct_name: str, schema_name: str
+    ) -> None:
+        root = Path(__file__).resolve().parents[1]
+        source = (
+            root / f"internal/transport/http/api/v1/{package}/request.go"
+        ).read_text()
+        body = re.search(
+            rf"type {struct_name} struct \{{(.*?)\n\}}", source, re.S
+        )
+        self.assertIsNotNone(body)
+
+        go_fields = re.findall(
+            r'^[ \t]*[A-Z]\w*[ \t]+([*\[\]\w.]+)[ \t]+`json:"([^",]+)(?:,([^"]+))?"`',
+            body.group(1),
+            re.M,
+        )
+        self.assertTrue(go_fields)
+
+        def wire_type(go_type: str) -> tuple[str, str | None, str | None]:
+            if go_type in ("string", "*string"):
+                return "string", None, None
+            if go_type in ("bool", "*bool"):
+                return "boolean", None, None
+            if go_type in ("int", "*int"):
+                return "integer", None, None
+            if go_type in ("int64", "*int64"):
+                return "integer", "int64", None
+            if go_type in ("float64", "*float64"):
+                return "number", "double", None
+            if go_type == "[]string":
+                return "array", None, "string"
+            self.fail(f"unsupported DTO type in regression test: {go_type}")
+
+        expected = {
+            json_name: wire_type(go_type) for go_type, json_name, _ in go_fields
+        }
+        required = {
+            json_name
+            for _, json_name, options in go_fields
+            if "omitempty" not in options.split(",")
+        }
+
+        schemas = "\n".join(gen_openapi.generate_component_schemas())
+        section = self._component_section(schemas, schema_name)
+        property_blocks = re.findall(
+            r"^        (\w+):\n((?:          .*\n?)*)", section, re.M
+        )
+        actual = {}
+        for name, block in property_blocks:
+            property_type = re.search(r"^          type: (\w+)$", block, re.M)
+            property_format = re.search(r"^          format: (\w+)$", block, re.M)
+            item_type = re.search(
+                r"^            type: (\w+)$", block, re.M
+            )
+            self.assertIsNotNone(property_type, name)
+            actual[name] = (
+                property_type.group(1),
+                property_format.group(1) if property_format else None,
+                item_type.group(1) if item_type else None,
+            )
+
+        schema_required = set(
+            re.findall(r"^        - (\w+)$", section, re.M)
+        )
+        self.assertEqual(expected, actual)
+        self.assertEqual(required, schema_required)
+        self.assertNotIn("enum:", section)
+
+    def test_patch_user_matches_runtime_dto(self) -> None:
+        self._assert_matches_transport_dto(
+            "users", "PatchUserRequest", "PatchUserRequest"
+        )
+
+    def test_patch_group_matches_runtime_dto_and_drops_description(self) -> None:
+        self._assert_matches_transport_dto(
+            "groups", "PatchGroupRequest", "PatchGroupRequest"
+        )
+        schemas = "\n".join(gen_openapi.generate_component_schemas())
+        section = self._component_section(schemas, "PatchGroupRequest")
+        self.assertNotIn("        description:", section)
 
 
 if __name__ == "__main__":

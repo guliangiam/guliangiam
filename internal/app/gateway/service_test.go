@@ -30,7 +30,7 @@ func TestNewService(t *testing.T) {
 	t.Parallel()
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
-	uow := uowmock.NewMockUnitOfWork(ctrl)
+	uow := uowmock.NewAuditUnitOfWork(ctrl)
 
 	svc := NewService(fakeClock{fixedTime: time.Now()}, fakeUUIDGenerator{fixedID: "test"}, uow)
 	assert.NotNil(t, svc.Clock)
@@ -46,7 +46,7 @@ func TestService_CreateServer(t *testing.T) {
 	defer ctrl.Finish()
 
 	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
-	uow := uowmock.NewMockUnitOfWork(ctrl)
+	uow := uowmock.NewAuditUnitOfWork(ctrl)
 	repo := gwmock.NewMockRepository(ctrl)
 
 	uow.EXPECT().Gateway().Return(repo).AnyTimes()
@@ -86,7 +86,7 @@ func TestService_CreateSite(t *testing.T) {
 	defer ctrl.Finish()
 
 	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
-	uow := uowmock.NewMockUnitOfWork(ctrl)
+	uow := uowmock.NewAuditUnitOfWork(ctrl)
 	repo := gwmock.NewMockRepository(ctrl)
 
 	uow.EXPECT().Gateway().Return(repo).AnyTimes()

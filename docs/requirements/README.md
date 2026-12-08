@@ -61,7 +61,7 @@ GuliangIAM 在系统拓扑中处于身份认证的核心枢纽位置。与外部
 |------|---------|
 | 完整的多协议 IAM 能力 | 认证/授权/协议/网关能力全覆盖（清单见功能需求） |
 | 企业级安全合规 | PKCE/DPoP/Token Rotation/密码历史/过期策略 |
-| 亚秒级认证响应 | P99 < 500ms（不含外部 IdP 调用） |
+| 亚秒级认证响应 | P99 < 100ms（不含外部 IdP 调用；以 `docs/requirements/non-functional.md` §1.1 为准） |
 | 多租户数据隔离 | 组织间数据零交叉，权限策略域隔离 |
 | 高可用部署 | Docker/K8s 部署，优雅关闭，0 宕机更新 |
 
@@ -135,7 +135,7 @@ GuliangIAM 在系统拓扑中处于身份认证的核心枢纽位置。与外部
 
 ### 5.3 开发者接入 OAuth/OIDC
 
-创建应用 → 保存一次性 client secret → 精确配置 redirect URI → 使用 PKCE S256 → 兑换短期 access token → 旋转 refresh token → 撤销和审计。错误码必须稳定，不得泄露客户端密钥或用户存在性。
+创建应用 → 保存一次性 client secret → 精确配置 redirect URI → 使用 PKCE S256 → 兑换短期 access token → 旋转 refresh token → 撤销和审计。错误码必须稳定，不得泄露客户端密钥或用户存在性。错误码与协议面注册事实统一以 `contracts/registries/*.yaml` 为唯一机器可读源；其中应用/协议错误码声明为 `contracts/registries/errors.yaml`，Go 常量、手册与生成文档均为投影（复现：`python3 scripts/check-registry-sync.py --strict`）。
 
 ---
 

@@ -311,6 +311,23 @@ func (c *RedisSessionCache) Get(ctx context.Context, id string) (*domainsessions
 	return s, true
 }
 
+// GetByTokenHash resolves the hash index to the internal ID, then reads the
+// session by that ID. The index value is only the internal UUID, never a
+// replayable cookie secret.
+func (c *RedisSessionCache) GetByTokenHash(ctx context.Context, tokenHash string) (*domainsessions.Session, bool) {
+	if c.circuitIsOpen() || tokenHash == "" {
+		return nil, false
+	}
+	id, err := c.client.Get(ctx, sessionTokenHashKey(tokenHash)).Result()
+	if err != nil {
+		if !errors.Is(err, redis.Nil) {
+			c.recordError(err)
+		}
+		return nil, false
+	}
+	return c.Get(ctx, id)
+}
+
 // Set stores session with TTL derived from session.ExpiresAt.
 // Fail-open: any error is silently swallowed — cache write is best-effort.
 func (c *RedisSessionCache) Set(ctx context.Context, s *domainsessions.Session) {
@@ -342,16 +359,29 @@ func (c *RedisSessionCache) Set(ctx context.Context, s *domainsessions.Session) 
 		}
 		return
 	}
+	if s.TokenHash != "" {
+		if err := c.client.Set(ctx, sessionTokenHashKey(s.TokenHash), s.ID, ttl).Err(); err != nil {
+			c.recordError(err)
+		}
+	}
 	c.recordSuccess()
 }
 
-// Delete removes cached session by ID.
+// Delete removes cached session by ID and its credential-hash index.
 // Fail-open: errors silently swallowed.
 func (c *RedisSessionCache) Delete(ctx context.Context, id string) {
 	if c.circuitIsOpen() {
 		return
 	}
-	err := c.client.Del(ctx, sessionKey(id)).Err()
+	var tokenHash string
+	if s, ok := c.Get(ctx, id); ok && s.TokenHash != "" {
+		tokenHash = s.TokenHash
+	}
+	keys := []string{sessionKey(id)}
+	if tokenHash != "" {
+		keys = append(keys, sessionTokenHashKey(tokenHash))
+	}
+	err := c.client.Del(ctx, keys...).Err()
 	if err != nil {
 		c.recordError(err)
 		if c.Hooks.DeleteError != nil {

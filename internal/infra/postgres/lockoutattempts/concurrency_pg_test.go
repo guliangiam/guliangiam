@@ -23,6 +23,14 @@ const (
 	lockoutDurationMinutes = 30
 )
 
+// requireInstantEqual compares timestamptz values by instant: the pgx driver
+// scans into time.Local, so DeepEqual-based require.Equal would fail on the
+// location pointer alone on every machine.
+func requireInstantEqual(t *testing.T, want, got time.Time) {
+	t.Helper()
+	require.Truef(t, want.Equal(got), "want %s got %s", want.Format(time.RFC3339Nano), got.Format(time.RFC3339Nano))
+}
+
 func newLockoutPGPool(t *testing.T) *pgxpool.Pool {
 	t.Helper()
 
@@ -202,8 +210,8 @@ func TestLockoutAttemptsPostgres_ObservationWindowAndBackoff(t *testing.T) {
 	first, err := repo.GetByUserID(ctx, userID)
 	require.NoError(t, err)
 	require.Equal(t, 1, first.LockoutLevel)
-	require.Equal(t, now, first.WindowStartedAt)
-	require.Equal(t, now.Add(4*time.Minute+domain.DefaultLockoutDuration), *first.LockedUntil)
+	requireInstantEqual(t, now, first.WindowStartedAt)
+	requireInstantEqual(t, now.Add(4*time.Minute+domain.DefaultLockoutDuration), *first.LockedUntil)
 
 	nextWindow := *first.LockedUntil
 	for i := 0; i < domain.DefaultMaxAttempts; i++ {
@@ -213,7 +221,7 @@ func TestLockoutAttemptsPostgres_ObservationWindowAndBackoff(t *testing.T) {
 	second, err := repo.GetByUserID(ctx, userID)
 	require.NoError(t, err)
 	require.Equal(t, 2, second.LockoutLevel)
-	require.Equal(t, nextWindow.Add(4*time.Minute+domain.SecondLockoutDuration), *second.LockedUntil)
+	requireInstantEqual(t, nextWindow.Add(4*time.Minute+domain.SecondLockoutDuration), *second.LockedUntil)
 
 	nextWindow = *second.LockedUntil
 	for i := 0; i < domain.DefaultMaxAttempts; i++ {
@@ -223,7 +231,7 @@ func TestLockoutAttemptsPostgres_ObservationWindowAndBackoff(t *testing.T) {
 	third, err := repo.GetByUserID(ctx, userID)
 	require.NoError(t, err)
 	require.Equal(t, domain.MaxLockoutLevel, third.LockoutLevel)
-	require.Equal(t, nextWindow.Add(4*time.Minute+domain.ThirdLockoutDuration), *third.LockedUntil)
+	requireInstantEqual(t, nextWindow.Add(4*time.Minute+domain.ThirdLockoutDuration), *third.LockedUntil)
 }
 
 func TestLockoutAttemptsPostgres_ObservationWindowResetsAttempts(t *testing.T) {
@@ -243,6 +251,6 @@ func TestLockoutAttemptsPostgres_ObservationWindowResetsAttempts(t *testing.T) {
 	attempt, err := repo.GetByUserID(ctx, userID)
 	require.NoError(t, err)
 	require.Equal(t, 1, attempt.Attempts)
-	require.Equal(t, now.Add(domain.ObservationWindow), attempt.WindowStartedAt)
+	requireInstantEqual(t, now.Add(domain.ObservationWindow), attempt.WindowStartedAt)
 	require.Nil(t, attempt.LockedUntil)
 }

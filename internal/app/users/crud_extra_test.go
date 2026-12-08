@@ -3,6 +3,7 @@ package users
 import (
 	"context"
 	"errors"
+	"github.com/guliangiam/guliangiam/internal/platform/clock"
 	"testing"
 	"time"
 
@@ -16,7 +17,7 @@ import (
 // ---------------------------------------------------------------------------
 
 func TestNewService_Users(t *testing.T) {
-	svc := NewService(svcFakeClock{fixedTime: time.Now()}, svcFakeUUID{fixedID: "test"}, svcTestUnitOfWork{}, nil)
+	svc := NewService(svcFakeClock{fixedTime: time.Now()}, svcFakeUUID{fixedID: "test"}, &svcTestUnitOfWork{}, nil)
 	if svc.Clock == nil {
 		t.Error("Clock should not be nil")
 	}
@@ -45,7 +46,7 @@ func TestService_DeleteUserIdentity_Success(t *testing.T) {
 		},
 	}
 
-	svc := Service{UOW: svcTestUnitOfWork{users: userRepo}}
+	svc := Service{Clock: clock.SystemClock{}, UOW: &svcTestUnitOfWork{users: userRepo}}
 	err := svc.DeleteUserIdentity(context.Background(), "org-1", "user-1", "identity-1")
 	if err != nil {
 		t.Fatalf("DeleteUserIdentity() error = %v", err)
@@ -53,7 +54,7 @@ func TestService_DeleteUserIdentity_Success(t *testing.T) {
 }
 
 func TestService_DeleteUserIdentity_EmptyUserID(t *testing.T) {
-	svc := Service{UOW: svcTestUnitOfWork{}}
+	svc := Service{Clock: clock.SystemClock{}, UOW: &svcTestUnitOfWork{}}
 	err := svc.DeleteUserIdentity(context.Background(), "org-1", "", "identity-1")
 	if err == nil {
 		t.Fatal("expected error for empty userID, got nil")
@@ -68,7 +69,7 @@ func TestService_DeleteUserIdentity_EmptyUserID(t *testing.T) {
 }
 
 func TestService_DeleteUserIdentity_EmptyIdentityID(t *testing.T) {
-	svc := Service{UOW: svcTestUnitOfWork{}}
+	svc := Service{Clock: clock.SystemClock{}, UOW: &svcTestUnitOfWork{}}
 	err := svc.DeleteUserIdentity(context.Background(), "org-1", "user-1", "")
 	if err == nil {
 		t.Fatal("expected error for empty identityID, got nil")
@@ -77,7 +78,7 @@ func TestService_DeleteUserIdentity_EmptyIdentityID(t *testing.T) {
 
 func TestService_DeleteUserIdentity_UserNotFound(t *testing.T) {
 	userRepo := &svcMockUserRepo{} // returns NotFound by default
-	svc := Service{UOW: svcTestUnitOfWork{users: userRepo}}
+	svc := Service{Clock: clock.SystemClock{}, UOW: &svcTestUnitOfWork{users: userRepo}}
 	err := svc.DeleteUserIdentity(context.Background(), "org-1", "user-nonexistent", "identity-1")
 	if err == nil {
 		t.Fatal("expected error when user not found, got nil")
@@ -102,7 +103,7 @@ func TestService_DeleteUserRoleBinding_Success(t *testing.T) {
 		},
 	}
 
-	svc := Service{Clock: svcFakeClock{fixedTime: now}, UOW: svcTestUnitOfWork{users: userRepo}}
+	svc := Service{Clock: svcFakeClock{fixedTime: now}, UOW: &svcTestUnitOfWork{users: userRepo}}
 	err := svc.DeleteUserRoleBinding(context.Background(), "org-1", "user-1", "role-1")
 	if err != nil {
 		t.Fatalf("DeleteUserRoleBinding() error = %v", err)
@@ -110,7 +111,7 @@ func TestService_DeleteUserRoleBinding_Success(t *testing.T) {
 }
 
 func TestService_DeleteUserRoleBinding_EmptyUserID(t *testing.T) {
-	svc := Service{UOW: svcTestUnitOfWork{}}
+	svc := Service{Clock: clock.SystemClock{}, UOW: &svcTestUnitOfWork{}}
 	err := svc.DeleteUserRoleBinding(context.Background(), "org-1", "", "role-1")
 	if err == nil {
 		t.Fatal("expected error for empty userID, got nil")
@@ -118,7 +119,7 @@ func TestService_DeleteUserRoleBinding_EmptyUserID(t *testing.T) {
 }
 
 func TestService_DeleteUserRoleBinding_EmptyRoleID(t *testing.T) {
-	svc := Service{UOW: svcTestUnitOfWork{}}
+	svc := Service{Clock: clock.SystemClock{}, UOW: &svcTestUnitOfWork{}}
 	err := svc.DeleteUserRoleBinding(context.Background(), "org-1", "user-1", "")
 	if err == nil {
 		t.Fatal("expected error for empty roleID, got nil")
@@ -127,7 +128,7 @@ func TestService_DeleteUserRoleBinding_EmptyRoleID(t *testing.T) {
 
 func TestService_DeleteUserRoleBinding_UserNotFound(t *testing.T) {
 	userRepo := &svcMockUserRepo{} // returns NotFound
-	svc := Service{UOW: svcTestUnitOfWork{users: userRepo}}
+	svc := Service{Clock: clock.SystemClock{}, UOW: &svcTestUnitOfWork{users: userRepo}}
 	err := svc.DeleteUserRoleBinding(context.Background(), "org-1", "user-nonexistent", "role-1")
 	if err == nil {
 		t.Fatal("expected error when user not found, got nil")
@@ -152,7 +153,7 @@ func TestService_DeleteUserGroupMembership_Success(t *testing.T) {
 		},
 	}
 
-	svc := Service{Clock: svcFakeClock{fixedTime: now}, UOW: svcTestUnitOfWork{users: userRepo}}
+	svc := Service{Clock: svcFakeClock{fixedTime: now}, UOW: &svcTestUnitOfWork{users: userRepo}}
 	err := svc.DeleteUserGroupMembership(context.Background(), "org-1", "user-1", "group-1")
 	if err != nil {
 		t.Fatalf("DeleteUserGroupMembership() error = %v", err)
@@ -161,7 +162,7 @@ func TestService_DeleteUserGroupMembership_Success(t *testing.T) {
 
 func TestService_DeleteUserGroupMembership_UserNotFound(t *testing.T) {
 	userRepo := &svcMockUserRepo{} // returns NotFound
-	svc := Service{UOW: svcTestUnitOfWork{users: userRepo}}
+	svc := Service{Clock: clock.SystemClock{}, UOW: &svcTestUnitOfWork{users: userRepo}}
 	err := svc.DeleteUserGroupMembership(context.Background(), "org-1", "user-nonexistent", "group-1")
 	if err == nil {
 		t.Fatal("expected error when user not found, got nil")
@@ -183,7 +184,7 @@ func TestService_ReplaceUserIdentities_Success(t *testing.T) {
 	svc := Service{
 		Clock: svcFakeClock{fixedTime: now},
 		UUID:  svcFakeUUID{fixedID: "id-123"},
-		UOW:   svcTestUnitOfWork{users: userRepo},
+		UOW:   &svcTestUnitOfWork{users: userRepo},
 	}
 
 	err := svc.ReplaceUserIdentities(context.Background(), "org-1", "user-1", []ReplaceUserIdentityCommand{
@@ -199,7 +200,7 @@ func TestService_ReplaceUserIdentities_UserNotFound(t *testing.T) {
 	svc := Service{
 		Clock: svcFakeClock{},
 		UUID:  svcFakeUUID{fixedID: "id-123"},
-		UOW:   svcTestUnitOfWork{users: userRepo},
+		UOW:   &svcTestUnitOfWork{users: userRepo},
 	}
 
 	err := svc.ReplaceUserIdentities(context.Background(), "org-1", "user-nonexistent", []ReplaceUserIdentityCommand{
@@ -224,7 +225,7 @@ func TestService_ReplaceUserRoleBindings_Success(t *testing.T) {
 
 	svc := Service{
 		Clock: svcFakeClock{fixedTime: now},
-		UOW:   svcTestUnitOfWork{users: userRepo, roles: svcAnyRoleRepo{}},
+		UOW:   &svcTestUnitOfWork{users: userRepo, roles: svcAnyRoleRepo{}},
 	}
 
 	err := svc.ReplaceUserRoleBindings(context.Background(), "org-1", "user-1", []ReplaceUserRoleBindingCommand{
@@ -240,7 +241,7 @@ func TestService_ReplaceUserRoleBindings_UserNotFound(t *testing.T) {
 	userRepo := &svcMockUserRepo{} // returns NotFound
 	svc := Service{
 		Clock: svcFakeClock{},
-		UOW:   svcTestUnitOfWork{users: userRepo},
+		UOW:   &svcTestUnitOfWork{users: userRepo},
 	}
 
 	err := svc.ReplaceUserRoleBindings(context.Background(), "org-1", "user-nonexistent", []ReplaceUserRoleBindingCommand{
@@ -265,7 +266,7 @@ func TestService_ReplaceUserGroupMemberships_Success(t *testing.T) {
 
 	svc := Service{
 		Clock: svcFakeClock{fixedTime: now},
-		UOW:   svcTestUnitOfWork{users: userRepo, groups: svcAnyGroupRepo{}},
+		UOW:   &svcTestUnitOfWork{users: userRepo, groups: svcAnyGroupRepo{}},
 	}
 
 	err := svc.ReplaceUserGroupMemberships(context.Background(), "org-1", "user-1", []ReplaceUserGroupMembershipCommand{
@@ -299,7 +300,7 @@ func TestService_ReplaceUserMfaMethods_Success(t *testing.T) {
 	svc := Service{
 		Clock: svcFakeClock{fixedTime: now},
 		UUID:  svcFakeUUID{fixedID: "id-123"},
-		UOW:   svcTestUnitOfWork{users: userRepo},
+		UOW:   &svcTestUnitOfWork{users: userRepo},
 	}
 
 	err := svc.ReplaceUserMfaMethods(context.Background(), "org-1", "user-1", 1, []ReplaceUserMfaMethodCommand{
@@ -328,7 +329,7 @@ func TestService_ReplaceUserMfaMethods_ClearPreferredMfa(t *testing.T) {
 	svc := Service{
 		Clock: svcFakeClock{fixedTime: now},
 		UUID:  svcFakeUUID{fixedID: "id-123"},
-		UOW:   svcTestUnitOfWork{users: userRepo},
+		UOW:   &svcTestUnitOfWork{users: userRepo},
 	}
 
 	// Replace with only "totp" - preferred "sms" is no longer enabled, should be cleared
@@ -337,6 +338,37 @@ func TestService_ReplaceUserMfaMethods_ClearPreferredMfa(t *testing.T) {
 	})
 	if err != nil {
 		t.Fatalf("ReplaceUserMfaMethods() error = %v", err)
+	}
+}
+
+func TestService_ReplaceUserMfaMethods_RemovedFactorClearsSecretMaterial(t *testing.T) {
+	svc, user := newReplaceMfaService(1, []userdomain.UserMfaMethod{
+		{ID: "method-1", UserID: "user-1", MethodType: "totp", Enabled: true, Verified: true},
+		{ID: "method-2", UserID: "user-1", MethodType: "radius", Enabled: true, Verified: true},
+	})
+	user.TotpSecret = "JBSWY3DPEHPK3PXP"
+	user.MfaRadiusProvider = "provider-1"
+	user.MfaRadiusUsername = "radius-user"
+	user.MfaPushEnabled = true
+	user.MfaPushProvider = "provider-2"
+	user.MfaPushReceiver = "device-1"
+
+	// 管理员把两个因子从清单里删掉（PUT 全量替换）：绑定材料必须一并失效，
+	// 否则已删除因子的口令材料仍留在用户行上。
+	err := svc.ReplaceUserMfaMethods(context.Background(), "org-1", "user-1", 1, []ReplaceUserMfaMethodCommand{
+		{MethodType: "sms", Enabled: false},
+	})
+	if err != nil {
+		t.Fatalf("ReplaceUserMfaMethods() error = %v", err)
+	}
+	if user.TotpSecret != "" {
+		t.Errorf("TotpSecret = %q, want cleared", user.TotpSecret)
+	}
+	if user.MfaRadiusProvider != "" || user.MfaRadiusUsername != "" {
+		t.Errorf("radius binding = %q/%q, want cleared", user.MfaRadiusProvider, user.MfaRadiusUsername)
+	}
+	if user.MfaPushEnabled || user.MfaPushProvider != "" || user.MfaPushReceiver != "" {
+		t.Errorf("push binding = %v/%q/%q, want cleared", user.MfaPushEnabled, user.MfaPushProvider, user.MfaPushReceiver)
 	}
 }
 
@@ -350,7 +382,7 @@ func newReplaceMfaService(revision int64, methods []userdomain.UserMfaMethod) (S
 	svc := Service{
 		Clock: svcFakeClock{fixedTime: time.Now()},
 		UUID:  svcFakeUUID{fixedID: "generated-id"},
-		UOW: svcTestUnitOfWork{
+		UOW: &svcTestUnitOfWork{
 			users: repo,
 			organizations: &svcMockOrgRepo{
 				getByIDFn: func(_ context.Context, id string) (*orgdomain.Organization, error) {
@@ -362,33 +394,49 @@ func newReplaceMfaService(revision int64, methods []userdomain.UserMfaMethod) (S
 	return svc, user
 }
 
-func assertMfaConflict(t *testing.T, err error) {
+func requireMfaPreconditionError(t *testing.T, err error, code apperrors.Code, status int) *apperrors.Error {
 	t.Helper()
 	var appErr *apperrors.Error
 	if !errors.As(err, &appErr) {
 		t.Fatalf("expected *apperrors.Error, got %T (%v)", err, err)
 	}
-	if appErr.Code != apperrors.CodeConflict || appErr.HTTPStatus() != 409 {
-		t.Fatalf("code = %q status = %d, want conflict/409", appErr.Code, appErr.HTTPStatus())
+	if appErr.Code != code || appErr.HTTPStatus() != status {
+		t.Fatalf("code = %q status = %d, want %s/%d", appErr.Code, appErr.HTTPStatus(), code, status)
 	}
+	return appErr
 }
 
 func TestService_ReplaceUserMfaMethods_RequiresRevision(t *testing.T) {
-	svc, _ := newReplaceMfaService(1, nil)
+	svc, user := newReplaceMfaService(1, nil)
 	err := svc.ReplaceUserMfaMethods(context.Background(), "org-1", "user-1", 0, []ReplaceUserMfaMethodCommand{
 		{MethodType: "totp", Enabled: false},
 	})
-	assertMfaConflict(t, err)
+	appErr := requireMfaPreconditionError(t, err, apperrors.CodePreconditionRequired, 428)
+	if appErr.Meta["field"] != "revision" {
+		t.Fatalf("missing revision meta = %v, want field=revision", appErr.Meta)
+	}
+	if user.Revision != 1 {
+		t.Fatalf("revision = %d, want unchanged 1", user.Revision)
+	}
 }
 
-func TestService_ReplaceUserMfaMethods_StaleRevisionConflict(t *testing.T) {
-	svc, _ := newReplaceMfaService(2, []userdomain.UserMfaMethod{
+func TestService_ReplaceUserMfaMethods_StaleRevisionPreconditionFailed(t *testing.T) {
+	svc, user := newReplaceMfaService(2, []userdomain.UserMfaMethod{
 		{ID: "method-1", UserID: "user-1", MethodType: "totp", Enabled: true, Verified: true},
 	})
 	err := svc.ReplaceUserMfaMethods(context.Background(), "org-1", "user-1", 1, []ReplaceUserMfaMethodCommand{
 		{ID: "method-1", MethodType: "totp", Enabled: true},
 	})
-	assertMfaConflict(t, err)
+	appErr := requireMfaPreconditionError(t, err, apperrors.CodePreconditionFailed, 412)
+	if appErr.Meta["revision"] != int64(2) {
+		t.Errorf("meta revision = %v, want current 2 (meta=%v)", appErr.Meta, appErr.Meta)
+	}
+	if appErr.Meta["expected"] != int64(1) || appErr.Meta["provided"] != int64(1) {
+		t.Errorf("meta expected/provided = %v/%v, want 1/1", appErr.Meta["expected"], appErr.Meta["provided"])
+	}
+	if user.Revision != 2 {
+		t.Fatalf("revision = %d, want unchanged 2", user.Revision)
+	}
 }
 
 func TestService_ReplaceUserMfaMethods_RejectsClientVerified(t *testing.T) {
@@ -463,7 +511,10 @@ func TestService_ReplaceUserMfaMethods_RevisionIncrementsAndReplayIsRejected(t *
 	err := svc.ReplaceUserMfaMethods(context.Background(), "org-1", "user-1", 1, []ReplaceUserMfaMethodCommand{
 		{ID: "method-1", MethodType: "totp", Enabled: true},
 	})
-	assertMfaConflict(t, err)
+	appErr := requireMfaPreconditionError(t, err, apperrors.CodePreconditionFailed, 412)
+	if appErr.Meta["revision"] != int64(2) || appErr.Meta["provided"] != int64(1) {
+		t.Fatalf("stale replay meta = %v, want current revision 2 and provided 1", appErr.Meta)
+	}
 }
 
 // ---------------------------------------------------------------------------
@@ -486,7 +537,7 @@ func TestService_UpdateUserProfile_Success(t *testing.T) {
 
 	svc := Service{
 		Clock: svcFakeClock{fixedTime: now},
-		UOW:   svcTestUnitOfWork{users: userRepo},
+		UOW:   &svcTestUnitOfWork{users: userRepo},
 	}
 
 	err := svc.UpdateUserProfile(context.Background(), UpdateUserProfileCommand{
@@ -517,7 +568,7 @@ func TestService_UpdateUserProfile_PersistsCertificateFields(t *testing.T) {
 
 	svc := Service{
 		Clock: svcFakeClock{fixedTime: now},
-		UOW:   svcTestUnitOfWork{users: userRepo},
+		UOW:   &svcTestUnitOfWork{users: userRepo},
 	}
 
 	err := svc.UpdateUserProfile(context.Background(), UpdateUserProfileCommand{
@@ -553,7 +604,7 @@ func TestService_UpdateUserProfile_UserNotFound(t *testing.T) {
 	userRepo := &svcMockUserRepo{} // returns NotFound
 	svc := Service{
 		Clock: svcFakeClock{},
-		UOW:   svcTestUnitOfWork{users: userRepo},
+		UOW:   &svcTestUnitOfWork{users: userRepo},
 	}
 
 	err := svc.UpdateUserProfile(context.Background(), UpdateUserProfileCommand{
@@ -576,8 +627,8 @@ func TestService_UpdateUserProfile_SystemKeysExemptWhenNoDefinitions(t *testing.
 	}
 	svc := Service{
 		Clock: svcFakeClock{fixedTime: time.Now()},
-		UOW: customAttributeTestUnitOfWork{
-			svcTestUnitOfWork: svcTestUnitOfWork{users: userRepo},
+		UOW: &customAttributeTestUnitOfWork{
+			svcTestUnitOfWork: &svcTestUnitOfWork{users: userRepo},
 			definitions:       &fakeDefinitionRepo{},
 		},
 	}
@@ -624,7 +675,7 @@ func TestService_UpdateUserPreferredMfa_Success(t *testing.T) {
 
 	svc := Service{
 		Clock: svcFakeClock{fixedTime: now},
-		UOW:   svcTestUnitOfWork{users: userRepo},
+		UOW:   &svcTestUnitOfWork{users: userRepo},
 	}
 
 	err := svc.UpdateUserPreferredMfa(context.Background(), UpdateUserPreferredMfaCommand{
@@ -654,7 +705,7 @@ func TestService_UpdateUserPreferredMfa_RevisionMismatch(t *testing.T) {
 
 	svc := Service{
 		Clock: svcFakeClock{fixedTime: now},
-		UOW:   svcTestUnitOfWork{users: userRepo},
+		UOW:   &svcTestUnitOfWork{users: userRepo},
 	}
 
 	err := svc.UpdateUserPreferredMfa(context.Background(), UpdateUserPreferredMfaCommand{
@@ -670,8 +721,11 @@ func TestService_UpdateUserPreferredMfa_RevisionMismatch(t *testing.T) {
 	if !errors.As(err, &appErr) {
 		t.Fatalf("expected *apperrors.Error, got %T", err)
 	}
-	if appErr.Code != apperrors.CodeConflict {
-		t.Errorf("error code = %q, want %q", appErr.Code, apperrors.CodeConflict)
+	if appErr.Code != apperrors.CodePreconditionFailed {
+		t.Errorf("error code = %q, want %q", appErr.Code, apperrors.CodePreconditionFailed)
+	}
+	if appErr.Meta["revision"] != int64(2) {
+		t.Errorf("meta = %#v, want current revision 2", appErr.Meta)
 	}
 }
 
@@ -690,7 +744,7 @@ func TestService_UpdateUserPreferredMfa_MethodNotEnabled(t *testing.T) {
 
 	svc := Service{
 		Clock: svcFakeClock{fixedTime: now},
-		UOW:   svcTestUnitOfWork{users: userRepo},
+		UOW:   &svcTestUnitOfWork{users: userRepo},
 	}
 
 	err := svc.UpdateUserPreferredMfa(context.Background(), UpdateUserPreferredMfaCommand{
@@ -772,6 +826,16 @@ func Test_validateVerifyUserMfaSetupCommand(t *testing.T) {
 			name:    "empty passcode",
 			command: VerifyUserMfaSetupCommand{UserID: "user-1", MfaType: "totp"},
 			wantErr: true,
+		},
+		{
+			name:    "blank totp passcode",
+			command: VerifyUserMfaSetupCommand{UserID: "user-1", MfaType: "totp", Passcode: "   "},
+			wantErr: true,
+		},
+		{
+			name:    "radius passcode preserves whitespace",
+			command: VerifyUserMfaSetupCommand{UserID: "user-1", MfaType: " radius ", Passcode: "   "},
+			wantErr: false,
 		},
 	}
 

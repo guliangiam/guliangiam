@@ -42,15 +42,17 @@ type AuditLogQuery struct {
 
 // LoginLogEntry 是登录日志视图：成功来自 sessions，失败来自审计记录。
 type LoginLogEntry struct {
-	ID             string
-	Result         AuditLogResult
-	Username       string
-	OrganizationID string
-	ApplicationID  string
-	IP             string
-	UserAgent      string
-	Reason         string
-	CreatedAt      time.Time
+	ID               string
+	Result           AuditLogResult
+	Username         string
+	OrganizationID   string
+	ApplicationID    string
+	IP               string
+	UserAgent        string
+	Reason           string
+	CreatedAt        time.Time
+	OrganizationName string
+	ApplicationName  string
 }
 
 // LoginLogQuery 是登录日志查询条件。

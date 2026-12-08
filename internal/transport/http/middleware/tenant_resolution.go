@@ -23,6 +23,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"log/slog"
 	"net/http"
@@ -61,6 +62,8 @@ func TargetTenantFromContext(ctx context.Context) (uuid.UUID, bool) {
 // nil resolver keeps the non-UUID target fail-closed.
 type OrganizationSlugResolver func(ctx context.Context, slug string) (uuid.UUID, error)
 
+const maxRequestedTenantValues = 8
+
 // RegionResolver resolves organization IDs to deployment regions. It mirrors
 // domain/regions.RegionResolver but stays a transport-local port so the
 // middleware does not import infra.
@@ -95,7 +98,7 @@ func NormalizeRegionResidencyMode(raw string) RegionResidencyMode {
 
 // TenantResolutionMiddleware 解析显式 target_tenant。
 //
-// 解析顺序（浅层，不递归嵌套 — 防 DoS）：
+// 解析全部显式 target_tenant 来源；多个来源必须指向同一组织：
 //  1. URL path param  {org_tenant_id}（chi router 约定）
 //  2. Query param     ?targetOrganizationId= / ?tenantId= / ?organizationId=
 //  3. Header          X-Target-Organization-Id
@@ -104,7 +107,8 @@ func NormalizeRegionResidencyMode(raw string) RegionResidencyMode {
 // 找到 UUID → 若不是本租户则写入 context，ScopeAuthorizer 启用；
 // 找到非 UUID（组织 slug）→ 本租户 slug 放行；他租户 slug 必须先解析为组织
 // UUID 再交给 ScopeAuthorizer，解析失败或无解析器一律 deny（fail-closed）；
-// 全部没找到 → pass-through（本租户操作，由 TenantFilterMiddleware 处理）
+// 全部没找到 → pass-through（本租户操作，由 TenantFilterMiddleware 处理）；
+// 多个来源规范化后不一致 → 400 invalid_argument。
 //
 // 本构造器不携带 slug 解析器，仅用于没有组织仓储依赖的调用方（如单元测试）。
 // 生产链必须使用 TenantResolutionMiddlewareWithResolver。
@@ -128,7 +132,11 @@ func TenantResolutionMiddlewareWithRegionGuard(slugResolver OrganizationSlugReso
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			ctx := r.Context()
 
-			targetID, raw, found := resolveRequestedTenant(ctx, r)
+			targetID, raw, found, resolveErr := resolveRequestedTenant(ctx, r, slugResolver)
+			if resolveErr != nil {
+				route.WriteError(w, r, resolveErr)
+				return
+			}
 			if found && raw != "" && !looksLikeUUID(raw) {
 				session, ok := authtransport.SessionContextFromContext(ctx)
 				if !ok {
@@ -205,106 +213,208 @@ func TenantResolutionMiddlewareWithRegionGuard(slugResolver OrganizationSlugReso
 	}
 }
 
-// resolveRequestedTenant 按解析顺序返回第一个显式租户：UUID 用于 ScopeAuthorizer，
-// 原始字符串用于区分「本租户 slug」与「他租户 slug」。
-//
-// 与「只处理 UUID」的旧实现相比：额外识别 query `organizationId`（列表端点长期用它
-// 取租户，此前只有 body 会被作用域授权覆盖），并在无法解析为 UUID 时保留原始值供
-// 调用方判定本租户/他租户 slug。
-func resolveRequestedTenant(ctx context.Context, r *http.Request) (uuid.UUID, string, bool) {
-	if id, raw, ok := getTargetTenantFromPath(ctx, r); ok {
-		return id, raw, true
+// resolveRequestedTenant 收集全部显式租户来源，并在规范化后拒绝不一致目标。
+// UUID 用于 ScopeAuthorizer；非 UUID 值保留为组织 slug，供调用方判定本租户/他租户。
+func resolveRequestedTenant(ctx context.Context, r *http.Request, slugResolver OrganizationSlugResolver) (uuid.UUID, string, bool, error) {
+	values, err := requestedTenantValues(r)
+	if err != nil {
+		return uuid.Nil, "", false, err
 	}
-	for _, key := range []string{"targetOrganizationId", "tenantId", "organizationId"} {
-		if v := strings.TrimSpace(r.URL.Query().Get(key)); v != "" {
-			return parseTenantValue(v)
+	if len(values) == 0 {
+		return uuid.Nil, "", false, nil
+	}
+
+	uniqueRaw := make([]string, 0, len(values))
+	seenRaw := make(map[string]struct{}, len(values))
+	for _, value := range values {
+		if _, ok := seenRaw[value]; ok {
+			continue
 		}
+		seenRaw[value] = struct{}{}
+		uniqueRaw = append(uniqueRaw, value)
 	}
-	if v := strings.TrimSpace(r.Header.Get("X-Target-Organization-Id")); v != "" {
-		return parseTenantValue(v)
+	if len(uniqueRaw) > maxRequestedTenantValues {
+		return uuid.Nil, "", false, apperrors.NewInvalidArgument("too many explicit target organizations")
 	}
-	if r.Method == http.MethodPost || r.Method == http.MethodPut || r.Method == http.MethodPatch {
-		if strings.HasPrefix(r.Header.Get("Content-Type"), "application/json") {
-			if v := tenantStringFromBody(r); v != "" {
-				return parseTenantValue(v)
+	if len(uniqueRaw) == 1 {
+		id, raw, _ := parseTenantValue(uniqueRaw[0])
+		return id, raw, true, nil
+	}
+
+	mismatch := apperrors.NewInvalidArgument("request specifies conflicting target organizations")
+	canonical := make(map[string]uuid.UUID, len(uniqueRaw))
+	unresolvedSlugs := make([]string, 0, len(uniqueRaw))
+	hasUUID := false
+	session, hasSession := authtransport.SessionContextFromContext(ctx)
+	for _, raw := range uniqueRaw {
+		id, _, _ := parseTenantValue(raw)
+		if id != uuid.Nil {
+			hasUUID = true
+			key := "uuid:" + id.String()
+			if len(canonical) > 0 {
+				if _, ok := canonical[key]; !ok {
+					return uuid.Nil, "", false, mismatch
+				}
+			}
+			canonical[key] = id
+			continue
+		}
+		if hasSession && raw == session.OrganizationSlug && session.OrganizationID != "" {
+			if ownID, err := uuid.Parse(session.OrganizationID); err == nil {
+				canonical["uuid:"+ownID.String()] = ownID
+				continue
 			}
 		}
+		unresolvedSlugs = append(unresolvedSlugs, raw)
 	}
-	return uuid.Nil, "", false
+
+	if len(unresolvedSlugs) > 0 {
+		if !hasUUID || slugResolver == nil {
+			return uuid.Nil, "", false, mismatch
+		}
+		for _, slug := range unresolvedSlugs {
+			resolvedID, err := slugResolver(ctx, slug)
+			if err != nil || resolvedID == uuid.Nil {
+				return uuid.Nil, "", false, mismatch
+			}
+			key := "uuid:" + resolvedID.String()
+			if _, ok := canonical[key]; !ok {
+				return uuid.Nil, "", false, mismatch
+			}
+			canonical[key] = resolvedID
+		}
+	}
+	if len(canonical) != 1 {
+		return uuid.Nil, "", false, mismatch
+	}
+	for _, id := range canonical {
+		return id, id.String(), true, nil
+	}
+	return uuid.Nil, "", false, mismatch
 }
 
 func parseTenantValue(v string) (uuid.UUID, string, bool) {
 	if id, err := uuid.Parse(v); err == nil {
-		return id, v, true
+		return id, id.String(), true
 	}
 	return uuid.Nil, v, true
 }
 
-// getTargetTenantFromPath 从 chi URL params 提取 target_tenant。
-//
-// 常见命名约定：
-//   - org_tenant_id   — 路由模板 /api/v1/admin/organizations/{org_tenant_id}/users
-//   - organization_id — /api/v1/gateway/{organization_id}/servers
-//   - targetOrgID     — /api/v1/users/{targetOrgID}/impersonate
-//
-// 优先级最高的非空 param 生效（路由模板通常只注册一个）。UUID 直接作为
-// target；非 UUID 形态（slug）交给上方统一解析，不能静默忽略。
-func getTargetTenantFromPath(_ context.Context, r *http.Request) (uuid.UUID, string, bool) {
+func requestedTenantValues(r *http.Request) ([]string, error) {
+	values := make([]string, 0, 8)
+	appendValue := func(value string) {
+		if value = strings.TrimSpace(value); value != "" {
+			values = append(values, value)
+		}
+	}
 	for _, name := range []string{"org_tenant_id", "organization_id", "targetOrgID", "orgId", "tenant_id"} {
-		if v := chi.URLParam(r, name); v != "" {
-			id, raw, _ := parseTenantValue(v)
-			return id, raw, true
+		appendValue(chi.URLParam(r, name))
+	}
+	// organizations 的 by-ID 路由使用 {id}：仅 UUID 形态视为显式 target，
+	// 非 UUID 值保持既有 404 路径，避免把 slug/非法值变成 403 探测面。
+	if strings.HasPrefix(r.URL.Path, "/api/v1/organizations/") {
+		if id, err := uuid.Parse(chi.URLParam(r, "id")); err == nil {
+			appendValue(id.String())
 		}
 	}
-	// organizations 的 by-ID 路由使用 {id}：UUID 形态才视为显式 target，让
-	// ScopeAuthorizer 校验 targeted 管理员是否有权访问该组织；非 UUID 的
-	// {id} 保持原有 404 路径（不能把 slug/非法值变成 403 探测面）。
-	if r.URL.Path != "" && strings.HasPrefix(r.URL.Path, "/api/v1/organizations/") {
-		if v := chi.URLParam(r, "id"); v != "" {
-			if id, err := uuid.Parse(v); err == nil {
-				return id, v, true
-			}
+	query := r.URL.Query()
+	for _, key := range []string{"targetOrganizationId", "tenantId", "organizationId"} {
+		for _, value := range query[key] {
+			appendValue(value)
 		}
 	}
-	return uuid.Nil, "", false
+	for _, value := range r.Header.Values("X-Target-Organization-Id") {
+		appendValue(value)
+	}
+	if r.Method == http.MethodPost || r.Method == http.MethodPut || r.Method == http.MethodPatch {
+		bodyValues, err := tenantStringsFromBody(r)
+		if err != nil {
+			return nil, err
+		}
+		for _, value := range bodyValues {
+			appendValue(value)
+		}
+	}
+	return values, nil
 }
 
-// tenantStringFromBody 返回 JSON body 顶层第一个非空租户字符串（可能是 UUID，
+// tenantStringsFromBody 返回 JSON body 顶层全部非空租户字符串（可能是 UUID，
 // 也可能是组织 slug）。扫描后完整还原 r.Body，不截断后续 handler 的读取。
-func tenantStringFromBody(r *http.Request) string {
+func tenantStringsFromBody(r *http.Request) ([]string, error) {
 	if r.Body == nil {
-		return ""
+		return nil, nil
 	}
 
 	originalBody := r.Body
-	body, err := io.ReadAll(io.LimitReader(originalBody, 1<<16)) // 扫描上限 64KB，不是请求体上限
-	// 已扫描前缀 + 原始剩余流必须完整交还给下游；不能因租户浅扫描截断大请求。
+	var captured bytes.Buffer
 	r.Body = struct {
 		io.Reader
 		io.Closer
 	}{
-		Reader: io.MultiReader(bytes.NewReader(body), originalBody),
+		Reader: io.MultiReader(&captured, originalBody),
 		Closer: originalBody,
 	}
+	decoder := json.NewDecoder(io.TeeReader(originalBody, &captured))
+	opening, err := decoder.Token()
 	if err != nil {
-		return ""
+		return nil, tenantBodyScanError(err)
+	}
+	if opening != json.Delim('{') {
+		return nil, nil
 	}
 
-	var top map[string]interface{}
-	if err := json.Unmarshal(body, &top); err != nil {
-		return ""
+	keys := []string{"targetorganizationid", "tenantid", "targettenant", "organizationid", "orgid", "targetorg"}
+	known := make(map[string]struct{}, len(keys))
+	for _, key := range keys {
+		known[key] = struct{}{}
 	}
-
-	for _, key := range []string{"targetOrganizationId", "tenantId", "targetTenant", "organizationId", "orgId", "targetOrg"} {
-		if v, ok := top[key]; ok {
-			if s, ok := v.(string); ok {
-				if value := strings.TrimSpace(s); value != "" {
-					return value
-				}
-			}
+	effective := make(map[string]string, len(keys))
+	for decoder.More() {
+		token, err := decoder.Token()
+		if err != nil {
+			return nil, tenantBodyScanError(err)
+		}
+		key, ok := token.(string)
+		if !ok {
+			return nil, nil
+		}
+		var raw json.RawMessage
+		if err := decoder.Decode(&raw); err != nil {
+			return nil, tenantBodyScanError(err)
+		}
+		canonical := strings.ToLower(key)
+		if _, ok := known[canonical]; !ok || bytes.Equal(raw, []byte("null")) {
+			continue
+		}
+		var value string
+		if err := json.Unmarshal(raw, &value); err != nil {
+			continue
+		}
+		if value = strings.TrimSpace(value); value != "" {
+			effective[canonical] = value
+		} else {
+			delete(effective, canonical)
 		}
 	}
-	return ""
+	if _, err := decoder.Token(); err != nil {
+		return nil, tenantBodyScanError(err)
+	}
+
+	values := make([]string, 0, len(effective))
+	for _, key := range keys {
+		if value, ok := effective[key]; ok {
+			values = append(values, value)
+		}
+	}
+	return values, nil
+}
+
+func tenantBodyScanError(err error) error {
+	var maxErr *http.MaxBytesError
+	if errors.As(err, &maxErr) {
+		return apperrors.NewRequestEntityTooLargef("request body exceeds the %d byte limit", maxErr.Limit)
+	}
+	return nil
 }
 
 // ScopeAuthorizerMiddleware Phase C-Step 2 正式版 ScopeAuthorizer 接线。
@@ -316,7 +426,7 @@ func tenantStringFromBody(r *http.Request) string {
 // Gate 流程：
 //  1. 无显式 target_tenant → pass-through（本租户操作，Casbin + RLS 已覆盖）
 //  2. 有显式 target_tenant + Casbin 已放行 → 调用 ScopeAuthorizer.Authorize()
-//     deny → 403；allow → 继续下游
+//     deny → 403；error → 保留原始错误分类；allow → 继续下游
 //
 // AuthorizationRequest 构造：
 //   - ActorID / ActorType / SourceTenant 来自 SessionContext（principal_resolver 已填充）
@@ -377,8 +487,7 @@ func ScopeAuthorizerMiddleware(authorizer scopeauthorizer.ScopeAuthorizer) func(
 
 			result, err := authorizer.Authorize(ctx, req)
 			if err != nil {
-				// fail-closed: ScopeAuthorizer 异常 → 403
-				route.WriteError(w, r, apperrors.NewForbidden("scope authorization failed"))
+				route.WriteError(w, r, err)
 				return
 			}
 			if !result.Allowed {

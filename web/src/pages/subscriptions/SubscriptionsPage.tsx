@@ -9,7 +9,6 @@ import { PermissionGuard } from "@/shared/ui/PermissionGuard";
 import { StateTag } from "@/shared/ui/StateTag";
 import { SUBSCRIPTION_STATES, stateOptions } from "@/shared/constants/enums";
 import { LinkButton } from "@/shared/ui/LinkButton";
-import { localizedError } from "@/shared/lib/server-error";
 
 type SubscriptionRow = {
   id: string;
@@ -27,8 +26,6 @@ type SubscriptionParams = {
   page: number;
   pageSize: number;
   search?: string;
-  sortBy?: string;
-  sortOrder?: "asc" | "desc";
   state?: string;
 };
 
@@ -50,8 +47,8 @@ export default function SubscriptionsPage() {
     description: t("subscription.description"),
     searchPlaceholder: t("subscription.searchPlaceholder"),
     rowKey: "name",
-    defaultSortField: "name",
-    defaultSortOrder: "ascend",
+    // 行选择使用可见 name；DELETE 端点只接受 UUID id。
+    rowKeyToDeleteKey: (record) => record.id,
     searchableColumns: [
       { dataIndex: "name", label: tc("name") },
       { dataIndex: "displayName", label: tc("displayName") },
@@ -70,14 +67,14 @@ export default function SubscriptionsPage() {
         </LinkButton>
       </PermissionGuard>
     ),
-    columns: [
+    columns: (list) => [
       {
         title: tc("name"),
         dataIndex: "name",
         key: "name",
         width: 200,
         fixed: "left",
-        sorter: true,
+        sorter: (a, b) => a.name.localeCompare(b.name),
         render: (v: string, record) => <Link to={`/subscriptions/${record.id}`}>{v}</Link>,
       },
       { title: tc("displayName"), dataIndex: "displayName", key: "displayName" },
@@ -124,11 +121,8 @@ export default function SubscriptionsPage() {
             </LinkButton>
             <Popconfirm
               title={tc("confirmDelete")}
-              onConfirm={() =>
-                deleteIamSubscription(record.id)
-                  .then(() => message.success(tc("deleteSuccess")))
-                  .catch((e) => message.error(localizedError(e, tc, "common:error")))
-              }
+              okButtonProps={{ danger: true, loading: list.deleteMutation.isPending }}
+              onConfirm={() => list.deleteMutation.mutate(record.id)}
             >
               <Button type="link" size="small" danger>
                 {tc("delete")}
@@ -142,22 +136,11 @@ export default function SubscriptionsPage() {
     // ── Hooks ──
     enabled: account !== null,
     buildQueryKey: (p) =>
-      [
-        "subscriptions",
-        "paginated",
-        p.page,
-        p.pageSize,
-        p.search,
-        p.sortBy,
-        p.sortOrder,
-        p.state,
-      ] as const,
-    buildParams: ({ page, pageSize, search, sortField, sortOrder, filters }) => ({
+      ["subscriptions", "paginated", p.page, p.pageSize, p.search, p.state] as const,
+    buildParams: ({ page, pageSize, search, filters }) => ({
       page,
       pageSize,
       search: search || undefined,
-      sortBy: sortField || undefined,
-      sortOrder: sortOrder === "ascend" ? "asc" : sortOrder === "descend" ? "desc" : undefined,
       filters: {
         ...((filters.state as string | undefined) !== undefined ? { state: filters.state } : {}),
       },

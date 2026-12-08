@@ -1,8 +1,6 @@
 package auth
 
 import (
-	"fmt"
-
 	apperrors "github.com/guliangiam/guliangiam/internal/platform/errors"
 )
 
@@ -16,5 +14,5 @@ func wrapTransactionError(err error, message string) error {
 	if e := apperrors.FromError(err); e.Code != apperrors.CodeInternal {
 		return err
 	}
-	return fmt.Errorf("%s: %w", message, err)
+	return apperrors.WrapInternal(err, message)
 }

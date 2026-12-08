@@ -4,6 +4,7 @@ import (
 	routes0 "github.com/guliangiam/guliangiam/internal/transport/http/api/v1/actions"
 	routes1 "github.com/guliangiam/guliangiam/internal/transport/http/api/v1/adapters"
 	routes2 "github.com/guliangiam/guliangiam/internal/transport/http/api/v1/agents"
+	routes71 "github.com/guliangiam/guliangiam/internal/transport/http/api/v1/aigateway"
 	routes3 "github.com/guliangiam/guliangiam/internal/transport/http/api/v1/analytics"
 	routes4 "github.com/guliangiam/guliangiam/internal/transport/http/api/v1/applications"
 	routes5 "github.com/guliangiam/guliangiam/internal/transport/http/api/v1/auth"
@@ -150,6 +151,7 @@ func allRouteDefinitions() []route.Definition {
 	out = append(out, routes68.Routes()...)
 	out = append(out, routes69.Routes()...)
 	out = append(out, routes70.Routes()...)
+	out = append(out, routes71.Routes()...)
 	out = append(out, routes10.GlobalRoutes()...)
 	return out
 }

@@ -501,8 +501,11 @@ func TestReencryptSealedPayloads_ResealsV1AndStaysV1(t *testing.T) {
 	mock.ExpectQuery("SELECT id, api_key_sealed FROM guliangiam.llm_providers ORDER BY id ASC LIMIT 500").
 		WillReturnRows(sqlmock.NewRows([]string{"id", "api_key_sealed"}).AddRow("p1", stale))
 	mock.ExpectExec("UPDATE guliangiam.llm_providers SET api_key_sealed").
-		WithArgs(sealedPayloadV1Arg{plaintext: "sk-sealed", encryptor: rotating}, "p1").
+		WithArgs(sealedPayloadV1Arg{plaintext: "sk-sealed", encryptor: rotating}, "p1", stale).
 		WillReturnResult(sqlmock.NewResult(0, 1))
+	mock.ExpectQuery("SELECT id, api_key_sealed FROM guliangiam.llm_providers WHERE id > \\$1").
+		WithArgs("p1").
+		WillReturnRows(sqlmock.NewRows([]string{"id", "api_key_sealed"}))
 
 	path := filepath.Join(t.TempDir(), "reencrypt.checkpoint")
 	var code int
@@ -529,6 +532,9 @@ func TestReencryptSealedPayloads_RefusesV2WithoutWriting(t *testing.T) {
 
 	mock.ExpectQuery("SELECT id, api_key_sealed FROM guliangiam.llm_providers ORDER BY id ASC LIMIT 500").
 		WillReturnRows(sqlmock.NewRows([]string{"id", "api_key_sealed"}).AddRow("p1", v2))
+	mock.ExpectQuery("SELECT id, api_key_sealed FROM guliangiam.llm_providers WHERE id > \\$1").
+		WithArgs("p1").
+		WillReturnRows(sqlmock.NewRows([]string{"id", "api_key_sealed"}))
 
 	path := filepath.Join(t.TempDir(), "reencrypt.checkpoint")
 	var code int
@@ -540,6 +546,8 @@ func TestReencryptSealedPayloads_RefusesV2WithoutWriting(t *testing.T) {
 	assert.Contains(t, out, "FAIL guliangiam.llm_providers.api_key_sealed pk=p1 class=unrecognized stage=reseal")
 	assert.NotContains(t, out, v2, "the queue must never print the stored ciphertext")
 	assert.NotContains(t, out, "sk-sealed", "the queue must never print the stored plaintext")
+	assert.Contains(t, out, "completed=false", "row errors must make the aggregate incomplete")
+	assert.FileExists(t, path, "an incomplete run must retain its checkpoint")
 	require.NoError(t, mock.ExpectationsWereMet(), "a v2 token must not produce an UPDATE")
 }
 
@@ -552,6 +560,9 @@ func TestReencryptSealedPayloads_SkipsEmptyValues(t *testing.T) {
 		WillReturnRows(sqlmock.NewRows([]string{"id", "api_key_sealed"}).
 			AddRow("p1", nil).
 			AddRow("p2", ""))
+	mock.ExpectQuery("SELECT id, api_key_sealed FROM guliangiam.llm_providers WHERE id > \\$1").
+		WithArgs("p2").
+		WillReturnRows(sqlmock.NewRows([]string{"id", "api_key_sealed"}))
 
 	path := filepath.Join(t.TempDir(), "reencrypt.checkpoint")
 	var code int
@@ -615,6 +626,9 @@ func TestReencryptSealedPayloads_MaxFailuresQueue(t *testing.T) {
 			AddRow("p1", "plain-1").
 			AddRow("p2", "plain-2").
 			AddRow("p3", "plain-3"))
+	mock.ExpectQuery("SELECT id, config_sealed FROM guliangiam.pay_channel_configs WHERE id > \\$1").
+		WithArgs("p3").
+		WillReturnRows(sqlmock.NewRows([]string{"id", "config_sealed"}))
 
 	path := filepath.Join(t.TempDir(), "reencrypt.checkpoint")
 	var code int

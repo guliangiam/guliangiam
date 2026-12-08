@@ -47,7 +47,7 @@
 
 | Layer     | May Import            | Must NOT Import               |
 | --------- | --------------------- | ----------------------------- |
-| Transport | App, Platform, Infra  | Domain（应走 App 层）          |
+| Transport | App, Platform             | Domain, Infra               |
 | App       | Domain, Platform      | Transport, Infra              |
 | Domain    | Platform (clock/uuid) | App, Transport, Infra         |
 | Infra     | Domain, Platform      | App, Transport                |
@@ -100,7 +100,7 @@
 | 概念      | 本项目实际存储                                                                               | 备注                                                   |
 | ------- | ------------------------------------------------------------------------------------- | ---------------------------------------------------- |
 | 身份记录    | `users`、`user_profiles`                                                               | `users` 只存身份主数据；凭据（密码哈希等）独立存 `user_credentials`，列清单见 `contracts/schema/20_identity.yaml` |
-| 凭据      | `user_credentials`、`user_password_history`、`applications.client_secret_hash`          | 哈希边界见《开发规范手册》                                        |
+| 凭据      | `user_credentials`、`user_password_history`、`app_client_secrets.secret_hash`          | 哈希边界见《开发规范手册》                                        |
 | 组织与角色授权 | `organizations`、`roles`、`user_role_bindings`、`permissions`、`enforcers`、`casbin_rules` | 策略事实源只有 `casbin_rules` 一张表                           |
 | 会话与令牌   | `sessions`、`access_tokens`、`refresh_tokens`                                           | `sessions.session_state` 为会话状态机字段（ADR-013）           |
 | 策略点与模型  | `models`（Casbin 模型文本）、`adapters`（策略适配器）                                               | 由 `internal/infra/casbin.Manager` 装配                 |
@@ -165,17 +165,16 @@ Casbin 只负责策略执行，不负责替代租户隔离。身份、组织、�
 | IAM Core              | users、organizations、applications、providers、roles、permissions、groups、sessions、tokens、authorizationcodes     | 用户/组织/应用/Provider/RBAC/会话/令牌                     |
 | Authentication        | mfachallenges、qrcodesessions、deviceauthcodes、web3nonces、faceidsessions、castickets、kerberostickets、consents | MFA/二维码/设备流/Passkey/CAS/Kerberos/OAuth Consent      |
 | Identity Verification | verifications、idv、captchaproviders、faceidproviders                                                         | 邮箱/手机验证、身份核验、CAPTCHA                             |
-| Infrastructure        | certs、keys、webhooks、ldaps、syncers、agents、forms                                                             | 证书、密钥、Webhook、LDAP、同步                            |
+| Infrastructure        | certs、keys、webhooks、ldaps、syncers、forms                                                                     | 证书、密钥、Webhook、LDAP、同步                            |
 | Authorization         | models、adapters、enforcers                                                                                  | Casbin 模型、适配器、Enforcer                           |
 | Commerce              | products、orders、payments、plans、pricings、subscriptions、coupons、tickets、transactions                         | 商业产品/订单/支付/订阅                                    |
 | Networking            | gateway、radiusconfigs、radiusaccountings                                                                    | API 网关、RADIUS                                    |
 | Security              | rules                                                                                                      | 安全规则定义                                           |
 | Audit and Monitoring  | records、entries                                                                                            | 审计记录、系统日志                                        |
 | System                | resources、invitations、notifications、notificationproviders                                                  | 系统资源、邀请、通知                                       |
-| AI/MCP                | mcpservers                                                                                                 | MCP 服务器管理                                        |
-| AI 网关                 | aigateway、agents、mcpservers                                                                                | LLM 供应商管理、多协议面网关、MCP tool\_use                   |
-| Protocol              | scim                                                                                                       | SCIM v2 用户/组供应                                   |
-| **扩展域**               | rebac、risk、iga、b2b、workload、cross\_tenant\_operations、platform\_admins、aigateway                           | 对象级授权、风险引擎、身份治理、B2B 域治理、工作负载身份、跨租户授权、平台管理员、AI 网关 |
+| AI 网关                 | aigateway、agents、mcpservers、metering、llm_api_keys                                                          | LLM 供应商管理、多协议面网关、MCP tool\_use、计量/配额、API Key |
+| Protocol              | scim、connectors                                                                                            | SCIM v2 用户/组供应、出站 Provisioning 连接器                |
+| **扩展域**               | rebac、risk、iga、b2b、workload、cross\_tenant\_operations、platform\_admins                                   | 对象级授权、风险引擎、身份治理、B2B 域治理、工作负载身份、跨租户授权、平台管理员 |
 
 ## 7. 模块解耦
 
@@ -197,7 +196,7 @@ App 层对 Infra 层不得直接引用；跨层协作一律通过 domain 端口�
 
 ## 7.1 模块边界收敛要求（目标态）
 
-本节每一条都是**目标态硬要求**，由 `scripts/check-layers.sh` 与 CI 门禁阻塞；「验证」列给出可直接复现的判据。
+本节每一条都是**目标态硬要求**，由 `scripts/check-layers.sh`、`scripts/check-module-boundaries.sh` 与 CI 门禁阻塞；「验证」列给出可直接复现的判据。
 
 | #   | 要求              | 内容                                                                                                                          | 验证                                                                                                                                                |
 | --- | --------------- | --------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -212,6 +211,7 @@ App 层对 Infra 层不得直接引用；跨层协作一律通过 domain 端口�
 | B9  | 写路径审计嵌入         | 每个业务 app 包提供 `audit_outbox.go`：业务写入、审计记录与 Outbox 事件同事务提交                                                                    | `ls internal/app/*/audit_outbox.go`                                                                                                               |
 | B10 | 前端路径常量唯一        | 生产代码不得出现 `/api/v1/` 字面量；唯一常量源为 `web/src/shared/api/paths.ts`                                                                | CI `paths.ts gate`                                                                                                                                |
 | B11 | 关联字段交互          | 关联选择字段一律用 Select 组件，禁止裸 Input；展示用可读名、内部值用 ID                                                                                | [design/frontend/interaction.md](../design/frontend/interaction.md)                                                                               |
+| B12 | 上下文边界（IAM 控制面）   | IAM Core 不得反向依赖 AI/Commerce（含经 `uow` 的传递依赖）；AI 与 Commerce 互不依赖；`app/orders→domain/payments`、`app/providers→domain/aigateway` 直连为 0；共享 provider 内核对 AI/Commerce 业务域零依赖（`domain/payments` 作为支付族连接配置是显式例外）。决策见 [ADR-039](../adr/ADR-039-iam-bounded-contexts-control-plane.md) | `bash scripts/check-module-boundaries.sh --strict`（A/B/C/D 全为 0）                                                                                  |
 
 ***
 
@@ -245,7 +245,7 @@ App 层对 Infra 层不得直接引用；跨层协作一律通过 domain 端口�
 
 #### 8.2.2 跨层依赖门禁（`scripts/check-layers.sh`）
 
-门禁规则清单与阻塞行为以 `scripts/check-layers.sh` 实际实现为准（复现：`grep -n 'Rule ' scripts/check-layers.sh`），本文不复写规则计数。Rule 1–5、9 为阻塞判定（违规计入退出码）；Rule 6/7/8 仅报告计数（informational，不计入退出码），收敛目标为 0 违规。Bootstrap 包反向依赖不在脚本判定范围；新增规则必须先 `scripts/check-layers.sh` 与 AC-ARCH-001 同步落地，再更新本表。
+门禁规则清单与阻塞行为以 `scripts/check-layers.sh` 实际实现为准（复现：`grep -n 'Rule ' scripts/check-layers.sh`），本文不复写规则计数。Rule 1–5、9、10 为阻塞判定（违规计入退出码）；Rule 6/7/8 仅报告计数（informational，不计入退出码），收敛目标为 0 违规。Bootstrap 包反向依赖不在脚本判定范围；新增规则必须先 `scripts/check-layers.sh` 与 AC-ARCH-001 同步落地，再更新本表。
 
 | Rule | 层→层检查                                 | 判定                        |
 | ---- | ------------------------------------- | ------------------------- |
@@ -258,6 +258,7 @@ App 层对 Infra 层不得直接引用；跨层协作一律通过 domain 端口�
 | 7    | Platform → App/Infra/Transport（platform→domain 端口引用为合法方向，不计违规） | informational（不计退出码）；收敛目标 0，见 §7.1 B2 |
 | 8    | Infra → App 反向（`*/uow/uow.go` 为设计例外）   | informational（不计退出码）；收敛目标 0，见 §7.1 B5 |
 | 9    | `superAdminCtx` 回潮                   | 阻塞：必须 0                   |
+| 10   | App/Transport/Domain 非测试 SQL 语句字面量 | 阻塞：必须 0；平台维护作业豁免边界见 §1.1 |
 
 ##### 复现命令
 
@@ -334,7 +335,7 @@ find internal -name '*.go' ! -name '*_test.go' ! -path '*/generated/*' | xargs w
 | Down 迁移    | 每个版本化迁移必须同时提供 `V{n}__*__down.sql`（仓库不使用 Flyway；执行入口为 `cmd/migrate` + `guliangiam.schema_migrations` 账本）              |
 | 事务保护       | up/down 均包裹在事务内（PostgreSQL `BEGIN/COMMIT`；MySQL 显式事务并临时关闭 `FOREIGN_KEY_CHECKS`），失败时全量回滚，不得留下半变更 schema |
 | 漂移检测       | `bash scripts/check-migrations.sh` + `python3 scripts/check-schema-parity.py`                          |
-| Seed       | `db/seeds/V{n}__*.sql` 与迁移同版本号                                                                         |
+| Seed       | `db/seeds/V1__guliangiam_seed_init.sql` 为人工种子源，与结构迁移使用独立版本链；当前只改 V1，镜像由 `sync-seed-mirror.sh` 同步；历史 data-enrich V2 不可变 |
 
 ### 8.5 前端结构与技术栈事实源
 
@@ -400,7 +401,7 @@ Select 组件分层模式：
 | --------- | --------------------------------------- | ------------------------------------------------------------------------------------ |
 | TLS 传输加密  | 生产强制 TLS，禁止明文降级                         | `internal/bootstrap/server.go`、`run.go`                                              |
 | 行级安全（RLS） | 多租户表声明 `rls: true` + 租户谓词，PG 侧 FORCE 生效 | `contracts/schema/*.yaml` 的 `rls` / `rls_predicate` 声明                               |
-| 安全审计      | 写路径同事务写审计记录 + 哈希链                       | `internal/platform/auditoutbox/`、`internal/app/records/`                             |
+| 安全审计      | 写路径同事务写审计记录 + 哈希链                       | `internal/platform/outbox/providers/audit/`、`internal/app/records/`               |
 | 访问控制      | RBAC + ReBAC + 字段级过滤，异常 fail-close      | `internal/infra/casbin`、`internal/domain/rebac`、`internal/transport/http/middleware` |
 | 输入校验      | WAF + CSRF + 限流 + 动态列名白名单               | `middleware/{waf,cors,service_ip_limit}.go`                                          |
 | 令牌绑定      | DPoP（jti 重放检测）+ mTLS，双方言语义一致            | `internal/infra/{postgres,mysql}/dpop/`                                              |
@@ -440,7 +441,7 @@ Select 组件分层模式：
 | 目标      | 判据                                                                                                                                                   |
 | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 依赖方向单向  | §8.2.2 全部规则 0 违规（阻塞判定以脚本退出码为准，informational 规则以收敛目标衡量）                                                                                                                                |
-| 唯一事实源闭合 | 配置（`platform/config/env.go`）、路由面（`transport/http/route`）、Schema（`contracts/schema/*.yaml`）、前端路径（`web/src/shared/api/paths.ts`）四层各有唯一入口，并由 CI gate 阻塞 |
+| 唯一事实源闭合 | 环境变量（`contracts/registries/env.yaml`，运行期读取于 `internal/platform/config/env_*.go`）、路由面（`transport/http/route`）、Schema（`contracts/schema/*.yaml`）、前端路径（`web/src/shared/api/paths.ts`）四层各有唯一入口，并由 CI gate 阻塞 |
 | 安全纵深完整  | §8.7 全部强制控制落地，回归由 §8.2.2 与安全扫描门禁阻塞                                                                                                                   |
 | 版本跟随    | 版本以 `go.mod` / `web/package.json` 为准，升级策略见 §9.4                                                                                                      |
 | 可复用模式   | 方言镜像（`internal/infra/{postgres,mysql}/<能力>`）、端口接口（`internal/domain/*/repository.go`）、AsyncSearchSelect 包装、DI 分关注点拆分（`bootstrap/wire_*.go`）           |
@@ -474,7 +475,7 @@ Select 组件分层模式：
 | ------------- | ----------------- | ----------------- | ----------------------------------------- |
 | 高可用           | 多副本 + 健康检查自动切流    | 生产部署计划            | Deployment replicas ≥ 2 + PDB             |
 | Outbox Worker | 独立 Worker 进程      | Worker 积压告警       | K8s Deployment / systemd 独立扩缩             |
-| Kafka         | 引入 Kafka + 独立事件总线 | 跨系统事件订阅 ≥ 5 个不同系统 | `platform/outbox` Kafka Bridge            |
+| NATS JetStream | 维持 Outbox；拆分信号触发后引入事件总线 | 跨系统事件订阅 ≥ 5 个不同系统 | `platform/outbox` NATS JetStream Bridge            |
 | 多区域           | 跨区域部署（主从 + 就近读）   | 业务进入多法域           | [multi-region.md](multi-region.md) §4     |
 | KMS/Vault     | 生产根密钥托管           | 等保 2.0 正式评测       | ADR-009 落地                                |
 | 性能压测          | 独立第三方压测 + 容量基线    | 生产部署前             | [observability.md](observability.md) 基线口径 |
@@ -490,7 +491,7 @@ Select 组件分层模式：
 | 单体进程 CPU > 70%（P99）连续 7 天 | 容量瓶颈 | 拆分认证面（Auth）→ 独立服务 |
 | 跨模块变更 CI 时间 > 10 分钟       | 开发效率 | 按契约隔离 + 独立流水线     |
 | 需要独立扩缩容的模块出现              | 运维成本 | 管理面 vs 认证面分别扩缩    |
-| 外部事件消费者 > 5 个不同系统         | 事件风暴 | 引入 Kafka + 事件总线   |
+| 外部事件消费者 ≥ 5 个不同系统         | 事件风暴 | 引入 NATS JetStream + 事件总线   |
 | 跨法域部署合规要求                 | 合规   | 多区域 + 就近读副本       |
 
 **未触发阈值前维持模块化单体** — 模块边界用 Go 包隔离 + Port interface 约束，已在 §8.2 验证合规。
@@ -526,8 +527,8 @@ Phase 1: 独立 Outbox Worker
   ├── Worker 进程化（systemd/K8s）
   └── 与主进程解耦故障域
 
-Phase 2: Kafka Bridge
-  ├── Outbox → Kafka 桥接
+Phase 2: NATS JetStream Bridge
+  ├── Outbox → NATS JetStream 桥接
   └── 事件总线就绪，消费者独立部署
 
 Phase 3: 按需微服务
@@ -666,7 +667,7 @@ sequenceDiagram
 | 接口   | Agent Handler 属于 transport 层；复用 `platform/http` 的响应与错误契约         |
 | 通信协议 | HTTP JSON（OpenAPI 生成）+ 异步事件（`platform/outbox`）                   |
 | 部署   | 与主服务同进程，无独立生命周期                                                  |
-| 运维   | Prometheus 指标（`platform/telemetry`）+ OTel trace                  |
+| 运维   | Prometheus 指标（`internal/platform/middleware/prometheus.go`）+ OTel trace                  |
 | 异常处理 | 统一 `platform/errors` → `platform/http.WriteError` → middleware；禁止裸 recover |
 
 ## 13 测试与端到端数据流

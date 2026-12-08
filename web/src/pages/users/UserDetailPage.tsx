@@ -6,7 +6,7 @@
  * 本文件只负责消费 controller 返回值 + 渲染分区导航 / Modals / ResourceFormPage。
  */
 import { Button, Form, Input, Modal, Popconfirm, Result, Select } from "antd";
-import { useEffect, type ReactNode } from "react";
+import { useEffect, useMemo, type ReactNode } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 
@@ -37,6 +37,8 @@ import ConsentsTab from "./tabs/ConsentsTab";
 import UserSessionsTab from "./tabs/UserSessionsTab";
 import ManagedAccountsTab from "./tabs/ManagedAccountsTab";
 import { UserMfaCollapse, UserFinanceCollapse } from "./UserDetailCollapses";
+import { readOrgMfaItems } from "./tabs/user-mfa-methods";
+import { buildMfaSetupUrl } from "@/shared/lib/auth-mfa-setup";
 
 import { useUserDetailPageQueries } from "./useUserDetailPageQueries";
 import { useUserDetailPageActions } from "./useUserDetailPageActions";
@@ -115,6 +117,35 @@ export default function UserDetailPage() {
     returnPath: idvReturnPath,
     form,
   });
+
+  // 后端绑定只携带 roleId/groupId：权限分区用页面已加载的本组织目录关联出名称，
+  // 命中不到才回退裸 id（与 signupApplicationName 反查同一口径）。
+  const roleNameById = useMemo(
+    () =>
+      new Map(
+        (queries.roleOptions ?? []).map((r: { id: string; displayName: string; name: string }) => [
+          r.id,
+          r.displayName || r.name,
+        ]),
+      ),
+    [queries.roleOptions],
+  );
+  const groupNameById = useMemo(
+    () =>
+      new Map(
+        (queries.groupList ?? []).map((g: { id: string; displayName: string; name?: string }) => [
+          g.id,
+          g.displayName || g.name || g.id,
+        ]),
+      ),
+    [queries.groupList],
+  );
+  // 组织管理侧的 MFA 方法清单是「用户可注册哪些因子」的唯一组织级事实源：
+  // 后端从不读它，前端不给范围就会出现「能选却必失败」的因子。
+  const organizationMfaMethods = useMemo(
+    () => readOrgMfaItems(queries.organization?.settings),
+    [queries.organization],
+  );
 
   const fieldLabels: Record<string, string> = {
     name: t("username"),
@@ -322,6 +353,8 @@ export default function UserDetailPage() {
       <UserAccountTab
         user={user}
         signupApplicationName={queries.signupApplicationName}
+        roleNameById={roleNameById}
+        groupNameById={groupNameById}
         effectivePermissions={queries.effectivePermissions}
         onRemoveRole={handleRemoveRole}
         onAddRole={openAddRole}
@@ -350,6 +383,17 @@ export default function UserDetailPage() {
         onSetPreferredMfa={(mfaType) => preferredMfaMutation.mutate(mfaType)}
         canWrite={canWrite}
         mfaPending={mfaMutation.isPending || preferredMfaMutation.isPending}
+        organizationMethods={organizationMfaMethods}
+        onAddMfaMethod={(mfaType) =>
+          navigate(
+            buildMfaSetupUrl({
+              owner: organizationName ?? "",
+              name: userName ?? "",
+              returnTo: idvReturnPath,
+              requiredMfa: [mfaType],
+            }),
+          )
+        }
       />
     ) : null,
     sessions: user ? (

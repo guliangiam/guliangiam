@@ -288,47 +288,49 @@ def render_registry(yaml_name: str, title: str, data: dict) -> str:
                 continue
             if not isinstance(entry, dict):
                 continue
-            # domain 名字 → 中文标题映射（简单的）
             lines.append(f"### {domain}")
             lines.append("")
 
-            meta = []
             for mk in ("table", "column", "check_constraint"):
                 if mk in entry:
-                    meta.append(f"- **{mk}**: `{entry[mk]}`")
-            if meta:
-                lines.extend(meta)
+                    lines.append(f"- **{mk}**: `{entry[mk]}`")
+            if any(mk in entry for mk in ("table", "column", "check_constraint")):
                 lines.append("")
 
-            # states 表格
-            if "states" in entry and isinstance(entry["states"], list):
-                states = entry["states"]
-                terminal = set(entry.get("terminal", []))
-                rows = []
-                for s in states:
-                    is_terminal = "🟥" if s in terminal else ""
-                    rows.append({"state": s, "terminal": is_terminal})
-                lines.append("**状态：**")
-                lines.append("")
-                lines.append(_render_table(rows))
-                lines.append("")
-
-            # transitions
-            if "transitions" in entry and isinstance(entry["transitions"], dict):
-                lines.append("**合法迁移：**")
-                lines.append("")
-                trans_rows = []
-                for frm, tos in entry["transitions"].items():
-                    trans_rows.append({"from": frm, "to": " → ".join(tos) if isinstance(tos, list) else str(tos)})
-                lines.append(_render_table(trans_rows))
-                lines.append("")
-
-            # discipline / note / terminal
-            for extra in ("discipline", "terminal", "model", "rotation", "introspection",
-                          "transaction_type", "transaction_note", "device_flow"):
-                if extra in entry and entry[extra]:
-                    lines.append(f"**{extra}:** {entry[extra]}")
+            state_keys = {"states", "status_states"}
+            transition_keys = {
+                "transitions": "合法迁移",
+                "status_transitions": "合法迁移",
+                "recovery_edges": "恢复边",
+            }
+            for key, value in entry.items():
+                if key in ("table", "column", "check_constraint"):
+                    continue
+                if key in state_keys and isinstance(value, list):
+                    lines.append("**状态：**")
                     lines.append("")
+                    terminal = set(entry.get("terminal") or [])
+                    rows = [
+                        {"state": state, "terminal": "🟥" if state in terminal else ""}
+                        for state in value
+                    ]
+                    lines.append(_render_table(rows))
+                elif key in transition_keys and isinstance(value, dict):
+                    lines.append(f"**{transition_keys[key]}：**")
+                    lines.append("")
+                    rows = [
+                        {"from": source, "to": " → ".join(targets) if isinstance(targets, list) else str(targets)}
+                        for source, targets in value.items()
+                    ]
+                    lines.append(_render_table(rows))
+                else:
+                    rendered = _render_value(value)
+                    if rendered.startswith("- ") or "\n" in rendered:
+                        lines.append(f"**{key}:**")
+                        lines.append(rendered.lstrip("\n"))
+                    else:
+                        lines.append(f"**{key}:** {rendered}")
+                lines.append("")
 
         return "\n".join(lines)
 

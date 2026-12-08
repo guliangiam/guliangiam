@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { renderHook, waitFor } from "@testing-library/react";
 
 import { useSessionBootstrap } from "@/features/session/useSessionBootstrap";
+import { useSessionStore } from "@/features/session/session-store";
 import { HttpError } from "@/shared/api/http";
 import { createTestWrapper } from "../../test-utils/render";
 
@@ -11,18 +12,8 @@ vi.mock("@/shared/api/iam/auth", () => ({
   getAuthAccountContext: (...args: unknown[]) => mockGetAuthAccountContext(...args),
 }));
 
-// Mock the session store
-const mockSetSession = vi.fn<(...args: unknown[]) => unknown>();
-vi.mock("@/features/session/session-store", () => ({
-  useSessionStore: vi.fn<(...args: unknown[]) => unknown>(
-    (selector: (state: Record<string, unknown>) => unknown) =>
-      selector({
-        account: null,
-        organization: null,
-        setSession: mockSetSession,
-      }),
-  ),
-}));
+const updateSession = useSessionStore.getState().setSession;
+const mockSetSession = vi.fn<typeof updateSession>();
 
 const createWrapper = createTestWrapper;
 
@@ -31,6 +22,15 @@ describe("useSessionBootstrap", () => {
     vi.clearAllMocks();
     mockGetAuthAccountContext.mockReset();
     mockSetSession.mockReset();
+    mockSetSession.mockImplementation(updateSession);
+    useSessionStore.setState({
+      account: null,
+      organization: null,
+      passwordPolicy: null,
+      sessionPolicy: null,
+      needUpdatePassword: null,
+      setSession: mockSetSession,
+    });
   });
 
   it("returns isLoading true initially", () => {
@@ -186,10 +186,7 @@ describe("useSessionBootstrap", () => {
 
     await waitFor(() => expect(result.current.isLoading).toBe(false));
 
-    // The hook reads account/organization from the store
-    // After setSession is called, the store would have the data
-    // In our mock, the store always returns null for account/organization
-    // but setSession was called correctly
+    // The hook exposes the synchronized account and organization from the store.
     expect(mockSetSession).toHaveBeenCalled();
     const callArg = mockSetSession.mock.calls[0][0];
     expect(callArg.account).toEqual(mockAccount);

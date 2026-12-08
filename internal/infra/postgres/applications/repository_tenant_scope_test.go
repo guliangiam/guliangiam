@@ -82,8 +82,9 @@ func TestRepository_Update_TenantPredicate(t *testing.T) {
 	err := NewRepository(mockDB).Update(context.Background(), application)
 	require.NoError(t, err)
 	assert.Equal(t, int64(2), application.Revision)
-	assert.Contains(t, gotSQL, "WHERE id = $19::uuid AND organization_id = guliangiam.resolve_org_id($20)")
-	require.Len(t, gotArgs, 20)
+	assert.Contains(t, gotSQL, "organization_id = guliangiam.resolve_org_id($20) AND revision = $21")
+	require.Len(t, gotArgs, 21)
 	assert.Equal(t, "app-1", gotArgs[18])
 	assert.Equal(t, "org-1", gotArgs[19])
+	assert.Equal(t, int64(0), gotArgs[20])
 }

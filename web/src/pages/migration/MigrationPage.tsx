@@ -13,6 +13,7 @@ import { useCrudList } from "@/shared/hooks/useCrudList";
 import { renderCrudListView } from "@/shared/ui/CrudListPage";
 import { LinkButton } from "@/shared/ui/LinkButton";
 import { serverErrorMessage } from "@/shared/lib/server-error";
+import { summarizeSyncerRun, type SyncerRunOutcome } from "./migration-run-outcome";
 
 const { Text } = Typography;
 
@@ -49,34 +50,36 @@ export default function MigrationPage() {
       page: number;
       pageSize: number;
       search?: string;
-      sortBy?: string;
-      sortOrder?: "asc" | "desc";
     },
     string
   >({
-    buildQueryKey: (p) =>
-      ["migration", "paginated", p.page, p.pageSize, p.search, p.sortBy, p.sortOrder] as const,
-    buildParams: ({ page, pageSize, search, sortField, sortOrder }) => ({
+    buildQueryKey: (p) => ["migration", "paginated", p.page, p.pageSize, p.search] as const,
+    buildParams: ({ page, pageSize, search }) => ({
       page,
       pageSize,
       search: search || undefined,
-      sortBy: sortField || undefined,
-      sortOrder: sortOrder === "ascend" ? "asc" : sortOrder === "descend" ? "desc" : undefined,
     }),
     paginatedFn: getIamMigrationSyncersPaginated,
     deleteFn: deleteIamMigrationSyncer,
     invalidateKeysOnDelete: [["migration"]],
     onDeleteSuccess: () => message.success(tc("deleteSuccess")),
     enabled: account !== null,
-    defaultSortField: "name",
-    defaultSortOrder: "ascend",
+    allowedFilterValues: {},
   });
 
   // ── 页面级自定义 mutations（run/test 不适合 deleteFn 模式） ──
   const runMutation = useMutation({
-    mutationFn: runIamMigrationSyncer,
-    onSuccess: () => {
-      message.success(t("migration.runSuccess"));
+    mutationFn: async (id: string) =>
+      (await runIamMigrationSyncer(id)) as SyncerRunOutcome | undefined,
+    onSuccess: (result) => {
+      const { failed, errors, partial } = summarizeSyncerRun(result);
+      if (partial) {
+        message.warning(
+          `${t("migration.runPartial", "Sync completed with failures (failed items: {{count}})", { count: failed })}${errors.length > 0 ? `: ${errors.join("; ")}` : ""}`,
+        );
+      } else {
+        message.success(t("migration.runSuccess"));
+      }
       list.refetch();
     },
     onError: (error) => message.error(serverErrorMessage(error, t, "migration.runFailed")),
@@ -102,7 +105,12 @@ export default function MigrationPage() {
         </LinkButton>
       ),
       columns: [
-        { title: tc("name"), dataIndex: "name", key: "name", sorter: true },
+        {
+          title: tc("name"),
+          dataIndex: "name",
+          key: "name",
+          sorter: (a, b) => a.name.localeCompare(b.name),
+        },
         { title: tc("displayName"), dataIndex: "displayName", key: "displayName" },
         {
           title: t("migration.type"),
@@ -167,7 +175,7 @@ export default function MigrationPage() {
                 title={tc("confirmDelete")}
                 onConfirm={() => list.deleteMutation.mutate(record.id)}
               >
-                <Button size="small" danger icon={<DeleteOutlined />} />
+                <Button size="small" danger icon={<DeleteOutlined />} aria-label={tc("delete")} />
               </Popconfirm>
             </div>
           ),

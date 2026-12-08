@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"io"
 	"net/http"
 
 	"github.com/guliangiam/guliangiam/internal/platform/ssrf"
@@ -85,8 +84,10 @@ func (n *RedditNotifier) Send(ctx context.Context, notif *Notification) error {
 	defer resp.Body.Close()
 
 	if resp.StatusCode != http.StatusOK {
-		respBody, _ := io.ReadAll(resp.Body)
-		return apperrors.NewInternalf("reddit notification: unexpected status %d: %s", resp.StatusCode, string(respBody))
+		if _, err := readProviderResponseBody("reddit", resp); err != nil {
+			return err
+		}
+		return providerHTTPError("reddit", resp.StatusCode)
 	}
 
 	return nil

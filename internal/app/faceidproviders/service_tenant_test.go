@@ -3,6 +3,7 @@ package faceidproviders
 import (
 	"context"
 	"errors"
+	"github.com/guliangiam/guliangiam/internal/platform/clock"
 	"testing"
 
 	appuow "github.com/guliangiam/guliangiam/internal/app/uow"
@@ -48,9 +49,9 @@ func TestFaceIdProviderByID_RequiresOrganization(t *testing.T) {
 // argument seen by the repository.
 func TestGetFaceIdProvider_PassesTrustedOrganization(t *testing.T) {
 	ctrl := gomock.NewController(t)
-	uow := appuowmock.NewMockUnitOfWork(ctrl)
+	uow := appuowmock.NewAuditUnitOfWork(ctrl)
 	repo := faceidmock.NewMockRepository(ctrl)
-	svc := Service{UOW: uow}
+	svc := Service{Clock: clock.SystemClock{}, UOW: uow}
 
 	uow.EXPECT().FaceIdProviders().Return(repo)
 	repo.EXPECT().GetByID(gomock.Any(), "provider-1", "org-1").
@@ -64,9 +65,9 @@ func TestGetFaceIdProvider_PassesTrustedOrganization(t *testing.T) {
 // decided before mutation: a NotFound read leaves Update uncalled.
 func TestPatchFaceIdProvider_ForeignTenantStopsBeforeUpdate(t *testing.T) {
 	ctrl := gomock.NewController(t)
-	uow := appuowmock.NewMockUnitOfWork(ctrl)
+	uow := appuowmock.NewAuditUnitOfWork(ctrl)
 	repo := faceidmock.NewMockRepository(ctrl)
-	svc := Service{UOW: uow}
+	svc := Service{Clock: clock.SystemClock{}, UOW: uow}
 
 	uow.EXPECT().FaceIdProviders().Return(repo).AnyTimes()
 	uow.EXPECT().WithinTransaction(gomock.Any(), gomock.Any()).DoAndReturn(
@@ -87,9 +88,9 @@ func TestPatchFaceIdProvider_ForeignTenantStopsBeforeUpdate(t *testing.T) {
 // is rejected before Delete.
 func TestDeleteFaceIdProvider_ForeignTenantStopsBeforeDelete(t *testing.T) {
 	ctrl := gomock.NewController(t)
-	uow := appuowmock.NewMockUnitOfWork(ctrl)
+	uow := appuowmock.NewAuditUnitOfWork(ctrl)
 	repo := faceidmock.NewMockRepository(ctrl)
-	svc := Service{UOW: uow}
+	svc := Service{Clock: clock.SystemClock{}, UOW: uow}
 
 	uow.EXPECT().FaceIdProviders().Return(repo).AnyTimes()
 	uow.EXPECT().WithinTransaction(gomock.Any(), gomock.Any()).DoAndReturn(
@@ -109,9 +110,9 @@ func TestDeleteFaceIdProvider_ForeignTenantStopsBeforeDelete(t *testing.T) {
 // same-tenant delete: both the pre-read and the delete use the trusted tenant.
 func TestDeleteFaceIdProvider_PassesEntityOrganizationToDelete(t *testing.T) {
 	ctrl := gomock.NewController(t)
-	uow := appuowmock.NewMockUnitOfWork(ctrl)
+	uow := appuowmock.NewAuditUnitOfWork(ctrl)
 	repo := faceidmock.NewMockRepository(ctrl)
-	svc := Service{UOW: uow}
+	svc := Service{Clock: clock.SystemClock{}, UOW: uow}
 
 	uow.EXPECT().FaceIdProviders().Return(repo).AnyTimes()
 	uow.EXPECT().WithinTransaction(gomock.Any(), gomock.Any()).DoAndReturn(

@@ -50,10 +50,28 @@ func TestProvidersRepository_CreateAnchorsProviderID(t *testing.T) {
 		},
 	}
 	repo := NewProvidersRepository(mockDB)
-	provider := &domain.LlmProvider{ID: "provider-1"}
+	provider := &domain.LlmProvider{ID: "llm-1", ProviderID: "registration-1"}
 	require.NoError(t, repo.Create(context.Background(), provider))
 	require.Len(t, capturedArgs, 22)
-	require.Equal(t, provider.ID, capturedArgs[2])
+	require.Equal(t, "registration-1", capturedArgs[2])
+}
+
+// 专用控制台创建的供应商没有统一注册层行，锚点必须写 NULL 而不是自身 ID，
+// 否则违反 fk_llm_providers_provider_id_providers（500 根因）。
+func TestProvidersRepository_CreateWithoutAnchorWritesNULL(t *testing.T) {
+	var capturedArgs []any
+	mockDB := &shared.MockDBTX{
+		ExecFn: func(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error) {
+			require.Equal(t, queryProviderInsert, sql)
+			capturedArgs = args
+			return pgconn.NewCommandTag("INSERT 0 1"), nil
+		},
+	}
+	repo := NewProvidersRepository(mockDB)
+	provider := &domain.LlmProvider{ID: "llm-1"}
+	require.NoError(t, repo.Create(context.Background(), provider))
+	require.Len(t, capturedArgs, 22)
+	require.Nil(t, capturedArgs[2])
 }
 
 func TestMeteringEventRepo_Save_EmptyIDRejected(t *testing.T) {

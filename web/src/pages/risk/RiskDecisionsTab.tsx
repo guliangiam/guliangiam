@@ -1,16 +1,19 @@
 import { Button, Tag, Modal, Form, Select, Input, App } from "antd";
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   listRiskDecisions,
   reviewRiskDecision,
   type RiskDecisionItem,
+  type RiskDecisionListParams,
   type ReviewRiskDecisionRequest,
 } from "@/shared/api/iam/risk";
 import { RISK_DECISION_ACTIONS } from "@/shared/constants/enums";
 import { ResourceListCard } from "@/shared/ui/ResourceListCard";
 import { PermissionGuard } from "@/shared/ui/PermissionGuard";
+import { useCrudList } from "@/shared/hooks/useCrudList";
+import { queryKeys } from "@/shared/api/query-keys";
 import { isHttpError } from "@/shared/api/http";
 import { formatDateTime } from "@/shared/lib/date-time";
 import {
@@ -41,11 +44,16 @@ export default function RiskDecisionsTab() {
   const [reviewTarget, setReviewTarget] = useState<RiskDecisionItem | null>(null);
   const [form] = Form.useForm<ReviewFormValues>();
 
-  const query = useQuery({
-    queryKey: ["risk", "decisions"],
-    queryFn: listRiskDecisions,
-    select: (data) => data?.items ?? [],
+  const list = useCrudList<RiskDecisionItem, RiskDecisionListParams, string>({
+    initialPageSize: 20,
+    buildQueryKey: (params) => queryKeys.risk.decisions(params),
+    buildParams: ({ page, pageSize }) => ({ page, pageSize }),
+    paginatedFn: async (params) => {
+      const result = await listRiskDecisions(params);
+      return { items: result?.items ?? [], total: result?.page.total ?? 0 };
+    },
   });
+  const query = list.query;
 
   const reviewMutation = useMutation({
     mutationFn: (input: ReviewFormValues) =>
@@ -75,6 +83,7 @@ export default function RiskDecisionsTab() {
           "Review and adjudicate risk decisions from the adaptive engine.",
         )}
         query={query}
+        serverPagination={list.serverPagination}
         rowKey="id"
         columns={[
           {

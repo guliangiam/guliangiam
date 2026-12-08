@@ -10,7 +10,6 @@ import (
 
 	appuow "github.com/guliangiam/guliangiam/internal/app/uow"
 	orgdomain "github.com/guliangiam/guliangiam/internal/domain/organizations"
-	sessionsdomain "github.com/guliangiam/guliangiam/internal/domain/sessions"
 	userdomain "github.com/guliangiam/guliangiam/internal/domain/users"
 	web3identitydomain "github.com/guliangiam/guliangiam/internal/domain/web3identity"
 	webauthndomain "github.com/guliangiam/guliangiam/internal/domain/webauthn"
@@ -217,7 +216,7 @@ func (s *Service) WebAuthnRegistrationFinish(ctx context.Context, command WebAut
 	// S9-sensitive: credential enrollment elevates assurance. Wrap credential
 	// persistence and session rotation in one transaction — no gap where a
 	// pre-planted cookie survives the account hardening.
-	var newSessionID string
+	var sessionCredential string
 	err = s.UOW.WithinTransaction(ctx, func(ctx context.Context, tx appuow.UnitOfWork) error {
 		// 落库前预检：唯一约束负责兜并发，这里负责给出可映射为
 		// WebAuthn InvalidStateError 的语义（409），而不是等 DB 报错变 500。
@@ -315,35 +314,15 @@ func (s *Service) WebAuthnRegistrationFinish(ctx context.Context, command WebAut
 				); err != nil {
 					return err
 				}
-				sessID, idErr := s.UUIDGenerator.NewString()
-				if idErr != nil {
-					return apperrors.NewInternal("generate rotated session id")
+				fresh, credential, issErr := rotateSessionIssuance(s, oldSess, now, now.Add(30*24*time.Hour))
+				if issErr != nil {
+					return issErr
 				}
-				sid, sidErr := newSessionSid()
-				if sidErr != nil {
-					return sidErr
-				}
-				if cErr := tx.Sessions().Create(ctx, &sessionsdomain.Session{
-					ID:               sessID,
-					Sid:              sid,
-					UserID:           oldSess.UserID,
-					Username:         oldSess.Username,
-					OrganizationID:   oldSess.OrganizationID,
-					OrganizationSlug: oldSess.OrganizationSlug,
-					ApplicationID:    oldSess.ApplicationID,
-					ApplicationSlug:  oldSess.ApplicationSlug,
-					SessionState:     statusActive,
-					DeviceInfo:       oldSess.DeviceInfo,
-					IPAddress:        oldSess.IPAddress,
-					UserAgent:        oldSess.UserAgent,
-					ExpiresAt:        now.Add(30 * 24 * time.Hour),
-					CreatedAt:        now,
-					LastSeenAt:       now,
-					UpdatedAt:        now,
-					Revision:         1,
-				}); cErr != nil {
+				if cErr := createRotatedSession(ctx, tx, fresh); cErr != nil {
 					return cErr
 				}
+				sessID := fresh.ID
+				sessionCredential = credential
 				// 轮换出来的会话与其它签发路径一样留审计行，否则
 				// session.revoked 之后会出现一段无 session.created 的空档。
 				if err := s.embedAuditOutboxPlain(
@@ -363,7 +342,7 @@ func (s *Service) WebAuthnRegistrationFinish(ctx context.Context, command WebAut
 				); err != nil {
 					return err
 				}
-				newSessionID = sessID
+				sessionCredential = credential
 			}
 		}
 		return nil
@@ -375,7 +354,7 @@ func (s *Service) WebAuthnRegistrationFinish(ctx context.Context, command WebAut
 	return &WebAuthnRegistrationFinishResult{
 		Status:       "registered",
 		CredentialID: material.CredentialIDB64,
-	}, newSessionID, nil
+	}, sessionCredential, nil
 }
 
 // registrationUserForCommand resolves the user a passkey registration may act

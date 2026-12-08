@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpError } from "@/shared/api/http";
 import { useSessionStore } from "@/features/session/session-store";
@@ -197,5 +197,25 @@ describe("DashboardPage main stats states", () => {
     expect(container.querySelector(".gl-panel.ant-skeleton")).not.toBeInTheDocument();
     expect(screen.queryByText("dashboard.noData")).not.toBeInTheDocument();
     expect(screen.queryByText("loadFailed")).not.toBeInTheDocument();
+  });
+
+  it("keeps the dashboard visible but skips system metrics without system:read", async () => {
+    mockHasAction.mockImplementation((action: unknown) => action !== "system:read");
+
+    render(<DashboardPage />, { wrapper: createTestWrapper() });
+
+    expect(await screen.findByText("dashboard.totalOrganizations:6")).toBeInTheDocument();
+    expect(screen.queryByText("dashboard.runtimeMetrics")).not.toBeInTheDocument();
+    expect(mockGetSystemMetrics).not.toHaveBeenCalled();
+    expect(mockGetDashboardStats).toHaveBeenCalledTimes(1);
+  });
+
+  it("requests and renders system metrics when system:read is granted", async () => {
+    render(<DashboardPage />, { wrapper: createTestWrapper() });
+
+    expect(await screen.findByText("dashboard.runtimeMetrics")).toBeInTheDocument();
+    await waitFor(() => expect(mockGetSystemMetrics).toHaveBeenCalledTimes(1));
+    expect(screen.getByText("dashboard.goroutines")).toBeInTheDocument();
+    expect(screen.getByText("dashboard.heapAlloc")).toBeInTheDocument();
   });
 });

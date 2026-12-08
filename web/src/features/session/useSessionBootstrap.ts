@@ -34,7 +34,27 @@ export function useSessionBootstrap() {
   });
 
   useEffect(() => {
-    if (query.data) {
+    if (query.error) {
+      if (
+        query.error instanceof HttpError &&
+        (query.error.status === 401 || query.error.status === 404)
+      ) {
+        // Only clear if we have *never* successfully bootstrapped this session.
+        // If we previously had a valid session and now see 401 (e.g. CSRF
+        // expiration during an active page), leave the last-known-good state
+        // alone — individual API calls will surface their own 401s and the
+        // auth:unauthorized listener handles redirect.
+        if (!bootstrappedRef.current) {
+          setSession({
+            account: null,
+            organization: null,
+            passwordPolicy: null,
+            sessionPolicy: null,
+            needUpdatePassword: null,
+          });
+        }
+      }
+    } else if (query.data) {
       bootstrappedRef.current = true;
       setSession({
         account: query.data.account,
@@ -43,24 +63,6 @@ export function useSessionBootstrap() {
         sessionPolicy: query.data.sessionPolicy,
         needUpdatePassword: query.data.needUpdatePassword,
       });
-    } else if (
-      query.error instanceof HttpError &&
-      (query.error.status === 401 || query.error.status === 404)
-    ) {
-      // Only clear if we have *never* successfully bootstrapped this session.
-      // If we previously had a valid session and now see 401 (e.g. CSRF
-      // expiration during an active page), leave the last-known-good state
-      // alone — individual API calls will surface their own 401s and the
-      // auth:unauthorized listener handles redirect.
-      if (!bootstrappedRef.current) {
-        setSession({
-          account: null,
-          organization: null,
-          passwordPolicy: null,
-          sessionPolicy: null,
-          needUpdatePassword: null,
-        });
-      }
     }
   }, [query.data, query.error, setSession]);
 
@@ -74,7 +76,8 @@ export function useSessionBootstrap() {
     );
 
   return {
-    isLoading: query.isLoading,
+    // A successful query can render one commit before its session reaches the store.
+    isLoading: query.isLoading || (query.isSuccess && account === null),
     account,
     organization,
     isBackendUnavailable,

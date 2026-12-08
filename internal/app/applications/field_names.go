@@ -37,6 +37,11 @@ const (
 	maxRedirectURIs           = 64
 	maxRedirectURIEntryLength = 255
 	maxApplicationTextLength  = 255
+	// TermsOfUse/PrivacyPolicy are sanitized HTML body content. LONGTEXT maps
+	// to TEXT on PostgreSQL; this rune ceiling keeps requests and row sizes
+	// bounded below the 1 MiB JSON body wall and rejects NUL, which PostgreSQL
+	// cannot store, as a field error instead of an internal database error.
+	maxApplicationLegalTextLength = 100_000
 	// minClientSecretLength is the floor for caller-supplied client secrets.
 	// Auto-generated secrets (gl_cs_ + 43 chars) are far above it; the floor
 	// only rejects weak custom values such as "secret" or "123456".

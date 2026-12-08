@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/guliangiam/guliangiam/internal/app/uow/mock"
+	audituow "github.com/guliangiam/guliangiam/internal/app/uow/mock"
 	appdomain "github.com/guliangiam/guliangiam/internal/domain/applications"
 	appmock "github.com/guliangiam/guliangiam/internal/domain/applications/mock"
 	captchamock "github.com/guliangiam/guliangiam/internal/domain/captchaproviders/mock"
@@ -27,7 +27,7 @@ func orgAppProviderSvc(ctrl *gomock.Controller,
 	app *appdomain.Application, appExpectCall bool,
 	providers []*providerdomain.Provider, provErr error,
 ) Service {
-	uow := mock.NewMockUnitOfWork(ctrl)
+	uow := audituow.NewAuditUnitOfWork(ctrl)
 	orgRepo := orgmock.NewMockRepository(ctrl)
 	appRepo := appmock.NewMockRepository(ctrl)
 	provRepo := providermock.NewMockRepository(ctrl)
@@ -156,7 +156,7 @@ func TestGetAppLogin_WithAppSlug_AppNotFound_SkipsApp(t *testing.T) {
 
 	org := &orgdomain.Organization{ID: "org-1", Slug: "acme", DisplayName: "Acme"}
 	// Use custom helper: org OK, GetCaptchaStatus ok, app EXPECTED to return error on any slug
-	uow := mock.NewMockUnitOfWork(ctrl)
+	uow := audituow.NewAuditUnitOfWork(ctrl)
 	orgRepo := orgmock.NewMockRepository(ctrl)
 	captchaRepo := captchamock.NewMockRepository(ctrl)
 	appRepo := appmock.NewMockRepository(ctrl)

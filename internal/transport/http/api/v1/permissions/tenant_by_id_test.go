@@ -2,6 +2,7 @@ package permissions
 
 import (
 	"context"
+	audituow "github.com/guliangiam/guliangiam/internal/app/uow/mock"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -270,7 +271,7 @@ func (r *idorRecords) ListChainEntries(context.Context, string) ([]recordsdomain
 }
 
 type idorUOW struct {
-	appuow.UnitOfWork
+	audituow.AuditUOW
 	permissions domain.Repository
 	enforcers   enforcerdomain.Repository
 	models      modeldomain.Repository
@@ -280,8 +281,8 @@ type idorUOW struct {
 func (u *idorUOW) Permissions() domain.Repository       { return u.permissions }
 func (u *idorUOW) Enforcers() enforcerdomain.Repository { return u.enforcers }
 func (u *idorUOW) Models() modeldomain.Repository       { return u.models }
-func (u *idorUOW) Records() recordsdomain.Repository    { return u.records }
-func (u *idorUOW) Outbox() domainoutbox.Repository      { return nil }
+func (u *idorUOW) Records() recordsdomain.Repository    { return u.RecordsOrNoop(u.records) }
+func (u *idorUOW) Outbox() domainoutbox.Repository      { return u.OutboxOrNoop(nil) }
 func (u *idorUOW) WithinTransaction(ctx context.Context, fn func(context.Context, appuow.UnitOfWork) error) error {
 	return fn(ctx, u)
 }

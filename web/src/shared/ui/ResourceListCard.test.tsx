@@ -235,6 +235,27 @@ describe("ResourceListCard", () => {
       expect(screen.queryByRole("searchbox")).not.toBeInTheDocument();
     });
 
+    it("hides server-side search input when hideSearch is true", () => {
+      const query = makeQueryResult([]);
+      render(
+        <ResourceListCard
+          title="Users"
+          query={query}
+          columns={columns}
+          rowKey="id"
+          serverPagination={{
+            page: 1,
+            pageSize: 10,
+            total: 0,
+            onChange: vi.fn<(...args: unknown[]) => unknown>(),
+          }}
+          onSearch={vi.fn<(...args: unknown[]) => unknown>()}
+          hideSearch
+        />,
+      );
+      expect(screen.queryByRole("searchbox")).not.toBeInTheDocument();
+    });
+
     it("shows server-side search input when serverPagination and onSearch are provided", () => {
       const query = makeQueryResult([{ id: "1", name: "A", status: "ok" }]);
       render(
@@ -280,6 +301,138 @@ describe("ResourceListCard", () => {
       // Input.Search onSearch callback receives (value, event, source)
       expect(onSearch).toHaveBeenCalled();
       expect(onSearch.mock.calls[0][0]).toBe("test");
+    });
+
+    it("reflects restored server search and sort state in the controls", () => {
+      const query = makeQueryResult([{ id: "1", name: "Alice", status: "active" }]);
+      const sortableColumns = [{ title: "Name", dataIndex: "name", key: "name", sorter: true }];
+      const { rerender } = render(
+        <ResourceListCard
+          title="Users"
+          query={query}
+          columns={sortableColumns}
+          rowKey="id"
+          serverPagination={{
+            page: 1,
+            pageSize: 10,
+            total: 1,
+            onChange: vi.fn<(...args: unknown[]) => unknown>(),
+          }}
+          onSearch={vi.fn<(...args: unknown[]) => unknown>()}
+          searchValue="Alice"
+          sort={{ field: "name", order: "ascend" }}
+        />,
+      );
+
+      expect(screen.getByRole("searchbox")).toHaveValue("Alice");
+      expect(screen.getByRole("columnheader", { name: "Name" })).toHaveAttribute(
+        "aria-sort",
+        "ascending",
+      );
+
+      rerender(
+        <ResourceListCard
+          title="Users"
+          query={query}
+          columns={sortableColumns}
+          rowKey="id"
+          serverPagination={{
+            page: 1,
+            pageSize: 10,
+            total: 1,
+            onChange: vi.fn<(...args: unknown[]) => unknown>(),
+          }}
+          onSearch={vi.fn<(...args: unknown[]) => unknown>()}
+          searchValue="Bob"
+          sort={{ field: "name", order: "descend" }}
+        />,
+      );
+
+      expect(screen.getByRole("searchbox")).toHaveValue("Bob");
+      expect(screen.getByRole("columnheader", { name: "Name" })).toHaveAttribute(
+        "aria-sort",
+        "descending",
+      );
+    });
+
+    it("drops an unsubmitted search draft when the history key changes", () => {
+      const query = makeQueryResult([]);
+      const props = {
+        title: "Users",
+        query,
+        columns,
+        rowKey: "id" as const,
+        serverPagination: {
+          page: 2,
+          pageSize: 10,
+          total: 0,
+          onChange: vi.fn<(page: number, pageSize: number) => void>(),
+        },
+        onSearch: vi.fn<(value: string) => void>(),
+        searchValue: "Alice",
+        searchHistoryKey: "page-2",
+      };
+      const { rerender } = render(<ResourceListCard {...props} />);
+
+      fireEvent.change(screen.getByRole("searchbox"), { target: { value: "Bob" } });
+      expect(screen.getByRole("searchbox")).toHaveValue("Bob");
+
+      rerender(<ResourceListCard {...props} searchHistoryKey="page-1" />);
+      expect(screen.getByRole("searchbox")).toHaveValue("Alice");
+    });
+
+    it("drops an unsubmitted search draft on popstate when the committed key is unchanged", () => {
+      const query = makeQueryResult([]);
+      render(
+        <ResourceListCard
+          title="Users"
+          query={query}
+          columns={columns}
+          rowKey="id"
+          serverPagination={{
+            page: 1,
+            pageSize: 10,
+            total: 0,
+            onChange: vi.fn<(page: number, pageSize: number) => void>(),
+          }}
+          onSearch={vi.fn<(value: string) => void>()}
+          searchValue="Alice"
+          searchHistoryKey="default"
+        />,
+      );
+
+      fireEvent.change(screen.getByRole("searchbox"), { target: { value: "Bob" } });
+      expect(screen.getByRole("searchbox")).toHaveValue("Bob");
+
+      fireEvent.popState(window);
+      expect(screen.getByRole("searchbox")).toHaveValue("Alice");
+    });
+
+    it("drops an unsubmitted search draft when navigating away and back", () => {
+      const query = makeQueryResult([]);
+      const props = {
+        title: "Users",
+        query,
+        columns,
+        rowKey: "id" as const,
+        serverPagination: {
+          page: 1,
+          pageSize: 10,
+          total: 0,
+          onChange: vi.fn<(page: number, pageSize: number) => void>(),
+        },
+        onSearch: vi.fn<(value: string) => void>(),
+      };
+      const { rerender } = render(<ResourceListCard {...props} searchValue="Alice" />);
+
+      fireEvent.change(screen.getByRole("searchbox"), { target: { value: "Bob" } });
+      expect(screen.getByRole("searchbox")).toHaveValue("Bob");
+
+      rerender(<ResourceListCard {...props} searchValue="Carol" />);
+      expect(screen.getByRole("searchbox")).toHaveValue("Carol");
+
+      rerender(<ResourceListCard {...props} searchValue="Alice" />);
+      expect(screen.getByRole("searchbox")).toHaveValue("Alice");
     });
 
     it("renders filter dropdowns when filters are provided", () => {

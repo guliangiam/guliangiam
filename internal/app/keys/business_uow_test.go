@@ -3,6 +3,7 @@ package keys
 import (
 	"context"
 	"encoding/json"
+	"github.com/guliangiam/guliangiam/internal/platform/clock"
 	"testing"
 	"time"
 
@@ -28,8 +29,8 @@ func TestService_GetEnabledKeyByName_EmptyName(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	mockUOW := appuowmock.NewMockUnitOfWork(ctrl)
-	svc := Service{UOW: mockUOW}
+	mockUOW := appuowmock.NewAuditUnitOfWork(ctrl)
+	svc := Service{Clock: clock.SystemClock{}, UOW: mockUOW}
 
 	_, err := svc.GetEnabledKeyByName(context.Background(), keyTestOrgID, "")
 	assert.Error(t, err)
@@ -39,9 +40,9 @@ func TestService_GetEnabledKeyByName_ListError(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	mockUOW := appuowmock.NewMockUnitOfWork(ctrl)
+	mockUOW := appuowmock.NewAuditUnitOfWork(ctrl)
 	mockKeysRepo := repoMock.NewMockRepository(ctrl)
-	svc := Service{UOW: mockUOW}
+	svc := Service{Clock: clock.SystemClock{}, UOW: mockUOW}
 
 	mockUOW.EXPECT().Keys().Return(mockKeysRepo)
 	mockKeysRepo.EXPECT().List(gomock.Any(), gomock.Any()).Return(nil, int64(0), assert.AnError)
@@ -54,9 +55,9 @@ func TestService_GetEnabledKeyByName_NotFound(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	mockUOW := appuowmock.NewMockUnitOfWork(ctrl)
+	mockUOW := appuowmock.NewAuditUnitOfWork(ctrl)
 	mockKeysRepo := repoMock.NewMockRepository(ctrl)
-	svc := Service{UOW: mockUOW}
+	svc := Service{Clock: clock.SystemClock{}, UOW: mockUOW}
 
 	mockUOW.EXPECT().Keys().Return(mockKeysRepo)
 	enabled := true
@@ -72,9 +73,9 @@ func TestService_GetEnabledKeyByName_Success(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	mockUOW := appuowmock.NewMockUnitOfWork(ctrl)
+	mockUOW := appuowmock.NewAuditUnitOfWork(ctrl)
 	mockKeysRepo := repoMock.NewMockRepository(ctrl)
-	svc := Service{UOW: mockUOW}
+	svc := Service{Clock: clock.SystemClock{}, UOW: mockUOW}
 
 	enabled := true
 	k := &domain.Key{ID: "key1", Name: "test-key", IsEnabled: true, OrganizationID: keyTestOrgID}
@@ -92,8 +93,8 @@ func TestService_GetEnabledKeyByName_EmptyOrganization(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	mockUOW := appuowmock.NewMockUnitOfWork(ctrl)
-	svc := Service{UOW: mockUOW}
+	mockUOW := appuowmock.NewAuditUnitOfWork(ctrl)
+	svc := Service{Clock: clock.SystemClock{}, UOW: mockUOW}
 
 	_, err := svc.GetEnabledKeyByName(context.Background(), "  ", "app-signing-app1")
 	assert.Error(t, err)
@@ -103,9 +104,9 @@ func TestService_GetEnabledKeyByName_ExactNameWinsOverPrefix(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	mockUOW := appuowmock.NewMockUnitOfWork(ctrl)
+	mockUOW := appuowmock.NewAuditUnitOfWork(ctrl)
 	mockKeysRepo := repoMock.NewMockRepository(ctrl)
-	svc := Service{UOW: mockUOW}
+	svc := Service{Clock: clock.SystemClock{}, UOW: mockUOW}
 
 	enabled := true
 	mockUOW.EXPECT().Keys().Return(mockKeysRepo)
@@ -125,9 +126,9 @@ func TestService_GetEnabledKeyByName_SameNameInOtherTenantIsNotReturned(t *testi
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	mockUOW := appuowmock.NewMockUnitOfWork(ctrl)
+	mockUOW := appuowmock.NewAuditUnitOfWork(ctrl)
 	mockKeysRepo := repoMock.NewMockRepository(ctrl)
-	svc := Service{UOW: mockUOW}
+	svc := Service{Clock: clock.SystemClock{}, UOW: mockUOW}
 
 	enabled := true
 	mockUOW.EXPECT().Keys().Return(mockKeysRepo)
@@ -148,7 +149,7 @@ func TestService_DisableKey_Success(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	mockUOW := appuowmock.NewMockUnitOfWork(ctrl)
+	mockUOW := appuowmock.NewAuditUnitOfWork(ctrl)
 	mockKeysRepo := repoMock.NewMockRepository(ctrl)
 	svc := Service{UOW: mockUOW, Clock: fakeClock{fixedTime: time.Now()}}
 
@@ -172,7 +173,7 @@ func TestService_DisableKey_RevisionMismatch(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	mockUOW := appuowmock.NewMockUnitOfWork(ctrl)
+	mockUOW := appuowmock.NewAuditUnitOfWork(ctrl)
 	mockKeysRepo := repoMock.NewMockRepository(ctrl)
 	svc := Service{UOW: mockUOW, Clock: fakeClock{fixedTime: time.Now()}}
 
@@ -194,7 +195,7 @@ func TestService_PatchKey_Success(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	mockUOW := appuowmock.NewMockUnitOfWork(ctrl)
+	mockUOW := appuowmock.NewAuditUnitOfWork(ctrl)
 	mockKeysRepo := repoMock.NewMockRepository(ctrl)
 	svc := Service{UOW: mockUOW, Clock: fakeClock{fixedTime: time.Now()}}
 
@@ -224,12 +225,12 @@ func TestService_DeleteKey_Success(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	mockUOW := appuowmock.NewMockUnitOfWork(ctrl)
+	mockUOW := appuowmock.NewAuditUnitOfWork(ctrl)
 	mockKeysRepo := repoMock.NewMockRepository(ctrl)
 
 	records := &capturingRecordsRepo{}
 	outbox := &capturingOutboxRepo{}
-	tx := &auditCaptureUoW{MockUnitOfWork: mockUOW, records: records, outbox: outbox}
+	tx := &auditCaptureUoW{AuditUnitOfWork: mockUOW, records: records, outbox: outbox}
 	svc := Service{UOW: mockUOW, Clock: fakeClock{fixedTime: time.Now()}}
 
 	k := &domain.Key{ID: "key1", OrganizationID: keyTestOrgID, Name: "signing-key", Revision: 1}
@@ -269,11 +270,11 @@ func TestService_DeleteKey_CrossTenantNotFound(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	mockUOW := appuowmock.NewMockUnitOfWork(ctrl)
+	mockUOW := appuowmock.NewAuditUnitOfWork(ctrl)
 	mockKeysRepo := repoMock.NewMockRepository(ctrl)
 	records := &capturingRecordsRepo{}
 	outbox := &capturingOutboxRepo{}
-	tx := &auditCaptureUoW{MockUnitOfWork: mockUOW, records: records, outbox: outbox}
+	tx := &auditCaptureUoW{AuditUnitOfWork: mockUOW, records: records, outbox: outbox}
 	svc := Service{UOW: mockUOW, Clock: fakeClock{fixedTime: time.Now()}}
 
 	mockUOW.EXPECT().Keys().Return(mockKeysRepo).AnyTimes()
@@ -298,11 +299,11 @@ func TestService_DeleteKey_AuditUsesEntityOrganization(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	mockUOW := appuowmock.NewMockUnitOfWork(ctrl)
+	mockUOW := appuowmock.NewAuditUnitOfWork(ctrl)
 	mockKeysRepo := repoMock.NewMockRepository(ctrl)
 	records := &capturingRecordsRepo{}
 	outbox := &capturingOutboxRepo{}
-	tx := &auditCaptureUoW{MockUnitOfWork: mockUOW, records: records, outbox: outbox}
+	tx := &auditCaptureUoW{AuditUnitOfWork: mockUOW, records: records, outbox: outbox}
 	svc := Service{UOW: mockUOW, Clock: fakeClock{fixedTime: time.Now()}}
 
 	// The scoped read returns a row owned by a different organization: the
@@ -332,7 +333,7 @@ func TestService_CreateKey_CustomAlgorithm(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	mockUOW := appuowmock.NewMockUnitOfWork(ctrl)
+	mockUOW := appuowmock.NewAuditUnitOfWork(ctrl)
 	mockKeysRepo := repoMock.NewMockRepository(ctrl)
 
 	mockUOW.EXPECT().Keys().Return(mockKeysRepo).AnyTimes()
@@ -359,23 +360,24 @@ func TestService_CreateKey_CustomAlgorithm(t *testing.T) {
 		Name:           "test-key",
 		KeyType:        "EC",
 		Algorithm:      "ES256",
+		Generate:       true,
 	})
 	require.NoError(t, err)
 }
 
-// auditCaptureUoW wraps the gomock UnitOfWork so audit embedding is not
-// short-circuited by the generated mock's isgomock marker. Records() and
-// Outbox() are overridden with capturing doubles; every other repository is
-// still served by the embedded mock.
+// auditCaptureUoW overrides Records and Outbox with capturing doubles while
+// retaining the generated mock's other repositories.
 type auditCaptureUoW struct {
-	*appuowmock.MockUnitOfWork
+	*appuowmock.AuditUnitOfWork
 	records *capturingRecordsRepo
 	outbox  *capturingOutboxRepo
 }
 
-func (u *auditCaptureUoW) Records() domainrecords.Repository { return u.records }
+func (u *auditCaptureUoW) Records() domainrecords.Repository {
+	return u.RecordsOrNoop(u.records)
+}
 
-func (u *auditCaptureUoW) Outbox() domainoutbox.Repository { return u.outbox }
+func (u *auditCaptureUoW) Outbox() domainoutbox.Repository { return u.OutboxOrNoop(u.outbox) }
 
 type capturingRecordsRepo struct {
 	created []*domainrecords.Record

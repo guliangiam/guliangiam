@@ -2,6 +2,9 @@ package auth
 
 import (
 	"context"
+	"errors"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -12,6 +15,7 @@ import (
 	applications "github.com/guliangiam/guliangiam/internal/domain/applications"
 	orgdomain "github.com/guliangiam/guliangiam/internal/domain/organizations"
 	qrcodedomain "github.com/guliangiam/guliangiam/internal/domain/qrcodesessions"
+	qrcodesessions "github.com/guliangiam/guliangiam/internal/domain/qrcodesessions"
 	qrmock "github.com/guliangiam/guliangiam/internal/domain/qrcodesessions/mock"
 	sessiondomain "github.com/guliangiam/guliangiam/internal/domain/sessions"
 	userdomain "github.com/guliangiam/guliangiam/internal/domain/users"
@@ -78,7 +82,7 @@ func TestScanQRCode_AuthenticatedScannerBindsSessionSubject(t *testing.T) {
 			return nil
 		})
 
-	svc := newTestService(loginTestUnitOfWork{
+	svc := newTestService(&loginTestUnitOfWork{
 		orgRepo:  newQRTestOrgRepository(newTestOrg()),
 		userRepo: newQRTestUserRepository(user),
 		qrRepo:   qrRepo,
@@ -103,7 +107,7 @@ func TestScanQRCode_AnonymousCannotBindExistingAccount(t *testing.T) {
 	qrRepo.EXPECT().GetByCode(gomock.Any(), testQRCode).Return(newQRLoginSession(), nil)
 	// 不得发生状态迁移：拒绝必须发生在绑定之前。
 
-	svc := newTestService(loginTestUnitOfWork{
+	svc := newTestService(&loginTestUnitOfWork{
 		orgRepo:  newQRTestOrgRepository(newTestOrg()),
 		userRepo: newQRTestUserRepository(user),
 		qrRepo:   qrRepo,
@@ -136,7 +140,7 @@ func TestScanQRCode_AnonymousAutoRegistersScannerAndIssuesSession(t *testing.T) 
 			return nil
 		})
 
-	svc := newTestService(loginTestUnitOfWork{
+	svc := newTestService(&loginTestUnitOfWork{
 		orgRepo:  newQRTestOrgRepository(org),
 		userRepo: users,
 		qrRepo:   qrRepo,
@@ -162,7 +166,13 @@ func TestScanQRCode_AnonymousAutoRegistersScannerAndIssuesSession(t *testing.T) 
 	assert.Equal(t, "guest", created.UserType, "匿名扫码只能注册访客账号，联系方式由本人后续绑定")
 	assert.False(t, created.Credentials.HasPassword, "扫码注册的账号不带密码凭据")
 
-	issued := sessRepo.sessions[sessionID]
+	var issued *sessiondomain.Session
+	for _, candidate := range sessRepo.sessions {
+		if candidate.TokenHash == sessiondomain.HashCredential(sessionID) {
+			issued = candidate
+			break
+		}
+	}
 	require.NotNil(t, issued)
 	assert.Equal(t, created.ID, issued.UserID)
 	assert.Equal(t, "qrcode", issued.DeviceInfo["loginMethod"])
@@ -181,7 +191,7 @@ func TestScanQRCode_SameDeviceReusesTheGuestAccount(t *testing.T) {
 	first := newQRLoginSession()
 	qrRepo.EXPECT().GetByCode(gomock.Any(), testQRCode).Return(first, nil)
 	qrRepo.EXPECT().UpdateStatus(gomock.Any(), gomock.Any()).Return(nil)
-	svc := newTestService(loginTestUnitOfWork{
+	svc := newTestService(&loginTestUnitOfWork{
 		orgRepo:  newQRTestOrgRepository(org),
 		userRepo: users,
 		qrRepo:   qrRepo,
@@ -227,7 +237,7 @@ func TestScanQRCode_AnonymousRegistrationRespectsOrganizationSwitch(t *testing.T
 	qrRepo := qrmock.NewMockRepository(ctrl)
 	qrRepo.EXPECT().GetByCode(gomock.Any(), testQRCode).Return(newQRLoginSession(), nil)
 
-	svc := newTestService(loginTestUnitOfWork{
+	svc := newTestService(&loginTestUnitOfWork{
 		orgRepo:  newQRTestOrgRepository(org),
 		userRepo: newQRTestUserRepository(),
 		qrRepo:   qrRepo,
@@ -257,7 +267,7 @@ func TestConfirmQRCode_OnlyScanningSubjectCanConfirm(t *testing.T) {
 			return nil
 		})
 
-	svc := newTestService(loginTestUnitOfWork{qrRepo: qrRepo})
+	svc := newTestService(&loginTestUnitOfWork{qrRepo: qrRepo})
 
 	err := svc.ConfirmQRCode(context.Background(), ConfirmQRCodeCommand{
 		Code:                  testQRCode,
@@ -288,13 +298,13 @@ func TestExchangeQRCode_IssuesInitiatorSession(t *testing.T) {
 		session.Username = user.Username
 	})
 	qrRepo := qrmock.NewMockRepository(ctrl)
-	qrRepo.EXPECT().GetByCodeID(gomock.Any(), confirmed.CodeID).Return(confirmed, nil)
-	qrRepo.EXPECT().DeleteByCodeID(gomock.Any(), confirmed.CodeID).Return(nil)
+	qrRepo.EXPECT().GetByCodeID(gomock.Any(), confirmed.CodeID).Return(confirmed, nil).Times(2)
+	qrRepo.EXPECT().DeleteConfirmed(gomock.Any(), confirmed.CodeID, confirmed.Revision, gomock.Any()).Return(int64(1), nil)
 	// exchange 不再签发一次性 access token：会话创建后走 handleLoggedIn（与
 	// /faceid/complete 同一条路径），控制台路径的产物是 LoginResult。
 	sessRepo := &loginTestSessionRepository{}
 
-	svc := newTestService(loginTestUnitOfWork{
+	svc := newTestService(&loginTestUnitOfWork{
 		orgRepo:  newQRTestOrgRepository(org),
 		userRepo: newQRTestUserRepository(user),
 		appRepo:  &loginTestAppRepository{apps: map[string]*applications.Application{app.ID: app}},
@@ -311,10 +321,17 @@ func TestExchangeQRCode_IssuesInitiatorSession(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, result)
 	require.NotEmpty(t, sessionID, "匿名 PC 的登录态必须在 exchange 签发")
-	assert.Equal(t, sessionID, result.SessionID)
+	assert.Equal(t, result.SessionCredential, sessionID)
+	assert.NotEqual(t, result.SessionID, sessionID, "cookie value must differ from internal session ID")
 	assert.Equal(t, "success", result.Response.Status)
 
-	issued := sessRepo.sessions[sessionID]
+	var issued *sessiondomain.Session
+	for _, candidate := range sessRepo.sessions {
+		if candidate.ID == result.SessionID {
+			issued = candidate
+			break
+		}
+	}
 	require.NotNil(t, issued)
 	assert.Equal(t, user.ID, issued.UserID)
 	assert.Equal(t, "qrcode", issued.DeviceInfo["loginMethod"])
@@ -338,15 +355,15 @@ func TestExchangeQRCode_AppliesOrganizationSessionPolicy(t *testing.T) {
 		session.Username = user.Username
 	})
 	qrRepo := qrmock.NewMockRepository(ctrl)
-	qrRepo.EXPECT().GetByCodeID(gomock.Any(), confirmed.CodeID).Return(confirmed, nil)
-	qrRepo.EXPECT().DeleteByCodeID(gomock.Any(), confirmed.CodeID).Return(nil)
+	qrRepo.EXPECT().GetByCodeID(gomock.Any(), confirmed.CodeID).Return(confirmed, nil).Times(2)
+	qrRepo.EXPECT().DeleteConfirmed(gomock.Any(), confirmed.CodeID, confirmed.Revision, gomock.Any()).Return(int64(1), nil)
 
 	existing := newPolicySession("019ses-existing", user.ID, "203.0.113.9", time.Now().Add(-time.Hour))
 	sessRepo := &loginTestSessionRepository{
 		sessions: map[string]*sessiondomain.Session{existing.ID: existing},
 	}
 
-	svc := newTestService(loginTestUnitOfWork{
+	svc := newTestService(&loginTestUnitOfWork{
 		orgRepo:  newQRTestOrgRepository(org),
 		userRepo: newQRTestUserRepository(user),
 		appRepo:  &loginTestAppRepository{apps: map[string]*applications.Application{app.ID: app}},
@@ -359,4 +376,249 @@ func TestExchangeQRCode_AppliesOrganizationSessionPolicy(t *testing.T) {
 	assert.Equal(t, apperrors.CodeInvalidArgument, apperrors.FromError(err).Code)
 	assert.Nil(t, result)
 	assert.Empty(t, sessionID)
+}
+
+// qrExchangeRepository models the database's compare-and-delete boundary without
+// serializing the two reads. Both callers can observe a confirmed row; only one
+// conditional DELETE may remove it.
+type qrExchangeRepository struct {
+	mu               sync.Mutex
+	session          *qrcodedomain.Session
+	reads            int
+	readBarrier      chan struct{}
+	barrierClosed    bool
+	afterRead        func(*qrcodedomain.Session)
+	deleteErr        error
+	deleteWithoutRow bool
+}
+
+func (r *qrExchangeRepository) GetByCodeID(_ context.Context, codeID string) (*qrcodedomain.Session, error) {
+	r.mu.Lock()
+	if r.session == nil || r.session.CodeID != codeID {
+		r.mu.Unlock()
+		return nil, apperrors.NewNotFound("qr code session not found")
+	}
+	session := *r.session
+	r.reads++
+	r.mu.Unlock()
+
+	if r.afterRead != nil {
+		r.afterRead(&session)
+	}
+	if r.readBarrier != nil {
+		r.mu.Lock()
+		if r.reads == 2 && !r.barrierClosed {
+			close(r.readBarrier)
+			r.barrierClosed = true
+		}
+		r.mu.Unlock()
+		<-r.readBarrier
+	}
+	return &session, nil
+}
+
+func (r *qrExchangeRepository) GetByCode(context.Context, string) (*qrcodedomain.Session, error) {
+	return nil, apperrors.NewUnimplemented("not used by exchange")
+}
+
+func (r *qrExchangeRepository) Create(context.Context, *qrcodedomain.Session) error {
+	return apperrors.NewUnimplemented("not used by exchange")
+}
+
+func (r *qrExchangeRepository) UpdateStatus(context.Context, *qrcodedomain.Session) error {
+	return apperrors.NewUnimplemented("not used by exchange")
+}
+
+func (r *qrExchangeRepository) DeleteByCodeID(_ context.Context, codeID string) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.deleteErr != nil {
+		return r.deleteErr
+	}
+	if r.deleteWithoutRow {
+		return nil
+	}
+	if r.session != nil && r.session.CodeID == codeID {
+		r.session = nil
+	}
+	return nil
+}
+
+func (r *qrExchangeRepository) DeleteConfirmed(_ context.Context, codeID string, revision int64, now time.Time) (int64, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.deleteErr != nil {
+		return 0, r.deleteErr
+	}
+	if r.deleteWithoutRow {
+		return 0, nil
+	}
+	if r.session != nil && r.session.CodeID == codeID && r.session.Revision == revision &&
+		r.session.Status == "confirmed" && !now.After(r.session.ExpiresAt) {
+		r.session = nil
+		return 1, nil
+	}
+	return 0, nil
+}
+
+func (r *qrExchangeRepository) DeleteExpired(context.Context) (int64, error) {
+	return 0, nil
+}
+
+func newQRExchangeTestService(qrRepo qrcodesessions.Repository) (Service, *loginTestSessionRepository) {
+	return newQRExchangeTestServiceWithObjects(qrRepo, newTestUser(), newTestOrg(), newTestApp())
+}
+
+func newQRExchangeTestServiceWithObjects(qrRepo qrcodesessions.Repository, user *userdomain.User, org *orgdomain.Organization, app *applications.Application) (Service, *loginTestSessionRepository) {
+	sessRepo := &loginTestSessionRepository{}
+	svc := newTestService(&loginTestUnitOfWork{
+		orgRepo:  newQRTestOrgRepository(org),
+		userRepo: newQRTestUserRepository(user),
+		appRepo:  &loginTestAppRepository{apps: map[string]*applications.Application{app.ID: app}},
+		qrRepo:   qrRepo,
+		sessRepo: sessRepo,
+	})
+	return svc, sessRepo
+}
+
+func newConfirmedQRExchangeSession() *qrcodedomain.Session {
+	return newQRLoginSession(func(session *qrcodedomain.Session) {
+		session.Status = "confirmed"
+		session.UserID = testUserID
+		session.Username = testUsername
+		session.Revision = 3
+	})
+}
+
+func TestExchangeQRCode_ConcurrentConsumptionIssuesOneSession(t *testing.T) {
+	qrRepo := &qrExchangeRepository{session: newConfirmedQRExchangeSession()}
+	svcOne, sessionsOne := newQRExchangeTestService(qrRepo)
+	svcTwo, sessionsTwo := newQRExchangeTestService(qrRepo)
+
+	// Force both callers to finish their confirmed-state read before either can
+	// consume the code. A read/delete outside the final transaction double-issues.
+	qrRepo.readBarrier = make(chan struct{})
+	start := make(chan struct{})
+	errs := make(chan error, 2)
+	var wg sync.WaitGroup
+	for _, svc := range []Service{svcOne, svcTwo} {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			<-start
+			_, _, err := svc.ExchangeQRCode(context.Background(), ExchangeQRCodeCommand{CodeID: "qr-session-001"})
+			errs <- err
+		}()
+	}
+	close(start)
+	wg.Wait()
+	close(errs)
+
+	var successes atomic.Int32
+	for err := range errs {
+		if err == nil {
+			successes.Add(1)
+		}
+	}
+	assert.Equal(t, int32(1), successes.Load(), "one confirmed code must authorize exactly one initiator session")
+	assert.Equal(t, 1, len(sessionsOne.sessions)+len(sessionsTwo.sessions))
+}
+
+func TestExchangeQRCode_DeleteErrorRejectsIssuance(t *testing.T) {
+	deleteErr := errors.New("delete failed")
+	qrRepo := &qrExchangeRepository{session: newConfirmedQRExchangeSession(), deleteErr: deleteErr}
+	svc, sessions := newQRExchangeTestService(qrRepo)
+
+	result, sessionID, err := svc.ExchangeQRCode(context.Background(), ExchangeQRCodeCommand{CodeID: "qr-session-001"})
+	require.ErrorIs(t, err, deleteErr)
+	assert.Nil(t, result)
+	assert.Empty(t, sessionID)
+	assert.Empty(t, sessions.sessions, "a failed consume must roll back login issuance")
+}
+
+func TestExchangeQRCode_ZeroDeletedRowsRejectsIssuance(t *testing.T) {
+	qrRepo := &qrExchangeRepository{session: newConfirmedQRExchangeSession(), deleteWithoutRow: true}
+	svc, sessions := newQRExchangeTestService(qrRepo)
+
+	result, sessionID, err := svc.ExchangeQRCode(context.Background(), ExchangeQRCodeCommand{CodeID: "qr-session-001"})
+	require.Error(t, err)
+	assert.Equal(t, apperrors.CodeConflict, apperrors.FromError(err).Code)
+	assert.Nil(t, result)
+	assert.Empty(t, sessionID)
+	assert.Empty(t, sessions.sessions, "a code not actually consumed must not authorize a login")
+}
+
+func TestExchangeQRCode_RevalidatesStateInFinalTransaction(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		mutate func(*qrcodedomain.Session)
+	}{
+		{name: "no longer confirmed", mutate: func(s *qrcodedomain.Session) { s.Status = "scanned" }},
+		{name: "expired after initial read", mutate: func(s *qrcodedomain.Session) {
+			s.ExpiresAt = time.Date(2026, 5, 15, 9, 59, 0, 0, time.UTC)
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			qrRepo := &qrExchangeRepository{session: newConfirmedQRExchangeSession()}
+			qrRepo.afterRead = func(session *qrcodedomain.Session) {
+				qrRepo.mu.Lock()
+				defer qrRepo.mu.Unlock()
+				if qrRepo.session != nil {
+					tc.mutate(qrRepo.session)
+				}
+			}
+			svc, sessions := newQRExchangeTestService(qrRepo)
+
+			result, sessionID, err := svc.ExchangeQRCode(context.Background(), ExchangeQRCodeCommand{CodeID: "qr-session-001"})
+			require.Error(t, err)
+			assert.Nil(t, result)
+			assert.Empty(t, sessionID)
+			assert.Empty(t, sessions.sessions)
+		})
+	}
+}
+
+func TestExchangeQRCode_RejectsInvalidConfirmedBindings(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		user    func(*userdomain.User)
+		org     func(*orgdomain.Organization)
+		app     func(*applications.Application)
+		session func(*qrcodedomain.Session)
+	}{
+		{name: "user belongs to another organization", user: func(u *userdomain.User) { u.OrganizationID = "another-org" }},
+		{name: "application belongs to another organization", app: func(a *applications.Application) { a.OrganizationID = "another-org" }},
+		{name: "user cannot sign in", user: func(u *userdomain.User) { u.IsForbidden = true }},
+		{name: "organization sign-in disabled", org: func(o *orgdomain.Organization) { o.DisableSignin = true }},
+		{name: "application sign-in disabled", app: func(a *applications.Application) { a.DisableSignin = true }},
+		{name: "session has no organization", session: func(s *qrcodedomain.Session) { s.OrganizationID = "" }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			user := newTestUser()
+			org := newTestOrg()
+			app := newTestApp()
+			confirmed := newConfirmedQRExchangeSession()
+			if tc.user != nil {
+				tc.user(user)
+			}
+			if tc.org != nil {
+				tc.org(org)
+			}
+			if tc.app != nil {
+				tc.app(app)
+			}
+			if tc.session != nil {
+				tc.session(confirmed)
+			}
+			qrRepo := &qrExchangeRepository{session: confirmed}
+			svc, sessions := newQRExchangeTestServiceWithObjects(qrRepo, user, org, app)
+
+			result, sessionID, err := svc.ExchangeQRCode(context.Background(), ExchangeQRCodeCommand{CodeID: confirmed.CodeID})
+			require.Error(t, err)
+			assert.Equal(t, apperrors.CodeUnauthorized, apperrors.FromError(err).Code)
+			assert.Nil(t, result)
+			assert.Empty(t, sessionID)
+			assert.Empty(t, sessions.sessions)
+		})
+	}
 }

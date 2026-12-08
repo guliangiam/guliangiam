@@ -2,6 +2,7 @@ package invitations
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"time"
 
@@ -102,18 +103,21 @@ func (r Repository) Create(ctx context.Context, invitation *domain.Invitation) e
 }
 
 func (r Repository) Update(ctx context.Context, invitation *domain.Invitation) error {
+	expectedRevision := invitation.Revision - 1
 	var newRevision int64
 	err := r.db.QueryRow(ctx, queryUpdateInvitation,
 		invitation.Email, invitation.Code, stringSlice(invitation.RoleIDs), stringSlice(invitation.GroupIDs),
 		invitation.Status, invitation.ExpiresAt, invitation.AcceptedAt,
-		// App 层已 Revision++，这里要传自增前的值做乐观锁守卫。
-		nullableUUID(invitation.InvitedBy), invitation.UpdatedAt, invitation.Revision-1, invitation.ID,
+		nullableUUID(invitation.InvitedBy), invitation.UpdatedAt, expectedRevision, invitation.ID,
 		invitation.OrganizationID,
 	).Scan(&newRevision)
-	if err != nil {
-		if err == pgx.ErrNoRows {
-			return apperrors.NewConflict("invitation revision conflict")
+	if errors.Is(err, pgx.ErrNoRows) {
+		if classifyErr := shared.ClassifyRevisionZeroRows(ctx, r.db, querySelectInvitationRevision, "invitation", "invitation not found", expectedRevision, invitation.ID, invitation.OrganizationID); classifyErr != nil {
+			return classifyErr
 		}
+		newRevision, err = shared.ReadCurrentRevision(ctx, r.db, querySelectInvitationRevision, "invitation not found", invitation.ID, invitation.OrganizationID)
+	}
+	if err != nil {
 		return err
 	}
 	invitation.Revision = newRevision

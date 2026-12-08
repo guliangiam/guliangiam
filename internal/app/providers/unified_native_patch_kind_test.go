@@ -37,7 +37,7 @@ func TestApplyProviderPatch_KindMatchesCreateCanonicalization(t *testing.T) {
 					ProviderType: domain.ProviderType(c.providerType),
 				},
 			}
-			err := applyProviderPatch(provider, PatchProviderCommand{ProviderType: stringPtr(c.providerType)})
+			err := applyProviderPatch(provider, PatchProviderCommand{ProviderType: stringPtr(c.providerType)}, nil)
 			require.NoError(t, err)
 			assert.Equal(t, c.wantKind, provider.Registration.Kind)
 			require.NoError(t, validateIdentityKind(provider.Registration.Kind))

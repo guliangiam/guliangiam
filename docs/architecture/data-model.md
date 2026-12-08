@@ -20,7 +20,7 @@
 | 金额 | `DECIMAL(19,4)`（never `DOUBLE PRECISION`），币种 `VARCHAR(3)` | — |
 | 时间 | 逻辑类型 `TIMESTAMP_TZ`，统一 UTC | — |
 | 高增长表 | 预留时间分区设计（分区键进入唯一约束设计） | ADR-011 |
-| 宽表拆分 | 身份主数据、凭据、Profile 分离存储；Webhook 投递队列统一走 outbox，`webhook_events` 仅承载投递结果与重试状态跟踪，不作为投递队列 | — |
+| 宽表拆分 | 身份主数据、凭据、Profile 分离存储；Webhook 投递队列统一走 outbox，`webhook_events` 仅承载投递结果与尝试次数，不作为投递队列或重试调度源 | — |
 
 > 具体表列清单、索引定义、DDL 结构不在本文书写。事实源：`contracts/schema/*.yaml`（复现命令：`ls contracts/schema/*.yaml`）。
 
@@ -67,7 +67,7 @@
 
 #### 多方言能力矩阵
 
-声明式 Schema 与生成 DDL 覆盖 PostgreSQL / MySQL / GaussDB / KingbaseES，但**数据结构等价不等于能力等价**。以下能力只有 PostgreSQL 实现，使用其他方言时属受控降级，必须在部署说明与开放项中登记，不得宣称「全方言等价」：
+声明式 Schema 与生成 DDL 覆盖 PostgreSQL / MySQL / GaussDB / KingbaseES，但**数据结构等价不等于能力等价**。不同方言的部署、隔离与审计边界如下；能力差异必须在部署说明与开放项中登记，不得宣称「全方言等价」：
 
 | 能力 | PostgreSQL | MySQL | 说明与事实源 |
 |---|---|---|---|
@@ -77,7 +77,7 @@
 | 显式 `FOR UPDATE SKIP LOCKED` 队列消费 | 支持 | 由方言实现等价语义 | `internal/platform/db` dialect 能力位 |
 | Dashboard / LDAP Sync | 直接注入 pgx 池 | 构造期注入「能力不可用」实现：请求返回 503 `unavailable`，LDAP Sync scheduler 不启动（无 nil-pointer panic） | 开放项 `OPEN-API-36`（`contracts/registries/open-items.yaml`）；`internal/bootstrap/unavailable_capabilities.go` |
 | SCIM 服务 | `appscim.NewService(unitOfWork)` | 同样走 UoW：`mysqluow` 提供 `Users()` / `Groups()`，可用 | `internal/bootstrap/wire_transport.go` |
-| 完整服务运行期 | 受支持（唯一部署目标） | 不支持：identity 仓储（users）与 Casbin 策略存储（`internal/infra/mysql/casbin`）已与规范化 DDL 对齐，并有真实 MySQL 集成用例；AI Gateway 仓储 / payments 对账 / authorization audit / SSF 仍为 PostgreSQL-only，启动受控拒绝（非 panic） | `internal/infra/mysql/users/integration_test.go`；`internal/infra/mysql/casbin/integration_test.go`；`internal/bootstrap/runtime_factory.go`；ADR-023；开放项 `OPEN-API-37` |
+| 完整服务启动与请求处理 | 产品数据库基线 | 可从组合根启动并处理请求，但不承诺 RLS、平台管理员跨租户或 `records` 合规审计链等 PostgreSQL 独占能力；仓储/schema 探针不匹配时受控 fail-fast | `internal/bootstrap/runtime_factory.go`；`internal/infra/mysql/users.Preflight`；ADR-023；`contracts/registries/open-items.yaml` 的 `OPEN-API-37`/`OPEN-API-73`/`OPEN-API-74` |
 
 嵌套事务：App 层的 `WithinTransaction` 允许嵌套调用。PostgreSQL 用 savepoint 语义；MySQL 侧在事务内再次调用时同样以 `SAVEPOINT` / `ROLLBACK TO SAVEPOINT` / `RELEASE SAVEPOINT` 实现独立回滚边界（`internal/infra/mysql/uow`，回归用例 `TestWithinTransaction_Nested*`）。
 
@@ -130,7 +130,7 @@ PostgreSQL 18+ 是唯一受支持的数据库。其 RLS、`SKIP LOCKED`、部分
 → BEGIN 事务（事务级 set_config 注入租户上下文）
 → 写业务聚合（领域校验 + 状态机迁移）
 → 写 Outbox 事件（适用域）
-→ 写 records 审计记录（正常路径同事务计算链列并写 `chain_status='chained'`；写入器失败/熔断时登记 `pending` 交 Worker 补链，ADR-031）
+→ 写 records 审计记录（记录体与链列在同一事务内计算并写 `chain_status='chained'`；审计或链列写入失败时整体回滚，ADR-031）
 → 写幂等响应缓存（PostgreSQL `idempotency_keys`，同事务；TTL 24h，由定时任务分批清理）
 → COMMIT
 → 提交后失效缓存（事件驱动 + TTL 上界兜底）
@@ -150,7 +150,7 @@ PostgreSQL 18+ 是唯一受支持的数据库。其 RLS、`SKIP LOCKED`、部分
 
 **模板红线**：幂等优先于乐观锁；审计与业务同事务；请求路径内禁止任何同步外呼；高风险写操作响应附 `auditId`。
 
-**审计链写入与异步补链语义**：正常路径在同一业务事务内计算链列并以 `chain_status='chained'` 落库（首条按部署档位取 `sha256`/`sm3`，后续继承链尾 `chain_algo`）；同链写入以 `pg_advisory_xact_lock(hashtext(chain_id))` 持锁串行，事务结束自动释放。写入器失败时审计转本地暂存、业务事务照常提交；熔断时新条目登记 `chain_status='pending'`，由链构建 Worker 在独立事务中补链。锚定由 Worker 按锚定周期把链尾快照写入 `audit_chain_anchors` 并推进 `chained → anchored`；链校验按 `entry_hash = H_chain_algo(canonical)` 重算，发现 `prev_hash` 与上一条 `entry_hash` 不连续时置 `chain_status='broken'` 并触发安全事件。状态机 `pending → chained → anchored`、异常分支 `broken`；链列、约束、`canonical` 构成、锚定/验证周期与断链处置以 `contracts/schema/60_audit.yaml` 与 [审计链设计](../design/infrastructure/audit.md) 为准。
+**审计链写入与锚定语义**：审计记录体与链列在同一业务事务内计算并落库，正常写入 `chain_status='chained'`（首条按部署档位取 `sha256`/`sm3`，后续继承链尾 `chain_algo`）；同链写入以 `pg_advisory_xact_lock(hashtext(chain_id))` 持锁串行，事务结束自动释放。审计或链列写入失败时整体回滚，`pending` 不得作为业务提交的降级路径。后台 ChainWorker 按周期把链尾快照写入 `audit_chain_anchors` 并推进 `chained → anchored`，同时按 `entry_hash = H_chain_algo(canonical)` 重算校验；发现 `prev_hash` 与上一条 `entry_hash` 不连续时标记 `broken` 并触发安全事件。链列、约束、`canonical` 构成、锚定/验证周期与断链处置以 `contracts/schema/60_audit.yaml` 与 [审计链设计](../design/infrastructure/audit.md) 为准。
 
 ### 4.2 读路径（Reads） — [REQ:DATA-RD-001]
 
@@ -199,11 +199,11 @@ PostgreSQL 18+ 是唯一受支持的数据库。其 RLS、`SKIP LOCKED`、部分
 
 | # | 失败描述 | 影响范围 | AC/ADR 锚点 | 恢复策略 |
 |---|----------|----------|-------------|----------|
-| 1 | Worker 消费失败（下游 5xx / 网络超时 / 载荷解析失败） | 该事件投递延迟；同批次后续事件被阻塞（取决于 Worker 并发度） | ADR-008 §Outbox | 指数退避重试（初始 1s，翻倍至上限 60s）；重试次数与间隔由状态机注册表定义；每次失败记 `records` 审计并告警 |
-| 2 | 超过最大重试次数仍失败 | 该事件永久丢失风险；业务流程（如注册欢迎邮件、Webhook 通知）中断 | ADR-008 §死信 | 进入死信队列，标记 `dead_letter=true`；死信事件触发 PagerDuty/企业 IM 严重告警；运维通过管理端事件重放接口手动重试（幂等键防止重复投递） |
-| 3 | Outbox Worker 自身不可用（进程崩溃 / 资源耗尽 / 调度器挂掉） | 所有待投递事件积压；延迟持续增长 | ADR-008 §Worker | 多实例部署 + 健康检查；Worker 进程崩溃由 supervisor 自动拉起；积压超阈值（> 1000 条 / 10min 未消）自动告警 |
-| 4 | Outbox 表被截断或损坏 | 未投递的事件永久丢失 | ADR-022 §声明式 Schema | Outbox 表作为业务事务同事务写入，不单独备份；定期基于 Binlog/事务日志恢复；审计链中记录 outbox 写入时间戳可辅助识别 |
-| 5 | 手动重放触发下游幂等键冲突 | 下游已收到同内容事件但返回幂等冲突 | ADR-018 §幂等 | Worker 识别下游幂等冲突（HTTP 409 或 `X-Duplicate: true` header），置 `status=confirmed` 跳过后续重试；避免手动重放导致重复执行 |
+| 1 | Worker 消费失败（下游 5xx / 网络超时 / 可重试 4xx / 瞬时读取失败） | 该事件投递延迟；同批次后续事件等待当前处理完成 | ADR-008 §Outbox | 递增 `attempts`，按初始 1s、上限 32s 的指数退避设置 `outbox.available_at`，状态回到 `pending`；不可解析等永久失败直接死信 |
+| 2 | 超过最大重试次数仍失败 | 该事件结束自动投递；业务流程（如注册欢迎邮件、Webhook 通知）需要人工处置 | ADR-008 §死信 | 同一事务复制到 `outbox_dead_letters`，原 Outbox 行置 `dead` 并保留；人工修复后创建新行重放，复用稳定事件标识供消费方幂等 |
+| 3 | Outbox Worker 自身不可用（进程崩溃 / 资源耗尽 / 调度器挂掉） | 所有待投递事件积压；延迟持续增长 | ADR-008 §Worker | 多实例部署 + 健康检查；已领取事件在租约过期后由 `LockBatch` 回收，未领取事件保持 `pending` |
+| 4 | Outbox 表被截断或损坏 | 已提交业务可能丢失对应异步副作用 | ADR-022 §声明式 Schema | Outbox 与业务事实同事务提交；依赖数据库备份与日志恢复，恢复后按稳定事件标识核对消费侧结果 |
+| 5 | 手动重放触发下游幂等冲突 | 下游可能已经处理过相同事件 | ADR-018 §幂等 | 不引入 `confirmed` 状态；Webhook 的 HTTP 409 按不可重试 4xx 死信，消费方使用 `X-GuliangIAM-Delivery` 稳定标识吸收重复投递 |
 
 > 请求路径内禁止同步外呼。Outbox 是唯一的异步投递入口。
 
@@ -350,7 +350,7 @@ PostgreSQL 18+ 是唯一受支持的数据库。其 RLS、`SKIP LOCKED`、部分
 | 角色权限 | 用户→角色绑定查询须有 `user_id` 维度索引支撑 |
 | SSO 域名发现 | verified 域名查找须有状态过滤的部分索引支撑 |
 | Outbox 轮询 | pending 领取查询须有 `status` + `available_at` 复合索引支撑 |
-| Webhook 重试 | 到期重试扫描须有 `status` + `next_retry_at` 复合索引支撑 |
+| Outbox 重试调度 | `idx_outbox_pending_available_at` 支撑 `status='pending' AND available_at<=now()` 扫描；`webhook_events.next_retry_at` 不参与调度 |
 
 ### 读写与一致性要求
 

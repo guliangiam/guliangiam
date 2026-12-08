@@ -12,9 +12,14 @@ import {
 import { renderCrudListPage } from "@/shared/ui/CrudListPage";
 import { PermissionGuard } from "@/shared/ui/PermissionGuard";
 import { LinkButton } from "@/shared/ui/LinkButton";
+import {
+  toOrganizationScopedDeleteKey,
+  type OrganizationScopedDeleteKey,
+} from "@/shared/hooks/useTargetOrganizationId";
 
 type EnforcerRow = {
   id: string;
+  organizationId: string;
   name: string;
   displayName?: string;
   modelId?: string;
@@ -26,8 +31,6 @@ type EnforcerParams = {
   page: number;
   pageSize: number;
   search?: string;
-  sortBy?: string;
-  sortOrder?: "asc" | "desc";
   isEnabled?: string;
 };
 
@@ -52,14 +55,13 @@ export default function EnforcersPage() {
   const modelNames = new Map((models ?? []).map((m) => [m.id, m.displayName || m.name]));
   const adapterNames = new Map((adapters ?? []).map((a) => [a.id, a.displayName || a.name]));
 
-  return renderCrudListPage<EnforcerRow, EnforcerParams, string>({
+  return renderCrudListPage<EnforcerRow, EnforcerParams, OrganizationScopedDeleteKey>({
+    rowKeyToDeleteKey: toOrganizationScopedDeleteKey,
     // ── UI ──
     title: tr("enforcer.title"),
     description: tr("enforcer.description"),
     searchPlaceholder: tr("enforcer.searchPlaceholder"),
     rowKey: "id",
-    defaultSortField: "name",
-    defaultSortOrder: "ascend",
     searchableColumns: [
       { dataIndex: "name", label: tc("name") },
       { dataIndex: "displayName", label: tc("displayName") },
@@ -89,8 +91,14 @@ export default function EnforcersPage() {
         key: "name",
         width: 200,
         fixed: "left" as const,
-        sorter: true,
-        render: (v: string, record: EnforcerRow) => <Link to={`/enforcers/${record.id}`}>{v}</Link>,
+        sorter: (a, b) => a.name.localeCompare(b.name),
+        render: (v: string, record: EnforcerRow) => (
+          <Link
+            to={`/enforcers/${record.id}?organizationId=${encodeURIComponent(record.organizationId)}`}
+          >
+            {v}
+          </Link>
+        ),
       },
       { title: tc("displayName"), dataIndex: "displayName", key: "displayName" },
       {
@@ -124,7 +132,11 @@ export default function EnforcersPage() {
         render: (_, record) => (
           <div style={{ display: "flex", gap: 4, flexWrap: "nowrap" }}>
             <PermissionGuard action="enforcer:write" resource="enforcers" fallback={null}>
-              <LinkButton type="link" size="small" to={`/enforcers/${record.id}`}>
+              <LinkButton
+                type="link"
+                size="small"
+                to={`/enforcers/${record.id}?organizationId=${encodeURIComponent(record.organizationId)}`}
+              >
                 {tc("edit")}
               </LinkButton>
             </PermissionGuard>
@@ -132,7 +144,7 @@ export default function EnforcersPage() {
               <Popconfirm
                 title={tc("confirmDelete")}
                 okButtonProps={{ danger: true, loading: list.deleteMutation.isPending }}
-                onConfirm={() => list.deleteMutation.mutate(record.id)}
+                onConfirm={() => list.deleteMutation.mutate(toOrganizationScopedDeleteKey(record))}
               >
                 <Button type="link" size="small" danger>
                   {tc("delete")}
@@ -147,22 +159,11 @@ export default function EnforcersPage() {
     // ── Hooks ──
     enabled: account !== null,
     buildQueryKey: (p) =>
-      [
-        "enforcers",
-        "paginated",
-        p.page,
-        p.pageSize,
-        p.search,
-        p.sortBy,
-        p.sortOrder,
-        p.isEnabled,
-      ] as const,
-    buildParams: ({ page, pageSize, search, sortField, sortOrder, filters }) => ({
+      ["enforcers", "paginated", p.page, p.pageSize, p.search, p.isEnabled] as const,
+    buildParams: ({ page, pageSize, search, filters }) => ({
       page,
       pageSize,
       search: search || undefined,
-      sortBy: sortField || undefined,
-      sortOrder: sortOrder === "ascend" ? "asc" : sortOrder === "descend" ? "desc" : undefined,
       filters: {
         ...((filters.isEnabled as string | undefined) !== undefined
           ? { isEnabled: filters.isEnabled }
@@ -170,7 +171,7 @@ export default function EnforcersPage() {
       },
     }),
     paginatedFn: getIamEnforcersPaginated,
-    deleteFn: deleteIamEnforcer,
+    deleteFn: ({ id, organizationId }) => deleteIamEnforcer(id, organizationId),
     invalidateKeysOnDelete: [["enforcers"]],
     onDeleteSuccess: () => message.success(tc("deleteSuccess")),
 

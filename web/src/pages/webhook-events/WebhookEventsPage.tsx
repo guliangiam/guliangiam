@@ -24,8 +24,6 @@ type WebhookEventParams = {
   page: number;
   pageSize: number;
   search?: string;
-  sortBy?: string;
-  sortOrder?: "asc" | "desc";
 };
 
 /** 展开行的载荷/响应体详情 — 文案由调用方传入，避免在页面组件内定义内嵌组件。 */
@@ -113,6 +111,8 @@ export default function WebhookEventsPage() {
     onDeleteSuccess: () => message.success(tr("webhookEvent.deleteSuccess", "Event deleted")),
     onDeleteError: (error) =>
       message.error(serverErrorMessage(error, tr, "webhookEvent.deleteFailed")),
+    allowedSortFields: [],
+    allowedFilterValues: {},
   });
 
   const replayMutation = useMutation({

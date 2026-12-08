@@ -3,6 +3,7 @@ package applications
 import (
 	"context"
 	"encoding/json"
+	"github.com/guliangiam/guliangiam/internal/platform/clock"
 	"testing"
 	"time"
 
@@ -74,7 +75,7 @@ func publicApplicationAggregate() *domain.Application {
 }
 
 func TestService_GetApplicationPublicByClientID_ProjectsPublicFields(t *testing.T) {
-	svc := Service{UOW: testUnitOfWork{appRepo: &mockApplicationRepo{
+	svc := Service{Clock: clock.SystemClock{}, UOW: &testUnitOfWork{appRepo: &mockApplicationRepo{
 		apps: []*domain.Application{publicApplicationAggregate()},
 	}}}
 
@@ -136,7 +137,7 @@ func TestService_GetApplicationPublicByClientID_ProjectsPublicFields(t *testing.
 }
 
 func TestService_GetApplicationPublicByClientID_NotFound(t *testing.T) {
-	svc := Service{UOW: testUnitOfWork{appRepo: &mockApplicationRepo{}}}
+	svc := Service{Clock: clock.SystemClock{}, UOW: &testUnitOfWork{appRepo: &mockApplicationRepo{}}}
 
 	_, err := svc.GetApplicationPublicByClientID(context.Background(), "missing-client")
 	require.Error(t, err)
@@ -145,7 +146,7 @@ func TestService_GetApplicationPublicByClientID_NotFound(t *testing.T) {
 // resolve（ownerSlug/appSlug）与 by-client-id 同为匿名预登录发现，
 // 必须返回同一公开投影：管理详情里的证书/SAML/回调/传输配置不得泄漏。
 func TestService_GetApplicationByOrgAndSlug_ProjectsPublicFields(t *testing.T) {
-	svc := Service{UOW: appTestUOW{
+	svc := Service{Clock: clock.SystemClock{}, UOW: &appTestUOW{
 		appRepo: &mockApplicationRepo{apps: []*domain.Application{publicApplicationAggregate()}},
 		orgRepo: &appTestOrgRepo{orgs: []*orgdomain.Organization{
 			{ID: "org-public-1", Slug: "public-org"},
@@ -191,7 +192,7 @@ func TestService_GetApplicationByOrgAndSlug_ProjectsPublicFields(t *testing.T) {
 }
 
 func TestService_GetApplicationByOrgAndSlug_NotFound(t *testing.T) {
-	svc := Service{UOW: appTestUOW{
+	svc := Service{Clock: clock.SystemClock{}, UOW: &appTestUOW{
 		appRepo: &mockApplicationRepo{},
 		orgRepo: &appTestOrgRepo{orgs: []*orgdomain.Organization{
 			{ID: "org-public-1", Slug: "public-org"},

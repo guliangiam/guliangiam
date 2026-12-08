@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/guliangiam/guliangiam/internal/platform/clock"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -49,7 +50,7 @@ func TestResolveOrgID_Empty(t *testing.T) {
 // service must receive the scope injected by BearerTokenAuth instead.
 func TestListUsers_TrustedScopeOverridesForgedQuery(t *testing.T) {
 	ctrl := gomock.NewController(t)
-	uow := uowmock.NewMockUnitOfWork(ctrl)
+	uow := uowmock.NewAuditUnitOfWork(ctrl)
 	userRepo := usermock.NewMockRepository(ctrl)
 	uow.EXPECT().Users().Return(userRepo)
 	userRepo.EXPECT().List(gomock.Any(), gomock.Any()).DoAndReturn(
@@ -58,7 +59,7 @@ func TestListUsers_TrustedScopeOverridesForgedQuery(t *testing.T) {
 			return nil, 0, nil
 		})
 
-	h := &Handler{ScimService: appscim.Service{UOW: uow}}
+	h := &Handler{ScimService: appscim.Service{Clock: clock.SystemClock{}, UOW: uow}}
 	r := httptest.NewRequest("GET", "/scim/v2/Users?organizationId=org-forged", nil)
 	r = r.WithContext(tenantctx.WithTenantScope(r.Context(), "org-trusted", "", tenantctx.TenantFilterStrict))
 	w := httptest.NewRecorder()
@@ -344,7 +345,7 @@ func chiRouteCtx(r *http.Request, key, value string) *http.Request {
 
 func TestListUsers_SortParamsReachService(t *testing.T) {
 	ctrl := gomock.NewController(t)
-	uow := uowmock.NewMockUnitOfWork(ctrl)
+	uow := uowmock.NewAuditUnitOfWork(ctrl)
 	userRepo := usermock.NewMockRepository(ctrl)
 	uow.EXPECT().Users().Return(userRepo)
 	userRepo.EXPECT().List(gomock.Any(), gomock.Any()).DoAndReturn(
@@ -354,7 +355,7 @@ func TestListUsers_SortParamsReachService(t *testing.T) {
 			return nil, 0, nil
 		})
 
-	h := &Handler{ScimService: appscim.Service{UOW: uow}}
+	h := &Handler{ScimService: appscim.Service{Clock: clock.SystemClock{}, UOW: uow}}
 	r := httptest.NewRequest("GET", "/scim/v2/Users?sortBy=meta.lastModified&sortOrder=descending", nil)
 	r = r.WithContext(tenantctx.WithTenantScope(r.Context(), "org-trusted", "", tenantctx.TenantFilterStrict))
 	w := httptest.NewRecorder()
@@ -365,8 +366,8 @@ func TestListUsers_SortParamsReachService(t *testing.T) {
 
 func TestListUsers_CountTooManyEnvelope(t *testing.T) {
 	ctrl := gomock.NewController(t)
-	uow := uowmock.NewMockUnitOfWork(ctrl)
-	h := &Handler{ScimService: appscim.Service{UOW: uow}}
+	uow := uowmock.NewAuditUnitOfWork(ctrl)
+	h := &Handler{ScimService: appscim.Service{Clock: clock.SystemClock{}, UOW: uow}}
 	r := httptest.NewRequest("GET", "/scim/v2/Users?count=101", nil)
 	r = r.WithContext(tenantctx.WithTenantScope(r.Context(), "org-trusted", "", tenantctx.TenantFilterStrict))
 	w := httptest.NewRecorder()
@@ -380,8 +381,8 @@ func TestListUsers_CountTooManyEnvelope(t *testing.T) {
 
 func TestListUsers_UnknownSortByIsInvalidValue(t *testing.T) {
 	ctrl := gomock.NewController(t)
-	uow := uowmock.NewMockUnitOfWork(ctrl)
-	h := &Handler{ScimService: appscim.Service{UOW: uow}}
+	uow := uowmock.NewAuditUnitOfWork(ctrl)
+	h := &Handler{ScimService: appscim.Service{Clock: clock.SystemClock{}, UOW: uow}}
 	r := httptest.NewRequest("GET", "/scim/v2/Users?sortBy=password", nil)
 	r = r.WithContext(tenantctx.WithTenantScope(r.Context(), "org-trusted", "", tenantctx.TenantFilterStrict))
 	w := httptest.NewRecorder()

@@ -3,10 +3,14 @@ import dayjs from "dayjs";
 import { App, Form } from "antd";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useParams } from "react-router-dom";
+import { useTargetOrganizationId } from "@/shared/hooks/useTargetOrganizationId";
 import { useTranslation } from "react-i18next";
-import { deleteIamKey, getIamKey, patchIamKey } from "@/shared/api/iam";
+import { deleteIamKey, exportIamKey, getIamKey, patchIamKey } from "@/shared/api/iam";
 import { useOrganizationNames } from "@/shared/hooks/useResourceNames";
+import { usePermissions } from "@/shared/hooks/usePermissions";
 import { queryKeys } from "@/shared/api/query-keys";
+import { copyWithFeedback } from "@/shared/lib/copy-feedback";
+import { downloadTextFile } from "@/shared/lib/download";
 import { localizedError } from "@/shared/lib/server-error";
 import { buildKeyPatchPayload, type KeyFormValues } from "./key-patch-payload";
 
@@ -20,10 +24,20 @@ export const KEY_TYPE_OPTIONS = [
   { label: "Prometheus", value: "Prometheus" },
 ];
 
+/** 与后端生成器/校验接受的算法标识集合一致（internal/platform/crypto/keygen.go SigningAlgorithmVocabulary）；
+ *  AES 等对称名不在其中：keys 记录只承载签名密钥对，algorithm 决定 JWKS 发布口径。 */
 export const KEY_ALGORITHM_OPTIONS = [
+  { label: "RS256", value: "RS256" },
+  { label: "RS384", value: "RS384" },
+  { label: "RS512", value: "RS512" },
+  { label: "PS256", value: "PS256" },
+  { label: "PS384", value: "PS384" },
+  { label: "PS512", value: "PS512" },
+  { label: "ES256", value: "ES256" },
+  { label: "ES384", value: "ES384" },
+  { label: "ES512", value: "ES512" },
   { label: "RSA", value: "RSA" },
   { label: "ECDSA", value: "ECDSA" },
-  { label: "AES", value: "AES" },
 ];
 
 /** 与后端 PatchKeyRequest 完全一致的字段集合（定义见 key-patch-payload.ts）。 */
@@ -35,12 +49,14 @@ export function useKeyDetailPageController() {
   const { t: tr } = useTranslation("resource");
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+  const organizationId = useTargetOrganizationId();
   const [form] = Form.useForm<KeyFormValues>();
   const { nameMap: orgNameMap } = useOrganizationNames();
+  const { hasAction } = usePermissions();
 
   const detailQuery = useQuery({
-    queryKey: queryKeys.keys.detail(id!),
-    queryFn: () => getIamKey(id!),
+    queryKey: [...queryKeys.keys.detail(id!), organizationId],
+    queryFn: () => getIamKey(id!, organizationId),
     enabled: !!id,
   });
 
@@ -66,6 +82,7 @@ export function useKeyDetailPageController() {
       return patchIamKey(
         detailQuery.data.id,
         buildKeyPatchPayload(values, detailQuery.data.revision),
+        detailQuery.data.organizationId,
       );
     },
     onSuccess: () => {
@@ -77,7 +94,7 @@ export function useKeyDetailPageController() {
   const deleteMutation = useMutation({
     mutationFn: async () => {
       if (!detailQuery.data) throw new Error(tc("detailNotLoaded"));
-      return deleteIamKey(detailQuery.data.id);
+      return deleteIamKey(detailQuery.data.id, detailQuery.data.organizationId);
     },
     onSuccess: () => {
       message.success(tc("deleteSuccess"));
@@ -89,6 +106,30 @@ export function useKeyDetailPageController() {
     },
   });
 
+  // 私钥原文只存在于导出端点（keys:export）：详情读模型不回传私钥。
+  const exportMutation = useMutation({
+    mutationFn: async () => {
+      if (!detailQuery.data) throw new Error(tc("detailNotLoaded"));
+      return exportIamKey(detailQuery.data.id, detailQuery.data.organizationId);
+    },
+    onError: (error) => {
+      message.error(localizedError(error, tc, "exportFailed"));
+    },
+  });
+
+  const handleCopyPrivateKey = async () => {
+    const exported = await exportMutation.mutateAsync();
+    await copyWithFeedback(exported.privateKey);
+  };
+
+  const handleDownloadPrivateKey = async () => {
+    const exported = await exportMutation.mutateAsync();
+    downloadTextFile(
+      `${exported.name || detailQuery.data?.name || "key"}.key`,
+      exported.privateKey,
+    );
+  };
+
   return {
     id,
     tc,
@@ -99,5 +140,9 @@ export function useKeyDetailPageController() {
     detailQuery,
     updateMutation,
     deleteMutation,
+    exportMutation,
+    canExport: hasAction("key:export"),
+    handleCopyPrivateKey,
+    handleDownloadPrivateKey,
   };
 }

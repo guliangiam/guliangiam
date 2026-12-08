@@ -6,7 +6,6 @@ import { getIamRulesPaginated, deleteIamRule } from "@/shared/api/iam";
 import { renderCrudListPage } from "@/shared/ui/CrudListPage";
 import { PermissionGuard } from "@/shared/ui/PermissionGuard";
 import { LinkButton } from "@/shared/ui/LinkButton";
-import { localizedError } from "@/shared/lib/server-error";
 
 const scopeColorMap: Record<string, string> = {
   org: "blue",
@@ -41,8 +40,6 @@ type RuleParams = {
   page: number;
   pageSize: number;
   search?: string;
-  sortBy?: string;
-  sortOrder?: "asc" | "desc";
   scope?: string;
   ruleType?: string;
   isEnabled?: string;
@@ -63,8 +60,6 @@ export default function RulesPage() {
     ),
     searchPlaceholder: tr("rule.searchPlaceholder", "Filter by rule name"),
     rowKey: (record: RuleRow) => String(record.id ?? ""),
-    defaultSortField: "name",
-    defaultSortOrder: "ascend",
     searchableColumns: [
       { dataIndex: "name", label: tc("name") },
       { dataIndex: "displayName", label: tc("displayName") },
@@ -104,7 +99,7 @@ export default function RulesPage() {
         </LinkButton>
       </PermissionGuard>
     ),
-    columns: [
+    columns: (list) => [
       {
         title: tr("rule.name", "Name"),
         dataIndex: "name",
@@ -161,11 +156,8 @@ export default function RulesPage() {
             </LinkButton>
             <Popconfirm
               title={tc("confirmDelete")}
-              onConfirm={() =>
-                deleteIamRule(record.id)
-                  .then(() => message.success(tc("deleteSuccess")))
-                  .catch((e) => message.error(localizedError(e, tc, "common:error")))
-              }
+              okButtonProps={{ danger: true, loading: list.deleteMutation.isPending }}
+              onConfirm={() => list.deleteMutation.mutate(record.id)}
             >
               <Button type="link" size="small" danger>
                 {tc("delete")}
@@ -185,18 +177,14 @@ export default function RulesPage() {
         p.page,
         p.pageSize,
         p.search,
-        p.sortBy,
-        p.sortOrder,
         p.scope,
         p.ruleType,
         p.isEnabled,
       ] as const,
-    buildParams: ({ page, pageSize, search, sortField, sortOrder, filters }) => ({
+    buildParams: ({ page, pageSize, search, filters }) => ({
       page,
       pageSize,
       search: search || undefined,
-      sortBy: sortField || undefined,
-      sortOrder: sortOrder === "ascend" ? "asc" : sortOrder === "descend" ? "desc" : undefined,
       filters: {
         ...((filters.scope as string | undefined) !== undefined ? { scope: filters.scope } : {}),
         ...((filters.ruleType as string | undefined) !== undefined

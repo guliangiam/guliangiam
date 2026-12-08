@@ -9,7 +9,7 @@ vi.mock("@/shared/api/http", async (importOriginal) => {
   };
 });
 
-import { collectAllPages, listProviders, listUsageLogs } from "./aigateway";
+import { collectAllPages, listProviders, listUsageLogs, paginateClientFiltered } from "./aigateway";
 
 describe("aigateway admin list pagination", () => {
   beforeEach(() => {
@@ -48,6 +48,40 @@ describe("aigateway admin list pagination", () => {
     await listUsageLogs({ page: 1, pageSize: 20 });
 
     expect(mockRequestDocumentJson).toHaveBeenCalledWith("/api/v1/ai/usage?page=1&pageSize=20");
+  });
+});
+
+describe("paginateClientFiltered", () => {
+  it("filters across every server page before slicing the requested page", async () => {
+    const fetchPage = vi.fn<(params: { page?: number }) => Promise<unknown>>(async ({ page }) => ({
+      items: page === 1 ? ["alpha", "beta"] : ["alpha-match"],
+      page: { page: page ?? 1, pageSize: 2, total: 3 },
+    }));
+
+    const result = await paginateClientFiltered(
+      { page: 1, pageSize: 2, search: "match" },
+      fetchPage as never,
+      (item, search) => item.includes(search ?? ""),
+    );
+
+    expect(fetchPage).toHaveBeenCalledTimes(2);
+    expect(result).toEqual({ items: ["alpha-match"], total: 1 });
+  });
+
+  it("keeps server pagination when no keyword is present", async () => {
+    const fetchPage = vi.fn<(params: { page?: number }) => Promise<unknown>>(async () => ({
+      items: ["only-page-item"],
+      page: { page: 2, pageSize: 20, total: 41 },
+    }));
+
+    const result = await paginateClientFiltered(
+      { page: 2, pageSize: 20 },
+      fetchPage as never,
+      () => true,
+    );
+
+    expect(fetchPage).toHaveBeenCalledTimes(1);
+    expect(result).toEqual({ items: ["only-page-item"], total: 41 });
   });
 });
 

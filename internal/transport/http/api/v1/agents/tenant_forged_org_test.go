@@ -50,7 +50,7 @@ func forgedOrgRequest(method, target string, body io.Reader) *http.Request {
 // only requests a tenant; the authenticated scope decides the repository filter.
 func TestListAgents_ForgedQueryOrganizationIDIgnored(t *testing.T) {
 	ctrl := gomock.NewController(t)
-	uow := appuowmock.NewMockUnitOfWork(ctrl)
+	uow := appuowmock.NewAuditAIUnitOfWork(ctrl)
 	repo := domainmock.NewMockRepository(ctrl)
 	uow.EXPECT().Agents().Return(repo).AnyTimes()
 	repo.EXPECT().List(gomock.Any(), gomock.Any()).DoAndReturn(
@@ -61,7 +61,7 @@ func TestListAgents_ForgedQueryOrganizationIDIgnored(t *testing.T) {
 	)
 
 	router := chi.NewRouter()
-	RegisterChiRoutes(router, Handler{Service: appagents.NewService(forgedOrgClock{}, forgedOrgUUID{}, uow)})
+	RegisterChiRoutes(router, Handler{Service: appagents.Service{Clock: forgedOrgClock{}, UUID: forgedOrgUUID{}, UOW: uow}})
 	recorder := httptest.NewRecorder()
 	router.ServeHTTP(recorder, forgedOrgRequest(http.MethodGet,
 		"/api/v1/agents?organizationId="+forgedOrgRequestID, nil))

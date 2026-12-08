@@ -5,7 +5,7 @@
 
 ## 1. 定位
 
-Identity Actions 是挂在登录/注册/令牌等管线触发点上的**租户可编程扩展**。执行必须在沙箱内完成（WASM 优先），具备资源限额、密钥注入与出站白名单；扩展失败不得阻断认证主链路，除非动作显式声明为阻断型。
+Identity Actions 是挂在登录/注册/令牌等管线触发点上的**租户可编程扩展**。执行必须在 WASM 沙箱内完成，具备资源限额、声明式密钥注入与出站白名单；扩展失败按失败策略处置，阻断型 fail-close，非阻断型只告警。生产组合根必须显式装配执行器与出站代理；未配置白名单时出站默认拒绝，不得回退为不受限网络访问。
 
 ## 2. 数据模型
 
@@ -19,13 +19,13 @@ Identity Actions 是挂在登录/注册/令牌等管线触发点上的**租户�
 
 ## 3. 流程
 
-1. **注册**：动作声明触发点（登录前/登录后/注册、令牌签发前后等，目录以设计为准）与失败策略（阻断/旁路）。
+1. **注册**：动作声明触发点与失败策略；同步触发点闭集为 `pre_login` / `pre_token` / `post_registration` / `consent` / `mfa`。
 2. **版本**：每次发布生成不可变版本与校验和；回滚即切换活跃版本。
-3. **执行**：沙箱加载 → 注入声明式密钥（只注入绑定到该动作的密钥引用）→ 执行 → 记录结果与资源用量。
-4. **限额**：CPU/内存/时长超限即终止，按失败策略处置；沙箱逃逸与资源耗尽必须被阻断。
-5. **出站**：只允许白名单目标；协议限定 https（开发环境例外需显式开关并留日志），默认禁重定向，DNS 结果固定 IP 连接。
+3. **执行**：沙箱加载 → 注入绑定到该动作的密钥引用 → 执行 → 记录结果与资源用量。管理面单独 Run 不属于同步触发契约；未提供执行能力时必须返回 `unimplemented`，不得伪造成功结果。
+4. **限额**：CPU、内存与时长超限即终止，按失败策略处置；沙箱逃逸与资源耗尽必须被阻断。
+5. **出站**：只允许管理员显式配置的白名单目标，并统一采用 Outbox 的 SSRF 边界；默认代理必须 fail-closed，禁止沙箱直接访问数据库、文件系统或任意网络地址。
 
-落点：`internal/app/actions/dispatcher.go`（调度与限额）、`internal/app/actions/proxy.go`（出站管控）、`internal/domain/actions/`（定义与端口）。
+落点：`internal/bootstrap/runtime.go`（生产装配）、`internal/app/actions/service.go`（管理面用例）、`internal/app/actions/dispatcher.go`（调度与执行日志）、`internal/app/actions/wasm_executor.go`（沙箱执行）、`internal/app/actions/proxy.go`（出站端口）。
 
 ## 4. API 与页面
 
@@ -35,7 +35,7 @@ Identity Actions 是挂在登录/注册/令牌等管线触发点上的**租户�
 
 ## 5. 审计
 
-动作注册、版本发布/回滚、执行失败与阻断、限额触发均写 `records`（同事务），事件命名空间 `actions.*`；执行日志只写脱敏字段（不含密钥与请求体原文）。事件名唯一事实源为 `contracts/registries/events.yaml` 的 `actions` 命名空间。
+动作注册、版本发布/回滚等管理面写操作与 records 同事务。认证门禁的拒绝/失败审计由 auth 侧在独立事务中 best-effort 写入 records/Outbox；写入失败只告警，不改变拒绝裁决，该例外不得扩展到其他业务写操作。执行日志只写脱敏字段，其 running/finalise 状态更新同为 best-effort，不改变执行裁决。事件名唯一事实源为 `contracts/registries/events.yaml` 的 `actions` 命名空间，拒绝审计实现见 `internal/app/auth/actions_hooks.go`。
 
 ## 6. 验收锚点
 

@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/guliangiam/guliangiam/internal/platform/config"
+	apperrors "github.com/guliangiam/guliangiam/internal/platform/errors"
 	"github.com/guliangiam/guliangiam/internal/transport/http/util"
 )
 
@@ -34,18 +35,24 @@ var SessionCookieName = sessionCookieName()
 
 const sessionCookieTTL = 30 * 24 * time.Hour
 
-func sessionContextFromRepository(r *http.Request, handler Handler) (SessionContext, bool) {
+func sessionContextFromRepository(r *http.Request, handler Handler) (SessionContext, bool, error) {
 	cookie, err := r.Cookie(sessionCookieName())
 	if err != nil || strings.TrimSpace(cookie.Value) == "" {
-		return SessionContext{}, false
+		return SessionContext{}, false, nil
 	}
 
 	resolved, err := handler.ResolveSessionContextForClient(r.Context(), strings.TrimSpace(cookie.Value), util.ClientIP(r), r.UserAgent())
-	if err != nil || resolved == nil {
-		return SessionContext{}, false
+	if err != nil {
+		if apperrors.FromError(err).Code == apperrors.CodeUnauthorized {
+			return SessionContext{}, false, nil
+		}
+		return SessionContext{}, false, err
+	}
+	if resolved == nil {
+		return SessionContext{}, false, nil
 	}
 
-	return *resolved, true
+	return *resolved, true, nil
 }
 
 func OpaqueSessionIDFromRequest(r *http.Request) (string, bool) {
@@ -98,12 +105,52 @@ func SetOpaqueSessionCookie(w http.ResponseWriter, sessionID string) {
 	http.SetCookie(w, &c)
 }
 
-// ExtractPreviousSessionIDFromRequest returns the opaque session ID carried by
-// the __Host-session cookie, or "" when none is present. Exported so chi.go and
-// request.go can both wire PreviousSessionID into login command structs.
+// ResolveCurrentSessionID returns the validated internal session ID for a
+// request. Middleware-authenticated context is preferred; the fallback performs
+// a credential lookup for explicitly public routes (logout/CAS/SSO) that the
+// session middleware deliberately does not gate.
+func ResolveCurrentSessionID(r *http.Request, handler Handler) (string, error) {
+	if session, ok := SessionContextFromContext(r.Context()); ok && session.ID != "" {
+		return session.ID, nil
+	}
+	credential, ok := OpaqueSessionIDFromRequest(r)
+	if !ok || handler.Service == nil {
+		return "", nil
+	}
+	// Logout/SSO cleanup must resolve expired and revoked rows too: CAS and
+	// front-channel fan-out still have to reach relying parties (ADR-040).
+	identityID, resolveErr := handler.Service.ResolveSessionIDByCredential(r.Context(), credential)
+	if resolveErr != nil {
+		return "", resolveErr
+	}
+	return identityID, nil
+}
+
+// ResolveLogoutSessionID is the front-channel variant of ResolveCurrentSessionID.
+// An already expired/revoked session is still a valid subject for RP notification,
+// so an empty internal ID is not treated as "unauthenticated" here.
+func ResolveLogoutSessionID(r *http.Request, handler Handler) (string, bool, error) {
+	if session, ok := SessionContextFromContext(r.Context()); ok && session.ID != "" {
+		return session.ID, true, nil
+	}
+	credential, ok := OpaqueSessionIDFromRequest(r)
+	if !ok || handler.Service == nil {
+		return "", false, nil
+	}
+	identityID, resolveErr := handler.Service.ResolveSessionIDByCredential(r.Context(), credential)
+	if resolveErr != nil {
+		return "", false, resolveErr
+	}
+	return identityID, identityID != "", nil
+}
+
+// ExtractPreviousSessionIDFromRequest returns the validated internal session ID
+// from SessionContext. The raw cookie credential is never exposed here: app
+// services use this value for GetByID/revoke/audit after the middleware has
+// authenticated the request (ADR-040).
 func ExtractPreviousSessionIDFromRequest(r *http.Request) string {
-	if id, ok := OpaqueSessionIDFromRequest(r); ok {
-		return id
+	if session, ok := SessionContextFromContext(r.Context()); ok {
+		return strings.TrimSpace(session.ID)
 	}
 	return ""
 }

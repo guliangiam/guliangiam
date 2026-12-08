@@ -245,7 +245,7 @@ describe("useApplicationsPageController organization filter", () => {
   it("resets the page to 1 when the organization filter changes", async () => {
     const { result } = renderController();
 
-    act(() => {
+    await act(async () => {
       result.current.crud.serverPagination.onChange(3, result.current.crud.pagination.pageSize);
     });
     expect(result.current.crud.serverPagination.page).toBe(3);
@@ -268,7 +268,7 @@ describe("useApplicationsPageController organization filter", () => {
     });
     expect(findOrgSelect(result.current.toolbar)!.props.value).toBe("org-2");
 
-    act(() => {
+    await act(async () => {
       useSessionStore.setState({
         organization: {
           id: "org-3",

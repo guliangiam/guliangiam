@@ -29,8 +29,8 @@ func TestGatewayHandler_AnthropicStream_SSEFrameVerified(t *testing.T) {
 	registry.Register("anthropic", upstream)
 
 	provider := &domain.LlmProvider{ID: "p-1", OrganizationID: "org-1", Name: "anthropic"}
-	model := &domain.LlmModel{ID: "m-1", ProviderModelName: "claude-3-5-sonnet"}
-	route := &domain.LlmRoute{ID: "r-1", AliasID: "a-1", ModelID: "m-1", Priority: 1}
+	model := &domain.LlmModel{ID: "m-1", OrganizationID: "org-1", ProviderModelName: "claude-3-5-sonnet"}
+	route := &domain.LlmRoute{ID: "r-1", OrganizationID: "org-1", AliasID: "a-1", ModelID: "m-1", Priority: 1}
 	router := &gwMockRouter{res: &domain.RouteResolution{
 		Provider: provider, Model: model, Route: route, ProtocolFace: "anthropic",
 	}}
@@ -100,8 +100,8 @@ func TestGatewayHandler_GeminiStream_SSEFrameVerified(t *testing.T) {
 	registry.Register("gemini", upstream)
 
 	provider := &domain.LlmProvider{ID: "p-1", OrganizationID: "org-1", Name: "google"}
-	model := &domain.LlmModel{ID: "m-1", ProviderModelName: "gemini-2.0-flash"}
-	route := &domain.LlmRoute{ID: "r-1", AliasID: "a-1", ModelID: "m-1", Priority: 1}
+	model := &domain.LlmModel{ID: "m-1", OrganizationID: "org-1", ProviderModelName: "gemini-2.0-flash"}
+	route := &domain.LlmRoute{ID: "r-1", OrganizationID: "org-1", AliasID: "a-1", ModelID: "m-1", Priority: 1}
 	router := &gwMockRouter{res: &domain.RouteResolution{
 		Provider: provider, Model: model, Route: route, ProtocolFace: "gemini",
 	}}
@@ -162,8 +162,8 @@ func TestGatewayHandler_OpenAIStream_SSEFrameVerified(t *testing.T) {
 	registry.Register("openai", upstream)
 
 	provider := &domain.LlmProvider{ID: "p-1", OrganizationID: "org-1", Name: "openai"}
-	model := &domain.LlmModel{ID: "m-1", ProviderModelName: "gpt-4o"}
-	route := &domain.LlmRoute{ID: "r-1", AliasID: "a-1", ModelID: "m-1", Priority: 1}
+	model := &domain.LlmModel{ID: "m-1", OrganizationID: "org-1", ProviderModelName: "gpt-4o"}
+	route := &domain.LlmRoute{ID: "r-1", OrganizationID: "org-1", AliasID: "a-1", ModelID: "m-1", Priority: 1}
 	router := &gwMockRouter{res: &domain.RouteResolution{
 		Provider: provider, Model: model, Route: route, ProtocolFace: "openai",
 	}}
@@ -203,8 +203,8 @@ func TestGatewayHandler_Stream_ChatStreamError(t *testing.T) {
 	registry.Register("gemini", upstream)
 
 	provider := &domain.LlmProvider{ID: "p-1", OrganizationID: "org-1", Name: "openai"}
-	model := &domain.LlmModel{ID: "m-1", ProviderModelName: "gpt-4o"}
-	route := &domain.LlmRoute{ID: "r-1", AliasID: "a-1", ModelID: "m-1", Priority: 1}
+	model := &domain.LlmModel{ID: "m-1", OrganizationID: "org-1", ProviderModelName: "gpt-4o"}
+	route := &domain.LlmRoute{ID: "r-1", OrganizationID: "org-1", AliasID: "a-1", ModelID: "m-1", Priority: 1}
 	router := &gwMockRouter{res: &domain.RouteResolution{
 		Provider: provider, Model: model, Route: route, ProtocolFace: "openai",
 	}}

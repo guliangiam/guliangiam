@@ -3,6 +3,7 @@ package qrcodesessions
 import (
 	"context"
 	"database/sql"
+	"time"
 
 	domain "github.com/guliangiam/guliangiam/internal/domain/qrcodesessions"
 	mysqlshared "github.com/guliangiam/guliangiam/internal/infra/mysql/shared"
@@ -88,6 +89,15 @@ func (r Repository) UpdateStatus(ctx context.Context, session *domain.Session) e
 func (r Repository) DeleteByCodeID(ctx context.Context, codeID string) error {
 	_, err := r.db.ExecContext(ctx, queryDeleteByCodeID, codeID)
 	return err
+}
+
+// DeleteConfirmed 按 code_id、revision、confirmed 状态与有效期原子消费 Session。
+func (r Repository) DeleteConfirmed(ctx context.Context, codeID string, revision int64, now time.Time) (int64, error) {
+	res, err := r.db.ExecContext(ctx, queryDeleteConfirmed, codeID, revision, now)
+	if err != nil {
+		return 0, err
+	}
+	return res.RowsAffected()
 }
 
 // DeleteExpired 删除所有过期 Session，返回受影响行数。

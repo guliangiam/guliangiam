@@ -13,10 +13,10 @@ import (
 // scopedPermissionUOW forwards the transaction to the outer wrapper so the
 // scoped permission repo stays visible inside Patch/Delete transactions.
 type scopedPermissionUOW struct {
-	enforceUOWWithPerm
+	*enforceUOWWithPerm
 }
 
-func (u scopedPermissionUOW) WithinTransaction(ctx context.Context, fn func(context.Context, appuow.UnitOfWork) error) error {
+func (u *scopedPermissionUOW) WithinTransaction(ctx context.Context, fn func(context.Context, appuow.UnitOfWork) error) error {
 	return fn(ctx, u)
 }
 
@@ -75,7 +75,7 @@ func TestService_ByIDMethodsRejectForeignTenant(t *testing.T) {
 	}
 	svc := Service{
 		CasbinManager: &mockCasbinManager{},
-		UOW:           scopedPermissionUOW{enforceUOWWithPerm{permRepo: repo}},
+		UOW:           &scopedPermissionUOW{&enforceUOWWithPerm{permRepo: repo}},
 	}
 
 	tests := []struct {

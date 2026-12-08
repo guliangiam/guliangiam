@@ -38,7 +38,10 @@ func (a faceIDEnrollmentAdapter) EnrollFaceID(ctx context.Context, request appus
 		return userdomain.FaceId{}, apperrors.NewInvalidArgument("unsupported face image media type")
 	}
 
-	verifier := newFaceVerifier(provider.ProviderType, provider.AccessKeyID, provider.AccessKeySecret, provider.Endpoint)
+	verifier, err := newFaceVerifier(provider.ProviderType, provider.AccessKeyID, provider.AccessKeySecret, provider.Endpoint)
+	if err != nil {
+		return userdomain.FaceId{}, err
+	}
 	liveness, err := verifier.VerifyLiveness(ctx, base64.StdEncoding.EncodeToString(request.Data), request.DeviceInfo)
 	if err != nil {
 		return userdomain.FaceId{}, err

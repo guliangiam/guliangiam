@@ -103,7 +103,7 @@ func (s *Service) DeleteUserWebAuthnCredential(ctx context.Context, organization
 		return "", apperrors.NewWithMeta(apperrors.CodeUnprocessableEntity, "invalid credentialId encoding (expect base64url)", map[string]any{metaKeyField: "credentialId", metaKeyValue: credentialID, metaKeyFormat: "base64url"})
 	}
 
-	var newSessionID string
+	var sessionCredential string
 	err = runInTx(ctx, s.UOW, func(ctx context.Context, tx appuow.UnitOfWork) error {
 		// {id} comes from the URL, so ownership must be resolved through the
 		// trusted tenant before the credential row is touched. sessions has no
@@ -142,17 +142,18 @@ func (s *Service) DeleteUserWebAuthnCredential(ctx context.Context, organization
 			return err
 		}
 		// AC-AUTH-009：删除即级联（撤销全部会话与令牌），并为调用者轮换一个新会话。
-		rotated, cascadeErr := s.revokeUserAccessCascade(ctx, tx, userID, previousSessionID)
+		rotated, credential, cascadeErr := s.revokeUserAccessCascade(ctx, tx, userID, previousSessionID)
 		if cascadeErr != nil {
 			return cascadeErr
 		}
-		newSessionID = rotated
+		_ = rotated // internal ID is used for audit inside the cascade
+		sessionCredential = credential
 		return nil
 	})
 	if err != nil {
 		return "", err
 	}
-	return newSessionID, nil
+	return sessionCredential, nil
 }
 
 // newSessionSid generates a fresh OIDC session identifier for the rotated session.
@@ -229,7 +230,7 @@ func (s *Service) UpdateWebAuthnCredentialStatus(ctx context.Context, command Up
 		return "", apperrors.NewWithMeta(apperrors.CodeUnprocessableEntity, "invalid credentialId encoding (expect base64url)", map[string]any{metaKeyField: "credentialId", metaKeyValue: command.CredentialID, metaKeyFormat: "base64url"})
 	}
 
-	var newSessionID string
+	var sessionCredential string
 	err = runInTx(ctx, s.UOW, func(ctx context.Context, tx appuow.UnitOfWork) error {
 		// {id} comes from the URL, so ownership must be resolved through the
 		// trusted tenant before the credential row is touched. sessions has no
@@ -275,17 +276,18 @@ func (s *Service) UpdateWebAuthnCredentialStatus(ctx context.Context, command Up
 			return nil // 恢复不触碰会话
 		}
 
-		rotated, cascadeErr := s.revokeUserAccessCascade(ctx, tx, command.UserID, command.PreviousSessionID)
+		rotated, credential, cascadeErr := s.revokeUserAccessCascade(ctx, tx, command.UserID, command.PreviousSessionID)
 		if cascadeErr != nil {
 			return cascadeErr
 		}
-		newSessionID = rotated
+		_ = rotated // internal ID is used for audit inside the cascade
+		sessionCredential = credential
 		return nil
 	})
 	if err != nil {
 		return "", err
 	}
-	return newSessionID, nil
+	return sessionCredential, nil
 }
 
 // credentialStatusTransition 校验状态迁移并返回审计动作名。
@@ -314,7 +316,7 @@ func credentialStatusTransition(from, to webauthndomain.CredentialStatus) (strin
 // revokeUserAccessCascade 撤销用户的全部会话与令牌（AC-AUTH-009），并为调用者轮换一个
 // 新会话（否则管理员会把自己踢下线）。凭证吊销/停用与删除共用这段逻辑——一处失效的
 // 认证因素不能让任何设备继续持有会话。
-func (s *Service) revokeUserAccessCascade(ctx context.Context, tx appuow.UnitOfWork, userID, previousSessionID string) (string, error) {
+func (s *Service) revokeUserAccessCascade(ctx context.Context, tx appuow.UnitOfWork, userID, previousSessionID string) (string, string, error) {
 	// 先抓调用者自己的会话上下文：下面的 RevokeByUser 会让这行消失。
 	var oldSess *sessionsdomain.Session
 	if strings.TrimSpace(previousSessionID) != "" {
@@ -327,31 +329,31 @@ func (s *Service) revokeUserAccessCascade(ctx context.Context, tx appuow.UnitOfW
 
 	// 1) 该用户全部活跃会话——每个已登录设备都下线。
 	if _, err := tx.Sessions().RevokeByUser(ctx, userID, now); err != nil {
-		return "", err
+		return "", "", err
 	}
 	// 2) 全部刷新令牌及其配对访问令牌（CTE 在查询内部）。
 	if _, err := tx.Tokens().RevokeRefreshByUser(ctx, userID, now); err != nil {
-		return "", err
+		return "", "", err
 	}
 	// 3) 剩余访问令牌（未与刷新令牌配对的直接授权、设备码等）。
 	if _, err := tx.Tokens().RevokeByQuery(ctx, tokensdomain.RevokeQuery{UserID: userID}, now); err != nil {
-		return "", err
+		return "", "", err
 	}
 
 	if oldSess == nil {
 		// 调用者没有会话 Cookie（服务间调用），无需轮换。
-		return "", nil
+		return "", "", nil
 	}
 
 	sessID, idErr := s.UUID.NewString()
 	if idErr != nil {
-		return "", apperrors.NewInternal("generate rotated session id")
+		return "", "", apperrors.NewInternal("generate rotated session id")
 	}
 	sid, sidErr := newSessionSid()
 	if sidErr != nil {
-		return "", sidErr
+		return "", "", sidErr
 	}
-	if cErr := tx.Sessions().Create(ctx, &sessionsdomain.Session{
+	fresh := &sessionsdomain.Session{
 		ID:               sessID,
 		Sid:              sid,
 		UserID:           oldSess.UserID,
@@ -369,8 +371,18 @@ func (s *Service) revokeUserAccessCascade(ctx context.Context, tx appuow.UnitOfW
 		LastSeenAt:       now,
 		UpdatedAt:        now,
 		Revision:         1,
-	}); cErr != nil {
-		return "", cErr
+		// The access-revocation cascade rotates the surviving caller session;
+		// preserve its established authentication level instead of letting
+		// the repository defaults downgrade mfa/AAL2 to password/AAL1.
+		AuthenticationLevel: oldSess.AuthenticationLevel,
+		AssuranceLevel:      oldSess.AssuranceLevel,
 	}
-	return sessID, nil
+	credential, err := sessionsdomain.IssueCredential(fresh)
+	if err != nil {
+		return "", "", err
+	}
+	if cErr := tx.Sessions().Create(ctx, fresh); cErr != nil {
+		return "", "", cErr
+	}
+	return fresh.ID, credential, nil
 }

@@ -2,6 +2,7 @@ package records
 
 import (
 	"context"
+	"github.com/guliangiam/guliangiam/internal/platform/clock"
 	"testing"
 	"time"
 
@@ -141,7 +142,7 @@ func TestListRecords_Success(t *testing.T) {
 	mockUOW.EXPECT().Records().Return(mockRecordsRepo).AnyTimes()
 	mockRecordsRepo.EXPECT().List(gomock.Any(), gomock.Any()).Return(records, int64(2), nil)
 
-	svc := Service{UOW: mockUOW}
+	svc := Service{Clock: clock.SystemClock{}, UOW: mockUOW}
 
 	dtos, total, err := svc.ListRecords(context.Background(), ListRecordsQuery{
 		Page:           1,
@@ -172,7 +173,7 @@ func TestListRecords_EmptyResult(t *testing.T) {
 	mockUOW.EXPECT().Records().Return(mockRecordsRepo).AnyTimes()
 	mockRecordsRepo.EXPECT().List(gomock.Any(), gomock.Any()).Return([]*domain.Record{}, int64(0), nil)
 
-	svc := Service{UOW: mockUOW}
+	svc := Service{Clock: clock.SystemClock{}, UOW: mockUOW}
 
 	dtos, total, err := svc.ListRecords(context.Background(), ListRecordsQuery{
 		Page:           1,

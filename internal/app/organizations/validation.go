@@ -2,6 +2,7 @@ package organizations
 
 import (
 	"fmt"
+	"math"
 	"net/url"
 	"regexp"
 	"strings"
@@ -217,16 +218,86 @@ func validateUpdateOrganizationSecurityPolicyCommand(command UpdateOrganizationS
 	if err := validatePositiveNumberField(command.PasswordPolicy, "minLength", "passwordPolicy.minLength"); err != nil {
 		return err
 	}
-	if err := validateNumberRange(command.PasswordPolicy, "minLength", "passwordPolicy.minLength", 6, 128); err != nil {
+	if err := validateNumberRange(command.PasswordPolicy, "minLength", "passwordPolicy.minLength", orgdomain.DefaultPasswordMinLength, orgdomain.DefaultPasswordMaxLength); err != nil {
 		return err
 	}
-	if err := validateNumberRange(command.PasswordPolicy, "passwordHistoryCount", "passwordPolicy.passwordHistoryCount", 0, 24); err != nil {
+	if err := validatePositiveNumberField(command.PasswordPolicy, "maxLength", "passwordPolicy.maxLength"); err != nil {
+		return err
+	}
+	if err := validateNumberRange(command.PasswordPolicy, "maxLength", "passwordPolicy.maxLength", orgdomain.DefaultPasswordMinLength, orgdomain.DefaultPasswordMaxLength); err != nil {
+		return err
+	}
+	if err := validatePositiveNumberField(command.PasswordPolicy, "passwordHistoryCount", "passwordPolicy.passwordHistoryCount"); err != nil {
+		return err
+	}
+	if err := validateNumberRange(command.PasswordPolicy, "passwordHistoryCount", "passwordPolicy.passwordHistoryCount", orgdomain.DefaultPasswordHistoryCount, orgdomain.MaxPasswordHistoryCount); err != nil {
+		return err
+	}
+	if err := validatePositiveNumberField(command.PasswordPolicy, "passwordMaxAgeDays", "passwordPolicy.passwordMaxAgeDays"); err != nil {
+		return err
+	}
+	if err := validateNumberRange(command.PasswordPolicy, "passwordMaxAgeDays", "passwordPolicy.passwordMaxAgeDays", 1, orgdomain.DefaultPasswordMaxAgeDays); err != nil {
+		return err
+	}
+	if err := validateRequiredPasswordPolicyFlags(command.PasswordPolicy); err != nil {
+		return err
+	}
+	if err := validatePasswordPolicyLengthRelation(command.PasswordPolicy); err != nil {
 		return err
 	}
 	if err := validatePositiveNumberField(command.SessionPolicy, "idleTimeoutMinutes", "sessionPolicy.idleTimeoutMinutes"); err != nil {
 		return err
 	}
 
+	return nil
+}
+
+func validateRequiredPasswordPolicyFlags(policy map[string]any) error {
+	for _, key := range []string{
+		"requireUppercase",
+		"requireLowercase",
+		"requireDigit",
+		"requireSpecial",
+		"rejectCommonPasswords",
+		"rejectUsername",
+	} {
+		value, ok := policy[key]
+		if !ok {
+			continue
+		}
+		enabled, ok := value.(bool)
+		if text, isText := value.(string); isText {
+			enabled = strings.EqualFold(strings.TrimSpace(text), "true")
+			ok = true
+		}
+		fieldName := "passwordPolicy." + key
+		if !ok {
+			return apperrors.NewWithMeta(apperrors.CodeUnprocessableEntity,
+				fmt.Sprintf("%s must be a boolean", fieldName),
+				map[string]any{metaKeyField: fieldName, metaKeyValue: value, "expected": "boolean"})
+		}
+		if !enabled {
+			return apperrors.NewWithMeta(apperrors.CodeUnprocessableEntity,
+				fmt.Sprintf("%s cannot be disabled below the platform baseline", fieldName),
+				map[string]any{metaKeyField: fieldName, metaKeyValue: value})
+		}
+	}
+	return nil
+}
+
+func validatePasswordPolicyLengthRelation(policy map[string]any) error {
+	minValue, hasMin := policy["minLength"]
+	maxValue, hasMax := policy["maxLength"]
+	if !hasMin || !hasMax {
+		return nil
+	}
+	minLength, minOK := numericValue(minValue)
+	maxLength, maxOK := numericValue(maxValue)
+	if minOK && maxOK && maxLength < minLength {
+		return apperrors.NewWithMeta(apperrors.CodeUnprocessableEntity,
+			"passwordPolicy.maxLength must be greater than or equal to minLength",
+			map[string]any{metaKeyField: "passwordPolicy.maxLength", metaKeyValue: maxValue, "minLength": minLength})
+	}
 	return nil
 }
 
@@ -258,6 +329,11 @@ func validateNumberRange(policy map[string]any, key, fieldName string, min, max 
 	number, ok := numericValue(value)
 	if !ok {
 		return nil
+	}
+	if number != math.Trunc(number) {
+		return apperrors.NewWithMeta(apperrors.CodeUnprocessableEntity,
+			fmt.Sprintf("%s must be an integer", fieldName),
+			map[string]any{metaKeyField: fieldName, metaKeyValue: value, "expected": "integer"})
 	}
 	if number < min || number > max {
 		return apperrors.NewWithMeta(apperrors.CodeUnprocessableEntity,

@@ -14,6 +14,15 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func assertRevisionMismatch(t *testing.T, err error, currentRevision int64) {
+	t.Helper()
+	var appErr *apperrors.Error
+	require.ErrorAs(t, err, &appErr)
+	assert.Equal(t, apperrors.CodePreconditionFailed, appErr.Code)
+	assert.Equal(t, 412, appErr.HTTPStatus())
+	assert.Equal(t, currentRevision, appErr.Meta["revision"])
+}
+
 func TestRepository_GetByIDForOrganization_ScopesQuery(t *testing.T) {
 	db, mock := newMockDB(t)
 	defer db.Close()
@@ -40,8 +49,9 @@ func TestRepository_UpdateForOrganization_ForeignRowIsNotFound(t *testing.T) {
 	mock.ExpectExec(regexp.QuoteMeta("AND organization_id = ? AND deleted_at IS NULL")).
 		WithArgs(anyArgs(20)...).
 		WillReturnResult(sqlmock.NewResult(0, 0))
-	// The scoped probe uses the same organization predicate and finds nothing.
-	mock.ExpectQuery(regexp.QuoteMeta("WHERE id = ? AND organization_id = ? AND deleted_at IS NULL")).
+	// The revision probe repeats the organization and soft-delete predicates
+	// and finds no visible row, so a foreign id cannot become a version leak.
+	mock.ExpectQuery(regexp.QuoteMeta(queryUserRevisionForOrganization)).
 		WithArgs("user-id", "org-id").
 		WillReturnError(sql.ErrNoRows)
 	mock.ExpectRollback()
@@ -57,8 +67,9 @@ func TestRepository_UpdateForOrganization_ForeignRowIsNotFound(t *testing.T) {
 
 // TestRepository_UpdateForOrganization_StaleRevisionIsConflict pins the
 // distinction the probe exists for: a same-tenant row that the UPDATE missed
-// because `revision = ?` no longer matches must be a 409, while a foreign row
-// stays a 404 (previous test). Nothing after the UPDATE may be written.
+// because `revision = ?` no longer matches must be a 412 with the current
+// revision, while a foreign row stays a 404 (previous test). Nothing after the
+// failed UPDATE may be written.
 func TestRepository_UpdateForOrganization_StaleRevisionIsConflict(t *testing.T) {
 	db, mock := newMockDB(t)
 	defer db.Close()
@@ -67,17 +78,36 @@ func TestRepository_UpdateForOrganization_StaleRevisionIsConflict(t *testing.T) 
 	mock.ExpectExec(regexp.QuoteMeta("revision = revision + 1")).
 		WithArgs(anyArgs(20)...).
 		WillReturnResult(sqlmock.NewResult(0, 0))
-	mock.ExpectQuery(regexp.QuoteMeta("WHERE id = ? AND organization_id = ? AND deleted_at IS NULL")).
+	mock.ExpectQuery(regexp.QuoteMeta(queryUserRevisionForOrganization)).
 		WithArgs("user-id", "org-id").
-		WillReturnRows(sqlmock.NewRows([]string{"1"}).AddRow(1))
+		WillReturnRows(sqlmock.NewRows([]string{"revision"}).AddRow(int64(12)))
 	mock.ExpectRollback()
 
 	r := NewRepository(db)
 	err := r.UpdateForOrganization(context.Background(), &domain.User{ID: "user-id", OrganizationID: "org-id", Revision: 3}, "org-id")
 
-	var appErr *apperrors.Error
-	require.True(t, errors.As(err, &appErr))
-	assert.Equal(t, apperrors.CodeConflict, appErr.Code)
+	assertRevisionMismatch(t, err, int64(12))
+	assert.NoError(t, mock.ExpectationsWereMet())
+}
+
+func TestRepository_UpdateForOrganization_ZeroRowsSameRevisionContinuesChildWrites(t *testing.T) {
+	db, mock := newMockDB(t)
+	defer db.Close()
+
+	mock.ExpectBegin()
+	mock.ExpectExec(regexp.QuoteMeta(queryUpdateUserCoreForOrganization)).
+		WithArgs(anyArgs(20)...).
+		WillReturnResult(sqlmock.NewResult(0, 0))
+	mock.ExpectQuery(regexp.QuoteMeta(queryUserRevisionForOrganization)).
+		WithArgs("user-id", "org-id").
+		WillReturnRows(sqlmock.NewRows([]string{"revision"}).AddRow(int64(4)))
+	for _, table := range []string{"user_signin_tracking", "user_mfa_config", "user_financials", "user_collections", "user_custom_attributes"} {
+		mock.ExpectExec(regexp.QuoteMeta("INSERT INTO `" + table + "`")).WillReturnResult(sqlmock.NewResult(0, 1))
+	}
+	mock.ExpectCommit()
+
+	user := &domain.User{ID: "user-id", OrganizationID: "org-id", Revision: 5}
+	require.NoError(t, NewRepository(db).UpdateForOrganization(context.Background(), user, "org-id"))
 	assert.NoError(t, mock.ExpectationsWereMet())
 }
 

@@ -44,14 +44,19 @@ type Session struct {
 	// DB 默认 DEFAULT 'active'；Domain 层禁止裸赋值跳过 TryTransition。
 	SessionState State
 	// Sid is the OIDC session identifier (设计报告 14.12.3). It is deliberately
-	// not the primary key: `id` is an internal UUID that appears in the session
-	// cookie and in CAS tickets, and a value handed to every relying party must
-	// be a dedicated, revocable-in-isolation identifier rather than the handle we
-	// use to look the row up.
-	Sid        string
-	DeviceInfo map[string]any
-	IPAddress  string
-	UserAgent  string
+	// not the primary key and not a bearer credential: `id` is the internal UUID
+	// used by management/CAS relations, while the cookie carries a separate
+	// random secret whose SHA-256 lives in session_credentials (ADR-040).
+	Sid string
+	// TokenHash is the SHA-256 digest of the external cookie credential. It is
+	// populated only on Create and on GetByTokenHash; never exposed in DTOs.
+	TokenHash string
+	// CredentialPlaintext is the one-time cookie value produced at creation.
+	// json:"-" ensures cache serialization never persists the bearer secret.
+	CredentialPlaintext string `json:"-"`
+	DeviceInfo          map[string]any
+	IPAddress           string
+	UserAgent           string
 	// ExpiresAt 语义：绝对超时（absolute_expires_at）。
 	// 会话创建时设置为最长存活期（默认 7 天），无论用户是否活跃都会到期。
 	ExpiresAt  time.Time

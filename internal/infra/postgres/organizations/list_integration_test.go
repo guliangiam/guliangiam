@@ -2,10 +2,12 @@ package organizations
 
 import (
 	"context"
+	"errors"
 	"os"
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/require"
 
@@ -34,4 +36,23 @@ func TestList_AgainstRealSchema(t *testing.T) {
 	require.NotEmpty(t, items)
 	require.NotEmpty(t, items[0].ID)
 	require.NotEmpty(t, items[0].Slug)
+
+	// default_application_id 必须在同一条 SQL 里联出应用名：列表页只读这一列，
+	// 一旦投影退化成 UUID，控制台就把主键当名称显示（FE-B-18）。
+	for _, item := range items {
+		if item.Settings.DefaultApplicationID == "" {
+			continue
+		}
+		var want string
+		err := pool.QueryRow(ctx,
+			`SELECT COALESCE(NULLIF(display_name, ''), slug, '') FROM guliangiam.applications
+			  WHERE id::text = $1 AND deleted_at IS NULL`, item.Settings.DefaultApplicationID).Scan(&want)
+		if errors.Is(err, pgx.ErrNoRows) {
+			want = "" // 悬空引用：LEFT JOIN 不命中，投影为空串
+		} else {
+			require.NoError(t, err)
+		}
+		require.Equal(t, want, item.DefaultApplicationName)
+		require.NotEqual(t, item.Settings.DefaultApplicationID, item.DefaultApplicationName)
+	}
 }

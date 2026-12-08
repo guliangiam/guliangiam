@@ -282,7 +282,7 @@ func (w *ReconcileWorker) reconcileOne(ctx context.Context, b *domain.ReconBatch
 			continue
 		}
 		// 两边都有 → 比对金额和状态
-		if lp.Price != line.Amount {
+		if !domain.AmountsEqual(lp.Price, line.Amount) {
 			la := lp.Price
 			chAmt := line.Amount
 			chSt := line.State

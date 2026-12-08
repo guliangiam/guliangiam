@@ -71,17 +71,20 @@ func TestQuotaPoliciesRepository_UpdateForOrganization_BindsTenantPredicate(t *t
 	require.NoError(t, mock.ExpectationsWereMet())
 }
 
-func TestQuotaPoliciesRepository_UpdateForOrganization_ZeroRowsIsConflict(t *testing.T) {
+func TestQuotaPoliciesRepository_UpdateForOrganization_ZeroRowsMissingIsNotFound(t *testing.T) {
 	db, mock := newTenantModelMock(t)
 
 	mock.ExpectExec(regexp.QuoteMeta(queryQuotaPolicyUpdateForOrganization)).
 		WillReturnResult(sqlmock.NewResult(0, 0))
+	mock.ExpectQuery(regexp.QuoteMeta(queryQuotaPolicyRevisionByIDForOrganization)).
+		WithArgs("q-foreign", "org-1").
+		WillReturnError(sql.ErrNoRows)
 
 	repo := NewQuotaPoliciesRepository(db)
 	err := repo.UpdateForOrganization(context.Background(),
 		&domain.LlmQuotaPolicy{ID: "q-foreign", Revision: 1}, "org-1")
 	require.Error(t, err)
-	require.Equal(t, apperrors.CodeConflict, apperrors.FromError(err).Code)
+	require.Equal(t, apperrors.CodeNotFound, apperrors.FromError(err).Code)
 	require.NoError(t, mock.ExpectationsWereMet())
 }
 
@@ -153,17 +156,20 @@ func TestPriceVersionsRepository_UpdateForOrganization_BindsTenantPredicate(t *t
 	require.NoError(t, mock.ExpectationsWereMet())
 }
 
-func TestPriceVersionsRepository_UpdateForOrganization_ZeroRowsIsConflict(t *testing.T) {
+func TestPriceVersionsRepository_UpdateForOrganization_ZeroRowsMissingIsNotFound(t *testing.T) {
 	db, mock := newTenantModelMock(t)
 
 	mock.ExpectExec(regexp.QuoteMeta(queryPriceVersionUpdateForOrganization)).
 		WillReturnResult(sqlmock.NewResult(0, 0))
+	mock.ExpectQuery(regexp.QuoteMeta(queryPriceVersionRevisionByIDForOrganization)).
+		WithArgs("pv-foreign", "org-1").
+		WillReturnError(sql.ErrNoRows)
 
 	repo := NewPriceVersionsRepository(db)
 	err := repo.UpdateForOrganization(context.Background(),
 		&domain.LlmPriceVersion{ID: "pv-foreign"}, "org-1")
 	require.Error(t, err)
-	require.Equal(t, apperrors.CodeConflict, apperrors.FromError(err).Code)
+	require.Equal(t, apperrors.CodeNotFound, apperrors.FromError(err).Code)
 	require.NoError(t, mock.ExpectationsWereMet())
 }
 

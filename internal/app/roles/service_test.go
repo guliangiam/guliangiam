@@ -2,6 +2,8 @@ package roles
 
 import (
 	"context"
+	audituow "github.com/guliangiam/guliangiam/internal/app/uow/mock"
+	"github.com/guliangiam/guliangiam/internal/platform/clock"
 	"testing"
 	"time"
 
@@ -151,6 +153,7 @@ func (r *mockRoleRepo) Delete(ctx context.Context, id, organizationID string) er
 // ---------------------------------------------------------------------------
 
 type testUnitOfWork struct {
+	audituow.AuditUOW
 	roleRepo *mockRoleRepo
 	records  recordsdomain.Repository
 }
@@ -199,7 +202,7 @@ func (u testUnitOfWork) PlatformAdminScopes() platformadmins.PlatformAdminScopeR
 func (u testUnitOfWork) CrossTenantOps() crosstenantops.TicketRepository                  { return nil }
 func (u testUnitOfWork) Pricings() pricingdomain.Repository                               { return nil }
 func (u testUnitOfWork) Products() productdomain.Repository                               { return nil }
-func (u testUnitOfWork) Records() recordsdomain.Repository                                { return u.records }
+func (u *testUnitOfWork) Records() recordsdomain.Repository                               { return u.RecordsOrNoop(u.records) }
 func (u testUnitOfWork) Resources() resourcedomain.Repository                             { return nil }
 func (u testUnitOfWork) Syncers() syncerdomain.Repository                                 { return nil }
 func (u testUnitOfWork) Sessions() sessiondomain.Repository                               { return nil }
@@ -241,9 +244,9 @@ func (u testUnitOfWork) Actions() actionsdomain.Repository { return nil }
 
 func (u testUnitOfWork) Metering() meteringdomain.Repository { return nil }
 
-func (u testUnitOfWork) Outbox() domainoutbox.Repository { return nil }
+func (u *testUnitOfWork) Outbox() domainoutbox.Repository { return u.OutboxOrNoop(nil) }
 
-func (u testUnitOfWork) WithinTransaction(ctx context.Context, fn func(ctx context.Context, tx appuow.UnitOfWork) error) error {
+func (u *testUnitOfWork) WithinTransaction(ctx context.Context, fn func(ctx context.Context, tx appuow.UnitOfWork) error) error {
 	return fn(ctx, u)
 }
 func (u testUnitOfWork) IGA() igadomain.Repository { return nil }
@@ -307,7 +310,7 @@ func TestService_CreateRole_Validation(t *testing.T) {
 	svc := Service{
 		Clock: fakeClock{},
 		UUID:  &fakeUUIDGenerator{fixedID: "019test-role-id-aaaa"},
-		UOW:   testUnitOfWork{roleRepo: &mockRoleRepo{}},
+		UOW:   &testUnitOfWork{roleRepo: &mockRoleRepo{}},
 	}
 
 	tests := []struct {
@@ -366,7 +369,7 @@ func TestService_CreateRole_Success(t *testing.T) {
 	svc := Service{
 		Clock: fakeClock{fixedTime: now},
 		UUID:  &fakeUUIDGenerator{fixedID: "019test-role-id-aaaa"},
-		UOW:   testUnitOfWork{roleRepo: repo},
+		UOW:   &testUnitOfWork{roleRepo: repo},
 	}
 
 	err := svc.CreateRole(context.Background(), CreateRoleCommand{
@@ -390,7 +393,7 @@ func TestService_DeleteRole(t *testing.T) {
 			{ID: "role-1", OrganizationID: "org-1", Name: "admin", IsEnabled: true},
 		},
 	}
-	svc := Service{UOW: testUnitOfWork{roleRepo: repo}}
+	svc := Service{Clock: clock.SystemClock{}, UOW: &testUnitOfWork{roleRepo: repo}}
 
 	err := svc.DeleteRole(context.Background(), "org-1", "role-1")
 	if err != nil {
@@ -403,7 +406,7 @@ func TestService_DeleteRole(t *testing.T) {
 
 func TestService_DeleteRole_NotFound(t *testing.T) {
 	repo := &mockRoleRepo{}
-	svc := Service{UOW: testUnitOfWork{roleRepo: repo}}
+	svc := Service{Clock: clock.SystemClock{}, UOW: &testUnitOfWork{roleRepo: repo}}
 
 	err := svc.DeleteRole(context.Background(), "org-1", "nonexistent")
 	if err == nil {
@@ -419,7 +422,7 @@ func TestService_GetRole(t *testing.T) {
 				IsEnabled: true, Revision: 1, CreatedAt: now, UpdatedAt: now},
 		},
 	}
-	svc := Service{UOW: testUnitOfWork{roleRepo: repo}}
+	svc := Service{Clock: clock.SystemClock{}, UOW: &testUnitOfWork{roleRepo: repo}}
 
 	detail, err := svc.GetRole(context.Background(), "org-1", "role-1")
 	if err != nil {
@@ -437,7 +440,7 @@ func TestService_ListRoles(t *testing.T) {
 			{ID: "r-1", OrganizationID: "org-1", Name: "admin", DisplayName: "Admin", IsEnabled: true, CreatedAt: now, UpdatedAt: now},
 		},
 	}
-	svc := Service{UOW: testUnitOfWork{roleRepo: repo}}
+	svc := Service{Clock: clock.SystemClock{}, UOW: &testUnitOfWork{roleRepo: repo}}
 
 	items, total, err := svc.ListRoles(context.Background(), ListRolesQuery{OrganizationID: "org-1"})
 	if err != nil {
@@ -462,7 +465,7 @@ func TestService_PatchRole_Success(t *testing.T) {
 	svc := Service{
 		Clock: fakeClock{fixedTime: now},
 		UUID:  &fakeUUIDGenerator{fixedID: "test"},
-		UOW:   testUnitOfWork{roleRepo: repo, records: recordsRepo},
+		UOW:   &testUnitOfWork{roleRepo: repo, records: recordsRepo},
 	}
 
 	const actorID = "019operator-0000-7000-8000-000000000003"
@@ -506,7 +509,7 @@ func TestService_PatchRole_RevisionMismatch(t *testing.T) {
 	svc := Service{
 		Clock: fakeClock{fixedTime: now},
 		UUID:  &fakeUUIDGenerator{fixedID: "test"},
-		UOW:   testUnitOfWork{roleRepo: repo},
+		UOW:   &testUnitOfWork{roleRepo: repo},
 	}
 
 	newDisplayName := "Updated"
@@ -526,7 +529,7 @@ func TestService_PatchRole_NotFound(t *testing.T) {
 	svc := Service{
 		Clock: fakeClock{fixedTime: now},
 		UUID:  &fakeUUIDGenerator{fixedID: "test"},
-		UOW:   testUnitOfWork{roleRepo: repo},
+		UOW:   &testUnitOfWork{roleRepo: repo},
 	}
 
 	newDisplayName := "Updated"
@@ -549,7 +552,7 @@ func TestService_PatchRole_DisableRole(t *testing.T) {
 	svc := Service{
 		Clock: fakeClock{fixedTime: now},
 		UUID:  &fakeUUIDGenerator{fixedID: "test"},
-		UOW:   testUnitOfWork{roleRepo: repo},
+		UOW:   &testUnitOfWork{roleRepo: repo},
 	}
 
 	isEnabled := false
@@ -568,7 +571,7 @@ func TestService_PatchRole_DisableRole(t *testing.T) {
 
 func TestService_GetRole_NotFound(t *testing.T) {
 	repo := &mockRoleRepo{}
-	svc := Service{UOW: testUnitOfWork{roleRepo: repo}}
+	svc := Service{Clock: clock.SystemClock{}, UOW: &testUnitOfWork{roleRepo: repo}}
 
 	_, err := svc.GetRole(context.Background(), "org-1", "nonexistent")
 	if err == nil {

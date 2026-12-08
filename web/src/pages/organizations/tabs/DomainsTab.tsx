@@ -20,7 +20,13 @@ import {
 } from "@/shared/api/iam/b2b";
 import { PermissionGuard } from "@/shared/ui/PermissionGuard";
 import { handleMutationError } from "@/shared/hooks/useMutationError";
-import { DOMAIN_REGEX, STATUS_COLOR, dnsTxtHost, normalizeDomain } from "@/shared/lib/b2b-domain";
+import {
+  DNS_TXT_RELATIVE_HOST,
+  DOMAIN_REGEX,
+  STATUS_COLOR,
+  dnsTxtHost,
+  normalizeDomain,
+} from "@/shared/lib/b2b-domain";
 
 type DomainsTabProps = {
   organizationId: string;
@@ -247,12 +253,23 @@ export function DomainsTab({ organizationId }: DomainsTabProps) {
                   defaultValue: "Add this DNS TXT record to {{domain}}:",
                 })}
               </Text>
-              <Text code copyable>
-                {tc("b2b.dnsHost", { defaultValue: "Host" })}:{" "}
-                {dnsTxtHost(pendingClaimToken.domain)}
-              </Text>
-              <Text code copyable>
-                {tc("b2b.dnsValue", { defaultValue: "Value" })}: {pendingClaimToken.token}
+              <Space size={6} wrap>
+                <Text>{tc("b2b.dnsHost", { defaultValue: "Host" })}</Text>
+                <Text code copyable>
+                  {DNS_TXT_RELATIVE_HOST}
+                </Text>
+              </Space>
+              <Space size={6} wrap>
+                <Text>{tc("b2b.dnsValue", { defaultValue: "Value" })}</Text>
+                <Text code copyable>
+                  {pendingClaimToken.token}
+                </Text>
+              </Space>
+              <Text type="secondary" style={{ fontSize: 12 }}>
+                {tc("b2b.dnsHostFull", {
+                  fqdn: dnsTxtHost(pendingClaimToken.domain),
+                  defaultValue: "Some consoles need the full record name: {{fqdn}}",
+                })}
               </Text>
               <Text type="secondary" style={{ fontSize: 12 }}>
                 {tc("b2b.dnsHint", {

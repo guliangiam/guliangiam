@@ -36,6 +36,10 @@ type CreateKeyRequest struct {
 	Algorithm      string     `json:"algorithm,omitempty"`
 	ExpiresAt      *time.Time `json:"expiresAt,omitempty"`
 	IsEnabled      bool       `json:"isEnabled"`
+	// Generate triggers server-side key pair creation from Algorithm/BitSize;
+	// supplied publicKey/privateKey material is ignored when set.
+	Generate bool `json:"generate,omitempty"`
+	BitSize  int  `json:"bitSize,omitempty"`
 }
 
 type PatchKeyRequest struct {
@@ -73,6 +77,7 @@ func (h Handler) Create(ctx context.Context, request CreateKeyRequest) error {
 		OrganizationID: request.OrganizationID, Name: request.Name, DisplayName: request.DisplayName,
 		KeyType: request.KeyType, PublicKey: request.PublicKey, PrivateKey: request.PrivateKey,
 		Algorithm: request.Algorithm, ExpiresAt: request.ExpiresAt, IsEnabled: request.IsEnabled,
+		Generate: request.Generate, BitSize: request.BitSize,
 	})
 }
 
@@ -86,4 +91,23 @@ func (h Handler) Patch(ctx context.Context, organizationID, id string, request P
 
 func (h Handler) Delete(ctx context.Context, organizationID, id string) error {
 	return h.Service.DeleteKey(ctx, organizationID, id)
+}
+
+// KeyExportResponse carries the full stored PEM material for copy/download
+// flows. Served only on the export permission point; the regular detail
+// response never includes the private key.
+type KeyExportResponse struct {
+	Name       string `json:"name"`
+	PublicKey  string `json:"publicKey"`
+	PrivateKey string `json:"privateKey"`
+}
+
+// Export returns the full stored key material (public key + private key when
+// present) for copy/download.
+func (h Handler) Export(ctx context.Context, organizationID, id string) (*KeyExportResponse, error) {
+	export, err := h.Service.ExportKey(ctx, organizationID, id)
+	if err != nil {
+		return nil, err
+	}
+	return &KeyExportResponse{Name: export.Name, PublicKey: export.PublicKey, PrivateKey: export.PrivateKey}, nil
 }

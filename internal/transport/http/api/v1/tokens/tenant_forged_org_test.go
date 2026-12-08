@@ -56,8 +56,8 @@ func forgedOrgRequest(method, target string, body io.Reader) *http.Request {
 
 // forgedOrgRouter wires a token service whose repositories expose the tenant
 // each use case actually resolves.
-func forgedOrgRouter(ctrl *gomock.Controller) (chi.Router, *tokensmock.MockRepository, *appuowmock.MockUnitOfWork) {
-	uow := appuowmock.NewMockUnitOfWork(ctrl)
+func forgedOrgRouter(ctrl *gomock.Controller) (chi.Router, *tokensmock.MockRepository, *appuowmock.AuditUnitOfWork) {
+	uow := appuowmock.NewAuditUnitOfWork(ctrl)
 	repo := tokensmock.NewMockRepository(ctrl)
 	uow.EXPECT().WithinTransaction(gomock.Any(), gomock.Any()).DoAndReturn(
 		func(ctx context.Context, fn func(context.Context, appuow.UnitOfWork) error) error {

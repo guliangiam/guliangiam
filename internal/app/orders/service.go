@@ -7,14 +7,15 @@ import (
 	"sync/atomic"
 	"time"
 
+	appuow "github.com/guliangiam/guliangiam/internal/app/uow"
+
 	"github.com/google/uuid"
 
 	appcoupons "github.com/guliangiam/guliangiam/internal/app/coupons"
 	appproducts "github.com/guliangiam/guliangiam/internal/app/products"
-	appuow "github.com/guliangiam/guliangiam/internal/app/uow"
+	commerceuow "github.com/guliangiam/guliangiam/internal/app/uow/commerce"
 	coupondomain "github.com/guliangiam/guliangiam/internal/domain/coupons"
 	domain "github.com/guliangiam/guliangiam/internal/domain/orders"
-	"github.com/guliangiam/guliangiam/internal/domain/payments"
 	"github.com/guliangiam/guliangiam/internal/platform/clock"
 	apperrors "github.com/guliangiam/guliangiam/internal/platform/errors"
 	"github.com/guliangiam/guliangiam/internal/platform/scopeauthorizer"
@@ -30,7 +31,7 @@ type CreatePaymentFunc func(ctx context.Context, orderID string, amount float64,
 // It is wired to the actual payment infrastructure in the bootstrap layer, which is also
 // where the channel's own status vocabulary is resolved into a domain Outcome — the app
 // layer never sees a third-party status string.
-type QueryPaymentFunc func(ctx context.Context, outTradeNo string) (outcome payments.Outcome, err error)
+type QueryPaymentFunc func(ctx context.Context, outTradeNo string) (outcome PaymentOutcome, err error)
 
 // paymentAdapters 是 SetPaymentAdapters 写入的共享适配器快照（BE-C-21）。
 // 用 atomic.Pointer 整体替换取代两个裸包级可变函数变量：并发测试/装配
@@ -46,8 +47,8 @@ func defaultCreatePayment(ctx context.Context, orderID string, amount float64, c
 	return "", "", apperrors.NewUnavailable("payment gateway not configured: createPaymentFn not wired")
 }
 
-func defaultQueryPayment(ctx context.Context, outTradeNo string) (payments.Outcome, error) {
-	return payments.OutcomeUnknown, apperrors.NewUnavailable("payment gateway not configured: queryPaymentFn not wired")
+func defaultQueryPayment(ctx context.Context, outTradeNo string) (PaymentOutcome, error) {
+	return PaymentOutcomeUnknown, apperrors.NewUnavailable("payment gateway not configured: queryPaymentFn not wired")
 }
 
 // SetPaymentAdapters wires the payment adapter functions.
@@ -82,7 +83,7 @@ func (s Service) createPayment(ctx context.Context, orderID string, amount float
 }
 
 // queryPayment 解析本 Service 的支付查询适配器，优先级同 createPayment。
-func (s Service) queryPayment(ctx context.Context, outTradeNo string) (payments.Outcome, error) {
+func (s Service) queryPayment(ctx context.Context, outTradeNo string) (PaymentOutcome, error) {
 	if s.QueryPayment != nil {
 		return s.QueryPayment(ctx, outTradeNo)
 	}
@@ -95,15 +96,18 @@ func (s Service) queryPayment(ctx context.Context, outTradeNo string) (payments.
 type Service struct {
 	Clock clock.Clock
 	UUID  platformuuid.Generator
-	UOW   appuow.CommerceUoW
+	UOW   commerceuow.CommerceUnitOfWork
 	// CreatePayment/QueryPayment 是可选的按实例注入点（BE-C-21）：
 	// 测试与多网关装配直接挂在 Service 上，不再改写包级变量。
 	CreatePayment CreatePaymentFunc
 	QueryPayment  QueryPaymentFunc
+	// PaymentPort 是支付域结论翻译/金额等价的最小依赖；未注入时
+	// 回调路径 fail-closed（unavailable）。
+	PaymentPort PaymentPort
 }
 
 func NewService(clk clock.Clock, uuidGenerator platformuuid.Generator, unitOfWork appuow.UnitOfWork) Service {
-	return Service{Clock: clk, UUID: uuidGenerator, UOW: unitOfWork}
+	return Service{Clock: clk, UUID: uuidGenerator, UOW: commerceuow.NewUnitOfWork(unitOfWork)}
 }
 
 type ListOrdersQuery struct {
@@ -240,7 +244,7 @@ func (s Service) CreateOrder(ctx context.Context, c CreateOrderCommand) error {
 	if err := o.Validate(); err != nil {
 		return err
 	}
-	return s.UOW.WithinTransaction(ctx, func(ctx context.Context, tx appuow.UnitOfWork) error {
+	return s.UOW.WithinTransaction(ctx, func(ctx context.Context, tx commerceuow.CommerceAccessors) error {
 		if err := tx.Orders().Create(ctx, o); err != nil {
 			return err
 		}
@@ -261,7 +265,7 @@ func (s Service) PatchOrder(ctx context.Context, organizationID string, c PatchO
 	if err := requireOrganizationID(organizationID); err != nil {
 		return err
 	}
-	return s.UOW.WithinTransaction(ctx, func(ctx context.Context, tx appuow.UnitOfWork) error {
+	return s.UOW.WithinTransaction(ctx, func(ctx context.Context, tx commerceuow.CommerceAccessors) error {
 		// Ownership is decided before any mutation, so a cross-tenant request
 		// leaves no write and no audit record behind.
 		o, err := tx.Orders().GetByIDForOrganization(ctx, c.ID, organizationID)
@@ -272,7 +276,7 @@ func (s Service) PatchOrder(ctx context.Context, organizationID string, c PatchO
 			return err
 		}
 		if c.Revision > 0 && o.Revision != c.Revision {
-			return apperrors.NewConflict("order revision mismatch")
+			return apperrors.NewRevisionMismatch("order", o.Revision)
 		}
 		if c.DisplayName != nil {
 			o.DisplayName = *c.DisplayName
@@ -329,7 +333,7 @@ func (s Service) DeleteOrder(ctx context.Context, organizationID, id string) err
 	if err := requireOrganizationID(organizationID); err != nil {
 		return err
 	}
-	return s.UOW.WithinTransaction(ctx, func(ctx context.Context, tx appuow.UnitOfWork) error {
+	return s.UOW.WithinTransaction(ctx, func(ctx context.Context, tx commerceuow.CommerceAccessors) error {
 		// Read first so a foreign id is rejected before the delete and the audit
 		// row carries the entity's real organization.
 		o, err := tx.Orders().GetByIDForOrganization(ctx, id, organizationID)
@@ -399,7 +403,7 @@ func (s Service) PlaceOrder(ctx context.Context, c CreateOrderCommand) (*OrderDe
 		CreatedAt:      now, UpdatedAt: now, Revision: 1,
 	}
 
-	if err := s.UOW.WithinTransaction(ctx, func(ctx context.Context, tx appuow.UnitOfWork) error {
+	if err := s.UOW.WithinTransaction(ctx, func(ctx context.Context, tx commerceuow.CommerceAccessors) error {
 		pricing, err := resolveCatalog(ctx, tx, c.OrganizationID, c.Products, c.Price, c.Currency)
 		if err != nil {
 			return err
@@ -504,7 +508,7 @@ func (s Service) recordOrderMessage(ctx context.Context, o *domain.Order, messag
 	o.Message = message
 	o.UpdatedAt = s.Clock.Now()
 	o.Revision++
-	return s.UOW.WithinTransaction(ctx, func(ctx context.Context, tx appuow.UnitOfWork) error {
+	return s.UOW.WithinTransaction(ctx, func(ctx context.Context, tx commerceuow.CommerceAccessors) error {
 		return tx.Orders().Update(ctx, o)
 	})
 }
@@ -531,7 +535,7 @@ func (s Service) applyOrderState(ctx context.Context, o *domain.Order, state, me
 	if o.State == state {
 		return nil
 	}
-	return s.UOW.WithinTransaction(ctx, func(ctx context.Context, tx appuow.UnitOfWork) error {
+	return s.UOW.WithinTransaction(ctx, func(ctx context.Context, tx commerceuow.CommerceAccessors) error {
 		if err := o.TransitionTo(state); err != nil {
 			return err
 		}
@@ -557,7 +561,7 @@ func (s Service) CancelOrder(ctx context.Context, organizationID, id string, rev
 	if err := requireOrganizationID(organizationID); err != nil {
 		return err
 	}
-	return s.UOW.WithinTransaction(ctx, func(ctx context.Context, tx appuow.UnitOfWork) error {
+	return s.UOW.WithinTransaction(ctx, func(ctx context.Context, tx commerceuow.CommerceAccessors) error {
 		o, err := tx.Orders().GetByIDForOrganization(ctx, id, organizationID)
 		if err != nil {
 			return err
@@ -566,7 +570,7 @@ func (s Service) CancelOrder(ctx context.Context, organizationID, id string, rev
 			return err
 		}
 		if revision > 0 && o.Revision != revision {
-			return apperrors.NewConflict("order revision mismatch")
+			return apperrors.NewRevisionMismatch("order", o.Revision)
 		}
 		// 已收款订单不能走取消，必须走退款（payment_refund_required，422）。
 		if o.PaidAt != nil {
@@ -612,7 +616,7 @@ func (s Service) PayOrder(ctx context.Context, organizationID, id, paymentRef st
 	// the only lookup this path performs, so a foreign id can never reach the
 	// channel or a state write.
 	var o *domain.Order
-	if err := s.UOW.WithinTransaction(ctx, func(ctx context.Context, tx appuow.UnitOfWork) error {
+	if err := s.UOW.WithinTransaction(ctx, func(ctx context.Context, tx commerceuow.CommerceAccessors) error {
 		found, err := tx.Orders().GetByIDForOrganization(ctx, id, organizationID)
 		if err != nil {
 			return err
@@ -674,24 +678,24 @@ func (s Service) PayOrder(ctx context.Context, organizationID, id, paymentRef st
 // verdict whose target state is unreachable from the current state is ignored
 // rather than forced: callbacks arrive out of order and are retried, so a stale
 // duplicate must be a no-op, never an error and never a write.
-func (s Service) applyGatewayOutcome(ctx context.Context, o *domain.Order, outcome payments.Outcome, raw string) error {
+func (s Service) applyGatewayOutcome(ctx context.Context, o *domain.Order, outcome PaymentOutcome, raw string) error {
 	var target, message string
 	switch outcome {
-	case payments.OutcomeSucceeded:
+	case PaymentOutcomeSucceeded:
 		target = domain.StatePaid
-	case payments.OutcomePending:
+	case PaymentOutcomePending:
 		target = domain.StatePaymentPending
-	case payments.OutcomeFailed:
+	case PaymentOutcomeFailed:
 		target = domain.StateFailed
 		message = "payment rejected by gateway"
 		if raw != "" {
 			message += ": " + raw
 		}
-	case payments.OutcomeCancelled:
+	case PaymentOutcomeCancelled:
 		target = domain.StateCancelled
-	case payments.OutcomeRefunded:
+	case PaymentOutcomeRefunded:
 		target = domain.StateRefunded
-	case payments.OutcomeUnknown:
+	case PaymentOutcomeUnknown:
 		slog.WarnContext(ctx, "unrecognized gateway trade status, leaving order state untouched",
 			"order_id", o.ID, "trade_no", o.TradeNo, "trade_status", raw)
 		return nil
@@ -783,8 +787,12 @@ func (s Service) NotifyOrderPayment(ctx context.Context, tradeNo, providerType, 
 	if err != nil {
 		return err
 	}
-	outcome := payments.TranslateTradeStatus(providerType, tradeStatus)
-	if outcome == payments.OutcomeUnknown {
+	port := s.paymentPort()
+	if port == nil {
+		return apperrors.NewUnavailable("payment port is not configured")
+	}
+	outcome := port.TranslateTradeStatus(providerType, tradeStatus)
+	if outcome == PaymentOutcomeUnknown {
 		slog.WarnContext(ctx, "ignoring payment notify with unrecognized trade status",
 			"order_id", o.ID, "trade_no", tradeNo,
 			"provider_type", providerType, "trade_status", tradeStatus)
@@ -797,7 +805,7 @@ func (s Service) NotifyOrderPayment(ctx context.Context, tradeNo, providerType, 
 			"order_id", o.ID, "trade_no", tradeNo, "current_state", o.State)
 		return nil
 	}
-	if err := verifyCallbackBinding(ctx, o, outcome, amount, currency); err != nil {
+	if err := verifyCallbackBinding(ctx, o, port, outcome, amount, currency); err != nil {
 		return err
 	}
 	return s.applyGatewayOutcome(ctx, o, outcome, tradeStatus)
@@ -808,17 +816,16 @@ func (s Service) NotifyOrderPayment(ctx context.Context, tradeNo, providerType, 
 // gateway can retry forever for all we care, the order must never be marked
 // paid for money it did not ask for. Partial refunds legitimately carry a
 // smaller amount than the order, so they are exempt from the amount check.
-func verifyCallbackBinding(ctx context.Context, o *domain.Order, outcome payments.Outcome, amount float64, currency string) error {
-	if outcome == payments.OutcomeRefunded {
+func verifyCallbackBinding(ctx context.Context, o *domain.Order, port PaymentPort, outcome PaymentOutcome, amount float64, currency string) error {
+	if outcome == PaymentOutcomeRefunded {
 		return nil
 	}
-	if outcome == payments.OutcomeSucceeded && amount <= 0 {
+	if outcome == PaymentOutcomeSucceeded && amount <= 0 {
 		slog.WarnContext(ctx, "rejecting payment confirmation without a verifiable amount",
 			"order_id", o.ID, "trade_no", o.TradeNo)
 		return apperrors.NewInvalidArgument("payment callback carries no verifiable amount")
 	}
-	const amountTolerance = 0.01
-	if amount > 0 && (amount < o.Price-amountTolerance || amount > o.Price+amountTolerance) {
+	if amount > 0 && !port.AmountsEqual(amount, o.Price) {
 		slog.WarnContext(ctx, "payment callback amount does not match order, rejecting state transition",
 			"order_id", o.ID, "trade_no", o.TradeNo,
 			"order_price", o.Price, "callback_amount", amount)

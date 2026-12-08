@@ -59,7 +59,7 @@ export default function PermissionsPage() {
         p.page,
         p.pageSize,
         p.search,
-        p.organizationId,
+        orgFilter,
         p.effect,
         p.isEnabled,
       ] as const,
@@ -80,6 +80,11 @@ export default function PermissionsPage() {
     deleteFn: deletePermission,
     invalidateKeysOnDelete: [["permissions"]],
     onDeleteSuccess: () => message.success(tc("deleteSuccess")),
+    allowedSortFields: [],
+    allowedFilterValues: {
+      effect: ["Allow", "Deny"],
+      isEnabled: ["true", "false"],
+    },
   });
 
   const importMutation = useMutation({
@@ -123,6 +128,8 @@ export default function PermissionsPage() {
           description: t("permission.description"),
           searchPlaceholder: t("permission.searchPlaceholder"),
           rowKey: (record) => `${record.owner}/${record.name}`,
+          // 选择键是 owner/name，DELETE /permissions/{id} 使用权限 UUID。
+          rowKeyToDeleteKey: (record) => record.id as string,
           searchableColumns: [
             { dataIndex: "name", label: tc("name") },
             { dataIndex: "displayName", label: tc("displayName") },

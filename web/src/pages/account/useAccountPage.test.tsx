@@ -2,8 +2,15 @@ import { describe, it, expect, vi, beforeEach, afterAll } from "vitest";
 import { renderHook, waitFor, act } from "@testing-library/react";
 
 import { useAccountPage } from "./useAccountPage";
+import type {
+  getCurrentSession as GetCurrentSession,
+  getProviders as GetProviders,
+  getSessions as GetSessions,
+} from "@/shared/api/iam";
+import type { getIDVVerification as GetIDVVerification } from "@/shared/api/iam/idv";
+import type { getOrganizationSettings as GetOrganizationSettings } from "@/shared/api/iam/organization";
 
-import { createTestWrapper } from "../../test-utils/render";
+import { createTestQueryClient, createTestWrapper } from "../../test-utils/render";
 
 // ─────────────────────────────────────────────
 // Mocks
@@ -14,11 +21,16 @@ const mockGetOwnProfile = vi.fn<(...args: unknown[]) => unknown>();
 const mockUpdateOwnProfile = vi.fn<(...args: unknown[]) => unknown>();
 const mockVerifyOwnIdentification = vi.fn<(...args: unknown[]) => unknown>();
 const mockInitiateOwnMfaSetup = vi.fn<(...args: unknown[]) => unknown>();
+const mockVerifyOwnMfaSetup = vi.fn<(...args: unknown[]) => unknown>();
+const mockEnableOwnMfaSetup = vi.fn<(...args: unknown[]) => unknown>();
+const mockListOwnRadiusMfaProviders = vi.fn<(...args: unknown[]) => unknown>();
 const mockReplaceOwnMfaMethods = vi.fn<(...args: unknown[]) => unknown>();
 const mockUpdateOwnPreferredMfa = vi.fn<(...args: unknown[]) => unknown>();
-const mockGetProviders = vi.fn<(...args: unknown[]) => unknown>();
-const mockGetSessions = vi.fn<(...args: unknown[]) => unknown>();
-const mockGetCurrentSession = vi.fn<(...args: unknown[]) => unknown>();
+const mockGetProviders = vi.fn<typeof GetProviders>();
+const mockGetSessions = vi.fn<typeof GetSessions>();
+const mockGetCurrentSession = vi.fn<typeof GetCurrentSession>();
+const mockGetIDVVerification = vi.fn<typeof GetIDVVerification>();
+const mockGetOrganizationSettings = vi.fn<typeof GetOrganizationSettings>();
 const mockRevokeSession = vi.fn<(...args: unknown[]) => unknown>();
 const mockRevokeOtherSessions = vi.fn<(...args: unknown[]) => unknown>();
 const mockRegisterOwnFaceId = vi.fn<(...args: unknown[]) => unknown>();
@@ -59,8 +71,9 @@ vi.mock("@/shared/api/iam/auth-selfprofile", () => ({
 
 vi.mock("@/shared/api/iam/auth-selfservice", () => ({
   initiateOwnMfaSetup: (...args: unknown[]) => mockInitiateOwnMfaSetup(...args),
-  verifyOwnMfaSetup: vi.fn<(...args: unknown[]) => unknown>(),
-  enableOwnMfaSetup: vi.fn<(...args: unknown[]) => unknown>(),
+  verifyOwnMfaSetup: (...args: unknown[]) => mockVerifyOwnMfaSetup(...args),
+  enableOwnMfaSetup: (...args: unknown[]) => mockEnableOwnMfaSetup(...args),
+  listOwnRadiusMfaProviders: (...args: unknown[]) => mockListOwnRadiusMfaProviders(...args),
   replaceOwnMfaMethods: (...args: unknown[]) => mockReplaceOwnMfaMethods(...args),
   updateOwnPreferredMfa: (...args: unknown[]) => mockUpdateOwnPreferredMfa(...args),
   deleteOwnIdentity: (...args: unknown[]) => mockDeleteOwnIdentity(...args),
@@ -68,11 +81,21 @@ vi.mock("@/shared/api/iam/auth-selfservice", () => ({
 }));
 
 vi.mock("@/shared/api/iam", () => ({
-  getProviders: (...args: unknown[]) => mockGetProviders(...args),
-  getSessions: (...args: unknown[]) => mockGetSessions(...args),
-  getCurrentSession: (...args: unknown[]) => mockGetCurrentSession(...args),
+  getProviders: (...args: Parameters<typeof GetProviders>) => mockGetProviders(...args),
+  getSessions: (...args: Parameters<typeof GetSessions>) => mockGetSessions(...args),
+  getCurrentSession: () => mockGetCurrentSession(),
   revokeSession: (...args: unknown[]) => mockRevokeSession(...args),
   revokeOtherSessions: (...args: unknown[]) => mockRevokeOtherSessions(...args),
+}));
+
+vi.mock("@/shared/api/iam/idv", () => ({
+  getIDVVerification: (...args: Parameters<typeof GetIDVVerification>) =>
+    mockGetIDVVerification(...args),
+}));
+
+vi.mock("@/shared/api/iam/organization", () => ({
+  getOrganizationSettings: (...args: Parameters<typeof GetOrganizationSettings>) =>
+    mockGetOrganizationSettings(...args),
 }));
 
 vi.mock("react-i18next", () => ({
@@ -191,6 +214,85 @@ const mockUserDetail = {
 describe("useAccountPage", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    localStorage.removeItem("idv:pending:user-1");
+    mockGetProviders.mockResolvedValue([]);
+    mockListOwnRadiusMfaProviders.mockResolvedValue([]);
+    mockGetSessions.mockResolvedValue([]);
+    mockGetIDVVerification.mockResolvedValue(undefined);
+    mockGetOrganizationSettings.mockResolvedValue({ accountItems: [] });
+    mockGetCurrentSession.mockResolvedValue({
+      id: "session-1",
+      userId: "user-1",
+      username: "admin",
+      organizationId: "org-1",
+      organizationSlug: "default",
+      applicationId: "app-1",
+      applicationSlug: "console",
+      sessionState: "active",
+      ipAddress: "127.0.0.1",
+      userAgent: "vitest",
+      expiresAt: "2099-01-01T00:00:00Z",
+      revokedAt: null,
+      createdAt: "2026-01-01T00:00:00Z",
+      lastSeenAt: "2026-01-01T00:00:00Z",
+      updatedAt: "2026-01-01T00:00:00Z",
+      deviceInfo: {},
+      revision: 1,
+    });
+  });
+
+  it("loads auxiliary account queries without undefined query results", async () => {
+    const consoleError = vi.spyOn(console, "error");
+    const queryClient = createTestQueryClient();
+    mockGetAuthAccountContext.mockResolvedValue(mockAccount);
+    mockGetOwnProfile.mockResolvedValue(mockUserDetail);
+    try {
+      renderHook(() => useAccountPage(), {
+        wrapper: createWrapper({ queryClient }),
+      });
+      const queryKeys = [["providers"], ["sessions", "iam"], ["session", "current"]] as const;
+
+      await waitFor(() => {
+        for (const queryKey of queryKeys) {
+          expect(queryClient.getQueryState(queryKey)?.status).toBe("success");
+          expect(queryClient.getQueryData(queryKey)).not.toBeUndefined();
+        }
+      });
+      expect(consoleError.mock.calls.flat().join(" ")).not.toContain(
+        "Query data cannot be undefined",
+      );
+    } finally {
+      consoleError.mockRestore();
+      queryClient.clear();
+    }
+  });
+
+  it("loads organization settings without entering real fetch", async () => {
+    const fetchSpy = vi
+      .spyOn(globalThis, "fetch")
+      .mockRejectedValue(new Error("unexpected real fetch"));
+    const queryClient = createTestQueryClient();
+    mockGetAuthAccountContext.mockResolvedValue(mockAccount);
+    mockGetOwnProfile.mockResolvedValue(mockUserDetail);
+    try {
+      const { result } = renderHook(() => useAccountPage(), {
+        wrapper: createWrapper({ queryClient }),
+      });
+      await waitFor(() => {
+        expect(result.current.userId).toBe("user-1");
+      });
+      const queryKey = ["organization-settings", "org-1"] as const;
+      await waitFor(() => {
+        expect(queryClient.getQueryState(queryKey)?.status).toBe("success");
+      });
+      expect(queryClient.getQueryData(queryKey)).toEqual({ accountItems: [] });
+      expect(mockGetOrganizationSettings).toHaveBeenCalledTimes(1);
+      expect(mockGetOrganizationSettings).toHaveBeenCalledWith("org-1");
+      expect(fetchSpy).not.toHaveBeenCalled();
+    } finally {
+      fetchSpy.mockRestore();
+      queryClient.clear();
+    }
   });
 
   describe("initial state", () => {
@@ -441,6 +543,7 @@ describe("useAccountPage", () => {
       await waitFor(() => {
         expect(result.current.userId).toBe("user-1");
       });
+      expect(mockGetIDVVerification).not.toHaveBeenCalled();
 
       await act(async () => {
         result.current.updateProfileMutation.mutate({
@@ -483,10 +586,27 @@ describe("useAccountPage", () => {
   });
 
   describe("MFA setup mutation", () => {
-    it("calls initiateOwnMfaSetup with mfaType (session-bound)", async () => {
+    it("loads RADIUS options from the session-bound endpoint", async () => {
       mockGetAuthAccountContext.mockResolvedValue(mockAccount);
       mockGetOwnProfile.mockResolvedValue(mockUserDetail);
-      mockInitiateOwnMfaSetup.mockResolvedValue({ secret: "abc", url: "otpauth://..." });
+      mockListOwnRadiusMfaProviders.mockResolvedValue([
+        { id: "radius-1", displayName: "Primary RADIUS" },
+      ]);
+
+      const { result } = renderHook(() => useAccountPage(), { wrapper: createWrapper() });
+
+      await waitFor(() => {
+        expect(result.current.radiusProviderOptions).toEqual([
+          { id: "radius-1", displayName: "Primary RADIUS" },
+        ]);
+      });
+      expect(mockListOwnRadiusMfaProviders).toHaveBeenCalledWith();
+    });
+
+    it("calls initiateOwnMfaSetup with the selected provider (session-bound)", async () => {
+      mockGetAuthAccountContext.mockResolvedValue(mockAccount);
+      mockGetOwnProfile.mockResolvedValue(mockUserDetail);
+      mockInitiateOwnMfaSetup.mockResolvedValue({ secret: "radius-1", recoveryCodes: ["r"] });
 
       const { result } = renderHook(() => useAccountPage(), { wrapper: createWrapper() });
 
@@ -495,11 +615,60 @@ describe("useAccountPage", () => {
       });
 
       await act(async () => {
-        result.current.mfaSetupMutation.mutate("totp");
+        result.current.mfaSetupMutation.mutate({ mfaType: "radius", providerId: "radius-1" });
       });
 
       await waitFor(() => {
-        expect(mockInitiateOwnMfaSetup).toHaveBeenCalledWith({ mfaType: "totp" });
+        expect(mockInitiateOwnMfaSetup).toHaveBeenCalledWith({
+          mfaType: "radius",
+          providerId: "radius-1",
+        });
+      });
+    });
+
+    it("forwards the RADIUS username and initiated provider through verify and enable", async () => {
+      mockGetAuthAccountContext.mockResolvedValue(mockAccount);
+      mockGetOwnProfile.mockResolvedValue(mockUserDetail);
+      mockVerifyOwnMfaSetup.mockResolvedValue(undefined);
+      mockEnableOwnMfaSetup.mockResolvedValue(undefined);
+
+      const { result } = renderHook(() => useAccountPage(), { wrapper: createWrapper() });
+      await waitFor(() => expect(result.current.userId).toBe("user-1"));
+
+      await act(async () => {
+        result.current.mfaVerifyMutation.mutate({
+          mfaType: "radius",
+          secret: "radius-1",
+          dest: "radius-user",
+          passcode: "123456",
+        });
+      });
+      await waitFor(() => {
+        expect(mockVerifyOwnMfaSetup).toHaveBeenCalledWith({
+          mfaType: "radius",
+          secret: "radius-1",
+          dest: "radius-user",
+          passcode: "123456",
+        });
+      });
+
+      await act(async () => {
+        result.current.mfaEnableMutation.mutate({
+          mfaType: "radius",
+          secret: "radius-1",
+          dest: "radius-user",
+          passcode: "123456",
+          recoveryCodes: ["r"],
+        });
+      });
+      await waitFor(() => {
+        expect(mockEnableOwnMfaSetup).toHaveBeenCalledWith({
+          mfaType: "radius",
+          secret: "radius-1",
+          dest: "radius-user",
+          passcode: "123456",
+          recoveryCodes: ["r"],
+        });
       });
     });
   });

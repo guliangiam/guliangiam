@@ -36,7 +36,7 @@ func (s Service) PatchRule(ctx context.Context, organizationID string, command P
 		}
 
 		if command.Revision > 0 && rule.Revision != command.Revision {
-			return apperrors.NewConflict("rule revision mismatch")
+			return apperrors.NewRevisionMismatch("rule", rule.Revision)
 		}
 
 		if command.Name != nil {

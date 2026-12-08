@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"io"
 	"net/http"
 
 	"github.com/guliangiam/guliangiam/internal/platform/ssrf"
@@ -83,13 +82,15 @@ func (n *OpsGenieNotifier) Send(ctx context.Context, notif *Notification) error 
 
 	resp, err := n.HTTPClient.Do(req)
 	if err != nil {
-		return apperrors.WrapInternalf(err, "opsgenie notification: send request")
+		return providerTransportError("opsgenie", "send request", err)
 	}
 	defer resp.Body.Close()
 
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		respBody, _ := io.ReadAll(resp.Body)
-		return apperrors.NewInternalf("opsgenie notification: unexpected status %d: %s", resp.StatusCode, string(respBody))
+		if _, err := readProviderResponseBody("opsgenie", resp); err != nil {
+			return err
+		}
+		return providerHTTPError("opsgenie", resp.StatusCode)
 	}
 	return nil
 }

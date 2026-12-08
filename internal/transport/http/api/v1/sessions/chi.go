@@ -12,11 +12,12 @@ import (
 
 func RegisterChiRoutes(router chi.Router, handler Handler) {
 	router.Get("/api/v1/sessions/current", func(w http.ResponseWriter, r *http.Request) {
-		sessionID, ok := authtransport.OpaqueSessionIDFromRequest(r)
-		if !ok {
+		session, ok := authtransport.SessionContextFromContext(r.Context())
+		if !ok || session.ID == "" {
 			route.WriteError(w, r, apperrors.NewUnauthorized("current session is unavailable"))
 			return
 		}
+		sessionID := session.ID
 
 		response, err := handler.GetCurrent(r.Context(), GetSessionRequest{ID: sessionID})
 		if err != nil {
@@ -28,11 +29,12 @@ func RegisterChiRoutes(router chi.Router, handler Handler) {
 	})
 
 	router.Post("/api/v1/sessions/current/revoke-others", func(w http.ResponseWriter, r *http.Request) {
-		sessionID, ok := authtransport.OpaqueSessionIDFromRequest(r)
-		if !ok {
+		session, ok := authtransport.SessionContextFromContext(r.Context())
+		if !ok || session.ID == "" {
 			route.WriteError(w, r, apperrors.NewUnauthorized("current session is unavailable"))
 			return
 		}
+		sessionID := session.ID
 
 		response, err := handler.RevokeOthers(r.Context(), GetSessionRequest{ID: sessionID})
 		if err != nil {

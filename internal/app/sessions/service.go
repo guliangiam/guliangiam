@@ -57,6 +57,7 @@ func (s *Service) RotateCurrentSession(ctx context.Context, oldSessionID string)
 	now := s.Clock.Now().UTC()
 	var newOpaque string
 
+	var rotatedCredential string
 	err := s.UOW.WithinTransaction(ctx, func(ctx context.Context, tx uow.UnitOfWork) error {
 		// Fetch old session to copy its context (user, app, device, expires).
 		old, err := tx.Sessions().GetByID(ctx, oldSessionID)
@@ -119,6 +120,10 @@ func (s *Service) RotateCurrentSession(ctx context.Context, oldSessionID string)
 			UpdatedAt:        now,
 			Revision:         1,
 		}
+		if _, credErr := sessions.IssueCredential(newSession); credErr != nil {
+			return credErr
+		}
+		rotatedCredential = newSession.CredentialPlaintext
 		if err := tx.Sessions().Create(ctx, newSession); err != nil {
 			return err
 		}
@@ -142,7 +147,7 @@ func (s *Service) RotateCurrentSession(ctx context.Context, oldSessionID string)
 	if err != nil {
 		return "", err
 	}
-	return newOpaque, nil
+	return rotatedCredential, nil
 }
 
 // randomOpaque generates a url-safe opaque token of the requested byte length.

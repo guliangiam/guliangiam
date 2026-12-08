@@ -2,6 +2,7 @@ package sessions
 
 import (
 	"context"
+	"github.com/guliangiam/guliangiam/internal/platform/clock"
 	"testing"
 	"time"
 
@@ -9,6 +10,7 @@ import (
 	domainoutbox "github.com/guliangiam/guliangiam/internal/domain/outbox"
 
 	appuow "github.com/guliangiam/guliangiam/internal/app/uow"
+	audituow "github.com/guliangiam/guliangiam/internal/app/uow/mock"
 	actionsdomain "github.com/guliangiam/guliangiam/internal/domain/actions"
 	adapterdomain "github.com/guliangiam/guliangiam/internal/domain/adapters"
 	agentdomain "github.com/guliangiam/guliangiam/internal/domain/agents"
@@ -333,6 +335,7 @@ func (r *mockOutboxRepo) EnqueueBatch(context.Context, []*domainoutbox.OutboxEve
 // ---------------------------------------------------------------------------
 
 type testUnitOfWork struct {
+	audituow.AuditUOW
 	sessionRepo *mockSessionRepo
 	orgRepo     *mockOrgRepo
 	recordsRepo *mockRecordsRepo // nil = embedAuditEvent 跳过写入
@@ -368,11 +371,8 @@ func (u testUnitOfWork) PlatformAdminScopes() platformadmins.PlatformAdminScopeR
 func (u testUnitOfWork) CrossTenantOps() crosstenantops.TicketRepository                  { return nil }
 func (u testUnitOfWork) Pricings() pricingdomain.Repository                               { return nil }
 func (u testUnitOfWork) Products() productdomain.Repository                               { return nil }
-func (u testUnitOfWork) Records() recordsdomain.Repository {
-	if u.recordsRepo != nil {
-		return u.recordsRepo
-	}
-	return nil
+func (u *testUnitOfWork) Records() recordsdomain.Repository {
+	return u.RecordsOrNoop(u.recordsRepo)
 }
 func (u testUnitOfWork) Resources() resourcedomain.Repository                 { return nil }
 func (u testUnitOfWork) Roles() roledomain.Repository                         { return nil }
@@ -416,14 +416,11 @@ func (u testUnitOfWork) Actions() actionsdomain.Repository { return nil }
 
 func (u testUnitOfWork) Metering() meteringdomain.Repository { return nil }
 
-func (u testUnitOfWork) Outbox() domainoutbox.Repository {
-	if u.outboxRepo != nil {
-		return u.outboxRepo
-	}
-	return nil
+func (u *testUnitOfWork) Outbox() domainoutbox.Repository {
+	return u.OutboxOrNoop(u.outboxRepo)
 }
 
-func (u testUnitOfWork) WithinTransaction(ctx context.Context, fn func(ctx context.Context, tx appuow.UnitOfWork) error) error {
+func (u *testUnitOfWork) WithinTransaction(ctx context.Context, fn func(ctx context.Context, tx appuow.UnitOfWork) error) error {
 	return fn(ctx, u)
 }
 func (u testUnitOfWork) IGA() igadomain.Repository { return nil }
@@ -442,7 +439,7 @@ func TestService_RevokeSession(t *testing.T) {
 	}
 	recordsRepo := &mockRecordsRepo{}
 	outboxRepo := &mockOutboxRepo{}
-	svc := Service{Clock: fakeClock{fixedTime: now}, UOW: testUnitOfWork{
+	svc := Service{Clock: fakeClock{fixedTime: now}, UOW: &testUnitOfWork{
 		sessionRepo: repo,
 		recordsRepo: recordsRepo,
 		outboxRepo:  outboxRepo,
@@ -493,7 +490,7 @@ func TestService_RevokeSession(t *testing.T) {
 
 func TestService_RevokeSession_NotFound(t *testing.T) {
 	repo := &mockSessionRepo{}
-	svc := Service{Clock: fakeClock{fixedTime: time.Now()}, UOW: testUnitOfWork{sessionRepo: repo}}
+	svc := Service{Clock: fakeClock{fixedTime: time.Now()}, UOW: &testUnitOfWork{sessionRepo: repo}}
 
 	err := svc.RevokeSession(context.Background(), "nonexistent")
 	if err == nil {
@@ -509,7 +506,7 @@ func TestService_IsSessionDuplicated(t *testing.T) {
 			{ID: "sess-2", UserID: "user-1", RevokedAt: nil},
 		},
 	}
-	svc := Service{Clock: fakeClock{fixedTime: now}, UOW: testUnitOfWork{sessionRepo: repo}}
+	svc := Service{Clock: fakeClock{fixedTime: now}, UOW: &testUnitOfWork{sessionRepo: repo}}
 
 	duplicated, err := svc.IsSessionDuplicated(context.Background(), "user-1", "sess-1")
 	if err != nil {
@@ -527,7 +524,7 @@ func TestService_IsSessionDuplicated_NotDuplicated(t *testing.T) {
 			{ID: "sess-1", UserID: "user-1", RevokedAt: nil},
 		},
 	}
-	svc := Service{Clock: fakeClock{fixedTime: now}, UOW: testUnitOfWork{sessionRepo: repo}}
+	svc := Service{Clock: fakeClock{fixedTime: now}, UOW: &testUnitOfWork{sessionRepo: repo}}
 
 	duplicated, err := svc.IsSessionDuplicated(context.Background(), "user-1", "sess-1")
 	if err != nil {
@@ -547,7 +544,7 @@ func TestService_IsSessionDuplicated_RevokedIgnored(t *testing.T) {
 			{ID: "sess-2", UserID: "user-1", RevokedAt: &revokedAt},
 		},
 	}
-	svc := Service{Clock: fakeClock{fixedTime: now}, UOW: testUnitOfWork{sessionRepo: repo}}
+	svc := Service{Clock: fakeClock{fixedTime: now}, UOW: &testUnitOfWork{sessionRepo: repo}}
 
 	duplicated, err := svc.IsSessionDuplicated(context.Background(), "user-1", "sess-1")
 	if err != nil {
@@ -577,7 +574,7 @@ func TestService_RevokeOtherSessions(t *testing.T) {
 	outboxRepo := &mockOutboxRepo{}
 	svc := Service{
 		Clock: fakeClock{fixedTime: now},
-		UOW: testUnitOfWork{
+		UOW: &testUnitOfWork{
 			sessionRepo: repo,
 			orgRepo:     orgRepo,
 			recordsRepo: recordsRepo,
@@ -627,7 +624,7 @@ func TestService_GetSession(t *testing.T) {
 			{ID: "sess-1", UserID: "user-1", Username: "testuser", OrganizationID: "org-1", OrganizationSlug: "test-org", CreatedAt: now, UpdatedAt: now},
 		},
 	}
-	svc := Service{UOW: testUnitOfWork{sessionRepo: repo}}
+	svc := Service{Clock: clock.SystemClock{}, UOW: &testUnitOfWork{sessionRepo: repo}}
 
 	detail, err := svc.GetSession(context.Background(), "sess-1")
 	if err != nil {
@@ -643,7 +640,7 @@ func TestService_GetSession(t *testing.T) {
 
 func TestService_GetSession_NotFound(t *testing.T) {
 	repo := &mockSessionRepo{}
-	svc := Service{UOW: testUnitOfWork{sessionRepo: repo}}
+	svc := Service{Clock: clock.SystemClock{}, UOW: &testUnitOfWork{sessionRepo: repo}}
 
 	_, err := svc.GetSession(context.Background(), "nonexistent")
 	if err == nil {

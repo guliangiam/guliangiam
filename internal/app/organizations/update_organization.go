@@ -72,7 +72,7 @@ func (s *Service) patchOrganizationTx(ctx context.Context, tx appuow.UnitOfWork,
 	}
 
 	if command.Revision > 0 && organization.Revision != command.Revision {
-		return apperrors.NewConflict("organization revision mismatch")
+		return apperrors.NewRevisionMismatch("organization", organization.Revision)
 	}
 	if command.RegionCode != nil {
 		organization.RegionCode = *command.RegionCode

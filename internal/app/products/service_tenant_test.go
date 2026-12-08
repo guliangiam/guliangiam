@@ -1,11 +1,14 @@
 package products
 
 import (
+	commerceuow "github.com/guliangiam/guliangiam/internal/app/uow/commerce"
+
 	"context"
 	"errors"
 	"testing"
 
-	appuow "github.com/guliangiam/guliangiam/internal/app/uow"
+	"github.com/guliangiam/guliangiam/internal/platform/clock"
+
 	appuowmock "github.com/guliangiam/guliangiam/internal/app/uow/mock"
 	"github.com/guliangiam/guliangiam/internal/domain/products"
 	productsmock "github.com/guliangiam/guliangiam/internal/domain/products/mock"
@@ -49,9 +52,9 @@ func TestProductByID_RequiresOrganization(t *testing.T) {
 
 func TestGetProduct_PassesTrustedOrganization(t *testing.T) {
 	ctrl := gomock.NewController(t)
-	uow := appuowmock.NewMockUnitOfWork(ctrl)
+	uow := appuowmock.NewCommerceAuditUnitOfWork(ctrl)
 	repo := productsmock.NewMockRepository(ctrl)
-	svc := Service{UOW: uow}
+	svc := Service{Clock: clock.SystemClock{}, UOW: uow}
 
 	uow.EXPECT().Products().Return(repo)
 	repo.EXPECT().GetByIDForOrganization(gomock.Any(), "product-1", "org-1").
@@ -63,13 +66,13 @@ func TestGetProduct_PassesTrustedOrganization(t *testing.T) {
 
 func TestPatchProduct_ForeignTenantStopsBeforeUpdate(t *testing.T) {
 	ctrl := gomock.NewController(t)
-	uow := appuowmock.NewMockUnitOfWork(ctrl)
+	uow := appuowmock.NewCommerceAuditUnitOfWork(ctrl)
 	repo := productsmock.NewMockRepository(ctrl)
-	svc := Service{UOW: uow}
+	svc := Service{Clock: clock.SystemClock{}, UOW: uow}
 
 	uow.EXPECT().Products().Return(repo).AnyTimes()
 	uow.EXPECT().WithinTransaction(gomock.Any(), gomock.Any()).DoAndReturn(
-		func(ctx context.Context, fn func(context.Context, appuow.UnitOfWork) error) error {
+		func(ctx context.Context, fn func(context.Context, commerceuow.CommerceAccessors) error) error {
 			return fn(ctx, uow)
 		},
 	)
@@ -84,13 +87,13 @@ func TestPatchProduct_ForeignTenantStopsBeforeUpdate(t *testing.T) {
 
 func TestDeleteProduct_ForeignTenantStopsBeforeDelete(t *testing.T) {
 	ctrl := gomock.NewController(t)
-	uow := appuowmock.NewMockUnitOfWork(ctrl)
+	uow := appuowmock.NewCommerceAuditUnitOfWork(ctrl)
 	repo := productsmock.NewMockRepository(ctrl)
-	svc := Service{UOW: uow}
+	svc := Service{Clock: clock.SystemClock{}, UOW: uow}
 
 	uow.EXPECT().Products().Return(repo).AnyTimes()
 	uow.EXPECT().WithinTransaction(gomock.Any(), gomock.Any()).DoAndReturn(
-		func(ctx context.Context, fn func(context.Context, appuow.UnitOfWork) error) error {
+		func(ctx context.Context, fn func(context.Context, commerceuow.CommerceAccessors) error) error {
 			return fn(ctx, uow)
 		},
 	)
@@ -104,13 +107,13 @@ func TestDeleteProduct_ForeignTenantStopsBeforeDelete(t *testing.T) {
 
 func TestDeleteProduct_PassesEntityOrganizationToDelete(t *testing.T) {
 	ctrl := gomock.NewController(t)
-	uow := appuowmock.NewMockUnitOfWork(ctrl)
+	uow := appuowmock.NewCommerceAuditUnitOfWork(ctrl)
 	repo := productsmock.NewMockRepository(ctrl)
-	svc := Service{UOW: uow}
+	svc := Service{Clock: clock.SystemClock{}, UOW: uow}
 
 	uow.EXPECT().Products().Return(repo).AnyTimes()
 	uow.EXPECT().WithinTransaction(gomock.Any(), gomock.Any()).DoAndReturn(
-		func(ctx context.Context, fn func(context.Context, appuow.UnitOfWork) error) error {
+		func(ctx context.Context, fn func(context.Context, commerceuow.CommerceAccessors) error) error {
 			return fn(ctx, uow)
 		},
 	)
@@ -125,9 +128,9 @@ func TestDeleteProduct_PassesEntityOrganizationToDelete(t *testing.T) {
 // tenant-bound and never falls back to the system-scoped lookup.
 func TestBuyProduct_PassesTrustedOrganization(t *testing.T) {
 	ctrl := gomock.NewController(t)
-	uow := appuowmock.NewMockUnitOfWork(ctrl)
+	uow := appuowmock.NewCommerceAuditUnitOfWork(ctrl)
 	repo := productsmock.NewMockRepository(ctrl)
-	svc := Service{UOW: uow}
+	svc := Service{Clock: clock.SystemClock{}, UOW: uow}
 
 	uow.EXPECT().Products().Return(repo)
 	repo.EXPECT().GetByIDForOrganization(gomock.Any(), "product-1", "org-1").
@@ -144,9 +147,9 @@ func TestBuyProduct_RequiresOrganization(t *testing.T) {
 	assertProductInvalidArgument(t, err)
 
 	ctrl := gomock.NewController(t)
-	uow := appuowmock.NewMockUnitOfWork(ctrl)
+	uow := appuowmock.NewCommerceAuditUnitOfWork(ctrl)
 	repo := productsmock.NewMockRepository(ctrl)
-	svc = Service{UOW: uow}
+	svc = Service{Clock: clock.SystemClock{}, UOW: uow}
 	uow.EXPECT().Products().Return(repo)
 	repo.EXPECT().GetByIDForOrganization(gomock.Any(), "product-1", "org-1").
 		Return(nil, apperrors.NewNotFound("product not found"))

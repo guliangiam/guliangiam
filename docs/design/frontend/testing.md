@@ -76,13 +76,29 @@ describe("Form", () => {
 ### 示例（权限守卫）
 
 ```typescript
-// src/app/router/__tests__/RequirePermission.test.tsx
-it("shows ForbiddenPage when permission missing", () => {
+// src/shared/ui/__tests__/PermissionGuard.test.tsx
+import { render, screen } from "@testing-library/react";
+import { PermissionGuard } from "@/shared/ui/PermissionGuard";
+import { createTestWrapper } from "@/shared/test-utils/render";
+
+it("shows the 403 result when the action permission is missing", () => {
   vi.mock("@/shared/hooks/usePermissions", () => ({
-    usePermissions: () => ({ permissions: { actions: ["users:read"] }, isLoading: false }),
+    usePermissions: () => ({
+      permissions: { menus: [], actions: [], resources: [] },
+      isLoading: false,
+      hasAction: () => false,
+      hasResource: () => true,
+      hasMenu: () => false,
+    }),
   }));
-  render(<RequirePermission permission="users:write"><UserForm /></RequirePermission>);
-  expect(screen.getByText(/无权限/i)).toBeInTheDocument();
+  render(
+    <PermissionGuard action="users:write" resource="users">
+      <UserForm />
+    </PermissionGuard>,
+    { wrapper: createTestWrapper() },
+  );
+  expect(screen.getByRole("alert")).toBeInTheDocument();
+  expect(screen.getByText("403")).toBeInTheDocument();
 });
 ```
 
@@ -277,7 +293,7 @@ src/shared/i18n/
 
 ---
 
-### 性能预算（原 performance.md，全文保留）
+### 性能预算
 
 > 目标态规范「性能规范」；写作约束见 [docs/README.md](../../README.md)。
 
@@ -308,13 +324,13 @@ src/shared/i18n/
 
 **预算设计口径**：antd 按组件自然分割、AppShell 懒加载、@ant-design/icons 按需引入、loader 与 API client 动态化、非首屏对话框移出 shell。
 
-**~300 KB 目标不作为性能目标（OPEN-PERF-01）**：React 19 + antd v6（emotion runtime 为强制依赖）技术栈下，框架层最小负载加必需应用逻辑与 antd 组件已超出该目标，物理不可达。后续优化路径（切换组件库或升级 antd 移除 emotion）属独立架构决策，登记于 `OPEN-PERF-01`，不作为预算目标。
+**固定首屏目标不作为性能目标（OPEN-PERF-01）**：React 19 + antd v6（emotion runtime 为强制依赖）技术栈下，框架层最小负载加必需应用逻辑与 antd 组件使固定目标物理不可达；具体数值以 `OPEN-PERF-01` 的评审记录为准，本文不复制。后续优化路径（切换组件库或升级 antd 移除 emotion）属独立架构决策，登记于 `OPEN-PERF-01`，不作为预算目标。
 
 **trade-off**：预算显式化让首屏增量可被门禁持续度量；为压缩少量字节而把登录/工作台所需组件拆成更多请求，会增加首次交互延迟与瀑布风险，收益不确定。
 
 ### 虚拟滚动
 
-大数据列表的虚拟滚动由 `ResourceListCard` 承载（`web/src/shared/ui/ResourceListCard/ResourceListCard.tsx`，基于 `@tanstack/react-virtual`）：行数超过 `VIRTUAL_ROW_THRESHOLD` 常量时自动切换虚拟模式，否则使用标准 antd Table。阈值以该常量为唯一事实源，本文不复制数值；不存在独立的 `VirtualTable` 组件。
+大数据列表的虚拟滚动由独立的 `VirtualTable` 模块承载（`web/src/shared/ui/VirtualTable/VirtualTable.tsx`，基于 `@tanstack/react-virtual`）。`ResourceListCard` 在客户端模式下按 `VIRTUAL_ROW_THRESHOLD` 及能力约束选择该模块：服务端分页、行选择、可展开行、可排序列或自定义排序回调存在时使用标准 antd Table；满足虚拟模式条件且行数超过阈值时渲染 `VirtualTable`，分页仍由 `ResourceListCard` 提供。阈值以 `ResourceListCard.tsx` 中的常量为唯一事实源，本文不复制数值。
 
 ### 代码分割
 

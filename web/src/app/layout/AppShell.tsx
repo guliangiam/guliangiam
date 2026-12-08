@@ -53,7 +53,6 @@ import { useMediaQuery } from "@/shared/hooks/useMediaQuery";
 import { usePermissions } from "@/shared/hooks/usePermissions";
 import { useAccessibleTableRegions } from "@/shared/hooks/useAccessibleTableRegions";
 import { SessionTimeoutDialog } from "@/shared/ui/SessionTimeoutDialog";
-import { FieldHelpInjector } from "@/shared/ui/FieldHelpInjector";
 import { FeedbackLauncher } from "@/features/feedback/FeedbackLauncher";
 import { loadLanguageResources } from "@/shared/i18n";
 import { setAppMessage } from "@/shared/lib/app-message";
@@ -630,7 +629,6 @@ export function AppShell() {
         )}
         {routeVisible ? <Outlet /> : <Result status="403" title="403" subTitle={t("forbidden")} />}
       </div>
-      <FieldHelpInjector />
       <FeedbackLauncher />
     </Content>
   );

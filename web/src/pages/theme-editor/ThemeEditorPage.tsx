@@ -12,6 +12,8 @@ import {
 } from "antd";
 import { useTranslation } from "react-i18next";
 import { useThemeStore } from "@/features/theme/theme-store";
+import { copyWithFeedback } from "@/shared/lib/copy-feedback";
+import { readClipboardText } from "@/shared/lib/clipboard";
 import { PRESET_THEMES } from "@/app/theme/theme-presets";
 import { useLayoutStore, type LayoutMode } from "@/features/layout/layout-store";
 import {
@@ -39,15 +41,16 @@ export default function ThemeEditorPage() {
 
   const handleExport = () => {
     const json = JSON.stringify(config, null, 2);
-    void navigator.clipboard.writeText(json).then(
-      () => message.success(t("copiedToClipboard")),
-      () => message.error(t("copyFailed")),
-    );
+    void copyWithFeedback(json, t("copiedToClipboard"));
   };
 
   const handleImport = async () => {
     try {
-      const text = await navigator.clipboard.readText();
+      const text = await readClipboardText();
+      if (text === null) {
+        message.warning(t("clipboardUnavailable"));
+        return;
+      }
       const parsed: unknown = JSON.parse(text);
       if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
         const candidate = parsed as Record<string, unknown>;

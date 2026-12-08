@@ -39,6 +39,14 @@ SET display_name = $1,
     revision = revision + 1
 WHERE id = $10::uuid AND revision = $9 AND organization_id = $11::uuid RETURNING revision`
 
+	// querySelectRoleRevision classifies an ambiguous zero-row CAS result and
+	// provides the readback when no UPDATE RETURNING row is available. Roles
+	// have no deleted_at column; the tenant predicate matches queryUpdateRole.
+	querySelectRoleRevision = `
+SELECT revision
+FROM guliangiam.roles
+WHERE id = $1::uuid AND organization_id = $2::uuid`
+
 	queryDeleteRole = `
 DELETE FROM guliangiam.roles
 WHERE id = $1::uuid AND organization_id = guliangiam.resolve_org_id($2)`

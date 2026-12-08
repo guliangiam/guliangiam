@@ -227,7 +227,7 @@ export default function UserBasicTab({
         <Row gutter={16}>
           {isFieldVisible(fp, "Avatar") && (
             <Col xs={24} sm={12} md={12}>
-              <Form.Item label={t("resource:user.avatar")}>
+              <Form.Item label={t("resource:user.avatar")} data-help-field="avatar">
                 <ImageCropUpload
                   value={form.getFieldValue("avatarUrl")}
                   onChange={(url) => form.setFieldValue("avatarUrl", url)}

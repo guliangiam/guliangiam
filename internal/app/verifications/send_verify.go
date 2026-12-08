@@ -94,6 +94,14 @@ func (s Service) SendVerification(ctx context.Context, command SendVerificationC
 		}
 	}
 
+	// Resend floor before anything is spent on delivery: the previous code is
+	// still pending, so a second send inside the interval is refused without
+	// contacting the provider. It runs after the captcha gate so a failed human
+	// check never burns the window.
+	if err := s.enforceResendInterval(ctx, recipient, command.Type); err != nil {
+		return nil, err
+	}
+
 	// Resolve the channel sender before doing anything else: an organization
 	// without a usable provider must get 503 instead of an undeliverable code.
 	emailSender, smsSender, err := s.resolveSender(ctx, command.OrganizationID, command.ApplicationID, command.Type)
@@ -788,6 +796,39 @@ func generateNumericCode(length int) (string, error) {
 	return string(digits), nil
 }
 
+// minSendIntervalSeconds is the server-owned floor between two deliveries to the
+// same recipient+channel. The console countdown is advisory; this is the guarantee.
+const minSendIntervalSeconds = 60
+
+// enforceResendInterval refuses a resend while the pending code for the recipient
+// is younger than the floor. The pending row is the source of truth, so the rule
+// holds across replicas and releases as soon as that row is consumed, superseded
+// or expired.
+func (s Service) enforceResendInterval(ctx context.Context, recipient, verificationType string) error {
+	pending, err := s.UOW.Verifications().GetActiveByRecipient(ctx, recipient, verificationType)
+	if err != nil {
+		if isVerificationNotFound(err) {
+			return nil
+		}
+		return err
+	}
+	if pending == nil || pending.CreatedAt.IsZero() {
+		return nil
+	}
+	remaining := time.Duration(minSendIntervalSeconds)*time.Second - s.Clock.Now().UTC().Sub(pending.CreatedAt.UTC())
+	if remaining <= 0 {
+		return nil
+	}
+	seconds := int(remaining / time.Second)
+	if seconds < 1 {
+		seconds = 1
+	}
+	return apperrors.WithRetryAfterSeconds(
+		apperrors.NewTooManyRequests("verification code was sent too recently, please wait before requesting another"),
+		seconds,
+	)
+}
+
 // supersedePendingVerifications marks every still-pending code for the
 // recipient+type as superseded before a new code is stored. The loop is
 // bounded: each iteration retires one row, and a concurrent consumption
@@ -840,30 +881,9 @@ func (s Service) ConsumeVerificationCodeWithClientIP(ctx context.Context, organi
 }
 
 func (s Service) consumeVerificationCode(ctx context.Context, organizationID, verificationType, recipient, code, clientIP string) error {
-	recipient = strings.TrimSpace(recipient)
-
-	// Check per-IP budget first so a single source cannot grind many recipients.
-	if clientIP != "" && s.RateLimiter != nil && !s.RateLimiter.CheckIP(clientIP) {
-		return apperrors.NewTooManyRequests("too many attempts from this address, please try again later")
-	}
-
-	// Check recipient-level rate limit (max 3 failed attempts)
-	if s.RateLimiter != nil && !s.RateLimiter.CheckAttempt(verificationType, recipient) {
-		return apperrors.NewTooManyRequests("too many failed attempts, please request a new code")
-	}
-
-	verification, err := s.findActiveVerification(ctx, verificationType, recipient, strings.TrimSpace(code))
-	if err != nil || verification == nil ||
-		(organizationID != "" && !strings.EqualFold(verification.OrganizationID, organizationID)) {
-		// Record the failed attempt; a cross-tenant match is indistinguishable
-		// from an invalid code so the caller learns nothing about other tenants.
-		if s.RateLimiter != nil {
-			s.RateLimiter.RecordFailedAttempt(verificationType, recipient)
-			if clientIP != "" {
-				s.RateLimiter.RecordIPAttempt(clientIP)
-			}
-		}
-		return apperrors.NewInvalidArgument("verification code is invalid or expired")
+	verification, err := s.matchIssuedCode(ctx, organizationID, verificationType, recipient, code, clientIP)
+	if err != nil {
+		return err
 	}
 
 	if err := s.UOW.Verifications().UpdateStatus(ctx, verification.ID, "consumed"); err != nil {
@@ -872,7 +892,7 @@ func (s Service) consumeVerificationCode(ctx context.Context, organizationID, ve
 
 	// Clear failed attempts on success
 	if s.RateLimiter != nil {
-		s.RateLimiter.ResetAttempts(verificationType, recipient)
+		s.RateLimiter.ResetAttempts(verificationType, strings.TrimSpace(recipient))
 	}
 
 	return nil

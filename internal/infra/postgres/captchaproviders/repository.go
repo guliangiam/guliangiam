@@ -2,6 +2,7 @@ package captchaproviders
 
 import (
 	"context"
+	"errors"
 
 	domain "github.com/guliangiam/guliangiam/internal/domain/captchaproviders"
 	"github.com/guliangiam/guliangiam/internal/infra/postgres/shared"
@@ -95,12 +96,16 @@ func (r Repository) Update(ctx context.Context, provider *domain.CaptchaProvider
 		return err
 	}
 
+	expectedRevision := provider.Revision - 1
 	var newRevision int64
-	err = r.db.QueryRow(ctx, queryUpdateCaptchaProvider, provider.Name, provider.ProviderType, provider.SiteKey, secret, config, provider.IsEnabled, provider.UpdatedAt, provider.Revision-1, provider.ID, provider.OrganizationID).Scan(&newRevision)
-	if err != nil {
-		if err == pgx.ErrNoRows {
-			return apperrors.NewConflict("captcha provider revision conflict")
+	err = r.db.QueryRow(ctx, queryUpdateCaptchaProvider, provider.Name, provider.ProviderType, provider.SiteKey, secret, config, provider.IsEnabled, provider.UpdatedAt, expectedRevision, provider.ID, provider.OrganizationID).Scan(&newRevision)
+	if errors.Is(err, pgx.ErrNoRows) {
+		if classifyErr := shared.ClassifyRevisionZeroRows(ctx, r.db, querySelectCaptchaProviderRevision, "captcha provider", "captcha provider not found", expectedRevision, provider.ID, provider.OrganizationID); classifyErr != nil {
+			return classifyErr
 		}
+		newRevision, err = shared.ReadCurrentRevision(ctx, r.db, querySelectCaptchaProviderRevision, "captcha provider not found", provider.ID, provider.OrganizationID)
+	}
+	if err != nil {
 		return err
 	}
 	provider.Revision = newRevision

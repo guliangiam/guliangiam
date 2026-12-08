@@ -3,6 +3,7 @@ package mcpservers
 import (
 	"context"
 	"encoding/json"
+	audituow "github.com/guliangiam/guliangiam/internal/app/uow/mock"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -159,7 +160,7 @@ func (o *tenantOutbox) Enqueue(_ context.Context, item *domainoutbox.OutboxEvent
 }
 
 type tenantUOW struct {
-	appuow.UnitOfWork
+	audituow.AuditUOW
 	servers *tenantServerRepo
 	users   *tenantUserRepo
 	records *tenantRecords
@@ -168,8 +169,8 @@ type tenantUOW struct {
 
 func (u *tenantUOW) McpServers() domain.Repository     { return u.servers }
 func (u *tenantUOW) Users() userdomain.Repository      { return u.users }
-func (u *tenantUOW) Records() recordsdomain.Repository { return u.records }
-func (u *tenantUOW) Outbox() domainoutbox.Repository   { return u.outbox }
+func (u *tenantUOW) Records() recordsdomain.Repository { return u.RecordsOrNoop(u.records) }
+func (u *tenantUOW) Outbox() domainoutbox.Repository   { return u.OutboxOrNoop(u.outbox) }
 func (u *tenantUOW) WithinTransaction(ctx context.Context, fn func(context.Context, appuow.UnitOfWork) error) error {
 	return fn(ctx, u)
 }

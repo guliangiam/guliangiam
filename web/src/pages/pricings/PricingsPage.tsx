@@ -6,7 +6,6 @@ import { getIamPricingsPaginated, deleteIamPricing } from "@/shared/api/iam";
 import { renderCrudListPage } from "@/shared/ui/CrudListPage";
 import { PermissionGuard } from "@/shared/ui/PermissionGuard";
 import { LinkButton } from "@/shared/ui/LinkButton";
-import { localizedError } from "@/shared/lib/server-error";
 
 type PricingRow = {
   id: string;
@@ -21,8 +20,6 @@ type PricingParams = {
   page: number;
   pageSize: number;
   search?: string;
-  sortBy?: string;
-  sortOrder?: "asc" | "desc";
   isEnabled?: string;
 };
 
@@ -44,8 +41,8 @@ export default function PricingsPage() {
     description: t("pricing.description"),
     searchPlaceholder: t("pricing.searchPlaceholder"),
     rowKey: "name",
-    defaultSortField: "name",
-    defaultSortOrder: "ascend",
+    // 行选择使用可见 name；DELETE 端点只接受 UUID id。
+    rowKeyToDeleteKey: (record) => record.id,
     searchableColumns: [
       { dataIndex: "name", label: tc("name") },
       { dataIndex: "displayName", label: tc("displayName") },
@@ -69,14 +66,14 @@ export default function PricingsPage() {
         </LinkButton>
       </PermissionGuard>
     ),
-    columns: [
+    columns: (list) => [
       {
         title: tc("name"),
         dataIndex: "name",
         key: "name",
         width: 200,
         fixed: "left",
-        sorter: true,
+        sorter: (a, b) => a.name.localeCompare(b.name),
         render: (v: string, record) => <Link to={`/pricings/${record.id}`}>{v}</Link>,
       },
       { title: tc("displayName"), dataIndex: "displayName", key: "displayName" },
@@ -112,11 +109,8 @@ export default function PricingsPage() {
             </LinkButton>
             <Popconfirm
               title={tc("confirmDelete")}
-              onConfirm={() =>
-                deleteIamPricing(record.id)
-                  .then(() => message.success(tc("deleteSuccess")))
-                  .catch((e) => message.error(localizedError(e, tc, "common:error")))
-              }
+              okButtonProps={{ danger: true, loading: list.deleteMutation.isPending }}
+              onConfirm={() => list.deleteMutation.mutate(record.id)}
             >
               <Button type="link" size="small" danger>
                 {tc("delete")}
@@ -130,22 +124,11 @@ export default function PricingsPage() {
     // ── Hooks ──
     enabled: account !== null,
     buildQueryKey: (p) =>
-      [
-        "pricings",
-        "paginated",
-        p.page,
-        p.pageSize,
-        p.search,
-        p.sortBy,
-        p.sortOrder,
-        p.isEnabled,
-      ] as const,
-    buildParams: ({ page, pageSize, search, sortField, sortOrder, filters }) => ({
+      ["pricings", "paginated", p.page, p.pageSize, p.search, p.isEnabled] as const,
+    buildParams: ({ page, pageSize, search, filters }) => ({
       page,
       pageSize,
       search: search || undefined,
-      sortBy: sortField || undefined,
-      sortOrder: sortOrder === "ascend" ? "asc" : sortOrder === "descend" ? "desc" : undefined,
       filters: {
         ...((filters.isEnabled as string | undefined) !== undefined
           ? { isEnabled: filters.isEnabled }

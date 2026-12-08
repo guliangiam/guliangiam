@@ -30,7 +30,11 @@ func (h Handler) Get(ctx context.Context, organizationID, id string) (*Invitatio
 }
 
 func (h Handler) Create(ctx context.Context, request CreateInvitationRequest) (*CreateInvitationResponse, error) {
-	invitation, err := h.Service.CreateInvitation(ctx, request.toCommand())
+	return h.CreateCommand(ctx, request.toCommand())
+}
+
+func (h Handler) CreateCommand(ctx context.Context, command appinvitations.CreateInvitationCommand) (*CreateInvitationResponse, error) {
+	invitation, err := h.Service.CreateInvitation(ctx, command)
 	if err != nil {
 		return nil, err
 	}

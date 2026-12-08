@@ -14,8 +14,8 @@
 // What this pins, against a real schema rather than mocks:
 //   - UpdateForOrganization compares the caller's Revision-1 (the value loaded
 //     from the row), so the SCIM path must increment Revision before writing;
-//   - a stale revision in the caller's own tenant is a Conflict and writes
-//     nothing (no child-table upsert);
+//   - a stale revision in the caller's own tenant is PreconditionFailed and
+//     writes nothing (no child-table upsert);
 //   - a foreign organization is NotFound, writes nothing, and remains invisible;
 //   - the SCIM DELETE/disable write keeps balance/MFA/collections/custom rows
 //     intact because it carries the loaded aggregate, not zero values.
@@ -91,7 +91,7 @@ func TestSCIMUserWritesPostgres(t *testing.T) {
 		assert.Equal(t, apperrors.CodeNotFound, appErr.Code)
 	})
 
-	t.Run("stale revision is a conflict and writes nothing", func(t *testing.T) {
+	t.Run("stale revision is a precondition failure and writes nothing", func(t *testing.T) {
 		// A concurrent scoped writer moves the row from revision 2 to 3.
 		current := loadSCIMWriteUser(t, ctx, repo, user.ID, orgA)
 		require.Equal(t, int64(2), current.Revision)
@@ -110,7 +110,9 @@ func TestSCIMUserWritesPostgres(t *testing.T) {
 		err := repo.UpdateForOrganization(ctx, stale, orgA)
 		var appErr *apperrors.Error
 		require.True(t, errors.As(err, &appErr))
-		assert.Equal(t, apperrors.CodeConflict, appErr.Code)
+		assert.Equal(t, apperrors.CodePreconditionFailed, appErr.Code)
+		assert.Equal(t, 412, appErr.HTTPStatus())
+		assert.Equal(t, int64(3), appErr.Meta["revision"])
 
 		after := loadSCIMWriteUser(t, ctx, repo, user.ID, orgA)
 		assert.Equal(t, int64(3), after.Revision, "stale write must not bump revision")

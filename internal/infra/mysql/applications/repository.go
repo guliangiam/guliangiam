@@ -46,7 +46,7 @@ type beginner interface {
 // withinTransaction 在 *sql.DB 上开启真实事务，否则直接执行。
 func (r Repository) withinTransaction(ctx context.Context, fn func(ctx context.Context, tx mysqlshared.DBTX) error) error {
 	if b, ok := r.db.(beginner); ok {
-		tx, err := b.BeginTx(ctx, nil)
+		tx, err := b.BeginTx(ctx, mysqlshared.TransactionOptions)
 		if err != nil {
 			return err
 		}
@@ -182,6 +182,40 @@ func (r Repository) GetByOrganizationAndSlug(ctx context.Context, organizationID
 	return &application, nil
 }
 
+// FindEntryByApplicationSlug 实现 domain.SlugEntryReader（MySQL 镜像方言）。
+//
+// MySQL 无 RLS：这条读取本身跨组织可见，与 postgres 侧一致地只在匿名入口解析里被
+// 调用，返回的是标识列而非配置列，能力边界见 contracts/registries/open-items.yaml。
+func (r Repository) FindEntryByApplicationSlug(ctx context.Context, slug string, limit int) ([]domain.ApplicationEntryMatch, error) {
+	if limit < 1 {
+		limit = 2
+	}
+
+	rows, err := r.db.QueryContext(ctx, queryFindApplicationEntryBySlug, slug, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	matches := make([]domain.ApplicationEntryMatch, 0, limit)
+	for rows.Next() {
+		var match domain.ApplicationEntryMatch
+		if err := rows.Scan(
+			&match.ApplicationID,
+			&match.OrganizationID,
+			&match.ApplicationSlug,
+			&match.OrganizationSlug,
+		); err != nil {
+			return nil, err
+		}
+		matches = append(matches, match)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return matches, nil
+}
+
 // List 参数：orgChk, org, kwChk, kw1, kw2, kw3, stChk, st, catChk, cat, limit, offset = 12
 func (r Repository) List(ctx context.Context, query domain.ListQuery) ([]*domain.Application, int64, error) {
 	offset := mysqlshared.PageOffset(query.Page, query.PageSize)
@@ -305,7 +339,12 @@ func (r Repository) Update(ctx context.Context, application *domain.Application)
 			return err
 		}
 		if n == 0 {
-			return apperrors.NewConflict("application revision conflict")
+			if err := mysqlshared.ClassifyRevisionZeroRows(
+				ctx, tx, querySelectRevisionUpdate, "application", "application not found",
+				application.Revision-1, application.ID, application.OrganizationID,
+			); err != nil {
+				return err
+			}
 		}
 
 		if err := upsertApplicationConfigs(ctx, tx, application); err != nil {

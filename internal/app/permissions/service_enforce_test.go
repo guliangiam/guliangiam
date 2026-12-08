@@ -2,14 +2,13 @@ package permissions
 
 import (
 	"context"
-	"testing"
-
-	appuow "github.com/guliangiam/guliangiam/internal/app/uow"
+	audituow "github.com/guliangiam/guliangiam/internal/app/uow/mock"
 	enforcerdomain "github.com/guliangiam/guliangiam/internal/domain/enforcers"
 	modeldomain "github.com/guliangiam/guliangiam/internal/domain/models"
 	permissiondomain "github.com/guliangiam/guliangiam/internal/domain/permissions"
 	apperrors "github.com/guliangiam/guliangiam/internal/platform/errors"
 	"github.com/stretchr/testify/assert"
+	"testing"
 )
 
 type mockCasbinManager struct {
@@ -208,7 +207,7 @@ func TestRemovePermissionFromCasbin_NilManager(t *testing.T) {
 
 // scopedEnforceUOW exposes only the enforcer/model ports used by enforce.
 type scopedEnforceUOW struct {
-	appuow.UnitOfWork
+	audituow.AuditUOW
 	enforcers enforcerdomain.Repository
 	models    modeldomain.Repository
 }
@@ -277,7 +276,7 @@ func (m *countingEnforceCasbin) BatchEnforce(context.Context, string, string, []
 
 func newScopedEnforceService(enforcers *scopedEnforcerRepo, models *scopedModelRepo, casbin *countingEnforceCasbin) Service {
 	return Service{
-		UOW:           scopedEnforceUOW{enforcers: enforcers, models: models},
+		UOW:           &scopedEnforceUOW{enforcers: enforcers, models: models},
 		CasbinManager: casbin,
 	}
 }

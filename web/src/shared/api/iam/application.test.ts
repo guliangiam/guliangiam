@@ -228,6 +228,8 @@ describe("Application API", () => {
         clientId: "client-123",
         customCss: ".x { color: red; }",
         footerHtml: "<footer>f</footer>",
+        forgetUrl: "/forgot-password/my-app",
+        affiliationUrl: "/affiliation/my-app",
         enableSignup: true,
         orgChoiceMode: "direct",
         signinMethods: ["password"],
@@ -239,6 +241,9 @@ describe("Application API", () => {
       expect(result?.slug).toBe("my-app");
       expect(result?.customCss).toBe(".x { color: red; }");
       expect(result?.footerHtml).toBe("<footer>f</footer>");
+      // prompt 页的「关联已有账号」链接只读投影字段：schema 漏键即被 zod 剥成空串。
+      expect(result?.forgetUrl).toBe("/forgot-password/my-app");
+      expect(result?.affiliationUrl).toBe("/affiliation/my-app");
       expect(result?.enableSignup).toBe(true);
       expect(result?.orgChoiceMode).toBe("direct");
       expect(mockRequestDocumentJson).toHaveBeenCalledWith(

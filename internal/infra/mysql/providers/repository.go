@@ -155,12 +155,19 @@ func (r Repository) Update(ctx context.Context, provider *domain.Provider) error
 		return err
 	}
 	if n == 0 {
-		return apperrors.NewConflict("provider revision conflict")
+		tenantID := providerTenantID(ctx)
+		if err := mysqlshared.ClassifyRevisionZeroRows(
+			ctx, r.db, querySelectRevision, "provider", "provider not found",
+			provider.Revision-1, provider.ID, tenantID, tenantID,
+		); err != nil {
+			return err
+		}
 	}
 
 	// 回读新 revision
 	var newRevision int64
-	if err := r.db.QueryRowContext(ctx, querySelectRevision, provider.ID).Scan(&newRevision); err != nil {
+	tenantID := providerTenantID(ctx)
+	if err := r.db.QueryRowContext(ctx, querySelectRevision, provider.ID, tenantID, tenantID).Scan(&newRevision); err != nil {
 		if err == sql.ErrNoRows {
 			return apperrors.NewNotFound("provider not found")
 		}

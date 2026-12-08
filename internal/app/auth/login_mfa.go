@@ -2,7 +2,6 @@ package auth
 
 import (
 	"context"
-	"fmt"
 	"log/slog"
 	"strings"
 	"time"
@@ -11,6 +10,7 @@ import (
 	mfachallengedomain "github.com/guliangiam/guliangiam/internal/domain/mfachallenges"
 	orgdomain "github.com/guliangiam/guliangiam/internal/domain/organizations"
 	userdomain "github.com/guliangiam/guliangiam/internal/domain/users"
+	"github.com/guliangiam/guliangiam/internal/platform/auditdenial"
 	"github.com/guliangiam/guliangiam/internal/platform/clock"
 	"github.com/guliangiam/guliangiam/internal/platform/crypto"
 	apperrors "github.com/guliangiam/guliangiam/internal/platform/errors"
@@ -92,7 +92,7 @@ func requiresMfaVerification(now time.Time, user *userdomain.User) bool {
 }
 
 func hasMfaVerificationAttempt(command LoginCommand) bool {
-	return strings.TrimSpace(command.Passcode) != "" || strings.TrimSpace(command.RecoveryCode) != "" || strings.TrimSpace(command.MfaType) == contactPush
+	return command.Passcode != "" || strings.TrimSpace(command.RecoveryCode) != "" || strings.TrimSpace(command.MfaType) == contactPush
 }
 
 type loginMfaVerificationResult struct {
@@ -106,8 +106,17 @@ type loginMfaVerificationResult struct {
 const maxMfaAttempts = 5
 
 func verifyLoginMfa(ctx context.Context, tx appuow.UnitOfWork, command LoginCommand, organization *orgdomain.Organization, user *userdomain.User, challenge *mfachallengedomain.Challenge, methods []userdomain.UserMfaMethod, now time.Time, pushNotifier PushNotifier) (loginMfaVerificationResult, error) {
-	// Check if MFA attempts have been exhausted for this challenge.
-	if challenge != nil && challenge.FailedAttempts >= maxMfaAttempts {
+	return verifyLoginMfaInternal(ctx, tx, command, organization, user, challenge, methods, now, pushNotifier, nil)
+}
+
+func verifyLoginMfaWithRadiusProof(ctx context.Context, tx appuow.UnitOfWork, command LoginCommand, organization *orgdomain.Organization, user *userdomain.User, challenge *mfachallengedomain.Challenge, methods []userdomain.UserMfaMethod, now time.Time, pushNotifier PushNotifier, radiusProof *radiusLoginProof) (loginMfaVerificationResult, error) {
+	return verifyLoginMfaInternal(ctx, tx, command, organization, user, challenge, methods, now, pushNotifier, radiusProof)
+}
+
+func verifyLoginMfaInternal(ctx context.Context, tx appuow.UnitOfWork, command LoginCommand, organization *orgdomain.Organization, user *userdomain.User, challenge *mfachallengedomain.Challenge, methods []userdomain.UserMfaMethod, now time.Time, pushNotifier PushNotifier, radiusProof *radiusLoginProof) (loginMfaVerificationResult, error) {
+	reservedAttempt := radiusProof != nil && challenge != nil &&
+		challenge.FailedAttempts == radiusProof.reservedAttempts && challenge.Revision == radiusProof.reservationRevision
+	if challenge != nil && challenge.FailedAttempts >= maxMfaAttempts && !reservedAttempt {
 		// The delete is applied after the rollback; the marker only records the
 		// intent so the row cannot survive a rejected login transaction.
 		return loginMfaVerificationResult{Failure: &mfaChallengeFailure{
@@ -139,7 +148,10 @@ func verifyLoginMfa(ctx context.Context, tx appuow.UnitOfWork, command LoginComm
 		return loginMfaVerificationResult{}, apperrors.NewInvalidArgumentf("unsupported mfa type %q", mfaType)
 	}
 
-	passcode := strings.TrimSpace(command.Passcode)
+	passcode := command.Passcode
+	if mfaType != mfaTypeRadius {
+		passcode = strings.TrimSpace(passcode)
+	}
 	if passcode == "" && mfaType != mfaTypePush {
 		return loginMfaVerificationResult{}, apperrors.NewInvalidArgument("missing passcode or recoveryCode")
 	}
@@ -165,11 +177,18 @@ func verifyLoginMfa(ctx context.Context, tx appuow.UnitOfWork, command LoginComm
 			return rejectMfaAttempt(challenge, mfaTypeSms, now, err)
 		}
 	case mfaTypeRadius:
-		if err := verifyRadiusPasscode(ctx, tx, user, passcode); err != nil {
-			return rejectMfaAttempt(challenge, mfaTypeRadius, now, err)
+		if radiusProof == nil {
+			return rejectMfaAttempt(challenge, mfaTypeRadius, now, apperrors.NewUnauthorized("radius mfa proof is missing"))
+		}
+		if err := verifyRadiusLoginProof(ctx, tx, radiusProof, user, challenge); err != nil {
+			failure := mfaFailureOf(challenge, mfaTypeRadius, now)
+			if failure != nil {
+				failure.AlreadyReserved = true
+			}
+			return loginMfaVerificationResult{Failure: failure}, err
 		}
 	case mfaTypePush:
-		result, err := verifyPushMfa(ctx, tx, challenge, user, methods, now, pushNotifier, command.IPAddress)
+		result, err := verifyPushMfa(ctx, tx, organization, challenge, user, methods, now, pushNotifier, command.IPAddress)
 		if err != nil {
 			return loginMfaVerificationResult{}, err
 		}
@@ -202,33 +221,19 @@ func verifySmsPasscode(ctx context.Context, user *userdomain.User, passcode stri
 	return verifySmsCode(ctx, phone, user.Profile.CountryCode, passcode)
 }
 
-func verifyRadiusPasscode(ctx context.Context, tx appuow.UnitOfWork, user *userdomain.User, passcode string) error {
-	username := strings.TrimSpace(user.MfaRadiusUsername)
-	if username == "" {
-		return apperrors.NewUnauthorized("radius mfa is not configured for the user")
-	}
-	providerID := strings.TrimSpace(user.MfaRadiusProvider)
-	if providerID == "" {
-		return apperrors.NewUnauthorized("radius mfa provider is not configured for the user")
-	}
-
-	config, err := resolveRadiusProvider(ctx, tx, providerID)
-	if err != nil {
-		return err
-	}
-	return verifyRadiusCredentials(ctx, config, username, passcode)
-}
-
-func verifyPushMfa(ctx context.Context, tx appuow.UnitOfWork, challenge *mfachallengedomain.Challenge, user *userdomain.User, methods []userdomain.UserMfaMethod, now time.Time, pushNotifier PushNotifier, ipAddress string) (loginMfaVerificationResult, error) {
+func verifyPushMfa(ctx context.Context, tx appuow.UnitOfWork, organization *orgdomain.Organization, challenge *mfachallengedomain.Challenge, user *userdomain.User, methods []userdomain.UserMfaMethod, now time.Time, pushNotifier PushNotifier, ipAddress string) (loginMfaVerificationResult, error) {
 	if challenge == nil {
 		return loginMfaVerificationResult{}, apperrors.NewInvalidArgument("push mfa requires challengeId")
+	}
+	if (challenge.State == mfachallengedomain.StateApproved || challenge.State == mfachallengedomain.StatePushPending) && challenge.MethodType != mfaTypePush {
+		return loginMfaVerificationResult{}, invalidChallengeError()
 	}
 	if challenge.State == mfachallengedomain.StateApproved {
 		markMfaMethodUsed(user, contactPush, now)
 		return loginMfaVerificationResult{Completed: true}, nil
 	}
 	if challenge.State == mfachallengedomain.StatePushPending {
-		return loginMfaVerificationResult{Response: toMfaRequiredLoginResponse(user, user.PreferredMfaType, methods, challenge.ID, challenge.State, challenge.ExpiresAt)}, nil
+		return loginMfaVerificationResult{Response: toMfaRequiredLoginResponse(organization, user, user.PreferredMfaType, methods, challenge.ID, challenge.State, challenge.ExpiresAt)}, nil
 	}
 	if challenge.State == mfachallengedomain.StateRejected {
 		return loginMfaVerificationResult{}, apperrors.NewUnauthorized("push approval rejected")
@@ -243,24 +248,7 @@ func verifyPushMfa(ctx context.Context, tx appuow.UnitOfWork, challenge *mfachal
 		return loginMfaVerificationResult{}, apperrors.NewUnauthorized("push mfa provider is not configured for the user")
 	}
 
-	config, err := resolvePushProvider(ctx, tx, providerID)
-	if err != nil {
-		return loginMfaVerificationResult{}, err
-	}
-
-	// Build structured MFA push notification with contextual information.
-	notification := BuildMfaPushNotification(MfaPushNotificationParams{
-		LoginTime:  now,
-		IPAddress:  ipAddress,
-		ActionType: "sign-in",
-	})
-
-	if pushNotifier != nil {
-		err = pushNotifier.Send(ctx, config.providerType, config, receiver, notification.Title, notification.Body)
-	} else {
-		err = sendPushAuthentication(ctx, config, receiver, notification.Title, notification.Body)
-	}
-	if err != nil {
+	if _, err := resolvePushProvider(ctx, tx, providerID, challenge.OrganizationID); err != nil {
 		return loginMfaVerificationResult{}, err
 	}
 
@@ -271,8 +259,11 @@ func verifyPushMfa(ctx context.Context, tx appuow.UnitOfWork, challenge *mfachal
 	if err := tx.MfaChallenges().Update(ctx, challenge); err != nil {
 		return loginMfaVerificationResult{}, err
 	}
+	if err := enqueuePushMfaNotification(ctx, tx, challenge, user, now, ipAddress); err != nil {
+		return loginMfaVerificationResult{}, err
+	}
 
-	return loginMfaVerificationResult{Response: toMfaRequiredLoginResponse(user, user.PreferredMfaType, methods, challenge.ID, challenge.State, challenge.ExpiresAt)}, nil
+	return loginMfaVerificationResult{Response: toMfaRequiredLoginResponse(organization, user, user.PreferredMfaType, methods, challenge.ID, challenge.State, challenge.ExpiresAt)}, nil
 }
 
 func resolveRequestedMfaType(requested, preferred string, methods []userdomain.UserMfaMethod) string {
@@ -381,8 +372,7 @@ func totpResyncRequired(challenge *mfachallengedomain.Challenge, matchedAt time.
 
 // rejectMfaAttempt counts one rejected attempt in memory and returns the error
 // together with the sidecar that persistMfaChallengeFailure commits after the
-// login transaction rolls back. The resync audit is emitted by that transaction
-// because an in-transaction audit row would be discarded as well.
+// embed failure is compensated after the login transaction rolls back.
 func rejectMfaAttempt(challenge *mfachallengedomain.Challenge, methodType string, now time.Time, cause error) (loginMfaVerificationResult, error) {
 	failure := mfaFailureOf(challenge, methodType, now)
 	recordMfaFailure(challenge, now)
@@ -390,7 +380,9 @@ func rejectMfaAttempt(challenge *mfachallengedomain.Challenge, methodType string
 }
 
 // emitTotpResyncAudit records the transition into controlled re-sync. The
-// payload deliberately carries no passcode or secret material.
+// payload deliberately carries no passcode or secret material. When the
+// transactional embed fails, the event is forwarded to the denial audit
+// recorder so the transition is not lost with the rolled back transaction.
 func emitTotpResyncAudit(ctx context.Context, tx appuow.UnitOfWork, challenge *mfachallengedomain.Challenge) {
 	if tx == nil {
 		return
@@ -403,6 +395,15 @@ func emitTotpResyncAudit(ctx context.Context, tx appuow.UnitOfWork, challenge *m
 		map[string]any{"challengeId": challenge.ID, "methodType": mfaTypeTotp},
 	); err != nil {
 		slog.WarnContext(ctx, "failed to embed totp resync audit", "challenge_id", challenge.ID, "error", err)
+		auditdenial.Record(ctx, auditdenial.Event{
+			OrganizationID: challenge.OrganizationID,
+			ActorID:        challenge.UserID,
+			Action:         "mfa.totp.resync_required",
+			ResourceType:   "mfa_challenge",
+			ResourceID:     challenge.ID,
+			Reason:         "audit embed unavailable",
+			Metadata:       map[string]any{"challengeId": challenge.ID, "methodType": mfaTypeTotp},
+		})
 	}
 }
 
@@ -435,44 +436,22 @@ func applyMfaRememberDeadline(command LoginCommand, organization *orgdomain.Orga
 		return
 	}
 
-	if hours, ok := mfaRememberHours(organization.Security.SessionPolicy); ok && hours > 0 {
+	// 唯一来源是 organization_settings.mfa_remember_in_hours 列：组织管理详情页
+	// 写它，Initiate 与 mfa_required 响应也读它，三条路径必须同源才能闭环。
+	if hours := mfaRememberInHours(organization); hours > 0 {
 		deadline := now.Add(time.Duration(hours) * time.Hour)
 		user.MfaRememberDeadline = &deadline
 	}
 }
 
-func mfaRememberHours(policy map[string]any) (int64, bool) {
-	if len(policy) == 0 {
-		return 0, false
+// mfaRememberInHours is the single reader of the organization remember window.
+// Zero (or a missing organization) disables the remember-this-device grant.
+func mfaRememberInHours(organization *orgdomain.Organization) int64 {
+	if organization == nil {
+		return 0
 	}
-
-	for _, key := range []string{"mfaRememberHours", "mfaRememberInHours"} {
-		value, ok := policy[key]
-		if !ok {
-			continue
-		}
-
-		switch typed := value.(type) {
-		case int:
-			return int64(typed), typed > 0
-		case int32:
-			return int64(typed), typed > 0
-		case int64:
-			return typed, typed > 0
-		case float64:
-			return int64(typed), typed > 0
-		case string:
-			trimmed := strings.TrimSpace(typed)
-			if trimmed == "" {
-				return 0, false
-			}
-			var parsed int64
-			_, err := fmt.Sscan(trimmed, &parsed)
-			if err == nil {
-				return parsed, parsed > 0
-			}
-		}
+	if hours := int64(organization.Settings.MfaRememberInHours); hours > 0 {
+		return hours
 	}
-
-	return 0, false
+	return 0
 }

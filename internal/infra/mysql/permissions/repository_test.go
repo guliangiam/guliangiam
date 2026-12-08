@@ -12,6 +12,7 @@ import (
 	domain "github.com/guliangiam/guliangiam/internal/domain/permissions"
 	apperrors "github.com/guliangiam/guliangiam/internal/platform/errors"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 // ── 基础设施 ────────────────────────────────────────────────────
@@ -326,6 +327,9 @@ func TestRepository_Update_RevisionConflict(t *testing.T) {
 			testPermID, int64(98), testOrgID,
 		).
 		WillReturnResult(sqlmock.NewResult(1, 0))
+	mock.ExpectQuery(regexp.QuoteMeta(querySelectRevision)).
+		WithArgs(testPermID, testOrgID).
+		WillReturnRows(sqlmock.NewRows([]string{"revision"}).AddRow(int64(104)))
 
 	r := NewRepository(db)
 	p := &domain.Permission{
@@ -335,8 +339,11 @@ func TestRepository_Update_RevisionConflict(t *testing.T) {
 		UpdatedAt:      fixedNow,
 	}
 	err := r.Update(context.Background(), p)
-	assert.Error(t, err)
-	assert.Contains(t, err.Error(), "revision conflict")
+	var appErr *apperrors.Error
+	require.ErrorAs(t, err, &appErr)
+	assert.Equal(t, apperrors.CodePreconditionFailed, appErr.Code)
+	assert.Equal(t, 412, appErr.HTTPStatus())
+	assert.Equal(t, int64(104), appErr.Meta["revision"])
 	assert.NoError(t, mock.ExpectationsWereMet())
 }
 

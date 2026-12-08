@@ -6,6 +6,7 @@ import (
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/hex"
+	audituow "github.com/guliangiam/guliangiam/internal/app/uow/mock"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -68,14 +69,14 @@ func (r *callbackRepo) Delete(context.Context, string, string) error { return ni
 // embedded nil interface covers the unused repositories; Records/Outbox are
 // explicitly nil so the audit embedder skips persistence in this test.
 type callbackUOW struct {
-	appuow.UnitOfWork
+	audituow.AuditUOW
 	repo *callbackRepo
 }
 
-func (u callbackUOW) IDV() domainidv.Repository         { return u.repo }
-func (u callbackUOW) Records() domainrecords.Repository { return nil }
-func (u callbackUOW) Outbox() domainoutbox.Repository   { return nil }
-func (u callbackUOW) WithinTransaction(ctx context.Context, fn func(context.Context, appuow.UnitOfWork) error) error {
+func (u callbackUOW) IDV() domainidv.Repository          { return u.repo }
+func (u *callbackUOW) Records() domainrecords.Repository { return u.RecordsOrNoop(nil) }
+func (u *callbackUOW) Outbox() domainoutbox.Repository   { return u.OutboxOrNoop(nil) }
+func (u *callbackUOW) WithinTransaction(ctx context.Context, fn func(context.Context, appuow.UnitOfWork) error) error {
 	return fn(ctx, u)
 }
 
@@ -93,7 +94,7 @@ func (r callbackResolver) ResolveIDVProvider(context.Context, string, string) (*
 // zero-value Service's 503 "provider is not configured".
 func newCallbackService(repo *callbackRepo, credentials domainidv.ProviderCredentials) appidv.Service {
 	return appidv.Service{
-		UOW:       callbackUOW{repo: repo},
+		UOW:       &callbackUOW{repo: repo},
 		Clock:     func() time.Time { return time.Date(2026, 11, 5, 9, 0, 0, 0, time.UTC) },
 		Providers: callbackResolver{credentials: credentials},
 		Factory:   infraidv.NewFactory(),

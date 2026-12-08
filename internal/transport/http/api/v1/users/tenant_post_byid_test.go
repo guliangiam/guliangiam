@@ -2,6 +2,7 @@ package users
 
 import (
 	"context"
+	audituow "github.com/guliangiam/guliangiam/internal/app/uow/mock"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -20,6 +21,7 @@ import (
 	trusteddevicesdomain "github.com/guliangiam/guliangiam/internal/domain/trusteddevices"
 	userdomain "github.com/guliangiam/guliangiam/internal/domain/users"
 	apperrors "github.com/guliangiam/guliangiam/internal/platform/errors"
+	"github.com/guliangiam/guliangiam/internal/platform/scopeauthorizer"
 	"github.com/guliangiam/guliangiam/internal/platform/tenantctx"
 	authtransport "github.com/guliangiam/guliangiam/internal/transport/http/api/v1/auth"
 	"github.com/stretchr/testify/assert"
@@ -55,6 +57,7 @@ type postByIDRepo struct {
 	getByIDCalls       int
 	scopedGetCalls     int
 	scopedOrgs         []string
+	usernameOrgs       []string
 	updateCalls        int
 	updateProfileCalls int
 	updateCredentials  int
@@ -62,6 +65,7 @@ type postByIDRepo struct {
 	replaceGroups      int
 	remainingGroups    []string
 	createdHistory     int
+	prunedHistory      int
 	updatePasswordCred int
 }
 
@@ -82,8 +86,9 @@ func (r *postByIDRepo) GetByIDForOrganization(_ context.Context, id, organizatio
 	return r.user, nil
 }
 
-func (r *postByIDRepo) GetByUsername(_ context.Context, _ string, username string) (*userdomain.User, error) {
-	if r.caller == nil || r.caller.Username != username {
+func (r *postByIDRepo) GetByUsername(_ context.Context, organizationID, username string) (*userdomain.User, error) {
+	r.usernameOrgs = append(r.usernameOrgs, organizationID)
+	if r.caller == nil || r.caller.OrganizationID != organizationID || r.caller.Username != username {
 		return nil, apperrors.NewNotFound("user not found")
 	}
 	return r.caller, nil
@@ -139,6 +144,14 @@ func (r *postByIDRepo) GetPasswordHistory(context.Context, string, int) ([]userd
 
 func (r *postByIDRepo) CreatePasswordHistory(context.Context, *userdomain.PasswordHistoryEntry) error {
 	r.createdHistory++
+	return nil
+}
+
+func (r *postByIDRepo) DeletePasswordHistoryBeyond(_ context.Context, userID string, keepCount int) error {
+	if userID != r.user.ID || keepCount < 5 {
+		return apperrors.NewInvalidArgument("invalid history prune scope")
+	}
+	r.prunedHistory++
 	return nil
 }
 
@@ -252,7 +265,7 @@ func (postByIDPlatformAdminScopes) ListByPlatformAdmin(context.Context, string, 
 }
 
 type postByIDUnitOfWork struct {
-	appuow.UnitOfWork
+	audituow.AuditUOW
 	repo     *postByIDRepo
 	orgs     *postByIDOrgRepo
 	records  *postByIDRecords
@@ -269,10 +282,12 @@ func (u *postByIDUnitOfWork) WithinTransaction(ctx context.Context, fn func(cont
 
 func (u *postByIDUnitOfWork) Users() userdomain.Repository        { return u.repo }
 func (u *postByIDUnitOfWork) Organizations() orgdomain.Repository { return u.orgs }
-func (u *postByIDUnitOfWork) Records() recordsdomain.Repository   { return u.records }
-func (u *postByIDUnitOfWork) Outbox() domainoutbox.Repository     { return u.outbox }
-func (u *postByIDUnitOfWork) Sessions() sessiondomain.Repository  { return u.sessions }
-func (u *postByIDUnitOfWork) Tokens() tokendomain.Repository      { return u.tokens }
+func (u *postByIDUnitOfWork) Records() recordsdomain.Repository {
+	return u.RecordsOrNoop(u.records)
+}
+func (u *postByIDUnitOfWork) Outbox() domainoutbox.Repository    { return u.OutboxOrNoop(u.outbox) }
+func (u *postByIDUnitOfWork) Sessions() sessiondomain.Repository { return u.sessions }
+func (u *postByIDUnitOfWork) Tokens() tokendomain.Repository     { return u.tokens }
 func (u *postByIDUnitOfWork) PlatformAdmins() platformadmins.PlatformAdminRepository {
 	return u.admins
 }
@@ -282,15 +297,16 @@ func (u *postByIDUnitOfWork) PlatformAdminScopes() platformadmins.PlatformAdminS
 func (u *postByIDUnitOfWork) TrustedDevices() trusteddevicesdomain.Repository { return u.devices }
 
 type postByIDHarness struct {
-	repo     *postByIDRepo
-	orgs     *postByIDOrgRepo
-	records  *postByIDRecords
-	outbox   *postByIDOutbox
-	sessions *postByIDSessions
-	tokens   *postByIDTokens
-	admins   *postByIDPlatformAdmins
-	devices  *postByIDTrustedDevices
-	router   chi.Router
+	repo                  *postByIDRepo
+	orgs                  *postByIDOrgRepo
+	records               *postByIDRecords
+	outbox                *postByIDOutbox
+	sessions              *postByIDSessions
+	tokens                *postByIDTokens
+	admins                *postByIDPlatformAdmins
+	devices               *postByIDTrustedDevices
+	router                chi.Router
+	authorizationRequests []scopeauthorizer.AuthorizationRequest
 }
 
 func newPostByIDHarness(userOrg string) *postByIDHarness {
@@ -312,12 +328,35 @@ func newPostByIDHarness(userOrg string) *postByIDHarness {
 		outbox: h.outbox, sessions: h.sessions, tokens: h.tokens,
 		admins: h.admins, devices: h.devices,
 	}
+	authorizer := impersonateRouteAuthorizerFunc(func(_ context.Context, req scopeauthorizer.AuthorizationRequest) (scopeauthorizer.AuthorizationResult, error) {
+		h.authorizationRequests = append(h.authorizationRequests, req)
+		return scopeauthorizer.AuthorizationResult{Allowed: true}, nil
+	})
 	h.router = chi.NewRouter()
-	RegisterChiRoutes(h.router, Handler{Service: appusers.Service{
-		Clock: postByIDClock{}, UUID: postByIDUUID{}, UOW: uow,
-		IdentityVerification: postByIDIDVGateway{},
-	}})
+	RegisterChiRoutes(h.router, Handler{
+		ScopeAuthorizer: authorizer,
+		Service: appusers.Service{
+			Clock: postByIDClock{}, UUID: postByIDUUID{}, UOW: uow,
+			ScopeAuthorizer:      authorizer,
+			IdentityVerification: postByIDIDVGateway{},
+		},
+	})
 	return h
+}
+
+func assertPostByIDImpersonationAuthorizations(t *testing.T, h *postByIDHarness, targetOrganizationID string) {
+	t.Helper()
+	require.Len(t, h.authorizationRequests, 2, "route and application must both authorize before minting")
+	for i, req := range h.authorizationRequests {
+		assert.Equal(t, postByIDCallerID, req.ActorID.String(), "authorization %d actor", i)
+		assert.Equal(t, forgedOrgSessionID, req.SourceTenant.String(), "authorization %d source tenant", i)
+		assert.Equal(t, targetOrganizationID, req.TargetTenant.String(), "authorization %d target tenant", i)
+		assert.Equal(t, "users", req.ResourceType, "authorization %d resource", i)
+		assert.Equal(t, "impersonate", req.Action, "authorization %d action", i)
+		assert.Equal(t, scopeauthorizer.RiskCritical, req.RiskLevel, "authorization %d risk", i)
+	}
+	assert.Equal(t, scopeauthorizer.PrincipalUser, h.authorizationRequests[0].ActorType)
+	assert.Equal(t, scopeauthorizer.PrincipalPlatformAdmin, h.authorizationRequests[1].ActorType)
 }
 
 func postByIDTargetUser(organizationID string) *userdomain.User {
@@ -455,10 +494,13 @@ var postByIDRoutes = []postByIDRoute{
 		path:          "/api/v1/users/" + postByIDUserID + "/impersonate",
 		sessionUserID: postByIDCallerID,
 		wantWrite: func(t *testing.T, h *postByIDHarness) {
+			assert.Equal(t, []string{forgedOrgSessionID}, h.repo.usernameOrgs,
+				"the caller lookup must use the session organization UUID, not its slug")
 			assert.Equal(t, 1, h.tokens.createCalls, "own tenant must mint one impersonation token")
 			require.Len(t, h.tokens.createdTokens, 1)
 			assert.Equal(t, postByIDAppID, h.tokens.createdTokens[0].ApplicationID,
 				"impersonation token must bind the target's signup application")
+			assertPostByIDImpersonationAuthorizations(t, h, forgedOrgSessionID)
 		},
 		wantAudit:        1,
 		wantBodyContains: `"token"`,
@@ -498,6 +540,7 @@ var postByIDRoutes = []postByIDRoute{
 			assert.Equal(t, 1, h.repo.updateCalls, "own tenant must persist the user once")
 			assert.Equal(t, 1, h.repo.updatePasswordCred, "reset must write the password columns once")
 			assert.Equal(t, 1, h.repo.createdHistory, "previous password must be archived once")
+			assert.Equal(t, 1, h.repo.prunedHistory, "password history must be pruned to policy")
 			assert.Equal(t, 1, h.sessions.revokeByUserCalls, "password reset cascades sessions")
 			assert.Equal(t, 1, h.tokens.revokeCalls, "password reset cascades access tokens")
 			assert.Equal(t, 1, h.devices.revokeByUserCalls, "password reset cascades trusted devices")
@@ -646,6 +689,8 @@ func TestUserPostByID_PlatformAdminImpersonateExplicitTenant(t *testing.T) {
 	require.NotEmpty(t, h.repo.scopedOrgs)
 	assert.Equal(t, forgedOrgRequestID, h.repo.scopedOrgs[0], "platform admin's explicit organization is the predicate")
 	assert.Equal(t, 1, h.tokens.createCalls)
+	assert.Equal(t, []string{forgedOrgSessionID}, h.repo.usernameOrgs)
+	assertPostByIDImpersonationAuthorizations(t, h, forgedOrgRequestID)
 	require.Len(t, h.records.created, 1)
 	assert.Equal(t, forgedOrgRequestID, h.records.created[0].OrganizationID)
 }

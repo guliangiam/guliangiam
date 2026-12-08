@@ -62,4 +62,37 @@ describe("SignupPreviewFrame shell parity", () => {
     const strong = subtitle?.querySelector("strong");
     expect(strong?.textContent).toBe("built-in");
   });
+
+  // FE-B-17：注册预览与真实注册页共用品牌头 BrandLogoHeader —— 登录项里的 Logo 配置管两页。
+  it("renders the brand logo through the same header as the real signup page", () => {
+    const { container } = renderFrame({ logoUrl: "https://cdn.example.com/logo.png" });
+    expect(container.querySelector("img.panel-logo")?.getAttribute("src")).toBe(
+      "https://cdn.example.com/logo.png",
+    );
+  });
+
+  it("hides the brand logo when the Logo signin item is switched off", () => {
+    const { container } = renderFrame({
+      logoUrl: "https://cdn.example.com/logo.png",
+      signinItems: [{ name: "Logo", visible: false }],
+    });
+    expect(container.querySelector("img.panel-logo")).toBeNull();
+  });
+
+  // FE-B-17：注册项以管理员配置为权威，预览不补默认项，否则预览出现真实页没有的字段。
+  // verificationCode 不是注册项，而是采集到 Email/Phone 时由共享渲染派生出的输入框
+  // （真实页与预览同一规则），因此出现在列表里不算偏差。
+  it("renders exactly the configured signup fields in the configured order", () => {
+    const { container } = renderFrame({
+      signupItems: [
+        { name: "Email", visible: true },
+        { name: "Username", visible: true },
+        { name: "Phone", visible: false },
+      ] as never,
+    });
+    const ids = Array.from(container.querySelectorAll("input[id], textarea[id], select[id]")).map(
+      (node) => node.id,
+    );
+    expect(ids).toEqual(["email", "username", "verificationCode"]);
+  });
 });

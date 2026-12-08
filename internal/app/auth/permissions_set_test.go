@@ -27,6 +27,60 @@ func TestAdminPermissionSet_IncludesB2BDomains(t *testing.T) {
 	require.Contains(t, set.Resources, "domains")
 }
 
+func TestSystemReadRequiresExplicitGrantInPermissionProjection(t *testing.T) {
+	t.Run("admin fallback includes system read", func(t *testing.T) {
+		set := adminPermissionSet()
+		require.Contains(t, set.Actions, "system:read")
+		require.Contains(t, set.Resources, resourceSystem)
+	})
+
+	for _, policy := range [][]string{
+		{"viewer", "built-in", "*", "read"},
+		{"editor", "built-in", "*", "read"},
+		{"editor", "built-in", "*", "write"},
+		{"operator", "built-in", "*", "delete"},
+		{"role", "built-in", "system", "*"},
+	} {
+		t.Run(strings.Join(policy, "/"), func(t *testing.T) {
+			svc := &Service{CasbinPolicyManager: stubCasbinPolicies{
+				policies: [][]string{policy},
+			}}
+			actions, resources := svc.resolveFromRealCasbin("org-1", []string{"role"})
+			require.NotContains(t, actions, "system:read")
+			require.NotContains(t, resources, resourceSystem)
+		})
+	}
+
+	t.Run("explicit system read is emitted", func(t *testing.T) {
+		svc := &Service{CasbinPolicyManager: stubCasbinPolicies{
+			policies: [][]string{{"built-in-admin", "built-in", "system", "read"}},
+		}}
+		actions, resources := svc.resolveFromRealCasbin("org-1", []string{"built-in-admin"})
+		require.Contains(t, actions, "system:read")
+		require.Contains(t, resources, resourceSystem)
+	})
+
+	t.Run("full super-admin wildcard emits only system read", func(t *testing.T) {
+		svc := &Service{CasbinPolicyManager: stubCasbinPolicies{
+			policies: [][]string{{"admin", "built-in", "*", "*"}},
+		}}
+		actions, resources := svc.resolveFromRealCasbin("org-1", []string{"admin"})
+		require.Contains(t, actions, "system:read")
+		require.NotContains(t, actions, "system:write")
+		require.NotContains(t, actions, "system:delete")
+		require.Contains(t, resources, resourceSystem)
+	})
+
+	for _, role := range []string{"viewer", "editor", "operator"} {
+		t.Run("hardcoded "+role+" fallback omits system", func(t *testing.T) {
+			svc := &Service{}
+			actions, resources := svc.resolveFromHardcodedSemantics("org-1", []string{role})
+			require.NotContains(t, actions, "system:read")
+			require.NotContains(t, resources, resourceSystem)
+		})
+	}
+}
+
 // 三个安全扩展 provider 的路由 DELETE 均声明为 write（无独立 delete 动作），
 // 管理员回退集不得下发无路由支撑的 :delete，否则前端多出永远无效的权限点。
 func TestAdminPermissionSet_OmitsProviderDeleteKeys(t *testing.T) {
@@ -92,6 +146,18 @@ func TestResolveFromRealCasbin_WildcardEmitsPluralOrganizationsKeys(t *testing.T
 // 管理员此前拿不到 Actions/ReBAC/Risk/Metering 的写权限：它们既不在
 // adminPermissionSet，也未在 permissions.yaml 登记，前端 PermissionGuard
 // 因此把写按钮全部隐藏。本用例钉住管理员回退集与注册表的同批补齐。
+func TestAdminPermissionSet_IncludesSyncerExecutionAndAdministration(t *testing.T) {
+	set := adminPermissionSet()
+	require.Contains(t, set.Actions, "syncer:run")
+	require.Contains(t, set.Actions, "syncer:admin")
+	require.Contains(t, set.Resources, resourceSyncers)
+
+	actions, _ := frontendPolicyKeys(resourceSyncers, "run")
+	require.Contains(t, actions, "syncer:run")
+	actions, _ = frontendPolicyKeys(resourceSyncers, "admin")
+	require.Contains(t, actions, "syncer:admin")
+}
+
 func TestAdminPermissionSet_IncludesGovernanceDomains(t *testing.T) {
 	set := adminPermissionSet()
 	for _, key := range []string{
@@ -130,6 +196,76 @@ func TestResolveFromRealCasbin_WildcardExpandsGovernanceSurfaces(t *testing.T) {
 	for _, resource := range []string{resourceActions, resourceReBAC, resourceRisk, resourceMetering} {
 		assert.Contains(t, resources, resource)
 	}
+}
+
+func TestResolveFromRealCasbin_WildcardIncludesReBACCheck(t *testing.T) {
+	tests := []struct {
+		name   string
+		object string
+		action string
+	}{
+		{name: "resource wildcard", object: resourceReBAC, action: "*"},
+		{name: "global wildcard", object: "*", action: "*"},
+	}
+
+	for _, testCase := range tests {
+		t.Run(testCase.name, func(t *testing.T) {
+			svc := &Service{CasbinPolicyManager: stubCasbinPolicies{
+				policies: [][]string{{"admin", "built-in", testCase.object, testCase.action}},
+			}}
+
+			actions, resources := svc.resolveFromRealCasbin("org-1", []string{"admin"})
+
+			require.Contains(t, actions, "rebac:check")
+			require.Contains(t, actions, "rebac:read")
+			require.Contains(t, actions, "rebac:write")
+			require.Contains(t, resources, resourceReBAC)
+		})
+	}
+}
+
+func TestResolveFromRealCasbin_WildcardIncludesSyncerRunAdmin(t *testing.T) {
+	for _, object := range []string{"*", resourceSyncers} {
+		t.Run(object, func(t *testing.T) {
+			svc := &Service{CasbinPolicyManager: stubCasbinPolicies{
+				policies: [][]string{{"operator", "built-in", object, "*"}},
+			}}
+			actions, resources := svc.resolveFromRealCasbin("org-1", []string{"operator"})
+			require.Contains(t, actions, "syncer:run")
+			require.Contains(t, actions, "syncer:admin")
+			require.Contains(t, actions, "syncer:read")
+			require.Contains(t, resources, resourceSyncers)
+		})
+	}
+}
+
+func TestResolveFromRealCasbin_UnrelatedWildcardDoesNotExpandSyncerActions(t *testing.T) {
+	svc := &Service{CasbinPolicyManager: stubCasbinPolicies{
+		policies: [][]string{{"operator", "built-in", resourceUsers, "*"}},
+	}}
+	actions, _ := svc.resolveFromRealCasbin("org-1", []string{"operator"})
+	require.NotContains(t, actions, "syncer:run")
+	require.NotContains(t, actions, "syncer:admin")
+}
+
+func TestResolveFromRealCasbin_UnrelatedWildcardDoesNotIncludeReBACCheck(t *testing.T) {
+	svc := &Service{CasbinPolicyManager: stubCasbinPolicies{
+		policies: [][]string{{"admin", "built-in", resourceUsers, "*"}},
+	}}
+
+	actions, _ := svc.resolveFromRealCasbin("org-1", []string{"admin"})
+
+	require.NotContains(t, actions, "rebac:check")
+}
+
+func TestResolveFromRealCasbin_ExplicitGlobalWriteDoesNotIncludeReBACCheck(t *testing.T) {
+	svc := &Service{CasbinPolicyManager: stubCasbinPolicies{
+		policies: [][]string{{"admin", "built-in", "*", "write"}},
+	}}
+
+	actions, _ := svc.resolveFromRealCasbin("org-1", []string{"admin"})
+
+	require.NotContains(t, actions, "rebac:check")
 }
 
 // 治理面 Casbin obj 与前端 action 前缀同名；四条映射缺失即为本缺口的代码侧根因。

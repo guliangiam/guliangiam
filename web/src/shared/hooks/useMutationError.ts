@@ -10,6 +10,7 @@
  */
 import { getErrorDetails, isHttpError, type HttpError } from "@/shared/api/http";
 import { appMessage } from "@/shared/lib/app-message";
+import i18n from "@/shared/i18n";
 
 /**
  * Build a field-level explanation from the 422 `error.details` payload.
@@ -56,7 +57,28 @@ export function handleMutationError(error: unknown, fallbackMessage?: string): v
         appMessage().error(error.message || "Resource not found");
         return;
       case 409:
-        appMessage().error(error.message || "Conflict: data was modified by another user");
+        // 409 is reserved for non-version conflicts (duplicate slug, illegal
+        // state transition, quota/usage limits). Pure revision mismatches
+        // use 412 and must not be described as a generic concurrent edit.
+        appMessage().error(
+          i18n.t("common:serverError.conflict", {
+            defaultValue: "The request conflicts with the current resource state.",
+          }),
+        );
+        return;
+      case 412:
+        appMessage().error(
+          i18n.t("common:serverError.preconditionFailed", {
+            defaultValue: "Data was modified by another session. Refresh and try again.",
+          }),
+        );
+        return;
+      case 428:
+        appMessage().error(
+          i18n.t("common:serverError.preconditionRequired", {
+            defaultValue: "The request is missing its revision precondition. Refresh and retry.",
+          }),
+        );
         return;
       case 422:
         appMessage().error(describeUnprocessable(error) || error.message || "Request rejected");

@@ -96,6 +96,14 @@ const EMPTY_NEW_IDENTITY: NewIdentityValues = {
 /** 页头保存可能触达的接口阶段；顺序即提交顺序（profile 自增 revision，必须排在 users 之后）。 */
 type SaveStage = "users" | "profile" | "collections" | "credentials";
 
+/** 串行保存中至少一个较早阶段已成功，后续阶段失败，需要刷新已落库部分。 */
+class UserSaveStageError extends Error {
+  constructor(message: string, options?: ErrorOptions) {
+    super(message, options);
+    this.name = "UserSaveStageError";
+  }
+}
+
 /** Normalized collection payload. Secrets are omitted so the backend keeps the
  * stored value; all other fields are sent as-is (full replacement). */
 function buildCollectionsPayload(state: {
@@ -270,6 +278,7 @@ export function useUserDetailPageActions({
       // 直接抛出原始错误以保留 422 字段映射；后续段失败则重新拉取用户，让界面
       // 展示「已经落库的部分」，并用一条明确的提示说明保存只完成了一部分。
       let stage: SaveStage = "users";
+      let completedStages = 0;
       try {
         for (const current of plan) {
           stage = current;
@@ -286,17 +295,24 @@ export function useUserDetailPageActions({
           } else {
             await updateUserCredentials(id!, buildCredentialsPayload(values), user?.organizationId);
           }
+          completedStages += 1;
         }
         return plan;
       } catch (error) {
+        // 首个阶段失败时没有任何部分写入：保留原始 HttpError 供表单做字段映射，
+        // 也不触发详情重取。只有后续阶段失败才包装为「部分保存」错误。
+        if (completedStages === 0) throw error;
         if (stage === "users") throw error;
-        throw new Error(`${t("resource:user.saveUserFailed")}: ${t(stageLabelKey[stage])}`, {
-          cause: error,
-        });
+        throw new UserSaveStageError(
+          `${t("resource:user.saveUserFailed")}: ${t(stageLabelKey[stage])}`,
+          { cause: error },
+        );
       }
     },
-    onError: () => {
-      // 部分成功时也要让用户看到实际落库结果，而不是停留在旧表单值。
+    onError: (error) => {
+      // 第一阶段失败时没有任何部分写入，不能重拉详情覆盖用户仍在编辑的表单；
+      // 只有后续阶段失败（前面的阶段已落库）才刷新实际结果。
+      if (!(error instanceof UserSaveStageError)) return;
       queryClient.invalidateQueries({ queryKey: ["user"] });
       queryClient.invalidateQueries({ queryKey: ["users"] });
     },

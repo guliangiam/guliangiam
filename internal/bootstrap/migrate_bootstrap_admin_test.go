@@ -110,8 +110,8 @@ func TestV1BaselineCarriesLifecycleRegistryAndTrustSchema(t *testing.T) {
 
 func TestMigrationsDeclareContiguousStructureChainAndSingleDataBaseline(t *testing.T) {
 	migrations := Migrations()
-	if len(migrations) != 23 {
-		t.Fatalf("chain must declare structure V1..V21 + data V1/V2, got %d", len(migrations))
+	if len(migrations) != 30 {
+		t.Fatalf("chain must declare structure V1..V28 + data V1/V2, got %d", len(migrations))
 	}
 	want := []struct {
 		kind    db.MigrationKind
@@ -138,6 +138,13 @@ func TestMigrationsDeclareContiguousStructureChainAndSingleDataBaseline(t *testi
 		{db.KindStructure, 19},
 		{db.KindStructure, 20},
 		{db.KindStructure, 21},
+		{db.KindStructure, 22},
+		{db.KindStructure, 23},
+		{db.KindStructure, 24},
+		{db.KindStructure, 25},
+		{db.KindStructure, 26},
+		{db.KindStructure, 27},
+		{db.KindStructure, 28},
 		{db.KindData, 1},
 		{db.KindData, 2},
 	}
@@ -160,6 +167,9 @@ func TestMigrationsDeclareContiguousStructureChainAndSingleDataBaseline(t *testi
 	// V20 扩展四个 pay 渠道 CHECK 闭集（square/checkout），打通渠道配置→激活→扣款链。
 	// V21 新增个人通知中心（user_notifications/replies/preferences/channel_bindings）
 	// 与 notifications(user_notification_id/channel/provider_kind)、验证码应用/提供商绑定列。
+	// V22 将 certs.certificate/authority_public_key/authority_root_public_key 拓宽为
+	// TEXT，真实 PEM 不再被 VARCHAR(255) 物理截断（证书导出/上传链前置）。
+	// V23 将 idempotency_keys.response_body 改为 TEXT，保留管理面回放响应原始字节。
 	var structureVersions []int64
 	for _, migration := range migrations {
 		if migration.Kind == db.KindStructure {
@@ -286,5 +296,49 @@ func TestStructureSchemaFilesAreRegistered(t *testing.T) {
 	}
 	if len(matched) != len(registered) {
 		t.Fatalf("Migrations() declares %d structure versions, schema_sql/ has %d", len(registered), len(matched))
+	}
+}
+
+// V27 新增 session_credentials 后必须重新向应用角色授权。V1 的
+// `GRANT ... ON ALL TABLES` 只覆盖当时已存在的表，后续迁移没有默认权限；
+// 生成器自 V27 起在每个迁移事务开头补授权，避免新表对 guliangiam_app 不可见
+// （ADR-040 审查 G）。
+func TestV27SessionCredentialsMigrationGrantsAppRole(t *testing.T) {
+	entries, err := os.ReadDir("schema_sql")
+	if err != nil {
+		t.Fatalf("read schema_sql: %v", err)
+	}
+	var body string
+	for _, entry := range entries {
+		if strings.HasPrefix(entry.Name(), "V27__") && strings.HasSuffix(entry.Name(), ".sql") {
+			raw, readErr := os.ReadFile("schema_sql/" + entry.Name())
+			if readErr != nil {
+				t.Fatalf("read %s: %v", entry.Name(), readErr)
+			}
+			body = string(raw)
+			break
+		}
+	}
+	if body == "" {
+		t.Fatal("V27 schema SQL not found")
+	}
+	for _, grant := range []string{
+		"GRANT SELECT ON ALL TABLES IN SCHEMA guliangiam TO guliangiam_app",
+		"GRANT INSERT ON ALL TABLES IN SCHEMA guliangiam TO guliangiam_app",
+		"GRANT UPDATE ON ALL TABLES IN SCHEMA guliangiam TO guliangiam_app",
+		"GRANT DELETE ON ALL TABLES IN SCHEMA guliangiam TO guliangiam_app",
+		"GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA guliangiam TO guliangiam_app",
+	} {
+		if !strings.Contains(body, grant) {
+			t.Errorf("V27 is missing %q", grant)
+		}
+	}
+	if !strings.Contains(body, "CREATE TABLE IF NOT EXISTS guliangiam.session_credentials") {
+		t.Error("V27 must create guliangiam.session_credentials")
+	}
+	createIdx := strings.Index(body, "CREATE TABLE IF NOT EXISTS guliangiam.session_credentials")
+	grantIdx := strings.Index(body, "GRANT SELECT ON ALL TABLES IN SCHEMA guliangiam TO guliangiam_app")
+	if createIdx < 0 || grantIdx < 0 || grantIdx < createIdx {
+		t.Error("V27 role grants must run AFTER CREATE TABLE; grants before DDL miss newly created tables")
 	}
 }

@@ -51,7 +51,15 @@
 | completed | refunded → closed |
 | refunded | closed |
 
-**terminal:** ['cancelled', 'refunded', 'closed']
+**terminal:**
+- cancelled
+- refunded
+- closed
+
+**compensation:** cancelled 仅允许自 created / payment_pending（已收款前）；已支付取消走 refunded
+
+**invariants:**
+- 状态 ∈ {paid, completed, refunded, closed} ⟺ paid_at IS NOT NULL（ck_orders_paid_at）
 
 ### payments
 
@@ -80,7 +88,16 @@
 | succeeded | refunded → partially_refunded |
 | partially_refunded | refunded → partially_refunded |
 
-**terminal:** ['failed', 'cancelled', 'refunded']
+**terminal:**
+- failed
+- cancelled
+- refunded
+
+**invariants:**
+- status IN (succeeded, partially_refunded) ⟺ IsSettled() = true
+- refunded_amount + refunding_amount <= price (ck_payments_refund_limit)
+- partially_refunded 触发条件：Refund.Amount < AvailableForRefund
+- refunded 触发条件：Refund.Amount == AvailableForRefund（全额退款）
 
 ### subscriptions
 
@@ -108,7 +125,15 @@
 | active | past_due → cancelled |
 | past_due | active → expired |
 
-**terminal:** ['expired', 'cancelled']
+**terminal:**
+- expired
+- cancelled
+
+**恢复边：**
+
+| from | to |
+| --- | --- |
+| past_due | active |
 
 ### transactions
 
@@ -116,11 +141,32 @@
 - **column**: `['transaction_type', 'status']`
 - **check_constraint**: `['ck_transactions_type', 'ck_transactions_status']`
 
-**terminal:** ['completed', 'failed', 'cancelled']
-
-**transaction_type:** ['payment', 'refund', 'cancellation']
+**transaction_type:**
+- payment
+- refund
+- cancellation
 
 **transaction_note:** transaction_type 追加型不可变更；status=completed 后不可变
+
+**状态：**
+
+| state | terminal |
+| --- | --- |
+| pending |  |
+| completed | 🟥 |
+| failed | 🟥 |
+| cancelled | 🟥 |
+
+**合法迁移：**
+
+| from | to |
+| --- | --- |
+| pending | completed → failed → cancelled |
+
+**terminal:**
+- completed
+- failed
+- cancelled
 
 ### coupons
 
@@ -143,7 +189,8 @@
 | active | disabled → expired |
 | disabled | active → expired |
 
-**terminal:** ['expired']
+**terminal:**
+- expired
 
 ### products
 
@@ -166,7 +213,8 @@
 | draft | active → discontinued |
 | active | discontinued |
 
-**terminal:** ['discontinued']
+**terminal:**
+- discontinued
 
 ### plans
 
@@ -189,9 +237,10 @@
 | draft | active → archived |
 | active | archived |
 
-**discipline:** plans 不再使用 is_enabled 布尔开关；可售性由 status 单一承载
+**terminal:**
+- archived
 
-**terminal:** ['archived']
+**discipline:** plans 不再使用 is_enabled 布尔开关；可售性由 status 单一承载
 
 ### tickets
 
@@ -216,7 +265,10 @@
 | pending | open → resolved → closed |
 | resolved | pending → closed |
 
-**terminal:** ['closed']
+**terminal:**
+- closed
+
+**reopens:** closed 不可重开；重开建新单，使已闭环记录保留原始处置结论
 
 ### sessions
 
@@ -240,9 +292,14 @@
 | active | idle → revoked |
 | idle | active → expired |
 
-**discipline:** 登录成功必须轮换 SessionID（会话固定防护）
+**terminal:**
+- expired
+- revoked
 
-**terminal:** ['expired', 'revoked']
+**triggers:**
+- **revoked**: 登出 / family 撤销 / 强制下线 API / 风险引擎降级
+
+**discipline:** 登录成功必须轮换 SessionID（会话固定防护）
 
 ### tokens
 
@@ -258,13 +315,21 @@
 
 **model:** pending → consumed / expired；原子消费（UPDATE ... WHERE 状态守卫 或 DELETE RETURNING）；TTL 到期清理
 
-**device_flow:** {'states': ['pending', 'authorized', 'consumed'], 'rate_limiting': '连续超限 → denied（响应语义 slow_down 非状态）', 'replay_disposal': '授权码重放 → 拒绝 + 审计 + 关联令牌族撤销'}
+**device_flow:**
+- **states**:
+  - pending
+  - authorized
+  - consumed
+- **rate_limiting**: 连续超限 → denied（响应语义 slow_down 非状态）
+- **replay_disposal**: 授权码重放 → 拒绝 + 审计 + 关联令牌族撤销
 
 ### user_identities_merge
 
 - **table**: `user_identities`
 - **column**: `link_state`
 - **check_constraint**: `ck_user_identities_link_state`
+
+**codegen:** `false`
 
 **状态：**
 
@@ -282,13 +347,22 @@
 | auto_linked | merge_pending |
 | merge_pending | linked → rejected |
 
-**terminal:** ['linked', 'rejected']
+**terminal:**
+- linked
+- rejected
+
+**safeguards:**
+- 邮箱未验证的外部断言不得自动绑定
+- merge_pending 期间本地账号可正常登录（不阻塞）
+- 确认操作要求本地凭据二次验证
 
 ### webauthn_credentials
 
 - **table**: `webauthn_credentials`
 - **column**: `status`
 - **check_constraint**: `ck_webauthn_credentials_status`
+
+**codegen:** `false`
 
 **状态：**
 
@@ -305,7 +379,10 @@
 | active | revoked → deactivated |
 | deactivated | active → revoked |
 
-**terminal:** ['revoked']
+**terminal:**
+- revoked
+
+**login_guard:** 仅 active 凭证可用于认证断言校验；revoked/deactivated 签名一律拒绝并审计
 
 ### outbox
 
@@ -331,13 +408,21 @@
 | processing | succeeded → failed |
 | failed | pending → dead |
 
-**terminal:** ['succeeded', 'dead']
+**terminal:**
+- succeeded
+- dead
+
+**serialization:** SKIP LOCKED + locked_by/locked_at 租约
+
+**dead_fix:** dead 支持人工修复后重放入队（新行，不改历史）
 
 ### idempotency_keys
 
 - **table**: `idempotency_keys`
 - **column**: `status`
 - **check_constraint**: `ck_idempotency_keys_status`
+
+**codegen:** `false`
 
 **状态：**
 
@@ -347,7 +432,11 @@
 | succeeded |  |
 | failed |  |
 
-**discipline:** ['in_progress 并发同键 → 409 + Retry-After', 'failed 允许同键重试（新尝试）', 'succeeded 同键同体 → 首响应 + Idempotency-Replayed: true', 'succeeded 同键异体 → 409']
+**discipline:**
+- in_progress 并发同键 → 409 + Retry-After
+- failed 允许同键重试（新尝试）
+- succeeded 同键同体 → 首响应 + Idempotency-Replayed: true
+- succeeded 同键异体 → 409
 
 ### encryption_keys
 
@@ -373,7 +462,14 @@
 | active | retiring → revoked |
 | retiring | retired → revoked |
 
-**terminal:** ['retired', 'revoked']
+**terminal:**
+- retired
+- revoked
+
+**rotation_checklist:**
+- 旧版本零密文引用
+- 双人审批
+- 批量重加密断点续跑
 
 ### invitations
 
@@ -390,12 +486,17 @@
 | expired | 🟥 |
 | revoked | 🟥 |
 
-**terminal:** ['accepted', 'expired', 'revoked']
+**terminal:**
+- accepted
+- expired
+- revoked
 
 ### llm_providers
 
 - **table**: `guliangiam.llm_providers`
 - **column**: `status`
+
+**codegen:** `false`
 
 **状态：**
 
@@ -413,10 +514,14 @@
 | testing | active → disabled |
 | disabled | active |
 
+**terminal:** _（空）_
+
 ### llm_models
 
 - **table**: `guliangiam.llm_models`
 - **column**: `status`
+
+**codegen:** `false`
 
 **状态：**
 
@@ -431,12 +536,16 @@
 | --- | --- |
 | active | deprecated |
 | deprecated | active |
+
+**terminal:** _（空）_
 
 ### llm_model_aliases
 
 - **table**: `guliangiam.llm_model_aliases`
 - **column**: `status`
 
+**codegen:** `false`
+
 **状态：**
 
 | state | terminal |
@@ -451,11 +560,15 @@
 | active | deprecated |
 | deprecated | active |
 
+**terminal:** _（空）_
+
 ### provider_health
 
 - **table**: `guliangiam.llm_provider_health`
 - **column**: `state`
 - **check_constraint**: `ck_llm_health_state`
+
+**codegen:** `false`
 
 **状态：**
 
@@ -474,6 +587,19 @@
 | degraded | healthy → open |
 | open | half_open |
 | half_open | healthy → open |
+
+**terminal:** _（空）_
+
+**thresholds:**
+- **degraded_threshold**: `3`
+- **failure_threshold**: `5`
+- **half_open_window**: 30s
+- **consecutive_success_to_recover**: `1`
+
+**invariants:**
+- state=open 期间上游请求全部快速失败（ErrProviderUnavailable）
+- state=half_open 只允许 1 个探测请求（singleflight 或并发限制）
+- state=degraded 仍接受生产流量（IsAvailable=true）；open 期间成功不转移状态（陈旧探测，计数钉在阈值）
 
 ### llm_api_keys
 
@@ -494,7 +620,12 @@
 | --- | --- |
 | active | revoked → expired |
 
-**terminal:** ['revoked', 'expired']
+**terminal:**
+- revoked
+- expired
+
+**invariants:**
+- revoked_at != nil ⟺ state=revoked
 
 ### llm_providers_status
 
@@ -502,11 +633,33 @@
 - **column**: `status`
 - **check_constraint**: `ck_llm_providers_status`
 
+**values:**
+- active
+- disabled
+- testing
+
+**note:** CHECK 枚举；运行时迁移由管理面 API 触发，无独立状态机
+
 ### llm_providers_provider_type
 
 - **table**: `guliangiam.llm_providers`
 - **column**: `provider_type`
 - **check_constraint**: `ck_llm_providers_provider_type`
+
+**values:**
+- openai
+- anthropic
+- gemini
+- deepseek
+- glm
+- kimi
+- qwen
+- seed
+- ollama
+- vllm
+- custom
+
+**note:** 独立枚举（与 IAM 域 providers 表无复用关系）；provider_factory.go 按此分发上游适配器
 
 ### llm_providers_preferred_protocol
 
@@ -514,40 +667,73 @@
 - **column**: `preferred_protocol`
 - **check_constraint**: `ck_llm_providers_preferred_protocol`
 
+**values:**
+- openai
+- anthropic
+- gemini
+
 ### llm_models_status
 
 - **table**: `guliangiam.llm_models`
 - **column**: `status`
+
+**values:**
+- active
+- deprecated
 
 ### llm_model_aliases_status
 
 - **table**: `guliangiam.llm_model_aliases`
 - **column**: `status`
 
+**values:**
+- active
+- disabled
+
 ### llm_routes_status
 
 - **table**: `guliangiam.llm_routes`
 - **column**: `status`
+
+**values:**
+- active
+- disabled
 
 ### llm_quota_policies_status
 
 - **table**: `guliangiam.llm_quota_policies`
 - **column**: `status`
 
+**values:**
+- active
+- disabled
+
 ### llm_quota_policies_scope
 
 - **table**: `guliangiam.llm_quota_policies`
 - **column**: `scope`
+
+**values:**
+- organization
+- api_key
+- alias
 
 ### llm_usage_logs_status
 
 - **table**: `guliangiam.llm_usage_logs`
 - **column**: `status`
 
+**values:**
+- succeeded
+- failed
+- timeout
+
 ### pay_refunds
 
 - **table**: `guliangiam.pay_refunds`
 - **column**: `state`
+
+**codegen:** `false`
 
 **状态：**
 
@@ -566,13 +752,22 @@
 | requested | processing → failed → cancelled |
 | processing | succeeded → failed → cancelled |
 
-**terminal:** ['succeeded', 'failed', 'cancelled']
+**terminal:**
+- succeeded
+- failed
+- cancelled
+
+**invariants:**
+- Amount <= AvailableForRefund (SELECT FOR UPDATE 保证并发互斥)
+- ChannelRefundNo 非空 ⟺ state IN (processing, succeeded)
 
 ### pay_callback_receipts
 
 - **table**: `guliangiam.pay_callback_receipts`
 - **column**: `process_state`
 - **check_constraint**: `ck_receipts_process_state`
+
+**codegen:** `false`
 
 **状态：**
 
@@ -593,7 +788,12 @@
 | verified | normalized → rejected |
 | normalized | accepted → duplicated → rejected |
 
-**terminal:** ['rejected', 'duplicated', 'accepted']
+**terminal:**
+- rejected
+- duplicated
+- accepted
+
+**note:** 管线状态赋值一律经 CallbackReceipt.TransitionTo（validReceiptTransitions 唯一事实源）；design/commerce/payment.md §5.1 的持久化 verified 中间态与 UPSERT 冲突去重为目标态口径，运行期边界见该节注记
 
 ### records_chain
 
@@ -610,7 +810,11 @@
 | anchored | 🟥 |
 | broken | 🟥 |
 
-**terminal:** ['anchored', 'broken']
+**terminal:**
+- anchored
+- broken
+
+**note:** 链构建 Worker 异步从 pending 推进到 chained/anchored；校验失败进入 broken
 
 ### users_status
 
@@ -627,11 +831,17 @@
 | locked |  |
 | pending_verification |  |
 
+**terminal:** _（空）_
+
+**note:** 账户生命周期枚举（CHECK 承载）；无终态，各状态可经管理面 API 迁移
+
 ### access_lifecycle
 
 - **table**: `guliangiam.access_lifecycle`
 - **column**: `status`
 - **check_constraint**: `ck_access_lifecycle_status`
+
+**codegen:** `false`
 
 **状态：**
 
@@ -647,7 +857,11 @@
 | --- | --- |
 | active | expired → revoked |
 
-**terminal:** ['expired', 'revoked']
+**terminal:**
+- expired
+- revoked
+
+**note:** reclaimJITGrant 仅接受 status=active 的行（幂等：终态行直接跳过）；回收同事务撤销特权会话（RevokePrivilegedSessions）并发 iga.jit.expired / iga.jit.revoked 审计
 
 ### tenant_identity
 
@@ -672,7 +886,15 @@
 | active | failed → decommissioned |
 | failed | provisioning → decommissioned |
 
-**terminal:** ['decommissioned']
+**terminal:**
+- decommissioned
+
+**invariants:**
+- is_built_in = TRUE 的身份不得进入 decommissioned
+- status = active ⟺ provisioned_at IS NOT NULL
+- status = decommissioned ⟺ decommissioned_at IS NOT NULL
+
+**note:** CreateOrganization 在单事务内直接写 active（行级开通同步完成）；failed 仅用于异步/未来专用放置的失败态
 
 ### tenant_instance
 
@@ -697,7 +919,14 @@
 | active | failed → decommissioned |
 | failed | pending → decommissioned |
 
-**terminal:** ['decommissioned']
+**terminal:**
+- decommissioned
+
+**invariants:**
+- 每租户至多一条 is_primary 且 status <> 'decommissioned'（uq_tenant_instances_primary）
+- 拓扑是描述性元数据，不参与任何 RLS 谓词
+
+**note:** 区域迁移（切主）须写审计并触发 control.tenant_region_changed
 
 ### recon_items
 
@@ -722,4 +951,9 @@
 | resolved | approved → rejected |
 | rejected | pending |
 
-**terminal:** ['approved']
+**terminal:**
+- approved
+
+**invariants:**
+- approved 要求 approved_by 非空且 approved_by <> resolved_by（ck_pay_recon_items_operator_distinct_approver）
+- resolved 要求 resolved = TRUE

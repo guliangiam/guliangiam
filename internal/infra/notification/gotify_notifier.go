@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"io"
 	"net/http"
 	"strings"
 
@@ -79,13 +78,15 @@ func (n *GotifyNotifier) Send(ctx context.Context, notif *Notification) error {
 
 	resp, err := n.HTTPClient.Do(req)
 	if err != nil {
-		return apperrors.WrapInternalf(err, "gotify notification: send request")
+		return providerTransportError("gotify", "send request", err)
 	}
 	defer resp.Body.Close()
 
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		respBody, _ := io.ReadAll(resp.Body)
-		return apperrors.NewInternalf("gotify notification: unexpected status %d: %s", resp.StatusCode, string(respBody))
+		if _, err := readProviderResponseBody("gotify", resp); err != nil {
+			return err
+		}
+		return providerHTTPError("gotify", resp.StatusCode)
 	}
 	return nil
 }

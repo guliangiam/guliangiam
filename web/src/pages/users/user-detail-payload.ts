@@ -91,7 +91,7 @@ export function buildUserFormValues(user: UserDetail): UserFormValues {
     title: getStr(user.profile, "title"),
     signupApplication: user.signupApplicationId,
     needUpdatePassword: getBool(user.credentialSummary, "needUpdatePassword"),
-    lastChangePasswordTime: getStr(user.credentialSummary, "lastChangePasswordTime"),
+    lastChangePasswordTime: getStr(user.credentialSummary, "passwordUpdatedAt"),
     custom1: user.custom1,
     custom2: user.custom2,
     custom3: user.custom3,

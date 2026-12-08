@@ -66,6 +66,7 @@ export type ProviderFormValues = {
   admin: string;
   password: string;
   appId: string;
+  appSecret: string;
   agentId: string;
   contentType: string;
   sender: string;
@@ -130,6 +131,7 @@ export function createDefaultProvider(organizationId: string): ProviderFormValue
     admin: "",
     password: "",
     appId: "",
+    appSecret: "",
     agentId: "",
     contentType: "",
     sender: "",
@@ -190,6 +192,7 @@ export function detailToFormValues(detail: ProviderDetail): ProviderFormValues {
     admin: detail.admin,
     password: "",
     appId: detail.appId,
+    appSecret: "",
     agentId: detail.agentId,
     contentType: detail.contentType,
     sender: detail.sender,
@@ -316,6 +319,7 @@ export function buildCreatePayload(values: ProviderFormValues): CreateProviderPa
     clientSecret: values.clientSecret || undefined,
     clientSecret2: values.clientSecret2 || undefined,
     password: values.password || undefined,
+    appSecret: values.appSecret || undefined,
   };
 }
 
@@ -332,6 +336,7 @@ export function buildUpdatePayload(
     clientSecret: values.clientSecret || undefined,
     clientSecret2: values.clientSecret2 || undefined,
     password: values.password || undefined,
+    appSecret: values.appSecret || undefined,
     revision,
   };
 }

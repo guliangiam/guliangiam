@@ -4,6 +4,7 @@ import { fireEvent, render, waitFor, within } from "@testing-library/react";
 import { FormSection, Web3LoginPanel } from "./Web3LoginPanel";
 import { passkeyErrorMessage } from "./passkey-error";
 import { HttpError } from "@/shared/api/http";
+import { toast } from "@/shared/ui/GlForm";
 import type { TFunction } from "i18next";
 
 // Mock antd icons（jsdom 环境下 @ant-design/icons 是 undefined）
@@ -18,6 +19,10 @@ vi.mock("@ant-design/icons", () => ({
 
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({ t: (_key: string, fallback?: string) => fallback ?? "label" }),
+}));
+
+vi.mock("@/shared/ui/GlForm", () => ({
+  toast: { error: vi.fn(), success: vi.fn() },
 }));
 
 vi.mock("@/shared/api/iam/webauthn", () => ({
@@ -69,16 +74,18 @@ beforeAll(() => {
 describe("Web3LoginPanel smoke", () => {
   beforeEach(() => vi.clearAllMocks());
 
-  it("renders mode selector by default", () => {
-    const { container } = render(<Web3LoginPanel organizationSlug="built-in" />);
+  it("renders mode selector by default", async () => {
+    const { container, findByTestId } = render(<Web3LoginPanel organizationSlug="built-in" />);
     expect(container.firstChild).toBeTruthy();
+    await findByTestId("icon-thunder");
   });
 
-  it("renders form when initialMode=login", () => {
-    const { container } = render(
+  it("renders form when initialMode=login", async () => {
+    const { container, findByTestId } = render(
       <Web3LoginPanel organizationSlug="built-in" initialMode="login" />,
     );
     expect(container.firstChild).toBeTruthy();
+    await findByTestId("icon-thunder");
   });
 });
 
@@ -101,6 +108,7 @@ describe("Web3LoginPanel registration UV policy", () => {
     };
     // 若前端仍硬编码 preferred，这条断言会失败。
     expect(options.publicKey.authenticatorSelection?.userVerification).toBe("required");
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith("cancelled"));
   });
 });
 

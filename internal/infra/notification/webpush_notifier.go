@@ -110,7 +110,7 @@ func (n *WebPushNotifier) Send(ctx context.Context, notif *Notification) error {
 
 	resp, err := n.HTTPClient.Do(req)
 	if err != nil {
-		return apperrors.WrapInternalf(err, "webpush notification: send request")
+		return providerTransportError("webpush", "send request", err)
 	}
 	defer resp.Body.Close()
 

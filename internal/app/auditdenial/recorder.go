@@ -112,7 +112,10 @@ func (r *Recorder) Record(ctx context.Context, event platformaudit.Event) {
 	if action == "" {
 		action = "authz.deny"
 	}
-	key := strings.Join([]string{event.ActorID, event.TargetTenant, event.ResourceType, event.Reason}, "|")
+	key := strings.Join([]string{
+		event.OrganizationID, event.ActorID, event.TargetTenant, action,
+		event.ResourceType, event.ResourceID, event.Reason,
+	}, "|")
 	count := 1
 	if r.Deduper != nil {
 		var duplicate bool

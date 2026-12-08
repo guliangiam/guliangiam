@@ -10,6 +10,7 @@ import (
 
 	"github.com/DATA-DOG/go-sqlmock"
 	domain "github.com/guliangiam/guliangiam/internal/domain/invitations"
+	apperrors "github.com/guliangiam/guliangiam/internal/platform/errors"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -266,7 +267,7 @@ func TestRepository_Update_Success(t *testing.T) {
 		ExpiresAt:      fixedLater,
 		InvitedBy:      testUserID,
 		UpdatedAt:      fixedNow,
-		Revision:       1,
+		Revision:       2, // app increments before Update; WHERE uses Revision-1
 	}
 	err := r.Update(context.Background(), inv)
 	require.NoError(t, err)
@@ -288,6 +289,9 @@ func TestRepository_Update_Conflict(t *testing.T) {
 			testOrgID,
 		).
 		WillReturnResult(sqlmock.NewResult(0, 0))
+	mock.ExpectQuery(regexp.QuoteMeta(querySelectInvitationRevisionForOrganization)).
+		WithArgs(testID, testOrgID).
+		WillReturnRows(sqlmock.NewRows([]string{"revision"}).AddRow(int64(3)))
 
 	r := NewRepository(db)
 	inv := &domain.Invitation{
@@ -301,11 +305,12 @@ func TestRepository_Update_Conflict(t *testing.T) {
 		ExpiresAt:      fixedLater,
 		InvitedBy:      testUserID,
 		UpdatedAt:      fixedNow,
-		Revision:       1,
+		Revision:       2,
 	}
 	err := r.Update(context.Background(), inv)
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "conflict")
+	appErr := apperrors.FromError(err)
+	assert.Equal(t, apperrors.CodePreconditionFailed, appErr.Code)
+	assert.Equal(t, int64(3), appErr.Meta["revision"])
 	assert.NoError(t, mock.ExpectationsWereMet())
 }
 

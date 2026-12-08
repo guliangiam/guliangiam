@@ -82,6 +82,19 @@ export default function CartPage() {
         }
       }
 
+      if (results.length > 0) {
+        // 成功项已经生成订单，必须立即从购物车移除并持久化；否则部分失败后
+        // 用户重试会为成功项重复下单。失败项保留，便于只重试未完成部分。
+        const failedProductIds = new Set(errors.map(({ item }) => item.productId));
+        const remaining = cartItems.filter((item) => failedProductIds.has(item.productId));
+        setCartItems(remaining);
+        if (remaining.length === 0) {
+          localStorage.removeItem("guliangiam-cart");
+        } else {
+          localStorage.setItem("guliangiam-cart", JSON.stringify(remaining));
+        }
+      }
+
       if (errors.length > 0) {
         const failedNames = errors.map((e) => e.item.displayName).join(", ");
         message.error(t("cart.partialCheckoutFailed", { failedItems: failedNames }));

@@ -3,38 +3,55 @@ package aigateway
 import (
 	"context"
 	"encoding/json"
+	"log/slog"
 	"time"
 
 	domainoutbox "github.com/guliangiam/guliangiam/internal/domain/outbox"
+	apperrors "github.com/guliangiam/guliangiam/internal/platform/errors"
 )
 
-// enqueueOutboxEvent 把一个审计事件写到 Outbox Repo（Fail-Open）。
-// - outbox 为 nil 时直接 return（开发环境友好）
-// - payload 是业务字段 map —— 序列化成 JSON 写入 OutboxEvent.Payload
-// - 任何 error 都被吞掉，不阻断主链路（和 UsageLog.Create 的设计一致）
-//
-// Design doc §13: ai.usage.recorded / ai.quota.exceeded / ai.provider.circuit_opened
-// 通过 Outbox 投递到 metering_events + 通知下游。
+// enqueueOutboxEvent 写健康/配额等旁路事件，保留 best-effort 语义。
+// 用量事件必须调用 enqueueOutboxEventStrict 并传入事务绑定仓储。
 func (s *GatewayService) enqueueOutboxEvent(
 	ctx context.Context,
 	aggregateType, aggregateID, eventType, orgID string,
 	availableAt time.Time,
 	payload map[string]any,
 ) {
-	if s.Outbox == nil {
-		return // Outbox 未配置 → 跳过（Fail-Open）
+	if err := s.enqueueOutboxEventStrict(ctx, s.Outbox, aggregateType, aggregateID, eventType, orgID, availableAt, payload); err != nil {
+		slog.ErrorContext(ctx, "aigateway outbox event enqueue failed",
+			"aggregate_type", aggregateType, "event_type", eventType,
+			"error_class", string(apperrors.FromError(err).Code), "error", err)
+	}
+}
+
+// enqueueOutboxEventStrict 返回 UUID/JSON/Enqueue 的全部错误，供用量事务回滚。
+func (s *GatewayService) enqueueOutboxEventStrict(
+	ctx context.Context,
+	outbox domainoutbox.Repository,
+	aggregateType, aggregateID, eventType, orgID string,
+	availableAt time.Time,
+	payload map[string]any,
+) error {
+	if outbox == nil {
+		return apperrors.NewUnavailable("outbox repository not configured")
+	}
+	if s.UUID == nil {
+		return apperrors.NewUnavailable("outbox id generator not configured")
 	}
 	payloadBytes, err := json.Marshal(payload)
 	if err != nil {
-		// 序列化失败不阻断主链路 — 这个事件就丢了
-		return
+		return apperrors.WrapInternal(err, "marshal outbox payload")
 	}
 	var orgPtr *string
 	if orgID != "" {
 		orgPtr = &orgID
 	}
-	id, _ := s.UUID.NewString()
-	_ = s.Outbox.Enqueue(ctx, &domainoutbox.OutboxEvent{
+	id, err := s.UUID.NewString()
+	if err != nil {
+		return apperrors.WrapInternal(err, "generate outbox event id")
+	}
+	if err := outbox.Enqueue(ctx, &domainoutbox.OutboxEvent{
 		ID:             id,
 		OrganizationID: orgPtr,
 		AggregateType:  aggregateType,
@@ -44,7 +61,10 @@ func (s *GatewayService) enqueueOutboxEvent(
 		Payload:        payloadBytes,
 		MaxAttempts:    3,
 		AvailableAt:    availableAt,
-	})
+	}); err != nil {
+		return apperrors.WrapInternal(err, "enqueue outbox event")
+	}
+	return nil
 }
 
 // enqueueQuotaExceeded 是 enqueueOutboxEvent 的便捷封装——RPM / TPM 两个

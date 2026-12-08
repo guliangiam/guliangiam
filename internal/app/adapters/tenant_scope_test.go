@@ -70,7 +70,7 @@ func TestByIDOperations_RequireOrganizationID(t *testing.T) {
 func TestGetAdapter_CrossTenantIsNotFound(t *testing.T) {
 	t.Parallel()
 	ctrl := gomock.NewController(t)
-	uow := uowmock.NewMockUnitOfWork(ctrl)
+	uow := uowmock.NewAuditUnitOfWork(ctrl)
 	repo := adaptersmock.NewMockRepository(ctrl)
 	uow.EXPECT().Adapters().Return(repo).AnyTimes()
 	repo.EXPECT().GetByID(gomock.Any(), "foreign-adapter", "own-org").
@@ -87,7 +87,7 @@ func TestGetAdapter_CrossTenantIsNotFound(t *testing.T) {
 func TestPatchAdapter_CrossTenantWritesNothing(t *testing.T) {
 	t.Parallel()
 	ctrl := gomock.NewController(t)
-	uow := uowmock.NewMockUnitOfWork(ctrl)
+	uow := uowmock.NewAuditUnitOfWork(ctrl)
 	repo := adaptersmock.NewMockRepository(ctrl)
 	uow.EXPECT().Adapters().Return(repo).AnyTimes()
 	uow.EXPECT().WithinTransaction(gomock.Any(), gomock.Any()).DoAndReturn(
@@ -110,7 +110,7 @@ func TestPatchAdapter_CrossTenantWritesNothing(t *testing.T) {
 func TestDeleteAdapter_CrossTenantWritesNothing(t *testing.T) {
 	t.Parallel()
 	ctrl := gomock.NewController(t)
-	uow := uowmock.NewMockUnitOfWork(ctrl)
+	uow := uowmock.NewAuditUnitOfWork(ctrl)
 	repo := adaptersmock.NewMockRepository(ctrl)
 	uow.EXPECT().Adapters().Return(repo).AnyTimes()
 	uow.EXPECT().WithinTransaction(gomock.Any(), gomock.Any()).DoAndReturn(
@@ -134,7 +134,7 @@ func TestDeleteAdapter_CrossTenantWritesNothing(t *testing.T) {
 func TestTestConnection_CrossTenantIsNotFound(t *testing.T) {
 	t.Parallel()
 	ctrl := gomock.NewController(t)
-	uow := uowmock.NewMockUnitOfWork(ctrl)
+	uow := uowmock.NewAuditUnitOfWork(ctrl)
 	repo := adaptersmock.NewMockRepository(ctrl)
 	uow.EXPECT().Adapters().Return(repo).AnyTimes()
 	repo.EXPECT().GetByID(gomock.Any(), "foreign-adapter", "own-org").
@@ -151,7 +151,7 @@ func TestTestConnection_CrossTenantIsNotFound(t *testing.T) {
 func TestPolicyOperations_CrossTenantAreNotFound(t *testing.T) {
 	t.Parallel()
 	ctrl := gomock.NewController(t)
-	uow := uowmock.NewMockUnitOfWork(ctrl)
+	uow := uowmock.NewAuditUnitOfWork(ctrl)
 	repo := adaptersmock.NewMockRepository(ctrl)
 	uow.EXPECT().Adapters().Return(repo).AnyTimes()
 	repo.EXPECT().GetByID(gomock.Any(), "foreign-adapter", "own-org").

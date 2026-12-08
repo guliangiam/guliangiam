@@ -3,6 +3,7 @@ package enforcers
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"strings"
 	"time"
 
@@ -101,14 +102,18 @@ func (r Repository) Create(ctx context.Context, e *domain.Enforcer) error {
 }
 
 func (r Repository) Update(ctx context.Context, e *domain.Enforcer) error {
+	expectedRevision := e.Revision - 1
 	var newRevision int64
 	err := r.db.QueryRow(ctx, queryUpdateEnforcer,
 		e.DisplayName, e.Description, nullableUUID(e.ModelID), nullableUUID(e.AdapterID), e.IsEnabled,
-		e.Owner, e.UpdatedAt, e.Revision-1, e.ID, e.OrganizationID).Scan(&newRevision)
-	if err != nil {
-		if err == pgx.ErrNoRows {
-			return apperrors.NewConflict("enforcer revision conflict")
+		e.Owner, e.UpdatedAt, expectedRevision, e.ID, e.OrganizationID).Scan(&newRevision)
+	if errors.Is(err, pgx.ErrNoRows) {
+		if classifyErr := shared.ClassifyRevisionZeroRows(ctx, r.db, querySelectEnforcerRevision, "enforcer", "enforcer not found", expectedRevision, e.ID, e.OrganizationID); classifyErr != nil {
+			return classifyErr
 		}
+		newRevision, err = shared.ReadCurrentRevision(ctx, r.db, querySelectEnforcerRevision, "enforcer not found", e.ID, e.OrganizationID)
+	}
+	if err != nil {
 		return err
 	}
 	e.Revision = newRevision

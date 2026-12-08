@@ -69,6 +69,18 @@ describe("auth self-profile client", () => {
     expect(JSON.parse(String(options.body))).toEqual({ displayName: "New", bio: "hi" });
   });
 
+  it("omits contact fields rejected by the strict self-profile DTO", async () => {
+    await updateOwnProfile({
+      displayName: "New",
+      email: "new@example.com",
+      phone: "+8613900000000",
+      countryCode: "CN",
+    });
+    const { url, options } = lastCall();
+    expect(url).toBe("/api/v1/auth/profile");
+    expect(JSON.parse(String(options.body))).toEqual({ displayName: "New", countryCode: "CN" });
+  });
+
   it("initiates self real-name verification via POST", async () => {
     mockRequestDocumentJson.mockResolvedValue({ status: "pending", data: {} });
     await verifyOwnIdentification();

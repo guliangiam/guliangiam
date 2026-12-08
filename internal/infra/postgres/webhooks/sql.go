@@ -107,7 +107,12 @@ SET display_name = $1,
     use_exponential_backoff = $23,
     updated_at = $24,
     revision = revision + 1
-WHERE id = $26::uuid AND revision = $25 RETURNING revision`
+WHERE id = $26::uuid AND revision = $25
+  AND organization_id = guliangiam.resolve_org_id($27) RETURNING revision`
+
+	querySelectWebhookRevision = `
+SELECT revision FROM "guliangiam".webhooks
+WHERE id = $1::uuid AND organization_id = guliangiam.resolve_org_id($2)`
 
 	queryDeleteWebhook = `
 DELETE FROM "guliangiam".webhooks

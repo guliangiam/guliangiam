@@ -103,9 +103,9 @@ func TestCoupons_IncrementUsage_GuardRejectionIsConflict(t *testing.T) {
 	assert.Equal(t, apperrors.CodeConflict, appErr.Code)
 }
 
-// BE-C-06: a zero-row Update with the row still present is a revision conflict,
-// not a silent success and not a misleading NotFound.
-func TestCoupons_Update_ZeroRowsWithRowPresentIsConflict(t *testing.T) {
+// A zero-row Update with the row still present is a stale CAS attempt. It must
+// be 412 with the current revision, not a silent success, 409, or NotFound.
+func TestCoupons_Update_ZeroRowsWithRowPresentIsPreconditionFailed(t *testing.T) {
 	db := &shared.MockDBTX{
 		ExecFn: func(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error) {
 			return pgconn.NewCommandTag("UPDATE 0"), nil
@@ -118,7 +118,24 @@ func TestCoupons_Update_ZeroRowsWithRowPresentIsConflict(t *testing.T) {
 	err := repo.Update(context.Background(), &domain.Coupon{ID: "c-1", OrganizationID: "org-1", Revision: 3})
 	var appErr *apperrors.Error
 	require.ErrorAs(t, err, &appErr)
-	assert.Equal(t, apperrors.CodeConflict, appErr.Code)
+	assert.Equal(t, apperrors.CodePreconditionFailed, appErr.Code)
+	assert.Equal(t, 412, appErr.HTTPStatus())
+	assert.Equal(t, int64(9), appErr.Meta["revision"])
+}
+
+func TestCoupons_Update_ZeroRowsRereadErrorPropagates(t *testing.T) {
+	rereadErr := assert.AnError
+	db := &shared.MockDBTX{
+		ExecFn: func(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error) {
+			return pgconn.NewCommandTag("UPDATE 0"), nil
+		},
+		QueryRowFn: func(ctx context.Context, sql string, args ...any) pgx.Row {
+			return shared.NewMockRow(nil, rereadErr)
+		},
+	}
+	err := NewRepository(db).Update(context.Background(), &domain.Coupon{ID: "c-1", OrganizationID: "org-1", Revision: 3})
+	require.ErrorIs(t, err, rereadErr)
+	assert.NotEqual(t, apperrors.CodeNotFound, apperrors.FromError(err).Code)
 }
 
 func TestCoupons_Update_ZeroRowsWithRowGoneIsNotFound(t *testing.T) {

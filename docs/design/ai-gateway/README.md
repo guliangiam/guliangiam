@@ -2,12 +2,12 @@
 
 > 设计锚点：[DESIGN:ai-gateway/README]
 
-> **定位**：AI 网关域目标态设计规范。结构事实源 `contracts/schema/75_ai_gateway.yaml`；路由事实源 `internal/transport/http/api/v1/aigateway/routes.go`；权限点事实源 `contracts/registries/permissions.yaml`（aigateway 域）
-> **关联 ADR**：ADR-034（部署形态：同进程 vs 独立数据面）、ADR-005（端口接口）、ADR-006（无 ORM）、ADR-009（密钥托管）、ADR-015（密钥轮换）、ADR-016（RLS）、ADR-022（声明式 Schema）、ADR-023（多数据库方言）、ADR-008/017（Outbox）
+> **定位**：AI 网关域设计规范。结构事实源 `contracts/schema/75_ai_gateway.yaml`；路由事实源 `internal/transport/http/api/v1/aigateway/routes.go`；权限点事实源 `contracts/registries/permissions.yaml`（aigateway 域）
+> **关联 ADR**：ADR-018（统一幂等性）、ADR-034（部署形态：同进程 vs 独立数据面）、ADR-005（端口接口）、ADR-006（无 ORM）、ADR-009（密钥托管）、ADR-015（密钥轮换）、ADR-016（RLS）、ADR-022（声明式 Schema）、ADR-023（多数据库方言）、ADR-008/017（Outbox）
 
 ## 1. 设计前提：为什么不是单一 OpenAI 兼容面
 
-当前 LLM 供应商格局已经发生变化——Anthropic Messages 已成为独立事实标准（Claude Code、Cline 原生使用），Gemini 的 `generateContent` 结构无法无损降维到 OpenAI 格式，部分国产模型同时暴露 OpenAI 和 Anthropic 协议面。如果坚持"单一 OpenAI 兼容面"，调用方使用原生 SDK 时会被迫做双重协议转换（调用方 SDK 协议 → OpenAI 兼容面 → 上游原生协议），引入语义损失。
+LLM 供应商协议呈多极格局——Anthropic Messages 已成为独立事实标准（Claude Code、Cline 原生使用），Gemini 的 `generateContent` 结构无法无损降维到 OpenAI 格式，部分国产模型同时暴露 OpenAI 和 Anthropic 协议面。如果坚持"单一 OpenAI 兼容面"，调用方使用原生 SDK 时会被迫做双重协议转换（调用方 SDK 协议 → OpenAI 兼容面 → 上游原生协议），引入语义损失。
 
 因此本方案的设计原则是：**以 Canonical（内部规范）表示作为转换中枢，对外暴露多协议面，对内按供应商协议直连或适配**。
 
@@ -259,24 +259,30 @@ internal/app/aigateway/
 ```go
 // app/aigateway/gateway_service.go 核心流程（伪代码）
 func (s *GatewayService) Chat(ctx context.Context, canonical *CanonicalRequest, face string) (*CanonicalResponse, error) {
-    // 1. 鉴权（API Key 或会话）
+    // 1. 鉴权（API Key 或会话），取得可信组织与调用主体
     apiKey, err := s.authz.Authenticate(ctx, canonical)
-    // 2. 配额预检（RPM/TPM/预算）
+    // 2. 请求级幂等（ADR-018）：校验 Idempotency-Key、指纹与 scope；
+    //    命中进行中占位或已完成响应时直接返回，不执行配额、上游与计量
+    result, replayed, err := s.idempotency.Resolve(ctx, requestContext)
+    if replayed || err != nil {
+        return result, err
+    }
+    // 3. 配额预检（RPM/TPM/预算）
     if err := s.quota.Check(ctx, apiKey, canonical.ModelAlias); err != nil {
         return nil, ErrAIGWQuotaExceeded
     }
-    // 3. 路由解析
+    // 4. 路由解析
     resolution, err := s.router.Resolve(ctx, canonical.ModelAlias, canonical)
-    // 4. 熔断检查
+    // 5. 熔断检查
     if resolution.Health.State == "open" {
         return nil, ErrAIGWProviderCircuitOpen
     }
-    // 5. 上游调用（带 failover）
+    // 6. 上游调用（带 failover）
     result, attempt, failoverFrom, err := s.callWithFailover(ctx, canonical, resolution)
-    // 6. 用量计量（同事务写 usage_logs + Outbox）
+    // 7. 用量计量（同事务写 usage_logs + Outbox）
     s.usage.Record(ctx, canonical, resolution, result, attempt, failoverFrom)
-    // 7. 返回（协议面适配器逆转换由 Transport 层负责）
-    return result, nil
+    // 8. 完成请求级幂等记录并返回（协议面适配器逆转换由 Transport 层负责）
+    return s.idempotency.Complete(ctx, requestContext, result, err)
 }
 ```
 
@@ -300,9 +306,9 @@ internal/infra/
 │   ├── stream.go                // SSE 流式解析/转发工具
 │   ├── factory.go               // 适配器工厂（按 provider_type + preferred_protocol 创建）
 │   └── ssrf_client.go           // SafeHTTPClient 封装（复用 platform/ssrf）
-└── aicache/                     // [规划态，未建成] 配置缓存（Redis + 本地缓存，TTL 30s，写路径主动失效），见 ADR-034
-    └── config_cache.go          // [规划态] 落地前以 internal/infra/ 目录实测为准
 ```
+
+**配置缓存架构要求**：供应商、模型、别名、路由与价格等高频读取配置采用进程内与 Redis 两级缓存时，TTL 必须为 30 秒；管理面写入、撤销、启停和价格版本生效时必须主动失效。缓存键必须包含可信 `organization_id` 与配置版本，缓存未命中或读取故障时回源权威仓储，不得跨租户复用，也不得把缓存命中当作绕过授权、配额或请求级幂等的依据。缓存包名与目录归属不属于本契约，部署形态见 ADR-034。
 
 ### 6.4 Transport 层（`internal/transport/http/api/v1/aigateway/`）
 
@@ -342,6 +348,10 @@ internal/transport/http/api/v1/aigateway/
 | `x-api-key: sk-xxx` | Anthropic SDK 兼容 | 全部 |
 
 `x-goog-api-key` 不在读取集合内；Gemini 协议面同样使用上表头。
+
+API Key 的 `allowedAliases` 是数据面授权边界：未设置或空数组表示不限制；非空时请求 alias 必须逐字精确匹配（大小写敏感），不匹配须在请求校验、路由解析、配额检查和上游调用之前返回 `403 forbidden`。`Chat`、`ChatStream`、`Embedding` 与 `GET models` 使用同一语义；`GET models` 仅返回当前组织中可用且命中白名单的 alias。
+
+路由解析只接受当前组织的可用实体：alias 必须为 `active` 且未软删除，route 必须为 `active` 且未软删除，model 必须为 `active` 且未软删除，provider 必须为 `active` 且未软删除；`deprecated` model 与 `testing` provider 不承接实时流量。组织非空时，routes、models、providers 和 health 均使用显式组织窄查询；仓储查询故障必须传播，不得降级为“无路由”或“全部不健康”。
 
 ---
 
@@ -450,7 +460,7 @@ AI 网关与既有三个 AI 相关域的职责边界与整合决策（后端域�
 
 **决策**：不并入 AI 网关菜单组。`gateway.Server` 是通用后端服务注册；`gateway.Site` 是前端站点（`host, ssl, cert_id, health_check, alert`）——可代理任何业务系统，不是 AI 特有。把"业务站点健康检查"和"AI 供应商熔断健康"放在同一菜单组会增加管理员心智负担。
 
-例外：`gateway/app/mcp.go` 的 MCP 代理属于 tool_use 基础设施，目标态归入 aigateway 域；gateway 域的 servers/sites 保持独立。
+例外：`gateway/app/mcp.go` 的 MCP 代理属于 tool_use 基础设施，职责归入 aigateway 域；gateway 域的 servers/sites 保持独立。
 
 ### 8.5 前端文件契约
 
@@ -459,7 +469,7 @@ AI 网关与既有三个 AI 相关域的职责边界与整合决策（后端域�
 | `web/src/app/router/ai-routes.tsx` | AI 网关路由组装 | `check-frontend-coverage.py` |
 | `web/src/app/router/router.tsx` | 聚合 `...aiRoutes` | `check-ui-wiring.py` |
 | `web/src/features/navigation/menu.tsx` | AI 网关顶级分组 + 子菜单 | `menu.test.ts` |
-| `docs/design/frontend/README.md` | 菜单树目标态 | `check-frontend-coverage.py` |
+| `docs/design/frontend/README.md` | 菜单树设计契约 | `check-frontend-coverage.py` |
 
 ---
 
@@ -559,28 +569,31 @@ aigateway_enums:
 
 ## 13. 审计事件登记（Outbox + records）
 
-事件名注册表为 `contracts/registries/events.yaml` 的 `ai` 命名空间；数据面发出的 `ai.usage.recorded`（`internal/app/aigateway/gateway_quota.go`）须登记于该命名空间（一致性由 `check-registry-sync.py` 门禁收敛）。
+事件名注册表为 `contracts/registries/events.yaml` 的 `ai` 命名空间；`ai.usage.recorded` 的 producer 位于 `internal/app/aigateway/gateway_quota.go`，consumer 位于 `internal/app/aigateway/outbox_handlers.go`。
 
+**`ai.usage.recorded` payload 契约**：事件必须完整携带下列字段；字段名、类型、必填性与语义由事件注册表、producer 与 consumer 同批定义和校验，禁止任一侧静默补默认值或丢弃关联字段。
 
-```yaml
-ai:
-  - event: ai.usage.recorded
-    severity: info
-    fields: [organization_id, api_key_id, alias_id, provider_id, model_id, input_tokens, output_tokens, cost_amount, currency, request_id]
-    # Outbox 投递：Consumer 写入 llm_metering_events（AI 审计）+ metering_events（商业计费归集），见 internal/app/aigateway/outbox_handlers.go
-  - event: ai.quota.exceeded
-    severity: high
-    fields: [organization_id, api_key_id, limit_type, current_usage, limit_value, request_id]
-    # Outbox 投递：Consumer 触发通知
-  - event: ai.provider.circuit_opened
-    severity: high
-    fields: [organization_id, provider_id, failure_count]
-    # Outbox 投递：Consumer 触发通知 + 更新 llm_provider_health
-  - event: ai.provider.circuit_closed
-    severity: info
-    fields: [organization_id, provider_id]
-    # Outbox 投递：Consumer 更新 llm_provider_health
-```
+| 字段 | 类型 | 必填 | 语义 |
+|------|------|------|------|
+| `schema_version` | string | 是 | payload 契约版本，用于兼容校验 |
+| `organization_id` | string | 是 | 可信租户 ID，与 Outbox item 组织一致 |
+| `usage_log_id` | string | 是 | `llm_usage_logs` 主键，关联原始用量账本 |
+| `request_id` | string | 是 | 数据面请求关联 ID，用于 Trace、日志与请求级幂等审计 |
+| `provider_id` / `model_id` / `alias_id` | string | 是 | 实际供应商、物理模型与逻辑别名关联 |
+| `protocol_face` | string | 是 | `openai` / `anthropic` / `gemini` |
+| `api_key_id` | string | 是 | 计费与鉴权主体；无 API Key 的调用必须在契约中定义等价主体 |
+| `price_version_id` | string | 是 | 该次成本计算使用的价格快照 |
+| `input_tokens` / `output_tokens` / `total_tokens` | integer | 是 | 非负 Token 用量，总数满足一致性约束 |
+| `cost_amount` | decimal string | 是 | 按 §15 书面裁决计算并舍入的成本，禁止二进制浮点序列化 |
+| `currency` | string | 是 | 与 `cost_amount` 同时显式携带的 ISO 4217 币种 |
+| `cost_unit` / `cost_scale` | string / integer | 是 | 成本计量单位与十进制小数位，与书面裁决一致 |
+| `exchange_rate_snapshot_id` | string | 条件必填 | 发生币种换算时关联汇率快照；原币直计时为空串 |
+| `occurred_at` | string | 是 | 用量发生时间（RFC 3339） |
+| `status` / `error_code` | string | 是 | 用量状态与净化后的失败分类；无失败时 `error_code` 为空串 |
+
+producer 必须在 `llm_usage_logs` 与 Outbox 的同一事务内写入完全一致的关联字段和成本事实；consumer 必须校验 payload 与 Outbox envelope 的组织、aggregate ID、事件类型一致，并校验 `usage_log_id`、Token、成本、币种、单位、精度、汇率快照和价格快照可关联。校验失败必须拒绝该次消费并进入可重试失败路径，不得写入不完整的 `llm_metering_events` 或 `metering_events`。registry、producer、consumer 与契约测试必须同批变更；缺失 `currency`、`request_id` 或 `usage_log_id` 均构成契约不满足。
+
+其他已登记事件及 severity 以注册表为准；`llm_metering_events` 保存 AI 审计投影，`metering_events` 接收商业计量事件。
 
 **records 同事务写入**（高风险操作）：
 
@@ -603,40 +616,75 @@ ai:
 | `ai.tokens.input` | tokens | 每次推理完成后 | 输入 Token |
 | `ai.tokens.output` | tokens | 每次推理完成后 | 输出 Token |
 | `ai.requests` | count | 每次推理完成后 | 请求次数（成功/失败均计数） |
-| `ai.cost` | micro_usd | 每次推理完成后 | 成本（微美元，DECIMAL(19,6) 换算） |
+| `ai.cost` | 按 §15 裁决的成本计量单位 | 每次推理完成后 | 必须同时暴露币种、单位与精度；数据库 `DECIMAL(19,4)` 仅是存储约束，不构成成本口径裁决 |
 
-### 14.2 事件唯一 ID
+### 14.2 两层独立幂等契约
 
-`event_uid = sha256(request_id + attempt_no)`——`request_id` 是全链路 Trace ID，`attempt_no` 是调用尝试编号（failover 时 attempt_no=2+）。同一 `(request_id, attempt_no)` 组合保证幂等。
+**第一层：Outbox item ID 消费幂等**。consumer 以 Outbox item ID 加事件后缀构造稳定键，分别为 `:tokens` 与 `:cost`；`llm_metering_events` 以 Outbox item ID 去重。该层只保证至少一次投递下同一事件不重复产生计量副作用，不保证同一客户端请求只调用上游一次，也不提供客户端响应重放。
+
+**第二层：AI 协议面请求级幂等**。AI `/api/v1/ai/faces/...` 必须按 [ADR-018](../../adr/ADR-018-unified-idempotency.md) 的请求语义指纹、scope、进行中占位、完成记录与响应重放机制实现专用 `Idempotency-Key` 契约。管理面统一幂等中间件的覆盖不能替代本层；协议面路由不得以“未挂载 management 中间件”为由跳过请求级幂等。
+
+- 所有会触发推理、用量或商业计量副作用的 AI 协议面写请求必须携带规范 `Idempotency-Key`；缺键返回 428，格式非法返回 422。
+- scope 必须由路由标识、可信 `organization_id` 与完成鉴权的 API Key 或等价调用主体共同构成，禁止使用请求体中的组织标识，也禁止跨主体重放。
+- 请求指纹按 ADR-018 覆盖 HTTP 方法、完整 `RequestURI`、`Content-Type`、条件请求头与原始请求体；协议适配后的 Canonical 语义不得替代原始请求指纹。
+- 同 scope、同键、同指纹且记录为 `in_progress` 时返回 409 与 `Retry-After`，不得再次调用上游；同键不同指纹返回 409，不得覆盖首次记录。
+- 首次响应及可重放元数据必须持久化；相同请求再次到达时返回首次状态码、协议响应体与必要响应头，并设置 `Idempotency-Replayed: true`，不得重复上游调用、配额扣减、`llm_usage_logs`、Outbox 或商业计量写入。
+- 流式请求同样必须先取得幂等占位再调用上游；重放不得再次产生上游副作用，必须按对应协议返回已持久化的完成结果或明确的进行中响应。首字节发出后的断连恢复规则必须在协议契约与测试中明确，禁止把消费幂等误称为流式响应重放。
+- 缓存命中前仍须完成 API Key 有效性、租户与别名授权校验；键的 TTL、容量、并发获取与完成更新遵循 ADR-018，存储故障 fail-closed。
 
 ### 14.3 事件流
 
 ```
-数据面推理完成
-  ├─ 写 llm_usage_logs
-  ├─ 写 Outbox (event_type='ai.usage.recorded', event_uid=sha256(...))
+数据面请求级幂等占位
+  ├─ 写 llm_usage_logs（usage_log_id / request_id）
+  ├─ 写 Outbox（event_type='ai.usage.recorded'；payload 契约见 §13）
   └─ COMMIT（同事务）
         │
         ▼ Outbox Worker（internal/app/aigateway/outbox_handlers.go）
-        ├─ llm_metering_events（AI 网关审计表，所有 aggregate_type）
-        └─ metering_events（商业计费表，仅 llm_usage + ai.usage.recorded）
+        ├─ 校验 registry / producer / consumer 同版 payload schema
+        ├─ llm_metering_events（AI 网关审计表，按 Outbox item ID 去重）
+        └─ metering_events（商业计费表，按 Outbox item ID + 事件后缀去重）
 ```
 
 商业计量域边界见《[commerce/metering.md](../commerce/metering.md)》：Token 计数/配额/价格归本域，计费归集账期归商业计量域。
 
 ---
 
-## 15. 成本计算口径
+## 15. 成本计算契约
 
 
 | 维度 | 规则 |
 |------|------|
-| 价格来源 | `llm_price_versions` 表快照（按 `model_id` + `effective_from` 选最新版本） |
-| 成本计算 | `cost = (input_tokens / 1_000_000) * input_price_per_1m + (output_tokens / 1_000_000) * output_price_per_1m` |
-| 币种 | 价格币种 ≠ 成本币种：按汇率换算为统一币种（默认 USD），汇率由日更新的 `exchange_rates` 配置提供 |
-| 缓存 | [规划态] 价格快照缓存在 `aicache`（TTL 30s），写路径主动失效；该包未建成（ADR-034），当前价格读取无缓存层 |
-| 失败请求 | 失败请求不写成本（`cost_amount = 0`），但仍写 Token 用量（如果上游返回了 usage） |
-| failover | 多次尝试的成本按**最终成功的尝试**计算；失败尝试的成本单独计入但标记 `failover_from` |
+| 价格来源 | `llm_price_versions` 快照；按可信组织、`model_id` 与用量发生时间选择唯一 `effective_from` 版本，并把 `price_version_id` 关联到用量账本与事件 |
+| 成本计算 | 以任意精度十进制运算计算 `(input_tokens / 1_000_000) * input_price_per_1m + (output_tokens / 1_000_000) * output_price_per_1m`，再按书面裁决的舍入点与舍入模式定值 |
+| 币种与单位 | 价格、预算、用量、事件、商业计量、API 与指标必须显式携带同一裁决定义的币种、计量单位和精度；数据库默认值、字段名称或桥接乘法均不得定义口径 |
+| 缓存 | 价格缓存必须绑定组织与价格版本，写路径主动失效；缓存只能加速读取，不得改变用量发生时所选快照或成本事实 |
+| 失败请求 | 失败请求不产生收费成本（`cost_amount = 0`），但仍记录上游实际返回的 Token 用量与失败分类 |
+| failover | 收费成本按最终成功尝试对应的模型、价格快照与实际用量计算；每次尝试的 Token、状态和 `failover_from` 分别可追溯，禁止重复收费 |
+
+### 15.1 成本链唯一书面裁决前置条件
+
+成本链必须先形成一份唯一、可引用、经人工批准的书面裁决，并同时覆盖以下五项；任何候选默认值或局部转换均不构成裁决：
+
+1. **币种**：唯一记账币种、价格原始币种、预算币种及多币种价格是否允许；明确币种代码与大小写规范。
+2. **计量单位**：模型价格单位、AI 用量账本单位、Outbox 成本单位、`metering_events.quantity/unit`、API 展示单位与指标单位的定义和双向换算规则。
+3. **十进制精度**：价格、成本、预算与商业计量各自的 scale、最大值、舍入点和舍入模式；禁止以 `DECIMAL(19,4)`、BIGINT 容量或浮点中间值反推业务精度。
+4. **汇率时点与缺失处理**：汇率来源、报价方向、锁定时间点、快照关联字段及可重放要求；汇率缺失、过期或歧义时必须明确拒绝、保留原币或采用何种已批准兜底，禁止静默按 1:1 转换。
+5. **历史数据迁移**：既有价格、预算、用量、Outbox 投影与商业计量的识别范围、原值留存、回填或重算规则、迁移批次边界、对账阈值、重复消费兼容与回滚方案。
+
+裁决形成后，必须按同一条链贯穿：
+
+| 环节 | 强制契约 |
+|------|----------|
+| model price / budget | 显式价格币种、单位、精度、生效时间与组织；输入输出价格独立校验 |
+| `CalculateCost` | 接受选定价格快照与裁决上下文，使用十进制运算并返回成本、币种、单位、精度、舍入结果及汇率快照关联 |
+| usage log | 保存 `price_version_id`、成本、币种、必要单位/精度与汇率关联，和请求 ID 共同可追溯 |
+| Outbox | 按 §13 显式序列化同一成本事实，不以数据库默认值替代 producer 写入 |
+| billing bridge | 仅按裁决规则转换 `quantity/unit`，消费并校验币种与精度；不得使用无单位的乘法或截断 |
+| API | 管理面读写投影显式返回成本、币种、单位与精度，价格与预算遵循同一契约 |
+| 指标 | 成本指标声明币种、单位和精度；多币种不得混入同一无单位 Counter，聚合前按裁决统一 |
+
+**验收前置约束**：书面裁决形成并贯穿上述环节之前，成本相关实现与 AC 只能视为待满足的前置条件，不得宣告满足；请求级幂等与 Outbox 消费幂等的验收不依赖成本口径，但成本事件字段完整性仍按 §13 校验。本文不选择币种、单位、精度、汇率策略或历史迁移方案。
 
 ---
 
@@ -663,16 +711,20 @@ ai:
 
 ### 18.1 指标
 
-| 指标 | 类型 | 标签（禁止高基数） |
-|------|------|-------------------|
-| `ai_gateway_requests_total` | Counter | `protocol_face`, `upstream_protocol`, `provider_type`, `status` |
-| `ai_gateway_tokens_total` | Counter | `provider_type`, `direction`（input/output） |
-| `ai_gateway_cost` | Counter | `provider_type`, `currency` |
-| `ai_gateway_latency_seconds` | Histogram | `provider_type`, `streaming` |
-| `ai_gateway_ttft_seconds` | Histogram | `provider_type` |
-| `ai_gateway_failover_total` | Counter | `from_provider_type`, `to_provider_type`, `reason` |
-| `ai_gateway_circuit_state` | Gauge | `provider_type` |
-| `ai_gateway_quota_rejected_total` | Counter | `scope`, `limit_type` |
+Prometheus 指标契约统一使用 `guliangiam_` 命名空间，声明源为 `internal/app/aigateway/metrics.go`；标签使用租户、供应商、模型、别名和协议面等受限维度，不记录 API Key 原文、prompt/completion 或上游 URL。
+
+| 指标 | 类型 | 标签 |
+|------|------|------|
+| `guliangiam_aigateway_calls_total` | Counter | `organization`, `provider`, `model`, `alias`, `protocol_face`, `status`, `call_type` |
+| `guliangiam_aigateway_tokens_total` | Counter | `organization`, `provider`, `model`, `alias`, `protocol_face`, `token_type` |
+| `guliangiam_aigateway_cost_total` | Counter | `organization`, `provider`, `model`, `alias`, `protocol_face` |
+| `guliangiam_aigateway_upstream_latency_seconds` | Histogram | `organization`, `provider`, `model`, `alias`, `protocol_face`, `status` |
+| `guliangiam_aigateway_quota_exceeded_total` | Counter | `organization`, `api_key`, `quota_scope`, `limit_type` |
+| `guliangiam_aigateway_tool_executions_total` | Counter | `organization`, `provider`, `tool_name`, `status` |
+| `guliangiam_aigateway_usage_ledger_failures_total` | Counter | `organization`, `status`, `error_code` |
+| `guliangiam_aigateway_provider_circuit_state` | Gauge | `organization`, `provider` |
+
+`calls_total` 与 `upstream_latency_seconds` 的 `status` 表示网关闭环结果：上游成功且 UsageLog/Outbox 同事务提交后才为 `success`；上游失败、流中断/客户端取消或计量事务失败均为 `failure`。token 与成本指标记录实际观察到的上游消耗，即使计量事务最终失败也不会抹去已发生的消耗。流式响应头部已经发出后无法把后台计量失败转换为 HTTP 错误，该失败通过 `usage_ledger_failures_total`、结构化错误日志和 `status="failure"` 指标暴露，不得计作已成功计量。成本 Counter 必须按 §15.1 披露币种、单位与精度。TTFT、failover 次数和独立 HTTP 请求总量不计入本指标契约清单。
 
 ### 18.2 Trace
 
@@ -699,6 +751,8 @@ ai:
 | **AC-AIGW-008** | 组织 A 的 API Key（`organization_id=A`） | 尝试访问组织 B 的 alias | 路由解析失败（RLS 拦截） + 返回 404 | RLS 负向测试 |
 | **AC-AIGW-009** | 启用了 tool 的 alias + MCP Server 注册了工具 | 请求含 `tools[]` + `tool_choice=auto` | 模型返回 tool_use → AI 网关调用 MCP Server → 工具结果回传给模型继续推理 | 集成测试 |
 | **AC-AIGW-010** | OpenAI SDK 调用方请求流式 | 发起 Chat Completions + `stream: true` | SSE 透传 + 首 Token 延迟可观测 + 心跳正常 | 集成测试 |
+
+> **验收前置约束**：AC-AIGW-003 验证 AI 协议面请求级幂等（ADR-018），不能由 Outbox item ID 消费幂等替代；同键并发占位、同键异体冲突、响应重放、`Idempotency-Replayed` 与重复副作用拒绝均须覆盖。成本相关 AC 在 §15.1 唯一书面裁决形成并贯穿全链前仅作为待满足前置条件，不得据局部默认值或桥接单位判定通过。
 
 ---
 
@@ -737,5 +791,8 @@ ai:
 | API Key 鉴权位置 | handler 内完成，跳过 Casbin PEP | API Key 不是会话令牌，不走管理面权限点 | — |
 | tool_use 运行时绑定 | CanonicalTool.MCPBinding 由 App 层注入 | Domain 层无对 mcpservers 域的硬依赖 | — |
 | `provider_type` 枚举 | 独立于 IAM 域 providers | 两个域职责不同（AI 网关供应商 vs IAM 身份供应商） | — |
+| AI 协议面请求级幂等 | 专用实现 `Idempotency-Key`、语义指纹、进行中占位、响应重放与 `Idempotency-Replayed` | 与 Outbox item ID 消费幂等分层，管理面中间件不能替代 | ADR-018 |
+| `ai.usage.recorded` 关联契约 | payload 必须显式携带组织、用量账本、请求、供应商/模型/别名/协议、Token、成本、币种与价格快照 | registry、producer 与 consumer 同批校验，保证审计和计费可追溯 | ADR-008/017 |
+| 成本链 | 币种、单位、精度、汇率时点/缺失处理与历史迁移先形成唯一书面裁决，再贯穿全链 | 避免价格、账本、事件、桥接、API 与指标各自解释成本 | — |
 
 ---

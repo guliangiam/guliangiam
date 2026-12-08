@@ -11,6 +11,7 @@ import (
 
 	"github.com/DATA-DOG/go-sqlmock"
 	domain "github.com/guliangiam/guliangiam/internal/domain/gateway"
+	apperrors "github.com/guliangiam/guliangiam/internal/platform/errors"
 	"github.com/stretchr/testify/assert"
 )
 
@@ -168,12 +169,12 @@ func TestRepository_UpdateServer_Success(t *testing.T) {
 	mock.ExpectExec(regexp.QuoteMeta(queryUpdateServer)).
 		WithArgs(
 			"auth-server-updated", "https://new.example.com", "https", "active",
-			`{"region":"eu-west"}`, fixedNow, testServerID, int64(2),
+			`{"region":"eu-west"}`, fixedNow, testServerID, int64(1), "",
 		).
 		WillReturnResult(sqlmock.NewResult(1, 1))
 
 	mock.ExpectQuery(regexp.QuoteMeta(querySelectServerRevision)).
-		WithArgs(testServerID).
+		WithArgs(testServerID, "").
 		WillReturnRows(sqlmock.NewRows([]string{"revision"}).AddRow(int64(3)))
 
 	r := NewRepository(db)
@@ -200,16 +201,21 @@ func TestRepository_UpdateServer_Conflict(t *testing.T) {
 	mock.ExpectExec(regexp.QuoteMeta(queryUpdateServer)).
 		WithArgs(
 			sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(),
-			sqlmock.AnyArg(), sqlmock.AnyArg(), testServerID, int64(2),
+			sqlmock.AnyArg(), sqlmock.AnyArg(), testServerID, int64(1), "",
 		).
-		WillReturnResult(sqlmock.NewResult(1, 0)) // 0 affected → conflict
+		WillReturnResult(sqlmock.NewResult(1, 0))
+	mock.ExpectQuery(regexp.QuoteMeta(querySelectServerRevision)).
+		WithArgs(testServerID, "").
+		WillReturnRows(sqlmock.NewRows([]string{"revision"}).AddRow(int64(3)))
 
 	r := NewRepository(db)
 	err := r.UpdateServer(context.Background(), &domain.Server{
 		ID:       testServerID,
 		Revision: int64(2),
 	})
-	assert.Error(t, err)
+	appErr := apperrors.FromError(err)
+	assert.Equal(t, apperrors.CodePreconditionFailed, appErr.Code)
+	assert.Equal(t, int64(3), appErr.Meta["revision"])
 	assert.NoError(t, mock.ExpectationsWereMet())
 }
 
@@ -355,12 +361,12 @@ func TestRepository_UpdateSite_Success(t *testing.T) {
 			true, 60, "healthy", fixedNow,
 			false, 0, 0, "[]",
 			`{}`,
-			fixedNow, testSiteID, int64(1),
+			fixedNow, testSiteID, int64(0), "",
 		).
 		WillReturnResult(sqlmock.NewResult(1, 1))
 
 	mock.ExpectQuery(regexp.QuoteMeta(querySelectSiteRevision)).
-		WithArgs(testSiteID).
+		WithArgs(testSiteID, "").
 		WillReturnRows(sqlmock.NewRows([]string{"revision"}).AddRow(int64(2)))
 
 	r := NewRepository(db)

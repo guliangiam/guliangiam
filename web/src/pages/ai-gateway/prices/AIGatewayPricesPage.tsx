@@ -32,6 +32,7 @@ import { useCrudList } from "@/shared/hooks/useCrudList";
 import {
   AI_GATEWAY_DEFAULT_PAGE_SIZE,
   matchSearch,
+  paginateClientFiltered,
   collectAllPages,
   createPrice,
   deletePrice,
@@ -68,22 +69,17 @@ export default function AIGatewayPricesPage() {
     buildQueryKey: (params) =>
       ["aigateway", "prices", params.page, params.pageSize, params.search ?? ""] as const,
     buildParams: ({ page, pageSize, search }) => ({ page, pageSize, search }),
-    paginatedFn: async (params) => {
-      const response = await listPrices(params);
-      const all = response?.items ?? [];
-      // 后端列表无 keyword 参数，搜索只能客户端过滤（FE-C-14）；无搜索时保留
-      // 服务端 total 以维持分页，搜索时以过滤后的条数作为 total。
-      const searching = Boolean(params.search?.trim());
-      const items = searching
-        ? all.filter((it) => matchSearch(it, params.search, ["modelId", "currency"]))
-        : all;
-      return { items, total: searching ? items.length : (response?.page?.total ?? items.length) };
-    },
+    paginatedFn: (params) =>
+      paginateClientFiltered(params, listPrices, (item, search) =>
+        matchSearch(item, search, ["modelId", "currency"]),
+      ),
     initialPageSize: AI_GATEWAY_DEFAULT_PAGE_SIZE,
     deleteFn: deletePrice,
     invalidateKeysOnDelete: [["aigateway", "prices"]],
     onDeleteSuccess: () => message.success(tc("aigateway.priceDeleted", "Price version deleted")),
     enabled: account !== null,
+    allowedSortFields: [],
+    allowedFilterValues: {},
   });
 
   const modelsQuery = useQuery({

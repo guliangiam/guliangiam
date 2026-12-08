@@ -37,13 +37,12 @@ func (s Service) ListUsers(ctx context.Context, orgID string, query ScimListQuer
 		SortOrder: sortOrder,
 	}
 
-	// Apply filter
 	if query.Filter != "" {
-		filterNode, err := ParseFilter(query.Filter)
+		filter, err := parseListFilter(query.Filter, userFilterAttributes)
 		if err != nil {
-			return nil, apperrors.NewInvalidArgumentf("invalid filter: %s", err)
+			return nil, err
 		}
-		applyUserFilterAST(filterNode, &userQuery)
+		userQuery.Filter = filter
 	}
 
 	domainUsers, total, err := s.UOW.Users().List(ctx, userQuery)
@@ -58,7 +57,7 @@ func (s Service) ListUsers(ctx context.Context, orgID string, query ScimListQuer
 
 	return &ScimListResponse[ScimUser]{
 		TotalResults: int(total),
-		ItemsPerPage: count,
+		ItemsPerPage: len(resources),
 		StartIndex:   startIndex,
 		Schemas:      []string{SchemaListResponse},
 		Resources:    resources,
@@ -199,6 +198,9 @@ func (s Service) ReplaceUser(ctx context.Context, orgID, id string, scimUser Sci
 	if err := requireWriteScope(orgID, id); err != nil {
 		return nil, err
 	}
+	if scimUser.UserName == "" {
+		return nil, apperrors.NewInvalidArgument("userName is required")
+	}
 
 	user, err := s.loadUserForOrganization(ctx, orgID, id)
 	if err != nil {
@@ -211,16 +213,27 @@ func (s Service) ReplaceUser(ctx context.Context, orgID, id string, scimUser Sci
 	user.ExternalID = scimUser.ExternalID
 	user.IsForbidden = !scimUser.Active
 	user.Profile.DisplayName = scimUser.DisplayName
-
+	user.Profile.FirstName = ""
+	user.Profile.LastName = ""
 	if scimUser.Name != nil {
 		user.Profile.FirstName = scimUser.Name.GivenName
 		user.Profile.LastName = scimUser.Name.FamilyName
 	}
+	previousEmail := user.Profile.Email
+	previousPhone := user.Profile.Phone
+	user.Profile.Email = ""
+	user.Profile.Phone = ""
 	if len(scimUser.Emails) > 0 {
 		user.Profile.Email = scimUser.Emails[0].Value
 	}
 	if len(scimUser.PhoneNumbers) > 0 {
 		user.Profile.Phone = scimUser.PhoneNumbers[0].Value
+	}
+	if user.Profile.Email != previousEmail {
+		user.Profile.EmailVerified = false
+	}
+	if user.Profile.Phone != previousPhone {
+		user.Profile.PhoneVerified = false
 	}
 
 	user.UpdatedAt = s.Clock.Now()
@@ -380,9 +393,9 @@ func (s Service) leaverHook(user *users.User, orgID string, wasForbidden bool) f
 	}
 }
 
-// scimWriteError keeps typed application errors (not_found / conflict / ...)
-// intact; wrapping them as internal would turn a tenant-scoped 404 or a stale
-// revision 409 into a 500.
+// scimWriteError keeps typed application errors (not_found / precondition_failed /
+// conflict / ...) intact; wrapping them as internal would turn a tenant-scoped
+// 404 or a stale revision 412 into a 500.
 func scimWriteError(err error, message string) error {
 	var appErr *apperrors.Error
 	if errors.As(err, &appErr) {

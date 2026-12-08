@@ -209,6 +209,9 @@ export const applicationSchema = z
     // resolve/create 响应都会带组织 UUID（ApplicationListItem.OrganizationID）；
     // QR 扫码登录的 create 需要它，所以显式建模而不是靠 passthrough 兜着。
     organizationId: z.string().optional().nullable(),
+    // `/login/{应用slug}` 入口只带应用 slug：组织段要靠 resolve 回传的所属组织 slug
+    // 回填登录/注册请求，否则提交会打到路径段那个并不存在的组织上。
+    organizationSlug: z.string().optional().nullable(),
     owner: z.string().optional(),
     organization: z.string().optional().nullable(),
     name: z.string(),

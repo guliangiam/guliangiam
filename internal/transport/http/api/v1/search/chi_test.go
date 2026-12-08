@@ -50,7 +50,7 @@ func newTestFixture(t *testing.T) *testFixture {
 	t.Cleanup(ctrl.Finish)
 
 	f := &testFixture{}
-	uow := appuowmock.NewMockUnitOfWork(ctrl)
+	uow := appuowmock.NewAuditUnitOfWork(ctrl)
 	organizations := organizationsmock.NewMockRepository(ctrl)
 	users := usersmock.NewMockRepository(ctrl)
 	applications := applicationsmock.NewMockRepository(ctrl)

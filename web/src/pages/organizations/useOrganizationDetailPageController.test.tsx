@@ -109,6 +109,19 @@ beforeEach(() => {
   mockSaveOrganizationConfiguration.mockResolvedValue(undefined);
 });
 
+describe("useOrganizationDetailPageController reset", () => {
+  it("restores the loaded organization after an unsaved edit", async () => {
+    const { result } = renderController();
+    await waitFor(() => expect(result.current.detailQuery.data).toBeTruthy());
+
+    act(() => result.current.form.setFieldValue("displayName", "Unsaved Org"));
+    act(() => result.current.handleReset());
+
+    expect(result.current.form.getFieldValue("displayName")).toBe("My Org");
+    expect(result.current.form.getFieldValue("status")).toBe("active");
+  });
+});
+
 describe("useOrganizationDetailPageController save", () => {
   it("saves through the resolved organization id and refreshes the detail view", async () => {
     const { result, invalidateSpy } = renderController();

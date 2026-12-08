@@ -34,7 +34,7 @@ A 的缺口集中在「显式跨租户」（以下为决策时（2026-11-03，C1
 
 ### D3. `system` 旁路保留，但必须可审计且不可由 HTTP 触发
 
-`TenantFilterSystem` 仅允许由框架层内部任务入口注入（Worker/Cron/迁移/后台作业），不得由任意 HTTP 请求直接设置。每次 `system`/`super_admin` 旁路必须留下审计记录：主体（任务标识或平台管理员）、原因、目标租户或全局范围、决策与 trace；旁路审计缺失视为未完成项，纳入 `OPEN-API-42` 出口条件。
+`TenantFilterSystem` 仅允许由框架层内部任务入口注入（Worker/Cron/迁移/后台作业），不得由任意 HTTP 请求直接设置。HTTP 平台管理员旁路逐次写入授权审计；Worker/system 旁路在组合根启动时记录一次 `worker.system_scope`，任务级追溯使用结构化日志。审计实现以 `OPEN-API-42` 闭环裁决为准，不要求每个后台任务重复写审计记录。
 
 ### D4. 平台管理员无显式 target 的全租户总览语义保留
 
@@ -67,11 +67,11 @@ C1 的代码实现（`TenantFilterCross` 枚举、`TenantWhereClause`/`TenantAnd
 
 | 方案 | 内容 | 否决/暂缓理由 |
 | --- | --- | --- |
-| **A：维持现状** | 保留 role-based GUC；显式跨租户继续 `system` + 空 org 全库旁路；只修文档与旁路审计 | 无法收敛「授权到 target、RLS 放行全库」的核心缺口；旁路审计仍缺失；文档可改为 A 口径，但代码缺口继续存在 |
+| **A：维持现状** | 保留 role-based GUC；显式跨租户继续 `system` + 空 org 全库旁路；只修文档与旁路审计 | 决策时无法收敛「授权到 target、RLS 放行全库」的核心缺口，且旁路审计尚未闭环；现行旁路审计已按 D3 补齐 |
 | **B：scope 数组** | `app.current_tenant_scope UUID[]` + `app.tenant_mode`；策略 `organization_id = ANY(current_tenant_scope)` | 需改函数、全部策略、生成器、迁移/回滚、MySQL 能力边界与全部 mode 分支；当前无多租户集合产品承诺，成本/收益不成立 |
 | **C1：混合（本 ADR）** | 保留 role 旁路，显式跨租户 target 精确过滤；多租户集合暂缓 | 采纳：最小安全收紧、无 migration；残余为无 target 平台管理员与 system 旁路的审计 |
 | **C1b：连无 target 平台管理员也收紧** | 平台管理员全局端点也必须带 scope/target | 不在本 ADR：会改 dashboard/webhooks/webhookevents 等全局语义，需产品裁决后另立决策 |
-| **C2：C1 之上再加 scope 数组** | 先落 C1，再按 B 的 schema 路径扩展多租户集合 | 暂缓：出口条件与 B 相同，登记 `OPEN-API-42` |
+| **C2：C1 之上再加 scope 数组** | 先落 C1，再按 B 的 schema 路径扩展多租户集合 | 暂缓：出口条件与 B 相同；不属于已关闭的 `OPEN-API-42`，启动前需产品承诺与新 ADR |
 
 ## 与 ADR-016、ADR-023、OPEN-API-37 的关系
 

@@ -1,5 +1,4 @@
 import {
-  App,
   Button,
   Card,
   Descriptions,
@@ -19,6 +18,7 @@ import { AuditSectionNav } from "@/features/navigation/AuditSectionNav";
 import { ResourceFormPage } from "@/shared/ui/ResourceFormPage";
 import { PermissionGuard } from "@/shared/ui/PermissionGuard";
 import { NotFoundResult, QueryErrorResult } from "@/shared/ui/QueryErrorResult";
+import { copyWithFeedback } from "@/shared/lib/copy-feedback";
 import JwtDecodeView from "./JwtDecodeView";
 import {
   useTokenDetailPageController,
@@ -67,7 +67,6 @@ export default function TokenDetailPage() {
 
 function TokenDetailContent() {
   const navigate = useNavigate();
-  const { message } = App.useApp();
   const { t: tc } = useTranslation("common");
   const { t: tr } = useTranslation("resource");
   const {
@@ -205,10 +204,7 @@ function TokenDetailContent() {
                       type="link"
                       size="small"
                       onClick={() => {
-                        void navigator.clipboard.writeText(createdToken.tokenValue).then(
-                          () => message.success(tc("copySuccess")),
-                          () => message.error(tc("copyFailed")),
-                        );
+                        void copyWithFeedback(createdToken.tokenValue);
                       }}
                     >
                       {tr("token.copyValue", "Copy")}

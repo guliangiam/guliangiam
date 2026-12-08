@@ -24,12 +24,12 @@ import (
 type Service struct {
 	Clock clock.Clock
 	UUID  platformuuid.Generator
-	UOW   appuow.CommerceUoW
+	UOW   appuow.UnitOfWork
 	// Notifier 可选：注入后工单创建/回复会同步写入个人通知中心。
 	Notifier Notifier
 }
 
-func NewService(clk clock.Clock, uuidGenerator platformuuid.Generator, unitOfWork appuow.CommerceUoW) Service {
+func NewService(clk clock.Clock, uuidGenerator platformuuid.Generator, unitOfWork appuow.UnitOfWork) Service {
 	return Service{Clock: clk, UUID: uuidGenerator, UOW: unitOfWork}
 }
 
@@ -203,7 +203,7 @@ func (s Service) PatchTicket(ctx context.Context, c PatchTicketCommand) error {
 		previousStatus = t.Status
 		previousAssignee = t.Assignee
 		if c.Revision > 0 && t.Revision != c.Revision {
-			return apperrors.NewConflict("ticket revision mismatch")
+			return apperrors.NewRevisionMismatch("ticket", t.Revision)
 		}
 		if c.DisplayName != nil {
 			t.DisplayName = *c.DisplayName

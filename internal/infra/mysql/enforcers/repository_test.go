@@ -12,6 +12,7 @@ import (
 	domain "github.com/guliangiam/guliangiam/internal/domain/enforcers"
 	apperrors "github.com/guliangiam/guliangiam/internal/platform/errors"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 var (
@@ -161,7 +162,7 @@ func TestRepository_Update(t *testing.T) {
 		WithArgs(
 			sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(),
 			sqlmock.AnyArg(), sqlmock.AnyArg(),
-			testEnforcerID, int64(1), testOrgID,
+			testEnforcerID, int64(0), testOrgID,
 		).
 		WillReturnResult(sqlmock.NewResult(1, 1))
 
@@ -184,15 +185,21 @@ func TestRepository_Update_RevisionConflict(t *testing.T) {
 		WithArgs(
 			sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(),
 			sqlmock.AnyArg(), sqlmock.AnyArg(),
-			testEnforcerID, int64(1), testOrgID,
+			testEnforcerID, int64(0), testOrgID,
 		).
 		WillReturnResult(sqlmock.NewResult(1, 0))
+	mock.ExpectQuery(regexp.QuoteMeta(querySelectRevision)).
+		WithArgs(testEnforcerID, testOrgID).
+		WillReturnRows(sqlmock.NewRows([]string{"revision"}).AddRow(int64(7)))
 
 	r := NewRepository(db)
 	e := &domain.Enforcer{ID: testEnforcerID, OrganizationID: testOrgID, Revision: 1, UpdatedAt: fixedNow}
 	err := r.Update(context.Background(), e)
-	assert.Error(t, err)
-	assert.Contains(t, err.Error(), "revision conflict")
+	var appErr *apperrors.Error
+	require.ErrorAs(t, err, &appErr)
+	assert.Equal(t, apperrors.CodePreconditionFailed, appErr.Code)
+	assert.Equal(t, int64(7), appErr.Meta["revision"])
+	assert.NoError(t, mock.ExpectationsWereMet())
 }
 
 func TestRepository_Delete(t *testing.T) {

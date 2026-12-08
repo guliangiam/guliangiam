@@ -62,7 +62,7 @@ func tenantRegressionRouter(uow appuow.AuthUoW) chi.Router {
 // the list route: the query value is a request, not a tenant authority.
 func TestListApplications_TenantScopeOverridesQueryOrganizationID(t *testing.T) {
 	ctrl := gomock.NewController(t)
-	uow := appuowmock.NewMockUnitOfWork(ctrl)
+	uow := appuowmock.NewAuditUnitOfWork(ctrl)
 	repo := apprepoMock.NewMockRepository(ctrl)
 	uow.EXPECT().Applications().Return(repo).AnyTimes()
 	repo.EXPECT().List(gomock.Any(), gomock.Any()).DoAndReturn(
@@ -82,7 +82,7 @@ func TestListApplications_TenantScopeOverridesQueryOrganizationID(t *testing.T) 
 // the create route: a regular caller cannot move the write into another tenant.
 func TestCreateApplication_TenantScopeOverridesBodyOrganizationID(t *testing.T) {
 	ctrl := gomock.NewController(t)
-	uow := appuowmock.NewMockUnitOfWork(ctrl)
+	uow := appuowmock.NewAuditUnitOfWork(ctrl)
 	repo := apprepoMock.NewMockRepository(ctrl)
 	uow.EXPECT().Applications().Return(repo).AnyTimes()
 	uow.EXPECT().WithinTransaction(gomock.Any(), gomock.Any()).DoAndReturn(
@@ -115,7 +115,7 @@ func TestCreateApplication_TenantScopeOverridesBodyOrganizationID(t *testing.T) 
 // rule for the import route, whose payload also carries an organizationId.
 func TestImportApplication_TenantScopeOverridesBodyOrganizationID(t *testing.T) {
 	ctrl := gomock.NewController(t)
-	uow := appuowmock.NewMockUnitOfWork(ctrl)
+	uow := appuowmock.NewAuditUnitOfWork(ctrl)
 	repo := apprepoMock.NewMockRepository(ctrl)
 	uow.EXPECT().Applications().Return(repo).AnyTimes()
 	repo.EXPECT().List(gomock.Any(), gomock.Any()).DoAndReturn(

@@ -15,6 +15,7 @@ import {
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
+import { copyWithFeedback } from "@/shared/lib/copy-feedback";
 import { createIamWebhook } from "@/shared/api/iam";
 import { getCertOptions } from "@/shared/api/iam/cert";
 import { getOrganizationOptions } from "@/shared/api/iam/organization";
@@ -179,10 +180,7 @@ export default function WebhookCreatePage() {
 
   const handleCopySecret = () => {
     if (!secretReveal) return;
-    void navigator.clipboard?.writeText(secretReveal).then(
-      () => message.success(tc("copiedToClipboard")),
-      () => message.error(tc("error")),
-    );
+    void copyWithFeedback(secretReveal, tc("copiedToClipboard"));
   };
 
   const dismissSecretReveal = () => {

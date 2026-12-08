@@ -35,4 +35,6 @@ const (
 	QueryChannelConfigInsert = `INSERT INTO "guliangiam".pay_channel_configs (id, organization_id, provider_id, channel, environment, config_sealed, config_fingerprint, config_set, version_no, status, test_passed_at, activated_at, disabled_at, created_at, updated_at, deleted_at, revision) VALUES ($1::uuid, $2::uuid, $3::uuid, $4, $5, $6, $7, $8::jsonb, $9, $10, $11, $12, $13, $14, $15, $16, $17)`
 
 	QueryChannelConfigUpdate = `UPDATE "guliangiam".pay_channel_configs SET status=$1, test_passed_at=$2, activated_at=$3, disabled_at=$4, updated_at=$5, revision=$6 WHERE id=$7::uuid AND revision=$8 AND organization_id = guliangiam.resolve_org_id($9)`
+
+	QueryChannelConfigRevision = `SELECT revision FROM "guliangiam".pay_channel_configs WHERE id=$1::uuid AND organization_id = guliangiam.resolve_org_id($2)`
 )

@@ -12,6 +12,7 @@ package mock
 import (
 	context "context"
 	reflect "reflect"
+	time "time"
 
 	faceidsessions "github.com/guliangiam/guliangiam/internal/domain/faceidsessions"
 	gomock "go.uber.org/mock/gomock"
@@ -111,6 +112,21 @@ func (m *MockRepository) GetBySessionID(ctx context.Context, sessionID string) (
 func (mr *MockRepositoryMockRecorder) GetBySessionID(ctx, sessionID any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetBySessionID", reflect.TypeOf((*MockRepository)(nil).GetBySessionID), ctx, sessionID)
+}
+
+// RecordFailedAttempt mocks base method.
+func (m *MockRepository) RecordFailedAttempt(ctx context.Context, sessionID string, now time.Time, maxAttempts int) (bool, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "RecordFailedAttempt", ctx, sessionID, now, maxAttempts)
+	ret0, _ := ret[0].(bool)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// RecordFailedAttempt indicates an expected call of RecordFailedAttempt.
+func (mr *MockRepositoryMockRecorder) RecordFailedAttempt(ctx, sessionID, now, maxAttempts any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "RecordFailedAttempt", reflect.TypeOf((*MockRepository)(nil).RecordFailedAttempt), ctx, sessionID, now, maxAttempts)
 }
 
 // Update mocks base method.

@@ -155,7 +155,7 @@ func TestRepository_Update(t *testing.T) {
 			sqlmock.AnyArg(), sqlmock.AnyArg(),
 			sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(),
 			sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(),
-			testSyncerID, int64(1), testOrgID,
+			testSyncerID, int64(0), testOrgID,
 		).
 		WillReturnResult(sqlmock.NewResult(1, 1))
 
@@ -181,15 +181,21 @@ func TestRepository_Update_RevisionConflict(t *testing.T) {
 			sqlmock.AnyArg(), sqlmock.AnyArg(),
 			sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(),
 			sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(),
-			testSyncerID, int64(1), testOrgID,
+			testSyncerID, int64(0), testOrgID,
 		).
 		WillReturnResult(sqlmock.NewResult(1, 0))
+	mock.ExpectQuery(regexp.QuoteMeta(querySelectRevision)).
+		WithArgs(testSyncerID, testOrgID).
+		WillReturnRows(sqlmock.NewRows([]string{"revision"}).AddRow(int64(7)))
 
 	r := NewRepository(db)
 	s := &domain.Syncer{ID: testSyncerID, OrganizationID: testOrgID, Revision: 1, UpdatedAt: fixedNow}
 	err := r.Update(context.Background(), s)
-	assert.Error(t, err)
-	assert.Contains(t, err.Error(), "revision conflict")
+	var appErr *apperrors.Error
+	require.ErrorAs(t, err, &appErr)
+	assert.Equal(t, apperrors.CodePreconditionFailed, appErr.Code)
+	assert.Equal(t, int64(7), appErr.Meta["revision"])
+	assert.NoError(t, mock.ExpectationsWereMet())
 }
 
 func TestRepository_Delete(t *testing.T) {

@@ -90,7 +90,7 @@ FIRST_SCREEN_VENDORS = {
 # 720 -> 570 (2026-10-20, V4.65): 入口静态图 barrel 清零后，删除 antd/recharts 的
 # manualChunks 分组，rolldown 按组件自然分割；实测首屏 561.0 KB（50 个请求，
 # HTTP/2 多路复用）。请求数从 15 升到 50 是字节下降的 trade-off，记录于
-# docs/design/frontend/performance.md。
+# docs/design/frontend/testing.md。
 #
 # 570 -> 460 (2026-10-20, V4.66): AppShell 改为 lazy（仅认证路由需要），
 # 登录首屏不再下载 Layout/Menu/Drawer/Dropdown/Select 等壳层；实测 449.5 KB、30 请求。
@@ -111,7 +111,7 @@ FIRST_SCREEN_VENDORS = {
 # 仍差不到 1 KB，按 ratchet 规则显式上调 1 KB 并记录原因。
 FIRST_SCREEN_BUDGET_KB = 381
 
-# From docs/design/frontend/performance.md (首屏字节预算: enforced 381 KB ratchet,
+# From docs/design/frontend/testing.md (首屏字节预算: enforced 381 KB ratchet,
 # target ≤ 300KB cancelled 2026-10-20 per OPEN-PERF-01 review — framework floor
 # 191.3 KB (react 93.3 + emotion 67.5 + i18n 17.6 + data 12.4 + runtime 0.5)
 # makes 300 KB physically unreachable on React 19 + antd v6 emotion stack).
@@ -222,7 +222,7 @@ def main():
     if total_kb > FIRST_SCREEN_TARGET_KB:
         print(
             f"NOTE: above the {FIRST_SCREEN_TARGET_KB} KB target of "
-            "docs/design/frontend/performance.md."
+            "docs/design/frontend/testing.md."
         )
     print(
         f"PASS: first screen {total_kb:.1f} KB gzip; "

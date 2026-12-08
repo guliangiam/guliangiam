@@ -193,7 +193,18 @@ func (s *Service) UpdateSelfProfile(ctx context.Context, command UpdateSelfProfi
 			DriverLicenseBackURL:  profile.DriverLicenseBackURL,
 			Properties:            properties,
 		}
-		if err := validateUpdateUserProfileCommand(merged); err != nil {
+		// A PATCH that does not mention countryCode preserves a pre-existing
+		// legacy dial prefix. Do not reject every unrelated profile edit just
+		// because that historical value predates ISO validation. An explicitly
+		// supplied value (including "") remains strictly validated.
+		if command.CountryCode == nil {
+			preservedCountryCode := merged.CountryCode
+			merged.CountryCode = ""
+			if err := validateUpdateUserProfileCommand(merged); err != nil {
+				return err
+			}
+			merged.CountryCode = preservedCountryCode
+		} else if err := validateUpdateUserProfileCommand(merged); err != nil {
 			return err
 		}
 		if err := s.validateCustomAttributeProperties(ctx, tx, command.OrganizationID, properties); err != nil {

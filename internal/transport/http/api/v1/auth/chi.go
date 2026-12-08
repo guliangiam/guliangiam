@@ -141,6 +141,7 @@ func sessionContextFromHeaders(r *http.Request, jwtIssuer TokenVerifier, imperso
 
 	// Extract verified identity from the JWT claims, ignoring untrusted headers.
 	subject, _ := claims["sub"].(string)
+	clientID, _ := claims["client_id"].(string)
 	username, _ := claims["username"].(string)
 	orgID, _ := claims["organization_id"].(string)
 	if username == "" || orgID == "" {
@@ -166,6 +167,8 @@ func sessionContextFromHeaders(r *http.Request, jwtIssuer TokenVerifier, imperso
 		UserID:           localUserID,
 		OrganizationID:   orgID,
 		OrganizationSlug: orgID, // Will be resolved by handler if slug is needed
+		ClientID:         clientID,
+		Subject:          subject,
 		Username:         username,
 		AccessToken:      accessToken,
 		Source:           "header",

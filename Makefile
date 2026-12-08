@@ -1,11 +1,11 @@
 
 # Image URL to use all building/pushing image targets
-REGISTRY ?= casbin
+REGISTRY ?= guliangtech
 IMG ?= guliangiam
 IMG_TAG ?=$(shell git --no-pager log -1 --format="%ad" --date=format:"%Y%m%d")-$(shell git describe --tags --always --dirty --abbrev=6)
 NAMESPACE ?= guliangiam
 APP ?= guliangiam
-HOST ?= test.com
+HOST ?= guliangiam.com
 
 
 # Get the currently used golang install path (in GOPATH/bin, unless GOBIN is set)

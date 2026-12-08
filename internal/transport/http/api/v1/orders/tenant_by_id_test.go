@@ -1,6 +1,8 @@
 package orders
 
 import (
+	commerceuow "github.com/guliangiam/guliangiam/internal/app/uow/commerce"
+
 	"context"
 	"io"
 	"net/http"
@@ -8,6 +10,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	audituow "github.com/guliangiam/guliangiam/internal/app/uow/mock"
 
 	"github.com/go-chi/chi/v5"
 	apporders "github.com/guliangiam/guliangiam/internal/app/orders"
@@ -104,15 +108,15 @@ func (r *idorOrderRecords) Create(_ context.Context, record *recordsdomain.Recor
 }
 
 type idorOrderUOW struct {
-	appuow.UnitOfWork
+	audituow.AuditUOW
 	repo     domain.Repository
 	records  *idorOrderRecords
 	products productdomain.Repository
 }
 
 func (u *idorOrderUOW) Orders() domain.Repository          { return u.repo }
-func (u *idorOrderUOW) Records() recordsdomain.Repository  { return u.records }
-func (u *idorOrderUOW) Outbox() domainoutbox.Repository    { return nil }
+func (u *idorOrderUOW) Records() recordsdomain.Repository  { return u.RecordsOrNoop(u.records) }
+func (u *idorOrderUOW) Outbox() domainoutbox.Repository    { return u.OutboxOrNoop(nil) }
 func (u *idorOrderUOW) Products() productdomain.Repository { return u.products }
 func (u *idorOrderUOW) WithinTransaction(ctx context.Context, fn func(context.Context, appuow.UnitOfWork) error) error {
 	return fn(ctx, u)
@@ -182,7 +186,7 @@ func newIDOROrderHarness(orders ...*domain.Order) (*idorOrderRepo, *idorOrderRec
 	records := &idorOrderRecords{}
 	service := apporders.Service{
 		Clock: idorOrderClock{}, UUID: idorOrderUUID{},
-		UOW: &idorOrderUOW{repo: repo, records: records},
+		UOW: commerceuow.NewUnitOfWork(&idorOrderUOW{repo: repo, records: records}),
 	}
 	router := chi.NewRouter()
 	RegisterChiRoutes(router, Handler{Service: service})
@@ -195,7 +199,7 @@ func newIDOROrderCreateHarness(products ...*productdomain.Product) (*idorOrderRe
 	productRepo := &idorOrderProductRepo{products: products}
 	service := apporders.Service{
 		Clock: idorOrderClock{}, UUID: idorOrderUUID{},
-		UOW: &idorOrderUOW{repo: repo, records: records, products: productRepo},
+		UOW: commerceuow.NewUnitOfWork(&idorOrderUOW{repo: repo, records: records, products: productRepo}),
 	}
 	router := chi.NewRouter()
 	RegisterChiRoutes(router, Handler{Service: service})

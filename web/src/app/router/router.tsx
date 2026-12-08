@@ -1,4 +1,7 @@
-import { createBrowserRouter } from "react-router-dom";
+import { useEffect } from "react";
+import { createBrowserRouter, Outlet } from "react-router-dom";
+import { FieldHelpInjector } from "@/shared/ui/FieldHelpInjector";
+import i18n, { ensureResourceNamespace, normalizeLanguage } from "@/shared/i18n";
 import { RouterErrorElement, withSuspense } from "./shared";
 import { LazyAppShell } from "./LazyAppShell";
 import { ResourceGate } from "@/app/layout/ResourceGate";
@@ -29,26 +32,46 @@ import { systemRoutes } from "./system-routes";
  *     ├── supportRoutes        (tickets, forms, gateway servers/sites)
  *     └── systemRoutes         (account, system-info, settings, theme-editor, swagger, i18n, 404)
  */
+function RootLayout() {
+  useEffect(() => {
+    // Public auth routes do not pass through ResourceGate, but the help
+    // injector and resource namespace are still mounted at the root.
+    void ensureResourceNamespace(normalizeLanguage(i18n.language));
+  }, []);
+
+  return (
+    <>
+      <Outlet />
+      <FieldHelpInjector />
+    </>
+  );
+}
+
 export const router = createBrowserRouter([
-  ...authRoutes,
   {
-    path: "/",
-    element: withSuspense(
-      <ResourceGate>
-        <LazyAppShell />
-      </ResourceGate>,
-    ),
-    errorElement: <RouterErrorElement />,
+    element: <RootLayout />,
     children: [
-      ...dashboardRoutes,
-      ...identityRoutes,
-      ...accessControlRoutes,
-      ...infraRoutes,
-      ...securityRoutes,
-      ...aiRoutes,
-      ...commerceRoutes,
-      ...supportRoutes,
-      ...systemRoutes,
+      ...authRoutes,
+      {
+        path: "/",
+        element: withSuspense(
+          <ResourceGate>
+            <LazyAppShell />
+          </ResourceGate>,
+        ),
+        errorElement: <RouterErrorElement />,
+        children: [
+          ...dashboardRoutes,
+          ...identityRoutes,
+          ...accessControlRoutes,
+          ...infraRoutes,
+          ...securityRoutes,
+          ...aiRoutes,
+          ...commerceRoutes,
+          ...supportRoutes,
+          ...systemRoutes,
+        ],
+      },
     ],
   },
 ]);

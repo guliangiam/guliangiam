@@ -247,6 +247,46 @@ func TestRecordVerificationFailure_TruncatesLastErrorByRune(t *testing.T) {
 	}
 }
 
+func TestRecordVerificationObservation_KeepsBudgetAndSchedule(t *testing.T) {
+	now := time.Date(2026, 11, 3, 9, 0, 0, 0, time.UTC)
+	nextRetry := now.Add(30 * time.Minute)
+	d := &OrganizationDomain{Status: StatusPending, Attempts: 3, NextRetryAt: nextRetry}
+	for i := 1; i <= 5; i++ {
+		if err := d.RecordVerificationObservation("token_mismatch: TXT record does not match", now); err != nil {
+			t.Fatalf("observation %d: unexpected error: %v", i, err)
+		}
+	}
+	if d.Status != StatusPending {
+		t.Errorf("status = %q, want pending", d.Status)
+	}
+	if d.Attempts != 3 {
+		t.Errorf("attempts = %d, want 3 (unchanged)", d.Attempts)
+	}
+	if !d.NextRetryAt.Equal(nextRetry) {
+		t.Errorf("next_retry_at = %v, want %v (unchanged)", d.NextRetryAt, nextRetry)
+	}
+	if d.LastCheckedAt.IsZero() || !d.UpdatedAt.Equal(now) {
+		t.Error("last_checked_at / updated_at not set")
+	}
+	if d.LastError == "" {
+		t.Error("last_error not set")
+	}
+}
+
+func TestRecordVerificationObservation_RejectsNonPending(t *testing.T) {
+	for _, status := range []string{StatusVerified, StatusFailed} {
+		d := &OrganizationDomain{Status: status}
+		err := d.RecordVerificationObservation("txt_missing", time.Now())
+		if err == nil {
+			t.Errorf("status %q: expected error", status)
+			continue
+		}
+		if code := apperrors.FromError(err).Code; code != apperrors.CodeUnprocessableEntity {
+			t.Errorf("status %q: code = %q, want 422", status, code)
+		}
+	}
+}
+
 func TestRecordVerificationSuccess_ClearsLastError(t *testing.T) {
 	now := time.Date(2026, 11, 3, 9, 0, 0, 0, time.UTC)
 	d := &OrganizationDomain{

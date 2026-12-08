@@ -41,6 +41,8 @@ type CreateApplicationCommand struct {
 	Category                string
 	AppType                 string
 	Description             string
+	TermsOfUse              string
+	PrivacyPolicy           string
 	HomepageURL             string
 	Domain                  string
 	Status                  string
@@ -158,6 +160,8 @@ func (s *Service) NewApplicationWithSecret(command CreateApplicationCommand) (*d
 		Category:                command.Category,
 		AppType:                 command.AppType,
 		Description:             command.Description,
+		TermsOfUse:              command.TermsOfUse,
+		PrivacyPolicy:           command.PrivacyPolicy,
 		HomepageURL:             command.HomepageURL,
 		Domain:                  command.Domain,
 		Status:                  command.Status,

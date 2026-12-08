@@ -2,6 +2,7 @@ package ldaps
 
 import (
 	"context"
+	audituow "github.com/guliangiam/guliangiam/internal/app/uow/mock"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -133,16 +134,16 @@ func (idorGroups) List(context.Context, groupsdomain.ListQuery) ([]*groupsdomain
 }
 
 type idorUOW struct {
-	appuow.UnitOfWork
+	audituow.AuditUOW
 	repo    domain.Repository
 	records *idorRecords
 }
 
 func (u *idorUOW) Ldaps() domain.Repository          { return u.repo }
-func (u *idorUOW) Records() recordsdomain.Repository { return u.records }
+func (u *idorUOW) Records() recordsdomain.Repository { return u.RecordsOrNoop(u.records) }
 func (u *idorUOW) Users() usersdomain.Repository     { return idorUsers{} }
 func (u *idorUOW) Groups() groupsdomain.Repository   { return idorGroups{} }
-func (u *idorUOW) Outbox() domainoutbox.Repository   { return nil }
+func (u *idorUOW) Outbox() domainoutbox.Repository   { return u.OutboxOrNoop(nil) }
 func (u *idorUOW) WithinTransaction(ctx context.Context, fn func(context.Context, appuow.UnitOfWork) error) error {
 	return fn(ctx, u)
 }

@@ -21,13 +21,17 @@ import (
 // capturing audit/outbox repositories, so the failure path can be observed
 // without a real database.
 type loginFailureAuditUOW struct {
-	loginTestUnitOfWork
+	*loginTestUnitOfWork
 	records domainrecords.Repository
 	outbox  domainoutbox.Repository
 }
 
-func (u *loginFailureAuditUOW) Records() domainrecords.Repository { return u.records }
-func (u *loginFailureAuditUOW) Outbox() domainoutbox.Repository   { return u.outbox }
+func (u *loginFailureAuditUOW) Records() domainrecords.Repository {
+	return u.RecordsOrNoop(u.records)
+}
+func (u *loginFailureAuditUOW) Outbox() domainoutbox.Repository {
+	return u.OutboxOrNoop(u.outbox)
+}
 func (u *loginFailureAuditUOW) WithinTransaction(ctx context.Context, fn func(context.Context, appuow.UnitOfWork) error) error {
 	return fn(ctx, u)
 }
@@ -42,7 +46,7 @@ func (r *failingAuditRecords) Create(context.Context, *domainrecords.Record) err
 }
 
 func newLoginFailureAuditService(uow appuow.AuthUoW) Service {
-	svc := newTestService(loginTestUnitOfWork{})
+	svc := newTestService(&loginTestUnitOfWork{})
 	svc.UOW = uow
 	return svc
 }

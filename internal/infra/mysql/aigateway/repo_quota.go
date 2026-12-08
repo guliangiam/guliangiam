@@ -18,8 +18,8 @@ type QuotaPoliciesRepository struct {
 	db mysqlshared.DBTX
 }
 
-func NewQuotaPoliciesRepository(db mysqlshared.DBTX) QuotaPoliciesRepository {
-	return QuotaPoliciesRepository{db: db}
+func NewQuotaPoliciesRepository(db mysqlshared.DBTX) *QuotaPoliciesRepository {
+	return &QuotaPoliciesRepository{db: db}
 }
 
 var _ domain.QuotaPoliciesRepo = (*QuotaPoliciesRepository)(nil)
@@ -82,16 +82,29 @@ func (r *QuotaPoliciesRepository) Create(ctx context.Context, q *domain.LlmQuota
 }
 
 func (r *QuotaPoliciesRepository) Update(ctx context.Context, q *domain.LlmQuotaPolicy) error {
+	expectedRevision := q.Revision
 	res, err := r.db.ExecContext(ctx, queryQuotaPolicyUpdate,
 		q.Scope, q.ScopeRef, q.LimitType, q.LimitValue, q.ResetCycle, q.Status,
 		q.UpdatedAt, q.DeletedAt,
-		q.ID, q.Revision,
+		q.ID, expectedRevision,
 	)
 	if err != nil {
 		return err
 	}
-	if n, _ := res.RowsAffected(); n == 0 {
-		return apperrors.NewConflictf("quota policy revision conflict (id=%s)", q.ID)
+	n, rowsErr := res.RowsAffected()
+	if rowsErr != nil {
+		return rowsErr
+	}
+	if n == 0 {
+		currentRevision, err := classifyZeroRowsAndReadRevision(
+			ctx, r.db, queryQuotaPolicyRevisionByID, "quota policy", "quota policy not found",
+			expectedRevision, q.ID,
+		)
+		if err != nil {
+			return err
+		}
+		q.Revision = currentRevision
+		return nil
 	}
 	q.Revision++
 	return nil
@@ -103,19 +116,32 @@ func (r *QuotaPoliciesRepository) Delete(ctx context.Context, id string) error {
 }
 
 // UpdateForOrganization persists the aggregate only inside organizationID.
-// The explicit tenant predicate plus current-revision guard means a foreign id
-// is a conflict, never a cross-tenant update.
+// A stale revision is 412 with the current revision; a missing or foreign row
+// is 404, never a cross-tenant update.
 func (r *QuotaPoliciesRepository) UpdateForOrganization(ctx context.Context, q *domain.LlmQuotaPolicy, organizationID string) error {
+	expectedRevision := q.Revision
 	res, err := r.db.ExecContext(ctx, queryQuotaPolicyUpdateForOrganization,
 		q.Scope, q.ScopeRef, q.LimitType, q.LimitValue, q.ResetCycle, q.Status,
 		q.UpdatedAt, q.DeletedAt,
-		q.ID, q.Revision, organizationID,
+		q.ID, expectedRevision, organizationID,
 	)
 	if err != nil {
 		return err
 	}
-	if n, _ := res.RowsAffected(); n == 0 {
-		return apperrors.NewConflictf("quota policy revision conflict (id=%s)", q.ID)
+	n, rowsErr := res.RowsAffected()
+	if rowsErr != nil {
+		return rowsErr
+	}
+	if n == 0 {
+		currentRevision, err := classifyZeroRowsAndReadRevision(
+			ctx, r.db, queryQuotaPolicyRevisionByIDForOrganization, "quota policy", "quota policy not found",
+			expectedRevision, q.ID, organizationID,
+		)
+		if err != nil {
+			return err
+		}
+		q.Revision = currentRevision
+		return nil
 	}
 	q.Revision++
 	return nil
@@ -142,8 +168,8 @@ type ProviderHealthRepository struct {
 	db mysqlshared.DBTX
 }
 
-func NewProviderHealthRepository(db mysqlshared.DBTX) ProviderHealthRepository {
-	return ProviderHealthRepository{db: db}
+func NewProviderHealthRepository(db mysqlshared.DBTX) *ProviderHealthRepository {
+	return &ProviderHealthRepository{db: db}
 }
 
 var _ domain.ProviderHealthRepo = (*ProviderHealthRepository)(nil)
@@ -261,8 +287,8 @@ type UsageLogsRepository struct {
 	db mysqlshared.DBTX
 }
 
-func NewUsageLogsRepository(db mysqlshared.DBTX) UsageLogsRepository {
-	return UsageLogsRepository{db: db}
+func NewUsageLogsRepository(db mysqlshared.DBTX) *UsageLogsRepository {
+	return &UsageLogsRepository{db: db}
 }
 
 var _ domain.UsageLogsRepo = (*UsageLogsRepository)(nil)

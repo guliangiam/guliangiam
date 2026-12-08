@@ -226,6 +226,8 @@ const organizationListItemSchema = z.object({
   websiteUrl: z.string(),
   logoUrl: z.string(),
   defaultApplicationId: z.string(),
+  // 后端列表投影 JOIN 出的应用名；缺权限或应用已删除时是空串。
+  defaultApplicationName: z.string().default(""),
   status: z.string(),
   passwordType: z.string().default("argon2id"),
   balance: z.number().default(0),
@@ -279,7 +281,6 @@ const organizationDetailSchema = organizationListItemSchema.extend({
   useEmailAsUsername: z.boolean().default(false),
   usePermanentAvatar: z.boolean().default(false),
   enableTour: z.boolean().default(false),
-  mfaRememberInHours: z.number().default(0),
   kerberosRealm: z.string().default(""),
   kerberosKdcHost: z.string().default(""),
   kerberosKeytabSet: z.boolean().default(false),
@@ -305,6 +306,7 @@ export type OrganizationItem = {
   displayName: string;
   websiteUrl: string;
   defaultApplicationId: string;
+  defaultApplicationName: string;
   defaultApplication: string;
   logoUrl: string;
   status: string;
@@ -319,7 +321,7 @@ function toOrganizationItem(item: z.infer<typeof organizationListItemSchema>): O
   return {
     ...item,
     name: item.slug,
-    defaultApplication: item.defaultApplicationId,
+    defaultApplication: item.defaultApplicationName || item.defaultApplicationId,
   };
 }
 
@@ -385,7 +387,9 @@ function toOrganizationDetail(item: z.infer<typeof organizationDetailSchema>): O
     useEmailAsUsername: item.useEmailAsUsername,
     usePermanentAvatar: item.usePermanentAvatar,
     enableTour: item.enableTour,
-    mfaRememberInHours: item.mfaRememberInHours ?? 0,
+    // 记住时长只在 settings 对象里（后端 organization_settings 列），顶层无此键。
+    mfaRememberInHours:
+      typeof item.settings?.mfaRememberInHours === "number" ? item.settings.mfaRememberInHours : 0,
     kerberosRealm: item.kerberosRealm,
     kerberosKdcHost: item.kerberosKdcHost,
     kerberosKeytabSet: item.kerberosKeytabSet,

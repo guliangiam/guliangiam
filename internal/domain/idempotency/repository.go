@@ -60,17 +60,18 @@ type Repository interface {
 	Complete(ctx context.Context, id string, status Status, respStatus int, respBody, respContentType string) error
 }
 
-// ScopeFor derives the idempotency scope from an organization slug, the
-// authenticated user and the request path (BE-E-01).
-// Example: ScopeFor("acme", "user-uuid", "/api/v1/users") → "acme:user-uuid:/api/v1/users"
+// ScopeFor derives the idempotency scope from the face/resource (including the
+// concrete request path), trusted organization ID and authenticated user or
+// client ID (规范 4.9.1). Organization slugs are display data and must never be
+// used as the tenant boundary.
+// Example: ScopeFor("orders:/api/v1/orders", "org-uuid", "user-uuid")
 //
-// The user dimension is mandatory: without it any user in the same tenant
-// could reuse another user's Idempotency-Key and replay that user's stored
-// response body (cross-user data leak). Separators are always emitted so an
-// empty slug/userID can never alias a different identity combination.
-// Rows written under the old two-part scope expire naturally within 24h.
-func ScopeFor(orgSlug, userID, path string) string {
-	return orgSlug + ":" + userID + ":" + path
+//	-> "orders:/api/v1/orders:org-uuid:user-uuid"
+//
+// Separators are always emitted so empty components cannot alias a different
+// identity combination. Callers must reject an empty organization or subject.
+func ScopeFor(resource, organizationID, subject string) string {
+	return resource + ":" + organizationID + ":" + subject
 }
 
 // ExpiredCleaner is an optional maintenance capability implemented by

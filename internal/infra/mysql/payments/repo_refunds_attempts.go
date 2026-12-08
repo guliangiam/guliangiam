@@ -21,6 +21,10 @@ func NewRefundsRepository(db mysqlshared.DBTX) RefundsRepository {
 var _ domain.RefundsRepo = RefundsRepository{}
 
 func (r RefundsRepository) Create(ctx context.Context, ref *domain.Refund) error {
+	amount, err := domain.FormatAmount(ref.Amount)
+	if err != nil {
+		return err
+	}
 	var channelRefundNo sql.NullString
 	if ref.ChannelRefundNo != "" {
 		channelRefundNo = sql.NullString{String: ref.ChannelRefundNo, Valid: true}
@@ -37,9 +41,9 @@ func (r RefundsRepository) Create(ctx context.Context, ref *domain.Refund) error
 	if ref.CompletedAt != nil {
 		completedAt = sql.NullTime{Time: *ref.CompletedAt, Valid: true}
 	}
-	_, err := r.db.ExecContext(ctx, refundInsert,
+	_, err = r.db.ExecContext(ctx, refundInsert,
 		ref.ID, ref.OrganizationID, ref.PaymentID, ref.OutRefundNo,
-		ref.Channel, ref.Amount, ref.Currency, ref.Reason, ref.State,
+		ref.Channel, amount, ref.Currency, ref.Reason, ref.State,
 		channelRefundNo, errorCode, errorMessage,
 		ref.RequestedAt, completedAt, ref.CreatedAt, ref.UpdatedAt, ref.Revision,
 	)
@@ -131,8 +135,9 @@ func (r RefundsRepository) list(ctx context.Context, query string, args ...any) 
 // LockPaymentForRefund 用 SELECT ... FOR UPDATE 锁住 payment 行，并派生已退/在途金额。
 func (r RefundsRepository) LockPaymentForRefund(ctx context.Context, paymentID string) (*domain.LockedPayment, error) {
 	var p domain.LockedPayment
+	var refunded, refunding, price domain.Amount
 	err := r.db.QueryRowContext(ctx, refundLockPayment, paymentID).Scan(
-		&p.RefundedAmount, &p.RefundingAmount, &p.Price, &p.Status,
+		&refunded, &refunding, &price, &p.Status,
 		&p.Provider, &p.OutTradeNo, &p.Currency,
 	)
 	if err != nil {
@@ -141,6 +146,9 @@ func (r RefundsRepository) LockPaymentForRefund(ctx context.Context, paymentID s
 		}
 		return nil, err
 	}
+	p.RefundedAmount = refunded.Float64()
+	p.RefundingAmount = refunding.Float64()
+	p.Price = price.Float64()
 	return &p, nil
 }
 
@@ -250,9 +258,13 @@ func (r AttemptsRepository) Create(ctx context.Context, a *domain.PayAttempt) er
 	if a.ChannelRequestID != nil {
 		channelRequestID = sql.NullString{String: *a.ChannelRequestID, Valid: true}
 	}
-	var amount sql.NullFloat64
+	var amount domain.NullableAmount
 	if a.Amount != nil {
-		amount = sql.NullFloat64{Float64: *a.Amount, Valid: true}
+		parsed, err := domain.ParseAmount(*a.Amount)
+		if err != nil {
+			return err
+		}
+		amount = domain.NullableAmount{Amount: parsed, Valid: true}
 	}
 	var currency sql.NullString
 	if a.Currency != nil {

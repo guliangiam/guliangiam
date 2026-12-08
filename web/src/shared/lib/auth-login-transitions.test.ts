@@ -476,6 +476,23 @@ describe("toMfaProps", () => {
     const props = toMfaProps(result);
     expect(props).toHaveLength(0);
   });
+
+  it("carries the organization remember window onto every method", () => {
+    const result: LoginMfaRequired = {
+      status: "mfa_required",
+      challengeId: "ch-1",
+      requiredMfa: ["totp", "email"],
+      availableMfaMethods: [
+        { id: "m1", methodType: "totp", displayName: "Authenticator" },
+        { id: "m2", methodType: "email", target: "a@b.com" },
+      ],
+      mfaRememberInHours: 12,
+    };
+
+    const props = toMfaProps(result);
+    // 记住时长是组织级配置，逐方法透传后 MfaVerifyCard 才能显示同一个 N 小时。
+    expect(props.map((item) => item.mfaRememberInHours)).toEqual([12, 12]);
+  });
 });
 
 describe("buildConsentRoute", () => {

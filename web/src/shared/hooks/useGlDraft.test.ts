@@ -274,6 +274,30 @@ describe("useGlDraft", () => {
     expect(result.current.dirty).toBe(false);
   });
 
+  it.each([
+    { name: "entityId", nextOptions: { entityId: "u-43" } },
+    { name: "route", nextOptions: { route: "account" } },
+    { name: "draftKey", nextOptions: { draftKey: "gl:draft:alternate" } },
+    { name: "version", nextOptions: { version: 2 } },
+    { name: "enable=false", nextOptions: { enable: false } },
+  ])("cancels a pending draft write when $name changes", ({ nextOptions }) => {
+    const form = createMockForm();
+    const { result, rerender } = renderHook(
+      (opts: typeof BASE_OPTS & { draftKey?: string; enable?: boolean }) =>
+        useGlDraft(form as never, opts),
+      { initialProps: BASE_OPTS },
+    );
+
+    act(() => result.current.bindValuesChange({}, { name: "stale-entity" }));
+    expect(readLocal(DRAFT_KEY)).toBeNull();
+
+    rerender({ ...BASE_OPTS, ...nextOptions });
+    act(() => vi.advanceTimersByTime(500));
+
+    const storedKeys = Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i));
+    expect(storedKeys.filter((key) => key?.startsWith("gl:draft:"))).toEqual([]);
+  });
+
   it("unmount clears the pending debounce timer so a late write cannot happen", () => {
     const form = createMockForm();
     const { result, unmount } = renderHook(() =>
@@ -323,6 +347,81 @@ describe("useGlDraft", () => {
     expect(readLocal(DRAFT_KEY)).not.toContain("master-code");
   });
 
+  it("recursively strips credential-like fields from arrays before persisting", () => {
+    const form = createMockForm();
+    const { result } = renderHook(() =>
+      useGlDraft(form as never, { ...BASE_OPTS, debounceMs: 50 }),
+    );
+
+    act(() =>
+      result.current.bindValuesChange(
+        {},
+        {
+          name: "p2",
+          passcode: "plain-passcode",
+          recoveryCode: "plain-recovery-code",
+          accessToken: "plain-access-token",
+          rows: [
+            {
+              displayName: "visible-row",
+              password: "array-secret",
+              passcode: "array-passcode",
+              recoveryCode: "array-recovery-code",
+              accessToken: "array-access-token",
+            },
+          ],
+        },
+      ),
+    );
+    act(() => vi.advanceTimersByTime(60));
+
+    const stored = readLocal(DRAFT_KEY)!;
+    expect(JSON.parse(stored).values).toEqual({
+      name: "p2",
+      rows: [{ displayName: "visible-row" }],
+    });
+    expect(stored).not.toMatch(
+      /plain-(passcode|recovery-code|access-token)|array-(secret|passcode|recovery-code|access-token)/,
+    );
+  });
+
+  it("sanitizes credential-like fields in legacy arrays on restore and rewrites storage", () => {
+    writeLocal(
+      DRAFT_KEY,
+      JSON.stringify({
+        name: "legacy",
+        passcode: "legacy-passcode",
+        recoveryCode: "legacy-recovery-code",
+        accessToken: "legacy-access-token",
+        rows: [
+          {
+            displayName: "visible-row",
+            password: "legacy-array-secret",
+            passcode: "legacy-array-passcode",
+            recoveryCode: "legacy-array-recovery-code",
+            accessToken: "legacy-array-access-token",
+          },
+        ],
+      }),
+    );
+
+    const form = createMockForm();
+    const { result } = renderHook(() => useGlDraft(form as never, BASE_OPTS));
+
+    const restored = {
+      name: "legacy",
+      rows: [{ displayName: "visible-row" }],
+    };
+    expect(form.setFieldsValue).toHaveBeenCalledWith(restored);
+    expect(result.current.hasDraft).toBe(true);
+    expect(JSON.parse(readLocal(DRAFT_KEY)!)).toEqual({
+      v: 1,
+      values: restored,
+      savedAt: null,
+    });
+    expect(readLocal(DRAFT_KEY)).not.toMatch(/legacy-(passcode|recovery-code|access-token|array-)/);
+  });
+
   it("strips credentials when restoring a legacy draft and rewrites storage sanitized", () => {
     writeLocal(
       DRAFT_KEY,
@@ -342,6 +441,138 @@ describe("useGlDraft", () => {
     const env = JSON.parse(readLocal(DRAFT_KEY)!);
     expect(env.values).toEqual({ name: "Ada" });
     expect(env.savedAt).toBe(1700000000000);
+  });
+
+  it("does not persist the httpHeaders field", () => {
+    const form = createMockForm();
+    const { result } = renderHook(() =>
+      useGlDraft(form as never, { ...BASE_OPTS, debounceMs: 50 }),
+    );
+
+    act(() =>
+      result.current.bindValuesChange(
+        {},
+        {
+          name: "p3",
+          httpHeaders: [{ key: "Authorization", value: "plain-http-header" }],
+        },
+      ),
+    );
+    act(() => vi.advanceTimersByTime(60));
+
+    const stored = readLocal(DRAFT_KEY)!;
+    expect(JSON.parse(stored).values).toEqual({ name: "p3" });
+    expect(stored).not.toContain("plain-http-header");
+  });
+
+  it("strips sensitive HTTP header values but retains ordinary custom headers", () => {
+    const form = createMockForm();
+    const { result } = renderHook(() =>
+      useGlDraft(form as never, { ...BASE_OPTS, debounceMs: 50 }),
+    );
+
+    act(() =>
+      result.current.bindValuesChange(
+        {},
+        {
+          headers: [
+            { key: "Authorization", value: "plain-bearer" },
+            { key: "X-Api-Key", value: "plain-api-key" },
+            { key: "Proxy-Authorization", value: "plain-proxy-auth" },
+            { key: "X-Custom", value: "visible-custom" },
+          ],
+        },
+      ),
+    );
+    act(() => vi.advanceTimersByTime(60));
+
+    const stored = readLocal(DRAFT_KEY)!;
+    expect(JSON.parse(stored).values).toEqual({
+      headers: [
+        { key: "Authorization" },
+        { key: "X-Api-Key" },
+        { key: "Proxy-Authorization" },
+        { key: "X-Custom", value: "visible-custom" },
+      ],
+    });
+    expect(stored).not.toMatch(/plain-(bearer|api-key|proxy-auth)/);
+  });
+
+  it("recursively strips token, access_token and credential fields before persisting", () => {
+    const form = createMockForm();
+    const { result } = renderHook(() =>
+      useGlDraft(form as never, { ...BASE_OPTS, debounceMs: 50 }),
+    );
+
+    act(() =>
+      result.current.bindValuesChange(
+        {},
+        {
+          token: "plain-token",
+          access_token: "plain-access-token",
+          credential: "plain-credential",
+          nested: {
+            displayName: "visible-nested",
+            token: "nested-token",
+            access_token: "nested-access-token",
+            credential: "nested-credential",
+          },
+          rows: [
+            {
+              displayName: "visible-row",
+              token: "array-token",
+              access_token: "array-access-token",
+              credential: "array-credential",
+            },
+          ],
+        },
+      ),
+    );
+    act(() => vi.advanceTimersByTime(60));
+
+    const stored = readLocal(DRAFT_KEY)!;
+    expect(JSON.parse(stored).values).toEqual({
+      nested: { displayName: "visible-nested" },
+      rows: [{ displayName: "visible-row" }],
+    });
+    expect(stored).not.toMatch(
+      /plain-(token|access-token|credential)|nested-(token|access-token|credential)|array-(token|access-token|credential)/,
+    );
+  });
+
+  it("removes httpHeaders and sensitive values when restoring a legacy draft", () => {
+    writeLocal(
+      DRAFT_KEY,
+      JSON.stringify({
+        name: "legacy-http",
+        httpHeaders: [{ key: "Authorization", value: "legacy-http-secret" }],
+        token: "legacy-token",
+        access_token: "legacy-access-token",
+        credential: "legacy-credential",
+        headers: [
+          { key: "Authorization", value: "legacy-bearer" },
+          { key: "X-Custom", value: "legacy-custom" },
+        ],
+        nested: {
+          rows: [{ displayName: "legacy-visible", access_token: "legacy-nested-token" }],
+        },
+      }),
+    );
+
+    const form = createMockForm();
+    const { result } = renderHook(() => useGlDraft(form as never, BASE_OPTS));
+
+    const restored = {
+      name: "legacy-http",
+      headers: [{ key: "Authorization" }, { key: "X-Custom", value: "legacy-custom" }],
+      nested: { rows: [{ displayName: "legacy-visible" }] },
+    };
+    expect(form.setFieldsValue).toHaveBeenCalledWith(restored);
+    expect(result.current.hasDraft).toBe(true);
+    expect(JSON.parse(readLocal(DRAFT_KEY)!)).toEqual({ v: 1, values: restored, savedAt: null });
+    expect(readLocal(DRAFT_KEY)).not.toMatch(
+      /legacy-(http-secret|token|access-token|credential|bearer|nested-token)/,
+    );
   });
 
   it("explicit ignoreKeys still apply on top of the default credential filter", () => {

@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"strings"
 
-	appuow "github.com/guliangiam/guliangiam/internal/app/uow"
+	commerceuow "github.com/guliangiam/guliangiam/internal/app/uow/commerce"
 	domain "github.com/guliangiam/guliangiam/internal/domain/transactions"
 	apperrors "github.com/guliangiam/guliangiam/internal/platform/errors"
 )
@@ -49,7 +49,7 @@ func (s Service) RecordTransaction(ctx context.Context, orgID, userID, orderID, 
 	if err := t.Validate(); err != nil {
 		return nil, err
 	}
-	err = s.UOW.WithinTransaction(ctx, func(ctx context.Context, tx appuow.UnitOfWork) error {
+	err = s.UOW.WithinTransaction(ctx, func(ctx context.Context, tx commerceuow.CommerceAccessors) error {
 
 		if err := tx.Transactions().Create(ctx, t); err != nil {
 			return err
@@ -194,7 +194,7 @@ func (s Service) RefundTransaction(ctx context.Context, orgID, originalTxID stri
 	if err := t.Validate(); err != nil {
 		return nil, err
 	}
-	err = s.UOW.WithinTransaction(ctx, func(ctx context.Context, tx appuow.UnitOfWork) error {
+	err = s.UOW.WithinTransaction(ctx, func(ctx context.Context, tx commerceuow.CommerceAccessors) error {
 
 		if err := tx.Transactions().Create(ctx, t); err != nil {
 			return err

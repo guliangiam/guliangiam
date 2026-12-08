@@ -2,6 +2,7 @@ package users
 
 import (
 	"context"
+	audituow "github.com/guliangiam/guliangiam/internal/app/uow/mock"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -79,7 +80,7 @@ func (r *createUserOutbox) Enqueue(_ context.Context, event *domainoutbox.Outbox
 }
 
 type createUserUnitOfWork struct {
-	appuow.UnitOfWork
+	audituow.AuditUOW
 	users   *createUserRepo
 	records *createUserRecords
 	outbox  *createUserOutbox
@@ -89,9 +90,13 @@ func (u *createUserUnitOfWork) WithinTransaction(ctx context.Context, fn func(co
 	return fn(ctx, u)
 }
 
-func (u *createUserUnitOfWork) Users() userdomain.Repository      { return u.users }
-func (u *createUserUnitOfWork) Records() recordsdomain.Repository { return u.records }
-func (u *createUserUnitOfWork) Outbox() domainoutbox.Repository   { return u.outbox }
+func (u *createUserUnitOfWork) Users() userdomain.Repository { return u.users }
+func (u *createUserUnitOfWork) Records() recordsdomain.Repository {
+	return u.RecordsOrNoop(u.records)
+}
+func (u *createUserUnitOfWork) Outbox() domainoutbox.Repository {
+	return u.OutboxOrNoop(u.outbox)
+}
 
 type createUserHarness struct {
 	router  chi.Router

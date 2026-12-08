@@ -2,6 +2,7 @@ package roles
 
 import (
 	"context"
+	"errors"
 
 	domain "github.com/guliangiam/guliangiam/internal/domain/roles"
 	"github.com/guliangiam/guliangiam/internal/infra/postgres/pgerror"
@@ -107,12 +108,26 @@ func (r Repository) Update(ctx context.Context, role *domain.Role) error {
 		return err
 	}
 
+	expectedRevision := role.Revision - 1
 	var newRevision int64
-	err = r.db.QueryRow(ctx, queryUpdateRole, role.DisplayName, role.Description, users, groupIDs, roleIDs, domains, role.IsEnabled, role.UpdatedAt, role.Revision-1, role.ID, role.OrganizationID).Scan(&newRevision)
-	if err != nil {
-		if err == pgx.ErrNoRows {
-			return apperrors.NewConflict("role revision conflict")
+	err = r.db.QueryRow(ctx, queryUpdateRole, role.DisplayName, role.Description, users, groupIDs, roleIDs, domains, role.IsEnabled, role.UpdatedAt, expectedRevision, role.ID, role.OrganizationID).Scan(&newRevision)
+	if errors.Is(err, pgx.ErrNoRows) {
+		// The same tenant predicate keeps a foreign/missing role at 404. A
+		// same-tenant stale revision is 412 with the current revision. A nil
+		// classification means the row still has the expected revision (for
+		// example a no-op update); read it back instead of scanning RETURNING.
+		if classifyErr := shared.ClassifyRevisionZeroRows(
+			ctx, r.db, querySelectRoleRevision, "role", "role not found",
+			expectedRevision, role.ID, role.OrganizationID,
+		); classifyErr != nil {
+			return classifyErr
 		}
+		err = r.db.QueryRow(ctx, querySelectRoleRevision, role.ID, role.OrganizationID).Scan(&newRevision)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return apperrors.NewNotFound("role not found")
+		}
+	}
+	if err != nil {
 		return err
 	}
 	role.Revision = newRevision

@@ -67,18 +67,22 @@ func TestToLoginChallengeResponse_Nil(t *testing.T) {
 }
 
 func TestDefaultVerifyLiveness(t *testing.T) {
-	ok, confidence, algo, err := defaultVerifyLiveness(context.Background(), "", "", "", "", "", "")
+	ok, confidence, scale, sessionID, bound, err := defaultVerifyLiveness(context.Background(), "", "", "", "", "", "", "", "")
 	assert.Error(t, err) // Returns Unimplemented error
 	assert.False(t, ok)
 	assert.Equal(t, 0.0, confidence)
-	assert.Equal(t, "", algo)
+	assert.Empty(t, scale)
+	assert.Empty(t, sessionID)
+	assert.False(t, bound)
 }
 
 func TestDefaultCompareFace(t *testing.T) {
-	ok, similarity, err := defaultCompareFace(context.Background(), "", "", "", "", "", "")
+	ok, similarity, scale, bound, err := defaultCompareFace(context.Background(), "", "", "", "", "", "", "", "")
 	assert.Error(t, err) // Returns Unimplemented error
 	assert.False(t, ok)
 	assert.Equal(t, 0.0, similarity)
+	assert.Empty(t, scale)
+	assert.False(t, bound)
 }
 
 func TestIsWorkloadNotFound_RecognizesPgxErrNoRows(t *testing.T) {

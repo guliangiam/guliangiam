@@ -12,6 +12,7 @@ package mock
 import (
 	context "context"
 	reflect "reflect"
+	time "time"
 
 	qrcodesessions "github.com/guliangiam/guliangiam/internal/domain/qrcodesessions"
 	gomock "go.uber.org/mock/gomock"
@@ -67,6 +68,21 @@ func (m *MockRepository) DeleteByCodeID(ctx context.Context, codeID string) erro
 func (mr *MockRepositoryMockRecorder) DeleteByCodeID(ctx, codeID any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "DeleteByCodeID", reflect.TypeOf((*MockRepository)(nil).DeleteByCodeID), ctx, codeID)
+}
+
+// DeleteConfirmed mocks base method.
+func (m *MockRepository) DeleteConfirmed(ctx context.Context, codeID string, revision int64, now time.Time) (int64, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "DeleteConfirmed", ctx, codeID, revision, now)
+	ret0, _ := ret[0].(int64)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// DeleteConfirmed indicates an expected call of DeleteConfirmed.
+func (mr *MockRepositoryMockRecorder) DeleteConfirmed(ctx, codeID, revision, now any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "DeleteConfirmed", reflect.TypeOf((*MockRepository)(nil).DeleteConfirmed), ctx, codeID, revision, now)
 }
 
 // DeleteExpired mocks base method.

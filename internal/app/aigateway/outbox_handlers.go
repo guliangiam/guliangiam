@@ -27,13 +27,13 @@ package aigateway
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 	"log/slog"
 	"strconv"
 	"time"
 
 	domain "github.com/guliangiam/guliangiam/internal/domain/aigateway"
 	metering "github.com/guliangiam/guliangiam/internal/domain/metering"
+	apperrors "github.com/guliangiam/guliangiam/internal/platform/errors"
 	platformoutbox "github.com/guliangiam/guliangiam/internal/platform/outbox"
 	platformuuid "github.com/guliangiam/guliangiam/internal/platform/uuid"
 )
@@ -154,7 +154,7 @@ func (h *meteringHandler) writeAuditEvent(
 		h.log.Error("audit metering event save failed",
 			"err", err, "outbox_id", item.ID,
 			metaEventType, item.EventType, "aggregate_type", item.AggregateType)
-		return fmt.Errorf("save AI gateway audit event: %w", err)
+		return apperrors.WrapInternal(err, "save AI gateway audit event")
 	}
 	return nil
 }
@@ -238,7 +238,7 @@ func (h *meteringHandler) writeBillingEvents(
 		if _, insertErr := h.billingRepo.InsertEvent(ctx, tokensEvent); insertErr != nil {
 			h.log.Error("billing metering tokens insert failed",
 				"err", insertErr, "outbox_id", item.ID, "quantity", totalTokens)
-			return fmt.Errorf("insert AI token billing event: %w", insertErr)
+			return apperrors.WrapInternal(insertErr, "insert AI token billing event")
 		} else {
 			h.log.Debug("billing bridge: tokens fact recorded",
 				"outbox_id", item.ID, "quantity", totalTokens)
@@ -265,7 +265,7 @@ func (h *meteringHandler) writeBillingEvents(
 		if _, insertErr := h.billingRepo.InsertEvent(ctx, costEvent); insertErr != nil {
 			h.log.Error("billing metering cost insert failed",
 				"err", insertErr, "outbox_id", item.ID, "cost_milli", costMilli)
-			return fmt.Errorf("insert AI cost billing event: %w", insertErr)
+			return apperrors.WrapInternal(insertErr, "insert AI cost billing event")
 		} else {
 			h.log.Debug("billing bridge: cost fact recorded",
 				"outbox_id", item.ID, "cost_milli", costMilli)
@@ -279,7 +279,7 @@ func (h *meteringHandler) writeBillingEvents(
 func (h *meteringHandler) newBillingEventID(kind string) (string, error) {
 	id, err := h.idGen.NewString()
 	if err != nil {
-		return "", fmt.Errorf("generate AI %s billing event id: %w", kind, err)
+		return "", apperrors.WrapInternalf(err, "generate AI %s billing event id", kind)
 	}
 	return id, nil
 }

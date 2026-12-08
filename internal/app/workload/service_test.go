@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	audituow "github.com/guliangiam/guliangiam/internal/app/uow/mock"
 	"strings"
 	"testing"
 	"time"
@@ -268,7 +269,7 @@ func (m *mockOutboxRepo) EnqueueBatch(_ context.Context, events []*domainoutbox.
 }
 
 type mockUoW struct {
-	appuow.UnitOfWork
+	audituow.AuditUOW
 	repo         *mockRepo
 	tokens       *mockTokenRepo
 	records      *mockRecordsRepo
@@ -282,8 +283,8 @@ func (u *mockUoW) WithinTransaction(ctx context.Context, fn func(context.Context
 }
 func (u *mockUoW) Workload() domain.Repository       { return u.repo }
 func (u *mockUoW) Tokens() tokendomain.Repository    { return u.tokens }
-func (u *mockUoW) Records() domainrecords.Repository { return u.records }
-func (u *mockUoW) Outbox() domainoutbox.Repository   { return u.outbox }
+func (u *mockUoW) Records() domainrecords.Repository { return u.RecordsOrNoop(u.records) }
+func (u *mockUoW) Outbox() domainoutbox.Repository   { return u.OutboxOrNoop(u.outbox) }
 
 func newSvc(repo *mockRepo) (Service, *mockUoW) {
 	uow := &mockUoW{repo: repo, tokens: &mockTokenRepo{activeByUser: map[string]int64{}}, records: &mockRecordsRepo{}, outbox: &mockOutboxRepo{}}
@@ -500,8 +501,13 @@ func TestSetAccountStatusRevisionAndDeletedGuard(t *testing.T) {
 	if len(uow.tokens.revokedUsers) != 1 {
 		t.Fatalf("enabling an account must not revoke tokens again: %v", uow.tokens.revokedUsers)
 	}
-	if _, err := svc.SetAccountStatus(context.Background(), SetAccountStatusCommand{OrganizationID: "org", PoolID: "pool", AccountID: "sa", Status: domain.SAStatusActive, Revision: 1}); apperrors.FromError(err).Code != apperrors.CodeConflict {
-		t.Fatalf("stale revision must conflict: %v", err)
+	_, err = svc.SetAccountStatus(context.Background(), SetAccountStatusCommand{OrganizationID: "org", PoolID: "pool", AccountID: "sa", Status: domain.SAStatusActive, Revision: 1})
+	appErr := apperrors.FromError(err)
+	if appErr.Code != apperrors.CodePreconditionFailed {
+		t.Fatalf("stale revision must fail its precondition: %v", err)
+	}
+	if appErr.Meta["revision"] != int64(3) {
+		t.Fatalf("precondition failure must expose current revision: %+v", appErr.Meta)
 	}
 	account.Status = domain.SAStatusDeleted
 	if _, err := svc.SetAccountStatus(context.Background(), SetAccountStatusCommand{OrganizationID: "org", PoolID: "pool", AccountID: "sa", Status: domain.SAStatusActive, Revision: 3}); err == nil || !strings.Contains(err.Error(), "deleted") {

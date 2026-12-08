@@ -31,7 +31,7 @@ func TestService_TestConnection_PortFallbackWhenEnableSslUnset(t *testing.T) {
 			ctrl := gomock.NewController(t)
 			defer ctrl.Finish()
 
-			mockUOW := appuowmock.NewMockUnitOfWork(ctrl)
+			mockUOW := appuowmock.NewAuditUnitOfWork(ctrl)
 			ldapRepo := ldapsmock.NewMockRepository(ctrl)
 			mockClient := ldapsmock.NewMockLDAPTestClient(ctrl)
 

@@ -84,13 +84,13 @@ describe("password policy field mapping", () => {
       ...detailWithMaskedCredentials(),
       securityPolicySummary: {
         passwordPolicy: {
-          minLength: 10,
+          minLength: 16,
           maxLength: 64,
-          requireUppercase: false,
+          requireUppercase: true,
           requireLowercase: true,
-          requireDigit: false,
+          requireDigit: true,
           requireSpecial: true,
-          rejectCommonPasswords: false,
+          rejectCommonPasswords: true,
           rejectUsername: true,
           passwordHistoryCount: 7,
           passwordMaxAgeDays: 90,
@@ -102,13 +102,13 @@ describe("password policy field mapping", () => {
     const values = buildOrganizationFormValues(detail);
 
     expect(values).toMatchObject({
-      passwordMinLength: 10,
+      passwordMinLength: 16,
       passwordMaxLength: 64,
-      passwordRequireUppercase: false,
+      passwordRequireUppercase: true,
       passwordRequireLowercase: true,
-      passwordRequireDigit: false,
+      passwordRequireDigit: true,
       passwordRequireSpecial: true,
-      passwordRejectCommonPasswords: false,
+      passwordRejectCommonPasswords: true,
       passwordRejectUsername: true,
       passwordHistoryCount: 7,
       passwordExpireDays: 90,
@@ -119,11 +119,27 @@ describe("password policy field mapping", () => {
     expect(values.passwordPolicyExtraJson).not.toContain("requireUppercase");
   });
 
-  it("falls back to the spec defaults when the organization has no policy", () => {
-    const values = buildOrganizationFormValues(detailWithMaskedCredentials());
+  it("normalizes legacy weak policies to the platform baseline for editing", () => {
+    const detail = {
+      ...detailWithMaskedCredentials(),
+      securityPolicySummary: {
+        passwordPolicy: {
+          minLength: 6,
+          maxLength: 1024,
+          requireUppercase: false,
+          requireLowercase: false,
+          requireDigit: false,
+          requireSpecial: false,
+          rejectCommonPasswords: false,
+          rejectUsername: false,
+          passwordHistoryCount: 0,
+          passwordMaxAgeDays: 0,
+        },
+      },
+    } as OrganizationDetail;
 
-    expect(values).toMatchObject({
-      passwordMinLength: 8,
+    expect(buildOrganizationFormValues(detail)).toMatchObject({
+      passwordMinLength: 14,
       passwordMaxLength: 128,
       passwordRequireUppercase: true,
       passwordRequireLowercase: true,
@@ -132,20 +148,97 @@ describe("password policy field mapping", () => {
       passwordRejectCommonPasswords: true,
       passwordRejectUsername: true,
       passwordHistoryCount: 5,
+      passwordExpireDays: 90,
+    });
+  });
+
+  it.each([
+    [16, 10, 16, 128],
+    [200, 300, 14, 128],
+    [14.5, 64.5, 14, 128],
+  ])(
+    "normalizes inconsistent lengths %s/%s like the backend effective policy",
+    (passwordMinLength, passwordMaxLength, minLength, maxLength) => {
+      const detail = {
+        ...detailWithMaskedCredentials(),
+        securityPolicySummary: {
+          passwordPolicy: {
+            minLength: passwordMinLength,
+            maxLength: passwordMaxLength,
+          },
+        },
+      } as OrganizationDetail;
+
+      expect(buildOrganizationFormValues(detail)).toMatchObject({
+        passwordMinLength: minLength,
+        passwordMaxLength: maxLength,
+      });
+      expect(
+        buildOrganizationSecurityPolicyPayload({
+          ...baseValues,
+          passwordMinLength,
+          passwordMaxLength,
+        }).passwordPolicy,
+      ).toMatchObject({ minLength, maxLength });
+    },
+  );
+
+  it("falls back to the spec defaults when the organization has no policy", () => {
+    const values = buildOrganizationFormValues(detailWithMaskedCredentials());
+
+    expect(values).toMatchObject({
+      passwordMinLength: 14,
+      passwordMaxLength: 128,
+      passwordRequireUppercase: true,
+      passwordRequireLowercase: true,
+      passwordRequireDigit: true,
+      passwordRequireSpecial: true,
+      passwordRejectCommonPasswords: true,
+      passwordRejectUsername: true,
+      passwordHistoryCount: 5,
+      passwordExpireDays: 90,
+    });
+  });
+
+  it("submits platform baseline values even if legacy weak form values are present", () => {
+    const payload = buildOrganizationSecurityPolicyPayload({
+      ...baseValues,
+      passwordMinLength: 6,
+      passwordMaxLength: 1024,
+      passwordRequireUppercase: false,
+      passwordRequireLowercase: false,
+      passwordRequireDigit: false,
+      passwordRequireSpecial: false,
+      passwordRejectCommonPasswords: false,
+      passwordRejectUsername: false,
+      passwordHistoryCount: 0,
       passwordExpireDays: 0,
+    });
+
+    expect(payload.passwordPolicy).toMatchObject({
+      minLength: 14,
+      maxLength: 128,
+      requireUppercase: true,
+      requireLowercase: true,
+      requireDigit: true,
+      requireSpecial: true,
+      rejectCommonPasswords: true,
+      rejectUsername: true,
+      passwordHistoryCount: 5,
+      passwordMaxAgeDays: 90,
     });
   });
 
   it("submits all ten standard keys and strips standard keys hand-written into the extra JSON", () => {
     const payload = buildOrganizationSecurityPolicyPayload({
       ...baseValues,
-      passwordMinLength: 12,
+      passwordMinLength: 16,
       passwordMaxLength: 96,
-      passwordRequireUppercase: false,
+      passwordRequireUppercase: true,
       passwordRequireLowercase: true,
-      passwordRequireDigit: false,
+      passwordRequireDigit: true,
       passwordRequireSpecial: true,
-      passwordRejectCommonPasswords: false,
+      passwordRejectCommonPasswords: true,
       passwordRejectUsername: true,
       passwordHistoryCount: 9,
       passwordExpireDays: 45,
@@ -154,13 +247,13 @@ describe("password policy field mapping", () => {
     });
 
     expect(payload.passwordPolicy).toMatchObject({
-      minLength: 12,
+      minLength: 16,
       maxLength: 96,
-      requireUppercase: false,
+      requireUppercase: true,
       requireLowercase: true,
-      requireDigit: false,
+      requireDigit: true,
       requireSpecial: true,
-      rejectCommonPasswords: false,
+      rejectCommonPasswords: true,
       rejectUsername: true,
       passwordHistoryCount: 9,
       passwordMaxAgeDays: 45,

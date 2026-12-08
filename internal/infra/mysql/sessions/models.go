@@ -32,4 +32,5 @@ type sessionRow struct {
 	IsPrivileged        bool
 	LifecycleID         string
 	TicketID            string
+	TokenHash           string
 }

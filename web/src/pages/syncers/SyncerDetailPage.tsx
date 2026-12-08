@@ -20,6 +20,7 @@ import { ResourceFormPage } from "@/shared/ui/ResourceFormPage";
 import { FormSection } from "@/shared/ui/FormSection";
 import { SyncerColumnMappingEditor } from "@/shared/ui/SyncerColumnMappingEditor";
 import { GlFormRow } from "@/shared/ui/GlForm";
+import { PermissionGuard } from "@/shared/ui/PermissionGuard";
 import {
   useSyncerDetailPageController,
   type SyncerFormValues,
@@ -134,15 +135,17 @@ export default function SyncerDetailPage() {
         await updateMutation.mutateAsync(values);
       }}
       extra={
-        <Popconfirm
-          title={tc("deleteConfirm")}
-          onConfirm={() => deleteMutation.mutate()}
-          okText={tc("delete")}
-          cancelText={tc("cancel")}
-          okButtonProps={{ danger: true, loading: deleteMutation.isPending }}
-        >
-          <Button danger>{tc("delete")}</Button>
-        </Popconfirm>
+        <PermissionGuard action="syncer:admin" resource="syncers" fallback={null}>
+          <Popconfirm
+            title={tc("deleteConfirm")}
+            onConfirm={() => deleteMutation.mutate()}
+            okText={tc("delete")}
+            cancelText={tc("cancel")}
+            okButtonProps={{ danger: true, loading: deleteMutation.isPending }}
+          >
+            <Button danger>{tc("delete")}</Button>
+          </Popconfirm>
+        </PermissionGuard>
       }
       enableDraft
       draftRoute="syncer"
@@ -349,19 +352,23 @@ export default function SyncerDetailPage() {
         title={tr("syncer.syncConfiguration")}
         extra={
           <div style={{ display: "flex", gap: 8 }}>
-            <Button
-              onClick={() => testConnectionMutation.mutate()}
-              loading={testConnectionMutation.isPending}
-            >
-              {tr("syncer.testConnection")}
-            </Button>
-            <Button
-              type="primary"
-              onClick={() => runSyncMutation.mutate()}
-              loading={runSyncMutation.isPending}
-            >
-              {tr("syncer.runSync")}
-            </Button>
+            <PermissionGuard action="syncer:run" resource="syncers" fallback={null}>
+              <Button
+                onClick={() => testConnectionMutation.mutate()}
+                loading={testConnectionMutation.isPending}
+              >
+                {tr("syncer.testConnection")}
+              </Button>
+            </PermissionGuard>
+            <PermissionGuard action="syncer:run" resource="syncers" fallback={null}>
+              <Button
+                type="primary"
+                onClick={() => runSyncMutation.mutate()}
+                loading={runSyncMutation.isPending}
+              >
+                {tr("syncer.runSync")}
+              </Button>
+            </PermissionGuard>
           </div>
         }
       >

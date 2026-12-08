@@ -9,6 +9,11 @@
 export type LoaderContext = {
   /** 当前组织 ID（从 cookie 读，未登录则 null） */
   orgId: string | null;
+  /**
+   * 目标组织 ID from the URL for platform-admin cross-tenant deep links.
+   * Server-side trustedOrgID ignores it for ordinary users.
+   */
+  targetOrganizationId?: string;
   /** 当前用户 ID（从 cookie 读，未登录则 null） */
   userId: string | null;
 };
@@ -36,8 +41,10 @@ export function getUserIdFromRequest(request: Request): string | null {
 
 /** 为当前 request 构建 LoaderContext */
 export function buildLoaderContext(request: Request): LoaderContext {
+  const target = new URL(request.url).searchParams.get("organizationId")?.trim();
   return {
     orgId: getOrgIdFromRequest(request),
     userId: getUserIdFromRequest(request),
+    targetOrganizationId: target || undefined,
   };
 }

@@ -1,9 +1,13 @@
 package products
 
 import (
+	commerceuow "github.com/guliangiam/guliangiam/internal/app/uow/commerce"
+
 	"context"
 	"testing"
 	"time"
+
+	audituow "github.com/guliangiam/guliangiam/internal/app/uow/mock"
 
 	crosstenantops "github.com/guliangiam/guliangiam/internal/domain/cross_tenant_operations"
 	domainoutbox "github.com/guliangiam/guliangiam/internal/domain/outbox"
@@ -129,7 +133,10 @@ func (r *mockProductRepo) Delete(_ context.Context, id, organizationID string) e
 	return apperrors.NewNotFound("product not found")
 }
 
-type testUnitOfWork struct{ productRepo *mockProductRepo }
+type testUnitOfWork struct {
+	audituow.AuditUOW
+	productRepo *mockProductRepo
+}
 
 func (u testUnitOfWork) Applications() applications.Repository                        { return nil }
 func (u testUnitOfWork) AuthorizationCodes() authorizationcodedomain.Repository       { return nil }
@@ -160,7 +167,7 @@ func (u testUnitOfWork) PlatformAdminScopes() platformadmins.PlatformAdminScopeR
 func (u testUnitOfWork) CrossTenantOps() crosstenantops.TicketRepository                  { return nil }
 func (u testUnitOfWork) Pricings() pricingdomain.Repository                               { return nil }
 func (u testUnitOfWork) Products() productdomain.Repository                               { return u.productRepo }
-func (u testUnitOfWork) Records() recordsdomain.Repository                                { return nil }
+func (u *testUnitOfWork) Records() recordsdomain.Repository                               { return u.RecordsOrNoop(nil) }
 func (u testUnitOfWork) Resources() resourcedomain.Repository                             { return nil }
 func (u testUnitOfWork) Roles() roledomain.Repository                                     { return nil }
 func (u testUnitOfWork) Syncers() syncerdomain.Repository                                 { return nil }
@@ -203,15 +210,15 @@ func (u testUnitOfWork) Actions() actionsdomain.Repository { return nil }
 
 func (u testUnitOfWork) Metering() meteringdomain.Repository { return nil }
 
-func (u testUnitOfWork) Outbox() domainoutbox.Repository { return nil }
+func (u *testUnitOfWork) Outbox() domainoutbox.Repository { return u.OutboxOrNoop(nil) }
 
-func (u testUnitOfWork) WithinTransaction(ctx context.Context, fn func(ctx context.Context, tx appuow.UnitOfWork) error) error {
+func (u *testUnitOfWork) WithinTransaction(ctx context.Context, fn func(ctx context.Context, tx appuow.UnitOfWork) error) error {
 	return fn(ctx, u)
 }
 func (u testUnitOfWork) IGA() igadomain.Repository { return nil }
 
 func newSvc(repo *mockProductRepo) Service {
-	return Service{Clock: fakeClock{fixedTime: time.Now()}, UUID: fakeUUIDGenerator{fixedID: "test-id"}, UOW: testUnitOfWork{productRepo: repo}}
+	return Service{Clock: fakeClock{fixedTime: time.Now()}, UUID: fakeUUIDGenerator{fixedID: "test-id"}, UOW: commerceuow.NewUnitOfWork(&testUnitOfWork{productRepo: repo})}
 }
 
 func TestCreateProduct_Validation(t *testing.T) {

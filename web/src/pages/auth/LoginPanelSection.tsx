@@ -2,9 +2,9 @@ import { lazy, Suspense, type ReactNode } from "react";
 import { Skeleton, Space } from "antd";
 import { useTranslation } from "react-i18next";
 import type { PendingMfaVerifyValues } from "@/shared/lib/auth-mfa-verify";
-import { LOGIN_SHELL_CSS_SCOPE, type SigninItemConfig } from "@/shared/lib/auth-signin-items";
+import { type SigninItemConfig } from "@/shared/lib/auth-signin-items";
 import type { MfaPropsItem, ApplicationItem } from "@/shared/types/domain";
-import { sanitizeCss } from "@/shared/lib/dom-purify";
+import { renderSigninItemCss } from "@/shared/ui/SigninItemStyle";
 import { FormHeading, ProviderOnlyIntro, SignedInContinuation } from "./LoginAuxiliarySigninItems";
 import { LoginHeaderSection } from "./LoginHeaderSection";
 
@@ -46,18 +46,6 @@ type LoginPanelSectionProps = {
   onVerifyPendingMfa?: (values: PendingMfaVerifyValues) => Promise<void>;
   signinContent: ReactNode;
 };
-
-function renderSigninItemCss(item: { customCss?: string | null }) {
-  if (!item.customCss?.trim()) {
-    return null;
-  }
-
-  return (
-    <style
-      dangerouslySetInnerHTML={{ __html: sanitizeCss(item.customCss, LOGIN_SHELL_CSS_SCOPE) }}
-    />
-  );
-}
 
 export function LoginPanelSection(props: LoginPanelSectionProps) {
   const {

@@ -176,7 +176,7 @@ class SqlStructureClassifierTests(unittest.TestCase):
         ))
 
 
-# ── E-2 短片段 triage：2026-11-03 快照（registry 29 条 = 14 TRUE_SQL + 15 非 SQL 描述）──
+# ── E-2 短片段 triage：registry 30 条 = 14 TRUE_SQL + 16 非 SQL 描述 ──
 # 14 条 pattern 含 SQL 结构锚点，必须继续判为 TRUE_SQL。
 _REGISTRY_TRUE_SQL_PATTERNS = [
     ("internal/infra/postgres/iga/repository.go", "31",
@@ -209,7 +209,7 @@ _REGISTRY_TRUE_SQL_PATTERNS = [
      "`SELECT ... FROM ` + btXXX + ` WHERE ...`"),
 ]
 
-# 15 条 pattern 是 Go 调用 / 简写 / 散文描述，作为 SQL 字面量文本是 FALSE_POSITIVE。
+# 16 条 pattern 是 Go 调用 / 简写 / 散文描述，作为 SQL 字面量文本是 FALSE_POSITIVE。
 # 逐条列出 file + excerpt + reason + owner，禁止通配符与目录级豁免；它们不是运行时
 # 豁免，只是锁定「E-2 不应把这些文本当 SQL」的取证表。真实代码路径的覆盖由
 # contracts/security/sql-injection-registry.json 的 E-5 文件级登记承担。
@@ -229,6 +229,10 @@ _REGISTRY_FALSE_POSITIVE_TRIAGE = [
     {"file": "internal/infra/mysql/records/repository.go", "line": "154",
      "excerpt": "strings.Replace(querySearchRecords, '{ORDER_BY}', orderBy, 1)",
      "reason": "同上；registry 已登记 runtime_guard",
+     "owner": "sec"},
+    {"file": "internal/infra/postgres/webhookevents/repository.go", "line": "189",
+     "excerpt": "strings.Replace(queryInsertWebhookEventsBatch, webhookEventValuesRow, strings.Join(values, \",\"), 1)",
+     "reason": "Go 调用文本，无 SQL 表/列锚点；被替换值是由 columnsPerRow=13 编译期常量生成的 $N 占位符子句，实参经 pgx 参数绑定",
      "owner": "sec"},
     {"file": "internal/infra/postgres/users/repository_list.go", "line": "24",
      "excerpt": "fmt.Sprintf('%s %s %s LIMIT $5 OFFSET $6', queryListUsers, columnSearchClause, orderBy)",
@@ -288,7 +292,7 @@ class RegistryFragmentTriageTests(unittest.TestCase):
                 )
 
     def test_false_positive_entries_are_explicit_and_non_sql(self) -> None:
-        self.assertEqual(15, len(_REGISTRY_FALSE_POSITIVE_TRIAGE))
+        self.assertEqual(16, len(_REGISTRY_FALSE_POSITIVE_TRIAGE))
         for row in _REGISTRY_FALSE_POSITIVE_TRIAGE:
             with self.subTest(file=row["file"], line=row["line"]):
                 self.assertTrue(row["file"] and row["excerpt"])

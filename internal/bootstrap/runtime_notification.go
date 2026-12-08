@@ -63,6 +63,12 @@ func registerNotificationProviders(senderFactory *messaging.SenderFactory, email
 		notificationFactory.Register("reddit", notification.NewRedditNotifierWithConfig(v, envOrEmpty("REDDIT_CLIENT_ID"), envOrEmpty("REDDIT_CLIENT_SECRET"), envOrEmpty("REDDIT_USERNAME")))
 	}
 
+	for _, providerType := range []string{"telegram", "pushover", "pushbullet"} {
+		notificationFactory.RegisterBuilder(providerType, newPushTokenNotificationBuilder(providerType, func() (notification.Provider, error) {
+			return notificationFactory.GetProvider(providerType)
+		}))
+	}
+
 	// Per-record notifiers: their endpoint/credentials live on the provider
 	// row, which the worker forwards through the notification metadata.
 	notificationFactory.RegisterBuilder("customhttp", func(n *notification.Notification) (notification.Provider, error) {
@@ -197,6 +203,33 @@ func registerNotificationProviders(senderFactory *messaging.SenderFactory, email
 	// DEF-35：notifications 为 FORCE RLS 表，Worker 必须经系统作用域事务读写。
 	notificationWorker.SetSystemTxRunner(systemTxRunner(uow))
 	return notificationFactory, notificationWorker
+}
+
+func newPushTokenNotificationBuilder(providerType string, fallback func() (notification.Provider, error)) notification.ProviderBuilder {
+	return func(n *notification.Notification) (notification.Provider, error) {
+		var token string
+		switch providerType {
+		case "telegram":
+			token = notificationMetadataString(n.Metadata, "botToken", "bot_token", "accessToken", "access_token")
+		case "pushover":
+			token = notificationMetadataString(n.Metadata, "appToken", "app_token", "accessToken", "access_token")
+		case "pushbullet":
+			token = notificationMetadataString(n.Metadata, "accessToken", "access_token")
+		}
+		if token == "" {
+			return fallback()
+		}
+		switch providerType {
+		case "telegram":
+			return notification.NewTelegramNotifier(token), nil
+		case "pushover":
+			return notification.NewPushoverNotifier(token), nil
+		case "pushbullet":
+			return notification.NewPushbulletNotifier(token), nil
+		default:
+			return nil, apperrors.NewUnavailablef("unsupported push token provider %q", providerType)
+		}
+	}
 }
 
 // notificationMetadataString returns the first non-empty string value under any

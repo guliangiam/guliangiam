@@ -2,6 +2,7 @@ package aigateway
 
 import (
 	"context"
+	"errors"
 
 	domain "github.com/guliangiam/guliangiam/internal/domain/aigateway"
 	"github.com/guliangiam/guliangiam/internal/infra/postgres/shared"
@@ -21,7 +22,10 @@ func NewRoutesRepository(db shared.DBTX) RoutesRepository {
 	return RoutesRepository{db: db}
 }
 
-var _ domain.RoutesRepo = RoutesRepository{}
+var (
+	_ domain.RoutesRepo             = RoutesRepository{}
+	_ domain.TenantScopedRoutesRepo = RoutesRepository{}
+)
 
 func (r RoutesRepository) GetByID(ctx context.Context, id string) (*domain.LlmRoute, error) {
 	row := r.db.QueryRow(ctx, queryRouteGetByID, id)
@@ -37,6 +41,27 @@ func (r RoutesRepository) GetByID(ctx context.Context, id string) (*domain.LlmRo
 
 func (r RoutesRepository) ListByAlias(ctx context.Context, aliasID string) ([]*domain.LlmRoute, error) {
 	rows, err := r.db.Query(ctx, queryRouteListByAlias, aliasID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	routes := make([]*domain.LlmRoute, 0, 8)
+	for rows.Next() {
+		rt, err := scanLlmRoute(rows)
+		if err != nil {
+			return nil, err
+		}
+		routes = append(routes, rt)
+	}
+	if rowsErr := rows.Err(); rowsErr != nil {
+		return nil, rowsErr
+	}
+	return routes, nil
+}
+
+func (r RoutesRepository) ListByAliasForOrganization(ctx context.Context, organizationID, aliasID string) ([]*domain.LlmRoute, error) {
+	rows, err := r.db.Query(ctx, queryRouteListByAliasForOrganization, organizationID, aliasID)
 	if err != nil {
 		return nil, err
 	}
@@ -87,16 +112,21 @@ func (r RoutesRepository) Create(ctx context.Context, rt *domain.LlmRoute) error
 }
 
 func (r RoutesRepository) Update(ctx context.Context, rt *domain.LlmRoute) error {
+	// Admin route updates do not pre-increment the loaded revision.
+	expectedRevision := rt.Revision
 	var newRevision int64
 	err := r.db.QueryRow(ctx, queryRouteUpdate,
 		rt.ModelID, rt.Weight, rt.Priority, rt.Status,
 		rt.UpdatedAt, rt.DeletedAt,
-		rt.Revision-1, rt.ID,
+		expectedRevision, rt.ID,
 	).Scan(&newRevision)
-	if err != nil {
-		if err == pgx.ErrNoRows {
-			return apperrors.NewConflict("route revision conflict")
+	if errors.Is(err, pgx.ErrNoRows) {
+		if classifyErr := shared.ClassifyRevisionZeroRows(ctx, r.db, queryRouteRevisionByID, "route", "route not found", expectedRevision, rt.ID); classifyErr != nil {
+			return classifyErr
 		}
+		newRevision, err = shared.ReadCurrentRevision(ctx, r.db, queryRouteRevisionByID, "route not found", rt.ID)
+	}
+	if err != nil {
 		return err
 	}
 	rt.Revision = newRevision
@@ -186,18 +216,23 @@ func (r ApiKeysRepository) Update(ctx context.Context, k *domain.LlmApiKey) erro
 	if err != nil {
 		return err
 	}
+	// Admin updates/revocation do not pre-increment the loaded revision.
+	expectedRevision := k.Revision
 	var newRevision int64
 	err = r.db.QueryRow(ctx, queryAPIKeyUpdate,
 		k.Name, k.KeyPrefix, aliases,
 		k.RPMLimit, k.TPMLimit, k.MonthlyBudget,
 		k.Currency, k.Status, k.ExpiresAt,
 		k.UpdatedAt, k.DeletedAt,
-		k.Revision-1, k.ID,
+		expectedRevision, k.ID,
 	).Scan(&newRevision)
-	if err != nil {
-		if err == pgx.ErrNoRows {
-			return apperrors.NewConflict("api key revision conflict")
+	if errors.Is(err, pgx.ErrNoRows) {
+		if classifyErr := shared.ClassifyRevisionZeroRows(ctx, r.db, queryAPIKeyRevisionByID, "api key", "api key not found", expectedRevision, k.ID); classifyErr != nil {
+			return classifyErr
 		}
+		newRevision, err = shared.ReadCurrentRevision(ctx, r.db, queryAPIKeyRevisionByID, "api key not found", k.ID)
+	}
+	if err != nil {
 		return err
 	}
 	k.Revision = newRevision

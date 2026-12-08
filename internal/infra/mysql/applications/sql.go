@@ -13,6 +13,7 @@ const (
 	btFormConfig       = "`app_form_config`"
 	btNetworkConfig    = "`app_network_config`"
 	btProviderBindings = "`application_provider_bindings`"
+	btOrgs             = "`organizations`"
 	btConsents         = "`consents`"
 )
 
@@ -152,6 +153,17 @@ WHERE apps.client_id = ? AND apps.deleted_at IS NULL`
 
 	queryGetApplicationByOrganizationAndSlug = applicationAggregateSelect + `
 WHERE apps.organization_id = ? AND apps.slug = ? AND apps.deleted_at IS NULL`
+
+	// queryFindApplicationEntryBySlug 是匿名入口解析的窄读取（MySQL 镜像方言，与
+	// postgres 同语义）：只取标识列与所属组织 slug，LIMIT 用于歧义判定。
+	// MySQL 无 RLS，跨组织可见性由调用方的显式条件与该方言边界决定。
+	queryFindApplicationEntryBySlug = `
+SELECT apps.id, apps.organization_id, apps.slug, orgs.slug
+FROM ` + btApp + ` apps
+JOIN ` + btOrgs + ` orgs ON orgs.id = apps.organization_id
+WHERE apps.slug = ? AND apps.deleted_at IS NULL AND orgs.deleted_at IS NULL
+ORDER BY apps.organization_id
+LIMIT ?`
 
 	queryGetApplicationProviderBindingsByApplicationID = `
 SELECT application_id, provider_id

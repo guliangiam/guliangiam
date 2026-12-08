@@ -65,7 +65,7 @@ flowchart TB
         KMS["KMS / Vault<br/>根密钥托管 + 信封加密"]
         OTel["OpenTelemetry<br/>Tracing / Metrics / Logs"]
         Outbox["Outbox Worker<br/>SKIP LOCKED + 死信"]
-        Kafka["Kafka<br/>事件总线（未来）"]
+        NATS["NATS JetStream<br/>事件总线（拆分信号触发后）"]
     end
 
     %% 入口层 → 网关层
@@ -106,7 +106,7 @@ flowchart TB
     DomainServices --> KMS
     DomainServices --> OTel
     DomainEvents --> Outbox
-    Outbox --> Kafka
+    Outbox -. 拆分信号触发后 .-> NATS
     Outbox --> PG
 
     %% 样式分组
@@ -120,7 +120,7 @@ flowchart TB
     class WAF,RateLimit,Middleware gateway
     class M1,M2,M3,M4,A1,A2,A3,A4,P1,P2,P3,P4,P5 app
     class DomainEntities,DomainEvents,DomainServices domain
-    class PG,Redis,KMS,OTel,Outbox,Kafka infra
+    class PG,Redis,KMS,OTel,Outbox,NATS infra
 ```
 
 > **分层说明**：图中箭头为**运行时数据流向，不是 import 依赖方向**——领域层只定义端口接口，对 PostgreSQL/Redis/KMS 等的访问由 infra 适配器实现并经组合根注入（依赖规则见《layers》§1.1）。管理面/认证面/协议面是同一 Go 进程内按包边界隔离的契约分组（非独立部署单元）。所有写路径统一走 Outbox → Worker 异步投递，请求路径内禁止同步外呼。PostgreSQL 为身份事实源（RLS FORCE 双防线），Redis 仅作可重建缓存，KMS/Vault 托管根密钥。
@@ -168,7 +168,7 @@ flowchart TB
 3. 路由声明是端点唯一源（ADR-012）
 4. DTO/IDL 是字段契约源
 5. 模块化单体 + 逻辑控制面/数据面（ADR-001）
-6. 协议面单权威前缀，无兼容期
+6. 协议面入口以 `contracts/registries/surfaces.yaml` 与路由声明为准，不设未声明别名（分类复现：`python3 scripts/check-registry-sync.py --strict`）
 7. 所有写接口幂等优先于乐观锁（ADR-018）
 8. 所有外部副作用走 Outbox/Worker（ADR-008）
 9. 审计同事务 + 哈希链 + 锚定 + WORM（ADR-031）

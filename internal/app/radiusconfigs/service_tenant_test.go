@@ -3,6 +3,7 @@ package radiusconfigs
 import (
 	"context"
 	"errors"
+	"github.com/guliangiam/guliangiam/internal/platform/clock"
 	"testing"
 
 	appuow "github.com/guliangiam/guliangiam/internal/app/uow"
@@ -48,9 +49,9 @@ func TestRadiusConfigByID_RequiresOrganization(t *testing.T) {
 // seen by the repository.
 func TestGetRadiusConfig_PassesTrustedOrganization(t *testing.T) {
 	ctrl := gomock.NewController(t)
-	uow := appuowmock.NewMockUnitOfWork(ctrl)
+	uow := appuowmock.NewAuditUnitOfWork(ctrl)
 	repo := radiusmock.NewMockRepository(ctrl)
-	svc := Service{UOW: uow}
+	svc := Service{Clock: clock.SystemClock{}, UOW: uow}
 
 	uow.EXPECT().RadiusConfigs().Return(repo)
 	repo.EXPECT().GetByID(gomock.Any(), "config-1", "org-1").
@@ -64,9 +65,9 @@ func TestGetRadiusConfig_PassesTrustedOrganization(t *testing.T) {
 // decided before mutation: a NotFound read leaves Update uncalled.
 func TestPatchRadiusConfig_ForeignTenantStopsBeforeUpdate(t *testing.T) {
 	ctrl := gomock.NewController(t)
-	uow := appuowmock.NewMockUnitOfWork(ctrl)
+	uow := appuowmock.NewAuditUnitOfWork(ctrl)
 	repo := radiusmock.NewMockRepository(ctrl)
-	svc := Service{UOW: uow}
+	svc := Service{Clock: clock.SystemClock{}, UOW: uow}
 
 	uow.EXPECT().RadiusConfigs().Return(repo).AnyTimes()
 	uow.EXPECT().WithinTransaction(gomock.Any(), gomock.Any()).DoAndReturn(
@@ -87,9 +88,9 @@ func TestPatchRadiusConfig_ForeignTenantStopsBeforeUpdate(t *testing.T) {
 // is rejected before Delete.
 func TestDeleteRadiusConfig_ForeignTenantStopsBeforeDelete(t *testing.T) {
 	ctrl := gomock.NewController(t)
-	uow := appuowmock.NewMockUnitOfWork(ctrl)
+	uow := appuowmock.NewAuditUnitOfWork(ctrl)
 	repo := radiusmock.NewMockRepository(ctrl)
-	svc := Service{UOW: uow}
+	svc := Service{Clock: clock.SystemClock{}, UOW: uow}
 
 	uow.EXPECT().RadiusConfigs().Return(repo).AnyTimes()
 	uow.EXPECT().WithinTransaction(gomock.Any(), gomock.Any()).DoAndReturn(
@@ -109,9 +110,9 @@ func TestDeleteRadiusConfig_ForeignTenantStopsBeforeDelete(t *testing.T) {
 // same-tenant delete: both the pre-read and the delete use the trusted tenant.
 func TestDeleteRadiusConfig_PassesEntityOrganizationToDelete(t *testing.T) {
 	ctrl := gomock.NewController(t)
-	uow := appuowmock.NewMockUnitOfWork(ctrl)
+	uow := appuowmock.NewAuditUnitOfWork(ctrl)
 	repo := radiusmock.NewMockRepository(ctrl)
-	svc := Service{UOW: uow}
+	svc := Service{Clock: clock.SystemClock{}, UOW: uow}
 
 	uow.EXPECT().RadiusConfigs().Return(repo).AnyTimes()
 	uow.EXPECT().WithinTransaction(gomock.Any(), gomock.Any()).DoAndReturn(

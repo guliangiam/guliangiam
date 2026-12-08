@@ -3,7 +3,7 @@ package auth
 import (
 	"testing"
 
-	"github.com/guliangiam/guliangiam/internal/app/uow/mock"
+	audituow "github.com/guliangiam/guliangiam/internal/app/uow/mock"
 	"github.com/guliangiam/guliangiam/internal/platform/clock"
 	"github.com/guliangiam/guliangiam/internal/platform/errors"
 	platformuuid "github.com/guliangiam/guliangiam/internal/platform/uuid"
@@ -15,7 +15,7 @@ import (
 func TestNewService(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
-	uowMock := mock.NewMockUnitOfWork(ctrl)
+	uowMock := audituow.NewAuditUnitOfWork(ctrl)
 	svc := NewService(uowMock)
 	assert.NotNil(t, svc)
 	assert.Equal(t, uowMock, svc.UOW)
@@ -27,7 +27,7 @@ func TestNewService(t *testing.T) {
 func TestNewServiceWithDependencies(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
-	uowMock := mock.NewMockUnitOfWork(ctrl)
+	uowMock := audituow.NewAuditUnitOfWork(ctrl)
 	svc := NewServiceWithDependencies(clock.SystemClock{}, platformuuid.V7Generator{}, uowMock)
 	assert.NotNil(t, svc)
 	assert.Equal(t, uowMock, svc.UOW)

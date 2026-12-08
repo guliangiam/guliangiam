@@ -148,8 +148,15 @@ SET display_name = $1,
     variant = $45,
     name = $46
 WHERE id = $42::uuid AND revision = $41
+  AND deleted_at IS NULL
   AND (CASE WHEN $47 = '' THEN TRUE ELSE organization_id = guliangiam.resolve_org_id($47) END)
 RETURNING revision`
+
+	querySelectProviderRevision = `
+SELECT revision FROM guliangiam.providers
+WHERE id = $1::uuid
+  AND deleted_at IS NULL
+  AND (CASE WHEN $2 = '' THEN TRUE ELSE organization_id = guliangiam.resolve_org_id($2) END)`
 
 	queryUpsertProviderConfig = `
   INSERT INTO guliangiam.provider_configs (provider_id, config_type, config, updated_at) VALUES ($1::uuid, $2, $3::jsonb, $4)
@@ -169,7 +176,7 @@ SELECT id, organization_id, kind, enabled,
        COALESCE(host, ''), COALESCE(port, 0), COALESCE(admin, ''), COALESCE(password, ''),
        COALESCE(app_id, ''), COALESCE(app_secret, ''), COALESCE(region, ''),
        COALESCE(template, ''), COALESCE(custom_api, ''), COALESCE(custom_header, ''),
-       COALESCE(custom_body, ''), COALESCE(content_type, ''), COALESCE(sender, '')
+       COALESCE(custom_body, ''), COALESCE(content_type, ''), COALESCE(sender, ''), COALESCE(method, '')
 FROM guliangiam.providers
 WHERE organization_id = $1::uuid
   AND family = 'identity'
@@ -188,7 +195,7 @@ SELECT p.id, p.organization_id, p.kind, p.enabled,
        COALESCE(p.host, ''), COALESCE(p.port, 0), COALESCE(p.admin, ''), COALESCE(p.password, ''),
        COALESCE(p.app_id, ''), COALESCE(p.app_secret, ''), COALESCE(p.region, ''),
        COALESCE(p.template, ''), COALESCE(p.custom_api, ''), COALESCE(p.custom_header, ''),
-       COALESCE(p.custom_body, ''), COALESCE(p.content_type, ''), COALESCE(p.sender, '')
+       COALESCE(p.custom_body, ''), COALESCE(p.content_type, ''), COALESCE(p.sender, ''), COALESCE(p.method, '')
 FROM guliangiam.application_provider_bindings b
 JOIN guliangiam.providers p ON p.id = b.provider_id
 WHERE b.application_id = $1::uuid

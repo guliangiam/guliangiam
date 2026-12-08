@@ -71,7 +71,7 @@ func (r *hardeningCredentialRepo) ListByUserID(_ context.Context, userID string)
 // hardeningUOW applies credential writes to a staged map and only merges them
 // into the committed map when the transaction callback returns nil.
 type hardeningUOW struct {
-	loginTestUnitOfWork
+	*loginTestUnitOfWork
 	creds *hardeningCredentialRepo
 	sess  sessiondomain.Repository
 }
@@ -86,7 +86,7 @@ func (u hardeningUOW) WithinTransaction(ctx context.Context, fn func(context.Con
 		staged[key] = credential
 	}
 	u.creds.rows = staged
-	if err := fn(ctx, u); err != nil {
+	if err := fn(ctx, &u); err != nil {
 		u.creds.rows = committed // rollback
 		return err
 	}
@@ -120,7 +120,7 @@ func newHardeningService(t *testing.T, repo *hardeningCredentialRepo, sess sessi
 	t.Setenv("ISSUER_URL", "")
 
 	base := newTestUow(newTestOrg(), newTestUser(), newTestApp())
-	uow := hardeningUOW{loginTestUnitOfWork: base, creds: repo, sess: sess}
+	uow := &hardeningUOW{loginTestUnitOfWork: base, creds: repo, sess: sess}
 	return Service{
 		Clock:                  fakeClock{fixedTime: time.Date(2026, 11, 9, 10, 0, 0, 0, time.UTC)},
 		UUIDGenerator:          fakeUUIDGenerator{fixedID: "019wer-0000-0000-0000-000000000001"},

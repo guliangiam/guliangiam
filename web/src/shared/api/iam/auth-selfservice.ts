@@ -5,6 +5,7 @@ import {
   AUTH_CONSENTS,
   AUTH_IDENTITY_BY_ID,
   AUTH_MFA_METHODS,
+  AUTH_MFA_RADIUS_PROVIDERS,
   AUTH_MFA_SETUP_ENABLE,
   AUTH_MFA_SETUP_INITIATE,
   AUTH_MFA_SETUP_VERIFY,
@@ -27,6 +28,16 @@ const jsonHeaders = { "Content-Type": "application/json" };
 // Self-service MFA setup (session-bound /auth/*)
 // 身份由后端会话裁决，前端不传 userID/orgID。
 // ─────────────────────────────────────────────
+
+const radiusProviderOptionSchema = z.object({
+  id: z.string(),
+  displayName: z.string(),
+});
+
+export async function listOwnRadiusMfaProviders() {
+  const response = await requestDocumentJson(AUTH_MFA_RADIUS_PROVIDERS);
+  return z.array(radiusProviderOptionSchema).parse(response);
+}
 
 export async function initiateOwnMfaSetup(
   payload: InitiateUserMfaSetupPayload,

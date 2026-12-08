@@ -2565,6 +2565,19 @@ a {
 }
 
 /* ── App Card Grid ── */
+.gl-app-card-link {
+  display: block;
+  height: 100%;
+  border-radius: var(--gl-radius-lg);
+  color: inherit;
+  text-decoration: none;
+}
+
+.gl-app-card-link:focus-visible {
+  outline: 2px solid var(--gl-color-primary);
+  outline-offset: 2px;
+}
+
 .gl-app-card {
   transition: all var(--gl-transition-fast);
   border: 1px solid var(--gl-color-border);

@@ -15,7 +15,7 @@ func registrationSessionTestService() *Service {
 	attacker := &userdomain.User{ID: "user-attacker", OrganizationID: "org-1", Username: "attacker"}
 	return &Service{
 		WebAuthnAllowedOrigins: []string{"https://console.example.com"},
-		UOW: loginTestUnitOfWork{
+		UOW: &loginTestUnitOfWork{
 			orgRepo: &loginTestOrgRepository{orgs: map[string]*orgdomain.Organization{"acme": org}},
 			userRepo: &loginTestUserRepository{
 				users: map[string]*userdomain.User{victim.ID: victim, attacker.ID: attacker},

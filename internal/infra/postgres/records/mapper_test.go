@@ -13,16 +13,21 @@ func TestToRecord(t *testing.T) {
 	t.Run("full_mapping", func(t *testing.T) {
 		now := time.Now()
 		row := recordRow{
-			ID:             "rec-001",
-			OrganizationID: "org-001",
-			ActorID:        strPtr("user-001"),
-			Action:         "login",
-			ResourceType:   "session",
-			ResourceID:     strPtr("sess-001"),
-			IP:             strPtr("192.168.1.1"),
-			UserAgent:      "Mozilla/5.0",
-			Metadata:       map[string]any{"browser": "Chrome", "os": "Linux"},
-			CreatedAt:      now,
+			ID:               "rec-001",
+			OrganizationID:   "org-001",
+			ActorID:          strPtr("user-001"),
+			Action:           "login",
+			ResourceType:     "session",
+			ResourceID:       strPtr("sess-001"),
+			IP:               strPtr("192.168.1.1"),
+			UserAgent:        "Mozilla/5.0",
+			Metadata:         map[string]any{"browser": "Chrome", "os": "Linux"},
+			ActorName:        "alice",
+			OrganizationName: "Example Org",
+			ApplicationID:    "app-001",
+			ApplicationName:  "Portal",
+			ResourceName:     "Admin role",
+			CreatedAt:        now,
 		}
 
 		result := toRecord(row)
@@ -30,6 +35,11 @@ func TestToRecord(t *testing.T) {
 		assert.Equal(t, "rec-001", result.ID)
 		assert.Equal(t, "org-001", result.OrganizationID)
 		assert.Equal(t, "user-001", result.ActorID)
+		assert.Equal(t, "alice", result.ActorName)
+		assert.Equal(t, "Example Org", result.OrganizationName)
+		assert.Equal(t, "app-001", result.ApplicationID)
+		assert.Equal(t, "Portal", result.ApplicationName)
+		assert.Equal(t, "Admin role", result.ResourceName)
 		assert.Equal(t, "login", result.Action)
 		assert.Equal(t, "session", result.ResourceType)
 		assert.Equal(t, "sess-001", result.ResourceID)

@@ -1,8 +1,9 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
 
 import { useSessionStore } from "@/features/session/session-store";
-import { createTestWrapper } from "../../test-utils/render";
+import { createTestQueryClient, createTestWrapper } from "../../test-utils/render";
 import SessionsPage from "./SessionsPage";
 
 const mockHasAction = vi.fn<(action: string) => boolean>();
@@ -79,9 +80,21 @@ const currentSession = {
   revision: 1,
 };
 
+const testQueryClient = createTestQueryClient();
+const Wrapper = createTestWrapper({ queryClient: testQueryClient });
+
+function RouterTestWrapper({ children }: { children?: React.ReactNode }) {
+  return (
+    <MemoryRouter>
+      <Wrapper>{children}</Wrapper>
+    </MemoryRouter>
+  );
+}
+
 describe("SessionsPage permission guards", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    testQueryClient.clear();
     useSessionStore.setState({
       account: null,
       organization: {
@@ -106,7 +119,7 @@ describe("SessionsPage permission guards", () => {
     mockHasAction.mockReturnValue(false);
     mockHasResource.mockReturnValue(false);
 
-    render(<SessionsPage />, { wrapper: createTestWrapper() });
+    render(<SessionsPage />, { wrapper: RouterTestWrapper });
 
     expect(await screen.findByText("alice")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "logoutOtherDevices" })).not.toBeInTheDocument();
@@ -117,7 +130,7 @@ describe("SessionsPage permission guards", () => {
     mockHasAction.mockImplementation((action) => action === "session:write");
     mockHasResource.mockImplementation((resource) => resource === "sessions");
 
-    render(<SessionsPage />, { wrapper: createTestWrapper() });
+    render(<SessionsPage />, { wrapper: RouterTestWrapper });
 
     expect(await screen.findByText("alice")).toBeInTheDocument();
     expect(screen.getAllByRole("button", { name: "logoutOtherDevices" }).length).toBeGreaterThan(0);

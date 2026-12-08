@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"github.com/guliangiam/guliangiam/internal/platform/clock"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -269,12 +270,12 @@ func TestRealRoutes_TestConnection_RequiresTenantScope(t *testing.T) {
 func globalProvidersFixture(t *testing.T) (chi.Router, *domainmock.MockRepository) {
 	t.Helper()
 	ctrl := gomock.NewController(t)
-	uow := appuowmock.NewMockAuthUoW(ctrl)
+	uow := appuowmock.NewAuditAuthUnitOfWork(ctrl)
 	repo := domainmock.NewMockRepository(ctrl)
 	uow.EXPECT().Providers().Return(repo).AnyTimes()
 
 	router := testRouter()
-	RegisterGlobalChiRoutes(router, Handler{Service: appproviders.Service{UOW: uow}})
+	RegisterGlobalChiRoutes(router, Handler{Service: appproviders.Service{Clock: clock.SystemClock{}, UOW: uow}})
 	return router, repo
 }
 

@@ -3,9 +3,15 @@ package bootstrap
 import (
 	"encoding/base64"
 	"errors"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"os"
 	"strings"
 	"testing"
 
+	"github.com/guliangiam/guliangiam/internal/platform/config"
 	platformcrypto "github.com/guliangiam/guliangiam/internal/platform/crypto"
 	"github.com/guliangiam/guliangiam/internal/platform/crypto/cryptotest"
 )
@@ -82,17 +88,23 @@ func TestApplyStartupConfig_OrdersProviderBeforeKeyCheck(t *testing.T) {
 
 	originalInit, originalValidate := initKMSProvider, validateConfig
 	originalProfile, originalConstruct := validateCryptoProfile, constructFieldEncryptor
+	originalResolve := resolveSoftwareKEKPolicy
 	t.Cleanup(func() {
 		initKMSProvider = originalInit
 		validateConfig = originalValidate
 		validateCryptoProfile = originalProfile
 		constructFieldEncryptor = originalConstruct
+		resolveSoftwareKEKPolicy = originalResolve
 	})
 
 	var order []string
-	initKMSProvider = func(name string) string {
+	initKMSProvider = func(name string) error {
 		order = append(order, "kms")
-		return name
+		return nil
+	}
+	resolveSoftwareKEKPolicy = func(bool, string, string) (config.SoftwareKEKPolicy, error) {
+		order = append(order, "software-kek")
+		return config.SoftwareKEKPolicy{Allowed: true}, nil
 	}
 	validateConfig = func() {
 		order = append(order, "config")
@@ -112,7 +124,7 @@ func TestApplyStartupConfig_OrdersProviderBeforeKeyCheck(t *testing.T) {
 	if err := applyStartupConfig(); err != nil {
 		t.Fatalf("applyStartupConfig: %v", err)
 	}
-	want := []string{"kms", "config", "profile", "field-encryption"}
+	want := []string{"kms", "software-kek", "config", "profile", "field-encryption"}
 	if len(order) != len(want) {
 		t.Fatalf("startup order = %v, want %v", order, want)
 	}
@@ -120,6 +132,165 @@ func TestApplyStartupConfig_OrdersProviderBeforeKeyCheck(t *testing.T) {
 		if order[i] != want[i] {
 			t.Fatalf("startup order = %v, want %v", order, want)
 		}
+	}
+}
+
+// R8: 未知 KMS provider 必须在配置校验前失败，不能改用 env 密钥后继续启动。
+func TestApplyStartupConfig_RejectsUnknownKMSProvider(t *testing.T) {
+	clearFieldEncryptionEnv(t)
+	resetCryptoHealth(t)
+	logs := captureBootstrapLogs(t)
+	const vaultToken = "vault-token-must-not-leak"
+	t.Setenv("KMS_PROVIDER", "unsupported-kms")
+	t.Setenv("VAULT_TOKEN", vaultToken)
+	t.Setenv("ENCRYPTION_KEY_CURRENT", cryptotest.Key)
+
+	originalValidate := validateConfig
+	t.Cleanup(func() {
+		validateConfig = originalValidate
+		initKMSProvider("env")
+	})
+	validationCalled := false
+	validateConfig = func() { validationCalled = true }
+
+	err := applyStartupConfig()
+	if err == nil {
+		t.Fatal("applyStartupConfig must reject an unknown KMS provider instead of using the env key")
+	}
+	if validationCalled {
+		t.Fatal("config validation must not run after KMS provider selection fails")
+	}
+	if !strings.Contains(err.Error(), "KMS_PROVIDER") {
+		t.Fatalf("err = %q, want KMS_PROVIDER diagnostic", err.Error())
+	}
+	for _, secret := range []string{cryptotest.Key, vaultToken} {
+		if strings.Contains(err.Error(), secret) || strings.Contains(logs.String(), secret) {
+			t.Fatal("KMS provider failure must not disclose key material or Vault token")
+		}
+	}
+}
+
+// R8: 真实启动入口必须把未知 provider 转为非零退出，不能继续创建服务器。
+func TestRunServer_UnknownKMSProviderReturnsFailure(t *testing.T) {
+	clearFieldEncryptionEnv(t)
+	const vaultToken = "vault-token-must-not-leak"
+	t.Setenv("APP_ENV", "production")
+	t.Setenv("KMS_PROVIDER", "unsupported-kms")
+	t.Setenv("VAULT_TOKEN", vaultToken)
+	t.Setenv("ENCRYPTION_KEY_CURRENT", cryptotest.Key)
+	t.Setenv("DB_DSN", "")
+	t.Setenv("POSTGRES_DSN", "")
+	t.Setenv("DATABASE_URL", "")
+	t.Setenv("AUTO_MIGRATE", "")
+	t.Setenv("AUTO_SEED", "")
+	originalArgs := os.Args
+	originalHandler := slog.Default().Handler()
+	t.Cleanup(func() {
+		os.Args = originalArgs
+		slog.SetDefault(slog.New(originalHandler))
+		initKMSProvider("env")
+	})
+	os.Args = []string{"guliangiam"}
+
+	exitCode := runServer()
+	slog.SetDefault(slog.New(originalHandler))
+	if exitCode != 1 {
+		t.Fatalf("runServer exit code = %d, want 1 for unknown KMS provider", exitCode)
+	}
+}
+
+// R8: provider 名沿用枚举读取规范：TrimSpace + 大小写不敏感；不新增 provider。
+func TestApplyStartupConfig_NormalizesSupportedKMSProviders(t *testing.T) {
+	vault := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("X-Vault-Token") != "test-vault-token" {
+			w.WriteHeader(http.StatusForbidden)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(w, `{"data":{"data":{"encryption_key_current":"`+cryptotest.Key+`"}}}`)
+	}))
+	t.Cleanup(vault.Close)
+
+	tests := []struct {
+		name     string
+		provider string
+		envKey   string
+	}{
+		{name: "default env", provider: "", envKey: cryptotest.Key},
+		{name: "trimmed mixed case env", provider: "  EnV\t", envKey: cryptotest.Key},
+		{name: "trimmed mixed case vault", provider: "  VaUlT\n", envKey: ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			clearFieldEncryptionEnv(t)
+			resetCryptoHealth(t)
+			t.Cleanup(func() { initKMSProvider("env") })
+			t.Setenv("POSTGRES_DSN", "postgres://localhost/db")
+			t.Setenv("KMS_PROVIDER", tt.provider)
+			t.Setenv("ENCRYPTION_KEY_CURRENT", tt.envKey)
+			t.Setenv("VAULT_ADDR", vault.URL)
+			t.Setenv("VAULT_TOKEN", "test-vault-token")
+
+			if err := applyStartupConfig(); err != nil {
+				t.Fatalf("applyStartupConfig with supported provider %q: %v", tt.provider, err)
+			}
+		})
+	}
+}
+
+// R8: Vault 缺配置、读取失败或没有密钥时不得改用同时存在的 env 密钥。
+func TestApplyStartupConfig_VaultFailureDoesNotFallBackToEnvKey(t *testing.T) {
+	const vaultToken = "vault-token-must-not-leak"
+	unavailable := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusServiceUnavailable)
+		_, _ = io.WriteString(w, "vault unavailable: "+vaultToken+" "+cryptotest.Key)
+	}))
+	t.Cleanup(unavailable.Close)
+	empty := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(w, `{"data":{"data":{}}}`)
+	}))
+	t.Cleanup(empty.Close)
+
+	tests := []struct {
+		name  string
+		addr  string
+		token string
+	}{
+		{name: "missing configuration", token: vaultToken},
+		{name: "read failure", addr: unavailable.URL, token: vaultToken},
+		{name: "empty key set", addr: empty.URL, token: vaultToken},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			clearFieldEncryptionEnv(t)
+			resetCryptoHealth(t)
+			logs := captureBootstrapLogs(t)
+			t.Cleanup(func() { initKMSProvider("env") })
+			t.Setenv("POSTGRES_DSN", "postgres://localhost/db")
+			t.Setenv("KMS_PROVIDER", " vault ")
+			t.Setenv("ENCRYPTION_KEY_CURRENT", cryptotest.Key)
+			t.Setenv("ENCRYPTION_KEY", "")
+			t.Setenv("VAULT_ADDR", tt.addr)
+			t.Setenv("VAULT_TOKEN", tt.token)
+
+			var recovered any
+			func() {
+				defer func() { recovered = recover() }()
+				_ = applyStartupConfig()
+			}()
+			if recovered == nil {
+				t.Fatal("Vault failure must abort startup instead of using the env key")
+			}
+			if !strings.Contains(logs.String(), "ENCRYPTION_KEY_CURRENT (or ENCRYPTION_KEY) is required") {
+				t.Fatalf("startup logs = %q, want missing-key fail-fast diagnostic", logs.String())
+			}
+			for _, secret := range []string{cryptotest.Key, vaultToken} {
+				if strings.Contains(logs.String(), secret) {
+					t.Fatal("Vault failure must not disclose key material or Vault token")
+				}
+			}
+		})
 	}
 }
 
@@ -136,7 +307,7 @@ func TestApplyStartupConfig_AbortsOnFieldEncryptionFailure(t *testing.T) {
 		constructFieldEncryptor = originalConstruct
 	})
 
-	initKMSProvider = func(string) string { return "stub" }
+	initKMSProvider = func(string) error { return nil }
 	validateConfig = func() {}
 	validateCryptoProfile = func() (platformcrypto.ProfileReport, error) {
 		return platformcrypto.ProfileReport{

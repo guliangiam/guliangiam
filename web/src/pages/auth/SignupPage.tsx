@@ -3,7 +3,8 @@ import { Trans } from "react-i18next";
 import { useSignupPageController } from "./useSignupPageController";
 import { SignupFormItems } from "./SignupFormItems";
 import { SignupAgreementModal } from "./SignupAgreementModal";
-import { CaptchaChallengeField } from "@/shared/ui/CaptchaChallengeField";
+import { CaptchaChallengeModal } from "@/shared/ui/CaptchaChallengeModal";
+import { BrandLogoHeader } from "./BrandLogoHeader";
 import { LoginShellLayout } from "./LoginShellLayout";
 
 export default function SignupPage() {
@@ -31,12 +32,8 @@ export default function SignupPage() {
     handleAgreeAndContinue,
     handleSendVerificationCode,
     sendVerificationCodeDisabled,
-    captchaRequired,
-    captchaState,
-    captchaSeed,
-    captchaToken,
-    setCaptchaToken,
-    reloadCaptcha,
+    sendGate,
+    submitGate,
     outerBackground,
     formPositionStyles,
     isSplitLayout,
@@ -52,6 +49,11 @@ export default function SignupPage() {
       formPositionStyles={formPositionStyles}
       isSplitLayout={isSplitLayout}
     >
+      <BrandLogoHeader
+        logoAlt={application?.displayName || application?.name || organizationSlug}
+        logoUrl={application?.logo}
+        signinItems={application?.signinItems}
+      />
       <div>
         <h1 className="gl-auth-form__title">{t("auth:createAccount")}</h1>
         <p className="gl-auth-form__subtitle">
@@ -104,19 +106,19 @@ export default function SignupPage() {
               onOpenAgreement={() => setAgreementModalOpen(true)}
               onSendVerificationCode={handleSendVerificationCode}
               sendVerificationCodeDisabled={sendVerificationCodeDisabled}
+              sendVerificationCodeText={
+                sendGate.canSend
+                  ? t("auth:sendCode")
+                  : t("auth:resendInSec", { seconds: sendGate.cooldownSeconds })
+              }
               t={t}
             />
 
-            {captchaRequired && (
-              <CaptchaChallengeField
-                state={captchaState}
-                seed={captchaSeed}
-                token={captchaToken}
-                onChange={setCaptchaToken}
-                reload={reloadCaptcha}
-              />
-            )}
+            {/* 人机校验改为点击后弹框：发码与注册提交各有一道门（token 单次有效，
+                复用同一张题必然被服务端拒绝）。 */}
 
+            <CaptchaChallengeModal gate={sendGate} />
+            <CaptchaChallengeModal gate={submitGate} />
             <Form.Item>
               <Button
                 type="primary"

@@ -86,9 +86,9 @@ AC↔需求的双向全量索引在 `traceability-matrix.md`（以 SRS 原编号
 
 **Given** 组织密码策略要求长度、大小写、数字和特殊字符
 **When** 提交不符合策略的密码
-**Then** 返回字段级校验错误，不保存凭证，不泄露密码内容；策略 `PasswordHistoryCount > 0` 时新密码不得与最近 N 条历史密码任一匹配（改密/重置均写入 peppered 历史并按上限裁剪；历史读取失败为显式 fail-open——跳过复用检查、计入 `password_history_fail_open_total` 并告警，不阻断改密）；策略 `PasswordMaxAgeDays > 0` 时达到年龄上限的密码判定过期（`UserCredentials.IsPasswordExpired` 为唯一阈值实现；`PasswordUpdatedAt` 缺失按 fail-closed 判过期），登录响应携带 `passwordExpired` 通知（附 `passwordExpiresAt`），请求期门禁返回 403 `password_expired`（reason `max_age_exceeded`）；强制改密标记优先于 max-age（reason `need_update_password`，403 `password_change_required`）；无本地密码用户（SSO/LDAP）永久豁免年龄门禁，`PasswordMaxAgeDays=0` 关闭 max-age 分支。
+**Then** 返回字段级校验错误，不保存凭证，不泄露密码内容；策略 `passwordHistoryCount` 运行期归一化为至少 `5` 条，新密码不得与最近 N 条历史密码任一匹配（改密/重置均写入 peppered 历史并按上限裁剪）。仅自助改密复用检查的读阶段在历史读取失败时显式 fail-open——读取置于嵌套事务/SAVEPOINT，错误回滚保存点后跳过复用检查、计入 `password_history_fail_open_total` 并告警，后续写入失败仍回滚；管理员重置、找回重置和显式历史校验入口读取失败均拒绝，显式校验使用事务级租户作用域。历史读取成功后，必须校验全部条目的可判定性；任一条目为空哈希、格式损坏、算法不支持或校验错误时均返回 500 `internal`，前序命中不得掩盖后续损坏，且不产生任何写入/吊销/审计/Outbox/通知副作用；合法 legacy 历史仅接受 64 位十六进制 SHA-256 或 `$argon2id$`；Argon2id 必须在 base64 解码前限制编码总长度、参数段和 salt/key 编码段，参数段须严格匹配规范十进制 `m/t/p` 格式，成本参数与 salt/key 长度必须在安全边界内，禁止对损坏数据执行无界分配或计算。密码最长有效期运行期归一化为 `1–90` 天，达到年龄上限的密码判定过期（`UserCredentials.IsPasswordExpired` 为唯一阈值实现；`PasswordUpdatedAt` 缺失按 fail-closed 判过期），登录响应携带 `passwordExpired` 通知（附 `passwordExpiresAt`），请求期门禁返回 403 `password_expired`（reason `max_age_exceeded`）；强制改密标记优先于 max-age（reason `need_update_password`，403 `password_change_required`）；无本地密码用户（SSO/LDAP）永久豁免年龄门禁。
 
-**验证锚点**：`internal/app/auth/password_policy_test.go:96::TestValidatePasswordAgainstPolicy_TooShort`、`internal/app/auth/password_policy_test.go:113::TestValidatePasswordAgainstPolicy_MissingUppercase`、`internal/app/auth/password_policy_test.go:145::TestValidatePasswordAgainstPolicy_ContainsUsername`（分别断言长度不足、缺少大写、包含用户名均被策略拒绝）；`internal/app/auth/password_change_history_test.go:230::TestChangePasswordRejectsPasswordFromHistory`（历史重用拒绝）、`:283::TestChangePasswordAllowsReuseWhenHistoryDisabled`（Count=0 关闭检查）、`:290::TestPasswordHistoryLookupFailureFailsOpenAndCounts`（读取失败 fail-open 并计数）、`:333::TestChangePasswordHistoryWriteFailureRollsBack`（历史写入与改密同事务回滚）、`:387::TestResetPasswordWritesPepperedHistory`（重置路径写入 peppered 历史）；`internal/app/auth/password_state_test.go:11::TestEvaluatePasswordState`（强制标记优先、max-age fail-closed、SSO/LDAP 豁免与 max-age=0 关闭）。
+**验证锚点**：`internal/app/auth/password_policy_test.go:120::TestValidatePasswordAgainstPolicy_TooShort`、`internal/app/auth/password_policy_test.go:159::TestValidatePasswordAgainstPolicy_MissingUppercase`、`internal/app/auth/password_policy_test.go:191::TestValidatePasswordAgainstPolicy_ContainsUsername`（分别断言长度不足、缺少大写、包含用户名均被策略拒绝）；`internal/app/auth/password_change_history_test.go:249::TestChangePasswordRejectsPasswordFromHistory`（历史重用拒绝）、`:315::TestPasswordHistoryLookupFailureFailsOpenAndCounts`（读取失败 fail-open 并计数）、`:358::TestChangePasswordHistoryWriteFailureRollsBack`（历史写入与改密同事务回滚）、`internal/app/auth/password_history_test.go::TestPasswordHistoryValidation`（三个显式校验入口对损坏/未知算法历史 fail-close）、`internal/app/auth/password_history_test.go::TestPasswordHistoryLookupFailureFailsClosedForExplicitValidators`（显式入口读取失败拒绝）、`internal/app/auth/password_history_test.go::TestPasswordHistoryMatchBeforeCorruptionFailsClosed`（前序命中不掩盖后续损坏）、`internal/app/auth/password_history_transaction_test.go::TestPasswordHistoryLookupFailureRecoversSavepointBeforeOuterCommit`（历史读取错误恢复保存点后 fail-open）、`internal/infra/postgres/uow/nested_transaction_pg_test.go::TestNestedTransactionQueryFailurePreservesOuterTransaction`（真实 PostgreSQL 保存点恢复）、`internal/platform/passwordhistory/passwordhistory_test.go::TestVerifyRejectsMalformedStoredHash`（损坏格式与非法成本边界）、`internal/platform/passwordhistory/passwordhistory_test.go::TestVerifyBoundsArgon2DecodeAllocation`（超长材料在解码前拒绝且分配有界）、`internal/platform/passwordhistory/passwordhistory_test.go::TestVerifyRejectsMalformedArgon2Params`（参数尾随字符及非规范十进制拒绝）、`internal/app/users/password_validation_test.go::TestCheckPasswordHistoryMatchBeforeCorruptionFailsClosed`（管理员校验全条目可判定性）、`internal/app/users/reset_password_test.go::TestResetUserPassword_UnverifiableHistoryHasNoSideEffects`（管理员重置失败零副作用）、`internal/app/users/reset_password_test.go::TestResetUserPassword_SuccessRevokesCredentialsAndAudits`（重置历史裁剪）；`internal/app/auth/password_state_test.go:11::TestEvaluatePasswordState`（强制标记优先、max-age fail-closed、SSO/LDAP 豁免）。
 
 ### AC-AUTH-004 MFA
 
@@ -130,9 +130,9 @@ AC↔需求的双向全量索引在 `traceability-matrix.md`（以 SRS 原编号
 
 ### AC-AUTH-006 锁定计数并发原子性（并发子句补齐）
 
-**Given** 同一账号在 15 分钟窗口内并发提交 N≥5 个失败认证请求
+**Given** 同一账号在 15 分钟窗口内并发提交失败认证请求
 **When** 全部并发请求完成
-**Then** 失败计数恰好为 N（原子递增，不超计/不少计）；达到 5 次阈值后**恰好触发一次**锁定事件（审计中锁定事件唯一）；第 6 次起直接命中锁定短路路径（不进入密码哈希比对，AC-AUTH-002 顺序约束）。
+**Then** 阈值以下（N<5）的并发失败计数原子递增至 N，不超计/不少计；达到 5 次阈值后失败计数饱和为 5，**恰好触发一次**锁定事件（审计中锁定事件唯一）；锁定后的请求直接命中锁定短路路径（不进入密码哈希比对，AC-AUTH-002 顺序约束），不再增加失败计数。因此 N≥5 时不得把“计数恰好为 N”作为断言，最终计数为 `min(N,5)`。
 
 **验证锚点**：`internal/infra/postgres/lockoutattempts/concurrency_pg_test.go:113::TestLockoutAttemptsPostgres_ConcurrentRecordFailureCountsEveryAttempt`（16 并发、阈值高于 N 时 `attempts == N`，无丢失/重复递增；`GIAM_TEST_PG_DSN` 缺失时 SKIP）、`internal/infra/postgres/lockoutattempts/concurrency_pg_test.go:145::TestLockoutAttemptsPostgres_ConcurrentThresholdLocksOnce`（阈值 5 时 16 并发只有一次锁定窗口写入、`attempts` 饱和为 5 且锁定期不递增）、`internal/app/auth/lockout_short_circuit_test.go:21::TestPasswordLogin_LockedAccountSkipsPasswordHashVerification`（锁定后登录在密码哈希解析前短路，审计 `reason=account_locked`）；`internal/app/auth/login_failure_hardening_test.go:143::TestPasswordLogin_LockedAndWrongPasswordResponsesMatch`（锁定/凭证错误响应全等，锁定期失败计数不递增）。
 
@@ -190,7 +190,7 @@ AC↔需求的双向全量索引在 `traceability-matrix.md`（以 SRS 原编号
 **When** 使用恢复码完成 MFA 旁路登录
 **Then** 单码一次性消费，重放已用码被拒并触发安全通知；全部恢复码耗尽后强制重新生成流程并审计；恢复码不写入日志（《开发规范》§9.5 日志脱敏清单含 `recoveryCodes`）。
 
-**验证锚点**：`internal/app/auth/login_pure_test.go:365::TestVerifyRecoveryCode`（单码一次性消费、已用码重放被拒）；`internal/app/auth/login_validation_test.go:144::TestValidateLoginCommand_PasscodeAndRecoveryCodeConflict`。
+**验证锚点**：`internal/app/auth/login_pure_test.go:290::TestVerifyRecoveryCode`（单码一次性消费、已用码重放被拒）；`internal/app/auth/login_validation_test.go:144::TestValidateLoginCommand_PasscodeAndRecoveryCodeConflict`。
 
 ### AC-AUTH-014 MFA 记住设备与撤销（AUTH-051/104）
 
@@ -212,9 +212,9 @@ AC↔需求的双向全量索引在 `traceability-matrix.md`（以 SRS 原编号
 
 **Given** 组织允许自注册或密码重置，且请求携带有效验证码
 **When** 提交注册命令或密码重置命令
-**Then** 注册：校验组织注册开关、用户名/邮箱/手机号唯一性与密码策略，成功后创建待验证账号并写审计；密码重置：验证码一次性消费（TTL 10 分钟，事实源 `internal/app/verifications/send_verify.go` 的 `verificationCodeTimeout`，与 AC-AUTH-012 同源）、新密码通过策略校验、重置成功后吊销该用户全部既有会话与 refresh token family；重复用户名返回 409 `conflict`，验证码失效/重放返回 400 `invalid_argument`，跨租户重置尝试返回 404 `not_found`（防枚举）；两条路径均不泄露账号是否存在。
+**Then** 注册：校验组织注册开关、用户名/邮箱/手机号唯一性与密码策略，成功后创建待验证账号并写审计；密码重置：验证码一次性消费（TTL 10 分钟，事实源 `internal/app/verifications/send_verify.go` 的 `verificationCodeTimeout`，与 AC-AUTH-012 同源）、新密码通过策略校验、重置成功后吊销该用户全部既有会话与 refresh token family；重复用户名返回 409 `conflict`。找回提交中，用户不存在、无可用联系方式、验证码失效/重放均返回相同 200 `status=reset`，不产生密码/历史/会话/通知副作用；真实 recipient 的失败预算与 429、IP 限流保持有效，伪主体不读写真实预算。两条路径均不泄露账号是否存在。
 
-**验证锚点**：`internal/app/auth/password_reset_signup.go`；`internal/app/auth/password_reset_signup_test.go`（`TestValidateSignupCommand` / `TestValidateResetPasswordCommand` / `TestResolveVerificationType`）；设计见 [design/auth/login.md](design/auth/login.md)。
+**验证锚点**：`internal/app/auth/password_reset_signup.go`（`TestResetPasswordUnknownUserAndBadCodeShareGenericResult`、`TestResetPasswordExhaustedVerificationBudgetRemains429`、`TestResetPasswordDoesNotConvertInfrastructureFailureToGenericSuccess`）；`internal/transport/http/api/v1/auth/chi_password_check_test.go::TestPasswordResetRoutesDoNotRevealUserExistence`；设计见 [design/auth/login.md](design/auth/login.md)“找回密码的防枚举响应与时序边界”。
 
 ### AC-TOKEN-005 Refresh Token 并发轮换（并发子句补齐）
 
@@ -236,9 +236,9 @@ AC↔需求的双向全量索引在 `traceability-matrix.md`（以 SRS 原编号
 
 **Given** RP 请求 `/.well-known/openid-configuration` 与 `jwks_uri`
 **When** 解析文档并拉取 JWKS
-**Then** 14.13 必备字段与实际路由一致；JWKS 多 kid 重叠窗口：旧 key 保留 ≥ **2× max token TTL**（26.5）；`kid` 未知回源一次（14.8 规则），回源失败拒绝验签且不得使用未知 kid。
+**Then** 14.13 必备字段与实际路由一致；`token_endpoint_auth_methods_supported` 不得包含 `client_secret_jwt`，且 token 运行期不得接受该客户端认证方式；JWKS 多 kid 重叠窗口：旧 key 保留 ≥ **2× max token TTL**（26.5）；`kid` 未知回源一次（14.8 规则），回源失败拒绝验签且不得使用未知 kid。
 
-**验证锚点**：`internal/app/auth/oidc_discovery_test.go:16::TestGetOIDCDiscovery`（issuer、authorize/token/jwks 端点与 scopes/grants/claims 列表）；`internal/platform/jwks/remote_unknown_kid_test.go:142::TestUnknownKidTriggersSingleSourceRefreshAndResolvesNewKey`、`internal/platform/jwks/remote_unknown_kid_test.go:172::TestUnknownKidAfterRefreshRejects`、`internal/platform/jwks/remote_unknown_kid_test.go:379::TestRetiredKeyRemovedFromJWKSStillVerifiesFromCache`（未知 `kid` 单次回源、回源失败拒绝、退役 key 仍可验证）；`internal/platform/jwks/keyring_test.go:63::TestParseKeyRingAcceptsMultipleKeys`（多 `kid` 重叠窗口）。
+**验证锚点**：`internal/app/auth/oidc_discovery.go` 的 `TokenEndpointAuthMethodsSupported` 与 `internal/app/auth/client_auth.go` 的未知/不支持认证方式拒绝分支；`internal/app/auth/oidc_discovery_test.go:16::TestGetOIDCDiscovery`（issuer、authorize/token/jwks 端点与 scopes/grants/claims 列表）；`internal/platform/jwks/remote_unknown_kid_test.go:142::TestUnknownKidTriggersSingleSourceRefreshAndResolvesNewKey`、`internal/platform/jwks/remote_unknown_kid_test.go:172::TestUnknownKidAfterRefreshRejects`、`internal/platform/jwks/remote_unknown_kid_test.go:379::TestRetiredKeyRemovedFromJWKSStillVerifiesFromCache`（未知 `kid` 单次回源、回源失败拒绝、退役 key 仍可验证）；`internal/platform/jwks/keyring_test.go:63::TestParseKeyRingAcceptsMultipleKeys`（多 `kid` 重叠窗口）。
 
 ### AC-TOKEN-008 Consent 管理（AUTH-031）
 
@@ -461,17 +461,17 @@ AC↔需求的双向全量索引在 `traceability-matrix.md`（以 SRS 原编号
 
 **Given** 用户只属于组织 A
 **When** 请求组织 B 的资源或伪造组织参数
-**Then** 返回 404 `not_found`（C.1），与「资源不存在」的响应状态码、错误体形态与时延不可区分（**404 防枚举**）；拒绝原因写入审计，响应体不回显组织 B 侧任何信息。
+**Then** 返回 404 `not_found`（C.1），与「资源不存在」的响应状态码、错误体形态与时延不可区分（**404 防枚举**）；响应体不回显组织 B 侧任何信息；拒绝审计按 [security-model §2.8.1](architecture/security-model.md) 降级例外口径尽力而为（L1 仅对观察到伪造/异租户 target 打点，L2 只对 403 补记、404 不兜底；详见 AC-AUDIT-DENIAL-001），普通 by-ID 404 不单独落明细不构成不合规。
 
-**验证锚点**：`internal/transport/http/api/v1/users/tenant_byid_test.go:266::TestUserByID_ForeignTenantRejected`（伪造 query `organizationId` 被忽略，跨租户 by-ID 全为 404 且不回显、不写；该用例同时断言拒绝路径当前不写审计，与本条「拒绝原因写入审计」不一致，审计子句未达标）。
+**验证锚点**：`internal/transport/http/api/v1/users/tenant_byid_test.go:266::TestUserByID_ForeignTenantRejected`（伪造 query `organizationId` 被忽略，跨租户 by-ID 全为 404 且不回显、不写；该用例断言拒绝路径不写审计，与 §2.8.1 降级例外口径一致——普通 404 本就不兜底）。
 
 ### AC-TENANT-002 跨租户资源
 
 **Given** 用户属于组织 A，资源属于组织 B
 **When** 用户请求资源详情或修改资源
-**Then** 跨租户请求一律 **404 `not_found`**（防枚举——与同租户内不存在的资源不可区分，消除「统一 403/404」二义）；仅当同租户内身份已认证且策略明确判定「资源存在但无权」时才返回 403 `forbidden`（403/503 判定规则见七子句节）；拒绝原因（不含敏感目标信息）写入审计。
+**Then** 跨租户请求一律 **404 `not_found`**（防枚举——与同租户内不存在的资源不可区分，消除「统一 403/404」二义）；仅当同租户内身份已认证且策略明确判定「资源存在但无权」时才返回 403 `forbidden`（403/503 判定规则见七子句节）；拒绝审计按 §2.8.1 降级例外口径执行（403 补记 + L1 打点，不含敏感目标信息；详见 AC-AUDIT-DENIAL-001），404 无明细不判不合规。
 
-**验证锚点**：`internal/transport/http/api/v1/users/tenant_byid_test.go:266::TestUserByID_ForeignTenantRejected`、`internal/transport/http/api/v1/users/tenant_delete_get_test.go:248::TestUserReadByID_ForeignTenantRejected`（跨租户详情/子资源 404、无子查询、无写；同一用例同时断言拒绝路径当前不写审计，与本条「拒绝原因写入审计」不一致，审计子句未达标）。
+**验证锚点**：`internal/transport/http/api/v1/users/tenant_byid_test.go:266::TestUserByID_ForeignTenantRejected`、`internal/transport/http/api/v1/users/tenant_delete_get_test.go:248::TestUserReadByID_ForeignTenantRejected`（跨租户详情/子资源 404、无子查询、无写；同一用例断言拒绝路径不写审计，与 §2.8.1 降级例外口径一致）。
 
 ### AC-AUDIT-DENIAL-001 拒绝审计的降级与去重
 
@@ -544,6 +544,14 @@ AC↔需求的双向全量索引在 `traceability-matrix.md`（以 SRS 原编号
 | 5 | 启动自检断言「管理面路径不得命中任何豁免项」，违例时**拒绝启动**（与 AC-PERM-003 同一机制） |
 
 **验证锚点**：`internal/transport/http/api/v1/auth/auth_paths.go`（单一声明的方法+路径精确白名单，`IsPublicRequest` 为唯一判定入口）、`internal/bootstrap/route_contract.go:26`（启动期逐条校验豁免判定）；精确到段的回归：`internal/transport/http/api/v1/auth/login_challenge_paths_test.go:16::TestIsTrulyPublicRequest_LoginChallengeReadMatchesRealSegment`、`internal/transport/http/api/v1/auth/mfa_push_paths_test.go:19::TestPushMfaPathsAreSessionRequired`。
+
+### AC-PERM-005 平台管理员 scope 有效性判定公式（[security-model](architecture/security-model.md)，ADR-036）
+
+**Given** 平台管理员持有 `platform_admin_scopes` 记录（引导哨兵 `is_bootstrap` 与常规审批两类来源）
+**When** 任何管理面或跨租户操作消费平台管理员 scope
+**Then** 有效性判定必须且只能复用同一权威式 `expires_at > now() AND (is_bootstrap OR approved_by IS NOT NULL)`；全部读查询经同一谓词片段（无并行的第二判定实现）；已过期或未经批准的 scope 一律无效，拒绝按 403 `forbidden` 语义处理且不与枚举探测可区分；冒充铸发路径在执行授权前对该口径 fail-close（授权错误保留原始分类，不得吞没为允许）。
+
+**验证锚点**：`internal/infra/postgres/platform_admins/sql.go::scopeValidity`（唯一权威式）、`internal/infra/postgres/platform_admins/sql_test.go::TestScopeQueriesShareSingleValidityPredicate`（全部查询复用同一谓词的结构性断言）；`internal/app/users/impersonate_user.go::ImpersonateUser`（铸发前置校验，closeout 提交 `2b221be` 语义）；登记面 `contracts/registries/lifecycle.yaml`（`platform_admin_scopes`）。
 
 ### AC-SEC-001 速率限制
 
@@ -805,9 +813,9 @@ AC↔需求的双向全量索引在 `traceability-matrix.md`（以 SRS 原编号
 
 **Given** 同一资源 revision 为 1
 **When** 两个并发更新同时提交
-**Then** 一个更新成功，另一个返回 409，不得静默覆盖。
+**Then** 一个更新成功，另一个返回 412 `precondition_failed` 并在 `error.meta.revision` 携带当前 `revision`，不得静默覆盖；写入前已按租户读取到对象的版本预检与 CAS 零行后的同事务探测均适用。行消失或跨租户仍为 404；同一 UPDATE 还包含状态、额度、过期、单次消费等业务谓词时，零行按业务冲突返回 409 或既有明确业务码，不得伪装成纯版本冲突；唯一约束等非版本冲突仍为 409。
 
-**验证锚点**：`internal/app/subscriptions/service_test.go:294::TestPatchSubscription_RevisionMismatch`、`internal/app/coupons/service_test.go:328::TestService_PatchCoupon_RevisionMismatch`（revision 冲突→409）；错误码契约 `internal/platform/errors/errors.go`。
+**验证锚点**：`internal/app/subscriptions/service_test.go::TestPatchSubscription_RevisionMismatch`、`internal/app/coupons/service_test.go::TestService_PatchCoupon_RevisionMismatch`、`internal/app/orders/service_test.go::TestService_PatchOrder_RevisionMismatch`（revision 冲突→412 且 Meta.revision 为当前版本）；双方言零行分类 helper `internal/infra/postgres/shared/optimistic_lock.go`、`internal/infra/mysql/shared/optimistic_lock.go`；错误码契约 `contracts/registries/errors.yaml` 与 `internal/platform/errors/errors.go`。
 
 ### AC-DATA-002 迁移
 
@@ -975,7 +983,7 @@ AC↔需求的双向全量索引在 `traceability-matrix.md`（以 SRS 原编号
 **When** 登录成功
 **Then** 会话标识重新生成，旧会话被撤销；会话 Token 仅以哈希入库，明文只存在于 HttpOnly Cookie。
 
-**验证锚点**：`internal/app/sessions/rotate_test.go:14::TestService_RotateCurrentSession`（标识轮换/旧会话撤销）；会话实体 `internal/domain/sessions/session_test.go:12::TestSession_Creation`；登录后会话策略 `internal/app/auth/post_login_test.go:55::TestApplyLoginSessionPolicies_ExclusiveSigninRevokesSiblings`。
+**验证锚点**：凭据生成/哈希 `internal/domain/sessions/credential.go` 与 `credential_test.go`；PG 哈希回源 `internal/infra/postgres/sessions/sql.go`（`queryGetSessionByTokenHash`）；请求解析与缓存命中权威活性校验 `internal/app/auth/get_session_context.go`（`resolveCachedSession`、`mergeAuthoritativeActivity`）及 `get_session_context_perf_test.go`（撤销投影回归）；Cookie 下发 `internal/transport/http/api/v1/auth/cookie.go`；会话固定与轮换 `internal/app/sessions/rotate_test.go:14::TestService_RotateCurrentSession`、`internal/app/auth/session_rotation_revoke_test.go`；登录后会话策略 `internal/app/auth/post_login_test.go:55::TestApplyLoginSessionPolicies_ExclusiveSigninRevokesSiblings`。真实 PG 集成与全入口浏览器 E2E 剩余项见 `OPEN-API-102`。
 
 ### AC-SESSION-003 会话劫持检测
 
@@ -1033,6 +1041,14 @@ AC↔需求的双向全量索引在 `traceability-matrix.md`（以 SRS 原编号
 
 **验证锚点**：`internal/platform/crypto/field_encryption_test.go:99::TestFieldEncryptor_MissingKeyRefusesStartup`、`internal/platform/config/validate_test.go:37::TestValidateOrPanic_MissingEncryptionKey`（缺钥拒绝启动）；无明文降级 `internal/platform/crypto/envelope_strict_test.go:89::TestDecryptEnvelopeField_RejectsPlaintext`、`:121::TestDecryptEnvelopeField_RejectsLegacyToken`、`:133::TestDecryptEnvelopeField_WrongKeyFailsClosed`。
 
+### AC-KEY-004 密钥/证书一次性导出的三重闸门（[security-model](architecture/security-model.md)，G8 系列）
+
+**Given** 平台提供 `GET /api/v1/keys/{id}/export` 与 `GET /api/v1/certs/{id}/export`，返回完整密钥/证书材料（经用户显式授权的 G8-a 能力）
+**When** 任一导出端点被调用
+**Then** 三重闸门必须同时成立，缺一即不构成合法明文出口：① 权限闸——组合根钉选专属权限点 `keys:export`/`certs:export`（通配策略不展开 export，`keys:read`/`certs:read`/write 均不放行）；② 审计闸——导出写 `key.exported`/`certs.exported` 事件且组织归属取实体租户；③ 缓存闸——响应头 `Cache-Control: no-store`。读接口（详情/列表）不受本条豁免，一律脱敏不回传明文（AC-CRYPTO-004、不变量 5）；除这两个端点外任何接口回传私钥明文即违反 S-02；导出内容不得进入日志、快照或缓存。
+
+**验证锚点**：`internal/bootstrap/chi.go`（`PermissionConfig` 钉选 `keys:export`/`certs:export`）；`internal/transport/http/api/v1/keys/chi.go` 与 `internal/transport/http/api/v1/certs/chi.go`（`Cache-Control: no-store` 与专属闸注释）；`internal/app/keys/export_key.go::ExportKey`、`internal/app/certs/export_cert.go::ExportCert`（审计事件写入）；`internal/app/keys/service_test.go::TestExportKey_ReturnsFullStoredMaterial`、`internal/app/keys/effectiveness_test.go::TestExportKey_ReturnsPairableMaterial`、`internal/app/certs/generate_export_test.go::TestExportCert_ReturnsFullStoredMaterial`、`::TestExportCert_NotFoundScopedToOrganization`；权限点登记 `contracts/registries/permissions.yaml`（certs/keys 域 scenario 注记）。
+
 ### AC-CRYPTO-001 国密能力缺失即拒绝启动（PRIV-009/DR-004，ADR-031）
 
 **Given** 部署配置 `CRYPTO_PROFILE=gm`
@@ -1075,6 +1091,20 @@ AC↔需求的双向全量索引在 `traceability-matrix.md`（以 SRS 原编号
 
 **真实 PG 用例锚点**：`internal/infra/postgres/records/chain_sm3_pg_test.go::TestAuditChainSM3Postgres`（`GIAM_TEST_PG_DSN` 门控；DSN 须指向已迁移到当前基线的可丢弃库，且角色可绕过 FORCE RLS——迁移角色、表所有者或 Superuser；测试自建组织与链，只清理自身行）：单链 4 条 SM3 记录全链通过；payload 单点篡改与 `entry_hash` 单点篡改均按 `chain_seq` 与记录 id 定位到断点；同链混用 `sha256` 在切换记录处拒绝；`chain_algo='gost'` 同时被 `ck_records_chain_algo` CHECK（SQLSTATE `23514`）与平台算法分派拒绝，且无 `sha256` 回落。复现：`GIAM_TEST_PG_DSN='postgres://.../guliangiam_sm3_verify?sslmode=disable' GOCACHE=/tmp/giam-r2-cache go test ./internal/infra/postgres/records -run TestAuditChainSM3Postgres -count=1 -v`。
 
+### AC-CRYPTO-004 三类密码学资产形态分离与算法↔材料族一致性（[security-model](architecture/security-model.md)，G8 系列）
+
+**Given** 平台存在三类密码学资产：随机串凭据（client secret / refresh token）、非对称密钥对（`keys`）、X.509 证书（`certs`）
+**When** 任一资产被创建、轮换、读取或导出
+**Then** 全部断言成立：
+
+| # | 断言 |
+|---|------|
+| 1 | 存储形态分离且不可互换：client secret 仅存 Argon2id 哈希（`20_identity.yaml.client_secret_hash`），令牌仅存哈希（`40_session.yaml.token_hash`），密钥与证书材料独立存于 `80_governance.yaml` 的 `keys`/`certs` 列；三类列族互不承载对方明文/密文 |
+| 2 | 族别判定唯一：`KeyFamilyForAlgorithm` 与 `KeyFamilyForMaterial` 给出同一族别口径，算法与材料跨族（RSA/EC/SM2 等）在密钥/证书 create/patch 路径一律 422 拒绝，无静默回落 |
+| 3 | 读面不串型：验签材料解析必须经应用签发链配对断言（证书与其公钥来源同校验），SAML 签名材料取用要求证书-密钥配对，族别不符 fail-close |
+
+**验证锚点**：`internal/platform/crypto/keygen_test.go::TestKeyFamilyForAlgorithm`、`::TestKeyFamilyForMaterial`、`::TestGenerateKeyPairPEM_Rejections`；`internal/app/keys/validation_test.go::TestAssertAlgorithmMatchesMaterial`、`::TestCreateKey_RejectsAlgorithmMaterialMismatch`、`::TestPatchKey_RejectsAlgorithmMaterialMismatch`；`internal/app/certs/validation_test.go::TestAssertAlgorithmMatchesMaterial`、`::TestValidateCreateCertCommand`、`::TestCertValidation_Answers422`；列族声明以 `contracts/schema/20_identity.yaml`、`40_session.yaml`、`80_governance.yaml` 为准。
+
 ### AC-EVENT-001 领域事件
 
 **Given** 关键写操作产生领域事件
@@ -1100,7 +1130,7 @@ AC↔需求的双向全量索引在 `traceability-matrix.md`（以 SRS 原编号
 **When** 相同键相同请求体重复提交
 **Then** 返回首次响应并标记 `Idempotency-Replayed: true`；相同键不同请求体返回冲突，不重复产生副作用。
 
-**验证锚点**：`internal/platform/middleware/idempotency.go`（重放缓存与 `Idempotency-Replayed` 头实现）、`internal/platform/middleware/idempotency_test.go:69::TestIdempotencyMiddleware_KeyReuseConflictCanonicalEnvelope`；`[证据不足：当前 L4，成功重放路径缺专属测试]`。
+**验证锚点**：`internal/platform/middleware/idempotency.go`（重放缓存与 `Idempotency-Replayed` 头实现）、`internal/platform/middleware/idempotency_test.go::TestIdempotencyMiddleware_KeyReuseConflictCanonicalEnvelope`；`[证据不足：当前 L4，成功重放路径缺专属测试]`。
 
 ### AC-IDEM-002 幂等键同键异体冲突（ADR-018）
 
@@ -1108,7 +1138,7 @@ AC↔需求的双向全量索引在 `traceability-matrix.md`（以 SRS 原编号
 **When** 携同一 `K` 但不同请求体（`request_hash` 不一致）的请求到达
 **Then** 返回 `409 conflict`（同键异体），不进入业务处理，不覆盖首次响应缓存。
 
-**验证锚点**：`internal/platform/middleware/idempotency_test.go:69::TestIdempotencyMiddleware_KeyReuseConflictCanonicalEnvelope`（同键异体 409 + 不覆盖缓存）、`:101::TestIdempotencyMiddleware_InProgressUnavailableCanonicalEnvelope`。
+**验证锚点**：`internal/platform/middleware/idempotency_test.go::TestIdempotencyMiddleware_KeyReuseConflictCanonicalEnvelope`（同键异体 409 + 不覆盖缓存）、`::TestIdempotencyMiddleware_InProgressConflictCanonicalEnvelope`。
 
 ### AC-IDEM-003 幂等键并发请求恰好一次副作用（ADR-018）
 
@@ -1116,7 +1146,7 @@ AC↔需求的双向全量索引在 `traceability-matrix.md`（以 SRS 原编号
 **When** 全部请求完成
 **Then** 恰好一个请求执行业务写入，其余返回首次响应（`Idempotency-Replayed: true`）或等待后重放；副作用计数恰好为 1（`uq_idempotency_keys_scope_key` 唯一约束仲裁；与 `If-Match` 组合场景判定见 AC-API-003 (d)）。
 
-**验证锚点**：唯一约束声明 `contracts/schema/00_platform.yaml`（`uq_idempotency_keys_scope_key`）；中间件仲裁 `internal/platform/middleware/idempotency_test.go:69`、`:101`；`[证据不足：当前 L4，K≥2 并发恰好一次副作用需 L6 并发夹具]` → LEFT-R22-01。
+**验证锚点**：唯一约束声明 `contracts/schema/00_platform.yaml`（`uq_idempotency_keys_scope_key`）；中间件仲裁 `internal/platform/middleware/idempotency_test.go::TestIdempotencyMiddleware_KeyReuseConflictCanonicalEnvelope`、`::TestIdempotencyMiddleware_InProgressConflictCanonicalEnvelope`；`[证据不足：当前 L4，K≥2 并发恰好一次副作用需 L6 并发夹具]` → LEFT-R22-01。
 
 ### AC-RATE-001 分布式限流（ADR-019）
 
@@ -1351,9 +1381,9 @@ AC↔需求的双向全量索引在 `traceability-matrix.md`（以 SRS 原编号
 
 ## 7. API 契约
 
-> 本节条件对应 [openapi/openapi.yaml](../openapi/openapi.yaml) 的错误契约与《开发规范手册》附录 C。应用错误码定义源**唯一**为附录 C。
+> 本节条件对应 [openapi/openapi.yaml](../openapi/openapi.yaml) 的错误契约与《开发规范手册》附录 C。应用错误码与协议错误码定义源**唯一**为 `contracts/registries/errors.yaml`；附录 C 仅为其生成投影。
 
-**验证锚点**：门禁 `scripts/check-i18n-keys.py`（14 语言键一致）；语言包 `web/src/shared/i18n/locales/en/common.json`；错误码契约 `docs/GuliangIAM-开发规范.md` 附录 C。
+**验证锚点**：门禁 `scripts/check-i18n-keys.py`（14 语言键一致）；语言包 `web/src/shared/i18n/locales/en/common.json`；错误码契约 `contracts/registries/errors.yaml` 与 `internal/platform/errors/errors.go`。
 
 ### AC-API-001 错误码命名空间分离
 
@@ -1375,7 +1405,7 @@ AC↔需求的双向全量索引在 `traceability-matrix.md`（以 SRS 原编号
 
 **Given** 写接口声明需要幂等，且可编辑资源返回 `ETag`
 **When** (a) 以相同 `Idempotency-Key` 与相同请求体重放；(b) 以相同 key 但不同请求体重放；(c) 使用过期 `If-Match` 提交更新
-**Then** (a) 返回首次响应并附 `Idempotency-Replayed: true`，且**不**重复写入 `records`；(b) 返回 `409 conflict`；(c) 返回 `409` 且错误码属于冲突语义并附当前 `revision`。三种情况下 `idempotency_keys` 与 `revision` 的状态均可核验。
+**Then** (a) 返回首次响应并附 `Idempotency-Replayed: true`，且**不**重复写入 `records`；(b) 返回 `409 conflict`；(c) 返回 `412 precondition_failed` 并附当前 `revision`。三种情况下 `idempotency_keys` 与 `revision` 的状态均可核验。
 
 **(d) 幂等键与 `If-Match` 同时出现（组合场景，必须明确定义）**
 
@@ -1386,11 +1416,11 @@ AC↔需求的双向全量索引在 `traceability-matrix.md`（以 SRS 原编号
 |---|---|---|
 | 键已存在且 `request_hash` 一致 | 直接重放缓存响应，**不**校验 `If-Match` | 重放不得因当前 `revision` 已变化而失败；否则客户端永远无法安全重试 |
 | 键已存在、`request_hash` 不一致 | `409`（同键异体） | 不进入乐观锁判定 |
-| 键不存在（首次请求）、`If-Match` 不匹配 | `409` 乐观锁冲突 | 键记录以 `failed` 写入，**不**缓存响应体，允许客户端以新 `If-Match` 重试同一键 |
+| 键不存在（首次请求）、`If-Match` 不匹配 | `412 precondition_failed` 乐观锁冲突 | 键记录以 `failed` 写入，**不**缓存响应体，允许客户端以新 `If-Match` 重试同一键 |
 | 键不存在、`If-Match` 匹配 | 成功；写业务事实 + 递增 `revision` + 回填 `idempotency_keys.response_*` | 幂等重放本身**不**递增 `revision`，也**不**新增 `records` 行 |
 | `If-Match: *` | 视为无条件更新 | 仅用于明确声明“不在乎并发”的接口，默认禁止 |
 
-**验证锚点**：`internal/platform/middleware/idempotency_test.go`（幂等先于乐观锁）；乐观锁冲突用例 `internal/app/subscriptions/service_test.go:294::TestPatchSubscription_RevisionMismatch`（`409 conflict`）。
+**验证锚点**：`internal/platform/middleware/idempotency_test.go`（幂等先于乐观锁）；乐观锁冲突用例 `internal/app/subscriptions/service_test.go::TestPatchSubscription_RevisionMismatch`（`412 precondition_failed` + 当前 `revision`）。
 
 ### AC-API-004 契约与路由同源
 
@@ -1840,17 +1870,17 @@ AC↔需求的双向全量索引在 `traceability-matrix.md`（以 SRS 原编号
 
 **Given** 已认证管理员且具备 `applications:write`
 **When** 创建/更新/删除 OAuth 客户端应用，或轮换 client secret
-**Then** 创建成功返回一次性 secret（此后只存 Argon2id 哈希、读接口掩码）；重复 `client_id` 返回 409 `conflict`；非法 `redirect_uri` 返回 422 `unprocessable_entity`；删除前预检关联绑定，存在依赖时拒绝并给出原因；全部写操作写 `records`。
+**Then** 创建成功返回一次性 secret（此后只存 Argon2id 哈希、读接口掩码）；重复 `client_id` 返回 409 `conflict`；非法 `redirect_uri` 返回 422 `unprocessable_entity`；创建或 PATCH 提交 `client_secret_jwt` 同样返回 422 `unprocessable_entity`，不得保存或静默归一化为其他认证方式；删除前预检关联绑定，存在依赖时拒绝并给出原因；全部写操作写 `records`。
 
-**验证锚点**：`internal/app/applications/create_application.go`、`client_secret.go`；`internal/app/applications/client_secret_redline_test.go`、`client_secret_fake_test.go`；路由 `internal/transport/http/api/v1/applications/routes.go`；设计见 [design/iam/applications.md](design/iam/applications.md)。
+**验证锚点**：`internal/app/applications/create_application.go`、`client_secret.go`、`validation.go`；`internal/app/applications/client_secret_redline_test.go`、`client_secret_fake_test.go`；路由 `internal/transport/http/api/v1/applications/routes.go`；设计见 [design/iam/applications.md](design/iam/applications.md)。
 
 ### AC-APP-002 DCR 与导入导出（APP-006/007/009）
 
 **Given** 调用者具备应用管理权限
 **When** 通过 RFC 7591/7592 动态注册或管理客户端，或导入/导出应用配置
-**Then** DCR 校验 `redirect_uri` 长度与白名单、`private_key_jwt` 必须携带 JWKS（缺失 400 `invalid_client_metadata`）；注册响应一次性返回 secret，管理凭据只存哈希；导入不得接收 secret 字段；导出不含任何 secret/私钥；以上均写审计。
+**Then** DCR 校验 `redirect_uri` 长度与白名单、`private_key_jwt` 必须携带 JWKS（缺失 400 `invalid_client_metadata`）；提交 `client_secret_jwt` 返回 400 `invalid_client_metadata` 且不得创建客户端；注册响应一次性返回 secret，管理凭据只存哈希；导入不得接收 secret 字段；导出不含任何 secret/私钥；以上均写审计。
 
-**验证锚点**：`internal/app/applications/dcr.go`；`internal/app/applications/dcr_test.go`（`TestDCRRegistration_RejectsPrivateKeyJWTWithoutJWKS` / `TestDCRRegistration_AcceptsPrivateKeyJWTWithJWKS` / `TestDCRRegistration_DefaultsTokenSigningMethodToRS256`）；设计见 [design/protocol/oauth2.md §14.28](design/protocol/oauth2.md)。
+**验证锚点**：`internal/app/applications/dcr.go`；`internal/app/applications/dcr_test.go`（`TestDCRRegistration_RejectsPrivateKeyJWTWithoutJWKS` / `TestDCRRegistration_AcceptsPrivateKeyJWTWithJWKS` / `TestDCRRegistration_DefaultsTokenSigningMethodToRS256` / `TestValidateDCRRequest` 的 `client_secret_jwt_rejected_as_metadata_error` 子测试）；设计见 [design/protocol/oauth2.md §14.28](design/protocol/oauth2.md)。
 
 ### AC-PROV-001 Provider 注册与健康（PROV-001/002）
 

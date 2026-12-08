@@ -16,6 +16,9 @@ func (s *GatewayService) Chat(ctx context.Context, apiKeyHash, alias string, req
 	if err != nil {
 		return nil, err
 	}
+	if err := authorizeAPIKeyAlias(key, alias); err != nil {
+		return nil, err
+	}
 	ctx = bindKeyTenant(ctx, key)
 	if err := req.Validate(); err != nil {
 		return nil, err
@@ -41,6 +44,9 @@ func (s *GatewayService) ChatStream(ctx context.Context, apiKeyHash, alias strin
 	if err != nil {
 		return nil, err
 	}
+	if err := authorizeAPIKeyAlias(key, alias); err != nil {
+		return nil, err
+	}
 	ctx = bindKeyTenant(ctx, key)
 	if err := req.Validate(); err != nil {
 		return nil, err
@@ -53,14 +59,14 @@ func (s *GatewayService) ChatStream(ctx context.Context, apiKeyHash, alias strin
 
 	// 熔断状态门禁
 	if resolution.Health != nil && resolution.Health.State == domain.HealthStateOpen {
-		s.recordUsage(ctx, resolution, nil, domain.UsageStatusFailed,
+		s.recordUsage(ctx, key, resolution, nil, domain.UsageStatusFailed,
 			apperrors.NewUnavailablef("circuit breaker open for provider %s", resolution.Provider.ID))
 		return nil, apperrors.NewUnavailablef("provider %s circuit open", resolution.Provider.ID)
 	}
 
 	// 前置配额检查（RPM + QuotaPolicy）
 	if err := s.enforceQuota(ctx, key, alias, req); err != nil {
-		s.recordUsage(ctx, resolution, nil, domain.UsageStatusFailed, err)
+		s.recordUsage(ctx, key, resolution, nil, domain.UsageStatusFailed, err)
 		return nil, err
 	}
 
@@ -69,7 +75,7 @@ func (s *GatewayService) ChatStream(ctx context.Context, apiKeyHash, alias strin
 		// The adapter already returns credential-free errors; recordUsage
 		// persists only a normalized code. The returned wrapper carries the
 		// code (not the raw error) so 5xx bodies stay generic.
-		s.recordUsage(ctx, resolution, nil, domain.UsageStatusFailed, err)
+		s.recordUsage(ctx, key, resolution, nil, domain.UsageStatusFailed, err)
 		return nil, apperrors.NewUnavailablef("upstream stream failed: %s", normalizeUsageErrorCode(err))
 	}
 
@@ -201,28 +207,39 @@ func (s *GatewayService) streamTee(
 	defer cancelAcct()
 	if ctx.Err() == nil && streamFailure == nil {
 		// 成功闭环：写 UsageLog + Health + TPM/cost 计数器
-		RecordGatewayCall(streamLabels, "success")
-		RecordGatewayLatency(streamLabels, "success", streamLatency)
+		var ledgerErr error
 		if gotUsage {
 			resp := &domain.CanonicalResponse{
 				InputTokens:  inputTokens,
 				OutputTokens: outputTokens,
 				TotalTokens:  totalTokens,
 			}
-			s.recordUsage(acctCtx, resolution, resp, domain.UsageStatusSucceeded, nil)
+			ledgerErr = s.recordUsage(acctCtx, key, resolution, resp, domain.UsageStatusSucceeded, nil)
 			if err := s.updateHealthOnSuccess(acctCtx, resolution); err != nil {
 				s.logHealthPersistError(acctCtx, resolution.Provider, err)
 			}
-			s.incrementCounters(acctCtx, key, resolution, resp)
+			if ledgerErr == nil {
+				if err := s.incrementCounters(acctCtx, key, resolution, resp); err != nil {
+					// 流通道已返回，最终配额计数失败只能显式告警，不能伪装成未调用。
+					slog.ErrorContext(acctCtx, "aigateway stream post-call quota accounting failed",
+						metaOrganizationID, key.OrganizationID, "error_class", string(apperrors.FromError(err).Code), "error", err)
+				}
+			}
 			RecordGatewayTokens(key, resolution, "stream", resp)
 			RecordGatewayCost(acctCtx, key, resolution, "stream", resp, s.Prices)
 		} else {
 			// 上游没发 usage metadata（少见），但流正常结束
-			s.recordUsage(acctCtx, resolution, nil, domain.UsageStatusSucceeded, nil)
+			ledgerErr = s.recordUsage(acctCtx, key, resolution, nil, domain.UsageStatusSucceeded, nil)
 			if err := s.updateHealthOnSuccess(acctCtx, resolution); err != nil {
 				s.logHealthPersistError(acctCtx, resolution.Provider, err)
 			}
 		}
+		status := "success"
+		if ledgerErr != nil {
+			status = "failure"
+		}
+		RecordGatewayCall(streamLabels, status)
+		RecordGatewayLatency(streamLabels, status, streamLatency)
 	} else {
 		// 客户端提前断连 / ctx cancel → 仍算部分完成但计为失败；上游读取中断
 		// 同样走失败分支，不能在计量上把截断流记成成功。
@@ -230,7 +247,17 @@ func (s *GatewayService) streamTee(
 		if failureErr == nil {
 			failureErr = streamFailure
 		}
-		s.recordUsage(acctCtx, resolution, nil, domain.UsageStatusFailed, failureErr)
+		var resp *domain.CanonicalResponse
+		if gotUsage {
+			resp = &domain.CanonicalResponse{
+				InputTokens:  inputTokens,
+				OutputTokens: outputTokens,
+				TotalTokens:  totalTokens,
+			}
+			RecordGatewayTokens(key, resolution, "stream", resp)
+			RecordGatewayCost(acctCtx, key, resolution, "stream", resp, s.Prices)
+		}
+		s.recordUsage(acctCtx, key, resolution, resp, domain.UsageStatusFailed, failureErr)
 		if err := s.updateHealthOnFailure(acctCtx, resolution); err != nil {
 			s.logHealthPersistError(acctCtx, resolution.Provider, err)
 		}
@@ -243,6 +270,9 @@ func (s *GatewayService) streamTee(
 func (s *GatewayService) Embedding(ctx context.Context, apiKeyHash, alias string, req *domain.CanonicalRequest) (*domain.CanonicalResponse, error) {
 	key, err := s.authenticate(ctx, apiKeyHash)
 	if err != nil {
+		return nil, err
+	}
+	if err := authorizeAPIKeyAlias(key, alias); err != nil {
 		return nil, err
 	}
 	ctx = bindKeyTenant(ctx, key)
@@ -274,14 +304,14 @@ func (s *GatewayService) execute(ctx context.Context, key *domain.LlmApiKey, ali
 
 	// 熔断状态门禁（RouterEngine.Resolve 已过滤 Open provider，这里防御性再兜一次）
 	if resolution.Health != nil && resolution.Health.State == domain.HealthStateOpen {
-		s.recordUsage(ctx, resolution, nil, domain.UsageStatusFailed,
+		s.recordUsage(ctx, key, resolution, nil, domain.UsageStatusFailed,
 			apperrors.NewUnavailablef("circuit breaker open for provider %s", resolution.Provider.ID))
 		return nil, apperrors.NewUnavailablef("provider %s circuit open", resolution.Provider.ID)
 	}
 
 	// ── 前置配额检查（RPM / TPM 估算 / QuotaPolicy / MonthlyBudget）──
 	if err := s.enforceQuota(ctx, key, alias, req); err != nil {
-		s.recordUsage(ctx, resolution, nil, domain.UsageStatusFailed, err)
+		s.recordUsage(ctx, key, resolution, nil, domain.UsageStatusFailed, err)
 		return nil, err
 	}
 
@@ -310,7 +340,7 @@ func (s *GatewayService) execute(ctx context.Context, key *domain.LlmApiKey, ali
 		// errCall crosses the adapter boundary already sanitized; recordUsage
 		// additionally persists only a normalized code. The wrapper returned to
 		// the handler never concatenates the raw error text.
-		s.recordUsage(ctx, resolution, nil, domain.UsageStatusFailed, errCall)
+		s.recordUsage(ctx, key, resolution, nil, domain.UsageStatusFailed, errCall)
 		if err := s.updateHealthOnFailure(ctx, resolution); err != nil {
 			s.logHealthPersistError(ctx, resolution.Provider, err)
 		}
@@ -319,7 +349,7 @@ func (s *GatewayService) execute(ctx context.Context, key *domain.LlmApiKey, ali
 		return nil, apperrors.NewUnavailablef("upstream call failed: %s", normalizeUsageErrorCode(errCall))
 	}
 	if resp == nil {
-		s.recordUsage(ctx, resolution, nil, domain.UsageStatusFailed,
+		s.recordUsage(ctx, key, resolution, nil, domain.UsageStatusFailed,
 			apperrors.NewInternal("upstream returned nil response"))
 		if err := s.updateHealthOnFailure(ctx, resolution); err != nil {
 			s.logHealthPersistError(ctx, resolution.Provider, err)
@@ -329,10 +359,6 @@ func (s *GatewayService) execute(ctx context.Context, key *domain.LlmApiKey, ali
 		return nil, apperrors.NewInternal("upstream returned nil response")
 	}
 
-	// ── Prometheus: 成功 call + latency ──
-	RecordGatewayCall(labels, "success")
-	RecordGatewayLatency(labels, "success", latencySec)
-
 	// ── 工具调用自动执行（Fail-Open：ToolExecutor == nil 时跳过）──
 	if s.ToolExecutor != nil && HasToolUseBlocks(resp.Content) {
 		resp.Content = ExecuteTools(ctx, s.ToolExecutor, resp.Content, req.Tools,
@@ -340,16 +366,30 @@ func (s *GatewayService) execute(ctx context.Context, key *domain.LlmApiKey, ali
 	}
 
 	// ── Prometheus: tokens + cost ──
+	acctCtx, cancelAcct := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+	defer cancelAcct()
 	RecordGatewayTokens(key, resolution, callType, resp)
-	RecordGatewayCost(ctx, key, resolution, callType, resp, s.Prices)
+	RecordGatewayCost(acctCtx, key, resolution, callType, resp, s.Prices)
 
-	s.recordUsage(ctx, resolution, resp, domain.UsageStatusSucceeded, nil)
-	if err := s.updateHealthOnSuccess(ctx, resolution); err != nil {
-		s.logHealthPersistError(ctx, resolution.Provider, err)
+	if err := s.recordUsage(acctCtx, key, resolution, resp, domain.UsageStatusSucceeded, nil); err != nil {
+		// 上游已完成，不能伪装成未调用；返回明确的 503 并保留失败指标/日志，
+		// 调用方不得把该响应作为已成功计量的结果重试。
+		RecordGatewayCall(labels, "failure")
+		RecordGatewayLatency(labels, "failure", latencySec)
+		return nil, apperrors.WrapUnavailable(err, "upstream completed but usage ledger unavailable")
+	}
+	RecordGatewayCall(labels, "success")
+	RecordGatewayLatency(labels, "success", latencySec)
+	if err := s.updateHealthOnSuccess(acctCtx, resolution); err != nil {
+		s.logHealthPersistError(acctCtx, resolution.Provider, err)
 	}
 
 	// ── 成功后递增配额计数器（RPM + 实际 token + 月度成本）──
-	s.incrementCounters(ctx, key, resolution, resp)
+	if err := s.incrementCounters(acctCtx, key, resolution, resp); err != nil {
+		slog.ErrorContext(acctCtx, "aigateway post-call quota accounting failed",
+			metaOrganizationID, key.OrganizationID, "error_class", string(apperrors.FromError(err).Code), "error", err)
+		return nil, apperrors.WrapUnavailable(err, "upstream completed but quota accounting unavailable")
+	}
 
 	return &executionResult{response: resp, resolution: resolution}, nil
 }

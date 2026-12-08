@@ -247,7 +247,7 @@ export default function OrderPayPage() {
           <div style={{ marginTop: 24, textAlign: "center" }}>
             <Space orientation="vertical" align="center" size="middle">
               <div>
-                <QRCodeSVG value={order.paymentUrl} size={200} />
+                <QRCodeSVG value={order.paymentUrl} size={200} title={t("order.pay.scanToPay")} />
               </div>
               <Text type="secondary">{t("order.pay.scanToPay")}</Text>
               <Text type="secondary">

@@ -1,9 +1,13 @@
 package mcpservers
 
 import (
+	aiuow "github.com/guliangiam/guliangiam/internal/app/uow/ai"
+
 	"context"
 	"testing"
 	"time"
+
+	audituow "github.com/guliangiam/guliangiam/internal/app/uow/mock"
 
 	crosstenantops "github.com/guliangiam/guliangiam/internal/domain/cross_tenant_operations"
 	domainoutbox "github.com/guliangiam/guliangiam/internal/domain/outbox"
@@ -126,7 +130,10 @@ func (r *mockMcpServerRepo) Delete(_ context.Context, id, organizationID string)
 	return apperrors.NewNotFound("mcpServer not found")
 }
 
-type testUnitOfWork struct{ mcpServerRepo *mockMcpServerRepo }
+type testUnitOfWork struct {
+	audituow.AuditUOW
+	mcpServerRepo *mockMcpServerRepo
+}
 
 func (u testUnitOfWork) Applications() applications.Repository                        { return nil }
 func (u testUnitOfWork) AuthorizationCodes() authorizationcodedomain.Repository       { return nil }
@@ -157,7 +164,7 @@ func (u testUnitOfWork) PlatformAdminScopes() platformadmins.PlatformAdminScopeR
 func (u testUnitOfWork) CrossTenantOps() crosstenantops.TicketRepository                  { return nil }
 func (u testUnitOfWork) Pricings() pricingdomain.Repository                               { return nil }
 func (u testUnitOfWork) Products() productdomain.Repository                               { return nil }
-func (u testUnitOfWork) Records() recordsdomain.Repository                                { return nil }
+func (u *testUnitOfWork) Records() recordsdomain.Repository                               { return u.RecordsOrNoop(nil) }
 func (u testUnitOfWork) Resources() resourcedomain.Repository                             { return nil }
 func (u testUnitOfWork) Roles() roledomain.Repository                                     { return nil }
 func (u testUnitOfWork) Syncers() syncerdomain.Repository                                 { return nil }
@@ -200,15 +207,15 @@ func (u testUnitOfWork) Actions() actionsdomain.Repository { return nil }
 
 func (u testUnitOfWork) Metering() meteringdomain.Repository { return nil }
 
-func (u testUnitOfWork) Outbox() domainoutbox.Repository { return nil }
+func (u *testUnitOfWork) Outbox() domainoutbox.Repository { return u.OutboxOrNoop(nil) }
 
-func (u testUnitOfWork) WithinTransaction(ctx context.Context, fn func(ctx context.Context, tx appuow.UnitOfWork) error) error {
+func (u *testUnitOfWork) WithinTransaction(ctx context.Context, fn func(ctx context.Context, tx appuow.UnitOfWork) error) error {
 	return fn(ctx, u)
 }
 func (u testUnitOfWork) IGA() igadomain.Repository { return nil }
 
 func newSvc(repo *mockMcpServerRepo) Service {
-	return Service{Clock: fakeClock{fixedTime: time.Now()}, UUID: fakeUUIDGenerator{fixedID: "test-id"}, UOW: testUnitOfWork{mcpServerRepo: repo}}
+	return Service{Clock: fakeClock{fixedTime: time.Now()}, UUID: fakeUUIDGenerator{fixedID: "test-id"}, UOW: aiuow.NewUnitOfWork(&testUnitOfWork{mcpServerRepo: repo})}
 }
 
 func TestCreateMcpServer_Validation(t *testing.T) {

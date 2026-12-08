@@ -111,7 +111,7 @@ export default function QrSigninCard({ onRefresh, state }: QrSigninCardProps) {
         description={t("login.qrcode.scanPrompt")}
       />
       <div style={{ display: "flex", justifyContent: "center" }}>
-        <QRCodeSVG value={state.code} size={220} />
+        <QRCodeSVG value={state.code} size={220} title={t("login.qrcode.title")} />
       </div>
       <Text type="secondary" style={{ textAlign: "center", display: "block" }}>
         {t("login.qrcode.expiresIn", { time: formatCountdown(countdown) })}

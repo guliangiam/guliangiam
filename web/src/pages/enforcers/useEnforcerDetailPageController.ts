@@ -1,6 +1,7 @@
 import { useCallback, useEffect } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useParams } from "react-router-dom";
+import { useTargetOrganizationId } from "@/shared/hooks/useTargetOrganizationId";
 import { useTranslation } from "react-i18next";
 import { App, Form } from "antd";
 import {
@@ -36,16 +37,17 @@ export function useEnforcerDetailPageController() {
   const { t: tr } = useTranslation("resource");
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+  const organizationId = useTargetOrganizationId();
   const [form] = Form.useForm<EnforcerFormValues>();
 
   const detailQuery = useQuery({
-    queryKey: queryKeys.enforcers.detail(id!),
-    queryFn: () => getIamEnforcer(id!),
+    queryKey: [...queryKeys.enforcers.detail(id!), organizationId],
+    queryFn: () => getIamEnforcer(id!, organizationId),
     enabled: !!id,
   });
   const policiesQuery = useQuery({
-    queryKey: ["enforcer", "iam", "policies", id],
-    queryFn: () => getEnforcerPolicies(id!),
+    queryKey: ["enforcer", "iam", "policies", id, organizationId],
+    queryFn: () => getEnforcerPolicies(id!, organizationId),
     enabled: !!id,
   });
 
@@ -67,12 +69,14 @@ export function useEnforcerDetailPageController() {
   // 不是 ACL/RBAC 之类的枚举名，因此选项要从对应资源加载。
   const modelsQuery = useQuery({
     queryKey: ["models", "iam", "enforcer-options"],
-    queryFn: () => getIamModels({ pageSize: 100 }),
+    queryFn: () =>
+      getIamModels({ pageSize: 100, organizationId: detailQuery.data?.organizationId }),
     enabled: !!detailQuery.data?.organizationId,
   });
   const adaptersQuery = useQuery({
     queryKey: ["adapters", "iam", "enforcer-options"],
-    queryFn: () => getIamAdapters({ pageSize: 100 }),
+    queryFn: () =>
+      getIamAdapters({ pageSize: 100, organizationId: detailQuery.data?.organizationId }),
     enabled: !!detailQuery.data?.organizationId,
   });
   const modelOptions = (modelsQuery.data ?? []).map((m) => ({
@@ -87,15 +91,19 @@ export function useEnforcerDetailPageController() {
   const updateMutation = useMutation({
     mutationFn: async (values: EnforcerFormValues) => {
       if (!detailQuery.data) throw new Error(tr("enforcer.detailNotLoaded"));
-      return patchIamEnforcer(detailQuery.data.id, {
-        owner: values.owner,
-        displayName: values.displayName,
-        description: values.description,
-        modelId: values.modelId || undefined,
-        adapterId: values.adapterId || undefined,
-        isEnabled: values.isEnabled,
-        revision: detailQuery.data.revision,
-      });
+      return patchIamEnforcer(
+        detailQuery.data.id,
+        {
+          owner: values.owner,
+          displayName: values.displayName,
+          description: values.description,
+          modelId: values.modelId || undefined,
+          adapterId: values.adapterId || undefined,
+          isEnabled: values.isEnabled,
+          revision: detailQuery.data.revision,
+        },
+        detailQuery.data.organizationId,
+      );
     },
     onSuccess: () => {
       message.success(tc("updateSuccess"));
@@ -107,7 +115,7 @@ export function useEnforcerDetailPageController() {
   const deleteMutation = useMutation({
     mutationFn: async () => {
       if (!detailQuery.data) throw new Error(tr("enforcer.detailNotLoaded"));
-      return deleteIamEnforcer(detailQuery.data.id);
+      return deleteIamEnforcer(detailQuery.data.id, detailQuery.data.organizationId);
     },
     onSuccess: () => {
       message.success(tc("deleteSuccess"));
@@ -120,7 +128,7 @@ export function useEnforcerDetailPageController() {
   const refreshMutation = useMutation({
     mutationFn: async () => {
       await refreshIamEnforcerEngines();
-      if (id) await reloadIamEnforcerPolicy(id);
+      if (id) await reloadIamEnforcerPolicy(id, detailQuery.data?.organizationId ?? organizationId);
     },
     onSuccess: () => {
       message.success(tr("enforcer.refreshSuccess", "Policies refreshed successfully"));
@@ -134,7 +142,8 @@ export function useEnforcerDetailPageController() {
   }, [queryClient, id]);
 
   const addPolicyMutation = useMutation({
-    mutationFn: (policy: Policy) => addEnforcerPolicy(id!, policy),
+    mutationFn: (policy: Policy) =>
+      addEnforcerPolicy(id!, policy, detailQuery.data?.organizationId ?? organizationId),
     onSuccess: () => {
       message.success(tr("enforcer.policyAdded", "Policy added successfully"));
       invalidatePolicies();
@@ -142,7 +151,8 @@ export function useEnforcerDetailPageController() {
     onError: (error) => message.error(localizedError(error, tc, "error")),
   });
   const removePolicyMutation = useMutation({
-    mutationFn: (policy: Policy) => removeEnforcerPolicy(id!, policy),
+    mutationFn: (policy: Policy) =>
+      removeEnforcerPolicy(id!, policy, detailQuery.data?.organizationId ?? organizationId),
     onSuccess: () => {
       message.success(tr("enforcer.policyRemoved", "Policy removed successfully"));
       invalidatePolicies();
@@ -151,7 +161,12 @@ export function useEnforcerDetailPageController() {
   });
   const updatePolicyMutation = useMutation({
     mutationFn: ({ oldPolicy, newPolicy }: { oldPolicy: Policy; newPolicy: Policy }) =>
-      updateEnforcerPolicy(id!, oldPolicy, newPolicy),
+      updateEnforcerPolicy(
+        id!,
+        oldPolicy,
+        newPolicy,
+        detailQuery.data?.organizationId ?? organizationId,
+      ),
     onSuccess: () => {
       message.success(tr("enforcer.policyUpdated", "Policy updated successfully"));
       invalidatePolicies();

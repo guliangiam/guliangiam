@@ -61,3 +61,94 @@ func TestValidateLdapPort_Boundaries(t *testing.T) {
 	assert.Error(t, validateLdapPort(0))
 	assert.Error(t, validateLdapPort(65536))
 }
+
+func TestCreateLdap_RejectsUnsafeAttributeNameBeforeDependencies(t *testing.T) {
+	for _, attributeName := range []string{
+		"*",
+		"uid)(|(uid=*)",
+		"uid=*",
+		"(uid)",
+		"uid;lang-en",
+		`uid\00`,
+		"uid\x00admin",
+		" uid",
+		"uid ",
+		"1uid",
+	} {
+		t.Run(attributeName, func(t *testing.T) {
+			// A zero-value Service proves validation happens before UUID/Clock/UOW.
+			svc := Service{}
+			var err error
+			require.NotPanics(t, func() {
+				err = svc.CreateLdap(context.Background(), CreateLdapCommand{
+					OrganizationID: "org-1",
+					Name:           "test",
+					Host:           "ldap.example.com",
+					Port:           389,
+					AttributeName:  attributeName,
+				})
+			}, "unsafe attributeName must be rejected before persistence")
+			require.Error(t, err)
+			assert.Equal(t, apperrors.CodeInvalidArgument, apperrors.FromError(err).Code)
+		})
+	}
+}
+
+func TestCreateLdap_RejectsMalformedAdministratorFilterBeforeDependencies(t *testing.T) {
+	for _, filter := range []string{
+		"(objectClass=person",
+		"objectClass=person",
+		"(objectClass=person)(objectClass=person)",
+		"(objectClass=person)trailing",
+		`(objectClass=\zz)`,
+		"(objectClass=person\x00)",
+	} {
+		t.Run(filter, func(t *testing.T) {
+			svc := Service{}
+			var err error
+			require.NotPanics(t, func() {
+				err = svc.CreateLdap(context.Background(), CreateLdapCommand{
+					OrganizationID: "org-1",
+					Name:           "test",
+					Host:           "ldap.example.com",
+					Port:           389,
+					AttributeName:  "uid",
+					Filter:         filter,
+				})
+			}, "malformed administrator filter must be rejected before persistence")
+			require.Error(t, err)
+			assert.Equal(t, apperrors.CodeInvalidArgument, apperrors.FromError(err).Code)
+		})
+	}
+}
+
+func TestPatchLdap_RejectsUnsafeFilterConfigurationBeforeTransaction(t *testing.T) {
+	cases := []struct {
+		name          string
+		attributeName *string
+		filter        *string
+	}{
+		{name: "expression as attribute name", attributeName: stringPtrForValidation("uid)(|(uid=*)")},
+		{name: "NUL in attribute name", attributeName: stringPtrForValidation("uid\x00")},
+		{name: "multiple administrator filters", filter: stringPtrForValidation("(a=b)(c=d)")},
+		{name: "invalid administrator escape", filter: stringPtrForValidation(`(a=\zz)`)},
+		{name: "NUL in administrator filter", filter: stringPtrForValidation("(a=b\x00)")},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			svc := Service{}
+			var err error
+			require.NotPanics(t, func() {
+				err = svc.PatchLdap(context.Background(), "org-1", PatchLdapCommand{
+					ID: "l1", AttributeName: tc.attributeName, Filter: tc.filter,
+				})
+			}, "unsafe filter configuration must be rejected before opening a transaction")
+			require.Error(t, err)
+			assert.Equal(t, apperrors.CodeInvalidArgument, apperrors.FromError(err).Code)
+		})
+	}
+}
+
+func stringPtrForValidation(value string) *string {
+	return &value
+}

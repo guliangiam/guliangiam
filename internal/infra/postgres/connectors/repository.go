@@ -14,9 +14,8 @@ import (
 )
 
 const (
-	tableConnectors           = "guliangiam.connectors"
-	columnBearerTokenSealed   = "bearer_token_sealed"
-	connectorRevisionConflict = "connector revision conflict"
+	tableConnectors         = "guliangiam.connectors"
+	columnBearerTokenSealed = "bearer_token_sealed"
 )
 
 // Repository 是 guliangiam.connectors 的 PostgreSQL 适配器。
@@ -129,8 +128,8 @@ func (r Repository) Create(ctx context.Context, organizationID string, connector
 	return nil
 }
 
-// Update 以 revision 乐观锁写入显式租户下的 connector。revision 不匹配或
-// 跨租户命中零行时返回 Conflict，调用方实体与数据库都不发生写入。
+// Update 以调用方读取时的 revision 作为乐观锁守卫。同租户版本不匹配返回
+// 412 + 当前 revision；行消失或跨租户不可见返回 404。
 func (r Repository) Update(ctx context.Context, organizationID string, connector *domainconnectors.Connector) error {
 	if connector == nil {
 		return apperrors.NewInvalidArgument("connector is required")
@@ -158,10 +157,18 @@ func (r Repository) Update(ctx context.Context, organizationID string, connector
 		connector.TimeoutMs, connector.MaxRatePerMin, connector.UpdatedAt,
 		connector.ID, organizationID, connector.Revision,
 	).Scan(&newRevision)
-	if err != nil {
-		if err == pgx.ErrNoRows {
-			return apperrors.NewConflict(connectorRevisionConflict)
+	if errors.Is(err, pgx.ErrNoRows) {
+		if classifyErr := shared.ClassifyRevisionZeroRows(
+			ctx, r.db, queryConnectorRevision, "connector", "connector not found",
+			connector.Revision, connector.ID, organizationID,
+		); classifyErr != nil {
+			return classifyErr
 		}
+		newRevision, err = shared.ReadCurrentRevision(
+			ctx, r.db, queryConnectorRevision, "connector not found", connector.ID, organizationID,
+		)
+	}
+	if err != nil {
 		return err
 	}
 	connector.Revision = newRevision

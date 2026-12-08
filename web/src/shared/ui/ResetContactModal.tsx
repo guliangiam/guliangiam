@@ -2,7 +2,7 @@ import { useState, useCallback, type FC } from "react";
 import { App, Button, Form, Input, Modal, Space, Typography } from "antd";
 import { MailOutlined, PhoneOutlined } from "@ant-design/icons";
 import { useTranslation } from "react-i18next";
-import { requestDocumentJson } from "@/shared/api/http";
+import { requestDocumentJson, isHttpError } from "@/shared/api/http";
 import {
   getUser,
   updateUserProfile,
@@ -17,6 +17,8 @@ import {
   toE164,
 } from "@/shared/ui/country-data";
 import { SendCodeInput } from "@/shared/ui/SendCodeInput";
+import { CaptchaChallengeModal } from "@/shared/ui/CaptchaChallengeModal";
+import { useCaptchaSendGate, type CaptchaAnswer } from "@/shared/hooks/useCaptchaSendGate";
 
 import { AUTH_VERIFICATION_CODE_SEND, AUTH_VERIFICATION_CODE_VERIFY } from "@/shared/api/paths";
 
@@ -129,16 +131,32 @@ const ResetContactModal: FC<ResetContactModalProps> = ({
     return mode === "email" ? newContact.trim() : phoneRecipient();
   }, [mode, newContact, phoneRecipient]);
 
+  const sendGate = useCaptchaSendGate(organizationId ?? "", {
+    enabled: Boolean(organizationId),
+    force: true,
+  });
+
   const sendCode = useCallback(async () => {
     // finalized 阶段改走用户级端点：目标为已保存的新联系方式，验证通过后会
     // 在服务端翻转 email_verified/phone_verified 标记（generic auth 端点无此语义）。
     if (step === "finalized") {
-      try {
-        await sendUserContactVerification(userId, mode, organizationId);
-        message.success(t("verification.codeSent"));
-      } catch (e) {
-        message.error(contactSendErrorMessage(t, e));
-      }
+      // 二次验证走用户级管理端点，投递同样受服务端发码门与最小间隔约束。
+      await sendGate
+        .requestSend(async (answer: CaptchaAnswer) => {
+          try {
+            await sendUserContactVerification(userId, mode, organizationId, answer);
+            message.success(t("verification.codeSent"));
+          } catch (e) {
+            // 429 说明这次没打到服务商：按 Retry-After 锁住入口并收起弹框。
+            if (isHttpError(e) && e.status === 429 && e.retryAfterSeconds) {
+              sendGate.startCooldown(e.retryAfterSeconds);
+              sendGate.cancel();
+            }
+            message.error(contactSendErrorMessage(t, e));
+            throw e;
+          }
+        })
+        .catch(() => undefined);
       return;
     }
     const recipient = currentRecipient();
@@ -146,22 +164,35 @@ const ResetContactModal: FC<ResetContactModalProps> = ({
       if (mode === "email") message.warning(t("enterContactFirst"));
       return;
     }
-    try {
-      await requestDocumentJson(AUTH_VERIFICATION_CODE_SEND, {
-        method: "POST",
-        body: JSON.stringify({
-          type: mode === "email" ? "email" : "phone",
-          recipient,
-        }),
-      });
-      message.success(t("verification.codeSent"));
-      // 如果还在 input step，推进到 verify step。
-      // 如果已经在 finalized step（update 成功后），停留在原地让用户输入 code。
-      if (step === "input") setStep("verify");
-    } catch (e) {
-      message.error(contactSendErrorMessage(t, e));
-    }
-  }, [currentRecipient, mode, message, organizationId, step, t, userId]);
+    // 人机校验未确认前不投递：这条端点复用的正是服务端强制的发码门。
+    await sendGate
+      .requestSend(async (answer: CaptchaAnswer) => {
+        try {
+          await requestDocumentJson(AUTH_VERIFICATION_CODE_SEND, {
+            method: "POST",
+            body: JSON.stringify({
+              organizationId,
+              type: mode === "email" ? "email" : "phone",
+              recipient,
+              captchaId: answer.captchaId,
+              captchaToken: answer.token,
+            }),
+          });
+          message.success(t("verification.codeSent"));
+          // input 步推进到 verify；已在 verify 时保持原步，只是重发一次码。
+          if (step === "input") setStep("verify");
+        } catch (e) {
+          // 服务端的最小发送间隔直接驱动重发倒计时：429 说明这次没打到服务商。
+          if (isHttpError(e) && e.status === 429 && e.retryAfterSeconds) {
+            sendGate.startCooldown(e.retryAfterSeconds);
+            sendGate.cancel();
+          }
+          message.error(contactSendErrorMessage(t, e));
+          throw e;
+        }
+      })
+      .catch(() => undefined);
+  }, [currentRecipient, message, mode, organizationId, sendGate, step, t, userId]);
 
   const handleOk = useCallback(async () => {
     if (!newContact || !code) return;
@@ -265,6 +296,8 @@ const ResetContactModal: FC<ResetContactModalProps> = ({
   const recipientLabel =
     mode === "email" ? newContact : `${countryName || countryCode} (${dialCode}) ${newContact}`;
 
+  // 非 finalized 步骤必须传 undefined 而不是 null：antd 对 footer === null 的处理是
+  // 整块页脚不渲染（Modal.js `footer !== null && …`），下一步/确定按钮会消失。
   const footer =
     step === "finalized" ? (
       <Space>
@@ -278,7 +311,7 @@ const ResetContactModal: FC<ResetContactModalProps> = ({
           {t("common:confirm")}
         </Button>
       </Space>
-    ) : null;
+    ) : undefined;
 
   return (
     <>
@@ -359,8 +392,15 @@ const ResetContactModal: FC<ResetContactModalProps> = ({
                   value={code}
                   onChange={setCode}
                   onSendCode={sendCode}
+                  // 倒计时由发码门统一驱动（含服务端 429 回写），组件内不再叠第二套计时。
+                  cooldown={0}
+                  sendDisabled={!sendGate.canSend}
+                  sendButtonText={
+                    sendGate.canSend
+                      ? t("auth:resendCode")
+                      : t("auth:resendInSec", { seconds: sendGate.cooldownSeconds })
+                  }
                   placeholder={t("enterCode", "Enter verification code")}
-                  sendButtonText={t("auth:resendCode")}
                 />
               </Form.Item>
             </>
@@ -385,12 +425,19 @@ const ResetContactModal: FC<ResetContactModalProps> = ({
                   value={code}
                   onChange={setCode}
                   onSendCode={sendCode}
+                  cooldown={0}
+                  sendDisabled={!sendGate.canSend}
+                  sendButtonText={
+                    sendGate.canSend
+                      ? t("auth:resendCode")
+                      : t("auth:resendInSec", { seconds: sendGate.cooldownSeconds })
+                  }
                   placeholder={t("enterCode", "Enter verification code (optional)")}
-                  sendButtonText={t("auth:resendCode")}
                 />
               </Form.Item>
             </>
           )}
+          <CaptchaChallengeModal gate={sendGate} />
         </Space>
       </Modal>
     </>

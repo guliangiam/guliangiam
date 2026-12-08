@@ -6,7 +6,8 @@ import (
 	"testing"
 	"time"
 
-	appuow "github.com/guliangiam/guliangiam/internal/app/uow"
+	commerceuow "github.com/guliangiam/guliangiam/internal/app/uow/commerce"
+
 	appuowmock "github.com/guliangiam/guliangiam/internal/app/uow/mock"
 	domain "github.com/guliangiam/guliangiam/internal/domain/transactions"
 	repoMock "github.com/guliangiam/guliangiam/internal/domain/transactions/mock"
@@ -37,12 +38,12 @@ func TestRecordTransaction_Success(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	mockUOW := appuowmock.NewMockUnitOfWork(ctrl)
+	mockUOW := appuowmock.NewCommerceAuditUnitOfWork(ctrl)
 	mockTxRepo := repoMock.NewMockRepository(ctrl)
 
 	mockUOW.EXPECT().Transactions().Return(mockTxRepo).AnyTimes()
 	mockUOW.EXPECT().WithinTransaction(gomock.Any(), gomock.Any()).DoAndReturn(
-		func(ctx context.Context, fn func(context.Context, appuow.UnitOfWork) error) error {
+		func(ctx context.Context, fn func(context.Context, commerceuow.CommerceAccessors) error) error {
 			return fn(ctx, mockUOW)
 		},
 	)
@@ -66,12 +67,12 @@ func TestRecordTransaction_WithMetadata(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	mockUOW := appuowmock.NewMockUnitOfWork(ctrl)
+	mockUOW := appuowmock.NewCommerceAuditUnitOfWork(ctrl)
 	mockTxRepo := repoMock.NewMockRepository(ctrl)
 
 	mockUOW.EXPECT().Transactions().Return(mockTxRepo).AnyTimes()
 	mockUOW.EXPECT().WithinTransaction(gomock.Any(), gomock.Any()).DoAndReturn(
-		func(ctx context.Context, fn func(context.Context, appuow.UnitOfWork) error) error {
+		func(ctx context.Context, fn func(context.Context, commerceuow.CommerceAccessors) error) error {
 			return fn(ctx, mockUOW)
 		},
 	)
@@ -93,7 +94,7 @@ func TestGetOrderTransactions_Success(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	mockUOW := appuowmock.NewMockUnitOfWork(ctrl)
+	mockUOW := appuowmock.NewCommerceAuditUnitOfWork(ctrl)
 	mockTxRepo := repoMock.NewMockRepository(ctrl)
 
 	mockUOW.EXPECT().Transactions().Return(mockTxRepo)
@@ -117,7 +118,7 @@ func TestGetOrderTransactions_Error(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	mockUOW := appuowmock.NewMockUnitOfWork(ctrl)
+	mockUOW := appuowmock.NewCommerceAuditUnitOfWork(ctrl)
 	mockTxRepo := repoMock.NewMockRepository(ctrl)
 
 	mockUOW.EXPECT().Transactions().Return(mockTxRepo)
@@ -137,7 +138,7 @@ func TestRefundTransaction_Success(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	mockUOW := appuowmock.NewMockUnitOfWork(ctrl)
+	mockUOW := appuowmock.NewCommerceAuditUnitOfWork(ctrl)
 	mockTxRepo := repoMock.NewMockRepository(ctrl)
 
 	now := time.Now()
@@ -159,7 +160,7 @@ func TestRefundTransaction_Success(t *testing.T) {
 	mockTxRepo.EXPECT().GetByIDForOrganization(gomock.Any(), "tx-original", "org-1").Return(originalTx, nil)
 	mockTxRepo.EXPECT().List(gomock.Any(), gomock.Any()).Return(nil, int64(0), nil)
 	mockUOW.EXPECT().WithinTransaction(gomock.Any(), gomock.Any()).DoAndReturn(
-		func(ctx context.Context, fn func(context.Context, appuow.UnitOfWork) error) error {
+		func(ctx context.Context, fn func(context.Context, commerceuow.CommerceAccessors) error) error {
 			return fn(ctx, mockUOW)
 		},
 	)
@@ -182,7 +183,7 @@ func TestRefundTransaction_OriginalNotFound(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	mockUOW := appuowmock.NewMockUnitOfWork(ctrl)
+	mockUOW := appuowmock.NewCommerceAuditUnitOfWork(ctrl)
 	mockTxRepo := repoMock.NewMockRepository(ctrl)
 
 	mockUOW.EXPECT().Transactions().Return(mockTxRepo)
@@ -202,7 +203,7 @@ func TestRefundTransaction_NotPaymentType(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	mockUOW := appuowmock.NewMockUnitOfWork(ctrl)
+	mockUOW := appuowmock.NewCommerceAuditUnitOfWork(ctrl)
 	mockTxRepo := repoMock.NewMockRepository(ctrl)
 
 	originalTx := &domain.Transaction{
@@ -228,7 +229,7 @@ func TestRefundTransaction_NotCompleted(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	mockUOW := appuowmock.NewMockUnitOfWork(ctrl)
+	mockUOW := appuowmock.NewCommerceAuditUnitOfWork(ctrl)
 	mockTxRepo := repoMock.NewMockRepository(ctrl)
 
 	originalTx := &domain.Transaction{
@@ -254,7 +255,7 @@ func TestRefundTransaction_WithMetadata(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	mockUOW := appuowmock.NewMockUnitOfWork(ctrl)
+	mockUOW := appuowmock.NewCommerceAuditUnitOfWork(ctrl)
 	mockTxRepo := repoMock.NewMockRepository(ctrl)
 
 	originalTx := &domain.Transaction{
@@ -275,7 +276,7 @@ func TestRefundTransaction_WithMetadata(t *testing.T) {
 	mockTxRepo.EXPECT().GetByIDForOrganization(gomock.Any(), "tx-original", "org-1").Return(originalTx, nil)
 	mockTxRepo.EXPECT().List(gomock.Any(), gomock.Any()).Return(nil, int64(0), nil)
 	mockUOW.EXPECT().WithinTransaction(gomock.Any(), gomock.Any()).DoAndReturn(
-		func(ctx context.Context, fn func(context.Context, appuow.UnitOfWork) error) error {
+		func(ctx context.Context, fn func(context.Context, commerceuow.CommerceAccessors) error) error {
 			return fn(ctx, mockUOW)
 		},
 	)

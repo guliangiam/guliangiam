@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/guliangiam/guliangiam/internal/app/uow/mock"
+	audituow "github.com/guliangiam/guliangiam/internal/app/uow/mock"
 	"github.com/guliangiam/guliangiam/internal/domain/permissions"
 	permissionsmock "github.com/guliangiam/guliangiam/internal/domain/permissions/mock"
 	"github.com/guliangiam/guliangiam/internal/platform/clock"
@@ -18,7 +18,7 @@ import (
 func TestNewService_permissions(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
-	uowMock := mock.NewMockUnitOfWork(ctrl)
+	uowMock := audituow.NewAuditUnitOfWork(ctrl)
 	svc := NewService(clock.SystemClock{}, platformuuid.V7Generator{}, uowMock, nil)
 	assert.NotNil(t, svc)
 	assert.Equal(t, uowMock, svc.UOW)
@@ -27,7 +27,7 @@ func TestNewService_permissions(t *testing.T) {
 func TestListPermissions_Success(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
-	uowMock := mock.NewMockUnitOfWork(ctrl)
+	uowMock := audituow.NewAuditUnitOfWork(ctrl)
 	repo := permissionsmock.NewMockRepository(ctrl)
 	svc := Service{Clock: clock.SystemClock{}, UUID: platformuuid.V7Generator{}, UOW: uowMock}
 
@@ -43,7 +43,7 @@ func TestListPermissions_Success(t *testing.T) {
 func TestListPermissions_Error(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
-	uowMock := mock.NewMockUnitOfWork(ctrl)
+	uowMock := audituow.NewAuditUnitOfWork(ctrl)
 	repo := permissionsmock.NewMockRepository(ctrl)
 	svc := Service{Clock: clock.SystemClock{}, UUID: platformuuid.V7Generator{}, UOW: uowMock}
 

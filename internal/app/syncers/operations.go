@@ -140,6 +140,7 @@ func (s *Service) RunSyncerForOrganization(ctx context.Context, organizationID, 
 
 	now := s.Clock.Now()
 	syncer.LastSyncAt = &now
+	syncer.Revision++
 	if err := s.UOW.WithinTransaction(ctx, func(ctx context.Context, tx appuow.UnitOfWork) error {
 
 		if err := tx.Syncers().Update(ctx, syncer); err != nil {
@@ -197,6 +198,7 @@ func (s *Service) createUserWriteBack(orgID string) domain.UserWriteBackFunc {
 			existing.Profile.FirstName = firstName
 			existing.Profile.LastName = lastName
 			if err := s.UOW.WithinTransaction(ctx, func(ctx context.Context, tx appuow.UnitOfWork) error {
+				existing.Revision++
 				if err := tx.Users().Update(ctx, existing); err != nil {
 					return err
 				}
@@ -245,6 +247,7 @@ func (s *Service) createUserWriteBack(orgID string) domain.UserWriteBackFunc {
 				existing.Profile.FirstName = firstName
 				existing.Profile.LastName = lastName
 				if err := s.UOW.WithinTransaction(ctx, func(ctx context.Context, tx appuow.UnitOfWork) error {
+					existing.Revision++
 					if err := tx.Users().Update(ctx, existing); err != nil {
 						return err
 					}
@@ -404,7 +407,7 @@ func (s *Service) createGroupWriteBack() domain.GroupWriteBackFunc {
 				g.DisplayName = displayName
 				g.Type = "virtual"
 				if err := s.UOW.WithinTransaction(ctx, func(ctx context.Context, tx appuow.UnitOfWork) error {
-
+					g.Revision++
 					if err := tx.Groups().Update(ctx, g); err != nil {
 						return err
 					}

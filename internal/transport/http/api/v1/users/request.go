@@ -12,8 +12,12 @@ import (
 
 // ContactVerificationSendRequest asks the server to send a code to the contact
 // already stored on the profile. The client never supplies the destination.
+// The captcha pair carries the human check the shared delivery service requires
+// before it will spend a provider slot (same wire names as the public endpoint).
 type ContactVerificationSendRequest struct {
-	Channel string `json:"channel"`
+	Channel      string `json:"channel"`
+	CaptchaToken string `json:"captchaToken,omitempty"`
+	CaptchaID    string `json:"captchaId,omitempty"`
 }
 
 // ContactVerificationVerifyRequest consumes a code for the stored contact.
@@ -259,8 +263,8 @@ type ReplaceUserIdentityItemRequest struct {
 
 type ReplaceUserMfaMethodsRequest struct {
 	// Revision is the users.revision from the read API. It is required: a
-	// stale or missing value is rejected with 409 instead of overwriting a
-	// concurrent change.
+	// stale value is rejected with 412 and a missing precondition with 428
+	// instead of overwriting a concurrent change.
 	Revision int64                             `json:"revision"`
 	Items    []ReplaceUserMfaMethodItemRequest `json:"items"`
 }
@@ -271,7 +275,8 @@ type UpdateUserPreferredMfaRequest struct {
 }
 
 type InitiateUserMfaSetupRequest struct {
-	MfaType string `json:"mfaType"`
+	MfaType    string `json:"mfaType"`
+	ProviderID string `json:"providerId,omitempty"`
 }
 
 type VerifyUserMfaSetupRequest struct {
@@ -638,8 +643,9 @@ func (r UpdateUserPreferredMfaRequest) toCommand(userID string) appusers.UpdateU
 
 func (r InitiateUserMfaSetupRequest) toCommand(userID string) appusers.InitiateUserMfaSetupCommand {
 	return appusers.InitiateUserMfaSetupCommand{
-		UserID:  userID,
-		MfaType: r.MfaType,
+		UserID:     userID,
+		MfaType:    r.MfaType,
+		ProviderID: r.ProviderID,
 	}
 }
 

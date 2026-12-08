@@ -2,6 +2,7 @@ package users
 
 import (
 	"context"
+	"github.com/guliangiam/guliangiam/internal/platform/clock"
 	"testing"
 
 	userdomain "github.com/guliangiam/guliangiam/internal/domain/users"
@@ -56,7 +57,7 @@ func TestVerifyUserIdentification_StartsProviderSession(t *testing.T) {
 		RedirectURL:    "https://example.test/verify",
 	}}
 	svc := Service{
-		UOW:                  testUnitOfWork{users: userRepo},
+		UOW:                  &testUnitOfWork{users: userRepo},
 		IdentityVerification: gateway,
 	}
 
@@ -95,7 +96,7 @@ func TestVerifyUserIdentification_ForwardsClientMeta(t *testing.T) {
 		},
 	}
 	gateway := &fakeIDVGateway{ticket: IdentityVerificationTicket{VerificationID: "vid-1", Provider: "aliyun_idv"}}
-	svc := Service{UOW: testUnitOfWork{users: userRepo}, IdentityVerification: gateway}
+	svc := Service{Clock: clock.SystemClock{}, UOW: &testUnitOfWork{users: userRepo}, IdentityVerification: gateway}
 
 	_, err := svc.VerifyUserIdentification(context.Background(), "org-1", testUserID, IdentityVerificationMeta{
 		MetaInfo: `{"deviceType":"web"}`, Country: "CHN", ReturnURL: "https://iam.test/return",
@@ -132,7 +133,7 @@ func TestVerifyUserIdentification_AlreadyVerified(t *testing.T) {
 		},
 	}
 	gateway := &fakeIDVGateway{}
-	svc := Service{UOW: testUnitOfWork{users: userRepo}, IdentityVerification: gateway}
+	svc := Service{Clock: clock.SystemClock{}, UOW: &testUnitOfWork{users: userRepo}, IdentityVerification: gateway}
 
 	ticket, err := svc.VerifyUserIdentification(context.Background(), "org-1", testUserID)
 	if err != nil {
@@ -165,7 +166,7 @@ func TestVerifyUserIdentification_MissingPrerequisites(t *testing.T) {
 				},
 			}
 			gateway := &fakeIDVGateway{}
-			svc := Service{UOW: testUnitOfWork{users: userRepo}, IdentityVerification: gateway}
+			svc := Service{Clock: clock.SystemClock{}, UOW: &testUnitOfWork{users: userRepo}, IdentityVerification: gateway}
 
 			if _, err := svc.VerifyUserIdentification(context.Background(), "org-1", testUserID); err == nil {
 				t.Error("expected error for missing prerequisites")
@@ -183,7 +184,7 @@ func TestVerifyUserIdentification_UserNotFound(t *testing.T) {
 			return nil, apperrors.NewNotFound("user not found")
 		},
 	}
-	svc := Service{UOW: testUnitOfWork{users: userRepo}, IdentityVerification: &fakeIDVGateway{}}
+	svc := Service{Clock: clock.SystemClock{}, UOW: &testUnitOfWork{users: userRepo}, IdentityVerification: &fakeIDVGateway{}}
 
 	if _, err := svc.VerifyUserIdentification(context.Background(), "org-1", "nonexistent"); err == nil {
 		t.Error("expected error for nonexistent user")
@@ -191,7 +192,7 @@ func TestVerifyUserIdentification_UserNotFound(t *testing.T) {
 }
 
 func TestVerifyUserIdentification_ProviderNotConfigured(t *testing.T) {
-	svc := Service{UOW: testUnitOfWork{users: &mockUserRepo{}}}
+	svc := Service{Clock: clock.SystemClock{}, UOW: &testUnitOfWork{users: &mockUserRepo{}}}
 
 	_, err := svc.VerifyUserIdentification(context.Background(), "org-1", testUserID)
 	if err == nil {

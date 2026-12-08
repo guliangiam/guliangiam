@@ -31,6 +31,14 @@ func Routes() []route.Definition {
 			Surface:     route.SurfaceManagement,
 		},
 		{
+			Method:      "GET",
+			Pattern:     "/api/v1/keys/{id}/export",
+			OperationID: "ExportKey",
+			Summary:     "Export full key material (public + private key)",
+			Permission:  "keys:export",
+			Surface:     route.SurfaceManagement,
+		},
+		{
 			Method:      "PATCH",
 			Pattern:     "/api/v1/keys/{id}",
 			OperationID: "PatchKey",
@@ -43,7 +51,7 @@ func Routes() []route.Definition {
 			Pattern:     "/api/v1/keys/{id}",
 			OperationID: "DeleteKey",
 			Summary:     "Delete key",
-			Permission:  "keys:write",
+			Permission:  "keys:delete",
 			Surface:     route.SurfaceManagement,
 		},
 		{

@@ -232,6 +232,8 @@ func PublicRule(path string) (string, PublicRuleKind) {
 		return "exact:/api/v1/invitations/verify", PublicRuleExact
 	case path == "/api/v1/system/health":
 		return "exact:/api/v1/system/health", PublicRuleExact
+	case path == "/api/v1/system/live":
+		return "exact:/api/v1/system/live", PublicRuleExact
 	case strings.HasPrefix(path, "/api/v1/payments/notify/"):
 		return "prefix:/api/v1/payments/notify/", PublicRuleFamily
 	}
@@ -301,8 +303,9 @@ func isTrulyPublicEndpoint(path string) bool {
 	case path == "/api/v1/invitations/verify":
 		return true
 
-	// System health — 运维探测
-	case path == "/api/v1/system/health":
+	// System liveness — 无外部依赖的进程级探测，与 /healthz /livez 同级。
+	// ready/info/version/metrics/prometheus-info 均不在此清单，必须走管理面 PEP。
+	case path == "/api/v1/system/health", path == "/api/v1/system/live":
 		return true
 
 	// Payment provider callback — 第三方通知用签名验证，不走 PEP

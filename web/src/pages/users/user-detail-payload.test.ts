@@ -56,7 +56,7 @@ function buildUser(overrides: Record<string, unknown> = {}): UserDetail {
       language: "en",
       properties: { department: "Engineering", karma: 12, ranking: 5 },
     },
-    credentialSummary: { needUpdatePassword: false, lastChangePasswordTime: "2026-02-01" },
+    credentialSummary: { needUpdatePassword: false, passwordUpdatedAt: "2026-02-01" },
     identities: [],
     ...overrides,
   } as unknown as UserDetail;
@@ -93,6 +93,14 @@ describe("buildUserFormValues / buildProfileFormValues", () => {
       language: "ja",
       tag: "staff",
     });
+  });
+
+  // 后端投影键是 passwordUpdatedAt，表单字段名保留 lastChangePasswordTime。
+  it("reads the last password change from passwordUpdatedAt", () => {
+    const values = buildUserFormValues(
+      buildUser({ credentialSummary: { passwordUpdatedAt: "2026-05-04" } }),
+    );
+    expect(values.lastChangePasswordTime).toBe("2026-05-04");
   });
 });
 

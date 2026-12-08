@@ -60,7 +60,7 @@ func leaverPatchFixture(t *testing.T, forbidden bool) (*Service, *fakeJMLPort) {
 	port := &fakeJMLPort{}
 	svc := &Service{
 		Clock: fakeClock{fixedTime: time.Date(2026, 5, 15, 12, 0, 0, 0, time.UTC)},
-		UOW:   testUnitOfWork{users: userRepo},
+		UOW:   &testUnitOfWork{users: userRepo},
 		JML:   port,
 	}
 	return svc, port
@@ -155,7 +155,7 @@ func leaverDeleteFixture(t *testing.T, port *fakeJMLPort, sessionsRevoked, token
 	}
 	return &Service{
 		Clock: fakeClock{fixedTime: time.Date(2026, 5, 15, 14, 0, 0, 0, time.UTC)},
-		UOW: testUnitOfWork{
+		UOW: &testUnitOfWork{
 			users:         userRepo,
 			organizations: orgRepo,
 			sessions:      sessionRepo,

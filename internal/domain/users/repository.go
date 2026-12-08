@@ -1,6 +1,10 @@
 package users
 
-import "context"
+import (
+	"context"
+
+	domainquery "github.com/guliangiam/guliangiam/internal/domain/query"
+)
 
 type ListQuery struct {
 	Page     int
@@ -21,6 +25,10 @@ type ListQuery struct {
 	SortOrder   string
 	SearchField string
 	SearchValue string
+	// Filter is an optional storage-neutral predicate evaluated by the database
+	// before LIMIT/OFFSET and by the matching COUNT query. Nil preserves the
+	// legacy list behavior.
+	Filter *domainquery.Expression
 	// Lean requests a list-only projection: implementations may skip loading
 	// aggregates that list/export consumers never read (credentials,
 	// identities, MFA methods) while still returning the main row and profile.

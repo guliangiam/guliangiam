@@ -4,17 +4,60 @@ gen_schema.py 的单元测试 — 验证新增列等可加性变更支持
 输入：gen_schema 模块 + 构造的 schema 片段
 输出：pytest/unittest 测试通过/失败
 --check 行为：无 --check；单元测试
-消费方：独立测试文件；不纳入 verify-docs.sh
+消费方：独立测试文件、CI Gate self-tests step；不纳入 verify-docs.sh
 """
 
 from __future__ import annotations
 
 import copy
+import sys
 import tempfile
 import unittest
 from pathlib import Path
 
-from scripts import gen_schema
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from scripts import gen_schema  # noqa: E402
+
+
+class RollbackSafetyTests(unittest.TestCase):
+    def test_text_to_jsonb_rollback_blocks_invalid_bytes_without_mutating_data(self) -> None:
+        previous = [{
+            "table_name": "guliangiam.idempotency_keys",
+            "columns": [{"name": "response_body", "type": "JSONB", "nullable": True}],
+            "indexes": [],
+        }]
+        current = [{
+            "table_name": "guliangiam.idempotency_keys",
+            "columns": [{"name": "response_body", "type": "LONGTEXT", "nullable": True}],
+            "indexes": [],
+        }]
+        down = gen_schema.render_migration_down(gen_schema.diff_schemas(previous, current), 23, 22)
+
+        self.assertIn("FOR invalid_value IN SELECT response_body", down)
+        self.assertIn("PERFORM invalid_value::JSONB", down)
+        self.assertIn("EXCEPTION WHEN invalid_text_representation", down)
+        self.assertIn("RAISE EXCEPTION", down)
+        self.assertIn("archive or delete affected rows before retrying", down)
+        self.assertNotIn("DELETE FROM", down)
+        self.assertNotIn("UPDATE guliangiam.idempotency_keys", down)
+        self.assertLess(down.index("END $$;"), down.index("ALTER COLUMN response_body TYPE JSONB"))
+
+    def test_non_jsonb_rollback_does_not_gain_json_preflight(self) -> None:
+        previous = [{
+            "table_name": "guliangiam.accounts",
+            "columns": [{"name": "display_name", "type": "VARCHAR(255)", "nullable": True}],
+            "indexes": [],
+        }]
+        current = [{
+            "table_name": "guliangiam.accounts",
+            "columns": [{"name": "display_name", "type": "TEXT", "nullable": True}],
+            "indexes": [],
+        }]
+        down = gen_schema.render_migration_down(gen_schema.diff_schemas(previous, current), 24, 23)
+
+        self.assertNotIn("invalid_value::JSONB", down)
+        self.assertIn("ALTER COLUMN display_name TYPE VARCHAR(255)", down)
 
 
 class UnsupportedMigrationChangesTests(unittest.TestCase):
@@ -520,6 +563,115 @@ class AddedRlsMigrationTests(unittest.TestCase):
         current = copy.deepcopy(previous)
         current[0]["rls_predicate"] = "TRUE"
         self.assertTrue(gen_schema.unsupported_migration_changes(previous, current))
+
+
+class MysqlDefaultAndCheckRenderingTests(unittest.TestCase):
+    def test_text_blob_and_json_defaults_use_expressions(self) -> None:
+        cases = [
+            ({"name": "body", "type": "TEXT", "default": "''"}, "DEFAULT ('')"),
+            ({"name": "payload", "type": "BYTEA", "default": "''"}, "DEFAULT ('')"),
+            ({"name": "metadata", "type": "JSONB", "default": "'{}'::jsonb"}, "DEFAULT (CAST('{}' AS JSON))"),
+            ({"name": "items", "type": "JSONB", "default": "'[]'"}, "DEFAULT (CAST('[]' AS JSON))"),
+        ]
+        for column, expected in cases:
+            with self.subTest(column=column["name"]):
+                self.assertIn(expected, gen_schema.render_column_mysql(column))
+
+    def test_timestamp_interval_defaults_use_parenthesized_expressions(self) -> None:
+        rendered = gen_schema.render_column_mysql({
+            "name": "expires_at", "type": "TIMESTAMPTZ", "nullable": False,
+            "default": "now() + INTERVAL '24 hours'",
+        })
+        self.assertIn("DEFAULT ((CURRENT_TIMESTAMP + INTERVAL 24 HOUR))", rendered)
+
+    def test_unsupported_timestamp_expression_is_rejected(self) -> None:
+        with self.assertRaises(gen_schema.SchemaError):
+            gen_schema.render_column_mysql({
+                "name": "expires_at", "type": "TIMESTAMPTZ",
+                "default": "RAND() + INTERVAL '24 hours'",
+            })
+
+    def test_postgres_array_defaults_become_json_arrays(self) -> None:
+        cases = [
+            ("TEXT[]", "'{}'", "DEFAULT (JSON_ARRAY())"),
+            ("VARCHAR(255)[]", "'{}'", "DEFAULT (JSON_ARRAY())"),
+            ("INTEGER[]", "'{1,137,56}'", "DEFAULT (JSON_ARRAY(1, 137, 56))"),
+        ]
+        for logical_type, default, expected in cases:
+            with self.subTest(logical_type=logical_type):
+                rendered = gen_schema.render_column_mysql({
+                    "name": "values", "type": logical_type, "default": default,
+                })
+                self.assertIn(expected, rendered)
+
+    def test_ambiguous_array_default_is_rejected_instead_of_silently_changed(self) -> None:
+        with self.assertRaises(gen_schema.SchemaError):
+            gen_schema.render_column_mysql({
+                "name": "values", "type": "TEXT[]", "default": "'{unquoted text}'",
+            })
+
+    def test_fk_check_uses_invisible_generated_reference(self) -> None:
+        table = {
+            "table_name": "guliangiam.pay_recon_items",
+            "pk": "id",
+            "columns": [
+                {"name": "id", "type": "UUID", "nullable": False},
+                {"name": "resolved_by", "type": "VARCHAR(255)", "nullable": False, "default": "''"},
+                {"name": "approved_by", "type": "UUID", "nullable": True},
+            ],
+            "constraints": [{
+                "name": "ck_pay_recon_items_operator_distinct_approver",
+                "type": "check",
+                "expr": "approved_by IS NULL OR approved_by::text <> resolved_by OR note = 'approved_by'",
+            }],
+            "fk_constraints": [{
+                "name": "fk_pay_recon_items_approved_by",
+                "column": "approved_by",
+                "ref_table": "guliangiam.users",
+                "on_delete": "SET_NULL",
+            }],
+        }
+        users = {
+            "table_name": "guliangiam.users",
+            "pk": "id",
+            "columns": [{"name": "id", "type": "UUID", "nullable": False}],
+        }
+        lines, _ = gen_schema.render_table_mysql(table, {
+            "pay_recon_items": table, "users": users, "_order": [users, table],
+        }, False)
+        rendered = "\n".join(lines)
+        helper = "gen_ck_pay_recon_items_operator_distinct_approver_approved_by"
+        self.assertIn(
+            f"`{helper}` CHAR(36) GENERATED ALWAYS AS (`approved_by`) VIRTUAL INVISIBLE",
+            rendered,
+        )
+        self.assertIn(f"CHECK (`{helper}` IS NULL OR `{helper}` <> resolved_by OR note = 'approved_by')", rendered)
+        self.assertIn("ON DELETE SET NULL", rendered)
+
+    def test_check_without_referential_action_keeps_direct_column(self) -> None:
+        table = {
+            "table_name": "guliangiam.items",
+            "pk": "id",
+            "columns": [
+                {"name": "id", "type": "UUID", "nullable": False},
+                {"name": "owner_id", "type": "UUID", "nullable": True},
+            ],
+            "constraints": [{"name": "ck_items_owner", "type": "check", "expr": "owner_id IS NOT NULL"}],
+            "fk_constraints": [{
+                "name": "fk_items_owner", "column": "owner_id",
+                "ref_table": "guliangiam.users",
+            }],
+        }
+        users = {
+            "table_name": "guliangiam.users", "pk": "id",
+            "columns": [{"name": "id", "type": "UUID", "nullable": False}],
+        }
+        lines, _ = gen_schema.render_table_mysql(table, {
+            "items": table, "users": users, "_order": [users, table],
+        }, False)
+        rendered = "\n".join(lines)
+        self.assertIn("CHECK (owner_id IS NOT NULL)", rendered)
+        self.assertNotIn("GENERATED ALWAYS", rendered)
 
 
 class SnapshotTests(unittest.TestCase):

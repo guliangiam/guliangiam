@@ -5,7 +5,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/guliangiam/guliangiam/internal/app/uow/mock"
+	audituow "github.com/guliangiam/guliangiam/internal/app/uow/mock"
 	captchaproviders "github.com/guliangiam/guliangiam/internal/domain/captchaproviders"
 	captchamock "github.com/guliangiam/guliangiam/internal/domain/captchaproviders/mock"
 	"github.com/guliangiam/guliangiam/internal/platform/clock"
@@ -59,7 +59,7 @@ func (f *fakeCaptchaFactory) VerifyCaptchaWithRow(_ context.Context, providerTyp
 
 // newCaptchaTestSvc 构造带 mock UOW + fake CaptchaFactory 的 Service
 func newCaptchaTestSvc(ctrl *gomock.Controller, orgID string, providers []*captchaproviders.CaptchaProvider, factory CaptchaFactory) Service {
-	uowMock := mock.NewMockUnitOfWork(ctrl)
+	uowMock := audituow.NewAuditUnitOfWork(ctrl)
 	if orgID != "" {
 		repo := captchamock.NewMockRepository(ctrl)
 		uowMock.EXPECT().CaptchaProviders().Return(repo)

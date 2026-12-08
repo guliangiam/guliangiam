@@ -17,6 +17,19 @@ import {
   type LoginResult,
 } from "@/shared/api/iam/auth";
 
+/**
+ * 请求发出前就失败的原因（应用未解析、验证码未作答）。
+ *
+ * 这类错误没有 HTTP 响应，若与「请求未送达」共用兜底分支，会被报成
+ * 「无法连接到服务器」，把配置错误伪装成网络故障（访问入口地址写错即如此）。
+ */
+export class LoginPreconditionError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "LoginPreconditionError";
+  }
+}
+
 type LoginSubmissionValuesBase = {
   organization: string;
   application: string;
@@ -84,7 +97,7 @@ export function useLoginSubmissionFlow<
   return useMutation<LoginMutationResult<TPayload> | null, Error, TValues>({
     mutationFn: async (formValues: TValues): Promise<LoginMutationResult<TPayload> | null> => {
       if (captchaRequired && !formValues.captchaToken) {
-        throw new Error(
+        throw new LoginPreconditionError(
           captchaProviderType === "Default"
             ? t("auth:signin.captcha.imageFirst")
             : t("auth:signin.captcha.verifyFirst"),
@@ -113,7 +126,7 @@ export function useLoginSubmissionFlow<
       } as TPayload;
 
       if (!resolvedApplicationId) {
-        throw new Error(t("auth:signin.appNotResolved"));
+        throw new LoginPreconditionError(t("auth:signin.appNotResolved"));
       }
 
       // 组织启用 captcha 时人机答案必须随请求上送：后端 EnforceCaptcha 按
@@ -183,16 +196,18 @@ export function useLoginSubmissionFlow<
         return;
       }
 
-      // 网络中断 / 5xx 与凭据错误区分：后端不可用时不应只显示通用「登录失败」，
-      // 给出可操作的网络错误文案（RT-09）。
-      const isNetworkOrServer = !isHttpError(error) || (isHttpError(error) && error.status >= 500);
-      const message = isNetworkOrServer
-        ? t("auth:signin.networkError", "无法连接到服务器，请检查网络后重试")
-        : isHttpError(error) && error.status === 401
-          ? t("auth:invalidCredentials")
-          : isHttpError(error) && error.status === 403
-            ? t("auth:accountDisabled")
-            : serverErrorMessage(error, t, "auth:signin.loginFailed");
+      // 三类原因分开：前置校验（应用未解析/验证码未作答）说明自身原因；
+      // 网络中断与 5xx 给可操作的网络文案（RT-09）；其余按服务端错误码归因。
+      const message =
+        error instanceof LoginPreconditionError
+          ? error.message
+          : !isHttpError(error) || error.status >= 500
+            ? t("auth:signin.networkError", "无法连接到服务器，请检查网络后重试")
+            : error.status === 401
+              ? t("auth:invalidCredentials")
+              : error.status === 403
+                ? t("auth:accountDisabled")
+                : serverErrorMessage(error, t, "auth:signin.loginFailed");
       showError(message);
     },
   });

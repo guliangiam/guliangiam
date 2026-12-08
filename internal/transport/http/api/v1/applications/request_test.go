@@ -20,6 +20,8 @@ func TestCreateApplicationRequest_ToCommand(t *testing.T) {
 			AppType:        "native",
 			Status:         "active",
 			ClientID:       "client-123",
+			TermsOfUse:     "<p>terms body</p>",
+			PrivacyPolicy:  "<p>privacy body</p>",
 			RedirectURIs:   []string{"https://app.example.com/callback"},
 			GrantTypes:     []string{"authorization_code", "refresh_token"},
 			IsShared:       &isShared,
@@ -31,6 +33,8 @@ func TestCreateApplicationRequest_ToCommand(t *testing.T) {
 		assert.Equal(t, "org-001", cmd.OrganizationID)
 		assert.Equal(t, "test-app", cmd.Slug)
 		assert.Equal(t, "Test Application", cmd.DisplayName)
+		assert.Equal(t, "<p>terms body</p>", cmd.TermsOfUse)
+		assert.Equal(t, "<p>privacy body</p>", cmd.PrivacyPolicy)
 		assert.Equal(t, "active", cmd.Status)
 		assert.Equal(t, []string{"authorization_code", "refresh_token"}, cmd.GrantTypes)
 	})

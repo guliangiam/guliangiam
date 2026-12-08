@@ -8,6 +8,10 @@ import { renderCrudListPage } from "@/shared/ui/CrudListPage";
 import { PermissionGuard } from "@/shared/ui/PermissionGuard";
 import { WEBHOOKS } from "@/shared/api/paths";
 import { LinkButton } from "@/shared/ui/LinkButton";
+import {
+  toOrganizationScopedDeleteKey,
+  type OrganizationScopedDeleteKey,
+} from "@/shared/hooks/useTargetOrganizationId";
 
 type WebhookRow = IamWebhookItem;
 
@@ -32,7 +36,8 @@ export default function WebhooksPage() {
   const account = useSessionStore((state) => state.account);
   const organization = useSessionStore((state) => state.organization);
 
-  return renderCrudListPage<WebhookRow, WebhookParams, string>({
+  return renderCrudListPage<WebhookRow, WebhookParams, OrganizationScopedDeleteKey>({
+    rowKeyToDeleteKey: toOrganizationScopedDeleteKey,
     // ── UI ──
     title: t("webhook.title"),
     description: t("webhook.description"),
@@ -78,7 +83,13 @@ export default function WebhooksPage() {
         key: "name",
         width: 200,
         fixed: "left" as const,
-        render: (v: string, record: WebhookRow) => <Link to={`/webhooks/${record.id}`}>{v}</Link>,
+        render: (v: string, record: WebhookRow) => (
+          <Link
+            to={`/webhooks/${record.id}?organizationId=${encodeURIComponent(record.organizationId)}`}
+          >
+            {v}
+          </Link>
+        ),
       },
       { title: tc("displayName"), dataIndex: "displayName", key: "displayName" },
       {
@@ -134,7 +145,11 @@ export default function WebhooksPage() {
         key: "actions",
         fixed: "right" as const,
         render: (_, record) => (
-          <LinkButton type="link" size="small" to={`/webhooks/${record.id}`}>
+          <LinkButton
+            type="link"
+            size="small"
+            to={`/webhooks/${record.id}?organizationId=${encodeURIComponent(record.organizationId)}`}
+          >
             {tc("edit")}
           </LinkButton>
         ),
@@ -176,7 +191,7 @@ export default function WebhooksPage() {
           ...(p.method ? { method: p.method } : {}),
         },
       }),
-    deleteFn: deleteIamWebhook,
+    deleteFn: ({ id, organizationId }) => deleteIamWebhook(id, organizationId),
     invalidateKeysOnDelete: [["webhooks"]],
     onDeleteSuccess: () => message.success(tc("deleteSuccess")),
 

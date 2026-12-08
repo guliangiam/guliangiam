@@ -20,9 +20,9 @@ import (
 // runTxSetup 构造 transaction 内的 mock 链：
 // uowMock (AuthUoW) → WithinTransaction DoAndReturn → 调用 callback 传入 fullTx
 // fullTx (完整 UnitOfWork) → Applications() → appRepo
-func runTxSetup(ctrl *gomock.Controller, app *appdomain.Application, getErr error, appID string) *uowmock.MockAuthUoW {
-	uowMock := uowmock.NewMockAuthUoW(ctrl)
-	fullTx := uowmock.NewMockUnitOfWork(ctrl)
+func runTxSetup(ctrl *gomock.Controller, app *appdomain.Application, getErr error, appID string) *uowmock.AuditAuthUnitOfWork {
+	uowMock := uowmock.NewAuditAuthUnitOfWork(ctrl)
+	fullTx := uowmock.NewAuditUnitOfWork(ctrl)
 	appRepo := appmock.NewMockRepository(ctrl)
 
 	uowMock.EXPECT().WithinTransaction(gomock.Any(), gomock.Any()).DoAndReturn(

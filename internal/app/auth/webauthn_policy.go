@@ -5,9 +5,9 @@ import (
 	platformwebauthn "github.com/guliangiam/guliangiam/internal/platform/webauthn"
 )
 
-// policyKeyPasskeyAsSecondFactor opts a tenant into offering an enrolled
-// passkey as an MFA second factor at login. Absent or false keeps the
-// historical TOTP-only behaviour, so the switch is opt-in per organization.
+// policyKeyPasskeyAsSecondFactor opts a tenant into using an enrolled passkey
+// for authenticated step-up. It does not make passkey a password-login MFA
+// method; absent or false keeps step-up on the stored MFA methods.
 const policyKeyPasskeyAsSecondFactor = "passkeyAsSecondFactor"
 
 // passkeyEnabled reports whether the organization allows WebAuthn ceremonies.
@@ -35,8 +35,8 @@ func (s *Service) webAuthnUVRequired(organization *orgdomain.Organization) bool 
 }
 
 // passkeyAsSecondFactorEnabled reports whether the organization allows an
-// enrolled passkey to complete the MFA step at login. It defaults to false and
-// is additionally gated by passkeyEnabled: a tenant that disabled WebAuthn
+// enrolled passkey for authenticated step-up. It defaults to false and is
+// additionally gated by passkeyEnabled: a tenant that disabled WebAuthn
 // outright cannot re-enable it through the second-factor switch.
 func passkeyAsSecondFactorEnabled(organization *orgdomain.Organization) bool {
 	if organization == nil || !passkeyEnabled(organization) {

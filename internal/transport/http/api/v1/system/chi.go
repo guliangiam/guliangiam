@@ -9,23 +9,14 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// RegisterChiRoutes registers system-level routes under management surface (protected).
-//
-// 端点分层（Kubernetes probe 约定 + PEP fail-close）：
-//
-//	/api/v1/system/health       — legacy，等同 liveness（公开，PEP 白名单）
-//	/api/v1/system/live         — liveness，纯进程级（公开，PEP 白名单）
-//	/api/v1/system/ready        — readiness，含 DB Ping（受保护，需 read 权限）
-//	/metrics                    — Prometheus scrape（受保护，system.metrics.read）
-//	/api/v1/system/metrics      — JSON metrics（受保护）
-//
-// /healthz /livez /readyz 这三段路径由 bootstrap/chi.go 在 public / protected 组分别挂，
-// 不在此 RegisterChiRoutes 内。
-func RegisterChiRoutes(router chi.Router, pool *pgxpool.Pool) {
+// RegisterManagementChiRoutes registers the console system-information API on
+// the protected management face. The five runtime data endpoints require
+// system:read; health/live remain process-level liveness probes covered by the
+// exact anonymous PEP rules. No scrape token is accepted for these routes.
+func RegisterManagementChiRoutes(router chi.Router, pool *pgxpool.Pool) {
 	handler := NewHandlerWithPool(pool)
-	cliHandler := NewCLIHandler(system.NewCLIService())
 
-	// ── legacy liveness（保留给老运维脚本） ──────────────────────────────────
+	// legacy liveness（保留给老运维脚本）：无外部依赖，与 /healthz 同级别。
 	router.Get("/api/v1/system/health", func(w http.ResponseWriter, r *http.Request) {
 		result := handler.GetLive(r.Context())
 		status := http.StatusOK
@@ -35,13 +26,13 @@ func RegisterChiRoutes(router chi.Router, pool *pgxpool.Pool) {
 		route.WriteJSON(w, status, result)
 	})
 
-	// ── liveness probe（公开，PEP 白名单） ────────────────────────────────────
+	// liveness probe：纯进程级，不增加敏感运行时数据。
 	router.Get("/api/v1/system/live", func(w http.ResponseWriter, r *http.Request) {
 		result := handler.GetLive(r.Context())
 		route.WriteJSON(w, http.StatusOK, result)
 	})
 
-	// ── readiness probe（受保护 — 需要 DB 可达才 ready） ────────────────────────
+	// readiness probe（需要 DB 可达才 ready）。
 	router.Get("/api/v1/system/ready", func(w http.ResponseWriter, r *http.Request) {
 		result := handler.GetReady(r.Context())
 		status := http.StatusOK
@@ -71,6 +62,20 @@ func RegisterChiRoutes(router chi.Router, pool *pgxpool.Pool) {
 		result := handler.GetPrometheusInfo(r.Context())
 		route.WriteJSON(w, http.StatusOK, result)
 	})
+}
 
+// RegisterOpsChiRoutes registers the remaining legacy system route on the
+// metrics-token ops group. /metrics, /readyz and pprof are wired separately by
+// bootstrap. The CLI download deliberately stays on the ops face.
+func RegisterOpsChiRoutes(router chi.Router) {
+	cliHandler := NewCLIHandler(system.NewCLIService())
 	router.Get("/api/v1/system/cli/{language}", cliHandler.DownloadCLI)
+}
+
+// RegisterChiRoutes keeps the package-level test/embedding helper for callers
+// that intentionally mount both groups on one router. Bootstrap must use the
+// split functions so the five management endpoints never inherit ops auth.
+func RegisterChiRoutes(router chi.Router, pool *pgxpool.Pool) {
+	RegisterManagementChiRoutes(router, pool)
+	RegisterOpsChiRoutes(router)
 }

@@ -352,7 +352,11 @@ func TestRepository_Update_Conflict(t *testing.T) {
 			sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(),
 			testCertID, int64(1), testOrgID,
 		).
-		WillReturnResult(sqlmock.NewResult(1, 0)) // 0 affected → conflict
+		WillReturnResult(sqlmock.NewResult(1, 0))
+
+	mock.ExpectQuery(regexp.QuoteMeta(querySelectCertRevision)).
+		WithArgs(testCertID, testOrgID).
+		WillReturnRows(sqlmock.NewRows([]string{"revision"}).AddRow(int64(3)))
 
 	r := NewRepository(db)
 	err := r.Update(context.Background(), &domain.Cert{
@@ -362,7 +366,8 @@ func TestRepository_Update_Conflict(t *testing.T) {
 	})
 	var appErr *apperrors.Error
 	require.ErrorAs(t, err, &appErr)
-	assert.Equal(t, apperrors.CodeConflict, appErr.Code)
+	assert.Equal(t, apperrors.CodePreconditionFailed, appErr.Code)
+	assert.Equal(t, int64(3), appErr.Meta["revision"])
 	assert.NoError(t, mock.ExpectationsWereMet())
 }
 

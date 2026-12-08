@@ -99,13 +99,24 @@ func NewConflict(message string) *Error {
 }
 
 // NewPreconditionFailed creates a 412 Precondition Failed error (规范 4.10:
-// If-Match/revision 与当前版本不符)。Callers that must surface the current
-// revision use NewWithMeta(CodePreconditionFailed, …) instead.
+// If-Match/revision 与当前版本不符)。Callers that know the current revision
+// should prefer NewRevisionMismatch so clients can refetch and retry.
 func NewPreconditionFailed(message string) *Error {
 	return &Error{
 		Code:    CodePreconditionFailed,
 		Message: message,
 	}
+}
+
+// NewRevisionMismatch creates the canonical optimistic-lock conflict. Meta
+// deliberately uses the same "revision" key as API resources and AC-DATA-001;
+// do not introduce currentRevision/details.revision variants.
+func NewRevisionMismatch(resource string, currentRevision int64) *Error {
+	return NewWithMeta(
+		CodePreconditionFailed,
+		resource+" revision mismatch",
+		map[string]any{"revision": currentRevision},
+	)
 }
 
 // NewPreconditionRequired creates a 428 Precondition Required error (规范 4.10:

@@ -6,7 +6,7 @@ import (
 	"time"
 
 	appuow "github.com/guliangiam/guliangiam/internal/app/uow"
-	"github.com/guliangiam/guliangiam/internal/app/uow/mock"
+	audituow "github.com/guliangiam/guliangiam/internal/app/uow/mock"
 	domaingroups "github.com/guliangiam/guliangiam/internal/domain/groups"
 	groupmock "github.com/guliangiam/guliangiam/internal/domain/groups/mock"
 	sessionsmock "github.com/guliangiam/guliangiam/internal/domain/sessions/mock"
@@ -34,16 +34,16 @@ type scimFixedUUID struct {
 
 func (g scimFixedUUID) NewString() (string, error) { return g.id, g.err }
 
-func setupScimServiceTest(t *testing.T) (*gomock.Controller, *mock.MockUnitOfWork, Service) {
+func setupScimServiceTest(t *testing.T) (*gomock.Controller, *audituow.AuditUnitOfWork, Service) {
 	ctrl := gomock.NewController(t)
-	uowMock := mock.NewMockUnitOfWork(ctrl)
+	uowMock := audituow.NewAuditUnitOfWork(ctrl)
 	svc := NewService(scimFixedClock{now: scimTestNow}, scimFixedUUID{id: scimTestUserID}, uowMock)
 	return ctrl, uowMock, svc
 }
 
 // expectScimTransaction makes the mock run the callback against itself so the
 // transaction-scoped repository calls stay observable.
-func expectScimTransaction(uowMock *mock.MockUnitOfWork) {
+func expectScimTransaction(uowMock *audituow.AuditUnitOfWork) {
 	uowMock.EXPECT().WithinTransaction(gomock.Any(), gomock.Any()).DoAndReturn(
 		func(ctx context.Context, fn func(context.Context, appuow.UnitOfWork) error) error {
 			return fn(ctx, uowMock)
@@ -375,10 +375,10 @@ func TestService_DeleteUser_DisablesAggregateWithoutZeroingSubtables(t *testing.
 	require.Len(t, written.ApplicationScopes, 1)
 }
 
-// TestService_ReplaceUser_StaleRevisionIsConflict pins that the repository's
-// optimistic-lock conflict survives the app layer as a SCIM 409 instead of
-// being re-wrapped into a 500.
-func TestService_ReplaceUser_StaleRevisionIsConflict(t *testing.T) {
+// TestService_ReplaceUser_StaleRevisionIsPreconditionFailure pins that the
+// repository's optimistic-lock error survives the app layer as SCIM 412 instead
+// of being re-wrapped into a 500.
+func TestService_ReplaceUser_StaleRevisionIsPreconditionFailure(t *testing.T) {
 	ctrl, uowMock, svc := setupScimServiceTest(t)
 	defer ctrl.Finish()
 
@@ -387,11 +387,12 @@ func TestService_ReplaceUser_StaleRevisionIsConflict(t *testing.T) {
 	expectScimTransaction(uowMock)
 	userRepo.EXPECT().GetByIDForOrganization(gomock.Any(), "user-1", "org-1").Return(scimWriteFixture(), nil)
 	userRepo.EXPECT().UpdateForOrganization(gomock.Any(), gomock.Any(), "org-1").
-		Return(apperrors.NewConflict("user revision conflict"))
+		Return(apperrors.NewRevisionMismatch("user", 2))
 	userRepo.EXPECT().UpdateProfile(gomock.Any(), gomock.Any()).Times(0)
 
 	_, err := svc.ReplaceUser(context.Background(), "org-1", "user-1", ScimUser{UserName: "alice", Active: true})
-	requireAppErrorCode(t, err, apperrors.CodeConflict)
+	requireAppErrorCode(t, err, apperrors.CodePreconditionFailed)
+	assert.Equal(t, int64(2), apperrors.FromError(err).Meta["revision"])
 }
 
 // TestService_ReplaceUser_CrossTenantIsNotFoundAndWritesNothing pins the

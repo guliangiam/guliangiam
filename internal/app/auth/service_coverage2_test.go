@@ -154,7 +154,7 @@ func TestValidatePasswordPolicy_Success(t *testing.T) {
 	uow := newServiceTestUow(org, user, app)
 	svc := newServiceTestService(uow)
 
-	err := svc.ValidatePasswordPolicy(context.Background(), testOrgID, testUsername, "Str0ng!Pass")
+	err := svc.ValidatePasswordPolicy(context.Background(), testOrgID, testUsername, "Str0ng!Passw0rdLp4$")
 	if err != nil {
 		t.Errorf("ValidatePasswordPolicy() error = %v, want nil", err)
 	}
@@ -180,7 +180,7 @@ func TestValidatePasswordPolicy_OrgNotFound(t *testing.T) {
 	uow := newServiceTestUow(org, user, app)
 	svc := newServiceTestService(uow)
 
-	err := svc.ValidatePasswordPolicy(context.Background(), "nonexistent-org-id", testUsername, "Str0ng!Pass")
+	err := svc.ValidatePasswordPolicy(context.Background(), "nonexistent-org-id", testUsername, "Str0ng!Passw0rdLp4$")
 	if err == nil {
 		t.Error("expected error for non-existent org")
 	}
@@ -205,9 +205,7 @@ func TestApplyMfaRememberDeadline_Disabled(t *testing.T) {
 func TestApplyMfaRememberDeadline_EnabledWithHours(t *testing.T) {
 	cmd := LoginCommand{EnableMfaRemember: true}
 	org := &orgdomain.Organization{
-		Security: orgdomain.OrganizationSecurityPolicy{
-			SessionPolicy: map[string]any{"mfaRememberHours": 24},
-		},
+		Settings: orgdomain.OrganizationSettings{MfaRememberInHours: 12},
 	}
 	user := &userdomain.User{}
 	now := time.Now()
@@ -216,9 +214,26 @@ func TestApplyMfaRememberDeadline_EnabledWithHours(t *testing.T) {
 	if user.MfaRememberDeadline == nil {
 		t.Fatal("expected MfaRememberDeadline to be set")
 	}
-	expected := now.Add(24 * time.Hour)
+	expected := now.Add(12 * time.Hour)
 	if !user.MfaRememberDeadline.Equal(expected) {
 		t.Errorf("MfaRememberDeadline = %v, want %v", *user.MfaRememberDeadline, expected)
+	}
+}
+
+func TestApplyMfaRememberDeadline_ColumnIsTheOnlySource(t *testing.T) {
+	cmd := LoginCommand{EnableMfaRemember: true}
+	org := &orgdomain.Organization{
+		Security: orgdomain.OrganizationSecurityPolicy{
+			// session_policy 里的同名键没有任何产品代码写入，不能决定记住时长；
+			// 组织管理详情页写入的是 organization_settings.mfa_remember_in_hours 列。
+			SessionPolicy: map[string]any{"mfaRememberHours": 24},
+		},
+	}
+	user := &userdomain.User{}
+
+	applyMfaRememberDeadline(cmd, org, user, time.Now())
+	if user.MfaRememberDeadline != nil {
+		t.Errorf("MfaRememberDeadline = %v, want nil when the column is 0", *user.MfaRememberDeadline)
 	}
 }
 
@@ -517,7 +532,7 @@ func TestValidatePasswordPolicyWithHistory_Success(t *testing.T) {
 	uow := newServiceTestUow(org, user, app)
 	svc := newServiceTestService(uow)
 
-	err := svc.ValidatePasswordPolicyWithHistory(context.Background(), uow, testOrgID, testUserID, testUsername, "Str0ng!Pass")
+	err := svc.ValidatePasswordPolicyWithHistory(context.Background(), uow, testOrgID, testUserID, testUsername, "Str0ng!Passw0rdLp4$")
 	if err != nil {
 		t.Errorf("ValidatePasswordPolicyWithHistory() error = %v, want nil", err)
 	}
@@ -543,7 +558,7 @@ func TestValidatePasswordPolicyWithHistory_OrgNotFound(t *testing.T) {
 	uow := newServiceTestUow(org, user, app)
 	svc := newServiceTestService(uow)
 
-	err := svc.ValidatePasswordPolicyWithHistory(context.Background(), uow, "nonexistent-org", testUserID, testUsername, "Str0ng!Pass")
+	err := svc.ValidatePasswordPolicyWithHistory(context.Background(), uow, "nonexistent-org", testUserID, testUsername, "Str0ng!Passw0rdLp4$")
 	if err == nil {
 		t.Error("expected error for non-existent org")
 	}

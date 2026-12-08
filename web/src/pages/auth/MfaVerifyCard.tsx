@@ -3,8 +3,8 @@ import { Alert, App, Button, Checkbox, Form, Input, Select, Space, Typography } 
 import { useMutation } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { sendVerificationCode } from "@/shared/lib/auth-verification-shim";
-import { CaptchaChallengeField } from "@/shared/ui/CaptchaChallengeField";
-import { useCaptchaChallenge } from "@/shared/hooks/useCaptchaChallenge";
+import { CaptchaChallengeModal } from "@/shared/ui/CaptchaChallengeModal";
+import { useCaptchaSendGate, type CaptchaAnswer } from "@/shared/hooks/useCaptchaSendGate";
 import type { MfaPropsItem } from "@/shared/types/domain";
 import { isHttpError } from "@/shared/api/http";
 import {
@@ -60,7 +60,12 @@ export function MfaVerifyCard({
   const { message } = App.useApp();
   const [form] = Form.useForm<VerifyFormValues>();
   const [useRecoveryCode, setUseRecoveryCode] = useState(false);
-  const captcha = useCaptchaChallenge(organizationId ?? "", Boolean(organizationId));
+  // 发码端点的服务端门禁不可关（EnforceCaptchaForCodeDelivery）：这里必须同步强制
+  // 出题，否则「重发验证码」在没有配置 provider 的组织里必然 422。
+  const captcha = useCaptchaSendGate(organizationId ?? "", {
+    enabled: Boolean(organizationId),
+    force: true,
+  });
 
   const preferredMfaType =
     mfaProps.find((item) => item.isPreferred)?.mfaType || mfaProps[0]?.mfaType;
@@ -72,14 +77,14 @@ export function MfaVerifyCard({
   );
 
   const sendCodeMutation = useMutation({
-    mutationFn: async () => {
+    mutationFn: async (answer: CaptchaAnswer) => {
       if (!organizationId) {
         throw new Error(t("mfaMethodNotSupported"));
       }
       if (!selectedMfa?.secret || !selectedMfa?.mfaType) {
         throw new Error(t("mfaNoTarget"));
       }
-      if (captcha.required && !captcha.token) {
+      if (captcha.required && !answer.token) {
         throw new Error(t("completeCaptchaFirst"));
       }
 
@@ -93,16 +98,19 @@ export function MfaVerifyCard({
         // the shim converts either form to E.164 before sending.
         countryCode: selectedMfa.countryCode ?? "",
         invalidPhoneMessage: t("enterValidPhone"),
-        captchaToken: captcha.required ? captcha.token : undefined,
-        captchaId: captcha.required ? captcha.captchaId : undefined,
+        captchaToken: answer.token,
+        captchaId: answer.captchaId,
       });
     },
     onSuccess: () => {
       message.success(t("codeSent"));
-      void captcha.reload();
     },
     onError: (error) => {
-      void captcha.reload();
+      // 服务端已经记下发送窗口时，再弹一张题也只是白答：收起弹框走倒计时。
+      if (isHttpError(error) && error.status === 429 && error.retryAfterSeconds) {
+        captcha.startCooldown(error.retryAfterSeconds);
+        captcha.cancel();
+      }
       message.error(localizedError(error, t, "sendCodeFailed"));
     },
   });
@@ -162,23 +170,25 @@ export function MfaVerifyCard({
               <Button
                 size="small"
                 loading={sendCodeMutation.isPending}
-                onClick={() => sendCodeMutation.mutate()}
+                disabled={!captcha.canSend}
+                onClick={() => {
+                  // 图形码在点击后才以弹框出题；确认通过才把发码请求交给服务商。
+                  void captcha
+                    .requestSend((answer) => sendCodeMutation.mutateAsync(answer))
+                    .catch(() => undefined);
+                }}
               >
-                {t("sendMfaCode")}
+                {captcha.canSend
+                  ? t("sendMfaCode")
+                  : t("resendInSec", { seconds: captcha.cooldownSeconds })}
               </Button>
             }
           />
         ) : null}
 
-        {captcha.required && (selectedMfaType === "email" || selectedMfaType === "sms") ? (
-          <CaptchaChallengeField
-            state={captcha.state}
-            seed={captcha.seed}
-            token={captcha.token}
-            onChange={captcha.setToken}
-            reload={captcha.reload}
-          />
-        ) : null}
+        {(selectedMfaType === "email" || selectedMfaType === "sms") && (
+          <CaptchaChallengeModal gate={captcha} />
+        )}
 
         {selectedMfaType === "push" ? (
           <Alert
@@ -205,6 +215,7 @@ export function MfaVerifyCard({
             rules={requiresPasscode ? [{ required: true, message: t("enterCode") }] : []}
           >
             <Input
+              type={selectedMfaType === "radius" ? "password" : "text"}
               placeholder={
                 selectedMfaType === "radius"
                   ? t("enterRadiusPassword")

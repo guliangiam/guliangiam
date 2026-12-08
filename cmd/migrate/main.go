@@ -75,9 +75,10 @@
 //
 // The command word must come first; the flags follow it.
 //
-// The command deliberately does not implement rollback: rollback is a distinct,
-// reviewed operator action executed from the generated `db/rollback/*.down.sql`
-// artifacts, not something a deployment process can trigger by accident.
+// The forward path never rolls back automatically. A single latest-version
+// rollback is available only as an explicit `migrate rollback -version N -yes`
+// operator action with the generated down artifact embedded; production also
+// requires ALLOW_PRODUCTION_ROLLBACK=1 and change-specific safety steps.
 package main
 
 import (
@@ -119,6 +120,8 @@ func runWithArgs(argv []string) int {
 	switch command {
 	case "up":
 		return runUp(argv)
+	case "rollback":
+		return runRollback(argv)
 	case "status":
 		return runStatus(argv)
 	case "encrypt-provider-secrets":
@@ -142,7 +145,7 @@ func runWithArgs(argv []string) int {
 	case "backfill-tenant-topology":
 		return runBackfillTenantTopology(argv)
 	default:
-		fmt.Fprintf(os.Stderr, "unknown command %q: expected up, status, encrypt-provider-secrets, backfill-encrypted-columns, reencrypt, scan-sealed-payloads, backfill-application-token-signing, encrypt-faceid-secrets, encrypt-credential-secrets, encrypt-sealed-payloads, backfill-pii-sealed-columns, or backfill-tenant-topology\n", command)
+		fmt.Fprintf(os.Stderr, "unknown command %q: expected up, rollback, status, encrypt-provider-secrets, backfill-encrypted-columns, reencrypt, scan-sealed-payloads, backfill-application-token-signing, encrypt-faceid-secrets, encrypt-credential-secrets, encrypt-sealed-payloads, backfill-pii-sealed-columns, or backfill-tenant-topology\n", command)
 		return 2
 	}
 }
@@ -191,6 +194,38 @@ func runUp(argv []string) int {
 
 	fmt.Printf("structure content hash: %s\n", db.StructureContentHash(bootstrap.Migrations()))
 	return status(ctx, pool)
+}
+
+func runRollback(argv []string) int {
+	ctx := context.Background()
+	fs := flag.NewFlagSet("migrate rollback", flag.ContinueOnError)
+	dsn := fs.String("dsn", "", "PostgreSQL DSN (defaults to $DATABASE_URL, then $POSTGRES_DSN)")
+	version := fs.Int64("version", 0, "latest applied structure version to roll back (required)")
+	yes := fs.Bool("yes", false, "confirm the reviewed operator action (required)")
+	if !parseFlags(fs, argv) {
+		return 2
+	}
+	if *version < 2 || !*yes {
+		fmt.Fprintln(os.Stderr, "rollback requires -version N (N >= 2) and -yes; perform change-specific data-safety steps first")
+		return 2
+	}
+	if err := db.ConfirmProductionRollback(os.Getenv("APP_ENV")); err != nil {
+		fmt.Fprintf(os.Stderr, "migrate rollback: %v\n", err)
+		return 1
+	}
+
+	pool, code := openPool(ctx, resolveDSN(*dsn))
+	if code != 0 {
+		return code
+	}
+	defer pool.Close()
+
+	if err := db.RollbackMigration(ctx, pool, bootstrap.Migrations(), *version); err != nil {
+		fmt.Fprintf(os.Stderr, "migrate rollback: %v\n", err)
+		return 1
+	}
+	fmt.Printf("rolled back structure V%d; schema ledger row removed\n", *version)
+	return 0
 }
 
 func runStatus(argv []string) int {
@@ -412,6 +447,7 @@ func reencryptTargetsFor(ctx context.Context, sqlDB *sql.DB, encryptor *crypto.F
 	job.SetMaxFailures(opts.MaxFailures)
 	start := time.Now()
 	var total crypto.ReencryptStats
+	total.Completed = true
 	code := 0
 	for _, column := range columns {
 		stats, err := job.RunFor(ctx, []crypto.EncryptedColumn{column})
@@ -440,7 +476,7 @@ func reencryptTargetsFor(ctx context.Context, sqlDB *sql.DB, encryptor *crypto.F
 		}
 	}
 	total.Duration = time.Since(start)
-	total.Completed = ctx.Err() == nil
+	total.Completed = total.Completed && ctx.Err() == nil
 	shown, queueTruncated := printFailureQueue(total.Failures, total.FailuresTruncated, opts.MaxFailures)
 	fmt.Printf("summary: scanned=%d updated=%d skipped=%d errors=%d failures_shown=%d duration=%s completed=%t truncated=%t\n",
 		total.Scanned, total.Updated, total.Skipped, total.Errors, shown, total.Duration.Round(time.Millisecond), total.Completed, queueTruncated)
@@ -462,6 +498,7 @@ func accumulateStats(total, stats crypto.ReencryptStats) crypto.ReencryptStats {
 	total.Errors += stats.Errors
 	total.Failures = append(total.Failures, stats.Failures...)
 	total.FailuresTruncated = total.FailuresTruncated || stats.FailuresTruncated
+	total.Completed = total.Completed && stats.Completed
 	return total
 }
 

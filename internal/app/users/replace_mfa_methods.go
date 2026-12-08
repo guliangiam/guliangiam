@@ -21,7 +21,8 @@ type ReplaceUserMfaMethodCommand struct {
 //
 // revision is the users.revision returned by the read API and is mandatory:
 // two admin tabs (or two admins) editing concurrently can no longer overwrite
-// each other silently because a stale value is rejected with 409.
+// each other silently because a missing value is rejected with 428 and a
+// stale value with 412.
 //
 // verified is never taken from the caller. It is derived from the stored
 // method (false for a factor that did not exist) because only a server-side
@@ -33,11 +34,11 @@ func (s *Service) ReplaceUserMfaMethods(ctx context.Context, organizationID, use
 		return err
 	}
 	if revision <= 0 {
-		return apperrors.NewWithMeta(
-			apperrors.CodeConflict,
-			"revision is required for mfa method replacement",
-			map[string]any{"field": "revision"},
-		)
+		err := apperrors.NewPreconditionRequired("revision is required for mfa method replacement")
+		// Keep the existing field detail for clients that already locate the
+		// missing precondition in error.details.field.
+		err.Meta = map[string]any{"field": "revision"}
+		return err
 	}
 	if err := validateReplaceUserMfaMethodsCommands(commands); err != nil {
 		return err
@@ -52,11 +53,12 @@ func (s *Service) ReplaceUserMfaMethods(ctx context.Context, organizationID, use
 		}
 		if user.Revision != revision {
 			return apperrors.NewWithMeta(
-				apperrors.CodeConflict,
+				apperrors.CodePreconditionFailed,
 				"user record changed (possibly from MFA or other profile edits); refresh and retry",
 				map[string]any{
 					"field":    "revision",
-					"expected": user.Revision,
+					"revision": user.Revision,
+					"expected": revision,
 					"provided": revision,
 				},
 			)
@@ -127,6 +129,7 @@ func (s *Service) ReplaceUserMfaMethods(ctx context.Context, organizationID, use
 		}
 
 		user.MfaMethods = methods
+		clearRemovedMfaBindings(user, methods)
 		preferredStillEnabled := false
 		for _, method := range methods {
 			if normalizeExistingUserMfaMethodType(method.MethodType) == normalizeExistingUserMfaMethodType(user.PreferredMfaType) && method.Enabled {
@@ -170,4 +173,26 @@ func (s *Service) ReplaceUserMfaMethods(ctx context.Context, organizationID, use
 		}
 		return nil
 	})
+}
+
+// clearRemovedMfaBindings drops the binding material of every factor type the
+// replacement list no longer contains. A deleted factor must not leave a usable
+// TOTP secret or provider binding on the user row, mirroring AdminRebindTOTP.
+func clearRemovedMfaBindings(user *userdomain.User, methods []userdomain.UserMfaMethod) {
+	present := make(map[string]struct{}, len(methods))
+	for _, method := range methods {
+		present[normalizeExistingUserMfaMethodType(method.MethodType)] = struct{}{}
+	}
+	if _, ok := present[mfaMethodTOTP]; !ok {
+		user.TotpSecret = ""
+	}
+	if _, ok := present[mfaMethodRadius]; !ok {
+		user.MfaRadiusProvider = ""
+		user.MfaRadiusUsername = ""
+	}
+	if _, ok := present[mfaMethodPush]; !ok {
+		user.MfaPushEnabled = false
+		user.MfaPushProvider = ""
+		user.MfaPushReceiver = ""
+	}
 }

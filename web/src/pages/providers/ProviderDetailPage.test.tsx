@@ -406,6 +406,7 @@ describe("ProviderDetailPage", () => {
         "admin",
         "agentId",
         "appId",
+        "appSecret",
         "authUrl",
         "callbackUrl",
         "category",
@@ -453,6 +454,7 @@ describe("ProviderDetailPage", () => {
         "userMapping",
       ].sort(),
     );
+    expect(payload.appSecret).toBeUndefined();
   });
 
   it("creates a provider with mapped headers, parsed user mapping and no empty secret", async () => {

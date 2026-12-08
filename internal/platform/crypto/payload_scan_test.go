@@ -261,8 +261,6 @@ func TestReencryptJob_FailureQueueAndCheckpointRetry(t *testing.T) {
 	require.NoError(t, err)
 	v1c, err := rotating.EncryptField("c-secret")
 	require.NoError(t, err)
-	currentC, err := rotating.EncryptColumn(col.AAD("c"), "c-secret")
-	require.NoError(t, err)
 
 	path := filepath.Join(t.TempDir(), "reencrypt.checkpoint")
 	job := NewReencryptJob(db, rotating, path)
@@ -274,14 +272,18 @@ func TestReencryptJob_FailureQueueAndCheckpointRetry(t *testing.T) {
 			AddRow("a", v1a).
 			AddRow("b", "plaintext-b"))
 	mock.ExpectExec("UPDATE guliangiam.user_mfa_config SET totp_secret").
-		WithArgs(encryptedValueArg{plaintext: "a-secret", encryptor: rotating, table: tableUserMfaConfig, column: "totp_secret", pk: "a"}, "a").
+		WithArgs(encryptedValueArg{plaintext: "a-secret", encryptor: rotating, table: tableUserMfaConfig, column: "totp_secret", pk: "a"}, "a", v1a).
 		WillReturnResult(sqlmock.NewResult(0, 1))
 	mock.ExpectQuery("SELECT user_id, totp_secret FROM guliangiam.user_mfa_config WHERE user_id > \\$1").
 		WithArgs("b").
 		WillReturnRows(sqlmock.NewRows([]string{"user_id", "totp_secret"}).AddRow("c", v1c))
 	mock.ExpectExec("UPDATE guliangiam.user_mfa_config SET totp_secret").
-		WithArgs(encryptedValueArg{plaintext: "c-secret", encryptor: rotating, table: tableUserMfaConfig, column: "totp_secret", pk: "c"}, "c").
+		WithArgs(encryptedValueArg{plaintext: "c-secret", encryptor: rotating, table: tableUserMfaConfig, column: "totp_secret", pk: "c"}, "c", v1c).
 		WillReturnResult(sqlmock.NewResult(0, 1))
+
+	mock.ExpectQuery(`SELECT user_id, totp_secret FROM guliangiam.user_mfa_config WHERE user_id > \$1`).
+		WithArgs("c").
+		WillReturnRows(sqlmock.NewRows([]string{"user_id", "totp_secret"}))
 
 	stats, err := job.RunFor(context.Background(), []EncryptedColumn{col})
 	require.NoError(t, err)
@@ -292,19 +294,19 @@ func TestReencryptJob_FailureQueueAndCheckpointRetry(t *testing.T) {
 	assert.Equal(t, "b", stats.Failures[0].PK)
 	assert.Equal(t, PayloadClassUnrecognized, stats.Failures[0].Class)
 	assert.Equal(t, "rotate", stats.Failures[0].Stage)
-	assert.True(t, stats.Completed)
+	assert.False(t, stats.Completed, "row errors prevent a successful completion")
 	assert.FileExists(t, path, "a failed run must keep the checkpoint")
-	assert.Contains(t, readCheckpoint(t, path), "guliangiam.user_mfa_config.totp_secret=a")
+	state := job.loadTargetState(rotationTarget{table: col.Table, column: col.Column})
+	assert.Equal(t, "c", state.Cursor)
+	assert.Equal(t, []string{"b"}, state.Pending)
+	assert.True(t, state.RetryNext)
 
-	// The next run resumes after a, retries b (now fixed to a v1 token) and
-	// authenticates c as already-current v2.
-	mock.ExpectQuery("SELECT user_id, totp_secret FROM guliangiam.user_mfa_config WHERE user_id > \\$1").
-		WithArgs("a").
-		WillReturnRows(sqlmock.NewRows([]string{"user_id", "totp_secret"}).
-			AddRow("b", v1b).
-			AddRow("c", currentC))
+	// The next run retries b by primary key and resumes forward scanning after c.
+	mock.ExpectQuery(`SELECT user_id, totp_secret FROM guliangiam.user_mfa_config WHERE user_id = \$1`).
+		WithArgs("b").
+		WillReturnRows(sqlmock.NewRows([]string{"user_id", "totp_secret"}).AddRow("b", v1b))
 	mock.ExpectExec("UPDATE guliangiam.user_mfa_config SET totp_secret").
-		WithArgs(encryptedValueArg{plaintext: "b-secret", encryptor: rotating, table: tableUserMfaConfig, column: "totp_secret", pk: "b"}, "b").
+		WithArgs(encryptedValueArg{plaintext: "b-secret", encryptor: rotating, table: tableUserMfaConfig, column: "totp_secret", pk: "b"}, "b", v1b).
 		WillReturnResult(sqlmock.NewResult(0, 1))
 	mock.ExpectQuery("SELECT user_id, totp_secret FROM guliangiam.user_mfa_config WHERE user_id > \\$1").
 		WithArgs("c").
@@ -312,13 +314,165 @@ func TestReencryptJob_FailureQueueAndCheckpointRetry(t *testing.T) {
 
 	second, err := job.RunFor(context.Background(), []EncryptedColumn{col})
 	require.NoError(t, err)
-	assert.Equal(t, int64(2), second.Scanned)
+	assert.Equal(t, int64(1), second.Scanned)
 	assert.Equal(t, int64(1), second.Updated)
-	assert.Equal(t, int64(1), second.Skipped)
+	assert.Zero(t, second.Skipped)
 	assert.Zero(t, second.Errors)
+	assert.True(t, second.Completed)
 	require.NoError(t, job.ClearCheckpoint())
 	assert.NoFileExists(t, path)
 	require.NoError(t, mock.ExpectationsWereMet())
+}
+
+func TestReencryptJob_PermanentFailureDoesNotStarveForwardScan(t *testing.T) {
+	db, mock, err := sqlmock.New()
+	require.NoError(t, err)
+	defer db.Close()
+
+	_, rotating := newRotationEncryptor(t)
+	col := EncryptedColumn{Table: tableUserMfaConfig, Column: "totp_secret", PKColumn: pkUserID}
+	valueB, err := rotating.EncryptField("b-secret")
+	require.NoError(t, err)
+	valueC, err := rotating.EncryptField("c-secret")
+	require.NoError(t, err)
+	path := filepath.Join(t.TempDir(), "reencrypt.checkpoint")
+
+	mock.ExpectQuery("SELECT user_id, totp_secret FROM guliangiam.user_mfa_config ORDER BY user_id ASC LIMIT 2").
+		WillReturnRows(sqlmock.NewRows([]string{"user_id", "totp_secret"}).
+			AddRow("a", "plaintext-a").
+			AddRow("b", valueB))
+	mock.ExpectExec("UPDATE guliangiam.user_mfa_config SET totp_secret").
+		WithArgs(encryptedValueArg{plaintext: "b-secret", encryptor: rotating, table: col.Table, column: col.Column, pk: "b"}, "b", valueB).
+		WillReturnResult(sqlmock.NewResult(0, 1))
+
+	job := NewReencryptJob(db, rotating, path)
+	job.SetBatchSize(2)
+	job.SetMaxRowsPerRun(2)
+	first, err := job.RunFor(context.Background(), []EncryptedColumn{col})
+	require.NoError(t, err)
+	assert.Equal(t, int64(2), first.Scanned)
+	assert.Equal(t, int64(1), first.Updated)
+	assert.Equal(t, int64(1), first.Errors)
+
+	mock.ExpectQuery(`SELECT user_id, totp_secret FROM guliangiam.user_mfa_config WHERE user_id = \$1`).
+		WithArgs("a").
+		WillReturnRows(sqlmock.NewRows([]string{"user_id", "totp_secret"}).AddRow("a", "plaintext-a"))
+	mock.ExpectQuery("SELECT user_id, totp_secret FROM guliangiam.user_mfa_config WHERE user_id > \\$1").
+		WithArgs("b").
+		WillReturnRows(sqlmock.NewRows([]string{"user_id", "totp_secret"}).AddRow("c", valueC))
+	mock.ExpectExec("UPDATE guliangiam.user_mfa_config SET totp_secret").
+		WithArgs(encryptedValueArg{plaintext: "c-secret", encryptor: rotating, table: col.Table, column: col.Column, pk: "c"}, "c", valueC).
+		WillReturnResult(sqlmock.NewResult(0, 1))
+
+	second, err := job.RunFor(context.Background(), []EncryptedColumn{col})
+	require.NoError(t, err)
+	assert.Equal(t, int64(2), second.Scanned)
+	assert.Equal(t, int64(1), second.Updated, "forward progress must not wait for the permanent failure")
+	assert.Equal(t, int64(1), second.Errors)
+	assert.False(t, second.Completed)
+	require.NoError(t, mock.ExpectationsWereMet())
+}
+
+func TestReencryptJob_SingleRowBudgetAlternatesRetryAndForwardScan(t *testing.T) {
+	db, mock, err := sqlmock.New()
+	require.NoError(t, err)
+	defer db.Close()
+
+	_, rotating := newRotationEncryptor(t)
+	col := EncryptedColumn{Table: tableUserMfaConfig, Column: "totp_secret", PKColumn: pkUserID}
+	target := rotationTarget{table: col.Table, column: col.Column, pkColumn: col.PKColumn}
+	valueA, err := rotating.EncryptField("a-secret")
+	require.NoError(t, err)
+	valueC, err := rotating.EncryptField("c-secret")
+	require.NoError(t, err)
+	path := filepath.Join(t.TempDir(), "reencrypt.checkpoint")
+	job := NewReencryptJob(db, rotating, path)
+	require.NoError(t, job.saveTargetState(target, targetCheckpointState{
+		Cursor: "b", Pending: []string{"a"}, RetryNext: true,
+	}))
+	job.SetBatchSize(2)
+	job.SetMaxRowsPerRun(1)
+
+	mock.ExpectQuery(`SELECT user_id, totp_secret FROM guliangiam.user_mfa_config WHERE user_id = \$1`).
+		WithArgs("a").
+		WillReturnRows(sqlmock.NewRows([]string{"user_id", "totp_secret"}).AddRow("a", valueA))
+	mock.ExpectExec("UPDATE guliangiam.user_mfa_config SET totp_secret").
+		WithArgs(encryptedValueArg{plaintext: "a-secret", encryptor: rotating, table: col.Table, column: col.Column, pk: "a"}, "a", valueA).
+		WillReturnResult(sqlmock.NewResult(0, 1))
+	mock.ExpectQuery("SELECT user_id, totp_secret FROM guliangiam.user_mfa_config WHERE user_id > \\$1").
+		WithArgs("b").
+		WillReturnRows(sqlmock.NewRows([]string{"user_id", "totp_secret"}).AddRow("c", valueC))
+
+	first, err := job.RunFor(context.Background(), []EncryptedColumn{col})
+	require.NoError(t, err)
+	assert.Equal(t, int64(1), first.Scanned)
+	assert.Equal(t, int64(1), first.Updated)
+	assert.False(t, first.Completed)
+	state := job.loadTargetState(target)
+	assert.Equal(t, "b", state.Cursor)
+	assert.Empty(t, state.Pending)
+	assert.False(t, state.RetryNext)
+
+	mock.ExpectQuery("SELECT user_id, totp_secret FROM guliangiam.user_mfa_config WHERE user_id > \\$1").
+		WithArgs("b").
+		WillReturnRows(sqlmock.NewRows([]string{"user_id", "totp_secret"}).AddRow("c", valueC))
+	mock.ExpectExec("UPDATE guliangiam.user_mfa_config SET totp_secret").
+		WithArgs(encryptedValueArg{plaintext: "c-secret", encryptor: rotating, table: col.Table, column: col.Column, pk: "c"}, "c", valueC).
+		WillReturnResult(sqlmock.NewResult(0, 1))
+	mock.ExpectQuery("SELECT user_id, totp_secret FROM guliangiam.user_mfa_config WHERE user_id > \\$1").
+		WithArgs("c").
+		WillReturnRows(sqlmock.NewRows([]string{"user_id", "totp_secret"}))
+
+	second, err := job.RunFor(context.Background(), []EncryptedColumn{col})
+	require.NoError(t, err)
+	assert.Equal(t, int64(1), second.Scanned)
+	assert.Equal(t, int64(1), second.Updated)
+	assert.True(t, second.Completed)
+	require.NoError(t, mock.ExpectationsWereMet())
+}
+
+func TestReencryptJob_PendingRowMissingOrEmptyConverges(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		value any
+	}{
+		{name: "deleted"},
+		{name: "empty", value: nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			db, mock, err := sqlmock.New()
+			require.NoError(t, err)
+			defer db.Close()
+
+			_, rotating := newRotationEncryptor(t)
+			col := EncryptedColumn{Table: tableUserMfaConfig, Column: "totp_secret", PKColumn: pkUserID}
+			target := rotationTarget{table: col.Table, column: col.Column, pkColumn: col.PKColumn}
+			path := filepath.Join(t.TempDir(), "reencrypt.checkpoint")
+			job := NewReencryptJob(db, rotating, path)
+			require.NoError(t, job.saveTargetState(target, targetCheckpointState{
+				Cursor: "b", Pending: []string{"a"}, RetryNext: true,
+			}))
+
+			rows := sqlmock.NewRows([]string{"user_id", "totp_secret"})
+			if tc.name == "empty" {
+				rows.AddRow("a", tc.value)
+			}
+			mock.ExpectQuery(`SELECT user_id, totp_secret FROM guliangiam.user_mfa_config WHERE user_id = \$1`).
+				WithArgs("a").WillReturnRows(rows)
+			mock.ExpectQuery("SELECT user_id, totp_secret FROM guliangiam.user_mfa_config WHERE user_id > \\$1").
+				WithArgs("b").WillReturnRows(sqlmock.NewRows([]string{"user_id", "totp_secret"}))
+
+			stats, err := job.RunFor(context.Background(), []EncryptedColumn{col})
+			require.NoError(t, err)
+			assert.Zero(t, stats.Scanned)
+			assert.Zero(t, stats.Errors)
+			assert.True(t, stats.Completed)
+			state := job.loadTargetState(target)
+			assert.Empty(t, state.Pending)
+			assert.False(t, state.RetryNext)
+			require.NoError(t, mock.ExpectationsWereMet())
+		})
+	}
 }
 
 func readCheckpoint(t *testing.T, path string) string {

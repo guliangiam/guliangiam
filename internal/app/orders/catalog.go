@@ -5,7 +5,8 @@ import (
 	"math"
 	"strings"
 
-	appuow "github.com/guliangiam/guliangiam/internal/app/uow"
+	commerceuow "github.com/guliangiam/guliangiam/internal/app/uow/commerce"
+
 	domain "github.com/guliangiam/guliangiam/internal/domain/orders"
 )
 
@@ -42,7 +43,7 @@ type catalogPricing struct {
 // Every catalog read is scoped to the order's organization: a product id alone
 // must not resolve to another tenant's row, or the order would carry a foreign
 // product snapshot even though the order itself is written locally.
-func resolveCatalog(ctx context.Context, tx appuow.UnitOfWork, organizationID string, ids []string, claimedPrice float64, claimedCurrency string) (catalogPricing, error) {
+func resolveCatalog(ctx context.Context, tx commerceuow.CommerceAccessors, organizationID string, ids []string, claimedPrice float64, claimedCurrency string) (catalogPricing, error) {
 	infos := make([]domain.ProductInfo, 0, len(ids))
 	total := 0.0
 	catalogCurrency := ""

@@ -3,6 +3,7 @@ package faceidsessions
 import (
 	"context"
 	"database/sql"
+	"time"
 
 	domain "github.com/guliangiam/guliangiam/internal/domain/faceidsessions"
 	mysqlshared "github.com/guliangiam/guliangiam/internal/infra/mysql/shared"
@@ -64,7 +65,7 @@ func (r Repository) Create(ctx context.Context, session *domain.Session) error {
 // affected rows == 0 说明已被其他请求抢先处理。
 func (r Repository) Update(ctx context.Context, session *domain.Session) error {
 	result, err := r.db.ExecContext(ctx, queryUpdate,
-		session.Verified, session.LivenessOK, session.AttemptCount, session.UpdatedAt, session.SessionID,
+		session.Verified, session.LivenessOK, session.Verified, session.AttemptCount, session.UpdatedAt, session.SessionID,
 	)
 	if err != nil {
 		return err
@@ -82,6 +83,19 @@ func (r Repository) Update(ctx context.Context, session *domain.Session) error {
 // ConsumeVerified 原子删除已验证的 session（发 token 前的 gate）。
 // WHERE verified=true → 确保只消费已验证的 session。
 // affected rows == 0 说明已被其他请求消费。
+// RecordFailedAttempt combines eligibility and increment in one guarded UPDATE.
+func (r Repository) RecordFailedAttempt(ctx context.Context, sessionID string, now time.Time, maxAttempts int) (bool, error) {
+	result, err := r.db.ExecContext(ctx, queryRecordFailedAttempt, now, sessionID, now, maxAttempts)
+	if err != nil {
+		return false, err
+	}
+	affected, err := result.RowsAffected()
+	if err != nil {
+		return false, err
+	}
+	return affected == 1, nil
+}
+
 func (r Repository) ConsumeVerified(ctx context.Context, sessionID string) error {
 	result, err := r.db.ExecContext(ctx, queryConsumeVerified, sessionID)
 	if err != nil {

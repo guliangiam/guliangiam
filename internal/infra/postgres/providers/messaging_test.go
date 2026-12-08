@@ -25,7 +25,7 @@ func TestFindActiveMessagingProviderByChannel_MapsNativeFields(t *testing.T) {
 			"smtp.example.com", 587, "admin@example.com", sealedPassword,
 			"", "", "",
 			"", "", "",
-			"", "", "from@example.com",
+			"", "", "from@example.com", "",
 		}, nil)
 	}}
 	repo := NewRepository(db)
@@ -49,7 +49,7 @@ func TestFindActiveMessagingProviderByChannel_RejectsPlaintextSecrets(t *testing
 			"smtp.example.com", 587, "admin", "plaintext-token",
 			"", "", "",
 			"", "", "",
-			"", "", "from@example.com",
+			"", "", "from@example.com", "",
 		}, nil)
 	}}
 	repo := NewRepository(db)
@@ -76,6 +76,7 @@ func TestFindActiveMessagingProviderByChannel_DisabledRowIsUnavailable(t *testin
 		return shared.NewMockRow([]any{
 			"provider-1", "org-1", "smtp", false,
 			"smtp.example.com", 587, "admin", "",
+			"", "", "",
 			"", "", "",
 			"", "", "",
 			"", "", "",
@@ -123,6 +124,52 @@ func TestFindActiveMessagingProviderByApplication_UUIDReadsBinding(t *testing.T)
 	}}
 	repo := NewRepository(db)
 
-	_, err := repo.FindActiveMessagingProviderByApplication(context.Background(), "org-1", applicationID, domain.MessagingChannelSMS)
+	config, err := repo.FindActiveMessagingProviderByApplication(context.Background(), "org-1", applicationID, domain.MessagingChannelSMS)
 	require.ErrorIs(t, err, domain.ErrMessagingProviderUnconfigured)
+	assert.Nil(t, config)
+}
+
+func TestFindMessagingProvider_ProjectsCustomHTTPMethod(t *testing.T) {
+	const applicationID = "11111111-1111-4111-8111-111111111111"
+	for _, tc := range []struct {
+		name             string
+		query            string
+		methodProjection string
+		channel          domain.MessagingChannel
+		lookup           func(Repository) (*domain.MessagingProviderConfig, error)
+	}{
+		{
+			name: "organization default", query: queryFindMessagingProviderByChannel, methodProjection: "COALESCE(method, '')", channel: domain.MessagingChannelSMS,
+			lookup: func(repo Repository) (*domain.MessagingProviderConfig, error) {
+				return repo.FindActiveMessagingProviderByChannel(context.Background(), "org-1", domain.MessagingChannelSMS)
+			},
+		},
+		{
+			name: "application binding", query: queryFindMessagingProviderByApplication, methodProjection: "COALESCE(p.method, '')", channel: domain.MessagingChannelSMS,
+			lookup: func(repo Repository) (*domain.MessagingProviderConfig, error) {
+				return repo.FindActiveMessagingProviderByApplication(context.Background(), "org-1", applicationID, domain.MessagingChannelSMS)
+			},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			db := &shared.MockDBTX{QueryRowFn: func(_ context.Context, query string, _ ...any) pgx.Row {
+				assert.Equal(t, tc.query, query)
+				assert.Contains(t, query, tc.methodProjection)
+				return shared.NewMockRow([]any{
+					"provider-1", "org-1", "custom_http_sms", true,
+					"", 0, "", "",
+					"", "", "",
+					"", "https://custom.invalid/sms", `{}`,
+					`msisdn={{phone}}&otp={{code}}`, "application/x-www-form-urlencoded", "", "PUT",
+				}, nil)
+			}}
+
+			config, err := tc.lookup(NewRepository(db))
+			require.NoError(t, err)
+			assert.Equal(t, tc.channel, config.Channel)
+			assert.Equal(t, "PUT", config.Values["method"])
+			assert.Equal(t, "application/x-www-form-urlencoded", config.Values["contentType"])
+			assert.Equal(t, `msisdn={{phone}}&otp={{code}}`, config.Values["customBody"])
+		})
+	}
 }

@@ -89,11 +89,16 @@ func (r Repository) Update(ctx context.Context, c *domain.Coupon) error {
 	}
 	if tag.RowsAffected() == 0 {
 		// Distinguish a vanished row from a concurrent modification: the scoped
-		// re-read finds the row only when it still belongs to this tenant.
-		if _, rerr := r.GetByIDForOrganization(ctx, c.ID, c.OrganizationID); rerr != nil {
-			return apperrors.NewNotFound("coupon not found")
+		// re-read finds the row only when it still belongs to this tenant. Surface
+		// the current revision so the client can refresh and retry the PATCH.
+		current, rerr := r.GetByIDForOrganization(ctx, c.ID, c.OrganizationID)
+		if rerr != nil {
+			// Only no-rows is converted to NotFound by the scoped getter.
+			// Infrastructure errors must not be misreported as a missing coupon.
+			return rerr
 		}
-		return apperrors.NewConflict("coupon revision mismatch")
+		return apperrors.NewWithMeta(apperrors.CodePreconditionFailed,
+			"coupon revision mismatch", map[string]any{"revision": current.Revision})
 	}
 	return nil
 }

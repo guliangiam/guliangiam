@@ -74,7 +74,7 @@ func TestChangePassword_BreachedRejectedBeforeWrite(t *testing.T) {
 		OrganizationSlug: testOrgSlug,
 		Username:         testUsername,
 		OldPassword:      testPassword,
-		NewPassword:      "Br3ach!New2026",
+		NewPassword:      "Br3ach!New2026QX",
 	})
 	require.Error(t, err)
 	var appErr *apperrors.Error
@@ -89,7 +89,7 @@ func TestChangePassword_BreachFailOpenMarksAudit(t *testing.T) {
 	service, uow := newHistoryStack(0)
 	service.BreachChecker = &stubBreachChecker{err: apperrors.NewUnavailable("origin down")}
 
-	mustChangePassword(t, service, testPassword, "Br3ach!New2026")
+	mustChangePassword(t, service, testPassword, "Br3ach!New2026QX")
 	payload := changeAuditPayload(t, uow)
 	assert.Equal(t, "unverified", payload["breachCheck"])
 }
@@ -98,7 +98,7 @@ func TestChangePassword_BreachCleanNoMarker(t *testing.T) {
 	service, uow := newHistoryStack(0)
 	service.BreachChecker = &stubBreachChecker{}
 
-	mustChangePassword(t, service, testPassword, "Br3ach!New2026")
+	mustChangePassword(t, service, testPassword, "Br3ach!New2026QX")
 	payload := changeAuditPayload(t, uow)
 	assert.NotContains(t, payload, "breachCheck")
 }

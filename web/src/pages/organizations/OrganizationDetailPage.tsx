@@ -39,6 +39,7 @@ export default function OrganizationDetailPage() {
     regionOptionsQuery,
     saveMutation,
     deleteMutation,
+    handleReset,
     organizationName,
     orgId,
   } = controller;
@@ -113,6 +114,7 @@ export default function OrganizationDetailPage() {
       form={form}
       onFinish={(values) => saveMutation.mutateAsync(values).then(() => undefined)}
       onCancel={() => navigate("/organizations")}
+      onReset={handleReset}
       submitPermission={{ permission: "organizations:write", resource: "organizations" }}
       extra={
         <PermissionGuard action="organizations:delete" resource="organizations" fallback={null}>

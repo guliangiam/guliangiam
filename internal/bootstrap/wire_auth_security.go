@@ -19,6 +19,7 @@ import (
 	appnotifications "github.com/guliangiam/guliangiam/internal/app/notifications"
 	appproviders "github.com/guliangiam/guliangiam/internal/app/providers"
 	appuow "github.com/guliangiam/guliangiam/internal/app/uow"
+	appusers "github.com/guliangiam/guliangiam/internal/app/users"
 	appverifications "github.com/guliangiam/guliangiam/internal/app/verifications"
 
 	domainauth "github.com/guliangiam/guliangiam/internal/domain/auth"
@@ -208,13 +209,21 @@ func wireAuthSecurity(
 
 	captchaFactory := registerCaptchaProviders()
 	authService.CaptchaFactory = captchaFactory
-	// Gate verification-code delivery on the same human check as signup, so a
-	// configured captcha provider also caps SMS/mail sends to verified humans.
-	verificationService.CaptchaVerifier = authService.EnforceCaptcha
+	// Gate verification-code delivery on a human check that organizations cannot
+	// opt out of: the delivery endpoint is reachable without a session, so the
+	// per-organization fail-open semantics used by login would leave code sends
+	// open to scripted replay for every organization that has not configured a
+	// provider. The built-in default provider needs no configuration.
+	verificationService.CaptchaVerifier = authService.EnforceCaptchaForCodeDelivery
+	// MFA enrollment shares the same code owner: 验证 matches the pending row and
+	// 启用 consumes it, so the recipient failure budget, tenant binding and digest
+	// rotation behave exactly like the login one-time-code channel.
+	appusers.WireMfaCodeVerification(verificationService.VerifyMfaCode, verificationService.ConsumeMfaCode)
 
 	notificationFactory, notificationWorker := registerNotificationProviders(
 		senderFactory, emailProvider, smsProvider, unitOfWork,
 	)
+	wirePushMfaNotifier(authService, notificationFactory)
 	notificationWorker.Start(ctx)
 
 	return authSecurityDeps{
@@ -231,6 +240,10 @@ func wireAuthSecurity(
 		RemoteJWKS:         federationJWKSCache,
 		ProviderCache:      providerCache,
 	}, nil
+}
+
+func wirePushMfaNotifier(authService *appauth.Service, factory *notification.Factory) {
+	authService.PushNotifier = appauth.NewDefaultPushNotifier(factory)
 }
 
 func configureFederation(authService *appauth.Service) *platformjwks.RemoteJWKSCache {

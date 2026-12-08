@@ -155,7 +155,7 @@ func TestListTickets_PlatformAdminCrossTenant(t *testing.T) {
 				return nil, 0, nil
 			},
 		)
-		uow := appuowmock.NewMockUnitOfWork(ctrl)
+		uow := appuowmock.NewAuditUnitOfWork(ctrl)
 		uow.EXPECT().Tickets().Return(repo).AnyTimes()
 		router := chi.NewRouter()
 		RegisterChiRoutes(router, Handler{Service: apppkg.NewService(forgedOrgClock{}, forgedOrgUUID{}, uow)})
@@ -176,7 +176,7 @@ func TestListTickets_PlatformAdminCrossTenant(t *testing.T) {
 				return nil, 0, nil
 			},
 		)
-		uow := appuowmock.NewMockUnitOfWork(ctrl)
+		uow := appuowmock.NewAuditUnitOfWork(ctrl)
 		uow.EXPECT().Tickets().Return(repo).AnyTimes()
 		router := chi.NewRouter()
 		RegisterChiRoutes(router, Handler{Service: apppkg.NewService(forgedOrgClock{}, forgedOrgUUID{}, uow)})

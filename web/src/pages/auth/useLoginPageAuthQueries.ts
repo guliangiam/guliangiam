@@ -3,8 +3,8 @@ import { getOrganizationOptions } from "@/shared/api/iam/organization";
 import { useLoginPageViewModel } from "@/shared/hooks/useLoginPageViewModel";
 import {
   loadCasApplication,
+  loadEntryApplicationDetail,
   loadOAuthApplication,
-  loadOwnedApplicationDetail,
 } from "@/shared/lib/auth-application-loader";
 import type { LoginMethodKey } from "@/shared/lib/auth-signin-items";
 import type { LoginPageRouteContextState } from "./useLoginPageRouteContext";
@@ -20,11 +20,14 @@ type UseLoginPageAuthQueriesValues = {
   loginMethod: LoginMethodKey;
   watchedOrganization: string;
   watchedApplication: string;
+  /** 路由 `/login/:organizationName` 的路径段，未写在该形态（如裸 `/login`）时为空。 */
+  entryPathSegment?: string;
   sessionAccount: SessionAccountLike;
 };
 
 export function useLoginPageAuthQueries(values: UseLoginPageAuthQueriesValues) {
   const {
+    entryPathSegment,
     loginMethod,
     pathname,
     routeContext,
@@ -57,10 +60,25 @@ export function useLoginPageAuthQueries(values: UseLoginPageAuthQueriesValues) {
     },
   });
 
+  const explicitApplicationParam =
+    new URLSearchParams(search).get("application") ||
+    new URLSearchParams(search).get("applicationName");
+
   const brandedApplicationQuery = useQuery({
     queryKey: ["auth", "branding", watchedOrganization, watchedApplication],
     enabled: Boolean(watchedOrganization && watchedApplication) && !isOauthAuthorize && !isCasLogin,
-    queryFn: async () => loadOwnedApplicationDetail(watchedOrganization, watchedApplication),
+    queryFn: async () => {
+      const detail = await loadEntryApplicationDetail({
+        pathSegment: watchedOrganization,
+        applicationName: watchedApplication,
+        // 路径段是唯一入口选择器时才允许按应用 slug 反查（`/login/{应用slug}`）。
+        allowApplicationSlugEntry: Boolean(entryPathSegment) && !explicitApplicationParam,
+      });
+
+      // 只凭应用 slug 解析出的入口要把组织段补回去，否则表单仍按路径段提交登录。
+      const organizationSlug = detail.organizationSlug?.trim() || watchedOrganization;
+      return { ...detail, organization: detail.organization ?? organizationSlug };
+    },
   });
 
   const viewModel = useLoginPageViewModel({

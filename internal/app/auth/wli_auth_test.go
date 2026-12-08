@@ -80,14 +80,14 @@ func (r *authTestOutboxRepository) EnqueueBatch(_ context.Context, events []*dom
 }
 
 type authWLITestUOW struct {
-	serviceTestUnitOfWork
+	*serviceTestUnitOfWork
 	records           *authTestRecordsRepository
 	outbox            *authTestOutboxRepository
 	transactionScopes []tenantctx.TenantScope
 }
 
-func (u *authWLITestUOW) Records() domainrecords.Repository { return u.records }
-func (u *authWLITestUOW) Outbox() domainoutbox.Repository   { return u.outbox }
+func (u *authWLITestUOW) Records() domainrecords.Repository { return u.RecordsOrNoop(u.records) }
+func (u *authWLITestUOW) Outbox() domainoutbox.Repository   { return u.OutboxOrNoop(u.outbox) }
 func (u *authWLITestUOW) WithinTransaction(ctx context.Context, fn func(context.Context, appuow.UnitOfWork) error) error {
 	u.transactionScopes = append(u.transactionScopes, tenantctx.TenantScopeFromContext(ctx))
 	return fn(ctx, u)

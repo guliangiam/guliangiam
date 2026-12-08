@@ -12,6 +12,7 @@ import (
 	"github.com/guliangiam/guliangiam/internal/platform/clock"
 	apperrors "github.com/guliangiam/guliangiam/internal/platform/errors"
 	"github.com/guliangiam/guliangiam/internal/platform/uuid"
+	"github.com/stretchr/testify/require"
 )
 
 // ─── 内联 stub ─────────────────────────────────────────────────────────
@@ -441,6 +442,12 @@ func TestCallbackPipeline_ReceiptStorageFailed(t *testing.T) {
 	if receipts.createdRec == nil {
 		t.Fatal("Create should have been attempted")
 	}
+}
+
+func TestAmountConsistentUsesExactDecimalUnits(t *testing.T) {
+	require.True(t, amountConsistent(0.3, 0.3000))
+	require.False(t, amountConsistent(100.0001, 100))
+	require.False(t, amountConsistent(99.9999, 100))
 }
 
 func TestCallbackPipeline_AmountMismatch(t *testing.T) {

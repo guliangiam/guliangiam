@@ -10,6 +10,7 @@ import (
 
 	domain "github.com/guliangiam/guliangiam/internal/domain/workload"
 	"github.com/guliangiam/guliangiam/internal/infra/postgres/shared"
+	apperrors "github.com/guliangiam/guliangiam/internal/platform/errors"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -231,6 +232,7 @@ func TestRepository_AccountLifecycleRevisionConflict(t *testing.T) {
 	}}
 	err := NewRepository(db).SetAccountStatus(context.Background(), "sa", "org", domain.SAStatusActive, 1)
 	assert.ErrorContains(t, err, "revision conflict")
+	assert.Equal(t, apperrors.CodePreconditionFailed, apperrors.FromError(err).Code)
 }
 
 func TestRepository_TrustStatusAndDeleteSQL(t *testing.T) {

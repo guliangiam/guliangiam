@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"io"
 	"net/http"
 	"net/url"
 
@@ -83,8 +82,10 @@ func (n *TwitterNotifier) Send(ctx context.Context, notif *Notification) error {
 	defer resp.Body.Close()
 
 	if resp.StatusCode != http.StatusOK && resp.StatusCode != http.StatusCreated {
-		respBody, _ := io.ReadAll(resp.Body)
-		return apperrors.NewInternalf("twitter notification: unexpected status %d: %s", resp.StatusCode, string(respBody))
+		if _, err := readProviderResponseBody("twitter", resp); err != nil {
+			return err
+		}
+		return providerHTTPError("twitter", resp.StatusCode)
 	}
 
 	return nil

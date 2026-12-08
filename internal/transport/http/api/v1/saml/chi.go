@@ -1,6 +1,7 @@
 package saml
 
 import (
+	"context"
 	"fmt"
 	"net/http"
 	"strings"
@@ -12,12 +13,21 @@ import (
 	"github.com/guliangiam/guliangiam/internal/transport/http/route"
 )
 
+// ACSContextResolver resolves a raw cookie credential to its validated
+// internal session ID on the public ACS route. Nil means AuthService is used.
+type ACSContextResolver interface {
+	ResolveSessionContextForClient(ctx context.Context, sessionID, clientIP, clientUserAgent string) (*appauth.SessionIdentity, error)
+}
+
 // Handler handles SAML 2.0 protocol endpoints.
 type Handler struct {
 	AuthService *appauth.Service
 	// SPACSCompleter is the transport seam for the public browser ACS. Nil means
 	// the real AuthService is used; tests inject a fake without a full UoW.
 	SPACSCompleter SPACSCompleter
+	// ACSContextResolver is the transport seam for previous-session resolution
+	// on the public ACS route. Nil means AuthService is used.
+	ACSContextResolver ACSContextResolver
 }
 
 // RegisterChiRoutes registers SAML 2.0 protocol routes.

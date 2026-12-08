@@ -2,6 +2,7 @@ package qrcodesessions
 
 import (
 	"context"
+	"time"
 
 	domain "github.com/guliangiam/guliangiam/internal/domain/qrcodesessions"
 	"github.com/guliangiam/guliangiam/internal/infra/postgres/shared"
@@ -84,6 +85,14 @@ func (r Repository) UpdateStatus(ctx context.Context, session *domain.Session) e
 func (r Repository) DeleteByCodeID(ctx context.Context, codeID string) error {
 	_, err := r.db.Exec(ctx, queryDeleteByCodeID, codeID)
 	return err
+}
+
+func (r Repository) DeleteConfirmed(ctx context.Context, codeID string, revision int64, now time.Time) (int64, error) {
+	tag, err := r.db.Exec(ctx, queryDeleteConfirmed, codeID, revision, now)
+	if err != nil {
+		return 0, err
+	}
+	return tag.RowsAffected(), nil
 }
 
 func (r Repository) DeleteExpired(ctx context.Context) (int64, error) {

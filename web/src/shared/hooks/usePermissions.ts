@@ -121,6 +121,7 @@ export const ADMIN_FULL_PERMISSIONS: UserPermissionSet = {
     "cert:read",
     "cert:write",
     "cert:delete",
+    "cert:export",
     "webhook:read",
     "webhook:write",
     "webhook:delete",
@@ -140,9 +141,12 @@ export const ADMIN_FULL_PERMISSIONS: UserPermissionSet = {
     "key:read",
     "key:write",
     "key:delete",
+    "key:export",
     "syncer:read",
     "syncer:write",
     "syncer:delete",
+    "syncer:admin",
+    "syncer:run",
     // Legacy aliases kept until the SyncersPage guard migrates (F3.2b).
     "sync:read",
     "sync:write",
@@ -272,6 +276,7 @@ export const ADMIN_FULL_PERMISSIONS: UserPermissionSet = {
     "i18n:write",
     // System
     "dashboard:read",
+    "system:read",
   ],
   resources: [
     "users",
@@ -343,6 +348,8 @@ export const ADMIN_FULL_PERMISSIONS: UserPermissionSet = {
     "metering",
     // Localization
     "i18n",
+    // Instance administration
+    "system",
   ],
 };
 

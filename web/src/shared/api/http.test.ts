@@ -268,3 +268,54 @@ describe("impersonation Authorization injection", () => {
     expect(lastRequestHeaders().Authorization).toBeUndefined();
   });
 });
+
+describe("requestDocumentJson Idempotency-Key", () => {
+  const CANONICAL_V7 = /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+
+  function sentHeaders(): Record<string, string> {
+    const init = fetchMock.mock.calls[0][1] as RequestInit;
+    return init.headers as Record<string, string>;
+  }
+
+  // 管理面写请求缺键会 428（ADR-018）；键必须是规范 UUIDv7，v4 会 422。
+  it("sends a canonical UUIDv7 key on management writes", async () => {
+    fetchMock.mockResolvedValue(mockJsonResponse(200, { id: "u-1" }));
+    await requestDocumentJson("/api/v1/users", { method: "POST", body: "{}" });
+    expect(sentHeaders()["Idempotency-Key"]).toMatch(CANONICAL_V7);
+  });
+
+  it("keys patch and delete writes too", async () => {
+    fetchMock.mockResolvedValue(mockJsonResponse(200, { id: "u-1" }));
+    await requestDocumentJson("/api/v1/users/u-1", { method: "PATCH", body: "{}" });
+    expect(sentHeaders()["Idempotency-Key"]).toMatch(CANONICAL_V7);
+  });
+
+  // 认证面服务端不挂载幂等门：缓存登录响应等于把凭据二次投递给下一个持键请求方。
+  it("keeps authentication handshakes out of response replay", async () => {
+    fetchMock.mockResolvedValue(mockJsonResponse(200, { ok: true }));
+    await requestDocumentJson("/api/v1/auth/login", { method: "POST", body: "{}" });
+    expect(sentHeaders()["Idempotency-Key"]).toBeUndefined();
+  });
+
+  it("keeps protocol handshakes out of response replay", async () => {
+    fetchMock.mockResolvedValue(mockJsonResponse(200, { access_token: "x" }));
+    await requestDocumentJson("/oauth2/token", { method: "POST", body: "grant_type=code" });
+    expect(sentHeaders()["Idempotency-Key"]).toBeUndefined();
+  });
+
+  it("does not key reads", async () => {
+    fetchMock.mockResolvedValue(mockJsonResponse(200, []));
+    await requestDocumentJson("/api/v1/users");
+    expect(sentHeaders()["Idempotency-Key"]).toBeUndefined();
+  });
+
+  it("lets an explicit key win", async () => {
+    fetchMock.mockResolvedValue(mockJsonResponse(200, { id: "u-1" }));
+    await requestDocumentJson("/api/v1/users", {
+      method: "POST",
+      body: "{}",
+      headers: { "Idempotency-Key": "01a0ea76-0c00-7000-8000-0000000000aa" },
+    });
+    expect(sentHeaders()["Idempotency-Key"]).toBe("01a0ea76-0c00-7000-8000-0000000000aa");
+  });
+});

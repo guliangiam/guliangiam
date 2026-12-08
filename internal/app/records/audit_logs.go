@@ -44,15 +44,17 @@ type LoginLogQuery struct {
 
 // LoginLogDTO 是登录日志视图行。
 type LoginLogDTO struct {
-	ID             string    `json:"id"`
-	Result         string    `json:"result"`
-	Username       string    `json:"username"`
-	OrganizationID string    `json:"organizationId"`
-	ApplicationID  string    `json:"applicationId"`
-	IP             string    `json:"ip"`
-	UserAgent      string    `json:"userAgent"`
-	Reason         string    `json:"reason"`
-	CreatedAt      time.Time `json:"createdAt"`
+	ID               string    `json:"id"`
+	Result           string    `json:"result"`
+	Username         string    `json:"username"`
+	OrganizationID   string    `json:"organizationId"`
+	ApplicationID    string    `json:"applicationId"`
+	IP               string    `json:"ip"`
+	UserAgent        string    `json:"userAgent"`
+	Reason           string    `json:"reason"`
+	CreatedAt        time.Time `json:"createdAt"`
+	OrganizationName string    `json:"organizationName"`
+	ApplicationName  string    `json:"applicationName"`
 }
 
 func (s Service) auditReader() (domain.AuditLogReader, error) {
@@ -130,15 +132,17 @@ func (s Service) ListLoginLogs(ctx context.Context, query LoginLogQuery) ([]*Log
 	dtos := make([]*LoginLogDTO, len(items))
 	for i, item := range items {
 		dtos[i] = &LoginLogDTO{
-			ID:             item.ID,
-			Result:         string(item.Result),
-			Username:       item.Username,
-			OrganizationID: item.OrganizationID,
-			ApplicationID:  item.ApplicationID,
-			IP:             item.IP,
-			UserAgent:      item.UserAgent,
-			Reason:         item.Reason,
-			CreatedAt:      item.CreatedAt,
+			ID:               item.ID,
+			Result:           string(item.Result),
+			Username:         item.Username,
+			OrganizationID:   item.OrganizationID,
+			ApplicationID:    item.ApplicationID,
+			IP:               item.IP,
+			UserAgent:        item.UserAgent,
+			Reason:           item.Reason,
+			CreatedAt:        item.CreatedAt,
+			OrganizationName: item.OrganizationName,
+			ApplicationName:  item.ApplicationName,
 		}
 	}
 	return dtos, total, nil

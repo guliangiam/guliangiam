@@ -170,7 +170,7 @@ func TestService_AdminRebindTOTP_Success(t *testing.T) {
 	recordsRepo := &adminRebindRecordsRepo{searchTotal: 0}
 	svc := Service{
 		Clock: svcFakeClock{fixedTime: now},
-		UOW:   svcTestUnitOfWork{users: userRepo, records: recordsRepo},
+		UOW:   &svcTestUnitOfWork{users: userRepo, records: recordsRepo},
 	}
 
 	err := svc.AdminRebindTOTP(context.Background(), AdminRebindTOTPCommand{
@@ -247,7 +247,7 @@ func TestService_AdminRebindTOTP_CoolingDown(t *testing.T) {
 
 	svc := Service{
 		Clock: svcFakeClock{fixedTime: now},
-		UOW:   svcTestUnitOfWork{users: userRepo, records: recordsRepo},
+		UOW:   &svcTestUnitOfWork{users: userRepo, records: recordsRepo},
 	}
 
 	err := svc.AdminRebindTOTP(context.Background(), AdminRebindTOTPCommand{

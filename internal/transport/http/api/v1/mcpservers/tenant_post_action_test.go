@@ -2,6 +2,7 @@ package mcpservers
 
 import (
 	"context"
+	audituow "github.com/guliangiam/guliangiam/internal/app/uow/mock"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -124,7 +125,7 @@ func (p *postMcpProxy) CallTool(context.Context, string, string, map[string]any)
 }
 
 type postMcpUOW struct {
-	appuow.UnitOfWork
+	audituow.AuditUOW
 	repo domain.Repository
 }
 

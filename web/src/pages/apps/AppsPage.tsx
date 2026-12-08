@@ -1,7 +1,7 @@
 import { Card, Col, Row, Typography, Empty, Skeleton } from "antd";
 import { AppstoreOutlined } from "@ant-design/icons";
 import { useTranslation } from "react-i18next";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { getApplicationOptions, type ApplicationOption } from "@/shared/api/iam";
 
@@ -66,58 +66,58 @@ export default function AppsPage() {
       <Row gutter={[16, 16]}>
         {apps.map((app) => (
           <Col key={app.name} xs={12} sm={8} md={6} lg={4}>
-            <Card
-              hoverable
-              className="gl-app-card"
-              variant="borderless"
-              tabIndex={0}
+            <Link
+              to={`/applications/${app.id}`}
+              className="gl-app-card-link"
               aria-label={app.displayName}
-              onClick={() => {
-                if (app.id) {
-                  navigate(`/applications/${app.id}`);
-                }
-              }}
               onKeyDown={(e) => {
-                if (e.key === "Enter" && app.id) {
+                if (e.key === " ") {
+                  e.preventDefault();
                   navigate(`/applications/${app.id}`);
                 }
-              }}
-              style={{
-                textAlign: "center",
-                height: "100%",
-                display: "flex",
-                flexDirection: "column",
-                justifyContent: "center",
               }}
             >
-              <div
+              <Card
+                hoverable
+                className="gl-app-card"
+                variant="borderless"
                 style={{
-                  width: 48,
-                  height: 48,
-                  margin: "0 auto 12px",
-                  borderRadius: 12,
-                  background: "var(--gl-color-primary-bg)",
+                  textAlign: "center",
+                  height: "100%",
                   display: "flex",
-                  alignItems: "center",
+                  flexDirection: "column",
                   justifyContent: "center",
-                  fontSize: 24,
-                  color: "var(--gl-color-primary)",
                 }}
               >
-                {app.logo ? (
-                  <img
-                    src={app.logo}
-                    alt={app.displayName}
-                    style={{ width: 32, height: 32, borderRadius: 8, objectFit: "cover" }}
-                  />
-                ) : (
-                  <AppstoreOutlined />
-                )}
-              </div>
-              <Text strong ellipsis style={{ display: "block" }}>
-                {app.displayName}
-              </Text>
-            </Card>
+                <div
+                  style={{
+                    width: 48,
+                    height: 48,
+                    margin: "0 auto 12px",
+                    borderRadius: 12,
+                    background: "var(--gl-color-primary-bg)",
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    fontSize: 24,
+                    color: "var(--gl-color-primary)",
+                  }}
+                >
+                  {app.logo ? (
+                    <img
+                      src={app.logo}
+                      alt={app.displayName}
+                      style={{ width: 32, height: 32, borderRadius: 8, objectFit: "cover" }}
+                    />
+                  ) : (
+                    <AppstoreOutlined />
+                  )}
+                </div>
+                <Text strong ellipsis style={{ display: "block" }}>
+                  {app.displayName}
+                </Text>
+              </Card>
+            </Link>
           </Col>
         ))}
       </Row>

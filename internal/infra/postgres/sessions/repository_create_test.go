@@ -20,7 +20,7 @@ func TestRepository_Create_Success(t *testing.T) {
 		},
 	}
 	repo := NewRepository(mockDB)
-	entity := &domain.Session{}
+	entity := &domain.Session{TokenHash: "test-token-hash"}
 	err := repo.Create(context.Background(), entity)
 	require.NoError(t, err)
 }
@@ -32,7 +32,7 @@ func TestRepository_Create_Error(t *testing.T) {
 		},
 	}
 	repo := NewRepository(mockDB)
-	entity := &domain.Session{}
+	entity := &domain.Session{TokenHash: "test-token-hash"}
 	err := repo.Create(context.Background(), entity)
 	require.Error(t, err)
 }
@@ -44,7 +44,7 @@ func TestRepository_Update_Success(t *testing.T) {
 		},
 	}
 	repo := NewRepository(mockDB)
-	entity := &domain.Session{}
+	entity := &domain.Session{TokenHash: "test-token-hash"}
 	err := repo.Update(context.Background(), entity)
 	require.NoError(t, err)
 }
@@ -56,7 +56,7 @@ func TestRepository_Update_Error(t *testing.T) {
 		},
 	}
 	repo := NewRepository(mockDB)
-	entity := &domain.Session{}
+	entity := &domain.Session{TokenHash: "test-token-hash"}
 	err := repo.Update(context.Background(), entity)
 	require.Error(t, err)
 }

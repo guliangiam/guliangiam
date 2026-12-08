@@ -15,7 +15,7 @@ import (
 // nil. A credential error makes Login return an error, so anything written by
 // the callback is discarded — exactly what postgres uow does.
 type rollbackAwareLoginUOW struct {
-	loginTestUnitOfWork
+	*loginTestUnitOfWork
 	committed  *loginTestLockoutAttemptRepository
 	begins     int
 	commits    int
@@ -44,11 +44,12 @@ func (u *rollbackAwareLoginUOW) WithinTransaction(ctx context.Context, fn func(c
 	working := &loginTestLockoutAttemptRepository{
 		attempts: cloneLockoutAttempts(u.committed.attempts),
 	}
-	tx := u.loginTestUnitOfWork
-	tx.lockoutAttempt = working
+	previous := u.loginTestUnitOfWork.lockoutAttempt
+	u.loginTestUnitOfWork.lockoutAttempt = working
 
-	if err := fn(ctx, &tx); err != nil {
+	if err := fn(ctx, u.loginTestUnitOfWork); err != nil {
 		// rollback: the working copy is discarded.
+		u.loginTestUnitOfWork.lockoutAttempt = previous
 		return err
 	}
 
@@ -62,7 +63,7 @@ func (u *rollbackAwareLoginUOW) LockoutAttempts() lockoutattempts.Repository {
 }
 
 func newRollbackTestService(uow appuow.AuthUoW) Service {
-	svc := newTestService(loginTestUnitOfWork{})
+	svc := newTestService(&loginTestUnitOfWork{})
 	svc.UOW = uow
 	return svc
 }

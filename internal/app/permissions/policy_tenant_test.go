@@ -2,13 +2,12 @@ package permissions
 
 import (
 	"context"
-	"testing"
-
-	appuow "github.com/guliangiam/guliangiam/internal/app/uow"
+	audituow "github.com/guliangiam/guliangiam/internal/app/uow/mock"
 	enforcerdomain "github.com/guliangiam/guliangiam/internal/domain/enforcers"
 	modeldomain "github.com/guliangiam/guliangiam/internal/domain/models"
 	permissiondomain "github.com/guliangiam/guliangiam/internal/domain/permissions"
 	"github.com/stretchr/testify/assert"
+	"testing"
 )
 
 const (
@@ -21,7 +20,7 @@ const (
 
 // policyScopedUOW exposes the ports used by the permission policy surfaces.
 type policyScopedUOW struct {
-	appuow.UnitOfWork
+	audituow.AuditUOW
 	permissions permissiondomain.Repository
 	enforcers   enforcerdomain.Repository
 	models      modeldomain.Repository
@@ -88,7 +87,7 @@ func newPolicyTestHarness(resources []string) *policyTestHarness {
 	}}}
 	return &policyTestHarness{
 		service: Service{
-			UOW: policyScopedUOW{
+			UOW: &policyScopedUOW{
 				permissions: permissionRepo,
 				enforcers:   enforcers,
 				models:      models,

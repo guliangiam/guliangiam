@@ -43,7 +43,7 @@ func newVerifiedLockPutHarness(user *userdomain.User) (*Service, **userdomain.Us
 	}
 	svc := &Service{
 		Clock: svcFakeClock{fixedTime: time.Now()},
-		UOW:   svcTestUnitOfWork{users: userRepo},
+		UOW:   &svcTestUnitOfWork{users: userRepo},
 	}
 	return svc, &savedProfile
 }

@@ -17,15 +17,15 @@
 
 | ID | 安全不变量 | 声明锚点 | AC 覆盖 | 落点 |
 |---|---|---|---|---|
-| S-01 | 三类密码学资产（随机串 / 密钥对 / 证书）各有独立存储形态与读面，不得混用 | 本节；§2.7 | （待补 AC） | `contracts/schema/20_identity.yaml`（`client_secret_hash`）、`contracts/schema/40_session.yaml`（`token_hash`）、`contracts/schema/80_governance.yaml`（`keys`/`certs`） |
-| S-02 | 私钥只以密文形态落库或仅在部署期注入，读接口与导出不得回传明文 | §2.7；AC-JWKS-001 | AC-JWKS-001 | `internal/app/keys/dto.go`、`internal/app/certs/mapper.go` |
+| S-01 | 三类密码学资产（随机串 / 密钥对 / 证书）各有独立存储形态与读面，不得混用 | 本节；§2.7 | AC-CRYPTO-004 | `contracts/schema/20_identity.yaml`（`client_secret_hash`）、`contracts/schema/40_session.yaml`（`token_hash`）、`contracts/schema/80_governance.yaml`（`keys`/`certs`） |
+| S-02 | 私钥只以密文形态落库或仅在部署期注入，读接口不得回传明文；唯一放行的明文出口是同时满足三重闸门（钉选专属权限点 `keys:export`/`certs:export`、`key.exported`/`certs.exported` 审计、`Cache-Control: no-store`）的一次性导出端点（G8 系列经显式授权能力，见 AC-KEY-004） | §2.7；AC-JWKS-001；AC-KEY-004 | AC-JWKS-001、AC-KEY-004 | `internal/app/keys/dto.go`、`internal/app/certs/mapper.go`、`internal/app/keys/export_key.go`、`internal/app/certs/export_cert.go` |
 | S-03 | 缺失密钥 fail-close：所有环境拒绝启动，无明文降级；签发路径不得改用占位密钥 | §2.7 红线；§2.21 | AC-KEY-003、AC-CRYPTO-001 | `internal/platform/crypto/field_encryption.go`、`internal/bootstrap/wire_jwks_keys.go` |
-| S-04 | 所有 bearer 凭据只存哈希（可带前缀），明文仅在创建/轮换响应出现一次 | §2.17 | AC-TOKEN-013、AC-SESSION-002 | `internal/platform/crypto/token_hash.go`、`contracts/schema/40_session.yaml` |
+| S-04 | 所有 bearer 凭据只存哈希（可带前缀），明文仅在创建/轮换响应出现一次 | §2.17 | AC-TOKEN-013、AC-SESSION-002 | `internal/platform/crypto/token_hash.go`、`internal/domain/sessions/credential.go`、`contracts/schema/40_session.yaml`（`session_credentials.token_hash`）；运行期验证证据统一见 ADR-040 |
 | S-05 | 审计与业务同事务写入，`records` 以哈希链串联并锚定 | [ADR-031](../adr/ADR-031-region-residency-sm-crypto-audit-chain.md)；[audit.md](../design/infrastructure/audit.md) | AC-AUDITCHAIN-001、AC-AUDITCHAIN-002 | `contracts/schema/60_audit.yaml`、`internal/platform/outbox/providers/audit/chain.go` |
 | S-06 | 租户隔离双防线：RLS FORCE 强制 + TenantFilter 作用域注入（StrictMode=false，未认证请求显式回落 built-in 供公开 discovery），无作用域即空结果 | §2.9.1；ADR-016、ADR-036 | AC-TENANT-003、AC-RLS-001、AC-RLS-002 | `contracts/registries/tenant-isolation.yaml`、`internal/platform/db/rls.go`、`internal/transport/http/middleware/tenant_filter.go` |
 | S-07 | 授权 fail-close：Casbin/ReBAC 不可用或评估出错一律拒绝（503） | §2.8 | AC-PERM-001、AC-PERM-003、AC-PERM-004 | `internal/transport/http/api/v1/auth/auth_middleware.go`、`route.Definition.Permission` |
 | S-08 | 跨租户访问统一返回 404，与「资源不存在」不可区分 | §2.9.1 | AC-TENANT-001、AC-TENANT-002 | `internal/transport/http/middleware/tenant_resolution.go`、`internal/transport/http/route` |
-| S-09 | 公开白名单精确到「方法 + 路径模板」，禁止整前缀豁免 | §2.8 | AC-PERM-004 | `internal/transport/http/api/v1/auth/auth_paths.go`、`contracts/registries/surfaces.yaml` |
+| S-09 | 公开白名单仅两种形态：精确「方法 + 路径模板」（`PublicRuleExact`）与协议前缀族（`PublicRuleFamily`）；前缀族必须与 `contracts/registries/surfaces.yaml` 声明的协议面逐一对应且只覆盖租户级协议端点（如根级 CAS 为 `/cas/{organizationSlug}/{applicationSlug}/*` 作用域模板），不得覆盖管理面/业务面。挂载在受保护组内的会话内协议端点（如 `/api/v1/auth/cas/*`，含 `/login` 重定向入口与 `serviceValidate` 等）经认证中间件保护，不属于公开前缀豁免；根路径未挂载的族前缀（泛型 `/cas/`）在路由契约中无对应端点，豁免仅在真实协议端点上生效 | §2.8 | AC-PERM-004 | `internal/transport/http/api/v1/auth/auth_paths.go`、`contracts/registries/surfaces.yaml` |
 | S-10 | 拒绝与越权同样写审计，不存在「只拒绝不记录」路径 | §2.9 | AC-TENANT-001/002 的审计子句 | `internal/app/*/audit_outbox.go`、`records` |
 | S-11 | 缓存只承载可重建数据，缺失回源，吊销事件驱动失效 | §2.8；ADR-010 | AC-TOKEN-004、AC-PERM-002 | `contracts/registries/cache.yaml` |
 | S-12 | 一切外部副作用经 Outbox 异步投递，请求路径禁同步外呼 | ADR-008；[outbox.md](../design/infrastructure/outbox.md) | AC-OUTBOX-001/002/003、AC-EVENT-001/002 | `internal/platform/outbox`、`contracts/registries/outbox.yaml` |
@@ -35,7 +35,7 @@
 | S-16 | 密钥轮换重叠窗口 ≥ 2 × max token TTL；retired 后宽限期结束才物理删除 | ADR-015；§2.17 | AC-JWKS-001、AC-JWKS-002、AC-TOKEN-007 | `contracts/registries/lifecycle.yaml`（`rotation_overlap_days`） |
 | S-17 | 审计链锚定 + WORM 归档，链段闭环前禁止物理删除 | ADR-031；[audit.md](../design/infrastructure/audit.md) | AC-AUDITCHAIN-002 | `contracts/schema/60_audit.yaml`（`audit_chain_anchors`） |
 | S-18 | 个人数据与审计数据按区域落盘，不跨区域复制 | ADR-031；[multi-region.md](multi-region.md) | AC-DR-002 | `contracts/schema/10_tenant.yaml`（`organizations.region_code`） |
-| S-19 | 平台管理员跨租户 scope 有效性 = 未过期 && (is_bootstrap ‖ approved_by 非空) | [permissions.md §7.4](../design/iam/permissions.md#74-作用域有效性判定口径)；ADR-036 | （待补 AC） | `contracts/registries/lifecycle.yaml`（`platform_admin_scopes`）、`internal/infra/postgres/platform_admins/sql.go` |
+| S-19 | 平台管理员跨租户 scope 有效性 = 未过期 && (is_bootstrap ‖ approved_by 非空) | [permissions.md §7.4](../design/iam/permissions.md#74-作用域有效性判定口径)；ADR-036 | AC-PERM-005 | `contracts/registries/lifecycle.yaml`（`platform_admin_scopes`）、`internal/infra/postgres/platform_admins/sql.go` |
 | S-20 | 密码存储用 Argon2id；平台基线 ≥14 位 + 密码历史 + 过期 + 泄露检查 | §2.11、§2.12 | AC-AUTH-003（复杂度）；历史/过期/泄露检查（待补 AC） | `internal/app/users/password_validation.go`（复杂度与历史）、`internal/domain/organizations/password_policy.go`（`DefaultPasswordMinLength`）、`internal/app/auth/password_state.go`（过期） |
 | S-21 | 账号锁定：15 分钟窗口 5 次失败 → 锁定 30 分钟，锁定判定先于密码校验 | §2.18 | AC-AUTH-002、AC-AUTH-006 | `internal/app/auth/account_lockout.go`、`contracts/schema/80_governance.yaml` |
 
@@ -61,12 +61,12 @@ RelayState 的签名与校验**只发生在后端**，密钥不进入浏览器�
 - 前端：只透传 RelayState；`stripRelayStateEnvelope` 仅用于本地解析，不作为安全校验。
 - IdP 角色（`HandleSAMLRedirect`、`handleLoggedInSAML`）：外部 SP 传入的 RelayState 必须原样回传（SAML 2.0 §3.4），不重签、不改写。
 
-### 2.3 TLS 1.3 强制
+### 2.3 TLS 终止边界与进程内协商基线
 
-- 生产环境 `MinVersion: tls.VersionTLS13`
-- 密码套件：`TLS_AES_128_GCM_SHA256`, `TLS_AES_256_GCM_SHA384`, `TLS_CHACHA20_POLY1305_SHA256`
-- 曲线偏好：`X25519`, `CurveP256`
-- HTTP 请求 → 301 重定向至 HTTPS
+- **入口终止**：Ingress/LB 的协议版本、套件与 HTTP→HTTPS 重定向属于部署配置，见 [deployment.md §4](../operations/deployment.md#4-tls-与边界安全) 与 [security-ops.md §3.4](../operations/security-ops.md#34-tls-配置)；应用 SecurityHeaders 中间件不提供 301 重定向。
+- **进程内 HTTPS**：`internal/bootstrap/run.go` 仅在同时配置 `TLS_CERT_FILE`/`TLS_KEY_FILE` 时调用 `ListenAndServeTLS`。`internal/bootstrap/server.go` 在生产环境或配置进程内证书时使用 `MinVersion: tls.VersionTLS13`，套件为 `TLS_AES_128_GCM_SHA256`、`TLS_AES_256_GCM_SHA384`、`TLS_CHACHA20_POLY1305_SHA256`，曲线偏好为 `X25519`、`CurveP256`。由 Ingress 终止 TLS 时，该进程内基线不构成实际应用监听能力。
+- **可选客户端证书**：进程内配置使用 `tls.RequestClientCert`，握手请求证书但不在 TLS 层拒绝未知证书；`tls_client_auth` 的证书链与注册绑定由应用层验证。可信代理模式只从 `TRUSTED_PROXY_CIDRS` 指定的直连代理接收转发的已校验证书，见 `internal/platform/mtls/forwarded.go` 与 deployment §2.2。
+- **内部/出站连接**：数据库使用 DSN 的 `sslmode`，LDAP、SMTP、syslog、KMS 等适配器各自配置 TLS；不得把入口或进程内 TLS 基线推广为所有内部连接统一 mTLS 或统一证书有效期。
 
 ### 2.4 HSTS Preload
 
@@ -92,7 +92,7 @@ RelayState 的签名与校验**只发生在后端**，密钥不进入浏览器�
 
 provider 凭据由仓储 mapper 在写入前加密、读取时只接受 envelope 令牌；历史明文行读取 fail-closed，必须由 `go run ./cmd/migrate encrypt-provider-secrets` 回填（`-dry-run` 只统计、`-verify` 存在明文即非零退出）。密钥轮换覆盖的列以 `internal/platform/crypto/reencrypt_job.go` 的 `DefaultEncryptedColumns` 为唯一事实源，一致性由 `scripts/check-encrypted-columns.py` 校验；轮换必须发生在回填之后。
 
-> **红线**：`ENCRYPTION_KEY_CURRENT` 缺失时**所有环境**拒绝启动（无明文降级路径，ADR-021）。`applications.client_secret` 使用 Argon2id 单向哈希存储，不属于 AES-256-GCM 加密适用场景。哈希 vs 字段加密的判定边界见《开发规范手册》。
+> **红线**：`ENCRYPTION_KEY_CURRENT` 缺失时**所有环境**拒绝启动（无明文降级路径，ADR-021）。OAuth Client Secret 的当前哈希写入 `app_client_secrets.secret_hash`，活动凭据实例登记于同一表；`app_oauth_config.client_secret_hash` 仅为待弃用的历史兼容列，新写入不再使用。哈希使用 Argon2id 单向算法，不属于 AES-256-GCM 加密适用场景。哈希 vs 字段加密的判定边界见《开发规范手册》。
 
 ### 2.8 Fail-Close 机制
 
@@ -155,7 +155,7 @@ provider 凭据由仓储 mapper 在写入前加密、读取时只接受 envelope
 | RLS（PostgreSQL） | 租户表 `ENABLE` + `FORCE ROW LEVEL SECURITY`，策略谓词由 `contracts/schema` 声明；请求经 `set_config(..., true)` 注入事务级（LOCAL）作用域，事务结束自动失效；连接池 `AfterConnect` 钩子以 SESSION 级空值兜底（fail-closed，`internal/platform/db/rls.go`） | 全部带 `organization_id` 的表 | 无作用域 → 空结果（fail-close） |
 | 显式过滤（MySQL 等无 RLS 方言） | 仓储语句显式 `WHERE organization_id = ?`；租户值来自 handler 的可信上下文，不由客户端决定 | 同上 | 缺失租户 → 拒绝执行 |
 
-**handler 侧强制约束**：请求体/query/header 里的 `organizationId` 不是可信输入，必须经 `auth.TrustedOrganizationID` 解析；只有平台管理员（显式跨租户经 ScopeAuthorizer 批准后落到单一目标租户）才能指定目标租户。该规则把「MySQL 无 RLS」从依赖数据库兜底转成依赖代码契约。显式跨租户的 target 精确过滤决策见 [ADR-036](../adr/ADR-036-scope-aware-rls-hybrid.md)，实现跟踪 `OPEN-API-42`；`system` 与平台管理员无显式 target 的旁路必须写审计。
+**handler 侧强制约束**：请求体/query/header 里的 `organizationId` 不是可信输入，必须经 `auth.TrustedOrganizationID` 解析；只有平台管理员（显式跨租户经 ScopeAuthorizer 批准后落到单一目标租户）才能指定目标租户。该规则把「MySQL 无 RLS」从依赖数据库兜底转成依赖代码契约。显式跨租户的 target 精确过滤与旁路审计约束见 [ADR-036](../adr/ADR-036-scope-aware-rls-hybrid.md)；C2 多租户集合不在该决策范围内，需产品承诺与新 ADR。`system` 与平台管理员无显式 target 的旁路必须写审计。
 
 **中间件层兜底**：`TenantResolutionMiddleware` 把 query `organizationId` 与请求体/header 的
 目标租户一并解析；非平台管理员使用他租户 slug（无法在中间件层解析为 UUID、ScopeAuthorizer
@@ -176,9 +176,9 @@ E2E 必须判失败而不是 SKIP（`web/e2e/route-sweep.spec.ts`）。
 
 ### 2.11 密码策略加固
 
-- 组织级 `PasswordPolicy` 强制：MinLength/MaxLength/RequireUppercase/RequireLowercase/RequireDigit/RequireSpecial
+- 组织级 `PasswordPolicy` 只能加严平台基线：最小长度 14–128、最大长度 14–128 且不小于最小长度、大小写/数字/特殊字符四类全部必选、常见密码与用户名拒绝、历史至少 5 条、过期 1–90 天；写入口突破基线返回 422，历史弱配置由 `EffectivePasswordPolicy` 运行期归一化，不得回退为弱策略。
 - 密码历史检查：新密码与 `user_password_history` 表中最近 N 个哈希对比
-- 密码过期：登录检查 `passwordExpireDays`，过期时设置 `NeedUpdatePassword=true`
+- 密码过期：登录与请求门禁依据生效策略 `passwordMaxAgeDays` 检查 `PasswordUpdatedAt`，过期时要求改密；该字段不存在或历史弱值均不能关闭平台过期基线。
 
 ### 2.12 密码哈希
 
@@ -240,6 +240,7 @@ Refresh token 轮换 + 族撤销：
 4. 检测并缓解 token 盗窃：攻击者使用窃取的 token 后，合法客户端的下一次轮换将触发族撤销
 5. Access token 和 refresh token 以 SHA-256 哈希存储；原始值创建后不再返回
 6. Refresh token 密文以固定可识别前缀标记；落库只存 SHA-256 哈希，原始密文仅存在于换码端点的内存中，不落盘、不入日志
+7. **会话 Cookie 已哈希化（ADR-040）**：Cookie 值为 `gl_sess_` 前缀的 256 bit 随机凭据，`session_credentials` 只存 SHA-256；内部 `sessions.id` 仅用于审计、管理面与 CAS 关联，OIDC `sid` 保持独立。缓存以 token 哈希为索引、内部 ID 为会话键；缓存命中时仍在同一 RLS 策略事务内按内部 ID 读取权威活性字段，撤销不依赖 Redis DEL 成功。MySQL 仓储同样实现凭据表与哈希回源，不回退按主键认证；其 UoW 暂不使用 Redis 快速路径。
 
 ### 2.18 账户锁定
 
@@ -263,7 +264,8 @@ Refresh token 轮换 + 族撤销：
 | Cookie HttpOnly | Yes | Prevents XSS-based token theft |
 | Cookie Secure | Yes | HTTPS only |
 | Cookie SameSite | Lax | Prevents CSRF while allowing top-level navigations |
-| Session storage | Server-side (PostgreSQL) | Cookie contains only session ID |
+| Session storage | Server-side (PostgreSQL) | Cookie contains only a hashed-at-rest `gl_sess_` credential, never the internal session ID (ADR-040) |
+| Cache revocation | Authoritative DB liveness on every cache-hit auth | Redis hash/session index is a projection only; the policy transaction also reads `sessions.state/expires_at/revoked_at/last_seen_at` by internal ID, so failed cross-instance deletion cannot resurrect a revoked session |
 | Session expiry | Configurable per application | Idle + absolute timeout |
 | Session state machine | 见 ADR-013 | 固定/劫持防护 |
 
@@ -339,7 +341,7 @@ Service Account（SA）作为**非人主体一等公民**，与人类用户并�
 ### 4.3 与令牌通道的合流
 
 - SA 走 client_credentials（协议面令牌端点承载）为「直接凭证」路径
-- 联邦信任经 Token Exchange（协议面 `POST /api/v1/auth/tokens:exchange`）为「外部身份换发」路径
+- 联邦信任经 Token Exchange（协议面 `POST /api/v1/auth/tokens/exchange`）为「外部身份换发」路径
 - 两条路径产出同一令牌语义（相同 claim 框架、可区分 actor/subject）
 
 ### 4.4 短期凭据与凭据主权
@@ -360,6 +362,19 @@ SA/身份池身份命名采用可映射到 SPIFFE ID（`spiffe://trust-domain/pa
 - PKCE S256 强制：§1 安全红线
 - PDP/PEP/PIP 映射与 fail-close：《layers》§5.1
 - RBAC/ABAC/ReBAC 三引擎分工：《layers》§5.2
+
+### 5.1 上下文资源服务器契约（AI / Commerce）
+
+AI 网关与 Commerce 作为有界上下文，**不持有第二套身份存储**（[ADR-039](../adr/ADR-039-iam-bounded-contexts-control-plane.md)）。它们对外的 HTTP 边界按面分工如下，租户一律来自可信来源，请求中的 `organizationId` 不作为凭据：
+
+| 面 | 代表路径 | 认证 | 租户来源 | 拒绝语义 | 实现锚点 |
+| --- | --- | --- | --- | --- | --- |
+| AI 管理面 | `/api/v1/ai/**`（providers/models/aliases/routes/api-keys/quotas/usage/prices/health） | IAM 会话 + PEP | 会话租户作用域，平台管理员可显式 target | 无会话 401；权限不足 403；ReBAC 不可用 503 | `internal/transport/http/api/v1/auth/auth_middleware.go`、`aigateway/tenant_scope.go` |
+| AI 数据面 | `/api/v1/ai/faces/{openai,anthropic,gemini}/**` | AI API Key（`Authorization`/`x-api-key`） | 由认证 key 的 `organizationId` 绑定，Strict 作用域 | 缺 key / 未知 key / 吊销 / 过期 401；解析链跨租户 401 | `internal/app/aigateway/gateway_core.go`、`gateway_quota.go`（`route`） |
+| Commerce 管理面 | `/api/v1/orders`、`/api/v1/pay-channel-configs` 等 | IAM 会话 + PEP | 会话租户作用域 | 无会话 401；权限不足 403 | `internal/transport/http/api/v1/auth/auth_middleware.go` |
+| 支付回调 | `/api/v1/payments/notify/{providerType}` | 渠道签名/验签（无 IAM 会话，独立注册） | 负载中的 trade no；App 层回查本地订单校验金额/币种绑定 | 验签失败 401 且不落账；验签材料未配置 fail-closed 503；重复投递幂等 no-op | `internal/transport/http/api/v1/payments/notify.go`、`payments/chi.go`（`RegisterNotifyChiRoutes`） |
+
+跨进程/外部资源服务器不依赖本地会话：以 IAM 签发的访问令牌 + introspection（`/api/v1/auth/oauth2/introspect`、`/api/v1/tokens/introspect`）或权限决策结果作为唯一鉴权依据；拒绝路径（无令牌、越权、跨租户）由 `internal/transport/http/api/v1/auth/authorization_face_deny_test.go` 与 `internal/app/aigateway/gateway_tenant_deny_test.go` 固定。
 
 ## 6. 等保 2.0 三级合规口径
 

@@ -194,6 +194,14 @@ def _collect_routes(
     seen_arrays: set[str],
 ) -> None:
     """Record routes from a route-array body, recursing into children and spreads."""
+    # Array-level spreads (`...identityRoutes`) are not enclosed in a route
+    # object, so split_objects() does not return them. Expand each named array
+    # at the current layout base exactly once.
+    for name in _top_level_spreads(body):
+        if name in arrays and name not in seen_arrays:
+            seen_arrays.add(name)
+            text, index = arrays[name]
+            _collect_routes(_extract_array(text, index), base, routes, arrays, seen_arrays)
     for obj in split_objects(body):
         path_match = re.search(r'path:\s*"([^"]*)"', obj)
         element = re.search(r"<(\w+)[\s/>]", obj)
@@ -260,35 +268,12 @@ def parse_router() -> tuple[dict[str, str], dict[str, str], dict[str, str], set[
 
     entry = ROUTER.read_text(encoding="utf-8")
     routes: dict[str, str] = {}
-    # Base path each spread module is mounted under: a module spread into a layout
-    # route's children is relative to that route, a top-level spread is absolute.
-    bases: dict[str, str] = {}
     start = entry.index("createBrowserRouter(")
     body = _extract_array(entry, entry.index("[", start))
-    for obj in split_objects(body):
-        path_match = re.search(r'path:\s*"([^"]*)"', obj)
-        element = re.search(r"<(\w+)[\s/>]", obj)
-        children = re.search(r"children:\s*\[", obj)
-        if not children:
-            if path_match and element:
-                routes[path_match.group(1)] = element.group(1)
-            continue
-        base = path_match.group(1) if path_match else ""
-        if path_match and element:
-            routes[base] = element.group(1)
-        child_body = _extract_array(obj, obj.index("[", children.start()))
-        for name in _top_level_spreads(child_body):
-            bases[name] = base
-        _collect_routes(child_body, base, routes, arrays, set())
-
-    for name in _top_level_spreads(body):
-        bases.setdefault(name, "")
-
-    seen_arrays = set(bases)
-    for name, base in bases.items():
-        if name in arrays:
-            text, index = arrays[name]
-            _collect_routes(_extract_array(text, index), base, routes, arrays, seen_arrays)
+    # Walk layout routes recursively. A pathless root/layout has base "" and
+    # must not hide the children nested below it. Each named route array is
+    # expanded once, at the base of the layout where it is spread.
+    _collect_routes(body, "", routes, arrays, set())
 
     return routes, lazy_imports, static_imports, local_components
 

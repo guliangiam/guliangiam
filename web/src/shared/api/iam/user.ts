@@ -441,17 +441,26 @@ export async function updateUserCollections(
   });
 }
 
-/** Sends a verification code to the user's stored email or phone. */
+/**
+ * Sends a verification code to the user's stored email or phone.
+ * 服务端复用公开的强制发码门（EnforceCaptchaForCodeDelivery），没有确认过的人机
+ * 答案投递必被拒，所以答案与请求同批提交。
+ */
 export async function sendUserContactVerification(
   id: string,
   channel: ContactVerificationChannel,
   organizationId?: string,
+  answer?: { captchaId: string; token: string },
 ): Promise<ContactVerificationTicket> {
   const response = await requestDocumentJson<ContactVerificationTicket>(
     withOrgQuery(USER_CONTACT_VERIFICATION_SEND(id), organizationId),
     {
       method: "POST",
-      body: JSON.stringify({ channel }),
+      body: JSON.stringify({
+        channel,
+        captchaId: answer?.captchaId ?? "",
+        captchaToken: answer?.token ?? "",
+      }),
       headers: {
         "Content-Type": "application/json",
       },

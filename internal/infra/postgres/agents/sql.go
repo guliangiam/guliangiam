@@ -42,6 +42,11 @@ SET display_name = $1,
     revision = revision + 1
 WHERE id = $11::uuid AND revision = $10 AND organization_id = guliangiam.resolve_org_id($12) RETURNING revision`
 
+	querySelectAgentRevision = `
+SELECT revision
+FROM "guliangiam".agents
+WHERE id = $1::uuid AND organization_id = guliangiam.resolve_org_id($2)`
+
 	queryDeleteAgent = `
 DELETE FROM "guliangiam".agents
 WHERE id = $1::uuid AND organization_id = guliangiam.resolve_org_id($2)`

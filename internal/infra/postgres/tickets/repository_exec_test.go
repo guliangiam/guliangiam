@@ -7,6 +7,7 @@ import (
 	domain "github.com/guliangiam/guliangiam/internal/domain/tickets"
 	"github.com/guliangiam/guliangiam/internal/infra/postgres/shared"
 	apperrors "github.com/guliangiam/guliangiam/internal/platform/errors"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -80,6 +81,11 @@ func TestTickets_Update_ZeroRowsReturnsNotFound(t *testing.T) {
 	db := &shared.MockDBTX{
 		ExecFn: func(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error) {
 			return pgconn.NewCommandTag("UPDATE 0"), nil
+		},
+		QueryRowFn: func(ctx context.Context, sql string, args ...any) pgx.Row {
+			assert.Equal(t, QueryGetByID, sql)
+			assert.Equal(t, []any{"test-1", "org-1"}, args)
+			return shared.NewMockRow(nil, pgx.ErrNoRows)
 		},
 	}
 	repo := NewRepository(db)

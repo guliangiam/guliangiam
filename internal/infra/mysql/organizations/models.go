@@ -54,6 +54,8 @@ type organizationRow struct {
 	CreatedAt              time.Time
 	UpdatedAt              time.Time
 	Revision               int64
+	// DefaultApplicationName 来自 LEFT JOIN applications：默认应用不可见或已删除时为空串。
+	DefaultApplicationName string
 }
 
 // organizationSettingsRow 是 organization_settings 表的扫描目标。

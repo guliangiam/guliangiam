@@ -30,7 +30,7 @@ func (s *Service) UpdateUserPreferredMfa(ctx context.Context, command UpdateUser
 		}
 
 		if command.Revision > 0 && user.Revision != command.Revision {
-			return apperrors.NewConflict("user revision mismatch")
+			return apperrors.NewRevisionMismatch("user", user.Revision)
 		}
 
 		mfaType := strings.TrimSpace(command.MfaType)

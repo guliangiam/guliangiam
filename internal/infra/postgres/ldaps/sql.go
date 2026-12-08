@@ -103,6 +103,10 @@ SET display_name = $1,
 WHERE id = $24::uuid AND revision = $23
   AND organization_id = guliangiam.resolve_org_id($25) RETURNING revision`
 
+	querySelectLdapRevision = `
+SELECT revision FROM "guliangiam".ldaps
+WHERE id = $1::uuid AND organization_id = guliangiam.resolve_org_id($2)`
+
 	queryDeleteLdap = `
 DELETE FROM "guliangiam".ldaps
 WHERE id = $1::uuid AND organization_id = guliangiam.resolve_org_id($2)`

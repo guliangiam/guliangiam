@@ -64,6 +64,9 @@ vi.mock("react-router-dom", () => ({
   Link: ({ children }: { children: ReactNode }) => <span>{children}</span>,
   useNavigate: () => vi.fn<() => void>(),
   useParams: () => ({ id: "adapter-1" }),
+  useSearchParams: () => [new URLSearchParams(), vi.fn<() => void>()],
+  useLocation: () => ({ key: "default", search: "", pathname: "/" }),
+  useNavigationType: () => "POP",
 }));
 
 vi.mock("react-i18next", () => ({

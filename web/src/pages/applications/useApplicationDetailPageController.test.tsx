@@ -21,6 +21,10 @@ const {
   mockUpdateApplication,
   mockUpdateApplicationProviderBindings,
   mockGetApplicationClientCertificates,
+  mockGetProviders,
+  mockGetIamFaceIdProvidersPaginated,
+  mockGetIamCaptchaProvidersPaginated,
+  mockGetIamNotificationProvidersPaginated,
   mockRouteParams,
   mockMessage,
 } = vi.hoisted(() => ({
@@ -29,6 +33,10 @@ const {
   mockUpdateApplication: vi.fn<(...args: unknown[]) => Promise<unknown>>(),
   mockUpdateApplicationProviderBindings: vi.fn<(...args: unknown[]) => Promise<unknown>>(),
   mockGetApplicationClientCertificates: vi.fn<(...args: unknown[]) => Promise<unknown>>(),
+  mockGetProviders: vi.fn<(...args: unknown[]) => Promise<unknown>>(),
+  mockGetIamFaceIdProvidersPaginated: vi.fn<(...args: unknown[]) => Promise<unknown>>(),
+  mockGetIamCaptchaProvidersPaginated: vi.fn<(...args: unknown[]) => Promise<unknown>>(),
+  mockGetIamNotificationProvidersPaginated: vi.fn<(...args: unknown[]) => Promise<unknown>>(),
   mockRouteParams: { applicationId: "new" },
   mockMessage: {
     success: vi.fn<(content: unknown) => void>(),
@@ -84,7 +92,22 @@ vi.mock("@/shared/api/iam/group", () => ({
 }));
 
 vi.mock("@/shared/api/iam/provider-extended", () => ({
-  getProviders: vi.fn<() => Promise<unknown>>(async () => []),
+  getProviders: (...args: unknown[]) => mockGetProviders(...args),
+}));
+
+vi.mock("@/shared/api/iam/face-id-provider", () => ({
+  getIamFaceIdProvidersPaginated: (...args: unknown[]) =>
+    mockGetIamFaceIdProvidersPaginated(...args),
+}));
+
+vi.mock("@/shared/api/iam/captcha-provider", () => ({
+  getIamCaptchaProvidersPaginated: (...args: unknown[]) =>
+    mockGetIamCaptchaProvidersPaginated(...args),
+}));
+
+vi.mock("@/shared/api/iam/notification-provider", () => ({
+  getIamNotificationProvidersPaginated: (...args: unknown[]) =>
+    mockGetIamNotificationProvidersPaginated(...args),
 }));
 
 vi.mock("@/shared/hooks/useResourceNames", () => ({
@@ -145,6 +168,18 @@ function createApplicationDetail(overrides: Record<string, unknown> = {}) {
     revision: 3,
     ...overrides,
   };
+}
+
+function mockUnifiedProviders(...ids: string[]) {
+  mockGetProviders.mockResolvedValue(
+    ids.map((id) => ({
+      id,
+      name: id,
+      type: "OAuth",
+      category: "OAuth",
+      organizationId: "org-1",
+    })),
+  );
 }
 
 describe("validateApplicationConfigValues", () => {
@@ -455,6 +490,25 @@ describe("useApplicationDetailPageController edit flow", () => {
     vi.clearAllMocks();
     mockRouteParams.applicationId = "app-1";
     mockGetApplicationClientCertificates.mockResolvedValue([]);
+    mockGetProviders.mockResolvedValue([]);
+    mockGetIamFaceIdProvidersPaginated.mockResolvedValue({
+      items: [],
+      total: 0,
+      page: 1,
+      pageSize: 100,
+    });
+    mockGetIamCaptchaProvidersPaginated.mockResolvedValue({
+      items: [],
+      total: 0,
+      page: 1,
+      pageSize: 100,
+    });
+    mockGetIamNotificationProvidersPaginated.mockResolvedValue({
+      items: [],
+      total: 0,
+      page: 1,
+      pageSize: 100,
+    });
     useSessionStore.setState({
       account: null,
       organization: {
@@ -466,6 +520,96 @@ describe("useApplicationDetailPageController edit flow", () => {
       },
       impersonatedUser: null,
     });
+  });
+
+  it("excludes dedicated CAPTCHA providers from new provider item candidates", async () => {
+    mockGetApplication.mockResolvedValue(createApplicationDetail());
+    mockGetProviders.mockResolvedValue([
+      {
+        id: "provider-unified",
+        name: "Unified OAuth",
+        type: "OAuth",
+        category: "OAuth",
+        organizationId: "org-1",
+      },
+    ]);
+    mockGetIamCaptchaProvidersPaginated.mockResolvedValue({
+      items: [
+        {
+          id: "captcha-1",
+          organizationId: "org-1",
+          name: "Dedicated Captcha",
+          providerType: "turnstile",
+          siteKey: "site-key",
+          isEnabled: true,
+          createdAt: "2026-01-01T00:00:00Z",
+          updatedAt: "2026-01-01T00:00:00Z",
+          revision: 1,
+        },
+      ],
+      total: 1,
+      page: 1,
+      pageSize: 100,
+    });
+
+    const { result } = renderController();
+    await waitFor(() => expect(result.current.detail).not.toBeNull());
+    await waitFor(() => expect(mockGetIamNotificationProvidersPaginated).toHaveBeenCalled());
+
+    await waitFor(() =>
+      expect(result.current.providerOptions.map((option) => option.value)).toEqual([
+        "provider-unified",
+      ]),
+    );
+  });
+
+  it("preserves historical CAPTCHA provider items without adding unified bindings", async () => {
+    const historicalItems = [
+      {
+        provider: "captcha-legacy",
+        canSignUp: false,
+        canSignIn: true,
+        canUnlink: false,
+        alertType: "warning",
+        prompt: "Keep the legacy CAPTCHA row",
+        prompted: true,
+        rule: "default",
+      },
+    ];
+    mockGetApplication.mockResolvedValue(
+      createApplicationDetail({ providerIds: [], providerItems: historicalItems }),
+    );
+    mockUpdateApplication.mockResolvedValue(undefined);
+
+    const { result } = renderController();
+    await waitFor(() => expect(result.current.detail).not.toBeNull());
+    await waitFor(() => expect(result.current.providersQuery.isSuccess).toBe(true));
+
+    const values = createDefaultApplicationConfigFormValues("org-1");
+    values.slug = "existing-app";
+    values.displayName = "Existing App";
+    values.providerItems = structuredClone(historicalItems);
+
+    await act(async () => {
+      await result.current.handleSave(values);
+    });
+
+    const payload = mockUpdateApplication.mock.calls[0][1] as Record<string, unknown>;
+    expect(payload.providerItems).toEqual(historicalItems);
+    expect(mockUpdateApplicationProviderBindings).not.toHaveBeenCalled();
+  });
+
+  it("restores the loaded server snapshot on reset instead of clearing to initialValues", async () => {
+    mockGetApplication.mockResolvedValue(createApplicationDetail());
+
+    const { result } = renderController();
+    await waitFor(() => expect(result.current.initializedEntityKey).toBe("app-1"));
+
+    act(() => result.current.configForm.setFieldValue("displayName", "Unsaved Name"));
+    act(() => result.current.handleReset());
+
+    expect(result.current.configForm.getFieldValue("displayName")).toBe("Existing App");
+    expect(result.current.configForm.getFieldValue("revision")).toBe(3);
   });
 
   it("sends certificates built from the editor inside the configuration PATCH", async () => {
@@ -600,6 +744,7 @@ describe("useApplicationDetailPageController edit flow", () => {
 
   it("derives changed provider bindings from provider items after the configuration PATCH", async () => {
     mockGetApplication.mockResolvedValue(createApplicationDetail({ providerIds: ["provider-a"] }));
+    mockUnifiedProviders("provider-a", "provider-b");
     mockUpdateApplication.mockResolvedValue(undefined);
     mockUpdateApplicationProviderBindings.mockResolvedValue(undefined);
 
@@ -630,6 +775,7 @@ describe("useApplicationDetailPageController edit flow", () => {
 
   it("derives the registry from provider items even when a stale providerIds value remains", async () => {
     mockGetApplication.mockResolvedValue(createApplicationDetail({ providerIds: ["provider-a"] }));
+    mockUnifiedProviders("provider-a", "provider-b", "provider-c");
     mockUpdateApplication.mockResolvedValue(undefined);
     mockUpdateApplicationProviderBindings.mockResolvedValue(undefined);
 
@@ -658,6 +804,7 @@ describe("useApplicationDetailPageController edit flow", () => {
 
   it("keeps every provider item field in the payload while deriving the registry", async () => {
     mockGetApplication.mockResolvedValue(createApplicationDetail({ providerIds: [] }));
+    mockUnifiedProviders("provider-b");
     mockUpdateApplication.mockResolvedValue(undefined);
     mockUpdateApplicationProviderBindings.mockResolvedValue(undefined);
 
@@ -700,6 +847,7 @@ describe("useApplicationDetailPageController edit flow", () => {
 
   it("skips the bindings write when the provider items match the registry", async () => {
     mockGetApplication.mockResolvedValue(createApplicationDetail({ providerIds: ["provider-a"] }));
+    mockUnifiedProviders("provider-a");
     mockUpdateApplication.mockResolvedValue(undefined);
 
     const values = createDefaultApplicationConfigFormValues("org-1");
@@ -722,6 +870,7 @@ describe("useApplicationDetailPageController edit flow", () => {
 
   it("reports a bindings-only failure without discarding the saved configuration", async () => {
     mockGetApplication.mockResolvedValue(createApplicationDetail({ providerIds: ["provider-a"] }));
+    mockUnifiedProviders("provider-a", "provider-b");
     mockUpdateApplication.mockResolvedValue(undefined);
     mockUpdateApplicationProviderBindings.mockRejectedValue(
       new HttpError(500, { error: { code: "internal", message: "boom" } }),

@@ -34,7 +34,7 @@ func (s Service) PatchCaptchaProvider(ctx context.Context, command PatchCaptchaP
 		}
 
 		if command.Revision > 0 && provider.Revision != command.Revision {
-			return apperrors.NewConflict("captcha provider revision mismatch")
+			return apperrors.NewRevisionMismatch("captcha provider", provider.Revision)
 		}
 
 		if command.Name != nil {

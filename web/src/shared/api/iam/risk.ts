@@ -82,8 +82,19 @@ export function listRiskSignals() {
   return requestDocumentJson<IamListResponse<RiskSignalItem>>(RISK_SIGNALS);
 }
 
-export function listRiskDecisions() {
-  return requestDocumentJson<IamListResponse<RiskDecisionItem>>(RISK_DECISIONS);
+export type RiskDecisionListParams = {
+  page: number;
+  pageSize: number;
+};
+
+export function listRiskDecisions(params: RiskDecisionListParams) {
+  const query = new URLSearchParams({
+    page: String(params.page),
+    pageSize: String(params.pageSize),
+  });
+  return requestDocumentJson<IamListResponse<RiskDecisionItem>>(
+    `${RISK_DECISIONS}?${query.toString()}`,
+  );
 }
 
 export function reviewRiskDecision(id: string, input: ReviewRiskDecisionRequest) {

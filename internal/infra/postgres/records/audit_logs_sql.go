@@ -8,6 +8,8 @@ package records
 //   - operation: 其余
 var (
 	queryListAuditLogs = `
+SELECT ` + recordDisplayColumns + `
+FROM (` + `
 SELECT id, organization_id, actor_id, action, resource_type, resource_id, ip::text, user_agent, surface, request_id, trace_id, metadata, created_at
 FROM guliangiam.records
 WHERE (CASE WHEN $1 = '' THEN TRUE ELSE organization_id = guliangiam.resolve_org_id($1) END)
@@ -20,15 +22,16 @@ WHERE (CASE WHEN $1 = '' THEN TRUE ELSE organization_id = guliangiam.resolve_org
         WHEN 'failure' THEN action LIKE '%.failed'
         WHEN 'success' THEN action NOT LIKE '%.failed'
         ELSE TRUE END)
-  AND ($4 = '' OR (resource_type = 'applications' AND resource_id = $4)
+  AND ($4 = '' OR (LOWER(resource_type) IN ('application', 'applications') AND resource_id = $4)
        OR COALESCE(metadata->>'applicationId', '') = $4)
   AND ($5::timestamptz IS NULL OR created_at >= $5::timestamptz)
   AND ($6::timestamptz IS NULL OR created_at <= $6::timestamptz)
   AND ($7 = '' OR STRPOS(LOWER(actor_id::text), LOWER($7)) > 0
        OR STRPOS(LOWER(action), LOWER($7)) > 0
        OR STRPOS(LOWER(resource_id), LOWER($7)) > 0)
-ORDER BY created_at DESC
-LIMIT $8 OFFSET $9`
+ORDER BY created_at DESC, id ASC
+LIMIT $8 OFFSET $9) r` + recordDisplayJoins + `
+ORDER BY r.created_at DESC, r.id ASC`
 
 	queryCountAuditLogs = `
 SELECT COUNT(*)
@@ -43,7 +46,7 @@ WHERE (CASE WHEN $1 = '' THEN TRUE ELSE organization_id = guliangiam.resolve_org
         WHEN 'failure' THEN action LIKE '%.failed'
         WHEN 'success' THEN action NOT LIKE '%.failed'
         ELSE TRUE END)
-  AND ($4 = '' OR (resource_type = 'applications' AND resource_id = $4)
+  AND ($4 = '' OR (LOWER(resource_type) IN ('application', 'applications') AND resource_id = $4)
        OR COALESCE(metadata->>'applicationId', '') = $4)
   AND ($5::timestamptz IS NULL OR created_at >= $5::timestamptz)
   AND ($6::timestamptz IS NULL OR created_at <= $6::timestamptz)
@@ -54,7 +57,9 @@ WHERE (CASE WHEN $1 = '' THEN TRUE ELSE organization_id = guliangiam.resolve_org
 	// 登录日志：成功来自 sessions（权威会话事实），失败来自 records 的
 	// auth.login.failed。UNION ALL 后统一排序分页。
 	queryListLoginLogs = `
-SELECT id, result, username, organization_id, application_id, ip, user_agent, reason, created_at FROM (
+SELECT logs.id, logs.result, logs.username, logs.organization_id, logs.application_id,
+       COALESCE(org.display_name, ''), COALESCE(NULLIF(app.display_name, ''), app.slug, ''),
+       logs.ip, logs.user_agent, logs.reason, logs.created_at FROM (
   SELECT s.id::text AS id,
          'success' AS result,
          COALESCE(u.username, '') AS username,
@@ -94,7 +99,9 @@ SELECT id, result, username, organization_id, application_id, ip, user_agent, re
     AND ($5::timestamptz IS NULL OR r.created_at >= $5::timestamptz)
     AND ($6::timestamptz IS NULL OR r.created_at <= $6::timestamptz)
 ) logs
-ORDER BY created_at DESC
+LEFT JOIN guliangiam.organizations org ON org.id::text = logs.organization_id
+LEFT JOIN guliangiam.applications app ON app.id::text = logs.application_id
+ORDER BY logs.created_at DESC, logs.id ASC
 LIMIT $7 OFFSET $8`
 
 	queryCountLoginLogs = `

@@ -23,7 +23,7 @@ func TestService_CreateNotification_CrossTenantProviderRejected(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	uow := uowmock.NewMockUnitOfWork(ctrl)
+	uow := uowmock.NewAuditUnitOfWork(ctrl)
 	npRepo := npmock.NewMockRepository(ctrl)
 
 	uow.EXPECT().NotificationProviders().Return(npRepo).AnyTimes()
@@ -55,7 +55,7 @@ func TestService_CreateNotification_ProviderOrgMismatchRejected(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	uow := uowmock.NewMockUnitOfWork(ctrl)
+	uow := uowmock.NewAuditUnitOfWork(ctrl)
 	npRepo := npmock.NewMockRepository(ctrl)
 
 	uow.EXPECT().NotificationProviders().Return(npRepo).AnyTimes()
@@ -82,7 +82,7 @@ func TestService_CreateNotification_MissingProviderID(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	uow := uowmock.NewMockUnitOfWork(ctrl)
+	uow := uowmock.NewAuditUnitOfWork(ctrl)
 	svc := Service{
 		Clock: fakeClock{fixedTime: time.Now()},
 		UUID:  fakeUUIDGenerator{fixedID: "n-x"},
@@ -110,7 +110,7 @@ func TestWorker_DeliverNotification_ProviderOrgMismatch(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	uowMock := uowmock.NewMockUnitOfWork(ctrl)
+	uowMock := uowmock.NewAuditUnitOfWork(ctrl)
 	providerRepo := npmock.NewMockRepository(ctrl)
 	notifRepo := nmock.NewMockRepository(ctrl)
 

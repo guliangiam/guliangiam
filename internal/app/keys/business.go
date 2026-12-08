@@ -74,7 +74,7 @@ func (s Service) DisableKey(ctx context.Context, organizationID, id string, revi
 			return err
 		}
 		if revision > 0 && k.Revision != revision {
-			return apperrors.NewConflict("key revision mismatch")
+			return apperrors.NewRevisionMismatch("key", k.Revision)
 		}
 		k.IsEnabled = false
 		k.UpdatedAt = s.Clock.Now()

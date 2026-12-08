@@ -61,8 +61,16 @@ export type ServerFieldResolverOptions = {
  * before matching, and `labels` supplies the localized field name used by
  * `serverError.invalidField` (falls back to `serverError.validation`).
  */
+export function buildServerFieldResolver(
+  form: { getFieldsError: () => Array<{ name: Array<string | number> }> },
+  options?: ServerFieldResolverOptions,
+): (field: string) => FieldTarget | undefined;
 export function buildServerFieldResolver<T>(
   form: Pick<FormInstance<T>, "getFieldsError">,
+  options?: ServerFieldResolverOptions,
+): (field: string) => FieldTarget | undefined;
+export function buildServerFieldResolver(
+  form: { getFieldsError: () => Array<{ name: Array<string | number> }> },
   options: ServerFieldResolverOptions = {},
 ): (field: string) => FieldTarget | undefined {
   const registered = form.getFieldsError().map(({ name }) => ({

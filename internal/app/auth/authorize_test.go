@@ -37,8 +37,8 @@ type resolveAuthorizeSetup struct {
 	AppErr  error
 }
 
-func runResolveSetup(ctrl *gomock.Controller, s resolveAuthorizeSetup) *uowmock.MockAuthUoW {
-	uow := uowmock.NewMockAuthUoW(ctrl)
+func runResolveSetup(ctrl *gomock.Controller, s resolveAuthorizeSetup) *uowmock.AuditAuthUnitOfWork {
+	uow := uowmock.NewAuditAuthUnitOfWork(ctrl)
 	orgRepo := orgmock.NewMockRepository(ctrl)
 	userRepo := usermock.NewMockRepository(ctrl)
 	appRepo := appmock.NewMockRepository(ctrl)
@@ -57,7 +57,7 @@ func runResolveSetup(ctrl *gomock.Controller, s resolveAuthorizeSetup) *uowmock.
 	return uow
 }
 
-func newAuthorizeTestSvc(uow *uowmock.MockAuthUoW) Service {
+func newAuthorizeTestSvc(uow *uowmock.AuditAuthUnitOfWork) Service {
 	return Service{
 		Clock:         clock.SystemClock{},
 		UUIDGenerator: platformuuid.V7Generator{},
@@ -250,7 +250,7 @@ func TestResolveAuthorizeContext_ValidContext_Succeeds(t *testing.T) {
 func TestAuthorize_EmptyOrgSlug_ReturnsValidationError(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
-	svc := newAuthorizeTestSvc(uowmock.NewMockAuthUoW(ctrl))
+	svc := newAuthorizeTestSvc(uowmock.NewAuditAuthUnitOfWork(ctrl))
 	result, err := svc.Authorize(context.Background(), AuthorizeCommand{
 		Username: "a", ClientID: "c", RedirectURI: "https://x.com",
 	})
@@ -349,7 +349,7 @@ func TestAuthorize_Success_ReturnsAuthorizedCode(t *testing.T) {
 	)
 
 	// WithinTransaction → fullTx → AuthorizationCodes.Create
-	fullTx := uowmock.NewMockUnitOfWork(ctrl)
+	fullTx := uowmock.NewAuditUnitOfWork(ctrl)
 	codesRepo := authorizationcodesmock.NewMockRepository(ctrl)
 	uow.EXPECT().WithinTransaction(gomock.Any(), gomock.Any()).DoAndReturn(
 		func(ctx context.Context, fn func(context.Context, appuow.UnitOfWork) error) error {
@@ -412,7 +412,7 @@ func TestAuthorize_CreateCodeError_WrapsInternal(t *testing.T) {
 		&consentdomain.Consent{GrantedScopes: []string{"openid"}}, nil,
 	)
 
-	fullTx := uowmock.NewMockUnitOfWork(ctrl)
+	fullTx := uowmock.NewAuditUnitOfWork(ctrl)
 	codesRepo := authorizationcodesmock.NewMockRepository(ctrl)
 	uow.EXPECT().WithinTransaction(gomock.Any(), gomock.Any()).DoAndReturn(
 		func(ctx context.Context, fn func(context.Context, appuow.UnitOfWork) error) error {

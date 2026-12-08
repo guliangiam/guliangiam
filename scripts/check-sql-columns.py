@@ -725,6 +725,27 @@ def normalize_sql_fragment(text):
     return re.sub(r"\s+", " ", text).strip()
 
 
+def resolve_go_string_concats(expression, constants, depth=0):
+    """Evaluate a Go expression made of raw string literals and constants.
+
+    Repository queries commonly start with ``SELECT ` + columns + ` FROM ...``.
+    Capturing only the first raw literal produced ``list: None`` in the
+    list/COUNT check even when both WHERE clauses were identical.
+    """
+    if depth > 8:
+        return expression
+    parts = []
+    for token in re.finditer(r"`([^`]*)`|([A-Za-z_]\w*)", expression, re.DOTALL):
+        if token.group(1) is not None:
+            parts.append(token.group(1))
+        elif token.group(2) in constants:
+            value = constants[token.group(2)]
+            if "`" in value:
+                value = resolve_go_string_concats(value, constants, depth + 1)
+            parts.append(value)
+    return "".join(parts)
+
+
 def where_clause_of(sql):
     """Return the normalized WHERE clause body of a statement, or None."""
     match = re.search(
@@ -760,6 +781,12 @@ def check_list_count_consistency(violations, notes):
             constants = dict(
                 re.findall(r"\b(\w+)\s*=\s*`([^`]*)`", source)
             )
+            # Capture complete const expressions (raw strings + identifiers),
+            # not just the first backtick literal, so concatenated SQL can be
+            # normalized before comparing list/COUNT filters.
+            expressions = dict(
+                re.findall(r"\b(\w+)\s*=\s*((?:`[^`]*`|\b[A-Za-z_]\w*)(?:\s*\+\s*(?:`[^`]*`|\b[A-Za-z_]\w*))*)", source, re.DOTALL)
+            )
             lists = {
                 key: value
                 for key, value in constants.items()
@@ -772,11 +799,15 @@ def check_list_count_consistency(violations, notes):
             relative = os.path.relpath(path, REPO_ROOT)
             for list_key, list_sql in sorted(lists.items()):
                 count_key = re.sub(r"query(List|Search)", "queryCount", list_key)
+                if list_key.startswith("querySearch"):
+                    search_count_key = re.sub(r"querySearch", "queryCountSearch", list_key)
+                    if search_count_key in counts:
+                        count_key = search_count_key
                 if count_key not in counts:
                     continue
                 checked += 1
-                list_where = where_clause_of(list_sql)
-                count_where = where_clause_of(counts[count_key])
+                list_where = where_clause_of(resolve_go_string_concats(expressions.get(list_key, list_sql), constants))
+                count_where = where_clause_of(resolve_go_string_concats(expressions.get(count_key, counts[count_key]), constants))
                 if list_where == count_where:
                     continue
                 violations.append(

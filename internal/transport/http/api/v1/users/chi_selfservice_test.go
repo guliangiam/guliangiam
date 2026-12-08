@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
@@ -17,12 +18,15 @@ import (
 	appusers "github.com/guliangiam/guliangiam/internal/app/users"
 	orgdomain "github.com/guliangiam/guliangiam/internal/domain/organizations"
 	orgmock "github.com/guliangiam/guliangiam/internal/domain/organizations/mock"
+	providerdomain "github.com/guliangiam/guliangiam/internal/domain/providers"
+	providermock "github.com/guliangiam/guliangiam/internal/domain/providers/mock"
 	sessiondomain "github.com/guliangiam/guliangiam/internal/domain/sessions"
 	sessionsmock "github.com/guliangiam/guliangiam/internal/domain/sessions/mock"
 	userdomain "github.com/guliangiam/guliangiam/internal/domain/users"
 	usermock "github.com/guliangiam/guliangiam/internal/domain/users/mock"
 	"github.com/guliangiam/guliangiam/internal/platform/clock"
 	apperrors "github.com/guliangiam/guliangiam/internal/platform/errors"
+	httperr "github.com/guliangiam/guliangiam/internal/platform/http"
 	platformuuid "github.com/guliangiam/guliangiam/internal/platform/uuid"
 	authtransport "github.com/guliangiam/guliangiam/internal/transport/http/api/v1/auth"
 	"github.com/pquerna/otp/totp"
@@ -44,6 +48,7 @@ const (
 )
 
 type selfServiceHarness struct {
+	uow      *appuowmock.AuditUnitOfWork
 	router   chi.Router
 	users    *usermock.MockRepository
 	orgs     *orgmock.MockRepository
@@ -51,7 +56,7 @@ type selfServiceHarness struct {
 }
 
 func newSelfServiceHarness(ctrl *gomock.Controller, configure ...func(*appusers.Service)) *selfServiceHarness {
-	uow := appuowmock.NewMockUnitOfWork(ctrl)
+	uow := appuowmock.NewAuditUnitOfWork(ctrl)
 	users := usermock.NewMockRepository(ctrl)
 	orgs := orgmock.NewMockRepository(ctrl)
 	sessions := sessionsmock.NewMockRepository(ctrl)
@@ -75,7 +80,7 @@ func newSelfServiceHarness(ctrl *gomock.Controller, configure ...func(*appusers.
 	}
 	router := chi.NewRouter()
 	RegisterChiRoutes(router, Handler{Service: service})
-	return &selfServiceHarness{router: router, users: users, orgs: orgs, sessions: sessions}
+	return &selfServiceHarness{uow: uow, router: router, users: users, orgs: orgs, sessions: sessions}
 }
 
 func withSelfServiceSession(req *http.Request) *http.Request {
@@ -211,6 +216,59 @@ func TestSelfService_VerifyMfaSetup(t *testing.T) {
 	assert.JSONEq(t, `{"status":"verified","msg":"resource verified"}`, rec.Body.String())
 }
 
+func TestSelfService_ListRadiusProviders(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	h := newSelfServiceHarness(ctrl)
+	providers := providermock.NewMockRepository(ctrl)
+	h.uow.EXPECT().Providers().Return(providers)
+	h.users.EXPECT().GetByIDForOrganization(gomock.Any(), selfSvcUserID, selfSvcOrgID).Return(selfSvcUser(), nil)
+	providers.EXPECT().List(gomock.Any(), providerdomain.ListQuery{
+		Page: 1, PageSize: 100, OrganizationID: selfSvcOrgID,
+		Category: string(providerdomain.CategoryMFA), ProviderType: "radius",
+	}).Return([]*providerdomain.Provider{
+		{ID: "radius-1", OrganizationID: selfSvcOrgID, DisplayName: "Primary RADIUS", Category: providerdomain.CategoryMFA, ProviderType: "radius", Enabled: true, ClientSecret: "must-not-leak"},
+		{ID: "radius-2", OrganizationID: selfSvcOrgID, Category: providerdomain.CategoryMFA, ProviderType: "radius", Enabled: false},
+	}, int64(2), nil)
+
+	rec := h.serve(withSelfServiceSession(selfServiceRequest(http.MethodGet,
+		"/api/v1/auth/mfa-setup/radius-providers?organizationId="+selfSvcForeignOrg, "")))
+
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	assert.JSONEq(t, `[{"id":"radius-1","displayName":"Primary RADIUS"}]`, rec.Body.String())
+	assert.NotContains(t, rec.Body.String(), "must-not-leak")
+	assert.Equal(t, "no-store", rec.Header().Get("Cache-Control"))
+}
+
+func TestSelfService_ListRadiusProviders_CollectsAllPages(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	h := newSelfServiceHarness(ctrl)
+	providers := providermock.NewMockRepository(ctrl)
+	h.uow.EXPECT().Providers().Return(providers)
+	h.users.EXPECT().GetByIDForOrganization(gomock.Any(), selfSvcUserID, selfSvcOrgID).Return(selfSvcUser(), nil)
+	firstPage := make([]*providerdomain.Provider, 100)
+	for i := range firstPage {
+		firstPage[i] = &providerdomain.Provider{ID: fmt.Sprintf("radius-%03d", i), OrganizationID: selfSvcOrgID, Category: providerdomain.CategoryMFA, ProviderType: "radius", Enabled: true}
+	}
+	query := providerdomain.ListQuery{Page: 1, PageSize: 100, OrganizationID: selfSvcOrgID, Category: string(providerdomain.CategoryMFA), ProviderType: "radius"}
+	gomock.InOrder(
+		providers.EXPECT().List(gomock.Any(), query).Return(firstPage, int64(101), nil),
+		providers.EXPECT().List(gomock.Any(), providerdomain.ListQuery{Page: 2, PageSize: 100, OrganizationID: selfSvcOrgID, Category: string(providerdomain.CategoryMFA), ProviderType: "radius"}).Return([]*providerdomain.Provider{
+			{ID: "radius-100", OrganizationID: selfSvcOrgID, Category: providerdomain.CategoryMFA, ProviderType: "radius", Enabled: true},
+		}, int64(101), nil),
+	)
+
+	rec := h.serve(withSelfServiceSession(selfServiceRequest(http.MethodGet, "/api/v1/auth/mfa-setup/radius-providers", "")))
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	assert.Contains(t, rec.Body.String(), `"id":"radius-100"`)
+}
+
+func TestSelfService_ListRadiusProviders_RequiresSession(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	h := newSelfServiceHarness(ctrl)
+	rec := h.serve(selfServiceRequest(http.MethodGet, "/api/v1/auth/mfa-setup/radius-providers", ""))
+	require.Equal(t, http.StatusUnauthorized, rec.Code, rec.Body.String())
+}
+
 func TestSelfService_EnableMfaSetup(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	h := newSelfServiceHarness(ctrl)
@@ -246,6 +304,10 @@ func TestSelfService_EnableMfaSetup_RotatesSessionCookie(t *testing.T) {
 
 	body := `{"mfaType":"totp","passcode":"` + currentSelfSvcTotpCode(t) + `","secret":"` + selfSvcTotpSecret + `","recoveryCodes":["rc-1"]}`
 	req := withSelfServiceSession(selfServiceRequest(http.MethodPost, "/api/v1/auth/mfa-setup/enable", body))
+	req = req.WithContext(authtransport.WithSessionContext(req.Context(), authtransport.SessionContext{
+		ID: "prev-session", UserID: selfSvcUserID, OrganizationID: selfSvcOrgID,
+		OrganizationSlug: "self-org", Username: "self-user",
+	}))
 	req.AddCookie(&http.Cookie{Name: authtransport.SessionCookieName, Value: "prev-session"})
 	rec := h.serve(req)
 
@@ -279,6 +341,63 @@ func TestSelfService_ReplaceMfaMethods(t *testing.T) {
 
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	assert.JSONEq(t, `{"status":"updated","msg":"resource updated"}`, rec.Body.String())
+}
+
+func TestReplaceMfaMethods_RevisionPreconditionStatuses(t *testing.T) {
+	tests := []struct {
+		name            string
+		path            string
+		body            string
+		currentRevision int64
+		wantStatus      int
+		wantCode        apperrors.Code
+		wantDetails     map[string]any
+	}{
+		{
+			name: "self service missing revision is 428 before user lookup",
+			path: "/api/v1/auth/mfa-methods", body: `{"items":[]}`,
+			wantStatus: http.StatusPreconditionRequired, wantCode: apperrors.CodePreconditionRequired,
+			wantDetails: map[string]any{"field": "revision"},
+		},
+		{
+			name: "self service stale revision is 412 with current revision",
+			path: "/api/v1/auth/mfa-methods", body: `{"revision":1,"items":[]}`, currentRevision: 2,
+			wantStatus: http.StatusPreconditionFailed, wantCode: apperrors.CodePreconditionFailed,
+			wantDetails: map[string]any{"field": "revision", "revision": float64(2), "expected": float64(1), "provided": float64(1)},
+		},
+		{
+			name: "management missing revision is 428 before user lookup",
+			path: "/api/v1/users/target-user/mfa-methods", body: `{"items":[]}`,
+			wantStatus: http.StatusPreconditionRequired, wantCode: apperrors.CodePreconditionRequired,
+			wantDetails: map[string]any{"field": "revision"},
+		},
+		{
+			name: "management stale revision is 412 with current revision",
+			path: "/api/v1/users/target-user/mfa-methods", body: `{"revision":1,"items":[]}`, currentRevision: 2,
+			wantStatus: http.StatusPreconditionFailed, wantCode: apperrors.CodePreconditionFailed,
+			wantDetails: map[string]any{"field": "revision", "revision": float64(2), "expected": float64(1), "provided": float64(1)},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			ctrl := gomock.NewController(t)
+			h := newSelfServiceHarness(ctrl)
+			if tt.currentRevision > 0 {
+				user := selfSvcUser()
+				user.Revision = tt.currentRevision
+				h.users.EXPECT().GetByIDForOrganization(gomock.Any(), gomock.Any(), selfSvcOrgID).Return(user, nil)
+			}
+
+			rec := h.serve(withSelfServiceSession(selfServiceRequest(http.MethodPut, tt.path, tt.body)))
+
+			require.Equal(t, tt.wantStatus, rec.Code, rec.Body.String())
+			var response httperr.ErrorResponse
+			require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &response))
+			assert.Equal(t, string(tt.wantCode), response.Error.Code)
+			assert.Equal(t, tt.wantDetails, response.Error.Details)
+			assert.Equal(t, response.Error.Details, response.Error.Meta)
+		})
+	}
 }
 
 func TestSelfService_UpdatePreferredMfa(t *testing.T) {
@@ -611,10 +730,9 @@ func (r *selfFaceTemplateRepo) RevokeByUser(_ context.Context, _, userID string,
 
 // selfFaceUoW adds the narrow FaceTemplates capability the app asserts for.
 // The transaction callback receives the wrapper (not the inner mock) so the
-// capability survives into the tx; Records/Outbox are stubbed nil because the
-// wrapper is not gomock-detected by the audit embed.
+// capability survives into the tx.
 type selfFaceUoW struct {
-	*appuowmock.MockUnitOfWork
+	*appuowmock.AuditUnitOfWork
 	templates userdomain.FaceTemplateRepository
 }
 
@@ -628,11 +746,11 @@ type selfFaceHarness struct {
 }
 
 func newSelfFaceHarness(ctrl *gomock.Controller) *selfFaceHarness {
-	inner := appuowmock.NewMockUnitOfWork(ctrl)
+	inner := appuowmock.NewAuditUnitOfWork(ctrl)
 	users := usermock.NewMockRepository(ctrl)
 	templates := &selfFaceTemplateRepo{}
 	gateway := &selfFaceGateway{faceID: userdomain.FaceId{ID: "face-1", CreatedAt: "2026-01-01T00:00:00Z"}}
-	uow := selfFaceUoW{MockUnitOfWork: inner, templates: templates}
+	uow := selfFaceUoW{AuditUnitOfWork: inner, templates: templates}
 
 	inner.EXPECT().WithinTransaction(gomock.Any(), gomock.Any()).DoAndReturn(
 		func(ctx context.Context, fn func(context.Context, appuow.UnitOfWork) error) error {
@@ -640,8 +758,6 @@ func newSelfFaceHarness(ctrl *gomock.Controller) *selfFaceHarness {
 		},
 	).AnyTimes()
 	inner.EXPECT().Users().Return(users).AnyTimes()
-	inner.EXPECT().Records().Return(nil).AnyTimes()
-	inner.EXPECT().Outbox().Return(nil).AnyTimes()
 
 	router := chi.NewRouter()
 	RegisterChiRoutes(router, Handler{Service: appusers.Service{

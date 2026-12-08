@@ -26,7 +26,7 @@ func TestUpdateAccount_BindsVerifiedContact(t *testing.T) {
 		Return(&verificationsdomain.Verification{ID: "verification-1", OrganizationID: testOrgID}, nil)
 	verifRepo.EXPECT().UpdateStatus(gomock.Any(), "verification-1", "consumed").Return(nil)
 
-	svc := newTestService(loginTestUnitOfWork{
+	svc := newTestService(&loginTestUnitOfWork{
 		orgRepo:   newQRTestOrgRepository(newTestOrg()),
 		userRepo:  users,
 		verifRepo: verifRepo,
@@ -54,7 +54,7 @@ func TestUpdateAccount_RequiresVerificationCodeForContactBinding(t *testing.T) {
 	// 验证码缺失时不得触碰验证码仓储，也不得写入资料。
 	verifRepo := verifmock.NewMockRepository(ctrl)
 
-	svc := newTestService(loginTestUnitOfWork{
+	svc := newTestService(&loginTestUnitOfWork{
 		orgRepo:   newQRTestOrgRepository(newTestOrg()),
 		userRepo:  users,
 		verifRepo: verifRepo,
@@ -74,7 +74,7 @@ func TestUpdateAccount_RequiresVerificationCodeForContactBinding(t *testing.T) {
 func TestUpdateAccount_RejectsAnonymousCaller(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	verifRepo := verifmock.NewMockRepository(ctrl)
-	svc := newTestService(loginTestUnitOfWork{verifRepo: verifRepo})
+	svc := newTestService(&loginTestUnitOfWork{verifRepo: verifRepo})
 
 	displayName := "Nobody"
 	_, err := svc.UpdateAccount(context.Background(), UpdateAccountCommand{DisplayName: &displayName})
@@ -85,7 +85,7 @@ func TestUpdateAccount_RejectsAnonymousCaller(t *testing.T) {
 func TestUpdateAccount_RejectsEmptyPatch(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	verifRepo := verifmock.NewMockRepository(ctrl)
-	svc := newTestService(loginTestUnitOfWork{verifRepo: verifRepo})
+	svc := newTestService(&loginTestUnitOfWork{verifRepo: verifRepo})
 
 	_, err := svc.UpdateAccount(context.Background(), UpdateAccountCommand{
 		OrganizationSlug: testOrgSlug,

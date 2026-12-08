@@ -134,7 +134,8 @@ func TestService_TriggerSync_AsyncDetachedFromRequest(t *testing.T) {
 			return nil, assert.AnError
 		})
 
-	svc := NewService(repo, ldapRepo, nil)
+	locks := newRecordingLDAPSyncLockProvider()
+	svc := NewService(repo, ldapRepo, nil).WithLockProvider(locks)
 
 	reqCtx, cancelReq := context.WithCancel(context.Background())
 	defer cancelReq()
@@ -177,6 +178,14 @@ func TestService_TriggerSync_AsyncDetachedFromRequest(t *testing.T) {
 		time.Sleep(10 * time.Millisecond)
 	}
 	assert.NotEmpty(t, tasks[0].ErrorMessage)
+	require.Eventually(t, func() bool {
+		attempts, releases, held := locks.snapshot()
+		return len(attempts) == 1 && len(releases) == 1 && len(held) == 0
+	}, 2*time.Second, 10*time.Millisecond,
+		"manual sync must release its lock with a fresh context after request cancellation")
+	attempts, releases, _ := locks.snapshot()
+	assert.Equal(t, []string{"ldapsync:config:config-1"}, attempts)
+	assert.Equal(t, []string{"ldapsync:config:config-1"}, releases)
 }
 
 // ─── BE-B-4: scheduler tick must run under System scope ───────────────────

@@ -2,6 +2,7 @@ package notificationproviders
 
 import (
 	"context"
+	audituow "github.com/guliangiam/guliangiam/internal/app/uow/mock"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -107,14 +108,14 @@ func (r *npIDORRecords) Create(_ context.Context, record *recordsdomain.Record) 
 // npIDORUOW exposes only the repositories used by the notification provider
 // service; the embedded UnitOfWork carries the remaining interface surface.
 type npIDORUOW struct {
-	appuow.UnitOfWork
+	audituow.AuditUOW
 	repo    domain.Repository
 	records *npIDORRecords
 }
 
 func (u *npIDORUOW) NotificationProviders() domain.Repository { return u.repo }
-func (u *npIDORUOW) Records() recordsdomain.Repository        { return u.records }
-func (u *npIDORUOW) Outbox() domainoutbox.Repository          { return nil }
+func (u *npIDORUOW) Records() recordsdomain.Repository        { return u.RecordsOrNoop(u.records) }
+func (u *npIDORUOW) Outbox() domainoutbox.Repository          { return u.OutboxOrNoop(nil) }
 func (u *npIDORUOW) WithinTransaction(ctx context.Context, fn func(context.Context, appuow.UnitOfWork) error) error {
 	return fn(ctx, u)
 }

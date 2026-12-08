@@ -26,6 +26,13 @@ func (m *mockScanner) Scan(dest ...interface{}) error {
 		return errors.New("not enough values")
 	}
 	for i, d := range dest {
+		switch d.(type) {
+		case *domain.Amount, *domain.NullableAmount:
+			if err := d.(sql.Scanner).Scan(m.values[i]); err != nil {
+				return err
+			}
+			continue
+		}
 		switch v := m.values[i].(type) {
 		case string:
 			if p, ok := d.(*string); ok {
@@ -133,7 +140,6 @@ func TestMySQLScanPayAttempt_AllFields(t *testing.T) {
 	refundID := "refund-1"
 	orderNo := "ORD-001"
 	reqID := "REQ-001"
-	amount := 99.99
 	currency := "CNY"
 	errCode := "E1000"
 	errMsg := "timeout"
@@ -148,7 +154,7 @@ func TestMySQLScanPayAttempt_AllFields(t *testing.T) {
 		sql.NullString{String: orderNo, Valid: true},
 		sql.NullString{String: reqID, Valid: true},
 		"succeeded",
-		sql.NullFloat64{Float64: amount, Valid: true},
+		"99.9900",
 		sql.NullString{String: currency, Valid: true},
 		sql.NullString{String: errCode, Valid: true},
 		sql.NullString{String: errMsg, Valid: true},
@@ -176,7 +182,7 @@ func TestMySQLScanPayAttempt_NilRefund(t *testing.T) {
 		sql.NullString{Valid: false},
 		sql.NullString{Valid: false},
 		"pending",
-		sql.NullFloat64{Valid: false},
+		nil,
 		sql.NullString{Valid: false},
 		sql.NullString{Valid: false},
 		sql.NullString{Valid: false},
@@ -233,8 +239,6 @@ func TestMySQLScanReconItem(t *testing.T) {
 	now := time.Now().UTC()
 	orderNo := "CH-001"
 	payID := "pay-1"
-	chAmt := 100.00
-	la := 101.00
 	chSt := "succeeded"
 	ls := "failed"
 	approvedBy := "reviewer"
@@ -247,8 +251,7 @@ func TestMySQLScanReconItem(t *testing.T) {
 		"ri-1", "rb-test-20251001", "amount_mismatch",
 		sql.NullString{String: orderNo, Valid: true},
 		sql.NullString{String: payID, Valid: true},
-		sql.NullFloat64{Float64: chAmt, Valid: true},
-		sql.NullFloat64{Float64: la, Valid: true},
+		"100.0000", "101.0000",
 		sql.NullString{String: chSt, Valid: true},
 		sql.NullString{String: ls, Valid: true},
 		true,
@@ -264,6 +267,11 @@ func TestMySQLScanReconItem(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "ri-1", i.ID)
 	assert.True(t, i.Resolved)
+	assert.Equal(t, "approved", i.ResolutionState)
+	require.NotNil(t, i.ApprovedBy)
+	assert.Equal(t, approvedBy, *i.ApprovedBy)
+	require.NotNil(t, i.ApprovedAt)
+	assert.Equal(t, approvedAt, *i.ApprovedAt)
 	require.NotNil(t, i.ResolvedBy)
 	assert.Equal(t, "admin", *i.ResolvedBy)
 	require.NotNil(t, i.Note)

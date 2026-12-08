@@ -4,7 +4,8 @@ import (
 	"context"
 	"log/slog"
 
-	appuow "github.com/guliangiam/guliangiam/internal/app/uow"
+	aiuow "github.com/guliangiam/guliangiam/internal/app/uow/ai"
+
 	apperrors "github.com/guliangiam/guliangiam/internal/platform/errors"
 )
 
@@ -56,7 +57,7 @@ func (s Service) SyncTools(ctx context.Context, organizationID, serverID string)
 
 	// Persist in a transaction: the scoped read re-checks ownership and the
 	// UPDATE is predicated on the entity's real organization.
-	err := s.UOW.WithinTransaction(ctx, func(ctx context.Context, tx appuow.UnitOfWork) error {
+	err := s.UOW.WithinTransaction(ctx, func(ctx context.Context, tx aiuow.AIAccessors) error {
 		server, err := tx.McpServers().GetByIDForOrganization(ctx, serverID, organizationID)
 		if err != nil {
 			return err

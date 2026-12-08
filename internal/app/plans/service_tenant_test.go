@@ -1,11 +1,14 @@
 package plans
 
 import (
+	commerceuow "github.com/guliangiam/guliangiam/internal/app/uow/commerce"
+
 	"context"
 	"errors"
 	"testing"
 
-	appuow "github.com/guliangiam/guliangiam/internal/app/uow"
+	"github.com/guliangiam/guliangiam/internal/platform/clock"
+
 	appuowmock "github.com/guliangiam/guliangiam/internal/app/uow/mock"
 	"github.com/guliangiam/guliangiam/internal/domain/plans"
 	plansmock "github.com/guliangiam/guliangiam/internal/domain/plans/mock"
@@ -46,9 +49,9 @@ func TestPlanByID_RequiresOrganization(t *testing.T) {
 
 func TestGetPlan_PassesTrustedOrganization(t *testing.T) {
 	ctrl := gomock.NewController(t)
-	uow := appuowmock.NewMockUnitOfWork(ctrl)
+	uow := appuowmock.NewCommerceAuditUnitOfWork(ctrl)
 	repo := plansmock.NewMockRepository(ctrl)
-	svc := Service{UOW: uow}
+	svc := Service{Clock: clock.SystemClock{}, UOW: uow}
 
 	uow.EXPECT().Plans().Return(repo)
 	repo.EXPECT().GetByID(gomock.Any(), "plan-1", "org-1").
@@ -60,13 +63,13 @@ func TestGetPlan_PassesTrustedOrganization(t *testing.T) {
 
 func TestPatchPlan_ForeignTenantStopsBeforeUpdate(t *testing.T) {
 	ctrl := gomock.NewController(t)
-	uow := appuowmock.NewMockUnitOfWork(ctrl)
+	uow := appuowmock.NewCommerceAuditUnitOfWork(ctrl)
 	repo := plansmock.NewMockRepository(ctrl)
-	svc := Service{UOW: uow}
+	svc := Service{Clock: clock.SystemClock{}, UOW: uow}
 
 	uow.EXPECT().Plans().Return(repo).AnyTimes()
 	uow.EXPECT().WithinTransaction(gomock.Any(), gomock.Any()).DoAndReturn(
-		func(ctx context.Context, fn func(context.Context, appuow.UnitOfWork) error) error {
+		func(ctx context.Context, fn func(context.Context, commerceuow.CommerceAccessors) error) error {
 			return fn(ctx, uow)
 		},
 	)
@@ -81,13 +84,13 @@ func TestPatchPlan_ForeignTenantStopsBeforeUpdate(t *testing.T) {
 
 func TestDeletePlan_ForeignTenantStopsBeforeDelete(t *testing.T) {
 	ctrl := gomock.NewController(t)
-	uow := appuowmock.NewMockUnitOfWork(ctrl)
+	uow := appuowmock.NewCommerceAuditUnitOfWork(ctrl)
 	repo := plansmock.NewMockRepository(ctrl)
-	svc := Service{UOW: uow}
+	svc := Service{Clock: clock.SystemClock{}, UOW: uow}
 
 	uow.EXPECT().Plans().Return(repo).AnyTimes()
 	uow.EXPECT().WithinTransaction(gomock.Any(), gomock.Any()).DoAndReturn(
-		func(ctx context.Context, fn func(context.Context, appuow.UnitOfWork) error) error {
+		func(ctx context.Context, fn func(context.Context, commerceuow.CommerceAccessors) error) error {
 			return fn(ctx, uow)
 		},
 	)
@@ -101,13 +104,13 @@ func TestDeletePlan_ForeignTenantStopsBeforeDelete(t *testing.T) {
 
 func TestDeletePlan_PassesEntityOrganizationToDelete(t *testing.T) {
 	ctrl := gomock.NewController(t)
-	uow := appuowmock.NewMockUnitOfWork(ctrl)
+	uow := appuowmock.NewCommerceAuditUnitOfWork(ctrl)
 	repo := plansmock.NewMockRepository(ctrl)
-	svc := Service{UOW: uow}
+	svc := Service{Clock: clock.SystemClock{}, UOW: uow}
 
 	uow.EXPECT().Plans().Return(repo).AnyTimes()
 	uow.EXPECT().WithinTransaction(gomock.Any(), gomock.Any()).DoAndReturn(
-		func(ctx context.Context, fn func(context.Context, appuow.UnitOfWork) error) error {
+		func(ctx context.Context, fn func(context.Context, commerceuow.CommerceAccessors) error) error {
 			return fn(ctx, uow)
 		},
 	)

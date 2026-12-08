@@ -25,9 +25,15 @@ export async function getOwnProfile(): Promise<UserDetail> {
 }
 
 export async function updateOwnProfile(payload: UpdateUserProfilePayload): Promise<void> {
+  // /auth/profile 的严格 DTO 明确拒绝 email/phone：联系方式只能通过
+  // /auth/account 的验证码绑定流程修改。资料表单仍保留这两个只读展示字段，
+  // 但不能把它们的值带进请求，否则同一次保存的其他字段也会被 400 拒绝。
+  const body: UpdateUserProfilePayload = { ...payload };
+  delete body.email;
+  delete body.phone;
   await requestDocumentJson(AUTH_PROFILE, {
     method: "PATCH",
-    body: JSON.stringify(payload),
+    body: JSON.stringify(body),
     headers: jsonHeaders,
   });
 }

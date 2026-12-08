@@ -2,6 +2,7 @@ package users
 
 import (
 	"context"
+	"github.com/guliangiam/guliangiam/internal/platform/clock"
 	"testing"
 	"time"
 
@@ -15,7 +16,7 @@ import (
 // ---------------------------------------------------------------------------
 
 func TestService_LinkIdentity_MissingUserID(t *testing.T) {
-	svc := Service{UOW: svcTestUnitOfWork{}}
+	svc := Service{Clock: clock.SystemClock{}, UOW: &svcTestUnitOfWork{}}
 	err := svc.LinkIdentity(ctx(), LinkIdentityCommand{
 		Provider:   "google",
 		ExternalID: "ext-123",
@@ -24,7 +25,7 @@ func TestService_LinkIdentity_MissingUserID(t *testing.T) {
 }
 
 func TestService_LinkIdentity_MissingProvider(t *testing.T) {
-	svc := Service{UOW: svcTestUnitOfWork{}}
+	svc := Service{Clock: clock.SystemClock{}, UOW: &svcTestUnitOfWork{}}
 	err := svc.LinkIdentity(ctx(), LinkIdentityCommand{
 		UserID:     "user-1",
 		ExternalID: "ext-123",
@@ -33,7 +34,7 @@ func TestService_LinkIdentity_MissingProvider(t *testing.T) {
 }
 
 func TestService_LinkIdentity_MissingExternalID(t *testing.T) {
-	svc := Service{UOW: svcTestUnitOfWork{}}
+	svc := Service{Clock: clock.SystemClock{}, UOW: &svcTestUnitOfWork{}}
 	err := svc.LinkIdentity(ctx(), LinkIdentityCommand{
 		UserID:   "user-1",
 		Provider: "google",
@@ -43,7 +44,7 @@ func TestService_LinkIdentity_MissingExternalID(t *testing.T) {
 
 func TestService_LinkIdentity_UserNotFound(t *testing.T) {
 	svc := Service{
-		UOW: svcTestUnitOfWork{
+		UOW: &svcTestUnitOfWork{
 			users: &svcMockUserRepo{
 				getByIDFn: func(_ context.Context, id string) (*userdomain.User, error) {
 					return nil, apperrors.NewNotFound("user not found")
@@ -64,7 +65,7 @@ func TestService_LinkIdentity_Success(t *testing.T) {
 	svc := Service{
 		Clock: svcFakeClock{fixedTime: timeNow()},
 		UUID:  svcFakeUUID{fixedID: "identity-1"},
-		UOW: svcTestUnitOfWork{
+		UOW: &svcTestUnitOfWork{
 			users: &svcMockUserRepo{
 				getByIDFn: func(_ context.Context, id string) (*userdomain.User, error) {
 					return &userdomain.User{ID: "user-1"}, nil
@@ -95,7 +96,7 @@ func TestService_LinkIdentity_UUIDError(t *testing.T) {
 	svc := Service{
 		Clock: svcFakeClock{fixedTime: timeNow()},
 		UUID:  svcFakeUUIDErr{},
-		UOW: svcTestUnitOfWork{
+		UOW: &svcTestUnitOfWork{
 			users: &svcMockUserRepo{
 				getByIDFn: func(_ context.Context, id string) (*userdomain.User, error) {
 					return &userdomain.User{ID: "user-1"}, nil
@@ -116,7 +117,7 @@ func TestService_LinkIdentity_UUIDError(t *testing.T) {
 // ---------------------------------------------------------------------------
 
 func TestService_UnlinkIdentity_MissingUserID(t *testing.T) {
-	svc := Service{UOW: svcTestUnitOfWork{}}
+	svc := Service{Clock: clock.SystemClock{}, UOW: &svcTestUnitOfWork{}}
 	err := svc.UnlinkIdentity(ctx(), UnlinkIdentityCommand{
 		OrganizationID: "org-1",
 		IdentityID:     "identity-1",
@@ -125,7 +126,7 @@ func TestService_UnlinkIdentity_MissingUserID(t *testing.T) {
 }
 
 func TestService_UnlinkIdentity_MissingIdentityID(t *testing.T) {
-	svc := Service{UOW: svcTestUnitOfWork{}}
+	svc := Service{Clock: clock.SystemClock{}, UOW: &svcTestUnitOfWork{}}
 	err := svc.UnlinkIdentity(ctx(), UnlinkIdentityCommand{
 		OrganizationID: "org-1",
 		UserID:         "user-1",
@@ -135,7 +136,7 @@ func TestService_UnlinkIdentity_MissingIdentityID(t *testing.T) {
 
 func TestService_UnlinkIdentity_UserNotFound(t *testing.T) {
 	svc := Service{
-		UOW: svcTestUnitOfWork{
+		UOW: &svcTestUnitOfWork{
 			users: &svcMockUserRepo{
 				getByIDFn: func(_ context.Context, id string) (*userdomain.User, error) {
 					return nil, apperrors.NewNotFound("user not found")
@@ -153,7 +154,7 @@ func TestService_UnlinkIdentity_UserNotFound(t *testing.T) {
 
 func TestService_UnlinkIdentity_Success(t *testing.T) {
 	svc := Service{
-		UOW: svcTestUnitOfWork{
+		UOW: &svcTestUnitOfWork{
 			users: &svcMockUserRepo{
 				getByIDFn: func(_ context.Context, id string) (*userdomain.User, error) {
 					return &userdomain.User{ID: "user-1"}, nil
@@ -177,14 +178,14 @@ func TestService_UnlinkIdentity_Success(t *testing.T) {
 // ---------------------------------------------------------------------------
 
 func TestService_GetUserIdentities_MissingUserID(t *testing.T) {
-	svc := Service{UOW: svcTestUnitOfWork{}}
+	svc := Service{Clock: clock.SystemClock{}, UOW: &svcTestUnitOfWork{}}
 	_, err := svc.GetUserIdentities(ctx(), "")
 	assert.Error(t, err)
 }
 
 func TestService_GetUserIdentities_UserNotFound(t *testing.T) {
 	svc := Service{
-		UOW: svcTestUnitOfWork{
+		UOW: &svcTestUnitOfWork{
 			users: &svcMockUserRepo{
 				getByIDFn: func(_ context.Context, id string) (*userdomain.User, error) {
 					return nil, apperrors.NewNotFound("user not found")
@@ -198,7 +199,7 @@ func TestService_GetUserIdentities_UserNotFound(t *testing.T) {
 
 func TestService_GetUserIdentities_Success(t *testing.T) {
 	svc := Service{
-		UOW: svcTestUnitOfWork{
+		UOW: &svcTestUnitOfWork{
 			users: &svcMockUserRepo{
 				getByIDFn: func(_ context.Context, id string) (*userdomain.User, error) {
 					return &userdomain.User{
@@ -229,7 +230,7 @@ func TestService_GetUserIdentities_Success(t *testing.T) {
 
 func TestService_GetUserIdentities_EmptyIdentities(t *testing.T) {
 	svc := Service{
-		UOW: svcTestUnitOfWork{
+		UOW: &svcTestUnitOfWork{
 			users: &svcMockUserRepo{
 				getByIDFn: func(_ context.Context, id string) (*userdomain.User, error) {
 					return &userdomain.User{ID: "user-1"}, nil
@@ -247,13 +248,13 @@ func TestService_GetUserIdentities_EmptyIdentities(t *testing.T) {
 // ---------------------------------------------------------------------------
 
 func TestService_ListUserTransactions_MissingUserID(t *testing.T) {
-	svc := Service{UOW: svcTestUnitOfWork{}}
+	svc := Service{Clock: clock.SystemClock{}, UOW: &svcTestUnitOfWork{}}
 	_, _, err := svc.ListUserTransactions(ctx(), "org-1", "", 1, 10)
 	assert.Error(t, err)
 }
 
 func TestService_ListUserTransactions_MissingOrganizationID(t *testing.T) {
-	svc := Service{UOW: svcTestUnitOfWork{}}
+	svc := Service{Clock: clock.SystemClock{}, UOW: &svcTestUnitOfWork{}}
 	_, _, err := svc.ListUserTransactions(ctx(), "", "user-1", 1, 10)
 	assert.Error(t, err)
 }
@@ -263,20 +264,20 @@ func TestService_ListUserTransactions_MissingOrganizationID(t *testing.T) {
 // ---------------------------------------------------------------------------
 
 func TestService_ListUserConsents_MissingUserID(t *testing.T) {
-	svc := Service{UOW: svcTestUnitOfWork{}}
+	svc := Service{Clock: clock.SystemClock{}, UOW: &svcTestUnitOfWork{}}
 	_, err := svc.ListUserConsents(ctx(), "org-1", "")
 	assert.Error(t, err)
 }
 
 func TestService_ListUserConsents_MissingOrganizationID(t *testing.T) {
-	svc := Service{UOW: svcTestUnitOfWork{}}
+	svc := Service{Clock: clock.SystemClock{}, UOW: &svcTestUnitOfWork{}}
 	_, err := svc.ListUserConsents(ctx(), "", "user-1")
 	assert.Error(t, err)
 }
 
 func TestService_ListUserConsents_UserNotFound(t *testing.T) {
 	svc := Service{
-		UOW: svcTestUnitOfWork{
+		UOW: &svcTestUnitOfWork{
 			users: &svcMockUserRepo{
 				getByIDFn: func(_ context.Context, id string) (*userdomain.User, error) {
 					return nil, apperrors.NewNotFound("user not found")
@@ -290,7 +291,7 @@ func TestService_ListUserConsents_UserNotFound(t *testing.T) {
 
 func TestService_ListUserConsents_Success(t *testing.T) {
 	svc := Service{
-		UOW: svcTestUnitOfWork{
+		UOW: &svcTestUnitOfWork{
 			users: &svcMockUserRepo{
 				getByIDFn: func(_ context.Context, id string) (*userdomain.User, error) {
 					return &userdomain.User{
@@ -319,7 +320,7 @@ func TestService_ListUserConsents_Success(t *testing.T) {
 // ---------------------------------------------------------------------------
 
 func TestService_RevokeUserConsent_MissingUserID(t *testing.T) {
-	svc := Service{UOW: svcTestUnitOfWork{}}
+	svc := Service{Clock: clock.SystemClock{}, UOW: &svcTestUnitOfWork{}}
 	err := svc.RevokeUserConsent(ctx(), RevokeConsentCommand{
 		OrganizationID: "org-1",
 		ConsentID:      "app-1",
@@ -328,7 +329,7 @@ func TestService_RevokeUserConsent_MissingUserID(t *testing.T) {
 }
 
 func TestService_RevokeUserConsent_MissingOrganizationID(t *testing.T) {
-	svc := Service{UOW: svcTestUnitOfWork{}}
+	svc := Service{Clock: clock.SystemClock{}, UOW: &svcTestUnitOfWork{}}
 	err := svc.RevokeUserConsent(ctx(), RevokeConsentCommand{
 		UserID:    "user-1",
 		ConsentID: "app-1",
@@ -337,7 +338,7 @@ func TestService_RevokeUserConsent_MissingOrganizationID(t *testing.T) {
 }
 
 func TestService_RevokeUserConsent_MissingConsentID(t *testing.T) {
-	svc := Service{UOW: svcTestUnitOfWork{}}
+	svc := Service{Clock: clock.SystemClock{}, UOW: &svcTestUnitOfWork{}}
 	err := svc.RevokeUserConsent(ctx(), RevokeConsentCommand{
 		OrganizationID: "org-1",
 		UserID:         "user-1",
@@ -347,7 +348,7 @@ func TestService_RevokeUserConsent_MissingConsentID(t *testing.T) {
 
 func TestService_RevokeUserConsent_UserNotFound(t *testing.T) {
 	svc := Service{
-		UOW: svcTestUnitOfWork{
+		UOW: &svcTestUnitOfWork{
 			users: &svcMockUserRepo{
 				getByIDFn: func(_ context.Context, id string) (*userdomain.User, error) {
 					return nil, apperrors.NewNotFound("user not found")
@@ -366,7 +367,7 @@ func TestService_RevokeUserConsent_UserNotFound(t *testing.T) {
 func TestService_RevokeUserConsent_ConsentNotFound(t *testing.T) {
 	svc := Service{
 		Clock: svcFakeClock{fixedTime: timeNow()},
-		UOW: svcTestUnitOfWork{
+		UOW: &svcTestUnitOfWork{
 			users: &svcMockUserRepo{
 				getByIDFn: func(_ context.Context, id string) (*userdomain.User, error) {
 					return &userdomain.User{
@@ -389,7 +390,7 @@ func TestService_RevokeUserConsent_Success(t *testing.T) {
 	var updatedUser *userdomain.User
 	svc := Service{
 		Clock: svcFakeClock{fixedTime: timeNow()},
-		UOW: svcTestUnitOfWork{
+		UOW: &svcTestUnitOfWork{
 			users: &svcMockUserRepo{
 				getByIDFn: func(_ context.Context, id string) (*userdomain.User, error) {
 					return &userdomain.User{

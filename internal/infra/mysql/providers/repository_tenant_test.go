@@ -66,8 +66,8 @@ func TestRepository_Update_TenantScopedMySQL(t *testing.T) {
 	mock.ExpectExec(regexp.QuoteMeta(queryUpdateProvider)).
 		WithArgs(args...).
 		WillReturnResult(sqlmock.NewResult(0, 1))
-	mock.ExpectQuery(regexp.QuoteMeta("SELECT revision FROM `providers` WHERE id = ?")).
-		WithArgs("prov-1").
+	mock.ExpectQuery(regexp.QuoteMeta(querySelectRevision)).
+		WithArgs("prov-1", "org-1", "org-1").
 		WillReturnRows(sqlmock.NewRows([]string{"revision"}).AddRow(int64(3)))
 
 	err := repo.Update(mysqlProviderTenantContext("org-1"), &domain.Provider{

@@ -115,6 +115,27 @@ describe("DomainsTab", () => {
     });
   });
 
+  it("copies only the DNS host record and value, without the field labels", async () => {
+    const user = userEvent.setup();
+    renderTab();
+    await screen.findByText("example.com");
+
+    await user.type(screen.getByLabelText("b2b.domain"), "new.example.com");
+    await user.click(screen.getByRole("button", { name: "b2b.claim" }));
+    await screen.findByText(/txt-value-1/);
+
+    // antd 复制的是可复制元素自身的文本节点：标签必须留在 copyable 之外，
+    // 否则粘贴出的内容带上「主机记录」/「记录值」前缀，无法直接使用；
+    // 主机记录还必须给相对名称，DNS 控制台会自动补上.zone，填 FQDN 会解析成
+    // _guliangiam-verification.example.com.example.com，验证必然失败。
+    const instructions = (await screen.findByText("b2b.dnsInstructions")).closest(".ant-alert")!;
+    const copyTargets = Array.from(instructions.querySelectorAll<HTMLElement>("code"));
+    expect(copyTargets.map((node) => node.textContent?.trim())).toEqual([
+      "_guliangiam-verification",
+      "txt-value-1",
+    ]);
+  });
+
   it("reports a verified domain after the verify action succeeds", async () => {
     const user = userEvent.setup();
     renderTab();

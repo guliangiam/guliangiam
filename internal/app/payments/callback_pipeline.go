@@ -246,6 +246,5 @@ func (p *CallbackPipeline) ReceiptNormalized(receipt *domain.CallbackReceipt) (s
 }
 
 func amountConsistent(a, b float64) bool {
-	diff := a - b
-	return diff <= refundTolerance && diff >= -refundTolerance
+	return domain.AmountsEqual(a, b)
 }

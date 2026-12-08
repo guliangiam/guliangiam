@@ -26,7 +26,8 @@ func TestRateLimit_Redis_ExhaustBurst(t *testing.T) {
 	mr := miniredis.RunT(t)
 	client := newMiniredisClient(t, mr)
 
-	config := RateLimiterConfig{Rate: 10, Burst: 3, PolicyID: "t-ip", MaxAge: time.Minute}
+	// 跨秒仅补 0.001 token，补足 1 token 需 1000s，避免 burst 耗尽断言受秒级时钟边界影响。
+	config := RateLimiterConfig{Rate: 0.001, Burst: 3, PolicyID: "t-ip", MaxAge: time.Minute}
 	handler := RateLimit(config, WithRedis(client))(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)
 	}))

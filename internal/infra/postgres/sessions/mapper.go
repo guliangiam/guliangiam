@@ -27,6 +27,7 @@ func toSession(row sessionRow) (*domain.Session, error) {
 		IsPrivileged:        row.IsPrivileged,
 		LifecycleID:         row.LifecycleID,
 		TicketID:            row.TicketID,
+		TokenHash:           row.TokenHash,
 		// Perf: defer DeviceInfo allocation — let UnmarshalJSON allocate the exact-size map;
 		// only fall back to an empty map if unmarshal produces nil.
 	}

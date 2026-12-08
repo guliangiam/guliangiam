@@ -1,6 +1,8 @@
 package orders
 
 import (
+	commerceuow "github.com/guliangiam/guliangiam/internal/app/uow/commerce"
+
 	"context"
 	"testing"
 	"time"
@@ -75,10 +77,10 @@ func TestService_PlaceOrder_CouponDiscountsPaymentAndConsumesUsage(t *testing.T)
 	svc := Service{
 		Clock: fakeClock{fixedTime: now},
 		UUID:  &fakeUUIDGenerator{fixedID: "order-1"},
-		UOW: testUnitOfWork{
+		UOW: commerceuow.NewUnitOfWork(&testUnitOfWork{
 			orderRepo: repo, productRepo: &mockProductRepo{products: []*productdomain.Product{sellableProduct("p-1", "p-1", 100, "USD")}},
 			couponRepo: couponRepo, couponUsageRepo: usageRepo,
-		},
+		}),
 	}
 	var chargedAmount float64
 	stubCreatePayment(t, func(_ context.Context, _ string, amount float64, _, _, _, _ string) (string, string, error) {
@@ -121,10 +123,10 @@ func TestService_PlaceOrder_InvalidCouponRejectsOrder(t *testing.T) {
 	svc := Service{
 		Clock: fakeClock{fixedTime: now},
 		UUID:  &fakeUUIDGenerator{fixedID: "order-1"},
-		UOW: testUnitOfWork{
+		UOW: commerceuow.NewUnitOfWork(&testUnitOfWork{
 			orderRepo: repo, productRepo: &mockProductRepo{products: []*productdomain.Product{sellableProduct("p-1", "p-1", 100, "USD")}},
 			couponRepo: couponRepo, couponUsageRepo: &checkoutUsageRepo{},
-		},
+		}),
 	}
 	stubCreatePayment(t, func(context.Context, string, float64, string, string, string, string) (string, string, error) {
 		t.Fatal("gateway must not be called for a rejected coupon")
@@ -156,9 +158,9 @@ func TestService_PlaceOrder_ClientDiscountWithoutCouponIsDropped(t *testing.T) {
 	svc := Service{
 		Clock: fakeClock{fixedTime: now},
 		UUID:  &fakeUUIDGenerator{fixedID: "order-1"},
-		UOW: testUnitOfWork{
+		UOW: commerceuow.NewUnitOfWork(&testUnitOfWork{
 			orderRepo: repo, productRepo: &mockProductRepo{products: []*productdomain.Product{sellableProduct("p-1", "p-1", 100, "USD")}},
-		},
+		}),
 	}
 	var chargedAmount float64
 	stubCreatePayment(t, func(_ context.Context, _ string, amount float64, _, _, _, _ string) (string, string, error) {
@@ -188,10 +190,10 @@ func TestService_PlaceOrder_ExhaustedCouponRejectsOrder(t *testing.T) {
 	svc := Service{
 		Clock: fakeClock{fixedTime: now},
 		UUID:  &fakeUUIDGenerator{fixedID: "order-1"},
-		UOW: testUnitOfWork{
+		UOW: commerceuow.NewUnitOfWork(&testUnitOfWork{
 			orderRepo: repo, productRepo: &mockProductRepo{products: []*productdomain.Product{sellableProduct("p-1", "p-1", 100, "USD")}},
 			couponRepo: &checkoutCouponRepo{coupons: []*coupondomain.Coupon{c}}, couponUsageRepo: &checkoutUsageRepo{},
-		},
+		}),
 	}
 	_, err := svc.PlaceOrder(context.Background(), CreateOrderCommand{
 		OrganizationID: "org-1", User: "user-1",

@@ -63,6 +63,11 @@ SET display_name = $1,
     revision = revision + 1
 WHERE id = $22::uuid AND revision = $21 AND organization_id = $23::uuid RETURNING revision`
 
+	querySelectPermissionRevision = `
+SELECT revision
+FROM guliangiam.permissions
+WHERE id = $1::uuid AND organization_id = $2::uuid`
+
 	queryDeletePermission = `
 DELETE FROM guliangiam.permissions
 WHERE id = $1::uuid AND organization_id = guliangiam.resolve_org_id($2)`

@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { Button, Form, Input, Select } from "antd";
 import type { Rule } from "antd/es/form";
 import { useTranslation } from "react-i18next";
@@ -7,7 +7,7 @@ import type { AuthAccountContext } from "@/shared/api/iam/auth";
 import type { AccountItem } from "@/shared/api/iam/organization";
 import type { UseMutationResult } from "@tanstack/react-query";
 import { CountryCodeSelect } from "@/shared/ui/CountryCodeSelect";
-import { normalizeIsoCountryCode, toDialCode, toE164 } from "@/shared/ui/country-data";
+import { normalizeIsoCountryCode, toDialCode } from "@/shared/ui/country-data";
 import { FormSection } from "@/shared/ui/FormSection";
 import { isHttpError } from "@/shared/api/http";
 import { applyServerFieldErrors, buildServerFieldResolver } from "@/shared/lib/server-error";
@@ -37,6 +37,8 @@ export function AccountProfileSection({
   const { t } = useTranslation("resource");
   const { t: tc } = useTranslation("common");
   const watchedCountryCode = Form.useWatch("countryCode", profileForm) as string | undefined;
+  const legacyCountryCodeRef = useRef<string | null>(null);
+  const countryChangedByUserRef = useRef(false);
   const dialCode = toDialCode(watchedCountryCode ?? "");
   const itemsMap = useAccountItems({ accountItems, viewerRole: "self" });
 
@@ -62,6 +64,12 @@ export function AccountProfileSection({
     const profileCountryCode = typeof profile.countryCode === "string" ? profile.countryCode : "";
     const profilePhone = typeof profile.phone === "string" ? profile.phone : "";
     const countryCode = normalizeIsoCountryCode(profileCountryCode);
+    // Preserve a legacy dial-prefix value (+86) when the operator edits other
+    // fields: the select cannot represent it, but an untouched invalid value
+    // must not be converted to "" and silently cleared on save.
+    legacyCountryCodeRef.current =
+      profileCountryCode.trim() && !countryCode ? profileCountryCode.trim() : null;
+    countryChangedByUserRef.current = false;
     const storedDialCode = toDialCode(countryCode);
     const storedPhone = profilePhone || user.phone || "";
     // Display the local part when the stored E.164 number matches the selected
@@ -85,24 +93,6 @@ export function AccountProfileSection({
     });
   }, [user, profileForm]);
 
-  const validateCountryCode = async (_: unknown, value: string | undefined) => {
-    if (!profileForm.getFieldValue("phone")) return;
-    if (!normalizeIsoCountryCode(value)) {
-      throw new Error(tc("auth:selectCountryCode"));
-    }
-  };
-
-  const validatePhone = async (_: unknown, value: string | undefined) => {
-    if (!value) return;
-    const countryCode = normalizeIsoCountryCode(profileForm.getFieldValue("countryCode"));
-    if (!countryCode) {
-      throw new Error(tc("auth:selectCountryCode"));
-    }
-    if (!toE164(countryCode, value)) {
-      throw new Error(tc("form.invalidPhone"));
-    }
-  };
-
   return (
     <Form
       form={profileForm}
@@ -111,16 +101,26 @@ export function AccountProfileSection({
       onFinish={async (values) => {
         const profileValues = values as UpdateUserProfilePayload;
         const countryCode = normalizeIsoCountryCode(profileValues.countryCode);
-        const phone = profileValues.phone ? toE164(countryCode, profileValues.phone) : "";
-        if (profileValues.phone && !phone) {
-          profileForm.setFields([{ name: "phone", errors: [tc("form.invalidPhone")] }]);
-          return;
+        // Email/phone are read-only here: the strict self-profile DTO rejects
+        // them, and verified changes go through the contact binding flow.
+        const { email: _email, phone: _phone, ...editableValues } = profileValues;
+        const nextValues: UpdateUserProfilePayload = { ...editableValues };
+        if (countryCode) {
+          nextValues.countryCode = countryCode;
+        } else if (
+          legacyCountryCodeRef.current &&
+          !countryChangedByUserRef.current &&
+          !profileValues.countryCode
+        ) {
+          // Omit the untouched legacy value; sending "" would clear it.
+          delete nextValues.countryCode;
+        } else {
+          nextValues.countryCode = "";
         }
         // Await the mutation so the submit button stays locked until the request
         // settles; the mutation's onError already surfaces the failure message.
         try {
-          // Store numbers as E.164 and keep `countryCode` as ISO alpha-2.
-          await updateProfileMutation.mutateAsync({ ...profileValues, countryCode, phone });
+          await updateProfileMutation.mutateAsync(nextValues);
         } catch (error) {
           // 裸 Form 没有 ResourceFormPage 的集中标红，这里自行落字段红字；
           // toast 仍由 mutation onError 发出。
@@ -132,11 +132,11 @@ export function AccountProfileSection({
     >
       <FormSection title={t("user.basicSection")} description={t("user.basicSectionDesc")}>
         {isFieldVisible(itemsMap, "Username") && (
-          <Form.Item label={t("account.username")}>
+          <Form.Item label={t("account.username")} data-help-field="username">
             <span>{account?.account?.name ?? "N/A"}</span>
           </Form.Item>
         )}
-        <Form.Item label={t("account.organization")}>
+        <Form.Item label={t("account.organization")} data-help-field="organization">
           <span>{account?.organization?.displayName ?? account?.account?.owner ?? "N/A"}</span>
         </Form.Item>
         {isFieldVisible(itemsMap, "Display name") && (
@@ -155,29 +155,32 @@ export function AccountProfileSection({
       <FormSection title={t("user.profileSection")} description={t("user.profileSectionDesc")}>
         {isFieldVisible(itemsMap, "Email") && (
           <Form.Item label={t("account.email")} name="email" rules={withPattern([], "Email")}>
-            <Input type="email" disabled={isFieldDisabled(itemsMap, "Email")} />
+            <Input type="email" readOnly disabled={isFieldDisabled(itemsMap, "Email")} />
           </Form.Item>
         )}
         {isFieldVisible(itemsMap, "Phone") && (
-          <Form.Item
-            label={t("account.phone")}
-            name="phone"
-            rules={withPattern([{ validator: validatePhone }], "Phone")}
-          >
+          <Form.Item label={t("account.phone")} name="phone">
             {/* prefix 常驻渲染：账号数据到达后动态增删前后缀会触发 antd 的 DOM 重排警告 */}
-            <Input prefix={<span>{dialCode}</span>} disabled={isFieldDisabled(itemsMap, "Phone")} />
+            <Input
+              prefix={<span>{dialCode}</span>}
+              readOnly
+              disabled={isFieldDisabled(itemsMap, "Phone")}
+            />
           </Form.Item>
         )}
         {isFieldVisible(itemsMap, "Country/Region") && (
           <Form.Item
             label={tc("auth:countryCode")}
             name="countryCode"
-            rules={withPattern([{ validator: validateCountryCode }], "Country/Region")}
+            rules={withPattern([], "Country/Region")}
           >
             <CountryCodeSelect
               ariaLabel={tc("auth:countryCode")}
               style={{ width: "100%" }}
               disabled={isFieldDisabled(itemsMap, "Country/Region")}
+              onChange={() => {
+                countryChangedByUserRef.current = true;
+              }}
             />
           </Form.Item>
         )}

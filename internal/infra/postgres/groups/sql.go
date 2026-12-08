@@ -47,6 +47,10 @@ SET name = $1,
     revision = revision + 1
 WHERE id = $13::uuid AND revision = $12 AND organization_id = $14::uuid RETURNING revision`
 
+	querySelectGroupRevision = `
+SELECT revision FROM guliangiam.groups
+WHERE id = $1::uuid AND organization_id = $2::uuid`
+
 	queryDeleteGroup = `
 DELETE FROM guliangiam.groups
 WHERE id = $1::uuid AND organization_id = guliangiam.resolve_org_id($2)`

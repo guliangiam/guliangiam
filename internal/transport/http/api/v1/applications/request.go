@@ -289,6 +289,8 @@ func (r CreateApplicationRequest) toCommand() appapplications.CreateApplicationC
 		Category:                r.Category,
 		AppType:                 r.AppType,
 		Description:             r.Description,
+		TermsOfUse:              r.TermsOfUse,
+		PrivacyPolicy:           r.PrivacyPolicy,
 		HomepageURL:             r.HomepageURL,
 		Domain:                  r.Domain,
 		Status:                  r.Status,

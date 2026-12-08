@@ -49,11 +49,13 @@
 
 ## 3. RTO/RPO 分级与演练（DR-002/DR-005）
 
-| 级别 | 场景 | RTO | RPO | 演练节奏 |
-|------|------|-----|-----|---------|
-| L1 | Pod/单实例故障 | < 1 分钟 | 0 | 每月单实例恢复演练 |
-| L2 | 数据库主库故障 | < 5 分钟 | < 5 分钟 | 每季度数据库备份恢复演练 + 密钥版本切换演练 |
-| L3 | 数据库损坏 | < 4 小时 | < 15 分钟 | 年度跨场景演练 |
+| 级别 | 场景 | RTO / RPO 唯一口径 | 演练节奏 |
+|------|------|------------------|---------|
+| L1 | Pod/单实例故障 | 引用 `contracts/registries/dr.yaml` 的 `tiers[id=L1]` | 按注册表 `drill_frequency` |
+| L2 | 数据库主库故障 | 引用 `contracts/registries/dr.yaml` 的 `tiers[id=L2]` | 按注册表 `drill_frequency` |
+| L3 | 数据库损坏 | 引用 `contracts/registries/dr.yaml` 的 `tiers[id=L3]` | 按注册表 `drill_frequency` |
+
+`dr.yaml` 是 RTO/RPO、恢复机制与演练频率的机器可读事实源；本文不复制其数值，避免第二事实源漂移。
 
 **补充说明**：
 

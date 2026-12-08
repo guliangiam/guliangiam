@@ -2,6 +2,8 @@ package notification
 
 import (
 	"context"
+	"fmt"
+	"strings"
 	"sync"
 
 	apperrors "github.com/guliangiam/guliangiam/internal/platform/errors"
@@ -76,14 +78,35 @@ func (f *Factory) Send(ctx context.Context, providerType string, n *Notification
 
 var _ domainnotifications.NotificationFactory = (*Factory)(nil)
 
+func providerHTTPError(provider string, status int) error {
+	return apperrors.NewWithMeta(apperrors.CodeInternal,
+		fmt.Sprintf("%s notification: provider returned HTTP %d", provider, status),
+		map[string]any{"providerStatus": status})
+}
+
 func (f *Factory) SendNotification(ctx context.Context, providerType string, n *domainnotifications.SendNotification) error {
+	recipient := n.Recipient
+	if strings.TrimSpace(recipient) == "" && usesRecipientWebhook(providerType) {
+		if webhookURL, ok := n.Metadata["webhook_url"].(string); ok {
+			recipient = webhookURL
+		}
+	}
 	infraN := &Notification{
 		Type:           n.Type,
 		OrganizationID: n.OrganizationID,
-		Recipient:      n.Recipient,
+		Recipient:      recipient,
 		Subject:        n.Subject,
 		Content:        n.Content,
 		Metadata:       n.Metadata,
 	}
 	return f.Send(ctx, providerType, infraN)
+}
+
+func usesRecipientWebhook(providerType string) bool {
+	switch providerType {
+	case "dingtalk", "lark", "wecom", "slack", "discord", "rocketchat", "teams":
+		return true
+	default:
+		return false
+	}
 }

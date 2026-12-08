@@ -37,9 +37,8 @@ describe("IdvVerifyQrModal", () => {
     renderModal();
     expect(screen.getByRole("dialog", { name: "verifyIdQrTitle" })).toBeTruthy();
     expect(screen.getByText("verifyIdQrHint")).toBeTruthy();
-    // QRCodeSVG 用 <svg> 承载；可扫码的事实由 value 决定的路径图形体现，这里只验证
-    // 托管链接确实进了二维码而不是只贴在文案里。
-    expect(document.querySelector("svg")).toBeTruthy();
+    const qr = screen.getByRole("img", { name: "verifyIdQrTitle" });
+    expect(qr).not.toHaveAccessibleName("https://verify.test/certify/v-9");
   });
 
   it("copies the link and closes on demand", async () => {

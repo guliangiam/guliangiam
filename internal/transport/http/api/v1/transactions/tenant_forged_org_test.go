@@ -6,6 +6,8 @@ import (
 	"net/http/httptest"
 	"testing"
 
+	"github.com/guliangiam/guliangiam/internal/platform/clock"
+
 	apptransactions "github.com/guliangiam/guliangiam/internal/app/transactions"
 	appuowmock "github.com/guliangiam/guliangiam/internal/app/uow/mock"
 	domain "github.com/guliangiam/guliangiam/internal/domain/transactions"
@@ -29,7 +31,7 @@ func trustedTenantRequest(method, target string) *http.Request {
 // TestListTransactions_ForgedQueryOrganizationIDIgnored pins GET /transactions.
 func TestListTransactions_ForgedQueryOrganizationIDIgnored(t *testing.T) {
 	ctrl := gomock.NewController(t)
-	uow := appuowmock.NewMockAuditUoW(ctrl)
+	uow := appuowmock.NewCommerceAuditUnitOfWork(ctrl)
 	repo := transactionsmock.NewMockRepository(ctrl)
 	uow.EXPECT().Transactions().Return(repo).AnyTimes()
 	repo.EXPECT().List(gomock.Any(), gomock.Any()).DoAndReturn(
@@ -40,7 +42,7 @@ func TestListTransactions_ForgedQueryOrganizationIDIgnored(t *testing.T) {
 	)
 
 	router := testRouter()
-	RegisterChiRoutes(router, Handler{Service: apptransactions.Service{UOW: uow}})
+	RegisterChiRoutes(router, Handler{Service: apptransactions.Service{Clock: clock.SystemClock{}, UOW: uow}})
 
 	recorder := httptest.NewRecorder()
 	router.ServeHTTP(recorder, trustedTenantRequest(http.MethodGet,

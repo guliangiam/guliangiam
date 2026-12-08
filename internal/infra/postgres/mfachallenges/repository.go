@@ -2,6 +2,7 @@ package mfachallenges
 
 import (
 	"context"
+	"errors"
 
 	domain "github.com/guliangiam/guliangiam/internal/domain/mfachallenges"
 	"github.com/guliangiam/guliangiam/internal/infra/postgres/shared"
@@ -47,10 +48,21 @@ func (r Repository) Update(ctx context.Context, challenge *domain.Challenge) err
 	var newRevision int64
 	err = r.db.QueryRow(ctx, queryUpdateChallenge, challenge.State, challenge.MethodType, metadata, challenge.ExpiresAt, challenge.VerifiedAt, challenge.UpdatedAt, challenge.Revision-1, challenge.ID).Scan(&newRevision)
 	if err != nil {
-		if err == pgx.ErrNoRows {
-			return apperrors.NewConflict("login challenge revision conflict")
+		if !errors.Is(err, pgx.ErrNoRows) {
+			return err
 		}
-		return err
+		if classifyErr := shared.ClassifyRevisionZeroRows(
+			ctx, r.db, querySelectChallengeRevision, "login challenge", "login challenge not found",
+			challenge.Revision-1, challenge.ID,
+		); classifyErr != nil {
+			return classifyErr
+		}
+		newRevision, err = shared.ReadCurrentRevision(
+			ctx, r.db, querySelectChallengeRevision, "login challenge not found", challenge.ID,
+		)
+		if err != nil {
+			return err
+		}
 	}
 	challenge.Revision = newRevision
 	return nil
@@ -63,6 +75,17 @@ func challengeMetadataJSON(challenge *domain.Challenge) ([]byte, error) {
 		return []byte("{}"), nil
 	}
 	return shared.MarshalJSON(challenge.Metadata)
+}
+
+func (r Repository) Consume(ctx context.Context, challenge *domain.Challenge) error {
+	result, err := r.db.Exec(ctx, queryConsumeChallenge, challenge.ID, challenge.Revision, challenge.State)
+	if err != nil {
+		return err
+	}
+	if result.RowsAffected() == 0 {
+		return apperrors.NewConflict("login challenge state changed")
+	}
+	return nil
 }
 
 func (r Repository) Delete(ctx context.Context, id string) error {

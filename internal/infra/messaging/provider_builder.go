@@ -229,7 +229,9 @@ func (b ProviderSenderBuilder) BuildSmsSender(_ context.Context, cfg *domain.Mes
 		if err != nil {
 			return nil, err
 		}
-		return NewCustomHttpSmsSender(endpoint, value(cfg, "method"), headers, value(cfg, "bodyTemplate", "customBody")), nil
+		sender := NewCustomHttpSmsSender(endpoint, value(cfg, "method"), headers, value(cfg, "bodyTemplate", "customBody"))
+		sender.ContentType = value(cfg, "contentType")
+		return sender, nil
 	default:
 		return nil, apperrors.NewInvalidArgumentf("unsupported sms provider kind: %s", cfg.Kind)
 	}

@@ -193,7 +193,12 @@ func (r Repository) Update(ctx context.Context, cert *domain.Cert) error {
 		return err
 	}
 	if affected == 0 {
-		return apperrors.NewConflict("cert revision conflict")
+		if err := mysqlshared.ClassifyRevisionZeroRows(
+			ctx, r.db, querySelectCertRevision, "cert", "cert not found",
+			cert.Revision-1, cert.ID, cert.OrganizationID,
+		); err != nil {
+			return err
+		}
 	}
 
 	var newRevision int64

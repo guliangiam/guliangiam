@@ -52,7 +52,11 @@ export default function SitesPage() {
         width: 200,
         fixed: "left",
         render: (v: string, record: SiteRow) => (
-          <Link to={`/sites/${record.organizationId}/${record.name}`}>{v}</Link>
+          <Link
+            to={`/sites/${encodeURIComponent(record.organizationId)}/${encodeURIComponent(record.name)}`}
+          >
+            {v}
+          </Link>
         ),
       },
       { title: tr("gateway.sites.host", "Host"), dataIndex: "host", key: "host" },
@@ -94,7 +98,7 @@ export default function SitesPage() {
           <LinkButton
             type="link"
             size="small"
-            to={`/sites/${record.organizationId}/${record.name}`}
+            to={`/sites/${encodeURIComponent(record.organizationId)}/${encodeURIComponent(record.name)}`}
           >
             {tr("gateway.sites.edit", "Edit")}
           </LinkButton>

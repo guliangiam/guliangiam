@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useParams } from "react-router-dom";
+import { useTargetOrganizationId } from "@/shared/hooks/useTargetOrganizationId";
 import { useTranslation } from "react-i18next";
 import { App, Form } from "antd";
 import {
@@ -80,6 +81,7 @@ export function useSyncerDetailPageController() {
   const { t: tr } = useTranslation("resource");
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+  const organizationId = useTargetOrganizationId();
   const [form] = Form.useForm<SyncerFormValues>();
 
   const DATABASE_TYPE_OPTIONS = DATABASE_TYPE_VALUES.map((v) => ({
@@ -101,8 +103,8 @@ export function useSyncerDetailPageController() {
   const isPostgres = Form.useWatch("databaseType", form) === "postgres";
 
   const detailQuery = useQuery({
-    queryKey: queryKeys.syncers.detail(id!),
-    queryFn: () => getIamSyncer(id!),
+    queryKey: [...queryKeys.syncers.detail(id!), organizationId],
+    queryFn: () => getIamSyncer(id!, organizationId),
     enabled: !!id,
   });
 
@@ -175,7 +177,7 @@ export function useSyncerDetailPageController() {
       if (values.username.trim()) payload.username = values.username;
       if (values.password.trim()) payload.password = values.password;
       if (values.sshPassword.trim()) payload.sshPassword = values.sshPassword;
-      return patchIamSyncer(detailQuery.data.id, payload);
+      return patchIamSyncer(detailQuery.data.id, payload, detailQuery.data.organizationId);
     },
     onSuccess: () => {
       message.success(tc("updateSuccess"));
@@ -189,7 +191,7 @@ export function useSyncerDetailPageController() {
   const deleteMutation = useMutation({
     mutationFn: async () => {
       if (!detailQuery.data) throw new Error(tc("detailNotLoaded"));
-      return deleteIamSyncer(detailQuery.data.id);
+      return deleteIamSyncer(detailQuery.data.id, detailQuery.data.organizationId);
     },
     onSuccess: () => {
       message.success(tc("deleteSuccess"));
@@ -202,7 +204,8 @@ export function useSyncerDetailPageController() {
   });
 
   const testConnectionMutation = useMutation({
-    mutationFn: () => testIamSyncerConnection(id!),
+    mutationFn: () =>
+      testIamSyncerConnection(id!, detailQuery.data?.organizationId ?? organizationId),
     onSuccess: () => message.success(tr("syncer.connectionTestSuccess")),
     onError: (error) =>
       message.error(
@@ -213,7 +216,7 @@ export function useSyncerDetailPageController() {
   });
 
   const runSyncMutation = useMutation({
-    mutationFn: () => runIamSyncer(id!),
+    mutationFn: () => runIamSyncer(id!, detailQuery.data?.organizationId ?? organizationId),
     onSuccess: () => message.success(tr("syncer.syncStarted")),
     onError: (error) =>
       message.error(

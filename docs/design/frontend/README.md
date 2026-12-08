@@ -50,9 +50,9 @@ python3 scripts/gen_frontend_registry.py --check  # 路由/页面注册表零差
 
 | 文件 | 内容 |
 |------|------|
-| [interaction.md](interaction.md) | 页面模板 + 响应式 + 字段显示规范 + 交互简化 + CrudListPage |
+| [interaction.md](interaction.md) | 页面模板 + 响应式 + 字段显示规范 + 交互简化 + CrudList 渲染函数 |
 | [security.md](security.md) | Cookie 属性 + CSRF + SameSite 矩阵 + DPoP 客户端 |
-| [testing.md](testing.md) | Vitest + RTL 单元/集成 + Playwright E2E |
+| [testing.md](testing.md) | Vitest + RTL 单元/集成 + Playwright E2E + 性能预算与虚拟滚动 |
 | [registry.md](registry.md) | 路由 + 菜单唯一事实源（脚本生成物） |
 | [casdoor-parity-checklist.md](casdoor-parity-checklist.md) | Casdoor 管理页 → GLIAM 对齐决策台账（KEEP/ADD/ADAPT/REJECT/NO_MATCH） |
 | [design-system](#设计系统原-design-systemmd全文保留) | 色彩/字体/间距/圆角/阴影/动画 + antd 主题映射（本文内联） |
@@ -85,7 +85,7 @@ python3 scripts/gen_frontend_registry.py --check  # 路由/页面注册表零差
 
 | 页面族 | 壳组件 | 必须遵守 |
 |---|---|---|
-| 列表页 | `ResourceListCard` + `CrudListPage` | 筛选/分页/排序走 query 参数；空态用组件内置 empty；主操作固定在页头 |
+| 列表页 | `ResourceListCard` + `renderCrudListPage` / `renderCrudListView` | 在页面组件中调用渲染函数，不写成 `<CrudListPage />`；筛选/分页/排序走 query 参数；空态用组件内置 empty；主操作固定在页头 |
 | 详情/编辑页 | `ResourceFormPage` | `onFinish` 必须返回 Promise；提交锁由壳组件持有，页面不得自行 `loading` 抢跑；`onFinishFailed` 首错定位由壳组件统一处理 |
 | 仪表盘/分析页 | 页面级 layout + `gl-panel` 卡片 | 不嵌套 `ResourceFormPage`；图表容器给固定高度，避免加载态跳动 |
 | 协议/公开页 | 独立路由（`/login/*`、`/oauth2/*`、`/cas/*`、`/saml/*`） | 不挂管理台侧栏；受限读响应带 `no-store` |
@@ -239,7 +239,7 @@ antd 6 ConfigProvider 主题由 `web/src/features/theme/OrganizationThemeProvide
 |---|-------------|----------------|---------|
 | 1 | FormRow 只是纯展示组件，与 antd Form.Item 解耦 | **GlFormRow 自动桥接 antd Form.Item validation 状态** | GlFormRow 消费 Form.Item context 中的 meta.errors / meta.touched，自动联动 error 文案、label 红色、行级 shake 动画 |
 | 2 | EditPageShell 只做布局，无草稿保存 | **GlEditShell 内置草稿自动保存（debounce 2s → localStorage）** | GlEditShell 监听 Form 的 onValuesChange，debounce 后序列化到 localStorage key `gl:draft:{route}:{entityId}`，页面恢复时自动填充，离开时弹确认 |
-| 3 | 表格无虚拟滚动，大数据量直接 DOM 爆炸 | **ResourceListCard 支持虚拟滚动（@tanstack/react-virtual 已在依赖中）** | 行数超过 `VIRTUAL_ROW_THRESHOLD`（事实源 `web/src/shared/ui/ResourceListCard/ResourceListCard.tsx`）时自动切换虚拟模式；ColumnMenu/ColumnSearch/ColumnFilter 三列增强 |
+| 3 | 表格无虚拟滚动，大数据量直接 DOM 爆炸 | **ResourceListCard 在满足能力约束时调用独立 VirtualTable（基于 @tanstack/react-virtual）** | 客户端模式且无行选择、可展开行、可排序列或自定义排序回调时，行数超过 `VIRTUAL_ROW_THRESHOLD`（事实源 `web/src/shared/ui/ResourceListCard/ResourceListCard.tsx`）切换到 `web/src/shared/ui/VirtualTable/`；否则使用标准 antd Table；ColumnMenu/ColumnSearch/ColumnFilter 三列增强 |
 | 4 | 无 Command Palette | **⌘K / Ctrl+K Command Palette 全局搜索** | 搜索资源（用户/角色/应用）、跳转到常用页面、执行全局操作；WAI-ARIA combobox 模式 |
 | 5 | 错误提示分散 | **全局 ErrorBoundary + 结构化错误呈现** | AppShell 级 Suspense fallback + 路由级 ErrorBoundary，错误展示遵循 [设计系统](#设计系统原-design-systemmd全文保留) 的 colorError + 统一 i18n key |
 
@@ -710,7 +710,7 @@ interface GlPageHeaderProps {
 
 **问题**：通用 Table 封装通常只是 antd Table 的直接透传，没有列级菜单、搜索、过滤，大数据量也没有虚拟滚动。
 
-**GuliangIAM 方案**：ResourceListCard 封装 antd Table + @tanstack/react-virtual，提供 ColumnMenu / ColumnSearch / ColumnFilter 三列增强，以及自动虚拟滚动。
+**GuliangIAM 方案**：ResourceListCard 提供 ColumnMenu / ColumnSearch / ColumnFilter 三列增强，并在满足能力约束的客户端模式下将虚拟行渲染委托给独立的 `web/src/shared/ui/VirtualTable/` 模块（基于 @tanstack/react-virtual）；其余形态使用标准 antd Table。
 
 ```
 ResourceListCard 结构
@@ -723,8 +723,8 @@ ResourceListCard 结构
 │  └── DensityToggle（紧凑 / 默认 / 宽松行高）         │
 ├──────────────────────────────────────────────────┤
 │                                                  │
-│  antd Table（超过 VIRTUAL_ROW_THRESHOLD 自动虚拟模式）│
-│  ├── 虚拟模式：@tanstack/react-virtual            │
+│  表格渲染（客户端模式按能力与阈值选择）              │
+│  ├── 虚拟模式：VirtualTable + @tanstack/react-virtual│
 │  ├── 非虚拟模式：标准 antd Table                   │
 │  └── ColumnRender：自动应用 ColumnMenu 设置         │
 │                                                  │
@@ -734,7 +734,7 @@ ResourceListCard 结构
 └──────────────────────────────────────────────────┘
 ```
 
-**虚拟滚动判定逻辑**：行数超过 `VIRTUAL_ROW_THRESHOLD` 时启用 `@tanstack/react-virtual` 虚拟模式，否则走标准 antd Table。阈值与行高/overscan 参数以 `web/src/shared/ui/ResourceListCard/ResourceListCard.tsx` 为唯一事实源，本文不复制数值。
+**虚拟滚动判定逻辑**：仅在客户端模式且没有行选择、可展开行、可排序列或自定义排序回调时，行数超过 `VIRTUAL_ROW_THRESHOLD` 才由 `ResourceListCard` 调用 `VirtualTable` 启用 `@tanstack/react-virtual`；其余形态走标准 antd Table。阈值以 `ResourceListCard.tsx` 为唯一事实源，行高/overscan 等参数以 `web/src/shared/ui/VirtualTable/VirtualTable.tsx` 为事实源，本文不复制数值。
 
 **ColumnMenu**：
 
@@ -998,6 +998,14 @@ Click → Popconfirm（"确认删除？此操作不可撤销"）
 | Menu | `role="menubar"` + `role="menuitem"` 层级正确 | antd 内置 |
 | Tooltip | `aria-describedby` 关联 | antd 内置 |
 
+可访问性要求按页面壳、路由焦点与控件语义分层验收；实现锚点用于定位代码，不替代行为断言：
+
+| 能力 | 实现锚点 | 验收要求 |
+|------|----------|----------|
+| 认证壳 Skip Link | `AppShell.tsx`、`main-content` | 认证壳的 Skip Link 是键盘第一个焦点，点击后跳到主内容区；未装配 AppShell 的独立认证页提供等价主内容目标与键盘入口 |
+| 路由后主标题聚焦 | 路由级 `<h1 id="page-title" tabindex="-1">` | 路由切换且主标题就绪后，将焦点移至该页唯一的 `page-title`；标题不存在或迟加载时不得静默丢失焦点 |
+| 图标按钮名称 | AppShell 与页面工具栏按钮 | 所有仅图标按钮具有可见文本或本地化 `aria-label`；Tooltip 不替代可访问名称，纯装饰图标标记 `aria-hidden="true"` |
+
 #### 5.3 焦点管理
 
 ```
@@ -1006,8 +1014,9 @@ Click → Popconfirm（"确认删除？此操作不可撤销"）
   确认：Tab / Shift+Tab 不会逃逸到背景页面
 
 首屏焦点：
-  路由切换后，焦点移至页面主标题（<h1 id="page-title" tabindex="-1">）
+  路由切换且主标题就绪后，焦点移至页面主标题（<h1 id="page-title" tabindex="-1">）
   document.getElementById('page-title')?.focus()
+  验收：键盘用户每次路由切换均能感知新页面标题，标题迟加载时仍需完成聚焦
 
 键盘快捷键冲突检测：
   ⌘K / Ctrl+K → Command Palette（全局唯一注册）

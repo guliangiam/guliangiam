@@ -34,7 +34,7 @@ func TestNewService(t *testing.T) {
 	t.Parallel()
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
-	uow := uowmock.NewMockUnitOfWork(ctrl)
+	uow := uowmock.NewAuditUnitOfWork(ctrl)
 
 	svc := NewService(fakeClock{fixedTime: time.Now()}, fakeUUIDGenerator{fixedID: "test"}, uow)
 	assert.NotNil(t, svc.Clock)
@@ -46,7 +46,7 @@ func TestNewServiceWithFactory(t *testing.T) {
 	t.Parallel()
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
-	uow := uowmock.NewMockUnitOfWork(ctrl)
+	uow := uowmock.NewAuditUnitOfWork(ctrl)
 
 	svc := NewServiceWithFactory(fakeClock{fixedTime: time.Now()}, fakeUUIDGenerator{fixedID: "test"}, uow, nil)
 	assert.Nil(t, svc.Factory)
@@ -120,7 +120,7 @@ func TestService_CreateSyncer_Success(t *testing.T) {
 	defer ctrl.Finish()
 
 	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
-	uow := uowmock.NewMockUnitOfWork(ctrl)
+	uow := uowmock.NewAuditUnitOfWork(ctrl)
 	repo := syncersmock.NewMockRepository(ctrl)
 
 	uow.EXPECT().Syncers().Return(repo).AnyTimes()
@@ -153,7 +153,7 @@ func TestService_CreateSyncer_IsEnabledFalse(t *testing.T) {
 	defer ctrl.Finish()
 
 	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
-	uow := uowmock.NewMockUnitOfWork(ctrl)
+	uow := uowmock.NewAuditUnitOfWork(ctrl)
 	repo := syncersmock.NewMockRepository(ctrl)
 
 	uow.EXPECT().Syncers().Return(repo).AnyTimes()
@@ -186,7 +186,7 @@ func TestService_ListSyncers_Empty(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	uow := uowmock.NewMockUnitOfWork(ctrl)
+	uow := uowmock.NewAuditUnitOfWork(ctrl)
 	repo := syncersmock.NewMockRepository(ctrl)
 	uow.EXPECT().Syncers().Return(repo).AnyTimes()
 	repo.EXPECT().List(gomock.Any(), gomock.Any()).Return([]*domain.Syncer{}, int64(0), nil)
@@ -209,7 +209,7 @@ func TestService_ListSyncers_WithData(t *testing.T) {
 	defer ctrl.Finish()
 
 	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
-	uow := uowmock.NewMockUnitOfWork(ctrl)
+	uow := uowmock.NewAuditUnitOfWork(ctrl)
 	repo := syncersmock.NewMockRepository(ctrl)
 	uow.EXPECT().Syncers().Return(repo).AnyTimes()
 	repo.EXPECT().List(gomock.Any(), gomock.Any()).Return(
@@ -238,7 +238,7 @@ func TestService_GetSyncer_NotFound(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	uow := uowmock.NewMockUnitOfWork(ctrl)
+	uow := uowmock.NewAuditUnitOfWork(ctrl)
 	repo := syncersmock.NewMockRepository(ctrl)
 	uow.EXPECT().Syncers().Return(repo).AnyTimes()
 	repo.EXPECT().GetByIDForOrganization(gomock.Any(), "nonexistent", "org-1").Return(nil, apperrors.NewNotFound("syncer not found"))
@@ -259,7 +259,7 @@ func TestService_GetSyncer_Success(t *testing.T) {
 	defer ctrl.Finish()
 
 	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
-	uow := uowmock.NewMockUnitOfWork(ctrl)
+	uow := uowmock.NewAuditUnitOfWork(ctrl)
 	repo := syncersmock.NewMockRepository(ctrl)
 	uow.EXPECT().Syncers().Return(repo).AnyTimes()
 	repo.EXPECT().GetByIDForOrganization(gomock.Any(), "s1", "org-1").Return(&domain.Syncer{
@@ -287,7 +287,7 @@ func TestService_PatchSyncer_RevisionMismatch(t *testing.T) {
 	defer ctrl.Finish()
 
 	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
-	uow := uowmock.NewMockUnitOfWork(ctrl)
+	uow := uowmock.NewAuditUnitOfWork(ctrl)
 	repo := syncersmock.NewMockRepository(ctrl)
 	uow.EXPECT().Syncers().Return(repo).AnyTimes()
 	uow.EXPECT().WithinTransaction(gomock.Any(), gomock.Any()).DoAndReturn(
@@ -306,7 +306,8 @@ func TestService_PatchSyncer_RevisionMismatch(t *testing.T) {
 	err := svc.PatchSyncer(context.Background(), "org-1", PatchSyncerCommand{ID: "s1", Revision: 1})
 	require.Error(t, err)
 	appErr := apperrors.FromError(err)
-	assert.Equal(t, apperrors.CodeConflict, appErr.Code)
+	assert.Equal(t, apperrors.CodePreconditionFailed, appErr.Code)
+	assert.Equal(t, int64(2), appErr.Meta["revision"])
 }
 
 func TestService_PatchSyncer_Success(t *testing.T) {
@@ -315,7 +316,7 @@ func TestService_PatchSyncer_Success(t *testing.T) {
 	defer ctrl.Finish()
 
 	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
-	uow := uowmock.NewMockUnitOfWork(ctrl)
+	uow := uowmock.NewAuditUnitOfWork(ctrl)
 	repo := syncersmock.NewMockRepository(ctrl)
 	uow.EXPECT().Syncers().Return(repo).AnyTimes()
 	uow.EXPECT().WithinTransaction(gomock.Any(), gomock.Any()).DoAndReturn(
@@ -349,7 +350,7 @@ func TestService_DeleteSyncer(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	uow := uowmock.NewMockUnitOfWork(ctrl)
+	uow := uowmock.NewAuditUnitOfWork(ctrl)
 	repo := syncersmock.NewMockRepository(ctrl)
 	uow.EXPECT().Syncers().Return(repo).AnyTimes()
 	uow.EXPECT().WithinTransaction(gomock.Any(), gomock.Any()).DoAndReturn(

@@ -7,7 +7,7 @@ import (
 	"time"
 
 	appuow "github.com/guliangiam/guliangiam/internal/app/uow"
-	"github.com/guliangiam/guliangiam/internal/app/uow/mock"
+	audituow "github.com/guliangiam/guliangiam/internal/app/uow/mock"
 	domain "github.com/guliangiam/guliangiam/internal/domain/idv"
 	domainusers "github.com/guliangiam/guliangiam/internal/domain/users"
 	usermock "github.com/guliangiam/guliangiam/internal/domain/users/mock"
@@ -155,18 +155,24 @@ func newFlowService(t *testing.T, repo *flowRepo, resolver IDVProviderResolver, 
 func newFlowServiceWithFactory(t *testing.T, repo *flowRepo, resolver IDVProviderResolver, factory domain.VerifierFactory) Service {
 	t.Helper()
 	ctrl := gomock.NewController(t)
-	uow := mock.NewMockUnitOfWork(ctrl)
+	uow := audituow.NewAuditUnitOfWork(ctrl)
 	uow.EXPECT().IDV().Return(repo).AnyTimes()
 	userRepo := usermock.NewMockRepository(ctrl)
 	userRepo.EXPECT().GetByIDForOrganization(gomock.Any(), gomock.Any(), gomock.Any()).
 		DoAndReturn(func(_ context.Context, id, _ string) (*domainusers.User, error) {
 			return &domainusers.User{ID: id}, nil
 		}).AnyTimes()
-	userRepo.EXPECT().UpdateForOrganization(gomock.Any(), gomock.Any(), gomock.Any()).Return(nil).AnyTimes()
+	userRepo.EXPECT().UpdateForOrganization(gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(
+		func(_ context.Context, user *domainusers.User, _ string) error {
+			if user.Revision != 1 {
+				t.Errorf("verified user revision = %d, want 1", user.Revision)
+			}
+			return nil
+		}).AnyTimes()
 	uow.EXPECT().Users().Return(userRepo).AnyTimes()
 	uow.EXPECT().WithinTransaction(gomock.Any(), gomock.Any()).DoAndReturn(
 		func(ctx context.Context, fn func(context.Context, appuow.UnitOfWork) error) error {
-			tx := mock.NewMockUnitOfWork(ctrl)
+			tx := audituow.NewAuditUnitOfWork(ctrl)
 			tx.EXPECT().IDV().Return(repo).AnyTimes()
 			tx.EXPECT().Users().Return(userRepo).AnyTimes()
 			return fn(ctx, tx)
@@ -212,7 +218,7 @@ func TestInitiatePersistsPendingVerification(t *testing.T) {
 }
 
 func TestInitiateWithoutProviderIsRejected(t *testing.T) {
-	if _, err := (Service{UOW: nil}).Initiate(context.Background(), InitiateCommand{OrganizationID: "org-1"}); err == nil {
+	if _, err := (Service{Clock: func() time.Time { return time.Now() }, UOW: nil}).Initiate(context.Background(), InitiateCommand{OrganizationID: "org-1"}); err == nil {
 		t.Fatal("expected Unavailable when no provider is wired")
 	}
 }

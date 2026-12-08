@@ -2,51 +2,35 @@ package users
 
 import (
 	"context"
-	"strings"
 
-	appverifications "github.com/guliangiam/guliangiam/internal/app/verifications"
-	verificationsdomain "github.com/guliangiam/guliangiam/internal/domain/verifications"
 	apperrors "github.com/guliangiam/guliangiam/internal/platform/errors"
-	"github.com/guliangiam/guliangiam/internal/platform/phonefmt"
 )
 
+// The MFA setup ceremony proves a delivered code twice. Both checks go through
+// the verification-code service so the digest match, the recipient failure
+// budget, the tenant binding and the one-time consumption rule live in exactly
+// one place (internal/app/verifications/mfa_code.go).
+//
+// The channel argument is the *verification* channel ("email" / "phone"), never
+// the factor type ("sms"), and the recipient must already be E.164 for phone —
+// the stored digest is derived from those two values.
 var (
-	smsSetupVerify = func(secret, countryCode, passcode string) error {
-		_ = secret
-		_ = countryCode
-		_ = passcode
-		return apperrors.NewUnimplemented("sms mfa setup verify is not yet implemented: verification system migration pending")
+	// mfaCodeVerify matches without retiring the row (验证 step).
+	mfaCodeVerify = func(context.Context, string, string, string, string) error {
+		return apperrors.NewUnimplemented("mfa verification code check is not yet wired")
 	}
-	emailSetupVerify = func(secret, passcode string) error {
-		_ = secret
-		_ = passcode
-		return apperrors.NewUnimplemented("email mfa setup verify is not yet implemented: verification system migration pending")
+	// mfaCodeConsume matches and retires the row (启用 step).
+	mfaCodeConsume = func(context.Context, string, string, string, string) error {
+		return apperrors.NewUnimplemented("mfa verification code consumption is not yet wired")
 	}
 )
 
-// WireMfaVerification connects the MFA setup verification function variables
-// to the repository-based implementations. Call this once during bootstrap.
-func WireMfaVerification(getRepo func() verificationsdomain.Repository) {
-	smsSetupVerify = func(secret, countryCode, passcode string) error {
-		ctx := context.Background()
-		recipient, err := phonefmt.ToE164(secret, countryCode)
-		if err != nil {
-			return err
-		}
-		repo := getRepo()
-		verification, err := appverifications.MatchActiveVerificationCode(ctx, repo, recipient, "phone", strings.TrimSpace(passcode))
-		if err != nil {
-			return apperrors.NewInvalidArgument("sms verification code is invalid or expired")
-		}
-		return repo.UpdateStatus(ctx, verification.ID, "consumed")
+// WireMfaCodeVerification connects the setup ceremony to the verification-code
+// service. Call this once during bootstrap.
+func WireMfaCodeVerification(verify, consume func(ctx context.Context, organizationID, verificationType, recipient, code string) error) {
+	if verify == nil || consume == nil {
+		return
 	}
-	emailSetupVerify = func(secret, passcode string) error {
-		ctx := context.Background()
-		repo := getRepo()
-		verification, err := appverifications.MatchActiveVerificationCode(ctx, repo, strings.TrimSpace(secret), mfaMethodEmail, strings.TrimSpace(passcode))
-		if err != nil {
-			return apperrors.NewInvalidArgument("email verification code is invalid or expired")
-		}
-		return repo.UpdateStatus(ctx, verification.ID, "consumed")
-	}
+	mfaCodeVerify = verify
+	mfaCodeConsume = consume
 }

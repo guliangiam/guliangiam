@@ -31,7 +31,7 @@ func TestWebAuthnRegistrationFinish_ChallengeGoneIsIndistinguishable410(t *testi
 			ctrl := gomock.NewController(t)
 			repo := webauthnmock.NewMockRepository(ctrl)
 			repo.EXPECT().ConsumeChallenge(gomock.Any(), testChallengeID, gomock.Any()).Return(nil, scenario.err)
-			svc := newTestService(loginTestUnitOfWork{webAuthnRepo: repo})
+			svc := newTestService(&loginTestUnitOfWork{webAuthnRepo: repo})
 
 			_, _, err := svc.WebAuthnRegistrationFinish(context.Background(), WebAuthnRegistrationFinishCommand{
 				OrganizationSlug: testOrgSlug,
@@ -61,7 +61,7 @@ func TestWebAuthnRegistrationFinish_ChallengeMismatchReturns422(t *testing.T) {
 	user := newTestUser()
 	org := newTestOrg()
 	stubIssuedChallenge(t, repo, webauthndomain.CeremonyTypeRegistration, "server-issued-challenge", user.ID, org.Slug)
-	svc := newTestService(loginTestUnitOfWork{webAuthnRepo: repo})
+	svc := newTestService(&loginTestUnitOfWork{webAuthnRepo: repo})
 
 	_, _, err := svc.WebAuthnRegistrationFinish(context.Background(), WebAuthnRegistrationFinishCommand{
 		OrganizationSlug: testOrgSlug,

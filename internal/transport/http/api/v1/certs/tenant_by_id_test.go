@@ -117,14 +117,14 @@ func (r *recordingRecords) ListChainEntries(context.Context, string) ([]recordsd
 // certScopeUOW exposes only the repos used by the cert service; the embedded
 // UnitOfWork carries the remaining interface surface without implementation.
 type certScopeUOW struct {
-	appuow.UnitOfWork
+	appuowmock.AuditUOW
 	repo    domain.Repository
 	records *recordingRecords
 }
 
 func (u *certScopeUOW) Certs() domain.Repository          { return u.repo }
-func (u *certScopeUOW) Records() recordsdomain.Repository { return u.records }
-func (u *certScopeUOW) Outbox() domainoutbox.Repository   { return nil }
+func (u *certScopeUOW) Records() recordsdomain.Repository { return u.RecordsOrNoop(u.records) }
+func (u *certScopeUOW) Outbox() domainoutbox.Repository   { return u.OutboxOrNoop(nil) }
 func (u *certScopeUOW) WithinTransaction(ctx context.Context, fn func(context.Context, appuow.UnitOfWork) error) error {
 	return fn(ctx, u)
 }
@@ -183,7 +183,7 @@ func serveCertRequest(t *testing.T, router chi.Router, req *http.Request) *httpt
 func TestCertByID_RepositoryReceivesTrustedOrganization(t *testing.T) {
 	t.Run("get", func(t *testing.T) {
 		ctrl := gomock.NewController(t)
-		uow := appuowmock.NewMockUnitOfWork(ctrl)
+		uow := appuowmock.NewAuditUnitOfWork(ctrl)
 		repo := domainmock.NewMockRepository(ctrl)
 		uow.EXPECT().Certs().Return(repo).AnyTimes()
 		repo.EXPECT().GetByID(gomock.Any(), "foreign-cert", forgedOrgSessionID).
@@ -198,7 +198,7 @@ func TestCertByID_RepositoryReceivesTrustedOrganization(t *testing.T) {
 
 	t.Run("delete", func(t *testing.T) {
 		ctrl := gomock.NewController(t)
-		uow := appuowmock.NewMockUnitOfWork(ctrl)
+		uow := appuowmock.NewAuditUnitOfWork(ctrl)
 		repo := domainmock.NewMockRepository(ctrl)
 		uow.EXPECT().Certs().Return(repo).AnyTimes()
 		uow.EXPECT().WithinTransaction(gomock.Any(), gomock.Any()).DoAndReturn(
@@ -219,7 +219,7 @@ func TestCertByID_RepositoryReceivesTrustedOrganization(t *testing.T) {
 
 	t.Run("delete own tenant", func(t *testing.T) {
 		ctrl := gomock.NewController(t)
-		uow := appuowmock.NewMockUnitOfWork(ctrl)
+		uow := appuowmock.NewAuditUnitOfWork(ctrl)
 		repo := domainmock.NewMockRepository(ctrl)
 		own := &domain.Cert{ID: "own-cert", OrganizationID: forgedOrgSessionID, Revision: 1}
 		uow.EXPECT().Certs().Return(repo).AnyTimes()

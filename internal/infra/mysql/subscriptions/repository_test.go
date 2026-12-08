@@ -4,13 +4,16 @@ import (
 	"context"
 	"database/sql"
 	"database/sql/driver"
+	"errors"
 	"regexp"
 	"testing"
 	"time"
 
 	"github.com/DATA-DOG/go-sqlmock"
 	domain "github.com/guliangiam/guliangiam/internal/domain/subscriptions"
+	apperrors "github.com/guliangiam/guliangiam/internal/platform/errors"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 // ── 基础设施 ────────────────────────────────────────────────────
@@ -179,7 +182,7 @@ func TestRepository_Update(t *testing.T) {
 	defer db.Close()
 
 	mock.ExpectExec(regexp.QuoteMeta(queryUpdateSubscription)).
-		WithArgs("Updated Display", "cancelled", fixedNow, fixedFuture, fixedFuture, fixedNow, testSubID, testOrgID).
+		WithArgs("Updated Display", "cancelled", fixedNow, fixedFuture, fixedFuture, fixedNow, int64(2), testSubID, testOrgID, int64(1)).
 		WillReturnResult(sqlmock.NewResult(1, 1))
 
 	r := NewRepository(db)
@@ -192,8 +195,72 @@ func TestRepository_Update(t *testing.T) {
 		EndAt:          &fixedFuture,
 		ExpireAt:       &fixedFuture,
 		UpdatedAt:      fixedNow,
+		Revision:       2,
 	})
 	assert.NoError(t, err)
+	assert.NoError(t, mock.ExpectationsWereMet())
+}
+
+func TestRepository_Update_ZeroRowsWithRowPresentIsPreconditionFailed(t *testing.T) {
+	db, mock := newMockDB(t)
+	defer db.Close()
+
+	mock.ExpectExec(regexp.QuoteMeta(queryUpdateSubscription)).
+		WithArgs("Updated Display", "active", fixedNow, fixedFuture, fixedFuture, fixedNow, int64(3), testSubID, testOrgID, int64(2)).
+		WillReturnResult(sqlmock.NewResult(0, 0))
+	mock.ExpectQuery(regexp.QuoteMeta(queryCurrentRevisionForOrganization)).
+		WithArgs(testSubID, testOrgID).
+		WillReturnRows(sqlmock.NewRows([]string{"revision"}).AddRow(int64(9)))
+
+	err := NewRepository(db).Update(context.Background(), &domain.Subscription{
+		ID: testSubID, OrganizationID: testOrgID, DisplayName: "Updated Display", State: "active",
+		StartAt: &fixedNow, EndAt: &fixedFuture, ExpireAt: &fixedFuture, UpdatedAt: fixedNow, Revision: 3,
+	})
+	var appErr *apperrors.Error
+	require.ErrorAs(t, err, &appErr)
+	assert.Equal(t, apperrors.CodePreconditionFailed, appErr.Code)
+	assert.Equal(t, 412, appErr.HTTPStatus())
+	assert.Equal(t, int64(9), appErr.Meta["revision"])
+	assert.NoError(t, mock.ExpectationsWereMet())
+}
+
+func TestRepository_Update_ZeroRowsWithRowGoneIsNotFound(t *testing.T) {
+	db, mock := newMockDB(t)
+	defer db.Close()
+
+	mock.ExpectExec(regexp.QuoteMeta(queryUpdateSubscription)).
+		WithArgs("Updated Display", "active", fixedNow, fixedFuture, fixedFuture, fixedNow, int64(3), testSubID, testOrgID, int64(2)).
+		WillReturnResult(sqlmock.NewResult(0, 0))
+	mock.ExpectQuery(regexp.QuoteMeta(queryCurrentRevisionForOrganization)).
+		WithArgs(testSubID, testOrgID).
+		WillReturnRows(sqlmock.NewRows([]string{"revision"}))
+
+	err := NewRepository(db).Update(context.Background(), &domain.Subscription{
+		ID: testSubID, OrganizationID: testOrgID, DisplayName: "Updated Display", State: "active",
+		StartAt: &fixedNow, EndAt: &fixedFuture, ExpireAt: &fixedFuture, UpdatedAt: fixedNow, Revision: 3,
+	})
+	var appErr *apperrors.Error
+	require.ErrorAs(t, err, &appErr)
+	assert.Equal(t, apperrors.CodeNotFound, appErr.Code)
+	assert.NoError(t, mock.ExpectationsWereMet())
+}
+
+func TestRepository_Update_ZeroRowsRereadErrorPropagates(t *testing.T) {
+	db, mock := newMockDB(t)
+	defer db.Close()
+	rereadErr := errors.New("connection reset")
+
+	mock.ExpectExec(regexp.QuoteMeta(queryUpdateSubscription)).
+		WillReturnResult(sqlmock.NewResult(0, 0))
+	mock.ExpectQuery(regexp.QuoteMeta(queryCurrentRevisionForOrganization)).
+		WithArgs(testSubID, testOrgID).
+		WillReturnError(rereadErr)
+
+	err := NewRepository(db).Update(context.Background(), &domain.Subscription{
+		ID: testSubID, OrganizationID: testOrgID, Revision: 3,
+	})
+	require.ErrorIs(t, err, rereadErr)
+	assert.NotEqual(t, apperrors.CodeNotFound, apperrors.FromError(err).Code)
 	assert.NoError(t, mock.ExpectationsWereMet())
 }
 

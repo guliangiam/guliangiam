@@ -2,6 +2,7 @@ package adapters
 
 import (
 	"context"
+	audituow "github.com/guliangiam/guliangiam/internal/app/uow/mock"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -147,14 +148,16 @@ func (r *recordingRecords) ListChainEntries(context.Context, string) ([]recordsd
 // embedded UnitOfWork carries the remaining interface surface without
 // implementation.
 type adapterScopeUOW struct {
-	appuow.UnitOfWork
+	audituow.AuditUOW
 	repo    domain.Repository
 	records *recordingRecords
 }
 
-func (u *adapterScopeUOW) Adapters() domain.Repository       { return u.repo }
-func (u *adapterScopeUOW) Records() recordsdomain.Repository { return u.records }
-func (u *adapterScopeUOW) Outbox() domainoutbox.Repository   { return nil }
+func (u *adapterScopeUOW) Adapters() domain.Repository { return u.repo }
+func (u *adapterScopeUOW) Records() recordsdomain.Repository {
+	return u.RecordsOrNoop(u.records)
+}
+func (u *adapterScopeUOW) Outbox() domainoutbox.Repository { return u.OutboxOrNoop(nil) }
 func (u *adapterScopeUOW) WithinTransaction(ctx context.Context, fn func(context.Context, appuow.UnitOfWork) error) error {
 	return fn(ctx, u)
 }

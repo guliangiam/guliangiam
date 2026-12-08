@@ -10,7 +10,6 @@ import (
 	"context"
 	"encoding/json"
 	"reflect"
-	"time"
 
 	guuid "github.com/google/uuid"
 
@@ -18,64 +17,53 @@ import (
 	domainrecords "github.com/guliangiam/guliangiam/internal/domain/records"
 	domainuow "github.com/guliangiam/guliangiam/internal/domain/uow"
 	"github.com/guliangiam/guliangiam/internal/platform/clock"
+	apperrors "github.com/guliangiam/guliangiam/internal/platform/errors"
 	"github.com/guliangiam/guliangiam/internal/platform/requestmeta"
 )
 
 // randomRecordID generates a UUIDv7 suitable for both audit record IDs
 // and outbox event IDs. UUIDv7 is sortable by creation time, which keeps
 // the audit log query-friendly.
-func randomRecordID() (string, error) {
+var randomRecordID = func() (string, error) {
 	id, err := guuid.NewV7()
 	return id.String(), err
 }
 
-// isGomockMock detects whether a UnitOfWork implementation is a gomock
-// mock. Gomock-generated types embed a controller that itself embeds
-// an `isgomock` bool field — we walk the type tree looking for it.
-//
-// Why this matters: in gomock tests, tx.Records() / tx.Outbox() have no
-// EXPECT and calling them t.Fatalf's the test. Returning early here
-// makes the audit embed zero-cost for all gomock-based tests.
-func isGomockMock(v any) bool {
-	if v == nil {
+func nilDependency(dependency any) bool {
+	if dependency == nil {
+		return true
+	}
+	value := reflect.ValueOf(dependency)
+	switch value.Kind() {
+	case reflect.Chan, reflect.Func, reflect.Interface, reflect.Map, reflect.Pointer, reflect.Slice:
+		return value.IsNil()
+	default:
 		return false
 	}
-	rt := reflect.TypeOf(v)
-	for rt.Kind() == reflect.Pointer {
-		rt = rt.Elem()
-	}
-	for i := 0; i < rt.NumField(); i++ {
-		if rt.Field(i).Name == "isgomock" {
-			return true
-		}
-	}
-	return false
 }
 
-// EmbedAuditEvent writes one audit Record + one OutboxEvent in the same
-// transaction. Both operations are nil-guarded: a missing Records() or
-// Outbox() repo on the UnitOfWork simply skips that half.
-// The gomock early-return guarantees zero test-friction.
-//
-// All parameter names mirror the call-site convention — see any
-// internal/app/*/audit_outbox.go for the Service wrapper that delegates
-// here.
+// EmbedAuditEvent writes one audit Record + one OutboxEvent in the same transaction.
 func EmbedAuditEvent(
 	c clock.Clock,
-	tx domainuow.UnitOfWork, ctx context.Context,
+	tx domainuow.Accessors, ctx context.Context,
 	ipAddress, userAgent, surface, requestID, traceID string,
 	orgID, actorID, action, resourceType, resourceID,
 	aggregateType, eventType string,
 	payload map[string]any,
 ) error {
-	if c == nil {
-		return nil
+	if nilDependency(c) {
+		return apperrors.NewInternal("audit clock is required")
 	}
-
-	// gomock 测试里 tx.Records()/tx.Outbox() 没 EXPECT 会直接 t.Fatalf，
-	// 这里检测到 mock 就跳过，保证测试零侵入。
-	if isGomockMock(tx) {
-		return nil
+	if nilDependency(tx) {
+		return apperrors.NewInternal("audit transaction is required")
+	}
+	records := tx.Records()
+	outbox := tx.Outbox()
+	if nilDependency(records) {
+		return apperrors.NewInternal("audit records repository is required")
+	}
+	if nilDependency(outbox) {
+		return apperrors.NewInternal("audit outbox repository is required")
 	}
 
 	// 请求级来源证据由 transport 中间件一次性写入 requestmeta；调用方显式传入的
@@ -98,9 +86,13 @@ func EmbedAuditEvent(
 		traceID = origin.TraceID
 	}
 
+	payloadBytes, err := json.Marshal(payload)
+	if err != nil {
+		return apperrors.WrapInternal(err, "encode audit payload")
+	}
 	recordID, err := randomRecordID()
 	if err != nil {
-		return err
+		return apperrors.WrapInternal(err, "generate audit record ID")
 	}
 	// built-in org 的固定 UUID（schema migration V1 seed）。
 	// 不能用 "built-in" slug — records.organization_id 是 UUID 列。
@@ -110,35 +102,29 @@ func EmbedAuditEvent(
 		orgID = builtInOrgUUID
 	}
 
+	now := c.Now().UTC()
 	record := &domainrecords.Record{
 		ID: recordID, OrganizationID: orgID, ActorID: actorID,
 		Action: action, ResourceType: resourceType, ResourceID: resourceID,
 		IP: ipAddress, UserAgent: userAgent, Surface: surface,
 		RequestID: requestID, TraceID: traceID,
-		CreatedAt: c.Now().UTC(),
+		Metadata:  payload,
+		CreatedAt: now,
 	}
-	if repo := tx.Records(); repo != nil {
-		if err := repo.Create(ctx, record); err != nil {
-			return err
-		}
+	if err := records.Create(ctx, record); err != nil {
+		return err
 	}
 
 	outboxID, err := randomRecordID()
 	if err != nil {
-		return err
+		return apperrors.WrapInternal(err, "generate audit outbox event ID")
 	}
-	payloadBytes, _ := json.Marshal(payload)
 	oid := orgID
 	event := &domainoutbox.OutboxEvent{
 		ID: outboxID, OrganizationID: &oid,
 		AggregateType: aggregateType, AggregateID: resourceID,
 		EventType: eventType, EventVersion: 1,
-		Payload: payloadBytes, AvailableAt: time.Now(),
+		Payload: payloadBytes, AvailableAt: now,
 	}
-	if ob := tx.Outbox(); ob != nil {
-		if err := ob.Enqueue(ctx, event); err != nil {
-			return err
-		}
-	}
-	return nil
+	return outbox.Enqueue(ctx, event)
 }

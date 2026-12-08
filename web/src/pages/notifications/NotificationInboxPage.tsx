@@ -6,11 +6,12 @@ import {
   Drawer,
   Empty,
   Input,
-  List,
+  Listy,
   Pagination,
   Popconfirm,
   Select,
   Space,
+  Spin,
   Switch,
   Table,
   Tabs,
@@ -195,6 +196,7 @@ export default function NotificationInboxPage() {
             onChange={(checked) => {
               setUnreadOnly(checked);
               setPage(1);
+              setSelectedIds([]);
             }}
           />
           <span>{t("unreadOnly", "仅未读")}</span>
@@ -208,6 +210,7 @@ export default function NotificationInboxPage() {
           onSearch={(value) => {
             setSearchTerm(value.trim());
             setPage(1);
+            setSelectedIds([]);
           }}
         />
         <Button onClick={() => markAllMutation.mutate()} loading={markAllMutation.isPending}>
@@ -237,38 +240,15 @@ export default function NotificationInboxPage() {
         </Checkbox>
       )}
 
-      <List
-        loading={listQuery.isLoading}
-        dataSource={items}
-        locale={{ emptyText: <Empty description={t("empty", "暂无通知")} /> }}
-        renderItem={(item) => (
-          <List.Item
-            key={item.id}
-            actions={[
-              <Button
-                key="read"
-                type="link"
-                size="small"
-                onClick={() => readMutation.mutate({ id: item.id, read: !item.isRead })}
-              >
-                {item.isRead ? t("markUnread", "标记未读") : t("markRead", "标记已读")}
-              </Button>,
-              <Button key="view" type="link" size="small" onClick={() => openDetail(item)}>
-                {t("detail", "详情")}
-              </Button>,
-              <Popconfirm
-                key="delete"
-                title={t("confirmDelete", "确定删除该通知？")}
-                onConfirm={() => deleteMutation.mutate(item.id)}
-              >
-                <Button type="link" size="small" danger>
-                  {t("delete", "删除")}
-                </Button>
-              </Popconfirm>,
-            ]}
-          >
-            <List.Item.Meta
-              avatar={
+      <Spin spinning={listQuery.isLoading}>
+        {items.length === 0 ? (
+          <Empty description={t("empty", "暂无通知")} />
+        ) : (
+          <Listy
+            items={items}
+            rowKey="id"
+            itemRender={(item) => (
+              <div style={{ display: "flex", flexWrap: "wrap", gap: 12, alignItems: "flex-start" }}>
                 <Checkbox
                   checked={selectedIds.includes(item.id)}
                   onChange={(event) =>
@@ -279,34 +259,52 @@ export default function NotificationInboxPage() {
                     )
                   }
                 />
-              }
-              title={
-                <Space size={8} wrap>
-                  <Badge status={item.isRead ? "default" : "processing"} />
-                  <Typography.Text strong={!item.isRead}>{item.title}</Typography.Text>
-                  <Tag color={CATEGORY_COLORS[item.category] ?? "default"}>
-                    {categoryLabel(t, item.category)}
-                  </Tag>
-                </Space>
-              }
-              description={
-                <div>
-                  <Typography.Paragraph
-                    type={item.isRead ? "secondary" : undefined}
-                    ellipsis={{ rows: 2 }}
-                    style={{ marginBottom: 4 }}
-                  >
-                    {item.content}
-                  </Typography.Paragraph>
-                  <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-                    {formatTime(item.createdAt)}
-                  </Typography.Text>
+                <div style={{ flex: "1 1 320px", minWidth: 0 }}>
+                  <Space size={8} wrap>
+                    <Badge status={item.isRead ? "default" : "processing"} />
+                    <Typography.Text strong={!item.isRead}>{item.title}</Typography.Text>
+                    <Tag color={CATEGORY_COLORS[item.category] ?? "default"}>
+                      {categoryLabel(t, item.category)}
+                    </Tag>
+                  </Space>
+                  <div>
+                    <Typography.Paragraph
+                      type={item.isRead ? "secondary" : undefined}
+                      ellipsis={{ rows: 2 }}
+                      style={{ marginBottom: 4 }}
+                    >
+                      {item.content}
+                    </Typography.Paragraph>
+                    <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                      {formatTime(item.createdAt)}
+                    </Typography.Text>
+                  </div>
                 </div>
-              }
-            />
-          </List.Item>
+                <Space wrap size={0}>
+                  <Button
+                    type="link"
+                    size="small"
+                    onClick={() => readMutation.mutate({ id: item.id, read: !item.isRead })}
+                  >
+                    {item.isRead ? t("markUnread", "标记未读") : t("markRead", "标记已读")}
+                  </Button>
+                  <Button type="link" size="small" onClick={() => openDetail(item)}>
+                    {t("detail", "详情")}
+                  </Button>
+                  <Popconfirm
+                    title={t("confirmDelete", "确定删除该通知？")}
+                    onConfirm={() => deleteMutation.mutate(item.id)}
+                  >
+                    <Button type="link" size="small" danger>
+                      {t("delete", "删除")}
+                    </Button>
+                  </Popconfirm>
+                </Space>
+              </div>
+            )}
+          />
         )}
-      />
+      </Spin>
 
       <Pagination
         align="end"
@@ -354,7 +352,7 @@ export default function NotificationInboxPage() {
 
       <Drawer
         open={Boolean(detail)}
-        width={560}
+        size={560}
         title={detail?.title}
         onClose={() => {
           setDetail(null);
@@ -382,20 +380,26 @@ export default function NotificationInboxPage() {
                 <Typography.Title level={5} style={{ marginBottom: 0 }}>
                   {t("replies", "回复记录")}
                 </Typography.Title>
-                <List
-                  size="small"
-                  loading={repliesQuery.isLoading}
-                  dataSource={repliesQuery.data ?? []}
-                  locale={{ emptyText: t("noReplies", "暂无回复") }}
-                  renderItem={(reply) => (
-                    <List.Item>
-                      <List.Item.Meta
-                        description={formatTime(reply.createdAt)}
-                        title={reply.content}
-                      />
-                    </List.Item>
+                <Spin spinning={repliesQuery.isLoading}>
+                  {(repliesQuery.data?.length ?? 0) === 0 ? (
+                    <Empty description={t("noReplies", "暂无回复")} />
+                  ) : (
+                    <Listy
+                      items={repliesQuery.data ?? []}
+                      rowKey="id"
+                      itemRender={(reply) => (
+                        <div>
+                          <Typography.Text>{reply.content}</Typography.Text>
+                          <div>
+                            <Typography.Text type="secondary">
+                              {formatTime(reply.createdAt)}
+                            </Typography.Text>
+                          </div>
+                        </div>
+                      )}
+                    />
                   )}
-                />
+                </Spin>
                 <Input.TextArea
                   rows={3}
                   maxLength={2000}

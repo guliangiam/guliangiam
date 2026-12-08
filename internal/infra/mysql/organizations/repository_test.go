@@ -63,6 +63,7 @@ func orgAggCols() []string {
 		"p.session_policy", "p.risk_policy", "p.lockout_policy", "p.concurrent_session_policy",
 		"o.parent_id",
 		"o.region_code",
+		"da.default_application_name",
 	}
 }
 
@@ -104,6 +105,7 @@ func newOrgAggRow(withRelations bool) []driver.Value {
 			nil, nil, nil, nil, nil,
 			nil, nil, nil, nil, nil, nil, nil, nil, nil, nil,
 			"",
+			"",
 		)
 	}
 	return append(row,
@@ -136,6 +138,7 @@ func newOrgAggRow(withRelations bool) []driver.Value {
 		[]byte(`{"maxSessions":3}`),
 		testOrgID,
 		"cn-north",
+		"Test App",
 	)
 }
 
@@ -298,9 +301,10 @@ func expectOrganizationConfigWrites(mock sqlmock.Sqlmock, org *domain.Organizati
 
 func TestRowColumnCounts(t *testing.T) {
 	assert.Len(t, newOrgBaseRow(), 44)
-	assert.Len(t, newOrgAggRow(true), 73)
-	assert.Len(t, newOrgAggRow(false), 73)
-	assert.Len(t, orgAggCols(), 73)
+	// 74 = 44 基础列 + 26 关联列 + parent_id/region_code + 默认应用名投影
+	assert.Len(t, newOrgAggRow(true), 74)
+	assert.Len(t, newOrgAggRow(false), 74)
+	assert.Len(t, orgAggCols(), 74)
 }
 
 func TestRepository_GetByID_Found(t *testing.T) {
@@ -460,13 +464,65 @@ func TestRepository_Update_RevisionConflict(t *testing.T) {
 
 	mock.ExpectBegin()
 	mock.ExpectExec(regexp.QuoteMeta("UPDATE `organizations`")).WithArgs(anyArgs(18)...).WillReturnResult(sqlmock.NewResult(0, 0))
+	mock.ExpectQuery(regexp.QuoteMeta(querySelectRevision)).
+		WithArgs(testOrgID).
+		WillReturnRows(sqlmock.NewRows([]string{"revision"}).AddRow(int64(104)))
 	mock.ExpectRollback()
 
 	err := NewRepository(db).Update(context.Background(), org)
-	var conflict *apperrors.Error
-	require.True(t, errors.As(err, &conflict))
-	assert.Equal(t, apperrors.CodeConflict, conflict.Code)
+	var appErr *apperrors.Error
+	require.ErrorAs(t, err, &appErr)
+	assert.Equal(t, apperrors.CodePreconditionFailed, appErr.Code)
+	assert.Equal(t, 412, appErr.HTTPStatus())
+	assert.Equal(t, int64(104), appErr.Meta["revision"])
 	assert.Equal(t, int64(99), org.Revision)
+	require.NoError(t, mock.ExpectationsWereMet())
+}
+
+func TestRepository_Update_ZeroRowsRowGoneIsNotFound(t *testing.T) {
+	db, mock := newMockDB(t)
+	defer db.Close()
+	org := testOrganization()
+	org.Revision = 2
+
+	mock.ExpectBegin()
+	mock.ExpectExec(regexp.QuoteMeta(queryUpdateOrganization)).
+		WithArgs(anyArgs(18)...).
+		WillReturnResult(sqlmock.NewResult(0, 0))
+	mock.ExpectQuery(regexp.QuoteMeta(querySelectRevision)).
+		WithArgs(testOrgID).
+		WillReturnError(sql.ErrNoRows)
+	mock.ExpectRollback()
+
+	err := NewRepository(db).Update(context.Background(), org)
+	var appErr *apperrors.Error
+	require.ErrorAs(t, err, &appErr)
+	assert.Equal(t, apperrors.CodeNotFound, appErr.Code)
+	assert.Equal(t, int64(2), org.Revision)
+	require.NoError(t, mock.ExpectationsWereMet())
+}
+
+func TestRepository_Update_ZeroRowsSameRevisionContinues(t *testing.T) {
+	db, mock := newMockDB(t)
+	defer db.Close()
+	org := testOrganization()
+	org.Revision = 2
+
+	mock.ExpectBegin()
+	mock.ExpectExec(regexp.QuoteMeta(queryUpdateOrganization)).
+		WithArgs(anyArgs(18)...).
+		WillReturnResult(sqlmock.NewResult(0, 0))
+	mock.ExpectQuery(regexp.QuoteMeta(querySelectRevision)).
+		WithArgs(testOrgID).
+		WillReturnRows(sqlmock.NewRows([]string{"revision"}).AddRow(int64(1)))
+	expectOrganizationConfigWrites(mock, org)
+	mock.ExpectQuery(regexp.QuoteMeta(querySelectRevision)).
+		WithArgs(testOrgID).
+		WillReturnRows(sqlmock.NewRows([]string{"revision"}).AddRow(int64(1)))
+	mock.ExpectCommit()
+
+	require.NoError(t, NewRepository(db).Update(context.Background(), org))
+	assert.Equal(t, int64(1), org.Revision)
 	require.NoError(t, mock.ExpectationsWereMet())
 }
 
@@ -522,6 +578,7 @@ func TestRepository_SettingsThemeSecurityPolicy_RoundTrip(t *testing.T) {
 	assert.Equal(t, org.Settings, loaded.Settings)
 	assert.Equal(t, org.Theme, loaded.Theme)
 	assert.Equal(t, org.Security, loaded.Security)
+	assert.Equal(t, "Test App", loaded.DefaultApplicationName)
 	require.NoError(t, mock.ExpectationsWereMet())
 }
 

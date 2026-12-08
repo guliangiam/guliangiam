@@ -2,6 +2,7 @@ package permissions
 
 import (
 	"context"
+	"github.com/guliangiam/guliangiam/internal/platform/clock"
 	"testing"
 
 	"go.uber.org/mock/gomock"
@@ -47,7 +48,7 @@ func TestListUserEffectivePermissions_ExpandsAndDeduplicates(t *testing.T) {
 		GetOrgSubjectPolicies("org-1", "auditor").
 		Return([][]string{{"auditor", "org-1", "audit_logs", "read"}}, nil)
 
-	svc := Service{UOW: testUnitOfWork{userRepo: users, roleRepo: roles}, CasbinManager: casbin}
+	svc := Service{Clock: clock.SystemClock{}, UOW: &testUnitOfWork{userRepo: users, roleRepo: roles}, CasbinManager: casbin}
 	grants, err := svc.ListUserEffectivePermissions(context.Background(), "org-1", "user-1")
 	if err != nil {
 		t.Fatalf("ListUserEffectivePermissions() error = %v", err)
@@ -69,7 +70,7 @@ func TestListUserEffectivePermissions_ExpandsAndDeduplicates(t *testing.T) {
 }
 
 func TestListUserEffectivePermissions_RequiresOrganization(t *testing.T) {
-	svc := Service{UOW: testUnitOfWork{}}
+	svc := Service{Clock: clock.SystemClock{}, UOW: &testUnitOfWork{}}
 	if _, err := svc.ListUserEffectivePermissions(context.Background(), " ", "user-1"); err == nil {
 		t.Fatal("expected invalid argument error")
 	}
@@ -82,7 +83,7 @@ func TestListUserEffectivePermissions_PropagatesTenantMiss(t *testing.T) {
 		GetByIDForOrganization(gomock.Any(), "user-1", "org-2").
 		Return(nil, apperrors.NewNotFound("user not found"))
 
-	svc := Service{UOW: testUnitOfWork{userRepo: users}, CasbinManager: permissionmock.NewMockCasbinPolicyManager(ctrl)}
+	svc := Service{Clock: clock.SystemClock{}, UOW: &testUnitOfWork{userRepo: users}, CasbinManager: permissionmock.NewMockCasbinPolicyManager(ctrl)}
 	if _, err := svc.ListUserEffectivePermissions(context.Background(), "org-2", "user-1"); err == nil {
 		t.Fatal("expected not found error")
 	}

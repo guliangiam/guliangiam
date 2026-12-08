@@ -18,8 +18,6 @@ type ModelParams = {
   page: number;
   pageSize: number;
   search?: string;
-  sortBy?: string;
-  sortOrder?: "asc" | "desc";
   isEnabled?: string;
 };
 
@@ -38,8 +36,6 @@ export default function ModelsPage() {
     ),
     searchPlaceholder: tr("model.searchPlaceholder", "Filter by model name"),
     rowKey: "id",
-    defaultSortField: "name",
-    defaultSortOrder: "ascend",
     searchableColumns: [
       { dataIndex: "name", label: tc("name") },
       { dataIndex: "displayName", label: tc("displayName") },
@@ -67,7 +63,7 @@ export default function ModelsPage() {
         key: "name",
         width: 200,
         fixed: "left" as const,
-        sorter: true,
+        sorter: (a, b) => a.name.localeCompare(b.name),
         render: (v: string, record: ModelRow) => <Link to={`/models/${record.id}`}>{v}</Link>,
       },
       { title: tc("displayName"), dataIndex: "displayName", key: "displayName" },
@@ -106,22 +102,11 @@ export default function ModelsPage() {
     // ── Hooks ──
     enabled: account !== null,
     buildQueryKey: (p) =>
-      [
-        "models",
-        "paginated",
-        p.page,
-        p.pageSize,
-        p.search,
-        p.sortBy,
-        p.sortOrder,
-        p.isEnabled,
-      ] as const,
-    buildParams: ({ page, pageSize, search, sortField, sortOrder, filters }) => ({
+      ["models", "paginated", p.page, p.pageSize, p.search, p.isEnabled] as const,
+    buildParams: ({ page, pageSize, search, filters }) => ({
       page,
       pageSize,
       search: search || undefined,
-      sortBy: sortField || undefined,
-      sortOrder: sortOrder === "ascend" ? "asc" : sortOrder === "descend" ? "desc" : undefined,
       filters: {
         ...((filters.isEnabled as string | undefined) !== undefined
           ? { isEnabled: filters.isEnabled }

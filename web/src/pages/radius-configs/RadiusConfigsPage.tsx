@@ -5,6 +5,10 @@ import { useSessionStore } from "@/features/session/session-store";
 import { getIamRadiusConfigsPaginated, deleteIamRadiusConfig } from "@/shared/api/iam";
 import { renderCrudListPage } from "@/shared/ui/CrudListPage";
 import { LinkButton } from "@/shared/ui/LinkButton";
+import {
+  toOrganizationScopedDeleteKey,
+  type OrganizationScopedDeleteKey,
+} from "@/shared/hooks/useTargetOrganizationId";
 
 const AUTH_PROTOCOL_OPTIONS = [
   { label: "PAP", value: "PAP" },
@@ -15,6 +19,7 @@ const AUTH_PROTOCOL_OPTIONS = [
 
 type RadiusConfigRow = {
   id: string;
+  organizationId: string;
   name: string;
   host?: string;
   port?: number;
@@ -26,8 +31,6 @@ type RadiusConfigParams = {
   page: number;
   pageSize: number;
   search?: string;
-  sortBy?: string;
-  sortOrder?: "asc" | "desc";
   authProtocol?: string;
 };
 
@@ -37,7 +40,8 @@ export default function RadiusConfigsPage() {
   const { message } = App.useApp();
   const account = useSessionStore((state) => state.account);
 
-  return renderCrudListPage<RadiusConfigRow, RadiusConfigParams, string>({
+  return renderCrudListPage<RadiusConfigRow, RadiusConfigParams, OrganizationScopedDeleteKey>({
+    rowKeyToDeleteKey: toOrganizationScopedDeleteKey,
     // ── UI ──
     title: tr("radius.title", "RADIUS Configuration"),
     description: tr(
@@ -46,8 +50,6 @@ export default function RadiusConfigsPage() {
     ),
     searchPlaceholder: tr("radius.searchPlaceholder", "Filter by configuration name"),
     rowKey: "id",
-    defaultSortField: "name",
-    defaultSortOrder: "ascend",
     searchableColumns: [{ dataIndex: "name", label: tc("name") }],
     filters: [
       {
@@ -68,9 +70,13 @@ export default function RadiusConfigsPage() {
         key: "name",
         width: 200,
         fixed: "left",
-        sorter: true,
+        sorter: (a, b) => a.name.localeCompare(b.name),
         render: (v: string, record: RadiusConfigRow) => (
-          <Link to={`/radius-configs/${record.id}`}>{v}</Link>
+          <Link
+            to={`/radius-configs/${record.id}?organizationId=${encodeURIComponent(record.organizationId)}`}
+          >
+            {v}
+          </Link>
         ),
       },
       { title: tr("radius.host", "Host"), dataIndex: "host", key: "host" },
@@ -79,7 +85,19 @@ export default function RadiusConfigsPage() {
         title: tr("radius.authProtocol", "Auth Protocol"),
         dataIndex: "authProtocol",
         key: "authProtocol",
-        render: (v: string) => (v ? <Tag>{v}</Tag> : "-"),
+        render: (v: string) =>
+          v ? (
+            <span>
+              <Tag color={v === "PAP" ? "green" : "orange"}>{v}</Tag>
+              {v !== "PAP" ? (
+                <span style={{ color: "var(--gl-color-warning)", fontSize: 12 }}>
+                  {tr("radiusConfig.onlyPapRuntime")}
+                </span>
+              ) : null}
+            </span>
+          ) : (
+            "-"
+          ),
       },
       {
         title: tr("radius.status", "Status"),
@@ -99,13 +117,18 @@ export default function RadiusConfigsPage() {
         width: 160,
         render: (_, record) => (
           <div style={{ display: "flex", gap: 4, flexWrap: "nowrap" }}>
-            <LinkButton type="link" size="small" to={`/radius-configs/${record.id}`}>
+            <LinkButton
+              type="link"
+              size="small"
+              to={`/radius-configs/${record.id}?organizationId=${encodeURIComponent(record.organizationId)}`}
+            >
               {tr("radius.edit", "Edit")}
             </LinkButton>
             <Popconfirm
               title={tc("confirmDelete")}
               okButtonProps={{ danger: true, loading: list.deleteMutation.isPending }}
-              onConfirm={() => list.deleteMutation.mutate(record.id)}
+              onConfirm={() => list.deleteMutation.mutate(toOrganizationScopedDeleteKey(record))}
+              description={record.name}
             >
               <Button type="link" size="small" danger>
                 {tc("delete")}
@@ -119,22 +142,11 @@ export default function RadiusConfigsPage() {
     // ── Hooks ──
     enabled: account !== null,
     buildQueryKey: (p) =>
-      [
-        "radius-configs",
-        "paginated",
-        p.page,
-        p.pageSize,
-        p.search,
-        p.sortBy,
-        p.sortOrder,
-        p.authProtocol,
-      ] as const,
-    buildParams: ({ page, pageSize, search, sortField, sortOrder, filters }) => ({
+      ["radius-configs", "paginated", p.page, p.pageSize, p.search, p.authProtocol] as const,
+    buildParams: ({ page, pageSize, search, filters }) => ({
       page,
       pageSize,
       search: search || undefined,
-      sortBy: sortField || undefined,
-      sortOrder: sortOrder === "ascend" ? "asc" : sortOrder === "descend" ? "desc" : undefined,
       filters: {
         ...((filters.authProtocol as string | undefined) !== undefined
           ? { authProtocol: filters.authProtocol }
@@ -142,7 +154,7 @@ export default function RadiusConfigsPage() {
       },
     }),
     paginatedFn: getIamRadiusConfigsPaginated,
-    deleteFn: deleteIamRadiusConfig,
+    deleteFn: ({ id, organizationId }) => deleteIamRadiusConfig(id, organizationId),
     invalidateKeysOnDelete: [["radius-configs"]],
     onDeleteSuccess: () => message.success(tc("deleteSuccess")),
 

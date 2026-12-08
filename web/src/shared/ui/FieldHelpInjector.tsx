@@ -25,6 +25,16 @@ type InjectionTarget = {
   label: string;
 };
 
+/** Drop portals whose host label/modal has left the document. */
+export function reconcileInjectionTargets<T extends { slot: HTMLElement }>(
+  previous: T[],
+  next: T[],
+): T[] {
+  const live = previous.filter((target) => target.slot.isConnected);
+  if (next.length === 0 && live.length === previous.length) return previous;
+  return [...live, ...next];
+}
+
 function camelize(value: string): string {
   return value
     .replace(/[-_\s]+([a-zA-Z0-9])/g, (_m, ch: string) => ch.toUpperCase())
@@ -79,7 +89,7 @@ export function FieldHelpInjector() {
 
   useEffect(() => {
     const scope = scopeFromPath(pathname);
-    const createdSlots: HTMLElement[] = [];
+    const createdSlots: Array<{ slot: HTMLElement; owner: HTMLElement }> = [];
     let timer: number | undefined;
 
     const labelText = (element: HTMLElement) =>
@@ -91,6 +101,23 @@ export function FieldHelpInjector() {
         element.closest<HTMLElement>("[data-gl-help-key]")?.dataset.glHelpKey;
       if (explicit) return explicit;
       if (!(element instanceof HTMLLabelElement)) return null;
+      // Custom upload/read-only controls often have no `for`/`id`. Accept an
+      // explicit field name instead of deriving a broken key from localized
+      // label text; this still resolves current-scope help before concept.
+      const explicitField =
+        element.dataset.helpField?.trim() ||
+        element.querySelector<HTMLElement>("[data-help-field]")?.dataset.helpField?.trim() ||
+        element
+          .closest<HTMLElement>(".ant-form-item-row[data-help-field]")
+          ?.dataset.helpField?.trim();
+      if (explicitField) {
+        const field = camelize(explicitField);
+        const scoped = [`${scope}.${field}`, `${scope}.${field}Help`];
+        for (const key of scoped) {
+          if (i18n.exists(key, { ns: "help" })) return key;
+        }
+        return `concept.${field}`;
+      }
       const rawId = fieldIdOf(element);
       if (rawId) {
         const candidates = candidateKeys(scope, rawId);
@@ -100,20 +127,40 @@ export function FieldHelpInjector() {
         return candidates[candidates.length - 1] ?? null;
       }
       // 自定义控件没有 for/id（例如全局抽屉里的表单），退化为按标签文本匹配概念键。
-      const fromLabel = camelize(labelText(element));
+      const fromLabel = camelize(labelText(element).replace(/[()]/g, " ").trim());
       if (!fromLabel) return null;
+      // 与带 for/id 的控件保持一致：无关联 ID 时也先尝试当前路由的专项说明，
+      // 再回退到跨页面 concept，避免 organizations.* / settings.* 已存在却命中
+      // 更宽泛的 concept.*（或因 concept 未登记而显示 fallback）。
+      const scoped = [`${scope}.${fromLabel}`, `${scope}.${fromLabel}Help`];
+      for (const key of scoped) {
+        if (i18n.exists(key, { ns: "help" })) return key;
+      }
       const concept = `concept.${fromLabel}`;
       if (i18n.exists(concept, { ns: "help" })) return concept;
       return concept;
     };
 
     const scan = () => {
+      // Modal/Drawer 关闭后，其 portal 与 slot 会整体断连。先释放本 effect 中
+      // 的陈旧引用，避免同一路由反复开关时无限累积；若仅 slot 被移除而 label
+      // 仍在，则清除完成标记，让后续扫描可以重新挂载。
+      for (let i = createdSlots.length - 1; i >= 0; i -= 1) {
+        const { slot, owner } = createdSlots[i];
+        if (slot.isConnected) continue;
+        if (owner.isConnected) owner.removeAttribute("data-gl-help-done");
+        createdSlots.splice(i, 1);
+      }
+
       // 直接用 document.body 作为根，确保 Antd Modal / Drawer portal（渲染在 body 下）也能被扫描到。
       const root = document.body;
       const next: InjectionTarget[] = [];
 
       const attach = (element: HTMLElement, helpKey: string, label: string) => {
-        if (element.dataset.glHelpDone || !label) return;
+        // HelpLabel/GlFormRow render their own icon without necessarily setting
+        // data-gl-help-done (HelpLabel used by Ant Design labels). Detect the
+        // existing icon as authoritative instead of appending a second one.
+        if (element.dataset.glHelpDone || element.querySelector(".gl-help-tip") || !label) return;
         element.dataset.glHelpDone = "1";
         const slot = document.createElement("span");
         slot.className = "gl-help-slot";
@@ -121,7 +168,7 @@ export function FieldHelpInjector() {
         slot.dataset.glHelpResolvedKey = helpKey;
         if (!i18n.exists(helpKey, { ns: "help" })) slot.dataset.glHelpFallback = "1";
         element.appendChild(slot);
-        createdSlots.push(slot);
+        createdSlots.push({ slot, owner: element });
         sequence.current += 1;
         next.push({ id: `gl-help-${sequence.current}`, slot, helpKey, label });
       };
@@ -141,9 +188,7 @@ export function FieldHelpInjector() {
         attach(element, helpKey, labelText(element));
       });
 
-      if (next.length > 0) {
-        setTargets((previous) => [...previous, ...next]);
-      }
+      setTargets((previous) => reconcileInjectionTargets(previous, next));
     };
 
     const schedule = () => {
@@ -160,8 +205,14 @@ export function FieldHelpInjector() {
       const nodes = [...Array.from(record.addedNodes), ...Array.from(record.removedNodes)];
       if (nodes.length === 0) return false;
       return nodes.some((node) => {
-        if (!(node instanceof HTMLElement)) return false;
-        return !node.closest(IGNORED) && !node.querySelector(IGNORED);
+        if (!(node instanceof HTMLElement) || node.closest(IGNORED)) return false;
+        // Do not ignore a whole added subtree merely because it already contains
+        // a help slot: route tabs can mount existing and new fields in one batch.
+        return Boolean(
+          node.matches(LABEL_SELECTOR) ||
+          node.matches("[data-gl-help-key]") ||
+          node.querySelector(`${LABEL_SELECTOR}, [data-gl-help-key]`),
+        );
       });
     };
 
@@ -174,11 +225,13 @@ export function FieldHelpInjector() {
     return () => {
       observer.disconnect();
       if (timer !== undefined) window.clearTimeout(timer);
-      createdSlots.forEach((slot) => {
-        slot.parentElement?.removeAttribute("data-gl-help-done");
+      createdSlots.forEach(({ slot, owner }) => {
+        if (owner.isConnected) owner.removeAttribute("data-gl-help-done");
         slot.remove();
       });
-      setTargets((previous) => previous.filter((target) => !createdSlots.includes(target.slot)));
+      setTargets((previous) =>
+        previous.filter((target) => !createdSlots.some((created) => created.slot === target.slot)),
+      );
     };
   }, [pathname, i18n]);
 

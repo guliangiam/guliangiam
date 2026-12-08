@@ -2,7 +2,6 @@ package notification
 
 import (
 	"context"
-	"io"
 	"net/http"
 	"strings"
 
@@ -66,13 +65,15 @@ func (n *NtfyNotifier) Send(ctx context.Context, notif *Notification) error {
 
 	resp, err := n.HTTPClient.Do(req)
 	if err != nil {
-		return apperrors.WrapInternalf(err, "ntfy notification: send request")
+		return providerTransportError("ntfy", "send request", err)
 	}
 	defer resp.Body.Close()
 
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		respBody, _ := io.ReadAll(resp.Body)
-		return apperrors.NewInternalf("ntfy notification: unexpected status %d: %s", resp.StatusCode, string(respBody))
+		if _, err := readProviderResponseBody("ntfy", resp); err != nil {
+			return err
+		}
+		return providerHTTPError("ntfy", resp.StatusCode)
 	}
 	return nil
 }

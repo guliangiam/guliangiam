@@ -22,6 +22,14 @@ type PermissionConfig struct {
 	Method     string
 	Pattern    string
 	Permission string
+	// RestrictWildcardPolicies selects the exact-grant model for this route.
+	// It is intended for instance-level administration endpoints whose read
+	// permission must not be implicitly granted by tenant-wide "*"/read or
+	// "*"/write policies. The full "*"/"*" super-admin policy still matches.
+	RestrictWildcardPolicies bool
+	// SkipReBAC disables relationship-tuple override for instance-level
+	// capabilities that have no per-resource tuples. Casbin remains mandatory.
+	SkipReBAC bool
 }
 
 // CasbinPermissionConfig holds the configuration for RequirePermission middleware
@@ -85,6 +93,36 @@ func principalModel(principalType string) string {
 	default:
 		return defaultRBACModel()
 	}
+}
+
+// restrictedPermissionModel keeps role inheritance and tenant matching but
+// prevents a broad read/write wildcard from standing in for a sensitive
+// explicitly registered permission. Only an exact obj/act grant or the full
+// super-admin "*"/"*" policy may match. It is selected per route through
+// PermissionConfig.RestrictWildcardPolicies; ordinary routes keep the default
+// wildcard semantics.
+func restrictedPermissionModel(principalType string) string {
+	orgMatcher := "r.org == p.org"
+	roleDomain := "r.org"
+	if principalType == "platform_admin" {
+		orgMatcher = "true"
+		roleDomain = "\"*\""
+	}
+	return `[request_definition]
+r = sub, org, obj, act
+
+[policy_definition]
+p = sub, org, obj, act
+
+[role_definition]
+g = _, _, _
+
+[policy_effect]
+e = some(where (p.eft == allow))
+
+[matchers]
+m = (r.sub == p.sub || g(r.sub, p.sub, ` + roleDomain + `)) && ` + orgMatcher + ` && ((p.obj == "*" && p.act == "*") || (r.obj == p.obj && r.act == p.act))
+`
 }
 
 // matchPermissionOverride returns the declared permission pin for a request.

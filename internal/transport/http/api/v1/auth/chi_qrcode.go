@@ -41,7 +41,7 @@ func registerQrcodeRoutes(router chi.Router, handler Handler) {
 			return
 		}
 
-		// 匿名扫码自动注册时扫码端本来没有会话：不种 cookie 它无法完成 confirm。
+		// 匿名扫码自动注册时扫码端本来没有会话：下发一次性 cookie 凭据。
 		if sessionID != "" {
 			SetOpaqueSessionCookie(w, sessionID)
 		}

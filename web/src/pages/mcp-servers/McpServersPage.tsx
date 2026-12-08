@@ -21,8 +21,6 @@ type McpServerParams = {
   page: number;
   pageSize: number;
   search?: string;
-  sortBy?: string;
-  sortOrder?: "asc" | "desc";
 };
 
 export default function McpServersPage() {
@@ -40,8 +38,6 @@ export default function McpServersPage() {
     ),
     searchPlaceholder: tr("mcpServer.searchPlaceholder", "Filter by server name"),
     rowKey: "id",
-    defaultSortField: "name",
-    defaultSortOrder: "ascend",
     searchableColumns: [
       { dataIndex: "name", label: tc("name") },
       { dataIndex: "displayName", label: tc("displayName") },
@@ -65,7 +61,7 @@ export default function McpServersPage() {
         key: "name",
         width: 200,
         fixed: "left",
-        sorter: true,
+        sorter: (a, b) => a.name.localeCompare(b.name),
         render: (v: string, record: McpServerRow) => <Link to={mcpServerPath(record.id)}>{v}</Link>,
       },
       {
@@ -114,14 +110,11 @@ export default function McpServersPage() {
 
     // ── Hooks ──
     enabled: account !== null,
-    buildQueryKey: (p) =>
-      ["mcp-servers", "paginated", p.page, p.pageSize, p.search, p.sortBy, p.sortOrder] as const,
-    buildParams: ({ page, pageSize, search, sortField, sortOrder }) => ({
+    buildQueryKey: (p) => ["mcp-servers", "paginated", p.page, p.pageSize, p.search] as const,
+    buildParams: ({ page, pageSize, search }) => ({
       page,
       pageSize,
       search: search || undefined,
-      sortBy: sortField || undefined,
-      sortOrder: sortOrder === "ascend" ? "asc" : sortOrder === "descend" ? "desc" : undefined,
     }),
     paginatedFn: getIamMcpServersPaginated,
     deleteFn: deleteIamMcpServer,

@@ -15,7 +15,7 @@ func conditionsTestService(repo *mockRuleRepo) Service {
 	return Service{
 		Clock: fakeClock{fixedTime: time.Now()},
 		UUID:  fakeUUIDGenerator{fixedID: "019test-rule-id"},
-		UOW:   testUnitOfWork{ruleRepo: repo},
+		UOW:   &testUnitOfWork{ruleRepo: repo},
 	}
 }
 

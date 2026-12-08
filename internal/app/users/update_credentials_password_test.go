@@ -2,6 +2,7 @@ package users
 
 import (
 	"context"
+	"github.com/guliangiam/guliangiam/internal/platform/clock"
 	"testing"
 	"time"
 
@@ -15,7 +16,7 @@ import (
 // /users/{id}/credentials 携带 password 一律 422，口令唯一写路径是
 // POST /users/{id}/set-password（users:password:reset）。
 func TestUpdateUserCredentials_RejectsPasswordField(t *testing.T) {
-	service := &Service{UOW: testUnitOfWork{}}
+	service := &Service{Clock: clock.SystemClock{}, UOW: &testUnitOfWork{}}
 
 	_, err := service.UpdateUserCredentials(context.Background(), UpdateUserCredentialsCommand{
 		OrganizationID: testOrganizationID,
@@ -65,7 +66,7 @@ func TestUpdateUserCredentials_RotationGracePeriod(t *testing.T) {
 
 	svc := Service{
 		Clock: fakeClock{fixedTime: fixedNow},
-		UOW: testUnitOfWork{
+		UOW: &testUnitOfWork{
 			users:    userRepo,
 			sessions: &mockSessionRepo{},
 			tokens:   &mockTokenRepo{},
@@ -157,7 +158,7 @@ func TestUpdateUserCredentials_RotationMustNotRevokeSessions(t *testing.T) {
 
 	svc := Service{
 		Clock: fakeClock{fixedTime: fixedNow},
-		UOW: testUnitOfWork{
+		UOW: &testUnitOfWork{
 			users:    userRepo,
 			sessions: sessionRepo,
 			tokens:   tokenRepo,

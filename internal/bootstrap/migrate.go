@@ -82,6 +82,30 @@ var schemaDDLV20 string
 //go:embed schema_sql/V21__notifications_verifications.sql
 var schemaDDLV21 string
 
+//go:embed schema_sql/V22__certs.sql
+var schemaDDLV22 string
+
+//go:embed schema_sql/V23__idempotency_keys.sql
+var schemaDDLV23 string
+
+//go:embed schema_sql/V24__certs_user_notifications.sql
+var schemaDDLV24 string
+
+//go:embed schema_sql/V25__payments.sql
+var schemaDDLV25 string
+
+//go:embed schema_sql/V26__verifications.sql
+var schemaDDLV26 string
+
+//go:embed schema_sql/V27__add_session_credentials.sql
+var schemaDDLV27 string
+
+//go:embed schema_sql/V28__app_form_config.sql
+var schemaDDLV28 string
+
+//go:embed rollback_sql/V27__add_session_credentials.down.sql
+var schemaDownV27 string
+
 //go:embed seed_sql/V1__guliangiam_seed_init.sql
 var seedDML string
 
@@ -161,6 +185,13 @@ var migrations = []db.Migration{
 	{Kind: db.KindStructure, Version: 19, Name: "user_profiles", SQL: schemaDDLV19},
 	{Kind: db.KindStructure, Version: 20, Name: "ck_pay_attempts_channel_ck_pay_channel_configs_cha", SQL: schemaDDLV20},
 	{Kind: db.KindStructure, Version: 21, Name: "notifications_verifications", SQL: schemaDDLV21},
+	{Kind: db.KindStructure, Version: 22, Name: "certs", SQL: schemaDDLV22},
+	{Kind: db.KindStructure, Version: 23, Name: "idempotency_keys", SQL: schemaDDLV23},
+	{Kind: db.KindStructure, Version: 24, Name: "certs_user_notifications", SQL: schemaDDLV24},
+	{Kind: db.KindStructure, Version: 25, Name: "payments", SQL: schemaDDLV25},
+	{Kind: db.KindStructure, Version: 26, Name: "verifications", SQL: schemaDDLV26},
+	{Kind: db.KindStructure, Version: 27, Name: "add_session_credentials", SQL: schemaDDLV27, DownSQL: schemaDownV27},
+	{Kind: db.KindStructure, Version: 28, Name: "app_form_config", SQL: schemaDDLV28},
 	{Kind: db.KindData, Version: 1, Name: "guliangiam_seed_init", SQL: seedDML},
 	{Kind: db.KindData, Version: 2, Name: "admin_profile_enrich", SQL: dataEnrichV2},
 }

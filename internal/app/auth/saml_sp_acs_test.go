@@ -52,7 +52,7 @@ func (r samlACSTestAppRepository) GetByOrganizationAndSlug(_ context.Context, or
 }
 
 type samlACSTestUoW struct {
-	loginTestUnitOfWork
+	*loginTestUnitOfWork
 	providers providerdomain.Repository
 	apps      applicationdomain.Repository
 }
@@ -60,7 +60,7 @@ type samlACSTestUoW struct {
 func (u samlACSTestUoW) Providers() providerdomain.Repository       { return u.providers }
 func (u samlACSTestUoW) Applications() applicationdomain.Repository { return u.apps }
 
-func (u samlACSTestUoW) WithinTransaction(ctx context.Context, fn func(context.Context, appuow.UnitOfWork) error) error {
+func (u *samlACSTestUoW) WithinTransaction(ctx context.Context, fn func(context.Context, appuow.UnitOfWork) error) error {
 	return fn(ctx, u)
 }
 
@@ -125,14 +125,14 @@ func samlACSTestProvider() *providerdomain.Provider {
 	}
 }
 
-func newSAMLACSService(t *testing.T, provider *providerdomain.Provider) (Service, samlACSTestUoW, *samlACSTestReplayStore, samlACSTestSigner) {
+func newSAMLACSService(t *testing.T, provider *providerdomain.Provider) (Service, *samlACSTestUoW, *samlACSTestReplayStore, samlACSTestSigner) {
 	t.Helper()
 	org := newTestOrg()
 	user := newTestUser()
 	app := newTestApp()
 
 	base := newTestUow(org, user, app)
-	uow := samlACSTestUoW{
+	uow := &samlACSTestUoW{
 		loginTestUnitOfWork: base,
 		providers:           samlACSTestProviderRepository{provider: provider},
 		apps: samlACSTestAppRepository{

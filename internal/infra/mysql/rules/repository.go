@@ -102,7 +102,7 @@ func (r Repository) Update(ctx context.Context, rule *domain.Rule) error {
 	exec, err := r.db.ExecContext(ctx, queryUpdateRule,
 		rule.Name, rule.Scope, rule.RuleType, conditions, rule.Action,
 		rule.Priority, rule.IsEnabled, rule.UpdatedAt,
-		rule.ID, rule.Revision, rule.OrganizationID,
+		rule.ID, rule.Revision-1, rule.OrganizationID,
 	)
 	if err != nil {
 		return err
@@ -112,8 +112,12 @@ func (r Repository) Update(ctx context.Context, rule *domain.Rule) error {
 		return err
 	}
 	if affected == 0 {
-		// 实体已在 app 层按租户读取：0 affected 只代表 revision 冲突。
-		return apperrors.NewConflict("rule revision conflict")
+		if err := mysqlshared.ClassifyRevisionZeroRows(
+			ctx, r.db, querySelectRuleRevision, "rule", "rule not found",
+			rule.Revision-1, rule.ID, rule.OrganizationID,
+		); err != nil {
+			return err
+		}
 	}
 
 	var newRevision int64

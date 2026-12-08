@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	audituow "github.com/guliangiam/guliangiam/internal/app/uow/mock"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -122,7 +123,7 @@ func (o *createNamespaceOutbox) Enqueue(_ context.Context, event *domainoutbox.O
 }
 
 type createNamespaceUOW struct {
-	appuow.UnitOfWork
+	audituow.AuditUOW
 	repo    *createNamespaceRepo
 	records *createNamespaceRecords
 	outbox  *createNamespaceOutbox
@@ -132,7 +133,7 @@ func (u *createNamespaceUOW) Rebac() domain.Repository { return u.repo }
 func (u *createNamespaceUOW) Records() recordsdomain.Repository {
 	return u.records
 }
-func (u *createNamespaceUOW) Outbox() domainoutbox.Repository { return u.outbox }
+func (u *createNamespaceUOW) Outbox() domainoutbox.Repository { return u.OutboxOrNoop(u.outbox) }
 func (u *createNamespaceUOW) WithinTransaction(ctx context.Context, fn func(context.Context, appuow.UnitOfWork) error) error {
 	namespaceCount, tupleCount := len(u.repo.created), len(u.repo.tuples)
 	tupleTxCount := len(u.repo.tuplesInTx)

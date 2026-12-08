@@ -90,6 +90,9 @@ func (s *Service) KerberosLogin(ctx context.Context, command KerberosLoginComman
 		if !isUserAllowedToLogin(user.Status, user.IsForbidden) {
 			return apperrors.NewForbidden("user cannot sign in")
 		}
+		if err := checkPaidUserSubscription(ctx, tx, user, now); err != nil {
+			return err
+		}
 
 		_ = resetLoginFailuresWithTx(ctx, tx, user.ID)
 
@@ -132,9 +135,13 @@ func (s *Service) KerberosLogin(ctx context.Context, command KerberosLoginComman
 			UpdatedAt:        now,
 			Revision:         1,
 		}
+		if _, err := sessiondomain.IssueCredential(session); err != nil {
+			return err
+		}
 		if err := tx.Sessions().Create(ctx, session); err != nil {
 			return err
 		}
+		sessionCredential := session.CredentialPlaintext
 
 		if err := s.embedAuditOutboxPlain(
 			tx,
@@ -202,7 +209,7 @@ func (s *Service) KerberosLogin(ctx context.Context, command KerberosLoginComman
 		}
 
 		result = &KerberosLoginResult{
-			LoginResult: LoginResult{SessionID: sessionID},
+			LoginResult: LoginResult{SessionID: sessionID, SessionCredential: sessionCredential},
 			Username:    username,
 			Realm:       realm,
 		}

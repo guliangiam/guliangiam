@@ -16,6 +16,23 @@ type ListQuery struct {
 	ActiveOnly     *bool
 }
 
+// CredentialRepository is the optional capability for resolving the external
+// session-cookie bearer by its SHA-256 hash. PostgreSQL implements it; MySQL
+// must either implement it or leave it absent so authentication fails explicitly
+// rather than treating the external credential as the internal session ID.
+type CredentialRepository interface {
+	GetByTokenHash(ctx context.Context, tokenHash string) (*Session, error)
+}
+
+// ActivityRepository is the narrow authoritative liveness capability used on
+// cache hits. It reads only revocation/expiry state by internal ID so a stale
+// Redis projection (for example after a failed cache deletion) cannot keep a
+// revoked session authenticated. Implementations may return NotFound when the
+// row no longer exists.
+type ActivityRepository interface {
+	GetActivity(ctx context.Context, id string) (*Session, error)
+}
+
 type Repository interface {
 	GetByID(ctx context.Context, id string) (*Session, error)
 	// GetByIDForOrganization returns the session only when its owning user

@@ -2,6 +2,7 @@ package products
 
 import (
 	"context"
+	"github.com/guliangiam/guliangiam/internal/platform/clock"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -40,7 +41,7 @@ func TestListProducts_ForgedQueryOrganizationIDIgnored(t *testing.T) {
 		})
 
 	router := chi.NewRouter()
-	RegisterChiRoutes(router, Handler{Service: apppkg.Service{UOW: uow}})
+	RegisterChiRoutes(router, Handler{Service: apppkg.Service{Clock: clock.SystemClock{}, UOW: uow}})
 	recorder := httptest.NewRecorder()
 	router.ServeHTTP(recorder, forgedOrgRequest("/api/v1/products?organizationId="+forgedOrg))
 	require.Equal(t, http.StatusOK, recorder.Code)

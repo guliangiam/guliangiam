@@ -3,6 +3,7 @@ package syncers
 import (
 	"context"
 	"errors"
+	"github.com/guliangiam/guliangiam/internal/platform/clock"
 	"sync"
 	"testing"
 
@@ -56,9 +57,9 @@ func TestSyncerByID_RequiresOrganization(t *testing.T) {
 // id is a plain NotFound, exactly like a missing row.
 func TestRunSyncer_ForeignTenantIsNotFound(t *testing.T) {
 	ctrl := gomock.NewController(t)
-	uow := appuowmock.NewMockUnitOfWork(ctrl)
+	uow := appuowmock.NewAuditUnitOfWork(ctrl)
 	repo := syncersmock.NewMockRepository(ctrl)
-	svc := Service{UOW: uow, mu: &sync.Mutex{}, running: make(map[string]struct{})}
+	svc := Service{Clock: clock.SystemClock{}, UOW: uow, mu: &sync.Mutex{}, running: make(map[string]struct{})}
 
 	uow.EXPECT().Syncers().Return(repo)
 	repo.EXPECT().GetByIDForOrganization(gomock.Any(), "syncer-1", "org-1").
@@ -73,9 +74,9 @@ func TestRunSyncer_ForeignTenantIsNotFound(t *testing.T) {
 // repository returns an unscoped row.
 func TestRunSyncer_ForeignRowFailsClosed(t *testing.T) {
 	ctrl := gomock.NewController(t)
-	uow := appuowmock.NewMockUnitOfWork(ctrl)
+	uow := appuowmock.NewAuditUnitOfWork(ctrl)
 	repo := syncersmock.NewMockRepository(ctrl)
-	svc := Service{UOW: uow, mu: &sync.Mutex{}, running: make(map[string]struct{})}
+	svc := Service{Clock: clock.SystemClock{}, UOW: uow, mu: &sync.Mutex{}, running: make(map[string]struct{})}
 
 	uow.EXPECT().Syncers().Return(repo)
 	repo.EXPECT().GetByIDForOrganization(gomock.Any(), "syncer-1", "org-1").
@@ -90,9 +91,9 @@ func TestRunSyncer_ForeignRowFailsClosed(t *testing.T) {
 // cannot reach the engine with another tenant's stored credentials.
 func TestTestConnection_ForeignTenantIsNotFound(t *testing.T) {
 	ctrl := gomock.NewController(t)
-	uow := appuowmock.NewMockUnitOfWork(ctrl)
+	uow := appuowmock.NewAuditUnitOfWork(ctrl)
 	repo := syncersmock.NewMockRepository(ctrl)
-	svc := Service{UOW: uow}
+	svc := Service{Clock: clock.SystemClock{}, UOW: uow}
 
 	uow.EXPECT().Syncers().Return(repo)
 	repo.EXPECT().GetByIDForOrganization(gomock.Any(), "syncer-1", "org-1").
@@ -106,9 +107,9 @@ func TestTestConnection_ForeignTenantIsNotFound(t *testing.T) {
 // the repository: it comes from the handler-resolved scope, not from the id.
 func TestGetSyncer_PassesTrustedOrganization(t *testing.T) {
 	ctrl := gomock.NewController(t)
-	uow := appuowmock.NewMockUnitOfWork(ctrl)
+	uow := appuowmock.NewAuditUnitOfWork(ctrl)
 	repo := syncersmock.NewMockRepository(ctrl)
-	svc := Service{UOW: uow}
+	svc := Service{Clock: clock.SystemClock{}, UOW: uow}
 
 	uow.EXPECT().Syncers().Return(repo)
 	repo.EXPECT().GetByIDForOrganization(gomock.Any(), "syncer-1", "org-1").
@@ -123,9 +124,9 @@ func TestGetSyncer_PassesTrustedOrganization(t *testing.T) {
 // reported as not found.
 func TestGetSyncer_ForeignRowFailsClosed(t *testing.T) {
 	ctrl := gomock.NewController(t)
-	uow := appuowmock.NewMockUnitOfWork(ctrl)
+	uow := appuowmock.NewAuditUnitOfWork(ctrl)
 	repo := syncersmock.NewMockRepository(ctrl)
-	svc := Service{UOW: uow}
+	svc := Service{Clock: clock.SystemClock{}, UOW: uow}
 
 	uow.EXPECT().Syncers().Return(repo)
 	repo.EXPECT().GetByIDForOrganization(gomock.Any(), "syncer-1", "org-1").
@@ -139,9 +140,9 @@ func TestGetSyncer_ForeignRowFailsClosed(t *testing.T) {
 // before mutation: a NotFound read leaves Update uncalled and writes no audit.
 func TestPatchSyncer_ForeignTenantStopsBeforeUpdate(t *testing.T) {
 	ctrl := gomock.NewController(t)
-	uow := appuowmock.NewMockUnitOfWork(ctrl)
+	uow := appuowmock.NewAuditUnitOfWork(ctrl)
 	repo := syncersmock.NewMockRepository(ctrl)
-	svc := Service{UOW: uow}
+	svc := Service{Clock: clock.SystemClock{}, UOW: uow}
 
 	uow.EXPECT().Syncers().Return(repo).AnyTimes()
 	uow.EXPECT().WithinTransaction(gomock.Any(), gomock.Any()).DoAndReturn(
@@ -162,9 +163,9 @@ func TestPatchSyncer_ForeignTenantStopsBeforeUpdate(t *testing.T) {
 // repository returns a row from another tenant.
 func TestPatchSyncer_ForeignRowStopsBeforeUpdate(t *testing.T) {
 	ctrl := gomock.NewController(t)
-	uow := appuowmock.NewMockUnitOfWork(ctrl)
+	uow := appuowmock.NewAuditUnitOfWork(ctrl)
 	repo := syncersmock.NewMockRepository(ctrl)
-	svc := Service{UOW: uow}
+	svc := Service{Clock: clock.SystemClock{}, UOW: uow}
 
 	uow.EXPECT().Syncers().Return(repo).AnyTimes()
 	uow.EXPECT().WithinTransaction(gomock.Any(), gomock.Any()).DoAndReturn(
@@ -184,9 +185,9 @@ func TestPatchSyncer_ForeignRowStopsBeforeUpdate(t *testing.T) {
 // rejected before Delete and the audit row carries the entity organization.
 func TestDeleteSyncer_ForeignTenantStopsBeforeDelete(t *testing.T) {
 	ctrl := gomock.NewController(t)
-	uow := appuowmock.NewMockUnitOfWork(ctrl)
+	uow := appuowmock.NewAuditUnitOfWork(ctrl)
 	repo := syncersmock.NewMockRepository(ctrl)
-	svc := Service{UOW: uow}
+	svc := Service{Clock: clock.SystemClock{}, UOW: uow}
 
 	uow.EXPECT().Syncers().Return(repo).AnyTimes()
 	uow.EXPECT().WithinTransaction(gomock.Any(), gomock.Any()).DoAndReturn(
@@ -206,9 +207,9 @@ func TestDeleteSyncer_ForeignTenantStopsBeforeDelete(t *testing.T) {
 // same-tenant delete: both the pre-read and the delete use the trusted tenant.
 func TestDeleteSyncer_PassesEntityOrganizationToDelete(t *testing.T) {
 	ctrl := gomock.NewController(t)
-	uow := appuowmock.NewMockUnitOfWork(ctrl)
+	uow := appuowmock.NewAuditUnitOfWork(ctrl)
 	repo := syncersmock.NewMockRepository(ctrl)
-	svc := Service{UOW: uow}
+	svc := Service{Clock: clock.SystemClock{}, UOW: uow}
 
 	uow.EXPECT().Syncers().Return(repo).AnyTimes()
 	uow.EXPECT().WithinTransaction(gomock.Any(), gomock.Any()).DoAndReturn(

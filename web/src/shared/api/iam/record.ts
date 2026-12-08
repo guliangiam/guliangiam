@@ -24,6 +24,11 @@ const recordListItemSchema = z.object({
   userAgent: z.string().optional().nullable(),
   metadata: z.record(z.string(), z.any()).optional().nullable(),
   createdAt: z.string(),
+  actorName: z.string().optional().nullable(),
+  organizationName: z.string().optional().nullable(),
+  applicationId: z.string().optional().nullable(),
+  applicationName: z.string().optional().nullable(),
+  resourceName: z.string().optional().nullable(),
 });
 
 const recordListResponseSchema = z.object({

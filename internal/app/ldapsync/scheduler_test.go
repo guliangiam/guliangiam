@@ -1,6 +1,7 @@
 package ldapsync
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -65,8 +66,11 @@ func TestLdapSyncTaskFromResult(t *testing.T) {
 	if task.UsersFailed != 2 {
 		t.Errorf("task UsersFailed = %d, want 2", task.UsersFailed)
 	}
-	if task.Status != "partial" {
-		t.Errorf("task Status = %q, want partial (has failed users)", task.Status)
+	if task.Status != "failed" {
+		t.Errorf("task Status = %q, want failed (has failed users)", task.Status)
+	}
+	if !strings.Contains(task.ErrorMessage, "2") {
+		t.Errorf("task ErrorMessage = %q, want failed-user count", task.ErrorMessage)
 	}
 	if task.CompletedAt == nil {
 		t.Error("task CompletedAt should not be nil")
@@ -86,7 +90,10 @@ func TestLdapSyncTaskFromResult_PartialFailure(t *testing.T) {
 
 	task := ldapSyncTaskFromResult("task-002", config, result, "manual", &now)
 
-	if task.Status != "partial" {
-		t.Errorf("task Status = %q, want partial when there are failures", task.Status)
+	if task.Status != "failed" {
+		t.Errorf("task Status = %q, want failed when there are failures", task.Status)
+	}
+	if !strings.Contains(task.ErrorMessage, "1") {
+		t.Errorf("task ErrorMessage = %q, want failed-user count", task.ErrorMessage)
 	}
 }

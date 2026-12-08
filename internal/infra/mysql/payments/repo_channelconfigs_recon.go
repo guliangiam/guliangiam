@@ -134,7 +134,12 @@ func (r ChannelConfigsRepository) Update(ctx context.Context, c *domain.PayChann
 	}
 	affected, _ := res.RowsAffected()
 	if affected == 0 {
-		return apperrors.NewConflictf("channel config %s update conflict", c.ID)
+		if classifyErr := mysqlshared.ClassifyRevisionZeroRows(
+			ctx, r.db, queryChannelConfigRevision, "channel config", "channel config not found",
+			c.Revision, c.ID, c.OrganizationID,
+		); classifyErr != nil {
+			return classifyErr
+		}
 	}
 	c.Revision = newRevision
 	return nil
@@ -211,14 +216,19 @@ func (r ReconRepository) UpdateBatch(ctx context.Context, b *domain.ReconBatch) 
 	newRevision := b.Revision + 1
 	res, err := r.db.ExecContext(ctx, reconBatchUpdate,
 		b.Status, b.DiffCount, b.TotalLocal, b.TotalChannel,
-		b.UpdatedAt, newRevision, b.ID, b.Revision,
+		b.UpdatedAt, newRevision, b.ID, b.Revision, b.OrganizationID,
 	)
 	if err != nil {
 		return apperrors.WrapInternalf(err, "update recon batch")
 	}
 	affected, _ := res.RowsAffected()
 	if affected == 0 {
-		return apperrors.NewConflictf("recon batch %s update conflict", b.ID)
+		if classifyErr := mysqlshared.ClassifyRevisionZeroRows(
+			ctx, r.db, reconBatchRevisionForOrganization, "recon batch", "recon batch not found",
+			b.Revision, b.ID, b.OrganizationID,
+		); classifyErr != nil {
+			return classifyErr
+		}
 	}
 	b.Revision = newRevision
 	return nil
@@ -233,13 +243,13 @@ func (r ReconRepository) CreateItem(ctx context.Context, item *domain.ReconItem)
 	if item.LocalPaymentID != nil {
 		localPaymentID = sql.NullString{String: *item.LocalPaymentID, Valid: true}
 	}
-	var channelAmount sql.NullFloat64
-	if item.ChannelAmount != nil {
-		channelAmount = sql.NullFloat64{Float64: *item.ChannelAmount, Valid: true}
+	channelAmount, err := domain.NewNullableAmount(item.ChannelAmount)
+	if err != nil {
+		return err
 	}
-	var localAmount sql.NullFloat64
-	if item.LocalAmount != nil {
-		localAmount = sql.NullFloat64{Float64: *item.LocalAmount, Valid: true}
+	localAmount, err := domain.NewNullableAmount(item.LocalAmount)
+	if err != nil {
+		return err
 	}
 	var channelState sql.NullString
 	if item.ChannelState != nil {
@@ -262,7 +272,7 @@ func (r ReconRepository) CreateItem(ctx context.Context, item *domain.ReconItem)
 	if item.Note != nil {
 		note = sql.NullString{String: *item.Note, Valid: true}
 	}
-	_, err := r.db.ExecContext(ctx, reconItemInsert,
+	_, err = r.db.ExecContext(ctx, reconItemInsert,
 		item.ID, item.BatchID, item.DiffType, channelOrderNo, localPaymentID,
 		channelAmount, localAmount, channelState, localState,
 		item.Resolved, resolvedBy, resolvedAt, note, item.CreatedAt,

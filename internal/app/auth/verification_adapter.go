@@ -106,25 +106,46 @@ func WireVerificationAdapters(getRepo func() verificationsdomain.Repository) {
 // functional §1.2）；成功匹配即清零。
 func matchVerificationCode(ctx context.Context, repo verificationsdomain.Repository,
 	organizationID, recipient, verificationType, code string) (*verificationsdomain.Verification, error) {
-	if verificationAttemptLimiter != nil && !verificationAttemptLimiter.CheckAttempt(verificationType, recipient) {
+	return matchVerificationCodeWithBudget(ctx, repo, organizationID, recipient, verificationType, code, true)
+}
+
+// matchSyntheticResetCode performs the same lookup and digest handling as a
+// real reset, but must not consume a contact's failure budget. The caller
+// supplies a namespaced synthetic recipient; attempts are neither checked
+// against nor written to the shared limiter.
+func matchSyntheticResetCode(ctx context.Context, repo verificationsdomain.Repository,
+	organizationID, recipient, verificationType, code string) (*verificationsdomain.Verification, error) {
+	return matchVerificationCodeWithBudget(ctx, repo, organizationID, recipient, verificationType, code, false)
+}
+
+func matchVerificationCodeWithBudget(ctx context.Context, repo verificationsdomain.Repository,
+	organizationID, recipient, verificationType, code string, countFailure bool) (*verificationsdomain.Verification, error) {
+	if countFailure && verificationAttemptLimiter != nil && !verificationAttemptLimiter.CheckAttempt(verificationType, recipient) {
 		return nil, apperrors.NewTooManyRequests("too many failed attempts, please request a new code")
 	}
 
 	verification, err := repo.GetActiveByRecipientAndCode(ctx, recipient, code, verificationType)
-	if err != nil {
+	if err != nil && apperrors.FromError(err).Code == apperrors.CodeNotFound {
+		// Only a missing direct code match may use the digest/legacy fallback.
+		// A DB or other internal failure from the first query must not be masked
+		// by a successful NotFound from the fallback lookup.
 		verification, err = appverifications.MatchActiveVerificationCode(ctx, repo, recipient, verificationType, code)
-		if err != nil {
+	}
+	if err != nil {
+		if countFailure {
 			recordVerificationFailure(verificationType, recipient)
-			return nil, err
 		}
+		return nil, err
 	}
 
 	if organizationID != "" && !strings.EqualFold(verification.OrganizationID, organizationID) {
-		recordVerificationFailure(verificationType, recipient)
+		if countFailure {
+			recordVerificationFailure(verificationType, recipient)
+		}
 		return nil, apperrors.NewNotFound("verification not found or expired")
 	}
 
-	if verificationAttemptLimiter != nil {
+	if countFailure && verificationAttemptLimiter != nil {
 		verificationAttemptLimiter.ResetAttempts(verificationType, recipient)
 	}
 	return verification, nil

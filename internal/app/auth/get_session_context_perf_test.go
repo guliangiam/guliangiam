@@ -2,6 +2,7 @@ package auth
 
 import (
 	"context"
+	audituow "github.com/guliangiam/guliangiam/internal/app/uow/mock"
 	"testing"
 	"time"
 
@@ -18,9 +19,19 @@ import (
 // how many activity touches happened.
 type perfSessionRepo struct {
 	sessiondomain.Repository
-	session      *sessiondomain.Session
-	getByIDCalls int
-	touchCalls   int
+	session          *sessiondomain.Session
+	getByIDCalls     int
+	getByHashCalls   int
+	getActivityCalls int
+	touchCalls       int
+}
+
+func (r *perfSessionRepo) GetActivity(_ context.Context, id string) (*sessiondomain.Session, error) {
+	r.getActivityCalls++
+	if r.session != nil && r.session.ID == id {
+		return r.session, nil
+	}
+	return nil, apperrors.NewNotFound("session not found")
 }
 
 func (r *perfSessionRepo) GetByID(_ context.Context, id string) (*sessiondomain.Session, error) {
@@ -29,6 +40,14 @@ func (r *perfSessionRepo) GetByID(_ context.Context, id string) (*sessiondomain.
 		return r.session, nil
 	}
 	return nil, apperrors.NewNotFound("session not found")
+}
+
+func (r *perfSessionRepo) GetByTokenHash(ctx context.Context, tokenHash string) (*sessiondomain.Session, error) {
+	r.getByHashCalls++
+	if r.session != nil && r.session.TokenHash == tokenHash {
+		return r.session, nil
+	}
+	return r.GetByID(ctx, tokenHash)
 }
 
 func (r *perfSessionRepo) Touch(_ context.Context, _ string, _ time.Time) error {
@@ -52,7 +71,7 @@ func (r *perfPolicyRepo) GetSessionPolicy(_ context.Context, _ string) (map[stri
 // capability and counts transactions. The embedded nil interface supplies all
 // repository accessors the read path does not use.
 type perfUOW struct {
-	appuow.UnitOfWork
+	audituow.AuditUOW
 	sessions sessiondomain.Repository
 	orgs     orgdomain.Repository
 	cached   *sessiondomain.Session
@@ -61,9 +80,9 @@ type perfUOW struct {
 
 func (u *perfUOW) Sessions() sessiondomain.Repository  { return u.sessions }
 func (u *perfUOW) Organizations() orgdomain.Repository { return u.orgs }
-func (u *perfUOW) Records() recordsdomain.Repository   { return nil }
+func (u *perfUOW) Records() recordsdomain.Repository   { return u.RecordsOrNoop(nil) }
 func (u *perfUOW) CachedSession(_ context.Context, id string) (*sessiondomain.Session, bool) {
-	if u.cached != nil && u.cached.ID == id {
+	if u.cached != nil && (u.cached.ID == id || u.cached.TokenHash == id) {
 		return u.cached, true
 	}
 	return nil, false
@@ -77,6 +96,7 @@ func (u *perfUOW) WithinTransaction(ctx context.Context, fn func(context.Context
 func perfActiveSession(now time.Time) *sessiondomain.Session {
 	return &sessiondomain.Session{
 		ID:               "sess-perf-1",
+		TokenHash:        HashSessionCredential("cred-perf-1"),
 		UserID:           "user-perf-1",
 		OrganizationID:   "org-perf-1",
 		OrganizationSlug: "perf",
@@ -95,18 +115,42 @@ func perfActiveSession(now time.Time) *sessiondomain.Session {
 func TestResolveSessionContext_CacheHitUsesSinglePolicyReadTx(t *testing.T) {
 	now := time.Now().UTC()
 	session := perfActiveSession(now)
-	sessionRepo := &perfSessionRepo{}
+	sessionRepo := &perfSessionRepo{session: session}
 	policyRepo := &perfPolicyRepo{policy: map[string]any{"idleTimeoutMinutes": 30}}
 	uow := &perfUOW{sessions: sessionRepo, orgs: policyRepo, cached: session}
 
 	svc := &Service{UOW: uow, Clock: fakeClock{fixedTime: now}}
-	identity, err := svc.ResolveSessionContextForClient(context.Background(), session.ID, "", "")
+	identity, err := svc.ResolveSessionContextForClient(context.Background(), "cred-perf-1", "", "")
 	require.NoError(t, err)
 
-	assert.Equal(t, 1, uow.txCount, "warm cache opens exactly the RLS-scoped policy read transaction")
+	assert.Equal(t, 1, uow.txCount, "warm cache opens exactly one RLS-scoped policy+liveness transaction")
 	assert.Equal(t, 1, policyRepo.calls, "exactly one narrow policy read")
-	assert.Equal(t, 0, sessionRepo.getByIDCalls, "sessions table must not be read")
+	assert.Equal(t, 1, sessionRepo.getActivityCalls, "cache hit validates authoritative liveness by primary key")
+	assert.Equal(t, 0, sessionRepo.getByIDCalls, "full joined session row must not be read")
 	assert.Equal(t, "sess-perf-1", identity.ID)
+}
+
+// TestResolveSessionContext_CacheHitRejectsRevokedDatabaseState reproduces the
+// stale Redis projection window: cache says active, DB says revoked. The narrow
+// activity read must win, and the shared cached object must not be mutated.
+func TestResolveSessionContext_CacheHitRejectsRevokedDatabaseState(t *testing.T) {
+	now := time.Now().UTC()
+	cached := perfActiveSession(now)
+	authoritative := perfActiveSession(now)
+	revokedAt := now.Add(-time.Minute)
+	authoritative.SessionState = sessiondomain.StateRevoked
+	authoritative.RevokedAt = &revokedAt
+	sessionRepo := &perfSessionRepo{session: authoritative}
+	policyRepo := &perfPolicyRepo{policy: map[string]any{}}
+	uow := &perfUOW{sessions: sessionRepo, orgs: policyRepo, cached: cached}
+
+	svc := &Service{UOW: uow, Clock: fakeClock{fixedTime: now}}
+	identity, err := svc.ResolveSessionContextForClient(context.Background(), "cred-perf-1", "", "")
+	require.Error(t, err)
+	assert.Nil(t, identity)
+	assert.Equal(t, sessiondomain.StateActive, cached.SessionState, "cache projection must remain untouched")
+	assert.Nil(t, cached.RevokedAt)
+	assert.Equal(t, 1, sessionRepo.getActivityCalls)
 }
 
 // TestResolveSessionContext_CacheMissFallsBackToTransaction pins the fallback:
@@ -119,11 +163,12 @@ func TestResolveSessionContext_CacheMissFallsBackToTransaction(t *testing.T) {
 	uow := &perfUOW{sessions: sessionRepo, orgs: policyRepo}
 
 	svc := &Service{UOW: uow, Clock: fakeClock{fixedTime: now}}
-	identity, err := svc.ResolveSessionContextForClient(context.Background(), session.ID, "", "")
+	identity, err := svc.ResolveSessionContextForClient(context.Background(), "cred-perf-1", "", "")
 	require.NoError(t, err)
 
 	assert.Equal(t, 1, uow.txCount, "cache miss must keep the transactional read")
-	assert.Equal(t, 1, sessionRepo.getByIDCalls)
+	assert.Equal(t, 1, sessionRepo.getByHashCalls)
+	assert.Equal(t, 0, sessionRepo.getByIDCalls)
 	assert.Equal(t, 1, policyRepo.calls)
 	assert.Equal(t, "sess-perf-1", identity.ID)
 }
@@ -136,12 +181,12 @@ func TestResolveSessionContext_ActivityTouchUsesItsOwnTransaction(t *testing.T) 
 	now := time.Now().UTC()
 	session := perfActiveSession(now)
 	session.LastSeenAt = now.Add(-10 * time.Minute) // beyond the 5-minute window
-	sessionRepo := &perfSessionRepo{}
+	sessionRepo := &perfSessionRepo{session: session}
 	policyRepo := &perfPolicyRepo{policy: map[string]any{"idleTimeoutMinutes": 30}}
 	uow := &perfUOW{sessions: sessionRepo, orgs: policyRepo, cached: session}
 
 	svc := &Service{UOW: uow, Clock: fakeClock{fixedTime: now}}
-	_, err := svc.ResolveSessionContextForClient(context.Background(), session.ID, "", "")
+	_, err := svc.ResolveSessionContextForClient(context.Background(), "cred-perf-1", "", "")
 	require.NoError(t, err)
 
 	assert.Equal(t, 2, uow.txCount, "policy-read transaction plus the dedicated touch transaction")

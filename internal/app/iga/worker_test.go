@@ -3,6 +3,7 @@ package iga_test
 import (
 	"context"
 	"errors"
+	audituow "github.com/guliangiam/guliangiam/internal/app/uow/mock"
 	"testing"
 	"time"
 
@@ -102,14 +103,14 @@ func (m *mockIGARepo) RecordLifecycleFailure(ctx context.Context, _, _, _ string
 }
 
 type stubUOW struct {
-	appuow.UnitOfWork
+	audituow.AuditUOW
 	repo              *mockIGARepo
 	transactionScopes []tenantctx.TenantScope
 }
 
 func (s *stubUOW) IGA() domainiga.Repository         { return s.repo }
-func (s *stubUOW) Records() domainrecords.Repository { return nil }
-func (s *stubUOW) Outbox() domainoutbox.Repository   { return nil }
+func (s *stubUOW) Records() domainrecords.Repository { return s.RecordsOrNoop(nil) }
+func (s *stubUOW) Outbox() domainoutbox.Repository   { return s.OutboxOrNoop(nil) }
 func (s *stubUOW) WithinTransaction(ctx context.Context, fn func(context.Context, appuow.UnitOfWork) error) error {
 	s.transactionScopes = append(s.transactionScopes, tenantctx.TenantScopeFromContext(ctx))
 	return fn(context.WithValue(ctx, workerTransactionContextKey{}, true), s)

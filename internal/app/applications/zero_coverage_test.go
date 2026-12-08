@@ -85,7 +85,7 @@ func (m *mockConsentRepo) Revoke(ctx context.Context, u, a string) error        
 
 // Extended UoW: adds Tokens + Consents
 type appDeleteTestUOW struct {
-	testUnitOfWork
+	*testUnitOfWork
 	tokenRepo   *mockTokenRepo
 	consentRepo *mockConsentRepo
 }
@@ -97,7 +97,7 @@ func newAppWithMocks(appRepo *mockApplicationRepo, tokenRepo *mockTokenRepo, con
 	return Service{
 		Clock: fakeClock{fixedTime: time.Date(2026, 10, 12, 0, 0, 0, 0, time.UTC)},
 		UOW: appDeleteTestUOW{
-			testUnitOfWork: testUnitOfWork{appRepo: appRepo},
+			testUnitOfWork: &testUnitOfWork{appRepo: appRepo},
 			tokenRepo:      tokenRepo,
 			consentRepo:    consentRepo,
 		},
@@ -214,7 +214,7 @@ func TestExportApplication_Success(t *testing.T) {
 	app.ClientID = "c123"
 	app.RedirectURIs = []string{"https://exp.example.com/cb"}
 	appRepo := &mockApplicationRepo{apps: []*applicationdomain.Application{app}}
-	svc := Service{Clock: fakeClock{fixedTime: now}, UOW: testUnitOfWork{appRepo: appRepo}}
+	svc := Service{Clock: fakeClock{fixedTime: now}, UOW: &testUnitOfWork{appRepo: appRepo}}
 
 	payload, err := svc.ExportApplication(context.Background(), "org1", "exp-app")
 	if err != nil {
@@ -232,7 +232,7 @@ func TestExportApplication_Success(t *testing.T) {
 }
 
 func TestExportApplication_NotFound(t *testing.T) {
-	svc := Service{Clock: fakeClock{}, UOW: testUnitOfWork{appRepo: &mockApplicationRepo{}}}
+	svc := Service{Clock: fakeClock{}, UOW: &testUnitOfWork{appRepo: &mockApplicationRepo{}}}
 	_, err := svc.ExportApplication(context.Background(), "org1", "ghost")
 	if err == nil {
 		t.Fatal("expected not found")
@@ -243,7 +243,7 @@ func TestExportApplication_NotFound(t *testing.T) {
 
 func TestImportApplication_Success(t *testing.T) {
 	appRepo := &mockApplicationRepo{}
-	svc := Service{Clock: fakeClock{}, UUID: &fakeUUIDGenerator{fixedID: "new-uuid"}, UOW: testUnitOfWork{appRepo: appRepo}}
+	svc := Service{Clock: fakeClock{}, UUID: &fakeUUIDGenerator{fixedID: "new-uuid"}, UOW: &testUnitOfWork{appRepo: appRepo}}
 
 	payload := ImportPayload{
 		OrganizationID: "org1",
@@ -268,7 +268,7 @@ func TestImportApplication_Success(t *testing.T) {
 }
 
 func TestImportApplication_OrgRequired(t *testing.T) {
-	svc := Service{Clock: fakeClock{}, UUID: &fakeUUIDGenerator{}, UOW: testUnitOfWork{appRepo: &mockApplicationRepo{}}}
+	svc := Service{Clock: fakeClock{}, UUID: &fakeUUIDGenerator{}, UOW: &testUnitOfWork{appRepo: &mockApplicationRepo{}}}
 	_, err := svc.ImportApplication(context.Background(), ImportPayload{Export: ApplicationExportDTO{Slug: "s"}})
 	if err == nil {
 		t.Fatal("expected org validation error")
@@ -276,7 +276,7 @@ func TestImportApplication_OrgRequired(t *testing.T) {
 }
 
 func TestImportApplication_SlugRequired(t *testing.T) {
-	svc := Service{Clock: fakeClock{}, UUID: &fakeUUIDGenerator{}, UOW: testUnitOfWork{appRepo: &mockApplicationRepo{}}}
+	svc := Service{Clock: fakeClock{}, UUID: &fakeUUIDGenerator{}, UOW: &testUnitOfWork{appRepo: &mockApplicationRepo{}}}
 	_, err := svc.ImportApplication(context.Background(), ImportPayload{OrganizationID: "o", Export: ApplicationExportDTO{}})
 	if err == nil {
 		t.Fatal("expected slug validation error")
@@ -287,7 +287,7 @@ func TestImportApplication_SlugConflict(t *testing.T) {
 	existing := applicationStub("old")
 	existing.Slug = "taken-slug"
 	appRepo := &mockApplicationRepo{apps: []*applicationdomain.Application{existing}}
-	svc := Service{Clock: fakeClock{}, UUID: &fakeUUIDGenerator{}, UOW: testUnitOfWork{appRepo: appRepo}}
+	svc := Service{Clock: fakeClock{}, UUID: &fakeUUIDGenerator{}, UOW: &testUnitOfWork{appRepo: appRepo}}
 
 	_, err := svc.ImportApplication(context.Background(), ImportPayload{
 		OrganizationID: "org1",

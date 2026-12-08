@@ -110,7 +110,7 @@ func (r Repository) Create(ctx context.Context, e *domain.Enforcer) error {
 func (r Repository) Update(ctx context.Context, e *domain.Enforcer) error {
 	res, err := r.db.ExecContext(ctx, queryUpdateEnforcer,
 		e.DisplayName, e.Description, e.ModelID, e.AdapterID, e.IsEnabled,
-		e.Owner, e.UpdatedAt, e.ID, e.Revision, e.OrganizationID,
+		e.Owner, e.UpdatedAt, e.ID, e.Revision-1, e.OrganizationID,
 	)
 	if err != nil {
 		return err
@@ -120,7 +120,12 @@ func (r Repository) Update(ctx context.Context, e *domain.Enforcer) error {
 		return err
 	}
 	if n == 0 {
-		return apperrors.NewConflict("enforcer revision conflict")
+		if err := mysqlshared.ClassifyRevisionZeroRows(
+			ctx, r.db, querySelectRevision, "enforcer", "enforcer not found",
+			e.Revision-1, e.ID, e.OrganizationID,
+		); err != nil {
+			return err
+		}
 	}
 
 	var newRevision int64

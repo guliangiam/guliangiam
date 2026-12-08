@@ -294,9 +294,12 @@ func (s *Service) WebAuthnAuthenticationFinish(ctx context.Context, command WebA
 	// 留空会让会话创建在 Postgres 侧以 22P02（invalid uuid）失败并变成 500。
 	var application *applicationdomain.Application
 	if strings.TrimSpace(command.ApplicationID) != "" {
-		application, err = s.UOW.Applications().GetByID(ctx, command.ApplicationID)
+		application, err = s.UOW.Applications().GetByIDForOrganization(ctx, command.ApplicationID, organization.ID)
 		if err != nil {
 			return nil, "", err
+		}
+		if application == nil || application.OrganizationID != organization.ID {
+			return nil, "", apperrors.NewUnauthorized("webauthn application does not belong to the user organization")
 		}
 	} else if strings.TrimSpace(command.ResponseType) == "" {
 		// 仅普通控制台登录（无协议上下文）才补默认应用；带 responseType 的
@@ -314,10 +317,6 @@ func (s *Service) WebAuthnAuthenticationFinish(ctx context.Context, command WebA
 	if application == nil && strings.TrimSpace(command.ResponseType) != "" {
 		return nil, "", apperrors.NewInvalidArgument("applicationId is required when responseType is set")
 	}
-	if application != nil && application.DisableSignin {
-		return nil, "", apperrors.NewForbidden("application has sign-in disabled")
-	}
-
 	loginCommand := LoginCommand{
 		OrganizationSlug: organization.Slug,
 		Username:         user.Username,
@@ -330,9 +329,38 @@ func (s *Service) WebAuthnAuthenticationFinish(ctx context.Context, command WebA
 	}
 
 	var result *LoginResult
-	var issuedSessionID string
+	var issuedCredential string
 	err = s.UOW.WithinTransaction(ctx, func(ctx context.Context, tx appuow.UnitOfWork) error {
 		now := s.Clock.Now()
+
+		// Admission uses current rows on the signing transaction, not the snapshot
+		// observed before cryptographic verification.
+		user, err = tx.Users().GetByID(ctx, user.ID)
+		if err != nil {
+			return err
+		}
+		if user.OrganizationID != organization.ID {
+			return apperrors.NewUnauthorized("webauthn user does not belong to the organization")
+		}
+		organization, err = tx.Organizations().GetByID(ctx, organization.ID)
+		if err != nil {
+			return err
+		}
+		if application != nil {
+			application, err = tx.Applications().GetByIDForOrganization(ctx, application.ID, organization.ID)
+			if err != nil {
+				return err
+			}
+			if application.OrganizationID != organization.ID {
+				return apperrors.NewUnauthorized("webauthn application does not belong to the user organization")
+			}
+		}
+		if err := checkLoginAdmission(ctx, tx, organization, application, user, now); err != nil {
+			return err
+		}
+		if err := checkPaidUserSubscription(ctx, tx, user, now); err != nil {
+			return err
+		}
 
 		// 签名计数器与登录态同事务推进：要么「计数器 + 会话」一起生效，
 		// 要么都不生效，不留下计数器已前进但没有登录态的中间态。
@@ -399,9 +427,13 @@ func (s *Service) WebAuthnAuthenticationFinish(ctx context.Context, command WebA
 			sess.ApplicationID = application.ID
 			sess.ApplicationSlug = application.Slug
 		}
+		if _, err := sessionsdomain.IssueCredential(sess); err != nil {
+			return err
+		}
 		if err := tx.Sessions().Create(ctx, sess); err != nil {
 			return err
 		}
+		sessionCredential := sess.CredentialPlaintext
 		if err := s.embedAuditOutboxPlain(
 			tx,
 			ctx,
@@ -457,15 +489,15 @@ func (s *Service) WebAuthnAuthenticationFinish(ctx context.Context, command WebA
 		}
 
 		loginResponse.DeviceInfo = sess.DeviceInfo
-		result = &LoginResult{SessionID: sessionID, Response: *loginResponse}
-		issuedSessionID = sessionID
+		result = &LoginResult{SessionID: sessionID, SessionCredential: sessionCredential, Response: *loginResponse}
+		issuedCredential = sessionCredential
 		return nil
 	})
 	if err != nil {
 		return nil, "", err
 	}
 
-	return result, issuedSessionID, nil
+	return result, issuedCredential, nil
 }
 
 // webAuthnFailureReason 把 VerifyAssertion 的哨兵错误映射为稳定的 details.reason。

@@ -5,7 +5,7 @@
 
 ## 1. 定位
 
-风险引擎按规则先行、ML 可插拔的口径输出分级决策（low/medium/high/critical），并把决策映射为会话治理动作（monitor/step_up/revoke）。决策只做**加强**，不得降低既有静态策略强度；全部登录通道（密码/QR/Device Flow/Passkey 等）使用同一决策入口。
+风险引擎按规则先行、ML 可插拔的口径输出分级决策（low/medium/high/critical），并把决策映射为会话治理动作（monitor/step_up/revoke）。决策只做**加强**，不得降低既有策略强度。密码、Passkey/WebAuthn、FaceID、QR、MFA Push 与联邦登录等全部认证通道必须在最终签发边界调用同一风险入口；登录 admission、订阅检查与会话策略不能替代风险评分，也不得形成免评分旁路。实现锚点：`internal/app/auth/login_flow.go`、`internal/app/auth/webauthn_authenticate.go` 及各认证通道的签发用例。
 
 ## 2. 数据模型
 
@@ -38,7 +38,7 @@
 
 ## 6. 验收锚点
 
-- `AC-RISK-001`：medium/high/critical 的分级动作、全通道一致、不降低静态策略、申诉留痕。
+- `AC-RISK-001`：medium/high/critical 的分级动作、全通道一致、不降低静态策略、申诉留痕；全部认证通道必须提供调用统一风险入口的行为证据。
 - `AC-RISK-002`：会话并发策略与强制下线。
 - `AC-RISK-003`：审计完整性校验接口。
 

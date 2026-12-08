@@ -179,6 +179,24 @@ func (d *OrganizationDomain) RecordVerificationFailure(
 	return nil
 }
 
+// RecordVerificationObservation 记录一次失败的 DNS 续验观测（手动触发路径）：
+// 只写 last_error / last_checked_at / updated_at，不推进 attempts、不改变
+// next_retry_at，也不进入 failed 终态 —— 续验预算由 Cron 独占。
+// 终态（verified / failed）不可写观测，返回与失败记录一致的 422。
+func (d *OrganizationDomain) RecordVerificationObservation(reason string, now time.Time) error {
+	if d.Status != StatusPending {
+		return apperrors.NewWithMeta(
+			apperrors.CodeUnprocessableEntity,
+			fmt.Sprintf("cannot record verification failure in state %s", d.Status),
+			map[string]any{"field": "status", "value": d.Status, "expected": StatusPending},
+		)
+	}
+	d.LastError = truncateLastError(reason)
+	d.LastCheckedAt = now
+	d.UpdatedAt = now
+	return nil
+}
+
 // RecordVerificationSuccess 记录一次成功的 DNS 续验：走既有 MarkVerified，
 // 并清空 last_error、写入最近查询时间。
 func (d *OrganizationDomain) RecordVerificationSuccess(now time.Time) error {

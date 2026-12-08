@@ -2,6 +2,7 @@ package users
 
 import (
 	"context"
+	audituow "github.com/guliangiam/guliangiam/internal/app/uow/mock"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -208,7 +209,7 @@ func (r *delRelTokens) RevokeByQuery(context.Context, tokendomain.RevokeQuery, t
 }
 
 type delRelUnitOfWork struct {
-	appuow.UnitOfWork
+	audituow.AuditUOW
 	users    *delRelUserRepo
 	sessions *delRelSessions
 	tokens   *delRelTokens
@@ -223,8 +224,10 @@ func (u *delRelUnitOfWork) WithinTransaction(ctx context.Context, fn func(contex
 func (u *delRelUnitOfWork) Users() userdomain.Repository       { return u.users }
 func (u *delRelUnitOfWork) Sessions() sessiondomain.Repository { return u.sessions }
 func (u *delRelUnitOfWork) Tokens() tokendomain.Repository     { return u.tokens }
-func (u *delRelUnitOfWork) Records() recordsdomain.Repository  { return u.records }
-func (u *delRelUnitOfWork) Outbox() domainoutbox.Repository    { return u.outbox }
+func (u *delRelUnitOfWork) Records() recordsdomain.Repository {
+	return u.RecordsOrNoop(u.records)
+}
+func (u *delRelUnitOfWork) Outbox() domainoutbox.Repository { return u.OutboxOrNoop(u.outbox) }
 
 type delRelHarness struct {
 	repo     *delRelUserRepo

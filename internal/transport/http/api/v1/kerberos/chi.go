@@ -7,6 +7,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	appauth "github.com/guliangiam/guliangiam/internal/app/auth"
 	platformhttp "github.com/guliangiam/guliangiam/internal/platform/http"
+	authtransport "github.com/guliangiam/guliangiam/internal/transport/http/api/v1/auth"
 	"github.com/guliangiam/guliangiam/internal/transport/http/route"
 )
 
@@ -43,7 +44,7 @@ func (h Handler) login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	result, err := h.AuthService.KerberosLogin(r.Context(), appauth.KerberosLoginCommand{
+	result, err := h.completeLogin(r.Context(), appauth.KerberosLoginCommand{
 		OrganizationSlug: req.OrganizationSlug,
 		SPNEGOToken:      req.SPNEGOToken,
 		Realm:            req.Realm,
@@ -67,6 +68,9 @@ func (h Handler) login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if result != nil && result.SessionCredential != "" {
+		authtransport.SetOpaqueSessionCookie(w, result.SessionCredential)
+	}
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(result)
 }
@@ -89,7 +93,7 @@ func (h Handler) negotiate(w http.ResponseWriter, r *http.Request) {
 		orgSlug = "default"
 	}
 
-	result, err := h.AuthService.KerberosLogin(r.Context(), appauth.KerberosLoginCommand{
+	result, err := h.completeLogin(r.Context(), appauth.KerberosLoginCommand{
 		OrganizationSlug: orgSlug,
 		SPNEGOToken:      tokenStr,
 		IPAddress:        r.RemoteAddr,
@@ -106,7 +110,10 @@ func (h Handler) negotiate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// On success, return the login result with session info
+	// On success, set the HttpOnly session cookie and return protocol metadata.
+	if result != nil && result.SessionCredential != "" {
+		authtransport.SetOpaqueSessionCookie(w, result.SessionCredential)
+	}
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(result)
 }

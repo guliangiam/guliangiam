@@ -3,6 +3,7 @@ package users
 import (
 	"bytes"
 	"context"
+	audituow "github.com/guliangiam/guliangiam/internal/app/uow/mock"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -152,7 +153,7 @@ func (r *mfaPostTokens) RevokeByQuery(_ context.Context, query tokendomain.Revok
 }
 
 type mfaPostUnitOfWork struct {
-	appuow.UnitOfWork
+	audituow.AuditUOW
 	users    *mfaPostRepo
 	webauthn *mfaPostWebAuthn
 	sessions *mfaPostSessions
@@ -169,8 +170,10 @@ func (u *mfaPostUnitOfWork) Users() userdomain.Repository                   { re
 func (u *mfaPostUnitOfWork) WebAuthnCredentials() webauthndomain.Repository { return u.webauthn }
 func (u *mfaPostUnitOfWork) Sessions() sessiondomain.Repository             { return u.sessions }
 func (u *mfaPostUnitOfWork) Tokens() tokendomain.Repository                 { return u.tokens }
-func (u *mfaPostUnitOfWork) Records() recordsdomain.Repository              { return u.records }
-func (u *mfaPostUnitOfWork) Outbox() domainoutbox.Repository                { return u.outbox }
+func (u *mfaPostUnitOfWork) Records() recordsdomain.Repository {
+	return u.RecordsOrNoop(u.records)
+}
+func (u *mfaPostUnitOfWork) Outbox() domainoutbox.Repository { return u.OutboxOrNoop(u.outbox) }
 
 // Organizations backs the server-owned MFA collections mirror, which reads the
 // organization for the TOTP issuer / accountName derivation.

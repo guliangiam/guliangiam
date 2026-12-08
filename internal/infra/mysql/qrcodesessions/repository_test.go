@@ -200,6 +200,45 @@ func TestRepository_DeleteByCodeID(t *testing.T) {
 	assert.NoError(t, mock.ExpectationsWereMet())
 }
 
+func TestRepository_DeleteConfirmed(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		affected int64
+		want     int64
+	}{
+		{name: "consumed", affected: 1, want: 1},
+		{name: "state revision or expiry changed", affected: 0, want: 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			db, mock := newQRMockDB(t)
+			defer db.Close()
+			mock.ExpectExec(regexp.QuoteMeta(queryDeleteConfirmed)).
+				WithArgs(testCodeID, int64(3), fixedNow7).
+				WillReturnResult(sqlmock.NewResult(0, tc.affected))
+
+			r := NewRepository(db)
+			affected, err := r.DeleteConfirmed(context.Background(), testCodeID, 3, fixedNow7)
+			assert.NoError(t, err)
+			assert.Equal(t, tc.want, affected)
+			assert.NoError(t, mock.ExpectationsWereMet())
+		})
+	}
+}
+
+func TestRepository_DeleteConfirmed_Error(t *testing.T) {
+	db, mock := newQRMockDB(t)
+	defer db.Close()
+	mock.ExpectExec(regexp.QuoteMeta(queryDeleteConfirmed)).
+		WithArgs(testCodeID, int64(3), fixedNow7).
+		WillReturnError(assert.AnError)
+
+	r := NewRepository(db)
+	affected, err := r.DeleteConfirmed(context.Background(), testCodeID, 3, fixedNow7)
+	assert.ErrorIs(t, err, assert.AnError)
+	assert.Zero(t, affected)
+	assert.NoError(t, mock.ExpectationsWereMet())
+}
+
 // ── DeleteExpired ─────────────────────────────────────────────────
 
 func TestRepository_DeleteExpired(t *testing.T) {

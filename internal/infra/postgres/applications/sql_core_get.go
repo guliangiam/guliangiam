@@ -138,4 +138,16 @@ WHERE apps.client_id = $1 AND deleted_at IS NULL`
 
 	queryGetApplicationByOrganizationAndSlug = queryApplicationAggregateSelect + `
 WHERE apps.organization_id = $1::uuid AND slug = $2 AND deleted_at IS NULL`
+
+	// queryFindApplicationEntryBySlug 是匿名入口解析的窄读取：只取标识列与所属
+	// 组织 slug，供 /applications/resolve 在省略 ownerSlug 时按应用 slug 跨组织定位。
+	// 刻意不读配置列——命中后由应用层按 organization_id 走既有聚合取公开投影。
+	// LIMIT 由调用方给出（歧义判定只需知道「是否超过一条」）。
+	queryFindApplicationEntryBySlug = `
+SELECT apps.id, apps.organization_id, apps.slug, orgs.slug
+FROM guliangiam.applications apps
+JOIN guliangiam.organizations orgs ON orgs.id = apps.organization_id
+WHERE apps.slug = $1 AND apps.deleted_at IS NULL AND orgs.deleted_at IS NULL
+ORDER BY apps.organization_id
+LIMIT $2`
 )

@@ -21,7 +21,7 @@ LDAP 连接器允许 GuliangIAM **仅作为 LDAP 客户端**对接企业 OpenLDA
 
 ## 2. 分层架构
 
-GuliangIAM 的 LDAP 实现严格遵循 Clean Architecture 端口与适配器模式（ADR-005）。领域层定义三个端口接口，基础设施层用 `go-ldap/ldap/v3` 实现。
+GuliangIAM 的 LDAP 连接器必须遵循 Clean Architecture 端口与适配器模式（ADR-005）。领域层定义三个端口接口，基础设施层使用 `go-ldap/ldap/v3` 适配。
 
 ```mermaid
 flowchart TB
@@ -101,9 +101,9 @@ flowchart TB
 | App | `TestConnection()` | `internal/app/ldaps/operations.go:34` | 连接测试 |
 | App | `PreviewUsers()` | `internal/app/ldaps/operations.go:60` | 用户预览 |
 | App | `SyncLdap()` | `internal/app/ldaps/operations.go:103` | 同步入口 |
-| Infra | `Client` struct | `internal/infra/ldap/client.go:32` | 无状态客户端，底层 `go-ldap/ldap/v3` |
-| Infra | `Client.Connect()` | `internal/infra/ldap/client.go:56` | `ldap.DialURL` + `SetTimeout` + Bind，支持 LDAP / LDAPS |
-| Infra | `Client.SearchUsers()` | `internal/infra/ldap/client.go:134` | ScopeWholeSubtree，sizeLimit 上限，默认属性集 |
+| Infra | `Client` struct | `internal/infra/ldap/client.go:33` | 无状态客户端，底层 `go-ldap/ldap/v3` |
+| Infra | `Client.Connect()` | `internal/infra/ldap/client.go:84` | `safeLDAPDial` 经 `ssrf.SafeDialContext` 完成 TCP 拨号；LDAP 使用 `ldap.NewConn(raw, false)`，LDAPS 在 TLS 1.2+ 握手后使用 `ldap.NewConn(tlsConn, true)`；随后 `SetTimeout` + Bind |
+| Infra | `Client.SearchUsers()` | `internal/infra/ldap/client.go:150` | ScopeWholeSubtree，sizeLimit 上限，默认属性集 |
 | Infra | `Syncer` struct | `internal/infra/ldap/syncer.go:11` | 持有内部 `*Client`，实现 `LDAPSyncer` |
 | Infra | `Syncer.PreviewUsersDomain()` | `internal/infra/ldap/syncer.go:22` | Connect → SearchUsers → 映射 |
 | Infra | `Syncer.GetMappedUsersDomain()` | `internal/infra/ldap/syncer.go:54` | 支持 UUID 白名单过滤 |
@@ -116,12 +116,33 @@ flowchart TB
 
 **双 Client 实例**：`Syncer` 内部通过 `NewSyncer()` 创建了自己的 `*Client`，同时 bootstrap 又向 `Service.LDAPClient` 注入了另一个 `*Client`。这是**有意设计**——`Client` 是无状态的轻量对象，每个实例独立 Dial/Bind/Close，互不干扰。如果未来 `Client` 增加连接池或共享连接，再考虑合并。
 
+#### 出站安全目标契约
+
+连接测试、用户预览、用户/组同步与认证代理必须经过同一条出站安全边界，不得提供绕过该边界的网络入口：
+
+1. **角色与协议边界**：GuliangIAM 仅作为 LDAP client，不提供嵌入式 LDAP Server；LDAPS 证书链与主机名校验不得关闭，最低 TLS 版本必须为 TLS 1.2。
+2. **公网默认拒绝内网**：必须解析目标主机的全部 IP，并拒绝非公网地址，包括 RFC1918、回环、链路本地、ULA、组播与保留地址；任一解析结果不满足策略即拒绝整个连接。TCP 拨号必须使用已校验的 numeric IP，不得重新解析主机名。
+3. **内网 allowlist 安全前置条件**：内网目标默认不得放行。启用 allowlist 前必须取得显式安全审批，并按连接器、组织或部署范围授权最小 IP/CIDR 集合；审批必须绑定责任人、用途、有效期和撤销条件，配置变更与连接拒绝必须可审计。缺失、过期或撤销的授权一律拒绝，禁止全局关闭 SSRF 校验，禁止以环境变量或请求参数直接注入例外。
+4. **凭据隔离**：内网授权不得放宽 LDAPS 证书/CA 校验；跨租户误配置、目标不在授权范围或策略校验失败时，必须在拨号与 bind 前拒绝，且不得记录 bind 凭据。
+5. **referral 独立策略**：LDAP referral 是协议续引，不是 HTTP 重定向。连接器不得自动跟随 referral；每个 referral 目标必须独立执行目标校验、授权范围检查、跳数与循环限制，是否跟随必须由独立策略显式裁决。默认策略必须拒绝续引，禁止向未授权目标转发 bind 凭据。
+
+#### 安全验证锚点
+
+| 验收面 | 断言 | 可复现锚点 |
+|--------|------|------------|
+| 非公网目标 | 私网、回环、链路本地与 IPv6 回环在 LDAP/LDAPS 拨号前被拒绝 | `go test ./internal/infra/ldap -run '^TestConnectBlocksPrivateAndMetadataTargetsBeforeDial$'`；符号见 `internal/infra/ldap/client_test.go` 的 `TestConnectBlocksPrivateAndMetadataTargetsBeforeDial` |
+| 混合 DNS 结果 | 公网与私网混合解析必须失败即拒绝 | `go test ./internal/platform/ssrf -run '^TestSafeDialContextMixedResolutionBlockedWhenAnyIPUnsafe$'` |
+| DNS rebinding | 校验后直接拨号 numeric IP，不发生第二次主机名解析 | `go test ./internal/platform/ssrf -run '^TestSafeDialContextDialsValidatedNumericIPWithoutReresolve$'` |
+| LDAPS | 仅接受 TLS 1.2+，并保留证书链与主机名校验 | 代码锚点：`grep -n 'tls.Config{ServerName: host, MinVersion: tls.VersionTLS12}' internal/infra/ldap/client.go`；端口裁定回归：`go test ./internal/infra/ldap -run '^TestShouldUseTLS$'` |
+| 内网 allowlist | 无审批不放行；仅最小授权范围生效；撤销后拒绝；不得关闭全局 SSRF 校验 | 验收输入为独立连接器授权记录与最小 CIDR；目标校验复用 `internal/platform/ssrf/ssrf.go` 的 `SafeDialContext`。授权记录、有效期与撤销流程必须作为安全前置条件验收，通用 allowlist 参数不能替代审批证据 |
+| referral | 默认拒绝；独立策略仅允许已授权目标；每跳重新校验；禁止循环与未授权凭据转发 | 验收输入为指向公网、私网、越权组织和循环目标的 referral 向量；目标校验复用 `SafeDialContext`，不得套用 HTTP 重定向规则 |
+
 **超时与资源上限**（`internal/infra/ldap/client.go`，常量定义见文件头部）：
 
 | 参数 | 值 | 机制 |
 |------|-----|------|
 | 读写操作超时 | 30s（`ldapOperationTimeout`） | `Connect` 成功后 `conn.SetTimeout(ldapOperationTimeout)`，覆盖 Bind/Search 等全部后续读写；不可达但不响应的目录以错误返回而非挂起 |
-| 拨号超时 | 10s（`ldapDialTimeout`） | `ldap.DialWithDialer(&net.Dialer{Timeout: ...})`，约束 TCP/TLS 握手（`SetTimeout` 只作用于建连之后） |
+| 拨号超时 | 10s（`ldapDialTimeout`） | SSRF 安全拨号执行器约束 TCP 拨号；LDAPS 另以同一 deadline 约束 TLS 握手（`conn.SetTimeout` 只作用于建连之后） |
 | 单次搜索条数上限 | 10000（`ldapSearchSizeLimit`） | Search 请求 `SizeLimit`，防错误 filter 拉爆内存 |
 | TLS 最低版本 | TLS 1.2 | LDAPS 连接 `tls.Config{MinVersion: tls.VersionTLS12, ServerName: host}` |
 
@@ -157,6 +178,8 @@ sequenceDiagram
     participant Service as app.Service.TestConnection
     participant Repo as Repository.GetByID
     participant InfraClient as infra.Client.TestConnection
+    participant SSRF as ssrf.SafeDialContext
+    participant TLS as crypto/tls
     participant GoLDAP as go-ldap/ldap/v3
     participant LDAP as 外部 LDAP Server
 
@@ -165,10 +188,16 @@ sequenceDiagram
     Service->>Repo: GetByID(ctx, id)
     Repo-->>Service: *domain.Ldap 配置
     Service->>InfraClient: TestConnection(host, port, bindDN, bindPassword, useTLS)
-    InfraClient->>GoLDAP: DialURL(ldap:// 或 ldaps://host:port，拨号超时 10s)
-    GoLDAP->>LDAP: TCP/TLS 握手
-    LDAP-->>GoLDAP: OK
-    InfraClient->>GoLDAP: conn.SetTimeout(30s) + Bind(bindDN, bindPassword)
+    InfraClient->>SSRF: SafeDialContext(tcp, host:port, 10s, SSRF 策略)
+    SSRF->>SSRF: 解析全部地址并拒绝非公网目标
+    SSRF->>LDAP: 对已校验 numeric IP 直接 TCP 拨号
+    LDAP-->>SSRF: TCP OK
+    alt useTLS
+        InfraClient->>TLS: tls.Client + HandshakeContext（TLS 1.2+）
+        TLS->>LDAP: TLS 握手
+        LDAP-->>TLS: TLS OK
+    end
+    InfraClient->>GoLDAP: ldap.NewConn + SetTimeout(30s) + Bind(bindDN, bindPassword)
     GoLDAP->>LDAP: LDAP bind
     LDAP-->>GoLDAP: bind success
     InfraClient->>GoLDAP: conn.Close()
@@ -350,19 +379,13 @@ sequenceDiagram
 
 ---
 
-## 9. SSRF 出口管控
+## 9. 凭据安全
 
-覆盖 LDAP 出站连接：禁内网 IP 段（RFC 1918 + 127.0.0.0/8 + ::1 + 169.254.0.0/16）、禁跟随重定向（限 1 跳且对目标重新校验）、DNS rebinding 防护（解析后固定 IP 连接）、URL scheme 白名单（ldaps 优先）。
-
----
-
-## 10. 凭据安全
-
-`bind_password` 加密存储走第 23 章 KMS/Vault 信封加密，不落明文。
+`bind_password` 使用 AES-256-GCM envelope encryption 存储，数据密钥与主密钥的托管、轮换及启动约束见 [encryption.md](../infrastructure/encryption.md) 与 [ADR-009](../../adr/ADR-009-kms-vault.md)，不落明文。
 
 ---
 
-## 11. 互链
+## 10. 互链
 
 - 外部系统接口适配 → [integration.md](../infrastructure/integration.md)
 - LDAP domain events → [outbox.md](../infrastructure/outbox.md)

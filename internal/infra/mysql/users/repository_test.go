@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"regexp"
+	"strings"
 	"testing"
 	"time"
 
@@ -14,6 +15,7 @@ import (
 	domain "github.com/guliangiam/guliangiam/internal/domain/users"
 	apperrors "github.com/guliangiam/guliangiam/internal/platform/errors"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func newMockDB(t *testing.T) (*sql.DB, sqlmock.Sqlmock) {
@@ -175,6 +177,58 @@ func TestRepository_GetByID_Found(t *testing.T) {
 	assert.NoError(t, mock.ExpectationsWereMet())
 }
 
+func TestRepositoryCreateBackfillsProfileUserID(t *testing.T) {
+	db, mock := newMockDB(t)
+	defer db.Close()
+
+	mock.ExpectBegin()
+	mock.ExpectExec(regexp.QuoteMeta("INSERT INTO `users`")).
+		WillReturnResult(sqlmock.NewResult(1, 1))
+	mock.ExpectExec(regexp.QuoteMeta("INSERT INTO `user_signin_tracking`")).
+		WithArgs(anyArgs(5)...).WillReturnResult(sqlmock.NewResult(1, 1))
+	mock.ExpectExec(regexp.QuoteMeta("INSERT INTO `user_mfa_config`")).
+		WithArgs(anyArgs(10)...).WillReturnResult(sqlmock.NewResult(1, 1))
+	mock.ExpectExec(regexp.QuoteMeta("INSERT INTO `user_financials`")).
+		WithArgs(anyArgs(4)...).WillReturnResult(sqlmock.NewResult(1, 1))
+	mock.ExpectExec(regexp.QuoteMeta("INSERT INTO `user_collections`")).
+		WithArgs(anyArgs(8)...).WillReturnResult(sqlmock.NewResult(1, 1))
+	mock.ExpectExec(regexp.QuoteMeta("INSERT INTO `user_custom_attributes`")).
+		WithArgs(anyArgs(11)...).WillReturnResult(sqlmock.NewResult(1, 1))
+	mock.ExpectExec(regexp.QuoteMeta("INSERT INTO `user_profiles`")).
+		WithArgs("user-ldap", "LDAP User", nil, nil, nil, nil, false, nil, false,
+			nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil,
+			nil, nil, nil, []byte("{}")).
+		WillReturnResult(sqlmock.NewResult(1, 1))
+	mock.ExpectExec(regexp.QuoteMeta("INSERT INTO `user_credentials`")).
+		WithArgs(anyArgs(10)...).WillReturnResult(sqlmock.NewResult(1, 1))
+	mock.ExpectCommit()
+
+	repo := NewRepository(db)
+	user := &domain.User{ID: "user-ldap", OrganizationID: "org-1", Username: "ldap", Status: "active", UserType: "normal", Profile: domain.UserProfile{DisplayName: "LDAP User", Properties: map[string]any{}}}
+	require.NoError(t, repo.Create(context.Background(), user))
+	assert.Equal(t, "user-ldap", user.Profile.UserID)
+	assert.NoError(t, mock.ExpectationsWereMet())
+}
+
+func TestUserUpdateCoreArgs_EmptyRequiredStringsAreNotNil(t *testing.T) {
+	args := userUpdateCoreArgs(&domain.User{})
+	require.Len(t, args, 17)
+	// created_ip / register_type are NOT NULL DEFAULT '' in generated DDL.
+	assert.Equal(t, "", args[7])
+	assert.Equal(t, "", args[9])
+	assert.Nil(t, args[8], "signup_application_id is nullable")
+	assert.Nil(t, args[10], "register_source is nullable")
+}
+
+// TestGetUserByLoginIdentifierSQLDoesNotDuplicateProfileJoin guards the MySQL
+// Error 1066 regression: userAggregateFrom already joins user_profiles p, so
+// the login-identifier query must not append a second join with the same alias.
+func TestGetUserByLoginIdentifierSQLDoesNotDuplicateProfileJoin(t *testing.T) {
+	normalized := strings.ReplaceAll(queryGetUserByLoginIdentifier, "`", "")
+	assert.Equal(t, 1, strings.Count(normalized, "LEFT JOIN user_profiles p"))
+	assert.Contains(t, normalized, "LOWER(p.email) = LOWER(?)")
+}
+
 func TestRepository_GetByID_NotFound(t *testing.T) {
 	db, mock := newMockDB(t)
 	defer db.Close()
@@ -315,7 +369,7 @@ func TestRepository_Create(t *testing.T) {
 		WithArgs(
 			"user-1", "org-1", "alice", nil, "user", "active",
 			false, false, false, false,
-			nil, nil, nil, nil, "", 0, false, "",
+			"", nil, "", nil, "", 0, false, "",
 			fixedNow, fixedNow, nil, int64(1),
 		).
 		WillReturnResult(sqlmock.NewResult(1, 1))
@@ -425,19 +479,61 @@ func TestRepository_Update_RevisionConflict(t *testing.T) {
 	defer db.Close()
 
 	mock.ExpectBegin()
-	mock.ExpectExec(regexp.QuoteMeta("UPDATE `users`")).
+	mock.ExpectExec(regexp.QuoteMeta(queryUpdateUserCore)).
 		WithArgs(anyArgs(19)...).
 		WillReturnResult(sqlmock.NewResult(0, 0))
+	mock.ExpectQuery(regexp.QuoteMeta(queryUserRevisionByID)).
+		WithArgs("user-1").
+		WillReturnRows(sqlmock.NewRows([]string{"revision"}).AddRow(int64(11)))
 	mock.ExpectRollback()
 
 	r := NewRepository(db)
 	u := &domain.User{ID: "user-1", Revision: 3, UpdatedAt: fixedNow}
 	err := r.Update(context.Background(), u)
 
-	assert.Error(t, err)
-	var conflict *apperrors.Error
-	assert.True(t, errors.As(err, &conflict), "expected conflict error, got %v", err)
-	assert.Equal(t, apperrors.CodeConflict, conflict.Code)
+	assertRevisionMismatch(t, err, int64(11))
+	assert.NoError(t, mock.ExpectationsWereMet())
+}
+
+func TestRepository_Update_ZeroRowsRowGoneIsNotFound(t *testing.T) {
+	db, mock := newMockDB(t)
+	defer db.Close()
+
+	mock.ExpectBegin()
+	mock.ExpectExec(regexp.QuoteMeta(queryUpdateUserCore)).
+		WithArgs(anyArgs(19)...).
+		WillReturnResult(sqlmock.NewResult(0, 0))
+	mock.ExpectQuery(regexp.QuoteMeta(queryUserRevisionByID)).
+		WithArgs("user-1").
+		WillReturnError(sql.ErrNoRows)
+	mock.ExpectRollback()
+
+	u := &domain.User{ID: "user-1", Revision: 3, UpdatedAt: fixedNow}
+	err := NewRepository(db).Update(context.Background(), u)
+	var appErr *apperrors.Error
+	require.ErrorAs(t, err, &appErr)
+	assert.Equal(t, apperrors.CodeNotFound, appErr.Code)
+	assert.NoError(t, mock.ExpectationsWereMet())
+}
+
+func TestRepository_Update_ZeroRowsSameRevisionContinuesChildWrites(t *testing.T) {
+	db, mock := newMockDB(t)
+	defer db.Close()
+
+	mock.ExpectBegin()
+	mock.ExpectExec(regexp.QuoteMeta(queryUpdateUserCore)).
+		WithArgs(anyArgs(19)...).
+		WillReturnResult(sqlmock.NewResult(0, 0))
+	mock.ExpectQuery(regexp.QuoteMeta(queryUserRevisionByID)).
+		WithArgs("user-1").
+		WillReturnRows(sqlmock.NewRows([]string{"revision"}).AddRow(int64(2)))
+	for _, table := range []string{"user_signin_tracking", "user_mfa_config", "user_financials", "user_collections", "user_custom_attributes"} {
+		mock.ExpectExec(regexp.QuoteMeta("INSERT INTO `" + table + "`")).WillReturnResult(sqlmock.NewResult(0, 1))
+	}
+	mock.ExpectCommit()
+
+	u := &domain.User{ID: "user-1", Revision: 3, UpdatedAt: fixedNow}
+	require.NoError(t, NewRepository(db).Update(context.Background(), u))
 	assert.NoError(t, mock.ExpectationsWereMet())
 }
 

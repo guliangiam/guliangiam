@@ -30,20 +30,32 @@ var recordSortSpec = platformsorting.NewSpec(map[string]string{
 	"surface":      "surface",
 })
 
+func renderRecordQuery(template, orderBy string) string {
+	outerOrderBy := strings.Replace(orderBy, "ORDER BY ", "ORDER BY r.", 1)
+	outerOrderBy = strings.Replace(outerOrderBy, ", id ASC", ", r.id ASC", 1)
+	return strings.NewReplacer("{ORDER_BY}", orderBy, "{OUTER_ORDER_BY}", outerOrderBy).Replace(template)
+}
+
 // scanRecordRow 扫描单条 records 行（List / Search 共用）。
-// 列顺序必须与 sql.go queryListRecords / querySearchRecords 的 SELECT 严格一致（13 列）。
+// 列顺序必须与 sql.go queryListRecords / querySearchRecords 的 SELECT 严格一致（18 列）。
 func scanRecordRow(s interface{ Scan(dest ...any) error }) (recordRow, error) {
 	var row recordRow
 	err := s.Scan(
 		&row.ID, &row.OrganizationID, &row.ActorID, &row.Action, &row.ResourceType,
 		&row.ResourceID, &row.IP, &row.UserAgent, &row.Surface, &row.RequestID,
 		&row.TraceID, &row.Metadata, &row.CreatedAt,
+		&row.ActorName, &row.OrganizationName, &row.ApplicationID, &row.ApplicationName, &row.ResourceName,
 	)
 	return row, err
 }
 
 // Create 插入审计记录。
-// MySQL 版简化处理：不计算 hash chain linkage，chain 相关字段传零值。
+// MySQL 版按 ADR-031「MySQL 不参与合规审计链计算」处理：不写 prev_hash/entry_hash，
+// chain_status 保持默认 pending。但 records 表对 (organization_id, chain_id,
+// chain_seq) 有唯一约束；若所有未入链记录都写 chain_id=''、chain_seq=0，同一组织
+// 的第二条审计记录就会触发 Error 1062 并回滚业务事务（登录在 session.created
+// 审计处失败）。因此每条 pending 记录使用以记录 ID 区分的占位 chain_id，明确
+// 表示它不属于任何可校验链，而不是伪造一条 chain_id='' 的链。
 // 参数：17 个 ?（metadata 传 JSON bytes）
 func (r Repository) Create(ctx context.Context, record *domain.Record) error {
 	// 列宽防御：与 PostgreSQL 方言一致，user_agent / request_id / trace_id 均为
@@ -52,15 +64,22 @@ func (r Repository) Create(ctx context.Context, record *domain.Record) error {
 	record.RequestID = requestmeta.TruncateRunes(record.RequestID, requestmeta.MaxRequestIDLen)
 	record.TraceID = requestmeta.TruncateRunes(record.TraceID, requestmeta.MaxTraceIDLen)
 
+	// 与 PG 一致：匿名事件的空 actor_id 必须写 NULL；MySQL 的 actor_id 是
+	// 可空 FK，空字符串不是合法用户，会触发 Error 1452。
+	var actorID any
+	if record.ActorID != "" {
+		actorID = record.ActorID
+	}
+
 	metadataJSON, err := mysqlshared.MarshalJSON(record.Metadata)
 	if err != nil {
 		return err
 	}
 	_, err = r.db.ExecContext(ctx, queryCreateRecord,
-		record.ID, record.OrganizationID, record.ActorID, record.Action, record.ResourceType,
+		record.ID, record.OrganizationID, actorID, record.Action, record.ResourceType,
 		record.ResourceID, record.IP, record.UserAgent, domain.NormalizeSurface(record.Surface),
 		record.RequestID, record.TraceID, metadataJSON, record.CreatedAt,
-		"", int64(0), nil, nil, // chain_id, chain_seq, prev_hash, entry_hash（暂时空值）
+		"pending:"+record.ID, int64(0), nil, nil, // chain_id 逐记录唯一；不写链哈希
 	)
 	return err
 }
@@ -91,7 +110,7 @@ func (r Repository) List(ctx context.Context, q domain.ListQuery) ([]*domain.Rec
 		return nil, 0, err
 	}
 
-	listSQL := strings.Replace(queryListRecords, "{ORDER_BY}", orderBy, 1)
+	listSQL := renderRecordQuery(queryListRecords, orderBy)
 	args := make([]interface{}, 0, 16)
 	args = append(args,
 		q.OrganizationID, q.OrganizationID,
@@ -160,7 +179,7 @@ func (r Repository) Search(ctx context.Context, c domain.SearchCriteria) ([]*dom
 		return nil, 0, err
 	}
 
-	searchSQL := strings.Replace(querySearchRecords, "{ORDER_BY}", orderBy, 1)
+	searchSQL := renderRecordQuery(querySearchRecords, orderBy)
 	args := make([]interface{}, 0, 20)
 	args = append(args,
 		c.OrganizationID, c.OrganizationID,

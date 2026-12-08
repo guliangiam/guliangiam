@@ -68,5 +68,5 @@ export const providersListLoader = createListLoader({
     }),
 });
 export const providerDetailLoader = createDetailLoader({
-  fetch: async (_ctx, id) => getProvider(id),
+  fetch: async (ctx, id) => getProvider(id, ctx.targetOrganizationId),
 });

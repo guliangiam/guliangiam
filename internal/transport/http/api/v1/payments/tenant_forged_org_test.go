@@ -2,6 +2,7 @@ package payments
 
 import (
 	"context"
+	"github.com/guliangiam/guliangiam/internal/platform/clock"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -104,7 +105,7 @@ func TestListPayments_ForgedQueryOrganizationIDIgnored(t *testing.T) {
 	)
 
 	router := testRouter()
-	RegisterChiRoutes(router, Handler{Service: apppayments.Service{UOW: uow}})
+	RegisterChiRoutes(router, Handler{Service: apppayments.Service{Clock: clock.SystemClock{}, UOW: uow}})
 
 	req := withTrustedTenant(httptest.NewRequest(http.MethodGet,
 		"/api/v1/payments?organizationId="+forgedOrgRequestID+"&keyword=pro", nil))
@@ -129,7 +130,7 @@ func TestListUserPayments_ForgedQueryOrganizationIDIgnored(t *testing.T) {
 	)
 
 	router := testRouter()
-	RegisterChiRoutes(router, Handler{Service: apppayments.Service{UOW: uow}, JWTIssuer: forgedOrgTokenVerifier{}})
+	RegisterChiRoutes(router, Handler{Service: apppayments.Service{Clock: clock.SystemClock{}, UOW: uow}, JWTIssuer: forgedOrgTokenVerifier{}})
 
 	req := withTrustedTenant(httptest.NewRequest(http.MethodGet,
 		"/api/v1/payments/user-payments?organizationId="+forgedOrgRequestID, nil))

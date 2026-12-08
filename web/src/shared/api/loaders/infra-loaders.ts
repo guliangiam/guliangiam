@@ -1,5 +1,6 @@
 import { createDetailLoader, createListLoader } from "@/shared/api/loaders/factory";
 import { requestDocumentJson } from "@/shared/api/http";
+import { withOrgQuery } from "@/shared/api/iam/client";
 
 import {
   AGENTS,
@@ -25,7 +26,8 @@ export const resourcesListLoader = createListLoader({
     ),
 });
 export const resourceDetailLoader = createDetailLoader({
-  fetch: async (_ctx, id) => requestDocumentJson(`${RESOURCE_BY_ID(id)}`),
+  fetch: async (ctx, id) =>
+    requestDocumentJson(withOrgQuery(RESOURCE_BY_ID(id), ctx.targetOrganizationId)),
 });
 export const certsListLoader = createListLoader({
   fetch: async (_ctx, p) =>
@@ -34,7 +36,8 @@ export const certsListLoader = createListLoader({
     ),
 });
 export const certDetailLoader = createDetailLoader({
-  fetch: async (_ctx, id) => requestDocumentJson(`${CERT_BY_ID(id)}`),
+  fetch: async (ctx, id) =>
+    requestDocumentJson(withOrgQuery(CERT_BY_ID(id), ctx.targetOrganizationId)),
 });
 export const agentsListLoader = createListLoader({
   fetch: async (_ctx, p) =>
@@ -52,7 +55,8 @@ export const syncersListLoader = createListLoader({
     ),
 });
 export const syncerDetailLoader = createDetailLoader({
-  fetch: async (_ctx, id) => requestDocumentJson(`${SYNCER_BY_ID(id)}`),
+  fetch: async (ctx, id) =>
+    requestDocumentJson(withOrgQuery(SYNCER_BY_ID(id), ctx.targetOrganizationId)),
 });
 export const webhooksListLoader = createListLoader({
   fetch: async (_ctx, p) =>
@@ -61,7 +65,8 @@ export const webhooksListLoader = createListLoader({
     ),
 });
 export const webhookDetailLoader = createDetailLoader({
-  fetch: async (_ctx, id) => requestDocumentJson(`${WEBHOOK_BY_ID(id)}`),
+  fetch: async (ctx, id) =>
+    requestDocumentJson(withOrgQuery(WEBHOOK_BY_ID(id), ctx.targetOrganizationId)),
 });
 export const ldapsListLoader = createListLoader({
   fetch: async (_ctx, p) =>
@@ -70,7 +75,8 @@ export const ldapsListLoader = createListLoader({
     ),
 });
 export const ldapDetailLoader = createDetailLoader({
-  fetch: async (_ctx, id) => requestDocumentJson(`${LDAP_BY_ID(id)}`),
+  fetch: async (ctx, id) =>
+    requestDocumentJson(withOrgQuery(LDAP_BY_ID(id), ctx.targetOrganizationId)),
 });
 export const rulesListLoader = createListLoader({
   fetch: async (_ctx, p) =>

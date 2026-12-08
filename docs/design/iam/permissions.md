@@ -89,7 +89,7 @@ USING (organization_id = current_setting('app.current_organization_id')::uuid
 is_admin BOOLEAN NOT NULL DEFAULT false
 ```
 
-`is_admin` 不得同时表达「组织管理员」与「平台管理员」两种语义。**设计规则**：授权主体身份只来自 `platform_admins`（平台级）与 `user_role_bindings`（组织级）；`is_admin` 仅作展示，不参与任何授权判定。
+`is_admin` 不得同时表达「组织管理员」与「平台管理员」两种语义。平台管理员身份只由 `platform_admins` 表达；组织侧 `is_admin` 是兼容授权信号，可用于生成兼容管理员权限集和模拟登录准入，但不得作为唯一授权边界。组织角色与对象级权限必须分别由 `user_role_bindings`、Casbin/ReBAC 裁决，显式主体/角色绑定是规范授权模型。实现锚点：`internal/app/auth/permissions_query.go`、`internal/app/users/impersonate_user.go`。
 
 ### 1.4 拒绝由客户端扩展租户上下文
 
@@ -118,7 +118,7 @@ const (
 | 主体类型                 | 角色                     | 权限范围           | 存储位置                                              |
 | -------------------- | ---------------------- | -------------- | ------------------------------------------------- |
 | **platform\_admin**  | Platform Admin + Scope | 按 scope 限定的多组织 | `platform_admins` 表 + `platform_admin_scopes` 关联表 |
-| **user**             | Org Admin              | 本组织内全部管理权限     | `users.is_admin` + `users.organization_id`        |
+| **user**             | Org Admin              | 本组织管理权限；兼容授权路径 | `users.is_admin` + `users.organization_id`；角色绑定以 `user_role_bindings` 为准 |
 | **user**             | Member                 | 本组织内部分操作       | Casbin Policy                                     |
 | **service\_account** | Service Account        | 按绑定角色          | `service_accounts` 表 + Casbin Policy              |
 | **system**           | System Task            | 系统级后台操作        | 直接代码中标记                                           |
@@ -177,7 +177,7 @@ RiskLevel（风险级别）：
 系统任务：
   TenantScope.mode = system
   RLS: app.current_role = 'super_admin'，app.current_organization_id = ''
-  仅由 Worker/Cron/迁移等框架入口注入，不得由 HTTP 请求触发；旁路必须写审计
+  仅由 Worker/Cron/迁移等框架入口注入，不得由 HTTP 请求触发；ScopeAuthorizer 的 system 分支直接 bypass，不写该授权器的逐次审计，系统任务以自身业务审计与结构化日志追溯
 
 多租户集合 / scope 数组：
   暂缓，不进入当前 schema 与 GUC 契约；出口条件见 OPEN-API-42
@@ -287,33 +287,31 @@ PEP 归一化：全局 `APIAuthorizationMiddleware` 以 `resourceFromPath` 推�
 ScopeAuthorizer 负责\*\*"这个主体对这个具体租户的这个具体操作有没有权限"\*\*，填补 Casbin 无法覆盖的租户边界判定。
 
 ```go
-// ScopeAuthorizer 接口（Go）
+// 当前接口（internal/platform/scopeauthorizer/authorizer.go）
 type ScopeAuthorizer interface {
     Authorize(ctx context.Context, req AuthorizationRequest) (AuthorizationResult, error)
 }
 
 type AuthorizationRequest struct {
-    Principal      Principal          // platform_admin / user / service_account / system
-    TargetTenant   *uuid.UUID         // 目标租户（nil=本租户或所有）
-    ResourceType   ResourceType       // users / organizations / applications / ...
-    Action         Action             // read / create / update / delete / impersonate / ...
-    RiskLevel      RiskLevel          // low / medium / high / critical
-    OperationTicket *uuid.UUID        // 高风险操作票（可选）
-    TraceID        string
-    SourceIP       net.IP
-    UserAgent      string
+    ActorID      uuid.UUID
+    ActorType    PrincipalType // platform_admin / user / service_account / system
+    SourceTenant uuid.UUID
+    TargetTenant uuid.UUID
+    ResourceType string
+    Action       string
+    RiskLevel    RiskLevel
+    TicketID     uuid.UUID     // 按风险与跨租户规则要求的已审批操作票
 }
 
 type AuthorizationResult struct {
-    Allowed        bool
-    Reason         string             // 拒绝原因：scope_not_found / tenant_not_in_scope / scope_expired / ...
-    ScopeID        *uuid.UUID
-    ScopeExpiresAt *time.Time
-    NeedApproval   bool               // 本次操作是否需要审批
-    AuditRecord    AuditRecord        // 审计记录（allow 和 deny 都写）
-    TenantContext  TenantContext      // 注入 Handler 的租户上下文
+    Allowed    bool
+    Reason     string
+    ScopeIDs   []string
+    TicketUsed string
 }
 ```
+
+授权结果不包含审批分支、审计对象或待注入的租户上下文；调用方依据 `Allowed` 与 `Reason` 放行或映射为 403。租户上下文由后续租户解析/过滤层建立，审计由授权器旁路写入。
 
 ***
 
@@ -338,7 +336,7 @@ sequenceDiagram
     AM-->>TR: Principal{platform_admin, ...}
 
     TR->>TR: 解析 target_tenant
-    Note over TR: URL path → org_id<br>Body JSON → organization_id<br>Target: uuid-x
+    Note over TR: URL path → org_id<br>Body JSON → organization_id<br>TargetTenant: uuid-x
     TR-->>CB: Principal + ResourceType(users) + Action(create)
 
     CB->>CB: Enforce()
@@ -348,9 +346,9 @@ sequenceDiagram
     Note over SA: principal.type == platform_admin → 必须查 scope
     SA->>SA: target_tenant ∈ scope.target_tenants?
     SA->>SA: scope.expires_at > now?
-    SA->>SA: risk_level(high) → 需 operation_ticket?
-    SA->>SA: 写审计记录
-    SA-->>TF: ✅ Allow + TenantContext{mode=cross, target=uuid-x}
+    SA->>SA: 按风险级别判断是否需要 approved ticket
+    SA->>SA: 尽力写审计记录（失败不改变决策）
+    SA-->>TF: ✅ Allow + Reason / ScopeIDs / TicketUsed
     TF->>DB: set_tenant_context(uuid-x, 'member')（target 精确过滤，ADR-036）
     TF-->>H: Handler(ctx with TenantContext)
 
@@ -367,7 +365,7 @@ sequenceDiagram
 
 ```
 Principal: user (org-y)
-Target: org-y（session 默认）
+TargetTenant: org-y（session 默认）
 Casbin: 校验资源权限（user + users + read ✅）
 ScopeAuthorizer: 跳过（principal.type == 'user'，走 Owner 匹配）
 RLS: role=member, org=org-y
@@ -378,7 +376,7 @@ RLS: role=member, org=org-y
 
 ```
 Principal: user (org-y, is_admin=true)
-Target: org-y
+TargetTenant: org-y
 Casbin: org_admin + users + create ✅
 ScopeAuthorizer: 跳过
 RLS: role=member, org=org-y
@@ -389,7 +387,7 @@ RLS: role=member, org=org-y
 
 ```
 Principal: platform_admin (scope: {org-a, org-b, org-c})
-Target: org-b（请求显式指定）
+TargetTenant: org-b（请求显式指定）
 Casbin: platform_admin + users + read ✅
 ScopeAuthorizer: ✅ org-b ∈ scope.target_tenants + scope未过期 + risk=low(无需ticket)
 RLS: role=member, org=org-b（target 精确过滤，ADR-036）
@@ -400,20 +398,21 @@ RLS: role=member, org=org-b（target 精确过滤，ADR-036）
 
 ```
 Principal: platform_admin (scope: {org-a, org-b})
-Target: org-b + DELETE操作
+TargetTenant: org-b + DELETE操作
 Casbin: platform_admin + users + delete ✅
-ScopeAuthorizer: ✅ org-b ∈ scope + risk=high → 需operation_ticket
-  ├── ticket 已提供 + 审批通过 → ✅
-  └── ticket 未提供 → ❌ NeedApproval + 写审计
+ScopeAuthorizer: 校验 org-b ∈ scope；critical 风险操作要求已审批且有效的 ticket
+  ├── ticket 已提供 + 审批通过 + 未过期/未消费 → ✅
+  └── ticket 未提供或无效 → ❌ 403 Forbidden + 尽力写审计
 RLS: role=member, org=org-b（target 精确过滤，ADR-036）
-结果: ✅ / ❌
+结果: ✅ / ❌ 403
+审批申请/复核/消费产品通路的闭环要求见 `OPEN-API-94`；无票返回 403 是设计内行为，不进入审批分支。
 ```
 
 #### 场景 5：平台 Admin 超出 Scope
 
 ```
 Principal: platform_admin (scope: {org-a, org-b})
-Target: org-z（请求指定）
+TargetTenant: org-z（请求指定）
 Casbin: platform_admin + users + read ✅
 ScopeAuthorizer: ❌ org-z ∉ scope.target_tenants → 写审计（deny）
 结果: ❌ 403 Forbidden
@@ -448,83 +447,13 @@ func (m *TenantResolutionMiddleware) Resolve(ctx context.Context) (*TenantResolu
 
 ### 5.1 ScopeAuthorizer 统一审计点
 
-```go
-// ScopeAuthorizer 每次 Authorize 调用都写审计（allow 和 deny 都写）
-func (s *scopeAuthorizer) Authorize(...) (AuthorizationResult, error) {
-    // ... 判定逻辑 ...
+ScopeAuthorizer 对需要留痕的 allow/deny 分支尽力追加审计；审计写入失败只记录错误，不改变 `AuthorizationResult`，不把原授权决策替换为 503 或新的拒绝。`system` 主体在首个 Gate 直接 bypass，不进入该审计路径。无 target 的 all-scope 平台管理员另由 `AuditTenantBypass` 留痕。
 
-    // 统一写审计（无论 allow 还是 deny）
-    audit := AuditRecord{
-        ActorID:       principal.ID,
-        ActorType:     principal.Type,
-        ActorName:     principal.Name,
-        SourceTenant:  principal.OrganizationID,
-        TargetTenant:  req.TargetTenant,
-        ResourceType:  req.ResourceType,
-        ResourceID:    req.ResourceID,
-        Action:        req.Action,
-        RiskLevel:     req.RiskLevel,
-        ScopeID:       result.ScopeID,
-        ScopeExpiresAt: result.ScopeExpiresAt,
-        OperationTicketID: req.OperationTicket,
-        Decision:      result.Allowed ? "allow" : "deny",
-        Reason:        result.Reason,
-        SourceIP:      req.SourceIP.String(),
-        UserAgent:     req.UserAgent,
-        TraceID:       req.TraceID,
-        CreatedAt:     time.Now().UTC(),
-    }
-
-    // 审计哈希链（每个新记录的 prev_hash 指向上一条记录的 hash）
-    audit.PrevHash = s.lastAuditHash(ctx)
-    audit.Hash = sha256(audit)
-
-    if err := s.auditRepo.Create(ctx, audit); err != nil {
-        // 审计写入失败 → 拒绝请求（fail-closed）
-        return AuthorizationResult{Allowed: false, Reason: "audit_failed"}, err
-    }
-
-    return result, nil
-}
-```
+实现边界：`internal/platform/scopeauthorizer/allow_if_scoped.go` 负责决策，`internal/platform/scopeauthorizer/audit_chain.go` 的 `AuditWriter.Append` 不向授权器返回审计写失败。该例外只适用于 ScopeAuthorizer 的授权/拒绝审计；其他业务写操作的审计仍按 §10 的同事务 fail-close 约束执行。
 
 ### 5.2 审计数据模型
 
-```sql
-CREATE TABLE guliangiam.authorization_audit_records (
-    id                      UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    actor_id                UUID NOT NULL,
-    actor_type              TEXT NOT NULL,          -- platform_admin / user / service_account / system
-    actor_name              TEXT,
-    source_tenant           UUID,                    -- 发起者的租户（org）
-    target_tenant           UUID,                    -- 目标租户（跨租户场景才有）
-    resource_type           TEXT NOT NULL,
-    resource_id             TEXT,
-    action                  TEXT NOT NULL,
-    risk_level              TEXT NOT NULL DEFAULT 'low',
-    scope_id                UUID,                    -- 使用的 scope（platform_admin 才会有）
-    scope_expires_at        TIMESTAMPTZ,
-    operation_ticket_id     UUID,                    -- 关联的操作票
-    decision                TEXT NOT NULL,           -- 'allow' / 'deny'
-    reason                  TEXT,                    -- 拒绝原因
-    source_ip               INET,
-    user_agent              TEXT,
-    trace_id                TEXT,
-    created_at              TIMESTAMPTZ NOT NULL DEFAULT now(),
-
-    -- 审计哈希链（防篡改）
-    prev_hash               TEXT,
-    hash                    TEXT NOT NULL,            -- sha256(prev_hash || json(record_without_hash))
-
-    CONSTRAINT chk_decision CHECK (decision IN ('allow', 'deny')),
-    CONSTRAINT chk_risk_level CHECK (risk_level IN ('low', 'medium', 'high', 'critical'))
-);
-
-CREATE INDEX idx_audit_actor ON guliangiam.authorization_audit_records(actor_id, created_at DESC);
-CREATE INDEX idx_audit_tenant ON guliangiam.authorization_audit_records(target_tenant, created_at DESC);
-CREATE INDEX idx_audit_decision ON guliangiam.authorization_audit_records(decision, created_at DESC);
-CREATE INDEX idx_audit_scope ON guliangiam.authorization_audit_records(scope_id);
-```
+授权审计表为 `guliangiam.authorization_audit_records`，列、约束、索引、外键与 RLS 以 `contracts/schema/60_audit.yaml` 为唯一事实源（复现：`grep -n 'authorization_audit_records' contracts/schema/60_audit.yaml`）；文档不复制 DDL 或字段清单。哈希链由仓储在自身事务内按固定字段顺序计算并写入，`AuditWriter.Append` 只负责构造审计参数与传递写入结果。
 
 ### 5.3 审计查询 API
 
@@ -548,7 +477,7 @@ WITH CHECK (guliangiam.is_super_admin()
        OR organization_id = guliangiam.current_organization_id())
 ```
 
-普通请求以 `app.current_role='member'` 与 `app.current_organization_id=<session org>` 生效，只返回本租户行；`super_admin` 只由 `system` 内部任务与平台管理员无显式 target 的全租户总览路径注入。显式跨租户获准后按目标租户精确过滤（[ADR-036](../../adr/ADR-036-scope-aware-rls-hybrid.md) 的 C1；`TenantFilterCross` 实现跟踪 `OPEN-API-42`），不以角色名放行。多租户集合 / scope 数组（`app.current_tenant_scope`、`app.tenant_mode`）暂缓，不进入 GUC 契约。
+普通请求以 `app.current_role='member'` 与 `app.current_organization_id=<session org>` 生效，只返回本租户行；`super_admin` 只由 `system` 内部任务与平台管理员无显式 target 的全租户总览路径注入。显式跨租户获准后按目标租户精确过滤与旁路审计，约束见 [ADR-036](../../adr/ADR-036-scope-aware-rls-hybrid.md) 的 C1，不以角色名放行。多租户集合 / scope 数组（`app.current_tenant_scope`、`app.tenant_mode`）暂缓，不进入 GUC 契约。
 
 ### 6.2 GUC 契约
 
@@ -604,12 +533,12 @@ AfterRelease（GUC 泄漏防御）
 ### 6.4 中间件链顺序
 
 ```text
-认证中间件 → 租户解析 → Casbin（资源授权）→ ScopeAuthorizer（作用域授权）→ ReBAC → 租户过滤
+认证中间件 → 租户解析 → Casbin+ReBAC → ScopeAuthorizer → 租户过滤
 ```
 
 顺序约定：
 
-- Casbin 只判定「资源类型 × 动作」，**不含租户维度**；跨租户场景下的租户维度由 ScopeAuthorizer 负责（否则 Casbin 会先 deny，ScopeAuthorizer 没有执行机会）。
+- Casbin 判定资源类型 × 动作，ReBAC 判定对象实例级关系，两者共同构成第一层授权；ScopeAuthorizer 随后判定跨租户作用域与操作票要求。任一授权层不可用均按 fail-close 处理。
 ***
 
 ## 7. 平台管理员数据模型
@@ -627,6 +556,8 @@ AfterRelease（GUC 泄漏防御）
 ### 7.3 cross\_tenant\_operations 操作票
 
 高风险跨租户操作票存于 `guliangiam.cross_tenant_operations`：操作者列为 `actor_id`（FK → users），关联 `scope_id`、`source_tenant` / `target_tenant`、资源/动作/风险级别、审批链（`approved_by` / `approved_at`）、`expires_at` 与 `used_at`；状态闭集 `pending / approved / rejected / used / expired`。列清单、CHECK 与索引以 `contracts/schema/60_audit.yaml` 为唯一事实源（复现：`grep -n "cross_tenant_operations" contracts/schema/60_audit.yaml`；状态机 `contracts/registries/state-machines.yaml`），文档不复制 DDL。
+
+操作票的申请、审批、消费与撤销必须形成 App/HTTP/控制台闭环，并满足职责分离、一次性消费与审计要求；闭环验收跟踪见 `OPEN-API-94`。票有效期以记录自身的 `expires_at` 与状态为准，不承诺固定两小时；无有效票时高风险跨租户操作必须拒绝。
 
 ### 7.4 作用域有效性判定口径
 
@@ -654,8 +585,8 @@ AfterRelease（GUC 泄漏防御）
 | **scope 缺失**  | platform\_admin 无对应 scope 尝试跨租户    | ScopeAuthorizer → deny + 审计                               |
 | **scope 过期**  | scope.expires\_at 已过               | ScopeAuthorizer → deny                                    |
 | **超出 scope**  | target\_tenant ∉ scope.target\_tenants | ScopeAuthorizer → deny + 审计                               |
-| **ticket 缺失** | critical 风险操作无 operation\_ticket   | ScopeAuthorizer → NeedApproval                            |
-| **ticket 过期** | operation\_ticket 超过 2 小时          | ScopeAuthorizer → ticket\_expired                         |
+| **ticket 缺失** | critical 风险操作无有效 operation ticket | ScopeAuthorizer → deny；调用方返回 403 |
+| **ticket 无效** | ticket 未审批、已过期或已消费           | ScopeAuthorizer → deny；有效期以记录 `expires_at` 为准，不设固定时长 |
 | **RLS 绕过**    | 绕过中间件直接以 `super_admin` 角色查 DB       | AfterConnect 默认 fail-closed；`super_admin` 仅由 `system` 内部任务与平台管理员无显式 target 的全租户总览路径注入，且必须写审计（ADR-036） |
 | **owner 不一致** | URL 指定 org-a，body 指定 org-b         | TenantResolutionMiddleware → 400 Bad Request              |
 | **审计篡改**      | 尝试修改 authorization\_audit\_records | audit.hash 链断裂 → 验证失败告警                                   |
@@ -679,7 +610,7 @@ AfterRelease（GUC 泄漏防御）
 | 范围 | 权限拒绝（403）、跨租户防枚举（404）、依赖不可用（503）、白名单外匿名访问（401）四类均写 `records` |
 | 字段 | actor（或显式系统主体）、组织、资源类型/标识、决策（deny / not_found / unavailable）、原因码、来源 IP、request_id / trace_id |
 | 事件名 | `authz.deny`、`authz.cross_tenant_denied`、`security.whitelist_miss` |
-| 事务 | 与业务同事务写入；只读拒绝路径走同一 records 追加器 |
+| 事务 | ScopeAuthorizer 与认证动作拒绝审计为 best-effort 独立事务；其他业务写操作审计仍与业务同事务，只读拒绝路径走同一 records 追加器 |
 | 去重 | 同一 `(actor, target, resourceType, reason)` 60s 窗口只落一条明细，重复计数进入计数指标 |
 | 限流 | 独立令牌桶 `RATE_LIMIT_AUDIT_DENIAL_RATE`；超限明细丢弃并告警，响应不阻塞 |
 | 失败姿态 | 拒绝审计为尽力而为例外：写入失败进入有界异步补偿队列，重试耗尽只告警/计数，不把拒绝响应变为 503；其他写操作审计仍同事务 fail-close |

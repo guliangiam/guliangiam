@@ -45,7 +45,7 @@ func TestCreateInvitation_CodeIndependentFromID(t *testing.T) {
 	svc := Service{
 		Clock: fakeClock{fixedTime: now},
 		UUID:  &fakeUUIDGenerator{fixedID: "01930000-0000-7000-8000-000000000000"},
-		UOW:   testUnitOfWork{invitationRepo: repo},
+		UOW:   &testUnitOfWork{invitationRepo: repo},
 	}
 
 	first, err := svc.CreateInvitation(context.Background(), CreateInvitationCommand{
@@ -127,7 +127,7 @@ func TestSendInvitation_DeliversEmail(t *testing.T) {
 	sender := &fakeEmailSender{}
 	svc := Service{
 		Clock:          fakeClock{fixedTime: time.Now()},
-		UOW:            testUnitOfWork{invitationRepo: repo},
+		UOW:            &testUnitOfWork{invitationRepo: repo},
 		SenderResolver: fakeSenderResolver{email: sender},
 	}
 
@@ -151,7 +151,7 @@ func TestSendInvitation_DeliveryFailureIsUnavailable(t *testing.T) {
 	sender := &fakeEmailSender{err: errors.New("smtp dial failed")}
 	svc := Service{
 		Clock:          fakeClock{fixedTime: time.Now()},
-		UOW:            testUnitOfWork{invitationRepo: repo},
+		UOW:            &testUnitOfWork{invitationRepo: repo},
 		SenderResolver: fakeSenderResolver{email: sender},
 	}
 
@@ -168,7 +168,7 @@ func TestSendInvitation_ResolverFailurePropagates(t *testing.T) {
 	repo := pendingInvitationRepo()
 	svc := Service{
 		Clock:          fakeClock{fixedTime: time.Now()},
-		UOW:            testUnitOfWork{invitationRepo: repo},
+		UOW:            &testUnitOfWork{invitationRepo: repo},
 		SenderResolver: fakeSenderResolver{err: apperrors.NewUnavailable("email provider disabled")},
 	}
 
@@ -184,7 +184,7 @@ func TestResendInvitation_DeliversEmail(t *testing.T) {
 	now := time.Now()
 	svc := Service{
 		Clock:          fakeClock{fixedTime: now},
-		UOW:            testUnitOfWork{invitationRepo: repo},
+		UOW:            &testUnitOfWork{invitationRepo: repo},
 		SenderResolver: fakeSenderResolver{email: sender},
 	}
 
@@ -207,7 +207,7 @@ func TestResendInvitation_DeliveryFailureSurfaces(t *testing.T) {
 	sender := &fakeEmailSender{err: errors.New("smtp dial failed")}
 	svc := Service{
 		Clock:          fakeClock{fixedTime: time.Now()},
-		UOW:            testUnitOfWork{invitationRepo: repo},
+		UOW:            &testUnitOfWork{invitationRepo: repo},
 		SenderResolver: fakeSenderResolver{email: sender},
 	}
 
@@ -224,7 +224,7 @@ func TestResendInvitation_DeliveryFailureSurfaces(t *testing.T) {
 func TestValidateInvitationCode_InternalErrorIsUnavailable(t *testing.T) {
 	svc := Service{
 		Clock: fakeClock{fixedTime: time.Now()},
-		UOW:   testUnitOfWork{invitationRepo: &mockInvitationRepo{getByCodeErr: errors.New("connection refused")}},
+		UOW:   &testUnitOfWork{invitationRepo: &mockInvitationRepo{getByCodeErr: errors.New("connection refused")}},
 	}
 
 	result, err := svc.ValidateInvitationCode(context.Background(), "any-code")
@@ -242,7 +242,7 @@ func TestValidateInvitationCode_InternalErrorIsUnavailable(t *testing.T) {
 func TestValidateInvitationCode_NotFoundStaysInvalid(t *testing.T) {
 	svc := Service{
 		Clock: fakeClock{fixedTime: time.Now()},
-		UOW:   testUnitOfWork{invitationRepo: &mockInvitationRepo{}},
+		UOW:   &testUnitOfWork{invitationRepo: &mockInvitationRepo{}},
 	}
 
 	result, err := svc.ValidateInvitationCode(context.Background(), "missing-code")

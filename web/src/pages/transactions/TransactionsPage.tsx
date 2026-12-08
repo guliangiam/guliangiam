@@ -24,8 +24,6 @@ type TransactionParams = {
   page: number;
   pageSize: number;
   search?: string;
-  sortBy?: string;
-  sortOrder?: "asc" | "desc";
   status?: string;
 };
 
@@ -129,23 +127,11 @@ export default function TransactionsPage() {
 
     // ── Hooks ──
     enabled: account !== null,
-    buildQueryKey: (p) =>
-      [
-        "transactions",
-        "iam",
-        p.page,
-        p.pageSize,
-        p.search,
-        p.sortBy,
-        p.sortOrder,
-        p.status,
-      ] as const,
-    buildParams: ({ page, pageSize, search, sortField, sortOrder, filters }) => ({
+    buildQueryKey: (p) => ["transactions", "iam", p.page, p.pageSize, p.search, p.status] as const,
+    buildParams: ({ page, pageSize, search, filters }) => ({
       page,
       pageSize,
       search: search || undefined,
-      sortBy: sortField || undefined,
-      sortOrder: sortOrder === "ascend" ? "asc" : sortOrder === "descend" ? "desc" : undefined,
       filters: {
         ...((filters.status as string | undefined) !== undefined ? { status: filters.status } : {}),
       },

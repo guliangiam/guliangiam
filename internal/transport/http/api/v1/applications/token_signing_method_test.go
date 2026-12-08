@@ -25,7 +25,7 @@ import (
 // entity must still carry the RS256 default.
 func TestCreateApplication_MinimalBodyDefaultsTokenSigningMethodToRS256(t *testing.T) {
 	ctrl := gomock.NewController(t)
-	uow := appuowmock.NewMockUnitOfWork(ctrl)
+	uow := appuowmock.NewAuditUnitOfWork(ctrl)
 	repo := apprepoMock.NewMockRepository(ctrl)
 	uow.EXPECT().Applications().Return(repo).AnyTimes()
 	uow.EXPECT().WithinTransaction(gomock.Any(), gomock.Any()).DoAndReturn(
@@ -60,7 +60,7 @@ func TestCreateApplication_MinimalBodyDefaultsTokenSigningMethodToRS256(t *testi
 // An import whose export document omits/blank the method must land as RS256.
 func TestImportApplication_BlankTokenSigningMethodPersistsRS256(t *testing.T) {
 	ctrl := gomock.NewController(t)
-	uow := appuowmock.NewMockUnitOfWork(ctrl)
+	uow := appuowmock.NewAuditUnitOfWork(ctrl)
 	repo := apprepoMock.NewMockRepository(ctrl)
 	uow.EXPECT().Applications().Return(repo).AnyTimes()
 	repo.EXPECT().List(gomock.Any(), gomock.Any()).
@@ -94,7 +94,7 @@ func TestImportApplication_BlankTokenSigningMethodPersistsRS256(t *testing.T) {
 // same 422 field metadata as create/patch.
 func TestImportApplication_RejectsOutOfEnumTokenSigningMethod(t *testing.T) {
 	ctrl := gomock.NewController(t)
-	uow := appuowmock.NewMockUnitOfWork(ctrl)
+	uow := appuowmock.NewAuditUnitOfWork(ctrl)
 	repo := apprepoMock.NewMockRepository(ctrl)
 	uow.EXPECT().Applications().Return(repo).AnyTimes()
 	// No List/Create expectation: the request must fail before persistence.

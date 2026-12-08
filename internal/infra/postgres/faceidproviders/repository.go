@@ -2,6 +2,7 @@ package faceidproviders
 
 import (
 	"context"
+	"errors"
 
 	domain "github.com/guliangiam/guliangiam/internal/domain/faceidproviders"
 	"github.com/guliangiam/guliangiam/internal/infra/postgres/shared"
@@ -90,13 +91,16 @@ func (r Repository) Update(ctx context.Context, provider *domain.FaceIdProvider)
 		return err
 	}
 
+	expectedRevision := provider.Revision - 1
 	var newRevision int64
-	err = r.db.QueryRow(ctx, queryUpdateFaceIdProvider, provider.Name, provider.ProviderType, provider.AccessKeyID, accessKeySecret, provider.Endpoint, config, provider.IsEnabled, provider.UpdatedAt, provider.Revision-1, provider.ID, provider.OrganizationID).Scan(&newRevision)
-	if err != nil {
-		// 实体已在 app 层按租户读取：ErrNoRows 只代表 revision 冲突。
-		if err == pgx.ErrNoRows {
-			return apperrors.NewConflict("face id provider revision conflict")
+	err = r.db.QueryRow(ctx, queryUpdateFaceIdProvider, provider.Name, provider.ProviderType, provider.AccessKeyID, accessKeySecret, provider.Endpoint, config, provider.IsEnabled, provider.UpdatedAt, expectedRevision, provider.ID, provider.OrganizationID).Scan(&newRevision)
+	if errors.Is(err, pgx.ErrNoRows) {
+		if classifyErr := shared.ClassifyRevisionZeroRows(ctx, r.db, querySelectFaceIdProviderRevision, "face id provider", "face id provider not found", expectedRevision, provider.ID, provider.OrganizationID); classifyErr != nil {
+			return classifyErr
 		}
+		newRevision, err = shared.ReadCurrentRevision(ctx, r.db, querySelectFaceIdProviderRevision, "face id provider not found", provider.ID, provider.OrganizationID)
+	}
+	if err != nil {
 		return err
 	}
 	provider.Revision = newRevision

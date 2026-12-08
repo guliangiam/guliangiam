@@ -1,6 +1,7 @@
 package bootstrap
 
 import (
+	"context"
 	"testing"
 	"time"
 )
@@ -8,6 +9,26 @@ import (
 // TestResolveProbeInterval covers env-var parsing contract for HealthProbeWorker.
 // The worker itself already has heavy unit/integration coverage; this test
 // only locks down the bootstrap-level config resolution behavior.
+func TestWireQuotaMeter_UnconfiguredIsExplicitlyDisabled(t *testing.T) {
+	t.Setenv("RATE_LIMIT_REDIS_ADDR", "")
+	t.Setenv("REDIS_ADDR", "")
+	if meter := wireQuotaMeter(); meter != nil {
+		t.Fatal("no configured Redis must remain an explicit nil/disabled meter")
+	}
+}
+
+func TestWireQuotaMeter_ConfiguredFailureFailsClosed(t *testing.T) {
+	t.Setenv("RATE_LIMIT_REDIS_ADDR", "127.0.0.1:1")
+	t.Setenv("RATE_LIMIT_REDIS_PASSWORD", "")
+	meter := wireQuotaMeter()
+	if meter == nil {
+		t.Fatal("configured but unreachable Redis must not become disabled")
+	}
+	if _, _, err := meter.TryIncr(context.Background(), "rpm:test", 1, 1, time.Minute); err == nil {
+		t.Fatal("configured Redis failure must propagate and fail closed")
+	}
+}
+
 func TestResolveProbeInterval(t *testing.T) {
 	const envKey = "AI_GATEWAY_PROBE_INTERVAL"
 	const fallback = 30 * time.Second

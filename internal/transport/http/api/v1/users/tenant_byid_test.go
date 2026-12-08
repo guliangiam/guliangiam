@@ -3,6 +3,7 @@ package users
 import (
 	"context"
 	"encoding/json"
+	audituow "github.com/guliangiam/guliangiam/internal/app/uow/mock"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -154,7 +155,7 @@ func (r *byIDTokens) RevokeByQuery(context.Context, tokendomain.RevokeQuery, tim
 }
 
 type byIDUnitOfWork struct {
-	appuow.UnitOfWork
+	audituow.AuditUOW
 	repo     *byIDRepo
 	orgs     *byIDOrgRepo
 	records  *byIDRecords
@@ -169,8 +170,8 @@ func (u *byIDUnitOfWork) WithinTransaction(ctx context.Context, fn func(context.
 
 func (u *byIDUnitOfWork) Users() userdomain.Repository        { return u.repo }
 func (u *byIDUnitOfWork) Organizations() orgdomain.Repository { return u.orgs }
-func (u *byIDUnitOfWork) Records() recordsdomain.Repository   { return u.records }
-func (u *byIDUnitOfWork) Outbox() domainoutbox.Repository     { return u.outbox }
+func (u *byIDUnitOfWork) Records() recordsdomain.Repository   { return u.RecordsOrNoop(u.records) }
+func (u *byIDUnitOfWork) Outbox() domainoutbox.Repository     { return u.OutboxOrNoop(u.outbox) }
 func (u *byIDUnitOfWork) Sessions() sessiondomain.Repository  { return u.sessions }
 func (u *byIDUnitOfWork) Tokens() tokendomain.Repository      { return u.tokens }
 

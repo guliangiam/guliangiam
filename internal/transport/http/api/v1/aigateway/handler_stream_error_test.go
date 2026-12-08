@@ -68,8 +68,8 @@ func TestGatewayHandler_Stream_ErrorEventDoesNotReportSuccess(t *testing.T) {
 			registry.Register(tc.face, upstream)
 
 			provider := &domain.LlmProvider{ID: "p-1", OrganizationID: "org-1", Name: tc.face}
-			model := &domain.LlmModel{ID: "m-1", ProviderModelName: tc.modelName}
-			modelRoute := &domain.LlmRoute{ID: "r-1", AliasID: "a-1", ModelID: "m-1", Priority: 1}
+			model := &domain.LlmModel{ID: "m-1", OrganizationID: "org-1", ProviderModelName: tc.modelName}
+			modelRoute := &domain.LlmRoute{ID: "r-1", OrganizationID: "org-1", AliasID: "a-1", ModelID: "m-1", Priority: 1}
 			router := &gwMockRouter{res: &domain.RouteResolution{
 				Provider: provider, Model: model, Route: modelRoute, ProtocolFace: tc.face,
 			}}
@@ -138,8 +138,8 @@ func TestGatewayHandler_Stream_NoFlusherUnifiedEnvelope(t *testing.T) {
 	registry.Register("openai", upstream)
 
 	provider := &domain.LlmProvider{ID: "p-1", OrganizationID: "org-1", Name: "openai"}
-	model := &domain.LlmModel{ID: "m-1", ProviderModelName: "gpt-4o"}
-	modelRoute := &domain.LlmRoute{ID: "r-1", AliasID: "a-1", ModelID: "m-1", Priority: 1}
+	model := &domain.LlmModel{ID: "m-1", OrganizationID: "org-1", ProviderModelName: "gpt-4o"}
+	modelRoute := &domain.LlmRoute{ID: "r-1", OrganizationID: "org-1", AliasID: "a-1", ModelID: "m-1", Priority: 1}
 	router := &gwMockRouter{res: &domain.RouteResolution{
 		Provider: provider, Model: model, Route: modelRoute, ProtocolFace: "openai",
 	}}

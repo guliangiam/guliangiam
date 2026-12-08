@@ -2,6 +2,7 @@ package platformadmins
 
 import (
 	"context"
+	"errors"
 
 	domain "github.com/guliangiam/guliangiam/internal/domain/platform_admins"
 	"github.com/guliangiam/guliangiam/internal/infra/postgres/shared"
@@ -172,14 +173,29 @@ func (r Repository) Create(ctx context.Context, admin *domain.PlatformAdmin) err
 func (r Repository) Update(ctx context.Context, admin *domain.PlatformAdmin) error {
 	var newRevision int64
 	err := runOnConn(ctx, r.db, func(ctx context.Context, conn shared.DBTX) error {
-		return conn.QueryRow(ctx, queryUpdate,
+		updateErr := conn.QueryRow(ctx, queryUpdate,
 			admin.CreatedBy, admin.IsActive, admin.UpdatedAt,
 			admin.ID, admin.Revision,
 		).Scan(&newRevision)
+		if !errors.Is(updateErr, pgx.ErrNoRows) {
+			return updateErr
+		}
+		// The caller passes the revision read before UPDATE (this repository
+		// increments in SQL). Probe on the same privileged connection so a
+		// missing row remains 404 while a stale revision becomes 412.
+		classifyErr := shared.ClassifyRevisionZeroRows(
+			ctx, conn, queryRevisionByID, "platform admin", "platform admin not found",
+			admin.Revision, admin.ID,
+		)
+		if classifyErr != nil {
+			return classifyErr
+		}
+		var readErr error
+		newRevision, readErr = shared.ReadCurrentRevision(
+			ctx, conn, queryRevisionByID, "platform admin not found", admin.ID,
+		)
+		return readErr
 	})
-	if err == pgx.ErrNoRows {
-		return apperrors.NewConflict("platform admin revision conflict")
-	}
 	if err != nil {
 		return err
 	}

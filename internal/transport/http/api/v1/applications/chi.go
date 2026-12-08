@@ -168,8 +168,9 @@ func RegisterChiRoutes(router chi.Router, handler Handler) {
 	router.Get("/api/v1/applications/resolve", func(w http.ResponseWriter, r *http.Request) {
 		ownerSlug := r.URL.Query().Get("ownerSlug")
 		appSlug := r.URL.Query().Get("appSlug")
-		if ownerSlug == "" || appSlug == "" {
-			route.WriteError(w, r, apperrors.NewInvalidArgument("ownerSlug and appSlug are required"))
+		// ownerSlug 可省略：省略时走应用 slug 单入口解析，支撑 `/login/{应用slug}`。
+		if appSlug == "" {
+			route.WriteError(w, r, apperrors.NewInvalidArgument("appSlug is required"))
 			return
 		}
 

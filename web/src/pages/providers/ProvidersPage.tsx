@@ -32,6 +32,7 @@ import {
   IDVERIFICATION_FILTER_TYPES,
   PROVIDER_FILTER_CATEGORIES,
   PROVIDER_FILTER_TYPES,
+  captchaKindToUIType,
 } from "@/shared/hooks/useProviderCategories";
 import {
   captchaProviderTypeOptions,
@@ -87,6 +88,46 @@ function renderBulkEnableActions({
 
 const VALID_CATEGORIES = new Set(PROVIDER_FILTER_CATEGORIES.map((option) => option.value));
 
+type ProviderTypeFilterOption = { label: string; value: string };
+
+const CAPTCHA_FILTER_OPTIONS: readonly ProviderTypeFilterOption[] =
+  captchaProviderTypeOptions().map((option) => ({
+    ...option,
+    value: captchaKindToUIType(option.value),
+  }));
+const NOTIFICATION_FILTER_OPTIONS: readonly ProviderTypeFilterOption[] =
+  notificationProviderTypeOptions();
+const TYPE_OPTIONS_BY_CATEGORY: Readonly<Record<string, readonly ProviderTypeFilterOption[]>> = {
+  Captcha: CAPTCHA_FILTER_OPTIONS,
+  Notification: NOTIFICATION_FILTER_OPTIONS,
+  IDVerification: IDVERIFICATION_FILTER_TYPES,
+  FaceId: [],
+};
+const ALL_FILTER_TYPE_VALUES = [
+  ...new Set(
+    [
+      ...PROVIDER_FILTER_TYPES,
+      ...CAPTCHA_FILTER_OPTIONS,
+      ...NOTIFICATION_FILTER_OPTIONS,
+      ...IDVERIFICATION_FILTER_TYPES,
+    ].map((option) => option.value),
+  ),
+];
+
+function typeOptionsForCategory(category?: string): readonly ProviderTypeFilterOption[] {
+  return category
+    ? (TYPE_OPTIONS_BY_CATEGORY[category] ?? PROVIDER_FILTER_TYPES)
+    : PROVIDER_FILTER_TYPES;
+}
+
+function validateProviderUrlFilters(filters: Record<string, string>): Record<string, string> {
+  if (!filters.type) return filters;
+  const allowedTypes = typeOptionsForCategory(filters.category);
+  if (allowedTypes.some((option) => option.value === filters.type)) return filters;
+  const { type: _invalidType, ...validFilters } = filters;
+  return validFilters;
+}
+
 /**
  * 提供商统一列表：验证码 / 通知 / 人脸识别三类不再用独立标签页物理隔离，
  * 数据由 getUnifiedProvidersPaginated 聚合四个来源，「类别」+「身份提供商类型」
@@ -114,6 +155,12 @@ export default function ProvidersPage() {
 
   const list = useCrudList<UnifiedProviderRow, ProviderListParams, ProviderDeleteKey>({
     initialFilters,
+    allowedSortFields: [],
+    allowedFilterValues: {
+      category: PROVIDER_FILTER_CATEGORIES.map((option) => option.value),
+      type: ALL_FILTER_TYPE_VALUES,
+    },
+    validateUrlFilters: validateProviderUrlFilters,
     buildQueryKey: (p) =>
       [
         "providers",
@@ -159,14 +206,7 @@ export default function ProvidersPage() {
   });
 
   const selectedCategory = list.filters.category;
-  const typeFilterOptions =
-    selectedCategory === "Captcha"
-      ? captchaProviderTypeOptions()
-      : selectedCategory === "Notification"
-        ? notificationProviderTypeOptions()
-        : selectedCategory === "IDVerification"
-          ? [...IDVERIFICATION_FILTER_TYPES]
-          : [...PROVIDER_FILTER_TYPES];
+  const typeFilterOptions = typeOptionsForCategory(selectedCategory);
 
   const createMenuItems = [
     hasAction("captcha-provider:write")
@@ -398,7 +438,15 @@ export default function ProvidersPage() {
         },
       ],
     },
-    list,
+    {
+      ...list,
+      // Category changes invalidate the previous subtype; URL restoration and this
+      // explicit UI transition share the same category option source.
+      onFilterChange: (next) =>
+        list.onFilterChange(
+          next.category === selectedCategory ? next : validateProviderUrlFilters(next),
+        ),
+    },
   );
 
   return unifiedView;

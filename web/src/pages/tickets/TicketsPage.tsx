@@ -1,5 +1,4 @@
 import { App, Button, Popconfirm, Tag } from "antd";
-import { useState } from "react";
 import { Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { useSessionStore } from "@/features/session/session-store";
@@ -12,13 +11,13 @@ import { StateTag } from "@/shared/ui/StateTag";
 import { useOrganizationNames } from "@/shared/hooks/useResourceNames";
 import {
   TICKET_STATUSES,
+  TICKET_TYPES,
   stateOptions,
   ticketPriorityLabel,
   ticketTypeLabel,
   ticketTypeOptions,
 } from "@/shared/constants/enums";
 import { LinkButton } from "@/shared/ui/LinkButton";
-import { localizedError } from "@/shared/lib/server-error";
 
 // Ticket priority has no registry set: it is a queue ordering hint rather than a
 // lifecycle, so it carries no transition table and no server `CHECK`. It is still
@@ -67,8 +66,6 @@ type TicketParams = {
   page: number;
   pageSize: number;
   search?: string;
-  sortBy?: string;
-  sortOrder?: "asc" | "desc";
   status?: string;
   priority?: string;
   type?: string;
@@ -83,29 +80,15 @@ export default function TicketsPage() {
   // 平台管理员判定与创建页一致：会话组织属于 built-in 组织。
   const isPlatformAdmin = account?.owner === "built-in";
   const { nameMap: orgNameMap } = useOrganizationNames();
-  const [deletingKey, setDeletingKey] = useState<string | null>(null);
 
   const list = useCrudList<TicketRow, TicketParams, string>({
     enabled: account !== null,
     buildQueryKey: (p) =>
-      [
-        "tickets",
-        "paginated",
-        p.page,
-        p.pageSize,
-        p.search,
-        p.sortBy,
-        p.sortOrder,
-        p.status,
-        p.priority,
-        p.type,
-      ] as const,
-    buildParams: ({ page, pageSize, search, sortField, sortOrder, filters }) => ({
+      ["tickets", "paginated", p.page, p.pageSize, p.search, p.status, p.priority, p.type] as const,
+    buildParams: ({ page, pageSize, search, filters }) => ({
       page,
       pageSize,
       search: search || undefined,
-      sortBy: sortField || undefined,
-      sortOrder: sortOrder === "ascend" ? "asc" : sortOrder === "descend" ? "desc" : undefined,
       filters: {
         ...((filters.status as string | undefined) !== undefined ? { status: filters.status } : {}),
         ...((filters.priority as string | undefined) !== undefined
@@ -123,8 +106,12 @@ export default function TicketsPage() {
     },
     invalidateKeysOnDelete: [queryKeys.tickets.all],
     onDeleteSuccess: () => message.success(tc("deleteSuccess")),
-    defaultSortField: "name",
-    defaultSortOrder: "ascend",
+    allowedSortFields: [],
+    allowedFilterValues: {
+      status: TICKET_STATUSES,
+      priority: Object.keys(PRIORITY_COLORS),
+      type: TICKET_TYPES,
+    },
   });
 
   const rows = list.query.data ?? [];
@@ -255,23 +242,14 @@ export default function TicketsPage() {
                 </LinkButton>
                 <Popconfirm
                   okButtonProps={{
-                    loading: deletingKey === rowKey,
-                    disabled: deletingKey !== null,
+                    loading:
+                      list.deleteMutation.isPending && list.deleteMutation.variables === rowKey,
+                    disabled: list.deleteMutation.isPending,
                   }}
                   title={tc("confirmDelete")}
-                  onConfirm={async () => {
-                    setDeletingKey(rowKey);
-                    try {
-                      await deleteIamTicket(record.id, record.organizationId);
-                      message.success(tc("deleteSuccess"));
-                    } catch (e) {
-                      message.error(localizedError(e, tc, "common:error"));
-                    } finally {
-                      setDeletingKey(null);
-                    }
-                  }}
+                  onConfirm={() => list.deleteMutation.mutate(rowKey)}
                 >
-                  <Button type="link" size="small" danger disabled={deletingKey !== null}>
+                  <Button type="link" size="small" danger disabled={list.deleteMutation.isPending}>
                     {tc("delete")}
                   </Button>
                 </Popconfirm>

@@ -1,9 +1,13 @@
 package subscriptions
 
 import (
+	commerceuow "github.com/guliangiam/guliangiam/internal/app/uow/commerce"
+
 	"context"
 	"testing"
 	"time"
+
+	audituow "github.com/guliangiam/guliangiam/internal/app/uow/mock"
 
 	crosstenantops "github.com/guliangiam/guliangiam/internal/domain/cross_tenant_operations"
 	domainoutbox "github.com/guliangiam/guliangiam/internal/domain/outbox"
@@ -124,7 +128,10 @@ func (r *mockSubscriptionRepo) Delete(_ context.Context, id, organizationID stri
 	return apperrors.NewNotFound("subscription not found")
 }
 
-type testUnitOfWork struct{ subscriptionRepo *mockSubscriptionRepo }
+type testUnitOfWork struct {
+	audituow.AuditUOW
+	subscriptionRepo *mockSubscriptionRepo
+}
 
 func (u testUnitOfWork) Applications() applications.Repository                        { return nil }
 func (u testUnitOfWork) AuthorizationCodes() authorizationcodedomain.Repository       { return nil }
@@ -155,7 +162,7 @@ func (u testUnitOfWork) PlatformAdminScopes() platformadmins.PlatformAdminScopeR
 func (u testUnitOfWork) CrossTenantOps() crosstenantops.TicketRepository                  { return nil }
 func (u testUnitOfWork) Pricings() pricingdomain.Repository                               { return nil }
 func (u testUnitOfWork) Products() productdomain.Repository                               { return nil }
-func (u testUnitOfWork) Records() recordsdomain.Repository                                { return nil }
+func (u *testUnitOfWork) Records() recordsdomain.Repository                               { return u.RecordsOrNoop(nil) }
 func (u testUnitOfWork) Resources() resourcedomain.Repository                             { return nil }
 func (u testUnitOfWork) Roles() roledomain.Repository                                     { return nil }
 func (u testUnitOfWork) Syncers() syncerdomain.Repository                                 { return nil }
@@ -198,15 +205,15 @@ func (u testUnitOfWork) Actions() actionsdomain.Repository { return nil }
 
 func (u testUnitOfWork) Metering() meteringdomain.Repository { return nil }
 
-func (u testUnitOfWork) Outbox() domainoutbox.Repository { return nil }
+func (u *testUnitOfWork) Outbox() domainoutbox.Repository { return u.OutboxOrNoop(nil) }
 
-func (u testUnitOfWork) WithinTransaction(ctx context.Context, fn func(ctx context.Context, tx appuow.UnitOfWork) error) error {
+func (u *testUnitOfWork) WithinTransaction(ctx context.Context, fn func(ctx context.Context, tx appuow.UnitOfWork) error) error {
 	return fn(ctx, u)
 }
 func (u testUnitOfWork) IGA() igadomain.Repository { return nil }
 
 func newSvc(repo *mockSubscriptionRepo) Service {
-	return Service{Clock: fakeClock{fixedTime: time.Now()}, UUID: fakeUUIDGenerator{fixedID: "test-id"}, UOW: testUnitOfWork{subscriptionRepo: repo}}
+	return Service{Clock: fakeClock{fixedTime: time.Now()}, UUID: fakeUUIDGenerator{fixedID: "test-id"}, UOW: commerceuow.NewUnitOfWork(&testUnitOfWork{subscriptionRepo: repo})}
 }
 
 func TestCreateSubscription_Validation(t *testing.T) {
@@ -295,8 +302,12 @@ func TestPatchSubscription_RevisionMismatch(t *testing.T) {
 	repo := &mockSubscriptionRepo{subscriptions: []*subscriptiondomain.Subscription{{ID: "x-1", OrganizationID: "org-1", Revision: 2}}}
 	svc := newSvc(repo)
 	err := svc.PatchSubscription(context.Background(), "org-1", PatchSubscriptionCommand{ID: "x-1", Revision: 1})
-	if err == nil {
-		t.Error("expected error")
+	appErr := apperrors.FromError(err)
+	if appErr.Code != apperrors.CodePreconditionFailed || appErr.HTTPStatus() != 412 {
+		t.Fatalf("error = %v, want 412 precondition_failed", err)
+	}
+	if appErr.Meta["revision"] != int64(2) && appErr.Meta["revision"] != 2 {
+		t.Fatalf("meta = %#v, want current revision 2", appErr.Meta)
 	}
 }
 

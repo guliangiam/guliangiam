@@ -2,6 +2,8 @@ package enforcers
 
 import (
 	"context"
+	audituow "github.com/guliangiam/guliangiam/internal/app/uow/mock"
+	"github.com/guliangiam/guliangiam/internal/platform/clock"
 	"testing"
 	"time"
 
@@ -178,6 +180,7 @@ func (stubAdapterRepo) GetByID(_ context.Context, id, _ string) (*adapterdomain.
 }
 
 type testUnitOfWork struct {
+	audituow.AuditUOW
 	enforcerRepo *mockEnforcerRepo
 }
 
@@ -211,7 +214,7 @@ func (u testUnitOfWork) PlatformAdminScopes() platformadmins.PlatformAdminScopeR
 func (u testUnitOfWork) CrossTenantOps() crosstenantops.TicketRepository                  { return nil }
 func (u testUnitOfWork) Pricings() pricingdomain.Repository                               { return nil }
 func (u testUnitOfWork) Products() productdomain.Repository                               { return nil }
-func (u testUnitOfWork) Records() recordsdomain.Repository                                { return nil }
+func (u *testUnitOfWork) Records() recordsdomain.Repository                               { return u.RecordsOrNoop(nil) }
 func (u testUnitOfWork) Resources() resourcedomain.Repository                             { return nil }
 func (u testUnitOfWork) Roles() roledomain.Repository                                     { return nil }
 func (u testUnitOfWork) Syncers() syncerdomain.Repository                                 { return nil }
@@ -246,11 +249,12 @@ func (u testUnitOfWork) LockoutAttempts() lockoutattempts.Repository { return ni
 func (u testUnitOfWork) Rebac() rebac.Repository { return nil }
 
 type testUnitOfWorkWrap struct {
+	audituow.AuditUOW
 	enforcerRepo *mockEnforcerRepoWrap
 }
 
-func (u testUnitOfWorkWrap) Outbox() domainoutbox.Repository { return nil }
-func (u testUnitOfWorkWrap) Risk() riskdomain.Repository     { return nil }
+func (u *testUnitOfWorkWrap) Outbox() domainoutbox.Repository { return u.OutboxOrNoop(nil) }
+func (u testUnitOfWorkWrap) Risk() riskdomain.Repository      { return nil }
 
 func (u testUnitOfWorkWrap) Workload() workloaddomain.Repository { return nil }
 func (u testUnitOfWork) Risk() riskdomain.Repository             { return nil }
@@ -263,9 +267,9 @@ func (u testUnitOfWork) Actions() actionsdomain.Repository { return nil }
 
 func (u testUnitOfWork) Metering() meteringdomain.Repository { return nil }
 
-func (u testUnitOfWork) Outbox() domainoutbox.Repository { return nil }
+func (u *testUnitOfWork) Outbox() domainoutbox.Repository { return u.OutboxOrNoop(nil) }
 
-func (u testUnitOfWork) WithinTransaction(ctx context.Context, fn func(ctx context.Context, tx appuow.UnitOfWork) error) error {
+func (u *testUnitOfWork) WithinTransaction(ctx context.Context, fn func(ctx context.Context, tx appuow.UnitOfWork) error) error {
 	return fn(ctx, u)
 }
 func (u testUnitOfWork) IGA() igadomain.Repository { return nil }
@@ -277,7 +281,7 @@ func (u testUnitOfWork) IGA() igadomain.Repository { return nil }
 func TestService_CreateEnforcer(t *testing.T) {
 	now := time.Now()
 	repo := &mockEnforcerRepo{}
-	svc := Service{Clock: fakeClock{fixedTime: now}, UUID: &fakeUUIDGenerator{fixedID: "019enf-test-id-aaaaaa"}, UOW: testUnitOfWork{enforcerRepo: repo}}
+	svc := Service{Clock: fakeClock{fixedTime: now}, UUID: &fakeUUIDGenerator{fixedID: "019enf-test-id-aaaaaa"}, UOW: &testUnitOfWork{enforcerRepo: repo}}
 	ctx := context.Background()
 	err := svc.CreateEnforcer(ctx, CreateEnforcerCommand{OrganizationID: "org-001", Name: "enforcer-rbac", DisplayName: "RBAC Enforcer", ModelID: "model-001", AdapterID: "adapter-001"})
 	if err != nil {
@@ -301,7 +305,7 @@ func TestService_CreateEnforcer(t *testing.T) {
 func TestService_CreateEnforcer_DisabledByDefault(t *testing.T) {
 	now := time.Now()
 	repo := &mockEnforcerRepo{}
-	svc := Service{Clock: fakeClock{fixedTime: now}, UUID: &fakeUUIDGenerator{fixedID: "019enf-test-id-bbbbbb"}, UOW: testUnitOfWork{enforcerRepo: repo}}
+	svc := Service{Clock: fakeClock{fixedTime: now}, UUID: &fakeUUIDGenerator{fixedID: "019enf-test-id-bbbbbb"}, UOW: &testUnitOfWork{enforcerRepo: repo}}
 	ctx := context.Background()
 	disabled := false
 	err := svc.CreateEnforcer(ctx, CreateEnforcerCommand{OrganizationID: "org-001", Name: "enforcer-abac", IsEnabled: &disabled})
@@ -314,7 +318,7 @@ func TestService_CreateEnforcer_DisabledByDefault(t *testing.T) {
 }
 
 func TestService_CreateEnforcer_Validation(t *testing.T) {
-	svc := Service{Clock: fakeClock{fixedTime: time.Now()}, UUID: &fakeUUIDGenerator{fixedID: "test"}, UOW: testUnitOfWork{enforcerRepo: &mockEnforcerRepo{}}}
+	svc := Service{Clock: fakeClock{fixedTime: time.Now()}, UUID: &fakeUUIDGenerator{fixedID: "test"}, UOW: &testUnitOfWork{enforcerRepo: &mockEnforcerRepo{}}}
 	ctx := context.Background()
 	tests := []struct {
 		name    string
@@ -340,7 +344,7 @@ func TestService_CreateEnforcer_Validation(t *testing.T) {
 func TestService_DeleteEnforcer(t *testing.T) {
 	now := time.Now()
 	repo := &mockEnforcerRepo{enforcers: []*domain.Enforcer{{ID: "enf-1", OrganizationID: "org-001", Name: "rbac", IsEnabled: true, Revision: 1, CreatedAt: now, UpdatedAt: now}}}
-	svc := Service{Clock: fakeClock{fixedTime: now}, UOW: testUnitOfWork{enforcerRepo: repo}}
+	svc := Service{Clock: fakeClock{fixedTime: now}, UOW: &testUnitOfWork{enforcerRepo: repo}}
 	ctx := context.Background()
 	err := svc.DeleteEnforcer(ctx, "org-001", "enf-1")
 	if err != nil {
@@ -360,7 +364,7 @@ func TestService_GetEnforcer(t *testing.T) {
 		IsEnabled: true, Revision: 1, CreatedAt: now, UpdatedAt: now,
 	}
 	repo := &mockEnforcerRepo{enforcers: []*domain.Enforcer{enf}}
-	svc := Service{UOW: testUnitOfWork{enforcerRepo: repo}}
+	svc := Service{Clock: clock.SystemClock{}, UOW: &testUnitOfWork{enforcerRepo: repo}}
 	ctx := context.Background()
 
 	detail, err := svc.GetEnforcer(ctx, "org-001", "enf-1")
@@ -386,7 +390,7 @@ func TestService_GetEnforcer(t *testing.T) {
 
 func TestService_GetEnforcer_NotFound(t *testing.T) {
 	repo := &mockEnforcerRepo{}
-	svc := Service{UOW: testUnitOfWork{enforcerRepo: repo}}
+	svc := Service{Clock: clock.SystemClock{}, UOW: &testUnitOfWork{enforcerRepo: repo}}
 	ctx := context.Background()
 
 	_, err := svc.GetEnforcer(ctx, "org-001", "nonexistent")
@@ -405,7 +409,7 @@ func TestService_ListEnforcers(t *testing.T) {
 		{ID: "enf-1", Name: "rbac", IsEnabled: true, CreatedAt: now, UpdatedAt: now},
 		{ID: "enf-2", Name: "abac", IsEnabled: false, CreatedAt: now, UpdatedAt: now},
 	}}
-	svc := Service{UOW: testUnitOfWork{enforcerRepo: repo}}
+	svc := Service{Clock: clock.SystemClock{}, UOW: &testUnitOfWork{enforcerRepo: repo}}
 	ctx := context.Background()
 
 	items, total, err := svc.ListEnforcers(ctx, ListEnforcersQuery{Page: 1, PageSize: 10})
@@ -447,7 +451,7 @@ func TestService_PatchEnforcer(t *testing.T) {
 		inner:    repo,
 		onUpdate: func(e *domain.Enforcer) { updated = e },
 	}
-	svc := Service{Clock: fakeClock{fixedTime: now.Add(time.Minute)}, UOW: testUnitOfWorkWrap{enforcerRepo: repoWrapped}}
+	svc := Service{Clock: fakeClock{fixedTime: now.Add(time.Minute)}, UOW: &testUnitOfWorkWrap{enforcerRepo: repoWrapped}}
 	ctx := context.Background()
 
 	newName := "After"
@@ -479,7 +483,7 @@ func TestService_PatchEnforcer_RevisionMismatch(t *testing.T) {
 	now := time.Now()
 	enf := &domain.Enforcer{ID: "enf-1", OrganizationID: "org-001", Name: "rbac", Revision: 3, CreatedAt: now, UpdatedAt: now}
 	repo := &mockEnforcerRepo{enforcers: []*domain.Enforcer{enf}}
-	svc := Service{Clock: fakeClock{fixedTime: now}, UOW: testUnitOfWork{enforcerRepo: repo}}
+	svc := Service{Clock: fakeClock{fixedTime: now}, UOW: &testUnitOfWork{enforcerRepo: repo}}
 	ctx := context.Background()
 
 	displayName := "Updated"
@@ -488,8 +492,11 @@ func TestService_PatchEnforcer_RevisionMismatch(t *testing.T) {
 		t.Fatal("expected revision mismatch error, got nil")
 	}
 	appErr, ok := err.(*apperrors.Error)
-	if !ok || appErr.Code != apperrors.CodeConflict {
-		t.Errorf("expected conflict error, got %v", err)
+	if !ok || appErr.Code != apperrors.CodePreconditionFailed {
+		t.Fatalf("expected precondition_failed, got %v", err)
+	}
+	if appErr.Meta["revision"] != int64(3) {
+		t.Fatalf("meta = %#v, want current revision 3", appErr.Meta)
 	}
 }
 
@@ -508,7 +515,7 @@ func TestService_RefreshEngines(t *testing.T) {
 }
 
 func TestService_Enforce_InvalidID(t *testing.T) {
-	svc := Service{UOW: testUnitOfWork{enforcerRepo: &mockEnforcerRepo{}}}
+	svc := Service{Clock: clock.SystemClock{}, UOW: &testUnitOfWork{enforcerRepo: &mockEnforcerRepo{}}}
 	ctx := context.Background()
 	_, err := svc.Enforce(ctx, "org-1", EnforceCommand{ID: ""})
 	if err == nil {
@@ -582,7 +589,7 @@ func (u testUnitOfWorkWrap) PlatformAdminScopes() platformadmins.PlatformAdminSc
 func (u testUnitOfWorkWrap) CrossTenantOps() crosstenantops.TicketRepository      { return nil }
 func (u testUnitOfWorkWrap) Pricings() pricingdomain.Repository                   { return nil }
 func (u testUnitOfWorkWrap) Products() productdomain.Repository                   { return nil }
-func (u testUnitOfWorkWrap) Records() recordsdomain.Repository                    { return nil }
+func (u *testUnitOfWorkWrap) Records() recordsdomain.Repository                   { return u.RecordsOrNoop(nil) }
 func (u testUnitOfWorkWrap) Resources() resourcedomain.Repository                 { return nil }
 func (u testUnitOfWorkWrap) Roles() roledomain.Repository                         { return nil }
 func (u testUnitOfWorkWrap) Syncers() syncerdomain.Repository                     { return nil }
@@ -620,7 +627,7 @@ func (u testUnitOfWorkWrap) IDV() idvdomain.Repository         { return nil }
 
 func (u testUnitOfWorkWrap) Metering() meteringdomain.Repository { return nil }
 
-func (u testUnitOfWorkWrap) WithinTransaction(ctx context.Context, fn func(ctx context.Context, tx appuow.UnitOfWork) error) error {
+func (u *testUnitOfWorkWrap) WithinTransaction(ctx context.Context, fn func(ctx context.Context, tx appuow.UnitOfWork) error) error {
 	return fn(ctx, u)
 }
 func (u testUnitOfWorkWrap) IGA() igadomain.Repository { return nil }

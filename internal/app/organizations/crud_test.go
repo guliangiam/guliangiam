@@ -2,6 +2,7 @@ package organizations
 
 import (
 	"context"
+	audituow "github.com/guliangiam/guliangiam/internal/app/uow/mock"
 	"testing"
 	"time"
 
@@ -98,6 +99,7 @@ func (f fakeUUIDGenerator) NewString() (string, error) { return f.fixedID, nil }
 // ---------------------------------------------------------------------------
 
 type testUnitOfWork struct {
+	audituow.AuditUOW
 	orgRepo    *testOrganizationRepository
 	tenantRepo *testTenantRepository
 	records    recordsdomain.Repository
@@ -152,7 +154,7 @@ func (u testUnitOfWork) PlatformAdminScopes() platformadmins.PlatformAdminScopeR
 func (u testUnitOfWork) CrossTenantOps() crosstenantops.TicketRepository                  { return nil }
 func (u testUnitOfWork) Pricings() pricingdomain.Repository                               { return nil }
 func (u testUnitOfWork) Products() productdomain.Repository                               { return nil }
-func (u testUnitOfWork) Records() recordsdomain.Repository                                { return u.records }
+func (u *testUnitOfWork) Records() recordsdomain.Repository                               { return u.RecordsOrNoop(u.records) }
 func (u testUnitOfWork) Resources() resourcedomain.Repository                             { return nil }
 func (u testUnitOfWork) Roles() roledomain.Repository                                     { return nil }
 func (u testUnitOfWork) Syncers() syncerdomain.Repository                                 { return nil }
@@ -212,14 +214,14 @@ func (u testUnitOfWork) Actions() actionsdomain.Repository { return nil }
 
 func (u testUnitOfWork) Metering() meteringdomain.Repository { return nil }
 
-func (u testUnitOfWork) Outbox() domainoutbox.Repository { return nil }
+func (u *testUnitOfWork) Outbox() domainoutbox.Repository { return u.OutboxOrNoop(nil) }
 
 func (u testUnitOfWork) Tenants() tenants.Repository { return u.tenantRepo }
 
 func (u testUnitOfWork) WithinTransaction(ctx context.Context, fn func(ctx context.Context, tx appuow.UnitOfWork) error) error {
 	orgSnapshot := u.orgRepo.snapshot()
 	tenantSnapshot := u.tenantRepo.snapshot()
-	err := fn(ctx, u)
+	err := fn(ctx, &u)
 	if err != nil {
 		u.orgRepo.restore(orgSnapshot)
 		u.tenantRepo.restore(tenantSnapshot)
@@ -361,7 +363,7 @@ func (r *testOrganizationRepository) HasDeletedWithSlug(_ context.Context, _ str
 func newTestService() (Service, *testOrganizationRepository) {
 	repo := newTestOrganizationRepository()
 	tenantRepo := newTestTenantRepository()
-	uow := testUnitOfWork{orgRepo: repo, tenantRepo: tenantRepo}
+	uow := &testUnitOfWork{orgRepo: repo, tenantRepo: tenantRepo}
 	svc := NewService(
 		fakeClock{fixedTime: time.Date(2026, 5, 15, 10, 0, 0, 0, time.UTC)},
 		fakeUUIDGenerator{fixedID: "019abc-test-uuid-0001"},
@@ -374,7 +376,7 @@ func newTestServiceWithRecords() (Service, *testOrganizationRepository, *fakeRec
 	repo := newTestOrganizationRepository()
 	tenantRepo := newTestTenantRepository()
 	recordsRepo := &fakeRecordsRepo{}
-	uow := testUnitOfWork{orgRepo: repo, tenantRepo: tenantRepo, records: recordsRepo}
+	uow := &testUnitOfWork{orgRepo: repo, tenantRepo: tenantRepo, records: recordsRepo}
 	svc := NewService(
 		fakeClock{fixedTime: time.Date(2026, 5, 15, 10, 0, 0, 0, time.UTC)},
 		fakeUUIDGenerator{fixedID: "019abc-test-uuid-0001"},
@@ -693,8 +695,11 @@ func TestUpdateOrganization_RevisionMismatch(t *testing.T) {
 	if !ok {
 		t.Fatalf("error type = %T, want *apperrors.Error", err)
 	}
-	if appErr.Code != apperrors.CodeConflict {
-		t.Errorf("error code = %q, want %q", appErr.Code, apperrors.CodeConflict)
+	if appErr.Code != apperrors.CodePreconditionFailed {
+		t.Errorf("error code = %q, want %q", appErr.Code, apperrors.CodePreconditionFailed)
+	}
+	if appErr.Meta["revision"] != int64(10) {
+		t.Errorf("meta = %#v, want current revision 10", appErr.Meta)
 	}
 }
 
@@ -906,7 +911,7 @@ func TestCreateOrganization_ProvisionsIdentityAndPrimaryTopology(t *testing.T) {
 		t.Fatalf("CreateOrganization() error = %v, want nil", err)
 	}
 
-	tx := svc.UOW.(testUnitOfWork)
+	tx := svc.UOW.(*testUnitOfWork)
 	identity := tx.tenantRepo.identities[org.ID]
 	if identity == nil {
 		t.Fatal("tenant identity row was not created")
@@ -949,7 +954,7 @@ func TestCreateOrganization_ProvisionsIdentityAndPrimaryTopology(t *testing.T) {
 
 func TestCreateOrganization_RollsBackWhenPrimaryRegionMissing(t *testing.T) {
 	svc, repo := newTestService()
-	svc.UOW.(testUnitOfWork).tenantRepo.noPrimaryRegion = true
+	svc.UOW.(*testUnitOfWork).tenantRepo.noPrimaryRegion = true
 	ctx := context.Background()
 
 	_, err := svc.CreateOrganization(ctx, CreateOrganizationCommand{
@@ -967,7 +972,7 @@ func TestCreateOrganization_RollsBackWhenPrimaryRegionMissing(t *testing.T) {
 
 func TestCreateOrganization_RollsBackWhenIdentityConflicts(t *testing.T) {
 	svc, repo := newTestService()
-	tx := svc.UOW.(testUnitOfWork)
+	tx := svc.UOW.(*testUnitOfWork)
 	tx.tenantRepo.identities["019abc-test-uuid-0001"] = &tenantidentities.TenantIdentity{
 		OrganizationID: "019abc-test-uuid-0001",
 		Status:         tenantidentities.StatusActive,
@@ -1005,7 +1010,7 @@ func TestDeleteOrganization_DecommissionsIdentityAndTopology(t *testing.T) {
 		t.Fatalf("DeleteOrganization() error = %v, want nil", err)
 	}
 
-	tx := svc.UOW.(testUnitOfWork)
+	tx := svc.UOW.(*testUnitOfWork)
 	identity := tx.tenantRepo.identities[org.ID]
 	if identity == nil {
 		t.Fatal("tenant identity row disappeared; want soft decommission")

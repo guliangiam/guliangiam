@@ -240,6 +240,8 @@ var resourceToActionKey = map[string]string{
 	resourceIdentityPools: resourceIdentityPools,
 	// ── Localization ──
 	resourceI18n: resourceI18n,
+	// ── Instance administration ──
+	resourceSystem: resourceSystem,
 }
 
 // frontendResourceAlias derives the frontend-facing resource slug and action
@@ -435,17 +437,17 @@ func adminPermissionSet() *UserPermissionSet {
 		"role:read", "role:write", "role:delete",
 		"permission:read", "permission:write", "permission:delete",
 		"provider:read", "provider:write", "provider:delete",
-		"cert:read", "cert:write", "cert:delete",
+		"cert:read", "cert:write", "cert:delete", "cert:export",
 		"webhook:read", "webhook:write", "webhook:delete",
 		"record:read", "record:write",
 		"session:read", "session:write",
 		"token:read", "token:write", "token:delete",
 		"enforcer:read", "enforcer:write", "enforcer:delete",
 		"policy:read", "policy:write", "policy:delete",
-		"key:read", "key:write", "key:delete",
+		"key:read", "key:write", "key:delete", "key:export",
 		// resourceSyncers maps to the "syncer" prefix. "sync:*" is kept as a
 		// compatibility alias until the SyncersPage guard migrates (F3.2b).
-		"syncer:read", "syncer:write", "syncer:delete",
+		"syncer:read", "syncer:write", "syncer:delete", "syncer:admin", "syncer:run",
 		"sync:read", "sync:write", "sync:delete",
 		"resource:read", "resource:write", "resource:delete",
 		"group:read", "group:write", "group:delete",
@@ -504,7 +506,7 @@ func adminPermissionSet() *UserPermissionSet {
 		// Localization
 		"i18n:read", "i18n:write",
 		// System
-		"dashboard:read",
+		"dashboard:read", "system:read",
 	}
 	resources := []string{
 		// IAM core
@@ -538,6 +540,8 @@ func adminPermissionSet() *UserPermissionSet {
 		resourceActions, resourceReBAC, resourceRisk, resourceMetering,
 		// Localization
 		resourceI18n,
+		// Instance administration
+		resourceSystem,
 	}
 	return &UserPermissionSet{Menus: fullMenus, Actions: actions, Resources: resources}
 }
@@ -619,28 +623,61 @@ func (s *Service) resolveFromRealCasbin(orgID string, roleSlugs []string) (actio
 				// Colon-scoped aliases are omitted here because the canonical
 				// map keys already produce the frontend-facing prefixes.
 				//
-				// act=="*" 必须展开为 read/write/delete：前端 hasAction /
-				// PermissionGuard 只做精确匹配（含别名），不会把 "prefix:*"
-				// 理解为通配，否则持通配策略的租户管理员会拿到几乎空白的菜单。
+				// act=="*" 默认展开为 read/write/delete；ReBAC 另补已声明的 check，前端仅精确匹配这些键。
 				verbs := []string{act}
 				if act == "*" {
 					verbs = []string{"read", "write", "delete"}
 				}
 				for resource, key := range resourceToActionKey {
+					// syncers:run/admin are route-enforced actions in addition to
+					// CRUD. A wildcard policy that includes syncer access must
+					// project them or the frontend hides executable controls.
+					if resource == resourceSyncers && act == "*" {
+						actions[key+":run"] = struct{}{}
+						actions[key+":admin"] = struct{}{}
+					}
+					// system:read is an explicit grant (OPEN-API-84). A wildcard
+					// role policy must not make the UI request endpoints that the
+					// route-level exact-grant model will reject. Only the full
+					// "*"/"*" super-admin policy expands to this single read key;
+					// system has no write/delete route or frontend guard.
+					if resource == resourceSystem {
+						if obj == "*" && act == "*" {
+							actions[key+":read"] = struct{}{}
+							resources[resource] = struct{}{}
+						}
+						continue
+					}
 					for _, verb := range verbs {
 						actions[key+":"+verb] = struct{}{}
 						if alias, changed := crudActionAlias(verb); changed {
 							actions[key+":"+alias] = struct{}{}
 						}
 					}
+					if act == "*" && key == resourceReBAC {
+						actions[key+":check"] = struct{}{}
+					}
 					resources[resource] = struct{}{}
 				}
 				continue
 			}
 
-			// 单个资源上的通配动作（obj 指定、act="*"）同样展开为 CRUD 三动作。
+			// system:* is not accepted by the route exact-grant model; do not
+			// advertise a synthesized system:read key.
+			if obj == resourceSystem && act == "*" {
+				continue
+			}
+
+			// 单个资源上的通配动作默认展开为 CRUD；ReBAC 另补已声明的 check。
 			if act == "*" {
-				for _, verb := range []string{"read", "write", "delete"} {
+				verbs := []string{"read", "write", "delete"}
+				if obj == resourceReBAC {
+					verbs = append(verbs, "check")
+				}
+				if obj == resourceSyncers {
+					verbs = append(verbs, "run", "admin")
+				}
+				for _, verb := range verbs {
 					actionKeys, resourceKeys := frontendPolicyKeys(obj, verb)
 					for _, key := range actionKeys {
 						actions[key] = struct{}{}
@@ -679,12 +716,18 @@ func (s *Service) resolveFromHardcodedSemantics(orgID string, roleSlugs []string
 		switch actor {
 		case "editor":
 			for resource, key := range resourceToActionKey {
+				if resource == resourceSystem {
+					continue
+				}
 				actions[key+":read"] = struct{}{}
 				actions[key+":write"] = struct{}{}
 				resources[resource] = struct{}{}
 			}
 		case "operator":
 			for resource, key := range resourceToActionKey {
+				if resource == resourceSystem {
+					continue
+				}
 				actions[key+":read"] = struct{}{}
 				actions[key+":write"] = struct{}{}
 				switch resource {
@@ -697,11 +740,17 @@ func (s *Service) resolveFromHardcodedSemantics(orgID string, roleSlugs []string
 			}
 		case "viewer":
 			for resource, key := range resourceToActionKey {
+				if resource == resourceSystem {
+					continue
+				}
 				actions[key+":read"] = struct{}{}
 				resources[resource] = struct{}{}
 			}
 		default:
 			for resource, key := range resourceToActionKey {
+				if resource == resourceSystem {
+					continue
+				}
 				actions[key+":read"] = struct{}{}
 				resources[resource] = struct{}{}
 			}

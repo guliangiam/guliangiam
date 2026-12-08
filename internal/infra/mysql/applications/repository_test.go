@@ -480,12 +480,16 @@ func TestRepository_Update_RevisionConflict(t *testing.T) {
 
 	mock.ExpectBegin()
 	mock.ExpectExec(regexp.QuoteMeta("UPDATE `applications`")).WithArgs(anyArgs(22)...).WillReturnResult(sqlmock.NewResult(0, 0))
+	mock.ExpectQuery(regexp.QuoteMeta(querySelectRevisionUpdate)).
+		WithArgs(app.ID, app.OrganizationID).
+		WillReturnRows(sqlmock.NewRows([]string{"revision"}).AddRow(int64(3)))
 	mock.ExpectRollback()
 
 	err := NewRepository(db).Update(context.Background(), app)
 	var conflict *apperrors.Error
 	require.True(t, errors.As(err, &conflict))
-	assert.Equal(t, apperrors.CodeConflict, conflict.Code)
+	assert.Equal(t, apperrors.CodePreconditionFailed, conflict.Code)
+	assert.Equal(t, int64(3), conflict.Meta["revision"])
 	assert.Equal(t, int64(2), app.Revision)
 	assert.NoError(t, mock.ExpectationsWereMet())
 }

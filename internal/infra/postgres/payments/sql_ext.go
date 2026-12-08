@@ -251,6 +251,8 @@ const (
 
 	ReconBatchGetByIDForOrganization = `SELECT ` + ReconBatchColumns + ` FROM "guliangiam".pay_recon_batches WHERE id = $1::uuid AND organization_id = guliangiam.resolve_org_id($2)`
 
+	ReconBatchRevisionForOrganization = `SELECT revision FROM "guliangiam".pay_recon_batches WHERE id = $1::uuid AND organization_id = guliangiam.resolve_org_id($2)`
+
 	ReconBatchList = `
 		SELECT ` + ReconBatchColumns + `
 		  FROM "guliangiam".pay_recon_batches
@@ -279,6 +281,7 @@ const (
 		   SET status=$1, diff_count=$2, total_local=$3, total_channel=$4,
 		       updated_at=$5, revision=$6
 		 WHERE id=$7::uuid AND revision=$8
+		   AND organization_id = guliangiam.resolve_org_id($9)
 	`
 
 	ReconItemColumns = `id, batch_id, diff_type, channel_order_no, local_payment_id,

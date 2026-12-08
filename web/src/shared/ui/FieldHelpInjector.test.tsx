@@ -2,7 +2,8 @@ import { describe, it, expect, beforeEach } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
-import { FieldHelpInjector } from "./FieldHelpInjector";
+import { FieldHelpInjector, reconcileInjectionTargets } from "./FieldHelpInjector";
+import { HelpTip } from "./FieldHelp";
 
 /**
  * 全局注入器的行为契约：
@@ -50,7 +51,7 @@ describe("FieldHelpInjector", () => {
 
     const user = userEvent.setup();
     await user.hover(label.querySelector(".gl-help-tip") as HTMLElement);
-    expect(await screen.findByText(/Login username/)).toBeInTheDocument();
+    expect(await screen.findByText(/Sign-in username within the organization/)).toBeInTheDocument();
   });
 
   it("未登记字段使用本地化兜底文案", async () => {
@@ -113,6 +114,128 @@ describe("FieldHelpInjector", () => {
       "concept.username",
     );
     expect(label.querySelector(".gl-help-slot")).not.toHaveAttribute("data-gl-help-fallback");
+  });
+
+  it("无 for/id 的本地化标签可用 data-gl-help-field 精确命中概念键", async () => {
+    renderInjector(
+      "/users",
+      <form>
+        {/* eslint-disable-next-line jsx-a11y/label-has-associated-control */}
+        <label className="gl-form-row__label" data-help-field="idCardFront">
+          身份证正面
+        </label>
+      </form>,
+    );
+
+    const label = screen.getByText("身份证正面").closest("label")!;
+    await waitFor(() => expect(label.querySelector(".gl-help-slot")).not.toBeNull());
+    expect(label.querySelector(".gl-help-slot")).toHaveAttribute(
+      "data-gl-help-resolved-key",
+      "concept.idCardFront",
+    );
+    expect(label.querySelector(".gl-help-slot")).not.toHaveAttribute("data-gl-help-fallback");
+  });
+
+  it("无 for/id 时优先使用当前路由 scope，并规范化括号标签", async () => {
+    renderInjector(
+      "/organizations/current",
+      <form>
+        {/* eslint-disable-next-line jsx-a11y/label-has-associated-control */}
+        <label className="gl-form-row__label">Admin Navigation</label>
+        {/* eslint-disable-next-line jsx-a11y/label-has-associated-control */}
+        <label className="gl-form-row__label">ID Card (Front)</label>
+      </form>,
+    );
+
+    await waitFor(() => {
+      const scoped = document.querySelector(
+        "[data-gl-help-resolved-key='organizations.adminNavigation']",
+      );
+      expect(scoped).not.toBeNull();
+      expect(scoped).not.toHaveAttribute("data-gl-help-fallback");
+      const card = document.querySelector("[data-gl-help-resolved-key='concept.iDCardFront']");
+      expect(card).not.toBeNull();
+      expect(card).not.toHaveAttribute("data-gl-help-fallback");
+    });
+  });
+
+  it("已有显式 HelpTip 的标签不重复注入", async () => {
+    renderInjector(
+      "/organizations",
+      <form>
+        <label className="ant-form-item-label" htmlFor="theme-name">
+          <span>Theme Name</span>
+          <HelpTip text="Theme preset help" />
+        </label>
+        <input id="theme-name" name="themeName" />
+      </form>,
+    );
+
+    await waitFor(() => {
+      const label = document.querySelector("label")!;
+      expect(label.querySelectorAll(".gl-help-tip")).toHaveLength(1);
+      expect(label.querySelector(".gl-help-slot")).toBeNull();
+      expect(label).not.toHaveAttribute("data-gl-help-done");
+    });
+  });
+
+  it("新增子树同时含旧帮助槽和新字段时仍补注入", async () => {
+    const { container } = renderInjector("/organizations", mountForm());
+    await waitFor(() => expect(container.querySelector(".gl-help-slot")).not.toBeNull());
+
+    const batch = document.createElement("div");
+    const existingSlot = document.createElement("span");
+    existingSlot.className = "gl-help-slot";
+    const late = document.createElement("label");
+    late.className = "gl-form-row__label";
+    late.htmlFor = "website";
+    late.textContent = "Website URL";
+    batch.append(existingSlot, late);
+    container.querySelector("form")!.append(batch);
+
+    await waitFor(() => expect(late.querySelector(".gl-help-tip")).not.toBeNull());
+  });
+
+  it("清理已随 Modal/Drawer 断连的 portal target", () => {
+    const connectedSlot = document.createElement("span");
+    document.body.appendChild(connectedSlot);
+    const detachedSlot = document.createElement("span");
+    const previous = [
+      { id: "live", slot: connectedSlot },
+      { id: "stale", slot: detachedSlot },
+    ];
+    const added = [{ id: "new", slot: document.createElement("span") }];
+
+    const reconciled = reconcileInjectionTargets(previous, added);
+    expect(reconciled.map((target) => target.id)).toEqual(["live", "new"]);
+    expect(reconcileInjectionTargets(previous, [])).toEqual([previous[0]]);
+    expect(reconcileInjectionTargets([previous[0]], [])).toBeInstanceOf(Array);
+    expect(reconcileInjectionTargets([previous[0]], [])[0]).toBe(previous[0]);
+    connectedSlot.remove();
+  });
+
+  it("反复挂载和移除弹窗字段后仍只为现存 label 保留帮助槽", async () => {
+    renderInjector("/users", mountForm());
+    await waitFor(() => expect(document.querySelectorAll(".gl-help-slot")).toHaveLength(2));
+
+    for (let cycle = 0; cycle < 3; cycle += 1) {
+      const modal = document.createElement("div");
+      const label = document.createElement("label");
+      label.className = "gl-form-row__label";
+      label.htmlFor = `modal-field-${cycle}`;
+      label.textContent = `Modal Field ${cycle}`;
+      modal.appendChild(label);
+      document.body.appendChild(modal);
+
+      await waitFor(() => expect(label.querySelector(".gl-help-tip")).not.toBeNull());
+      modal.remove();
+      await waitFor(() => expect(label.isConnected).toBe(false));
+    }
+
+    expect(document.querySelectorAll("body > div .gl-help-slot").length).toBeGreaterThanOrEqual(2);
+    expect(
+      document.querySelectorAll(".gl-help-slot[data-gl-help-resolved-key*='modalField']"),
+    ).toHaveLength(0);
   });
 
   it("为异步插入的字段补注入图标", async () => {

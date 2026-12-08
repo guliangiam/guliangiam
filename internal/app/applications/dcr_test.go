@@ -185,7 +185,7 @@ func dcrRegistrationService(repo *mockApplicationRepo) Service {
 	return Service{
 		Clock: fixedApplicationClock{},
 		UUID:  fixedApplicationUUID{},
-		UOW: appTestUOW{
+		UOW: &appTestUOW{
 			appRepo: repo,
 			orgRepo: &appTestOrgRepo{orgs: []*orgdomain.Organization{{ID: "org-1", Slug: "built-in"}}},
 		},

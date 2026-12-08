@@ -2,6 +2,7 @@ package ldapsync
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
 	"time"
 
@@ -77,7 +78,7 @@ func (s *Scheduler) tick() {
 		// DB-061: without a cross-process lock every replica would sync the same
 		// directory concurrently. The lock is per config and held for the whole
 		// execution, not per transaction.
-		release, acquired, lockErr := s.locks.TryLock(ctx, "ldapsync:config:"+config.ID)
+		release, acquired, lockErr := s.locks.TryLock(ctx, ldapSyncConfigLockKey(config.ID))
 		if lockErr != nil {
 			slog.ErrorContext(ctx, "LDAP scheduler: cannot acquire lock",
 				"config_id", config.ID,
@@ -97,18 +98,7 @@ func (s *Scheduler) tick() {
 
 // runConfigLocked executes one due config while holding its lock.
 func (s *Scheduler) runConfigLocked(ctx context.Context, config *ldaps.LdapSyncConfig, release func(context.Context) error) {
-	defer func() {
-		if release == nil {
-			return
-		}
-		// Use a fresh context: the caller's ctx may already be cancelled when the
-		// tick deadline is reached, and the lock must still be released.
-		releaseCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-		defer cancel()
-		if err := release(releaseCtx); err != nil {
-			slog.ErrorContext(releaseCtx, "LDAP scheduler: cannot release lock", "config_id", config.ID, "error", err)
-		}
-	}()
+	defer releaseLDAPSyncLock(config.ID, release)
 
 	slog.InfoContext(ctx, "LDAP scheduler: executing scheduled sync",
 		"config_id", config.ID,
@@ -133,28 +123,32 @@ func (s *Scheduler) runConfigLocked(ctx context.Context, config *ldaps.LdapSyncC
 		return
 	}
 
-	// Execute sync
+	// Execute sync. Terminal writes use a fresh, bounded System context below:
+	// this tick context may have expired while the directory was unreachable.
 	result, err := s.service.executeSync(ctx, config)
-	if err != nil {
-		slog.ErrorContext(ctx, "LDAP scheduler: sync failed",
-			"config_id", config.ID,
-			"error", err,
-		)
-		if markErr := s.service.syncRepo.MarkSyncComplete(ctx, config.ID, err.Error()); markErr != nil {
-			slog.WarnContext(ctx, "LDAP scheduler: mark failed sync complete",
-				"config_id", config.ID, "error", markErr)
-		}
-	} else {
-		if markErr := s.service.syncRepo.MarkSyncComplete(ctx, config.ID, ""); markErr != nil {
-			slog.WarnContext(ctx, "LDAP scheduler: mark sync complete",
-				"config_id", config.ID, "error", markErr)
-		}
+	finalizeScheduledSync(ctx, s.service.syncRepo, config, taskID, now, result, err)
+}
 
-		// Log task result
-		if createErr := s.service.syncRepo.CreateSyncTask(ctx, ldapSyncTaskFromResult(taskID, config, result, "scheduled", &now)); createErr != nil {
-			slog.WarnContext(ctx, "LDAP scheduler: persist sync task failed",
-				"config_id", config.ID, "task_id", taskID, "error", createErr)
-		}
+func finalizeScheduledSync(executionCtx context.Context, repo ldaps.SyncRepository, config *ldaps.LdapSyncConfig, taskID string, startedAt time.Time, result *ldaps.LdapSyncResult, execErr error) {
+	finalizeCtx, cancel := context.WithTimeout(context.Background(), ldapSyncFinalizeTimeout)
+	defer cancel()
+	finalizeCtx = tenantctx.System(finalizeCtx)
+
+	syncErr := ""
+	if execErr != nil {
+		syncErr = execErr.Error()
+		slog.ErrorContext(executionCtx, "LDAP scheduler: sync failed", "config_id", config.ID, "error", execErr)
+	}
+	if markErr := repo.MarkSyncComplete(finalizeCtx, config.ID, syncErr); markErr != nil {
+		slog.WarnContext(executionCtx, "LDAP scheduler: mark sync complete", "config_id", config.ID, "error", markErr)
+	}
+	if execErr != nil {
+		return
+	}
+
+	task := ldapSyncTaskFromResult(taskID, config, result, "scheduled", &startedAt)
+	if createErr := repo.CreateSyncTask(finalizeCtx, task); createErr != nil {
+		slog.WarnContext(executionCtx, "LDAP scheduler: persist sync task failed", "config_id", config.ID, "task_id", taskID, "error", createErr)
 	}
 }
 
@@ -166,7 +160,13 @@ func ldapSyncTaskFromResult(id string, config *ldaps.LdapSyncConfig, result *lda
 	completedAt := time.Now()
 	status := "succeeded"
 	if result.UsersFailed > 0 {
-		status = "partial"
+		// The schema has no partial state. Keep the run retryable at config
+		// level (idle), but represent the task truthfully as failed.
+		status = "failed"
+	}
+	errorMessage := ""
+	if result.UsersFailed > 0 {
+		errorMessage = fmt.Sprintf("LDAP sync completed with %d failed users", result.UsersFailed)
 	}
 	return &ldaps.LdapSyncTask{
 		ID:             id,
@@ -174,6 +174,7 @@ func ldapSyncTaskFromResult(id string, config *ldaps.LdapSyncConfig, result *lda
 		LdapID:         config.LdapID,
 		ConfigID:       config.ID,
 		Status:         status,
+		ErrorMessage:   errorMessage,
 		TriggerType:    triggerType,
 		UsersSynced:    result.UsersSynced,
 		UsersCreated:   result.UsersCreated,

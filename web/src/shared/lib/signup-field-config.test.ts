@@ -12,30 +12,35 @@ describe("getSignupItems", () => {
     expect(getSignupItems({})).toEqual(getDefaultSignupItems());
   });
 
-  it("overrides defaults by name and keeps default order", () => {
-    const merged = getSignupItems({
+  // FE-B-17：管理员配置即权威。默认项不再作基底补进列表，否则预览会渲染出
+  // 真实注册页没有的字段，「配置-预览-真实页面」一致性就此失效。
+  it("renders only the configured items in the configured order", () => {
+    const items = getSignupItems({
+      signupItems: [
+        { name: "Email", visible: true, required: true, prompted: false },
+        { name: "Username", visible: true, required: false, prompted: false },
+      ],
+    });
+    expect(items.map((item) => item.name)).toEqual(["Email", "Username"]);
+    expect(items.find((item) => item.name === "Email")?.required).toBe(true);
+  });
+
+  it("keeps a configured item's own attributes without merging the default row", () => {
+    const items = getSignupItems({
       signupItems: [{ name: "Email", visible: true, required: true, prompted: false }],
     });
-    const email = merged.find((item) => item.name === "Email");
-    expect(email?.required).toBe(true);
-    expect(merged.map((item) => item.name)).toEqual(
-      getDefaultSignupItems().map((item) => item.name),
-    );
+    expect(items).toHaveLength(1);
+    expect(items[0]).toEqual({ name: "Email", visible: true, required: true, prompted: false });
   });
 
-  it("appends custom-only items after the defaults", () => {
-    const merged = getSignupItems({
-      signupItems: [{ name: "Bio", visible: true, required: false, prompted: false }],
+  it("drops invisible items but keeps a custom-only row", () => {
+    const items = getSignupItems({
+      signupItems: [
+        { name: "Phone", visible: false, required: false, prompted: false },
+        { name: "Bio", visible: true, required: false, prompted: false },
+      ],
     });
-    expect(merged[merged.length - 1].name).toBe("Bio");
-    expect(merged.length).toBe(getDefaultSignupItems().length + 1);
-  });
-
-  it("ignores unnamed rows instead of crashing", () => {
-    const merged = getSignupItems({
-      signupItems: [{ name: "", visible: true, required: false, prompted: false }],
-    });
-    expect(merged).toEqual(getDefaultSignupItems());
+    expect(items.map((item) => item.name)).toEqual(["Bio"]);
   });
 });
 

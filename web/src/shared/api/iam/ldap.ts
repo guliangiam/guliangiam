@@ -7,6 +7,7 @@ import {
   iamPostRaw,
   type IamListParams,
   iamListWithPagination,
+  withOrgQuery,
 } from "./client";
 import {
   LDAPS,
@@ -134,16 +135,20 @@ export type IamLdapSyncResult = {
 export const getIamLdaps = (params?: IamListParams) => iamList<IamLdapItem>(LDAPS, params);
 export const getIamLdapsPaginated = (params?: IamListParams) =>
   iamListWithPagination<IamLdapItem>(LDAPS, params);
-export const getIamLdap = (id: string) => iamGet<IamLdapDetail>(LDAP_BY_ID(id));
+export const getIamLdap = (id: string, organizationId?: string) =>
+  iamGet<IamLdapDetail>(withOrgQuery(LDAP_BY_ID(id), organizationId));
 export const createIamLdap = (p: IamCreateLdapPayload) => iamCreate(LDAPS, p);
-export const patchIamLdap = (id: string, p: IamPatchLdapPayload) => iamPatch(LDAP_BY_ID(id), p);
-export const deleteIamLdap = (id: string) => iamDelete(LDAP_BY_ID(id));
+export const patchIamLdap = (id: string, p: IamPatchLdapPayload, organizationId?: string) =>
+  iamPatch(withOrgQuery(LDAP_BY_ID(id), organizationId), p);
+export const deleteIamLdap = (id: string, organizationId?: string) =>
+  iamDelete(withOrgQuery(LDAP_BY_ID(id), organizationId));
 
 // LDAP Sync operations
-export const getIamLdapPreviewUsers = (id: string) =>
-  iamGet<IamLdapPreviewResult>(LDAP_PREVIEW_USERS(id));
+export const getIamLdapPreviewUsers = (id: string, organizationId?: string) =>
+  iamGet<IamLdapPreviewResult>(withOrgQuery(LDAP_PREVIEW_USERS(id), organizationId));
 
-export const syncIamLdap = (id: string, payload?: { uuids?: string[] }) =>
-  iamCreate(LDAP_SYNC(id), payload ?? {});
+export const syncIamLdap = (id: string, payload?: { uuids?: string[] }, organizationId?: string) =>
+  iamCreate(withOrgQuery(LDAP_SYNC(id), organizationId), payload ?? {});
 
-export const testIamLdapConnection = (id: string) => iamPostRaw(LDAP_TEST_CONNECTION(id));
+export const testIamLdapConnection = (id: string, organizationId?: string) =>
+  iamPostRaw(withOrgQuery(LDAP_TEST_CONNECTION(id), organizationId));

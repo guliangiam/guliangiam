@@ -15,7 +15,7 @@ func TestService_RevokeSession_EmitsSSFSessionRevoked(t *testing.T) {
 	now := time.Now()
 	repo := &mockSessionRepo{sessions: []*domain.Session{{ID: "sess-1", UserID: "user-1", OrganizationID: "org-1"}}}
 	outboxRepo := &mockOutboxRepo{}
-	svc := Service{Clock: fakeClock{fixedTime: now}, UOW: testUnitOfWork{
+	svc := Service{Clock: fakeClock{fixedTime: now}, UOW: &testUnitOfWork{
 		sessionRepo: repo,
 		recordsRepo: &mockRecordsRepo{},
 		outboxRepo:  outboxRepo,

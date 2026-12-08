@@ -3,6 +3,7 @@ import { App, Button, Popconfirm, Space } from "antd";
 import { Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { useSessionStore } from "@/features/session/session-store";
+import { type OrganizationScopedDeleteKey } from "@/shared/hooks/useTargetOrganizationId";
 import { getIamResourcesPaginated, deleteIamResource } from "@/shared/api/iam";
 import { queryKeys } from "@/shared/api/query-keys";
 import { renderCrudListView } from "@/shared/ui/CrudListPage";
@@ -13,10 +14,10 @@ import { resourceTypeOptions } from "@/shared/constants/enums";
 import { useApplicationNames } from "@/shared/hooks/useResourceNames";
 import { LinkButton } from "@/shared/ui/LinkButton";
 import { formatFileSize } from "@/shared/lib/file-size";
-import { localizedError } from "@/shared/lib/server-error";
 
 type ResourceRow = {
   id: string;
+  organizationId: string;
   name: string;
   displayName?: string;
   type?: string;
@@ -25,6 +26,8 @@ type ResourceRow = {
   fileSize?: number;
   mimeType?: string;
 };
+
+type ResourceDeleteKey = OrganizationScopedDeleteKey;
 
 type ResourceParams = {
   page: number;
@@ -43,7 +46,7 @@ export default function ResourcesPage() {
   const { nameMap: appNameMap } = useApplicationNames(organization?.id ?? undefined);
   const [orgFilter, setOrgFilter] = useState(organization?.id ?? "");
 
-  const list = useCrudList<ResourceRow, ResourceParams, string>({
+  const list = useCrudList<ResourceRow, ResourceParams, ResourceDeleteKey>({
     enabled: account !== null,
     buildQueryKey: (p) =>
       [
@@ -65,13 +68,21 @@ export default function ResourcesPage() {
       },
     }),
     paginatedFn: getIamResourcesPaginated,
-    deleteFn: deleteIamResource,
+    deleteFn: ({ id, organizationId }) => deleteIamResource(id, organizationId),
     invalidateKeysOnDelete: [queryKeys.resources.all],
     onDeleteSuccess: () => message.success(tc("deleteSuccess")),
+    allowedSortFields: [],
+    allowedFilterValues: {
+      type: resourceTypeOptions().map((option) => option.value),
+    },
   });
 
-  return renderCrudListView<ResourceRow, ResourceParams, string>(
+  return renderCrudListView<ResourceRow, ResourceParams, ResourceDeleteKey>(
     {
+      rowKeyToDeleteKey: (record) => ({
+        id: record.id,
+        organizationId: record.organizationId,
+      }),
       // ── UI ──
       title: tr("title"),
       description: tr("description"),
@@ -116,7 +127,15 @@ export default function ResourcesPage() {
           width: 200,
           fixed: "left",
           render: (v: string, r: ResourceRow) =>
-            r.id ? <Link to={`/resources/${r.id}`}>{v}</Link> : v,
+            r.id ? (
+              <Link
+                to={`/resources/${r.id}?organizationId=${encodeURIComponent(r.organizationId)}`}
+              >
+                {v}
+              </Link>
+            ) : (
+              v
+            ),
         },
         { title: tc("displayName"), dataIndex: "displayName", key: "displayName" },
         { title: tc("type"), dataIndex: "type", key: "type" },
@@ -155,15 +174,22 @@ export default function ResourcesPage() {
           fixed: "right",
           render: (_, record) => (
             <div style={{ display: "flex", gap: 4, flexWrap: "nowrap" }}>
-              <LinkButton type="link" size="small" to={`/resources/${record.id}`}>
+              <LinkButton
+                type="link"
+                size="small"
+                to={`/resources/${record.id}?organizationId=${encodeURIComponent(record.organizationId)}`}
+              >
                 {tc("edit")}
               </LinkButton>
               <Popconfirm
                 title={tc("confirmDelete")}
+                description={record.name}
+                okButtonProps={{ danger: true, loading: list.deleteMutation.isPending }}
                 onConfirm={() =>
-                  deleteIamResource(record.id)
-                    .then(() => message.success(tc("deleteSuccess")))
-                    .catch((e) => message.error(localizedError(e, tc, "common:error")))
+                  list.deleteMutation.mutate({
+                    id: record.id,
+                    organizationId: record.organizationId,
+                  })
                 }
               >
                 <Button type="link" size="small" danger>

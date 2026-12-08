@@ -1,17 +1,13 @@
 package auth
 
 import (
-	"bytes"
 	"context"
 	"crypto/sha256"
-	"encoding/base64"
 	"encoding/hex"
-	"os"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/require"
 
 	apptokens "github.com/guliangiam/guliangiam/internal/app/tokens"
@@ -47,23 +43,16 @@ func tokenHashForTest(value string) string {
 // OPEN-API-63: the refresh_token grant authenticates the client, rotates the
 // token pair and revokes the old refresh token.
 func TestExchangeRefreshTokenPostgres(t *testing.T) {
-	dsn := os.Getenv("GIAM_TEST_PG_DSN")
-	if dsn == "" {
-		t.Skip("GIAM_TEST_PG_DSN is required for the refresh_token grant test")
-	}
-	// Organization reads decrypt confidential fields through the global field
-	// encryptor; the refresh grant needs a test-only 32-byte key.
-	if os.Getenv("ENCRYPTION_KEY_CURRENT") == "" {
-		os.Setenv("ENCRYPTION_KEY_CURRENT", base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{0x5a}, 32)))
-	}
+	pool := newPushLoginPGPool(t)
+	fixture := seedPushLoginPGFixture(t, pool)
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
-	pool, err := pgxpool.New(ctx, dsn)
-	require.NoError(t, err)
-	t.Cleanup(pool.Close)
 
-	var orgID, userID, appID, clientID string
-	require.NoError(t, pool.QueryRow(ctx, "SELECT a.organization_id::text, u.id::text, a.id::text, a.client_id FROM guliangiam.applications a JOIN guliangiam.users u ON u.organization_id = a.organization_id JOIN guliangiam.organizations o ON o.id = a.organization_id WHERE a.slug = 'app-built-in' AND o.slug = 'built-in' AND u.username = 'admin' LIMIT 1").Scan(&orgID, &userID, &appID, &clientID))
+	clientID := uuid.NewString()
+	_, err := pool.Exec(ctx, "UPDATE guliangiam.applications SET client_id = $1 WHERE id = $2::uuid", clientID, fixture.appID)
+	require.NoError(t, err)
+	_, err = pool.Exec(ctx, "INSERT INTO guliangiam.app_oauth_config (application_id, grant_types) VALUES ($1::uuid, $2)", fixture.appID, []string{"refresh_token"})
+	require.NoError(t, err)
 
 	accessID, refreshID := uuid.NewString(), uuid.NewString()
 	oldAccess, oldRefresh := "gl_pat_pg_"+uuid.NewString(), "gl_prt_pg_"+uuid.NewString()
@@ -76,9 +65,9 @@ func TestExchangeRefreshTokenPostgres(t *testing.T) {
 	exec("DELETE FROM guliangiam.refresh_tokens WHERE token_hash = $1", tokenHashForTest(oldRefresh))
 	exec("DELETE FROM guliangiam.access_tokens WHERE token_hash = $1", tokenHashForTest(oldAccess))
 	exec("INSERT INTO guliangiam.access_tokens (id, user_id, application_id, token_hash, token_prefix, scopes, audience, expires_at, created_at, updated_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$8,$8)",
-		accessID, userID, appID, tokenHashForTest(oldAccess), "gl_pat", []string{"openid", "profile"}, []string{"api"}, now.Add(time.Hour))
+		accessID, fixture.userID, fixture.appID, tokenHashForTest(oldAccess), "gl_pat", []string{"openid", "profile"}, []string{"api"}, now.Add(time.Hour))
 	exec("INSERT INTO guliangiam.refresh_tokens (id, user_id, application_id, token_hash, token_prefix, scopes, audience, access_token_id, family_id, expires_at, created_at, updated_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$1,$9,$9,$9)",
-		refreshID, userID, appID, tokenHashForTest(oldRefresh), "gl_prt", []string{"openid", "profile"}, []string{"api"}, accessID, now.Add(24*time.Hour))
+		refreshID, fixture.userID, fixture.appID, tokenHashForTest(oldRefresh), "gl_prt", []string{"openid", "profile"}, []string{"api"}, accessID, now.Add(24*time.Hour))
 	t.Cleanup(func() {
 		cleanupCtx, cleanupCancel := context.WithTimeout(context.Background(), time.Minute)
 		defer cleanupCancel()

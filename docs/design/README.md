@@ -23,6 +23,8 @@
 
 ### `auth/` — 认证与登录
 
+本表是 `docs/design/auth/` 的目录索引；新增、删除或合并设计文档时同步本表。完整清单以该目录为准，不在正文硬编码易漂移的文档数量。
+
 | 文件 | 内容 |
 |------|------|
 | [login.md](auth/login.md) | 登录认证流程（用户名密码路径、Transport → App → Domain 调用链） |
@@ -30,7 +32,7 @@
 | [oauth2.md](auth/oauth2.md) | OAuth2 授权码流程（SP → IdP → code → token 时序） |
 | [qrcode.md](auth/qrcode.md) | QR Code 登录时序（创建 → 扫码 → 确认 → 换取） |
 | [saml.md](auth/saml.md) | SAML/CAS 协议规格（双角色 IdP/SP、SSO/SLO、元数据、票据模型） |
-| [webauthn.md](auth/webauthn.md) | WebAuthn/Passkey 完整 ceremony（注册 14 项校验、认证 6 项、挑战持久化 + Liquid Auth/Passkey 登录替换设计） |
+| [webauthn.md](auth/webauthn.md) | WebAuthn/Passkey ceremony（注册与认证校验、挑战持久化、应用绑定、BE/BS 语义、浏览器会话安全） |
 | [faceid.md](auth/faceid.md) | Face ID 活体检测登录（init/verify/complete 三步 Ceremony、Provider SPI、TTL 与尝试次数收敛、一次性消费、与 MFA/Session/Audit 集成、等保 2.0 三级对齐） |
 | [network-identity.md](auth/network-identity.md) | 国家网络身份认证接入（规划态设计；NCI 领域端口、国密 TLS/数字信封/时钟自检、去标识化身份绑定、登录与实名分离、会话表与审计口径、前端入口；落地边界见该文件 §1） |
 
@@ -75,6 +77,7 @@
 | [integration.md](infrastructure/integration.md) | 外部系统接口适配（IdP/通知/存储/支付 + SSE 实时事件流） |
 | [providers.md](infrastructure/providers.md) | 统一 Provider 注册与配置中心（身份/AI/支付/通知四族收敛、双轨边界、生命周期、密钥与迁移路径） |
 | [agent.md](infrastructure/agent.md) | Agent 运行时与注册中心 |
+| [encryption.md](infrastructure/encryption.md) | 根密钥托管与生产软件 KEK 逃生开关（KeyProvider 基线、ALLOW_SOFTWARE_KEK_IN_PROD 显式 opt-in、启动告警与就绪面投影、三阶段 KMS/Vault 迁移；契约登记与边界见该文件 §1，开放项 OPEN-API-97） |
 
 ### `frontend/` — 控制台（前端）规范
 

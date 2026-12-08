@@ -2,6 +2,7 @@ package radiusconfigs
 
 import (
 	"context"
+	audituow "github.com/guliangiam/guliangiam/internal/app/uow/mock"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -117,14 +118,14 @@ func (r *idorRadiusRecords) Create(_ context.Context, record *recordsdomain.Reco
 }
 
 type idorRadiusUOW struct {
-	appuow.UnitOfWork
+	audituow.AuditUOW
 	repo    domain.Repository
 	records *idorRadiusRecords
 }
 
 func (u *idorRadiusUOW) RadiusConfigs() domain.Repository  { return u.repo }
-func (u *idorRadiusUOW) Records() recordsdomain.Repository { return u.records }
-func (u *idorRadiusUOW) Outbox() domainoutbox.Repository   { return nil }
+func (u *idorRadiusUOW) Records() recordsdomain.Repository { return u.RecordsOrNoop(u.records) }
+func (u *idorRadiusUOW) Outbox() domainoutbox.Repository   { return u.OutboxOrNoop(nil) }
 func (u *idorRadiusUOW) WithinTransaction(ctx context.Context, fn func(context.Context, appuow.UnitOfWork) error) error {
 	return fn(ctx, u)
 }

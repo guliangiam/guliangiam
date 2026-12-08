@@ -1,4 +1,5 @@
 import { Alert, App, Button, Modal } from "antd";
+import { copyText } from "@/shared/lib/clipboard";
 import { QRCodeSVG } from "qrcode.react";
 import { useTranslation } from "react-i18next";
 
@@ -25,10 +26,9 @@ export default function IdvVerifyQrModal({ open, verifyUrl, onClose }: IdvVerify
   const canCopy = typeof navigator !== "undefined" && !!navigator.clipboard;
 
   const copyLink = async () => {
-    try {
-      await navigator.clipboard.writeText(verifyUrl);
+    if (await copyText(verifyUrl)) {
       message.success(t("common:copySuccess"));
-    } catch {
+    } else {
       message.error(t("common:copyFailed"));
     }
   };
@@ -47,7 +47,7 @@ export default function IdvVerifyQrModal({ open, verifyUrl, onClose }: IdvVerify
           title={t("verifyIdQrHint")}
           style={{ width: "100%", alignItems: "center" }}
         />
-        <QRCodeSVG value={verifyUrl} size={220} />
+        <QRCodeSVG value={verifyUrl} size={220} title={t("verifyIdQrTitle")} />
         {canCopy ? <Button onClick={() => void copyLink()}>{t("verifyIdCopyLink")}</Button> : null}
       </div>
     </Modal>

@@ -2,6 +2,7 @@ package sessions
 
 import (
 	"context"
+	"github.com/guliangiam/guliangiam/internal/platform/clock"
 	"testing"
 	"time"
 
@@ -32,7 +33,7 @@ func requireErrorCode(t *testing.T, err error, want apperrors.Code) {
 
 func TestGetSessionForOrganization_EmptyOrgRejected(t *testing.T) {
 	repo := tenantSessionRepo("org-1")
-	svc := Service{UOW: testUnitOfWork{sessionRepo: repo}}
+	svc := Service{Clock: clock.SystemClock{}, UOW: &testUnitOfWork{sessionRepo: repo}}
 
 	_, err := svc.GetSessionForOrganization(context.Background(), "sess-tenant", "")
 	requireErrorCode(t, err, apperrors.CodeInvalidArgument)
@@ -40,7 +41,7 @@ func TestGetSessionForOrganization_EmptyOrgRejected(t *testing.T) {
 
 func TestGetSessionForOrganization_ForeignTenantNotFound(t *testing.T) {
 	repo := tenantSessionRepo("org-1")
-	svc := Service{UOW: testUnitOfWork{sessionRepo: repo}}
+	svc := Service{Clock: clock.SystemClock{}, UOW: &testUnitOfWork{sessionRepo: repo}}
 
 	_, err := svc.GetSessionForOrganization(context.Background(), "sess-tenant", "org-2")
 	requireErrorCode(t, err, apperrors.CodeNotFound)
@@ -48,7 +49,7 @@ func TestGetSessionForOrganization_ForeignTenantNotFound(t *testing.T) {
 
 func TestGetSessionForOrganization_OwnTenantSucceeds(t *testing.T) {
 	repo := tenantSessionRepo("org-1")
-	svc := Service{UOW: testUnitOfWork{sessionRepo: repo}}
+	svc := Service{Clock: clock.SystemClock{}, UOW: &testUnitOfWork{sessionRepo: repo}}
 
 	detail, err := svc.GetSessionForOrganization(context.Background(), "sess-tenant", "org-1")
 	if err != nil {
@@ -62,7 +63,7 @@ func TestGetSessionForOrganization_OwnTenantSucceeds(t *testing.T) {
 func TestDeleteSessionForOrganization_ForeignTenantRejected(t *testing.T) {
 	repo := tenantSessionRepo("org-1")
 	records := &mockRecordsRepo{}
-	svc := Service{Clock: fakeClock{fixedTime: time.Now()}, UOW: testUnitOfWork{sessionRepo: repo, recordsRepo: records}}
+	svc := Service{Clock: fakeClock{fixedTime: time.Now()}, UOW: &testUnitOfWork{sessionRepo: repo, recordsRepo: records}}
 
 	err := svc.DeleteSessionForOrganization(context.Background(), "sess-tenant", "org-2")
 	requireErrorCode(t, err, apperrors.CodeNotFound)
@@ -77,7 +78,7 @@ func TestDeleteSessionForOrganization_ForeignTenantRejected(t *testing.T) {
 func TestDeleteSessionForOrganization_OwnTenantAuditsEntityOrganization(t *testing.T) {
 	repo := tenantSessionRepo("org-1")
 	records := &mockRecordsRepo{}
-	svc := Service{Clock: fakeClock{fixedTime: time.Now()}, UOW: testUnitOfWork{sessionRepo: repo, recordsRepo: records}}
+	svc := Service{Clock: fakeClock{fixedTime: time.Now()}, UOW: &testUnitOfWork{sessionRepo: repo, recordsRepo: records}}
 
 	if err := svc.DeleteSessionForOrganization(context.Background(), "sess-tenant", "org-1"); err != nil {
 		t.Fatalf("DeleteSessionForOrganization() error = %v", err)
@@ -97,7 +98,7 @@ func TestRevokeSessionForOrganization_ForeignTenantRejected(t *testing.T) {
 	repo := tenantSessionRepo("org-1")
 	records := &mockRecordsRepo{}
 	outbox := &mockOutboxRepo{}
-	svc := Service{Clock: fakeClock{fixedTime: time.Now()}, UOW: testUnitOfWork{sessionRepo: repo, recordsRepo: records, outboxRepo: outbox}}
+	svc := Service{Clock: fakeClock{fixedTime: time.Now()}, UOW: &testUnitOfWork{sessionRepo: repo, recordsRepo: records, outboxRepo: outbox}}
 
 	err := svc.RevokeSessionForOrganization(context.Background(), "sess-tenant", "org-2")
 	requireErrorCode(t, err, apperrors.CodeNotFound)
@@ -113,7 +114,7 @@ func TestRevokeSessionForOrganization_OwnTenantAuditsEntityOrganization(t *testi
 	repo := tenantSessionRepo("org-1")
 	records := &mockRecordsRepo{}
 	outbox := &mockOutboxRepo{}
-	svc := Service{Clock: fakeClock{fixedTime: time.Now()}, UOW: testUnitOfWork{sessionRepo: repo, recordsRepo: records, outboxRepo: outbox}}
+	svc := Service{Clock: fakeClock{fixedTime: time.Now()}, UOW: &testUnitOfWork{sessionRepo: repo, recordsRepo: records, outboxRepo: outbox}}
 
 	if err := svc.RevokeSessionForOrganization(context.Background(), "sess-tenant", "org-1"); err != nil {
 		t.Fatalf("RevokeSessionForOrganization() error = %v", err)
@@ -131,7 +132,7 @@ func TestRevokeSessionForOrganization_OwnTenantAuditsEntityOrganization(t *testi
 
 func TestUpdateSessionForOrganization_ForeignTenantRejected(t *testing.T) {
 	repo := tenantSessionRepo("org-1")
-	svc := Service{Clock: fakeClock{fixedTime: time.Now()}, UOW: testUnitOfWork{sessionRepo: repo}}
+	svc := Service{Clock: fakeClock{fixedTime: time.Now()}, UOW: &testUnitOfWork{sessionRepo: repo}}
 	state := string(domain.StateIdle)
 
 	err := svc.UpdateSessionForOrganization(context.Background(), UpdateSessionCommand{

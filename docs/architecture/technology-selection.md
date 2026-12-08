@@ -195,7 +195,7 @@ Zustand v5 作为全局客户端状态管理继续保持；TanStack Query v5 作
 
 ### 选型结论
 
-PostgreSQL 继续作为唯一运行期主数据库基线。ADR-023 多方言抽象（`internal/infra/dialect/`）保留，**MySQL 等镜像方言不承诺功能等价**：能力差异按能力矩阵处置——RLS 缺失时仓储显式 `organization_id` 过滤、SKIP LOCKED 用方言等价语义、审计链等无等价实现的能力返回 `NewUnimplemented`；完整运行期启动受启动探针受控拒绝（`DB_DRIVER=mysql` fail-fast）。能力矩阵见《data-model》§3.1 与 ADR-023，开放项状态以 `contracts/registries/open-items.yaml`（OPEN-API-35/36/37）为准。
+PostgreSQL 继续作为唯一运行期主数据库基线。ADR-023 多方言抽象（`internal/infra/dialect/`）保留，**MySQL 等镜像方言不承诺功能等价**：能力差异按能力矩阵处置——RLS 缺失时仓储显式 `organization_id` 过滤、SKIP LOCKED 用方言等价语义、审计链等无等价实现的能力返回 `NewUnimplemented`。`DB_DRIVER=mysql` 可从组合根启动并处理请求，但不承诺 PostgreSQL 独占能力；仓储或 schema 探针不匹配时受控 fail-fast。能力矩阵见《data-model》§3.1 与 ADR-023，开放项状态以 `contracts/registries/open-items.yaml`（OPEN-API-35/36/37/73/74）为准。
 
 ---
 
@@ -242,7 +242,7 @@ PostgreSQL 继续作为唯一运行期主数据库基线。ADR-023 多方言抽�
 | 项目 | 值 |
 |------|----|
 | 模式 | PostgreSQL Outbox + 幂等 Worker（ADR-008） |
-| 传输 | Worker 进程领约（SKIP LOCKED）→ 处理幂等 → 投递外部 |
+| 传输 | 服务进程内 Outbox Worker 领约（SKIP LOCKED）→ 处理幂等 → 投递外部；独立 Worker 进程为可选部署形态 |
 | 用途 | Webhook、通知、SCIM 同步、计量事件等副作用 |
 | 理由 | 模块化单体阶段不引入外部消息队列，避免分布式事务；跨模块一致性依赖本地事务保证 |
 

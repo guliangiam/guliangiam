@@ -253,23 +253,13 @@ export function getDefaultSignupItems(): SignupItem[] {
   ];
 }
 
-/** 与 getSigninItems 同策略：默认项为基底，用户配置按 name 覆盖/追加。
- * 预览帧与真实注册页共用，保证必需字段始终可渲染。 */
+/**
+ * 注册项的权威来源是管理员配置：已保存的列表按原成员、原顺序渲染，预览帧与
+ * 真实注册页因此必然一致。不再向配置里补默认项——补项会让预览出现真实页没有
+ * 的字段，违反「配置-预览-真实页面保持一致」。只有从未配置过的应用回退默认项。
+ */
 export function getSignupItems(application: { signupItems?: SignupItem[] | null }): SignupItem[] {
   const custom = application.signupItems ?? [];
   if (custom.length === 0) return getDefaultSignupItems();
-
-  const customByName = new Map<string, SignupItem>();
-  for (const item of custom) {
-    const name = (item?.name ?? "").trim();
-    if (name) customByName.set(name, item);
-  }
-  const defaults = getDefaultSignupItems();
-  const merged = defaults.map((def) => customByName.get(def.name) ?? def);
-  const defaultNames = new Set(defaults.map((it) => it.name));
-  for (const item of custom) {
-    const name = (item?.name ?? "").trim();
-    if (name && !defaultNames.has(name)) merged.push(item);
-  }
-  return merged;
+  return custom.filter((item) => item.visible !== false);
 }

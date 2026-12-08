@@ -2,6 +2,8 @@ package rules
 
 import (
 	"context"
+	audituow "github.com/guliangiam/guliangiam/internal/app/uow/mock"
+	"github.com/guliangiam/guliangiam/internal/platform/clock"
 	"testing"
 	"time"
 
@@ -143,6 +145,7 @@ func (r *mockRuleRepo) Delete(ctx context.Context, id, organizationID string) er
 // ---------------------------------------------------------------------------
 
 type testUnitOfWork struct {
+	audituow.AuditUOW
 	ruleRepo *mockRuleRepo
 }
 
@@ -175,7 +178,7 @@ func (u testUnitOfWork) PlatformAdminScopes() platformadmins.PlatformAdminScopeR
 func (u testUnitOfWork) CrossTenantOps() crosstenantops.TicketRepository                  { return nil }
 func (u testUnitOfWork) Pricings() pricingdomain.Repository                               { return nil }
 func (u testUnitOfWork) Products() productdomain.Repository                               { return nil }
-func (u testUnitOfWork) Records() recordsdomain.Repository                                { return nil }
+func (u *testUnitOfWork) Records() recordsdomain.Repository                               { return u.RecordsOrNoop(nil) }
 func (u testUnitOfWork) Resources() resourcedomain.Repository                             { return nil }
 func (u testUnitOfWork) Roles() roledomain.Repository                                     { return nil }
 func (u testUnitOfWork) Syncers() syncerdomain.Repository                                 { return nil }
@@ -218,9 +221,9 @@ func (u testUnitOfWork) Actions() actionsdomain.Repository { return nil }
 
 func (u testUnitOfWork) Metering() meteringdomain.Repository { return nil }
 
-func (u testUnitOfWork) Outbox() domainoutbox.Repository { return nil }
+func (u *testUnitOfWork) Outbox() domainoutbox.Repository { return u.OutboxOrNoop(nil) }
 
-func (u testUnitOfWork) WithinTransaction(ctx context.Context, fn func(ctx context.Context, tx appuow.UnitOfWork) error) error {
+func (u *testUnitOfWork) WithinTransaction(ctx context.Context, fn func(ctx context.Context, tx appuow.UnitOfWork) error) error {
 	return fn(ctx, u)
 }
 func (u testUnitOfWork) IGA() igadomain.Repository { return nil }
@@ -232,7 +235,7 @@ func (u testUnitOfWork) IGA() igadomain.Repository { return nil }
 func TestService_NewRule(t *testing.T) {
 	clock := fakeClock{fixedTime: time.Now()}
 	uuid := fakeUUIDGenerator{fixedID: "019test-rule-id"}
-	svc := Service{Clock: clock, UUID: uuid, UOW: testUnitOfWork{}}
+	svc := Service{Clock: clock, UUID: uuid, UOW: &testUnitOfWork{}}
 
 	enabled := true
 	rule, err := svc.NewRule(CreateRuleCommand{
@@ -268,7 +271,7 @@ func TestService_NewRule(t *testing.T) {
 func TestService_NewRule_DefaultEnabled(t *testing.T) {
 	clock := fakeClock{fixedTime: time.Now()}
 	uuid := fakeUUIDGenerator{fixedID: "019test-rule-id"}
-	svc := Service{Clock: clock, UUID: uuid, UOW: testUnitOfWork{}}
+	svc := Service{Clock: clock, UUID: uuid, UOW: &testUnitOfWork{}}
 
 	rule, err := svc.NewRule(CreateRuleCommand{
 		OrganizationID: "org-1",
@@ -290,7 +293,7 @@ func TestService_CreateRule_Validation(t *testing.T) {
 	svc := Service{
 		Clock: fakeClock{fixedTime: time.Now()},
 		UUID:  fakeUUIDGenerator{fixedID: "019test-rule-id"},
-		UOW:   testUnitOfWork{ruleRepo: repo},
+		UOW:   &testUnitOfWork{ruleRepo: repo},
 	}
 
 	tests := []struct {
@@ -381,7 +384,7 @@ func TestService_PatchRule_RevisionMismatch(t *testing.T) {
 	}
 	svc := Service{
 		Clock: fakeClock{fixedTime: now},
-		UOW:   testUnitOfWork{ruleRepo: repo},
+		UOW:   &testUnitOfWork{ruleRepo: repo},
 	}
 
 	err := svc.PatchRule(context.Background(), "org-1", PatchRuleCommand{
@@ -409,7 +412,7 @@ func TestService_PatchRule_Success(t *testing.T) {
 	}
 	svc := Service{
 		Clock: fakeClock{fixedTime: now},
-		UOW:   testUnitOfWork{ruleRepo: repo},
+		UOW:   &testUnitOfWork{ruleRepo: repo},
 	}
 
 	newName := "Updated"
@@ -436,7 +439,7 @@ func TestService_DeleteRule(t *testing.T) {
 	}
 	svc := Service{
 		Clock: fakeClock{fixedTime: time.Now()},
-		UOW:   testUnitOfWork{ruleRepo: repo},
+		UOW:   &testUnitOfWork{ruleRepo: repo},
 	}
 
 	err := svc.DeleteRule(context.Background(), "org-1", "rule-1")
@@ -455,7 +458,7 @@ func TestService_GetRule(t *testing.T) {
 			{ID: "rule-1", OrganizationID: "org-1", Name: "Test Rule", Scope: "org", RuleType: "IP", Action: "Allow", CreatedAt: now, UpdatedAt: now},
 		},
 	}
-	svc := Service{UOW: testUnitOfWork{ruleRepo: repo}}
+	svc := Service{Clock: clock.SystemClock{}, UOW: &testUnitOfWork{ruleRepo: repo}}
 
 	detail, err := svc.GetRule(context.Background(), "org-1", "rule-1")
 	if err != nil {
@@ -477,7 +480,7 @@ func TestService_ListRules(t *testing.T) {
 			{ID: "rule-2", OrganizationID: "org-1", Name: "Rule 2", CreatedAt: now, UpdatedAt: now},
 		},
 	}
-	svc := Service{UOW: testUnitOfWork{ruleRepo: repo}}
+	svc := Service{Clock: clock.SystemClock{}, UOW: &testUnitOfWork{ruleRepo: repo}}
 
 	items, total, err := svc.ListRules(context.Background(), ListRulesQuery{Page: 1, PageSize: 10})
 	if err != nil {

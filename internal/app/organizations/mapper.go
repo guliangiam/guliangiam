@@ -4,20 +4,21 @@ import orgdomain "github.com/guliangiam/guliangiam/internal/domain/organizations
 
 func toListItem(organization *orgdomain.Organization) OrganizationListItem {
 	return OrganizationListItem{
-		ID:                   organization.ID,
-		ParentID:             organization.ParentID,
-		RegionCode:           organization.RegionCode,
-		Slug:                 organization.Slug,
-		DisplayName:          organization.DisplayName,
-		WebsiteURL:           organization.WebsiteURL,
-		LogoURL:              organization.LogoURL,
-		DefaultApplicationID: organization.Settings.DefaultApplicationID,
-		Status:               organization.Status,
-		PasswordType:         organization.PasswordType,
-		Balance:              organization.Balance,
-		Currency:             organization.Currency,
-		CreatedAt:            organization.CreatedAt,
-		UpdatedAt:            organization.UpdatedAt,
+		ID:                     organization.ID,
+		ParentID:               organization.ParentID,
+		RegionCode:             organization.RegionCode,
+		Slug:                   organization.Slug,
+		DisplayName:            organization.DisplayName,
+		WebsiteURL:             organization.WebsiteURL,
+		LogoURL:                organization.LogoURL,
+		DefaultApplicationID:   organization.Settings.DefaultApplicationID,
+		DefaultApplicationName: organization.DefaultApplicationName,
+		Status:                 organization.Status,
+		PasswordType:           organization.PasswordType,
+		Balance:                organization.Balance,
+		Currency:               organization.Currency,
+		CreatedAt:              organization.CreatedAt,
+		UpdatedAt:              organization.UpdatedAt,
 	}
 }
 

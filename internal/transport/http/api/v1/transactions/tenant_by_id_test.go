@@ -1,6 +1,8 @@
 package transactions
 
 import (
+	commerceuow "github.com/guliangiam/guliangiam/internal/app/uow/commerce"
+
 	"context"
 	"encoding/json"
 	"io"
@@ -9,6 +11,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	audituow "github.com/guliangiam/guliangiam/internal/app/uow/mock"
 
 	"github.com/go-chi/chi/v5"
 	apptransactions "github.com/guliangiam/guliangiam/internal/app/transactions"
@@ -104,14 +108,16 @@ func (r *idorTransactionRecords) Create(_ context.Context, record *recordsdomain
 }
 
 type idorTransactionUOW struct {
-	appuow.UnitOfWork
+	audituow.AuditUOW
 	repo    domain.Repository
 	records *idorTransactionRecords
 }
 
-func (u *idorTransactionUOW) Transactions() domain.Repository   { return u.repo }
-func (u *idorTransactionUOW) Records() recordsdomain.Repository { return u.records }
-func (u *idorTransactionUOW) Outbox() domainoutbox.Repository   { return nil }
+func (u *idorTransactionUOW) Transactions() domain.Repository { return u.repo }
+func (u *idorTransactionUOW) Records() recordsdomain.Repository {
+	return u.RecordsOrNoop(u.records)
+}
+func (u *idorTransactionUOW) Outbox() domainoutbox.Repository { return u.OutboxOrNoop(nil) }
 func (u *idorTransactionUOW) WithinTransaction(ctx context.Context, fn func(context.Context, appuow.UnitOfWork) error) error {
 	return fn(ctx, u)
 }
@@ -121,7 +127,7 @@ func newIDORTransactionHarness(txs ...*domain.Transaction) (*idorTransactionRepo
 	records := &idorTransactionRecords{}
 	service := apptransactions.Service{
 		Clock: idorTransactionClock{}, UUID: idorTransactionUUID{},
-		UOW: &idorTransactionUOW{repo: repo, records: records},
+		UOW: commerceuow.NewUnitOfWork(&idorTransactionUOW{repo: repo, records: records}),
 	}
 	router := chi.NewRouter()
 	RegisterChiRoutes(router, Handler{Service: service})

@@ -1,6 +1,8 @@
 package products
 
 import (
+	commerceuow "github.com/guliangiam/guliangiam/internal/app/uow/commerce"
+
 	"context"
 	"io"
 	"net/http"
@@ -61,7 +63,7 @@ func (r *postProductRepo) GetByIDForOrganization(_ context.Context, id, organiza
 }
 
 type postProductUOW struct {
-	appuow.CommerceUoW
+	appuow.UnitOfWork
 	repo domain.Repository
 }
 
@@ -74,7 +76,7 @@ type postProductHarness struct {
 
 func newPostProductHarness(items ...*domain.Product) *postProductHarness {
 	repo := &postProductRepo{products: items}
-	service := appproducts.Service{Clock: postProductClock{}, UOW: &postProductUOW{repo: repo}}
+	service := appproducts.Service{Clock: postProductClock{}, UOW: commerceuow.NewUnitOfWork(&postProductUOW{repo: repo})}
 	router := chi.NewRouter()
 	RegisterChiRoutes(router, Handler{Service: service})
 	return &postProductHarness{repo: repo, router: router}

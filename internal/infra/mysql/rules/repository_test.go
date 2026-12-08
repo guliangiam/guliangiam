@@ -180,7 +180,7 @@ func TestRepository_Update_Success(t *testing.T) {
 			"rate-limit-02", "app", "WAF",
 			[]byte(`[{"field":"path","op":"prefix","value":"/admin"}]`),
 			"Captcha", 5, false, fixedNow10,
-			testRuleID, int64(1), testOrgID10,
+			testRuleID, int64(0), testOrgID10,
 		).
 		WillReturnResult(sqlmock.NewResult(1, 1))
 
@@ -220,9 +220,12 @@ func TestRepository_Update_Conflict(t *testing.T) {
 			"rate-limit-02", "app", "WAF",
 			[]byte(`[{"field":"path","op":"prefix","value":"/admin"}]`),
 			"Captcha", 5, false, fixedNow10,
-			testRuleID, int64(1), testOrgID10,
+			testRuleID, int64(0), testOrgID10,
 		).
 		WillReturnResult(sqlmock.NewResult(0, 0))
+	mock.ExpectQuery(regexp.QuoteMeta(querySelectRuleRevision)).
+		WithArgs(testRuleID, testOrgID10).
+		WillReturnRows(sqlmock.NewRows([]string{"revision"}).AddRow(int64(7)))
 
 	r := NewRepository(db)
 	rule := &domain.Rule{
@@ -241,7 +244,9 @@ func TestRepository_Update_Conflict(t *testing.T) {
 		Revision:  int64(1),
 	}
 	err := r.Update(context.Background(), rule)
-	assert.Error(t, err)
+	appErr := apperrors.FromError(err)
+	assert.Equal(t, apperrors.CodePreconditionFailed, appErr.Code)
+	assert.Equal(t, int64(7), appErr.Meta["revision"])
 	assert.NoError(t, mock.ExpectationsWereMet())
 }
 

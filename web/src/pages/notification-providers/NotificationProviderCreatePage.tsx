@@ -154,14 +154,17 @@ function NotificationProviderCreateContent() {
         dependencies={["providerType"]}
         when={(values) => values.providerType === "wecom_app"}
       >
-        <Form.Item name="corpId" rules={[{ required: true, message: "请填写企业微信 CorpID" }]}>
+        <Form.Item
+          name="corpId"
+          rules={[{ required: true, message: tr("notificationProvider.corpIdRequired") }]}
+        >
           <GlFormRow label={tc("corpId", "企业微信 CorpID")} required>
             <Input placeholder="ww1234567890abcdef" />
           </GlFormRow>
         </Form.Item>
         <Form.Item
           name="agentId"
-          rules={[{ required: true, message: "请填写企业微信应用 AgentID" }]}
+          rules={[{ required: true, message: tr("notificationProvider.agentIdRequired") }]}
         >
           <GlFormRow label={tc("agentId", "企业微信应用 AgentID")} required>
             <Input placeholder="1000002" />
@@ -172,14 +175,17 @@ function NotificationProviderCreateContent() {
         dependencies={["providerType"]}
         when={(values) => values.providerType === "wechat_official"}
       >
-        <Form.Item name="appId" rules={[{ required: true, message: "请填写公众号 AppID" }]}>
+        <Form.Item
+          name="appId"
+          rules={[{ required: true, message: tr("notificationProvider.appIdRequired") }]}
+        >
           <GlFormRow label={tc("appId")} required>
             <Input placeholder="wx1234567890abcdef" />
           </GlFormRow>
         </Form.Item>
         <Form.Item
           name="templateId"
-          rules={[{ required: true, message: "请填写模板消息 Template ID" }]}
+          rules={[{ required: true, message: tr("notificationProvider.templateIdRequired") }]}
         >
           <GlFormRow label={tc("templateId")} required>
             <Input placeholder="-abc123..." />
@@ -190,7 +196,10 @@ function NotificationProviderCreateContent() {
         dependencies={["providerType"]}
         when={(values) => values.providerType === "email"}
       >
-        <Form.Item name="smtpHost" rules={[{ required: true, message: "请填写 SMTP 服务器地址" }]}>
+        <Form.Item
+          name="smtpHost"
+          rules={[{ required: true, message: tr("notificationProvider.smtpHostRequired") }]}
+        >
           <GlFormRow label={tc("smtpHost", "SMTP 服务器")} required>
             <Input placeholder="smtp.example.com" />
           </GlFormRow>
@@ -200,7 +209,10 @@ function NotificationProviderCreateContent() {
             <Input placeholder="587" />
           </GlFormRow>
         </Form.Item>
-        <Form.Item name="fromAddress" rules={[{ required: true, message: "请填写发件人地址" }]}>
+        <Form.Item
+          name="fromAddress"
+          rules={[{ required: true, message: tr("notificationProvider.fromAddressRequired") }]}
+        >
           <GlFormRow label={tc("fromAddress", "发件人地址")} required>
             <Input placeholder="noreply@example.com" />
           </GlFormRow>
@@ -217,18 +229,24 @@ function NotificationProviderCreateContent() {
       >
         <Form.Item
           name="accessKeyId"
-          rules={[{ required: true, message: "请填写短信服务 AccessKey ID" }]}
+          rules={[{ required: true, message: tr("notificationProvider.accessKeyIdRequired") }]}
         >
           <GlFormRow label={tc("accessKeyId", "AccessKey ID")} required>
             <Input placeholder="LTAI..." />
           </GlFormRow>
         </Form.Item>
-        <Form.Item name="signName" rules={[{ required: true, message: "请填写短信签名" }]}>
+        <Form.Item
+          name="signName"
+          rules={[{ required: true, message: tr("notificationProvider.signNameRequired") }]}
+        >
           <GlFormRow label={tc("signName", "短信签名")} required>
-            <Input placeholder="签名名称" />
+            <Input placeholder={tc("signName")} />
           </GlFormRow>
         </Form.Item>
-        <Form.Item name="templateCode" rules={[{ required: true, message: "请填写短信模板 Code" }]}>
+        <Form.Item
+          name="templateCode"
+          rules={[{ required: true, message: tr("notificationProvider.templateCodeRequired") }]}
+        >
           <GlFormRow label={tc("templateCode", "短信模板 Code")} required>
             <Input placeholder="SMS_123456789" />
           </GlFormRow>

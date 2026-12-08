@@ -7,17 +7,12 @@ import (
 	"strings"
 
 	appuow "github.com/guliangiam/guliangiam/internal/app/uow"
-	domainai "github.com/guliangiam/guliangiam/internal/domain/aigateway"
 	domainnotification "github.com/guliangiam/guliangiam/internal/domain/notificationproviders"
 	domainpayment "github.com/guliangiam/guliangiam/internal/domain/payments"
 	domain "github.com/guliangiam/guliangiam/internal/domain/providers"
 	"github.com/guliangiam/guliangiam/internal/platform/crypto"
 	apperrors "github.com/guliangiam/guliangiam/internal/platform/errors"
 )
-
-type aiProviderRepositorySource interface {
-	AIProviders() domainai.ProvidersRepo
-}
 
 type paymentChannelConfigRepositorySource interface {
 	PaymentChannelConfigs() domainpayment.ChannelConfigsRepo
@@ -100,7 +95,7 @@ func (s *UnifiedService) newProvider(ctx context.Context, tx appuow.UnitOfWork, 
 			Host: command.Host, Port: command.Port, DatabaseType: command.DatabaseType,
 			UserMapping: command.UserMapping, Template: command.Template,
 			CustomApi: command.CustomApi, CustomHeader: command.CustomHeader, CustomBody: command.CustomBody,
-			Admin: command.Admin, Password: command.Password, AppId: command.AppId,
+			Admin: command.Admin, Password: command.Password, AppId: command.AppId, AppSecret: command.AppSecret,
 			AgentID:     command.AgentID,
 			ContentType: command.ContentType, Sender: command.Sender, Receiver: command.Receiver,
 			EmailRegex: command.EmailRegex, EnablePkce: command.EnablePkce, EnableProxy: command.EnableProxy,
@@ -113,6 +108,11 @@ func (s *UnifiedService) newProvider(ctx context.Context, tx appuow.UnitOfWork, 
 			provider.secretType = secretTypeClientSecret
 			provider.plaintext = command.ClientSecret
 			provider.fingerprint = fingerprintSecret(command.ClientSecret)
+			provider.keyVersion = s.cipher().CurrentKeyVersion()
+		} else if command.AppSecret != "" {
+			provider.secretType = secretTypeAppSecret
+			provider.plaintext = command.AppSecret
+			provider.fingerprint = fingerprintSecret(command.AppSecret)
 			provider.keyVersion = s.cipher().CurrentKeyVersion()
 		}
 	case domain.FamilyAI:
@@ -127,15 +127,23 @@ func (s *UnifiedService) newProvider(ctx context.Context, tx appuow.UnitOfWork, 
 		if err != nil {
 			return nil, err
 		}
-		provider.Detail = &domainai.LlmProvider{
-			ID: id, OrganizationID: command.OrganizationID, Name: command.Name, DisplayName: displayName,
-			ProviderType: config.ProviderType, BaseURL: config.BaseURL, APIKeySealed: sealed,
-			APIKeyFingerprint: fingerprintSecret(config.APIKey), Status: domainai.ProviderStatusTesting,
-			SupportedProtocols: append([]string(nil), config.SupportedProtocols...), PreferredProtocol: config.PreferredProtocol,
-			RequestTimeoutMs: config.RequestTimeoutMs, MaxRetries: config.MaxRetries, Priority: config.Priority,
-			Weight: config.Weight, RPMLimit: config.RPMLimit, TPMLimit: config.TPMLimit,
-			CreatedAt: now, UpdatedAt: now, Revision: 1,
+		port, err := s.requireAIPort()
+		if err != nil {
+			return nil, err
 		}
+		detail, err := port.BuildDetail(AIProviderDetailInput{
+			ID: id, OrganizationID: command.OrganizationID, Name: command.Name, DisplayName: displayName,
+			ProviderType: config.ProviderType, BaseURL: config.BaseURL,
+			APIKeySealed: sealed, APIKeyFingerprint: fingerprintSecret(config.APIKey),
+			SupportedProtocols: config.SupportedProtocols, PreferredProtocol: config.PreferredProtocol,
+			RequestTimeoutMs: config.RequestTimeoutMs, MaxRetries: config.MaxRetries,
+			Priority: config.Priority, Weight: config.Weight,
+			RPMLimit: config.RPMLimit, TPMLimit: config.TPMLimit, Now: now,
+		})
+		if err != nil {
+			return nil, err
+		}
+		provider.Detail = detail
 		provider.secretType = secretTypeAPIKey
 		provider.plaintext = config.APIKey
 		provider.fingerprint = fingerprintSecret(config.APIKey)
@@ -229,14 +237,6 @@ func (s *UnifiedService) newProvider(ctx context.Context, tx appuow.UnitOfWork, 
 	return provider, nil
 }
 
-func aiProviders(source any) (domainai.ProvidersRepo, error) {
-	repos, ok := source.(aiProviderRepositorySource)
-	if !ok || repos.AIProviders() == nil {
-		return nil, apperrors.NewUnimplemented("ai provider repository is unavailable in provider unit of work")
-	}
-	return repos.AIProviders(), nil
-}
-
 func paymentChannelConfigs(source any) (domainpayment.ChannelConfigsRepo, error) {
 	repos, ok := source.(paymentChannelConfigRepositorySource)
 	if !ok || repos.PaymentChannelConfigs() == nil {
@@ -257,11 +257,11 @@ func (s *UnifiedService) loadNativeDetail(ctx context.Context, source any, provi
 	detailID := provider.metadata.DetailID
 	switch provider.Registration.Family {
 	case domain.FamilyAI:
-		repo, err := aiProviders(source)
+		port, err := s.requireAIPort()
 		if err != nil {
 			return err
 		}
-		detail, err := repo.GetByID(ctx, detailID)
+		detail, err := port.LoadDetail(ctx, source, detailID)
 		if err != nil {
 			return err
 		}
@@ -294,33 +294,38 @@ func (s *UnifiedService) loadNativeDetail(ctx context.Context, source any, provi
 	return nil
 }
 
-func syncNativeStatus(provider *Provider) {
+func (s *UnifiedService) syncNativeStatus(provider *Provider) error {
 	status := provider.Registration.Status
+	if provider.Registration.Family == domain.FamilyAI {
+		port, err := s.requireAIPort()
+		if err != nil {
+			return err
+		}
+		return port.SyncStatus(provider.Detail, status)
+	}
 	switch detail := provider.Detail.(type) {
 	case *domain.Provider:
 		detail.Enabled = status == domain.StatusActive
-	case *domainai.LlmProvider:
-		if status == domain.StatusDraft {
-			detail.Status = domainai.ProviderStatusTesting
-		} else {
-			detail.Status = string(status)
-		}
 	case *domainpayment.PayChannelConfig:
 		detail.Status = string(status)
 	case *domainnotification.NotificationProvider:
 		detail.IsEnabled = status == domain.StatusActive
 	}
+	return nil
 }
 
 func (s *UnifiedService) createNativeDetail(ctx context.Context, tx appuow.UnitOfWork, provider *Provider) error {
-	syncNativeStatus(provider)
-	switch detail := provider.Detail.(type) {
-	case *domainai.LlmProvider:
-		repo, err := aiProviders(tx)
+	if err := s.syncNativeStatus(provider); err != nil {
+		return err
+	}
+	if provider.Registration.Family == domain.FamilyAI {
+		port, err := s.requireAIPort()
 		if err != nil {
 			return err
 		}
-		return repo.Create(ctx, detail)
+		return port.CreateDetail(ctx, tx, provider.Detail)
+	}
+	switch detail := provider.Detail.(type) {
 	case *domainpayment.PayChannelConfig:
 		repo, err := paymentChannelConfigs(tx)
 		if err != nil {
@@ -339,17 +344,18 @@ func (s *UnifiedService) createNativeDetail(ctx context.Context, tx appuow.UnitO
 }
 
 func (s *UnifiedService) updateNativeDetail(ctx context.Context, tx appuow.UnitOfWork, provider *Provider) error {
-	syncNativeStatus(provider)
+	if err := s.syncNativeStatus(provider); err != nil {
+		return err
+	}
 	now := s.Clock.Now()
-	switch detail := provider.Detail.(type) {
-	case *domainai.LlmProvider:
-		detail.UpdatedAt = now
-		detail.Revision++
-		repo, err := aiProviders(tx)
+	if provider.Registration.Family == domain.FamilyAI {
+		port, err := s.requireAIPort()
 		if err != nil {
 			return err
 		}
-		return repo.Update(ctx, detail)
+		return port.UpdateDetail(ctx, tx, provider.Detail, now)
+	}
+	switch detail := provider.Detail.(type) {
 	case *domainpayment.PayChannelConfig:
 		detail.UpdatedAt = now
 		detail.Revision++
@@ -371,7 +377,7 @@ func (s *UnifiedService) updateNativeDetail(ctx context.Context, tx appuow.UnitO
 	}
 }
 
-func applyProviderPatch(provider *Provider, command PatchProviderCommand) error {
+func applyProviderPatch(provider *Provider, command PatchProviderCommand, aiPort AIProviderPort) error {
 	registration := &provider.Registration
 	if command.Name != nil {
 		registration.Name = strings.TrimSpace(*command.Name)
@@ -385,166 +391,135 @@ func applyProviderPatch(provider *Provider, command PatchProviderCommand) error 
 	if command.Variant != nil {
 		registration.Variant = domain.Variant(strings.ToLower(strings.TrimSpace(*command.Variant)))
 	}
-	switch detail := provider.Detail.(type) {
-	case *domain.Provider:
-		if command.Category != nil {
-			detail.Category = domain.ProviderCategory(*command.Category)
+	if provider.Registration.Family == domain.FamilyAI {
+		if aiPort == nil {
+			return apperrors.NewUnavailable("ai provider port is not configured")
 		}
-		if command.ProviderType != nil {
-			detail.ProviderType = domain.ProviderType(*command.ProviderType)
-			registration.Kind = canonicalIdentityKind(*command.ProviderType)
+		if err := aiPort.PatchDetail(provider.Detail, command.AI, registration); err != nil {
+			return err
 		}
-		if command.ClientID != nil {
-			detail.ClientID = *command.ClientID
-		}
-		if command.ProviderURL != nil {
-			detail.ProviderURL = *command.ProviderURL
-		}
-		applyOptionalString := func(target *string, value *string) {
-			if value != nil {
-				*target = *value
+	} else {
+		switch detail := provider.Detail.(type) {
+		case *domain.Provider:
+			if command.Category != nil {
+				detail.Category = domain.ProviderCategory(*command.Category)
 			}
-		}
-		applyOptionalString(&detail.SubType, command.SubType)
-		applyOptionalString(&detail.Method, command.Method)
-		applyOptionalString(&detail.ClientID2, command.ClientID2)
-		applyOptionalString(&detail.AuthUrl, command.AuthUrl)
-		applyOptionalString(&detail.TokenUrl, command.TokenUrl)
-		applyOptionalString(&detail.UserInfoUrl, command.UserInfoUrl)
-		applyOptionalString(&detail.CallbackUrl, command.CallbackUrl)
-		applyOptionalString(&detail.SigningAlg, command.SigningAlg)
-		applyOptionalString(&detail.IdPEntityId, command.IdPEntityId)
-		applyOptionalString(&detail.SsoUrl, command.SsoUrl)
-		applyOptionalString(&detail.SloUrl, command.SloUrl)
-		applyOptionalString(&detail.Metadata, command.Metadata)
-		applyOptionalString(&detail.IssuerUrl, command.IssuerUrl)
-		applyOptionalString(&detail.Region, command.Region)
-		applyOptionalString(&detail.Host, command.Host)
-		applyOptionalString(&detail.DatabaseType, command.DatabaseType)
-		applyOptionalString(&detail.Template, command.Template)
-		applyOptionalString(&detail.CustomApi, command.CustomApi)
-		applyOptionalString(&detail.CustomHeader, command.CustomHeader)
-		applyOptionalString(&detail.CustomBody, command.CustomBody)
-		applyOptionalString(&detail.Admin, command.Admin)
-		applyOptionalString(&detail.AppId, command.AppId)
-		applyOptionalString(&detail.AgentID, command.AgentID)
-		applyOptionalString(&detail.ContentType, command.ContentType)
-		applyOptionalString(&detail.Sender, command.Sender)
-		applyOptionalString(&detail.Receiver, command.Receiver)
-		if command.Scopes != nil && providerScopesChanged(detail.Scopes, command.Scopes) {
-			scopes, err := normalizeProviderScopes(command.Scopes)
-			if err != nil {
-				return err
+			if command.ProviderType != nil {
+				detail.ProviderType = domain.ProviderType(*command.ProviderType)
+				registration.Kind = canonicalIdentityKind(*command.ProviderType)
 			}
-			detail.Scopes = scopes
-		}
-		if command.Port != nil {
-			detail.Port = *command.Port
-		}
-		if command.UserMapping != nil {
-			detail.UserMapping = command.UserMapping
-		}
-		applyOptionalString(&detail.EmailRegex, command.EmailRegex)
-		applyOptionalString(&detail.CustomLogoutUrl, command.CustomLogoutUrl)
-		applyOptionalString(&detail.CustomLogo, command.CustomLogo)
-		applyOptionalString(&detail.Cert, command.Cert)
-		applyOptionalString(&detail.State, command.State)
-		if command.EnablePkce != nil {
-			detail.EnablePkce = *command.EnablePkce
-		}
-		if command.EnableProxy != nil {
-			detail.EnableProxy = *command.EnableProxy
-		}
-		if command.RequireMessageAuthenticator != nil {
-			detail.RequireMessageAuthenticator = *command.RequireMessageAuthenticator
-		}
-		if command.EnableSignAuthnRequest != nil {
-			detail.EnableSignAuthnRequest = *command.EnableSignAuthnRequest
-		}
-		if command.HttpHeaders != nil {
-			detail.HttpHeaders = command.HttpHeaders
-		}
-		// clientSecret 走 rotateNativeSecret 的密钥轮换路径；第二密钥与密码
-		// 没有独立轮换记录，直接写回原生行（与创建时的落库方式一致）。
-		if command.ClientSecret2 != nil {
-			detail.ClientSecret2 = *command.ClientSecret2
-		}
-		if command.Password != nil {
-			detail.Password = *command.Password
-		}
-		detail.Name = registration.Name
-		detail.DisplayName = registration.DisplayName
-	case *domainai.LlmProvider:
-		if command.AI != nil {
-			patch := command.AI
-			if patch.ProviderType != nil {
-				detail.ProviderType = *patch.ProviderType
-				registration.Kind = domain.Kind(strings.ToLower(*patch.ProviderType))
+			if command.ClientID != nil {
+				detail.ClientID = *command.ClientID
 			}
-			if patch.BaseURL != nil {
-				detail.BaseURL = *patch.BaseURL
+			if command.ProviderURL != nil {
+				detail.ProviderURL = *command.ProviderURL
 			}
-			if patch.SupportedProtocols != nil {
-				detail.SupportedProtocols = append([]string(nil), patch.SupportedProtocols...)
+			applyOptionalString := func(target *string, value *string) {
+				if value != nil {
+					*target = *value
+				}
 			}
-			if patch.PreferredProtocol != nil {
-				detail.PreferredProtocol = *patch.PreferredProtocol
+			applyOptionalString(&detail.SubType, command.SubType)
+			applyOptionalString(&detail.Method, command.Method)
+			applyOptionalString(&detail.ClientID2, command.ClientID2)
+			applyOptionalString(&detail.AuthUrl, command.AuthUrl)
+			applyOptionalString(&detail.TokenUrl, command.TokenUrl)
+			applyOptionalString(&detail.UserInfoUrl, command.UserInfoUrl)
+			applyOptionalString(&detail.CallbackUrl, command.CallbackUrl)
+			applyOptionalString(&detail.SigningAlg, command.SigningAlg)
+			applyOptionalString(&detail.IdPEntityId, command.IdPEntityId)
+			applyOptionalString(&detail.SsoUrl, command.SsoUrl)
+			applyOptionalString(&detail.SloUrl, command.SloUrl)
+			applyOptionalString(&detail.Metadata, command.Metadata)
+			applyOptionalString(&detail.IssuerUrl, command.IssuerUrl)
+			applyOptionalString(&detail.Region, command.Region)
+			applyOptionalString(&detail.Host, command.Host)
+			applyOptionalString(&detail.DatabaseType, command.DatabaseType)
+			applyOptionalString(&detail.Template, command.Template)
+			applyOptionalString(&detail.CustomApi, command.CustomApi)
+			applyOptionalString(&detail.CustomHeader, command.CustomHeader)
+			applyOptionalString(&detail.CustomBody, command.CustomBody)
+			applyOptionalString(&detail.Admin, command.Admin)
+			applyOptionalString(&detail.AppId, command.AppId)
+			applyOptionalString(&detail.AgentID, command.AgentID)
+			applyOptionalString(&detail.ContentType, command.ContentType)
+			applyOptionalString(&detail.Sender, command.Sender)
+			applyOptionalString(&detail.Receiver, command.Receiver)
+			if command.Scopes != nil && providerScopesChanged(detail.Scopes, command.Scopes) {
+				scopes, err := normalizeProviderScopes(command.Scopes)
+				if err != nil {
+					return err
+				}
+				detail.Scopes = scopes
 			}
-			if patch.RequestTimeoutMs != nil {
-				detail.RequestTimeoutMs = *patch.RequestTimeoutMs
+			if command.Port != nil {
+				detail.Port = *command.Port
 			}
-			if patch.MaxRetries != nil {
-				detail.MaxRetries = *patch.MaxRetries
+			if command.UserMapping != nil {
+				detail.UserMapping = command.UserMapping
 			}
-			if patch.Priority != nil {
-				detail.Priority = *patch.Priority
+			applyOptionalString(&detail.EmailRegex, command.EmailRegex)
+			applyOptionalString(&detail.CustomLogoutUrl, command.CustomLogoutUrl)
+			applyOptionalString(&detail.CustomLogo, command.CustomLogo)
+			applyOptionalString(&detail.Cert, command.Cert)
+			applyOptionalString(&detail.State, command.State)
+			if command.EnablePkce != nil {
+				detail.EnablePkce = *command.EnablePkce
 			}
-			if patch.Weight != nil {
-				detail.Weight = *patch.Weight
+			if command.EnableProxy != nil {
+				detail.EnableProxy = *command.EnableProxy
 			}
-			if patch.RPMLimit != nil {
-				detail.RPMLimit = patch.RPMLimit
+			if command.RequireMessageAuthenticator != nil {
+				detail.RequireMessageAuthenticator = *command.RequireMessageAuthenticator
 			}
-			if patch.TPMLimit != nil {
-				detail.TPMLimit = patch.TPMLimit
+			if command.EnableSignAuthnRequest != nil {
+				detail.EnableSignAuthnRequest = *command.EnableSignAuthnRequest
 			}
+			if command.HttpHeaders != nil {
+				detail.HttpHeaders = command.HttpHeaders
+			}
+			// clientSecret 走 rotateNativeSecret 的密钥轮换路径；第二密钥与密码
+			// 没有独立轮换记录，直接写回原生行（与创建时的落库方式一致）。
+			if command.ClientSecret2 != nil {
+				detail.ClientSecret2 = *command.ClientSecret2
+			}
+			if command.Password != nil {
+				detail.Password = *command.Password
+			}
+			detail.Name = registration.Name
+			detail.DisplayName = registration.DisplayName
+		case *domainpayment.PayChannelConfig:
+			if command.Payment != nil {
+				if command.Payment.Channel != "" && !strings.EqualFold(command.Payment.Channel, detail.Channel) {
+					return apperrors.NewInvalidArgument("payment channel is immutable; create a new provider")
+				}
+				if command.Payment.Environment != "" && !strings.EqualFold(command.Payment.Environment, detail.Environment) {
+					return apperrors.NewInvalidArgument("payment environment is immutable; create a new provider")
+				}
+			}
+			registration.Kind = domain.Kind(strings.ToLower(detail.Channel))
+			registration.Variant = domain.Variant(detail.Environment)
+		case *domainnotification.NotificationProvider:
+			if command.Notification != nil {
+				patch := command.Notification
+				if patch.ProviderType != nil {
+					detail.ProviderType = *patch.ProviderType
+					registration.Kind = domain.Kind(strings.ToLower(*patch.ProviderType))
+				}
+				if patch.WebhookURL != nil {
+					detail.WebhookURL = *patch.WebhookURL
+				}
+				if patch.Config != nil {
+					detail.Config = patch.Config
+				}
+			}
+			detail.Name = registration.Name
+			if registration.Kind != "" {
+				detail.ProviderType = string(registration.Kind)
+			}
+		default:
+			return apperrors.NewInternal("invalid native provider detail")
 		}
-		detail.Name = registration.Name
-		detail.DisplayName = registration.DisplayName
-		if registration.Kind != "" {
-			detail.ProviderType = string(registration.Kind)
-		}
-	case *domainpayment.PayChannelConfig:
-		if command.Payment != nil {
-			if command.Payment.Channel != "" && !strings.EqualFold(command.Payment.Channel, detail.Channel) {
-				return apperrors.NewInvalidArgument("payment channel is immutable; create a new provider")
-			}
-			if command.Payment.Environment != "" && !strings.EqualFold(command.Payment.Environment, detail.Environment) {
-				return apperrors.NewInvalidArgument("payment environment is immutable; create a new provider")
-			}
-		}
-		registration.Kind = domain.Kind(strings.ToLower(detail.Channel))
-		registration.Variant = domain.Variant(detail.Environment)
-	case *domainnotification.NotificationProvider:
-		if command.Notification != nil {
-			patch := command.Notification
-			if patch.ProviderType != nil {
-				detail.ProviderType = *patch.ProviderType
-				registration.Kind = domain.Kind(strings.ToLower(*patch.ProviderType))
-			}
-			if patch.WebhookURL != nil {
-				detail.WebhookURL = *patch.WebhookURL
-			}
-			if patch.Config != nil {
-				detail.Config = patch.Config
-			}
-		}
-		detail.Name = registration.Name
-		if registration.Kind != "" {
-			detail.ProviderType = string(registration.Kind)
-		}
-	default:
-		return apperrors.NewInternal("invalid native provider detail")
 	}
 	registration.Normalize()
 	if provider.legacy && registration.Family == domain.FamilyIdentity {
@@ -580,6 +555,20 @@ func (s *UnifiedService) rotateNativeSecret(ctx context.Context, tx appuow.UnitO
 		return err
 	}
 
+	if provider.Registration.Family == domain.FamilyAI {
+		port, err := s.requireAIPort()
+		if err != nil {
+			return err
+		}
+		sealed, err := s.cipher().EncryptField(plaintext)
+		if err != nil {
+			return err
+		}
+		if err := port.SetSecret(provider.Detail, sealed, provider.fingerprint); err != nil {
+			return err
+		}
+		return s.updateNativeDetail(ctx, tx, provider)
+	}
 	switch detail := provider.Detail.(type) {
 	case *domain.Provider:
 		switch secretType {
@@ -594,14 +583,6 @@ func (s *UnifiedService) rotateNativeSecret(ctx context.Context, tx appuow.UnitO
 		}
 		detail.UpdatedAt = s.Clock.Now()
 		detail.Revision = provider.Registration.Revision
-	case *domainai.LlmProvider:
-		sealed, err := s.cipher().EncryptField(plaintext)
-		if err != nil {
-			return err
-		}
-		detail.APIKeySealed = sealed
-		detail.APIKeyFingerprint = provider.fingerprint
-		return s.updateNativeDetail(ctx, tx, provider)
 	case *domainnotification.NotificationProvider:
 		detail.AccessToken = plaintext
 		return s.updateNativeDetail(ctx, tx, provider)
@@ -641,7 +622,9 @@ func (s *UnifiedService) rotateNativeSecret(ctx context.Context, tx appuow.UnitO
 		if err := repo.Update(ctx, detail); err != nil {
 			return err
 		}
-		syncNativeStatus(provider)
+		if err := s.syncNativeStatus(provider); err != nil {
+			return err
+		}
 		provider.Detail = &next
 		provider.metadata.DetailID = newID
 		return repo.Create(ctx, &next)
@@ -653,17 +636,14 @@ func (s *UnifiedService) rotateNativeSecret(ctx context.Context, tx appuow.UnitO
 
 func (s *UnifiedService) deleteNativeDetail(ctx context.Context, tx appuow.UnitOfWork, provider *Provider) error {
 	now := s.Clock.Now()
-	switch detail := provider.Detail.(type) {
-	case *domainai.LlmProvider:
-		detail.Status = domainai.ProviderStatusDisabled
-		detail.DeletedAt = &now
-		detail.UpdatedAt = now
-		detail.Revision++
-		repo, err := aiProviders(tx)
+	if provider.Registration.Family == domain.FamilyAI {
+		port, err := s.requireAIPort()
 		if err != nil {
 			return err
 		}
-		return repo.Update(ctx, detail)
+		return port.DeleteDetail(ctx, tx, provider.Detail, now)
+	}
+	switch detail := provider.Detail.(type) {
 	case *domainpayment.PayChannelConfig:
 		repo, err := paymentChannelConfigs(tx)
 		if err != nil {

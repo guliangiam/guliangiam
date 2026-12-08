@@ -20,6 +20,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	domain "github.com/guliangiam/guliangiam/internal/domain/payments"
+	"github.com/guliangiam/guliangiam/internal/platform/ssrf"
 
 	"github.com/stripe/stripe-go/v82"
 )
@@ -57,6 +58,7 @@ func TestSquareCreatePaymentContract(t *testing.T) {
 
 	g := NewSquareGateway("sq-token", "loc-1", "whkey", "", false)
 	g.BaseURL = server.URL
+	g.HTTPClient = ssrf.SafeHTTPClientWithAllowlist(15*time.Second, []string{"127.0.0.1"})
 
 	result, err := g.CreatePayment(context.Background(), "order-1", 88.88, "usd", "会员", "https://api/notify", "https://app/return")
 	require.NoError(t, err)
@@ -101,6 +103,7 @@ func TestSquareQueryAndRefundContract(t *testing.T) {
 
 	g := NewSquareGateway("sq-token", "loc-1", "whkey", "", false)
 	g.BaseURL = server.URL
+	g.HTTPClient = ssrf.SafeHTTPClientWithAllowlist(15*time.Second, []string{"127.0.0.1"})
 
 	status, err := g.QueryPayment(context.Background(), "o_1")
 	require.NoError(t, err)
@@ -176,6 +179,7 @@ func TestCheckoutCreateQueryRefundContract(t *testing.T) {
 
 	g := NewCheckoutGateway("sk_test_key", "whsec_key", false)
 	g.BaseURL = server.URL
+	g.HTTPClient = ssrf.SafeHTTPClientWithAllowlist(15*time.Second, []string{"127.0.0.1"})
 
 	result, err := g.CreatePayment(context.Background(), "order-1", 88.88, "usd", "会员", "https://api/notify", "https://app/return")
 	require.NoError(t, err)
@@ -323,6 +327,7 @@ func TestSquareRefundIdempotencyKeyUsesOutRefundNo(t *testing.T) {
 
 	g := NewSquareGateway("tok", "loc", "whkey", "", false)
 	g.BaseURL = server.URL
+	g.HTTPClient = ssrf.SafeHTTPClientWithAllowlist(15*time.Second, []string{"127.0.0.1"})
 
 	_, err := g.RefundWithOutRefundNo(context.Background(), "o_1", 10.0, "first", "rf-uuid-1")
 	require.NoError(t, err)
@@ -347,6 +352,7 @@ func TestCheckoutRefundIdempotencyKeyUsesOutRefundNo(t *testing.T) {
 
 	g := NewCheckoutGateway("sk_test_key", "whsec_key", false)
 	g.BaseURL = server.URL
+	g.HTTPClient = ssrf.SafeHTTPClientWithAllowlist(15*time.Second, []string{"127.0.0.1"})
 
 	_, err := g.RefundWithOutRefundNo(context.Background(), "hp_1", 10.0, "first", "rf-uuid-1")
 	require.NoError(t, err)

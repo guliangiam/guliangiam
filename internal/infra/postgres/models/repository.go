@@ -2,6 +2,7 @@ package models
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	domain "github.com/guliangiam/guliangiam/internal/domain/models"
@@ -116,16 +117,18 @@ func (r Repository) Create(ctx context.Context, m *domain.Model) error {
 }
 
 func (r Repository) Update(ctx context.Context, m *domain.Model) error {
+	expectedRevision := m.Revision - 1
 	var newRevision int64
 	err := r.db.QueryRow(ctx, queryUpdateModel,
 		m.DisplayName, m.Description, m.ModelText, m.Owner, m.IsEnabled,
-		m.UpdatedAt, m.Revision-1, m.ID, m.OrganizationID).Scan(&newRevision)
-	if err != nil {
-		// The app layer read the entity scoped first: ErrNoRows is only a
-		// same-tenant revision conflict.
-		if err == pgx.ErrNoRows {
-			return apperrors.NewConflict("model revision conflict")
+		m.UpdatedAt, expectedRevision, m.ID, m.OrganizationID).Scan(&newRevision)
+	if errors.Is(err, pgx.ErrNoRows) {
+		if classifyErr := shared.ClassifyRevisionZeroRows(ctx, r.db, querySelectModelRevision, "model", "model not found", expectedRevision, m.ID, m.OrganizationID); classifyErr != nil {
+			return classifyErr
 		}
+		newRevision, err = shared.ReadCurrentRevision(ctx, r.db, querySelectModelRevision, "model not found", m.ID, m.OrganizationID)
+	}
+	if err != nil {
 		return pgerror.Map(err, pgerrorConstraints...)
 	}
 	m.Revision = newRevision

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/guliangiam/guliangiam/internal/platform/clock"
 	"strings"
 	"testing"
 	"time"
@@ -12,6 +13,7 @@ import (
 	domainoutbox "github.com/guliangiam/guliangiam/internal/domain/outbox"
 
 	appuow "github.com/guliangiam/guliangiam/internal/app/uow"
+	audituow "github.com/guliangiam/guliangiam/internal/app/uow/mock"
 	actionsdomain "github.com/guliangiam/guliangiam/internal/domain/actions"
 	adapterdomain "github.com/guliangiam/guliangiam/internal/domain/adapters"
 	agentdomain "github.com/guliangiam/guliangiam/internal/domain/agents"
@@ -500,6 +502,7 @@ func (r *mockOutboxRepo) Enqueue(_ context.Context, event *domainoutbox.OutboxEv
 func (r *mockOutboxRepo) EnqueueBatch(context.Context, []*domainoutbox.OutboxEvent) error { return nil }
 
 type testUnitOfWork struct {
+	audituow.AuditUOW
 	tokenRepo   *mockTokenRepo
 	recordsRepo *mockRecordsRepo
 	outboxRepo  *mockOutboxRepo
@@ -508,11 +511,8 @@ type testUnitOfWork struct {
 	appRepo     *mockAppRepo
 }
 
-func (u testUnitOfWork) Outbox() domainoutbox.Repository {
-	if u.outboxRepo != nil {
-		return u.outboxRepo
-	}
-	return nil
+func (u *testUnitOfWork) Outbox() domainoutbox.Repository {
+	return u.OutboxOrNoop(u.outboxRepo)
 }
 
 func (u testUnitOfWork) Applications() applications.Repository                        { return u.appRepo }
@@ -544,11 +544,8 @@ func (u testUnitOfWork) PlatformAdminScopes() platformadmins.PlatformAdminScopeR
 func (u testUnitOfWork) CrossTenantOps() crosstenantops.TicketRepository                  { return nil }
 func (u testUnitOfWork) Pricings() pricingdomain.Repository                               { return nil }
 func (u testUnitOfWork) Products() productdomain.Repository                               { return nil }
-func (u testUnitOfWork) Records() recordsdomain.Repository {
-	if u.recordsRepo != nil {
-		return u.recordsRepo
-	}
-	return nil
+func (u *testUnitOfWork) Records() recordsdomain.Repository {
+	return u.RecordsOrNoop(u.recordsRepo)
 }
 func (u testUnitOfWork) Resources() resourcedomain.Repository                 { return nil }
 func (u testUnitOfWork) Roles() roledomain.Repository                         { return nil }
@@ -592,7 +589,7 @@ func (u testUnitOfWork) Workload() workloaddomain.Repository { return nil }
 
 func (u testUnitOfWork) Metering() meteringdomain.Repository { return nil }
 
-func (u testUnitOfWork) WithinTransaction(ctx context.Context, fn func(ctx context.Context, tx appuow.UnitOfWork) error) error {
+func (u *testUnitOfWork) WithinTransaction(ctx context.Context, fn func(ctx context.Context, tx appuow.UnitOfWork) error) error {
 	return fn(ctx, u)
 }
 func (u testUnitOfWork) IGA() igadomain.Repository { return nil }
@@ -691,7 +688,7 @@ func TestService_RevokeToken(t *testing.T) {
 	}
 	recordsRepo := &mockRecordsRepo{}
 	outboxRepo := &mockOutboxRepo{}
-	svc := Service{Clock: fakeClock{fixedTime: now}, UOW: testUnitOfWork{
+	svc := Service{Clock: fakeClock{fixedTime: now}, UOW: &testUnitOfWork{
 		tokenRepo:   repo,
 		recordsRepo: recordsRepo,
 		outboxRepo:  outboxRepo,
@@ -721,7 +718,7 @@ func TestService_RevokeToken(t *testing.T) {
 }
 
 func TestService_RevokeToken_EmptyID(t *testing.T) {
-	svc := Service{Clock: fakeClock{}, UOW: testUnitOfWork{}}
+	svc := Service{Clock: fakeClock{}, UOW: &testUnitOfWork{}}
 
 	err := svc.RevokeToken(context.Background(), RevokeTokenCommand{ID: "", OrganizationID: "org-1"})
 	if err == nil {
@@ -744,7 +741,7 @@ func TestService_RevokeToken_EmptyOrganization(t *testing.T) {
 	repo := &mockTokenRepo{
 		tokens: []*domain.Token{{ID: "tok-1", OrganizationID: "org-1"}},
 	}
-	svc := Service{Clock: fakeClock{}, UOW: testUnitOfWork{tokenRepo: repo}}
+	svc := Service{Clock: fakeClock{}, UOW: &testUnitOfWork{tokenRepo: repo}}
 
 	err := svc.RevokeToken(context.Background(), RevokeTokenCommand{ID: "tok-1"})
 	requireAppErrorCode(t, err, apperrors.CodeInvalidArgument)
@@ -754,7 +751,7 @@ func TestService_RevokeToken_ForeignOrganizationNotFound(t *testing.T) {
 	repo := &mockTokenRepo{
 		tokens: []*domain.Token{{ID: "tok-1", OrganizationID: "org-2"}},
 	}
-	svc := Service{Clock: fakeClock{}, UOW: testUnitOfWork{tokenRepo: repo}}
+	svc := Service{Clock: fakeClock{}, UOW: &testUnitOfWork{tokenRepo: repo}}
 
 	err := svc.RevokeToken(context.Background(), RevokeTokenCommand{ID: "tok-1", OrganizationID: "org-1"})
 	requireAppErrorCode(t, err, apperrors.CodeNotFound)
@@ -774,7 +771,7 @@ func TestService_RevokeTokens(t *testing.T) {
 	}
 	recordsRepo := &mockRecordsRepo{}
 	outboxRepo := &mockOutboxRepo{}
-	svc := Service{Clock: fakeClock{fixedTime: now}, UOW: testUnitOfWork{
+	svc := Service{Clock: fakeClock{fixedTime: now}, UOW: &testUnitOfWork{
 		tokenRepo:   repo,
 		recordsRepo: recordsRepo,
 		outboxRepo:  outboxRepo,
@@ -807,7 +804,7 @@ func TestService_RevokeTokens(t *testing.T) {
 }
 
 func TestService_RevokeTokens_NoFilter(t *testing.T) {
-	svc := Service{Clock: fakeClock{}, UOW: testUnitOfWork{}}
+	svc := Service{Clock: fakeClock{}, UOW: &testUnitOfWork{}}
 
 	_, err := svc.RevokeTokens(context.Background(), RevokeTokensCommand{})
 	if err == nil {
@@ -833,7 +830,7 @@ func TestService_IntrospectToken_ActiveToken(t *testing.T) {
 			},
 		},
 	}
-	svc := Service{Clock: fakeClock{fixedTime: now}, UOW: testUnitOfWork{tokenRepo: repo}}
+	svc := Service{Clock: fakeClock{fixedTime: now}, UOW: &testUnitOfWork{tokenRepo: repo}}
 
 	result, err := svc.IntrospectToken(context.Background(), IntrospectTokenCommand{
 		Token: "gl_pat_test123",
@@ -869,7 +866,7 @@ func TestService_IntrospectToken_ExpiredToken(t *testing.T) {
 			},
 		},
 	}
-	svc := Service{Clock: fakeClock{fixedTime: now}, UOW: testUnitOfWork{tokenRepo: repo}}
+	svc := Service{Clock: fakeClock{fixedTime: now}, UOW: &testUnitOfWork{tokenRepo: repo}}
 
 	result, err := svc.IntrospectToken(context.Background(), IntrospectTokenCommand{
 		Token: "gl_pat_expired",
@@ -897,7 +894,7 @@ func TestService_IntrospectToken_RevokedToken(t *testing.T) {
 			},
 		},
 	}
-	svc := Service{Clock: fakeClock{fixedTime: now}, UOW: testUnitOfWork{tokenRepo: repo}}
+	svc := Service{Clock: fakeClock{fixedTime: now}, UOW: &testUnitOfWork{tokenRepo: repo}}
 
 	result, err := svc.IntrospectToken(context.Background(), IntrospectTokenCommand{
 		Token: "gl_pat_revoked",
@@ -911,7 +908,7 @@ func TestService_IntrospectToken_RevokedToken(t *testing.T) {
 }
 
 func TestService_IntrospectToken_EmptyToken(t *testing.T) {
-	svc := Service{Clock: fakeClock{}, UOW: testUnitOfWork{}}
+	svc := Service{Clock: fakeClock{}, UOW: &testUnitOfWork{}}
 
 	_, err := svc.IntrospectToken(context.Background(), IntrospectTokenCommand{
 		Token: "",
@@ -924,7 +921,7 @@ func TestService_IntrospectToken_EmptyToken(t *testing.T) {
 func TestService_IntrospectToken_NotFound(t *testing.T) {
 	now := time.Now()
 	repo := &mockTokenRepo{}
-	svc := Service{Clock: fakeClock{fixedTime: now}, UOW: testUnitOfWork{tokenRepo: repo}}
+	svc := Service{Clock: fakeClock{fixedTime: now}, UOW: &testUnitOfWork{tokenRepo: repo}}
 
 	result, err := svc.IntrospectToken(context.Background(), IntrospectTokenCommand{
 		Token: "gl_pat_nonexistent",
@@ -955,7 +952,7 @@ func TestService_IntrospectToken_RefreshToken(t *testing.T) {
 			},
 		},
 	}
-	svc := Service{Clock: fakeClock{fixedTime: now}, UOW: testUnitOfWork{tokenRepo: repo}}
+	svc := Service{Clock: fakeClock{fixedTime: now}, UOW: &testUnitOfWork{tokenRepo: repo}}
 
 	result, err := svc.IntrospectToken(context.Background(), IntrospectTokenCommand{
 		Token:         "gl_prt_refresh1",
@@ -979,7 +976,7 @@ func TestService_GetToken(t *testing.T) {
 			{ID: "tok-1", UserID: "user-1", Username: "testuser", OrganizationID: "org-1", CreatedAt: now, UpdatedAt: now},
 		},
 	}
-	svc := Service{UOW: testUnitOfWork{tokenRepo: repo}}
+	svc := Service{Clock: clock.SystemClock{}, UOW: &testUnitOfWork{tokenRepo: repo}}
 
 	detail, err := svc.GetToken(context.Background(), GetTokenQuery{ID: "tok-1", OrganizationID: "org-1"})
 	if err != nil {
@@ -996,7 +993,7 @@ func TestService_DeleteToken(t *testing.T) {
 			{ID: "tok-1", UserID: "user-1", OrganizationID: "org-1"},
 		},
 	}
-	svc := Service{UOW: testUnitOfWork{tokenRepo: repo}}
+	svc := Service{Clock: clock.SystemClock{}, UOW: &testUnitOfWork{tokenRepo: repo}}
 
 	err := svc.DeleteToken(context.Background(), DeleteTokenCommand{ID: "tok-1", OrganizationID: "org-1"})
 	if err != nil {
@@ -1011,7 +1008,7 @@ func TestService_DeleteToken_EmptyOrganization(t *testing.T) {
 	repo := &mockTokenRepo{
 		tokens: []*domain.Token{{ID: "tok-1", OrganizationID: "org-1"}},
 	}
-	svc := Service{UOW: testUnitOfWork{tokenRepo: repo}}
+	svc := Service{Clock: clock.SystemClock{}, UOW: &testUnitOfWork{tokenRepo: repo}}
 
 	err := svc.DeleteToken(context.Background(), DeleteTokenCommand{ID: "tok-1"})
 	requireAppErrorCode(t, err, apperrors.CodeInvalidArgument)
@@ -1024,7 +1021,7 @@ func TestService_GetToken_ForeignOrganizationNotFound(t *testing.T) {
 	repo := &mockTokenRepo{
 		tokens: []*domain.Token{{ID: "tok-1", OrganizationID: "org-2"}},
 	}
-	svc := Service{UOW: testUnitOfWork{tokenRepo: repo}}
+	svc := Service{Clock: clock.SystemClock{}, UOW: &testUnitOfWork{tokenRepo: repo}}
 
 	_, err := svc.GetToken(context.Background(), GetTokenQuery{ID: "tok-1", OrganizationID: "org-1"})
 	requireAppErrorCode(t, err, apperrors.CodeNotFound)
@@ -1038,7 +1035,7 @@ func TestService_ListTokens(t *testing.T) {
 			{ID: "tok-2", UserID: "user-2", OrganizationID: "org-1", CreatedAt: now, UpdatedAt: now},
 		},
 	}
-	svc := Service{UOW: testUnitOfWork{tokenRepo: repo}}
+	svc := Service{Clock: clock.SystemClock{}, UOW: &testUnitOfWork{tokenRepo: repo}}
 
 	items, total, err := svc.ListTokens(context.Background(), ListTokensQuery{Page: 1, PageSize: 10})
 	if err != nil {
@@ -1063,7 +1060,7 @@ func TestService_ListTokens_MasksTokenHash(t *testing.T) {
 			{ID: "tok-2", UserID: "user-2", OrganizationID: "org-1", CreatedAt: now, UpdatedAt: now},
 		},
 	}
-	svc := Service{UOW: testUnitOfWork{tokenRepo: repo}}
+	svc := Service{Clock: clock.SystemClock{}, UOW: &testUnitOfWork{tokenRepo: repo}}
 
 	items, _, err := svc.ListTokens(context.Background(), ListTokensQuery{Page: 1, PageSize: 10})
 	if err != nil {
@@ -1098,7 +1095,7 @@ func TestService_GetToken_MasksTokenHash(t *testing.T) {
 			{ID: "tok-1", UserID: "user-1", OrganizationID: "org-1", TokenHash: rawHash},
 		},
 	}
-	svc := Service{UOW: testUnitOfWork{tokenRepo: repo}}
+	svc := Service{Clock: clock.SystemClock{}, UOW: &testUnitOfWork{tokenRepo: repo}}
 
 	detail, err := svc.GetToken(context.Background(), GetTokenQuery{ID: "tok-1", OrganizationID: "org-1"})
 	if err != nil {

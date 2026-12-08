@@ -2,6 +2,8 @@ package groups
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"strings"
 
 	domain "github.com/guliangiam/guliangiam/internal/domain/groups"
@@ -79,8 +81,16 @@ func (r Repository) List(ctx context.Context, query domain.ListQuery) ([]*domain
 	if orderErr != nil {
 		return nil, 0, orderErr
 	}
-	listSQL := queryListGroups + " " + orderBy + " LIMIT $5 OFFSET $6"
-	rows, err := r.db.Query(ctx, listSQL, query.OrganizationID, query.Keyword, query.Status, query.Type, shared.ClampPageSize(query.PageSize), offset)
+	filterClause, filterArgs, err := compileGroupListFilter(query.Filter, 5)
+	if err != nil {
+		return nil, 0, err
+	}
+	limitOrdinal := 5 + len(filterArgs)
+	listSQL := fmt.Sprintf("%s%s %s LIMIT $%d OFFSET $%d", queryListGroups, filterClause, orderBy, limitOrdinal, limitOrdinal+1)
+	args := []any{query.OrganizationID, query.Keyword, query.Status, query.Type}
+	args = append(args, filterArgs...)
+	args = append(args, shared.ClampPageSize(query.PageSize), offset)
+	rows, err := r.db.Query(ctx, listSQL, args...)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -110,7 +120,10 @@ func (r Repository) List(ctx context.Context, query domain.ListQuery) ([]*domain
 	}
 
 	var total int64
-	if err := r.db.QueryRow(ctx, queryCountGroups, query.OrganizationID, query.Keyword, query.Status, query.Type).Scan(&total); err != nil {
+	countSQL := queryCountGroups + filterClause
+	countArgs := []any{query.OrganizationID, query.Keyword, query.Status, query.Type}
+	countArgs = append(countArgs, filterArgs...)
+	if err := r.db.QueryRow(ctx, countSQL, countArgs...).Scan(&total); err != nil {
 		return nil, 0, err
 	}
 
@@ -136,18 +149,21 @@ func (r Repository) Update(ctx context.Context, group *domain.Group) error {
 	if err != nil {
 		return err
 	}
+	expectedRevision := group.Revision - 1
 	var newRevision int64
 	err = r.db.QueryRow(ctx, queryUpdateGroup,
 		group.Name, group.DisplayName, group.Manager, group.ContactEmail,
 		group.Type, nullableUUID(group.ParentID), group.IsTopGroup, group.IsEnabled,
 		group.Homepage, users,
-		// App 层已 Revision++，这里要传自增前的值做乐观锁守卫。
-		group.UpdatedAt, group.Revision-1, group.ID, group.OrganizationID,
+		group.UpdatedAt, expectedRevision, group.ID, group.OrganizationID,
 	).Scan(&newRevision)
-	if err != nil {
-		if err == pgx.ErrNoRows {
-			return apperrors.NewConflict("group revision conflict")
+	if errors.Is(err, pgx.ErrNoRows) {
+		if classifyErr := shared.ClassifyRevisionZeroRows(ctx, r.db, querySelectGroupRevision, "group", "group not found", expectedRevision, group.ID, group.OrganizationID); classifyErr != nil {
+			return classifyErr
 		}
+		newRevision, err = shared.ReadCurrentRevision(ctx, r.db, querySelectGroupRevision, "group not found", group.ID, group.OrganizationID)
+	}
+	if err != nil {
 		return err
 	}
 	group.Revision = newRevision

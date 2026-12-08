@@ -92,10 +92,7 @@ export default function RadiusConfigCreatePage() {
         <GlFormRow label={tr("radiusConfig.authProtocol")}>
           <Select
             placeholder={tc("placeholder.selectType")}
-            options={[
-              { value: "PAP", label: "PAP" },
-              { value: "CHAP", label: "CHAP" },
-            ]}
+            options={[{ value: "PAP", label: "PAP" }]}
           />
         </GlFormRow>
       </Form.Item>

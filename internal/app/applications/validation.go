@@ -61,6 +61,12 @@ func validateCreateApplicationCommand(command CreateApplicationCommand) error {
 	if err := validateApplicationTextLength("description", command.Description); err != nil {
 		return err
 	}
+	if err := validateApplicationLegalText("termsOfUse", command.TermsOfUse); err != nil {
+		return err
+	}
+	if err := validateApplicationLegalText("privacyPolicy", command.PrivacyPolicy); err != nil {
+		return err
+	}
 	if strings.TrimSpace(command.Status) == "" {
 		return apperrors.NewInvalidArgument("status is required")
 	}
@@ -101,6 +107,16 @@ func validatePatchApplicationCommand(command PatchApplicationCommand) error {
 			return err
 		}
 	}
+	if command.TermsOfUse != nil {
+		if err := validateApplicationLegalText("termsOfUse", *command.TermsOfUse); err != nil {
+			return err
+		}
+	}
+	if command.PrivacyPolicy != nil {
+		if err := validateApplicationLegalText("privacyPolicy", *command.PrivacyPolicy); err != nil {
+			return err
+		}
+	}
 	if command.RedirectURIs != nil {
 		if err := validateRedirectURILimits("redirectUris", normalizeStringList(*command.RedirectURIs)); err != nil {
 			return err
@@ -117,6 +133,25 @@ func validatePatchApplicationCommand(command PatchApplicationCommand) error {
 	if command.CustomScopes != nil {
 		if err := validateCustomScopes(*command.CustomScopes); err != nil {
 			return err
+		}
+	}
+	if command.TokenEndpointAuthMethod != nil {
+		// Unlike create, PATCH normalizes unknown methods after validation.
+		// Validate this submitted value against the same closed set so the
+		// permanent client_secret_jwt non-target cannot be silently rewritten
+		// to none/client_secret_basic. Other OAuth consistency rules still run
+		// in the transaction after the existing application is loaded.
+		rawMethod := strings.ToLower(strings.TrimSpace(*command.TokenEndpointAuthMethod))
+		if rawMethod != "" && !slices.Contains(allowedTokenEndpointAuthMethods, rawMethod) {
+			return apperrors.NewWithMeta(
+				apperrors.CodeUnprocessableEntity,
+				"tokenEndpointAuthMethod contains unsupported value",
+				map[string]any{
+					metaKeyField: "tokenEndpointAuthMethod",
+					metaKeyValue: rawMethod,
+					"allowed":    append([]string{}, allowedTokenEndpointAuthMethods...),
+				},
+			)
 		}
 	}
 	if command.TokenSigningMethod != nil {
@@ -396,6 +431,30 @@ func validateApplicationTextLength(field, value string) error {
 		field+" must not exceed "+strconv.Itoa(maxApplicationTextLength)+" characters",
 		map[string]any{metaKeyField: field, metaKeyValue: length, metaKeyMax: maxApplicationTextLength},
 	)
+}
+
+// validateApplicationLegalText validates the HTML-body contract shared by
+// termsOfUse and privacyPolicy. Consumers sanitize the HTML; these fields are
+// not URLs. NUL is rejected because PostgreSQL text cannot contain it, and the
+// rune ceiling gives API callers a deterministic 422 instead of a storage
+// error. Empty strings are valid and mean "use the built-in default".
+func validateApplicationLegalText(field, value string) error {
+	length := utf8.RuneCountInString(value)
+	if length > maxApplicationLegalTextLength {
+		return apperrors.NewWithMeta(
+			apperrors.CodeUnprocessableEntity,
+			field+" must not exceed "+strconv.Itoa(maxApplicationLegalTextLength)+" characters",
+			map[string]any{metaKeyField: field, metaKeyValue: length, metaKeyMax: maxApplicationLegalTextLength},
+		)
+	}
+	if strings.ContainsRune(value, '\x00') {
+		return apperrors.NewWithMeta(
+			apperrors.CodeUnprocessableEntity,
+			field+" must not contain NUL characters",
+			map[string]any{metaKeyField: field, metaKeyRule: "no_nul"},
+		)
+	}
+	return nil
 }
 
 // validateRedirectURILimits keeps the write inside the declared storage shape:

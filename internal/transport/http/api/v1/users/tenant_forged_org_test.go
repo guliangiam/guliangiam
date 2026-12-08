@@ -3,6 +3,7 @@ package users
 import (
 	"bytes"
 	"context"
+	"github.com/guliangiam/guliangiam/internal/platform/clock"
 	"io"
 	"mime/multipart"
 	"net/http"
@@ -62,7 +63,7 @@ func forgedOrgRequest(method, target string, body io.Reader) *http.Request {
 }
 
 func forgedOrgRouter(ctrl *gomock.Controller) (chi.Router, *usermock.MockRepository) {
-	uow := appuowmock.NewMockUnitOfWork(ctrl)
+	uow := appuowmock.NewAuditUnitOfWork(ctrl)
 	repo := usermock.NewMockRepository(ctrl)
 	uow.EXPECT().WithinTransaction(gomock.Any(), gomock.Any()).DoAndReturn(
 		func(ctx context.Context, fn func(context.Context, appuow.UnitOfWork) error) error {
@@ -457,8 +458,8 @@ func forgedOrgCommerceRouter(ctrl *gomock.Controller) (chi.Router, *ordersmock.M
 
 	router := chi.NewRouter()
 	RegisterChiRoutes(router, Handler{
-		OrdersService:   apporders.Service{UOW: uow},
-		PaymentsService: apppayments.Service{UOW: uow},
+		OrdersService:   apporders.Service{Clock: clock.SystemClock{}, UOW: uow},
+		PaymentsService: apppayments.Service{Clock: clock.SystemClock{}, UOW: uow},
 	})
 	return router, orderRepo, paymentRepo
 }

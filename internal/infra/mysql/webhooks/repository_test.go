@@ -201,8 +201,8 @@ func TestRepository_Create(t *testing.T) {
 }
 
 // ── Update ───────────────────────────────────────────────────────
-// queryUpdateWebhook: 26 个 ?（display_name..updated_at = 24 + id + revision = 2）
-// querySelectRevision: 1 个 ?（id）
+// queryUpdateWebhook: 27 个 ?（24 个 SET 值 + id + expected revision + organization）
+// querySelectRevisionForOrganization: 2 个 ?（id, organization）
 
 func TestRepository_Update(t *testing.T) {
 	db, mock := newMockDB(t)
@@ -215,12 +215,12 @@ func TestRepository_Update(t *testing.T) {
 			sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(),
 			sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(),
 			sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(),
-			testWebhookID, int64(1), // id + revision
+			testWebhookID, int64(0), "", // id + old revision + organization
 		).
 		WillReturnResult(sqlmock.NewResult(1, 1))
 
-	mock.ExpectQuery(regexp.QuoteMeta(querySelectRevision)).
-		WithArgs(testWebhookID).
+	mock.ExpectQuery(regexp.QuoteMeta(querySelectRevisionForOrganization)).
+		WithArgs(testWebhookID, "").
 		WillReturnRows(sqlmock.NewRows([]string{"revision"}).AddRow(int64(2)))
 
 	r := NewRepository(db)
@@ -246,9 +246,13 @@ func TestRepository_Update_RevisionConflict(t *testing.T) {
 			sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(),
 			sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(),
 			sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(),
-			testWebhookID, int64(1),
+			testWebhookID, int64(0), "",
 		).
-		WillReturnResult(sqlmock.NewResult(1, 0)) // 0 rows affected = conflict
+		WillReturnResult(sqlmock.NewResult(1, 0))
+
+	mock.ExpectQuery(regexp.QuoteMeta(querySelectRevisionForOrganization)).
+		WithArgs(testWebhookID, "").
+		WillReturnRows(sqlmock.NewRows([]string{"revision"}).AddRow(int64(3)))
 
 	r := NewRepository(db)
 	w := &domain.Webhook{
@@ -258,8 +262,9 @@ func TestRepository_Update_RevisionConflict(t *testing.T) {
 		UpdatedAt:   fixedNow,
 	}
 	err := r.Update(context.Background(), w)
-	assert.Error(t, err)
-	assert.Contains(t, err.Error(), "revision conflict")
+	appErr := apperrors.FromError(err)
+	assert.Equal(t, apperrors.CodePreconditionFailed, appErr.Code)
+	assert.Equal(t, int64(3), appErr.Meta["revision"])
 }
 
 // ── Delete ───────────────────────────────────────────────────────

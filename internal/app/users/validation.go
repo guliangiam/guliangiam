@@ -369,7 +369,7 @@ func validateVerifyUserMfaSetupCommand(command VerifyUserMfaSetupCommand) error 
 	if strings.TrimSpace(command.MfaType) == "" {
 		return apperrors.NewInvalidArgument("mfaType is required")
 	}
-	if strings.TrimSpace(command.Passcode) == "" {
+	if command.Passcode == "" || strings.TrimSpace(command.MfaType) != mfaMethodRadius && strings.TrimSpace(command.Passcode) == "" {
 		return apperrors.NewInvalidArgument("passcode is required")
 	}
 
@@ -382,6 +382,9 @@ func validateEnableUserMfaSetupCommand(command EnableUserMfaSetupCommand) error 
 	}
 	if strings.TrimSpace(command.MfaType) == "" {
 		return apperrors.NewInvalidArgument("mfaType is required")
+	}
+	if strings.TrimSpace(command.MfaType) == mfaMethodRadius && command.Passcode == "" {
+		return apperrors.NewInvalidArgument("passcode is required")
 	}
 
 	hasRecoveryCode := false

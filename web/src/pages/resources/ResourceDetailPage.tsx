@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import { Alert, App, Button, Card, Form, Input, Popconfirm, Result, Skeleton } from "antd";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useParams } from "react-router-dom";
+import { useTargetOrganizationId } from "@/shared/hooks/useTargetOrganizationId";
 import { useTranslation } from "react-i18next";
 import { deleteIamResource, getIamResource, patchIamResource } from "@/shared/api/iam";
 import { getApplication } from "@/shared/api/iam/application";
@@ -29,11 +30,12 @@ export default function ResourceDetailPage() {
   const { t: tr } = useTranslation("resource");
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+  const organizationId = useTargetOrganizationId();
   const [form] = Form.useForm<ResourceFormValues>();
 
   const detailQuery = useQuery({
-    queryKey: queryKeys.resources.detail(id!),
-    queryFn: () => getIamResource(id!),
+    queryKey: [...queryKeys.resources.detail(id!), organizationId],
+    queryFn: () => getIamResource(id!, organizationId),
     enabled: !!id,
   });
 
@@ -41,7 +43,8 @@ export default function ResourceDetailPage() {
   // 解析失败（应用已删除/无权查看）时回退显示原值。
   const applicationQuery = useQuery({
     queryKey: ["application", detailQuery.data?.applicationId],
-    queryFn: () => getApplication(detailQuery.data!.applicationId!),
+    queryFn: () =>
+      getApplication(detailQuery.data!.applicationId!, detailQuery.data!.organizationId),
     enabled: !!detailQuery.data?.applicationId,
     retry: false,
   });
@@ -58,11 +61,15 @@ export default function ResourceDetailPage() {
   const updateMutation = useMutation({
     mutationFn: async (values: ResourceFormValues) => {
       if (!detailQuery.data) throw new Error(tc("detailNotLoaded"));
-      return patchIamResource(detailQuery.data.id, {
-        displayName: values.displayName,
-        tag: values.tag,
-        revision: detailQuery.data.revision,
-      });
+      return patchIamResource(
+        detailQuery.data.id,
+        {
+          displayName: values.displayName,
+          tag: values.tag,
+          revision: detailQuery.data.revision,
+        },
+        detailQuery.data.organizationId,
+      );
     },
     onSuccess: () => {
       message.success(tc("updateSuccess"));
@@ -76,7 +83,7 @@ export default function ResourceDetailPage() {
   const deleteMutation = useMutation({
     mutationFn: async () => {
       if (!detailQuery.data) throw new Error(tc("detailNotLoaded"));
-      return deleteIamResource(detailQuery.data.id);
+      return deleteIamResource(detailQuery.data.id, detailQuery.data.organizationId);
     },
     onSuccess: () => {
       message.success(tc("deleteSuccess"));

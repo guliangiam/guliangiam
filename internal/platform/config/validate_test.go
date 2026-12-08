@@ -276,7 +276,9 @@ func TestValidateOrPanic_VaultProviderSuppliesEncryptionKey(t *testing.T) {
 	previous := currentKeyProvider
 	t.Cleanup(func() { currentKeyProvider = previous })
 	// bootstrap 的顺序：先解析 KMS provider，再执行配置校验。
-	InitKMSProvider("vault")
+	if err := InitKMSProvider("vault"); err != nil {
+		t.Fatalf("InitKMSProvider(vault): %v", err)
+	}
 	if got := EncryptionKeyCurrent(); got != cryptotest.Key {
 		t.Fatalf("Vault-provided key = %q, want the fixture key", got)
 	}
@@ -305,7 +307,9 @@ func TestValidateOrPanic_VaultProviderWithoutKeyStillFails(t *testing.T) {
 
 	previous := currentKeyProvider
 	t.Cleanup(func() { currentKeyProvider = previous })
-	InitKMSProvider("vault")
+	if err := InitKMSProvider("vault"); err != nil {
+		t.Fatalf("InitKMSProvider(vault): %v", err)
+	}
 
 	assert.Panics(t, func() {
 		ValidateOrPanic()

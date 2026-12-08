@@ -2,6 +2,7 @@ package providers
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	domain "github.com/guliangiam/guliangiam/internal/domain/providers"
@@ -102,14 +103,19 @@ func (r Repository) Update(ctx context.Context, provider *domain.Provider) error
 	if err != nil {
 		return err
 	}
+	expectedRevision := provider.Revision - 1
+	tenantID := providerTenantID(ctx)
 	var newRevision int64
 	err = r.db.QueryRow(ctx, queryUpdateProvider,
 		provider.DisplayName, provider.Category, provider.ProviderType, provider.SubType, provider.Method, provider.ClientID, secrets.clientSecret, provider.ClientID2, secrets.clientSecret2, provider.ProviderURL, provider.AuthUrl, provider.TokenUrl, provider.UserInfoUrl, provider.CallbackUrl, provider.SigningAlg, provider.Scopes, provider.IdPEntityId, provider.SsoUrl, provider.SloUrl, provider.Metadata, provider.IssuerUrl, provider.Region, provider.Host, provider.Port, provider.DatabaseType, userMapping, provider.Template, provider.CustomApi, provider.CustomHeader, provider.CustomBody, provider.Admin, secrets.password, provider.AppId, secrets.appSecret, provider.AgentID, provider.ContentType, provider.Sender, provider.Receiver, provider.Enabled,
-		provider.UpdatedAt, provider.Revision-1, provider.ID, provider.Family, provider.Kind, provider.Variant, provider.Name, providerTenantID(ctx)).Scan(&newRevision)
-	if err != nil {
-		if err == pgx.ErrNoRows {
-			return apperrors.NewConflict("provider revision conflict")
+		provider.UpdatedAt, expectedRevision, provider.ID, provider.Family, provider.Kind, provider.Variant, provider.Name, tenantID).Scan(&newRevision)
+	if errors.Is(err, pgx.ErrNoRows) {
+		if classifyErr := shared.ClassifyRevisionZeroRows(ctx, r.db, querySelectProviderRevision, "provider", "provider not found", expectedRevision, provider.ID, tenantID); classifyErr != nil {
+			return classifyErr
 		}
+		newRevision, err = shared.ReadCurrentRevision(ctx, r.db, querySelectProviderRevision, "provider not found", provider.ID, tenantID)
+	}
+	if err != nil {
 		return err
 	}
 	provider.Revision = newRevision

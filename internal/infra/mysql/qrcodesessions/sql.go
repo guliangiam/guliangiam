@@ -17,4 +17,6 @@ const queryUpdateStatus = `UPDATE ` + btQRSessions + ` SET status = ?, user_id =
 
 const queryDeleteByCodeID = `DELETE FROM ` + btQRSessions + ` WHERE code_id = ?`
 
+const queryDeleteConfirmed = `DELETE FROM ` + btQRSessions + ` WHERE code_id = ? AND revision = ? AND status = 'confirmed' AND expires_at >= ?`
+
 const queryDeleteExpired = `DELETE FROM ` + btQRSessions + ` WHERE expires_at < NOW()`

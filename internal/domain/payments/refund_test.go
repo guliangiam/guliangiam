@@ -82,7 +82,10 @@ func TestRefund_StateTransitions(t *testing.T) {
 
 func TestRefund_CalculateNewRefundedAmount(t *testing.T) {
 	r := &payments.Refund{Amount: 30.0}
-	got := r.CalculateNewRefundedAmount(20.0, 5.0)
+	got, err := r.CalculateNewRefundedAmount(20.0, 5.0)
+	if err != nil {
+		t.Fatalf("CalculateNewRefundedAmount: %v", err)
+	}
 	want := 20.0 + 5.0 + 30.0
 	if got != want {
 		t.Errorf("new refunded = %v, want %v", got, want)

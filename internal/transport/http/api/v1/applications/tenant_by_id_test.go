@@ -3,6 +3,7 @@ package applications
 import (
 	"context"
 	"encoding/json"
+	audituow "github.com/guliangiam/guliangiam/internal/app/uow/mock"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -173,7 +174,7 @@ func (r *byIDRecords) Create(_ context.Context, record *recordsdomain.Record) er
 }
 
 type byIDUOW struct {
-	appuow.UnitOfWork
+	audituow.AuditUOW
 	appRepo   *byIDApplicationRepo
 	records   *byIDRecords
 	providers *byIDProviderRepo
@@ -183,8 +184,8 @@ type byIDUOW struct {
 func (u *byIDUOW) Applications() domain.Repository    { return u.appRepo }
 func (u *byIDUOW) Tokens() tokendomain.Repository     { return byIDTokens{} }
 func (u *byIDUOW) Consents() consentdomain.Repository { return byIDConsents{} }
-func (u *byIDUOW) Records() recordsdomain.Repository  { return u.records }
-func (u *byIDUOW) Outbox() domainoutbox.Repository    { return nil }
+func (u *byIDUOW) Records() recordsdomain.Repository  { return u.RecordsOrNoop(u.records) }
+func (u *byIDUOW) Outbox() domainoutbox.Repository    { return u.OutboxOrNoop(nil) }
 func (u *byIDUOW) Providers() providerdomain.Repository {
 	return u.providers
 }

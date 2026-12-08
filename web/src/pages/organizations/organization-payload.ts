@@ -79,10 +79,75 @@ export const PASSWORD_POLICY_STANDARD_KEYS = [
   "passwordMaxAgeDays",
 ] as const;
 
-/** 表单缺省值：与服务端未配置策略时的展示口径一致（用户规格）。 */
-const policyBool = (value: unknown): boolean => (typeof value === "boolean" ? value : true);
-const policyNumber = (value: unknown, fallback: number): number =>
-  typeof value === "number" ? value : fallback;
+export const PASSWORD_POLICY_BASELINE = {
+  minLength: 14,
+  maxLength: 128,
+  historyCount: 5,
+  maxAgeDays: 90,
+} as const;
+
+type PasswordPolicyFormFields = Pick<
+  OrganizationFormValues,
+  | "passwordMinLength"
+  | "passwordMaxLength"
+  | "passwordRequireUppercase"
+  | "passwordRequireLowercase"
+  | "passwordRequireDigit"
+  | "passwordRequireSpecial"
+  | "passwordRejectCommonPasswords"
+  | "passwordRejectUsername"
+  | "passwordHistoryCount"
+  | "passwordExpireDays"
+>;
+
+function validPolicyInteger(value: unknown, min: number, max: number): value is number {
+  return typeof value === "number" && Number.isInteger(value) && value >= min && value <= max;
+}
+
+export function normalizeOrganizationPasswordPolicy(values: {
+  [K in keyof PasswordPolicyFormFields]?: unknown;
+}): PasswordPolicyFormFields {
+  const minLength = validPolicyInteger(
+    values.passwordMinLength,
+    PASSWORD_POLICY_BASELINE.minLength,
+    PASSWORD_POLICY_BASELINE.maxLength,
+  )
+    ? values.passwordMinLength
+    : PASSWORD_POLICY_BASELINE.minLength;
+  const maxLength = validPolicyInteger(
+    values.passwordMaxLength,
+    minLength,
+    PASSWORD_POLICY_BASELINE.maxLength,
+  )
+    ? values.passwordMaxLength
+    : PASSWORD_POLICY_BASELINE.maxLength;
+  const configuredMaxAgeDays = values.passwordExpireDays;
+  const passwordExpireDays = validPolicyInteger(
+    configuredMaxAgeDays,
+    1,
+    PASSWORD_POLICY_BASELINE.maxAgeDays,
+  )
+    ? configuredMaxAgeDays
+    : PASSWORD_POLICY_BASELINE.maxAgeDays;
+  return {
+    passwordMinLength: minLength,
+    passwordMaxLength: maxLength,
+    passwordRequireUppercase: true,
+    passwordRequireLowercase: true,
+    passwordRequireDigit: true,
+    passwordRequireSpecial: true,
+    passwordRejectCommonPasswords: true,
+    passwordRejectUsername: true,
+    passwordHistoryCount: validPolicyInteger(
+      values.passwordHistoryCount,
+      PASSWORD_POLICY_BASELINE.historyCount,
+      24,
+    )
+      ? values.passwordHistoryCount
+      : PASSWORD_POLICY_BASELINE.historyCount,
+    passwordExpireDays,
+  };
+}
 
 /**
  * 读取方向：把详情响应展平为表单值。
@@ -205,16 +270,18 @@ export function buildOrganizationFormValues(detail: OrganizationDetail): Organiz
     themeTokensJson: formatJson(getNestedObject(theme, "tokens")),
     themeCustomCss: typeof theme.customCss === "string" ? theme.customCss : "",
     themeAssetsJson: formatJson(getNestedObject(theme, "assets")),
-    passwordMinLength: policyNumber(minLength, 8),
-    passwordMaxLength: policyNumber(maxLength, 128),
-    passwordExpireDays: policyNumber(passwordMaxAgeDays, 0),
-    passwordHistoryCount: policyNumber(passwordHistoryCount, 5),
-    passwordRequireUppercase: policyBool(requireUppercase),
-    passwordRequireLowercase: policyBool(requireLowercase),
-    passwordRequireDigit: policyBool(requireDigit),
-    passwordRequireSpecial: policyBool(requireSpecial),
-    passwordRejectCommonPasswords: policyBool(rejectCommonPasswords),
-    passwordRejectUsername: policyBool(rejectUsername),
+    ...normalizeOrganizationPasswordPolicy({
+      passwordMinLength: minLength,
+      passwordMaxLength: maxLength,
+      passwordRequireUppercase: requireUppercase,
+      passwordRequireLowercase: requireLowercase,
+      passwordRequireDigit: requireDigit,
+      passwordRequireSpecial: requireSpecial,
+      passwordRejectCommonPasswords: rejectCommonPasswords,
+      passwordRejectUsername: rejectUsername,
+      passwordHistoryCount: passwordHistoryCount,
+      passwordExpireDays: passwordMaxAgeDays,
+    }),
     passwordPolicyExtraJson: formatJson(passwordPolicyRest),
     mfaRequired: getFlexibleBoolean(required),
     mfaPolicyExtraJson: formatJson(mfaPolicyRest),
@@ -385,19 +452,20 @@ export function buildOrganizationSecurityPolicyPayload(
   // 扩展 JSON 只承载非标准键：先删除其中手工写入的标准键，再由标准表单
   // 无条件写回 10 个键，避免「表单 + JSON」两处重复配置互相覆盖。
   for (const key of PASSWORD_POLICY_STANDARD_KEYS) delete passwordPolicy[key];
-  passwordPolicy.minLength = policyNumber(values.passwordMinLength, 8);
-  passwordPolicy.maxLength = policyNumber(values.passwordMaxLength, 128);
-  passwordPolicy.requireUppercase = values.passwordRequireUppercase ?? true;
-  passwordPolicy.requireLowercase = values.passwordRequireLowercase ?? true;
-  passwordPolicy.requireDigit = values.passwordRequireDigit ?? true;
-  passwordPolicy.requireSpecial = values.passwordRequireSpecial ?? true;
-  passwordPolicy.rejectCommonPasswords = values.passwordRejectCommonPasswords ?? true;
-  passwordPolicy.rejectUsername = values.passwordRejectUsername ?? true;
-  passwordPolicy.passwordHistoryCount = policyNumber(values.passwordHistoryCount, 5);
+  const policy = normalizeOrganizationPasswordPolicy(values);
+  passwordPolicy.minLength = policy.passwordMinLength;
+  passwordPolicy.maxLength = policy.passwordMaxLength;
+  passwordPolicy.requireUppercase = policy.passwordRequireUppercase;
+  passwordPolicy.requireLowercase = policy.passwordRequireLowercase;
+  passwordPolicy.requireDigit = policy.passwordRequireDigit;
+  passwordPolicy.requireSpecial = policy.passwordRequireSpecial;
+  passwordPolicy.rejectCommonPasswords = policy.passwordRejectCommonPasswords;
+  passwordPolicy.rejectUsername = policy.passwordRejectUsername;
+  passwordPolicy.passwordHistoryCount = policy.passwordHistoryCount;
   // 后端 PasswordPolicy 的权威字段是 `passwordMaxAgeDays`（见
   // internal/domain/organizations/password_policy.go）；`expireDays` 会被当成
   // 一个未知扩展键存下来，但对密码过期判定完全无效。
-  passwordPolicy.passwordMaxAgeDays = policyNumber(values.passwordExpireDays, 0);
+  passwordPolicy.passwordMaxAgeDays = policy.passwordExpireDays;
 
   const sessionPolicy = parseJsonObject(
     "Organization sessionPolicy extended",

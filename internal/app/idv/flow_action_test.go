@@ -6,7 +6,7 @@ import (
 	"time"
 
 	appuow "github.com/guliangiam/guliangiam/internal/app/uow"
-	"github.com/guliangiam/guliangiam/internal/app/uow/mock"
+	audituow "github.com/guliangiam/guliangiam/internal/app/uow/mock"
 	domain "github.com/guliangiam/guliangiam/internal/domain/idv"
 	domainusers "github.com/guliangiam/guliangiam/internal/domain/users"
 	usermock "github.com/guliangiam/guliangiam/internal/domain/users/mock"
@@ -34,11 +34,11 @@ func TestRefreshPrefersOrderAwareQuery(t *testing.T) {
 		VerificationID: "txn-1", Status: domain.StatusApproved, ProviderName: "aliyun_idv", GatewayCode: "200",
 	}}}
 	ctrl := gomock.NewController(t)
-	uow := mock.NewMockUnitOfWork(ctrl)
+	uow := audituow.NewAuditUnitOfWork(ctrl)
 	uow.EXPECT().IDV().Return(repo).AnyTimes()
 	uow.EXPECT().WithinTransaction(gomock.Any(), gomock.Any()).DoAndReturn(
 		func(ctx context.Context, fn func(context.Context, appuow.UnitOfWork) error) error {
-			tx := mock.NewMockUnitOfWork(ctrl)
+			tx := audituow.NewAuditUnitOfWork(ctrl)
 			tx.EXPECT().IDV().Return(repo).AnyTimes()
 			return fn(ctx, tx)
 		},
@@ -79,7 +79,7 @@ func TestInitiateRejectsAlreadyVerifiedUser(t *testing.T) {
 	repo := newFlowRepo()
 	verifier := &flowVerifier{initiate: &domain.InitiateResult{VerificationID: "ref-1"}}
 	ctrl := gomock.NewController(t)
-	uow := mock.NewMockUnitOfWork(ctrl)
+	uow := audituow.NewAuditUnitOfWork(ctrl)
 	uow.EXPECT().IDV().Return(repo).AnyTimes()
 	userRepo := usermock.NewMockRepository(ctrl)
 	userRepo.EXPECT().GetByIDForOrganization(gomock.Any(), gomock.Any(), gomock.Any()).

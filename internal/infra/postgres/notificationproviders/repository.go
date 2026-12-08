@@ -2,6 +2,7 @@ package notificationproviders
 
 import (
 	"context"
+	"errors"
 
 	domain "github.com/guliangiam/guliangiam/internal/domain/notificationproviders"
 	"github.com/guliangiam/guliangiam/internal/infra/postgres/shared"
@@ -105,12 +106,16 @@ func (r Repository) Update(ctx context.Context, provider *domain.NotificationPro
 		return err
 	}
 
+	expectedRevision := provider.Revision - 1
 	var newRevision int64
-	err = r.db.QueryRow(ctx, queryUpdateNotificationProvider, provider.Name, provider.ProviderType, provider.WebhookURL, accessToken, config, provider.IsEnabled, provider.UpdatedAt, provider.Revision-1, provider.ID, provider.OrganizationID).Scan(&newRevision)
-	if err != nil {
-		if err == pgx.ErrNoRows {
-			return apperrors.NewConflict("notification provider revision conflict")
+	err = r.db.QueryRow(ctx, queryUpdateNotificationProvider, provider.Name, provider.ProviderType, provider.WebhookURL, accessToken, config, provider.IsEnabled, provider.UpdatedAt, expectedRevision, provider.ID, provider.OrganizationID).Scan(&newRevision)
+	if errors.Is(err, pgx.ErrNoRows) {
+		if classifyErr := shared.ClassifyRevisionZeroRows(ctx, r.db, querySelectNotificationProviderRevision, "notification provider", "notification provider not found", expectedRevision, provider.ID, provider.OrganizationID); classifyErr != nil {
+			return classifyErr
 		}
+		newRevision, err = shared.ReadCurrentRevision(ctx, r.db, querySelectNotificationProviderRevision, "notification provider not found", provider.ID, provider.OrganizationID)
+	}
+	if err != nil {
 		return err
 	}
 	provider.Revision = newRevision

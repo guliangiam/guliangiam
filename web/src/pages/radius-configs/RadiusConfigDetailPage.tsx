@@ -15,6 +15,7 @@ import {
 } from "antd";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useParams } from "react-router-dom";
+import { useTargetOrganizationId } from "@/shared/hooks/useTargetOrganizationId";
 import { useTranslation } from "react-i18next";
 import { deleteIamRadiusConfig, getIamRadiusConfig, patchIamRadiusConfig } from "@/shared/api/iam";
 import { ResourceFormPage } from "@/shared/ui/ResourceFormPage";
@@ -34,11 +35,12 @@ export default function RadiusConfigDetailPage() {
   const { t: tr } = useTranslation("resource");
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+  const organizationId = useTargetOrganizationId();
   const [form] = Form.useForm<RadiusConfigFormValues>();
 
   const detailQuery = useQuery({
-    queryKey: queryKeys.radiusConfigs.detail(id!),
-    queryFn: () => getIamRadiusConfig(id!),
+    queryKey: [...queryKeys.radiusConfigs.detail(id!), organizationId],
+    queryFn: () => getIamRadiusConfig(id!, organizationId),
     enabled: !!id,
   });
 
@@ -59,6 +61,7 @@ export default function RadiusConfigDetailPage() {
       return patchIamRadiusConfig(
         detailQuery.data.id,
         buildRadiusConfigPatchPayload(values, detailQuery.data.revision),
+        detailQuery.data.organizationId,
       );
     },
     onSuccess: () => {
@@ -73,7 +76,7 @@ export default function RadiusConfigDetailPage() {
   const deleteMutation = useMutation({
     mutationFn: async () => {
       if (!detailQuery.data) throw new Error(tr("radiusConfig.dataNotLoaded"));
-      return deleteIamRadiusConfig(detailQuery.data.id);
+      return deleteIamRadiusConfig(detailQuery.data.id, detailQuery.data.organizationId);
     },
     onSuccess: () => {
       message.success(tr("radiusConfig.deleted"));
@@ -148,7 +151,18 @@ export default function RadiusConfigDetailPage() {
           <span>{detailQuery.data.name}</span>
         </Form.Item>
         <Form.Item label={tr("radiusConfig.authProtocol")}>
-          <span>{detailQuery.data.authProtocol}</span>
+          <Tag color={detailQuery.data.authProtocol === "PAP" ? "green" : "orange"}>
+            {detailQuery.data.authProtocol}
+          </Tag>
+          {detailQuery.data.authProtocol !== "PAP" ? (
+            <Alert
+              type="warning"
+              showIcon
+              style={{ marginTop: 8 }}
+              message={tr("radiusConfig.onlyPapRuntime")}
+              description={tr("radiusConfig.legacyProtocolReadonlyHint")}
+            />
+          ) : null}
         </Form.Item>
         <Form.Item label={tr("radiusConfig.status")}>
           {detailQuery.data.isEnabled ? (

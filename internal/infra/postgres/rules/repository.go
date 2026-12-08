@@ -2,6 +2,7 @@ package rules
 
 import (
 	"context"
+	"errors"
 
 	domain "github.com/guliangiam/guliangiam/internal/domain/rules"
 	"github.com/guliangiam/guliangiam/internal/infra/postgres/pgerror"
@@ -90,14 +91,16 @@ func (r Repository) Update(ctx context.Context, rule *domain.Rule) error {
 		return err
 	}
 
+	expectedRevision := rule.Revision - 1
 	var newRevision int64
-	err = r.db.QueryRow(ctx, queryUpdateRule, rule.Name, rule.Scope, rule.RuleType, conditions, rule.Action, rule.Priority, rule.IsEnabled, rule.UpdatedAt, rule.Revision-1, rule.ID, rule.OrganizationID).Scan(&newRevision)
-	if err != nil {
-		// The app layer read the entity scoped first: ErrNoRows is only a
-		// same-tenant revision conflict.
-		if err == pgx.ErrNoRows {
-			return apperrors.NewConflict("rule revision conflict")
+	err = r.db.QueryRow(ctx, queryUpdateRule, rule.Name, rule.Scope, rule.RuleType, conditions, rule.Action, rule.Priority, rule.IsEnabled, rule.UpdatedAt, expectedRevision, rule.ID, rule.OrganizationID).Scan(&newRevision)
+	if errors.Is(err, pgx.ErrNoRows) {
+		if classifyErr := shared.ClassifyRevisionZeroRows(ctx, r.db, querySelectRuleRevision, "rule", "rule not found", expectedRevision, rule.ID, rule.OrganizationID); classifyErr != nil {
+			return classifyErr
 		}
+		newRevision, err = shared.ReadCurrentRevision(ctx, r.db, querySelectRuleRevision, "rule not found", rule.ID, rule.OrganizationID)
+	}
+	if err != nil {
 		return pgerror.Map(err, pgerrorConstraints...)
 	}
 	rule.Revision = newRevision

@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useParams } from "react-router-dom";
+import { useTargetOrganizationId } from "@/shared/hooks/useTargetOrganizationId";
 import { useTranslation } from "react-i18next";
 import { App, Form } from "antd";
 import {
@@ -79,6 +80,7 @@ export function useWebhookDetailPageController() {
   const { t: tr } = useTranslation("resource");
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+  const organizationId = useTargetOrganizationId();
   const [form] = Form.useForm<WebhookFormValues>();
 
   const METHOD_OPTIONS = METHOD_VALUES.map((v) => ({
@@ -92,8 +94,8 @@ export function useWebhookDetailPageController() {
 
   // ─── Queries ─────────────────────────────────────────────────
   const detailQuery = useQuery({
-    queryKey: queryKeys.webhooks.detail(id!),
-    queryFn: () => getIamWebhook(id!),
+    queryKey: [...queryKeys.webhooks.detail(id!), organizationId],
+    queryFn: () => getIamWebhook(id!, organizationId),
     enabled: !!id,
   });
 
@@ -111,7 +113,8 @@ export function useWebhookDetailPageController() {
 
   const eventsQuery = useQuery({
     queryKey: ["webhook-events", "iam", id],
-    queryFn: () => getIamWebhookEvents(id!),
+    queryFn: () =>
+      getIamWebhookEvents(id!, undefined, detailQuery.data?.organizationId ?? organizationId),
     enabled: !!id,
   });
 
@@ -151,6 +154,7 @@ export function useWebhookDetailPageController() {
       return patchIamWebhook(
         detailQuery.data.id,
         buildWebhookPatchPayload(values, detailQuery.data.revision),
+        detailQuery.data.organizationId,
       );
     },
     onSuccess: () => {
@@ -165,7 +169,7 @@ export function useWebhookDetailPageController() {
   const deleteMutation = useMutation({
     mutationFn: async () => {
       if (!detailQuery.data) throw new Error(tr("webhook.detailNotLoaded"));
-      return deleteIamWebhook(detailQuery.data.id);
+      return deleteIamWebhook(detailQuery.data.id, detailQuery.data.organizationId);
     },
     onSuccess: () => {
       message.success(tc("deleteSuccess"));
@@ -178,7 +182,8 @@ export function useWebhookDetailPageController() {
   });
 
   const replayEventMutation = useMutation({
-    mutationFn: (eventId: string) => replayIamWebhookEvent(eventId),
+    mutationFn: (eventId: string) =>
+      replayIamWebhookEvent(eventId, detailQuery.data?.organizationId ?? organizationId),
     onSuccess: () => {
       message.success(tr("webhook.eventReplayed", "Event replayed successfully"));
       void queryClient.invalidateQueries({ queryKey: ["webhook-events"] });
@@ -189,7 +194,8 @@ export function useWebhookDetailPageController() {
   });
 
   const deleteEventMutation = useMutation({
-    mutationFn: (eventId: string) => deleteIamWebhookEvent(eventId),
+    mutationFn: (eventId: string) =>
+      deleteIamWebhookEvent(eventId, detailQuery.data?.organizationId ?? organizationId),
     onSuccess: () => {
       message.success(tr("webhook.eventDeleted", "Event deleted"));
       void queryClient.invalidateQueries({ queryKey: ["webhook-events"] });

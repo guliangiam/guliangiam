@@ -1,5 +1,4 @@
 import {
-  App,
   Button,
   Card,
   Descriptions,
@@ -16,6 +15,7 @@ import { lazy, Suspense, useCallback, useEffect, useMemo } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { DownloadOutlined } from "@ant-design/icons";
+import { copyWithFeedback } from "@/shared/lib/copy-feedback";
 import { OrganizationSelect } from "@/shared/ui/OrganizationSelect";
 import { GlFormRow } from "@/shared/ui/GlForm";
 import { ResourceFormPage, FORM_ITEM_FULL_WIDTH_CLASS } from "@/shared/ui/ResourceFormPage";
@@ -48,7 +48,6 @@ const CustomScopesTab = lazy(() => import("./tabs/CustomScopesTab"));
 export default function ApplicationDetailPage() {
   const { t: tr } = useTranslation("resource");
   const { t: tc } = useTranslation("common");
-  const { message } = App.useApp();
   const navigate = useNavigate();
   const {
     applicationId,
@@ -161,11 +160,8 @@ export default function ApplicationDetailPage() {
 
   const handleCopySecret = useCallback(() => {
     if (!clientSecretReveal) return;
-    void navigator.clipboard?.writeText(clientSecretReveal.plain).then(
-      () => message.success(tr("application.copied")),
-      () => message.error(tr("application.copyFailed")),
-    );
-  }, [clientSecretReveal, message, tr]);
+    void copyWithFeedback(clientSecretReveal.plain, tr("application.copied"));
+  }, [clientSecretReveal, tr]);
 
   if (!isNew && detailQuery.isError) {
     return (
@@ -370,6 +366,7 @@ export default function ApplicationDetailPage() {
         onFinish={(values) => handleSave(values)}
         onValuesChange={() => handleConfigFormChange()}
         onCancel={() => navigate("/applications")}
+        submitPermission={{ permission: "app:write", resource: "applications" }}
         submitText={isNew ? tr("application.createApplication") : tr("application.saveConfig")}
         extra={
           !isNew ? (
@@ -424,7 +421,11 @@ export default function ApplicationDetailPage() {
                           },
                         ]}
                       >
-                        <GlFormRow label={tr("application.organizationId")} required>
+                        <GlFormRow
+                          label={tr("application.organizationId")}
+                          required
+                          helpKey="concept.organizationId"
+                        >
                           <OrganizationSelect
                             placeholder={tr("application.placeholder.selectOrganization")}
                           />
@@ -435,7 +436,10 @@ export default function ApplicationDetailPage() {
                     <FormSection title={tr("application.organizationSection")}>
                       {/* GlFormRow 内部用 Form.Item.useStatus()，必须位于 Form.Item 之内 */}
                       <Form.Item noStyle>
-                        <GlFormRow label={tr("application.organizationId")}>
+                        <GlFormRow
+                          label={tr("application.organizationId")}
+                          helpKey="concept.organizationId"
+                        >
                           <Typography.Text strong>
                             {orgNameMap.get(detail?.organizationId ?? "") || detail?.organizationId}
                           </Typography.Text>
@@ -450,7 +454,6 @@ export default function ApplicationDetailPage() {
                     isNew={isNew}
                     existingApplicationSlugs={existingApplicationSlugs}
                     isSlugValidationLoading={existingApplicationsQuery.isLoading}
-                    owner={detail?.organizationId ?? sessionOrganizationId}
                     appName={detail?.slug ?? configForm.getFieldValue("slug") ?? ""}
                     organizationSlug={previewOrganizationSlug}
                   />
@@ -524,6 +527,7 @@ export default function ApplicationDetailPage() {
                       <ProvidersTab
                         form={configForm}
                         providerOptions={providerOptions}
+                        persistedProviderItems={detail?.providerItems}
                         organizationId={
                           isNew ? watchedOrganizationId : (detail?.organizationId ?? "")
                         }
@@ -538,7 +542,10 @@ export default function ApplicationDetailPage() {
                         {tr("application.providerBindingsDerivedDesc")}
                       </Typography.Paragraph>
                       <Form.Item noStyle>
-                        <GlFormRow label={tr("application.boundProviders")}>
+                        <GlFormRow
+                          label={tr("application.boundProviders")}
+                          helpKey="concept.boundProviders"
+                        >
                           {derivedProviderLabels.length > 0 ? (
                             <Space size={[8, 8]} wrap>
                               {derivedProviderLabels.map((label) => (
@@ -560,8 +567,14 @@ export default function ApplicationDetailPage() {
                   <Suspense fallback={tabFallback}>
                     <UiCustomizationTab
                       form={configForm}
-                      organizationSlug={previewOrganizationSlug}
                       entityKey={initializedEntityKey}
+                      owner={detail?.organizationId ?? sessionOrganizationId}
+                      appName={detail?.slug ?? configForm.getFieldValue("slug") ?? ""}
+                      applicationId={detail?.id}
+                      clientId={detail?.clientId}
+                      signupUrl={detail?.signupUrl}
+                      forgetUrl={detail?.forgetUrl}
+                      enableSignUp={detail?.enableSignup}
                       onResetToSaved={resetUiConfigToSaved}
                       onResetToDefaults={resetUiConfigToDefaults}
                       onProgrammaticChange={handleConfigFormChange}

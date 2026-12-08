@@ -14,8 +14,8 @@ import (
 
 // mfaCollectionsTestOrg is the organization fake used whenever a derived
 // MfaAccount needs the same issuer / accountName source as InitiateUserMfaSetup.
-func mfaCollectionsTestUnitOfWork(users *svcMockUserRepo) svcTestUnitOfWork {
-	return svcTestUnitOfWork{
+func mfaCollectionsTestUnitOfWork(users *svcMockUserRepo) *svcTestUnitOfWork {
+	return &svcTestUnitOfWork{
 		users: users,
 		organizations: &svcMockOrgRepo{
 			getByIDFn: func(_ context.Context, id string) (*orgdomain.Organization, error) {
@@ -188,7 +188,7 @@ func TestService_AdminRebindTOTP_ClearsDerivedCollections(t *testing.T) {
 	}
 	svc := Service{
 		Clock: svcFakeClock{fixedTime: time.Date(2026, 11, 4, 9, 0, 0, 0, time.UTC)},
-		UOW:   svcTestUnitOfWork{users: userRepo},
+		UOW:   &svcTestUnitOfWork{users: userRepo},
 	}
 
 	err := svc.AdminRebindTOTP(context.Background(), AdminRebindTOTPCommand{

@@ -114,8 +114,8 @@ func TestFinishStepUpWithPasskeyElevatesOnlyCurrentSession(t *testing.T) {
 		"challenge-1": passkeyStepUpChallenge(org, user, "sess-1", "sessions:write"),
 	}}
 	sessionRepo := passkeyStepUpSessions()
-	svc := newStepUpTestService(stepUpTestUnitOfWork{
-		loginTestUnitOfWork: loginTestUnitOfWork{
+	svc := newStepUpTestService(&stepUpTestUnitOfWork{
+		loginTestUnitOfWork: &loginTestUnitOfWork{
 			orgRepo:       newQRTestOrgRepository(org),
 			userRepo:      &loginTestUserRepository{users: map[string]*userdomain.User{user.ID: user}},
 			challengeRepo: challengeRepo,
@@ -161,8 +161,8 @@ func TestFinishStepUpWithPasskeyRejectsInvalidAssertion(t *testing.T) {
 		"challenge-1": passkeyStepUpChallenge(org, user, "sess-1", "sessions:write"),
 	}}
 	sessionRepo := passkeyStepUpSessions()
-	svc := newStepUpTestService(stepUpTestUnitOfWork{
-		loginTestUnitOfWork: loginTestUnitOfWork{
+	svc := newStepUpTestService(&stepUpTestUnitOfWork{
+		loginTestUnitOfWork: &loginTestUnitOfWork{
 			orgRepo:       newQRTestOrgRepository(org),
 			userRepo:      &loginTestUserRepository{users: map[string]*userdomain.User{user.ID: user}},
 			challengeRepo: challengeRepo,
@@ -196,8 +196,8 @@ func TestFinishStepUpWithPasskeyRejectsReplayedStepUpChallenge(t *testing.T) {
 		"challenge-1": passkeyStepUpChallenge(org, user, "sess-1", "sessions:write"),
 	}}
 	sessionRepo := passkeyStepUpSessions()
-	svc := newStepUpTestService(stepUpTestUnitOfWork{
-		loginTestUnitOfWork: loginTestUnitOfWork{
+	svc := newStepUpTestService(&stepUpTestUnitOfWork{
+		loginTestUnitOfWork: &loginTestUnitOfWork{
 			orgRepo:       newQRTestOrgRepository(org),
 			userRepo:      &loginTestUserRepository{users: map[string]*userdomain.User{user.ID: user}},
 			challengeRepo: challengeRepo,
@@ -235,8 +235,8 @@ func TestFinishStepUpWithPasskeyRejectsReplayedWebAuthnChallenge(t *testing.T) {
 		"challenge-1": passkeyStepUpChallenge(org, user, "sess-1", "sessions:write"),
 	}}
 	sessionRepo := passkeyStepUpSessions()
-	svc := newStepUpTestService(stepUpTestUnitOfWork{
-		loginTestUnitOfWork: loginTestUnitOfWork{
+	svc := newStepUpTestService(&stepUpTestUnitOfWork{
+		loginTestUnitOfWork: &loginTestUnitOfWork{
 			orgRepo:       newQRTestOrgRepository(org),
 			userRepo:      &loginTestUserRepository{users: map[string]*userdomain.User{user.ID: user}},
 			challengeRepo: challengeRepo,
@@ -268,8 +268,8 @@ func TestFinishStepUpWithPasskeyRejectsCrossSessionElevation(t *testing.T) {
 		"challenge-1": passkeyStepUpChallenge(org, user, "sess-1", "sessions:write"),
 	}}
 	sessionRepo := passkeyStepUpSessions()
-	svc := newStepUpTestService(stepUpTestUnitOfWork{
-		loginTestUnitOfWork: loginTestUnitOfWork{
+	svc := newStepUpTestService(&stepUpTestUnitOfWork{
+		loginTestUnitOfWork: &loginTestUnitOfWork{
 			orgRepo:       newQRTestOrgRepository(org),
 			userRepo:      &loginTestUserRepository{users: map[string]*userdomain.User{user.ID: user}},
 			challengeRepo: challengeRepo,
@@ -299,8 +299,8 @@ func TestFinishStepUpWithPasskeyRejectsDisabledPolicy(t *testing.T) {
 		"challenge-1": passkeyStepUpChallenge(org, user, "sess-1", "sessions:write"),
 	}}
 	sessionRepo := passkeyStepUpSessions()
-	svc := newStepUpTestService(stepUpTestUnitOfWork{
-		loginTestUnitOfWork: loginTestUnitOfWork{
+	svc := newStepUpTestService(&stepUpTestUnitOfWork{
+		loginTestUnitOfWork: &loginTestUnitOfWork{
 			orgRepo:       newQRTestOrgRepository(org),
 			userRepo:      &loginTestUserRepository{users: map[string]*userdomain.User{user.ID: user}},
 			challengeRepo: challengeRepo,
@@ -327,8 +327,8 @@ func TestFinishStepUpRequiresPasscodeOrAssertion(t *testing.T) {
 			ExpiresAt: stepUpTestNow.Add(StepUpChallengeTTL),
 		},
 	}}
-	svc := newStepUpTestService(stepUpTestUnitOfWork{
-		loginTestUnitOfWork: loginTestUnitOfWork{
+	svc := newStepUpTestService(&stepUpTestUnitOfWork{
+		loginTestUnitOfWork: &loginTestUnitOfWork{
 			userRepo:      &loginTestUserRepository{},
 			challengeRepo: challengeRepo,
 		},

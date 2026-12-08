@@ -106,7 +106,7 @@ func TestService_Enforce_Success(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	mockUOW := appuowmock.NewMockUnitOfWork(ctrl)
+	mockUOW := appuowmock.NewAuditUnitOfWork(ctrl)
 	mockEnfRepo := repoMock.NewMockRepository(ctrl)
 	mockModelRepo := modelMock.NewMockRepository(ctrl)
 	casbin := &casbinMockForTest{
@@ -137,7 +137,7 @@ func TestService_Enforce_DisabledEnforcer(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	mockUOW := appuowmock.NewMockUnitOfWork(ctrl)
+	mockUOW := appuowmock.NewAuditUnitOfWork(ctrl)
 	mockEnfRepo := repoMock.NewMockRepository(ctrl)
 	casbin := &casbinMockForTest{}
 
@@ -159,7 +159,7 @@ func TestService_Enforce_NoModel(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	mockUOW := appuowmock.NewMockUnitOfWork(ctrl)
+	mockUOW := appuowmock.NewAuditUnitOfWork(ctrl)
 	mockEnfRepo := repoMock.NewMockRepository(ctrl)
 	casbin := &casbinMockForTest{}
 
@@ -181,7 +181,7 @@ func TestService_BatchEnforce_Success(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	mockUOW := appuowmock.NewMockUnitOfWork(ctrl)
+	mockUOW := appuowmock.NewAuditUnitOfWork(ctrl)
 	mockEnfRepo := repoMock.NewMockRepository(ctrl)
 	mockModelRepo := modelMock.NewMockRepository(ctrl)
 	casbin := &casbinMockForTest{
@@ -218,7 +218,7 @@ func TestService_AddPolicy_Success(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	mockUOW := appuowmock.NewMockUnitOfWork(ctrl)
+	mockUOW := appuowmock.NewAuditUnitOfWork(ctrl)
 	mockEnfRepo := repoMock.NewMockRepository(ctrl)
 	mockModelRepo := modelMock.NewMockRepository(ctrl)
 	called := false
@@ -251,7 +251,7 @@ func TestService_RemovePolicy_Success(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	mockUOW := appuowmock.NewMockUnitOfWork(ctrl)
+	mockUOW := appuowmock.NewAuditUnitOfWork(ctrl)
 	mockEnfRepo := repoMock.NewMockRepository(ctrl)
 	mockModelRepo := modelMock.NewMockRepository(ctrl)
 	called := false
@@ -284,7 +284,7 @@ func TestService_GetPolicies_Success(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	mockUOW := appuowmock.NewMockUnitOfWork(ctrl)
+	mockUOW := appuowmock.NewAuditUnitOfWork(ctrl)
 	mockEnfRepo := repoMock.NewMockRepository(ctrl)
 	mockModelRepo := modelMock.NewMockRepository(ctrl)
 	casbin := &casbinMockForTest{
@@ -314,7 +314,7 @@ func TestService_ExportPolicies_Success(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	mockUOW := appuowmock.NewMockUnitOfWork(ctrl)
+	mockUOW := appuowmock.NewAuditUnitOfWork(ctrl)
 	mockEnfRepo := repoMock.NewMockRepository(ctrl)
 	mockModelRepo := modelMock.NewMockRepository(ctrl)
 	casbin := &casbinMockForTest{
@@ -346,7 +346,7 @@ func TestService_ImportPolicies_Success(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	mockUOW := appuowmock.NewMockUnitOfWork(ctrl)
+	mockUOW := appuowmock.NewAuditUnitOfWork(ctrl)
 	mockEnfRepo := repoMock.NewMockRepository(ctrl)
 	mockModelRepo := modelMock.NewMockRepository(ctrl)
 	var removedPolicies, addedPolicies [][]string
@@ -387,7 +387,7 @@ func TestService_ImportPolicies_DisabledEnforcer(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	mockUOW := appuowmock.NewMockUnitOfWork(ctrl)
+	mockUOW := appuowmock.NewAuditUnitOfWork(ctrl)
 	mockEnfRepo := repoMock.NewMockRepository(ctrl)
 	casbin := &casbinMockForTest{}
 
@@ -409,7 +409,7 @@ func TestService_ReloadPolicy_Success(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	mockUOW := appuowmock.NewMockUnitOfWork(ctrl)
+	mockUOW := appuowmock.NewAuditUnitOfWork(ctrl)
 	mockEnfRepo := repoMock.NewMockRepository(ctrl)
 	mockModelRepo := modelMock.NewMockRepository(ctrl)
 	called := false
@@ -442,7 +442,7 @@ func TestService_GetAllSubjects_Success(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	mockUOW := appuowmock.NewMockUnitOfWork(ctrl)
+	mockUOW := appuowmock.NewAuditUnitOfWork(ctrl)
 	mockEnfRepo := repoMock.NewMockRepository(ctrl)
 	mockModelRepo := modelMock.NewMockRepository(ctrl)
 	casbin := &casbinMockForTest{
@@ -472,7 +472,7 @@ func TestService_UpdatePolicy_Success(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	mockUOW := appuowmock.NewMockUnitOfWork(ctrl)
+	mockUOW := appuowmock.NewAuditUnitOfWork(ctrl)
 	mockEnfRepo := repoMock.NewMockRepository(ctrl)
 	mockModelRepo := modelMock.NewMockRepository(ctrl)
 	called := false

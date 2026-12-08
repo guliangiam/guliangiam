@@ -22,10 +22,16 @@ const sessionKeyPrefix = "session:"
 //	Read:  Get -> miss -> DB GetByID -> Set
 //	Write: DB mutation -> Delete (not Set, avoids CAS mismatch on Revocation)
 type SessionCache interface {
-	// Get returns cached session or (nil, false) on miss.
+	// Get returns cached session or (nil, false) on miss. The key is the
+	// internal session ID, never the raw cookie credential.
 	Get(ctx context.Context, id string) (*domainsessions.Session, bool)
 
-	// Set stores session with TTL derived from session.ExpiresAt.
+	// GetByTokenHash resolves a credential-hash index to the cached session.
+	// Implementations without an index return (nil, false), causing a DB read.
+	GetByTokenHash(ctx context.Context, tokenHash string) (*domainsessions.Session, bool)
+
+	// Set stores session with TTL derived from session.ExpiresAt and maintains
+	// the token-hash → internal-ID index when TokenHash is present.
 	Set(ctx context.Context, s *domainsessions.Session)
 
 	// Delete removes cached session by ID.
@@ -120,4 +126,8 @@ var defaultMemoryTTL = 24 * time.Hour
 
 func sessionKey(id string) string {
 	return sessionKeyPrefix + id
+}
+
+func sessionTokenHashKey(tokenHash string) string {
+	return sessionKeyPrefix + "token-hash:" + tokenHash
 }

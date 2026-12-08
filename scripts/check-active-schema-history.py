@@ -31,6 +31,11 @@ def check_active_history(root: Path = ROOT) -> list[str]:
 
     snapshots: list[tuple[int, Path]] = []
     for path in active.iterdir():
+        # macOS Finder may recreate .DS_Store while maintainers inspect the
+        # snapshot tree. It is OS metadata, not a schema artifact; every other
+        # non-directory entry remains a hard failure.
+        if path.is_file() and path.name == ".DS_Store":
+            continue
         if not path.is_dir():
             errors.append(f"unexpected file in active history: {path.relative_to(root)}")
             continue

@@ -3,13 +3,10 @@ package jml
 import (
 	"context"
 	"encoding/json"
+	audituow "github.com/guliangiam/guliangiam/internal/app/uow/mock"
 	"testing"
 	"time"
 
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
-
-	appuow "github.com/guliangiam/guliangiam/internal/app/uow"
 	domainconnectors "github.com/guliangiam/guliangiam/internal/domain/connectors"
 	domainoutbox "github.com/guliangiam/guliangiam/internal/domain/outbox"
 	sessionsdomain "github.com/guliangiam/guliangiam/internal/domain/sessions"
@@ -17,12 +14,14 @@ import (
 	usersdomain "github.com/guliangiam/guliangiam/internal/domain/users"
 	apperrors "github.com/guliangiam/guliangiam/internal/platform/errors"
 	platformoutbox "github.com/guliangiam/guliangiam/internal/platform/outbox"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 // ── 事务 UoW 与仓储 fake（只覆盖适配器触达的方法）──────────────────────
 
 type adapterTxUow struct {
-	appuow.UnitOfWork
+	audituow.AuditUOW
 	users    usersdomain.Repository
 	outbox   domainoutbox.Repository
 	sessions sessionsdomain.Repository
@@ -30,7 +29,7 @@ type adapterTxUow struct {
 }
 
 func (u adapterTxUow) Users() usersdomain.Repository       { return u.users }
-func (u adapterTxUow) Outbox() domainoutbox.Repository     { return u.outbox }
+func (u *adapterTxUow) Outbox() domainoutbox.Repository    { return u.OutboxOrNoop(u.outbox) }
 func (u adapterTxUow) Sessions() sessionsdomain.Repository { return u.sessions }
 func (u adapterTxUow) Tokens() tokensdomain.Repository     { return u.tokens }
 
@@ -226,7 +225,7 @@ func TestUoWLifecycle_OnUserDeactivated_OrchestratesLeaver(t *testing.T) {
 	outbox := &captureOutboxRepo{}
 	sessions := &captureSessionsRepo{}
 	tokens := &captureTokensRepo{}
-	tx := adapterTxUow{users: users, outbox: outbox, sessions: sessions, tokens: tokens}
+	tx := &adapterTxUow{users: users, outbox: outbox, sessions: sessions, tokens: tokens}
 
 	lifecycle := NewUoWLifecycle(nil)
 	payload := SafeUserPayload(&usersdomain.User{ID: "u-1", OrganizationID: "org-1", IsForbidden: true})
@@ -249,7 +248,7 @@ func TestUoWLifecycle_OnUserDeactivated_OrchestratesLeaver(t *testing.T) {
 }
 
 func TestUoWLifecycle_CapabilityMissingFailsClosed(t *testing.T) {
-	tx := adapterTxUow{users: plainUsersRepo{}}
+	tx := &adapterTxUow{users: plainUsersRepo{}}
 	lifecycle := NewUoWLifecycle(nil)
 	err := lifecycle.OnUserDeactivated(context.Background(), tx, "u-1", "org-1", nil)
 	require.Error(t, err)

@@ -56,8 +56,8 @@ func TestExchangeAuthorizationCode_TwoPhaseTenantScopes(t *testing.T) {
 	}}
 	uow := &scopeRecordingUnitOfWork{
 		familyExchangeUnitOfWork: familyExchangeUnitOfWork{
-			serviceTestUnitOfWork: serviceTestUnitOfWork{
-				loginTestUnitOfWork: loginTestUnitOfWork{
+			serviceTestUnitOfWork: &serviceTestUnitOfWork{
+				loginTestUnitOfWork: &loginTestUnitOfWork{
 					appRepo: &loginTestAppRepository{
 						apps:       map[string]*applicationdomain.Application{app.ID: app},
 						byClientID: map[string]*applicationdomain.Application{app.ClientID: app},
@@ -111,7 +111,7 @@ func (r *ctxRecordingUserRepository) GetByID(ctx context.Context, id string) (*u
 }
 
 type userInfoScopeUnitOfWork struct {
-	serviceTestUnitOfWork
+	*serviceTestUnitOfWork
 	users *ctxRecordingUserRepository
 }
 
@@ -125,8 +125,8 @@ func TestGetUserInfo_UserReadPinnedToTokenTenant(t *testing.T) {
 			"user-1": {ID: "user-1", OrganizationID: "org-1", Username: "jane"},
 		}},
 	}
-	uow := userInfoScopeUnitOfWork{
-		serviceTestUnitOfWork: serviceTestUnitOfWork{
+	uow := &userInfoScopeUnitOfWork{
+		serviceTestUnitOfWork: &serviceTestUnitOfWork{
 			tokenRepo: &testTokenRepository{
 				tokensByHash: map[string]*tokendomain.Token{
 					platformcrypto.HashTokenValue(accessToken): {

@@ -9,7 +9,8 @@ import { PermissionGuard } from "@/shared/ui/PermissionGuard";
 import { StateTag } from "@/shared/ui/StateTag";
 import { PAYMENT_STATES, stateOptions } from "@/shared/constants/enums";
 import { LinkButton } from "@/shared/ui/LinkButton";
-import { localizedError } from "@/shared/lib/server-error";
+
+import { formatPaymentAmount } from "./amount";
 
 type PaymentRow = {
   id: string;
@@ -28,8 +29,6 @@ type PaymentParams = {
   page: number;
   pageSize: number;
   search?: string;
-  sortBy?: string;
-  sortOrder?: "asc" | "desc";
   state?: string;
 };
 
@@ -51,8 +50,8 @@ export default function PaymentsPage() {
     description: t("payment.description"),
     searchPlaceholder: t("payment.searchPlaceholder"),
     rowKey: "name",
-    defaultSortField: "name",
-    defaultSortOrder: "ascend",
+    // 行选择使用可见 name；DELETE 端点只接受 UUID id。
+    rowKeyToDeleteKey: (record) => record.id,
     searchableColumns: [
       { dataIndex: "name", label: tc("name") },
       { dataIndex: "displayName", label: tc("displayName") },
@@ -71,14 +70,14 @@ export default function PaymentsPage() {
         </LinkButton>
       </PermissionGuard>
     ),
-    columns: [
+    columns: (list) => [
       {
         title: tc("name"),
         dataIndex: "name",
         key: "name",
         width: 200,
         fixed: "left",
-        sorter: true,
+        sorter: (a, b) => a.name.localeCompare(b.name),
         render: (v: string, record: PaymentRow) => <Link to={`/payments/${record.id}`}>{v}</Link>,
       },
       { title: tc("displayName"), dataIndex: "displayName", key: "displayName" },
@@ -93,7 +92,7 @@ export default function PaymentsPage() {
         key: "price",
         width: 130,
         render: (v: number | undefined, record: PaymentRow) =>
-          `${v ?? 0} ${record.currency ?? ""}`.trim(),
+          `${formatPaymentAmount(v ?? 0)} ${record.currency ?? ""}`.trim(),
       },
       {
         title: tc("statusLabel"),
@@ -118,20 +117,17 @@ export default function PaymentsPage() {
             <LinkButton type="link" size="small" to={`/payments/${record.id}`}>
               {tc("edit")}
             </LinkButton>
-            <Popconfirm
-              title={tc("confirmDelete")}
-              onConfirm={() =>
-                deleteIamPayment(record.id)
-                  .then(() => message.success(tc("deleteSuccess")))
-                  .catch((e) => message.error(localizedError(e, tc, "common:error")))
-              }
-            >
-              <PermissionGuard action="payment:delete" resource="payments" fallback={null}>
+            <PermissionGuard action="payment:delete" resource="payments" fallback={null}>
+              <Popconfirm
+                title={tc("confirmDelete")}
+                okButtonProps={{ danger: true, loading: list.deleteMutation.isPending }}
+                onConfirm={() => list.deleteMutation.mutate(record.id)}
+              >
                 <Button type="link" size="small" danger>
                   {tc("delete")}
                 </Button>
-              </PermissionGuard>
-            </Popconfirm>
+              </Popconfirm>
+            </PermissionGuard>
           </div>
         ),
       },
@@ -139,23 +135,11 @@ export default function PaymentsPage() {
 
     // ── Hooks ──
     enabled: account !== null,
-    buildQueryKey: (p) =>
-      [
-        "payments",
-        "paginated",
-        p.page,
-        p.pageSize,
-        p.search,
-        p.sortBy,
-        p.sortOrder,
-        p.state,
-      ] as const,
-    buildParams: ({ page, pageSize, search, sortField, sortOrder, filters }) => ({
+    buildQueryKey: (p) => ["payments", "paginated", p.page, p.pageSize, p.search, p.state] as const,
+    buildParams: ({ page, pageSize, search, filters }) => ({
       page,
       pageSize,
       search: search || undefined,
-      sortBy: sortField || undefined,
-      sortOrder: sortOrder === "ascend" ? "asc" : sortOrder === "descend" ? "desc" : undefined,
       filters: {
         ...((filters.state as string | undefined) !== undefined ? { state: filters.state } : {}),
       },

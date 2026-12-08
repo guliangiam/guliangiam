@@ -1,6 +1,8 @@
 package metering
 
 import (
+	aiuow "github.com/guliangiam/guliangiam/internal/app/uow/ai"
+
 	"context"
 	"fmt"
 	"testing"
@@ -85,7 +87,7 @@ func (g fixedUUID) NewString() (string, error) { return g.id, nil }
 func TestIngest_UsesInjectedClockAndUUID(t *testing.T) {
 	at := time.Date(2026, 11, 19, 12, 0, 0, 0, time.UTC)
 	repo := &quotaDedupRepo{seen: map[string]bool{}, allowed: true, limit: 1000}
-	svc := Service{Clock: fixedClock{at: at}, UUID: fixedUUID{id: "event-fixed"}, UOW: &quotaDedupUoW{repo: repo}}
+	svc := Service{Clock: fixedClock{at: at}, UUID: fixedUUID{id: "event-fixed"}, UOW: aiuow.NewUnitOfWork(&quotaDedupUoW{repo: repo})}
 
 	cmds := ingestCmds("k1")
 	cmds[0].OccurredAt = time.Time{}

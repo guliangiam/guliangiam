@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"fmt"
 
 	domain "github.com/guliangiam/guliangiam/internal/domain/groups"
 	mysqlshared "github.com/guliangiam/guliangiam/internal/infra/mysql/shared"
@@ -94,6 +95,9 @@ func buildGroupOrderBy(sortField, sortOrder string) (string, error) {
 // listArgs: countArgs + 2 = 11
 func (r Repository) List(ctx context.Context, query domain.ListQuery) ([]*domain.Group, int64, error) {
 	offset := mysqlshared.PageOffset(query.Page, query.PageSize)
+	if query.Offset > 0 {
+		offset = query.Offset
+	}
 	limit := mysqlshared.ClampPageSize(query.PageSize)
 
 	orderBy, orderErr := buildGroupOrderBy(query.SortField, query.SortOrder)
@@ -101,19 +105,24 @@ func (r Repository) List(ctx context.Context, query domain.ListQuery) ([]*domain
 		return nil, 0, orderErr
 	}
 
+	filterClause, filterArgs, err := compileGroupListFilter(query.Filter, 10)
+	if err != nil {
+		return nil, 0, err
+	}
 	countArgs := []interface{}{
 		query.OrganizationID, query.OrganizationID,
 		query.Keyword, query.Keyword, query.Keyword,
 		query.Status, query.Status,
 		query.Type, query.Type,
 	}
+	countArgs = append(countArgs, filterArgs...)
 	var total int64
-	if err := r.db.QueryRowContext(ctx, queryCountGroups, countArgs...).Scan(&total); err != nil {
+	if err := r.db.QueryRowContext(ctx, queryCountGroups+filterClause, countArgs...).Scan(&total); err != nil {
 		return nil, 0, err
 	}
 
 	listArgs := append(append([]interface{}{}, countArgs...), limit, offset)
-	listSQL := queryListGroups + " " + orderBy + " LIMIT ? OFFSET ?"
+	listSQL := fmt.Sprintf("%s%s %s LIMIT ? OFFSET ?", queryListGroups, filterClause, orderBy)
 	rows, err := r.db.QueryContext(ctx, listSQL, listArgs...)
 	if err != nil {
 		return nil, 0, err
@@ -170,7 +179,7 @@ func (r Repository) Update(ctx context.Context, group *domain.Group) error {
 		group.Name, group.DisplayName, group.Manager, group.ContactEmail,
 		group.Type, group.ParentID, group.IsTopGroup, group.IsEnabled,
 		group.Homepage, usersStr,
-		group.UpdatedAt, group.ID, group.Revision, group.OrganizationID,
+		group.UpdatedAt, group.ID, group.Revision-1, group.OrganizationID,
 	)
 	if err != nil {
 		return err
@@ -180,7 +189,12 @@ func (r Repository) Update(ctx context.Context, group *domain.Group) error {
 		return err
 	}
 	if affected == 0 {
-		return apperrors.NewConflict("group revision conflict")
+		if err := mysqlshared.ClassifyRevisionZeroRows(
+			ctx, r.db, querySelectGroupRevision, "group", "group not found",
+			group.Revision-1, group.ID, group.OrganizationID,
+		); err != nil {
+			return err
+		}
 	}
 
 	var newRevision int64

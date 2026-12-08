@@ -40,7 +40,7 @@ func (h Handler) Login(ctx context.Context, command appauth.LoginCommand) (*Logi
 	typed := LoginResponse(result.Response)
 	typed.RememberMeToken = result.RememberMeToken
 	typed.RememberMeExpiresAt = result.RememberMeExpiresAt
-	return &typed, result.SessionID, nil
+	return &typed, result.SessionCredential, nil
 }
 
 func (h Handler) Authorize(ctx context.Context, command appauth.AuthorizeCommand) (*AuthorizeResponse, error) {
@@ -295,14 +295,13 @@ func (h Handler) PollQRCodeStatus(ctx context.Context, codeID string) (*appauth.
 	return h.Service.PollQRCodeStatus(ctx, codeID)
 }
 
-// ExchangeQRCode 与 /faceid/complete 同形：返回登录结果（含协议上下文产物）与会话 id，
-// 传输层据此种会话 cookie（OPEN-API-17）。
+// ExchangeQRCode returns the protocol response and the one-time cookie credential.
 func (h Handler) ExchangeQRCode(ctx context.Context, command appauth.ExchangeQRCodeCommand) (*LoginResponse, string, error) {
-	result, sessionID, err := h.Service.ExchangeQRCode(ctx, command)
+	result, _, err := h.Service.ExchangeQRCode(ctx, command)
 	if err != nil {
 		return nil, "", err
 	}
-	return &result.Response, sessionID, nil
+	return &result.Response, result.SessionCredential, nil
 }
 
 // ─────────────────────────────────────────────
@@ -323,7 +322,7 @@ func (h Handler) CompleteFaceIDLogin(ctx context.Context, command appauth.Comple
 		return nil, "", err
 	}
 	typed := LoginResponse(result.Response)
-	return &typed, result.SessionID, nil
+	return &typed, result.SessionCredential, nil
 }
 
 // ─────────────────────────────────────────────
@@ -339,11 +338,13 @@ func (h Handler) VerifyPushMfa(ctx context.Context, command appauth.VerifyPushMf
 }
 
 func (h Handler) EnablePushMfa(ctx context.Context, command appauth.EnablePushMfaCommand) (string, error) {
-	return h.Service.EnablePushMfa(ctx, command)
+	_, credential, err := h.Service.EnablePushMfa(ctx, command)
+	return credential, err
 }
 
 func (h Handler) DisablePushMfa(ctx context.Context, command appauth.DisablePushMfaCommand) (string, error) {
-	return h.Service.DisablePushMfa(ctx, command)
+	_, credential, err := h.Service.DisablePushMfa(ctx, command)
+	return credential, err
 }
 
 // ─────────────────────────────────────────────
@@ -357,7 +358,7 @@ func (h Handler) LoginWithProvider(ctx context.Context, command appauth.SocialLo
 	}
 
 	typed := LoginResponse(result.Response)
-	return &typed, result.SessionID, nil
+	return &typed, result.SessionCredential, nil
 }
 
 func (h Handler) GetSocialRedirectURL(ctx context.Context, command appauth.SocialAuthorizeCommand) (string, error) {
@@ -371,7 +372,7 @@ func (h Handler) LoginWithLDAP(ctx context.Context, command appauth.LdapLoginCom
 	}
 
 	typed := LoginResponse(result.Response)
-	return &typed, result.SessionID, nil
+	return &typed, result.SessionCredential, nil
 }
 
 // ─────────────────────────────────────────────

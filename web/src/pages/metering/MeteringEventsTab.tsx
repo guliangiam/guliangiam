@@ -13,7 +13,8 @@ const { RangePicker } = DatePicker;
 
 export default function MeteringEventsTab() {
   const { t } = useTranslation("common");
-  const { filters, setFilters, query } = useMeteringEventsTabController();
+  const { filters, setFilters, query, page, setPage, pageSize, setPageSize } =
+    useMeteringEventsTabController();
 
   const columns = useMemo(
     () =>
@@ -102,10 +103,15 @@ export default function MeteringEventsTab() {
         size="small"
         scroll={{ x: 1200 }}
         pagination={{
+          current: page,
+          pageSize,
           total: query.data?.page?.total ?? 0,
-          pageSize: 50,
           showSizeChanger: true,
           showQuickJumper: true,
+          onChange: (nextPage, nextPageSize) => {
+            setPage(nextPage);
+            setPageSize(nextPageSize);
+          },
           showTotal: (total) => t("metering.events.pagination.total", "{total} events", { total }),
         }}
       />

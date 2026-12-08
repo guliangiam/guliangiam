@@ -15,6 +15,7 @@ import (
 	"github.com/guliangiam/guliangiam/internal/domain/users"
 	apperrors "github.com/guliangiam/guliangiam/internal/platform/errors"
 	"github.com/guliangiam/guliangiam/internal/platform/redact"
+	"github.com/guliangiam/guliangiam/internal/platform/ssrf"
 	"github.com/guliangiam/guliangiam/internal/platform/uuid"
 )
 
@@ -24,6 +25,9 @@ const (
 	// ldapSearchSizeLimit caps one directory search so a broad filter cannot
 	// pull an unbounded result set into memory.
 	ldapSearchSizeLimit = 10000
+	// ldapOperationTimeout bounds each Bind/Search even when the peer never
+	// answers. Cancellation closes the connection to unblock the library call.
+	ldapOperationTimeout = 30 * time.Second
 )
 
 // AttributeMapping defines how LDAP attributes map to local user fields.
@@ -70,46 +74,101 @@ type ldapEntry struct {
 	DN          string
 }
 
-// ldapURL builds the connection URL used by ldap.DialURL, mirroring the
-// infrastructure layer's host:port convention with the scheme selected by TLS.
+// ldapURL builds the diagnostic connection URL, mirroring the infrastructure
+// layer's host:port convention with the scheme selected by TLS.
 func ldapURL(host string, port int, useTLS bool) string {
 	if useTLS {
-		return fmt.Sprintf("ldaps://%s:%d", host, port)
+		return fmt.Sprintf("ldaps://%s", net.JoinHostPort(host, fmt.Sprint(port)))
 	}
-	return fmt.Sprintf("ldap://%s:%d", host, port)
+	return fmt.Sprintf("ldap://%s", net.JoinHostPort(host, fmt.Sprint(port)))
 }
 
-// connectLDAP establishes a connection to the LDAP server and binds.
-func connectLDAP(ldapConfig *ldaps.Ldap) (*ldap.Conn, error) {
+// ldapSyncConnection is the subset used by sync operations. Keeping the
+// cancellation/resource behavior at this boundary makes it testable without a
+// directory server.
+type ldapSyncConnection interface {
+	Bind(string, string) error
+	Search(*ldap.SearchRequest) (*ldap.SearchResult, error)
+	SetTimeout(time.Duration)
+	Close() error
+}
+
+// runLDAPOperation bounds a synchronous library call and makes context
+// cancellation observable by closing its connection. The context error wins
+// over the resulting network error so callers can distinguish cancellation.
+func runLDAPOperation(ctx context.Context, conn ldapSyncConnection, timeout time.Duration, operation func() error) error {
+	if err := ctx.Err(); err != nil {
+		_ = conn.Close()
+		return err
+	}
+	conn.SetTimeout(timeout)
+	operationCtx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	stop := context.AfterFunc(operationCtx, func() { _ = conn.Close() })
+	defer stop()
+	err := operation()
+	if ctxErr := operationCtx.Err(); ctxErr != nil {
+		_ = conn.Close()
+		return ctxErr
+	}
+	return err
+}
+
+func bindLDAP(ctx context.Context, conn ldapSyncConnection, bindDN, password string) error {
+	return runLDAPOperation(ctx, conn, ldapOperationTimeout, func() error {
+		return conn.Bind(bindDN, password)
+	})
+}
+
+// connectLDAP establishes an SSRF-validated connection to the LDAP server and binds.
+func connectLDAP(ctx context.Context, ldapConfig *ldaps.Ldap) (*ldap.Conn, error) {
 	url := ldapURL(ldapConfig.Host, ldapConfig.Port, ldapConfig.EnableSsl)
+	if err := ctx.Err(); err != nil {
+		return nil, apperrors.WrapInternal(err, "connect to LDAP server "+url)
+	}
 
-	var conn *ldap.Conn
-	var err error
+	dialCtx, cancel := context.WithTimeout(ctx, ldapDialTimeout)
+	defer cancel()
 
-	// Bound the dial itself: an unreachable host must surface as an error in
-	// seconds, not hang until the OS TCP timeout.
-	dialer := ldap.DialWithDialer(&net.Dialer{Timeout: ldapDialTimeout})
+	address := net.JoinHostPort(ldapConfig.Host, fmt.Sprint(ldapConfig.Port))
+	raw, err := ssrf.SafeDialContext(dialCtx, "tcp", address, ldapDialTimeout, nil)
+	if err != nil {
+		return nil, apperrors.WrapInternal(err, "connect to LDAP server "+url)
+	}
+
+	ldapConn := raw
 	if ldapConfig.EnableSsl {
 		if ldapConfig.AllowSelfSignedCert {
 			slog.Warn("ldap sync skips TLS verification for a self-signed directory",
 				"host", ldapConfig.Host, "port", ldapConfig.Port)
 		}
+		serverName := ldapConfig.ServerName
+		if serverName == "" {
+			serverName = ldapConfig.Host
+		}
 		tlsConfig := &tls.Config{
-			ServerName:         ldapConfig.ServerName,
+			ServerName:         serverName,
 			InsecureSkipVerify: ldapConfig.AllowSelfSignedCert, // #nosec G402 -- operator opt-in for self-signed directory servers
 			MinVersion:         tls.VersionTLS12,
 		}
-		conn, err = ldap.DialURL(url, dialer, ldap.DialWithTLSConfig(tlsConfig))
-	} else {
-		conn, err = ldap.DialURL(url, dialer)
+		tlsConn := tls.Client(raw, tlsConfig)
+		_ = raw.SetDeadline(time.Now().Add(ldapDialTimeout))
+		if err := tlsConn.HandshakeContext(dialCtx); err != nil {
+			raw.Close()
+			return nil, apperrors.WrapInternal(err, "connect to LDAP server "+url)
+		}
+		if err := raw.SetDeadline(time.Time{}); err != nil {
+			raw.Close()
+			return nil, apperrors.WrapInternal(err, "clear LDAP TLS handshake deadline")
+		}
+		ldapConn = tlsConn
 	}
 
-	if err != nil {
-		return nil, apperrors.WrapInternal(err, "connect to LDAP server "+url)
-	}
+	conn := ldap.NewConn(ldapConn, ldapConfig.EnableSsl)
+	conn.Start()
 
 	// Bind with admin credentials
-	if err := conn.Bind(ldapConfig.BindDN, ldapConfig.BindPassword); err != nil {
+	if err := bindLDAP(ctx, conn, ldapConfig.BindDN, ldapConfig.BindPassword); err != nil {
 		conn.Close()
 		return nil, apperrors.WrapInternal(err, "bind to LDAP server")
 	}
@@ -118,7 +177,7 @@ func connectLDAP(ldapConfig *ldaps.Ldap) (*ldap.Conn, error) {
 }
 
 // searchUsers queries the LDAP server for user entries.
-func searchUsers(conn *ldap.Conn, baseDN, filter string, mapping AttributeMapping) ([]*ldapEntry, error) {
+func searchUsers(ctx context.Context, conn ldapSyncConnection, baseDN, filter string, mapping AttributeMapping) ([]*ldapEntry, error) {
 	if filter == "" {
 		filter = "(objectClass=person)"
 	}
@@ -149,7 +208,12 @@ func searchUsers(conn *ldap.Conn, baseDN, filter string, mapping AttributeMappin
 		nil,
 	)
 
-	sr, err := conn.Search(searchRequest)
+	var sr *ldap.SearchResult
+	err := runLDAPOperation(ctx, conn, ldapOperationTimeout, func() error {
+		var searchErr error
+		sr, searchErr = conn.Search(searchRequest)
+		return searchErr
+	})
 	if err != nil {
 		return nil, apperrors.WrapInternal(err, "search LDAP users")
 	}
@@ -175,8 +239,11 @@ func searchUsers(conn *ldap.Conn, baseDN, filter string, mapping AttributeMappin
 }
 
 // syncUsers synchronizes LDAP entries to the local user database.
-func (s *Service) syncUsers(ctx context.Context, ldapConfig *ldaps.Ldap, ldapEntries []*ldapEntry, result *ldaps.LdapSyncResult) {
+func (s *Service) syncUsers(ctx context.Context, ldapConfig *ldaps.Ldap, ldapEntries []*ldapEntry, result *ldaps.LdapSyncResult) error {
 	for _, entry := range ldapEntries {
+		if err := ctx.Err(); err != nil {
+			return apperrors.WrapInternal(err, "sync LDAP users")
+		}
 		result.UsersSynced++
 
 		// Try to find existing user by username in the organization.
@@ -207,6 +274,10 @@ func (s *Service) syncUsers(ctx context.Context, ldapConfig *ldaps.Ldap, ldapEnt
 			result.UsersUpdated++
 		}
 	}
+	if err := ctx.Err(); err != nil {
+		return apperrors.WrapInternal(err, "sync LDAP users")
+	}
+	return nil
 }
 
 // createUserFromLDAP creates a new local user from an LDAP entry.

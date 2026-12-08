@@ -59,7 +59,7 @@ func TestService_RunSyncer_CrossProcessLockBusy(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	mockUOW := appuowmock.NewMockUnitOfWork(ctrl)
+	mockUOW := appuowmock.NewAuditUnitOfWork(ctrl)
 	syncerRepo := syncersmock.NewMockRepository(ctrl)
 	lock := &fakeLockProvider{acquired: false}
 
@@ -88,7 +88,7 @@ func TestService_RunSyncer_CrossProcessLockAcquiredAndReleased(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	mockUOW := appuowmock.NewMockUnitOfWork(ctrl)
+	mockUOW := appuowmock.NewAuditUnitOfWork(ctrl)
 	syncerRepo := syncersmock.NewMockRepository(ctrl)
 	lock := &fakeLockProvider{acquired: true}
 
@@ -126,7 +126,7 @@ func TestService_RunSyncer_LockProviderError(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	mockUOW := appuowmock.NewMockUnitOfWork(ctrl)
+	mockUOW := appuowmock.NewAuditUnitOfWork(ctrl)
 	syncerRepo := syncersmock.NewMockRepository(ctrl)
 	lock := &fakeLockProvider{err: assert.AnError}
 

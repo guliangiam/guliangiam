@@ -19,9 +19,11 @@ const mockSendInvitation = vi.fn<(...args: unknown[]) => unknown>();
 
 vi.mock("@/shared/api/iam/invitation", () => ({
   getInvitationsPaginated: (params?: ListParams) => mockGetInvitationsPaginated(params),
-  revokeInvitation: (id: string) => mockRevokeInvitation(id),
-  resendInvitation: (id: string) => mockResendInvitation(id),
-  sendInvitation: (id: string) => mockSendInvitation(id),
+  revokeInvitation: (id: string, organizationId?: string) =>
+    mockRevokeInvitation(id, organizationId),
+  resendInvitation: (id: string, organizationId?: string) =>
+    mockResendInvitation(id, organizationId),
+  sendInvitation: (id: string, organizationId?: string) => mockSendInvitation(id, organizationId),
 }));
 
 vi.mock("@/shared/api/iam/role", () => ({
@@ -150,8 +152,8 @@ describe("InvitationsPage bulk actions", () => {
     await user.click(await screen.findByRole("button", { name: "ok" }));
 
     await waitFor(() => expect(mockRevokeInvitation).toHaveBeenCalledTimes(2));
-    expect(mockRevokeInvitation).toHaveBeenCalledWith("inv-1");
-    expect(mockRevokeInvitation).toHaveBeenCalledWith("inv-2");
+    expect(mockRevokeInvitation).toHaveBeenCalledWith("inv-1", "org-1");
+    expect(mockRevokeInvitation).toHaveBeenCalledWith("inv-2", "org-1");
     expect(await screen.findByText("invitation.bulkRevokeSuccess")).toBeInTheDocument();
     await waitFor(() =>
       expect(screen.queryByRole("button", { name: "invitation.bulkRevoke" })).toBeNull(),
@@ -186,8 +188,8 @@ describe("InvitationsPage bulk actions", () => {
     await user.click(await screen.findByRole("button", { name: "ok" }));
 
     await waitFor(() => expect(mockSendInvitation).toHaveBeenCalledTimes(2));
-    expect(mockSendInvitation).toHaveBeenCalledWith("inv-1");
-    expect(mockSendInvitation).toHaveBeenCalledWith("inv-2");
+    expect(mockSendInvitation).toHaveBeenCalledWith("inv-1", "org-1");
+    expect(mockSendInvitation).toHaveBeenCalledWith("inv-2", "org-1");
     expect(await screen.findByText("invitation.bulkSendSuccess")).toBeInTheDocument();
   });
 

@@ -9,6 +9,9 @@ import (
 	"testing"
 	"time"
 
+	commerceuow "github.com/guliangiam/guliangiam/internal/app/uow/commerce"
+	audituow "github.com/guliangiam/guliangiam/internal/app/uow/mock"
+
 	"github.com/go-chi/chi/v5"
 	apppayments "github.com/guliangiam/guliangiam/internal/app/payments"
 	appuow "github.com/guliangiam/guliangiam/internal/app/uow"
@@ -386,14 +389,16 @@ func (r *tenantRecordingRecords) ListChainEntries(context.Context, string) ([]re
 }
 
 type tenantPaymentsUOW struct {
-	appuow.UnitOfWork
+	audituow.AuditUOW
 	payments domain.Repository
 	records  *tenantRecordingRecords
 }
 
-func (u *tenantPaymentsUOW) Payments() domain.Repository       { return u.payments }
-func (u *tenantPaymentsUOW) Records() recordsdomain.Repository { return u.records }
-func (u *tenantPaymentsUOW) Outbox() domainoutbox.Repository   { return nil }
+func (u *tenantPaymentsUOW) Payments() domain.Repository { return u.payments }
+func (u *tenantPaymentsUOW) Records() recordsdomain.Repository {
+	return u.RecordsOrNoop(u.records)
+}
+func (u *tenantPaymentsUOW) Outbox() domainoutbox.Repository { return u.OutboxOrNoop(nil) }
 func (u *tenantPaymentsUOW) WithinTransaction(ctx context.Context, fn func(context.Context, appuow.UnitOfWork) error) error {
 	return fn(ctx, u)
 }
@@ -401,7 +406,7 @@ func (u *tenantPaymentsUOW) WithinTransaction(ctx context.Context, fn func(conte
 func newTenantPaymentService(repo *tenantPaymentRepo) (apppayments.Service, *tenantRecordingRecords) {
 	records := &tenantRecordingRecords{}
 	uow := &tenantPaymentsUOW{payments: repo, records: records}
-	return apppayments.Service{Clock: tenantSystemClock{}, UUID: tenantUUIDGenerator{}, UOW: uow}, records
+	return apppayments.Service{Clock: tenantSystemClock{}, UUID: tenantUUIDGenerator{}, UOW: commerceuow.NewUnitOfWork(uow)}, records
 }
 
 type tenantSystemClock struct{}

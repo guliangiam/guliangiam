@@ -1,10 +1,18 @@
 import { describe, expect, it, vi } from "vitest";
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { App } from "antd";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import {
+  createMemoryRouter,
+  MemoryRouter,
+  RouterProvider,
+  useLocation,
+  useNavigate,
+} from "react-router-dom";
 import type { UseQueryResult } from "@tanstack/react-query";
 import type { ReactNode } from "react";
-import { renderCrudListView, type CrudListViewConfig } from "./CrudListPage";
+import { renderCrudListPage, renderCrudListView, type CrudListViewConfig } from "./CrudListPage";
 import type { CrudListResult } from "../hooks/useCrudList";
 
 vi.mock("react-i18next", () => ({
@@ -53,6 +61,9 @@ function makeList(overrides: Partial<CrudListResult<Item, string>> = {}) {
     pagination: { page: 1, pageSize: 50, total: 2 },
     search: "",
     filters: {},
+    sortField: undefined,
+    sortOrder: undefined,
+    allowedSortFields: [],
     selectedKeys: [],
     setSelectedKeys: vi.fn<(...args: unknown[]) => unknown>(),
     setSearch: vi.fn<(...args: unknown[]) => unknown>(),
@@ -100,6 +111,351 @@ function Harness({
 function renderList(config: CrudListViewConfig<Item, unknown, string>, list = makeList()) {
   return render(<Harness config={config} list={list} />);
 }
+
+describe("renderCrudListPage URL vocabulary", () => {
+  it("rejects server sorting when columns do not explicitly declare the capability", async () => {
+    const paginatedFn = vi.fn<
+      (params: Record<string, unknown>) => Promise<{ items: Item[]; total: number }>
+    >(async () => ({ items: [] as Item[], total: 0 }));
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const Page = () =>
+      renderCrudListPage<Item, Record<string, unknown>, string>({
+        title: "Items",
+        rowKey: "id",
+        columns: [{ title: "Name", dataIndex: "name", key: "name", sorter: true }],
+        filters: [
+          {
+            key: "status",
+            label: "Status",
+            options: [
+              { label: "Active", value: "active" },
+              { label: "Disabled", value: "disabled" },
+            ],
+          },
+        ],
+        buildQueryKey: (params) => ["items", params],
+        buildParams: (params) => params,
+        paginatedFn,
+      });
+
+    render(
+      <QueryClientProvider client={client}>
+        <MemoryRouter
+          initialEntries={["/?sortBy=name&sortOrder=desc&filter.status=unknown&filter.type=secret"]}
+        >
+          <App>
+            <Page />
+          </App>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+
+    await waitFor(() =>
+      expect(paginatedFn).toHaveBeenCalledWith({
+        page: 1,
+        pageSize: 50,
+        search: "",
+        filters: {},
+        sortField: undefined,
+        sortOrder: undefined,
+      }),
+    );
+  });
+
+  it("rejects an undeclared default server sort", async () => {
+    const paginatedFn = vi.fn<
+      (params: Record<string, unknown>) => Promise<{ items: Item[]; total: number }>
+    >(async () => ({ items: [] as Item[], total: 0 }));
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const Page = () =>
+      renderCrudListPage<Item, Record<string, unknown>, string>({
+        title: "Items",
+        rowKey: "id",
+        defaultSortField: "name",
+        defaultSortOrder: "ascend",
+        columns: [{ title: "Name", dataIndex: "name", key: "name", sorter: true }],
+        buildQueryKey: (params) => ["items", params],
+        buildParams: (params) => params,
+        paginatedFn,
+      });
+
+    render(
+      <QueryClientProvider client={client}>
+        <MemoryRouter>
+          <App>
+            <Page />
+          </App>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+
+    await waitFor(() =>
+      expect(paginatedFn).toHaveBeenCalledWith(
+        expect.objectContaining({ sortField: undefined, sortOrder: undefined }),
+      ),
+    );
+  });
+
+  it("accepts explicitly declared server sorting for function-form columns", async () => {
+    const paginatedFn = vi.fn<
+      (params: Record<string, unknown>) => Promise<{ items: Item[]; total: number }>
+    >(async () => ({ items: [] as Item[], total: 0 }));
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const Page = () =>
+      renderCrudListPage<Item, Record<string, unknown>, string>({
+        title: "Items",
+        rowKey: "id",
+        allowedSortFields: ["name"],
+        columns: () => [{ title: "Name", dataIndex: "name", key: "name", sorter: true }],
+        buildQueryKey: (params) => ["items", params],
+        buildParams: (params) => params,
+        paginatedFn,
+      });
+
+    render(
+      <QueryClientProvider client={client}>
+        <MemoryRouter initialEntries={["/?sortBy=name&sortOrder=desc"]}>
+          <App>
+            <Page />
+          </App>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+
+    await waitFor(() =>
+      expect(paginatedFn).toHaveBeenCalledWith(
+        expect.objectContaining({ sortField: "name", sortOrder: "descend" }),
+      ),
+    );
+  });
+
+  it("keeps comparator clicks local without changing the URL or request", async () => {
+    const paginatedFn = vi.fn<
+      (params: Record<string, unknown>) => Promise<{ items: Item[]; total: number }>
+    >(async () => ({
+      items: [
+        { id: "2", name: "Zoe" },
+        { id: "1", name: "Alice" },
+      ],
+      total: 2,
+    }));
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const Page = () =>
+      renderCrudListPage<Item, Record<string, unknown>, string>({
+        title: "Items",
+        rowKey: "id",
+        columns: [
+          {
+            title: "Name",
+            dataIndex: "name",
+            key: "name",
+            sorter: (a, b) => a.name.localeCompare(b.name),
+          },
+        ],
+        buildQueryKey: (params) => ["items", params],
+        buildParams: (params) => params,
+        paginatedFn,
+      });
+    function LocationProbe() {
+      const location = useLocation();
+      return <output data-testid="location-search">{location.search}</output>;
+    }
+
+    render(
+      <QueryClientProvider client={client}>
+        <MemoryRouter initialEntries={["/?keyword=keep"]}>
+          <App>
+            <LocationProbe />
+            <Page />
+          </App>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+
+    await screen.findByText("Zoe");
+    await userEvent.click(screen.getByRole("columnheader", { name: /^Name/ }));
+
+    expect(screen.getByTestId("location-search")).toHaveTextContent("?keyword=keep");
+    expect(paginatedFn).toHaveBeenCalledTimes(1);
+    expect(paginatedFn).toHaveBeenCalledWith(
+      expect.objectContaining({ sortField: undefined, sortOrder: undefined }),
+    );
+    await waitFor(() => {
+      const names = screen
+        .getAllByRole("row")
+        .slice(1)
+        .map((row) => row.textContent);
+      expect(names).toEqual(["Alice", "Zoe"]);
+    });
+  });
+
+  it("preserves a search draft on pagination but restores it on history navigation", async () => {
+    const paginatedFn = vi.fn<
+      (params: Record<string, unknown>) => Promise<{ items: Item[]; total: number }>
+    >(async () => ({
+      items: [
+        { id: "1", name: "Alice" },
+        { id: "2", name: "Zoe" },
+      ],
+      total: 2,
+    }));
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const Page = () =>
+      renderCrudListPage<Item, Record<string, unknown>, string>({
+        title: "Items",
+        rowKey: "id",
+        columns: COLUMNS,
+        initialPageSize: 1,
+        buildQueryKey: (params) => ["items", params],
+        buildParams: (params) => params,
+        paginatedFn,
+      });
+    function HistoryControls() {
+      const navigate = useNavigate();
+      return (
+        <>
+          <button type="button" onClick={() => navigate(-1)}>
+            Back
+          </button>
+          <button type="button" onClick={() => navigate(1)}>
+            Forward
+          </button>
+        </>
+      );
+    }
+
+    render(
+      <QueryClientProvider client={client}>
+        <MemoryRouter initialEntries={["/?keyword=alice&page=1&pageSize=1"]}>
+          <App>
+            <HistoryControls />
+            <Page />
+          </App>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+
+    const search = await screen.findByRole("searchbox");
+    expect(search).toHaveValue("alice");
+    await userEvent.type(search, " draft");
+    await userEvent.click(screen.getByLabelText("Page 2"));
+
+    await waitFor(() =>
+      expect(paginatedFn).toHaveBeenCalledWith(
+        expect.objectContaining({ page: 2, pageSize: 1, search: "alice" }),
+      ),
+    );
+    expect(search).toHaveValue("alice draft");
+
+    await userEvent.click(screen.getByRole("button", { name: "Back" }));
+    await waitFor(() =>
+      expect(paginatedFn).toHaveBeenCalledWith(
+        expect.objectContaining({ page: 1, pageSize: 1, search: "alice" }),
+      ),
+    );
+    expect(search).toHaveValue("alice");
+
+    await userEvent.click(screen.getByRole("button", { name: "Forward" }));
+    await waitFor(() =>
+      expect(paginatedFn).toHaveBeenCalledWith(
+        expect.objectContaining({ page: 2, pageSize: 1, search: "alice" }),
+      ),
+    );
+    expect(search).toHaveValue("alice");
+  });
+
+  it("discards a draft after submitting the first search and going back in a data router", async () => {
+    const paginatedFn = vi.fn<
+      (params: Record<string, unknown>) => Promise<{ items: Item[]; total: number }>
+    >(async () => ({ items: [], total: 0 }));
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const Page = () =>
+      renderCrudListPage<Item, Record<string, unknown>, string>({
+        title: "Items",
+        searchPlaceholder: "Search items",
+        rowKey: "id",
+        columns: COLUMNS,
+        buildQueryKey: (params) => ["items", params],
+        buildParams: (params) => params,
+        paginatedFn,
+      });
+    const ListRoute = () => {
+      const navigate = useNavigate();
+      return (
+        <>
+          <button type="button" onClick={() => navigate(-1)}>
+            Back
+          </button>
+          <Page />
+        </>
+      );
+    };
+    const router = createMemoryRouter([{ path: "/", element: <ListRoute /> }], {
+      initialEntries: ["/"],
+    });
+    const view = render(
+      <QueryClientProvider client={client}>
+        <App>
+          <RouterProvider router={router} />
+        </App>
+      </QueryClientProvider>,
+    );
+
+    const search = await screen.findByRole("searchbox");
+    await userEvent.type(search, "alice");
+    await userEvent.type(search, "{Enter}");
+    await waitFor(() => expect(router.state.location.search).toBe("?keyword=alice"));
+    await userEvent.type(search, " draft");
+    expect(search).toHaveValue("alice draft");
+
+    await userEvent.click(screen.getByRole("button", { name: "Back" }));
+    await waitFor(() => expect(router.state.location.search).toBe(""));
+    expect(search).toHaveValue("");
+
+    await userEvent.click(screen.getByRole("button", { name: "Back" }));
+    view.unmount();
+    router.dispose();
+  });
+
+  it("rejects URL sorting declared only by a local column comparator", async () => {
+    const paginatedFn = vi.fn<
+      (params: Record<string, unknown>) => Promise<{ items: Item[]; total: number }>
+    >(async () => ({ items: [] as Item[], total: 0 }));
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const Page = () =>
+      renderCrudListPage<Item, Record<string, unknown>, string>({
+        title: "Items",
+        rowKey: "id",
+        columns: [
+          {
+            title: "Name",
+            dataIndex: "name",
+            key: "name",
+            sorter: (a, b) => a.name.localeCompare(b.name),
+          },
+        ],
+        buildQueryKey: (params) => ["items", params],
+        buildParams: (params) => params,
+        paginatedFn,
+      });
+
+    render(
+      <QueryClientProvider client={client}>
+        <MemoryRouter initialEntries={["/?sortBy=name&sortOrder=desc"]}>
+          <App>
+            <Page />
+          </App>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+
+    await waitFor(() =>
+      expect(paginatedFn).toHaveBeenCalledWith(
+        expect.objectContaining({ sortField: undefined, sortOrder: undefined }),
+      ),
+    );
+  });
+});
 
 describe("renderCrudListView bulk selection", () => {
   it("renders the selection column before anything is selected", () => {

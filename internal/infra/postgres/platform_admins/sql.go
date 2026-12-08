@@ -13,6 +13,8 @@ const (
 		SELECT id, user_id, created_by, is_active, created_at, updated_at, revision
 		FROM guliangiam.platform_admins WHERE user_id = $1`
 
+	queryRevisionByID = `SELECT revision FROM guliangiam.platform_admins WHERE id = $1`
+
 	queryList = `
 		SELECT id, user_id, created_by, is_active, created_at, updated_at, revision
 		FROM guliangiam.platform_admins

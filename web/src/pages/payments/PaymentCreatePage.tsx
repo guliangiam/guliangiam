@@ -11,6 +11,7 @@ import { ProductSelect } from "@/shared/ui/ProductSelect";
 import { UserSelect } from "@/shared/ui/UserSelect";
 import { ResourceFormPage } from "@/shared/ui/ResourceFormPage";
 import { localizedError } from "@/shared/lib/server-error";
+import { paymentAmountNumber } from "./amount";
 
 /**
  * Payment provider options — MUST stay in sync with backend factory.go.
@@ -66,7 +67,7 @@ export default function PaymentCreatePage() {
         provider: values.provider,
         // 后端 payments 契约使用 products: string[]，不接受 product 字段。
         products: values.product ? [values.product] : undefined,
-        price: values.price,
+        price: paymentAmountNumber(values.price),
         currency: values.currency,
       });
     },
@@ -181,9 +182,29 @@ export default function PaymentCreatePage() {
           <ProductSelect allowClear />
         </GlFormRow>
       </Form.Item>
-      <Form.Item name="price">
+      <Form.Item
+        name="price"
+        rules={[
+          {
+            validator: (_, value) => {
+              try {
+                paymentAmountNumber(value);
+                return Promise.resolve();
+              } catch (error) {
+                return Promise.reject(error);
+              }
+            },
+          },
+        ]}
+      >
         <GlFormRow label={tr("payment.price")}>
-          <InputNumber min={0} style={{ width: "100%" }} placeholder="0.00" />
+          <InputNumber
+            min={0}
+            max={9999999999.9999}
+            precision={4}
+            style={{ width: "100%" }}
+            placeholder="0.00"
+          />
         </GlFormRow>
       </Form.Item>
       <Form.Item name="currency">

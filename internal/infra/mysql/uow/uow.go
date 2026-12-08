@@ -7,10 +7,13 @@ import (
 	"sync/atomic"
 	"time"
 
+	aiuow "github.com/guliangiam/guliangiam/internal/app/uow/ai"
+
 	appuow "github.com/guliangiam/guliangiam/internal/app/uow"
 	mysqlactions "github.com/guliangiam/guliangiam/internal/infra/mysql/actions"
 	mysqladapters "github.com/guliangiam/guliangiam/internal/infra/mysql/adapters"
 	mysqlagents "github.com/guliangiam/guliangiam/internal/infra/mysql/agents"
+	mysqlaigateway "github.com/guliangiam/guliangiam/internal/infra/mysql/aigateway"
 	mysqlapplications "github.com/guliangiam/guliangiam/internal/infra/mysql/applications"
 	mysqlauthorizationcodes "github.com/guliangiam/guliangiam/internal/infra/mysql/authorizationcodes"
 	mysqlb2b "github.com/guliangiam/guliangiam/internal/infra/mysql/b2b"
@@ -79,6 +82,7 @@ import (
 	actionsdomain "github.com/guliangiam/guliangiam/internal/domain/actions"
 	"github.com/guliangiam/guliangiam/internal/domain/adapters"
 	"github.com/guliangiam/guliangiam/internal/domain/agents"
+	aigatewaydomain "github.com/guliangiam/guliangiam/internal/domain/aigateway"
 	"github.com/guliangiam/guliangiam/internal/domain/applications"
 	"github.com/guliangiam/guliangiam/internal/domain/authorizationcodes"
 	"github.com/guliangiam/guliangiam/internal/domain/b2b"
@@ -528,6 +532,12 @@ func (u UnitOfWork) UserNotifications() usernotifications.Repository {
 	return mysqlusernotifications.NewRepository(u.db)
 }
 
+// UsageLogs 与 Outbox 均绑定当前 DBTX；WithinTransaction 传入 *sql.Tx，
+// 任一写入失败都会由事务执行器回滚。
+func (u UnitOfWork) UsageLogs() aigatewaydomain.UsageLogsRepo {
+	return mysqlaigateway.NewUsageLogsRepository(u.db)
+}
+
 func (u UnitOfWork) RadiusConfigs() radiusconfigs.Repository {
 	return mysqlradiusconfigs.NewRepository(u.db)
 }
@@ -591,7 +601,7 @@ var savepointSeq atomic.Uint64
 // 事务块一致——外层仍然决定最终提交/回滚，内层失败只回滚自身写入。
 func (u UnitOfWork) WithinTransaction(ctx context.Context, fn func(context.Context, appuow.UnitOfWork) error) error {
 	if beginner, ok := u.db.(mysqlshared.Beginner); ok {
-		tx, err := beginner.BeginTx(ctx, nil)
+		tx, err := beginner.BeginTx(ctx, mysqlshared.TransactionOptions)
 		if err != nil {
 			return err
 		}
@@ -635,3 +645,5 @@ func (u UnitOfWork) WithinTransaction(ctx context.Context, fn func(context.Conte
 	}
 	return nil
 }
+
+var _ aiuow.AIGatewayUoW = UnitOfWork{}

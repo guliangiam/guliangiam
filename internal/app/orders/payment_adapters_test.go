@@ -4,7 +4,6 @@ import (
 	"context"
 	"testing"
 
-	"github.com/guliangiam/guliangiam/internal/domain/payments"
 	apperrors "github.com/guliangiam/guliangiam/internal/platform/errors"
 )
 
@@ -26,16 +25,16 @@ func TestService_PaymentAdapters_FieldInjectionWins(t *testing.T) {
 		func(context.Context, string, float64, string, string, string, string) (string, string, error) {
 			return "shared-url", "shared-trade", nil
 		},
-		func(context.Context, string) (payments.Outcome, error) {
-			return payments.OutcomeFailed, nil
+		func(context.Context, string) (PaymentOutcome, error) {
+			return PaymentOutcomeFailed, nil
 		},
 	)
 	svc := Service{
 		CreatePayment: func(context.Context, string, float64, string, string, string, string) (string, string, error) {
 			return "injected-url", "injected-trade", nil
 		},
-		QueryPayment: func(context.Context, string) (payments.Outcome, error) {
-			return payments.OutcomeSucceeded, nil
+		QueryPayment: func(context.Context, string) (PaymentOutcome, error) {
+			return PaymentOutcomeSucceeded, nil
 		},
 	}
 
@@ -44,7 +43,7 @@ func TestService_PaymentAdapters_FieldInjectionWins(t *testing.T) {
 		t.Fatalf("createPayment = (%q, %q, %v), want the injected adapter", url, trade, err)
 	}
 	outcome, err := svc.queryPayment(context.Background(), "trade-1")
-	if err != nil || outcome != payments.OutcomeSucceeded {
+	if err != nil || outcome != PaymentOutcomeSucceeded {
 		t.Fatalf("queryPayment = (%v, %v), want the injected adapter", outcome, err)
 	}
 }
@@ -57,8 +56,8 @@ func TestService_PaymentAdapters_SharedFallback(t *testing.T) {
 		func(context.Context, string, float64, string, string, string, string) (string, string, error) {
 			return "shared-url", "shared-trade", nil
 		},
-		func(context.Context, string) (payments.Outcome, error) {
-			return payments.OutcomeSucceeded, nil
+		func(context.Context, string) (PaymentOutcome, error) {
+			return PaymentOutcomeSucceeded, nil
 		},
 	)
 	svc := Service{}
@@ -67,7 +66,7 @@ func TestService_PaymentAdapters_SharedFallback(t *testing.T) {
 		t.Fatalf("createPayment = (%q, %q, %v), want the shared adapter", url, trade, err)
 	}
 	outcome, err := svc.queryPayment(context.Background(), "trade-1")
-	if err != nil || outcome != payments.OutcomeSucceeded {
+	if err != nil || outcome != PaymentOutcomeSucceeded {
 		t.Fatalf("queryPayment = (%v, %v), want the shared adapter", outcome, err)
 	}
 }

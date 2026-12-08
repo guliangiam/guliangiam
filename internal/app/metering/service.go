@@ -6,6 +6,8 @@ import (
 	"log/slog"
 	"strings"
 
+	aiuow "github.com/guliangiam/guliangiam/internal/app/uow/ai"
+
 	appuow "github.com/guliangiam/guliangiam/internal/app/uow"
 	domain "github.com/guliangiam/guliangiam/internal/domain/metering"
 	"github.com/guliangiam/guliangiam/internal/platform/clock"
@@ -35,11 +37,11 @@ type (
 type Service struct {
 	Clock clock.Clock
 	UUID  platformuuid.Generator
-	UOW   appuow.MeteringUoW
+	UOW   aiuow.AIUnitOfWork
 }
 
 func NewService(uow UnitOfWork) Service {
-	return Service{Clock: clock.SystemClock{}, UUID: platformuuid.V7Generator{}, UOW: uow}
+	return Service{Clock: clock.SystemClock{}, UUID: platformuuid.V7Generator{}, UOW: aiuow.NewUnitOfWork(uow)}
 }
 
 // maxIngestBatchSize 限制单次上报的事件条数（BE-C-12）：无上限的批量让
@@ -194,7 +196,7 @@ func (s *Service) Ingest(ctx context.Context, orgID string, cmds []IngestEventCo
 		})
 	}
 
-	err = s.UOW.WithinTransaction(ctx, func(ctx context.Context, tx UnitOfWork) error {
+	err = s.UOW.WithinTransaction(ctx, func(ctx context.Context, tx aiuow.AIAccessors) error {
 		var e error
 		inserted, duplicates, e = tx.Metering().IngestBatch(ctx, events)
 		if e != nil {

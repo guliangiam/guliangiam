@@ -1,4 +1,4 @@
-import { useMemo, type ReactElement, type ReactNode } from "react";
+import { useMemo, useState, type ReactElement, type ReactNode } from "react";
 import { App } from "antd";
 import { useTranslation } from "react-i18next";
 import { ResourceListCard, type FilterConfig } from "./ResourceListCard";
@@ -39,6 +39,8 @@ export type CrudListPageConfig<TItem, TParams, TDeleteKey> = {
   searchableColumns?: Array<{ dataIndex: string; label?: string }>;
   defaultSortField?: string;
   defaultSortOrder?: "ascend" | "descend";
+  /** 服务端排序字段白名单；未显式声明时拒绝所有服务端排序。 */
+  allowedSortFields?: readonly string[];
   showRefresh?: boolean;
   badge?: number;
   hideSearch?: boolean;
@@ -136,6 +138,23 @@ export function renderCrudListView<TItem extends object, TParams, TDeleteKey>(
     const rk = config.rowKey;
     return typeof rk === "function" ? (record: TItem) => String(rk(record)) : rk;
   }, [config.rowKey]);
+  const [localSort, setLocalSort] = useState<{
+    field: string;
+    order: "ascend" | "descend";
+  } | null>(null);
+  const handleSortChange = (field: string | undefined, order: "ascend" | "descend" | null) => {
+    if (field && order && !list.allowedSortFields.includes(field)) {
+      setLocalSort({ field, order });
+      return;
+    }
+    setLocalSort(null);
+    list.onSortChange(field, order);
+  };
+  const activeSort = list.isClientMode
+    ? undefined
+    : list.sortField
+      ? { field: list.sortField, order: list.sortOrder }
+      : (localSort ?? { field: undefined, order: undefined });
 
   // client mode 不渲染 serverPagination — ResourceListCard 自动用客户端搜索+分页
   const serverPagination = list.isClientMode
@@ -149,21 +168,29 @@ export function renderCrudListView<TItem extends object, TParams, TDeleteKey>(
 
   // client mode 的 search 是 ResourceListCard 内部做的，不需要 onSearch/onSortChange 回调
   const onSearch = list.isClientMode ? undefined : list.onSearch;
-  const onSortChange = list.isClientMode ? undefined : list.onSortChange;
+  const onSortChange = list.isClientMode ? undefined : handleSortChange;
 
   // 选中集合存的是 rowKey 字符串；删除 API 可能需要别的 key（如 name/slug），
   // 由 rowKeyToDeleteKey 完成映射。未配置时按字符串 key 直接删除（既有行为）。
-  const resolveDeleteKeys = (keys: string[]): TDeleteKey[] => {
+  const resolveDeleteRequest = (keys: string[]) => {
     if (!config.rowKeyToDeleteKey) return keys as unknown as TDeleteKey[];
     const records = list.query.data ?? [];
     const toRowKey = (record: TItem) =>
       typeof rowKeyForCard === "function"
         ? rowKeyForCard(record)
         : String(record[rowKeyForCard as keyof TItem]);
-    return keys.flatMap((key) => {
+    const selectionByDeleteKey = new Map<TDeleteKey, string>();
+    const deleteKeys = keys.flatMap((key) => {
       const record = records.find((item) => toRowKey(item) === key);
-      return record ? [config.rowKeyToDeleteKey!(record)] : [];
+      if (!record) return [];
+      const deleteKey = config.rowKeyToDeleteKey!(record);
+      selectionByDeleteKey.set(deleteKey, key);
+      return [deleteKey];
     });
+    return {
+      keys: deleteKeys,
+      bulkDeleteKeyToSelectionKey: (key: TDeleteKey) => selectionByDeleteKey.get(key),
+    };
   };
 
   const rowSelection =
@@ -184,7 +211,7 @@ export function renderCrudListView<TItem extends object, TParams, TDeleteKey>(
       description={config.bulkDeleteDescription}
       label={config.bulkDeleteLabel}
       confirmTitle={config.bulkDeleteConfirmTitle}
-      onDelete={() => list.bulkDeleteMutation.mutateAsync(resolveDeleteKeys(list.selectedKeys))}
+      onDelete={() => list.bulkDeleteMutation.mutateAsync(resolveDeleteRequest(list.selectedKeys))}
     />
   ) : null;
 
@@ -225,6 +252,11 @@ export function renderCrudListView<TItem extends object, TParams, TDeleteKey>(
       onFilterChange={list.onFilterChange}
       searchableColumns={config.searchableColumns}
       onSearch={onSearch}
+      searchValue={list.isClientMode ? undefined : list.search}
+      searchHistoryKey={
+        !list.isClientMode && list.navigationType === "POP" ? list.locationKey : undefined
+      }
+      sort={activeSort}
       onSortChange={onSortChange}
       serverPagination={serverPagination}
       rowSelection={rowSelection}
@@ -321,6 +353,12 @@ function CrudListBulkDeleteAction({
 export function renderCrudListPage<TItem extends object, TParams, TDeleteKey>(
   config: CrudListPageConfig<TItem, TParams, TDeleteKey>,
 ): ReactElement {
+  const allowedSortFields = config.allowedSortFields ?? [];
+  const defaultSortField =
+    config.listFn || allowedSortFields.includes(config.defaultSortField ?? "")
+      ? config.defaultSortField
+      : undefined;
+  const defaultSortOrder = defaultSortField ? config.defaultSortOrder : undefined;
   const list = useCrudList<TItem, TParams, TDeleteKey>({
     buildQueryKey: config.buildQueryKey,
     buildParams: config.buildParams,
@@ -334,9 +372,19 @@ export function renderCrudListPage<TItem extends object, TParams, TDeleteKey>(
     onDeleteSuccess: config.onDeleteSuccess,
     onDeleteError: config.onDeleteError,
     initialPageSize: config.initialPageSize,
-    defaultSortField: config.defaultSortField,
-    defaultSortOrder: config.defaultSortOrder,
+    defaultSortField,
+    defaultSortOrder,
+    allowedSortFields,
+    allowedFilterValues: Object.fromEntries(
+      (config.filters ?? []).map((filter) => [
+        filter.key,
+        filter.options.map((option) => option.value),
+      ]),
+    ),
   });
 
-  return renderCrudListView<TItem, TParams, TDeleteKey>(config, list);
+  return renderCrudListView<TItem, TParams, TDeleteKey>(
+    { ...config, defaultSortField, defaultSortOrder },
+    list,
+  );
 }

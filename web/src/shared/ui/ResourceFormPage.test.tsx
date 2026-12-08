@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { useState } from "react";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Form, Input } from "antd";
 import { createMemoryRouter, Link, RouterProvider, useNavigate } from "react-router-dom";
@@ -48,6 +48,9 @@ function TestForm({
   fieldLabels,
   submitPermission,
   loading,
+  saving,
+  retryable,
+  onReset,
 }: {
   onFinish: FinishHandler;
   onCancel?: () => void;
@@ -57,6 +60,9 @@ function TestForm({
   fieldLabels?: Record<string, string>;
   submitPermission?: { permission: string; resource: string };
   loading?: boolean;
+  saving?: boolean;
+  retryable?: boolean;
+  onReset?: () => void;
 }) {
   const [form] = Form.useForm<FormValues>();
 
@@ -75,11 +81,33 @@ function TestForm({
       fieldLabels={fieldLabels}
       submitPermission={submitPermission}
       loading={loading}
+      saving={saving}
+      retryable={retryable}
+      onReset={onReset}
     >
       <Form.Item name="name" label="Name" rules={[{ required: true, message: "Name is required" }]}>
         <Input />
       </Form.Item>
     </ResourceFormPage>
+  );
+}
+
+function SavingTestForm({
+  onFinish,
+  stickyFooter,
+}: {
+  onFinish: FinishHandler;
+  stickyFooter?: boolean;
+}) {
+  const [saving, setSaving] = useState(true);
+
+  return (
+    <>
+      <button type="button" onClick={() => setSaving(false)}>
+        external save settled
+      </button>
+      <TestForm onFinish={onFinish} saving={saving} showSaveAndExit stickyFooter={stickyFooter} />
+    </>
   );
 }
 
@@ -234,7 +262,105 @@ describe("ResourceFormPage", () => {
     expect(onFinish).not.toHaveBeenCalled();
   });
 
-  it("keeps duplicate submissions locked until the async save settles", async () => {
+  it.each([false, true])(
+    "shows pending actions and locks duplicate submissions until the async save settles when stickyFooter=%s",
+    async (stickyFooter) => {
+      let finishSave!: () => void;
+      const onFinish = vi.fn<FinishHandler>(
+        () =>
+          new Promise<void>((resolve) => {
+            finishSave = resolve;
+          }),
+      );
+      const user = userEvent.setup();
+      renderInRouter(<TestForm onFinish={onFinish} showSaveAndExit stickyFooter={stickyFooter} />);
+
+      await user.type(screen.getByRole("textbox", { name: "Name" }), "resource");
+      const saveButton = screen.getByRole("button", { name: "save" });
+      const saveAndExitButton = screen.getByRole("button", { name: "saveAndExit" });
+      const resetButton = screen.getByRole("button", { name: "reset" });
+      await user.click(saveButton);
+      await waitFor(() => expect(onFinish).toHaveBeenCalledOnce());
+
+      expect(saveButton).toBeDisabled();
+      expect(saveButton).toHaveClass("ant-btn-loading");
+      expect(saveAndExitButton).toBeDisabled();
+      expect(saveAndExitButton).toHaveClass("ant-btn-loading");
+      expect(resetButton).toBeDisabled();
+
+      await user.click(saveButton);
+      expect(onFinish).toHaveBeenCalledOnce();
+
+      await act(async () => finishSave());
+      await waitFor(() => expect(saveButton).toBeEnabled());
+      expect(saveButton).not.toHaveClass("ant-btn-loading");
+      expect(saveAndExitButton).toBeEnabled();
+      expect(resetButton).toBeEnabled();
+    },
+  );
+
+  it.each([false, true])(
+    "restores every action after a rejected async save when stickyFooter=%s",
+    async (stickyFooter) => {
+      let rejectSave!: (reason: Error) => void;
+      const onFinish = vi.fn<FinishHandler>(
+        () =>
+          new Promise<void>((_resolve, reject) => {
+            rejectSave = reject;
+          }),
+      );
+      const user = userEvent.setup();
+      renderInRouter(<TestForm onFinish={onFinish} showSaveAndExit stickyFooter={stickyFooter} />);
+
+      await user.type(screen.getByRole("textbox", { name: "Name" }), "resource");
+      const saveButton = screen.getByRole("button", { name: "save" });
+      const saveAndExitButton = screen.getByRole("button", { name: "saveAndExit" });
+      const resetButton = screen.getByRole("button", { name: "reset" });
+      await user.click(saveButton);
+      await waitFor(() => expect(onFinish).toHaveBeenCalledOnce());
+
+      expect(saveButton).toBeDisabled();
+      expect(saveAndExitButton).toBeDisabled();
+      expect(resetButton).toBeDisabled();
+
+      await act(async () => rejectSave(new Error("offline")));
+      await waitFor(() => expect(saveButton).toBeEnabled());
+      expect(saveButton).not.toHaveClass("ant-btn-loading");
+      expect(saveAndExitButton).toBeEnabled();
+      expect(saveAndExitButton).not.toHaveClass("ant-btn-loading");
+      expect(resetButton).toBeEnabled();
+    },
+  );
+
+  it.each([false, true])(
+    "keeps every action pending while the external saving state is active when stickyFooter=%s",
+    async (stickyFooter) => {
+      const onFinish = vi.fn<FinishHandler>();
+      const user = userEvent.setup();
+      renderInRouter(<SavingTestForm onFinish={onFinish} stickyFooter={stickyFooter} />);
+
+      const saveButton = screen.getByRole("button", { name: /save$/ });
+      const saveAndExitButton = screen.getByRole("button", { name: /saveAndExit$/ });
+      const resetButton = screen.getByRole("button", { name: "reset" });
+      expect(saveButton).toBeDisabled();
+      expect(saveButton).toHaveClass("ant-btn-loading");
+      expect(saveAndExitButton).toBeDisabled();
+      expect(saveAndExitButton).toHaveClass("ant-btn-loading");
+      expect(resetButton).toBeDisabled();
+
+      await user.click(saveButton);
+      expect(onFinish).not.toHaveBeenCalled();
+
+      await user.click(screen.getByRole("button", { name: "external save settled" }));
+      await waitFor(() => expect(saveButton).toBeEnabled());
+      expect(saveButton).not.toHaveClass("ant-btn-loading");
+      expect(saveAndExitButton).toBeEnabled();
+      expect(saveAndExitButton).not.toHaveClass("ant-btn-loading");
+      expect(resetButton).toBeEnabled();
+    },
+  );
+
+  it("locks concurrent native form submissions until the async save settles", async () => {
     let finishSave!: () => void;
     const onFinish = vi.fn<FinishHandler>(
       () =>
@@ -242,19 +368,23 @@ describe("ResourceFormPage", () => {
           finishSave = resolve;
         }),
     );
-    const user = userEvent.setup();
-    renderInRouter(<TestForm onFinish={onFinish} />);
+    const { container } = renderInRouter(<TestForm onFinish={onFinish} />);
+    await userEvent.type(screen.getByRole("textbox", { name: "Name" }), "resource");
+    const form = container.querySelector("form")!;
 
-    await user.type(screen.getByRole("textbox", { name: "Name" }), "resource");
-    const saveButton = screen.getByRole("button", { name: "save" });
-    await user.click(saveButton);
+    fireEvent.submit(form);
     await waitFor(() => expect(onFinish).toHaveBeenCalledOnce());
 
-    await user.click(saveButton);
+    await act(async () => {
+      fireEvent.submit(form);
+    });
     expect(onFinish).toHaveBeenCalledOnce();
 
-    finishSave();
-    await waitFor(() => expect(saveButton).toBeEnabled());
+    await act(async () => finishSave());
+    await waitFor(() => expect(screen.getByRole("button", { name: /save$/ })).toBeEnabled());
+
+    fireEvent.submit(form);
+    await waitFor(() => expect(onFinish).toHaveBeenCalledTimes(2));
   });
 
   it("submits on native form submission such as Enter from a field", async () => {
@@ -328,6 +458,26 @@ describe("ResourceFormPage", () => {
       screen.getByRole("button", { name: "save" }).closest(".gl-sticky-footer"),
     ).not.toBeNull();
   });
+
+  it.each([false, true])(
+    "clears the submit error and retry action on reset when stickyFooter=%s",
+    async (stickyFooter) => {
+      const onFinish = vi.fn<FinishHandler>().mockRejectedValue(new HttpError(500, {}, "offline"));
+      const user = userEvent.setup();
+      renderInRouter(<TestForm onFinish={onFinish} stickyFooter={stickyFooter} retryable />);
+
+      await user.type(screen.getByRole("textbox", { name: "Name" }), "resource");
+      await user.click(screen.getByRole("button", { name: "save" }));
+
+      expect(await screen.findByRole("alert")).toHaveTextContent("common:serverError.unavailable");
+      expect(screen.getByRole("button", { name: "retry" })).toBeInTheDocument();
+      await user.click(screen.getByRole("button", { name: "reset" }));
+
+      await waitFor(() => expect(screen.queryByRole("alert")).not.toBeInTheDocument());
+      expect(screen.queryByRole("button", { name: "retry" })).not.toBeInTheDocument();
+      expect(screen.getByRole("textbox", { name: "Name" })).toHaveValue("");
+    },
+  );
 
   it("maps an HttpError field to its Form.Item without rendering server prose", async () => {
     const httpError = new HttpError(422, {}, "Username is already taken");
@@ -460,6 +610,58 @@ describe("ResourceFormPage", () => {
     expect(screen.getByRole("button", { name: "save" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "saveAndExit" })).toBeInTheDocument();
   });
+
+  it("blocks native submission when the declared submit permission is denied", async () => {
+    permissionState.allowed = false;
+    const onFinish = vi.fn<FinishHandler>();
+    const { container } = renderInRouter(
+      <TestForm
+        onFinish={onFinish}
+        submitPermission={{ permission: "resource:write", resource: "resources" }}
+      />,
+    );
+
+    await userEvent.type(screen.getByRole("textbox", { name: "Name" }), "resource");
+    await act(async () => {
+      fireEvent.submit(container.querySelector("form")!);
+    });
+
+    expect(onFinish).not.toHaveBeenCalled();
+    expect(screen.getByRole("textbox", { name: "Name" })).toHaveValue("resource");
+  });
+
+  it.each([false, true])(
+    "locks reset until the pending submission settles when stickyFooter=%s",
+    async (stickyFooter) => {
+      let finishSave!: () => void;
+      const onFinish = vi.fn<FinishHandler>(
+        () =>
+          new Promise<void>((resolve) => {
+            finishSave = resolve;
+          }),
+      );
+      const onReset = vi.fn<() => void>();
+      const user = userEvent.setup();
+      renderInRouter(
+        <TestForm onFinish={onFinish} onReset={onReset} stickyFooter={stickyFooter} />,
+      );
+      const input = screen.getByRole("textbox", { name: "Name" });
+      await user.type(input, "keep this edit");
+      await user.click(screen.getByRole("button", { name: "save" }));
+      await waitFor(() => expect(onFinish).toHaveBeenCalledOnce());
+
+      const resetButton = screen.getByRole("button", { name: "reset" });
+      expect(resetButton).toBeDisabled();
+      fireEvent.click(resetButton);
+      expect(onReset).not.toHaveBeenCalled();
+      expect(input).toHaveValue("keep this edit");
+
+      await act(async () => finishSave());
+      await waitFor(() => expect(resetButton).toBeEnabled());
+      await user.click(resetButton);
+      expect(onReset).toHaveBeenCalledOnce();
+    },
+  );
 
   it("leaves without the unsaved-changes confirmation after a successful save navigates away", async () => {
     // 保存成功后导航发生在 setSubmitting 提交之前，守卫必须同步放行，不能弹确认框。

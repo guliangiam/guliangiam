@@ -54,7 +54,7 @@
 | 认证 / 令牌签发 | 计量速率峰值 | 429 + `RateLimit-Policy`（quota 维度） | 写 `records` |
 | 资源创建（用户 / 应用 / Service Account） | 资源数量 | 403 `forbidden` | 写 `records` |
 | 计量写入 | 账期用量 | 旁路降级并告警（不阻塞主链路） | 写 `records` |
-| 套餐 / 配额变更 | 配额即时生效 | 并发冲突 409（revision 仲裁） | 写 `records` |
+| 套餐 / 配额变更 | 配额即时生效 | 版本前提不符 412 `precondition_failed` + 当前 `revision`（revision 仲裁） | 写 `records` |
 
 双层阈值：软上限 110% 仅告警，硬上限拒绝；准入判定以 Redis 原子计数为准，账期事实以 `metering_aggregates` 为准。
 

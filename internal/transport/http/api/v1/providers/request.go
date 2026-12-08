@@ -49,6 +49,7 @@ type CreateProviderRequest struct {
 	CustomBody     string         `json:"customBody,omitempty"`
 	Admin          string         `json:"admin,omitempty"`
 	Password       string         `json:"password,omitempty"`
+	AppSecret      string         `json:"appSecret,omitempty"`
 	AppId          string         `json:"appId,omitempty"`
 	AgentID        string         `json:"agentId,omitempty"`
 	ContentType    string         `json:"contentType,omitempty"`
@@ -102,6 +103,7 @@ type PatchProviderRequest struct {
 	CustomBody    *string        `json:"customBody,omitempty"`
 	Admin         *string        `json:"admin,omitempty"`
 	Password      *string        `json:"password,omitempty"`
+	AppSecret     *string        `json:"appSecret,omitempty"`
 	AppId         *string        `json:"appId,omitempty"`
 	AgentID       *string        `json:"agentId,omitempty"`
 	ContentType   *string        `json:"contentType,omitempty"`
@@ -163,6 +165,7 @@ func (r CreateProviderRequest) toCommand() appproviders.CreateProviderCommand {
 		CustomBody:                  r.CustomBody,
 		Admin:                       r.Admin,
 		Password:                    r.Password,
+		AppSecret:                   r.AppSecret,
 		AppId:                       r.AppId,
 		AgentID:                     r.AgentID,
 		ContentType:                 r.ContentType,
@@ -216,6 +219,7 @@ func (r PatchProviderRequest) toCommand(id string) appproviders.PatchProviderCom
 		CustomBody:                  r.CustomBody,
 		Admin:                       r.Admin,
 		Password:                    r.Password,
+		AppSecret:                   r.AppSecret,
 		AppId:                       r.AppId,
 		AgentID:                     r.AgentID,
 		ContentType:                 r.ContentType,

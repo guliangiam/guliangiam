@@ -2,6 +2,7 @@ package applications
 
 import (
 	"context"
+	"strings"
 
 	appapplications "github.com/guliangiam/guliangiam/internal/app/applications"
 	authtransport "github.com/guliangiam/guliangiam/internal/transport/http/api/v1/auth"
@@ -190,7 +191,18 @@ func (h Handler) GetByClientID(ctx context.Context, clientID string) (*Applicati
 
 // Resolve looks up an application by organization slug and application slug.
 // Like by-client-id, it serves the anonymous public discovery projection.
+// An empty ownerSlug selects the application-slug-only entry lookup, which is
+// how `/login/{applicationSlug}` resolves the application and its organization.
 func (h Handler) Resolve(ctx context.Context, ownerSlug, appSlug string) (*ApplicationPublicResponse, error) {
+	if strings.TrimSpace(ownerSlug) == "" {
+		response, err := h.Service.GetApplicationPublicBySlugOnly(ctx, appSlug)
+		if err != nil {
+			return nil, err
+		}
+		typed := ApplicationPublicResponse(*response)
+		return &typed, nil
+	}
+
 	response, err := h.Service.GetApplicationByOrgAndSlug(ctx, ownerSlug, appSlug)
 	if err != nil {
 		return nil, err

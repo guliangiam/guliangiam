@@ -177,6 +177,8 @@ func TestToMfaSetupRequiredLoginResponse(t *testing.T) {
 }
 
 func TestToMfaRequiredLoginResponse(t *testing.T) {
+	// 记住时长非零时响应必须携带列值，登录页提示与后端截止时间同源。
+	org := &orgdomain.Organization{Settings: orgdomain.OrganizationSettings{MfaRememberInHours: 6}}
 	user := &userdomain.User{
 		Profile: userdomain.UserProfile{Email: "a@b.com", Phone: "123", CountryCode: "+1"},
 	}
@@ -185,7 +187,10 @@ func TestToMfaRequiredLoginResponse(t *testing.T) {
 		{ID: "m2", MethodType: "sms", DisplayName: "SMS"},
 	}
 	expires := time.Now()
-	resp := toMfaRequiredLoginResponse(user, "sms", methods, "ch1", "state1", expires)
+	resp := toMfaRequiredLoginResponse(org, user, "sms", methods, "ch1", "state1", expires)
+	if resp.MfaRememberInHours != 6 {
+		t.Fatalf("MfaRememberInHours = %d, want 6", resp.MfaRememberInHours)
+	}
 	if resp.Status != LoginStatusMfaRequired {
 		t.Fatalf("got %s", resp.Status)
 	}

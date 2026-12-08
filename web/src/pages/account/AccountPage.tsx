@@ -88,6 +88,8 @@ export default function AccountPage() {
                 <AccountMfaSection
                   mfaMethods={state.mfaMethods}
                   preferredMfa={state.preferredMfa}
+                  radiusProviderOptions={state.radiusProviderOptions}
+                  radiusProvidersLoading={state.radiusProvidersQuery.isFetching}
                   mfaSetupMutation={state.mfaSetupMutation}
                   mfaVerifyMutation={state.mfaVerifyMutation}
                   mfaEnableMutation={state.mfaEnableMutation}

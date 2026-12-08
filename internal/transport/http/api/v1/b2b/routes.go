@@ -48,7 +48,7 @@ func Routes() []route.Definition {
 			Permission:  "b2b:write",
 			Surface:     route.SurfaceManagement,
 
-			SuccessStatus: 202,
+			SuccessStatus: 200,
 		},
 	}
 }

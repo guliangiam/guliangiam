@@ -1,7 +1,7 @@
 import type { CSSProperties, ReactNode } from "react";
 import { Card, Space } from "antd";
 import { sanitizeHtml, sanitizeCss } from "@/shared/lib/dom-purify";
-import { LOGIN_SHELL_CSS_SCOPE } from "@/shared/lib/auth-signin-items";
+import { isSafeInlineBackgroundUrl, LOGIN_SHELL_CSS_SCOPE } from "@/shared/lib/auth-signin-items";
 import { useMediaQuery } from "@/shared/hooks/useMediaQuery";
 import { SplitLayoutSide } from "./LoginAuxiliarySigninItems";
 
@@ -62,10 +62,10 @@ export function LoginShellLayout(props: LoginShellLayoutProps) {
   // 移动背景图走内联样式而非 <style> 注入：sanitizeCss 的 url() 值过滤会把
   // 含 url() 的 background 声明整条丢弃（安全 allow-list 不区分来源）。
   // 内联 background 由 React 经 CSSOM 赋值，无 HTML 注入面；预览断点模拟优先。
-  // 含括号/引号/反斜杠/空白的值可逃逸 url() token 注入额外内联声明，直接拒绝。
+  // 可内联性判定与 getOuterBackground 共用 isSafeInlineBackgroundUrl。
   const mobileBackgroundUrl = application?.formBackgroundUrlMobile ?? "";
-  const safeMobileBackgroundUrl = /^[^)"'\\\s]+$/.test(mobileBackgroundUrl)
-    ? mobileBackgroundUrl
+  const safeMobileBackgroundUrl = isSafeInlineBackgroundUrl(mobileBackgroundUrl)
+    ? mobileBackgroundUrl.trim()
     : "";
   const useMobileBackground =
     Boolean(safeMobileBackgroundUrl) && (previewBreakpoint ? emulateMobile : isMobileViewport);

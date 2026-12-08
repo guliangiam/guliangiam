@@ -3,6 +3,7 @@ package notificationproviders
 import (
 	"context"
 	"errors"
+	"github.com/guliangiam/guliangiam/internal/platform/clock"
 	"testing"
 
 	appuow "github.com/guliangiam/guliangiam/internal/app/uow"
@@ -48,9 +49,9 @@ func TestNotificationProviderByID_RequiresOrganization(t *testing.T) {
 // argument seen by the repository.
 func TestGetNotificationProvider_PassesTrustedOrganization(t *testing.T) {
 	ctrl := gomock.NewController(t)
-	uow := appuowmock.NewMockUnitOfWork(ctrl)
+	uow := appuowmock.NewAuditUnitOfWork(ctrl)
 	repo := notificationprovidersmock.NewMockRepository(ctrl)
-	svc := Service{UOW: uow}
+	svc := Service{Clock: clock.SystemClock{}, UOW: uow}
 
 	uow.EXPECT().NotificationProviders().Return(repo)
 	repo.EXPECT().GetByIDForOrganization(gomock.Any(), "provider-1", "org-1").
@@ -64,9 +65,9 @@ func TestGetNotificationProvider_PassesTrustedOrganization(t *testing.T) {
 // ownership is decided before mutation: a NotFound read leaves Update uncalled.
 func TestPatchNotificationProvider_ForeignTenantStopsBeforeUpdate(t *testing.T) {
 	ctrl := gomock.NewController(t)
-	uow := appuowmock.NewMockUnitOfWork(ctrl)
+	uow := appuowmock.NewAuditUnitOfWork(ctrl)
 	repo := notificationprovidersmock.NewMockRepository(ctrl)
-	svc := Service{UOW: uow}
+	svc := Service{Clock: clock.SystemClock{}, UOW: uow}
 
 	uow.EXPECT().NotificationProviders().Return(repo).AnyTimes()
 	uow.EXPECT().WithinTransaction(gomock.Any(), gomock.Any()).DoAndReturn(
@@ -89,9 +90,9 @@ func TestPatchNotificationProvider_ForeignTenantStopsBeforeUpdate(t *testing.T) 
 // foreign id is rejected before Delete.
 func TestDeleteNotificationProvider_ForeignTenantStopsBeforeDelete(t *testing.T) {
 	ctrl := gomock.NewController(t)
-	uow := appuowmock.NewMockUnitOfWork(ctrl)
+	uow := appuowmock.NewAuditUnitOfWork(ctrl)
 	repo := notificationprovidersmock.NewMockRepository(ctrl)
-	svc := Service{UOW: uow}
+	svc := Service{Clock: clock.SystemClock{}, UOW: uow}
 
 	uow.EXPECT().NotificationProviders().Return(repo).AnyTimes()
 	uow.EXPECT().WithinTransaction(gomock.Any(), gomock.Any()).DoAndReturn(
@@ -112,9 +113,9 @@ func TestDeleteNotificationProvider_ForeignTenantStopsBeforeDelete(t *testing.T)
 // trusted tenant and the audit carries the entity organization.
 func TestDeleteNotificationProvider_PassesEntityOrganizationToDelete(t *testing.T) {
 	ctrl := gomock.NewController(t)
-	uow := appuowmock.NewMockUnitOfWork(ctrl)
+	uow := appuowmock.NewAuditUnitOfWork(ctrl)
 	repo := notificationprovidersmock.NewMockRepository(ctrl)
-	svc := Service{UOW: uow}
+	svc := Service{Clock: clock.SystemClock{}, UOW: uow}
 
 	uow.EXPECT().NotificationProviders().Return(repo).AnyTimes()
 	uow.EXPECT().WithinTransaction(gomock.Any(), gomock.Any()).DoAndReturn(

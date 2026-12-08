@@ -3,6 +3,7 @@ package users
 import (
 	"bytes"
 	"context"
+	audituow "github.com/guliangiam/guliangiam/internal/app/uow/mock"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -10,6 +11,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	appsessions "github.com/guliangiam/guliangiam/internal/app/sessions"
+	apptransactions "github.com/guliangiam/guliangiam/internal/app/transactions"
 	appuow "github.com/guliangiam/guliangiam/internal/app/uow"
 	appusers "github.com/guliangiam/guliangiam/internal/app/users"
 	domainoutbox "github.com/guliangiam/guliangiam/internal/domain/outbox"
@@ -111,6 +113,18 @@ func (r *delGetSessions) List(_ context.Context, query sessiondomain.ListQuery) 
 	}}, 1, nil
 }
 
+func (r *delGetSessions) GetByID(_ context.Context, id string) (*sessiondomain.Session, error) {
+	return &sessiondomain.Session{
+		ID: id, UserID: postByIDCallerID, Username: postByIDCallerName,
+		OrganizationID: forgedOrgSessionID, SessionState: sessiondomain.StateActive,
+		ExpiresAt: time.Now().Add(time.Hour), LastSeenAt: time.Now(),
+	}, nil
+}
+
+func (r *delGetSessions) Create(_ context.Context, _ *sessiondomain.Session) error { return nil }
+
+func (r *delGetSessions) Revoke(_ context.Context, _ string, _ time.Time) error { return nil }
+
 func (r *delGetSessions) RevokeByUser(context.Context, string, time.Time) (int64, error) {
 	r.revokeByUserCalls++
 	return 1, nil
@@ -149,7 +163,7 @@ func (r *delGetTokens) RevokeByQuery(context.Context, tokendomain.RevokeQuery, t
 }
 
 type delGetUnitOfWork struct {
-	appuow.UnitOfWork
+	audituow.AuditUOW
 	users    *delGetUserRepo
 	webauthn *delGetWebAuthn
 	sessions *delGetSessions
@@ -168,8 +182,10 @@ func (u *delGetUnitOfWork) WebAuthnCredentials() webauthndomain.Repository { ret
 func (u *delGetUnitOfWork) Sessions() sessiondomain.Repository             { return u.sessions }
 func (u *delGetUnitOfWork) Transactions() transactiondomain.Repository     { return u.txns }
 func (u *delGetUnitOfWork) Tokens() tokendomain.Repository                 { return u.tokens }
-func (u *delGetUnitOfWork) Records() recordsdomain.Repository              { return u.records }
-func (u *delGetUnitOfWork) Outbox() domainoutbox.Repository                { return u.outbox }
+func (u *delGetUnitOfWork) Records() recordsdomain.Repository {
+	return u.RecordsOrNoop(u.records)
+}
+func (u *delGetUnitOfWork) Outbox() domainoutbox.Repository { return u.OutboxOrNoop(u.outbox) }
 
 type delGetHarness struct {
 	repo     *delGetUserRepo
@@ -208,6 +224,7 @@ func newDelGetHarness(ownerOrg string) *delGetHarness {
 	RegisterChiRoutes(h.router, Handler{
 		Service: appusers.Service{
 			Clock: postByIDClock{}, UUID: postByIDUUID{}, UOW: uow,
+			TransactionLister: apptransactions.UserTransactionLister{},
 		},
 		SessionService: appsessions.Service{Clock: postByIDClock{}, UOW: uow},
 	})

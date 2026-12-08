@@ -45,7 +45,7 @@ func (s Service) PatchCert(ctx context.Context, command PatchCertCommand) error 
 		}
 
 		if command.Revision > 0 && cert.Revision != command.Revision {
-			return apperrors.NewConflict("cert revision mismatch")
+			return apperrors.NewRevisionMismatch("cert", cert.Revision)
 		}
 
 		if command.DisplayName != nil {
@@ -98,6 +98,10 @@ func (s Service) PatchCert(ctx context.Context, command PatchCertCommand) error 
 		}
 		if command.Domain != nil {
 			cert.Domain = append([]string(nil), command.Domain...)
+		}
+
+		if err := assertAlgorithmMatchesMaterial(cert.CryptoAlgorithm, cert.Certificate, cert.PrivateKey); err != nil {
+			return err
 		}
 
 		cert.UpdatedAt = s.Clock.Now()

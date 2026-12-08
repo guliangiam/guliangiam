@@ -46,6 +46,12 @@ func (s Service) CreateLdap(ctx context.Context, c CreateLdapCommand) error {
 	if err := validateLdapPort(c.Port); err != nil {
 		return err
 	}
+	if err := ValidateLDAPAttributeName(c.AttributeName); err != nil {
+		return err
+	}
+	if err := ValidateLDAPFilter(c.Filter); err != nil {
+		return err
+	}
 	id, err := s.UUID.NewString()
 	if err != nil {
 		return err
@@ -117,6 +123,16 @@ func (s Service) PatchLdap(ctx context.Context, organizationID string, c PatchLd
 			return err
 		}
 	}
+	if c.AttributeName != nil {
+		if err := ValidateLDAPAttributeName(*c.AttributeName); err != nil {
+			return err
+		}
+	}
+	if c.Filter != nil {
+		if err := ValidateLDAPFilter(*c.Filter); err != nil {
+			return err
+		}
+	}
 	return s.UOW.WithinTransaction(ctx, func(ctx context.Context, tx appuow.UnitOfWork) error {
 		// Ownership is decided before any mutation, so a cross-tenant request
 		// leaves no write and no audit record behind.
@@ -125,7 +141,7 @@ func (s Service) PatchLdap(ctx context.Context, organizationID string, c PatchLd
 			return err
 		}
 		if c.Revision > 0 && l.Revision != c.Revision {
-			return apperrors.NewConflict("ldap revision mismatch")
+			return apperrors.NewRevisionMismatch("ldap", l.Revision)
 		}
 		if c.DisplayName != nil {
 			l.DisplayName = *c.DisplayName

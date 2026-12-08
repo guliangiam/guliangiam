@@ -15,9 +15,14 @@ import {
 import type { FormInstance } from "antd";
 import { useTranslation } from "react-i18next";
 import { CopyOutlined, LinkOutlined } from "@ant-design/icons";
+import { copyText } from "@/shared/lib/clipboard";
 import { FormSection } from "@/shared/ui/FormSection";
-import { ImageCropUpload } from "@/shared/ui/ImageCropUpload";
 import type { ApplicationConfigFormValues } from "./types";
+import { checkAccessUrl } from "../access-url-check";
+import type {
+  AccessUrlCheckContext,
+  AccessUrlIssue as AccessUrlIssueValue,
+} from "../access-url-check";
 import {
   defaultSigninUrl,
   defaultSignupUrl,
@@ -25,12 +30,15 @@ import {
   isCustomAccessUrl,
 } from "../application-urls";
 
+// Keep in sync with internal/app/applications/field_names.go. The database
+// columns are LONGTEXT/TEXT; the ceiling is an API and request-size bound.
+export const MAX_APPLICATION_LEGAL_TEXT_LENGTH = 100_000;
+
 type BasicTabProps = {
   form: FormInstance<ApplicationConfigFormValues>;
   isNew: boolean;
   existingApplicationSlugs: Set<string>;
   isSlugValidationLoading: boolean;
-  owner?: string;
   appName?: string;
   /** 当前应用所属组织的 slug，用于拼默认登录/注册地址。 */
   organizationSlug?: string;
@@ -71,12 +79,89 @@ function AccessUrlRow({
   );
 }
 
+function AccessUrlIssue({
+  issue,
+  context,
+}: {
+  issue: AccessUrlIssueValue | null;
+  context: AccessUrlCheckContext;
+}) {
+  const { t: tr } = useTranslation("resource");
+  if (!issue) {
+    return null;
+  }
+
+  const text =
+    issue.code === "orgMismatch"
+      ? tr("application.accessUrl.issueOrgMismatch", {
+          actualOrganization: issue.actualOrganization,
+          expectedOrganization: context.organizationSlug,
+        })
+      : issue.code === "missingApplication"
+        ? tr("application.accessUrl.issueMissingApplication", {
+            application: context.applicationSlug,
+          })
+        : issue.code === "applicationMismatch"
+          ? tr("application.accessUrl.issueApplicationMismatch", {
+              actualApplication: issue.actualApplication,
+              expectedApplication: context.applicationSlug,
+            })
+          : tr("application.accessUrl.issueInvalidOrUnknownPath");
+
+  return <Typography.Text type="warning">{text}</Typography.Text>;
+}
+
+function AccessUrlUseDefault({
+  issue,
+  onUseDefault,
+}: {
+  issue: AccessUrlIssueValue | null;
+  onUseDefault: () => void;
+}) {
+  const { t: tr } = useTranslation("resource");
+  if (!issue) {
+    return null;
+  }
+
+  return (
+    <Button size="small" type="link" style={{ paddingInline: 0 }} onClick={onUseDefault}>
+      {tr("application.accessUrl.useDefault")}
+    </Button>
+  );
+}
+
+/**
+ * 访问入口分区内的一个消费点分组：标题说明这些地址被谁读取，
+ * 字段本身沿用既有 `application.*` 标签键。
+ */
+function AccessUrlGroup({
+  title,
+  description,
+  children,
+}: {
+  title: string;
+  description: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <div style={{ marginTop: 20 }}>
+      <Typography.Text strong>{title}</Typography.Text>
+      <Typography.Paragraph
+        type="secondary"
+        style={{ fontSize: 12, marginTop: 2, marginBottom: 10 }}
+      >
+        {description}
+      </Typography.Paragraph>
+      <Row gutter={16}>{children}</Row>
+    </div>
+  );
+}
+
 export function BasicTab({
   form,
   isNew,
   existingApplicationSlugs,
   isSlugValidationLoading,
-  owner,
   appName,
   organizationSlug,
 }: BasicTabProps) {
@@ -96,12 +181,13 @@ export function BasicTab({
   const signinUrl = effectiveAccessUrl(watchedSigninUrl, defaultSigninUrl(context));
   const signupUrl = effectiveAccessUrl(watchedSignupUrl, defaultSignupUrl(context));
   const canCopy = !isNew && context.organizationSlug !== "" && context.applicationSlug !== "";
+  const signinIssue = checkAccessUrl(watchedSigninUrl, "signin", context);
+  const signupIssue = checkAccessUrl(watchedSignupUrl, "signup", context);
 
   const handleCopy = async (value: string) => {
-    try {
-      await navigator.clipboard.writeText(value);
+    if (await copyText(value)) {
       message.success(tr("application.copied"));
-    } catch {
+    } else {
       message.error(tr("application.copyFailed"));
     }
   };
@@ -239,32 +325,6 @@ export function BasicTab({
         </Row>
         <Row gutter={16}>
           <Col xs={24} sm={12} md={12}>
-            <Form.Item label={tr("application.logoUrl")} name="logo">
-              <ImageCropUpload
-                tag="logo"
-                owner={owner ?? ""}
-                name={appName ?? "app"}
-                shape="square"
-                allowUrlInput
-                label={tr("application.uploadLogo", "Upload Logo")}
-              />
-            </Form.Item>
-          </Col>
-          <Col xs={24} sm={12} md={12}>
-            <Form.Item label={tr("application.favicon")} name="favicon">
-              <ImageCropUpload
-                tag="favicon"
-                owner={owner ?? ""}
-                name={appName ?? "app"}
-                shape="square"
-                allowUrlInput
-                label={tr("application.uploadFavicon", "Upload Favicon")}
-              />
-            </Form.Item>
-          </Col>
-        </Row>
-        <Row gutter={16}>
-          <Col xs={24} sm={12} md={12}>
             <Form.Item label={tr("application.domain")} name="domain">
               <Input
                 autoComplete="off"
@@ -310,17 +370,12 @@ export function BasicTab({
           />
         </Form.Item>
         <Row gutter={16}>
-          <Col xs={24} sm={12} md={8}>
-            <Form.Item label={tr("application.title")} name="title">
-              <Input autoComplete="off" placeholder={tr("application.placeholder.title")} />
-            </Form.Item>
-          </Col>
-          <Col xs={24} sm={12} md={8}>
+          <Col xs={24} sm={12} md={12}>
             <Form.Item label={tr("application.order")} name="menuOrder">
               <InputNumber style={{ width: "100%" }} min={0} />
             </Form.Item>
           </Col>
-          <Col xs={24} sm={12} md={8}>
+          <Col xs={24} sm={12} md={12}>
             <Form.Item label={tr("application.menuMode")} name="menuMode">
               <Select
                 allowClear
@@ -391,7 +446,14 @@ export function BasicTab({
             <Form.Item
               label={tr("application.accessUrl.customSigninLabel")}
               name="signinUrl"
-              extra={tr("application.accessUrl.customHint")}
+              validateStatus={signinIssue ? "warning" : undefined}
+              extra={
+                <>
+                  <div>{tr("application.accessUrl.customHint")}</div>
+                  <div>{tr("application.accessUrl.recordOnlyHint")}</div>
+                  <AccessUrlIssue issue={signinIssue} context={context} />
+                </>
+              }
             >
               <Input
                 autoComplete="off"
@@ -399,12 +461,22 @@ export function BasicTab({
                 placeholder={tr("application.accessUrl.customSigninPlaceholder")}
               />
             </Form.Item>
+            <AccessUrlUseDefault
+              issue={signinIssue}
+              onUseDefault={() => form.setFieldValue("signinUrl", "")}
+            />
           </Col>
           <Col xs={24} md={12}>
             <Form.Item
               label={tr("application.accessUrl.customSignupLabel")}
               name="signupUrl"
-              extra={tr("application.accessUrl.customHint")}
+              validateStatus={signupIssue ? "warning" : undefined}
+              extra={
+                <>
+                  <div>{tr("application.accessUrl.customHint")}</div>
+                  <AccessUrlIssue issue={signupIssue} context={context} />
+                </>
+              }
             >
               <Input
                 autoComplete="off"
@@ -412,8 +484,147 @@ export function BasicTab({
                 placeholder={tr("application.accessUrl.customSignupPlaceholder")}
               />
             </Form.Item>
+            <AccessUrlUseDefault
+              issue={signupIssue}
+              onUseDefault={() => form.setFieldValue("signupUrl", "")}
+            />
           </Col>
         </Row>
+        <AccessUrlGroup
+          title={tr("application.accessUrl.groupLoginLinks")}
+          description={tr("application.accessUrl.groupLoginLinksDesc")}
+        >
+          <Col xs={24} md={12}>
+            <Form.Item label={tr("application.forgetUrl")} name="forgetUrl">
+              <Input
+                type="url"
+                inputMode="url"
+                autoComplete="url"
+                placeholder={tr("application.placeholder.forgetUrl")}
+              />
+            </Form.Item>
+          </Col>
+        </AccessUrlGroup>
+
+        <AccessUrlGroup
+          title={tr("application.accessUrl.groupPromptLinks")}
+          description={tr("application.accessUrl.groupPromptLinksDesc")}
+        >
+          <Col xs={24} md={12}>
+            <Form.Item
+              label={tr("application.affiliationUrl")}
+              name="affiliationUrl"
+              extra={tr("application.accessUrl.affiliationUrlHint")}
+            >
+              <Input
+                type="url"
+                inputMode="url"
+                autoComplete="url"
+                placeholder={tr("application.placeholder.affiliationUrl")}
+              />
+            </Form.Item>
+          </Col>
+          <Col xs={24} md={12}>
+            <Form.Item
+              label={tr("application.promptUrl")}
+              name="promptUrl"
+              extra={tr("application.accessUrl.runtimeNoopHint")}
+            >
+              <Input
+                type="url"
+                inputMode="url"
+                autoComplete="url"
+                placeholder={tr("application.placeholder.promptUrl")}
+              />
+            </Form.Item>
+          </Col>
+        </AccessUrlGroup>
+
+        <AccessUrlGroup
+          title={tr("application.accessUrl.groupPolicy")}
+          description={tr("application.accessUrl.groupPolicyDesc")}
+        >
+          <Col xs={24} md={12}>
+            <Form.Item label={tr("application.termsOfUse")} name="termsOfUse">
+              <Input.TextArea
+                rows={4}
+                maxLength={MAX_APPLICATION_LEGAL_TEXT_LENGTH}
+                showCount
+                placeholder="<p>...</p>"
+              />
+            </Form.Item>
+          </Col>
+          <Col xs={24} md={12}>
+            <Form.Item label={tr("application.privacyPolicy")} name="privacyPolicy">
+              <Input.TextArea
+                rows={4}
+                maxLength={MAX_APPLICATION_LEGAL_TEXT_LENGTH}
+                showCount
+                placeholder="<p>...</p>"
+              />
+            </Form.Item>
+          </Col>
+        </AccessUrlGroup>
+
+        <AccessUrlGroup
+          title={tr("application.accessUrl.groupLogout")}
+          description={tr("application.accessUrl.groupLogoutDesc")}
+        >
+          <Col xs={24} md={12}>
+            <Form.Item label={tr("application.logoutUrl")} name="logoutUrl">
+              <Input
+                type="url"
+                inputMode="url"
+                autoComplete="url"
+                placeholder="https://example.com/logout"
+              />
+            </Form.Item>
+          </Col>
+          <Col xs={24} md={12}>
+            <Form.Item
+              label={tr("application.logoutRedirectUrl")}
+              name="logoutRedirectUrl"
+              extra={tr("application.accessUrl.runtimeNoopHint")}
+            >
+              <Input
+                type="url"
+                inputMode="url"
+                autoComplete="url"
+                placeholder="https://example.com"
+              />
+            </Form.Item>
+          </Col>
+          <Col xs={24} md={12}>
+            <Form.Item label={tr("application.frontchannelLogoutUri")} name="frontchannelLogoutUri">
+              <Input
+                type="url"
+                inputMode="url"
+                autoComplete="url"
+                placeholder="https://example.com/frontchannel-logout"
+              />
+            </Form.Item>
+          </Col>
+          <Col xs={24} md={12}>
+            <Form.Item
+              label={tr("application.frontchannelLogoutSessionRequired")}
+              name="frontchannelLogoutSessionRequired"
+              valuePropName="checked"
+            >
+              <Switch />
+            </Form.Item>
+          </Col>
+          <Col xs={24} md={12}>
+            <Form.Item label={tr("application.backchannelLogoutUri")} name="backchannelLogoutUri">
+              <Input
+                type="url"
+                inputMode="url"
+                autoComplete="url"
+                placeholder="https://example.com/backchannel-logout"
+              />
+            </Form.Item>
+          </Col>
+        </AccessUrlGroup>
+
         {!isNew ? (
           <Typography.Text type="secondary">
             {tr("application.accessUrl.savedHint")}

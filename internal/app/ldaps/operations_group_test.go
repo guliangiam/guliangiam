@@ -30,10 +30,10 @@ func (r *byNameGroupRepo) GetByNameForOrganization(ctx context.Context, orgID, n
 	return r.byName(ctx, orgID, name)
 }
 
-func groupUpsertService(t *testing.T, repo groups.Repository) (Service, *appuowmock.MockUnitOfWork) {
+func groupUpsertService(t *testing.T, repo groups.Repository) (Service, *appuowmock.AuditUnitOfWork) {
 	t.Helper()
 	ctrl := gomock.NewController(t)
-	uow := appuowmock.NewMockUnitOfWork(ctrl)
+	uow := appuowmock.NewAuditUnitOfWork(ctrl)
 	uow.EXPECT().Groups().Return(repo).AnyTimes()
 	uow.EXPECT().WithinTransaction(gomock.Any(), gomock.Any()).DoAndReturn(
 		func(ctx context.Context, fn func(context.Context, appuow.UnitOfWork) error) error {
@@ -53,7 +53,7 @@ func TestUpsertLDAPGroup_ExactNameLookupUpdatesExisting(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	existing := &groups.Group{ID: "g1", OrganizationID: "org1", Name: "engineers", DisplayName: "Old"}
+	existing := &groups.Group{ID: "g1", OrganizationID: "org1", Name: "engineers", DisplayName: "Old", Revision: 5}
 	repo := &byNameGroupRepo{
 		MockRepository: groupsmock.NewMockRepository(ctrl),
 		byName: func(_ context.Context, orgID, name string) (*groups.Group, error) {
@@ -78,6 +78,7 @@ func TestUpsertLDAPGroup_ExactNameLookupUpdatesExisting(t *testing.T) {
 	require.NotNil(t, updated)
 	assert.Equal(t, "g1", updated.ID)
 	assert.Equal(t, "Engineering", updated.DisplayName)
+	assert.Equal(t, int64(6), updated.Revision)
 }
 
 func TestUpsertLDAPGroup_ExactNameNotFoundCreates(t *testing.T) {

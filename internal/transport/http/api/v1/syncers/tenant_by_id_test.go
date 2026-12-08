@@ -2,6 +2,7 @@ package syncers
 
 import (
 	"context"
+	audituow "github.com/guliangiam/guliangiam/internal/app/uow/mock"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -130,14 +131,14 @@ func (r *idorSyncerRecords) Create(_ context.Context, record *recordsdomain.Reco
 }
 
 type idorSyncerUOW struct {
-	appuow.UnitOfWork
+	audituow.AuditUOW
 	repo    domain.Repository
 	records *idorSyncerRecords
 }
 
 func (u *idorSyncerUOW) Syncers() domain.Repository        { return u.repo }
-func (u *idorSyncerUOW) Records() recordsdomain.Repository { return u.records }
-func (u *idorSyncerUOW) Outbox() domainoutbox.Repository   { return nil }
+func (u *idorSyncerUOW) Records() recordsdomain.Repository { return u.RecordsOrNoop(u.records) }
+func (u *idorSyncerUOW) Outbox() domainoutbox.Repository   { return u.OutboxOrNoop(nil) }
 func (u *idorSyncerUOW) WithinTransaction(ctx context.Context, fn func(context.Context, appuow.UnitOfWork) error) error {
 	return fn(ctx, u)
 }

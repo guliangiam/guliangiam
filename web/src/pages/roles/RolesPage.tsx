@@ -11,6 +11,7 @@ import { OrganizationSelect } from "@/shared/ui/OrganizationSelect";
 import { PermissionGuard } from "@/shared/ui/PermissionGuard";
 import { BatchImportModal, type ImportResult } from "@/shared/ui/BatchImportModal";
 import { LinkButton } from "@/shared/ui/LinkButton";
+import { useOrganizationNames } from "@/shared/hooks/useResourceNames";
 import { serverErrorMessage } from "@/shared/lib/server-error";
 
 type RoleParams = {
@@ -28,6 +29,8 @@ export default function RolesPage() {
   const account = useSessionStore((state) => state.account);
   const organization = useSessionStore((state) => state.organization);
   const queryClient = useQueryClient();
+  // 组织列的 owner 是组织 UUID；用缓存的组织名映射解析，未命中且为当前会话组织时回退会话名。
+  const { nameMap: orgNameMap } = useOrganizationNames();
 
   // ── 额外页面状态（renderCrudListPage 覆盖不到）──
   const [orgFilter, setOrgFilter] = useState(organization?.id ?? "");
@@ -76,7 +79,14 @@ export default function RolesPage() {
               r.id ? <Link to={`/roles/${r.owner}/${r.name}`}>{v}</Link> : v,
           },
           { title: tc("displayName"), dataIndex: "displayName", key: "displayName" },
-          { title: t("role.organization"), dataIndex: "owner", key: "owner" },
+          {
+            title: t("role.organization"),
+            dataIndex: "owner",
+            key: "owner",
+            render: (v: string) =>
+              orgNameMap.get(v) ??
+              (v === organization?.id ? organization?.displayName || organization?.name : v),
+          },
           {
             title: tc("statusLabel"),
             dataIndex: "isEnabled",
@@ -147,15 +157,7 @@ export default function RolesPage() {
         // ── Hooks ──
         enabled: account !== null,
         buildQueryKey: (p) =>
-          [
-            "roles",
-            "paginated",
-            p.page,
-            p.pageSize,
-            p.search,
-            p.isEnabled,
-            p.organizationId,
-          ] as const,
+          ["roles", "paginated", p.page, p.pageSize, p.search, p.isEnabled, orgFilter] as const,
         buildParams: ({ page, pageSize, search, filters }) => ({
           page,
           pageSize,

@@ -11,6 +11,47 @@ package sessions
 //	$N::boolean IS NULL → ? IS NULL           (布尔占位符简化)
 //	NULLIF(?, '')::inet → NULLIF(?, '')       (inet cast 去掉)
 const (
+	queryGetSessionByTokenHash = `
+SELECT s.id,
+       s.user_id,
+       u.username,
+       u.organization_id,
+       o.slug,
+       s.application_id,
+       a.slug,
+       s.session_state,
+       s.sid,
+       s.device_info,
+       COALESCE(s.ip, ''),
+       COALESCE(s.user_agent, ''),
+       s.expires_at,
+       s.revoked_at,
+       s.created_at,
+       s.last_seen_at,
+       s.updated_at,
+       s.revision,
+       s.authentication_level,
+       s.assurance_level,
+       s.is_privileged,
+       COALESCE(s.lifecycle_id, ''),
+       COALESCE(s.ticket_id, ''),
+       COALESCE(c.token_hash, '')
+FROM ` + "`sessions`" + ` s
+JOIN ` + "`session_credentials`" + ` c ON c.session_id = s.id
+JOIN ` + "`users`" + ` u ON u.id = s.user_id
+JOIN ` + "`organizations`" + ` o ON o.id = u.organization_id
+JOIN ` + "`applications`" + ` a ON a.id = s.application_id
+WHERE c.token_hash = ?`
+
+	queryGetSessionActivity = `
+SELECT id, session_state, expires_at, revoked_at, last_seen_at, revision
+FROM ` + "`sessions`" + `
+WHERE id = ?`
+
+	queryInsertSessionCredential = `
+INSERT INTO ` + "`session_credentials`" + ` (session_id, token_hash, hash_version)
+VALUES (?, ?, ?)`
+
 	queryGetSessionByID = `
 SELECT s.id,
        s.user_id,
@@ -34,8 +75,10 @@ SELECT s.id,
        s.assurance_level,
        s.is_privileged,
        COALESCE(s.lifecycle_id, ''),
-       COALESCE(s.ticket_id, '')
+       COALESCE(s.ticket_id, ''),
+       COALESCE(c.token_hash, '')
 FROM ` + "`sessions`" + ` s
+LEFT JOIN ` + "`session_credentials`" + ` c ON c.session_id = s.id
 JOIN ` + "`users`" + ` u ON u.id = s.user_id
 JOIN ` + "`organizations`" + ` o ON o.id = u.organization_id
 JOIN ` + "`applications`" + ` a ON a.id = s.application_id
@@ -66,8 +109,10 @@ SELECT s.id,
        s.assurance_level,
        s.is_privileged,
        COALESCE(s.lifecycle_id, ''),
-       COALESCE(s.ticket_id, '')
+       COALESCE(s.ticket_id, ''),
+       COALESCE(c.token_hash, '')
 FROM ` + "`sessions`" + ` s
+LEFT JOIN ` + "`session_credentials`" + ` c ON c.session_id = s.id
 JOIN ` + "`users`" + ` u ON u.id = s.user_id
 JOIN ` + "`organizations`" + ` o ON o.id = u.organization_id
 JOIN ` + "`applications`" + ` a ON a.id = s.application_id
@@ -97,8 +142,10 @@ SELECT s.id,
        s.assurance_level,
        s.is_privileged,
        COALESCE(s.lifecycle_id, ''),
-       COALESCE(s.ticket_id, '')
+       COALESCE(s.ticket_id, ''),
+       COALESCE(c.token_hash, '')
 FROM ` + "`sessions`" + ` s
+LEFT JOIN ` + "`session_credentials`" + ` c ON c.session_id = s.id
 JOIN ` + "`users`" + ` u ON u.id = s.user_id
 JOIN ` + "`organizations`" + ` o ON o.id = u.organization_id
 JOIN ` + "`applications`" + ` a ON a.id = s.application_id

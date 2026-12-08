@@ -15,7 +15,10 @@ import (
 	"time"
 
 	apperrors "github.com/guliangiam/guliangiam/internal/platform/errors"
+	"github.com/guliangiam/guliangiam/internal/platform/ssrf"
 )
+
+const maxSquareResponseBodyBytes int64 = 1 << 20
 
 // SquareGateway implements PaymentGateway via Square Checkout API v2.
 //
@@ -58,7 +61,7 @@ func NewSquareGateway(accessToken, locationID, webhookKey, apiVersion string, is
 		WebhookKey:  webhookKey,
 		APIVersion:  apiVersion,
 		IsSandbox:   isSandbox,
-		HTTPClient:  &http.Client{Timeout: 15 * time.Second},
+		HTTPClient:  ssrf.SafeHTTPClient(15 * time.Second),
 	}
 }
 
@@ -332,9 +335,12 @@ func (g *SquareGateway) doJSON(ctx context.Context, method, path string, body an
 	}
 	defer func() { _ = resp.Body.Close() }()
 
-	raw, err := io.ReadAll(resp.Body)
+	raw, err := io.ReadAll(io.LimitReader(resp.Body, maxSquareResponseBodyBytes+1))
 	if err != nil {
-		return newTransportErrorf(err, "square read body")
+		return apperrors.NewInternal("square: read response body")
+	}
+	if int64(len(raw)) > maxSquareResponseBodyBytes {
+		return apperrors.NewInternalf("square: response body exceeds %d bytes", maxSquareResponseBodyBytes)
 	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		return newUpstreamStatusErrorf(resp.StatusCode, resp.Header, "square %s %s", method, path)

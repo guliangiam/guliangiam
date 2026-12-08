@@ -22,22 +22,13 @@ import { ResourceFormPage } from "@/shared/ui/ResourceFormPage";
 import { FormSection } from "@/shared/ui/FormSection";
 import { GlFormRow } from "@/shared/ui/GlForm";
 import { useCertDetailPageController, type CertFormValues } from "./useCertDetailPageController";
+import { downloadTextFile } from "@/shared/lib/download";
 
 /** Days between an ISO timestamp and a reference "now" (ms since epoch). */
 function daysUntil(isoTime: string, nowMs: number) {
   const exp = new Date(isoTime);
   if (Number.isNaN(exp.getTime())) return null;
   return Math.ceil((exp.getTime() - nowMs) / 86400000);
-}
-
-function downloadText(filename: string, content: string) {
-  const blob = new Blob([content], { type: "text/plain" });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = filename;
-  a.click();
-  URL.revokeObjectURL(url);
 }
 
 // 后端 app/certs/validation.go：scope ∈ {JWT, SSL}，type ∈ {x509, SSL}。
@@ -61,9 +52,10 @@ const JWT_ALGORITHM_OPTIONS = [
   { label: "PS512", value: "PS512" },
 ];
 // 后端只接受 RS/ES/PS 系列 cryptoAlgorithm（RSA/ECC 会被 validation 拒绝）。
+// 与 platformcrypto.ValidRSABitSizes 闭集一致：1024 依 NIST SP 800-131A 不再受接受。
 const BIT_SIZE_OPTIONS = [
-  { label: "1024", value: 1024 },
   { label: "2048", value: 2048 },
+  { label: "3072", value: 3072 },
   { label: "4096", value: 4096 },
 ];
 const SSL_PROVIDER_OPTIONS = [
@@ -83,12 +75,15 @@ export default function CertDetailPage() {
     isES,
     detail,
     certValue,
-    keyValue,
+    canExport,
     detailQuery,
     updateMutation,
     deleteMutation,
     checkDomainMutation,
+    exportMutation,
     handleCopy,
+    handleCopyPrivateKey,
+    handleDownloadPrivateKey,
   } = useCertDetailPageController();
 
   const relatedAppsQuery = useQuery({
@@ -305,7 +300,10 @@ export default function CertDetailPage() {
               <Input />
             </GlFormRow>
           </Form.Item>
-          <Form.Item name="accessSecret">
+          <Form.Item
+            name="accessSecret"
+            extra={detail?.accessSecretSet ? detail.accessSecretMasked : undefined}
+          >
             <GlFormRow label="Access Secret">
               <Input.Password />
             </GlFormRow>
@@ -335,40 +333,50 @@ export default function CertDetailPage() {
           <Button
             size="small"
             icon={<DownloadOutlined />}
-            onClick={() => downloadText(`${detailQuery.data.name || "cert"}.pem`, certValue)}
+            onClick={() => downloadTextFile(`${detailQuery.data.name || "cert"}.crt`, certValue)}
             disabled={!certValue}
           >
             {tc("downloadCertificate")}
           </Button>
         </Space>
 
-        <Form.Item name="privateKey">
+        <Form.Item
+          name="privateKey"
+          extra={
+            detail?.privateKeySet
+              ? `${tc("privateKeyKeepHint")} (${detail.privateKeyMasked})`
+              : tc("privateKeyKeepHint")
+          }
+        >
           <GlFormRow label={tc("privateKey")}>
             <Input.TextArea
               rows={8}
               style={{ fontFamily: "monospace", fontSize: 12 }}
-              placeholder={tc("privateKeyPlaceholder")}
+              placeholder={tc("privateKeyKeepPlaceholder")}
             />
           </GlFormRow>
         </Form.Item>
-        <Space style={{ marginBottom: 16 }}>
-          <Button
-            size="small"
-            icon={<CopyOutlined />}
-            onClick={() => handleCopy(keyValue)}
-            disabled={!keyValue}
-          >
-            {tc("copyPrivateKey")}
-          </Button>
-          <Button
-            size="small"
-            icon={<DownloadOutlined />}
-            onClick={() => downloadText(`${detailQuery.data.name || "cert"}.key`, keyValue)}
-            disabled={!keyValue}
-          >
-            {tc("downloadPrivateKey")}
-          </Button>
-        </Space>
+        {/* 私钥原文只存在于导出端点（certs:export）：无权限时不渲染复制/下载入口。 */}
+        {canExport && (
+          <Space style={{ marginBottom: 16 }}>
+            <Button
+              size="small"
+              icon={<CopyOutlined />}
+              loading={exportMutation.isPending}
+              onClick={() => void handleCopyPrivateKey()}
+            >
+              {tc("copyPrivateKey")}
+            </Button>
+            <Button
+              size="small"
+              icon={<DownloadOutlined />}
+              loading={exportMutation.isPending}
+              onClick={() => void handleDownloadPrivateKey()}
+            >
+              {tc("downloadPrivateKey")}
+            </Button>
+          </Space>
+        )}
       </FormSection>
 
       <FormSection title={tc("certAuthority")}>

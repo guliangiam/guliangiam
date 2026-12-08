@@ -144,7 +144,7 @@ func assertionClaims(clientID string, exp time.Time, overrides map[string]any) m
 	return claims
 }
 
-func newAssertionService(t *testing.T) (Service, *loginTestAppRepository, *applications.Application, loginTestUnitOfWork) {
+func newAssertionService(t *testing.T) (Service, *loginTestAppRepository, *applications.Application, *loginTestUnitOfWork) {
 	t.Helper()
 	app := &applications.Application{
 		ID:                      testAppID,
@@ -156,7 +156,7 @@ func newAssertionService(t *testing.T) (Service, *loginTestAppRepository, *appli
 		apps:       map[string]*applications.Application{testAppID: app},
 		byClientID: map[string]*applications.Application{testAppClientID: app},
 	}
-	uow := loginTestUnitOfWork{appRepo: repo}
+	uow := &loginTestUnitOfWork{appRepo: repo}
 	svc := newTestService(uow)
 	// 每个用例一个独立 replay store，避免包级替身在用例之间串味。
 	svc.ClientAssertionReplayStore = newMemoryAssertionReplayStore()

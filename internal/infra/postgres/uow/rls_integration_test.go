@@ -3,6 +3,7 @@ package uow
 import (
 	"context"
 	"fmt"
+	"github.com/guliangiam/guliangiam/internal/platform/clock"
 	"os"
 	"testing"
 	"time"
@@ -238,7 +239,7 @@ func TestResolveBuiltInApplicationWithTenantScope(t *testing.T) {
 	require.NoError(t, err)
 	t.Cleanup(pool.Close)
 
-	service := applicationsapp.Service{UOW: New(pgtenant.NewInstrumentedDBTX(pool))}
+	service := applicationsapp.Service{Clock: clock.SystemClock{}, UOW: New(pgtenant.NewInstrumentedDBTX(pool))}
 	detail, err := service.GetApplicationByOrgAndSlug(ctx, "built-in", "app-built-in")
 	require.NoError(t, err)
 	require.Equal(t, "01a0ea76-0c00-7000-8000-000000000002", detail.ID)

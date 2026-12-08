@@ -1,4 +1,12 @@
-import { iamList, iamGet, iamPost, iamPatch, iamDelete, type IamListParams } from "./client";
+import {
+  iamList,
+  iamGet,
+  iamPost,
+  iamPatch,
+  iamDelete,
+  type IamListParams,
+  withOrgQuery,
+} from "./client";
 import { WEBHOOKS, WEBHOOK_BY_ID } from "@/shared/api/paths";
 
 // ─────────────────────────────────────────────
@@ -96,9 +104,11 @@ export type IamCreateWebhookResponse = {
 };
 
 export const getIamWebhooks = (params?: IamListParams) => iamList<IamWebhookItem>(WEBHOOKS, params);
-export const getIamWebhook = (id: string) => iamGet<IamWebhookDetail>(WEBHOOK_BY_ID(id));
+export const getIamWebhook = (id: string, organizationId?: string) =>
+  iamGet<IamWebhookDetail>(withOrgQuery(WEBHOOK_BY_ID(id), organizationId));
 export const createIamWebhook = (p: IamCreateWebhookPayload) =>
   iamPost<IamCreateWebhookResponse>(WEBHOOKS, p);
-export const patchIamWebhook = (id: string, p: IamPatchWebhookPayload) =>
-  iamPatch(WEBHOOK_BY_ID(id), p);
-export const deleteIamWebhook = (id: string) => iamDelete(WEBHOOK_BY_ID(id));
+export const patchIamWebhook = (id: string, p: IamPatchWebhookPayload, organizationId?: string) =>
+  iamPatch(withOrgQuery(WEBHOOK_BY_ID(id), organizationId), p);
+export const deleteIamWebhook = (id: string, organizationId?: string) =>
+  iamDelete(withOrgQuery(WEBHOOK_BY_ID(id), organizationId));

@@ -191,6 +191,13 @@ func (w *Worker) processItem(ctx context.Context, item *OutboxItem, now time.Tim
 		return
 	}
 
+	if item.IsDead() {
+		if merr := w.repo.MarkDead(markCtx, item.ID, "maximum delivery attempts exhausted", now); merr != nil {
+			w.log.Error("outbox MarkDead failed (attempts exhausted)", "err", merr)
+		}
+		return
+	}
+
 	err := handler.Handle(ctx, item)
 	if err == nil {
 		if merr := w.repo.MarkSuccess(markCtx, item.ID, now); merr != nil {

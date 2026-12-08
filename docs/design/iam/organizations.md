@@ -60,6 +60,23 @@ Zustand session-store.organization.logoUrl   → AppShell Avatar src + favicon u
 | webauthn_required_uv | WebAuthn UV 策略 |
 | attestation_conveyance | WebAuthn attestation 信任分级 |
 
+### 密码策略平台基线
+
+密码存储固定使用 Argon2id。组织级 `password_policy` 只能在平台基线上加严，不能关闭或下调以下控制；该基线同时适用于组织创建、详情配置、登录、注册与改密路径。
+
+| 键 | 平台基线 | 允许的组织调整 |
+|---|---|---|
+| `minLength` | 14 | 14–128 的整数，且不得大于 `maxLength` |
+| `maxLength` | 128 | 14–128 的整数，不小于 `minLength` |
+| `requireUppercase` / `requireLowercase` / `requireDigit` / `requireSpecial` | `true` | 必须保持 `true` |
+| `rejectCommonPasswords` / `rejectUsername` | `true` | 必须保持 `true` |
+| `passwordHistoryCount` | 5 | 5–24 的整数 |
+| `passwordMaxAgeDays` | 90 | 1–90 的整数；0 或越界值不表示关闭过期 |
+
+写入口对突破基线的值返回 422 `unprocessable_entity`，错误元数据定位到具体字段；长度、历史数量和过期天数必须是整数。历史弱 JSON 不阻塞组织读取，但 `EffectivePasswordPolicy` 在运行期将其归一化为平台基线：短于 14 的最小长度恢复为 14，小于最小长度的最大长度或超过 128 的最大长度恢复为 128，复杂度与拒绝检查强制启用，历史数量恢复为 5–24 内的基线值，过期天数恢复为 90。前端组织表单采用同一基线，历史弱值按生效策略展示，必选复杂度固定勾选且禁用，提交前再次归一化，避免把旧值原样写回。
+
+实现锚点：`internal/domain/organizations/password_policy.go`、`internal/app/organizations/validation.go`、`internal/app/auth/password_policy.go`、`web/src/pages/organizations/organization-payload.ts`、`web/src/pages/organizations/sections/OrganizationPasswordFields.tsx`。
+
 ## 套餐与配额衔接
 
 组织套餐（ORG-019/020）与计量配额（《design/commerce/metering.md》）绑定，三档差异化配额：

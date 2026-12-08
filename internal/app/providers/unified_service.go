@@ -46,6 +46,9 @@ type UnifiedService struct {
 	NotificationTester NotificationConnectionTester
 	IDVProbe           IDVConnectionProbe
 	Strategies         map[domain.Family]ProviderStrategy
+	// AIProviderPort 承载 AI 家族原生明细的读写/校验/投影；未注入时
+	// AI 家族的创建、读取与变更 fail-closed（unavailable）。
+	AIProviderPort AIProviderPort
 	// CacheInvalidator drops cached messaging configs for the organization
 	// whose provider row just changed. Nil keeps the cache-only TTL behaviour.
 	CacheInvalidator ProviderCacheInvalidator

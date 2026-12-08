@@ -194,8 +194,8 @@ type AppFormConfig struct {
 	SigninHTML              *string   `db:"signin_html"`                // nullable
 	PageHTML                *string   `db:"page_html"`                  // nullable
 	CustomJs                string    `db:"custom_js"`                  // NOT NULL
-	TermsOfUse              string    `db:"terms_of_use"`               // NOT NULL
-	PrivacyPolicy           string    `db:"privacy_policy"`             // NOT NULL
+	TermsOfUse              *string   `db:"terms_of_use"`               // nullable
+	PrivacyPolicy           *string   `db:"privacy_policy"`             // nullable
 	CreatedAt               time.Time `db:"created_at"`                 // NOT NULL
 	UpdatedAt               time.Time `db:"updated_at"`                 // NOT NULL
 	Revision                int64     `db:"revision"`                   // NOT NULL
@@ -2273,6 +2273,14 @@ type ServiceAccounts struct {
 	CreatedAt             time.Time  `db:"created_at"`               // NOT NULL
 	UpdatedAt             time.Time  `db:"updated_at"`               // NOT NULL
 	Revision              int64      `db:"revision"`                 // NOT NULL
+}
+
+// SessionCredentials maps to guliangiam.session_credentials.
+type SessionCredentials struct {
+	SessionID   string    `db:"session_id"`   // NOT NULL
+	TokenHash   string    `db:"token_hash"`   // NOT NULL
+	HashVersion int       `db:"hash_version"` // NOT NULL
+	CreatedAt   time.Time `db:"created_at"`   // NOT NULL
 }
 
 // SessionGovernance maps to guliangiam.session_governance.

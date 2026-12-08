@@ -3,9 +3,10 @@ import userEvent from "@testing-library/user-event";
 import { App } from "antd";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryRouter, RouterProvider } from "react-router-dom";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createTestQueryClient } from "@/test-utils/render";
 import type { UserDetail } from "@/shared/api/iam/user";
+import type { listUserSessions as ListUserSessions } from "@/shared/api/iam/session";
 import UserDetailPage from "./UserDetailPage";
 import { USER_DETAIL_TABS } from "./user-detail-tabs";
 
@@ -74,7 +75,11 @@ vi.mock("react-i18next", () => ({
 
 vi.mock("@/shared/api/iam/user", () => api);
 vi.mock("@/shared/api/iam/session", () => ({
-  listUserSessions: vi.fn<() => Promise<unknown[]>>(async () => []),
+  listUserSessions: vi.fn<typeof ListUserSessions>(async () => ({
+    items: [],
+    total: 0,
+    page: { page: 1, pageSize: 50, total: 0 },
+  })),
   revokeUserSession: vi.fn<(...args: unknown[]) => Promise<unknown>>(async () => undefined),
   forceLogoutUserSessions: vi.fn<(...args: unknown[]) => Promise<unknown>>(async () => undefined),
 }));
@@ -174,8 +179,8 @@ function buildUser(): UserDetail {
     ],
     mfaMethods: [{ methodType: "totp", enabled: true, verified: true, displayName: "TOTP" }],
     webauthnCredentialCount: 0,
-    roleBindings: [{ roleId: "role-1", roleName: "Administrator" }],
-    groupMemberships: [{ groupId: "group-1", groupName: "Operators" }],
+    roleBindings: [{ roleId: "role-1" }],
+    groupMemberships: [{ groupId: "group-1" }],
     consentSummary: {},
     balanceCredit: 0,
     balanceCurrency: "CNY",
@@ -208,6 +213,7 @@ function renderPage(initialEntry = "/users/built-in/alice") {
     [
       { path: "/users/:organizationName/:userName", element: <UserDetailPage /> },
       { path: "/users", element: <div data-testid="users-list" /> },
+      { path: "/mfa/setup", element: <div data-testid="mfa-setup" /> },
     ],
     { initialEntries: [initialEntry] },
   );
@@ -220,7 +226,7 @@ function renderPage(initialEntry = "/users/built-in/alice") {
     </QueryClientProvider>,
   );
 
-  return { ...utils, queryClient, invalidateSpy };
+  return { ...utils, queryClient, invalidateSpy, router };
 }
 
 /**
@@ -267,9 +273,17 @@ beforeEach(() => {
   api.listUserOrders.mockResolvedValue({ items: [], total: 0 });
   api.listUserPayments.mockResolvedValue({ items: [], total: 0 });
   queries.getRoleOptions.mockResolvedValue([
+    { id: "role-1", name: "admin", displayName: "Administrator" },
     { id: "role-2", name: "auditor", displayName: "Auditor" },
   ]);
   queries.getGroups.mockResolvedValue([
+    {
+      id: "group-1",
+      owner: "built-in",
+      name: "ops",
+      displayName: "Operators",
+      type: "virtual",
+    },
     {
       id: "group-2",
       owner: "built-in",
@@ -283,6 +297,31 @@ beforeEach(() => {
   ]);
   queries.getOrganization.mockResolvedValue({ id: "built-in", settings: { accountItems: [] } });
   queries.getApplicationOptions.mockResolvedValue([]);
+});
+
+afterEach(() => {
+  // 桩化 navigator.clipboard 的用例必须复位，否则后续用例看不到「无剪贴板」这一
+  // jsdom 真实分支。
+  Object.defineProperty(navigator, "clipboard", { configurable: true, value: undefined });
+});
+
+describe("UserDetailPage session query contract", () => {
+  it("loads the session list without producing an undefined query result", async () => {
+    const consoleError = vi.spyOn(console, "error");
+    try {
+      const { queryClient } = renderPage();
+      const queryKey = ["user", "u-1", "sessions"];
+
+      await waitFor(() => expect(queryClient.getQueryState(queryKey)?.status).toBe("success"));
+
+      expect(queryClient.getQueryData(queryKey)).toEqual([]);
+      expect(consoleError.mock.calls.flat().join(" ")).not.toContain(
+        "Query data cannot be undefined",
+      );
+    } finally {
+      consoleError.mockRestore();
+    }
+  });
 });
 
 describe("UserDetailPage basic/account save", () => {
@@ -359,6 +398,23 @@ describe("UserDetailPage basic/account save", () => {
     expect(api.updateUser.mock.calls[0][1]).toMatchObject({ isAdmin: true, revision: 3 });
     expect(api.updateUserProfile).toHaveBeenCalledTimes(1);
     expect(api.updateUserCredentials).not.toHaveBeenCalled();
+  });
+
+  it("does not refetch and overwrite inputs when the first users PATCH fails", async () => {
+    const user = userEvent.setup();
+    const { invalidateSpy } = renderPage();
+    api.updateUser.mockRejectedValueOnce(new Error("users unavailable"));
+
+    const externalId = await screen.findByLabelText("resource:user.externalId");
+    invalidateSpy.mockClear();
+    await user.clear(externalId);
+    await user.type(externalId, "ext-unsaved");
+    await user.click(screen.getByRole("button", { name: "save" }));
+
+    expect(await screen.findByText("users unavailable")).toBeInTheDocument();
+    await waitFor(() => expect(api.updateUser).toHaveBeenCalledTimes(1));
+    expect(invalidateSpy).not.toHaveBeenCalledWith({ queryKey: ["user"] });
+    expect(screen.getByLabelText("resource:user.externalId")).toHaveValue("ext-unsaved");
   });
 
   it("names the failed stage when a later request in the serial save fails", async () => {
@@ -544,13 +600,12 @@ describe("UserDetailPage profile-style saves", () => {
 
     // 刷新页面后仍能接上轮询：待收尾标记必须落盘。
     await waitFor(() => expect(localStorage.getItem("idv:pending:u-1")).toBe("v-9"));
-    // jsdom 不跑 rc-motion 的 transitionend，弹窗节点已挂载但仍在入场态：
-    // 页面层只断言「弹窗出现且内容是扫码引导」，可访问名由组件测试覆盖。
-    const dialog = await screen.findByText("verifyIdQrTitle");
-    expect(dialog.textContent).toBe("verifyIdQrTitle");
+    const title = await screen.findByText("verifyIdQrTitle", { selector: ".ant-modal-title" });
+    const dialog = title.closest("[role=dialog]") as HTMLElement;
+    expect(dialog).toBeTruthy();
     expect(document.body.textContent).toContain("verifyIdQrHint");
     expect(
-      within(dialog.closest("[role=dialog]") as HTMLElement).getByRole("button", {
+      within(dialog).getByRole("button", {
         name: "verifyIdCopyLink",
         hidden: true,
       }),
@@ -780,7 +835,8 @@ describe("UserDetailPage MFA side effects", () => {
       "built-in",
     ]);
 
-    const row = screen.getByText("totp").closest("tr");
+    // 类型列展示本地化名称而非后端原始码值（radius / push 同样有对应文案）。
+    const row = screen.getByText("resource:user.mfaTypeTotp").closest("tr");
     expect(row).not.toBeNull();
     await user.click(within(row as HTMLElement).getByRole("switch"));
 
@@ -792,6 +848,34 @@ describe("UserDetailPage MFA side effects", () => {
       "built-in",
     ]);
     expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ["user"] });
+  });
+
+  // 用户报「无法正常添加多种多因素验证」：详情页没有注册仪式入口，直接 PUT 又会被
+  // 未验证因子的 422 退回。可注册范围取自组织管理的 MFA 清单，选定类型后进入仪式页。
+  it("routes the add-method control into the setup ceremony scoped to org methods", async () => {
+    const user = userEvent.setup();
+    queries.getOrganization.mockResolvedValue({
+      id: "built-in",
+      settings: { accountItems: [], mfaItems: [{ name: "SMS", rule: "Required" }] },
+    });
+    const { router } = renderPage();
+
+    await openTab(user, "resource:user.tabs.mfa");
+    await user.click(
+      await screen.findByRole("combobox", { name: "resource:user.addMfaMethodLabel" }),
+    );
+    await user.click(
+      await screen.findByText("resource:user.mfaTypeSms", {
+        selector: ".ant-select-item-option-content",
+      }),
+    );
+    await user.click(screen.getByRole("button", { name: "resource:user.addMfaMethod" }));
+
+    await waitFor(() => expect(router.state.location.pathname).toBe("/mfa/setup"));
+    const search = new URLSearchParams(router.state.location.search);
+    expect(search.get("mfaType")).toBe("sms");
+    expect(search.get("owner")).toBe("built-in");
+    expect(search.get("name")).toBe("alice");
   });
 });
 
@@ -818,5 +902,13 @@ describe("UserDetailPage section navigation", () => {
 
     const link = await screen.findByRole("link", { name: "resource:user.tabs.realname" });
     expect(link.getAttribute("aria-current")).toBe("location");
+  });
+});
+
+describe("UserDetailPage test isolation", () => {
+  it("leaves no clipboard stub behind for later tests", () => {
+    // jsdom 不实现 Clipboard API：桩化 navigator.clipboard 的用例若不在 afterEach 里
+    // 复位，后续用例会在「已具备剪贴板」的状态下跑，与真实环境不一致。
+    expect(navigator.clipboard).toBeUndefined();
   });
 });

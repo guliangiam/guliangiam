@@ -19,9 +19,9 @@ ReBAC 承载**对象实例级**细粒度授权：授权事实是「主体-关系
 ## 3. 求值流程
 
 1. **入参**：`check(subject, relation, object)`；未注册的命名空间、关系或主体类型一律 400 `invalid_argument` 并写审计。
-2. **求值**：直接关系命中 → 命名空间配置的继承关系展开 → 组/主体集展开 → 返回决策；求值路径可经 Why 接口回溯，输出「哪条关系导致放行」。
+2. **求值**：直接关系命中 → 命名空间配置的继承关系展开 → 组/主体集展开 → 返回决策。
 3. **一致性**：写操作返回 `zookie`，读请求可携带 `zookie` 要求写后读一致性；撤销元组后，依赖该关系的决策在承诺时延内失效。
-4. **批量面**：`batch check` / `expand` / `list-objects` 复用同一求值器，禁止另写一套判定逻辑。
+4. **求值面**：标准求值面固定为 `check` / `expand` / `batch-check`，三者复用同一求值器与拒绝语义。Why 解释面与 `list-objects` 不属于已承诺接口，不得出现在 Discovery、OpenAPI 或控制台能力宣称中；新增求值面须同步契约、权限、审计与回归测试。
 
 落点：`internal/domain/rebac/evaluator.go`（求值）、`internal/app/rebac/service.go`（编排、事务、审计）。
 

@@ -15,23 +15,27 @@ import (
 // SELECT 列顺序：与 queryGetByChannelOrderNo / queryGetByOutTradeNo 严格一致（38 列）。
 func scanPaymentExtended(sc scannable) (*domain.Payment, error) {
 	var p domain.Payment
+	var price, refunded, refunding domain.Amount
 	var productsStr string
 	var idempotencyKey sql.NullString
 	err := sc.Scan(
 		&p.ID, &p.OrganizationID, &p.Name, &p.DisplayName, &p.Provider, &p.Type,
 		&productsStr, &p.ProductName, &p.ProductDisplayName, &p.Detail,
-		&p.Currency, &p.Price, &p.User, &p.PersonName, &p.PersonIdCard,
+		&p.Currency, &price, &p.User, &p.PersonName, &p.PersonIdCard,
 		&p.PersonEmail, &p.PersonPhone, &p.InvoiceType, &p.InvoiceTitle,
 		&p.InvoiceTaxId, &p.InvoiceRemark, &p.InvoiceUrl, &p.Order,
 		&p.OutOrderId, &p.PayUrl, &p.SuccessUrl, &p.State, &p.Message,
 		&idempotencyKey,
-		&p.ChannelOrderNo, &p.AttemptCount, &p.RefundedAmount, &p.RefundingAmount,
+		&p.ChannelOrderNo, &p.AttemptCount, &refunded, &refunding,
 		&p.LastErrorCode, &p.LastErrorMessage,
 		&p.CreatedAt, &p.UpdatedAt, &p.Revision,
 	)
 	if err != nil {
 		return nil, err
 	}
+	p.Price = price.Float64()
+	p.RefundedAmount = refunded.Float64()
+	p.RefundingAmount = refunding.Float64()
 	if idempotencyKey.Valid {
 		p.IdempotencyKey = idempotencyKey.String
 	}
@@ -102,19 +106,21 @@ func scanCallbackReceipt(sc scannable) (*domain.CallbackReceipt, error) {
 // requested_at, completed_at, created_at, updated_at, revision（17 列）。
 func scanRefund(sc scannable) (*domain.Refund, error) {
 	var ref domain.Refund
+	var amount domain.Amount
 	var channelRefundNo sql.NullString
 	var errorCode sql.NullString
 	var errorMessage sql.NullString
 	var completedAt sql.NullTime
 	err := sc.Scan(
 		&ref.ID, &ref.OrganizationID, &ref.PaymentID, &ref.OutRefundNo,
-		&ref.Channel, &ref.Amount, &ref.Currency, &ref.Reason,
+		&ref.Channel, &amount, &ref.Currency, &ref.Reason,
 		&ref.State, &channelRefundNo, &errorCode, &errorMessage,
 		&ref.RequestedAt, &completedAt, &ref.CreatedAt, &ref.UpdatedAt, &ref.Revision,
 	)
 	if err != nil {
 		return nil, err
 	}
+	ref.Amount = amount.Float64()
 	if channelRefundNo.Valid {
 		ref.ChannelRefundNo = channelRefundNo.String
 	}
@@ -143,7 +149,7 @@ func scanPayAttempt(sc scannable) (*domain.PayAttempt, error) {
 	var refundID sql.NullString
 	var channelOrderNo sql.NullString
 	var channelRequestID sql.NullString
-	var amount sql.NullFloat64
+	var amount domain.NullableAmount
 	var currency sql.NullString
 	var errorCode sql.NullString
 	var errorMessage sql.NullString
@@ -173,8 +179,7 @@ func scanPayAttempt(sc scannable) (*domain.PayAttempt, error) {
 		a.ChannelRequestID = &s
 	}
 	if amount.Valid {
-		v := amount.Float64
-		a.Amount = &v
+		a.Amount = amount.Float64Pointer()
 	}
 	if currency.Valid {
 		s := currency.String
@@ -278,13 +283,14 @@ func scanReconBatch(sc scannable) (*domain.ReconBatch, error) {
 // scanReconItem 扫描 pay_recon_items 行。
 // SELECT 列顺序：id, batch_id, diff_type, channel_order_no, local_payment_id,
 // channel_amount, local_amount, channel_state, local_state, resolved,
-// resolved_by, resolved_at, note, created_at（14 列）。
+// resolved, resolution_state, approved_by, approved_at, resolved_by, resolved_at,
+// note, created_at（17 列）。
 func scanReconItem(sc scannable) (*domain.ReconItem, error) {
 	var i domain.ReconItem
 	var channelOrderNo sql.NullString
 	var localPaymentID sql.NullString
-	var channelAmount sql.NullFloat64
-	var localAmount sql.NullFloat64
+	var channelAmount domain.NullableAmount
+	var localAmount domain.NullableAmount
 	var channelState sql.NullString
 	var localState sql.NullString
 	var approvedBy sql.NullString
@@ -309,12 +315,10 @@ func scanReconItem(sc scannable) (*domain.ReconItem, error) {
 		i.LocalPaymentID = &s
 	}
 	if channelAmount.Valid {
-		v := channelAmount.Float64
-		i.ChannelAmount = &v
+		i.ChannelAmount = channelAmount.Float64Pointer()
 	}
 	if localAmount.Valid {
-		v := localAmount.Float64
-		i.LocalAmount = &v
+		i.LocalAmount = localAmount.Float64Pointer()
 	}
 	if channelState.Valid {
 		s := channelState.String
@@ -323,6 +327,14 @@ func scanReconItem(sc scannable) (*domain.ReconItem, error) {
 	if localState.Valid {
 		s := localState.String
 		i.LocalState = &s
+	}
+	if approvedBy.Valid {
+		s := approvedBy.String
+		i.ApprovedBy = &s
+	}
+	if approvedAt.Valid {
+		t := approvedAt.Time
+		i.ApprovedAt = &t
 	}
 	if resolvedBy.Valid {
 		s := resolvedBy.String

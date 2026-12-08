@@ -8,7 +8,6 @@ import (
 	"crypto/rsa"
 	"crypto/x509"
 	"encoding/base64"
-	"encoding/pem"
 	"encoding/xml"
 	"fmt"
 	"io"
@@ -19,6 +18,7 @@ import (
 	applicationdomain "github.com/guliangiam/guliangiam/internal/domain/applications"
 	certdomain "github.com/guliangiam/guliangiam/internal/domain/certs"
 	userdomain "github.com/guliangiam/guliangiam/internal/domain/users"
+	platformcrypto "github.com/guliangiam/guliangiam/internal/platform/crypto"
 	apperrors "github.com/guliangiam/guliangiam/internal/platform/errors"
 	dsig "github.com/russellhaering/goxmldsig"
 )
@@ -94,8 +94,7 @@ func (s *Service) GenerateSamlResponse(ctx context.Context, app *applicationdoma
 		requestID, destination, app, user)
 
 	// Attempt to sign the response.
-	cert := s.resolveApplicationCert(ctx, app)
-	privateKey := s.resolveApplicationPrivateKey(ctx, app)
+	cert, privateKey := s.resolveApplicationSigningMaterial(ctx, app)
 
 	signedXML, err := signSamlResponseWithKey(samlResponse, privateKey, cert)
 	if err != nil {
@@ -174,76 +173,72 @@ func decodeSAMLMessage(encoded string) ([]byte, error) {
 	return buffer.Bytes(), nil
 }
 
-// resolveApplicationCert attempts to find a certificate for the given application.
+// resolveApplicationCert returns the certificate this application publishes in SAML
+// metadata.
 func (s *Service) resolveApplicationCert(ctx context.Context, app *applicationdomain.Application) *x509.Certificate {
-	if s.UOW.Certs() == nil {
-		return nil
-	}
-	certs, _, err := s.UOW.Certs().List(ctx, certdomain.ListQuery{
-		OrganizationID: app.OrganizationID,
-		PageSize:       10,
-		Scope:          tokenTypeJWT,
-	})
-	if err != nil || len(certs) == 0 {
-		return nil
-	}
-
-	// Find a cert that has both certificate and private key.
-	for _, c := range certs {
-		if c.Certificate == "" || c.PrivateKey == "" {
-			continue
-		}
-		block, _ := pem.Decode([]byte(c.Certificate))
-		if block == nil {
-			continue
-		}
-		cert, err := x509.ParseCertificate(block.Bytes)
-		if err != nil {
-			continue
-		}
-		return cert
-	}
-	return nil
+	cert, _ := s.resolveApplicationSigningMaterial(ctx, app)
+	return cert
 }
 
-// resolveApplicationPrivateKey attempts to find the RSA private key for the given application.
-func (s *Service) resolveApplicationPrivateKey(ctx context.Context, app *applicationdomain.Application) *rsa.PrivateKey {
-	if s.UOW.Certs() == nil {
-		return nil
+// resolveApplicationSigningMaterial returns the parsed certificate and RSA private key of
+// one cert record. Resolving the two halves in separate passes let a record that stores
+// only a private key sign the assertion while another record's certificate was published,
+// which produces signatures no relying party can verify; and when the application names a
+// certificate, that record must be the signer, otherwise the association is decorative. A
+// named record that is absent or unusable falls back to the organization-wide selection so
+// an unprovisioned certificate does not break SSO.
+func (s *Service) resolveApplicationSigningMaterial(ctx context.Context, app *applicationdomain.Application) (*x509.Certificate, *rsa.PrivateKey) {
+	if app == nil || s.UOW.Certs() == nil {
+		return nil, nil
 	}
 	certs, _, err := s.UOW.Certs().List(ctx, certdomain.ListQuery{
 		OrganizationID: app.OrganizationID,
 		PageSize:       10,
 		Scope:          tokenTypeJWT,
 	})
-	if err != nil || len(certs) == 0 {
-		return nil
+	if err != nil {
+		return nil, nil
 	}
-
+	if app.Certificate != "" {
+		for _, c := range certs {
+			if c != nil && c.Name == app.Certificate {
+				if cert, key, ok := parseSigningPair(c); ok {
+					return cert, key
+				}
+				break
+			}
+		}
+	}
 	for _, c := range certs {
-		if c.PrivateKey == "" {
-			continue
+		if cert, key, ok := parseSigningPair(c); ok {
+			return cert, key
 		}
-		block, _ := pem.Decode([]byte(c.PrivateKey))
-		if block == nil {
-			continue
-		}
-		key, err := x509.ParsePKCS1PrivateKey(block.Bytes)
-		if err != nil {
-			// Try PKCS8.
-			keyInterface, err2 := x509.ParsePKCS8PrivateKey(block.Bytes)
-			if err2 != nil {
-				continue
-			}
-			key, ok := keyInterface.(*rsa.PrivateKey)
-			if !ok {
-				continue
-			}
-			return key
-		}
-		return key
 	}
-	return nil
+	return nil, nil
+}
+
+// parseSigningPair accepts a record only when it carries both halves and they belong
+// together, so a mismatched or non-RSA record is skipped instead of being published.
+func parseSigningPair(c *certdomain.Cert) (*x509.Certificate, *rsa.PrivateKey, bool) {
+	if c.Certificate == "" || c.PrivateKey == "" {
+		return nil, nil, false
+	}
+	if err := platformcrypto.AssertPrivateKeyMatchesCertificate(c.PrivateKey, c.Certificate); err != nil {
+		return nil, nil, false
+	}
+	bundle, err := platformcrypto.ParseCertificatePEMBundle(c.Certificate)
+	if err != nil || len(bundle) == 0 {
+		return nil, nil, false
+	}
+	priv, err := platformcrypto.ParsePrivateKeyPEM(c.PrivateKey)
+	if err != nil {
+		return nil, nil, false
+	}
+	key, ok := priv.(*rsa.PrivateKey)
+	if !ok {
+		return nil, nil, false
+	}
+	return bundle[0], key, true
 }
 
 // generateID creates a unique identifier for SAML elements.

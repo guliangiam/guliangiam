@@ -1,6 +1,6 @@
 import { App, Button, Form, Input, Modal, Select, Space, Tag, Switch } from "antd";
 import { useMutation } from "@tanstack/react-query";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useSessionStore } from "@/features/session/session-store";
 import {
@@ -8,14 +8,22 @@ import {
   markAllNotificationsRead,
   type NotificationItem,
 } from "@/shared/api/iam/notification";
-import { broadcastNotification } from "@/shared/api/iam/user-notification";
+import {
+  broadcastNotification,
+  type BroadcastNotificationPayload,
+} from "@/shared/api/iam/user-notification";
+import { isHttpError } from "@/shared/api/http";
 import { getUserOptions } from "@/shared/api/iam/user";
 import { iamListWithPagination, type IamListParams } from "@/shared/api/iam/client";
 import { NOTIFICATIONS } from "@/shared/api/paths";
 import { useCrudList } from "@/shared/hooks/useCrudList";
 import { renderCrudListView } from "@/shared/ui/CrudListPage";
 import { useProviderNames } from "@/shared/hooks/useResourceNames";
-import { localizedError } from "@/shared/lib/server-error";
+import {
+  applyServerFieldErrors,
+  buildServerFieldResolver,
+  localizedError,
+} from "@/shared/lib/server-error";
 
 const STATUS_COLORS: Record<string, string> = {
   pending: "processing",
@@ -64,6 +72,8 @@ export default function NotificationListPage() {
     invalidateKeysOnDelete: [["notifications"]],
     onDeleteSuccess: () => message.success(t("success")),
     enabled: account !== null,
+    allowedSortFields: [],
+    allowedFilterValues: {},
   });
 
   // ── pendingCount：status === "pending" 的数量 ──
@@ -88,7 +98,9 @@ export default function NotificationListPage() {
 
   // ── 管理员群发：写入每个用户的收件箱，并按偏好扇出外部渠道 ──
   const [broadcastOpen, setBroadcastOpen] = useState(false);
-  const [broadcastForm] = Form.useForm();
+  const [broadcastForm] = Form.useForm<BroadcastNotificationPayload>();
+  const [broadcastSubmitting, setBroadcastSubmitting] = useState(false);
+  const broadcastSubmittingRef = useRef(false);
   const [userOptions, setUserOptions] = useState<{ label: string; value: string }[]>([]);
   useEffect(() => {
     if (!broadcastOpen) return;
@@ -106,24 +118,67 @@ export default function NotificationListPage() {
   }, [broadcastOpen, organization?.id]);
 
   const broadcastMutation = useMutation({
-    mutationFn: (values: {
-      userIds: string[];
-      category: string;
-      title: string;
-      content: string;
-      link?: string;
-      allowReply?: boolean;
-    }) => broadcastNotification(values),
+    mutationFn: (values: BroadcastNotificationPayload) => broadcastNotification(values),
     onSuccess: (result) => {
       message.success(
-        `已发送 ${result.delivered} 人${result.failed ? `，失败 ${result.failed} 人` : ""}`,
+        t("broadcast.result", { delivered: result.delivered, failed: result.failed }),
       );
       setBroadcastOpen(false);
       broadcastForm.resetFields();
       list.refetch();
     },
-    onError: (error) => message.error(localizedError(error, t, "operationFailed")),
   });
+
+  const submitBroadcast = async (values?: BroadcastNotificationPayload) => {
+    if (broadcastSubmittingRef.current) return;
+    broadcastSubmittingRef.current = true;
+    setBroadcastSubmitting(true);
+    broadcastForm.setFields(
+      (
+        ["userIds", "category", "title", "content", "link", "allowReply"] satisfies Array<
+          keyof BroadcastNotificationPayload
+        >
+      ).map((name) => ({
+        name,
+        errors: [],
+      })),
+    );
+    try {
+      const submittedValues = values ?? (await broadcastForm.validateFields());
+      await broadcastMutation.mutateAsync(submittedValues);
+    } catch (error) {
+      if (isHttpError(error)) {
+        applyServerFieldErrors(
+          broadcastForm,
+          error,
+          buildServerFieldResolver(broadcastForm, {
+            labels: {
+              userIds: t("broadcast.recipients"),
+              category: t("category"),
+              title: t("broadcast.title"),
+              content: t("broadcast.content"),
+              link: t("broadcast.link"),
+              allowReply: t("broadcast.allowReply"),
+            },
+          }),
+          t,
+        );
+      }
+      if (isHttpError(error)) {
+        message.error(localizedError(error, t, "broadcast.submitFailed"));
+      } else if (error instanceof Error) {
+        message.error(t("broadcast.submitFailed"));
+      }
+    } finally {
+      broadcastSubmittingRef.current = false;
+      setBroadcastSubmitting(false);
+    }
+  };
+
+  const closeBroadcast = () => {
+    if (broadcastSubmittingRef.current) return;
+    setBroadcastOpen(false);
+  };
 
   return (
     <>
@@ -154,7 +209,7 @@ export default function NotificationListPage() {
                 {t("markAllRead", "Mark all as read")}
               </Button>
               <Button size="small" type="primary" onClick={() => setBroadcastOpen(true)}>
-                发送通知
+                {t("broadcast.sendNotification")}
               </Button>
             </Space>
           ),
@@ -221,52 +276,60 @@ export default function NotificationListPage() {
       )}
       <Modal
         open={broadcastOpen}
-        title="发送通知"
-        okText="发送"
-        cancelText="取消"
-        confirmLoading={broadcastMutation.isPending}
-        onCancel={() => setBroadcastOpen(false)}
-        onOk={() => broadcastForm.submit()}
+        title={t("broadcast.sendNotification")}
+        okText={t("broadcast.send")}
+        cancelText={t("cancel")}
+        confirmLoading={broadcastSubmitting}
+        okButtonProps={{ disabled: broadcastSubmitting, "aria-label": t("broadcast.send") }}
+        cancelButtonProps={{ disabled: broadcastSubmitting }}
+        mask={{ closable: !broadcastSubmitting }}
+        closable={!broadcastSubmitting}
+        keyboard={!broadcastSubmitting}
+        onCancel={closeBroadcast}
+        onOk={() => void submitBroadcast()}
       >
         <Form
           form={broadcastForm}
           layout="vertical"
           initialValues={{ category: "announcement", allowReply: false }}
-          onFinish={(values) => broadcastMutation.mutate(values)}
+          onFinish={submitBroadcast}
         >
           <Form.Item
             name="userIds"
-            label="接收人"
-            rules={[{ required: true, message: "请选择至少一个接收人" }]}
+            label={t("broadcast.recipients")}
+            rules={[{ required: true, message: t("broadcast.recipientsRequired") }]}
           >
             <Select
               mode="multiple"
               showSearch
               optionFilterProp="label"
               options={userOptions}
-              placeholder="选择用户"
+              placeholder={t("broadcast.selectUsers")}
             />
           </Form.Item>
-          <Form.Item name="category" label="分类" rules={[{ required: true }]}>
+          <Form.Item name="category" label={t("category")} rules={[{ required: true }]}>
             <Select
               options={[
-                { value: "announcement", label: "公告" },
-                { value: "system", label: "系统" },
-                { value: "business", label: "业务" },
-                { value: "security", label: "安全" },
+                {
+                  value: "announcement",
+                  label: t("notificationCategory.announcement"),
+                },
+                { value: "system", label: t("notificationCategory.system") },
+                { value: "business", label: t("notificationCategory.business") },
+                { value: "security", label: t("notificationCategory.security") },
               ]}
             />
           </Form.Item>
-          <Form.Item name="title" label="标题" rules={[{ required: true }]}>
+          <Form.Item name="title" label={t("broadcast.title")} rules={[{ required: true }]}>
             <Input maxLength={120} />
           </Form.Item>
-          <Form.Item name="content" label="内容" rules={[{ required: true }]}>
+          <Form.Item name="content" label={t("broadcast.content")} rules={[{ required: true }]}>
             <Input.TextArea rows={4} maxLength={2000} showCount />
           </Form.Item>
-          <Form.Item name="link" label="跳转链接">
-            <Input placeholder="/tickets 或 https://..." />
+          <Form.Item name="link" label={t("broadcast.link")}>
+            <Input placeholder={t("broadcast.linkPlaceholder")} />
           </Form.Item>
-          <Form.Item name="allowReply" label="允许回复" valuePropName="checked">
+          <Form.Item name="allowReply" label={t("broadcast.allowReply")} valuePropName="checked">
             <Switch />
           </Form.Item>
         </Form>

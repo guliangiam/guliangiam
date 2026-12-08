@@ -18,43 +18,13 @@ import {
   type SigninCapabilities,
   type SigninMethodTab,
 } from "@/shared/lib/auth-signin-items";
-import { getFaceIdProvider } from "@/shared/lib/auth-signin-providers";
+import { getFaceIdProvider, getVisibleSigninProviders } from "@/shared/lib/auth-signin-providers";
 import { useBrowserCapabilities } from "./useBrowserCapabilities";
 import type { ApplicationItem } from "@/shared/types/domain";
 
 type SessionAccountLike = {
   owner?: string | null;
 };
-
-type ApplicationProviderListItem = NonNullable<ApplicationItem["providers"]>[number];
-type ApplicationProviderItem = Extract<ApplicationProviderListItem, { provider?: unknown }>;
-
-function isProviderVisible(providerItem: ApplicationProviderItem) {
-  if (providerItem.canSignIn === false) {
-    return false;
-  }
-
-  const provider = providerItem.provider;
-  if (!provider?.category) {
-    return false;
-  }
-
-  if (!["OAuth", "SAML", "Web3"].includes(provider.category)) {
-    return false;
-  }
-
-  if (provider.type === "WeChatMiniProgram") {
-    return false;
-  }
-
-  return true;
-}
-
-function isProviderConfigItem(
-  providerItem: ApplicationProviderListItem,
-): providerItem is ApplicationProviderItem {
-  return typeof providerItem === "object" && providerItem !== null && "provider" in providerItem;
-}
 
 function getApplicationExtraString(application: ApplicationItem | null, key: string) {
   if (!application) {
@@ -159,9 +129,7 @@ export function useLoginPageViewModel(values: UseLoginPageViewModelValues) {
     signinItems.find((item) => item.name === "Select organization") ?? null;
   const availableLanguages = resolvedApplication?.organizationObj?.languages ?? [];
   const providersItem = signinItems.find((item) => item.name === "Providers") ?? null;
-  const visibleProviders = (resolvedApplication?.providers ?? [])
-    .filter(isProviderConfigItem)
-    .filter(isProviderVisible);
+  const visibleProviders = getVisibleSigninProviders(resolvedApplication);
   const googleOneTapProviderItem =
     visibleProviders.find(
       (providerItem) => providerItem.rule === "OneTap" && providerItem.provider?.type === "Google",

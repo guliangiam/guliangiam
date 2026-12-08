@@ -13,7 +13,10 @@ import (
 )
 
 func registerPasswordRoutes(router chi.Router, handler Handler) {
-	router.With(mw.RateLimit(mw.PasswordResetRateLimit)).Post("/password/reset", func(w http.ResponseWriter, r *http.Request) {
+	// Build one limiter instance for both reset aliases. Separate middleware
+	// instances would give an attacker independent IP token buckets per path.
+	passwordResetLimit := mw.RateLimit(mw.PasswordResetRateLimit)
+	router.With(passwordResetLimit).Post("/password/reset", func(w http.ResponseWriter, r *http.Request) {
 		var request ResetPasswordRequest
 		if err := route.DecodeJSON(r, &request); err != nil {
 			route.WriteError(w, r, err)
@@ -59,7 +62,7 @@ func registerPasswordRoutes(router chi.Router, handler Handler) {
 
 		route.WriteJSON(w, http.StatusCreated, result)
 	})
-	router.With(mw.RateLimit(mw.SignupRateLimit)).Post("/reset-password", func(w http.ResponseWriter, r *http.Request) {
+	router.With(passwordResetLimit).Post("/reset-password", func(w http.ResponseWriter, r *http.Request) {
 		var request struct {
 			OrganizationSlug string `json:"organizationSlug"`
 			Username         string `json:"username"`

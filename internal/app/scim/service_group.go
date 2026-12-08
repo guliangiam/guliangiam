@@ -32,6 +32,14 @@ func (s Service) ListGroups(ctx context.Context, orgID string, query ScimListQue
 		SortOrder: sortOrder,
 	}
 
+	if query.Filter != "" {
+		filter, err := parseListFilter(query.Filter, groupFilterAttributes)
+		if err != nil {
+			return nil, err
+		}
+		groupQuery.Filter = filter
+	}
+
 	domainGroups, total, err := s.UOW.Groups().List(ctx, groupQuery)
 	if err != nil {
 		return nil, apperrors.WrapInternal(err, "list groups")
@@ -44,7 +52,7 @@ func (s Service) ListGroups(ctx context.Context, orgID string, query ScimListQue
 
 	return &ScimListResponse[ScimGroup]{
 		TotalResults: int(total),
-		ItemsPerPage: count,
+		ItemsPerPage: len(resources),
 		StartIndex:   startIndex,
 		Schemas:      []string{SchemaListResponse},
 		Resources:    resources,
@@ -141,6 +149,7 @@ func (s Service) ReplaceGroup(ctx context.Context, orgID, id string, scimGroup S
 		group.Users = nil
 	}
 
+	group.Revision++
 	if err := s.UOW.Groups().Update(ctx, group); err != nil {
 		return nil, apperrors.WrapInternal(err, "replace group")
 	}
@@ -169,6 +178,7 @@ func (s Service) PatchGroup(ctx context.Context, orgID, id string, patchOp ScimP
 		}
 	}
 
+	group.Revision++
 	if err := s.UOW.Groups().Update(ctx, group); err != nil {
 		return nil, apperrors.WrapInternal(err, "patch group")
 	}

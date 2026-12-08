@@ -162,6 +162,7 @@ ORG_QUERY_CALL = re.compile(
     re.DOTALL,
 )
 METHOD_IN_OPTIONS = re.compile(r"method\s*:\s*[\"'](\w+)[\"']")
+CALL_REF = re.compile(r"\b([A-Za-z_]\w*)\s*\(")
 METHOD_BY_WRAPPER = (
     ("Delete", "DELETE"),
     ("Patch", "PATCH"),
@@ -228,9 +229,15 @@ def render_path_expression(raw: str) -> str:
     return "$" + "{" + raw + "}"
 
 
-def api_endpoint_index() -> dict[str, str]:
-    """Return {exported function name: "METHOD /path"} for the console API client."""
-    index: dict[str, str] = {}
+def api_endpoint_index() -> dict[str, list[str]]:
+    """Return {exported function name: ["METHOD /path", ...]} for the console API client.
+
+    组合型导出（如 `resolveEntryApplication`）自己不发起请求，只转调其它 API 函数。
+    不跟随这层转发的话，经由它取数的页面会在注册表里凭空少一行后端接口——
+    页面换了调用封装就丢契约，正是这张表要防的漂移。
+    """
+    index: dict[str, list[str]] = {}
+    chunks: dict[str, str] = {}
     for source_file in sorted(API_DIR.rglob("*.ts")):
         if source_file.name.endswith(".test.ts"):
             continue
@@ -243,10 +250,12 @@ def api_endpoint_index() -> dict[str, str]:
                 else len(text)
             )
             chunk = text[declaration.start() : stop]
+            name = declaration.group(1)
+            chunks.setdefault(name, chunk)
             call = REQUEST_CALL.search(chunk)
             if call:
                 method = infer_method(call.group(1), chunk)
-                index.setdefault(declaration.group(1), f"{method} {call.group(2)}")
+                _add_endpoint(index, name, f"{method} {call.group(2)}")
                 continue
             # Detail-level requests wrap the path in withOrgQuery(base, organizationId):
             # the base is an expression, not a literal, so REQUEST_CALL cannot resolve
@@ -258,11 +267,30 @@ def api_endpoint_index() -> dict[str, str]:
             if not base:
                 continue
             method = infer_method(wrapped.group(1), chunk)
-            index.setdefault(
-                declaration.group(1),
-                f"{method} {render_path_expression(base)}",
-            )
+            _add_endpoint(index, name, f"{method} {render_path_expression(base)}")
+
+    # 转发关系可能套转发（A → B → 请求），按轮次补齐；轮次上限防住自引用。
+    for _round in range(4):
+        pending = [name for name in chunks if name not in index]
+        if not pending:
+            break
+        progressed = False
+        for name in pending:
+            for target in CALL_REF.findall(chunks[name]):
+                if target == name or target not in chunks:
+                    continue
+                for endpoint in index.get(target, ()):
+                    _add_endpoint(index, name, endpoint)
+                    progressed = True
+        if not progressed:
+            break
     return index
+
+
+def _add_endpoint(index: dict[str, list[str]], name: str, endpoint: str) -> None:
+    entries = index.setdefault(name, [])
+    if endpoint not in entries:
+        entries.append(endpoint)
 
 
 def resolve_relative(source_file: Path, target: str) -> Path | None:
@@ -308,7 +336,7 @@ def collect_imports(source_file: Path) -> tuple[list[str], list[Path]]:
     return names, follow
 
 
-def page_endpoints(page: Path | None, index: dict[str, str]) -> str:
+def page_endpoints(page: Path | None, index: dict[str, list[str]]) -> str:
     """Return the endpoints a page reaches, following hooks one level down."""
     if page is None or not page.is_file():
         return "—"
@@ -325,9 +353,9 @@ def page_endpoints(page: Path | None, index: dict[str, str]) -> str:
             direct_http = True
         names, follow = collect_imports(current)
         for name in names:
-            endpoint = index.get(name)
-            if endpoint and endpoint not in endpoints:
-                endpoints.append(endpoint)
+            for endpoint in index.get(name, ()):
+                if endpoint not in endpoints:
+                    endpoints.append(endpoint)
         for module in follow:
             if module.suffix in (".ts", ".tsx"):
                 queue.append((module, depth + 1))

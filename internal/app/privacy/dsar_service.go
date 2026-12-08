@@ -127,7 +127,7 @@ func (s Service) Transition(ctx context.Context, command TransitionDsarRequestCo
 			return err
 		}
 		if command.Revision > 0 && current.Revision != command.Revision {
-			return apperrors.NewConflict("dsar request revision mismatch")
+			return apperrors.NewRevisionMismatch("dsar request", current.Revision)
 		}
 		now := s.Clock.Now()
 		expectedRevision := current.Revision

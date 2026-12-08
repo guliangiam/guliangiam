@@ -10,6 +10,7 @@ import (
 
 	"github.com/DATA-DOG/go-sqlmock"
 	domain "github.com/guliangiam/guliangiam/internal/domain/mfachallenges"
+	apperrors "github.com/guliangiam/guliangiam/internal/platform/errors"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -129,7 +130,7 @@ func TestRepository_Update_Success(t *testing.T) {
 	// SELECT new revision
 	mock.ExpectQuery(regexp.QuoteMeta(querySelectRevisionAfterUpdate)).
 		WithArgs(testID).
-		WillReturnRows(sqlmock.NewRows([]string{"revision"}).AddRow(int64(2)))
+		WillReturnRows(sqlmock.NewRows([]string{"revision"}).AddRow(int64(3)))
 
 	r := NewRepository(db)
 	c := &domain.Challenge{
@@ -139,11 +140,11 @@ func TestRepository_Update_Success(t *testing.T) {
 		ExpiresAt:  fixedLater,
 		VerifiedAt: &fixedNow,
 		UpdatedAt:  fixedNow,
-		Revision:   1,
+		Revision:   2,
 	}
 	err := r.Update(context.Background(), c)
 	require.NoError(t, err)
-	assert.Equal(t, int64(2), c.Revision)
+	assert.Equal(t, int64(3), c.Revision)
 	assert.NoError(t, mock.ExpectationsWereMet())
 }
 
@@ -157,6 +158,9 @@ func TestRepository_Update_Conflict(t *testing.T) {
 			testID, int64(1),
 		).
 		WillReturnResult(sqlmock.NewResult(0, 0))
+	mock.ExpectQuery(regexp.QuoteMeta(querySelectRevisionAfterUpdate)).
+		WithArgs(testID).
+		WillReturnRows(sqlmock.NewRows([]string{"revision"}).AddRow(int64(3)))
 
 	r := NewRepository(db)
 	c := &domain.Challenge{
@@ -166,12 +170,41 @@ func TestRepository_Update_Conflict(t *testing.T) {
 		ExpiresAt:  fixedLater,
 		VerifiedAt: &fixedNow,
 		UpdatedAt:  fixedNow,
-		Revision:   1,
+		Revision:   2,
 	}
 	err := r.Update(context.Background(), c)
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "conflict")
+	appErr := apperrors.FromError(err)
+	assert.Equal(t, apperrors.CodePreconditionFailed, appErr.Code)
+	assert.Equal(t, int64(3), appErr.Meta["revision"])
 	assert.NoError(t, mock.ExpectationsWereMet())
+}
+
+func TestRepositoryConsumeUsesRevisionAndState(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		affected int64
+		wantCode apperrors.Code
+	}{
+		{name: "success", affected: 1},
+		{name: "stale revision or state", wantCode: apperrors.CodeConflict},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			db, mock := newMockDB(t)
+			defer db.Close()
+			mock.ExpectExec(regexp.QuoteMeta(queryConsumeChallenge)).
+				WithArgs(testID, int64(7), "approved").
+				WillReturnResult(sqlmock.NewResult(0, tc.affected))
+			repo := NewRepository(db)
+			err := repo.Consume(context.Background(), &domain.Challenge{ID: testID, Revision: 7, State: "approved"})
+			if tc.wantCode == "" {
+				require.NoError(t, err)
+			} else {
+				require.Error(t, err)
+				assert.Equal(t, tc.wantCode, apperrors.FromError(err).Code)
+			}
+			assert.NoError(t, mock.ExpectationsWereMet())
+		})
+	}
 }
 
 // ── Delete ────────────────────────────────────────────────────────

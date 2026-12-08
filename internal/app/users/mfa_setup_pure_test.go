@@ -3,10 +3,12 @@ package users
 import (
 	"context"
 	"errors"
+	"github.com/guliangiam/guliangiam/internal/platform/clock"
 	"testing"
 	"time"
 
 	orgdomain "github.com/guliangiam/guliangiam/internal/domain/organizations"
+	sessiondomain "github.com/guliangiam/guliangiam/internal/domain/sessions"
 	userdomain "github.com/guliangiam/guliangiam/internal/domain/users"
 	platformcrypto "github.com/guliangiam/guliangiam/internal/platform/crypto"
 	apperrors "github.com/guliangiam/guliangiam/internal/platform/errors"
@@ -89,9 +91,19 @@ func TestApplyUserMfaSetupProfile_SMS_MissingDest(t *testing.T) {
 	assert.False(t, changed)
 }
 
-func TestApplyUserMfaSetupProfile_SMS_MissingCountryCode(t *testing.T) {
+// An E.164 destination carries its own dial prefix; only a bare local number needs
+// the country selector to be interpretable.
+func TestApplyUserMfaSetupProfile_SMS_E164NeedsNoCountryCode(t *testing.T) {
 	profile := &userdomain.UserProfile{}
 	changed, err := applyUserMfaSetupProfile(profile, "sms", "+1234567890", "")
+	assert.NoError(t, err)
+	assert.True(t, changed)
+	assert.Equal(t, "+1234567890", profile.Phone)
+}
+
+func TestApplyUserMfaSetupProfile_SMS_LocalNumberNeedsCountryCode(t *testing.T) {
+	profile := &userdomain.UserProfile{}
+	changed, err := applyUserMfaSetupProfile(profile, "sms", "13800000000", "")
 	assert.Error(t, err)
 	assert.False(t, changed)
 }
@@ -259,86 +271,37 @@ func TestUserMfaRememberHours_EmptyPolicy(t *testing.T) {
 	assert.False(t, ok)
 }
 
-func TestUserMfaRememberHours_WithPolicy(t *testing.T) {
+// 组织管理详情页写入的是 organization_settings.mfa_remember_in_hours 列，
+// session_policy 里的同名键没有任何产品代码写入：列值是唯一来源。
+func TestUserMfaRememberHours_ReadsOrganizationColumn(t *testing.T) {
 	org := &orgdomain.Organization{
+		Settings: orgdomain.OrganizationSettings{MfaRememberInHours: 12},
 		Security: orgdomain.OrganizationSecurityPolicy{
 			SessionPolicy: map[string]any{"mfaRememberHours": 24},
 		},
 	}
 	hours, ok := userMfaRememberHours(org)
-	assert.Equal(t, int64(24), hours)
-	assert.True(t, ok)
-}
-
-func TestParseUserMfaRememberHours_Empty(t *testing.T) {
-	hours, ok := parseUserMfaRememberHours(nil)
-	assert.Equal(t, int64(0), hours)
-	assert.False(t, ok)
-}
-
-func TestParseUserMfaRememberHours_Int(t *testing.T) {
-	hours, ok := parseUserMfaRememberHours(map[string]any{"mfaRememberHours": 48})
-	assert.Equal(t, int64(48), hours)
-	assert.True(t, ok)
-}
-
-func TestParseUserMfaRememberHours_Int32(t *testing.T) {
-	hours, ok := parseUserMfaRememberHours(map[string]any{"mfaRememberHours": int32(12)})
 	assert.Equal(t, int64(12), hours)
 	assert.True(t, ok)
 }
 
-func TestParseUserMfaRememberHours_Int64(t *testing.T) {
-	hours, ok := parseUserMfaRememberHours(map[string]any{"mfaRememberHours": int64(72)})
-	assert.Equal(t, int64(72), hours)
-	assert.True(t, ok)
-}
-
-func TestParseUserMfaRememberHours_Float64(t *testing.T) {
-	hours, ok := parseUserMfaRememberHours(map[string]any{"mfaRememberHours": float64(36)})
-	assert.Equal(t, int64(36), hours)
-	assert.True(t, ok)
-}
-
-func TestParseUserMfaRememberHours_String(t *testing.T) {
-	hours, ok := parseUserMfaRememberHours(map[string]any{"mfaRememberHours": "48"})
-	assert.Equal(t, int64(48), hours)
-	assert.True(t, ok)
-}
-
-func TestParseUserMfaRememberHours_EmptyString(t *testing.T) {
-	hours, ok := parseUserMfaRememberHours(map[string]any{"mfaRememberHours": "  "})
+// 管理员把记住时长设为 0 表示「不记住」：遗留的 session_policy 值不得复活它。
+func TestUserMfaRememberHours_ColumnZeroDisablesRemember(t *testing.T) {
+	org := &orgdomain.Organization{
+		Settings: orgdomain.OrganizationSettings{MfaRememberInHours: 0},
+		Security: orgdomain.OrganizationSecurityPolicy{
+			SessionPolicy: map[string]any{"mfaRememberHours": 24},
+		},
+	}
+	hours, ok := userMfaRememberHours(org)
 	assert.Equal(t, int64(0), hours)
 	assert.False(t, ok)
 }
 
-func TestParseUserMfaRememberHours_InvalidString(t *testing.T) {
-	hours, ok := parseUserMfaRememberHours(map[string]any{"mfaRememberHours": "not-a-number"})
-	assert.Equal(t, int64(0), hours)
-	assert.False(t, ok)
-}
-
-func TestParseUserMfaRememberHours_ZeroValue(t *testing.T) {
-	hours, ok := parseUserMfaRememberHours(map[string]any{"mfaRememberHours": 0})
-	assert.Equal(t, int64(0), hours)
-	assert.False(t, ok) // 0 is not > 0
-}
-
-func TestParseUserMfaRememberHours_NegativeValue(t *testing.T) {
-	hours, ok := parseUserMfaRememberHours(map[string]any{"mfaRememberHours": -1})
+func TestUserMfaRememberHours_NegativeColumnDisablesRemember(t *testing.T) {
+	org := &orgdomain.Organization{Settings: orgdomain.OrganizationSettings{MfaRememberInHours: -1}}
+	hours, ok := userMfaRememberHours(org)
 	assert.Equal(t, int64(-1), hours)
-	assert.False(t, ok) // -1 is not > 0
-}
-
-func TestParseUserMfaRememberHours_AlternateKeyName(t *testing.T) {
-	hours, ok := parseUserMfaRememberHours(map[string]any{"mfaRememberInHours": 24})
-	assert.Equal(t, int64(24), hours)
-	assert.True(t, ok)
-}
-
-func TestParseUserMfaRememberHours_UnknownKey(t *testing.T) {
-	hours, ok := parseUserMfaRememberHours(map[string]any{"otherKey": 24})
-	assert.Equal(t, int64(0), hours)
 	assert.False(t, ok)
 }
 
@@ -406,8 +369,16 @@ func TestBuildUserMfaSetupConfig_Sms_MissingDest(t *testing.T) {
 	assert.Nil(t, config)
 }
 
-func TestBuildUserMfaSetupConfig_Sms_MissingCountryCode(t *testing.T) {
+func TestBuildUserMfaSetupConfig_Sms_E164NeedsNoCountryCode(t *testing.T) {
 	config, err := buildUserMfaSetupConfig("sms", "", "+1234567890", "")
+	assert.NoError(t, err)
+	if assert.NotNil(t, config) {
+		assert.Equal(t, "+1234567890", config.Secret)
+	}
+}
+
+func TestBuildUserMfaSetupConfig_Sms_LocalNumberNeedsCountryCode(t *testing.T) {
+	config, err := buildUserMfaSetupConfig("sms", "", "13800000000", "")
 	assert.Error(t, err)
 	assert.Nil(t, config)
 }
@@ -481,7 +452,7 @@ func TestNormalizeExistingUserMfaMethodType_Whitespace(t *testing.T) {
 // ---------------------------------------------------------------------------
 
 func TestService_InitiateUserMfaSetup_InvalidMfaType(t *testing.T) {
-	svc := Service{UOW: svcTestUnitOfWork{}}
+	svc := Service{Clock: clock.SystemClock{}, UOW: &svcTestUnitOfWork{}}
 	_, err := svc.InitiateUserMfaSetup(ctx(), InitiateUserMfaSetupCommand{
 		OrganizationID: "org-1",
 		UserID:         "user-1",
@@ -491,7 +462,7 @@ func TestService_InitiateUserMfaSetup_InvalidMfaType(t *testing.T) {
 }
 
 func TestService_InitiateUserMfaSetup_MissingUserID(t *testing.T) {
-	svc := Service{UOW: svcTestUnitOfWork{}}
+	svc := Service{Clock: clock.SystemClock{}, UOW: &svcTestUnitOfWork{}}
 	_, err := svc.InitiateUserMfaSetup(ctx(), InitiateUserMfaSetupCommand{
 		OrganizationID: "org-1",
 		MfaType:        "totp",
@@ -501,7 +472,7 @@ func TestService_InitiateUserMfaSetup_MissingUserID(t *testing.T) {
 
 func TestService_InitiateUserMfaSetup_UserNotFound(t *testing.T) {
 	svc := Service{
-		UOW: svcTestUnitOfWork{
+		UOW: &svcTestUnitOfWork{
 			users: &svcMockUserRepo{
 				getByIDFn: func(_ context.Context, id string) (*userdomain.User, error) {
 					return nil, apperrors.NewNotFound("user not found")
@@ -532,7 +503,7 @@ func TestService_InitiateUserMfaSetup_Success(t *testing.T) {
 	svc := Service{
 		Clock: svcFakeClock{fixedTime: timeNow()},
 		UUID:  svcFakeUUID{fixedID: "recovery-code-1"},
-		UOW: svcTestUnitOfWork{
+		UOW: &svcTestUnitOfWork{
 			users: &svcMockUserRepo{
 				getByIDFn: func(_ context.Context, id string) (*userdomain.User, error) {
 					return user, nil
@@ -573,7 +544,7 @@ func TestService_InitiateUserMfaSetup_OrgWithEmptyDisplayName(t *testing.T) {
 	svc := Service{
 		Clock: svcFakeClock{fixedTime: timeNow()},
 		UUID:  svcFakeUUID{fixedID: "recovery-code-1"},
-		UOW: svcTestUnitOfWork{
+		UOW: &svcTestUnitOfWork{
 			users: &svcMockUserRepo{
 				getByIDFn: func(_ context.Context, id string) (*userdomain.User, error) {
 					return user, nil
@@ -605,7 +576,7 @@ func TestService_InitiateUserMfaSetup_OrgNotFound(t *testing.T) {
 	svc := Service{
 		Clock: svcFakeClock{fixedTime: timeNow()},
 		UUID:  svcFakeUUID{fixedID: "recovery-code-1"},
-		UOW: svcTestUnitOfWork{
+		UOW: &svcTestUnitOfWork{
 			users: &svcMockUserRepo{
 				getByIDFn: func(_ context.Context, id string) (*userdomain.User, error) {
 					return user, nil
@@ -636,7 +607,7 @@ func TestService_InitiateUserMfaSetup_NilOrg(t *testing.T) {
 	svc := Service{
 		Clock: svcFakeClock{fixedTime: timeNow()},
 		UUID:  svcFakeUUID{fixedID: "recovery-code-1"},
-		UOW: svcTestUnitOfWork{
+		UOW: &svcTestUnitOfWork{
 			users: &svcMockUserRepo{
 				getByIDFn: func(_ context.Context, id string) (*userdomain.User, error) {
 					return user, nil
@@ -663,7 +634,7 @@ func TestService_InitiateUserMfaSetup_NilOrg(t *testing.T) {
 // ---------------------------------------------------------------------------
 
 func TestService_VerifyUserMfaSetup_InvalidMfaType(t *testing.T) {
-	svc := Service{UOW: svcTestUnitOfWork{}}
+	svc := Service{Clock: clock.SystemClock{}, UOW: &svcTestUnitOfWork{}}
 	err := svc.VerifyUserMfaSetup(ctx(), VerifyUserMfaSetupCommand{
 		OrganizationID: "org-1",
 		UserID:         "user-1",
@@ -673,7 +644,7 @@ func TestService_VerifyUserMfaSetup_InvalidMfaType(t *testing.T) {
 }
 
 func TestService_VerifyUserMfaSetup_MissingUserID(t *testing.T) {
-	svc := Service{UOW: svcTestUnitOfWork{}}
+	svc := Service{Clock: clock.SystemClock{}, UOW: &svcTestUnitOfWork{}}
 	err := svc.VerifyUserMfaSetup(ctx(), VerifyUserMfaSetupCommand{
 		OrganizationID: "org-1",
 		MfaType:        "totp",
@@ -683,7 +654,7 @@ func TestService_VerifyUserMfaSetup_MissingUserID(t *testing.T) {
 
 func TestService_VerifyUserMfaSetup_UserNotFound(t *testing.T) {
 	svc := Service{
-		UOW: svcTestUnitOfWork{
+		UOW: &svcTestUnitOfWork{
 			users: &svcMockUserRepo{
 				getByIDFn: func(_ context.Context, id string) (*userdomain.User, error) {
 					return nil, apperrors.NewNotFound("user not found")
@@ -706,7 +677,7 @@ func TestService_VerifyUserMfaSetup_UserNotFound(t *testing.T) {
 // ---------------------------------------------------------------------------
 
 func TestService_EnableUserMfaSetup_InvalidMfaType(t *testing.T) {
-	svc := Service{UOW: svcTestUnitOfWork{}}
+	svc := Service{Clock: clock.SystemClock{}, UOW: &svcTestUnitOfWork{}}
 	_, err := svc.EnableUserMfaSetup(ctx(), EnableUserMfaSetupCommand{
 		OrganizationID: "org-1",
 		UserID:         "user-1",
@@ -716,7 +687,7 @@ func TestService_EnableUserMfaSetup_InvalidMfaType(t *testing.T) {
 }
 
 func TestService_EnableUserMfaSetup_MissingUserID(t *testing.T) {
-	svc := Service{UOW: svcTestUnitOfWork{}}
+	svc := Service{Clock: clock.SystemClock{}, UOW: &svcTestUnitOfWork{}}
 	_, err := svc.EnableUserMfaSetup(ctx(), EnableUserMfaSetupCommand{
 		OrganizationID: "org-1",
 		MfaType:        "totp",
@@ -726,7 +697,7 @@ func TestService_EnableUserMfaSetup_MissingUserID(t *testing.T) {
 
 func TestService_EnableUserMfaSetup_UserNotFound(t *testing.T) {
 	svc := Service{
-		UOW: svcTestUnitOfWork{
+		UOW: &svcTestUnitOfWork{
 			users: &svcMockUserRepo{
 				getByIDFn: func(_ context.Context, id string) (*userdomain.User, error) {
 					return nil, apperrors.NewNotFound("user not found")
@@ -755,7 +726,7 @@ func TestService_EnableUserMfaSetup_Success_Totp(t *testing.T) {
 	svc := Service{
 		Clock: svcFakeClock{fixedTime: timeNow()},
 		UUID:  svcFakeUUID{fixedID: "method-id-1"},
-		UOW: svcTestUnitOfWork{
+		UOW: &svcTestUnitOfWork{
 			users: &svcMockUserRepo{
 				getByIDFn: func(_ context.Context, id string) (*userdomain.User, error) {
 					return user, nil
@@ -801,10 +772,115 @@ func TestService_EnableUserMfaSetup_Success_Totp(t *testing.T) {
 	}
 }
 
+func TestService_EnableUserMfaSetup_RotationPreservesAuthenticationLevel(t *testing.T) {
+	const (
+		secret    = "JBSWY3DPEHPK3PXP"
+		oldID     = "previous-session"
+		rotatedID = "rotated-session"
+	)
+	tests := []struct {
+		name           string
+		authentication string
+		assurance      string
+	}{
+		{name: "password AAL1", authentication: "password", assurance: sessiondomain.AssuranceLevelAAL1},
+		{name: "mfa AAL2", authentication: "mfa", assurance: sessiondomain.AssuranceLevelAAL2},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			now := timeNow()
+			user := &userdomain.User{
+				ID:             "user-1",
+				OrganizationID: "org-1",
+				Username:       "alice",
+				Profile:        userdomain.UserProfile{},
+			}
+			oldSession := &sessiondomain.Session{
+				ID:                  oldID,
+				UserID:              user.ID,
+				OrganizationID:      user.OrganizationID,
+				Username:            user.Username,
+				AuthenticationLevel: tt.authentication,
+				AssuranceLevel:      tt.assurance,
+			}
+			var created *sessiondomain.Session
+			revokedID := ""
+			sessions := &mockSessionRepo{
+				getByIDFn: func(_ context.Context, id string) (*sessiondomain.Session, error) {
+					if id != oldID {
+						t.Fatalf("GetByID session = %q, want %q", id, oldID)
+					}
+					return oldSession, nil
+				},
+				revokeFn: func(_ context.Context, id string, revokedAt time.Time) error {
+					revokedID = id
+					if !revokedAt.Equal(now) {
+						t.Fatalf("revokedAt = %v, want %v", revokedAt, now)
+					}
+					return nil
+				},
+				createFn: func(_ context.Context, session *sessiondomain.Session) error {
+					created = session
+					return nil
+				},
+			}
+			uow := &testUnitOfWork{
+				users: &mockUserRepo{
+					getByIDForOrganizationFn: func(_ context.Context, _, _ string) (*userdomain.User, error) {
+						return user, nil
+					},
+				},
+				organizations: &mockOrgRepo{
+					getByIDFn: func(_ context.Context, id string) (*orgdomain.Organization, error) {
+						return &orgdomain.Organization{ID: id, Slug: "built-in", DisplayName: "Built In"}, nil
+					},
+				},
+				sessions: sessions,
+				tokens:   &mockTokenRepo{},
+				records:  &fakeRecordsRepo{},
+			}
+			svc := Service{
+				Clock: svcFakeClock{fixedTime: now},
+				UUID:  svcFakeUUID{fixedID: rotatedID},
+				UOW:   uow,
+			}
+
+			credential, err := svc.EnableUserMfaSetup(ctx(), EnableUserMfaSetupCommand{
+				OrganizationID:    "org-1",
+				UserID:            user.ID,
+				MfaType:           "totp",
+				Secret:            secret,
+				Passcode:          validTotpCode(t, secret, now),
+				RecoveryCodes:     []string{"recovery1"},
+				PreviousSessionID: oldID,
+			})
+			assert.NoError(t, err)
+			if credential == "" {
+				t.Fatal("rotated session credential is empty")
+			}
+			if revokedID != oldID {
+				t.Errorf("revoked session = %q, want %q", revokedID, oldID)
+			}
+			if created == nil {
+				t.Fatal("rotated session was not created")
+			}
+			if created.ID != rotatedID {
+				t.Errorf("new session ID = %q, want %q", created.ID, rotatedID)
+			}
+			if created.AuthenticationLevel != tt.authentication || created.AssuranceLevel != tt.assurance {
+				t.Errorf("new session levels = %q/%q, want %q/%q",
+					created.AuthenticationLevel, created.AssuranceLevel, tt.authentication, tt.assurance)
+			}
+			wantHash := sessiondomain.HashCredential(credential)
+			if created.TokenHash == "" || created.TokenHash != wantHash {
+				t.Errorf("new session credential hash = %q, want SHA-256 of returned credential", created.TokenHash)
+			}
+		})
+	}
+}
+
 func TestService_EnableUserMfaSetup_Success_Email(t *testing.T) {
-	original := emailSetupVerify
-	emailSetupVerify = func(secret, passcode string) error { return nil }
-	t.Cleanup(func() { emailSetupVerify = original })
+	wireAcceptAllMfaCodes(t)
 
 	user := &userdomain.User{
 		ID:             "user-1",
@@ -816,7 +892,7 @@ func TestService_EnableUserMfaSetup_Success_Email(t *testing.T) {
 	svc := Service{
 		Clock: svcFakeClock{fixedTime: timeNow()},
 		UUID:  svcFakeUUID{fixedID: "method-id-1"},
-		UOW: svcTestUnitOfWork{
+		UOW: &svcTestUnitOfWork{
 			users: &svcMockUserRepo{
 				getByIDFn: func(_ context.Context, id string) (*userdomain.User, error) {
 					return user, nil
@@ -845,9 +921,7 @@ func TestService_EnableUserMfaSetup_Success_Email(t *testing.T) {
 }
 
 func TestService_EnableUserMfaSetup_Success_SMS(t *testing.T) {
-	original := smsSetupVerify
-	smsSetupVerify = func(secret, countryCode, passcode string) error { return nil }
-	t.Cleanup(func() { smsSetupVerify = original })
+	wireAcceptAllMfaCodes(t)
 
 	user := &userdomain.User{
 		ID:             "user-1",
@@ -859,7 +933,7 @@ func TestService_EnableUserMfaSetup_Success_SMS(t *testing.T) {
 	svc := Service{
 		Clock: svcFakeClock{fixedTime: timeNow()},
 		UUID:  svcFakeUUID{fixedID: "method-id-1"},
-		UOW: svcTestUnitOfWork{
+		UOW: &svcTestUnitOfWork{
 			users: &svcMockUserRepo{
 				getByIDFn: func(_ context.Context, id string) (*userdomain.User, error) {
 					return user, nil
@@ -897,7 +971,7 @@ func TestService_EnableUserMfaSetup_UpdateError(t *testing.T) {
 	svc := Service{
 		Clock: svcFakeClock{fixedTime: timeNow()},
 		UUID:  svcFakeUUID{fixedID: "method-id-1"},
-		UOW: svcTestUnitOfWork{
+		UOW: &svcTestUnitOfWork{
 			users: &svcMockUserRepo{
 				getByIDFn: func(_ context.Context, id string) (*userdomain.User, error) {
 					return user, nil
@@ -937,7 +1011,7 @@ func TestService_EnableUserMfaSetup_WrongTotpPasscodeKeepsState(t *testing.T) {
 	svc := Service{
 		Clock: svcFakeClock{fixedTime: timeNow()},
 		UUID:  svcFakeUUID{fixedID: "method-id-1"},
-		UOW: svcTestUnitOfWork{
+		UOW: &svcTestUnitOfWork{
 			users: &svcMockUserRepo{
 				getByIDFn: func(_ context.Context, id string) (*userdomain.User, error) {
 					return user, nil
@@ -985,7 +1059,7 @@ func TestService_EnableUserMfaSetup_ReplayedTotpPasscodeIsRejected(t *testing.T)
 	svc := Service{
 		Clock: svcFakeClock{fixedTime: timeNow()},
 		UUID:  svcFakeUUID{fixedID: "method-id-1"},
-		UOW:   svcTestUnitOfWork{users: &svcMockUserRepo{getByIDFn: func(context.Context, string) (*userdomain.User, error) { return user, nil }}},
+		UOW:   &svcTestUnitOfWork{users: &svcMockUserRepo{getByIDFn: func(context.Context, string) (*userdomain.User, error) { return user, nil }}},
 	}
 	_, err := svc.EnableUserMfaSetup(ctx(), EnableUserMfaSetupCommand{
 		OrganizationID: "org-1",
@@ -1007,7 +1081,7 @@ func TestService_EnableUserMfaSetup_ExpiredTotpPasscodeIsRejected(t *testing.T) 
 	svc := Service{
 		Clock: svcFakeClock{fixedTime: timeNow()},
 		UUID:  svcFakeUUID{fixedID: "method-id-1"},
-		UOW:   svcTestUnitOfWork{users: &svcMockUserRepo{getByIDFn: func(context.Context, string) (*userdomain.User, error) { return user, nil }}},
+		UOW:   &svcTestUnitOfWork{users: &svcMockUserRepo{getByIDFn: func(context.Context, string) (*userdomain.User, error) { return user, nil }}},
 	}
 	_, err := svc.EnableUserMfaSetup(ctx(), EnableUserMfaSetupCommand{
 		OrganizationID: "org-1",
@@ -1028,7 +1102,7 @@ func TestService_EnableUserMfaSetup_PushHasNoVerificationIsRejected(t *testing.T
 	svc := Service{
 		Clock: svcFakeClock{fixedTime: timeNow()},
 		UUID:  svcFakeUUID{fixedID: "method-id-1"},
-		UOW:   svcTestUnitOfWork{users: &svcMockUserRepo{getByIDFn: func(context.Context, string) (*userdomain.User, error) { return user, nil }}},
+		UOW:   &svcTestUnitOfWork{users: &svcMockUserRepo{getByIDFn: func(context.Context, string) (*userdomain.User, error) { return user, nil }}},
 	}
 	_, err := svc.EnableUserMfaSetup(ctx(), EnableUserMfaSetupCommand{
 		OrganizationID: "org-1",

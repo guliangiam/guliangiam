@@ -15,12 +15,25 @@ const (
 			       status, response_status, response_body, content_type,
 			       completed_at, expires_at, created_at
 			FROM guliangiam.idempotency_keys
-			WHERE scope = ? AND idempotency_key = ?
+			WHERE scope = ? AND idempotency_key = ? AND expires_at > NOW()
 			LIMIT 1`
+
+	QueryDeleteExpiredByKey = `
+			DELETE FROM guliangiam.idempotency_keys
+			WHERE scope = ? AND idempotency_key = ? AND expires_at <= NOW()`
+
+	// QueryReacquireFailed atomically transfers a failed same-hash row back to
+	// its owner. A concurrent loser reads the winner's in_progress/succeeded row.
+	QueryReacquireFailed = `
+				UPDATE guliangiam.idempotency_keys
+				SET status = 'in_progress', request_method = ?, request_path = ?, request_hash = ?,
+				    response_status = NULL, response_body = NULL, content_type = NULL,
+				    completed_at = NULL, expires_at = DATE_ADD(NOW(), INTERVAL 24 HOUR), updated_at = NOW()
+				WHERE scope = ? AND idempotency_key = ? AND status = 'failed' AND expires_at > NOW()`
 
 	QueryComplete = `
 			UPDATE guliangiam.idempotency_keys
-			SET status = ?, response_status = ?, response_body = CAST(? AS JSON),
+			SET status = ?, response_status = ?, response_body = ?,
 			    content_type = ?,
 			    completed_at = NOW(), updated_at = NOW()
 			WHERE id = ? AND status = 'in_progress'`

@@ -7,7 +7,6 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
-	"io"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -108,15 +107,18 @@ func (n *DingTalkNotifier) Send(ctx context.Context, notif *Notification) error 
 
 	resp, err := n.HTTPClient.Do(req)
 	if err != nil {
-		return apperrors.WrapInternalf(err, "dingtalk notification: send request")
+		return providerTransportError("dingtalk", "send request", err)
 	}
 	defer resp.Body.Close()
 
-	respBody, _ := io.ReadAll(resp.Body)
+	respBody, err := readProviderResponseBody("dingtalk", resp)
+	if err != nil {
+		return err
+	}
 	if resp.StatusCode != http.StatusOK {
-		return apperrors.NewInternalf("dingtalk notification: unexpected status %d: %s", resp.StatusCode, string(respBody))
+		return providerHTTPError("dingtalk", resp.StatusCode)
 	}
 	// DingTalk answers HTTP 200 even for rejected messages; errcode is the
 	// authoritative result per the custom-robot spec.
-	return checkProviderCodeBody("dingtalk", string(respBody))
+	return checkRequiredProviderCodeBody("dingtalk", string(respBody), "errcode")
 }

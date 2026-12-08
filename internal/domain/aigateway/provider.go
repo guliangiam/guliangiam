@@ -33,8 +33,11 @@ var ValidProviderTypes = enumset.NewSet("aigatewayProviderType",
 )
 
 type LlmProvider struct {
-	ID                 string     `json:"id"`
-	OrganizationID     string     `json:"organizationId"`
+	ID             string `json:"id"`
+	OrganizationID string `json:"organizationId"`
+	// ProviderID 锚定统一注册层 providers(id)。仅统一创建路径写入（与注册行共享 UUID）；
+	// 专用控制台创建的供应商保持空串，落库为 NULL。
+	ProviderID         string     `json:"providerId,omitempty"`
 	Name               string     `json:"name"`
 	DisplayName        string     `json:"displayName,omitempty"`
 	ProviderType       string     `json:"providerType"`

@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"io"
 	"net/http"
 	"net/url"
 	"sync"
@@ -117,12 +116,15 @@ func (n *WeChatOfficialNotifier) Send(ctx context.Context, notif *Notification) 
 
 	resp, err := n.HTTPClient.Do(req)
 	if err != nil {
-		return apperrors.WrapInternalf(err, "wechat_official notification: send request")
+		return providerTransportError("wechat_official", "send request", err)
 	}
 	defer resp.Body.Close()
-	respBody, _ := io.ReadAll(resp.Body)
+	respBody, err := readProviderResponseBody("wechat_official", resp)
+	if err != nil {
+		return err
+	}
 	if resp.StatusCode != http.StatusOK {
-		return apperrors.NewInternalf("wechat_official notification: unexpected status %d: %s", resp.StatusCode, string(respBody))
+		return providerHTTPError("wechat_official", resp.StatusCode)
 	}
 	return checkProviderCodeBody("wechat_official", string(respBody))
 }
@@ -142,17 +144,20 @@ func (n *WeChatOfficialNotifier) token(ctx context.Context) (string, error) {
 	}
 	resp, err := n.HTTPClient.Do(req)
 	if err != nil {
-		return "", apperrors.WrapInternalf(err, "wechat_official notification: token request")
+		return "", providerTransportError("wechat_official", "token request", err)
 	}
 	defer resp.Body.Close()
-	respBody, _ := io.ReadAll(resp.Body)
+	respBody, err := readProviderResponseBody("wechat_official", resp)
+	if err != nil {
+		return "", err
+	}
 
 	var parsed weChatTokenResponse
 	if err := json.Unmarshal(respBody, &parsed); err != nil {
 		return "", apperrors.WrapInternalf(err, "wechat_official notification: decode token response")
 	}
 	if parsed.AccessToken == "" {
-		return "", apperrors.NewInternalf("wechat_official notification: token rejected (%d): %s", parsed.ErrCode, parsed.ErrMsg)
+		return "", apperrors.NewInternalf("wechat_official notification: token rejected (%d)", parsed.ErrCode)
 	}
 
 	ttl := time.Duration(parsed.ExpiresIn) * time.Second

@@ -3,6 +3,7 @@ package bootstrap
 import (
 	"context"
 	"errors"
+	audituow "github.com/guliangiam/guliangiam/internal/app/uow/mock"
 	"testing"
 
 	apppayments "github.com/guliangiam/guliangiam/internal/app/payments"
@@ -16,7 +17,7 @@ import (
 // fakeRefundUow 只实现 WithinTransaction，把预置 tx 交给回调；
 // 其余 UnitOfWork 能力经嵌入 nil 接口满足类型（不会被调用）。
 type fakeRefundUow struct {
-	appuow.UnitOfWork
+	audituow.AuditUOW
 	tx appuow.UnitOfWork
 }
 
@@ -47,7 +48,7 @@ func (r refundsWithLock) LockPaymentForRefund(_ context.Context, _ string) (*dom
 }
 
 type txFull struct {
-	appuow.UnitOfWork
+	audituow.AuditUOW
 	lockErr error
 }
 
@@ -68,7 +69,7 @@ func TestRefundExecutor_FailClosedOnMissingCapabilities(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			executor := refundExecutor{uow: fakeRefundUow{tx: tc.tx}, registry: apppayments.NewGatewayRegistry()}
+			executor := refundExecutor{uow: &fakeRefundUow{tx: tc.tx}, registry: apppayments.NewGatewayRegistry()}
 			_, err := executor.ExecuteRefund(context.Background(), "pay-1", "org-1", 5, "")
 			require.Error(t, err)
 			var appErr *apperrors.Error
@@ -80,7 +81,7 @@ func TestRefundExecutor_FailClosedOnMissingCapabilities(t *testing.T) {
 
 // 金额门禁在编排器内先行：amount<=0 → 422，证明编排器确在事务内被构造执行。
 func TestRefundExecutor_OrchestratorRunsInsideTx(t *testing.T) {
-	executor := refundExecutor{uow: fakeRefundUow{tx: txFull{}}, registry: apppayments.NewGatewayRegistry()}
+	executor := refundExecutor{uow: &fakeRefundUow{tx: &txFull{}}, registry: apppayments.NewGatewayRegistry()}
 	_, err := executor.ExecuteRefund(context.Background(), "pay-1", "org-1", 0, "")
 	require.Error(t, err)
 	var appErr *apperrors.Error
@@ -91,7 +92,7 @@ func TestRefundExecutor_OrchestratorRunsInsideTx(t *testing.T) {
 // 锁错误原样上抛（NotFound → 404），事务回滚由 UoW 负责。
 func TestRefundExecutor_PropagatesLockError(t *testing.T) {
 	executor := refundExecutor{
-		uow:      fakeRefundUow{tx: txFull{lockErr: apperrors.NewNotFound("payment not found")}},
+		uow:      &fakeRefundUow{tx: &txFull{lockErr: apperrors.NewNotFound("payment not found")}},
 		registry: apppayments.NewGatewayRegistry(),
 	}
 	_, err := executor.ExecuteRefund(context.Background(), "pay-1", "org-1", 5, "")

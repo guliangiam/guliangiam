@@ -2,6 +2,7 @@ package adapters
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	domain "github.com/guliangiam/guliangiam/internal/domain/adapters"
@@ -105,17 +106,21 @@ func (r Repository) Update(ctx context.Context, a *domain.Adapter) error {
 	if err != nil {
 		return err
 	}
+	expectedRevision := a.Revision - 1
 	var newRevision int64
 	err = r.db.QueryRow(ctx, queryUpdateAdapter,
 		a.DisplayName, a.Description, a.Type, a.Server, a.Database, a.TableName,
 		a.Username, password,
 		a.Owner, a.UseSameDb, a.DatabaseType, a.Host, a.Port,
 		a.DbUser, dbPassword, a.DatabaseName, a.Policy, a.IsEnabled,
-		a.UpdatedAt, a.Revision-1, a.ID, a.OrganizationID).Scan(&newRevision)
-	if err != nil {
-		if err == pgx.ErrNoRows {
-			return apperrors.NewConflict("adapter revision conflict")
+		a.UpdatedAt, expectedRevision, a.ID, a.OrganizationID).Scan(&newRevision)
+	if errors.Is(err, pgx.ErrNoRows) {
+		if classifyErr := shared.ClassifyRevisionZeroRows(ctx, r.db, querySelectAdapterRevision, "adapter", "adapter not found", expectedRevision, a.ID, a.OrganizationID); classifyErr != nil {
+			return classifyErr
 		}
+		newRevision, err = shared.ReadCurrentRevision(ctx, r.db, querySelectAdapterRevision, "adapter not found", a.ID, a.OrganizationID)
+	}
+	if err != nil {
 		return err
 	}
 	a.Revision = newRevision

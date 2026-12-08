@@ -68,18 +68,18 @@ func (s *casLogoutAuditSink) Write(_ context.Context, record *recordsdomain.Reco
 }
 
 type casLogoutTestUOW struct {
-	logoutTestUOW
+	*logoutTestUOW
 	sessions *casLogoutSessionRepo
 	apps     applicationdomain.Repository
 	records  recordsdomain.Repository
 }
 
-func (u casLogoutTestUOW) Outbox() domainoutbox.Repository { return nil }
-func (u casLogoutTestUOW) IDV() idvdomain.Repository       { return nil }
+func (u *casLogoutTestUOW) Outbox() domainoutbox.Repository { return u.OutboxOrNoop(nil) }
+func (u casLogoutTestUOW) IDV() idvdomain.Repository        { return nil }
 
 // The embedded logoutTestUOW.WithinTransaction would hand the callback the
 // inner struct, bypassing the Sessions/Records overrides above.
-func (u casLogoutTestUOW) WithinTransaction(ctx context.Context, fn func(ctx context.Context, tx appuow.UnitOfWork) error) error {
+func (u *casLogoutTestUOW) WithinTransaction(ctx context.Context, fn func(ctx context.Context, tx appuow.UnitOfWork) error) error {
 	return fn(ctx, u)
 }
 
@@ -91,8 +91,10 @@ func (u casLogoutTestUOW) Sessions() sessiondomain.Repository { return u.session
 
 func (u casLogoutTestUOW) Applications() applicationdomain.Repository { return u.apps }
 
-func (u casLogoutTestUOW) Records() recordsdomain.Repository { return u.records }
-func (u casLogoutTestUOW) IGA() igadomain.Repository         { return nil }
+func (u *casLogoutTestUOW) Records() recordsdomain.Repository {
+	return u.RecordsOrNoop(u.records)
+}
+func (u casLogoutTestUOW) IGA() igadomain.Repository { return nil }
 
 // newCasLogoutService wires a Service with a redirect-URI whitelist and an audit
 // sink, so each test can assert one requirement at a time.
@@ -124,8 +126,8 @@ func newCasLogoutService(
 	svc := Service{
 		Clock:         fakeClock{fixedTime: time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)},
 		UUIDGenerator: fakeUUIDGenerator{fixedID: "rec-1"},
-		UOW: casLogoutTestUOW{
-			logoutTestUOW: logoutTestUOW{sessions: &repo.mockSessionRepoForLogout},
+		UOW: &casLogoutTestUOW{
+			logoutTestUOW: &logoutTestUOW{sessions: &repo.mockSessionRepoForLogout},
 			sessions:      repo,
 			apps:          apps,
 			records:       records,

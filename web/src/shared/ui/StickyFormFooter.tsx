@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 
 type StickyFormFooterProps = {
   loading?: boolean;
+  resetDisabled?: boolean;
   onSave?: () => void;
   onSaveAndExit?: () => void;
   onReset?: () => void;
@@ -15,6 +16,7 @@ type StickyFormFooterProps = {
 
 export const StickyFormFooter = memo(function StickyFormFooter({
   loading,
+  resetDisabled,
   onSave,
   onSaveAndExit,
   onReset,
@@ -30,7 +32,11 @@ export const StickyFormFooter = memo(function StickyFormFooter({
       <div className="gl-sticky-footer__inner">
         {extra}
         <Space style={{ marginLeft: "auto" }}>
-          {onReset && <Button onClick={onReset}>{resetText ?? t("reset")}</Button>}
+          {onReset && (
+            <Button onClick={onReset} disabled={resetDisabled}>
+              {resetText ?? t("reset")}
+            </Button>
+          )}
           {onSave && (
             <Button type="primary" loading={loading} onClick={onSave} disabled={loading}>
               {saveText ?? t("save")}

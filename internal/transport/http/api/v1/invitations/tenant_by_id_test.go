@@ -2,6 +2,7 @@ package invitations
 
 import (
 	"context"
+	"github.com/guliangiam/guliangiam/internal/platform/clock"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -112,7 +113,7 @@ func idorInvitationPlatformRequest(method, target string, body io.Reader) *http.
 
 func idorInvitationRouter(repo domain.Repository) chi.Router {
 	router := chi.NewRouter()
-	RegisterChiRoutes(router, Handler{Service: appinvitations.Service{UOW: &idorInvitationUOW{repo: repo}}})
+	RegisterChiRoutes(router, Handler{Service: appinvitations.Service{Clock: clock.SystemClock{}, UOW: &idorInvitationUOW{repo: repo}}})
 	return router
 }
 

@@ -18,11 +18,13 @@ func newContactVerificationAdapter(service *appverifications.Service) appusers.C
 	return contactVerificationAdapter{service: service}
 }
 
-func (a contactVerificationAdapter) Send(ctx context.Context, organizationID, channel, recipient string) (appusers.ContactVerificationTicket, error) {
+func (a contactVerificationAdapter) Send(ctx context.Context, organizationID, channel, recipient, captchaID, captchaToken string) (appusers.ContactVerificationTicket, error) {
 	result, err := a.service.SendVerification(ctx, appverifications.SendVerificationCommand{
 		OrganizationID: organizationID,
 		Type:           channel,
 		Recipient:      recipient,
+		CaptchaID:      captchaID,
+		CaptchaToken:   captchaToken,
 	})
 	if err != nil {
 		return appusers.ContactVerificationTicket{}, err

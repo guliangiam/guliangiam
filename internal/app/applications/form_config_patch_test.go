@@ -26,7 +26,7 @@ func formConfigPatchFixture() (*mockApplicationRepo, Service) {
 		FormCss:        ".login-form { max-width: 420px; }",
 		HeaderHtml:     "<header>existing</header>",
 	}}}
-	svc := Service{Clock: fakeClock{fixedTime: now}, UUID: &fakeUUIDGenerator{fixedID: "test"}, UOW: testUnitOfWork{appRepo: repo}}
+	svc := Service{Clock: fakeClock{fixedTime: now}, UUID: &fakeUUIDGenerator{fixedID: "test"}, UOW: &testUnitOfWork{appRepo: repo}}
 	return repo, svc
 }
 
@@ -106,7 +106,7 @@ func TestService_PatchApplication_RevisionZeroSkipsGuard(t *testing.T) {
 		ID: "app-1", OrganizationID: "org-1", Slug: "test-app", DisplayName: "Test App",
 		Revision: 5, CreatedAt: now, UpdatedAt: now,
 	}}}
-	svc := Service{Clock: fakeClock{fixedTime: now}, UUID: &fakeUUIDGenerator{fixedID: "test"}, UOW: testUnitOfWork{appRepo: repo}}
+	svc := Service{Clock: fakeClock{fixedTime: now}, UUID: &fakeUUIDGenerator{fixedID: "test"}, UOW: &testUnitOfWork{appRepo: repo}}
 	displayName := "Renamed"
 	err := svc.PatchApplication(context.Background(), PatchApplicationCommand{
 		ID:             "app-1",

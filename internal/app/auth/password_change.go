@@ -69,8 +69,9 @@ func (s *Service) ChangePassword(ctx context.Context, command ChangePasswordComm
 
 	result := &ChangePasswordResult{Status: "changed"}
 	var newSessionID string
+	var sessionCredential string
 
-	err := s.changePassword(ctx, command, revokedAt, result, &newSessionID)
+	err := s.changePassword(ctx, command, revokedAt, result, &newSessionID, &sessionCredential)
 	if err != nil {
 		// A constraint error here can carry the password-history row values in
 		// its detail, so only the platform error code is logged.
@@ -85,13 +86,13 @@ func (s *Service) ChangePassword(ctx context.Context, command ChangePasswordComm
 		"sessions_revoked", result.RevokedCount,
 		"refresh_revoked", result.RefreshCount,
 		"access_revoked", result.AccessCount)
-	return result, newSessionID, nil
+	return result, sessionCredential, nil
 }
 
 // changePassword splits the operation into a read phase (one short RLS-scoped
 // transaction), a CPU phase outside any transaction, and an atomic write phase
 // inside a second transaction.
-func (s *Service) changePassword(ctx context.Context, command ChangePasswordCommand, revokedAt time.Time, result *ChangePasswordResult, newSessionID *string) error {
+func (s *Service) changePassword(ctx context.Context, command ChangePasswordCommand, revokedAt time.Time, result *ChangePasswordResult, newSessionID *string, sessionCredential *string) error {
 	// organizations/users/password_histories 均为 FORCE RLS 表：池级裸读没有
 	// 事务局部 GUC，会被租户隔离遮蔽（NotFound/空历史集导致复用校验旁路）。
 	// 读阶段必须走 WithinTransaction，由 setTenantContext 按调用方租户作用域
@@ -112,7 +113,15 @@ func (s *Service) changePassword(ctx context.Context, command ChangePasswordComm
 			return err
 		}
 		if p := resolvePasswordPolicy(org); p.PasswordHistoryCount > 0 {
-			historyEntries = fetchPasswordHistoryForReuse(ctx, tx.Users(), user.ID, p.PasswordHistoryCount)
+			var historyErr error
+			// A failed query aborts PostgreSQL's current transaction; the nested
+			// transaction rolls back to a savepoint before fail-open is applied.
+			if err := tx.WithinTransaction(ctx, func(ctx context.Context, historyTx appuow.UnitOfWork) error {
+				historyEntries, historyErr = readPasswordHistoryForReuse(ctx, historyTx.Users(), user.ID, p.PasswordHistoryCount)
+				return historyErr
+			}); err != nil && historyErr == nil {
+				return err
+			}
 		}
 		return nil
 	}); readErr != nil {
@@ -136,7 +145,7 @@ func (s *Service) changePassword(ctx context.Context, command ChangePasswordComm
 	// Enforce password history — cannot reuse recent passwords. Entries were
 	// fetched in the read transaction; comparison is pure CPU here.
 	if policy.PasswordHistoryCount > 0 {
-		if histErr := checkPasswordHistoryEntries(historyEntries, command.NewPassword, policy.PasswordHistoryCount); histErr != nil {
+		if histErr := checkPasswordHistoryEntries(ctx, historyEntries, command.NewPassword, policy.PasswordHistoryCount); histErr != nil {
 			return histErr
 		}
 	}
@@ -275,33 +284,11 @@ func (s *Service) changePassword(ctx context.Context, command ChangePasswordComm
 
 		// Issue fresh session for caller so they continue after the cascade.
 		if oldSess != nil {
-			sessID, idErr := s.UUIDGenerator.NewString()
-			if idErr != nil {
-				return apperrors.NewInternal("generate rotated session id")
+			fresh, credential, issErr := rotateSessionIssuance(s, oldSess, revokedAt, revokedAt.Add(30*24*time.Hour))
+			if issErr != nil {
+				return issErr
 			}
-			sid, sidErr := newSessionSid()
-			if sidErr != nil {
-				return sidErr
-			}
-			if cErr := tx.Sessions().Create(ctx, &sessionsdomain.Session{
-				ID:               sessID,
-				Sid:              sid,
-				UserID:           oldSess.UserID,
-				Username:         oldSess.Username,
-				OrganizationID:   oldSess.OrganizationID,
-				OrganizationSlug: oldSess.OrganizationSlug,
-				ApplicationID:    oldSess.ApplicationID,
-				ApplicationSlug:  oldSess.ApplicationSlug,
-				SessionState:     statusActive,
-				DeviceInfo:       oldSess.DeviceInfo,
-				IPAddress:        oldSess.IPAddress,
-				UserAgent:        oldSess.UserAgent,
-				ExpiresAt:        revokedAt.Add(30 * 24 * time.Hour),
-				CreatedAt:        revokedAt,
-				LastSeenAt:       revokedAt,
-				UpdatedAt:        revokedAt,
-				Revision:         1,
-			}); cErr != nil {
+			if cErr := createRotatedSession(ctx, tx, fresh); cErr != nil {
 				return cErr
 			}
 			// 轮换完成：旧会话显式吊销，同一时刻只保留新会话。
@@ -309,7 +296,8 @@ func (s *Service) changePassword(ctx context.Context, command ChangePasswordComm
 				return rErr
 			}
 			result.RevokedCount++
-			*newSessionID = sessID
+			*newSessionID = fresh.ID
+			*sessionCredential = credential
 		}
 
 		// Prune old password history. 裁剪失败不阻断改密，但须留痕（错误明细

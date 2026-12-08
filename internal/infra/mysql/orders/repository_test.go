@@ -10,7 +10,9 @@ import (
 
 	"github.com/DATA-DOG/go-sqlmock"
 	domain "github.com/guliangiam/guliangiam/internal/domain/orders"
+	apperrors "github.com/guliangiam/guliangiam/internal/platform/errors"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 // ── 基础设施 ────────────────────────────────────────────────────
@@ -27,6 +29,14 @@ func newMockDB(t *testing.T) (*sql.DB, sqlmock.Sqlmock) {
 	db, mock, err := sqlmock.New()
 	assert.NoError(t, err)
 	return db, mock
+}
+
+func anyArgs(n int) []driver.Value {
+	args := make([]driver.Value, n)
+	for i := range args {
+		args[i] = sqlmock.AnyArg()
+	}
+	return args
 }
 
 // ── 列定义（与 scanOrder 扫描顺序严格一致，共 21 列）────────
@@ -269,7 +279,10 @@ func TestRepository_Update_RevisionConflict(t *testing.T) {
 			sqlmock.AnyArg(), sqlmock.AnyArg(),
 			testOrdID, int64(1), testOrgID,
 		).
-		WillReturnResult(sqlmock.NewResult(1, 0)) // 0 rows affected = conflict
+		WillReturnResult(sqlmock.NewResult(1, 0))
+	mock.ExpectQuery(regexp.QuoteMeta(querySelectOrderRevision)).
+		WithArgs(testOrdID, testOrgID).
+		WillReturnRows(sqlmock.NewRows([]string{"revision"}).AddRow(int64(8)))
 
 	r := NewRepository(db)
 	o := &domain.Order{
@@ -279,8 +292,59 @@ func TestRepository_Update_RevisionConflict(t *testing.T) {
 		UpdatedAt:      fixedNow,
 	}
 	err := r.Update(context.Background(), o)
-	assert.Error(t, err)
-	assert.Contains(t, err.Error(), "revision conflict")
+	var appErr *apperrors.Error
+	require.ErrorAs(t, err, &appErr)
+	assert.Equal(t, apperrors.CodePreconditionFailed, appErr.Code)
+	assert.Equal(t, 412, appErr.HTTPStatus())
+	assert.Equal(t, int64(8), appErr.Meta["revision"])
+	assert.NoError(t, mock.ExpectationsWereMet())
+}
+
+func TestRepository_Update_ZeroRowsNotVisibleIsNotFound(t *testing.T) {
+	for _, tc := range []struct {
+		name           string
+		organizationID string
+	}{
+		{name: "missing", organizationID: testOrgID},
+		{name: "foreign_tenant", organizationID: "other-org"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			db, mock := newMockDB(t)
+			defer db.Close()
+
+			mock.ExpectExec(regexp.QuoteMeta(queryUpdateOrder)).
+				WithArgs(append(anyArgs(14), testOrdID, int64(1), tc.organizationID)...).
+				WillReturnResult(sqlmock.NewResult(1, 0))
+			mock.ExpectQuery(regexp.QuoteMeta(querySelectOrderRevision)).
+				WithArgs(testOrdID, tc.organizationID).
+				WillReturnError(sql.ErrNoRows)
+
+			o := &domain.Order{ID: testOrdID, OrganizationID: tc.organizationID, Revision: 2, UpdatedAt: fixedNow}
+			err := NewRepository(db).Update(context.Background(), o)
+			var appErr *apperrors.Error
+			require.ErrorAs(t, err, &appErr)
+			assert.Equal(t, apperrors.CodeNotFound, appErr.Code)
+			assert.NoError(t, mock.ExpectationsWereMet())
+		})
+	}
+}
+
+func TestRepository_Update_ZeroRowsSameRevisionContinuesReadback(t *testing.T) {
+	db, mock := newMockDB(t)
+	defer db.Close()
+
+	mock.ExpectExec(regexp.QuoteMeta(queryUpdateOrder)).
+		WillReturnResult(sqlmock.NewResult(1, 0))
+	mock.ExpectQuery(regexp.QuoteMeta(querySelectOrderRevision)).
+		WithArgs(testOrdID, testOrgID).
+		WillReturnRows(sqlmock.NewRows([]string{"revision"}).AddRow(int64(1)))
+	mock.ExpectQuery(regexp.QuoteMeta(querySelectOrderRevision)).
+		WithArgs(testOrdID, testOrgID).
+		WillReturnRows(sqlmock.NewRows([]string{"revision"}).AddRow(int64(1)))
+
+	o := &domain.Order{ID: testOrdID, OrganizationID: testOrgID, Revision: 2, UpdatedAt: fixedNow}
+	require.NoError(t, NewRepository(db).Update(context.Background(), o))
+	assert.Equal(t, int64(1), o.Revision)
 	assert.NoError(t, mock.ExpectationsWereMet())
 }
 

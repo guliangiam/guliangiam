@@ -4,6 +4,7 @@ import {
   enableOwnMfaSetup,
   initiateOwnMfaSetup,
   listOwnConsents,
+  listOwnRadiusMfaProviders,
   replaceOwnMfaMethods,
   updateOwnPreferredMfa,
   verifyOwnMfaSetup,
@@ -28,6 +29,13 @@ describe("auth self-service client", () => {
   beforeEach(() => {
     mockRequestDocumentJson.mockReset();
     mockRequestDocumentJson.mockResolvedValue({});
+  });
+
+  it("lists safe RADIUS provider options on the session-bound /auth path", async () => {
+    mockRequestDocumentJson.mockResolvedValue([{ id: "radius-1", displayName: "Primary RADIUS" }]);
+    const options = await listOwnRadiusMfaProviders();
+    expect(lastCall().url).toBe("/api/v1/auth/mfa-setup/radius-providers");
+    expect(options).toEqual([{ id: "radius-1", displayName: "Primary RADIUS" }]);
   });
 
   it("initiates MFA setup on the session-bound /auth path without userID/orgID", async () => {

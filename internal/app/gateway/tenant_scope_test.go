@@ -31,7 +31,7 @@ func TestProvisionCert_ScopesLookupToOrganization(t *testing.T) {
 	defer ctrl.Finish()
 
 	now := time.Date(2026, 11, 3, 0, 0, 0, 0, time.UTC)
-	uow := uowmock.NewMockUnitOfWork(ctrl)
+	uow := uowmock.NewAuditUnitOfWork(ctrl)
 	repo := gwmock.NewMockRepository(ctrl)
 
 	uow.EXPECT().Gateway().Return(repo).Times(2)
@@ -50,7 +50,7 @@ func TestRenewCert_ScopesLookupToOrganization(t *testing.T) {
 	defer ctrl.Finish()
 
 	now := time.Date(2026, 11, 3, 0, 0, 0, 0, time.UTC)
-	uow := uowmock.NewMockUnitOfWork(ctrl)
+	uow := uowmock.NewAuditUnitOfWork(ctrl)
 	repo := gwmock.NewMockRepository(ctrl)
 
 	uow.EXPECT().Gateway().Return(repo).Times(2)
@@ -70,7 +70,7 @@ func TestCheckHealth_ScopesLookupBeforeProbe(t *testing.T) {
 	defer ctrl.Finish()
 
 	now := time.Date(2026, 11, 3, 0, 0, 0, 0, time.UTC)
-	uow := uowmock.NewMockUnitOfWork(ctrl)
+	uow := uowmock.NewAuditUnitOfWork(ctrl)
 	repo := gwmock.NewMockRepository(ctrl)
 
 	uow.EXPECT().Gateway().Return(repo)
@@ -88,7 +88,7 @@ func TestSiteActions_EmptyOrganizationRejectedBeforeLookup(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	uow := uowmock.NewMockUnitOfWork(ctrl)
+	uow := uowmock.NewAuditUnitOfWork(ctrl)
 	svc := Service{Clock: fakeClock{fixedTime: time.Now()}, UUID: fakeUUIDGenerator{fixedID: "test"}, UOW: uow}
 
 	_, err := svc.ProvisionCert(context.Background(), "", "site-1")
@@ -139,7 +139,7 @@ func TestByIDReads_ScopeLookupToOrganization(t *testing.T) {
 	defer ctrl.Finish()
 
 	now := time.Date(2026, 11, 3, 0, 0, 0, 0, time.UTC)
-	uow := uowmock.NewMockUnitOfWork(ctrl)
+	uow := uowmock.NewAuditUnitOfWork(ctrl)
 	repo := gwmock.NewMockRepository(ctrl)
 
 	uow.EXPECT().Gateway().Return(repo).Times(4)
@@ -175,7 +175,7 @@ func TestByIDWrites_ForeignTenantStopsBeforeMutation(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	uow := uowmock.NewMockUnitOfWork(ctrl)
+	uow := uowmock.NewAuditUnitOfWork(ctrl)
 	repo := gwmock.NewMockRepository(ctrl)
 
 	uow.EXPECT().Gateway().Return(repo).AnyTimes()

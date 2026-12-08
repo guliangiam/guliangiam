@@ -125,7 +125,7 @@ export function useLoginPageAuthActions(values: UseLoginPageAuthActionsValues) {
     watchedOrganization,
     brandedApplicationQuery,
   } = authContext;
-  const { captchaRequired, captchaState } = formFlows;
+  const { captchaRequired, captchaState, codeSendGate } = formFlows;
   const [pendingMfa, setPendingMfa] = useState<PendingMfaState | null>(null);
   const queryClient = useQueryClient();
 
@@ -283,12 +283,13 @@ export function useLoginPageAuthActions(values: UseLoginPageAuthActionsValues) {
       },
     });
 
+  // 发码走服务端强制门（EnforceCaptchaForCodeDelivery），用的是发码专用弹框门；
+  // 登录提交仍用密码方式的 captchaState，避免复用一次性的发码 token。
   const sendCodeMutation = useVerificationCodeFlow<LoginPageFormValues>({
     form,
     loginMethod,
     application: resolvedApplication,
-    captchaRequired,
-    captchaState,
+    sendGate: codeSendGate,
     showSuccess,
     showError,
   });
@@ -311,7 +312,10 @@ export function useLoginPageAuthActions(values: UseLoginPageAuthActionsValues) {
       loginMutation.mutate(formValues);
     },
     sendVerificationCode: () => {
-      void sendCodeMutation.mutateAsync();
+      // 投递交给弹框门：未确认答案前一个字节都不出去，服务端 429 由门回写冷却窗口。
+      void codeSendGate
+        .requestSend((answer) => sendCodeMutation.mutateAsync(answer))
+        .catch(() => undefined);
     },
   };
 }

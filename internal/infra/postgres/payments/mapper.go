@@ -13,13 +13,17 @@ import (
 // subsequent Update round-trips them instead of zeroing them (BE-C-08/10).
 func scanPayment(sc interface{ Scan(...interface{}) error }) (*domain.Payment, error) {
 	var p domain.Payment
+	var price, refunded, refunding domain.Amount
 	var products []byte
 	var idempotencyKey *string
 	var userID, orderID *string
-	err := sc.Scan(&p.ID, &p.OrganizationID, &p.Name, &p.DisplayName, &p.Provider, &p.Type, &products, &p.ProductName, &p.ProductDisplayName, &p.Detail, &p.Currency, &p.Price, &userID, &p.PersonName, &p.PersonIdCard, &p.PersonEmail, &p.PersonPhone, &p.InvoiceType, &p.InvoiceTitle, &p.InvoiceTaxId, &p.InvoiceRemark, &p.InvoiceUrl, &orderID, &p.OutOrderId, &p.PayUrl, &p.SuccessUrl, &p.State, &p.Message, &idempotencyKey, &p.ChannelOrderNo, &p.AttemptCount, &p.RefundedAmount, &p.RefundingAmount, &p.LastErrorCode, &p.LastErrorMessage, &p.CreatedAt, &p.UpdatedAt, &p.Revision)
+	err := sc.Scan(&p.ID, &p.OrganizationID, &p.Name, &p.DisplayName, &p.Provider, &p.Type, &products, &p.ProductName, &p.ProductDisplayName, &p.Detail, &p.Currency, &price, &userID, &p.PersonName, &p.PersonIdCard, &p.PersonEmail, &p.PersonPhone, &p.InvoiceType, &p.InvoiceTitle, &p.InvoiceTaxId, &p.InvoiceRemark, &p.InvoiceUrl, &orderID, &p.OutOrderId, &p.PayUrl, &p.SuccessUrl, &p.State, &p.Message, &idempotencyKey, &p.ChannelOrderNo, &p.AttemptCount, &refunded, &refunding, &p.LastErrorCode, &p.LastErrorMessage, &p.CreatedAt, &p.UpdatedAt, &p.Revision)
 	if err != nil {
 		return nil, err
 	}
+	p.Price = price.Float64()
+	p.RefundedAmount = refunded.Float64()
+	p.RefundingAmount = refunding.Float64()
 	if userID != nil {
 		p.User = *userID
 	}

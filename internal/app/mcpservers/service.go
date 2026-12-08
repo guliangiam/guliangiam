@@ -5,6 +5,8 @@ import (
 	"strings"
 	"time"
 
+	aiuow "github.com/guliangiam/guliangiam/internal/app/uow/ai"
+
 	appuow "github.com/guliangiam/guliangiam/internal/app/uow"
 	domainauth "github.com/guliangiam/guliangiam/internal/domain/auth"
 	domain "github.com/guliangiam/guliangiam/internal/domain/mcpservers"
@@ -19,7 +21,7 @@ type Service struct {
 	// UOW is the full unit of work: the token mint resolves the target user
 	// (a cross-resource membership check) and records the audit decision,
 	// which the InfraUoW subset cannot express.
-	UOW  appuow.UnitOfWork
+	UOW  aiuow.AIUnitOfWork
 	MCP  MCPProxy
 	JWKS domainauth.JWKSProvider
 }
@@ -32,11 +34,11 @@ type MCPProxy interface {
 }
 
 func NewService(clk clock.Clock, uuidGenerator platformuuid.Generator, unitOfWork appuow.UnitOfWork) Service {
-	return Service{Clock: clk, UUID: uuidGenerator, UOW: unitOfWork}
+	return Service{Clock: clk, UUID: uuidGenerator, UOW: aiuow.NewUnitOfWork(unitOfWork)}
 }
 
 func NewServiceWithDeps(clk clock.Clock, uuidGenerator platformuuid.Generator, unitOfWork appuow.UnitOfWork, mcp MCPProxy, jwks domainauth.JWKSProvider) Service {
-	return Service{Clock: clk, UUID: uuidGenerator, UOW: unitOfWork, MCP: mcp, JWKS: jwks}
+	return Service{Clock: clk, UUID: uuidGenerator, UOW: aiuow.NewUnitOfWork(unitOfWork), MCP: mcp, JWKS: jwks}
 }
 
 type ListMcpServersQuery struct {
@@ -160,7 +162,7 @@ func (s Service) CreateMcpServer(ctx context.Context, c CreateMcpServerCommand) 
 	srv := &domain.McpServer{ID: id, OrganizationID: c.OrganizationID, Name: c.Name, DisplayName: c.DisplayName,
 		URL: c.URL, Token: c.Token, Application: c.Application, Tools: tools, IsEnabled: c.IsEnabled,
 		CreatedAt: now, UpdatedAt: now, Revision: 1}
-	return s.UOW.WithinTransaction(ctx, func(ctx context.Context, tx appuow.UnitOfWork) error {
+	return s.UOW.WithinTransaction(ctx, func(ctx context.Context, tx aiuow.AIAccessors) error {
 		if err := tx.McpServers().Create(ctx, srv); err != nil {
 			return err
 		}
@@ -182,14 +184,14 @@ func (s Service) PatchMcpServer(ctx context.Context, organizationID string, c Pa
 	if err := requireOrganizationID(organizationID); err != nil {
 		return err
 	}
-	return s.UOW.WithinTransaction(ctx, func(ctx context.Context, tx appuow.UnitOfWork) error {
+	return s.UOW.WithinTransaction(ctx, func(ctx context.Context, tx aiuow.AIAccessors) error {
 		// 事务内先做 scoped 读取；跨租户在写与审计之前就返回 NotFound。
 		srv, err := tx.McpServers().GetByIDForOrganization(ctx, c.ID, organizationID)
 		if err != nil {
 			return err
 		}
 		if c.Revision > 0 && srv.Revision != c.Revision {
-			return apperrors.NewConflict("mcp server revision mismatch")
+			return apperrors.NewRevisionMismatch("mcp server", srv.Revision)
 		}
 		if c.DisplayName != nil {
 			srv.DisplayName = *c.DisplayName
@@ -235,7 +237,7 @@ func (s Service) DeleteMcpServer(ctx context.Context, organizationID, id string)
 	if err := requireOrganizationID(organizationID); err != nil {
 		return err
 	}
-	return s.UOW.WithinTransaction(ctx, func(ctx context.Context, tx appuow.UnitOfWork) error {
+	return s.UOW.WithinTransaction(ctx, func(ctx context.Context, tx aiuow.AIAccessors) error {
 		// Read first so a foreign id is rejected before the delete and the
 		// audit row carries the entity's real organization.
 		srv, err := tx.McpServers().GetByIDForOrganization(ctx, id, organizationID)

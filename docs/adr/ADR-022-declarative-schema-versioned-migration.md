@@ -39,7 +39,7 @@
    10. **方言能力探测**：第二基线对方言能力（RLS、部分唯一索引、`SKIP LOCKED`、JSON、数组）探测——缺失必须落地等价方案并登记 ADR，或拒绝启动，禁止静默降级安全能力；
    11. **迁移链完整性与类别纯净**（`scripts/check-migrations.sh`）：版本连续、命名合规、结构与种子脚本语句级别互不混放、种子语句自带 `ON CONFLICT`、种子目录无声明层文件且头部自述链与文件名、账本表仅由 `internal/platform/db` 写入。
 5. **RLS 与软删除唯一性由数据库强制**：应用层过滤只是第一道防线；任何 RLS 缺失的租户表不得通过 CI（ADR-016）。
-6. **种子数据独立且人工编写**：种子为独立文件 `db/seeds/V{N}__{主题}_{动作}.sql`，与结构声明分目录、分版本链、分开关（`AUTO_SEED`）；数据链不设声明层、不由生成器产出（理由见"两条链的形态不同"）。
+6. **种子数据独立且人工编写**：种子唯一编写源为 `db/seeds/V1__guliangiam_seed_init.sql`，禁止新增种子版本；种子与结构声明分目录、分账本、分开关（`AUTO_SEED`），不由生成器产出。`internal/bootstrap/seed_sql/V2__admin_profile_enrich.sql` 是历史数据富化例外，文件及注释均不可变；理由见“两条链的形态不同”。
 7. **主键无库函数默认值**：DDL 中主键一律 `id UUID NOT NULL`，由应用层生成 UUIDv7 显式写入（ADR-007），不包含任何方言专有函数。
 8. **版本化迁移链的方言范围**：版本化增量链只对 PostgreSQL 默认基线维护（`db/postgresql/V{N}__*.sql` 是唯一完整版本史）；非 PostgreSQL 方言只维护全量 V1——由同一份声明式 Schema 在对应方言重新生成，产物即当前结构终态，不派生增量 diff。方言产物正确性由"声明 → 方言产物"零差异门禁与 parity check 承担，不由版本号连续性承担。**当前不登记任何方言专有迁移例外**；将来确需引入，必须重新修订本 ADR 并登记例外对象、配对回滚与门禁扩展。
 
@@ -107,7 +107,7 @@ internal/bootstrap/
 └── migrate.go                                 # 嵌入声明与版本顺序（唯一入口）
 ```
 
-与原始草案的差异及理由：数据链没有声明层（决策 6），`db/seeds/` 只保留人工编写的版本化 `.sql`；结构迁移与种子脚本的嵌入副本分离到 `schema_sql/` 与 `seed_sql/`，使"哪份字节对应哪个声明"不依赖文件名猜测。结构链目录与命名的唯一事实源是 `scripts/gen_schema.py` 的路径常量与 `internal/bootstrap/migrate.go` 的 `migrations` 声明；数据链的唯一事实源是 `db/seeds/V{N}__*.sql` 自身。
+与原始草案的差异及理由：数据链没有声明层（决策 6），`db/seeds/` 只保留人工编写的版本化 `.sql`；结构迁移与种子脚本的嵌入副本分离到 `schema_sql/` 与 `seed_sql/`，使"哪份字节对应哪个声明"不依赖文件名猜测。结构链目录与命名的唯一事实源是 `scripts/gen_schema.py` 的路径常量与 `internal/bootstrap/migrate.go` 的 `migrations` 声明；数据链的唯一事实源是 `db/seeds/V1__guliangiam_seed_init.sql` 自身；禁止新增种子版本。
 
 ### A.2 迁移文件命名规范
 
@@ -115,11 +115,11 @@ internal/bootstrap/
 # 结构链
 db/postgresql/V{N}__{表族或主题}_{动作}.sql          # 正向（生成物）
 db/rollback/V{N}__{表族或主题}_{动作}.down.sql       # 回滚（与正向同名 + .down，生成物；V1 由部署流水线生成）
-# 数据链（种子）
-db/seeds/V{N}__{表族或主题}_{动作}.sql               # 正向，无回滚；人工编写，无生成物
+# 数据链（种子，唯一编写源）
+db/seeds/V1__guliangiam_seed_init.sql                  # 正向，无回滚；人工编写，禁止新增种子版本
 ```
 
-规则：① 版本号在各自链内从 1 起单调递增且连续；② 主题段为小写 snake_case（`^V[0-9]+__[a-z0-9_]+(_[a-z0-9_]+)*\.sql$`）；③ 结构链 V2+ 每个版本必须有正向与配对回滚（forward-only 框架下 V1 基线回滚由部署流水线生成，不作为运行时需求）；④ 回滚是正向的精确逆运算（生成器 diff 产出，不手写）；⑤ 数据链每个版本必须在 `migrate.go` 的 `migrations` 声明中存在对应项；⑥ 结构链与数据链版本号互不约束（账本以 `(kind, version)` 为主键区分）；⑦ 数据链目录内只允许版本化 `.sql`，且每个种子脚本头部逐字写出契约行 `-- @seed-chain: authored file={本文件名}`，与实际文件名不一致即失败。
+规则：① 结构链版本号从 1 起单调递增且连续，种子链只允许 V1；② 主题段为小写 snake_case（`^V[0-9]+__[a-z0-9_]+(_[a-z0-9_]+)*\.sql$`）；③ 结构链 V2+ 每个版本必须有正向与配对回滚（forward-only 框架下 V1 基线回滚由部署流水线生成，不作为运行时需求）；④ 回滚是正向的精确逆运算（生成器 diff 产出，不手写）；⑤ 种子 V1 必须在 `migrate.go` 的 `migrations` 声明中存在对应项；⑥ 结构链版本与种子 V1 分属不同账本类别，以 `(kind, version)` 为主键区分，不互相约束；⑦ 种子目录内只允许该版本化 `.sql`，且脚本头部逐字写出契约行 `-- @seed-chain: authored file={本文件名}`，与实际文件名不一致即失败。
 
 ### A.2.1 结构链与数据链的分类约束
 
@@ -127,7 +127,7 @@ db/seeds/V{N}__{表族或主题}_{动作}.sql               # 正向，无回滚
 
 ### A.2.2 迁移账本
 
-结构链与数据链共用账本 `guliangiam.schema_migrations (kind, version, name, checksum, applied_at, execution_ms)`，主键 `(kind, version)`。语义：① 每个版本在同一事务内完成"执行迁移 + 写账本行"，不存在已执行未记账或已记账未执行的中间态；② 已记账版本的 `checksum` 必须与镜像内该版本 SHA-256 一致，不一致即拒绝启动；③ 账本存在镜像外版本（回滚到旧镜像）时拒绝启动；④ 迁移前向单向，回滚由发布流水线显式执行 `db/rollback/` 产物，应用自身不回滚；⑤ `SCHEMA_CONTENT_HASH` 只对结构链求哈希，编辑种子不触发结构指纹变更。
+结构链与数据链共用账本 `guliangiam.schema_migrations (kind, version, name, checksum, applied_at, execution_ms)`，主键 `(kind, version)`。语义：① 每个版本在同一事务内完成"执行迁移 + 写账本行"，不存在已执行未记账或已记账未执行的中间态；② 已记账版本的 `checksum` 必须与镜像内该版本 SHA-256 一致，不一致即拒绝启动；③ 账本存在镜像外版本（回滚到旧镜像）时拒绝启动；④ 迁移前向单向，服务启动/`migrate up` 不执行回滚；回滚由发布流水线显式执行 `db/rollback/` 产物。对已登记 `DownSQL` 的版本，`migrate rollback -version N -yes` 可在同一事务执行 down 并删除对应账本行（仅最新结构版本、V1 禁止、生产需 `ALLOW_PRODUCTION_ROLLBACK=1`），应用自身不回滚；⑤ `SCHEMA_CONTENT_HASH` 只对结构链求哈希，编辑种子不触发结构指纹变更。
 
 ### A.3 表逻辑与引用逻辑生成规则
 

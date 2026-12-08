@@ -19,7 +19,7 @@ func TestPatchWebhook_Success(t *testing.T) {
 	}
 	svc := Service{
 		Clock: fakeClock{fixedTime: now},
-		UOW:   testUnitOfWork{webhookRepo: repo, eventRepo: &mockEventRepo{}},
+		UOW:   &testUnitOfWork{webhookRepo: repo, eventRepo: &mockEventRepo{}},
 	}
 
 	newDisplayName := "Updated"
@@ -53,7 +53,7 @@ func TestPatchWebhook_PartialUpdate(t *testing.T) {
 	}
 	svc := Service{
 		Clock: fakeClock{fixedTime: now},
-		UOW:   testUnitOfWork{webhookRepo: repo, eventRepo: &mockEventRepo{}},
+		UOW:   &testUnitOfWork{webhookRepo: repo, eventRepo: &mockEventRepo{}},
 	}
 
 	err := svc.PatchWebhook(context.Background(), "org-1", PatchWebhookCommand{
@@ -80,7 +80,7 @@ func TestPatchWebhook_EventsUpdate(t *testing.T) {
 	}
 	svc := Service{
 		Clock: fakeClock{fixedTime: now},
-		UOW:   testUnitOfWork{webhookRepo: repo, eventRepo: &mockEventRepo{}},
+		UOW:   &testUnitOfWork{webhookRepo: repo, eventRepo: &mockEventRepo{}},
 	}
 
 	err := svc.PatchWebhook(context.Background(), "org-1", PatchWebhookCommand{
@@ -104,7 +104,7 @@ func TestCreateWebhook_IsEnabledDefault(t *testing.T) {
 	svc := Service{
 		Clock: fakeClock{fixedTime: time.Now()},
 		UUID:  fakeUUIDGenerator{fixedID: "wh-id"},
-		UOW:   testUnitOfWork{webhookRepo: repo, eventRepo: &mockEventRepo{}},
+		UOW:   &testUnitOfWork{webhookRepo: repo, eventRepo: &mockEventRepo{}},
 	}
 
 	_, err := svc.CreateWebhook(context.Background(), CreateWebhookCommand{
@@ -125,7 +125,7 @@ func TestCreateWebhook_IsEnabledFalse(t *testing.T) {
 	svc := Service{
 		Clock: fakeClock{fixedTime: time.Now()},
 		UUID:  fakeUUIDGenerator{fixedID: "wh-id"},
-		UOW:   testUnitOfWork{webhookRepo: repo, eventRepo: &mockEventRepo{}},
+		UOW:   &testUnitOfWork{webhookRepo: repo, eventRepo: &mockEventRepo{}},
 	}
 
 	isEnabled := false
@@ -147,7 +147,7 @@ func TestPatchWebhook_NotFound(t *testing.T) {
 	repo := &mockWebhookRepo{}
 	svc := Service{
 		Clock: fakeClock{fixedTime: time.Now()},
-		UOW:   testUnitOfWork{webhookRepo: repo, eventRepo: &mockEventRepo{}},
+		UOW:   &testUnitOfWork{webhookRepo: repo, eventRepo: &mockEventRepo{}},
 	}
 
 	err := svc.PatchWebhook(context.Background(), "org-1", PatchWebhookCommand{ID: "nonexistent"})
@@ -174,7 +174,7 @@ func newCRUDTenantFixture(ownerOrgID string) (*mockWebhookRepo, Service, *int) {
 	}}
 	svc := Service{
 		Clock: fakeClock{fixedTime: time.Now()},
-		UOW: testUnitOfWork{
+		UOW: &testUnitOfWork{
 			webhookRepo: repo, eventRepo: &mockEventRepo{}, auditCalls: &auditCalls,
 		},
 	}
@@ -340,7 +340,7 @@ func TestCreateWebhook_GeneratesSigningSecretOnce(t *testing.T) {
 	svc := Service{
 		Clock: fakeClock{fixedTime: time.Now()},
 		UUID:  fakeUUIDGenerator{fixedID: "wh-id"},
-		UOW:   testUnitOfWork{webhookRepo: repo, eventRepo: &mockEventRepo{}},
+		UOW:   &testUnitOfWork{webhookRepo: repo, eventRepo: &mockEventRepo{}},
 	}
 
 	secret, err := svc.CreateWebhook(context.Background(), CreateWebhookCommand{

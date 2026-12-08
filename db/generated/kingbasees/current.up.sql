@@ -543,7 +543,7 @@ CREATE TABLE IF NOT EXISTS guliangiam.idempotency_keys (
     request_hash TEXT NOT NULL,
     status VARCHAR(64) NOT NULL DEFAULT 'in_progress',
     response_status INTEGER,
-    response_body JSONB,
+    response_body TEXT,
     content_type TEXT,
     completed_at TIMESTAMPTZ,
     expires_at TIMESTAMPTZ NOT NULL DEFAULT now() + INTERVAL '24 hours',
@@ -1537,8 +1537,8 @@ CREATE TABLE IF NOT EXISTS guliangiam.app_form_config (
     signin_html TEXT,
     page_html TEXT,
     custom_js VARCHAR(255) NOT NULL DEFAULT '',
-    terms_of_use VARCHAR(255) NOT NULL DEFAULT '',
-    privacy_policy VARCHAR(255) NOT NULL DEFAULT '',
+    terms_of_use TEXT,
+    privacy_policy TEXT,
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     revision BIGINT NOT NULL DEFAULT 1,
@@ -1814,7 +1814,9 @@ CREATE TABLE IF NOT EXISTS guliangiam.verifications (
     provider_id UUID,
     expires_at TIMESTAMPTZ NOT NULL,
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-    CONSTRAINT fk_verifications_organization_id_organizations FOREIGN KEY (organization_id) REFERENCES guliangiam.organizations(id) ON DELETE CASCADE
+    CONSTRAINT fk_verifications_organization_id_organizations FOREIGN KEY (organization_id) REFERENCES guliangiam.organizations(id) ON DELETE CASCADE,
+    CONSTRAINT fk_verifications_application_id_applications FOREIGN KEY (application_id) REFERENCES guliangiam.applications(id) ON DELETE CASCADE,
+    CONSTRAINT fk_verifications_provider_id_providers FOREIGN KEY (provider_id) REFERENCES guliangiam.providers(id) ON DELETE CASCADE
 );
 CREATE INDEX IF NOT EXISTS idx_verifications_org_created_at_desc ON guliangiam.verifications (organization_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_verifications_recipient ON guliangiam.verifications (recipient);
@@ -2697,6 +2699,34 @@ BEGIN
         CREATE POLICY tenant_isolation ON guliangiam.sessions
             USING (guliangiam.is_super_admin() OR EXISTS (SELECT 1 FROM guliangiam.users u WHERE u.id = user_id AND u.organization_id = guliangiam.current_organization_id()))
             WITH CHECK (guliangiam.is_super_admin() OR EXISTS (SELECT 1 FROM guliangiam.users u WHERE u.id = user_id AND u.organization_id = guliangiam.current_organization_id()));
+    END IF;
+END $$;
+
+CREATE TABLE IF NOT EXISTS guliangiam.session_credentials (
+    session_id UUID NOT NULL PRIMARY KEY,
+    token_hash TEXT NOT NULL,
+    hash_version INTEGER NOT NULL DEFAULT 1,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    CONSTRAINT uq_session_credentials_token_hash UNIQUE (token_hash),
+    CONSTRAINT fk_session_credentials_session_id_sessions FOREIGN KEY (session_id) REFERENCES guliangiam.sessions(id) ON DELETE CASCADE
+);
+COMMENT ON TABLE guliangiam.session_credentials IS 'External bearer credentials for session cookies, separated from the internal session primary key and OIDC sid (ADR-040).';
+COMMENT ON COLUMN guliangiam.session_credentials.session_id IS 'Session primary key; one credential row per session';
+COMMENT ON COLUMN guliangiam.session_credentials.token_hash IS 'SHA-256 hex digest of the opaque session cookie bearer token; plaintext never persisted';
+COMMENT ON COLUMN guliangiam.session_credentials.hash_version IS 'Hash algorithm version; 1 = unsalted SHA-256 of a 256-bit random token';
+ALTER TABLE guliangiam.session_credentials ENABLE ROW LEVEL SECURITY;
+ALTER TABLE guliangiam.session_credentials FORCE ROW LEVEL SECURITY;
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_policies
+        WHERE schemaname = 'guliangiam'
+          AND tablename = 'session_credentials'
+          AND policyname = 'tenant_isolation'
+    ) THEN
+        CREATE POLICY tenant_isolation ON guliangiam.session_credentials
+            USING (guliangiam.is_super_admin() OR EXISTS (SELECT 1 FROM guliangiam.sessions s JOIN guliangiam.users u ON u.id = s.user_id WHERE s.id = session_credentials.session_id AND u.organization_id = guliangiam.current_organization_id()))
+            WITH CHECK (guliangiam.is_super_admin() OR EXISTS (SELECT 1 FROM guliangiam.sessions s JOIN guliangiam.users u ON u.id = s.user_id WHERE s.id = session_credentials.session_id AND u.organization_id = guliangiam.current_organization_id()));
     END IF;
 END $$;
 
@@ -3756,6 +3786,7 @@ CREATE TABLE IF NOT EXISTS guliangiam.payments (
     idempotency_key TEXT,
     CONSTRAINT uq_payments_org_name UNIQUE (organization_id, name),
     CONSTRAINT ck_payments_status CHECK (status IN ('created', 'processing', 'succeeded', 'failed', 'cancelled', 'refunded')),
+    CONSTRAINT ck_payments_refund_limit CHECK (refunded_amount >= 0 AND refunding_amount >= 0 AND refunded_amount + refunding_amount <= price),
     CONSTRAINT fk_payments_order_id_orders FOREIGN KEY (order_id) REFERENCES guliangiam.orders(id) ON DELETE SET NULL,
     CONSTRAINT fk_payments_organization_id_organizations FOREIGN KEY (organization_id) REFERENCES guliangiam.organizations(id) ON DELETE CASCADE,
     CONSTRAINT fk_payments_user_id_users FOREIGN KEY (user_id) REFERENCES guliangiam.users(id) ON DELETE SET NULL
@@ -4738,15 +4769,15 @@ CREATE TABLE IF NOT EXISTS guliangiam.certs (
     bit_size INTEGER NOT NULL DEFAULT 2048,
     expire_in_years INTEGER NOT NULL DEFAULT 1,
     expire_time TIMESTAMPTZ,
-    certificate VARCHAR(255) NOT NULL DEFAULT '',
+    certificate TEXT NOT NULL,
     private_key TEXT NOT NULL,
     provider VARCHAR(255) NOT NULL DEFAULT '',
     account VARCHAR(255) NOT NULL DEFAULT '',
     access_key VARCHAR(255) NOT NULL DEFAULT '',
     access_secret TEXT NOT NULL,
     domain JSONB NOT NULL DEFAULT '[]',
-    authority_public_key VARCHAR(255) NOT NULL DEFAULT '',
-    authority_root_public_key VARCHAR(255) NOT NULL DEFAULT '',
+    authority_public_key TEXT NOT NULL,
+    authority_root_public_key TEXT NOT NULL,
     acme_issuer VARCHAR(255) NOT NULL DEFAULT '',
     acme_endpoint VARCHAR(255) NOT NULL DEFAULT '',
     domain_expire_time TIMESTAMPTZ,
@@ -5321,7 +5352,7 @@ CREATE TABLE IF NOT EXISTS guliangiam.user_notifications (
     category VARCHAR(64) NOT NULL DEFAULT 'system',
     event_type VARCHAR(128) NOT NULL DEFAULT '',
     title TEXT NOT NULL,
-    content TEXT NOT NULL DEFAULT '',
+    content TEXT NOT NULL,
     link VARCHAR(512) NOT NULL DEFAULT '',
     source_type VARCHAR(64) NOT NULL DEFAULT '',
     source_id UUID,

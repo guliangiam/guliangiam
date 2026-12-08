@@ -186,7 +186,15 @@ func (r Repository) Update(ctx context.Context, role *domain.Role) error {
 		return err
 	}
 	if n == 0 {
-		return apperrors.NewConflict("role revision conflict")
+		// Zero rows is ambiguous: a stale revision must expose the current
+		// revision as 412, while a missing or cross-tenant row stays 404. A
+		// same-revision no-op is not an error; continue with the readback.
+		if err := mysqlshared.ClassifyRevisionZeroRows(
+			ctx, r.db, querySelectRevision, "role", "role not found",
+			role.Revision-1, role.ID, role.OrganizationID,
+		); err != nil {
+			return err
+		}
 	}
 
 	// 回读新 revision

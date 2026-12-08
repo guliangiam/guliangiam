@@ -2,8 +2,12 @@ package auth
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
 	"log/slog"
 	"strings"
+	"time"
 
 	"github.com/guliangiam/guliangiam/cred"
 	appuow "github.com/guliangiam/guliangiam/internal/app/uow"
@@ -84,9 +88,89 @@ func resolveVerificationType(email, phone string) (recipient, vType string) {
 	return "", ""
 }
 
+// resolveResetRecipient binds the code challenge to the identifier the user
+// actually supplied. Preferring email unconditionally makes phone-only reset
+// fail when the account has both contacts and the code was sent by SMS.
+// Username retains the historical email-first behaviour; email matching is
+// case-insensitive like GetByLoginIdentifier, while phone remains exact.
+func resolveResetRecipient(identifier, username, email, phone string) (string, string) {
+	identifier = strings.TrimSpace(identifier)
+	if phone != "" && identifier == phone {
+		return phone, contactPhone
+	}
+	if email != "" && strings.EqualFold(identifier, email) {
+		// The code was issued to the identifier typed at the send step. Keep
+		// that exact casing: verification recipient lookup is case-sensitive
+		// even though user login/email lookup is not.
+		return identifier, contactEmail
+	}
+	if strings.EqualFold(identifier, username) {
+		return resolveVerificationType(email, phone)
+	}
+	return "", ""
+}
+
+const (
+	// defaultResetResponseDelay covers the normal Argon2id + verification
+	// lookup/work path and leaves margin for transaction commit. It is a
+	// minimum, not a promise of constant network latency.
+	defaultResetResponseDelay = 750 * time.Millisecond
+	// Synthetic recipients are namespaced so an unknown identifier can never
+	// consume a real contact's verification attempt budget.
+	resetDummyRecipientPrefix = "reset-dummy:v1:"
+)
+
+var errResetCodeMismatch = errors.New("password reset verification code mismatch")
+
+type resetResponseTimer struct {
+	ctx    context.Context
+	delay  func(context.Context, time.Duration) error
+	start  time.Time
+	period time.Duration
+}
+
+func (s *Service) startResetResponseTimer(ctx context.Context) resetResponseTimer {
+	delay := s.ResetResponseDelay
+	if delay == nil {
+		delay = waitResetResponseDelay
+	}
+	return resetResponseTimer{ctx: ctx, delay: delay, start: time.Now(), period: defaultResetResponseDelay}
+}
+
+func (t resetResponseTimer) finish() error {
+	elapsed := time.Since(t.start)
+	if elapsed >= t.period {
+		return nil
+	}
+	return t.delay(t.ctx, t.period-elapsed)
+}
+
+func waitResetResponseDelay(ctx context.Context, d time.Duration) error {
+	timer := time.NewTimer(d)
+	defer timer.Stop()
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-timer.C:
+		return nil
+	}
+}
+
+func genericResetResult() *ResetPasswordResult {
+	return &ResetPasswordResult{Status: verificationPurposeReset}
+}
+
+func resetDummyRecipient(organizationID, identifier string) string {
+	sum := sha256.Sum256([]byte(organizationID + "\x00" + strings.TrimSpace(identifier)))
+	return resetDummyRecipientPrefix + hex.EncodeToString(sum[:])
+}
+
 // ResetPassword resets a user's password after verifying the verification code.
-// Returns a generic success message regardless of whether the user exists,
-// to prevent user enumeration attacks.
+// Unknown users, contacts without a usable recipient and code mismatches all
+// return the same generic success response. The dummy path performs the same
+// verification lookup and Argon2id work, and the response timer reduces the
+// remaining timing oracle. 429 from the shared attempt budget is intentionally
+// preserved.
 func (s *Service) ResetPassword(ctx context.Context, command ResetPasswordCommand) (*ResetPasswordResult, string, error) {
 	if err := validateResetPasswordCommand(command); err != nil {
 		return nil, "", err
@@ -99,9 +183,13 @@ func (s *Service) ResetPassword(ctx context.Context, command ResetPasswordComman
 
 	organization, err := s.UOW.Organizations().GetBySlug(ctx, command.OrganizationSlug)
 	if err != nil {
-		// Return generic message to avoid revealing org existence.
-		slog.DebugContext(ctx, "password reset organization lookup failed", "error", err)
-		return &ResetPasswordResult{Status: verificationPurposeReset}, "", nil
+		if apperrors.FromError(err).Code != apperrors.CodeNotFound {
+			return nil, "", err
+		}
+		// Unknown organization keeps the historical generic response; database
+		// and RLS failures must not be reported as successful resets.
+		slog.DebugContext(ctx, "password reset organization not found", "error", err)
+		return genericResetResult(), "", nil
 	}
 
 	// Human-check gate: when the organization enables a captcha provider, a
@@ -124,21 +212,30 @@ func (s *Service) ResetPassword(ctx context.Context, command ResetPasswordComman
 		return nil, "", breachErr
 	}
 
-	user, err := s.UOW.Users().GetByUsername(ctx, organization.ID, command.Username)
-	if err != nil {
-		// Return generic message to avoid revealing user existence.
-		slog.DebugContext(ctx, "password reset user lookup failed", "error", err)
-		return &ResetPasswordResult{Status: verificationPurposeReset}, "", nil
+	responseTimer := s.startResetResponseTimer(ctx)
+
+	// 找回密码入口允许用户名、邮箱或手机号（与密码登录同一标识解析契约）。
+	// 不能只按 username 查：否则邮箱/手机用户会收到通用成功响应但密码未改。
+	user, lookupErr := s.UOW.Users().GetByLoginIdentifier(ctx, organization.ID, command.Username)
+	if lookupErr != nil && apperrors.FromError(lookupErr).Code != apperrors.CodeNotFound {
+		return nil, "", lookupErr
 	}
 
-	// Determine the recipient and verification type.
-	recipient, vType := resolveVerificationType(user.Profile.Email, user.Profile.Phone)
+	realRecipient := user != nil && lookupErr == nil
+	recipient, vType := "", contactEmail
+	if realRecipient {
+		recipient, vType = resolveResetRecipient(
+			command.Username, user.Username, user.Profile.Email, user.Profile.Phone,
+		)
+	}
 	if recipient == "" {
-		// Return generic message to avoid revealing user has no contact info.
-		return &ResetPasswordResult{Status: verificationPurposeReset}, "", nil
+		// Do not return early: run the same verification query and password
+		// hashing work for unknown users and users without a contact.
+		recipient = resetDummyRecipient(organization.ID, command.Username)
+		vType = contactEmail
+		realRecipient = false
 	}
 
-	// Update the password.
 	credManager := cred.GetCredManager(hashArgon2ID)
 	if credManager == nil {
 		return nil, "", apperrors.NewInternal("credential manager unavailable")
@@ -149,8 +246,27 @@ func (s *Service) ResetPassword(ctx context.Context, command ResetPasswordComman
 	if passwordHash == "" {
 		return nil, "", apperrors.NewInternal("hash password")
 	}
+	if !realRecipient {
+		// The hash above has the same Argon2id cost as the real path. Discard
+		// it and perform the dummy lookup in a transaction so repository fakes
+		// and production RLS see the same UoW shape as the existing flow.
+		err := s.UOW.WithinTransaction(ctx, func(ctx context.Context, tx appuow.UnitOfWork) error {
+			_, matchErr := matchSyntheticResetCode(
+				ctx, tx.Verifications(), organization.ID, recipient, vType,
+				strings.TrimSpace(command.VerificationCode),
+			)
+			return classifyResetVerificationError(matchErr)
+		})
+		if err != nil && !errors.Is(err, errResetCodeMismatch) {
+			return nil, "", err
+		}
+		if waitErr := responseTimer.finish(); waitErr != nil {
+			return nil, "", waitErr
+		}
+		return genericResetResult(), "", nil
+	}
 
-	newSessionID := ""
+	sessionCredential := ""
 	err = s.UOW.WithinTransaction(ctx, func(ctx context.Context, tx appuow.UnitOfWork) error {
 		// Verify the verification code WITHIN the transaction to prevent TOCTOU attacks.
 		// A concurrent request cannot consume the same code between validation and consumption.
@@ -158,12 +274,11 @@ func (s *Service) ResetPassword(ctx context.Context, command ResetPasswordComman
 			ctx, tx.Verifications(), organization.ID, recipient, vType, strings.TrimSpace(command.VerificationCode),
 		)
 		if err != nil {
-			// Return an error here since the user already got past the existence check.
-			return verificationMatchError(err, "verification code is invalid or expired")
+			return classifyResetVerificationError(err)
 		}
 
 		// Check password history within the transaction
-		if err := s.ValidatePasswordPolicyWithHistory(ctx, tx, organization.ID, user.ID, command.Username, command.NewPassword); err != nil {
+		if err := s.ValidatePasswordPolicyWithHistory(ctx, tx, organization.ID, user.ID, user.Username, command.NewPassword); err != nil {
 			return err
 		}
 
@@ -242,33 +357,30 @@ func (s *Service) ResetPassword(ctx context.Context, command ResetPasswordComman
 		}
 
 		// AC-AUTH-009: password reset is a credential-changing operation. Cascade
-		// revoke the user's ENTIRE session set + refresh family + access tokens,
-		// then issue a fresh session for the caller so they don't get logged out.
+		// revoke the user's ENTIRE session set + refresh family + access tokens.
+		// This must not depend on whether the caller presented a currently valid
+		// session: an attacker-held session on another device would otherwise
+		// survive a reset performed through the email/SMS verification flow.
+		if _, err := tx.Sessions().RevokeByUser(ctx, user.ID, now); err != nil {
+			return err
+		}
+		if _, err := tx.Tokens().RevokeRefreshByUser(ctx, user.ID, now); err != nil {
+			return err
+		}
+		if _, err := tx.Tokens().RevokeByQuery(ctx, tokendomain.RevokeQuery{UserID: user.ID}, now); err != nil {
+			return err
+		}
+
+		// Only a resolvable previous session opts this browser into a replacement
+		// session, inheriting its application's sign-in session policy. An absent,
+		// expired or revoked cookie must not suppress the global revocation above.
 		if strings.TrimSpace(command.PreviousSessionID) != "" {
 			var oldSess *sessionsdomain.Session
 			if sess, getErr := tx.Sessions().GetByID(ctx, command.PreviousSessionID); getErr == nil {
 				oldSess = sess
 			}
 
-			if _, err := tx.Sessions().RevokeByUser(ctx, user.ID, now); err != nil {
-				return err
-			}
-			if _, err := tx.Tokens().RevokeRefreshByUser(ctx, user.ID, now); err != nil {
-				return err
-			}
-			if _, err := tx.Tokens().RevokeByQuery(ctx, tokendomain.RevokeQuery{UserID: user.ID}, now); err != nil {
-				return err
-			}
-
 			if oldSess != nil {
-				sessID, idErr := s.UUIDGenerator.NewString()
-				if idErr != nil {
-					return apperrors.NewInternal("generate rotated session id")
-				}
-				sid, sidErr := newSessionSid()
-				if sidErr != nil {
-					return sidErr
-				}
 				// 轮换会话继承原会话应用的签到会话策略（login_flow.go 同口径）：
 				// 未启用 EnableSigninSession 的应用只发短 TTL，不再硬编码 30 天。
 				effectiveTTL := sessionTTL
@@ -277,38 +389,29 @@ func (s *Service) ResetPassword(ctx context.Context, command ResetPasswordComman
 						effectiveTTL = shortSessionTTL
 					}
 				}
-				if cErr := tx.Sessions().Create(ctx, &sessionsdomain.Session{
-					ID:               sessID,
-					Sid:              sid,
-					UserID:           oldSess.UserID,
-					Username:         oldSess.Username,
-					OrganizationID:   oldSess.OrganizationID,
-					OrganizationSlug: oldSess.OrganizationSlug,
-					ApplicationID:    oldSess.ApplicationID,
-					ApplicationSlug:  oldSess.ApplicationSlug,
-					SessionState:     statusActive,
-					DeviceInfo:       oldSess.DeviceInfo,
-					IPAddress:        oldSess.IPAddress,
-					UserAgent:        oldSess.UserAgent,
-					ExpiresAt:        now.Add(effectiveTTL),
-					CreatedAt:        now,
-					LastSeenAt:       now,
-					UpdatedAt:        now,
-					Revision:         1,
-				}); cErr != nil {
+				fresh, credential, issErr := rotateSessionIssuance(s, oldSess, now, now.Add(effectiveTTL))
+				if issErr != nil {
+					return issErr
+				}
+				if cErr := createRotatedSession(ctx, tx, fresh); cErr != nil {
 					return cErr
 				}
-				newSessionID = sessID
+				sessionCredential = credential
 			}
 		}
 		return nil
 	})
 	if err != nil {
-		// If the error is from the verification code check, return generic message.
-		if typed, ok := err.(*apperrors.Error); ok && typed.Code == apperrors.CodeInvalidArgument {
-			return &ResetPasswordResult{Status: verificationPurposeReset}, "", nil
+		if errors.Is(err, errResetCodeMismatch) {
+			if waitErr := responseTimer.finish(); waitErr != nil {
+				return nil, "", waitErr
+			}
+			return genericResetResult(), "", nil
 		}
 		return nil, "", err
+	}
+	if waitErr := responseTimer.finish(); waitErr != nil {
+		return nil, "", waitErr
 	}
 
 	s.notifyUser(ctx, NotificationCommand{
@@ -323,7 +426,24 @@ func (s *Service) ResetPassword(ctx context.Context, command ResetPasswordComman
 		SourceID:       user.ID,
 	})
 
-	return &ResetPasswordResult{Status: verificationPurposeReset}, newSessionID, nil
+	return genericResetResult(), sessionCredential, nil
+}
+
+// classifyResetVerificationError distinguishes a bad/expired code from
+// infrastructure failures. Only the former is converted to the anonymous
+// generic success response; 429 must remain visible.
+func classifyResetVerificationError(err error) error {
+	if err == nil {
+		return nil
+	}
+	code := apperrors.FromError(err).Code
+	if code == apperrors.CodeTooManyRequests {
+		return err
+	}
+	if code == apperrors.CodeNotFound || code == apperrors.CodeInvalidArgument {
+		return errResetCodeMismatch
+	}
+	return err
 }
 
 func (s *Service) CheckPassword(ctx context.Context, command CheckPasswordCommand) (*CheckPasswordResult, error) {
@@ -375,10 +495,25 @@ func (s *Service) Signup(ctx context.Context, command SignupCommand) (*SignupRes
 		return nil, err
 	}
 
-	// Human-check gate: when the organization enables a captcha provider, a
-	// valid response is required before any account is created (anti-bot).
-	if err := s.EnforceCaptcha(ctx, organization.ID, command.CaptchaToken, command.CaptchaID, command.ClientIP); err != nil {
-		return nil, err
+	// The application controls whether signup renders CAPTCHA; the organization
+	// provider only supplies the verification capability. An omitted app id uses
+	// the same organization-default resolution as the signup page.
+	applicationReference := strings.TrimSpace(command.SignupAppID)
+	if applicationReference == "" {
+		applicationReference = organization.Slug
+	}
+	captchaVisible := true
+	if applications := s.UOW.Applications(); applications != nil {
+		application, appErr := resolveApplicationReference(ctx, applications, organization, applicationReference)
+		if appErr != nil {
+			return nil, appErr
+		}
+		captchaVisible = application.CaptchaSignupVisible()
+	}
+	if captchaVisible {
+		if err := s.EnforceCaptcha(ctx, organization.ID, command.CaptchaToken, command.CaptchaID, command.ClientIP); err != nil {
+			return nil, err
+		}
 	}
 
 	// Check if organization allows self-registration.

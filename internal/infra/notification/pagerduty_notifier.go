@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"io"
 	"net/http"
 
 	"github.com/guliangiam/guliangiam/internal/platform/ssrf"
@@ -113,8 +112,10 @@ func (n *PagerDutyNotifier) Send(ctx context.Context, notif *Notification) error
 	defer resp.Body.Close()
 
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		respBody, _ := io.ReadAll(resp.Body)
-		return apperrors.NewInternalf("pagerduty notification: unexpected status %d: %s", resp.StatusCode, string(respBody))
+		if _, err := readProviderResponseBody("pagerduty", resp); err != nil {
+			return err
+		}
+		return providerHTTPError("pagerduty", resp.StatusCode)
 	}
 	return nil
 }

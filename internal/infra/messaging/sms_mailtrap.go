@@ -62,6 +62,7 @@ type CustomHttpSmsSender struct {
 	HTTPMethod   string
 	Headers      map[string]string
 	BodyTemplate string
+	ContentType  string
 	client       *http.Client
 }
 

@@ -1,6 +1,8 @@
 package coupons
 
 import (
+	commerceuow "github.com/guliangiam/guliangiam/internal/app/uow/commerce"
+
 	"context"
 	"io"
 	"net/http"
@@ -8,6 +10,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	audituow "github.com/guliangiam/guliangiam/internal/app/uow/mock"
 
 	"github.com/go-chi/chi/v5"
 	appcoupons "github.com/guliangiam/guliangiam/internal/app/coupons"
@@ -139,7 +143,7 @@ func (r *idorRecords) Create(_ context.Context, record *recordsdomain.Record) er
 }
 
 type idorUOW struct {
-	appuow.UnitOfWork
+	audituow.AuditUOW
 	repo    domain.Repository
 	records *idorRecords
 }
@@ -148,14 +152,14 @@ func (u *idorUOW) Coupons() domain.Repository { return u.repo }
 func (u *idorUOW) Records() recordsdomain.Repository {
 	return u.records
 }
-func (u *idorUOW) Outbox() domainoutbox.Repository { return nil }
+func (u *idorUOW) Outbox() domainoutbox.Repository { return u.OutboxOrNoop(nil) }
 func (u *idorUOW) WithinTransaction(ctx context.Context, fn func(context.Context, appuow.UnitOfWork) error) error {
 	return fn(ctx, u)
 }
 
 func newTenantService(repo domain.Repository) (appcoupons.Service, *idorRecords) {
 	records := &idorRecords{}
-	return appcoupons.Service{UOW: &idorUOW{repo: repo, records: records}, Clock: idorClock{}, UUID: idorUUID{}}, records
+	return appcoupons.Service{UOW: commerceuow.NewUnitOfWork(&idorUOW{repo: repo, records: records}), Clock: idorClock{}, UUID: idorUUID{}}, records
 }
 
 func couponFixture(id, orgID string) *domain.Coupon {

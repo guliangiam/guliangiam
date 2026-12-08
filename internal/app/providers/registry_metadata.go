@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"time"
 
 	domain "github.com/guliangiam/guliangiam/internal/domain/providers"
@@ -114,7 +113,7 @@ func listRegistryMetadata(ctx context.Context, repo domain.Repository, providerI
 	for i := range configs {
 		metadata, err := decodeRegistryMetadata(&configs[i])
 		if err != nil {
-			return nil, fmt.Errorf("provider %s registry metadata: %w", configs[i].ProviderID, err)
+			return nil, apperrors.WrapInternalf(err, "provider %s registry metadata", configs[i].ProviderID)
 		}
 		result[configs[i].ProviderID] = metadata
 	}

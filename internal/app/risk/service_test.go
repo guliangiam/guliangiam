@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	audituow "github.com/guliangiam/guliangiam/internal/app/uow/mock"
 	"testing"
 	"time"
 
@@ -186,7 +187,7 @@ func (r *recordingOutboxRepository) EnqueueBatch(_ context.Context, events []*ou
 }
 
 type fakeUnitOfWork struct {
-	appuow.UnitOfWork
+	audituow.AuditUOW
 	riskRepository        *fakeRiskRepository
 	records               *recordingRecordsRepository
 	outbox                *recordingOutboxRepository
@@ -329,11 +330,19 @@ func TestReviewDecision_RejectsWeakeningAndStaleRevision(t *testing.T) {
 	t.Run("stale revision", func(t *testing.T) {
 		fixture := newServiceFixture()
 		fixture.repo.decision = decisionFixture(domain.DecisionChallenge)
+		workflow := domain.NewDecisionWorkflow()
+		workflow.Revision = 2
+		workflow.History = []domain.DecisionWorkflowEvent{{Revision: 1}, {Revision: 2}}
+		factors, encodeErr := domain.EncodeDecisionFactors(fixture.repo.decision.Factors, workflow)
+		require.NoError(t, encodeErr)
+		fixture.repo.decision.Factors = factors
 		_, err := fixture.service.ReviewDecision(context.Background(), ReviewDecisionCommand{
 			OrganizationID: testOrgID, DecisionID: testDecisionID, NewDecision: domain.DecisionDeny,
 			Reason: "stale writer", ExpectedRevision: revisionPtr(1), Metadata: testMetadata(),
 		})
-		assert.Equal(t, apperrors.CodeConflict, apperrors.FromError(err).Code)
+		appErr := apperrors.FromError(err)
+		assert.Equal(t, apperrors.CodePreconditionFailed, appErr.Code)
+		assert.Equal(t, int64(2), appErr.Meta["revision"])
 		assert.Nil(t, fixture.repo.updatedDecision)
 		assert.Equal(t, 1, fixture.uow.rollbacks)
 	})

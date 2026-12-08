@@ -139,7 +139,12 @@ func (r Repository) Update(ctx context.Context, provider *domain.NotificationPro
 		return err
 	}
 	if n == 0 {
-		return apperrors.NewConflict("notification provider revision conflict")
+		if err := mysqlshared.ClassifyRevisionZeroRows(
+			ctx, r.db, querySelectRevisionNotificationProvider, "notification provider", "notification provider not found",
+			provider.Revision-1, provider.ID, provider.OrganizationID,
+		); err != nil {
+			return err
+		}
 	}
 
 	var newRevision int64

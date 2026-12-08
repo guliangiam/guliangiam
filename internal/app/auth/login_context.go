@@ -15,7 +15,14 @@ import (
 	"github.com/guliangiam/guliangiam/internal/platform/phonefmt"
 )
 
-func (s *Service) resolveLoginContext(ctx context.Context, tx appuow.UnitOfWork, command LoginCommand, now time.Time) (*orgdomain.Organization, *applicationdomain.Application, *userdomain.User, *mfachallengedomain.Challenge, error) {
+type loginCredentialProof struct {
+	organizationID string
+	applicationID  string
+	userID         string
+	challengeID    string
+}
+
+func (s *Service) resolveLoginContext(ctx context.Context, tx appuow.UnitOfWork, command LoginCommand, credentialProof *loginCredentialProof, now time.Time) (*orgdomain.Organization, *applicationdomain.Application, *userdomain.User, *mfachallengedomain.Challenge, error) {
 	challengeID := strings.TrimSpace(command.ChallengeID)
 	if challengeID == "" {
 		organization, err := tx.Organizations().GetBySlug(ctx, command.OrganizationSlug)
@@ -45,7 +52,11 @@ func (s *Service) resolveLoginContext(ctx context.Context, tx appuow.UnitOfWork,
 		if err != nil {
 			return nil, nil, nil, nil, err
 		}
-		if strings.TrimSpace(command.Password) != "" {
+		if credentialProof != nil {
+			if credentialProof.organizationID != organization.ID || credentialProof.applicationID != application.ID || credentialProof.userID != user.ID || credentialProof.challengeID != "" {
+				return nil, nil, nil, nil, apperrors.NewUnauthorized("login context changed")
+			}
+		} else if strings.TrimSpace(command.Password) != "" {
 			if err := verifyPassword(command.Password, user.Credentials.PasswordAlgo, user.Credentials.PasswordHash); err != nil {
 				return nil, nil, nil, nil, err
 			}
@@ -82,6 +93,9 @@ func (s *Service) resolveLoginContext(ctx context.Context, tx appuow.UnitOfWork,
 	if err != nil {
 		return nil, nil, nil, nil, err
 	}
+	if application.OrganizationID != organization.ID || user.OrganizationID != organization.ID {
+		return nil, nil, nil, nil, invalidChallengeError()
+	}
 
 	if command.OrganizationSlug != "" && command.OrganizationSlug != organization.Slug {
 		return nil, nil, nil, nil, apperrors.NewInvalidArgument("challenge does not belong to organizationSlug")
@@ -99,6 +113,11 @@ func (s *Service) resolveLoginContext(ctx context.Context, tx appuow.UnitOfWork,
 	}
 	if !identifierMatchesUser(user, command.Username) {
 		return nil, nil, nil, nil, apperrors.NewInvalidArgument("challenge does not belong to username")
+	}
+	if credentialProof != nil {
+		if credentialProof.organizationID != organization.ID || credentialProof.applicationID != application.ID || credentialProof.userID != user.ID || credentialProof.challengeID != challenge.ID {
+			return nil, nil, nil, nil, apperrors.NewUnauthorized("login context changed")
+		}
 	}
 
 	return organization, application, user, challenge, nil

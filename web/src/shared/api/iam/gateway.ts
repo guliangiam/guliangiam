@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { requestDocumentJson } from "@/shared/api/http";
+import { withOrgQuery } from "./client";
 import {
   GATEWAY_SERVERS,
   GATEWAY_SERVER_BY_ID,
@@ -159,8 +160,13 @@ export async function getGatewayServersPaginated(params?: GatewayServerListParam
   };
 }
 
-export async function getGatewayServer(id: string): Promise<GatewayServerDetail> {
-  const response = await requestDocumentJson(GATEWAY_SERVER_BY_ID(id));
+export async function getGatewayServer(
+  id: string,
+  organizationId?: string,
+): Promise<GatewayServerDetail> {
+  const response = await requestDocumentJson(
+    withOrgQuery(GATEWAY_SERVER_BY_ID(id), organizationId),
+  );
   return gatewayServerDetailSchema.parse(response);
 }
 
@@ -172,16 +178,20 @@ export async function createGatewayServer(payload: CreateGatewayServerPayload) {
   });
 }
 
-export async function updateGatewayServer(id: string, payload: UpdateGatewayServerPayload) {
-  await requestDocumentJson(GATEWAY_SERVER_BY_ID(id), {
+export async function updateGatewayServer(
+  id: string,
+  payload: UpdateGatewayServerPayload,
+  organizationId?: string,
+) {
+  await requestDocumentJson(withOrgQuery(GATEWAY_SERVER_BY_ID(id), organizationId), {
     method: "PATCH",
     body: JSON.stringify(payload),
     headers: { "Content-Type": "application/json" },
   });
 }
 
-export async function deleteGatewayServer(id: string) {
-  await requestDocumentJson(GATEWAY_SERVER_BY_ID(id), {
+export async function deleteGatewayServer(id: string, organizationId?: string) {
+  await requestDocumentJson(withOrgQuery(GATEWAY_SERVER_BY_ID(id), organizationId), {
     method: "DELETE",
   });
 }
@@ -223,8 +233,11 @@ export async function getGatewaySitesPaginated(params?: GatewaySiteListParams) {
   };
 }
 
-export async function getGatewaySite(id: string): Promise<GatewaySiteDetail> {
-  const response = await requestDocumentJson(GATEWAY_SITE_BY_ID(id));
+export async function getGatewaySite(
+  id: string,
+  organizationId?: string,
+): Promise<GatewaySiteDetail> {
+  const response = await requestDocumentJson(withOrgQuery(GATEWAY_SITE_BY_ID(id), organizationId));
   return gatewaySiteDetailSchema.parse(response);
 }
 
@@ -236,16 +249,20 @@ export async function createGatewaySite(payload: CreateGatewaySitePayload) {
   });
 }
 
-export async function updateGatewaySite(id: string, payload: UpdateGatewaySitePayload) {
-  await requestDocumentJson(GATEWAY_SITE_BY_ID(id), {
+export async function updateGatewaySite(
+  id: string,
+  payload: UpdateGatewaySitePayload,
+  organizationId?: string,
+) {
+  await requestDocumentJson(withOrgQuery(GATEWAY_SITE_BY_ID(id), organizationId), {
     method: "PATCH",
     body: JSON.stringify(payload),
     headers: { "Content-Type": "application/json" },
   });
 }
 
-export async function deleteGatewaySite(id: string) {
-  await requestDocumentJson(GATEWAY_SITE_BY_ID(id), {
+export async function deleteGatewaySite(id: string, organizationId?: string) {
+  await requestDocumentJson(withOrgQuery(GATEWAY_SITE_BY_ID(id), organizationId), {
     method: "DELETE",
   });
 }
@@ -261,18 +278,21 @@ export type CertStatusResult = {
   daysRemaining: number;
 };
 
-export const provisionSiteCert = (id: string) =>
-  requestDocumentJson(GATEWAY_SITE_PROVISION_CERT(id), {
+export const provisionSiteCert = (id: string, organizationId?: string) =>
+  requestDocumentJson(withOrgQuery(GATEWAY_SITE_PROVISION_CERT(id), organizationId), {
     method: "POST",
   });
 
-export const renewSiteCert = (id: string) =>
-  requestDocumentJson(GATEWAY_SITE_RENEW_CERT(id), {
+export const renewSiteCert = (id: string, organizationId?: string) =>
+  requestDocumentJson(withOrgQuery(GATEWAY_SITE_RENEW_CERT(id), organizationId), {
     method: "POST",
   });
 
-export const getSiteCertStatus = (id: string): Promise<CertStatusResult | undefined> =>
-  requestDocumentJson<CertStatusResult>(GATEWAY_SITE_CERT_STATUS(id));
+export const getSiteCertStatus = (
+  id: string,
+  organizationId?: string,
+): Promise<CertStatusResult | undefined> =>
+  requestDocumentJson<CertStatusResult>(withOrgQuery(GATEWAY_SITE_CERT_STATUS(id), organizationId));
 
 // ─────────────────────────────────────────────
 // API Functions — Site Health Monitoring
@@ -286,11 +306,20 @@ export type HealthCheckResult = {
   error: string;
 };
 
-export const checkSiteHealth = (id: string): Promise<HealthCheckResult | undefined> =>
-  requestDocumentJson<HealthCheckResult>(GATEWAY_SITE_CHECK_HEALTH(id), { method: "POST" });
+export const checkSiteHealth = (
+  id: string,
+  organizationId?: string,
+): Promise<HealthCheckResult | undefined> =>
+  requestDocumentJson<HealthCheckResult>(
+    withOrgQuery(GATEWAY_SITE_CHECK_HEALTH(id), organizationId),
+    { method: "POST" },
+  );
 
-export const getSiteHealth = (id: string): Promise<HealthCheckResult | undefined> =>
-  requestDocumentJson<HealthCheckResult>(GATEWAY_SITE_HEALTH(id));
+export const getSiteHealth = (
+  id: string,
+  organizationId?: string,
+): Promise<HealthCheckResult | undefined> =>
+  requestDocumentJson<HealthCheckResult>(withOrgQuery(GATEWAY_SITE_HEALTH(id), organizationId));
 
 // ─────────────────────────────────────────────
 // API Functions — Global Sites

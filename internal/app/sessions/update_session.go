@@ -51,7 +51,7 @@ func (s *Service) updateSession(ctx context.Context, cmd UpdateSessionCommand, o
 		}
 
 		if cmd.Revision > 0 && session.Revision != cmd.Revision {
-			return apperrors.NewConflict("session revision mismatch")
+			return apperrors.NewRevisionMismatch("session", session.Revision)
 		}
 
 		changed := false

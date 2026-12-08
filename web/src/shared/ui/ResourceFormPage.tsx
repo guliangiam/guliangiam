@@ -1,12 +1,22 @@
 import { Alert, Button, Card, Form, Skeleton, Space, Typography } from "antd";
 import type { FormInstance } from "antd";
-import { useEffect, useRef, useState, type PropsWithChildren, type ReactNode } from "react";
+import {
+  useEffect,
+  useImperativeHandle,
+  useRef,
+  useState,
+  type PropsWithChildren,
+  type ReactNode,
+  type Ref,
+  type RefObject,
+} from "react";
 import { useTranslation } from "react-i18next";
 import { StickyFormFooter } from "@/shared/ui/StickyFormFooter";
 import { FORM_SECTION_EXPAND_EVENT } from "@/shared/ui/FormSection";
 import { PermissionGuard } from "@/shared/ui/PermissionGuard";
 import { useGlDraft } from "@/shared/hooks/useGlDraft";
 import { useUnsavedChangesGuard } from "@/shared/hooks/useUnsavedChangesGuard";
+import { usePermissions } from "@/shared/hooks/usePermissions";
 import { isHttpError } from "@/shared/api/http";
 import {
   applyServerFieldErrors,
@@ -46,6 +56,10 @@ function focusFirstError(element: Element) {
   }
 }
 
+export type ResourceFormPageSubmitHandle = {
+  submit: () => Promise<boolean>;
+};
+
 type ResourceFormPageProps<TValues> = PropsWithChildren<{
   title: string;
   description: string;
@@ -66,15 +80,15 @@ type ResourceFormPageProps<TValues> = PropsWithChildren<{
   showSaveAndExit?: boolean;
   saveAndExitText?: string;
   /**
-   * 保存动作的权限声明。传入时用 PermissionGuard 包裹 Save / Save&Exit
-   * （含 loading 态与 sticky footer 中的同名按钮）；未传时保持既有渲染，
-   * 不做权限判断。
+   * 保存动作的权限声明。传入时用 PermissionGuard 包裹 Save / Save&Exit，
+   * 并在实际提交入口 fail-close；未传时保持既有渲染，不做权限判断。
    */
   submitPermission?: { permission: string; resource: string };
   /** Extra content rendered at the start of the header action bar (e.g. Delete button). */
   extra?: ReactNode;
   /** Render content inside children instead of form wrapper */
   noForm?: boolean;
+  submitHandleRef?: Ref<ResourceFormPageSubmitHandle>;
   /**
    * Show a sticky footer action bar at the bottom of the card.
    * OFF by default — all primary actions (Reset / Cancel / Save / Save&Exit)
@@ -91,6 +105,10 @@ type ResourceFormPageProps<TValues> = PropsWithChildren<{
   enableDraft?: boolean;
   /** Additional dirty state owned by a sibling form (e.g. provider bindings). */
   extraDirty?: boolean;
+  /** Keep sibling changes guarded while this form submits; they are not saved by onFinish. */
+  preserveExtraDirtyDuringSubmit?: boolean;
+  /** Synchronously bypass dirty navigation after a confirmed destructive action. */
+  navigationBypassRef?: RefObject<boolean>;
   /** Route segment for the draft key. Auto-derived from URL if omitted. */
   draftRoute?: string;
   /** Entity ID for the draft key. Required to actually persist. */
@@ -136,9 +154,12 @@ export function ResourceFormPage<TValues = Record<string, unknown>>({
   submitPermission,
   extra,
   noForm,
+  submitHandleRef,
   stickyFooter,
   enableDraft,
   extraDirty = false,
+  preserveExtraDirtyDuringSubmit = false,
+  navigationBypassRef,
   draftRoute,
   draftEntityId,
   draftIgnoreKeys,
@@ -149,6 +170,12 @@ export function ResourceFormPage<TValues = Record<string, unknown>>({
   children,
 }: ResourceFormPageProps<TValues>) {
   const { t } = useTranslation("common");
+  const { hasAction, hasResource, isLoading: permissionsLoading } = usePermissions();
+  const submitAllowed =
+    !submitPermission ||
+    (!permissionsLoading &&
+      hasAction(submitPermission.permission) &&
+      hasResource(submitPermission.resource));
   const resolvedCancelText = cancelText ?? t("backToList");
   const resolvedSubmitText = submitText ?? t("save");
   const resolvedSaveAndExitText = saveAndExitText ?? t("saveAndExit");
@@ -170,10 +197,18 @@ export function ResourceFormPage<TValues = Record<string, unknown>>({
   // 提交期间必须放行导航：成功回调通常直接 navigate 到详情/列表页，
   // 而此刻草稿仍是 dirty，若不抑制就会弹出「未保存修改」确认框并取消跳转。
   const [submitting, setSubmitting] = useState(false);
+  const submitPending = saving || submitting;
+  const guardedExtraDirty = extraDirty && (preserveExtraDirtyDuringSubmit || !submitting);
   useUnsavedChangesGuard({
-    enabled: (draft.dirty || extraDirty) && !submitting,
+    enabled: (draft.dirty && !submitting) || guardedExtraDirty,
     // 成功回调里 navigate 时 submitting 的 setState 可能尚未提交，用 ref 同步放行。
-    bypassRef: isSubmittingRef,
+    bypassRef: navigationBypassRef
+      ? preserveExtraDirtyDuringSubmit
+        ? navigationBypassRef
+        : [isSubmittingRef, navigationBypassRef]
+      : preserveExtraDirtyDuringSubmit
+        ? undefined
+        : isSubmittingRef,
   });
 
   const formContainerRef = useRef<HTMLDivElement>(null);
@@ -246,17 +281,8 @@ export function ResourceFormPage<TValues = Record<string, unknown>>({
     return () => cancelAnimationFrame(frame);
   }, [errorFocusRequest]);
 
-  if (loading) {
-    // 占位与成品同宽（表单/详情档 1200px），避免加载完成时主显示区宽度跳变。
-    return (
-      <div className="gl-content__inner--form">
-        <Skeleton active paragraph={{ rows: 12 }} className="gl-panel gl-resource-card" />
-      </div>
-    );
-  }
-
   const runSubmission = async (operation: () => void | boolean | Promise<void | boolean>) => {
-    if (isSubmittingRef.current || saving) return false;
+    if (!submitAllowed || isSubmittingRef.current || saving) return false;
     isSubmittingRef.current = true;
     setSubmitting(true);
     setSubmitError(null);
@@ -322,6 +348,28 @@ export function ResourceFormPage<TValues = Record<string, unknown>>({
     return submitLegacy();
   };
 
+  const handleReset = () => {
+    if (isSubmittingRef.current || saving) return;
+    setSubmitError(null);
+    setCanRetry(false);
+    if (onReset) {
+      onReset();
+      return;
+    }
+    form?.resetFields();
+  };
+
+  useImperativeHandle(submitHandleRef, () => ({ submit: handleSubmit }));
+
+  if (loading) {
+    // 占位与成品同宽（表单/详情档 1200px），避免加载完成时主显示区宽度跳变。
+    return (
+      <div className="gl-content__inner--form">
+        <Skeleton active paragraph={{ rows: 12 }} className="gl-panel gl-resource-card" />
+      </div>
+    );
+  }
+
   const content = noForm ? (
     children
   ) : (
@@ -349,17 +397,22 @@ export function ResourceFormPage<TValues = Record<string, unknown>>({
   const submitActions = (
     <>
       {!showSticky && (onFinish || onSubmit) && (
-        <Button type="primary" loading={saving} onClick={handleSubmit} disabled={saving}>
+        <Button
+          type="primary"
+          loading={submitPending}
+          onClick={handleSubmit}
+          disabled={submitPending}
+        >
           {resolvedSubmitText}
         </Button>
       )}
       {!showSticky && showSaveAndExit && (onFinish || onSubmit) && (
         <Button
-          loading={saving}
+          loading={submitPending}
           onClick={async () => {
             if (await handleSubmit()) onCancel();
           }}
-          disabled={saving}
+          disabled={submitPending}
         >
           {resolvedSaveAndExitText}
         </Button>
@@ -383,8 +436,9 @@ export function ResourceFormPage<TValues = Record<string, unknown>>({
     );
 
   const stickyFooterFields = {
-    loading: saving,
-    onReset: form ? () => (onReset ? onReset() : form.resetFields()) : undefined,
+    loading: submitPending,
+    resetDisabled: submitPending,
+    onReset: form ? handleReset : undefined,
     onSave: handleSubmit,
     onSaveAndExit:
       showSaveAndExit && (onFinish || onSubmit)
@@ -408,7 +462,7 @@ export function ResourceFormPage<TValues = Record<string, unknown>>({
           <Space>
             {extra}
             {!showSticky && (onFinish || onSubmit) && form && (
-              <Button onClick={() => (onReset ? onReset() : form.resetFields())}>
+              <Button onClick={handleReset} disabled={submitPending}>
                 {t("reset")}
               </Button>
             )}
@@ -441,7 +495,13 @@ export function ResourceFormPage<TValues = Record<string, unknown>>({
           <PermissionGuard
             action={submitPermission.permission}
             resource={submitPermission.resource}
-            fallback={<StickyFormFooter loading={saving} onReset={stickyFooterFields.onReset} />}
+            fallback={
+              <StickyFormFooter
+                loading={saving}
+                resetDisabled={stickyFooterFields.resetDisabled}
+                onReset={stickyFooterFields.onReset}
+              />
+            }
           >
             <StickyFormFooter {...stickyFooterFields} />
           </PermissionGuard>

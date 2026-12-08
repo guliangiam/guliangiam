@@ -266,12 +266,14 @@ func (r *Repository) GetLatestSyncTask(ctx context.Context, ldapID string) (*lda
 }
 
 func (r *Repository) ListDueSyncConfigs(ctx context.Context) ([]*ldaps.LdapSyncConfig, error) {
+	// A directory-wide failure is terminal for that run, not for the schedule.
+	// Keep failed configs eligible once their persisted next_sync_at is due.
 	query := `
 		SELECT id, organization_id, ldap_id, sync_interval_minutes, base_dn,
 		       user_filter, group_filter, enabled, last_sync_at, next_sync_at,
 		       sync_status, sync_error, created_at, updated_at, revision
 		FROM guliangiam.ldap_sync_configs
-		WHERE enabled = true AND sync_status = 'idle'
+		WHERE enabled = true AND sync_status IN ('idle', 'failed')
 		      AND (next_sync_at IS NULL OR next_sync_at <= NOW())
 	`
 	rows, err := r.db.Query(ctx, query)
@@ -301,12 +303,13 @@ func (r *Repository) ListDueSyncConfigs(ctx context.Context) ([]*ldaps.LdapSyncC
 	return configs, nil
 }
 
-// MarkSyncRunning marks a sync config as running.
+// MarkSyncRunning marks an idle or previously failed sync config as running.
+// The status predicate remains the final guard against overlapping starts.
 func (r *Repository) MarkSyncRunning(ctx context.Context, id string) error {
 	query := `
 		UPDATE guliangiam.ldap_sync_configs
 		SET sync_status = 'running', updated_at = NOW()
-		WHERE id = $1 AND sync_status = 'idle'
+		WHERE id = $1 AND sync_status IN ('idle', 'failed')
 	`
 	result, err := r.db.Exec(ctx, query, id)
 	if err != nil {

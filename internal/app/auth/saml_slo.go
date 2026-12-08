@@ -91,8 +91,7 @@ func (s *Service) HandleIdPInitiatedSLO(ctx context.Context, samlRequest string)
 		return "", apperrors.WrapInternal(err, "generate SAML logout response id")
 	}
 	response := buildSamlLogoutResponse("_"+responseID, requestID, app.Slug, now)
-	key := s.resolveApplicationPrivateKey(ctx, app)
-	cert := s.resolveApplicationCert(ctx, app)
+	cert, key := s.resolveApplicationSigningMaterial(ctx, app)
 	signedXML, err := signSamlResponseWithKey(response, key, cert)
 	if err != nil {
 		return "", apperrors.WrapInternal(err, "sign SAML logout response")

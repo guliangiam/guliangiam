@@ -23,6 +23,23 @@ func newTenantModelMock(t *testing.T) (*sql.DB, sqlmock.Sqlmock) {
 	return db, mock
 }
 
+func TestRoutesRepository_ListByAliasForOrganization_ExcludesForeignTenant(t *testing.T) {
+	db, mock := newTenantModelMock(t)
+
+	mock.ExpectQuery(regexp.QuoteMeta(queryRouteListByAliasForOrganization)).
+		WithArgs("org-1", "a-shared").
+		WillReturnRows(sqlmock.NewRows([]string{
+			"id", "organization_id", "alias_id", "model_id", "weight", "priority",
+			"status", "created_at", "updated_at", "deleted_at", "revision",
+		}))
+
+	repo := NewRoutesRepository(db)
+	routes, err := repo.ListByAliasForOrganization(context.Background(), "org-1", "a-shared")
+	require.NoError(t, err)
+	require.Empty(t, routes, "a foreign organization's route must not be returned")
+	require.NoError(t, mock.ExpectationsWereMet())
+}
+
 func TestModelsRepository_GetByIDForOrganization_BindsTenantPredicate(t *testing.T) {
 	db, mock := newTenantModelMock(t)
 
@@ -80,17 +97,20 @@ func TestModelsRepository_UpdateForOrganization_BindsTenantPredicate(t *testing.
 	require.NoError(t, mock.ExpectationsWereMet())
 }
 
-func TestModelsRepository_UpdateForOrganization_ZeroRowsIsConflict(t *testing.T) {
+func TestModelsRepository_UpdateForOrganization_ZeroRowsMissingIsNotFound(t *testing.T) {
 	db, mock := newTenantModelMock(t)
 
 	mock.ExpectExec(regexp.QuoteMeta(queryModelUpdateForOrganization)).
 		WillReturnResult(sqlmock.NewResult(0, 0))
+	mock.ExpectQuery(regexp.QuoteMeta(queryModelRevisionByIDForOrganization)).
+		WithArgs("m-foreign", "org-1").
+		WillReturnError(sql.ErrNoRows)
 
 	repo := NewModelsRepository(db)
 	err := repo.UpdateForOrganization(context.Background(),
 		&domain.LlmModel{ID: "m-foreign", Revision: 1}, "org-1")
 	require.Error(t, err)
-	require.Equal(t, apperrors.CodeConflict, apperrors.FromError(err).Code)
+	require.Equal(t, apperrors.CodeNotFound, apperrors.FromError(err).Code)
 	require.NoError(t, mock.ExpectationsWereMet())
 }
 

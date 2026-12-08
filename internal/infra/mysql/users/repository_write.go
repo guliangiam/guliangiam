@@ -10,6 +10,12 @@ import (
 )
 
 func (r Repository) Create(ctx context.Context, user *domain.User) error {
+	// 与 PG 仓储一致：聚合持久化键以 User.ID 为准，避免 LDAP/social 自动注册
+	// 漏填 Profile.UserID 时把空字符串写入 user_profiles.user_id。
+	if user.Profile.UserID == "" {
+		user.Profile.UserID = user.ID
+	}
+
 	return r.withinTransaction(ctx, func(ctx context.Context, tx mysqlshared.DBTX) error {
 		recoveryCodes, err := mysqlshared.MarshalJSON(user.RecoveryCodeHashes)
 		if err != nil {
@@ -47,8 +53,8 @@ func (r Repository) Create(ctx context.Context, user *domain.User) error {
 		if _, err := tx.ExecContext(ctx, queryInsertUserCore,
 			user.ID, user.OrganizationID, user.Username, nullableString(user.ExternalID),
 			user.UserType, user.Status, user.IsAdmin, user.IsForbidden, user.IsVerified, user.IsOnline,
-			nullableString(user.CreatedIp), nullableString(user.SignupApplicationID),
-			nullableString(user.RegisterType), nullableString(user.RegisterSource),
+			user.CreatedIp, nullableString(user.SignupApplicationID),
+			user.RegisterType, nullableString(user.RegisterSource),
 			user.Tag, user.Score,
 			user.IsDeleted, user.IpWhitelist,
 			user.CreatedAt, user.UpdatedAt, nullTimeArg(user.DeletedAt), user.Revision,
@@ -76,8 +82,8 @@ func (r Repository) Update(ctx context.Context, user *domain.User) error {
 }
 
 // UpdateForOrganization persists the aggregate only when the row still belongs
-// to organizationID. Zero affected rows means the user is foreign or gone and is
-// reported as not found, never as a revision conflict.
+// to organizationID. A missing, soft-deleted or foreign user is reported as
+// not found; a same-tenant stale revision is 412 with the current revision.
 func (r Repository) UpdateForOrganization(ctx context.Context, user *domain.User, organizationID string) error {
 	return r.updateCore(ctx, user, queryUpdateUserCoreForOrganization, true, organizationID)
 }
@@ -95,31 +101,29 @@ func (r Repository) updateCore(ctx context.Context, user *domain.User, updateQue
 	// 领域层在调用 Update 前已执行 Revision++，因此 WHERE 使用 Revision-1，
 	// 与 PostgreSQL 的 REVISION-1 + RETURNING revision 语义一致。
 	return r.withinTransaction(ctx, func(ctx context.Context, tx mysqlshared.DBTX) error {
+		updateArgs := args
+		currentRevisionQuery := queryUserRevisionByID
+		revisionArgs := []any{user.ID}
 		if scoped {
-			affected, err := rowsAffected(tx.ExecContext(ctx, updateQuery, append(args, organizationID)...))
-			if err != nil {
+			updateArgs = append(updateArgs, organizationID)
+			currentRevisionQuery = queryUserRevisionForOrganization
+			revisionArgs = append(revisionArgs, organizationID)
+		}
+
+		affected, err := rowsAffected(tx.ExecContext(ctx, updateQuery, updateArgs...))
+		if err != nil {
+			return err
+		}
+		if affected == 0 {
+			// A stale revision is 412 with the current revision. In the scoped
+			// path the probe repeats the explicit organization and soft-delete
+			// predicates, so foreign, deleted and missing ids all stay 404.
+			// Equal expected/current revisions are a MySQL no-op, not a conflict.
+			if err := mysqlshared.ClassifyRevisionZeroRows(
+				ctx, tx, currentRevisionQuery, "user", "user not found",
+				user.Revision-1, revisionArgs...,
+			); err != nil {
 				return err
-			}
-			if affected == 0 {
-				// MySQL has no RLS: the UPDATE already carried the explicit
-				// organization predicate. Probe with the same predicate to tell a
-				// same-tenant stale revision (409) from a foreign/missing id (404).
-				exists, err := userExistsForOrganization(ctx, tx, user.ID, organizationID)
-				if err != nil {
-					return err
-				}
-				if exists {
-					return apperrors.NewConflict("user revision conflict")
-				}
-				return apperrors.NewNotFound("user not found")
-			}
-		} else {
-			affected, err := rowsAffected(tx.ExecContext(ctx, updateQuery, args...))
-			if err != nil {
-				return err
-			}
-			if affected == 0 {
-				return apperrors.NewConflict("user revision conflict")
 			}
 		}
 
@@ -178,8 +182,10 @@ func userUpdateCoreArgs(user *domain.User) []any {
 	return []any{
 		nullableString(user.ExternalID),
 		user.UserType, user.Status, user.IsAdmin, user.IsForbidden, user.IsVerified, user.IsOnline,
-		nullableString(user.CreatedIp), nullableString(user.SignupApplicationID),
-		nullableString(user.RegisterType), nullableString(user.RegisterSource),
+		// created_ip / register_type 在生成 DDL 中是 NOT NULL DEFAULT ''；
+		// 绑定 nil 会让每次登录后的用户聚合更新报 Error 1048。
+		user.CreatedIp, nullableString(user.SignupApplicationID),
+		user.RegisterType, nullableString(user.RegisterSource),
 		user.Tag, user.Score,
 		user.IsDeleted, user.IpWhitelist,
 		user.UpdatedAt, nullTimeArg(user.DeletedAt),
@@ -202,7 +208,8 @@ func (r Repository) upsertUserSubtables(ctx context.Context, tx mysqlshared.DBTX
 	}
 	if _, err := tx.ExecContext(ctx, queryUpsertUserMfaConfig,
 		user.ID, nullableString(user.PreferredMfaType), recoveryCodes, nullableString(totpSecret),
-		nullableString(user.MfaRadiusUsername), nullableString(user.MfaRadiusProvider),
+		// mfa_radius_username/provider 同为 NOT NULL DEFAULT ''。
+		user.MfaRadiusUsername, user.MfaRadiusProvider,
 		user.MfaPushReceiver, user.MfaPushProvider, user.MfaPushEnabled,
 		nullTimeArg(user.MfaRememberDeadline)); err != nil {
 		return err

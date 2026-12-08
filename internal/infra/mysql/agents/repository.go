@@ -116,7 +116,7 @@ func (r Repository) Update(ctx context.Context, agent *domain.Agent) error {
 		agent.DisplayName, agent.Host, agent.Port,
 		agent.Url, token, agent.ApplicationID,
 		agent.IsEnabled, agent.LastPingAt,
-		agent.UpdatedAt, agent.ID, agent.Revision, agent.OrganizationID,
+		agent.UpdatedAt, agent.ID, agent.Revision-1, agent.OrganizationID,
 	)
 	if err != nil {
 		return err
@@ -126,8 +126,12 @@ func (r Repository) Update(ctx context.Context, agent *domain.Agent) error {
 		return err
 	}
 	if n == 0 {
-		// 实体已在 app 层按租户读取：0 affected 只代表 revision 冲突。
-		return apperrors.NewConflict("agent revision conflict")
+		if err := mysqlshared.ClassifyRevisionZeroRows(
+			ctx, r.db, querySelectRevision, "agent", "agent not found",
+			agent.Revision-1, agent.ID, agent.OrganizationID,
+		); err != nil {
+			return err
+		}
 	}
 
 	var newRevision int64

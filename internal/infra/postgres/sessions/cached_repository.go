@@ -6,6 +6,7 @@ import (
 
 	domainsessions "github.com/guliangiam/guliangiam/internal/domain/sessions"
 	cacheinfra "github.com/guliangiam/guliangiam/internal/infra/cache"
+	apperrors "github.com/guliangiam/guliangiam/internal/platform/errors"
 )
 
 // CachedRepository wraps a sessions.Repository with a SessionCache decorator.
@@ -67,6 +68,37 @@ func (c *CachedRepository) GetByID(ctx context.Context, id string) (*domainsessi
 	}
 
 	return s, nil
+}
+
+// GetByTokenHash resolves the external credential through the database and then
+// uses the internal session ID for cache fill/lookup. Internal IDs are no longer
+// bearer secrets, so keeping the existing cache key preserves all revocation and
+// invalidation behavior without exposing a replayable value (ADR-040 D4).
+func (c *CachedRepository) GetByTokenHash(ctx context.Context, tokenHash string) (*domainsessions.Session, error) {
+	credentialRepo, ok := c.next.(domainsessions.CredentialRepository)
+	if !ok {
+		// Fail closed rather than panicking: a decorator that drops the optional
+		// credential capability must not silently fall back to UUID lookup.
+		return nil, apperrors.NewUnavailable("session credential lookup is not supported by the underlying repository")
+	}
+	s, err := credentialRepo.GetByTokenHash(ctx, tokenHash)
+	if err != nil {
+		return nil, err
+	}
+	if !s.IsExpired(time.Now()) && !s.IsRevoked() {
+		c.cache.Set(ctx, s)
+	}
+	return s, nil
+}
+
+// GetActivity delegates the authoritative liveness read to the raw repository.
+// It must never be served from the cache being validated.
+func (c *CachedRepository) GetActivity(ctx context.Context, id string) (*domainsessions.Session, error) {
+	activityRepo, ok := c.next.(domainsessions.ActivityRepository)
+	if !ok {
+		return nil, apperrors.NewUnavailable("session activity lookup is not supported by the underlying repository")
+	}
+	return activityRepo.GetActivity(ctx, id)
 }
 
 // GetByIDForOrganization is the tenant-scoped read used by management by-ID

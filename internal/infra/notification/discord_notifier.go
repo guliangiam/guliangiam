@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"io"
 	"net/http"
 
 	"github.com/guliangiam/guliangiam/internal/platform/ssrf"
@@ -55,13 +54,15 @@ func (n *DiscordNotifier) Send(ctx context.Context, notif *Notification) error {
 
 	resp, err := n.HTTPClient.Do(req)
 	if err != nil {
-		return apperrors.WrapInternalf(err, "discord notification: send request")
+		return providerTransportError("discord", "send request", err)
 	}
 	defer resp.Body.Close()
 
 	if resp.StatusCode != http.StatusNoContent && resp.StatusCode != http.StatusOK {
-		respBody, _ := io.ReadAll(resp.Body)
-		return apperrors.NewInternalf("discord notification: unexpected status %d: %s", resp.StatusCode, string(respBody))
+		if _, err := readProviderResponseBody("discord", resp); err != nil {
+			return err
+		}
+		return providerHTTPError("discord", resp.StatusCode)
 	}
 
 	return nil

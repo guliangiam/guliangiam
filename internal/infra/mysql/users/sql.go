@@ -40,7 +40,8 @@ LEFT JOIN ` + "`user_signin_tracking`" + ` st ON st.user_id = u.id
 LEFT JOIN ` + "`user_mfa_config`" + ` mc ON mc.user_id = u.id
 LEFT JOIN ` + "`user_financials`" + ` fin ON fin.user_id = u.id
 LEFT JOIN ` + "`user_collections`" + ` col ON col.user_id = u.id
-LEFT JOIN ` + "`user_custom_attributes`" + ` ca ON ca.user_id = u.id`
+LEFT JOIN ` + "`user_custom_attributes`" + ` ca ON ca.user_id = u.id
+LEFT JOIN ` + "`user_profiles`" + ` p ON p.user_id = u.id AND p.deleted_at IS NULL`
 
 	queryGetUserByID = `SELECT ` + userAggregateColumns + userAggregateFrom + `
 WHERE u.id = ? AND u.deleted_at IS NULL`
@@ -62,8 +63,10 @@ WHERE (? = '' OR u.organization_id = ?) AND u.username = ? AND u.deleted_at IS N
 
 	// queryGetUserByLoginIdentifier 与 PG 同构：用户名精确 > 邮箱忽略大小写 > 手机号精确。
 	// MySQL 没有 schema 前缀与 resolve_org_id 函数，租户谓词直接用两个 ?。
+	// userAggregateFrom 已 LEFT JOIN user_profiles p；此处不能再次 JOIN 同一
+	// 别名，否则 MySQL 在 preparing 阶段直接报 Error 1066 (Not unique table/alias)，
+	// 登录会被误判为凭据失败。
 	queryGetUserByLoginIdentifier = `SELECT ` + userAggregateColumns + userAggregateFrom + `
-LEFT JOIN ` + "`user_profiles`" + ` p ON p.user_id = u.id AND p.deleted_at IS NULL
 WHERE (? = '' OR u.organization_id = ?) AND u.deleted_at IS NULL
   AND (u.username = ? OR LOWER(p.email) = LOWER(?) OR p.phone = ?)
 LIMIT 5`
@@ -79,6 +82,7 @@ WHERE (? = '' OR u.organization_id = ?)
 	queryCountUsers = `
 SELECT COUNT(*)
 FROM ` + "`users`" + ` u
+LEFT JOIN ` + "`user_profiles`" + ` p ON p.user_id = u.id AND p.deleted_at IS NULL
 WHERE (? = '' OR u.organization_id = ?)
   AND (? = '' OR u.username LIKE CONCAT('%', ?, '%') OR u.external_id LIKE CONCAT('%', ?, '%'))
   AND u.deleted_at IS NULL
@@ -160,11 +164,23 @@ SET external_id = ?,
     revision = revision + 1
   WHERE id = ? AND revision = ? AND organization_id = ? AND deleted_at IS NULL`
 
-	// queryUserExistsForOrganization 只在 scoped UPDATE 影响 0 行后被调用，用来区分
-	// 「同租户但 revision 过期」（Conflict）与「跨租户/不存在」（NotFound）。MySQL
-	// 无 RLS，谓词必须显式带 organization_id，且与 UPDATE 完全同构。
+	// queryUserExistsForOrganization is the general tenant-scoped existence
+	// probe for user aggregate child writes. MySQL has no RLS, so the explicit
+	// organization_id and soft-delete predicates bound visibility.
 	queryUserExistsForOrganization = `
 SELECT 1 FROM ` + "`users`" + `
+WHERE id = ? AND organization_id = ? AND deleted_at IS NULL`
+
+	// queryUserRevisionByID and queryUserRevisionForOrganization classify an
+	// ambiguous zero-row CAS result. Their visibility predicates must match the
+	// corresponding core UPDATE exactly; the scoped probe must never reveal a
+	// row owned by another organization.
+	queryUserRevisionByID = `
+SELECT revision FROM ` + "`users`" + `
+WHERE id = ?`
+
+	queryUserRevisionForOrganization = `
+SELECT revision FROM ` + "`users`" + `
 WHERE id = ? AND organization_id = ? AND deleted_at IS NULL`
 
 	queryUpsertUserSigninTracking = `

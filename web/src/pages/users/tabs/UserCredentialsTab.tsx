@@ -15,6 +15,7 @@ import {
 import { useQueryClient } from "@tanstack/react-query";
 import { CopyOutlined, ExclamationCircleOutlined, WarningOutlined } from "@ant-design/icons";
 import { useTranslation } from "react-i18next";
+import { copyText } from "@/shared/lib/clipboard";
 import { usePermissions } from "@/shared/hooks/usePermissions";
 import { FormSection } from "@/shared/ui/FormSection";
 import { PasswordModal } from "@/shared/ui/PasswordModal";
@@ -68,11 +69,8 @@ export default function UserCredentialsTab({
   const [confirmOpen, setConfirmOpen] = useState(false);
 
   const copySecret = async (text: string) => {
-    try {
-      await navigator.clipboard.writeText(text);
-    } catch {
-      /* 静默：用户可能禁用了剪贴板权限，不阻塞主流程。 */
-    }
+    // 静默降级：非安全上下文或用户拒绝剪贴板权限时，不阻塞口令重置主流程。
+    await copyText(text);
   };
 
   const openConfirm = () => setConfirmOpen(true);
@@ -99,7 +97,7 @@ export default function UserCredentialsTab({
                 hasPassword={getBool(user?.credentialSummary, "hasPassword")}
                 disabled={!user}
                 onSuccess={() => {
-                  // 重置后 credentialSummary（hasPassword/lastChangePasswordTime）
+                  // 重置后 credentialSummary（hasPassword/passwordUpdatedAt）
                   // 已过期；详情页主查询键为 ["user","path",…]，按前缀失效。
                   void queryClient.invalidateQueries({ queryKey: ["user"] });
                 }}
@@ -109,7 +107,10 @@ export default function UserCredentialsTab({
         )}
         <Row gutter={16} style={{ marginTop: 16 }}>
           <Col span={12}>
-            <Form.Item label={t("resource:user.rotateAccessSecret")}>
+            <Form.Item
+              label={t("resource:user.rotateAccessSecret")}
+              data-help-field="rotateAccessSecret"
+            >
               <Button
                 danger
                 onClick={openConfirm}
@@ -158,10 +159,10 @@ export default function UserCredentialsTab({
             )}
           </Descriptions.Item>
           <Descriptions.Item label={t("resource:user.passwordAlgorithm")}>
-            {getStr(user?.credentialSummary, "algorithm") || "-"}
+            {getStr(user?.credentialSummary, "passwordAlgo") || "-"}
           </Descriptions.Item>
           <Descriptions.Item label={t("resource:user.lastPasswordChange")}>
-            {formatDateTime(getStr(user?.credentialSummary, "lastChangePasswordTime"))}
+            {formatDateTime(getStr(user?.credentialSummary, "passwordUpdatedAt"))}
           </Descriptions.Item>
           <Descriptions.Item label={t("resource:user.hasAccessKey")}>
             {getBool(user?.credentialSummary, "hasAccessKey") ? (
@@ -176,7 +177,7 @@ export default function UserCredentialsTab({
             </Typography.Text>
           </Descriptions.Item>
           <Descriptions.Item label={t("resource:user.secretLastRotated")}>
-            {formatDateTime(getStr(user?.credentialSummary, "secretLastRotated"))}
+            {formatDateTime(getStr(user?.credentialSummary, "accessSecretRotatedAt"))}
           </Descriptions.Item>
           <Descriptions.Item label={t("resource:user.lastLogin")}>
             {formatDateTime(user?.lastSigninAt)}

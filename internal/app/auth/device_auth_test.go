@@ -17,7 +17,7 @@ import (
 	"go.uber.org/mock/gomock"
 )
 
-func newDeviceAuthTestSvc(uow *uowmock.MockAuthUoW) Service {
+func newDeviceAuthTestSvc(uow *uowmock.AuditAuthUnitOfWork) Service {
 	return Service{
 		Clock:         clock.SystemClock{},
 		UUIDGenerator: platformuuid.V7Generator{},
@@ -33,7 +33,7 @@ func TestDeviceAuthorize_ClientIDRequired(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	svc := newDeviceAuthTestSvc(uowmock.NewMockAuthUoW(ctrl))
+	svc := newDeviceAuthTestSvc(uowmock.NewAuditAuthUnitOfWork(ctrl))
 	_, err := svc.DeviceAuthorize(context.Background(), DeviceAuthorizeCommand{})
 	require.Error(t, err)
 }
@@ -42,7 +42,7 @@ func TestDeviceAuthorize_Success_CreatesCode(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	uow := uowmock.NewMockAuthUoW(ctrl)
+	uow := uowmock.NewAuditAuthUnitOfWork(ctrl)
 	dacRepo := deviceauthmock.NewMockRepository(ctrl)
 	uow.EXPECT().DeviceAuthCodes().Return(dacRepo)
 	dacRepo.EXPECT().Create(gomock.Any(), gomock.Any()).DoAndReturn(
@@ -74,7 +74,7 @@ func TestDeviceAuthorize_CreateError_WrapsInternal(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	uow := uowmock.NewMockAuthUoW(ctrl)
+	uow := uowmock.NewAuditAuthUnitOfWork(ctrl)
 	dacRepo := deviceauthmock.NewMockRepository(ctrl)
 	uow.EXPECT().DeviceAuthCodes().Return(dacRepo)
 	dacRepo.EXPECT().Create(gomock.Any(), gomock.Any()).Return(assert.AnError)
@@ -97,7 +97,7 @@ func TestDeviceVerify_UserCodeRequired(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	svc := newDeviceAuthTestSvc(uowmock.NewMockAuthUoW(ctrl))
+	svc := newDeviceAuthTestSvc(uowmock.NewAuditAuthUnitOfWork(ctrl))
 	err := svc.DeviceVerify(context.Background(), DeviceVerifyCommand{})
 	require.Error(t, err)
 }
@@ -107,7 +107,7 @@ func TestDeviceVerify_Success_UpdatesVerification(t *testing.T) {
 	defer ctrl.Finish()
 
 	now := time.Now().UTC()
-	uow := uowmock.NewMockAuthUoW(ctrl)
+	uow := uowmock.NewAuditAuthUnitOfWork(ctrl)
 	dacRepo := deviceauthmock.NewMockRepository(ctrl)
 	uow.EXPECT().DeviceAuthCodes().Return(dacRepo).Times(2)
 
@@ -144,7 +144,7 @@ func TestDeviceVerify_Expired_ReturnsInvalid(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	uow := uowmock.NewMockAuthUoW(ctrl)
+	uow := uowmock.NewAuditAuthUnitOfWork(ctrl)
 	dacRepo := deviceauthmock.NewMockRepository(ctrl)
 	uow.EXPECT().DeviceAuthCodes().Return(dacRepo)
 
@@ -169,7 +169,7 @@ func TestDeviceVerify_AlreadyVerified_ReturnsConflict(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	uow := uowmock.NewMockAuthUoW(ctrl)
+	uow := uowmock.NewAuditAuthUnitOfWork(ctrl)
 	dacRepo := deviceauthmock.NewMockRepository(ctrl)
 	uow.EXPECT().DeviceAuthCodes().Return(dacRepo)
 
@@ -201,7 +201,7 @@ func TestCancelDeviceAuthorization_DeviceCodeRequired(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	svc := newDeviceAuthTestSvc(uowmock.NewMockAuthUoW(ctrl))
+	svc := newDeviceAuthTestSvc(uowmock.NewAuditAuthUnitOfWork(ctrl))
 	err := svc.CancelDeviceAuthorization(context.Background(), DeviceCancelCommand{})
 	require.Error(t, err)
 }
@@ -210,7 +210,7 @@ func TestCancelDeviceAuthorization_Success(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	uow := uowmock.NewMockAuthUoW(ctrl)
+	uow := uowmock.NewAuditAuthUnitOfWork(ctrl)
 	dacRepo := deviceauthmock.NewMockRepository(ctrl)
 	uow.EXPECT().DeviceAuthCodes().Return(dacRepo).Times(2)
 
@@ -237,7 +237,7 @@ func TestCancelDeviceAuthorization_AlreadyVerified_ReturnsConflict(t *testing.T)
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	uow := uowmock.NewMockAuthUoW(ctrl)
+	uow := uowmock.NewAuditAuthUnitOfWork(ctrl)
 	dacRepo := deviceauthmock.NewMockRepository(ctrl)
 	uow.EXPECT().DeviceAuthCodes().Return(dacRepo)
 

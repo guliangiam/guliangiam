@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"github.com/guliangiam/guliangiam/internal/platform/clock"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -15,6 +16,8 @@ import (
 	apppkg "github.com/guliangiam/guliangiam/internal/app/users"
 	userdomain "github.com/guliangiam/guliangiam/internal/domain/users"
 	usermock "github.com/guliangiam/guliangiam/internal/domain/users/mock"
+	apperrors "github.com/guliangiam/guliangiam/internal/platform/errors"
+	"github.com/guliangiam/guliangiam/internal/platform/scopeauthorizer"
 	"github.com/guliangiam/guliangiam/internal/platform/tenantctx"
 	authtransport "github.com/guliangiam/guliangiam/internal/transport/http/api/v1/auth"
 	"github.com/stretchr/testify/assert"
@@ -468,7 +471,7 @@ func globalUsersFixture(t *testing.T) (chi.Router, *usermock.MockRepository) {
 	uow.EXPECT().Users().Return(repo).AnyTimes()
 
 	router := testRouter()
-	RegisterGlobalChiRoutes(router, Handler{Service: apppkg.Service{UOW: uow}})
+	RegisterGlobalChiRoutes(router, Handler{Service: apppkg.Service{Clock: clock.SystemClock{}, UOW: uow}})
 	return router, repo
 }
 
@@ -533,6 +536,128 @@ func TestGlobalUsers_RequiresPlatformAdmin(t *testing.T) {
 				assert.Equal(t, forgedOrgSessionID, response.Items[0].OrganizationID)
 				assert.Equal(t, forgedOrgRequestID, response.Items[1].OrganizationID)
 			}
+		})
+	}
+}
+
+type impersonateRouteAuthorizerFunc func(context.Context, scopeauthorizer.AuthorizationRequest) (scopeauthorizer.AuthorizationResult, error)
+
+func (f impersonateRouteAuthorizerFunc) Authorize(ctx context.Context, req scopeauthorizer.AuthorizationRequest) (scopeauthorizer.AuthorizationResult, error) {
+	return f(ctx, req)
+}
+
+func impersonateRouteRequest(session *authtransport.SessionContext) *http.Request {
+	const organizationID = "22222222-2222-4222-8222-222222222222"
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/users/11111111-1111-4111-8111-111111111111/impersonate", nil)
+	ctx := tenantctx.WithTenantScope(req.Context(), organizationID, "org", tenantctx.TenantFilterStrict)
+	if session != nil {
+		ctx = authtransport.WithSessionContext(ctx, *session)
+	}
+	return req.WithContext(ctx)
+}
+
+func TestImpersonateRoute_FailsClosedBeforeMinting(t *testing.T) {
+	validSession := authtransport.SessionContext{
+		UserID: "33333333-3333-4333-8333-333333333333", OrganizationID: "22222222-2222-4222-8222-222222222222",
+		OrganizationSlug: "org", Username: "admin", PrincipalType: "platform_admin",
+	}
+	allow := impersonateRouteAuthorizerFunc(func(context.Context, scopeauthorizer.AuthorizationRequest) (scopeauthorizer.AuthorizationResult, error) {
+		return scopeauthorizer.AuthorizationResult{Allowed: true}, nil
+	})
+	tests := []struct {
+		name       string
+		session    *authtransport.SessionContext
+		authorizer scopeauthorizer.ScopeAuthorizer
+		wantStatus int
+		wantCode   apperrors.Code
+	}{
+		{name: "missing authorizer", session: &validSession, wantStatus: http.StatusServiceUnavailable, wantCode: apperrors.CodeUnavailable},
+		{name: "missing session", authorizer: allow, wantStatus: http.StatusUnauthorized, wantCode: apperrors.CodeUnauthorized},
+		{name: "missing user id", session: &authtransport.SessionContext{OrganizationID: validSession.OrganizationID, OrganizationSlug: "org", Username: "admin"}, authorizer: allow, wantStatus: http.StatusUnauthorized, wantCode: apperrors.CodeUnauthorized},
+		{name: "invalid user id", session: &authtransport.SessionContext{UserID: "not-a-uuid", OrganizationID: validSession.OrganizationID, OrganizationSlug: "org", Username: "admin"}, authorizer: allow, wantStatus: http.StatusUnauthorized, wantCode: apperrors.CodeUnauthorized},
+		{name: "invalid organization id", session: &authtransport.SessionContext{UserID: validSession.UserID, OrganizationID: "not-a-uuid", OrganizationSlug: "org", Username: "admin"}, authorizer: allow, wantStatus: http.StatusUnauthorized, wantCode: apperrors.CodeUnauthorized},
+		{name: "missing username", session: &authtransport.SessionContext{UserID: validSession.UserID, OrganizationID: validSession.OrganizationID, OrganizationSlug: "org"}, authorizer: allow, wantStatus: http.StatusUnauthorized, wantCode: apperrors.CodeUnauthorized},
+		{name: "missing organization slug", session: &authtransport.SessionContext{UserID: validSession.UserID, OrganizationID: validSession.OrganizationID, Username: "admin"}, authorizer: allow, wantStatus: http.StatusUnauthorized, wantCode: apperrors.CodeUnauthorized},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			router := testRouter()
+			RegisterChiRoutes(router, Handler{Service: apppkg.Service{}, ScopeAuthorizer: tt.authorizer})
+			recorder := httptest.NewRecorder()
+			router.ServeHTTP(recorder, impersonateRouteRequest(tt.session))
+			require.Equal(t, tt.wantStatus, recorder.Code, recorder.Body.String())
+			assert.Contains(t, recorder.Body.String(), `"code":"`+string(tt.wantCode)+`"`)
+		})
+	}
+}
+
+func TestImpersonateRoute_InvalidTargetTenantRejectedBeforeAuthorization(t *testing.T) {
+	validSession := authtransport.SessionContext{
+		UserID: "33333333-3333-4333-8333-333333333333", OrganizationID: "22222222-2222-4222-8222-222222222222",
+		OrganizationSlug: "org", Username: "admin", PrincipalType: "platform_admin",
+	}
+	for _, targetOrganizationID := range []string{"not-a-uuid", "00000000-0000-0000-0000-000000000000"} {
+		t.Run(targetOrganizationID, func(t *testing.T) {
+			calls := 0
+			authorizer := impersonateRouteAuthorizerFunc(func(context.Context, scopeauthorizer.AuthorizationRequest) (scopeauthorizer.AuthorizationResult, error) {
+				calls++
+				return scopeauthorizer.AuthorizationResult{Allowed: true}, nil
+			})
+			router := testRouter()
+			RegisterChiRoutes(router, Handler{Service: apppkg.Service{}, ScopeAuthorizer: authorizer})
+			req := httptest.NewRequest(http.MethodPost,
+				"/api/v1/users/11111111-1111-4111-8111-111111111111/impersonate?organizationId="+targetOrganizationID, nil)
+			ctx := tenantctx.WithTenantScope(req.Context(), validSession.OrganizationID, "org", tenantctx.TenantFilterSuperAdmin)
+			ctx = authtransport.WithSessionContext(ctx, validSession)
+			recorder := httptest.NewRecorder()
+			router.ServeHTTP(recorder, req.WithContext(ctx))
+
+			require.Equal(t, http.StatusBadRequest, recorder.Code, recorder.Body.String())
+			assert.Contains(t, recorder.Body.String(), `"code":"invalid_argument"`)
+			assert.Zero(t, calls, "an invalid target tenant must be rejected before authorization")
+		})
+	}
+}
+
+func TestImpersonateRoute_AuthorizationFailureRejected(t *testing.T) {
+	validSession := authtransport.SessionContext{
+		UserID: "33333333-3333-4333-8333-333333333333", OrganizationID: "22222222-2222-4222-8222-222222222222",
+		OrganizationSlug: "org", Username: "admin", PrincipalType: "platform_admin",
+	}
+	tests := []struct {
+		name       string
+		result     scopeauthorizer.AuthorizationResult
+		err        error
+		wantStatus int
+		wantCode   string
+	}{
+		{name: "denied", result: scopeauthorizer.AuthorizationResult{Allowed: false, Reason: "ticket required"}, wantStatus: http.StatusForbidden, wantCode: "forbidden"},
+		{name: "internal error", err: apperrors.NewInternal("authorizer unavailable"), wantStatus: http.StatusInternalServerError, wantCode: "internal"},
+		{name: "unavailable", err: apperrors.NewUnavailable("authorizer unavailable"), wantStatus: http.StatusServiceUnavailable, wantCode: "unavailable"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			calls := 0
+			var gotRequest scopeauthorizer.AuthorizationRequest
+			authorizer := impersonateRouteAuthorizerFunc(func(_ context.Context, req scopeauthorizer.AuthorizationRequest) (scopeauthorizer.AuthorizationResult, error) {
+				calls++
+				gotRequest = req
+				return tt.result, tt.err
+			})
+			router := testRouter()
+			RegisterChiRoutes(router, Handler{Service: apppkg.Service{}, ScopeAuthorizer: authorizer})
+			recorder := httptest.NewRecorder()
+			router.ServeHTTP(recorder, impersonateRouteRequest(&validSession))
+			require.Equal(t, tt.wantStatus, recorder.Code, recorder.Body.String())
+			assert.Contains(t, recorder.Body.String(), `"code":"`+tt.wantCode+`"`)
+			assert.Equal(t, 1, calls)
+			assert.Equal(t, validSession.UserID, gotRequest.ActorID.String())
+			assert.Equal(t, scopeauthorizer.PrincipalPlatformAdmin, gotRequest.ActorType)
+			assert.Equal(t, validSession.OrganizationID, gotRequest.SourceTenant.String())
+			assert.Equal(t, validSession.OrganizationID, gotRequest.TargetTenant.String())
+			assert.Equal(t, "users", gotRequest.ResourceType)
+			assert.Equal(t, "impersonate", gotRequest.Action)
+			assert.Equal(t, scopeauthorizer.RiskCritical, gotRequest.RiskLevel)
 		})
 	}
 }

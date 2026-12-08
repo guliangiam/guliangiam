@@ -35,18 +35,30 @@ func TestRecordStatements_HaveAnOrderBySlot(t *testing.T) {
 			assert.Contains(t, query, "{ORDER_BY}",
 				"the statement must leave a slot for the ORDER BY clause; "+
 					"a hardcoded clause is what made sortField a no-op")
+			assert.Contains(t, query, "{OUTER_ORDER_BY}",
+				"the outer display query must preserve the paginated order")
 			assert.NotContains(t, query, "ORDER BY created_at DESC",
 				"the default order must come from the sort spec, not the statement")
 
-			// And the slot must actually accept a clause.
-			rendered := strings.Replace(query, "{ORDER_BY}", "ORDER BY created_at DESC, id ASC", 1)
+			rendered := strings.NewReplacer(
+				"{ORDER_BY}", "ORDER BY created_at DESC, id ASC",
+				"{OUTER_ORDER_BY}", "ORDER BY r.created_at DESC, r.id ASC",
+			).Replace(query)
 			assert.Contains(t, rendered, "ORDER BY created_at DESC, id ASC")
+			assert.Contains(t, rendered, "ORDER BY r.created_at DESC, r.id ASC")
 			assert.NotContains(t, rendered, "{ORDER_BY}")
+			assert.NotContains(t, rendered, "{OUTER_ORDER_BY}")
 			// The ILIKE wildcards must survive the substitution: they are literal
 			// percent signs, not format verbs.
 			assert.Contains(t, rendered, "ILIKE '%' ||")
 		})
 	}
+}
+
+func TestAuditLogStatements_HaveStableOrder(t *testing.T) {
+	assert.Contains(t, queryListAuditLogs, "ORDER BY created_at DESC, id ASC")
+	assert.Contains(t, queryListAuditLogs, "ORDER BY r.created_at DESC, r.id ASC")
+	assert.Contains(t, queryListLoginLogs, "ORDER BY logs.created_at DESC, logs.id ASC")
 }
 
 func TestRecordSortSpec_Contract(t *testing.T) {
@@ -87,7 +99,7 @@ func TestRecordSortSpec_Contract(t *testing.T) {
 // The rendered statement must still be a single statement with the expected
 // placeholder count — interpolating a clause must not introduce another verb.
 func TestRecordStatements_PlaceholdersSurviveInterpolation(t *testing.T) {
-	rendered := strings.Replace(queryListRecords, "{ORDER_BY}", "ORDER BY created_at DESC, id ASC", 1)
+	rendered := renderRecordQuery(queryListRecords, "ORDER BY created_at DESC, id ASC")
 	assert.Equal(t, 1, strings.Count(rendered, "FROM guliangiam.records"))
 	assert.NotContains(t, rendered, ";", "the statement must not gain a terminator")
 	assert.Equal(t, 8, countPlaceholders(rendered), "list uses $1..$8")

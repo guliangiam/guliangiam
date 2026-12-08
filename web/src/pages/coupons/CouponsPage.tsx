@@ -25,8 +25,6 @@ type CouponParams = {
   page: number;
   pageSize: number;
   search?: string;
-  sortBy?: string;
-  sortOrder?: "asc" | "desc";
   state?: string;
   discountType?: string;
 };
@@ -51,8 +49,6 @@ export default function CouponsPage() {
     rowKey: "name",
     // 删除 API 只认 UUID id；rowKey 是 name，批删必须映射。
     rowKeyToDeleteKey: (record) => record.id,
-    defaultSortField: "name",
-    defaultSortOrder: "ascend",
     searchableColumns: [
       { dataIndex: "name", label: tc("name") },
       { dataIndex: "displayName", label: tc("displayName") },
@@ -153,23 +149,11 @@ export default function CouponsPage() {
     // ── Hooks ──
     enabled: account !== null,
     buildQueryKey: (p) =>
-      [
-        "coupons",
-        "paginated",
-        p.page,
-        p.pageSize,
-        p.search,
-        p.sortBy,
-        p.sortOrder,
-        p.state,
-        p.discountType,
-      ] as const,
-    buildParams: ({ page, pageSize, search, sortField, sortOrder, filters }) => ({
+      ["coupons", "paginated", p.page, p.pageSize, p.search, p.state, p.discountType] as const,
+    buildParams: ({ page, pageSize, search, filters }) => ({
       page,
       pageSize,
       search: search || undefined,
-      sortBy: sortField || undefined,
-      sortOrder: sortOrder === "ascend" ? "asc" : sortOrder === "descend" ? "desc" : undefined,
       filters: {
         ...((filters.state as string | undefined) !== undefined ? { state: filters.state } : {}),
         ...((filters.discountType as string | undefined) !== undefined

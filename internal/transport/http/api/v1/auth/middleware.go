@@ -7,13 +7,19 @@ import (
 	"time"
 
 	appauth "github.com/guliangiam/guliangiam/internal/app/auth"
+	apperrors "github.com/guliangiam/guliangiam/internal/platform/errors"
 	"github.com/guliangiam/guliangiam/internal/platform/scopeauthorizer"
+	"github.com/guliangiam/guliangiam/internal/transport/http/route"
 )
 
 // ImpersonationSessionResolver resolves an opaque impersonation token into a
 // trusted session projection. It is an optional capability of the auth service.
 type ImpersonationSessionResolver interface {
 	ResolveImpersonationSession(ctx context.Context, rawToken string) (*appauth.ImpersonationSession, error)
+}
+
+type PushMfaBearerResolver interface {
+	ResolvePushMfaBearerSession(ctx context.Context, rawToken string, now time.Time) (*appauth.PushMfaBearerSession, error)
 }
 
 // SessionContextMiddleware 解析 session context（repository + header 两种来源）。
@@ -39,7 +45,10 @@ func SessionContextMiddleware(handler Handler, jwtIssuer TokenVerifier, principa
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			// 会话只来自仓库：历史 HMAC 签名 Cookie（不落库、因此不受撤销约束）的解码兼容
 			// 已随 OPEN-API-19 一并删除，不再存在「无对应会话行即成立」的来源。
-			if session, ok := sessionContextFromRepository(r, handler); ok {
+			if session, ok, err := sessionContextFromRepository(r, handler); err != nil {
+				route.WriteError(w, r, err)
+				return
+			} else if ok {
 				// 显式携带且绑定到本 cookie 用户的 imp token 优先于 cookie 身份；
 				// 无关/未绑定 token 一律忽略，cookie 会话原样保留。
 				if override, bound := impersonationOverrideForCookie(r, session.UserID, impersonation); bound {
@@ -54,6 +63,26 @@ func SessionContextMiddleware(handler Handler, jwtIssuer TokenVerifier, principa
 				fillPrincipalType(r.Context(), &session, resolver)
 				next.ServeHTTP(w, r.WithContext(WithSessionContext(r.Context(), session)))
 				return
+			}
+
+			if handler.Service != nil && isPushMfaBearerEndpoint(r.Method, r.URL.Path) {
+				accessToken := accessTokenFromRequest(r)
+				var bearer PushMfaBearerResolver = handler.Service
+				session, err := bearer.ResolvePushMfaBearerSession(r.Context(), accessToken, time.Now())
+				if err != nil && apperrors.FromError(err).Code != apperrors.CodeUnauthorized {
+					route.WriteError(w, r, err)
+					return
+				}
+				if err == nil && session != nil {
+					projected := SessionContext{
+						UserID: session.UserID, Username: session.Username,
+						OrganizationID: session.OrganizationID, OrganizationSlug: session.OrganizationSlug,
+						AccessToken: accessToken, Source: "header", CredentialKind: appauth.PushMfaCredentialKind, AuthTime: time.Now(),
+					}
+					fillPrincipalType(r.Context(), &projected, resolver)
+					next.ServeHTTP(w, r.WithContext(WithSessionContext(r.Context(), projected)))
+					return
+				}
 			}
 
 			next.ServeHTTP(w, r)
@@ -98,6 +127,21 @@ func impersonationOverrideForCookie(r *http.Request, cookieUserID string, resolv
 		return SessionContext{}, false
 	}
 	return impersonationSessionContext(session, accessToken), true
+}
+
+func isPushMfaBearerEndpoint(method, path string) bool {
+	const challengePrefix = "/api/v1/auth/login-challenges/"
+	if path == "/api/v1/auth/mfa/push/verify" {
+		return method == http.MethodPost
+	}
+	if !strings.HasPrefix(path, challengePrefix) {
+		return false
+	}
+	challengePath := strings.TrimPrefix(path, challengePrefix)
+	if method == http.MethodGet {
+		return challengePath != "" && !strings.Contains(challengePath, "/")
+	}
+	return method == http.MethodPost && (strings.HasSuffix(challengePath, "/approve") || strings.HasSuffix(challengePath, "/reject"))
 }
 
 // fillPrincipalType 如果有 resolver 则填充 session.PrincipalType。

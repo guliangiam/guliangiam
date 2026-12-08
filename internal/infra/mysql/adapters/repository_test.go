@@ -226,7 +226,7 @@ func TestRepository_Update(t *testing.T) {
 			sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(),
 			sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(),
 			sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(),
-			testAdapterID, int64(1), testOrgID, // id + revision + organization_id
+			testAdapterID, int64(0), testOrgID, // id + revision + organization_id
 		).
 		WillReturnResult(sqlmock.NewResult(1, 1))
 
@@ -257,9 +257,12 @@ func TestRepository_Update_RevisionConflict(t *testing.T) {
 			sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(),
 			sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(),
 			sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(),
-			testAdapterID, int64(1), testOrgID,
+			testAdapterID, int64(0), testOrgID,
 		).
 		WillReturnResult(sqlmock.NewResult(1, 0)) // 0 rows affected = conflict
+	mock.ExpectQuery(regexp.QuoteMeta(querySelectRevision)).
+		WithArgs(testAdapterID, testOrgID).
+		WillReturnRows(sqlmock.NewRows([]string{"revision"}).AddRow(int64(7)))
 
 	r := NewRepository(db)
 	a := &domain.Adapter{
@@ -270,8 +273,10 @@ func TestRepository_Update_RevisionConflict(t *testing.T) {
 		UpdatedAt:      fixedNow,
 	}
 	err := r.Update(context.Background(), a)
-	assert.Error(t, err)
-	assert.Contains(t, err.Error(), "revision conflict")
+	var appErr *apperrors.Error
+	require.ErrorAs(t, err, &appErr)
+	assert.Equal(t, apperrors.CodePreconditionFailed, appErr.Code)
+	assert.Equal(t, int64(7), appErr.Meta["revision"])
 }
 
 // TestRepository_Update_CrossTenantNoRows pins that an update scoped to
@@ -286,15 +291,20 @@ func TestRepository_Update_CrossTenantNoRows(t *testing.T) {
 			sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(),
 			sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(),
 			sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(),
-			testAdapterID, int64(1), "other-org",
+			testAdapterID, int64(0), "other-org",
 		).
 		WillReturnResult(sqlmock.NewResult(1, 0))
+	mock.ExpectQuery(regexp.QuoteMeta(querySelectRevision)).
+		WithArgs(testAdapterID, "other-org").
+		WillReturnError(sql.ErrNoRows)
 
 	r := NewRepository(db)
 	a := &domain.Adapter{ID: testAdapterID, OrganizationID: "other-org", Revision: 1, UpdatedAt: fixedNow}
 	err := r.Update(context.Background(), a)
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "revision conflict")
+	var appErr *apperrors.Error
+	require.ErrorAs(t, err, &appErr)
+	assert.Equal(t, apperrors.CodeNotFound, appErr.Code)
+	assert.NoError(t, mock.ExpectationsWereMet())
 }
 
 // ── Delete ───────────────────────────────────────────────────────

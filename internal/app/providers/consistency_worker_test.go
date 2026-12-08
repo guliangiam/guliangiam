@@ -95,7 +95,7 @@ func TestConsistencyWorkerCleanRunWritesCompletedEvidence(t *testing.T) {
 	now := time.Date(2026, time.October, 27, 10, 0, 0, 0, time.UTC)
 	worker := NewConsistencyWorker(
 		consistencyRepositoryStub{registrations: registrations, details: details},
-		testUnitOfWork{outboxRepo: outbox}, fakeClock{fixedTime: now}, &consistencyUUIDGenerator{}, time.Hour, nil,
+		&testUnitOfWork{outboxRepo: outbox}, fakeClock{fixedTime: now}, &consistencyUUIDGenerator{}, time.Hour, nil,
 	)
 
 	report, err := worker.RunOnce(context.Background())
@@ -174,7 +174,7 @@ func TestConsistencyWorkerReportsDifferencesWithoutMutatingInput(t *testing.T) {
 	outbox := &providerOutboxRepo{}
 	worker := NewConsistencyWorker(
 		consistencyRepositoryStub{registrations: registrations, details: details},
-		testUnitOfWork{outboxRepo: outbox}, fakeClock{fixedTime: deletedAt}, &consistencyUUIDGenerator{}, time.Hour, nil,
+		&testUnitOfWork{outboxRepo: outbox}, fakeClock{fixedTime: deletedAt}, &consistencyUUIDGenerator{}, time.Hour, nil,
 	)
 
 	report, err := worker.RunOnce(context.Background())
@@ -213,7 +213,7 @@ func TestConsistencyWorkerRollsBackEvidenceWhenEnqueueFails(t *testing.T) {
 	outbox := &consistencyFailingOutbox{}
 	worker := NewConsistencyWorker(
 		consistencyRepositoryStub{registrations: registrations, details: details},
-		testUnitOfWork{outboxRepo: outbox}, fakeClock{fixedTime: time.Now()}, &consistencyUUIDGenerator{}, time.Hour, nil,
+		&testUnitOfWork{outboxRepo: outbox}, fakeClock{fixedTime: time.Now()}, &consistencyUUIDGenerator{}, time.Hour, nil,
 	)
 
 	_, err := worker.RunOnce(context.Background())

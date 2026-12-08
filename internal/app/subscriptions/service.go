@@ -6,6 +6,8 @@ import (
 	"time"
 
 	appuow "github.com/guliangiam/guliangiam/internal/app/uow"
+
+	commerceuow "github.com/guliangiam/guliangiam/internal/app/uow/commerce"
 	domain "github.com/guliangiam/guliangiam/internal/domain/subscriptions"
 	"github.com/guliangiam/guliangiam/internal/platform/clock"
 	apperrors "github.com/guliangiam/guliangiam/internal/platform/errors"
@@ -15,11 +17,11 @@ import (
 type Service struct {
 	Clock clock.Clock
 	UUID  platformuuid.Generator
-	UOW   appuow.CommerceUoW
+	UOW   commerceuow.CommerceUnitOfWork
 }
 
 func NewService(clk clock.Clock, uuidGenerator platformuuid.Generator, unitOfWork appuow.UnitOfWork) Service {
-	return Service{Clock: clk, UUID: uuidGenerator, UOW: unitOfWork}
+	return Service{Clock: clk, UUID: uuidGenerator, UOW: commerceuow.NewUnitOfWork(unitOfWork)}
 }
 
 type ListSubscriptionsQuery struct {
@@ -115,7 +117,7 @@ func (svc Service) CreateSubscription(ctx context.Context, c CreateSubscriptionC
 	if err := s.Validate(); err != nil {
 		return err
 	}
-	return svc.UOW.WithinTransaction(ctx, func(ctx context.Context, tx appuow.UnitOfWork) error {
+	return svc.UOW.WithinTransaction(ctx, func(ctx context.Context, tx commerceuow.CommerceAccessors) error {
 		if err := svc.embedAuditEvent(
 			tx, ctx,
 			"", "", "", "", "",
@@ -133,7 +135,7 @@ func (svc Service) PatchSubscription(ctx context.Context, organizationID string,
 	if err := requireOrganizationID(organizationID); err != nil {
 		return err
 	}
-	return svc.UOW.WithinTransaction(ctx, func(ctx context.Context, tx appuow.UnitOfWork) error {
+	return svc.UOW.WithinTransaction(ctx, func(ctx context.Context, tx commerceuow.CommerceAccessors) error {
 		// Ownership is decided before any mutation, so a cross-tenant request
 		// leaves no write and no audit record behind.
 		s, err := tx.Subscriptions().GetByIDForOrganization(ctx, c.ID, organizationID)
@@ -144,7 +146,8 @@ func (svc Service) PatchSubscription(ctx context.Context, organizationID string,
 			return err
 		}
 		if c.Revision > 0 && s.Revision != c.Revision {
-			return apperrors.NewConflict("subscription revision mismatch")
+			return apperrors.NewWithMeta(apperrors.CodePreconditionFailed,
+				"subscription revision mismatch", map[string]any{"revision": s.Revision})
 		}
 		if c.DisplayName != nil {
 			s.DisplayName = *c.DisplayName
@@ -187,7 +190,7 @@ func (svc Service) DeleteSubscription(ctx context.Context, organizationID, id st
 	if err := requireOrganizationID(organizationID); err != nil {
 		return err
 	}
-	return svc.UOW.WithinTransaction(ctx, func(ctx context.Context, tx appuow.UnitOfWork) error {
+	return svc.UOW.WithinTransaction(ctx, func(ctx context.Context, tx commerceuow.CommerceAccessors) error {
 		// Read first so a foreign id is rejected before the delete and the audit
 		// row carries the entity's real organization.
 		s, err := tx.Subscriptions().GetByIDForOrganization(ctx, id, organizationID)

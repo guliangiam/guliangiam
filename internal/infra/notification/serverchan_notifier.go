@@ -2,7 +2,6 @@ package notification
 
 import (
 	"context"
-	"io"
 	"net/http"
 	"net/url"
 	"strings"
@@ -80,13 +79,16 @@ func (n *ServerChanNotifier) Send(ctx context.Context, notif *Notification) erro
 
 	resp, err := n.HTTPClient.Do(req)
 	if err != nil {
-		return apperrors.WrapInternalf(err, "serverchan notification: send request")
+		return providerTransportError("serverchan", "send request", err)
 	}
 	defer resp.Body.Close()
 
-	respBody, _ := io.ReadAll(resp.Body)
+	respBody, err := readProviderResponseBody("serverchan", resp)
+	if err != nil {
+		return err
+	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return apperrors.NewInternalf("serverchan notification: unexpected status %d: %s", resp.StatusCode, string(respBody))
+		return providerHTTPError("serverchan", resp.StatusCode)
 	}
 	return checkProviderCodeBody("serverchan", string(respBody))
 }

@@ -25,7 +25,7 @@ func TestNewRadiusAccountingHandler_PersistsUnderResolvedTenant(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	uowMock := appuowmock.NewMockUnitOfWork(ctrl)
+	uowMock := appuowmock.NewAuditUnitOfWork(ctrl)
 	orgRepo := orgmock.NewMockRepository(ctrl)
 	acctRepo := ramock.NewMockRepository(ctrl)
 
@@ -69,7 +69,7 @@ func TestNewRadiusAccountingHandler_DropsPacketWithoutOrgSlug(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	uowMock := appuowmock.NewMockUnitOfWork(ctrl) // no expectations: any call fails the test
+	uowMock := appuowmock.NewAuditUnitOfWork(ctrl) // no expectations: any call fails the test
 	acctSvc := appradiusaccountings.NewService(clock.SystemClock{}, platformuuid.V7Generator{}, uowMock)
 	handler := newRadiusAccountingHandler(uowMock, acctSvc)
 	handler(context.Background(), "alice", "sess-1", "Stop", 1, 2)
@@ -80,7 +80,7 @@ func TestNewRadiusAccountingHandler_DropsPacketOnUnknownSlug(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	uowMock := appuowmock.NewMockUnitOfWork(ctrl)
+	uowMock := appuowmock.NewAuditUnitOfWork(ctrl)
 	orgRepo := orgmock.NewMockRepository(ctrl)
 
 	uowMock.EXPECT().WithinTransaction(gomock.Any(), gomock.Any()).DoAndReturn(

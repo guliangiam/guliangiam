@@ -18,11 +18,14 @@ type RoutesRepository struct {
 	db mysqlshared.DBTX
 }
 
-func NewRoutesRepository(db mysqlshared.DBTX) RoutesRepository {
-	return RoutesRepository{db: db}
+func NewRoutesRepository(db mysqlshared.DBTX) *RoutesRepository {
+	return &RoutesRepository{db: db}
 }
 
-var _ domain.RoutesRepo = (*RoutesRepository)(nil)
+var (
+	_ domain.RoutesRepo             = (*RoutesRepository)(nil)
+	_ domain.TenantScopedRoutesRepo = (*RoutesRepository)(nil)
+)
 
 func (r *RoutesRepository) GetByID(ctx context.Context, id string) (*domain.LlmRoute, error) {
 	row := r.db.QueryRowContext(ctx, queryRouteGetByID, id)
@@ -38,6 +41,27 @@ func (r *RoutesRepository) GetByID(ctx context.Context, id string) (*domain.LlmR
 
 func (r *RoutesRepository) ListByAlias(ctx context.Context, aliasID string) ([]*domain.LlmRoute, error) {
 	rows, err := r.db.QueryContext(ctx, queryRouteListByAlias, aliasID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	routes := make([]*domain.LlmRoute, 0, 8)
+	for rows.Next() {
+		rt, err := scanLlmRoute(rows)
+		if err != nil {
+			return nil, err
+		}
+		routes = append(routes, rt)
+	}
+	if rowsErr := rows.Err(); rowsErr != nil {
+		return nil, rowsErr
+	}
+	return routes, nil
+}
+
+func (r *RoutesRepository) ListByAliasForOrganization(ctx context.Context, organizationID, aliasID string) ([]*domain.LlmRoute, error) {
+	rows, err := r.db.QueryContext(ctx, queryRouteListByAliasForOrganization, organizationID, aliasID)
 	if err != nil {
 		return nil, err
 	}
@@ -88,16 +112,29 @@ func (r *RoutesRepository) Create(ctx context.Context, rt *domain.LlmRoute) erro
 }
 
 func (r *RoutesRepository) Update(ctx context.Context, rt *domain.LlmRoute) error {
+	expectedRevision := rt.Revision
 	res, err := r.db.ExecContext(ctx, queryRouteUpdate,
 		rt.ModelID, rt.Weight, rt.Priority, rt.Status,
 		rt.UpdatedAt, rt.DeletedAt,
-		rt.ID, rt.Revision,
+		rt.ID, expectedRevision,
 	)
 	if err != nil {
 		return err
 	}
-	if n, _ := res.RowsAffected(); n == 0 {
-		return apperrors.NewConflictf("route revision conflict (id=%s)", rt.ID)
+	n, rowsErr := res.RowsAffected()
+	if rowsErr != nil {
+		return rowsErr
+	}
+	if n == 0 {
+		currentRevision, err := classifyZeroRowsAndReadRevision(
+			ctx, r.db, queryRouteRevisionByID, "route", "route not found",
+			expectedRevision, rt.ID,
+		)
+		if err != nil {
+			return err
+		}
+		rt.Revision = currentRevision
+		return nil
 	}
 	rt.Revision++
 	return nil
@@ -116,8 +153,8 @@ type ApiKeysRepository struct {
 	db mysqlshared.DBTX
 }
 
-func NewApiKeysRepository(db mysqlshared.DBTX) ApiKeysRepository {
-	return ApiKeysRepository{db: db}
+func NewApiKeysRepository(db mysqlshared.DBTX) *ApiKeysRepository {
+	return &ApiKeysRepository{db: db}
 }
 
 var _ domain.ApiKeysRepo = (*ApiKeysRepository)(nil)
@@ -186,18 +223,31 @@ func (r *ApiKeysRepository) Update(ctx context.Context, k *domain.LlmApiKey) err
 	if err != nil {
 		return err
 	}
+	expectedRevision := k.Revision
 	res, err := r.db.ExecContext(ctx, queryAPIKeyUpdate,
 		k.Name, k.KeyPrefix, string(aliases),
 		k.RPMLimit, k.TPMLimit, k.MonthlyBudget,
 		k.Currency, k.Status, k.ExpiresAt,
 		k.UpdatedAt, k.DeletedAt,
-		k.ID, k.Revision,
+		k.ID, expectedRevision,
 	)
 	if err != nil {
 		return err
 	}
-	if n, _ := res.RowsAffected(); n == 0 {
-		return apperrors.NewConflictf("api key revision conflict (id=%s)", k.ID)
+	n, rowsErr := res.RowsAffected()
+	if rowsErr != nil {
+		return rowsErr
+	}
+	if n == 0 {
+		currentRevision, err := classifyZeroRowsAndReadRevision(
+			ctx, r.db, queryAPIKeyRevisionByID, "api key", "api key not found",
+			expectedRevision, k.ID,
+		)
+		if err != nil {
+			return err
+		}
+		k.Revision = currentRevision
+		return nil
 	}
 	k.Revision++
 	return nil

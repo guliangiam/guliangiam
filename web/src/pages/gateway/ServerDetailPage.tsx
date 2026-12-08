@@ -26,6 +26,7 @@ import { FormSection } from "@/shared/ui/FormSection";
 import { NotFoundResult } from "@/shared/ui/QueryErrorResult";
 import { GlFormRow } from "@/shared/ui/GlForm";
 import { useOrganizationNames } from "@/shared/hooks/useResourceNames";
+import { useTargetOrganizationId } from "@/shared/hooks/useTargetOrganizationId";
 import { localizedError } from "@/shared/lib/server-error";
 
 type ServerFormValues = {
@@ -45,11 +46,13 @@ export default function ServerDetailPage() {
   const queryClient = useQueryClient();
   const [form] = Form.useForm<ServerFormValues>();
   const { nameMap: orgNameMap } = useOrganizationNames();
+  const orgIdFromQuery = useTargetOrganizationId();
+  const targetOrganizationId = orgIdFromQuery ?? organizationName;
 
   const listQuery = useQuery({
-    queryKey: ["gateway-servers", "auth"],
-    queryFn: () => getGatewayServers(),
-    enabled: account !== null,
+    queryKey: ["gateway-servers", "auth", targetOrganizationId],
+    queryFn: () => getGatewayServers(targetOrganizationId),
+    enabled: account !== null && !!targetOrganizationId,
   });
 
   const matchedServer = listQuery.data?.find(
@@ -58,7 +61,7 @@ export default function ServerDetailPage() {
 
   const detailQuery = useQuery({
     queryKey: ["gateway-server", "auth", "detail", matchedServer?.id],
-    queryFn: () => getGatewayServer(matchedServer!.id),
+    queryFn: () => getGatewayServer(matchedServer!.id, matchedServer!.organizationId),
     enabled: !!matchedServer?.id,
   });
 
@@ -66,13 +69,17 @@ export default function ServerDetailPage() {
 
   const updateMutation = useMutation({
     mutationFn: async (values: ServerFormValues) => {
-      return updateGatewayServer(matchedServer!.id, {
-        name: values.name,
-        endpoint: values.endpoint,
-        protocol: values.protocol,
-        status: values.status,
-        revision: server!.revision,
-      });
+      return updateGatewayServer(
+        matchedServer!.id,
+        {
+          name: values.name,
+          endpoint: values.endpoint,
+          protocol: values.protocol,
+          status: values.status,
+          revision: server!.revision,
+        },
+        server!.organizationId,
+      );
     },
     onSuccess: (_result, values) => {
       message.success(tc("updateSuccess"));
@@ -80,8 +87,10 @@ export default function ServerDetailPage() {
       if (renamed) {
         // 名称路由：先把列表缓存里的名字同步改掉，避免 invalidate 重取窗口内
         // 新名称匹配不到旧缓存而闪出 NotFound。
-        queryClient.setQueryData<GatewayServerDetail[]>(["gateway-servers", "auth"], (prev) =>
-          prev?.map((s) => (s.id === matchedServer?.id ? { ...s, name: values.name } : s)),
+        queryClient.setQueryData<GatewayServerDetail[]>(
+          ["gateway-servers", "auth", targetOrganizationId],
+          (prev) =>
+            prev?.map((s) => (s.id === matchedServer?.id ? { ...s, name: values.name } : s)),
         );
       }
       queryClient.invalidateQueries({ queryKey: ["gateway-servers"] });
@@ -99,7 +108,7 @@ export default function ServerDetailPage() {
   });
 
   const deleteMutation = useMutation({
-    mutationFn: () => deleteGatewayServer(matchedServer!.id),
+    mutationFn: () => deleteGatewayServer(matchedServer!.id, matchedServer!.organizationId),
     onSuccess: () => {
       message.success(tc("deleteSuccess"));
       queryClient.invalidateQueries({ queryKey: ["gateway-servers"] });

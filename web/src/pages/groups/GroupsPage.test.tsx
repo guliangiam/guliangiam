@@ -38,7 +38,7 @@ vi.mock("react-i18next", () => ({
 
 vi.mock("@/shared/api/iam/group", () => ({
   getGroupsPaginated: vi.fn<() => Promise<unknown>>(),
-  deleteGroup: vi.fn<() => Promise<void>>(),
+  deleteGroup: vi.fn<(id: string, organizationId?: string) => Promise<void>>(),
   importGroups: vi.fn<() => Promise<unknown>>(),
   importGroupsFromExcel: vi.fn<() => Promise<unknown>>(),
 }));
@@ -309,6 +309,39 @@ describe("GroupsPage single delete path", () => {
     await waitFor(() => expect(deleteGroup).toHaveBeenCalledTimes(1));
     expect(deleteGroup).toHaveBeenCalledWith("group-1", "org-1");
     await waitFor(() => expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ["groups"] }));
+  });
+
+  it("reselects only the failed owner/name row after a partial bulk delete", async () => {
+    const user = userEvent.setup();
+    const failedGroup = { ...group, id: "group-2", owner: "org-2", name: "ops" };
+    vi.mocked(getGroupsPaginated).mockResolvedValue({
+      items: [group, failedGroup],
+      page: 1,
+      pageSize: 50,
+      total: 2,
+    });
+    vi.mocked(deleteGroup).mockImplementation(async (id) => {
+      if (id === "group-2") throw new Error("conflict");
+    });
+    renderPage("/groups");
+
+    await screen.findByText("eng");
+    await screen.findByText("ops");
+    const engineeringRow = screen.getByText("eng").closest("tr") as HTMLElement;
+    const operationsRow = screen.getByText("ops").closest("tr") as HTMLElement;
+    await user.click(within(engineeringRow).getByRole("checkbox"));
+    await user.click(within(operationsRow).getByRole("checkbox"));
+    await user.click(await screen.findByRole("button", { name: "batchDelete" }));
+    const confirm = await waitFor(() => {
+      const button = document.querySelector<HTMLElement>(".ant-popconfirm .ant-btn-primary");
+      if (!button) throw new Error("bulk delete confirmation did not open");
+      return button;
+    });
+    await user.click(confirm);
+
+    await waitFor(() => expect(deleteGroup).toHaveBeenCalledWith("group-2", "org-2"));
+    await waitFor(() => expect(within(operationsRow).getByRole("checkbox")).toBeChecked());
+    expect(within(engineeringRow).getByRole("checkbox")).not.toBeChecked();
   });
 
   it("maps bulk-selected row keys back to record ids before deleting", async () => {

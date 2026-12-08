@@ -113,10 +113,11 @@ if [ ${#sql_files[@]} -gt 0 ]; then
   else
     pass "生成 SQL 含 $force_count 条 FORCE RLS（$enable_count 条 ENABLE RLS）"
   fi
-  # 反向：检查是否有租户表定义了 RLS 策略但缺少 FORCE
-  no_force=$(grep -L "FORCE ROW LEVEL SECURITY" "$SQL_DIR"/*.sql 2>/dev/null | xargs grep -l "ENABLE ROW LEVEL SECURITY" 2>/dev/null || true)
-  if [ -n "$no_force" ]; then
-    fail "以下 SQL 文件含 ENABLE RLS 但缺少 FORCE RLS：$(echo "$no_force" | tr '\n' ' ')"
+  # 反向：逐表（不是逐文件）比对 ENABLE/FORCE，同文件内漏 FORCE 不再被聚合掩盖
+  parity_rc=0
+  parity_out=$(python3 scripts/check-rls-policy-content.py --force-parity-only 2>&1) || parity_rc=$?
+  if [ "$parity_rc" -ne 0 ]; then
+    fail "存在 ENABLE 未 FORCE 的租户表：$(echo "$parity_out" | tr '\n' ' ')"
   fi
 else
   fail "未找到生成的 SQL 文件（请先运行 gen_schema.py）"

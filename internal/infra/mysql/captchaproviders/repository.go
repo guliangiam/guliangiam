@@ -130,7 +130,12 @@ func (r Repository) Update(ctx context.Context, provider *domain.CaptchaProvider
 		return err
 	}
 	if n == 0 {
-		return apperrors.NewConflict("captcha provider revision conflict")
+		if err := mysqlshared.ClassifyRevisionZeroRows(
+			ctx, r.db, querySelectRevisionCaptchaProvider, "captcha provider", "captcha provider not found",
+			provider.Revision-1, provider.ID, provider.OrganizationID,
+		); err != nil {
+			return err
+		}
 	}
 
 	var newRevision int64

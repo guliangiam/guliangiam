@@ -63,8 +63,8 @@ export default function InvitationCreatePage() {
       onCancel={() => navigate("/invitations")}
       onFinish={async (values: InvitationFormValues) => {
         const result = await mutation.mutateAsync(values);
-        // 全部失败返回 false：壳保留草稿不导航，用户可修正后重试。
-        return result.succeeded > 0;
+        // 任一失败都保留仅含失败邮箱的草稿；全部成功才允许壳清空草稿并导航。
+        return result.failures.length === 0;
       }}
     >
       <Form.Item

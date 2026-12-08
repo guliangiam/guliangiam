@@ -6,7 +6,6 @@ import { getIamFormsPaginated, deleteIamForm } from "@/shared/api/iam";
 import { renderCrudListPage } from "@/shared/ui/CrudListPage";
 import { PermissionGuard } from "@/shared/ui/PermissionGuard";
 import { LinkButton } from "@/shared/ui/LinkButton";
-import { localizedError } from "@/shared/lib/server-error";
 
 type FormRow = {
   id: string;
@@ -40,7 +39,7 @@ export default function FormsPage() {
         </LinkButton>
       </PermissionGuard>
     ),
-    columns: [
+    columns: (list) => [
       {
         title: t("name"),
         dataIndex: "name",
@@ -69,11 +68,8 @@ export default function FormsPage() {
             </LinkButton>
             <Popconfirm
               title={t("confirmDelete")}
-              onConfirm={() =>
-                deleteIamForm(record.id)
-                  .then(() => message.success(t("deleteSuccess")))
-                  .catch((e) => message.error(localizedError(e, tr, "common:error")))
-              }
+              okButtonProps={{ danger: true, loading: list.deleteMutation.isPending }}
+              onConfirm={() => list.deleteMutation.mutate(record.id)}
             >
               <Button type="link" size="small" danger>
                 {t("delete")}

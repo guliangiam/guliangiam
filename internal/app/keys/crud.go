@@ -6,6 +6,7 @@ import (
 
 	appuow "github.com/guliangiam/guliangiam/internal/app/uow"
 	domain "github.com/guliangiam/guliangiam/internal/domain/keys"
+	platformcrypto "github.com/guliangiam/guliangiam/internal/platform/crypto"
 	apperrors "github.com/guliangiam/guliangiam/internal/platform/errors"
 )
 
@@ -62,6 +63,22 @@ func (s Service) CreateKey(ctx context.Context, c CreateKeyCommand) error {
 	if c.Algorithm != "" {
 		algorithm = c.Algorithm
 	}
+	if strings.TrimSpace(c.PublicKey) == "" && strings.TrimSpace(c.PrivateKey) == "" && !c.Generate {
+		return apperrors.NewInvalidArgument("publicKey is required (or set generate=true)")
+	}
+	if err := validateKeyMaterial(c.PublicKey, c.PrivateKey, c.Generate); err != nil {
+		return err
+	}
+	if c.Generate {
+		privPEM, pubPEM, err := platformcrypto.GenerateKeyPairPEM(algorithm, c.BitSize)
+		if err != nil {
+			return err
+		}
+		c.PublicKey, c.PrivateKey = pubPEM, privPEM
+	}
+	if err := assertAlgorithmMatchesMaterial(algorithm, c.PublicKey, c.PrivateKey); err != nil {
+		return err
+	}
 	k := &domain.Key{
 		ID: id, OrganizationID: c.OrganizationID, Name: c.Name,
 		DisplayName: c.DisplayName, KeyType: c.KeyType,
@@ -104,13 +121,23 @@ func (s Service) PatchKey(ctx context.Context, organizationID string, c PatchKey
 		return err
 	}
 	c.OrganizationID = organizationID
+	patchPublic, patchPrivate := "", ""
+	if c.PublicKey != nil {
+		patchPublic = *c.PublicKey
+	}
+	if c.PrivateKey != nil {
+		patchPrivate = *c.PrivateKey
+	}
+	if err := validateKeyMaterial(patchPublic, patchPrivate, false); err != nil {
+		return err
+	}
 	return s.UOW.WithinTransaction(ctx, func(ctx context.Context, tx appuow.UnitOfWork) error {
 		k, err := tx.Keys().GetByID(ctx, c.ID, organizationID)
 		if err != nil {
 			return err
 		}
 		if c.Revision > 0 && k.Revision != c.Revision {
-			return apperrors.NewConflict("key revision mismatch")
+			return apperrors.NewRevisionMismatch("key", k.Revision)
 		}
 		if c.DisplayName != nil {
 			k.DisplayName = *c.DisplayName
@@ -129,6 +156,9 @@ func (s Service) PatchKey(ctx context.Context, organizationID string, c PatchKey
 		}
 		if c.IsEnabled != nil {
 			k.IsEnabled = *c.IsEnabled
+		}
+		if err := assertAlgorithmMatchesMaterial(k.Algorithm, k.PublicKey, k.PrivateKey); err != nil {
+			return err
 		}
 		k.UpdatedAt = s.Clock.Now()
 		k.Revision++

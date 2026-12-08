@@ -7,6 +7,7 @@ import {
   iamPostRaw,
   type IamListParams,
   iamListWithPagination,
+  withOrgQuery,
 } from "./client";
 import type { SyncerColumnMapping } from "@/shared/ui/SyncerColumnMappingEditor";
 import { SYNCERS, SYNCER_BY_ID, SYNCER_RUN, SYNCER_TEST_CONNECTION } from "@/shared/api/paths";
@@ -136,10 +137,14 @@ export function serializeSyncerColumnMapping(mappings: SyncerColumnMapping[] | u
 export const getIamSyncers = (params?: IamListParams) => iamList<IamSyncerItem>(SYNCERS, params);
 export const getIamSyncersPaginated = (params?: IamListParams) =>
   iamListWithPagination<IamSyncerItem>(SYNCERS, params);
-export const getIamSyncer = (id: string) => iamGet<IamSyncerDetail>(`${SYNCER_BY_ID(id)}`);
+export const getIamSyncer = (id: string, organizationId?: string) =>
+  iamGet<IamSyncerDetail>(withOrgQuery(SYNCER_BY_ID(id), organizationId));
 export const createIamSyncer = (p: IamCreateSyncerPayload) => iamCreate(SYNCERS, p);
-export const patchIamSyncer = (id: string, p: IamPatchSyncerPayload) =>
-  iamPatch(`${SYNCER_BY_ID(id)}`, p);
-export const deleteIamSyncer = (id: string) => iamDelete(`${SYNCER_BY_ID(id)}`);
-export const runIamSyncer = (id: string) => iamPostRaw(`${SYNCER_RUN(id)}`);
-export const testIamSyncerConnection = (id: string) => iamPostRaw(`${SYNCER_TEST_CONNECTION(id)}`);
+export const patchIamSyncer = (id: string, p: IamPatchSyncerPayload, organizationId?: string) =>
+  iamPatch(withOrgQuery(SYNCER_BY_ID(id), organizationId), p);
+export const deleteIamSyncer = (id: string, organizationId?: string) =>
+  iamDelete(withOrgQuery(SYNCER_BY_ID(id), organizationId));
+export const runIamSyncer = (id: string, organizationId?: string) =>
+  iamPostRaw(withOrgQuery(SYNCER_RUN(id), organizationId));
+export const testIamSyncerConnection = (id: string, organizationId?: string) =>
+  iamPostRaw(withOrgQuery(SYNCER_TEST_CONNECTION(id), organizationId));

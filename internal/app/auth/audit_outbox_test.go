@@ -2,25 +2,26 @@ package auth
 
 import (
 	"context"
+	audituow "github.com/guliangiam/guliangiam/internal/app/uow/mock"
 	"testing"
 
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
-
-	appuow "github.com/guliangiam/guliangiam/internal/app/uow"
 	domainoutbox "github.com/guliangiam/guliangiam/internal/domain/outbox"
 	domainrecords "github.com/guliangiam/guliangiam/internal/domain/records"
 	"github.com/guliangiam/guliangiam/internal/platform/clock"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 type auditPlainTestUOW struct {
-	appuow.UnitOfWork
+	audituow.AuditUOW
 	records domainrecords.Repository
 	outbox  domainoutbox.Repository
 }
 
-func (u *auditPlainTestUOW) Records() domainrecords.Repository { return u.records }
-func (u *auditPlainTestUOW) Outbox() domainoutbox.Repository   { return u.outbox }
+func (u *auditPlainTestUOW) Records() domainrecords.Repository {
+	return u.RecordsOrNoop(u.records)
+}
+func (u *auditPlainTestUOW) Outbox() domainoutbox.Repository { return u.OutboxOrNoop(u.outbox) }
 
 type auditPlainRecords struct {
 	domainrecords.Repository

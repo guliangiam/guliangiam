@@ -8,6 +8,7 @@ import { queryKeys } from "@/shared/api/query-keys";
 import { getGroupOptions } from "@/shared/api/iam/group";
 import { getRoleOptions } from "@/shared/api/iam/role";
 import { useSessionStore } from "@/features/session/session-store";
+import { localizedError } from "@/shared/lib/server-error";
 
 export type InvitationFormValues = {
   organizationId: string;
@@ -19,6 +20,17 @@ export type InvitationFormValues = {
 };
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+/** 邀请人必须属于目标组织；平台管理员跨组织邀请时不能默认写入本会话用户。 */
+export function resolveDefaultInvitedBy(
+  accountUserId: string | null | undefined,
+  targetOrganizationId: string | null | undefined,
+  sessionOrganizationId: string | null | undefined,
+): string {
+  return accountUserId && (!targetOrganizationId || targetOrganizationId === sessionOrganizationId)
+    ? accountUserId
+    : "";
+}
 
 /** 解析批量邮箱输入：按行/逗号/分号/空白拆分并去重。 */
 export function parseBatchEmails(raw: string): string[] {
@@ -37,17 +49,23 @@ export function useInvitationCreateController() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const account = useSessionStore((state) => state.account);
+  const sessionOrganizationId = useSessionStore((state) => state.organization?.id);
   const [form] = Form.useForm<InvitationFormValues>();
 
   const organizationId = Form.useWatch("organizationId", form);
+  const defaultInvitedBy = resolveDefaultInvitedBy(
+    account?.id,
+    organizationId,
+    sessionOrganizationId,
+  );
 
   // 邀请人默认当前登录用户（invited_by 是 uuid 列，必须用用户 ID 而非用户名）、有效期默认 7 天。
   useEffect(() => {
     form.setFieldsValue({
-      invitedBy: form.getFieldValue("invitedBy") ?? account?.id ?? "",
+      invitedBy: form.getFieldValue("invitedBy") ?? defaultInvitedBy,
       validDays: form.getFieldValue("validDays") ?? 7,
     });
-  }, [account?.id, form]);
+  }, [defaultInvitedBy, form]);
 
   const { data: roleOptions = [] } = useQuery({
     queryKey: queryKeys.roles.options(organizationId),
@@ -61,11 +79,16 @@ export function useInvitationCreateController() {
   });
 
   // 角色/组/邀请人都是组织内绑定：切组织必须重置，否则携旧组织 ID 提交必 422/404。
-  const handleOrganizationChange = () => {
+  const handleOrganizationChange = (nextOrganizationId?: string) => {
     form.setFieldsValue({
       roleIds: [],
       groupIds: [],
-      invitedBy: account?.id ?? "",
+      // 跨组织时当前账号不是目标组织成员；清空默认邀请人，可改选目标组织用户。
+      invitedBy: resolveDefaultInvitedBy(
+        account?.id,
+        nextOrganizationId ?? organizationId,
+        sessionOrganizationId,
+      ),
     });
   };
 
@@ -73,8 +96,9 @@ export function useInvitationCreateController() {
     mutationFn: async (values: InvitationFormValues) => {
       const emails = parseBatchEmails(values.emails);
       let succeeded = 0;
-      const failures: string[] = [];
-      // 批量生成：前端循环 POST，不新增后端端点。
+      const failures: Array<{ email: string; reason: string }> = [];
+      // 批量生成：前端循环 POST，不新增后端端点。保留每个失败邮箱的本地化原因，
+      // 避免部分成功后只剩数量而无法判断哪些地址需要修正或重试。
       for (const email of emails) {
         try {
           await createInvitation({
@@ -86,8 +110,11 @@ export function useInvitationCreateController() {
             validDays: values.validDays,
           });
           succeeded += 1;
-        } catch {
-          failures.push(email);
+        } catch (error) {
+          failures.push({
+            email,
+            reason: localizedError(error, tc, "serverError.internal"),
+          });
         }
       }
       return { succeeded, failures };
@@ -95,20 +122,26 @@ export function useInvitationCreateController() {
     onSuccess: async ({ succeeded, failures }) => {
       await queryClient.invalidateQueries({ queryKey: queryKeys.invitations.all });
       if (failures.length > 0) {
+        // 已成功的地址必须从草稿移除；失败地址原样保留。此时绝不导航或清空草稿，
+        // 否则用户无法只重试失败项，也无法修正其中的无效邮箱。
+        form.setFieldValue("emails", failures.map((failure) => failure.email).join("\n"));
+        const detail = failures.map((failure) => `${failure.email}: ${failure.reason}`).join("\n");
         if (succeeded === 0) {
-          message.error(tr("invitation.batchFailedEmails", { emails: failures.join(", ") }));
+          message.error({
+            content: `${tr("invitation.batchFailedEmails", { emails: failures.map((failure) => failure.email).join(", ") })}\n${detail}`,
+          });
           return;
         }
-        message.warning(
-          tr("invitation.batchPartial", { success: succeeded, failed: failures.length }),
-        );
-      } else {
-        message.success(
-          succeeded > 1
-            ? tr("invitation.batchSuccess", { count: succeeded })
-            : tr("invitation.created"),
-        );
+        message.warning({
+          content: `${tr("invitation.batchPartial", { success: succeeded, failed: failures.length })}\n${detail}`,
+        });
+        return;
       }
+      message.success(
+        succeeded > 1
+          ? tr("invitation.batchSuccess", { count: succeeded })
+          : tr("invitation.created"),
+      );
       navigate("/invitations");
     },
   });
@@ -122,7 +155,7 @@ export function useInvitationCreateController() {
     roleOptions,
     groupOptions,
     handleOrganizationChange,
-    defaultInvitedBy: account?.id ?? "",
+    defaultInvitedBy,
     defaultInvitedByLabel: account?.displayName || account?.name || "",
     EMAIL_PATTERN,
   };

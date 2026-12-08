@@ -3,6 +3,8 @@ package applications
 import (
 	"context"
 	"encoding/json"
+	audituow "github.com/guliangiam/guliangiam/internal/app/uow/mock"
+	"github.com/guliangiam/guliangiam/internal/platform/clock"
 	"testing"
 	"time"
 
@@ -223,11 +225,12 @@ func (r *mockApplicationRepo) GetRegistrationAccessTokenHash(_ context.Context, 
 // ---------------------------------------------------------------------------
 
 type testUnitOfWork struct {
+	audituow.AuditUOW
 	appRepo *mockApplicationRepo
 	records recordsdomain.Repository
 }
 
-func (u testUnitOfWork) Outbox() domainoutbox.Repository { return nil }
+func (u *testUnitOfWork) Outbox() domainoutbox.Repository { return u.OutboxOrNoop(nil) }
 
 func (u testUnitOfWork) AuthorizationCodes() authorizationcodedomain.Repository       { return nil }
 func (u testUnitOfWork) Consents() consentdomain.Repository                           { return nil }
@@ -258,7 +261,7 @@ func (u testUnitOfWork) PlatformAdminScopes() platformadmins.PlatformAdminScopeR
 func (u testUnitOfWork) CrossTenantOps() crosstenantops.TicketRepository                  { return nil }
 func (u testUnitOfWork) Pricings() pricingdomain.Repository                               { return nil }
 func (u testUnitOfWork) Products() productdomain.Repository                               { return nil }
-func (u testUnitOfWork) Records() recordsdomain.Repository                                { return u.records }
+func (u *testUnitOfWork) Records() recordsdomain.Repository                               { return u.RecordsOrNoop(u.records) }
 func (u testUnitOfWork) Resources() resourcedomain.Repository                             { return nil }
 func (u testUnitOfWork) Roles() roledomain.Repository                                     { return nil }
 func (u testUnitOfWork) Syncers() syncerdomain.Repository                                 { return nil }
@@ -302,7 +305,7 @@ func (u testUnitOfWork) Actions() actionsdomain.Repository { return nil }
 
 func (u testUnitOfWork) Metering() meteringdomain.Repository { return nil }
 
-func (u testUnitOfWork) WithinTransaction(ctx context.Context, fn func(ctx context.Context, tx appuow.UnitOfWork) error) error {
+func (u *testUnitOfWork) WithinTransaction(ctx context.Context, fn func(ctx context.Context, tx appuow.UnitOfWork) error) error {
 	return fn(ctx, u)
 }
 
@@ -315,12 +318,13 @@ func TestService_CreateApplication(t *testing.T) {
 	repo := &mockApplicationRepo{}
 	recordsRepo := &auditWrapperRecords{}
 	uuid := &fakeUUIDGenerator{fixedID: "019app-test-id-aaaaaa", altID: "client-id-001"}
-	svc := Service{Clock: fakeClock{fixedTime: now}, UUID: uuid, UOW: testUnitOfWork{appRepo: repo, records: recordsRepo}}
+	svc := Service{Clock: fakeClock{fixedTime: now}, UUID: uuid, UOW: &testUnitOfWork{appRepo: repo, records: recordsRepo}}
 	ctx := context.Background()
 	const actorID = "019operator-0000-7000-8000-000000000002"
 	created, err := svc.CreateApplication(ctx, CreateApplicationCommand{
 		OrganizationID: "org-001", ActorID: actorID, Slug: "my-app", DisplayName: "My Application",
 		Category: "web", AppType: "native", Status: "active",
+		TermsOfUse: "<h1>Terms</h1><p>long legal body</p>", PrivacyPolicy: "<p>privacy body</p>",
 		ClientID:     "", // Empty → must auto-generate
 		RedirectURIs: []string{"https://example.com/callback"},
 		GrantTypes:   []string{"authorization_code"},
@@ -340,6 +344,9 @@ func TestService_CreateApplication(t *testing.T) {
 	}
 	if app.Slug != "my-app" {
 		t.Errorf("expected Slug 'my-app', got %q", app.Slug)
+	}
+	if app.TermsOfUse != "<h1>Terms</h1><p>long legal body</p>" || app.PrivacyPolicy != "<p>privacy body</p>" {
+		t.Errorf("legal texts were not carried through create: terms=%q privacy=%q", app.TermsOfUse, app.PrivacyPolicy)
 	}
 	if len(repo.apps) != 1 {
 		t.Fatalf("expected 1 application in repo, got %d", len(repo.apps))
@@ -361,7 +368,7 @@ func TestService_GetApplication(t *testing.T) {
 	repo := &mockApplicationRepo{apps: []*domain.Application{
 		{ID: "app-1", OrganizationID: "org-1", Slug: "test-app", DisplayName: "Test App", CreatedAt: now, UpdatedAt: now},
 	}}
-	svc := Service{UOW: testUnitOfWork{appRepo: repo}}
+	svc := Service{Clock: clock.SystemClock{}, UOW: &testUnitOfWork{appRepo: repo}}
 	ctx := context.Background()
 	detail, err := svc.GetApplication(ctx, "org-1", "app-1")
 	if err != nil {
@@ -374,7 +381,7 @@ func TestService_GetApplication(t *testing.T) {
 
 func TestService_GetApplication_NotFound(t *testing.T) {
 	repo := &mockApplicationRepo{}
-	svc := Service{UOW: testUnitOfWork{appRepo: repo}}
+	svc := Service{Clock: clock.SystemClock{}, UOW: &testUnitOfWork{appRepo: repo}}
 	ctx := context.Background()
 	_, err := svc.GetApplication(ctx, "org-1", "nonexistent")
 	if err == nil {
@@ -387,7 +394,7 @@ func TestService_DeleteApplication(t *testing.T) {
 	repo := &mockApplicationRepo{apps: []*domain.Application{
 		{ID: "app-1", OrganizationID: "org-1", Slug: "test-app", CreatedAt: now, UpdatedAt: now},
 	}}
-	svc := Service{Clock: fakeClock{fixedTime: now}, UOW: testUnitOfWork{appRepo: repo}}
+	svc := Service{Clock: fakeClock{fixedTime: now}, UOW: &testUnitOfWork{appRepo: repo}}
 	ctx := context.Background()
 	err := svc.DeleteApplication(ctx, DeleteApplicationCommand{ID: "app-1", OrganizationID: "org-1"})
 	if err != nil {
@@ -404,7 +411,7 @@ func TestService_ListApplications(t *testing.T) {
 		{ID: "app-1", Slug: "app-1", DisplayName: "App 1", CreatedAt: now, UpdatedAt: now},
 		{ID: "app-2", Slug: "app-2", DisplayName: "App 2", CreatedAt: now, UpdatedAt: now},
 	}}
-	svc := Service{UOW: testUnitOfWork{appRepo: repo}}
+	svc := Service{Clock: clock.SystemClock{}, UOW: &testUnitOfWork{appRepo: repo}}
 	ctx := context.Background()
 	items, total, err := svc.ListApplications(ctx, ListApplicationsQuery{Page: 1, PageSize: 50})
 	if err != nil {
@@ -423,7 +430,7 @@ func TestService_GetApplicationByClientID_Success(t *testing.T) {
 	repo := &mockApplicationRepo{apps: []*domain.Application{
 		{ID: "app-1", Slug: "test-app", ClientID: "client-abc", DisplayName: "Test App", CreatedAt: now, UpdatedAt: now},
 	}}
-	svc := Service{UOW: testUnitOfWork{appRepo: repo}}
+	svc := Service{Clock: clock.SystemClock{}, UOW: &testUnitOfWork{appRepo: repo}}
 	ctx := context.Background()
 	detail, err := svc.GetApplicationByClientID(ctx, "client-abc")
 	if err != nil {
@@ -439,7 +446,7 @@ func TestService_GetApplicationByClientID_Success(t *testing.T) {
 
 func TestService_GetApplicationByClientID_NotFound(t *testing.T) {
 	repo := &mockApplicationRepo{}
-	svc := Service{UOW: testUnitOfWork{appRepo: repo}}
+	svc := Service{Clock: clock.SystemClock{}, UOW: &testUnitOfWork{appRepo: repo}}
 	ctx := context.Background()
 	_, err := svc.GetApplicationByClientID(ctx, "nonexistent-client-id")
 	if err == nil {
@@ -449,7 +456,7 @@ func TestService_GetApplicationByClientID_NotFound(t *testing.T) {
 
 func TestService_DeleteApplication_NotFound(t *testing.T) {
 	repo := &mockApplicationRepo{}
-	svc := Service{UOW: testUnitOfWork{appRepo: repo}}
+	svc := Service{Clock: clock.SystemClock{}, UOW: &testUnitOfWork{appRepo: repo}}
 	ctx := context.Background()
 	err := svc.DeleteApplication(ctx, DeleteApplicationCommand{ID: "nonexistent", OrganizationID: "org-1"})
 	if err == nil {
@@ -462,7 +469,7 @@ func TestService_PatchApplication_Success(t *testing.T) {
 	repo := &mockApplicationRepo{apps: []*domain.Application{
 		{ID: "app-1", OrganizationID: "org-1", Slug: "test-app", DisplayName: "Test App", Revision: 1, CreatedAt: now, UpdatedAt: now},
 	}}
-	svc := Service{Clock: fakeClock{fixedTime: now}, UUID: &fakeUUIDGenerator{fixedID: "test"}, UOW: testUnitOfWork{appRepo: repo}}
+	svc := Service{Clock: fakeClock{fixedTime: now}, UUID: &fakeUUIDGenerator{fixedID: "test"}, UOW: &testUnitOfWork{appRepo: repo}}
 	ctx := context.Background()
 
 	newDisplayName := "Updated App"
@@ -488,7 +495,7 @@ func TestService_PatchApplication_PersistsNestedConfigs(t *testing.T) {
 	repo := &mockApplicationRepo{apps: []*domain.Application{
 		{ID: "app-1", OrganizationID: "org-1", Slug: "test-app", DisplayName: "Test App", Revision: 1, CreatedAt: now, UpdatedAt: now},
 	}}
-	svc := Service{Clock: fakeClock{fixedTime: now}, UUID: &fakeUUIDGenerator{fixedID: "test"}, UOW: testUnitOfWork{appRepo: repo}}
+	svc := Service{Clock: fakeClock{fixedTime: now}, UUID: &fakeUUIDGenerator{fixedID: "test"}, UOW: &testUnitOfWork{appRepo: repo}}
 	ctx := context.Background()
 
 	displayName := "Updated App"
@@ -533,7 +540,7 @@ func TestService_PatchApplication_RevisionMismatch(t *testing.T) {
 	repo := &mockApplicationRepo{apps: []*domain.Application{
 		{ID: "app-1", OrganizationID: "org-1", Slug: "test-app", DisplayName: "Test App", Revision: 5, CreatedAt: now, UpdatedAt: now},
 	}}
-	svc := Service{Clock: fakeClock{fixedTime: now}, UUID: &fakeUUIDGenerator{fixedID: "test"}, UOW: testUnitOfWork{appRepo: repo}}
+	svc := Service{Clock: fakeClock{fixedTime: now}, UUID: &fakeUUIDGenerator{fixedID: "test"}, UOW: &testUnitOfWork{appRepo: repo}}
 	ctx := context.Background()
 
 	newDisplayName := "Updated App"
@@ -551,7 +558,7 @@ func TestService_PatchApplication_RevisionMismatch(t *testing.T) {
 func TestService_PatchApplication_NotFound(t *testing.T) {
 	now := time.Now()
 	repo := &mockApplicationRepo{}
-	svc := Service{Clock: fakeClock{fixedTime: now}, UUID: &fakeUUIDGenerator{fixedID: "test"}, UOW: testUnitOfWork{appRepo: repo}}
+	svc := Service{Clock: fakeClock{fixedTime: now}, UUID: &fakeUUIDGenerator{fixedID: "test"}, UOW: &testUnitOfWork{appRepo: repo}}
 	ctx := context.Background()
 
 	newDisplayName := "Updated App"
@@ -571,7 +578,7 @@ func TestService_CreateApplication_DuplicateSlug(t *testing.T) {
 		{ID: "app-1", OrganizationID: "org-1", Slug: "my-app", DisplayName: "Existing", CreatedAt: now, UpdatedAt: now},
 	}}
 	uuid := &fakeUUIDGenerator{fixedID: "019app-test-id-aaaaaa", altID: "client-id-001"}
-	svc := Service{Clock: fakeClock{fixedTime: now}, UUID: uuid, UOW: testUnitOfWork{appRepo: repo}}
+	svc := Service{Clock: fakeClock{fixedTime: now}, UUID: uuid, UOW: &testUnitOfWork{appRepo: repo}}
 	ctx := context.Background()
 
 	_, err := svc.CreateApplication(ctx, CreateApplicationCommand{

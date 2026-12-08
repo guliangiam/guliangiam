@@ -25,11 +25,14 @@ import { PermissionGuard } from "@/shared/ui/PermissionGuard";
 import { GlFormRow } from "@/shared/ui/GlForm";
 import { queryKeys } from "@/shared/api/query-keys";
 import { localizedError } from "@/shared/lib/server-error";
+import { buildNotificationChannelConfig } from "./notification-patch-payload";
 
 type NotificationProviderFormValues = {
   webhookUrl: string;
   accessToken?: string;
   isEnabled: boolean;
+  /** Untyped native keys preserved across full-map PATCH replacement. */
+  nativeConfig?: Record<string, unknown>;
   corpId?: string;
   agentId?: string;
   appId?: string;
@@ -43,38 +46,13 @@ type NotificationProviderFormValues = {
   templateCode?: string;
 };
 
-/** 渠道专属非敏感参数 → provider.config（与新建页保持一致）。 */
-function buildChannelConfig(
-  providerType: string,
-  values: NotificationProviderFormValues,
-): Record<string, unknown> | undefined {
-  if (providerType === "wecom_app") {
-    return { corp_id: values.corpId ?? "", agent_id: values.agentId ?? "" };
-  }
-  if (providerType === "wechat_official") {
-    return { app_id: values.appId ?? "", template_id: values.templateId ?? "" };
-  }
-  if (providerType === "email") {
-    return {
-      host: values.smtpHost ?? "",
-      port: values.smtpPort ?? "",
-      from: values.fromAddress ?? "",
-      username: values.smtpUsername ?? "",
-    };
-  }
-  if (providerType === "sms") {
-    return {
-      access_key_id: values.accessKeyId ?? "",
-      sign_name: values.signName ?? "",
-      template_code: values.templateCode ?? "",
-    };
-  }
-  return undefined;
-}
-
 function configString(config: Record<string, unknown> | undefined, key: string): string {
   const value = config?.[key];
-  return typeof value === "string" ? value : value == null ? "" : String(value);
+  return typeof value === "string"
+    ? value
+    : value === null || value === undefined
+      ? ""
+      : String(value);
 }
 
 export default function NotificationProviderDetailPage() {
@@ -120,6 +98,11 @@ function NotificationProviderDetailContent() {
         accessKeyId: configString(detailQuery.data.config, "access_key_id"),
         signName: configString(detailQuery.data.config, "sign_name"),
         templateCode: configString(detailQuery.data.config, "template_code"),
+        // Push-MFA directory rows carry their receiver/credential settings in
+        // the same native config map. Preserve keys this dedicated form does not
+        // render; otherwise saving a webhook/channel form would replace config
+        // and silently delete clientId/clientSecret/metadata needed by Push.
+        nativeConfig: detailQuery.data.config ?? {},
       });
     }
   }, [detailQuery.data, form]);
@@ -133,9 +116,7 @@ function NotificationProviderDetailContent() {
         {
           webhookUrl: values.webhookUrl,
           ...(accessToken ? { accessToken } : {}),
-          ...(buildChannelConfig(detailQuery.data.providerType, values)
-            ? { config: buildChannelConfig(detailQuery.data.providerType, values) }
-            : {}),
+          config: buildNotificationChannelConfig(detailQuery.data.providerType, values),
           isEnabled: values.isEnabled,
           revision: detailQuery.data.revision,
         },
@@ -222,7 +203,11 @@ function NotificationProviderDetailContent() {
         resource: "notification-providers",
       }}
       onFinish={async (values: NotificationProviderFormValues) => {
-        await updateMutation.mutateAsync(values);
+        // nativeConfig has no visible Form.Item, so validateFields() omits it.
+        await updateMutation.mutateAsync({
+          ...values,
+          nativeConfig: form.getFieldValue("nativeConfig"),
+        });
       }}
       extra={
         <PermissionGuard
@@ -263,14 +248,17 @@ function NotificationProviderDetailContent() {
       </Form.Item>
       {detailQuery.data.providerType === "wecom_app" && (
         <>
-          <Form.Item name="corpId" rules={[{ required: true, message: "请填写企业微信 CorpID" }]}>
+          <Form.Item
+            name="corpId"
+            rules={[{ required: true, message: tr("notificationProvider.corpIdRequired") }]}
+          >
             <GlFormRow label={tc("corpId", "企业微信 CorpID")} required>
               <Input placeholder="ww1234567890abcdef" />
             </GlFormRow>
           </Form.Item>
           <Form.Item
             name="agentId"
-            rules={[{ required: true, message: "请填写企业微信应用 AgentID" }]}
+            rules={[{ required: true, message: tr("notificationProvider.agentIdRequired") }]}
           >
             <GlFormRow label={tc("agentId", "企业微信应用 AgentID")} required>
               <Input placeholder="1000002" />
@@ -280,14 +268,17 @@ function NotificationProviderDetailContent() {
       )}
       {detailQuery.data.providerType === "wechat_official" && (
         <>
-          <Form.Item name="appId" rules={[{ required: true, message: "请填写公众号 AppID" }]}>
+          <Form.Item
+            name="appId"
+            rules={[{ required: true, message: tr("notificationProvider.appIdRequired") }]}
+          >
             <GlFormRow label={tc("appId")} required>
               <Input placeholder="wx1234567890abcdef" />
             </GlFormRow>
           </Form.Item>
           <Form.Item
             name="templateId"
-            rules={[{ required: true, message: "请填写模板消息 Template ID" }]}
+            rules={[{ required: true, message: tr("notificationProvider.templateIdRequired") }]}
           >
             <GlFormRow label={tc("templateId")} required>
               <Input placeholder="-abc123..." />
@@ -299,7 +290,7 @@ function NotificationProviderDetailContent() {
         <>
           <Form.Item
             name="smtpHost"
-            rules={[{ required: true, message: "请填写 SMTP 服务器地址" }]}
+            rules={[{ required: true, message: tr("notificationProvider.smtpHostRequired") }]}
           >
             <GlFormRow label={tc("smtpHost", "SMTP 服务器")} required>
               <Input placeholder="smtp.example.com" />
@@ -310,7 +301,10 @@ function NotificationProviderDetailContent() {
               <Input placeholder="587" />
             </GlFormRow>
           </Form.Item>
-          <Form.Item name="fromAddress" rules={[{ required: true, message: "请填写发件人地址" }]}>
+          <Form.Item
+            name="fromAddress"
+            rules={[{ required: true, message: tr("notificationProvider.fromAddressRequired") }]}
+          >
             <GlFormRow label={tc("fromAddress", "发件人地址")} required>
               <Input placeholder="noreply@example.com" />
             </GlFormRow>
@@ -326,20 +320,23 @@ function NotificationProviderDetailContent() {
         <>
           <Form.Item
             name="accessKeyId"
-            rules={[{ required: true, message: "请填写短信服务 AccessKey ID" }]}
+            rules={[{ required: true, message: tr("notificationProvider.accessKeyIdRequired") }]}
           >
             <GlFormRow label={tc("accessKeyId", "AccessKey ID")} required>
               <Input placeholder="LTAI..." />
             </GlFormRow>
           </Form.Item>
-          <Form.Item name="signName" rules={[{ required: true, message: "请填写短信签名" }]}>
+          <Form.Item
+            name="signName"
+            rules={[{ required: true, message: tr("notificationProvider.signNameRequired") }]}
+          >
             <GlFormRow label={tc("signName", "短信签名")} required>
-              <Input placeholder="签名名称" />
+              <Input placeholder={tc("signName")} />
             </GlFormRow>
           </Form.Item>
           <Form.Item
             name="templateCode"
-            rules={[{ required: true, message: "请填写短信模板 Code" }]}
+            rules={[{ required: true, message: tr("notificationProvider.templateCodeRequired") }]}
           >
             <GlFormRow label={tc("templateCode", "短信模板 Code")} required>
               <Input placeholder="SMS_123456789" />

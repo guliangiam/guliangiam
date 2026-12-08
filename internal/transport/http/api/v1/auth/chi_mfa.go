@@ -19,11 +19,13 @@ func registerMfaRoutes(router chi.Router, handler Handler) {
 		}
 
 		cmd := request.toCommand()
+		cmd.OrganizationID = TrustedOrganizationID(r, cmd.OrganizationID)
 		userID, ok := bindPushMfaUserID(w, r, cmd.UserID)
 		if !ok {
 			return
 		}
 		cmd.UserID = userID
+		cmd.IPAddress = clientIPFromRequest(r)
 
 		result, err := handler.InitiatePushMfa(r.Context(), cmd)
 		if err != nil {
@@ -46,6 +48,9 @@ func registerMfaRoutes(router chi.Router, handler Handler) {
 			return
 		}
 		cmd.UserID = userID
+		session, _ := SessionContextFromContext(r.Context())
+		cmd.SessionID = session.ID
+		cmd.SessionAccessToken = session.AccessToken
 
 		result, err := handler.VerifyPushMfa(r.Context(), cmd)
 		if err != nil {

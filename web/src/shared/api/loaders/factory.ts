@@ -114,19 +114,30 @@ export function createDetailLoader<T>(config: {
 export function createListLoader<T>(config: {
   fetch: ListLoaderFetch<T>;
   defaultPageSize?: number;
+  /** URL sort fields accepted by this loader; missing configuration rejects all sorting. */
+  allowedSortFields?: readonly string[];
   /** When true (default), network errors return empty data instead of throwing —
    *  keeps navigation usable even when the backend is unreachable. */
   failOpen?: boolean;
 }) {
   const failOpen = config.failOpen ?? true;
+  const defaultPageSize = config.defaultPageSize ?? 10;
+  const allowedSortFields = new Set(config.allowedSortFields ?? []);
   return wrapLoader<T>(async (args, ctx) => {
     const url = new URL(args.request.url);
+    const sortBy = url.searchParams.get("sortBy") ?? undefined;
+    const sortOrder = url.searchParams.get("sortOrder");
+    const validSort =
+      sortBy !== undefined &&
+      sortBy.length <= 128 &&
+      allowedSortFields.has(sortBy) &&
+      (sortOrder === "asc" || sortOrder === "desc");
     const params: ListLoaderParams = {
       keyword: url.searchParams.get("keyword") ?? undefined,
-      page: parseInt(url.searchParams.get("page")),
-      pageSize: parseInt(url.searchParams.get("pageSize")) ?? config.defaultPageSize ?? 10,
-      sortBy: url.searchParams.get("sortBy") ?? undefined,
-      sortOrder: (url.searchParams.get("sortOrder") as "asc" | "desc" | null) ?? undefined,
+      page: parsePositiveInteger(url.searchParams.get("page"), 1_000_000) ?? 1,
+      pageSize: parsePositiveInteger(url.searchParams.get("pageSize"), 100) ?? defaultPageSize,
+      sortBy: validSort ? sortBy : undefined,
+      sortOrder: validSort ? sortOrder : undefined,
     };
     try {
       return await config.fetch(ctx, params);
@@ -143,11 +154,14 @@ export function createListLoader<T>(config: {
   });
 }
 
-/** URL param → number 解析工具（undefined 而非 NaN 表示"没传"） */
-function parseInt(raw: string | null): number | undefined {
+/** URL param → positive integer（undefined 而非 NaN 表示"没传或非法"） */
+function parsePositiveInteger(
+  raw: string | null,
+  max = Number.MAX_SAFE_INTEGER,
+): number | undefined {
   if (raw === null || raw === "") return undefined;
-  const n = Number.parseInt(raw, 10);
-  return Number.isFinite(n) ? n : undefined;
+  const n = Number(raw);
+  return Number.isSafeInteger(n) && n > 0 && n <= max ? n : undefined;
 }
 
 /**

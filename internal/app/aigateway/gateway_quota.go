@@ -6,8 +6,12 @@ import (
 	"log/slog"
 	"time"
 
+	aiuow "github.com/guliangiam/guliangiam/internal/app/uow/ai"
+
+	appuow "github.com/guliangiam/guliangiam/internal/app/uow"
 	domain "github.com/guliangiam/guliangiam/internal/domain/aigateway"
 	apperrors "github.com/guliangiam/guliangiam/internal/platform/errors"
+	"github.com/guliangiam/guliangiam/internal/platform/logging"
 )
 
 // ─── Quota enforcement helpers ─────────────────────────────────────────
@@ -23,8 +27,8 @@ import (
 //     scope/scopeRef 命中本 key/alias 的策略（RPM → TryIncr 原子扣，
 //     TPM/Cost → Get 检查）
 //
-// Meter == nil 时直接返回 nil（Fail-Open）。
-// Meter 查询失败时也返回 nil——不因为 Redis 临时抖动阻断主链路。
+// Meter == nil 表示开发环境显式关闭配额。Meter 已配置时，任何读取/递增错误
+// 均 fail-close，避免 Redis 故障绕过 RPM/TPM/预算限制。
 func (s *GatewayService) enforceQuota(ctx context.Context, key *domain.LlmApiKey, alias string, req *domain.CanonicalRequest) error {
 	if s.Meter == nil || key == nil {
 		return nil // 配额治理未启用 → 直接放行
@@ -35,7 +39,10 @@ func (s *GatewayService) enforceQuota(ctx context.Context, key *domain.LlmApiKey
 	// ── 1. API key RPM（原子预扣）──
 	if key.RPMLimit != nil {
 		rpmKey := fmt.Sprintf("rpm:api_key:%s:%d", key.ID, nowMin)
-		allowed, cur, _ := s.Meter.TryIncr(ctx, rpmKey, 1, int64(*key.RPMLimit), time.Minute)
+		allowed, cur, meterErr := s.Meter.TryIncr(ctx, rpmKey, 1, int64(*key.RPMLimit), time.Minute)
+		if meterErr != nil {
+			return apperrors.WrapUnavailable(meterErr, "quota meter unavailable")
+		}
 		if !allowed {
 			s.enqueueQuotaExceeded(ctx, key.OrganizationID, key.ID, "rpm", cur, *key.RPMLimit)
 			RecordQuotaExceeded(key.OrganizationID, key.ID, "api_key", "rpm")
@@ -49,7 +56,10 @@ func (s *GatewayService) enforceQuota(ctx context.Context, key *domain.LlmApiKey
 	if key.TPMLimit != nil {
 		estimatedInputTokens := estimateInputTokens(req)
 		tpmKey := fmt.Sprintf("tpm:api_key:%s:%d", key.ID, nowMin)
-		cur, _ := s.Meter.Get(ctx, tpmKey)
+		cur, meterErr := s.Meter.Get(ctx, tpmKey)
+		if meterErr != nil {
+			return apperrors.WrapUnavailable(meterErr, "quota meter unavailable")
+		}
 		if cur+estimatedInputTokens >= int64(*key.TPMLimit) {
 			s.enqueueQuotaExceeded(ctx, key.OrganizationID, key.ID, "tpm", cur+estimatedInputTokens, *key.TPMLimit)
 			RecordQuotaExceeded(key.OrganizationID, key.ID, "api_key", "tpm")
@@ -62,7 +72,10 @@ func (s *GatewayService) enforceQuota(ctx context.Context, key *domain.LlmApiKey
 	// MonthlyBudget 是货币单位，×100 后同口径比对。<=0 视为不设预算。
 	if key.MonthlyBudget != nil && *key.MonthlyBudget > 0 {
 		monthKey := fmt.Sprintf("cost:api_key:%s:%s", key.ID, s.Clock.Now().Format("2006-01"))
-		cur, _ := s.Meter.Get(ctx, monthKey)
+		cur, meterErr := s.Meter.Get(ctx, monthKey)
+		if meterErr != nil {
+			return apperrors.WrapUnavailable(meterErr, "quota meter unavailable")
+		}
 		budgetCents := int64(*key.MonthlyBudget * 100)
 		if cur >= budgetCents {
 			s.enqueueQuotaExceeded(ctx, key.OrganizationID, key.ID, "cost", cur, int(budgetCents))
@@ -74,38 +87,45 @@ func (s *GatewayService) enforceQuota(ctx context.Context, key *domain.LlmApiKey
 	// ── 4. QuotaPolicy 维度 ──
 	if s.Quotas != nil {
 		policies, err := s.listEnforceablePolicies(ctx, key.OrganizationID)
-		if err == nil {
-			for _, p := range policies {
-				if !policyApplies(p, key, alias) {
-					continue
+		if err != nil {
+			return apperrors.WrapUnavailable(err, "load quota policies")
+		}
+		for _, p := range policies {
+			if !policyApplies(p, key, alias) {
+				continue
+			}
+			scopeKey := buildQuotaKey(p, s.Clock.Now())
+			// RPM 类型的 policy 也用 TryIncr 原子扣；其他维度（TPM/cost）用 Get 检查
+			var errStr string
+			if p.LimitType == domain.LimitTypeRPM {
+				allowed, cur, meterErr := s.Meter.TryIncr(ctx, scopeKey, 1, int64(p.LimitValue), time.Minute)
+				if meterErr != nil {
+					return apperrors.WrapUnavailable(meterErr, "quota meter unavailable")
 				}
-				scopeKey := buildQuotaKey(p, s.Clock.Now())
-				// RPM 类型的 policy 也用 TryIncr 原子扣；其他维度（TPM/cost）用 Get 检查
-				var errStr string
-				if p.LimitType == domain.LimitTypeRPM {
-					allowed, cur, _ := s.Meter.TryIncr(ctx, scopeKey, 1, int64(p.LimitValue), time.Minute)
-					if !allowed {
-						errStr = fmt.Sprintf("rpm policy limit exceeded: %d/%d", cur, int64(p.LimitValue))
-					}
-				} else {
-					cur, _ := s.Meter.Get(ctx, scopeKey)
-					if err := p.CheckLimit(float64(cur)); err != nil {
-						errStr = err.Error()
-					}
+				if !allowed {
+					errStr = fmt.Sprintf("rpm policy limit exceeded: %d/%d", cur, int64(p.LimitValue))
 				}
-				if errStr != "" {
-					s.enqueueOutboxEvent(ctx, "llm_quota", p.ID, "ai.quota.exceeded", key.OrganizationID, s.Clock.Now(), map[string]any{
-						metaOrganizationID: key.OrganizationID,
-						"api_key_id":       key.ID,
-						"quota_policy_id":  p.ID,
-						metaQuotaScope:     p.Scope,
-						"quota_limit_type": p.LimitType,
-						"limit_value":      p.LimitValue,
-						"error":            errStr,
-					})
-					RecordQuotaExceeded(key.OrganizationID, key.ID, p.Scope, p.LimitType)
-					return apperrors.NewTooManyRequestsf("quota policy: %s", errStr)
+			} else {
+				cur, meterErr := s.Meter.Get(ctx, scopeKey)
+				if meterErr != nil {
+					return apperrors.WrapUnavailable(meterErr, "quota meter unavailable")
 				}
+				if err := p.CheckLimit(float64(cur)); err != nil {
+					errStr = err.Error()
+				}
+			}
+			if errStr != "" {
+				s.enqueueOutboxEvent(ctx, "llm_quota", p.ID, "ai.quota.exceeded", key.OrganizationID, s.Clock.Now(), map[string]any{
+					metaOrganizationID: key.OrganizationID,
+					"api_key_id":       key.ID,
+					"quota_policy_id":  p.ID,
+					metaQuotaScope:     p.Scope,
+					"quota_limit_type": p.LimitType,
+					"limit_value":      p.LimitValue,
+					"error":            errStr,
+				})
+				RecordQuotaExceeded(key.OrganizationID, key.ID, p.Scope, p.LimitType)
+				return apperrors.NewTooManyRequestsf("quota policy: %s", errStr)
 			}
 		}
 	}
@@ -159,11 +179,11 @@ func policyApplies(p *domain.LlmQuotaPolicy, key *domain.LlmApiKey, alias string
 //
 // RPM 已经在 enforceQuota 里用 TryIncr 原子预扣了（准入即扣），这里不再重复 Incr。
 //
-// 失败都是 best-effort：Meter 错误被静默吞掉——已向用户返回成功响应，
-// 配额计数器的暂时不精确比回滚一次成功调用的代价小得多。
-func (s *GatewayService) incrementCounters(ctx context.Context, key *domain.LlmApiKey, resolution *domain.RouteResolution, resp *domain.CanonicalResponse) {
+// 成功后计数错误不能被伪装成完整成功计量；返回明确错误供非流式调用返回
+// 503、流式调用记录可观测失败。nil Meter 仍是显式未配置。
+func (s *GatewayService) incrementCounters(ctx context.Context, key *domain.LlmApiKey, resolution *domain.RouteResolution, resp *domain.CanonicalResponse) error {
 	if s.Meter == nil || key == nil || resp == nil {
-		return
+		return nil
 	}
 
 	nowMin := nowMinute()
@@ -172,13 +192,19 @@ func (s *GatewayService) incrementCounters(ctx context.Context, key *domain.LlmA
 	totalTokens := int64(resp.InputTokens + resp.OutputTokens)
 	if totalTokens > 0 {
 		tpmKey := fmt.Sprintf("tpm:api_key:%s:%d", key.ID, nowMin)
-		_, _ = s.Meter.Incr(ctx, tpmKey, totalTokens, time.Minute)
+		if _, err := s.Meter.Incr(ctx, tpmKey, totalTokens, time.Minute); err != nil {
+			return apperrors.WrapUnavailable(err, "increment tpm quota counter")
+		}
 	}
 
 	// ── Monthly cost + cost_cents ──
 	// 与 recordUsage 同样的成本计算逻辑，避免 CanonicalResponse 引入 CostAmount 字段。
 	if resolution != nil && resolution.Model != nil && s.Prices != nil {
-		if pv, _ := s.Prices.GetByModel(ctx, resolution.Model.ID); pv != nil {
+		pv, err := s.Prices.GetByModel(ctx, resolution.Model.ID)
+		if err != nil {
+			return apperrors.WrapUnavailable(err, "lookup quota cost price version")
+		}
+		if pv != nil {
 			costCents := int64(pv.CalculateCost(resp.InputTokens, resp.OutputTokens) * 100)
 			if costCents > 0 {
 				now := s.Clock.Now()
@@ -187,10 +213,13 @@ func (s *GatewayService) incrementCounters(ctx context.Context, key *domain.LlmA
 				// 31 天月份提前过期导致预算计数清零（BE-C-16）。
 				nextMonth := time.Date(now.Year(), now.Month(), 1, 0, 0, 0, 0, now.Location()).AddDate(0, 1, 1)
 				ttl := nextMonth.Sub(now)
-				_, _ = s.Meter.Incr(ctx, monthKey, costCents, ttl)
+				if _, err := s.Meter.Incr(ctx, monthKey, costCents, ttl); err != nil {
+					return apperrors.WrapUnavailable(err, "increment monthly cost quota counter")
+				}
 			}
 		}
 	}
+	return nil
 }
 
 // estimateInputTokens 用 4 chars ≈ 1 token 的粗估比估算请求 token。
@@ -221,7 +250,7 @@ func nowMinute() int64 {
 }
 
 // buildQuotaKey 为 LlmQuotaPolicy 构造 Redis counter key。
-// 格式：{limitType}:{scope}[:{scopeRef}]:{window}
+// 格式：{limitType}:organization:{organizationID}:{scope}[:{scopeRef}]:{window}
 //   - RPM/TPM 用 minute bucket，Cost 用 YYYY-MM
 func buildQuotaKey(p *domain.LlmQuotaPolicy, now time.Time) string {
 	scope := p.Scope
@@ -232,7 +261,7 @@ func buildQuotaKey(p *domain.LlmQuotaPolicy, now time.Time) string {
 	if p.LimitType == domain.LimitTypeRPM || p.LimitType == domain.LimitTypeTPM {
 		window = fmt.Sprintf("%d", now.Unix()/60)
 	}
-	return fmt.Sprintf("%s:%s:%s", p.LimitType, scope, window)
+	return fmt.Sprintf("%s:organization:%s:%s:%s", p.LimitType, p.OrganizationID, scope, window)
 }
 
 // newProviderHealth 为尚无 health 行的 provider 分配一条新记录。
@@ -342,8 +371,15 @@ func (s *GatewayService) route(ctx context.Context, orgID, alias string, req *do
 	if err != nil {
 		return nil, nil, apperrors.WrapInternalf(err, "resolve alias %s", alias)
 	}
-	if resolution == nil || resolution.Provider == nil {
+	if resolution == nil || resolution.Provider == nil || resolution.Model == nil || resolution.Route == nil {
 		return nil, nil, apperrors.NewUnavailablef("no route for alias %s", alias)
+	}
+	// MySQL 无 RLS，PostgreSQL 路由读取也可能由自定义 RouterEngine 完成；
+	// 在构造上游适配器前以认证 key 的租户校验完整解析链，避免跨租户调用。
+	if resolution.Route.OrganizationID != orgID ||
+		resolution.Model.OrganizationID != orgID ||
+		resolution.Provider.OrganizationID != orgID {
+		return nil, nil, apperrors.NewUnauthorized("route organization mismatch")
 	}
 	if s.Upstreams == nil {
 		return nil, nil, apperrors.NewUnavailable("upstream registry not configured")
@@ -357,40 +393,80 @@ func (s *GatewayService) route(ctx context.Context, orgID, alias string, req *do
 	return upstream, resolution, nil
 }
 
-// recordUsage 把一次调用写成 UsageLog 行。失败也写 — 计量口径统一。
-func (s *GatewayService) recordUsage(ctx context.Context, res *domain.RouteResolution, resp *domain.CanonicalResponse, status string, callErr error) {
-	if s.UsageLogs == nil {
-		return // 没实现就跳过，不阻断主链路
+// recordUsage 在同一个 WithinTransaction 内写 UsageLog 与 ai.usage.recorded。
+// 两个写入共享事务 DBTX；任一失败都会回滚，绝不保留半条计量账。
+func (s *GatewayService) recordUsage(
+	ctx context.Context,
+	key *domain.LlmApiKey,
+	res *domain.RouteResolution,
+	resp *domain.CanonicalResponse,
+	status string,
+	callErr error,
+) (ledgerErr error) {
+	orgID := ""
+	if key != nil {
+		orgID = key.OrganizationID
+	}
+	defer func() {
+		if ledgerErr != nil {
+			RecordUsageLedgerFailure(orgID, status, apperrors.FromError(ledgerErr).Code)
+			slog.ErrorContext(ctx, "aigateway usage ledger transaction failed",
+				metaOrganizationID, orgID, metaStatus, status,
+				"error_class", string(apperrors.FromError(ledgerErr).Code), "error", ledgerErr)
+		}
+	}()
+	if s.UoW == nil {
+		return apperrors.NewUnavailable("usage ledger transaction port not configured")
+	}
+	if key == nil || res == nil || res.Route == nil || res.Model == nil || res.Provider == nil {
+		return apperrors.NewUnavailable("usage ledger route metadata is incomplete")
+	}
+	if s.UUID == nil || s.Clock == nil {
+		return apperrors.NewUnavailable("usage ledger id or clock not configured")
 	}
 
-	// 计算 token
 	var inputTokens, outputTokens, totalTokens int
 	var cost float64
+	var priceVersionID *string
 	if resp != nil {
 		inputTokens = resp.InputTokens
 		outputTokens = resp.OutputTokens
 		totalTokens = resp.TotalTokens
-		if res.Model != nil && s.Prices != nil {
-			if pv, _ := s.Prices.GetByModel(ctx, res.Model.ID); pv != nil {
+		if s.Prices != nil {
+			pv, err := s.Prices.GetByModel(ctx, res.Model.ID)
+			if err != nil {
+				return apperrors.WrapUnavailable(err, "lookup usage price version")
+			}
+			if pv != nil {
+				if pv.OrganizationID != key.OrganizationID {
+					return apperrors.NewUnauthorized("price version organization mismatch")
+				}
 				cost = pv.CalculateCost(inputTokens, outputTokens)
+				priceVersionID = &pv.ID
 			}
 		}
 	}
 
 	now := s.Clock.Now()
-	uuidStr, err := s.UUID.NewString()
+	usageID, err := s.UUID.NewString()
 	if err != nil {
-		// 无合法 ID 无法落库（uuid 列），记录告警后跳过本条计量；
-		// 不阻断已完成的响应，但绝不静默写入空 ID 行。
-		slog.ErrorContext(ctx, "aigateway usage log id generation failed, skipping usage record",
-			metaOrganizationID, res.Provider.OrganizationID, "error", err)
-		return
+		return apperrors.WrapUnavailable(err, "generate usage log id")
 	}
-
+	requestID := logging.RequestIDsFrom(ctx).RequestID
+	if requestID == "" {
+		requestID, err = s.UUID.NewString()
+		if err != nil {
+			return apperrors.WrapUnavailable(err, "generate usage request id")
+		}
+	}
+	apiKeyID := key.ID
 	log := &domain.UsageLog{
-		ID:             uuidStr,
-		OrganizationID: res.Provider.OrganizationID,
-		AliasID:        aliasFromResolution(res),
+		ID:             usageID,
+		OrganizationID: key.OrganizationID,
+		APIKeyID:       &apiKeyID,
+		RequestID:      requestID,
+		PriceVersionID: priceVersionID,
+		AliasID:        res.Route.AliasID,
 		ProviderID:     res.Provider.ID,
 		ModelID:        res.Model.ID,
 		ProtocolFace:   res.ProtocolFace,
@@ -403,35 +479,38 @@ func (s *GatewayService) recordUsage(ctx context.Context, res *domain.RouteResol
 		CreatedAt:      now,
 	}
 	if callErr != nil {
-		// error_code is a normalized code, never callErr.Error(): upstream
-		// transport errors may embed the full URL (Gemini's ?key=) and upstream
-		// bodies may echo credentials. The same code is written to the outbox
-		// payload below and later to metering_events.metadata.
+		// 只持久化净化后的分类码，绝不暴露上游 URL/请求体中的凭据。
 		code := normalizeUsageErrorCode(callErr)
 		log.ErrorCode = &code
 	}
-	if err := s.UsageLogs.Create(ctx, log); err != nil {
-		// Usage log 落库失败不回滚主响应 — Outbox 有自身重试机制；
-		// 但必须留下告警，否则计量丢失完全不可见（BE-C-16）。
-		slog.ErrorContext(ctx, "aigateway usage log persist failed",
-			"usage_log_id", log.ID,
-			metaOrganizationID, log.OrganizationID,
-			"error_class", string(apperrors.FromError(err).Code),
-			"error", err)
-	}
 
-	// ── Outbox: ai.usage.recorded ──
-	s.enqueueOutboxEvent(ctx, "llm_usage", log.ID, "ai.usage.recorded", log.OrganizationID, now, map[string]any{
-		metaOrganizationID: log.OrganizationID,
-		metaProviderID:     log.ProviderID,
-		"model_id":         log.ModelID,
-		"alias_id":         log.AliasID,
-		metaProtocolFace:   log.ProtocolFace,
-		"input_tokens":     log.InputTokens,
-		"output_tokens":    log.OutputTokens,
-		"total_tokens":     log.TotalTokens,
-		"cost_amount":      log.CostAmount,
-		metaStatus:         log.Status,
-		"error_code":       log.ErrorCode,
-	})
+	if err := s.UoW.WithinTransaction(ctx, func(ctx context.Context, tx appuow.UnitOfWork) error {
+		txLedger, ok := tx.(aiuow.AIGatewayUoW)
+		if !ok || txLedger.UsageLogs() == nil || txLedger.Outbox() == nil {
+			return apperrors.NewUnavailable("transaction-bound usage or outbox repository not configured")
+		}
+		if err := txLedger.UsageLogs().Create(ctx, log); err != nil {
+			return apperrors.WrapUnavailable(err, "persist usage log")
+		}
+		if err := s.enqueueOutboxEventStrict(ctx, txLedger.Outbox(),
+			"llm_usage", log.ID, "ai.usage.recorded", log.OrganizationID, now, map[string]any{
+				metaOrganizationID: log.OrganizationID,
+				metaProviderID:     log.ProviderID,
+				"model_id":         log.ModelID,
+				"alias_id":         log.AliasID,
+				metaProtocolFace:   log.ProtocolFace,
+				"input_tokens":     log.InputTokens,
+				"output_tokens":    log.OutputTokens,
+				"total_tokens":     log.TotalTokens,
+				"cost_amount":      log.CostAmount,
+				metaStatus:         log.Status,
+				"error_code":       log.ErrorCode,
+			}); err != nil {
+			return apperrors.WrapUnavailable(err, "enqueue usage recorded event")
+		}
+		return nil
+	}); err != nil {
+		return apperrors.WrapUnavailable(err, "commit usage ledger transaction")
+	}
+	return nil
 }

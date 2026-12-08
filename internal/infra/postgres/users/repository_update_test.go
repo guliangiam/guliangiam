@@ -9,10 +9,12 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
 	domain "github.com/guliangiam/guliangiam/internal/domain/users"
 	"github.com/guliangiam/guliangiam/internal/infra/postgres/shared"
 	"github.com/guliangiam/guliangiam/internal/platform/crypto"
+	apperrors "github.com/guliangiam/guliangiam/internal/platform/errors"
 )
 
 func TestUpdate_QueryRowError(t *testing.T) {
@@ -28,24 +30,84 @@ func TestUpdate_QueryRowError(t *testing.T) {
 	assert.Error(t, err)
 }
 
-func TestUpdate_RevisionConflict(t *testing.T) {
+func TestUpdate_ZeroRowsWithCurrentRevisionIsPreconditionFailed(t *testing.T) {
 	ctx := context.Background()
-	user := &domain.User{}
+	user := &domain.User{ID: "user-1", Revision: 3}
+	queryCalls := 0
 	mockDB := &shared.MockDBTX{
-		QueryRowFn: func(ctx context.Context, sql string, args ...any) pgx.Row {
+		QueryRowFn: func(_ context.Context, sql string, args ...any) pgx.Row {
+			queryCalls++
+			if sql == queryUpdateUserCore {
+				assert.Equal(t, int64(2), args[17], "CAS uses Revision-1")
+				assert.Equal(t, "user-1", args[18])
+				return shared.NewMockRow(nil, pgx.ErrNoRows)
+			}
+			assert.Equal(t, queryUserRevisionByID, sql)
+			assert.Equal(t, []any{"user-1"}, args)
+			return shared.NewMockRow([]any{int64(9)}, nil)
+		},
+	}
+
+	err := NewRepository(mockDB).Update(ctx, user)
+	var appErr *apperrors.Error
+	require.ErrorAs(t, err, &appErr)
+	assert.Equal(t, apperrors.CodePreconditionFailed, appErr.Code)
+	assert.Equal(t, 412, appErr.HTTPStatus())
+	assert.Equal(t, int64(9), appErr.Meta["revision"])
+	assert.Equal(t, 2, queryCalls, "UPDATE miss + one classification probe; no aggregate child writes")
+}
+
+func TestUpdate_ZeroRowsMissingIsNotFound(t *testing.T) {
+	ctx := context.Background()
+	user := &domain.User{ID: "user-1", Revision: 3}
+	queryCalls := 0
+	mockDB := &shared.MockDBTX{
+		QueryRowFn: func(_ context.Context, sql string, args ...any) pgx.Row {
+			queryCalls++
+			if sql == queryUpdateUserCore {
+				return shared.NewMockRow(nil, pgx.ErrNoRows)
+			}
+			assert.Equal(t, queryUserRevisionByID, sql)
 			return shared.NewMockRow(nil, pgx.ErrNoRows)
 		},
 	}
-	repo := NewRepository(mockDB)
-	err := repo.Update(ctx, user)
-	assert.Error(t, err)
+
+	err := NewRepository(mockDB).Update(ctx, user)
+	var appErr *apperrors.Error
+	require.ErrorAs(t, err, &appErr)
+	assert.Equal(t, apperrors.CodeNotFound, appErr.Code)
+	assert.Equal(t, 2, queryCalls)
+}
+
+func TestUpdate_ZeroRowsSameRevisionReadsBackAndSucceeds(t *testing.T) {
+	ctx := context.Background()
+	user := &domain.User{ID: "user-1", Revision: 3}
+	queryCalls := 0
+	mockDB := &shared.MockDBTX{
+		QueryRowFn: func(_ context.Context, sql string, args ...any) pgx.Row {
+			queryCalls++
+			if sql == queryUpdateUserCore {
+				return shared.NewMockRow(nil, pgx.ErrNoRows)
+			}
+			assert.Equal(t, queryUserRevisionByID, sql)
+			return shared.NewMockRow([]any{int64(2)}, nil)
+		},
+	}
+
+	err := NewRepository(mockDB).Update(ctx, user)
+	require.NoError(t, err)
+	assert.Equal(t, int64(2), user.Revision)
+	assert.Equal(t, 3, queryCalls, "classification + explicit revision readback")
 }
 
 func TestUpdate_Success(t *testing.T) {
 	ctx := context.Background()
-	user := &domain.User{}
+	user := &domain.User{Revision: 2}
+	queryCalls := 0
 	mockDB := &shared.MockDBTX{
 		QueryRowFn: func(ctx context.Context, sql string, args ...any) pgx.Row {
+			queryCalls++
+			assert.Equal(t, queryUpdateUserCore, sql)
 			return shared.NewMockRow([]any{int64(2)}, nil)
 		},
 	}
@@ -53,6 +115,7 @@ func TestUpdate_Success(t *testing.T) {
 	err := repo.Update(ctx, user)
 	assert.NoError(t, err)
 	assert.Equal(t, int64(2), user.Revision)
+	assert.Equal(t, 1, queryCalls, "successful RETURNING update needs no probe/readback")
 }
 
 func TestUpdateProfile_ExecError(t *testing.T) {

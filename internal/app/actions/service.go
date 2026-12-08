@@ -61,16 +61,22 @@ const (
 
 // Service exposes identity action use cases. Actions are sync extension
 // points (ADR-029); this service manages definitions, code versions, and
-// execution logs. The actual WASM/JS sandbox runtime is out of scope here
-// — Run dispatches to a pluggable Executor when wired.
+// execution logs. Run dispatches to the wired Executor; the production
+// default is the WASM sandbox with deny-all egress (docs/design/actions).
 type Service struct {
 	UOW   appuow.ActionsUoW
 	UUID  UUIDGenerator
 	Clock Clock
+
+	// Executor runs action code in the sandbox. A nil Executor makes Run
+	// return unimplemented — it must never fabricate a success record.
+	Executor Executor
 }
 
 // NewService constructs an actions Service. UUID and Clock may be nil and
-// default to real implementations; injected in tests.
+// default to real implementations; injected in tests. The default Executor
+// is a WASM sandbox whose outbound proxy denies every host until an
+// ops-configured WhitelistProxy is wired in.
 func NewService(uow UnitOfWork, uuidGen UUIDGenerator, clock Clock) Service {
 	if uuidGen == nil {
 		uuidGen = platformuuid.V7Generator{}
@@ -78,7 +84,7 @@ func NewService(uow UnitOfWork, uuidGen UUIDGenerator, clock Clock) Service {
 	if clock == nil {
 		clock = defaultClock{}
 	}
-	return Service{UOW: uow, UUID: uuidGen, Clock: clock}
+	return Service{UOW: uow, UUID: uuidGen, Clock: clock, Executor: NewWASMExecutor(nil)}
 }
 
 // ─── DTOs ──────────────────────────────────────────────────────────────────
@@ -324,7 +330,7 @@ func (s Service) UpdateStatus(ctx context.Context, cmd UpdateStatusCommand) (*Ac
 			return err
 		}
 		if cmd.Revision > 0 && action.Revision != cmd.Revision {
-			return errors.NewConflict("action revision mismatch")
+			return errors.NewRevisionMismatch("action", action.Revision)
 		}
 		if action.Status == cmd.Status {
 			return errors.NewConflict("action is already in the requested status")
@@ -359,12 +365,20 @@ func (s Service) UpdateStatus(ctx context.Context, cmd UpdateStatusCommand) (*Ac
 	return updated, err
 }
 
-// Run executes an action. The data-plane service has no sandbox executor
-// wired (ADR-029 extension point); instead of silently recording a pending
-// log that never completes, it returns an explicit 501 (BE-D-21).
+// Run executes one active action against its latest published code version
+// through the wired sandbox Executor. The execution-log lifecycle (pending →
+// running → terminal) is persisted and the terminal state emits one
+// actions.execution.* audit record + outbox event in the same transaction.
+// Audit payloads never carry input/output (credential & PII boundary).
+// A nil Executor returns unimplemented instead of fabricating a record.
 func (s Service) Run(ctx context.Context, organizationID, actionID string, input json.RawMessage) (*ExecutionLogDTO, error) {
 	if err := s.validateOrg(organizationID); err != nil {
 		return nil, err
+	}
+	if len(input) == 0 {
+		input = json.RawMessage("{}")
+	} else if !json.Valid(input) {
+		return nil, errors.NewInvalidArgument("input must be valid JSON")
 	}
 	action, err := s.UOW.Actions().Get(ctx, actionID, organizationID)
 	if err != nil {
@@ -373,7 +387,121 @@ func (s Service) Run(ctx context.Context, organizationID, actionID string, input
 	if action.Status != ActionStatusActive {
 		return nil, errors.NewInvalidArgument("action must be active to run")
 	}
-	return nil, errors.NewUnimplemented("action executor is not implemented; run requires a wired ADR-029 sandbox executor")
+	if s.Executor == nil {
+		return nil, errors.NewUnimplemented("action executor is not wired; run must not fabricate an execution result")
+	}
+
+	logID, err := s.NewUUID()
+	if err != nil {
+		return nil, err
+	}
+	log := &ExecutionLog{
+		ID:        logID,
+		ActionID:  actionID,
+		Status:    ExecStatusPending,
+		Input:     input,
+		CreatedAt: s.Now(),
+	}
+
+	version, verr := s.UOW.Actions().GetLatestVersion(ctx, actionID, organizationID)
+	if verr != nil {
+		log.Status = ExecStatusFailed
+		errStr := verr.Error()
+		log.Error = &errStr
+		executedAt := s.Now()
+		log.ExecutedAt = &executedAt
+		if err := s.UOW.WithinTransaction(ctx, func(ctx context.Context, tx UnitOfWork) error {
+			if err := tx.Actions().CreateExecutionLog(ctx, log); err != nil {
+				return err
+			}
+			return s.embedAuditEvent(tx, ctx,
+				"", "", "", "", "",
+				organizationID, "",
+				"actions.execution.failed", "action", actionID,
+				"action", "actions.execution.failed",
+				runAuditPayload(actionID, action.TriggerType, 0),
+			)
+		}); err != nil {
+			return nil, err
+		}
+		dto := toExecLogDTO(log)
+		return &dto, nil
+	}
+
+	log.Version = version.Version
+	if err := s.UOW.WithinTransaction(ctx, func(ctx context.Context, tx UnitOfWork) error {
+		return tx.Actions().CreateExecutionLog(ctx, log)
+	}); err != nil {
+		return nil, err
+	}
+	// running 状态是观测性更新，失败不改变执行裁决（best-effort）。
+	_ = s.UOW.Actions().UpdateExecutionLog(ctx, UpdateExecutionLogCommand{
+		OrganizationID: organizationID,
+		LogID:          logID,
+		Status:         ExecStatusRunning,
+	})
+
+	opts := NormalizeExecOptions(ExecOptions{})
+	runCtx, cancel := context.WithTimeout(ctx, opts.Timeout)
+	output, execErr, runErr := s.Executor.Execute(runCtx, version.Code, input, opts)
+	ctxErr := runCtx.Err()
+	cancel()
+
+	status := ExecStatusSuccess
+	switch {
+	case runErr != nil && ctxErr != nil:
+		status = ExecStatusTimeout
+	case runErr != nil, execErr != nil:
+		status = ExecStatusFailed
+	}
+	log.Status = status
+	log.Output = json.RawMessage(output)
+	if runErr != nil {
+		e := runErr.Error()
+		log.Error = &e
+	} else if execErr != nil {
+		e := execErr.Error()
+		log.Error = &e
+	}
+	executedAt := s.Now()
+	log.ExecutedAt = &executedAt
+
+	event := "actions.execution.succeeded"
+	if status != ExecStatusSuccess {
+		event = "actions.execution.failed"
+	}
+	if err := s.UOW.WithinTransaction(ctx, func(ctx context.Context, tx UnitOfWork) error {
+		if err := tx.Actions().UpdateExecutionLog(ctx, UpdateExecutionLogCommand{
+			OrganizationID: organizationID,
+			LogID:          logID,
+			Status:         status,
+			Output:         log.Output,
+			Error:          log.Error,
+		}); err != nil {
+			return err
+		}
+		return s.embedAuditEvent(tx, ctx,
+			"", "", "", "", "",
+			organizationID, "",
+			event, "action", actionID,
+			"action", event,
+			runAuditPayload(actionID, action.TriggerType, version.Version),
+		)
+	}); err != nil {
+		return nil, err
+	}
+	dto := toExecLogDTO(log)
+	return &dto, nil
+}
+
+// runAuditPayload 是执行审计事件的最小脱敏载荷：只含标识与版本，
+// 永不携带 input/output 原文。
+func runAuditPayload(actionID string, trigger TriggerType, version int) map[string]any {
+	return map[string]any{
+		"action_id":    actionID,
+		"trigger_type": string(trigger),
+		"version":      version,
+	}
 }
 
 func (s Service) ListExecutionLogs(ctx context.Context, q ListExecutionLogsQuery) ([]ExecutionLogDTO, int64, error) {

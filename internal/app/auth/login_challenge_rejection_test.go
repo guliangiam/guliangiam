@@ -15,7 +15,7 @@ func challengeRejectionService(t *testing.T, now time.Time, challenge *mfachalle
 	if challenge != nil {
 		repo.items[challenge.ID] = challenge
 	}
-	return &Service{Clock: fakeClock{fixedTime: now}, UOW: loginTestUnitOfWork{challengeRepo: repo}}, repo
+	return &Service{Clock: fakeClock{fixedTime: now}, UOW: &loginTestUnitOfWork{challengeRepo: repo}}, repo
 }
 
 func newPendingChallenge(now time.Time) *mfachallengedomain.Challenge {

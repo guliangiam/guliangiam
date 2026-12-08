@@ -2,6 +2,8 @@ package keys
 
 import (
 	"context"
+	"github.com/guliangiam/guliangiam/internal/platform/clock"
+	"strings"
 	"testing"
 	"time"
 
@@ -9,6 +11,7 @@ import (
 	appuowmock "github.com/guliangiam/guliangiam/internal/app/uow/mock"
 	domain "github.com/guliangiam/guliangiam/internal/domain/keys"
 	repoMock "github.com/guliangiam/guliangiam/internal/domain/keys/mock"
+	platformcrypto "github.com/guliangiam/guliangiam/internal/platform/crypto"
 	apperrors "github.com/guliangiam/guliangiam/internal/platform/errors"
 
 	"go.uber.org/mock/gomock"
@@ -25,7 +28,7 @@ func (g fakeUUIDGenerator) NewString() (string, error) { return g.fixedID, nil }
 func TestNewService(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
-	mockUOW := appuowmock.NewMockUnitOfWork(ctrl)
+	mockUOW := appuowmock.NewAuditUnitOfWork(ctrl)
 	svc := NewService(fakeClock{fixedTime: time.Now()}, fakeUUIDGenerator{fixedID: "test"}, mockUOW)
 	if svc.Clock == nil {
 		t.Error("Clock should not be nil")
@@ -36,7 +39,7 @@ func TestCreateKey_Validation(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	mockUOW := appuowmock.NewMockUnitOfWork(ctrl)
+	mockUOW := appuowmock.NewAuditUnitOfWork(ctrl)
 	svc := Service{
 		Clock: fakeClock{fixedTime: time.Now()},
 		UUID:  fakeUUIDGenerator{fixedID: "k-001"},
@@ -63,6 +66,13 @@ func TestCreateKey_Validation(t *testing.T) {
 			t.Error("expected error, got nil")
 		}
 	})
+
+	t.Run("empty_material_without_generate", func(t *testing.T) {
+		err := svc.CreateKey(context.Background(), CreateKeyCommand{OrganizationID: "org-1", Name: "x", KeyType: "RSA"})
+		if err == nil {
+			t.Error("expected error, got nil")
+		}
+	})
 }
 
 func TestService_ByIDRejectsEmptyOrganization(t *testing.T) {
@@ -71,8 +81,8 @@ func TestService_ByIDRejectsEmptyOrganization(t *testing.T) {
 
 	// No repository/transaction expectation: every call must stop at the
 	// tenant fail-fast before it can touch storage.
-	mockUOW := appuowmock.NewMockUnitOfWork(ctrl)
-	svc := Service{UOW: mockUOW}
+	mockUOW := appuowmock.NewAuditUnitOfWork(ctrl)
+	svc := Service{Clock: clock.SystemClock{}, UOW: mockUOW}
 
 	assertInvalidArgument := func(t *testing.T, err error) {
 		t.Helper()
@@ -95,7 +105,7 @@ func TestCreateKey_Success(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	mockUOW := appuowmock.NewMockUnitOfWork(ctrl)
+	mockUOW := appuowmock.NewAuditUnitOfWork(ctrl)
 	mockKeysRepo := repoMock.NewMockRepository(ctrl)
 
 	mockUOW.EXPECT().Keys().Return(mockKeysRepo).AnyTimes()
@@ -115,6 +125,12 @@ func TestCreateKey_Success(t *testing.T) {
 			if k.Algorithm != "RS256" {
 				t.Errorf("key.Algorithm = %q, want %q (default)", k.Algorithm, "RS256")
 			}
+			if k.PublicKey == "" || !strings.HasPrefix(k.PublicKey, "-----BEGIN PUBLIC KEY-----") {
+				t.Errorf("key.PublicKey not generated PEM: %q", firstLine(k.PublicKey))
+			}
+			if k.PrivateKey == "" || !strings.HasPrefix(k.PrivateKey, "-----BEGIN PRIVATE KEY-----") {
+				t.Errorf("key.PrivateKey not generated PKCS#8 PEM: %q", firstLine(k.PrivateKey))
+			}
 			return nil
 		},
 	)
@@ -129,17 +145,25 @@ func TestCreateKey_Success(t *testing.T) {
 		OrganizationID: "org-1",
 		Name:           "test-key",
 		KeyType:        "RSA",
+		Generate:       true,
 	})
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
 }
 
+func firstLine(s string) string {
+	if i := strings.IndexByte(s, '\n'); i >= 0 {
+		return s[:i]
+	}
+	return s
+}
+
 func TestListKeys_Success(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	mockUOW := appuowmock.NewMockUnitOfWork(ctrl)
+	mockUOW := appuowmock.NewAuditUnitOfWork(ctrl)
 	mockKeysRepo := repoMock.NewMockRepository(ctrl)
 
 	now := time.Now()
@@ -151,7 +175,7 @@ func TestListKeys_Success(t *testing.T) {
 	mockUOW.EXPECT().Keys().Return(mockKeysRepo).AnyTimes()
 	mockKeysRepo.EXPECT().List(gomock.Any(), gomock.Any()).Return(keys, int64(2), nil)
 
-	svc := Service{UOW: mockUOW}
+	svc := Service{Clock: clock.SystemClock{}, UOW: mockUOW}
 
 	items, total, err := svc.ListKeys(context.Background(), ListKeysQuery{
 		Page:           1,
@@ -173,7 +197,7 @@ func TestGetKey_Success(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	mockUOW := appuowmock.NewMockUnitOfWork(ctrl)
+	mockUOW := appuowmock.NewAuditUnitOfWork(ctrl)
 	mockKeysRepo := repoMock.NewMockRepository(ctrl)
 
 	now := time.Now()
@@ -182,7 +206,7 @@ func TestGetKey_Success(t *testing.T) {
 	mockUOW.EXPECT().Keys().Return(mockKeysRepo).AnyTimes()
 	mockKeysRepo.EXPECT().GetByID(gomock.Any(), "k-1", "org-1").Return(key, nil)
 
-	svc := Service{UOW: mockUOW}
+	svc := Service{Clock: clock.SystemClock{}, UOW: mockUOW}
 
 	detail, err := svc.GetKey(context.Background(), "org-1", "k-1")
 	if err != nil {
@@ -197,13 +221,13 @@ func TestGetKey_NotFound(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	mockUOW := appuowmock.NewMockUnitOfWork(ctrl)
+	mockUOW := appuowmock.NewAuditUnitOfWork(ctrl)
 	mockKeysRepo := repoMock.NewMockRepository(ctrl)
 
 	mockUOW.EXPECT().Keys().Return(mockKeysRepo).AnyTimes()
 	mockKeysRepo.EXPECT().GetByID(gomock.Any(), "nonexistent", "org-1").Return(nil, apperrors.NewNotFound("key not found"))
 
-	svc := Service{UOW: mockUOW}
+	svc := Service{Clock: clock.SystemClock{}, UOW: mockUOW}
 
 	detail, err := svc.GetKey(context.Background(), "org-1", "nonexistent")
 	if err == nil {
@@ -242,5 +266,114 @@ func TestByIDKeyMethods_EmptyOrganizationRejected(t *testing.T) {
 				t.Fatal("expected organizationId validation error, got nil")
 			}
 		})
+	}
+}
+
+func TestExportKey_ReturnsFullStoredMaterial(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	defer ctrl.Finish()
+
+	mockUOW := appuowmock.NewAuditUnitOfWork(ctrl)
+	mockKeysRepo := repoMock.NewMockRepository(ctrl)
+
+	stored := &domain.Key{
+		ID: "k-001", OrganizationID: "org-1", Name: "signing",
+		PublicKey:  "-----BEGIN PUBLIC KEY-----\nMIIB-public\n-----END PUBLIC KEY-----\n",
+		PrivateKey: "-----BEGIN PRIVATE KEY-----\nMIIE-private\n-----END PRIVATE KEY-----\n",
+	}
+	mockUOW.EXPECT().Keys().Return(mockKeysRepo).AnyTimes()
+	mockUOW.EXPECT().WithinTransaction(gomock.Any(), gomock.Any()).DoAndReturn(
+		func(ctx context.Context, fn func(context.Context, appuow.UnitOfWork) error) error {
+			return fn(ctx, mockUOW)
+		},
+	)
+	mockKeysRepo.EXPECT().GetByID(gomock.Any(), "k-001", "org-1").Return(stored, nil)
+
+	svc := Service{Clock: fakeClock{fixedTime: time.Now()}, UUID: fakeUUIDGenerator{fixedID: "k-001"}, UOW: mockUOW}
+
+	export, err := svc.ExportKey(context.Background(), "org-1", "k-001")
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if export.Name != "signing" || export.PublicKey != stored.PublicKey || export.PrivateKey != stored.PrivateKey {
+		t.Errorf("export = %+v, want full stored material", export)
+	}
+}
+
+func TestExportKey_RejectsEmptyOrganization(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	defer ctrl.Finish()
+
+	// No transaction/repository expectations: the tenant fail-fast must stop
+	// the call before storage is touched.
+	mockUOW := appuowmock.NewAuditUnitOfWork(ctrl)
+	svc := Service{UOW: mockUOW}
+
+	_, err := svc.ExportKey(context.Background(), "  ", "k-001")
+	appErr, ok := err.(*apperrors.Error)
+	if !ok {
+		t.Fatalf("err = %v (%T), want *apperrors.Error", err, err)
+	}
+	if appErr.Code != apperrors.CodeInvalidArgument {
+		t.Fatalf("code = %q, want %q", appErr.Code, apperrors.CodeInvalidArgument)
+	}
+}
+
+func TestCreateKey_GenerateProducesPairMaterial(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	defer ctrl.Finish()
+
+	mockUOW := appuowmock.NewAuditUnitOfWork(ctrl)
+	mockKeysRepo := repoMock.NewMockRepository(ctrl)
+
+	mockUOW.EXPECT().Keys().Return(mockKeysRepo).AnyTimes()
+	mockUOW.EXPECT().WithinTransaction(gomock.Any(), gomock.Any()).DoAndReturn(
+		func(ctx context.Context, fn func(context.Context, appuow.UnitOfWork) error) error {
+			return fn(ctx, mockUOW)
+		},
+	)
+	mockKeysRepo.EXPECT().Create(gomock.Any(), gomock.Any()).DoAndReturn(
+		func(ctx context.Context, k *domain.Key) error {
+			if _, err := platformcrypto.ParsePrivateKeyPEM(k.PrivateKey); err != nil {
+				t.Errorf("generated private key unparsable: %v", err)
+			}
+			if _, err := platformcrypto.ParsePublicKeyPEM(k.PublicKey); err != nil {
+				t.Errorf("generated public key unparsable: %v", err)
+			}
+			if err := platformcrypto.AssertPrivateKeyMatchesPublicKey(k.PrivateKey, k.PublicKey); err != nil {
+				t.Errorf("generated pair mismatched: %v", err)
+			}
+			return nil
+		},
+	)
+
+	svc := Service{Clock: fakeClock{fixedTime: time.Now()}, UUID: fakeUUIDGenerator{fixedID: "k-001"}, UOW: mockUOW}
+
+	err := svc.CreateKey(context.Background(), CreateKeyCommand{
+		OrganizationID: "org-1",
+		Name:           "gen-key",
+		KeyType:        "RSA",
+		Generate:       true,
+	})
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+}
+
+func TestCreateKey_RejectsUnparsableMaterial(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	defer ctrl.Finish()
+
+	mockUOW := appuowmock.NewAuditUnitOfWork(ctrl)
+	svc := Service{Clock: fakeClock{fixedTime: time.Now()}, UUID: fakeUUIDGenerator{fixedID: "k-001"}, UOW: mockUOW}
+
+	err := svc.CreateKey(context.Background(), CreateKeyCommand{
+		OrganizationID: "org-1",
+		Name:           "bad-key",
+		KeyType:        "RSA",
+		PublicKey:      "not-a-pem-blob",
+	})
+	if err == nil {
+		t.Fatal("expected rejection of unparsable publicKey PEM")
 	}
 }

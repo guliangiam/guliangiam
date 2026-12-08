@@ -4,6 +4,9 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
+
+	audituow "github.com/guliangiam/guliangiam/internal/app/uow/mock"
 
 	appuow "github.com/guliangiam/guliangiam/internal/app/uow"
 	"github.com/guliangiam/guliangiam/internal/domain/users"
@@ -72,7 +75,7 @@ func (r *scimRecordingRepo) UpdateForOrganization(_ context.Context, user *users
 		return apperrors.NewNotFound("user not found")
 	}
 	if current.Revision != user.Revision-1 {
-		return apperrors.NewConflict("user revision conflict")
+		return apperrors.NewRevisionMismatch("user", current.Revision)
 	}
 	copied := *user
 	r.store[user.ID] = &copied
@@ -109,7 +112,7 @@ func (r *scimRecordingRepo) restore(userCopy map[string]*users.User, profileCopy
 // scimRecordingUOW gives WithinTransaction rollback semantics so the tests can
 // assert that a failing profile write leaves no aggregate change behind.
 type scimRecordingUOW struct {
-	appuow.UnitOfWork
+	audituow.AuditUOW
 	repo *scimRecordingRepo
 }
 
@@ -252,6 +255,136 @@ func TestService_PatchUser_PersistsProfileInTransaction(t *testing.T) {
 	assert.Equal(t, "Patched Name", profile.DisplayName)
 	assert.Equal(t, "patched@example.com", profile.Email)
 	assert.Equal(t, 1, repo.profileCalls)
+}
+
+func TestService_ReplaceUser_ClearsOmittedWritableAttributes(t *testing.T) {
+	for _, tc := range []struct {
+		name         string
+		emails       []ScimEmail
+		phoneNumbers []ScimPhone
+	}{
+		{name: "omitted"},
+		{name: "empty arrays", emails: []ScimEmail{}, phoneNumbers: []ScimPhone{}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			repo := newSCIMRecordingRepo()
+			seeded := seedSCIMRecordingUser(repo)
+			seeded.ExternalID = "old-external-id"
+			seeded.CreatedAt = scimTestNow.Add(-time.Hour)
+			seeded.Profile.FirstName = "Old"
+			seeded.Profile.LastName = "Name"
+			seeded.Profile.EmailVerified = true
+			seeded.Profile.PhoneVerified = true
+			seeded.Profile.Properties = map[string]any{"managementAttribute": "keep"}
+			seeded.Balance = 12.5
+			seeded.BalanceCurrency = "CNY"
+			seeded.RecoveryCodeHashes = []string{"keep-recovery-hash"}
+			seeded.MfaItems = []users.MfaItem{{}}
+			seeded.MfaAccounts = []users.MfaAccount{{}}
+			seeded.Addresses = []users.Address{{ID: "address-1"}}
+			seeded.ApplicationScopes = []users.ConsentRecord{{}}
+			repo.store[seeded.ID] = seeded
+			repo.profiles[seeded.ID] = seeded.Profile
+			svc := newSCIMRecordingService(repo)
+
+			_, err := svc.ReplaceUser(context.Background(), seeded.OrganizationID, seeded.ID, ScimUser{
+				UserName:     seeded.Username,
+				Active:       true,
+				Emails:       tc.emails,
+				PhoneNumbers: tc.phoneNumbers,
+			})
+			require.NoError(t, err)
+
+			stored := repo.store[seeded.ID]
+			profile := repo.profiles[seeded.ID]
+			assert.Empty(t, stored.ExternalID)
+			assert.Empty(t, profile.DisplayName)
+			assert.Empty(t, profile.FirstName)
+			assert.Empty(t, profile.LastName)
+			assert.Empty(t, profile.Email)
+			assert.Empty(t, profile.Phone)
+			assert.False(t, profile.EmailVerified)
+			assert.False(t, profile.PhoneVerified)
+			assert.Equal(t, map[string]any{"managementAttribute": "keep"}, profile.Properties)
+			assert.Equal(t, seeded.ID, stored.ID)
+			assert.Equal(t, seeded.OrganizationID, stored.OrganizationID)
+			assert.Equal(t, seeded.CreatedAt, stored.CreatedAt)
+			assert.Equal(t, "keep-1", stored.Custom1)
+			assert.Equal(t, "totp", stored.PreferredMfaType)
+			assert.Equal(t, seeded.Balance, stored.Balance)
+			assert.Equal(t, seeded.BalanceCurrency, stored.BalanceCurrency)
+			assert.Equal(t, seeded.RecoveryCodeHashes, stored.RecoveryCodeHashes)
+			assert.Equal(t, seeded.MfaItems, stored.MfaItems)
+			assert.Equal(t, seeded.MfaAccounts, stored.MfaAccounts)
+			assert.Equal(t, seeded.Addresses, stored.Addresses)
+			assert.Equal(t, seeded.ApplicationScopes, stored.ApplicationScopes)
+		})
+	}
+}
+
+func TestService_ReplaceUser_RequiresUserName(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		userName string
+	}{
+		{name: "omitted"},
+		{name: "empty", userName: ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			repo := newSCIMRecordingRepo()
+			seeded := seedSCIMRecordingUser(repo)
+			svc := newSCIMRecordingService(repo)
+
+			_, err := svc.ReplaceUser(context.Background(), seeded.OrganizationID, seeded.ID, ScimUser{
+				UserName: tc.userName,
+				Active:   true,
+			})
+			require.Error(t, err)
+			var appErr *apperrors.Error
+			require.ErrorAs(t, err, &appErr)
+			assert.Equal(t, apperrors.CodeInvalidArgument, appErr.Code)
+			assert.Zero(t, repo.updateCalls)
+			assert.Zero(t, repo.profileCalls)
+			assert.Equal(t, seeded.Username, repo.store[seeded.ID].Username)
+			assert.Equal(t, seeded.Revision, repo.store[seeded.ID].Revision)
+		})
+	}
+}
+
+func TestService_ReplaceUser_ContactVerificationFollowsValueChanges(t *testing.T) {
+	for _, tc := range []struct {
+		name              string
+		email             string
+		phone             string
+		wantEmailVerified bool
+		wantPhoneVerified bool
+	}{
+		{name: "same values stay verified", email: "alice@example.com", phone: "+8613800000000", wantEmailVerified: true, wantPhoneVerified: true},
+		{name: "different values invalidate verification", email: "new@example.com", phone: "+8613800000001"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			repo := newSCIMRecordingRepo()
+			seeded := seedSCIMRecordingUser(repo)
+			seeded.Profile.Email = "alice@example.com"
+			seeded.Profile.Phone = "+8613800000000"
+			seeded.Profile.EmailVerified = true
+			seeded.Profile.PhoneVerified = true
+			repo.store[seeded.ID] = seeded
+			repo.profiles[seeded.ID] = seeded.Profile
+			svc := newSCIMRecordingService(repo)
+
+			_, err := svc.ReplaceUser(context.Background(), seeded.OrganizationID, seeded.ID, ScimUser{
+				UserName:     seeded.Username,
+				Active:       true,
+				Emails:       []ScimEmail{{Value: tc.email}},
+				PhoneNumbers: []ScimPhone{{Value: tc.phone}},
+			})
+			require.NoError(t, err)
+			profile := repo.profiles[seeded.ID]
+			assert.Equal(t, tc.wantEmailVerified, profile.EmailVerified)
+			assert.Equal(t, tc.wantPhoneVerified, profile.PhoneVerified)
+		})
+	}
 }
 
 // TestService_ReplaceUser_ProfileFailureRollsBackAggregate pins that a failing

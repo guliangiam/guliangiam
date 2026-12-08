@@ -352,8 +352,8 @@ func userInfoTestService(t *testing.T, scopes []string) Service {
 			},
 		},
 	}
-	uow := serviceTestUnitOfWork{
-		loginTestUnitOfWork: loginTestUnitOfWork{
+	uow := &serviceTestUnitOfWork{
+		loginTestUnitOfWork: &loginTestUnitOfWork{
 			userRepo: &loginTestUserRepository{users: map[string]*userdomain.User{user.ID: user}},
 		},
 		tokenRepo: tokenRepo,

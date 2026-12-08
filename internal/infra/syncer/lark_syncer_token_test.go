@@ -2,6 +2,7 @@ package syncer
 
 import (
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -197,6 +198,53 @@ func TestLarkSyncer_TokenURLOverrideUsesLegacyContract(t *testing.T) {
 	assert.Equal(t, "t-custom", token)
 	assert.Equal(t, 0, rig.oauthCalls)
 	assert.Equal(t, 1, rig.legacyCalls)
+}
+
+func TestLarkSyncer_LegacyTokenRejectsNonSuccessStatus(t *testing.T) {
+	for _, status := range []int{http.StatusBadRequest, http.StatusInternalServerError} {
+		t.Run(http.StatusText(status), func(t *testing.T) {
+			rig := newLarkTokenTestRig(t, func(w http.ResponseWriter, _ *http.Request) {
+				t.Error("default OAuth endpoint must not be called with TokenURL override")
+			}, func(w http.ResponseWriter, _ *http.Request) {
+				w.WriteHeader(status)
+				writeJSON(w, map[string]any{"code": 0, "tenant_access_token": "must-not-be-accepted"})
+			})
+
+			config := larkTestConfig()
+			config.TokenURL = rig.legacyServer.URL
+			token, err := rig.syncer.getLarkAccessToken(t.Context(), config)
+			require.Error(t, err)
+			assert.Empty(t, token)
+			assert.Contains(t, err.Error(), fmt.Sprintf("status %d", status))
+		})
+	}
+}
+
+func TestLarkSyncer_LegacyTokenRejectsMissingOrBlankToken(t *testing.T) {
+	tests := []struct {
+		name    string
+		payload map[string]any
+	}{
+		{name: "missing", payload: map[string]any{"code": 0, "expire": 7200}},
+		{name: "empty", payload: map[string]any{"code": 0, "tenant_access_token": "", "expire": 7200}},
+		{name: "whitespace", payload: map[string]any{"code": 0, "tenant_access_token": " \t\n", "expire": 7200}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			rig := newLarkTokenTestRig(t, func(w http.ResponseWriter, _ *http.Request) {
+				t.Error("default OAuth endpoint must not be called with TokenURL override")
+			}, func(w http.ResponseWriter, _ *http.Request) {
+				writeJSON(w, tt.payload)
+			})
+
+			config := larkTestConfig()
+			config.TokenURL = rig.legacyServer.URL
+			token, err := rig.syncer.getLarkAccessToken(t.Context(), config)
+			require.Error(t, err)
+			assert.Empty(t, token)
+			assert.Contains(t, err.Error(), "missing tenant_access_token")
+		})
+	}
 }
 
 func TestLarkSyncer_TestConnectionWrapsTokenError(t *testing.T) {

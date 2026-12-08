@@ -44,6 +44,24 @@ func (c *MemorySessionCache) Get(_ context.Context, id string) (*domainsessions.
 	return item.s, true
 }
 
+func (c *MemorySessionCache) GetByTokenHash(ctx context.Context, tokenHash string) (*domainsessions.Session, bool) {
+	c.mu.RLock()
+	index, ok := c.items[sessionTokenHashKey(tokenHash)]
+	if !ok || time.Now().After(index.expiresAt) || index.s == nil {
+		c.mu.RUnlock()
+		return nil, false
+	}
+	id := index.s.ID
+	item, ok := c.items[sessionKey(id)]
+	if !ok || time.Now().After(item.expiresAt) {
+		c.mu.RUnlock()
+		return nil, false
+	}
+	session := item.s
+	c.mu.RUnlock()
+	return session, true
+}
+
 func (c *MemorySessionCache) Set(_ context.Context, s *domainsessions.Session) {
 	if s == nil {
 		return
@@ -60,11 +78,20 @@ func (c *MemorySessionCache) Set(_ context.Context, s *domainsessions.Session) {
 		s:         s,
 		expiresAt: time.Now().Add(ttl),
 	}
+	if s.TokenHash != "" {
+		c.items[sessionTokenHashKey(s.TokenHash)] = &memoryCacheItem{
+			s:         s,
+			expiresAt: time.Now().Add(ttl),
+		}
+	}
 	c.mu.Unlock()
 }
 
 func (c *MemorySessionCache) Delete(_ context.Context, id string) {
 	c.mu.Lock()
+	if item, ok := c.items[sessionKey(id)]; ok && item.s != nil && item.s.TokenHash != "" {
+		delete(c.items, sessionTokenHashKey(item.s.TokenHash))
+	}
 	delete(c.items, sessionKey(id))
 	c.mu.Unlock()
 }

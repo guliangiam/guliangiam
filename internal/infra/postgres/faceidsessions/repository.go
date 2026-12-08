@@ -2,6 +2,7 @@ package faceidsessions
 
 import (
 	"context"
+	"time"
 
 	domain "github.com/guliangiam/guliangiam/internal/domain/faceidsessions"
 	"github.com/guliangiam/guliangiam/internal/infra/postgres/shared"
@@ -55,6 +56,15 @@ func (r Repository) Update(ctx context.Context, session *domain.Session) error {
 		return apperrors.NewConflict("face id session has already been verified")
 	}
 	return nil
+}
+
+// RecordFailedAttempt combines eligibility and increment in one guarded UPDATE.
+func (r Repository) RecordFailedAttempt(ctx context.Context, sessionID string, now time.Time, maxAttempts int) (bool, error) {
+	result, err := r.db.Exec(ctx, queryRecordFailedAttempt, sessionID, now, maxAttempts)
+	if err != nil {
+		return false, err
+	}
+	return result.RowsAffected() == 1, nil
 }
 
 // ConsumeVerified atomically deletes a *verified* session and reports whether

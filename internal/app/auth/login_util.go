@@ -9,7 +9,7 @@ import (
 	appuow "github.com/guliangiam/guliangiam/internal/app/uow"
 	applicationdomain "github.com/guliangiam/guliangiam/internal/domain/applications"
 	mfachallengedomain "github.com/guliangiam/guliangiam/internal/domain/mfachallenges"
-	subscriptiondomain "github.com/guliangiam/guliangiam/internal/domain/subscriptions"
+	orgdomain "github.com/guliangiam/guliangiam/internal/domain/organizations"
 	userdomain "github.com/guliangiam/guliangiam/internal/domain/users"
 	apperrors "github.com/guliangiam/guliangiam/internal/platform/errors"
 	"github.com/guliangiam/guliangiam/internal/platform/tenantctx"
@@ -28,6 +28,29 @@ func genericLoginFailureError() error {
 	return apperrors.NewUnauthorized("invalid username or password")
 }
 
+func checkLoginAdmission(ctx context.Context, tx appuow.UnitOfWork, organization *orgdomain.Organization, application *applicationdomain.Application, user *userdomain.User, now time.Time) error {
+	locked, _, err := accountLockoutStatus(ctx, tx, user.ID, now)
+	if err != nil {
+		return err
+	}
+	if locked {
+		return genericLoginFailureError()
+	}
+	if !isUserAllowedToLogin(user.Status, user.IsForbidden) {
+		return apperrors.NewUnauthorized("user cannot sign in")
+	}
+	if organization.DisableSignin {
+		return apperrors.NewUnauthorized("organization has sign-in disabled")
+	}
+	if application != nil && application.DisableSignin {
+		return apperrors.NewUnauthorized("application has sign-in disabled")
+	}
+	if application == nil {
+		return nil
+	}
+	return checkApplicationTagAccess(application, user)
+}
+
 func checkApplicationTagAccess(application *applicationdomain.Application, user *userdomain.User) error {
 	if len(application.Tags) == 0 {
 		return nil
@@ -44,28 +67,37 @@ func checkApplicationTagAccess(application *applicationdomain.Application, user 
 	return apperrors.NewUnauthorized("user tag does not match any application tag")
 }
 
+// SubscriptionEntitlementChecker is the login path's minimal dependency on the
+// Commerce subscription domain. IAM auth must not import domain/subscriptions,
+// so the composition root injects an implementation (app/subscriptions).
+type SubscriptionEntitlementChecker interface {
+	HasEntitledSubscription(ctx context.Context, tx appuow.UnitOfWork, userID string, now time.Time) (bool, error)
+}
+
+// subscriptionEntitlement is written once at the composition root before the
+// server starts serving (appauth.SetSubscriptionEntitlement).
+var subscriptionEntitlement SubscriptionEntitlementChecker
+
+// SetSubscriptionEntitlement wires the paid-user entitlement checker.
+func SetSubscriptionEntitlement(checker SubscriptionEntitlementChecker) {
+	subscriptionEntitlement = checker
+}
+
 func checkPaidUserSubscription(ctx context.Context, tx appuow.UnitOfWork, user *userdomain.User, now time.Time) error {
 	if user.UserType != "paid-user" {
 		return nil
 	}
-
-	// Filter on the two states that can still grant entitlement (§1.3);
-	// `expired`/`cancelled` are terminal and can never do so.
-	for _, state := range []string{subscriptiondomain.StateActive, subscriptiondomain.StatePastDue} {
-		matched, _, err := tx.Subscriptions().List(ctx, subscriptiondomain.ListQuery{
-			User:     user.ID,
-			State:    &state,
-			PageSize: 1,
-		})
-		if err != nil {
-			return apperrors.WrapInternal(err, "check subscription")
-		}
-		if len(matched) > 0 && matched[0].IsEntitled(now) {
-			return nil
-		}
+	if subscriptionEntitlement == nil {
+		return apperrors.NewUnavailable("paid subscription entitlement checker is not configured")
 	}
-
-	return apperrors.NewForbidden("paid user has no active subscription")
+	entitled, err := subscriptionEntitlement.HasEntitledSubscription(ctx, tx, user.ID, now)
+	if err != nil {
+		return err
+	}
+	if !entitled {
+		return apperrors.NewForbidden("paid user has no active subscription")
+	}
+	return nil
 }
 
 func isCredentialError(err error) bool {
@@ -87,9 +119,22 @@ type mfaChallengeFailure struct {
 	ChallengeID string
 	MethodType  string
 	Now         time.Time
-	// Exhausted marks a request that found the challenge already at the
-	// attempt limit; the challenge row is removed instead of incremented.
+	// Exhausted marks an observer rejected before reserving another attempt.
+	// The exhausted challenge remains until consumption or expiry so an
+	// in-flight RADIUS reservation can still finish its final attempt.
 	Exhausted bool
+	// AlreadyReserved marks a RADIUS attempt counted atomically before UDP.
+	AlreadyReserved bool
+}
+
+func consumeMfaChallenge(ctx context.Context, tx appuow.UnitOfWork, challenge *mfachallengedomain.Challenge) error {
+	if err := tx.MfaChallenges().Consume(ctx, challenge); err != nil {
+		if apperrors.FromError(err).Code == apperrors.CodeConflict {
+			return invalidChallengeError()
+		}
+		return err
+	}
+	return nil
 }
 
 // recordMfaFailure mutates the in-memory challenge so the current request can
@@ -110,37 +155,45 @@ func mfaFailureOf(challenge *mfachallengedomain.Challenge, methodType string, no
 
 // persistMfaChallengeFailure applies a rejected MFA attempt after the login
 // transaction has rolled back. Reloading the challenge keeps the optimistic
-// revision honest; the row is deleted when the attempt limit is reached or the
-// challenge has expired meanwhile. Failures only warn at the call site and never
-// change the response returned to the caller.
+// revision honest. Exhausted challenges remain locked out until successful
+// consumption or expiry; only expired rows are deleted here. Failures only warn
+// at the call site and never change the response returned to the caller.
 func (s *Service) persistMfaChallengeFailure(ctx context.Context, failure mfaChallengeFailure) error {
-	return s.UOW.WithinTransaction(tenantctx.System(ctx), func(ctx context.Context, tx appuow.UnitOfWork) error {
-		challenge, err := tx.MfaChallenges().GetByID(ctx, failure.ChallengeID)
-		if err != nil {
-			if apperrors.FromError(err).Code == apperrors.CodeNotFound {
+	for attempt := 0; ; attempt++ {
+		err := s.UOW.WithinTransaction(tenantctx.System(ctx), func(ctx context.Context, tx appuow.UnitOfWork) error {
+			challenge, err := tx.MfaChallenges().GetByID(ctx, failure.ChallengeID)
+			if err != nil {
+				if apperrors.FromError(err).Code == apperrors.CodeNotFound {
+					return nil
+				}
+				return err
+			}
+			if challenge == nil {
 				return nil
 			}
-			return err
-		}
-		if challenge == nil {
-			return nil
-		}
-		if failure.Exhausted || !challenge.ExpiresAt.After(failure.Now) {
-			return tx.MfaChallenges().Delete(ctx, challenge.ID)
-		}
+			if !challenge.ExpiresAt.After(failure.Now) {
+				return tx.MfaChallenges().Delete(ctx, challenge.ID)
+			}
+			if failure.Exhausted || failure.AlreadyReserved || challenge.FailedAttempts >= maxMfaAttempts {
+				return nil
+			}
 
-		prior := challenge.FailedAttempts
-		challenge.RecordFailure(failure.Now)
-		challenge.Revision++
-		if err := tx.MfaChallenges().Update(ctx, challenge); err != nil {
+			prior := challenge.FailedAttempts
+			challenge.RecordFailure(failure.Now)
+			challenge.Revision++
+			if err := tx.MfaChallenges().Update(ctx, challenge); err != nil {
+				return err
+			}
+			if failure.MethodType == mfaTypeTotp &&
+				prior < totpResyncAfterFailures && challenge.FailedAttempts >= totpResyncAfterFailures {
+				emitTotpResyncAudit(ctx, tx, challenge)
+			}
+			return nil
+		})
+		if err == nil || attempt >= 2 || apperrors.FromError(err).Code != apperrors.CodeConflict {
 			return err
 		}
-		if failure.MethodType == mfaTypeTotp &&
-			prior < totpResyncAfterFailures && challenge.FailedAttempts >= totpResyncAfterFailures {
-			emitTotpResyncAudit(ctx, tx, challenge)
-		}
-		return nil
-	})
+	}
 }
 
 // deleteExpiredLoginChallenge drops a challenge that the rolled back login

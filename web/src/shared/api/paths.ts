@@ -34,6 +34,8 @@ export const APPLICATION_BY_CLIENT_ID = (clientId: string) =>
 // ============================================================================
 // Auth
 // ============================================================================
+/** Authentication-face prefix used by HTTP policy; includes the trailing slash. */
+export const AUTH_API_PREFIX = "/api/v1/auth/";
 export const AUTH_ACCOUNT = "/api/v1/auth/account";
 export const AUTH_AUTHORIZE = "/api/v1/auth/authorize";
 export const AUTH_CAPTCHA = "/api/v1/auth/captcha";
@@ -64,6 +66,7 @@ export const AUTH_WEBAUTHN_AUTHENTICATION_FINISH = "/api/v1/auth/webauthn/authen
 export const AUTH_WEBAUTHN_CREDENTIALS = "/api/v1/auth/webauthn/credentials";
 export const AUTH_WEBAUTHN_CREDENTIAL_BY_ID = (id: string) =>
   `/api/v1/auth/webauthn/credentials/${encodeURIComponent(id)}`;
+export const AUTH_MFA_RADIUS_PROVIDERS = "/api/v1/auth/mfa-setup/radius-providers";
 export const AUTH_MFA_SETUP_INITIATE = "/api/v1/auth/mfa-setup/initiate";
 export const AUTH_MFA_SETUP_VERIFY = "/api/v1/auth/mfa-setup/verify";
 export const AUTH_MFA_SETUP_ENABLE = "/api/v1/auth/mfa-setup/enable";
@@ -343,12 +346,14 @@ export const SYNCER_RUN = (id: string) => `/api/v1/syncers/${id}/run`;
 export const SYNCER_TEST_CONNECTION = (id: string) => `/api/v1/syncers/${id}/test-connection`;
 
 export const CERT_BY_ID = (id: string) => `/api/v1/certs/${id}`;
+export const CERT_EXPORT_BY_ID = (id: string) => `/api/v1/certs/${encodeURIComponent(id)}/export`;
 export const CERT_CHECK_DOMAIN_EXPIRATION = (id: string) =>
   `/api/v1/certs/${encodeURIComponent(id)}/check-domain-expiration`;
 export const CERT_UPDATE_DOMAIN_EXPIRE = (id: string) =>
   `/api/v1/certs/${encodeURIComponent(id)}/update-domain-expire`;
 
 export const KEY_BY_ID = (id: string) => `/api/v1/keys/${id}`;
+export const KEY_EXPORT_BY_ID = (id: string) => `/api/v1/keys/${encodeURIComponent(id)}/export`;
 
 // Plans
 export const PLANS = "/api/v1/plans";

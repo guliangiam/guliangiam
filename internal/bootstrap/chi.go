@@ -15,10 +15,12 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
+	domainidem "github.com/guliangiam/guliangiam/internal/domain/idempotency"
 	platformaudit "github.com/guliangiam/guliangiam/internal/platform/auditdenial"
 	config "github.com/guliangiam/guliangiam/internal/platform/config"
 	platformcrypto "github.com/guliangiam/guliangiam/internal/platform/crypto"
 	mw "github.com/guliangiam/guliangiam/internal/platform/middleware"
+	"github.com/guliangiam/guliangiam/internal/platform/tenantctx"
 	httpmw "github.com/guliangiam/guliangiam/internal/transport/http/middleware"
 	httputil "github.com/guliangiam/guliangiam/internal/transport/http/util"
 
@@ -137,11 +139,98 @@ func requestBodyLimit(path string) int64 {
 	}
 }
 
+// idempotencyIdentity projects only verified session claims. User tokens use
+// userID; client credentials use clientId; external subjects retain their
+// verified sub. Never consult organizationId from query/body/header here.
+func idempotencyIdentity(ctx context.Context) (organizationID, subject string) {
+	sess, ok := auth.SessionContextFromContext(ctx)
+	if !ok {
+		return "", ""
+	}
+	subject = sess.UserID
+	if subject == "" {
+		subject = sess.ClientID
+	}
+	if subject == "" {
+		subject = sess.Subject
+	}
+	organizationID = sess.OrganizationID
+	if scope := tenantctx.TenantScopeFromContext(ctx); scope.OrganizationID != "" {
+		organizationID = scope.OrganizationID
+	}
+	return organizationID, subject
+}
+
+// mountIdempotency attaches the ADR-018 Idempotency-Key gate to one face.
+//
+// Only the management face carries it. Authentication handshakes (login, MFA,
+// password reset) have no trusted organization/subject yet, so a key could not
+// be scoped, and caching their bodies would replay credential-bearing
+// responses to a second caller. Protocol faces are defined by external
+// standards whose clients cannot be required to send a private header. The gate
+// still runs after authorization and trusted tenant resolution (规范 4.9.1), so
+// a cached response can never bypass a revoked permission.
+func mountIdempotency(face chi.Router, repo domainidem.Repository) {
+	if repo == nil {
+		return
+	}
+	face.Use(mw.IdempotencyMiddleware(repo, idempotencyIdentity))
+}
+
 func requestBodyLimitMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		r.Body = http.MaxBytesReader(w, r.Body, requestBodyLimit(r.URL.Path))
 		next.ServeHTTP(w, r)
 	})
+}
+
+// 显式字面量供 check-route-resource-derivation.py 解析，不能改为省略类型的切片字面量。
+func apiPermissionOverrides() (overrides []auth.PermissionConfig) {
+	overrides = append(overrides,
+		auth.PermissionConfig{
+			Method:     "POST",
+			Pattern:    "/api/v1/users/{id}/set-password",
+			Permission: "users:password:reset",
+		},
+		auth.PermissionConfig{Method: "POST", Pattern: "/api/v1/auth/step-up/begin", Permission: "auth:step_up"},
+		auth.PermissionConfig{Method: "POST", Pattern: "/api/v1/auth/step-up/finish", Permission: "auth:step_up"},
+		auth.PermissionConfig{Method: "POST", Pattern: "/api/v1/auth/trusted-devices/begin", Permission: "auth:trusted_device"},
+		auth.PermissionConfig{Method: "POST", Pattern: "/api/v1/auth/trusted-devices", Permission: "auth:trusted_device"},
+		auth.PermissionConfig{Method: "GET", Pattern: "/api/v1/auth/trusted-devices", Permission: "auth:trusted_device"},
+		auth.PermissionConfig{Method: "DELETE", Pattern: "/api/v1/auth/trusted-devices/{deviceId}", Permission: "auth:trusted_device"},
+		// DEF-02：erase-review 嵌套路径运行期首段推导为 privacy，与声明的
+		// privacy:erase 不一致；显式钉选后 Casbin 按专属权限点裁决（最小权限）。
+		auth.PermissionConfig{Method: "POST", Pattern: "/api/v1/privacy/dsar/{id}/erase-review", Permission: "privacy:erase"},
+		// G8：导出端点返回未脱敏 PEM 材料，必须钉选到独立 export 权限点，
+		// 不能被普通 read 顺带覆盖（与 set-password→users:password:reset 同构）。
+		auth.PermissionConfig{Method: "GET", Pattern: "/api/v1/certs/{id}/export", Permission: "certs:export"},
+		auth.PermissionConfig{Method: "GET", Pattern: "/api/v1/keys/{id}/export", Permission: "keys:export"},
+		// Directory synchronization has distinct administration and execution
+		// powers; do not collapse DELETE/run/test into path-derived write.
+		auth.PermissionConfig{Method: "DELETE", Pattern: "/api/v1/syncers/{id}", Permission: "syncers:admin"},
+		auth.PermissionConfig{Method: "POST", Pattern: "/api/v1/syncers/{id}/run", Permission: "syncers:run"},
+		auth.PermissionConfig{Method: "POST", Pattern: "/api/v1/syncers/{id}/test-connection", Permission: "syncers:run"},
+		// 域名路由嵌套在 organizations 下，必须按 b2b 声明裁决，避免宿主权限替代。
+		auth.PermissionConfig{Method: "POST", Pattern: "/api/v1/organizations/{orgId}/domains", Permission: "b2b:write"},
+		auth.PermissionConfig{Method: "GET", Pattern: "/api/v1/organizations/{orgId}/domains", Permission: "b2b:read"},
+		auth.PermissionConfig{Method: "DELETE", Pattern: "/api/v1/organizations/{orgId}/domains/{domainId}", Permission: "b2b:write"},
+		auth.PermissionConfig{Method: "POST", Pattern: "/api/v1/organizations/{orgId}/domains/{domainId}/verify", Permission: "b2b:write"},
+		// ReBAC 求值是只读操作，必须使用独立 check 权限，不能由 write 顺带覆盖。
+		auth.PermissionConfig{Method: "POST", Pattern: "/api/v1/rebac/namespaces/{namespaceId}/check", Permission: "rebac:check"},
+		auth.PermissionConfig{Method: "POST", Pattern: "/api/v1/rebac/namespaces/{namespaceId}/expand", Permission: "rebac:check"},
+		auth.PermissionConfig{Method: "POST", Pattern: "/api/v1/rebac/namespaces/{namespaceId}/batch-check", Permission: "rebac:check"},
+		// OPEN-API-84: instance runtime data is administration-only. PEP derives
+		// "system"/read from these paths already; the explicit pins select the
+		// exact-grant model so tenant-wide "*"/read and "*"/write policies do not
+		// implicitly expose process metrics or readiness details. "*"/"*" remains
+		// reserved for the built-in super administrator.
+		auth.PermissionConfig{Method: "GET", Pattern: "/api/v1/system/ready", Permission: "system:read", RestrictWildcardPolicies: true, SkipReBAC: true},
+		auth.PermissionConfig{Method: "GET", Pattern: "/api/v1/system/info", Permission: "system:read", RestrictWildcardPolicies: true, SkipReBAC: true},
+		auth.PermissionConfig{Method: "GET", Pattern: "/api/v1/system/version", Permission: "system:read", RestrictWildcardPolicies: true, SkipReBAC: true},
+		auth.PermissionConfig{Method: "GET", Pattern: "/api/v1/system/metrics", Permission: "system:read", RestrictWildcardPolicies: true, SkipReBAC: true},
+		auth.PermissionConfig{Method: "GET", Pattern: "/api/v1/system/prometheus-info", Permission: "system:read", RestrictWildcardPolicies: true, SkipReBAC: true},
+	)
+	return overrides
 }
 
 func NewChiRouter(runtime *Runtime) chi.Router {
@@ -249,20 +338,11 @@ func NewChiRouter(runtime *Runtime) chi.Router {
 	// 非 UUID 的显式 target（组织 slug）由组合根注入的组织仓储解析成 UUID，
 	// 再交给 ScopeAuthorizer；解析失败一律 deny。
 	protected.Use(httpmw.TenantResolutionMiddlewareWithRegionGuard(runtime.Middleware.OrganizationSlugResolver, runtime.Middleware.RegionResolver, runtime.Middleware.RegionResidencyMode))
-	// Idempotency (ADR-018): must run after SessionContextMiddleware so we can
-	// derive the scope from session.OrganizationSlug + session.UserID (BE-E-01:
-	// the user dimension stops same-tenant users from replaying each other's
-	// stored responses), but before APIAuthorizationMiddleware — same-key
-	// replays should short-circuit before Casbin overhead.
-	protected.Use(mw.IdempotencyMiddleware(runtime.Workers.IdempotencyRepo, func(ctx context.Context) (string, string) {
-		if sess, ok := auth.SessionContextFromContext(ctx); ok {
-			return sess.OrganizationSlug, sess.UserID
+	var nsResolver auth.NamespaceResolver = runtime.Middleware.ReBACNamespaceResolver
+	if nsResolver == nil {
+		if resolver := rebacpostgres.NewNamespaceResolver(runtime.DB.Pool); resolver != nil {
+			nsResolver = resolver
 		}
-		return "", ""
-	}))
-	var nsResolver auth.NamespaceResolver
-	if resolver := rebacpostgres.NewNamespaceResolver(runtime.DB.Pool); resolver != nil {
-		nsResolver = resolver
 	}
 	// 强制改密门禁：默认 enforce（未设置时）；warn 只计数+结构化日志；enforce 对非豁免路由分别返回
 	// 403 password_change_required（管理员强制）或 password_expired（超过有效期）。
@@ -281,20 +361,7 @@ func NewChiRouter(runtime *Runtime) chi.Router {
 		runtime.Infra.CasbinManager,
 		runtime.Infra.RebacEngine,
 		nsResolver,
-		auth.PermissionConfig{
-			Method:     "POST",
-			Pattern:    "/api/v1/users/{id}/set-password",
-			Permission: "users:password:reset",
-		},
-		auth.PermissionConfig{Method: "POST", Pattern: "/api/v1/auth/step-up/begin", Permission: "auth:step_up"},
-		auth.PermissionConfig{Method: "POST", Pattern: "/api/v1/auth/step-up/finish", Permission: "auth:step_up"},
-		auth.PermissionConfig{Method: "POST", Pattern: "/api/v1/auth/trusted-devices/begin", Permission: "auth:trusted_device"},
-		auth.PermissionConfig{Method: "POST", Pattern: "/api/v1/auth/trusted-devices", Permission: "auth:trusted_device"},
-		auth.PermissionConfig{Method: "GET", Pattern: "/api/v1/auth/trusted-devices", Permission: "auth:trusted_device"},
-		auth.PermissionConfig{Method: "DELETE", Pattern: "/api/v1/auth/trusted-devices/{deviceId}", Permission: "auth:trusted_device"},
-		// DEF-02：erase-review 嵌套路径运行期首段推导为 privacy，与声明的
-		// privacy:erase 不一致；显式钉选后 Casbin 按专属权限点裁决（最小权限）。
-		auth.PermissionConfig{Method: "POST", Pattern: "/api/v1/privacy/dsar/{id}/erase-review", Permission: "privacy:erase"},
+		apiPermissionOverrides()...,
 	))
 	// Phase C-Step 2: ScopeAuthorizerMiddleware — 跨租户作用域授权。
 	// 必须在 Casbin 之后（资源级权限先放行），TenantFilterMiddleware 之前（RLS 前决定是否放行）。
@@ -318,9 +385,14 @@ func NewChiRouter(runtime *Runtime) chi.Router {
 	// group's surface and rate limit.
 	authentication := protected.Group(nil)
 	auth.RegisterChiRoutes(authentication, runtime.Handlers.AuthHandler)
+	// 验证码发送/校验声明为认证面公共端点，必须与 auth 树同组挂载：挂到下面的
+	// management 组会连带继承 ADR-018 的 428 门与管理面 surface 钉，而按声明
+	// 遵循契约的客户端从不发送 Idempotency-Key。
+	verifications.RegisterAuthChiRoutes(authentication, runtime.Handlers.VerificationHandler)
 
 	management := protected.Group(nil)
 	management.Use(route.WithSurface(route.SurfaceManagement))
+	mountIdempotency(management, runtime.Workers.IdempotencyRepo)
 	RegisterManagementRoutes(management, runtime)
 
 	// Ops endpoints sit off protected but with their own token-based auth.
@@ -495,6 +567,7 @@ func RegisterManagementRoutes(router chi.Router, runtime *Runtime) {
 	idvtransport.RegisterCallbackChiRoutes(router, runtime.Handlers.IDVHandler)
 	webhookeventstransport.RegisterChiRoutes(router, runtime.Handlers.WebhookEventHandler)
 	actionstransport.RegisterChiRoutes(router, runtime.Handlers.ActionsHandler)
+	systemtransport.RegisterManagementChiRoutes(router, runtime.DB.Pool)
 
 	providers.RegisterGlobalChiRoutes(router, runtime.Handlers.ProviderHandler)
 	certs.RegisterGlobalChiRoutes(router, runtime.Handlers.CertHandler)
@@ -507,6 +580,17 @@ func RegisterManagementRoutes(router chi.Router, runtime *Runtime) {
 	// 自动走 session + Casbin middleware。resourceFromPath 会从
 	// `/api/v1/aigateway/*` 提取 resource="aigateway"。
 	aigatewaytrans.RegisterAdminChiRoutes(router, runtime.Handlers.AIGatewayAdminHandler)
+}
+
+// readyzBody 构造 /readyz 响应体。生产软件 KEK 逃生姿态启用时，无论成功还是
+// degraded 都投影 softwareKekInProduction 标记（docs/design/infrastructure/encryption.md §4.2），
+// 供 Kubernetes 就绪探针与运维告警消费；默认姿态保持既有响应体不变。
+// status 仅取内部固定常量，不含用户输入。
+func readyzBody(status string) []byte {
+	if config.CurrentSoftwareKEKPosture().Escaped {
+		return []byte(`{"status":"` + status + `","softwareKekInProduction":true}`)
+	}
+	return []byte(`{"status":"` + status + `"}`)
 }
 
 // RegisterOpsRoutes wires instance-level ops endpoints (metrics / readiness).
@@ -532,22 +616,22 @@ func RegisterOpsRoutes(router chi.Router, runtime *Runtime) {
 		case runtime.DB.Pool != nil:
 			if err := runtime.DB.Pool.Ping(r.Context()); err != nil {
 				w.WriteHeader(http.StatusServiceUnavailable)
-				_, _ = w.Write([]byte(`{"status":"degraded: db ping failed"}`))
+				_, _ = w.Write(readyzBody("degraded: db ping failed"))
 				return
 			}
 		case runtime.DB.MySQLPool != nil:
 			if err := runtime.DB.MySQLPool.PingContext(r.Context()); err != nil {
 				w.WriteHeader(http.StatusServiceUnavailable)
-				_, _ = w.Write([]byte(`{"status":"degraded: mysql ping failed"}`))
+				_, _ = w.Write(readyzBody("degraded: mysql ping failed"))
 				return
 			}
 		default:
 			w.WriteHeader(http.StatusServiceUnavailable)
-			_, _ = w.Write([]byte(`{"status":"degraded: db unavailable"}`))
+			_, _ = w.Write(readyzBody("degraded: db unavailable"))
 			return
 		}
 		w.WriteHeader(http.StatusOK)
-		_, _ = w.Write([]byte(`{"status":"ok"}`))
+		_, _ = w.Write(readyzBody("ok"))
 	})
 
 	// pprof endpoints — same token-protected ops group
@@ -557,6 +641,7 @@ func RegisterOpsRoutes(router chi.Router, runtime *Runtime) {
 	ops.Get("/debug/pprof/symbol", http.HandlerFunc(pprof.Symbol))
 	ops.Get("/debug/pprof/trace", http.HandlerFunc(pprof.Trace))
 
-	// System-level routes under ops — handler 带 DB pool
-	systemtransport.RegisterChiRoutes(ops, runtime.DB.Pool)
+	// CLI download remains an ops-token route; the five system runtime data
+	// endpoints and health/live are registered on the protected management face.
+	systemtransport.RegisterOpsChiRoutes(ops)
 }

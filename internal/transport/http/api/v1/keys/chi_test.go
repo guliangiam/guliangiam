@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"github.com/guliangiam/guliangiam/internal/platform/clock"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -121,12 +122,12 @@ func TestRealRoutes_DeleteKeys_Id(t *testing.T) {
 func globalKeysFixture(t *testing.T) (chi.Router, *keymock.MockRepository) {
 	t.Helper()
 	ctrl := gomock.NewController(t)
-	uow := appuowmock.NewMockAuthUoW(ctrl)
+	uow := appuowmock.NewAuditAuthUnitOfWork(ctrl)
 	repo := keymock.NewMockRepository(ctrl)
 	uow.EXPECT().Keys().Return(repo).AnyTimes()
 
 	router := testRouter()
-	RegisterGlobalChiRoutes(router, Handler{Service: apppkg.Service{UOW: uow}})
+	RegisterGlobalChiRoutes(router, Handler{Service: apppkg.Service{Clock: clock.SystemClock{}, UOW: uow}})
 	return router, repo
 }
 

@@ -4,7 +4,7 @@ import (
 	"context"
 	"time"
 
-	appuow "github.com/guliangiam/guliangiam/internal/app/uow"
+	commerceuow "github.com/guliangiam/guliangiam/internal/app/uow/commerce"
 	domain "github.com/guliangiam/guliangiam/internal/domain/products"
 	"github.com/guliangiam/guliangiam/internal/platform/clock"
 	apperrors "github.com/guliangiam/guliangiam/internal/platform/errors"
@@ -25,17 +25,17 @@ type StockLedger interface {
 // ReserveBasketInTx 在调用方事务内为一篮商品原子预留库存（BE-C-11）。
 // 同一商品出现多次按件数聚合后一次扣减；任一商品库存不足即返回错误，
 // 由调用方事务整体回滚，订单与已扣库存都不会留下。
-func ReserveBasketInTx(ctx context.Context, tx appuow.UnitOfWork, clk clock.Clock, organizationID string, productIDs []string) error {
+func ReserveBasketInTx(ctx context.Context, tx commerceuow.CommerceAccessors, clk clock.Clock, organizationID string, productIDs []string) error {
 	return applyBasketStock(ctx, tx, clk, organizationID, productIDs, true)
 }
 
 // ReleaseBasketInTx 在调用方事务内归还一篮商品的预留库存（BE-C-11），
 // 用于未支付订单的取消/删除。
-func ReleaseBasketInTx(ctx context.Context, tx appuow.UnitOfWork, clk clock.Clock, organizationID string, productIDs []string) error {
+func ReleaseBasketInTx(ctx context.Context, tx commerceuow.CommerceAccessors, clk clock.Clock, organizationID string, productIDs []string) error {
 	return applyBasketStock(ctx, tx, clk, organizationID, productIDs, false)
 }
 
-func applyBasketStock(ctx context.Context, tx appuow.UnitOfWork, clk clock.Clock, organizationID string, productIDs []string, reserve bool) error {
+func applyBasketStock(ctx context.Context, tx commerceuow.CommerceAccessors, clk clock.Clock, organizationID string, productIDs []string, reserve bool) error {
 	if len(productIDs) == 0 {
 		return nil
 	}

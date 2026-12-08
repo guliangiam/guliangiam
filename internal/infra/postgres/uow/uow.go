@@ -2,11 +2,13 @@ package uow
 
 import (
 	"context"
-	customattributes "github.com/guliangiam/guliangiam/internal/domain/customattributes"
-	customattributerepo "github.com/guliangiam/guliangiam/internal/infra/postgres/customattributes"
 	"log/slog"
 	"sync"
 	"time"
+
+	aiuow "github.com/guliangiam/guliangiam/internal/app/uow/ai"
+	customattributes "github.com/guliangiam/guliangiam/internal/domain/customattributes"
+	customattributerepo "github.com/guliangiam/guliangiam/internal/infra/postgres/customattributes"
 
 	apperrors "github.com/guliangiam/guliangiam/internal/platform/errors"
 
@@ -333,12 +335,12 @@ func (u UnitOfWork) Sessions() sessions.Repository {
 // needed on the cache-miss fallback, which still goes through withinTransaction.
 // It mirrors CachedRepository's freshness check (not expired, not revoked) and
 // never mutates the shared cached pointer.
-func (u UnitOfWork) CachedSession(ctx context.Context, id string) (*sessions.Session, bool) {
+func (u UnitOfWork) CachedSession(ctx context.Context, key string) (*sessions.Session, bool) {
 	cache := sessionCache()
-	if cache == nil || id == "" {
+	if cache == nil || key == "" {
 		return nil, false
 	}
-	cached, ok := cache.Get(ctx, id)
+	cached, ok := cache.GetByTokenHash(ctx, key)
 	if !ok || cached == nil {
 		return nil, false
 	}
@@ -504,6 +506,12 @@ func (u UnitOfWork) Notifications() notifications.Repository {
 
 func (u UnitOfWork) UserNotifications() usernotifications.Repository {
 	return usernotificationrepo.NewRepository(u.db)
+}
+
+// UsageLogs 返回当前 DBTX（顶层 pool 或 WithinTransaction 的 pgx.Tx）绑定的
+// 用量仓储。数据面只通过 AIGatewayUoW 事务能力调用本方法。
+func (u UnitOfWork) UsageLogs() aidomain.UsageLogsRepo {
+	return aigatewayrepo.NewUsageLogsRepository(u.db)
 }
 
 func (u UnitOfWork) RadiusConfigs() radiusconfigs.Repository {
@@ -685,4 +693,7 @@ func isValidUUID(s string) bool {
 	return true
 }
 
-var _ appuow.UnitOfWork = UnitOfWork{}
+var (
+	_ appuow.UnitOfWork  = UnitOfWork{}
+	_ aiuow.AIGatewayUoW = UnitOfWork{}
+)

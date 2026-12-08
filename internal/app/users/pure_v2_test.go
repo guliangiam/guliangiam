@@ -45,8 +45,22 @@ func TestCheckPasswordHistoryAgainstEntries_Empty(t *testing.T) {
 	require.NoError(t, err)
 }
 
-func TestWireMfaVerification_Nil(t *testing.T) {
-	WireMfaVerification(nil)
+func TestWireMfaCodeVerification_KeepsDefaultsWhenIncomplete(t *testing.T) {
+	originalVerify, originalConsume := mfaCodeVerify, mfaCodeConsume
+	t.Cleanup(func() {
+		mfaCodeVerify, mfaCodeConsume = originalVerify, originalConsume
+	})
+	noop := func(context.Context, string, string, string, string) error { return nil }
+
+	// A half-wired ceremony would let one stage silently retire a code, so an
+	// incomplete call must leave both stages untouched.
+	WireMfaCodeVerification(noop, nil)
+	require.Error(t, mfaCodeVerify(ctx(), "org-1", "email", "alice@example.com", "123456"))
+	WireMfaCodeVerification(nil, noop)
+	require.Error(t, mfaCodeConsume(ctx(), "org-1", "email", "alice@example.com", "123456"))
+
+	WireMfaCodeVerification(noop, noop)
+	require.NoError(t, mfaCodeVerify(ctx(), "org-1", "email", "alice@example.com", "123456"))
 }
 
 // 凭证状态机（§31.3.3）：revoked 是终态，只有三条合法迁移。

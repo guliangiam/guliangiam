@@ -57,9 +57,14 @@ func registerSharedRoutes(router chi.Router, handler Handler) {
 		// idempotent success internally; any error it returns is a dependency
 		// failure — the session may still be live server-side, so report it and
 		// keep the cookie instead of claiming "logged_out" (BE-06).
-		if cookie, err := r.Cookie(SessionCookieName); err == nil && cookie.Value != "" {
+		sessionID, resolveErr := ResolveCurrentSessionID(r, handler)
+		if resolveErr != nil {
+			route.WriteError(w, r, resolveErr)
+			return
+		}
+		if sessionID != "" {
 			if err := handler.Logout(r.Context(), appauth.LogoutCommand{
-				SessionID: cookie.Value,
+				SessionID: sessionID,
 				IssuerURL: platformconfig.IssuerURL(r),
 			}); err != nil {
 				route.WriteError(w, r, err)
@@ -157,6 +162,9 @@ func loginChallengeCommandFromRequest(r *http.Request) appauth.LoginChallengeCom
 	if session, ok := SessionContextFromContext(r.Context()); ok {
 		command.SessionUserID = session.UserID
 		command.SessionOrganizationID = session.OrganizationID
+		command.SessionID = session.ID
+		command.SessionAccessToken = session.AccessToken
+		command.CredentialKind = session.CredentialKind
 	}
 	return command
 }

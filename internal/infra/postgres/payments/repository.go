@@ -64,12 +64,16 @@ func (r Repository) List(ctx context.Context, q domain.ListQuery) ([]*domain.Pay
 }
 
 func (r Repository) Create(ctx context.Context, p *domain.Payment) error {
+	price, err := domain.FormatAmount(p.Price)
+	if err != nil {
+		return err
+	}
 	products, _ := json.Marshal(p.Products)
 	var idempotencyKey interface{}
 	if p.IdempotencyKey != "" {
 		idempotencyKey = p.IdempotencyKey
 	}
-	_, err := r.db.Exec(ctx, QueryInsert, p.ID, p.OrganizationID, p.Name, p.DisplayName, p.Provider, p.Type, products, p.ProductName, p.ProductDisplayName, p.Detail, p.Currency, p.Price, nullableUUID(p.User), p.PersonName, p.PersonIdCard, p.PersonEmail, p.PersonPhone, p.InvoiceType, p.InvoiceTitle, p.InvoiceTaxId, p.InvoiceRemark, p.InvoiceUrl, nullableUUID(p.Order), p.OutOrderId, p.PayUrl, p.SuccessUrl, p.State, p.Message, idempotencyKey, p.CreatedAt, p.UpdatedAt, p.Revision)
+	_, err = r.db.Exec(ctx, QueryInsert, p.ID, p.OrganizationID, p.Name, p.DisplayName, p.Provider, p.Type, products, p.ProductName, p.ProductDisplayName, p.Detail, p.Currency, price, nullableUUID(p.User), p.PersonName, p.PersonIdCard, p.PersonEmail, p.PersonPhone, p.InvoiceType, p.InvoiceTitle, p.InvoiceTaxId, p.InvoiceRemark, p.InvoiceUrl, nullableUUID(p.Order), p.OutOrderId, p.PayUrl, p.SuccessUrl, p.State, p.Message, idempotencyKey, p.CreatedAt, p.UpdatedAt, p.Revision)
 	return err
 }
 

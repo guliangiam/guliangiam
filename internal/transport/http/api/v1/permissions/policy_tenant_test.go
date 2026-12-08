@@ -1,6 +1,7 @@
 package permissions
 
 import (
+	audituow "github.com/guliangiam/guliangiam/internal/app/uow/mock"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -8,7 +9,6 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	apppermissions "github.com/guliangiam/guliangiam/internal/app/permissions"
-	appuow "github.com/guliangiam/guliangiam/internal/app/uow"
 	enforcerdomain "github.com/guliangiam/guliangiam/internal/domain/enforcers"
 	modeldomain "github.com/guliangiam/guliangiam/internal/domain/models"
 	domain "github.com/guliangiam/guliangiam/internal/domain/permissions"
@@ -19,7 +19,7 @@ import (
 )
 
 type policyTenantUOW struct {
-	appuow.UnitOfWork
+	audituow.AuditUOW
 	permissions domain.Repository
 	enforcers   enforcerdomain.Repository
 	models      modeldomain.Repository
@@ -98,7 +98,7 @@ func newPolicyTenantHarness() *policyTenantHarness {
 		models:    models,
 		casbin:    casbin,
 		service: apppermissions.Service{
-			UOW: policyTenantUOW{
+			UOW: &policyTenantUOW{
 				permissions: repo,
 				enforcers:   enforcers,
 				models:      models,

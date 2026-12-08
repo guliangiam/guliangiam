@@ -130,7 +130,7 @@ func (s Service) PatchForm(ctx context.Context, organizationID string, c PatchFo
 			return err
 		}
 		if c.Revision > 0 && f.Revision != c.Revision {
-			return apperrors.NewConflict("form revision mismatch")
+			return apperrors.NewRevisionMismatch("form", f.Revision)
 		}
 		if c.DisplayName != nil {
 			f.DisplayName = *c.DisplayName

@@ -72,7 +72,7 @@ export default function TokensPage() {
   const list = useCrudList<TokenItem, TokenParams, string>({
     enabled: organization !== null,
     buildQueryKey: (p) =>
-      ["tokens", "auth", p.organizationId, p.page, p.pageSize, p.search] as const,
+      ["tokens", "auth", orgFilter || undefined, p.page, p.pageSize, p.search] as const,
     buildParams: ({ page, pageSize, search }) => ({
       page,
       pageSize,
@@ -84,6 +84,8 @@ export default function TokensPage() {
     invalidateKeysOnDelete: [["tokens", "auth"]],
     onDeleteSuccess: () => message.success(t("tokenDeleted")),
     onDeleteError: (error) => message.error(localizedError(error, t, "deleteTokenFailed")),
+    allowedSortFields: [],
+    allowedFilterValues: {},
   });
 
   const revokeMutation = useMutation({

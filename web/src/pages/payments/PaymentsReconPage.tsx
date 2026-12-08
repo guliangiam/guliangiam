@@ -32,6 +32,7 @@ import {
   Form,
   Input,
   Modal,
+  Popconfirm,
   Row,
   Segmented,
   Select,
@@ -82,6 +83,7 @@ import {
 import { PermissionGuard } from "@/shared/ui/PermissionGuard";
 import { useSessionStore } from "@/features/session/session-store";
 import { usePayChannels, type PayChannelOption } from "./usePayChannels";
+import { formatPaymentAmount } from "./amount";
 
 const { Title, Text } = Typography;
 const QUERY_KEY = ["commerce", "recon"];
@@ -145,7 +147,7 @@ export default function PaymentsReconPage() {
       });
       message.success(tc("commerce.recon.approved", "Item approved"));
     },
-    onError: () => message.error(tc("commerce.recon.approveFailed", "Approve failed")),
+    onError: (error) => message.error(localizedError(error, tc, "commerce.recon.approveFailed")),
   });
 
   const resolveMut = useMutation({
@@ -527,7 +529,7 @@ function ItemsTable({
   const [tc] = useTranslation("common");
 
   const amountStr = (v: number | null | undefined) =>
-    v === null || v === undefined ? "—" : v.toFixed(2);
+    v === null || v === undefined ? "—" : formatPaymentAmount(v);
 
   const columns: ColumnsType<ReconItemView> = [
     {
@@ -617,14 +619,27 @@ function ItemsTable({
             </Button>
           </PermissionGuard>
           <PermissionGuard action="pay-recon-items:approve" fallback={null}>
-            <Button
-              size="small"
-              disabled={!row.resolved || row.resolutionState === "approved"}
-              loading={approveLoading}
-              onClick={() => onApprove(row)}
+            <Popconfirm
+              title={tc(
+                "commerce.recon.approveConfirmTitle",
+                "Approve this reconciliation decision?",
+              )}
+              description={tc(
+                "commerce.recon.approveConfirmDesc",
+                "Approval records an accounting adjudication and may release downstream processing. Verify the local and channel amounts before continuing.",
+              )}
+              okText={tc("commerce.recon.approve", "Approve")}
+              cancelText={tc("cancel", "Cancel")}
+              onConfirm={() => onApprove(row)}
             >
-              {tc("commerce.recon.approve", "Approve")}
-            </Button>
+              <Button
+                size="small"
+                disabled={!row.resolved || row.resolutionState === "approved"}
+                loading={approveLoading}
+              >
+                {tc("commerce.recon.approve", "Approve")}
+              </Button>
+            </Popconfirm>
           </PermissionGuard>
         </Space>
       ),
@@ -796,7 +811,7 @@ function ResolveModal({
 
   const diffOpt = RECON_DIFF_TYPE.find((x) => x.value === item.diffType);
   const amountStr = (v: number | null | undefined) =>
-    v === null || v === undefined ? "—" : v.toFixed(2);
+    v === null || v === undefined ? "—" : formatPaymentAmount(v);
 
   return (
     <Modal

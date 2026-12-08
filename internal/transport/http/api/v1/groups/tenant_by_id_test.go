@@ -2,6 +2,7 @@ package groups
 
 import (
 	"context"
+	audituow "github.com/guliangiam/guliangiam/internal/app/uow/mock"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -134,14 +135,14 @@ func (r *groupByIDRecords) ListChainEntries(context.Context, string) ([]recordsd
 }
 
 type groupByIDUOW struct {
-	appuow.UnitOfWork
+	audituow.AuditUOW
 	repo    domain.Repository
 	records *groupByIDRecords
 }
 
 func (u *groupByIDUOW) Groups() domain.Repository         { return u.repo }
-func (u *groupByIDUOW) Records() recordsdomain.Repository { return u.records }
-func (u *groupByIDUOW) Outbox() domainoutbox.Repository   { return nil }
+func (u *groupByIDUOW) Records() recordsdomain.Repository { return u.RecordsOrNoop(u.records) }
+func (u *groupByIDUOW) Outbox() domainoutbox.Repository   { return u.OutboxOrNoop(nil) }
 func (u *groupByIDUOW) WithinTransaction(ctx context.Context, fn func(context.Context, appuow.UnitOfWork) error) error {
 	return fn(ctx, u)
 }

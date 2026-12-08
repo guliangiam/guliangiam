@@ -110,7 +110,7 @@ func Routes() []route.Definition {
 			Method:      "GET",
 			Pattern:     "/api/v1/applications/resolve",
 			OperationID: "ResolveApplication",
-			Summary:     "Resolve application by owner and app slug",
+			Summary:     "Resolve application by app slug (owner slug optional)",
 			Permission:  "public",
 			Surface:     route.SurfaceManagement,
 		},

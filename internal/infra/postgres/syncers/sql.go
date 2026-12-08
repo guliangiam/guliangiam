@@ -95,6 +95,10 @@ SET display_name = $1,
     error_text = $27
 WHERE id = $28::uuid AND revision = $13 AND organization_id = guliangiam.resolve_org_id($29) RETURNING revision`
 
+	querySelectSyncerRevision = `
+SELECT revision FROM "guliangiam".syncers
+WHERE id = $1::uuid AND organization_id = guliangiam.resolve_org_id($2)`
+
 	// queryDeleteSyncer — 占位符：id(1)、organization_id(2)。
 	queryDeleteSyncer = `
 DELETE FROM "guliangiam".syncers

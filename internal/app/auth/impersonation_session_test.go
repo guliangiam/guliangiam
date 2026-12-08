@@ -30,7 +30,7 @@ func impersonationFixture(t *testing.T, mutate func(*tokendomain.Token)) (*Servi
 		mutate(token)
 	}
 	tokenRepo := &testTokenRepository{tokensByHash: map[string]*tokendomain.Token{token.TokenHash: token}}
-	uow := loginTestUnitOfWork{
+	uow := &loginTestUnitOfWork{
 		tokenRepo: tokenRepo,
 		userRepo: &loginTestUserRepository{
 			users:      map[string]*userdomain.User{"user-1": {ID: "user-1", Username: "target", OrganizationID: "org-1"}},

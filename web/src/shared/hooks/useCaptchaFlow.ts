@@ -6,11 +6,13 @@ import {
   getCaptchaClientSecret,
   type CaptchaState,
 } from "@/shared/lib/auth-captcha-shim";
-import { isPasswordMethod, type LoginMethodKey } from "@/shared/lib/auth-signin-items";
+import {
+  getSigninItems,
+  isPasswordMethod,
+  isSigninItemShown,
+  type LoginMethodKey,
+} from "@/shared/lib/auth-signin-items";
 import type { ApplicationItem } from "@/shared/types/domain";
-
-type ApplicationProviderListItem = NonNullable<ApplicationItem["providers"]>[number];
-type ApplicationProviderItem = Extract<ApplicationProviderListItem, { provider?: unknown }>;
 
 // Re-exported from the shim so the captcha payload has exactly one definition.
 export { getCaptchaClientSecret, type CaptchaState };
@@ -24,30 +26,9 @@ type UseCaptchaFlowValues = {
   resetCaptchaToken: () => void;
 };
 
-function isProviderConfigItem(
-  providerItem: ApplicationProviderListItem,
-): providerItem is ApplicationProviderItem {
-  return typeof providerItem === "object" && providerItem !== null && "provider" in providerItem;
-}
-
-function getCaptchaProviderItems(application: ApplicationItem | null) {
-  return (application?.providers ?? [])
-    .filter(isProviderConfigItem)
-    .filter((providerItem) => providerItem.provider?.category === "Captcha");
-}
-
 export function getCaptchaRule(application: ApplicationItem | null) {
-  const captchaProviderItems = getCaptchaProviderItems(application);
-  if (captchaProviderItems.some((providerItem) => providerItem.rule === "Always")) {
-    return "Always" as const;
-  }
-  if (captchaProviderItems.some((providerItem) => providerItem.rule === "Dynamic")) {
-    return "Dynamic" as const;
-  }
-  if (captchaProviderItems.some((providerItem) => providerItem.rule === "Internet-Only")) {
-    return "Internet-Only" as const;
-  }
-  return "Never" as const;
+  const captcha = getSigninItems(application).find((item) => item.name === "Captcha");
+  return captcha && isSigninItemShown(captcha) ? ("Always" as const) : ("Never" as const);
 }
 
 export function useCaptchaFlow(values: UseCaptchaFlowValues) {
@@ -86,10 +67,7 @@ export function useCaptchaFlow(values: UseCaptchaFlowValues) {
   // into state from an effect.
   const captchaProviderType = captchaStatusQuery.data?.providerType ?? undefined;
   const captchaSiteKey = captchaStatusQuery.data?.siteKey ?? undefined;
-  const captchaRequired =
-    captchaRule === "Always" ||
-    ((captchaRule === "Dynamic" || captchaRule === "Internet-Only") &&
-      captchaStatusQuery.data?.required === true);
+  const captchaRequired = captchaRule === "Always" && captchaStatusQuery.data?.required === true;
 
   // The challenge document carries the id/image/type; the status document
   // carries the public site key a third-party widget renders with. Merge both

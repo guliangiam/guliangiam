@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"github.com/guliangiam/guliangiam/internal/platform/clock"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -130,7 +131,7 @@ func (u stubActionsUoW) WithinTransaction(ctx context.Context, fn func(context.C
 
 func tenantRouter(repo domain.Repository) chi.Router {
 	router := chi.NewRouter()
-	RegisterChiRoutes(router, Handler{Service: appactions.Service{UOW: stubActionsUoW{repo: repo}}})
+	RegisterChiRoutes(router, Handler{Service: appactions.Service{Clock: clock.SystemClock{}, UOW: stubActionsUoW{repo: repo}}})
 	return router
 }
 

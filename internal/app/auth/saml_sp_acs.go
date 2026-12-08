@@ -82,6 +82,7 @@ func (s *Service) CompleteSAMLSocialLogin(ctx context.Context, command CompleteS
 	ctx = tenantctx.WithTenantScope(ctx, org.ID, org.Slug, tenantctx.TenantFilterOptional)
 
 	var result *SocialLoginResult
+	var rejection samlRejectionAudit
 	err = s.UOW.WithinTransaction(ctx, func(ctx context.Context, tx appuow.UnitOfWork) error {
 		provider, err := tx.Providers().GetByIDForOrganization(ctx, providerID, org.ID)
 		if err != nil {
@@ -107,7 +108,7 @@ func (s *Service) CompleteSAMLSocialLogin(ctx context.Context, command CompleteS
 			UserAgent:         command.UserAgent,
 			PreviousSessionID: command.PreviousSessionID,
 		}
-		loginResult, err := s.loginWithProviderInTx(ctx, tx, loginCommand)
+		loginResult, err := s.loginWithProviderInTx(ctx, tx, loginCommand, &rejection)
 		if err != nil {
 			return err
 		}
@@ -115,6 +116,10 @@ func (s *Service) CompleteSAMLSocialLogin(ctx context.Context, command CompleteS
 		return nil
 	})
 	if err != nil {
+		// The rejection audit rides its own transaction: the login transaction
+		// above is rolled back by this error, so an audit written inside it
+		// would never reach the records table.
+		s.persistSAMLRejectionAudit(tenantctx.System(ctx), rejection)
 		return nil, err
 	}
 	if result.registeredUser != nil {

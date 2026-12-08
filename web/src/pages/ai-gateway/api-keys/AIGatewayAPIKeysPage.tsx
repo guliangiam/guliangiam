@@ -39,12 +39,14 @@ import { useState } from "react";
 import dayjs, { type Dayjs } from "dayjs";
 
 import { useSessionStore } from "@/features/session/session-store";
+import { copyText } from "@/shared/lib/clipboard";
 import { PermissionGuard } from "@/shared/ui/PermissionGuard";
 import { renderCrudListView } from "@/shared/ui/CrudListPage";
 import { useCrudList } from "@/shared/hooks/useCrudList";
 import {
   AI_GATEWAY_DEFAULT_PAGE_SIZE,
   matchSearch,
+  paginateClientFiltered,
   collectAllPages,
   createAPIKey,
   deleteAPIKey,
@@ -94,22 +96,17 @@ export default function AIGatewayAPIKeysPage() {
     buildQueryKey: (params) =>
       ["aigateway", "api-keys", params.page, params.pageSize, params.search ?? ""] as const,
     buildParams: ({ page, pageSize, search }) => ({ page, pageSize, search }),
-    paginatedFn: async (params) => {
-      const response = await listAPIKeys(params);
-      const all = response?.items ?? [];
-      // 后端列表无 keyword 参数，搜索只能客户端过滤（FE-C-14）；无搜索时保留
-      // 服务端 total 以维持分页，搜索时以过滤后的条数作为 total。
-      const searching = Boolean(params.search?.trim());
-      const items = searching
-        ? all.filter((it) => matchSearch(it, params.search, ["name", "keyPrefix"]))
-        : all;
-      return { items, total: searching ? items.length : (response?.page?.total ?? items.length) };
-    },
+    paginatedFn: (params) =>
+      paginateClientFiltered(params, listAPIKeys, (item, search) =>
+        matchSearch(item, search, ["name", "keyPrefix"]),
+      ),
     initialPageSize: AI_GATEWAY_DEFAULT_PAGE_SIZE,
     deleteFn: deleteAPIKey,
     invalidateKeysOnDelete: [["aigateway", "api-keys"]],
     onDeleteSuccess: () => message.success(tc("aigateway.apiKeyDeleted", "API key deleted")),
     enabled: account !== null,
+    allowedSortFields: [],
+    allowedFilterValues: {},
   });
 
   // Alias 多选数据源
@@ -221,10 +218,9 @@ export default function AIGatewayAPIKeysPage() {
 
   const handleCopyKey = async () => {
     if (!createdPlaintext) return;
-    try {
-      await navigator.clipboard.writeText(createdPlaintext);
+    if (await copyText(createdPlaintext)) {
       message.success(tc("aigateway.keyCopied", "Key copied to clipboard"));
-    } catch {
+    } else {
       message.error(tc("aigateway.copyFailed", "Copy failed — please copy manually"));
     }
   };

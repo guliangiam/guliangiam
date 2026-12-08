@@ -271,6 +271,15 @@ jobs:
       - name: Install gate dependencies
         run: python3 -m pip install -r scripts/requirements.txt
 
+      # 门禁脚本自身的回归：任一 scripts/test_*.py 红即阻断合并
+      - name: Gate self-tests
+        run: |
+          for f in scripts/test_*.py; do
+            echo "::group::$f"
+            python3 "$f"
+            echo "::endgroup::"
+          done
+
       - name: Fetch base commit for route derivation gate
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
@@ -303,6 +312,8 @@ jobs:
       # ── Go / 静态契约门禁 ──
       - name: Layer check
         run: bash scripts/check-layers.sh
+      - name: Module boundary check
+        run: bash scripts/check-module-boundaries.sh --strict
       - name: DB convention check
         run: bash scripts/check-db-conventions.sh
       - name: Schema parity check

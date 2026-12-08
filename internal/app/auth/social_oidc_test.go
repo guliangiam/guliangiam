@@ -195,7 +195,7 @@ func TestSocialProviderConfigForLoginKeepsConsoleVerifierForOAuth(t *testing.T) 
 
 func TestGetSocialRedirectURLBindsOIDCNonceAndPKCEToState(t *testing.T) {
 	ctrl := gomock.NewController(t)
-	uowMock := uowmock.NewMockAuthUoW(ctrl)
+	uowMock := uowmock.NewAuditAuthUnitOfWork(ctrl)
 	repo := providermock.NewMockRepository(ctrl)
 	provider := oidcProviderFixture()
 	uowMock.EXPECT().Providers().Return(repo)
@@ -244,7 +244,7 @@ func TestGetSocialRedirectURLBindsOIDCNonceAndPKCEToState(t *testing.T) {
 
 func TestGetSocialRedirectURLKeepsOAuthUnchanged(t *testing.T) {
 	ctrl := gomock.NewController(t)
-	uowMock := uowmock.NewMockAuthUoW(ctrl)
+	uowMock := uowmock.NewAuditAuthUnitOfWork(ctrl)
 	repo := providermock.NewMockRepository(ctrl)
 	provider := &providerdomain.Provider{
 		ID:           "provider-github",

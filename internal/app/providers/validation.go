@@ -29,6 +29,9 @@ func validateCreateProviderCommand(command CreateProviderCommand) error {
 	if strings.TrimSpace(command.ProviderType) == "" {
 		return apperrors.NewInvalidArgument("providerType is required")
 	}
+	if command.ClientSecret != "" && command.AppSecret != "" {
+		return apperrors.NewInvalidArgument("clientSecret and appSecret cannot be initialized together")
+	}
 
 	if err := validateOptionalURL(command.ProviderURL, "providerUrl"); err != nil {
 		return err
@@ -49,6 +52,9 @@ func validatePatchProviderCommand(command PatchProviderCommand) error {
 	}
 	if command.ProviderType != nil && strings.TrimSpace(*command.ProviderType) == "" {
 		return apperrors.NewInvalidArgument("providerType must not be blank")
+	}
+	if command.AppSecret != nil && strings.TrimSpace(*command.AppSecret) == "" {
+		return apperrors.NewInvalidArgument("appSecret must not be blank")
 	}
 	// URL 与 scopes 的取值校验依赖已加载的持久记录，由 validateProviderPatchWrite
 	// 在事务内按「本次真正变化的字段」执行；这里只做与存量无关的形态检查。

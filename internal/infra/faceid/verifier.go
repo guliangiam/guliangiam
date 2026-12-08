@@ -2,17 +2,26 @@ package faceid
 
 import "context"
 
+// Score scales are explicit so callers never compare values from different
+// provider vocabularies.
+const (
+	ScoreScale0To1   = "0-1"
+	ScoreScale0To100 = "0-100"
+)
+
 // LivenessResult represents the result of a liveness detection check.
 type LivenessResult struct {
-	IsLive    bool
-	Score     float64
-	SessionID string
+	IsLive     bool
+	Score      float64
+	ScoreScale string
+	SessionID  string
 }
 
 // CompareResult represents the result of a face comparison.
 type CompareResult struct {
 	IsMatch    bool
 	Confidence float64
+	ScoreScale string
 }
 
 // FaceVerifier is the interface for Face ID verification with liveness detection
@@ -39,9 +48,10 @@ func NewFakeVerifier() *FakeVerifier {
 // VerifyLiveness always returns IsLive=true with Score=0.99.
 func (v *FakeVerifier) VerifyLiveness(_ context.Context, _, _ string) (*LivenessResult, error) {
 	return &LivenessResult{
-		IsLive:    true,
-		Score:     0.99,
-		SessionID: "fake-session-id",
+		IsLive:     true,
+		Score:      0.99,
+		ScoreScale: ScoreScale0To1,
+		SessionID:  "fake-session-id",
 	}, nil
 }
 
@@ -50,5 +60,6 @@ func (v *FakeVerifier) CompareFace(_ context.Context, _, _ string) (*CompareResu
 	return &CompareResult{
 		IsMatch:    true,
 		Confidence: 0.95,
+		ScoreScale: ScoreScale0To1,
 	}, nil
 }

@@ -2,8 +2,12 @@ package invitations
 
 import (
 	"context"
+	"errors"
+	"strings"
 	"testing"
 	"time"
+
+	audituow "github.com/guliangiam/guliangiam/internal/app/uow/mock"
 
 	crosstenantops "github.com/guliangiam/guliangiam/internal/domain/cross_tenant_operations"
 	domainoutbox "github.com/guliangiam/guliangiam/internal/domain/outbox"
@@ -235,8 +239,10 @@ func (r *mockOrganizationsRepo) HasDeletedWithSlug(ctx context.Context, slug str
 // ---------------------------------------------------------------------------
 
 type testUnitOfWork struct {
+	audituow.AuditUOW
 	invitationRepo *mockInvitationRepo
 	orgRepo        *mockOrganizationsRepo
+	users          userdomain.Repository
 }
 
 func (u testUnitOfWork) Applications() applications.Repository                        { return nil }
@@ -268,7 +274,7 @@ func (u testUnitOfWork) PlatformAdminScopes() platformadmins.PlatformAdminScopeR
 func (u testUnitOfWork) CrossTenantOps() crosstenantops.TicketRepository                  { return nil }
 func (u testUnitOfWork) Pricings() pricingdomain.Repository                               { return nil }
 func (u testUnitOfWork) Products() productdomain.Repository                               { return nil }
-func (u testUnitOfWork) Records() recordsdomain.Repository                                { return nil }
+func (u *testUnitOfWork) Records() recordsdomain.Repository                               { return u.RecordsOrNoop(nil) }
 func (u testUnitOfWork) Resources() resourcedomain.Repository                             { return nil }
 func (u testUnitOfWork) Roles() roledomain.Repository                                     { return nil }
 func (u testUnitOfWork) Syncers() syncerdomain.Repository                                 { return nil }
@@ -277,7 +283,7 @@ func (u testUnitOfWork) Subscriptions() subscriptiondomain.Repository           
 func (u testUnitOfWork) Tickets() ticketdomain.Repository                                 { return nil }
 func (u testUnitOfWork) Tokens() tokendomain.Repository                                   { return nil }
 func (u testUnitOfWork) Webhooks() webhookdomain.Repository                               { return nil }
-func (u testUnitOfWork) Users() userdomain.Repository                                     { return nil }
+func (u testUnitOfWork) Users() userdomain.Repository                                     { return u.users }
 func (u testUnitOfWork) Coupons() coupondomain.Repository                                 { return nil }
 func (u testUnitOfWork) CouponUsages() coupondomain.CouponUsageRepository                 { return nil }
 func (u testUnitOfWork) Entries() entrydomain.Repository                                  { return nil }
@@ -311,9 +317,9 @@ func (u testUnitOfWork) Actions() actionsdomain.Repository { return nil }
 
 func (u testUnitOfWork) Metering() meteringdomain.Repository { return nil }
 
-func (u testUnitOfWork) Outbox() domainoutbox.Repository { return nil }
+func (u *testUnitOfWork) Outbox() domainoutbox.Repository { return u.OutboxOrNoop(nil) }
 
-func (u testUnitOfWork) WithinTransaction(ctx context.Context, fn func(ctx context.Context, tx appuow.UnitOfWork) error) error {
+func (u *testUnitOfWork) WithinTransaction(ctx context.Context, fn func(ctx context.Context, tx appuow.UnitOfWork) error) error {
 	return fn(ctx, u)
 }
 func (u testUnitOfWork) IGA() igadomain.Repository { return nil }
@@ -327,7 +333,7 @@ func TestService_CreateInvitation_Validation(t *testing.T) {
 	svc := Service{
 		Clock: fakeClock{fixedTime: time.Now()},
 		UUID:  &fakeUUIDGenerator{fixedID: "019test-inv-id-aaaaaa", altID: "019test-code-id-bbbbbb"},
-		UOW:   testUnitOfWork{invitationRepo: repo},
+		UOW:   &testUnitOfWork{invitationRepo: repo},
 	}
 
 	tests := []struct {
@@ -372,10 +378,11 @@ func TestService_CreateInvitation_Validation(t *testing.T) {
 func TestService_CreateInvitation_Success(t *testing.T) {
 	now := time.Now()
 	repo := &mockInvitationRepo{}
+	uow := &testUnitOfWork{invitationRepo: repo}
 	svc := Service{
 		Clock: fakeClock{fixedTime: now},
 		UUID:  &fakeUUIDGenerator{fixedID: "019test-inv-id-aaaaaa", altID: "019test-code-id-bbbbbb"},
-		UOW:   testUnitOfWork{invitationRepo: repo},
+		UOW:   uow,
 	}
 
 	inv, err := svc.CreateInvitation(context.Background(), CreateInvitationCommand{
@@ -405,6 +412,71 @@ func TestService_CreateInvitation_Success(t *testing.T) {
 	if len(repo.invitations) != 1 {
 		t.Errorf("expected 1 invitation in repo, got %d", len(repo.invitations))
 	}
+
+	records := uow.AuditRecords()
+	if len(records) != 1 {
+		t.Fatalf("audit records = %d, want 1", len(records))
+	}
+	record := records[0]
+	if record.Action != "invitations.create" || record.ResourceType != "invitations" || record.ResourceID != inv.ID {
+		t.Errorf("audit record = %q %q/%q, want invitations.create invitations/%q", record.Action, record.ResourceType, record.ResourceID, inv.ID)
+	}
+	if record.OrganizationID != "org-1" {
+		t.Errorf("audit organization = %q, want org-1", record.OrganizationID)
+	}
+
+	events := uow.AuditEvents()
+	if len(events) != 1 {
+		t.Fatalf("audit outbox events = %d, want 1", len(events))
+	}
+	event := events[0]
+	if event.EventType != "invitations.create" || event.AggregateType != "invitations" || event.AggregateID != inv.ID {
+		t.Errorf("audit outbox event = %q %q/%q, want invitations.create invitations/%q", event.EventType, event.AggregateType, event.AggregateID, inv.ID)
+	}
+	if event.OrganizationID == nil || *event.OrganizationID != "org-1" {
+		t.Errorf("audit outbox organization = %v, want org-1", event.OrganizationID)
+	}
+}
+
+func TestService_CreateInvitation_AuditRepositoryErrorsPropagate(t *testing.T) {
+	writeErr := errors.New("audit repository unavailable")
+	tests := []struct {
+		name   string
+		inject func(*testUnitOfWork, error)
+	}{
+		{
+			name: "records",
+			inject: func(uow *testUnitOfWork, err error) {
+				uow.SetAuditRecordsError(err)
+			},
+		},
+		{
+			name: "outbox",
+			inject: func(uow *testUnitOfWork, err error) {
+				uow.SetAuditOutboxError(err)
+			},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			uow := &testUnitOfWork{invitationRepo: &mockInvitationRepo{}}
+			tt.inject(uow, writeErr)
+			svc := Service{
+				Clock: fakeClock{fixedTime: time.Now()},
+				UUID:  &fakeUUIDGenerator{fixedID: "019test-inv-id-aaaaaa"},
+				UOW:   uow,
+			}
+
+			_, err := svc.CreateInvitation(context.Background(), CreateInvitationCommand{
+				OrganizationID: "org-1",
+				Email:          "user@example.com",
+			})
+			if !errors.Is(err, writeErr) {
+				t.Fatalf("CreateInvitation() error = %v, want %v", err, writeErr)
+			}
+		})
+	}
 }
 
 func TestService_ValidateInvitationCode_Valid(t *testing.T) {
@@ -422,7 +494,7 @@ func TestService_ValidateInvitationCode_Valid(t *testing.T) {
 			},
 		},
 	}
-	svc := Service{Clock: fakeClock{fixedTime: now}, UOW: testUnitOfWork{invitationRepo: repo}}
+	svc := Service{Clock: fakeClock{fixedTime: now}, UOW: &testUnitOfWork{invitationRepo: repo}}
 
 	result, err := svc.ValidateInvitationCode(context.Background(), "abc123")
 	if err != nil {
@@ -451,7 +523,7 @@ func TestService_ValidateInvitationCode_Expired(t *testing.T) {
 			},
 		},
 	}
-	svc := Service{Clock: fakeClock{fixedTime: now}, UOW: testUnitOfWork{invitationRepo: repo}}
+	svc := Service{Clock: fakeClock{fixedTime: now}, UOW: &testUnitOfWork{invitationRepo: repo}}
 
 	result, err := svc.ValidateInvitationCode(context.Background(), "abc123")
 	if err != nil {
@@ -464,7 +536,7 @@ func TestService_ValidateInvitationCode_Expired(t *testing.T) {
 
 func TestService_ValidateInvitationCode_NotFound(t *testing.T) {
 	repo := &mockInvitationRepo{}
-	svc := Service{Clock: fakeClock{}, UOW: testUnitOfWork{invitationRepo: repo}}
+	svc := Service{Clock: fakeClock{}, UOW: &testUnitOfWork{invitationRepo: repo}}
 
 	result, err := svc.ValidateInvitationCode(context.Background(), "nonexistent")
 	if err != nil {
@@ -487,7 +559,7 @@ func TestService_AcceptInvitation(t *testing.T) {
 			},
 		},
 	}
-	svc := Service{Clock: fakeClock{fixedTime: now}, UOW: testUnitOfWork{invitationRepo: repo}}
+	svc := Service{Clock: fakeClock{fixedTime: now}, UOW: &testUnitOfWork{invitationRepo: repo}}
 
 	err := svc.AcceptInvitation(context.Background(), AcceptInvitationCommand{Code: "abc123"})
 	if err != nil {
@@ -513,7 +585,7 @@ func TestService_AcceptInvitation_Expired(t *testing.T) {
 			},
 		},
 	}
-	svc := Service{Clock: fakeClock{fixedTime: now}, UOW: testUnitOfWork{invitationRepo: repo}}
+	svc := Service{Clock: fakeClock{fixedTime: now}, UOW: &testUnitOfWork{invitationRepo: repo}}
 
 	err := svc.AcceptInvitation(context.Background(), AcceptInvitationCommand{Code: "abc123"})
 	if err == nil {
@@ -536,7 +608,7 @@ func TestService_AcceptInvitation_NotPending(t *testing.T) {
 			},
 		},
 	}
-	svc := Service{Clock: fakeClock{fixedTime: now}, UOW: testUnitOfWork{invitationRepo: repo}}
+	svc := Service{Clock: fakeClock{fixedTime: now}, UOW: &testUnitOfWork{invitationRepo: repo}}
 
 	err := svc.AcceptInvitation(context.Background(), AcceptInvitationCommand{Code: "abc123"})
 	appErr := apperrors.FromError(err)
@@ -550,7 +622,7 @@ func TestService_AcceptInvitation_NotPending(t *testing.T) {
 
 func TestService_AcceptInvitation_NotFound(t *testing.T) {
 	repo := &mockInvitationRepo{}
-	svc := Service{Clock: fakeClock{}, UOW: testUnitOfWork{invitationRepo: repo}}
+	svc := Service{Clock: fakeClock{}, UOW: &testUnitOfWork{invitationRepo: repo}}
 
 	err := svc.AcceptInvitation(context.Background(), AcceptInvitationCommand{Code: "nonexistent"})
 	if err == nil {
@@ -565,7 +637,7 @@ func TestService_RevokeInvitation(t *testing.T) {
 			{ID: "inv-1", OrganizationID: "org-1", Status: domain.StatusPending, Revision: 1},
 		},
 	}
-	svc := Service{Clock: fakeClock{fixedTime: now}, UOW: testUnitOfWork{invitationRepo: repo}}
+	svc := Service{Clock: fakeClock{fixedTime: now}, UOW: &testUnitOfWork{invitationRepo: repo}}
 
 	err := svc.RevokeInvitation(context.Background(), RevokeInvitationCommand{ID: "inv-1", OrganizationID: "org-1"})
 	if err != nil {
@@ -577,7 +649,7 @@ func TestService_RevokeInvitation(t *testing.T) {
 }
 
 func TestService_RevokeInvitation_EmptyID(t *testing.T) {
-	svc := Service{Clock: fakeClock{}, UOW: testUnitOfWork{}}
+	svc := Service{Clock: fakeClock{}, UOW: &testUnitOfWork{}}
 
 	err := svc.RevokeInvitation(context.Background(), RevokeInvitationCommand{ID: "", OrganizationID: "org-1"})
 	if err == nil {
@@ -592,7 +664,7 @@ func TestService_RevokeInvitation_AlreadyRevoked(t *testing.T) {
 			{ID: "inv-1", OrganizationID: "org-1", Status: "revoked"},
 		},
 	}
-	svc := Service{Clock: fakeClock{fixedTime: now}, UOW: testUnitOfWork{invitationRepo: repo}}
+	svc := Service{Clock: fakeClock{fixedTime: now}, UOW: &testUnitOfWork{invitationRepo: repo}}
 
 	err := svc.RevokeInvitation(context.Background(), RevokeInvitationCommand{ID: "inv-1", OrganizationID: "org-1"})
 	if err == nil {
@@ -607,7 +679,7 @@ func TestService_ResendInvitation(t *testing.T) {
 			{ID: "inv-1", OrganizationID: "org-1", Status: domain.StatusPending, ExpiresAt: now, Revision: 1},
 		},
 	}
-	svc := Service{Clock: fakeClock{fixedTime: now}, UOW: testUnitOfWork{invitationRepo: repo}}
+	svc := Service{Clock: fakeClock{fixedTime: now}, UOW: &testUnitOfWork{invitationRepo: repo}}
 
 	err := svc.ResendInvitation(context.Background(), ResendInvitationCommand{ID: "inv-1", OrganizationID: "org-1"})
 	if err != nil {
@@ -627,7 +699,7 @@ func TestService_ResendInvitation_NotPending(t *testing.T) {
 			{ID: "inv-1", OrganizationID: "org-1", Status: domain.StatusAccepted},
 		},
 	}
-	svc := Service{Clock: fakeClock{fixedTime: now}, UOW: testUnitOfWork{invitationRepo: repo}}
+	svc := Service{Clock: fakeClock{fixedTime: now}, UOW: &testUnitOfWork{invitationRepo: repo}}
 
 	err := svc.ResendInvitation(context.Background(), ResendInvitationCommand{ID: "inv-1", OrganizationID: "org-1"})
 	if err == nil {
@@ -636,7 +708,7 @@ func TestService_ResendInvitation_NotPending(t *testing.T) {
 }
 
 func TestService_ResendInvitation_EmptyID(t *testing.T) {
-	svc := Service{Clock: fakeClock{}, UOW: testUnitOfWork{}}
+	svc := Service{Clock: fakeClock{}, UOW: &testUnitOfWork{}}
 
 	err := svc.ResendInvitation(context.Background(), ResendInvitationCommand{ID: "", OrganizationID: "org-1"})
 	if err == nil {
@@ -648,13 +720,79 @@ func TestService_ResendInvitation_EmptyID(t *testing.T) {
 // 批次7：有效期天数、Verify/Send 拒绝路径回归
 // ---------------------------------------------------------------------------
 
+type invitationActorUserRepo struct {
+	userdomain.Repository
+	orgID string
+}
+
+func (r *invitationActorUserRepo) GetByIDForOrganization(_ context.Context, id, organizationID string) (*userdomain.User, error) {
+	if organizationID != r.orgID || !strings.HasSuffix(id, "0101") {
+		return nil, apperrors.NewNotFound("user not found")
+	}
+	return &userdomain.User{ID: id, OrganizationID: organizationID}, nil
+}
+
+func TestService_CreateInvitation_ActorBinding(t *testing.T) {
+	newSvc := func() (*Service, *mockInvitationRepo) {
+		repo := &mockInvitationRepo{}
+		uow := &testUnitOfWork{
+			invitationRepo: repo,
+			users:          &invitationActorUserRepo{orgID: "org-1"},
+		}
+		return &Service{
+			Clock: fakeClock{fixedTime: time.Now()},
+			UUID:  &fakeUUIDGenerator{fixedID: "019test-inv-id-aaaaaa", altID: "019test-code-id-bbbbbb"},
+			UOW:   uow,
+		}, repo
+	}
+	base := CreateInvitationCommand{
+		OrganizationID: "org-1", Email: "user@example.com", ValidDays: 7,
+		ActorBound: true, ActorUserID: "01900000-0000-7000-8000-000000000101",
+	}
+
+	t.Run("ordinary actor defaults to self", func(t *testing.T) {
+		svc, repo := newSvc()
+		cmd := base
+		inv, err := svc.CreateInvitation(context.Background(), cmd)
+		if err != nil {
+			t.Fatalf("create: %v", err)
+		}
+		if inv.InvitedBy != cmd.ActorUserID || len(repo.invitations) != 1 {
+			t.Fatalf("invitedBy=%q, want actor %q", inv.InvitedBy, cmd.ActorUserID)
+		}
+	})
+
+	t.Run("ordinary actor cannot spoof another inviter", func(t *testing.T) {
+		svc, _ := newSvc()
+		cmd := base
+		cmd.InvitedBy = "01900000-0000-7000-8000-000000000102"
+		_, err := svc.CreateInvitation(context.Background(), cmd)
+		var appErr *apperrors.Error
+		if !errors.As(err, &appErr) || appErr.Code != apperrors.CodeForbidden {
+			t.Fatalf("expected 403 from actor binding, got %v", err)
+		}
+	})
+
+	t.Run("privileged actor must select target-org member", func(t *testing.T) {
+		svc, _ := newSvc()
+		cmd := base
+		cmd.ActorPrivileged = true
+		cmd.InvitedBy = "01900000-0000-7000-8000-000000000103"
+		_, err := svc.CreateInvitation(context.Background(), cmd)
+		var appErr *apperrors.Error
+		if !errors.As(err, &appErr) || appErr.Code != apperrors.CodeInvalidArgument {
+			t.Fatalf("expected 400 for non-member invitedBy, got %v", err)
+		}
+	})
+}
+
 func TestService_CreateInvitation_ValidDays(t *testing.T) {
 	now := time.Now()
 	newSvc := func() *Service {
 		return &Service{
 			Clock: fakeClock{fixedTime: now},
 			UUID:  &fakeUUIDGenerator{fixedID: "019test-inv-id-aaaaaa", altID: "019test-code-id-bbbbbb"},
-			UOW:   testUnitOfWork{invitationRepo: &mockInvitationRepo{}},
+			UOW:   &testUnitOfWork{invitationRepo: &mockInvitationRepo{}},
 		}
 	}
 
@@ -728,7 +866,7 @@ func TestService_VerifyInvitation(t *testing.T) {
 	newSvc := func() *Service {
 		return &Service{
 			Clock: fakeClock{fixedTime: now},
-			UOW: testUnitOfWork{
+			UOW: &testUnitOfWork{
 				invitationRepo: &mockInvitationRepo{invitations: []*domain.Invitation{pending, expired, accepted, revoked}},
 				orgRepo:        &mockOrganizationsRepo{organizations: map[string]*orgdomain.Organization{"org-1": {ID: "org-1", Slug: "built-in"}}},
 			},
@@ -800,7 +938,7 @@ func TestService_VerifyInvitation(t *testing.T) {
 	t.Run("organization lookup failure keeps verify usable", func(t *testing.T) {
 		svc := &Service{
 			Clock: fakeClock{fixedTime: now},
-			UOW: testUnitOfWork{
+			UOW: &testUnitOfWork{
 				invitationRepo: &mockInvitationRepo{invitations: []*domain.Invitation{pending}},
 			},
 		}
@@ -819,7 +957,7 @@ func TestService_SendInvitation(t *testing.T) {
 	newSvc := func(status string) *Service {
 		return &Service{
 			Clock: fakeClock{fixedTime: now},
-			UOW: testUnitOfWork{invitationRepo: &mockInvitationRepo{
+			UOW: &testUnitOfWork{invitationRepo: &mockInvitationRepo{
 				invitations: []*domain.Invitation{
 					{ID: "inv-1", OrganizationID: "org-1", Status: status, ExpiresAt: now.Add(24 * time.Hour)},
 				},

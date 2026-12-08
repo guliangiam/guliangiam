@@ -3,6 +3,7 @@ package permissions
 import (
 	"context"
 	"encoding/json"
+	audituow "github.com/guliangiam/guliangiam/internal/app/uow/mock"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -11,7 +12,6 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	apppermissions "github.com/guliangiam/guliangiam/internal/app/permissions"
-	appuow "github.com/guliangiam/guliangiam/internal/app/uow"
 	ctodomain "github.com/guliangiam/guliangiam/internal/domain/cross_tenant_operations"
 	enforcerdomain "github.com/guliangiam/guliangiam/internal/domain/enforcers"
 	modeldomain "github.com/guliangiam/guliangiam/internal/domain/models"
@@ -59,7 +59,7 @@ var enforcePaths = []struct {
 }
 
 type enforceTenantUOW struct {
-	appuow.UnitOfWork
+	audituow.AuditUOW
 	enforcers enforcerdomain.Repository
 	models    modeldomain.Repository
 }
@@ -155,7 +155,7 @@ func newEnforceTenantHarness() *enforceTenantHarness {
 		models:    models,
 		casbin:    casbin,
 		service: apppermissions.Service{
-			UOW:           enforceTenantUOW{enforcers: enforcers, models: models},
+			UOW:           &enforceTenantUOW{enforcers: enforcers, models: models},
 			CasbinManager: casbin,
 		},
 	}

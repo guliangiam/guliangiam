@@ -56,7 +56,10 @@ const DEFAULT_DEBOUNCE_MS = 2000;
 const DEFAULT_VERSION = 1;
 // 凭据字段默认不落盘（clientSecret/password/sshPassword/apiKey/privateKey/masterVerificationCode 等），
 // 调用方无需逐个登记 ignoreKeys；显式 ignoreKeys 仍然叠加生效。
-const SENSITIVE_KEY_PATTERN = /secret|password|key$|verificationCode/i;
+const SENSITIVE_KEY_PATTERN =
+  /secret|password|passcode|recoveryCode|accessToken|token|credential|key$|verificationCode/i;
+const SENSITIVE_HEADER_PATTERN =
+  /authorization|(?:^|[-_])(?:api[-_]?key|token|secret|credential)(?:$|[-_])|^(?:cookie|set-cookie)$/i;
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
   if (value === null || typeof value !== "object") return false;
@@ -77,7 +80,7 @@ function resolveKey(opts: UseGlDraftOptions): string | null {
 interface DraftEnvelope {
   v: number;
   values: Record<string, unknown>;
-  savedAt: number;
+  savedAt: number | null;
 }
 
 export function useGlDraft(
@@ -94,11 +97,30 @@ export function useGlDraft(
       const ignored = ignoreKeysKey ? ignoreKeysKey.split(",") : [];
       const strip = (input: Record<string, unknown>): Record<string, unknown> => {
         const next: Record<string, unknown> = {};
+        const headerName =
+          typeof input.key === "string" && "value" in input ? input.key.trim() : null;
         for (const [field, value] of Object.entries(input)) {
-          if (ignored.includes(field) || SENSITIVE_KEY_PATTERN.test(field)) continue;
-          next[field] = isPlainObject(value) ? strip(value) : value;
+          if (ignored.includes(field) || field === "httpHeaders") continue;
+          // HttpHeaderTable 的 { key, value } 行需要保留头名，但敏感头的值不得落盘。
+          if (headerName !== null && field === "key") {
+            next[field] = value;
+            continue;
+          }
+          if (
+            headerName !== null &&
+            field === "value" &&
+            SENSITIVE_HEADER_PATTERN.test(headerName)
+          ) {
+            continue;
+          }
+          if (SENSITIVE_KEY_PATTERN.test(field) || SENSITIVE_HEADER_PATTERN.test(field)) continue;
+          next[field] = sanitize(value);
         }
         return next;
+      };
+      const sanitize = (value: unknown): unknown => {
+        if (Array.isArray(value)) return value.map(sanitize);
+        return isPlainObject(value) ? strip(value) : value;
       };
       return strip(values);
     },
@@ -116,21 +138,25 @@ export function useGlDraft(
     try {
       const raw = localStorage.getItem(key);
       if (!raw) return;
-      const env = JSON.parse(raw) as DraftEnvelope;
-      if (!env || typeof env !== "object") {
+      const parsed = JSON.parse(raw) as DraftEnvelope | Record<string, unknown>;
+      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
         localStorage.removeItem(key);
         return;
       }
-      if (env.v !== version) {
+      const legacy = !("v" in parsed);
+      const env: DraftEnvelope = legacy
+        ? { v: version, values: parsed, savedAt: null }
+        : (parsed as DraftEnvelope);
+      if (!legacy && env.v !== version) {
         // schema drifted → drop stale draft
         localStorage.removeItem(key);
         return;
       }
-      if (env.values && typeof env.values === "object") {
+      if (env.values && typeof env.values === "object" && !Array.isArray(env.values)) {
         const restored = stripIgnored(env.values);
         form.setFieldsValue(restored);
         // 旧版本草稿可能已把明文凭据落盘：恢复时顺手重写为脱敏后的内容。
-        if (JSON.stringify(restored) !== JSON.stringify(env.values)) {
+        if (legacy || JSON.stringify(restored) !== JSON.stringify(env.values)) {
           try {
             localStorage.setItem(key, JSON.stringify({ ...env, values: restored }));
           } catch {
@@ -153,7 +179,7 @@ export function useGlDraft(
     }
   }, [key, version, form, autoRestore, stripIgnored]);
 
-  // --- Unmount: flush pending debounce timer ------------------------------
+  // --- Lifecycle: cancel pending writes on config change or unmount --------
   useEffect(
     () => () => {
       if (debounceRef.current) {
@@ -161,7 +187,9 @@ export function useGlDraft(
         debounceRef.current = null;
       }
     },
-    [],
+    // 这些依赖用于在草稿身份/配置变化时取消旧 timer，即使 cleanup 只操作 ref。
+    // eslint-disable-next-line react/exhaustive-effect-dependencies
+    [key, version, debounceMs, stripIgnored],
   );
 
   // --- onValuesChange handler ----------------------------------------------

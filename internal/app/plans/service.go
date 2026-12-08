@@ -6,6 +6,8 @@ import (
 	"time"
 
 	appuow "github.com/guliangiam/guliangiam/internal/app/uow"
+
+	commerceuow "github.com/guliangiam/guliangiam/internal/app/uow/commerce"
 	domain "github.com/guliangiam/guliangiam/internal/domain/plans"
 	"github.com/guliangiam/guliangiam/internal/platform/clock"
 	apperrors "github.com/guliangiam/guliangiam/internal/platform/errors"
@@ -15,11 +17,11 @@ import (
 type Service struct {
 	Clock clock.Clock
 	UUID  platformuuid.Generator
-	UOW   appuow.CommerceUoW
+	UOW   commerceuow.CommerceUnitOfWork
 }
 
 func NewService(clk clock.Clock, uuidGenerator platformuuid.Generator, unitOfWork appuow.UnitOfWork) Service {
-	return Service{Clock: clk, UUID: uuidGenerator, UOW: unitOfWork}
+	return Service{Clock: clk, UUID: uuidGenerator, UOW: commerceuow.NewUnitOfWork(unitOfWork)}
 }
 
 type ListPlansQuery struct {
@@ -120,7 +122,7 @@ func (s Service) CreatePlan(ctx context.Context, c CreatePlanCommand) error {
 	if err := p.Validate(); err != nil {
 		return err
 	}
-	return s.UOW.WithinTransaction(ctx, func(ctx context.Context, tx appuow.UnitOfWork) error {
+	return s.UOW.WithinTransaction(ctx, func(ctx context.Context, tx commerceuow.CommerceAccessors) error {
 		if err := tx.Plans().Create(ctx, p); err != nil {
 			return err
 		}
@@ -142,7 +144,7 @@ func (s Service) PatchPlan(ctx context.Context, organizationID string, c PatchPl
 	if err := requireOrganizationID(organizationID); err != nil {
 		return err
 	}
-	return s.UOW.WithinTransaction(ctx, func(ctx context.Context, tx appuow.UnitOfWork) error {
+	return s.UOW.WithinTransaction(ctx, func(ctx context.Context, tx commerceuow.CommerceAccessors) error {
 		// Ownership is decided before any mutation: a foreign or missing id
 		// returns NotFound and leaves no write and no audit record behind.
 		p, err := tx.Plans().GetByID(ctx, c.ID, organizationID)
@@ -150,7 +152,7 @@ func (s Service) PatchPlan(ctx context.Context, organizationID string, c PatchPl
 			return err
 		}
 		if c.Revision > 0 && p.Revision != c.Revision {
-			return apperrors.NewConflict("plan revision mismatch")
+			return apperrors.NewRevisionMismatch("plan", p.Revision)
 		}
 		if c.DisplayName != nil {
 			p.DisplayName = *c.DisplayName
@@ -207,7 +209,7 @@ func (s Service) DeletePlan(ctx context.Context, organizationID, id string) erro
 	if err := requireOrganizationID(organizationID); err != nil {
 		return err
 	}
-	return s.UOW.WithinTransaction(ctx, func(ctx context.Context, tx appuow.UnitOfWork) error {
+	return s.UOW.WithinTransaction(ctx, func(ctx context.Context, tx commerceuow.CommerceAccessors) error {
 		// Read first so a foreign id is rejected before the delete and the
 		// audit row carries the entity's real organization.
 		p, err := tx.Plans().GetByID(ctx, id, organizationID)

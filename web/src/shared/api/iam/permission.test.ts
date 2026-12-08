@@ -88,6 +88,14 @@ describe("Permission API", () => {
       const calledUrl = mockRequestDocumentJson.mock.calls[0][0] as string;
       expect(calledUrl).toContain("keyword=read");
     });
+
+    it("serializes effect using the backend lowercase vocabulary", async () => {
+      mockRequestDocumentJson.mockResolvedValue(mockPermListResponse);
+
+      await getPermissionsPaginated({ effect: "Deny" });
+      const calledUrl = new URL(mockRequestDocumentJson.mock.calls[0][0] as string, "http://test");
+      expect(calledUrl.searchParams.get("effect")).toBe("deny");
+    });
   });
 
   describe("getPermission", () => {

@@ -3,12 +3,14 @@ package auth
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
 	invitationsdomain "github.com/guliangiam/guliangiam/internal/domain/invitations"
 	apperrors "github.com/guliangiam/guliangiam/internal/platform/errors"
 	"github.com/guliangiam/guliangiam/internal/platform/tenantctx"
+	"github.com/stretchr/testify/require"
 )
 
 // historyInvitationRepo is a single-row invitations fake. reuseAfterFirstGet
@@ -75,6 +77,23 @@ func newSignupInvitation(mutators ...func(*invitationsdomain.Invitation)) *invit
 	return invitation
 }
 
+func TestResetPasswordAcceptsEmailLoginIdentifier(t *testing.T) {
+	service, uow := newHistoryStack(0)
+
+	_, _, err := service.ResetPassword(context.Background(), ResetPasswordCommand{
+		OrganizationSlug: testOrgSlug,
+		Username:         "testuser@example.com",
+		VerificationCode: "123456",
+		NewPassword:      "Reset!A2026Lp4$Q",
+	})
+	if err != nil {
+		t.Fatalf("reset by email: %v", err)
+	}
+	if uow.users.user.Credentials.PasswordHash == testPasswordHash {
+		t.Fatal("email identifier returned generic success without updating password")
+	}
+}
+
 // R2-A01: anonymous reset/signup must resolve org/user rows under the system
 // tenant scope (mirrors Login, login_flow.go); without it FORCE RLS rejects the
 // lookup for every non-built-in tenant.
@@ -85,7 +104,7 @@ func TestResetPasswordRunsUnderSystemTenantScope(t *testing.T) {
 		OrganizationSlug: testOrgSlug,
 		Username:         testUsername,
 		VerificationCode: "123456",
-		NewPassword:      "Reset!A2026",
+		NewPassword:      "Reset!A2026Lp4$Q",
 	}); err != nil {
 		t.Fatalf("reset password: %v", err)
 	}
@@ -105,7 +124,7 @@ func TestSignupRunsUnderSystemTenantScope(t *testing.T) {
 	if _, err := service.Signup(context.Background(), SignupCommand{
 		OrganizationSlug: testOrgSlug,
 		Username:         "newuser",
-		Password:         "Signup!A2026",
+		Password:         "Signup!A2026Lp4$",
 		Email:            "newuser@example.com",
 	}); err != nil {
 		t.Fatalf("signup: %v", err)
@@ -148,13 +167,183 @@ func TestResetPasswordPolicyErrorDoesNotRevealUserExistence(t *testing.T) {
 		OrganizationSlug: testOrgSlug,
 		Username:         "ghost",
 		VerificationCode: "123456",
-		NewPassword:      "Reset!A2026",
+		NewPassword:      "Reset!A2026Lp4$Q",
 	})
 	if err != nil {
 		t.Fatalf("strong password for nonexistent user must return the generic result, got %v", err)
 	}
 	if result == nil || result.Status != verificationPurposeReset {
 		t.Fatalf("result = %#v, want generic %q status", result, verificationPurposeReset)
+	}
+}
+
+func TestResetPasswordUnknownUserAndBadCodeShareGenericResult(t *testing.T) {
+	const password = "Reset!A2026Lp4$Q"
+
+	tests := []struct {
+		name          string
+		username      string
+		noContact     bool
+		codeMissing   bool
+		wantSynthetic bool
+	}{
+		{name: "unknown user", username: "ghost", codeMissing: true, wantSynthetic: true},
+		{name: "existing user wrong code", username: testUsername, codeMissing: true},
+		{name: "existing user without contact", username: testUsername, noContact: true, codeMissing: true, wantSynthetic: true},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			service, uow := newHistoryStack(0)
+			if tc.noContact {
+				uow.users.user.Profile.Email = ""
+				uow.users.user.Profile.Phone = ""
+			}
+			if tc.codeMissing {
+				uow.verifications.verification = nil
+			}
+			delayCalls := 0
+			service.ResetResponseDelay = func(_ context.Context, d time.Duration) error {
+				delayCalls++
+				if d <= 0 {
+					t.Fatalf("delay = %v, want positive remaining duration", d)
+				}
+				return nil
+			}
+
+			result, session, err := service.ResetPassword(context.Background(), ResetPasswordCommand{
+				OrganizationSlug: testOrgSlug,
+				Username:         tc.username,
+				VerificationCode: "000000",
+				NewPassword:      password,
+			})
+			if err != nil {
+				t.Fatalf("reset returned distinguishable error: %v", err)
+			}
+			if result == nil || result.Status != verificationPurposeReset || session != "" {
+				t.Fatalf("result=%#v session=%q, want generic reset and no session", result, session)
+			}
+			if delayCalls != 1 {
+				t.Fatalf("delay calls = %d, want 1", delayCalls)
+			}
+			if uow.users.updated != nil || len(uow.users.history) != 0 || uow.sessions.revocations != 0 {
+				t.Fatal("failed reset mutated credentials, history or sessions")
+			}
+			if tc.wantSynthetic && !strings.HasPrefix(uow.verifications.recipient, resetDummyRecipientPrefix) {
+				t.Fatalf("recipient = %q, want synthetic namespace", uow.verifications.recipient)
+			}
+			if !tc.wantSynthetic && uow.verifications.recipient != "testuser@example.com" {
+				t.Fatalf("recipient = %q, want real contact %q", uow.verifications.recipient, "testuser@example.com")
+			}
+		})
+	}
+}
+
+func TestResetPasswordUnknownAndWrongCodeBothObserveMinimumDelay(t *testing.T) {
+	const password = "Reset!A2026Lp4$Q"
+	observations := make([]time.Duration, 0, 2)
+	results := make([]*ResetPasswordResult, 0, 2)
+	for _, username := range []string{"ghost", testUsername} {
+		service, uow := newHistoryStack(0)
+		uow.verifications.verification = nil
+		// Use the production timer rather than the unit-test no-op.
+		service.ResetResponseDelay = nil
+		started := time.Now()
+		result, _, err := service.ResetPassword(context.Background(), ResetPasswordCommand{
+			OrganizationSlug: testOrgSlug,
+			Username:         username,
+			VerificationCode: "000000",
+			NewPassword:      password,
+		})
+		require.NoError(t, err)
+		observations = append(observations, time.Since(started))
+		results = append(results, result)
+	}
+	for i, elapsed := range observations {
+		if elapsed < defaultResetResponseDelay {
+			t.Fatalf("case %d elapsed = %v, want >= %v", i, elapsed, defaultResetResponseDelay)
+		}
+	}
+	if results[0].Status != results[1].Status {
+		t.Fatalf("statuses differ: %q vs %q", results[0].Status, results[1].Status)
+	}
+}
+
+func TestResetPasswordExhaustedVerificationBudgetRemains429(t *testing.T) {
+	service, _ := newHistoryStack(0)
+	limiter := &stubAttemptLimiter{allowed: false}
+	useStubLimiter(t, limiter)
+
+	_, _, err := service.ResetPassword(context.Background(), ResetPasswordCommand{
+		OrganizationSlug: testOrgSlug,
+		Username:         testUsername,
+		VerificationCode: "000000",
+		NewPassword:      "Reset!A2026Lp4$Q",
+	})
+	assertAppErrorCode(t, err, apperrors.CodeTooManyRequests)
+}
+
+func TestResetPasswordOrganizationLookupFailureIsNotGenericSuccess(t *testing.T) {
+	service, uow := newHistoryStack(0)
+	uow.orgs.lookupErr = errors.New("database connection unavailable")
+
+	result, _, err := service.ResetPassword(context.Background(), ResetPasswordCommand{
+		OrganizationSlug: testOrgSlug,
+		Username:         testUsername,
+		VerificationCode: "000000",
+		NewPassword:      "Reset!A2026Lp4$Q",
+	})
+	if err == nil || err.Error() != "database connection unavailable" {
+		t.Fatalf("organization lookup error = %v, want propagated failure", err)
+	}
+	if result != nil {
+		t.Fatalf("result = %#v, want nil on infrastructure failure", result)
+	}
+}
+
+func TestResetPasswordDoesNotConvertInfrastructureFailureToGenericSuccess(t *testing.T) {
+	service, uow := newHistoryStack(0)
+	uow.verifications.verification = nil
+	uow.verifications.lookupErr = errors.New("verification digest pepper unavailable")
+
+	_, _, err := service.ResetPassword(context.Background(), ResetPasswordCommand{
+		OrganizationSlug: testOrgSlug,
+		Username:         testUsername,
+		VerificationCode: "000000",
+		NewPassword:      "Reset!A2026Lp4$Q",
+	})
+	if err == nil || err.Error() != "verification digest pepper unavailable" {
+		t.Fatalf("infrastructure error = %v, want propagated lookup failure", err)
+	}
+}
+
+func TestResetPasswordDirectCodeLookupFailureIsNotMaskedByFallbackNotFound(t *testing.T) {
+	service, uow := newHistoryStack(0)
+	uow.verifications.verification = nil
+	uow.verifications.codeLookupErr = errors.New("direct verification query unavailable")
+	// lookupErr stays nil: the legacy fallback would return NotFound and could
+	// otherwise hide the first query's infrastructure failure.
+
+	result, _, err := service.ResetPassword(context.Background(), ResetPasswordCommand{
+		OrganizationSlug: testOrgSlug,
+		Username:         testUsername,
+		VerificationCode: "000000",
+		NewPassword:      "Reset!A2026Lp4$Q",
+	})
+	require.EqualError(t, err, "direct verification query unavailable")
+	require.Nil(t, result)
+}
+
+func TestResetPasswordResponseTimerHonorsCancellation(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	service, _ := newHistoryStack(0)
+	service.ResetResponseDelay = waitResetResponseDelay
+
+	timer := service.startResetResponseTimer(context.Background())
+	timer.ctx = ctx
+	if err := timer.finish(); !errors.Is(err, context.Canceled) {
+		t.Fatalf("finish() error = %v, want context.Canceled", err)
 	}
 }
 
@@ -172,7 +361,7 @@ func TestSignupInvitationAlreadyUsed(t *testing.T) {
 	_, err := service.Signup(context.Background(), SignupCommand{
 		OrganizationSlug: testOrgSlug,
 		Username:         "newuser",
-		Password:         "Signup!A2026",
+		Password:         "Signup!A2026Lp4$",
 		InvitationCode:   "invite-code",
 	})
 	assertAppErrorCode(t, err, apperrors.CodeInvitationUsed)
@@ -199,7 +388,7 @@ func TestSignupInvitationExpired(t *testing.T) {
 			_, err := service.Signup(context.Background(), SignupCommand{
 				OrganizationSlug: testOrgSlug,
 				Username:         "newuser",
-				Password:         "Signup!A2026",
+				Password:         "Signup!A2026Lp4$",
 				InvitationCode:   "invite-code",
 			})
 			assertAppErrorCode(t, err, apperrors.CodeInvitationExpired)
@@ -217,7 +406,7 @@ func TestSignupInvitationEmailMismatchRejected(t *testing.T) {
 	_, err := service.Signup(context.Background(), SignupCommand{
 		OrganizationSlug: testOrgSlug,
 		Username:         "newuser",
-		Password:         "Signup!A2026",
+		Password:         "Signup!A2026Lp4$",
 		Email:            "someone-else@example.com",
 		InvitationCode:   "invite-code",
 	})
@@ -235,7 +424,7 @@ func TestSignupInvitationEmailInherited(t *testing.T) {
 	if _, err := service.Signup(context.Background(), SignupCommand{
 		OrganizationSlug: testOrgSlug,
 		Username:         "newuser",
-		Password:         "Signup!A2026",
+		Password:         "Signup!A2026Lp4$",
 		InvitationCode:   "invite-code",
 	}); err != nil {
 		t.Fatalf("signup: %v", err)
@@ -267,7 +456,7 @@ func TestSignupInvitationConcurrentReuseRejected(t *testing.T) {
 	_, err := service.Signup(context.Background(), SignupCommand{
 		OrganizationSlug: testOrgSlug,
 		Username:         "newuser",
-		Password:         "Signup!A2026",
+		Password:         "Signup!A2026Lp4$",
 		InvitationCode:   "invite-code",
 	})
 	assertAppErrorCode(t, err, apperrors.CodeInvitationUsed)

@@ -5,7 +5,7 @@ import (
 	"testing"
 
 	appuow "github.com/guliangiam/guliangiam/internal/app/uow"
-	"github.com/guliangiam/guliangiam/internal/app/uow/mock"
+	audituow "github.com/guliangiam/guliangiam/internal/app/uow/mock"
 	orgdomain "github.com/guliangiam/guliangiam/internal/domain/organizations"
 	orgmock "github.com/guliangiam/guliangiam/internal/domain/organizations/mock"
 	"github.com/guliangiam/guliangiam/internal/platform/clock"
@@ -16,9 +16,9 @@ import (
 	"go.uber.org/mock/gomock"
 )
 
-func setupOrgTest(t *testing.T) (*gomock.Controller, *mock.MockUnitOfWork, *orgmock.MockRepository, Service) {
+func setupOrgTest(t *testing.T) (*gomock.Controller, *audituow.AuditUnitOfWork, *orgmock.MockRepository, Service) {
 	ctrl := gomock.NewController(t)
-	uowMock := mock.NewMockUnitOfWork(ctrl)
+	uowMock := audituow.NewAuditUnitOfWork(ctrl)
 	orgRepo := orgmock.NewMockRepository(ctrl)
 	svc := Service{
 		Clock: clock.SystemClock{},
@@ -83,7 +83,7 @@ func TestUpdateOrganizationSecurityPolicy_Success(t *testing.T) {
 
 	uowMock.EXPECT().WithinTransaction(gomock.Any(), gomock.Any()).DoAndReturn(
 		func(ctx context.Context, fn func(context.Context, appuow.UnitOfWork) error) error {
-			txMock := mock.NewMockUnitOfWork(ctrl)
+			txMock := audituow.NewAuditUnitOfWork(ctrl)
 			txMock.EXPECT().Organizations().Return(orgRepo).Times(2)
 			orgRepo.EXPECT().GetByID(gomock.Any(), "org-1").Return(org, nil)
 			orgRepo.EXPECT().UpdateSecurityPolicy(gomock.Any(), gomock.Any()).Return(nil)
@@ -93,7 +93,7 @@ func TestUpdateOrganizationSecurityPolicy_Success(t *testing.T) {
 
 	err := svc.UpdateOrganizationSecurityPolicy(context.Background(), UpdateOrganizationSecurityPolicyCommand{
 		OrganizationID: "org-1",
-		PasswordPolicy: map[string]any{"minLength": 8},
+		PasswordPolicy: map[string]any{"minLength": 16},
 		MfaPolicy:      map[string]any{"enabled": true},
 	})
 	require.NoError(t, err)
@@ -121,7 +121,7 @@ func TestUpdateOrganizationSettings_Success(t *testing.T) {
 
 	uowMock.EXPECT().WithinTransaction(gomock.Any(), gomock.Any()).DoAndReturn(
 		func(ctx context.Context, fn func(context.Context, appuow.UnitOfWork) error) error {
-			txMock := mock.NewMockUnitOfWork(ctrl)
+			txMock := audituow.NewAuditUnitOfWork(ctrl)
 			txMock.EXPECT().Organizations().Return(orgRepo).Times(2)
 			orgRepo.EXPECT().GetByID(gomock.Any(), "org-1").Return(org, nil)
 			orgRepo.EXPECT().UpdateSettings(gomock.Any(), gomock.Any()).Return(nil)
@@ -170,7 +170,7 @@ func TestUpdateOrganizationTheme_Success(t *testing.T) {
 
 	uowMock.EXPECT().WithinTransaction(gomock.Any(), gomock.Any()).DoAndReturn(
 		func(ctx context.Context, fn func(context.Context, appuow.UnitOfWork) error) error {
-			txMock := mock.NewMockUnitOfWork(ctrl)
+			txMock := audituow.NewAuditUnitOfWork(ctrl)
 			txMock.EXPECT().Organizations().Return(orgRepo).Times(2)
 			orgRepo.EXPECT().GetByID(gomock.Any(), "org-1").Return(org, nil)
 			orgRepo.EXPECT().UpdateTheme(gomock.Any(), gomock.Any()).Return(nil)
@@ -209,7 +209,7 @@ func TestUpdateOrganizationSecurityPolicy_CallsSubtable(t *testing.T) {
 
 	uowMock.EXPECT().WithinTransaction(gomock.Any(), gomock.Any()).DoAndReturn(
 		func(ctx context.Context, fn func(context.Context, appuow.UnitOfWork) error) error {
-			txMock := mock.NewMockUnitOfWork(ctrl)
+			txMock := audituow.NewAuditUnitOfWork(ctrl)
 			txMock.EXPECT().Organizations().Return(orgRepo).Times(2)
 			orgRepo.EXPECT().GetByID(gomock.Any(), "org-1").Return(org, nil)
 			// ⚠️ 子表端点不再调 repo.Update 主表（避免与并行子表端点 CAS 竞态）。
@@ -227,7 +227,7 @@ func TestUpdateOrganizationSecurityPolicy_CallsSubtable(t *testing.T) {
 
 	err := svc.UpdateOrganizationSecurityPolicy(context.Background(), UpdateOrganizationSecurityPolicyCommand{
 		OrganizationID: "org-1",
-		PasswordPolicy: map[string]any{"minLength": 8},
+		PasswordPolicy: map[string]any{"minLength": 16},
 	})
 	require.NoError(t, err)
 }

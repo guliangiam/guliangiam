@@ -2,6 +2,7 @@ package resources
 
 import (
 	"context"
+	"github.com/guliangiam/guliangiam/internal/platform/clock"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -30,7 +31,7 @@ func forgedOrgRequest(target string) *http.Request {
 // TestListResources_ForgedQueryOrganizationIDIgnored pins GET /resources.
 func TestListResources_ForgedQueryOrganizationIDIgnored(t *testing.T) {
 	ctrl := gomock.NewController(t)
-	uow := appuowmock.NewMockUnitOfWork(ctrl)
+	uow := appuowmock.NewAuditUnitOfWork(ctrl)
 	repo := domainmock.NewMockRepository(ctrl)
 	uow.EXPECT().Resources().Return(repo).AnyTimes()
 	repo.EXPECT().List(gomock.Any(), gomock.Any()).DoAndReturn(
@@ -40,7 +41,7 @@ func TestListResources_ForgedQueryOrganizationIDIgnored(t *testing.T) {
 		})
 
 	router := chi.NewRouter()
-	RegisterChiRoutes(router, Handler{Service: apppkg.Service{UOW: uow}})
+	RegisterChiRoutes(router, Handler{Service: apppkg.Service{Clock: clock.SystemClock{}, UOW: uow}})
 	recorder := httptest.NewRecorder()
 	router.ServeHTTP(recorder, forgedOrgRequest("/api/v1/resources?organizationId="+forgedOrg))
 	require.Equal(t, http.StatusOK, recorder.Code)

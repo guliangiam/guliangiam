@@ -40,8 +40,12 @@ type ticketRow struct {
 
 // GetByID 按 id + organization_id 查 Ticket；跨租户按不存在处理。
 func (r Repository) GetByID(ctx context.Context, id, organizationID string) (*domain.Ticket, error) {
+	return r.getByID(ctx, id, organizationID, queryGetByID)
+}
+
+func (r Repository) getByID(ctx context.Context, id, organizationID, query string) (*domain.Ticket, error) {
 	var row ticketRow
-	err := r.db.QueryRowContext(ctx, queryGetByID, id, organizationID).Scan(
+	err := r.db.QueryRowContext(ctx, query, id, organizationID).Scan(
 		&row.ID, &row.OrganizationID, &row.Name, &row.DisplayName,
 		&row.Type, &row.Status, &row.Priority, &row.Assignee, &row.Creator,
 		&row.Description, &row.Attachment, &row.ResolvedAt,
@@ -120,12 +124,12 @@ func (r Repository) Create(ctx context.Context, t *domain.Ticket) error {
 	return err
 }
 
-// Update 更新 Ticket；WHERE 携带实体 organization_id 作为租户谓词。
+// Update 以调用前读到的 revision 作为原子更新前提，并携带实体 organization_id 作为租户谓词。
 func (r Repository) Update(ctx context.Context, t *domain.Ticket) error {
 	res, err := r.db.ExecContext(ctx, queryUpdateTicket,
 		t.DisplayName, t.Type, t.Status, t.Priority, t.Assignee,
 		t.Description, t.Attachment, t.ResolvedAt, t.UpdatedAt, t.Revision,
-		t.ID, t.OrganizationID,
+		t.ID, t.OrganizationID, t.Revision-1,
 	)
 	if err != nil {
 		return err
@@ -135,7 +139,17 @@ func (r Repository) Update(ctx context.Context, t *domain.Ticket) error {
 		return err
 	}
 	if affected == 0 {
-		return apperrors.NewNotFound("ticket not found")
+		current, readErr := r.getByID(ctx, t.ID, t.OrganizationID, queryGetByIDForUpdate)
+		if readErr == nil {
+			if current.Revision == t.Revision-1 {
+				return nil // MySQL reports zero affected rows for a no-op update
+			}
+			return apperrors.NewRevisionMismatch("ticket", current.Revision)
+		}
+		if apperrors.FromError(readErr).Code == apperrors.CodeNotFound {
+			return apperrors.NewNotFound("ticket not found")
+		}
+		return readErr
 	}
 	return nil
 }

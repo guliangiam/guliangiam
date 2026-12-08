@@ -33,6 +33,16 @@ func assertAppError(t *testing.T, err error, code apperrors.Code) *apperrors.Err
 	return appErr
 }
 
+func TestValidatePatchApplicationCommand_RejectsUnsupportedAuthMethodBeforeNormalization(t *testing.T) {
+	method := "client_secret_jwt"
+	appErr := assertAppError(t, validatePatchApplicationCommand(PatchApplicationCommand{
+		TokenEndpointAuthMethod: &method,
+	}), apperrors.CodeUnprocessableEntity)
+	if appErr.Meta[metaKeyField] != "tokenEndpointAuthMethod" || appErr.Meta[metaKeyValue] != method {
+		t.Fatalf("meta = %+v, want tokenEndpointAuthMethod=%s", appErr.Meta, method)
+	}
+}
+
 func TestValidatePatchApplicationCommand_TokenSigningMethod(t *testing.T) {
 	sm2 := "SM2-SM3"
 	if err := validatePatchApplicationCommand(PatchApplicationCommand{TokenSigningMethod: &sm2}); err != nil {
@@ -443,6 +453,65 @@ func TestValidateCreateApplicationCommand_RedirectURILimits(t *testing.T) {
 	}
 }
 
+func TestValidateApplicationLegalText(t *testing.T) {
+	for _, field := range []string{"termsOfUse", "privacyPolicy"} {
+		t.Run(field+"_accepts_long_html_and_limit", func(t *testing.T) {
+			atLimit := strings.Repeat("法", maxApplicationLegalTextLength)
+			command := validApplicationCommandForLimits()
+			if field == "termsOfUse" {
+				command.TermsOfUse = atLimit
+			} else {
+				command.PrivacyPolicy = atLimit
+			}
+			if err := validateCreateApplicationCommand(command); err != nil {
+				t.Fatalf("create legal text at limit rejected: %v", err)
+			}
+
+			longHTML := "<h1>Terms</h1><p>" + strings.Repeat("body ", 800) + "</p>"
+			patch := PatchApplicationCommand{}
+			if field == "termsOfUse" {
+				patch.TermsOfUse = &longHTML
+			} else {
+				patch.PrivacyPolicy = &longHTML
+			}
+			if err := validatePatchApplicationCommand(patch); err != nil {
+				t.Fatalf("patch long legal HTML rejected: %v", err)
+			}
+		})
+
+		t.Run(field+"_rejects_over_limit_with_field_meta", func(t *testing.T) {
+			over := strings.Repeat("x", maxApplicationLegalTextLength+1)
+			patch := PatchApplicationCommand{}
+			if field == "termsOfUse" {
+				patch.TermsOfUse = &over
+			} else {
+				patch.PrivacyPolicy = &over
+			}
+			appErr := assertAppError(t, validatePatchApplicationCommand(patch), apperrors.CodeUnprocessableEntity)
+			if appErr.Meta[metaKeyField] != field || appErr.Meta[metaKeyMax] != maxApplicationLegalTextLength {
+				t.Fatalf("meta = %+v, want field=%s max=%d", appErr.Meta, field, maxApplicationLegalTextLength)
+			}
+		})
+
+		t.Run(field+"_rejects_nul", func(t *testing.T) {
+			value := "<p>bad\x00text</p>"
+			command := validApplicationCommandForLimits()
+			command.TermsOfUse = value
+			command.PrivacyPolicy = value
+			appErr := assertAppError(t, validateCreateApplicationCommand(command), apperrors.CodeUnprocessableEntity)
+			if appErr.Meta[metaKeyField] != "termsOfUse" || appErr.Meta[metaKeyRule] != "no_nul" {
+				t.Fatalf("first NUL error meta = %+v", appErr.Meta)
+			}
+
+			command.TermsOfUse = ""
+			appErr = assertAppError(t, validateCreateApplicationCommand(command), apperrors.CodeUnprocessableEntity)
+			if appErr.Meta[metaKeyField] != "privacyPolicy" || appErr.Meta[metaKeyRule] != "no_nul" {
+				t.Fatalf("privacy NUL error meta = %+v", appErr.Meta)
+			}
+		})
+	}
+}
+
 func TestValidatePatchApplicationCommand_RedirectURILimits(t *testing.T) {
 	atLimit := redirectURIsOfLength(maxRedirectURIs, 0)
 	if err := validatePatchApplicationCommand(PatchApplicationCommand{RedirectURIs: &atLimit}); err != nil {
@@ -475,7 +544,7 @@ func TestValidatePatchApplicationCommand_RedirectURILimits(t *testing.T) {
 // TEXT (slug, homepageUrl, …) stay unbounded.
 func TestImportApplication_AcceptsFieldsAtColumnLimits(t *testing.T) {
 	repo := &mockApplicationRepo{}
-	svc := Service{Clock: fakeClock{}, UUID: &fakeUUIDGenerator{fixedID: "import-id"}, UOW: testUnitOfWork{appRepo: repo}}
+	svc := Service{Clock: fakeClock{}, UUID: &fakeUUIDGenerator{fixedID: "import-id"}, UOW: &testUnitOfWork{appRepo: repo}}
 
 	app, err := svc.ImportApplication(context.Background(), ImportPayload{
 		OrganizationID: "org1",
@@ -606,7 +675,7 @@ func TestImportApplication_RejectsFieldsBeyondColumnLimits(t *testing.T) {
 	for _, testCase := range cases {
 		t.Run(testCase.name, func(t *testing.T) {
 			repo := &mockApplicationRepo{}
-			svc := Service{Clock: fakeClock{}, UUID: &fakeUUIDGenerator{fixedID: "import-id"}, UOW: testUnitOfWork{appRepo: repo}}
+			svc := Service{Clock: fakeClock{}, UUID: &fakeUUIDGenerator{fixedID: "import-id"}, UOW: &testUnitOfWork{appRepo: repo}}
 
 			_, err := svc.ImportApplication(context.Background(), ImportPayload{
 				OrganizationID: "org1",

@@ -80,6 +80,16 @@ func TestNewConflict(t *testing.T) {
 	assert.Equal(t, "duplicate", err.Message)
 }
 
+func TestNewRevisionMismatch(t *testing.T) {
+	err := NewRevisionMismatch("order", 7)
+	assert.Equal(t, CodePreconditionFailed, err.Code)
+	assert.Equal(t, 412, err.HTTPStatus())
+	assert.Equal(t, "order revision mismatch", err.Message)
+	assert.Equal(t, int64(7), err.Meta["revision"])
+	_, hasCurrentRevision := err.Meta["currentRevision"]
+	assert.False(t, hasCurrentRevision)
+}
+
 func TestNewAlreadyExists(t *testing.T) {
 	err := NewAlreadyExists("already there")
 	assert.Equal(t, CodeAlreadyExists, err.Code)

@@ -19,7 +19,7 @@ func TestCheckHealth_UpdateSiteFailureReturnsError(t *testing.T) {
 	defer ctrl.Finish()
 
 	now := time.Date(2026, 10, 31, 0, 0, 0, 0, time.UTC)
-	uow := uowmock.NewMockUnitOfWork(ctrl)
+	uow := uowmock.NewAuditUnitOfWork(ctrl)
 	repo := gwmock.NewMockRepository(ctrl)
 
 	uow.EXPECT().Gateway().Return(repo).Times(2)

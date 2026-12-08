@@ -1,10 +1,12 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { keepPreviousData } from "@tanstack/react-query";
 import type { ReactElement } from "react";
+import { MemoryRouter } from "react-router-dom";
 
 import { useSessionStore } from "@/features/session/session-store";
-import { createTestWrapper } from "../../test-utils/render";
+import { createTestQueryClient, createTestWrapper } from "../../test-utils/render";
 import AIGatewayProvidersPage from "./providers/AIGatewayProvidersPage";
 import AIGatewayModelsPage from "./models/AIGatewayModelsPage";
 import AIGatewayAliasesPage from "./aliases/AIGatewayAliasesPage";
@@ -13,6 +15,8 @@ import AIGatewayAPIKeysPage from "./api-keys/AIGatewayAPIKeysPage";
 import AIGatewayQuotasPage from "./quotas/AIGatewayQuotasPage";
 import AIGatewayPricesPage from "./prices/AIGatewayPricesPage";
 import AIGatewayProviderDetailPage from "./providers/AIGatewayProviderDetailPage";
+import AIGatewayHealthPage from "./health/AIGatewayHealthPage";
+import AIGatewayUsagePage from "./usage/AIGatewayUsagePage";
 
 const mockHasAction = vi.fn<(action: string) => boolean>();
 const mockHasResource = vi.fn<(resource: string) => boolean>();
@@ -26,10 +30,23 @@ const mockListQuotas = vi.fn<(params?: unknown) => Promise<unknown>>();
 const mockListPrices = vi.fn<(params?: unknown) => Promise<unknown>>();
 const mockGetProvider = vi.fn<() => Promise<unknown>>();
 const mockGetProviderHealth = vi.fn<() => Promise<unknown>>();
+const mockListProviderHealth = vi.fn<() => Promise<unknown>>();
+const mockListUsageLogs = vi.fn<() => Promise<unknown>>();
 
 /** Mirrors the backend ListResponse envelope the list pages now consume. */
 function paged<T>(items: T[], page = 1, pageSize = 20, total = items.length) {
   return { items, page: { page, pageSize, total } };
+}
+
+const testQueryClient = createTestQueryClient();
+const Wrapper = createTestWrapper({ queryClient: testQueryClient });
+
+function RouterTestWrapper({ children }: { children: React.ReactNode }) {
+  return (
+    <MemoryRouter>
+      <Wrapper>{children}</Wrapper>
+    </MemoryRouter>
+  );
 }
 
 vi.mock("@/shared/hooks/usePermissions", () => ({
@@ -47,6 +64,8 @@ vi.mock("@/shared/api/aigateway", async (importOriginal) => {
     listProviders: (params?: unknown) => mockListProviders(params),
     getProvider: () => mockGetProvider(),
     getProviderHealth: () => mockGetProviderHealth(),
+    listProviderHealth: () => mockListProviderHealth(),
+    listUsageLogs: () => mockListUsageLogs(),
     createProvider: vi.fn<() => Promise<unknown>>(),
     updateProvider: vi.fn<() => Promise<unknown>>(),
     deleteProvider: vi.fn<() => Promise<unknown>>(),
@@ -87,11 +106,15 @@ vi.mock("react-i18next", () => ({
   Trans: ({ children }: { children: React.ReactNode }) => children,
 }));
 
-vi.mock("react-router-dom", () => ({
-  useParams: () => ({ id: "provider-1" }),
-  useNavigate: () => vi.fn<() => void>(),
-  Link: ({ children }: { children: React.ReactNode }) => children,
-}));
+vi.mock("react-router-dom", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("react-router-dom")>();
+  return {
+    ...actual,
+    useParams: () => ({ id: "provider-1" }),
+    useNavigate: () => vi.fn<() => void>(),
+    Link: ({ children }: { children: React.ReactNode }) => children,
+  };
+});
 
 vi.mock("@/shared/ui/ResourceFormPage", () => ({
   ResourceFormPage: ({
@@ -292,7 +315,7 @@ const pageCases: PageCase[] = [
 
 async function renderPageAndSelect(page: PageCase) {
   const user = userEvent.setup();
-  const view = render(page.renderPage(), { wrapper: createTestWrapper() });
+  const view = render(page.renderPage(), { wrapper: RouterTestWrapper });
 
   expect(await screen.findByText(page.rowText)).toBeInTheDocument();
 
@@ -307,6 +330,7 @@ async function renderPageAndSelect(page: PageCase) {
 describe.each(pageCases)("$name permission guards", (page) => {
   beforeEach(() => {
     vi.clearAllMocks();
+    testQueryClient.clear();
     useSessionStore.setState({
       account: { owner: "built-in", name: "admin", isAdmin: false },
       organization: {
@@ -378,6 +402,7 @@ describe.each(pageCases)("$name permission guards", (page) => {
 describe("providers batch enable/disable guard", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    testQueryClient.clear();
     useSessionStore.setState({
       account: { owner: "built-in", name: "admin", isAdmin: false },
       organization: {
@@ -413,6 +438,7 @@ describe("providers batch enable/disable guard", () => {
 describe("providers server pagination", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    testQueryClient.clear();
     useSessionStore.setState({
       account: { owner: "built-in", name: "admin", isAdmin: false },
       organization: {
@@ -435,7 +461,7 @@ describe("providers server pagination", () => {
       return Promise.resolve(paged(page === 2 ? [providerTwo] : [provider], page, 20, 41));
     });
 
-    render(<AIGatewayProvidersPage />, { wrapper: createTestWrapper() });
+    render(<AIGatewayProvidersPage />, { wrapper: RouterTestWrapper });
 
     await waitFor(() =>
       expect(mockListProviders).toHaveBeenCalledWith({ page: 1, pageSize: 20, search: "" }),
@@ -451,9 +477,112 @@ describe("providers server pagination", () => {
   });
 });
 
+describe("providers organization cache isolation", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    testQueryClient.clear();
+    useSessionStore.setState({
+      account: { owner: "built-in", name: "admin", isAdmin: false },
+      organization: {
+        id: "org-1",
+        name: "built-in",
+        displayName: "Built-in",
+        navItems: [],
+        userNavItems: [],
+      },
+      impersonatedUser: null,
+    });
+    mockHasAction.mockReturnValue(false);
+    mockHasResource.mockReturnValue(true);
+  });
+
+  it("refetches and renders the selected organization instead of reusing another cache", async () => {
+    const otherProvider = {
+      ...provider,
+      id: "provider-2",
+      organizationId: "org-2",
+      name: "provider-b",
+    };
+    mockListProviders.mockImplementation(() => {
+      const organizationId = useSessionStore.getState().organization?.id;
+      return Promise.resolve(paged([organizationId === "org-2" ? otherProvider : provider]));
+    });
+
+    render(<AIGatewayProvidersPage />, { wrapper: RouterTestWrapper });
+    expect(await screen.findByText(provider.name)).toBeInTheDocument();
+    expect(mockListProviders).toHaveBeenCalledTimes(1);
+
+    act(() => {
+      useSessionStore.setState({
+        organization: {
+          id: "org-2",
+          name: "other",
+          displayName: "Other",
+          navItems: [],
+          userNavItems: [],
+        },
+      });
+    });
+
+    await waitFor(() => expect(mockListProviders).toHaveBeenCalledTimes(2));
+    expect(await screen.findByText(otherProvider.name)).toBeInTheDocument();
+    expect(screen.queryByText(provider.name)).not.toBeInTheDocument();
+  });
+  it("hides the previous organization rows while the next organization is loading", async () => {
+    const otherProvider = {
+      ...provider,
+      id: "provider-2",
+      organizationId: "org-2",
+      name: "provider-b",
+    };
+    let resolveOther!: () => void;
+    const pendingOther = new Promise<ReturnType<typeof paged<typeof provider>>>((resolve) => {
+      resolveOther = () => resolve(paged([otherProvider]));
+    });
+    mockListProviders
+      .mockReset()
+      .mockResolvedValueOnce(paged([provider]))
+      .mockReturnValueOnce(pendingOther);
+    const queryClient = createTestQueryClient();
+    queryClient.setDefaultOptions({
+      queries: { retry: false, placeholderData: keepPreviousData },
+    });
+    const LocalWrapper = createTestWrapper({ queryClient });
+    const view = render(<AIGatewayProvidersPage />, {
+      wrapper: ({ children }) => (
+        <MemoryRouter>
+          <LocalWrapper>{children}</LocalWrapper>
+        </MemoryRouter>
+      ),
+    });
+    expect(await screen.findByText(provider.name)).toBeInTheDocument();
+
+    act(() => {
+      useSessionStore.setState({
+        organization: {
+          id: "org-2",
+          name: "other",
+          displayName: "Other",
+          navItems: [],
+          userNavItems: [],
+        },
+      });
+    });
+
+    await waitFor(() => expect(mockListProviders).toHaveBeenCalledTimes(2));
+    expect(screen.queryByText(provider.name)).not.toBeInTheDocument();
+    expect(view.container.querySelector(".ant-skeleton")).toBeInTheDocument();
+
+    await act(async () => resolveOther());
+    expect(await screen.findByText(otherProvider.name)).toBeInTheDocument();
+    expect(view.container.querySelector(".ant-skeleton")).not.toBeInTheDocument();
+  });
+});
+
 describe("provider detail permission guards", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    testQueryClient.clear();
     useSessionStore.setState({
       account: { owner: "built-in", name: "admin", isAdmin: false },
       organization: null,
@@ -472,7 +601,7 @@ describe("provider detail permission guards", () => {
   });
 
   async function renderDetail() {
-    render(<AIGatewayProviderDetailPage />, { wrapper: createTestWrapper() });
+    render(<AIGatewayProviderDetailPage />, { wrapper: RouterTestWrapper });
     expect(await screen.findByTestId("provider-detail")).toBeInTheDocument();
     expect((await screen.findAllByText(provider.name)).length).toBeGreaterThan(0);
   }
@@ -504,5 +633,34 @@ describe("provider detail permission guards", () => {
     expect(screen.getByText("aigateway.testConnectivity")).toBeInTheDocument();
     expect(screen.getByText("edit")).toBeInTheDocument();
     expect(screen.getByText("delete")).toBeInTheDocument();
+  });
+});
+
+describe("AI Gateway lists without backend search", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    testQueryClient.clear();
+    useSessionStore.setState({
+      account: { owner: "built-in", name: "admin", isAdmin: false },
+      organization: {
+        id: "org-1",
+        name: "built-in",
+        displayName: "Built-in",
+        navItems: [],
+        userNavItems: [],
+      },
+      impersonatedUser: null,
+    });
+    mockListProviderHealth.mockResolvedValue(paged([]));
+    mockListUsageLogs.mockResolvedValue(paged([]));
+  });
+
+  it.each([
+    ["health", AIGatewayHealthPage],
+    ["usage", AIGatewayUsagePage],
+  ])("does not render an ineffective search box on %s", (_name, Page) => {
+    render(<Page />, { wrapper: RouterTestWrapper });
+
+    expect(screen.queryByRole("searchbox")).not.toBeInTheDocument();
   });
 });

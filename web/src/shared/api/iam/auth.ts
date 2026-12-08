@@ -116,6 +116,8 @@ export type LoginMfaRequired = {
   challengeExpiresAt?: string;
   requiredMfa: string[];
   availableMfaMethods: LoginMfaMethod[];
+  /** 组织 settings.mfa_remember_in_hours 列；0 或缺省表示不记住设备。 */
+  mfaRememberInHours?: number;
 };
 
 export type LoginChallenge = {
@@ -321,6 +323,7 @@ const loginMfaRequiredSchema = z.object({
   challengeExpiresAt: z.string().optional(),
   requiredMfa: z.array(z.string()).catch([]),
   availableMfaMethods: z.array(loginMfaMethodSchema).catch([]),
+  mfaRememberInHours: z.number().optional(),
 });
 
 const loginChallengeSchema = z.object({
@@ -485,6 +488,7 @@ export async function loginWithPassword(payload: LoginPayload): Promise<LoginRes
     challengeExpiresAt: parsed.challengeExpiresAt,
     requiredMfa: parsed.requiredMfa,
     availableMfaMethods: parsed.availableMfaMethods,
+    mfaRememberInHours: parsed.mfaRememberInHours,
   };
 }
 
@@ -599,6 +603,7 @@ export async function socialLogin(params: SocialLoginParams): Promise<LoginResul
     challengeExpiresAt: parsed.challengeExpiresAt,
     requiredMfa: parsed.requiredMfa,
     availableMfaMethods: parsed.availableMfaMethods,
+    mfaRememberInHours: parsed.mfaRememberInHours,
   };
 }
 
@@ -660,6 +665,7 @@ export async function ldapLogin(params: LdapLoginParams): Promise<LoginResult> {
     challengeExpiresAt: parsed.challengeExpiresAt,
     requiredMfa: parsed.requiredMfa,
     availableMfaMethods: parsed.availableMfaMethods,
+    mfaRememberInHours: parsed.mfaRememberInHours,
   };
 }
 

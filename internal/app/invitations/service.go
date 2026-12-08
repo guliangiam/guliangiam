@@ -25,6 +25,15 @@ type CreateInvitationCommand struct {
 	RoleIDs        []string
 	GroupIDs       []string
 	InvitedBy      string
+	// ActorUserID/ActorPrivileged come from the authenticated session, never
+	// the request body. Non-privileged callers may only record themselves as
+	// inviter; privileged cross-tenant administrators may choose another user
+	// in the target organization, subject to repository membership checks.
+	ActorUserID     string
+	ActorPrivileged bool
+	// ActorBound distinguishes an HTTP-authenticated request (even when the
+	// subject is not a user) from legacy internal construction sites.
+	ActorBound bool
 	// ValidDays 是邀请有效天数；0 表示使用默认值（7 天），允许范围 1..365。
 	ValidDays int
 }

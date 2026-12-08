@@ -257,9 +257,13 @@ func TestService_ReplaceGroup_Success(t *testing.T) {
 	groupRepo := groupmock.NewMockRepository(ctrl)
 	uowMock.EXPECT().Groups().Return(groupRepo).Times(2)
 	groupRepo.EXPECT().GetByIDForOrganization(gomock.Any(), "group-1", "org-1").Return(&domaingroups.Group{
-		ID: "group-1", OrganizationID: "org-1",
+		ID: "group-1", OrganizationID: "org-1", Revision: 7,
 	}, nil)
-	groupRepo.EXPECT().Update(gomock.Any(), gomock.Any()).Return(nil)
+	groupRepo.EXPECT().Update(gomock.Any(), gomock.Any()).DoAndReturn(
+		func(_ context.Context, group *domaingroups.Group) error {
+			assert.Equal(t, int64(8), group.Revision)
+			return nil
+		})
 
 	resp, err := svc.ReplaceGroup(context.Background(), "org-1", "group-1", ScimGroup{
 		DisplayName: "Updated Group",
@@ -290,9 +294,13 @@ func TestService_ReplaceGroup_NoMembers(t *testing.T) {
 	groupRepo := groupmock.NewMockRepository(ctrl)
 	uowMock.EXPECT().Groups().Return(groupRepo).Times(2)
 	groupRepo.EXPECT().GetByIDForOrganization(gomock.Any(), "group-1", "org-1").Return(&domaingroups.Group{
-		ID: "group-1", OrganizationID: "org-1", Users: []string{"old-user"},
+		ID: "group-1", OrganizationID: "org-1", Users: []string{"old-user"}, Revision: 2,
 	}, nil)
-	groupRepo.EXPECT().Update(gomock.Any(), gomock.Any()).Return(nil)
+	groupRepo.EXPECT().Update(gomock.Any(), gomock.Any()).DoAndReturn(
+		func(_ context.Context, group *domaingroups.Group) error {
+			assert.Equal(t, int64(3), group.Revision)
+			return nil
+		})
 
 	resp, err := svc.ReplaceGroup(context.Background(), "org-1", "group-1", ScimGroup{
 		DisplayName: "Updated Group",
@@ -308,9 +316,13 @@ func TestService_PatchGroup_Success(t *testing.T) {
 	groupRepo := groupmock.NewMockRepository(ctrl)
 	uowMock.EXPECT().Groups().Return(groupRepo).Times(2)
 	groupRepo.EXPECT().GetByIDForOrganization(gomock.Any(), "group-1", "org-1").Return(&domaingroups.Group{
-		ID: "group-1", OrganizationID: "org-1",
+		ID: "group-1", OrganizationID: "org-1", Revision: 4,
 	}, nil)
-	groupRepo.EXPECT().Update(gomock.Any(), gomock.Any()).Return(nil)
+	groupRepo.EXPECT().Update(gomock.Any(), gomock.Any()).DoAndReturn(
+		func(_ context.Context, group *domaingroups.Group) error {
+			assert.Equal(t, int64(5), group.Revision)
+			return nil
+		})
 
 	resp, err := svc.PatchGroup(context.Background(), "org-1", "group-1", ScimPatchOp{
 		Operations: []ScimOperation{

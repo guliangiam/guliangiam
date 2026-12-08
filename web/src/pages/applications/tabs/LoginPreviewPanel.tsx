@@ -1,8 +1,11 @@
-import { Alert, Card, Form, Input, Segmented, Select, Space } from "antd";
-import { Fragment, useMemo, useState } from "react";
+import { Card, Form, Input, Segmented, Select, Space } from "antd";
+import { Fragment, lazy, useCallback, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { ApplicationItem } from "@/shared/types/domain";
-import type { ProviderSigninOption } from "@/shared/lib/auth-provider-signin";
+import { buildProviderSigninOptions } from "@/shared/lib/auth-provider-signin";
+import { getFaceIdProvider, getVisibleSigninProviders } from "@/shared/lib/auth-signin-providers";
+import { useBrowserCapabilities } from "@/shared/hooks/useBrowserCapabilities";
+import { useCaptchaFlow } from "@/shared/hooks/useCaptchaFlow";
 import type { QrSigninState } from "@/shared/hooks/useQrSigninFlow";
 import {
   getForgetPasswordUrl,
@@ -12,13 +15,14 @@ import {
   getSigninMethodTabs,
   getUsernamePlaceholder,
   isCustomSigninItem,
+  getSignupUrl,
   isSigninItemShown,
-  LOGIN_SHELL_CSS_SCOPE,
   type LoginMethodKey,
   type SigninCapabilities,
   type SigninItemConfig,
 } from "@/shared/lib/auth-signin-items";
-import { sanitizeCss, sanitizeHtml } from "@/shared/lib/dom-purify";
+import { sanitizeHtml } from "@/shared/lib/dom-purify";
+import { renderSigninItemCss } from "@/shared/ui/SigninItemStyle";
 import { LoginShellLayout } from "@/pages/auth/LoginShellLayout";
 import { LoginHeaderSection } from "@/pages/auth/LoginHeaderSection";
 import { FormHeading, LoginMethodSupportAlert } from "@/pages/auth/LoginAuxiliaryLayout";
@@ -36,7 +40,6 @@ import {
   CaptchaSigninItem,
   ProvidersSigninItem,
   UsernameSigninItem,
-  type CaptchaWidgetProps,
 } from "@/pages/auth/LoginSigninItems";
 import type { SigninItem } from "@/shared/api/iam/application";
 
@@ -57,6 +60,19 @@ type LoginPreviewPanelProps = {
   applicationDescription?: string;
   logoUrl?: string;
   signinItems?: SigninItem[];
+  /** 已保存应用的真实第三方登录绑定（与真实登录页同源字段，非预览桩数据）。 */
+  providers?: ApplicationItem["providers"];
+  /** 组织自身的语言列表（真实页取 application.organizationObj.languages）。 */
+  organizationLanguages?: string[];
+  /** 已保存应用的 id/organizationId：扫码登录 tab 的可达性判定依赖它。 */
+  applicationId?: string;
+  organizationId?: string;
+  /** 已保存应用的 clientId：第三方登录提示支持性与真实页同一判定。 */
+  clientId?: string;
+  /** 应用配置的注册/找回密码入口与注册开关（真实页同一来源字段）。 */
+  signupUrl?: string;
+  forgetUrl?: string;
+  enableSignUp?: boolean;
 
   /** 嵌入模式：由外层固定断点（不显示 Segmented/语言切换），用于 Grid 两帧并排。 */
   compactBreakpoint?: PreviewBreakpoint;
@@ -65,17 +81,9 @@ type LoginPreviewPanelProps = {
 };
 
 /**
- * 预览环境的能力探测桩：WebAuthn/Face ID/扫码在配置页预览中不可用，
- * 对应 tab 由真实 getSigninMethodTabs 派生为 disabled（与真实页同一逻辑）。
+ * 预览不创建扫码会话：配置页点“扫码登录”不应真的签发 code（登录握手副作用属于
+ * 真实登录页），因此 tab 可达性与真实页一致，但卡片始终停在 idle 态。
  */
-const PREVIEW_CAPABILITIES: SigninCapabilities = {
-  hasFaceIdProvider: false,
-  supportsWebAuthn: false,
-  isSecureContext: false,
-  hasMediaDevices: false,
-  supportsPlatformAuth: false,
-};
-
 const IDLE_QR_STATE: QrSigninState = {
   status: "idle",
   code: null,
@@ -83,17 +91,11 @@ const IDLE_QR_STATE: QrSigninState = {
   error: null,
 };
 
-/** 预览用第三方登录桩数据：真实 ProvidersSigninItem 渲染，样式与真实页零漂移。 */
-const PREVIEW_PROVIDERS: ProviderSigninOption[] = [
-  { name: "google", displayName: "Google", type: "Google", canStartDirectly: true },
-  { name: "wechat", displayName: "WeChat", type: "WeChat", canStartDirectly: true },
-  { name: "apple", displayName: "Apple", type: "Apple", canStartDirectly: true },
-];
-
-/** 预览不加载真实验证码组件；type=default 分支不会渲染 widget，此桩仅满足 props 契约。 */
-function PreviewCaptchaWidget(_props: CaptchaWidgetProps) {
-  return null;
-}
+/** 与真实登录页同一个验证码 widget（LoginSigninContent.tsx 同款 lazy 引入，同一模块）。 */
+const RealCaptchaWidget = lazy(async () => {
+  const module = await import("@/pages/auth/CaptchaWidget");
+  return { default: module.CaptchaWidget };
+});
 
 /**
  * 登录预览面板 —— 对标 casdoor ApplicationPreview：直接复用真实登录页的
@@ -111,6 +113,10 @@ function PreviewCaptchaWidget(_props: CaptchaWidgetProps) {
  * tabs 由 getSigninMethodTabs(pseudoApp, capabilities) 派生：关闭 Password
  * 登录项 → password/ldap tab 即时 disabled；loginMethod 自动回退首个可用方式；
  * placeholder/rule/customCss 全部由真实组件消费，预览与真实页零漂移。
+ *
+ * OPEN-FE-12：能力探测、第三方登录项、验证码链路与语言列表全部走真实页的
+ * 同一批派生函数（useBrowserCapabilities / getVisibleSigninProviders /
+ * buildProviderSigninOptions / useCaptchaFlow），预览不再持有桩数据。
  */
 export function LoginPreviewPanel({
   formBackgroundUrl,
@@ -127,6 +133,14 @@ export function LoginPreviewPanel({
   applicationDescription,
   logoUrl,
   signinItems,
+  providers,
+  organizationLanguages,
+  applicationId,
+  organizationId,
+  clientId,
+  signupUrl,
+  forgetUrl,
+  enableSignUp,
   compactBreakpoint,
   compact,
 }: LoginPreviewPanelProps) {
@@ -141,29 +155,57 @@ export function LoginPreviewPanel({
   const isSplitLayout = getIsSplitLayout(formOffset);
   const activeBackgroundUrl = isMobile ? formBackgroundUrlMobile : formBackgroundUrl;
   const outerBackground = getOuterBackground(activeBackgroundUrl);
-  const hasCustomSigninHtml = Boolean(signinHtml && signinHtml.trim());
 
   const configItems = useMemo(
     () => (signinItems ?? []) as unknown as SigninItemConfig[],
     [signinItems],
   );
 
-  // 伪应用对象：getSigninMethodTabs / getSigninItems 只消费 name/signinItems；
-  // 无 id/organizationId → qrcode tab disabled（与真实页同一判定）。
+  // 伪应用对象：真实派生函数只消费 id/organizationId/providers/signinItems/name；
+  // id/organizationId 缺失时 qrcode tab disabled（与真实页同一判定）。
   const pseudoApplication = useMemo(
     () =>
       ({
+        id: applicationId,
+        organizationId,
+        clientId,
+        signupUrl,
+        forgetUrl,
+        enableSignUp,
         name: applicationName ?? "app-built-in",
         displayName: applicationName ?? "app-built-in",
         organization: "built-in",
+        providers: providers ?? [],
         signinItems: configItems,
       }) as unknown as ApplicationItem,
-    [applicationName, configItems],
+    [
+      applicationId,
+      applicationName,
+      clientId,
+      configItems,
+      enableSignUp,
+      forgetUrl,
+      organizationId,
+      providers,
+      signupUrl,
+    ],
+  );
+
+  const browserCaps = useBrowserCapabilities();
+  const signinCapabilities: SigninCapabilities = useMemo(
+    () => ({
+      hasFaceIdProvider: Boolean(getFaceIdProvider(pseudoApplication)),
+      supportsWebAuthn: browserCaps.supportsWebAuthn && browserCaps.isSecureContext,
+      isSecureContext: browserCaps.isSecureContext,
+      hasMediaDevices: browserCaps.hasMediaDevices,
+      supportsPlatformAuth: browserCaps.supportsPlatformAuth,
+    }),
+    [browserCaps, pseudoApplication],
   );
 
   const signinMethodTabs = useMemo(
-    () => getSigninMethodTabs(pseudoApplication, PREVIEW_CAPABILITIES),
-    [pseudoApplication],
+    () => getSigninMethodTabs(pseudoApplication, signinCapabilities),
+    [pseudoApplication, signinCapabilities],
   );
 
   // 当前方式对应 tab 被禁用（如关闭 Password 登录项）时，自动回退首个可用方式 ——
@@ -176,16 +218,44 @@ export function LoginPreviewPanel({
     return signinMethodTabs.find((tab) => !tab.disabled)?.key ?? "password";
   }, [signinMethodTabs, loginMethod]);
 
-  const renderSigninItemCss = (item: SigninItemConfig) => {
-    if (!item.customCss?.trim() || isCustomSigninItem(item)) {
-      return null;
-    }
-    return (
-      <style
-        dangerouslySetInnerHTML={{ __html: sanitizeCss(item.customCss, LOGIN_SHELL_CSS_SCOPE) }}
-      />
-    );
-  };
+  // 第三方登录项：与真实页同一可见性口径 + 同一 option 构造器。
+  const visibleProviders = useMemo(
+    () => getVisibleSigninProviders(pseudoApplication),
+    [pseudoApplication],
+  );
+  const providerSigninOptions = useMemo(
+    () =>
+      buildProviderSigninOptions({
+        providerItems: visibleProviders,
+        pathname: "/login",
+        currentHref: typeof window === "undefined" ? "/login" : window.location.href,
+        origin: typeof window === "undefined" ? "" : window.location.origin,
+        hash: typeof window === "undefined" ? "" : window.location.hash,
+        search: "",
+        oauthContext: null,
+        applicationClientId: undefined,
+        applicationName: pseudoApplication.name,
+      }),
+    [pseudoApplication.name, visibleProviders],
+  );
+
+  // 验证码：真实 useCaptchaFlow —— rule 判定、风险状态查询与题面获取全部与真实页
+  // 同一实现（题面在 applicationId 存在时由该 hook 自行拉取）。
+  const watchedOrganization = Form.useWatch("organization", form) || "built-in";
+  const watchedApplication = Form.useWatch("application", form) || pseudoApplication.name;
+  const watchedUsername = Form.useWatch("username", form) || "";
+  const resetCaptchaToken = useCallback(
+    () => form.setFieldValue("captchaToken", undefined),
+    [form],
+  );
+  const captchaFlow = useCaptchaFlow({
+    application: pseudoApplication,
+    loginMethod: effectiveLoginMethod,
+    watchedOrganization,
+    watchedUsername,
+    watchedApplication,
+    resetCaptchaToken,
+  });
 
   // Header 项（Logo/Languages/Back button）与 Form 项分离 —— 与真实 LoginPanelSection 一致。
   const headerNames = new Set(["Logo", "Languages", "Back button"]);
@@ -193,6 +263,17 @@ export function LoginPreviewPanel({
   const formItems = configItems.filter((item) => !headerNames.has(item.name ?? ""));
   const showSelectOrganization = formItems.some(
     (item) => item.name === "Select organization" && isSigninItemShown(item),
+  );
+  const availableLanguages = organizationLanguages ?? [];
+  const providersItem = formItems.find((item) => item.name === "Providers") ?? null;
+  const showProviders = isSigninItemShown(providersItem) && visibleProviders.length > 0;
+  const hasInlineSigninForm = signinMethodTabs.some(
+    (tab) =>
+      (tab.key === "password" ||
+        tab.key === "ldap" ||
+        tab.key === "verificationCode" ||
+        tab.key === "webauthn") &&
+      !tab.disabled,
   );
 
   // 与真实 LoginSigninForm.renderOrderedSigninFormItem 同一 switch 结构，
@@ -293,15 +374,15 @@ export function LoginPreviewPanel({
       case "Captcha":
         return (
           <CaptchaSigninItem
-            CaptchaWidget={PreviewCaptchaWidget}
-            captchaReloadSeed={0}
-            captchaRequired
-            captchaState={{ type: "default", captchaImage: null }}
+            CaptchaWidget={RealCaptchaWidget}
+            captchaReloadSeed={captchaFlow.captchaReloadSeed}
+            captchaRequired={captchaFlow.captchaRequired}
+            captchaState={captchaFlow.captchaState}
             form={form}
             item={item}
             itemKey={itemKey}
             loginMethod={effectiveLoginMethod}
-            reloadCaptcha={async () => undefined}
+            reloadCaptcha={captchaFlow.reloadCaptcha}
             renderSigninItemCss={renderSigninItemCss}
           />
         );
@@ -324,7 +405,7 @@ export function LoginPreviewPanel({
       case "Forgot password?":
         return (
           <ForgotPasswordSigninItem
-            forgetPasswordUrl={getForgetPasswordUrl(applicationName ?? "app-built-in")}
+            forgetPasswordUrl={getForgetPasswordUrl(applicationName ?? "app-built-in", forgetUrl)}
             item={item}
             itemKey={itemKey}
             renderSigninItemCss={renderSigninItemCss}
@@ -333,27 +414,33 @@ export function LoginPreviewPanel({
       case "Signup link":
         return (
           <SignupLinkSigninItem
-            enableSignUp
+            enableSignUp={pseudoApplication.enableSignUp !== false}
             item={item}
             itemKey={itemKey}
             onStoreSigninUrl={() => undefined}
             renderSigninItemCss={renderSigninItemCss}
             search=""
-            signupUrl="/signup"
+            signupUrl={getSignupUrl(pseudoApplication, "/login")}
           />
         );
       case "Providers": {
-        const displayMode = item.rule === "big" || item.rule === "small" ? item.rule : "small";
+        // 与真实 LoginSigninForm 同一 displayMode/showProviders 判定。
+        const providerDisplayMode =
+          item.rule === "small" || item.rule === "big"
+            ? item.rule
+            : hasInlineSigninForm
+              ? "small"
+              : "big";
         return (
           <ProvidersSigninItem
-            displayMode={displayMode}
-            hasProviderHintSupport
+            displayMode={providerDisplayMode}
+            hasProviderHintSupport={Boolean(pseudoApplication.clientId)}
             item={item}
             itemKey={itemKey}
             onProviderClick={() => undefined}
-            providers={PREVIEW_PROVIDERS}
+            providers={providerSigninOptions}
             renderSigninItemCss={renderSigninItemCss}
-            showProviders
+            showProviders={showProviders}
           />
         );
       }
@@ -364,14 +451,10 @@ export function LoginPreviewPanel({
 
   const body = (
     <>
-      {hasCustomSigninHtml ? (
-        <div style={{ padding: 8 }}>
-          <Alert type="info" showIcon title={ta("application.previewCustomHtmlActive")} />
-        </div>
-      ) : null}
       <div
         style={{
-          height: 560,
+          // 嵌入帧容器（定高 flex 列）时填满可用高度；独立 Card 模式保持固定视口。
+          ...(compact ? { flex: "1 1 auto", minHeight: 0 } : { height: 560 }),
           width: isMobile ? "min(375px, 100%)" : "100%",
           margin: isMobile ? "0 auto" : undefined,
           overflow: "hidden",
@@ -394,14 +477,14 @@ export function LoginPreviewPanel({
           outerBackground={outerBackground}
           formPositionStyles={getFormPositionStyles(formOffset)}
           isSplitLayout={isSplitLayout}
-          contentMinHeight={560}
+          contentMinHeight={compact ? "100%" : 560}
           previewBreakpoint={breakpoint}
         >
           {/* 外层间距结构对齐真实 LoginPanelSection（Space size=20 + header/heading 分组） */}
           <Space orientation="vertical" size={20} style={{ width: "100%" }}>
             <div>
               <LoginHeaderSection
-                availableLanguages={["zh-CN", "en"]}
+                availableLanguages={availableLanguages}
                 headerSigninItems={headerItems}
                 logoAlt={applicationName ?? "Application"}
                 logoUrl={logoUrl}

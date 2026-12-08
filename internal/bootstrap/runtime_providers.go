@@ -3,12 +3,15 @@ package bootstrap
 import (
 	"context"
 	"errors"
-	"fmt"
 	"strings"
 
+	"github.com/go-ldap/ldap/v3"
 	appauth "github.com/guliangiam/guliangiam/internal/app/auth"
+	appldaps "github.com/guliangiam/guliangiam/internal/app/ldaps"
+	apporders "github.com/guliangiam/guliangiam/internal/app/orders"
+	apppayments "github.com/guliangiam/guliangiam/internal/app/payments"
 	appuow "github.com/guliangiam/guliangiam/internal/app/uow"
-	paymentsdomain "github.com/guliangiam/guliangiam/internal/domain/payments"
+	commerceuow "github.com/guliangiam/guliangiam/internal/app/uow/commerce"
 	"github.com/guliangiam/guliangiam/internal/domain/providers"
 	infrafaceid "github.com/guliangiam/guliangiam/internal/infra/faceid"
 	"github.com/guliangiam/guliangiam/internal/infra/idp"
@@ -123,10 +126,40 @@ func socialDomainProvider(config appauth.SocialProviderConfig) *providers.Provid
 	}
 }
 
+// buildLDAPLoginFilter keeps the three trust boundaries separate: the login
+// username is an assertion value and is escaped, attributeName is validated as
+// bare filter structure, and the administrator filter is preserved verbatim as
+// one complete child of the final AND expression.
+func buildLDAPLoginFilter(username, attributeName, filter string) (string, error) {
+	if attributeName == "" {
+		attributeName = "uid"
+	}
+	if err := appldaps.ValidateLDAPAttributeName(attributeName); err != nil {
+		return "", err
+	}
+	if err := appldaps.ValidateLDAPFilter(filter); err != nil {
+		return "", err
+	}
+
+	userFilter := "(" + attributeName + "=" + ldap.EscapeFilter(username) + ")"
+	if filter == "" {
+		return userFilter, nil
+	}
+	return "(&" + filter + userFilter + ")", nil
+}
+
 // ldapBindAndSearch is the adapter that connects the app layer's LDAP login
 // to the actual LDAP client infrastructure. It performs a user bind + search
 // to authenticate and retrieve user info from an external LDAP directory.
 func ldapBindAndSearch(ctx context.Context, host string, port int, bindDN, bindPassword, baseDN string, useTLS bool, username, password, filter, attributeName string) (*appauth.LdapUserInfo, error) {
+	// Validate and compose the filter before opening a directory connection.
+	// This also protects login from unsafe historical configuration rows that
+	// predate create/patch validation.
+	searchFilter, err := buildLDAPLoginFilter(username, attributeName, filter)
+	if err != nil {
+		return nil, err
+	}
+
 	client := infraldap.NewClient()
 
 	// Step 1: Connect with the service account (bindDN) to search for the user.
@@ -136,13 +169,7 @@ func ldapBindAndSearch(ctx context.Context, host string, port int, bindDN, bindP
 	}
 	defer conn.Close()
 
-	// Step 2: Build the search filter to find the user.
-	searchFilter := fmt.Sprintf("(%s=%s)", attributeName, username)
-	if filter != "" {
-		searchFilter = fmt.Sprintf("(&%s%s)", filter, searchFilter)
-	}
-
-	// Step 3: Search for the user entry.
+	// Step 2: Search for the user entry.
 	users, err := client.SearchUsers(conn, baseDN, searchFilter, nil)
 	if err != nil {
 		return nil, apperrors.WrapInternalf(err, "LDAP user search failed")
@@ -207,10 +234,10 @@ func createPaymentWithGateway(ctx context.Context, orderID string, amount float6
 
 // queryPaymentWithGateway is the adapter that wires the app layer's order service
 // to the actual payment gateway infrastructure for querying payment status.
-func queryPaymentWithGateway(ctx context.Context, outTradeNo string) (paymentsdomain.Outcome, error) {
+func queryPaymentWithGateway(ctx context.Context, outTradeNo string) (apporders.PaymentOutcome, error) {
 	providerType := envOrEmpty("PAYMENT_PROVIDER")
 	if providerType == "" {
-		return paymentsdomain.OutcomeUnknown, apperrors.NewUnavailable("payment gateway not configured: PAYMENT_PROVIDER env var not set")
+		return apporders.PaymentOutcomeUnknown, apperrors.NewUnavailable("payment gateway not configured: PAYMENT_PROVIDER env var not set")
 	}
 
 	config := map[string]string{
@@ -224,71 +251,81 @@ func queryPaymentWithGateway(ctx context.Context, outTradeNo string) (paymentsdo
 
 	gateway, err := infrapayment.NewGateway(providerType, config)
 	if err != nil {
-		return paymentsdomain.OutcomeUnknown, apperrors.WrapInternalf(err, "create payment gateway")
+		return apporders.PaymentOutcomeUnknown, apperrors.WrapInternalf(err, "create payment gateway")
 	}
 
 	result, err := gateway.QueryPayment(ctx, outTradeNo)
 	if err != nil {
-		return paymentsdomain.OutcomeUnknown, apperrors.WrapInternalf(err, "query payment")
+		return apporders.PaymentOutcomeUnknown, apperrors.WrapInternalf(err, "query payment")
 	}
 
-	// The channel speaks its own status vocabulary; this boundary is the only
-	// place that knows it, so the translation happens here and the app layer
-	// receives a domain Outcome.
-	return paymentsdomain.TranslateTradeStatus(providerType, result.Status), nil
+	// The channel speaks its own status vocabulary; the payment port is the
+	// only translator, so orders receives an already-resolved outcome.
+	return apppayments.OrderPaymentPort{}.TranslateTradeStatus(providerType, result.Status), nil
 }
 
-// newFaceVerifier selects the FaceVerifier for a provider row. The Local
-// UniFace service performs comparison only; its adapter fails closed for
-// liveness. Unknown/legacy types keep the Aliyun implementation so existing
-// rows are unaffected.
-func newFaceVerifier(providerType, accessKeyID, accessKeySecret, endpoint string) infrafaceid.FaceVerifier {
-	if isLocalUniFaceType(providerType) {
-		return infrafaceid.NewLocalUniFaceVerifier(endpoint, accessKeySecret)
-	}
-	return infrafaceid.NewAliyunVerifier(accessKeyID, accessKeySecret, endpoint)
-}
-
-func isLocalUniFaceType(providerType string) bool {
+// newFaceVerifier selects the FaceVerifier for a provider row. Unknown, empty
+// and unadapted provider types fail closed; there is no Aliyun compatibility
+// fallback.
+func newFaceVerifier(providerType, accessKeyID, accessKeySecret, endpoint string) (infrafaceid.FaceVerifier, error) {
 	normalized := strings.ToLower(strings.NewReplacer(" ", "", "-", "", "_", "").Replace(providerType))
-	return normalized == "localuniface" || normalized == "uniface"
+	switch normalized {
+	case "localuniface", "uniface":
+		return infrafaceid.NewLocalUniFaceVerifier(endpoint, accessKeySecret), nil
+	case "aliyun", "aliyunfacebody":
+		return infrafaceid.NewAliyunVerifier(accessKeyID, accessKeySecret, endpoint), nil
+	default:
+		return nil, apperrors.NewUnimplemented("unsupported face id provider type")
+	}
 }
 
 // verifyFaceIdLiveness is the adapter that wires the app layer's Face ID login
 // to the actual FaceVerifier infrastructure.
-func verifyFaceIdLiveness(ctx context.Context, providerType, accessKeyID, accessKeySecret, endpoint, imageData, deviceInfo string) (isLive bool, score float64, sessionID string, err error) {
-	verifier := newFaceVerifier(providerType, accessKeyID, accessKeySecret, endpoint)
+func verifyFaceIdLiveness(ctx context.Context, providerType, accessKeyID, accessKeySecret, endpoint, sessionID, challenge, imageData, deviceInfo string) (isLive bool, score float64, scoreScale, providerSessionID string, challengeBound bool, err error) {
+	if strings.TrimSpace(sessionID) == "" || strings.TrimSpace(challenge) == "" {
+		return false, 0, "", "", false, apperrors.NewUnauthorized("face id session or challenge is missing")
+	}
+	verifier, err := newFaceVerifier(providerType, accessKeyID, accessKeySecret, endpoint)
+	if err != nil {
+		return false, 0, "", "", false, err
+	}
 	result, err := verifier.VerifyLiveness(ctx, imageData, deviceInfo)
 	if err != nil {
-		return false, 0, "", err
+		return false, 0, "", "", false, err
 	}
-	return result.IsLive, result.Score, result.SessionID, nil
+	return result.IsLive, result.Score, result.ScoreScale, result.SessionID, false, nil
 }
 
 // compareFaceIdWithTemplate is the adapter that wires the app layer's Face ID
 // login to the actual FaceVerifier infrastructure.
-func compareFaceIdWithTemplate(ctx context.Context, providerType, accessKeyID, accessKeySecret, endpoint, imageData, storedTemplate string) (matched bool, score float64, err error) {
-	verifier := newFaceVerifier(providerType, accessKeyID, accessKeySecret, endpoint)
+func compareFaceIdWithTemplate(ctx context.Context, providerType, accessKeyID, accessKeySecret, endpoint, sessionID, challenge, imageData, storedTemplate string) (matched bool, score float64, scoreScale string, challengeBound bool, err error) {
+	if strings.TrimSpace(sessionID) == "" || strings.TrimSpace(challenge) == "" {
+		return false, 0, "", false, apperrors.NewUnauthorized("face id session or challenge is missing")
+	}
+	verifier, err := newFaceVerifier(providerType, accessKeyID, accessKeySecret, endpoint)
+	if err != nil {
+		return false, 0, "", false, err
+	}
 	result, err := verifier.CompareFace(ctx, imageData, storedTemplate)
 	if err != nil {
-		return false, 0, err
+		return false, 0, "", false, err
 	}
-	return result.IsMatch, result.Confidence, nil
+	return result.IsMatch, result.Confidence, result.ScoreScale, false, nil
 }
 
 var (
-	_ appuow.UnitOfWork  = (*postgresuow.UnitOfWork)(nil)
-	_ appuow.IdentityUoW = (*postgresuow.UnitOfWork)(nil)
-	_ appuow.AuthUoW     = (*postgresuow.UnitOfWork)(nil)
-	_ appuow.AuthnUoW    = (*postgresuow.UnitOfWork)(nil)
-	_ appuow.AuditUoW    = (*postgresuow.UnitOfWork)(nil)
-	_ appuow.CommerceUoW = (*postgresuow.UnitOfWork)(nil)
-	_ appuow.InfraUoW    = (*postgresuow.UnitOfWork)(nil)
-	_ appuow.UnitOfWork  = postgresuow.UnitOfWork{}
-	_ appuow.IdentityUoW = postgresuow.UnitOfWork{}
-	_ appuow.AuthUoW     = postgresuow.UnitOfWork{}
-	_ appuow.AuthnUoW    = postgresuow.UnitOfWork{}
-	_ appuow.AuditUoW    = postgresuow.UnitOfWork{}
-	_ appuow.CommerceUoW = postgresuow.UnitOfWork{}
-	_ appuow.InfraUoW    = postgresuow.UnitOfWork{}
+	_ appuow.UnitOfWork             = (*postgresuow.UnitOfWork)(nil)
+	_ appuow.IdentityUoW            = (*postgresuow.UnitOfWork)(nil)
+	_ appuow.AuthUoW                = (*postgresuow.UnitOfWork)(nil)
+	_ appuow.AuthnUoW               = (*postgresuow.UnitOfWork)(nil)
+	_ appuow.AuditUoW               = (*postgresuow.UnitOfWork)(nil)
+	_ commerceuow.CommerceAccessors = (*postgresuow.UnitOfWork)(nil)
+	_ appuow.InfraUoW               = (*postgresuow.UnitOfWork)(nil)
+	_ appuow.UnitOfWork             = postgresuow.UnitOfWork{}
+	_ appuow.IdentityUoW            = postgresuow.UnitOfWork{}
+	_ appuow.AuthUoW                = postgresuow.UnitOfWork{}
+	_ appuow.AuthnUoW               = postgresuow.UnitOfWork{}
+	_ appuow.AuditUoW               = postgresuow.UnitOfWork{}
+	_ commerceuow.CommerceAccessors = postgresuow.UnitOfWork{}
+	_ appuow.InfraUoW               = postgresuow.UnitOfWork{}
 )

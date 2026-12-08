@@ -8,6 +8,7 @@ import (
 	domain "github.com/guliangiam/guliangiam/internal/domain/lockoutattempts"
 	"github.com/guliangiam/guliangiam/internal/infra/postgres/shared"
 	apperrors "github.com/guliangiam/guliangiam/internal/platform/errors"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -81,13 +82,18 @@ func TestLockoutAttempts_Update_RevisionConflict(t *testing.T) {
 		ExecFn: func(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error) {
 			return pgconn.NewCommandTag("UPDATE 0"), nil
 		},
+		QueryRowFn: func(ctx context.Context, sql string, args ...any) pgx.Row {
+			return shared.NewMockRow([]any{int64(2)}, nil)
+		},
 	}
 	repo := NewRepository(db)
 	attempt := &domain.Attempt{ID: "lock-1", UserID: "user-1", Revision: 1}
 
 	err := repo.Update(t.Context(), attempt)
 	require.Error(t, err)
-	assert.Equal(t, apperrors.CodeConflict, err.(*apperrors.Error).Code)
+	appErr := apperrors.FromError(err)
+	assert.Equal(t, apperrors.CodePreconditionFailed, appErr.Code)
+	assert.Equal(t, int64(2), appErr.Meta["revision"])
 	assert.Equal(t, int64(1), attempt.Revision)
 }
 

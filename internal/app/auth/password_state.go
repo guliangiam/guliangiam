@@ -31,11 +31,10 @@ type PasswordState struct {
 // Precedence: an explicitly forced flag wins over max-age so the reason stays
 // need_update_password when both conditions hold.
 //
-// Max-age is fail-closed: when the organization sets PasswordMaxAgeDays > 0 but
-// PasswordUpdatedAt is NULL, the credential cannot prove it is within the age
-// limit, so it is treated as max_age_exceeded. Users without a local password
-// (has_password=false, e.g. SSO/LDAP) remain exempt forever, and
-// PasswordMaxAgeDays=0 disables the max-age branch entirely.
+// Max-age is fail-closed: the effective organization policy always supplies a
+// positive age limit; when PasswordUpdatedAt is NULL, the credential cannot
+// prove it is within that limit, so it is treated as max_age_exceeded. Users
+// without a local password (has_password=false, e.g. SSO/LDAP) remain exempt.
 func EvaluatePasswordState(cred userdomain.UserCredentials, policy orgdomain.PasswordPolicy, now time.Time) PasswordState {
 	// SSO/LDAP-provisioned users without a local password are never gated.
 	if !cred.HasPassword {

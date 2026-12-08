@@ -8,6 +8,7 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
+	audituow "github.com/guliangiam/guliangiam/internal/app/uow/mock"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -130,6 +131,23 @@ func wafMiddlewareForTest() *httpmiddleware.WAFMiddleware {
 		panic("WAF middleware for test should never fail: " + err.Error())
 	}
 	return m
+}
+
+func TestV1RouterPermissionsPolicyAllowsFaceIDCamera(t *testing.T) {
+	router, _, _, _, _, _, _, _ := newTestV1Router(t)
+	recorder := httptest.NewRecorder()
+	request := httptest.NewRequest(http.MethodGet, "/livez", http.NoBody)
+
+	router.ServeHTTP(recorder, request)
+
+	assertStatus(t, recorder, http.StatusOK)
+	const want = "camera=(self), " +
+		"microphone=(), geolocation=(), payment=(), usb=(), serial=(), bluetooth=(), " +
+		"midi=(), display-capture=(), idle-detection=(), magnetometer=(), gyroscope=(), " +
+		"accelerometer=(), publickey-credentials-get=(self), publickey-credentials-create=(self)"
+	if got := recorder.Header().Get("Permissions-Policy"); got != want {
+		t.Errorf("Permissions-Policy = %q, want %q", got, want)
+	}
 }
 
 func TestV1ApplicationsRoutes(t *testing.T) {
@@ -415,7 +433,7 @@ func TestV1ApplicationsRoutes(t *testing.T) {
 
 func TestV1UserMfaSetupRoutes(t *testing.T) {
 	router, orgRepo, userRepo, _, _, _, _, _ := newTestV1Router(t)
-	orgRepo.items["org-1"].Security.SessionPolicy = map[string]any{"mfaRememberHours": 24}
+	orgRepo.items["org-1"].Settings.MfaRememberInHours = 24
 
 	initiateRecorder := performJSONRequest(t, router, http.MethodPost, "/api/v1/users/user-1/mfa-setup/initiate", map[string]any{
 		"mfaType": "app",
@@ -953,15 +971,6 @@ func TestV1AuthLoginRequiresRadiusMfaRoute(t *testing.T) {
 }
 
 func TestV1AuthLoginRequiresPushMfaRoute(t *testing.T) {
-	originalSendPushAuthentication := appauth.SendPushAuthenticationForTest()
-	appauth.SetSendPushAuthenticationForTest(func(ctx context.Context, config appauth.PushProviderConfigForTest, receiver string, title string, message string) error {
-		if receiver != "device-token-1" {
-			return apperrors.NewInvalidArgument("unexpected push receiver")
-		}
-		return nil
-	})
-	defer appauth.SetSendPushAuthenticationForTest(originalSendPushAuthentication)
-
 	router, _, userRepo, _, providerRepo, _, _, _ := newTestV1Router(t)
 	userRepo.items["user-1"].MfaMethods = []userdomain.UserMfaMethod{
 		{
@@ -984,6 +993,7 @@ func TestV1AuthLoginRequiresPushMfaRoute(t *testing.T) {
 		Category:       "Notification",
 		ProviderType:   "Pushbullet",
 		ClientSecret:   "push-secret",
+		Enabled:        true,
 		CreatedAt:      fixedNow(),
 		UpdatedAt:      fixedNow(),
 		Revision:       1,
@@ -2810,10 +2820,12 @@ func newTestV1RouterWithSessions(t *testing.T) (chi.Router, *fakeOrganizationRep
 					OrganizationID:       "org-1",
 					Languages:            []string{"en"},
 					DefaultApplicationID: "01a00000-0000-7000-8000-0000000000a1",
+					// 记住时长的唯一来源：组织管理详情页写入的 settings 列。
+					MfaRememberInHours: 24,
 				},
 				Security: orgdomain.OrganizationSecurityPolicy{
 					OrganizationID: "org-1",
-					SessionPolicy:  map[string]any{"idleTimeoutMinutes": 30, "mfaRememberHours": 24},
+					SessionPolicy:  map[string]any{"idleTimeoutMinutes": 30},
 				},
 			},
 		},
@@ -3076,6 +3088,13 @@ func newTestV1RouterWithSessions(t *testing.T) (chi.Router, *fakeOrganizationRep
 	recordRepo := &fakeRecordRepository{items: map[string]*recordsdomain.Record{}}
 	verificationRepo := &fakeVerificationRepository{items: map[string]*verificationsdomain.Verification{}}
 	lockoutRepo := &fakeLockoutAttemptRepository{items: map[string]*lockoutattempts.Attempt{}}
+	// Route tests present deterministic fixture IDs as cookie values. Model the
+	// new credential contract by giving each fixture the matching token hash.
+	for id, item := range sessionRepo.items {
+		if item.TokenHash == "" {
+			item.TokenHash = sessiondomain.HashCredential(id)
+		}
+	}
 	uow := &fakeUnitOfWork{applications: applicationRepo, authorizationCodes: authorizationCodeRepo, consents: consentRepo, groups: groupRepo, organizations: orgRepo, permissions: permissionRepo, providers: providerRepo, roles: roleRepo, sessions: sessionRepo, tokens: tokenRepo, mfaChallenges: challengeRepo, users: userRepo, records: recordRepo, verifications: verificationRepo, lockoutAttempts: lockoutRepo, enforcers: enforcerRepo, models: modelRepo}
 	applicationService := appapplications.NewService(fixedClock{}, &fixedUUID{values: []string{"00000000-0000-0000-0000-000000000301"}}, uow)
 	orgService := apporganizations.NewService(fixedClock{}, &fixedUUID{values: []string{"00000000-0000-0000-0000-000000000101"}}, uow)
@@ -3276,6 +3295,7 @@ func (g *fixedUUID) NewString() (string, error) {
 }
 
 type fakeUnitOfWork struct {
+	audituow.AuditUOW
 	applications       *fakeApplicationRepository
 	authorizationCodes *fakeAuthorizationCodeRepository
 	consents           *fakeConsentRepository
@@ -3356,7 +3376,33 @@ func (u *fakeUnitOfWork) CaptchaProviders() captchaproviderdomain.Repository {
 }
 
 func (u *fakeUnitOfWork) NotificationProviders() notificationproviderdomain.Repository {
-	return nil
+	return &fakeNotificationProviderRepository{provider: &notificationproviderdomain.NotificationProvider{
+		ID: "provider-push-1", OrganizationID: "org-1", ProviderType: "pushbullet",
+		AccessToken: "synthetic-native-push-token", IsEnabled: true,
+	}}
+}
+
+type fakeNotificationProviderRepository struct {
+	notificationproviderdomain.Repository
+	provider *notificationproviderdomain.NotificationProvider
+}
+
+func (r *fakeNotificationProviderRepository) GetByID(_ context.Context, id string) (*notificationproviderdomain.NotificationProvider, error) {
+	if r.provider == nil || r.provider.ID != id {
+		return nil, apperrors.NewNotFound("notification provider not found")
+	}
+	return r.provider, nil
+}
+
+func (r *fakeNotificationProviderRepository) GetByIDForOrganization(_ context.Context, id, organizationID string) (*notificationproviderdomain.NotificationProvider, error) {
+	provider, err := r.GetByID(context.Background(), id)
+	if err != nil {
+		return nil, err
+	}
+	if provider.OrganizationID != organizationID {
+		return nil, apperrors.NewNotFound("notification provider not found")
+	}
+	return provider, nil
 }
 
 func (u *fakeUnitOfWork) Notifications() notificationsdomain.Repository {
@@ -3555,7 +3601,7 @@ func (u *fakeUnitOfWork) LockoutAttempts() lockoutattempts.Repository {
 }
 
 func (u *fakeUnitOfWork) Actions() actionsdomain.Repository { return nil }
-func (u fakeUnitOfWork) Outbox() domainoutbox.Repository    { return nil }
+func (u *fakeUnitOfWork) Outbox() domainoutbox.Repository   { return u.OutboxOrNoop(nil) }
 
 func (u *fakeUnitOfWork) Metering() meteringdomain.Repository { return nil }
 
@@ -3811,6 +3857,15 @@ func (r *fakeMfaChallengeRepository) Update(ctx context.Context, challenge *mfac
 	return nil
 }
 
+func (r *fakeMfaChallengeRepository) Consume(_ context.Context, challenge *mfachallengedomain.Challenge) error {
+	current, ok := r.items[challenge.ID]
+	if !ok || current.Revision != challenge.Revision || current.State != challenge.State {
+		return apperrors.NewConflict("login challenge state changed")
+	}
+	delete(r.items, challenge.ID)
+	return nil
+}
+
 func (r *fakeMfaChallengeRepository) Delete(ctx context.Context, id string) error {
 	if _, ok := r.items[id]; !ok {
 		return apperrors.NewNotFound("login challenge not found")
@@ -3825,6 +3880,17 @@ func (r *fakeSessionRepository) GetByID(ctx context.Context, id string) (*sessio
 		return nil, apperrors.NewNotFound("session not found")
 	}
 	return session, nil
+}
+
+func (r *fakeSessionRepository) GetByTokenHash(ctx context.Context, tokenHash string) (*sessiondomain.Session, error) {
+	for _, session := range r.items {
+		if session.TokenHash == tokenHash {
+			return session, nil
+		}
+	}
+	// Test fixtures predate credentials; the raw fixture ID is also accepted
+	// here so route tests can keep using their deterministic cookie values.
+	return r.GetByID(ctx, tokenHash)
 }
 
 func (r *fakeSessionRepository) GetByIDForOrganization(ctx context.Context, id, organizationID string) (*sessiondomain.Session, error) {

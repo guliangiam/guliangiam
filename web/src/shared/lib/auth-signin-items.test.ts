@@ -13,6 +13,8 @@ import {
   getSigninMethodName,
   getUsernamePlaceholder,
   isCustomSigninItem,
+  getOuterBackground,
+  isSafeInlineBackgroundUrl,
   DEFAULT_APPLICATION_NAME,
   DEFAULT_ORGANIZATION_NAME,
   type SigninItemConfig,
@@ -449,6 +451,48 @@ describe("isCustomSigninItem", () => {
 
   it("returns false when isCustom is false and name does not start with Text", () => {
     expect(isCustomSigninItem({ name: "Username", isCustom: false })).toBe(false);
+  });
+});
+
+// FE-B-17：预览帧与真实壳共用同一背景回退裁决——可能出现「预览刷得出、线上是默认底」
+// 或反向的确定性偏差，一律由这两个函数统一裁定。
+describe("getOuterBackground / isSafeInlineBackgroundUrl", () => {
+  it("accepts a plain background url", () => {
+    expect(isSafeInlineBackgroundUrl("https://cdn.example.com/bg.png")).toBe(true);
+  });
+
+  it("rejects values that could close the url() token", () => {
+    expect(isSafeInlineBackgroundUrl('https://a.example/1.png") , url(https://evil.example)')).toBe(
+      false,
+    );
+    expect(isSafeInlineBackgroundUrl("https://a.example/1'.png")).toBe(false);
+    expect(isSafeInlineBackgroundUrl("https://a.example/1\\.png")).toBe(false);
+    expect(isSafeInlineBackgroundUrl("https://a.example/1 2.png")).toBe(false);
+  });
+
+  it("rejects empty values", () => {
+    expect(isSafeInlineBackgroundUrl("")).toBe(false);
+    expect(isSafeInlineBackgroundUrl("   ")).toBe(false);
+    expect(isSafeInlineBackgroundUrl(null)).toBe(false);
+    expect(isSafeInlineBackgroundUrl(undefined)).toBe(false);
+  });
+
+  it("inlines a safe background url", () => {
+    expect(getOuterBackground("https://cdn.example.com/bg.png")).toContain(
+      "url(https://cdn.example.com/bg.png)",
+    );
+  });
+
+  it("falls back to the default gradient for an unsafe url", () => {
+    const css = getOuterBackground('https://a.example/1.png") , url(https://evil.example/2.png');
+    expect(css).not.toContain("evil.example");
+    expect(css).not.toContain("a.example");
+    expect(css).toContain("radial-gradient");
+  });
+
+  it("falls back identically when nothing is configured", () => {
+    expect(getOuterBackground()).toBe(getOuterBackground(null));
+    expect(getOuterBackground("")).toBe(getOuterBackground(undefined));
   });
 });
 

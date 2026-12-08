@@ -245,6 +245,9 @@ func TestWorker_MaxRetries_GoDead(t *testing.T) {
 	if len(repo.dead) != 1 {
 		t.Errorf("dead count = %d, want 1", len(repo.dead))
 	}
+	if handler.calls != 0 {
+		t.Errorf("handler calls = %d, want 0 after retry budget is exhausted", handler.calls)
+	}
 }
 
 func TestWorker_PermanentFailure_MarkDeadImmediately(t *testing.T) {

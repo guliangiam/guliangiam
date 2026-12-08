@@ -7,13 +7,17 @@ package passwordhistory
 
 import (
 	"crypto/sha256"
+	"crypto/subtle"
 	"encoding/hex"
 	"log/slog"
+	"strconv"
 	"strings"
 	"sync"
 
 	"github.com/alexedwards/argon2id"
 	"github.com/guliangiam/guliangiam/internal/platform/config"
+	apperrors "github.com/guliangiam/guliangiam/internal/platform/errors"
+	"golang.org/x/crypto/argon2"
 )
 
 const (
@@ -30,6 +34,13 @@ const (
 	argon2Parallelism = 2
 	argon2SaltLength  = 16
 	argon2KeyLength   = 32
+
+	maxArgon2HashLength        = 256
+	maxArgon2ParamsLength      = len("m=262144,t=10,p=32")
+	minArgon2SaltEncodedLength = 11
+	maxArgon2SaltEncodedLength = 86
+	minArgon2KeyEncodedLength  = 22
+	maxArgon2KeyEncodedLength  = 86
 )
 
 // Pepper returns the pepper for password history hashing.
@@ -74,18 +85,71 @@ func Hash(password string) (string, error) {
 	})
 }
 
+// DecodeHash uses Sscanf, which accepts trailing data and non-canonical numbers.
+func hasValidArgon2Params(encoded string) bool {
+	memoryField, rest, ok := strings.Cut(encoded, ",")
+	iterationsField, parallelismField, ok := strings.Cut(rest, ",")
+	if !ok || strings.Contains(parallelismField, ",") {
+		return false
+	}
+	memoryText, memoryOK := strings.CutPrefix(memoryField, "m=")
+	iterationsText, iterationsOK := strings.CutPrefix(iterationsField, "t=")
+	parallelismText, parallelismOK := strings.CutPrefix(parallelismField, "p=")
+	if !memoryOK || !iterationsOK || !parallelismOK {
+		return false
+	}
+	memory, memoryErr := strconv.ParseUint(memoryText, 10, 32)
+	iterations, iterationsErr := strconv.ParseUint(iterationsText, 10, 32)
+	parallelism, parallelismErr := strconv.ParseUint(parallelismText, 10, 32)
+	return memoryErr == nil && iterationsErr == nil && parallelismErr == nil &&
+		strconv.FormatUint(memory, 10) == memoryText &&
+		strconv.FormatUint(iterations, 10) == iterationsText &&
+		strconv.FormatUint(parallelism, 10) == parallelismText
+}
+
+// Bound untrusted encoded material before DecodeHash allocates decoded salt/key buffers.
+func hasValidArgon2Envelope(storedHash string) bool {
+	if len(storedHash) > maxArgon2HashLength {
+		return false
+	}
+	parts := strings.Split(storedHash, "$")
+	if len(parts) != 6 || parts[0] != "" || parts[1] != "argon2id" || parts[2] != "v=19" {
+		return false
+	}
+	return len(parts[3]) <= maxArgon2ParamsLength && hasValidArgon2Params(parts[3]) &&
+		len(parts[4]) >= minArgon2SaltEncodedLength && len(parts[4]) <= maxArgon2SaltEncodedLength &&
+		len(parts[5]) >= minArgon2KeyEncodedLength && len(parts[5]) <= maxArgon2KeyEncodedLength
+}
+
 // Verify compares a plaintext password against a stored history hash.
 // It supports both:
 //   - Legacy SHA-256 hashes (64-char hex string, no prefix)
 //   - Argon2id hashes (prefixed with "$argon2id$")
 func Verify(password, storedHash string) (bool, error) {
-	// Detect legacy SHA-256 hash: no argon2id prefix.
-	if !strings.HasPrefix(storedHash, Argon2IDPrefix) {
-		sum := sha256.Sum256([]byte(DefaultPepper + password))
-		return hex.EncodeToString(sum[:]) == storedHash, nil
+	if strings.HasPrefix(storedHash, Argon2IDPrefix) {
+		if !hasValidArgon2Envelope(storedHash) {
+			return false, apperrors.NewInternal("invalid password history hash")
+		}
+		params, salt, key, err := argon2id.DecodeHash(storedHash)
+		if err != nil || params.Iterations < 1 || params.Iterations > 10 ||
+			params.Parallelism < 1 || params.Parallelism > 32 ||
+			params.Memory < 8*uint32(params.Parallelism) || params.Memory > 256*1024 ||
+			params.SaltLength < 8 || params.SaltLength > 64 ||
+			params.KeyLength < 16 || params.KeyLength > 64 {
+			return false, apperrors.NewInternal("invalid password history hash")
+		}
+		otherKey := argon2.IDKey([]byte(Pepper()+password), salt, params.Iterations, params.Memory, params.Parallelism, params.KeyLength)
+		return subtle.ConstantTimeCompare(key, otherKey) == 1, nil
 	}
-
-	return argon2id.ComparePasswordAndHash(Pepper()+password, storedHash)
+	if len(storedHash) != hex.EncodedLen(sha256.Size) {
+		return false, apperrors.NewInternal("invalid password history hash")
+	}
+	storedDigest, err := hex.DecodeString(storedHash)
+	if err != nil || len(storedDigest) != sha256.Size {
+		return false, apperrors.NewInternal("invalid password history hash")
+	}
+	expected := sha256.Sum256([]byte(DefaultPepper + password))
+	return subtle.ConstantTimeCompare(storedDigest, expected[:]) == 1, nil
 }
 
 // LegacySHA256 returns the legacy peppered SHA-256 hash. It exists only for

@@ -160,7 +160,13 @@ export default function InvitationsPage() {
             );
             const run = (action: InvitationBulkAction) => {
               if (selected.length === 0) return;
-              bulkActionMutation.mutate({ action, ids: selected.map((record) => record.id) });
+              bulkActionMutation.mutate({
+                action,
+                items: selected.map((record) => ({
+                  id: record.id,
+                  organizationId: record.organizationId,
+                })),
+              });
             };
             return renderInvitationBulkActions({
               sendLabel: tr("invitation.bulkSend", "Bulk Send"),
@@ -224,7 +230,12 @@ export default function InvitationsPage() {
                   <PermissionGuard action="invitation:write" resource="invitations" fallback={null}>
                     <Popconfirm
                       title={tr("invitation.sendConfirm", "Send this invitation?")}
-                      onConfirm={() => sendMutation.mutate(record.id)}
+                      onConfirm={() =>
+                        sendMutation.mutate({
+                          id: record.id,
+                          organizationId: record.organizationId,
+                        })
+                      }
                     >
                       <Button type="link" size="small" disabled={record.status !== "pending"}>
                         {tr("invitation.send", "Send")}
@@ -242,7 +253,12 @@ export default function InvitationsPage() {
                   <PermissionGuard action="invitation:write" resource="invitations" fallback={null}>
                     <Popconfirm
                       title={tr("invitation.revokeConfirm", "Revoke this invitation?")}
-                      onConfirm={() => revokeMutation.mutate(record.id)}
+                      onConfirm={() =>
+                        revokeMutation.mutate({
+                          id: record.id,
+                          organizationId: record.organizationId,
+                        })
+                      }
                     >
                       <Button
                         type="link"
@@ -257,7 +273,12 @@ export default function InvitationsPage() {
                   <PermissionGuard action="invitation:write" resource="invitations" fallback={null}>
                     <Popconfirm
                       title={tr("invitation.resendConfirm", "Resend this invitation?")}
-                      onConfirm={() => resendMutation.mutate(record.id)}
+                      onConfirm={() =>
+                        resendMutation.mutate({
+                          id: record.id,
+                          organizationId: record.organizationId,
+                        })
+                      }
                     >
                       <Button type="link" size="small" disabled={record.status !== "pending"}>
                         {tr("invitation.resend", "Resend")}

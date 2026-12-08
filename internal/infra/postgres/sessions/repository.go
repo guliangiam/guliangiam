@@ -22,6 +22,40 @@ func (r Repository) GetByID(ctx context.Context, id string) (*domain.Session, er
 	return r.queryByID(ctx, queryGetSessionByID, id)
 }
 
+// GetByTokenHash resolves a session from the external cookie credential hash.
+// The returned session ID is the internal UUID; callers must not use the raw
+// cookie value as a repository key after this point (ADR-040).
+func (r Repository) GetByTokenHash(ctx context.Context, tokenHash string) (*domain.Session, error) {
+	return r.queryByID(ctx, queryGetSessionByTokenHash, tokenHash)
+}
+
+// GetActivity returns authoritative liveness fields for cache-hit validation.
+func (r Repository) GetActivity(ctx context.Context, id string) (*domain.Session, error) {
+	var (
+		session   domain.Session
+		state     string
+		expiresAt time.Time
+		revokedAt *time.Time
+		lastSeen  time.Time
+		revision  int64
+	)
+	err := r.db.QueryRow(ctx, queryGetSessionActivity, id).Scan(
+		&session.ID, &state, &expiresAt, &revokedAt, &lastSeen, &revision,
+	)
+	if err != nil {
+		if err == pgx.ErrNoRows {
+			return nil, apperrors.NewNotFound("session not found")
+		}
+		return nil, err
+	}
+	session.SessionState = domain.State(state)
+	session.ExpiresAt = expiresAt
+	session.RevokedAt = revokedAt
+	session.LastSeenAt = lastSeen
+	session.Revision = revision
+	return &session, nil
+}
+
 // GetByIDForOrganization scopes the lookup to the tenant that owns the session.
 // sessions has no organization_id column, so the SQL joins users (the same
 // association the RLS predicate uses).
@@ -31,7 +65,7 @@ func (r Repository) GetByIDForOrganization(ctx context.Context, id, organization
 
 func (r Repository) queryByID(ctx context.Context, query string, args ...any) (*domain.Session, error) {
 	var row sessionRow
-	err := r.db.QueryRow(ctx, query, args...).Scan(&row.ID, &row.UserID, &row.Username, &row.OrganizationID, &row.OrganizationSlug, &row.ApplicationID, &row.ApplicationSlug, &row.SessionState, &row.Sid, &row.DeviceInfo, &row.IPAddress, &row.UserAgent, &row.ExpiresAt, &row.RevokedAt, &row.CreatedAt, &row.LastSeenAt, &row.UpdatedAt, &row.Revision, &row.AuthenticationLevel, &row.AssuranceLevel, &row.IsPrivileged, &row.LifecycleID, &row.TicketID)
+	err := r.db.QueryRow(ctx, query, args...).Scan(&row.ID, &row.UserID, &row.Username, &row.OrganizationID, &row.OrganizationSlug, &row.ApplicationID, &row.ApplicationSlug, &row.SessionState, &row.Sid, &row.DeviceInfo, &row.IPAddress, &row.UserAgent, &row.ExpiresAt, &row.RevokedAt, &row.CreatedAt, &row.LastSeenAt, &row.UpdatedAt, &row.Revision, &row.AuthenticationLevel, &row.AssuranceLevel, &row.IsPrivileged, &row.LifecycleID, &row.TicketID, &row.TokenHash)
 	if err != nil {
 		if err == pgx.ErrNoRows {
 			return nil, apperrors.NewNotFound("session not found")
@@ -59,7 +93,7 @@ func (r Repository) List(ctx context.Context, query domain.ListQuery) ([]*domain
 	items := make([]*domain.Session, 0, shared.ClampPageSize(query.PageSize))
 	for rows.Next() {
 		var row sessionRow
-		if err := rows.Scan(&row.ID, &row.UserID, &row.Username, &row.OrganizationID, &row.OrganizationSlug, &row.ApplicationID, &row.ApplicationSlug, &row.SessionState, &row.Sid, &row.DeviceInfo, &row.IPAddress, &row.UserAgent, &row.ExpiresAt, &row.RevokedAt, &row.CreatedAt, &row.LastSeenAt, &row.UpdatedAt, &row.Revision, &row.AuthenticationLevel, &row.AssuranceLevel, &row.IsPrivileged, &row.LifecycleID, &row.TicketID); err != nil {
+		if err := rows.Scan(&row.ID, &row.UserID, &row.Username, &row.OrganizationID, &row.OrganizationSlug, &row.ApplicationID, &row.ApplicationSlug, &row.SessionState, &row.Sid, &row.DeviceInfo, &row.IPAddress, &row.UserAgent, &row.ExpiresAt, &row.RevokedAt, &row.CreatedAt, &row.LastSeenAt, &row.UpdatedAt, &row.Revision, &row.AuthenticationLevel, &row.AssuranceLevel, &row.IsPrivileged, &row.LifecycleID, &row.TicketID, &row.TokenHash); err != nil {
 			return nil, 0, err
 		}
 
@@ -100,6 +134,13 @@ func (r Repository) Create(ctx context.Context, session *domain.Session) error {
 		session.CreatedAt, session.LastSeenAt, session.UpdatedAt, session.Revision,
 		authLevel, assuranceLevel,
 	)
+	if err != nil {
+		return err
+	}
+	if session.TokenHash == "" {
+		return apperrors.NewInternal("session token hash is required")
+	}
+	_, err = r.db.Exec(ctx, queryInsertSessionCredential, session.ID, session.TokenHash, 1)
 	return err
 }
 

@@ -9,10 +9,12 @@ import (
 	appuow "github.com/guliangiam/guliangiam/internal/app/uow"
 	applications "github.com/guliangiam/guliangiam/internal/domain/applications"
 	ldapdomain "github.com/guliangiam/guliangiam/internal/domain/ldaps"
+	notificationproviderdomain "github.com/guliangiam/guliangiam/internal/domain/notificationproviders"
 	providerdomain "github.com/guliangiam/guliangiam/internal/domain/providers"
 	qrcodedomain "github.com/guliangiam/guliangiam/internal/domain/qrcodesessions"
 	qrmock "github.com/guliangiam/guliangiam/internal/domain/qrcodesessions/mock"
 	sessiondomain "github.com/guliangiam/guliangiam/internal/domain/sessions"
+	userdomain "github.com/guliangiam/guliangiam/internal/domain/users"
 	apperrors "github.com/guliangiam/guliangiam/internal/platform/errors"
 	"go.uber.org/mock/gomock"
 )
@@ -105,6 +107,11 @@ func (r *staticLdapRepository) Delete(ctx context.Context, id, organizationID st
 type rotationTestProviderRepository struct {
 	providerdomain.Repository
 	provider *providerdomain.Provider
+	config   map[string]any
+}
+
+func (r rotationTestProviderRepository) GetConfig(_ context.Context, providerID string) (*providerdomain.ProviderConfig, error) {
+	return &providerdomain.ProviderConfig{ProviderID: providerID, Config: r.config}, nil
 }
 
 func (r rotationTestProviderRepository) GetByID(ctx context.Context, id string) (*providerdomain.Provider, error) {
@@ -114,13 +121,25 @@ func (r rotationTestProviderRepository) GetByID(ctx context.Context, id string) 
 	return r.provider, nil
 }
 
+func (r rotationTestProviderRepository) GetByIDForOrganization(ctx context.Context, id, organizationID string) (*providerdomain.Provider, error) {
+	provider, err := r.GetByID(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	if provider.OrganizationID != organizationID {
+		return nil, apperrors.NewNotFound("provider not found")
+	}
+	return provider, nil
+}
+
 // rotationTestUnitOfWork 复刻真实事务的回滚语义：闭包返回错误时会话表回滚到
 // 调用前的快照。这样测试才能证伪「失败仍留下新会话」。
 type rotationTestUnitOfWork struct {
-	loginTestUnitOfWork
-	sessRepo     *recordingSessionRepository
-	ldapRepo     ldapdomain.Repository
-	providerRepo providerdomain.Repository
+	*loginTestUnitOfWork
+	sessRepo              *recordingSessionRepository
+	ldapRepo              ldapdomain.Repository
+	providerRepo          providerdomain.Repository
+	notificationProviders notificationproviderdomain.Repository
 }
 
 func (u rotationTestUnitOfWork) Sessions() sessiondomain.Repository { return u.sessRepo }
@@ -129,9 +148,13 @@ func (u rotationTestUnitOfWork) Ldaps() ldapdomain.Repository { return u.ldapRep
 
 func (u rotationTestUnitOfWork) Providers() providerdomain.Repository { return u.providerRepo }
 
+func (u rotationTestUnitOfWork) NotificationProviders() notificationproviderdomain.Repository {
+	return u.notificationProviders
+}
+
 func (u rotationTestUnitOfWork) WithinTransaction(ctx context.Context, fn func(context.Context, appuow.UnitOfWork) error) error {
 	before := u.sessRepo.snapshot()
-	if err := fn(ctx, u); err != nil {
+	if err := fn(ctx, &u); err != nil {
 		u.sessRepo.restore(before)
 		return err
 	}
@@ -192,6 +215,52 @@ func TestLogin_RevokePreviousSessionFails_RollsBackRotation(t *testing.T) {
 	}
 	if len(repo.sessions) != 0 {
 		t.Fatalf("sessions = %d, want 0 after rollback", len(repo.sessions))
+	}
+}
+
+// TestLoginWithLDAP_AutoRegisterPersistsIdentity 钉住首次 LDAP 登录：
+// Users().Create 不写 user_identities，身份链接必须在同一事务内显式创建。
+func TestLoginWithLDAP_AutoRegisterPersistsIdentity(t *testing.T) {
+	originalBind := ldapBindAndSearchFunc
+	ldapBindAndSearchFunc = func(ctx context.Context, host string, port int, bindDN, bindPassword, baseDN string, useTLS bool, username, password, filter, attributeName string) (*LdapUserInfo, error) {
+		return &LdapUserInfo{UID: "new-ldap-user", CommonName: "New LDAP User", Email: "new@example.com", DN: "uid=new-ldap-user,dc=example,dc=com"}, nil
+	}
+	t.Cleanup(func() { ldapBindAndSearchFunc = originalBind })
+
+	org := newTestOrg()
+	existing := newTestUser()
+	app := newTestApp()
+	base := newTestUow(org, existing, app)
+	// 自动注册路径按 provider identity / username 查找，两者都必须未命中。
+	base.userRepo.usersByOrg[org.ID] = map[string]*userdomain.User{}
+	sess := &recordingSessionRepository{loginTestSessionRepository: base.sessRepo}
+	base.sessRepo = nil
+	uow := rotationTestUnitOfWork{
+		loginTestUnitOfWork: base,
+		sessRepo:            sess,
+		ldapRepo: &staticLdapRepository{ldap: &ldapdomain.Ldap{
+			ID: rotationTestLdapID, OrganizationID: testOrgID, Host: "ldap.example.com",
+			Port: 389, BaseDN: "dc=example,dc=com", IsEnabled: true,
+		}},
+	}
+	svc := newRotationTestService(uow)
+
+	_, err := svc.LoginWithLDAP(context.Background(), LdapLoginCommand{
+		OrganizationSlug: testOrgSlug, Username: "new-ldap-user", Password: "ldap-secret",
+		LdapID: rotationTestLdapID, ApplicationID: testAppID,
+	})
+	if err != nil {
+		t.Fatalf("LoginWithLDAP() error = %v", err)
+	}
+	if len(base.userRepo.created) != 1 {
+		t.Fatalf("created users = %d, want 1", len(base.userRepo.created))
+	}
+	if len(base.userRepo.createdIdentities) != 1 {
+		t.Fatalf("created identities = %d, want 1", len(base.userRepo.createdIdentities))
+	}
+	identity := base.userRepo.createdIdentities[0]
+	if identity.ProviderID != rotationTestLdapID || identity.Subject != "new-ldap-user" || identity.UserID != base.userRepo.created[0].ID {
+		t.Fatalf("unexpected identity: %+v", identity)
 	}
 }
 
@@ -363,15 +432,15 @@ func TestExchangeQRCode_RevokePreviousSessionFails_RollsBackRotation(t *testing.
 		session.Username = user.Username
 	})
 	qrRepo := qrmock.NewMockRepository(ctrl)
-	qrRepo.EXPECT().GetByCodeID(gomock.Any(), confirmed.CodeID).Return(confirmed, nil)
-	qrRepo.EXPECT().DeleteByCodeID(gomock.Any(), confirmed.CodeID).Return(nil)
+	qrRepo.EXPECT().GetByCodeID(gomock.Any(), confirmed.CodeID).Return(confirmed, nil).Times(2)
+	qrRepo.EXPECT().DeleteConfirmed(gomock.Any(), confirmed.CodeID, confirmed.Revision, gomock.Any()).Return(int64(1), nil)
 
 	repo := &recordingSessionRepository{
 		loginTestSessionRepository: &loginTestSessionRepository{},
 		revokeErr:                  errors.New("connection reset by peer"),
 	}
 	uow := rotationTestUnitOfWork{
-		loginTestUnitOfWork: loginTestUnitOfWork{
+		loginTestUnitOfWork: &loginTestUnitOfWork{
 			orgRepo:  newQRTestOrgRepository(org),
 			userRepo: newQRTestUserRepository(user),
 			appRepo:  &loginTestAppRepository{apps: map[string]*applications.Application{app.ID: app}},
@@ -460,11 +529,16 @@ func TestEnablePushMfa_RevokePreviousSessionFails_RollsBackRotation(t *testing.T
 		OrganizationID: testOrgID,
 		Name:           "corp-push",
 		Category:       providerdomain.ProviderCategory("Notification"),
+		ProviderType:   providerdomain.ProviderType("pushbullet"),
 		Enabled:        true,
+	}}
+	uow.notificationProviders = &pushNativeProviderRepository{provider: &notificationproviderdomain.NotificationProvider{
+		ID: rotationTestPushProviderID, OrganizationID: testOrgID, ProviderType: "pushbullet",
+		AccessToken: "synthetic-native-token", IsEnabled: true,
 	}}
 	svc := newRotationTestService(uow)
 
-	newSessionID, err := svc.EnablePushMfa(context.Background(), EnablePushMfaCommand{
+	newSessionID, _, err := svc.EnablePushMfa(context.Background(), EnablePushMfaCommand{
 		UserID:            testUserID,
 		MfaPushReceiver:   "push@example.com",
 		MfaPushProvider:   rotationTestPushProviderID,

@@ -1,6 +1,8 @@
 package orders
 
 import (
+	commerceuow "github.com/guliangiam/guliangiam/internal/app/uow/commerce"
+
 	"context"
 	"testing"
 	"time"
@@ -21,7 +23,7 @@ func newStockService(repo *mockOrderRepo, products ...*productdomain.Product) Se
 	return Service{
 		Clock: fakeClock{fixedTime: time.Now()},
 		UUID:  &fakeUUIDGenerator{fixedID: "order-1"},
-		UOW:   testUnitOfWork{orderRepo: repo, productRepo: &mockProductRepo{products: products}},
+		UOW:   commerceuow.NewUnitOfWork(&testUnitOfWork{orderRepo: repo, productRepo: &mockProductRepo{products: products}}),
 	}
 }
 

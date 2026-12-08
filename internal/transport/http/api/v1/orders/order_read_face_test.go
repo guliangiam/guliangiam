@@ -8,6 +8,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/guliangiam/guliangiam/internal/platform/clock"
+
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
 	apppkg "github.com/guliangiam/guliangiam/internal/app/orders"
@@ -31,7 +33,7 @@ func newReadFaceRouter(t *testing.T, order *orderdomain.Order) chi.Router {
 	t.Helper()
 
 	ctrl := gomock.NewController(t)
-	uow := uowmock.NewMockUnitOfWork(ctrl)
+	uow := uowmock.NewCommerceAuditUnitOfWork(ctrl)
 	repo := ordersmock.NewMockRepository(ctrl)
 
 	uow.EXPECT().Orders().Return(repo).AnyTimes()
@@ -41,7 +43,7 @@ func newReadFaceRouter(t *testing.T, order *orderdomain.Order) chi.Router {
 	router.Use(middleware.RequestID)
 	router.Use(middleware.Recoverer)
 	router.Use(httpmw.ETagCacheMiddleware(httpmw.DefaultETagConfig()))
-	RegisterChiRoutes(router, Handler{Service: apppkg.Service{UOW: uow}})
+	RegisterChiRoutes(router, Handler{Service: apppkg.Service{Clock: clock.SystemClock{}, UOW: uow}})
 	return router
 }
 

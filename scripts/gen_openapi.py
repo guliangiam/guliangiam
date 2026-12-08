@@ -45,6 +45,14 @@ MULTIPART_FILE_ONLY_OPERATIONS = {"RecognizeUserIdentityDocument"}
 # These publish the manager's JWK/JWKS types verbatim; a generic "object" would
 # hide the algorithm family (kty/alg/crv) an RP has to dispatch on.
 JWKS_OPERATIONS = {"GetJWKS", "GetJWKSByApplication", "GetGMJWKS"}
+# Discovery GET endpoints whose query parameters are read straight from the URL
+# instead of a request struct, so the accessor scan cannot derive them.
+# (name, required) pairs; the handler still rejects anything else.
+EXPLICIT_QUERY_PARAMS = {
+    # ownerSlug is optional: omitting it selects application-slug-only lookup,
+    # which is what `/login/{applicationSlug}` relies on.
+    "ResolveApplication": [("appSlug", True), ("ownerSlug", False)],
+}
 
 # Header and redirect descriptions stay here (they are presentation, not
 # contract); the names themselves come from route.Definition.ResponseHeaders.
@@ -347,8 +355,8 @@ def extract_path_params(pattern):
 
 
 def is_list_endpoint(op_id, pattern):
-    """Check if an endpoint is a list endpoint."""
-    return op_id.startswith("List") or op_id.startswith("ScimList")
+    """Check if an endpoint is an offset-paginated list endpoint."""
+    return op_id != "ListSelfRadiusMfaProviders" and (op_id.startswith("List") or op_id.startswith("ScimList"))
 
 
 # --- Query parameter contract -------------------------------------------------
@@ -700,6 +708,7 @@ def infer_response_schema(op, is_create):
         "PostAuthTrustedDeviceRegister": "TrustedDeviceView",
         "GetAuthTrustedDevices": "TrustedDeviceListResponse",
         "ListUserTrustedDevices": "TrustedDeviceListResponse",
+        "ListSelfRadiusMfaProviders": "RadiusMfaProviderOptionList",
         "PostAuthStepUpBegin": "StepUpBeginResponse",
         "PostAuthStepUpFinish": "StepUpFinishResponse",
         "PostAuthRememberMeIssue": "RememberMeTokenResponse",
@@ -730,6 +739,10 @@ def infer_response_schema(op, is_create):
         # object and a `List*` default as offset paginated with a total, and the
         # transcript has neither a page index nor a total (42.3.13 条 1).
         "GetEntryTranscript": "EntryTranscriptPage",
+        # Export endpoints serve the full unmasked PEM material under a
+        # dedicated permission point (certs:export / keys:export).
+        "ExportCert": "CertExportResponse",
+        "ExportKey": "KeyExportResponse",
     }
     if op["operationId"] in auth_responses:
         return auth_responses[op["operationId"]]
@@ -859,10 +872,12 @@ def generate_openapi(defs):
             # parameter the server ignores (`query_param_index`).
             is_list = is_list_endpoint(op["operationId"], pattern)
             query_params, bool_params = query_param_index().get(pattern, (set(), set()))
+            params_emitted = False
             if is_list and method == "get":
                 names = sorted(query_params, key=lambda n: (query_component_for(pattern, n) is None, n))
                 if names and not has_params:
                     lines.append("      parameters:")
+                    params_emitted = True
                 for name in names:
                     component = query_component_for(pattern, name)
                     if component is not None:
@@ -873,6 +888,17 @@ def generate_openapi(defs):
                     lines.append("          required: false")
                     lines.append("          schema:")
                     lines.append("            type: boolean" if name in bool_params else "            type: string")
+
+            if method == "get" and not has_params and not params_emitted:
+                explicit = EXPLICIT_QUERY_PARAMS.get(op["operationId"])
+                if explicit:
+                    lines.append("      parameters:")
+                    for name, required in explicit:
+                        lines.append(f"        - name: {name}")
+                        lines.append("          in: query")
+                        lines.append("          required: " + ("true" if required else "false"))
+                        lines.append("          schema:")
+                        lines.append("            type: string")
 
             # Request body for POST/PUT/PATCH
             if method in ("post", "put", "patch"):
@@ -1345,6 +1371,88 @@ def generate_openapi(defs):
     return "\n".join(lines)
 
 
+def provider_request_schema(*, patch: bool) -> str:
+    fields = [
+        ("displayName", "string"),
+        ("category", "string"),
+        ("providerType", "string"),
+        ("subType", "string"),
+        ("method", "string"),
+        ("clientId", "string"),
+        ("clientSecret", "string"),
+        ("clientId2", "string"),
+        ("clientSecret2", "string"),
+        ("providerUrl", "string"),
+        ("authUrl", "string"),
+        ("tokenUrl", "string"),
+        ("userInfoUrl", "string"),
+        ("callbackUrl", "string"),
+        ("signingAlg", "string"),
+        ("scopes", "array"),
+        ("idpEntityId", "string"),
+        ("ssoUrl", "string"),
+        ("sloUrl", "string"),
+        ("metadata", "string"),
+        ("issuerUrl", "string"),
+        ("region", "string"),
+        ("host", "string"),
+        ("port", "integer"),
+        ("databaseType", "string"),
+        ("userMapping", "object"),
+        ("template", "string"),
+        ("customApi", "string"),
+        ("customHeader", "string"),
+        ("customBody", "string"),
+        ("admin", "string"),
+        ("password", "string"),
+        ("appSecret", "string"),
+        ("appId", "string"),
+        ("agentId", "string"),
+        ("contentType", "string"),
+        ("sender", "string"),
+        ("receiver", "string"),
+        ("emailRegex", "string"),
+        ("enablePkce", "boolean"),
+        ("enableProxy", "boolean"),
+        ("httpHeaders", "string_map"),
+        ("requireMessageAuthenticator", "boolean"),
+        ("enableSignAuthnRequest", "boolean"),
+        ("customLogoutUrl", "string"),
+        ("customLogo", "string"),
+        ("cert", "string"),
+        ("state", "string"),
+    ]
+    required = []
+    if not patch:
+        fields = [("organizationId", "string"), ("name", "string"), *fields]
+        required = ["organizationId", "name", "displayName", "category", "providerType"]
+    else:
+        fields.append(("revision", "integer"))
+
+    lines = ["      type: object"]
+    if required:
+        lines.append("      required:")
+        lines.extend(f"        - {name}" for name in required)
+    lines.append("      properties:")
+    for name, field_type in fields:
+        lines.append(f"        {name}:")
+        if field_type == "array":
+            lines.extend(["          type: array", "          items:", "            type: string"])
+        elif field_type == "object":
+            lines.extend(["          type: object", "          additionalProperties: true"])
+        elif field_type == "string_map":
+            lines.extend(["          type: object", "          additionalProperties:", "            type: string"])
+        else:
+            lines.append(f"          type: {field_type}")
+        if name == "appSecret":
+            if patch:
+                description = "Omit to keep the stored secret; a non-empty value rotates it. Blank values are rejected."
+            else:
+                description = "Initial application secret. Cannot be initialized together with clientSecret."
+            lines.extend(["          description: " + description])
+    return "\n".join(lines)
+
+
 def generate_component_schemas():
     """Generate all component schemas."""
     lines = []
@@ -1613,6 +1721,8 @@ def generate_component_schemas():
                 type: string
               countryCode:
                 type: string
+        mfaRememberInHours:
+          type: integer
         code:
           type: string
         redirectTo:
@@ -2430,6 +2540,8 @@ def generate_component_schemas():
           type: string
         organizationId:
           type: string
+        organizationSlug:
+          type: string
         slug:
           type: string
         name:
@@ -2459,6 +2571,8 @@ def generate_component_schemas():
         signupUrl:
           type: string
         forgetUrl:
+          type: string
+        affiliationUrl:
           type: string
         termsOfUse:
           type: string
@@ -2525,16 +2639,69 @@ def generate_component_schemas():
           format: uuid""",
         "PatchUserRequest": """      type: object
       properties:
-        displayName:
+        externalId:
           type: string
-        email:
+        signupApplicationId:
           type: string
-        phone:
+        userType:
           type: string
-        enabled:
+        status:
+          type: string
+        isAdmin:
           type: boolean
-        locked:
-          type: boolean""",
+        isForbidden:
+          type: boolean
+        isDeleted:
+          type: boolean
+        isOnline:
+          type: boolean
+        createdIp:
+          type: string
+        tag:
+          type: string
+        score:
+          type: integer
+        karma:
+          type: integer
+        ranking:
+          type: integer
+        language:
+          type: string
+        title:
+          type: string
+        balance:
+          type: number
+          format: double
+        balanceCredit:
+          type: number
+          format: double
+        balanceCurrency:
+          type: string
+        ipWhitelist:
+          type: string
+        custom1:
+          type: string
+        custom2:
+          type: string
+        custom3:
+          type: string
+        custom4:
+          type: string
+        custom5:
+          type: string
+        custom6:
+          type: string
+        custom7:
+          type: string
+        custom8:
+          type: string
+        custom9:
+          type: string
+        custom10:
+          type: string
+        revision:
+          type: integer
+          format: int64""",
         "UpdateUserProfileRequest": """      type: object
       properties:
         firstName:
@@ -2579,7 +2746,7 @@ def generate_component_schemas():
         revision:
           type: integer
           format: int64
-          description: Expected users.revision from the read API; a stale or missing value is rejected with 409.
+          description: Expected users.revision from the read API; a stale value is rejected with 412 and a missing precondition with 428.
         items:
           type: array
           items:
@@ -2614,6 +2781,8 @@ def generate_component_schemas():
         "InitiateMfaSetupRequest": """      type: object
       properties:
         mfaType:
+          type: string
+        providerId:
           type: string""",
         "VerifyMfaSetupRequest": """      type: object
       properties:
@@ -2743,40 +2912,22 @@ def generate_component_schemas():
               type: boolean
             bindUserAgent:
               type: boolean
-            mfaRememberHours:
-              type: integer
-            mfaRememberInHours:
-              type: integer
-              deprecated: true
         riskPolicy:
           type: object
           additionalProperties: true""",
-        "CreateProviderRequest": """      type: object
-      required:
-        - type
-        - name
-      properties:
-        type:
-          type: string
-        name:
-          type: string
-        category:
-          type: string
-        config:
-          type: object
-          additionalProperties: true""",
-        "PatchProviderRequest": """      type: object
-      properties:
-        name:
-          type: string
-        config:
-          type: object
-          additionalProperties: true""",
+        "CreateProviderRequest": provider_request_schema(patch=False),
+        "PatchProviderRequest": provider_request_schema(patch=True),
         "UpdateProviderConfigRequest": """      type: object
+      required:
+        - configType
       properties:
+        configType:
+          type: string
+          description: Provider configuration namespace; currently default.
         config:
           type: object
-          additionalProperties: true""",
+          additionalProperties: true
+          description: Non-secret provider configuration. Secret rotation uses PATCH /api/v1/providers/{id}.""",
         "CreatePermissionRequest": """      type: object
       required:
         - name
@@ -2901,11 +3052,29 @@ def generate_component_schemas():
       properties:
         name:
           type: string
-        description:
+        displayName:
+          type: string
+        manager:
+          type: string
+        contactEmail:
           type: string
         type:
           type: string
-          enum: [virtual, physical, department]""",
+        parentId:
+          type: string
+        isTopGroup:
+          type: boolean
+        isEnabled:
+          type: boolean
+        homepage:
+          type: string
+        users:
+          type: array
+          items:
+            type: string
+        revision:
+          type: integer
+          format: int64""",
         "BulkImportGroupsRequest": """      type: object
       properties:
         groups:
@@ -3108,7 +3277,16 @@ def generate_component_schemas():
         type:
           type: string
         provider:
-          type: string""",
+          type: string
+        generate:
+          type: boolean
+          description: Server-side key pair + self-signed X.509 generation from cryptoAlgorithm/bitSize/expireInYears; not supported for type SSL.
+        cryptoAlgorithm:
+          type: string
+        bitSize:
+          type: integer
+        expireInYears:
+          type: integer""",
         "PatchCertRequest": """      type: object
       properties:
         domain:
@@ -3122,6 +3300,30 @@ def generate_component_schemas():
         type:
           type: string
         algorithm:
+          type: string
+        generate:
+          type: boolean
+          description: Server-side asymmetric key pair generation; publicKey must be supplied when generate is false.
+        bitSize:
+          type: integer
+        privateKey:
+          type: string
+          writeOnly: true""",
+        "CertExportResponse": """      type: object
+      properties:
+        name:
+          type: string
+        certificate:
+          type: string
+        privateKey:
+          type: string""",
+        "KeyExportResponse": """      type: object
+      properties:
+        name:
+          type: string
+        publicKey:
+          type: string
+        privateKey:
           type: string""",
         "PatchKeyRequest": """      type: object
       properties:
@@ -3839,6 +4041,14 @@ def generate_component_schemas():
         organizationId:
           type: string
           format: uuid
+        termsOfUse:
+          type: string
+          maxLength: 100000
+          description: Sanitized HTML body content for the sign-in terms dialog; empty uses the built-in default.
+        privacyPolicy:
+          type: string
+          maxLength: 100000
+          description: Sanitized HTML body content for the sign-up privacy dialog; empty uses the built-in default.
         tokenSigningMethod:
           type: string
           enum:
@@ -3877,6 +4087,14 @@ def generate_component_schemas():
           type: string
         description:
           type: string
+        termsOfUse:
+          type: string
+          maxLength: 100000
+          description: HTML body content; omit to preserve the current value, send an empty string to clear it.
+        privacyPolicy:
+          type: string
+          maxLength: 100000
+          description: HTML body content; omit to preserve the current value, send an empty string to clear it.
         tokenSigningMethod:
           type: string
           enum:
@@ -4037,6 +4255,18 @@ def generate_component_schemas():
         "TrustedDeviceListResponse": """      type: array
       items:
         $ref: '#/components/schemas/TrustedDeviceView'""",
+        "RadiusMfaProviderOptionList": """      type: array
+      description: Enabled RADIUS MFA providers available to the authenticated user; contains no provider secrets.
+      items:
+        type: object
+        required:
+          - id
+          - displayName
+        properties:
+          id:
+            type: string
+          displayName:
+            type: string""",
         "StepUpBeginRequest": """      type: object
       required:
         - operationScope

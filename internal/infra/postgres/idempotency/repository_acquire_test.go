@@ -162,12 +162,16 @@ func TestTryAcquire_FailedSameHashReacquired(t *testing.T) {
 	}
 	repo := NewRepository(db, nil)
 
-	out, acquired, err := repo.TryAcquire(context.Background(), newTestRecord("h1"))
+	rec := newTestRecord("h1")
+	out, acquired, err := repo.TryAcquire(context.Background(), rec)
 	if err != nil {
 		t.Fatalf("TryAcquire: %v", err)
 	}
 	if !acquired || out == nil || out.ID != "failed-row" || out.Status != domainidem.StatusInProgress {
 		t.Fatalf("acquired=%v out=%+v, want failed row reacquired as in_progress", acquired, out)
+	}
+	if rec.ID != "failed-row" {
+		t.Fatalf("caller record ID=%q, want reacquired row ID for Complete", rec.ID)
 	}
 }
 

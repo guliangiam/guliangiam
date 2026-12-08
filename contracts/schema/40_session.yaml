@@ -146,6 +146,44 @@ fk_constraints:
   ref_table: guliangiam.users
   on_delete: CASCADE
 ---
+table_name: guliangiam.session_credentials
+pk: session_id
+columns:
+- name: session_id
+  type: UUID
+  nullable: false
+  comment: Session primary key; one credential row per session
+- name: token_hash
+  type: TEXT
+  nullable: false
+  comment: SHA-256 hex digest of the opaque session cookie bearer token; plaintext
+    never persisted
+- name: hash_version
+  type: INTEGER
+  nullable: false
+  default: '1'
+  comment: Hash algorithm version; 1 = unsalted SHA-256 of a 256-bit random token
+- name: created_at
+  type: TIMESTAMPTZ
+  nullable: false
+  default: now()
+  comment: Credential issuance timestamp
+constraints:
+- name: uq_session_credentials_token_hash
+  type: unique
+  columns:
+  - token_hash
+fk_constraints:
+- column: session_id
+  ref_table: guliangiam.sessions
+  on_delete: CASCADE
+rls: true
+rls_predicate: guliangiam.is_super_admin() OR EXISTS (SELECT 1 FROM guliangiam.sessions
+  s JOIN guliangiam.users u ON u.id = s.user_id WHERE s.id = session_credentials.session_id
+  AND u.organization_id = guliangiam.current_organization_id())
+comment: External bearer credentials for session cookies, separated from the internal
+  session primary key and OIDC sid (ADR-040).
+---
 table_name: guliangiam.access_tokens
 pk: id
 columns:

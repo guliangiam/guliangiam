@@ -22,8 +22,7 @@ export type BaseSigninItemProps = {
 type ProtocolAlertsProps = {
   authApplicationError?: string;
   authApplicationName: string;
-  brandedApplicationError?: string;
-  isBrandedApplicationError: boolean;
+  brandedApplicationAlert?: { title: string; description?: string };
   isCasLogin: boolean;
   isOauthAuthorize: boolean;
   isSamlLogin: boolean;
@@ -40,7 +39,7 @@ type ProtocolAlertsProps = {
 export function ProtocolAlerts({
   authApplicationError,
   authApplicationName,
-  isBrandedApplicationError,
+  brandedApplicationAlert,
   isCasLogin,
   isOauthAuthorize,
   isSamlLogin,
@@ -96,8 +95,13 @@ export function ProtocolAlerts({
         />
       ) : null}
 
-      {isBrandedApplicationError && !isOauthAuthorize && !isCasLogin ? (
-        <Alert showIcon type="warning" title={t("appBrandLoadFailed")} />
+      {brandedApplicationAlert && !isOauthAuthorize && !isCasLogin ? (
+        <Alert
+          showIcon
+          type="warning"
+          title={brandedApplicationAlert.title}
+          description={brandedApplicationAlert.description}
+        />
       ) : null}
     </>
   );

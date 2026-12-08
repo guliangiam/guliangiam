@@ -302,7 +302,14 @@ func (r *RefundOrchestrator) Execute(ctx context.Context, paymentID, organizatio
 	if err := validateRefundState(paymentID, locked.Status); err != nil {
 		return nil, err
 	}
-	available := locked.Price - locked.RefundedAmount - locked.RefundingAmount
+	available, err := domain.SubtractAmounts(locked.Price, locked.RefundedAmount)
+	if err != nil {
+		return nil, err
+	}
+	available, err = domain.SubtractAmounts(available, locked.RefundingAmount)
+	if err != nil {
+		return nil, err
+	}
 	if err := validateRefundAvailable(amount, available); err != nil {
 		return nil, err
 	}

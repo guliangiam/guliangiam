@@ -257,9 +257,9 @@ items:
     status: open
     surface: FE
     gap: "Provider Center 统一入口与后端 kind 归属不一致：/providers 统一列表已聚合 captcha/notification/face-id 三类数据（专用列表路由 301 重定向 /providers?category=...），但这些 kind 的数据与写入仍走专用 API（/api/v1/captcha-providers、/api/v1/notification-providers、/api/v1/face-id-providers）与专用表（captcha_providers 等）；统一 /api/v1/providers 对 delegated kinds 的创建/改 kind/启用/轮换返回 422（internal/app/providers/delegated.go），kind 收敛未完成"
-    current_disposition: "前端统一 UI 入口、保留专用 API：ProvidersPage 已移除 kind Tabs 与专用 Panel，单一列表由 getUnifiedProvidersPaginated 并行聚合统一 + 三个专用端点，以「类别」+「身份提供商类型」字段为唯一分类依据，编辑/删除/启停按行来源分流回各自端点，租户隔离由各端点服务端 trustedOrgID 裁决保证；验证码测试融合进验证码提供商配置页（CaptchaProviderDetailPage 操作入口 + CaptchaTestModal），独立 /captcha/test 页删除并重定向；后端 kind 收敛（统一 providers 表承载 captcha/faceid/notification）待提供商适配器校准批次之后另行决策"
-    close_condition: "统一 /api/v1/providers 能管理 captcha/faceid/notification kinds，或产品明确决策永久保留专用 API 并将该决策登记入 provider-kinds.yaml 的 managed_via 与本注册表后关闭"
-    code_reference: web/src/pages/providers/ProvidersPage.tsx
+    current_disposition: "前端统一列表与按来源编辑/删除/启停已存在；captcha 创建分流专用端点，FaceId 创建重定向。2026-12-05 深挖修正了此前“Notification 选择后成功 POST /api/v1/providers 并误建身份行”的判断：统一 app/providers 已支持同事务写 providers 与 notification_providers，但 HTTP CreateProviderRequest/PatchProviderRequest 没有 notification 配置，前端 buildCreatePayload 也未提交该字段，因此创建会在 newProvider 的“notification provider config is required”处失败，而不是成功误建。通用 Notification 表单还缺少 webhookUrl/accessToken/config 的完整渠道映射；Push MFA 解析要求同一 ID 的统一目录行与原生行同时存在，不能简单重定向到独立通知创建页。"
+    close_condition: "二选一并附回归证据：①统一 /api/v1/providers 完整支持 Notification（请求/前端按渠道映射 providerType、webhookUrl、accessToken、config 与启用状态，同事务建立目录行和原生行，密钥不明文回显），同时保留 captcha/faceid 的既定委托边界；或②产品明确将 Push MFA 目录提供商与出站通知渠道拆成两个创建流程，修订 Push 解析/建档与现有“Notification 保持统一可创建”测试，并将永久专用 API 决策登记入 provider-kinds.yaml 的 managed_via 与本条目。仅做前端重定向不满足关闭条件。"
+    code_reference: web/src/pages/providers/ProvidersPage.tsx + web/src/shared/hooks/useProviderDetail.ts + internal/transport/http/api/v1/providers/request.go + internal/app/providers/unified_native.go + internal/app/auth/login.go
 
   - id: OPEN-API-29
     status: closed
@@ -560,9 +560,9 @@ items:
     status: open
     surface: API
     severity: high
-    impact: "迁移政策已切换为 ADR-022 声明式 Schema + 生成增量迁移（V1 冻结、V2+ 只增不改，当前结构链 V18），旧「开发期 V1 就地改写/删库重建」政策下的运行期列缺失风险已消除。残留缺口为发布前置：正式首版基线快照归档与生产回滚演练签署尚未完成，完成前生产发布被 readiness 门禁阻断。"
+    impact: "迁移政策已切换为 ADR-022 声明式 Schema + 生成增量迁移（V1 冻结、V2+ 只增不改），旧「开发期 V1 就地改写/删库重建」政策下的运行期列缺失风险已消除。残留缺口为发布前置：正式首版基线快照归档与生产回滚演练签署尚未完成，严格 readiness 仍要求人工证据。"
     gap: "历史 gap（V1 允许就地改写导致账本与文件失配、存量库缺列）已随 ADR-022 落地关闭：结构唯一事实源 contracts/schema/*.yaml，DDL/迁移/回滚均为生成物，check-migrations.sh / check-schema-parity.py / check-generated-zero-diff.sh 门禁承载。现存 gap：① 正式首版基线（初始库快照）归档；② 生产回滚演练记录与签署。"
-    current_disposition: "自动化前置已落地并持续生效：scripts/release/check_release_readiness.py 生成/校验 deploy/release/v1-checksums.sha256（四方言 V1 + schema_sql 镜像 + active V1 快照目录摘要）并扫描部署清单 ALLOW_CHECKSUM_DRIFT；internal/platform/db/migrate.go 在 APP_ENV=production 且 ALLOW_CHECKSUM_DRIFT 为真时 fail-fast；scripts/release/rehearse_v1_restore.py 已在隔离 _drill 库完成 dump→重建→restore→表数比对演练。开发期删库重建仅限隔离审计库（ALLOW_SCHEMA_RESET=1），操作步骤与边界见 docs/operations/runbook.md §12；服务启动默认不重放不导入（-migrate/-seed 显式开关）。仍需人工完成：正式首版基线快照归档与生产回滚演练签署。"
+    current_disposition: "自动化前置已落地并持续生效：scripts/release/check_release_readiness.py 生成/校验 deploy/release/v1-checksums.sha256（四方言 V1 + schema_sql 镜像 + active V1 快照目录摘要）并扫描部署清单 ALLOW_CHECKSUM_DRIFT；internal/platform/db/migrate.go 在 APP_ENV=production 且 ALLOW_CHECKSUM_DRIFT 为真时 fail-fast；scripts/release/rehearse_v1_restore.py 已在隔离 _drill 库完成 dump→重建→restore→表数比对演练。开发期删库重建仅限隔离审计库（ALLOW_SCHEMA_RESET=1），操作步骤与边界见 docs/operations/runbook.md §12；服务启动默认不重放不导入（-migrate/-seed 显式开关）。仍需人工完成：正式首版基线快照归档与生产回滚演练签署。2026-12-05 经用户明确批准，仅更正首次提交即与实际字节不符的六项 manifest 摘要，未改写 V1 内容；Git 证据与旧摘要见 .trae/documents/2026-12-05-open-items-reaudit.md，普通 check_release_readiness.py 已 PASS。MySQL/GaussDB/KingbaseES V1 是 ADR-023 当前态全量重渲染产物，V28 最终形态再次改变三者摘要并已同步 manifest；是否应继续纳入“不可变 V1”摘要仍需发布负责人裁决，不能把每次重算当作历史冻结证明。"
     close_condition: "正式上线批次完成：V1 checksum 已冻结并有比对证据；生产部署清单经审计无 ALLOW_CHECKSUM_DRIFT；首版基线快照与一次完整回滚演练记录归档签署。增量迁移纪律（V2+ 只增、配对回滚、零差异门禁）已由 ADR-022 流程承载，不待本项关闭。"
     code_reference: docs/operations/runbook.md + internal/platform/db/migrate.go + scripts/release/check_release_readiness.py + deploy/release/v1-checksums.sha256 + contracts/schema/history/active/V1
     closed: false
@@ -590,15 +590,15 @@ items:
     closed: true
 
   - id: OPEN-API-60
-    status: open
+    status: closed
     surface: API
     severity: high
-    impact: "client_secret_jwt 无法实现：HS256 验签需要原始 secret，但凭据只存 argon2id 哈希，且本仓库没有可用的 DB 托管密钥设施（见 OPEN-API-39：encryption_keys 无写入方、无服务层、无密钥解析，运行期字段加密走环境变量）。"
-    gap: "encryption_keys 仅有只读元数据仓储（internal/infra/postgres/crypto/repository.go 的 ListActiveForOrg/ListForDecrypt/GetByVersion），返回 KeyMaterialRef/KeyFingerprint 而非密钥材料；无服务层、无写入方、无种子行，无法完成信封加密/解密往返。因此不能把原始 client secret 以信封加密方式落库。"
-    current_disposition: "定稿（B2）按拍板结论降级：client_secret_jwt 不实现、不写入 token_endpoint_auth_methods_supported、不在前端认证方式下拉出现；DCR /register 传该值返回 400 invalid_client_metadata（不回显内部原因），控制台创建返回 422 unsupported；app_client_secrets 只存 argon2id 哈希，不保留 ciphertext 空壳列，也不依赖 encryption_keys。禁止另建一套密钥管理，禁止假实现。"
-    close_condition: "①encryption_keys 具备密钥材料解析服务与写入方（BYOK/HYOK 管理面或运维入口），且有真实加解密往返测试；②client_secret_jwt 使用该设施完成信封加密存储与 HS256 验签（secret ≥32 字节），失败一律 401 invalid_client；③发现文档声明该方式并同步 OpenAPI/注册表/前端 14 语言。"
-    code_reference: internal/app/applications/validation.go
-    closed: false
+    impact: "经 2026-12-05 用户正式裁决，client_secret_jwt（HS256）为永久非目标：不支持、不宣告、不进入验签流程；DCR 提交返回 400 invalid_client_metadata，控制台创建/PATCH 提交返回 422 unsupported，且不得静默归一化为其他认证方式。该裁决不以未来 KMS/BYOK 落地为自动重开条件。"
+    gap: "技术原因仍成立：HS256 需要原始 secret，而 client secret 仅存 argon2id 哈希；OPEN-API-39 的 KMS/BYOK 是独立能力建设，不改变本次非目标裁决。"
+    current_disposition: "B2 既有处置已升级为正式需求裁决：AUTH-023、安全需求、验收标准、ADR-038、oauth2.md 与 applications.md 已统一为拒绝/不宣告契约，删除“必须支持”和“待 KMS 后实现”的矛盾口径；运行期既有拒绝测试与 discovery 闭集保持不变。"
+    close_condition: "已满足：产品/用户明确选择永久非目标；需求、ADR、设计与注册表一致；DCR 400、控制台 422、discovery 不宣告及 token 不接受的代码/测试证据存在。若未来重开，须另行正式决策并新建开放项，不得复用本条的实现条件自动重开。"
+    code_reference: internal/app/applications/validation.go + internal/app/applications/dcr.go + docs/requirements/functional.md + docs/requirements/non-functional.md + docs/adr/ADR-038-access-token-subject-model.md
+    closed: true
 
 
   - id: OPEN-API-61
@@ -839,7 +839,7 @@ items:
     severity: low
     impact: "多副本部署且 Redis 不可用（未配置 REDIS_ADDR 或 Ping 失败）时，本地图形验证码（default / go_captcha）答案降级存于各实例进程内存，挑战与校验跨实例不共享：实例 A 生成的 captchaId 由实例 B 校验必然失败（用户表现为验证码重试一次即通过）。"
     gap: "Redis Store 的 fail-open 降级边界：CAPTCHA_STORE_DRIVER=redis 或配置 REDIS_ADDR 时启用共享 Redis Store（键前缀 captcha: / gc:，TTL 5min），Ping 失败仅告警并回落 MemoryStore，不阻断启动与登录。"
-    current_disposition: "正式接受该边界（2026-11-14）：与 SESSION_CACHE_DRIVER 的 fail-open 先例一致；单实例部署无影响；多实例生产部署应配置可达 Redis 或显式 CAPTCHA_STORE_DRIVER=memory 并接受会话粘性。"
+    current_disposition: "正式接受该边界（2026-11-14）：与 SESSION_CACHE_DRIVER 的 fail-open 先例一致；单实例部署无影响；多实例生产部署应配置可达 Redis 或显式 CAPTCHA_STORE_DRIVER=memory 并接受会话粘性。2026-12-05 增加显式门控的真实 Redis 回归 `TestCaptchaRedisStore_SharedAcrossInstances`：`REDIS_TEST_ADDR=127.0.0.1:6379` 下确认 captchaLocalStore 选择 RedisStore、两个独立客户端 Set/Get 共享、TTL≤5m、删除后另一方不可读；测试使用唯一 key 且不 FLUSHDB。该证据只覆盖隔离实例，不证明任何生产部署已配置 Redis 或粘性会话，故不关闭。2026-12-06 在本机 Redis 再次执行 `REDIS_TEST_ADDR=127.0.0.1:6379 go test ./internal/bootstrap -run '^TestCaptchaRedisStore_SharedAcrossInstances$' -count=1`，PASS（0.01s）；仍只证明共享存储机制，不证明部署侧已启用可达 Redis 或配置粘性会话，状态保持 open。"
     close_condition: "部署侧提供可达 Redis（REDIS_ADDR + CAPTCHA_STORE_DRIVER=redis）后降级路径不再触发；或负载均衡保证验证码挑战/校验同实例粘性。"
     code_reference: internal/infra/captcha/local_store.go + internal/bootstrap/runtime_captcha.go
     closed: false
@@ -905,8 +905,8 @@ items:
     severity: medium
     impact: "CAS proxyValidate 不强制代理链深度上限，「最多 5 层」目标态约束未落地，深层代理链不会被拒绝。"
     gap: "design/auth/saml.md（CAS 代理票据节）声明 5 层上限为目标态约束；internal/app/auth/cas.go 无 depth 解析与限制逻辑（grep 零命中）。"
-    current_disposition: "正式登记为目标态开放项（2026-11-21，G4-l 注册表批）：现行代理票据校验以 cas.go 为准；深度约束需解析 proxyValidate 代理链并补拒绝路径。"
-    close_condition: "代理链深度上限落地 cas.go（含拒绝审计与测试），设计章节由目标态转运行期约束。"
+    current_disposition: "2026-12-05 复核确认不能只补 depth 计数：casValidateTicket 只接受 ST- 并按 ticket ID 消费，proxyValidate 复用同一链；PGT 兑换 PT 时没有父 PGT/深度，cas_tickets 无 parent/depth/proxy-chain 列，CASValidateResult 与 proxies 回显也没有链事实。因此当前既没有可执行的代理链，也无可靠的第 6 层拒绝点。需先选择完整实现 PGT 派生链+PT proxyValidate+proxies 回显，或正式裁定不支持 CAS 代理链并收敛表面路由/设计。"
+    close_condition: "二选一：①建立 PGT 父链/深度事实，PT 携带链信息，proxyValidate 接受 PT 并回显 proxies，限制最多 5 层且第 6 层/断链/伪造拒绝有审计与 PG/MySQL 测试；②正式裁定不支持 CAS 代理链，修订设计目标与路由/响应口径并返回明确不支持错误。仅在现有 cas.go 增加计数不满足关闭条件。"
     code_reference: docs/design/auth/saml.md + internal/app/auth/cas.go
     closed: false
 
@@ -922,15 +922,15 @@ items:
     closed: false
 
   - id: OPEN-API-84
-    status: open
+    status: closed
     surface: API
     severity: low
-    impact: "/api/v1/system/ready 声明层 Permission=system:read，但实际装配挂在 ops 组（MetricsTokenMiddleware 实例级令牌门禁），权限点不经租户 PEP 强制——声明与装配语义不一致。"
-    gap: "internal/transport/http/api/v1/system/routes.go 声明 system:read（SurfaceManagement）；internal/bootstrap/chi.go 将 RegisterChiRoutes 挂入 ops 组（ops.Use(MetricsTokenMiddleware)），与 /metrics、/readyz 同门禁。"
-    current_disposition: "正式登记为声明/装配分歧开放项（2026-11-21，G4-l 注册表批）：运行期保护不缺位（ops 令牌门禁生效）；需裁决对齐方向——声明改 ops 语义或端点移入 PEP。"
-    close_condition: "裁决落地：routes 声明与 ops 装配语义对齐（surface/permission 口径修订）或端点移入 PEP 强制，附门禁证据。"
-    code_reference: internal/transport/http/api/v1/system/routes.go + internal/bootstrap/chi.go
-    closed: false
+    impact: "五个 system 运行时端点已从 Metrics Token ops 组移入受会话与 PEP 保护的管理面，并采用精确 system:read 授权；声明、装配、权限投影和控制台行为一致。"
+    gap: "原 ops 挂载导致仪表盘/系统信息页无 Metrics Token 不可用，且 system:read 未注册。现超级管理员全通配可直接访问，其他角色需显式 system/read；viewer/editor/operator 的租户通配 read/write、system:* 均不能访问。health/live 保持精确公开 liveness，CLI 下载与 /metrics、/readyz、pprof 仍由 ops Token 保护。"
+    current_disposition: "2026-12-05 用户批准“移入管理面并管理员限定”。新增 restrictedPermissionModel（仅精确 obj/act 或 */* 匹配）及 SkipReBAC 实例能力开关；permissions.yaml 注册 system:read，admin 回退集与前端 ADMIN_FULL_PERMISSIONS 同步。为遵守“禁止修改已应用 data V1/新增 data V3 需另行裁决”，未修改历史种子：内置 admin 的 */* 已可访问；其他 built-in-admin 成员需由有权限的管理员显式授予 system/read（或经另行批准的数据迁移补授权）。真实 chi 装配测试覆盖匿名即使携带 ops token 也 401、通配策略 403、显式授权/角色继承/*/* 成功、跨租户拒绝、五端点 200、health/live 匿名 200、/readyz 仍 ops Token。auth/bootstrap 全包测试与 registry strict PASS；前端仪表盘无权限跳过指标查询、系统信息页显示 403，两组 11 项测试通过。"
+    close_condition: "已满足：routes 声明与管理面装配一致，system:read 经真实 PEP 强制；ops 探针/metrics 门禁未回退；权限注册表、前端权限投影、runbook 与回归证据齐全；既有非 admin 角色的显式授权部署步骤已记录，不宣称自动补权。"
+    code_reference: internal/bootstrap/chi.go + internal/bootstrap/system_routes_authorization_test.go + internal/transport/http/api/v1/auth/auth_rbac_models.go + internal/app/auth/permissions_query.go + web/src/pages/dashboard/DashboardPage.tsx
+    closed: true
 
   - id: OPEN-API-85
     status: closed
@@ -1021,15 +1021,15 @@ items:
     closed: false
 
   - id: OPEN-API-93
-    status: open
+    status: closed
     surface: API
     severity: medium
-    impact: "Captcha 必需性的裁决面不一致：设计 login.md 规定由 application.signin_items 的 Captcha 项控制，前端登录按应用 Captcha provider rule（getCaptchaRule，Never 不渲染挑战）、注册按组织 captcha-status.required 渲染；后端登录/注册却无条件调用组织级 EnforceCaptcha，组织存在启用提供商行即 fail-close。组织启用提供商而应用未绑定 Captcha signin item 时，前端不渲染挑战、后端拒绝提交，密码登录/注册被 400 captcha is required 阻断且无 UI 出路。"
-    gap: "internal/app/auth/login_flow.go 与 password_reset_signup.go 的 EnforceCaptcha 调用不感知应用 signin_items/provider rule；docs/design/auth/login.md 的 signin_items 控制口径未在后端登录/注册链路落地；登录与注册前端裁决面也不一致（应用 rule vs 组织 captcha-status）。种子占位行已随 G7-f 禁用消除播种态阻断，但语义分歧仍在。"
-    current_disposition: "G7-f（2026-11-23）登记：种子 built-in-captcha 占位行改为 is_enabled=false 并幂等修正现存库（重放/启动场景门禁通过），恢复播种态可登录；组织级 fail-close 与应用级 signin_items 的权威裁决面属认证契约设计裁决，不单方面改动，待用户裁定。"
-    close_condition: "裁定 Captcha 必需性权威裁决面（应用 signin_items/provider rule 或组织级启用行）并统一登录/注册前后端实现与设计文档，附『组织启用提供商 + 应用未绑定 Captcha』组合的回归证据；或正式裁定接受双层语义并修订 login.md 口径。"
-    code_reference: internal/app/auth/login_flow.go + internal/app/auth/password_reset_signup.go + docs/design/auth/login.md + web/src/shared/hooks/useCaptchaFlow.ts + web/src/pages/auth/useSignupPageController.ts
-    closed: false
+    impact: "Captcha 必需性的裁决面曾不一致：设计 login.md 规定由 application.signin_items 的 Captcha 项控制，前端登录按应用 Captcha provider rule 渲染、注册只按组织 captcha-status.required；后端登录/注册却无条件调用组织级 EnforceCaptcha，导致前端无挑战而服务端拒绝。"
+    gap: "已关闭：统一为应用策略与组织能力两层模型。应用 signin_items/signup_items 的 Captcha 项决定策略（visible=false 或 rule=None 为隐藏），组织启用 Provider 决定能力；实际挑战必须同时满足两者。后端密码登录、LDAP 登录与注册均先解析应用，再决定是否执行组织级门禁；前端登录与注册共用同一可见性语义。"
+    current_disposition: "2026-11-28 完成 RED→GREEN 与聚焦回归：应用隐藏 Captcha 时不查询组织 Provider；组织无 Provider 时不阻断；登录/LDAP/注册后端及两端前端一致。专用 captcha_providers ID 不再进入应用 ProviderItems 新增候选或统一绑定；历史 providerItems 原样保留，不删除、不静默迁移。完整真实 Provider/浏览器组合仍受外部凭据与环境约束。"
+    close_condition: "应用策略与组织能力的双层语义已统一并写入 docs/design/auth/login.md；登录、LDAP、注册及前端门禁回归通过；专用 CAPTCHA 行与统一绑定边界已由应用详情回归覆盖。"
+    code_reference: internal/domain/applications/application.go + internal/app/auth/login_flow.go + internal/app/auth/ldap_login.go + internal/app/auth/password_reset_signup.go + web/src/shared/hooks/useCaptchaFlow.ts + web/src/pages/auth/useSignupPageController.ts + web/src/pages/applications/tabs/ProvidersTab.tsx + docs/design/auth/login.md
+    closed: true
 
   - id: OPEN-API-94
     status: open
@@ -1041,6 +1041,142 @@ items:
     close_condition: "裁定并落地操作票端到端 surface（创建/审批/拒绝/消费/过期用例 + 路由与权限点注册表同步 + 控制台申请与审批界面 + NeedApproval 拒绝响应携带可操作指引）附『跨租户高风险写：申请→批准→执行→used』回归证据；或正式裁定接受运维侧票据注入（db/运维通道）并修订 permissions.md 场景 4 的产品内可达性口径。"
     code_reference: internal/platform/scopeauthorizer/allow_if_scoped.go + internal/infra/postgres/cross_tenant_operations/repository.go + contracts/schema/60_audit.yaml + docs/design/iam/permissions.md
     closed: false
+
+  - id: OPEN-FE-10
+    status: open
+    surface: FE
+    impact: "应用「访问入口」的 signinUrl 无运行期消费点，管理员填了自定义登录地址后不改变任何跳转行为；promptUrl 与 logoutRedirectUrl 同样被写入并回显，但登录页 prompt 流程与登出回跳由服务端协议端点决定，不受该配置影响。用户按字面理解配置后会得到『填了没生效』的结果，与 FE-B-14 报告的原始症状同源。"
+    gap: "运行时登录/注册入口的唯一裁决面是 /login|signup/{组织slug}?application={应用slug} 与 /login|signup/{应用slug}（前端 web/src/shared/lib/auth-application-loader.ts 经 APPLICATIONS_RESOLVE 反查，后端 internal/app/applications 的 SlugEntryReader + GetApplicationPublicBySlugOnly），applications.signin_url 既不参与解析也不进公开投影（公开投影禁露清单见 internal/transport/http/api/v1/applications/public_projection_test.go 的 publicAppForbiddenKeys）；promptUrl/logoutRedirectUrl 在后端仅有存储与回显，无消费用例。要让 signinUrl 具备真实语义需服务端入口别名反查，属跨层契约变更。"
+    current_disposition: "FE-B-15（2026-11-25）按用户裁定处理：字段与录入保留、就地标注语义（application.accessUrl.recordOnlyHint / runtimeNoopHint），并把整组 URL 表单从「界面定制」搬到「访问入口」按消费点分组，消除重复表单与失效的只读地址块；不删除列、不放宽校验。"
+    close_condition: "FE-B-16 落地 signinUrl 的服务端入口别名解析（domain 查询端口 + postgres/mysql 仓储 + resolve 用例 + 回归证据，且不把 signinUrl 加入匿名公开投影）并附文档；promptUrl/logoutRedirectUrl 则落地对应消费点或正式裁定移除录入项与本注册表条目。"
+    code_reference: web/src/pages/applications/tabs/BasicTab.tsx + web/src/shared/lib/auth-application-loader.ts + internal/app/applications/dto.go
+
+  - id: OPEN-API-95
+    status: closed
+    surface: API
+    impact: "应用级《使用条款》/《隐私政策》已按 HTML 正文契约承载：V28 将 app_form_config 两列从 VARCHAR(255) 扩为逻辑 LONGTEXT（PostgreSQL/ GaussDB/KingbaseES 为 TEXT，MySQL 为 MEDIUMTEXT），并移除 TEXT 默认值；创建、PATCH、导入统一限制 100000 字符且拒绝 NUL，超长输入在写库前返回带 field/max 的 422。"
+    gap: "原 255 限制与真实长条款不兼容的问题已消除；CreateApplicationRequest 的 termsOfUse/privacyPolicy 此前在转 Create 命令时被丢弃，现已接入聚合创建。未覆盖任意 100000 字符 HTML 的消毒/安全审计，也未在真实 MySQL 上重放 V28（MySQL 方言无增量链，仅验证当前态生成与 parity）。"
+    current_disposition: "2026-12-05 完成方案①（保留 HTML 正文）：contracts/schema/20_identity.yaml → V28 正/回滚与四方言产物；应用服务新增法律正文校验，创建/更新/导入复用；管理页改为带字数统计的 TextArea 并同步 14 语言上限说明；OpenAPI Create/PATCH 标注 maxLength。隔离 PostgreSQL 18.7 从 V1 重放至 V28，实测 100000/3213 字符往返及 MD5 一致；含超长数据时 V28 down 因 22001 回滚且列保持 TEXT，清空数据后 down 恢复 VARCHAR(255)/默认值。go test 应用与 HTTP 包、check-migrations、check-schema-defaults、check-schema-parity、gen_schema --check、check-generated-zero-diff 通过。"
+    close_condition: "已满足：声明层扩为 TEXT 家族、迁移与回滚配对、四方言镜像和生成/parity/默认值门禁通过；app 层正文大小与 NUL 校验、创建丢失修复、前端长文本录入及回归测试落地；隔离 PG 长文往返与回滚保护有真实证据。"
+    code_reference: contracts/schema/20_identity.yaml + db/postgresql/V28__app_form_config.sql + internal/app/applications/validation.go + internal/transport/http/api/v1/applications/legal_text_validation_test.go + web/src/pages/applications/tabs/BasicTab.tsx
+    closed: true
+
+  - id: OPEN-FE-11
+    status: open
+    surface: FE
+    severity: low
+    impact: "登录页/注册页的主色只跟随组织主题，应用级品牌色无入口：同一组织下的两个应用只能共用一套主色，用户在「界面定制」里裁定的『应用级品牌主色覆盖组织主题』拿不到配置项，预览与真实页也都仍取组织 --gl-color-primary。"
+    gap: "承载列不存在：contracts/schema/20_identity.yaml 的 app_form_config（:1431 起）声明列里没有颜色字段；web/src/app/providers/AppProviders.tsx 的 OrganizationThemeProvider 只按组织解析主题色，匿名认证页经 usePublishDiscoveredOrg 跟随同一组织值；公开投影 internal/app/applications/dto.go 的 ApplicationPublicDetail 与前端镜像 zod schema web/src/shared/api/iam/application.ts 也无对应键。落地需走声明层 Schema 流（生成迁移/回滚 + 四方言零差异门禁）并新增匿名投影字段。"
+    current_disposition: "FE-B-17（2026-11-25）按用户裁定的拆轮口径延后：本轮只完成品牌三项（logo/favicon/title）迁入界面定制、favicon/title/customHeader 在登录与注册页接线、注册页渲染品牌 Logo，不改主题链、不加列。"
+    close_condition: "声明层为 app_form_config 新增品牌主色列（gen_schema → 迁移与回滚配对 → check-migrations/check-schema-parity/check-generated-zero-diff + MySQL 镜像同步）→ 匿名公开投影与前端镜像 schema 同批补字段 → OrganizationThemeProvider 之上按应用覆盖 --gl-color-primary 与 antd colorPrimary → 界面定制 ColorPicker 录入 + 预览帧同步 → 附「应用色覆盖组织色、未配置时回落组织色」回归证据与 CHANGELOG。"
+    code_reference: contracts/schema/20_identity.yaml + web/src/app/providers/AppProviders.tsx + web/src/pages/applications/tabs/UiCustomizationTab.tsx
+
+  - id: OPEN-FE-12
+    status: closed
+    surface: FE
+    severity: medium
+    impact: "界面定制的登录预览在『需要运行期探测或后端数据』的几处仍用桩件：配置了第三方登录、图形验证码、WebAuthn/扫码、多语言的应用，预览看到的 tab 可用性与控件形态和真实登录页不同（例如预览里 WebAuthn/扫码 tab 恒为 disabled、Providers 是三条固定数据、Captcha 不渲染真实挑战、语言切换固定两项）。"
+    gap: "修复前桩件集中在 web/src/pages/applications/tabs/LoginPreviewPanel.tsx：PREVIEW_CAPABILITIES（能力全 false）、PREVIEW_PROVIDERS（硬编码 google/wechat/apple）、PreviewCaptchaWidget（返回 null）、availableLanguages 硬编码 zh-CN/en 两项、自定义登录 HTML 以 Alert 代替渲染。真实页对应派生在 web/src/pages/auth/useLoginPageAuthContext.ts（能力探测 + auth-provider-signin 供应商列表）与 shared/hooks/useCaptchaFlow.ts，预览未复用。"
+    current_disposition: "FE-B-23（2026-11-28）按 close_condition 全部落地：LoginPreviewPanel 删除 PREVIEW_CAPABILITIES / PREVIEW_PROVIDERS / PreviewCaptchaWidget / 硬编码语言列表四类桩件与自定义 HTML 的 preview-only Alert，改为复用真实页同一批派生——useBrowserCapabilities + getSigninMethodTabs 决定 tab 可用性、getVisibleSigninProviders（新增为 shared/lib/auth-signin-providers 的单一实现，useLoginPageViewModel 的私有副本已删除并改为调用它）决定 Providers 入口、useCaptchaFlow + 与真实页同一个 lazy CaptchaWidget 决定验证码形态、availableLanguages 取组织 settings.languages、signupUrl/forgetPasswordUrl 取应用自身 signupUrl/forgetUrl/enableSignup 经 getSignupUrl/getForgetPasswordUrl。契约测试以同一批断言覆盖 tab 禁用态、Providers 只渲染本应用绑定项、真实验证码 widget、单语言隐藏切换、自定义 HTML 直接渲染且无 Alert。静态可判定面（FE-B-17 收敛的壳/CSS/背景/登录项顺序与样式）保持不变。"
+    close_condition: "预览复用真实页的同一批派生输入（能力探测结果、应用供应商列表经 auth-provider-signin、可渲染的验证码 widget、真实可用语言列表与 signupUrl/forgetPasswordUrl 来源），去除 preview-only Alert；补「预览渲染出的 tab/控件集合 ≡ 真实登录页」契约测试并附证据。"
+    code_reference: web/src/pages/applications/tabs/LoginPreviewPanel.tsx + web/src/shared/lib/auth-signin-providers.ts + web/src/shared/hooks/useCaptchaFlow.ts
+    closed: true
+
+  - id: OPEN-API-96
+    status: open
+    surface: API
+    severity: medium
+    impact: "「密钥」模块保存的密钥对不参与任何运行期认证流程：管理员在页面上生成或粘贴的私钥不会被用来签发 ID token、断言或任何签名，也不会被解密路径读取，模块呈现的「签名/验签用密钥」语义与实际效力不符（即用户要求的『摆设式实现』风险点在 keys 侧的实况）。"
+    gap: "签发链全部绕过 keys 表：平台 token/logout/SSF 签名走文件 keyring（internal/platform/jwks/keyring.go LoadKeyRing，经 internal/infra/jwt/jwks_adapter.go SignTokenWithAlgorithm 消费）；private_key_jwt 客户端断言验签取 app_client_jwks 与远端 jwks_uri（internal/app/auth/token_exchange.go 的 ListActiveClientJWKs）；证书材料由 certs 表供给 SAML IdP（internal/app/auth/saml_idp.go）。keys 表唯一的运行期读取点是应用级 JWKS 文档 internal/transport/http/api/v1/wellknown/chi.go:386 appJwksEndpoint，它按人工命名约定 app-signing-<slug> 取公钥，且同函数注释明确「签发使用平台密钥，不用这条记录」；仓库内无任何写入口创建 app-signing-* 记录，也无缺失检测。把 keys 表接入签发链需按租户/应用选钥、轮换与 kid 一致性设计，属跨层契约变更。"
+    current_disposition: "G8-c（2026-11-26）核实并登记，不改签发链：本批只收敛 keys/certs 自身一致性（algorithm↔材料族别校验、SAML 证书/私钥同行配对解析与 app.Certificate 生效、删除权限动词对齐、AES 等非法算法名退出选项），使记录一旦接入即自洽。"
+    close_condition: "二选一落地并附证据：①把 keys 表接成签发密钥来源（按应用选钥 + 轮换 + 失败回落策略 + wellknown JWKS 的 kid 与实际签名密钥一致性回归，并让 app-signing-<slug> 由服务端写入而非人工命名）；②正式裁定 keys 为登记台账，同步收敛 openapi/文档/前端文案中的签名语义，并删除或实现 chi.go:405 的命名约定分支。"
+    code_reference: internal/platform/jwks/keyring.go + internal/infra/jwt/jwks_adapter.go + internal/transport/http/api/v1/wellknown/chi.go + internal/app/keys/crud.go
+
+  - id: OPEN-API-97
+    status: closed
+    surface: API
+    severity: high
+    impact: "生产环境以环境变量软件 KEK 保护字段加密密文时缺少显式逃生门禁与可观测姿态：KMS_PROVIDER 取空值或 env 族别名（含 none/disabled）即静默使用 ENCRYPTION_KEY_CURRENT 软件密钥，既无生产拒绝启动裁决，也无启动告警与就绪面投影，软件 KEK 违反等保三级密钥托管要求这一风险对运维不可见。"
+    gap: "ALLOW_SOFTWARE_KEK_IN_PROD 全仓零命中（grep -rn 'ALLOW_SOFTWARE_KEK_IN_PROD' internal contracts web 无结果）：internal/platform/config/kms.go 的 InitKMSProvider 对 none/disabled 仅 Warn 后选择 env provider，无 production 裁决；internal/bootstrap/run.go 在 ValidateOrPanic 前调用 InitKMSProvider 但无软件 KEK 门禁；/readyz（internal/bootstrap/chi.go）与 /api/v1/system/info（internal/transport/http/api/v1/system/）不暴露 KEK 托管姿态。设计口径见 docs/design/infrastructure/encryption.md（复用 ALLOW_EPHEMERAL_SIGNING_KEYS 的 ResolveEphemeralSigningPolicy 模式，internal/bootstrap/wire_jwks_keys.go）。"
+    current_disposition: "已落地关闭（2026-11-28）：①config.ResolveSoftwareKEKPolicy 纯函数裁决（internal/platform/config/software_kek.go），production + 软件 KEK（全部 env 族别名含 none/disabled）+ 开关 false/缺失非零退出且含固定文案，非法布尔字面量 fail-close，vault 与非 production 不受影响；②bootstrap applySoftwareKEKPolicy 在 InitKMSProvider 之后、ValidateOrPanic 之前裁决（internal/bootstrap/run.go），Escaped 时打印固定 WARN 横幅并发布 config.SoftwareKEKPosture（只含 provider 类型名，不含密钥材料）；③/readyz readyzOKBody（internal/bootstrap/chi.go）与 /api/v1/system/info SystemInfo（internal/transport/http/api/v1/system/handler.go）投影 softwareKekInProduction/keyProvider（omitempty，默认契约不变）；④启动审计 security.software_kek.allowed 经 auditWriter.Append 复用 ADR-036 组合根启动审计（internal/bootstrap/software_kek_audit.go + wire_domains.go）；⑤env.yaml 登记 ALLOW_SOFTWARE_KEK_IN_PROD + events.yaml 登记事件名 + gen_env_vars.py/gen_registry_md.py 生成物 + check-registry-sync.py --strict PASS。回归：internal/platform/config/software_kek_test.go、software_kek_posture_test.go、internal/bootstrap/software_kek_startup_test.go、readyz_posture_test.go、software_kek_audit_test.go、internal/transport/http/api/v1/system/software_kek_projection_test.go。不放宽 S-03 缺失密钥 fail-close、RLS、CSRF、日志脱敏或审计。"
+    close_condition: "同批落地并附隔离进程证据：①config 纯函数裁决助手（isProduction/provider/allowLiteral → Allowed/Escaped），production + 软件 KEK + 开关 false/缺失非零退出且含固定文案，覆盖全部 env 族别名；②非法布尔字面量 fail-close；③开关 true 启动 ERROR/WARN 横幅 + /readyz 与 /api/v1/system/info 姿态投影（不含密钥材料）+ 启动审计；④vault provider 与非 production 不受开关影响；⑤env.yaml 登记 + gen_env_vars.py + check-registry-sync.py --strict 零缺口 + CHANGELOG。——已满足：裁决助手/启动闸门/横幅/投影/启动审计落地，注册表同批登记，目标包回归与 check-registry-sync.py --strict 通过（取证见 CHANGELOG.md）。"
+    code_reference: internal/platform/config/software_kek.go + internal/bootstrap/run.go + internal/bootstrap/chi.go + internal/bootstrap/software_kek_audit.go + internal/bootstrap/wire_domains.go + internal/transport/http/api/v1/system/handler.go
+    closed: true
+  - id: OPEN-API-98
+    status: open
+    surface: API
+    severity: medium
+    impact: "组织管理侧的「MFA 方法」清单（settings.mfaItems 的 SMS/Email/TOTP/RADIUS/Push/WebAuthn × Required/Optional/Disabled）在服务端没有任何强制点：管理员把某方法置为 Disabled，用户仍可在注册仪式与 PUT /users/{id}/mfa-methods 中注册并启用该因子；置为 Required 也不会强制用户注册。控制台显示的范围限制只是前端门控，绕过控制台（直接调 API）即失效。"
+    gap: "登录链只读 security.mfaPolicy 的布尔 required（internal/app/auth/login_mfa.go:51-55），响应 RequiredMfa 由用户已绑定方法派生（internal/app/auth/mapper.go:183、:227），从不读 org.Settings.MfaItems；用户侧注册/替换（internal/app/users/mfa_setup.go、replace_mfa_methods.go、validation.go）只校验类型闭集与 verified/revision，同样不查组织设置。settings.mfaItems 在服务端仅三处出现：organizations/mapper.go:47 只读投影、infra 序列化（postgres/mysql organizations repository/mapper）、organizations/policy_inheritance.go:83-87 的继承预览只读路径。把它变成强制点需按组织树解析有效值并与既有 mfaPolicy 布尔语义共存，属跨面契约变更。"
+    current_disposition: "FE 批次（2026-11-28，用户详情页 MFA）只在控制台侧收敛：新增 web/src/pages/users/tabs/user-mfa-methods.ts 以 org mfaItems 计算可注册类型并引导走 /mfa/setup 注册仪式，Disabled 类型不再出现在「添加验证方式」下拉；不改服务端授权面，避免无设计口径的强制扩张。"
+    close_condition: "落地服务端裁决并附回归证据：①POST /users/{id}/mfa-setup/{initiate,verify,enable} 与 PUT /users/{id}/mfa-methods 按「组织树解析后的有效 mfaItems」拒绝 Disabled 类型、并对 Required 缺失给出可观测错误码；②登录 RequiredMfa 纳入 per-type rule（与 mfaPolicy.required 的优先级写入 docs/design/auth/mfa.md）；③openapi 错误码与 contracts/registries 同批登记；④跨租户/父组织切换 Enabled↔Disabled 的集成用例覆盖既有已绑定因子的处置口径。"
+    code_reference: internal/app/auth/login_mfa.go + internal/app/auth/mapper.go + internal/app/users/mfa_setup.go + internal/app/organizations/policy_inheritance.go + web/src/pages/users/tabs/user-mfa-methods.ts
+
+  - id: OPEN-API-99
+    status: open
+    surface: API
+    severity: low
+    impact: "Push 因子只有自助面能注册，管理侧的用户注册仪式走不通：管理员在用户详情页/`/mfa/setup` 选择 Push 后 verify 恒 422，「类型闭集含 push」对产品面呈现为可选却不可用。"
+    gap: "自助面链路完整：internal/app/auth/mfa_push.go 提供 InitiatePushMfa/VerifyPushMfa/EnablePushMfa/DisablePushMfa，经 internal/transport/http/api/v1/auth/chi_mfa.go 暴露 /api/v1/auth/mfa/push/{initiate,verify,enable,disable}（前端常量 web/src/shared/api/paths.ts:517-520）。管理侧链路断开：internal/app/users/mfa_util.go:146-151 的 pushSetupVerifyFn 默认实现返回 apperrors.NewUnprocessableEntity(\"push mfa setup verification is not implemented\")，全仓除测试替换（internal/app/users/mfa_setup_verify_test.go:31-49）外无写入者，未复用 app/auth 的挑战存储；类型闭集（internal/app/users/field_names.go）仍含 push，故深链 ?mfaType=push 提交后必然 422。接受任意 passcode 等于允许客户端谎报从未证明的持有关系，当前 fail-close 是刻意设计。"
+    current_disposition: "本轮（2026-11-28）不实现管理侧 push 挑战接线：用户详情页「添加验证方式」的可注册集合（CONSOLE_ENROLLABLE_MFA_TYPES）不含 push，注册仪式的类型选项（web/src/pages/mfa/useMfaSetupPageController.ts 的 MFA_TYPE_VALUES）同步去掉 push，避免可点却必失败；后端 fail-close 与自助面 push 流程保持不变。"
+    close_condition: "①管理侧 push 注册复用 app/auth 的挑战存储（或抽公共端口）下发并核对挑战，覆盖未确认、过期、重放三类拒绝路径；②pushSetupVerifyFn 接线后补 /mfa/setup 的 push 用例；③前端恢复 push 可注册并同批补 i18n 与注册仪式回归；④docs/design/auth/mfa.md 的管理面/自助面类型口径统一。"
+    code_reference: internal/app/users/mfa_util.go + internal/app/auth/mfa_push.go + internal/transport/http/api/v1/auth/chi_mfa.go + web/src/pages/mfa/useMfaSetupPageController.ts + web/src/pages/users/tabs/user-mfa-methods.ts
+
+  - id: OPEN-API-100
+    status: closed
+    surface: API
+    severity: low
+    impact: "原 ADR-018 已登录态实时证据缺口已闭合；本项只保留历史范围，不再表示管理面 428/重放或 FE-B-18 浏览器旅程未验证。"
+    gap: "本项无剩余缺口。MySQL 真实集成重放、容量监控/告警及外部协议 E2E 不属本项关闭条件，仍由相应验证矩阵与开放项跟踪。"
+    current_disposition: "2026-12-06 已补齐实时证据：在本地 PostgreSQL 18.7 隔离库 guliangiam_e2e_fullaudit_20261206 从 V1 重放至 V28 并导入 V1/V2 种子，仅在该隔离库将测试管理员 need_update_password 置 false；使用无 SUPERUSER/BYPASSRLS 的应用角色启动真实后端，未放宽 MFA、CSRF 或租户校验。POST /api/v1/groups 实测缺 Idempotency-Key 返回 428；带固定键首次 201，同键同体再次 201，响应体经 cmp 逐字节一致且第二次 Idempotency-Replayed: true；同键异体返回 409。随后以 ENABLE_E2E=true、PLAYWRIGHT_CHANNEL=chrome、独立 DSN 与显式限流覆盖运行 pnpm --dir web e2e:pw --project=viewport-1440 --workers=2：407 passed / 3 skipped / 0 failed，FE-B-18 五项桌面数据断言均执行通过（无 skip），另含路由、控制台错误、5xx、响应式及关键写路径。证据见 ADR-018 与 .trae/documents/2026-12-06-final-delivery.md。"
+    close_condition: "已满足：①可完成登录的隔离测试管理员跑通真实已认证管理面写，缺键 428、首次成功、同键同体状态与原始响应体逐字节一致且重放头 true、同键异体 409；②viewport-1440 E2E 覆盖 FE-B-18 五项页面并全部通过；③命令、环境与结果已登记本条并同步 ADR-018。"
+    code_reference: internal/bootstrap/idempotency_face_scope_test.go + internal/bootstrap/chi.go + web/src/shared/api/http.ts + docs/adr/ADR-018-unified-idempotency.md
+    closed: true
+
+  - id: OPEN-API-101
+    status: closed
+    surface: DATA
+    severity: medium
+    impact: "原四个 TEXT 默认值债务已由 V24 清除；当前声明与 scripts/text-default-baseline.txt 的 0 列基线一致，check-schema-defaults.py 已恢复通过，无需调高基线。"
+    gap: "certs.certificate、certs.authority_public_key、certs.authority_root_public_key 与 user_notifications.content 均不再携带默认值；写入路径显式提供相关列。2026-12-05 新增的 V28 两列最初保留空串默认值时被同一门禁拦截，已在迁移冻结前改为无默认值，未放宽基线。"
+    current_disposition: "2026-12-05 复核当前 contracts/schema/80_governance.yaml 与 V24 正/回滚；运行 python3 scripts/check-schema-defaults.py 输出 TEXT 默认值 0 / 基线 0、LONGTEXT 默认值 0，PASS；check-migrations.sh、check-schema-parity.py、gen_schema --check 与 check-generated-zero-diff.sh 在 V28 最终形态下通过。"
+    close_condition: "已满足：四列 default 已删除且写入路径显式供值，V24 迁移/回滚与四方言产物齐全；默认值门禁与迁移/ parity /零差异检查通过，基线仍为 0。"
+    code_reference: contracts/schema/80_governance.yaml + db/postgresql/V24__certs_user_notifications.sql + scripts/check-schema-defaults.py + scripts/text-default-baseline.txt
+    closed: true
+
+  - id: OPEN-API-102
+    status: open
+    surface: API
+    severity: medium
+    impact: "F2 核心风险已在 PostgreSQL/MySQL 收口：Cookie 不再承载 sessions.id，改为 gl_sess_ 随机凭据，session_credentials 只存 SHA-256；内部 ID 与 OIDC sid 分离；PG 缓存命中以 DB 权威活性为准；V27 安全回滚与真实双实例撤销已验证。LDAP 与 MySQL 完整服务链路已取证，剩余仅为其他外部/特殊登录入口的专项 E2E。"
+    gap: "ADR-040 的 PG/MySQL 代码、真实 MySQL 8.4 仓储集成、PG V27 回滚、真实浏览器 password 登录、旧 UUID 拒绝、双实例 Redis/DB 撤销、真实公网 LDAP 首次/再次登录、MySQL 完整服务 password 登录均已取证。仍需：social/Kerberos/Face ID/QR/WebAuthn/SAML/MFA/改密等特殊入口在真实外部依赖或完整夹具下断言 Cookie 与 DB 哈希。"
+    current_disposition: "2026-12-05 追加真实链路证据：①MySQL 8.4.13 + 生成 DDL + 真实后端启动，password 登录 200 并下发 gl_sess_ HttpOnly Cookie，DB 为 64 位 SHA-256 且无明文，/account 200，内部 UUID/随机凭据/DB 撤销均 401，登出清 Cookie 并 revoked；修复登录标识重复 JOIN user_profiles（Error 1066）、审计记录 chain_id='' 唯一键冲突与匿名 actor_id 外键失败、users 非空列误绑 NULL，并跳过 MySQL 下仅 PG 的 commerce 后台 worker。②PG + 真实公网 OpenLDAP 测试目录，首次 LDAP 登录自动注册并落 user_identities，再次登录按 identity 命中；Cookie/哈希/旧 UUID 拒绝/登出撤销断言通过；修复 Profile.UserID 漏填导致的 22P02 与 LDAP identity 未持久化。本地私网 LDAP 按 ldap.md 出站安全契约默认拒绝，未用环境变量绕过；内网 allowlist 仍须独立安全审批。"
+    close_condition: "在具备 social/IdP/Kerberos/WebAuthn/SAML 等依赖或完整夹具的环境补齐其余特殊登录入口 Cookie 与 DB 哈希断言后关闭；LDAP 与 MySQL 完整服务组合不再构成关闭条件。"
+    code_reference: internal/domain/sessions/credential.go + internal/transport/http/api/v1/auth/cookie.go + internal/app/auth/get_session_context.go + internal/app/auth/ldap_login.go + internal/infra/postgres/sessions/sql.go + internal/infra/postgres/users/repository_write.go + internal/infra/mysql/users/sql.go + internal/infra/mysql/records/repository.go + internal/infra/cache/session_cache.go + contracts/schema/40_session.yaml + docs/adr/ADR-040-session-cookie-credential-hash.md
+    closed: false
+
+  - id: OPEN-API-103
+    status: open
+    surface: API
+    severity: medium
+    impact: "规范 §4.10 与 AC-DATA-001 要求纯 revision 前提不匹配统一返回 412 并携带当前 revision。历史上多个模块在 app 预检或仓储 CAS 零行分支返回 409 且缺少当前 revision；本批已统一其中具备真正 CAS 的路径，但仍有若干通用 CRUD 只写 revision、不在 WHERE 中守卫，应用层预检无法独立承担并发控制，客户端也无法依赖统一的冲突语义。"
+    gap: "剩余缺口已从‘错误码不统一’细化为两类：①通用 CRUD 仍只有 revision SET、WHERE 无版本守卫，应用层预检不能阻止两个并发请求同时通过；②webhook_events、payments/products 主表等内部或回调写入也需按是否允许并发覆盖逐路径确认。普通 entries/forms/keys/mcp_servers/plans/pricings/radiusaccountings/transactions 及 payments/products 主表在 PG 与 MySQL 的 Update SQL 均无 revision WHERE；其中 payments/products 还涉及回调与库存/订单状态语义，不能只追加守卫而不梳理调用方。真实 MySQL/GaussDB/KingbaseES 并发与前端逐实体刷新重试亦未全部验证。"
+    current_disposition: "2026-12-08 已完成同根因的一大批复核与修复：具备纯 revision WHERE 的 users、organizations、roles、orders、applications、providers、certs、gateway、invitations、webhooks、mfachallenges、platform_admins、aigateway、connectors、custom attributes、channel configs、recon batches 等统一为同租户可见行版本不符 412 + error.meta.revision、消失/跨租户 404；状态/额度/过期/单次消费混合谓词保留 409 或既有业务码。补齐 auth/LDAP/Syncer/SCIM/IDV 等 Revision-1 调用方恰好一次自增，MySQL 主 UoW 及 users/applications/organizations 自有写事务改 READ COMMITTED。真实 PG orders 两连接并发 5 轮、SCIM 用户/服务全路径、connectors 隔离库及全仓 Go/前端单 worker 测试通过。由于上述‘无 WHERE 守卫’清单仍存在，本项保持 open，不宣称全仓乐观锁已闭环。"
+    close_condition: "为剩余通用 CRUD 逐域确定 revision 前提与调用方自增/直接版本约定，在 PG/MySQL UPDATE 中补齐真正的 CAS 与零行 404/412 分类；payments/products/回调/事件写入需按业务并发语义完成调用链梳理，不能把无守卫 UPDATE 的 0 行简单改码。同步回归测试、OpenAPI/AC/设计文档与前端冲突处理，且目标包、registry strict、OpenAPI contract、真实 PG 并发用例及可执行的 MySQL 并发证据通过。若正式裁决某些内部写入保留最后写入获胜或混合条件 409，则必须在 §4.10、errors 注册表和对应 AC 中登记明确例外并说明为何不需要客户端版本前提。"
+    code_reference: docs/GuliangIAM-开发规范.md §4.10 + docs/acceptance-criteria.md AC-DATA-001 + internal/app/orders/service.go + internal/app/users/update_user.go + internal/infra/postgres/shared/optimistic_lock.go + internal/infra/mysql
+    closed: false
+
+  - id: OPEN-API-104
+    status: closed
+    surface: API
+    severity: medium
+    impact: "经用户批准采用通用成功 + 等时伪校验：未知用户、无联系方式与错码/过期码不再通过状态码或提前返回形成稳定差异；真实 recipient 的失败预算、429 与 IP 限流保持。"
+    gap: "本项无剩余代码缺口。真实跨地域网络时序不属于 750ms 服务端最短时延可完全消除的范围，作为部署监测边界保留，不宣称网络级常量延迟；真实 Redis 跨实例限流与外部邮件/短信厂商时序未在本批实测。"
+    current_disposition: "2026-12-08 经两轮独立 Review 后关闭。已实现未知/无联系方式/错码统一 200、独立伪 recipient 同等查询与 Argon2id 工作、750ms 最短服务端时延；真实 recipient 失败预算/429 与 IP 限流保留，两条 reset 别名共享同一限流中间件实例。复审发现的组织查询故障吞噬与首次验证码直查故障被摘要回退掩盖均已修复，并补非对称故障回归；复审确认其余预算、计时、取消、identifier 绑定与路由对照无新增 P0/P1/P2。全仓 Go（跳过 TestDBTX_*Integration）、auth/HTTP 目标测试及前端单 worker 271 文件/2837 用例通过。"
+    close_condition: "已满足：防枚举契约与 AC 同步；独立复审确认存在/不存在/无联系方式响应、真实 recipient 路径、共享限流、429 和内部故障边界成立；目标测试与全仓 Go 回归通过。真实网络残余时序仅作为部署监测边界，不作为关闭后新的代码缺口。"
+    code_reference: internal/app/auth/password_reset_signup.go + internal/app/auth/verification_adapter.go + internal/transport/http/api/v1/auth/chi_password.go + docs/design/auth/login.md
+    closed: true
+
 
 discipline:
   - "引用形态：代码注释与文档写作 '开放项注册表 OPEN-<面>-<序号>' 或直接写标识"

@@ -36,7 +36,7 @@ func TestUnifiedList_SkipsInvalidRegistrationRow(t *testing.T) {
 	require.NoError(t, err)
 	repo.configs = []*domain.ProviderConfig{badConfig, goodConfig}
 
-	svc := Service{Clock: fakeClock{fixedTime: now}, UOW: testUnitOfWork{providerRepo: repo}}
+	svc := Service{Clock: fakeClock{fixedTime: now}, UOW: &testUnitOfWork{providerRepo: repo}}
 
 	items, total, err := svc.ListProviders(context.Background(), ListProvidersQuery{Page: 1, PageSize: 20})
 	require.NoError(t, err)
@@ -62,7 +62,7 @@ func TestUnifiedList_LegacyRowSurvivesInvalidSibling(t *testing.T) {
 	require.NoError(t, err)
 	repo.configs = []*domain.ProviderConfig{badConfig}
 
-	svc := Service{Clock: fakeClock{fixedTime: now}, UOW: testUnitOfWork{providerRepo: repo}}
+	svc := Service{Clock: fakeClock{fixedTime: now}, UOW: &testUnitOfWork{providerRepo: repo}}
 
 	items, total, err := svc.ListProviders(context.Background(), ListProvidersQuery{Page: 1, PageSize: 20})
 	require.NoError(t, err)

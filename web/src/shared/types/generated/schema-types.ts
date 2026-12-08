@@ -190,8 +190,8 @@ export type AppFormConfig = {
   signin_html: string | null;
   page_html: string | null;
   custom_js: string; // NOT NULL
-  terms_of_use: string; // NOT NULL
-  privacy_policy: string; // NOT NULL
+  terms_of_use: string | null;
+  privacy_policy: string | null;
   created_at: string; // NOT NULL
   updated_at: string; // NOT NULL
   revision: number; // NOT NULL
@@ -835,7 +835,7 @@ export type IdempotencyKeys = {
   request_hash: string; // NOT NULL
   status: string; // NOT NULL
   response_status: number | null;
-  response_body: unknown | null;
+  response_body: string | null;
   content_type: string | null;
   completed_at: string | null;
   expires_at: string; // NOT NULL
@@ -2269,6 +2269,14 @@ export type ServiceAccounts = {
   created_at: string; // NOT NULL
   updated_at: string; // NOT NULL
   revision: number; // NOT NULL
+};
+
+// SessionCredentials — rows of guliangiam.session_credentials.
+export type SessionCredentials = {
+  session_id: string; // NOT NULL
+  token_hash: string; // NOT NULL
+  hash_version: number; // NOT NULL
+  created_at: string; // NOT NULL
 };
 
 // SessionGovernance — rows of guliangiam.session_governance.

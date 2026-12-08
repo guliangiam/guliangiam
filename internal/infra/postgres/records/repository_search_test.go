@@ -59,7 +59,7 @@ func TestRepository_Search_CountError(t *testing.T) {
 func TestRepository_Search_Success(t *testing.T) {
 	now := time.Now()
 	rows := shared.NewMockRows([][]any{
-		{"id1", "org1", "actor1", "login", "user", "res1", "127.0.0.1", "Mozilla", "management", "req-1", "trace-1", []byte(`{"key":"val"}`), now},
+		{"id1", "org1", "actor1", "login", "user", "res1", "127.0.0.1", "Mozilla", "management", "req-1", "trace-1", []byte(`{"key":"val"}`), now, "alice", "Org", "", "", "Target"},
 	})
 	db := &shared.MockDBTX{
 		QueryFn: func(ctx context.Context, sql string, args ...any) (pgx.Rows, error) {
@@ -75,6 +75,9 @@ func TestRepository_Search_Success(t *testing.T) {
 	assert.Equal(t, int64(1), total)
 	assert.Len(t, result, 1)
 	assert.Equal(t, "id1", result[0].ID)
+	assert.Equal(t, "alice", result[0].ActorName)
+	assert.Equal(t, "Org", result[0].OrganizationName)
+	assert.Equal(t, "Target", result[0].ResourceName)
 }
 
 func TestRepository_Search_Empty(t *testing.T) {

@@ -2,6 +2,7 @@ package auth
 
 import (
 	"context"
+	audituow "github.com/guliangiam/guliangiam/internal/app/uow/mock"
 	"testing"
 	"time"
 
@@ -91,6 +92,17 @@ func (r *mockSessionRepoForLogout) GetByID(ctx context.Context, id string) (*ses
 	return nil, apperrors.NewNotFound("session not found")
 }
 
+func (r *mockSessionRepoForLogout) GetByTokenHash(ctx context.Context, tokenHash string) (*sessiondomain.Session, error) {
+	if r.session != nil && r.session.TokenHash == tokenHash {
+		return r.session, nil
+	}
+	return r.GetByID(ctx, tokenHash)
+}
+
+func (r *mockSessionRepoForLogout) GetActivity(ctx context.Context, id string) (*sessiondomain.Session, error) {
+	return r.GetByID(ctx, id)
+}
+
 func (r *mockSessionRepoForLogout) GetByIDForOrganization(ctx context.Context, id, organizationID string) (*sessiondomain.Session, error) {
 	session, err := r.GetByID(ctx, id)
 	if err != nil {
@@ -161,6 +173,7 @@ func (r *mockSessionRepoForLogout) IGA() igadomain.Repository { return nil }
 // ---------------------------------------------------------------------------
 
 type logoutTestUOW struct {
+	audituow.AuditUOW
 	sessions  *mockSessionRepoForLogout
 	providers providerdomain.Repository
 }
@@ -194,7 +207,7 @@ func (u logoutTestUOW) PlatformAdminScopes() platformadmins.PlatformAdminScopeRe
 func (u logoutTestUOW) CrossTenantOps() crosstenantops.TicketRepository                  { return nil }
 func (u logoutTestUOW) Pricings() pricingdomain.Repository                               { return nil }
 func (u logoutTestUOW) Products() productdomain.Repository                               { return nil }
-func (u logoutTestUOW) Records() recordsdomain.Repository                                { return nil }
+func (u *logoutTestUOW) Records() recordsdomain.Repository                               { return u.RecordsOrNoop(nil) }
 func (u logoutTestUOW) Resources() resourcedomain.Repository                             { return nil }
 func (u logoutTestUOW) Roles() roledomain.Repository                                     { return nil }
 func (u logoutTestUOW) Syncers() syncerdomain.Repository                                 { return nil }
@@ -237,9 +250,9 @@ func (u logoutTestUOW) Actions() actionsdomain.Repository { return nil }
 
 func (u logoutTestUOW) Metering() meteringdomain.Repository { return nil }
 
-func (u logoutTestUOW) Outbox() domainoutbox.Repository { return nil }
+func (u *logoutTestUOW) Outbox() domainoutbox.Repository { return u.OutboxOrNoop(nil) }
 
-func (u logoutTestUOW) WithinTransaction(ctx context.Context, fn func(ctx context.Context, tx appuow.UnitOfWork) error) error {
+func (u *logoutTestUOW) WithinTransaction(ctx context.Context, fn func(ctx context.Context, tx appuow.UnitOfWork) error) error {
 	return fn(ctx, u)
 }
 func (u logoutTestUOW) IGA() igadomain.Repository { return nil }
@@ -257,7 +270,7 @@ func TestLogout_Success(t *testing.T) {
 	repo := &mockSessionRepoForLogout{session: session}
 	svc := Service{
 		Clock: fakeClock{fixedTime: now},
-		UOW:   logoutTestUOW{sessions: repo},
+		UOW:   &logoutTestUOW{sessions: repo},
 	}
 	ctx := context.Background()
 
@@ -274,7 +287,7 @@ func TestLogout_EmptySessionID(t *testing.T) {
 	repo := &mockSessionRepoForLogout{}
 	svc := Service{
 		Clock: fakeClock{fixedTime: time.Now()},
-		UOW:   logoutTestUOW{sessions: repo},
+		UOW:   &logoutTestUOW{sessions: repo},
 	}
 	ctx := context.Background()
 
@@ -292,7 +305,7 @@ func TestLogout_SessionNotFound_StillRevokes(t *testing.T) {
 	repo := &mockSessionRepoForLogout{session: nil}
 	svc := Service{
 		Clock: fakeClock{fixedTime: now},
-		UOW:   logoutTestUOW{sessions: repo},
+		UOW:   &logoutTestUOW{sessions: repo},
 	}
 	ctx := context.Background()
 
@@ -313,7 +326,7 @@ func TestLogout_RevokeError(t *testing.T) {
 	}
 	svc := Service{
 		Clock: fakeClock{fixedTime: now},
-		UOW:   logoutTestUOW{sessions: repo},
+		UOW:   &logoutTestUOW{sessions: repo},
 	}
 	ctx := context.Background()
 

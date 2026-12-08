@@ -10,7 +10,7 @@
  * 打开后的条件字段），不抄文档；payload 断言调用真实 `organization-payload.ts` 装配函数。
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createMemoryRouter, RouterProvider } from "react-router-dom";
 import type { FormInstance } from "antd";
@@ -452,32 +452,32 @@ const FIELD_SPECS: FieldSpec[] = [
   },
   {
     field: "passwordRequireUppercase",
-    value: false,
+    value: true,
     path: ["securityPolicy", "passwordPolicy", "requireUppercase"],
   },
   {
     field: "passwordRequireLowercase",
-    value: false,
+    value: true,
     path: ["securityPolicy", "passwordPolicy", "requireLowercase"],
   },
   {
     field: "passwordRequireDigit",
-    value: false,
+    value: true,
     path: ["securityPolicy", "passwordPolicy", "requireDigit"],
   },
   {
     field: "passwordRequireSpecial",
-    value: false,
+    value: true,
     path: ["securityPolicy", "passwordPolicy", "requireSpecial"],
   },
   {
     field: "passwordRejectCommonPasswords",
-    value: false,
+    value: true,
     path: ["securityPolicy", "passwordPolicy", "rejectCommonPasswords"],
   },
   {
     field: "passwordRejectUsername",
-    value: false,
+    value: true,
     path: ["securityPolicy", "passwordPolicy", "rejectUsername"],
   },
   { field: "mfaRequired", value: true, path: ["securityPolicy", "mfaPolicy", "required"] },
@@ -550,7 +550,67 @@ describe("organization field matrix contract", () => {
     const rendered = Array.from(recordedFormItemNames).sort();
     expect(rendered).toEqual(ORGANIZATION_FIELD_MATRIX);
     expect(rendered).not.toContain("domain");
+
+    for (const key of [
+      "organization.passwordRequireUppercase",
+      "organization.passwordRequireLowercase",
+      "organization.passwordRequireDigit",
+      "organization.passwordRequireSpecial",
+      "organization.passwordRejectCommonPasswords",
+      "organization.passwordRejectUsername",
+    ]) {
+      expect(screen.getByRole("checkbox", { name: key })).toBeChecked();
+      expect(screen.getByRole("checkbox", { name: key })).toBeDisabled();
+    }
+    const numberInputs = screen
+      .getAllByRole("spinbutton")
+      .filter((input) => input.id.startsWith("password"));
+    expect(numberInputs.map((input) => input.getAttribute("aria-valuemin"))).toEqual([
+      "14",
+      "14",
+      "5",
+      "1",
+    ]);
+    expect(numberInputs.map((input) => input.getAttribute("aria-valuemax"))).toEqual([
+      "128",
+      "128",
+      "24",
+      "90",
+    ]);
   });
+
+  it("rejects non-integer password policy values instead of silently normalizing them", async () => {
+    renderPage();
+    await waitFor(() => expect(state.form).toBeDefined());
+    await waitFor(() => expect(state.form!.getFieldValue("displayName")).toBe("My Org"));
+    act(() => {
+      state.form!.setFieldsValue({
+        passwordMinLength: 14.5,
+        passwordMaxLength: 64.5,
+        passwordHistoryCount: 5.5,
+        passwordExpireDays: 30.5,
+      });
+    });
+
+    await act(async () => {
+      await expect(
+        state.form!.validateFields([
+          "passwordMinLength",
+          "passwordMaxLength",
+          "passwordHistoryCount",
+          "passwordExpireDays",
+        ]),
+      ).rejects.toMatchObject({
+        errorFields: expect.arrayContaining([
+          expect.objectContaining({ name: ["passwordMinLength"] }),
+          expect.objectContaining({ name: ["passwordMaxLength"] }),
+          expect.objectContaining({ name: ["passwordHistoryCount"] }),
+          expect.objectContaining({ name: ["passwordExpireDays"] }),
+        ]),
+      });
+    });
+    expect(mockSave).not.toHaveBeenCalled();
+  }, 30000);
 
   it("每个渲染字段都能落到真实 payload；payload 键集合与基线一致", async () => {
     renderPage();

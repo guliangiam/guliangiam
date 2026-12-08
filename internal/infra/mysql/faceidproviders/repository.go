@@ -131,8 +131,12 @@ func (r Repository) Update(ctx context.Context, provider *domain.FaceIdProvider)
 		return err
 	}
 	if n == 0 {
-		// 实体已在 app 层按租户读取：0 affected 只代表 revision 冲突。
-		return apperrors.NewConflict("face id provider revision conflict")
+		if err := mysqlshared.ClassifyRevisionZeroRows(
+			ctx, r.db, querySelectRevisionFaceIdProvider, "face id provider", "face id provider not found",
+			provider.Revision-1, provider.ID, provider.OrganizationID,
+		); err != nil {
+			return err
+		}
 	}
 
 	var newRevision int64

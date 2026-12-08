@@ -36,7 +36,7 @@ func TestService_CreateNotification(t *testing.T) {
 	defer ctrl.Finish()
 
 	now := time.Date(2026, 5, 15, 10, 0, 0, 0, time.UTC)
-	uow := uowmock.NewMockUnitOfWork(ctrl)
+	uow := uowmock.NewAuditUnitOfWork(ctrl)
 	repo := nmock.NewMockRepository(ctrl)
 
 	uow.EXPECT().Notifications().Return(repo).AnyTimes()
@@ -73,7 +73,7 @@ func TestService_CreateNotification_WithTemplate(t *testing.T) {
 	defer ctrl.Finish()
 
 	now := time.Date(2026, 5, 15, 10, 0, 0, 0, time.UTC)
-	uow := uowmock.NewMockUnitOfWork(ctrl)
+	uow := uowmock.NewAuditUnitOfWork(ctrl)
 	repo := nmock.NewMockRepository(ctrl)
 
 	uow.EXPECT().Notifications().Return(repo).AnyTimes()
@@ -116,7 +116,7 @@ func TestService_ListNotifications(t *testing.T) {
 	defer ctrl.Finish()
 
 	now := time.Date(2026, 5, 15, 10, 0, 0, 0, time.UTC)
-	uow := uowmock.NewMockUnitOfWork(ctrl)
+	uow := uowmock.NewAuditUnitOfWork(ctrl)
 	repo := nmock.NewMockRepository(ctrl)
 
 	uow.EXPECT().Notifications().Return(repo).AnyTimes()
@@ -152,7 +152,7 @@ func TestService_ListNotifications_Empty(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	uow := uowmock.NewMockUnitOfWork(ctrl)
+	uow := uowmock.NewAuditUnitOfWork(ctrl)
 	repo := nmock.NewMockRepository(ctrl)
 
 	uow.EXPECT().Notifications().Return(repo).AnyTimes()
@@ -181,7 +181,7 @@ func TestService_MarkNotificationRead(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	uow := uowmock.NewMockUnitOfWork(ctrl)
+	uow := uowmock.NewAuditUnitOfWork(ctrl)
 	repo := nmock.NewMockRepository(ctrl)
 
 	uow.EXPECT().Notifications().Return(repo).AnyTimes()
@@ -204,7 +204,7 @@ func TestService_MarkNotificationRead_NotFound(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	uow := uowmock.NewMockUnitOfWork(ctrl)
+	uow := uowmock.NewAuditUnitOfWork(ctrl)
 	repo := nmock.NewMockRepository(ctrl)
 
 	uow.EXPECT().Notifications().Return(repo).AnyTimes()
@@ -229,7 +229,7 @@ func TestService_MarkNotificationRead_EmptyOrganizationRejected(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	uow := uowmock.NewMockUnitOfWork(ctrl)
+	uow := uowmock.NewAuditUnitOfWork(ctrl)
 	svc := Service{
 		Clock: fakeClock{fixedTime: time.Now()},
 		UUID:  fakeUUIDGenerator{fixedID: "test"},
@@ -250,7 +250,7 @@ func TestService_MarkAllNotificationsRead(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	uow := uowmock.NewMockUnitOfWork(ctrl)
+	uow := uowmock.NewAuditUnitOfWork(ctrl)
 	repo := nmock.NewMockRepository(ctrl)
 
 	uow.EXPECT().Notifications().Return(repo).AnyTimes()
@@ -262,7 +262,7 @@ func TestService_MarkAllNotificationsRead(t *testing.T) {
 	)
 	uow.EXPECT().WithinTransaction(gomock.Any(), gomock.Any()).DoAndReturn(
 		func(ctx context.Context, fn func(context.Context, domainuow.UnitOfWork) error) error {
-			txUOW := uowmock.NewMockUnitOfWork(ctrl)
+			txUOW := uowmock.NewAuditUnitOfWork(ctrl)
 			txRepo := nmock.NewMockRepository(ctrl)
 			txUOW.EXPECT().Notifications().Return(txRepo).AnyTimes()
 			txRepo.EXPECT().MarkSent(gomock.Any(), "n1").Return(nil)
@@ -286,7 +286,7 @@ func TestService_MarkAllNotificationsRead_Empty(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	uow := uowmock.NewMockUnitOfWork(ctrl)
+	uow := uowmock.NewAuditUnitOfWork(ctrl)
 	repo := nmock.NewMockRepository(ctrl)
 
 	uow.EXPECT().Notifications().Return(repo).AnyTimes()
@@ -308,7 +308,7 @@ func TestNewService(t *testing.T) {
 	t.Parallel()
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
-	uow := uowmock.NewMockUnitOfWork(ctrl)
+	uow := uowmock.NewAuditUnitOfWork(ctrl)
 
 	svc := NewService(fakeClock{fixedTime: time.Now()}, fakeUUIDGenerator{fixedID: "test"}, uow)
 	assert.NotNil(t, svc.Clock)

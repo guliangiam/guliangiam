@@ -209,18 +209,23 @@ func (r Repository) Update(ctx context.Context, webhook *domain.Webhook) error {
 		webhook.CertID, webhook.IsError, webhook.ErrorText,
 		tokenFields, objectFields, webhook.IsUserExtended,
 		webhook.SingleOrgOnly, webhook.MaxRetries, webhook.RetryInterval, webhook.UseExponentialBackoff,
-		webhook.UpdatedAt, webhook.ID, webhook.Revision,
+		webhook.UpdatedAt, webhook.ID, webhook.Revision-1, webhook.OrganizationID,
 	)
 	n, err := rowsAffected(res, err)
 	if err != nil {
 		return err
 	}
 	if n == 0 {
-		return apperrors.NewConflict("webhook revision conflict")
+		if err := mysqlshared.ClassifyRevisionZeroRows(
+			ctx, r.db, querySelectRevisionForOrganization, "webhook", "webhook not found",
+			webhook.Revision-1, webhook.ID, webhook.OrganizationID,
+		); err != nil {
+			return err
+		}
 	}
 
 	var newRevision int64
-	if err := r.db.QueryRowContext(ctx, querySelectRevision, webhook.ID).Scan(&newRevision); err != nil {
+	if err := r.db.QueryRowContext(ctx, querySelectRevisionForOrganization, webhook.ID, webhook.OrganizationID).Scan(&newRevision); err != nil {
 		if err == sql.ErrNoRows {
 			return apperrors.NewNotFound("webhook not found")
 		}

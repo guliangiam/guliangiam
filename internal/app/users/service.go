@@ -45,6 +45,9 @@ type Service struct {
 	// Notifier delivers account-security messages (administrator password
 	// resets) to the personal notification center. Nil disables fan-out.
 	Notifier Notifier
+	// TransactionLister reads a user's transaction list from the Commerce
+	// context without this package importing domain/transactions.
+	TransactionLister TransactionLister
 }
 
 type CreateUserCommand struct {

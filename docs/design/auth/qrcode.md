@@ -2,13 +2,34 @@
 
 > 设计锚点：[DESIGN:auth/qrcode]
 
-> 目标态规范「QR Code 登录时序」；写作约束见 [docs/README.md](../../README.md)。
+> 设计规范「QR Code 登录时序」；写作约束见 [docs/README.md](../../README.md)。
 
 ---
 
 ## 四步时序
 
-PC 端创建二维码并轮询，扫码端（移动设备）扫码确认，PC 端以确认结果换取令牌与会话。路由声明见 `internal/transport/http/api/v1/auth/routes.go`。
+PC 端创建二维码并轮询，扫码端（移动设备）扫码确认，PC 端以确认结果换取令牌与会话。路由声明见 `internal/transport/http/api/v1/auth/routes.go`；以下顺序以 `internal/app/auth/qrcode.go` 为准。
+
+## 匿名租户发现与创建约束
+
+匿名请求不能直接提供可信租户上下文，必须按以下顺序收窄：
+
+1. **Create 先验证应用归属，再收窄租户**：`CreateQRCode` 收到 `organizationId`/`applicationId` 后，先用全局应用读取确认应用存在且 `application.OrganizationID == organizationID`；只有归属校验通过，才写入 `TenantScope(organizationID)`。随后生成 32 字节随机 `code`，以 `pending`、`revision=1`、5 分钟有效期创建会话。INSERT 必须走 UnitOfWork 事务，事务实现才会注入 RLS 租户 GUC；直接把租户范围附到直连池查询上不足以通过 `FORCE RLS`。
+2. **Exchange 先用不透明句柄发现租户，再做授权裁决**：匿名发起端只按 `codeId` 读取一次发现行；组织为空即拒绝。该快照**不是授权依据**，只用于设置 `TenantScope(discovery.OrganizationID)`。
+3. **事务内重新读取并复核全部绑定**：按发现租户进入事务后再次按 `codeId` 读取会话，检查未过期、`status=confirmed`、用户/组织非空；重读用户并要求其组织与会话一致；重读组织；会话带应用时重读应用并要求其组织一致。随后执行通用登录准入与 paid-user 权益检查，而不是信任发现快照。
+4. **条件 DELETE 是单次消费闸门**：PostgreSQL 仓储必须使用等价条件 SQL：
+
+```sql
+DELETE FROM "guliangiam".qr_code_sessions
+WHERE code_id = $1
+  AND revision = $2
+  AND status = 'confirmed'
+  AND expires_at >= $3; -- $3 为本事务的 now
+```
+
+`DeleteConfirmed` 的删除行数必须恰好为 1；该 DELETE 同时包含 revision、`status='confirmed'` 与 `expires_at` 谓词，0 行可能来自并发 exchange、版本变化、状态变化或跨过期边界，属于混合业务条件，因此保留 409 `qr code session was modified by another request`，不按纯 revision CAS 改报 412，也不声称已取得唯一当前 revision。纯资源 PATCH 的版本冲突仍按规范 §4.10 返回 412。删除、pre-login actions、新会话创建、旧会话撤销、会话策略、审计与登录结果在同一事务内；任一步失败都会回滚删除。
+
+扫码端的匿名注册与已认证扫码是另一条路径：匿名只允许创建不存在的 guest 账号，并在签发扫码端会话前执行风险与 pre-login actions。**所有 QR 会话签发边界都必须调用统一 `evaluateLoginRisk`**：匿名注册扫码端会话与发起端 exchange 均以 `qrcode` 通道评估；`deny`、`challenge`（无 step-up 路径）和评估器故障均拒绝签发，不得以扫码端已评估替代 exchange 评估。验收必须覆盖两个签发边界、信号透传与并发消费，锚点为 `internal/app/auth/qrcode.go`、`internal/app/auth/qrcode_test.go` 与 `internal/app/auth/risk_signals_test.go`（复现：`go test ./internal/app/auth -run 'QRCode|EvaluateLoginRisk'`）。各渠道门禁差异只引用《login.md》§各渠道门禁契约。
 
 | 步骤 | 端点 | 请求体 | 响应体 | 匿名可达 |
 |------|------|--------|--------|---------|

@@ -3,6 +3,8 @@ package groups
 import (
 	"context"
 	"errors"
+	audituow "github.com/guliangiam/guliangiam/internal/app/uow/mock"
+	"github.com/guliangiam/guliangiam/internal/platform/clock"
 	"testing"
 	"time"
 
@@ -172,6 +174,7 @@ func (r *mockGroupRepo) CountChildrenByParentID(ctx context.Context, organizatio
 // ---------------------------------------------------------------------------
 
 type testUnitOfWork struct {
+	audituow.AuditUOW
 	groupRepo *mockGroupRepo
 	records   recordsdomain.Repository
 	userRepo  userdomain.Repository
@@ -206,7 +209,7 @@ func (u testUnitOfWork) PlatformAdminScopes() platformadmins.PlatformAdminScopeR
 func (u testUnitOfWork) CrossTenantOps() crosstenantops.TicketRepository                  { return nil }
 func (u testUnitOfWork) Pricings() pricingdomain.Repository                               { return nil }
 func (u testUnitOfWork) Products() productdomain.Repository                               { return nil }
-func (u testUnitOfWork) Records() recordsdomain.Repository                                { return u.records }
+func (u *testUnitOfWork) Records() recordsdomain.Repository                               { return u.RecordsOrNoop(u.records) }
 func (u testUnitOfWork) Resources() resourcedomain.Repository                             { return nil }
 func (u testUnitOfWork) Roles() roledomain.Repository                                     { return nil }
 func (u testUnitOfWork) Syncers() syncerdomain.Repository                                 { return nil }
@@ -249,9 +252,9 @@ func (u testUnitOfWork) Actions() actionsdomain.Repository { return nil }
 
 func (u testUnitOfWork) Metering() meteringdomain.Repository { return nil }
 
-func (u testUnitOfWork) Outbox() domainoutbox.Repository { return nil }
+func (u *testUnitOfWork) Outbox() domainoutbox.Repository { return u.OutboxOrNoop(nil) }
 
-func (u testUnitOfWork) WithinTransaction(ctx context.Context, fn func(ctx context.Context, tx appuow.UnitOfWork) error) error {
+func (u *testUnitOfWork) WithinTransaction(ctx context.Context, fn func(ctx context.Context, tx appuow.UnitOfWork) error) error {
 	return fn(ctx, u)
 }
 func (u testUnitOfWork) IGA() igadomain.Repository { return nil }
@@ -265,7 +268,7 @@ func TestService_CreateGroup_Validation(t *testing.T) {
 	svc := Service{
 		Clock: fakeClock{fixedTime: time.Now()},
 		UUID:  &fakeUUIDGenerator{fixedID: "019test-group-id-aaaa"},
-		UOW:   testUnitOfWork{groupRepo: repo},
+		UOW:   &testUnitOfWork{groupRepo: repo},
 	}
 
 	tests := []struct {
@@ -345,7 +348,7 @@ func TestService_CreateGroup_Success(t *testing.T) {
 	svc := Service{
 		Clock: fakeClock{fixedTime: now},
 		UUID:  &fakeUUIDGenerator{fixedID: "019test-group-id-aaaa"},
-		UOW:   testUnitOfWork{groupRepo: repo, records: recordsRepo},
+		UOW:   &testUnitOfWork{groupRepo: repo, records: recordsRepo},
 	}
 
 	const actorID = "019operator-0000-7000-8000-000000000004"
@@ -395,7 +398,7 @@ func TestService_CreateGroup_EmptyTypeDefaultsVirtual(t *testing.T) {
 	svc := Service{
 		Clock: fakeClock{fixedTime: time.Now()},
 		UUID:  &fakeUUIDGenerator{fixedID: "019test-group-id-cccc"},
-		UOW:   testUnitOfWork{groupRepo: repo, records: &groupTestRecordsRepo{}},
+		UOW:   &testUnitOfWork{groupRepo: repo, records: &groupTestRecordsRepo{}},
 	}
 
 	group, err := svc.CreateGroup(context.Background(), CreateGroupCommand{
@@ -420,7 +423,7 @@ func TestService_CreateGroup_SystemAction_ActorIDEmpty(t *testing.T) {
 	svc := Service{
 		Clock: fakeClock{fixedTime: time.Now()},
 		UUID:  &fakeUUIDGenerator{fixedID: "019test-group-id-bbbb"},
-		UOW:   testUnitOfWork{groupRepo: repo, records: recordsRepo},
+		UOW:   &testUnitOfWork{groupRepo: repo, records: recordsRepo},
 	}
 
 	_, err := svc.CreateGroup(context.Background(), CreateGroupCommand{
@@ -462,7 +465,7 @@ func TestService_GetGroup(t *testing.T) {
 			},
 		},
 	}
-	svc := Service{UOW: testUnitOfWork{groupRepo: repo}}
+	svc := Service{Clock: clock.SystemClock{}, UOW: &testUnitOfWork{groupRepo: repo}}
 
 	detail, err := svc.GetGroup(context.Background(), "org-1", "group-1")
 	if err != nil {
@@ -481,7 +484,7 @@ func TestService_GetGroup(t *testing.T) {
 
 func TestService_GetGroup_NotFound(t *testing.T) {
 	repo := &mockGroupRepo{}
-	svc := Service{UOW: testUnitOfWork{groupRepo: repo}}
+	svc := Service{Clock: clock.SystemClock{}, UOW: &testUnitOfWork{groupRepo: repo}}
 
 	_, err := svc.GetGroup(context.Background(), "org-1", "nonexistent")
 	if err == nil {
@@ -495,7 +498,7 @@ func TestService_DeleteGroup_Success(t *testing.T) {
 			{ID: "group-1", OrganizationID: "org-1", Name: "engineering"},
 		},
 	}
-	svc := Service{UOW: testUnitOfWork{groupRepo: repo}}
+	svc := Service{Clock: clock.SystemClock{}, UOW: &testUnitOfWork{groupRepo: repo}}
 
 	err := svc.DeleteGroup(context.Background(), "org-1", DeleteGroupCommand{ID: "group-1"})
 	if err != nil {
@@ -513,7 +516,7 @@ func TestService_DeleteGroup_HasChildren(t *testing.T) {
 			{ID: "group-2", OrganizationID: "org-1", ParentID: "group-1"},
 		},
 	}
-	svc := Service{UOW: testUnitOfWork{groupRepo: repo}}
+	svc := Service{Clock: clock.SystemClock{}, UOW: &testUnitOfWork{groupRepo: repo}}
 
 	err := svc.DeleteGroup(context.Background(), "org-1", DeleteGroupCommand{ID: "group-1"})
 	if err == nil {
@@ -529,7 +532,7 @@ func TestService_ListGroups(t *testing.T) {
 			{ID: "g-2", OrganizationID: "org-1", Name: "sales", DisplayName: "Sales", IsEnabled: false, CreatedAt: now, UpdatedAt: now},
 		},
 	}
-	svc := Service{UOW: testUnitOfWork{groupRepo: repo}}
+	svc := Service{Clock: clock.SystemClock{}, UOW: &testUnitOfWork{groupRepo: repo}}
 
 	items, total, err := svc.ListGroups(context.Background(), ListGroupsQuery{OrganizationID: "org-1"})
 	if err != nil {
@@ -552,7 +555,7 @@ func TestService_PatchGroup(t *testing.T) {
 	}
 	svc := Service{
 		Clock: fakeClock{fixedTime: now},
-		UOW:   testUnitOfWork{groupRepo: repo},
+		UOW:   &testUnitOfWork{groupRepo: repo},
 	}
 
 	newDisplayName := "Engineering"
@@ -581,7 +584,7 @@ func TestService_PatchGroup_RevisionMismatch(t *testing.T) {
 	}
 	svc := Service{
 		Clock: fakeClock{fixedTime: now},
-		UOW:   testUnitOfWork{groupRepo: repo},
+		UOW:   &testUnitOfWork{groupRepo: repo},
 	}
 
 	newDisplayName := "Engineering"
@@ -617,7 +620,7 @@ func TestService_PatchGroup_MissingRevisionRejected(t *testing.T) {
 	}
 	svc := Service{
 		Clock: fakeClock{fixedTime: now},
-		UOW:   testUnitOfWork{groupRepo: repo},
+		UOW:   &testUnitOfWork{groupRepo: repo},
 	}
 
 	newDisplayName := "Engineering"
@@ -648,7 +651,7 @@ func TestService_CreateGroup_RejectsCrossOrganizationParent(t *testing.T) {
 	repo := &mockGroupRepo{groups: []*groupsdomain.Group{
 		{ID: "parent-1", OrganizationID: "org-2", Name: "parent", DisplayName: "Parent", Revision: 1, CreatedAt: now, UpdatedAt: now},
 	}}
-	svc := Service{Clock: fakeClock{fixedTime: now}, UUID: &fakeUUIDGenerator{fixedID: "019test-group-id-aaaa"}, UOW: testUnitOfWork{groupRepo: repo}}
+	svc := Service{Clock: fakeClock{fixedTime: now}, UUID: &fakeUUIDGenerator{fixedID: "019test-group-id-aaaa"}, UOW: &testUnitOfWork{groupRepo: repo}}
 	_, err := svc.CreateGroup(context.Background(), CreateGroupCommand{
 		OrganizationID: "org-1", Name: "child", DisplayName: "Child", Type: "virtual", ParentID: "parent-1",
 	})
@@ -661,7 +664,7 @@ func TestService_PatchGroup_RejectsCycle(t *testing.T) {
 		{ID: "group-1", OrganizationID: "org-1", Name: "root", DisplayName: "Root", Revision: 1, CreatedAt: now, UpdatedAt: now},
 		{ID: "group-2", OrganizationID: "org-1", Name: "child", DisplayName: "Child", ParentID: "group-1", Revision: 1, CreatedAt: now, UpdatedAt: now},
 	}}
-	svc := Service{Clock: fakeClock{fixedTime: now}, UOW: testUnitOfWork{groupRepo: repo}}
+	svc := Service{Clock: fakeClock{fixedTime: now}, UOW: &testUnitOfWork{groupRepo: repo}}
 	parentID := "group-2"
 	err := svc.PatchGroup(context.Background(), "org-1", PatchGroupCommand{ID: "group-1", ParentID: &parentID, Revision: 1})
 	requireGroupError(t, err, apperrors.CodeUnprocessableEntity)
@@ -675,7 +678,7 @@ func TestService_PatchGroup_RejectsSelfParent(t *testing.T) {
 	repo := &mockGroupRepo{groups: []*groupsdomain.Group{
 		{ID: "group-1", OrganizationID: "org-1", Name: "root", DisplayName: "Root", Revision: 1, CreatedAt: now, UpdatedAt: now},
 	}}
-	svc := Service{Clock: fakeClock{fixedTime: now}, UOW: testUnitOfWork{groupRepo: repo}}
+	svc := Service{Clock: fakeClock{fixedTime: now}, UOW: &testUnitOfWork{groupRepo: repo}}
 	self := "group-1"
 	err := svc.PatchGroup(context.Background(), "org-1", PatchGroupCommand{ID: "group-1", ParentID: &self, Revision: 1})
 	requireGroupError(t, err, apperrors.CodeUnprocessableEntity)
@@ -703,7 +706,7 @@ func TestService_CreateGroup_ValidatesMemberOrganization(t *testing.T) {
 	svc := Service{
 		Clock: fakeClock{fixedTime: now},
 		UUID:  &fakeUUIDGenerator{fixedID: "019test-group-id-bbbb"},
-		UOW:   testUnitOfWork{groupRepo: &mockGroupRepo{}, userRepo: userRepo},
+		UOW:   &testUnitOfWork{groupRepo: &mockGroupRepo{}, userRepo: userRepo},
 	}
 	_, err := svc.CreateGroup(context.Background(), CreateGroupCommand{
 		OrganizationID: "org-1", Name: "engineering", DisplayName: "Engineering", Type: "department",
@@ -723,7 +726,7 @@ func TestService_CreateGroup_RejectsCrossOrganizationMember(t *testing.T) {
 	svc := Service{
 		Clock: fakeClock{fixedTime: now},
 		UUID:  &fakeUUIDGenerator{fixedID: "019test-group-id-cccc"},
-		UOW:   testUnitOfWork{groupRepo: &mockGroupRepo{}, userRepo: userRepo},
+		UOW:   &testUnitOfWork{groupRepo: &mockGroupRepo{}, userRepo: userRepo},
 	}
 	_, err := svc.CreateGroup(context.Background(), CreateGroupCommand{
 		OrganizationID: "org-1", Name: "engineering", DisplayName: "Engineering", Type: "department",
@@ -742,7 +745,7 @@ func TestService_CreateGroup_ResolvesMemberByUsername(t *testing.T) {
 	svc := Service{
 		Clock: fakeClock{fixedTime: now},
 		UUID:  &fakeUUIDGenerator{fixedID: "019test-group-id-dddd"},
-		UOW:   testUnitOfWork{groupRepo: groupRepo, userRepo: userRepo},
+		UOW:   &testUnitOfWork{groupRepo: groupRepo, userRepo: userRepo},
 	}
 	_, err := svc.CreateGroup(context.Background(), CreateGroupCommand{
 		OrganizationID: "org-1", Name: "engineering", DisplayName: "Engineering", Type: "department",
@@ -769,7 +772,7 @@ func TestService_CreateGroup_RejectsUnknownMemberUsername(t *testing.T) {
 	svc := Service{
 		Clock: fakeClock{fixedTime: now},
 		UUID:  &fakeUUIDGenerator{fixedID: "019test-group-id-eeee"},
-		UOW:   testUnitOfWork{groupRepo: &mockGroupRepo{}, userRepo: userRepo},
+		UOW:   &testUnitOfWork{groupRepo: &mockGroupRepo{}, userRepo: userRepo},
 	}
 	_, err := svc.CreateGroup(context.Background(), CreateGroupCommand{
 		OrganizationID: "org-1", Name: "engineering", DisplayName: "Engineering", Type: "department",

@@ -263,15 +263,16 @@ func (s *Service) HandleSPInitiatedACS(ctx context.Context, command HandleSPInit
 		RawAssertion:         data,
 	}
 	assertionInput := &domainauth.SAMLAssertionInput{
-		ID:                  samlResp.Assertion.ID,
-		Issuer:              samlResp.Assertion.Issuer,
-		IssueInstant:        samlResp.Assertion.IssueInstant,
-		NotBefore:           samlResp.Assertion.Conditions.NotBefore,
-		NotOnOrAfter:        samlResp.Assertion.Conditions.NotOnOrAfter,
-		Recipient:           samlResp.Assertion.Subject.SubjectConfirmation.Data.Recipient,
-		InResponseTo:        samlResp.Assertion.Subject.SubjectConfirmation.Data.InResponseTo,
-		SignaturePresent:    samlSignaturePresent(data),
-		ResponseDestination: samlResp.Destination,
+		ID:                              samlResp.Assertion.ID,
+		Issuer:                          samlResp.Assertion.Issuer,
+		IssueInstant:                    samlResp.Assertion.IssueInstant,
+		NotBefore:                       samlResp.Assertion.Conditions.NotBefore,
+		NotOnOrAfter:                    samlResp.Assertion.Conditions.NotOnOrAfter,
+		Recipient:                       samlResp.Assertion.Subject.SubjectConfirmation.Data.Recipient,
+		InResponseTo:                    samlResp.Assertion.Subject.SubjectConfirmation.Data.InResponseTo,
+		SubjectConfirmationNotOnOrAfter: samlResp.Assertion.Subject.SubjectConfirmation.Data.NotOnOrAfter,
+		SignaturePresent:                samlSignaturePresent(data),
+		ResponseDestination:             samlResp.Destination,
 	}
 	if len(samlResp.Assertion.Conditions.AudienceRestriction.Audience) > 0 {
 		assertionInput.Audience = samlResp.Assertion.Conditions.AudienceRestriction.Audience[0]
@@ -281,7 +282,38 @@ func (s *Service) HandleSPInitiatedACS(ctx context.Context, command HandleSPInit
 			"saml.request_id", requestID,
 			"saml.issuer", assertionInput.Issuer,
 			"saml.reason", "assertion_validation_failed")
+		_ = s.RecordSAMLAcsFailure(ctx, SAMLAcsFailureCommand{
+			OrganizationSlug: command.OrganizationSlug,
+			ProviderID:       application.ID,
+			Reason:           "assertion_validation_failed",
+		})
 		return nil, apperrors.NewUnauthorizedf("SAML assertion validation failed: %s", err.Error())
+	}
+
+	// One-time consumption of (organization, issuer, assertionID): a fresh
+	// RelayState must not re-admit an assertion that was already accepted, so
+	// the replay reservation is independent of the request-bound InResponseTo
+	// check above (设计 saml.md S7 重放防护, fail closed on nil store).
+	if s.SAMLReplayStore == nil {
+		return nil, apperrors.NewInternal("SAML replay store is not configured")
+	}
+	reserved, err := s.SAMLReplayStore.Reserve(ctx,
+		samlSPAssertionReplayKey(organization.ID, assertionInput.Issuer, assertionInput.ID),
+		assertionCfg.MaxAssertionAge+assertionCfg.ClockSkew)
+	if err != nil {
+		return nil, apperrors.WrapInternal(err, "reserve SAML assertion")
+	}
+	if !reserved {
+		audit.SlogAudit(ctx, audit.EventAuthLoginFailed,
+			"saml.request_id", requestID,
+			"saml.issuer", assertionInput.Issuer,
+			"saml.reason", "assertion_replay")
+		_ = s.RecordSAMLAcsFailure(ctx, SAMLAcsFailureCommand{
+			OrganizationSlug: command.OrganizationSlug,
+			ProviderID:       application.ID,
+			Reason:           "assertion_replay",
+		})
+		return nil, apperrors.NewUnauthorized("SAML assertion has already been consumed")
 	}
 
 	// Extract the NameID and attributes from the assertion.
@@ -302,6 +334,14 @@ func (s *Service) HandleSPInitiatedACS(ctx context.Context, command HandleSPInit
 		Attributes:   attributes,
 		SessionIndex: samlResp.Assertion.AuthnStatement.SessionIndex,
 	}, nil
+}
+
+// samlSPAssertionReplayPrefix namespaces one-time assertion consumption keys,
+// scoped by organization so two tenants sharing an issuer never collide.
+const samlSPAssertionReplayPrefix = "saml-sp-assertion"
+
+func samlSPAssertionReplayKey(organizationID, issuer, assertionID string) string {
+	return strings.Join([]string{samlSPAssertionReplayPrefix, organizationID, issuer, assertionID}, "|")
 }
 
 // GenerateSPMetadata generates SP metadata for external IdPs to consume.

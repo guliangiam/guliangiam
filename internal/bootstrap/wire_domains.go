@@ -59,6 +59,7 @@ import (
 	apptokens "github.com/guliangiam/guliangiam/internal/app/tokens"
 	apptransactions "github.com/guliangiam/guliangiam/internal/app/transactions"
 	appuow "github.com/guliangiam/guliangiam/internal/app/uow"
+	aiuow "github.com/guliangiam/guliangiam/internal/app/uow/ai"
 	appusernotifications "github.com/guliangiam/guliangiam/internal/app/usernotifications"
 	appusers "github.com/guliangiam/guliangiam/internal/app/users"
 	appwebhooks "github.com/guliangiam/guliangiam/internal/app/webhooks"
@@ -83,6 +84,7 @@ import (
 	"github.com/guliangiam/guliangiam/internal/infra/storage"
 	infrasyncer "github.com/guliangiam/guliangiam/internal/infra/syncer"
 	"github.com/guliangiam/guliangiam/internal/platform/clock"
+	"github.com/guliangiam/guliangiam/internal/platform/config"
 	"github.com/guliangiam/guliangiam/internal/platform/scopeauthorizer"
 	platformuuid "github.com/guliangiam/guliangiam/internal/platform/uuid"
 )
@@ -200,6 +202,8 @@ func wireDomains(
 	// Wire payment gateway adapters: connect the app layer to the payment
 	// infrastructure without creating a direct import dependency (app layer must not import infra).
 	apporders.SetPaymentAdapters(createPaymentWithGateway, queryPaymentWithGateway)
+	// orders 只消费支付域翻译后的结论；实现在支付上下文，组合根注入。
+	apporders.SetPaymentPort(apppayments.OrderPaymentPort{})
 
 	paymentService := apppayments.NewService(clockProvider, uuidGenerator, unitOfWork)
 	planService := appplans.NewService(clockProvider, uuidGenerator, unitOfWork)
@@ -207,6 +211,8 @@ func wireDomains(
 	pricingService := apppricings.NewService(clockProvider, uuidGenerator, unitOfWork)
 	productService := appproducts.NewService(clockProvider, uuidGenerator, unitOfWork)
 	providerService := appproviders.NewService(clockProvider, uuidGenerator, unitOfWork)
+	// AI 家族的原生明细由 AI 上下文承载；共享内核只经端口调用。
+	appproviders.SetAIProviderPort(appaigateway.ProviderPort{})
 	recordService := apprecords.NewService(clockProvider, uuidGenerator, unitOfWork)
 
 	storageProvider := buildStorageProvider()
@@ -245,6 +251,11 @@ func wireDomains(
 		Decision:     "allow",
 		Reason:       "worker_context_uses_tenant_filter_system",
 	})
+	// 生产软件 KEK 逃生姿态启动审计（OPEN-API-97，encryption.md §4.4）：仅在
+	// ALLOW_SOFTWARE_KEK_IN_PROD 显式放行时记录一条高风险安全姿态事件。
+	if rec, emit := softwareKEKAuditRecord(config.CurrentSoftwareKEKPosture(), builtInOrg); emit {
+		auditWriter.Append(workersCtx, rec)
+	}
 	scopeAuthorizer := scopeauthorizer.NewAllowIfScopedScopeAuthorizer(
 		unitOfWork.PlatformAdmins(),
 		unitOfWork.PlatformAdminScopes(),
@@ -253,12 +264,18 @@ func wireDomains(
 	)
 
 	subscriptionService := appsubscriptions.NewService(clockProvider, uuidGenerator, unitOfWork)
+	// Paid-user login gate: auth (IAM) only declares the interface; the Commerce
+	// implementation is injected here so IAM never imports domain/subscriptions.
+	appauth.SetSubscriptionEntitlement(appsubscriptions.EntitlementChecker{})
 	ticketService := apptickets.NewService(clockProvider, uuidGenerator, unitOfWork)
 	ticketService.Notifier = newTicketInboxNotifier(unitOfWork, userNotificationService)
 	tokenService := apptokens.NewService(clockProvider, uuidGenerator, unitOfWork)
 	// OAuth refresh_token grant: auth service delegates rotation to app/tokens.
 	authService.RefreshTokens = newRefreshTokenExchanger(tokenService)
 	userService := appusers.NewService(clockProvider, uuidGenerator, unitOfWork, scopeAuthorizer)
+	// User transaction history: the Commerce adapter satisfies users'
+	// TransactionLister so IAM never imports domain/transactions.
+	userService.TransactionLister = apptransactions.UserTransactionLister{}
 	// 管理员重置口令后向被重置用户发送安全通知（收件箱 + 偏好驱动的外部渠道）。
 	userService.Notifier = newUsersInboxNotifier(userNotificationService)
 	// Face ID enrollment: the adapter only runs the provider liveness check and
@@ -275,10 +292,6 @@ func wireDomains(
 	userService.RolePolicies = casbinManager
 	// Wire verification code adapters: connect the auth layer to the verifications repository.
 	appauth.WireVerificationAdapters(func() verificationsdomain.Repository {
-		return unitOfWork.Verifications()
-	})
-	// Wire MFA setup verification to use the verifications repository.
-	appusers.WireMfaVerification(func() verificationsdomain.Repository {
 		return unitOfWork.Verifications()
 	})
 	// Wire token family revocation for OAuth 2.1 token reuse detection.
@@ -320,13 +333,30 @@ func wireDomains(
 	transactionService := apptransactions.NewService(clockProvider, uuidGenerator, unitOfWork)
 	keyService := appkeys.NewService(clockProvider, uuidGenerator, unitOfWork)
 	searchService := appsearch.NewService(unitOfWork)
-	aigatewayService := NewAIGatewayService(pool, wireQuotaMeter(), outboxRepo)
+	aigatewayUOW, ok := unitOfWork.(aiuow.AIGatewayUoW)
+	if !ok {
+		panic("unit of work does not implement AIGatewayUoW")
+	}
+	quotaMeter := wireQuotaMeter()
+	var aigatewayService *appaigateway.GatewayService
+	if driver == "mysql" {
+		aigatewayService = NewMySQLAIGatewayService(mysqlDB, quotaMeter, outboxRepo, aigatewayUOW)
+	} else {
+		aigatewayService = NewAIGatewayService(pool, quotaMeter, outboxRepo, aigatewayUOW)
+	}
 	// Wire ToolExecutor: adapter wraps mcpservers.Service's MCPProxy.CallTool
 	// into domain.ToolExecutor Port (Clean Architecture — composition root only
 	// knows both, app layer remains unaware of mcpservers).
 	aigatewayService.ToolExecutor = &mcpToolExecutor{mcp: mcpServerService.MCP}
-	aigatewayAdminService := NewAIGatewayAdminService(pool)
-	aigatewayProbeWorker := NewHealthProbeWorker(infrapg.NewInstrumentedDBTX(pool), outboxRepo, slog.Default())
+	var aigatewayAdminService *appaigateway.AdminService
+	var aigatewayProbeWorker *appaigateway.HealthProbeWorker
+	if driver == "mysql" {
+		aigatewayAdminService = NewMySQLAIGatewayAdminService(mysqlDB)
+		aigatewayProbeWorker = NewMySQLHealthProbeWorker(mysqlDB, outboxRepo, slog.Default())
+	} else {
+		aigatewayAdminService = NewAIGatewayAdminService(pool)
+		aigatewayProbeWorker = NewHealthProbeWorker(infrapg.NewInstrumentedDBTX(pool), outboxRepo, slog.Default())
+	}
 	aigatewayProbeWorker.Start(workersCtx)
 
 	return AppServices{

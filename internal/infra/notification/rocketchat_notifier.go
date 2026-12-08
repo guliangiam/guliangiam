@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"io"
 	"net/http"
 
 	"github.com/guliangiam/guliangiam/internal/platform/ssrf"
@@ -54,13 +53,15 @@ func (n *RocketChatNotifier) Send(ctx context.Context, notif *Notification) erro
 
 	resp, err := n.HTTPClient.Do(req)
 	if err != nil {
-		return apperrors.WrapInternalf(err, "rocketchat notification: send request")
+		return providerTransportError("rocketchat", "send request", err)
 	}
 	defer resp.Body.Close()
 
 	if resp.StatusCode != http.StatusOK && resp.StatusCode != http.StatusCreated {
-		respBody, _ := io.ReadAll(resp.Body)
-		return apperrors.NewInternalf("rocketchat notification: unexpected status %d: %s", resp.StatusCode, string(respBody))
+		if _, err := readProviderResponseBody("rocketchat", resp); err != nil {
+			return err
+		}
+		return providerHTTPError("rocketchat", resp.StatusCode)
 	}
 
 	return nil

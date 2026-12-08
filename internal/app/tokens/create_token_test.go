@@ -3,6 +3,7 @@ package tokens
 import (
 	"context"
 	"errors"
+	audituow "github.com/guliangiam/guliangiam/internal/app/uow/mock"
 	"testing"
 	"time"
 
@@ -428,7 +429,7 @@ func TestService_RefreshAccessToken_Success(t *testing.T) {
 	svc := Service{
 		Clock: fakeClock{fixedTime: now},
 		UUID:  &fakeUUIDGenerator{fixedID: "uuid-1234"},
-		UOW: testUnitOfWork{
+		UOW: &testUnitOfWork{
 			tokenRepo: repo, orgRepo: orgRepo, userRepo: userRepo, appRepo: appRepo,
 		},
 	}
@@ -470,7 +471,7 @@ func TestService_RefreshAccessToken_ExpiredRefreshToken(t *testing.T) {
 	svc := Service{
 		Clock: fakeClock{fixedTime: now},
 		UUID:  &fakeUUIDGenerator{fixedID: "uuid-1234"},
-		UOW:   testUnitOfWork{tokenRepo: repo},
+		UOW:   &testUnitOfWork{tokenRepo: repo},
 	}
 
 	_, err := svc.RefreshAccessToken(context.Background(), RefreshAccessTokenCommand{
@@ -510,7 +511,7 @@ func TestService_RefreshAccessToken_RevokedRefreshToken_ReuseDetection(t *testin
 	svc := Service{
 		Clock: fakeClock{fixedTime: now},
 		UUID:  &fakeUUIDGenerator{fixedID: "uuid-1234"},
-		UOW:   testUnitOfWork{tokenRepo: repo},
+		UOW:   &testUnitOfWork{tokenRepo: repo},
 	}
 
 	_, err := svc.RefreshAccessToken(context.Background(), RefreshAccessTokenCommand{
@@ -557,7 +558,7 @@ func TestService_RefreshAccessToken_RevokedAccessToken(t *testing.T) {
 	svc := Service{
 		Clock: fakeClock{fixedTime: now},
 		UUID:  &fakeUUIDGenerator{fixedID: "uuid-1234"},
-		UOW:   testUnitOfWork{tokenRepo: repo},
+		UOW:   &testUnitOfWork{tokenRepo: repo},
 	}
 
 	_, err := svc.RefreshAccessToken(context.Background(), RefreshAccessTokenCommand{
@@ -589,7 +590,7 @@ func TestService_RefreshAccessToken_AccessTokenNotFound(t *testing.T) {
 	svc := Service{
 		Clock: fakeClock{fixedTime: now},
 		UUID:  &fakeUUIDGenerator{fixedID: "uuid-1234"},
-		UOW:   testUnitOfWork{tokenRepo: repo},
+		UOW:   &testUnitOfWork{tokenRepo: repo},
 	}
 
 	_, err := svc.RefreshAccessToken(context.Background(), RefreshAccessTokenCommand{
@@ -630,7 +631,7 @@ func TestService_RefreshAccessToken_OrgNotFound(t *testing.T) {
 	svc := Service{
 		Clock: fakeClock{fixedTime: now},
 		UUID:  &fakeUUIDGenerator{fixedID: "uuid-1234"},
-		UOW:   testUnitOfWork{tokenRepo: repo, orgRepo: &mockOrgRepo{}}, // empty orgs
+		UOW:   &testUnitOfWork{tokenRepo: repo, orgRepo: &mockOrgRepo{}}, // empty orgs
 	}
 
 	_, err := svc.RefreshAccessToken(context.Background(), RefreshAccessTokenCommand{
@@ -677,7 +678,7 @@ func TestService_RefreshAccessToken_UserNotFound(t *testing.T) {
 	svc := Service{
 		Clock: fakeClock{fixedTime: now},
 		UUID:  &fakeUUIDGenerator{fixedID: "uuid-1234"},
-		UOW:   testUnitOfWork{tokenRepo: repo, orgRepo: orgRepo, userRepo: &mockUserRepo{}}, // no users
+		UOW:   &testUnitOfWork{tokenRepo: repo, orgRepo: orgRepo, userRepo: &mockUserRepo{}}, // no users
 	}
 
 	_, err := svc.RefreshAccessToken(context.Background(), RefreshAccessTokenCommand{
@@ -729,7 +730,7 @@ func TestService_RefreshAccessToken_AppNotFound(t *testing.T) {
 	svc := Service{
 		Clock: fakeClock{fixedTime: now},
 		UUID:  &fakeUUIDGenerator{fixedID: "uuid-1234"},
-		UOW:   testUnitOfWork{tokenRepo: repo, orgRepo: orgRepo, userRepo: userRepo, appRepo: &mockAppRepo{}}, // no apps
+		UOW:   &testUnitOfWork{tokenRepo: repo, orgRepo: orgRepo, userRepo: userRepo, appRepo: &mockAppRepo{}}, // no apps
 	}
 
 	_, err := svc.RefreshAccessToken(context.Background(), RefreshAccessTokenCommand{
@@ -816,7 +817,7 @@ func Test_minInt(t *testing.T) {
 // ---------------------------------------------------------------------------
 
 func Test_revokeTokenFamilyByUoW_EmptyFamilyID(t *testing.T) {
-	err := revokeTokenFamilyByUoW(context.Background(), testUnitOfWork{}, "")
+	err := revokeTokenFamilyByUoW(context.Background(), &testUnitOfWork{}, "")
 	if err != nil {
 		t.Errorf("revokeTokenFamilyByUoW with empty familyID should return nil, got %v", err)
 	}
@@ -827,6 +828,7 @@ func Test_revokeTokenFamilyByUoW_EmptyFamilyID(t *testing.T) {
 // ---------------------------------------------------------------------------
 
 type createTokenUOW struct {
+	audituow.AuditUOW
 	tokenRepo *mockTokenRepo
 	orgRepo   *mockOrgRepo
 	userRepo  *mockUserRepo
@@ -862,7 +864,7 @@ func (u createTokenUOW) PlatformAdminScopes() platformadmins.PlatformAdminScopeR
 func (u createTokenUOW) CrossTenantOps() crosstenantops.TicketRepository                  { return nil }
 func (u createTokenUOW) Pricings() pricingdomain.Repository                               { return nil }
 func (u createTokenUOW) Products() productdomain.Repository                               { return nil }
-func (u createTokenUOW) Records() recordsdomain.Repository                                { return nil }
+func (u *createTokenUOW) Records() recordsdomain.Repository                               { return u.RecordsOrNoop(nil) }
 func (u createTokenUOW) Resources() resourcedomain.Repository                             { return nil }
 func (u createTokenUOW) Roles() roledomain.Repository                                     { return nil }
 func (u createTokenUOW) Syncers() syncerdomain.Repository                                 { return nil }
@@ -905,11 +907,11 @@ func (u createTokenUOW) IDV() idvdomain.Repository { return nil }
 
 func (u createTokenUOW) Actions() actionsdomain.Repository { return nil }
 
-func (u createTokenUOW) Outbox() domainoutbox.Repository { return nil }
+func (u *createTokenUOW) Outbox() domainoutbox.Repository { return u.OutboxOrNoop(nil) }
 
 func (u createTokenUOW) Metering() meteringdomain.Repository { return nil }
 
-func (u createTokenUOW) WithinTransaction(ctx context.Context, fn func(ctx context.Context, tx appuow.UnitOfWork) error) error {
+func (u *createTokenUOW) WithinTransaction(ctx context.Context, fn func(ctx context.Context, tx appuow.UnitOfWork) error) error {
 	return fn(ctx, u)
 }
 
@@ -956,7 +958,7 @@ func TestService_RefreshAccessToken_ApplicationScopeMatch(t *testing.T) {
 			ExpiresAt: now.Add(time.Hour), CreatedAt: now, UpdatedAt: now,
 		}},
 	}
-	svc := Service{Clock: fakeClock{fixedTime: now}, UUID: &fakeUUIDGenerator{fixedID: "uuid-1"}, UOW: testUnitOfWork{
+	svc := Service{Clock: fakeClock{fixedTime: now}, UUID: &fakeUUIDGenerator{fixedID: "uuid-1"}, UOW: &testUnitOfWork{
 		tokenRepo: repo,
 		orgRepo:   &mockOrgRepo{orgs: []*orgdomain.Organization{{ID: "org-1", Slug: "org-slug"}}},
 		userRepo:  &mockUserRepo{users: []*userdomain.User{{ID: "user-1", OrganizationID: "org-1", Username: "u"}}},
@@ -978,7 +980,7 @@ func TestService_RefreshAccessToken_ApplicationMismatchIsRejected(t *testing.T) 
 			RefreshTokenHash: hashTokenValue("gl_prt_other"), ExpiresAt: now.Add(time.Hour),
 		}},
 	}
-	svc := Service{Clock: fakeClock{fixedTime: now}, UOW: testUnitOfWork{tokenRepo: repo}}
+	svc := Service{Clock: fakeClock{fixedTime: now}, UOW: &testUnitOfWork{tokenRepo: repo}}
 	_, err := svc.RefreshAccessToken(context.Background(), RefreshAccessTokenCommand{
 		OrganizationID: "org-1", ApplicationID: "app-2", RefreshToken: "gl_prt_other",
 	})
