@@ -97,6 +97,21 @@ func TestMatchVerificationCode_SuccessResetsBudget(t *testing.T) {
 	}
 }
 
+func TestMatchSyntheticResetCode_DoesNotReadOrWriteBudget(t *testing.T) {
+	limiter := &stubAttemptLimiter{allowed: false}
+	useStubLimiter(t, limiter)
+	repo := &historyVerificationRepo{}
+
+	_, err := matchSyntheticResetCode(context.Background(), repo, testOrgID,
+		resetDummyRecipient(testOrgID, "ghost"), verificationTypeEmail, "123456")
+	if code := apperrors.FromError(err).Code; code != apperrors.CodeNotFound {
+		t.Fatalf("synthetic lookup error code = %q, want not_found", code)
+	}
+	if len(limiter.recorded) != 0 || limiter.resets != 0 {
+		t.Fatalf("synthetic path touched limiter: recorded=%v resets=%d", limiter.recorded, limiter.resets)
+	}
+}
+
 func TestVerificationMatchError_PreservesExhaustedBudget(t *testing.T) {
 	if err := verificationMatchError(apperrors.NewTooManyRequests("budget"), "generic"); apperrors.FromError(err).Code != apperrors.CodeTooManyRequests {
 		t.Fatalf("429 must propagate, got %v", err)

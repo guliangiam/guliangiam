@@ -98,6 +98,12 @@ type Service struct {
 	// (PASSWORD_BREACH_CHECK_ENABLED default off). Dependency failure fails
 	// open with a breachCheck=unverified audit marker (用户裁定 G4-ab).
 	BreachChecker BreachChecker
+	// ResetResponseDelay bounds the minimum anonymous password-reset response
+	// time so existing and unknown identifiers cannot be distinguished by the
+	// early user-not-found return. nil → defaultResetResponseDelay. Tests may
+	// inject a no-op or recording function. It starts only after org captcha,
+	// password policy and breach checks pass.
+	ResetResponseDelay func(context.Context, time.Duration) error
 	// Federation Trust (ADR-028): lazy 注入 — nil 时 resolveJWTSubjectToken 跳过
 	// federation lookup，保持原有本地 JWT 路径不变。
 	federationResolver FederationTrustResolver

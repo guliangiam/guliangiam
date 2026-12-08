@@ -121,12 +121,16 @@ func (r *historyUserRepo) DeletePasswordHistoryBeyond(_ context.Context, _ strin
 
 type historyOrgRepo struct {
 	orgdomain.Repository
-	org     *orgdomain.Organization
-	lastCtx context.Context
+	org       *orgdomain.Organization
+	lastCtx   context.Context
+	lookupErr error
 }
 
 func (r *historyOrgRepo) GetBySlug(ctx context.Context, _ string) (*orgdomain.Organization, error) {
 	r.lastCtx = ctx
+	if r.lookupErr != nil {
+		return nil, r.lookupErr
+	}
 	return r.org, nil
 }
 
@@ -166,18 +170,36 @@ func (r *historyTokenRepo) RevokeByQuery(_ context.Context, _ tokendomain.Revoke
 
 type historyVerificationRepo struct {
 	verificationsdomain.Repository
-	verification *verificationsdomain.Verification
-	recipient    string
-	vType        string
+	verification  *verificationsdomain.Verification
+	recipient     string
+	vType         string
+	lookupErr     error
+	codeLookupErr error
 }
 
 func (r *historyVerificationRepo) GetActiveByRecipientAndCode(_ context.Context, recipient string, _ string, vType string) (*verificationsdomain.Verification, error) {
 	r.recipient = recipient
 	r.vType = vType
 	if r.verification == nil {
+		if r.codeLookupErr != nil {
+			return nil, r.codeLookupErr
+		}
+		if r.lookupErr != nil {
+			return nil, r.lookupErr
+		}
 		return nil, apperrors.NewNotFound("verification not found")
 	}
 	return r.verification, nil
+}
+
+func (r *historyVerificationRepo) GetActiveByRecipient(_ context.Context, _ string, _ string) (*verificationsdomain.Verification, error) {
+	if r.verification != nil {
+		return r.verification, nil
+	}
+	if r.lookupErr != nil {
+		return nil, r.lookupErr
+	}
+	return nil, apperrors.NewNotFound("verification not found")
 }
 
 func (r *historyVerificationRepo) UpdateStatus(_ context.Context, _ string, _ string) error {
@@ -255,9 +277,10 @@ func newHistoryStack(historyCount int) (*Service, *historyUoW) {
 		invitations:   &historyInvitationRepo{},
 	}
 	service := &Service{
-		UOW:           uow,
-		Clock:         fakeClock{fixedTime: time.Date(2026, 11, 6, 10, 0, 0, 0, time.UTC)},
-		UUIDGenerator: fakeUUIDGenerator{fixedID: "generated-id"},
+		UOW:                uow,
+		Clock:              fakeClock{fixedTime: time.Date(2026, 11, 6, 10, 0, 0, 0, time.UTC)},
+		UUIDGenerator:      fakeUUIDGenerator{fixedID: "generated-id"},
+		ResetResponseDelay: func(context.Context, time.Duration) error { return nil },
 	}
 	return service, uow
 }
