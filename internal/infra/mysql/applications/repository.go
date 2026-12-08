@@ -46,7 +46,7 @@ type beginner interface {
 // withinTransaction 在 *sql.DB 上开启真实事务，否则直接执行。
 func (r Repository) withinTransaction(ctx context.Context, fn func(ctx context.Context, tx mysqlshared.DBTX) error) error {
 	if b, ok := r.db.(beginner); ok {
-		tx, err := b.BeginTx(ctx, nil)
+		tx, err := b.BeginTx(ctx, mysqlshared.TransactionOptions)
 		if err != nil {
 			return err
 		}
@@ -339,7 +339,12 @@ func (r Repository) Update(ctx context.Context, application *domain.Application)
 			return err
 		}
 		if n == 0 {
-			return apperrors.NewConflict("application revision conflict")
+			if err := mysqlshared.ClassifyRevisionZeroRows(
+				ctx, tx, querySelectRevisionUpdate, "application", "application not found",
+				application.Revision-1, application.ID, application.OrganizationID,
+			); err != nil {
+				return err
+			}
 		}
 
 		if err := upsertApplicationConfigs(ctx, tx, application); err != nil {

@@ -143,7 +143,7 @@ func (s Service) PatchEntry(ctx context.Context, c PatchEntryCommand) error {
 			return err
 		}
 		if c.Revision > 0 && e.Revision != c.Revision {
-			return apperrors.NewConflict("entry revision mismatch")
+			return apperrors.NewRevisionMismatch("entry", e.Revision)
 		}
 		if c.DisplayName != nil {
 			e.DisplayName = *c.DisplayName

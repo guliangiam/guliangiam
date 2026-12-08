@@ -41,7 +41,13 @@ SET name = $1,
     metadata = $5,
     updated_at = $6,
     revision = revision + 1
-WHERE id = $8::uuid AND deleted_at IS NULL AND revision = $7 RETURNING revision`
+WHERE id = $8::uuid AND deleted_at IS NULL AND revision = $7
+  AND organization_id = guliangiam.resolve_org_id($9) RETURNING revision`
+
+	querySelectServerRevision = `
+SELECT revision FROM guliangiam.servers
+WHERE id = $1::uuid AND deleted_at IS NULL
+  AND organization_id = guliangiam.resolve_org_id($2)`
 
 	queryDeleteServer = `
 UPDATE guliangiam.servers
@@ -111,7 +117,13 @@ SET name = $1,
     metadata = $15,
     updated_at = $16,
     revision = revision + 1
-WHERE id = $18::uuid AND deleted_at IS NULL AND revision = $17 RETURNING revision`
+WHERE id = $18::uuid AND deleted_at IS NULL AND revision = $17
+  AND organization_id = guliangiam.resolve_org_id($19) RETURNING revision`
+
+	querySelectSiteRevision = `
+SELECT revision FROM guliangiam.sites
+WHERE id = $1::uuid AND deleted_at IS NULL
+  AND organization_id = guliangiam.resolve_org_id($2)`
 
 	queryDeleteSite = `
 UPDATE guliangiam.sites

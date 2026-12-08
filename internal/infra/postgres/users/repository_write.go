@@ -2,6 +2,7 @@ package users
 
 import (
 	"context"
+	"errors"
 
 	domain "github.com/guliangiam/guliangiam/internal/domain/users"
 	"github.com/guliangiam/guliangiam/internal/infra/postgres/shared"
@@ -85,8 +86,8 @@ func (r Repository) Update(ctx context.Context, user *domain.User) error {
 }
 
 // UpdateForOrganization persists the aggregate only when the row still belongs
-// to organizationID. Zero affected rows means the user is foreign or gone and is
-// reported as not found, never as a revision conflict.
+// to organizationID. A foreign, soft-deleted or missing user is reported as
+// not found; a visible same-tenant row with a different revision is 412.
 func (r Repository) UpdateForOrganization(ctx context.Context, user *domain.User, organizationID string) error {
 	return r.updateCore(ctx, user, queryUpdateUserCoreForOrganization, true, organizationID)
 }
@@ -101,34 +102,46 @@ func (r Repository) updateCore(ctx context.Context, user *domain.User, updateQue
 
 	// 乐观锁守卫与子表写入必须同一事务：主表 revision 不匹配时子表不得被改写。
 	return r.withinTransaction(ctx, func(ctx context.Context, tx shared.DBTX) error {
-		args = append(args, user.Revision-1, user.ID)
+		expectedRevision := user.Revision - 1
+		args = append(args, expectedRevision, user.ID)
+		currentRevisionQuery := queryUserRevisionByID
+		revisionArgs := []any{user.ID}
 		if scoped {
 			args = append(args, organizationID)
+			currentRevisionQuery = queryUserRevisionForOrganization
+			revisionArgs = append(revisionArgs, organizationID)
 			tag, err := tx.Exec(ctx, updateQuery, args...)
 			if err != nil {
 				return err
 			}
 			if tag.RowsAffected() == 0 {
-				// 0 rows is ambiguous: cross-tenant, missing, or a stale revision.
-				// Probe inside the same tenant-scoped transaction so a foreign id
-				// still collapses to NotFound while a same-tenant row reports the
-				// real optimistic-lock Conflict. The probe cannot widen visibility:
-				// it carries the same organization predicate as the UPDATE.
-				exists, err := userExistsForOrganization(ctx, tx, user.ID, organizationID)
-				if err != nil {
+				// The scoped probe repeats the organization and soft-delete
+				// predicates, so foreign/deleted/missing ids stay NotFound and
+				// only a visible row with a different revision becomes 412.
+				if err := shared.ClassifyRevisionZeroRows(
+					ctx, tx, currentRevisionQuery, "user", "user not found",
+					expectedRevision, revisionArgs...,
+				); err != nil {
 					return err
 				}
-				if exists {
-					return apperrors.NewConflict("user revision conflict")
-				}
-				return apperrors.NewNotFound("user not found")
 			}
 		} else {
 			var newRevision int64
-			if err := tx.QueryRow(ctx, updateQuery, args...).Scan(&newRevision); err != nil {
-				if err == pgx.ErrNoRows {
-					return apperrors.NewConflict("user revision conflict")
+			err := tx.QueryRow(ctx, updateQuery, args...).Scan(&newRevision)
+			if errors.Is(err, pgx.ErrNoRows) {
+				if classifyErr := shared.ClassifyRevisionZeroRows(
+					ctx, tx, currentRevisionQuery, "user", "user not found",
+					expectedRevision, revisionArgs...,
+				); classifyErr != nil {
+					return classifyErr
 				}
+				if readErr := tx.QueryRow(ctx, currentRevisionQuery, revisionArgs...).Scan(&newRevision); readErr != nil {
+					if errors.Is(readErr, pgx.ErrNoRows) {
+						return apperrors.NewNotFound("user not found")
+					}
+					return readErr
+				}
+			} else if err != nil {
 				return err
 			}
 			user.Revision = newRevision
@@ -139,22 +152,6 @@ func (r Repository) updateCore(ctx context.Context, user *domain.User, updateQue
 		}
 		return nil
 	})
-}
-
-// userExistsForOrganization is the tenant-scoped existence probe used only
-// after a scoped UPDATE affected zero rows. It distinguishes a stale revision
-// (row present in this tenant → Conflict) from a foreign/missing id (→ NotFound)
-// without ever revealing rows owned by another organization.
-func userExistsForOrganization(ctx context.Context, tx shared.DBTX, id, organizationID string) (bool, error) {
-	var one int
-	err := tx.QueryRow(ctx, queryUserExistsForOrganization, id, organizationID).Scan(&one)
-	if err == pgx.ErrNoRows {
-		return false, nil
-	}
-	if err != nil {
-		return false, err
-	}
-	return true, nil
 }
 
 func marshalUserAggregateJSON(user *domain.User) (recoveryCodeHashes []string, addresses, managedAccounts, faceIds, cart, mfaItems, mfaAccounts, applicationScopes []byte, err error) {

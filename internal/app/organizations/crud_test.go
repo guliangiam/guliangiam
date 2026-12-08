@@ -695,8 +695,11 @@ func TestUpdateOrganization_RevisionMismatch(t *testing.T) {
 	if !ok {
 		t.Fatalf("error type = %T, want *apperrors.Error", err)
 	}
-	if appErr.Code != apperrors.CodeConflict {
-		t.Errorf("error code = %q, want %q", appErr.Code, apperrors.CodeConflict)
+	if appErr.Code != apperrors.CodePreconditionFailed {
+		t.Errorf("error code = %q, want %q", appErr.Code, apperrors.CodePreconditionFailed)
+	}
+	if appErr.Meta["revision"] != int64(10) {
+		t.Errorf("meta = %#v, want current revision 10", appErr.Meta)
 	}
 }
 

@@ -34,7 +34,7 @@ func (s Service) PatchNotificationProvider(ctx context.Context, command PatchNot
 		}
 
 		if command.Revision > 0 && provider.Revision != command.Revision {
-			return apperrors.NewConflict("notification provider revision mismatch")
+			return apperrors.NewRevisionMismatch("notification provider", provider.Revision)
 		}
 
 		if command.Name != nil {

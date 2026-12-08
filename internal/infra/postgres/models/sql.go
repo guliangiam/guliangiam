@@ -33,5 +33,9 @@ VALUES ($1::uuid, $2::uuid, $3, $4, $5, $6, $7, $8, $9, $10, $11)`
 	queryUpdateModel = `
 UPDATE "guliangiam".models SET display_name=$1, description=$2, model_text=$3, owner=$4, is_enabled=$5, updated_at=$6, revision=revision+1 WHERE id=$8::uuid AND revision=$7 AND organization_id = guliangiam.resolve_org_id($9) RETURNING revision`
 
+	querySelectModelRevision = `
+SELECT revision FROM "guliangiam".models
+WHERE id = $1::uuid AND organization_id = guliangiam.resolve_org_id($2)`
+
 	queryDeleteModel = `DELETE FROM "guliangiam".models WHERE id=$1::uuid AND organization_id = guliangiam.resolve_org_id($2)`
 )

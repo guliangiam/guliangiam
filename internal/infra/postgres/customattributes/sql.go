@@ -11,5 +11,6 @@ const (
 	queryUpdate = "UPDATE guliangiam.custom_attribute_definitions SET key = $3, data_type = $4, required = $5, options = $6, " +
 		"writable = $7, visibility = $8, description = $9, enabled = $10, updated_at = $11, revision = revision + 1 " +
 		"WHERE id = $1::uuid AND organization_id = $2::uuid AND revision = $12"
-	queryDelete = "DELETE FROM guliangiam.custom_attribute_definitions WHERE id = $1::uuid AND organization_id = $2::uuid"
+	querySelectRevision = "SELECT revision FROM guliangiam.custom_attribute_definitions WHERE id = $1::uuid AND organization_id = $2::uuid"
+	queryDelete         = "DELETE FROM guliangiam.custom_attribute_definitions WHERE id = $1::uuid AND organization_id = $2::uuid"
 )

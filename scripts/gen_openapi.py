@@ -2746,7 +2746,7 @@ def generate_component_schemas():
         revision:
           type: integer
           format: int64
-          description: Expected users.revision from the read API; a stale or missing value is rejected with 409.
+          description: Expected users.revision from the read API; a stale value is rejected with 412 and a missing precondition with 428.
         items:
           type: array
           items:

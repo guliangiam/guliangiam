@@ -141,7 +141,7 @@ func (s Service) PatchLdap(ctx context.Context, organizationID string, c PatchLd
 			return err
 		}
 		if c.Revision > 0 && l.Revision != c.Revision {
-			return apperrors.NewConflict("ldap revision mismatch")
+			return apperrors.NewRevisionMismatch("ldap", l.Revision)
 		}
 		if c.DisplayName != nil {
 			l.DisplayName = *c.DisplayName

@@ -229,7 +229,12 @@ func (r Repository) Update(ctx context.Context, permission *domain.Permission) e
 		return err
 	}
 	if n == 0 {
-		return apperrors.NewConflict("permission revision conflict")
+		if err := mysqlshared.ClassifyRevisionZeroRows(
+			ctx, r.db, querySelectRevision, "permission", "permission not found",
+			permission.Revision-1, permission.ID, permission.OrganizationID,
+		); err != nil {
+			return err
+		}
 	}
 
 	// 回读新 revision（带组织谓词）

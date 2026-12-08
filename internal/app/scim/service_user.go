@@ -393,9 +393,9 @@ func (s Service) leaverHook(user *users.User, orgID string, wasForbidden bool) f
 	}
 }
 
-// scimWriteError keeps typed application errors (not_found / conflict / ...)
-// intact; wrapping them as internal would turn a tenant-scoped 404 or a stale
-// revision 409 into a 500.
+// scimWriteError keeps typed application errors (not_found / precondition_failed /
+// conflict / ...) intact; wrapping them as internal would turn a tenant-scoped
+// 404 or a stale revision 412 into a 500.
 func scimWriteError(err error, message string) error {
 	var appErr *apperrors.Error
 	if errors.As(err, &appErr) {

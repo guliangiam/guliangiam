@@ -7,7 +7,6 @@ import (
 
 	domain "github.com/guliangiam/guliangiam/internal/domain/lockoutattempts"
 	mysqlshared "github.com/guliangiam/guliangiam/internal/infra/mysql/shared"
-	apperrors "github.com/guliangiam/guliangiam/internal/platform/errors"
 	platformuuid "github.com/guliangiam/guliangiam/internal/platform/uuid"
 )
 
@@ -86,7 +85,12 @@ func (r Repository) Update(ctx context.Context, attempt *domain.Attempt) error {
 		return err
 	}
 	if affected == 0 {
-		return apperrors.NewConflict("lockout attempt revision conflict")
+		if err := mysqlshared.ClassifyRevisionZeroRows(
+			ctx, r.db, querySelectRevisionByUserID, "lockout attempt", "lockout attempt not found",
+			revision, attempt.UserID,
+		); err != nil {
+			return err
+		}
 	}
 	attempt.Revision = revision + 1
 	return nil

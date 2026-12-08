@@ -310,7 +310,8 @@ func TestService_PatchLdap_RevisionMismatch(t *testing.T) {
 	err := svc.PatchLdap(context.Background(), "org-1", PatchLdapCommand{ID: "l1", Revision: 1})
 	require.Error(t, err)
 	appErr := apperrors.FromError(err)
-	assert.Equal(t, apperrors.CodeConflict, appErr.Code)
+	assert.Equal(t, apperrors.CodePreconditionFailed, appErr.Code)
+	assert.Equal(t, int64(2), appErr.Meta["revision"])
 }
 
 func TestService_PatchLdap_Success(t *testing.T) {

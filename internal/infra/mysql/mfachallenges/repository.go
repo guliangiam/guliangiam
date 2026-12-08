@@ -86,7 +86,12 @@ func (r Repository) Update(ctx context.Context, challenge *domain.Challenge) err
 		return err
 	}
 	if affected == 0 {
-		return apperrors.NewConflict("login challenge revision conflict")
+		if err := mysqlshared.ClassifyRevisionZeroRows(
+			ctx, r.db, querySelectRevisionAfterUpdate, "login challenge", "login challenge not found",
+			challenge.Revision-1, challenge.ID,
+		); err != nil {
+			return err
+		}
 	}
 
 	// SELECT 新 revision

@@ -35,7 +35,7 @@ func (s Service) PatchResource(ctx context.Context, organizationID string, comma
 		}
 
 		if command.Revision > 0 && resource.Revision != command.Revision {
-			return apperrors.NewConflict("resource revision mismatch")
+			return apperrors.NewRevisionMismatch("resource", resource.Revision)
 		}
 
 		if command.DisplayName != nil {

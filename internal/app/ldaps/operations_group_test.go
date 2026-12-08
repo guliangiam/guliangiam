@@ -53,7 +53,7 @@ func TestUpsertLDAPGroup_ExactNameLookupUpdatesExisting(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	existing := &groups.Group{ID: "g1", OrganizationID: "org1", Name: "engineers", DisplayName: "Old"}
+	existing := &groups.Group{ID: "g1", OrganizationID: "org1", Name: "engineers", DisplayName: "Old", Revision: 5}
 	repo := &byNameGroupRepo{
 		MockRepository: groupsmock.NewMockRepository(ctrl),
 		byName: func(_ context.Context, orgID, name string) (*groups.Group, error) {
@@ -78,6 +78,7 @@ func TestUpsertLDAPGroup_ExactNameLookupUpdatesExisting(t *testing.T) {
 	require.NotNil(t, updated)
 	assert.Equal(t, "g1", updated.ID)
 	assert.Equal(t, "Engineering", updated.DisplayName)
+	assert.Equal(t, int64(6), updated.Revision)
 }
 
 func TestUpsertLDAPGroup_ExactNameNotFoundCreates(t *testing.T) {

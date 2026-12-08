@@ -130,7 +130,7 @@ func (s Service) PatchWebhook(ctx context.Context, organizationID string, c Patc
 			return err
 		}
 		if c.Revision > 0 && w.Revision != c.Revision {
-			return apperrors.NewConflict("webhook revision mismatch")
+			return apperrors.NewRevisionMismatch("webhook", w.Revision)
 		}
 		if c.DisplayName != nil {
 			w.DisplayName = *c.DisplayName

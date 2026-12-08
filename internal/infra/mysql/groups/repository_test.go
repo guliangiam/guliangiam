@@ -11,6 +11,7 @@ import (
 
 	"github.com/DATA-DOG/go-sqlmock"
 	domain "github.com/guliangiam/guliangiam/internal/domain/groups"
+	apperrors "github.com/guliangiam/guliangiam/internal/platform/errors"
 	"github.com/stretchr/testify/assert"
 )
 
@@ -222,7 +223,7 @@ func TestRepository_Update_Success(t *testing.T) {
 			"Engineering Updated", "Eng Dept Updated",
 			"new-mgr", "new-mgr@example.com", "team", testParentID,
 			true, true, "https://new-eng.example.com", string(usersJSON),
-			fixedNow, testGroupID, int64(1), testOrgID,
+			fixedNow, testGroupID, int64(0), testOrgID,
 		).
 		WillReturnResult(sqlmock.NewResult(1, 1))
 
@@ -261,9 +262,12 @@ func TestRepository_Update_Conflict(t *testing.T) {
 	mock.ExpectExec(regexp.QuoteMeta(queryUpdateGroup)).
 		WithArgs(
 			"n", "d", "m", "e", "t", "p", false, false, "", string(usersJSON),
-			fixedNow, testGroupID, int64(1), testOrgID,
+			fixedNow, testGroupID, int64(0), testOrgID,
 		).
 		WillReturnResult(sqlmock.NewResult(1, 0)) // 0 affected → conflict
+	mock.ExpectQuery(regexp.QuoteMeta(querySelectGroupRevision)).
+		WithArgs(testGroupID, testOrgID).
+		WillReturnRows(sqlmock.NewRows([]string{"revision"}).AddRow(int64(7)))
 
 	r := NewRepository(db)
 	g := &domain.Group{
@@ -279,7 +283,9 @@ func TestRepository_Update_Conflict(t *testing.T) {
 		Revision:       int64(1),
 	}
 	err := r.Update(context.Background(), g)
-	assert.Error(t, err)
+	appErr := apperrors.FromError(err)
+	assert.Equal(t, apperrors.CodePreconditionFailed, appErr.Code)
+	assert.Equal(t, int64(7), appErr.Meta["revision"])
 	assert.NoError(t, mock.ExpectationsWereMet())
 }
 

@@ -149,6 +149,7 @@ func (s Service) ReplaceGroup(ctx context.Context, orgID, id string, scimGroup S
 		group.Users = nil
 	}
 
+	group.Revision++
 	if err := s.UOW.Groups().Update(ctx, group); err != nil {
 		return nil, apperrors.WrapInternal(err, "replace group")
 	}
@@ -177,6 +178,7 @@ func (s Service) PatchGroup(ctx context.Context, orgID, id string, patchOp ScimP
 		}
 	}
 
+	group.Revision++
 	if err := s.UOW.Groups().Update(ctx, group); err != nil {
 		return nil, apperrors.WrapInternal(err, "patch group")
 	}

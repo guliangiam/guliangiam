@@ -148,8 +148,15 @@ SET display_name = $1,
     variant = $45,
     name = $46
 WHERE id = $42::uuid AND revision = $41
+  AND deleted_at IS NULL
   AND (CASE WHEN $47 = '' THEN TRUE ELSE organization_id = guliangiam.resolve_org_id($47) END)
 RETURNING revision`
+
+	querySelectProviderRevision = `
+SELECT revision FROM guliangiam.providers
+WHERE id = $1::uuid
+  AND deleted_at IS NULL
+  AND (CASE WHEN $2 = '' THEN TRUE ELSE organization_id = guliangiam.resolve_org_id($2) END)`
 
 	queryUpsertProviderConfig = `
   INSERT INTO guliangiam.provider_configs (provider_id, config_type, config, updated_at) VALUES ($1::uuid, $2, $3::jsonb, $4)

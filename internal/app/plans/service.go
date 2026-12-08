@@ -152,7 +152,7 @@ func (s Service) PatchPlan(ctx context.Context, organizationID string, c PatchPl
 			return err
 		}
 		if c.Revision > 0 && p.Revision != c.Revision {
-			return apperrors.NewConflict("plan revision mismatch")
+			return apperrors.NewRevisionMismatch("plan", p.Revision)
 		}
 		if c.DisplayName != nil {
 			p.DisplayName = *c.DisplayName

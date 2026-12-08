@@ -98,7 +98,17 @@ func (r Repository) UpdateWithEvent(ctx context.Context, request *domain.DsarReq
 		return apperrors.WrapInternalf(err, "update dsar request")
 	}
 	if tag.RowsAffected() == 0 {
-		return apperrors.NewConflict("dsar request revision mismatch")
+		current, readErr := r.GetByIDForOrganization(ctx, request.ID, request.OrganizationID)
+		if readErr != nil {
+			if apperrors.FromError(readErr).Code == apperrors.CodeNotFound {
+				return apperrors.NewNotFound("dsar request not found")
+			}
+			return readErr
+		}
+		if current.Revision == expectedRevision {
+			return nil // no-op update; do not append a duplicate event below
+		}
+		return apperrors.NewRevisionMismatch("dsar request", current.Revision)
 	}
 	if _, err := r.db.Exec(ctx, queryInsertDsarEvent,
 		event.ID, event.OrganizationID, event.DsarID, event.Action, event.ActorID, payload, event.CreatedAt,

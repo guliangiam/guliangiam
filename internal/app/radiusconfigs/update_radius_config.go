@@ -35,7 +35,7 @@ func (s Service) PatchRadiusConfig(ctx context.Context, organizationID string, c
 		}
 
 		if command.Revision > 0 && config.Revision != command.Revision {
-			return apperrors.NewConflict("radius config revision mismatch")
+			return apperrors.NewRevisionMismatch("radius config", config.Revision)
 		}
 
 		if command.Name != nil {

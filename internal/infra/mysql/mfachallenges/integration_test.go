@@ -140,8 +140,9 @@ func TestIntegration_ChallengeRoundTripAndAtomicConsume(t *testing.T) {
 	stale.Revision = got.Revision
 	err = repo.Update(ctx, &stale)
 	var appErr *apperrors.Error
-	require.True(t, errors.As(err, &appErr), "expected revision conflict, got %v", err)
-	require.Equal(t, apperrors.CodeConflict, appErr.Code)
+	require.True(t, errors.As(err, &appErr), "expected precondition failure, got %v", err)
+	require.Equal(t, apperrors.CodePreconditionFailed, appErr.Code)
+	require.Equal(t, int64(1), appErr.Meta["revision"])
 	unchanged, err := repo.GetByID(ctx, challenge.ID)
 	require.NoError(t, err)
 	require.Equal(t, domain.StatePending, unchanged.State)

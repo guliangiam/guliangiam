@@ -32,5 +32,9 @@ VALUES ($1::uuid, $2::uuid, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`
 	queryUpdateEnforcer = `
 UPDATE "guliangiam".enforcers SET display_name=$1, description=$2, model_id=$3, adapter_id=$4, is_enabled=$5, owner=$6, updated_at=$7, revision=revision+1 WHERE id=$9 AND revision=$8 AND organization_id=$10::uuid RETURNING revision`
 
+	querySelectEnforcerRevision = `
+SELECT revision FROM "guliangiam".enforcers
+WHERE id = $1::uuid AND organization_id = $2::uuid`
+
 	queryDeleteEnforcer = `DELETE FROM "guliangiam".enforcers WHERE id=$1::uuid AND organization_id = guliangiam.resolve_org_id($2)`
 )

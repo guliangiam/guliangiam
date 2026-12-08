@@ -160,6 +160,9 @@ func TestRepository_Update_RevisionConflict(t *testing.T) {
 	mock.ExpectExec(regexp.QuoteMeta(queryUpdate)).
 		WithArgs(4, nil, fixedNow, 0, fixedNow, testUserID, int64(1)).
 		WillReturnResult(sqlmock.NewResult(0, 0))
+	mock.ExpectQuery(regexp.QuoteMeta(querySelectRevisionByUserID)).
+		WithArgs(testUserID).
+		WillReturnRows(sqlmock.NewRows([]string{"revision"}).AddRow(int64(2)))
 
 	r := NewRepository(db)
 	attempt := &domain.Attempt{
@@ -171,7 +174,9 @@ func TestRepository_Update_RevisionConflict(t *testing.T) {
 	}
 	err := r.Update(context.Background(), attempt)
 	assert.Error(t, err)
-	assert.Equal(t, apperrors.CodeConflict, err.(*apperrors.Error).Code)
+	appErr := apperrors.FromError(err)
+	assert.Equal(t, apperrors.CodePreconditionFailed, appErr.Code)
+	assert.Equal(t, int64(2), appErr.Meta["revision"])
 	assert.Equal(t, int64(1), attempt.Revision)
 	assert.NoError(t, mock.ExpectationsWereMet())
 }

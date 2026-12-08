@@ -31,6 +31,8 @@ SET status = $1,
     revision = revision + 1
 WHERE id = $8::uuid AND revision = $7 RETURNING revision`
 
+	querySelectChallengeRevision = `SELECT revision FROM guliangiam.login_challenges WHERE id = $1::uuid`
+
 	queryDeleteChallenge = `
 DELETE FROM guliangiam.login_challenges
 WHERE id = $1::uuid`

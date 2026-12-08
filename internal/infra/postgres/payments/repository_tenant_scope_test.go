@@ -115,6 +115,42 @@ func TestChannelConfigsRepository_UpdateCarriesEntityOrganization(t *testing.T) 
 	assert.Equal(t, "org-1", gotArgs[8])
 }
 
+func TestChannelConfigsRepository_UpdateZeroRowsClassifiesRevision(t *testing.T) {
+	db := &shared.MockDBTX{
+		ExecFn: func(context.Context, string, ...any) (pgconn.CommandTag, error) {
+			return pgconn.NewCommandTag("UPDATE 0"), nil
+		},
+		QueryRowFn: func(_ context.Context, sql string, _ ...any) pgx.Row {
+			assert.Equal(t, QueryChannelConfigRevision, sql)
+			return shared.NewMockRow([]any{int64(3)}, nil)
+		},
+	}
+	repo := NewChannelConfigsRepository(db)
+	cfg := newChannelConfigForTenantTest()
+	err := repo.Update(context.Background(), cfg)
+	var appErr *apperrors.Error
+	require.ErrorAs(t, err, &appErr)
+	assert.Equal(t, apperrors.CodePreconditionFailed, appErr.Code)
+	assert.Equal(t, int64(3), appErr.Meta["revision"])
+}
+
+func TestReconRepository_UpdateBatchCarriesOrganization(t *testing.T) {
+	var gotArgs []any
+	db := &shared.MockDBTX{
+		ExecFn: func(_ context.Context, sql string, args ...any) (pgconn.CommandTag, error) {
+			assert.Equal(t, ReconBatchUpdate, sql)
+			gotArgs = append([]any(nil), args...)
+			return pgconn.NewCommandTag("UPDATE 1"), nil
+		},
+	}
+	repo := NewReconRepository(db)
+	batch := &domain.ReconBatch{ID: "batch-1", OrganizationID: "org-1", Revision: 1}
+	require.NoError(t, repo.UpdateBatch(context.Background(), batch))
+	require.Len(t, gotArgs, 9)
+	assert.Equal(t, "org-1", gotArgs[8])
+	assert.Equal(t, int64(2), batch.Revision)
+}
+
 func newChannelConfigForTenantTest() *domain.PayChannelConfig {
 	return &domain.PayChannelConfig{
 		ID:             "cfg-1",

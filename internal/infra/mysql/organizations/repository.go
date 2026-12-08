@@ -41,7 +41,7 @@ type beginner interface {
 // withinTransaction 在 *sql.DB 上开启事务；已经处于 *sql.Tx 时复用外层事务。
 func (r Repository) withinTransaction(ctx context.Context, fn func(ctx context.Context, tx mysqlshared.DBTX) error) error {
 	if b, ok := r.db.(beginner); ok {
-		tx, err := b.BeginTx(ctx, nil)
+		tx, err := b.BeginTx(ctx, mysqlshared.TransactionOptions)
 		if err != nil {
 			return err
 		}
@@ -437,7 +437,15 @@ func (r Repository) Update(ctx context.Context, organization *domain.Organizatio
 			return err
 		}
 		if n == 0 {
-			return apperrors.NewConflict("organization revision conflict")
+			// Organizations are their own tenant boundary; retain the UPDATE's
+			// deleted_at visibility predicate in the probe. A stale revision is
+			// 412 with Meta.revision and a disappeared/soft-deleted row is 404.
+			if err := mysqlshared.ClassifyRevisionZeroRows(
+				ctx, tx, querySelectRevision, "organization", "organization not found",
+				organization.Revision-1, organization.ID,
+			); err != nil {
+				return err
+			}
 		}
 
 		if err := upsertOrganizationSubtables(ctx, tx, organization, masterPassword, masterVerificationCode, defaultPassword, passwordOptionsJSON, ldapAttributesJSON); err != nil {

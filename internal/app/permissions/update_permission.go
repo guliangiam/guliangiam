@@ -51,7 +51,7 @@ func (s *Service) PatchPermission(ctx context.Context, organizationID string, co
 		}
 
 		if command.Revision > 0 && permission.Revision != command.Revision {
-			return apperrors.NewConflict("permission revision mismatch")
+			return apperrors.NewRevisionMismatch("permission", permission.Revision)
 		}
 
 		if command.DisplayName != nil {

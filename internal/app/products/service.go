@@ -169,7 +169,7 @@ func (s Service) PatchProduct(ctx context.Context, organizationID string, c Patc
 			return err
 		}
 		if c.Revision > 0 && p.Revision != c.Revision {
-			return apperrors.NewConflict("product revision mismatch")
+			return apperrors.NewRevisionMismatch("product", p.Revision)
 		}
 		if c.DisplayName != nil {
 			p.DisplayName = *c.DisplayName

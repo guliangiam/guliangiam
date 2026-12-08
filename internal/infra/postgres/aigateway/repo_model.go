@@ -2,6 +2,7 @@ package aigateway
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	domain "github.com/guliangiam/guliangiam/internal/domain/aigateway"
@@ -112,17 +113,21 @@ func (r ModelsRepository) Update(ctx context.Context, m *domain.LlmModel) error 
 	if err != nil {
 		return err
 	}
+	expectedRevision := m.Revision
 	var newRevision int64
 	err = r.db.QueryRow(ctx, queryModelUpdate,
 		m.ProviderModelName, m.DisplayName, caps,
 		m.MaxContextTokens, m.MaxOutputTokens, m.Status,
 		m.UpdatedAt, m.DeletedAt,
-		m.Revision, m.ID,
+		expectedRevision, m.ID,
 	).Scan(&newRevision)
-	if err != nil {
-		if err == pgx.ErrNoRows {
-			return apperrors.NewConflict("model revision conflict")
+	if errors.Is(err, pgx.ErrNoRows) {
+		if classifyErr := shared.ClassifyRevisionZeroRows(ctx, r.db, queryModelRevisionByID, "model", "model not found", expectedRevision, m.ID); classifyErr != nil {
+			return classifyErr
 		}
+		newRevision, err = shared.ReadCurrentRevision(ctx, r.db, queryModelRevisionByID, "model not found", m.ID)
+	}
+	if err != nil {
 		return pgerror.Map(err)
 	}
 	m.Revision = newRevision
@@ -135,24 +140,28 @@ func (r ModelsRepository) Delete(ctx context.Context, id string) error {
 }
 
 // UpdateForOrganization persists the aggregate only inside organizationID.
-// A concurrent ownership/revision change surfaces as the same revision
-// conflict as a stale write, never as a cross-tenant update.
+// A stale revision is 412 with the current revision; a missing or foreign row
+// is 404, never a cross-tenant update.
 func (r ModelsRepository) UpdateForOrganization(ctx context.Context, m *domain.LlmModel, organizationID string) error {
 	caps, err := shared.MarshalJSON(m.Capabilities)
 	if err != nil {
 		return err
 	}
+	expectedRevision := m.Revision
 	var newRevision int64
 	err = r.db.QueryRow(ctx, queryModelUpdateForOrganization,
 		m.ProviderModelName, m.DisplayName, caps,
 		m.MaxContextTokens, m.MaxOutputTokens, m.Status,
 		m.UpdatedAt, m.DeletedAt,
-		m.Revision, m.ID, organizationID,
+		expectedRevision, m.ID, organizationID,
 	).Scan(&newRevision)
-	if err != nil {
-		if err == pgx.ErrNoRows {
-			return apperrors.NewConflict("model revision conflict")
+	if errors.Is(err, pgx.ErrNoRows) {
+		if classifyErr := shared.ClassifyRevisionZeroRows(ctx, r.db, queryModelRevisionByIDForOrganization, "model", "model not found", expectedRevision, m.ID, organizationID); classifyErr != nil {
+			return classifyErr
 		}
+		newRevision, err = shared.ReadCurrentRevision(ctx, r.db, queryModelRevisionByIDForOrganization, "model not found", m.ID, organizationID)
+	}
+	if err != nil {
 		return pgerror.Map(err)
 	}
 	m.Revision = newRevision
@@ -276,16 +285,20 @@ func (r AliasesRepository) Create(ctx context.Context, a *domain.LlmModelAlias) 
 }
 
 func (r AliasesRepository) Update(ctx context.Context, a *domain.LlmModelAlias) error {
+	expectedRevision := a.Revision
 	var newRevision int64
 	err := r.db.QueryRow(ctx, queryAliasUpdate,
 		a.Alias, a.DisplayName, a.Status,
 		a.UpdatedAt, a.DeletedAt,
-		a.Revision, a.ID,
+		expectedRevision, a.ID,
 	).Scan(&newRevision)
-	if err != nil {
-		if err == pgx.ErrNoRows {
-			return apperrors.NewConflict("alias revision conflict")
+	if errors.Is(err, pgx.ErrNoRows) {
+		if classifyErr := shared.ClassifyRevisionZeroRows(ctx, r.db, queryAliasRevisionByID, "alias", "alias not found", expectedRevision, a.ID); classifyErr != nil {
+			return classifyErr
 		}
+		newRevision, err = shared.ReadCurrentRevision(ctx, r.db, queryAliasRevisionByID, "alias not found", a.ID)
+	}
+	if err != nil {
 		return pgerror.Map(err)
 	}
 	a.Revision = newRevision
@@ -298,19 +311,23 @@ func (r AliasesRepository) Delete(ctx context.Context, id string) error {
 }
 
 // UpdateForOrganization persists the aggregate only inside organizationID.
-// A concurrent ownership/revision change surfaces as the same revision
-// conflict as a stale write, never as a cross-tenant update.
+// A stale revision is 412 with the current revision; a missing or foreign row
+// is 404, never a cross-tenant update.
 func (r AliasesRepository) UpdateForOrganization(ctx context.Context, a *domain.LlmModelAlias, organizationID string) error {
+	expectedRevision := a.Revision
 	var newRevision int64
 	err := r.db.QueryRow(ctx, queryAliasUpdateForOrganization,
 		a.Alias, a.DisplayName, a.Status,
 		a.UpdatedAt, a.DeletedAt,
-		a.Revision, a.ID, organizationID,
+		expectedRevision, a.ID, organizationID,
 	).Scan(&newRevision)
-	if err != nil {
-		if err == pgx.ErrNoRows {
-			return apperrors.NewConflict("alias revision conflict")
+	if errors.Is(err, pgx.ErrNoRows) {
+		if classifyErr := shared.ClassifyRevisionZeroRows(ctx, r.db, queryAliasRevisionByIDForOrganization, "alias", "alias not found", expectedRevision, a.ID, organizationID); classifyErr != nil {
+			return classifyErr
 		}
+		newRevision, err = shared.ReadCurrentRevision(ctx, r.db, queryAliasRevisionByIDForOrganization, "alias not found", a.ID, organizationID)
+	}
+	if err != nil {
 		return pgerror.Map(err)
 	}
 	a.Revision = newRevision
@@ -458,19 +475,23 @@ func (r PriceVersionsRepository) Delete(ctx context.Context, id string) error {
 }
 
 // UpdateForOrganization persists the aggregate only inside organizationID.
-// The current revision is the guard; a concurrent ownership/revision change
-// surfaces as the same conflict as a stale write, never as a cross-tenant update.
+// A stale revision is 412 with the current revision; a missing or foreign row
+// is 404, never a cross-tenant update.
 func (r PriceVersionsRepository) UpdateForOrganization(ctx context.Context, v *domain.LlmPriceVersion, organizationID string) error {
+	expectedRevision := v.Revision
 	var newRevision int64
 	err := r.db.QueryRow(ctx, queryPriceVersionUpdateForOrganization,
 		v.VersionNo, v.InputPricePer1M, v.OutputPricePer1M,
 		v.Currency, v.EffectiveFrom, v.UpdatedAt,
-		v.Revision, v.ID, organizationID,
+		expectedRevision, v.ID, organizationID,
 	).Scan(&newRevision)
-	if err != nil {
-		if err == pgx.ErrNoRows {
-			return apperrors.NewConflict("price version revision conflict")
+	if errors.Is(err, pgx.ErrNoRows) {
+		if classifyErr := shared.ClassifyRevisionZeroRows(ctx, r.db, queryPriceVersionRevisionByIDForOrganization, "price version", "price version not found", expectedRevision, v.ID, organizationID); classifyErr != nil {
+			return classifyErr
 		}
+		newRevision, err = shared.ReadCurrentRevision(ctx, r.db, queryPriceVersionRevisionByIDForOrganization, "price version not found", v.ID, organizationID)
+	}
+	if err != nil {
 		return pgerror.Map(err)
 	}
 	v.Revision = newRevision

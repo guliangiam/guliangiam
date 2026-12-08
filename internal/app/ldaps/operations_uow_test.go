@@ -222,7 +222,7 @@ func TestService_SyncLdap_EmptyUsername(t *testing.T) {
 		LDAPSyncer: mockSyncer,
 	}
 
-	ldap := &domain.Ldap{ID: "ldap1", OrganizationID: "org1", IsEnabled: true, Host: "localhost", Port: 389}
+	ldap := &domain.Ldap{ID: "ldap1", OrganizationID: "org1", IsEnabled: true, Host: "localhost", Port: 389, Revision: 2}
 	mappedUsers := []*domain.LDAPMappedUser{
 		{Username: "", DN: "cn=nouser"},
 	}
@@ -241,12 +241,43 @@ func TestService_SyncLdap_EmptyUsername(t *testing.T) {
 			return fn(ctx, mockUOW)
 		},
 	)
-	ldapRepo.EXPECT().Update(gomock.Any(), gomock.Any()).Return(nil)
+	ldapRepo.EXPECT().Update(gomock.Any(), gomock.Any()).DoAndReturn(
+		func(_ context.Context, updated *domain.Ldap) error {
+			assert.Equal(t, int64(3), updated.Revision)
+			return nil
+		})
 
 	result, err := svc.SyncLdap(context.Background(), "ldap1", nil, "org1")
 	require.NoError(t, err)
 	assert.Equal(t, 1, result.FailedUsers)
 	assert.Equal(t, 0, result.AddedUsers)
+}
+
+func TestUpsertLDAPUserExistingAdvancesRevision(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	mockUOW := appuowmock.NewAuditUnitOfWork(ctrl)
+	userRepo := usersmock.NewMockRepository(ctrl)
+	existing := &userdomain.User{ID: "u1", OrganizationID: "org1", Revision: 3}
+
+	mockUOW.EXPECT().Users().Return(userRepo).AnyTimes()
+	mockUOW.EXPECT().WithinTransaction(gomock.Any(), gomock.Any()).DoAndReturn(
+		func(ctx context.Context, fn func(context.Context, appuow.UnitOfWork) error) error {
+			return fn(ctx, mockUOW)
+		})
+	userRepo.EXPECT().GetByID(gomock.Any(), "u1").Return(existing, nil)
+	userRepo.EXPECT().UpdateProfile(gomock.Any(), gomock.Any()).Return(nil)
+	userRepo.EXPECT().Update(gomock.Any(), gomock.Any()).DoAndReturn(
+		func(_ context.Context, user *userdomain.User) error {
+			assert.Equal(t, int64(4), user.Revision)
+			return nil
+		})
+
+	svc := Service{Clock: fakeClock{fixedTime: time.Now()}, UOW: mockUOW}
+	added, err := svc.upsertLDAPUser(context.Background(), "org1", "ldap1", &domain.LDAPMappedUser{
+		UUID: "uuid-1", Username: "alice", DisplayName: "Alice",
+	}, map[string]string{"uuid-1": "u1"})
+	require.NoError(t, err)
+	assert.False(t, added)
 }
 
 func TestLDAPPreviewUserResult_Fields(t *testing.T) {

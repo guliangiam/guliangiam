@@ -375,10 +375,10 @@ func TestService_DeleteUser_DisablesAggregateWithoutZeroingSubtables(t *testing.
 	require.Len(t, written.ApplicationScopes, 1)
 }
 
-// TestService_ReplaceUser_StaleRevisionIsConflict pins that the repository's
-// optimistic-lock conflict survives the app layer as a SCIM 409 instead of
-// being re-wrapped into a 500.
-func TestService_ReplaceUser_StaleRevisionIsConflict(t *testing.T) {
+// TestService_ReplaceUser_StaleRevisionIsPreconditionFailure pins that the
+// repository's optimistic-lock error survives the app layer as SCIM 412 instead
+// of being re-wrapped into a 500.
+func TestService_ReplaceUser_StaleRevisionIsPreconditionFailure(t *testing.T) {
 	ctrl, uowMock, svc := setupScimServiceTest(t)
 	defer ctrl.Finish()
 
@@ -387,11 +387,12 @@ func TestService_ReplaceUser_StaleRevisionIsConflict(t *testing.T) {
 	expectScimTransaction(uowMock)
 	userRepo.EXPECT().GetByIDForOrganization(gomock.Any(), "user-1", "org-1").Return(scimWriteFixture(), nil)
 	userRepo.EXPECT().UpdateForOrganization(gomock.Any(), gomock.Any(), "org-1").
-		Return(apperrors.NewConflict("user revision conflict"))
+		Return(apperrors.NewRevisionMismatch("user", 2))
 	userRepo.EXPECT().UpdateProfile(gomock.Any(), gomock.Any()).Times(0)
 
 	_, err := svc.ReplaceUser(context.Background(), "org-1", "user-1", ScimUser{UserName: "alice", Active: true})
-	requireAppErrorCode(t, err, apperrors.CodeConflict)
+	requireAppErrorCode(t, err, apperrors.CodePreconditionFailed)
+	assert.Equal(t, int64(2), apperrors.FromError(err).Meta["revision"])
 }
 
 // TestService_ReplaceUser_CrossTenantIsNotFoundAndWritesNothing pins the

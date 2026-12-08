@@ -2,6 +2,7 @@ package permissions
 
 import (
 	"context"
+	"errors"
 
 	domain "github.com/guliangiam/guliangiam/internal/domain/permissions"
 	"github.com/guliangiam/guliangiam/internal/infra/postgres/shared"
@@ -182,12 +183,16 @@ func (r Repository) Update(ctx context.Context, permission *domain.Permission) e
 		return err
 	}
 
+	expectedRevision := permission.Revision - 1
 	var newRevision int64
-	err = r.db.QueryRow(ctx, queryUpdatePermission, permission.DisplayName, permission.Description, users, groups, roles, domains, permission.ResourceType, resources, actions, permission.Effect, permission.IsEnabled, permission.Submitter, permission.Approver, permission.State, permission.Model, permission.Adapter, permission.Sorter, permission.Application, permission.ApproveTime, permission.UpdatedAt, permission.Revision-1, permission.ID, permission.OrganizationID).Scan(&newRevision)
-	if err != nil {
-		if err == pgx.ErrNoRows {
-			return apperrors.NewConflict("permission revision conflict")
+	err = r.db.QueryRow(ctx, queryUpdatePermission, permission.DisplayName, permission.Description, users, groups, roles, domains, permission.ResourceType, resources, actions, permission.Effect, permission.IsEnabled, permission.Submitter, permission.Approver, permission.State, permission.Model, permission.Adapter, permission.Sorter, permission.Application, permission.ApproveTime, permission.UpdatedAt, expectedRevision, permission.ID, permission.OrganizationID).Scan(&newRevision)
+	if errors.Is(err, pgx.ErrNoRows) {
+		if classifyErr := shared.ClassifyRevisionZeroRows(ctx, r.db, querySelectPermissionRevision, "permission", "permission not found", expectedRevision, permission.ID, permission.OrganizationID); classifyErr != nil {
+			return classifyErr
 		}
+		newRevision, err = shared.ReadCurrentRevision(ctx, r.db, querySelectPermissionRevision, "permission not found", permission.ID, permission.OrganizationID)
+	}
+	if err != nil {
 		return err
 	}
 	permission.Revision = newRevision

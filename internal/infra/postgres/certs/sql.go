@@ -68,6 +68,11 @@ SET display_name = $1,
     revision = revision + 1
 WHERE id = $22::uuid AND revision = $21 AND organization_id = guliangiam.resolve_org_id($23) RETURNING revision`
 
+	querySelectCertRevision = `
+SELECT revision
+FROM "guliangiam".certs
+WHERE id = $1::uuid AND organization_id = guliangiam.resolve_org_id($2)`
+
 	queryDeleteCert = `
 DELETE FROM "guliangiam".certs
 WHERE id = $1::uuid AND organization_id = guliangiam.resolve_org_id($2)`

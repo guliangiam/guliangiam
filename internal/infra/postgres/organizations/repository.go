@@ -367,6 +367,7 @@ func (r Repository) Update(ctx context.Context, organization *domain.Organizatio
 
 	// 乐观锁守卫与子表写入必须同一事务：主表 revision 不匹配时子表不得被改写。
 	return r.withinTransaction(ctx, func(ctx context.Context, tx shared.DBTX) error {
+		expectedRevision := organization.Revision - 1
 		var newRevision int64
 		err := tx.QueryRow(ctx, queryUpdateOrganizationCore,
 			organization.DisplayName, organization.WebsiteURL, organization.LogoURL,
@@ -374,11 +375,23 @@ func (r Repository) Update(ctx context.Context, organization *domain.Organizatio
 			organization.InitScore, organization.DefaultAvatar, organization.DisableSignin,
 			organization.EnableSoftDeletion, organization.DisableSignup, organization.IpWhitelist,
 			organization.InitiateLoginURL, organization.ParentID, organization.UpdatedAt, organization.RegionCode,
-			organization.Revision-1, organization.ID).Scan(&newRevision)
-		if err != nil {
-			if err == pgx.ErrNoRows {
-				return apperrors.NewConflict("organization revision conflict")
+			expectedRevision, organization.ID).Scan(&newRevision)
+		if stderrors.Is(err, pgx.ErrNoRows) {
+			// Organizations are their own tenant boundary. Keep deleted_at in
+			// the probe so a disappeared row is 404 and a stale revision is 412.
+			if classifyErr := shared.ClassifyRevisionZeroRows(
+				ctx, tx, querySelectOrganizationRevision, "organization", "organization not found",
+				expectedRevision, organization.ID,
+			); classifyErr != nil {
+				return classifyErr
 			}
+			if readErr := tx.QueryRow(ctx, querySelectOrganizationRevision, organization.ID).Scan(&newRevision); readErr != nil {
+				if stderrors.Is(readErr, pgx.ErrNoRows) {
+					return apperrors.NewNotFound("organization not found")
+				}
+				return readErr
+			}
+		} else if err != nil {
 			return err
 		}
 

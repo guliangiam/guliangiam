@@ -288,6 +288,31 @@ func pushMfaEvents(events []*domainoutbox.OutboxEvent) []*domainoutbox.OutboxEve
 	return filtered
 }
 
+func TestPushMfaEnableDisableAdvanceRevisionOncePerWrite(t *testing.T) {
+	user := newPushMfaTestUser()
+	user.Revision = 4
+	uow := newPushMfaTestUOW(user)
+	uow.userRepo.revisionGuard = true
+	uow.tokenRepo = &testTokenRepository{}
+	svc := newTestService(uow)
+
+	if _, _, err := svc.EnablePushMfa(context.Background(), EnablePushMfaCommand{
+		UserID: user.ID, MfaPushReceiver: "receiver-b", MfaPushProvider: "provider-push",
+	}); err != nil {
+		t.Fatalf("EnablePushMfa() error = %v", err)
+	}
+	if user.Revision != 5 || uow.userRepo.loadedRevisions[user.ID] != 5 {
+		t.Fatalf("after enable revision = %d, loaded = %d; want 5/5", user.Revision, uow.userRepo.loadedRevisions[user.ID])
+	}
+
+	if _, _, err := svc.DisablePushMfa(context.Background(), DisablePushMfaCommand{UserID: user.ID}); err != nil {
+		t.Fatalf("DisablePushMfa() error = %v", err)
+	}
+	if user.Revision != 6 || uow.userRepo.loadedRevisions[user.ID] != 6 {
+		t.Fatalf("after disable revision = %d, loaded = %d; want 6/6", user.Revision, uow.userRepo.loadedRevisions[user.ID])
+	}
+}
+
 func TestPushMfaRejectsUnsupportedNotificationProvider(t *testing.T) {
 	for _, operation := range []string{"enable", "initiate"} {
 		t.Run(operation, func(t *testing.T) {

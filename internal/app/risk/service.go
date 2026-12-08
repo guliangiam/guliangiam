@@ -145,7 +145,7 @@ func validateDecisionWrite(orgID, decisionID, reason string, expectedRevision *i
 
 func requireRevision(expected, current int64) error {
 	if expected != current {
-		return apperrors.NewConflict("risk resource revision mismatch")
+		return apperrors.NewRevisionMismatch("risk resource", current)
 	}
 	return nil
 }

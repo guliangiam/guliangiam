@@ -2,6 +2,7 @@ package groups
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -148,18 +149,21 @@ func (r Repository) Update(ctx context.Context, group *domain.Group) error {
 	if err != nil {
 		return err
 	}
+	expectedRevision := group.Revision - 1
 	var newRevision int64
 	err = r.db.QueryRow(ctx, queryUpdateGroup,
 		group.Name, group.DisplayName, group.Manager, group.ContactEmail,
 		group.Type, nullableUUID(group.ParentID), group.IsTopGroup, group.IsEnabled,
 		group.Homepage, users,
-		// App 层已 Revision++，这里要传自增前的值做乐观锁守卫。
-		group.UpdatedAt, group.Revision-1, group.ID, group.OrganizationID,
+		group.UpdatedAt, expectedRevision, group.ID, group.OrganizationID,
 	).Scan(&newRevision)
-	if err != nil {
-		if err == pgx.ErrNoRows {
-			return apperrors.NewConflict("group revision conflict")
+	if errors.Is(err, pgx.ErrNoRows) {
+		if classifyErr := shared.ClassifyRevisionZeroRows(ctx, r.db, querySelectGroupRevision, "group", "group not found", expectedRevision, group.ID, group.OrganizationID); classifyErr != nil {
+			return classifyErr
 		}
+		newRevision, err = shared.ReadCurrentRevision(ctx, r.db, querySelectGroupRevision, "group not found", group.ID, group.OrganizationID)
+	}
+	if err != nil {
 		return err
 	}
 	group.Revision = newRevision

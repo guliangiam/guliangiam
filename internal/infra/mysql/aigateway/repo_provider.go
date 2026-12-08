@@ -105,22 +105,35 @@ func (r *ProvidersRepository) Update(ctx context.Context, p *domain.LlmProvider)
 	if err != nil {
 		return err
 	}
-	// MySQL 无 RETURNING：用 ExecContext + RowsAffected 判断 revision 冲突
+	// ProviderPort pre-increments; MySQL has no RETURNING.
+	expectedRevision := p.Revision - 1
 	res, err := r.db.ExecContext(ctx, queryProviderUpdate,
 		p.Name, p.DisplayName, p.ProviderType, string(protocols), p.PreferredProtocol,
 		p.BaseURL, p.APIKeySealed, p.APIKeyFingerprint, p.Status,
 		p.RequestTimeoutMs, p.MaxRetries, p.Priority, p.Weight,
 		p.RPMLimit, p.TPMLimit,
 		p.UpdatedAt, p.DeletedAt,
-		p.ID, p.Revision,
+		p.ID, expectedRevision,
 	)
 	if err != nil {
 		return err
 	}
-	if n, _ := res.RowsAffected(); n == 0 {
-		return apperrors.NewConflictf("provider revision conflict (id=%s)", p.ID)
+	n, rowsErr := res.RowsAffected()
+	if rowsErr != nil {
+		return rowsErr
 	}
-	p.Revision++
+	if n == 0 {
+		currentRevision, err := classifyZeroRowsAndReadRevision(
+			ctx, r.db, queryProviderRevisionByID, "provider", "provider not found",
+			expectedRevision, p.ID,
+		)
+		if err != nil {
+			return err
+		}
+		p.Revision = currentRevision
+		return nil
+	}
+	p.Revision = expectedRevision + 1
 	return nil
 }
 
@@ -129,26 +142,40 @@ func (r *ProvidersRepository) Delete(ctx context.Context, id string) error {
 	return err
 }
 
-// UpdateForOrganization persists the aggregate only inside organizationID; a
-// concurrent ownership or revision change is reported as a revision conflict.
+// UpdateForOrganization persists the aggregate only inside organizationID.
+// A stale revision is 412 with the current revision; a missing or foreign row
+// is 404.
 func (r *ProvidersRepository) UpdateForOrganization(ctx context.Context, p *domain.LlmProvider, organizationID string) error {
 	protocols, err := json.Marshal(p.SupportedProtocols)
 	if err != nil {
 		return err
 	}
+	expectedRevision := p.Revision
 	res, err := r.db.ExecContext(ctx, queryProviderUpdateForOrganization,
 		p.Name, p.DisplayName, p.ProviderType, string(protocols), p.PreferredProtocol,
 		p.BaseURL, p.APIKeySealed, p.APIKeyFingerprint, p.Status,
 		p.RequestTimeoutMs, p.MaxRetries, p.Priority, p.Weight,
 		p.RPMLimit, p.TPMLimit,
 		p.UpdatedAt, p.DeletedAt,
-		p.ID, p.Revision, organizationID,
+		p.ID, expectedRevision, organizationID,
 	)
 	if err != nil {
 		return err
 	}
-	if n, _ := res.RowsAffected(); n == 0 {
-		return apperrors.NewConflictf("provider revision conflict (id=%s)", p.ID)
+	n, rowsErr := res.RowsAffected()
+	if rowsErr != nil {
+		return rowsErr
+	}
+	if n == 0 {
+		currentRevision, err := classifyZeroRowsAndReadRevision(
+			ctx, r.db, queryProviderRevisionByIDForOrganization, "provider", "provider not found",
+			expectedRevision, p.ID, organizationID,
+		)
+		if err != nil {
+			return err
+		}
+		p.Revision = currentRevision
+		return nil
 	}
 	p.Revision++
 	return nil

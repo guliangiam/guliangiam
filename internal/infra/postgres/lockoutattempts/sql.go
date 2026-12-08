@@ -21,6 +21,8 @@ UPDATE "guliangiam".lockout_attempts
 SET attempts = $2, locked_until = $3, window_started_at = $4, lockout_level = $5, updated_at = $6, revision = revision + 1
 WHERE user_id = $1::uuid AND revision = $7`
 
+	querySelectRevisionByUserID = `SELECT revision FROM guliangiam.lockout_attempts WHERE user_id = $1::uuid`
+
 	// queryRecordFailure performs the whole failure-counting state machine in one
 	// statement so concurrent failed logins cannot lose increments (the previous
 	// read-modify-write flow let N parallel requests all write K+1, which is what

@@ -137,7 +137,7 @@ func (s Service) PatchKey(ctx context.Context, organizationID string, c PatchKey
 			return err
 		}
 		if c.Revision > 0 && k.Revision != c.Revision {
-			return apperrors.NewConflict("key revision mismatch")
+			return apperrors.NewRevisionMismatch("key", k.Revision)
 		}
 		if c.DisplayName != nil {
 			k.DisplayName = *c.DisplayName

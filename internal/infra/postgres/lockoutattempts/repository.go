@@ -6,7 +6,6 @@ import (
 
 	domain "github.com/guliangiam/guliangiam/internal/domain/lockoutattempts"
 	"github.com/guliangiam/guliangiam/internal/infra/postgres/shared"
-	apperrors "github.com/guliangiam/guliangiam/internal/platform/errors"
 	platformuuid "github.com/guliangiam/guliangiam/internal/platform/uuid"
 	"github.com/jackc/pgx/v5"
 )
@@ -62,7 +61,12 @@ func (r Repository) Update(ctx context.Context, attempt *domain.Attempt) error {
 		return err
 	}
 	if tag.RowsAffected() == 0 {
-		return apperrors.NewConflict("lockout attempt revision conflict")
+		if classifyErr := shared.ClassifyRevisionZeroRows(
+			ctx, r.db, querySelectRevisionByUserID, "lockout attempt", "lockout attempt not found",
+			revision, attempt.UserID,
+		); classifyErr != nil {
+			return classifyErr
+		}
 	}
 	attempt.Revision = revision + 1
 	return nil

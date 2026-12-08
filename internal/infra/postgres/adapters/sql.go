@@ -45,5 +45,9 @@ SET display_name=$1, description=$2, type=$3, server=$4, database=$5, table_name
     updated_at=$19, revision=revision+1
 WHERE id=$21 AND revision=$20 AND organization_id=$22::uuid RETURNING revision`
 
+	querySelectAdapterRevision = `
+SELECT revision FROM "guliangiam".adapters
+WHERE id = $1::uuid AND organization_id = $2::uuid`
+
 	queryDeleteAdapter = `DELETE FROM "guliangiam".adapters WHERE id=$1::uuid AND organization_id = guliangiam.resolve_org_id($2)`
 )

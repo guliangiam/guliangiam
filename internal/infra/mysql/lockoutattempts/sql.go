@@ -23,6 +23,8 @@ UPDATE ` + btLockoutAttempts + `
 SET attempts = ?, locked_until = ?, window_started_at = ?, lockout_level = ?, updated_at = ?, revision = revision + 1
 WHERE user_id = ? AND revision = ?`
 
+const querySelectRevisionByUserID = `SELECT revision FROM ` + btLockoutAttempts + ` WHERE user_id = ?`
+
 const queryEnsureAttempt = `
 INSERT IGNORE INTO ` + btLockoutAttempts + `
     (id, user_id, attempts, window_started_at, lockout_level, created_at, updated_at, revision)

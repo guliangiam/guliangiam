@@ -2,6 +2,7 @@ package aigateway
 
 import (
 	"context"
+	"errors"
 
 	domain "github.com/guliangiam/guliangiam/internal/domain/aigateway"
 	"github.com/guliangiam/guliangiam/internal/infra/postgres/pgerror"
@@ -111,6 +112,8 @@ func (r ProvidersRepository) Update(ctx context.Context, p *domain.LlmProvider) 
 	if err != nil {
 		return err
 	}
+	// ProviderPort pre-increments; admin writes use UpdateForOrganization.
+	expectedRevision := p.Revision - 1
 	var newRevision int64
 	err = r.db.QueryRow(ctx, queryProviderUpdate,
 		p.Name, p.DisplayName, p.ProviderType, protocols, p.PreferredProtocol,
@@ -118,12 +121,15 @@ func (r ProvidersRepository) Update(ctx context.Context, p *domain.LlmProvider) 
 		p.RequestTimeoutMs, p.MaxRetries, p.Priority, p.Weight,
 		p.RPMLimit, p.TPMLimit,
 		p.UpdatedAt, p.DeletedAt,
-		p.Revision, p.ID,
+		expectedRevision, p.ID,
 	).Scan(&newRevision)
-	if err != nil {
-		if err == pgx.ErrNoRows {
-			return apperrors.NewConflict("provider revision conflict")
+	if errors.Is(err, pgx.ErrNoRows) {
+		if classifyErr := shared.ClassifyRevisionZeroRows(ctx, r.db, queryProviderRevisionByID, "provider", "provider not found", expectedRevision, p.ID); classifyErr != nil {
+			return classifyErr
 		}
+		newRevision, err = shared.ReadCurrentRevision(ctx, r.db, queryProviderRevisionByID, "provider not found", p.ID)
+	}
+	if err != nil {
 		return pgerror.Map(err)
 	}
 	p.Revision = newRevision
@@ -136,13 +142,14 @@ func (r ProvidersRepository) Delete(ctx context.Context, id string) error {
 }
 
 // UpdateForOrganization persists the aggregate only inside organizationID.
-// A concurrent ownership/revision change surfaces as the same revision
-// conflict as a stale write, never as a cross-tenant update.
+// A stale revision is 412 with the current revision; a missing or foreign row
+// is 404, never a cross-tenant update.
 func (r ProvidersRepository) UpdateForOrganization(ctx context.Context, p *domain.LlmProvider, organizationID string) error {
 	protocols, err := shared.MarshalJSON(p.SupportedProtocols)
 	if err != nil {
 		return err
 	}
+	expectedRevision := p.Revision
 	var newRevision int64
 	err = r.db.QueryRow(ctx, queryProviderUpdateForOrganization,
 		p.Name, p.DisplayName, p.ProviderType, protocols, p.PreferredProtocol,
@@ -150,12 +157,15 @@ func (r ProvidersRepository) UpdateForOrganization(ctx context.Context, p *domai
 		p.RequestTimeoutMs, p.MaxRetries, p.Priority, p.Weight,
 		p.RPMLimit, p.TPMLimit,
 		p.UpdatedAt, p.DeletedAt,
-		p.Revision, p.ID, organizationID,
+		expectedRevision, p.ID, organizationID,
 	).Scan(&newRevision)
-	if err != nil {
-		if err == pgx.ErrNoRows {
-			return apperrors.NewConflict("provider revision conflict")
+	if errors.Is(err, pgx.ErrNoRows) {
+		if classifyErr := shared.ClassifyRevisionZeroRows(ctx, r.db, queryProviderRevisionByIDForOrganization, "provider", "provider not found", expectedRevision, p.ID, organizationID); classifyErr != nil {
+			return classifyErr
 		}
+		newRevision, err = shared.ReadCurrentRevision(ctx, r.db, queryProviderRevisionByIDForOrganization, "provider not found", p.ID, organizationID)
+	}
+	if err != nil {
 		return pgerror.Map(err)
 	}
 	p.Revision = newRevision

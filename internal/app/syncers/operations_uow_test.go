@@ -9,6 +9,8 @@ import (
 
 	appuow "github.com/guliangiam/guliangiam/internal/app/uow"
 	appuowmock "github.com/guliangiam/guliangiam/internal/app/uow/mock"
+	groupsdomain "github.com/guliangiam/guliangiam/internal/domain/groups"
+	groupsmock "github.com/guliangiam/guliangiam/internal/domain/groups/mock"
 	idvdomain "github.com/guliangiam/guliangiam/internal/domain/idv"
 	rebac "github.com/guliangiam/guliangiam/internal/domain/rebac"
 	riskdomain "github.com/guliangiam/guliangiam/internal/domain/risk"
@@ -229,7 +231,7 @@ func TestService_RunSyncer_GroupSyncError(t *testing.T) {
 		running: make(map[string]struct{}),
 	}
 
-	syncer := &domain.Syncer{ID: "sync1", Type: domain.SyncerTypeOkta, IsEnabled: true, OrganizationID: "org1"}
+	syncer := &domain.Syncer{ID: "sync1", Type: domain.SyncerTypeOkta, IsEnabled: true, OrganizationID: "org1", Revision: 6}
 	mockUOW.EXPECT().Syncers().Return(syncerRepo).AnyTimes()
 	syncerRepo.EXPECT().GetByIDForOrganization(gomock.Any(), "sync1", "org1").Return(syncer, nil)
 	mockUOW.EXPECT().WithinTransaction(gomock.Any(), gomock.Any()).DoAndReturn(
@@ -237,7 +239,11 @@ func TestService_RunSyncer_GroupSyncError(t *testing.T) {
 			return fn(ctx, mockUOW)
 		},
 	)
-	syncerRepo.EXPECT().Update(gomock.Any(), gomock.Any()).Return(nil)
+	syncerRepo.EXPECT().Update(gomock.Any(), gomock.Any()).DoAndReturn(
+		func(_ context.Context, updated *domain.Syncer) error {
+			assert.Equal(t, int64(7), updated.Revision)
+			return nil
+		})
 
 	result, err := svc.RunSyncerForOrganization(context.Background(), "org1", "sync1")
 	require.NoError(t, err)
@@ -316,4 +322,72 @@ func TestUserWriteBack_CreatesUUIDIdentity(t *testing.T) {
 	assert.Equal(t, "okta", identity.ProviderID)
 	assert.Equal(t, "external", identity.IdentityType)
 	assert.Equal(t, "ext-1", identity.Subject)
+}
+
+func TestUserWriteBackExistingAdvancesRevision(t *testing.T) {
+	for _, byUsername := range []bool{false, true} {
+		name := "provider identity"
+		if byUsername {
+			name = "username fallback"
+		}
+		t.Run(name, func(t *testing.T) {
+			ctrl := gomock.NewController(t)
+			uow := appuowmock.NewAuditUnitOfWork(ctrl)
+			usersRepo := usersmock.NewMockRepository(ctrl)
+			existing := &users.User{ID: "u1", OrganizationID: "org-1", Username: "alice", Revision: 8}
+
+			uow.EXPECT().Users().Return(usersRepo).AnyTimes()
+			uow.EXPECT().WithinTransaction(gomock.Any(), gomock.Any()).DoAndReturn(
+				func(ctx context.Context, fn func(context.Context, appuow.UnitOfWork) error) error {
+					return fn(ctx, uow)
+				})
+			if byUsername {
+				usersRepo.EXPECT().GetByProviderIdentity(gomock.Any(), "okta", "ext-1").
+					Return(nil, apperrors.NewNotFound("identity not found"))
+				usersRepo.EXPECT().GetByUsername(gomock.Any(), "org-1", "alice").Return(existing, nil)
+				usersRepo.EXPECT().CreateIdentity(gomock.Any(), gomock.Any()).Return(nil)
+			} else {
+				usersRepo.EXPECT().GetByProviderIdentity(gomock.Any(), "okta", "ext-1").Return(existing, nil)
+			}
+			usersRepo.EXPECT().Update(gomock.Any(), gomock.Any()).DoAndReturn(
+				func(_ context.Context, user *users.User) error {
+					assert.Equal(t, int64(9), user.Revision)
+					return nil
+				})
+			usersRepo.EXPECT().UpdateProfile(gomock.Any(), gomock.Any()).Return(nil)
+
+			svc := Service{Clock: clock.SystemClock{}, UOW: uow, UUID: &sequenceUUIDGenerator{}}
+			created, err := svc.createUserWriteBack("org-1")(context.Background(), "okta", "ext-1", map[string]interface{}{
+				"username": "alice", "displayName": "Alice",
+			})
+			require.NoError(t, err)
+			assert.False(t, created)
+		})
+	}
+}
+
+func TestGroupWriteBackExistingAdvancesRevision(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	uow := appuowmock.NewAuditUnitOfWork(ctrl)
+	groupsRepo := groupsmock.NewMockRepository(ctrl)
+	existing := &groupsdomain.Group{ID: "g1", OrganizationID: "org-1", Name: "engineers", Revision: 3}
+
+	uow.EXPECT().Groups().Return(groupsRepo).AnyTimes()
+	uow.EXPECT().WithinTransaction(gomock.Any(), gomock.Any()).DoAndReturn(
+		func(ctx context.Context, fn func(context.Context, appuow.UnitOfWork) error) error {
+			return fn(ctx, uow)
+		})
+	groupsRepo.EXPECT().List(gomock.Any(), gomock.Any()).Return([]*groupsdomain.Group{existing}, int64(1), nil)
+	groupsRepo.EXPECT().Update(gomock.Any(), gomock.Any()).DoAndReturn(
+		func(_ context.Context, group *groupsdomain.Group) error {
+			assert.Equal(t, int64(4), group.Revision)
+			return nil
+		})
+
+	svc := Service{Clock: clock.SystemClock{}, UOW: uow}
+	created, err := svc.createGroupWriteBack()(context.Background(), "org-1", "ext-1", map[string]interface{}{
+		"name": "engineers", "displayName": "Engineering",
+	})
+	require.NoError(t, err)
+	assert.False(t, created)
 }

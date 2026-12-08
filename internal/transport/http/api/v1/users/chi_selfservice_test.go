@@ -363,7 +363,7 @@ func TestReplaceMfaMethods_RevisionPreconditionStatuses(t *testing.T) {
 			name: "self service stale revision is 412 with current revision",
 			path: "/api/v1/auth/mfa-methods", body: `{"revision":1,"items":[]}`, currentRevision: 2,
 			wantStatus: http.StatusPreconditionFailed, wantCode: apperrors.CodePreconditionFailed,
-			wantDetails: map[string]any{"field": "revision", "revision": float64(2), "expected": float64(2), "provided": float64(1)},
+			wantDetails: map[string]any{"field": "revision", "revision": float64(2), "expected": float64(1), "provided": float64(1)},
 		},
 		{
 			name: "management missing revision is 428 before user lookup",
@@ -375,7 +375,7 @@ func TestReplaceMfaMethods_RevisionPreconditionStatuses(t *testing.T) {
 			name: "management stale revision is 412 with current revision",
 			path: "/api/v1/users/target-user/mfa-methods", body: `{"revision":1,"items":[]}`, currentRevision: 2,
 			wantStatus: http.StatusPreconditionFailed, wantCode: apperrors.CodePreconditionFailed,
-			wantDetails: map[string]any{"field": "revision", "revision": float64(2), "expected": float64(2), "provided": float64(1)},
+			wantDetails: map[string]any{"field": "revision", "revision": float64(2), "expected": float64(1), "provided": float64(1)},
 		},
 	}
 	for _, tt := range tests {

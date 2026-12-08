@@ -188,7 +188,7 @@ func (r Repository) Update(ctx context.Context, invitation *domain.Invitation) e
 		invitation.Email, invitation.Code, string(roleIDsJSON), string(groupIDsJSON),
 		invitation.Status, invitation.ExpiresAt, invitation.AcceptedAt,
 		invitation.InvitedBy, invitation.UpdatedAt,
-		invitation.ID, invitation.Revision,
+		invitation.ID, invitation.Revision-1,
 		invitation.OrganizationID,
 	)
 	if err != nil {
@@ -199,7 +199,12 @@ func (r Repository) Update(ctx context.Context, invitation *domain.Invitation) e
 		return err
 	}
 	if affected == 0 {
-		return apperrors.NewConflict("invitation revision conflict")
+		if err := mysqlshared.ClassifyRevisionZeroRows(
+			ctx, r.db, querySelectInvitationRevisionForOrganization, "invitation", "invitation not found",
+			invitation.Revision-1, invitation.ID, invitation.OrganizationID,
+		); err != nil {
+			return err
+		}
 	}
 
 	var newRevision int64

@@ -117,8 +117,12 @@ func (r Repository) Update(ctx context.Context, config *domain.RadiusConfig) err
 		return err
 	}
 	if n == 0 {
-		// 实体已在 app 层按租户读取：0 affected 只代表 revision 冲突。
-		return apperrors.NewConflict("radius config revision conflict")
+		if err := mysqlshared.ClassifyRevisionZeroRows(
+			ctx, r.db, querySelectRevisionRadiusConfig, "radius config", "radius config not found",
+			config.Revision-1, config.ID, config.OrganizationID,
+		); err != nil {
+			return err
+		}
 	}
 
 	var newRevision int64

@@ -43,7 +43,7 @@ func (r Repository) withinTransaction(ctx context.Context, fn func(ctx context.C
 	if !ok {
 		return fn(ctx, r.db)
 	}
-	tx, err := b.BeginTx(ctx, nil)
+	tx, err := b.BeginTx(ctx, mysqlshared.TransactionOptions)
 	if err != nil {
 		return err
 	}

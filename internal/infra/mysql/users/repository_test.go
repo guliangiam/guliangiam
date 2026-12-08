@@ -479,19 +479,61 @@ func TestRepository_Update_RevisionConflict(t *testing.T) {
 	defer db.Close()
 
 	mock.ExpectBegin()
-	mock.ExpectExec(regexp.QuoteMeta("UPDATE `users`")).
+	mock.ExpectExec(regexp.QuoteMeta(queryUpdateUserCore)).
 		WithArgs(anyArgs(19)...).
 		WillReturnResult(sqlmock.NewResult(0, 0))
+	mock.ExpectQuery(regexp.QuoteMeta(queryUserRevisionByID)).
+		WithArgs("user-1").
+		WillReturnRows(sqlmock.NewRows([]string{"revision"}).AddRow(int64(11)))
 	mock.ExpectRollback()
 
 	r := NewRepository(db)
 	u := &domain.User{ID: "user-1", Revision: 3, UpdatedAt: fixedNow}
 	err := r.Update(context.Background(), u)
 
-	assert.Error(t, err)
-	var conflict *apperrors.Error
-	assert.True(t, errors.As(err, &conflict), "expected conflict error, got %v", err)
-	assert.Equal(t, apperrors.CodeConflict, conflict.Code)
+	assertRevisionMismatch(t, err, int64(11))
+	assert.NoError(t, mock.ExpectationsWereMet())
+}
+
+func TestRepository_Update_ZeroRowsRowGoneIsNotFound(t *testing.T) {
+	db, mock := newMockDB(t)
+	defer db.Close()
+
+	mock.ExpectBegin()
+	mock.ExpectExec(regexp.QuoteMeta(queryUpdateUserCore)).
+		WithArgs(anyArgs(19)...).
+		WillReturnResult(sqlmock.NewResult(0, 0))
+	mock.ExpectQuery(regexp.QuoteMeta(queryUserRevisionByID)).
+		WithArgs("user-1").
+		WillReturnError(sql.ErrNoRows)
+	mock.ExpectRollback()
+
+	u := &domain.User{ID: "user-1", Revision: 3, UpdatedAt: fixedNow}
+	err := NewRepository(db).Update(context.Background(), u)
+	var appErr *apperrors.Error
+	require.ErrorAs(t, err, &appErr)
+	assert.Equal(t, apperrors.CodeNotFound, appErr.Code)
+	assert.NoError(t, mock.ExpectationsWereMet())
+}
+
+func TestRepository_Update_ZeroRowsSameRevisionContinuesChildWrites(t *testing.T) {
+	db, mock := newMockDB(t)
+	defer db.Close()
+
+	mock.ExpectBegin()
+	mock.ExpectExec(regexp.QuoteMeta(queryUpdateUserCore)).
+		WithArgs(anyArgs(19)...).
+		WillReturnResult(sqlmock.NewResult(0, 0))
+	mock.ExpectQuery(regexp.QuoteMeta(queryUserRevisionByID)).
+		WithArgs("user-1").
+		WillReturnRows(sqlmock.NewRows([]string{"revision"}).AddRow(int64(2)))
+	for _, table := range []string{"user_signin_tracking", "user_mfa_config", "user_financials", "user_collections", "user_custom_attributes"} {
+		mock.ExpectExec(regexp.QuoteMeta("INSERT INTO `" + table + "`")).WillReturnResult(sqlmock.NewResult(0, 1))
+	}
+	mock.ExpectCommit()
+
+	u := &domain.User{ID: "user-1", Revision: 3, UpdatedAt: fixedNow}
+	require.NoError(t, NewRepository(db).Update(context.Background(), u))
 	assert.NoError(t, mock.ExpectationsWereMet())
 }
 

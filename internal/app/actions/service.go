@@ -330,7 +330,7 @@ func (s Service) UpdateStatus(ctx context.Context, cmd UpdateStatusCommand) (*Ac
 			return err
 		}
 		if cmd.Revision > 0 && action.Revision != cmd.Revision {
-			return errors.NewConflict("action revision mismatch")
+			return errors.NewRevisionMismatch("action", action.Revision)
 		}
 		if action.Status == cmd.Status {
 			return errors.NewConflict("action is already in the requested status")

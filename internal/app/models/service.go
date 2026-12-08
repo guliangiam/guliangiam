@@ -122,7 +122,7 @@ func (s Service) PatchModel(ctx context.Context, organizationID string, command 
 			return err
 		}
 		if command.Revision > 0 && model.Revision != command.Revision {
-			return apperrors.NewConflict("model revision mismatch")
+			return apperrors.NewRevisionMismatch("model", model.Revision)
 		}
 		if command.DisplayName != nil {
 			model.DisplayName = *command.DisplayName

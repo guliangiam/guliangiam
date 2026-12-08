@@ -161,7 +161,7 @@ func (r Repository) UpdateServer(ctx context.Context, s *domain.Server) error {
 	}
 	result, err := r.db.ExecContext(ctx, queryUpdateServer,
 		s.Name, s.Endpoint, s.Protocol, s.Status,
-		string(metadataJSON), s.UpdatedAt, s.ID, s.Revision,
+		string(metadataJSON), s.UpdatedAt, s.ID, s.Revision-1, s.OrganizationID,
 	)
 	if err != nil {
 		return err
@@ -171,12 +171,17 @@ func (r Repository) UpdateServer(ctx context.Context, s *domain.Server) error {
 		return err
 	}
 	if affected == 0 {
-		return apperrors.NewConflict("server revision conflict")
+		if err := mysqlshared.ClassifyRevisionZeroRows(
+			ctx, r.db, querySelectServerRevision, "server", "server not found",
+			s.Revision-1, s.ID, s.OrganizationID,
+		); err != nil {
+			return err
+		}
 	}
 
 	// 取新 revision
 	var newRevision int64
-	if err := r.db.QueryRowContext(ctx, querySelectServerRevision, s.ID).Scan(&newRevision); err != nil {
+	if err := r.db.QueryRowContext(ctx, querySelectServerRevision, s.ID, s.OrganizationID).Scan(&newRevision); err != nil {
 		return err
 	}
 	s.Revision = newRevision
@@ -315,7 +320,7 @@ func (r Repository) UpdateSite(ctx context.Context, s *domain.Site) error {
 		s.EnableHealthCheck, s.HealthCheckInterval, s.LastHealthStatus, s.LastHealthAt,
 		s.EnableAlert, s.AlertInterval, s.AlertTryTimes, string(alertIDsJSON),
 		string(metadataJSON),
-		s.UpdatedAt, s.ID, s.Revision,
+		s.UpdatedAt, s.ID, s.Revision-1, s.OrganizationID,
 	)
 	if err != nil {
 		return err
@@ -325,11 +330,16 @@ func (r Repository) UpdateSite(ctx context.Context, s *domain.Site) error {
 		return err
 	}
 	if affected == 0 {
-		return apperrors.NewConflict("site revision conflict")
+		if err := mysqlshared.ClassifyRevisionZeroRows(
+			ctx, r.db, querySelectSiteRevision, "site", "site not found",
+			s.Revision-1, s.ID, s.OrganizationID,
+		); err != nil {
+			return err
+		}
 	}
 
 	var newRevision int64
-	if err := r.db.QueryRowContext(ctx, querySelectSiteRevision, s.ID).Scan(&newRevision); err != nil {
+	if err := r.db.QueryRowContext(ctx, querySelectSiteRevision, s.ID, s.OrganizationID).Scan(&newRevision); err != nil {
 		return err
 	}
 	s.Revision = newRevision

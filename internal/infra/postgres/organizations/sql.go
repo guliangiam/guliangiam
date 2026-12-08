@@ -100,7 +100,15 @@ SET display_name = $1,
     region_code = $16,
     updated_at = $15,
     revision = revision + 1
-WHERE id = $18::uuid AND revision = $17 RETURNING revision`
+WHERE id = $18::uuid AND revision = $17 AND deleted_at IS NULL RETURNING revision`
+
+	// querySelectOrganizationRevision repeats the UPDATE's soft-delete
+	// visibility predicate for zero-row classification and revision readback.
+	querySelectOrganizationRevision = `
+SELECT revision
+FROM guliangiam.organizations
+WHERE id = $1::uuid AND deleted_at IS NULL`
+
 	queryUpsertOrganizationAuthConfig = `INSERT INTO guliangiam.organization_auth_config (organization_id, password_obfuscator_type, password_options, password_type, password_salt, password_obfuscator_key, master_password, master_verification_code, default_password, use_email_as_username, ldap_attributes) VALUES ($1::uuid, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
 ON CONFLICT (organization_id)
 DO UPDATE SET

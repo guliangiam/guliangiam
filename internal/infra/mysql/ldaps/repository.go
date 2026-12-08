@@ -168,7 +168,7 @@ func (r Repository) Update(ctx context.Context, ldap *domain.Ldap) error {
 		filterFields, ldap.EnableSsl, ldap.AllowSelfSignedCert,
 		ldap.EnableGroups, defaultGroups, customAttrs,
 		ldap.IsEnabled, ldap.SyncInterval, ldap.LastSyncAt,
-		ldap.UpdatedAt, ldap.ID, ldap.Revision, ldap.OrganizationID,
+		ldap.UpdatedAt, ldap.ID, ldap.Revision-1, ldap.OrganizationID,
 	)
 	if err != nil {
 		return err
@@ -178,7 +178,12 @@ func (r Repository) Update(ctx context.Context, ldap *domain.Ldap) error {
 		return err
 	}
 	if n == 0 {
-		return apperrors.NewConflict("ldap revision conflict")
+		if err := mysqlshared.ClassifyRevisionZeroRows(
+			ctx, r.db, querySelectRevision, "ldap", "ldap not found",
+			ldap.Revision-1, ldap.ID, ldap.OrganizationID,
+		); err != nil {
+			return err
+		}
 	}
 
 	var newRevision int64

@@ -206,7 +206,7 @@ func (s *Service) patchApplication(ctx context.Context, command PatchApplication
 		updated := cloneApplication(application)
 
 		if command.Revision > 0 && updated.Revision != command.Revision {
-			return apperrors.NewConflict("application revision mismatch")
+			return apperrors.NewRevisionMismatch("application", updated.Revision)
 		}
 
 		if command.Slug != nil {

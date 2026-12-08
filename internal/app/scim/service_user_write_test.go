@@ -75,7 +75,7 @@ func (r *scimRecordingRepo) UpdateForOrganization(_ context.Context, user *users
 		return apperrors.NewNotFound("user not found")
 	}
 	if current.Revision != user.Revision-1 {
-		return apperrors.NewConflict("user revision conflict")
+		return apperrors.NewRevisionMismatch("user", current.Revision)
 	}
 	copied := *user
 	r.store[user.ID] = &copied

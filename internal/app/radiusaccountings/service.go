@@ -145,7 +145,7 @@ func (s Service) PatchRadiusAccounting(ctx context.Context, organizationID strin
 			return err
 		}
 		if c.Revision > 0 && ra.Revision != c.Revision {
-			return apperrors.NewConflict("radius accounting revision mismatch")
+			return apperrors.NewRevisionMismatch("radius accounting", ra.Revision)
 		}
 		if c.AcctSessionTime != nil {
 			ra.AcctSessionTime = *c.AcctSessionTime

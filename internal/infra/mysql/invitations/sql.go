@@ -86,6 +86,9 @@ WHERE id = ? AND revision = ? AND organization_id = ?`
 const querySelectRevisionAfterUpdate = `
 SELECT revision FROM ` + btInvitations + ` WHERE id = ?`
 
+const querySelectInvitationRevisionForOrganization = `
+SELECT revision FROM ` + btInvitations + ` WHERE id = ? AND organization_id = ?`
+
 // queryDeleteInvitation: id(1)
 const queryDeleteInvitation = `
 DELETE FROM ` + btInvitations + ` WHERE id = ?`

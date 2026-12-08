@@ -2,6 +2,7 @@ package syncers
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	domain "github.com/guliangiam/guliangiam/internal/domain/syncers"
@@ -254,23 +255,25 @@ func (r Repository) Update(ctx context.Context, syncer *domain.Syncer) error {
 	if err != nil {
 		return err
 	}
+	expectedRevision := syncer.Revision - 1
 	var newRevision int64
 	err = r.db.QueryRow(ctx, queryUpdateSyncer,
 		syncer.DisplayName, syncer.Host, syncer.Port, syncer.Database, syncer.TableName,
 		syncer.Username, password, syncer.IsEnabled, syncer.SyncInterval, syncer.FieldMapping,
-		// App 层已 Revision++，这里要传自增前的值做乐观锁守卫。
-		syncer.LastSyncAt, syncer.UpdatedAt, syncer.Revision-1,
+		syncer.LastSyncAt, syncer.UpdatedAt, expectedRevision,
 		syncer.DatabaseType, syncer.SslMode,
 		syncer.SshType, syncer.SshHost, syncer.SshPort, syncer.SshUsername, sshPassword, syncer.SshCertID,
 		columnMapping,
 		syncer.IsReadOnly, syncer.Affinity, syncer.AffiliationTable, syncer.AvatarBaseUrl, syncer.ErrorText,
 		syncer.ID, syncer.OrganizationID,
 	).Scan(&newRevision)
-	if err != nil {
-		// 实体已在 app 层按租户读取：ErrNoRows 只代表 revision 冲突。
-		if err == pgx.ErrNoRows {
-			return apperrors.NewConflict("syncer revision conflict")
+	if errors.Is(err, pgx.ErrNoRows) {
+		if classifyErr := shared.ClassifyRevisionZeroRows(ctx, r.db, querySelectSyncerRevision, "syncer", "syncer not found", expectedRevision, syncer.ID, syncer.OrganizationID); classifyErr != nil {
+			return classifyErr
 		}
+		newRevision, err = shared.ReadCurrentRevision(ctx, r.db, querySelectSyncerRevision, "syncer not found", syncer.ID, syncer.OrganizationID)
+	}
+	if err != nil {
 		return err
 	}
 	syncer.Revision = newRevision

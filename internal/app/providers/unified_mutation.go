@@ -55,7 +55,7 @@ func (s *UnifiedService) Patch(ctx context.Context, command PatchProviderCommand
 			return err
 		}
 		if command.Revision > 0 && provider.Registration.Revision != command.Revision {
-			return apperrors.NewConflict("provider revision mismatch")
+			return apperrors.NewRevisionMismatch("provider", provider.Registration.Revision)
 		}
 		if err := applyProviderPatch(provider, command, s.effectiveAIPort()); err != nil {
 			return err
@@ -142,7 +142,7 @@ func (s *UnifiedService) ChangeStatus(ctx context.Context, command ChangeProvide
 			}
 		}
 		if command.Revision > 0 && provider.Registration.Revision != command.Revision {
-			return apperrors.NewConflict("provider revision mismatch")
+			return apperrors.NewRevisionMismatch("provider", provider.Registration.Revision)
 		}
 		if provider.Registration.Status == target {
 			changed = provider
@@ -314,7 +314,7 @@ func (s *UnifiedService) RotateSecret(ctx context.Context, command RotateProvide
 		}
 		rotatedOrganizationID = provider.Registration.OrganizationID
 		if command.Revision > 0 && provider.Registration.Revision != command.Revision {
-			return apperrors.NewConflict("provider revision mismatch")
+			return apperrors.NewRevisionMismatch("provider", provider.Registration.Revision)
 		}
 		if command.SecretType == "" {
 			command.SecretType = defaultSecretType(provider.Registration.Family)

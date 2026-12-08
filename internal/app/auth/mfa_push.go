@@ -320,6 +320,7 @@ func (s *Service) EnablePushMfa(ctx context.Context, command EnablePushMfaComman
 			})
 		}
 
+		user.Revision++
 		if err := tx.Users().Update(ctx, user); err != nil {
 			return err
 		}
@@ -423,6 +424,7 @@ func (s *Service) DisablePushMfa(ctx context.Context, command DisablePushMfaComm
 		}
 		user.MfaMethods = methods
 
+		user.Revision++
 		if err := tx.Users().Update(ctx, user); err != nil {
 			return err
 		}

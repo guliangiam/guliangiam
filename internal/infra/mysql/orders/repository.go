@@ -161,12 +161,23 @@ func (r Repository) Update(ctx context.Context, o *domain.Order) error {
 		o.UpdatedAt, o.PaidAt,
 		o.ID, o.Revision-1, o.OrganizationID,
 	)
-	n, err := rowsAffected(res, err)
+	if err != nil {
+		return err
+	}
+	n, err := rowsAffected(res, nil)
 	if err != nil {
 		return err
 	}
 	if n == 0 {
-		return apperrors.NewConflict("order revision conflict")
+		// Preserve the tenant predicate while distinguishing a stale revision
+		// (412 + current revision) from a missing/cross-tenant order (404).
+		// A same-revision no-op continues to the normal revision readback.
+		if err := mysqlshared.ClassifyRevisionZeroRows(
+			ctx, r.db, querySelectOrderRevision, "order", "order not found",
+			o.Revision-1, o.ID, o.OrganizationID,
+		); err != nil {
+			return err
+		}
 	}
 
 	// 回读新 revision

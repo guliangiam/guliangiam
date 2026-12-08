@@ -245,7 +245,8 @@ func TestPatchAdapter_RevisionMismatch(t *testing.T) {
 	err := svc.PatchAdapter(context.Background(), "org-1", PatchAdapterCommand{ID: "a1", Revision: 1})
 	require.Error(t, err)
 	appErr := apperrors.FromError(err)
-	assert.Equal(t, apperrors.CodeConflict, appErr.Code)
+	assert.Equal(t, apperrors.CodePreconditionFailed, appErr.Code)
+	assert.Equal(t, int64(2), appErr.Meta["revision"])
 }
 
 func TestPatchAdapter_Success(t *testing.T) {

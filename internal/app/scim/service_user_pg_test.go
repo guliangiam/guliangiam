@@ -24,7 +24,7 @@ import (
 // TestSCIMUserWritePathsPostgres is the real-PostgreSQL evidence for the SCIM
 // ①② close condition: POST creates a complete aggregate (id/timestamps/
 // profile), PUT/PATCH persist user_profiles, a foreign tenant stays 404, a
-// stale revision stays 409, and a profile failure rolls the aggregate back.
+// stale revision stays 412, and a profile failure rolls the aggregate back.
 //
 // Skipped unless GIAM_TEST_PG_DSN points at an already-migrated disposable
 // database. The role must bypass FORCE RLS (migration role, BYPASSRLS or
@@ -151,7 +151,7 @@ func TestSCIMUserWritePathsPostgres(t *testing.T) {
 		assert.Equal(t, "SCIM Patched", stored.Profile.DisplayName)
 	})
 
-	t.Run("stale revision is 409 and writes nothing", func(t *testing.T) {
+	t.Run("stale revision is 412 and writes nothing", func(t *testing.T) {
 		racing := &scimRacingUOW{AuthUoW: uow, raceRevision: true}
 		racingSvc := NewService(clock.SystemClock{}, platformuuid.V7Generator{}, racing)
 
@@ -161,7 +161,8 @@ func TestSCIMUserWritePathsPostgres(t *testing.T) {
 			DisplayName: "Stale",
 			Active:      true,
 		})
-		requireAppErrorCode(t, err, apperrors.CodeConflict)
+		requireAppErrorCode(t, err, apperrors.CodePreconditionFailed)
+		assert.Equal(t, int64(4), apperrors.FromError(err).Meta["revision"])
 
 		stored := loadSCIMUserInTenant(t, ctxA, uow, createdID, orgA)
 		assert.Equal(t, "ext-concurrent-writer", stored.ExternalID, "concurrent writer must win")

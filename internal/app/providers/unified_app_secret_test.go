@@ -170,7 +170,8 @@ func TestUnifiedPatchAppSecretRevisionConflictDoesNotWrite(t *testing.T) {
 	})
 	var appErr *apperrors.Error
 	require.ErrorAs(t, err, &appErr)
-	assert.Equal(t, apperrors.CodeConflict, appErr.Code)
+	assert.Equal(t, apperrors.CodePreconditionFailed, appErr.Code)
+	assert.Equal(t, int64(1), appErr.Meta["revision"])
 	assert.Equal(t, "initial-app-secret", repo.providers[0].AppSecret)
 	assert.Len(t, repo.secretStatus, 1)
 	assert.Len(t, records.items, 1)

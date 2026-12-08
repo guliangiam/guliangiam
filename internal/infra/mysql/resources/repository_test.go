@@ -174,7 +174,7 @@ func TestRepository_Update_Success(t *testing.T) {
 	mock.ExpectExec(regexp.QuoteMeta(queryUpdateResource)).
 		WithArgs(
 			"Updated", "video", "tag-b", "/files/video.mp4",
-			int64(51200), "video/mp4", fixedNow9, testResID, int64(1), testOrgID9,
+			int64(51200), "video/mp4", fixedNow9, testResID, int64(0), testOrgID9,
 		).
 		WillReturnResult(sqlmock.NewResult(1, 1))
 
@@ -209,9 +209,12 @@ func TestRepository_Update_Conflict(t *testing.T) {
 	mock.ExpectExec(regexp.QuoteMeta(queryUpdateResource)).
 		WithArgs(
 			"Updated", "video", "tag-b", "/files/video.mp4",
-			int64(51200), "video/mp4", fixedNow9, testResID, int64(1), testOrgID9,
+			int64(51200), "video/mp4", fixedNow9, testResID, int64(0), testOrgID9,
 		).
 		WillReturnResult(sqlmock.NewResult(0, 0))
+	mock.ExpectQuery(regexp.QuoteMeta(querySelectResourceRevision)).
+		WithArgs(testResID, testOrgID9).
+		WillReturnRows(sqlmock.NewRows([]string{"revision"}).AddRow(int64(7)))
 
 	r := NewRepository(db)
 	res := &domain.Resource{
@@ -227,7 +230,9 @@ func TestRepository_Update_Conflict(t *testing.T) {
 		Revision:       int64(1),
 	}
 	err := r.Update(context.Background(), res)
-	assert.Error(t, err)
+	appErr := apperrors.FromError(err)
+	assert.Equal(t, apperrors.CodePreconditionFailed, appErr.Code)
+	assert.Equal(t, int64(7), appErr.Meta["revision"])
 	assert.NoError(t, mock.ExpectationsWereMet())
 }
 

@@ -134,7 +134,12 @@ func (r ChannelConfigsRepository) Update(ctx context.Context, c *domain.PayChann
 	}
 	affected, _ := res.RowsAffected()
 	if affected == 0 {
-		return apperrors.NewConflictf("channel config %s update conflict", c.ID)
+		if classifyErr := mysqlshared.ClassifyRevisionZeroRows(
+			ctx, r.db, queryChannelConfigRevision, "channel config", "channel config not found",
+			c.Revision, c.ID, c.OrganizationID,
+		); classifyErr != nil {
+			return classifyErr
+		}
 	}
 	c.Revision = newRevision
 	return nil
@@ -211,14 +216,19 @@ func (r ReconRepository) UpdateBatch(ctx context.Context, b *domain.ReconBatch) 
 	newRevision := b.Revision + 1
 	res, err := r.db.ExecContext(ctx, reconBatchUpdate,
 		b.Status, b.DiffCount, b.TotalLocal, b.TotalChannel,
-		b.UpdatedAt, newRevision, b.ID, b.Revision,
+		b.UpdatedAt, newRevision, b.ID, b.Revision, b.OrganizationID,
 	)
 	if err != nil {
 		return apperrors.WrapInternalf(err, "update recon batch")
 	}
 	affected, _ := res.RowsAffected()
 	if affected == 0 {
-		return apperrors.NewConflictf("recon batch %s update conflict", b.ID)
+		if classifyErr := mysqlshared.ClassifyRevisionZeroRows(
+			ctx, r.db, reconBatchRevisionForOrganization, "recon batch", "recon batch not found",
+			b.Revision, b.ID, b.OrganizationID,
+		); classifyErr != nil {
+			return classifyErr
+		}
 	}
 	b.Revision = newRevision
 	return nil

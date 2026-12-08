@@ -203,7 +203,7 @@ func (s Service) PatchTicket(ctx context.Context, c PatchTicketCommand) error {
 		previousStatus = t.Status
 		previousAssignee = t.Assignee
 		if c.Revision > 0 && t.Revision != c.Revision {
-			return apperrors.NewConflict("ticket revision mismatch")
+			return apperrors.NewRevisionMismatch("ticket", t.Revision)
 		}
 		if c.DisplayName != nil {
 			t.DisplayName = *c.DisplayName

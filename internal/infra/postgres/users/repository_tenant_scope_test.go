@@ -55,14 +55,18 @@ func TestUsers_UpdateForOrganization_ScopesQuery(t *testing.T) {
 }
 
 func TestUsers_UpdateForOrganization_ForeignRowIsNotFound(t *testing.T) {
+	queryCalls := 0
 	db := &shared.MockDBTX{
 		ExecFn: func(context.Context, string, ...any) (pgconn.CommandTag, error) {
 			return pgconn.NewCommandTag("UPDATE 0"), nil
 		},
-		// Same organization predicate as the UPDATE: a foreign user is invisible
-		// to the probe, so the result stays NotFound.
+		// Same organization and soft-delete predicates as the UPDATE: a foreign
+		// or deleted user is invisible to the probe, so the result stays NotFound.
 		QueryRowFn: func(_ context.Context, sql string, args ...any) pgx.Row {
+			queryCalls++
+			assert.Equal(t, queryUserRevisionForOrganization, sql)
 			assert.Contains(t, sql, "organization_id = guliangiam.resolve_org_id($2)")
+			assert.Contains(t, sql, "deleted_at IS NULL")
 			require.Len(t, args, 2)
 			assert.Equal(t, "user-id", args[0])
 			assert.Equal(t, "org-id", args[1])
@@ -76,18 +80,24 @@ func TestUsers_UpdateForOrganization_ForeignRowIsNotFound(t *testing.T) {
 	var appErr *apperrors.Error
 	require.True(t, errors.As(err, &appErr))
 	assert.Equal(t, apperrors.CodeNotFound, appErr.Code)
+	assert.Equal(t, 1, queryCalls, "zero-row UPDATE must run exactly one classification query")
 }
 
-// TestUsers_UpdateForOrganization_StaleRevisionIsConflict pins the distinction
-// the probe exists for: a zero-row scoped UPDATE on a row that still exists in
-// the caller's tenant is an optimistic-lock conflict, not a missing resource.
-func TestUsers_UpdateForOrganization_StaleRevisionIsConflict(t *testing.T) {
+// A zero-row scoped UPDATE on a visible same-tenant row is a stale revision:
+// 412 with the current revision, not a missing resource or generic 409.
+func TestUsers_UpdateForOrganization_StaleRevisionIsPreconditionFailed(t *testing.T) {
+	queryCalls := 0
 	db := &shared.MockDBTX{
-		ExecFn: func(context.Context, string, ...any) (pgconn.CommandTag, error) {
+		ExecFn: func(_ context.Context, sql string, args ...any) (pgconn.CommandTag, error) {
+			assert.Equal(t, queryUpdateUserCoreForOrganization, sql)
+			assert.Equal(t, int64(2), args[17])
 			return pgconn.NewCommandTag("UPDATE 0"), nil
 		},
-		QueryRowFn: func(context.Context, string, ...any) pgx.Row {
-			return shared.NewMockRow([]any{1}, nil)
+		QueryRowFn: func(_ context.Context, sql string, args ...any) pgx.Row {
+			queryCalls++
+			assert.Equal(t, queryUserRevisionForOrganization, sql)
+			assert.Equal(t, []any{"user-id", "org-id"}, args)
+			return shared.NewMockRow([]any{int64(9)}, nil)
 		},
 	}
 	repo := NewRepository(db)
@@ -96,7 +106,36 @@ func TestUsers_UpdateForOrganization_StaleRevisionIsConflict(t *testing.T) {
 
 	var appErr *apperrors.Error
 	require.True(t, errors.As(err, &appErr))
-	assert.Equal(t, apperrors.CodeConflict, appErr.Code)
+	assert.Equal(t, apperrors.CodePreconditionFailed, appErr.Code)
+	assert.Equal(t, 412, appErr.HTTPStatus())
+	assert.Equal(t, int64(9), appErr.Meta["revision"])
+	assert.Equal(t, 1, queryCalls)
+}
+
+func TestUsers_UpdateForOrganization_ZeroRowsSameRevisionContinuesChildWrites(t *testing.T) {
+	queryCalls := 0
+	execCalls := 0
+	db := &shared.MockDBTX{
+		ExecFn: func(_ context.Context, sql string, args ...any) (pgconn.CommandTag, error) {
+			execCalls++
+			if execCalls == 1 {
+				return pgconn.NewCommandTag("UPDATE 0"), nil
+			}
+			return pgconn.NewCommandTag("INSERT 1"), nil
+		},
+		QueryRowFn: func(_ context.Context, sql string, args ...any) pgx.Row {
+			queryCalls++
+			assert.Equal(t, queryUserRevisionForOrganization, sql)
+			return shared.NewMockRow([]any{int64(2)}, nil)
+		},
+	}
+
+	err := NewRepository(db).UpdateForOrganization(context.Background(),
+		&domain.User{ID: "user-id", OrganizationID: "org-id", Revision: 3}, "org-id")
+
+	require.NoError(t, err)
+	assert.Equal(t, 1, queryCalls)
+	assert.Equal(t, 6, execCalls, "same-revision zero row is a no-op; five aggregate upserts still run")
 }
 
 func TestUsers_Delete_ScopesQueryAndForeignRowIsNotFound(t *testing.T) {

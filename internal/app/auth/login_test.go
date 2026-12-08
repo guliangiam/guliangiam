@@ -434,7 +434,7 @@ func (r *loginTestUserRepository) Update(ctx context.Context, user *userdomain.U
 		return apperrors.NewNotFound("user not found")
 	}
 	if user.Revision-1 != loaded {
-		return apperrors.NewConflict("user revision conflict")
+		return apperrors.NewRevisionMismatch("user", loaded)
 	}
 	if stored, ok := r.users[user.ID]; ok {
 		stored.Revision = user.Revision

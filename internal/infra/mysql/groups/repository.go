@@ -179,7 +179,7 @@ func (r Repository) Update(ctx context.Context, group *domain.Group) error {
 		group.Name, group.DisplayName, group.Manager, group.ContactEmail,
 		group.Type, group.ParentID, group.IsTopGroup, group.IsEnabled,
 		group.Homepage, usersStr,
-		group.UpdatedAt, group.ID, group.Revision, group.OrganizationID,
+		group.UpdatedAt, group.ID, group.Revision-1, group.OrganizationID,
 	)
 	if err != nil {
 		return err
@@ -189,7 +189,12 @@ func (r Repository) Update(ctx context.Context, group *domain.Group) error {
 		return err
 	}
 	if affected == 0 {
-		return apperrors.NewConflict("group revision conflict")
+		if err := mysqlshared.ClassifyRevisionZeroRows(
+			ctx, r.db, querySelectGroupRevision, "group", "group not found",
+			group.Revision-1, group.ID, group.OrganizationID,
+		); err != nil {
+			return err
+		}
 	}
 
 	var newRevision int64

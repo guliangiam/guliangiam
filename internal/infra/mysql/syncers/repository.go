@@ -150,7 +150,7 @@ func (r Repository) Update(ctx context.Context, syncer *domain.Syncer) error {
 		syncer.SshType, syncer.SshHost, syncer.SshPort, syncer.SshUsername, sshPassword, syncer.SshCertID,
 		columnMapping,
 		syncer.IsReadOnly, syncer.Affinity, syncer.AffiliationTable, syncer.AvatarBaseUrl, syncer.ErrorText,
-		syncer.ID, syncer.Revision, syncer.OrganizationID,
+		syncer.ID, syncer.Revision-1, syncer.OrganizationID,
 	)
 	if err != nil {
 		return err
@@ -160,8 +160,12 @@ func (r Repository) Update(ctx context.Context, syncer *domain.Syncer) error {
 		return err
 	}
 	if n == 0 {
-		// 实体已在 app 层按租户读取：0 affected 只代表 revision 冲突。
-		return apperrors.NewConflict("syncer revision conflict")
+		if err := mysqlshared.ClassifyRevisionZeroRows(
+			ctx, r.db, querySelectRevision, "syncer", "syncer not found",
+			syncer.Revision-1, syncer.ID, syncer.OrganizationID,
+		); err != nil {
+			return err
+		}
 	}
 
 	var newRevision int64

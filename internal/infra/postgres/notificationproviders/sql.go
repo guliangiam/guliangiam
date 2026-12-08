@@ -43,6 +43,10 @@ SET name = $1,
     revision = revision + 1
 WHERE id = $9::uuid AND revision = $8 AND organization_id = guliangiam.resolve_org_id($10) RETURNING revision`
 
+	querySelectNotificationProviderRevision = `
+SELECT revision FROM guliangiam.notification_providers
+WHERE id = $1::uuid AND organization_id = guliangiam.resolve_org_id($2)`
+
 	// queryDeleteNotificationProvider — 占位符：id(1)、organization_id(2)。
 	queryDeleteNotificationProvider = `
 DELETE FROM guliangiam.notification_providers

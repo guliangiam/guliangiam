@@ -119,7 +119,7 @@ func (r Repository) Create(ctx context.Context, m *domain.Model) error {
 func (r Repository) Update(ctx context.Context, m *domain.Model) error {
 	res, err := r.db.ExecContext(ctx, queryUpdateModel,
 		m.DisplayName, m.Description, m.ModelText, m.Owner, m.IsEnabled,
-		m.UpdatedAt, m.ID, m.Revision, m.OrganizationID,
+		m.UpdatedAt, m.ID, m.Revision-1, m.OrganizationID,
 	)
 	if err != nil {
 		return err
@@ -129,8 +129,12 @@ func (r Repository) Update(ctx context.Context, m *domain.Model) error {
 		return err
 	}
 	if n == 0 {
-		// 实体已在 app 层按租户读取：0 affected 只代表 revision 冲突。
-		return apperrors.NewConflict("model revision conflict")
+		if err := mysqlshared.ClassifyRevisionZeroRows(
+			ctx, r.db, querySelectRevision, "model", "model not found",
+			m.Revision-1, m.ID, m.OrganizationID,
+		); err != nil {
+			return err
+		}
 	}
 
 	var newRevision int64

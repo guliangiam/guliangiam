@@ -2,6 +2,7 @@ package uow
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"testing"
 
@@ -13,6 +14,34 @@ import (
 
 // 嵌套 WithinTransaction 在 MySQL 上用 SAVEPOINT 实现独立回滚边界。
 // 这两条用例锁定该语义：内层成功必须 RELEASE，内层失败必须 ROLLBACK TO 且外层仍可决定提交。
+type recordingBeginner struct {
+	opts *sql.TxOptions
+}
+
+func (b *recordingBeginner) BeginTx(_ context.Context, opts *sql.TxOptions) (*sql.Tx, error) {
+	b.opts = opts
+	return nil, errors.New("begin recorded")
+}
+
+func (b *recordingBeginner) ExecContext(context.Context, string, ...any) (sql.Result, error) {
+	return nil, nil
+}
+func (b *recordingBeginner) QueryContext(context.Context, string, ...any) (*sql.Rows, error) {
+	return nil, nil
+}
+func (b *recordingBeginner) QueryRowContext(context.Context, string, ...any) *sql.Row {
+	return nil
+}
+
+func TestWithinTransactionUsesReadCommitted(t *testing.T) {
+	beginner := &recordingBeginner{}
+	u := newWithDBTX(beginner)
+	err := u.WithinTransaction(context.Background(), func(context.Context, appuow.UnitOfWork) error { return nil })
+	require.EqualError(t, err, "begin recorded")
+	require.NotNil(t, beginner.opts)
+	require.Equal(t, sql.LevelReadCommitted, beginner.opts.Isolation)
+}
+
 func TestWithinTransaction_NestedUsesSavepoint(t *testing.T) {
 	db, mock, err := sqlmock.New()
 	require.NoError(t, err)

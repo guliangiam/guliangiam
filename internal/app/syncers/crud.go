@@ -107,7 +107,7 @@ func (s *Service) PatchSyncer(ctx context.Context, organizationID string, c Patc
 			return err
 		}
 		if c.Revision > 0 && syncer.Revision != c.Revision {
-			return apperrors.NewConflict("syncer revision mismatch")
+			return apperrors.NewRevisionMismatch("syncer", syncer.Revision)
 		}
 		if c.DisplayName != nil {
 			syncer.DisplayName = *c.DisplayName

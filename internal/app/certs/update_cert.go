@@ -45,7 +45,7 @@ func (s Service) PatchCert(ctx context.Context, command PatchCertCommand) error 
 		}
 
 		if command.Revision > 0 && cert.Revision != command.Revision {
-			return apperrors.NewConflict("cert revision mismatch")
+			return apperrors.NewRevisionMismatch("cert", cert.Revision)
 		}
 
 		if command.DisplayName != nil {

@@ -37,6 +37,10 @@ SET name = $1,
     revision = revision + 1
 WHERE id = $9::uuid AND revision = $8 AND organization_id = guliangiam.resolve_org_id($10) RETURNING revision`
 
+	querySelectCaptchaProviderRevision = `
+SELECT revision FROM guliangiam.captcha_providers
+WHERE id = $1::uuid AND organization_id = guliangiam.resolve_org_id($2)`
+
 	queryDeleteCaptchaProvider = `
 DELETE FROM guliangiam.captcha_providers
 WHERE id = $1::uuid AND organization_id = guliangiam.resolve_org_id($2)`

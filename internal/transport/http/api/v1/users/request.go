@@ -263,8 +263,8 @@ type ReplaceUserIdentityItemRequest struct {
 
 type ReplaceUserMfaMethodsRequest struct {
 	// Revision is the users.revision from the read API. It is required: a
-	// stale or missing value is rejected with 409 instead of overwriting a
-	// concurrent change.
+	// stale value is rejected with 412 and a missing precondition with 428
+	// instead of overwriting a concurrent change.
 	Revision int64                             `json:"revision"`
 	Items    []ReplaceUserMfaMethodItemRequest `json:"items"`
 }

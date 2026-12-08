@@ -162,7 +162,13 @@ func newFlowServiceWithFactory(t *testing.T, repo *flowRepo, resolver IDVProvide
 		DoAndReturn(func(_ context.Context, id, _ string) (*domainusers.User, error) {
 			return &domainusers.User{ID: id}, nil
 		}).AnyTimes()
-	userRepo.EXPECT().UpdateForOrganization(gomock.Any(), gomock.Any(), gomock.Any()).Return(nil).AnyTimes()
+	userRepo.EXPECT().UpdateForOrganization(gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(
+		func(_ context.Context, user *domainusers.User, _ string) error {
+			if user.Revision != 1 {
+				t.Errorf("verified user revision = %d, want 1", user.Revision)
+			}
+			return nil
+		}).AnyTimes()
 	uow.EXPECT().Users().Return(userRepo).AnyTimes()
 	uow.EXPECT().WithinTransaction(gomock.Any(), gomock.Any()).DoAndReturn(
 		func(ctx context.Context, fn func(context.Context, appuow.UnitOfWork) error) error {

@@ -62,9 +62,12 @@ func (r Repository) Update(ctx context.Context, t *domain.Ticket) error {
 		return err
 	}
 	if tag.RowsAffected() == 0 {
-		_, readErr := r.GetByID(ctx, t.ID, t.OrganizationID)
+		current, readErr := r.GetByID(ctx, t.ID, t.OrganizationID)
 		if readErr == nil {
-			return apperrors.NewConflict("ticket revision mismatch")
+			if current.Revision == t.Revision-1 {
+				return nil // no-op update in a dialect that reports zero rows
+			}
+			return apperrors.NewRevisionMismatch("ticket", current.Revision)
 		}
 		if apperrors.FromError(readErr).Code == apperrors.CodeNotFound {
 			return apperrors.NewNotFound("ticket not found")

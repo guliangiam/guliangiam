@@ -244,8 +244,8 @@ func TestRepository_Update_Success(t *testing.T) {
 		WithArgs(args...).
 		WillReturnResult(sqlmock.NewResult(0, 1))
 
-	mock.ExpectQuery(regexp.QuoteMeta("SELECT revision FROM `providers` WHERE id = ?")).
-		WithArgs("prov-1").
+	mock.ExpectQuery(regexp.QuoteMeta(querySelectRevision)).
+		WithArgs("prov-1", "", "").
 		WillReturnRows(sqlmock.NewRows([]string{"revision"}).AddRow(int64(3)))
 
 	err := repo.Update(context.Background(), &domain.Provider{
@@ -278,8 +278,8 @@ func TestRepository_Update_EncryptsSecrets(t *testing.T) {
 		WithArgs(args...).
 		WillReturnResult(sqlmock.NewResult(0, 1))
 
-	mock.ExpectQuery(regexp.QuoteMeta("SELECT revision FROM `providers` WHERE id = ?")).
-		WithArgs("prov-secret").
+	mock.ExpectQuery(regexp.QuoteMeta(querySelectRevision)).
+		WithArgs("prov-secret", "", "").
 		WillReturnRows(sqlmock.NewRows([]string{"revision"}).AddRow(int64(2)))
 
 	err := repo.Update(context.Background(), &domain.Provider{

@@ -166,7 +166,10 @@ func TestRepository_UpdateSuccessBumpsRevision(t *testing.T) {
 
 func TestRepository_UpdateRevisionConflict(t *testing.T) {
 	db := &shared.MockDBTX{
-		QueryRowFn: func(_ context.Context, _ string, _ ...any) pgx.Row {
+		QueryRowFn: func(_ context.Context, sql string, _ ...any) pgx.Row {
+			if sql == queryConnectorRevision {
+				return shared.NewMockRow([]any{int64(2)}, nil)
+			}
 			return shared.NewMockRow(nil, pgx.ErrNoRows)
 		},
 	}
@@ -176,7 +179,25 @@ func TestRepository_UpdateRevisionConflict(t *testing.T) {
 		Name:     "stale",
 		Revision: 1,
 	})
-	requireErrorCode(t, err, apperrors.CodeConflict)
+	requireErrorCode(t, err, apperrors.CodePreconditionFailed)
+	var appErr *apperrors.Error
+	require.ErrorAs(t, err, &appErr)
+	require.Equal(t, int64(2), appErr.Meta["revision"])
+}
+
+func TestRepository_UpdateMissingStaysNotFound(t *testing.T) {
+	db := &shared.MockDBTX{
+		QueryRowFn: func(_ context.Context, _ string, _ ...any) pgx.Row {
+			return shared.NewMockRow(nil, pgx.ErrNoRows)
+		},
+	}
+	repo := NewRepository(db, testEncryptor(t))
+	err := repo.Update(context.Background(), "org-1", &domainconnectors.Connector{
+		ID:       "connector-1",
+		Name:     "missing",
+		Revision: 1,
+	})
+	requireErrorCode(t, err, apperrors.CodeNotFound)
 }
 
 func TestRepository_DeleteNotFound(t *testing.T) {

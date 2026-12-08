@@ -464,13 +464,65 @@ func TestRepository_Update_RevisionConflict(t *testing.T) {
 
 	mock.ExpectBegin()
 	mock.ExpectExec(regexp.QuoteMeta("UPDATE `organizations`")).WithArgs(anyArgs(18)...).WillReturnResult(sqlmock.NewResult(0, 0))
+	mock.ExpectQuery(regexp.QuoteMeta(querySelectRevision)).
+		WithArgs(testOrgID).
+		WillReturnRows(sqlmock.NewRows([]string{"revision"}).AddRow(int64(104)))
 	mock.ExpectRollback()
 
 	err := NewRepository(db).Update(context.Background(), org)
-	var conflict *apperrors.Error
-	require.True(t, errors.As(err, &conflict))
-	assert.Equal(t, apperrors.CodeConflict, conflict.Code)
+	var appErr *apperrors.Error
+	require.ErrorAs(t, err, &appErr)
+	assert.Equal(t, apperrors.CodePreconditionFailed, appErr.Code)
+	assert.Equal(t, 412, appErr.HTTPStatus())
+	assert.Equal(t, int64(104), appErr.Meta["revision"])
 	assert.Equal(t, int64(99), org.Revision)
+	require.NoError(t, mock.ExpectationsWereMet())
+}
+
+func TestRepository_Update_ZeroRowsRowGoneIsNotFound(t *testing.T) {
+	db, mock := newMockDB(t)
+	defer db.Close()
+	org := testOrganization()
+	org.Revision = 2
+
+	mock.ExpectBegin()
+	mock.ExpectExec(regexp.QuoteMeta(queryUpdateOrganization)).
+		WithArgs(anyArgs(18)...).
+		WillReturnResult(sqlmock.NewResult(0, 0))
+	mock.ExpectQuery(regexp.QuoteMeta(querySelectRevision)).
+		WithArgs(testOrgID).
+		WillReturnError(sql.ErrNoRows)
+	mock.ExpectRollback()
+
+	err := NewRepository(db).Update(context.Background(), org)
+	var appErr *apperrors.Error
+	require.ErrorAs(t, err, &appErr)
+	assert.Equal(t, apperrors.CodeNotFound, appErr.Code)
+	assert.Equal(t, int64(2), org.Revision)
+	require.NoError(t, mock.ExpectationsWereMet())
+}
+
+func TestRepository_Update_ZeroRowsSameRevisionContinues(t *testing.T) {
+	db, mock := newMockDB(t)
+	defer db.Close()
+	org := testOrganization()
+	org.Revision = 2
+
+	mock.ExpectBegin()
+	mock.ExpectExec(regexp.QuoteMeta(queryUpdateOrganization)).
+		WithArgs(anyArgs(18)...).
+		WillReturnResult(sqlmock.NewResult(0, 0))
+	mock.ExpectQuery(regexp.QuoteMeta(querySelectRevision)).
+		WithArgs(testOrgID).
+		WillReturnRows(sqlmock.NewRows([]string{"revision"}).AddRow(int64(1)))
+	expectOrganizationConfigWrites(mock, org)
+	mock.ExpectQuery(regexp.QuoteMeta(querySelectRevision)).
+		WithArgs(testOrgID).
+		WillReturnRows(sqlmock.NewRows([]string{"revision"}).AddRow(int64(1)))
+	mock.ExpectCommit()
+
+	require.NoError(t, NewRepository(db).Update(context.Background(), org))
+	assert.Equal(t, int64(1), org.Revision)
 	require.NoError(t, mock.ExpectationsWereMet())
 }
 

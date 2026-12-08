@@ -425,6 +425,7 @@ func markUserVerified(ctx context.Context, tx appuow.UnitOfWork, userID, organiz
 	}
 	user.IsVerified = true
 	user.UpdatedAt = now
+	user.Revision++
 	return tx.Users().UpdateForOrganization(ctx, user, organizationID)
 }
 

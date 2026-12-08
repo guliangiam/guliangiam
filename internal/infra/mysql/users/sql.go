@@ -164,11 +164,23 @@ SET external_id = ?,
     revision = revision + 1
   WHERE id = ? AND revision = ? AND organization_id = ? AND deleted_at IS NULL`
 
-	// queryUserExistsForOrganization 只在 scoped UPDATE 影响 0 行后被调用，用来区分
-	// 「同租户但 revision 过期」（Conflict）与「跨租户/不存在」（NotFound）。MySQL
-	// 无 RLS，谓词必须显式带 organization_id，且与 UPDATE 完全同构。
+	// queryUserExistsForOrganization is the general tenant-scoped existence
+	// probe for user aggregate child writes. MySQL has no RLS, so the explicit
+	// organization_id and soft-delete predicates bound visibility.
 	queryUserExistsForOrganization = `
 SELECT 1 FROM ` + "`users`" + `
+WHERE id = ? AND organization_id = ? AND deleted_at IS NULL`
+
+	// queryUserRevisionByID and queryUserRevisionForOrganization classify an
+	// ambiguous zero-row CAS result. Their visibility predicates must match the
+	// corresponding core UPDATE exactly; the scoped probe must never reveal a
+	// row owned by another organization.
+	queryUserRevisionByID = `
+SELECT revision FROM ` + "`users`" + `
+WHERE id = ?`
+
+	queryUserRevisionForOrganization = `
+SELECT revision FROM ` + "`users`" + `
 WHERE id = ? AND organization_id = ? AND deleted_at IS NULL`
 
 	queryUpsertUserSigninTracking = `

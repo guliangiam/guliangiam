@@ -128,18 +128,21 @@ func TestProvidersRepository_UpdateForOrganization_BindsTenantPredicate(t *testi
 	require.NoError(t, mock.ExpectationsWereMet())
 }
 
-func TestProvidersRepository_UpdateForOrganization_ZeroRowsIsConflict(t *testing.T) {
+func TestProvidersRepository_UpdateForOrganization_ZeroRowsMissingIsNotFound(t *testing.T) {
 	db, mock, err := sqlmock.New()
 	require.NoError(t, err)
 	defer db.Close()
 
 	mock.ExpectExec(regexp.QuoteMeta(queryProviderUpdateForOrganization)).
 		WillReturnResult(sqlmock.NewResult(0, 0))
+	mock.ExpectQuery(regexp.QuoteMeta(queryProviderRevisionByIDForOrganization)).
+		WithArgs("p-foreign", "org-1").
+		WillReturnError(sql.ErrNoRows)
 
 	repo := NewProvidersRepository(db)
 	err = repo.UpdateForOrganization(context.Background(), &domain.LlmProvider{ID: "p-foreign", Revision: 1}, "org-1")
 	require.Error(t, err)
-	require.Equal(t, apperrors.CodeConflict, apperrors.FromError(err).Code)
+	require.Equal(t, apperrors.CodeNotFound, apperrors.FromError(err).Code)
 	require.NoError(t, mock.ExpectationsWereMet())
 }
 

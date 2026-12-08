@@ -174,6 +174,7 @@ func (s Service) SyncLdap(ctx context.Context, id string, uuids []string, organi
 
 	now := s.Clock.Now()
 	l.LastSyncAt = &now
+	l.Revision++
 	if err := s.UOW.WithinTransaction(ctx, func(ctx context.Context, tx appuow.UnitOfWork) error {
 		if err := tx.Ldaps().Update(ctx, l); err != nil {
 			return err
@@ -247,6 +248,7 @@ func (s Service) upsertLDAPUser(ctx context.Context, orgID, ldapProviderID strin
 			); err != nil {
 				return err
 			}
+			existingUser.Revision++
 			if err := tx.Users().Update(ctx, existingUser); err != nil {
 				return apperrors.WrapInternal(err, "update user")
 			}
@@ -336,6 +338,7 @@ func (s Service) upsertLDAPGroup(ctx context.Context, orgID string, mg *domain.L
 	if existing != nil {
 		existing.DisplayName = mg.DisplayName
 		return s.UOW.WithinTransaction(ctx, func(ctx context.Context, tx appuow.UnitOfWork) error {
+			existing.Revision++
 			if err := tx.Groups().Update(ctx, existing); err != nil {
 				return err
 			}

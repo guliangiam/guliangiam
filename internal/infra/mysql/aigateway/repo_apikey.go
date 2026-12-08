@@ -112,16 +112,29 @@ func (r *RoutesRepository) Create(ctx context.Context, rt *domain.LlmRoute) erro
 }
 
 func (r *RoutesRepository) Update(ctx context.Context, rt *domain.LlmRoute) error {
+	expectedRevision := rt.Revision
 	res, err := r.db.ExecContext(ctx, queryRouteUpdate,
 		rt.ModelID, rt.Weight, rt.Priority, rt.Status,
 		rt.UpdatedAt, rt.DeletedAt,
-		rt.ID, rt.Revision,
+		rt.ID, expectedRevision,
 	)
 	if err != nil {
 		return err
 	}
-	if n, _ := res.RowsAffected(); n == 0 {
-		return apperrors.NewConflictf("route revision conflict (id=%s)", rt.ID)
+	n, rowsErr := res.RowsAffected()
+	if rowsErr != nil {
+		return rowsErr
+	}
+	if n == 0 {
+		currentRevision, err := classifyZeroRowsAndReadRevision(
+			ctx, r.db, queryRouteRevisionByID, "route", "route not found",
+			expectedRevision, rt.ID,
+		)
+		if err != nil {
+			return err
+		}
+		rt.Revision = currentRevision
+		return nil
 	}
 	rt.Revision++
 	return nil
@@ -210,18 +223,31 @@ func (r *ApiKeysRepository) Update(ctx context.Context, k *domain.LlmApiKey) err
 	if err != nil {
 		return err
 	}
+	expectedRevision := k.Revision
 	res, err := r.db.ExecContext(ctx, queryAPIKeyUpdate,
 		k.Name, k.KeyPrefix, string(aliases),
 		k.RPMLimit, k.TPMLimit, k.MonthlyBudget,
 		k.Currency, k.Status, k.ExpiresAt,
 		k.UpdatedAt, k.DeletedAt,
-		k.ID, k.Revision,
+		k.ID, expectedRevision,
 	)
 	if err != nil {
 		return err
 	}
-	if n, _ := res.RowsAffected(); n == 0 {
-		return apperrors.NewConflictf("api key revision conflict (id=%s)", k.ID)
+	n, rowsErr := res.RowsAffected()
+	if rowsErr != nil {
+		return rowsErr
+	}
+	if n == 0 {
+		currentRevision, err := classifyZeroRowsAndReadRevision(
+			ctx, r.db, queryAPIKeyRevisionByID, "api key", "api key not found",
+			expectedRevision, k.ID,
+		)
+		if err != nil {
+			return err
+		}
+		k.Revision = currentRevision
+		return nil
 	}
 	k.Revision++
 	return nil

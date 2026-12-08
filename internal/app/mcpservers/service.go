@@ -191,7 +191,7 @@ func (s Service) PatchMcpServer(ctx context.Context, organizationID string, c Pa
 			return err
 		}
 		if c.Revision > 0 && srv.Revision != c.Revision {
-			return apperrors.NewConflict("mcp server revision mismatch")
+			return apperrors.NewRevisionMismatch("mcp server", srv.Revision)
 		}
 		if c.DisplayName != nil {
 			srv.DisplayName = *c.DisplayName

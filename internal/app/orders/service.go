@@ -276,7 +276,7 @@ func (s Service) PatchOrder(ctx context.Context, organizationID string, c PatchO
 			return err
 		}
 		if c.Revision > 0 && o.Revision != c.Revision {
-			return apperrors.NewConflict("order revision mismatch")
+			return apperrors.NewRevisionMismatch("order", o.Revision)
 		}
 		if c.DisplayName != nil {
 			o.DisplayName = *c.DisplayName
@@ -570,7 +570,7 @@ func (s Service) CancelOrder(ctx context.Context, organizationID, id string, rev
 			return err
 		}
 		if revision > 0 && o.Revision != revision {
-			return apperrors.NewConflict("order revision mismatch")
+			return apperrors.NewRevisionMismatch("order", o.Revision)
 		}
 		// 已收款订单不能走取消，必须走退款（payment_refund_required，422）。
 		if o.PaidAt != nil {

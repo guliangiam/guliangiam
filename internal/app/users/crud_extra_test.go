@@ -431,8 +431,8 @@ func TestService_ReplaceUserMfaMethods_StaleRevisionPreconditionFailed(t *testin
 	if appErr.Meta["revision"] != int64(2) {
 		t.Errorf("meta revision = %v, want current 2 (meta=%v)", appErr.Meta, appErr.Meta)
 	}
-	if appErr.Meta["expected"] != int64(2) || appErr.Meta["provided"] != int64(1) {
-		t.Errorf("meta expected/provided = %v/%v, want 2/1", appErr.Meta["expected"], appErr.Meta["provided"])
+	if appErr.Meta["expected"] != int64(1) || appErr.Meta["provided"] != int64(1) {
+		t.Errorf("meta expected/provided = %v/%v, want 1/1", appErr.Meta["expected"], appErr.Meta["provided"])
 	}
 	if user.Revision != 2 {
 		t.Fatalf("revision = %d, want unchanged 2", user.Revision)
@@ -721,8 +721,11 @@ func TestService_UpdateUserPreferredMfa_RevisionMismatch(t *testing.T) {
 	if !errors.As(err, &appErr) {
 		t.Fatalf("expected *apperrors.Error, got %T", err)
 	}
-	if appErr.Code != apperrors.CodeConflict {
-		t.Errorf("error code = %q, want %q", appErr.Code, apperrors.CodeConflict)
+	if appErr.Code != apperrors.CodePreconditionFailed {
+		t.Errorf("error code = %q, want %q", appErr.Code, apperrors.CodePreconditionFailed)
+	}
+	if appErr.Meta["revision"] != int64(2) {
+		t.Errorf("meta = %#v, want current revision 2", appErr.Meta)
 	}
 }
 

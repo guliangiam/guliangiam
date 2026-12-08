@@ -2,6 +2,7 @@ package aigateway
 
 import (
 	"context"
+	"errors"
 
 	domain "github.com/guliangiam/guliangiam/internal/domain/aigateway"
 	"github.com/guliangiam/guliangiam/internal/infra/postgres/shared"
@@ -111,16 +112,21 @@ func (r RoutesRepository) Create(ctx context.Context, rt *domain.LlmRoute) error
 }
 
 func (r RoutesRepository) Update(ctx context.Context, rt *domain.LlmRoute) error {
+	// Admin route updates do not pre-increment the loaded revision.
+	expectedRevision := rt.Revision
 	var newRevision int64
 	err := r.db.QueryRow(ctx, queryRouteUpdate,
 		rt.ModelID, rt.Weight, rt.Priority, rt.Status,
 		rt.UpdatedAt, rt.DeletedAt,
-		rt.Revision-1, rt.ID,
+		expectedRevision, rt.ID,
 	).Scan(&newRevision)
-	if err != nil {
-		if err == pgx.ErrNoRows {
-			return apperrors.NewConflict("route revision conflict")
+	if errors.Is(err, pgx.ErrNoRows) {
+		if classifyErr := shared.ClassifyRevisionZeroRows(ctx, r.db, queryRouteRevisionByID, "route", "route not found", expectedRevision, rt.ID); classifyErr != nil {
+			return classifyErr
 		}
+		newRevision, err = shared.ReadCurrentRevision(ctx, r.db, queryRouteRevisionByID, "route not found", rt.ID)
+	}
+	if err != nil {
 		return err
 	}
 	rt.Revision = newRevision
@@ -210,18 +216,23 @@ func (r ApiKeysRepository) Update(ctx context.Context, k *domain.LlmApiKey) erro
 	if err != nil {
 		return err
 	}
+	// Admin updates/revocation do not pre-increment the loaded revision.
+	expectedRevision := k.Revision
 	var newRevision int64
 	err = r.db.QueryRow(ctx, queryAPIKeyUpdate,
 		k.Name, k.KeyPrefix, aliases,
 		k.RPMLimit, k.TPMLimit, k.MonthlyBudget,
 		k.Currency, k.Status, k.ExpiresAt,
 		k.UpdatedAt, k.DeletedAt,
-		k.Revision-1, k.ID,
+		expectedRevision, k.ID,
 	).Scan(&newRevision)
-	if err != nil {
-		if err == pgx.ErrNoRows {
-			return apperrors.NewConflict("api key revision conflict")
+	if errors.Is(err, pgx.ErrNoRows) {
+		if classifyErr := shared.ClassifyRevisionZeroRows(ctx, r.db, queryAPIKeyRevisionByID, "api key", "api key not found", expectedRevision, k.ID); classifyErr != nil {
+			return classifyErr
 		}
+		newRevision, err = shared.ReadCurrentRevision(ctx, r.db, queryAPIKeyRevisionByID, "api key not found", k.ID)
+	}
+	if err != nil {
 		return err
 	}
 	k.Revision = newRevision

@@ -446,6 +446,44 @@ SET deleted_at = $1, updated_at = $2, revision = revision + 1
 WHERE id = $3 AND organization_id = guliangiam.resolve_org_id($4) AND deleted_at IS NULL`
 )
 
+// ===== Revision probes for ambiguous zero-row CAS results =====
+// Keep each probe's tenant/soft-delete predicates identical to its UPDATE.
+
+const (
+	queryProviderRevisionByID = `
+SELECT revision FROM guliangiam.llm_providers WHERE id = $1`
+	queryProviderRevisionByIDForOrganization = `
+SELECT revision FROM guliangiam.llm_providers
+WHERE id = $1 AND organization_id = guliangiam.resolve_org_id($2)`
+
+	queryModelRevisionByID = `
+SELECT revision FROM guliangiam.llm_models WHERE id = $1`
+	queryModelRevisionByIDForOrganization = `
+SELECT revision FROM guliangiam.llm_models
+WHERE id = $1 AND organization_id = guliangiam.resolve_org_id($2)`
+
+	queryAliasRevisionByID = `
+SELECT revision FROM guliangiam.llm_model_aliases WHERE id = $1`
+	queryAliasRevisionByIDForOrganization = `
+SELECT revision FROM guliangiam.llm_model_aliases
+WHERE id = $1 AND organization_id = guliangiam.resolve_org_id($2)`
+
+	queryRouteRevisionByID = `
+SELECT revision FROM guliangiam.llm_routes WHERE id = $1`
+	queryAPIKeyRevisionByID = `
+SELECT revision FROM guliangiam.llm_api_keys WHERE id = $1`
+
+	queryQuotaPolicyRevisionByID = `
+SELECT revision FROM guliangiam.llm_quota_policies WHERE id = $1`
+	queryQuotaPolicyRevisionByIDForOrganization = `
+SELECT revision FROM guliangiam.llm_quota_policies
+WHERE id = $1 AND organization_id = guliangiam.resolve_org_id($2)`
+
+	queryPriceVersionRevisionByIDForOrganization = `
+SELECT revision FROM guliangiam.llm_price_versions
+WHERE id = $1 AND organization_id = guliangiam.resolve_org_id($2)`
+)
+
 // ===== Provider Health（tenant-less：经 provider→organization 归属判定） =====
 
 const (

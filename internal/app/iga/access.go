@@ -308,7 +308,7 @@ func (s Service) lockRequest(ctx context.Context, tx appuow.UnitOfWork, cmd Acce
 		return nil, err
 	}
 	if item.Revision != cmd.Revision {
-		return nil, apperrors.NewConflict("access request revision conflict")
+		return nil, apperrors.NewRevisionMismatch("access request", item.Revision)
 	}
 	if item.Status != expected {
 		return nil, apperrors.NewConflict("access request is not in the required state")

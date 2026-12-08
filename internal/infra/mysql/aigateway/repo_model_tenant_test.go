@@ -97,17 +97,20 @@ func TestModelsRepository_UpdateForOrganization_BindsTenantPredicate(t *testing.
 	require.NoError(t, mock.ExpectationsWereMet())
 }
 
-func TestModelsRepository_UpdateForOrganization_ZeroRowsIsConflict(t *testing.T) {
+func TestModelsRepository_UpdateForOrganization_ZeroRowsMissingIsNotFound(t *testing.T) {
 	db, mock := newTenantModelMock(t)
 
 	mock.ExpectExec(regexp.QuoteMeta(queryModelUpdateForOrganization)).
 		WillReturnResult(sqlmock.NewResult(0, 0))
+	mock.ExpectQuery(regexp.QuoteMeta(queryModelRevisionByIDForOrganization)).
+		WithArgs("m-foreign", "org-1").
+		WillReturnError(sql.ErrNoRows)
 
 	repo := NewModelsRepository(db)
 	err := repo.UpdateForOrganization(context.Background(),
 		&domain.LlmModel{ID: "m-foreign", Revision: 1}, "org-1")
 	require.Error(t, err)
-	require.Equal(t, apperrors.CodeConflict, apperrors.FromError(err).Code)
+	require.Equal(t, apperrors.CodeNotFound, apperrors.FromError(err).Code)
 	require.NoError(t, mock.ExpectationsWereMet())
 }
 

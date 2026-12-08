@@ -69,17 +69,19 @@ const (
 	queryChannelConfigList                   = `SELECT id, organization_id, provider_id, channel, environment, config_sealed, config_fingerprint, config_set, version_no, status, test_passed_at, activated_at, disabled_at, created_at, updated_at, deleted_at, revision FROM ` + btPayChannelConfigs + ` WHERE (CASE WHEN ? = '' THEN TRUE ELSE organization_id = ? END) AND deleted_at IS NULL ORDER BY channel ASC, version_no DESC`
 	queryChannelConfigInsert                 = `INSERT INTO ` + btPayChannelConfigs + ` (id, organization_id, provider_id, channel, environment, config_sealed, config_fingerprint, config_set, version_no, status, test_passed_at, activated_at, disabled_at, created_at, updated_at, deleted_at, revision) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
 	queryChannelConfigUpdate                 = `UPDATE ` + btPayChannelConfigs + ` SET status=?, test_passed_at=?, activated_at=?, disabled_at=?, updated_at=?, revision=? WHERE id=? AND revision=? AND organization_id=?`
+	queryChannelConfigRevision               = `SELECT revision FROM ` + btPayChannelConfigs + ` WHERE id=? AND organization_id=?`
 )
 
 // ─── pay_recon_batches + pay_recon_items ─────────────────────────────────
 
 const (
-	reconBatchGetByID                = `SELECT id, organization_id, channel, batch_date, status, diff_count, total_local, total_channel, created_at, updated_at, deleted_at, revision FROM ` + btPayReconBatches + ` WHERE id = ?`
-	reconBatchGetByIDForOrganization = `SELECT id, organization_id, channel, batch_date, status, diff_count, total_local, total_channel, created_at, updated_at, deleted_at, revision FROM ` + btPayReconBatches + ` WHERE id = ? AND organization_id = ?`
-	reconBatchList                   = `SELECT id, organization_id, channel, batch_date, status, diff_count, total_local, total_channel, created_at, updated_at, deleted_at, revision FROM ` + btPayReconBatches + ` WHERE (CASE WHEN ? = '' THEN TRUE ELSE organization_id = ? END) AND deleted_at IS NULL ORDER BY batch_date DESC, channel ASC LIMIT ? OFFSET ?`
-	reconBatchCount                  = `SELECT COUNT(*) FROM ` + btPayReconBatches + ` WHERE (CASE WHEN ? = '' THEN TRUE ELSE organization_id = ? END) AND deleted_at IS NULL`
-	reconBatchInsert                 = `INSERT INTO ` + btPayReconBatches + ` (id, organization_id, channel, batch_date, status, diff_count, total_local, total_channel, created_at, updated_at, deleted_at, revision) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-	reconBatchUpdate                 = `UPDATE ` + btPayReconBatches + ` SET status=?, diff_count=?, total_local=?, total_channel=?, updated_at=?, revision=? WHERE id=? AND revision=?`
+	reconBatchGetByID                 = `SELECT id, organization_id, channel, batch_date, status, diff_count, total_local, total_channel, created_at, updated_at, deleted_at, revision FROM ` + btPayReconBatches + ` WHERE id = ?`
+	reconBatchGetByIDForOrganization  = `SELECT id, organization_id, channel, batch_date, status, diff_count, total_local, total_channel, created_at, updated_at, deleted_at, revision FROM ` + btPayReconBatches + ` WHERE id = ? AND organization_id = ?`
+	reconBatchRevisionForOrganization = `SELECT revision FROM ` + btPayReconBatches + ` WHERE id = ? AND organization_id = ?`
+	reconBatchList                    = `SELECT id, organization_id, channel, batch_date, status, diff_count, total_local, total_channel, created_at, updated_at, deleted_at, revision FROM ` + btPayReconBatches + ` WHERE (CASE WHEN ? = '' THEN TRUE ELSE organization_id = ? END) AND deleted_at IS NULL ORDER BY batch_date DESC, channel ASC LIMIT ? OFFSET ?`
+	reconBatchCount                   = `SELECT COUNT(*) FROM ` + btPayReconBatches + ` WHERE (CASE WHEN ? = '' THEN TRUE ELSE organization_id = ? END) AND deleted_at IS NULL`
+	reconBatchInsert                  = `INSERT INTO ` + btPayReconBatches + ` (id, organization_id, channel, batch_date, status, diff_count, total_local, total_channel, created_at, updated_at, deleted_at, revision) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+	reconBatchUpdate                  = `UPDATE ` + btPayReconBatches + ` SET status=?, diff_count=?, total_local=?, total_channel=?, updated_at=?, revision=? WHERE id=? AND revision=? AND organization_id=?`
 
 	reconItemList                   = `SELECT id, batch_id, diff_type, channel_order_no, local_payment_id, channel_amount, local_amount, channel_state, local_state, resolved, resolution_state, approved_by, approved_at, resolved_by, resolved_at, note, created_at FROM ` + btPayReconItems + ` WHERE batch_id = ? ORDER BY diff_type, id`
 	reconItemListForOrganization    = `SELECT i.id, i.batch_id, i.diff_type, i.channel_order_no, i.local_payment_id, i.channel_amount, i.local_amount, i.channel_state, i.local_state, i.resolved, i.resolution_state, i.approved_by, i.approved_at, i.resolved_by, i.resolved_at, i.note, i.created_at FROM ` + btPayReconItems + ` i WHERE i.batch_id = ? AND EXISTS (SELECT 1 FROM ` + btPayReconBatches + ` b WHERE b.id = i.batch_id AND b.organization_id = ?) ORDER BY i.diff_type, i.id`

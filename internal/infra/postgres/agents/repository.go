@@ -2,6 +2,7 @@ package agents
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"time"
 
@@ -171,19 +172,21 @@ func (r Repository) Update(ctx context.Context, agent *domain.Agent) error {
 	if err != nil {
 		return err
 	}
+	expectedRevision := agent.Revision - 1
 	var newRevision int64
 	err = r.db.QueryRow(ctx, queryUpdateAgent,
 		agent.DisplayName, agent.Host, agent.Port,
 		agent.Url, token, nullableUUID(agent.ApplicationID),
 		agent.IsEnabled, agent.LastPingAt,
-		// App 层已 Revision++，这里要传自增前的值做乐观锁守卫。
-		agent.UpdatedAt, agent.Revision-1, agent.ID, agent.OrganizationID,
+		agent.UpdatedAt, expectedRevision, agent.ID, agent.OrganizationID,
 	).Scan(&newRevision)
-	if err != nil {
-		// 实体已在 app 层按租户读取：ErrNoRows 只代表 revision 冲突。
-		if err == pgx.ErrNoRows {
-			return apperrors.NewConflict("agent revision conflict")
+	if errors.Is(err, pgx.ErrNoRows) {
+		if classifyErr := shared.ClassifyRevisionZeroRows(ctx, r.db, querySelectAgentRevision, "agent", "agent not found", expectedRevision, agent.ID, agent.OrganizationID); classifyErr != nil {
+			return classifyErr
 		}
+		newRevision, err = shared.ReadCurrentRevision(ctx, r.db, querySelectAgentRevision, "agent not found", agent.ID, agent.OrganizationID)
+	}
+	if err != nil {
 		return err
 	}
 	agent.Revision = newRevision

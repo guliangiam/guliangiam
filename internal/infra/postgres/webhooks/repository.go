@@ -3,6 +3,7 @@ package webhooks
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"strings"
 
 	domain "github.com/guliangiam/guliangiam/internal/domain/webhooks"
@@ -139,6 +140,7 @@ func (r Repository) Update(ctx context.Context, webhook *domain.Webhook) error {
 	tokenFields := normalizeStringSlice(webhook.TokenFields)
 	objectFields := normalizeStringSlice(webhook.ObjectFields)
 
+	expectedRevision := webhook.Revision - 1
 	var newRevision int64
 	err = r.db.QueryRow(ctx, queryUpdateWebhook,
 		webhook.DisplayName, webhook.URL, webhook.Method, webhook.Headers, events,
@@ -147,13 +149,15 @@ func (r Repository) Update(ctx context.Context, webhook *domain.Webhook) error {
 		webhook.CertID, webhook.IsError, webhook.ErrorText,
 		tokenFields, objectFields, webhook.IsUserExtended,
 		webhook.SingleOrgOnly, webhook.MaxRetries, webhook.RetryInterval, webhook.UseExponentialBackoff,
-		// App 层已 Revision++，这里要传自增前的值做乐观锁守卫。
-		webhook.UpdatedAt, webhook.Revision-1, webhook.ID,
+		webhook.UpdatedAt, expectedRevision, webhook.ID, webhook.OrganizationID,
 	).Scan(&newRevision)
-	if err != nil {
-		if err == pgx.ErrNoRows {
-			return apperrors.NewConflict("webhook revision conflict")
+	if errors.Is(err, pgx.ErrNoRows) {
+		if classifyErr := shared.ClassifyRevisionZeroRows(ctx, r.db, querySelectWebhookRevision, "webhook", "webhook not found", expectedRevision, webhook.ID, webhook.OrganizationID); classifyErr != nil {
+			return classifyErr
 		}
+		newRevision, err = shared.ReadCurrentRevision(ctx, r.db, querySelectWebhookRevision, "webhook not found", webhook.ID, webhook.OrganizationID)
+	}
+	if err != nil {
 		return err
 	}
 	webhook.Revision = newRevision

@@ -69,7 +69,11 @@ func (r Repository) Update(ctx context.Context, definition *domain.Definition) e
 		return err
 	}
 	if tag.RowsAffected() == 0 {
-		return apperrors.NewConflict("custom attribute definition was modified concurrently")
+		return shared.ClassifyRevisionZeroRows(
+			ctx, r.db, querySelectRevision, "custom attribute definition",
+			"custom attribute definition not found", previousRevision,
+			definition.ID, definition.OrganizationID,
+		)
 	}
 	return nil
 }

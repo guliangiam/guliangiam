@@ -2,6 +2,7 @@ package gateway
 
 import (
 	"context"
+	"errors"
 	"strings"
 
 	domain "github.com/guliangiam/guliangiam/internal/domain/gateway"
@@ -84,16 +85,19 @@ func (r Repository) CreateServer(ctx context.Context, server *domain.Server) err
 }
 
 func (r Repository) UpdateServer(ctx context.Context, server *domain.Server) error {
+	expectedRevision := server.Revision - 1
 	var newRevision int64
 	err := r.db.QueryRow(ctx, queryUpdateServer,
 		server.Name, server.Endpoint, server.Protocol, server.Status,
-		// App 层已 Revision++，这里要传自增前的值做乐观锁守卫。
-		metadataOrEmpty(server.Metadata), server.UpdatedAt, server.Revision-1, server.ID,
+		metadataOrEmpty(server.Metadata), server.UpdatedAt, expectedRevision, server.ID, server.OrganizationID,
 	).Scan(&newRevision)
-	if err != nil {
-		if err == pgx.ErrNoRows {
-			return apperrors.NewConflict("server revision conflict")
+	if errors.Is(err, pgx.ErrNoRows) {
+		if classifyErr := shared.ClassifyRevisionZeroRows(ctx, r.db, querySelectServerRevision, "server", "server not found", expectedRevision, server.ID, server.OrganizationID); classifyErr != nil {
+			return classifyErr
 		}
+		newRevision, err = shared.ReadCurrentRevision(ctx, r.db, querySelectServerRevision, "server not found", server.ID, server.OrganizationID)
+	}
+	if err != nil {
 		return err
 	}
 	server.Revision = newRevision
@@ -190,6 +194,7 @@ func (r Repository) CreateSite(ctx context.Context, site *domain.Site) error {
 }
 
 func (r Repository) UpdateSite(ctx context.Context, site *domain.Site) error {
+	expectedRevision := site.Revision - 1
 	var newRevision int64
 	err := r.db.QueryRow(ctx, queryUpdateSite,
 		site.Name, site.Host, site.Status,
@@ -197,13 +202,15 @@ func (r Repository) UpdateSite(ctx context.Context, site *domain.Site) error {
 		site.EnableHealthCheck, site.HealthCheckInterval, site.LastHealthStatus, site.LastHealthAt,
 		site.EnableAlert, site.AlertInterval, site.AlertTryTimes, stringSlice(site.AlertProviderIDs),
 		metadataOrEmpty(site.Metadata),
-		// App 层已 Revision++，这里要传自增前的值做乐观锁守卫。
-		site.UpdatedAt, site.Revision-1, site.ID,
+		site.UpdatedAt, expectedRevision, site.ID, site.OrganizationID,
 	).Scan(&newRevision)
-	if err != nil {
-		if err == pgx.ErrNoRows {
-			return apperrors.NewConflict("site revision conflict")
+	if errors.Is(err, pgx.ErrNoRows) {
+		if classifyErr := shared.ClassifyRevisionZeroRows(ctx, r.db, querySelectSiteRevision, "site", "site not found", expectedRevision, site.ID, site.OrganizationID); classifyErr != nil {
+			return classifyErr
 		}
+		newRevision, err = shared.ReadCurrentRevision(ctx, r.db, querySelectSiteRevision, "site not found", site.ID, site.OrganizationID)
+	}
+	if err != nil {
 		return err
 	}
 	site.Revision = newRevision

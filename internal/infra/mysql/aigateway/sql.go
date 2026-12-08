@@ -465,6 +465,41 @@ WHERE id = ? AND organization_id = ? AND deleted_at IS NULL`
 )
 
 // ============================================================================
+// Revision probes for ambiguous zero-row CAS results.
+// Tenant predicates must match the corresponding UPDATE.
+// ============================================================================
+
+const (
+	queryProviderRevisionByID = `
+SELECT revision FROM ` + "`llm_providers`" + ` WHERE id = ?`
+	queryProviderRevisionByIDForOrganization = `
+SELECT revision FROM ` + "`llm_providers`" + ` WHERE id = ? AND organization_id = ?`
+
+	queryModelRevisionByID = `
+SELECT revision FROM ` + "`llm_models`" + ` WHERE id = ?`
+	queryModelRevisionByIDForOrganization = `
+SELECT revision FROM ` + "`llm_models`" + ` WHERE id = ? AND organization_id = ?`
+
+	queryAliasRevisionByID = `
+SELECT revision FROM ` + "`llm_model_aliases`" + ` WHERE id = ?`
+	queryAliasRevisionByIDForOrganization = `
+SELECT revision FROM ` + "`llm_model_aliases`" + ` WHERE id = ? AND organization_id = ?`
+
+	queryRouteRevisionByID = `
+SELECT revision FROM ` + "`llm_routes`" + ` WHERE id = ?`
+	queryAPIKeyRevisionByID = `
+SELECT revision FROM ` + "`llm_api_keys`" + ` WHERE id = ?`
+
+	queryQuotaPolicyRevisionByID = `
+SELECT revision FROM ` + "`llm_quota_policies`" + ` WHERE id = ?`
+	queryQuotaPolicyRevisionByIDForOrganization = `
+SELECT revision FROM ` + "`llm_quota_policies`" + ` WHERE id = ? AND organization_id = ?`
+
+	queryPriceVersionRevisionByIDForOrganization = `
+SELECT revision FROM ` + "`llm_price_versions`" + ` WHERE id = ? AND organization_id = ?`
+)
+
+// ============================================================================
 // Provider Health（tenant-less：经 provider→organization 归属判定）
 // ============================================================================
 

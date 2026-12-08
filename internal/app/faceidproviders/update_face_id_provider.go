@@ -36,7 +36,7 @@ func (s Service) PatchFaceIdProvider(ctx context.Context, organizationID string,
 		}
 
 		if command.Revision > 0 && provider.Revision != command.Revision {
-			return apperrors.NewConflict("face id provider revision mismatch")
+			return apperrors.NewRevisionMismatch("face id provider", provider.Revision)
 		}
 
 		if command.Name != nil {

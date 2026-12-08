@@ -103,7 +103,7 @@ func TestConnectorRepositoryPostgres(t *testing.T) {
 		forged.Name = "forged-by-tenant-b"
 		forged.Revision = connector.Revision
 		err = repo.Update(ctx, orgB, &forged)
-		requireErrorCode(t, err, apperrors.CodeConflict)
+		requireErrorCode(t, err, apperrors.CodeNotFound)
 		require.Equal(t, before, readConnectorRow(t, ctx, pool, connector.ID),
 			"a foreign-tenant update must not change any column")
 
@@ -126,7 +126,10 @@ func TestConnectorRepositoryPostgres(t *testing.T) {
 		stale.Name = "stale-second-write"
 		stale.BearerToken = "stale-rotated-token"
 		err := repo.Update(ctx, orgA, &stale)
-		requireErrorCode(t, err, apperrors.CodeConflict)
+		requireErrorCode(t, err, apperrors.CodePreconditionFailed)
+		var appErr *apperrors.Error
+		require.ErrorAs(t, err, &appErr)
+		require.Equal(t, int64(2), appErr.Meta["revision"])
 		require.NotContains(t, err.Error(), "stale-rotated-token")
 
 		row := readConnectorRow(t, ctx, pool, connector.ID)

@@ -168,7 +168,7 @@ func (s *Service) PatchAdapter(ctx context.Context, organizationID string, comma
 			return err
 		}
 		if command.Revision > 0 && adapter.Revision != command.Revision {
-			return apperrors.NewConflict("adapter revision mismatch")
+			return apperrors.NewRevisionMismatch("adapter", adapter.Revision)
 		}
 		if command.DisplayName != nil {
 			adapter.DisplayName = *command.DisplayName

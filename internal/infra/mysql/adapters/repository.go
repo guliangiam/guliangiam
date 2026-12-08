@@ -146,7 +146,7 @@ func (r Repository) Update(ctx context.Context, a *domain.Adapter) error {
 		a.Username, password,
 		a.Owner, a.UseSameDb, a.DatabaseType, a.Host, a.Port,
 		a.DbUser, dbPassword, a.DatabaseName, a.Policy, a.IsEnabled,
-		a.UpdatedAt, a.ID, a.Revision, a.OrganizationID,
+		a.UpdatedAt, a.ID, a.Revision-1, a.OrganizationID,
 	)
 	if err != nil {
 		return err
@@ -156,7 +156,12 @@ func (r Repository) Update(ctx context.Context, a *domain.Adapter) error {
 		return err
 	}
 	if n == 0 {
-		return apperrors.NewConflict("adapter revision conflict")
+		if err := mysqlshared.ClassifyRevisionZeroRows(
+			ctx, r.db, querySelectRevision, "adapter", "adapter not found",
+			a.Revision-1, a.ID, a.OrganizationID,
+		); err != nil {
+			return err
+		}
 	}
 
 	var newRevision int64

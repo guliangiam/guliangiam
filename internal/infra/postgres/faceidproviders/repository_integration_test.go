@@ -116,7 +116,7 @@ func TestFaceIdProviderRepositoryPostgres(t *testing.T) {
 		forged.OrganizationID = orgB
 		forged.Name = "forged-by-tenant-b"
 		err = repo.Update(ctx, &forged)
-		requireErrorCode(t, err, apperrors.CodeConflict)
+		requireErrorCode(t, err, apperrors.CodeNotFound)
 		require.Equal(t, before, readFaceIdRow(t, ctx, pool, provider.ID),
 			"a foreign-tenant update must not change any column")
 

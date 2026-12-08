@@ -2,6 +2,7 @@ package radiusconfigs
 
 import (
 	"context"
+	"errors"
 
 	domain "github.com/guliangiam/guliangiam/internal/domain/radiusconfigs"
 	"github.com/guliangiam/guliangiam/internal/infra/postgres/shared"
@@ -76,13 +77,16 @@ func (r Repository) Update(ctx context.Context, config *domain.RadiusConfig) err
 	if err != nil {
 		return err
 	}
+	expectedRevision := config.Revision - 1
 	var newRevision int64
-	err = r.db.QueryRow(ctx, queryUpdateRadiusConfig, config.Name, config.Host, config.Port, secret, config.AuthProtocol, config.IsEnabled, config.UpdatedAt, config.Revision-1, config.ID, config.OrganizationID).Scan(&newRevision)
-	if err != nil {
-		// 实体已在 app 层按租户读取：ErrNoRows 只代表 revision 冲突。
-		if err == pgx.ErrNoRows {
-			return apperrors.NewConflict("radius config revision conflict")
+	err = r.db.QueryRow(ctx, queryUpdateRadiusConfig, config.Name, config.Host, config.Port, secret, config.AuthProtocol, config.IsEnabled, config.UpdatedAt, expectedRevision, config.ID, config.OrganizationID).Scan(&newRevision)
+	if errors.Is(err, pgx.ErrNoRows) {
+		if classifyErr := shared.ClassifyRevisionZeroRows(ctx, r.db, querySelectRadiusConfigRevision, "radius config", "radius config not found", expectedRevision, config.ID, config.OrganizationID); classifyErr != nil {
+			return classifyErr
 		}
+		newRevision, err = shared.ReadCurrentRevision(ctx, r.db, querySelectRadiusConfigRevision, "radius config not found", config.ID, config.OrganizationID)
+	}
+	if err != nil {
 		return err
 	}
 	config.Revision = newRevision

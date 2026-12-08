@@ -82,8 +82,8 @@ func (r Repository) Update(ctx context.Context, user *domain.User) error {
 }
 
 // UpdateForOrganization persists the aggregate only when the row still belongs
-// to organizationID. Zero affected rows means the user is foreign or gone and is
-// reported as not found, never as a revision conflict.
+// to organizationID. A missing, soft-deleted or foreign user is reported as
+// not found; a same-tenant stale revision is 412 with the current revision.
 func (r Repository) UpdateForOrganization(ctx context.Context, user *domain.User, organizationID string) error {
 	return r.updateCore(ctx, user, queryUpdateUserCoreForOrganization, true, organizationID)
 }
@@ -101,31 +101,29 @@ func (r Repository) updateCore(ctx context.Context, user *domain.User, updateQue
 	// 领域层在调用 Update 前已执行 Revision++，因此 WHERE 使用 Revision-1，
 	// 与 PostgreSQL 的 REVISION-1 + RETURNING revision 语义一致。
 	return r.withinTransaction(ctx, func(ctx context.Context, tx mysqlshared.DBTX) error {
+		updateArgs := args
+		currentRevisionQuery := queryUserRevisionByID
+		revisionArgs := []any{user.ID}
 		if scoped {
-			affected, err := rowsAffected(tx.ExecContext(ctx, updateQuery, append(args, organizationID)...))
-			if err != nil {
+			updateArgs = append(updateArgs, organizationID)
+			currentRevisionQuery = queryUserRevisionForOrganization
+			revisionArgs = append(revisionArgs, organizationID)
+		}
+
+		affected, err := rowsAffected(tx.ExecContext(ctx, updateQuery, updateArgs...))
+		if err != nil {
+			return err
+		}
+		if affected == 0 {
+			// A stale revision is 412 with the current revision. In the scoped
+			// path the probe repeats the explicit organization and soft-delete
+			// predicates, so foreign, deleted and missing ids all stay 404.
+			// Equal expected/current revisions are a MySQL no-op, not a conflict.
+			if err := mysqlshared.ClassifyRevisionZeroRows(
+				ctx, tx, currentRevisionQuery, "user", "user not found",
+				user.Revision-1, revisionArgs...,
+			); err != nil {
 				return err
-			}
-			if affected == 0 {
-				// MySQL has no RLS: the UPDATE already carried the explicit
-				// organization predicate. Probe with the same predicate to tell a
-				// same-tenant stale revision (409) from a foreign/missing id (404).
-				exists, err := userExistsForOrganization(ctx, tx, user.ID, organizationID)
-				if err != nil {
-					return err
-				}
-				if exists {
-					return apperrors.NewConflict("user revision conflict")
-				}
-				return apperrors.NewNotFound("user not found")
-			}
-		} else {
-			affected, err := rowsAffected(tx.ExecContext(ctx, updateQuery, args...))
-			if err != nil {
-				return err
-			}
-			if affected == 0 {
-				return apperrors.NewConflict("user revision conflict")
 			}
 		}
 

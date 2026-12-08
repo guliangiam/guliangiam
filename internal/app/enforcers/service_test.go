@@ -492,8 +492,11 @@ func TestService_PatchEnforcer_RevisionMismatch(t *testing.T) {
 		t.Fatal("expected revision mismatch error, got nil")
 	}
 	appErr, ok := err.(*apperrors.Error)
-	if !ok || appErr.Code != apperrors.CodeConflict {
-		t.Errorf("expected conflict error, got %v", err)
+	if !ok || appErr.Code != apperrors.CodePreconditionFailed {
+		t.Fatalf("expected precondition_failed, got %v", err)
+	}
+	if appErr.Meta["revision"] != int64(3) {
+		t.Fatalf("meta = %#v, want current revision 3", appErr.Meta)
 	}
 }
 

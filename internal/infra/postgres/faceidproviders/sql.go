@@ -43,6 +43,10 @@ SET name = $1,
     revision = revision + 1
 WHERE id = $10::uuid AND revision = $9 AND organization_id = guliangiam.resolve_org_id($11) RETURNING revision`
 
+	querySelectFaceIdProviderRevision = `
+SELECT revision FROM guliangiam.face_id_providers
+WHERE id = $1::uuid AND organization_id = guliangiam.resolve_org_id($2)`
+
 	// queryDeleteFaceIdProvider — 占位符：id(1)、organization_id(2)。
 	queryDeleteFaceIdProvider = `
 DELETE FROM guliangiam.face_id_providers

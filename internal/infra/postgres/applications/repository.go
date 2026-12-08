@@ -524,12 +524,25 @@ func (r Repository) Update(ctx context.Context, application *domain.Application)
 			application.ClientID, tags, application.Logo,
 			application.IsPortal, application.IsVisible, application.IsShared, application.Title, application.Favicon,
 			application.MenuOrder, application.MenuMode, application.ID, application.OrganizationID,
+			application.Revision-1,
 		).Scan(&newRevision)
 		if err != nil {
-			if err == pgx.ErrNoRows {
-				return apperrors.NewConflict("application revision conflict")
+			if !errors.Is(err, pgx.ErrNoRows) {
+				return err
 			}
-			return err
+			if classifyErr := shared.ClassifyRevisionZeroRows(
+				ctx, tx, querySelectApplicationRevision, "application", "application not found",
+				application.Revision-1, application.ID, application.OrganizationID,
+			); classifyErr != nil {
+				return classifyErr
+			}
+			newRevision, err = shared.ReadCurrentRevision(
+				ctx, tx, querySelectApplicationRevision, "application not found",
+				application.ID, application.OrganizationID,
+			)
+			if err != nil {
+				return err
+			}
 		}
 		application.Revision = newRevision
 

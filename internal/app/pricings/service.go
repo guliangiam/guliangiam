@@ -138,7 +138,7 @@ func (s Service) PatchPricing(ctx context.Context, organizationID string, c Patc
 			return err
 		}
 		if c.Revision > 0 && p.Revision != c.Revision {
-			return apperrors.NewConflict("pricing revision mismatch")
+			return apperrors.NewRevisionMismatch("pricing", p.Revision)
 		}
 		if c.DisplayName != nil {
 			p.DisplayName = *c.DisplayName

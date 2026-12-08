@@ -218,7 +218,8 @@ func TestService_Transition_RevisionMismatch(t *testing.T) {
 	require.Error(t, err)
 	var appErr *apperrors.Error
 	require.ErrorAs(t, err, &appErr)
-	assert.Equal(t, apperrors.CodeConflict, appErr.Code)
+	assert.Equal(t, apperrors.CodePreconditionFailed, appErr.Code)
+	assert.Equal(t, int64(1), appErr.Meta["revision"])
 	assert.Nil(t, repo.updated)
 }
 

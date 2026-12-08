@@ -253,7 +253,10 @@ func TestRepository_Update_RevisionConflict(t *testing.T) {
 		WillReturnResult(sqlmock.NewResult(0, 0))
 	mock.ExpectQuery(regexp.QuoteMeta(queryGetByIDForUpdate)).
 		WithArgs(testTickID, testOrgID).
-		WillReturnRows(sqlmock.NewRows(ticketCols()).AddRow(newTicketRow()...))
+		WillReturnRows(sqlmock.NewRows(ticketCols()).AddRow(
+			testTickID, testOrgID, "my-ticket", "My Ticket", "support", "open", "P1", testAssignee, testCreator,
+			"need help", "", fixedNow, fixedNow, fixedNow, int64(3),
+		))
 
 	r := NewRepository(db)
 	err := r.Update(context.Background(), &domain.Ticket{
@@ -270,7 +273,9 @@ func TestRepository_Update_RevisionConflict(t *testing.T) {
 		Revision:       2,
 	})
 	require.Error(t, err)
-	assert.Equal(t, apperrors.CodeConflict, apperrors.FromError(err).Code)
+	appErr := apperrors.FromError(err)
+	assert.Equal(t, apperrors.CodePreconditionFailed, appErr.Code)
+	assert.Equal(t, int64(3), appErr.Meta["revision"])
 	assert.NoError(t, mock.ExpectationsWereMet())
 }
 

@@ -120,7 +120,7 @@ func (s Service) PatchTransaction(ctx context.Context, organizationID string, c 
 			return err
 		}
 		if c.Revision > 0 && t.Revision != c.Revision {
-			return apperrors.NewConflict("transaction revision mismatch")
+			return apperrors.NewRevisionMismatch("transaction", t.Revision)
 		}
 		if c.Status != nil {
 			if err := t.TransitionTo(*c.Status); err != nil {

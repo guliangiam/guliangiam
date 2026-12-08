@@ -43,6 +43,10 @@ SET name = $1,
     revision = revision + 1
 WHERE id = $10::uuid AND revision = $9 AND organization_id = guliangiam.resolve_org_id($11) RETURNING revision`
 
+	querySelectRuleRevision = `
+SELECT revision FROM guliangiam.rules
+WHERE id = $1::uuid AND organization_id = guliangiam.resolve_org_id($2)`
+
 	queryDeleteRule = `
 DELETE FROM guliangiam.rules
 WHERE id = $1::uuid AND organization_id = guliangiam.resolve_org_id($2)`

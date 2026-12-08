@@ -2,6 +2,7 @@ package resources
 
 import (
 	"context"
+	"errors"
 	"strings"
 
 	domain "github.com/guliangiam/guliangiam/internal/domain/resources"
@@ -86,18 +87,20 @@ func (r Repository) Create(ctx context.Context, resource *domain.Resource) error
 }
 
 func (r Repository) Update(ctx context.Context, resource *domain.Resource) error {
+	expectedRevision := resource.Revision - 1
 	var newRevision int64
 	err := r.db.QueryRow(ctx, queryUpdateResource,
 		resource.DisplayName, resource.Type, resource.Tag, resource.FilePath,
-		// App 层已 Revision++，这里要传自增前的值做乐观锁守卫。
-		resource.FileSize, resource.MimeType, resource.UpdatedAt, resource.Revision-1, resource.ID,
+		resource.FileSize, resource.MimeType, resource.UpdatedAt, expectedRevision, resource.ID,
 		resource.OrganizationID,
 	).Scan(&newRevision)
-	if err != nil {
-		if err == pgx.ErrNoRows {
-			// 实体已在 app 层按租户读取：0 行语义仍是 revision 冲突。
-			return apperrors.NewConflict("resource revision conflict")
+	if errors.Is(err, pgx.ErrNoRows) {
+		if classifyErr := shared.ClassifyRevisionZeroRows(ctx, r.db, querySelectResourceRevision, "resource", "resource not found", expectedRevision, resource.ID, resource.OrganizationID); classifyErr != nil {
+			return classifyErr
 		}
+		newRevision, err = shared.ReadCurrentRevision(ctx, r.db, querySelectResourceRevision, "resource not found", resource.ID, resource.OrganizationID)
+	}
+	if err != nil {
 		return err
 	}
 	resource.Revision = newRevision

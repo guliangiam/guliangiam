@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"time"
 
 	domain "github.com/guliangiam/guliangiam/internal/domain/aigateway"
@@ -25,6 +26,32 @@ func NewModelsRepository(db mysqlshared.DBTX) *ModelsRepository {
 
 var _ domain.ModelsRepo = (*ModelsRepository)(nil)
 var _ domain.TenantScopedModelsRepo = (*ModelsRepository)(nil)
+
+// classifyZeroRowsAndReadRevision distinguishes stale/missing rows after a
+// zero-row CAS result and reads back the same-revision no-op value.
+func classifyZeroRowsAndReadRevision(
+	ctx context.Context,
+	db mysqlshared.DBTX,
+	revisionQuery string,
+	resource string,
+	notFoundMessage string,
+	expectedRevision int64,
+	args ...any,
+) (int64, error) {
+	if err := mysqlshared.ClassifyRevisionZeroRows(
+		ctx, db, revisionQuery, resource, notFoundMessage, expectedRevision, args...,
+	); err != nil {
+		return 0, err
+	}
+	var currentRevision int64
+	if err := db.QueryRowContext(ctx, revisionQuery, args...).Scan(&currentRevision); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return 0, apperrors.NewNotFound(notFoundMessage)
+		}
+		return 0, err
+	}
+	return currentRevision, nil
+}
 
 func (r *ModelsRepository) GetByID(ctx context.Context, id string) (*domain.LlmModel, error) {
 	row := r.db.QueryRowContext(ctx, queryModelGetByID, id)
@@ -112,17 +139,30 @@ func (r *ModelsRepository) Update(ctx context.Context, m *domain.LlmModel) error
 	if err != nil {
 		return err
 	}
+	expectedRevision := m.Revision
 	res, err := r.db.ExecContext(ctx, queryModelUpdate,
 		m.ProviderModelName, m.DisplayName, string(caps),
 		m.MaxContextTokens, m.MaxOutputTokens, m.Status,
 		m.UpdatedAt, m.DeletedAt,
-		m.ID, m.Revision,
+		m.ID, expectedRevision,
 	)
 	if err != nil {
 		return err
 	}
-	if n, _ := res.RowsAffected(); n == 0 {
-		return apperrors.NewConflictf("model revision conflict (id=%s)", m.ID)
+	n, rowsErr := res.RowsAffected()
+	if rowsErr != nil {
+		return rowsErr
+	}
+	if n == 0 {
+		currentRevision, err := classifyZeroRowsAndReadRevision(
+			ctx, r.db, queryModelRevisionByID, "model", "model not found",
+			expectedRevision, m.ID,
+		)
+		if err != nil {
+			return err
+		}
+		m.Revision = currentRevision
+		return nil
 	}
 	m.Revision++
 	return nil
@@ -134,24 +174,37 @@ func (r *ModelsRepository) Delete(ctx context.Context, id string) error {
 }
 
 // UpdateForOrganization persists the aggregate only inside organizationID.
-// The explicit tenant predicate plus revision guard means a foreign id is a
-// conflict, never a cross-tenant update.
+// A stale revision is 412 with the current revision; a missing or foreign row
+// is 404, never a cross-tenant update.
 func (r *ModelsRepository) UpdateForOrganization(ctx context.Context, m *domain.LlmModel, organizationID string) error {
 	caps, err := json.Marshal(m.Capabilities)
 	if err != nil {
 		return err
 	}
+	expectedRevision := m.Revision
 	res, err := r.db.ExecContext(ctx, queryModelUpdateForOrganization,
 		m.ProviderModelName, m.DisplayName, string(caps),
 		m.MaxContextTokens, m.MaxOutputTokens, m.Status,
 		m.UpdatedAt, m.DeletedAt,
-		m.ID, m.Revision, organizationID,
+		m.ID, expectedRevision, organizationID,
 	)
 	if err != nil {
 		return err
 	}
-	if n, _ := res.RowsAffected(); n == 0 {
-		return apperrors.NewConflictf("model revision conflict (id=%s)", m.ID)
+	n, rowsErr := res.RowsAffected()
+	if rowsErr != nil {
+		return rowsErr
+	}
+	if n == 0 {
+		currentRevision, err := classifyZeroRowsAndReadRevision(
+			ctx, r.db, queryModelRevisionByIDForOrganization, "model", "model not found",
+			expectedRevision, m.ID, organizationID,
+		)
+		if err != nil {
+			return err
+		}
+		m.Revision = currentRevision
+		return nil
 	}
 	m.Revision++
 	return nil
@@ -274,16 +327,29 @@ func (r *AliasesRepository) Create(ctx context.Context, a *domain.LlmModelAlias)
 }
 
 func (r *AliasesRepository) Update(ctx context.Context, a *domain.LlmModelAlias) error {
+	expectedRevision := a.Revision
 	res, err := r.db.ExecContext(ctx, queryAliasUpdate,
 		a.Alias, a.DisplayName, a.Status,
 		a.UpdatedAt, a.DeletedAt,
-		a.ID, a.Revision,
+		a.ID, expectedRevision,
 	)
 	if err != nil {
 		return err
 	}
-	if n, _ := res.RowsAffected(); n == 0 {
-		return apperrors.NewConflictf("alias revision conflict (id=%s)", a.ID)
+	n, rowsErr := res.RowsAffected()
+	if rowsErr != nil {
+		return rowsErr
+	}
+	if n == 0 {
+		currentRevision, err := classifyZeroRowsAndReadRevision(
+			ctx, r.db, queryAliasRevisionByID, "alias", "alias not found",
+			expectedRevision, a.ID,
+		)
+		if err != nil {
+			return err
+		}
+		a.Revision = currentRevision
+		return nil
 	}
 	a.Revision++
 	return nil
@@ -295,19 +361,32 @@ func (r *AliasesRepository) Delete(ctx context.Context, id string) error {
 }
 
 // UpdateForOrganization persists the aggregate only inside organizationID.
-// The explicit tenant predicate plus revision guard means a foreign id is a
-// conflict, never a cross-tenant update.
+// A stale revision is 412 with the current revision; a missing or foreign row
+// is 404, never a cross-tenant update.
 func (r *AliasesRepository) UpdateForOrganization(ctx context.Context, a *domain.LlmModelAlias, organizationID string) error {
+	expectedRevision := a.Revision
 	res, err := r.db.ExecContext(ctx, queryAliasUpdateForOrganization,
 		a.Alias, a.DisplayName, a.Status,
 		a.UpdatedAt, a.DeletedAt,
-		a.ID, a.Revision, organizationID,
+		a.ID, expectedRevision, organizationID,
 	)
 	if err != nil {
 		return err
 	}
-	if n, _ := res.RowsAffected(); n == 0 {
-		return apperrors.NewConflictf("alias revision conflict (id=%s)", a.ID)
+	n, rowsErr := res.RowsAffected()
+	if rowsErr != nil {
+		return rowsErr
+	}
+	if n == 0 {
+		currentRevision, err := classifyZeroRowsAndReadRevision(
+			ctx, r.db, queryAliasRevisionByIDForOrganization, "alias", "alias not found",
+			expectedRevision, a.ID, organizationID,
+		)
+		if err != nil {
+			return err
+		}
+		a.Revision = currentRevision
+		return nil
 	}
 	a.Revision++
 	return nil
@@ -454,19 +533,32 @@ func (r *PriceVersionsRepository) Delete(ctx context.Context, id string) error {
 }
 
 // UpdateForOrganization persists the aggregate only inside organizationID.
-// The explicit tenant predicate plus current-revision guard means a foreign id
-// is a conflict, never a cross-tenant update.
+// A stale revision is 412 with the current revision; a missing or foreign row
+// is 404, never a cross-tenant update.
 func (r *PriceVersionsRepository) UpdateForOrganization(ctx context.Context, v *domain.LlmPriceVersion, organizationID string) error {
+	expectedRevision := v.Revision
 	res, err := r.db.ExecContext(ctx, queryPriceVersionUpdateForOrganization,
 		v.VersionNo, v.InputPricePer1M, v.OutputPricePer1M,
 		v.Currency, v.EffectiveFrom, v.UpdatedAt,
-		v.ID, v.Revision, organizationID,
+		v.ID, expectedRevision, organizationID,
 	)
 	if err != nil {
 		return err
 	}
-	if n, _ := res.RowsAffected(); n == 0 {
-		return apperrors.NewConflictf("price version revision conflict (id=%s)", v.ID)
+	n, rowsErr := res.RowsAffected()
+	if rowsErr != nil {
+		return rowsErr
+	}
+	if n == 0 {
+		currentRevision, err := classifyZeroRowsAndReadRevision(
+			ctx, r.db, queryPriceVersionRevisionByIDForOrganization, "price version", "price version not found",
+			expectedRevision, v.ID, organizationID,
+		)
+		if err != nil {
+			return err
+		}
+		v.Revision = currentRevision
+		return nil
 	}
 	v.Revision++
 	return nil

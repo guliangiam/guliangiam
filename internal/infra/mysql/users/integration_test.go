@@ -170,14 +170,15 @@ func TestIntegration_UsersAggregateRoundTrip(t *testing.T) {
 	require.Equal(t, 20.0, after.Balance)
 	require.Equal(t, "c2-updated", after.Custom2)
 
-	// 过期 revision 必须返回 conflict，且子表不得被改写。
+	// 过期 revision 必须返回 412 + 当前 revision，且子表不得被改写。
 	stale := *after
 	stale.Balance = 99
 	stale.Revision = 1
 	err = repo.Update(ctx, &stale)
 	var appErr *apperrors.Error
 	require.True(t, errors.As(err, &appErr), "expected app error, got %v", err)
-	require.Equal(t, apperrors.CodeConflict, appErr.Code)
+	require.Equal(t, apperrors.CodePreconditionFailed, appErr.Code)
+	require.Equal(t, int64(2), appErr.Meta["revision"])
 	still, err := repo.GetByID(ctx, userID)
 	require.NoError(t, err)
 	require.Equal(t, 20.0, still.Balance)

@@ -161,7 +161,7 @@ func (s Service) PatchAgent(ctx context.Context, organizationID string, c PatchA
 			return err
 		}
 		if c.Revision > 0 && a.Revision != c.Revision {
-			return apperrors.NewConflict("agent revision mismatch")
+			return apperrors.NewRevisionMismatch("agent", a.Revision)
 		}
 		if c.DisplayName != nil {
 			a.DisplayName = *c.DisplayName

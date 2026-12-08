@@ -3,6 +3,7 @@ package orders
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"strings"
 
 	domain "github.com/guliangiam/guliangiam/internal/domain/orders"
@@ -89,12 +90,30 @@ func (r Repository) Update(ctx context.Context, o *domain.Order) error {
 	if o.IdempotencyKey != "" {
 		idempotencyKey = o.IdempotencyKey
 	}
-	tag, err := r.db.Exec(ctx, QueryUpdate, o.DisplayName, nullableUUID(o.User), o.Payment, o.Price, o.Currency, o.State, o.Message, o.PaymentURL, o.TradeNo, o.CouponName, o.CouponDiscount, idempotencyKey, o.UpdatedAt, o.PaidAt, o.Revision, o.ID, o.OrganizationID)
+	expectedRevision := o.Revision - 1
+	tag, err := r.db.Exec(ctx, QueryUpdate, o.DisplayName, nullableUUID(o.User), o.Payment, o.Price, o.Currency, o.State, o.Message, o.PaymentURL, o.TradeNo, o.CouponName, o.CouponDiscount, idempotencyKey, o.UpdatedAt, o.PaidAt, o.Revision, o.ID, o.OrganizationID, expectedRevision)
 	if err != nil {
 		return pgerror.Map(err, "uq_orders_org_name")
 	}
 	if tag.RowsAffected() == 0 {
-		return apperrors.NewNotFound("order not found")
+		// Zero rows is ambiguous: a missing/cross-tenant order is 404 while a
+		// visible row with a different revision is 412 + Meta.revision. Equal
+		// revisions are treated as a no-op for dialect parity; read back the
+		// unchanged revision instead of leaving the app-incremented value.
+		if err := shared.ClassifyRevisionZeroRows(
+			ctx, r.db, querySelectOrderRevision, "order", "order not found",
+			expectedRevision, o.ID, o.OrganizationID,
+		); err != nil {
+			return err
+		}
+		var currentRevision int64
+		if err := r.db.QueryRow(ctx, querySelectOrderRevision, o.ID, o.OrganizationID).Scan(&currentRevision); err != nil {
+			if errors.Is(err, pgx.ErrNoRows) {
+				return apperrors.NewNotFound("order not found")
+			}
+			return err
+		}
+		o.Revision = currentRevision
 	}
 	return nil
 }

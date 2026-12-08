@@ -601,7 +601,7 @@ var savepointSeq atomic.Uint64
 // 事务块一致——外层仍然决定最终提交/回滚，内层失败只回滚自身写入。
 func (u UnitOfWork) WithinTransaction(ctx context.Context, fn func(context.Context, appuow.UnitOfWork) error) error {
 	if beginner, ok := u.db.(mysqlshared.Beginner); ok {
-		tx, err := beginner.BeginTx(ctx, nil)
+		tx, err := beginner.BeginTx(ctx, mysqlshared.TransactionOptions)
 		if err != nil {
 			return err
 		}

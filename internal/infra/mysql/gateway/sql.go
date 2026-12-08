@@ -59,8 +59,8 @@ INSERT INTO ` + btServers + ` (id, organization_id, name, endpoint, protocol, st
 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
 
 // queryUpdateServer 占位符：name(1), endpoint(1), protocol(1), status(1), metadata(1),
-// updated_at(1), id(1), revision(1) → 8
-// WHERE 不匹配返回零 affected rows → 调用方判断为 revision 冲突
+// updated_at(1), id(1), revision(1), organization_id(1) → 9
+// WHERE 不匹配返回零 affected rows → 调用方区分 404 与 412。
 const queryUpdateServer = `
 UPDATE ` + btServers + `
 SET name = ?,
@@ -70,10 +70,10 @@ SET name = ?,
     metadata = ?,
     updated_at = ?,
     revision = revision + 1
-WHERE id = ? AND deleted_at IS NULL AND revision = ?`
+WHERE id = ? AND deleted_at IS NULL AND revision = ? AND organization_id = ?`
 
-// querySelectServerRevision: UPDATE 后取新 revision
-const querySelectServerRevision = `SELECT revision FROM ` + btServers + ` WHERE id = ?`
+// querySelectServerRevision: UPDATE 后取新 revision，保留租户与软删谓词。
+const querySelectServerRevision = `SELECT revision FROM ` + btServers + ` WHERE id = ? AND organization_id = ? AND deleted_at IS NULL`
 
 const queryDeleteServer = `
 UPDATE ` + btServers + `
@@ -133,7 +133,7 @@ VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
 // queryUpdateSite 占位符：name(1), host(1), status(1), ssl_mode(1), cert_id(1), force_https(1),
 // enable_health_check(1), health_check_interval(1), last_health_status(1), last_health_at(1),
 // enable_alert(1), alert_interval(1), alert_try_times(1), alert_provider_ids(1), metadata(1),
-// updated_at(1), id(1), revision(1) → 18
+// updated_at(1), id(1), revision(1), organization_id(1) → 19
 const queryUpdateSite = `
 UPDATE ` + btSites + `
 SET name = ?,
@@ -153,10 +153,10 @@ SET name = ?,
     metadata = ?,
     updated_at = ?,
     revision = revision + 1
-WHERE id = ? AND deleted_at IS NULL AND revision = ?`
+WHERE id = ? AND deleted_at IS NULL AND revision = ? AND organization_id = ?`
 
-// querySelectSiteRevision: UPDATE 后取新 revision
-const querySelectSiteRevision = `SELECT revision FROM ` + btSites + ` WHERE id = ?`
+// querySelectSiteRevision: UPDATE 后取新 revision，保留租户与软删谓词。
+const querySelectSiteRevision = `SELECT revision FROM ` + btSites + ` WHERE id = ? AND organization_id = ? AND deleted_at IS NULL`
 
 const queryDeleteSite = `
 UPDATE ` + btSites + `

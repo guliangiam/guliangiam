@@ -73,14 +73,19 @@ func TestRepositoryUpdatePinsReadRevision(t *testing.T) {
 
 func TestRepositoryUpdateRevisionConflict(t *testing.T) {
 	db := &fakeDBTX{
-		execTag:  pgconn.NewCommandTag("UPDATE 0"),
-		queryRow: rowFunc(func(...any) error { return nil }),
+		execTag: pgconn.NewCommandTag("UPDATE 0"),
+		queryRow: rowFunc(func(dest ...any) error {
+			*(dest[14].(*int64)) = 3
+			return nil
+		}),
 	}
 	repo := NewRepository(db)
 
 	err := repo.Update(context.Background(), updateTicket())
 	require.Error(t, err)
-	assert.Equal(t, apperrors.CodeConflict, apperrors.FromError(err).Code)
+	appErr := apperrors.FromError(err)
+	assert.Equal(t, apperrors.CodePreconditionFailed, appErr.Code)
+	assert.Equal(t, int64(3), appErr.Meta["revision"])
 }
 
 func TestRepositoryUpdateNotFound(t *testing.T) {

@@ -13,6 +13,7 @@ import (
 
 	domain "github.com/guliangiam/guliangiam/internal/domain/organizations"
 	"github.com/guliangiam/guliangiam/internal/infra/postgres/shared"
+	apperrors "github.com/guliangiam/guliangiam/internal/platform/errors"
 )
 
 func TestUpdate_QueryRowError(t *testing.T) {
@@ -28,31 +29,98 @@ func TestUpdate_QueryRowError(t *testing.T) {
 	assert.Error(t, err)
 }
 
-func TestUpdate_RevisionConflict(t *testing.T) {
+func TestUpdate_ZeroRowsWithCurrentRevisionIsPreconditionFailed(t *testing.T) {
 	ctx := context.Background()
-	organization := &domain.Organization{}
+	organization := &domain.Organization{ID: "org-1", Revision: 3}
+	queryCalls := 0
 	mockDB := &shared.MockDBTX{
-		QueryRowFn: func(ctx context.Context, sql string, args ...any) pgx.Row {
+		QueryRowFn: func(_ context.Context, sql string, args ...any) pgx.Row {
+			queryCalls++
+			if sql == queryUpdateOrganizationCore {
+				assert.Equal(t, int64(2), args[16], "CAS uses Revision-1")
+				assert.Equal(t, "org-1", args[17])
+				return shared.NewMockRow(nil, pgx.ErrNoRows)
+			}
+			assert.Equal(t, querySelectOrganizationRevision, sql)
+			assert.Equal(t, []any{"org-1"}, args)
+			return shared.NewMockRow([]any{int64(9)}, nil)
+		},
+	}
+
+	err := NewRepository(mockDB).Update(ctx, organization)
+	var appErr *apperrors.Error
+	require.ErrorAs(t, err, &appErr)
+	assert.Equal(t, apperrors.CodePreconditionFailed, appErr.Code)
+	assert.Equal(t, 412, appErr.HTTPStatus())
+	assert.Equal(t, int64(9), appErr.Meta["revision"])
+	assert.Equal(t, 2, queryCalls, "UPDATE miss + exactly one classification probe; no child writes")
+}
+
+func TestUpdate_ZeroRowsMissingOrDeletedIsNotFound(t *testing.T) {
+	ctx := context.Background()
+	organization := &domain.Organization{ID: "org-1", Revision: 3}
+	queryCalls := 0
+	mockDB := &shared.MockDBTX{
+		QueryRowFn: func(_ context.Context, sql string, args ...any) pgx.Row {
+			queryCalls++
+			if sql == queryUpdateOrganizationCore {
+				return shared.NewMockRow(nil, pgx.ErrNoRows)
+			}
+			assert.Equal(t, querySelectOrganizationRevision, sql)
+			assert.Contains(t, sql, "deleted_at IS NULL")
 			return shared.NewMockRow(nil, pgx.ErrNoRows)
 		},
 	}
-	repo := NewRepository(mockDB)
-	err := repo.Update(ctx, organization)
-	assert.Error(t, err)
+
+	err := NewRepository(mockDB).Update(ctx, organization)
+	var appErr *apperrors.Error
+	require.ErrorAs(t, err, &appErr)
+	assert.Equal(t, apperrors.CodeNotFound, appErr.Code)
+	assert.Equal(t, 2, queryCalls)
+}
+
+func TestUpdate_ZeroRowsSameRevisionReadsBackAndWritesChildren(t *testing.T) {
+	ctx := context.Background()
+	organization := &domain.Organization{ID: "org-1", Revision: 3}
+	queryCalls := 0
+	mockDB := &shared.MockDBTX{
+		QueryRowFn: func(_ context.Context, sql string, args ...any) pgx.Row {
+			queryCalls++
+			if sql == queryUpdateOrganizationCore {
+				return shared.NewMockRow(nil, pgx.ErrNoRows)
+			}
+			return shared.NewMockRow([]any{int64(2)}, nil)
+		},
+		ExecFn: func(context.Context, string, ...any) (pgconn.CommandTag, error) {
+			return pgconn.NewCommandTag("INSERT 1"), nil
+		},
+	}
+
+	err := NewRepository(mockDB).Update(ctx, organization)
+	require.NoError(t, err)
+	assert.Equal(t, int64(2), organization.Revision)
+	assert.Equal(t, 3, queryCalls, "classification + revision readback after a same-revision zero-row result")
 }
 
 func TestUpdate_Success(t *testing.T) {
 	ctx := context.Background()
-	organization := &domain.Organization{}
+	organization := &domain.Organization{Revision: 2}
+	queryCalls := 0
 	mockDB := &shared.MockDBTX{
 		QueryRowFn: func(ctx context.Context, sql string, args ...any) pgx.Row {
+			queryCalls++
+			assert.Equal(t, queryUpdateOrganizationCore, sql)
 			return shared.NewMockRow([]any{int64(2)}, nil)
+		},
+		ExecFn: func(context.Context, string, ...any) (pgconn.CommandTag, error) {
+			return pgconn.NewCommandTag("INSERT 1"), nil
 		},
 	}
 	repo := NewRepository(mockDB)
 	err := repo.Update(ctx, organization)
 	assert.NoError(t, err)
 	assert.Equal(t, int64(2), organization.Revision)
+	assert.Equal(t, 1, queryCalls, "successful RETURNING update needs no probe/readback")
 }
 
 // TestUpdate_NilStringSlicesBecomeEmptyArrays covers the update side of the

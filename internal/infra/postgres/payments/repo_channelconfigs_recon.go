@@ -146,7 +146,12 @@ func (r ChannelConfigsRepository) Update(ctx context.Context, c *domain.PayChann
 		return apperrors.WrapInternalf(err, "update channel config")
 	}
 	if tag.RowsAffected() == 0 {
-		return apperrors.NewConflictf("channel config %s update conflict", c.ID)
+		if classifyErr := shared.ClassifyRevisionZeroRows(
+			ctx, r.db, QueryChannelConfigRevision, "channel config", "channel config not found",
+			c.Revision, c.ID, c.OrganizationID,
+		); classifyErr != nil {
+			return classifyErr
+		}
 	}
 	c.Revision = newRevision
 	return nil
@@ -256,13 +261,18 @@ func (r ReconRepository) UpdateBatch(ctx context.Context, b *domain.ReconBatch) 
 	newRevision := b.Revision + 1
 	tag, err := r.db.Exec(ctx, ReconBatchUpdate,
 		b.Status, b.DiffCount, b.TotalLocal, b.TotalChannel,
-		b.UpdatedAt, newRevision, b.ID, b.Revision,
+		b.UpdatedAt, newRevision, b.ID, b.Revision, b.OrganizationID,
 	)
 	if err != nil {
 		return apperrors.WrapInternalf(err, "update recon batch")
 	}
 	if tag.RowsAffected() == 0 {
-		return apperrors.NewConflictf("recon batch %s update conflict", b.ID)
+		if classifyErr := shared.ClassifyRevisionZeroRows(
+			ctx, r.db, ReconBatchRevisionForOrganization, "recon batch", "recon batch not found",
+			b.Revision, b.ID, b.OrganizationID,
+		); classifyErr != nil {
+			return classifyErr
+		}
 	}
 	b.Revision = newRevision
 	return nil

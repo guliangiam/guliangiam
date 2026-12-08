@@ -139,9 +139,12 @@ func (r Repository) Update(ctx context.Context, t *domain.Ticket) error {
 		return err
 	}
 	if affected == 0 {
-		_, readErr := r.getByID(ctx, t.ID, t.OrganizationID, queryGetByIDForUpdate)
+		current, readErr := r.getByID(ctx, t.ID, t.OrganizationID, queryGetByIDForUpdate)
 		if readErr == nil {
-			return apperrors.NewConflict("ticket revision mismatch")
+			if current.Revision == t.Revision-1 {
+				return nil // MySQL reports zero affected rows for a no-op update
+			}
+			return apperrors.NewRevisionMismatch("ticket", current.Revision)
 		}
 		if apperrors.FromError(readErr).Code == apperrors.CodeNotFound {
 			return apperrors.NewNotFound("ticket not found")

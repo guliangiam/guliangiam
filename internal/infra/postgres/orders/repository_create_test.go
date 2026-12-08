@@ -6,6 +6,7 @@ import (
 
 	"fmt"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/stretchr/testify/require"
 
@@ -42,9 +43,13 @@ func TestRepository_Update_Success(t *testing.T) {
 		ExecFn: func(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error) {
 			return pgconn.NewCommandTag("UPDATE 1"), nil
 		},
+		QueryRowFn: func(context.Context, string, ...any) pgx.Row {
+			t.Fatal("successful UPDATE must not trigger a revision probe")
+			return nil
+		},
 	}
 	repo := NewRepository(mockDB)
-	entity := &domain.Order{}
+	entity := &domain.Order{Revision: 2}
 	err := repo.Update(context.Background(), entity)
 	require.NoError(t, err)
 }

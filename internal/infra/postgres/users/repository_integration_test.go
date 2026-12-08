@@ -4,6 +4,7 @@ package users
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"time"
 
@@ -172,6 +173,7 @@ func TestUserRepository_Integration(t *testing.T) {
 		user.Status = "disabled"
 		user.IsAdmin = true
 		user.UpdatedAt = now.Add(time.Minute)
+		user.Revision++
 		if err := repo.Update(ctx, user); err != nil {
 			t.Fatalf("Update() error = %v", err)
 		}
@@ -210,23 +212,25 @@ func TestUserRepository_Integration(t *testing.T) {
 			t.Fatalf("Create() error = %v", err)
 		}
 
-		// Simulate stale revision (revision was already incremented by another update)
-		user.Revision = 1 // same as current, but the update SQL checks revision-1
+		// The app increments Revision before calling Update; the SQL guard is
+		// therefore the revision loaded from the row (Revision-1).
+		user.Revision++
 		user.Status = "disabled"
 		if err := repo.Update(ctx, user); err != nil {
 			t.Fatalf("first Update() error = %v", err)
 		}
 
-		// Now try again with stale revision — should get conflict
-		user.Revision = 1 // stale
+		// Reuse the now-stale pre-update expected revision. The row is visible,
+		// so this must be 412 with the database's current revision.
+		user.Revision = 2
 		user.Status = "banned"
 		err := repo.Update(ctx, user)
-		if err == nil {
-			t.Fatal("expected conflict error, got nil")
+		var appErr *apperrors.Error
+		if !errors.As(err, &appErr) || appErr.Code != apperrors.CodePreconditionFailed {
+			t.Fatalf("error = %v, want precondition failed", err)
 		}
-		appErr, ok := err.(*apperrors.Error)
-		if !ok || appErr.Code != apperrors.CodeConflict {
-			t.Errorf("error = %v, want conflict", err)
+		if appErr.Meta["revision"] != int64(2) {
+			t.Errorf("Meta.revision = %v, want 2", appErr.Meta["revision"])
 		}
 	})
 

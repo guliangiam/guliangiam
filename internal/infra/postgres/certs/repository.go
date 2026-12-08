@@ -2,6 +2,7 @@ package certs
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	domain "github.com/guliangiam/guliangiam/internal/domain/certs"
@@ -123,6 +124,7 @@ func (r Repository) Update(ctx context.Context, cert *domain.Cert) error {
 		return err
 	}
 
+	expectedRevision := cert.Revision - 1
 	var newRevision int64
 	err = r.db.QueryRow(ctx, queryUpdateCert,
 		cert.DisplayName, cert.Scope, cert.Type, cert.CryptoAlgorithm,
@@ -132,13 +134,15 @@ func (r Repository) Update(ctx context.Context, cert *domain.Cert) error {
 		cert.AcmeIssuer, cert.AcmeEndpoint,
 		cert.Provider, cert.Account, cert.AccessKey,
 		accessSecret, domainJSON, cert.DomainExpireTime,
-		// App 层已 Revision++，这里要传自增前的值做乐观锁守卫。
-		cert.UpdatedAt, cert.Revision-1, cert.ID, cert.OrganizationID,
+		cert.UpdatedAt, expectedRevision, cert.ID, cert.OrganizationID,
 	).Scan(&newRevision)
-	if err != nil {
-		if err == pgx.ErrNoRows {
-			return apperrors.NewConflict("cert revision conflict")
+	if errors.Is(err, pgx.ErrNoRows) {
+		if classifyErr := shared.ClassifyRevisionZeroRows(ctx, r.db, querySelectCertRevision, "cert", "cert not found", expectedRevision, cert.ID, cert.OrganizationID); classifyErr != nil {
+			return classifyErr
 		}
+		newRevision, err = shared.ReadCurrentRevision(ctx, r.db, querySelectCertRevision, "cert not found", cert.ID, cert.OrganizationID)
+	}
+	if err != nil {
 		return err
 	}
 	cert.Revision = newRevision

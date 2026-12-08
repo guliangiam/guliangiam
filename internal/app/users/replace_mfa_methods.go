@@ -58,7 +58,7 @@ func (s *Service) ReplaceUserMfaMethods(ctx context.Context, organizationID, use
 				map[string]any{
 					"field":    "revision",
 					"revision": user.Revision,
-					"expected": user.Revision,
+					"expected": revision,
 					"provided": revision,
 				},
 			)

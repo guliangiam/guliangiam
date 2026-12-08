@@ -95,7 +95,7 @@ func (s Service) PatchPayment(ctx context.Context, organizationID string, c Patc
 			return err
 		}
 		if c.Revision > 0 && p.Revision != c.Revision {
-			return apperrors.NewConflict("payment revision mismatch")
+			return apperrors.NewRevisionMismatch("payment", p.Revision)
 		}
 		if c.DisplayName != nil {
 			p.DisplayName = *c.DisplayName
@@ -202,7 +202,7 @@ func (s Service) InvoicePayment(ctx context.Context, organizationID string, cmd 
 			return err
 		}
 		if cmd.Revision > 0 && p.Revision != cmd.Revision {
-			return apperrors.NewConflict("payment revision mismatch")
+			return apperrors.NewRevisionMismatch("payment", p.Revision)
 		}
 		p.InvoiceType = cmd.InvoiceType
 		p.InvoiceTitle = cmd.InvoiceTitle

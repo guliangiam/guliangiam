@@ -150,7 +150,7 @@ func (s Service) PatchEnforcer(ctx context.Context, organizationID string, comma
 			return err
 		}
 		if command.Revision > 0 && enforcer.Revision != command.Revision {
-			return apperrors.NewConflict("enforcer revision mismatch")
+			return apperrors.NewRevisionMismatch("enforcer", enforcer.Revision)
 		}
 		if command.DisplayName != nil {
 			enforcer.DisplayName = *command.DisplayName

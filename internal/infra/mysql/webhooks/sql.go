@@ -122,8 +122,8 @@ INSERT INTO ` + btWebhooks + ` (id, organization_id, name, display_name, url, me
 	// 参数顺序：display_name, url, method, headers, events, is_enabled, secret, retry_count, timeout_ms,
 	//           organization, content_type, custom_body, custom_headers, cert_id, is_error, error_text,
 	//           token_fields, object_fields, is_user_extended, single_org_only, max_retries,
-	//           retry_interval, use_exponential_backoff, updated_at, id, revision
-	// 共 26 个（SET 24 + WHERE id + WHERE revision）
+	//           retry_interval, use_exponential_backoff, updated_at, id, revision, organization_id
+	// 共 27 个（SET 24 + WHERE id + WHERE revision + WHERE organization_id）
 	queryUpdateWebhook = `
 UPDATE ` + btWebhooks + `
 SET display_name = ?,
@@ -151,10 +151,13 @@ SET display_name = ?,
     use_exponential_backoff = ?,
     updated_at = ?,
     revision = revision + 1
-WHERE id = ? AND revision = ?`
+WHERE id = ? AND revision = ? AND organization_id = ?`
 
-	// querySelectRevision — 回读 revision（UPDATE 后执行，替代 PG RETURNING）
+	// querySelectRevision — 回读 revision（UPDATE 后执行，替代 PG RETURNING）。
 	querySelectRevision = `SELECT revision FROM ` + btWebhooks + ` WHERE id = ?`
+
+	// querySelectRevisionForOrganization 在零行分类时保留租户边界。
+	querySelectRevisionForOrganization = `SELECT revision FROM ` + btWebhooks + ` WHERE id = ? AND organization_id = ?`
 
 	// queryDeleteWebhook — 删除 webhook。
 	queryDeleteWebhook = `DELETE FROM ` + btWebhooks + ` WHERE id = ?`

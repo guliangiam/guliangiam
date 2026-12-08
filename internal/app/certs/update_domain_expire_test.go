@@ -48,7 +48,7 @@ func (r *guardCertRepo) Update(ctx context.Context, cert *certdomain.Cert) error
 	snapshot := *cert
 	r.updates = append(r.updates, &snapshot)
 	if cert.Revision-1 != r.readRevision {
-		return apperrors.NewConflict("cert revision conflict")
+		return apperrors.NewRevisionMismatch("cert", r.readRevision)
 	}
 	r.cert = cert
 	return nil

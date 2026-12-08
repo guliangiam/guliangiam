@@ -41,7 +41,7 @@ func (s *Service) PatchRole(ctx context.Context, organizationID string, command 
 		}
 
 		if command.Revision > 0 && role.Revision != command.Revision {
-			return apperrors.NewConflict("role revision mismatch")
+			return apperrors.NewRevisionMismatch("role", role.Revision)
 		}
 
 		if command.DisplayName != nil {

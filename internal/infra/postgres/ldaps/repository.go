@@ -2,6 +2,7 @@ package ldaps
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	domain "github.com/guliangiam/guliangiam/internal/domain/ldaps"
@@ -239,6 +240,7 @@ func (r Repository) Update(ctx context.Context, ldap *domain.Ldap) error {
 		return err
 	}
 
+	expectedRevision := ldap.Revision - 1
 	var newRevision int64
 	err = r.db.QueryRow(ctx, queryUpdateLdap,
 		ldap.DisplayName, ldap.ServerName, ldap.Host, ldap.Port,
@@ -247,13 +249,15 @@ func (r Repository) Update(ctx context.Context, ldap *domain.Ldap) error {
 		ldap.FilterFields, ldap.EnableSsl, ldap.AllowSelfSignedCert,
 		ldap.EnableGroups, ldap.DefaultGroups, customAttrs,
 		ldap.IsEnabled, ldap.SyncInterval, ldap.LastSyncAt,
-		// App 层已 Revision++，这里要传自增前的值做乐观锁守卫。
-		ldap.UpdatedAt, ldap.Revision-1, ldap.ID, ldap.OrganizationID,
+		ldap.UpdatedAt, expectedRevision, ldap.ID, ldap.OrganizationID,
 	).Scan(&newRevision)
-	if err != nil {
-		if err == pgx.ErrNoRows {
-			return apperrors.NewConflict("ldap revision conflict")
+	if errors.Is(err, pgx.ErrNoRows) {
+		if classifyErr := shared.ClassifyRevisionZeroRows(ctx, r.db, querySelectLdapRevision, "ldap", "ldap not found", expectedRevision, ldap.ID, ldap.OrganizationID); classifyErr != nil {
+			return classifyErr
 		}
+		newRevision, err = shared.ReadCurrentRevision(ctx, r.db, querySelectLdapRevision, "ldap not found", ldap.ID, ldap.OrganizationID)
+	}
+	if err != nil {
 		return err
 	}
 	ldap.Revision = newRevision

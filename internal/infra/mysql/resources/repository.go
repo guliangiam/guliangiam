@@ -95,7 +95,7 @@ func (r Repository) Create(ctx context.Context, res *domain.Resource) error {
 func (r Repository) Update(ctx context.Context, res *domain.Resource) error {
 	exec, err := r.db.ExecContext(ctx, queryUpdateResource,
 		res.DisplayName, res.Type, res.Tag, res.FilePath,
-		res.FileSize, res.MimeType, res.UpdatedAt, res.ID, res.Revision, res.OrganizationID,
+		res.FileSize, res.MimeType, res.UpdatedAt, res.ID, res.Revision-1, res.OrganizationID,
 	)
 	if err != nil {
 		return err
@@ -105,8 +105,12 @@ func (r Repository) Update(ctx context.Context, res *domain.Resource) error {
 		return err
 	}
 	if affected == 0 {
-		// 实体已在 app 层按租户读取：0 行语义仍是 revision 冲突。
-		return apperrors.NewConflict("resource revision conflict")
+		if err := mysqlshared.ClassifyRevisionZeroRows(
+			ctx, r.db, querySelectResourceRevision, "resource", "resource not found",
+			res.Revision-1, res.ID, res.OrganizationID,
+		); err != nil {
+			return err
+		}
 	}
 
 	var newRevision int64

@@ -506,7 +506,7 @@ func TestSetAccountStatusRevisionAndDeletedGuard(t *testing.T) {
 	if appErr.Code != apperrors.CodePreconditionFailed {
 		t.Fatalf("stale revision must fail its precondition: %v", err)
 	}
-	if appErr.Meta["currentRevision"] != int64(3) {
+	if appErr.Meta["revision"] != int64(3) {
 		t.Fatalf("precondition failure must expose current revision: %+v", appErr.Meta)
 	}
 	account.Status = domain.SAStatusDeleted

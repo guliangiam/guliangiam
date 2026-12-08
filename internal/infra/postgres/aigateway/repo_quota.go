@@ -2,6 +2,7 @@ package aigateway
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
@@ -95,16 +96,20 @@ func (r QuotaPoliciesRepository) Create(ctx context.Context, q *domain.LlmQuotaP
 }
 
 func (r QuotaPoliciesRepository) Update(ctx context.Context, q *domain.LlmQuotaPolicy) error {
+	expectedRevision := q.Revision
 	var newRevision int64
 	err := r.db.QueryRow(ctx, queryQuotaPolicyUpdate,
 		q.Scope, q.ScopeRef, q.LimitType, q.LimitValue, q.ResetCycle, q.Status,
 		q.UpdatedAt, q.DeletedAt,
-		q.Revision, q.ID,
+		expectedRevision, q.ID,
 	).Scan(&newRevision)
-	if err != nil {
-		if err == pgx.ErrNoRows {
-			return apperrors.NewConflict("quota policy revision conflict")
+	if errors.Is(err, pgx.ErrNoRows) {
+		if classifyErr := shared.ClassifyRevisionZeroRows(ctx, r.db, queryQuotaPolicyRevisionByID, "quota policy", "quota policy not found", expectedRevision, q.ID); classifyErr != nil {
+			return classifyErr
 		}
+		newRevision, err = shared.ReadCurrentRevision(ctx, r.db, queryQuotaPolicyRevisionByID, "quota policy not found", q.ID)
+	}
+	if err != nil {
 		return pgerror.Map(err)
 	}
 	q.Revision = newRevision
@@ -117,19 +122,23 @@ func (r QuotaPoliciesRepository) Delete(ctx context.Context, id string) error {
 }
 
 // UpdateForOrganization persists the aggregate only inside organizationID.
-// The current revision is the guard; a concurrent ownership/revision change
-// surfaces as the same conflict as a stale write, never a cross-tenant update.
+// A stale revision is 412 with the current revision; a missing or foreign row
+// is 404, never a cross-tenant update.
 func (r QuotaPoliciesRepository) UpdateForOrganization(ctx context.Context, q *domain.LlmQuotaPolicy, organizationID string) error {
+	expectedRevision := q.Revision
 	var newRevision int64
 	err := r.db.QueryRow(ctx, queryQuotaPolicyUpdateForOrganization,
 		q.Scope, q.ScopeRef, q.LimitType, q.LimitValue, q.ResetCycle, q.Status,
 		q.UpdatedAt, q.DeletedAt,
-		q.Revision, q.ID, organizationID,
+		expectedRevision, q.ID, organizationID,
 	).Scan(&newRevision)
-	if err != nil {
-		if err == pgx.ErrNoRows {
-			return apperrors.NewConflict("quota policy revision conflict")
+	if errors.Is(err, pgx.ErrNoRows) {
+		if classifyErr := shared.ClassifyRevisionZeroRows(ctx, r.db, queryQuotaPolicyRevisionByIDForOrganization, "quota policy", "quota policy not found", expectedRevision, q.ID, organizationID); classifyErr != nil {
+			return classifyErr
 		}
+		newRevision, err = shared.ReadCurrentRevision(ctx, r.db, queryQuotaPolicyRevisionByIDForOrganization, "quota policy not found", q.ID, organizationID)
+	}
+	if err != nil {
 		return pgerror.Map(err)
 	}
 	q.Revision = newRevision
