@@ -65,8 +65,9 @@
 
 | 场景 | 规范 |
 |---|---|
-| 状态迁移 | 条件更新（`WHERE id = ? AND revision = ?`）；0 行受影响即返回 409 `conflict`，禁止读-改-写后无条件写 |
-| 优惠券核销 | 以 `used_count < max_uses AND revision = ?` 条件更新；0 行返回 409 `conflict`，不得在应用层用内存计数判定 |
+| 订单纯版本更新 | 条件更新（`WHERE id = ? AND revision = ?`）；预检或 CAS 判定为同租户当前行版本不符时返回 412 `precondition_failed` + 当前 `revision`，行消失/跨租户返回 404，禁止读-改-写后无条件写 |
+| 订单状态迁移 | 若 UPDATE 同时含状态等业务谓词，0 行可能来自状态变化，返回 409 `conflict` 或既有明确状态错误；先于写入发现的纯 revision 不匹配仍为 412 |
+| 优惠券核销 | 以 `used_count < max_uses AND revision = ?` 等混合条件更新；0 行可能是额度耗尽、停用、过期或版本变化，统一按业务使用冲突返回 409 `conflict`，不得在应用层用内存计数判定，也不得伪报当前 revision |
 | 支付回调 | 统一幂等键（payment_id + event 标识）；重复回调返回缓存响应，不重复扣减/不重复发货 |
 | 订单创建 | 支持 `Idempotency-Key`；同键重放返回同一订单，不产生第二笔订单 |
 | 审计 | 状态迁移、核销冲突、幂等重放均写 `records`（事件名以 `contracts/registries/events.yaml` 为准） |

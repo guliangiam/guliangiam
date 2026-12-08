@@ -212,9 +212,9 @@ AC↔需求的双向全量索引在 `traceability-matrix.md`（以 SRS 原编号
 
 **Given** 组织允许自注册或密码重置，且请求携带有效验证码
 **When** 提交注册命令或密码重置命令
-**Then** 注册：校验组织注册开关、用户名/邮箱/手机号唯一性与密码策略，成功后创建待验证账号并写审计；密码重置：验证码一次性消费（TTL 10 分钟，事实源 `internal/app/verifications/send_verify.go` 的 `verificationCodeTimeout`，与 AC-AUTH-012 同源）、新密码通过策略校验、重置成功后吊销该用户全部既有会话与 refresh token family；重复用户名返回 409 `conflict`，验证码失效/重放返回 400 `invalid_argument`，跨租户重置尝试返回 404 `not_found`（防枚举）；两条路径均不泄露账号是否存在。
+**Then** 注册：校验组织注册开关、用户名/邮箱/手机号唯一性与密码策略，成功后创建待验证账号并写审计；密码重置：验证码一次性消费（TTL 10 分钟，事实源 `internal/app/verifications/send_verify.go` 的 `verificationCodeTimeout`，与 AC-AUTH-012 同源）、新密码通过策略校验、重置成功后吊销该用户全部既有会话与 refresh token family；重复用户名返回 409 `conflict`。找回提交中，用户不存在、无可用联系方式、验证码失效/重放均返回相同 200 `status=reset`，不产生密码/历史/会话/通知副作用；真实 recipient 的失败预算与 429、IP 限流保持有效，伪主体不读写真实预算。两条路径均不泄露账号是否存在。
 
-**验证锚点**：`internal/app/auth/password_reset_signup.go`；`internal/app/auth/password_reset_signup_test.go`（`TestValidateSignupCommand` / `TestValidateResetPasswordCommand` / `TestResolveVerificationType`）；设计见 [design/auth/login.md](design/auth/login.md)。
+**验证锚点**：`internal/app/auth/password_reset_signup.go`（`TestResetPasswordUnknownUserAndBadCodeShareGenericResult`、`TestResetPasswordExhaustedVerificationBudgetRemains429`、`TestResetPasswordDoesNotConvertInfrastructureFailureToGenericSuccess`）；`internal/transport/http/api/v1/auth/chi_password_check_test.go::TestPasswordResetRoutesDoNotRevealUserExistence`；设计见 [design/auth/login.md](design/auth/login.md)“找回密码的防枚举响应与时序边界”。
 
 ### AC-TOKEN-005 Refresh Token 并发轮换（并发子句补齐）
 
@@ -813,9 +813,9 @@ AC↔需求的双向全量索引在 `traceability-matrix.md`（以 SRS 原编号
 
 **Given** 同一资源 revision 为 1
 **When** 两个并发更新同时提交
-**Then** 一个更新成功，另一个返回 412 `precondition_failed` 并携带当前 `revision`，不得静默覆盖；唯一约束等非版本冲突仍为 409。
+**Then** 一个更新成功，另一个返回 412 `precondition_failed` 并在 `error.meta.revision` 携带当前 `revision`，不得静默覆盖；写入前已按租户读取到对象的版本预检与 CAS 零行后的同事务探测均适用。行消失或跨租户仍为 404；同一 UPDATE 还包含状态、额度、过期、单次消费等业务谓词时，零行按业务冲突返回 409 或既有明确业务码，不得伪装成纯版本冲突；唯一约束等非版本冲突仍为 409。
 
-**验证锚点**：`internal/app/subscriptions/service_test.go::TestPatchSubscription_RevisionMismatch`、`internal/app/coupons/service_test.go::TestService_PatchCoupon_RevisionMismatch`（revision 冲突→412 且 Meta.revision 为当前版本）；错误码契约 `contracts/registries/errors.yaml` 与 `internal/platform/errors/errors.go`。
+**验证锚点**：`internal/app/subscriptions/service_test.go::TestPatchSubscription_RevisionMismatch`、`internal/app/coupons/service_test.go::TestService_PatchCoupon_RevisionMismatch`、`internal/app/orders/service_test.go::TestService_PatchOrder_RevisionMismatch`（revision 冲突→412 且 Meta.revision 为当前版本）；双方言零行分类 helper `internal/infra/postgres/shared/optimistic_lock.go`、`internal/infra/mysql/shared/optimistic_lock.go`；错误码契约 `contracts/registries/errors.yaml` 与 `internal/platform/errors/errors.go`。
 
 ### AC-DATA-002 迁移
 

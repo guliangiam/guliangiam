@@ -27,7 +27,7 @@ WHERE code_id = $1
   AND expires_at >= $3; -- $3 为本事务的 now
 ```
 
-`DeleteConfirmed` 的删除行数必须恰好为 1；并发 exchange、revision 变化、状态变化或跨过期边界导致 0 行时返回 409 `qr code session was modified by another request`，绝不签发会话。删除、pre-login actions、新会话创建、旧会话撤销、会话策略、审计与登录结果在同一事务内；任一步失败都会回滚删除。
+`DeleteConfirmed` 的删除行数必须恰好为 1；该 DELETE 同时包含 revision、`status='confirmed'` 与 `expires_at` 谓词，0 行可能来自并发 exchange、版本变化、状态变化或跨过期边界，属于混合业务条件，因此保留 409 `qr code session was modified by another request`，不按纯 revision CAS 改报 412，也不声称已取得唯一当前 revision。纯资源 PATCH 的版本冲突仍按规范 §4.10 返回 412。删除、pre-login actions、新会话创建、旧会话撤销、会话策略、审计与登录结果在同一事务内；任一步失败都会回滚删除。
 
 扫码端的匿名注册与已认证扫码是另一条路径：匿名只允许创建不存在的 guest 账号，并在签发扫码端会话前执行风险与 pre-login actions。**所有 QR 会话签发边界都必须调用统一 `evaluateLoginRisk`**：匿名注册扫码端会话与发起端 exchange 均以 `qrcode` 通道评估；`deny`、`challenge`（无 step-up 路径）和评估器故障均拒绝签发，不得以扫码端已评估替代 exchange 评估。验收必须覆盖两个签发边界、信号透传与并发消费，锚点为 `internal/app/auth/qrcode.go`、`internal/app/auth/qrcode_test.go` 与 `internal/app/auth/risk_signals_test.go`（复现：`go test ./internal/app/auth -run 'QRCode|EvaluateLoginRisk'`）。各渠道门禁差异只引用《login.md》§各渠道门禁契约。
 

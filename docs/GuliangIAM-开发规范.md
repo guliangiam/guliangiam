@@ -1820,7 +1820,7 @@ If-Match: "3"
 #### 4.10.2 落地要求
 
 - GET 侧强 ETag 缓存中间件（`internal/transport/http/middleware/etag.go`）：对 2xx body 做 HMAC-SHA256，输出**带引号的强 ETag**，`If-None-Match` 命中改 304；仅作用于 GET、跳过写路径；`ETAG_HMAC_KEY` 生产强制显式配置（多实例共享），禁止缺省随机回落。
-- 乐观锁 SQL 口径：`WHERE id=$n AND revision=$m RETURNING revision`；写入前按租户与 ID 查询，资源不存在返回 **404**；对已确认存在资源的 CAS 零行更新统一转为 **412** `precondition_failed`（`infra/postgres/shared/optimistic_lock.go`），不得以 409 替代版本冲突。
+- 乐观锁 SQL 口径：`WHERE id=$n AND revision=$m RETURNING revision`；写入前按租户与 ID 查询，资源不存在/跨租户返回 **404**；对已确认存在资源的纯 revision 预检或 CAS 零行更新统一转为 **412** `precondition_failed`，Meta 使用 `{"revision": <当前版本>}`（PG/MySQL 共享 helper 分别位于 `infra/postgres/shared/optimistic_lock.go`、`infra/mysql/shared/optimistic_lock.go`），不得以 409 替代版本冲突。零行后必须在同事务、同租户/软删可见性条件下探测当前 revision；探测不到保持 404。若 UPDATE 同时含状态、额度、过期、单次消费等业务谓词，零行不能唯一归因于版本，按业务语义保留 409 或明确业务码，不得伪造当前 revision。MySQL `RowsAffected=0` 还须区分“值未变化且 revision 相同”的 no-op 与真正版本冲突。MySQL 主 UoW 及 users/applications/organizations 自有写事务使用 `READ COMMITTED`（`mysql/shared.TransactionOptions`），与 PostgreSQL 默认读已提交对齐；不得在零行分类前让旧 RR 快照把并发 winner 的新版本读成 expected。所有以 `entity.Revision-1` 为 WHERE 旧值的仓储，调用方必须在同一更新前恰好执行一次 `Revision++`；直接接收读取时 revision 的 AI route/api key、platform admin 等仓储继续使用 `Revision`，两种约定不得混用或通过“失败后换另一个 revision 再试”兼容。
 - 写前提头 412/428 与 SQL 乐观锁接通；ETag 与 `revision` 建立确定性映射，使 GET ETag 可直接用于写前提。
 
 ### 4.11 批量操作

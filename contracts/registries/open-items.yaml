@@ -1159,23 +1159,23 @@ items:
     status: open
     surface: API
     severity: medium
-    impact: "规范 §4.10 与 AC-DATA-001 要求纯 revision 前提不匹配统一返回 412 并携带当前 revision；除 subscriptions/coupons 外，users、organizations、roles、orders、payments、providers、certs、gateway 等多个历史模块仍在 app 预检或仓储 CAS 零行分支返回 409，部分未携带当前 revision。客户端无法用统一逻辑区分可刷新后重试的版本前提失败与唯一性/状态/额度冲突。"
-    gap: "尚未逐域区分三类零行：①请求已带 revision 且当前行存在、版本不同；②行不存在或跨租户；③同一条件 UPDATE 同时包含状态、额度、过期、单次消费等业务谓词。第①类需统一 412 + 当前 revision；第②类保持 404；第③类需按业务语义拆分或保留 409，不能机械替换。真实并发 CAS、双方言当前读、错误 Meta 与前端 If-Match/revision 重试也需逐域验证。"
-    current_disposition: "2026-12-06 提交后文档—代码反校验登记：orders/service.go 的 PatchOrder/CancelOrder 预检仍为 NewConflict('order revision mismatch')，与 order.md 的 0 行 409 描述一致但与 §4.10 冲突；qrcode DeleteConfirmed 和优惠券核销混合状态/过期/额度条件，不能仅凭零行判定为版本冲突。subscriptions/coupons 已完成同根因修复并具有真实 PG 并发证据，不在本项缺口内。本轮未扩大为全仓状态码破坏性替换；删除/重命名 API、改变既有错误码兼容语义需按契约变更单独确认。"
-    close_condition: "逐域列出纯 revision CAS 清单并经批准统一为 412 + Meta.revision，消失/跨租户保持 404，混合业务条件按明确错误码区分；更新双方言实现、回归测试、OpenAPI/AC/设计文档与前端冲突处理，且目标包、registry strict、OpenAPI contract 与真实 PG 并发用例通过。若正式裁决某些域保留 409，则必须在 §4.10、errors 注册表和对应 AC 中登记明确例外，删除‘统一 412’表述。"
+    impact: "规范 §4.10 与 AC-DATA-001 要求纯 revision 前提不匹配统一返回 412 并携带当前 revision。历史上多个模块在 app 预检或仓储 CAS 零行分支返回 409 且缺少当前 revision；本批已统一其中具备真正 CAS 的路径，但仍有若干通用 CRUD 只写 revision、不在 WHERE 中守卫，应用层预检无法独立承担并发控制，客户端也无法依赖统一的冲突语义。"
+    gap: "剩余缺口已从‘错误码不统一’细化为两类：①通用 CRUD 仍只有 revision SET、WHERE 无版本守卫，应用层预检不能阻止两个并发请求同时通过；②webhook_events、payments/products 主表等内部或回调写入也需按是否允许并发覆盖逐路径确认。普通 entries/forms/keys/mcp_servers/plans/pricings/radiusaccountings/transactions 及 payments/products 主表在 PG 与 MySQL 的 Update SQL 均无 revision WHERE；其中 payments/products 还涉及回调与库存/订单状态语义，不能只追加守卫而不梳理调用方。真实 MySQL/GaussDB/KingbaseES 并发与前端逐实体刷新重试亦未全部验证。"
+    current_disposition: "2026-12-08 已完成同根因的一大批复核与修复：具备纯 revision WHERE 的 users、organizations、roles、orders、applications、providers、certs、gateway、invitations、webhooks、mfachallenges、platform_admins、aigateway、connectors、custom attributes、channel configs、recon batches 等统一为同租户可见行版本不符 412 + error.meta.revision、消失/跨租户 404；状态/额度/过期/单次消费混合谓词保留 409 或既有业务码。补齐 auth/LDAP/Syncer/SCIM/IDV 等 Revision-1 调用方恰好一次自增，MySQL 主 UoW 及 users/applications/organizations 自有写事务改 READ COMMITTED。真实 PG orders 两连接并发 5 轮、SCIM 用户/服务全路径、connectors 隔离库及全仓 Go/前端单 worker 测试通过。由于上述‘无 WHERE 守卫’清单仍存在，本项保持 open，不宣称全仓乐观锁已闭环。"
+    close_condition: "为剩余通用 CRUD 逐域确定 revision 前提与调用方自增/直接版本约定，在 PG/MySQL UPDATE 中补齐真正的 CAS 与零行 404/412 分类；payments/products/回调/事件写入需按业务并发语义完成调用链梳理，不能把无守卫 UPDATE 的 0 行简单改码。同步回归测试、OpenAPI/AC/设计文档与前端冲突处理，且目标包、registry strict、OpenAPI contract、真实 PG 并发用例及可执行的 MySQL 并发证据通过。若正式裁决某些内部写入保留最后写入获胜或混合条件 409，则必须在 §4.10、errors 注册表和对应 AC 中登记明确例外并说明为何不需要客户端版本前提。"
     code_reference: docs/GuliangIAM-开发规范.md §4.10 + docs/acceptance-criteria.md AC-DATA-001 + internal/app/orders/service.go + internal/app/users/update_user.go + internal/infra/postgres/shared/optimistic_lock.go + internal/infra/mysql
     closed: false
 
   - id: OPEN-API-104
-    status: open
+    status: closed
     surface: API
     severity: medium
-    impact: "密码找回对不存在用户返回通用成功，但已存在用户提交错误/过期验证码时返回可区分的 400；匿名调用方可据此探测邮箱/手机号是否已注册。该反馈差异早于本轮 identifier 修复，不是 resolveResetRecipient 新增的分支。"
-    gap: "尚未在不破坏错误码契约、验证码尝试次数和用户可理解反馈的前提下统一账号枚举响应。需要安全/产品裁决采用统一伪校验、统一延迟与通用错误，还是明确接受该枚举风险；不能仅把错误文案改成通用而保留状态码/时序差异。"
-    current_disposition: "2026-12-06 独立 Review R1-F4 登记，保持 open。本轮只修复手机/邮箱与发码记录的匹配，不改变用户不存在时的通用 200，也不改变既有错码 400 契约。"
-    close_condition: "形成经批准的防枚举错误/时序契约；对存在与不存在主体的错误码、响应体和可观察延迟有自动化或真实 HTTP 对照测试，且不削弱验证码失败次数限制；同步 auth 设计、AC、错误注册表与前端字段映射。"
-    code_reference: internal/app/auth/password_reset_signup.go + internal/app/auth/verification_adapter.go + docs/design/auth/login.md
-    closed: false
+    impact: "经用户批准采用通用成功 + 等时伪校验：未知用户、无联系方式与错码/过期码不再通过状态码或提前返回形成稳定差异；真实 recipient 的失败预算、429 与 IP 限流保持。"
+    gap: "本项无剩余代码缺口。真实跨地域网络时序不属于 750ms 服务端最短时延可完全消除的范围，作为部署监测边界保留，不宣称网络级常量延迟；真实 Redis 跨实例限流与外部邮件/短信厂商时序未在本批实测。"
+    current_disposition: "2026-12-08 经两轮独立 Review 后关闭。已实现未知/无联系方式/错码统一 200、独立伪 recipient 同等查询与 Argon2id 工作、750ms 最短服务端时延；真实 recipient 失败预算/429 与 IP 限流保留，两条 reset 别名共享同一限流中间件实例。复审发现的组织查询故障吞噬与首次验证码直查故障被摘要回退掩盖均已修复，并补非对称故障回归；复审确认其余预算、计时、取消、identifier 绑定与路由对照无新增 P0/P1/P2。全仓 Go（跳过 TestDBTX_*Integration）、auth/HTTP 目标测试及前端单 worker 271 文件/2837 用例通过。"
+    close_condition: "已满足：防枚举契约与 AC 同步；独立复审确认存在/不存在/无联系方式响应、真实 recipient 路径、共享限流、429 和内部故障边界成立；目标测试与全仓 Go 回归通过。真实网络残余时序仅作为部署监测边界，不作为关闭后新的代码缺口。"
+    code_reference: internal/app/auth/password_reset_signup.go + internal/app/auth/verification_adapter.go + internal/transport/http/api/v1/auth/chi_password.go + docs/design/auth/login.md
+    closed: true
 
 
 discipline:
