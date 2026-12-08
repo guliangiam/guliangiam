@@ -1651,7 +1651,7 @@
   "serverError": {
     "alreadyExists": "Dieser Eintrag existiert bereits. Verwenden Sie einen anderen Namen oder eine andere Kennung.",
     "unauthorized": "Ihre Sitzung ist abgelaufen. Bitte melden Sie sich erneut an.",
-    "conflict": "Dieser Datensatz wurde von jemand anderem geändert. Bitte neu laden und erneut versuchen.",
+    "conflict": "Die Anfrage widerspricht dem aktuellen Ressourcenzustand oder einer Geschäftsregel. Prüfen Sie sie und versuchen Sie es erneut.",
     "validation": "Bitte prüfen Sie die markierten Felder und versuchen Sie es erneut.",
     "invalidField": "Bitte prüfen Sie den Wert von {{field}}.",
     "unavailable": "Der Dienst ist vorübergehend nicht verfügbar. Bitte versuchen Sie es später erneut.",

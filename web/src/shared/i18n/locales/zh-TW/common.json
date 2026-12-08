@@ -1651,7 +1651,7 @@
   "serverError": {
     "alreadyExists": "該記錄已存在，請更換名稱或識別碼後重試。",
     "unauthorized": "登入狀態已失效，請重新登入。",
-    "conflict": "該記錄已被他人修改，請重新整理後再試。",
+    "conflict": "請求與目前資源狀態或業務約束衝突，請檢查後重試。",
     "validation": "請檢查標紅的欄位後再試。",
     "invalidField": "請檢查「{{field}}」的填寫內容。",
     "unavailable": "服務暫時無法使用，請稍後再試。",

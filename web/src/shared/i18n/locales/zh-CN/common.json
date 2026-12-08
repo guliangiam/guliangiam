@@ -1651,7 +1651,7 @@
   "serverError": {
     "alreadyExists": "该记录已存在，请更换名称或标识后重试。",
     "unauthorized": "登录状态已失效，请重新登录。",
-    "conflict": "该记录已被他人修改，请刷新后重试。",
+    "conflict": "请求与当前资源状态或业务约束冲突，请检查后重试。",
     "validation": "请检查标红的字段后重试。",
     "invalidField": "请检查「{{field}}」的填写内容。",
     "unavailable": "服务暂时不可用，请稍后重试。",

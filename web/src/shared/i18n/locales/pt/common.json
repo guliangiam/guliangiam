@@ -1651,7 +1651,7 @@
   "serverError": {
     "alreadyExists": "Este registro já existe. Use outro nome ou identificador.",
     "unauthorized": "Sua sessão expirou. Entre novamente.",
-    "conflict": "Este registro foi alterado por outra pessoa. Recarregue e tente novamente.",
+    "conflict": "A solicitação conflita com o estado atual do recurso ou com uma regra de negócio. Verifique e tente novamente.",
     "validation": "Verifique os campos destacados e tente novamente.",
     "invalidField": "Verifique o valor de {{field}}.",
     "unavailable": "O serviço está temporariamente indisponível. Tente novamente mais tarde.",

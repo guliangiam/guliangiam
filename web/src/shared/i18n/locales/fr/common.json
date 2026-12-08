@@ -1651,7 +1651,7 @@
   "serverError": {
     "alreadyExists": "Cet enregistrement existe déjà. Utilisez un autre nom ou identifiant.",
     "unauthorized": "Votre session a expiré. Veuillez vous reconnecter.",
-    "conflict": "Cet enregistrement a été modifié par quelqu'un d'autre. Rechargez et réessayez.",
+    "conflict": "La demande est en conflit avec l’état actuel de la ressource ou une règle métier. Vérifiez-la puis réessayez.",
     "validation": "Veuillez vérifier les champs en surbrillance et réessayer.",
     "invalidField": "Veuillez vérifier la valeur de {{field}}.",
     "unavailable": "Le service est temporairement indisponible. Veuillez réessayer plus tard.",

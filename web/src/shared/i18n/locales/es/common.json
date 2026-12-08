@@ -1651,7 +1651,7 @@
   "serverError": {
     "alreadyExists": "Este registro ya existe. Utiliza otro nombre o identificador.",
     "unauthorized": "Su sesión ha caducado. Vuelva a iniciar sesión.",
-    "conflict": "Otra persona modificó este registro. Vuelva a cargar e inténtelo de nuevo.",
+    "conflict": "La solicitud entra en conflicto con el estado actual del recurso o una regla de negocio. Revísela e inténtelo de nuevo.",
     "validation": "Revise los campos resaltados e inténtelo de nuevo.",
     "invalidField": "Revise el valor de {{field}}.",
     "unavailable": "El servicio no está disponible temporalmente. Inténtelo de nuevo más tarde.",

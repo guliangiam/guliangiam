@@ -1651,7 +1651,7 @@
   "serverError": {
     "alreadyExists": "This record already exists. Use a different name or identifier.",
     "unauthorized": "Your session has expired. Please sign in again.",
-    "conflict": "This record was changed by someone else. Reload and try again.",
+    "conflict": "The request conflicts with the current resource state or a business rule. Check and try again.",
     "validation": "Please check the highlighted fields and try again.",
     "invalidField": "Please check the value of {{field}}.",
     "unavailable": "The service is temporarily unavailable. Please try again later.",

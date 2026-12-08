@@ -53,6 +53,17 @@ describe("handleMutationError", () => {
     expect(messageError).toHaveBeenCalledWith("Request rejected by a business rule");
   });
 
+  it("distinguishes business conflicts (409) from stale revisions (412)", () => {
+    handleMutationError(new HttpError(409, undefined, "duplicate slug"));
+    expect(messageError).toHaveBeenCalledTimes(1);
+    expect(String(messageError.mock.calls[0][0])).not.toContain("modified by another user");
+
+    messageError.mockClear();
+    handleMutationError(new HttpError(412, undefined, "revision mismatch"));
+    expect(messageError).toHaveBeenCalledTimes(1);
+    expect(String(messageError.mock.calls[0][0])).toMatch(/modified|变更|修改/i);
+  });
+
   it("uses the fallback message for an unclassified error", () => {
     handleMutationError(new Error(""), "Save failed");
     expect(messageError).toHaveBeenCalledWith("Save failed");

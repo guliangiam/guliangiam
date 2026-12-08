@@ -1651,7 +1651,7 @@
   "serverError": {
     "alreadyExists": "Bản ghi này đã tồn tại. Hãy dùng tên hoặc mã định danh khác.",
     "unauthorized": "Phiên của bạn đã hết hạn. Vui lòng đăng nhập lại.",
-    "conflict": "Bản ghi này đã bị người khác thay đổi. Hãy tải lại và thử lại.",
+    "conflict": "Yêu cầu xung đột với trạng thái tài nguyên hiện tại hoặc quy tắc nghiệp vụ. Hãy kiểm tra và thử lại.",
     "validation": "Vui lòng kiểm tra các trường được đánh dấu và thử lại.",
     "invalidField": "Vui lòng kiểm tra giá trị của {{field}}.",
     "unavailable": "Dịch vụ tạm thời không khả dụng. Vui lòng thử lại sau.",

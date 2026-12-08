@@ -1651,7 +1651,7 @@
   "serverError": {
     "alreadyExists": "Bu kayıt zaten mevcut. Farklı bir ad veya tanımlayıcı kullanın.",
     "unauthorized": "Oturumunuz sona erdi. Lütfen tekrar oturum açın.",
-    "conflict": "Bu kayıt başka biri tarafından değiştirildi. Yeniden yükleyip tekrar deneyin.",
+    "conflict": "İstek, kaynağın mevcut durumuyla veya bir iş kuralıyla çakışıyor. Kontrol edip yeniden deneyin.",
     "validation": "Vurgulanan alanları kontrol edip tekrar deneyin.",
     "invalidField": "{{field}} değerini kontrol edin.",
     "unavailable": "Hizmet geçici olarak kullanılamıyor. Lütfen daha sonra tekrar deneyin.",
