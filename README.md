@@ -36,35 +36,51 @@
 | Build | GoReleaser · semantic-release · pnpm |
 | Deploy | Docker Compose · Kubernetes (manifest in `k8s.yaml`) |
 
-## 🚀 Quick Start (2 steps)
+## 🚀 Quick Start
 
-### 1. Bring up dependencies
+### One-Click Docker Deploy (recommended)
+
+Everything in a single command — PostgreSQL + Redis + App with **auto-migration + auto-seeding**:
 
 ```bash
+# 1. Clone and prepare environment
+git clone https://github.com/guliangiam/guliangiam.git
+cd guliangiam
+cp .env.docker.example .env
+# Minimum: set POSTGRES_PASSWORD and ENCRYPTION_KEY_CURRENT (openssl rand -base64 32)
+
+# 2. One click — builds image, starts DB, migrates, seeds, serves
+docker compose --profile dev up -d
+```
+
+That's it. Wait ~2-3 minutes (first build), then open **http://localhost:8000**.
+
+| Default | Value |
+|---------|-------|
+| Admin username | `admin` |
+| Admin password | `Guliang@2026` (dev sentinel — change after first login!) |
+| DB port | 5432 (localhost) |
+| Redis port | 6379 (localhost) |
+
+> **Production**: use `.env.production.example` → `.env.production`, skip `--profile dev`, and run migration as an explicit Job. See [docs/operations/deployment.md](docs/operations/deployment.md) for the full production baseline.
+
+### Local Development (alternative)
+
+If you prefer running the app directly on your machine:
+
+```bash
+# 1. Dependencies only (PostgreSQL + Redis)
 docker compose up -d
-```
 
-Starts **PostgreSQL + Redis + MailHog** (SMTP dev sink). Redis is **enabled by default** in the compose manifest — the process still boots without it, but enabling it is recommended so HA features (session revocation sharing, fair rate-limiting, AI quota) exercise the shared path out of the box.
-
-### 2. Boot the application
-
-```bash
-# Pre-boot: apply schema + import built-in admin / demo fixtures
+# 2. Migrate + seed + run
 go run ./cmd/migrate up --seed
-
-# Then start the server (default listen :8000)
 go run .
+
+# Frontend dev server (hot reload)
+cd web && pnpm install && pnpm run dev   # http://localhost:5173
 ```
 
-Default admin after `--seed`: `admin` / `Guliang@2026` (development sentinel; change it on first login).
-
-### Frontend
-
-```bash
-cd web && pnpm install && pnpm run dev    # http://localhost:5173
-```
-
-The production binary (via `docker build`) bundles `web/dist` into the same image — no separate static host.
+The production binary (via `docker build`) bundles `web/dist` into the same image — no separate static host needed.
 
 ## 🔐 Production Mandatory Configuration
 

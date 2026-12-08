@@ -36,32 +36,48 @@
 | 构建 | GoReleaser · semantic-release · pnpm |
 | 部署 | Docker Compose · Kubernetes（manifest 见 `k8s.yaml`） |
 
-## 🚀 快速开始（两步）
+## 🚀 快速开始
 
-### 1. 拉起依赖
+### 一键 Docker 部署（推荐）
+
+一条命令搞定一切 —— PostgreSQL + Redis + 应用，**自动迁移 + 自动播种**：
 
 ```bash
+# 1. 克隆并准备环境变量
+git clone https://github.com/guliangiam/guliangiam.git
+cd guliangiam
+cp .env.docker.example .env
+# 至少修改 POSTGRES_PASSWORD 和 ENCRYPTION_KEY_CURRENT（openssl rand -base64 32）
+
+# 2. 一键构建镜像、启动数据库、迁移、播种、对外提供服务
+docker compose --profile dev up -d
+```
+
+首次构建约 2-3 分钟，完成后直接访问 **http://localhost:8000**。
+
+| 默认值 | 说明 |
+|--------|------|
+| 管理员账号 | `admin` |
+| 管理员密码 | `Guliang@2026`（开发哨兵，**首登必须改密！**） |
+| PostgreSQL | 5432（localhost） |
+| Redis | 6379（localhost） |
+
+> **生产部署**：使用 `.env.production.example` → `.env.production`，不要用 `--profile dev`，迁移走独立 Job。完整生产基线见 [docs/operations/deployment.md](docs/operations/deployment.md)。
+
+### 本地开发（备选）
+
+如果想直接在本机运行应用：
+
+```bash
+# 1. 只拉起依赖（PostgreSQL + Redis）
 docker compose up -d
-```
 
-启动 **PostgreSQL + Redis + MailHog**（本地 SMTP sink）。Redis **默认启用**——进程在无 Redis 时仍能启动，但显式配置后才能真正开启多副本会话吊销共享、公平限流、AI 网关额度等 HA 路径。
-
-### 2. 启动应用
-
-```bash
-# 首次启动前：应用结构迁移 + 导入内置 admin / demo 种子
+# 2. 迁移 + 播种 + 启动
 go run ./cmd/migrate up --seed
-
-# 启动服务（默认监听 :8000）
 go run .
-```
 
-播种后内置管理员：`admin` / `Guliang@2026`（开发哨兵，首登强制改密）。
-
-### 前端
-
-```bash
-cd web && pnpm install && pnpm run dev    # http://localhost:5173
+# 前端热更新开发服务器
+cd web && pnpm install && pnpm run dev   # http://localhost:5173
 ```
 
 生产镜像（`docker build`）会把 `web/dist` 一并打包进单容器，不需要单独的静态资源服务。
