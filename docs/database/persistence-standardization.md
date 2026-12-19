@@ -1,7 +1,7 @@
 ---
 doc_id: GL-IAM-DBD-006
 title: 持久层标准化与迁移预检：差距清单、querykit 与外键支撑索引
-version: 1.0.0
+version: 1.1.0
 status: draft
 owner: DBA/架构
 approver: null
@@ -28,6 +28,7 @@ classification: internal
 | 版本 | 日期 | 编制/修改角色 | 修改说明 | 评审/批准 |
 |---|---|---|---|---|
 | 1.0.0 | 2026-12-19 | 全栈工程（数据库与持久层阶段） | 建立 165 表/2174 列/326 索引/267 外键/123 CHECK 的现状盘点，登记 DBP-01～DBP-12 差距，交付 querykit、V33 外键支撑索引与 `migrate plan/verify` | 待评审 |
+| 1.1.0 | 2026-12-19 | 全栈工程（全量重构与标准化阶段） | 收口 iga/workload/users/webhookevents 的动态 SQL 点；querykit 增补 `Page.WithOffset`；列名校验覆盖 querykit 声明；登记 DBP-14 与剩余动态点清单 | 待评审 |
 
 ## 1. 范围与证据口径
 
@@ -69,19 +70,20 @@ classification: internal
 
 | ID | 差距 | 证据 | 处置 | 状态 |
 |---|---|---|---|---|
-| DBP-01 | 列表 SELECT 与 COUNT 的 WHERE 谓词双写，改动一处漏另一处会导致 total 与页不一致 | `metering/repository.go`、`actions/repository.go` 迁移前各自拼接 count 与 select | `querykit.Filter` 单一值编译，`Query.SelectSQL/CountSQL` 共用 | 部分（metering、actions 已迁移；users、workload、iga、mysql 未迁移） |
-| DBP-02 | LIMIT/OFFSET 以 `fmt.Sprintf` 拼字面量，分页上限由各仓储自行决定 | 迁移前 metering/actions/iga/workload 共 39 处动态 SQL 点 | `querykit.Page` 绑定 `$n`，复用 `platform/pagination` clamp；actions/metering 已改 | 部分 |
+| DBP-01 | 列表 SELECT 与 COUNT 的 WHERE 谓词双写，改动一处漏另一处会导致 total 与页不一致 | `metering/repository.go`、`actions/repository.go` 迁移前各自拼接 count 与 select | `querykit.Filter` 单一值编译，`Query.SelectSQL/CountSQL` 共用 | 部分（metering、actions、iga 已迁移；users/workload 只收口分页窗口，投影仍是常量 SQL；MySQL 镜像未迁移） |
+| DBP-02 | LIMIT/OFFSET 以 `fmt.Sprintf` 拼字面量，分页上限由各仓储自行决定 | 迁移前 metering/actions/iga/workload 共 39 处动态 SQL 点 | `querykit.Page` 绑定 `$n`，复用 `platform/pagination` clamp；actions/metering/iga/workload/users/webhookevents 已改 | 部分（`internal/infra/postgres` 仍有 15 个文件 35 处 `fmt.Sprintf`，清单见 §7） |
 | DBP-03 | 批量写入逐条往返（Outbox 批量、计量批次） | `outbox.EnqueueBatch`、`metering.IngestBatch` | `querykit.BulkInsert` 分块 500 行、冲突策略显式 | 已闭合（两处试点） |
 | DBP-04 | 外键列缺少支撑索引：父行删除/更新需全表扫描子表 | 68 列在 `contracts/schema` 中无以其开头的索引 | V33 补 68 个单列索引；`check-fk-coverage.py` 扩为强制 | 已闭合（结构声明与门禁）；真实库执行 `[待确认]` |
 | DBP-05 | 迁移只能 `up`，缺少应用前预检与账本对账 | 迁移前无 plan/verify 命令 | `db.Plan/VerifyLedger/Pending` + `cmd/migrate plan|verify` | 已闭合（离线部分） |
 | DBP-06 | 标识符校验分散：`syncer` 自带正则，仓储直接拼表名/列名 | `syncer/database_syncer.go` 旧 `validIdentifier` | `querykit.Table/Column/Ident` 统一校验；syncer 接入 | 已闭合（本阶段触点） |
 | DBP-07 | 写错误映射不一致：唯一/外键/CHECK 违反可能落到 500 | 各仓储自行 `return err` | `querykit` 写入与读取统一经 `pgerror.Map` | 已闭合（querykit 路径） |
-| DBP-08 | 仓储侧未 clamp pageSize，与 HTTP 层上限可能不一致 | metering/actions 直接用 `q.PageSize` | `querykit.Page` | 已闭合（已迁移仓储） |
-| DBP-09 | 仅按 `occurred_at`/`period`/`updated_at` 排序，同值行跨页可能重复或遗漏 | 迁移前 ORDER BY 无唯一 tiebreaker | 迁移后的列表追加 `id ASC`；`ListSpec` 文档化该要求 | 已闭合（已迁移仓储） |
+| DBP-08 | 仓储侧未 clamp pageSize，与 HTTP 层上限可能不一致 | metering/actions 直接用 `q.PageSize` | `querykit.Page` | 已闭合（metering/actions/iga/workload/users） |
+| DBP-09 | 仅按 `occurred_at`/`period`/`updated_at` 排序，同值行跨页可能重复或遗漏 | 迁移前 ORDER BY 无唯一 tiebreaker | 迁移后的列表追加 `id ASC`；`ListSpec` 文档化该要求 | 已闭合（metering/actions/iga/workload/webhookevents；users 排序白名单原本已带 `id` 兜底） |
 | DBP-10 | 缺少统一 CRUD 抽象，单行写各写各的 | 无共享 Insert/Update/Delete | `querykit.Insert/Update/Delete/Get`；拒绝空谓词全表写 | 已闭合（抽象可用，存量未迁移） |
-| DBP-11 | 列表投影含表达式（`COALESCE(...)`），白名单列模型无法表达 | `workload/repository.go` | 暂不迁移，保留在原仓储；需要在 querykit 增加受控表达式类型 | 未闭合 |
+| DBP-11 | 列表投影含表达式（`COALESCE(...)`）或联表，白名单列模型无法表达 | `workload/repository.go`、`users/repository_list.go`（5 个 LEFT JOIN + 58 个 COALESCE） | 只收口分页窗口，投影保留在 SQL 常量；需要 querykit 受控表达式类型或视图化 | 部分（分页已参数化；表达式/联表未进入 querykit） |
 | DBP-12 | 迁移重放、锁等待、并发与真实执行计划未验证 | 环境无 Docker/PostgreSQL | 提供 `migrate plan/verify` 与离线重放清单，交隔离库执行 | 未闭合（外部环境阻塞） |
 | DBP-13 | 126 个枚举语义列（`status`/`*_type`/`kind`/`mode`/`state`）只有 VARCHAR 长度约束，数据库侧无 CHECK 闭集，与应用闭集可能漂移 | 声明扫描：CHECK 表达式未引用该列 | 不批量补 CHECK：需先冻结合法值并清洗历史数据，按 `contracts/registries/state-machines.yaml` 逐域生成 | 未闭合 |
+| DBP-14 | 迁移到 querykit 后，列名从 SQL 字面量变成 `MustCols("...")` 声明，`check-sql-columns.py` 扫不到，等于静默放弃列名校验 | 迁移前 metering/actions 的 `MustCols` 未被任何门禁解析 | `check-sql-columns.py` 新增 querykit 段：`MustTable` 校验表存在，`Query`/`BulkSpec` 成对列校验归属，未配对列校验存在于 schema；负向样本已验证会失败 | 已闭合 |
 
 ## 4. querykit 设计要点
 
@@ -136,16 +138,31 @@ classification: internal
 | 真实迁移重放（V1→V33 两次幂等）、回滚、锁等待、执行计划 | **未执行** `[待确认]`：环境无 PostgreSQL/Docker |
 | `go test ./...` | 除 `internal/infra/postgres` 的 4 个 `TestDBTX_*_Integration`（`pgxpool.Ping` 需要可达 PostgreSQL）外全部通过；这 4 项与本阶段改动无关，属环境依赖 |
 
+### 6.1 全量重构与标准化阶段（v1.1.0 补充）
+
+| 命令 | 结果 |
+|---|---|
+| `go test ./internal/infra/postgres/{iga,workload,users,webhookevents,querykit}/` | PASS；新增 `repository_list_querykit_test.go`（谓词同源、`$N` 分页、clamp、tiebreaker、SCIM 显式偏移）与 `Page.WithOffset` 用例 |
+| `python3 scripts/check-sql-columns.py` | PASS：新增 querykit 段（10 组表/列配对 + 9 个列清单），负向样本（把 `end_date` 改错）可复现失败 |
+| `python3 scripts/check-sql-args.py` / `check-sql-location.py` / `check-sql-portability.sh` | PASS |
+| `bash scripts/check-migrations.sh` / `check-generated-zero-diff.sh` | PASS |
+| `python3 scripts/gen_database_dictionary.py --check` / `gen_traceability.py --check` / `check_sdlc_docs.py --root docs` | PASS |
+| `python3 scripts/check-type-safety.py` | PASS：8 个分区 3393 any / 1946 map[string]any，全部未超登记上限 |
+| 真实 PostgreSQL 执行（iga/workload/users 列表 SQL、webhookevents 批量 INSERT 的 uuid 绑定） | **未执行** `[待确认]`：环境无 PostgreSQL。批量 INSERT 去掉 `::uuid` 转换后，依赖 pgx 在 uuid 参数上回退 text 格式编码 Go string（`pgtype.Map.planEncode` 的 text fallback），代码路径已按此核对，仍需真实库回归 |
+
 ## 7. 剩余缺口与下一阶段
 
 1. **DBP-12 真实库闭环**：在隔离 PostgreSQL 18 上执行 `validate_schema_replay.sh`、`verify_startup_scenarios.sh`、`cmd/migrate up --seed`，并用 `migrate plan/verify` 对照账本；采集 68 个索引的建索引耗时与锁等待。
-2. **DBP-01/02 存量迁移**：users 列表（关键词跨列搜索 + `user_profiles` 联表）、workload、iga、webhookevents 与 MySQL 镜像仓储。users 的谓词目前已是单值复用，但仍有 `fmt.Sprintf` 排序/分页，应作为下一批。
-3. **DBP-11 表达式投影**：评估 `querykit.Expr` 白名单（`COALESCE`、`lower()` 等固定函数）或把投影移入视图，避免为迁移而迁移。
-4. **并发索引**：V33 在生产库可能长时间阻塞写；需要生成器支持 `CREATE INDEX CONCURRENTLY`（不能在事务块内执行，需单独版本语义）。
-5. **索引价值复核**：68 个索引中的低频配置表（如 `organization_settings`）应在真实执行计划与 pg_stat_user_indexes 上复核，长期零使用的索引需按容量策略回收。
+2. **DBP-01/02 剩余动态点**：`internal/infra/postgres` 中仍有 15 个文件 35 处 `fmt.Sprintf`，按优先级为 `scim/filter.go`(6)、`pii/backfill_job.go`(5)、`users/repository_list.go`(3，列搜索允许清单)、`shared/cursor_pagination.go`(3)、`risk/repository.go`(3)、`regions/repository.go`(3)、`cryptopayload/source.go`(3)、`scim/*`(4)、`records/sql.go`、`rebac/batch.go`、`providers/sql.go`、`groups/repository.go`、`aigateway/repo_quota.go`、`shared/dynamic_clause.go`。其中 `users` 的三处由 `allowedSearchFields` 白名单 + `sqlguard` + 整型序号构成，属允许清单而非缺口。
+3. **DBP-11 表达式投影**：`workload` 与 `users` 的列表投影含 58 个 `COALESCE` 与 5 个 LEFT JOIN，目前只把分页窗口交给 querykit。下一步二选一：为 querykit 增加受控表达式类型（`COALESCE`、`lower()`、`col::text` 等固定模板），或把投影视图化后让 querykit 只处理直线列表。不要在仓储里另造一套字符串拼接。
+4. **MySQL 镜像仓储**：`internal/infra/mysql/**` 未迁移，走 `dialect` 的等价实现（ADR-023），与 PostgreSQL 路径不共享 SQL 字符串；迁移前需先补 MySQL 侧的 querykit 等价格式化器，否则会出现两套抽象。
+5. **并发索引**：V33 在生产库可能长时间阻塞写；需要生成器支持 `CREATE INDEX CONCURRENTLY`（不能在事务块内执行，需单独版本语义）。
+6. **索引价值复核**：68 个索引中的低频配置表（如 `organization_settings`）应在真实执行计划与 pg_stat_user_indexes 上复核，长期零使用的索引需按容量策略回收。
+7. **DBP-13 枚举 CHECK**：按域冻结 `state-machines.yaml` 后再逐域生成，不在本阶段批量补。
 
 ## 8. 修订记录
 
 | 版本 | 日期 | 说明 |
 |---|---|---|
 | 1.0.0 | 2026-12-19 | 首版：现状盘点、DBP-01～12、querykit、V33 与验证记录 |
+| 1.1.0 | 2026-12-19 | 全量重构阶段：iga 四个列表、webhookevents 批量写入、workload/users 分页收口；新增 DBP-14；剩余动态点清单 |
