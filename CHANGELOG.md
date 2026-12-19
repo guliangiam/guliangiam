@@ -469,6 +469,8 @@
 
 ## [Unreleased] — 2026-11-03
 
+- 2026-12-20 **docs(design/ux)：DES-014 管理面版式与账户中心字段裁决**：`profile-information-architecture.md` 升至 1.0.2，新增 §5.5 —— 裁决一，用户详情 `?tab=basic` 不再堆叠资料卡，拆为 `profile`（基本资料）、`contact`（联系与验证含地址集合）、`extended`（扩展资料含自定义属性）三条 Tab 加页头「身份概览」只读摘要，账号属性并入既有 `account`；`?tab=basic` 及旧别名保留解析到 `profile`；要求跨分区保存失败自动切换并聚焦首个错误。裁决二，账户中心保留「职位」「所属机构」，归入扩展资料而非基本资料，依据 `addFolded` 已支持折叠存储、两页同组与账户项 `Admin` 规则继续生效。§5.1 分区表补 `?tab=` 映射列并明确「一个 Tab 不堆叠多张独立资料卡」；补 UXF14–UXF16。边界：仅设计文档，未改代码、Schema、迁移与注册表。
+
 - 2026-12-19 **docs(design/ux)：DES-015 落 Q-AUTH-07 裁决，登录方式闭集入独立注册表**：`auth-branding-experience.md` 升至 1.3.0，新增 §4.5 —— 闭集不放 Schema（PG 数组 CHECK 与 MySQL 无法同源），改由 `contracts/registries/signin-methods.yaml` 承载；规范键用前端 camelCase，`legacy_aliases` 兼容种子中的 `Password`/`WebAuthn`/`LDAP` 等展示值；读侧 mapper 规范化、未知值 fail-close，写侧只写规范键；每个方法显式声明 `password_based` 与 `local_credential`（SSO-only 只看前者，MFA 只看后者），并指出 `isPasswordMethod()` 把 WebAuthn 计入口令需修正；给出 `disabled`/`unconfigured`/`sso_only`/`mixed` 四态与组织/应用合成规则、停用态选择器置灰保原值；列 `gen_signin_methods.py`、`check-signin-methods.py`、OpenAPI 描述与 `check-registry-sync` 门禁；补五条必测。同步 §12.4 裁决表、UXA20/UXA21 与 Q-AUTH-07 关闭。边界：仅设计文档，未改代码、Schema、迁移与注册表。
 
 - 2026-12-19 **docs(design/ux)：DES-015 §4.4 按架构裁决改写 SSO-only 判定**：`auth-branding-experience.md` 升至 1.2.0，密码允许改为由 `app_signin_config` 派生（`!disable_signin && (signin_methods 为空数组 || 含 Password)`），空数组视为未配置并允许密码、仅显式非空不含 Password 为 SSO-only、`disable_signin=true` 为停用态、解析异常 fail-close；补 SSO-only 跳过项（首次强制改密、密码过期、强度提示）与保留项（凭据存在性、MFA、会话/令牌策略）；自助改密按会话所属应用判定；补三条必测用例、§12.4 治理建议（schema 注释、闭集注册表与门禁、OpenAPI 空数组语义、派生函数唯一入口）与 UXA18/UXA19 判据；记录现有 `PasswordLoginEnabled()` 对空数组返回 `false` 需改为允许语义。边界：仅设计文档，未改代码、Schema、迁移与注册表。
