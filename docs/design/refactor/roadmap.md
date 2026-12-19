@@ -1,13 +1,14 @@
 ---
 doc_id: GL-IAM-DES-012
 title: 分阶段实施路线与质量门禁
-version: 1.0.2
+version: 1.0.3
 status: draft
 owner: 架构负责人
 approver: null
 baseline: 9b93dda
 upstream:
 - GL-IAM-DBD-006
+- GL-IAM-DBD-007
 - GL-IAM-DES-001
 - GL-IAM-DES-010
 - GL-IAM-DES-011
@@ -36,6 +37,7 @@ classification: internal
 | 版本 | 日期 | 编制/修改角色 | 修改说明 | 评审/批准 |
 |---|---|---|---|---|
 | 1.0.2 | 2026-12-19 | 文档工程师 | front matter 补反向 upstream/downstream 引用，闭合 B1 双向闭包；无正文语义变更（DES-013 批次 B1） | 待评审 |
+| 1.0.3 | 2026-12-19 | 文档工程师 | upstream 补 DBD-007，闭合 DB 接管计划的上下游互指 | 待评审 |
 | 1.0.0 | 2026-12-19 | 架构负责人 | 按“文档体系 → 数据库持久层 → 全量重构 → 专项优化 → 测试与 CI → 四大安全审计 → 四维自检验收”拆分阶段、验收与提交计划 | 待评审 |
 | 1.0.1 | 2026-12-19 | 文档工程师 | 补入 DES-001 上游引用，闭合 DES-001 到 DES-012 的双向追溯 | 待评审 |
 

@@ -129,8 +129,8 @@ func TestRepository_ListTrustsWithoutResolverFilters(t *testing.T) {
 			return workloadRow{values: []any{int64(1)}}
 		},
 		QueryFn: func(_ context.Context, statement string, args ...any) (pgx.Rows, error) {
-			assert.Equal(t, qListTrusts+" LIMIT 20 OFFSET 0", statement)
-			assert.Equal(t, []any{"", ""}, args)
+			assert.Equal(t, qListTrusts+" LIMIT $3 OFFSET $4", statement)
+			assert.Equal(t, []any{"", "", 20, 0}, args)
 			return &workloadRows{rows: [][]any{postgresTrustValues()}}, nil
 		},
 	}

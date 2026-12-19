@@ -1,7 +1,7 @@
 ---
 doc_id: GL-IAM-DES-013
 title: 重构文档逐篇审查与重签计划
-version: 1.5.0
+version: 1.6.0
 status: draft
 owner: 文档工程师
 approver: null
@@ -46,6 +46,7 @@ classification: internal
 | 1.3.0 | 2026-12-19 | 文档工程师 | 落地文档 ID 注册表（`doc-ids.yaml`、`gen_doc_ids.py`、`check-doc-ids.py` 六条断言与四个接入点）；登记 DES-013～016 与 DBD-006 planned；按实际路径复核 99/105 构成，纠正"+1 generated"口径 | 待评审 |
 | 1.4.0 | 2026-12-19 | 文档工程师 | 写清 105 active 的合入前/合入后两个时点；落地威胁模型复评裁决；关闭全部 21 对双向闭包豁免并改为带 batch/owner/due/reason 的豁免格式与数量闸门；补「决策与例外」编号裁决 | 待评审 |
 | 1.5.0 | 2026-12-19 | 文档工程师 | DES-012 增 DBD-006 上游与 gap-register 指向；DES-013 转 active；DBD-006 路径改 gap-register、新增 DBD-007 planned；校正 DES-016 语义为"提供商统一新建入口"；14 份 front matter 变更补 patch 版本行 | 待评审 |
+| 1.6.0 | 2026-12-19 | 文档工程师 | 合入 DB 分支 `95cc2a0`；DBD-006/007 转 active；§9.3 计数更新为 107 active + 3 planned；统一重生成 RTM 与 CHANGELOG | 待评审 |
 
 本文件是只读盘点的产物，不修改任何既有文档、代码、Schema 与迁移。所有整改动作在后续批次由表中责任人执行。
 
@@ -608,8 +609,8 @@ B0 的"96 份"= 95 份 `b90e114` + 1 份 `b1eec31`；DES-010 至 012 的 3 份�
 - `docs/adr/` 下带 `doc_id` 的文件 = 41（ADR-001 至 040 共 40 篇 + `README.md` 索引 1 份，front matter 为 `GL-IAM-ADR-000`）；因此 99 = 58 受控 + 41 ADR 身份，"+1"是 ADR 索引。
 - 三个时点必须分开表述，避免误读：
   - **盘点时点 `c2bd02f`**：99 份带 `doc_id` = 58 受控 + 41 ADR。
-  - **当前分支**：DES-013 已落笔并转为 active，`doc_id` 文档 105 份全部 active；注册表另有 planned 5 条（DES-014/015/016、DBD-006、DBD-007），登记总数 110 条。
-  - **合 DB 分支后**：DBD-006、DBD-007 转 active，即 **107 active + 3 planned（DES-014/015/016）**。
+  - **合 DB 分支前**：DES-013 已落笔并转 active，105 active + 5 planned（DES-014/015/016、DBD-006、DBD-007）。
+  - **合 DB 分支后（当前）**：DBD-006、DBD-007 转 active，即 **107 active + 3 planned（DES-014/015/016）**，登记总数 110 条；`docs/` 下带 `doc_id` 的文档 107 份。
 - 受控文档 64 份 = 58 份七阶段 + DES-013 + SEC 5 份；ADR 41 份不计入受控。
 - 计数以 `contracts/registries/doc-ids.yaml` 与 `scripts/check-doc-ids.py` 的输出为准，不再手工估算。
 
@@ -638,5 +639,7 @@ B0 的"96 份"= 95 份 `b90e114` + 1 份 `b1eec31`；DES-010 至 012 的 3 份�
 | 追溯 | `docs/design/refactor/roadmap.md` | 1.0.2；upstream 加 DBD-006，§3 增 gap-register 指向（DBD-006 不加回指，避免循环） | G1 G2 G3 |
 | 版本行 | 14 份仅改 front matter 的文档 | 逐份 patch 版本 + 版本表行，写明"无正文语义变更（B1）" | `check_sdlc_docs.py` |
 | 计划 | 本文件 | 1.5.0；补 5.7 语义校正、9.3 三时点计数 | G1 G2 G3 |
+| DB 合入 | `docs/database/gap-register.md`、`docs/database/db-takeover-plan.md`、`contracts/registries/open-items.yaml` | 合入 DB 分支 `95cc2a0`（DBD-006 v1.2.1、DBD-007 入册、OPEN-API-122～125）；冲突仅 `CHANGELOG.md`、RTM、`check-registry-sync.py`，均按"两侧保留"或重生成解决 | G1 G2 G3 G5 |
+| 计划 | 本文件 | 1.6.0；DBD-006/007 转 active、107+3 计数收口 | G1 G2 G3 |
 
 未执行：B0 基线重签（待冻结提交 F）、`gap-register` 改写（待数据库分支）、ADR 正文撰写（待阶段三、四）、任何业务代码、Schema 与迁移改动。

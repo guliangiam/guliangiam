@@ -9,6 +9,8 @@ baseline: b90e114
 upstream:
 - GL-IAM-DBD-001
 downstream:
+- GL-IAM-DBD-006
+- GL-IAM-DBD-007
 - GL-IAM-DES-007
 related:
 - docs/database/physical-model.md

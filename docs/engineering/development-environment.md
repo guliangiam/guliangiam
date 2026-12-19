@@ -52,7 +52,7 @@ classification: internal
 | 工具 | 准备要求 | 核验方式 |
 |---|---|---|
 | Go | 使用 `go.mod` 声明的版本；CI 通过 `go-version-file: go.mod` 选择 | `go version` |
-| Node.js | CI 当前使用 22；本地使用受支持的 LTS 版本 | `node --version` |
+| Node.js | CI 与镜像统一使用 24（`web/package.json` 的 `engines.node` 为 `>=24`；`html2canvas-pro` 要求 ≥24）；本地低于 24 会收到引擎告警 | `node --version` |
 | pnpm | 以 `web/package.json` 的 `packageManager` 为准；CI 固定值可能不同，差异见 ENG-006 | `pnpm --version` |
 | Python | CI 使用 3.12；安装 `scripts/requirements.txt` 中的门禁依赖 | `python3 --version` |
 | PostgreSQL | 产品与迁移基线为 PostgreSQL 18；本地可用 Compose 的 PostgreSQL 18 | `SELECT version();` |

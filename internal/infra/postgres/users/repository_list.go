@@ -5,17 +5,13 @@ import (
 	"fmt"
 
 	domain "github.com/guliangiam/guliangiam/internal/domain/users"
-	"github.com/guliangiam/guliangiam/internal/infra/postgres/shared"
+	"github.com/guliangiam/guliangiam/internal/infra/postgres/querykit"
 	apperrors "github.com/guliangiam/guliangiam/internal/platform/errors"
 	platformsorting "github.com/guliangiam/guliangiam/internal/platform/sorting"
 	"github.com/guliangiam/guliangiam/internal/platform/sqlguard"
 )
 
 func (r Repository) List(ctx context.Context, query domain.ListQuery) ([]*domain.User, int64, error) {
-	offset := shared.PageOffset(query.Page, query.PageSize)
-	if query.Offset > 0 {
-		offset = query.Offset
-	}
 	orderBy, orderErr := buildOrderBy(query.SortField, query.SortOrder)
 	if orderErr != nil {
 		return nil, 0, orderErr
@@ -30,11 +26,17 @@ func (r Repository) List(ctx context.Context, query domain.ListQuery) ([]*domain
 	if columnSearchValue != nil {
 		extraArgs = append(extraArgs, columnSearchValue)
 	}
-	limitOrdinal := 6 + len(extraArgs)
-	listSQL := fmt.Sprintf("%s%s %s %s LIMIT $%d OFFSET $%d", queryListUsers, filterClause, columnSearchClause, orderBy, limitOrdinal, limitOrdinal+1)
+	// 分页窗口统一由 querykit.Page 渲染为 $N 并 clamp；query.Offset（SCIM
+	// startIndex）非零时作为显式行偏移覆盖页号推导值。
+	page := querykit.NewPage(query.Page, query.PageSize)
+	if query.Offset > 0 {
+		page = page.WithOffset(query.Offset)
+	}
+	limitClause, pageArgs, _ := page.SQL(6 + len(extraArgs))
+	listSQL := queryListUsers + filterClause + columnSearchClause + " " + orderBy + limitClause
 	args := []any{query.OrganizationID, query.Keyword, query.Status, query.UserType, isAdminArg(query.IsAdmin)}
 	args = append(args, extraArgs...)
-	args = append(args, shared.ClampPageSize(query.PageSize), offset)
+	args = append(args, pageArgs...)
 
 	rows, err := r.db.Query(ctx, listSQL, args...)
 	if err != nil {
@@ -84,7 +86,7 @@ func (r Repository) List(ctx context.Context, query domain.ListQuery) ([]*domain
 
 	// Count query uses the identical filter before pagination.
 	var total int64
-	countSQL := fmt.Sprintf("%s%s %s", queryCountUsers, filterClause, columnSearchClause)
+	countSQL := queryCountUsers + filterClause + columnSearchClause
 	countArgs := []any{query.OrganizationID, query.Keyword, query.Status, query.UserType, isAdminArg(query.IsAdmin)}
 	countArgs = append(countArgs, extraArgs...)
 	if err := r.db.QueryRow(ctx, countSQL, countArgs...).Scan(&total); err != nil {

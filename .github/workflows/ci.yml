@@ -38,7 +38,7 @@ env:
   GO_VERSION_FILE: go.mod
   GO_PKG_CACHE: true
   FRONTEND_PNPM_VERSION: "12.29.0"
-  FRONTEND_NODE_VERSION: "22"
+  FRONTEND_NODE_VERSION: "24"
 
 jobs:
   # ──────────────────────────────────────────────

@@ -299,6 +299,7 @@ indexes:
   - organization_id
   - is_enabled
   predicate: is_enabled = true
+- { name: idx_groups_parent_id, columns: [parent_id] }
 revision: true
 rls: true
 fk_constraints:
@@ -501,6 +502,8 @@ indexes:
 - name: idx_resources_type
   columns:
   - type
+- { name: idx_resources_application_id, columns: [application_id] }
+- { name: idx_resources_created_by, columns: [created_by] }
 revision: true
 rls: true
 fk_constraints:
@@ -736,6 +739,8 @@ indexes:
 - name: idx_enforcers_is_enabled
   columns:
   - is_enabled
+- { name: idx_enforcers_adapter_id, columns: [adapter_id] }
+- { name: idx_enforcers_model_id, columns: [model_id] }
 revision: true
 rls: true
 fk_constraints:
@@ -996,6 +1001,7 @@ indexes:
 - name: idx_relation_tuples_subject
   columns:
   - subject
+- { name: idx_relation_tuples_namespace_id, columns: [namespace_id] }
 revision: true
 rls: true
 fk_constraints:

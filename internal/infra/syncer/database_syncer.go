@@ -4,22 +4,14 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
-	"regexp"
 	"strings"
 	"time"
 
+	"github.com/guliangiam/guliangiam/internal/infra/postgres/querykit"
 	apperrors "github.com/guliangiam/guliangiam/internal/platform/errors"
 
 	_ "github.com/jackc/pgx/v5/stdlib" // needed for database/sql driver registration
 )
-
-// validIdentifier matches safe SQL identifiers (letters, digits, underscores, dots for schema.table).
-var validIdentifier = regexp.MustCompile(`^[a-zA-Z_][a-zA-Z0-9_.]*$`)
-
-// isValidIdentifier checks that a SQL identifier contains only safe characters.
-func isValidIdentifier(name string) bool {
-	return validIdentifier.MatchString(name)
-}
 
 // DatabaseSyncer syncs users and groups from an external database.
 // It supports bidirectional sync with field mapping and incremental sync based on updated_at.
@@ -219,23 +211,27 @@ func (s *DatabaseSyncer) connect(config *SyncerConfig) (*sql.DB, error) {
 func (s *DatabaseSyncer) buildUserQuery(config *SyncerConfig) (queryOut string, argsOut []interface{}, err error) {
 	table := "users"
 	if config.Filter != "" {
-		if !isValidIdentifier(config.Filter) {
-			return "", nil, apperrors.NewInvalidArgumentf("invalid table name: %q", config.Filter)
+		validated, err := querykit.Ident(config.Filter)
+		if err != nil {
+			return "", nil, err
 		}
-		table = config.Filter
+		table = validated
 	}
 
 	var fields []string
 	for src := range config.AttributeMap {
-		if !isValidIdentifier(src) {
-			return "", nil, apperrors.NewInvalidArgumentf("invalid column name: %q", src)
+		validated, err := querykit.Ident(src)
+		if err != nil {
+			return "", nil, err
 		}
-		fields = append(fields, fmt.Sprintf("%q", src))
+		fields = append(fields, fmt.Sprintf("%q", validated))
 	}
 	if len(fields) == 0 {
 		fields = []string{"id", "username", "display_name", "email", "phone", "updated_at"}
 	}
 
+	// The identifiers above are validated by querykit.Ident; only this external
+	// connector assembles object names dynamically (DES-011 §2.2).
 	query := fmt.Sprintf("SELECT %s FROM %s", strings.Join(fields, ", "), table)
 	var args []interface{}
 
@@ -252,12 +248,14 @@ func (s *DatabaseSyncer) buildUserQuery(config *SyncerConfig) (queryOut string, 
 func (s *DatabaseSyncer) buildGroupQuery(config *SyncerConfig) (queryOut string, argsOut []interface{}, err error) {
 	table := "groups"
 	if config.Filter != "" {
-		if !isValidIdentifier(config.Filter) {
-			return "", nil, apperrors.NewInvalidArgumentf("invalid table name: %q", config.Filter)
+		validated, err := querykit.Ident(config.Filter)
+		if err != nil {
+			return "", nil, err
 		}
-		table = config.Filter
+		table = validated
 	}
 
+	// See buildUserQuery: the table identifier is validated by querykit.Ident.
 	query := fmt.Sprintf("SELECT id, name, display_name, description, parent_id, updated_at FROM %s", table)
 	var args []interface{}
 

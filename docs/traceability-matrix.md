@@ -23,7 +23,7 @@
 | 设计 | **12** | `path 或 section 编号 (如 auth/oauth2, 14.6.3)` |
 | 验收条件 | **230** | `AC-AUTH/AC-TOKEN/AC-PROTO/AC-JWKS/AC-SESSION/AC-...` |
 | ADR | **45** | `ADR-001 ~ ADR-040` |
-| 开放项 | **132** | `OPEN-API/OPEN-DESIGN/OPEN-...` |
+| 开放项 | **136** | `OPEN-API/OPEN-DESIGN/OPEN-...` |
 
 ## 需求（已定义）清单（280 项）
 
@@ -577,7 +577,7 @@
 | `008` | `docs/acceptance-criteria.md`, `docs/adr/ADR-008-outbox.md`, `docs/adr/ADR-030-scim-outbound-jml-provisioning.md`, `docs/architecture/data-flow-and-integration.md`, `docs/architecture/technology-decisions.md` ... (+2) |
 | `009` | `docs/adr/ADR-009-kms-vault.md`, `docs/adr/ADR-031-region-residency-sm-crypto-audit-chain.md`, `docs/architecture/security-architecture.md`, `docs/architecture/technology-decisions.md`, `docs/design/infrastructure/platform.md` |
 | `010` | `docs/adr/ADR-010-redis-cache.md`, `docs/architecture/resilience-and-multi-region.md`, `docs/architecture/technology-decisions.md`, `docs/design/infrastructure/platform.md`, `docs/requirements/functional.md` |
-| `011` | `docs/adr/ADR-011-time-partitioning.md`, `docs/architecture/technology-decisions.md`, `docs/requirements/data.md` |
+| `011` | `docs/adr/ADR-011-time-partitioning.md`, `docs/architecture/technology-decisions.md`, `docs/database/db-takeover-plan.md`, `docs/database/gap-register.md`, `docs/requirements/data.md` |
 | `012` | `docs/adr/ADR-012-openapi-source.md`, `docs/architecture/technology-decisions.md`, `docs/design/refactor/blueprint.md`, `docs/design/refactor/doc-review-plan.md`, `docs/design/refactor/static-baseline.md` |
 | `013` | `docs/adr/ADR-013-session-state-machine.md`, `docs/architecture/technology-decisions.md`, `docs/design/auth/authentication.md` |
 | `014` | `docs/acceptance-criteria.md`, `docs/adr/ADR-014-token-binding.md`, `docs/architecture/technology-decisions.md`, `docs/design/auth/authentication.md` |
@@ -588,8 +588,8 @@
 | `019` | `docs/acceptance-criteria.md`, `docs/adr/ADR-019-distributed-rate-limit.md`, `docs/architecture/technology-decisions.md`, `docs/design/refactor/static-baseline.md` |
 | `020` | `docs/adr/ADR-020-slo-error-budget.md`, `docs/architecture/observability.md`, `docs/architecture/technology-decisions.md`, `docs/operations/monitoring-and-alerting.md` |
 | `021` | `docs/adr/ADR-021-environment-variable-semantics.md`, `docs/architecture/technology-decisions.md` |
-| `022` | `docs/GuliangIAM-开发规范.md`, `docs/acceptance-criteria.md`, `docs/adr/ADR-006-no-orm.md`, `docs/adr/ADR-022-declarative-schema-versioned-migration.md`, `docs/architecture/README.md` ... (+11) |
-| `023` | `docs/adr/ADR-023-multi-dialect-abstraction.md`, `docs/architecture/technology-decisions.md`, `docs/business/business-case.md`, `docs/database/README.md`, `docs/database/persistence-portability.md` ... (+5) |
+| `022` | `docs/GuliangIAM-开发规范.md`, `docs/acceptance-criteria.md`, `docs/adr/ADR-006-no-orm.md`, `docs/adr/ADR-022-declarative-schema-versioned-migration.md`, `docs/architecture/README.md` ... (+12) |
+| `023` | `docs/adr/ADR-023-multi-dialect-abstraction.md`, `docs/architecture/technology-decisions.md`, `docs/business/business-case.md`, `docs/database/README.md`, `docs/database/db-takeover-plan.md` ... (+6) |
 | `024` | `docs/acceptance-criteria.md`, `docs/adr/ADR-024-rebac-relation-tuple-authz.md`, `docs/architecture/technology-decisions.md`, `docs/design/governance/identity-governance.md`, `docs/requirements/functional.md` |
 | `025` | `docs/adr/ADR-025-iga-jit-access-lifecycle.md`, `docs/architecture/technology-decisions.md`, `docs/design/governance/identity-governance.md` |
 | `026` | `docs/adr/ADR-026-workload-identity-federation.md`, `docs/architecture/technology-decisions.md`, `docs/design/governance/identity-governance.md`, `docs/design/protocol/protocols.md`, `docs/requirements/functional.md` |
@@ -612,7 +612,7 @@
 | `043` | `docs/design/refactor/doc-review-plan.md` |
 | `044` | `docs/design/refactor/doc-review-plan.md` |
 
-## 开放项清单（132 项）
+## 开放项清单（136 项）
 
 | 锚点 | 出现文件 |
 |------|---------|
@@ -622,25 +622,29 @@
 | `OPEN-API-102` | `docs/acceptance-criteria.md`, `docs/adr/ADR-013-session-state-machine.md`, `docs/adr/ADR-040-session-cookie-credential-hash.md`, `docs/architecture/data-flow-and-integration.md`, `docs/architecture/security-architecture.md` ... (+4) |
 | `OPEN-API-103` | `docs/adr/ADR-006-no-orm.md`, `docs/adr/ADR-018-unified-idempotency.md`, `docs/adr/ADR-035-payment-channel-spi.md`, `docs/architecture/data-flow-and-integration.md`, `docs/architecture/threat-model.md` ... (+5) |
 | `OPEN-API-104` | `contracts/registries/open-items.yaml` |
-| `OPEN-API-105` | `docs/README.md`, `docs/adr/ADR-002-postgresql-source-of-truth.md`, `docs/adr/ADR-014-token-binding.md`, `docs/adr/ADR-023-multi-dialect-abstraction.md`, `docs/adr/ADR-035-payment-channel-spi.md` ... (+19) |
-| `OPEN-API-106` | `docs/README.md`, `docs/adr/ADR-008-outbox.md`, `docs/adr/ADR-017-domain-events.md`, `docs/adr/ADR-023-multi-dialect-abstraction.md`, `docs/architecture/security-architecture.md` ... (+7) |
+| `OPEN-API-105` | `docs/README.md`, `docs/adr/ADR-002-postgresql-source-of-truth.md`, `docs/adr/ADR-014-token-binding.md`, `docs/adr/ADR-023-multi-dialect-abstraction.md`, `docs/adr/ADR-035-payment-channel-spi.md` ... (+21) |
+| `OPEN-API-106` | `docs/README.md`, `docs/adr/ADR-008-outbox.md`, `docs/adr/ADR-017-domain-events.md`, `docs/adr/ADR-023-multi-dialect-abstraction.md`, `docs/architecture/security-architecture.md` ... (+8) |
 | `OPEN-API-107` | `docs/adr/ADR-003-casbin-tenant-boundary.md`, `docs/adr/ADR-028-multi-level-org-domain-federation.md`, `docs/architecture/security-architecture.md`, `docs/architecture/technology-decisions.md`, `docs/design/iam/core.md` ... (+1) |
 | `OPEN-API-108` | `docs/adr/ADR-003-casbin-tenant-boundary.md`, `docs/adr/ADR-027-adaptive-auth-continuous-eval.md`, `docs/architecture/security-architecture.md`, `docs/design/auth/authentication.md`, `contracts/registries/open-items.yaml` |
-| `OPEN-API-109` | `docs/architecture/security-architecture.md`, `docs/design/iam/core.md`, `contracts/registries/open-items.yaml` |
+| `OPEN-API-109` | `docs/architecture/security-architecture.md`, `docs/database/gap-register.md`, `docs/design/iam/core.md`, `contracts/registries/open-items.yaml` |
 | `OPEN-API-11` | `contracts/registries/open-items.yaml` |
 | `OPEN-API-110` | `docs/architecture/data-flow-and-integration.md`, `docs/architecture/resilience-and-multi-region.md`, `docs/architecture/security-architecture.md`, `docs/design/iam/core.md`, `contracts/registries/open-items.yaml` |
 | `OPEN-API-111` | `contracts/registries/open-items.yaml` |
-| `OPEN-API-112` | `docs/database/persistence-portability.md`, `docs/design/refactor/static-baseline.md`, `docs/release/delivery-validation-report.md`, `contracts/registries/open-items.yaml` |
+| `OPEN-API-112` | `docs/database/db-takeover-plan.md`, `docs/database/gap-register.md`, `docs/database/persistence-portability.md`, `docs/design/refactor/static-baseline.md`, `docs/release/delivery-validation-report.md` ... (+1) |
 | `OPEN-API-113` | `contracts/registries/open-items.yaml` |
 | `OPEN-API-114` | `contracts/registries/open-items.yaml` |
 | `OPEN-API-115` | `contracts/registries/open-items.yaml` |
-| `OPEN-API-116` | `contracts/registries/open-items.yaml` |
+| `OPEN-API-116` | `docs/database/gap-register.md`, `contracts/registries/open-items.yaml` |
 | `OPEN-API-117` | `contracts/registries/open-items.yaml` |
 | `OPEN-API-118` | `contracts/registries/open-items.yaml` |
 | `OPEN-API-119` | `contracts/registries/open-items.yaml` |
 | `OPEN-API-12` | `contracts/registries/open-items.yaml` |
 | `OPEN-API-120` | `contracts/registries/open-items.yaml` |
 | `OPEN-API-121` | `contracts/registries/open-items.yaml` |
+| `OPEN-API-122` | `docs/database/gap-register.md`, `docs/design/refactor/doc-review-plan.md`, `contracts/registries/open-items.yaml` |
+| `OPEN-API-123` | `docs/database/gap-register.md`, `contracts/registries/open-items.yaml` |
+| `OPEN-API-124` | `docs/database/gap-register.md`, `contracts/registries/open-items.yaml` |
+| `OPEN-API-125` | `docs/database/gap-register.md`, `contracts/registries/open-items.yaml` |
 | `OPEN-API-13` | `contracts/registries/open-items.yaml` |
 | `OPEN-API-14` | `contracts/registries/open-items.yaml` |
 | `OPEN-API-15` | `contracts/registries/open-items.yaml` |
@@ -658,7 +662,7 @@
 | `OPEN-API-27` | `contracts/registries/open-items.yaml` |
 | `OPEN-API-28` | `contracts/registries/open-items.yaml` |
 | `OPEN-API-29` | `contracts/registries/open-items.yaml` |
-| `OPEN-API-30` | `contracts/registries/open-items.yaml` |
+| `OPEN-API-30` | `docs/database/db-takeover-plan.md`, `docs/database/gap-register.md`, `contracts/registries/open-items.yaml` |
 | `OPEN-API-31` | `contracts/registries/open-items.yaml` |
 | `OPEN-API-32` | `contracts/registries/open-items.yaml` |
 | `OPEN-API-33` | `contracts/registries/open-items.yaml` |
@@ -668,11 +672,11 @@
 | `OPEN-API-37` | `contracts/registries/open-items.yaml` |
 | `OPEN-API-38` | `docs/adr/ADR-031-region-residency-sm-crypto-audit-chain.md`, `docs/architecture/security-architecture.md`, `contracts/registries/open-items.yaml` |
 | `OPEN-API-39` | `docs/acceptance-criteria.md`, `docs/adr/ADR-009-kms-vault.md`, `docs/adr/ADR-015-key-version-rotation.md`, `docs/adr/ADR-031-region-residency-sm-crypto-audit-chain.md`, `docs/architecture/data-flow-and-integration.md` ... (+5) |
-| `OPEN-API-40` | `contracts/registries/open-items.yaml` |
+| `OPEN-API-40` | `docs/database/gap-register.md`, `contracts/registries/open-items.yaml` |
 | `OPEN-API-41` | `contracts/registries/open-items.yaml` |
 | `OPEN-API-42` | `docs/adr/ADR-003-casbin-tenant-boundary.md`, `docs/adr/ADR-036-scope-aware-rls-hybrid.md`, `contracts/registries/open-items.yaml` |
 | `OPEN-API-43` | `contracts/registries/open-items.yaml` |
-| `OPEN-API-44` | `contracts/registries/open-items.yaml` |
+| `OPEN-API-44` | `docs/database/db-takeover-plan.md`, `docs/database/gap-register.md`, `contracts/registries/open-items.yaml` |
 | `OPEN-API-45` | `contracts/registries/open-items.yaml` |
 | `OPEN-API-47` | `docs/acceptance-criteria.md`, `contracts/registries/open-items.yaml` |
 | `OPEN-API-48` | `contracts/registries/open-items.yaml` |
@@ -684,7 +688,7 @@
 | `OPEN-API-54` | `contracts/registries/open-items.yaml` |
 | `OPEN-API-55` | `contracts/registries/open-items.yaml` |
 | `OPEN-API-56` | `contracts/registries/open-items.yaml` |
-| `OPEN-API-57` | `contracts/registries/open-items.yaml` |
+| `OPEN-API-57` | `docs/database/gap-register.md`, `contracts/registries/open-items.yaml` |
 | `OPEN-API-58` | `contracts/registries/open-items.yaml` |
 | `OPEN-API-59` | `contracts/registries/open-items.yaml` |
 | `OPEN-API-60` | `contracts/registries/open-items.yaml` |
@@ -716,10 +720,10 @@
 | `OPEN-API-86` | `contracts/registries/open-items.yaml` |
 | `OPEN-API-87` | `contracts/registries/open-items.yaml` |
 | `OPEN-API-88` | `contracts/registries/open-items.yaml` |
-| `OPEN-API-89` | `contracts/registries/open-items.yaml` |
+| `OPEN-API-89` | `docs/database/gap-register.md`, `contracts/registries/open-items.yaml` |
 | `OPEN-API-90` | `docs/architecture/security-architecture.md`, `docs/architecture/threat-model.md`, `docs/design/auth/authentication.md`, `contracts/registries/open-items.yaml` |
 | `OPEN-API-91` | `contracts/registries/open-items.yaml` |
-| `OPEN-API-92` | `contracts/registries/open-items.yaml` |
+| `OPEN-API-92` | `docs/database/gap-register.md`, `contracts/registries/open-items.yaml` |
 | `OPEN-API-93` | `contracts/registries/open-items.yaml` |
 | `OPEN-API-94` | `docs/architecture/security-architecture.md`, `docs/architecture/threat-model.md`, `docs/design/governance/identity-governance.md`, `docs/design/infrastructure/platform.md`, `contracts/registries/open-items.yaml` |
 | `OPEN-API-95` | `contracts/registries/open-items.yaml` |

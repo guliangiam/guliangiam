@@ -6,6 +6,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/guliangiam/guliangiam/internal/infra/postgres/querykit"
 )
 
 func TestDatabaseSyncer_IsValidIdentifier(t *testing.T) {
@@ -28,7 +30,8 @@ func TestDatabaseSyncer_IsValidIdentifier(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			assert.Equal(t, tc.expected, isValidIdentifier(tc.input))
+			_, err := querykit.Ident(tc.input)
+			assert.Equal(t, tc.expected, err == nil)
 		})
 	}
 }

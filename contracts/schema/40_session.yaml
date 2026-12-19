@@ -569,6 +569,7 @@ indexes:
 - name: idx_login_challenges_application_id
   columns:
   - application_id
+- { name: idx_login_challenges_organization_id, columns: [organization_id] }
 revision: true
 rls: true
 fk_constraints:
@@ -715,6 +716,7 @@ indexes:
 - name: idx_webauthn_challenges_expires_at
   columns:
   - expires_at
+- { name: idx_webauthn_challenges_organization_id, columns: [organization_id] }
 constraints:
 - name: ck_webauthn_challenges_ceremony_type
   type: check
@@ -869,6 +871,7 @@ indexes:
 - name: idx_remember_me_families_expires_at
   columns:
   - expires_at
+- { name: idx_remember_me_families_application_id, columns: [application_id] }
 revision: true
 rls: true
 rls_predicate: guliangiam.is_super_admin() OR (organization_id = guliangiam.current_organization_id()
@@ -944,6 +947,7 @@ indexes:
   columns:
   - expires_at
   predicate: consumed_at IS NULL
+- { name: idx_remember_me_tokens_organization_id, columns: [organization_id] }
 revision: true
 rls: true
 rls_predicate: guliangiam.is_super_admin() OR organization_id = guliangiam.current_organization_id()

@@ -8,7 +8,8 @@ approver: null
 baseline: b90e114
 upstream:
 - GL-IAM-DBD-001
-downstream: []
+downstream:
+- GL-IAM-DBD-007
 related:
 - docs/database/logical-model.md
 - docs/database/persistence-portability.md

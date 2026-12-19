@@ -251,6 +251,7 @@ constraints:
 indexes:
   - { name: idx_sites_org_created_at_desc, columns: [organization_id, created_at DESC] }
   - { name: idx_sites_status, columns: [status], predicate: "deleted_at IS NULL" }
+  - { name: idx_sites_cert_id, columns: [cert_id] }
 soft_delete: true
 revision: true
 rls: true
@@ -307,6 +308,7 @@ constraints:
     predicate: "provider_id IS NOT NULL"
 indexes:
   - { name: idx_notification_providers_organization_id, columns: [organization_id] }
+  - { name: idx_notification_providers_provider_id, columns: [provider_id] }
 revision: true
 rls: true
 fk_constraints:
@@ -486,6 +488,7 @@ indexes:
   - { name: idx_notifications_org_status, columns: [organization_id, status] }
   - { name: idx_notifications_user_notification, columns: [user_notification_id] }
   - { name: idx_notifications_status_created, columns: [status, created_at] }
+  - { name: idx_notifications_provider_id, columns: [provider_id] }
 revision: true
 rls: true
 fk_constraints:
@@ -519,6 +522,7 @@ indexes:
   - { name: idx_user_notifications_user_created, columns: [organization_id, user_id, created_at DESC] }
   - { name: idx_user_notifications_user_unread, columns: [organization_id, user_id, is_read], predicate: "deleted_at IS NULL" }
   - { name: idx_user_notifications_event, columns: [event_type] }
+  - { name: idx_user_notifications_user_id, columns: [user_id] }
 revision: true
 rls: true
 fk_constraints:
@@ -539,6 +543,8 @@ columns:
   - { name: revision, type: BIGINT, nullable: false, default: "1" }
 indexes:
   - { name: idx_user_notification_replies_notification, columns: [notification_id, created_at] }
+  - { name: idx_user_notification_replies_organization_id, columns: [organization_id] }
+  - { name: idx_user_notification_replies_user_id, columns: [user_id] }
 revision: true
 rls: true
 fk_constraints:
@@ -631,6 +637,8 @@ constraints:
   - { name: uq_sod_rules_org_name, type: unique, columns: [organization_id, name] }
   - { name: uq_sod_rules_org_roles, type: unique, columns: [organization_id, role_a_id, role_b_id] }
 indexes:
+  - { name: idx_sod_rules_role_a_id, columns: [role_a_id] }
+  - { name: idx_sod_rules_role_b_id, columns: [role_b_id] }
 revision: true
 rls: true
 fk_constraints:
@@ -665,6 +673,8 @@ constraints:
 indexes:
   - { name: idx_access_lifecycle_org_user, columns: [organization_id, user_id] }
   - { name: idx_access_lifecycle_expires, columns: [expires_at], predicate: "status = 'active'" }
+  - { name: idx_access_lifecycle_role_id, columns: [role_id] }
+  - { name: idx_access_lifecycle_user_id, columns: [user_id] }
 revision: true
 rls: true
 fk_constraints:
@@ -710,6 +720,7 @@ constraints:
 indexes:
   - { name: idx_risk_decisions_org_user, columns: [organization_id, user_id] }
   - { name: idx_risk_decisions_created, columns: [created_at DESC] }
+  - { name: idx_risk_decisions_user_id, columns: [user_id] }
 rls: true
 fk_constraints:
   - { column: user_id, ref_table: guliangiam.users, on_delete: SET_NULL }
@@ -731,6 +742,7 @@ constraints:
 indexes:
   - { name: idx_session_governance_org_session, columns: [organization_id, session_id] }
   - { name: idx_session_governance_created, columns: [created_at DESC] }
+  - { name: idx_session_governance_session_id, columns: [session_id] }
 rls: true
 fk_constraints:
   - { column: session_id, ref_table: guliangiam.sessions, on_delete: SET_NULL }
@@ -922,6 +934,7 @@ constraints:
 indexes:
 - { name: idx_dsar_events_dsar_created, columns: [dsar_id, created_at] }
 - { name: idx_dsar_events_org_created, columns: [organization_id, created_at] }
+- { name: idx_dsar_events_actor_id, columns: [actor_id] }
 revision: false
 rls: true
 rls_predicate: guliangiam.is_super_admin() OR organization_id = guliangiam.current_organization_id()

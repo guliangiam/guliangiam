@@ -3,10 +3,10 @@ package iga
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 	"time"
 
 	domain "github.com/guliangiam/guliangiam/internal/domain/iga"
+	"github.com/guliangiam/guliangiam/internal/infra/postgres/querykit"
 	"github.com/guliangiam/guliangiam/internal/infra/postgres/shared"
 	apperrors "github.com/guliangiam/guliangiam/internal/platform/errors"
 	"github.com/jackc/pgx/v5"
@@ -67,10 +67,12 @@ func (r Repository) ListAccessRequests(ctx context.Context, q domain.ListAccessR
 	if err := r.db.QueryRow(ctx, "SELECT count(*) FROM guliangiam.tickets WHERE organization_id = $1 AND type = 'iga_access_request' AND deleted_at IS NULL"+extra, args...).Scan(&total); err != nil {
 		return nil, 0, err
 	}
-	limit := shared.ClampPageSize(q.PageSize)
-	query := qListAccessRequestsBase + extra + fmt.Sprintf(" ORDER BY created_at DESC LIMIT $%d OFFSET $%d", len(args)+1, len(args)+2)
-	args = append(args, limit, shared.PageOffset(q.Page, q.PageSize))
-	rows, err := r.db.Query(ctx, query, args...)
+	// 窗口参数由 querykit.Page 统一 clamp 并绑定为 $N；谓词仍保留 COALESCE
+	// 表达式（workflow_state 兼容旧 status），因此只收口分页片段，不重建整条 SQL。
+	page := querykit.NewPage(q.Page, q.PageSize)
+	limitClause, pageArgs, _ := page.SQL(len(args) + 1)
+	query := qListAccessRequestsBase + extra + " ORDER BY created_at DESC, id ASC" + limitClause
+	rows, err := r.db.Query(ctx, query, append(args, pageArgs...)...)
 	if err != nil {
 		return nil, 0, err
 	}

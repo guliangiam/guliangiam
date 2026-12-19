@@ -97,6 +97,7 @@
 | 名 | 列 | 唯一 | using | predicate |
 | --- | --- | --- | --- | --- |
 | idx_llm_metering_events_event_type | event_type | 否 | — | — |
+| idx_llm_metering_events_model_id | model_id | 否 | — | — |
 | idx_llm_metering_events_org | organization_id, recorded_at DESC | 否 | — | — |
 | idx_llm_metering_events_provider | provider_id, recorded_at DESC | 否 | — | — |
 
@@ -243,6 +244,7 @@
 | 名 | 列 | 唯一 | using | predicate |
 | --- | --- | --- | --- | --- |
 | idx_llm_price_effective | effective_from | 否 | — | — |
+| idx_llm_price_versions_organization_id | organization_id | 否 | — | — |
 
 ### 约束
 
@@ -348,6 +350,7 @@
 | 名 | 列 | 唯一 | using | predicate |
 | --- | --- | --- | --- | --- |
 | idx_llm_providers_org | organization_id | 否 | — | — |
+| idx_llm_providers_provider_id | provider_id | 否 | — | — |
 | idx_llm_providers_status | status | 否 | — | — |
 
 ### 约束
@@ -453,6 +456,7 @@
 | --- | --- | --- | --- | --- |
 | idx_llm_routes_alias | alias_id | 否 | — | — |
 | idx_llm_routes_model | model_id | 否 | — | — |
+| idx_llm_routes_organization_id | organization_id | 否 | — | — |
 
 ### 约束
 
@@ -515,6 +519,8 @@
 | idx_llm_usage_alias | alias_id | 否 | — | — |
 | idx_llm_usage_api_key | api_key_id | 否 | — | — |
 | idx_llm_usage_created | created_at | 否 | — | — |
+| idx_llm_usage_logs_model_id | model_id | 否 | — | — |
+| idx_llm_usage_logs_price_version_id | price_version_id | 否 | — | — |
 | idx_llm_usage_org | organization_id | 否 | — | — |
 | idx_llm_usage_provider | provider_id | 否 | — | — |
 
