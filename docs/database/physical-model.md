@@ -5,7 +5,7 @@ version: 1.0.2
 status: draft
 owner: DBA/架构
 approver: null
-baseline: b90e114
+baseline: e62079af
 upstream:
 - GL-IAM-DBD-001
 downstream:
