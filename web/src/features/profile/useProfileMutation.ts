@@ -19,8 +19,9 @@ import { buildSelfProfilePatch } from "./profile-fields";
  *  - 其余错误按字段回填到本次涉及的每张表单，再给一条汇总提示。
  *
  * 管理面的 `PUT /users/{id}/profile` 仍由用户详情页的多分区 dispatcher 承载：它要与
- * users/collections/credentials 串行提交并记账 revision 跳变，尚未共用本钩子
- * （边界见 DES-014 §6.1 组件清单）。
+ * users/collections/credentials 串行提交并记账 revision 跳变，无法复用本钩子；
+ * 可共享的纯函数部分（请求体装配、revision 步进、412 差异字段）在
+ * `web/src/pages/users/managed-profile.ts`，两处语义一致（边界见 DES-014 §6.1）。
  */
 export type UseProfileMutationOptions<TValues extends Record<string, unknown>, TData> = {
   /** 会话主体 id；未加载完成时提交直接失败，避免发出无主体请求。 */

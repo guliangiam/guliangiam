@@ -1,7 +1,7 @@
 ---
 doc_id: GL-IAM-DES-014
 title: 账户中心与用户详情资料信息架构规格
-version: 1.0.5
+version: 1.0.6
 status: draft
 owner: 产品原型师
 approver: null
@@ -35,6 +35,7 @@ classification: internal
 
 | 版本 | 日期 | 编制/修改角色 | 修改说明 | 评审/批准 |
 |---|---|---|---|---|
+| 1.0.6 | 2026-12-19 | 产品原型师 | 抽管理面资料阶段共享实现：新增 `web/src/pages/users/managed-profile.ts`（`SaveStage`/`UserRevisionJumpError`/请求体装配/revision 步进/412 冲突字段呈现），用户详情串行 dispatcher 改为调用该模块且 412 语义不变；补 `managed-profile.test.ts` 单测、页面级 412 差异字段组件测试与 §9.2 E2E 计划 | 待评审 |
 | 1.0.5 | 2026-12-19 | 产品原型师 | 按 §5.4 裁决落地管理面版式：用户详情「资料」拆为身份概览（含唯一头像入口）→ 基本资料（显示名整行、名/姓、性别、生日、语言）→ 联系与验证 → 扩展资料 → 账号属性；显示名/名/姓纳入字段描述符并由共享渲染器统一必填校验，职位与所属机构归入扩展资料；账户中心同步拆出联系与验证卡片并新增 `identityOverviewSection`/`contactSection`/`accountAttributesSection`/`extendedSection` 四个分区文案键 | 待评审 |
 | 1.0.4 | 2026-12-19 | 产品原型师 | 落地 §6.1 `useProfileMutation`：自助保存补丁/revision/字段回填/412 呈现收口为单一提交路径，账户中心改为消费该钩子；明确管理面多分区 dispatcher 未接入的边界 | 待评审 |
 | 1.0.3 | 2026-12-19 | 产品原型师 | 落地 §5.4 分组合并：`profile-fields.ts` 新增 `PROFILE_BASIC_FIELDS`（性别/生日/语言）并从扩展资料移出，`ProfileFormFields` 增 `sections`；账户中心基本资料卡片承载三项人口学字段，用户详情渲染 basic+extended 同一清单；412 字段清单改为 basic+extended 合并。补 `UpdateSelfProfileRequest` OpenAPI 请求体（此前该路径没有 requestBody，revision 契约未记录） | 待评审 |
@@ -227,7 +228,8 @@ classification: internal
 | `ProfileIdentityBlock` | 同上 | 头像 + 显示名 + 标识信息只读展示 | 两页共用 |
 | `ContactVerificationCard` | 同上 | 邮箱/手机展示、验证状态、绑定与换绑入口 | 账户中心、用户详情（管理面多一个「代验证」动作） |
 | `ProfileFieldPolicy` | `web/src/features/profile/field-policy.ts` | 合并路径策略、账户项规则、业务状态，输出 `{visible, editable, reason}` | 两页共用 |
-| `useProfileMutation` | `web/src/features/profile/useProfileMutation.ts` | 统一构造补丁、提交、revision 回传、字段错误回填、412 冲突呈现（缓存失效与跨标签广播由 `onSaved` 回调注入） | 账户中心已接入；用户详情仍由多分区 dispatcher 承载（见 §6.2 边界） |
+| `useProfileMutation` | `web/src/features/profile/useProfileMutation.ts` | 统一构造补丁、提交、revision 回传、字段错误回填、412 冲突呈现（缓存失效与跨标签广播由 `onSaved` 回调注入） | 账户中心已接入；用户详情仍由多分区 dispatcher 承载，共用其纯函数部分 `managed-profile.ts`（见 §6.2 边界） |
+| `managed-profile` | `web/src/pages/users/managed-profile.ts` | 管理面资料阶段共享纯函数：请求体装配、revision +1 步进判定、`UserRevisionJumpError`、412 差异字段清单 | 用户详情串行 dispatcher（users → profile → collections → credentials） |
 | `AccountItemsMap` | `web/src/features/account-items/useAccountItems.ts` | 账户项解析（保留 `viewRule`/`modifyRule`/`regex`） | 两页共用 |
 
 ### 6.2 组件接口草案
@@ -337,6 +339,13 @@ type ProfileMutationOptions = {
 3. 修改后提交；请求携带 `revision`。
 4. 冲突时提示「资料已被其他管理员修改」，提供重新加载与对照。
 5. 成功后就地刷新并保留当前分区位置。
+
+E2E 计划（脚本尚未接入 `web/e2e`，登记为待执行；组件层等价用例已存在）：
+
+1. 同一用户用两个浏览器上下文打开同一详情页：A 与 B 都停留在资料分区。
+2. B 先改显示名并保存成功；A 再改个人主页并保存，期望 A 看到「资料已被其他管理员修改」的提示并列出实际变化的字段，A 的输入不被覆盖。
+3. A 刷新后历史上的值可见并可再次保存成功；两次写入的审计记录分别归属 A 与 B（§12.4）。
+4. 账户中心同场景由 `useProfileMutation` 承担：B 保存成功、A 收到 412 后表单回到最新快照并看到差异字段（组件测试已覆盖，E2E 待补）。
 
 ### 9.3 联系方式变更
 

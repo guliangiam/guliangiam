@@ -955,6 +955,33 @@ describe("UserDetailPage profile-style saves", () => {
     expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ["users"] });
   });
 
+  it("lists the fields another writer changed when PUT /profile returns 412", async () => {
+    const user = userEvent.setup();
+    renderPage();
+    // 打开表单后另一写者改了个人主页：412 必须刷新快照、列出差异字段，并保留
+    // 本地未保存输入（不静默覆盖）。
+    api.getUserByOrganizationSlugAndUsername.mockResolvedValue({
+      ...buildUser(),
+      revision: 4,
+      profile: { ...buildUser().profile, homepage: "https://changed-by-other.example.com" },
+    });
+    api.updateUserProfile.mockRejectedValueOnce(
+      new HttpError(412, { currentRevision: 4 }, "revision mismatch"),
+    );
+
+    // 非 basic 分区的保存只提交真正有改动的阶段：资料是首个（也是唯一）阶段，
+    // 412 才会走「刷新 + 列出差异字段」的冲突呈现，而不是部分保存提示。
+    await openTab(user, "resource:user.tabs.realname");
+    const homepage = await screen.findByLabelText("user.homepage");
+    await user.clear(homepage);
+    await user.type(homepage, "https://unsaved.example.com");
+    await user.click(screen.getByRole("button", { name: "save" }));
+
+    expect(await screen.findByText("resource:user.profileConflictWithFields")).toBeInTheDocument();
+    expect(api.updateUserProfile).toHaveBeenCalledTimes(1);
+    expect(screen.getByLabelText("user.homepage")).toHaveValue("https://unsaved.example.com");
+  });
+
   it.each([422, 409, 412, 403])(
     "preserves administrator profile edits when PUT /profile returns %i",
     async (status) => {
