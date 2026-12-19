@@ -1,7 +1,7 @@
 ---
 doc_id: GL-IAM-DES-015
 title: 登录注册与应用界面定制视觉交互规格
-version: 1.0.1
+version: 1.3.0
 status: draft
 owner: 产品原型师
 approver: null
@@ -30,6 +30,9 @@ classification: internal
 
 | 版本 | 日期 | 编制/修改角色 | 修改说明 | 评审/批准 |
 |---|---|---|---|---|
+| 1.3.0 | 2026-12-19 | 产品原型师 | 按 Q-AUTH-07 裁决新增 §4.5：登录方式闭集落独立注册表（camelCase 规范键 + `legacy_aliases`、读写规范化、未知值 fail-close）、显式 `password_based`/`local_credential` 双属性、四态判定与组织/应用合成、前端派生拆分、生成器与门禁、五条必测；同步 §12.4 与判据；目标态注册表与生成/校验脚本按（待建）标注，避免写成既有路径 | 待评审 |
+| 1.2.0 | 2026-12-19 | 产品原型师 | 按架构裁决改写 §4.4：SSO-only 由 `app_signin_config` 派生（空数组允许密码、显式非空不含 Password 才 SSO-only、异常 fail-close）、跳过项与保留项清单、按会话所属应用判定自助改密、三条必测用例；新增 §12.4 治理建议与 UXA18/UXA19 | 待评审 |
+| 1.1.0 | 2026-12-19 | 产品原型师 | 补充实现级基线：令牌实值与精确尺寸、`formOffset` 四档对齐、八个 `FormSection` 名称与字段边界、逐项可访问性清单、Password 强制可见与 SSO-only 例外 | 待评审 |
 | 1.0.1 | 2026-12-19 | 文档工程师 | front matter `upstream` 补 DES-001 设计导航，闭合双向追溯；无正文语义变更 | 待评审 |
 | 1.0.0 | 2026-12-19 | 产品原型师 | 建立登录、注册与定制页的视觉令牌、布局模式、状态矩阵、可访问性与品牌投影契约建议 | 待评审 |
 
@@ -69,40 +72,82 @@ classification: internal
 | 定制页按品牌、基本设置、登录项、注册项、实时预览、背景、表单样式、自定义 HTML/CSS 分区 | [代码事实] `web/src/pages/applications/tabs/UiCustomizationTab.tsx` | 分区顺序作为信息架构基线，新增字段须归属既有分区 |
 | 定制页提供撤销/重做与整组重置，并校验注册项名称非空且不重复 | [代码事实] `web/src/pages/applications/tabs/UiCustomizationTab.tsx` | 编辑安全网是必备能力，不可退化为直接覆盖保存 |
 | 品牌投影 `branding.ts` 与令牌单点为 DES-011 §8 的已裁决方向 | [契约事实] `docs/design/refactor/blueprint.md` | 本文把裁决翻译为描述符、令牌与验收口径 |
+| `app_signin_config.signin_methods` 为 `TEXT[]` 非空、默认空数组；`disable_signin` 为布尔 | [契约事实] `contracts/schema/20_identity.yaml` | SSO-only 由这两个字段派生，不新增布尔列 |
+| 登录方式取值为域常量闭集，匹配去空白且大小写不敏感 | [代码事实] `internal/domain/applications/signin_methods.go` | 派生判定必须复用同一匹配语义 |
 
-## 3. 视觉规范
+## 3. 视觉规范（实现级基线）
 
-### 3.1 令牌
+本节给出可直接落地的数值。取值以 `web/src/styles.css` 令牌为唯一来源[代码事实]；实现方按表取值，不得在组件内出现未登记的像素或色值。
 
-视觉实现只消费令牌，不写死颜色与像素。
+### 3.1 令牌实值
 
-| 令牌组 | 用途 | 取值来源 |
+| 令牌 | 实值 | 用途 |
 |---|---|---|
-| `--gl-color-primary` | 主按钮、链接、焦点环 | 主题令牌，随深浅色切换 |
-| `--gl-color-bg` / `--gl-color-bg-elevated` | 页面背景与外层渐变 | 主题令牌 |
-| `--gl-space-1…6` | 间距节奏 | 4px 基准阶梯 |
-| `--gl-radius-1…3` | 卡片、控件、徽标圆角 | 3 档，不复用任意值 |
-| `--gl-font-*` | 标题、正文、辅助文字 | 主题字体令牌 |
-| `--gl-shadow-panel` | 登录卡片投影 | 单一投影，不叠多层 |
+| `--gl-color-primary` / `-hover` / `-active` | `#0b8073` / `#0b7a67` / `#096b5c` | 主按钮、链接、焦点环、Tabs 指示条 |
+| `--gl-color-on-primary` | `#ffffff` | 实心主色底上的前景文本 |
+| `--gl-color-text` / `-secondary` / `-tertiary` | `#102a2c` / `rgba(16,42,44,0.66)` / `#5f7076` | 正文、辅助文字、弱提示 |
+| `--gl-color-bg` / `-bg-elevated` | `#f8fbfb` / `#ffffff` | 页面背景、卡片底 |
+| `--gl-color-border` / `-strong` | `rgba(16,42,44,0.08)` / `rgba(16,42,44,0.12)` | 卡片描边、分隔线 |
+| `--gl-color-error` / `-error-text` | `#cf2e2e` / `#9f2b25` | 错误描边、错误文字 |
+| `--gl-color-success` / `--gl-color-warning` | `#1f9d6c` / `#c67a22` | 成功与警告徽标 |
+| `--gl-panel-bg` | 亮色 `rgba(255,255,255,0.84)`，暗色 `rgba(31,31,31,0.88)` | 登录卡片底色 |
+| `--gl-space-1…6` | `4 / 8 / 12 / 16 / 20 / 24` px（另含 `32 / 40 / 48`） | 间距阶梯 |
+| `--gl-font-size-xs…4xl` | `12 / 13 / 14 / 16 / 20 / 22 / 26 / 28` px | 字号阶梯 |
+| `--gl-font-weight-*` | `400 / 500 / 600 / 700` | 正文到标题 |
+| `--gl-line-height` | `1.5` | 正文字高 |
+| `--gl-radius-sm…2xl`、`-full` | `6 / 10 / 14 / 18 / 24`、`999` px | 控件圆角到卡片圆角 |
+| `--gl-shadow-lg` / `--gl-card-shadow` | `0 22px 60px rgba(12,48,50,0.08)` | 登录卡片投影 |
+| `--gl-transition-fast/normal/slow` | `150ms / 250ms / 350ms ease` | 交互过渡 |
 
-规则：新增视觉值必须先落到令牌；`formCss` 等租户样式只允许覆盖令牌与壳内选择器，不允许改写全局类名。
+约束：颜色与尺寸的 JS 镜像由 `scripts/gen_brand_palette.py` 生成并由 `scripts/check-token-parity.py` 校验，禁止在组件里复制第二份色值表。
 
-### 3.2 布局节奏
+### 3.2 布局数值
 
-| 区域 | 间距 | 说明 |
+| 项目 | 桌面（≥769px） | 移动（≤768px） | 说明 |
+|---|---|---|---|
+| 外层内边距 | `24px` | `var(--gl-space-3)` = `12px` | 登录壳根容器 |
+| 卡片宽度（紧凑） | `min(100%, 460px)` | `min(100%, 460px)` | `formOffset` 为 1/2/3 |
+| 卡片宽度（分栏） | `min(100%, 980px)` | 回落紧凑宽度 | `formOffset=4` |
+| 卡片内边距 | `24px`（Card 默认） | `var(--gl-space-4)` = `16px` | 移动端压缩 |
+| 分栏栅格 | `minmax(260px, 360px) minmax(0, 1fr)` | `minmax(0, 1fr)` | 移动端收起侧栏 |
+| 栅格间距 | `24px` | `var(--gl-space-4)` = `16px` | 侧栏与表单之间 |
+| 分区纵向间距 | `20px` | `20px` | 壳内 `Space` 尺寸 |
+| 卡片圆角 | `var(--gl-radius-2xl)` = `24px` | `24px` | `.gl-panel` |
+| 卡片描边 | `1px solid color-mix(in srgb, var(--gl-color-primary) 14%, var(--gl-shell-border))` | 同左 | 主色微染描边 |
+| 卡片背景 | `var(--gl-panel-bg)` | 同左 | 半透明玻璃 |
+| 卡片投影 | `var(--gl-shadow-lg), inset 0 1px 0 rgb(255 255 255 / 6%)` | 同左 | 单层外投影 + 顶部高光 |
+| 背景模糊 | `backdrop-filter: blur(12px)` | 同左 | 与半透明底配合 |
+
+媒体查询基线：桌面装饰样式包裹在 `@media (min-width: 769px)`，移动覆盖包裹在 `@media (max-width: 768px)`；两段互斥，不存在同时生效区间[代码事实]。
+
+### 3.3 排版与控件数值
+
+| 元素 | 数值 | 说明 |
 |---|---|---|
-| 页面外边距 | 桌面 24px，移动 12px | 与壳的 padding 一致 |
-| 卡片内边距 | 桌面 24px，移动 16px | 与壳的紧凑模式一致 |
-| 字段垂直间距 | 20px | 表单纵向节奏统一 |
-| 分区间距 | 24px | 分区之间留白大于字段间距 |
-| 主操作与次要操作间距 | 8px | 按钮组内统一 |
+| 表单标题 `h1` | `26px` / `700` / 行高 `1.3` / 字距 `-0.025em` / `text-wrap: balance` | 长标题允许换行，不截断 |
+| 表单副标题 `p` | `14px` / `--gl-color-text-secondary` / 行高 `1.6` / `text-wrap: pretty` | 缺省不渲染 |
+| 标题区 | `gap: 8px`，`margin-bottom: 4px` | 标题与副标题之间 |
+| 字段纵向间距 | `18px` | `.login-form .ant-form-item` |
+| 输入控件 | 最小高度 `40px`，圆角 `var(--gl-radius-md)` = `10px` | 含前后缀输入框 |
+| 主按钮 | 最小高度 `40px`，字重 `600`，投影 `0 12px 26px color-mix(primary 24%, transparent)` | 加载中保持宽度 |
+| 登录方式 Tabs | `padding-block: 10px`，指示条高 `3px`、圆角 `999px` | 移动端可横向滚动 |
+| 复选框 | 圆角 `6px`；聚焦 `outline: 2px solid primary; outline-offset: 2px` | 键盘可见焦点 |
+| 品牌 Logo | `max-width: 160px`，`max-height: 40px`（移动 `32px`），`object-fit: contain` | `alt` 取应用显示名 |
+| 辅助文字 | `12px`（`--gl-font-size-xs`） | 提示、计数、状态 |
+| 全局焦点环 | `2px` 主色，偏移 `2px` | 与复选框规则一致 |
 
-### 3.3 排版
+### 3.4 `formOffset` 四档对齐
 
-- 页面主标题为应用显示名，缺省回落应用名，再回落内置应用名。
-- 副标题为应用描述，单行截断并提供完整文本的可访问描述。
-- 字段标签始终可见，不使用「占位符代替标签」的写法。
-- 辅助文字字号小于正文一档，颜色对比度不低于正文可读下限。
+| 取值 | 容器对齐（主轴/交叉轴） | 模式 | 结构 |
+|---|---|---|---|
+| `1` | `flex-start` / `flex-start` | 紧凑 | 表单贴顶部左侧 |
+| `2`（默认） | `center` / `center` | 紧凑 | 表单居中 |
+| `3` | `center` / `flex-end` | 紧凑 | 表单贴底部居中 |
+| `4` | `center` / `stretch` | 分栏 | 卡片撑满高度，左侧品牌栏 + 右侧表单 |
+
+规则：取值必须是 `1|2|3|4` 的字符串或数字，缺省与非法值一律回落 `2`；`4` 是唯一的分栏判定依据，不允许用其他字段推导分栏[代码事实]。
+
+规则：新增视觉值必须先落到令牌；`formCss` 等租户样式只允许覆盖 `.login-content` 作用域内的选择器与令牌，不允许改写全局类名。
 
 ## 4. 登录页
 
@@ -138,12 +183,172 @@ classification: internal
 
 默认项清单为 Logo、语言、登录方式、用户名、密码、验证码、协议、人机验证、登录按钮、忘记密码、注册链接、第三方提供商。规则：
 
-1. 用户名、密码、登录按钮为必需项，配置为不可见时按默认可见处理，并在定制页给出说明。
+1. 用户名、登录按钮为必需项，配置为不可见时按默认可见处理，并在定制页给出说明；`Password` 按 §4.4 的强制可见与 SSO-only 例外处理。
 2. 登录方式与用户名/密码同时关闭时页面不可登录，定制页保存前拦截并提示。
 3. 第三方提供商区块为空时不渲染分隔线与空容器。
 4. 语言切换项在组织仅有一种语言时不渲染。
 
-### 4.4 错误与提示
+### 4.4 Password 强制可见与 SSO-only 例外
+
+裁决：`Password` 项默认强制可见；是否允许密码登录由**应用级** `app_signin_config` 派生，不新增布尔字段。仅当该应用被判定为 SSO-only 且至少存在一个可用外部登录方式时，允许隐藏。
+
+判定来源（单一派生，不新增字段）：
+
+```text
+允许密码 = !disable_signin && (signin_methods 为空数组 || 含 "Password")
+```
+
+| `disable_signin` | `signin_methods` | 判定 | 说明 |
+|---|---|---|---|
+| `false` | 空数组 `{}` | 允许密码 | 未配置等同存量行为，不视为异常 |
+| `false` | `["Password", …]` 或 `["password", …]` | 允许密码 | 大小写与首尾空白不敏感，与现有匹配语义一致[代码事实] |
+| `false` | 显式非空且不含 Password（如 `["OIDC"]`） | SSO-only | 只有显式非空才可能进入 SSO-only |
+| `true` | 任意 | 不允许密码 | 属「禁止登录」终态，登录页展示停用提示，不与 SSO-only 共用同一文案 |
+| 任意 | 解析异常（类型不符、读取失败） | 允许密码 | fail-close：异常一律按允许密码处理，**但空数组不属异常** |
+
+判定顺序（命中即停止）：
+
+1. `disable_signin=true` → 不允许密码，页面进入停用态。
+2. `signin_methods` 为空数组 → 允许密码，`Password` 强制可见。
+3. 含 Password（大小写不敏感）→ 允许密码，`Password` 强制可见。
+4. 显式非空且不含 Password → SSO-only：存在可用外部登录方式时可隐藏 `Password`，无可用外部方式时按可见处理并拦截保存。
+5. 读取或解析异常 → 允许密码（fail-close）。
+
+SSO-only 生效后跳过与口令生命周期绑定的强制项，但安全基线不降级：
+
+| 类别 | SSO-only 下 | 依据 |
+|---|---|---|
+| 首次登录强制改密 | 跳过 | 无本地口令可改，强制改密会成为死路 |
+| 密码过期策略 | 跳过 | 无口令有效期可言 |
+| 密码强度提示与规则展示 | 跳过 | 不出现口令表单即不展示规则 |
+| 凭据存在性校验 | 保留 | 外部身份仍需解析到唯一本地凭据与用户 |
+| MFA / 二次验证 | 保留 | 外部登录不豁免第二因素 |
+| 会话与令牌策略（有效期、单点登出、并发会话） | 保留 | 与登录渠道无关 |
+
+判定范围：自助改密必须按**会话所属应用**判定，不得只看组织。会话缺失应用上下文时（如管理后台会话）按允许密码处理；应用配置读取失败同样按允许密码处理（fail-close）。
+
+连带影响（来自现有登录方式判定语义[代码事实]）：`Password` 不可见时，口令、LDAP、WebAuthn 三个 Tab 全部禁用，必须由外部登录方式承接。
+
+| 场景 | Password 开关 | Signin methods | 保存校验 | 登录页表现 |
+|---|---|---|---|---|
+| 允许密码（空数组或含 Password） | 禁用（强制可见） | 可配 | 通过 | 展示口令 Tab 与密码字段 |
+| SSO-only 且有外部提供商 | 可关闭 | 可配 | 通过 | 隐藏密码字段与口令类 Tab，仅展示外部登录 |
+| SSO-only 且无外部提供商 | 禁用（强制可见） | 可配 | 拦截并提示「SSO-only 需至少一个可用外部登录方式」 | 不发布该配置 |
+| 读取或解析异常 | 禁用（强制可见） | 可配 | 通过 | 保守展示口令登录 |
+| `disable_signin=true` | 不适用 | 不适用 | 通过 | 停用态提示，不渲染登录表单 |
+
+配套要求：
+
+1. 关闭 `Password` 时，定制页在登录项分区展示阻断式说明，列出被连带禁用的 Tab。
+2. 保存前统一校验「至少一种可用登录方式」，覆盖 `Password`、验证码登录、外部提供商三类来源。
+3. 隐藏 `Password` 属于安全默认变更，必须写入审计并记录操作者与应用。
+4. 登录页在 SSO-only 下不渲染空的口令表单容器，避免出现无字段的空白卡片。
+5. 实现注记：现有 `PasswordLoginEnabled()` 对空数组返回 `false`[代码事实] `internal/domain/applications/signin_methods.go`，与本文的空数组语义不一致；落地时改为单一派生函数（空数组视为允许），并补空数组单测，避免在多个调用点各自判断。
+6. 本节只定义「是否允许口令」；四态判定、注册表字段与门禁见 §4.5，两处必须同源，不允许各自推导。
+
+测试用例（三条必测，缺一不算通过）：
+
+| 用例 | 输入 | 期望 |
+|---|---|---|
+| 空数组允许 | `disable_signin=false`，`signin_methods=[]` | 允许密码；`Password` 项强制可见；不跳过强制改密与密码过期 |
+| 含密码允许 | `disable_signin=false`，`signin_methods=["password","oidc"]` | 允许密码；口令与 OIDC 同时可用；不跳过强制改密与密码过期 |
+| 显式 SSO-only | `disable_signin=false`，`signin_methods=["oidc"]` | SSO-only：允许隐藏 `Password`；跳过硬改密与密码过期；**MFA 仍强制**；无外部方式时保存被拦截 |
+
+补充用例：`disable_signin=true` 任意 `signin_methods` 进入停用态；`signin_methods` 类型异常时回落允许密码。
+
+### 4.5 登录方式注册表与四态判定
+
+闭集不放进 Schema：PostgreSQL 数组 `CHECK` 与 MySQL 方言无法同源，语义一旦写进 DDL 就会在方言间漂移。登录方式闭集由独立注册表承载，Schema 只保留 `TEXT[]` 存储与列注释。
+
+注册表位置：`contracts/registries/signin-methods.yaml`（待建）。结构约定（键名为规范键，全部显式声明，不允许缺省继承）：
+
+```yaml
+version: 1
+methods:
+  - key: password
+    password_based: true
+    local_credential: true
+    legacy_aliases: [Password, password]
+    label_i18n: auth:signin.methodTabs.password
+  - key: ldap
+    password_based: true
+    local_credential: false
+    legacy_aliases: [LDAP]
+    label_i18n: auth:signin.methodTabs.ldap
+```
+
+规范键与判定属性（`legacy_aliases` 取种子与历史数据中已出现的展示值[代码事实] `db/seeds/V1__guliangiam_seed_init.sql`）：
+
+| 规范键 | `password_based` | `local_credential` | `legacy_aliases` | 说明 |
+|---|---|---|---|---|
+| `password` | 是 | 是 | `Password`、`password` | 本地口令 |
+| `ldap` | 是 | 否 | `LDAP` | 目录口令绑定，口令在外部目录 |
+| `verificationCode` | 否 | 否 | `Verification code` | 短信/邮件验证码 |
+| `webauthn` | 否 | 是 | `WebAuthn` | 本地公钥凭据，不使用口令 |
+| `faceId` | 否 | 是 | `Face ID` | 本地生物特征凭据 |
+| `deviceLogin` | 否 | 否 | `Device login` | 设备码轮询 |
+| `wechat` | 否 | 否 | `wechat`、`WeChat` | 第三方社交登录 |
+| `dingtalk` | 否 | 否 | `DingTalk` | 第三方社交登录 |
+| `lark` | 否 | 否 | `Lark` | 第三方社交登录 |
+| `cas` | 否 | 否 | `CAS` | 协议联合登录 |
+| `qrcode` | 否 | 否 | `QR code` | 扫码登录入口，对应前端 Tab 键 |
+
+两个属性各管一件事，不得互相替代：
+
+- `password_based` 只用于判定是否允许口令登录与是否 SSO-only。
+- `local_credential` 只用于判定本地凭据是否存在，进而决定 MFA 是否必须强制、本地改密与口令过期是否适用。
+
+读写约束：
+
+1. 规范键统一使用前端 camelCase，便于 TS 联合类型直接消费。
+2. 读侧统一经 mapper 规范化：去首尾空白、大小写折叠、别名查表；映射结果必须是规范键。
+3. 未知值 fail-close：读侧遇到既非规范键也无别名映射的值，按「口令不可用且需人工核对」处理并记录告警，不静默忽略、不猜测相似键。
+4. 写侧只写规范键，写入前校验成员资格，未知值拒绝并返回字段级错误。
+
+四态判定（优先级从上到下，命中即停）：
+
+| 状态 | 派生条件 | 口令表单 | 强制改密/口令过期 | MFA |
+|---|---|---|---|---|
+| `disabled` | 组织级或应用级 `disable_signin=true` | 不渲染，页面进入停用态 | 不适用 | 不适用 |
+| `unconfigured` | 未禁用，且 `signin_methods` 为空数组 | 渲染，等同允许口令（存量行为） | 适用 | 按常规策略 |
+| `sso_only` | 未禁用，非空，且无任何 `password_based=true` 方法 | 不渲染口令容器 | 跳过 | 必须强制（无本地凭据来源） |
+| `mixed` | 未禁用，非空，且至少一个 `password_based=true` 方法 | 渲染 | 仅当存在 `local_credential=true` 方法时适用 | 按常规策略 |
+
+组织级与应用级合成规则：
+
+1. `disable_signin` 取更严格者：任一层为 `true` 即 `disabled`。
+2. 状态判定以应用级 `signin_methods` 为准；组织级只提供禁用与默认值。
+3. 停用态必须标注来源（组织 / 应用 / 两者同时），便于排障。
+4. `disable_signin` 打开时登录项选择器置灰但**保留原值**，关闭后恢复，不自动清空配置。
+5. 轮换序列：`disabled` 优先于 `unconfigured`，`unconfigured` 优先于 `sso_only`，`sso_only` 优先于 `mixed`；不允许出现同时命中两个状态。
+
+前端派生修正：
+
+| 现状 | 问题 | 修正 |
+|---|---|---|
+| `isPasswordMethod()` 将 `password`、`ldap`、`webauthn` 一并视作口令[代码事实] `web/src/shared/lib/auth-signin-items.ts` | `webauthn` 不使用口令，误判会让 SSO-only 与 MFA 判定同时偏离 | 拆为两个派生：`isPasswordBased(key)` 读注册表 `password_based`，`usesPasswordInput(key)` 仅覆盖 `password`/`ldap` 的输入形态；MFA 判定读 `local_credential` |
+| 组件内出现方法名字面量 | 新增方法需要改多处 | 一律读生成物（TS 联合类型 + 属性表），禁止硬编码方法清单 |
+
+生成物与门禁（缺一不算收口）：
+
+| 门禁 | 职责 |
+|---|---|
+| `gen_signin_methods.py`（待建，落位 `scripts/`） | 由注册表生成 Go 常量与 TS 联合类型；`--check` 参与零差异门禁 |
+| `check-signin-methods.py`（待建，落位 `scripts/`） | 校验每个方法显式声明两个布尔、前端 Tab 键为规范键子集、别名与 mapper 双向覆盖无悬空、种子中的取值可全部映射、生成物零差异 |
+| OpenAPI | `signinMethods` 描述写明闭集来源、空数组语义与大小写/别名兼容 |
+| `scripts/check-registry-sync.py` | 把新注册表纳入消费方登记，避免注册表存在但无人校验 |
+
+测试矩阵（五条必测）：
+
+| 用例 | 输入 | 期望 |
+|---|---|---|
+| 空数组允许 | `disable_signin=false`，`signin_methods=[]` | 状态 `unconfigured`；口令可用；强制改密与过期适用 |
+| 含口令允许 | `["password","oidc"]` | 状态 `mixed`；口令与 OIDC 同时可用；强制改密适用 |
+| 显式 SSO-only | `["oidc"]` | 状态 `sso_only`；口令不可用；跳过硬改密与过期；**MFA 仍强制** |
+| 停用态 | `disable_signin=true`，任意非空 | 状态 `disabled`；不渲染口令表单；选择器置灰且原值保留 |
+| 未知值 fail-close | `["Passwrod"]`（拼写错误） | 不映射为 `password`；按口令不可用处理并告警；写入侧直接拒绝 |
+
+### 4.6 错误与提示
 
 | 场景 | 呈现位置 | 规范 |
 |---|---|---|
@@ -158,7 +363,7 @@ classification: internal
 
 错误文案统一为「发生了什么 + 可以做什么」，不展示内部错误码与堆栈。
 
-### 4.5 加载态
+### 4.7 加载态
 
 | 阶段 | 呈现 |
 |---|---|
@@ -201,17 +406,26 @@ classification: internal
 
 ### 6.1 信息架构
 
-| 顺序 | 分区 | 字段 | 说明 |
-|---|---|---|---|
-| 0 | 工具条 | 撤销、重做、恢复已保存、恢复默认值 | 常驻顶部，状态由历史栈驱动 |
-| 1 | 应用品牌 | Logo、图标、页面标题 | 登录与注册的品牌来源 |
-| 2 | 基本设置 | 表单位置（四档，含分栏） | 唯一布局开关 |
-| 3 | 登录项 | 登录项编排（顺序、可见性） | 必需项不可关闭 |
-| 4 | 注册项 | 注册项编排（名称、类型、必填、可见） | 名称非空且不重复 |
-| 5 | 实时预览 | 登录/注册双帧 + 桌面/移动切换 + 全屏 | 与真实页同组件 |
-| 6 | 背景图 | 桌面背景、移动背景 | URL 校验与安全性提示 |
-| 7 | 表单样式 | 桌面 CSS、移动 CSS、侧栏 HTML | 代码编辑器 + 模板 + 清空 |
-| 8 | 自定义 HTML/CSS | 页眉、页脚、登录整页 HTML、注册整页 HTML、全局 CSS、自定义 head | 整页 HTML 生效时提示被旁路字段 |
+八个 `FormSection` 是定制页的唯一分区单位，顺序、名称与字段归属固定如下。名称取自 i18n 键的简体中文值[代码事实]，实现时按左侧键取值，不得写死中文。
+
+| # | FormSection 名称（i18n 键） | 字段边界 | 校验与约束 | 对预览的影响 |
+|---|---|---|---|---|
+| 1 | 应用品牌（`application.brandSection`） | Logo、图标（favicon）、页面标题 | 图片地址协议白名单与尺寸上限；标题长度上限 | 全帧：页头品牌位、标签页标题 |
+| 2 | 基本设置（`application.basicSettings`） | `formOffset` 四档 | 取值必须为 `1\|2\|3\|4`，非法回落 `2` | 全帧：卡片宽度、对齐、是否分栏 |
+| 3 | 登录项（`application.signinItems`） | 登录项编排：顺序、可见性、自定义项 | 必需项约束；`Password` 按 §4.4；至少一种可用登录方式 | 登录帧：字段与按钮的出现顺序 |
+| 4 | 注册项（`application.signupItemsSection`） | 注册项编排：名称、控件类型、必填、可见、顺序 | 名称非空且不重复；控件类型闭集；至少保留一个可提交字段 | 注册帧：字段列表与校验提示 |
+| 5 | 实时预览（`application.previewLive`） | 无持久化字段；仅承载双帧、桌面/移动切换、全屏 | 不写入配置，不参与保存与撤销栈的持久化 | 不适用（自身即预览） |
+| 6 | 背景图片（`application.backgroundImages`） | 桌面背景 `formBackgroundUrl`、移动背景 `formBackgroundUrlMobile` | 绝对地址；禁止引号、括号、空白等可截断 `url()` 的字符 | 全帧：外层背景与遮罩 |
+| 7 | 登录表单样式（`application.loginFormStyling`） | 桌面 CSS `formCss`、移动 CSS `formCssMobile`、侧栏 HTML `formSideHtml` | 经 `sanitizeCss` 加 `.login-content` 作用域；侧栏 HTML 经净化 | 全帧：样式覆盖与分栏侧栏内容 |
+| 8 | 自定义 HTML 与 CSS（`application.customHtmlCss`） | 页眉 `headerHtml`、页脚 `footerHtml`、登录整页 `signinHtml`、注册整页 `signupHtml`、全局 CSS `customCss`、自定义 head | 净化白名单；整页 HTML 与装饰字段互斥并提示旁路范围 | 全帧：整页替代或页眉页脚叠加 |
+
+边界规则：
+
+1. 字段只归属一个分区，禁止在两个分区同时编辑同一字段。
+2. 影响品牌资产（Logo、图标、标题）归 1；影响布局（位置、宽度、分栏）归 2；影响「有哪些字段/项」归 3、4；影响「长什么样」归 6、7、8；预览无配置。
+3. 新增可定制字段必须先确定归属分区，再补 i18n 键与帮助文案，不得新增第九个分区。
+4. 分区之间不共享状态；撤销/重做以整组配置为单位，不按分区独立回滚。
+5. 分区标题下必须有单行说明该分区影响范围，帮助文案与字段同源（`help/descriptions.json`）。
 
 ### 6.2 定制页线框
 
@@ -280,16 +494,28 @@ classification: internal
 | 验证码发送 | 立即 | 倒计时开始 + 成功提示 |
 | 预览切换断点 | 立即 | 帧内布局切换，不重载整页 |
 
-## 8. 可访问性
+## 8. 可访问性逐项清单
 
-- 表单具备单一 `<form>` 与显式提交按钮；回车提交与按钮提交行为一致。
-- 焦点顺序为「品牌 → 语言 → 登录方式 → 用户名 → 密码 → 附加项 → 主按钮 → 忘记密码 → 注册链接」。
-- 错误摘要使用 `role="alert"`，字段错误通过 `aria-describedby` 关联；错误出现后焦点移动到首个错误字段。
-- 第三方登录按钮提供可读名称（含提供商名称），图标不承载唯一语义。
-- 密码可见性切换、语言切换、验证码刷新均为可聚焦按钮，具备 `aria-label`。
-- 对比度：正文与背景、按钮文字与按钮背景、错误文字与背景均满足可读下限；品牌色不满足时自动派生可读前景色。
-- 动效遵循「减少动态效果」偏好，关闭非必要过渡。
-- 页面语言属性随当前语言切换更新，供读屏正确朗读。
+每项均为可判定的实现要求，验收时逐条勾选；「验证」列给出最小检查方式。
+
+| 编号 | 范围 | 要求 | 验证 |
+|---|---|---|---|
+| A11Y-AUTH-01 | 页面结构 | 登录/注册页有且仅有一个 `<main>` 与一个 `<form>`；标题层级从 `h1` 开始不跳级 | DOM 断言 |
+| A11Y-AUTH-02 | 标签关联 | 每个输入通过 `label for`/`id` 或 `aria-labelledby` 关联标签，占位符不作为唯一标签 | 检查器 + 读屏 |
+| A11Y-AUTH-03 | 语言 | 根节点 `lang` 随当前语言切换更新；整页自定义 HTML 场景下由外壳补 `lang` | 切换语言后读 DOM |
+| A11Y-AUTH-04 | 焦点顺序 | 顺序为品牌 → 语言 → 登录方式 → 用户名 → 密码 → 附加项 → 主按钮 → 忘记密码 → 注册链接；`tabindex` 不出现正值 | 键盘逐次 Tab |
+| A11Y-AUTH-05 | 焦点可见 | 所有可聚焦元素具备 `2px` 主色焦点环、偏移 `2px`，无 `outline: none` 无替代 | 视觉检查 |
+| A11Y-AUTH-06 | 键盘可达 | 回车提交与按钮提交等价；第三方登录、语言切换、密码可见性、验证码刷新均可仅用键盘触发 | 键盘全流程 |
+| A11Y-AUTH-07 | 错误播报 | 表单级错误容器 `role="alert"`；字段错误 `aria-invalid="true"` + `aria-describedby` 指向错误文本 | 读屏 + DOM 断言 |
+| A11Y-AUTH-08 | 错误聚焦 | 提交失败后焦点移动到首个错误字段，且不因重渲染丢失 | 手工 + 单测 |
+| A11Y-AUTH-09 | 加载状态 | 提交中按钮 `aria-busy="true"` 且保持宽度；骨架容器 `aria-hidden="true"` 避免朗读占位文本 | DOM 断言 |
+| A11Y-AUTH-10 | 密码可见性 | 眼睛按钮具 `aria-label`（显示/隐藏密码）与 `aria-pressed`，切换不移动焦点 | 手工 + 单测 |
+| A11Y-AUTH-11 | 第三方按钮 | 可读名称包含提供商名（如图标 + 文字），不依赖图标传达语义；图标 `aria-hidden="true"` | DOM 断言 |
+| A11Y-AUTH-12 | 对比度 | 正文、按钮文字、错误文字与背景对比度满足 WCAG AA；品牌色不达标时自动派生可读前景 | 对比度工具 |
+| A11Y-AUTH-13 | 动效 | 遵循 `prefers-reduced-motion: reduce`，关闭非必要过渡与位移动画 | 系统偏好切换 |
+| A11Y-AUTH-14 | 文字放大 | 200% 缩放与 320px 等效宽度下无内容截断、无横向滚动、按钮文案不被裁切 | 缩放回归 |
+| A11Y-AUTH-15 | 状态播报 | 验证码倒计时、发送成功、登录方式切换通过 `aria-live="polite"` 播报，不打断输入 | 读屏 |
+| A11Y-AUTH-16 | 定制页预览 | 预览帧为可聚焦区域并提供说明性 `aria-label`；预览内交互元素不进入主文档 Tab 序列 | 键盘 + DOM 断言 |
 
 ## 9. 响应式
 
@@ -371,6 +597,25 @@ type Branding = {
 | 整页 HTML | 与装饰字段互斥，保存时返回冲突提示；生效时记录审计 |
 | 预览 | 预览帧使用沙箱化容器，不继承页面会话能力 |
 
+### 12.4 登录方式派生与治理（已裁决）
+
+密码允许判定复用 `app_signin_config`，不新增布尔字段；闭集不进 Schema，落独立注册表。已裁决口径：
+
+| 项 | 裁决 | 目的 |
+|---|---|---|
+| 闭集承载 | 独立注册表 `contracts/registries/signin-methods.yaml`（待建）；PG 数组 `CHECK` 与 MySQL 无法同源，故不写入 DDL | 方言间不漂移 |
+| 规范键 | 前端 camelCase（`password`、`verificationCode`、`webauthn`…），`legacy_aliases` 兼容种子中的 `Password`、`WebAuthn`、`LDAP` 等展示值 | 单一写入口径，读侧兼容存量 |
+| 读写规范 | 读侧 mapper 规范化（去空白、大小写折叠、别名查表），未知值 fail-close 并告警；写侧只写规范键，未知值拒绝 | 防止拼写漂移误判状态 |
+| 必备属性 | 每个方法显式声明 `password_based` 与 `local_credential`；SSO-only 只看前者，MFA 只看后者 | 两个判断互不代偿 |
+| Schema 注释 | `signin_methods` 列注释写明空数组语义与别名兼容 | 语义随结构声明流传 |
+| 生成器 | `gen_signin_methods.py`（待建，落位 `scripts/`）生成 Go 常量与 TS 联合类型，接入零差异门禁 | 前后端同源 |
+| 校验门禁 | `check-signin-methods.py`（待建，落位 `scripts/`）校验字段显式、前端 Tab 键为规范键子集、别名与 mapper 双向覆盖、种子取值可映射、生成物零差异；`check-registry-sync.py` 纳入消费方 | 注册表有主 |
+| OpenAPI | `signinMethods` 描述补闭集来源、空数组语义与别名/大小写兼容 | 契约与实现一致 |
+| 派生入口 | 后端单一派生函数输出四态，前端只消费投影中的状态，不重复实现 | 判定不分叉 |
+| 状态表达 | `disabled`、`unconfigured`、`sso_only`、`mixed` 四态分离，禁用与仅外部登录不共用文案 | 处理路径不同 |
+
+明确不做：新增 `passwordLoginEnabled` 之类的布尔列或组织级开关；以组织维度覆盖应用维度；把空数组当作「显式禁用」；在 Schema 里写数组成员 `CHECK`。
+
 ## 13. 验收标准
 
 下表编号为设计验收判据，用于本规格的评审与回归勾选，不复用 `docs/acceptance-criteria.md` 的契约 AC 编号；正式 AC 需由产品与测试负责人在验收条件文档中单独登记。
@@ -389,6 +634,15 @@ type Branding = {
 | UXA10 | 租户 CSS 不逸出登录壳，`portal` 与文档其余部分样式不受影响 | 注入用例 |
 | UXA11 | 恶意 HTML/CSS 载荷被净化，脚本与事件属性不执行 | 安全用例 |
 | UXA12 | 定制页撤销/重做/重置在提交后状态正确 | 组件测试 |
+| UXA13 | 实现取值与 §3 的令牌实值和尺寸表逐项一致，组件内无未登记像素与色值 | 代码审查 + 视觉回归 |
+| UXA14 | `formOffset` 四档对齐符合 §3.4，非法值回落 `2`，仅 `4` 触发分栏 | 组件测试 |
+| UXA15 | 定制页恰有八个 `FormSection`，名称取自登记 i18n 键，字段归属无跨区重复 | 组件测试 + i18n 门禁 |
+| UXA16 | 密码允许判定按 §4.4 的派生式执行：空数组与含 Password 允许，显式非空不含 Password 为 SSO-only，`disable_signin=true` 为停用态，解析异常回落允许 | 策略矩阵用例（三条必测） |
+| UXA17 | §8 的十六条可访问性要求逐条可验证通过 | a11y 用例 + 手工清单 |
+| UXA18 | SSO-only 下跳过硬改密与密码过期但保留 MFA、凭据存在性与会话/令牌策略 | 集成用例 |
+| UXA19 | 自助改密按会话所属应用判定，不因组织级配置误放行或误拦截 | 集成用例（跨应用会话） |
+| UXA20 | 四态判定与合成符合 §4.5：`disabled` 优先、空数组为 `unconfigured`、显式非空无口令方法为 `sso_only`、含口令方法为 `mixed`；停用态标注来源且选择器置灰保原值 | 策略矩阵用例 |
+| UXA21 | 注册表与生成物同源：Go 常量与 TS 联合类型由 `gen_signin_methods.py` 生成且零差异，`check-signin-methods.py` 覆盖显式字段、Tab 键子集、别名与 mapper、种子取值 | 生成器与门禁 |
 
 ## 14. 待确认项
 
@@ -400,3 +654,9 @@ type Branding = {
 | Q-AUTH-04 | 整页 HTML 与装饰字段互斥时，是否允许强制覆盖保存 | 安全负责人 | 涉及审计与误配置风险 | 明确是否放行及审计要求 |
 | Q-AUTH-05 | 第三方登录按钮的品牌图标是否需要灰度与深色模式变体 | 设计负责人 | 依赖各提供商品牌规范 | 给出图标资产规范 |
 | Q-AUTH-06 | 移动端页眉页脚使用绝对定位时的安全间距基准值 | 设计负责人 | 影响小屏可用性 | 给出间距基准与上限 |
+
+已裁决项：
+
+1. Q-AUTH-07 已裁决：登录方式闭集落独立注册表 `contracts/registries/signin-methods.yaml`（待建），不写入 Schema 的数组成员约束；规范键用 camelCase，`legacy_aliases` 兼容存量展示值；读写两侧分别规范化与拒绝未知值；每个方法显式声明 `password_based` 与 `local_credential`（§4.5、§12.4）。
+2. SSO-only 判定以 `app_signin_config` 派生（§4.4），不新增 `passwordLoginEnabled` 等布尔字段；空数组视为未配置并允许密码。
+3. 组织级与应用级 `disable_signin` 取更严格者，四态命名与优先级见 §4.5。

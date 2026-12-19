@@ -1,7 +1,7 @@
 ---
 doc_id: GL-IAM-DES-016
 title: 提供商统一新建入口交互与视觉规格
-version: 1.0.2
+version: 1.0.3
 status: draft
 owner: 产品原型师
 approver: null
@@ -31,6 +31,7 @@ classification: internal
 
 | 版本 | 日期 | 编制/修改角色 | 修改说明 | 评审/批准 |
 |---|---|---|---|---|
+| 1.0.3 | 2026-12-19 | 文档工程师 | 字段能力注册表 `provider-fields.yaml` 已由 `a4b78f1` 落地，清除「（待建）尚无该文件」表述并改为按注册表校正文档 | 待评审 |
 | 1.0.2 | 2026-12-19 | 文档工程师 | front matter `upstream` 补 DES-001 设计导航，闭合双向追溯；无正文语义变更 | 待评审 |
 | 1.0.0 | 2026-12-19 | 产品原型师 | 建立身份/验证码/人脸识别/通知四类提供商共用入口、页面框架、差异化字段、状态矩阵、权限与契约建议 | 待评审 |
 | 1.0.1 | 2026-12-19 | 产品原型师 | 文档 ID 由 DES-013 调整为 DES-016，避让文档审查与重签计划占用的编号；正文内容不变 | 待评审 |
@@ -68,7 +69,7 @@ classification: internal
 | 专用创建请求按类别分流为 captcha/notification/face-id 三种载荷 | [代码事实] `web/src/pages/providers/provider-create-adapters.ts` | 分流属于提交层实现细节，不得回显为用户可见的第二套页面 |
 | `managed_via` 声明由专用子系统托管的 kind，统一端点拒绝写入并返回 422 + `meta.managedBy` | [契约事实] `contracts/registries/provider-kinds.yaml` | 托管类型在页面中必须显式提示并给出控制台跳转 |
 | 四类端点分别使用 `providers:*`、`captcha-providers:*`、`face-id-providers:*`、`notification-providers:*` 权限键 | [契约事实] `internal/transport/http/api/v1/*/routes.go` | 新建入口的可见性由权限集合推导，不能只看单一键 |
-| 字段能力注册表 `contracts/registries/provider-fields.yaml`（待建）尚无该文件 | [代码事实] `contracts/registries/` 目录清单 | 字段差异以本文矩阵为设计基线，注册表为落地契约 |
+| 字段能力注册表 `contracts/registries/provider-fields.yaml` 已落地，字段差异以注册表为准 | [代码事实] `contracts/registries/provider-fields.yaml` | 本文矩阵为设计基线，注册表为落地契约，两者不一致时按注册表修正文档 |
 | 统一写入路径、字段注册表与适配器端口为 DES-011 §6 的已裁决方向 | [契约事实] `docs/design/refactor/blueprint.md` | 本文不重新裁决实现路径，只把裁决翻译为可执行交互 |
 
 ## 3. 入口设计
