@@ -21,7 +21,8 @@ func TestRepositoryListOrganizationBoundaryRealPG(t *testing.T) {
 	if dsn == "" {
 		t.Skip("POSTGRES_TEST_DSN is required")
 	}
-	require.Contains(t, dsn, "_verify", "refusing non-verification database")
+	require.True(t, strings.Contains(dsn, "_verify") || strings.Contains(dsn, "_integration"),
+		"refusing non-isolated database; use a dedicated *_integration or *_verify database")
 
 	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 	defer cancel()

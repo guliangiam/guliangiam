@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"sort"
+	"sync"
 	"testing"
 	"time"
 
@@ -92,6 +93,24 @@ func replaySchema(db *sql.DB, t *testing.T) {
 	}
 }
 
+// schemaReplayMu serializes schema replay and seeding. Parallel cases inside one
+// package would otherwise issue DDL concurrently against the same database,
+// which PostgreSQL rejects with "tuple concurrently updated" (SQLSTATE XX000).
+var schemaReplayMu sync.Mutex
+
+// replayLocked applies the migration chain and seed under the package lock.
+func replayLocked(db *sql.DB, seedPath string, t *testing.T) {
+	t.Helper()
+
+	schemaReplayMu.Lock()
+	defer schemaReplayMu.Unlock()
+
+	replaySchema(db, t)
+	if err := executeSQLFile(db, seedPath); err != nil {
+		t.Logf("warning: failed to execute V2 seed (non-fatal): %v", err)
+	}
+}
+
 // Fixed ids the repository integration cases reference. They are exported so
 // the fixtures below and the tests cannot drift apart.
 const (
@@ -120,10 +139,7 @@ func SetupPostgres(ctx context.Context, t *testing.T) *PostgresContainer {
 
 		requireRLSBypass(ctx, t, db)
 
-		replaySchema(db, t)
-		if err := executeSQLFile(db, seedPath); err != nil {
-			t.Logf("warning: failed to execute V2 seed (non-fatal): %v", err)
-		}
+		replayLocked(db, seedPath, t)
 
 		t.Logf("integration tests running against POSTGRES_TEST_DSN")
 		return &PostgresContainer{Dsn: dsn, external: true}
@@ -155,11 +171,7 @@ func SetupPostgres(ctx context.Context, t *testing.T) *PostgresContainer {
 	}
 	defer db.Close()
 
-	replaySchema(db, t)
-
-	if err := executeSQLFile(db, seedPath); err != nil {
-		t.Logf("warning: failed to execute V2 seed (non-fatal): %v", err)
-	}
+	replayLocked(db, seedPath, t)
 
 	return &PostgresContainer{
 		Container: pgContainer,
