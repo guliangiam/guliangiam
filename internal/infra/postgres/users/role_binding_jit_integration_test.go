@@ -4,7 +4,6 @@ package users
 
 import (
 	"context"
-	"os"
 	"strings"
 	"testing"
 	"time"
@@ -19,7 +18,7 @@ import (
 // back transaction. The caller must be a non-superuser role with tenant GUC
 // set, matching production RLS rather than a superuser shortcut.
 func TestRoleBindings_JITProvenanceIsProtected(t *testing.T) {
-	dsn := strings.TrimSpace(os.Getenv("POSTGRES_TEST_DSN"))
+	dsn := rlsTestDSN()
 	if dsn == "" {
 		t.Skip("POSTGRES_TEST_DSN is required for real PG JIT binding evidence")
 	}

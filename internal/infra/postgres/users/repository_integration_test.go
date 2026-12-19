@@ -18,13 +18,24 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+// rlsTestDSN returns the DSN for cases that assert RLS as a non-superuser.
+// POSTGRES_TEST_DSN stays the privileged setup DSN because SetupPostgres
+// requires BYPASSRLS to replay and truncate; a superuser shortcut would make
+// every RLS assertion vacuous, so those cases need their own role.
+func rlsTestDSN() string {
+	if dsn := strings.TrimSpace(os.Getenv("POSTGRES_RLS_TEST_DSN")); dsn != "" {
+		return dsn
+	}
+	return strings.TrimSpace(os.Getenv("POSTGRES_TEST_DSN"))
+}
+
 // TestUserContactVerification_RealRLS exercises the guarded single-channel
 // UPDATE with a non-superuser role and the ordinary tenant GUC. It creates and
 // removes only its own organization/user; the database must be an isolated
 // integration/verify database because the package's legacy test setup replays
-// V1 and truncates tables.
+// the schema chain and truncates tables.
 func TestUserContactVerification_RealRLS(t *testing.T) {
-	dsn := strings.TrimSpace(os.Getenv("POSTGRES_TEST_DSN"))
+	dsn := rlsTestDSN()
 	if dsn == "" {
 		t.Skip("POSTGRES_TEST_DSN is required for real PostgreSQL contact verification evidence")
 	}
