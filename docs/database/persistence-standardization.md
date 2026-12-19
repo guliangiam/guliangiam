@@ -117,7 +117,7 @@ classification: internal
 | `go test ./internal/infra/postgres/querykit/` | PASS（ident/filter/page/query/batch/crud 单测） |
 | `go test ./internal/infra/postgres/metering/ ./internal/infra/postgres/outbox/ ./internal/infra/postgres/actions/ ./internal/infra/syncer/` | PASS |
 | `go test ./internal/platform/db/` | PASS（拆分器、锁预估、账本/镜像对账、嵌入迁移链体检） |
-| `go run ./cmd/migrate verify` | PASS：34 个迁移单元，校验和与顺序一致（无 DSN，仅镜像内校验） |
+| `go run ./cmd/migrate verify` | PASS：35 个迁移单元，校验和与顺序一致（无 DSN，仅镜像内校验） |
 | `go run ./cmd/migrate plan` | PASS：输出各版本语句数、对象锁与数据丢失标记 |
 | `bash scripts/check-migrations.sh` | PASS |
 | `bash scripts/check-generated-zero-diff.sh` | PASS |
@@ -133,6 +133,7 @@ classification: internal
 | `bash scripts/check-layers.sh` / `check-module-boundaries.sh --strict` | PASS |
 | `python3 scripts/check-sql-runtime.py` | SKIP：无 `SQL_CHECK_DSN`/`POSTGRES_DSN`/`DATABASE_URL` |
 | 真实迁移重放（V1→V33 两次幂等）、回滚、锁等待、执行计划 | **未执行** `[待确认]`：环境无 PostgreSQL/Docker |
+| `go test ./...` | 除 `internal/infra/postgres` 的 4 个 `TestDBTX_*_Integration`（`pgxpool.Ping` 需要可达 PostgreSQL）外全部通过；这 4 项与本阶段改动无关，属环境依赖 |
 
 ## 7. 剩余缺口与下一阶段
 
