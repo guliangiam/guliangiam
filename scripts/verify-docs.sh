@@ -384,6 +384,9 @@ if [[ "${RUN_CODE_CHECKS:-0}" == "1" ]]; then
   # Provider 字段能力注册表（DES-016）：provider-fields.yaml 的分区顺序、七分区可用性、
   # 类别闭集与族覆盖必须与前端投影逐项一致；注册表与实现漂移等于能力矩阵失效。
   run_gate check-provider-fields python3 scripts/check-provider-fields.py
+  # 登录方式闭集（DES-015 §4.5 / Q-AUTH-07）：注册表必须与 Go/TS 生成物、前端 Tab 键
+  # 和种子取值四方一致。任一处悬空都会让四态判定 fail-close，或把 webauthn 误当口令。
+  run_gate check-signin-methods python3 scripts/check-signin-methods.py
   # 弃用权限键（DES-016 §权限键收敛）：deprecated 条目必须有 replaced_by/kind_scope/
   # deprecated_since，且与 PEP 运行期「旧键 → kind」表一致，否则旧键可能跨 kind 生效。
   run_gate check-deprecated-permissions python3 scripts/check-deprecated-permissions.py

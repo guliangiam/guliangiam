@@ -209,6 +209,17 @@ func (r *byIDOrgRepo) GetBySlugPublic(_ context.Context, slug string) (*orgdomai
 	return nil, apperrors.NewNotFound("organization not found")
 }
 
+// GetByID 供公开投影的组织级停用位读取（DES-015 §4.5）：入口按应用行自带的
+// organization_id 读组织，不走 slug 解析。
+func (r *byIDOrgRepo) GetByID(_ context.Context, id string) (*orgdomain.Organization, error) {
+	for _, o := range r.orgs {
+		if o.ID == id {
+			return o, nil
+		}
+	}
+	return nil, apperrors.NewNotFound("organization not found")
+}
+
 // byIDProviderRepo backs the provider-binding existence check: an id outside the
 // requested organization is NotFound, exactly like the postgres repository.
 type byIDProviderRepo struct {

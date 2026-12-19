@@ -18437,8 +18437,40 @@ components:
           type: string
         signinMethods:
           type: array
+          description: >-
+            登录方式闭集。取值来源为 contracts/registries/signin-methods.yaml 的规范键
+            （camelCase，例如 password / ldap / verificationCode / webauthn）。
+            空数组不等于禁用：它表示未配置，等同允许口令登录（存量行为）；
+            只有显式非空且不含任何 password_based 方法时才是 SSO-only。
+            读取兼容历史展示值（Password / WebAuthn / LDAP，大小写与首尾空白不敏感），
+            写入只落规范键，未知值返回 422 字段级错误。
           items:
             type: string
+        signinState:
+          type: object
+          description: >-
+            四态判定的服务端投影（DES-015 §4.5），登录页只消费它，不重复实现判定。
+            state 取值 disabled / unconfigured / sso_only / mixed；
+            组织级与应用的 disable_signin 取更严格者，disabledSource 标注来源。
+          properties:
+            state:
+              type: string
+              enum: [disabled, unconfigured, sso_only, mixed]
+            passwordAllowed:
+              type: boolean
+            localCredential:
+              type: boolean
+            passwordPolicyApplies:
+              type: boolean
+            mfaRequired:
+              type: boolean
+            disabledSource:
+              type: string
+              enum: [none, organization, application, organization_and_application]
+            unknownMethods:
+              type: array
+              items:
+                type: string
         signinItems:
           type: array
           items:

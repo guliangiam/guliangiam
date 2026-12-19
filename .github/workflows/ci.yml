@@ -392,6 +392,8 @@ jobs:
         run: python3 scripts/check-registry-sync.py
       - name: Provider field capability registry gate
         run: python3 scripts/check-provider-fields.py
+      - name: Signin method registry gate
+        run: python3 scripts/check-signin-methods.py
       - name: Deprecated permission key gate
         run: python3 scripts/check-deprecated-permissions.py
       - name: Revision handler gate

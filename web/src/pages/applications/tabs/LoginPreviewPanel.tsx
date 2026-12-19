@@ -22,6 +22,7 @@ import {
   type SigninItemConfig,
 } from "@/shared/lib/auth-signin-items";
 import { sanitizeHtml } from "@/shared/lib/dom-purify";
+import { resolveSigninState } from "@/shared/lib/signin-state";
 import { renderSigninItemCss } from "@/shared/ui/SigninItemStyle";
 import { LoginShellLayout } from "@/pages/auth/LoginShellLayout";
 import { LoginHeaderSection } from "@/pages/auth/LoginHeaderSection";
@@ -60,6 +61,8 @@ type LoginPreviewPanelProps = {
   applicationDescription?: string;
   logoUrl?: string;
   signinItems?: SigninItem[];
+  /** 应用登录方式（`app_signin_config.signin_methods`）：预览与真实页同一四态判定。 */
+  signinMethods?: string[];
   /** 已保存应用的真实第三方登录绑定（与真实登录页同源字段，非预览桩数据）。 */
   providers?: ApplicationItem["providers"];
   /** 组织自身的语言列表（真实页取 application.organizationObj.languages）。 */
@@ -133,6 +136,7 @@ export function LoginPreviewPanel({
   applicationDescription,
   logoUrl,
   signinItems,
+  signinMethods,
   providers,
   organizationLanguages,
   applicationId,
@@ -177,6 +181,7 @@ export function LoginPreviewPanel({
         organization: "built-in",
         providers: providers ?? [],
         signinItems: configItems,
+        signinMethods: signinMethods ?? [],
       }) as unknown as ApplicationItem,
     [
       applicationId,
@@ -187,6 +192,7 @@ export function LoginPreviewPanel({
       forgetUrl,
       organizationId,
       providers,
+      signinMethods,
       signupUrl,
     ],
   );
@@ -203,9 +209,15 @@ export function LoginPreviewPanel({
     [browserCaps, pseudoApplication],
   );
 
+  // 四态投影与真实页同一派生：SSO-only 下预览同步隐藏口令项与口令 Tab。
+  const previewSigninState = useMemo(
+    () => resolveSigninState(pseudoApplication),
+    [pseudoApplication],
+  );
+
   const signinMethodTabs = useMemo(
-    () => getSigninMethodTabs(pseudoApplication, signinCapabilities),
-    [pseudoApplication, signinCapabilities],
+    () => getSigninMethodTabs(pseudoApplication, signinCapabilities, previewSigninState),
+    [pseudoApplication, signinCapabilities, previewSigninState],
   );
 
   // 当前方式对应 tab 被禁用（如关闭 Password 登录项）时，自动回退首个可用方式 ——
@@ -279,7 +291,10 @@ export function LoginPreviewPanel({
   // 与真实 LoginSigninForm.renderOrderedSigninFormItem 同一 switch 结构，
   // 分支内直接调用真实 item 组件，stub 仅用于满足交互态 props。
   const renderFormItem = (item: SigninItemConfig, index: number) => {
-    if (!isSigninItemShown(item) && item.name !== "Forgot password?") {
+    if (
+      !isSigninItemShown(item, { passwordAllowed: previewSigninState.passwordAllowed }) &&
+      item.name !== "Forgot password?"
+    ) {
       return null;
     }
 

@@ -8,7 +8,7 @@ import {
 } from "@/shared/lib/auth-captcha-shim";
 import {
   getSigninItems,
-  isPasswordMethod,
+  usesPasswordInput,
   isSigninItemShown,
   type LoginMethodKey,
 } from "@/shared/lib/auth-signin-items";
@@ -57,7 +57,7 @@ export function useCaptchaFlow(values: UseCaptchaFlowValues) {
     ],
     enabled:
       captchaRule !== "Never" &&
-      isPasswordMethod(loginMethod) &&
+      usesPasswordInput(loginMethod) &&
       Boolean(watchedOrganization && watchedUsername && watchedApplication),
     queryFn: async () => getCaptchaStatus({ organizationId: watchedOrganization }),
   });

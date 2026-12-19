@@ -1,7 +1,7 @@
 ---
 doc_id: GL-IAM-DES-015
 title: 登录注册与应用界面定制视觉交互规格
-version: 1.3.0
+version: 1.3.1
 status: draft
 owner: 产品原型师
 approver: null
@@ -30,6 +30,7 @@ classification: internal
 
 | 版本 | 日期 | 编制/修改角色 | 修改说明 | 评审/批准 |
 |---|---|---|---|---|
+| 1.3.1 | 2026-12-19 | 产品原型师 | 落地 §4.5：新建 `contracts/registries/signin-methods.yaml`（11 方法 / 15 别名 / 2 个仅前端子模式）、`scripts/gen_signin_methods.py` 生成 Go+TS、`scripts/check-signin-methods.py` 四向校验并接线 verify-docs/CI/Makefile/零差异；后端单一派生 `DeriveSigninState` 输出四态投影 `signinState`，写侧规范化并拒绝未知值；前端拆分 `isPasswordBased`/`usesPasswordInput` 并消费投影；移除目标态（待建）标记 | 待评审 |
 | 1.3.0 | 2026-12-19 | 产品原型师 | 按 Q-AUTH-07 裁决新增 §4.5：登录方式闭集落独立注册表（camelCase 规范键 + `legacy_aliases`、读写规范化、未知值 fail-close）、显式 `password_based`/`local_credential` 双属性、四态判定与组织/应用合成、前端派生拆分、生成器与门禁、五条必测；同步 §12.4 与判据；目标态注册表与生成/校验脚本按（待建）标注，避免写成既有路径 | 待评审 |
 | 1.2.0 | 2026-12-19 | 产品原型师 | 按架构裁决改写 §4.4：SSO-only 由 `app_signin_config` 派生（空数组允许密码、显式非空不含 Password 才 SSO-only、异常 fail-close）、跳过项与保留项清单、按会话所属应用判定自助改密、三条必测用例；新增 §12.4 治理建议与 UXA18/UXA19 | 待评审 |
 | 1.1.0 | 2026-12-19 | 产品原型师 | 补充实现级基线：令牌实值与精确尺寸、`formOffset` 四档对齐、八个 `FormSection` 名称与字段边界、逐项可访问性清单、Password 强制可见与 SSO-only 例外 | 待评审 |
@@ -260,7 +261,7 @@ SSO-only 生效后跳过与口令生命周期绑定的强制项，但安全基�
 
 闭集不放进 Schema：PostgreSQL 数组 `CHECK` 与 MySQL 方言无法同源，语义一旦写进 DDL 就会在方言间漂移。登录方式闭集由独立注册表承载，Schema 只保留 `TEXT[]` 存储与列注释。
 
-注册表位置：`contracts/registries/signin-methods.yaml`（待建）。结构约定（键名为规范键，全部显式声明，不允许缺省继承）：
+注册表位置：`contracts/registries/signin-methods.yaml`。结构约定（键名为规范键，全部显式声明，不允许缺省继承）：
 
 ```yaml
 version: 1
@@ -333,8 +334,8 @@ methods:
 
 | 门禁 | 职责 |
 |---|---|
-| `gen_signin_methods.py`（待建，落位 `scripts/`） | 由注册表生成 Go 常量与 TS 联合类型；`--check` 参与零差异门禁 |
-| `check-signin-methods.py`（待建，落位 `scripts/`） | 校验每个方法显式声明两个布尔、前端 Tab 键为规范键子集、别名与 mapper 双向覆盖无悬空、种子中的取值可全部映射、生成物零差异 |
+| `scripts/gen_signin_methods.py` | 由注册表生成 Go 常量与 TS 联合类型；`--check` 参与零差异门禁 |
+| `scripts/check-signin-methods.py` | 校验每个方法显式声明两个布尔、前端 Tab 键为规范键子集、别名与 mapper 双向覆盖无悬空、种子中的取值可全部映射、生成物零差异 |
 | OpenAPI | `signinMethods` 描述写明闭集来源、空数组语义与大小写/别名兼容 |
 | `scripts/check-registry-sync.py` | 把新注册表纳入消费方登记，避免注册表存在但无人校验 |
 
@@ -603,13 +604,13 @@ type Branding = {
 
 | 项 | 裁决 | 目的 |
 |---|---|---|
-| 闭集承载 | 独立注册表 `contracts/registries/signin-methods.yaml`（待建）；PG 数组 `CHECK` 与 MySQL 无法同源，故不写入 DDL | 方言间不漂移 |
+| 闭集承载 | 独立注册表 `contracts/registries/signin-methods.yaml`；PG 数组 `CHECK` 与 MySQL 无法同源，故不写入 DDL | 方言间不漂移 |
 | 规范键 | 前端 camelCase（`password`、`verificationCode`、`webauthn`…），`legacy_aliases` 兼容种子中的 `Password`、`WebAuthn`、`LDAP` 等展示值 | 单一写入口径，读侧兼容存量 |
 | 读写规范 | 读侧 mapper 规范化（去空白、大小写折叠、别名查表），未知值 fail-close 并告警；写侧只写规范键，未知值拒绝 | 防止拼写漂移误判状态 |
 | 必备属性 | 每个方法显式声明 `password_based` 与 `local_credential`；SSO-only 只看前者，MFA 只看后者 | 两个判断互不代偿 |
 | Schema 注释 | `signin_methods` 列注释写明空数组语义与别名兼容 | 语义随结构声明流传 |
-| 生成器 | `gen_signin_methods.py`（待建，落位 `scripts/`）生成 Go 常量与 TS 联合类型，接入零差异门禁 | 前后端同源 |
-| 校验门禁 | `check-signin-methods.py`（待建，落位 `scripts/`）校验字段显式、前端 Tab 键为规范键子集、别名与 mapper 双向覆盖、种子取值可映射、生成物零差异；`check-registry-sync.py` 纳入消费方 | 注册表有主 |
+| 生成器 | `scripts/gen_signin_methods.py`生成 Go 常量与 TS 联合类型，接入零差异门禁 | 前后端同源 |
+| 校验门禁 | `scripts/check-signin-methods.py`校验字段显式、前端 Tab 键为规范键子集、别名与 mapper 双向覆盖、种子取值可映射、生成物零差异；`check-registry-sync.py` 纳入消费方 | 注册表有主 |
 | OpenAPI | `signinMethods` 描述补闭集来源、空数组语义与别名/大小写兼容 | 契约与实现一致 |
 | 派生入口 | 后端单一派生函数输出四态，前端只消费投影中的状态，不重复实现 | 判定不分叉 |
 | 状态表达 | `disabled`、`unconfigured`、`sso_only`、`mixed` 四态分离，禁用与仅外部登录不共用文案 | 处理路径不同 |
@@ -657,6 +658,6 @@ type Branding = {
 
 已裁决项：
 
-1. Q-AUTH-07 已裁决：登录方式闭集落独立注册表 `contracts/registries/signin-methods.yaml`（待建），不写入 Schema 的数组成员约束；规范键用 camelCase，`legacy_aliases` 兼容存量展示值；读写两侧分别规范化与拒绝未知值；每个方法显式声明 `password_based` 与 `local_credential`（§4.5、§12.4）。
+1. Q-AUTH-07 已裁决：登录方式闭集落独立注册表 `contracts/registries/signin-methods.yaml`，不写入 Schema 的数组成员约束；规范键用 camelCase，`legacy_aliases` 兼容存量展示值；读写两侧分别规范化与拒绝未知值；每个方法显式声明 `password_based` 与 `local_credential`（§4.5、§12.4）。
 2. SSO-only 判定以 `app_signin_config` 派生（§4.4），不新增 `passwordLoginEnabled` 等布尔字段；空数组视为未配置并允许密码。
 3. 组织级与应用级 `disable_signin` 取更严格者，四态命名与优先级见 §4.5。

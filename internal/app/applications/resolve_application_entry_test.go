@@ -10,6 +10,7 @@ import (
 
 	appuow "github.com/guliangiam/guliangiam/internal/app/uow"
 	domain "github.com/guliangiam/guliangiam/internal/domain/applications"
+	orgdomain "github.com/guliangiam/guliangiam/internal/domain/organizations"
 	apperrors "github.com/guliangiam/guliangiam/internal/platform/errors"
 	"github.com/guliangiam/guliangiam/internal/platform/tenantctx"
 )
@@ -91,8 +92,13 @@ func TestService_GetApplicationPublicBySlugOnly_UniqueMatch(t *testing.T) {
 	}
 	withinTransactionRan := false
 	svc := Service{Clock: clock.SystemClock{}, UOW: &entryLookupUOW{
-		appTestUOW: &appTestUOW{appRepo: repo.mockApplicationRepo, withinTransactionRan: &withinTransactionRan},
-		repo:       repo,
+		appTestUOW: &appTestUOW{
+			appRepo:              repo.mockApplicationRepo,
+			withinTransactionRan: &withinTransactionRan,
+			// 四态判定需要组织级停用位：入口解析按匹配行里的可信 organization_id 读组织。
+			orgRepo: &appTestOrgRepo{orgs: []*orgdomain.Organization{{ID: "org-1", Slug: "ccbupt"}}},
+		},
+		repo: repo,
 	}}
 
 	detail, err := svc.GetApplicationPublicBySlugOnly(context.Background(), "lims")
@@ -178,7 +184,7 @@ func TestService_GetApplicationPublicBySlugOnly_RepositoryWithoutEntryReader(t *
 
 func TestApplicationPublicDetail_CarriesOrganizationSlug(t *testing.T) {
 	payload, err := json.Marshal(withOrganizationSlug(
-		toPublicDetail(&domain.Application{ID: "app-1", OrganizationID: "org-1", Slug: "lims"}),
+		toPublicDetail(&domain.Application{ID: "app-1", OrganizationID: "org-1", Slug: "lims"}, false),
 		"ccbupt",
 	))
 	if err != nil {

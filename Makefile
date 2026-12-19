@@ -137,6 +137,7 @@ check-rls-policy-content: ## RLS POLICY 内容门禁 — 拦截 USING TRUE 恒�
 check-all: ## 一次性跑所有静态 + 运行时门禁 (需要可连接的 PostgreSQL).
 	bash scripts/check-layers.sh
 	python3 scripts/check-provider-fields.py
+	python3 scripts/check-signin-methods.py
 	python3 scripts/check-deprecated-permissions.py
 	python3 scripts/check-revision-handlers.py
 	python3 scripts/check-schema-parity.py --file db/generated/postgresql/current.up.sql

@@ -3,6 +3,7 @@ package auth
 import (
 	"context"
 
+	appdomain "github.com/guliangiam/guliangiam/internal/domain/applications"
 	providerdomain "github.com/guliangiam/guliangiam/internal/domain/providers"
 	apperrors "github.com/guliangiam/guliangiam/internal/platform/errors"
 )
@@ -35,6 +36,9 @@ type AppLoginApplication struct {
 	EnableSignup     bool     `json:"enableSignup"`
 	EnablePassword   bool     `json:"enablePassword"`
 	EnableCodeSignin bool     `json:"enableCodeSignin"`
+	// SigninState 与 applications/resolve 同一派生结果（DES-015 §4.5）：登录页只消费
+	// 这一份投影，四态判定不在前端或协议侧各自实现。
+	SigninState appdomain.SigninStateProjection `json:"signinState"`
 }
 
 // AppLoginProvider contains provider details for the login page.
@@ -83,8 +87,13 @@ func (s *Service) GetAppLogin(ctx context.Context, orgSlug, appSlug string) (*Ap
 				Logo:             app.Logo,
 				SigninMethods:    app.SigninMethods,
 				EnableSignup:     app.EnableSignup,
-				EnablePassword:   app.PasswordEnabled(),
+				EnablePassword:   app.PasswordLoginEnabled(),
 				EnableCodeSignin: app.CodeSigninEnabled(),
+				SigninState: appdomain.DeriveSigninState(
+					org.DisableSignin,
+					app.DisableSignin,
+					app.SigninMethods,
+				),
 			}
 		}
 	}

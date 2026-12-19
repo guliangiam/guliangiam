@@ -28,6 +28,7 @@ REGISTRIES = [
     "events.yaml", "lifecycle.yaml", "permissions.yaml", "dr.yaml",
     "referential-integrity.yaml", "crypto.yaml",
     "password-change-exempt-routes.yaml", "doc-ids.yaml", "type-safety.yaml",
+    "signin-methods.yaml",
 ]
 
 # 由其他门禁脚本消费的注册表：本脚本不重复解析，但严格模式校验消费方真实存在且引用该文件
@@ -37,6 +38,7 @@ DELEGATED_CONSUMERS = {
     "known-red.yaml": "scripts/verify-docs.sh",
     "doc-ids.yaml": "scripts/check-doc-ids.py",
     "type-safety.yaml": "scripts/check-type-safety.py",
+    "signin-methods.yaml": "scripts/check-signin-methods.py",
 }
 
 # 本门禁实际解析过的注册表（_load_yaml 自动记录）

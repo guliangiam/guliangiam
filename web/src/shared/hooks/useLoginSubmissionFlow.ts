@@ -6,7 +6,7 @@ import { passkeyErrorMessage } from "@/pages/auth/passkey-error";
 import {
   getSigninMethodName,
   getLoginVerificationChannel,
-  isPasswordMethod,
+  usesPasswordInput,
   isVerificationCodeMethod,
   type LoginMethodKey,
 } from "@/shared/lib/auth-signin-items";
@@ -119,7 +119,7 @@ export function useLoginSubmissionFlow<
         signinMethod: getSigninMethodName(loginMethod),
         organization: formValues.organization,
         username: formValues.username,
-        password: isPasswordMethod(loginMethod) ? formValues.password : "",
+        password: usesPasswordInput(loginMethod) ? formValues.password : "",
         code: isVerificationCodeMethod(loginMethod) ? formValues.code : undefined,
         application: formValues.application,
         ...createCaptchaPayload(formValues.captchaToken),

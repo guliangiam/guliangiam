@@ -324,6 +324,9 @@ export function UiCustomizationTab({
   // 登录预览的真实化输入（OPEN-FE-12）：绑定项来自本表单（ProvidersTab 编辑的同一份
   // providerItems），提供商档案与组织语言列表按同一 queryKey 复用既有缓存查询。
   const previewProviderItems = Form.useWatch("providerItems", { form, preserve: true });
+  // 登录方式（认证 Tab 的同一份表单值）：预览据此做与真实页同一四态判定，
+  // 否则 SSO-only 配置在预览里仍会显示口令输入框。
+  const previewSigninMethods = Form.useWatch("signinMethods", { form, preserve: true });
   const previewProvidersQuery = useProviderOptions(owner, { enabled: Boolean(owner) });
   const previewOrganizationQuery = useQuery({
     queryKey: ["organizations", "settings", owner],
@@ -449,6 +452,7 @@ export function UiCustomizationTab({
           applicationDescription={description ?? undefined}
           logoUrl={logo ?? undefined}
           signinItems={mergedSigninItems as unknown as ApplicationConfigFormValues["signinItems"]}
+          signinMethods={previewSigninMethods}
           providers={previewProviders}
           organizationLanguages={previewOrganizationLanguages}
           applicationId={applicationId}

@@ -203,6 +203,20 @@ export const userDetailSchema = z
   })
   .passthrough();
 
+export const signinStateSchema = z
+  .object({
+    state: z.enum(["disabled", "unconfigured", "sso_only", "mixed"]),
+    passwordAllowed: z.boolean(),
+    localCredential: z.boolean(),
+    passwordPolicyApplies: z.boolean(),
+    mfaRequired: z.boolean(),
+    disabledSource: z
+      .enum(["none", "organization", "application", "organization_and_application"])
+      .default("none"),
+    unknownMethods: z.array(z.string()).optional(),
+  })
+  .passthrough();
+
 export const applicationSchema = z
   .object({
     id: z.string().optional().nullable(),
@@ -233,6 +247,10 @@ export const applicationSchema = z
     signinItems: z.array(signinItemSchema).optional().nullable(),
     signupItems: z.array(signinItemSchema).optional().nullable(),
     signinMethods: z.array(z.string()).optional().nullable(),
+    // DES-015 §4.5：组织/应用停用位与四态投影。登录页只消费 signinState；
+    // 旧载荷缺失投影时才回落到 signinMethods + disableSignin 的本地派生。
+    disableSignin: z.boolean().optional().nullable(),
+    signinState: signinStateSchema.optional().nullable(),
     organizationObj: applicationOrganizationSchema.optional().nullable(),
     providers: z
       .array(z.union([applicationProviderItemSchema, z.string()]))
