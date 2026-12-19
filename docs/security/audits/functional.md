@@ -1,7 +1,7 @@
 ---
 doc_id: GL-IAM-SEC-003
 title: 功能安全审计
-version: 1.1.0
+version: 1.2.0
 status: draft
 owner: 安全负责人
 approver: null
@@ -28,6 +28,7 @@ classification: internal
 |---|---|---|---|---|
 | 1.0.0 | 2026-12-19 | 安全负责人 | 建立功能安全审计的范围、证据入口与结论登记结构 | 待评审 |
 | 1.1.0 | 2026-12-20 | 安全负责人（文档工程师代笔） | 按冻结基线 `F=e62079af` 执行错误契约、迁移与回滚门禁，登记 11 处 400/422 语义不一致与真实回滚缺口 | 待评审 |
+| 1.2.0 | 2026-12-20 | 安全负责人（文档工程师代笔） | 补入 E2E 首轮 42 例结果（37 通过/5 失败）与 F1–F5，更新结论和 OpenAPI operation 覆盖 3.97% | 待评审 |
 
 ## 1. 范围与判据
 
@@ -46,6 +47,10 @@ classification: internal
 | 回滚方案 | `docs/operations/rollback.md` 的触发、应用回滚、数据库回滚、验证 | 结构完整；真实演练未执行 | L1–L2 |
 | API/OpenAPI 契约 | `python3 scripts/check-api-contract.sh`、`bash scripts/check-openapi-contract.sh` | PASS：780 operations、565 paths、0 dangling | L3 |
 | 故障注入 | Redis/DB/Outbox 超时、断连、重复回调 | NOT_RUN：无隔离实例 | L5 缺失 |
+| E2E 首轮 | Playwright 42 例（E2E 报告待共享盘路径） | **37 通过 / 5 失败**：F1–F5 | L5 |
+| OpenAPI operation 覆盖 | 已执行 E2E 命中的 operation / `openapi.yaml` 总数 | **31/780 = 3.97%** | L5 |
+
+E2E 首轮失败明细：F1 非管理员访问管理面返回 503 `authorization engine unavailable`（P1）；F2 SSO-only 组织仍可用口令登录并返回 200（P1）；F3 应用 `enableSignup=false` 时注册仍返回 201（P2）；F4 未注册 `providerType` 被静默当作 `custom`（P2）；F5 身份概览触发 antd `Space direction` 弃用告警（P2）。E2E 报告将放共享盘，收到路径后补入证据链接；本报告不以 37/42 或 3.97% 宣称通过。
 
 `check-error-semantics.py` 的 11 处定位（均为“可解析、可绑定但语义不合法”却返回 400）：
 
@@ -70,16 +75,22 @@ internal/app/ldaps/validation.go:40       filter must not contain a raw NUL byte
 | F-SEC-003-01 | P1 | 上表 11 处应用校验 | `python3 scripts/check-error-semantics.py` | 客户端无法区分“报文畸形”与“改一个字段可成功”，错误契约不一致；总门禁失败 | 将语义校验改为 `NewWithMeta(CodeUnprocessableEntity, …, meta)` 或枚举闭集；逐条补 422 回归，复验门禁退出 0 | AC-API-001/002 |
 | F-SEC-003-02 | P1 | 迁移回滚与真实重放 | `check-rollback-independence.sh` 无 `DATABASE_URL` | 回滚脚本只证明静态配对，不能证明真实库可回滚；DBP-12 仍开放 | 在隔离 PG 执行 V1→V33 重放、V2→V33 down 回滚与二次启动；附库名、退出码、耗时 | DBP-12（DBD-006） |
 | F-SEC-003-03 | P2 | Redis/DB/Outbox 故障路径 | 无隔离实例，未执行故障注入 | 降级开关、租约回收、重放与告警行为未验证；不能证明故障可恢复 | 按威胁模型“纵深防御”矩阵注入 Redis 不可用、DB 断连、重复回调、worker 争用；附真实环境日志 | OPEN-API-106 |
+| F-SEC-003-04 | P1 | 管理面授权引擎（F1） | E2E：非管理员访问管理面返回 503 `authorization engine unavailable` | 授权引擎不可用时管理面整体不可用；fail-close 正确但可用性/降级未达预期，非管理员无法完成被授权操作 | 定位 503 触发条件（nil/Enforce 错误、策略加载、缓存）；补授权引擎故障的降级/告警与可复现回归，确认非管理员被 403 而非 503（或按设计明确 503 的适用范围） | AC-PERM-001/002；SEC-003 F1 |
+| F-SEC-003-05 | P1 | 认证策略（F2） | E2E：SSO-only 组织使用口令登录仍返回 200 | 组织认证策略未被登录路径强制执行，可能绕过 SSO-only 安全默认值 | 在口令登录入口校验组织 `sso_only`/认证策略并拒绝 403/422；补 SSO-only 正负 E2E，确认协议登录不受误伤 | AC-AUTH-005/010；SEC-003 F2 |
+| F-SEC-003-06 | P2 | 注册开关（F3） | E2E：应用 `enableSignup=false` 时注册返回 201 | 注册开关未在服务端强制，可能产生非预期账号与数据 | 在注册用例/路由双重校验 `enableSignup`，关闭时返回 403/404；补开关关闭的 E2E 与审计断言 | AC-AUTH-007；SEC-003 F3；SEC-004 F3 |
+| F-SEC-003-07 | P2 | Provider 类型（F4） | E2E：未注册 `providerType` 被静默归为 `custom` | 未登记类型绕过注册表校验，可能落入错误字段/权限/托管分支 | 未注册类型应返回 422 而不是默认 `custom`；补 provider kind/type 负向 E2E，保留已登记 `custom` 的显式用例 | AC-PROV-001；SEC-003 F4 |
+| F-SEC-003-08 | P2 | 身份概览（F5） | E2E：antd `Space direction` 弃用告警 | 前端依赖弃用 API，后续升级可能破坏布局/交互；当前不影响安全判据 | 按 antd 6 的 `orientation`/`vertical` 迁移，补组件与视觉回归；复验 E2E 无该告警 | SEC-003 F5 |
 
 ## 4. 结论
 
-**不通过。** 错误写入器、迁移链与 OpenAPI 契约通过，但 `check-error-semantics.py` 实测 11 处 400/422 语义不一致，属于已确认的契约/功能安全缺陷；真实数据库回滚与故障注入未执行，无法满足“每类异常有确定响应、故障恢复有演练记录”的判据。
+**不通过。** 错误写入器、迁移链与 OpenAPI 契约通过，但 `check-error-semantics.py` 实测 11 处 400/422 语义不一致；E2E 首轮 42 例仅 37 通过，F1/F2 两个 P1 失败分别暴露授权引擎 503 与 SSO-only 口令登录仍成功，F3/F4 为注册开关与 Provider 类型校验缺口；OpenAPI operation 覆盖仅 31/780 = 3.97%。真实数据库回滚与故障注入仍未执行，不能证明“每类异常有确定响应、故障恢复有演练记录”。
 
 ## 5. 未验证边界
 
 - 真实 PostgreSQL 迁移重放、锁等待、回滚与二次启动未执行；`check-rollback-independence.sh` 未运行。
 - Redis 不可用、DB 断连、Outbox 毒消息/租约接管、双 worker 竞争未注入。
-- 前端错误呈现、412/428 冲突处理与 E2E 未执行（无前端依赖/环境）。
+- 前端 E2E 仅首轮 42 例、31/780 operations（3.97%），未覆盖全部页面/语言/视口；F1–F5 未复验。
+- E2E 报告尚未落到共享盘路径，当前只记录首轮统计与失败现象，收到报告后补证据链接。
 
 ## 6. 复审条件
 
