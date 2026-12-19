@@ -1,14 +1,14 @@
 ---
 doc_id: GL-IAM-ADR-037
 title: Provider 双轨边界与统一注册入口封口
-version: 1.0.0
+version: 1.0.1
 status: draft
 owner: 架构负责人
 approver: null
 baseline: b90e114
 upstream: []
 downstream: []
-related: [contracts/registries/provider-kinds.yaml, internal/app/providers/delegated.go, internal/app/providers/kind_routes.go, scripts/check-provider-kinds.py, web/src/shared/hooks/useProviderCategories.ts, internal/app/providers/ai_port.go]
+related: [contracts/registries/provider-kinds.yaml, contracts/registries/provider-fields.yaml, internal/app/providers/delegated.go, internal/app/providers/kind_routes.go, scripts/check-provider-kinds.py, web/src/shared/hooks/useProviderCategories.ts, internal/app/providers/ai_port.go, docs/adr/ADR-043-provider-fields-permission-keys.md]
 classification: internal
 ---
 
@@ -17,6 +17,7 @@ classification: internal
 | 版本 | 日期 | 角色 | 修改说明 | 评审/批准 |
 |---|---|---|---|---|
 | 1.0.0 | 2026-12-13 | 架构负责人 | 以注册表为 kind 归属源并补充原生详情跨租户验证 | 待评审 |
+| 1.0.1 | 2026-12-20 | 架构负责人 | 补入与 ADR-043 的双向交叉注记：kind 归属与字段/权限键分工 | 待评审 |
 
 **决策状态：Current**——托管 kind 的专用控制台归属、统一入口 422 拒绝、前端创建收敛和一致性门禁存在；AI/支付原生 detail 的跨租户读取仍需按 `OPEN-API-105` 等剩余矩阵验证。
 
@@ -41,6 +42,10 @@ classification: internal
 - 门禁复验：`python3 scripts/check-provider-kinds.py`。
 - 应用/HTTP 复验：`go test ./internal/app/providers ./internal/transport/http/api/v1/providers -run 'Delegated|Managed|Provider|Detail|Tenant|Secret' -count=1`。
 - 真实 MySQL Provider 已有创建/PATCH/脱敏/跨组织配置等登记证据，但新修复的原生 detailId 篡改路径仍需真实 MySQL HTTP 重放，不计入全矩阵完成。
+
+## 与 ADR-043 的分工
+
+本决策只回答 kind 归属与统一入口的写入口封口：哪些 kind 由专用子系统托管、哪些写操作必须以 422 拒绝、原生详情如何校验租户归属。统一入口内部的七分区、字段能力与 `provider-configs:*` 的 `kind_scope` 权限回退由 [ADR-043](ADR-043-provider-fields-permission-keys.md) 规定；新增托管 kind 必须同时满足两篇决策的注册表与门禁，不得只在其中一处登记。
 
 ## 复审条件
 迁移专用运行时表、开放统一入口完整托管、新增 Provider 族或改变 AI/支付 detail 归属时复审。不得仅修改前端隐藏逻辑而缺少后端 422 和注册表一致性。

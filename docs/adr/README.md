@@ -1,11 +1,11 @@
 ---
 doc_id: GL-IAM-ADR-000
 title: 架构决策记录索引与治理规则
-version: 1.0.0
+version: 1.0.1
 status: draft
 owner: 架构负责人
 approver: null
-baseline: b90e114
+baseline: 983e9b5
 upstream: []
 downstream: []
 related: [AGENTS.md, docs/engineering/document-control.md, scripts/gen_traceability.py, contracts/registries/open-items.yaml]
@@ -17,13 +17,14 @@ classification: internal
 | 版本 | 日期 | 编制/修改角色 | 修改说明 | 评审/批准 |
 |---|---|---|---|---|
 | 1.0.0 | 2026-12-13 | 架构负责人 | 按代码与交付证据重建 ADR-001 至 ADR-040 的身份、状态和索引 | 待评审 |
+| 1.0.1 | 2026-12-20 | 架构负责人 | 增补 ADR-041 至 ADR-044 索引行，ADR 编号区间扩至 044 | 待评审 |
 
 ## 文档身份与编号
 
-- 本文件为 `GL-IAM-ADR-000`；ADR 编号为 `GL-IAM-ADR-001` 至 `GL-IAM-ADR-040`，三位编号稳定且不复用。
+- 本文件为 `GL-IAM-ADR-000`；ADR 编号为 `GL-IAM-ADR-001` 至 `GL-IAM-ADR-044`，三位编号稳定且不复用。
 - 文件名沿用旧集合 `docs/adr/ADR-NNN-<slug>.md`，本目录是新 SDLC 文档集的 ADR 根；不得因标题润色改变文件名。
 - 元数据 `status: draft` 只表示文档尚待元数据评审；正文“决策状态”独立使用 `Current`、`Target`、`Open` 及其组合。
-- `owner` 固定为架构负责人，`approver: null` 表示没有真实批准记录；`baseline: b90e114` 是取证基线，不是纯净工作树或测试通过证明。
+- `owner` 固定为架构负责人，`approver: null` 表示没有真实批准记录；`baseline: 983e9b5` 是本次取证基线，不是纯净工作树或测试通过证明。
 
 ## 状态与证据规则
 
@@ -77,6 +78,10 @@ classification: internal
 | [ADR-038 access_tokens 主体模型](ADR-038-access-token-subject-model.md) | Target/Open | 多态 Principal |
 | [ADR-039 IAM 控制面与有界上下文](ADR-039-iam-bounded-contexts-control-plane.md) | Current/Target | 模块边界 |
 | [ADR-040 会话 Cookie 与凭据哈希](ADR-040-session-cookie-credential-hash.md) | Current/Open | 会话凭据 |
+| [ADR-041 querykit 持久层抽象](ADR-041-querykit-persistence-abstraction.md) | Current/Target/Open | 列表/计数同源、批量写入、方言 |
+| [ADR-042 错误码单一源](ADR-042-error-code-single-source.md) | Current/Target | 注册表、writer 边界、生成物 |
+| [ADR-043 Provider 字段与权限键](ADR-043-provider-fields-permission-keys.md) | Current/Target/Open | 七分区、`provider-fields.yaml`、`kind_scope` |
+| [ADR-044 租户品牌定制](ADR-044-branding-sanitization-scope.md) | Target/Open | 净化、作用域、CSP、对比度 |
 
 ## 变更与追溯
 
