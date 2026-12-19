@@ -1,7 +1,7 @@
 ---
 doc_id: GL-IAM-ARC-006
 title: 威胁模型、STRIDE 分析与残余风险
-version: 1.6.0
+version: 1.7.0
 status: draft
 owner: 安全负责人
 approver: null
@@ -48,6 +48,7 @@ classification: internal
 | 1.4.0 | 2026-12-20 | 文档工程师 | 回填修复 HEAD `5146e76b`：F1–F5/11 处 422/生成物已修，标注“已修复待复验”，结论仍不通过 | 待评审 |
 | 1.5.0 | 2026-12-20 | 文档工程师 | E2E 复跑 42/42、F1 DB 复验 PASS，F1–F5 关闭；新增 F6（Enforcer 策略写入错位）与 F1 残留 | 待评审 |
 | 1.6.0 | 2026-12-20 | 文档工程师 | 回填 `48579fea`：F6 改为已修复待 E2E/DB 复验，F1 残留关闭；新增 `OPEN-API-126` 历史脏 `p` 行清理项；结论仍不通过 | 待评审 |
+| 1.7.0 | 2026-12-20 | 文档工程师 | 回填 `48579fea` E2E 43/43、Playwright 24/24：F6 关闭（落库列位正确、同 kind 200/跨 kind 403）；`OPEN-API-126` 仍待 DB 数据清理；覆盖 4.23%；结论仍不通过 | 待评审 |
 
 ## 资产、对手与安全假设
 
@@ -122,18 +123,18 @@ B1 的关键是不可信输入、会话与协议身份；B2 的关键是主体�
 | 威胁类别与场景 | 现有控制的事实基础 | 残余风险、验证缺口与映射 |
 |---|---|---|
 | **Spoofing：伪造租户、用户、客户端或 IdP 断言** | 可信 session/tenant scope；`TrustedOrganizationID`；OIDC/SAML/CAS/LDAP 各自校验；PG GUC；跨租户 ScopeAuthorizer | 请求 org 字段仍可能被错误用于解析；特殊登录入口、外部 issuer、Kerberos 未 ready 分支和 MySQL 矩阵需专项验证。AC-TENANT-001/002/003、AC-RLS-001/002；OPEN-API-102/105/107 |
-| **Spoofing：会话/令牌被盗、固定或重放** | 随机 Cookie 凭据、DB 哈希、会话状态、refresh family、DPoP/mTLS、jti/nonce 共享存储 | 被盗会话在有效期内仍可执行未要求 AAL2 的敏感操作；remember-me 无设备绑定/recovered 降级；特殊协议 E2E 未齐。AC-AUTH-005、AC-AUTH-010、AC-AUTH-015；OPEN-API-90/102/108；SEC-002 F-SEC-002-04、SEC-003 F-SEC-003-05（F2 已关闭，E2E 42/42） |
+| **Spoofing：会话/令牌被盗、固定或重放** | 随机 Cookie 凭据、DB 哈希、会话状态、refresh family、DPoP/mTLS、jti/nonce 共享存储 | 被盗会话在有效期内仍可执行未要求 AAL2 的敏感操作；remember-me 无设备绑定/recovered 降级；特殊协议 E2E 未齐。AC-AUTH-005、AC-AUTH-010、AC-AUTH-015；OPEN-API-90/102/108；SEC-002 F-SEC-002-04、SEC-003 F-SEC-003-05（F2 已关闭，E2E 43/43） |
 | **Tampering：修改对象、组织树、策略或并发覆盖** | 资源级授权、租户谓词、revision/状态 CAS、组织树锁、祖先 lock、审计 | 部分通用 CRUD 无完整原子 CAS；组织移动/并发死锁矩阵未齐；Casbin 绑定提交后同步失败可残留旧权限。AC-DATA-001、AC-API-003、AC-TENANT-004；OPEN-API-103/107/110 |
 | **Tampering / Injection：SQL 语句与标识符构造** | `querykit.Table/Column` 白名单、`Filter` 一次编译同时服务 SELECT/COUNT、值只走绑定参数、`platform/sqlguard` 复核 ORDER BY；`contracts/security/sql-injection-registry.json` 的 `residual_dynamic_sql` 仅登记 2 条 dialect upsert | PostgreSQL 产品仓储的 `fmt.Sprintf` SQL 构造点扫描为 0，但 MySQL 镜像多数包仍手写 SQL（DBP-15），dialect upsert 缺少运行时标识符守卫（DBP-16），真实库重放与执行计划未取证（DBP-12）。AC-API-006/007/011；DBP-15/16；SEC-001 F-SEC-001-02/03 |
 | **Tampering：OAuth/SAML/CAS/SCIM 协议消息与回调** | PKCE S256、state/nonce、redirect 精确匹配、签名/时效/重放缓存、SCIM 权限与写路径 | 官方协议套件与真实厂商互操作未全部执行；`__Host-ars` 未实现；CAS 代理链语义不完整；DCR 不承载 mTLS 证书材料，控制台登记与协议客户端部署必须衔接。AC-OAUTH-001、AC-TOKEN-014/015、AC-API-009；OPEN-API-79/81/82 |
 | **Repudiation：否认敏感操作或删除审计** | 业务事务内 records、request/trace/surface、拒绝与旁路审计、哈希链、导出清单 | 并非所有路径都证明嵌入审计；ChainWorker 不补写；审计外发/WORM 与跨区域保全需演练；MySQL 链需独立验证。AC-SEC-005、AC-CRYPTO-003；OPEN-API-105、ADR-031 Target；SEC-004 F-SEC-004-01 |
-| **Information Disclosure：跨租户窄读、导出、日志或错误响应泄露** | RLS FORCE、显式 org、跨租户通常 404、响应脱敏、日志 sanitizer、缓存 key 租户化 | 原生 detailId、批量查询、缓存/指标标签、错误元数据与导出文件是高风险面；邮件大小写歧义可造成账号混淆。AC-TENANT-001/002、AC-SEC-005；OPEN-API-105/109；SEC-002 F-SEC-002-01、SEC-003 F-SEC-003-06（F3 已关闭，E2E 42/42）、SEC-004 F-SEC-004-05 |
+| **Information Disclosure：跨租户窄读、导出、日志或错误响应泄露** | RLS FORCE、显式 org、跨租户通常 404、响应脱敏、日志 sanitizer、缓存 key 租户化 | 原生 detailId、批量查询、缓存/指标标签、错误元数据与导出文件是高风险面；邮件大小写歧义可造成账号混淆。AC-TENANT-001/002、AC-SEC-005；OPEN-API-105/109；SEC-002 F-SEC-002-01、SEC-003 F-SEC-003-06（F3 已关闭，E2E 43/43）、SEC-004 F-SEC-004-05 |
 | **Information Disclosure：错误码、错误元数据与协议错误体** | `contracts/registries/errors.yaml` 双命名空间、`route.WriteError`/协议 writer、`check-errors`/`check-error-response` 拒绝手写错误体、`check-registry-sync` 对齐 Go 常量 | 协议面 writer 按端点豁免，支付回调保留渠道文本体；`details` 中的字段值/资源标识仍可能携带内部信息，需按 SEC-002/SEC-003 逐项确认。AC-API-001/002；SEC-002 F-SEC-002-03、SEC-003 F-SEC-003-01（已关闭，门禁 0） |
 | **Information Disclosure：Provider JWKS/Webhook/回调引发 SSRF 与云元数据访问** | `platform/ssrf` 阻断私网/元数据、检查每个解析地址与重定向、拨 numeric IP 防 rebinding；AC-SEC-003 | 公共包存在不代表所有出站适配器使用；allowlist 过宽、DNS 与代理环境、IPv6/转换地址、CAS/SCIM/JWKS 新路径需逐项攻击测试。AC-SEC-003；OPEN-API-75 |
 | **Stored XSS / CSS 注入：租户品牌 HTML、CSS 与主题令牌** | 客户端 `sanitizeHtml`/`sanitizeHeadHtml`/`sanitizeCss` 的标签-属性-取值白名单与 CSSOM 重建、登录壳 selector 作用域、组织 token 白名单与对比度校正；CSP 默认 report-only | 自定义 CSS/HTML 仍以原文入库，净化只在渲染边界；CSP 未强制且 `style-src` 含 `unsafe-inline`；租户 CSS 对比度不受服务端约束；应用级主色列未落地（OPEN-FE-11），品牌上传对象存储矩阵未闭合（OPEN-API-114）。AC-TENANT-001/002；OPEN-FE-11/OPEN-API-114；SEC-002 F-SEC-002-01（浏览器 E2E 缺失） |
 | **Denial of Service：登录、协议、AI、导出与大请求耗尽资源** | WAF/限流、请求体限制、server timeout、连接池、AI 配额、分页上限 | Redis 故障时多实例限流/验证码语义变化；昂贵 Argon2、深分页、AI 流式长连接、Outbox 毒消息和 worker 争用仍需容量/故障证据。AC-SEC-001、AC-AIGW-004；OPEN-API-76/89/106；SEC-003 F-SEC-003-03 |
-| **Elevation of Privilege：Casbin/ReBAC/scope 配置错误或故障绕过** | nil/Enforce 错误 fail-close、ReBAC 覆盖 allow、Scope 校验、critical ticket、RLS 兜底 | Casbin 投影非事务一致；ReBAC 非完整 OpenFGA 且全量 tuple 求值；高风险 ticket 无产品内闭环；组织祖先策略可能被移动影响。AC-PERM-001/002、AC-TENANT-003；OPEN-API-94/107/110/126；SEC-002 F-SEC-002-04、SEC-003 F-SEC-003-04（F1 已关闭；E2E 42/42 + DB 复验 PASS）、F-SEC-003-09（F6 已修复 `48579fea`，待 E2E/DB 复验；历史脏 `p` 行由 `OPEN-API-126` 清理） |
-| **Elevation of Privilege / SSRF：Provider 配置、出站探测与权限键** | `provider-kinds.yaml` 的 `managed_via`、统一入口托管 kind 422、`provider-configs:*` 与旧键 `kind_scope` 的 fail-close 回退、`platform/ssrf` 运行时拦截 | `enableProxy` 仍可由 `providers:write` 开启；IDV endpoint 变更与历史凭据绑定、SMTP/厂商 SDK 调用链、真实内网靶场未完成（OPEN-API-119）；通知类统一创建仍受 OPEN-FE-09 约束。AC-SEC-003、AC-PERM-001/002；OPEN-API-75/119、OPEN-FE-09；SEC-002 F-SEC-002-01/02、SEC-003 F-SEC-003-07（F4 已关闭，E2E 42/42） |
+| **Elevation of Privilege：Casbin/ReBAC/scope 配置错误或故障绕过** | nil/Enforce 错误 fail-close、ReBAC 覆盖 allow、Scope 校验、critical ticket、RLS 兜底 | Casbin 投影非事务一致；ReBAC 非完整 OpenFGA 且全量 tuple 求值；高风险 ticket 无产品内闭环；组织祖先策略可能被移动影响。AC-PERM-001/002、AC-TENANT-003；OPEN-API-94/107/110/126；SEC-002 F-SEC-002-04、SEC-003 F-SEC-003-04（F1 已关闭；E2E 43/43 + DB 复验 PASS）、F-SEC-003-09（F6 已关闭：E2E 43/43 验证 `ptype=p`、`v0=<角色>`、动作列正确，同 kind 200 / 跨 kind 403；历史脏 `p` 行由 `OPEN-API-126` 清理） |
+| **Elevation of Privilege / SSRF：Provider 配置、出站探测与权限键** | `provider-kinds.yaml` 的 `managed_via`、统一入口托管 kind 422、`provider-configs:*` 与旧键 `kind_scope` 的 fail-close 回退、`platform/ssrf` 运行时拦截 | `enableProxy` 仍可由 `providers:write` 开启；IDV endpoint 变更与历史凭据绑定、SMTP/厂商 SDK 调用链、真实内网靶场未完成（OPEN-API-119）；通知类统一创建仍受 OPEN-FE-09 约束。AC-SEC-003、AC-PERM-001/002；OPEN-API-75/119、OPEN-FE-09；SEC-002 F-SEC-002-01/02、SEC-003 F-SEC-003-07（F4 已关闭，E2E 43/43） |
 | **金融篡改与重复副作用：支付回调、退款、Charge、对账** | 渠道验签、金额/订单校验、from-state CAS、幂等与审计、双人对账、渠道幂等键 | 真实渠道沙箱/错误路径未齐；双 worker、断连和未知提交结果未注入；at-least-once 可重复外部退款/通知。AC-PAY-001..010、AC-DATA-004；OPEN-API-71/103/105/106；SEC-003 F-SEC-003-03 |
 | **AI 盗用与跨租户滥用：Key 泄露、路由绕过、额度竞态、上游注入** | AI Key 校验、租户/模型/路由/配额、用量记录、provider 密钥脱敏、独立数据面中间件 | 真实上游流式计量、Redis 故障、多实例额度、MCP/工具权限和提示词数据边界未完全验证；独立 AI 拓扑不存在。AC-AIGW-001..010，尤其 007/008/009/010；OPEN-API-70 |
 | **Outbox/事件：伪造、重放、乱序、毒消息、租约接管** | 同事务事件、签名 webhook、租约、SKIP LOCKED、owner+revision fencing、死信 | 不保证恰好一次；handler 非幂等会重复副作用；独立 worker 注册不全；MySQL 断连/死锁/双实例 E2E 未完成。AC-OUTBOX-001/002/003；OPEN-API-106；SEC-003 F-SEC-003-03 |
@@ -154,10 +155,10 @@ B1 的关键是不可信输入、会话与协议身份；B2 的关键是主体�
 |---|---|---|
 | SEC-001 代码安全 | 「Tampering / Injection：SQL 语句与标识符构造」与「供应链与运维」行 | 已回填 `F-SEC-001-01/02/03`；结论不通过（扫描器缺失、DBP-15/16） |
 | SEC-002 信息安全 | 「Stored XSS」「Information Disclosure」「Provider SSRF/EoP」「会话/令牌」行 | 已回填 `F-SEC-002-01/02/03/04`；结论不通过（真实租户/撤销/IdP 未执行） |
-| SEC-003 功能安全 | 「错误码、错误元数据」「Provider 配置」「会话/令牌」「Outbox/事件」「支付」「供应链」行 | `F-SEC-003-01`–`09` 已回填；F1–F5/11 处已关闭（E2E 42/42、Playwright 24/24、F1 DB 复验 PASS）；F6 已在 `48579fea` 修复待复验；`OPEN-API-126` 跟踪历史脏行；结论不通过（F6 复验/DB/覆盖） |
+| SEC-003 功能安全 | 「错误码、错误元数据」「Provider 配置」「会话/令牌」「Outbox/事件」「支付」「供应链」行 | `F-SEC-003-01`–`09` 已回填；F1–F6/11 处已关闭（E2E 43/43、Playwright 24/24、F1 DB 复验 PASS）；`OPEN-API-126` 跟踪历史脏行；结论不通过（`OPEN-API-126`/DB/覆盖） |
 | SEC-004 数据安全 | 「Repudiation」「密钥与备份」「Stored XSS」「注册/账号写入」行 | `F-SEC-004-01`–`05` 已回填；F3 已关闭；DSAR/备份恢复未执行、默认策略 103 表，结论仍不通过 |
 
-回填后的总体判断：`5146e76b` 已修复 F1–F5、11 处错误语义与生成物漂移；E2E 复跑 42/42、Playwright 24/24，F1 的 PG/MySQL 真实库复验 PASS（7 包，`8df1442`）。`48579fea` 修复 F6（Enforcer 策略写入按 ptype/rule 分离）并关闭 F1 残留（MySQL `padPolicyRule` 单测、加载指标、`adapter.go:406` 注释）；F6 仍待 E2E/DB 复验，历史错位 `p` 行由 `OPEN-API-126` 跟踪清理。operation 覆盖仍 31/780（3.97%），验收维持 FAIL。不是已确认高危入侵或数据泄露。
+回填后的总体判断：`5146e76b` 已修复 F1–F5、11 处错误语义与生成物漂移；E2E 复跑 42/42、Playwright 24/24，F1 的 PG/MySQL 真实库复验 PASS（7 包，`8df1442`）。`48579fea` 修复 F6（Enforcer 策略写入按 ptype/rule 分离）并关闭 F1 残留（MySQL `padPolicyRule` 单测、加载指标、`adapter.go:406` 注释），E2E 复跑 43/43 验证落库 `ptype=p`、`v0=<角色>`、`v1=built-in`、`v2=captcha-providers`、`v3=read`，未 `/reload` 即同 kind 200 / 跨 kind 403，F6 关闭；历史错位 `p` 行仍由 `OPEN-API-126` 跟踪清理。operation 覆盖 33/780（4.23%），验收维持 FAIL。不是已确认高危入侵或数据泄露。
 
 ## 复评记录
 
@@ -166,6 +167,7 @@ B1 的关键是不可信输入、会话与协议身份；B2 的关键是主体�
 | 2026-12-20 | `F=e62079af`；本文件以该冻结提交取证 | querykit、错误码注册表、Provider 字段与权限键、Branding 净化；SEC-001–004 首轮审计；E2E 首轮 F1–F5 | DFD 新增 querykit 装配、错误信封回流、品牌投影回流与 B4 供应链边界 | ADR-041–044 的代码、契约与门禁证据；SEC-001–004 报告与 `F-SEC-*` 发现；E2E 42 例 37 通过/5 失败、31/780 operations；真实库、双实例、备份恢复、扫描器与浏览器全量 E2E 仍未完成 | 安全负责人签署前不作风险接受 |
 | 2026-12-20 | 修复 HEAD `5146e76b`；F1 DB 复验 `8df1442`（代码基线仍 `F=e62079af`） | F1–F5、11 处 400/422、生成物假红；E2E 复跑；F1 DB 复验 | 无新增数据流；修复 Casbin p 行加载、登录策略、注册开关、providerType 闭集与 Space 参数；F6 暴露 Enforcer 策略写入数据源 | `check-error-semantics`/`check-generated-zero-diff`/`check-layers` = 0；E2E 42/42、Playwright 24/24；F1 DB PASS（PG/MySQL，7 包，`8df1442`）；gosec 无新增、pnpm audit 0；F6 待修；govulncheck/trivy/-race 未执行 | 复验前不作风险接受；验收维持 FAIL |
 | 2026-12-20 | 修复 HEAD `48579fea`（代码基线仍 `F=e62079af`） | F6 策略写入错位修复与 F1 加载指标/单测 | 无新增数据流；`AddPolicy`/`RemovePolicy` 改为 `(enforcerID, modelText, ptype, rule)`，按前缀走命名策略写入，仅实际变更时失效策略缓存；历史脏 `p` 行转 `OPEN-API-126` | `service_casbin_test`、MySQL `padPolicyRule` 单测、未知 ptype/尾列截断指标；F6 未重跑 E2E/DB；`OPEN-API-126` 开放；验收维持 FAIL | 复验前不作风险接受；数据面不计通过 |
+| 2026-12-20 | E2E 复跑 `48579fea`（代码基线仍 `F=e62079af`） | F6 修复后 HTTP E2E/Playwright 复验 | 无新增数据流；Enforcer 策略写入链路保持 ptype/rule 分离，缓存按实际变更失效 | E2E 43/43、Playwright 24/24；F6 落库 `ptype=p`、`v0=<角色>`、`v1=built-in`、`v2=captcha-providers`、`v3=read`，未 `/reload` 即同 kind 200 / 跨 kind 403；覆盖 33/780=4.23%；`OPEN-API-126` 仍开放 | F6 风险转为数据清理项；DB/覆盖决策前不作风险接受 |
 
 ## 复评触发条件
 

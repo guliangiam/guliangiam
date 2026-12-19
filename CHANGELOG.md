@@ -469,6 +469,8 @@
 
 ## [Unreleased] — 2026-11-03
 
+- 2026-12-20 **docs(reverify-r4)：`48579fea` E2E 43/43 通过，F6 关闭；`OPEN-API-126` 仍待 DB 清理**：HTTP E2E 43/43（新增 Enforcer 策略写入用例）、Playwright 24/24；`POST /api/v1/enforcers/{id}/policies` 落库 `ptype=p`、`v0=<角色>`、`v1=built-in`、`v2=captcha-providers`、`v3=read`，未 `/reload` 即同 kind 200 / 跨 kind 403，F6 标为已关闭（E2E）；`OPEN-API-126` 仍为 open，历史 `v0='p'` 脏行需真实库核查/备份/重存。OpenAPI operation 覆盖 33/780=4.23%（未达 80%）。更新 SEC-003 1.6.0、SEC-000 1.6.0、ARC-006 1.7.0、TST-004 1.6.0、REL-003 1.6.0、REL-004 1.6.0；验收仍 FAIL，等 `OPEN-API-126`/DB/覆盖决策；只改 `docs/**` 与 `CHANGELOG.md`。
+
 - 2026-12-20 **fix(casbin)：Enforcer 策略写入按 ptype/rule 分离并补加载指标（`48579fea`）**：`POST /api/v1/enforcers/{id}/policies` 原把策略类型 `p` 当作前置规则交给 `CasbinManager.AddPolicy`，落库 `ptype='p'`、`v0='p'`、动作列被挤出，按该接口授权的角色持续 403。`AddPolicy`/`RemovePolicy` 改为 `(enforcerID, modelText, ptype, rule)`，`Manager` 按 `p`/`g` 前缀走 `AddNamedPolicy`/`AddNamedGroupingPolicy`，仅在真实变更时失效缓存；`app/enforcers`、`app/adapters`、`app/permissions` 统一先拆分 ptype。同批关闭 F1 代码残留：MySQL `padPolicyRule` 单测、未知 ptype 跳过/尾列截断 Prometheus 指标、`adapter.go:406` 注释弯引号改回 `v2=''`。历史错位 `p` 行不会随升级消失，登记 `OPEN-API-126`（`surfaces: DATA`、`severity: high`）：核查 `v0='p'` → 备份 → 按预期授权重存 → 以 `Enforce` 结果验收，禁走结构迁移夹带业务 DML。**未验证边界**：F6 修复后未重跑 HTTP E2E/DB；历史脏行未清理。
 
 - 2026-12-20 **docs(reverify-r3)：按 `48579fea` 更新 SEC-003/REL-003/REL-004/TST-004/ARC-006 与 SEC README**：F6 由“待修”改为“已修复待 E2E/DB 复验”；F1 代码残留关闭；新增 `OPEN-API-126` 数据清理项；ARC-006 升至 1.6.0 并回填 EoP 行与复评记录；保留 E2E 42/42、Playwright 24/24、F1 DB 复验 PASS 与 3.97% operation 覆盖；验收仍 FAIL，不提前 PASS、不宣称 80%。只改 `docs/**` 与 `CHANGELOG.md`。

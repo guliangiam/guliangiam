@@ -32,6 +32,7 @@ classification: internal
 | 1.3.0 | 2026-12-20 | 安全负责人（文档工程师代笔） | 登记修复 HEAD `5146e76b`：F1–F5 与 11 处语义已修复，生成物零差异；DB/E2E 复验前结论仍为不通过 | 待评审 |
 | 1.4.0 | 2026-12-20 | 安全负责人（文档工程师代笔） | E2E 复跑 42/42、Playwright 24/24，F1–F5 已关闭；新增 F6 P2（`enforcers/{id}/policies` 写入 p 行错位）待修；覆盖率仍 3.97%，结论不通过 | 待评审 |
 | 1.5.0 | 2026-12-20 | 安全负责人（文档工程师代笔） | F6 已在 `48579fea` 修复（ptype 与 rule 分离），F1 残留关闭；新增 OPEN-API-126 数据清理；待 E2E/DB 复验 | 待评审 |
+| 1.6.0 | 2026-12-20 | 安全负责人（文档工程师代笔） | `48579fea` E2E 复跑 43/43、Playwright 24/24：F6 通过并关闭；`OPEN-API-126` 仍待 DB 数据清理；覆盖 4.23%（33/780）；结论仍不通过 | 待评审 |
 
 ## 1. 范围与判据
 
@@ -39,7 +40,7 @@ classification: internal
 
 ## 2. 执行记录
 
-执行环境：Linux、Go 1.27.5、Python 3、Node 22/pnpm 12；前端依赖已安装（`pnpm --dir web install --frozen-lockfile`）。审计基线为 `F=e62079af`，修复复验 HEAD 为 `5146e76b`；`5146e76b` 只改修复代码、测试与 DES-015/016 文档，未改变本报告引用的审计范围。
+执行环境：Linux、Go 1.27.5、Python 3、Node 22/pnpm 12；前端依赖已安装（`pnpm --dir web install --frozen-lockfile`）。审计基线为 `F=e62079af`，F6 修复提交为 `48579fea`；`48579fea` 只改修复代码、测试与 `OPEN-API-126` 注册表项，未改变本报告引用的审计范围。
 
 | 检查项 | 命令 | 结果 | 等级 |
 |---|---|---|---|
@@ -52,20 +53,20 @@ classification: internal
 | 回滚方案 | `docs/operations/rollback.md` 的触发、应用回滚、数据库回滚、验证 | 结构完整；真实演练未执行 | L1–L2 |
 | API/OpenAPI 契约 | `python3 scripts/check-api-contract.sh`、`bash scripts/check-openapi-contract.sh` | PASS：780 operations、565 paths、0 dangling | L3 |
 | 故障注入 | Redis/DB/Outbox 超时、断连、重复回调 | NOT_RUN：无隔离实例 | L5 缺失 |
-| E2E 复跑 | HTTP E2E 42 例（`/trae/shared/agv2_ea3d1b30adb87595f27d109131f747e299ad025a/e2e-handoff/rerun-5146e76b/report.md`） | **42/42 通过**：F1–F5 关闭；新增 F6 | L5 |
+| E2E 复跑 | HTTP E2E 43 例（`/trae/shared/agv2_ea3d1b30adb87595f27d109131f747e299ad025a/e2e-handoff/rerun-48579fea/report.md`） | **43/43 通过**：F6 关闭（含 Enforcer 策略写入用例） | L5 |
 | Playwright 复跑 | `auth.spec.ts` + `smoke.spec.ts` + `users.spec.ts` | **24/24 通过**（F5 关闭） | L5 |
-| OpenAPI operation 覆盖 | `rerun-5146e76b/openapi-coverage.json`：31 / 780 | **31/780 = 3.97%**（持平；不宣称 80%） | L5 |
+| OpenAPI operation 覆盖 | `rerun-48579fea/openapi-coverage.json`：33 / 780 | **33/780 = 4.23%**（新增 F6 用例；不宣称 80%） | L5 |
 
-E2E 首轮失败、修复与复跑状态（修复提交 `5146e76b`；复跑 `rerun-5146e76b`）：
+E2E 首轮失败、修复与复跑状态（F1–F5 修复 `5146e76b`，F6 修复 `48579fea`；复跑 `rerun-48579fea`）：
 
 | ID | 首轮现象 | 修复 | 当前状态 |
 |---|---|---|---|
-| F1 | 非管理员管理面 503 `authorization engine unavailable`；根因 Casbin `p` 行元数与模型不齐（空 org/尾列），Enforce 报 `invalid policy size` | PG/MySQL 适配器按模型列位对齐、截断元数据尾列，未知 ptype 跳过并告警；补加载回归 | **已关闭**（42/42） |
-| F2 | SSO-only 应用带 `applicationId` 口令登录仍 200 | 浏览器口令登录按 `DeriveSigninState` fail-close 403；RADIUS 保留 401 | **已关闭**（42/42） |
-| F3 | 应用 `enableSignup=false` 注册仍 201 | 注册同时校验应用 `enableSignup`，关闭时 403；邀请码注册例外 | **已关闭**（42/42） |
-| F4 | 未注册 `providerType` 静默落库 `kind=custom` | 写入闭集校验，未注册值 422（`field/value/allowed`）；历史读取兼容 | **已关闭**（42/42） |
+| F1 | 非管理员管理面 503 `authorization engine unavailable`；根因 Casbin `p` 行元数与模型不齐（空 org/尾列），Enforce 报 `invalid policy size` | PG/MySQL 适配器按模型列位对齐、截断元数据尾列，未知 ptype 跳过并告警；补加载回归 | **已关闭**（43/43） |
+| F2 | SSO-only 应用带 `applicationId` 口令登录仍 200 | 浏览器口令登录按 `DeriveSigninState` fail-close 403；RADIUS 保留 401 | **已关闭**（43/43） |
+| F3 | 应用 `enableSignup=false` 注册仍 201 | 注册同时校验应用 `enableSignup`，关闭时 403；邀请码注册例外 | **已关闭**（43/43） |
+| F4 | 未注册 `providerType` 静默落库 `kind=custom` | 写入闭集校验，未注册值 422（`field/value/allowed`）；历史读取兼容 | **已关闭**（43/43） |
 | F5 | 身份概览 antd `Space direction` 弃用 | `Space orientation` | **已关闭**（24/24） |
-| F6 | `POST /api/v1/enforcers/{id}/policies` 写入 `p` 行错位：`v0='p'`、动作丢失；按该接口授权的角色仍 403 | `48579fea` 已按 ptype 与 rule 分离写入（`AddNamedPolicy`/`AddNamedGroupingPolicy`），补 `service_casbin_test`；历史脏行由 `OPEN-API-126` 清理 | **已修复，待 E2E/DB 复验；OPEN-API-126 开放** |
+| F6 | `POST /api/v1/enforcers/{id}/policies` 写入 `p` 行错位：`v0='p'`、动作丢失；按该接口授权的角色仍 403 | `48579fea` 按 ptype 与 rule 分离写入（`AddNamedPolicy`/`AddNamedGroupingPolicy`），补 `service_casbin_test`；E2E 复跑落库 `ptype=p`、`v0=<角色>`、`v1=built-in`、`v2=captcha-providers`、`v3=read`，未 `/reload` 即同 kind 200 / 跨 kind 403；历史脏行仍由 `OPEN-API-126` 清理 | **已关闭（E2E 43/43）；`OPEN-API-126` 待 DB 数据清理** |
 
 F1 残留状态：`48579fea` 已补 MySQL `padPolicyRule` 单测、未知 ptype 跳过/尾列截断 Prometheus 指标，并把 `adapter.go:406` 弯引号改回 `v2=''`，三项代码残留关闭。F6 的历史错位 `p` 行不会随升级消失，登记 `OPEN-API-126`（核查 `v0='p'` → 备份 → 按预期授权重存 → 以 `Enforce` 结果验收），由数据库工程师在真实库执行，未关闭前不计数据面通过。
 
@@ -85,29 +86,29 @@ internal/app/ldaps/validation.go:23/40
 
 | 编号 | 等级 | 定位 | 首轮复现 | 整改/复验 | 状态 |
 |---|---|---|---|---|---|
-| F-SEC-003-01 | P1 | 11 处应用校验 | `check-error-semantics.py` 11 处 400 | 改为 422 并补用例；门禁 0，E2E 42/42 | **已关闭** |
+| F-SEC-003-01 | P1 | 11 处应用校验 | `check-error-semantics.py` 11 处 400 | 改为 422 并补用例；门禁 0，E2E 43/43 | **已关闭** |
 | F-SEC-003-02 | P1 | 迁移回滚与真实重放 | `check-rollback-independence.sh` 无 `DATABASE_URL` | 隔离 PG 执行 V1→V33 重放、回滚与二次启动 | 未执行 |
 | F-SEC-003-03 | P2 | Redis/DB/Outbox 故障路径 | 无隔离实例，未注入 | Redis 不可用、DB 断连、重复回调、worker 争用 | 未执行 |
-| F-SEC-003-04 | P1 | 管理面授权引擎（F1） | 非管理员任意管理面 503 | Casbin p 行按模型对齐；PG/MySQL 同修 + 加载测试；E2E 42/42 + DB 复验 PASS（`8df1442`） | **已关闭**（保留 F1 残留） |
-| F-SEC-003-05 | P1 | 认证策略（F2） | SSO-only 口令登录 200 | `DeriveSigninState` fail-close 403；复跑通过 | **已关闭**（42/42） |
-| F-SEC-003-06 | P2 | 注册开关（F3） | `enableSignup=false` 注册 201 | 应用级开关 403；邀请码例外；复跑通过 | **已关闭**（42/42） |
-| F-SEC-003-07 | P2 | Provider 类型（F4） | 未注册 kind 静默 custom | 闭集校验 422；复跑通过 | **已关闭**（42/42） |
+| F-SEC-003-04 | P1 | 管理面授权引擎（F1） | 非管理员任意管理面 503 | Casbin p 行按模型对齐；PG/MySQL 同修 + 加载测试；E2E 43/43 + DB 复验 PASS（`8df1442`） | **已关闭** |
+| F-SEC-003-05 | P1 | 认证策略（F2） | SSO-only 口令登录 200 | `DeriveSigninState` fail-close 403；复跑通过 | **已关闭**（43/43） |
+| F-SEC-003-06 | P2 | 注册开关（F3） | `enableSignup=false` 注册 201 | 应用级开关 403；邀请码例外；复跑通过 | **已关闭**（43/43） |
+| F-SEC-003-07 | P2 | Provider 类型（F4） | 未注册 kind 静默 custom | 闭集校验 422；复跑通过 | **已关闭**（43/43） |
 | F-SEC-003-08 | P2 | 身份概览（F5） | antd `Space direction` 告警 | `Space orientation`；Playwright 24/24 | **已关闭** |
-| F-SEC-003-09 | P2 | Enforcer 策略写入（F6） | `POST /api/v1/enforcers/{id}/policies` 生成 `v0='p'` 且动作丢失；按该接口授权的角色仍 403 | `48579fea` 已改为 ptype/rule 分离并使用命名策略写入；补回归测试；历史脏行转 `OPEN-API-126` 清理 | 已修复，待 E2E/DB 复验 |
+| F-SEC-003-09 | P2 | Enforcer 策略写入（F6） | `POST /api/v1/enforcers/{id}/policies` 生成 `v0='p'` 且动作丢失；按该接口授权的角色仍 403 | `48579fea` 改为 ptype/rule 分离并使用命名策略写入；E2E 43/43 验证落库列位与同 kind 200/跨 kind 403；历史脏行转 `OPEN-API-126` 清理 | **已关闭（E2E）；`OPEN-API-126` 待 DB 数据清理** |
 
 ## 4. 结论
 
-**不通过（F6 复验/OPEN-API-126/覆盖决策前，保留 FAIL）。** F1–F5 已通过 E2E 42/42、Playwright 24/24 与 F1 的 PG/MySQL DB 复验关闭；F6 已在 `48579fea` 修复（ptype 与 rule 分离，命名策略写入），F1 残留（MySQL `padPolicyRule` 单测、加载指标、注释）关闭；但 F6 修复后 E2E/DB 未复验，历史错位 `p` 行仍待 `OPEN-API-126` 清理，真实数据库回滚、Redis/DB/Outbox 故障注入未执行，`govulncheck`/`trivy`/`-race` 未执行，operation 覆盖仍 3.97%。
+**不通过（`OPEN-API-126`/DB/覆盖决策前，保留 FAIL）。** F1–F5 已通过 E2E 43/43、Playwright 24/24 与 F1 的 PG/MySQL DB 复验关闭；F6 已在 `48579fea` 修复并通过 E2E 43/43 关闭（落库 `ptype=p`、`v0=<角色>`、动作列正确，未 `/reload` 即同 kind 200 / 跨 kind 403），F1 残留（MySQL `padPolicyRule` 单测、加载指标、注释）关闭；历史错位 `p` 行仍待 `OPEN-API-126` 在真实库清理，真实数据库回滚、Redis/DB/Outbox 故障注入未执行，`govulncheck`/`trivy`/`-race` 未执行，operation 覆盖仅 4.23%。
 
 ## 5. 未验证边界
 
-- E2E 复跑 42/42、Playwright 24/24 已通过；但 operation 覆盖仍 31/780=3.97%，F6 修复后未重跑且现有用例未覆盖该接口，不能据此判断全量接口。
+- E2E 复跑 43/43、Playwright 24/24 已通过，F6 关闭；但 operation 覆盖仅 33/780=4.23%，未达 80%，不能据此判断全量接口。
 - F6 历史错位 `p` 行仍待 `OPEN-API-126` 在真实库核查/备份/重存，未关闭前数据面不能算通过。
-- 修复后的 E2E 证据：`/trae/shared/agv2_ea3d1b30adb87595f27d109131f747e299ad025a/e2e-handoff/rerun-5146e76b/{report.md,http-e2e-results.json,openapi-coverage.json}`。
+- 修复后的 E2E 证据：`/trae/shared/agv2_ea3d1b30adb87595f27d109131f747e299ad025a/e2e-handoff/rerun-48579fea/{report.md,http-e2e-results.json,openapi-coverage.json}`。
 - 真实 PostgreSQL 迁移重放、锁等待、回滚与二次启动未执行；`check-rollback-independence.sh` 未运行。
 - Redis 不可用、DB 断连、Outbox 毒消息/租约接管、双 worker 竞争未注入。
 - `govulncheck` 因工具链语言版本不兼容未执行；`trivy` 未执行；`-race` 因环境无 C 编译器未执行。
 
 ## 6. 复审条件
 
-F6 修复后重跑 HTTP E2E/Playwright 并断言“接口授权→Enforce 通过”，完成 `OPEN-API-126` 数据核查/清理后复审；F1–F5 的 42/42 与 24/24 需保持，11 处 422 回归稳定，`check-error-semantics`/`check-generated-zero-diff` 保持 0；补齐隔离库回滚与故障注入后复审。`govulncheck`/`trivy`/`-race` 需在兼容环境补跑；E2E operation 覆盖仍为 3.97%，未达 80% 不得声明覆盖达标。
+F6 已由 `48579fea` 的 E2E 43/43 关闭，不再作为复审前置；完成 `OPEN-API-126` 数据核查/清理并补齐隔离库回滚与故障注入后复审。E2E 43/43 与 Playwright 24/24 需保持，11 处 422 回归稳定，`check-error-semantics`/`check-generated-zero-diff` 保持 0；`govulncheck`/`trivy`/`-race` 需在兼容环境补跑；E2E operation 覆盖仅 4.23%（33/780），未达 80% 不得声明覆盖达标。
