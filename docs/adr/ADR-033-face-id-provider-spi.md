@@ -5,7 +5,7 @@ version: 1.0.0
 status: draft
 owner: 架构负责人
 approver: null
-baseline: b90e114
+baseline: e62079af
 upstream: []
 downstream: []
 related: [internal/app/auth/faceid.go, internal/bootstrap/wire_auth_security.go, internal/transport/http/api/v1/faceidproviders/routes.go, contracts/registries/provider-kinds.yaml, internal/platform/ssrf]
