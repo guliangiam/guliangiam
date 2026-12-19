@@ -1,7 +1,7 @@
 ---
 doc_id: GL-IAM-REL-004
 title: 交付物完整性与最终校验报告
-version: 1.7.0
+version: 1.8.0
 status: draft
 owner: 发布负责人
 approver: null
@@ -38,10 +38,11 @@ classification: internal
 | 1.5.0 | 2026-12-20 | 发布经理（文档工程师代笔） | F6 已在 `48579fea` 修复（ptype/rule 分离、F1 加载指标与 MySQL 单测），状态改为已修复待 E2E/DB 复验；新增 `OPEN-API-126` 数据清理；结论仍 FAIL | 待评审 |
 | 1.6.0 | 2026-12-20 | 发布经理（文档工程师代笔） | `48579fea` E2E 复跑 43/43、Playwright 24/24：F6 通过并关闭；`OPEN-API-126` 仍待 DB 数据清理；覆盖 4.23%（33/780）；结论仍 FAIL | 待评审 |
 | 1.7.0 | 2026-12-20 | 发布经理（文档工程师代笔） | F6 DB 双层复验 PASS（旧版 `p\|p\|f6probe\|users\|read`→false，新版 `p\|f6probe\|built-in\|users\|read`→true）；`OPEN-API-126` ①–④ 已执行但 ④ 缺脚本、`shifted_ptype` 无指标，保持 open；结论仍 FAIL | 待评审 |
+| 1.8.0 | 2026-12-20 | 发布经理（文档工程师代笔） | `OPEN-API-126` ④ 脚本已交付（只读默认 / `--repair` 三重约束 / `--restore-from` / 库名守卫；15 单测 + 真实 PG），待合并 + 执行记录；`shifted_ptype` 与 `--include-grouping` 待定、未接 CI；结论仍 FAIL | 待评审 |
 
 ## 1. 报告状态
 
-**最终结论：FAIL + NOT_VALIDATED（待 `OPEN-API-126`/备份恢复/覆盖决策，保留 FAIL）。** E2E 复跑 43/43、Playwright 24/24，F1–F6 与 11 处 400/422 已关闭，`check-error-semantics`、`check-generated-zero-diff`、`check-layers` 与前端/文档门禁通过，`gosec` 无新增；F6 为 E2E + DB 双层 PASS（旧版写 `p|p|f6probe|users|read` 时 `Enforce=false`，新版写 `p|f6probe|built-in|users|read` 时 `Enforce=true`；错位行 `pg_dump`+快照备份后重存、删除后授权指纹不变、迁移账本未动）。但 `OPEN-API-126` 保持开放（①–④ 已执行，④ 缺仓库脚本；F1 `shifted_ptype` 指标不覆盖该形状），备份恢复演练、Redis 故障注入、GaussDB/KingbaseES、迁移回滚、性能、外部互操作与签署未完成，`govulncheck`/`trivy`/`-race` 未执行。OpenAPI operation 覆盖为 33/780 = 4.23%，不宣称 80% 已达成。
+**最终结论：FAIL + NOT_VALIDATED（待 `OPEN-API-126` 合并/执行记录、备份恢复与覆盖决策，保留 FAIL）。** E2E 复跑 43/43、Playwright 24/24，F1–F6 与 11 处 400/422 已关闭，`check-error-semantics`、`check-generated-zero-diff`、`check-layers` 与前端/文档门禁通过，`gosec` 无新增；F6 为 E2E + DB 双层 PASS（旧版写 `p|p|f6probe|users|read` 时 `Enforce=false`，新版写 `p|f6probe|built-in|users|read` 时 `Enforce=true`；错位行 `pg_dump`+快照备份后重存、删除后授权指纹不变、迁移账本未动）。`OPEN-API-126` ④ 的核查/修复脚本 `check-casbin-misaligned-policies.py` 已交付（默认只读、`--repair` 三重约束、`--restore-from`、库名守卫；15 单测 + 真实 PG 验证），patch/bundle 在共享盘 `db-openapi126/`，但**尚未合并入仓、尚无一次正式执行记录**；F1 `shifted_ptype` 指标待全栈、g 行 `--include-grouping` 待确认、脚本未接 CI。备份恢复演练、Redis 故障注入、GaussDB/KingbaseES、迁移回滚、性能、外部互操作与签署未完成，`govulncheck`/`trivy`/`-race` 未执行。OpenAPI operation 覆盖为 33/780 = 4.23%，不宣称 80% 已达成。
 
 本报告不把文档门禁通过写成产品验收通过，也不把静态检查写成运行期证据。代码树等于冻结提交 `F=e62079af`，最终 HEAD `30378d7d` 为 docs-only，F6 修复提交为 `48579fea`；本分支只追加 B0 重签、安全审计与最终报告，不改代码、Schema、迁移。
 
@@ -128,7 +129,7 @@ classification: internal
 | 测试 | 目标测试、门禁台账、E2E + DB 复验 | 部分 | F1–F6 已关闭；`OPEN-API-126` 开放；全量 Go/备份恢复未执行 |
 | E2E 证据 | HTTP 43/43、Playwright 24/24、OpenAPI 覆盖 4.23% | 复跑通过（含 F6） | `/trae/shared/agv2_ea3d1b30adb87595f27d109131f747e299ad025a/e2e-handoff/rerun-48579fea/` |
 | 文档 | 69 份受控文档 + 44 篇 ADR + 索引；114 doc-id | 通过 | B0-1–B0-7；链接/锚点/RTM/红线 |
-| 安全 | SEC-000–004、ARC-006 1.8.0 | 已写，结论不通过（`OPEN-API-126`/备份恢复/覆盖） | 21 个 `F-SEC-*`（F1–F6 已关闭）+ `OPEN-API-126` |
+| 安全 | SEC-000–004、ARC-006 1.9.0 | 已写，结论不通过（`OPEN-API-126`/备份恢复/覆盖） | 21 个 `F-SEC-*`（F1–F6 已关闭）+ `OPEN-API-126` |
 | 运维/发布 | 部署、回滚、备份、应急预案、发布记录 | 文档已交付 | 演练/签署未执行 |
 | 验收 | REL-003 验收报告 | 不通过/不予验收（复验前） | 见第 5 节 |
 
@@ -142,7 +143,7 @@ classification: internal
 | P1 | F-SEC-003-05（E2E F2） | SSO-only 口令登录 403；E2E 43/43 | **已关闭** | 保持正负用例 |
 | P1 | E2E 覆盖缺口 | E2E 43/43，但 operation 覆盖仅 33/780 = 4.23% | 不能支持全量一致性/可用性结论 | 扩到 AI/Commerce/SCIM/SAML；不得宣称 80% |
 | P2 | F-SEC-003-09（E2E F6） | `POST /enforcers/{id}/policies` 写入 `p` 行错位（`v0='p'`、动作丢失） | E2E 43/43 + DB 双层 PASS（旧版 `p\|p\|f6probe\|users\|read`→false，新版 `p\|f6probe\|built-in\|users\|read`→true） | **已关闭（E2E + DB）**；历史脏行转 `OPEN-API-126` |
-| P2 | OPEN-API-126 | ①旧版写入 1 行错位 ②`pg_dump`+快照备份 ③重存 ④删除 已在真实库执行；④ 缺仓库脚本；F1 `shifted_ptype` 指标不覆盖该形状 | 清理流程不可重放，错位行可能再次出现 | 补仓库脚本与 `shifted_ptype` 指标；由 DBA 留证 |
+| P2 | OPEN-API-126 | ①旧版写入 1 行错位 ②`pg_dump`+快照备份 ③重存 ④删除 已在真实库执行；④ 脚本已交付（默认只读、`--repair` 三重约束、`--restore-from`、库名守卫；15 单测 + 真实 PG），待合并 + 执行记录；`shifted_ptype` 指标待全栈、`--include-grouping` 待确认、未接 CI | 合并前清理依赖人工；错位行可能再次出现 | 全栈合并脚本 + 一次执行记录 + 指标/CI 收口 |
 | P3 | F1 残留 | MySQL `padPolicyRule` 单测、`adapter.go:406` 注释、未知 ptype 指标 | **已随 `48579fea` 关闭** | 保持回归 |
 | P2 | G-01 生成物门禁环境 | 缺 `web/node_modules` 时 7 项生成物检查因 `oxfmt` 缺失假红；安装依赖后全部 PASS，真实漂移 0 | 无真实漂移；CI 若未装前端依赖会误判 | 生成物门禁前执行 `pnpm --dir web install --frozen-lockfile`；不得用跳过门禁代替 |
 | P1 | F-SEC-001-01 | `gosec` 无新增、`pnpm audit` 0；`govulncheck`/`trivy`/`-race` 未执行 | 仍无法完整证明依赖/镜像高危为 0 | 在兼容环境补跑并附报告 |
@@ -160,7 +161,7 @@ classification: internal
 
 ## 5. 遗留风险与分阶段建议
 
-1. **阶段 1（`OPEN-API-126` 收口）**：F6 已由 E2E 43/43 + DB 双层复验关闭；仍需补 ④ 的仓库脚本，使清理流程可重放；补 F1 `shifted_ptype` 指标（现有指标只统计未知 ptype 与尾列截断）；清理后以 `Enforce` 结果验收并留证。
+1. **阶段 1（`OPEN-API-126` 收口）**：F6 已由 E2E 43/43 + DB 双层复验关闭；④ 脚本已交付，待全栈合并入仓并补一次真实执行记录；随后落地 F1 `shifted_ptype` 指标、确认 `--include-grouping`（g 行）语义并接入 CI，再以 `Enforce` 结果验收。
 2. **阶段 2（数据面复验）**：F1 DB 复验已 PASS（PG 18.7/MySQL 8.4.13，7 包，`8df1442`）；继续执行 V1→V33 replay、rollback、startup 四场景、RLS 双租户；MySQL 全矩阵并记录 DBP-15/16。
 3. **阶段 3（前端与覆盖）**：前端 typecheck/lint/test/build 全量；Playwright route-sweep/page-audit；扩 E2E 到 AI/Commerce/SCIM/SAML，提升 operation 覆盖并明确仍不达 80% 的缺口。
 4. **阶段 4（数据灾备）**：DSAR、备份加密/PITR、跨区域恢复、19 条脱敏例外与 103 表默认策略复核。
@@ -168,12 +169,12 @@ classification: internal
 
 ## 6. 最终交付结论
 
-**FAIL + NOT_VALIDATED（待 `OPEN-API-126`/备份恢复/覆盖决策）。** 文档完整性与 B0 重签通过；代码结构/契约/错误语义/生成物零差异通过，`gosec` 无新增、`pnpm audit` 0；E2E 43/43、Playwright 24/24，F1–F6 已关闭，F1 的 PG/MySQL 真实库复验 PASS（7 包，`8df1442`），F6 为 E2E + DB 双层 PASS（旧版 `p|p|f6probe|users|read`→`Enforce=false`，新版 `p|f6probe|built-in|users|read`→`Enforce=true`；备份后重存、删除后授权指纹不变、账本未动）。但 `OPEN-API-126` 保持开放（④ 缺仓库脚本、F1 `shifted_ptype` 指标缺口），备份恢复演练、Redis（未启动）、GaussDB/KingbaseES、迁移回滚、性能、外部互操作、`govulncheck`/`trivy`/`-race` 与签署未完成，operation 覆盖 33/780 = 4.23%。上述复验与覆盖决策前不得改为 PASS 或“有条件通过”。
+**FAIL + NOT_VALIDATED（待 `OPEN-API-126` 合并/执行记录、备份恢复与覆盖决策）。** 文档完整性与 B0 重签通过；代码结构/契约/错误语义/生成物零差异通过，`gosec` 无新增、`pnpm audit` 0；E2E 43/43、Playwright 24/24，F1–F6 已关闭，F1 的 PG/MySQL 真实库复验 PASS（7 包，`8df1442`），F6 为 E2E + DB 双层 PASS（旧版 `p|p|f6probe|users|read`→`Enforce=false`，新版 `p|f6probe|built-in|users|read`→`Enforce=true`；备份后重存、删除后授权指纹不变、账本未动）。`OPEN-API-126` ④ 脚本已交付但待合并与执行记录，`shifted_ptype` 指标与 `--include-grouping` 未落地、脚本未接 CI；备份恢复演练、Redis（未启动）、GaussDB/KingbaseES、迁移回滚、性能、外部互操作、`govulncheck`/`trivy`/`-race` 与签署未完成，operation 覆盖 33/780 = 4.23%。上述复验与覆盖决策前不得改为 PASS 或“有条件通过”。
 
 | 角色 | 结论/签署 | 日期 | 证据 |
 |---|---|---|---|
-| 研发负责人 | F1–F6 已关闭（F6 经 E2E + DB） | 待签署 | `48579fea`、`8df1442`；构建、契约、43/43 |
-| 测试负责人 | E2E 43/43；`OPEN-API-126`/覆盖待决策 | 待签署 | TST-004 1.7.0 |
+| 研发负责人 | F1–F6 已关闭（F6 经 E2E + DB）；`OPEN-API-126` 待合并 | 待签署 | `48579fea`、`8df1442`；构建、契约、43/43 |
+| 测试负责人 | E2E 43/43；`OPEN-API-126` 合并/覆盖待决策 | 待签署 | TST-004 1.8.0 |
 | 发布经理 | 待签署 | 待填写 | 制品/发布记录 |
 | 安全负责人 | 待 SEC-001–004 复验 | 待签署 | 四份审计 |
 | 产品/验收负责人 | 不予验收（`OPEN-API-126`/备份恢复/覆盖决策前） | 2026-12-20 | REL-003 |

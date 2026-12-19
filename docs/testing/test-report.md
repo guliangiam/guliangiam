@@ -1,7 +1,7 @@
 ---
 doc_id: GL-IAM-TST-004
 title: 测试执行报告
-version: 1.7.0
+version: 1.8.0
 status: draft
 owner: 测试负责人
 approver: null
@@ -34,10 +34,11 @@ classification: internal
 | 1.5.0 | 2026-12-20 | 测试负责人（文档工程师代笔） | F6 已在 `48579fea` 修复（ptype/rule 分离）待 E2E/DB 复验；F1 加载指标与 MySQL 单测关闭残留；新增 `OPEN-API-126` 数据清理；覆盖仍 3.97% | 待评审 |
 | 1.6.0 | 2026-12-20 | 测试负责人（文档工程师代笔） | `48579fea` E2E 复跑 43/43、Playwright 24/24：F6 关闭（列位正确、同 kind 200/跨 kind 403）；`OPEN-API-126` 待 DB 清理；覆盖 4.23%（33/780） | 待评审 |
 | 1.7.0 | 2026-12-20 | 测试负责人（文档工程师代笔） | F6 DB 双层复验 PASS（旧版 `p\|p\|f6probe\|users\|read`→false，新版 `p\|f6probe\|built-in\|users\|read`→true）；`OPEN-API-126` ①–④ 执行但 ④ 缺脚本、`shifted_ptype` 无指标；Redis/GaussDB/备份恢复未验证 | 待评审 |
+| 1.8.0 | 2026-12-20 | 测试负责人（文档工程师代笔） | ④ 脚本已交付（默认只读、`--repair` 三重约束、`--restore-from`、库名守卫；15 单测 + 真实 PG），待合并 + 一次执行记录；`shifted_ptype`/`--include-grouping`/CI 未完成 | 待评审 |
 
 ## 1. 报告状态与执行对象
 
-**结论：E2E 复跑 43/43、Playwright 24/24，F6 另获 DB 双层 PASS，但验收仍 FAIL。** F1–F6 与 11 处 400/422 已关闭，F1 的 PG/MySQL 真实库复验 PASS；F6（`POST /enforcers/{id}/policies` 写 `p` 行错位）经 E2E 43/43（落库 `ptype=p`、`v0=<角色>`、`v1=built-in`、`v2=captcha-providers`、`v3=read`，未 `/reload` 即同 kind 200 / 跨 kind 403）与 DB 双层复验（旧版 `p|p|f6probe|users|read` → `Enforce=false`，新版 `p|f6probe|built-in|users|read` → `Enforce=true`）关闭。`OPEN-API-126` ①–④ 已在真实库执行（错位行写入、`pg_dump`+快照备份、重存、删除；授权指纹不变、账本未动），但 ④ 缺仓库脚本、F1 `shifted_ptype` 指标不覆盖该形状，保持 open。`govulncheck`/`trivy`/`-race`、MySQL 全矩阵、回滚/RLS、备份恢复演练、全量 Go/前端未执行；Redis 未启动，GaussDB/KingbaseES 未验证；operation 覆盖 33/780=4.23%。
+**结论：E2E 复跑 43/43、Playwright 24/24，F6 另获 DB 双层 PASS，但验收仍 FAIL。** F1–F6 与 11 处 400/422 已关闭，F1 的 PG/MySQL 真实库复验 PASS；F6（`POST /enforcers/{id}/policies` 写 `p` 行错位）经 E2E 43/43（落库 `ptype=p`、`v0=<角色>`、`v1=built-in`、`v2=captcha-providers`、`v3=read`，未 `/reload` 即同 kind 200 / 跨 kind 403）与 DB 双层复验（旧版 `p|p|f6probe|users|read` → `Enforce=false`，新版 `p|f6probe|built-in|users|read` → `Enforce=true`）关闭。`OPEN-API-126` ①–④ 已在真实库执行（错位行写入、`pg_dump`+快照备份、重存、删除；授权指纹不变、账本未动），④ 脚本已交付但待全栈合并与一次执行记录，F1 `shifted_ptype` 指标与 g 行 `--include-grouping` 未落地、脚本未接 CI，保持 open。`govulncheck`/`trivy`/`-race`、MySQL 全矩阵、回滚/RLS、备份恢复演练、全量 Go/前端未执行；Redis 未启动，GaussDB/KingbaseES 未验证；operation 覆盖 33/780=4.23%。
 
 执行对象：分支 `docs/b0-security-final-review-r3`，代码树等于 `F=e62079af`，最终交付 HEAD 为 `30378d7d`（docs-only），F6 修复提交为 `48579fea`；本分支只追加文档/B0 重签，不改代码。原始输出保留在执行终端，本报告只记录命令、退出码与摘要，不引用历史报告或混合工作树结果。
 
@@ -110,7 +111,7 @@ internal/app/ldaps/validation.go:23/40
 | F-SEC-003-07（E2E F4） | Provider 类型 | P2 | **已关闭**（E2E 43/43） | 闭集校验 | 保持未注册 kind 用例 |
 | F-SEC-003-08（E2E F5） | 身份概览 UI | P2 | **已关闭**（Playwright 24/24） | 组件迁移 | 保持 users.spec |
 | F-SEC-003-09（E2E F6） | Enforcer 策略写入 | P2 | **已关闭（E2E 43/43 + DB 双层）**：E2E 落库列位正确、同 kind 200/跨 kind 403；DB 旧版 `p\|p\|f6probe\|users\|read`→false，新版 `p\|f6probe\|built-in\|users\|read`→true | 修复提交 + 真实库复验 | 保持 F6 接口授权回归；`OPEN-API-126` 开放 |
-| OPEN-API-126 | Enforcer 策略数据 | P2 | **open（部分执行）**：①错位行写入 ②`pg_dump`+快照备份 ③重存 ④删除已在真实库执行；④ 缺仓库脚本，`shifted_ptype` 无指标 | 补脚本与指标后关闭 | DBA 留证 |
+| OPEN-API-126 | Enforcer 策略数据 | P2 | **open（待合并）**：①错位行写入 ②`pg_dump`+快照备份 ③重存 ④删除已在真实库执行；④ 脚本已交付（只读默认、`--repair` 三重约束、`--restore-from`、库名守卫；15 单测 + 真实 PG），待合并 + 执行记录；`shifted_ptype` 指标待全栈、`--include-grouping` 待确认、未接 CI | 合并脚本 + 执行记录 + 指标/CI | DBA/全栈留证 |
 | F1 残留 | 测试/可维护性/指标 | P2/P3 | **已关闭**：`48579fea` 补 MySQL `padPolicyRule` 单测、未知 ptype/尾列截断指标、`adapter.go:406` 注释 | 随 `48579fea` 关闭 | 保持回归 |
 | F-SEC-003-02 | DBP-12；迁移回滚 | P1 | 未执行（F1 加载已 PASS，不等于回滚） | 隔离 PG replay/rollback | 附库名/退出码 |
 | F-SEC-001-01 | 安全扫描 | P1 | 部分：gosec 无新增/pnpm audit 0；govulncheck/trivy/-race 未执行 | 兼容环境补跑 | 附报告 |
