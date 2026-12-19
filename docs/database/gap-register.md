@@ -1,7 +1,7 @@
 ---
 doc_id: GL-IAM-DBD-006
 title: 持久层与迁移差距登记册：分类、影响面、OPEN 映射与复验方式
-version: 1.2.0
+version: 1.2.1
 status: draft
 owner: DBA/架构
 approver: null
@@ -33,6 +33,7 @@ classification: internal
 | 1.0.0 | 2026-12-19 | 全栈工程（数据库与持久层阶段） | 建立 165 表/2174 列/326 索引/267 外键/123 CHECK 的现状盘点，登记 DBP-01～DBP-12 差距，交付 querykit、V33 外键支撑索引与 `migrate plan/verify` | 待评审 |
 | 1.1.0 | 2026-12-19 | 全栈工程（全量重构与标准化阶段） | 收口 iga/workload/users/webhookevents 的动态 SQL 点；querykit 增补 `Page.WithOffset`；列名校验覆盖 querykit 声明；登记 DBP-14 与剩余动态点清单 | 待评审 |
 | 1.2.0 | 2026-12-19 | 数据库工程师（DBA） | 文档由 `persistence-standardization.md` 更名为 `gap-register.md`，归口为「差距分类 → 影响面 → OPEN 映射 → 复验方式」；front matter 与版本表统一到 1.2.0（此前 front matter 与表均为 1.1.0，不存在 1.2.0 行）；按 `0104e13` 实测校正数字（声明文件 14、拼接点 37、126 个枚举列中 62 列缺 CHECK）；状态一律回指 `open-items.yaml`，本表不再维护独立状态列 | 待评审 |
+| 1.2.1 | 2026-12-19 | 数据库工程师（DBA） | 架构师批准新增 OPEN-API-122～125，E 类四处「无 OPEN」差距补齐编号并建立双向锚点（OPEN ⇄ DBD-006）；不改状态判定 | 待评审 |
 
 ## 1. 定位与状态源
 
@@ -46,7 +47,7 @@ classification: internal
 
 与相邻文档的分工：DBD-004 说明物理结构与索引/迁移如何组织，DBD-005 说明仓储、方言与错误映射的运行期边界，DBD-007 说明文件所有权、交接点与验收排期，本文件只登记差距与复验入口。
 
-> 编号说明：DBP 编号是持久层差距的内部序号，不替代 OPEN 编号。未映射到 OPEN 的 DBP 项不代表已闭合，只表示尚未登记为开放项；纳入 `open-items.yaml` 需单独批准。
+> 编号说明：DBP 编号是持久层差距的内部序号，不替代 OPEN 编号。未映射到 OPEN 的 DBP 项不代表已闭合，只表示尚未登记为开放项；纳入 `open-items.yaml` 需单独批准。2026-12-19 架构师批准新增 122–125，E 类四项迁移与验证基础设施差距已建立 OPEN ⇄ 本册双向锚点。
 
 ## 2. 现状基线（`0104e13` 实测）
 
@@ -118,10 +119,10 @@ classification: internal
 |---|---|---|---|
 | DBP-05 迁移只能 `up`，缺应用前预检与账本对账 | 发布前置 | OPEN-API-57（发布前置：首版基线归档、生产回滚演练签署） | `go run ./cmd/migrate verify`、`go run ./cmd/migrate plan` |
 | DBP-12 迁移重放、锁等待、并发与执行计划未在真实库验证 | 全部结构迁移；V33 的 68 个索引 | OPEN-API-57 | 见 §4「需真实 PostgreSQL 隔离库」组；接管排期与验证项编号见 DBD-007 §6 |
-| V1 基线回滚脚本缺失，且生成器与回滚脚本路径约定不一致（`__down.sql` vs `.down.sql`） | 回滚能力完整性 | —（无 OPEN，建议登记） | `bash scripts/dev/check-rollback-independence.sh`（需隔离库） |
-| `gen_schema.py --check` 依赖 `web/node_modules/.bin/oxfmt` | 四方言 DDL 零差异判定 | —（无 OPEN） | `pnpm --dir web install` 后运行 `bash scripts/check-schema-consistency.sh` |
-| `check-schema-consistency.sh` 在 `set -euo pipefail` 下静默失败（失败时不打印原因） | 门禁可诊断性 | —（无 OPEN） | 观察失败输出是否包含具体差异文件 |
-| PG 依赖集成测试未统一 build tag（`internal/infra/postgres/otel_instrumented_test.go` 无 `integration` tag） | 无库环境 `go test ./...` 必红 4 项 | —（无 OPEN） | `go test ./internal/infra/postgres/...` 输出 |
+| V1 基线回滚脚本缺失，且生成器与回滚脚本路径约定不一致（`__down.sql` vs `.down.sql`） | 回滚能力完整性 | OPEN-API-122 | `bash scripts/dev/check-rollback-independence.sh`（需隔离库） |
+| `gen_schema.py --check` 依赖 `web/node_modules/.bin/oxfmt` | 四方言 DDL 零差异判定 | OPEN-API-124 | `pnpm --dir web install` 后运行 `bash scripts/check-schema-consistency.sh` |
+| `check-schema-consistency.sh` 在 `set -euo pipefail` 下静默失败（失败时不打印原因） | 门禁可诊断性 | OPEN-API-123 | 人为注入失败后观察非零退出与诊断行 |
+| PG 依赖集成测试未统一 build tag（`internal/infra/postgres/otel_instrumented_test.go` 无 `integration` tag） | 无库环境 `go test ./...` 必红 4 项 | OPEN-API-125 | `go test ./internal/infra/postgres/...` 输出 |
 
 ### 3.6 F 方言与镜像
 
@@ -203,3 +204,4 @@ ALLOW_MYSQL_SCHEMA_RESET=1 MYSQL_HOST=... MYSQL_DATABASE='<库名含 _test>' bas
 | 1.0.0 | 2026-12-19 | 首版：现状盘点、DBP-01～12、querykit、V33 与验证记录 |
 | 1.1.0 | 2026-12-19 | 全量重构阶段：iga 四个列表、webhookevents 批量写入、workload/users 分页收口；新增 DBP-14 |
 | 1.2.0 | 2026-12-19 | 更名 `gap-register.md` 并按「分类 → 影响面 → OPEN → 复验」重组；统一版本号；状态回指 `open-items.yaml` |
+| 1.2.1 | 2026-12-19 | E 类四处无 OPEN 差距映射 OPEN-API-122～125，形成双向锚点 |
