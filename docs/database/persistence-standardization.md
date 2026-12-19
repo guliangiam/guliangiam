@@ -81,6 +81,7 @@ classification: internal
 | DBP-10 | 缺少统一 CRUD 抽象，单行写各写各的 | 无共享 Insert/Update/Delete | `querykit.Insert/Update/Delete/Get`；拒绝空谓词全表写 | 已闭合（抽象可用，存量未迁移） |
 | DBP-11 | 列表投影含表达式（`COALESCE(...)`），白名单列模型无法表达 | `workload/repository.go` | 暂不迁移，保留在原仓储；需要在 querykit 增加受控表达式类型 | 未闭合 |
 | DBP-12 | 迁移重放、锁等待、并发与真实执行计划未验证 | 环境无 Docker/PostgreSQL | 提供 `migrate plan/verify` 与离线重放清单，交隔离库执行 | 未闭合（外部环境阻塞） |
+| DBP-13 | 126 个枚举语义列（`status`/`*_type`/`kind`/`mode`/`state`）只有 VARCHAR 长度约束，数据库侧无 CHECK 闭集，与应用闭集可能漂移 | 声明扫描：CHECK 表达式未引用该列 | 不批量补 CHECK：需先冻结合法值并清洗历史数据，按 `contracts/registries/state-machines.yaml` 逐域生成 | 未闭合 |
 
 ## 4. querykit 设计要点
 
