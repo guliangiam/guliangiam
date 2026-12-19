@@ -1,7 +1,7 @@
 ---
 doc_id: GL-IAM-GOV-001
 title: GuliangIAM 七阶段 SDLC 文档中心
-version: 1.0.1
+version: 1.0.2
 status: draft
 owner: 架构负责人
 approver: null
@@ -31,6 +31,7 @@ classification: internal
 |---|---|---|---|---|
 | 1.0.0 | 2026-12-13 | 架构负责人 | 建立全新七阶段文档导航、角色入口和事实源规则 | 待评审 |
 | 1.0.1 | 2026-12-13 | 架构负责人 | 将全链路审查手册纳入开发配置阶段 | 待评审 |
+| 1.0.2 | 2026-12-19 | 架构负责人 | 在架构设计阶段登记重构设计三件套（静态基线、设计方案、实施路线） | 待评审 |
 
 ## 七阶段导航
 
@@ -40,7 +41,7 @@ classification: internal
 |---|---|---|
 | 1. 商业分析 | [商业章程](business/business-case.md)、[干系人与范围](business/stakeholders-scope.md) | 为什么建设、服务谁、范围到哪里、商业与合规假设是什么 |
 | 2. 需求分析 | [需求总纲](requirements/README.md)、[功能需求](requirements/functional.md)、[非功能需求](requirements/non-functional.md)、[数据需求](requirements/data.md)、[验收条件](acceptance-criteria.md)、[RTM](traceability-matrix.md) | 必须具备什么行为、如何验收、需求与设计和 AC 如何关联 |
-| 3. 架构设计 | [架构导航](architecture/README.md)、[系统总览](architecture/system-overview.md)、[运行时模块](architecture/runtime-and-modules.md)、[数据流与集成](architecture/data-flow-and-integration.md)、[安全架构](architecture/security-architecture.md)、[威胁模型](architecture/threat-model.md)、[数据库说明书](database/README.md)、[详细设计](design/README.md)、[ADR](adr/README.md) | 系统如何组织、关键流程为何这样设计、数据与安全不变量如何保证 |
+| 3. 架构设计 | [架构导航](architecture/README.md)、[系统总览](architecture/system-overview.md)、[运行时模块](architecture/runtime-and-modules.md)、[数据流与集成](architecture/data-flow-and-integration.md)、[安全架构](architecture/security-architecture.md)、[威胁模型](architecture/threat-model.md)、[数据库说明书](database/README.md)、[详细设计](design/README.md)、[重构设计三件套](design/refactor/blueprint.md)、[ADR](adr/README.md) | 系统如何组织、关键流程为何这样设计、数据与安全不变量如何保证、全链路重构的目标与路线是什么 |
 | 4. 开发配置 | [文档治理](engineering/document-control.md)、[开发环境](engineering/development-environment.md)、[配置管理](engineering/configuration-management.md)、[编码与评审](engineering/coding-and-review.md)、[全链路审查手册](engineering/review-playbook.md)、[CI/CD 门禁](engineering/ci-cd-and-quality-gates.md)、[开发规范](GuliangIAM-开发规范.md) | 如何准备环境、生成契约、按层实现、评审并通过流水线 |
 | 5. 测试质量 | [测试策略](testing/test-strategy.md)、[测试计划](testing/test-plan.md)、[用例矩阵](testing/test-case-matrix.md)、[测试报告](testing/test-report.md) | 测什么、在什么环境测、覆盖哪些正常/异常/边界、实际结果如何 |
 | 6. 部署运维 | [运维导航](operations/README.md)、[部署](operations/deployment.md)、[备份与灾备](operations/backup-and-dr.md)、[监控告警](operations/monitoring-and-alerting.md)、[故障手册](operations/runbook.md)、[回滚](operations/rollback.md)、[应急预案](operations/incident-response.md) | 如何发布、迁移、观测、恢复、回滚和处理安全或运行事故 |

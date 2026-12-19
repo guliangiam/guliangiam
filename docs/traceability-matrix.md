@@ -20,7 +20,7 @@
 | 类型 | 数量 | 锚点前缀 |
 |------|------|---------|
 | 需求（已定义） | **280** | `AUTH/ORG/USER/APP/PROV/PERM/COMM/INFRA/SEC/FE/REBAC/IGA/RISK/B2B/WLI/EXT/METER/PRIV/DR/DATA/DB-REQ` |
-| 设计 | **8** | `path 或 section 编号 (如 auth/oauth2, 14.6.3)` |
+| 设计 | **11** | `path 或 section 编号 (如 auth/oauth2, 14.6.3)` |
 | 验收条件 | **230** | `AC-AUTH/AC-TOKEN/AC-PROTO/AC-JWKS/AC-SESSION/AC-...` |
 | ADR | **40** | `ADR-001 ~ ADR-040` |
 | 开放项 | **132** | `OPEN-API/OPEN-DESIGN/OPEN-...` |
@@ -240,7 +240,7 @@
 | `PRIV-001` | `docs/requirements/non-functional.md`, `docs/acceptance-criteria.md`, `docs/design/governance/identity-governance.md`, `docs/release/acceptance-report.md`, `docs/testing/test-case-matrix.md` |
 | `PRIV-009` | `docs/requirements/non-functional.md`, `docs/acceptance-criteria.md`, `docs/design/governance/identity-governance.md`, `docs/release/acceptance-report.md`, `docs/testing/test-case-matrix.md` |
 | `PRIV-010` | `docs/requirements/non-functional.md`, `docs/acceptance-criteria.md`, `docs/design/governance/identity-governance.md`, `docs/release/acceptance-report.md`, `docs/requirements/data.md` |
-| `PROV-001` | `docs/requirements/functional.md`, `docs/acceptance-criteria.md`, `docs/design/iam/core.md` |
+| `PROV-001` | `docs/requirements/functional.md`, `docs/acceptance-criteria.md`, `docs/design/iam/core.md`, `docs/design/refactor/blueprint.md` |
 | `PROV-002` | `docs/requirements/functional.md`, `docs/acceptance-criteria.md` |
 | `PROV-003` | `docs/requirements/functional.md`, `docs/acceptance-criteria.md` |
 | `PROV-004` | `docs/requirements/functional.md`, `docs/acceptance-criteria.md`, `docs/design/auth/authentication.md` |
@@ -282,7 +282,7 @@
 | `SEC-010` | `docs/requirements/functional.md`, `docs/acceptance-criteria.md` |
 | `SEC-011` | `docs/requirements/functional.md`, `docs/acceptance-criteria.md`, `docs/design/auth/authentication.md` |
 | `SEC-012` | `docs/requirements/functional.md`, `docs/acceptance-criteria.md` |
-| `USER-001` | `docs/requirements/functional.md`, `docs/acceptance-criteria.md`, `docs/design/iam/core.md`, `docs/testing/test-case-matrix.md`, `docs/testing/test-strategy.md` |
+| `USER-001` | `docs/requirements/functional.md`, `docs/acceptance-criteria.md`, `docs/design/iam/core.md`, `docs/design/refactor/blueprint.md`, `docs/testing/test-case-matrix.md` ... (+1) |
 | `USER-002` | `docs/requirements/functional.md`, `docs/acceptance-criteria.md`, `docs/testing/test-case-matrix.md` |
 | `USER-003` | `docs/requirements/functional.md`, `docs/acceptance-criteria.md` |
 | `USER-004` | `docs/requirements/functional.md`, `docs/acceptance-criteria.md` |
@@ -310,7 +310,7 @@
 | `WLI-005` | `docs/requirements/functional.md`, `docs/acceptance-criteria.md`, `docs/design/protocol/protocols.md` |
 | `WLI-006` | `docs/requirements/functional.md`, `docs/acceptance-criteria.md` |
 
-## 设计清单（8 项）
+## 设计清单（11 项）
 
 | 锚点 | 出现文件 |
 |------|---------|
@@ -322,6 +322,9 @@
 | `iam/core` | `docs/design/iam/core.md` |
 | `infrastructure/platform` | `docs/design/infrastructure/platform.md` |
 | `protocol/protocols` | `docs/design/protocol/protocols.md` |
+| `refactor/blueprint` | `docs/design/refactor/blueprint.md` |
+| `refactor/roadmap` | `docs/design/refactor/roadmap.md` |
+| `refactor/static-baseline` | `docs/design/refactor/static-baseline.md` |
 
 ## 验收条件清单（230 项）
 
@@ -562,28 +565,28 @@
 
 | 锚点 | 出现文件 |
 |------|---------|
-| `001` | `docs/adr/ADR-001-modular-monolith.md`, `docs/architecture/runtime-and-modules.md`, `docs/architecture/system-overview.md`, `docs/architecture/technology-decisions.md` |
-| `002` | `docs/adr/ADR-002-postgresql-source-of-truth.md`, `docs/architecture/technology-decisions.md` |
-| `003` | `docs/adr/ADR-003-casbin-tenant-boundary.md`, `docs/architecture/technology-decisions.md`, `docs/design/iam/core.md` |
+| `001` | `docs/adr/ADR-001-modular-monolith.md`, `docs/architecture/runtime-and-modules.md`, `docs/architecture/system-overview.md`, `docs/architecture/technology-decisions.md`, `docs/design/refactor/blueprint.md` ... (+1) |
+| `002` | `docs/adr/ADR-002-postgresql-source-of-truth.md`, `docs/architecture/technology-decisions.md`, `docs/design/refactor/blueprint.md` |
+| `003` | `docs/adr/ADR-003-casbin-tenant-boundary.md`, `docs/architecture/technology-decisions.md`, `docs/design/iam/core.md`, `docs/design/refactor/static-baseline.md` |
 | `004` | `docs/adr/ADR-004-pkce-s256.md`, `docs/architecture/technology-decisions.md`, `docs/design/protocol/protocols.md` |
 | `005` | `docs/adr/ADR-005-port-interfaces.md`, `docs/architecture/technology-decisions.md` |
-| `006` | `docs/adr/ADR-006-no-orm.md`, `docs/architecture/technology-decisions.md` |
+| `006` | `docs/adr/ADR-006-no-orm.md`, `docs/architecture/technology-decisions.md`, `docs/design/refactor/blueprint.md`, `docs/design/refactor/static-baseline.md` |
 | `007` | `docs/adr/ADR-007-uuidv7.md`, `docs/architecture/technology-decisions.md` |
 | `008` | `docs/acceptance-criteria.md`, `docs/adr/ADR-008-outbox.md`, `docs/adr/ADR-030-scim-outbound-jml-provisioning.md`, `docs/architecture/data-flow-and-integration.md`, `docs/architecture/technology-decisions.md` ... (+2) |
 | `009` | `docs/adr/ADR-009-kms-vault.md`, `docs/adr/ADR-031-region-residency-sm-crypto-audit-chain.md`, `docs/architecture/security-architecture.md`, `docs/architecture/technology-decisions.md`, `docs/design/infrastructure/platform.md` |
 | `010` | `docs/adr/ADR-010-redis-cache.md`, `docs/architecture/resilience-and-multi-region.md`, `docs/architecture/technology-decisions.md`, `docs/design/infrastructure/platform.md`, `docs/requirements/functional.md` |
 | `011` | `docs/adr/ADR-011-time-partitioning.md`, `docs/architecture/technology-decisions.md`, `docs/requirements/data.md` |
-| `012` | `docs/adr/ADR-012-openapi-source.md`, `docs/architecture/technology-decisions.md` |
+| `012` | `docs/adr/ADR-012-openapi-source.md`, `docs/architecture/technology-decisions.md`, `docs/design/refactor/blueprint.md`, `docs/design/refactor/static-baseline.md` |
 | `013` | `docs/adr/ADR-013-session-state-machine.md`, `docs/architecture/technology-decisions.md`, `docs/design/auth/authentication.md` |
 | `014` | `docs/acceptance-criteria.md`, `docs/adr/ADR-014-token-binding.md`, `docs/architecture/technology-decisions.md`, `docs/design/auth/authentication.md` |
 | `015` | `docs/acceptance-criteria.md`, `docs/adr/ADR-009-kms-vault.md`, `docs/adr/ADR-015-key-version-rotation.md`, `docs/architecture/technology-decisions.md`, `docs/design/infrastructure/platform.md` ... (+3) |
-| `016` | `docs/acceptance-criteria.md`, `docs/adr/ADR-016-rls-tenant-isolation.md`, `docs/architecture/security-architecture.md`, `docs/architecture/technology-decisions.md`, `docs/architecture/threat-model.md` |
+| `016` | `docs/acceptance-criteria.md`, `docs/adr/ADR-016-rls-tenant-isolation.md`, `docs/architecture/security-architecture.md`, `docs/architecture/technology-decisions.md`, `docs/architecture/threat-model.md` ... (+1) |
 | `017` | `docs/adr/ADR-017-domain-events.md`, `docs/architecture/data-flow-and-integration.md`, `docs/architecture/technology-decisions.md`, `docs/design/infrastructure/platform.md` |
 | `018` | `docs/acceptance-criteria.md`, `docs/adr/ADR-018-unified-idempotency.md`, `docs/architecture/data-flow-and-integration.md`, `docs/architecture/technology-decisions.md`, `docs/design/frontend/console.md` ... (+5) |
-| `019` | `docs/acceptance-criteria.md`, `docs/adr/ADR-019-distributed-rate-limit.md`, `docs/architecture/technology-decisions.md` |
+| `019` | `docs/acceptance-criteria.md`, `docs/adr/ADR-019-distributed-rate-limit.md`, `docs/architecture/technology-decisions.md`, `docs/design/refactor/static-baseline.md` |
 | `020` | `docs/adr/ADR-020-slo-error-budget.md`, `docs/architecture/observability.md`, `docs/architecture/technology-decisions.md`, `docs/operations/monitoring-and-alerting.md` |
 | `021` | `docs/adr/ADR-021-environment-variable-semantics.md`, `docs/architecture/technology-decisions.md` |
-| `022` | `docs/GuliangIAM-开发规范.md`, `docs/acceptance-criteria.md`, `docs/adr/ADR-006-no-orm.md`, `docs/adr/ADR-022-declarative-schema-versioned-migration.md`, `docs/architecture/README.md` ... (+8) |
+| `022` | `docs/GuliangIAM-开发规范.md`, `docs/acceptance-criteria.md`, `docs/adr/ADR-006-no-orm.md`, `docs/adr/ADR-022-declarative-schema-versioned-migration.md`, `docs/architecture/README.md` ... (+10) |
 | `023` | `docs/adr/ADR-023-multi-dialect-abstraction.md`, `docs/architecture/technology-decisions.md`, `docs/business/business-case.md`, `docs/database/README.md`, `docs/database/persistence-portability.md` ... (+4) |
 | `024` | `docs/acceptance-criteria.md`, `docs/adr/ADR-024-rebac-relation-tuple-authz.md`, `docs/architecture/technology-decisions.md`, `docs/design/governance/identity-governance.md`, `docs/requirements/functional.md` |
 | `025` | `docs/adr/ADR-025-iga-jit-access-lifecycle.md`, `docs/architecture/technology-decisions.md`, `docs/design/governance/identity-governance.md` |
@@ -597,11 +600,11 @@
 | `033` | `docs/adr/ADR-033-face-id-provider-spi.md`, `docs/architecture/technology-decisions.md`, `docs/design/auth/authentication.md` |
 | `034` | `docs/adr/ADR-034-aigateway-deployment-topology.md`, `docs/architecture/technology-decisions.md`, `docs/design/ai-gateway/ai-gateway.md` |
 | `035` | `docs/adr/ADR-035-payment-channel-spi.md`, `docs/architecture/technology-decisions.md`, `docs/design/commerce/commerce.md` |
-| `036` | `docs/acceptance-criteria.md`, `docs/adr/ADR-016-rls-tenant-isolation.md`, `docs/adr/ADR-036-scope-aware-rls-hybrid.md`, `docs/architecture/security-architecture.md`, `docs/architecture/technology-decisions.md` |
+| `036` | `docs/acceptance-criteria.md`, `docs/adr/ADR-016-rls-tenant-isolation.md`, `docs/adr/ADR-036-scope-aware-rls-hybrid.md`, `docs/architecture/security-architecture.md`, `docs/architecture/technology-decisions.md` ... (+1) |
 | `037` | `docs/adr/ADR-033-face-id-provider-spi.md`, `docs/adr/ADR-037-provider-registry-boundary.md`, `docs/architecture/technology-decisions.md`, `docs/design/iam/core.md`, `docs/design/infrastructure/platform.md` |
 | `038` | `docs/adr/ADR-026-workload-identity-federation.md`, `docs/adr/ADR-038-access-token-subject-model.md`, `docs/architecture/security-architecture.md`, `docs/architecture/technology-decisions.md`, `docs/design/governance/identity-governance.md` ... (+1) |
-| `039` | `docs/GuliangIAM-开发规范.md`, `docs/adr/ADR-039-iam-bounded-contexts-control-plane.md`, `docs/architecture/runtime-and-modules.md`, `docs/architecture/system-overview.md`, `docs/architecture/technology-decisions.md` ... (+3) |
-| `040` | `docs/adr/ADR-007-uuidv7.md`, `docs/adr/ADR-013-session-state-machine.md`, `docs/adr/ADR-040-session-cookie-credential-hash.md`, `docs/architecture/security-architecture.md`, `docs/architecture/technology-decisions.md` ... (+1) |
+| `039` | `docs/GuliangIAM-开发规范.md`, `docs/adr/ADR-039-iam-bounded-contexts-control-plane.md`, `docs/architecture/runtime-and-modules.md`, `docs/architecture/system-overview.md`, `docs/architecture/technology-decisions.md` ... (+5) |
+| `040` | `docs/adr/ADR-007-uuidv7.md`, `docs/adr/ADR-013-session-state-machine.md`, `docs/adr/ADR-040-session-cookie-credential-hash.md`, `docs/architecture/security-architecture.md`, `docs/architecture/technology-decisions.md` ... (+2) |
 
 ## 开放项清单（132 项）
 
@@ -621,7 +624,7 @@
 | `OPEN-API-11` | `contracts/registries/open-items.yaml` |
 | `OPEN-API-110` | `docs/architecture/data-flow-and-integration.md`, `docs/architecture/resilience-and-multi-region.md`, `docs/architecture/security-architecture.md`, `docs/design/iam/core.md`, `contracts/registries/open-items.yaml` |
 | `OPEN-API-111` | `contracts/registries/open-items.yaml` |
-| `OPEN-API-112` | `docs/database/persistence-portability.md`, `docs/release/delivery-validation-report.md`, `contracts/registries/open-items.yaml` |
+| `OPEN-API-112` | `docs/database/persistence-portability.md`, `docs/design/refactor/static-baseline.md`, `docs/release/delivery-validation-report.md`, `contracts/registries/open-items.yaml` |
 | `OPEN-API-113` | `contracts/registries/open-items.yaml` |
 | `OPEN-API-114` | `contracts/registries/open-items.yaml` |
 | `OPEN-API-115` | `contracts/registries/open-items.yaml` |
