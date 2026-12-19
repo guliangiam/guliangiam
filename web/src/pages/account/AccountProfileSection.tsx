@@ -75,6 +75,8 @@ export function AccountProfileSection({
     loadedCountryCodeRef.current = phoneValue.countryCode;
     profileForm.setFieldsValue({
       displayName: profile.displayName ?? user.displayName ?? "",
+      firstName: profile.firstName ?? "",
+      lastName: profile.lastName ?? "",
       email: profile.email ?? user.email ?? "",
       phone: phoneValue.localPhone,
       countryCode: phoneValue.countryCode,
@@ -85,10 +87,14 @@ export function AccountProfileSection({
       bio: profile.bio ?? "",
       homepage: profile.homepage ?? profile.websiteUrl ?? "",
       education: profile.education ?? "",
+      title: profile.title ?? "",
+      affiliation: profile.affiliation ?? "",
       language: profile.language ?? "",
     });
     clearTouchedFields(profileForm, [
       "displayName",
+      "firstName",
+      "lastName",
       "email",
       "phone",
       "countryCode",
@@ -99,6 +105,8 @@ export function AccountProfileSection({
       "bio",
       "homepage",
       "education",
+      "title",
+      "affiliation",
       "language",
     ]);
   }, [user, profileForm]);
@@ -167,29 +175,18 @@ export function AccountProfileSection({
           <Form.Item label={t("account.organization")} data-help-field="organization">
             <span>{account?.organization?.displayName ?? account?.account?.owner ?? "N/A"}</span>
           </Form.Item>
-          {isVisible("Display name") && (
-            <Form.Item
-              label={t("account.displayName")}
-              name="displayName"
-              rules={withPattern(
-                [{ required: true, message: t("account.displayNameRequired") }],
-                "Display name",
-              )}
-            >
-              <Input disabled={isDisabled("Display name")} />
-            </Form.Item>
-          )}
-          {/* 性别/生日/语言归属基本资料（DES-014 §5.4），与显示名同一张卡片；
-              扩展资料卡片只保留地域与自由文本字段。 */}
+          {/* 显示名、名、姓、性别、生日、语言同属基本资料（DES-014 §5.4），
+              字段与必填校验由共享渲染器统一注册；账户中心只覆盖标签与提示文案。 */}
           <ProfileFormFields
             policy={policy}
             accountItems={itemsMap}
             birthdayControl="text"
             sections={["basic"]}
-            labelOverrides={{ location: "account.location" }}
+            labelOverrides={{ displayName: "account.displayName", location: "account.location" }}
+            requiredMessages={{ displayName: "account.displayNameRequired" }}
           />
         </FormSection>
-        <FormSection title={t("user.profileSection")} description={t("user.profileSectionDesc")}>
+        <FormSection title={t("user.contactSection")}>
           {isVisible("Email") && (
             <Form.Item label={t("account.email")} name="email" rules={withPattern([], "Email")}>
               <Input type="email" readOnly disabled={isDisabled("Email")} />
@@ -201,13 +198,15 @@ export function AccountProfileSection({
               <Input prefix={<span>{dialCode}</span>} readOnly disabled={isDisabled("Phone")} />
             </Form.Item>
           )}
+        </FormSection>
+        <FormSection title={t("user.extendedSection")} description={t("user.profileSectionDesc")}>
           {/* 扩展资料由共享渲染器承担：字段顺序、控件与校验与用户详情同源
               （DES-014 §6.1）。账户中心的标签沿用既有 account.* 键。 */}
           <ProfileFormFields
             policy={policy}
             accountItems={itemsMap}
             birthdayControl="text"
-            labelOverrides={{ location: "account.location" }}
+            labelOverrides={{ displayName: "account.displayName", location: "account.location" }}
           />
         </FormSection>
         <Form.Item>

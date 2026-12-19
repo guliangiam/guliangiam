@@ -7,8 +7,13 @@
  */
 
 export type ProfileFieldName =
+  | "displayName"
+  | "firstName"
+  | "lastName"
   | "homepage"
   | "education"
+  | "title"
+  | "affiliation"
   | "language"
   | "countryCode"
   | "region"
@@ -35,14 +40,41 @@ export type ProfileFieldDescriptor = {
   labelKey: string;
   /** 标签键所属命名空间，缺省 resource。 */
   labelNamespace?: "resource" | "common";
+  /** 必填字段：渲染器统一加 required + whitespace 规则，提示键可由页面覆盖。 */
+  required?: boolean;
+  /** 桌面整行（跨两列）。DES-014 §5.4 规定显示名整行。 */
+  fullWidth?: boolean;
 };
 
 /**
- * 基本资料分区（DES-014 §5.4）。设计顺序为显示名、名、姓、头像、性别、生日、语言；
- * 名/姓与头像不在资料表单里（schema 无对应列，头像在身份概览出现一次），
- * 因此这里只承载性别、生日、语言三项，显示名仍由页面的基本资料卡片直接渲染。
+ * 基本资料分区（DES-014 §5.4）。显示名、名、姓、性别、生日、语言六项同属一个
+ * 视觉单元，与「扩展资料」各自独立卡片但共用同一次保存。
+ *
+ * 头像不在本清单内：§5.4 约束 1 要求头像只在「身份概览」出现一次，避免同一
+ * 字段两个入口；名/姓是 users_profile 的真实列（first_name/last_name）。
  */
 export const PROFILE_BASIC_FIELDS: readonly ProfileFieldDescriptor[] = [
+  {
+    name: "displayName",
+    control: "text",
+    accountItem: "Display name",
+    labelKey: "displayName",
+    labelNamespace: "common",
+    required: true,
+    fullWidth: true,
+  },
+  {
+    name: "firstName",
+    control: "text",
+    accountItem: "First name",
+    labelKey: "user.firstName",
+  },
+  {
+    name: "lastName",
+    control: "text",
+    accountItem: "Last name",
+    labelKey: "user.lastName",
+  },
   {
     name: "gender",
     control: "gender",
@@ -66,11 +98,19 @@ export const PROFILE_BASIC_FIELDS: readonly ProfileFieldDescriptor[] = [
 
 /**
  * 扩展资料分区的固定顺序。设计基线要求两页顺序一致，因此顺序只在这里定义。
- * 地域字段（国家/地区、省份、所在地）留在扩展资料，基本资料不再重复承载。
+ * 地域字段（国家/地区、省份、所在地）留在扩展资料，基本资料不再重复承载；
+ * 职位与所属机构同属非必填补充信息，与主页/学历同组（DES-014 §4.1）。
  */
 export const PROFILE_EXTENDED_FIELDS: readonly ProfileFieldDescriptor[] = [
   { name: "homepage", control: "url", accountItem: "Homepage", labelKey: "user.homepage" },
   { name: "education", control: "text", accountItem: "Education", labelKey: "user.education" },
+  { name: "title", control: "text", accountItem: "Title", labelKey: "user.jobTitle" },
+  {
+    name: "affiliation",
+    control: "text",
+    accountItem: "Affiliation",
+    labelKey: "user.affiliation",
+  },
   {
     name: "countryCode",
     control: "country",

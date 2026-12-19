@@ -19,10 +19,10 @@ vi.mock("react-i18next", () => ({
   }),
 }));
 
-function renderProfile(countryCode: string, birthday: string) {
+function renderProfile(countryCode: string) {
   function TestForm() {
     return (
-      <Form initialValues={{ countryCode, birthday }}>
+      <Form initialValues={{ countryCode }}>
         <UserProfileTab customProperties={[]} onCustomPropertiesChange={() => undefined} />
       </Form>
     );
@@ -31,17 +31,22 @@ function renderProfile(countryCode: string, birthday: string) {
 }
 
 describe("UserProfileTab legacy values", () => {
-  it("shows an unrepresentable country and birthday without discarding the form values", () => {
-    renderProfile("+86", "not-a-date");
-
+  it("shows an unrepresentable country without discarding the form value", () => {
+    renderProfile("+86");
     expect(screen.getByText("+86 (legacy)")).toBeInTheDocument();
-    expect(screen.getByText(/Unrecognized date value: not-a-date/)).toBeInTheDocument();
   });
 
-  it("does not show legacy warnings for ISO country and canonical birthday", () => {
-    renderProfile("CN", "1990-01-01");
-    expect(screen.queryByText(/Unrecognized date value:/)).not.toBeInTheDocument();
+  it("does not show a legacy warning for an ISO country", () => {
+    renderProfile("CN");
     expect(screen.queryByText("+86 (legacy)")).not.toBeInTheDocument();
+  });
+
+  it("keeps basic fields out of the extended section", () => {
+    // DES-014 §5.4 约束 3：同一字段不得出现在两个分区，基本资料由 UserBasicTab 承载。
+    renderProfile("CN");
+    expect(screen.queryByLabelText("language")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("user.birthday")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("displayName")).not.toBeInTheDocument();
   });
 });
 

@@ -302,15 +302,13 @@ export default function UserDetailPage() {
           fieldPermissions={fieldPermissions}
           onContactUpdated={() => void refetchUser()}
         />
-        <FormSection title={t("resource:user.tabs.profile")}>
-          <UserProfileTab
-            customProperties={customProperties}
-            onCustomPropertiesChange={setCustomProperties}
-            definitions={customAttributeDefinitions}
-            readOnly={!canWrite}
-            fieldPermissions={fieldPermissions}
-          />
-        </FormSection>
+        <UserProfileTab
+          customProperties={customProperties}
+          onCustomPropertiesChange={setCustomProperties}
+          definitions={customAttributeDefinitions}
+          readOnly={!canWrite}
+          fieldPermissions={fieldPermissions}
+        />
         {/* 地址子模块自「实名与属性」迁入「资料」：主表单只保留常用地址字段，
             多地址集合仍走 PATCH collections 持久化。 */}
         <FormSection

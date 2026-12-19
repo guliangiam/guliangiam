@@ -14,11 +14,21 @@ import type { AccountItemsMap } from "@/features/account-items/useAccountItems";
  */
 describe("profile field descriptors", () => {
   it("declares a stable order and unique field names", () => {
-    // DES-014 §5.4：性别/生日/语言属于基本资料，地域字段留在扩展资料。
-    expect(PROFILE_BASIC_FIELD_NAMES).toEqual(["gender", "birthday", "language"]);
+    // DES-014 §5.4：显示名、名、姓、性别、生日、语言同属基本资料（显示名整行），
+    // 地域字段留在扩展资料。
+    expect(PROFILE_BASIC_FIELD_NAMES).toEqual([
+      "displayName",
+      "firstName",
+      "lastName",
+      "gender",
+      "birthday",
+      "language",
+    ]);
     expect(PROFILE_EXTENDED_FIELD_NAMES).toEqual([
       "homepage",
       "education",
+      "title",
+      "affiliation",
       "countryCode",
       "region",
       "location",
@@ -27,6 +37,27 @@ describe("profile field descriptors", () => {
     const allNames = [...PROFILE_BASIC_FIELD_NAMES, ...PROFILE_EXTENDED_FIELD_NAMES];
     expect(new Set(allNames).size).toBe(allNames.length);
     expect(new Set(PROFILE_EXTENDED_FIELD_NAMES).size).toBe(PROFILE_EXTENDED_FIELDS.length);
+  });
+
+  it("keeps displayName required and full-width inside the basic group", () => {
+    const displayName = PROFILE_BASIC_FIELDS.find((field) => field.name === "displayName");
+    expect(displayName).toMatchObject({
+      required: true,
+      fullWidth: true,
+      accountItem: "Display name",
+    });
+    // 其余基本资料字段可选，不引入新的必填约束。
+    const optional = PROFILE_BASIC_FIELDS.filter((field) => field.name !== "displayName");
+    expect(optional.every((field) => !field.required)).toBe(true);
+  });
+
+  it("never lists avatar in the profile groups", () => {
+    // §5.4 约束 1：头像只在身份概览出现一次。
+    const names: readonly string[] = [
+      ...PROFILE_BASIC_FIELD_NAMES,
+      ...PROFILE_EXTENDED_FIELD_NAMES,
+    ];
+    expect(names).not.toContain("avatar");
   });
 
   it("maps every field to an account-item name so organization rules always apply", () => {

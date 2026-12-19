@@ -1,7 +1,7 @@
 ---
 doc_id: GL-IAM-DES-014
 title: 账户中心与用户详情资料信息架构规格
-version: 1.0.4
+version: 1.0.5
 status: draft
 owner: 产品原型师
 approver: null
@@ -22,6 +22,7 @@ related:
 - web/src/pages/account/AccountPage.tsx
 - web/src/pages/account/AccountProfileSection.tsx
 - web/src/pages/users/UserDetailPage.tsx
+- web/src/pages/users/tabs/UserBasicTab.tsx
 - web/src/pages/users/tabs/UserProfileTab.tsx
 - web/src/features/account-items/useAccountItems.ts
 - web/src/features/profile/profile-sync.ts
@@ -34,6 +35,7 @@ classification: internal
 
 | 版本 | 日期 | 编制/修改角色 | 修改说明 | 评审/批准 |
 |---|---|---|---|---|
+| 1.0.5 | 2026-12-19 | 产品原型师 | 按 §5.4 裁决落地管理面版式：用户详情「资料」拆为身份概览（含唯一头像入口）→ 基本资料（显示名整行、名/姓、性别、生日、语言）→ 联系与验证 → 扩展资料 → 账号属性；显示名/名/姓纳入字段描述符并由共享渲染器统一必填校验，职位与所属机构归入扩展资料；账户中心同步拆出联系与验证卡片并新增 `identityOverviewSection`/`contactSection`/`accountAttributesSection`/`extendedSection` 四个分区文案键 | 待评审 |
 | 1.0.4 | 2026-12-19 | 产品原型师 | 落地 §6.1 `useProfileMutation`：自助保存补丁/revision/字段回填/412 呈现收口为单一提交路径，账户中心改为消费该钩子；明确管理面多分区 dispatcher 未接入的边界 | 待评审 |
 | 1.0.3 | 2026-12-19 | 产品原型师 | 落地 §5.4 分组合并：`profile-fields.ts` 新增 `PROFILE_BASIC_FIELDS`（性别/生日/语言）并从扩展资料移出，`ProfileFormFields` 增 `sections`；账户中心基本资料卡片承载三项人口学字段，用户详情渲染 basic+extended 同一清单；412 字段清单改为 basic+extended 合并。补 `UpdateSelfProfileRequest` OpenAPI 请求体（此前该路径没有 requestBody，revision 契约未记录） | 待评审 |
 | 1.0.2 | 2026-12-19 | 产品原型师 | 裁决「基本资料」合并基本信息与人口学资料、地域并入扩展资料，补充字段顺序与布局约束（§5.4）；合入时清除 `field-policy.ts` 已落地文件的（待建）标记 | 待评审 |
@@ -207,6 +209,13 @@ classification: internal
 2. 「基本资料」与「扩展资料」各自独立卡片、独立标题，仍属同一 `<form>` 与同一次保存。
 3. 任何字段不得同时出现在两个分区；新增字段须先判定归属，再补字段描述符。
 4. 若组织启用的自定义属性被标记为必填，其校验提示落在「自定义属性」分区，不挤入基本资料。
+
+落地口径（v1.0.5，2026-12-19）：
+
+1. 基本资料六项全部进入 `PROFILE_BASIC_FIELDS`（`displayName` 必填且整行、`firstName`/`lastName`/`gender`/`birthday`/`language` 可选），两页只经 `ProfileFormFields` 渲染，页面不再手写同名字段。
+2. 用户详情「资料」分区落为五张卡片：身份概览（组织、用户名、头像）→ 基本资料 → 联系与验证（邮箱、手机号、验证状态与重置入口）→ 扩展资料（含职位、所属机构）→ 账号属性（外部 ID、用户类型、状态、管理员标记、标签），仍共用唯一 `<form>` 与一次保存。
+3. 账户中心同源拆分为基本资料 / 联系与验证 / 扩展资料三张卡片；必填提示键由页面覆盖（账户中心 `account.displayNameRequired`，用户详情 `user.validation.displayNameRequired`），校验语义一致。
+4. 头像上传控件仅在身份概览卡片渲染一次；基本资料不重复提供头像入口。
 
 ## 6. 组件复用方案
 
