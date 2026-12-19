@@ -33,6 +33,7 @@ classification: internal
 | 1.4.0 | 2026-12-20 | 安全负责人（文档工程师代笔） | E2E 复跑 42/42、Playwright 24/24，F1–F5 已关闭；新增 F6 P2（`enforcers/{id}/policies` 写入 p 行错位）待修；覆盖率仍 3.97%，结论不通过 | 待评审 |
 | 1.5.0 | 2026-12-20 | 安全负责人（文档工程师代笔） | F6 已在 `48579fea` 修复（ptype 与 rule 分离），F1 残留关闭；新增 OPEN-API-126 数据清理；待 E2E/DB 复验 | 待评审 |
 | 1.6.0 | 2026-12-20 | 安全负责人（文档工程师代笔） | `48579fea` E2E 复跑 43/43、Playwright 24/24：F6 通过并关闭；`OPEN-API-126` 仍待 DB 数据清理；覆盖 4.23%（33/780）；结论仍不通过 | 待评审 |
+| 1.7.0 | 2026-12-20 | 安全负责人（文档工程师代笔） | F6 DB 双层复验 PASS（PG/MySQL，旧版写入 1 行错位→备份→重存→删除，授权指纹不变、账本未动）；`OPEN-API-126` ①–④ 已执行但 ④ 缺仓库脚本、F1 指标不覆盖 shifted 形状，保持 open；结论仍不通过 | 待评审 |
 
 ## 1. 范围与判据
 
@@ -48,7 +49,8 @@ classification: internal
 | 错误语义 | `python3 scripts/check-error-semantics.py` | **PASS：0 处不一致**；11 处已改为 422 并补用例（`5146e76b`） | L3 |
 | 生成物零差异 | `bash scripts/check-generated-zero-diff.sh` | **PASS：全部零差异**；初次 7 项为缺 `oxfmt` 假红，安装依赖后消失，真实漂移 0 | L3 |
 | 迁移链 | `bash scripts/check-migrations.sh` | PASS：迁移链完整、账本单一写入者 | L3 |
-| F1 DB 复验 | PG 18.7 + MySQL 8.4.13：4 类历史形状、`p` 4 元/`g` 2 元、`Enforce`；7 包 | PASS（`8df1442`）；修复前对照 `missing definition p2`/`invalid policy size 3`；providers 全 PASS | L5 |
+| F1 DB 复验 | PG 18.7 + MySQL 8.4.13：4 类历史形状、`p` 4 元/`g` 2 元、`Enforce`；7 包 runner | PASS（`8df1442`）；修复前对照 `missing definition p2`/`invalid policy size 3`；providers 全 PASS | L5 |
+| F6 DB 双层复验 | PG + MySQL：旧版 API 写入 1 行错位 → `pg_dump` + 快照备份 → 重存 → 删除；授权指纹比对、迁移账本核对 | **PASS（双层）**：错位行按预期授权重存后 `Enforce` 正确，删除后授权指纹不变，账本未动 | L5 |
 | 回滚独立性 | `bash scripts/dev/check-rollback-independence.sh` | NOT_RUN：脚本要求 `DATABASE_URL`，本环境无实例 | L3 缺失 |
 | 回滚方案 | `docs/operations/rollback.md` 的触发、应用回滚、数据库回滚、验证 | 结构完整；真实演练未执行 | L1–L2 |
 | API/OpenAPI 契约 | `python3 scripts/check-api-contract.sh`、`bash scripts/check-openapi-contract.sh` | PASS：780 operations、565 paths、0 dangling | L3 |
@@ -66,7 +68,7 @@ E2E 首轮失败、修复与复跑状态（F1–F5 修复 `5146e76b`，F6 修复
 | F3 | 应用 `enableSignup=false` 注册仍 201 | 注册同时校验应用 `enableSignup`，关闭时 403；邀请码注册例外 | **已关闭**（43/43） |
 | F4 | 未注册 `providerType` 静默落库 `kind=custom` | 写入闭集校验，未注册值 422（`field/value/allowed`）；历史读取兼容 | **已关闭**（43/43） |
 | F5 | 身份概览 antd `Space direction` 弃用 | `Space orientation` | **已关闭**（24/24） |
-| F6 | `POST /api/v1/enforcers/{id}/policies` 写入 `p` 行错位：`v0='p'`、动作丢失；按该接口授权的角色仍 403 | `48579fea` 按 ptype 与 rule 分离写入（`AddNamedPolicy`/`AddNamedGroupingPolicy`），补 `service_casbin_test`；E2E 复跑落库 `ptype=p`、`v0=<角色>`、`v1=built-in`、`v2=captcha-providers`、`v3=read`，未 `/reload` 即同 kind 200 / 跨 kind 403；历史脏行仍由 `OPEN-API-126` 清理 | **已关闭（E2E 43/43）；`OPEN-API-126` 待 DB 数据清理** |
+| F6 | `POST /api/v1/enforcers/{id}/policies` 写入 `p` 行错位：`v0='p'`、动作丢失；按该接口授权的角色仍 403 | `48579fea` 按 ptype 与 rule 分离写入（`AddNamedPolicy`/`AddNamedGroupingPolicy`），补 `service_casbin_test`；E2E 复跑落库 `ptype=p`、`v0=<角色>`、`v1=built-in`、`v2=captcha-providers`、`v3=read`，未 `/reload` 即同 kind 200 / 跨 kind 403；DB 双层复验 PASS（旧版错位行→备份→重存→删除，授权指纹不变）；历史脏行仍由 `OPEN-API-126` 清理 | **已关闭（E2E + DB 双层）；`OPEN-API-126` 保持 open** |
 
 F1 残留状态：`48579fea` 已补 MySQL `padPolicyRule` 单测、未知 ptype 跳过/尾列截断 Prometheus 指标，并把 `adapter.go:406` 弯引号改回 `v2=''`，三项代码残留关闭。F6 的历史错位 `p` 行不会随升级消失，登记 `OPEN-API-126`（核查 `v0='p'` → 备份 → 按预期授权重存 → 以 `Enforce` 结果验收），由数据库工程师在真实库执行，未关闭前不计数据面通过。
 
