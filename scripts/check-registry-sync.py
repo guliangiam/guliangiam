@@ -27,7 +27,7 @@ REGISTRIES = [
     "short-lived-state.yaml", "known-red.yaml",
     "events.yaml", "lifecycle.yaml", "permissions.yaml", "dr.yaml",
     "referential-integrity.yaml", "crypto.yaml",
-    "password-change-exempt-routes.yaml",
+    "password-change-exempt-routes.yaml", "doc-ids.yaml",
 ]
 
 # 由其他门禁脚本消费的注册表：本脚本不重复解析，但严格模式校验消费方真实存在且引用该文件
@@ -35,6 +35,7 @@ DELEGATED_CONSUMERS = {
     "security-readiness.yaml": "scripts/check-security-readiness.py",
     "short-lived-state.yaml": "scripts/check-short-lived-state.py",
     "known-red.yaml": "scripts/verify-docs.sh",
+    "doc-ids.yaml": "scripts/check-doc-ids.py",
 }
 
 # 本门禁实际解析过的注册表（_load_yaml 自动记录）

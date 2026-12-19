@@ -308,6 +308,10 @@ python3 scripts/check_sdlc_docs.py --root docs
 echo "[4/4] checking document upstream/downstream reciprocity"
 python3 scripts/check-doc-reciprocity.py
 
+# 文档 ID 注册表：active/planned 与仓库实际 front matter 必须一致（六条断言）。
+echo "[4/4] checking document ID registry"
+python3 scripts/check-doc-ids.py
+
 echo "[4/4] checking generated database dictionary"
 python3 scripts/gen_database_dictionary.py --check
 

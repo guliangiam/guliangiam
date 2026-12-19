@@ -22,7 +22,7 @@
 | 需求（已定义） | **280** | `AUTH/ORG/USER/APP/PROV/PERM/COMM/INFRA/SEC/FE/REBAC/IGA/RISK/B2B/WLI/EXT/METER/PRIV/DR/DATA/DB-REQ` |
 | 设计 | **12** | `path 或 section 编号 (如 auth/oauth2, 14.6.3)` |
 | 验收条件 | **230** | `AC-AUTH/AC-TOKEN/AC-PROTO/AC-JWKS/AC-SESSION/AC-...` |
-| ADR | **44** | `ADR-001 ~ ADR-040` |
+| ADR | **45** | `ADR-001 ~ ADR-040` |
 | 开放项 | **132** | `OPEN-API/OPEN-DESIGN/OPEN-...` |
 
 ## 需求（已定义）清单（280 项）
@@ -562,10 +562,11 @@
 | `AC-WLI-001` | `docs/acceptance-criteria.md` |
 | `AC-WLI-002` | `docs/acceptance-criteria.md` |
 
-## ADR清单（44 项）
+## ADR清单（45 项）
 
 | 锚点 | 出现文件 |
 |------|---------|
+| `000` | `docs/design/refactor/doc-review-plan.md` |
 | `001` | `docs/adr/ADR-001-modular-monolith.md`, `docs/architecture/runtime-and-modules.md`, `docs/architecture/system-overview.md`, `docs/architecture/technology-decisions.md`, `docs/design/refactor/blueprint.md` ... (+2) |
 | `002` | `docs/adr/ADR-002-postgresql-source-of-truth.md`, `docs/architecture/technology-decisions.md`, `docs/design/refactor/blueprint.md`, `docs/design/refactor/doc-review-plan.md` |
 | `003` | `docs/adr/ADR-003-casbin-tenant-boundary.md`, `docs/architecture/technology-decisions.md`, `docs/design/iam/core.md`, `docs/design/refactor/static-baseline.md` |

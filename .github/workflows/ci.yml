@@ -390,6 +390,8 @@ jobs:
         run: bash scripts/check-naming.sh
       - name: Registry sync check
         run: python3 scripts/check-registry-sync.py
+      - name: Document ID registry gate
+        run: python3 scripts/check-doc-ids.py
       - name: Generated artifact zero-diff
         run: bash scripts/check-generated-zero-diff.sh
       - name: Frontend coverage closure

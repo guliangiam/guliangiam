@@ -1,7 +1,7 @@
 ---
 doc_id: GL-IAM-DES-013
 title: 重构文档逐篇审查与重签计划
-version: 1.2.0
+version: 1.3.0
 status: draft
 owner: 文档工程师
 approver: null
@@ -43,6 +43,7 @@ classification: internal
 | 1.0.0 | 2026-12-19 | 文档工程师 | 基于 `develop`（`c2bd02f`）只读盘点 58 份受控文档、41 份 ADR 身份文件与生成物，输出问题清单、逐篇重签计划、门禁命令与依赖阶段 | 待评审 |
 | 1.1.0 | 2026-12-19 | 文档工程师 | 确认 DBD-006 位于 `feature/db-persistence-standardization`（`be8bde2`）；B0 推迟至代码冻结后；完成 B1 追溯与口径修正、B3 ADR 清单草案；ADR 粒度、威胁模型复评范围与审计目录保留待架构师裁决 | 待评审 |
 | 1.2.0 | 2026-12-19 | 文档工程师 | 按架构师裁决固化：ADR 拆 041-044、SEC 阶段码与 `docs/security/` 结构落地、DBD-006 归口 `gap-register`、基线 F 分批重签、双向闭包门禁；补 96 份构成与 99 份口径勘误 | 待评审 |
+| 1.3.0 | 2026-12-19 | 文档工程师 | 落地文档 ID 注册表（`doc-ids.yaml`、`gen_doc_ids.py`、`check-doc-ids.py` 六条断言与四个接入点）；登记 DES-013～016 与 DBD-006 planned；按实际路径复核 99/105 构成，纠正"+1 generated"口径 | 待评审 |
 
 本文件是只读盘点的产物，不修改任何既有文档、代码、Schema 与迁移。所有整改动作在后续批次由表中责任人执行。
 
@@ -413,6 +414,24 @@ classification: internal
 | ADR 索引（`docs/adr/README.md`） | 补入 ADR-041 至 044 与批次记录 | B3 | 架构负责人 |
 | 其余 32 篇 | 仅基线重签与链接检查 | B0 | 架构负责人 |
 
+### 5.6 文档 ID 注册表（本轮落地）
+
+| 对象 | 路径 | 说明 |
+|---|---|---|
+| 注册表 | `contracts/registries/doc-ids.yaml` | 唯一身份事实源；`planned` 5 条、`active` 104 条 |
+| 生成器 | `scripts/gen_doc_ids.py` | `--init` 回填 active、`--check` 零差异校验；保留 planned 与 note |
+| 门禁 | `scripts/check-doc-ids.py` | 六条断言：结构合法、ID 格式、ID/path 唯一、active 自洽、无未登记文档、planned 不侵占 |
+
+planned 条目：
+
+| ID | 路径 | note 要点 |
+|---|---|---|
+| DES-013 | `docs/design/refactor/doc-review-plan.md` | 已落笔；合入 develop 后转 active |
+| DES-014、DES-015、DES-016 | 无 | 编号预留，标题与路径待架构师分配，不得改义 |
+| DBD-006 | `docs/database/persistence-standardization.md` | 源文件在 `be8bde2`；拟改名 `docs/database/gap-register.md`，改名确认后更新 path，禁止本地新建同 ID 文件 |
+
+四个接入点：`scripts/verify-docs.sh`（新增 ID 门禁）、`scripts/check-generated-zero-diff.sh`（注册表零差异）、`scripts/check-registry-sync.py`（`doc-ids.yaml` 登记为受治理注册表，消费方指向 `check-doc-ids.py`）、`.github/workflows/ci.yml`（Gates 作业显式步骤）。
+
 ## 6. 依赖阶段与重签时序
 
 ### 6.1 必须等待代码或数据库阶段完成后才能重签
@@ -551,7 +570,14 @@ ADR 共 41 个身份文件：`docs/adr/README.md` 索引 1 份，加编号 001 �
 | `9b93dda` | 3 | DES-010、DES-011、DES-012 |
 | 合计 | 99 | 58 份受控 + 41 份 ADR |
 
-B0 的"96 份"= 95 份 `b90e114` + 1 份 `b1eec31`；DES-010 至 012 的 3 份基线为 `9b93dda`，在 B0 一并复核但不计入 96。上一版把 99 份中的"+1"记为 RTM 属口径错误：RTM 为生成物、无 front matter，实际"+1"为 ADR 索引身份文件。
+B0 的"96 份"= 95 份 `b90e114` + 1 份 `b1eec31`；DES-010 至 012 的 3 份基线为 `9b93dda`，在 B0 一并复核但不计入 96。
+
+按实际路径逐条核对（非估算）：
+
+- `docs/generated/**` 下带 `doc_id` 的文件数 = 0；`docs/traceability-matrix.md` 无 front matter、无 `doc_id`。因此架构口径中的"+1 generated"不成立。
+- `docs/adr/` 下带 `doc_id` 的文件 = 41（ADR-001 至 040 共 40 篇 + `README.md` 索引 1 份，front matter 为 `GL-IAM-ADR-000`）；因此 99 = 58 受控 + 41 ADR 身份，"+1"是 ADR 索引。
+- 当前（SEC-000～004 与 DES-013 落笔后）带 `doc_id` 的文档 = 105：104 份 active + 1 份 planned（DES-013）。受控文档 64 份 = 58 份七阶段 + DES-013 + SEC 5 份；ADR 41 份不计入受控。
+- 计数以 `contracts/registries/doc-ids.yaml` 与 `scripts/check-doc-ids.py` 的输出为准，不再手工估算。
 
 ## 10. 本轮执行记录（B1、B3 口径与 SEC 结构）
 
@@ -568,5 +594,8 @@ B0 的"96 份"= 95 份 `b90e114` + 1 份 `b1eec31`；DES-010 至 012 的 3 份�
 | 门禁 | `scripts/check-doc-reciprocity.py`、`scripts/doc-reciprocity-allowlist.txt` | 新增双向闭包门禁与 21 对历史豁免 | 脚本自检 |
 | 门禁 | `scripts/check_sdlc_docs.py` | `CORE_ARTIFACTS` 增 `security/README.md`；新增 `--baseline-reachable` | 脚本自检 |
 | 计划 | 本文件 | 1.2.0；固化 ADR 041 至 044、SEC 结构、F 分批、96 份构成与口径勘误 | G1 G2 G3 |
+| ID 注册表 | `contracts/registries/doc-ids.yaml`、`scripts/gen_doc_ids.py`、`scripts/check-doc-ids.py` | 新增注册表与生成/校验脚本（六条断言）；planned 5 条、active 104 条 | `check-doc-ids.py` |
+| ID 门禁接入 | `scripts/verify-docs.sh`、`scripts/check-generated-zero-diff.sh`、`scripts/check-registry-sync.py`、`.github/workflows/ci.yml` | 四个接入点接入 ID 门禁与注册表治理 | 四脚本自检 |
+| 计划 | 本文件 | 1.3.0；补 5.6 注册表章节与 99/105 路径级复核 | G1 G2 G3 |
 
 未执行：B0 基线重签（待冻结提交 F）、`gap-register` 改写（待数据库分支）、ADR 正文撰写（待阶段三、四）、任何业务代码、Schema 与迁移改动。
