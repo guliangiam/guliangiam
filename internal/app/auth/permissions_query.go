@@ -214,6 +214,11 @@ var resourceToActionKey = map[string]string{
 	resourceAIGatewayQuotas:    "aigateway-quota",
 	resourceAIGatewayPrices:    "aigateway-price",
 	// ── Security extensions ──
+	// DES-016 权限键收敛 phase 1：统一键 provider-configs 与三个旧键在兼容窗口内
+	// 并行投影。旧前缀保留，前端在窗口内仍可能按旧 action 判权；新前缀同时下发，
+	// 否则路由已切到 provider-configs:* 后，通配策略（obj="*"）只能展开旧 action，
+	// 前端 PermissionGuard 会把供应商配置的写/删按钮整片隐藏。
+	resourceProviderConfigs:       resourceProviderConfigs,
 	resourceCaptchaProviders:      "captcha-provider",
 	resourceNotificationProviders: "notification-provider",
 	resourceFaceIDProviders:       "face-id-provider",
@@ -478,6 +483,9 @@ func adminPermissionSet() *UserPermissionSet {
 		// Security extensions — 三个专用提供商集合的 DELETE 路由声明为
 		// <coll>:delete，PEP 对 DELETE 也派生 delete 动作（UI-016 L6：
 		// editor 的 :write 被 403，operator 的 *:delete 放行）。
+		// DES-016 phase 1：统一键 provider-configs:* 与三个旧前缀并行下发，
+		// 兼容窗口结束后再随旧前缀一起移除。
+		"provider-configs:read", "provider-configs:write", "provider-configs:delete",
 		"captcha-provider:read", "captcha-provider:write", "captcha-provider:delete",
 		"notification-provider:read", "notification-provider:write", "notification-provider:delete",
 		"face-id-provider:read", "face-id-provider:write", "face-id-provider:delete",
@@ -524,7 +532,7 @@ func adminPermissionSet() *UserPermissionSet {
 		resourceAIGatewayProviders, resourceAIGatewayModels, resourceAIGatewayAliases,
 		resourceAIGatewayRoutes, resourceAIGatewayAPIKeys, resourceAIGatewayQuotas, resourceAIGatewayPrices,
 		// Security extensions
-		resourceCaptchaProviders, resourceNotificationProviders, resourceFaceIDProviders, resourceRadiusConfigs,
+		resourceProviderConfigs, resourceCaptchaProviders, resourceNotificationProviders, resourceFaceIDProviders, resourceRadiusConfigs,
 		// Gateway servers/sites
 		resourceServers, resourceSites,
 		// AI agents

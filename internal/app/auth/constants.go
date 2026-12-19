@@ -92,14 +92,17 @@ const (
 	resourceCaptchaProviders      = "captcha-providers"
 	resourceNotificationProviders = "notification-providers"
 	resourceFaceIDProviders       = "face-id-providers"
-	resourceRadiusConfigs         = "radius-configs"
-	resourceServers               = "servers"
-	resourceSites                 = "sites"
-	resourceAgents                = "agents"
-	resourceTickets               = "tickets"
-	resourceLDAPs                 = "ldaps"
-	resourceRules                 = "rules"
-	resourceIGA                   = "iga"
+	// resourceProviderConfigs 是 DES-016 收敛后的统一资源键（验证码/人脸识别/通知
+	// 渠道三类供应商配置共用）；三个旧键在兼容窗口内继续参与投影。
+	resourceProviderConfigs = "provider-configs"
+	resourceRadiusConfigs   = "radius-configs"
+	resourceServers         = "servers"
+	resourceSites           = "sites"
+	resourceAgents          = "agents"
+	resourceTickets         = "tickets"
+	resourceLDAPs           = "ldaps"
+	resourceRules           = "rules"
+	resourceIGA             = "iga"
 	// Governance surfaces share the same hyphen-free slug for Casbin obj and
 	// frontend action prefix: actions / rebac / risk / metering.
 	resourceActions  = "actions"
