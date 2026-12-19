@@ -1,11 +1,11 @@
 ---
 doc_id: GL-IAM-DBD-006
 title: 持久层与迁移差距登记册：分类、影响面、OPEN 映射与复验方式
-version: 1.2.4
+version: 1.3.0
 status: draft
 owner: DBA/架构
 approver: null
-baseline: 0104e13
+baseline: be8bde2
 upstream:
 - GL-IAM-DBD-001
 - GL-IAM-DBD-005
@@ -33,11 +33,12 @@ classification: internal
 |---|---|---|---|---|
 | 1.0.0 | 2026-12-19 | 全栈工程（数据库与持久层阶段） | 建立 165 表/2174 列/326 索引/267 外键/123 CHECK 的现状盘点，登记 DBP-01～DBP-12 差距，交付 querykit、V33 外键支撑索引与 `migrate plan/verify` | 待评审 |
 | 1.1.0 | 2026-12-19 | 全栈工程（全量重构与标准化阶段） | 收口 iga/workload/users/webhookevents 的动态 SQL 点；querykit 增补 `Page.WithOffset`；列名校验覆盖 querykit 声明；登记 DBP-14 与剩余动态点清单 | 待评审 |
-| 1.2.0 | 2026-12-19 | 数据库工程师（DBA） | 文档由 `persistence-standardization.md` 更名为 `gap-register.md`，归口为「差距分类 → 影响面 → OPEN 映射 → 复验方式」；front matter 与版本表统一到 1.2.0（此前 front matter 与表均为 1.1.0，不存在 1.2.0 行）；按 `0104e13` 实测校正数字（声明文件 14、拼接点 37、126 个枚举列中 62 列缺 CHECK）；状态一律回指 `open-items.yaml`，本表不再维护独立状态列 | 待评审 |
+| 1.2.0 | 2026-12-19 | 数据库工程师（DBA） | 文档由 `persistence-standardization.md` 更名为 `gap-register.md`，归口为「差距分类 → 影响面 → OPEN 映射 → 复验方式」；front matter 与版本表统一到 1.2.0（此前 front matter 与表均为 1.1.0，不存在 1.2.0 行）；按 `0104e13` 实测校正数字（声明文件 14、拼接点 37、126 个枚举列中 62 列缺 CHECK）；状态一律回指 `open-items.yaml`，本表不再维护独立状态列。原 `persistence-standardization.md` 的 1.2.0 收口记录（35 处动态 SQL 收口、querykit 扩展、MySQL 统一适配层迁移 3 包、残留允许清单门禁、DBP-15/16 登记）并入本行；旧文件已删除，不存在同号两义 | 待评审 |
 | 1.2.1 | 2026-12-19 | 数据库工程师（DBA） | 架构师批准新增 OPEN-API-122～125，E 类四处「无 OPEN」差距补齐编号并建立双向锚点（OPEN ⇄ DBD-006）；不改状态判定 | 待评审 |
 | 1.2.2 | 2026-12-19 | 数据库工程师（DBA） | OPEN-API-123 修复并关闭：Schema 一致性门禁失败时输出诊断分类与定位行，E 类对应行更新为已修复口径 | 待评审 |
 | 1.2.3 | 2026-12-19 | 数据库工程师（DBA） | OPEN-API-122 按架构裁决改为「V1 不可回滚 + 命名漂移」：ADR-022 决策 8 落地，回滚门禁与迁移门禁的 V1 forward-only 语义对齐，E 类行同步 | 待评审 |
 | 1.2.4 | 2026-12-19 | 文档工程师 | front matter `downstream` 补 DBD-007，闭合接管计划的上游引用；无正文语义变更 | 待评审 |
+| 1.3.0 | 2026-12-19 | 数据库工程师（DBA） | 只读复核 `0104e13..be8bde2`（5 个功能提交 + artifacts）：DBP-02 闭合（postgres 扫描口径动态 SQL 点 0，新增 `check-dynamic-sql-allowlist.py` 双向门禁）、DBP-14 闭合、DBP-11 采用受控表达式路线且 workload 落地、新增 DBP-15（MySQL 79 包，3 已迁移）与 DBP-16（dialect 标识符守卫缺失）；结构数值与迁移版本未变 | 待评审 |
 
 ## 1. 定位与状态源
 
@@ -53,9 +54,9 @@ classification: internal
 
 > 编号说明：DBP 编号是持久层差距的内部序号，不替代 OPEN 编号。未映射到 OPEN 的 DBP 项不代表已闭合，只表示尚未登记为开放项；纳入 `open-items.yaml` 需单独批准。2026-12-19 架构师批准新增 122–125，E 类四项迁移与验证基础设施差距已建立 OPEN ⇄ 本册双向锚点。
 
-## 2. 现状基线（`0104e13` 实测）
+## 2. 现状基线（`be8bde2` 复核；结构数值与 `0104e13` 相同）
 
-统计口径：读取 `contracts/schema/*.yaml`（14 个文件，其中 13 个含表定义；`00_infra.yaml` 只含扩展/函数/触发器/角色），逐表累加 `columns`、`indexes`、`fk_constraints`、`constraints[type=check]`。
+统计口径：读取 `contracts/schema/*.yaml`（14 个文件，其中 13 个含表定义；`00_infra.yaml` 只含扩展/函数/触发器/角色），逐表累加 `columns`、`indexes`、`fk_constraints`、`constraints[type=check]`。`0104e13..be8bde2` 未改动 `contracts/schema` 与 `db/`，故下表结构数值不变。
 
 | 维度 | 数值 | 备注 |
 |---|---|---|
@@ -80,8 +81,8 @@ classification: internal
 
 | DBP | 差距 | 影响面 | 对应 OPEN | 复验方式 |
 |---|---|---|---|---|
-| DBP-01 | 列表 SELECT 与 COUNT 的 WHERE 谓词两处维护，改一处漏另一处会让 total 与页内数据不一致 | 全部列表端点；metering/actions/iga 已收敛，users/workload 仅收敛分页窗口 | OPEN-API-89（列表分页契约与 OFFSET 边界） | `python3 scripts/check-sql-columns.py`（当前比对 33 对 list/COUNT） |
-| DBP-02 | LIMIT/OFFSET 与片段仍用 `fmt.Sprintf` 拼接，共 37 处 / 15 文件（scim 6、pii 5、users 3、shared 5、risk 3、regions 3、cryptopayload 3、records/rebac/providers/groups/aigateway 各 1） | 分页上限与片段可读性；SQL 注入防护依赖各仓储自觉 | —（无 OPEN；由白名单门禁持续校验） | `python3 scripts/check-sql-columns.py`、`python3 scripts/check-sql-args.py`、`bash scripts/check-sql-portability.sh` |
+| DBP-01 | 列表 SELECT 与 COUNT 的 WHERE 谓词两处维护，改一处漏另一处会让 total 与页内数据不一致 | 全部列表端点；`be8bde2` 已收敛 metering/actions/iga/risk/workload（含 workload 投影），users 列表与 MySQL 镜像未收敛（后者见 DBP-15） | OPEN-API-89（列表分页契约与 OFFSET 边界） | `python3 scripts/check-sql-columns.py`（当前比对 33 对 list/COUNT） |
+| DBP-02 | LIMIT/OFFSET 与 SQL 片段曾用 `fmt.Sprintf` 拼装，基线 `0104e13` 为 37 处 / 15 文件 | 分页上限与片段可读性；SQL 注入防护依赖各仓储自觉 | —（无 OPEN；`be8bde2` 已闭合，改由白名单门禁双向校验） | `python3 scripts/check-dynamic-sql-allowlist.py`（未登记即失败、条目过期也失败）、`python3 scripts/check-sql-args.py`、`bash scripts/check-sql-portability.sh`；`be8bde2` 实测 postgres 仅剩 5 处 `fmt.Sprintf`，均为注释或 `"%d days"` 参数值，非 SQL 构造 |
 | DBP-08 | 仓储侧未统一 clamp `pageSize`，与 HTTP 上限可能不一致 | 全部分页端点 | —（无 OPEN） | `go test ./internal/infra/postgres/querykit/`（`Page` clamp 用例） |
 | DBP-09 | 仅按 `occurred_at`/`period`/`updated_at` 排序时，同值行跨页可能重复或遗漏 | 审计、计量、事件类列表 | OPEN-API-89（该处已记录排序含 `id` tiebreaker） | 仓储列表单测；`repository_list_querykit_test.go` |
 
@@ -98,7 +99,8 @@ classification: internal
 | DBP | 差距 | 影响面 | 对应 OPEN | 复验方式 |
 |---|---|---|---|---|
 | DBP-06 | 标识符校验曾分散（syncer 自带正则、仓储直接拼表名/列名） | 动态表名/列名的少数位置（syncer） | —（无 OPEN） | `python3 scripts/check-sql-location.py`（`app/domain/platform/transport` 无 SQL 字面量，2 条白名单） |
-| DBP-14 | 列名从 SQL 字面量变成 `MustCols("...")` 声明后，若门禁不解析 querykit 就等于静默放弃列名校验 | 已迁移仓储的可维护性 | —（无 OPEN） | `python3 scripts/check-sql-columns.py`（querykit 段：10 组表/列配对 + 9 个列清单） |
+| DBP-14 | 列名从 SQL 字面量变成 `MustCols("...")` 声明后，若门禁不解析 querykit 就等于静默放弃列名校验 | 已迁移仓储的可维护性 | —（无 OPEN；`be8bde2` 已闭合） | `python3 scripts/check-sql-columns.py`（querykit 段：`MustTable` 校验表、`Query`/`BulkSpec` 成对列归属、未配对列清单；负向样本已验证会失败） |
+| DBP-16 | `internal/infra/dialect` 的 `QuoteIdentifier` 不做标识符校验，`Upsert/UpsertClause` 直接插值列名（`dialect/postgres.go`、`dialect/mysql.go`） | 方言 DSL 的全部 upsert 调用点；当前入参为编译期字面量，但 DSL 自身缺运行时守卫 | —（无 OPEN；暂由 `contracts/security/sql-injection-registry.json` 的 `residual_dynamic_sql` 登记 reason/evidence） | `python3 scripts/check-dynamic-sql-allowlist.py`（残留点必须登记且不可过期）；后续改为可返回错误的构造器 |
 
 ### 3.4 D 结构与完整性
 
@@ -106,7 +108,7 @@ classification: internal
 |---|---|---|---|---|
 | DBP-04 | 外键列缺支撑索引时，父行删除/更新会全表扫描子表 | 267 个物理外键；V33 已补 68 个 | OPEN-API-30（close_condition 要求 `pending_physical_fks` 为空，已满足） | `python3 scripts/check-fk-coverage.py`、`python3 scripts/check-redundant-index.py` |
 | DBP-13 | 枚举语义列只有 VARCHAR 长度约束：126 列中 62 列无 CHECK 闭集（`20_identity` 22、`80_governance` 14、`30_authz` 7、`70_commerce` 5、`10_tenant` 4、`40_session` 3、`50_protocol` 3、`75_ai_gateway` 3、`82_support` 1） | 应用闭集与库内数据可漂移；脏值可写库 | OPEN-API-92（`users.user_type` 无闭集，为已登记实例）；其余 61 列尚未逐条登记 | `python3 scripts/check-enums.py`；按 `state-machines.yaml` 逐域核对；真实库需验证既有数据 |
-| DBP-11 | 列表投影含 `COALESCE(...)` 与联表，白名单列模型无法表达 | workload（5 个 LEFT JOIN）、users（58 个 `COALESCE`） | —（无 OPEN，需架构裁决：受控表达式类型 vs 投影视图化） | 仓储列表单测；`check-sql-columns.py` 的 33 对谓词比对 |
+| DBP-11 | 列表投影含 `COALESCE(...)` 或联表，白名单列模型无法表达 | `be8bde2`：决策为受控表达式路线，querykit 增 `SelectItem`/`Expr`/`Literal`/`Join`/`Ref`，workload 三个读模型已迁移；**users 未迁移**（users 包仍有 28 处 `COALESCE`、38 处 `LEFT JOIN` 文本），决策为视图化（`v_user_list`），前置是 `gen_schema.py` 支持视图——当前生成器无 `CREATE VIEW` 能力 | —（无 OPEN；users 视图化依赖生成器能力，需架构裁决是否立项） | workload 仓储单测 + `check-sql-columns.py` 的 33 对谓词比对；users 待视图化后纳入 |
 
 结构类差距（非 DBP 序号，DBA 复核补充）：
 
@@ -132,7 +134,7 @@ classification: internal
 
 | 差距 | 影响面 | 对应 OPEN | 复验方式 |
 |---|---|---|---|
-| MySQL 镜像仓储无 querykit 等价物（76 个 `repository*.go`，0 处引用 querykit），与 PostgreSQL 路径靠 `dialect` 能力位各自维护 | 双持久层长期分叉 | OPEN-API-105、OPEN-API-106 | `MYSQL_DSN=... bash scripts/dev/verify_mysql_runtime.sh` |
+| DBP-15 MySQL 镜像 79 个包各自维护 SQL 常量，未接入统一持久层 | 双持久层长期分叉；MySQL 侧批量 IN/死信 SQL 曾出现参数份数错配 | OPEN-API-105、OPEN-API-106 | `be8bde2` 已建 `internal/infra/mysql/querykit`（复用 `Filter`/`Query`/`Page`/`Window`/`Stmt` 模型 + MySQL formatter + `database/sql` 执行器），迁移 groups/users/applications 3 个包，**76 个包待迁移**；复验 `python3 scripts/check-sql-columns.py`、`MYSQL_DSN=... bash scripts/dev/verify_mysql_runtime.sh` |
 | GaussDB/openGauss、KingbaseES 属于 PG 复用部分适配，无目标实例应用闭环 | 国产库支持承诺 | OPEN-API-112 | 精确版本隔离实例；不得由 DDL 可生成推断可用 |
 | V33 索引均为非并发建索引，生产窗口可能长时间阻塞写 | 升级窗口 | —（无 OPEN） | `go run ./cmd/migrate plan`（标 `SHARE`）；真实库测量后决定是否引入 `CONCURRENTLY` |
 
@@ -150,6 +152,7 @@ bash scripts/check-migrations.sh
 bash scripts/check-db-conventions.sh && bash scripts/check-schema.sh && bash scripts/check-rls.sh
 bash scripts/check-sql-portability.sh
 python3 scripts/check-sql-columns.py && python3 scripts/check-sql-args.py && python3 scripts/check-sql-location.py
+python3 scripts/check-dynamic-sql-allowlist.py
 python3 scripts/check-fk-coverage.py && python3 scripts/check-redundant-index.py
 python3 scripts/check-schema-parity.py && python3 scripts/check-schema-defaults.py
 python3 scripts/check-tenant-isolation.py && python3 scripts/check-rls-policy-content.py
@@ -195,6 +198,8 @@ ALLOW_MYSQL_SCHEMA_RESET=1 MYSQL_HOST=... MYSQL_DATABASE='<库名含 _test>' bas
 | MySQL 全路由与 Outbox 故障注入 | 环境阻塞（无 MySQL 8.4） | §4 第四组 |
 | GaussDB/openGauss、KingbaseES 真实兼容 | 产品与外部实例阻塞 | OPEN-API-112 条件 |
 | 62 个枚举列的权威值集 | 契约前置：须先冻结 `state-machines.yaml` 各域值集 | 逐域核对后生成 CHECK |
+| `users` 列表视图化（DBP-11 决策）依赖 `gen_schema.py` 支持视图 | 生成器能力缺失（当前无 `CREATE VIEW` 生成） | 先扩展声明式 Schema 与生成器（含 V34 及回滚），再迁移 users 读模型 |
+| MySQL 76 个镜像包未接入 `mysql/querykit`（DBP-15） | 存量迁移未完成 | 按 DBD-006 §7 配方逐包迁移；`verify_mysql_runtime.sh` 需 MySQL 8.4 隔离库 |
 
 ## 6. 维护约定
 

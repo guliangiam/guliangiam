@@ -165,7 +165,7 @@ bash scripts/check-generated-zero-diff.sh
 `[代码事实]` [release.yml](../../.github/workflows/release.yml) 在 `main` 的 CI 成功后由 `workflow_run` 触发，也支持 `workflow_dispatch`。主要作业：
 
 1. `release`：semantic-release、tag 和 CHANGELOG。
-2. `goreleaser`：仅在 `workflow_run` 事件执行；优先下载上游 `frontend-dist`，失败时回退本地构建，校验 `web/dist/index.html`，生成 SBOM 并运行 GoReleaser。
+2. `goreleaser`：仅在 `workflow_run` 事件执行；优先下载上游 `frontend-dist`，失败时回退本地构建，校验前端构建产物入口，生成 SBOM 并运行 GoReleaser。
 3. `docker`：读取最新 tag；没有新 tag 时跳过镜像发布；有 tag 时构建并推送 GHCR `linux/amd64`、`linux/arm64` 的 production/debug 镜像，附带 SBOM 和 provenance。
 
 发布流水线成功不等于目标环境已部署、迁移已执行、验收已签署或生产观察通过。当前 release 作业仍固定 pnpm 10，而 `web/package.json` 声明 12.29.0、主 CI 固定 12.18.0；这是可复现性风险，发布经理应核对实际 lockfile 兼容性和运行日志，不能假设三者一致。

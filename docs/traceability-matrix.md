@@ -641,7 +641,7 @@
 | `OPEN-API-12` | `contracts/registries/open-items.yaml` |
 | `OPEN-API-120` | `contracts/registries/open-items.yaml` |
 | `OPEN-API-121` | `contracts/registries/open-items.yaml` |
-| `OPEN-API-122` | `docs/database/gap-register.md`, `docs/design/refactor/doc-review-plan.md`, `contracts/registries/open-items.yaml` |
+| `OPEN-API-122` | `docs/database/db-takeover-plan.md`, `docs/database/gap-register.md`, `docs/design/refactor/doc-review-plan.md`, `contracts/registries/open-items.yaml` |
 | `OPEN-API-123` | `docs/database/gap-register.md`, `contracts/registries/open-items.yaml` |
 | `OPEN-API-124` | `docs/database/gap-register.md`, `contracts/registries/open-items.yaml` |
 | `OPEN-API-125` | `docs/database/gap-register.md`, `contracts/registries/open-items.yaml` |

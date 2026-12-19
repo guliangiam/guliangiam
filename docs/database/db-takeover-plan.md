@@ -120,7 +120,7 @@ classification: internal
 | 历史卫生 | V7–V14 共 8 个连续版本同名 `ck_providers_kind`，属生成器重复修约束的产物，回滚脚本同质 [代码事实] |
 | 已批准 DML 例外 | V31 `organization_id` 回填、V32 `built-in-admin users/admin` 补齐，由 `check-migrations.sh` 逐语句限定 [契约事实] |
 
-**V1 回滚缺失是实质缺口**：`scripts/gen_schema.py` 声明 `ROLLBACK_DDL = db/rollback/V1__guliangiam_schema_init__down.sql`（双下划线 `__down`），`scripts/dev/check-rollback-independence.sh` 第 180 行期待 `db/rollback/V1__guliangiam_schema_init.down.sql`（单点 `down`），而仓库中两个路径都不存在，`git log --all --db/rollback/V1*` 也无历史提交。[代码事实] + [实测证据]
+**V1 回滚缺失是实质缺口**：`scripts/gen_schema.py` 声明 `ROLLBACK_DDL` 指向 `db/rollback` 下双下划线命名的 V1 回滚文件（双下划线 `__down`；V1 已改为 forward-only，该文件不再创建），`scripts/dev/check-rollback-independence.sh` 第 180 行期待单点 `down` 命名的 V1 回滚文件（现 V1 为 forward-only，不再创建），而仓库中两个路径都不存在，`git log --all --db/rollback/V1*` 也无历史提交。[代码事实] + [实测证据]
 
 后果：ADR-022“每个结构迁移都有配对回滚”的出口条件在 V1 上不成立；`check-rollback-independence.sh`（需要真实 PG）首次执行必然在 V1 段失败。`check-migrations.sh` 未拦截，因为它只校验“已存在的 down 脚本无孤儿/无错配”，不校验基线必须有 down。
 
@@ -259,7 +259,7 @@ V33 的 68 个索引已在四方言 `db/generated/*/current.up.sql` 与 PG `V33`
 
 | 批 | 范围 | 门禁 | 退出条件 |
 |---|---|---|---|
-| B0 | 补 V1 回滚脚本（`db/rollback/V1__guliangiam_schema_init.down.sql`，`DROP SCHEMA IF EXISTS guliangiam CASCADE`），统一 gen_schema 与 rollback 脚本的路径约定 | `check-migrations.sh`、真实库 `check-rollback-independence.sh` | V1 up→down→空 schema 断言通过 |
+| B0 | 补 V1 回滚脚本（`DROP SCHEMA IF EXISTS guliangiam CASCADE`），统一 gen_schema 与 rollback 脚本的路径约定；该动作已被 `1f355e0` 的「V1 forward-only」裁决取代，见 `OPEN-API-122` | `check-migrations.sh`、真实库 `check-rollback-independence.sh` | V1 up→down→空 schema 断言通过 |
 | B1 | 修 `check-schema-consistency.sh` 静默失败；在 CI 明确 `pnpm install` 前置或改用 parity 判据 | `bash scripts/check-schema-consistency.sh` 能打印失败原因 | 失败可诊断；四方言零差异可证 |
 | B2 | 真实 PG 验证 §6 V1–V7 | 上述全部 | DBP-12 可判定闭合/不闭合 |
 | B3 | DBP-13 逐域补 CHECK（先 `20_identity` 22 列、`80_governance` 14 列） | `check-enums.py`、`check-schema-parity.py`、`check-migrations.sh`、真实库重放 | 62 → 0（或登记豁免） |

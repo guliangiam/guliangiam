@@ -1,7 +1,7 @@
 ---
 doc_id: GL-IAM-DES-013
 title: 重构文档逐篇审查与重签计划
-version: 1.8.0
+version: 1.9.0
 status: draft
 owner: 文档工程师
 approver: null
@@ -49,6 +49,7 @@ classification: internal
 | 1.6.0 | 2026-12-19 | 文档工程师 | 合入 DB 分支 `95cc2a0`；DBD-006/007 转 active；§9.3 计数更新为 107 active + 3 planned；统一重生成 RTM 与 CHANGELOG | 待评审 |
 | 1.7.0 | 2026-12-19 | 文档工程师 | 标明代码基线 `0104e13` 与最新 `84ef8f5` 差距；`surface` 扩为四值；planned 引用收紧；删除死选项 `--baseline-reachable`；DB 三份文档补版本行 | 待评审 |
 | 1.8.0 | 2026-12-19 | 文档工程师 | 合入 DB 交接 bundle `1f355e0` 与 `feature/db-persistence-standardization` `be8bde2`；最终代码基线定为 `be8bde2`（含 `84ef8f5`），`0104e13` 仅历史起点 | 待评审 |
+| 1.9.0 | 2026-12-19 | 文档工程师 | 合入 DB 复核 `527b5e5`（gap-register 1.3.0、`baseline: be8bde2`）；旧文件引用改 gap-register；DBP-13 采用「126 列中 62 列缺 CHECK」；`check-gate-coverage` 16 处清零；动态 SQL 允许清单正/负向复验通过 | 待评审 |
 
 本文件是只读盘点的产物，不修改任何既有文档、代码、Schema 与迁移。所有整改动作在后续批次由表中责任人执行。
 
@@ -133,7 +134,7 @@ classification: internal
 
 计数为本文 1.2.0 时点值。`docs/design/frontend/registry.md` 由 `scripts/gen_frontend_registry.py` 生成且头部已声明"禁止手改"，不计入受控文档，无需补 `doc_id`。
 
-`docs/database/persistence-standardization.md`（`GL-IAM-DBD-006`，front matter 1.1.0、版本表最新 1.2.0）存在于 `feature/db-persistence-standardization`（`be8bde2`），未合入 `develop`，因此不在上表 132 个文件中；合入后受控文档增加 1 份。
+`GL-IAM-DBD-006` 原文件为持久层标准化文档（front matter 1.1.0、版本表 1.2.0），位于 `feature/db-persistence-standardization`；现已更名为 `docs/database/gap-register.md` 并合入集成分支，受控文档随之增加 1 份。
 
 ### 3.2 七阶段与治理文档
 
@@ -435,7 +436,7 @@ planned 条目：
 |---|---|---|
 | DES-013 | `docs/design/refactor/doc-review-plan.md` | 已落笔；合入 develop 后转 active |
 | DES-014、DES-015、DES-016 | 无 | 编号预留，标题与路径待架构师分配，不得改义 |
-| DBD-006 | `docs/database/persistence-standardization.md` | 源文件在 `be8bde2`；拟改名 `docs/database/gap-register.md`，改名确认后更新 path，禁止本地新建同 ID 文件 |
+| DBD-006 | `docs/database/gap-register.md` | 已由原持久层标准化文档更名并合入；现为 active，含 1.3.0 复核内容 |
 
 四个接入点：`scripts/verify-docs.sh`（新增 ID 门禁）、`scripts/check-generated-zero-diff.sh`（注册表零差异）、`scripts/check-registry-sync.py`（`doc-ids.yaml` 登记为受治理注册表，消费方指向 `check-doc-ids.py`）、`.github/workflows/ci.yml`（Gates 作业显式步骤）。
 
@@ -654,5 +655,9 @@ B0 的"96 份"= 95 份 `b90e114` + 1 份 `b1eec31`；DES-010 至 012 的 3 份�
 | 合入 | `docs/database/gap-register.md`、`open-items.yaml`、生成物 | 合入 `handoff/db-takeover`（`1f355e0`）：gap-register 取 DB 侧 1.2.2/1.2.3，本分支元数据变更接为 1.2.4；OPEN-API-122/123 按裁决更新 | G1 G2 G3 |
 | 合入 | `persistence-standardization.md`（删除）、代码与脚本 | 合入 `handoff/db-persistence`（`be8bde2`）：保留删除（已更名 gap-register），代码变更来自该分支，本批未改动 | G1 G2 G3 |
 | 计划 | 本文件 | 1.8.0；最终代码基线 `be8bde2` | G1 G2 G3 |
+| 合入 | `docs/database/gap-register.md`、`contracts/security/sql-injection-registry.json` 等 | 合入 `527b5e5`：gap-register 取 1.3.0 复核内容，1.2.4 元数据行保留，1.2.0 行并入旧文件收口记录；旧文件名引用改为 `gap-register.md` | G1 G2 G3 |
+| 门禁 | `check-gate-coverage.py` | 目标态路径加（待建）标记、失效路径改写；16 处失败清零（78/78 接线） | 脚本自检 |
+| 门禁 | `check-dynamic-sql-allowlist.py` | 正向 PASS（2 条 residual）；负向注入过期条目可复现 FAIL 并还原 | 脚本自检 |
+| 计划 | 本文件 | 1.9.0；合入复核并登记门禁结果 | G1 G2 G3 |
 
 未执行：B0 基线重签（待冻结提交 F）、`gap-register` 改写（待数据库分支）、ADR 正文撰写（待阶段三、四）、任何业务代码、Schema 与迁移改动。

@@ -60,9 +60,9 @@ classification: internal
 | 构件 | 落位 | 职责 | 现状问题 |
 |---|---|---|---|
 | 查询构造器 | `internal/infra/postgres/querykit`（新增） | 生成 SELECT/COUNT/ORDER/LIMIT 片段，标识符白名单取自 Schema | 各仓储手写 WHERE 与 count SQL，谓词两处维护 |
-| 字段能力描述 | `contracts/registries/provider-fields.yaml`（新增） | 声明每类 Provider 的字段分组、必填、密级、校验 | 三套前端字段与三套后端校验 |
-| 资料字段策略 | `internal/domain/users/profile_policy.go`（新增） | 以字段为单位的可写性策略（自助/管理面） | 两条写路径各自校验 |
-| 品牌投影 | `web/src/shared/lib/branding.ts`（新增） | 把应用 UI 配置解析为唯一品牌描述符与主题令牌 | 登录、注册、定制页各自解析 |
+| 字段能力描述 | `contracts/registries/provider-fields.yaml`（待建）（新增） | 声明每类 Provider 的字段分组、必填、密级、校验 | 三套前端字段与三套后端校验 |
+| 资料字段策略 | `internal/domain/users/profile_policy.go`（待建）（新增） | 以字段为单位的可写性策略（自助/管理面） | 两条写路径各自校验 |
+| 品牌投影 | `web/src/shared/lib/branding.ts`（待建）（新增） | 把应用 UI 配置解析为唯一品牌描述符与主题令牌 | 登录、注册、定制页各自解析 |
 
 新增构件必须是“薄”的：不引入框架、不改变领域模型、不新增运行时依赖。任何构件若需要超过 300 行核心逻辑，应重新评估是否可直接复用现有 `pagination`、`dialect`、`errors` 包。
 
@@ -148,7 +148,7 @@ func List[T any](ctx context.Context, q Querier, spec ListSpec, scan func(rows p
 
 现状已统一到 `internal/platform/errors` 与 `route.WriteError` 系列，问题是“错误码集合靠人工同步”。目标方案：
 
-1. **单一错误码表**：`contracts/registries/errors.yaml` 作为唯一来源，生成 Go 常量（`internal/platform/errors/codes_gen.go`）与前端类型（`web/src/shared/api/error-codes.ts`），两侧都禁止手写字符串。
+1. **单一错误码表**：`contracts/registries/errors.yaml` 作为唯一来源，生成 Go 常量（`internal/platform/errors/codes_gen.go`（待建））与前端类型（`web/src/shared/api/error-codes.ts`（待建）），两侧都禁止手写字符串。
 2. **协议面隔离**：管理面/认证面走 `route.WriteError`，OAuth 走 `WriteOAuthError`/`WriteProtocolError`/`WriteResourceError`，SCIM 走 `WriteSCIMError`，映射表按 surface 分开，禁止跨面复用响应契约。
 3. **异常分类**：`InvalidArgument`、`Unauthenticated`、`PermissionDenied`、`NotFound`、`Conflict`、`FailedPrecondition`、`RateLimited`、`Unavailable`、`Internal` 九类与 HTTP 状态一一对应，新增错误码必须声明所属类与可重试性。
 4. **前端呈现**：`useMutationError` 按 status 与 code 分发；所有错误必须落到用户可读文案（i18n key），未登记 code 走兜底文案并记日志，禁止把后端 `detail` 直出。
@@ -185,7 +185,7 @@ func List[T any](ctx context.Context, q Querier, spec ListSpec, scan func(rows p
 ### 6.2 目标设计
 
 1. **单一写入路径**：所有 Provider 创建/更新都经 `UnifiedService`，专用端点改为“兼容外壳”——保留路径与权限键，内部委托统一服务，不再各自实现校验与持久化。
-2. **字段能力注册表**：新增 `contracts/registries/provider-fields.yaml`，按 kind 声明字段组（连接、凭据、路由、策略）、必填、密级、校验器与 UI 控件类型。后端据此生成校验，前端据此渲染，两侧不可能再漂移。
+2. **字段能力注册表**：新增 `contracts/registries/provider-fields.yaml`（待建），按 kind 声明字段组（连接、凭据、路由、策略）、必填、密级、校验器与 UI 控件类型。后端据此生成校验，前端据此渲染，两侧不可能再漂移。
 3. **适配器端口**：为 `captcha`、`faceid`、`notification` 三类定义 `NativeStore` 端口（创建/读取/更新/删除 + 连接测试），由 `internal/infra/postgres` 实现，统一服务通过端口写入专用表；现有 `createNativeDetail` 分支收敛为端口调用。
 4. **单一面向前端的详情契约**：`GET /api/v1/providers/{id}` 返回 `family/kind/variant` 与按注册表裁剪后的字段集合，专用详情页只保留“类型特有面板”，公共壳、权限、审计、测试连接按钮复用统一组件。
 5. **权限键收敛**：三类专用权限键并入 `providers:*` 体系，旧键保留为别名并在 OpenAPI 标记 deprecated，避免一次性破坏现有策略。
@@ -300,7 +300,7 @@ func List[T any](ctx context.Context, q Querier, spec ListSpec, scan func(rows p
 
 | 反模式 | Casdoor 事实 | 本项目约束 |
 |---|---|---|
-| 巨型类型分支表单 | `web/src/pages/ProviderEditPage.tsx` 1,997 行，含 91 处 `type ===` 分支 | 前端表单由 `provider-fields.yaml` 驱动渲染，禁止按类型堆叠分支 |
+| 巨型类型分支表单 | 原 ProviderEditPage 巨型组件 1,997 行（重构前路径，已拆分），含 91 处 `type ===` 分支 | 前端表单由 `provider-fields.yaml` 驱动渲染，禁止按类型堆叠分支 |
 | 巨型登录页 | `web/src/pages/auth/LoginPage.tsx` 1,986 行，含 4 处 `as any` | 本项目已按 Controller/View 拆分，继续禁止 `any` 与 `as any` |
 | 无严格分层 | 顶层为 `controllers/object/routers/service/util`，无依赖方向约束 | 保持 `domain → app → infra → transport` 单向依赖与模块边界门禁 |
 | 无声明式结构源 | 结构由 xorm 结构体标签反向定义 | 保持 `contracts/schema/*.yaml` 为唯一结构事实源与生成式迁移 |

@@ -11,7 +11,7 @@
     "conclusion": "收口后仍无用户输入进入 SQL 文本：残留 2 个点均为 internal/infra/dialect 的方言片段生成器，入参来自调用方编译期常量列表。其余原始命中（消息/URL/邮件头/外部连接器）已迁移或经该扫描器排除并留证。",
     "runtime_guard_note": "P3: runtime guards added via sqlguard package on Resolve(), buildColumnSearch(), AppendParamCondition(), and IN placeholder construction.",
     "known_gaps": [
-      "dialect.Upsert/UpsertClause 的 QuoteIdentifier 不做标识符校验：调用点是 sql.go 中的字面量列名列表，但 DSL 自身缺少运行时守卫（DBP-16，登记于 docs/database/persistence-standardization.md §7）",
+      "dialect.Upsert/UpsertClause 的 QuoteIdentifier 不做标识符校验：调用点是 sql.go 中的字面量列名列表，但 DSL 自身缺少运行时守卫（DBP-16，登记于 docs/database/gap-register.md §7）",
       "MySQL 镜像 77 个包仍各自维护 SQL 常量，未接入 internal/infra/mysql/querykit（DBP-15）"
     ],
     "triage_2026_12_18": {

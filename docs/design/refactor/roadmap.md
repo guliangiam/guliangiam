@@ -115,7 +115,7 @@ classification: internal
 
 范围：Provider 统一入口、用户资料同步、登录注册与界面定制体验。三项可并行但各自独立分支与验收。
 
-涉及文件：`internal/app/providers/*`、`internal/transport/http/api/v1/{providers,captchaproviders,faceidproviders,notificationproviders}/*`、`contracts/registries/provider-fields.yaml`（新增）、`contracts/registries/provider-kinds.yaml`、`internal/domain/users/*`、`internal/app/users/*`、`internal/transport/http/api/v1/users/*`、`web/src/pages/providers/*`、`web/src/pages/{account,users}/*`、`web/src/pages/auth/*`、`web/src/pages/applications/tabs/UiCustomizationTab.tsx`、`web/src/shared/ui/ProviderFields/*`、`web/src/shared/lib/branding.ts`（新增）。
+涉及文件：`internal/app/providers/*`、`internal/transport/http/api/v1/{providers,captchaproviders,faceidproviders,notificationproviders}/*`、`contracts/registries/provider-fields.yaml`（待建）（新增）、`contracts/registries/provider-kinds.yaml`、`internal/domain/users/*`、`internal/app/users/*`、`internal/transport/http/api/v1/users/*`、`web/src/pages/providers/*`、`web/src/pages/{account,users}/*`、`web/src/pages/auth/*`、`web/src/pages/applications/tabs/UiCustomizationTab.tsx`、`web/src/shared/ui/ProviderFields/*`、`web/src/shared/lib/branding.ts`（待建）（新增）。
 
 主要动作：Provider 按“注册表 → 委托 → 删除重复 → 清理前端”四步走；资料同步抽出字段策略与共享表单；登录注册与定制页统一品牌投影与交互规范。
 
