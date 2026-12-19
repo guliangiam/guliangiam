@@ -469,6 +469,8 @@
 
 ## [Unreleased] — 2026-11-03
 
+- 2026-12-19 **docs(design/ux)：DES-015 / DES-014 实现级补充**：`auth-branding-experience.md` 升至 1.1.0，补入令牌实值与颜色/间距/字号/圆角取值、`formOffset` 四档对齐表、八个 `FormSection` 名称与字段边界、十六条可访问性逐项清单、`Password` 强制可见与 SSO-only 例外裁决，并新增 UXA13–UXA17 判据；`profile-information-architecture.md` 升至 1.0.1，裁决「基本资料」合并基本信息与人口学资料、地域并入扩展资料，给出字段顺序与布局约束（§5.4），新增 UXF13 判据。边界：仅设计文档章节更新，未改业务代码、Schema、迁移与注册表。
+
 - 2026-12-19 **docs(design/ux)：提供商统一新建入口规格改签 DES-016**：`docs/design/ux/provider-unified-entry.md` 文档 ID 由 `GL-IAM-DES-013` 调整为 `GL-IAM-DES-016`，避让文档审查与重签计划已占用的 `DES-013`；`profile-information-architecture.md`（DES-014）与 `auth-branding-experience.md`（DES-015）编号不变。同步更新 `docs/design/README.md` 文档地图、downstream 与版本记录（1.0.4），重生成 `docs/traceability-matrix.md`（设计锚点集合按路径登记，未新增锚点）。边界：仅文档编号与引用，正文设计内容未变，未改业务代码、Schema、迁移与注册表。
 
 - 2026-12-19 **docs(design/ux)：DES-011 专项优化的交互与视觉规格三件套**：新增 `docs/design/ux/provider-unified-entry.md`（DES-016，提供商统一新建入口：唯一入口与旧路径映射、七分区页面框架、四类差异化参数矩阵与字段能力注册表草案、切换清理规则、状态矩阵、权限与契约建议）、`docs/design/ux/profile-information-architecture.md`（DES-014，账户中心与用户详情资料：三端点数据来源与写入语义对照、字段可写性三层叠加、统一分区、`ProfileFormFields` 复用、缓存失效与跨标签同步、冲突处理）、`docs/design/ux/auth-branding-experience.md`（DES-015，登录注册与界面定制：令牌与布局节奏、三种登录布局、登录项必需项约束、注册状态、定制页八分区与预览一致性、错误与加载规范、可访问性、Casdoor 借鉴边界、`Branding` 描述符与安全边界）。同步在 `docs/design/README.md` 文档地图与 downstream 登记三份文件。边界：仅设计文档，未改业务代码、Schema、迁移与注册表；三份文档中的字段矩阵与契约建议均为目标设计，落地前需按待确认项取得产品、架构与安全裁决。
