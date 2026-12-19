@@ -4,10 +4,10 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"strings"
 
 	domain "github.com/guliangiam/guliangiam/internal/domain/webhookevents"
+	"github.com/guliangiam/guliangiam/internal/infra/postgres/querykit"
 	"github.com/guliangiam/guliangiam/internal/infra/postgres/shared"
 	apperrors "github.com/guliangiam/guliangiam/internal/platform/errors"
 	"github.com/jackc/pgx/v5"
@@ -74,6 +74,17 @@ func (r Repository) List(ctx context.Context, q domain.ListQuery) ([]*domain.Web
 // chunking path with small inputs.
 var maxBatchInsertRows = 4000
 
+// insertColumns is the column order of both the single-row insert and the bulk
+// insert; keeping one declaration means the two paths cannot drift.
+var (
+	webhookEventsTable = querykit.MustTable("guliangiam", "webhook_events")
+	insertColumns      = querykit.MustCols(
+		"id", "webhook_id", "event_type", "payload", "response_code", "response_body",
+		"status", "retry_count", "next_retry_at", "idempotency_key",
+		"created_at", "updated_at", "revision",
+	)
+)
+
 // canonicalIDs normalizes ids to the lowercase form both dialects return
 // (PG id::text is lowercase; deterministic delivery ids are already lowercase
 // UUIDs) and drops blanks. See the domain Repository contract.
@@ -126,52 +137,30 @@ func (r Repository) Create(ctx context.Context, e *domain.WebhookEvent) error {
 	return err
 }
 
-// CreateBatch writes all events with chunked multi-row INSERTs (placeholders
-// restart per statement, each chunk ≤ maxBatchInsertRows rows). Callers run
-// it inside a transaction so the batch commits or rolls back as a unit.
+// CreateBatch writes all events with chunked multi-row INSERTs through
+// querykit.BulkInsert: placeholders restart per statement, every value is a bind
+// parameter, and the statement text is assembled from validated columns only.
+// Callers run it inside a transaction so the batch commits or rolls back as a
+// unit.
 func (r Repository) CreateBatch(ctx context.Context, events []*domain.WebhookEvent) error {
-	for start := 0; start < len(events); start += maxBatchInsertRows {
-		end := min(start+maxBatchInsertRows, len(events))
-		if err := r.createBatchChunk(ctx, events[start:end]); err != nil {
-			return err
-		}
+	if len(events) == 0 {
+		return nil
 	}
-	return nil
-}
-
-func (r Repository) createBatchChunk(ctx context.Context, events []*domain.WebhookEvent) error {
-	const columnsPerRow = 13
-	values := make([]string, 0, len(events))
-	args := make([]any, 0, len(events)*columnsPerRow)
-	for i, e := range events {
-		base := i * columnsPerRow
-		placeholders := make([]string, 0, columnsPerRow)
-		for col := 1; col <= columnsPerRow; col++ {
-			p := fmt.Sprintf("$%d", base+col)
-			if col == 1 || col == 2 {
-				p += "::uuid"
-			}
-			placeholders = append(placeholders, p)
-		}
-		values = append(values, "("+strings.Join(placeholders, ",")+")")
-		args = append(args, webhookEventInsertArgs(e)...)
+	rows := make([][]any, 0, len(events))
+	for _, e := range events {
+		rows = append(rows, webhookEventInsertArgs(e))
 	}
-	// 单行占位符子句被整体替换为多行 $N 子句（columnsPerRow 编译期常量 × 行号生成），
-	// 数据一律经 pgx args 绑定；动态点登记于 contracts/security/sql-injection-registry.json。
-	query := strings.Replace(queryInsertWebhookEventsBatch, webhookEventValuesRow, strings.Join(values, ","), 1)
-	_, err := r.db.Exec(ctx, query, args...)
+	_, err := querykit.BulkInsert(ctx, r.db, querykit.BulkSpec{
+		Table:     webhookEventsTable,
+		Columns:   insertColumns,
+		ChunkSize: maxBatchInsertRows,
+	}, rows)
 	return err
 }
 
-// webhookEventValuesRow 是批量 INSERT 的单行占位符子句（与 QueryInsert 的 13 列
-// 严格同序）。模板保持可独立 PREPARE 的完整单行语句，运行期仅替换该子句。
-const webhookEventValuesRow = `($1::uuid,$2::uuid,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`
-
-const queryInsertWebhookEventsBatch = `INSERT INTO "guliangiam".webhook_events (id, webhook_id, event_type, payload, response_code, response_body, status, retry_count, next_retry_at, idempotency_key, created_at, updated_at, revision) VALUES ($1::uuid,$2::uuid,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`
-
 // webhookEventInsertDerived 归一化可空插入字段（payload 默认 {}、0/空串转 NULL），
 // 供单条 Create 与批量 webhookEventInsertArgs 共用同一套规则。
-func webhookEventInsertDerived(e *domain.WebhookEvent) (payload json.RawMessage, responseCode *int, responseBody *string, idempotencyKey interface{}) {
+func webhookEventInsertDerived(e *domain.WebhookEvent) (payload json.RawMessage, responseCode *int, responseBody *string, idempotencyKey *string) {
 	if e.Payload != nil {
 		payload = e.Payload
 	} else {
@@ -184,7 +173,7 @@ func webhookEventInsertDerived(e *domain.WebhookEvent) (payload json.RawMessage,
 		responseBody = &e.ResponseBody
 	}
 	if e.IdempotencyKey != "" {
-		idempotencyKey = e.IdempotencyKey
+		idempotencyKey = &e.IdempotencyKey
 	}
 	return payload, responseCode, responseBody, idempotencyKey
 }
@@ -208,9 +197,9 @@ func (r Repository) Update(ctx context.Context, e *domain.WebhookEvent) error {
 	if e.ResponseBody != "" {
 		responseBody = &e.ResponseBody
 	}
-	var idempotencyKey interface{}
+	var idempotencyKey *string
 	if e.IdempotencyKey != "" {
-		idempotencyKey = e.IdempotencyKey
+		idempotencyKey = &e.IdempotencyKey
 	}
 	expectedRevision := e.Revision
 	var revision int64
