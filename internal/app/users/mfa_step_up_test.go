@@ -60,7 +60,7 @@ func approvedMfaReplaceChallenge(actorOrg, actorUser, sessionID, targetUser stri
 		ExpiresAt:      now.Add(5 * time.Minute),
 		Metadata: map[string]any{
 			mfachallengedomain.StepUpMetadataSessionID:      sessionID,
-			mfachallengedomain.StepUpMetadataOperationScope:  mfachallengedomain.MfaReplaceMethodsOperationScope(targetUser),
+			mfachallengedomain.StepUpMetadataOperationScope: mfachallengedomain.MfaReplaceMethodsOperationScope(targetUser),
 		},
 	}
 }
