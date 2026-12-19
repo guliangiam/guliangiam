@@ -373,6 +373,8 @@ func (a Adapter) ReplaceRoleInheritance(ctx context.Context, orgSlug string, edg
 
 // RemoveDeletedRoleGroupings removes only g rows. User bindings use role name
 // in v1; legacy role inheritance may use role ID in either v0 or v1.
+// The ID-scoped delete must NOT filter on v2='': domain-scoped edges would be
+// left behind and keep granting access (TestIntegration_CleanupDeletedRoleGroupings).
 func (a Adapter) RemoveDeletedRoleGroupings(ctx context.Context, enforcerID, roleID, roleName string) error {
 	if a.pool == nil || enforcerID == "" || roleID == "" {
 		return nil
@@ -398,7 +400,7 @@ func (a Adapter) RemoveDeletedRoleGroupings(ctx context.Context, enforcerID, rol
 	statements = append(statements, struct {
 		sql string
 		arg string
-	}{`DELETE FROM "guliangiam".casbin_rules WHERE enforcer_id = $1 AND ptype = 'g' AND v2 = '' AND (v0 = $2 OR v1 = $2)`, roleID})
+	}{`DELETE FROM "guliangiam".casbin_rules WHERE enforcer_id = $1 AND ptype = 'g' AND (v0 = $2 OR v1 = $2)`, roleID})
 	for _, statement := range statements {
 		if _, err := tx.Exec(ctx, statement.sql, enforcerID, statement.arg); err != nil {
 			return apperrors.WrapInternal(err, "delete deleted-role groupings")
