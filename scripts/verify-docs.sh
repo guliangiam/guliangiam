@@ -371,6 +371,9 @@ if [[ "${RUN_CODE_CHECKS:-0}" == "1" ]]; then
   # --strict 追加注册表消费覆盖：contracts/registries/ 下每个 YAML 都必须有门禁消费方
   # （本脚本解析，或 DELEGATED_CONSUMERS 登记的消费方脚本真实引用该文件名）。
   run_gate check-registry-sync python3 scripts/check-registry-sync.py --strict
+  # 动态类型棘轮：type-safety.yaml 登记每个代码分区的 any/map[string]any 上限，
+  # 实测超限或出现未登记分区即失败（DES-011 §5）。没有这条门禁，新增 any 无人拦截。
+  run_gate check-type-safety python3 scripts/check-type-safety.py
   # 三面分类注册表完整性：surfaces.yaml 的显式端点/公开豁免/家族与 gate 引用自洽，
   # 且公开豁免不得命中管理面（AC-ARCH-003/004）。
   run_gate check-surface-registry python3 scripts/check-surface-registry.py
