@@ -469,6 +469,8 @@
 
 ## [Unreleased] — 2026-11-03
 
+- 2026-12-20 **docs(reverify-r9)：`e7333a0a` 复跑 44/44 与指标观察登记**：HTTP E2E 44/44、Playwright 24/24，F6 PASS；新增 OBS-METRICS-01（metrics-01 的 `shifted_ptype` 单次 reload +2，DB C 阶段 +1，疑似双计，已交全栈排查，未关闭）；`/metrics` 返回 `X-Warning: METRICS_SCRAPE_TOKEN not set`（开发 fail-open，生产必须设置 token）；覆盖仍 33/780 = 4.23%。TST-004 1.11.0、REL-003 1.11.0、REL-004 1.11.0、ARC-006 1.12.0；验收仍 FAIL（OBS-METRICS-01、备份恢复、Redis、GaussDB/KingbaseES、扫描与覆盖决策）。
+
 - 2026-12-20 **docs(reverify-r8)：`OPEN-API-126` A+B+C+D 闭环并置 `closed: true`**：HEAD `e7333a0a`；A 干净库 `misaligned_rows=0`；B 注入 `v0='p'`/`v0='g'` 两条错位行 → 脚本核查计 2 → 经 API 重存（`pType:"p"`/`"g"`）→ `--repair` 删除 2 并归零 → 非错位行授权指纹不变、`Enforce` allow/deny 正确 → exit 0；C `shifted_ptype` 指标随错位行累加、删行后停止；D 归档 `.trae/documents/openapi-126-audit-2026-12-20.{txt,json}` 与修复前备份 `.sql`。`contracts/registries/open-items.yaml` 置 `closed: true`（附闭环证据与脚本引用）；DBD-006 新增 DBP-17 回指；SEC-003 1.10.0、SEC-000 1.10.0、ARC-006 1.11.0、TST-004 1.10.0、REL-003 1.10.0、REL-004 1.10.0、DBD-006 1.4.0；验收仍 FAIL（备份恢复、Redis、GaussDB/KingbaseES、扫描与覆盖决策）；覆盖仍 4.23%。
 
 - 2026-12-20 **docs(reverify-r7)：`e7333a0a` 合入 `OPEN-API-126` ④ 脚本与指标，缺口收窄为各环境只读核查**：脚本 `check-casbin-misaligned-policies.py` 已合入（默认只读；`--repair` 三重约束；`--restore-from`；库名守卫），17 单测，CI/`verify-docs`/Makefile 接线；`shifted_ptype` 指标覆盖 PG/MySQL；g 行重存用 `pType:"g"`。`OPEN-API-126` 缺口收窄为“各部署环境执行只读核查并归档”，④ 证据仍按 A+B（干净库 `misaligned_rows=0` + 再造错位行“发现→修复→验收”），DB A+B 与 43 例复跑进行中。更新 SEC-003 1.9.0、SEC-000 1.9.0、ARC-006 1.10.0、TST-004 1.9.0、REL-003 1.9.0、REL-004 1.9.0；覆盖仍 4.23%，验收仍 FAIL；只改 `docs/**` 与 `CHANGELOG.md`。

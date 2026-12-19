@@ -1,7 +1,7 @@
 ---
 doc_id: GL-IAM-REL-003
 title: 需求、安全、数据与交付验收报告
-version: 1.10.0
+version: 1.11.0
 status: draft
 owner: 发布负责人
 approver: null
@@ -43,10 +43,11 @@ classification: internal
 | 1.8.0 | 2026-12-20 | 发布负责人（文档工程师代笔） | `OPEN-API-126` ④ 脚本已交付（默认只读、`--repair` 三重约束、`--restore-from`、库名守卫；15 单测 + 真实 PG），待全栈合并；④ 证据按 A+B 归档，g 行用 `pType:"g"`（无需 `--include-grouping`）；验收仍 FAIL | 待评审 |
 | 1.9.0 | 2026-12-20 | 发布负责人（文档工程师代笔） | `e7333a0a` 合入 ④ 脚本（17 单测、CI/`verify-docs`/Makefile 接线）、`shifted_ptype` 指标 PG/MySQL、g 行 `pType:"g"`；`OPEN-API-126` 缺口收窄为各部署环境只读核查归档，DB A+B 与 43 例复跑进行中；验收仍 FAIL | 待评审 |
 | 1.10.0 | 2026-12-20 | 发布负责人（文档工程师代笔） | `OPEN-API-126` A+B+C+D 在 `e7333a0a` 闭环并置 `closed: true`，DBD-006 新增 DBP-17；验收仍 FAIL（备份恢复/Redis/多方言/扫描/覆盖） | 待评审 |
+| 1.11.0 | 2026-12-20 | 发布负责人（文档工程师代笔） | `e7333a0a` 复跑 HTTP E2E 44/44、Playwright 24/24，F6 PASS；新增观察 OBS-METRICS-01（`shifted_ptype` 单次 reload +2 疑似双计）与 `METRICS_SCRAPE_TOKEN` 开发 fail-open；验收仍 FAIL | 待评审 |
 
 ## 1. 验收状态与对象
 
-**当前验收结论：不通过（当前证据范围），不予验收。** E2E 复跑 43/43、Playwright 24/24，F1–F6 已关闭（F6 为 E2E + DB 双层 PASS：旧版写 `p|p|f6probe|users|read` 时 `Enforce=false`，新版写 `p|f6probe|built-in|users|read` 时 `Enforce=true`）；`OPEN-API-126` 已关闭：A+B+C+D 已在 `e7333a0a` 真实库闭环：A 干净库 `misaligned_rows=0`；B 注入 `v0='p'`/`v0='g'` 两条 → 核查 2 → 经 API 重存（p 用 `pType:"p"`、g 用 `pType:"g"`）→ `--repair` 删除 2、归零、非错位指纹不变、`Enforce` allow/deny → exit 0；C `shifted_ptype` 累加、删行停止；D 归档 `.trae/documents/openapi-126-audit-2026-12-20.{txt,json}` 与修复前备份 `.sql`，登记册置 `closed: true` 并在 DBD-006 落地 DBP-17；备份恢复演练、Redis、GaussDB/KingbaseES、覆盖决策未完成；未取得客户或责任人签署，不得填写“通过”或“有条件通过”。
+**当前验收结论：不通过（当前证据范围），不予验收。** `e7333a0a` 复跑 HTTP E2E 44/44、Playwright 24/24；metrics-01 的 `shifted_ptype` 单次 reload 为 +2（DB C 为 +1，疑似双计，已交全栈排查，未关闭）；`/metrics` 带 `X-Warning: METRICS_SCRAPE_TOKEN not set`（开发 fail-open，生产必须设置 token）。 E2E 复跑 44/44、Playwright 24/24，F1–F6 已关闭（F6 为 E2E + DB 双层 PASS：旧版写 `p|p|f6probe|users|read` 时 `Enforce=false`，新版写 `p|f6probe|built-in|users|read` 时 `Enforce=true`）；`OPEN-API-126` 已关闭：A+B+C+D 已在 `e7333a0a` 真实库闭环：A 干净库 `misaligned_rows=0`；B 注入 `v0='p'`/`v0='g'` 两条 → 核查 2 → 经 API 重存（p 用 `pType:"p"`、g 用 `pType:"g"`）→ `--repair` 删除 2、归零、非错位指纹不变、`Enforce` allow/deny → exit 0；C `shifted_ptype` 累加、删行停止；D 归档 `.trae/documents/openapi-126-audit-2026-12-20.{txt,json}` 与修复前备份 `.sql`，登记册置 `closed: true` 并在 DBD-006 落地 DBP-17；备份恢复演练、Redis、GaussDB/KingbaseES、覆盖决策未完成；未取得客户或责任人签署，不得填写“通过”或“有条件通过”。
 
 | 项目 | 实际内容 |
 |---|---|
@@ -54,8 +55,8 @@ classification: internal
 | 验收环境 | Linux 本机静态/目标测试；E2E 独立环境 PG 18.7/MySQL 8.4/Redis 8.0；DB 复验 PG + MySQL（Redis 未启动） |
 | 验收范围 | 文档完整性、B0 重签、SEC-001–004、结构/契约门禁、目标测试与 E2E/DB 复跑 |
 | 验收时间与参与人 | 2026-12-20；AI 执行，责任人待签署 |
-| 测试报告 | `docs/testing/test-report.md`（TST-004 1.10.0） |
-| 已知阻断 | F1–F6 已关闭，E2E 43/43、F6 DB 双层 PASS；`OPEN-API-126` 已关闭（A+B+C+D 归档，`closed: true`）；备份恢复演练未做；Redis 未启动；GaussDB/KingbaseES 未验证；govulncheck/trivy/-race 未执行；operation 覆盖 4.23%；验收维持 FAIL |
+| 测试报告 | `docs/testing/test-report.md`（TST-004 1.11.0） |
+| 已知阻断 | F1–F6 已关闭，E2E 44/44、F6 DB 双层 PASS；`OPEN-API-126` 已关闭（A+B+C+D 归档，`closed: true`）；OBS-METRICS-01（`shifted_ptype` 疑似双计）未关闭；`METRICS_SCRAPE_TOKEN` 生产必配（开发 fail-open）；备份恢复演练未做；Redis 未启动；GaussDB/KingbaseES 未验证；govulncheck/trivy/-race 未执行；operation 覆盖 4.23%；验收维持 FAIL |
 
 验收依据是 `docs/requirements/` 的稳定 REQ、已批准 AC、当前契约和发布范围。RTM 已完成 280/280 REQ 到 AC 的规格映射，但映射不等于执行证据；本报告不声称任何需求或 AC 已完成真实验收，验收时仍须逐项核对候选版本、环境和结果。
 
@@ -119,11 +120,13 @@ classification: internal
 | DSAR、驻留、删除/导出 | 未验收 | 无真实 DB/E2E | F-SEC-004-01/02 |
 | 高危漏洞与供应链扫描 | 部分通过：gosec 无新增、pnpm audit 0；govulncheck/trivy/-race 未执行 | SEC-001 1.2.0 | F-SEC-001-01 部分缓解 |
 | 错误语义与功能安全 | **已关闭**：11 处已改 422，`check-error-semantics` = 0 | `5146e76b`；TST-004 | 保持门禁 0 |
-| 管理面权限（E2E F1） | **已关闭**：Casbin p 行对齐，复跑 43/43 | `rerun-48579fea`；SEC-003 1.7.0 | 无 |
+| 管理面权限（E2E F1） | **已关闭**：Casbin p 行对齐，复跑 44/44 | `rerun-48579fea`；SEC-003 1.7.0 | 无 |
 | 登录策略（E2E F2） | **已关闭**：SSO-only 口令登录 403 | `rerun-48579fea`；SEC-003 | 无 |
 | 注册/Provider（E2E F3/F4） | **已关闭**：注册 403；未注册 kind 422 | `rerun-48579fea`；SEC-003/004 | 无 |
 | 身份概览（E2E F5） | **已关闭**：`Space orientation`，Playwright 24/24 | `rerun-48579fea` | 无 |
-| Enforcer 策略写入（E2E F6） | **已关闭（E2E 43/43 + DB 双层 PASS）**：E2E 落库 `ptype=p`、`v0=<角色>`、`v1=built-in`、`v2=captcha-providers`、`v3=read`，未 `/reload` 即同 kind 200 / 跨 kind 403；DB 旧版 `p\|p\|f6probe\|users\|read` → `Enforce=false`，新版 `p\|f6probe\|built-in\|users\|read` → `Enforce=true` | `rerun-48579fea`；SEC-003 F6；DB 复验 | **`OPEN-API-126` 保持 open（④ 缺脚本、无 `shifted_ptype` 指标）** |
+| Enforcer 策略写入（E2E F6） | **已关闭（E2E 44/44 + DB 双层 PASS）**：E2E 落库 `ptype=p`、`v0=<角色>`、`v1=built-in`、`v2=captcha-providers`、`v3=read`，未 `/reload` 即同 kind 200 / 跨 kind 403；DB 旧版 `p\|p\|f6probe\|users\|read` → `Enforce=false`，新版 `p\|f6probe\|built-in\|users\|read` → `Enforce=true` | `rerun-48579fea`；SEC-003 F6；DB 复验 | **`OPEN-API-126` 保持 open（④ 缺脚本、无 `shifted_ptype` 指标）** |
+| 指标口径 | **未关闭**：`shifted_ptype` 单次 reload +2（DB C 为 +1），疑似双计 | 模拟器 metrics-01 | 已交全栈排查；不得据此宣称指标正确 |
+| 指标暴露 | `/metrics` 带 `X-Warning: METRICS_SCRAPE_TOKEN not set` | 模拟器抓取 | 开发 fail-open；生产必须设置 token |
 | 操作覆盖 | **4.23%**（33/780） | `rerun-48579fea/openapi-coverage.json` | 保留；不得宣称 80% |
 
 ### 4.2 数据、迁移与兼容
@@ -155,12 +158,12 @@ SLO 注册表中的目标不是当前可用率，DR 注册表中的 RTO/RPO 也�
 | 编号 | 影响 REQ/客户 | 当前缺口 | 严重度 | 补偿控制 | 责任人/期限 | 批准人/证据 |
 |---|---|---|---|---|---|---|
 | F-SEC-003-01 | 错误契约/所有管理面 | 11 处已改 422；门禁 0 | P1 | **已关闭**（`5146e76b`） | 研发/已复验 | TST-004 |
-| F-SEC-003-04 | 权限/管理面 | F1 已修；复跑 43/43 | P1 | **已关闭** | 后端/已复验 | SEC-003 F1 |
-| F-SEC-003-05 | 登录策略 | F2 已修；复跑 43/43 | P1 | **已关闭** | 认证/已复验 | SEC-003 F2 |
-| F-SEC-003-06/07/08 | 注册/Provider/UI | F3/F4/F5 已修；43/43、24/24 | P2 | **已关闭** | 后端/前端/已复验 | SEC-003 F3–F5 |
-| F-SEC-003-09（F6） | Enforcer 策略授权 | E2E 43/43 + DB 双层 PASS（`p\|p\|f6probe\|users\|read`→false；`p\|f6probe\|built-in\|users\|read`→true） | P2 | 定向 E2E + 真实库复验 | 后端/DB 工程师 | **已关闭（E2E + DB）**；`OPEN-API-126` 开放 |
+| F-SEC-003-04 | 权限/管理面 | F1 已修；复跑 44/44 | P1 | **已关闭** | 后端/已复验 | SEC-003 F1 |
+| F-SEC-003-05 | 登录策略 | F2 已修；复跑 44/44 | P1 | **已关闭** | 认证/已复验 | SEC-003 F2 |
+| F-SEC-003-06/07/08 | 注册/Provider/UI | F3/F4/F5 已修；44/44、24/24 | P2 | **已关闭** | 后端/前端/已复验 | SEC-003 F3–F5 |
+| F-SEC-003-09（F6） | Enforcer 策略授权 | E2E 44/44 + DB 双层 PASS（`p\|p\|f6probe\|users\|read`→false；`p\|f6probe\|built-in\|users\|read`→true） | P2 | 定向 E2E + 真实库复验 | 后端/DB 工程师 | **已关闭（E2E + DB）**；`OPEN-API-126` 开放 |
 | OPEN-API-126 | Enforcer 策略数据 | ①旧版写入 1 行错位 ②`pg_dump`+快照备份 ③重存 ④删除 已在真实库执行，授权指纹不变、账本未动；④ 脚本 `check-casbin-misaligned-policies.py` 已合入（默认只读、`--repair` 三重约束、`--restore-from`、库名守卫；17 单测，CI/`verify-docs`/Makefile 接线）；A+B+C+D 已在 `e7333a0a` 真实库闭环：A 干净库 `misaligned_rows=0`；B 注入 `v0='p'`/`v0='g'` 两条 → 核查 2 → 经 API 重存（p 用 `pType:"p"`、g 用 `pType:"g"`）→ `--repair` 删除 2、归零、非错位指纹不变、`Enforce` allow/deny → exit 0；C `shifted_ptype` 累加、删行停止；D 归档 `.trae/documents/openapi-126-audit-2026-12-20.{txt,json}` 与修复前备份 `.sql` | P2 | 已闭环，运维按脚本例行核查 | DBA/全栈 | **已关闭（`closed: true`）** |
-| E2E 覆盖 | 验收证据 | 复跑 43/43，但 operation 覆盖 33/780=4.23% | P1 | 定向回归 | 测试/待定 | 未批准；不得宣称 80% |
+| E2E 覆盖 | 验收证据 | 复跑 44/44，但 operation 覆盖 33/780=4.23% | P1 | 定向回归 | 测试/待定 | 未批准；不得宣称 80% |
 | F-SEC-001-01 | 供应链/发布 | gosec 无新增、pnpm audit 0；govulncheck/trivy/-race 未执行 | P1 | 部分扫描 | 安全/CI/待定 | 未批准；SEC-001 |
 | F-SEC-002-01 | 租户/会话 | 真实双租户/双实例/IdP 未执行 | P1 | 静态 RLS + 目标测试 | 安全/测试/待定 | 未批准；SEC-002 |
 | F-SEC-003-02 | 迁移/回滚 | 真实 replay/rollback 未执行 | P1 | 静态迁移链 | DBA/待定 | 未批准；SEC-003 |
@@ -170,12 +173,12 @@ SLO 注册表中的目标不是当前可用率，DR 注册表中的 RTO/RPO 也�
 
 ## 6. 验收结论与签署
 
-最终结论只允许：**通过、有条件通过、不通过、待验收**。当前为 **不通过（待 `OPEN-API-126` 合并/执行记录、备份恢复与覆盖决策）**，不予验收。E2E 复跑 43/43、Playwright 24/24，F1–F6 与 11 处错误语义已关闭，F1 的 PG/MySQL 真实库复验 PASS（7 包，`8df1442`）；F6 为 E2E + DB 双层 PASS（旧版 `p|p|f6probe|users|read` → `Enforce=false`，新版 `p|f6probe|built-in|users|read` → `Enforce=true`；错位行备份后重存、删除后授权指纹不变、账本未动）。`OPEN-API-126` 已关闭（A+B+C+D 已在 `e7333a0a` 真实库闭环：A 干净库 `misaligned_rows=0`；B 注入 `v0='p'`/`v0='g'` 两条 → 核查 2 → 经 API 重存（p 用 `pType:"p"`、g 用 `pType:"g"`）→ `--repair` 删除 2、归零、非错位指纹不变、`Enforce` allow/deny → exit 0；C `shifted_ptype` 累加、删行停止；D 归档 `.trae/documents/openapi-126-audit-2026-12-20.{txt,json}` 与修复前备份 `.sql`），DBD-006 新增 DBP-17；备份恢复演练未执行，Redis 未启动，GaussDB/KingbaseES 未验证，govulncheck/trivy/-race 未执行，operation 覆盖 33/780=4.23%，无责任人签署。上述复验与覆盖决策完成前不得改为 PASS 或“有条件通过”。
+最终结论只允许：**通过、有条件通过、不通过、待验收**。当前为 **不通过（待 OBS-METRICS-01、备份恢复、多方言/Redis 与覆盖决策）**，不予验收。E2E 复跑 44/44、Playwright 24/24，F1–F6 与 11 处错误语义已关闭，F1 的 PG/MySQL 真实库复验 PASS（7 包，`8df1442`）；F6 为 E2E + DB 双层 PASS（旧版 `p|p|f6probe|users|read` → `Enforce=false`，新版 `p|f6probe|built-in|users|read` → `Enforce=true`；错位行备份后重存、删除后授权指纹不变、账本未动）。`OPEN-API-126` 已关闭（A+B+C+D 已在 `e7333a0a` 真实库闭环：A 干净库 `misaligned_rows=0`；B 注入 `v0='p'`/`v0='g'` 两条 → 核查 2 → 经 API 重存（p 用 `pType:"p"`、g 用 `pType:"g"`）→ `--repair` 删除 2、归零、非错位指纹不变、`Enforce` allow/deny → exit 0；C `shifted_ptype` 累加、删行停止；D 归档 `.trae/documents/openapi-126-audit-2026-12-20.{txt,json}` 与修复前备份 `.sql`），DBD-006 新增 DBP-17；备份恢复演练未执行，Redis 未启动，GaussDB/KingbaseES 未验证，govulncheck/trivy/-race 未执行，operation 覆盖 33/780=4.23%，无责任人签署。上述复验与覆盖决策完成前不得改为 PASS 或“有条件通过”。
 
 | 角色 | 验收意见 | 姓名/角色签署 | 日期 | 证据 |
 |---|---|---|---|---|
 | 产品/业务负责人 | 不予验收 | 待签署 | 2026-12-20 | REL-003/REL-004 |
-| 测试负责人 | 不通过（覆盖/备份恢复决策） | 待签署 | 待填写 | TST-004 1.10.0 |
+| 测试负责人 | 不通过（OBS-METRICS-01/覆盖/备份恢复决策） | 待签署 | 待填写 | TST-004 1.11.0 |
 | 安全负责人 | 不通过（四份审计） | 待签署 | 待填写 | SEC-001–004 |
 | 架构/研发负责人 | F1–F6 与 `OPEN-API-126` 均已关闭 | 待签署 | 待填写 | `e7333a0a`；F-SEC-003-09；DBP-17 |
 | DBA/SRE | F1/F6 DB 复验与 `OPEN-API-126` 闭环 PASS；备份恢复/多方言未完成 | 待签署 | 待填写 | `e7333a0a`；`8df1442`；Redis/GaussDB 未验证 |
