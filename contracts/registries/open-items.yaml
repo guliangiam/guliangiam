@@ -1377,15 +1377,15 @@ items:
     closed: false
 
   - id: OPEN-API-123
-    status: open
+    status: closed
     surface: DATA
     severity: high
     impact: "`scripts/check-schema-consistency.sh` 在 `set -euo pipefail` 下用 `CHECK_OUTPUT=$(python3 ...)` 捕获输出，命令失败会先触发 errexit 直接退出，导致 FAIL 分支的差异输出永远不打印：实测缺 `oxfmt` 时脚本只输出两行标题后 exit 1。该脚本是 ADR-022 的 Schema 一致性门禁，静默失败会把“环境缺依赖”与“DDL 真实漂移”都变成无诊断红灯，CI 无法定位。对应 DBD-006 差距 DBP-14 所在的 C 标识符与列名安全/E 迁移与发布交界。"
     gap: "脚本第 57–58 行 `CHECK_OUTPUT=$(...)` 与 `CHECK_RC=$?` 在 `set -e` 下不可达 FAIL 分支；同仓 `check-generated-zero-diff.sh` 用临时日志 + `run_generator_check` 规避了同类问题。当前环境 `web/node_modules` 缺失（`oxfmt` 不可用），实测输出仅为「Schema 一致性门禁 (ADR-022)」标题后 exit 1，未打印任何原因。"
-    current_disposition: "责任角色：架构负责人。保持 open。修复方向是让命令替换失败不中断脚本（`if ! out=$(...); then` 或局部 `set +e`），失败时固定打印生成器 stderr 尾部与修复命令；同时把“生成器不可执行（环境缺依赖）”与“产物漂移”区分为不同诊断文案，避免两者共用同一个非零退出而无从分辨。"
+    current_disposition: "责任角色：架构负责人。已修复并关闭（2026-12-19）。`scripts/check-schema-consistency.sh` 改为先把生成器输出落到临时文件（`mktemp` + `set +e` 包裹）再判定退出码，失败分支不再被 errexit 跳过；失败时先打印诊断分类，再打印定位行与末 40 行原始输出。分类为四类：依赖缺失（含缺失依赖名与 `pnpm --dir web install` 前置）、产物漂移（逐条列出差异文件路径）、生成器异常退出（打印末行与退出码）、无输出异常。实测本环境缺 `oxfmt` 时输出「分类: 生成器依赖缺失」与含 `oxfmt` 的诊断行并 exit 1；副本夹具注入漂移/依赖缺失/未知异常/无输出四类故障均非零退出且命中对应分类，正常路径仍 PASS。门禁判据范围未缩减（仍为 postgresql `gen_schema.py --check`）。"
     close_condition: "人为注入失败（临时改动某 DDL 字符，或移除 `oxfmt` 模拟依赖缺失）时：脚本非零退出，且输出至少一行可定位诊断（差异文件名或缺失依赖名）；修复后脚本 PASS 并保留逐方言校验；不缩减其作为 ADR-022 门禁的判据范围。"
     code_reference: docs/database/gap-register.md#35-e-迁移与发布 + scripts/check-schema-consistency.sh + scripts/check-generated-zero-diff.sh + scripts/gen_schema.py
-    closed: false
+    closed: true
 
   - id: OPEN-API-124
     status: open
