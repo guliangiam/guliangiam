@@ -10,6 +10,7 @@ upstream:
 - GL-IAM-ARC-001
 downstream:
 - GL-IAM-DES-001
+- GL-IAM-DES-011
 - GL-IAM-SEC-000
 related:
 - docs/architecture/data-flow-and-integration.md

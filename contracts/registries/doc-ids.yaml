@@ -32,10 +32,10 @@ planned:
   note: 编号预留，未分配标题与路径；分配时补 title/path，不得改义
 - id: GL-IAM-DES-016
   stage: DES
-  title: 待架构师分配
+  title: Provider 双轨与字段映射设计
   path: null
   owner: 架构负责人
-  note: 编号预留，未分配标题与路径；分配时补 title/path，不得改义
+  note: 架构师裁决 provider 设计编号由候选 DES-014/015 改为 DES-016；DES-014/015 保留未分配
 - id: GL-IAM-DBD-006
   stage: DBD
   title: 持久层标准化与迁移预检

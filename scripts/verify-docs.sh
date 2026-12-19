@@ -306,7 +306,7 @@ python3 scripts/check_sdlc_docs.py --root docs
 # 历史单向引用登记在 scripts/doc-reciprocity-allowlist.txt 并注明关闭批次；
 # 新增单向引用直接失败，防止追溯链只有单向可读。
 echo "[4/4] checking document upstream/downstream reciprocity"
-python3 scripts/check-doc-reciprocity.py
+python3 scripts/check-doc-reciprocity.py --check-stale
 
 # 文档 ID 注册表：active/planned 与仓库实际 front matter 必须一致（六条断言）。
 echo "[4/4] checking document ID registry"

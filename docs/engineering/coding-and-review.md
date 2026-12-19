@@ -9,6 +9,9 @@ baseline: b90e114
 upstream:
 - GL-IAM-ENG-001
 downstream:
+- GL-IAM-DES-010
+- GL-IAM-DES-012
+- GL-IAM-ENG-008
 - GL-IAM-TST-001
 related:
 - AGENTS.md

@@ -7,6 +7,7 @@ owner: 发布负责人
 approver: null
 baseline: b90e114
 upstream:
+- GL-IAM-ENG-008
 - GL-IAM-REL-002
 - GL-IAM-TST-004
 downstream:

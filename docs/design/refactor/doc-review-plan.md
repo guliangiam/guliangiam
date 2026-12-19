@@ -1,7 +1,7 @@
 ---
 doc_id: GL-IAM-DES-013
 title: 重构文档逐篇审查与重签计划
-version: 1.3.0
+version: 1.4.0
 status: draft
 owner: 文档工程师
 approver: null
@@ -44,6 +44,7 @@ classification: internal
 | 1.1.0 | 2026-12-19 | 文档工程师 | 确认 DBD-006 位于 `feature/db-persistence-standardization`（`be8bde2`）；B0 推迟至代码冻结后；完成 B1 追溯与口径修正、B3 ADR 清单草案；ADR 粒度、威胁模型复评范围与审计目录保留待架构师裁决 | 待评审 |
 | 1.2.0 | 2026-12-19 | 文档工程师 | 按架构师裁决固化：ADR 拆 041-044、SEC 阶段码与 `docs/security/` 结构落地、DBD-006 归口 `gap-register`、基线 F 分批重签、双向闭包门禁；补 96 份构成与 99 份口径勘误 | 待评审 |
 | 1.3.0 | 2026-12-19 | 文档工程师 | 落地文档 ID 注册表（`doc-ids.yaml`、`gen_doc_ids.py`、`check-doc-ids.py` 六条断言与四个接入点）；登记 DES-013～016 与 DBD-006 planned；按实际路径复核 99/105 构成，纠正"+1 generated"口径 | 待评审 |
+| 1.4.0 | 2026-12-19 | 文档工程师 | 写清 105 active 的合入前/合入后两个时点；落地威胁模型复评裁决；关闭全部 21 对双向闭包豁免并改为带 batch/owner/due/reason 的豁免格式与数量闸门；补「决策与例外」编号裁决 | 待评审 |
 
 本文件是只读盘点的产物，不修改任何既有文档、代码、Schema 与迁移。所有整改动作在后续批次由表中责任人执行。
 
@@ -432,6 +433,16 @@ planned 条目：
 
 四个接入点：`scripts/verify-docs.sh`（新增 ID 门禁）、`scripts/check-generated-zero-diff.sh`（注册表零差异）、`scripts/check-registry-sync.py`（`doc-ids.yaml` 登记为受治理注册表，消费方指向 `check-doc-ids.py`）、`.github/workflows/ci.yml`（Gates 作业显式步骤）。
 
+### 5.7 决策与例外
+
+| 项 | 裁决 | 落点 |
+|---|---|---|
+| DES-013 编号归属 | 归本文档（文档逐篇审查与重签计划），不再分配给其他设计 | 本文件 front matter 与 `doc-ids.yaml` planned |
+| provider 设计文档编号 | 由候选 DES-014/015 改为 **DES-016** | `doc-ids.yaml` planned 的 DES-016；DES-014/015 保留未分配 |
+| ADR 编号 | 维持 ADR-041～044 四篇拆分，provider 相关决策仍为 ADR-043 | 5.3 |
+
+例外仅限编号分配，不改变各文档的责任人、状态机与门禁口径。
+
 ## 6. 依赖阶段与重签时序
 
 ### 6.1 必须等待代码或数据库阶段完成后才能重签
@@ -469,10 +480,11 @@ planned 条目：
 ### 7.2 判定口径
 
 1. B0 出口：G1、G2、G7 全绿；每份受控文档 G10 通过；版本表含新版本行且 `baseline` 已更新。
-2. B1 出口：G1、G2、G3 全绿；上游与下游互指一致；DOC-REV-08 的数量表述在同一批内唯一。
-3. B2 至 B5 出口：对应批次涉及的门禁全绿，且新增结论附命令与退出码；不可复现的结论标"未验证"。
-4. 任一阶段收口：G9 通过，或明确记录未通过项与阻塞原因；不得以调整阈值或基线的方式达成绿色。
-5. 本计划不新增门禁脚本；若需把 G10 固化为门禁，须单独立项并同步 `CHANGELOG.md`。
+2. B1 出口：G1、G2、G3 全绿；上游与下游互指一致；DOC-REV-08 的数量表述在同一批内唯一。21 对历史豁免在 B1 全部关闭，豁免清单为空。
+3. 双向闭包数量闸门：B1≤3 对、B3≤2 对、B4=0；豁免行必须含 `batch`、`owner`、`due`、`reason` 四个字段，缺一即失败；`--check-stale` 要求已无违例的条目必须删除，由 `scripts/verify-docs.sh` 执行。
+4. B2 至 B5 出口：对应批次涉及的门禁全绿，且新增结论附命令与退出码；不可复现的结论标"未验证"。
+5. 任一阶段收口：G9 通过，或明确记录未通过项与阻塞原因；不得以调整阈值或基线的方式达成绿色。
+6. 本计划不新增门禁脚本（文档 ID 注册表与闭包数量闸门除外）；若需把 G10 固化为门禁，须单独立项并同步 `CHANGELOG.md`。
 
 ## 8. 风险与待确认项
 
@@ -493,8 +505,25 @@ planned 条目：
 | `DBD-006` 改写为 `docs/database/gap-register.md` 的分支与合入时点 | 数据库工程师、架构负责人 | 决定 B2 启动；本地不新建同 ID 文件，避免判重 |
 | 冻结提交 F 的具体提交与发布时间 | 架构负责人、发布负责人 | 决定 B0 开始与 5 至 6 批范围 |
 | ADR-041 至 044 的撰写责任人与顺序 | 架构负责人 | 决定 B3 排期；口径与编号已定 |
-| 威胁模型复评是全量还是增量 | 架构负责人、安全负责人 | 已定为"由架构师给口径"，本轮仍待具体范围 |
 | 阶段二至七的启动时间 | 团队助理 | 本计划不排期，只给出依赖与出口条件 |
+
+### 8.3 威胁模型复评裁决（架构师已定）
+
+复评方式为**增量覆盖重构新面 + 触发式复核**，不重写既有 KMS、备份、多区域与 AI 数据面章节。
+
+| 类别 | 内容 |
+|---|---|
+| 范围内（新增威胁面） | querykit 动态 SQL 构造点；错误码与错误响应信息泄露；provider 统一入口的 SSRF 与提权（EoP）；Branding 主题的存储型 XSS；供应链依赖版本 |
+| 范围外（不重写） | KMS 密钥托管、备份与灾备、多区域部署、AI 数据面 |
+| 触发式复核条件 | 上述五个面任一处代码变更、新增 provider 适配器、Branding 渲染链路变更、依赖主版本升级、SEC 审计发现安全缺口 |
+
+验收标准（5 条）：
+
+1. 数据流图（DFD）至少新增 3 处信任边界：provider 入口、querykit 动态构造、Branding 渲染。
+2. 每条新增威胁必须映射到 AC 编号或 OPEN 编号，不保留无归属威胁行。
+3. SEC-001～SEC-004 的发现回填到威胁模型的"残余风险处置"。
+4. 复评记录写入版本表，写明触发原因、范围与结论。
+5. 文档版本升 1.1.0，`baseline` 更新为冻结提交 F。
 
 ## 9. 附录
 
@@ -576,7 +605,10 @@ B0 的"96 份"= 95 份 `b90e114` + 1 份 `b1eec31`；DES-010 至 012 的 3 份�
 
 - `docs/generated/**` 下带 `doc_id` 的文件数 = 0；`docs/traceability-matrix.md` 无 front matter、无 `doc_id`。因此架构口径中的"+1 generated"不成立。
 - `docs/adr/` 下带 `doc_id` 的文件 = 41（ADR-001 至 040 共 40 篇 + `README.md` 索引 1 份，front matter 为 `GL-IAM-ADR-000`）；因此 99 = 58 受控 + 41 ADR 身份，"+1"是 ADR 索引。
-- 当前（SEC-000～004 与 DES-013 落笔后）带 `doc_id` 的文档 = 105：104 份 active + 1 份 planned（DES-013）。受控文档 64 份 = 58 份七阶段 + DES-013 + SEC 5 份；ADR 41 份不计入受控。
+- 两个时点必须分开表述，避免误读：
+  - **合入前（当前分支）**：105 份带 `doc_id` = 104 份 active + 1 份 planned（DES-013 已有文件，但登记为 planned，待文档分支合入 `develop` 后才转 active）。
+  - **合入后（架构师口径）**：DES-013 转 active，即 **105 份全部 active**；架构师所说"105 active"指合入后状态，不是当前状态。
+- 受控文档 64 份 = 58 份七阶段 + DES-013 + SEC 5 份；ADR 41 份不计入受控。
 - 计数以 `contracts/registries/doc-ids.yaml` 与 `scripts/check-doc-ids.py` 的输出为准，不再手工估算。
 
 ## 10. 本轮执行记录（B1、B3 口径与 SEC 结构）
@@ -597,5 +629,8 @@ B0 的"96 份"= 95 份 `b90e114` + 1 份 `b1eec31`；DES-010 至 012 的 3 份�
 | ID 注册表 | `contracts/registries/doc-ids.yaml`、`scripts/gen_doc_ids.py`、`scripts/check-doc-ids.py` | 新增注册表与生成/校验脚本（六条断言）；planned 5 条、active 104 条 | `check-doc-ids.py` |
 | ID 门禁接入 | `scripts/verify-docs.sh`、`scripts/check-generated-zero-diff.sh`、`scripts/check-registry-sync.py`、`.github/workflows/ci.yml` | 四个接入点接入 ID 门禁与注册表治理 | 四脚本自检 |
 | 计划 | 本文件 | 1.3.0；补 5.6 注册表章节与 99/105 路径级复核 | G1 G2 G3 |
+| 闭包收口 | 14 份文档 front matter | 补齐 21 对单向引用的反向 `upstream`/`downstream`；B1 后豁免清零 | G1 G2 G3 |
+| 门禁 | `scripts/check-doc-reciprocity.py`、`scripts/doc-reciprocity-allowlist.txt` | 豁免行改为 `batch/owner/due/reason`；新增数量闸门（B1≤3、B3≤2、B4=0）与 `--check-stale`；`verify-docs.sh` 接入 stale 校验 | 脚本自检 |
+| 计划 | 本文件 | 1.4.0；补 5.7 决策与例外、8.3 威胁模型裁决、105 两时点口径 | G1 G2 G3 |
 
 未执行：B0 基线重签（待冻结提交 F）、`gap-register` 改写（待数据库分支）、ADR 正文撰写（待阶段三、四）、任何业务代码、Schema 与迁移改动。

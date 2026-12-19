@@ -12,8 +12,9 @@ upstream:
 - GL-IAM-DES-011
 - GL-IAM-ENG-005
 downstream:
-- GL-IAM-TST-001
+- GL-IAM-DES-013
 - GL-IAM-REL-001
+- GL-IAM-TST-001
 related:
 - docs/design/refactor/blueprint.md
 - docs/design/refactor/static-baseline.md

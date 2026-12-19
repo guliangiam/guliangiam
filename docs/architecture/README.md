@@ -8,6 +8,7 @@ approver: null
 baseline: b90e114
 upstream:
 - GL-IAM-GOV-001
+- GL-IAM-GOV-002
 downstream:
 - GL-IAM-ARC-002
 - GL-IAM-ARC-003
@@ -18,6 +19,7 @@ downstream:
 - GL-IAM-ARC-008
 - GL-IAM-ARC-009
 - GL-IAM-DBD-001
+- GL-IAM-DES-010
 related:
 - docs/engineering/document-control.md
 - docs/engineering/document-templates.md

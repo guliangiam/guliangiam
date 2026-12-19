@@ -14,6 +14,8 @@ upstream:
 - GL-IAM-REQ-004
 downstream:
 - GL-IAM-DES-001
+- GL-IAM-DES-010
+- GL-IAM-DES-011
 related:
 - docs/architecture/README.md
 - AGENTS.md

@@ -10,6 +10,7 @@ upstream:
 - GL-IAM-BIZ-001
 - GL-IAM-BIZ-002
 - GL-IAM-GOV-001
+- GL-IAM-GOV-002
 downstream:
 - GL-IAM-ARC-002
 - GL-IAM-REQ-002

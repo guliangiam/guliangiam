@@ -1,27 +1,8 @@
 # 文档双向闭包历史豁免（scripts/check-doc-reciprocity.py）
 #
-# 格式：A <-> B  # 原因与关闭批次
-# 新增单向引用不得直接登记本文件；先修文档。确需豁免时在 PR 说明原因与关闭批次。
-# 本清单为 B1 起点快照：导航/索引类单向引用，待各责任域补反向链接后逐条删除。
-
-GL-IAM-ARC-001 <-> GL-IAM-DES-010  # 架构导航未列重构基线下游；B1 收口
-GL-IAM-ARC-001 <-> GL-IAM-GOV-002  # 注册表治理导航双向缺失；B1 收口
-GL-IAM-ARC-002 <-> GL-IAM-DES-010  # 系统总览未列重构基线；B1 收口
-GL-IAM-ARC-002 <-> GL-IAM-DES-011  # 系统总览未列重构方案；B1 收口
-GL-IAM-ARC-005 <-> GL-IAM-DES-011  # 安全架构未列重构方案；B3 随安全评审补
-GL-IAM-DES-010 <-> GL-IAM-DES-013  # 重构文档未登记审查计划；B1 收口
-GL-IAM-DES-010 <-> GL-IAM-ENG-001  # 文档治理未列静态基线下游；B1 收口
-GL-IAM-DES-010 <-> GL-IAM-ENG-005  # 编码评审未列静态基线下游；B1 收口
-GL-IAM-DES-011 <-> GL-IAM-DES-013  # 同上；B1 收口
-GL-IAM-DES-012 <-> GL-IAM-DES-013  # 同上；B1 收口
-GL-IAM-DES-012 <-> GL-IAM-ENG-005  # 编码评审未列实施路线下游；B1 收口
-GL-IAM-DES-013 <-> GL-IAM-ENG-001  # 文档治理未列审查计划下游；B1 收口
-GL-IAM-DES-013 <-> GL-IAM-ENG-002  # 模板文档未列审查计划下游；B1 收口
-GL-IAM-DES-013 <-> GL-IAM-GOV-001  # 文档中心未列审查计划下游；B1 收口
-GL-IAM-ENG-001 <-> GL-IAM-ENG-008  # 文档治理未列审查手册下游；B1 收口
-GL-IAM-ENG-001 <-> GL-IAM-GOV-002  # 文档治理与注册表治理互指缺失；B1 收口
-GL-IAM-ENG-005 <-> GL-IAM-ENG-008  # 编码评审未列审查手册下游；B1 收口
-GL-IAM-ENG-008 <-> GL-IAM-REL-003  # 验收报告未列审查手册上游；B4 随验收重签补
-GL-IAM-ENG-008 <-> GL-IAM-TST-001  # 测试策略未列审查手册上游；B4 随测试重签补
-GL-IAM-GOV-002 <-> GL-IAM-OPS-001  # 运维导航未列注册表治理上游；B1 收口
-GL-IAM-GOV-002 <-> GL-IAM-REQ-001  # 需求导航未列注册表治理上游；B1 收口
+# 行格式（四个字段全部必填，缺一即失败）：
+#   GL-IAM-A-001 <-> GL-IAM-B-002  batch=B1 owner=架构负责人 due=2026-12-31 reason=单向引用原因
+# batch 允许 B1/B3/B4；数量闸门：B1≤3、B3≤2、B4=0（B4 不得再留豁免）。
+# 新增豁免无 reason 即失败；已无违例的条目必须删除，否则 --check-stale 失败。
+#
+# 当前：21 对历史豁免已于 2026-12-19（B1）全部关闭，本清单为空。
