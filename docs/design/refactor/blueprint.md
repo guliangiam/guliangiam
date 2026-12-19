@@ -1,7 +1,7 @@
 ---
 doc_id: GL-IAM-DES-011
 title: 全链路重构设计方案
-version: 1.0.4
+version: 1.0.5
 status: draft
 owner: 架构负责人
 approver: null
@@ -41,6 +41,7 @@ classification: internal
 
 | 版本 | 日期 | 编制/修改角色 | 修改说明 | 评审/批准 |
 |---|---|---|---|---|
+| 1.0.5 | 2026-12-19 | 文档工程师 | 字段能力注册表 `provider-fields.yaml` 已由 `a4b78f1` 落地，清除失效的（待建）标记 | 待评审 |
 | 1.0.4 | 2026-12-19 | 文档工程师 | front matter `downstream` 补 UX 设计文档引用（DES-014/015/016），闭合双向追溯；无正文语义变更 | 待评审 |
 | 1.0.3 | 2026-12-19 | 文档工程师 | front matter 补反向 upstream/downstream 引用，闭合 B1 双向闭包；无正文语义变更（DES-013 批次 B1） | 待评审 |
 | 1.0.0 | 2026-12-19 | 架构负责人 | 基于静态基线给出目标架构、持久层、迁移、异常、类型安全、Provider 统一入口、资料同步、登录注册视觉、安全审计与文档体系方案 | 待评审 |
@@ -64,7 +65,7 @@ classification: internal
 | 构件 | 落位 | 职责 | 现状问题 |
 |---|---|---|---|
 | 查询构造器 | `internal/infra/postgres/querykit`（新增） | 生成 SELECT/COUNT/ORDER/LIMIT 片段，标识符白名单取自 Schema | 各仓储手写 WHERE 与 count SQL，谓词两处维护 |
-| 字段能力描述 | `contracts/registries/provider-fields.yaml`（待建）（新增） | 声明每类 Provider 的字段分组、必填、密级、校验 | 三套前端字段与三套后端校验 |
+| 字段能力描述 | `contracts/registries/provider-fields.yaml`（新增） | 声明每类 Provider 的字段分组、必填、密级、校验 | 三套前端字段与三套后端校验 |
 | 资料字段策略 | `internal/domain/users/profile_policy.go`（待建）（新增） | 以字段为单位的可写性策略（自助/管理面） | 两条写路径各自校验 |
 | 品牌投影 | `web/src/shared/lib/branding.ts`（待建）（新增） | 把应用 UI 配置解析为唯一品牌描述符与主题令牌 | 登录、注册、定制页各自解析 |
 
@@ -189,7 +190,7 @@ func List[T any](ctx context.Context, q Querier, spec ListSpec, scan func(rows p
 ### 6.2 目标设计
 
 1. **单一写入路径**：所有 Provider 创建/更新都经 `UnifiedService`，专用端点改为“兼容外壳”——保留路径与权限键，内部委托统一服务，不再各自实现校验与持久化。
-2. **字段能力注册表**：新增 `contracts/registries/provider-fields.yaml`（待建），按 kind 声明字段组（连接、凭据、路由、策略）、必填、密级、校验器与 UI 控件类型。后端据此生成校验，前端据此渲染，两侧不可能再漂移。
+2. **字段能力注册表**：新增 `contracts/registries/provider-fields.yaml`，按 kind 声明字段组（连接、凭据、路由、策略）、必填、密级、校验器与 UI 控件类型。后端据此生成校验，前端据此渲染，两侧不可能再漂移。
 3. **适配器端口**：为 `captcha`、`faceid`、`notification` 三类定义 `NativeStore` 端口（创建/读取/更新/删除 + 连接测试），由 `internal/infra/postgres` 实现，统一服务通过端口写入专用表；现有 `createNativeDetail` 分支收敛为端口调用。
 4. **单一面向前端的详情契约**：`GET /api/v1/providers/{id}` 返回 `family/kind/variant` 与按注册表裁剪后的字段集合，专用详情页只保留“类型特有面板”，公共壳、权限、审计、测试连接按钮复用统一组件。
 5. **权限键收敛**：三类专用权限键并入 `providers:*` 体系，旧键保留为别名并在 OpenAPI 标记 deprecated，避免一次性破坏现有策略。
