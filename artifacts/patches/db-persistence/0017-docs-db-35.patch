@@ -1,0 +1,52 @@
+From 28851b20ef657c3bd5664a04243d22f8e117071e Mon Sep 17 00:00:00 2001
+From: "trae-solo-agent [origin=trae_team]" <solo-agent@trae.ai>
+Date: Sat, 19 Dec 2026 18:04:56 +0800
+Subject: [PATCH 17/32] =?UTF-8?q?docs(db):=20=E6=A0=A1=E6=AD=A3=E8=BF=81?=
+ =?UTF-8?q?=E7=A7=BB=E5=8D=95=E5=85=83=E6=95=B0=E4=B8=BA=2035=20=E5=B9=B6?=
+ =?UTF-8?q?=E8=AE=B0=E5=BD=95=E7=8E=AF=E5=A2=83=E4=BE=9D=E8=B5=96=E6=B5=8B?=
+ =?UTF-8?q?=E8=AF=95=E8=BE=B9=E7=95=8C?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+V33 合入后嵌入链为 35 个单元；补充说明 go test ./... 仅 4 个
+TestDBTX_*_Integration 因无可达 PostgreSQL 失败，与本阶段改动无关。
+---
+ CHANGELOG.md                                 | 2 +-
+ docs/database/persistence-standardization.md | 3 ++-
+ 2 files changed, 3 insertions(+), 2 deletions(-)
+
+diff --git a/CHANGELOG.md b/CHANGELOG.md
+index 5dabdeb..aaa6de8 100644
+--- a/CHANGELOG.md
++++ b/CHANGELOG.md
+@@ -469,7 +469,7 @@
+ 
+ ## [Unreleased] — 2026-11-03
+ 
+-- 2026-12-19 **feat(db/persistence)：DES-012 数据库与持久层阶段——querykit 统一组装、V33 外键支撑索引、迁移预检**：①新增 `internal/infra/postgres/querykit`（Table/Column 白名单、Filter 单一谓词、分页 clamp、排序白名单、List/Get、参数化 CRUD、分块 BulkInsert、`pgerror` 错误映射），metering 两个列表与 actions 列表改为 SELECT/COUNT 共用同一 Filter，outbox 与 metering 批量写入改为分块多行 INSERT；②新增 `internal/platform/db/plan.go`（语句拆分、锁级别与数据丢失预估、镜像/账本对账）与 `cmd/migrate plan|verify`，`verify` 离线核对 34 个迁移单元的校验和与顺序；③`contracts/schema` 为 68 个外键首列补支撑索引，生成 V33 与配对回滚（只建/删索引，不改数据），`check-fk-coverage.py` 扩为强制支撑索引并修复 `check-db-conventions.sh` 索引名截断误报；④新增 DBD-006 记录 DBP-01～DBP-12 差距与未验证边界；真实 PostgreSQL 重放、锁等待与集成测试因环境无 Docker/PostgreSQL 未执行，结论标 `[待确认]`。
++- 2026-12-19 **feat(db/persistence)：DES-012 数据库与持久层阶段——querykit 统一组装、V33 外键支撑索引、迁移预检**：①新增 `internal/infra/postgres/querykit`（Table/Column 白名单、Filter 单一谓词、分页 clamp、排序白名单、List/Get、参数化 CRUD、分块 BulkInsert、`pgerror` 错误映射），metering 两个列表与 actions 列表改为 SELECT/COUNT 共用同一 Filter，outbox 与 metering 批量写入改为分块多行 INSERT；②新增 `internal/platform/db/plan.go`（语句拆分、锁级别与数据丢失预估、镜像/账本对账）与 `cmd/migrate plan|verify`，`verify` 离线核对 35 个迁移单元的校验和与顺序；③`contracts/schema` 为 68 个外键首列补支撑索引，生成 V33 与配对回滚（只建/删索引，不改数据），`check-fk-coverage.py` 扩为强制支撑索引并修复 `check-db-conventions.sh` 索引名截断误报；④新增 DBD-006 记录 DBP-01～DBP-12 差距与未验证边界；真实 PostgreSQL 重放、锁等待与集成测试因环境无 Docker/PostgreSQL 未执行，结论标 `[待确认]`。
+ 
+ - 2026-12-19 **docs(governance)：DES-012 阶段一「文档体系与证据链闭环」+ 阻断 CI 项清零**：①**pnpm 工具链统一**——`web/pnpm-lock.yaml` 的双文档结构是 pnpm 12 的 `packageManagerDependencies` 段，本机 pnpm 10.12.4 才会误判损坏；删除该段反而触发 `ERR_PNPM_FROZEN_LOCKFILE_WITH_OUTDATED_LOCKFILE`，故保留锁文件原样，改把 CI `FRONTEND_PNPM_VERSION` 由 12.18.0 对齐到 `web/package.json` 声明的 12.29.0；实测 `pnpm install --frozen-lockfile`（12.29.0）→ `Lockfile is up to date`、773 包、exit 0，随后 `typecheck` / `lint`（0 error、17 warning）/ `format:check` / `build` 全通过。②**格式门禁**——对 Go 1.27.4 `gofmt -l` 报告的 12 个文件执行 gofmt（89 增 85 删，仅匿名接口布局），`gofmt -l .` 归零，`go build ./...` 仍 exit 0。③**文档断链闭环**——移除 36 份受控文档 front matter 中未入库的 `.trae/documents/*` 引用、把正文 5 处 markdown 链接与 11 份文档的路径代码片段改为“过程证据，未纳入版本库”，`docs/README.md` 明确该目录被 gitignore 排除且不得作为可解析路径；3 条开放项 `current_disposition` 中的同类路径改写并重生成 18 份注册表渲染层。④**模板要素与追溯**——被改文档统一 patch 版本递增并写入版本记录表；`gen_traceability.py --check` 零差异、未定义引用 0。证据：`check_sdlc_docs.py --root docs` PASS（58 份受控文档，修复前 39 个问题）、`check-doc-links.py` PASS（445 个链接 0 断链，修复前 7 处）、`check-registry-sync.py --strict` PASS、`check-doc-facts.sh` PASS；`git fetch --unshallow` 后 `b90e114` 确认为 HEAD 祖先（落后 228 提交），文档基线可达但需按域重签。边界：本批不进入数据库、持久层与业务代码重构；覆盖率提升、安全审计与真实 E2E 仍待后续阶段，环境缺 PostgreSQL/Docker 未取得 L6 证据。
+ 
+diff --git a/docs/database/persistence-standardization.md b/docs/database/persistence-standardization.md
+index 24ff9ec..3ef4cec 100644
+--- a/docs/database/persistence-standardization.md
++++ b/docs/database/persistence-standardization.md
+@@ -117,7 +117,7 @@ classification: internal
+ | `go test ./internal/infra/postgres/querykit/` | PASS（ident/filter/page/query/batch/crud 单测） |
+ | `go test ./internal/infra/postgres/metering/ ./internal/infra/postgres/outbox/ ./internal/infra/postgres/actions/ ./internal/infra/syncer/` | PASS |
+ | `go test ./internal/platform/db/` | PASS（拆分器、锁预估、账本/镜像对账、嵌入迁移链体检） |
+-| `go run ./cmd/migrate verify` | PASS：34 个迁移单元，校验和与顺序一致（无 DSN，仅镜像内校验） |
++| `go run ./cmd/migrate verify` | PASS：35 个迁移单元，校验和与顺序一致（无 DSN，仅镜像内校验） |
+ | `go run ./cmd/migrate plan` | PASS：输出各版本语句数、对象锁与数据丢失标记 |
+ | `bash scripts/check-migrations.sh` | PASS |
+ | `bash scripts/check-generated-zero-diff.sh` | PASS |
+@@ -133,6 +133,7 @@ classification: internal
+ | `bash scripts/check-layers.sh` / `check-module-boundaries.sh --strict` | PASS |
+ | `python3 scripts/check-sql-runtime.py` | SKIP：无 `SQL_CHECK_DSN`/`POSTGRES_DSN`/`DATABASE_URL` |
+ | 真实迁移重放（V1→V33 两次幂等）、回滚、锁等待、执行计划 | **未执行** `[待确认]`：环境无 PostgreSQL/Docker |
++| `go test ./...` | 除 `internal/infra/postgres` 的 4 个 `TestDBTX_*_Integration`（`pgxpool.Ping` 需要可达 PostgreSQL）外全部通过；这 4 项与本阶段改动无关，属环境依赖 |
+ 
+ ## 7. 剩余缺口与下一阶段
+ 
