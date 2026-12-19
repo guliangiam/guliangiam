@@ -1,7 +1,7 @@
 From 25353b14c97ce2a4cbfbf9d9cf913889ea17cba3 Mon Sep 17 00:00:00 2001
 From: =?UTF-8?q?=E6=9E=B6=E6=9E=84=E5=B8=88?= <architect@guliangiam.local>
 Date: Sat, 19 Dec 2026 14:49:40 +0800
-Subject: [PATCH 09/18] fix(registry): replace unversioned evidence paths in
+Subject: [PATCH 09/26] fix(registry): replace unversioned evidence paths in
  open items
 
 Three current_disposition strings pointed at .trae/documents evidence that is

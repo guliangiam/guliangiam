@@ -1,7 +1,7 @@
 From 9dbad32d1359dde9d0a33e826a24492f6e8e9043 Mon Sep 17 00:00:00 2001
 From: =?UTF-8?q?=E6=9E=B6=E6=9E=84=E5=B8=88?= <architect@guliangiam.local>
 Date: Sat, 19 Dec 2026 14:24:53 +0800
-Subject: [PATCH 03/18] docs(design): add casdoor benchmark section to refactor
+Subject: [PATCH 03/26] docs(design): add casdoor benchmark section to refactor
  blueprint
 
 ---

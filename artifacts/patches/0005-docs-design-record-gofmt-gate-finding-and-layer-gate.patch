@@ -1,7 +1,7 @@
 From 16f36243c6c917314f7740e171ea9970c5603980 Mon Sep 17 00:00:00 2001
 From: =?UTF-8?q?=E6=9E=B6=E6=9E=84=E5=B8=88?= <architect@guliangiam.local>
 Date: Sat, 19 Dec 2026 14:29:24 +0800
-Subject: [PATCH 05/18] docs(design): record gofmt gate finding and layer gate
+Subject: [PATCH 05/26] docs(design): record gofmt gate finding and layer gate
  evidence
 
 ---

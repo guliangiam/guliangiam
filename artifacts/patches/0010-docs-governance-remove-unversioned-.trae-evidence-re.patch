@@ -1,7 +1,7 @@
 From 814f508aea1ce12340d47c738a744570d7866d4f Mon Sep 17 00:00:00 2001
 From: =?UTF-8?q?=E6=9E=B6=E6=9E=84=E5=B8=88?= <architect@guliangiam.local>
 Date: Sat, 19 Dec 2026 14:49:41 +0800
-Subject: [PATCH 10/18] docs(governance): remove unversioned .trae evidence
+Subject: [PATCH 10/26] docs(governance): remove unversioned .trae evidence
  references
 
 - drop .trae front-matter entries from 36 controlled documents

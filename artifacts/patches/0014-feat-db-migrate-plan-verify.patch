@@ -1,7 +1,7 @@
 From 9d805aa18c4120c4a9aef6295f32734fc51d5f6e Mon Sep 17 00:00:00 2001
 From: "trae-solo-agent [origin=trae_team]" <solo-agent@trae.ai>
 Date: Sat, 19 Dec 2026 17:57:37 +0800
-Subject: [PATCH 14/18] =?UTF-8?q?feat(db):=20=E6=96=B0=E5=A2=9E=20migrate?=
+Subject: [PATCH 14/26] =?UTF-8?q?feat(db):=20=E6=96=B0=E5=A2=9E=20migrate?=
  =?UTF-8?q?=20plan/verify=20=E8=BF=81=E7=A7=BB=E9=A2=84=E6=A3=80=E4=B8=8E?=
  =?UTF-8?q?=E8=B4=A6=E6=9C=AC=E5=AF=B9=E8=B4=A6?=
 MIME-Version: 1.0
