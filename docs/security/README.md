@@ -1,7 +1,7 @@
 ---
 doc_id: GL-IAM-SEC-000
 title: 安全审计导航与判定口径
-version: 1.6.0
+version: 1.7.0
 status: draft
 owner: 安全负责人
 approver: null
@@ -37,6 +37,7 @@ classification: internal
 | 1.4.0 | 2026-12-20 | 安全负责人（文档工程师代笔） | E2E 42/42、Playwright 24/24、F1 DB 复验 PASS，F1–F5 关闭；新增 F6 与 F1 残留 | 待评审 |
 | 1.5.0 | 2026-12-20 | 安全负责人（文档工程师代笔） | F6 已在 `48579fea` 修复待 E2E/DB 复验；F1 残留关闭；新增 `OPEN-API-126` 数据清理；结论仍不通过 | 待评审 |
 | 1.6.0 | 2026-12-20 | 安全负责人（文档工程师代笔） | `48579fea` E2E 43/43、Playwright 24/24：F6 关闭；`OPEN-API-126` 仍待 DB 数据清理；覆盖 4.23%；结论仍不通过 | 待评审 |
+| 1.7.0 | 2026-12-20 | 安全负责人（文档工程师代笔） | F6 DB 双层复验 PASS（旧版 `p\|p\|f6probe\|users\|read`→false，新版 `p\|f6probe\|built-in\|users\|read`→true）；`OPEN-API-126` ①–④ 已执行但 ④ 缺脚本、`shifted_ptype` 无指标，保持 open；结论仍不通过 | 待评审 |
 
 ## 1. 阶段码与目录
 
@@ -90,7 +91,7 @@ docs/security/
 |---|---|---|---|
 | SEC-001 | [代码安全](audits/code.md) | 代码安全 | 不通过（扫描器/依赖审计缺失，证据不完整） |
 | SEC-002 | [信息安全](audits/information.md) | 信息安全 | 不通过（真实租户/会话撤销/IdP 矩阵未执行） |
-| SEC-003 | [功能安全](audits/functional.md) | 功能安全 | 不通过（`OPEN-API-126`/DB/覆盖）：F1–F6 已关闭（E2E 43/43、DB 复验 PASS）；`OPEN-API-126` 开放；回滚/故障注入未执行；覆盖 4.23% |
+| SEC-003 | [功能安全](audits/functional.md) | 功能安全 | 不通过（`OPEN-API-126`/备份恢复/覆盖）：F1–F6 已关闭（E2E 43/43、F6 DB 双层 PASS）；`OPEN-API-126` ④ 缺脚本；覆盖 4.23% |
 | SEC-004 | [数据安全](audits/data.md) | 数据安全 | 不通过：F3 已关闭；DSAR/备份恢复未执行；默认策略 103 表 |
 
-四份子报告的基线均为 `F=e62079af`，F6 修复与 E2E 复跑 HEAD 为 `48579fea`，F1 DB 复验为 `8df1442`。E2E 43/43、Playwright 24/24，F1–F6 已关闭（F6 经 E2E 验证落库 `ptype=p`、`v0=<角色>`、动作列正确，同 kind 200 / 跨 kind 403）；历史错位 `p` 行由 `OPEN-API-126` 跟踪清理，F1 代码残留随 `48579fea` 关闭；DB/覆盖决策未完成，不能据此改为通过。补齐真实数据库、备份恢复与扫描器证据后必须复审。
+四份子报告的基线均为 `F=e62079af`，F6 修复与 E2E/DB 复验 HEAD 为 `48579fea`，F1 DB 复验为 `8df1442`。E2E 43/43、Playwright 24/24，F1–F6 已关闭；F6 为 E2E + DB 双层 PASS（旧版 `p|p|f6probe|users|read` → `Enforce=false`，新版 `p|f6probe|built-in|users|read` → `Enforce=true`）。`OPEN-API-126` ①–④ 已在真实库执行（错位行写入、`pg_dump`+快照备份、重存、删除；授权指纹不变、账本未动），但 ④ 缺仓库脚本、F1 `shifted_ptype` 指标不覆盖该形状，保持 open；备份恢复演练、Redis（未启动）、GaussDB/KingbaseES 未验证，不能据此改为通过。补齐后必须复审。
