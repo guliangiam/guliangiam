@@ -1,0 +1,22 @@
+From 7b2e3972c334670e6bf07c6b714d3a0cd4cfb250 Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?=E6=9E=B6=E6=9E=84=E5=B8=88?= <architect@guliangiam.local>
+Date: Sat, 19 Dec 2026 14:23:52 +0800
+Subject: [PATCH 02/18] docs(changelog): record refactor design baseline batch
+
+---
+ CHANGELOG.md | 2 ++
+ 1 file changed, 2 insertions(+)
+
+diff --git a/CHANGELOG.md b/CHANGELOG.md
+index 4d78114..0a834f7 100644
+--- a/CHANGELOG.md
++++ b/CHANGELOG.md
+@@ -469,6 +469,8 @@
+ 
+ ## [Unreleased] — 2026-11-03
+ 
++- 2026-12-19 **docs(design)：重构设计阶段交付三件套（As-Is 基线 / To-Be 方案 / 分阶段路线）**：新增 `docs/design/refactor/static-baseline.md`（DES-010）、`blueprint.md`（DES-011）、`roadmap.md`（DES-012），以 `9b93dda` 为基线固化技术栈与工具链实测值、模块地图、165 表/2174 列/258 索引/267 外键/123 CHECK、780 个 OpenAPI operation、2278 个 Go 测试文件与 287 个前端测试文件、覆盖率门禁 38% 与目标 60%/80% 的差距。债务清单登记 14 项，其中 D1（`web/pnpm-lock.yaml` 为双 YAML 文档导致 `pnpm install --frozen-lockfile` 报 `ERR_PNPM_BROKEN_LOCKFILE`）与 D2（37 份文档引用被 gitignore 的 `.trae/documents/sdlc-evidence/*`，`check-doc-links` 7 处断链）为阻断/高等级。同批登记 `docs/design/README.md` 文档地图与 downstream、导航补入重构三件套、修正追溯扫描根目录的过期表述，并重生成 RTM（设计锚点 8→11，零未定义引用）。证据：`go build ./...` 通过（首次含模块下载 10m24s）；`go test ./internal/platform/{pagination,errors}/...` ok；临时副本删除锁文件首段后 `pnpm install` 19.7s、`pnpm typecheck` 通过、`pnpm lint` 0 error/17 warning；`gen_traceability.py --check` PASS；`check_sdlc_docs.py --root docs` 仅剩 39 处既有 `.trae` 引用问题。边界：本批只交付设计与基线，未改业务代码、Schema、路由与注册表；数据库重放、真实 HTTP/E2E、外部渠道与部署因环境无 PostgreSQL/Docker 未验证。
++
+ - 2026-12-19 **fix(auth/mfa)：破坏性 MFA 替换/删除强制一次性 step-up proof**：管理员 `PUT /users/{id}/mfa-methods` 与自助 `PUT /auth/mfa-methods` 在删除或停用既有已验证因子前，必须完成当前 actor 会话的 TOTP/Passkey 再认证；proof 绑定 actor org/user/session 与精确 `mfa.replace_methods:<targetUserID>` scope，在 MFA 写入同一事务内条件消费，重放/并发兑换失败并随写事务回滚。自助路由目标用户只取自可信会话；Passkey step-up 服从组织 WebAuthn `mfaItems` 禁用/继承策略。新增 React TOTP/Passkey 确认弹窗并接入用户详情 MFA Tab 与 `/account`。修复 step-up finish/session 更新在应用层预自增 `Revision` 导致真实 PostgreSQL/MySQL 乐观锁条件 UPDATE 不命中的 409；session 仓储负责 `revision=revision+1`，应用仅在成功后镜像内存值。OpenAPI/生成器、Go 与前端测试、分层/模块边界、前端 format/lint 通过；隔离 PG18 真实 HTTP L6 验证缺失 proof、伪造 challenge、管理员禁用/清空、challenge 重放和自助删除闭环。OPEN-API-108 仅完成 MFA 切片，自助改密、WebAuthn 恢复/删除、恢复码重置与 AAL2 有效窗口仍保持 open。
+ 
+ - 2026-12-17 **fix(auth/providers)：停用应用/账号的既有授权与刷新不再签发，显式关闭的 provider 登录被拒绝**：授权上下文在签发授权码前复核组织、用户与应用当前状态；应用 `inactive` 会阻止 refresh 客户端预检与轮换、client_credentials、device token 轮询和 RFC 8693 token exchange caller 的签发/消费，拒绝时不轮换令牌、不消费设备码；`disableSignin` 按帮助口径只阻止新的交互式登录/授权与设备码发起，不撤销既有 refresh/machine grant，也不阻断已发起设备码的轮询；服务账号 client_credentials 不受应用开关影响。空应用状态保持历史兼容。DPoP 授权码兑换从 HTTP 头传入 proof，且可选应用携带 proof 时也必须验证并绑定 `cnf.jkt`。`ProviderItem.canSignIn` 增加仅运行时存在性标记：JSON 显式 false 拒绝该 provider 登录，历史缺字段与未绑定配置保持原行为；未绑定是否应一律拒绝仍需产品裁决，未宣称完整应用 provider 白名单已收口。CAS service 改为精确匹配，OIDC `azp` 存在时必须等于当前 client。相关 auth/tokens/domain/applications 与双方言 mapper 回归通过，真实外部 IdP/CAS/浏览器 DPoP E2E 仍未覆盖。

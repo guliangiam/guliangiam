@@ -1,0 +1,22 @@
+From c2bd02f724695db8a18b7b2dddcd813850a76f4f Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?=E6=9E=B6=E6=9E=84=E5=B8=88?= <architect@guliangiam.local>
+Date: Sat, 19 Dec 2026 14:49:44 +0800
+Subject: [PATCH 11/18] docs(changelog): record phase one evidence closure
+
+---
+ CHANGELOG.md | 2 ++
+ 1 file changed, 2 insertions(+)
+
+diff --git a/CHANGELOG.md b/CHANGELOG.md
+index 0a834f7..6d0daf5 100644
+--- a/CHANGELOG.md
++++ b/CHANGELOG.md
+@@ -469,6 +469,8 @@
+ 
+ ## [Unreleased] — 2026-11-03
+ 
++- 2026-12-19 **docs(governance)：DES-012 阶段一「文档体系与证据链闭环」+ 阻断 CI 项清零**：①**pnpm 工具链统一**——`web/pnpm-lock.yaml` 的双文档结构是 pnpm 12 的 `packageManagerDependencies` 段，本机 pnpm 10.12.4 才会误判损坏；删除该段反而触发 `ERR_PNPM_FROZEN_LOCKFILE_WITH_OUTDATED_LOCKFILE`，故保留锁文件原样，改把 CI `FRONTEND_PNPM_VERSION` 由 12.18.0 对齐到 `web/package.json` 声明的 12.29.0；实测 `pnpm install --frozen-lockfile`（12.29.0）→ `Lockfile is up to date`、773 包、exit 0，随后 `typecheck` / `lint`（0 error、17 warning）/ `format:check` / `build` 全通过。②**格式门禁**——对 Go 1.27.4 `gofmt -l` 报告的 12 个文件执行 gofmt（89 增 85 删，仅匿名接口布局），`gofmt -l .` 归零，`go build ./...` 仍 exit 0。③**文档断链闭环**——移除 36 份受控文档 front matter 中未入库的 `.trae/documents/*` 引用、把正文 5 处 markdown 链接与 11 份文档的路径代码片段改为“过程证据，未纳入版本库”，`docs/README.md` 明确该目录被 gitignore 排除且不得作为可解析路径；3 条开放项 `current_disposition` 中的同类路径改写并重生成 18 份注册表渲染层。④**模板要素与追溯**——被改文档统一 patch 版本递增并写入版本记录表；`gen_traceability.py --check` 零差异、未定义引用 0。证据：`check_sdlc_docs.py --root docs` PASS（58 份受控文档，修复前 39 个问题）、`check-doc-links.py` PASS（445 个链接 0 断链，修复前 7 处）、`check-registry-sync.py --strict` PASS、`check-doc-facts.sh` PASS；`git fetch --unshallow` 后 `b90e114` 确认为 HEAD 祖先（落后 228 提交），文档基线可达但需按域重签。边界：本批不进入数据库、持久层与业务代码重构；覆盖率提升、安全审计与真实 E2E 仍待后续阶段，环境缺 PostgreSQL/Docker 未取得 L6 证据。
++
+ - 2026-12-19 **docs(design)：重构设计阶段交付三件套（As-Is 基线 / To-Be 方案 / 分阶段路线）**：新增 `docs/design/refactor/static-baseline.md`（DES-010）、`blueprint.md`（DES-011）、`roadmap.md`（DES-012），以 `9b93dda` 为基线固化技术栈与工具链实测值、模块地图、165 表/2174 列/258 索引/267 外键/123 CHECK、780 个 OpenAPI operation、2278 个 Go 测试文件与 287 个前端测试文件、覆盖率门禁 38% 与目标 60%/80% 的差距。债务清单登记 14 项，其中 D1（`web/pnpm-lock.yaml` 为双 YAML 文档导致 `pnpm install --frozen-lockfile` 报 `ERR_PNPM_BROKEN_LOCKFILE`）与 D2（37 份文档引用被 gitignore 的 `.trae/documents/sdlc-evidence/*`，`check-doc-links` 7 处断链）为阻断/高等级。同批登记 `docs/design/README.md` 文档地图与 downstream、导航补入重构三件套、修正追溯扫描根目录的过期表述，并重生成 RTM（设计锚点 8→11，零未定义引用）。证据：`go build ./...` 通过（首次含模块下载 10m24s）；`go test ./internal/platform/{pagination,errors}/...` ok；临时副本删除锁文件首段后 `pnpm install` 19.7s、`pnpm typecheck` 通过、`pnpm lint` 0 error/17 warning；`gen_traceability.py --check` PASS；`check_sdlc_docs.py --root docs` 仅剩 39 处既有 `.trae` 引用问题。边界：本批只交付设计与基线，未改业务代码、Schema、路由与注册表；数据库重放、真实 HTTP/E2E、外部渠道与部署因环境无 PostgreSQL/Docker 未验证。
+ 
+ - 2026-12-19 **fix(auth/mfa)：破坏性 MFA 替换/删除强制一次性 step-up proof**：管理员 `PUT /users/{id}/mfa-methods` 与自助 `PUT /auth/mfa-methods` 在删除或停用既有已验证因子前，必须完成当前 actor 会话的 TOTP/Passkey 再认证；proof 绑定 actor org/user/session 与精确 `mfa.replace_methods:<targetUserID>` scope，在 MFA 写入同一事务内条件消费，重放/并发兑换失败并随写事务回滚。自助路由目标用户只取自可信会话；Passkey step-up 服从组织 WebAuthn `mfaItems` 禁用/继承策略。新增 React TOTP/Passkey 确认弹窗并接入用户详情 MFA Tab 与 `/account`。修复 step-up finish/session 更新在应用层预自增 `Revision` 导致真实 PostgreSQL/MySQL 乐观锁条件 UPDATE 不命中的 409；session 仓储负责 `revision=revision+1`，应用仅在成功后镜像内存值。OpenAPI/生成器、Go 与前端测试、分层/模块边界、前端 format/lint 通过；隔离 PG18 真实 HTTP L6 验证缺失 proof、伪造 challenge、管理员禁用/清空、challenge 重放和自助删除闭环。OPEN-API-108 仅完成 MFA 切片，自助改密、WebAuthn 恢复/删除、恢复码重置与 AAL2 有效窗口仍保持 open。

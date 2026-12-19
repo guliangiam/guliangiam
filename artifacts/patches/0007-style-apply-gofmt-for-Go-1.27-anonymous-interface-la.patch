@@ -1,0 +1,339 @@
+From 85d21ef66079bc5550dcd3c483cc4cbe5403482c Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?=E6=9E=B6=E6=9E=84=E5=B8=88?= <architect@guliangiam.local>
+Date: Sat, 19 Dec 2026 14:44:41 +0800
+Subject: [PATCH 07/18] style: apply gofmt for Go 1.27 anonymous interface
+ layout
+
+12 files reported by gofmt -l under the go.mod toolchain (go1.27.4);
+changes are layout-only, no semantic edits.
+---
+ internal/app/uow/commerce/commerce.go         |   8 +-
+ internal/app/users/crud_test.go               |   2 +-
+ internal/app/users/mfa_step_up_test.go        |   2 +-
+ internal/app/users/replace_mfa_methods.go     |   4 +-
+ internal/app/users/service_test.go            |   2 +-
+ internal/bootstrap/wire_domains.go            | 110 +++++++++---------
+ .../payments/revision_integration_test.go     |  16 +--
+ internal/infra/mysql/records/repository.go    |   4 +-
+ .../object_lookup_integration_test.go         |   2 +-
+ .../mysql/users/email_org_integration_test.go |   2 +-
+ .../payments/repo_recon_approval_test.go      |  20 ++--
+ .../http/api/v1/providers/request_test.go     |   2 +-
+ 12 files changed, 89 insertions(+), 85 deletions(-)
+
+diff --git a/internal/app/uow/commerce/commerce.go b/internal/app/uow/commerce/commerce.go
+index 300d815..3d637c1 100644
+--- a/internal/app/uow/commerce/commerce.go
++++ b/internal/app/uow/commerce/commerce.go
+@@ -84,7 +84,9 @@ func (v view) Products() products.Repository {
+ }
+ 
+ func (v view) Subscriptions() subscriptions.Repository {
+-	if c, ok := v.Accessors.(interface{ Subscriptions() subscriptions.Repository }); ok {
++	if c, ok := v.Accessors.(interface {
++		Subscriptions() subscriptions.Repository
++	}); ok {
+ 		return c.Subscriptions()
+ 	}
+ 	panic("uow/commerce: underlying unit of work does not expose Subscriptions")
+@@ -107,7 +109,9 @@ func (v view) CouponUsages() coupons.CouponUsageRepository {
+ }
+ 
+ func (v view) Transactions() transactions.Repository {
+-	if c, ok := v.Accessors.(interface{ Transactions() transactions.Repository }); ok {
++	if c, ok := v.Accessors.(interface {
++		Transactions() transactions.Repository
++	}); ok {
+ 		return c.Transactions()
+ 	}
+ 	panic("uow/commerce: underlying unit of work does not expose Transactions")
+diff --git a/internal/app/users/crud_test.go b/internal/app/users/crud_test.go
+index 626f216..157da8a 100644
+--- a/internal/app/users/crud_test.go
++++ b/internal/app/users/crud_test.go
+@@ -721,7 +721,7 @@ func (u testUnitOfWork) Consents() consentdomain.Repository                   {
+ func (u testUnitOfWork) Gateway() gatewaydomain.Repository                    { return nil }
+ func (u testUnitOfWork) Groups() groupsdomain.Repository                      { return u.groups }
+ func (u testUnitOfWork) Invitations() invitationsdomain.Repository            { return nil }
+-func (u testUnitOfWork) MfaChallenges() mfachallengedomain.Repository { return u.mfaChallenges }
++func (u testUnitOfWork) MfaChallenges() mfachallengedomain.Repository         { return u.mfaChallenges }
+ func (u testUnitOfWork) Organizations() orgdomain.Repository                  { return u.organizations }
+ func (u testUnitOfWork) Permissions() permissiondomain.Repository             { return nil }
+ func (u testUnitOfWork) Providers() providerdomain.Repository                 { return nil }
+diff --git a/internal/app/users/mfa_step_up_test.go b/internal/app/users/mfa_step_up_test.go
+index 7adf79b..49412db 100644
+--- a/internal/app/users/mfa_step_up_test.go
++++ b/internal/app/users/mfa_step_up_test.go
+@@ -60,7 +60,7 @@ func approvedMfaReplaceChallenge(actorOrg, actorUser, sessionID, targetUser stri
+ 		ExpiresAt:      now.Add(5 * time.Minute),
+ 		Metadata: map[string]any{
+ 			mfachallengedomain.StepUpMetadataSessionID:      sessionID,
+-			mfachallengedomain.StepUpMetadataOperationScope:  mfachallengedomain.MfaReplaceMethodsOperationScope(targetUser),
++			mfachallengedomain.StepUpMetadataOperationScope: mfachallengedomain.MfaReplaceMethodsOperationScope(targetUser),
+ 		},
+ 	}
+ }
+diff --git a/internal/app/users/replace_mfa_methods.go b/internal/app/users/replace_mfa_methods.go
+index 20125f1..b76235a 100644
+--- a/internal/app/users/replace_mfa_methods.go
++++ b/internal/app/users/replace_mfa_methods.go
+@@ -262,8 +262,8 @@ func (s *Service) replaceUserMfaMethods(
+ 			"user",
+ 			"user.mfa.replaced",
+ 			map[string]any{
+-				"removedMethodTypes":  removedTypes,
+-				"stepUpChallengeId":   strings.TrimSpace(proof.ChallengeID),
++				"removedMethodTypes":   removedTypes,
++				"stepUpChallengeId":    strings.TrimSpace(proof.ChallengeID),
+ 				"stepUpOperationScope": mfachallengedomain.MfaReplaceMethodsOperationScope(userID),
+ 			},
+ 		); err != nil {
+diff --git a/internal/app/users/service_test.go b/internal/app/users/service_test.go
+index bb45f09..9b6040a 100644
+--- a/internal/app/users/service_test.go
++++ b/internal/app/users/service_test.go
+@@ -480,7 +480,7 @@ func (u svcTestUnitOfWork) Consents() consentdomain.Repository              { re
+ func (u svcTestUnitOfWork) Gateway() gatewaydomain.Repository               { return nil }
+ func (u svcTestUnitOfWork) Groups() groupsdomain.Repository                 { return u.groups }
+ func (u svcTestUnitOfWork) Invitations() invitationsdomain.Repository       { return nil }
+-func (u svcTestUnitOfWork) MfaChallenges() mfachallengedomain.Repository { return u.mfaChallenges }
++func (u svcTestUnitOfWork) MfaChallenges() mfachallengedomain.Repository    { return u.mfaChallenges }
+ func (u svcTestUnitOfWork) Organizations() orgdomain.Repository {
+ 	if u.organizations == nil {
+ 		// Use cases that only read the organization for derived metadata (e.g.
+diff --git a/internal/bootstrap/wire_domains.go b/internal/bootstrap/wire_domains.go
+index df6dcbd..b6f3ba4 100644
+--- a/internal/bootstrap/wire_domains.go
++++ b/internal/bootstrap/wire_domains.go
+@@ -374,61 +374,61 @@ func wireDomains(
+ 	aigatewayProbeWorker.Start(workersCtx)
+ 
+ 	return AppServices{
+-		CertService:                 certService,
+-		CaptchaProviderService:      captchaProviderService,
+-		NotificationProviderService: notificationProviderService,
+-		NotificationService:         notificationService,
+-		UserNotificationService:     userNotificationService,
+-		AdapterService:              adapterService,
+-		ModelService:                modelService,
+-		SyncerService:               syncerService,
+-		WebhookService:              webhookService,
+-		LdapService:                 ldapService,
+-		AgentService:                agentService,
+-		FormService:                 formService,
+-		AuthService:                 authService,
+-		ApplicationService:          applicationService,
+-		GatewayService:              gatewayService,
+-		GroupService:                groupService,
+-		InvitationService:           invitationService,
+-		OrganizationService:         organizationService,
+-		PermissionService:           permissionService,
+-		OrderService:                orderService,
+-		PaymentService:              paymentService,
+-		PlanService:                 planService,
+-		PlatformAdminService:        platformAdminService,
+-		PricingService:              pricingService,
+-		ProductService:              productService,
+-		ProviderService:             providerService,
+-		RecordService:               recordService,
+-		ResourceService:             resourceService,
+-		RoleService:                 roleService,
+-		SessionService:              sessionService,
+-		SubscriptionService:         subscriptionService,
+-		TicketService:               ticketService,
+-		TokenService:                tokenService,
+-		UserService:                 userService,
+-		CouponService:               couponService,
+-		EntryService:                entryService,
+-		McpServerService:            mcpServerService,
+-		RadiusAccountingService:     radiusAccountingService,
+-		DashboardService:            dashboardService,
+-		B2BService:                  b2bService,
+-		FaceIdProviderService:       faceIdProviderService,
+-		RuleService:                 ruleService,
+-		RadiusConfigService:         radiusConfigService,
+-		TransactionService:          transactionService,
+-		KeyService:                  keyService,
+-		SearchService:               searchService,
+-		AIGateway:                   aigatewayService,
+-		AIGatewayAdmin:              aigatewayAdminService,
+-	}, domainInfraDeps{
+-		Casbin:            casbinManager,
+-		Storage:           storageProvider,
+-		PrincipalResolver: principalResolver,
+-		ScopeAuthorizer:   scopeAuthorizer,
+-		ProbeWorker:       aigatewayProbeWorker,
+-	}
++			CertService:                 certService,
++			CaptchaProviderService:      captchaProviderService,
++			NotificationProviderService: notificationProviderService,
++			NotificationService:         notificationService,
++			UserNotificationService:     userNotificationService,
++			AdapterService:              adapterService,
++			ModelService:                modelService,
++			SyncerService:               syncerService,
++			WebhookService:              webhookService,
++			LdapService:                 ldapService,
++			AgentService:                agentService,
++			FormService:                 formService,
++			AuthService:                 authService,
++			ApplicationService:          applicationService,
++			GatewayService:              gatewayService,
++			GroupService:                groupService,
++			InvitationService:           invitationService,
++			OrganizationService:         organizationService,
++			PermissionService:           permissionService,
++			OrderService:                orderService,
++			PaymentService:              paymentService,
++			PlanService:                 planService,
++			PlatformAdminService:        platformAdminService,
++			PricingService:              pricingService,
++			ProductService:              productService,
++			ProviderService:             providerService,
++			RecordService:               recordService,
++			ResourceService:             resourceService,
++			RoleService:                 roleService,
++			SessionService:              sessionService,
++			SubscriptionService:         subscriptionService,
++			TicketService:               ticketService,
++			TokenService:                tokenService,
++			UserService:                 userService,
++			CouponService:               couponService,
++			EntryService:                entryService,
++			McpServerService:            mcpServerService,
++			RadiusAccountingService:     radiusAccountingService,
++			DashboardService:            dashboardService,
++			B2BService:                  b2bService,
++			FaceIdProviderService:       faceIdProviderService,
++			RuleService:                 ruleService,
++			RadiusConfigService:         radiusConfigService,
++			TransactionService:          transactionService,
++			KeyService:                  keyService,
++			SearchService:               searchService,
++			AIGateway:                   aigatewayService,
++			AIGatewayAdmin:              aigatewayAdminService,
++		}, domainInfraDeps{
++			Casbin:            casbinManager,
++			Storage:           storageProvider,
++			PrincipalResolver: principalResolver,
++			ScopeAuthorizer:   scopeAuthorizer,
++			ProbeWorker:       aigatewayProbeWorker,
++		}
+ }
+ 
+ // newCasbinPolicyStore 按 driver 选择 Casbin 策略存储：MySQL 走方言实现，
+diff --git a/internal/infra/mysql/payments/revision_integration_test.go b/internal/infra/mysql/payments/revision_integration_test.go
+index 43a42e2..92fa64a 100644
+--- a/internal/infra/mysql/payments/revision_integration_test.go
++++ b/internal/infra/mysql/payments/revision_integration_test.go
+@@ -225,14 +225,14 @@ VALUES (?, ?, 'amount_mismatch', true, 'resolved', ?, NOW(6), NOW(6))`, itemID,
+ 			// schema changes, proving the approval UPDATE is rolled back.
+ 			now := time.Now().UTC()
+ 			return &domainrecords.Record{
+-				ID: uuid.NewString(), OrganizationID: orgID, ActorID: uuid.NewString(),
+-				Action: "payment.recon.item.approved", ResourceType: "pay_recon_item",
+-				ResourceID: itemID, Surface: domainrecords.SurfaceManagement, CreatedAt: now,
+-			}, &domainoutbox.OutboxEvent{
+-				ID: uuid.NewString(), OrganizationID: &orgID, AggregateType: "pay_recon_item",
+-				AggregateID: itemID, EventType: "payment.recon.item.approved",
+-				Payload: []byte(`{}`), AvailableAt: now,
+-			}, nil
++					ID: uuid.NewString(), OrganizationID: orgID, ActorID: uuid.NewString(),
++					Action: "payment.recon.item.approved", ResourceType: "pay_recon_item",
++					ResourceID: itemID, Surface: domainrecords.SurfaceManagement, CreatedAt: now,
++				}, &domainoutbox.OutboxEvent{
++					ID: uuid.NewString(), OrganizationID: &orgID, AggregateType: "pay_recon_item",
++					AggregateID: itemID, EventType: "payment.recon.item.approved",
++					Payload: []byte(`{}`), AvailableAt: now,
++				}, nil
+ 		})
+ 	require.Error(t, err)
+ 
+diff --git a/internal/infra/mysql/records/repository.go b/internal/infra/mysql/records/repository.go
+index 9595893..6232a1c 100644
+--- a/internal/infra/mysql/records/repository.go
++++ b/internal/infra/mysql/records/repository.go
+@@ -52,10 +52,10 @@ func scanRecordRow(s interface{ Scan(dest ...any) error }) (recordRow, error) {
+ // Create 插入审计记录。
+ // MySQL 版按 ADR-031「MySQL 不参与合规审计链计算」处理：不写 prev_hash/entry_hash，
+ // chain_status 保持默认 pending。但 records 表对 (organization_id, chain_id,
+-// chain_seq) 有唯一约束；若所有未入链记录都写 chain_id=''、chain_seq=0，同一组织
++// chain_seq) 有唯一约束；若所有未入链记录都写 chain_id=”、chain_seq=0，同一组织
+ // 的第二条审计记录就会触发 Error 1062 并回滚业务事务（登录在 session.created
+ // 审计处失败）。因此每条 pending 记录使用以记录 ID 区分的占位 chain_id，明确
+-// 表示它不属于任何可校验链，而不是伪造一条 chain_id='' 的链。
++// 表示它不属于任何可校验链，而不是伪造一条 chain_id=” 的链。
+ // 参数：17 个 ?（metadata 传 JSON bytes）
+ func (r Repository) Create(ctx context.Context, record *domain.Record) error {
+ 	// 列宽防御：与 PostgreSQL 方言一致，user_agent / request_id / trace_id 均为
+diff --git a/internal/infra/mysql/resources/object_lookup_integration_test.go b/internal/infra/mysql/resources/object_lookup_integration_test.go
+index 50b6c4a..db28ed7 100644
+--- a/internal/infra/mysql/resources/object_lookup_integration_test.go
++++ b/internal/infra/mysql/resources/object_lookup_integration_test.go
+@@ -7,8 +7,8 @@ import (
+ 	"testing"
+ 	"time"
+ 
+-	domain "github.com/guliangiam/guliangiam/internal/domain/resources"
+ 	_ "github.com/go-sql-driver/mysql"
++	domain "github.com/guliangiam/guliangiam/internal/domain/resources"
+ 	"github.com/stretchr/testify/require"
+ )
+ 
+diff --git a/internal/infra/mysql/users/email_org_integration_test.go b/internal/infra/mysql/users/email_org_integration_test.go
+index 9aa800d..bdf31b0 100644
+--- a/internal/infra/mysql/users/email_org_integration_test.go
++++ b/internal/infra/mysql/users/email_org_integration_test.go
+@@ -27,7 +27,7 @@ func TestCreateUserProfileOrganization_RealMySQL(t *testing.T) {
+ 	err = repo.Create(ctx, &domain.User{
+ 		ID: userID, OrganizationID: orgID, Username: "repo-" + userID[:8], UserType: "human", Status: "active",
+ 		CreatedAt: now, UpdatedAt: now, Revision: 1,
+-		Profile: domain.UserProfile{UserID: userID, Email: "Repo-" + userID[:8] + "@Example.test", Properties: map[string]any{}},
++		Profile:     domain.UserProfile{UserID: userID, Email: "Repo-" + userID[:8] + "@Example.test", Properties: map[string]any{}},
+ 		Credentials: domain.UserCredentials{UserID: userID, PasswordHash: "test-hash", PasswordAlgo: "argon2id"},
+ 	})
+ 	require.NoError(t, err)
+diff --git a/internal/infra/postgres/payments/repo_recon_approval_test.go b/internal/infra/postgres/payments/repo_recon_approval_test.go
+index 3c61973..7552eff 100644
+--- a/internal/infra/postgres/payments/repo_recon_approval_test.go
++++ b/internal/infra/postgres/payments/repo_recon_approval_test.go
+@@ -48,16 +48,16 @@ func reconApprovalAudit(original string) (*domainrecords.Record, *domainoutbox.O
+ 	org := "org-1"
+ 	now := time.Date(2026, 11, 19, 10, 0, 0, 0, time.UTC)
+ 	return &domainrecords.Record{
+-		ID: "audit-1", OrganizationID: org, ActorID: "approver-1",
+-		Action: "payment.recon.item.approved", ResourceType: "pay_recon_item",
+-		ResourceID: "item-1", Surface: domainrecords.SurfaceManagement,
+-		Metadata: map[string]any{"originalOperator": original}, CreatedAt: now,
+-	}, &domainoutbox.OutboxEvent{
+-		ID: "audit-1", OrganizationID: &org,
+-		AggregateType: "pay_recon_item", AggregateID: "item-1",
+-		EventType: "payment.recon.item.approved", EventVersion: 1,
+-		Payload: []byte(`{}`), MaxAttempts: 3, AvailableAt: now,
+-	}, nil
++			ID: "audit-1", OrganizationID: org, ActorID: "approver-1",
++			Action: "payment.recon.item.approved", ResourceType: "pay_recon_item",
++			ResourceID: "item-1", Surface: domainrecords.SurfaceManagement,
++			Metadata: map[string]any{"originalOperator": original}, CreatedAt: now,
++		}, &domainoutbox.OutboxEvent{
++			ID: "audit-1", OrganizationID: &org,
++			AggregateType: "pay_recon_item", AggregateID: "item-1",
++			EventType: "payment.recon.item.approved", EventVersion: 1,
++			Payload: []byte(`{}`), MaxAttempts: 3, AvailableAt: now,
++		}, nil
+ }
+ 
+ // 已绑定调用方事务（db 无 Begin）：approve → records → outbox 顺序复用同一 db。
+diff --git a/internal/transport/http/api/v1/providers/request_test.go b/internal/transport/http/api/v1/providers/request_test.go
+index c926742..e9d7519 100644
+--- a/internal/transport/http/api/v1/providers/request_test.go
++++ b/internal/transport/http/api/v1/providers/request_test.go
+@@ -16,7 +16,7 @@ func TestCreateProviderRequest_ToCommand(t *testing.T) {
+ 			ProviderType:   "google",
+ 			ClientID:       "client-123",
+ 			ClientSecret:   "secret-456",
+-			AppSecret:     "app-secret-789",
++			AppSecret:      "app-secret-789",
+ 			ProviderURL:    "https://accounts.google.com",
+ 			AgentID:        "1000002",
+ 		}

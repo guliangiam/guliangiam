@@ -1,0 +1,59 @@
+From 9dbad32d1359dde9d0a33e826a24492f6e8e9043 Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?=E6=9E=B6=E6=9E=84=E5=B8=88?= <architect@guliangiam.local>
+Date: Sat, 19 Dec 2026 14:24:53 +0800
+Subject: [PATCH 03/18] docs(design): add casdoor benchmark section to refactor
+ blueprint
+
+---
+ docs/design/refactor/blueprint.md | 27 ++++++++++++++++++++++++++-
+ 1 file changed, 26 insertions(+), 1 deletion(-)
+
+diff --git a/docs/design/refactor/blueprint.md b/docs/design/refactor/blueprint.md
+index df29924..a6372a6 100644
+--- a/docs/design/refactor/blueprint.md
++++ b/docs/design/refactor/blueprint.md
+@@ -1,7 +1,7 @@
+ ---
+ doc_id: GL-IAM-DES-011
+ title: 全链路重构设计方案
+-version: 1.0.0
++version: 1.0.1
+ status: draft
+ owner: 架构负责人
+ approver: null
+@@ -37,6 +37,7 @@ classification: internal
+ | 版本 | 日期 | 编制/修改角色 | 修改说明 | 评审/批准 |
+ |---|---|---|---|---|
+ | 1.0.0 | 2026-12-19 | 架构负责人 | 基于静态基线给出目标架构、持久层、迁移、异常、类型安全、Provider 统一入口、资料同步、登录注册视觉、安全审计与文档体系方案 | 待评审 |
++| 1.0.1 | 2026-12-19 | 架构负责人 | 补充 Casdoor（80c7d3f）对标事实：可借鉴的产品结构与明确不借鉴的实现反模式 | 待评审 |
+ 
+ 设计锚点：[DESIGN:refactor/blueprint]
+ 
+@@ -277,3 +278,27 @@ func List[T any](ctx context.Context, q Querier, spec ListSpec, scan func(rows p
+ | 安全审计 | SEC 族 | 四大维度基线与证据 |
+ 
+ 上述编号均为 `docs/requirements/` 中的既有定义，本文只做映射，不改写语义。
++
++## 13. Casdoor 对标：可借鉴与不可借鉴
++
++对标基线为 `casdoor/casdoor` 的 `80c7d3f`（2026-12-14 浅克隆），只读取其结构与代码事实，不复制其代码与配置命名。
++
++### 13.1 可借鉴的四点
++
++| 借鉴点 | Casdoor 事实 | 本项目对应决策 |
++|---|---|---|
++| 单表 + 类型判别承载多类 Provider | `object/provider.go` 的 `Provider` 结构体用 `Category`/`Type`/`SubType` 区分全部供应商，不按类型建表 | 保留既有 9 张表（物理合并风险高），但用 `provider-fields.yaml` + `NativeStore` 端口统一写入路径，达到同等“单一入口”效果 |
++| 应用级品牌配置驱动登录页 | `object/application.go` 的 `FormCss`、`FormCssMobile`、`FormBackgroundUrl`、`SigninItems`、`SignupItems`、`SigninMethods` | 本项目 `applications` 与 `app_form_config` 已有同构字段，决策是把解析收敛为 `Branding` 投影，不再各页各读 |
++| 登录项可编排 | 登录页按 `signinItems` 数组渲染并可增删排序 | 本项目 `web/src/shared/lib/auth-signin-items.ts` 已是同构实现，继续沿用并按品牌投影统一默认值 |
++| 独立协议与连接器目录 | `ldap/`、`scim/`、`radius/`、`idp/`、`notify/` 等按能力分目录 | 与既有 `internal/domain`、`internal/infra` 分域一致，无需调整 |
++
++### 13.2 明确不借鉴的四点
++
++| 反模式 | Casdoor 事实 | 本项目约束 |
++|---|---|---|
++| 巨型类型分支表单 | `web/src/pages/ProviderEditPage.tsx` 1,997 行，含 91 处 `type ===` 分支 | 前端表单由 `provider-fields.yaml` 驱动渲染，禁止按类型堆叠分支 |
++| 巨型登录页 | `web/src/pages/auth/LoginPage.tsx` 1,986 行，含 4 处 `as any` | 本项目已按 Controller/View 拆分，继续禁止 `any` 与 `as any` |
++| 无严格分层 | 顶层为 `controllers/object/routers/service/util`，无依赖方向约束 | 保持 `domain → app → infra → transport` 单向依赖与模块边界门禁 |
++| 无声明式结构源 | 结构由 xorm 结构体标签反向定义 | 保持 `contracts/schema/*.yaml` 为唯一结构事实源与生成式迁移 |
++
++结论：Casdoor 的价值在“产品结构与配置模型”，不在“实现组织方式”。本项目已具备更强的分层、声明式契约与门禁体系，对标时应取前者、拒绝后者。

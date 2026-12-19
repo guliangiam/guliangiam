@@ -1,0 +1,28 @@
+From e40927d39dabd91ab54ba38dcdc16952ceba842a Mon Sep 17 00:00:00 2001
+From: "trae-solo-agent [origin=trae_team]" <solo-agent@trae.ai>
+Date: Sat, 19 Dec 2026 18:05:30 +0800
+Subject: [PATCH 18/18] =?UTF-8?q?docs(db):=20=E8=A1=A5=E8=AE=B0=20DBP-13?=
+ =?UTF-8?q?=20=E6=9E=9A=E4=B8=BE=E5=88=97=20CHECK=20=E9=97=AD=E9=9B=86?=
+ =?UTF-8?q?=E7=BC=BA=E5=8F=A3?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+126 个枚举语义列缺数据库侧 CHECK，批量补齐需先冻结值域并清洗历史数据，
+登记为未闭合项，避免把索引/外键完成误报为数据完整性规则已完备。
+---
+ docs/database/persistence-standardization.md | 1 +
+ 1 file changed, 1 insertion(+)
+
+diff --git a/docs/database/persistence-standardization.md b/docs/database/persistence-standardization.md
+index 3ef4cec..6428170 100644
+--- a/docs/database/persistence-standardization.md
++++ b/docs/database/persistence-standardization.md
+@@ -81,6 +81,7 @@ classification: internal
+ | DBP-10 | 缺少统一 CRUD 抽象，单行写各写各的 | 无共享 Insert/Update/Delete | `querykit.Insert/Update/Delete/Get`；拒绝空谓词全表写 | 已闭合（抽象可用，存量未迁移） |
+ | DBP-11 | 列表投影含表达式（`COALESCE(...)`），白名单列模型无法表达 | `workload/repository.go` | 暂不迁移，保留在原仓储；需要在 querykit 增加受控表达式类型 | 未闭合 |
+ | DBP-12 | 迁移重放、锁等待、并发与真实执行计划未验证 | 环境无 Docker/PostgreSQL | 提供 `migrate plan/verify` 与离线重放清单，交隔离库执行 | 未闭合（外部环境阻塞） |
++| DBP-13 | 126 个枚举语义列（`status`/`*_type`/`kind`/`mode`/`state`）只有 VARCHAR 长度约束，数据库侧无 CHECK 闭集，与应用闭集可能漂移 | 声明扫描：CHECK 表达式未引用该列 | 不批量补 CHECK：需先冻结合法值并清洗历史数据，按 `contracts/registries/state-machines.yaml` 逐域生成 | 未闭合 |
+ 
+ ## 4. querykit 设计要点
+ 
