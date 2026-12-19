@@ -8,7 +8,7 @@ import { changedProfileFields, type ProfileConflictSnapshot } from "./profile-co
 import { buildSelfProfilePatch } from "./profile-fields";
 
 /**
- * 自助资料保存的唯一提交路径（DES-014 §6.2 `useProfileMutation`）。
+ * 自助资料保存的唯一提交路径（DES-014 §6.1 `useProfileMutation`）。
  *
  * 账户中心此前把「构造补丁 → 提交 → 错误回填 → 缓存失效 → 跨标签广播 → 412 冲突
  * 呈现」写在页面里，任何一处漏改都会让两个入口产生不同的并发语义。这里收口为：
@@ -20,7 +20,7 @@ import { buildSelfProfilePatch } from "./profile-fields";
  *
  * 管理面的 `PUT /users/{id}/profile` 仍由用户详情页的多分区 dispatcher 承载：它要与
  * users/collections/credentials 串行提交并记账 revision 跳变，尚未共用本钩子
- * （边界见 DES-014 §6.2）。
+ * （边界见 DES-014 §6.1 组件清单）。
  */
 export type UseProfileMutationOptions<TValues extends Record<string, unknown>, TData> = {
   /** 会话主体 id；未加载完成时提交直接失败，避免发出无主体请求。 */
