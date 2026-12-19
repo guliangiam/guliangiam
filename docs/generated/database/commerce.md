@@ -273,6 +273,7 @@
 | 名 | 列 | 唯一 | using | predicate |
 | --- | --- | --- | --- | --- |
 | idx_pay_attempts_occurred | occurred_at | 否 | — | — |
+| idx_pay_attempts_organization_id | organization_id | 否 | — | — |
 | idx_pay_attempts_payment | payment_id | 否 | — | — |
 | idx_pay_attempts_refund | refund_id | 否 | — | — |
 
@@ -391,6 +392,7 @@
 | --- | --- | --- | --- | --- |
 | idx_pay_channel_configs_channel_env | channel, environment | 否 | — | — |
 | idx_pay_channel_configs_org | organization_id | 否 | — | — |
+| idx_pay_channel_configs_provider_id | provider_id | 否 | — | — |
 | idx_pay_channel_configs_status | status | 否 | — | — |
 
 ### 约束
@@ -500,6 +502,7 @@
 
 | 名 | 列 | 唯一 | using | predicate |
 | --- | --- | --- | --- | --- |
+| idx_pay_recon_items_approved_by | approved_by | 否 | — | — |
 | idx_pay_recon_items_batch | batch_id | 否 | — | — |
 | idx_pay_recon_items_resolved | resolved | 否 | — | — |
 
@@ -558,6 +561,7 @@
 
 | 名 | 列 | 唯一 | using | predicate |
 | --- | --- | --- | --- | --- |
+| idx_pay_refunds_organization_id | organization_id | 否 | — | — |
 | idx_pay_refunds_payment | payment_id | 否 | — | — |
 | idx_pay_refunds_state | state | 否 | — | — |
 
@@ -637,6 +641,7 @@
 
 | 名 | 列 | 唯一 | using | predicate |
 | --- | --- | --- | --- | --- |
+| idx_payments_order_id | order_id | 否 | — | — |
 | idx_payments_org_status | organization_id, status | 否 | — | — |
 | idx_payments_user_id | user_id | 否 | — | — |
 
@@ -852,6 +857,8 @@
 
 | 名 | 列 | 唯一 | using | predicate |
 | --- | --- | --- | --- | --- |
+| idx_subscriptions_plan_id | plan_id | 否 | — | — |
+| idx_subscriptions_pricing_id | pricing_id | 否 | — | — |
 | idx_subscriptions_user_id | user_id | 否 | — | — |
 
 ### 约束
@@ -910,6 +917,7 @@
 | idx_transactions_order | order_id | 否 | — | — |
 | idx_transactions_org | organization_id | 否 | — | — |
 | idx_transactions_payment | payment_id | 否 | — | — |
+| idx_transactions_provider_id | provider_id | 否 | — | — |
 | idx_transactions_status | status | 否 | — | — |
 | idx_transactions_user | user_id | 否 | — | — |
 

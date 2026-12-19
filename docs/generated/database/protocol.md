@@ -49,7 +49,9 @@
 
 | 名 | 列 | 唯一 | using | predicate |
 | --- | --- | --- | --- | --- |
+| idx_authorization_codes_application_id | application_id | 否 | — | — |
 | idx_authorization_codes_expires_at | expires_at | 否 | — | — |
+| idx_authorization_codes_user_id | user_id | 否 | — | — |
 
 ### 约束
 
@@ -95,7 +97,9 @@
 
 ### 索引
 
-无
+| 名 | 列 | 唯一 | using | predicate |
+| --- | --- | --- | --- | --- |
+| idx_cas_tickets_user_id | user_id | 否 | — | — |
 
 ### 约束
 
@@ -146,6 +150,7 @@
 | 名 | 列 | 唯一 | using | predicate |
 | --- | --- | --- | --- | --- |
 | idx_consents_application_active | application_id | 否 | — | revoked_at IS NULL |
+| idx_consents_organization_id | organization_id | 否 | — | — |
 | idx_consents_user_active | user_id, application_id | 否 | — | revoked_at IS NULL |
 
 ### 约束
@@ -199,7 +204,10 @@
 
 ### 索引
 
-无
+| 名 | 列 | 唯一 | using | predicate |
+| --- | --- | --- | --- | --- |
+| idx_device_auth_codes_organization_id | organization_id | 否 | — | — |
+| idx_device_auth_codes_user_id | user_id | 否 | — | — |
 
 ### 约束
 
@@ -246,7 +254,9 @@
 
 ### 索引
 
-无
+| 名 | 列 | 唯一 | using | predicate |
+| --- | --- | --- | --- | --- |
+| idx_face_id_sessions_user_id | user_id | 否 | — | — |
 
 ### 约束
 
@@ -288,7 +298,9 @@
 
 ### 索引
 
-无
+| 名 | 列 | 唯一 | using | predicate |
+| --- | --- | --- | --- | --- |
+| idx_kerberos_tickets_user_id | user_id | 否 | — | — |
 
 ### 约束
 
@@ -336,7 +348,11 @@
 
 ### 索引
 
-无
+| 名 | 列 | 唯一 | using | predicate |
+| --- | --- | --- | --- | --- |
+| idx_qr_code_sessions_application_id | application_id | 否 | — | — |
+| idx_qr_code_sessions_organization_id | organization_id | 否 | — | — |
+| idx_qr_code_sessions_user_id | user_id | 否 | — | — |
 
 ### 约束
 
@@ -382,7 +398,10 @@
 
 ### 索引
 
-无
+| 名 | 列 | 唯一 | using | predicate |
+| --- | --- | --- | --- | --- |
+| idx_web3_nonces_application_id | application_id | 否 | — | — |
+| idx_web3_nonces_organization_id | organization_id | 否 | — | — |
 
 ### 约束
 

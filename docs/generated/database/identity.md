@@ -45,7 +45,9 @@
 
 ### 索引
 
-无
+| 名 | 列 | 唯一 | using | predicate |
+| --- | --- | --- | --- | --- |
+| idx_agents_application_id | application_id | 否 | — | — |
 
 ### 约束
 
@@ -189,7 +191,9 @@
 
 ### 索引
 
-无
+| 名 | 列 | 唯一 | using | predicate |
+| --- | --- | --- | --- | --- |
+| idx_app_client_jwks_uris_organization_id | organization_id | 否 | — | — |
 
 ### 约束
 
@@ -852,6 +856,7 @@
 
 | 名 | 列 | 唯一 | using | predicate |
 | --- | --- | --- | --- | --- |
+| idx_identity_verifications_user_id | user_id | 否 | — | — |
 | idx_idv_org_user | organization_id, user_id, initiated_at | 否 | — | — |
 | idx_idv_provider_ref | provider, provider_ref | 否 | — | — |
 
@@ -1508,6 +1513,7 @@
 
 | 名 | 列 | 唯一 | using | predicate |
 | --- | --- | --- | --- | --- |
+| idx_user_profiles_organization_id | organization_id | 否 | — | — |
 | idx_users_email_deleted | email | 否 | — | deleted_at IS NULL AND email IS NOT NULL |
 | idx_users_phone_deleted | phone | 否 | — | deleted_at IS NULL AND phone IS NOT NULL |
 
@@ -1616,6 +1622,7 @@
 | idx_users_org_status | organization_id, status | 否 | — | deleted_at IS NULL |
 | idx_users_org_username_deleted | organization_id, username | 否 | — | deleted_at IS NULL |
 | idx_users_organization_id | organization_id | 否 | — | — |
+| idx_users_signup_application_id | signup_application_id | 否 | — | — |
 | idx_users_status | status | 否 | — | deleted_at IS NULL |
 
 ### 约束
@@ -1666,10 +1673,13 @@
 
 | 名 | 列 | 唯一 | using | predicate |
 | --- | --- | --- | --- | --- |
+| idx_verifications_application_id | application_id | 否 | — | — |
 | idx_verifications_org_created_at_desc | organization_id, created_at DESC | 否 | — | — |
+| idx_verifications_provider_id | provider_id | 否 | — | — |
 | idx_verifications_recipient | recipient | 否 | — | — |
 | idx_verifications_recipient_code_type_pending | recipient, code, type | 否 | — | status = 'pending' |
 | idx_verifications_type_status | type, status | 否 | — | — |
+| idx_verifications_user_id | user_id | 否 | — | — |
 
 ### 约束
 
@@ -1769,7 +1779,9 @@
 
 ### 索引
 
-无
+| 名 | 列 | 唯一 | using | predicate |
+| --- | --- | --- | --- | --- |
+| idx_webhook_events_webhook_id | webhook_id | 否 | — | — |
 
 ### 约束
 

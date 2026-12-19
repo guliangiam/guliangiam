@@ -97,6 +97,8 @@
 | --- | --- | --- | --- | --- |
 | idx_access_lifecycle_expires | expires_at | 否 | — | status = 'active' |
 | idx_access_lifecycle_org_user | organization_id, user_id | 否 | — | — |
+| idx_access_lifecycle_role_id | role_id | 否 | — | — |
+| idx_access_lifecycle_user_id | user_id | 否 | — | — |
 
 ### 约束
 
@@ -336,6 +338,7 @@
 
 | 名 | 列 | 唯一 | using | predicate |
 | --- | --- | --- | --- | --- |
+| idx_dsar_events_actor_id | actor_id | 否 | — | — |
 | idx_dsar_events_dsar_created | dsar_id, created_at | 否 | — | — |
 | idx_dsar_events_org_created | organization_id, created_at | 否 | — | — |
 
@@ -1024,6 +1027,7 @@
 | 名 | 列 | 唯一 | using | predicate |
 | --- | --- | --- | --- | --- |
 | idx_notification_providers_organization_id | organization_id | 否 | — | — |
+| idx_notification_providers_provider_id | provider_id | 否 | — | — |
 
 ### 约束
 
@@ -1079,6 +1083,7 @@
 | 名 | 列 | 唯一 | using | predicate |
 | --- | --- | --- | --- | --- |
 | idx_notifications_org_status | organization_id, status | 否 | — | — |
+| idx_notifications_provider_id | provider_id | 否 | — | — |
 | idx_notifications_status_created | status, created_at | 否 | — | — |
 | idx_notifications_user_notification | user_notification_id | 否 | — | — |
 
@@ -1230,6 +1235,7 @@
 | --- | --- | --- | --- | --- |
 | idx_risk_decisions_created | created_at DESC | 否 | — | — |
 | idx_risk_decisions_org_user | organization_id, user_id | 否 | — | — |
+| idx_risk_decisions_user_id | user_id | 否 | — | — |
 
 ### 约束
 
@@ -1503,6 +1509,7 @@
 | --- | --- | --- | --- | --- |
 | idx_session_governance_created | created_at DESC | 否 | — | — |
 | idx_session_governance_org_session | organization_id, session_id | 否 | — | — |
+| idx_session_governance_session_id | session_id | 否 | — | — |
 
 ### 约束
 
@@ -1560,6 +1567,7 @@
 
 | 名 | 列 | 唯一 | using | predicate |
 | --- | --- | --- | --- | --- |
+| idx_sites_cert_id | cert_id | 否 | — | — |
 | idx_sites_org_created_at_desc | organization_id, created_at DESC | 否 | — | — |
 | idx_sites_status | status | 否 | — | deleted_at IS NULL |
 
@@ -1605,7 +1613,10 @@
 
 ### 索引
 
-无
+| 名 | 列 | 唯一 | using | predicate |
+| --- | --- | --- | --- | --- |
+| idx_sod_rules_role_a_id | role_a_id | 否 | — | — |
+| idx_sod_rules_role_b_id | role_b_id | 否 | — | — |
 
 ### 约束
 
@@ -1701,6 +1712,8 @@
 | 名 | 列 | 唯一 | using | predicate |
 | --- | --- | --- | --- | --- |
 | idx_user_notification_replies_notification | notification_id, created_at | 否 | — | — |
+| idx_user_notification_replies_organization_id | organization_id | 否 | — | — |
+| idx_user_notification_replies_user_id | user_id | 否 | — | — |
 
 ### 约束
 
@@ -1755,6 +1768,7 @@
 | --- | --- | --- | --- | --- |
 | idx_user_notifications_event | event_type | 否 | — | — |
 | idx_user_notifications_user_created | organization_id, user_id, created_at DESC | 否 | — | — |
+| idx_user_notifications_user_id | user_id | 否 | — | — |
 | idx_user_notifications_user_unread | organization_id, user_id, is_read | 否 | — | deleted_at IS NULL |
 
 ### 约束

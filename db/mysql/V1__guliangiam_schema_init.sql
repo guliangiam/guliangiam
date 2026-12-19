@@ -70,6 +70,9 @@ CREATE TABLE IF NOT EXISTS `platform_admins` (
     `revision` BIGINT NOT NULL DEFAULT 1 COMMENT 'Optimistic lock version (implied by revision: true)',
     CONSTRAINT uq_platform_admins_user_id UNIQUE (`user_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Platform admin registry — cross-tenant operator credentials and scope';
+SET @_idx_exists := (SELECT INDEX_NAME FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'platform_admins' AND INDEX_NAME = 'idx_platform_admins_created_by' LIMIT 1);
+SET @_sql := IF(@_idx_exists IS NULL, 'CREATE INDEX `idx_platform_admins_created_by` ON `platform_admins` (`created_by`)', 'SELECT 1');
+PREPARE stmt FROM @_sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
 
 CREATE TABLE IF NOT EXISTS `platform_admin_scopes` (
     `id` CHAR(36) NOT NULL COMMENT 'Scope primary key' PRIMARY KEY,
@@ -90,6 +93,9 @@ CREATE TABLE IF NOT EXISTS `platform_admin_scopes` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Cross-tenant scopes granted to platform admins (with expiry and approval)';
 SET @_idx_exists := (SELECT INDEX_NAME FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'platform_admin_scopes' AND INDEX_NAME = 'idx_pas_platform_admin_id' LIMIT 1);
 SET @_sql := IF(@_idx_exists IS NULL, 'CREATE INDEX `idx_pas_platform_admin_id` ON `platform_admin_scopes` (`platform_admin_id`)', 'SELECT 1');
+PREPARE stmt FROM @_sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+SET @_idx_exists := (SELECT INDEX_NAME FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'platform_admin_scopes' AND INDEX_NAME = 'idx_platform_admin_scopes_approved_by' LIMIT 1);
+SET @_sql := IF(@_idx_exists IS NULL, 'CREATE INDEX `idx_platform_admin_scopes_approved_by` ON `platform_admin_scopes` (`approved_by`)', 'SELECT 1');
 PREPARE stmt FROM @_sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
 
 
@@ -304,6 +310,9 @@ PREPARE stmt FROM @_sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
 SET @_idx_exists := (SELECT INDEX_NAME FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'outbox_dead_letters' AND INDEX_NAME = 'idx_outbox_dead_letters_event_id' LIMIT 1);
 SET @_sql := IF(@_idx_exists IS NULL, 'CREATE INDEX `idx_outbox_dead_letters_event_id` ON `outbox_dead_letters` (`event_id`(255))', 'SELECT 1');
 PREPARE stmt FROM @_sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+SET @_idx_exists := (SELECT INDEX_NAME FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'outbox_dead_letters' AND INDEX_NAME = 'idx_outbox_dead_letters_organization_id' LIMIT 1);
+SET @_sql := IF(@_idx_exists IS NULL, 'CREATE INDEX `idx_outbox_dead_letters_organization_id` ON `outbox_dead_letters` (`organization_id`)', 'SELECT 1');
+PREPARE stmt FROM @_sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
 
 CREATE TABLE IF NOT EXISTS `idempotency_keys` (
     `id` CHAR(36) NOT NULL PRIMARY KEY,
@@ -439,6 +448,9 @@ CREATE TABLE IF NOT EXISTS `organization_policy_inheritance` (
     CONSTRAINT fk_organization_policy_inheritance_organization_id_org_5d6d705e FOREIGN KEY (`organization_id`) REFERENCES `organizations`(`id`) ON DELETE CASCADE,
     CONSTRAINT fk_organization_policy_inheritance_source_organization_698f8308 FOREIGN KEY (`source_organization_id`) REFERENCES `organizations`(`id`) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+SET @_idx_exists := (SELECT INDEX_NAME FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'organization_policy_inheritance' AND INDEX_NAME = 'idx_organization_policy_inheritance_source_organization_id' LIMIT 1);
+SET @_sql := IF(@_idx_exists IS NULL, 'CREATE INDEX `idx_organization_policy_inheritance_source_organization_id` ON `organization_policy_inheritance` (`source_organization_id`)', 'SELECT 1');
+PREPARE stmt FROM @_sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
 
 
 -- 分组：20_identity.yaml
@@ -498,6 +510,9 @@ SET @_sql := IF(@_col_exists IS NULL,   'ALTER TABLE `users` ADD COLUMN gen_user
 PREPARE stmt FROM @_sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
 SET @_idx_exists := (SELECT INDEX_NAME FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'users' AND INDEX_NAME = 'idx_users_org_status' LIMIT 1);
 SET @_sql := IF(@_idx_exists IS NULL, 'CREATE INDEX `idx_users_org_status` ON `users` (`organization_id`, `status`, `gen_users_org_status`)', 'SELECT 1');
+PREPARE stmt FROM @_sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+SET @_idx_exists := (SELECT INDEX_NAME FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'users' AND INDEX_NAME = 'idx_users_signup_application_id' LIMIT 1);
+SET @_sql := IF(@_idx_exists IS NULL, 'CREATE INDEX `idx_users_signup_application_id` ON `users` (`signup_application_id`)', 'SELECT 1');
 PREPARE stmt FROM @_sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
 
 CREATE TABLE IF NOT EXISTS `user_signin_tracking` (
@@ -629,6 +644,9 @@ SET @_sql := IF(@_col_exists IS NULL,   'ALTER TABLE `user_profiles` ADD COLUMN 
 PREPARE stmt FROM @_sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
 SET @_idx_exists := (SELECT INDEX_NAME FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'user_profiles' AND INDEX_NAME = 'idx_users_phone_deleted' LIMIT 1);
 SET @_sql := IF(@_idx_exists IS NULL, 'CREATE INDEX `idx_users_phone_deleted` ON `user_profiles` (`phone`(255), `gen_users_phone_deleted`)', 'SELECT 1');
+PREPARE stmt FROM @_sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+SET @_idx_exists := (SELECT INDEX_NAME FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'user_profiles' AND INDEX_NAME = 'idx_user_profiles_organization_id' LIMIT 1);
+SET @_sql := IF(@_idx_exists IS NULL, 'CREATE INDEX `idx_user_profiles_organization_id` ON `user_profiles` (`organization_id`)', 'SELECT 1');
 PREPARE stmt FROM @_sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
 DROP TRIGGER IF EXISTS trg_user_profiles_org_insert;
 CREATE TRIGGER trg_user_profiles_org_insert BEFORE INSERT ON `user_profiles` FOR EACH ROW SET NEW.organization_id = (SELECT u.organization_id FROM `users` u WHERE u.id = NEW.user_id);
@@ -1128,6 +1146,9 @@ CREATE TABLE IF NOT EXISTS `agents` (
     CONSTRAINT fk_agents_application_id_applications FOREIGN KEY (`application_id`) REFERENCES `applications`(`id`) ON DELETE SET NULL,
     CONSTRAINT fk_agents_organization_id_organizations FOREIGN KEY (`organization_id`) REFERENCES `organizations`(`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+SET @_idx_exists := (SELECT INDEX_NAME FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'agents' AND INDEX_NAME = 'idx_agents_application_id' LIMIT 1);
+SET @_sql := IF(@_idx_exists IS NULL, 'CREATE INDEX `idx_agents_application_id` ON `agents` (`application_id`)', 'SELECT 1');
+PREPARE stmt FROM @_sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
 
 CREATE TABLE IF NOT EXISTS `verifications` (
     `id` CHAR(36) NOT NULL PRIMARY KEY,
@@ -1159,6 +1180,15 @@ PREPARE stmt FROM @_sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
 -- INDEX idx_verifications_recipient_code_type_pending: predicate status = 'pending' (MySQL 不支持 WHERE 子句，降级为普通索引)
 SET @_idx_exists := (SELECT INDEX_NAME FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'verifications' AND INDEX_NAME = 'idx_verifications_recipient_code_type_pending' LIMIT 1);
 SET @_sql := IF(@_idx_exists IS NULL, 'CREATE INDEX `idx_verifications_recipient_code_type_pending` ON `verifications` (`recipient`(255), `code`(255), `type`(255))', 'SELECT 1');
+PREPARE stmt FROM @_sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+SET @_idx_exists := (SELECT INDEX_NAME FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'verifications' AND INDEX_NAME = 'idx_verifications_application_id' LIMIT 1);
+SET @_sql := IF(@_idx_exists IS NULL, 'CREATE INDEX `idx_verifications_application_id` ON `verifications` (`application_id`)', 'SELECT 1');
+PREPARE stmt FROM @_sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+SET @_idx_exists := (SELECT INDEX_NAME FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'verifications' AND INDEX_NAME = 'idx_verifications_provider_id' LIMIT 1);
+SET @_sql := IF(@_idx_exists IS NULL, 'CREATE INDEX `idx_verifications_provider_id` ON `verifications` (`provider_id`)', 'SELECT 1');
+PREPARE stmt FROM @_sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+SET @_idx_exists := (SELECT INDEX_NAME FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'verifications' AND INDEX_NAME = 'idx_verifications_user_id' LIMIT 1);
+SET @_sql := IF(@_idx_exists IS NULL, 'CREATE INDEX `idx_verifications_user_id` ON `verifications` (`user_id`)', 'SELECT 1');
 PREPARE stmt FROM @_sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
 
 CREATE TABLE IF NOT EXISTS `captcha_providers` (
@@ -1221,6 +1251,9 @@ CREATE TABLE IF NOT EXISTS `webhook_events` (
     `revision` BIGINT NOT NULL DEFAULT 1,
     CONSTRAINT fk_webhook_events_webhook_id_webhooks FOREIGN KEY (`webhook_id`) REFERENCES `webhooks`(`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+SET @_idx_exists := (SELECT INDEX_NAME FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'webhook_events' AND INDEX_NAME = 'idx_webhook_events_webhook_id' LIMIT 1);
+SET @_sql := IF(@_idx_exists IS NULL, 'CREATE INDEX `idx_webhook_events_webhook_id` ON `webhook_events` (`webhook_id`)', 'SELECT 1');
+PREPARE stmt FROM @_sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
 
 CREATE TABLE IF NOT EXISTS `web3_identity_mappings` (
     `id` CHAR(36) NOT NULL PRIMARY KEY,
@@ -1286,6 +1319,9 @@ PREPARE stmt FROM @_sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
 SET @_idx_exists := (SELECT INDEX_NAME FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'identity_verifications' AND INDEX_NAME = 'idx_idv_provider_ref' LIMIT 1);
 SET @_sql := IF(@_idx_exists IS NULL, 'CREATE INDEX `idx_idv_provider_ref` ON `identity_verifications` (`provider`, `provider_ref`)', 'SELECT 1');
 PREPARE stmt FROM @_sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+SET @_idx_exists := (SELECT INDEX_NAME FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'identity_verifications' AND INDEX_NAME = 'idx_identity_verifications_user_id' LIMIT 1);
+SET @_sql := IF(@_idx_exists IS NULL, 'CREATE INDEX `idx_identity_verifications_user_id` ON `identity_verifications` (`user_id`)', 'SELECT 1');
+PREPARE stmt FROM @_sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
 
 CREATE TABLE IF NOT EXISTS `user_face_templates` (
     `id` CHAR(36) NOT NULL COMMENT 'Template primary key' PRIMARY KEY,
@@ -1342,6 +1378,9 @@ CREATE TABLE IF NOT EXISTS `app_client_jwks_uris` (
     CONSTRAINT fk_app_client_jwks_uris_application_id_applications FOREIGN KEY (`application_id`) REFERENCES `applications`(`id`) ON DELETE CASCADE,
     CONSTRAINT fk_app_client_jwks_uris_organization_id_organizations FOREIGN KEY (`organization_id`) REFERENCES `organizations`(`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+SET @_idx_exists := (SELECT INDEX_NAME FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'app_client_jwks_uris' AND INDEX_NAME = 'idx_app_client_jwks_uris_organization_id' LIMIT 1);
+SET @_sql := IF(@_idx_exists IS NULL, 'CREATE INDEX `idx_app_client_jwks_uris_organization_id` ON `app_client_jwks_uris` (`organization_id`)', 'SELECT 1');
+PREPARE stmt FROM @_sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
 
 
 -- 分组：30_authz.yaml
@@ -1452,6 +1491,9 @@ PREPARE stmt FROM @_sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
 SET @_idx_exists := (SELECT INDEX_NAME FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'groups' AND INDEX_NAME = 'idx_groups_org_enabled' LIMIT 1);
 SET @_sql := IF(@_idx_exists IS NULL, 'CREATE INDEX `idx_groups_org_enabled` ON `groups` (`organization_id`, `is_enabled`)', 'SELECT 1');
 PREPARE stmt FROM @_sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+SET @_idx_exists := (SELECT INDEX_NAME FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'groups' AND INDEX_NAME = 'idx_groups_parent_id' LIMIT 1);
+SET @_sql := IF(@_idx_exists IS NULL, 'CREATE INDEX `idx_groups_parent_id` ON `groups` (`parent_id`)', 'SELECT 1');
+PREPARE stmt FROM @_sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
 
 CREATE TABLE IF NOT EXISTS `user_group_memberships` (
     `user_id` CHAR(36) NOT NULL,
@@ -1507,6 +1549,12 @@ CREATE TABLE IF NOT EXISTS `resources` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 SET @_idx_exists := (SELECT INDEX_NAME FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'resources' AND INDEX_NAME = 'idx_resources_type' LIMIT 1);
 SET @_sql := IF(@_idx_exists IS NULL, 'CREATE INDEX `idx_resources_type` ON `resources` (`type`)', 'SELECT 1');
+PREPARE stmt FROM @_sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+SET @_idx_exists := (SELECT INDEX_NAME FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'resources' AND INDEX_NAME = 'idx_resources_application_id' LIMIT 1);
+SET @_sql := IF(@_idx_exists IS NULL, 'CREATE INDEX `idx_resources_application_id` ON `resources` (`application_id`)', 'SELECT 1');
+PREPARE stmt FROM @_sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+SET @_idx_exists := (SELECT INDEX_NAME FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'resources' AND INDEX_NAME = 'idx_resources_created_by' LIMIT 1);
+SET @_sql := IF(@_idx_exists IS NULL, 'CREATE INDEX `idx_resources_created_by` ON `resources` (`created_by`)', 'SELECT 1');
 PREPARE stmt FROM @_sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
 
 CREATE TABLE IF NOT EXISTS `models` (
@@ -1574,6 +1622,12 @@ CREATE TABLE IF NOT EXISTS `enforcers` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 SET @_idx_exists := (SELECT INDEX_NAME FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'enforcers' AND INDEX_NAME = 'idx_enforcers_is_enabled' LIMIT 1);
 SET @_sql := IF(@_idx_exists IS NULL, 'CREATE INDEX `idx_enforcers_is_enabled` ON `enforcers` (`is_enabled`)', 'SELECT 1');
+PREPARE stmt FROM @_sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+SET @_idx_exists := (SELECT INDEX_NAME FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'enforcers' AND INDEX_NAME = 'idx_enforcers_adapter_id' LIMIT 1);
+SET @_sql := IF(@_idx_exists IS NULL, 'CREATE INDEX `idx_enforcers_adapter_id` ON `enforcers` (`adapter_id`)', 'SELECT 1');
+PREPARE stmt FROM @_sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+SET @_idx_exists := (SELECT INDEX_NAME FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'enforcers' AND INDEX_NAME = 'idx_enforcers_model_id' LIMIT 1);
+SET @_sql := IF(@_idx_exists IS NULL, 'CREATE INDEX `idx_enforcers_model_id` ON `enforcers` (`model_id`)', 'SELECT 1');
 PREPARE stmt FROM @_sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
 
 CREATE TABLE IF NOT EXISTS `syncers` (
@@ -1653,6 +1707,9 @@ SET @_sql := IF(@_idx_exists IS NULL, 'CREATE INDEX `idx_relation_tuples_object`
 PREPARE stmt FROM @_sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
 SET @_idx_exists := (SELECT INDEX_NAME FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'relation_tuples' AND INDEX_NAME = 'idx_relation_tuples_subject' LIMIT 1);
 SET @_sql := IF(@_idx_exists IS NULL, 'CREATE INDEX `idx_relation_tuples_subject` ON `relation_tuples` (`subject`(255))', 'SELECT 1');
+PREPARE stmt FROM @_sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+SET @_idx_exists := (SELECT INDEX_NAME FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'relation_tuples' AND INDEX_NAME = 'idx_relation_tuples_namespace_id' LIMIT 1);
+SET @_sql := IF(@_idx_exists IS NULL, 'CREATE INDEX `idx_relation_tuples_namespace_id` ON `relation_tuples` (`namespace_id`)', 'SELECT 1');
 PREPARE stmt FROM @_sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
 
 
@@ -1868,6 +1925,9 @@ PREPARE stmt FROM @_sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
 SET @_idx_exists := (SELECT INDEX_NAME FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'login_challenges' AND INDEX_NAME = 'idx_login_challenges_application_id' LIMIT 1);
 SET @_sql := IF(@_idx_exists IS NULL, 'CREATE INDEX `idx_login_challenges_application_id` ON `login_challenges` (`application_id`)', 'SELECT 1');
 PREPARE stmt FROM @_sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+SET @_idx_exists := (SELECT INDEX_NAME FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'login_challenges' AND INDEX_NAME = 'idx_login_challenges_organization_id' LIMIT 1);
+SET @_sql := IF(@_idx_exists IS NULL, 'CREATE INDEX `idx_login_challenges_organization_id` ON `login_challenges` (`organization_id`)', 'SELECT 1');
+PREPARE stmt FROM @_sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
 
 CREATE TABLE IF NOT EXISTS `webauthn_credentials` (
     `id` CHAR(36) NOT NULL PRIMARY KEY,
@@ -1918,6 +1978,9 @@ SET @_sql := IF(@_idx_exists IS NULL, 'CREATE INDEX `idx_webauthn_challenges_use
 PREPARE stmt FROM @_sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
 SET @_idx_exists := (SELECT INDEX_NAME FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'webauthn_challenges' AND INDEX_NAME = 'idx_webauthn_challenges_expires_at' LIMIT 1);
 SET @_sql := IF(@_idx_exists IS NULL, 'CREATE INDEX `idx_webauthn_challenges_expires_at` ON `webauthn_challenges` (`expires_at`)', 'SELECT 1');
+PREPARE stmt FROM @_sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+SET @_idx_exists := (SELECT INDEX_NAME FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'webauthn_challenges' AND INDEX_NAME = 'idx_webauthn_challenges_organization_id' LIMIT 1);
+SET @_sql := IF(@_idx_exists IS NULL, 'CREATE INDEX `idx_webauthn_challenges_organization_id` ON `webauthn_challenges` (`organization_id`)', 'SELECT 1');
 PREPARE stmt FROM @_sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
 
 CREATE TABLE IF NOT EXISTS `trusted_devices` (
@@ -1972,6 +2035,9 @@ PREPARE stmt FROM @_sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
 SET @_idx_exists := (SELECT INDEX_NAME FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'remember_me_families' AND INDEX_NAME = 'idx_remember_me_families_expires_at' LIMIT 1);
 SET @_sql := IF(@_idx_exists IS NULL, 'CREATE INDEX `idx_remember_me_families_expires_at` ON `remember_me_families` (`expires_at`)', 'SELECT 1');
 PREPARE stmt FROM @_sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+SET @_idx_exists := (SELECT INDEX_NAME FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'remember_me_families' AND INDEX_NAME = 'idx_remember_me_families_application_id' LIMIT 1);
+SET @_sql := IF(@_idx_exists IS NULL, 'CREATE INDEX `idx_remember_me_families_application_id` ON `remember_me_families` (`application_id`)', 'SELECT 1');
+PREPARE stmt FROM @_sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
 
 CREATE TABLE IF NOT EXISTS `remember_me_tokens` (
     `id` CHAR(36) NOT NULL COMMENT 'Remember-me token primary key (UUID)' PRIMARY KEY,
@@ -1994,6 +2060,9 @@ PREPARE stmt FROM @_sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
 -- INDEX idx_remember_me_tokens_expires_at: predicate consumed_at IS NULL (MySQL 不支持 WHERE 子句，降级为普通索引)
 SET @_idx_exists := (SELECT INDEX_NAME FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'remember_me_tokens' AND INDEX_NAME = 'idx_remember_me_tokens_expires_at' LIMIT 1);
 SET @_sql := IF(@_idx_exists IS NULL, 'CREATE INDEX `idx_remember_me_tokens_expires_at` ON `remember_me_tokens` (`expires_at`)', 'SELECT 1');
+PREPARE stmt FROM @_sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+SET @_idx_exists := (SELECT INDEX_NAME FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'remember_me_tokens' AND INDEX_NAME = 'idx_remember_me_tokens_organization_id' LIMIT 1);
+SET @_sql := IF(@_idx_exists IS NULL, 'CREATE INDEX `idx_remember_me_tokens_organization_id` ON `remember_me_tokens` (`organization_id`)', 'SELECT 1');
 PREPARE stmt FROM @_sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
 
 
@@ -2024,6 +2093,12 @@ CREATE TABLE IF NOT EXISTS `authorization_codes` (
 SET @_idx_exists := (SELECT INDEX_NAME FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'authorization_codes' AND INDEX_NAME = 'idx_authorization_codes_expires_at' LIMIT 1);
 SET @_sql := IF(@_idx_exists IS NULL, 'CREATE INDEX `idx_authorization_codes_expires_at` ON `authorization_codes` (`expires_at`)', 'SELECT 1');
 PREPARE stmt FROM @_sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+SET @_idx_exists := (SELECT INDEX_NAME FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'authorization_codes' AND INDEX_NAME = 'idx_authorization_codes_application_id' LIMIT 1);
+SET @_sql := IF(@_idx_exists IS NULL, 'CREATE INDEX `idx_authorization_codes_application_id` ON `authorization_codes` (`application_id`)', 'SELECT 1');
+PREPARE stmt FROM @_sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+SET @_idx_exists := (SELECT INDEX_NAME FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'authorization_codes' AND INDEX_NAME = 'idx_authorization_codes_user_id' LIMIT 1);
+SET @_sql := IF(@_idx_exists IS NULL, 'CREATE INDEX `idx_authorization_codes_user_id` ON `authorization_codes` (`user_id`)', 'SELECT 1');
+PREPARE stmt FROM @_sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
 
 CREATE TABLE IF NOT EXISTS `consents` (
     `id` CHAR(36) NOT NULL PRIMARY KEY,
@@ -2052,6 +2127,9 @@ PREPARE stmt FROM @_sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
 SET @_idx_exists := (SELECT INDEX_NAME FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'consents' AND INDEX_NAME = 'idx_consents_user_active' LIMIT 1);
 SET @_sql := IF(@_idx_exists IS NULL, 'CREATE INDEX `idx_consents_user_active` ON `consents` (`user_id`, `application_id`)', 'SELECT 1');
 PREPARE stmt FROM @_sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+SET @_idx_exists := (SELECT INDEX_NAME FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'consents' AND INDEX_NAME = 'idx_consents_organization_id' LIMIT 1);
+SET @_sql := IF(@_idx_exists IS NULL, 'CREATE INDEX `idx_consents_organization_id` ON `consents` (`organization_id`)', 'SELECT 1');
+PREPARE stmt FROM @_sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
 
 CREATE TABLE IF NOT EXISTS `device_auth_codes` (
     `id` CHAR(36) NOT NULL PRIMARY KEY,
@@ -2076,6 +2154,12 @@ CREATE TABLE IF NOT EXISTS `device_auth_codes` (
     CONSTRAINT fk_device_auth_codes_organization_id_organizations FOREIGN KEY (`organization_id`) REFERENCES `organizations`(`id`) ON DELETE CASCADE,
     CONSTRAINT fk_device_auth_codes_user_id_users FOREIGN KEY (`user_id`) REFERENCES `users`(`id`) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+SET @_idx_exists := (SELECT INDEX_NAME FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'device_auth_codes' AND INDEX_NAME = 'idx_device_auth_codes_organization_id' LIMIT 1);
+SET @_sql := IF(@_idx_exists IS NULL, 'CREATE INDEX `idx_device_auth_codes_organization_id` ON `device_auth_codes` (`organization_id`)', 'SELECT 1');
+PREPARE stmt FROM @_sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+SET @_idx_exists := (SELECT INDEX_NAME FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'device_auth_codes' AND INDEX_NAME = 'idx_device_auth_codes_user_id' LIMIT 1);
+SET @_sql := IF(@_idx_exists IS NULL, 'CREATE INDEX `idx_device_auth_codes_user_id` ON `device_auth_codes` (`user_id`)', 'SELECT 1');
+PREPARE stmt FROM @_sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
 
 CREATE TABLE IF NOT EXISTS `qr_code_sessions` (
     `id` CHAR(36) NOT NULL PRIMARY KEY,
@@ -2098,6 +2182,15 @@ CREATE TABLE IF NOT EXISTS `qr_code_sessions` (
     CONSTRAINT fk_qr_code_sessions_organization_id_organizations FOREIGN KEY (`organization_id`) REFERENCES `organizations`(`id`) ON DELETE CASCADE,
     CONSTRAINT fk_qr_code_sessions_user_id_users FOREIGN KEY (`user_id`) REFERENCES `users`(`id`) ON DELETE CASCADE ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+SET @_idx_exists := (SELECT INDEX_NAME FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'qr_code_sessions' AND INDEX_NAME = 'idx_qr_code_sessions_application_id' LIMIT 1);
+SET @_sql := IF(@_idx_exists IS NULL, 'CREATE INDEX `idx_qr_code_sessions_application_id` ON `qr_code_sessions` (`application_id`)', 'SELECT 1');
+PREPARE stmt FROM @_sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+SET @_idx_exists := (SELECT INDEX_NAME FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'qr_code_sessions' AND INDEX_NAME = 'idx_qr_code_sessions_organization_id' LIMIT 1);
+SET @_sql := IF(@_idx_exists IS NULL, 'CREATE INDEX `idx_qr_code_sessions_organization_id` ON `qr_code_sessions` (`organization_id`)', 'SELECT 1');
+PREPARE stmt FROM @_sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+SET @_idx_exists := (SELECT INDEX_NAME FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'qr_code_sessions' AND INDEX_NAME = 'idx_qr_code_sessions_user_id' LIMIT 1);
+SET @_sql := IF(@_idx_exists IS NULL, 'CREATE INDEX `idx_qr_code_sessions_user_id` ON `qr_code_sessions` (`user_id`)', 'SELECT 1');
+PREPARE stmt FROM @_sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
 
 CREATE TABLE IF NOT EXISTS `web3_nonces` (
     `id` CHAR(36) NOT NULL PRIMARY KEY,
@@ -2113,6 +2206,12 @@ CREATE TABLE IF NOT EXISTS `web3_nonces` (
     CONSTRAINT fk_web3_nonces_application_id_applications FOREIGN KEY (`application_id`) REFERENCES `applications`(`id`) ON DELETE CASCADE,
     CONSTRAINT fk_web3_nonces_organization_id_organizations FOREIGN KEY (`organization_id`) REFERENCES `organizations`(`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+SET @_idx_exists := (SELECT INDEX_NAME FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'web3_nonces' AND INDEX_NAME = 'idx_web3_nonces_application_id' LIMIT 1);
+SET @_sql := IF(@_idx_exists IS NULL, 'CREATE INDEX `idx_web3_nonces_application_id` ON `web3_nonces` (`application_id`)', 'SELECT 1');
+PREPARE stmt FROM @_sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+SET @_idx_exists := (SELECT INDEX_NAME FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'web3_nonces' AND INDEX_NAME = 'idx_web3_nonces_organization_id' LIMIT 1);
+SET @_sql := IF(@_idx_exists IS NULL, 'CREATE INDEX `idx_web3_nonces_organization_id` ON `web3_nonces` (`organization_id`)', 'SELECT 1');
+PREPARE stmt FROM @_sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
 
 CREATE TABLE IF NOT EXISTS `face_id_sessions` (
     `id` CHAR(36) NOT NULL PRIMARY KEY,
@@ -2129,6 +2228,9 @@ CREATE TABLE IF NOT EXISTS `face_id_sessions` (
     CONSTRAINT uq_face_id_sessions_session_id UNIQUE (`session_id`(255)),
     CONSTRAINT fk_face_id_sessions_user_id_users FOREIGN KEY (`user_id`) REFERENCES `users`(`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+SET @_idx_exists := (SELECT INDEX_NAME FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'face_id_sessions' AND INDEX_NAME = 'idx_face_id_sessions_user_id' LIMIT 1);
+SET @_sql := IF(@_idx_exists IS NULL, 'CREATE INDEX `idx_face_id_sessions_user_id` ON `face_id_sessions` (`user_id`)', 'SELECT 1');
+PREPARE stmt FROM @_sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
 
 CREATE TABLE IF NOT EXISTS `cas_tickets` (
     `id` CHAR(36) NOT NULL PRIMARY KEY,
@@ -2146,6 +2248,9 @@ CREATE TABLE IF NOT EXISTS `cas_tickets` (
     CONSTRAINT uq_cas_tickets_pgt_iou UNIQUE (`pgt_iou`(255)),
     CONSTRAINT fk_cas_tickets_user_id_users FOREIGN KEY (`user_id`) REFERENCES `users`(`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+SET @_idx_exists := (SELECT INDEX_NAME FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'cas_tickets' AND INDEX_NAME = 'idx_cas_tickets_user_id' LIMIT 1);
+SET @_sql := IF(@_idx_exists IS NULL, 'CREATE INDEX `idx_cas_tickets_user_id` ON `cas_tickets` (`user_id`)', 'SELECT 1');
+PREPARE stmt FROM @_sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
 
 CREATE TABLE IF NOT EXISTS `kerberos_tickets` (
     `id` CHAR(36) NOT NULL PRIMARY KEY,
@@ -2159,6 +2264,9 @@ CREATE TABLE IF NOT EXISTS `kerberos_tickets` (
     CONSTRAINT uq_kerberos_tickets_ticket_id UNIQUE (`ticket_id`(255)),
     CONSTRAINT fk_kerberos_tickets_user_id_users FOREIGN KEY (`user_id`) REFERENCES `users`(`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+SET @_idx_exists := (SELECT INDEX_NAME FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'kerberos_tickets' AND INDEX_NAME = 'idx_kerberos_tickets_user_id' LIMIT 1);
+SET @_sql := IF(@_idx_exists IS NULL, 'CREATE INDEX `idx_kerberos_tickets_user_id` ON `kerberos_tickets` (`user_id`)', 'SELECT 1');
+PREPARE stmt FROM @_sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
 
 
 -- 分组：60_audit.yaml
@@ -2312,6 +2420,12 @@ PREPARE stmt FROM @_sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
 SET @_idx_exists := (SELECT INDEX_NAME FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'cross_tenant_operations' AND INDEX_NAME = 'idx_cross_tenant_operations_target' LIMIT 1);
 SET @_sql := IF(@_idx_exists IS NULL, 'CREATE INDEX `idx_cross_tenant_operations_target` ON `cross_tenant_operations` (`target_tenant`, `expires_at`)', 'SELECT 1');
 PREPARE stmt FROM @_sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+SET @_idx_exists := (SELECT INDEX_NAME FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'cross_tenant_operations' AND INDEX_NAME = 'idx_cross_tenant_operations_approved_by' LIMIT 1);
+SET @_sql := IF(@_idx_exists IS NULL, 'CREATE INDEX `idx_cross_tenant_operations_approved_by` ON `cross_tenant_operations` (`approved_by`)', 'SELECT 1');
+PREPARE stmt FROM @_sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+SET @_idx_exists := (SELECT INDEX_NAME FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'cross_tenant_operations' AND INDEX_NAME = 'idx_cross_tenant_operations_source_tenant' LIMIT 1);
+SET @_sql := IF(@_idx_exists IS NULL, 'CREATE INDEX `idx_cross_tenant_operations_source_tenant` ON `cross_tenant_operations` (`source_tenant`)', 'SELECT 1');
+PREPARE stmt FROM @_sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
 
 CREATE TABLE IF NOT EXISTS `authorization_audit_records` (
     `id` CHAR(36) NOT NULL PRIMARY KEY,
@@ -2350,6 +2464,12 @@ SET @_sql := IF(@_idx_exists IS NULL, 'CREATE INDEX `idx_authorization_audit_ten
 PREPARE stmt FROM @_sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
 SET @_idx_exists := (SELECT INDEX_NAME FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'authorization_audit_records' AND INDEX_NAME = 'idx_authorization_audit_ticket' LIMIT 1);
 SET @_sql := IF(@_idx_exists IS NULL, 'CREATE INDEX `idx_authorization_audit_ticket` ON `authorization_audit_records` (`ticket_id`)', 'SELECT 1');
+PREPARE stmt FROM @_sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+SET @_idx_exists := (SELECT INDEX_NAME FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'authorization_audit_records' AND INDEX_NAME = 'idx_authorization_audit_records_scope_id' LIMIT 1);
+SET @_sql := IF(@_idx_exists IS NULL, 'CREATE INDEX `idx_authorization_audit_records_scope_id` ON `authorization_audit_records` (`scope_id`)', 'SELECT 1');
+PREPARE stmt FROM @_sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+SET @_idx_exists := (SELECT INDEX_NAME FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'authorization_audit_records' AND INDEX_NAME = 'idx_authorization_audit_records_target_tenant' LIMIT 1);
+SET @_sql := IF(@_idx_exists IS NULL, 'CREATE INDEX `idx_authorization_audit_records_target_tenant` ON `authorization_audit_records` (`target_tenant`)', 'SELECT 1');
 PREPARE stmt FROM @_sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
 
 
@@ -2486,6 +2606,9 @@ PREPARE stmt FROM @_sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
 SET @_idx_exists := (SELECT INDEX_NAME FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'payments' AND INDEX_NAME = 'idx_payments_user_id' LIMIT 1);
 SET @_sql := IF(@_idx_exists IS NULL, 'CREATE INDEX `idx_payments_user_id` ON `payments` (`user_id`)', 'SELECT 1');
 PREPARE stmt FROM @_sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+SET @_idx_exists := (SELECT INDEX_NAME FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'payments' AND INDEX_NAME = 'idx_payments_order_id' LIMIT 1);
+SET @_sql := IF(@_idx_exists IS NULL, 'CREATE INDEX `idx_payments_order_id` ON `payments` (`order_id`)', 'SELECT 1');
+PREPARE stmt FROM @_sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
 
 CREATE TABLE IF NOT EXISTS `transactions` (
     `id` CHAR(36) NOT NULL PRIMARY KEY,
@@ -2525,6 +2648,9 @@ SET @_sql := IF(@_idx_exists IS NULL, 'CREATE INDEX `idx_transactions_user` ON `
 PREPARE stmt FROM @_sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
 SET @_idx_exists := (SELECT INDEX_NAME FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'transactions' AND INDEX_NAME = 'idx_transactions_status' LIMIT 1);
 SET @_sql := IF(@_idx_exists IS NULL, 'CREATE INDEX `idx_transactions_status` ON `transactions` (`status`)', 'SELECT 1');
+PREPARE stmt FROM @_sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+SET @_idx_exists := (SELECT INDEX_NAME FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'transactions' AND INDEX_NAME = 'idx_transactions_provider_id' LIMIT 1);
+SET @_sql := IF(@_idx_exists IS NULL, 'CREATE INDEX `idx_transactions_provider_id` ON `transactions` (`provider_id`)', 'SELECT 1');
 PREPARE stmt FROM @_sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
 
 CREATE TABLE IF NOT EXISTS `plans` (
@@ -2595,6 +2721,12 @@ CREATE TABLE IF NOT EXISTS `subscriptions` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 SET @_idx_exists := (SELECT INDEX_NAME FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'subscriptions' AND INDEX_NAME = 'idx_subscriptions_user_id' LIMIT 1);
 SET @_sql := IF(@_idx_exists IS NULL, 'CREATE INDEX `idx_subscriptions_user_id` ON `subscriptions` (`user_id`)', 'SELECT 1');
+PREPARE stmt FROM @_sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+SET @_idx_exists := (SELECT INDEX_NAME FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'subscriptions' AND INDEX_NAME = 'idx_subscriptions_plan_id' LIMIT 1);
+SET @_sql := IF(@_idx_exists IS NULL, 'CREATE INDEX `idx_subscriptions_plan_id` ON `subscriptions` (`plan_id`)', 'SELECT 1');
+PREPARE stmt FROM @_sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+SET @_idx_exists := (SELECT INDEX_NAME FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'subscriptions' AND INDEX_NAME = 'idx_subscriptions_pricing_id' LIMIT 1);
+SET @_sql := IF(@_idx_exists IS NULL, 'CREATE INDEX `idx_subscriptions_pricing_id` ON `subscriptions` (`pricing_id`)', 'SELECT 1');
 PREPARE stmt FROM @_sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
 
 CREATE TABLE IF NOT EXISTS `coupons` (
@@ -2711,6 +2843,9 @@ PREPARE stmt FROM @_sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
 SET @_idx_exists := (SELECT INDEX_NAME FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'pay_channel_configs' AND INDEX_NAME = 'idx_pay_channel_configs_channel_env' LIMIT 1);
 SET @_sql := IF(@_idx_exists IS NULL, 'CREATE INDEX `idx_pay_channel_configs_channel_env` ON `pay_channel_configs` (`channel`, `environment`)', 'SELECT 1');
 PREPARE stmt FROM @_sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+SET @_idx_exists := (SELECT INDEX_NAME FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'pay_channel_configs' AND INDEX_NAME = 'idx_pay_channel_configs_provider_id' LIMIT 1);
+SET @_sql := IF(@_idx_exists IS NULL, 'CREATE INDEX `idx_pay_channel_configs_provider_id` ON `pay_channel_configs` (`provider_id`)', 'SELECT 1');
+PREPARE stmt FROM @_sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
 
 CREATE TABLE IF NOT EXISTS `pay_callback_receipts` (
     `id` CHAR(36) NOT NULL PRIMARY KEY,
@@ -2779,6 +2914,9 @@ PREPARE stmt FROM @_sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
 SET @_idx_exists := (SELECT INDEX_NAME FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'pay_refunds' AND INDEX_NAME = 'idx_pay_refunds_state' LIMIT 1);
 SET @_sql := IF(@_idx_exists IS NULL, 'CREATE INDEX `idx_pay_refunds_state` ON `pay_refunds` (`state`)', 'SELECT 1');
 PREPARE stmt FROM @_sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+SET @_idx_exists := (SELECT INDEX_NAME FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'pay_refunds' AND INDEX_NAME = 'idx_pay_refunds_organization_id' LIMIT 1);
+SET @_sql := IF(@_idx_exists IS NULL, 'CREATE INDEX `idx_pay_refunds_organization_id` ON `pay_refunds` (`organization_id`)', 'SELECT 1');
+PREPARE stmt FROM @_sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
 
 CREATE TABLE IF NOT EXISTS `pay_attempts` (
     `id` CHAR(36) NOT NULL PRIMARY KEY,
@@ -2814,6 +2952,9 @@ SET @_sql := IF(@_idx_exists IS NULL, 'CREATE INDEX `idx_pay_attempts_refund` ON
 PREPARE stmt FROM @_sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
 SET @_idx_exists := (SELECT INDEX_NAME FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'pay_attempts' AND INDEX_NAME = 'idx_pay_attempts_occurred' LIMIT 1);
 SET @_sql := IF(@_idx_exists IS NULL, 'CREATE INDEX `idx_pay_attempts_occurred` ON `pay_attempts` (`occurred_at`)', 'SELECT 1');
+PREPARE stmt FROM @_sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+SET @_idx_exists := (SELECT INDEX_NAME FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'pay_attempts' AND INDEX_NAME = 'idx_pay_attempts_organization_id' LIMIT 1);
+SET @_sql := IF(@_idx_exists IS NULL, 'CREATE INDEX `idx_pay_attempts_organization_id` ON `pay_attempts` (`organization_id`)', 'SELECT 1');
 PREPARE stmt FROM @_sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
 
 CREATE TABLE IF NOT EXISTS `pay_recon_batches` (
@@ -2871,6 +3012,9 @@ PREPARE stmt FROM @_sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
 SET @_idx_exists := (SELECT INDEX_NAME FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'pay_recon_items' AND INDEX_NAME = 'idx_pay_recon_items_resolved' LIMIT 1);
 SET @_sql := IF(@_idx_exists IS NULL, 'CREATE INDEX `idx_pay_recon_items_resolved` ON `pay_recon_items` (`resolved`)', 'SELECT 1');
 PREPARE stmt FROM @_sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+SET @_idx_exists := (SELECT INDEX_NAME FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'pay_recon_items' AND INDEX_NAME = 'idx_pay_recon_items_approved_by' LIMIT 1);
+SET @_sql := IF(@_idx_exists IS NULL, 'CREATE INDEX `idx_pay_recon_items_approved_by` ON `pay_recon_items` (`approved_by`)', 'SELECT 1');
+PREPARE stmt FROM @_sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
 
 
 -- 分组：75_ai_gateway.yaml
@@ -2911,6 +3055,9 @@ SET @_sql := IF(@_idx_exists IS NULL, 'CREATE INDEX `idx_llm_providers_org` ON `
 PREPARE stmt FROM @_sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
 SET @_idx_exists := (SELECT INDEX_NAME FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'llm_providers' AND INDEX_NAME = 'idx_llm_providers_status' LIMIT 1);
 SET @_sql := IF(@_idx_exists IS NULL, 'CREATE INDEX `idx_llm_providers_status` ON `llm_providers` (`status`)', 'SELECT 1');
+PREPARE stmt FROM @_sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+SET @_idx_exists := (SELECT INDEX_NAME FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'llm_providers' AND INDEX_NAME = 'idx_llm_providers_provider_id' LIMIT 1);
+SET @_sql := IF(@_idx_exists IS NULL, 'CREATE INDEX `idx_llm_providers_provider_id` ON `llm_providers` (`provider_id`)', 'SELECT 1');
 PREPARE stmt FROM @_sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
 
 CREATE TABLE IF NOT EXISTS `llm_models` (
@@ -2976,6 +3123,9 @@ SET @_sql := IF(@_idx_exists IS NULL, 'CREATE INDEX `idx_llm_routes_alias` ON `l
 PREPARE stmt FROM @_sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
 SET @_idx_exists := (SELECT INDEX_NAME FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'llm_routes' AND INDEX_NAME = 'idx_llm_routes_model' LIMIT 1);
 SET @_sql := IF(@_idx_exists IS NULL, 'CREATE INDEX `idx_llm_routes_model` ON `llm_routes` (`model_id`)', 'SELECT 1');
+PREPARE stmt FROM @_sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+SET @_idx_exists := (SELECT INDEX_NAME FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'llm_routes' AND INDEX_NAME = 'idx_llm_routes_organization_id' LIMIT 1);
+SET @_sql := IF(@_idx_exists IS NULL, 'CREATE INDEX `idx_llm_routes_organization_id` ON `llm_routes` (`organization_id`)', 'SELECT 1');
 PREPARE stmt FROM @_sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
 
 CREATE TABLE IF NOT EXISTS `llm_api_keys` (
@@ -3048,6 +3198,9 @@ CREATE TABLE IF NOT EXISTS `llm_price_versions` (
 SET @_idx_exists := (SELECT INDEX_NAME FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'llm_price_versions' AND INDEX_NAME = 'idx_llm_price_effective' LIMIT 1);
 SET @_sql := IF(@_idx_exists IS NULL, 'CREATE INDEX `idx_llm_price_effective` ON `llm_price_versions` (`effective_from`)', 'SELECT 1');
 PREPARE stmt FROM @_sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+SET @_idx_exists := (SELECT INDEX_NAME FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'llm_price_versions' AND INDEX_NAME = 'idx_llm_price_versions_organization_id' LIMIT 1);
+SET @_sql := IF(@_idx_exists IS NULL, 'CREATE INDEX `idx_llm_price_versions_organization_id` ON `llm_price_versions` (`organization_id`)', 'SELECT 1');
+PREPARE stmt FROM @_sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
 
 CREATE TABLE IF NOT EXISTS `llm_provider_health` (
     `id` CHAR(36) NOT NULL PRIMARY KEY,
@@ -3114,6 +3267,12 @@ PREPARE stmt FROM @_sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
 SET @_idx_exists := (SELECT INDEX_NAME FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'llm_usage_logs' AND INDEX_NAME = 'idx_llm_usage_created' LIMIT 1);
 SET @_sql := IF(@_idx_exists IS NULL, 'CREATE INDEX `idx_llm_usage_created` ON `llm_usage_logs` (`created_at`)', 'SELECT 1');
 PREPARE stmt FROM @_sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+SET @_idx_exists := (SELECT INDEX_NAME FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'llm_usage_logs' AND INDEX_NAME = 'idx_llm_usage_logs_model_id' LIMIT 1);
+SET @_sql := IF(@_idx_exists IS NULL, 'CREATE INDEX `idx_llm_usage_logs_model_id` ON `llm_usage_logs` (`model_id`)', 'SELECT 1');
+PREPARE stmt FROM @_sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+SET @_idx_exists := (SELECT INDEX_NAME FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'llm_usage_logs' AND INDEX_NAME = 'idx_llm_usage_logs_price_version_id' LIMIT 1);
+SET @_sql := IF(@_idx_exists IS NULL, 'CREATE INDEX `idx_llm_usage_logs_price_version_id` ON `llm_usage_logs` (`price_version_id`)', 'SELECT 1');
+PREPARE stmt FROM @_sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
 
 CREATE TABLE IF NOT EXISTS `llm_metering_events` (
     `id` CHAR(36) NOT NULL PRIMARY KEY,
@@ -3139,6 +3298,9 @@ SET @_sql := IF(@_idx_exists IS NULL, 'CREATE INDEX `idx_llm_metering_events_pro
 PREPARE stmt FROM @_sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
 SET @_idx_exists := (SELECT INDEX_NAME FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'llm_metering_events' AND INDEX_NAME = 'idx_llm_metering_events_event_type' LIMIT 1);
 SET @_sql := IF(@_idx_exists IS NULL, 'CREATE INDEX `idx_llm_metering_events_event_type` ON `llm_metering_events` (`event_type`)', 'SELECT 1');
+PREPARE stmt FROM @_sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+SET @_idx_exists := (SELECT INDEX_NAME FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'llm_metering_events' AND INDEX_NAME = 'idx_llm_metering_events_model_id' LIMIT 1);
+SET @_sql := IF(@_idx_exists IS NULL, 'CREATE INDEX `idx_llm_metering_events_model_id` ON `llm_metering_events` (`model_id`)', 'SELECT 1');
 PREPARE stmt FROM @_sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
 
 
@@ -3367,6 +3529,9 @@ PREPARE stmt FROM @_sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
 SET @_idx_exists := (SELECT INDEX_NAME FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'sites' AND INDEX_NAME = 'idx_sites_status' LIMIT 1);
 SET @_sql := IF(@_idx_exists IS NULL, 'CREATE INDEX `idx_sites_status` ON `sites` (`status`, `gen_sites_status`)', 'SELECT 1');
 PREPARE stmt FROM @_sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+SET @_idx_exists := (SELECT INDEX_NAME FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'sites' AND INDEX_NAME = 'idx_sites_cert_id' LIMIT 1);
+SET @_sql := IF(@_idx_exists IS NULL, 'CREATE INDEX `idx_sites_cert_id` ON `sites` (`cert_id`)', 'SELECT 1');
+PREPARE stmt FROM @_sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
 
 CREATE TABLE IF NOT EXISTS `keys` (
     `id` CHAR(36) NOT NULL PRIMARY KEY,
@@ -3408,6 +3573,9 @@ CREATE TABLE IF NOT EXISTS `notification_providers` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 SET @_idx_exists := (SELECT INDEX_NAME FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'notification_providers' AND INDEX_NAME = 'idx_notification_providers_organization_id' LIMIT 1);
 SET @_sql := IF(@_idx_exists IS NULL, 'CREATE INDEX `idx_notification_providers_organization_id` ON `notification_providers` (`organization_id`)', 'SELECT 1');
+PREPARE stmt FROM @_sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+SET @_idx_exists := (SELECT INDEX_NAME FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'notification_providers' AND INDEX_NAME = 'idx_notification_providers_provider_id' LIMIT 1);
+SET @_sql := IF(@_idx_exists IS NULL, 'CREATE INDEX `idx_notification_providers_provider_id` ON `notification_providers` (`provider_id`)', 'SELECT 1');
 PREPARE stmt FROM @_sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
 
 CREATE TABLE IF NOT EXISTS `radius_configs` (
@@ -3564,6 +3732,9 @@ PREPARE stmt FROM @_sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
 SET @_idx_exists := (SELECT INDEX_NAME FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'notifications' AND INDEX_NAME = 'idx_notifications_status_created' LIMIT 1);
 SET @_sql := IF(@_idx_exists IS NULL, 'CREATE INDEX `idx_notifications_status_created` ON `notifications` (`status`, `created_at`)', 'SELECT 1');
 PREPARE stmt FROM @_sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+SET @_idx_exists := (SELECT INDEX_NAME FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'notifications' AND INDEX_NAME = 'idx_notifications_provider_id' LIMIT 1);
+SET @_sql := IF(@_idx_exists IS NULL, 'CREATE INDEX `idx_notifications_provider_id` ON `notifications` (`provider_id`)', 'SELECT 1');
+PREPARE stmt FROM @_sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
 
 CREATE TABLE IF NOT EXISTS `user_notifications` (
     `id` CHAR(36) NOT NULL PRIMARY KEY,
@@ -3598,6 +3769,9 @@ PREPARE stmt FROM @_sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
 SET @_idx_exists := (SELECT INDEX_NAME FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'user_notifications' AND INDEX_NAME = 'idx_user_notifications_event' LIMIT 1);
 SET @_sql := IF(@_idx_exists IS NULL, 'CREATE INDEX `idx_user_notifications_event` ON `user_notifications` (`event_type`)', 'SELECT 1');
 PREPARE stmt FROM @_sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+SET @_idx_exists := (SELECT INDEX_NAME FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'user_notifications' AND INDEX_NAME = 'idx_user_notifications_user_id' LIMIT 1);
+SET @_sql := IF(@_idx_exists IS NULL, 'CREATE INDEX `idx_user_notifications_user_id` ON `user_notifications` (`user_id`)', 'SELECT 1');
+PREPARE stmt FROM @_sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
 
 CREATE TABLE IF NOT EXISTS `user_notification_replies` (
     `id` CHAR(36) NOT NULL PRIMARY KEY,
@@ -3614,6 +3788,12 @@ CREATE TABLE IF NOT EXISTS `user_notification_replies` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 SET @_idx_exists := (SELECT INDEX_NAME FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'user_notification_replies' AND INDEX_NAME = 'idx_user_notification_replies_notification' LIMIT 1);
 SET @_sql := IF(@_idx_exists IS NULL, 'CREATE INDEX `idx_user_notification_replies_notification` ON `user_notification_replies` (`notification_id`, `created_at`)', 'SELECT 1');
+PREPARE stmt FROM @_sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+SET @_idx_exists := (SELECT INDEX_NAME FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'user_notification_replies' AND INDEX_NAME = 'idx_user_notification_replies_organization_id' LIMIT 1);
+SET @_sql := IF(@_idx_exists IS NULL, 'CREATE INDEX `idx_user_notification_replies_organization_id` ON `user_notification_replies` (`organization_id`)', 'SELECT 1');
+PREPARE stmt FROM @_sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+SET @_idx_exists := (SELECT INDEX_NAME FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'user_notification_replies' AND INDEX_NAME = 'idx_user_notification_replies_user_id' LIMIT 1);
+SET @_sql := IF(@_idx_exists IS NULL, 'CREATE INDEX `idx_user_notification_replies_user_id` ON `user_notification_replies` (`user_id`)', 'SELECT 1');
 PREPARE stmt FROM @_sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
 
 CREATE TABLE IF NOT EXISTS `notification_preferences` (
@@ -3682,6 +3862,12 @@ CREATE TABLE IF NOT EXISTS `sod_rules` (
     CONSTRAINT fk_sod_rules_role_b_id_roles FOREIGN KEY (`role_b_id`) REFERENCES `roles`(`id`) ON DELETE CASCADE,
     CONSTRAINT fk_sod_rules_organization_id_organizations FOREIGN KEY (`organization_id`) REFERENCES `organizations`(`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+SET @_idx_exists := (SELECT INDEX_NAME FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'sod_rules' AND INDEX_NAME = 'idx_sod_rules_role_a_id' LIMIT 1);
+SET @_sql := IF(@_idx_exists IS NULL, 'CREATE INDEX `idx_sod_rules_role_a_id` ON `sod_rules` (`role_a_id`)', 'SELECT 1');
+PREPARE stmt FROM @_sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+SET @_idx_exists := (SELECT INDEX_NAME FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'sod_rules' AND INDEX_NAME = 'idx_sod_rules_role_b_id' LIMIT 1);
+SET @_sql := IF(@_idx_exists IS NULL, 'CREATE INDEX `idx_sod_rules_role_b_id` ON `sod_rules` (`role_b_id`)', 'SELECT 1');
+PREPARE stmt FROM @_sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
 
 CREATE TABLE IF NOT EXISTS `access_lifecycle` (
     `id` CHAR(36) NOT NULL PRIMARY KEY,
@@ -3714,6 +3900,12 @@ PREPARE stmt FROM @_sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
 -- INDEX idx_access_lifecycle_expires: predicate status = 'active' (MySQL 不支持 WHERE 子句，降级为普通索引)
 SET @_idx_exists := (SELECT INDEX_NAME FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'access_lifecycle' AND INDEX_NAME = 'idx_access_lifecycle_expires' LIMIT 1);
 SET @_sql := IF(@_idx_exists IS NULL, 'CREATE INDEX `idx_access_lifecycle_expires` ON `access_lifecycle` (`expires_at`)', 'SELECT 1');
+PREPARE stmt FROM @_sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+SET @_idx_exists := (SELECT INDEX_NAME FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'access_lifecycle' AND INDEX_NAME = 'idx_access_lifecycle_role_id' LIMIT 1);
+SET @_sql := IF(@_idx_exists IS NULL, 'CREATE INDEX `idx_access_lifecycle_role_id` ON `access_lifecycle` (`role_id`)', 'SELECT 1');
+PREPARE stmt FROM @_sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+SET @_idx_exists := (SELECT INDEX_NAME FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'access_lifecycle' AND INDEX_NAME = 'idx_access_lifecycle_user_id' LIMIT 1);
+SET @_sql := IF(@_idx_exists IS NULL, 'CREATE INDEX `idx_access_lifecycle_user_id` ON `access_lifecycle` (`user_id`)', 'SELECT 1');
 PREPARE stmt FROM @_sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
 
 CREATE TABLE IF NOT EXISTS `risk_signals` (
@@ -3756,6 +3948,9 @@ PREPARE stmt FROM @_sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
 SET @_idx_exists := (SELECT INDEX_NAME FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'risk_decisions' AND INDEX_NAME = 'idx_risk_decisions_created' LIMIT 1);
 SET @_sql := IF(@_idx_exists IS NULL, 'CREATE INDEX `idx_risk_decisions_created` ON `risk_decisions` (`created_at`)', 'SELECT 1');
 PREPARE stmt FROM @_sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+SET @_idx_exists := (SELECT INDEX_NAME FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'risk_decisions' AND INDEX_NAME = 'idx_risk_decisions_user_id' LIMIT 1);
+SET @_sql := IF(@_idx_exists IS NULL, 'CREATE INDEX `idx_risk_decisions_user_id` ON `risk_decisions` (`user_id`)', 'SELECT 1');
+PREPARE stmt FROM @_sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
 
 CREATE TABLE IF NOT EXISTS `session_governance` (
     `id` CHAR(36) NOT NULL PRIMARY KEY,
@@ -3774,6 +3969,9 @@ SET @_sql := IF(@_idx_exists IS NULL, 'CREATE INDEX `idx_session_governance_org_
 PREPARE stmt FROM @_sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
 SET @_idx_exists := (SELECT INDEX_NAME FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'session_governance' AND INDEX_NAME = 'idx_session_governance_created' LIMIT 1);
 SET @_sql := IF(@_idx_exists IS NULL, 'CREATE INDEX `idx_session_governance_created` ON `session_governance` (`created_at`)', 'SELECT 1');
+PREPARE stmt FROM @_sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+SET @_idx_exists := (SELECT INDEX_NAME FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'session_governance' AND INDEX_NAME = 'idx_session_governance_session_id' LIMIT 1);
+SET @_sql := IF(@_idx_exists IS NULL, 'CREATE INDEX `idx_session_governance_session_id` ON `session_governance` (`session_id`)', 'SELECT 1');
 PREPARE stmt FROM @_sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
 
 CREATE TABLE IF NOT EXISTS `identity_actions` (
@@ -3924,6 +4122,9 @@ PREPARE stmt FROM @_sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
 SET @_idx_exists := (SELECT INDEX_NAME FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'dsar_events' AND INDEX_NAME = 'idx_dsar_events_org_created' LIMIT 1);
 SET @_sql := IF(@_idx_exists IS NULL, 'CREATE INDEX `idx_dsar_events_org_created` ON `dsar_events` (`organization_id`, `created_at`)', 'SELECT 1');
 PREPARE stmt FROM @_sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+SET @_idx_exists := (SELECT INDEX_NAME FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'dsar_events' AND INDEX_NAME = 'idx_dsar_events_actor_id' LIMIT 1);
+SET @_sql := IF(@_idx_exists IS NULL, 'CREATE INDEX `idx_dsar_events_actor_id` ON `dsar_events` (`actor_id`)', 'SELECT 1');
+PREPARE stmt FROM @_sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
 
 CREATE TABLE IF NOT EXISTS `consent_records` (
     `id` CHAR(36) NOT NULL PRIMARY KEY,
@@ -3992,6 +4193,9 @@ CREATE TABLE IF NOT EXISTS `ticket_messages` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 SET @_idx_exists := (SELECT INDEX_NAME FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'ticket_messages' AND INDEX_NAME = 'idx_ticket_messages_ticket_created' LIMIT 1);
 SET @_sql := IF(@_idx_exists IS NULL, 'CREATE INDEX `idx_ticket_messages_ticket_created` ON `ticket_messages` (`ticket_id`, `created_at`)', 'SELECT 1');
+PREPARE stmt FROM @_sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+SET @_idx_exists := (SELECT INDEX_NAME FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'ticket_messages' AND INDEX_NAME = 'idx_ticket_messages_author_id' LIMIT 1);
+SET @_sql := IF(@_idx_exists IS NULL, 'CREATE INDEX `idx_ticket_messages_author_id` ON `ticket_messages` (`author_id`)', 'SELECT 1');
 PREPARE stmt FROM @_sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
 
 CREATE TABLE IF NOT EXISTS `forms` (

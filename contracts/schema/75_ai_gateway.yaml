@@ -101,6 +101,7 @@ indexes:
   columns: [organization_id]
 - name: idx_llm_providers_status
   columns: [status]
+- { name: idx_llm_providers_provider_id, columns: [provider_id] }
 soft_delete: true
 revision: true
 rls: true
@@ -266,6 +267,7 @@ indexes:
   columns: [alias_id]
 - name: idx_llm_routes_model
   columns: [model_id]
+- { name: idx_llm_routes_organization_id, columns: [organization_id] }
 soft_delete: true
 revision: true
 rls: true
@@ -458,6 +460,7 @@ constraints:
 indexes:
 - name: idx_llm_price_effective
   columns: [effective_from]
+- { name: idx_llm_price_versions_organization_id, columns: [organization_id] }
 soft_delete: true
 revision: true
 rls: true
@@ -627,6 +630,8 @@ indexes:
   columns: [api_key_id]
 - name: idx_llm_usage_created
   columns: [created_at]
+- { name: idx_llm_usage_logs_model_id, columns: [model_id] }
+- { name: idx_llm_usage_logs_price_version_id, columns: [price_version_id] }
 soft_delete: false
 revision: false
 rls: true
@@ -679,6 +684,7 @@ indexes:
 - { name: idx_llm_metering_events_org, columns: [organization_id, recorded_at DESC] }
 - { name: idx_llm_metering_events_provider, columns: [provider_id, recorded_at DESC] }
 - { name: idx_llm_metering_events_event_type, columns: [event_type] }
+- { name: idx_llm_metering_events_model_id, columns: [model_id] }
 soft_delete: false
 revision: false
 rls: true
