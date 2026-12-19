@@ -1,7 +1,7 @@
 ---
 doc_id: GL-IAM-GOV-001
 title: GuliangIAM 七阶段 SDLC 文档中心
-version: 1.0.2
+version: 1.0.4
 status: draft
 owner: 架构负责人
 approver: null
@@ -32,6 +32,8 @@ classification: internal
 | 1.0.0 | 2026-12-13 | 架构负责人 | 建立全新七阶段文档导航、角色入口和事实源规则 | 待评审 |
 | 1.0.1 | 2026-12-13 | 架构负责人 | 将全链路审查手册纳入开发配置阶段 | 待评审 |
 | 1.0.2 | 2026-12-19 | 架构负责人 | 在架构设计阶段登记重构设计三件套（静态基线、设计方案、实施路线） | 待评审 |
+| 1.0.3 | 2026-12-19 | 架构负责人 | 证据链闭环：明确 `.trae` 过程证据不随仓库分发，禁止作为可解析路径引用 | 待评审 |
+| 1.0.4 | 2026-12-19 | 架构负责人 | 移除未入库的过程证据引用，改为文字说明，不影响结论语义 | 待评审 |
 
 ## 七阶段导航
 
@@ -87,4 +89,4 @@ python3 scripts/check-doc-links.py
 python3 scripts/gen_traceability.py --check
 ```
 
-文档集级变化写入根 `CHANGELOG.md`；单文档修改写入自身版本表。过程盘点和审计证据保存在 `.trae/documents/sdlc-evidence/`，不作为正式需求或验收事实源。
+文档集级变化写入根 `CHANGELOG.md`；单文档修改写入自身版本表。过程盘点和审计证据保存在代理工作区 `.trae/documents/sdlc-evidence/`（该目录被 `.gitignore` 排除，不随仓库分发，因此正式文档不得把它作为可解析路径引用），不作为正式需求或验收事实源。

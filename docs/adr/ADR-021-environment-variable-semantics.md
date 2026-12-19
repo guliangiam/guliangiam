@@ -1,14 +1,14 @@
 ---
 doc_id: GL-IAM-ADR-021
 title: 环境标识、启动开关与密钥变量语义
-version: 1.0.0
+version: 1.0.1
 status: draft
 owner: 架构负责人
 approver: null
 baseline: b90e114
 upstream: []
 downstream: []
-related: [internal/platform/config/env_core.go, internal/bootstrap/startup_flags.go, internal/bootstrap/migrate.go, internal/bootstrap/integrity.go, contracts/registries/env.yaml, scripts/gen_env_vars.py, .trae/documents/sdlc-evidence/backend.md]
+related: [internal/platform/config/env_core.go, internal/bootstrap/startup_flags.go, internal/bootstrap/migrate.go, internal/bootstrap/integrity.go, contracts/registries/env.yaml, scripts/gen_env_vars.py]
 classification: internal
 ---
 
@@ -17,6 +17,7 @@ classification: internal
 | 版本 | 日期 | 角色 | 修改说明 | 评审/批准 |
 |---|---|---|---|---|
 | 1.0.0 | 2026-12-13 | 架构负责人 | 增加显式迁移/播种优先级、完整性严格模式和变量登记 | 待评审 |
+| 1.0.1 | 2026-12-19 | 架构负责人 | 移除未入库的过程证据引用，改为文字说明，不影响结论语义 | 待评审 |
 
 **决策状态：Current**——`APP_ENV` 统一环境语义、集中配置和启动开关已实现；容器 Compose 的显式默认值不等于服务进程默认开启迁移。
 

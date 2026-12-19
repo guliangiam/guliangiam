@@ -1,14 +1,14 @@
 ---
 doc_id: GL-IAM-ADR-002
 title: PostgreSQL 作为身份事实源
-version: 1.0.0
+version: 1.0.1
 status: draft
 owner: 架构负责人
 approver: null
 baseline: b90e114
 upstream: []
 downstream: []
-related: [go.mod, contracts/schema/00_infra.yaml, internal/infra/postgres/uow/uow.go, internal/platform/db/migrate.go, docs/database/persistence-portability.md, .trae/documents/sdlc-evidence/database.md]
+related: [go.mod, contracts/schema/00_infra.yaml, internal/infra/postgres/uow/uow.go, internal/platform/db/migrate.go, docs/database/persistence-portability.md]
 classification: internal
 ---
 
@@ -17,6 +17,7 @@ classification: internal
 | 版本 | 日期 | 角色 | 修改说明 | 评审/批准 |
 |---|---|---|---|---|
 | 1.0.0 | 2026-12-13 | 架构负责人 | 明确 PG 唯一产品基线及 MySQL/国产库证据边界 | 待评审 |
+| 1.0.1 | 2026-12-19 | 架构负责人 | 移除未入库的过程证据引用，改为文字说明，不影响结论语义 | 待评审 |
 
 **决策状态：Current**——PostgreSQL 是唯一产品、安全与升级基线；MySQL 镜像和 PG 复用候选不改变该结论。
 
@@ -39,7 +40,7 @@ PG 不可用时核心认证与管理写入不可用；必须连接池治理、�
 - 代码事实：`internal/bootstrap/wire_db.go` 的 pgx/MySQL 分支；`internal/infra/postgres/uow/uow.go` 的事务与 `setTenantContext`；`internal/platform/db/migrate.go` 的 `(kind, version)` 账本。
 - 结构复验：`python3 scripts/gen_schema.py --dialect postgresql --check && bash scripts/check-migrations.sh`。
 - 隔离库复验：`POSTGRES_TEST_DSN='postgres://.../<新建隔离库>' go test -p=1 ./internal/infra/postgres/uow`；禁止指向开发库。
-- 证据边界：`.trae/documents/sdlc-evidence/database.md` 记录静态事实和登记实测；本轮未连接数据库。`OPEN-API-105/106` 保持 open。
+- 证据边界：版本库外过程证据（未纳入仓库） 记录静态事实和登记实测；本轮未连接数据库。`OPEN-API-105/106` 保持 open。
 
 ## 复审条件
 引入经批准的多区域写事实源、外部托管身份权威、PG 无法满足的容量/可用性目标，或正式提升其他数据库为产品基线时复审。任何变更都须同时裁决事务、RLS、迁移账本、备份恢复和审计链。

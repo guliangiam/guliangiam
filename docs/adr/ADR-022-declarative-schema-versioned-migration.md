@@ -1,14 +1,14 @@
 ---
 doc_id: GL-IAM-ADR-022
 title: 声明式 Schema 唯一源与版本化迁移
-version: 1.0.1
+version: 1.0.2
 status: draft
 owner: 架构负责人
 approver: null
 baseline: b90e114
 upstream: []
 downstream: []
-related: [contracts/schema, scripts/schema_common.py, scripts/gen_schema.py, scripts/check-migrations.sh, scripts/check-schema-parity.py, internal/platform/db/migrate.go, db/postgresql, db/seeds/V1__guliangiam_seed_init.sql, .trae/documents/sdlc-evidence/database.md]
+related: [contracts/schema, scripts/schema_common.py, scripts/gen_schema.py, scripts/check-migrations.sh, scripts/check-schema-parity.py, internal/platform/db/migrate.go, db/postgresql, db/seeds/V1__guliangiam_seed_init.sql]
 classification: internal
 ---
 
@@ -18,6 +18,7 @@ classification: internal
 |---|---|---|---|---|
 | 1.0.0 | 2026-12-13 | 架构负责人 | 按当前 V1–V28 证据、四方言生成和账本边界压缩重建 | 待评审 |
 | 1.0.1 | 2026-12-15 | 架构负责人 | 登记 V31/V32 经单独批准的结构迁移内窄 DML 例外，不改变种子禁增版本规则 | 待评审 |
+| 1.0.2 | 2026-12-19 | 架构负责人 | 移除未入库的过程证据引用，改为文字说明，不影响结论语义 | 待评审 |
 
 **决策状态：Current**——声明加载、隐式列补齐、四方言生成、PG 活动快照/增量链、配对回滚和校验和账本存在；**Target**——真实库升级/回滚、checksum 漂移与国产库基线的持续证据。
 
@@ -40,7 +41,7 @@ classification: internal
 结构变更需同时提交声明、快照、迁移、回滚、类型和注册表 diff；破坏性删除必须先有保留/备份方案。生成器不能证明 SQL 在目标库可执行，parity 也不能证明仓储 SQL 或运行期权限正确。既有非 PG 库和手工导入的国产库尚无统一账本基线。
 
 ## 验证证据
-- 登记实测：`.trae/documents/sdlc-evidence/database.md` 记录四方言 `gen_schema --check`、parity、FK 与生命周期 PASS；本轮未复跑，声明计数也不是数据库目录实测。
+- 登记实测：版本库外过程证据（未纳入仓库） 记录四方言 `gen_schema --check`、parity、FK 与生命周期 PASS；本轮未复跑，声明计数也不是数据库目录实测。
 - 复验：`for d in postgresql mysql kingbasees gaussdb; do python3 scripts/gen_schema.py --dialect "$d" --check || exit; done`。
 - 结构门禁：`bash scripts/check-migrations.sh && python3 scripts/check-active-schema-history.py && python3 scripts/check-fk-coverage.py && python3 scripts/check-lifecycle-coverage.py`。
 - 隔离 PG：`ALLOW_SCHEMA_RESET=1 DATABASE_URL='postgres://.../<隔离库>' BOOTSTRAP_ADMIN_PASSWORD='<测试口令>' bash scripts/dev/validate_schema_replay.sh`，再执行 `go run ./cmd/migrate status`；禁止指向开发库。

@@ -1,7 +1,7 @@
 ---
 doc_id: GL-IAM-ARC-007
 title: 指标、日志、追踪、审计与告警
-version: 1.0.0
+version: 1.0.1
 status: draft
 owner: 架构负责人
 approver: null
@@ -12,7 +12,6 @@ downstream:
 - GL-IAM-DES-001
 related:
 - docs/architecture/system-overview.md
-- .trae/documents/sdlc-evidence/backend.md
 - internal/bootstrap/telemetry.go
 - internal/bootstrap/chi.go
 - internal/platform/middleware/access_log.go
@@ -31,6 +30,7 @@ classification: internal
 | 版本 | 日期 | 编制/修改角色 | 修改说明 | 评审/批准 |
 |---|---|---|---|---|
 | 1.0.0 | 2026-12-13 | 架构负责人、SRE 负责人 | 按真实装配区分已存在遥测、目标管道和未验证告警 | 待评审 |
+| 1.0.1 | 2026-12-19 | 架构负责人 | 移除未入库的过程证据引用，改为文字说明，不影响结论语义 | 待评审 |
 
 ## 运行时观测面
 

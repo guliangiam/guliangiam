@@ -1,7 +1,7 @@
 ---
 doc_id: GL-IAM-DBD-002
 title: 概念数据模型、核心实体与租户所有权
-version: 1.0.0
+version: 1.0.1
 status: draft
 owner: DBA/架构
 approver: null
@@ -24,7 +24,6 @@ related:
 - contracts/schema/40_session.yaml
 - contracts/registries/tenant-isolation.yaml
 - contracts/registries/referential-integrity.yaml
-- .trae/documents/sdlc-evidence/database.md
 classification: internal
 ---
 
@@ -33,6 +32,7 @@ classification: internal
 | 版本 | 日期 | 编制/修改角色 | 修改说明 | 评审/批准 |
 |---|---|---|---|---|
 | 1.0.0 | 2026-12-13 | DBA/架构 | 建立核心实体、关系基数、租户所有权和逻辑引用边界 | 待评审 |
+| 1.0.1 | 2026-12-19 | 架构负责人 | 移除未入库的过程证据引用，改为文字说明，不影响结论语义 | 待评审 |
 
 ## 建模口径
 

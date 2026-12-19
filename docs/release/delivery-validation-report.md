@@ -1,7 +1,7 @@
 ---
 doc_id: GL-IAM-REL-004
 title: 交付物完整性与最终校验报告
-version: 1.0.0
+version: 1.0.1
 status: draft
 owner: 发布负责人
 approver: null
@@ -30,12 +30,13 @@ classification: internal
 | 版本 | 日期 | 编制/修改角色 | 修改说明 | 评审/批准 |
 |---|---|---|---|---|
 | 1.0.0 | 2026-12-13 | 发布经理、研发负责人 | 建立代码、制品、契约、测试、文档和遗留风险的最终交付核对表 | 待评审 |
+| 1.0.1 | 2026-12-19 | 架构负责人 | 移除未入库的过程证据引用，改为文字说明，不影响结论语义 | 待评审 |
 
 ## 1. 报告状态
 
 **当前结论：FAIL（完整总门禁存在 7 个既有错误语义阻断）且 NOT_VALIDATED（真实数据库、浏览器、恢复、性能、生产与签署未完成）。文档与生成工具交付本身通过完整性、链接、RTM、零差异和 80% 变更覆盖率检查。**
 
-主要测试执行时 HEAD 为 `cd44fc2`，收尾时已前进到 `5561ea5`；文档编写基线为 `b90e114`。工作树持续含其他会话的 Go/前端修改，未提交、未回滚、未使用隔离暂存目录；因此 Go/Vitest 结果只代表对应时刻的混合工作树。`docs/generated/open-item-registry.md` 存在其他会话的暂存内容与本任务再生成的工作树差异，本任务未操作共享索引。原始证据见 `docs/testing/test-report.md` 与 `.trae/documents/sdlc-evidence/command-results.md`。
+主要测试执行时 HEAD 为 `cd44fc2`，收尾时已前进到 `5561ea5`；文档编写基线为 `b90e114`。工作树持续含其他会话的 Go/前端修改，未提交、未回滚、未使用隔离暂存目录；因此 Go/Vitest 结果只代表对应时刻的混合工作树。`docs/generated/open-item-registry.md` 存在其他会话的暂存内容与本任务再生成的工作树差异，本任务未操作共享索引。原始证据见 `docs/testing/test-report.md` 与 版本库外过程证据（未纳入仓库）。
 
 ## 2. 交付清单
 
@@ -53,7 +54,7 @@ classification: internal
 | 文档 | 七阶段 55 份受控文档（V5.1 起含审查手册）、开发规范、ADR 40 篇、需求 280 条、AC 230 条、RTM、CHANGELOG | `docs/`、`CHANGELOG.md` | 已生成并校验 | SDLC/链接/锚点/RTM 通过；ADR 为重新核定草稿，仍需责任评审 |
 | 数据库设计 | 概念/逻辑/物理模型、持久化规范、13 域完整字典 | `docs/database/`、`docs/generated/database/` | 已生成并校验 | 165 表；`gen_database_dictionary.py --check` 0 |
 | 旧文档归档 | 旧 `docs/` 127 文件、根文件快照、HEAD 与 SHA256 清单 | `docs-archive/pre-sdlc-20261213/` | 完整只读归档 | 134 个文件 SHA256 校验通过（清单自身除外） |
-| GaussDB 审查 | 应用层适配链路、15 模块审查、冻结范围与解除条件 | `.trae/documents/sdlc-evidence/gaussdb-review.md`、`OPEN-API-112` | 已登记 open | 结论为 PG 复用部分适配、真实兼容未核实；本批未改 Go 适配代码 |
+| GaussDB 审查 | 应用层适配链路、15 模块审查、冻结范围与解除条件 | 版本库外过程证据（未纳入仓库）、`OPEN-API-112` | 已登记 open | 结论为 PG 复用部分适配、真实兼容未核实；本批未改 Go 适配代码 |
 | 安全证据 | 漏洞扫描、SBOM、秘密检查、高危例外和客户通知（如适用） | CI、安全系统、风险批准 | 待核对 | 待填写 |
 
 ## 3. 最终校验结果表
@@ -134,7 +135,7 @@ classification: internal
 
 ## 7. 受控文档交付清单
 
-当前共 55 份；ADR 与生成字典/注册表另有独立清单，不在此重复。完整机器可读清单见 `.trae/documents/sdlc-evidence/deliverable-inventory.tsv`。
+当前共 55 份；ADR 与生成字典/注册表另有独立清单，不在此重复。完整机器可读清单见 版本库外过程证据（未纳入仓库）。
 
 | 文档 ID | 路径 | 版本 | 状态 | 责任角色 |
 |---|---|---|---|---|

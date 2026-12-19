@@ -1,7 +1,7 @@
 ---
 doc_id: GL-IAM-DBD-005
 title: 持久化仓储、事务、方言移植与真实数据库准入
-version: 1.0.0
+version: 1.0.1
 status: draft
 owner: DBA/架构
 approver: null
@@ -29,9 +29,6 @@ related:
 - internal/platform/db/rls.go
 - internal/platform/db/migrate.go
 - contracts/registries/open-items.yaml
-- .trae/documents/sdlc-evidence/gaussdb-review.md
-- .trae/documents/sdlc-evidence/database.md
-- .trae/documents/sdlc-evidence/backend.md
 classification: internal
 ---
 
@@ -40,6 +37,7 @@ classification: internal
 | 版本 | 日期 | 编制/修改角色 | 修改说明 | 评审/批准 |
 |---|---|---|---|---|
 | 1.0.0 | 2026-12-13 | DBA/架构 | 建立 Repository/UoW、租户与错误映射、方言接线、迁移边界及实机准入标准 | 待评审 |
+| 1.0.1 | 2026-12-19 | 架构负责人 | 移除未入库的过程证据引用，改为文字说明，不影响结论语义 | 待评审 |
 
 ## 仓储分层与组合根
 
@@ -211,4 +209,4 @@ PG 的 `pgerror.Map` 已声明以下映射，且只在接入该函数的写边�
 5. 更新支持矩阵、开放项关闭证据、部署说明与回滚方案；未验证项继续保留 open。
 6. 新产品、全量方言扩张和无客户/合规依据的适配维护继续冻结，除非满足专项审查的解除条件。
 
-GaussDB/openGauss 的逐模块审查表、冻结范围和解除条件见 [gaussdb-review.md](../../.trae/documents/sdlc-evidence/gaussdb-review.md)，机器可读缺口为 `OPEN-API-112`。该编号保持 open；只有满足其中的真实实例、迁移账本、租户安全和故障恢复条件后才能复核状态。
+GaussDB/openGauss 的逐模块审查表、冻结范围和解除条件见 gaussdb-review.md（过程证据，未纳入版本库），机器可读缺口为 `OPEN-API-112`。该编号保持 open；只有满足其中的真实实例、迁移账本、租户安全和故障恢复条件后才能复核状态。

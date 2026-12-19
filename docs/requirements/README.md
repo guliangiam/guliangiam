@@ -1,7 +1,7 @@
 ---
 doc_id: GL-IAM-REQ-001
 title: 需求总纲、编号治理与追溯
-version: 1.0.0
+version: 1.0.1
 status: draft
 owner: 产品负责人、测试负责人
 approver: null
@@ -19,8 +19,6 @@ downstream:
 related:
 - docs/business/business-case.md
 - docs/business/stakeholders-scope.md
-- .trae/documents/sdlc-evidence/stable-id-map.md
-- .trae/documents/sdlc-evidence/stable-ids.json
 - contracts/registries/open-items.yaml
 classification: internal
 ---
@@ -30,12 +28,13 @@ classification: internal
 | 版本 | 日期 | 编制/修改角色 | 修改说明 | 评审/批准 |
 |---|---|---|---|---|
 | 1.0.0 | 2026-12-13 | 产品负责人、测试负责人 | 重建需求导航、证据规则、核心旅程和 280 个既有编号基线 | 待评审 |
+| 1.0.1 | 2026-12-19 | 架构负责人 | 移除未入库的过程证据引用，改为文字说明，不影响结论语义 | 待评审 |
 
 ## 1. 目的与产品上下文
 
 本需求集定义 GuliangIAM 的目标行为及验收口径。产品首先是多租户 IAM 控制面、协议网关和管理控制台，扩展覆盖身份治理、工作负载身份、AI 网关、商业计费与计量；商业取舍见 [GL-IAM-BIZ-001](../business/business-case.md)，角色与外部责任见 [GL-IAM-BIZ-002](../business/stakeholders-scope.md)。
 
-[代码事实] 当前实现入口包括 `internal/app/`、`internal/transport/http/api/v1/` 与 `web/src/pages/`；静态证据见 `.trae/documents/sdlc-evidence/backend.md`、`.trae/documents/sdlc-evidence/frontend-delivery-history.md`。代码存在仅说明能力有实现入口，不表示需求已验收；本需求集不填写“完成”“通过”或上线日期。
+[代码事实] 当前实现入口包括 `internal/app/`、`internal/transport/http/api/v1/` 与 `web/src/pages/`；静态证据见 版本库外过程证据（未纳入仓库）、版本库外过程证据（未纳入仓库）。代码存在仅说明能力有实现入口，不表示需求已验收；本需求集不填写“完成”“通过”或上线日期。
 
 ## 2. 需求来源、冲突与证据
 

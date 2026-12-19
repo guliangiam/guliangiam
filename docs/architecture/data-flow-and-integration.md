@@ -1,7 +1,7 @@
 ---
 doc_id: GL-IAM-ARC-004
 title: 写读路径、事务一致性与外部集成
-version: 1.0.0
+version: 1.0.1
 status: draft
 owner: 架构负责人
 approver: null
@@ -12,7 +12,6 @@ downstream:
 - GL-IAM-DES-001
 related:
 - docs/architecture/runtime-and-modules.md
-- .trae/documents/sdlc-evidence/backend.md
 - internal/bootstrap/chi.go
 - internal/platform/middleware/idempotency.go
 - internal/platform/auditoutbox/embed.go
@@ -32,6 +31,7 @@ classification: internal
 | 版本 | 日期 | 编制/修改角色 | 修改说明 | 评审/批准 |
 |---|---|---|---|---|
 | 1.0.0 | 2026-12-13 | 架构负责人 | 建立管理写、认证读、Outbox 与外部渠道的事实化数据流 | 待评审 |
+| 1.0.1 | 2026-12-19 | 架构负责人 | 移除未入库的过程证据引用，改为文字说明，不影响结论语义 | 待评审 |
 
 ## 写路径：鉴权、幂等、事务与审计
 

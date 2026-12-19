@@ -1,7 +1,7 @@
 ---
 doc_id: GL-IAM-DES-001
 title: 详细设计导航与锚点规则
-version: 1.0.1
+version: 1.0.2
 status: draft
 owner: 架构负责人
 approver: null
@@ -37,9 +37,6 @@ related:
 - docs/architecture/data-flow-and-integration.md
 - docs/architecture/security-architecture.md
 - docs/database/README.md
-- .trae/documents/sdlc-evidence/backend.md
-- .trae/documents/sdlc-evidence/database.md
-- .trae/documents/sdlc-evidence/frontend-delivery-history.md
 - scripts/gen_traceability.py
 - contracts/schema
 - contracts/registries/state-machines.yaml
@@ -53,6 +50,7 @@ classification: internal
 |---|---|---|---|---|
 | 1.0.0 | 2026-12-13 | 架构负责人 | 建立 DES-001 至 DES-009 的域级详细设计导航、需求映射与唯一锚点规则 | 待评审 |
 | 1.0.1 | 2026-12-19 | 架构负责人 | 登记 DES-010 至 DES-012 重构设计三件套，修正追溯工具扫描根目录的过期表述 | 待评审 |
+| 1.0.2 | 2026-12-19 | 架构负责人 | 移除未入库的过程证据引用，改为文字说明，不影响结论语义 | 待评审 |
 
 ## 设计集的位置
 

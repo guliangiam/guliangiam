@@ -1,14 +1,14 @@
 ---
 doc_id: GL-IAM-ADR-023
 title: 多方言抽象与 MySQL/国产库支持边界
-version: 1.0.0
+version: 1.0.1
 status: draft
 owner: 架构负责人
 approver: null
 baseline: b90e114
 upstream: []
 downstream: []
-related: [internal/bootstrap/wire_db.go, internal/infra/dialect/kingbase.go, internal/infra/dialect/gaussdb.go, internal/infra/postgres/shared/dialect.go, internal/infra/mysql/uow/uow.go, contracts/registries/open-items.yaml, .trae/documents/sdlc-evidence/database.md]
+related: [internal/bootstrap/wire_db.go, internal/infra/dialect/kingbase.go, internal/infra/dialect/gaussdb.go, internal/infra/postgres/shared/dialect.go, internal/infra/mysql/uow/uow.go, contracts/registries/open-items.yaml]
 classification: internal
 ---
 
@@ -17,6 +17,7 @@ classification: internal
 | 版本 | 日期 | 角色 | 修改说明 | 评审/批准 |
 |---|---|---|---|---|
 | 1.0.0 | 2026-12-13 | 架构负责人 | 明确 OPEN-API-105/106 与 Gauss/Kingbase 的未注入反证 | 待评审 |
+| 1.0.1 | 2026-12-19 | 架构负责人 | 移除未入库的过程证据引用，改为文字说明，不影响结论语义 | 待评审 |
 
 **决策状态：Current**——PG 唯一产品基线，MySQL 独立镜像可启动；**Open**——`OPEN-API-105/106` 均未关闭；**Target**——GaussDB/openGauss/KingbaseES 仅为 PG 复用部分适配，完整应用兼容未证实。
 

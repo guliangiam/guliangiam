@@ -1,14 +1,14 @@
 ---
 doc_id: GL-IAM-ADR-014
 title: 令牌绑定（DPoP 与 mTLS）
-version: 1.0.0
+version: 1.0.1
 status: draft
 owner: 架构负责人
 approver: null
 baseline: b90e114
 upstream: []
 downstream: []
-related: [internal/app/auth/dpop.go, internal/platform/dpop, internal/platform/mtls, internal/app/auth/client_auth.go, contracts/registries/open-items.yaml, .trae/documents/sdlc-evidence/backend.md]
+related: [internal/app/auth/dpop.go, internal/platform/dpop, internal/platform/mtls, internal/app/auth/client_auth.go, contracts/registries/open-items.yaml]
 classification: internal
 ---
 
@@ -17,6 +17,7 @@ classification: internal
 | 版本 | 日期 | 角色 | 修改说明 | 评审/批准 |
 |---|---|---|---|---|
 | 1.0.0 | 2026-12-13 | 架构负责人 | 区分绑定实现、跨实例重放和 MySQL 专项验证 | 待评审 |
+| 1.0.1 | 2026-12-19 | 架构负责人 | 移除未入库的过程证据引用，改为文字说明，不影响结论语义 | 待评审 |
 
 **决策状态：Current**——DPoP proof/nonce/jti/ath 与 mTLS 客户端证书绑定代码存在；**Target**——跨实例重放、证书轮换和真实客户端互操作；**Open**——MySQL/DPoP 等专项属于 `OPEN-API-105` 未完成范围。
 

@@ -1,7 +1,7 @@
 ---
 doc_id: GL-IAM-TST-004
 title: 测试执行报告
-version: 1.0.0
+version: 1.0.1
 status: draft
 owner: 测试负责人
 approver: null
@@ -18,9 +18,6 @@ related:
 - contracts/registries/known-red.yaml
 - contracts/registries/open-items.yaml
 - docs/release/delivery-validation-report.md
-- .trae/documents/sdlc-evidence/backend.md
-- .trae/documents/sdlc-evidence/frontend-delivery-history.md
-- .trae/documents/sdlc-evidence/database.md
 classification: internal
 ---
 
@@ -29,12 +26,13 @@ classification: internal
 | 版本 | 日期 | 编制/修改角色 | 修改说明 | 评审/批准 |
 |---|---|---|---|---|
 | 1.0.0 | 2026-12-13 | 测试负责人 | 建立只记录真实命令、退出码、覆盖率和未验证边界的报告结构 | 待评审 |
+| 1.0.1 | 2026-12-19 | 架构负责人 | 移除未入库的过程证据引用，改为文字说明，不影响结论语义 | 待评审 |
 
 ## 1. 报告状态与执行对象
 
 **本轮文档重建相关验证已执行；完整 `RUN_CODE_CHECKS=1 bash scripts/verify-docs.sh` 仍因既有 `check-error-semantics` 7 个站点返回 400/422 不一致而阻断，因此候选版本总体验证结论为“不通过当前总门禁”，不是全量验收通过。**
 
-执行基线为 `b90e114`，验收时 HEAD 为 `cd44fc2`，工作树仍含其他会话的 Go/前端修改。以下 Go、Vitest 和构建结果对应这个混合工作树，不是纯净提交或隔离暂存副本证据。原始日志保存在执行机 `/tmp/final-*.log` 与 `/tmp/guliangiam-verify-docs-full-2.log`，过程摘要保存在 `.trae/documents/sdlc-evidence/command-results.md`。
+执行基线为 `b90e114`，验收时 HEAD 为 `cd44fc2`，工作树仍含其他会话的 Go/前端修改。以下 Go、Vitest 和构建结果对应这个混合工作树，不是纯净提交或隔离暂存副本证据。原始日志保存在执行机 `/tmp/final-*.log` 与 `/tmp/guliangiam-verify-docs-full-2.log`，过程摘要保存在 版本库外过程证据（未纳入仓库）。
 
 | 项目 | 实际记录 |
 |---|---|
@@ -69,7 +67,7 @@ classification: internal
 
 | 指标 | 统计范围与命令 | 实际值 | 门槛/目标 | 结论与证据 |
 |---|---|---|---|---|
-| Python 变更行覆盖率 | coverage.py + Git 新增行；`.trae/documents/sdlc-evidence/changed-line-coverage.md` | 92.6%（609/658），各文件 ≥80% | 80% | 达到本次变更代码口径；不是全仓覆盖率 |
+| Python 变更行覆盖率 | coverage.py + Git 新增行；版本库外过程证据（未纳入仓库） | 92.6%（609/658），各文件 ≥80% | 80% | 达到本次变更代码口径；不是全仓覆盖率 |
 | Go 总覆盖率 | `./internal/...`，CI cover+race 口径 | 未测量 | 38% | 本轮未加 cover，不引用历史百分比 |
 | 前端单元覆盖率 | 仅在实际启用 coverage provider 后报告 | 未测量 | 当前无统一百分比门槛 | 2842 用例通过不等于覆盖率百分比 |
 | 前端 coverage closure | `check-frontend-coverage.py` | 通过 | 路由/菜单闭合门禁 | 结构闭合，不是代码覆盖率 |

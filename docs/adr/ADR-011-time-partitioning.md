@@ -1,14 +1,14 @@
 ---
 doc_id: GL-IAM-ADR-011
 title: 高增长表时间分区
-version: 1.0.0
+version: 1.0.1
 status: draft
 owner: 架构负责人
 approver: null
 baseline: b90e114
 upstream: []
 downstream: []
-related: [internal/domain/partitioning, internal/platform/partitioning/advisor.go, internal/infra/postgres/partitioning/prober.go, contracts/registries/lifecycle.yaml, contracts/schema/60_audit.yaml, .trae/documents/sdlc-evidence/database.md]
+related: [internal/domain/partitioning, internal/platform/partitioning/advisor.go, internal/infra/postgres/partitioning/prober.go, contracts/registries/lifecycle.yaml, contracts/schema/60_audit.yaml]
 classification: internal
 ---
 
@@ -17,6 +17,7 @@ classification: internal
 | 版本 | 日期 | 角色 | 修改说明 | 评审/批准 |
 |---|---|---|---|---|
 | 1.0.0 | 2026-12-13 | 架构负责人 | 区分容量探测、生命周期覆盖与真实分区实施 | 待评审 |
+| 1.0.1 | 2026-12-19 | 架构负责人 | 移除未入库的过程证据引用，改为文字说明，不影响结论语义 | 待评审 |
 
 **决策状态：Target**——分区策略和只读容量 Advisor 存在，但声明中 `partition_by` 为 0，不能宣称任何高增长表已分区。
 
@@ -37,7 +38,7 @@ classification: internal
 
 ## 验证证据
 - 代码事实：`internal/platform/partitioning/advisor.go`、`internal/infra/postgres/partitioning/prober.go`；策略 `Enabled=false` 不等于已实施。
-- 结构事实：`contracts/schema/*.yaml` 与 `.trae/documents/sdlc-evidence/database.md` 的 `partition_by=0` 静态计数；以 `python3 scripts/gen_schema.py --check` 重新核对。
+- 结构事实：`contracts/schema/*.yaml` 与 版本库外过程证据（未纳入仓库） 的 `partition_by=0` 静态计数；以 `python3 scripts/gen_schema.py --check` 重新核对。
 - 生命周期复验：`python3 scripts/check-lifecycle-coverage.py`。
 - 单测/真实只读探测：`go test ./internal/platform/partitioning ./internal/infra/postgres/partitioning`；真实容量需隔离 PG 和目标规模数据。
 

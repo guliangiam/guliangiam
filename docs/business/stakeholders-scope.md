@@ -1,7 +1,7 @@
 ---
 doc_id: GL-IAM-BIZ-002
 title: 干系人、RACI 与交付边界
-version: 1.0.0
+version: 1.0.1
 status: draft
 owner: 产品负责人
 approver: null
@@ -14,7 +14,6 @@ related:
 - AGENTS.md
 - docs/business/business-case.md
 - contracts/registries/open-items.yaml
-- .trae/documents/sdlc-evidence/backend.md
 classification: internal
 ---
 
@@ -23,6 +22,7 @@ classification: internal
 | 版本 | 日期 | 编制/修改角色 | 修改说明 | 评审/批准 |
 |---|---|---|---|---|
 | 1.0.0 | 2026-12-13 | 产品负责人 | 明确角色责任、决策权、租户边界和外部依赖 | 待评审 |
+| 1.0.1 | 2026-12-19 | 架构负责人 | 移除未入库的过程证据引用，改为文字说明，不影响结论语义 | 待评审 |
 
 ## 1. 干系人角色、诉求与职责
 

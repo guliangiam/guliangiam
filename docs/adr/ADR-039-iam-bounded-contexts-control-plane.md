@@ -1,14 +1,14 @@
 ---
 doc_id: GL-IAM-ADR-039
 title: IAM 控制面与 AI/Commerce 有界上下文
-version: 1.0.0
+version: 1.0.1
 status: draft
 owner: 架构负责人
 approver: null
 baseline: b90e114
 upstream: []
 downstream: []
-related: [internal/domain/uow/uow.go, internal/app/uow/ai, internal/app/uow/commerce, internal/app/orders/payment_port.go, internal/app/providers/ai_port.go, scripts/check-module-boundaries.sh, .trae/documents/iam-extraction-B-readiness.md]
+related: [internal/domain/uow/uow.go, internal/app/uow/ai, internal/app/uow/commerce, internal/app/orders/payment_port.go, internal/app/providers/ai_port.go, scripts/check-module-boundaries.sh]
 classification: internal
 ---
 
@@ -17,6 +17,7 @@ classification: internal
 | 版本 | 日期 | 角色 | 修改说明 | 评审/批准 |
 |---|---|---|---|---|
 | 1.0.0 | 2026-12-13 | 架构负责人 | 固定 A 档边界成果与 B 档物理拆分 no-go 条件 | 待评审 |
+| 1.0.1 | 2026-12-19 | 架构负责人 | 移除未入库的过程证据引用，改为文字说明，不影响结论语义 | 待评审 |
 
 **决策状态：Current**——逻辑有界上下文、窄 UoW、两条直连边切断和导入图门禁已落地；**Target**——资源服务器拒绝路径全量用例及物理拆分 B 档就绪评审，当前不得宣称可直接拆库拆服务。
 
@@ -41,7 +42,7 @@ AI 网关与 Commerce 已包含独立的数据、用例和外部适配器。历�
 - 代码事实：`domain/uow/uow.go` 注释明确禁止反向依赖；AI/Commerce UoW 门面包、`payment_port.go`、`ai_port.go`。
 - 门禁复验：`bash scripts/check-module-boundaries.sh --strict && bash scripts/check-layers.sh`。
 - 导入图复验：`go list -f '{{join .Imports "\n"}}' ./internal/domain/uow`，并运行 `go test ./internal/app/orders ./internal/app/payments ./internal/app/providers`。
-- B 档依据：`.trae/documents/iam-extraction-B-readiness.md` 中跨域物理外键、异步化、网络契约、独立迁移和观测/回滚缺口仍需逐项关闭；本轮未重新评估为 go。
+- B 档依据：版本库外过程证据（未纳入仓库） 中跨域物理外键、异步化、网络契约、独立迁移和观测/回滚缺口仍需逐项关闭；本轮未重新评估为 go。
 
 ## 复审条件
 支付内核承载订单/退款编排、新增跨上下文直连、需要独立数据库/服务或资源服务器协议扩展时复审。物理拆分必须先完成数据所有权、网络契约、mTLS/introspection、迁移、SLO、回滚与故障演练，并另立 ADR。

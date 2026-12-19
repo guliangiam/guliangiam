@@ -1,7 +1,7 @@
 ---
 doc_id: GL-IAM-DBD-001
 title: 数据库设计导航、模型边界与事实源
-version: 1.0.0
+version: 1.0.1
 status: draft
 owner: DBA/架构
 approver: null
@@ -28,9 +28,6 @@ related:
 - contracts/registries/tenant-isolation.yaml
 - contracts/registries/open-items.yaml
 - scripts/gen_database_dictionary.py
-- .trae/documents/sdlc-evidence/database.md
-- .trae/documents/sdlc-evidence/backend.md
-- .trae/documents/sdlc-evidence/gaussdb-review.md
 - docs/adr/ADR-022-declarative-schema-versioned-migration.md
 - docs/adr/ADR-023-multi-dialect-abstraction.md
 classification: internal
@@ -41,6 +38,7 @@ classification: internal
 | 版本 | 日期 | 编制/修改角色 | 修改说明 | 评审/批准 |
 |---|---|---|---|---|
 | 1.0.0 | 2026-12-13 | DBA/架构 | 建立 DBD-001 至 DBD-005 的数据库模型、物理结构、持久化移植与证据边界 | 待评审 |
+| 1.0.1 | 2026-12-19 | 架构负责人 | 移除未入库的过程证据引用，改为文字说明，不影响结论语义 | 待评审 |
 
 ## 目的与范围
 
@@ -58,7 +56,7 @@ classification: internal
 | DBD-004 | [物理模型](physical-model.md) | 物理 schema、索引、约束、方言类型、存储核验和迁移链如何组织 | DBA、后端研发、SRE |
 | DBD-005 | [持久化与可移植性](persistence-portability.md) | Repository、UoW、方言、租户过滤、错误映射及真实库准入如何衔接 | 后端研发、架构、测试、DBA |
 
-GaussDB/openGauss 的专项静态审查见 [gaussdb-review.md](../../.trae/documents/sdlc-evidence/gaussdb-review.md)。该报告给出逐模块审查范围、冻结边界和解除条件，不替代真实实例验收。
+GaussDB/openGauss 的专项静态审查见 gaussdb-review.md（过程证据，未纳入版本库）。该报告给出逐模块审查范围、冻结边界和解除条件，不替代真实实例验收。
 
 ## 模型关系与层次
 
@@ -146,7 +144,7 @@ python3 scripts/gen_database_dictionary.py --check
 - `[待确认]`：需要 DBA、安全负责人、产品或外部数据库供应商提供的环境、裁决或验收证据。
 - `[目标设计]`：尚未落地的应然方案，不得用于描述当前能力。
 
-本套文档基线为 `b90e114`。编写时工作树存在其他未提交改动，因此该基线不是“纯净提交全量验证”的证明。本轮只进行只读源码核查和文档编写，未连接数据库、未执行迁移、未运行 Go 测试，也未复跑历史真实库场景。详细证据来源见 [数据库与多方言证据](../../.trae/documents/sdlc-evidence/database.md) 和 [后端实现事实证据](../../.trae/documents/sdlc-evidence/backend.md)。
+本套文档基线为 `b90e114`。编写时工作树存在其他未提交改动，因此该基线不是“纯净提交全量验证”的证明。本轮只进行只读源码核查和文档编写，未连接数据库、未执行迁移、未运行 Go 测试，也未复跑历史真实库场景。详细证据来源见 数据库与多方言证据（过程证据，未纳入版本库） 和 后端实现事实证据（过程证据，未纳入版本库）。
 
 ## 维护与变更顺序
 

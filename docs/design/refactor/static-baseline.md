@@ -1,7 +1,7 @@
 ---
 doc_id: GL-IAM-DES-010
 title: 全链路重构静态基线与债务盘点
-version: 1.0.0
+version: 1.0.2
 status: draft
 owner: 架构负责人
 approver: null
@@ -36,6 +36,8 @@ classification: internal
 | 版本 | 日期 | 编制/修改角色 | 修改说明 | 评审/批准 |
 |---|---|---|---|---|
 | 1.0.0 | 2026-12-19 | 架构负责人 | 建立重构设计阶段的 As-Is 静态基线：技术栈、模块地图、数据结构、文档与门禁、依赖、构建实测与债务清单 | 待评审 |
+| 1.0.1 | 2026-12-19 | 架构负责人 | 阶段一执行回填：更正 pnpm 锁文件诊断，登记 D1/D2/D10/D11/D15 处置与校验结果 | 待评审 |
+| 1.0.2 | 2026-12-19 | 架构负责人 | 移除未入库的过程证据引用，改为文字说明，不影响结论语义 | 待评审 |
 
 设计锚点：[DESIGN:refactor/static-baseline]
 
@@ -144,16 +146,19 @@ Provider 相关表共 9 张，构成本次专项改造的关键事实：`provide
 |---|---|---|
 | Go 构建 | `go build ./...` | 通过，首次含模块下载耗时 10m24s，退出码 0 |
 | Go 单包测试 | `go test ./internal/platform/pagination/... ./internal/platform/errors/...` | ok（两包全通过） |
-| 前端安装 | `pnpm install --frozen-lockfile` | **失败**：`ERR_PNPM_BROKEN_LOCKFILE` |
-| 前端安装（修正锁文件副本） | 临时副本删除锁文件首段后 `pnpm install` | 通过，19.7s，773 个包解析 |
-| 前端类型检查 | `pnpm typecheck`（临时副本） | 通过，退出码 0 |
-| 前端 Lint | `pnpm lint`（临时副本） | 通过，0 error / 17 warning |
+| 前端安装（初始） | `pnpm install --frozen-lockfile`（本机 pnpm 10.12.4） | 失败：`ERR_PNPM_BROKEN_LOCKFILE`，因为 pnpm 10 不解析 pnpm 12 写入的双文档锁文件 |
+| 前端安装（阶段一修复后） | `pnpm install --frozen-lockfile`（pnpm 12.29.0） | 通过：`Lockfile is up to date`，773 个包，退出码 0 |
+| 前端类型检查 | `pnpm typecheck`（临时副本，pnpm 10） | 通过，退出码 0 |
+| 前端 Lint | `pnpm lint`（临时副本，pnpm 10） | 通过，0 error / 17 warning |
 | 前端单测 | `pnpm test --run`（临时副本，需仓库 `contracts/` 同层） | 287 个文件、3,075 个用例：3,074 通过，1 失败为副本缺少兄弟目录 `contracts/` 导致 |
-| 文档身份校验 | `python3 scripts/check_sdlc_docs.py --root docs` | **失败**：约 20 份文档 `related` 指向不存在的 `.trae/documents/...` |
-| 文档链接校验 | `python3 scripts/check-doc-links.py` | **失败**：7 处断链，全部指向 `.trae/documents/sdlc-evidence/` |
-| 格式校验 | `gofmt -l .` | **失败**：12 个文件未按 Go 1.27 的 gofmt 重排 |
+| 文档身份校验 | `python3 scripts/check_sdlc_docs.py --root docs` | 阶段一修复后 PASS（58 份受控文档）；修复前 39 个 `.trae` 引用问题 |
+| 文档链接校验 | `python3 scripts/check-doc-links.py` | 阶段一修复后 PASS（445 个相对链接，0 断链）；修复前 7 处断链 |
+| 格式校验 | `gofmt -l .` | 阶段一修复后 0 个文件；修复前 12 个 |
 | 分层校验 | `bash scripts/check-layers.sh` | 通过（ALL CHECKS PASSED） |
 | 模块边界校验 | `bash scripts/check-module-boundaries.sh --strict` | 通过（无 A/B/C/D 违规输出） |
+| 追溯矩阵 | `python3 scripts/gen_traceability.py --check` | PASS（零差异，未定义引用 0） |
+| 注册表同步 | `python3 scripts/check-registry-sync.py --strict` | PASS（20 个消费方，缺口 none） |
+| 文档事实 | `bash scripts/check-doc-facts.sh` | PASS（文档版本 V5.1 与 CHANGELOG 沿革一致） |
 | 数据库/迁移/E2E | — | 未执行：环境无 PostgreSQL、无 Docker |
 
 ## 7. 依赖与供应链现状
@@ -180,10 +185,10 @@ Provider 相关表共 9 张，构成本次专项改造的关键事实：`provide
 
 分级口径：阻断（必须先行修复才能继续验证）、高（影响交付或安全结论）、中（局部质量与一致性）、低（表达与漂移）。每条给出可复验的定位。
 
-| 编号 | 等级 | 问题 | 定位与证据 | 影响 |
-|---|---|---|---|---|
-| D1 | 阻断 | `web/pnpm-lock.yaml` 为双 YAML 文档（第 1 行与第 177 行各一个 `---`），pnpm 判定为损坏 | 实测 `ERR_PNPM_BROKEN_LOCKFILE`；`head -12` 显示首段为 `configDependencies/packageManagerDependencies` | 干净环境无法安装前端依赖，CI `frontend` 作业无法通过 |
-| D2 | 高 | 37 份文档引用被忽略的 `.trae/documents/sdlc-evidence/*`，形成断链 | `check-doc-links.py` 7 处 FAIL；`check_sdlc_docs.py` 约 20 处 FAIL | 文档“可追溯、可审计”结论不成立于新克隆 |
+| 编号 | 等级 | 状态 | 问题 | 定位与证据 | 影响 |
+|---|---|---|---|---|---|
+| D1 | 阻断 | 已修复（诊断已更正） | pnpm 12 的锁文件是双文档格式（首段为 `configDependencies/packageManagerDependencies`），本机 pnpm 10.12.4 无法解析并报 `ERR_PNPM_BROKEN_LOCKFILE`；删除首段反而触发 `ERR_PNPM_FROZEN_LOCKFILE_WITH_OUTDATED_LOCKFILE` | 实测：pnpm 10.12.4 失败；pnpm 12.29.0 下原文件 `pnpm install --frozen-lockfile` 通过（773 包，锁文件 up to date） | 修复方式为统一版本而非改锁文件：CI `FRONTEND_PNPM_VERSION` 由 12.18.0 对齐到 `web/package.json` 的 12.29.0 |
+| D2 | 高 | 已修复 | 37 份文档引用被 gitignore 的 `.trae/documents/sdlc-evidence/*`，形成断链 | 修复前 `check-doc-links.py` 7 处断链、`check_sdlc_docs.py` 39 个问题；修复后 445 个链接 0 断链、58 份受控文档 0 问题 | 移除 40 份文档与 3 条开放项叙述中的未入库路径，正文改为“过程证据，未纳入版本库” |
 | D3 | 高 | 覆盖率门禁 38%，低于要求的单元 60%；前端无覆盖率采集 | `ci.yml` Coverage gate；`web/vitest.config.ts` 无 coverage 配置 | 交付时无法证明测试充分性 |
 | D4 | 高 | 接口集成覆盖无 operation 级证据 | `openapi.yaml` 780 operation；`routes_test.go` 覆盖 55/75 模块 | 80% 集成覆盖目标不可度量 |
 | D5 | 高 | Provider 管理入口未真正统一：三张专用表 + 三套 CRUD 路由 + 三个前端详情页 | `internal/transport/http/api/v1/{captchaproviders,faceidproviders,notificationproviders}/routes.go`；`contracts/registries/provider-kinds.yaml` 的 `managed_via`；`web/src/pages/{captcha-providers,face-id-providers,notification-providers}/*` | 新建体验分裂、字段校验重复、权限点四套 |
@@ -191,12 +196,12 @@ Provider 相关表共 9 张，构成本次专项改造的关键事实：`provide
 | D7 | 中 | Go 侧 `any` 使用密集：`any` 出现 7,287 次，`map[string]any` 3,336 处 | `grep -rn '\bany\b' internal cmd`；`map[string]any` 计数 | 元数据/JSON 场景可接受，但缺少“允许清单”，无法区分合理动态与类型逃逸 |
 | D8 | 中 | 动态 SQL 5 处 `fmt.Sprintf` 拼接 | `internal/infra/syncer/database_syncer.go` 等；标识符经 `isValidIdentifier` 白名单 | 风险受控但无编译期约束，需固化为统一构造器 |
 | D9 | 中 | 前端 `any` 仅 1 处，但缺 `noUncheckedIndexedAccess` 与 `exactOptionalPropertyTypes` | `web/.oxlintrc.json` 将 `typescript/no-explicit-any` 设为 error；`web/tsconfig.app.json` | 类型安全基础好，剩余风险在索引访问与可选属性 |
-| D10 | 中 | pnpm 版本三处不一致：CI 12.18.0、`web/package.json` 12.29.0、本机 10.12.4 | `ci.yml` env、`web/package.json` 的 `packageManager` | 锁文件格式与解析行为随版本漂移 |
-| D11 | 中 | 文档基线 `b90e114` 与 HEAD `9b93dda` 不可对账 | 各文档 front matter 的 `baseline` | 文档“对应当前代码”的结论缺乏证据 |
+| D10 | 中 | 已修复 | pnpm 版本曾三处不一致：CI 12.18.0、`web/package.json` 12.29.0、本机 10.12.4 | `ci.yml` env 已对齐 12.29.0，`web/package.json` 声明 12.29.0 | 统一后 `--frozen-lockfile` 在 12.29.0 下通过；本机工具需与声明一致 |
+| D11 | 中 | 已澄清（未重写） | 文档基线 `b90e114` 在浅克隆下不可达，完整历史拉取后确认其为 HEAD 的祖先提交 | 执行 `git fetch --unshallow` 后 `git merge-base --is-ancestor b90e114 HEAD` 成立，`git rev-list --count b90e114..HEAD` = 228 | 基线可达但因 228 个后续提交而落后，需按域重签，属阶段二起的持续动作 |
 | D12 | 中 | 无覆盖率可视化报告与测试结果上传 | CI 未上传覆盖率 HTML | 不满足“输出可视化报告”的验收要求 |
 | D13 | 低 | `tests/` 目录仅 2 个脚本（`security/gosec-scan.sh`、`perf/vegeta.sh`），集成测试散落在各 Go 包 | `find tests -type f` | 缺少统一的集成/契约测试入口说明 |
 | D14 | 低 | 文档表述漂移：vitest 套件文件数注释与实测不符 | `web/vitest.config.ts` 注释称 77 个文件，实测 287 个 | 降低文档可信度，修复成本低 |
-| D15 | 高 | 在当前工具链（Go 1.27.4）下 `gofmt -l .` 报 12 个文件未格式化，而 CI 的格式门禁对全仓执行同一命令并以非零退出 | 实测 `gofmt -l .` 输出 12 个路径，含 `internal/app/uow/commerce/commerce.go`、`internal/bootstrap/wire_domains.go`、`internal/infra/mysql/records/repository.go`；差异为匿名接口类型的换行风格 | CI `gates` 作业的 gofmt 步骤会红，阻塞合并 |
+| D15 | 高 | 已修复 | Go 1.27.4 下 `gofmt -l .` 曾报 12 个文件未格式化，而 CI 对全仓执行同一命令并以非零退出 | 已对 12 个文件执行 gofmt（布局变更，89 增 85 删），`gofmt -l .` 现为空 | 格式门禁恢复绿，无语义改动 |
 
 ## 11. 环境阻塞与不可验证边界
 
@@ -210,3 +215,18 @@ Provider 相关表共 9 张，构成本次专项改造的关键事实：`provide
 | GaussDB/KingbaseES/MySQL 实机兼容 | 未验证 | 无实例 | 按 `[OPEN:OPEN-API-112]` 的冻结条件复验 |
 
 以上边界在后续阶段只能以“未验证”表述，不得写成“已验证”。
+
+## 12. 阶段一执行记录（文档体系与证据链闭环）
+
+本阶段只做文档与构建门禁，不进入数据库与业务代码重构。实际动作与结果：
+
+| 动作 | 内容 | 结果 |
+|---|---|---|
+| 锁文件与版本统一 | 保留 pnpm 12 的双文档锁文件，统一 `web/package.json` 与 CI 的 pnpm 版本为 12.29.0 | `pnpm install --frozen-lockfile` 通过（773 包，锁文件 up to date） |
+| 代码格式 | 对 gofmt 报告的 12 个文件执行 gofmt | `gofmt -l .` 输出为空，89 增 85 删全部为布局 |
+| 文档断链 | 移除 front matter 中未入库的 `.trae` 引用，正文链接改为“过程证据，未纳入版本库” | 445 个相对链接 0 断链，58 份受控文档 0 问题 |
+| 注册表叙述 | 3 条开放项 `current_disposition` 中的未入库路径改为文字描述并重生成渲染层 | `check-registry-sync.py --strict` PASS（20 个消费方） |
+| 追溯矩阵 | 重新生成 RTM | `gen_traceability.py --check` 零差异，未定义引用 0 |
+| 基线可达性 | 拉取完整历史后校验文档基线提交 | `b90e114` 为 HEAD 祖先，落后 228 个提交 |
+
+未做：数据库与持久层、业务代码重构、覆盖率提升、安全审计，均属后续阶段。
