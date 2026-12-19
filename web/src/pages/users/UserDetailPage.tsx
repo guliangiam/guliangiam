@@ -284,31 +284,36 @@ export default function UserDetailPage() {
 
   // ─── Sections ────────────────────────────────────────────
 
-  // 8 个业务分区：合并后的分区内部仍以独立卡片堆叠，保持统一的卡片外边距与
-  // 视觉区隔（FormSection 是全局卡片壳，内部标题不吸顶）。
+  // 资料分区按 DES-014 §5.1 拆成独立锚点：身份概览 / 基本资料 / 联系与验证 /
+  // 扩展资料 / 账号属性各自一张卡片；其余业务维度仍各自成区。所有分区共用一个
+  // <form> 与同一次保存，导航条目由 orderedTabs 派生。
+  const basicSectionProps = {
+    form,
+    owner: user?.organizationId,
+    organizationName: organizationDisplayName,
+    name: user?.username,
+    userId: user?.id,
+    organizationId: user?.organizationId,
+    currentCountryCode: user?.profile?.countryCode as string | undefined,
+    canAdminUsers,
+    isSelf,
+    fieldPermissions,
+    onContactUpdated: () => void refetchUser(),
+  };
   const tabChildren: Record<UserDetailTabKey, ReactNode> = {
+    overview: (
+      <div className="gl-section-stack">
+        <UserBasicTab {...basicSectionProps} section="overview" />
+      </div>
+    ),
     basic: (
       <div className="gl-section-stack">
-        <UserBasicTab
-          form={form}
-          owner={user?.organizationId}
-          organizationName={organizationDisplayName}
-          name={user?.username}
-          userId={user?.id}
-          organizationId={user?.organizationId}
-          currentCountryCode={user?.profile?.countryCode as string | undefined}
-          canAdminUsers={canAdminUsers}
-          isSelf={isSelf}
-          fieldPermissions={fieldPermissions}
-          onContactUpdated={() => void refetchUser()}
-        />
-        <UserProfileTab
-          customProperties={customProperties}
-          onCustomPropertiesChange={setCustomProperties}
-          definitions={customAttributeDefinitions}
-          readOnly={!canWrite}
-          fieldPermissions={fieldPermissions}
-        />
+        <UserBasicTab {...basicSectionProps} section="basic" />
+      </div>
+    ),
+    contact: (
+      <div className="gl-section-stack">
+        <UserBasicTab {...basicSectionProps} section="contact" />
         {/* 地址子模块自「实名与属性」迁入「资料」：主表单只保留常用地址字段，
             多地址集合仍走 PATCH collections 持久化。 */}
         <FormSection
@@ -319,6 +324,22 @@ export default function UserDetailPage() {
         >
           <AddressTable value={addresses} onChange={setAddresses} readOnly={!canWrite} />
         </FormSection>
+      </div>
+    ),
+    profile: (
+      <div className="gl-section-stack">
+        <UserProfileTab
+          customProperties={customProperties}
+          onCustomPropertiesChange={setCustomProperties}
+          definitions={customAttributeDefinitions}
+          readOnly={!canWrite}
+          fieldPermissions={fieldPermissions}
+        />
+      </div>
+    ),
+    attributes: (
+      <div className="gl-section-stack">
+        <UserBasicTab {...basicSectionProps} section="attributes" />
       </div>
     ),
     realname: (
@@ -458,18 +479,26 @@ export default function UserDetailPage() {
   }));
 
   // ─── Active-tab save wiring ──────────────────────────────
-  // 每个分区都显示同一组「重置 / 保存」按钮。主阶段按分区决定：basic/account →
-  // PATCH /users + PUT /profile（资料分区同时承载地址集合 PATCH /collections，
-  // 地址编辑不再被实名分区阻塞），credentials → PUT /credentials；其余分区只提交
-  // 确实有改动的阶段（含 collections），保证按钮存在且不会产生空写入。
+  // 每个分区都显示同一组「重置 / 保存」按钮。主阶段按分区决定：资料组
+  // （overview/basic/contact/profile/attributes）与权限 → PATCH /users + PUT /profile
+  // （地址集合随资料一起提交 PATCH /collections），credentials → PUT /credentials；
+  // 其余分区只提交确实有改动的阶段，保证按钮存在且不会产生空写入。
   const savePending = saveAllMutation.isPending;
+  const mainSaveTabs = new Set<UserDetailTabKey>([
+    "overview",
+    "basic",
+    "contact",
+    "profile",
+    "attributes",
+    "account",
+  ]);
   const activeSave: {
     save: (values: UserDetailFormValues) => void | boolean | Promise<void | boolean>;
     pending: boolean;
   } =
     activeTab === "credentials"
       ? { save: handleCredentialsSave, pending: savePending }
-      : activeTab === "basic" || activeTab === "account"
+      : mainSaveTabs.has(activeTab)
         ? { save: handleMainSave, pending: savePending }
         : { save: handleSectionSave, pending: savePending };
 

@@ -1,16 +1,20 @@
 /**
  * 用户详情页的分区导航模型。
  *
- * 按业务维度收敛为 8 个平铺分区（不再渲染二级分组）：资料、实名认证、身份、
- * 权限、凭证、MFA、会话与授权、资产与托管。多个原 Tab 合并为同一分区时，
- * 分区内的卡片自带视觉区隔，导航只保留业务维度。
+ * 资料分区分按 DES-014 §5.1 拆成独立锚点（身份概览 / 基本资料 / 联系与验证 /
+ * 扩展资料 / 账号属性），其余业务维度保持原 8 个分区中的实名认证、身份、权限、
+ * 凭证、MFA、会话与授权、资产与托管。
  *
  * URL 只保存 `?tab=<分区 key>`；旧 Tab key 通过别名折叠，保证老链接仍能定位。
  */
 
 export type UserDetailTabKey =
+  | "overview"
   | "basic"
+  | "contact"
+  | "profile"
   | "realname"
+  | "attributes"
   | "identity"
   | "account"
   | "credentials"
@@ -23,10 +27,14 @@ export type UserDetailTabEntry = {
   labelKey: string;
 };
 
-/** 全部业务分区，顺序即默认导航顺序。 */
+/** 全部业务分区，顺序即默认导航顺序（资料组按 DES-014 §5.1 排列）。 */
 export const USER_DETAIL_TABS: readonly UserDetailTabEntry[] = [
-  { key: "basic", labelKey: "resource:user.tabs.basic" },
+  { key: "overview", labelKey: "resource:user.identityOverviewSection" },
+  { key: "basic", labelKey: "resource:user.basicSection" },
+  { key: "contact", labelKey: "resource:user.contactSection" },
+  { key: "profile", labelKey: "resource:user.extendedSection" },
   { key: "realname", labelKey: "resource:user.tabs.realname" },
+  { key: "attributes", labelKey: "resource:user.accountAttributesSection" },
   { key: "identity", labelKey: "resource:user.tabs.identity" },
   { key: "account", labelKey: "resource:user.tabs.account" },
   { key: "credentials", labelKey: "resource:user.tabs.credentials" },
@@ -43,14 +51,12 @@ const USER_DETAIL_TAB_KEY_SET = new Set<string>(USER_DETAIL_TAB_KEYS);
 
 /**
  * 旧参数/自然写法别名。原 12 个 Tab 与更早的分组名都折叠到新分区：
- * profile/properties/custom 归入资料（自定义属性已合并到资料卡片），
- * consents 归入会话，finance/managed 归入资产。
+ * 实名认证字段归入实名认证，自定义属性归入扩展资料，consents 归入会话，
+ * finance/managed 归入资产，access 归入身份。
  */
 const TAB_ALIASES: Record<string, UserDetailTabKey> = {
-  profile: "basic",
-  properties: "basic",
-  custom: "basic",
-  attributes: "basic",
+  properties: "profile",
+  custom: "profile",
   "real-name": "realname",
   consents: "sessions",
   session: "sessions",

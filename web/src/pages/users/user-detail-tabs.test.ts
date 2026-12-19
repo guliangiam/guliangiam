@@ -9,9 +9,11 @@ describe("resolveUserDetailTab", () => {
   });
 
   it("folds the old 12-tab keys into the merged business sections", () => {
-    expect(resolveUserDetailTab("profile")).toBe("basic");
-    expect(resolveUserDetailTab("properties")).toBe("basic");
-    expect(resolveUserDetailTab("custom")).toBe("basic");
+    // 「扩展资料」自 2026-12-20 起是独立分区（DES-014 §5.1），
+    // 自定义属性仍折叠进该分区。
+    expect(resolveUserDetailTab("profile")).toBe("profile");
+    expect(resolveUserDetailTab("properties")).toBe("profile");
+    expect(resolveUserDetailTab("custom")).toBe("profile");
     expect(resolveUserDetailTab("real-name")).toBe("realname");
     expect(resolveUserDetailTab("consents")).toBe("sessions");
     expect(resolveUserDetailTab("finance")).toBe("assets");

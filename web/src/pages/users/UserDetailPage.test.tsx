@@ -426,7 +426,7 @@ describe("UserDetailPage basic/account save", () => {
     const needUpdatePassword = await screen.findByLabelText("resource:user.needUpdatePassword");
     await user.click(needUpdatePassword);
 
-    await openTab(user, "resource:user.tabs.basic");
+    await openTab(user, "resource:user.basicSection");
     await user.click(screen.getByRole("button", { name: "save" }));
 
     await waitFor(() => expect(api.updateUserCredentials).toHaveBeenCalledTimes(1));
@@ -600,7 +600,7 @@ describe("UserDetailPage basic/account save", () => {
     const { invalidateSpy } = renderPage();
     api.updateUserProfile.mockRejectedValueOnce(new Error("profile unavailable"));
 
-    await openTab(user, "resource:user.tabs.basic");
+    await openTab(user, "resource:user.basicSection");
     await user.click(screen.getByRole("button", { name: "save" }));
 
     await waitFor(() => expect(api.updateUser).toHaveBeenCalledTimes(1));
@@ -617,7 +617,7 @@ describe("UserDetailPage basic/account save", () => {
     api.updateUser.mockResolvedValueOnce(4);
     api.updateUserProfile.mockRejectedValueOnce(new Error("profile unavailable"));
 
-    await openTab(user, "resource:user.tabs.basic");
+    await openTab(user, "resource:user.basicSection");
     const homepage = await screen.findByLabelText("user.homepage");
     await user.clear(homepage);
     await user.type(homepage, "https://own-profile-draft.example.com");
@@ -647,7 +647,7 @@ describe("UserDetailPage basic/account save", () => {
     api.updateUser.mockResolvedValueOnce(4);
     api.updateUserProfile.mockResolvedValueOnce(5);
 
-    await openTab(user, "resource:user.tabs.basic");
+    await openTab(user, "resource:user.basicSection");
     const homepage = await screen.findByLabelText("user.homepage");
     await user.clear(homepage);
     await user.type(homepage, "https://submitted.example.com");
@@ -793,7 +793,7 @@ describe("UserDetailPage basic/account save", () => {
     api.updateUser.mockResolvedValueOnce(4);
     api.updateUserProfile.mockRejectedValueOnce(new Error("profile unavailable"));
 
-    await openTab(user, "resource:user.tabs.basic");
+    await openTab(user, "resource:user.basicSection");
     await user.click(screen.getByRole("button", { name: "save" }));
     await screen.findByText("resource:user.saveUserFailed: resource:user.tabs.profile");
 
@@ -821,7 +821,7 @@ describe("UserDetailPage basic/account save", () => {
       revision: 4,
     });
 
-    await openTab(user, "resource:user.tabs.basic");
+    await openTab(user, "resource:user.basicSection");
     await user.click(screen.getByRole("button", { name: "set-address-draft" }));
     await openTab(user, "resource:user.tabs.sessions");
     await user.click(screen.getByRole("button", { name: "save" }));
@@ -834,7 +834,7 @@ describe("UserDetailPage basic/account save", () => {
       }),
     );
 
-    await openTab(user, "resource:user.tabs.basic");
+    await openTab(user, "resource:user.basicSection");
     const externalId = await screen.findByLabelText("resource:user.externalId");
     await user.clear(externalId);
     await user.type(externalId, "ext-based-on-old-form");
@@ -855,7 +855,7 @@ describe("UserDetailPage basic/account save", () => {
     await openTab(user, "resource:user.tabs.credentials");
     const needUpdatePassword = await screen.findByLabelText("resource:user.needUpdatePassword");
     await user.click(needUpdatePassword);
-    await openTab(user, "resource:user.tabs.basic");
+    await openTab(user, "resource:user.basicSection");
     await user.click(screen.getByRole("button", { name: "save" }));
     await screen.findByText("resource:user.saveUserFailed: resource:user.tabs.credentials");
 
@@ -910,7 +910,7 @@ describe("UserDetailPage basic/account save", () => {
         }),
     );
 
-    await openTab(user, "resource:user.tabs.basic");
+    await openTab(user, "resource:user.basicSection");
     const homepage = await screen.findByLabelText("user.homepage");
     await user.clear(homepage);
     await user.type(homepage, "https://authoritative-revision.example.com");
@@ -939,7 +939,7 @@ describe("UserDetailPage profile-style saves", () => {
     const user = userEvent.setup();
     const { invalidateSpy } = renderPage();
 
-    await openTab(user, "resource:user.tabs.basic");
+    await openTab(user, "resource:user.basicSection");
     const homepage = await screen.findByLabelText("user.homepage");
     await user.clear(homepage);
     await user.type(homepage, "https://new.example.com");
@@ -993,7 +993,7 @@ describe("UserDetailPage profile-style saves", () => {
       });
       api.updateUserProfile.mockRejectedValueOnce(new HttpError(status, {}, "profile rejected"));
 
-      await openTab(user, "resource:user.tabs.basic");
+      await openTab(user, "resource:user.basicSection");
       const homepage = await screen.findByLabelText("user.homepage");
       await user.clear(homepage);
       await user.type(homepage, "https://unsaved.example.com");
@@ -1048,7 +1048,7 @@ describe("UserDetailPage profile-style saves", () => {
     await waitFor(() => expect(api.updateUserProfile).toHaveBeenCalledTimes(1));
 
     // 2) Basic section: homepage change, then save again
-    await openTab(user, "resource:user.tabs.basic");
+    await openTab(user, "resource:user.basicSection");
     const homepage = await screen.findByLabelText("user.homepage");
     await user.clear(homepage);
     await user.type(homepage, "https://new.example.com");
@@ -1068,7 +1068,7 @@ describe("UserDetailPage profile-style saves", () => {
     const user = userEvent.setup();
     renderPage();
 
-    await openTab(user, "resource:user.tabs.basic");
+    await openTab(user, "resource:user.basicSection");
     const status = await screen.findByLabelText("resource:user.status");
     await user.click(status);
     await user.click(await screen.findByText("resource:user.statusDisabled"));
@@ -1189,7 +1189,7 @@ describe("UserDetailPage cross-tab saves", () => {
     await user.clear(externalId);
     await user.type(externalId, "ext-2");
 
-    await openTab(user, "resource:user.tabs.basic");
+    await openTab(user, "resource:user.basicSection");
     const homepage = await screen.findByLabelText("user.homepage");
     await user.clear(homepage);
     await user.type(homepage, "https://new.example.com");
@@ -1206,7 +1206,7 @@ describe("UserDetailPage cross-tab saves", () => {
     const user = userEvent.setup();
     renderPage();
 
-    await openTab(user, "resource:user.tabs.basic");
+    await openTab(user, "resource:user.basicSection");
     const homepage = await screen.findByLabelText("user.homepage");
     await user.clear(homepage);
     await user.type(homepage, "https://new.example.com");
@@ -1227,7 +1227,7 @@ describe("UserDetailPage cross-tab saves", () => {
     const externalId = await screen.findByLabelText("resource:user.externalId");
     await user.clear(externalId);
 
-    await openTab(user, "resource:user.tabs.basic");
+    await openTab(user, "resource:user.basicSection");
     const homepage = await screen.findByLabelText("user.homepage");
     await user.clear(homepage);
     await user.type(homepage, "https://new.example.com");
@@ -1441,7 +1441,8 @@ describe("UserDetailPage MFA side effects", () => {
 
 describe("UserDetailPage section navigation", () => {
   it("renders each business section as one anchor with a matching nav entry", async () => {
-    expect(USER_DETAIL_TABS).toHaveLength(8);
+    // DES-014 §5.1：资料分区分成 5 个独立锚点，加上实名/身份/权限/凭证/MFA/会话/资产。
+    expect(USER_DETAIL_TABS).toHaveLength(12);
     renderPage();
 
     for (const tab of USER_DETAIL_TABS) {

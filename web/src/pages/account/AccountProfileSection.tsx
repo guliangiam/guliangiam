@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { Alert, Button, Form, Input } from "antd";
+import { Alert, Avatar, Button, Form, Input, Space, Tag } from "antd";
 import type { Rule } from "antd/es/form";
 import { useTranslation } from "react-i18next";
 import type { UserDetail, UpdateUserProfilePayload } from "@/shared/api/iam/user-types";
@@ -166,15 +166,35 @@ export function AccountProfileSection({
           }
         }}
       >
+        {/* 身份概览独立成卡（DES-014 §5.1 第 1 行）：头像、显示名、用户名、组织
+            与状态徽标只在这里只读展示；可编辑的显示名在「基本资料」卡片内。 */}
+        <FormSection title={t("user.identityOverviewSection")}>
+          <Space align="center" size={16} data-help-field="identity-overview">
+            <Avatar size={64} src={user?.avatarUrl || account?.account?.avatar || undefined}>
+              {(user?.displayName || account?.account?.name || "?").slice(0, 1)}
+            </Avatar>
+            <Space direction="vertical" size={2}>
+              <strong>{user?.displayName ?? account?.account?.displayName ?? "N/A"}</strong>
+              {isVisible("Username") && (
+                <span>
+                  {t("account.username")}: <span>{account?.account?.name ?? "N/A"}</span>
+                </span>
+              )}
+              <span>
+                {t("account.organization")}:{" "}
+                <span>
+                  {account?.organization?.displayName ?? account?.account?.owner ?? "N/A"}
+                </span>
+              </span>
+              {user && (
+                <Tag color={user.status === "active" ? "success" : "default"}>
+                  {user.status === "active" ? t("user.statusActive") : t("user.statusDisabled")}
+                </Tag>
+              )}
+            </Space>
+          </Space>
+        </FormSection>
         <FormSection title={t("user.basicSection")} description={t("user.basicSectionDesc")}>
-          {isVisible("Username") && (
-            <Form.Item label={t("account.username")} data-help-field="username">
-              <span>{account?.account?.name ?? "N/A"}</span>
-            </Form.Item>
-          )}
-          <Form.Item label={t("account.organization")} data-help-field="organization">
-            <span>{account?.organization?.displayName ?? account?.account?.owner ?? "N/A"}</span>
-          </Form.Item>
           {/* 显示名、名、姓、性别、生日、语言同属基本资料（DES-014 §5.4），
               字段与必填校验由共享渲染器统一注册；账户中心只覆盖标签与提示文案。 */}
           <ProfileFormFields
