@@ -2,11 +2,12 @@ package actions
 
 import (
 	"context"
-	"fmt"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
 	domain "github.com/guliangiam/guliangiam/internal/domain/actions"
+	"github.com/guliangiam/guliangiam/internal/infra/postgres/querykit"
 	"github.com/guliangiam/guliangiam/internal/infra/postgres/shared"
 	apperrors "github.com/guliangiam/guliangiam/internal/platform/errors"
 )
@@ -25,50 +26,49 @@ func NewRepository(db shared.DBTX) Repository {
 // Compile-time check.
 var _ domain.Repository = Repository{}
 
+// List/count assembly for the action list (DES-011 §2.2).
+var (
+	actionsTable     = querykit.MustTable("guliangiam", "identity_actions")
+	actionsColumns   = querykit.MustCols("id", "organization_id", "name", "trigger_type", "status", "created_at", "updated_at", "revision")
+	actionsListOrder = "ORDER BY updated_at DESC, id ASC"
+)
+
 // ─── Actions: List ────────────────────────────────────────────────────────
 
 func (r Repository) List(ctx context.Context, query domain.ListActionsQuery) ([]*domain.Action, int64, error) {
-	baseArgs := []any{query.OrganizationID}
-	extra := ""
+	page := querykit.NewPage(query.Page, query.PageSize)
+	filter := querykit.NewFilter().Eq("organization_id", query.OrganizationID)
 	if query.TriggerType != nil && *query.TriggerType != "" {
-		extra, baseArgs = shared.AppendParamCondition(extra, "trigger_type", string(*query.TriggerType), baseArgs)
+		filter.Eq("trigger_type", string(*query.TriggerType))
 	}
 	if query.Status != nil && *query.Status != "" {
-		extra, baseArgs = shared.AppendParamCondition(extra, "status", string(*query.Status), baseArgs)
+		filter.Eq("status", string(*query.Status))
 	}
-
-	countSQL := "SELECT count(*) " + queryListActionsBase + extra
-	var total int64
-	if err := r.db.QueryRow(ctx, countSQL, baseArgs...).Scan(&total); err != nil {
+	if err := filter.Err(); err != nil {
 		return nil, 0, err
 	}
 
-	offset := shared.PageOffset(query.Page, query.PageSize)
-	selectSQL := queryListActionsSelect + queryListActionsBase + extra
-	selectSQL += fmt.Sprintf(queryListActionsOrderPage, len(baseArgs)+1, len(baseArgs)+2)
-	args := append(append([]any{}, baseArgs...), query.PageSize, offset)
-
-	rows, err := r.db.Query(ctx, selectSQL, args...)
-	if err != nil {
-		return nil, 0, err
-	}
-	defer rows.Close()
-
-	items := make([]*domain.Action, 0, query.PageSize)
-	for rows.Next() {
+	result, err := querykit.List(ctx, r.db, querykit.Query{
+		Table:   actionsTable,
+		Columns: actionsColumns,
+		Filter:  filter,
+		OrderBy: actionsListOrder,
+		Page:    &page,
+	}, func(rows pgx.Rows) (*domain.Action, error) {
 		var a domain.Action
 		var triggerStr, statusStr string
-		if err := rows.Scan(&a.ID, &a.OrganizationID, &a.Name, &triggerStr, &statusStr, &a.CreatedAt, &a.UpdatedAt, &a.Revision); err != nil {
-			return nil, 0, err
+		err := rows.Scan(&a.ID, &a.OrganizationID, &a.Name, &triggerStr, &statusStr, &a.CreatedAt, &a.UpdatedAt, &a.Revision)
+		if err != nil {
+			return nil, err
 		}
 		a.TriggerType = domain.TriggerType(triggerStr)
 		a.Status = domain.ActionStatus(statusStr)
-		items = append(items, &a)
-	}
-	if err := rows.Err(); err != nil {
+		return &a, nil
+	})
+	if err != nil {
 		return nil, 0, err
 	}
-	return items, total, nil
+	return result.Items, result.Total, nil
 }
 
 // ─── Actions: Get ─────────────────────────────────────────────────────────
@@ -127,10 +127,11 @@ func (r Repository) ListVersions(ctx context.Context, query domain.ListActionVer
 		return nil, 0, err
 	}
 
-	offset := shared.PageOffset(query.Page, query.PageSize)
+	page := querykit.NewPage(query.Page, query.PageSize)
 	selectSQL := queryListVersionsSelect + queryListVersionsBase + " ORDER BY version DESC"
-	selectSQL += fmt.Sprintf(queryLimitOffsetPage, 3, 4)
-	args := []any{query.ActionID, query.OrganizationID, query.PageSize, offset}
+	limitClause, pageArgs, _ := page.SQL(3)
+	selectSQL += limitClause
+	args := append([]any{query.ActionID, query.OrganizationID}, pageArgs...)
 
 	rows, err := r.db.Query(ctx, selectSQL, args...)
 	if err != nil {
@@ -191,10 +192,11 @@ func (r Repository) ListExecutionLogs(ctx context.Context, query domain.ListExec
 		return nil, 0, err
 	}
 
-	offset := shared.PageOffset(query.Page, query.PageSize)
+	page := querykit.NewPage(query.Page, query.PageSize)
 	selectSQL := queryListExecLogsSelect + queryListExecLogsBase + extra + " ORDER BY created_at DESC"
-	selectSQL += fmt.Sprintf(queryLimitOffsetPage, len(baseArgs)+1, len(baseArgs)+2)
-	args := append(append([]any{}, baseArgs...), query.PageSize, offset)
+	limitClause, pageArgs, _ := page.SQL(len(baseArgs) + 1)
+	selectSQL += limitClause
+	args := append(append([]any{}, baseArgs...), pageArgs...)
 
 	rows, err := r.db.Query(ctx, selectSQL, args...)
 	if err != nil {

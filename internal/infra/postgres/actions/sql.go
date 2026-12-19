@@ -2,22 +2,8 @@ package actions
 
 // ─── identity_actions ─────────────────────────────────────────────────────
 
-const queryListActionsBase = `FROM guliangiam.identity_actions WHERE organization_id = $1`
-
-const queryListActionsSelect = `
-SELECT id, organization_id, name, trigger_type, status, created_at, updated_at, revision
-`
-
-const queryListActionsOrderPage = `
-ORDER BY updated_at DESC
-LIMIT $%d OFFSET $%d
-`
-
-// queryLimitOffsetPage is the bare pagination tail for child tables that
-// already carry their own ORDER BY clause.
-const queryLimitOffsetPage = `
-LIMIT $%d OFFSET $%d
-`
+// The list/count pair of identity_actions is assembled by querykit from the
+// declared Table/Columns/Filter (see repository.go).
 
 const queryGetAction = `
 SELECT id, organization_id, name, trigger_type, status, created_at, updated_at, revision

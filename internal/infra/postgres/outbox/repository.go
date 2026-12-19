@@ -5,6 +5,7 @@ import (
 	"time"
 
 	domainoutbox "github.com/guliangiam/guliangiam/internal/domain/outbox"
+	"github.com/guliangiam/guliangiam/internal/infra/postgres/querykit"
 	"github.com/guliangiam/guliangiam/internal/infra/postgres/shared"
 	platformoutbox "github.com/guliangiam/guliangiam/internal/platform/outbox"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -182,6 +183,55 @@ func (r *Repository) MarkDead(ctx context.Context, id, workerID string, leaseRev
 // InsertDomain 是 domain 层调用的入口。把 domain.OutboxEvent 转成
 // platform.OutboxItem 再走同一条 INSERT 路径。
 func (r *Repository) Enqueue(ctx context.Context, ev *domainoutbox.OutboxEvent) error {
+	return r.Insert(ctx, toOutboxItemFromEvent(ev))
+}
+
+// EnqueueBatch 批量 domain → platform 转换后一次多行 INSERT。
+//
+// 之前逐条 Insert 是 N 次往返；querykit.BulkInsert 按 500 行分块，冲突策略与
+// 单条路径一致（无 ON CONFLICT，重复主键整块失败）。
+func (r *Repository) EnqueueBatch(ctx context.Context, evs []*domainoutbox.OutboxEvent) error {
+	if len(evs) == 0 {
+		return nil
+	}
+	rows := make([][]any, 0, len(evs))
+	for _, ev := range evs {
+		item := toOutboxItemFromEvent(ev)
+		payload := item.Payload
+		if len(payload) == 0 {
+			payload = []byte("{}")
+		}
+		headers := item.Headers
+		if len(headers) == 0 {
+			headers = []byte("{}")
+		}
+		rows = append(rows, []any{
+			item.ID, item.OrganizationID, item.AggregateType, item.AggregateID, item.EventType,
+			item.EventVersion, payload, headers, string(item.Status), item.Attempts, item.MaxAttempts,
+			item.AvailableAt,
+		})
+	}
+	_, err := querykit.BulkInsert(ctx, r.db, querykit.BulkSpec{
+		Table:    outboxTable,
+		Columns:  outboxInsertColumns,
+		Conflict: querykit.ConflictNone,
+	}, rows)
+	return err
+}
+
+var (
+	outboxTable = querykit.MustTable("guliangiam", "outbox")
+	// outboxInsertColumns mirrors sqlInsert's column order; the two must stay in
+	// sync because both paths write the same table.
+	outboxInsertColumns = querykit.MustCols(
+		"id", "organization_id", "aggregate_type", "aggregate_id", "event_type",
+		"event_version", "payload", "headers", "status", "attempts", "max_attempts",
+		"available_at",
+	)
+)
+
+// toOutboxItem normalises a domain event into the platform item both write paths use.
+func toOutboxItemFromEvent(ev *domainoutbox.OutboxEvent) *platformoutbox.OutboxItem {
 	item := &platformoutbox.OutboxItem{
 		ID:             ev.ID,
 		OrganizationID: ev.OrganizationID,
@@ -202,17 +252,7 @@ func (r *Repository) Enqueue(ctx context.Context, ev *domainoutbox.OutboxEvent) 
 	if item.AvailableAt.IsZero() {
 		item.AvailableAt = time.Now()
 	}
-	return r.Insert(ctx, item)
-}
-
-// EnqueueBatch 批量 domain → platform 转换后一次 INSERT。
-func (r *Repository) EnqueueBatch(ctx context.Context, evs []*domainoutbox.OutboxEvent) error {
-	for _, ev := range evs {
-		if err := r.Enqueue(ctx, ev); err != nil {
-			return err
-		}
-	}
-	return nil
+	return item
 }
 
 // 编译期断言：infra Repository 实现 domainoutbox.Repository
