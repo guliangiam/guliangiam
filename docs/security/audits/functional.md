@@ -1,7 +1,7 @@
 ---
 doc_id: GL-IAM-SEC-003
 title: 功能安全审计
-version: 1.5.0
+version: 1.8.0
 status: draft
 owner: 安全负责人
 approver: null
