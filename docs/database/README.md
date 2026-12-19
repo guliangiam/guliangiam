@@ -1,7 +1,7 @@
 ---
 doc_id: GL-IAM-DBD-001
 title: 数据库设计导航、模型边界与事实源
-version: 1.0.1
+version: 1.0.2
 status: draft
 owner: DBA/架构
 approver: null
@@ -14,6 +14,7 @@ downstream:
 - GL-IAM-DBD-003
 - GL-IAM-DBD-004
 - GL-IAM-DBD-005
+- GL-IAM-DBD-006
 related:
 - docs/engineering/document-control.md
 - docs/engineering/document-templates.md
@@ -21,6 +22,7 @@ related:
 - docs/database/logical-model.md
 - docs/database/physical-model.md
 - docs/database/persistence-portability.md
+- docs/database/persistence-standardization.md
 - docs/generated/database/identity.md
 - contracts/schema
 - contracts/registries/referential-integrity.yaml
@@ -39,6 +41,7 @@ classification: internal
 |---|---|---|---|---|
 | 1.0.0 | 2026-12-13 | DBA/架构 | 建立 DBD-001 至 DBD-005 的数据库模型、物理结构、持久化移植与证据边界 | 待评审 |
 | 1.0.1 | 2026-12-19 | 架构负责人 | 移除未入库的过程证据引用，改为文字说明，不影响结论语义 | 待评审 |
+| 1.0.2 | 2026-12-19 | 全栈工程（数据库与持久层阶段） | 新增 DBD-006 持久层标准化导航，登记 querykit、V33 外键索引与 `migrate plan/verify` | 待评审 |
 
 ## 目的与范围
 
@@ -55,6 +58,7 @@ classification: internal
 | DBD-003 | [逻辑模型](logical-model.md) | 逻辑实体的键、不变量、引用完整性、生命周期和敏感级别如何裁决 | 领域研发、安全、DBA |
 | DBD-004 | [物理模型](physical-model.md) | 物理 schema、索引、约束、方言类型、存储核验和迁移链如何组织 | DBA、后端研发、SRE |
 | DBD-005 | [持久化与可移植性](persistence-portability.md) | Repository、UoW、方言、租户过滤、错误映射及真实库准入如何衔接 | 后端研发、架构、测试、DBA |
+| DBD-006 | [持久层标准化与外键索引](persistence-standardization.md) | 列表/分页/批量/错误映射的差距清单、querykit 契约、V33 外键支撑索引与迁移预检 | DBA、后端研发、SRE |
 
 GaussDB/openGauss 的专项静态审查见 gaussdb-review.md（过程证据，未纳入版本库）。该报告给出逐模块审查范围、冻结边界和解除条件，不替代真实实例验收。
 
