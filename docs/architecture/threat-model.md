@@ -5,7 +5,7 @@ version: 1.1.0
 status: draft
 owner: 安全负责人
 approver: null
-baseline: 983e9b5
+baseline: e62079af
 upstream:
 - GL-IAM-ARC-001
 downstream:

@@ -469,6 +469,8 @@
 
 ## [Unreleased] — 2026-11-03
 
+- 2026-12-20 **docs(B0-2)：ARC 基线重签至 `F=e62079af`**：范围 `GL-IAM-ARC-001` 至 `ARC-009` 共 9 份架构文档；复核人：文档工程师（架构口径，架构负责人待签署）；证据类型：L2 契约/路径核对与 L3 文档门禁；`ARC-006` 同步保留 1.1.0 增量内容；仅改 `baseline`，不改正文语义。
+
 - 2026-12-20 **docs(B0-1)：GOV/BIZ/REQ 基线重签至 `F=e62079af`**：范围 `GL-IAM-GOV-001/002`、`GL-IAM-BIZ-001/002`、`GL-IAM-REQ-001` 至 `REQ-005` 共 9 份受控文档；复核人：文档工程师（治理与需求口径，产品/架构责任角色待签署）；证据类型：L2 front matter/追溯与 L3 文档门禁（`check_sdlc_docs`、`check-doc-links`、`check-doc-anchors`、`gen_traceability --check`、`check-doc-facts`）；仅改 `baseline` 元数据，不改正文语义，未完成逐句重写。
 
 - 2026-12-20 **docs(design/ux)：DES-014 对齐产品修订稿 `5e2c609`（1.0.3）并升 1.1.1**：§4.1 分组表补「身份标识（只读）」与「账号属性」行，并注明头像不属基本资料；§5.4 裁决明确头像唯一入口在身份概览、与 §5.5 承载表冲突时以本条为准，字段布局表把头像标为非本分区字段；§5.5 基本资料承载表移除头像。代码无需变更：`e62079af` 的头像唯一入口、三 Tab 与账号属性置顶实现与本修订一致。证据：`check_sdlc_docs.py`、`check-doc-ids.py`、`check-doc-links.py`、`check-doc-facts.sh`。
