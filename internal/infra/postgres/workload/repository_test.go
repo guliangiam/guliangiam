@@ -9,6 +9,7 @@ import (
 	"time"
 
 	domain "github.com/guliangiam/guliangiam/internal/domain/workload"
+	"github.com/guliangiam/guliangiam/internal/infra/postgres/querykit"
 	"github.com/guliangiam/guliangiam/internal/infra/postgres/shared"
 	apperrors "github.com/guliangiam/guliangiam/internal/platform/errors"
 	"github.com/jackc/pgx/v5"
@@ -121,35 +122,87 @@ func TestRepository_CreateTrustSQL(t *testing.T) {
 	require.NoError(t, err)
 }
 
+// accountSelectSQL 渲染服务账号单行读的语句（投影 + 给定谓词）。
+func accountSelectSQL(t *testing.T, filter *querykit.Filter) string {
+	t.Helper()
+	statement, _, err := querykit.Query{
+		Table:  serviceAccounts,
+		Select: accountSelect,
+		Filter: filter,
+	}.SelectSQL()
+	require.NoError(t, err)
+	return statement
+}
+
+// renderQueryKit 渲染存储层声明的查询，供测试断言实际下发的语句。
+func renderQueryKit(t *testing.T, q querykit.Query) (string, []any) {
+	t.Helper()
+	statement, args, err := q.SelectSQL()
+	require.NoError(t, err)
+	return statement, args
+}
+
 func TestRepository_ListTrustsWithoutResolverFilters(t *testing.T) {
+	page := querykit.NewPage(1, 20)
+	expectedList, expectedListArgs := renderQueryKit(t, querykit.Query{
+		Table:   federationTrusts,
+		Select:  trustSelect,
+		Filter:  querykit.NewFilter(),
+		OrderBy: "ORDER BY name DESC, id ASC",
+		Page:    &page,
+	})
 	db := &shared.MockDBTX{
 		QueryRowFn: func(_ context.Context, statement string, args ...any) pgx.Row {
-			assert.Equal(t, qCountTrusts, statement)
-			assert.Equal(t, []any{"", ""}, args)
+			assert.Equal(t, "SELECT count(*) FROM guliangiam.federation_trusts", statement)
+			assert.Empty(t, args)
 			return workloadRow{values: []any{int64(1)}}
 		},
 		QueryFn: func(_ context.Context, statement string, args ...any) (pgx.Rows, error) {
-			assert.Equal(t, qListTrusts+" LIMIT $3 OFFSET $4", statement)
-			assert.Equal(t, []any{"", "", 20, 0}, args)
+			assert.Equal(t, expectedList, statement)
+			assert.Equal(t, expectedListArgs, args)
 			return &workloadRows{rows: [][]any{postgresTrustValues()}}, nil
 		},
 	}
 	items, total, err := NewRepository(db).ListTrusts(context.Background(), domain.ListTrustsQuery{Page: 1, PageSize: 20})
 	require.NoError(t, err)
+	// 投影的归一表达式仍固定在语句里（DBP-11 受控表达式）。
+	assert.Contains(t, expectedList, "COALESCE(jwks_uri, '')")
 	assert.Equal(t, int64(1), total)
 	require.Len(t, items, 1)
 	assert.Equal(t, []string{"repo:org/*"}, items[0].Subjects)
 }
 
-func TestListTrustsSQLHasOptionalFilters(t *testing.T) {
-	assert.Contains(t, qListTrusts, "organization_id = NULLIF($1, '')::uuid")
-	assert.Contains(t, qListTrusts, "pool_id = NULLIF($2, '')::uuid")
+// TestListTrustsFoldsEmptyFilters 记录 DBP-11 之后的可选过滤语义：过去的
+// `$1 = ” OR organization_id = NULLIF($1, ”)::uuid` 恒传两个空串参数，现在
+// 省略的条件不产生谓词，参数个数随条件变化。
+func TestListTrustsFoldsEmptyFilters(t *testing.T) {
+	empty := querykit.NewFilter().
+		EqNonEmpty("organization_id", "").
+		EqNonEmpty("pool_id", "")
+	clause, args, _ := empty.SQL(1)
+	assert.Empty(t, clause)
+	assert.Empty(t, args)
+
+	filtered := querykit.NewFilter().
+		EqNonEmpty("organization_id", "org").
+		EqNonEmpty("pool_id", "pool")
+	clause, args, next := filtered.SQL(1)
+	assert.Equal(t, "organization_id = $1 AND pool_id = $2", clause)
+	assert.Equal(t, []any{"org", "pool"}, args)
+	assert.Equal(t, 3, next)
 }
 
 func TestRepository_FindActiveTrustsByIssuer(t *testing.T) {
+	built := querykit.Query{
+		Table:   federationTrusts,
+		Select:  trustSelect,
+		Filter:  querykit.NewFilter().Eq("issuer", "https://issuer.example.com").Eq("status", "active"),
+		OrderBy: "ORDER BY name DESC, id ASC",
+	}
+	expected, expectedArgs := renderQueryKit(t, built)
 	db := &shared.MockDBTX{QueryFn: func(_ context.Context, statement string, args ...any) (pgx.Rows, error) {
-		assert.Equal(t, qFindActiveTrustsByIssuer, statement)
-		assert.Equal(t, []any{"https://issuer.example.com"}, args)
+		assert.Equal(t, expected, statement)
+		assert.Equal(t, expectedArgs, args)
 		return &workloadRows{rows: [][]any{postgresTrustValues()}}, nil
 	}}
 	items, err := NewRepository(db).FindActiveTrustsByIssuer(context.Background(), "https://issuer.example.com")
@@ -170,7 +223,7 @@ func TestRepository_CreateAccountSQL(t *testing.T) {
 
 func TestRepository_GetAccountByClientIDScan(t *testing.T) {
 	db := &shared.MockDBTX{QueryRowFn: func(_ context.Context, statement string, args ...any) pgx.Row {
-		assert.Equal(t, qGetAccountByClientID, statement)
+		assert.Equal(t, accountSelectSQL(t, querykit.NewFilter().Eq("client_id", "gl_cid_test")), statement)
 		assert.Equal(t, []any{"gl_cid_test"}, args)
 		return workloadRow{values: postgresAccountValues()}
 	}}
@@ -186,7 +239,7 @@ func TestRepository_GetAccountByClientIDScan(t *testing.T) {
 
 func TestRepository_GetAccountByNameScan(t *testing.T) {
 	db := &shared.MockDBTX{QueryRowFn: func(_ context.Context, statement string, args ...any) pgx.Row {
-		assert.Equal(t, qGetAccountByName, statement)
+		assert.Equal(t, accountSelectSQL(t, querykit.NewFilter().Eq("organization_id", "org").Eq("name", "robot")), statement)
 		assert.Equal(t, []any{"org", "robot"}, args)
 		return workloadRow{values: postgresAccountValues()}
 	}}

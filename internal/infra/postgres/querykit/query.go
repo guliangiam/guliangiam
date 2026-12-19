@@ -63,6 +63,18 @@ type Query struct {
 	// Window bounds the result for paging dialects whose bounds are optional
 	// (SCIM count/startIndex). Page and Window are mutually exclusive.
 	Window *Window
+	// Formatter selects the placeholder dialect. Nil means PostgreSQL, which is
+	// what every repository in internal/infra/postgres uses; the MySQL mirror
+	// adapter sets MySQL so one statement model serves both storage engines.
+	Formatter Formatter
+}
+
+// formatter returns the dialect to render with.
+func (q Query) formatter() Formatter {
+	if q.Formatter == nil {
+		return Postgres
+	}
+	return q.Formatter
 }
 
 // Validate checks the structural parts of the query.
@@ -158,7 +170,7 @@ func (q Query) SelectSQL() (string, []any, error) {
 	sb.WriteString(q.projectionSQL())
 	sb.WriteString(from)
 
-	where, args, ordinal := q.Filter.SQL(1)
+	where, args, ordinal := q.Filter.SQLWith(q.formatter(), 1)
 	if where != "" {
 		sb.WriteString(" WHERE ")
 		sb.WriteString(where)
@@ -168,12 +180,12 @@ func (q Query) SelectSQL() (string, []any, error) {
 		sb.WriteString(q.OrderBy)
 	}
 	if q.Page != nil {
-		limit, pageArgs, _ := q.Page.SQL(ordinal)
+		limit, pageArgs, _ := q.Page.SQLWith(q.formatter(), ordinal)
 		sb.WriteString(limit)
 		args = append(args, pageArgs...)
 	}
 	if q.Window != nil {
-		window, windowArgs, _ := q.Window.SQL(ordinal)
+		window, windowArgs, _ := q.Window.SQLWith(q.formatter(), ordinal)
 		sb.WriteString(window)
 		args = append(args, windowArgs...)
 	}
@@ -193,7 +205,7 @@ func (q Query) CountSQL() (string, []any, error) {
 	var sb strings.Builder
 	sb.WriteString("SELECT count(*)")
 	sb.WriteString(from)
-	where, args, _ := q.Filter.SQL(1)
+	where, args, _ := q.Filter.SQLWith(q.formatter(), 1)
 	if where != "" {
 		sb.WriteString(" WHERE ")
 		sb.WriteString(where)

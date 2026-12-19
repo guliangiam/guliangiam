@@ -45,7 +45,7 @@ func TestExprLiteralsAreQuoted(t *testing.T) {
 
 // TestExprRejectsZeroParts stops a half-built projection from reaching the
 // statement: a zero column in Coalesce yields a zero expression, which the
-// query validation reports instead of silently rendering `COALESCE(, '')`.
+// query validation reports instead of silently rendering `COALESCE(, ”)`.
 func TestExprRejectsZeroParts(t *testing.T) {
 	require.True(t, Text(Column{}).itemIsZero())
 	require.True(t, Coalesce(Column{}, EmptyString).itemIsZero())

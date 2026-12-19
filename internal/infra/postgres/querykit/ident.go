@@ -122,6 +122,33 @@ func MustTable(schema, name string) Table {
 	return table
 }
 
+// nativeTablePattern is a dialect-native table reference: an unqualified name,
+// optionally backtick-quoted (the MySQL mirror's convention, see its btXXX
+// constants). No schema qualifier, no whitespace, no punctuation.
+var nativeTablePattern = regexp.MustCompile("^`?[a-z_][a-z0-9_]{0,62}`?$")
+
+// NativeTable returns a table reference in the dialect's own spelling.
+//
+// It exists for the MySQL mirror repositories (ADR-023), whose tables are
+// unqualified and backtick-quoted: the statement model is shared, but the object
+// name cannot be the PostgreSQL schema-qualified form. Only the name is
+// accepted here — no schema, no alias, no join.
+func NativeTable(raw string) (Table, error) {
+	if !nativeTablePattern.MatchString(raw) {
+		return Table{}, apperrors.NewInvalidArgumentf("unsafe SQL table identifier: %q", raw)
+	}
+	return Table{qualified: raw}, nil
+}
+
+// MustNativeTable is NativeTable for package-level constants.
+func MustNativeTable(raw string) Table {
+	table, err := NativeTable(raw)
+	if err != nil {
+		panic(err)
+	}
+	return table
+}
+
 // String returns the validated schema-qualified table name.
 func (t Table) String() string { return t.qualified }
 

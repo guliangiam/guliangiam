@@ -46,16 +46,24 @@ func (w Window) IsZero() bool { return !w.hasLimit && !w.hasOffset }
 
 // SQL renders the window clause and binds its values.
 func (w Window) SQL(nextOrdinal int) (string, []any, int) {
+	return w.SQLWith(Postgres, nextOrdinal)
+}
+
+// SQLWith renders the window for an explicit dialect.
+func (w Window) SQLWith(formatter Formatter, nextOrdinal int) (string, []any, int) {
+	if formatter == nil {
+		formatter = Postgres
+	}
 	var clause string
 	var args []any
 	ordinal := nextOrdinal
 	if w.hasLimit {
-		clause += " LIMIT " + placeholder(ordinal)
+		clause += " LIMIT " + formatter.Placeholder(ordinal)
 		args = append(args, w.limit)
 		ordinal++
 	}
 	if w.hasOffset {
-		clause += " OFFSET " + placeholder(ordinal)
+		clause += " OFFSET " + formatter.Placeholder(ordinal)
 		args = append(args, w.offset)
 		ordinal++
 	}

@@ -204,6 +204,7 @@ func (f *Filter) SQLWith(formatter Formatter, startOrdinal int) (string, []any, 
 		formatter = Postgres
 	}
 	ph := formatter.Placeholder
+	mySQL := formatter.Label() == MySQL.Label()
 	var sb strings.Builder
 	args := make([]any, 0, len(f.conds))
 	ordinal := startOrdinal
@@ -240,15 +241,23 @@ func (f *Filter) SQLWith(formatter Formatter, startOrdinal int) (string, []any, 
 			sb.WriteString(")")
 		case opILikeContains:
 			sb.WriteString(cond.column.String())
-			sb.WriteString(" ILIKE '%' || ")
-			sb.WriteString(ph(ordinal))
-			sb.WriteString(" || '%'")
+			if mySQL {
+				// MySQL 的 || 是逻辑或，字符串拼接只能用 CONCAT；默认排序规则下
+				// LIKE 已经大小写不敏感，因此不需要 ILIKE。
+				sb.WriteString(" LIKE CONCAT('%', ")
+				sb.WriteString(ph(ordinal))
+				sb.WriteString(", '%')")
+			} else {
+				sb.WriteString(" ILIKE '%' || ")
+				sb.WriteString(ph(ordinal))
+				sb.WriteString(" || '%'")
+			}
 			args = append(args, cond.values[0])
 			ordinal++
 		default:
 			sb.WriteString(cond.column.String())
 			sb.WriteString(" ")
-			sb.WriteString(cond.op.render())
+			sb.WriteString(cond.op.renderFor(mySQL))
 			sb.WriteString(" ")
 			sb.WriteString(ph(ordinal))
 			args = append(args, cond.values[0])
@@ -262,7 +271,12 @@ func (f *Filter) SQLWith(formatter Formatter, startOrdinal int) (string, []any, 
 }
 
 // render returns the SQL operator for the scalar comparison operators.
-func (o Op) render() string {
+func (o Op) render() string { return o.renderFor(false) }
+
+// renderFor renders the operator for a dialect. MySQL has no ILIKE; its LIKE is
+// case-insensitive under the default collation, which is what the mirror
+// repositories already relied on.
+func (o Op) renderFor(mySQL bool) string {
 	switch o {
 	case OpEq:
 		return "="
@@ -279,6 +293,9 @@ func (o Op) render() string {
 	case OpLike:
 		return "LIKE"
 	case OpILike:
+		if mySQL {
+			return "LIKE"
+		}
 		return "ILIKE"
 	default:
 		return "="
