@@ -205,12 +205,12 @@ describe("AccountProfileSection", () => {
 
     it("renders countryCode field label", () => {
       render(<TestWrapper />, { wrapper: createWrapper() });
-      expect(screen.getByText("auth:countryCode")).toBeInTheDocument();
+      expect(screen.getByText("user.countryCode")).toBeInTheDocument();
     });
 
     it("renders region field label", () => {
       render(<TestWrapper />, { wrapper: createWrapper() });
-      expect(screen.getByText("region")).toBeInTheDocument();
+      expect(screen.getByText("user.province")).toBeInTheDocument();
     });
 
     it("renders location field label", () => {
@@ -306,7 +306,7 @@ describe("AccountProfileSection", () => {
     it("populates region from user profile", async () => {
       render(<TestWrapper />, { wrapper: createWrapper() });
       await waitFor(() => {
-        const regionInput = screen.getByRole("textbox", { name: /region/i });
+        const regionInput = screen.getByRole("textbox", { name: /province/i });
         expect(regionInput).toHaveValue("CN");
       });
     });
@@ -409,10 +409,10 @@ describe("AccountProfileSection", () => {
       render(<TestWrapper />, { wrapper: createWrapper() });
 
       await waitFor(() => {
-        expect(screen.getByRole("textbox", { name: /region/i })).toBeInTheDocument();
+        expect(screen.getByRole("textbox", { name: /province/i })).toBeInTheDocument();
       });
 
-      const regionInput = screen.getByRole("textbox", { name: /region/i });
+      const regionInput = screen.getByRole("textbox", { name: /province/i });
       await user.clear(regionInput);
       await user.type(regionInput, "US");
 
