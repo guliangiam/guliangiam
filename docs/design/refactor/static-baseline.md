@@ -76,7 +76,7 @@ classification: internal
 | 前端共享组件 | 157 | `web/src/shared/ui/` 条目数 |
 | 前端 Hook | 145 | `web/src/**/use*.ts(x)` |
 | 前端 API 模块 | 113 | `web/src/shared/api/**/*.ts` |
-| 前端测试文件 | 287 | `web/src/**/*.{test,spec}.{ts,tsx}` |
+| 前端测试文件 | 287 | `web/src/**/*.{test,spec}.{ts,tsx}`；实测 3,075 个用例 |
 | 受控文档 | 132 | `docs/**/*.md`，不含归档；含本次新增的重构三件套 |
 | ADR | 40 篇（ADR-001 至 ADR-040） | `docs/adr/*.md` |
 
@@ -148,7 +148,7 @@ Provider 相关表共 9 张，构成本次专项改造的关键事实：`provide
 | 前端安装（修正锁文件副本） | 临时副本删除锁文件首段后 `pnpm install` | 通过，19.7s，773 个包解析 |
 | 前端类型检查 | `pnpm typecheck`（临时副本） | 通过，退出码 0 |
 | 前端 Lint | `pnpm lint`（临时副本） | 通过，0 error / 17 warning |
-| 前端单测 | `pnpm test --run`（临时副本） | 全部通过（详见 §10 与测试报告阶段证据） |
+| 前端单测 | `pnpm test --run`（临时副本，需仓库 `contracts/` 同层） | 287 个文件、3,075 个用例：3,074 通过，1 失败为副本缺少兄弟目录 `contracts/` 导致 |
 | 文档身份校验 | `python3 scripts/check_sdlc_docs.py --root docs` | **失败**：约 20 份文档 `related` 指向不存在的 `.trae/documents/...` |
 | 文档链接校验 | `python3 scripts/check-doc-links.py` | **失败**：7 处断链，全部指向 `.trae/documents/sdlc-evidence/` |
 | 数据库/迁移/E2E | — | 未执行：环境无 PostgreSQL、无 Docker |
