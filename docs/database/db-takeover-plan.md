@@ -16,7 +16,7 @@ downstream:
 related:
 - docs/design/refactor/blueprint.md
 - docs/design/refactor/roadmap.md
-- docs/database/persistence-standardization.md
+- docs/database/gap-register.md
 - docs/database/physical-model.md
 - docs/database/persistence-portability.md
 - contracts/schema
@@ -201,7 +201,7 @@ V33 的 68 个索引已在四方言 `db/generated/*/current.up.sql` 与 PG `V33`
 | G5 | 62 个枚举列无 CHECK 闭集（DBP-13 实际范围） | §3.3 实测 | 应用闭集与库内数据可漂移；脏数据可写库 |
 | G6 | 37 处 `fmt.Sprintf` 动态 SQL（DBP-02 余量） | §4 实测清单 | 拼接口径分散，SQL 注入防护依赖各仓储自觉 |
 | G7 | 33 对 list/COUNT 中剩余未纳入 querykit 的仓储 | `check-sql-columns.py` NOTE 列出 33 个“无表引用、调用点拼接”的 SQL 片段 | total 与页内数据可能不一致（DBP-01） |
-| G8 | 文档事实偏差（12→14 文件、35→37 拼接点、126→62 枚举列） | §3.1、§3.3、§4 | 后续排期与验收若沿用旧数字会误判工作量 |
+| G8 | 文档事实偏差（12→14 文件、35→37 拼接点、126→62 枚举列） | §3.1、§3.3、§4 | 后续排期与验收若沿用旧数字会误判工作量；已在 DBD-006 v1.2.0（`docs/database/gap-register.md`）更正，残留项为跨文档引用与 RTM |
 
 ### 5.3 P2（质量/性能/卫生，可与主线并行）
 
@@ -217,7 +217,7 @@ V33 的 68 个索引已在四方言 `db/generated/*/current.up.sql` 与 PG `V33`
 
 ## 6. 需要真实 PostgreSQL / Docker 的验证项
 
-全部标记 `[待确认]`，按执行顺序排列。**这些是接管后的第一批工作，不可用静态门禁替代。**
+全部标记 `[待确认]`，按执行顺序排列。**这些是接管后须优先执行的工作，不可用静态门禁替代。**
 
 | # | 验证项 | 命令 | 通过判据 |
 |---|---|---|---|
