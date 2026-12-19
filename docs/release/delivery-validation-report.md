@@ -73,9 +73,9 @@ classification: internal
 | 错误语义 | **11 处 400/422 不一致** | `check-error-semantics.py` = 1 |
 | API/OpenAPI | 780 operations、565 paths、0 dangling | `check-api-contract.sh`、`check-openapi-contract.sh` = 0 |
 | 入参边界 | 30 个前端参数被 108 个 handler 参数接受 | `check-api-params.py` = 0 |
-| 生成物零差异 | **7 项不一致**：postgresql/mysql/gaussdb/kingbasees DDL、前端 error-codes TS、api-contracts TS、brand palette（缺 oxfmt） | `check-generated-zero-diff.sh` = 1 |
+| 生成物零差异 | 安装 `web` 依赖后 **全部 PASS**；初次 7 项失败均为缺 `oxfmt` 假红（4 dialect schema、error-codes TS、api-contracts TS、brand palette），真实漂移 0 | `check-generated-zero-diff.sh` = 0 |
 
-结论：代码规范 **FAIL（错误语义 + 生成物漂移）**。除错误语义外，分层/模块/契约门禁通过；生成物不一致需在具备前端依赖的生成环境复跑确认，未修改生成物；未运行 `go vet`、全量测试、race 与覆盖率。
+结论：代码规范 **FAIL（仅错误语义）**。分层/模块/契约/生成物零差异均通过；7 项生成物失败经 `pnpm --dir web install --frozen-lockfile` 后全部消失，确认是环境缺失而非真实漂移；未运行 `go vet`、全量测试、race 与覆盖率。
 
 ### 2.3 测试通过率
 
@@ -135,7 +135,7 @@ classification: internal
 | P1 | F-SEC-003-04（E2E F1） | 非管理员管理面 503 `authorization engine unavailable` | 权限体系端到端不可用；Provider 权限键无法验证 | 定位 auth middleware，补 403/降级与真实角色矩阵 |
 | P1 | F-SEC-003-05（E2E F2） | SSO-only 应用口令登录仍 200 | 应用级登录策略未强制执行 | 后端按应用登录态 fail-close |
 | P1 | E2E 覆盖缺口 | OpenAPI operation 覆盖 31/780 = 3.97% | 定向回归不能支持全量一致性/可用性结论 | 扩到 AI/Commerce/SCIM/SAML 等模块；不得宣称 80% |
-| P1 | G-01 生成物漂移 | `check-generated-zero-diff.sh` 7 项不一致（4 dialect DDL、error-codes TS、api-contracts TS、brand palette） | 声明与生成物不一致；发布制品不可追溯 | 在具备前端依赖的生成环境复跑；确认是环境缺失还是真实漂移后修复/重生成，禁止手改生成物 |
+| P2 | G-01 生成物门禁环境 | 缺 `web/node_modules` 时 7 项生成物检查因 `oxfmt` 缺失假红；安装依赖后全部 PASS，真实漂移 0 | 无真实漂移；CI 若未装前端依赖会误判 | 生成物门禁前执行 `pnpm --dir web install --frozen-lockfile`；不得用跳过门禁代替 |
 | P1 | F-SEC-001-01 | gosec/govulncheck/trivy/pnpm audit 未执行 | 无法证明依赖与代码高危为 0 | CI 联网补跑并附报告 |
 | P1 | F-SEC-002-01 | 真实双租户、双实例会话撤销、IdP 未执行 | 越权/撤销无法验收 | 隔离环境执行矩阵 |
 | P1 | F-SEC-003-02 | 真实迁移 replay/rollback 未执行（DBP-12） | 回滚可用性未证明 | 隔离 PG 全链重放/回滚 |
@@ -152,7 +152,7 @@ classification: internal
 
 ## 5. 遗留风险与分阶段建议
 
-1. **阶段 1（阻断修复，P1）**：修复 11 处错误语义；修复 F1 非管理员管理面 503 与 F2 SSO-only 口令登录；在联网 CI 补跑 gosec/govulncheck/trivy/pnpm audit；复跑 `check-generated-zero-diff.sh` 并确认 7 项漂移（含缺失 oxfmt）是环境还是真实差异。
+1. **阶段 1（阻断修复，P1）**：修复 11 处错误语义；修复 F1 非管理员管理面 503 与 F2 SSO-only 口令登录；在联网 CI 补跑 gosec/govulncheck/trivy/pnpm audit。生成物零差异已在安装 `web` 依赖后全绿，CI 需保证同样前置。
 2. **阶段 2（真实数据面）**：隔离 PG 执行 V1→V33 replay、rollback、startup 四场景、RLS 双租户；MySQL 8.4 执行对应矩阵并记录 DBP-15/16。
 3. **阶段 3（注册/Provider/前端）**：F3 应用级注册开关、F4 未注册 providerType 422、F5 `Space orientation`；前端 typecheck/lint/test/build 与 Playwright route-sweep/page-audit。
 4. **阶段 4（覆盖与数据灾备）**：扩 E2E 到 AI/Commerce/SCIM/SAML 等模块，提升 operation 覆盖并明确仍不达 80% 的缺口；DSAR、备份加密/PITR、跨区域恢复、19 条脱敏例外与 103 表默认策略复核。
@@ -160,7 +160,7 @@ classification: internal
 
 ## 6. 最终交付结论
 
-**FAIL + NOT_VALIDATED，不予放行。** 文档完整性与 B0 重签通过；代码结构/契约除错误语义与 7 项生成物漂移外通过；E2E 首轮 37/42 且 F1/F2 为 P1；安全四审计均因证据缺口或语义/功能缺陷判为不通过；operation 覆盖 3.97%。必须在阶段 1–4 补齐证据并复审后，才可重新判定 PASS 或 CONDITIONAL PASS；不得声称通过或 80% 已达成。
+**FAIL + NOT_VALIDATED，不予放行。** 文档完整性与 B0 重签通过；代码结构/契约/生成物零差异通过，仅错误语义未过；E2E 首轮 37/42 且 F1/F2 为 P1；安全四审计均因证据缺口或语义/功能缺陷判为不通过；operation 覆盖 3.97%。必须在阶段 1–4 补齐证据并复审后，才可重新判定 PASS 或 CONDITIONAL PASS；不得声称通过或 80% 已达成。
 
 | 角色 | 结论/签署 | 日期 | 证据 |
 |---|---|---|---|

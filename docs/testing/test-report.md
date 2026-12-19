@@ -55,7 +55,7 @@ classification: internal
 | 入参/权限/RLS/加密 | `check-api-params.py`、`check-permission-keys.py`、`check-rls.sh`、`check-encrypted-columns.py`、`check-lifecycle-coverage.py` | 0 | 通过 | 结构/注册表级 |
 | 分层/模块/动态 SQL | `check-layers.sh`、`check-module-boundaries.sh --strict`、`check-dynamic-sql-allowlist.py`、`check-sql-location.py` | 0 | 通过 | 分层 0 违规；动态 SQL 2 条 allowlist |
 | 迁移/契约 | `check-migrations.sh`、`check-api-contract.sh`、`check-openapi-contract.sh` | 0 | 通过 | 780 operations / 565 paths，0 dangling |
-| 生成物零差异 | `check-generated-zero-diff.sh` | 1 | **FAIL：7 项不一致** | 4 dialect DDL、error-codes TS、api-contracts TS、brand palette（缺 oxfmt）；未修改生成物 |
+| 生成物零差异 | `check-generated-zero-diff.sh`（安装 `web` 依赖后） | 0 | 通过 | 初次 7 项因缺 `oxfmt` 假红；`pnpm --dir web install --frozen-lockfile` 后全部 PASS，真实漂移 0 |
 | 文档门禁 | `check_sdlc_docs --root docs`、`check-doc-ids`、`check-doc-links`、`check-doc-anchors`、`check-doc-reciprocity`、`check-ac-traceability`、`gen_traceability --check`、`check-doc-redlines`、`check-doc-facts`、`check-gate-coverage` | 0 | 通过 | 69 份受控文档、114 条 doc-id、230 AC、465 链接 |
 | 全量 Go 测试 | `go test ./... -count=1` | 未执行 | NOT_RUN | 时间与环境限制；仅目标包 |
 | Go vet/race/覆盖率 | `go vet ./...`、`go test -race -cover ./internal/...` | 未执行 | NOT_RUN | 无结论 |
@@ -118,4 +118,4 @@ internal/app/ldaps/validation.go:23/40
 
 ## 6. 测试结论
 
-**不通过（当前总门禁、生成物与 E2E 首轮）。** 已执行项通过，但 11 处错误语义失败、`check-generated-zero-diff.sh` 7 项不一致为确认阻断；E2E 42 例 37 通过/5 失败、Playwright 23/24、operation 覆盖 3.97%，F1/F2 为 P1；MySQL 方言、回滚/RLS、备份恢复、全量前端与扫描器仍未执行。不能给出“通过”或“有条件通过”，也不宣称 80% 覆盖已达成。须由测试负责人依据 TST-001 出口准则复核；自动化结果、真实环境验收与责任人签署三者独立，本报告不替代验收或风险接受。
+**不通过（当前总门禁与 E2E 首轮）。** 已执行项通过，但 11 处错误语义失败为确认阻断；生成物零差异在安装 `web` 依赖后全部 PASS（初次 7 项为 `oxfmt` 缺失假红，真实漂移 0）；E2E 42 例 37 通过/5 失败、Playwright 23/24、operation 覆盖 3.97%，F1/F2 为 P1；MySQL 方言、回滚/RLS、备份恢复、全量前端与扫描器仍未执行。不能给出“通过”或“有条件通过”，也不宣称 80% 覆盖已达成。须由测试负责人依据 TST-001 出口准则复核；自动化结果、真实环境验收与责任人签署三者独立，本报告不替代验收或风险接受。
