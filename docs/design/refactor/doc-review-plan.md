@@ -1,7 +1,7 @@
 ---
 doc_id: GL-IAM-DES-013
 title: 重构文档逐篇审查与重签计划
-version: 1.7.0
+version: 1.8.0
 status: draft
 owner: 文档工程师
 approver: null
@@ -48,6 +48,7 @@ classification: internal
 | 1.5.0 | 2026-12-19 | 文档工程师 | DES-012 增 DBD-006 上游与 gap-register 指向；DES-013 转 active；DBD-006 路径改 gap-register、新增 DBD-007 planned；校正 DES-016 语义为"提供商统一新建入口"；14 份 front matter 变更补 patch 版本行 | 待评审 |
 | 1.6.0 | 2026-12-19 | 文档工程师 | 合入 DB 分支 `95cc2a0`；DBD-006/007 转 active；§9.3 计数更新为 107 active + 3 planned；统一重生成 RTM 与 CHANGELOG | 待评审 |
 | 1.7.0 | 2026-12-19 | 文档工程师 | 标明代码基线 `0104e13` 与最新 `84ef8f5` 差距；`surface` 扩为四值；planned 引用收紧；删除死选项 `--baseline-reachable`；DB 三份文档补版本行 | 待评审 |
+| 1.8.0 | 2026-12-19 | 文档工程师 | 合入 DB 交接 bundle `1f355e0` 与 `feature/db-persistence-standardization` `be8bde2`；最终代码基线定为 `be8bde2`（含 `84ef8f5`），`0104e13` 仅历史起点 | 待评审 |
 
 本文件是只读盘点的产物，不修改任何既有文档、代码、Schema 与迁移。所有整改动作在后续批次由表中责任人执行。
 
@@ -70,7 +71,7 @@ classification: internal
 | 项 | 口径 |
 |---|---|
 | 盘点基线 | `develop` 分支 `c2bd02f`（本地工作分支 `docs/refactor-doc-review-plan` 自该提交创建） |
-| 代码基线 | 集成分支当前为 `0104e13`；最新 `84ef8f5` 的 6 个提交尚未合入，**不得把 `0104e13` 当作最终代码基线**；最终合入 `develop` 与 B0 重签以 `84ef8f5` 为准 |
+| 代码基线 | 已合入 `feature/db-persistence-standardization` 至 `be8bde2`（含 `84ef8f5`），**最终代码基线为 `be8bde2`**；`0104e13` 仅为 DB 分支历史起点，不得再作为基线引用。B0 重签以 `be8bde2` 的树为准 |
 | 死选项约束 | `check_sdlc_docs.py --baseline-reachable` 已删除；B0 设冻结提交 `F` 后再接入基线可达性校验，避免出现"看起来校验了、实际未校验"的选项 |
 | 事实来源 | 文档 front matter 与正文、`contracts/schema/*.yaml`、`openapi/openapi.yaml`、门禁脚本实际输出 |
 | 证据分级 | 本文件结论均为 `[代码事实]`、`[契约事实]` 或 `[实测证据]`；无 `[外部输入]` 验证 |
@@ -650,5 +651,8 @@ B0 的"96 份"= 95 份 `b90e114` + 1 份 `b1eec31`；DES-010 至 012 的 3 份�
 | 文档 | `docs/engineering/document-control.md` | 1.1.2；增"文档 ID 以 `doc-ids.yaml` 为唯一事实源"静态指引 | G1 G2 |
 | 文档 | `physical-model.md`、`persistence-portability.md`、`gap-register.md` | 1.0.2 / 1.0.2 / 1.2.2；为 `downstream` 元数据补 patch 版本行 | G1 G2 |
 | 计划 | 本文件 | 1.7.0；补代码基线与死选项约束 | G1 G2 G3 |
+| 合入 | `docs/database/gap-register.md`、`open-items.yaml`、生成物 | 合入 `handoff/db-takeover`（`1f355e0`）：gap-register 取 DB 侧 1.2.2/1.2.3，本分支元数据变更接为 1.2.4；OPEN-API-122/123 按裁决更新 | G1 G2 G3 |
+| 合入 | `persistence-standardization.md`（删除）、代码与脚本 | 合入 `handoff/db-persistence`（`be8bde2`）：保留删除（已更名 gap-register），代码变更来自该分支，本批未改动 | G1 G2 G3 |
+| 计划 | 本文件 | 1.8.0；最终代码基线 `be8bde2` | G1 G2 G3 |
 
 未执行：B0 基线重签（待冻结提交 F）、`gap-register` 改写（待数据库分支）、ADR 正文撰写（待阶段三、四）、任何业务代码、Schema 与迁移改动。

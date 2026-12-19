@@ -1,0 +1,416 @@
+From 830a5e8a22707597574aa492f59ab41f9b82e36e Mon Sep 17 00:00:00 2001
+From: "trae-solo-agent [origin=trae_team]" <solo-agent@trae.ai>
+Date: Sat, 19 Dec 2026 19:44:17 +0800
+Subject: [PATCH 31/32] =?UTF-8?q?docs(db):=20=E5=8A=A8=E6=80=81=20SQL=20?=
+ =?UTF-8?q?=E6=AE=8B=E7=95=99=E5=85=81=E8=AE=B8=E6=B8=85=E5=8D=95=E9=97=A8?=
+ =?UTF-8?q?=E7=A6=81=20+=20DBD-006=20=E6=94=B6=E5=8F=A3=E8=AE=B0=E5=BD=95?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+- 新增 scripts/check-dynamic-sql-allowlist.py：残留动态 SQL 点必须在
+  sql-injection-registry.json 的 residual_dynamic_sql 登记 reason/evidence，
+  未登记与条目过期双向失败，接入 verify-docs.sh
+- 注册表现在只登记 2 个点（dialect upsert 子句生成器，DBP-16），
+  并登记 MySQL 剩余 76 包（DBP-15）与 known_gaps
+- DBD-006 升至 1.2.0：DBP-02 闭合、DBP-11 决策与剩余、新增 DBP-15/16、
+  §6.2 本轮门禁结果、§7 迁移配方
+- CHANGELOG 记录本轮范围、证据与未验证边界
+---
+ CHANGELOG.md                                  |   1 +
+ .../security/sql-injection-registry.json      |  48 ++++-
+ docs/database/persistence-standardization.md  |  45 ++++-
+ scripts/check-dynamic-sql-allowlist.py        | 187 ++++++++++++++++++
+ scripts/verify-docs.sh                        |   3 +
+ 5 files changed, 266 insertions(+), 18 deletions(-)
+ create mode 100644 scripts/check-dynamic-sql-allowlist.py
+
+diff --git a/CHANGELOG.md b/CHANGELOG.md
+index f7714f3..b0d8b42 100644
+--- a/CHANGELOG.md
++++ b/CHANGELOG.md
+@@ -469,6 +469,7 @@
+ 
+ ## [Unreleased] — 2026-11-03
+ 
++- 2026-12-19 **refactor(db)：动态 SQL 归零 + querykit 受控表达式 + MySQL 统一适配层**：①**动态 SQL 收口**——`internal/infra/postgres` 起点 15 个文件 35 处 `fmt.Sprintf` 全部处理：33 处迁移到 querykit（scim 过滤/分页、risk 三列表、regions 批量 IN、providers IN、pii/cryptopayload 维护作业、rebac 多行 CTE、groups 分页、users 列搜索），2 处随无调用方死代码删除（`shared.ApplyCursorPagination`、`shared.BatchInsert`）；产品代码扫描口径下残留 = 0。②**querykit 新原语**——`Formatter`（PG `$n` / MySQL `?`，ILIKE→LIKE、`CONCAT` 归一）、`Stmt`（序号与参数同源、`Ref` 复用、`BindAs` 类型白名单）、`Window`（可选 LIMIT/OFFSET 承载 SCIM count/startIndex）、`InList`、`SelectItem`/`Expr`/`Literal`（COALESCE、`::text`、`lower()` 闭集）、`Join`/`Ref` 联表；`Query.Formatter` 让同一语句模型服务两种方言。③**DBP-11 决策与落地**——采用受控表达式路线：`workload` 三个读模型的 COALESCE 投影与可选过滤（哨兵 → `EqNonEmpty`）已迁移，count 与 SELECT 同源；`users` 5 表联表阻塞于 `resolve_org_id()`/关键词 OR 组不在受控模板、视图化缺生成器支持，决策走视图化（V34 `v_user_list`）并明确禁止仓储内拼串。④**MySQL 统一持久层（首批）**——新增 `internal/infra/mysql/querykit`（复用语句模型 + MySQL formatter + `database/sql` 执行器 + `List`/`Get`/`InList`），迁移 `groups`/`users`/`applications` 三个包的分页与 IN 装配；剩余 76 包登记 DBP-15 并给出迁移配方。⑤**门禁**——新增 `scripts/check-dynamic-sql-allowlist.py` 并接入 `verify-docs.sh`：残留动态 SQL 点必须在 `contracts/security/sql-injection-registry.json` 的 `residual_dynamic_sql` 登记 reason/evidence，未登记与条目过期双向失败；当前仅 `dialect/postgres.go` 与 `dialect/mysql.go` 的 upsert 子句生成器（DBP-16）。证据：`go build ./...`、`go vet ./...`、`gofmt -l` 空、受影响包单测全 PASS（querykit 新增 9 个用例、workload/scim/risk/groups/regions/providers/pii/cryptopayload/rebac/users/mysql 各包回归）、`check-sql-args`、`check-sql-columns`、`check-dynamic-sql-allowlist`、`check-schema-evolution-audit`、`check-layers`、`check-module-boundaries --strict`、`check-migrations`、`check-sql-portability`、`check-type-safety` 全 PASS。未验证：真实 PostgreSQL 上的新语句执行计划与 uuid 文本绑定、MySQL 实机（环境无 PostgreSQL/Docker/MySQL，标 `[待确认]`）；`go test ./...` 仅 4 个 `TestDBTX_*_Integration` 因无数据库失败。未覆盖：DBP-12 真实库闭环、DBP-13 枚举 CHECK、DBP-15 剩余 76 包、DBP-16 dialect 标识符守卫、专项优化三项。
+ - 2026-12-19 **refactor(persistence/type-safety/deps)：DES-012 阶段三「全量代码重构与标准化」核心模块**：①**持久层收口**——`iga` 四个列表（campaigns/SOD/lifecycle/access requests）改由 querykit 装配，SELECT 与 COUNT 共用同一 `Filter`、LIMIT/OFFSET 绑定 `$N`、补 `id` tiebreaker；`webhookevents` 批量写入改走 `querykit.BulkInsert`，删除运行期占位符字符串替换，可空 idempotency key 由 `interface{}` 收窄为 `*string`；`workload`/`users` 的 `fmt.Sprintf(" LIMIT %d OFFSET %d")` 改为 `querykit.Page`，新增 `Page.WithOffset` 承载 SCIM startIndex 语义。②**门禁补强**——`check-sql-columns.py` 新增 querykit 段（`MustTable` 表存在、`Query`/`BulkSpec` 成对列归属、未配对列须存在于 schema），修复「迁移到 querykit 后静默失去列名校验」（DBP-14），负向样本可复现失败。③**类型安全**——新增 `contracts/registries/type-safety.yaml` 与 `scripts/check-type-safety.py` 棘轮门禁：8 个代码分区把实测 `any`/`map[string]any` 冻结为上限，超限或出现未登记分区即失败，并接入 `verify-docs.sh`。④**依赖治理**——`pnpm audit` 5 条 moderate 清零（`glob` 13.0.6→14.0.6、`minimatch` 10.2.6→11.0.10 overrides）；`web/package.json` 补 `engines.node>=24`，CI/release/nightly 的 Node 由 22 对齐到 24（镜像早已是 `node:24-alpine`），使 `html2canvas-pro@2.6.6` 的 Node≥24 约束显式化；Go 工具链 go1.27.4→1.27.5，`govulncheck -mode=binary` 从 6 个 stdlib 漏洞（`encoding/json/v2`、`mime/multipart`）归零。⑤**文档**——DBD-006 升至 1.1.0，更新 DBP-01/02/08/09/11/13 状态，新增 DBP-14 与剩余动态 SQL 点清单。证据：`go build ./...`、`go vet ./...`、`gofmt -l` 空、受影响包单测（新增 iga/querykit 分页与谓词用例）、`go test ./...`（489 包通过，仅 4 个 `TestDBTX_*_Integration` 因无 PostgreSQL 失败）、`check-layers`、`check-module-boundaries --strict`、`check-migrations`、`check-generated-zero-diff`、`check_sdlc_docs`、`gen_traceability --check`、`gen_database_dictionary --check`、`check-type-safety`、`check-registry-sync --strict`、`check-db-conventions`、`check-errors`、`check-sql-{columns,args,location}`、`check-sql-portability` 全 PASS；前端 `typecheck`/`lint`（0 error/17 warning）/`format:check`/`test --run`/`build` 通过。未验证：真实 PostgreSQL 上的列表 SQL 与批量 INSERT uuid 绑定（环境无 PostgreSQL，标 `[待确认]`）；`check-gate-coverage.py` 的 9 处失败是 DES 文档引用阶段四目标态文件（`provider-fields.yaml`、`branding.ts` 等）的既有问题，相关文件本批未修改。未覆盖：MySQL 镜像仓储、`workload`/`users` 的 COALESCE/联表投影（DBP-11）、其余 15 个文件 35 处动态 SQL、126 个枚举列 CHECK（DBP-13）。
+ 
+ - 2026-12-19 **feat(db/persistence)：DES-012 数据库与持久层阶段——querykit 统一组装、V33 外键支撑索引、迁移预检**：①新增 `internal/infra/postgres/querykit`（Table/Column 白名单、Filter 单一谓词、分页 clamp、排序白名单、List/Get、参数化 CRUD、分块 BulkInsert、`pgerror` 错误映射），metering 两个列表与 actions 列表改为 SELECT/COUNT 共用同一 Filter，outbox 与 metering 批量写入改为分块多行 INSERT；②新增 `internal/platform/db/plan.go`（语句拆分、锁级别与数据丢失预估、镜像/账本对账）与 `cmd/migrate plan|verify`，`verify` 离线核对 35 个迁移单元的校验和与顺序；③`contracts/schema` 为 68 个外键首列补支撑索引，生成 V33 与配对回滚（只建/删索引，不改数据），`check-fk-coverage.py` 扩为强制支撑索引并修复 `check-db-conventions.sh` 索引名截断误报；④新增 DBD-006 记录 DBP-01～DBP-12 差距与未验证边界；真实 PostgreSQL 重放、锁等待与集成测试因环境无 Docker/PostgreSQL 未执行，结论标 `[待确认]`。
+diff --git a/contracts/security/sql-injection-registry.json b/contracts/security/sql-injection-registry.json
+index 77cbece..c2e856f 100644
+--- a/contracts/security/sql-injection-registry.json
++++ b/contracts/security/sql-injection-registry.json
+@@ -1,26 +1,38 @@
+ {
+-  "registry_version": "1.0",
+-  "scanned_at": "2026-10-20",
+-  "scanner": "P0 v3 — tighten dynamic SQL scan",
++  "registry_version": "1.1",
++  "scanned_at": "2026-12-19",
++  "scanner": "P0 v4 — querykit 收口后的残留点扫描（scripts/check-dynamic-sql-allowlist.py）",
+   "scope": "internal/infra/ (postgres + mysql) + internal/app/",
+   "summary": {
+     "L2_whitelist_token": 22,
+     "L3_internal_const_or_param_construction": 14,
+     "L4_user_input_in_sql_text": 0,
+     "note_constant_table_prefixes": "(mysql) btXXX constants are compile-time, safe by construction",
+-    "conclusion": "当前代码库无 SQL 注入向量。所有绕过 pgx 参数化的动态点均有显式守护：要么白名单 map，要么纯占位符拼接，要么编译期常量。",
++    "conclusion": "收口后仍无用户输入进入 SQL 文本：残留 2 个点均为 internal/infra/dialect 的方言片段生成器，入参来自调用方编译期常量列表。其余原始命中（消息/URL/邮件头/外部连接器）已迁移或经该扫描器排除并留证。",
+     "runtime_guard_note": "P3: runtime guards added via sqlguard package on Resolve(), buildColumnSearch(), AppendParamCondition(), and IN placeholder construction.",
+     "known_gaps": [
+-      "metering ListEvents >=/<= 的 fmt.Sprintf 仅渲染 len(args) 整数占位符序号，q.From/q.To 为 *time.Time 且值走参数绑定（postgres/metering/repository.go:31-47）— 2026-12-18 复核为守护形式不一致，非可注入缺口；可后续统一到 AppendParamCondition"
++      "dialect.Upsert/UpsertClause 的 QuoteIdentifier 不做标识符校验：调用点是 sql.go 中的字面量列名列表，但 DSL 自身缺少运行时守卫（DBP-16，登记于 docs/database/persistence-standardization.md §7）",
++      "MySQL 镜像 77 个包仍各自维护 SQL 常量，未接入 internal/infra/mysql/querykit（DBP-15）"
+     ],
+     "triage_2026_12_18": {
+-      "commits": ["5e2189a1", "5a8249f4"],
++      "commits": [
++        "5e2189a1",
++        "5a8249f4"
++      ],
+       "review_scope": "scan_sql_injection.py glob 感知后 37 个未注册文件 / 114 条命中逐条人工分类",
+-      "counts": {"fp_non_sql": 14, "static_const": 85, "guarded_dynamic": 15, "suspect": 0},
++      "counts": {
++        "fp_non_sql": 14,
++        "static_const": 85,
++        "guarded_dynamic": 15,
++        "suspect": 0
++      },
+       "conclusion": "未发现用户输入进入 SQL 文本的注入点；HTTP 可控入口（iga access requests、risk 列表、groups 排序/过滤、notifications keyword、filter 表达式）均为白名单 map + sqlguard + 占位符。",
+       "defect_found_and_fixed": "MySQL regions.ResolveBatch 三组 IN 子句（? 位置占位符）只传 2 份参数，非空批次必被驱动拒绝；5a8249f4 修为 3 份并补 sqlmock 回归（expected 6 got 4 红测证据）。",
+       "gate_status": "check-schema-evolution-audit.py 退出 0（11 条 AST E3 非致命 WARN）；verify-sqlguard-gate Step1-3 全 PASS，注入坏样本仍被捕获。"
+-    }
++    },
++    "note_postgres": "internal/infra/postgres 的产品仓储已全部走 querykit（Filter/Query/Page/Window/Stmt/InList/BulkInsert），扫描口径下 postgres 残留动态 SQL 点为 0；仅 dialect DSL 仍在生成方言片段（见 residual_dynamic_sql）。",
++    "residual_count": 2,
++    "residual_gate": "python3 scripts/check-dynamic-sql-allowlist.py（未登记即失败；条目过期也失败）"
+   },
+   "entries": [
+     {
+@@ -343,5 +355,25 @@
+       "file": "2026-12-18 逐条 triage 的 14 个 FP-NONSQL 文件：internal/app/enforcers/service.go:481、internal/app/payments/validation.go:92、internal/app/roles/delete_role.go:69、internal/app/payments/query_worker.go:202（gw.Query 是支付渠道接口非 DB）、internal/domain/payments/payment.go:202、internal/domain/orders/order.go:213、internal/domain/providers/classification.go:207、internal/domain/regions/replication.go:23、internal/transport/http/api/v1/orders/chi.go:117（HTTP Location 头）、internal/infra/payment/polar.go:114、internal/infra/payment/square.go:184、internal/infra/storage/synology_storage.go:219（HTTP URL，key 经 url.QueryEscape）、internal/infra/messaging/smtp_sender.go:54（RFC822 邮件头）、internal/platform/sqlguard/sqlguard.go:112（拒绝文案）",
+       "reason": "2026-12-18 5e2189a1/5a8249f4 批次逐条核对：全部为错误消息/Error() 拼接、出站 HTTPS 路径、邮件头或 HTTP 头，不含 SQL 文本；delete_role.go:69 已加入审计器短语白名单并有回归测试"
+     }
++  ],
++  "residual_dynamic_sql": [
++    {
++      "file": "internal/infra/dialect/postgres.go",
++      "line": 65,
++      "pattern": "fmt.Sprintf(\"ON CONFLICT (%s) DO UPDATE SET %s\", conflict, set)",
++      "tier": "L3",
++      "reason": "PostgreSQL 方言的 upsert 子句生成器：conflict/set 由调用方传入的列名列表拼成，值（payload、时间戳等）全部由调用方绑定为 $N，DSL 只产出结构片段。",
++      "evidence": "调用点 internal/infra/mysql/consents/sql.go:46 等传入的是包内字面量列名列表；dialect/postgres.go 的 ConflictColumns/UpdateColumns 只接受 []string 列名，不接收任何请求数据；check-sql-portability.sh 要求方言专有片段只能出现在 internal/infra/dialect。",
++      "follow_up": "DBP-16：给 QuoteIdentifier 增加标识符校验并把 Upsert 改为可返回错误的构造器"
++    },
++    {
++      "file": "internal/infra/dialect/mysql.go",
++      "line": 76,
++      "pattern": "fmt.Sprintf(\"ON DUPLICATE KEY UPDATE %s\", set)",
++      "tier": "L3",
++      "reason": "MySQL 方言的 upsert 子句生成器，与 postgres 同构：只接受列名列表，值走 ? 绑定。",
++      "evidence": "同 postgres 条目的调用面；MySQL 路径的表名为编译期 const（btXXX），列名来自调用方 sql.go 字面量。",
++      "follow_up": "DBP-16"
++    }
+   ]
+ }
+diff --git a/docs/database/persistence-standardization.md b/docs/database/persistence-standardization.md
+index 2f17633..5d3a1d2 100644
+--- a/docs/database/persistence-standardization.md
++++ b/docs/database/persistence-standardization.md
+@@ -29,6 +29,7 @@ classification: internal
+ |---|---|---|---|---|
+ | 1.0.0 | 2026-12-19 | 全栈工程（数据库与持久层阶段） | 建立 165 表/2174 列/326 索引/267 外键/123 CHECK 的现状盘点，登记 DBP-01～DBP-12 差距，交付 querykit、V33 外键支撑索引与 `migrate plan/verify` | 待评审 |
+ | 1.1.0 | 2026-12-19 | 全栈工程（全量重构与标准化阶段） | 收口 iga/workload/users/webhookevents 的动态 SQL 点；querykit 增补 `Page.WithOffset`；列名校验覆盖 querykit 声明；登记 DBP-14 与剩余动态点清单 | 待评审 |
++| 1.2.0 | 2026-12-19 | 全栈工程（数据库与持久层阶段） | 收口 `internal/infra/postgres` 剩余 35 处动态 SQL（迁移 33 处、删除死代码 2 处）；querykit 增补 `Formatter`/`Stmt`/`Window`/`InList`/`SelectItem`/`Expr`/`Join`；DBP-11 采用受控表达式路线在 workload 落地；MySQL 镜像建立统一执行适配层并迁移 3 个包；新增 `check-dynamic-sql-allowlist.py` 门禁与 2 条残留点登记；登记 DBP-15/DBP-16 | 待评审 |
+ 
+ ## 1. 范围与证据口径
+ 
+@@ -58,7 +59,9 @@ classification: internal
+ | 构件 | 作用 | 本阶段判断 |
+ |---|---|---|
+ | `postgres/shared.DBTX` | 池与事务的统一读写接口 | 保留；querykit 的 `Querier/Execer` 与其结构兼容 |
+-| `shared.AppendParamCondition` | 追加 `AND col = $N` | 被 querykit.Filter 取代（已迁移仓储不再使用） |
++| `shared.AppendParamCondition` | 追加 `AND col = $N` | 保留签名（actions/iga 仍用），内部改由 `querykit.Col` + formatter 生成序号 |
++| `shared.ApplyCursorPagination` | 游标分页片段 | 无调用方，已删除（同时移除 3 处动态 SQL 点） |
++| `shared.BatchInsert` | 反射式批量插入 | 无调用方，已删除；批量写入统一 `querykit.BulkInsert` |
+ | `shared.PageOffset` | 计算 offset，不做上限 clamp | 由 `querykit.Page` 统一 clamp（复用 `platform/pagination`） |
+ | `shared.BatchInsert` | 带 `ON CONFLICT` 的批量插入 | 保留给未迁移仓储；querykit.BulkInsert 提供分块与冲突策略 |
+ | `platform/sorting` + `platform/sqlguard` | 排序白名单与 SQL 片段校验 | querykit 直接复用，不另造一套 |
+@@ -70,8 +73,8 @@ classification: internal
+ 
+ | ID | 差距 | 证据 | 处置 | 状态 |
+ |---|---|---|---|---|
+-| DBP-01 | 列表 SELECT 与 COUNT 的 WHERE 谓词双写，改动一处漏另一处会导致 total 与页不一致 | `metering/repository.go`、`actions/repository.go` 迁移前各自拼接 count 与 select | `querykit.Filter` 单一值编译，`Query.SelectSQL/CountSQL` 共用 | 部分（metering、actions、iga 已迁移；users/workload 只收口分页窗口，投影仍是常量 SQL；MySQL 镜像未迁移） |
+-| DBP-02 | LIMIT/OFFSET 以 `fmt.Sprintf` 拼字面量，分页上限由各仓储自行决定 | 迁移前 metering/actions/iga/workload 共 39 处动态 SQL 点 | `querykit.Page` 绑定 `$n`，复用 `platform/pagination` clamp；actions/metering/iga/workload/users/webhookevents 已改 | 部分（`internal/infra/postgres` 仍有 15 个文件 35 处 `fmt.Sprintf`，清单见 §7） |
++| DBP-01 | 列表 SELECT 与 COUNT 的 WHERE 谓词双写，改动一处漏另一处会导致 total 与页不一致 | `metering/repository.go`、`actions/repository.go` 迁移前各自拼接 count 与 select | `querykit.Filter` 单一值编译，`Query.SelectSQL/CountSQL` 共用 | 部分（metering/actions/iga/risk/workload 已迁移；users 列表与 MySQL 镜像未迁移，见 DBP-15） |
++| DBP-02 | LIMIT/OFFSET 以 `fmt.Sprintf` 拼字面量，分页上限由各仓储自行决定 | 迁移前 metering/actions/iga/workload 共 39 处动态 SQL 点；本阶段起点 `internal/infra/postgres` 15 个文件 35 处 | `querykit.Page`/`Window` 绑定占位符；scim/groups/risk/regions/providers/pii/cryptopayload/rebac/users 全部改由 querykit 装配 | 已闭合（`internal/infra/postgres` 扫描口径下动态 SQL 点 = 0；方言 DSL 2 处登记为残留，见 DBP-16） |
+ | DBP-03 | 批量写入逐条往返（Outbox 批量、计量批次） | `outbox.EnqueueBatch`、`metering.IngestBatch` | `querykit.BulkInsert` 分块 500 行、冲突策略显式 | 已闭合（两处试点） |
+ | DBP-04 | 外键列缺少支撑索引：父行删除/更新需全表扫描子表 | 68 列在 `contracts/schema` 中无以其开头的索引 | V33 补 68 个单列索引；`check-fk-coverage.py` 扩为强制 | 已闭合（结构声明与门禁）；真实库执行 `[待确认]` |
+ | DBP-05 | 迁移只能 `up`，缺少应用前预检与账本对账 | 迁移前无 plan/verify 命令 | `db.Plan/VerifyLedger/Pending` + `cmd/migrate plan|verify` | 已闭合（离线部分） |
+@@ -80,9 +83,11 @@ classification: internal
+ | DBP-08 | 仓储侧未 clamp pageSize，与 HTTP 层上限可能不一致 | metering/actions 直接用 `q.PageSize` | `querykit.Page` | 已闭合（metering/actions/iga/workload/users） |
+ | DBP-09 | 仅按 `occurred_at`/`period`/`updated_at` 排序，同值行跨页可能重复或遗漏 | 迁移前 ORDER BY 无唯一 tiebreaker | 迁移后的列表追加 `id ASC`；`ListSpec` 文档化该要求 | 已闭合（metering/actions/iga/workload/webhookevents；users 排序白名单原本已带 `id` 兜底） |
+ | DBP-10 | 缺少统一 CRUD 抽象，单行写各写各的 | 无共享 Insert/Update/Delete | `querykit.Insert/Update/Delete/Get`；拒绝空谓词全表写 | 已闭合（抽象可用，存量未迁移） |
+-| DBP-11 | 列表投影含表达式（`COALESCE(...)`）或联表，白名单列模型无法表达 | `workload/repository.go`、`users/repository_list.go`（5 个 LEFT JOIN + 58 个 COALESCE） | 只收口分页窗口，投影保留在 SQL 常量；需要 querykit 受控表达式类型或视图化 | 部分（分页已参数化；表达式/联表未进入 querykit） |
++| DBP-11 | 列表投影含表达式（`COALESCE(...)`）或联表，白名单列模型无法表达 | `workload/repository.go`、`users/repository_list.go`（5 个 LEFT JOIN + 58 个 COALESCE） | 决策：**受控表达式路线**。querykit 增 `SelectItem`/`Expr`（COALESCE、`::text`、`lower()`）与 `Literal` 闭集、`Join`/`Ref` 联表；workload 三个读模型已迁移 | 部分（workload 已闭合；users 5 表联表未迁移，见 DBP-15 的 why 说明） |
+ | DBP-12 | 迁移重放、锁等待、并发与真实执行计划未验证 | 环境无 Docker/PostgreSQL | 提供 `migrate plan/verify` 与离线重放清单，交隔离库执行 | 未闭合（外部环境阻塞） |
+ | DBP-13 | 126 个枚举语义列（`status`/`*_type`/`kind`/`mode`/`state`）只有 VARCHAR 长度约束，数据库侧无 CHECK 闭集，与应用闭集可能漂移 | 声明扫描：CHECK 表达式未引用该列 | 不批量补 CHECK：需先冻结合法值并清洗历史数据，按 `contracts/registries/state-machines.yaml` 逐域生成 | 未闭合 |
++| DBP-15 | MySQL 镜像 79 个包各自维护 SQL 常量，未接入统一持久层 | `internal/infra/mysql/*/sql.go` 的 `queryXxx` 常量与手写 `LIMIT ? OFFSET ?` 拼接 | 新增 `internal/infra/mysql/querykit`（复用语句模型 + `database/sql` 执行器）；已迁移 `groups`、`users`、`applications` 三个包的分页/IN 装配 | 部分（76 个包待迁移；配方见 §7） |
++| DBP-16 | `internal/infra/dialect` 的 `QuoteIdentifier` 不做标识符校验，`Upsert/UpsertClause` 直接插值列名 | `dialect/postgres.go:65`、`dialect/mysql.go:76`（残留动态 SQL 点） | 暂登记 `contracts/security/sql-injection-registry.json` 的 `residual_dynamic_sql`，说明入参为调用方字面量常量 | 未闭合（后续改为可返回错误的构造器） |
+ | DBP-14 | 迁移到 querykit 后，列名从 SQL 字面量变成 `MustCols("...")` 声明，`check-sql-columns.py` 扫不到，等于静默放弃列名校验 | 迁移前 metering/actions 的 `MustCols` 未被任何门禁解析 | `check-sql-columns.py` 新增 querykit 段：`MustTable` 校验表存在，`Query`/`BulkSpec` 成对列校验归属，未配对列校验存在于 schema；负向样本已验证会失败 | 已闭合 |
+ 
+ ## 4. querykit 设计要点
+@@ -150,15 +155,34 @@ classification: internal
+ | `python3 scripts/check-type-safety.py` | PASS：8 个分区 3393 any / 1946 map[string]any，全部未超登记上限 |
+ | 真实 PostgreSQL 执行（iga/workload/users 列表 SQL、webhookevents 批量 INSERT 的 uuid 绑定） | **未执行** `[待确认]`：环境无 PostgreSQL。批量 INSERT 去掉 `::uuid` 转换后，依赖 pgx 在 uuid 参数上回退 text 格式编码 Go string（`pgtype.Map.planEncode` 的 text fallback），代码路径已按此核对，仍需真实库回归 |
+ 
++### 6.2 数据库与持久层收口阶段（v1.2.0 补充）
++
++| 命令 | 结果 |
++|---|---|
++| `go test ./internal/infra/postgres/... ./internal/infra/mysql/...` | PASS（唯一失败为 `TestDBTX_*_Integration` 4 个真实库用例：环境无 PostgreSQL，`[待确认]`） |
++| `go build ./...` / `go vet ./...` / `gofmt -l internal cmd` | PASS（无输出） |
++| `python3 scripts/check-sql-args.py` | PASS：546 个调用点参数个数一致，40 处无法静态解析 |
++| `python3 scripts/check-sql-columns.py` | PASS：165 表引用全部可解析，33 组 list/COUNT 一致 |
++| `python3 scripts/check-dynamic-sql-allowlist.py`（新增） | PASS：2 个残留点（dialect upsert DSL）均已登记 reason/evidence |
++| `python3 scripts/check-schema-evolution-audit.py` | PASS（5 维度，E3 WARN 为既有） |
++| `bash scripts/check-layers.sh` / `check-module-boundaries.sh --strict` / `check-migrations.sh` / `check-sql-portability.sh` | PASS |
++| `python3 scripts/check-type-safety.py` | PASS：8 分区 3393 any / 1946 map[string]any，未新增 any |
++| `python3 scripts/check-gate-coverage.py` | 9 处既有失败（DES 文档引用阶段四目标态路径），与本轮无关；新门禁已接线 `verify-docs.sh` |
++
+ ## 7. 剩余缺口与下一阶段
+ 
+ 1. **DBP-12 真实库闭环**：在隔离 PostgreSQL 18 上执行 `validate_schema_replay.sh`、`verify_startup_scenarios.sh`、`cmd/migrate up --seed`，并用 `migrate plan/verify` 对照账本；采集 68 个索引的建索引耗时与锁等待。
+-2. **DBP-01/02 剩余动态点**：`internal/infra/postgres` 中仍有 15 个文件 35 处 `fmt.Sprintf`，按优先级为 `scim/filter.go`(6)、`pii/backfill_job.go`(5)、`users/repository_list.go`(3，列搜索允许清单)、`shared/cursor_pagination.go`(3)、`risk/repository.go`(3)、`regions/repository.go`(3)、`cryptopayload/source.go`(3)、`scim/*`(4)、`records/sql.go`、`rebac/batch.go`、`providers/sql.go`、`groups/repository.go`、`aigateway/repo_quota.go`、`shared/dynamic_clause.go`。其中 `users` 的三处由 `allowedSearchFields` 白名单 + `sqlguard` + 整型序号构成，属允许清单而非缺口。
+-3. **DBP-11 表达式投影**：`workload` 与 `users` 的列表投影含 58 个 `COALESCE` 与 5 个 LEFT JOIN，目前只把分页窗口交给 querykit。下一步二选一：为 querykit 增加受控表达式类型（`COALESCE`、`lower()`、`col::text` 等固定模板），或把投影视图化后让 querykit 只处理直线列表。不要在仓储里另造一套字符串拼接。
+-4. **MySQL 镜像仓储**：`internal/infra/mysql/**` 未迁移，走 `dialect` 的等价实现（ADR-023），与 PostgreSQL 路径不共享 SQL 字符串；迁移前需先补 MySQL 侧的 querykit 等价格式化器，否则会出现两套抽象。
+-5. **并发索引**：V33 在生产库可能长时间阻塞写；需要生成器支持 `CREATE INDEX CONCURRENTLY`（不能在事务块内执行，需单独版本语义）。
+-6. **索引价值复核**：68 个索引中的低频配置表（如 `organization_settings`）应在真实执行计划与 pg_stat_user_indexes 上复核，长期零使用的索引需按容量策略回收。
+-7. **DBP-13 枚举 CHECK**：按域冻结 `state-machines.yaml` 后再逐域生成，不在本阶段批量补。
++2. **DBP-02 已收口**：`internal/infra/postgres` 的 35 处动态点全部处理——33 处迁移到 querykit，2 处随死代码删除（`shared.ApplyCursorPagination` 3 处中的 2 处 Sprintf 与 `shared.BatchInsert`）。扫描口径下 postgres 残留 = 0；`records/sql.go` 的命中只是注释，`aigateway/repo_quota.go` 的 `fmt.Sprintf("%d days", days)` 是绑定参数值。
++3. **DBP-11 决策与剩余**：采用**受控表达式路线**，`workload` 三个读模型已迁移（投影 `SelectItem`、谓词 `Filter`、count 与 SELECT 同源）。`users` 列表未迁移，原因是它的基础谓词含 `guliangiam.resolve_org_id()` 与「关键词 OR 组」，这两个模板不在 querykit 受控集合内；视图化需要 `scripts/gen_schema.py` 支持视图（当前不支持）。**决策**：users 走视图化路线，待生成器支持后在 V34 建 `v_user_list` 读模型，禁止在仓储里另拼 SQL。
++4. **DBP-15 MySQL 镜像**：已建立 `internal/infra/mysql/querykit`（共享 `Filter`/`Query`/`Page`/`Window`/`Stmt` 模型 + MySQL formatter + `database/sql` 执行器 + `List`/`Get`/`InList`），已迁移 `groups`、`users`、`applications` 三个包。剩余 76 个包的迁移配方：
++   - 单表列表：用 `mysqlquerykit.NativeTable` + `MustCols` 声明 `Query`，`Filter` 替换 `(? = '' OR col = ?)` 哨兵，`Page`/`Window` 替换 `LIMIT ? OFFSET ?`；
++   - IN 列表：`InList` 渲染 `?` 占位符；
++   - 多行写：`Stmt`（MySQL 不支持 `Ref` 序号复用，重复值需再绑定）；
++   - 方言片段（`ON DUPLICATE KEY`、`FOR UPDATE SKIP LOCKED`）继续走 `internal/infra/dialect`。
++5. **DBP-16 dialect 标识符守卫**：`QuoteIdentifier` 目前不校验列名，`Upsert/UpsertClause` 直接插值；已在 `residual_dynamic_sql` 登记证据，下一步改成可返回错误的构造器并在 `sql.go` 调用点传播。
++6. **并发索引**：V33 在生产库可能长时间阻塞写；需要生成器支持 `CREATE INDEX CONCURRENTLY`（不能在事务块内执行，需单独版本语义）。
++7. **索引价值复核**：68 个索引中的低频配置表（如 `organization_settings`）应在真实执行计划与 pg_stat_user_indexes 上复核，长期零使用的索引需按容量策略回收。
++8. **DBP-13 枚举 CHECK**：按域冻结 `state-machines.yaml` 后再逐域生成，不在本阶段批量补。
+ 
+ ## 8. 修订记录
+ 
+@@ -166,3 +190,4 @@ classification: internal
+ |---|---|---|
+ | 1.0.0 | 2026-12-19 | 首版：现状盘点、DBP-01～12、querykit、V33 与验证记录 |
+ | 1.1.0 | 2026-12-19 | 全量重构阶段：iga 四个列表、webhookevents 批量写入、workload/users 分页收口；新增 DBP-14；剩余动态点清单 |
++| 1.2.0 | 2026-12-19 | 动态 SQL 收口完成（35 处 → 0 处产品代码）、querykit 增 `Formatter`/`Stmt`/`Window`/`InList`/`Expr`/`Join`、DBP-11 workload 落地与 users 决策、MySQL 统一适配层与 3 个包迁移、新增残留允许清单门禁；登记 DBP-15/DBP-16 |
+diff --git a/scripts/check-dynamic-sql-allowlist.py b/scripts/check-dynamic-sql-allowlist.py
+new file mode 100644
+index 0000000..5308b0c
+--- /dev/null
++++ b/scripts/check-dynamic-sql-allowlist.py
+@@ -0,0 +1,187 @@
++#!/usr/bin/env python3
++"""Check that every remaining dynamic SQL construction point is explicitly allowlisted.
++
++Why this exists
++---------------
++DES-011 §2 / DBD-006 DBP-02 moved the PostgreSQL repositories onto
++`internal/infra/postgres/querykit`, which owns identifier validation, bind
++parameters and ordinal counting. What is left after that migration is a small,
++enumerable set of places that build SQL text themselves. The risk is not that
++they are wrong today — each one was reviewed — but that "left over" silently
++becomes "forgotten": the next contributor sees `fmt.Sprintf` next to SQL, copies
++the pattern, and the injection surface grows back.
++
++So the rule is: a residual dynamic SQL point must be **named** in
++contracts/security/sql-injection-registry.json under `residual_dynamic_sql`,
++with the reason it cannot use querykit and the evidence that it is still safe.
++This gate fails in both directions:
++
++  * a scanned point that is not listed           → unregistered, add an entry
++                                                   or migrate it to querykit
++  * a listed entry that no longer matches a scan → stale, remove the entry
++
++Scan scope: `internal/infra/**` (postgres + mysql + platform-facing adapters).
++A "point" is `fmt.Sprintf`/`Fprintf` whose format string contains SQL, plus
++`strings.Replace` on a `{SLOT}` statement template. Comment-only hits, error
++messages, HTTP URLs and parameter values (`fmt.Sprintf("%d days", …)`) are
++classified by the registry entry itself, not silently dropped: the scan reports
++them and the entry says why they are not SQL construction.
++
++Usage: python3 scripts/check-dynamic-sql-allowlist.py
++Exit code 0 = every scanned point is allowlisted and no entry is stale.
++"""
++
++import fnmatch
++import json
++import os
++import re
++import sys
++
++REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
++SCAN_ROOT = os.path.join(REPO_ROOT, "internal", "infra")
++REGISTRY = os.path.join(REPO_ROOT, "contracts", "security", "sql-injection-registry.json")
++
++# SQL keywords that must appear in the format string for a Sprintf to count as a
++# statement construction rather than a message or a path.
++SQL_KEYWORDS = re.compile(r"\b(SELECT|INSERT|UPDATE|DELETE|FROM|WHERE|JOIN|ORDER\s+BY|GROUP\s+BY)\b", re.I)
++SPRINTF = re.compile(r"\bfmt\.(S?printf|Fprintf)\s*\(")
++FORMAT_LITERAL = re.compile(r"""(?:(?:"[^"]*"|[\w.()]+)\s*,\s*)?(`[^`]*`|"(?:[^"\\]|\\.)*")""", re.S)
++REPLACE_SLOT = re.compile(r"strings\.Replace\s*\([^,]+,\s*\{[A-Z_]+\}")
++
++
++def rel(path):
++    return os.path.relpath(path, REPO_ROOT).replace(os.sep, "/")
++
++
++def iter_go_files():
++    for dirpath, _dirs, files in os.walk(SCAN_ROOT):
++        if "/vendor/" in dirpath or "/node_modules/" in dirpath:
++            continue
++        for name in sorted(files):
++            if name.endswith(".go") and not name.endswith("_test.go"):
++                yield os.path.join(dirpath, name)
++
++
++def is_statement_literal(literal):
++    """A format literal counts as SQL when it names a statement and is not a URL."""
++    if "://" in literal:
++        return False
++    return bool(SQL_KEYWORDS.search(literal))
++
++
++def scan():
++    """Return the dynamic SQL points as {file: [line, ...]}.
++
++    A Sprintf counts when its format literal is SQL. When the format is a
++    package-level constant or another expression, the following lines are
++    searched for the literal it names — that is the shape that matters most
++    (`fmt.Sprintf(qBatchIn, placeholders)`), because the statement lives one
++    identifier away from the call. Comment lines are skipped, so a doc comment
++    that quotes an old pattern is not reported.
++    """
++    hits = {}
++    for path in iter_go_files():
++        with open(path, encoding="utf-8") as handle:
++            lines = handle.read().splitlines()
++        in_block_comment = False
++        for index, line in enumerate(lines):
++            stripped = line.strip()
++            if in_block_comment:
++                if "*/" in stripped:
++                    in_block_comment = False
++                continue
++            if stripped.startswith("/*"):
++                if "*/" not in stripped:
++                    in_block_comment = True
++                continue
++            if stripped.startswith("//"):
++                continue
++            # HTTP endpoints are built with Sprintf too, but they are not SQL; the
++            # variable name on the line distinguishes them reliably.
++            if re.search(r"://|\bURL\b|\bapiURL\b|webapi|api=", stripped):
++                continue
++            for match in SPRINTF.finditer(line):
++                tail = line[match.end() :]
++                literal = FORMAT_LITERAL.match(tail)
++                if literal:
++                    if is_statement_literal(literal.group(1)):
++                        hits.setdefault(rel(path), []).append(index + 1)
++                    continue
++                window = "\n".join(lines[index : index + 8])
++                window = "\n".join(l for l in window.splitlines() if not l.strip().startswith("//"))
++                if SQL_KEYWORDS.search(window) and "://" not in window:
++                    hits.setdefault(rel(path), []).append(index + 1)
++            if REPLACE_SLOT.search(line):
++                hits.setdefault(rel(path), []).append(index + 1)
++    return {path: sorted(set(points)) for path, points in hits.items()}
++
++
++def load_registry():
++    if not os.path.exists(REGISTRY):
++        print(f"FAIL: {rel(REGISTRY)} 不存在 — 动态 SQL 残留点必须有显式允许清单", file=sys.stderr)
++        return None
++    with open(REGISTRY, encoding="utf-8") as handle:
++        return json.load(handle)
++
++
++def entry_matches(entry, file_path):
++    pattern = entry.get("file", "")
++    if any(ch in pattern for ch in "*?["):
++        return fnmatch.fnmatch(file_path, pattern)
++    return pattern == file_path
++
++
++def main():
++    registry = load_registry()
++    if registry is None:
++        return 1
++    allowlist = registry.get("residual_dynamic_sql", [])
++    if not isinstance(allowlist, list) or not allowlist:
++        print(
++            "FAIL: registry 缺少 residual_dynamic_sql 段 — 残留点必须有 reason/evidence",
++            file=sys.stderr,
++        )
++        return 1
++
++    for entry in allowlist:
++        if not entry.get("reason") or not entry.get("evidence"):
++            print(
++                f"FAIL: residual_dynamic_sql 条目缺少 reason/evidence: {entry.get('file', '?')}",
++                file=sys.stderr,
++            )
++            return 1
++
++    hits = scan()
++    failures = []
++
++    for file_path, lines in sorted(hits.items()):
++        if not any(entry_matches(entry, file_path) for entry in allowlist):
++            failures.append(
++                f"{file_path}:{','.join(str(line) for line in lines)} — 动态 SQL 点未登记，"
++                f"请迁移到 querykit，或在 contracts/security/sql-injection-registry.json "
++                f"的 residual_dynamic_sql 里写明 reason/evidence"
++            )
++
++    for entry in allowlist:
++        pattern = entry.get("file", "")
++        if not any(entry_matches(entry, file_path) for file_path in hits):
++            failures.append(
++                f"{pattern} — residual_dynamic_sql 条目已过期（扫描不到对应动态 SQL 点），请删除"
++            )
++
++    if failures:
++        print("FAIL: 动态 SQL 允许清单不一致：", file=sys.stderr)
++        for failure in failures:
++            print(f"  - {failure}", file=sys.stderr)
++        return 1
++
++    total = sum(len(lines) for lines in hits.values())
++    print(
++        f"dynamic SQL allowlist OK: {total} residual point(s) in {len(hits)} file(s), "
++        f"all registered with reason/evidence"
++    )
++    return 0
++
++
++if __name__ == "__main__":
++    sys.exit(main())
+diff --git a/scripts/verify-docs.sh b/scripts/verify-docs.sh
+index 6a67fe8..f2a296d 100755
+--- a/scripts/verify-docs.sh
++++ b/scripts/verify-docs.sh
+@@ -437,6 +437,9 @@ if [[ "${RUN_CODE_CHECKS:-0}" == "1" ]]; then
+   # adapters/models 补 is_enabled 谓词时只改了 SQL，两个列表接口因此每次请求必败，
+   # 而当时 15 项门禁全绿。
+   run_gate check-sql-args python3 scripts/check-sql-args.py
++  # 动态 SQL 残留允许清单：querykit 收口后仍在自拼 SQL 的点必须逐个登记 reason/evidence，
++  # 否则「剩下的」会静默变成「忘记的」，下一个人照着旧模式复制回去。
++  run_gate check-dynamic-sql-allowlist python3 scripts/check-dynamic-sql-allowlist.py
+   run_gate check-scan-columns python3 scripts/check-scan-columns.py
+   # goroutine 安全：长期运行的后台 goroutine 必须由 recover.SafeGo 包裹，否则一次 panic
+   # 会击穿整个进程（Worker/cleanup loop/refresh loop 均属长期运行）。

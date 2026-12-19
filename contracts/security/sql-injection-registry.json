@@ -1,26 +1,38 @@
 {
-  "registry_version": "1.0",
-  "scanned_at": "2026-10-20",
-  "scanner": "P0 v3 — tighten dynamic SQL scan",
+  "registry_version": "1.1",
+  "scanned_at": "2026-12-19",
+  "scanner": "P0 v4 — querykit 收口后的残留点扫描（scripts/check-dynamic-sql-allowlist.py）",
   "scope": "internal/infra/ (postgres + mysql) + internal/app/",
   "summary": {
     "L2_whitelist_token": 22,
     "L3_internal_const_or_param_construction": 14,
     "L4_user_input_in_sql_text": 0,
     "note_constant_table_prefixes": "(mysql) btXXX constants are compile-time, safe by construction",
-    "conclusion": "当前代码库无 SQL 注入向量。所有绕过 pgx 参数化的动态点均有显式守护：要么白名单 map，要么纯占位符拼接，要么编译期常量。",
+    "conclusion": "收口后仍无用户输入进入 SQL 文本：残留 2 个点均为 internal/infra/dialect 的方言片段生成器，入参来自调用方编译期常量列表。其余原始命中（消息/URL/邮件头/外部连接器）已迁移或经该扫描器排除并留证。",
     "runtime_guard_note": "P3: runtime guards added via sqlguard package on Resolve(), buildColumnSearch(), AppendParamCondition(), and IN placeholder construction.",
     "known_gaps": [
-      "metering ListEvents >=/<= 的 fmt.Sprintf 仅渲染 len(args) 整数占位符序号，q.From/q.To 为 *time.Time 且值走参数绑定（postgres/metering/repository.go:31-47）— 2026-12-18 复核为守护形式不一致，非可注入缺口；可后续统一到 AppendParamCondition"
+      "dialect.Upsert/UpsertClause 的 QuoteIdentifier 不做标识符校验：调用点是 sql.go 中的字面量列名列表，但 DSL 自身缺少运行时守卫（DBP-16，登记于 docs/database/persistence-standardization.md §7）",
+      "MySQL 镜像 77 个包仍各自维护 SQL 常量，未接入 internal/infra/mysql/querykit（DBP-15）"
     ],
     "triage_2026_12_18": {
-      "commits": ["5e2189a1", "5a8249f4"],
+      "commits": [
+        "5e2189a1",
+        "5a8249f4"
+      ],
       "review_scope": "scan_sql_injection.py glob 感知后 37 个未注册文件 / 114 条命中逐条人工分类",
-      "counts": {"fp_non_sql": 14, "static_const": 85, "guarded_dynamic": 15, "suspect": 0},
+      "counts": {
+        "fp_non_sql": 14,
+        "static_const": 85,
+        "guarded_dynamic": 15,
+        "suspect": 0
+      },
       "conclusion": "未发现用户输入进入 SQL 文本的注入点；HTTP 可控入口（iga access requests、risk 列表、groups 排序/过滤、notifications keyword、filter 表达式）均为白名单 map + sqlguard + 占位符。",
       "defect_found_and_fixed": "MySQL regions.ResolveBatch 三组 IN 子句（? 位置占位符）只传 2 份参数，非空批次必被驱动拒绝；5a8249f4 修为 3 份并补 sqlmock 回归（expected 6 got 4 红测证据）。",
       "gate_status": "check-schema-evolution-audit.py 退出 0（11 条 AST E3 非致命 WARN）；verify-sqlguard-gate Step1-3 全 PASS，注入坏样本仍被捕获。"
-    }
+    },
+    "note_postgres": "internal/infra/postgres 的产品仓储已全部走 querykit（Filter/Query/Page/Window/Stmt/InList/BulkInsert），扫描口径下 postgres 残留动态 SQL 点为 0；仅 dialect DSL 仍在生成方言片段（见 residual_dynamic_sql）。",
+    "residual_count": 2,
+    "residual_gate": "python3 scripts/check-dynamic-sql-allowlist.py（未登记即失败；条目过期也失败）"
   },
   "entries": [
     {
@@ -342,6 +354,26 @@
     {
       "file": "2026-12-18 逐条 triage 的 14 个 FP-NONSQL 文件：internal/app/enforcers/service.go:481、internal/app/payments/validation.go:92、internal/app/roles/delete_role.go:69、internal/app/payments/query_worker.go:202（gw.Query 是支付渠道接口非 DB）、internal/domain/payments/payment.go:202、internal/domain/orders/order.go:213、internal/domain/providers/classification.go:207、internal/domain/regions/replication.go:23、internal/transport/http/api/v1/orders/chi.go:117（HTTP Location 头）、internal/infra/payment/polar.go:114、internal/infra/payment/square.go:184、internal/infra/storage/synology_storage.go:219（HTTP URL，key 经 url.QueryEscape）、internal/infra/messaging/smtp_sender.go:54（RFC822 邮件头）、internal/platform/sqlguard/sqlguard.go:112（拒绝文案）",
       "reason": "2026-12-18 5e2189a1/5a8249f4 批次逐条核对：全部为错误消息/Error() 拼接、出站 HTTPS 路径、邮件头或 HTTP 头，不含 SQL 文本；delete_role.go:69 已加入审计器短语白名单并有回归测试"
+    }
+  ],
+  "residual_dynamic_sql": [
+    {
+      "file": "internal/infra/dialect/postgres.go",
+      "line": 65,
+      "pattern": "fmt.Sprintf(\"ON CONFLICT (%s) DO UPDATE SET %s\", conflict, set)",
+      "tier": "L3",
+      "reason": "PostgreSQL 方言的 upsert 子句生成器：conflict/set 由调用方传入的列名列表拼成，值（payload、时间戳等）全部由调用方绑定为 $N，DSL 只产出结构片段。",
+      "evidence": "调用点 internal/infra/mysql/consents/sql.go:46 等传入的是包内字面量列名列表；dialect/postgres.go 的 ConflictColumns/UpdateColumns 只接受 []string 列名，不接收任何请求数据；check-sql-portability.sh 要求方言专有片段只能出现在 internal/infra/dialect。",
+      "follow_up": "DBP-16：给 QuoteIdentifier 增加标识符校验并把 Upsert 改为可返回错误的构造器"
+    },
+    {
+      "file": "internal/infra/dialect/mysql.go",
+      "line": 76,
+      "pattern": "fmt.Sprintf(\"ON DUPLICATE KEY UPDATE %s\", set)",
+      "tier": "L3",
+      "reason": "MySQL 方言的 upsert 子句生成器，与 postgres 同构：只接受列名列表，值走 ? 绑定。",
+      "evidence": "同 postgres 条目的调用面；MySQL 路径的表名为编译期 const（btXXX），列名来自调用方 sql.go 字面量。",
+      "follow_up": "DBP-16"
     }
   ]
 }

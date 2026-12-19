@@ -588,7 +588,7 @@
 | `019` | `docs/acceptance-criteria.md`, `docs/adr/ADR-019-distributed-rate-limit.md`, `docs/architecture/technology-decisions.md`, `docs/design/refactor/static-baseline.md` |
 | `020` | `docs/adr/ADR-020-slo-error-budget.md`, `docs/architecture/observability.md`, `docs/architecture/technology-decisions.md`, `docs/operations/monitoring-and-alerting.md` |
 | `021` | `docs/adr/ADR-021-environment-variable-semantics.md`, `docs/architecture/technology-decisions.md` |
-| `022` | `docs/GuliangIAM-开发规范.md`, `docs/acceptance-criteria.md`, `docs/adr/ADR-006-no-orm.md`, `docs/adr/ADR-022-declarative-schema-versioned-migration.md`, `docs/architecture/README.md` ... (+12) |
+| `022` | `docs/GuliangIAM-开发规范.md`, `docs/acceptance-criteria.md`, `docs/adr/ADR-006-no-orm.md`, `docs/adr/ADR-022-declarative-schema-versioned-migration.md`, `docs/architecture/README.md` ... (+13) |
 | `023` | `docs/adr/ADR-023-multi-dialect-abstraction.md`, `docs/architecture/technology-decisions.md`, `docs/business/business-case.md`, `docs/database/README.md`, `docs/database/db-takeover-plan.md` ... (+6) |
 | `024` | `docs/acceptance-criteria.md`, `docs/adr/ADR-024-rebac-relation-tuple-authz.md`, `docs/architecture/technology-decisions.md`, `docs/design/governance/identity-governance.md`, `docs/requirements/functional.md` |
 | `025` | `docs/adr/ADR-025-iga-jit-access-lifecycle.md`, `docs/architecture/technology-decisions.md`, `docs/design/governance/identity-governance.md` |

@@ -2,11 +2,10 @@ package rebac
 
 import (
 	"context"
-	"fmt"
-	"strings"
 
 	domain "github.com/guliangiam/guliangiam/internal/domain/rebac"
 	"github.com/guliangiam/guliangiam/internal/infra/postgres/pgerror"
+	"github.com/guliangiam/guliangiam/internal/infra/postgres/querykit"
 	apperrors "github.com/guliangiam/guliangiam/internal/platform/errors"
 )
 
@@ -24,34 +23,54 @@ func (r Repository) CreateTuplesBatch(ctx context.Context, tuples []*domain.Tupl
 		}
 	}
 
-	var values strings.Builder
-	args := make([]any, 0, 2+5*len(tuples))
-	args = append(args, nsID, orgID)
-	for i, t := range tuples {
-		if i > 0 {
-			values.WriteString(", ")
-		}
-		base := 3 + 5*i
-		fmt.Fprintf(&values, "($%d, $2, $1, $%d, $%d, $%d, $%d, (SELECT bump.revision_counter FROM bump), now())",
-			base, base+1, base+2, base+3, base+4)
-		args = append(args, t.ID, t.Subject, t.SubjectRelation, t.Relation, t.Object)
-	}
 	// INSERT 与 ON CONFLICT 必须留在同一 SQL 字面量内：重放门禁的仲裁目标扫描
 	// 按字面量独立解析，拆成两段会让冲突子句无法归属表名（validate_schema_replay）。
-	query := fmt.Sprintf(`
+	// 每行的参数序号由 querykit.Stmt 自己数：$1/$2 是 CTE 已绑定的 namespace 和
+	// organization，其余按行递增，并用 Ref 复用前缀参数。
+	stmt := querykit.NewStmt(querykit.Postgres)
+	stmt.Write(`
 WITH bump AS (
   UPDATE guliangiam.relation_namespaces
   SET revision_counter = revision_counter + 1
-  WHERE id = $1 AND organization_id = $2
+  WHERE id = `)
+	stmt.Bind(nsID)
+	stmt.Write(` AND organization_id = `)
+	stmt.Bind(orgID)
+	stmt.Write(`
   RETURNING revision_counter
 )
 INSERT INTO guliangiam.relation_tuples
   (id, organization_id, namespace_id, subject, subject_relation, relation, object, zookie, created_at)
-VALUES %s
+VALUES `)
+	for i, t := range tuples {
+		if i > 0 {
+			stmt.Write(", ")
+		}
+		stmt.Write("(")
+		stmt.Bind(t.ID)
+		stmt.Write(", ")
+		stmt.Ref(2) // organization_id
+		stmt.Write(", ")
+		stmt.Ref(1) // namespace_id
+		stmt.Write(", ")
+		stmt.Bind(t.Subject)
+		stmt.Write(", ")
+		stmt.Bind(t.SubjectRelation)
+		stmt.Write(", ")
+		stmt.Bind(t.Relation)
+		stmt.Write(", ")
+		stmt.Bind(t.Object)
+		stmt.Write(", (SELECT bump.revision_counter FROM bump), now())")
+	}
+	stmt.Write(`
 ON CONFLICT (organization_id, namespace_id, subject, relation, object) DO NOTHING
-RETURNING id, organization_id, namespace_id, subject, subject_relation, relation, object, zookie, created_at`, values.String())
+RETURNING id, organization_id, namespace_id, subject, subject_relation, relation, object, zookie, created_at`)
+	if err := stmt.Err(); err != nil {
+		return apperrors.WrapInternalf(err, "build tuple batch statement")
+	}
+	query, stmtArgs := stmt.SQL()
 
-	rows, err := r.db.Query(ctx, query, args...)
+	rows, err := r.db.Query(ctx, query, stmtArgs...)
 	if err != nil {
 		return pgerror.Map(err, tupleConstraints...)
 	}

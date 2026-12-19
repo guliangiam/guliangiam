@@ -12,22 +12,6 @@ INSERT INTO guliangiam.risk_decisions
 VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7)
 `
 
-const queryListSignalsBase = `FROM guliangiam.risk_signals WHERE organization_id = $1`
-
-const queryListSignalsSelect = `
-SELECT id, organization_id, user_id, signal_type, signal_value, ip::text, created_at
-`
-
-const queryListSignalsOrderPage = `
-LIMIT $%d OFFSET $%d
-`
-
-const queryListDecisionsBase = `FROM guliangiam.risk_decisions WHERE organization_id = $1`
-
-const queryListDecisionsSelect = `
-SELECT id, organization_id, user_id, score, decision, factors, created_at
-`
-
 const queryGetDecision = `
 SELECT id, organization_id, user_id, score, decision, factors, created_at
 FROM guliangiam.risk_decisions

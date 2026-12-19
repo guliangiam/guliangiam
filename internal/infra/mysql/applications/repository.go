@@ -4,9 +4,9 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"fmt"
 	"strings"
 
+	mysqlquerykit "github.com/guliangiam/guliangiam/internal/infra/mysql/querykit"
 	mysqlshared "github.com/guliangiam/guliangiam/internal/infra/mysql/shared"
 
 	domain "github.com/guliangiam/guliangiam/internal/domain/applications"
@@ -567,13 +567,12 @@ func (r Repository) batchListProviderBindings(ctx context.Context, applicationID
 		return make(map[string][]domain.ApplicationProviderBinding), nil
 	}
 
-	placeholders := make([]string, len(applicationIDs))
-	args := make([]any, len(applicationIDs))
-	for i, id := range applicationIDs {
-		placeholders[i] = "?"
-		args[i] = id
+	// IN 列表由共享语句模型渲染（MySQL ? 占位符），参数与占位符同源。
+	placeholders, args, _, err := mysqlquerykit.InList(1, applicationIDs, "")
+	if err != nil {
+		return nil, err
 	}
-	q := fmt.Sprintf(queryBatchGetApplicationProviderBindingsByApplicationIDs, strings.Join(placeholders, ","))
+	q := queryBatchGetApplicationProviderBindingsPrefix + placeholders + queryBatchGetApplicationProviderBindingsSuffix
 
 	rows, err := r.db.QueryContext(ctx, q, args...)
 	if err != nil {

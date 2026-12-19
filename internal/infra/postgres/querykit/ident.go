@@ -33,6 +33,12 @@ import (
 // would let a value carry SQL through the identifier slot.
 var identPattern = regexp.MustCompile(`^[a-z_][a-z0-9_]{0,62}$`)
 
+// qualifiedIdentPattern is a column reference that may carry one qualifier
+// (`u.username`, `g.action`). List projections and join predicates need it; the
+// qualifier is still restricted to the same single-identifier alphabet, so a
+// reference cannot span schemas or carry punctuation.
+var qualifiedIdentPattern = regexp.MustCompile(`^[a-z_][a-z0-9_]{0,62}(\.[a-z_][a-z0-9_]{0,62})?$`)
+
 // dynamicIdentPattern is the allowlist for the external-database syncer, whose
 // table and column names come from connector configuration instead of the
 // product schema. It keeps the historical syncer rule (letters, digits,
@@ -61,9 +67,10 @@ type Column struct {
 	name string
 }
 
-// Col validates name and returns it as a Column.
+// Col validates name and returns it as a Column. One optional table qualifier is
+// accepted (`u.username`); everything else has to be a single identifier.
 func Col(name string) (Column, error) {
-	if !identPattern.MatchString(name) {
+	if !qualifiedIdentPattern.MatchString(name) {
 		return Column{}, apperrors.NewInvalidArgumentf("unsafe SQL column identifier: %q", name)
 	}
 	return Column{name: name}, nil
@@ -109,6 +116,33 @@ func NewTable(schema, name string) (Table, error) {
 // MustTable is NewTable for package-level constants.
 func MustTable(schema, name string) Table {
 	table, err := NewTable(schema, name)
+	if err != nil {
+		panic(err)
+	}
+	return table
+}
+
+// nativeTablePattern is a dialect-native table reference: an unqualified name,
+// optionally backtick-quoted (the MySQL mirror's convention, see its btXXX
+// constants). No schema qualifier, no whitespace, no punctuation.
+var nativeTablePattern = regexp.MustCompile("^`?[a-z_][a-z0-9_]{0,62}`?$")
+
+// NativeTable returns a table reference in the dialect's own spelling.
+//
+// It exists for the MySQL mirror repositories (ADR-023), whose tables are
+// unqualified and backtick-quoted: the statement model is shared, but the object
+// name cannot be the PostgreSQL schema-qualified form. Only the name is
+// accepted here — no schema, no alias, no join.
+func NativeTable(raw string) (Table, error) {
+	if !nativeTablePattern.MatchString(raw) {
+		return Table{}, apperrors.NewInvalidArgumentf("unsafe SQL table identifier: %q", raw)
+	}
+	return Table{qualified: raw}, nil
+}
+
+// MustNativeTable is NativeTable for package-level constants.
+func MustNativeTable(raw string) Table {
+	table, err := NativeTable(raw)
 	if err != nil {
 		panic(err)
 	}

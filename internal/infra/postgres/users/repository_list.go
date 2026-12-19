@@ -2,13 +2,11 @@ package users
 
 import (
 	"context"
-	"fmt"
 
 	domain "github.com/guliangiam/guliangiam/internal/domain/users"
 	"github.com/guliangiam/guliangiam/internal/infra/postgres/querykit"
 	apperrors "github.com/guliangiam/guliangiam/internal/platform/errors"
 	platformsorting "github.com/guliangiam/guliangiam/internal/platform/sorting"
-	"github.com/guliangiam/guliangiam/internal/platform/sqlguard"
 )
 
 func (r Repository) List(ctx context.Context, query domain.ListQuery) ([]*domain.User, int64, error) {
@@ -190,16 +188,31 @@ func buildColumnSearchAt(searchField, searchValue string, ordinal int) (clause s
 		return "", nil
 	}
 
-	if err := sqlguard.ValidColumnIdentifier(column); err != nil {
+	// 列名来自白名单 map 并经 querykit.Col 校验；值始终绑定为参数。序号由
+	// querykit.Stmt 起始游标给出，不再用 fmt.Sprintf 拼 $N。
+	ident, err := querykit.Col(column)
+	if err != nil {
 		return "", nil // 降级为空，行为同 whitelist miss
 	}
-	if searchField == "email" {
-		return fmt.Sprintf("AND lower(%s) = lower($%d)", column, ordinal), searchValue
+	stmt := querykit.NewStmtAt(querykit.Postgres, ordinal)
+	switch searchField {
+	case "email":
+		stmt.Write("AND lower(").Ident(ident.String()).Write(") = lower(")
+		stmt.Bind(searchValue)
+		stmt.Write(")")
+	case "phone":
+		stmt.Write("AND ").Ident(ident.String()).Write(" = ")
+		stmt.Bind(searchValue)
+	default:
+		stmt.Write("AND ").Ident(ident.String()).Write(" ILIKE '%' || ")
+		stmt.Bind(searchValue)
+		stmt.Write(" || '%'")
 	}
-	if searchField == "phone" {
-		return fmt.Sprintf("AND %s = $%d", column, ordinal), searchValue
+	built, args := stmt.SQL()
+	if stmt.Err() != nil || len(args) != 1 {
+		return "", nil
 	}
-	return fmt.Sprintf("AND %s ILIKE '%%' || $%d || '%%'", column, ordinal), searchValue
+	return built, args[0]
 }
 
 // buildOrderBy constructs the ORDER BY clause from the client's sort parameters.

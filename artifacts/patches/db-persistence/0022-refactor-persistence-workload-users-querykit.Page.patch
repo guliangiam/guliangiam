@@ -1,0 +1,281 @@
+From d413f25997374f3fdf80d3f7d02a26d00a3f5275 Mon Sep 17 00:00:00 2001
+From: "trae-solo-agent [origin=trae_team]" <solo-agent@trae.ai>
+Date: Sat, 19 Dec 2026 18:16:30 +0800
+Subject: [PATCH 22/32] =?UTF-8?q?refactor(persistence):=20workload/users?=
+ =?UTF-8?q?=20=E5=88=86=E9=A1=B5=E7=AA=97=E5=8F=A3=E6=94=B9=E7=94=A8=20que?=
+ =?UTF-8?q?rykit.Page=20=E5=8F=82=E6=95=B0=E7=BB=91=E5=AE=9A?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+---
+ internal/infra/postgres/querykit/page.go      | 28 ++++++++++++++++++-
+ .../infra/postgres/querykit/query_test.go     | 20 +++++++++++++
+ .../infra/postgres/users/repository_list.go   | 20 +++++++------
+ .../postgres/users/repository_list_test.go    | 24 ++++++++++++++++
+ .../infra/postgres/workload/repository.go     | 17 +++++------
+ .../postgres/workload/repository_test.go      |  4 +--
+ internal/infra/postgres/workload/sql.go       |  8 +++---
+ 7 files changed, 97 insertions(+), 24 deletions(-)
+
+diff --git a/internal/infra/postgres/querykit/page.go b/internal/infra/postgres/querykit/page.go
+index 2adb5fb..d87de91 100644
+--- a/internal/infra/postgres/querykit/page.go
++++ b/internal/infra/postgres/querykit/page.go
+@@ -13,6 +13,11 @@ import (
+ type Page struct {
+ 	number int
+ 	size   int
++	// offset overrides the page-derived row offset when hasOffset is set. It
++	// exists for callers whose wire format is a 1-based row offset instead of a
++	// page number (SCIM startIndex, BE-E-07); the LIMIT still comes from size.
++	offset    int
++	hasOffset bool
+ }
+ 
+ // NewPage clamps both inputs onto the served range.
+@@ -20,6 +25,15 @@ func NewPage(number, size int) Page {
+ 	return Page{number: platformpagination.ClampPage(number), size: platformpagination.ClampPageSize(size)}
+ }
+ 
++// WithOffset returns a copy whose OFFSET is the explicit row offset. A negative
++// offset is treated as 0, and the value is bounded by the same page ceiling the
++// page-number path uses, so an oversized offset cannot overflow the arithmetic.
++func (p Page) WithOffset(offset int) Page {
++	p.offset = offset
++	p.hasOffset = true
++	return p
++}
++
+ // Number returns the 1-based page number.
+ func (p Page) Number() int { return platformpagination.ClampPage(p.number) }
+ 
+@@ -28,7 +42,19 @@ func (p Page) Size() int { return platformpagination.ClampPageSize(p.size) }
+ 
+ // Offset returns the zero-based row offset computed from the same clamped size
+ // that SQL() binds as LIMIT.
+-func (p Page) Offset() int { return platformpagination.Offset(p.number, p.size) }
++func (p Page) Offset() int {
++	if !p.hasOffset {
++		return platformpagination.Offset(p.number, p.size)
++	}
++	if p.offset <= 0 {
++		return 0
++	}
++	ceiling := platformpagination.MaxPage * platformpagination.MaxPageSize
++	if p.offset > ceiling {
++		return ceiling
++	}
++	return p.offset
++}
+ 
+ // SQL renders " LIMIT $n OFFSET $m" and binds the values. Both are parameters,
+ // not literals, so a page window can never carry SQL text.
+diff --git a/internal/infra/postgres/querykit/query_test.go b/internal/infra/postgres/querykit/query_test.go
+index a920326..a2daf66 100644
+--- a/internal/infra/postgres/querykit/query_test.go
++++ b/internal/infra/postgres/querykit/query_test.go
+@@ -65,6 +65,26 @@ func TestQueryPageBoundsAreClamped(t *testing.T) {
+ 	}
+ }
+ 
++func TestQueryExplicitOffsetOverridesPageNumber(t *testing.T) {
++	// SCIM startIndex 是 1-based 行偏移而非页号：显式偏移必须原样成为 OFFSET，
++	// LIMIT 仍取 clamp 后的页大小；负数按 0 处理。
++	cases := []struct {
++		offset   int
++		wantArgs []any
++	}{
++		{0, []any{20, 0}},
++		{41, []any{20, 41}},
++		{-5, []any{20, 0}},
++	}
++	for _, tc := range cases {
++		page := querykit.NewPage(1, 20).WithOffset(tc.offset)
++		clause, args, next := page.SQL(5)
++		require.Equal(t, " LIMIT $5 OFFSET $6", clause)
++		require.Equal(t, tc.wantArgs, args)
++		require.Equal(t, 7, next)
++	}
++}
++
+ func TestQueryRejectsIncompleteOrUnsafeSpecs(t *testing.T) {
+ 	table := mustTable(t, "users")
+ 	columns := querykit.MustCols("id")
+diff --git a/internal/infra/postgres/users/repository_list.go b/internal/infra/postgres/users/repository_list.go
+index 14cc9c3..240f531 100644
+--- a/internal/infra/postgres/users/repository_list.go
++++ b/internal/infra/postgres/users/repository_list.go
+@@ -5,17 +5,13 @@ import (
+ 	"fmt"
+ 
+ 	domain "github.com/guliangiam/guliangiam/internal/domain/users"
+-	"github.com/guliangiam/guliangiam/internal/infra/postgres/shared"
++	"github.com/guliangiam/guliangiam/internal/infra/postgres/querykit"
+ 	apperrors "github.com/guliangiam/guliangiam/internal/platform/errors"
+ 	platformsorting "github.com/guliangiam/guliangiam/internal/platform/sorting"
+ 	"github.com/guliangiam/guliangiam/internal/platform/sqlguard"
+ )
+ 
+ func (r Repository) List(ctx context.Context, query domain.ListQuery) ([]*domain.User, int64, error) {
+-	offset := shared.PageOffset(query.Page, query.PageSize)
+-	if query.Offset > 0 {
+-		offset = query.Offset
+-	}
+ 	orderBy, orderErr := buildOrderBy(query.SortField, query.SortOrder)
+ 	if orderErr != nil {
+ 		return nil, 0, orderErr
+@@ -30,11 +26,17 @@ func (r Repository) List(ctx context.Context, query domain.ListQuery) ([]*domain
+ 	if columnSearchValue != nil {
+ 		extraArgs = append(extraArgs, columnSearchValue)
+ 	}
+-	limitOrdinal := 6 + len(extraArgs)
+-	listSQL := fmt.Sprintf("%s%s %s %s LIMIT $%d OFFSET $%d", queryListUsers, filterClause, columnSearchClause, orderBy, limitOrdinal, limitOrdinal+1)
++	// 分页窗口统一由 querykit.Page 渲染为 $N 并 clamp；query.Offset（SCIM
++	// startIndex）非零时作为显式行偏移覆盖页号推导值。
++	page := querykit.NewPage(query.Page, query.PageSize)
++	if query.Offset > 0 {
++		page = page.WithOffset(query.Offset)
++	}
++	limitClause, pageArgs, _ := page.SQL(6 + len(extraArgs))
++	listSQL := queryListUsers + filterClause + columnSearchClause + " " + orderBy + limitClause
+ 	args := []any{query.OrganizationID, query.Keyword, query.Status, query.UserType, isAdminArg(query.IsAdmin)}
+ 	args = append(args, extraArgs...)
+-	args = append(args, shared.ClampPageSize(query.PageSize), offset)
++	args = append(args, pageArgs...)
+ 
+ 	rows, err := r.db.Query(ctx, listSQL, args...)
+ 	if err != nil {
+@@ -84,7 +86,7 @@ func (r Repository) List(ctx context.Context, query domain.ListQuery) ([]*domain
+ 
+ 	// Count query uses the identical filter before pagination.
+ 	var total int64
+-	countSQL := fmt.Sprintf("%s%s %s", queryCountUsers, filterClause, columnSearchClause)
++	countSQL := queryCountUsers + filterClause + columnSearchClause
+ 	countArgs := []any{query.OrganizationID, query.Keyword, query.Status, query.UserType, isAdminArg(query.IsAdmin)}
+ 	countArgs = append(countArgs, extraArgs...)
+ 	if err := r.db.QueryRow(ctx, countSQL, countArgs...).Scan(&total); err != nil {
+diff --git a/internal/infra/postgres/users/repository_list_test.go b/internal/infra/postgres/users/repository_list_test.go
+index 8f7ad63..21d25bc 100644
+--- a/internal/infra/postgres/users/repository_list_test.go
++++ b/internal/infra/postgres/users/repository_list_test.go
+@@ -36,3 +36,27 @@ func TestRepository_List_CountError(t *testing.T) {
+ 	_, _, err := repo.List(context.Background(), domain.ListQuery{Page: 1, PageSize: 10})
+ 	require.Error(t, err)
+ }
++
++// 回归 DBP-02：LIMIT/OFFSET 走 querykit 参数绑定；SCIM 的 startIndex（Offset）
++// 覆盖页号推导值，且 pageSize 在仓储侧 clamp 到上限。
++func TestRepository_List_BindsPageWindowAndHonoursExplicitOffset(t *testing.T) {
++	var listSQL string
++	var listArgs []any
++	db := &shared.MockDBTX{
++		QueryFn: func(_ context.Context, sql string, args ...any) (pgx.Rows, error) {
++			listSQL, listArgs = sql, args
++			return shared.NewMockRows(nil), nil
++		},
++		QueryRowFn: func(_ context.Context, _ string, _ ...any) pgx.Row {
++			return shared.NewMockRow([]any{int64(0)}, nil)
++		},
++	}
++	_, _, err := NewRepository(db).List(context.Background(), domain.ListQuery{
++		OrganizationID: "org-1", Page: 3, PageSize: 5000, Offset: 41,
++	})
++	require.NoError(t, err)
++
++	require.Contains(t, listSQL, "LIMIT $6 OFFSET $7")
++	require.NotContains(t, listSQL, "LIMIT 100")
++	require.Equal(t, []any{"org-1", "", "", "", nil, 100, 41}, listArgs)
++}
+diff --git a/internal/infra/postgres/workload/repository.go b/internal/infra/postgres/workload/repository.go
+index fd4934a..9a29466 100644
+--- a/internal/infra/postgres/workload/repository.go
++++ b/internal/infra/postgres/workload/repository.go
+@@ -2,10 +2,10 @@ package workload
+ 
+ import (
+ 	"context"
+-	"fmt"
+ 	"time"
+ 
+ 	domain "github.com/guliangiam/guliangiam/internal/domain/workload"
++	"github.com/guliangiam/guliangiam/internal/infra/postgres/querykit"
+ 	"github.com/guliangiam/guliangiam/internal/infra/postgres/shared"
+ 	apperrors "github.com/guliangiam/guliangiam/internal/platform/errors"
+ )
+@@ -25,8 +25,10 @@ func (r Repository) ListPools(ctx context.Context, q domain.ListPoolsQuery) ([]*
+ 	if err := r.db.QueryRow(ctx, "SELECT count(*) FROM guliangiam.identity_pools WHERE organization_id = $1", q.OrganizationID).Scan(&total); err != nil {
+ 		return nil, 0, err
+ 	}
+-	limit := shared.ClampPageSize(q.PageSize)
+-	rows, err := r.db.Query(ctx, qListPools+fmt.Sprintf(" LIMIT %d OFFSET %d", limit, shared.PageOffset(q.Page, q.PageSize)), q.OrganizationID)
++	// 分页窗口由 querykit.Page 绑定为 $N 并统一 clamp；投影里的 COALESCE 表达式
++	// 仍留在 SQL 常量中（DBP-11：querykit 目前不表达受控表达式投影）。
++	limitClause, pageArgs, _ := querykit.NewPage(q.Page, q.PageSize).SQL(2)
++	rows, err := r.db.Query(ctx, qListPools+limitClause, append([]any{q.OrganizationID}, pageArgs...)...)
+ 	if err != nil {
+ 		return nil, 0, err
+ 	}
+@@ -61,9 +63,8 @@ func (r Repository) ListTrusts(ctx context.Context, q domain.ListTrustsQuery) ([
+ 	if err := r.db.QueryRow(ctx, qCountTrusts, args...).Scan(&total); err != nil {
+ 		return nil, 0, err
+ 	}
+-	limit := shared.ClampPageSize(q.PageSize)
+-	statement := qListTrusts + fmt.Sprintf(" LIMIT %d OFFSET %d", limit, shared.PageOffset(q.Page, q.PageSize))
+-	rows, err := r.db.Query(ctx, statement, args...)
++	limitClause, pageArgs, _ := querykit.NewPage(q.Page, q.PageSize).SQL(len(args) + 1)
++	rows, err := r.db.Query(ctx, qListTrusts+limitClause, append(args, pageArgs...)...)
+ 	if err != nil {
+ 		return nil, 0, err
+ 	}
+@@ -145,8 +146,8 @@ func (r Repository) ListAccounts(ctx context.Context, q domain.ListAccountsQuery
+ 	if err := r.db.QueryRow(ctx, qCountAccounts, q.OrganizationID, q.PoolID).Scan(&total); err != nil {
+ 		return nil, 0, err
+ 	}
+-	limit := shared.ClampPageSize(q.PageSize)
+-	rows, err := r.db.Query(ctx, qListAccounts+fmt.Sprintf(" LIMIT %d OFFSET %d", limit, shared.PageOffset(q.Page, q.PageSize)), q.OrganizationID, q.PoolID)
++	limitClause, pageArgs, _ := querykit.NewPage(q.Page, q.PageSize).SQL(3)
++	rows, err := r.db.Query(ctx, qListAccounts+limitClause, q.OrganizationID, q.PoolID, pageArgs[0], pageArgs[1])
+ 	if err != nil {
+ 		return nil, 0, err
+ 	}
+diff --git a/internal/infra/postgres/workload/repository_test.go b/internal/infra/postgres/workload/repository_test.go
+index 64d6801..0bad396 100644
+--- a/internal/infra/postgres/workload/repository_test.go
++++ b/internal/infra/postgres/workload/repository_test.go
+@@ -129,8 +129,8 @@ func TestRepository_ListTrustsWithoutResolverFilters(t *testing.T) {
+ 			return workloadRow{values: []any{int64(1)}}
+ 		},
+ 		QueryFn: func(_ context.Context, statement string, args ...any) (pgx.Rows, error) {
+-			assert.Equal(t, qListTrusts+" LIMIT 20 OFFSET 0", statement)
+-			assert.Equal(t, []any{"", ""}, args)
++			assert.Equal(t, qListTrusts+" LIMIT $3 OFFSET $4", statement)
++			assert.Equal(t, []any{"", "", 20, 0}, args)
+ 			return &workloadRows{rows: [][]any{postgresTrustValues()}}, nil
+ 		},
+ 	}
+diff --git a/internal/infra/postgres/workload/sql.go b/internal/infra/postgres/workload/sql.go
+index 6971241..fd32942 100644
+--- a/internal/infra/postgres/workload/sql.go
++++ b/internal/infra/postgres/workload/sql.go
+@@ -1,16 +1,16 @@
+ package workload
+ 
+-const qListPools = `SELECT id, organization_id, name, display_name, COALESCE(description, '') as description, created_at, updated_at, revision FROM guliangiam.identity_pools WHERE organization_id = $1 ORDER BY name DESC`
++const qListPools = `SELECT id, organization_id, name, display_name, COALESCE(description, '') as description, created_at, updated_at, revision FROM guliangiam.identity_pools WHERE organization_id = $1 ORDER BY name DESC, id ASC`
+ const qGetPool = `SELECT id, organization_id, name, display_name, COALESCE(description, ''), created_at, updated_at, revision FROM guliangiam.identity_pools WHERE id = $1 AND organization_id = $2`
+ const qInsertPool = `INSERT INTO guliangiam.identity_pools (id, organization_id, name, display_name, description) VALUES ($1, $2, $3, $4, $5)`
+ 
+-const qListTrusts = `SELECT id, organization_id, pool_id, name, issuer, COALESCE(jwks_uri, ''), audience, subjects, status, created_at, updated_at, revision FROM guliangiam.federation_trusts WHERE ($1 = '' OR organization_id = NULLIF($1, '')::uuid) AND ($2 = '' OR pool_id = NULLIF($2, '')::uuid) ORDER BY name DESC`
++const qListTrusts = `SELECT id, organization_id, pool_id, name, issuer, COALESCE(jwks_uri, ''), audience, subjects, status, created_at, updated_at, revision FROM guliangiam.federation_trusts WHERE ($1 = '' OR organization_id = NULLIF($1, '')::uuid) AND ($2 = '' OR pool_id = NULLIF($2, '')::uuid) ORDER BY name DESC, id ASC`
+ const qCountTrusts = `SELECT count(*) FROM guliangiam.federation_trusts WHERE ($1 = '' OR organization_id = NULLIF($1, '')::uuid) AND ($2 = '' OR pool_id = NULLIF($2, '')::uuid)`
+ const qGetTrust = `SELECT id, organization_id, pool_id, name, issuer, COALESCE(jwks_uri, ''), audience, subjects, status, created_at, updated_at, revision FROM guliangiam.federation_trusts WHERE id = $1 AND organization_id = $2`
+-const qFindActiveTrustsByIssuer = `SELECT id, organization_id, pool_id, name, issuer, COALESCE(jwks_uri, ''), audience, subjects, status, created_at, updated_at, revision FROM guliangiam.federation_trusts WHERE issuer = $1 AND status = 'active' ORDER BY name DESC`
++const qFindActiveTrustsByIssuer = `SELECT id, organization_id, pool_id, name, issuer, COALESCE(jwks_uri, ''), audience, subjects, status, created_at, updated_at, revision FROM guliangiam.federation_trusts WHERE issuer = $1 AND status = 'active' ORDER BY name DESC, id ASC`
+ const qInsertTrust = `INSERT INTO guliangiam.federation_trusts (id, organization_id, pool_id, name, issuer, jwks_uri, audience, subjects, status) VALUES ($1, $2, $3, $4, $5, $6, $7::text[], $8::text[], 'active')`
+ 
+-const qListAccounts = `SELECT id, organization_id, COALESCE(pool_id::text, ''), name, COALESCE(description, ''), client_id, COALESCE(client_secret_hash, ''), scopes, access_token_ttl_seconds, last_rotated_at, status, created_at, updated_at, revision FROM guliangiam.service_accounts WHERE organization_id = $1 AND pool_id = $2 ORDER BY name DESC`
++const qListAccounts = `SELECT id, organization_id, COALESCE(pool_id::text, ''), name, COALESCE(description, ''), client_id, COALESCE(client_secret_hash, ''), scopes, access_token_ttl_seconds, last_rotated_at, status, created_at, updated_at, revision FROM guliangiam.service_accounts WHERE organization_id = $1 AND pool_id = $2 ORDER BY name DESC, id ASC`
+ const qCountAccounts = `SELECT count(*) FROM guliangiam.service_accounts WHERE organization_id = $1 AND pool_id = $2`
+ const qGetAccount = `SELECT id, organization_id, COALESCE(pool_id::text, ''), name, COALESCE(description, ''), client_id, COALESCE(client_secret_hash, ''), scopes, access_token_ttl_seconds, last_rotated_at, status, created_at, updated_at, revision FROM guliangiam.service_accounts WHERE id = $1 AND organization_id = $2`
+ const qGetAccountByClientID = `SELECT id, organization_id, COALESCE(pool_id::text, ''), name, COALESCE(description, ''), client_id, COALESCE(client_secret_hash, ''), scopes, access_token_ttl_seconds, last_rotated_at, status, created_at, updated_at, revision FROM guliangiam.service_accounts WHERE client_id = $1`

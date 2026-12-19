@@ -3,10 +3,10 @@ package groups
 import (
 	"context"
 	"errors"
-	"fmt"
 	"strings"
 
 	domain "github.com/guliangiam/guliangiam/internal/domain/groups"
+	"github.com/guliangiam/guliangiam/internal/infra/postgres/querykit"
 	"github.com/guliangiam/guliangiam/internal/infra/postgres/shared"
 	apperrors "github.com/guliangiam/guliangiam/internal/platform/errors"
 	platformsorting "github.com/guliangiam/guliangiam/internal/platform/sorting"
@@ -85,11 +85,14 @@ func (r Repository) List(ctx context.Context, query domain.ListQuery) ([]*domain
 	if err != nil {
 		return nil, 0, err
 	}
-	limitOrdinal := 5 + len(filterArgs)
-	listSQL := fmt.Sprintf("%s%s %s LIMIT $%d OFFSET $%d", queryListGroups, filterClause, orderBy, limitOrdinal, limitOrdinal+1)
+	// 分页窗口由 querykit.Window 绑定为 $N：LIMIT 仍用镜像侧的 500 上限与
+	// shared.PageOffset，语义不变；序号由 Window 自己数，不再手写 Sprintf。
+	window := querykit.NewWindow().WithLimit(shared.ClampPageSize(query.PageSize)).WithOffset(offset)
+	limitClause, pageArgs, _ := window.SQL(5 + len(filterArgs))
+	listSQL := queryListGroups + filterClause + " " + orderBy + limitClause
 	args := []any{query.OrganizationID, query.Keyword, query.Status, query.Type}
 	args = append(args, filterArgs...)
-	args = append(args, shared.ClampPageSize(query.PageSize), offset)
+	args = append(args, pageArgs...)
 	rows, err := r.db.Query(ctx, listSQL, args...)
 	if err != nil {
 		return nil, 0, err

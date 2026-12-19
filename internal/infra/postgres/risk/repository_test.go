@@ -339,14 +339,14 @@ func TestRepository_ListGovernanceUsesWindowRevision(t *testing.T) {
 				assert.Equal(t, "SELECT count(*) "+queryListGovernanceBase, countSQL)
 				assert.Equal(t, []any{"org-1"}, countArgs)
 				assert.Equal(t,
-					queryListGovernanceWindowPage+" ORDER BY g.created_at DESC, g.id DESC"+fmt.Sprintf(queryListSignalsOrderPage, 2, 3),
+					queryListGovernanceWindowPage+" ORDER BY g.created_at DESC, g.id DESC LIMIT $2 OFFSET $3",
 					listSQL)
 				assert.Equal(t, []any{"org-1", 20, 0}, listArgs)
 			} else {
 				assert.Equal(t, "SELECT count(*) "+queryListGovernanceBase+" AND g.action = $2", countSQL)
 				assert.Equal(t, []any{"org-1", "revoke"}, countArgs)
 				assert.Equal(t,
-					queryListGovernanceWindowPage+" WHERE g.action = $2 ORDER BY g.created_at DESC, g.id DESC"+fmt.Sprintf(queryListSignalsOrderPage, 3, 4),
+					queryListGovernanceWindowPage+" WHERE g.action = $2 ORDER BY g.created_at DESC, g.id DESC LIMIT $3 OFFSET $4",
 					listSQL)
 				assert.Equal(t, []any{"org-1", "revoke", 20, 0}, listArgs)
 				// The filter sits outside the window's derived table.

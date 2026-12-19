@@ -59,6 +59,14 @@ func (p Page) Offset() int {
 // SQL renders " LIMIT $n OFFSET $m" and binds the values. Both are parameters,
 // not literals, so a page window can never carry SQL text.
 func (p Page) SQL(nextOrdinal int) (string, []any, int) {
-	return " LIMIT " + placeholder(nextOrdinal) + " OFFSET " + placeholder(nextOrdinal+1),
+	return p.SQLWith(Postgres, nextOrdinal)
+}
+
+// SQLWith renders the window for an explicit dialect (the MySQL mirror binds `?`).
+func (p Page) SQLWith(formatter Formatter, nextOrdinal int) (string, []any, int) {
+	if formatter == nil {
+		formatter = Postgres
+	}
+	return " LIMIT " + formatter.Placeholder(nextOrdinal) + " OFFSET " + formatter.Placeholder(nextOrdinal+1),
 		[]any{p.Size(), p.Offset()}, nextOrdinal + 2
 }

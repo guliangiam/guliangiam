@@ -1,0 +1,698 @@
+From d7041df5f46efc1a30c4538c59ba48d2dafc6ffa Mon Sep 17 00:00:00 2001
+From: "trae-solo-agent [origin=trae_team]" <solo-agent@trae.ai>
+Date: Sat, 19 Dec 2026 19:38:11 +0800
+Subject: [PATCH 29/32] =?UTF-8?q?refactor(db):=20DBP-11=20workload=20?=
+ =?UTF-8?q?=E8=AF=BB=E6=A8=A1=E5=9E=8B=E6=94=B9=E7=94=A8=20querykit=20?=
+ =?UTF-8?q?=E5=8F=97=E6=8E=A7=E8=A1=A8=E8=BE=BE=E5=BC=8F?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+- identity_pools/federation_trusts/service_accounts 的投影（含 COALESCE
+  归一与 pool_id::text）由 querykit.SelectItem 描述，谓词由 Filter 生成，
+  count 与 SELECT 出自同一个 Query，不再各写一条语句
+- Trusts 的可选过滤从 `$1 = '' OR ... NULLIF` 哨兵改为 EqNonEmpty：
+  省略条件不产生谓词，参数个数随条件变化
+- querykit：Query.Formatter 让同一语句模型服务两种方言，Page/Window 增
+  SQLWith；MySQL 渲染 ILIKE→LIKE 与 CONCAT，避免 || 被当作逻辑或
+- workload 测试改为断言实际下发的语句与投影归一表达式
+---
+ internal/infra/postgres/querykit/expr_test.go |   2 +-
+ internal/infra/postgres/querykit/filter.go    |  27 +++-
+ internal/infra/postgres/querykit/ident.go     |  27 ++++
+ internal/infra/postgres/querykit/page.go      |  10 +-
+ internal/infra/postgres/querykit/query.go     |  20 ++-
+ internal/infra/postgres/querykit/window.go    |  12 +-
+ .../infra/postgres/workload/repository.go     | 153 +++++++++++-------
+ .../postgres/workload/repository_test.go      |  75 +++++++--
+ internal/infra/postgres/workload/sql.go       |  89 +++++++---
+ 9 files changed, 309 insertions(+), 106 deletions(-)
+
+diff --git a/internal/infra/postgres/querykit/expr_test.go b/internal/infra/postgres/querykit/expr_test.go
+index a9a61a6..c63e356 100644
+--- a/internal/infra/postgres/querykit/expr_test.go
++++ b/internal/infra/postgres/querykit/expr_test.go
+@@ -45,7 +45,7 @@ func TestExprLiteralsAreQuoted(t *testing.T) {
+ 
+ // TestExprRejectsZeroParts stops a half-built projection from reaching the
+ // statement: a zero column in Coalesce yields a zero expression, which the
+-// query validation reports instead of silently rendering `COALESCE(, '')`.
++// query validation reports instead of silently rendering `COALESCE(, ”)`.
+ func TestExprRejectsZeroParts(t *testing.T) {
+ 	require.True(t, Text(Column{}).itemIsZero())
+ 	require.True(t, Coalesce(Column{}, EmptyString).itemIsZero())
+diff --git a/internal/infra/postgres/querykit/filter.go b/internal/infra/postgres/querykit/filter.go
+index 96ed5bc..fc73928 100644
+--- a/internal/infra/postgres/querykit/filter.go
++++ b/internal/infra/postgres/querykit/filter.go
+@@ -204,6 +204,7 @@ func (f *Filter) SQLWith(formatter Formatter, startOrdinal int) (string, []any,
+ 		formatter = Postgres
+ 	}
+ 	ph := formatter.Placeholder
++	mySQL := formatter.Label() == MySQL.Label()
+ 	var sb strings.Builder
+ 	args := make([]any, 0, len(f.conds))
+ 	ordinal := startOrdinal
+@@ -240,15 +241,23 @@ func (f *Filter) SQLWith(formatter Formatter, startOrdinal int) (string, []any,
+ 			sb.WriteString(")")
+ 		case opILikeContains:
+ 			sb.WriteString(cond.column.String())
+-			sb.WriteString(" ILIKE '%' || ")
+-			sb.WriteString(ph(ordinal))
+-			sb.WriteString(" || '%'")
++			if mySQL {
++				// MySQL 的 || 是逻辑或，字符串拼接只能用 CONCAT；默认排序规则下
++				// LIKE 已经大小写不敏感，因此不需要 ILIKE。
++				sb.WriteString(" LIKE CONCAT('%', ")
++				sb.WriteString(ph(ordinal))
++				sb.WriteString(", '%')")
++			} else {
++				sb.WriteString(" ILIKE '%' || ")
++				sb.WriteString(ph(ordinal))
++				sb.WriteString(" || '%'")
++			}
+ 			args = append(args, cond.values[0])
+ 			ordinal++
+ 		default:
+ 			sb.WriteString(cond.column.String())
+ 			sb.WriteString(" ")
+-			sb.WriteString(cond.op.render())
++			sb.WriteString(cond.op.renderFor(mySQL))
+ 			sb.WriteString(" ")
+ 			sb.WriteString(ph(ordinal))
+ 			args = append(args, cond.values[0])
+@@ -262,7 +271,12 @@ func (f *Filter) SQLWith(formatter Formatter, startOrdinal int) (string, []any,
+ }
+ 
+ // render returns the SQL operator for the scalar comparison operators.
+-func (o Op) render() string {
++func (o Op) render() string { return o.renderFor(false) }
++
++// renderFor renders the operator for a dialect. MySQL has no ILIKE; its LIKE is
++// case-insensitive under the default collation, which is what the mirror
++// repositories already relied on.
++func (o Op) renderFor(mySQL bool) string {
+ 	switch o {
+ 	case OpEq:
+ 		return "="
+@@ -279,6 +293,9 @@ func (o Op) render() string {
+ 	case OpLike:
+ 		return "LIKE"
+ 	case OpILike:
++		if mySQL {
++			return "LIKE"
++		}
+ 		return "ILIKE"
+ 	default:
+ 		return "="
+diff --git a/internal/infra/postgres/querykit/ident.go b/internal/infra/postgres/querykit/ident.go
+index fea6a36..a2c849b 100644
+--- a/internal/infra/postgres/querykit/ident.go
++++ b/internal/infra/postgres/querykit/ident.go
+@@ -122,6 +122,33 @@ func MustTable(schema, name string) Table {
+ 	return table
+ }
+ 
++// nativeTablePattern is a dialect-native table reference: an unqualified name,
++// optionally backtick-quoted (the MySQL mirror's convention, see its btXXX
++// constants). No schema qualifier, no whitespace, no punctuation.
++var nativeTablePattern = regexp.MustCompile("^`?[a-z_][a-z0-9_]{0,62}`?$")
++
++// NativeTable returns a table reference in the dialect's own spelling.
++//
++// It exists for the MySQL mirror repositories (ADR-023), whose tables are
++// unqualified and backtick-quoted: the statement model is shared, but the object
++// name cannot be the PostgreSQL schema-qualified form. Only the name is
++// accepted here — no schema, no alias, no join.
++func NativeTable(raw string) (Table, error) {
++	if !nativeTablePattern.MatchString(raw) {
++		return Table{}, apperrors.NewInvalidArgumentf("unsafe SQL table identifier: %q", raw)
++	}
++	return Table{qualified: raw}, nil
++}
++
++// MustNativeTable is NativeTable for package-level constants.
++func MustNativeTable(raw string) Table {
++	table, err := NativeTable(raw)
++	if err != nil {
++		panic(err)
++	}
++	return table
++}
++
+ // String returns the validated schema-qualified table name.
+ func (t Table) String() string { return t.qualified }
+ 
+diff --git a/internal/infra/postgres/querykit/page.go b/internal/infra/postgres/querykit/page.go
+index d87de91..fc81225 100644
+--- a/internal/infra/postgres/querykit/page.go
++++ b/internal/infra/postgres/querykit/page.go
+@@ -59,6 +59,14 @@ func (p Page) Offset() int {
+ // SQL renders " LIMIT $n OFFSET $m" and binds the values. Both are parameters,
+ // not literals, so a page window can never carry SQL text.
+ func (p Page) SQL(nextOrdinal int) (string, []any, int) {
+-	return " LIMIT " + placeholder(nextOrdinal) + " OFFSET " + placeholder(nextOrdinal+1),
++	return p.SQLWith(Postgres, nextOrdinal)
++}
++
++// SQLWith renders the window for an explicit dialect (the MySQL mirror binds `?`).
++func (p Page) SQLWith(formatter Formatter, nextOrdinal int) (string, []any, int) {
++	if formatter == nil {
++		formatter = Postgres
++	}
++	return " LIMIT " + formatter.Placeholder(nextOrdinal) + " OFFSET " + formatter.Placeholder(nextOrdinal+1),
+ 		[]any{p.Size(), p.Offset()}, nextOrdinal + 2
+ }
+diff --git a/internal/infra/postgres/querykit/query.go b/internal/infra/postgres/querykit/query.go
+index 80e966e..2489617 100644
+--- a/internal/infra/postgres/querykit/query.go
++++ b/internal/infra/postgres/querykit/query.go
+@@ -63,6 +63,18 @@ type Query struct {
+ 	// Window bounds the result for paging dialects whose bounds are optional
+ 	// (SCIM count/startIndex). Page and Window are mutually exclusive.
+ 	Window *Window
++	// Formatter selects the placeholder dialect. Nil means PostgreSQL, which is
++	// what every repository in internal/infra/postgres uses; the MySQL mirror
++	// adapter sets MySQL so one statement model serves both storage engines.
++	Formatter Formatter
++}
++
++// formatter returns the dialect to render with.
++func (q Query) formatter() Formatter {
++	if q.Formatter == nil {
++		return Postgres
++	}
++	return q.Formatter
+ }
+ 
+ // Validate checks the structural parts of the query.
+@@ -158,7 +170,7 @@ func (q Query) SelectSQL() (string, []any, error) {
+ 	sb.WriteString(q.projectionSQL())
+ 	sb.WriteString(from)
+ 
+-	where, args, ordinal := q.Filter.SQL(1)
++	where, args, ordinal := q.Filter.SQLWith(q.formatter(), 1)
+ 	if where != "" {
+ 		sb.WriteString(" WHERE ")
+ 		sb.WriteString(where)
+@@ -168,12 +180,12 @@ func (q Query) SelectSQL() (string, []any, error) {
+ 		sb.WriteString(q.OrderBy)
+ 	}
+ 	if q.Page != nil {
+-		limit, pageArgs, _ := q.Page.SQL(ordinal)
++		limit, pageArgs, _ := q.Page.SQLWith(q.formatter(), ordinal)
+ 		sb.WriteString(limit)
+ 		args = append(args, pageArgs...)
+ 	}
+ 	if q.Window != nil {
+-		window, windowArgs, _ := q.Window.SQL(ordinal)
++		window, windowArgs, _ := q.Window.SQLWith(q.formatter(), ordinal)
+ 		sb.WriteString(window)
+ 		args = append(args, windowArgs...)
+ 	}
+@@ -193,7 +205,7 @@ func (q Query) CountSQL() (string, []any, error) {
+ 	var sb strings.Builder
+ 	sb.WriteString("SELECT count(*)")
+ 	sb.WriteString(from)
+-	where, args, _ := q.Filter.SQL(1)
++	where, args, _ := q.Filter.SQLWith(q.formatter(), 1)
+ 	if where != "" {
+ 		sb.WriteString(" WHERE ")
+ 		sb.WriteString(where)
+diff --git a/internal/infra/postgres/querykit/window.go b/internal/infra/postgres/querykit/window.go
+index 99c57cc..b060c07 100644
+--- a/internal/infra/postgres/querykit/window.go
++++ b/internal/infra/postgres/querykit/window.go
+@@ -46,16 +46,24 @@ func (w Window) IsZero() bool { return !w.hasLimit && !w.hasOffset }
+ 
+ // SQL renders the window clause and binds its values.
+ func (w Window) SQL(nextOrdinal int) (string, []any, int) {
++	return w.SQLWith(Postgres, nextOrdinal)
++}
++
++// SQLWith renders the window for an explicit dialect.
++func (w Window) SQLWith(formatter Formatter, nextOrdinal int) (string, []any, int) {
++	if formatter == nil {
++		formatter = Postgres
++	}
+ 	var clause string
+ 	var args []any
+ 	ordinal := nextOrdinal
+ 	if w.hasLimit {
+-		clause += " LIMIT " + placeholder(ordinal)
++		clause += " LIMIT " + formatter.Placeholder(ordinal)
+ 		args = append(args, w.limit)
+ 		ordinal++
+ 	}
+ 	if w.hasOffset {
+-		clause += " OFFSET " + placeholder(ordinal)
++		clause += " OFFSET " + formatter.Placeholder(ordinal)
+ 		args = append(args, w.offset)
+ 		ordinal++
+ 	}
+diff --git a/internal/infra/postgres/workload/repository.go b/internal/infra/postgres/workload/repository.go
+index 9a29466..1a6d7d5 100644
+--- a/internal/infra/postgres/workload/repository.go
++++ b/internal/infra/postgres/workload/repository.go
+@@ -4,6 +4,8 @@ import (
+ 	"context"
+ 	"time"
+ 
++	"github.com/jackc/pgx/v5"
++
+ 	domain "github.com/guliangiam/guliangiam/internal/domain/workload"
+ 	"github.com/guliangiam/guliangiam/internal/infra/postgres/querykit"
+ 	"github.com/guliangiam/guliangiam/internal/infra/postgres/shared"
+@@ -21,35 +23,38 @@ type scannable interface {
+ }
+ 
+ func (r Repository) ListPools(ctx context.Context, q domain.ListPoolsQuery) ([]*domain.Pool, int64, error) {
+-	var total int64
+-	if err := r.db.QueryRow(ctx, "SELECT count(*) FROM guliangiam.identity_pools WHERE organization_id = $1", q.OrganizationID).Scan(&total); err != nil {
+-		return nil, 0, err
+-	}
+-	// 分页窗口由 querykit.Page 绑定为 $N 并统一 clamp；投影里的 COALESCE 表达式
+-	// 仍留在 SQL 常量中（DBP-11：querykit 目前不表达受控表达式投影）。
+-	limitClause, pageArgs, _ := querykit.NewPage(q.Page, q.PageSize).SQL(2)
+-	rows, err := r.db.Query(ctx, qListPools+limitClause, append([]any{q.OrganizationID}, pageArgs...)...)
+-	if err != nil {
+-		return nil, 0, err
+-	}
+-	defer rows.Close()
+-	items := []*domain.Pool{}
+-	for rows.Next() {
++	page := querykit.NewPage(q.Page, q.PageSize)
++	result, err := querykit.List(ctx, r.db, querykit.Query{
++		Table:   identityPools,
++		Select:  poolSelect,
++		Filter:  querykit.NewFilter().Eq("organization_id", q.OrganizationID),
++		OrderBy: "ORDER BY name DESC, id ASC",
++		Page:    &page,
++	}, func(rows pgx.Rows) (*domain.Pool, error) {
+ 		var p domain.Pool
+ 		if err := rows.Scan(&p.ID, &p.OrganizationID, &p.Name, &p.DisplayName, &p.Description, &p.CreatedAt, &p.UpdatedAt, &p.Revision); err != nil {
+-			return nil, 0, err
++			return nil, err
+ 		}
+-		items = append(items, &p)
++		return &p, nil
++	})
++	if err != nil {
++		return nil, 0, err
+ 	}
+-	return items, total, rows.Err()
++	return result.Items, result.Total, nil
+ }
+ 
+ func (r Repository) GetPool(ctx context.Context, id, orgID string) (*domain.Pool, error) {
+-	var p domain.Pool
+-	if err := r.db.QueryRow(ctx, qGetPool, id, orgID).Scan(&p.ID, &p.OrganizationID, &p.Name, &p.DisplayName, &p.Description, &p.CreatedAt, &p.UpdatedAt, &p.Revision); err != nil {
+-		return nil, err
+-	}
+-	return &p, nil
++	return querykit.Get(ctx, r.db, querykit.Query{
++		Table:  identityPools,
++		Select: poolSelect,
++		Filter: querykit.NewFilter().Eq("id", id).Eq("organization_id", orgID),
++	}, func(row pgx.Row) (*domain.Pool, error) {
++		var p domain.Pool
++		if err := row.Scan(&p.ID, &p.OrganizationID, &p.Name, &p.DisplayName, &p.Description, &p.CreatedAt, &p.UpdatedAt, &p.Revision); err != nil {
++			return nil, err
++		}
++		return &p, nil
++	})
+ }
+ 
+ func (r Repository) CreatePool(ctx context.Context, p *domain.Pool) error {
+@@ -58,34 +63,49 @@ func (r Repository) CreatePool(ctx context.Context, p *domain.Pool) error {
+ }
+ 
+ func (r Repository) ListTrusts(ctx context.Context, q domain.ListTrustsQuery) ([]*domain.FederationTrust, int64, error) {
+-	args := []any{q.OrganizationID, q.PoolID}
+-	var total int64
+-	if err := r.db.QueryRow(ctx, qCountTrusts, args...).Scan(&total); err != nil {
+-		return nil, 0, err
+-	}
+-	limitClause, pageArgs, _ := querykit.NewPage(q.Page, q.PageSize).SQL(len(args) + 1)
+-	rows, err := r.db.Query(ctx, qListTrusts+limitClause, append(args, pageArgs...)...)
++	// 省略的过滤条件（空串）不加谓词，因此不再需要 `$1 = '' OR ...` 的
++	// NULLIF 写法，参数个数也随条件变化。
++	filter := querykit.NewFilter().
++		EqNonEmpty("organization_id", q.OrganizationID).
++		EqNonEmpty("pool_id", q.PoolID)
++	page := querykit.NewPage(q.Page, q.PageSize)
++	result, err := querykit.List(ctx, r.db, querykit.Query{
++		Table:   federationTrusts,
++		Select:  trustSelect,
++		Filter:  filter,
++		OrderBy: "ORDER BY name DESC, id ASC",
++		Page:    &page,
++	}, func(rows pgx.Rows) (*domain.FederationTrust, error) {
++		return scanTrustRow(rows)
++	})
+ 	if err != nil {
+ 		return nil, 0, err
+ 	}
+-	defer rows.Close()
+-	items := []*domain.FederationTrust{}
+-	for rows.Next() {
+-		t, err := scanTrustRow(rows)
+-		if err != nil {
+-			return nil, 0, err
+-		}
+-		items = append(items, t)
+-	}
+-	return items, total, rows.Err()
++	return result.Items, result.Total, nil
+ }
+ 
+ func (r Repository) GetTrust(ctx context.Context, id, orgID string) (*domain.FederationTrust, error) {
+-	return scanTrustRow(r.db.QueryRow(ctx, qGetTrust, id, orgID))
++	return querykit.Get(ctx, r.db, querykit.Query{
++		Table:  federationTrusts,
++		Select: trustSelect,
++		Filter: querykit.NewFilter().Eq("id", id).Eq("organization_id", orgID),
++	}, func(row pgx.Row) (*domain.FederationTrust, error) {
++		return scanTrustRow(row)
++	})
+ }
+ 
+ func (r Repository) FindActiveTrustsByIssuer(ctx context.Context, issuer string) ([]*domain.FederationTrust, error) {
+-	rows, err := r.db.Query(ctx, qFindActiveTrustsByIssuer, issuer)
++	built := querykit.Query{
++		Table:   federationTrusts,
++		Select:  trustSelect,
++		Filter:  querykit.NewFilter().Eq("issuer", issuer).Eq("status", "active"),
++		OrderBy: "ORDER BY name DESC, id ASC",
++	}
++	statement, args, err := built.SelectSQL()
++	if err != nil {
++		return nil, err
++	}
++	rows, err := r.db.Query(ctx, statement, args...)
+ 	if err != nil {
+ 		return nil, err
+ 	}
+@@ -142,37 +162,50 @@ func (r Repository) DeleteTrust(ctx context.Context, id, orgID string) error {
+ }
+ 
+ func (r Repository) ListAccounts(ctx context.Context, q domain.ListAccountsQuery) ([]*domain.ServiceAccount, int64, error) {
+-	var total int64
+-	if err := r.db.QueryRow(ctx, qCountAccounts, q.OrganizationID, q.PoolID).Scan(&total); err != nil {
+-		return nil, 0, err
+-	}
+-	limitClause, pageArgs, _ := querykit.NewPage(q.Page, q.PageSize).SQL(3)
+-	rows, err := r.db.Query(ctx, qListAccounts+limitClause, q.OrganizationID, q.PoolID, pageArgs[0], pageArgs[1])
++	page := querykit.NewPage(q.Page, q.PageSize)
++	result, err := querykit.List(ctx, r.db, querykit.Query{
++		Table:   serviceAccounts,
++		Select:  accountSelect,
++		Filter:  querykit.NewFilter().Eq("organization_id", q.OrganizationID).Eq("pool_id", q.PoolID),
++		OrderBy: "ORDER BY name DESC, id ASC",
++		Page:    &page,
++	}, func(rows pgx.Rows) (*domain.ServiceAccount, error) {
++		return scanAccountRow(rows)
++	})
+ 	if err != nil {
+ 		return nil, 0, err
+ 	}
+-	defer rows.Close()
+-	items := []*domain.ServiceAccount{}
+-	for rows.Next() {
+-		a, err := scanAccountRow(rows)
+-		if err != nil {
+-			return nil, 0, err
+-		}
+-		items = append(items, a)
+-	}
+-	return items, total, rows.Err()
++	return result.Items, result.Total, nil
+ }
+ 
+ func (r Repository) GetAccount(ctx context.Context, id, orgID string) (*domain.ServiceAccount, error) {
+-	return scanAccountRow(r.db.QueryRow(ctx, qGetAccount, id, orgID))
++	return querykit.Get(ctx, r.db, querykit.Query{
++		Table:  serviceAccounts,
++		Select: accountSelect,
++		Filter: querykit.NewFilter().Eq("id", id).Eq("organization_id", orgID),
++	}, func(row pgx.Row) (*domain.ServiceAccount, error) {
++		return scanAccountRow(row)
++	})
+ }
+ 
+ func (r Repository) GetAccountByClientID(ctx context.Context, clientID string) (*domain.ServiceAccount, error) {
+-	return scanAccountRow(r.db.QueryRow(ctx, qGetAccountByClientID, clientID))
++	return querykit.Get(ctx, r.db, querykit.Query{
++		Table:  serviceAccounts,
++		Select: accountSelect,
++		Filter: querykit.NewFilter().Eq("client_id", clientID),
++	}, func(row pgx.Row) (*domain.ServiceAccount, error) {
++		return scanAccountRow(row)
++	})
+ }
+ 
+ func (r Repository) GetAccountByName(ctx context.Context, orgID, name string) (*domain.ServiceAccount, error) {
+-	return scanAccountRow(r.db.QueryRow(ctx, qGetAccountByName, orgID, name))
++	return querykit.Get(ctx, r.db, querykit.Query{
++		Table:  serviceAccounts,
++		Select: accountSelect,
++		Filter: querykit.NewFilter().Eq("organization_id", orgID).Eq("name", name),
++	}, func(row pgx.Row) (*domain.ServiceAccount, error) {
++		return scanAccountRow(row)
++	})
+ }
+ 
+ func (r Repository) CreateAccount(ctx context.Context, a *domain.ServiceAccount) error {
+diff --git a/internal/infra/postgres/workload/repository_test.go b/internal/infra/postgres/workload/repository_test.go
+index 0bad396..849f1cf 100644
+--- a/internal/infra/postgres/workload/repository_test.go
++++ b/internal/infra/postgres/workload/repository_test.go
+@@ -9,6 +9,7 @@ import (
+ 	"time"
+ 
+ 	domain "github.com/guliangiam/guliangiam/internal/domain/workload"
++	"github.com/guliangiam/guliangiam/internal/infra/postgres/querykit"
+ 	"github.com/guliangiam/guliangiam/internal/infra/postgres/shared"
+ 	apperrors "github.com/guliangiam/guliangiam/internal/platform/errors"
+ 	"github.com/jackc/pgx/v5"
+@@ -121,35 +122,87 @@ func TestRepository_CreateTrustSQL(t *testing.T) {
+ 	require.NoError(t, err)
+ }
+ 
++// accountSelectSQL 渲染服务账号单行读的语句（投影 + 给定谓词）。
++func accountSelectSQL(t *testing.T, filter *querykit.Filter) string {
++	t.Helper()
++	statement, _, err := querykit.Query{
++		Table:  serviceAccounts,
++		Select: accountSelect,
++		Filter: filter,
++	}.SelectSQL()
++	require.NoError(t, err)
++	return statement
++}
++
++// renderQueryKit 渲染存储层声明的查询，供测试断言实际下发的语句。
++func renderQueryKit(t *testing.T, q querykit.Query) (string, []any) {
++	t.Helper()
++	statement, args, err := q.SelectSQL()
++	require.NoError(t, err)
++	return statement, args
++}
++
+ func TestRepository_ListTrustsWithoutResolverFilters(t *testing.T) {
++	page := querykit.NewPage(1, 20)
++	expectedList, expectedListArgs := renderQueryKit(t, querykit.Query{
++		Table:   federationTrusts,
++		Select:  trustSelect,
++		Filter:  querykit.NewFilter(),
++		OrderBy: "ORDER BY name DESC, id ASC",
++		Page:    &page,
++	})
+ 	db := &shared.MockDBTX{
+ 		QueryRowFn: func(_ context.Context, statement string, args ...any) pgx.Row {
+-			assert.Equal(t, qCountTrusts, statement)
+-			assert.Equal(t, []any{"", ""}, args)
++			assert.Equal(t, "SELECT count(*) FROM guliangiam.federation_trusts", statement)
++			assert.Empty(t, args)
+ 			return workloadRow{values: []any{int64(1)}}
+ 		},
+ 		QueryFn: func(_ context.Context, statement string, args ...any) (pgx.Rows, error) {
+-			assert.Equal(t, qListTrusts+" LIMIT $3 OFFSET $4", statement)
+-			assert.Equal(t, []any{"", "", 20, 0}, args)
++			assert.Equal(t, expectedList, statement)
++			assert.Equal(t, expectedListArgs, args)
+ 			return &workloadRows{rows: [][]any{postgresTrustValues()}}, nil
+ 		},
+ 	}
+ 	items, total, err := NewRepository(db).ListTrusts(context.Background(), domain.ListTrustsQuery{Page: 1, PageSize: 20})
+ 	require.NoError(t, err)
++	// 投影的归一表达式仍固定在语句里（DBP-11 受控表达式）。
++	assert.Contains(t, expectedList, "COALESCE(jwks_uri, '')")
+ 	assert.Equal(t, int64(1), total)
+ 	require.Len(t, items, 1)
+ 	assert.Equal(t, []string{"repo:org/*"}, items[0].Subjects)
+ }
+ 
+-func TestListTrustsSQLHasOptionalFilters(t *testing.T) {
+-	assert.Contains(t, qListTrusts, "organization_id = NULLIF($1, '')::uuid")
+-	assert.Contains(t, qListTrusts, "pool_id = NULLIF($2, '')::uuid")
++// TestListTrustsFoldsEmptyFilters 记录 DBP-11 之后的可选过滤语义：过去的
++// `$1 = ” OR organization_id = NULLIF($1, ”)::uuid` 恒传两个空串参数，现在
++// 省略的条件不产生谓词，参数个数随条件变化。
++func TestListTrustsFoldsEmptyFilters(t *testing.T) {
++	empty := querykit.NewFilter().
++		EqNonEmpty("organization_id", "").
++		EqNonEmpty("pool_id", "")
++	clause, args, _ := empty.SQL(1)
++	assert.Empty(t, clause)
++	assert.Empty(t, args)
++
++	filtered := querykit.NewFilter().
++		EqNonEmpty("organization_id", "org").
++		EqNonEmpty("pool_id", "pool")
++	clause, args, next := filtered.SQL(1)
++	assert.Equal(t, "organization_id = $1 AND pool_id = $2", clause)
++	assert.Equal(t, []any{"org", "pool"}, args)
++	assert.Equal(t, 3, next)
+ }
+ 
+ func TestRepository_FindActiveTrustsByIssuer(t *testing.T) {
++	built := querykit.Query{
++		Table:   federationTrusts,
++		Select:  trustSelect,
++		Filter:  querykit.NewFilter().Eq("issuer", "https://issuer.example.com").Eq("status", "active"),
++		OrderBy: "ORDER BY name DESC, id ASC",
++	}
++	expected, expectedArgs := renderQueryKit(t, built)
+ 	db := &shared.MockDBTX{QueryFn: func(_ context.Context, statement string, args ...any) (pgx.Rows, error) {
+-		assert.Equal(t, qFindActiveTrustsByIssuer, statement)
+-		assert.Equal(t, []any{"https://issuer.example.com"}, args)
++		assert.Equal(t, expected, statement)
++		assert.Equal(t, expectedArgs, args)
+ 		return &workloadRows{rows: [][]any{postgresTrustValues()}}, nil
+ 	}}
+ 	items, err := NewRepository(db).FindActiveTrustsByIssuer(context.Background(), "https://issuer.example.com")
+@@ -170,7 +223,7 @@ func TestRepository_CreateAccountSQL(t *testing.T) {
+ 
+ func TestRepository_GetAccountByClientIDScan(t *testing.T) {
+ 	db := &shared.MockDBTX{QueryRowFn: func(_ context.Context, statement string, args ...any) pgx.Row {
+-		assert.Equal(t, qGetAccountByClientID, statement)
++		assert.Equal(t, accountSelectSQL(t, querykit.NewFilter().Eq("client_id", "gl_cid_test")), statement)
+ 		assert.Equal(t, []any{"gl_cid_test"}, args)
+ 		return workloadRow{values: postgresAccountValues()}
+ 	}}
+@@ -186,7 +239,7 @@ func TestRepository_GetAccountByClientIDScan(t *testing.T) {
+ 
+ func TestRepository_GetAccountByNameScan(t *testing.T) {
+ 	db := &shared.MockDBTX{QueryRowFn: func(_ context.Context, statement string, args ...any) pgx.Row {
+-		assert.Equal(t, qGetAccountByName, statement)
++		assert.Equal(t, accountSelectSQL(t, querykit.NewFilter().Eq("organization_id", "org").Eq("name", "robot")), statement)
+ 		assert.Equal(t, []any{"org", "robot"}, args)
+ 		return workloadRow{values: postgresAccountValues()}
+ 	}}
+diff --git a/internal/infra/postgres/workload/sql.go b/internal/infra/postgres/workload/sql.go
+index fd32942..df3458b 100644
+--- a/internal/infra/postgres/workload/sql.go
++++ b/internal/infra/postgres/workload/sql.go
+@@ -1,34 +1,79 @@
+ package workload
+ 
+-const qListPools = `SELECT id, organization_id, name, display_name, COALESCE(description, '') as description, created_at, updated_at, revision FROM guliangiam.identity_pools WHERE organization_id = $1 ORDER BY name DESC, id ASC`
+-const qGetPool = `SELECT id, organization_id, name, display_name, COALESCE(description, ''), created_at, updated_at, revision FROM guliangiam.identity_pools WHERE id = $1 AND organization_id = $2`
+-const qInsertPool = `INSERT INTO guliangiam.identity_pools (id, organization_id, name, display_name, description) VALUES ($1, $2, $3, $4, $5)`
+-
+-const qListTrusts = `SELECT id, organization_id, pool_id, name, issuer, COALESCE(jwks_uri, ''), audience, subjects, status, created_at, updated_at, revision FROM guliangiam.federation_trusts WHERE ($1 = '' OR organization_id = NULLIF($1, '')::uuid) AND ($2 = '' OR pool_id = NULLIF($2, '')::uuid) ORDER BY name DESC, id ASC`
+-const qCountTrusts = `SELECT count(*) FROM guliangiam.federation_trusts WHERE ($1 = '' OR organization_id = NULLIF($1, '')::uuid) AND ($2 = '' OR pool_id = NULLIF($2, '')::uuid)`
+-const qGetTrust = `SELECT id, organization_id, pool_id, name, issuer, COALESCE(jwks_uri, ''), audience, subjects, status, created_at, updated_at, revision FROM guliangiam.federation_trusts WHERE id = $1 AND organization_id = $2`
+-const qFindActiveTrustsByIssuer = `SELECT id, organization_id, pool_id, name, issuer, COALESCE(jwks_uri, ''), audience, subjects, status, created_at, updated_at, revision FROM guliangiam.federation_trusts WHERE issuer = $1 AND status = 'active' ORDER BY name DESC, id ASC`
+-const qInsertTrust = `INSERT INTO guliangiam.federation_trusts (id, organization_id, pool_id, name, issuer, jwks_uri, audience, subjects, status) VALUES ($1, $2, $3, $4, $5, $6, $7::text[], $8::text[], 'active')`
+-
+-const qListAccounts = `SELECT id, organization_id, COALESCE(pool_id::text, ''), name, COALESCE(description, ''), client_id, COALESCE(client_secret_hash, ''), scopes, access_token_ttl_seconds, last_rotated_at, status, created_at, updated_at, revision FROM guliangiam.service_accounts WHERE organization_id = $1 AND pool_id = $2 ORDER BY name DESC, id ASC`
+-const qCountAccounts = `SELECT count(*) FROM guliangiam.service_accounts WHERE organization_id = $1 AND pool_id = $2`
+-const qGetAccount = `SELECT id, organization_id, COALESCE(pool_id::text, ''), name, COALESCE(description, ''), client_id, COALESCE(client_secret_hash, ''), scopes, access_token_ttl_seconds, last_rotated_at, status, created_at, updated_at, revision FROM guliangiam.service_accounts WHERE id = $1 AND organization_id = $2`
+-const qGetAccountByClientID = `SELECT id, organization_id, COALESCE(pool_id::text, ''), name, COALESCE(description, ''), client_id, COALESCE(client_secret_hash, ''), scopes, access_token_ttl_seconds, last_rotated_at, status, created_at, updated_at, revision FROM guliangiam.service_accounts WHERE client_id = $1`
+-const qGetAccountByName = `SELECT id, organization_id, COALESCE(pool_id::text, ''), name, COALESCE(description, ''), client_id, COALESCE(client_secret_hash, ''), scopes, access_token_ttl_seconds, last_rotated_at, status, created_at, updated_at, revision FROM guliangiam.service_accounts WHERE organization_id = $1 AND name = $2`
+-const qInsertAccount = `INSERT INTO guliangiam.service_accounts (id, organization_id, pool_id, name, description, client_id, client_secret_hash, scopes, access_token_ttl_seconds) VALUES ($1, $2, $3, $4, $5, $6, $7, $8::text[], $9)`
+-
+-const qUpdateTrustStatus = `UPDATE guliangiam.federation_trusts
++import "github.com/guliangiam/guliangiam/internal/infra/postgres/querykit"
++
++// 读模型（DBP-11）：身份池/联邦信任/服务账号的投影里含 COALESCE 归一，过去只能
++// 写成整条 SQL 常量。现在投影由 querykit.SelectItem 描述——列名经受控校验，
++// COALESCE 的回退值是 Literal 常量，谓词由 Filter 生成，分页由 Page 绑定。
++// 写入语句仍是 SQL 常量（它们没有动态部分）。
++var (
++	identityPools = querykit.MustTable("guliangiam", "identity_pools")
++	poolSelect    = []querykit.SelectItem{
++		querykit.MustCol("id"),
++		querykit.MustCol("organization_id"),
++		querykit.MustCol("name"),
++		querykit.MustCol("display_name"),
++		querykit.Coalesce(querykit.MustCol("description"), querykit.EmptyString),
++		querykit.MustCol("created_at"),
++		querykit.MustCol("updated_at"),
++		querykit.MustCol("revision"),
++	}
++
++	federationTrusts = querykit.MustTable("guliangiam", "federation_trusts")
++	trustSelect      = []querykit.SelectItem{
++		querykit.MustCol("id"),
++		querykit.MustCol("organization_id"),
++		querykit.MustCol("pool_id"),
++		querykit.MustCol("name"),
++		querykit.MustCol("issuer"),
++		querykit.Coalesce(querykit.MustCol("jwks_uri"), querykit.EmptyString),
++		querykit.MustCol("audience"),
++		querykit.MustCol("subjects"),
++		querykit.MustCol("status"),
++		querykit.MustCol("created_at"),
++		querykit.MustCol("updated_at"),
++		querykit.MustCol("revision"),
++	}
++
++	serviceAccounts = querykit.MustTable("guliangiam", "service_accounts")
++	accountSelect   = []querykit.SelectItem{
++		querykit.MustCol("id"),
++		querykit.MustCol("organization_id"),
++		querykit.Coalesce(querykit.Text(querykit.MustCol("pool_id")), querykit.EmptyString),
++		querykit.MustCol("name"),
++		querykit.Coalesce(querykit.MustCol("description"), querykit.EmptyString),
++		querykit.MustCol("client_id"),
++		querykit.Coalesce(querykit.MustCol("client_secret_hash"), querykit.EmptyString),
++		querykit.MustCol("scopes"),
++		querykit.MustCol("access_token_ttl_seconds"),
++		querykit.MustCol("last_rotated_at"),
++		querykit.MustCol("status"),
++		querykit.MustCol("created_at"),
++		querykit.MustCol("updated_at"),
++		querykit.MustCol("revision"),
++	}
++)
++
++const (
++	qInsertPool = `INSERT INTO guliangiam.identity_pools (id, organization_id, name, display_name, description) VALUES ($1, $2, $3, $4, $5)`
++
++	qInsertTrust = `INSERT INTO guliangiam.federation_trusts (id, organization_id, pool_id, name, issuer, jwks_uri, audience, subjects, status) VALUES ($1, $2, $3, $4, $5, $6, $7::text[], $8::text[], 'active')`
++
++	qInsertAccount = `INSERT INTO guliangiam.service_accounts (id, organization_id, pool_id, name, description, client_id, client_secret_hash, scopes, access_token_ttl_seconds) VALUES ($1, $2, $3, $4, $5, $6, $7, $8::text[], $9)`
++
++	qUpdateTrustStatus = `UPDATE guliangiam.federation_trusts
+ 	SET status = $1, updated_at = NOW()
+ 	WHERE id = $2 AND organization_id = $3 AND status <> 'deleted'`
+-const qDeleteTrust = `UPDATE guliangiam.federation_trusts
++	qDeleteTrust = `UPDATE guliangiam.federation_trusts
+ 	SET status = 'deleted', updated_at = NOW()
+ 	WHERE id = $1 AND organization_id = $2 AND status <> 'deleted'`
+-const qUpdateAccountStatus = `UPDATE guliangiam.service_accounts
++	qUpdateAccountStatus = `UPDATE guliangiam.service_accounts
+ 	SET status = $1, updated_at = NOW(), revision = revision + 1
+ 	WHERE id = $2 AND organization_id = $3 AND revision = $4 AND status <> 'deleted'`
+-const qRotateAccountSecret = `UPDATE guliangiam.service_accounts
++	qRotateAccountSecret = `UPDATE guliangiam.service_accounts
+ 	SET client_secret_hash = $1, last_rotated_at = $2, updated_at = NOW(), revision = revision + 1
+ 	WHERE id = $3 AND organization_id = $4 AND revision = $5 AND status <> 'deleted'`
+-const qDeleteAccount = `UPDATE guliangiam.service_accounts
++	qDeleteAccount = `UPDATE guliangiam.service_accounts
+ 	SET status = 'deleted', updated_at = NOW(), revision = revision + 1
+ 	WHERE id = $1 AND organization_id = $2 AND revision = $3 AND status = 'disabled'`
++)
