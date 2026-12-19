@@ -1,7 +1,7 @@
 ---
 doc_id: GL-IAM-DES-013
 title: 重构文档逐篇审查与重签计划
-version: 1.6.0
+version: 1.7.0
 status: draft
 owner: 文档工程师
 approver: null
@@ -47,6 +47,7 @@ classification: internal
 | 1.4.0 | 2026-12-19 | 文档工程师 | 写清 105 active 的合入前/合入后两个时点；落地威胁模型复评裁决；关闭全部 21 对双向闭包豁免并改为带 batch/owner/due/reason 的豁免格式与数量闸门；补「决策与例外」编号裁决 | 待评审 |
 | 1.5.0 | 2026-12-19 | 文档工程师 | DES-012 增 DBD-006 上游与 gap-register 指向；DES-013 转 active；DBD-006 路径改 gap-register、新增 DBD-007 planned；校正 DES-016 语义为"提供商统一新建入口"；14 份 front matter 变更补 patch 版本行 | 待评审 |
 | 1.6.0 | 2026-12-19 | 文档工程师 | 合入 DB 分支 `95cc2a0`；DBD-006/007 转 active；§9.3 计数更新为 107 active + 3 planned；统一重生成 RTM 与 CHANGELOG | 待评审 |
+| 1.7.0 | 2026-12-19 | 文档工程师 | 标明代码基线 `0104e13` 与最新 `84ef8f5` 差距；`surface` 扩为四值；planned 引用收紧；删除死选项 `--baseline-reachable`；DB 三份文档补版本行 | 待评审 |
 
 本文件是只读盘点的产物，不修改任何既有文档、代码、Schema 与迁移。所有整改动作在后续批次由表中责任人执行。
 
@@ -69,6 +70,8 @@ classification: internal
 | 项 | 口径 |
 |---|---|
 | 盘点基线 | `develop` 分支 `c2bd02f`（本地工作分支 `docs/refactor-doc-review-plan` 自该提交创建） |
+| 代码基线 | 集成分支当前为 `0104e13`；最新 `84ef8f5` 的 6 个提交尚未合入，**不得把 `0104e13` 当作最终代码基线**；最终合入 `develop` 与 B0 重签以 `84ef8f5` 为准 |
+| 死选项约束 | `check_sdlc_docs.py --baseline-reachable` 已删除；B0 设冻结提交 `F` 后再接入基线可达性校验，避免出现"看起来校验了、实际未校验"的选项 |
 | 事实来源 | 文档 front matter 与正文、`contracts/schema/*.yaml`、`openapi/openapi.yaml`、门禁脚本实际输出 |
 | 证据分级 | 本文件结论均为 `[代码事实]`、`[契约事实]` 或 `[实测证据]`；无 `[外部输入]` 验证 |
 | 不做的事 | 不改既有文档；不改代码、Schema、迁移、注册表；不代表责任人签署或验收结论 |
@@ -299,7 +302,7 @@ classification: internal
 
 | 批次 | 主题 | 优先级 | 状态 | 依赖 | 出口条件 |
 |---|---|---|---|---|---|
-| B0 | 基线重签（全部受控文档 + ADR） | P0 | 暂缓，待冻结提交 F | 完整历史 `git fetch --unshallow`；架构负责人发布 F | 按 9.3 的 96 份范围分 5 至 6 批，每批附范围/复核人/证据类型并记 CHANGELOG；`--baseline-reachable` 通过 |
+| B0 | 基线重签（全部受控文档 + ADR） | P0 | 暂缓，待冻结提交 F | 完整历史 `git fetch --unshallow`；架构负责人发布 F | 按 9.3 的 96 份范围分 5 至 6 批，每批附范围/复核人/证据类型并记 CHANGELOG；冻结提交 `F` 发布后接入基线可达性校验（当前该选项已删除） |
 | B1 | 追溯对称与口径统一 | P1 | 已完成（含双向闭包门禁） | 无 | DOC-REV-02/07/08/15/16 关闭，RTM 零差异，双向闭包 PASS |
 | B2 | 数据库与持久层承接文档 | P1 | 准备中：DBD-006 待改写为 `gap-register.md` 并合并 | 阶段二方案定稿、分支合并 | DOC-REV-03/11/13/14 关闭，gap-register 与 open-items 一致性门禁通过 |
 | B3 | 架构决策与安全文档 | P1 | 口径已定，待撰写 ADR-041 至 044 | 阶段三、四实现稳定 | DOC-REV-04/06 关闭；DOC-REV-05 随威胁模型复评关闭 |
@@ -641,5 +644,11 @@ B0 的"96 份"= 95 份 `b90e114` + 1 份 `b1eec31`；DES-010 至 012 的 3 份�
 | 计划 | 本文件 | 1.5.0；补 5.7 语义校正、9.3 三时点计数 | G1 G2 G3 |
 | DB 合入 | `docs/database/gap-register.md`、`docs/database/db-takeover-plan.md`、`contracts/registries/open-items.yaml` | 合入 DB 分支 `95cc2a0`（DBD-006 v1.2.1、DBD-007 入册、OPEN-API-122～125）；冲突仅 `CHANGELOG.md`、RTM、`check-registry-sync.py`，均按"两侧保留"或重生成解决 | G1 G2 G3 G5 |
 | 计划 | 本文件 | 1.6.0；DBD-006/007 转 active、107+3 计数收口 | G1 G2 G3 |
+| 门禁 | `scripts/check_sdlc_docs.py` | 删除死选项 `--baseline-reachable`；planned 放行收紧为"仅 path 非空" | 脚本自检 |
+| 门禁 | `scripts/check-doc-ids.py` | 增第 7 条断言：被引用的 planned 必须有 path；跨批次未转 active 输出 warning | 脚本自检 |
+| 注册表 | `contracts/registries/open-items.yaml` | `surface` 枚举扩为 `{FE, API, DATA, DESIGN}`，注明编号空间不等于 surface | `gen_registry_md.py` |
+| 文档 | `docs/engineering/document-control.md` | 1.1.2；增"文档 ID 以 `doc-ids.yaml` 为唯一事实源"静态指引 | G1 G2 |
+| 文档 | `physical-model.md`、`persistence-portability.md`、`gap-register.md` | 1.0.2 / 1.0.2 / 1.2.2；为 `downstream` 元数据补 patch 版本行 | G1 G2 |
+| 计划 | 本文件 | 1.7.0；补代码基线与死选项约束 | G1 G2 G3 |
 
 未执行：B0 基线重签（待冻结提交 F）、`gap-register` 改写（待数据库分支）、ADR 正文撰写（待阶段三、四）、任何业务代码、Schema 与迁移改动。

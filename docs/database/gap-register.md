@@ -1,7 +1,7 @@
 ---
 doc_id: GL-IAM-DBD-006
 title: 持久层与迁移差距登记册：分类、影响面、OPEN 映射与复验方式
-version: 1.2.1
+version: 1.2.2
 status: draft
 owner: DBA/架构
 approver: null
@@ -35,6 +35,7 @@ classification: internal
 | 1.1.0 | 2026-12-19 | 全栈工程（全量重构与标准化阶段） | 收口 iga/workload/users/webhookevents 的动态 SQL 点；querykit 增补 `Page.WithOffset`；列名校验覆盖 querykit 声明；登记 DBP-14 与剩余动态点清单 | 待评审 |
 | 1.2.0 | 2026-12-19 | 数据库工程师（DBA） | 文档由 `persistence-standardization.md` 更名为 `gap-register.md`，归口为「差距分类 → 影响面 → OPEN 映射 → 复验方式」；front matter 与版本表统一到 1.2.0（此前 front matter 与表均为 1.1.0，不存在 1.2.0 行）；按 `0104e13` 实测校正数字（声明文件 14、拼接点 37、126 个枚举列中 62 列缺 CHECK）；状态一律回指 `open-items.yaml`，本表不再维护独立状态列 | 待评审 |
 | 1.2.1 | 2026-12-19 | 数据库工程师（DBA） | 架构师批准新增 OPEN-API-122～125，E 类四处「无 OPEN」差距补齐编号并建立双向锚点（OPEN ⇄ DBD-006）；不改状态判定 | 待评审 |
+| 1.2.2 | 2026-12-19 | 文档工程师 | front matter `downstream` 补 DBD-007，闭合接管计划的上游引用；无正文语义变更 | 待评审 |
 
 ## 1. 定位与状态源
 
@@ -206,3 +207,4 @@ ALLOW_MYSQL_SCHEMA_RESET=1 MYSQL_HOST=... MYSQL_DATABASE='<库名含 _test>' bas
 | 1.1.0 | 2026-12-19 | 全量重构阶段：iga 四个列表、webhookevents 批量写入、workload/users 分页收口；新增 DBP-14 |
 | 1.2.0 | 2026-12-19 | 更名 `gap-register.md` 并按「分类 → 影响面 → OPEN → 复验」重组；统一版本号；状态回指 `open-items.yaml` |
 | 1.2.1 | 2026-12-19 | E 类四处无 OPEN 差距映射 OPEN-API-122～125，形成双向锚点 |
+| 1.2.2 | 2026-12-19 | front matter `downstream` 补 DBD-007，闭合接管计划上游引用 |

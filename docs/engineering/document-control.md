@@ -1,7 +1,7 @@
 ---
 doc_id: GL-IAM-ENG-001
 title: SDLC 文档治理与编号规则
-version: 1.1.1
+version: 1.1.2
 status: draft
 owner: 架构负责人
 approver: null
@@ -29,6 +29,7 @@ classification: internal
 
 | 版本 | 日期 | 编制/修改角色 | 修改说明 | 评审/批准 |
 |---|---|---|---|---|
+| 1.1.2 | 2026-12-19 | 文档工程师 | 增加静态指引：文档 ID 分配以 `contracts/registries/doc-ids.yaml` 为唯一事实源 | 待评审 |
 | 1.1.1 | 2026-12-19 | 文档工程师 | front matter 补反向 upstream/downstream 引用，闭合 B1 双向闭包；无正文语义变更（DES-013 批次 B1） | 待评审 |
 | 1.0.0 | 2026-12-13 | 架构负责人 | 建立七阶段新文档集的身份、证据与裁剪规则 | 待评审 |
 | 1.1.0 | 2026-12-19 | 安全负责人、架构负责人 | 增设 `GL-IAM-SEC` 安全审计阶段码与受控目录；补基线重签批次规则与上下游双向闭包要求 | 待评审 |
@@ -50,6 +51,8 @@ classification: internal
 | 部署运维 | `GL-IAM-OPS-*` | SRE 负责人 |
 | 安全审计 | `GL-IAM-SEC-*` | 安全负责人 |
 | 发布收尾 | `GL-IAM-REL-*` | 发布经理 |
+
+文档 ID 分配以 `contracts/registries/doc-ids.yaml` 为唯一事实源：新增文档先在该表登记（预留编号写 `planned`），文件落库后运行 `python3 scripts/gen_doc_ids.py --init` 转为 `active`；`scripts/check-doc-ids.py` 校验格式、唯一性、路径一致与无未登记编号。不得在文档、计划或代码中临时发明未登记编号。
 
 `owner` 对内容准确性负责，`approver` 对发布或验收结论负责。草稿和评审稿的 `approver` 为 `null`；只有真实评审完成后才能改为 `approved`，并填写批准角色与验收证据。仓库没有人员任命信息，因此不虚构姓名。
 

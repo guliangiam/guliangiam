@@ -1,7 +1,7 @@
 ---
 doc_id: GL-IAM-DBD-005
 title: 持久化仓储、事务、方言移植与真实数据库准入
-version: 1.0.1
+version: 1.0.2
 status: draft
 owner: DBA/架构
 approver: null
@@ -40,6 +40,7 @@ classification: internal
 |---|---|---|---|---|
 | 1.0.0 | 2026-12-13 | DBA/架构 | 建立 Repository/UoW、租户与错误映射、方言接线、迁移边界及实机准入标准 | 待评审 |
 | 1.0.1 | 2026-12-19 | 架构负责人 | 移除未入库的过程证据引用，改为文字说明，不影响结论语义 | 待评审 |
+| 1.0.2 | 2026-12-19 | 文档工程师 | front matter `downstream` 补 DBD-006、DBD-007，闭合差距登记与接管计划的上下游互指；无正文语义变更 | 待评审 |
 
 ## 仓储分层与组合根
 
