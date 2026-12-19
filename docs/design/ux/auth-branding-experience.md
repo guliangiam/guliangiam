@@ -1,7 +1,7 @@
 ---
 doc_id: GL-IAM-DES-015
 title: 登录注册与应用界面定制视觉交互规格
-version: 1.2.0
+version: 1.3.0
 status: draft
 owner: 产品原型师
 approver: null
@@ -32,6 +32,7 @@ classification: internal
 | 1.0.0 | 2026-12-19 | 产品原型师 | 建立登录、注册与定制页的视觉令牌、布局模式、状态矩阵、可访问性与品牌投影契约建议 | 待评审 |
 | 1.1.0 | 2026-12-19 | 产品原型师 | 补充实现级基线：令牌实值与精确尺寸、`formOffset` 四档对齐、八个 `FormSection` 名称与字段边界、逐项可访问性清单、Password 强制可见与 SSO-only 例外 | 待评审 |
 | 1.2.0 | 2026-12-19 | 产品原型师 | 按架构裁决改写 §4.4：SSO-only 由 `app_signin_config` 派生（空数组允许密码、显式非空不含 Password 才 SSO-only、异常 fail-close）、跳过项与保留项清单、按会话所属应用判定自助改密、三条必测用例；新增 §12.4 治理建议与 UXA18/UXA19 | 待评审 |
+| 1.3.0 | 2026-12-19 | 产品原型师 | 按 Q-AUTH-07 裁决新增 §4.5：登录方式闭集落独立注册表（camelCase 规范键 + `legacy_aliases`、读写规范化、未知值 fail-close）、显式 `password_based`/`local_credential` 双属性、四态判定与组织/应用合成、前端派生拆分、生成器与门禁、五条必测；同步 §12.4 与判据 | 待评审 |
 
 设计锚点：[DESIGN:ux/auth-branding-experience]
 
@@ -241,6 +242,7 @@ SSO-only 生效后跳过与口令生命周期绑定的强制项，但安全基�
 3. 隐藏 `Password` 属于安全默认变更，必须写入审计并记录操作者与应用。
 4. 登录页在 SSO-only 下不渲染空的口令表单容器，避免出现无字段的空白卡片。
 5. 实现注记：现有 `PasswordLoginEnabled()` 对空数组返回 `false`[代码事实] `internal/domain/applications/signin_methods.go`，与本文的空数组语义不一致；落地时改为单一派生函数（空数组视为允许），并补空数组单测，避免在多个调用点各自判断。
+6. 本节只定义「是否允许口令」；四态判定、注册表字段与门禁见 §4.5，两处必须同源，不允许各自推导。
 
 测试用例（三条必测，缺一不算通过）：
 
@@ -252,7 +254,99 @@ SSO-only 生效后跳过与口令生命周期绑定的强制项，但安全基�
 
 补充用例：`disable_signin=true` 任意 `signin_methods` 进入停用态；`signin_methods` 类型异常时回落允许密码。
 
-### 4.5 错误与提示
+### 4.5 登录方式注册表与四态判定
+
+闭集不放进 Schema：PostgreSQL 数组 `CHECK` 与 MySQL 方言无法同源，语义一旦写进 DDL 就会在方言间漂移。登录方式闭集由独立注册表承载，Schema 只保留 `TEXT[]` 存储与列注释。
+
+注册表位置：`contracts/registries/signin-methods.yaml`。结构约定（键名为规范键，全部显式声明，不允许缺省继承）：
+
+```yaml
+version: 1
+methods:
+  - key: password
+    password_based: true
+    local_credential: true
+    legacy_aliases: [Password, password]
+    label_i18n: auth:signin.methodTabs.password
+  - key: ldap
+    password_based: true
+    local_credential: false
+    legacy_aliases: [LDAP]
+    label_i18n: auth:signin.methodTabs.ldap
+```
+
+规范键与判定属性（`legacy_aliases` 取种子与历史数据中已出现的展示值[代码事实] `db/seeds/V1__guliangiam_seed_init.sql`）：
+
+| 规范键 | `password_based` | `local_credential` | `legacy_aliases` | 说明 |
+|---|---|---|---|---|
+| `password` | 是 | 是 | `Password`、`password` | 本地口令 |
+| `ldap` | 是 | 否 | `LDAP` | 目录口令绑定，口令在外部目录 |
+| `verificationCode` | 否 | 否 | `Verification code` | 短信/邮件验证码 |
+| `webauthn` | 否 | 是 | `WebAuthn` | 本地公钥凭据，不使用口令 |
+| `faceId` | 否 | 是 | `Face ID` | 本地生物特征凭据 |
+| `deviceLogin` | 否 | 否 | `Device login` | 设备码轮询 |
+| `wechat` | 否 | 否 | `wechat`、`WeChat` | 第三方社交登录 |
+| `dingtalk` | 否 | 否 | `DingTalk` | 第三方社交登录 |
+| `lark` | 否 | 否 | `Lark` | 第三方社交登录 |
+| `cas` | 否 | 否 | `CAS` | 协议联合登录 |
+| `qrcode` | 否 | 否 | `QR code` | 扫码登录入口，对应前端 Tab 键 |
+
+两个属性各管一件事，不得互相替代：
+
+- `password_based` 只用于判定是否允许口令登录与是否 SSO-only。
+- `local_credential` 只用于判定本地凭据是否存在，进而决定 MFA 是否必须强制、本地改密与口令过期是否适用。
+
+读写约束：
+
+1. 规范键统一使用前端 camelCase，便于 TS 联合类型直接消费。
+2. 读侧统一经 mapper 规范化：去首尾空白、大小写折叠、别名查表；映射结果必须是规范键。
+3. 未知值 fail-close：读侧遇到既非规范键也无别名映射的值，按「口令不可用且需人工核对」处理并记录告警，不静默忽略、不猜测相似键。
+4. 写侧只写规范键，写入前校验成员资格，未知值拒绝并返回字段级错误。
+
+四态判定（优先级从上到下，命中即停）：
+
+| 状态 | 派生条件 | 口令表单 | 强制改密/口令过期 | MFA |
+|---|---|---|---|---|
+| `disabled` | 组织级或应用级 `disable_signin=true` | 不渲染，页面进入停用态 | 不适用 | 不适用 |
+| `unconfigured` | 未禁用，且 `signin_methods` 为空数组 | 渲染，等同允许口令（存量行为） | 适用 | 按常规策略 |
+| `sso_only` | 未禁用，非空，且无任何 `password_based=true` 方法 | 不渲染口令容器 | 跳过 | 必须强制（无本地凭据来源） |
+| `mixed` | 未禁用，非空，且至少一个 `password_based=true` 方法 | 渲染 | 仅当存在 `local_credential=true` 方法时适用 | 按常规策略 |
+
+组织级与应用级合成规则：
+
+1. `disable_signin` 取更严格者：任一层为 `true` 即 `disabled`。
+2. 状态判定以应用级 `signin_methods` 为准；组织级只提供禁用与默认值。
+3. 停用态必须标注来源（组织 / 应用 / 两者同时），便于排障。
+4. `disable_signin` 打开时登录项选择器置灰但**保留原值**，关闭后恢复，不自动清空配置。
+5. 轮换序列：`disabled` 优先于 `unconfigured`，`unconfigured` 优先于 `sso_only`，`sso_only` 优先于 `mixed`；不允许出现同时命中两个状态。
+
+前端派生修正：
+
+| 现状 | 问题 | 修正 |
+|---|---|---|
+| `isPasswordMethod()` 将 `password`、`ldap`、`webauthn` 一并视作口令[代码事实] `web/src/shared/lib/auth-signin-items.ts` | `webauthn` 不使用口令，误判会让 SSO-only 与 MFA 判定同时偏离 | 拆为两个派生：`isPasswordBased(key)` 读注册表 `password_based`，`usesPasswordInput(key)` 仅覆盖 `password`/`ldap` 的输入形态；MFA 判定读 `local_credential` |
+| 组件内出现方法名字面量 | 新增方法需要改多处 | 一律读生成物（TS 联合类型 + 属性表），禁止硬编码方法清单 |
+
+生成物与门禁（缺一不算收口）：
+
+| 门禁 | 职责 |
+|---|---|
+| `scripts/gen_signin_methods.py` | 由注册表生成 Go 常量与 TS 联合类型；`--check` 参与零差异门禁 |
+| `scripts/check-signin-methods.py` | 校验每个方法显式声明两个布尔、前端 Tab 键为规范键子集、别名与 mapper 双向覆盖无悬空、种子中的取值可全部映射、生成物零差异 |
+| OpenAPI | `signinMethods` 描述写明闭集来源、空数组语义与大小写/别名兼容 |
+| `scripts/check-registry-sync.py` | 把新注册表纳入消费方登记，避免注册表存在但无人校验 |
+
+测试矩阵（五条必测）：
+
+| 用例 | 输入 | 期望 |
+|---|---|---|
+| 空数组允许 | `disable_signin=false`，`signin_methods=[]` | 状态 `unconfigured`；口令可用；强制改密与过期适用 |
+| 含口令允许 | `["password","oidc"]` | 状态 `mixed`；口令与 OIDC 同时可用；强制改密适用 |
+| 显式 SSO-only | `["oidc"]` | 状态 `sso_only`；口令不可用；跳过硬改密与过期；**MFA 仍强制** |
+| 停用态 | `disable_signin=true`，任意非空 | 状态 `disabled`；不渲染口令表单；选择器置灰且原值保留 |
+| 未知值 fail-close | `["Passwrod"]`（拼写错误） | 不映射为 `password`；按口令不可用处理并告警；写入侧直接拒绝 |
+
+### 4.6 错误与提示
 
 | 场景 | 呈现位置 | 规范 |
 |---|---|---|
@@ -267,7 +361,7 @@ SSO-only 生效后跳过与口令生命周期绑定的强制项，但安全基�
 
 错误文案统一为「发生了什么 + 可以做什么」，不展示内部错误码与堆栈。
 
-### 4.6 加载态
+### 4.7 加载态
 
 | 阶段 | 呈现 |
 |---|---|
@@ -501,19 +595,24 @@ type Branding = {
 | 整页 HTML | 与装饰字段互斥，保存时返回冲突提示；生效时记录审计 |
 | 预览 | 预览帧使用沙箱化容器，不继承页面会话能力 |
 
-### 12.4 登录方式派生与治理建议
+### 12.4 登录方式派生与治理（已裁决）
 
-密码允许判定复用 `app_signin_config`，不新增布尔字段。配套建议：
+密码允许判定复用 `app_signin_config`，不新增布尔字段；闭集不进 Schema，落独立注册表。已裁决口径：
 
-| 项 | 建议 | 目的 |
+| 项 | 裁决 | 目的 |
 |---|---|---|
-| Schema 注释 | 在 `signin_methods` 列注释中写明「空数组 = 未配置 = 允许密码；显式非空不含 Password 才是 SSO-only」 | 让语义随结构声明流传，避免实现方各自解读 |
-| 闭集注册表与门禁 | 把登录方式取值登记为闭集注册表（现有域常量已定义口径[代码事实] `internal/domain/applications/signin_methods.go`），写入时校验只接受闭集成员，未知值拒绝而非静默忽略 | 防止拼写漂移导致误判 SSO-only |
-| OpenAPI 描述 | `signinMethods` 字段描述补一句空数组语义与大小写不敏感匹配 | 契约文档与实现一致 |
-| 派生函数唯一入口 | 后端只保留一个 `PasswordLoginAllowed` 派生函数，前端只消费公开投影里已计算的布尔，不重复实现 | 避免多处判断出现分叉 |
-| 禁用判定分离 | `disable_signin` 与 SSO-only 分开表达，前端按分别的状态渲染「停用态」与「仅外部登录」 | 两种状态的处理路径不同，不能共用文案 |
+| 闭集承载 | 独立注册表 `contracts/registries/signin-methods.yaml`；PG 数组 `CHECK` 与 MySQL 无法同源，故不写入 DDL | 方言间不漂移 |
+| 规范键 | 前端 camelCase（`password`、`verificationCode`、`webauthn`…），`legacy_aliases` 兼容种子中的 `Password`、`WebAuthn`、`LDAP` 等展示值 | 单一写入口径，读侧兼容存量 |
+| 读写规范 | 读侧 mapper 规范化（去空白、大小写折叠、别名查表），未知值 fail-close 并告警；写侧只写规范键，未知值拒绝 | 防止拼写漂移误判状态 |
+| 必备属性 | 每个方法显式声明 `password_based` 与 `local_credential`；SSO-only 只看前者，MFA 只看后者 | 两个判断互不代偿 |
+| Schema 注释 | `signin_methods` 列注释写明空数组语义与别名兼容 | 语义随结构声明流传 |
+| 生成器 | `scripts/gen_signin_methods.py` 生成 Go 常量与 TS 联合类型，接入零差异门禁 | 前后端同源 |
+| 校验门禁 | `scripts/check-signin-methods.py` 校验字段显式、前端 Tab 键为规范键子集、别名与 mapper 双向覆盖、种子取值可映射、生成物零差异；`check-registry-sync.py` 纳入消费方 | 注册表有主 |
+| OpenAPI | `signinMethods` 描述补闭集来源、空数组语义与别名/大小写兼容 | 契约与实现一致 |
+| 派生入口 | 后端单一派生函数输出四态，前端只消费投影中的状态，不重复实现 | 判定不分叉 |
+| 状态表达 | `disabled`、`unconfigured`、`sso_only`、`mixed` 四态分离，禁用与仅外部登录不共用文案 | 处理路径不同 |
 
-明确不做：新增 `passwordLoginEnabled` 之类的布尔列或组织级开关；以组织维度覆盖应用维度；把空数组当作「显式禁用」。
+明确不做：新增 `passwordLoginEnabled` 之类的布尔列或组织级开关；以组织维度覆盖应用维度；把空数组当作「显式禁用」；在 Schema 里写数组成员 `CHECK`。
 
 ## 13. 验收标准
 
@@ -540,6 +639,8 @@ type Branding = {
 | UXA17 | §8 的十六条可访问性要求逐条可验证通过 | a11y 用例 + 手工清单 |
 | UXA18 | SSO-only 下跳过硬改密与密码过期但保留 MFA、凭据存在性与会话/令牌策略 | 集成用例 |
 | UXA19 | 自助改密按会话所属应用判定，不因组织级配置误放行或误拦截 | 集成用例（跨应用会话） |
+| UXA20 | 四态判定与合成符合 §4.5：`disabled` 优先、空数组为 `unconfigured`、显式非空无口令方法为 `sso_only`、含口令方法为 `mixed`；停用态标注来源且选择器置灰保原值 | 策略矩阵用例 |
+| UXA21 | 注册表与生成物同源：Go 常量与 TS 联合类型由 `gen_signin_methods.py` 生成且零差异，`check-signin-methods.py` 覆盖显式字段、Tab 键子集、别名与 mapper、种子取值 | 生成器与门禁 |
 
 ## 14. 待确认项
 
@@ -551,6 +652,9 @@ type Branding = {
 | Q-AUTH-04 | 整页 HTML 与装饰字段互斥时，是否允许强制覆盖保存 | 安全负责人 | 涉及审计与误配置风险 | 明确是否放行及审计要求 |
 | Q-AUTH-05 | 第三方登录按钮的品牌图标是否需要灰度与深色模式变体 | 设计负责人 | 依赖各提供商品牌规范 | 给出图标资产规范 |
 | Q-AUTH-06 | 移动端页眉页脚使用绝对定位时的安全间距基准值 | 设计负责人 | 影响小屏可用性 | 给出间距基准与上限 |
-| Q-AUTH-07 | `signin_methods` 闭集注册表由 Schema 声明还是独立注册表承载 | 架构负责人 | 影响门禁落点与生成物 | 确定承载位置与校验脚本 |
 
-已裁决项：SSO-only 判定以 `app_signin_config` 派生（§4.4），不新增 `passwordLoginEnabled` 等布尔字段；空数组视为未配置并允许密码。
+已裁决项：
+
+1. Q-AUTH-07 已裁决：登录方式闭集落独立注册表 `contracts/registries/signin-methods.yaml`，不写入 Schema 的数组成员约束；规范键用 camelCase，`legacy_aliases` 兼容存量展示值；读写两侧分别规范化与拒绝未知值；每个方法显式声明 `password_based` 与 `local_credential`（§4.5、§12.4）。
+2. SSO-only 判定以 `app_signin_config` 派生（§4.4），不新增 `passwordLoginEnabled` 等布尔字段；空数组视为未配置并允许密码。
+3. 组织级与应用级 `disable_signin` 取更严格者，四态命名与优先级见 §4.5。

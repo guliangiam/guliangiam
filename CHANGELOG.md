@@ -469,6 +469,8 @@
 
 ## [Unreleased] — 2026-11-03
 
+- 2026-12-19 **docs(design/ux)：DES-015 落 Q-AUTH-07 裁决，登录方式闭集入独立注册表**：`auth-branding-experience.md` 升至 1.3.0，新增 §4.5 —— 闭集不放 Schema（PG 数组 CHECK 与 MySQL 无法同源），改由 `contracts/registries/signin-methods.yaml` 承载；规范键用前端 camelCase，`legacy_aliases` 兼容种子中的 `Password`/`WebAuthn`/`LDAP` 等展示值；读侧 mapper 规范化、未知值 fail-close，写侧只写规范键；每个方法显式声明 `password_based` 与 `local_credential`（SSO-only 只看前者，MFA 只看后者），并指出 `isPasswordMethod()` 把 WebAuthn 计入口令需修正；给出 `disabled`/`unconfigured`/`sso_only`/`mixed` 四态与组织/应用合成规则、停用态选择器置灰保原值；列 `gen_signin_methods.py`、`check-signin-methods.py`、OpenAPI 描述与 `check-registry-sync` 门禁；补五条必测。同步 §12.4 裁决表、UXA20/UXA21 与 Q-AUTH-07 关闭。边界：仅设计文档，未改代码、Schema、迁移与注册表。
+
 - 2026-12-19 **docs(design/ux)：DES-015 §4.4 按架构裁决改写 SSO-only 判定**：`auth-branding-experience.md` 升至 1.2.0，密码允许改为由 `app_signin_config` 派生（`!disable_signin && (signin_methods 为空数组 || 含 Password)`），空数组视为未配置并允许密码、仅显式非空不含 Password 为 SSO-only、`disable_signin=true` 为停用态、解析异常 fail-close；补 SSO-only 跳过项（首次强制改密、密码过期、强度提示）与保留项（凭据存在性、MFA、会话/令牌策略）；自助改密按会话所属应用判定；补三条必测用例、§12.4 治理建议（schema 注释、闭集注册表与门禁、OpenAPI 空数组语义、派生函数唯一入口）与 UXA18/UXA19 判据；记录现有 `PasswordLoginEnabled()` 对空数组返回 `false` 需改为允许语义。边界：仅设计文档，未改代码、Schema、迁移与注册表。
 
 - 2026-12-19 **docs(design/ux)：DES-015 / DES-014 实现级补充**：`auth-branding-experience.md` 升至 1.1.0，补入令牌实值与颜色/间距/字号/圆角取值、`formOffset` 四档对齐表、八个 `FormSection` 名称与字段边界、十六条可访问性逐项清单、`Password` 强制可见与 SSO-only 例外裁决，并新增 UXA13–UXA17 判据；`profile-information-architecture.md` 升至 1.0.1，裁决「基本资料」合并基本信息与人口学资料、地域并入扩展资料，给出字段顺序与布局约束（§5.4），新增 UXF13 判据。边界：仅设计文档章节更新，未改业务代码、Schema、迁移与注册表。
