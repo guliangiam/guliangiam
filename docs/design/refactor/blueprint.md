@@ -1,7 +1,7 @@
 ---
 doc_id: GL-IAM-DES-011
 title: 全链路重构设计方案
-version: 1.0.3
+version: 1.0.4
 status: draft
 owner: 架构负责人
 approver: null
@@ -14,6 +14,9 @@ upstream:
 downstream:
 - GL-IAM-DES-012
 - GL-IAM-DES-013
+- GL-IAM-DES-014
+- GL-IAM-DES-015
+- GL-IAM-DES-016
 - GL-IAM-TST-001
 related:
 - docs/design/refactor/static-baseline.md
@@ -38,6 +41,7 @@ classification: internal
 
 | 版本 | 日期 | 编制/修改角色 | 修改说明 | 评审/批准 |
 |---|---|---|---|---|
+| 1.0.4 | 2026-12-19 | 文档工程师 | front matter `downstream` 补 UX 设计文档引用（DES-014/015/016），闭合双向追溯；无正文语义变更 | 待评审 |
 | 1.0.3 | 2026-12-19 | 文档工程师 | front matter 补反向 upstream/downstream 引用，闭合 B1 双向闭包；无正文语义变更（DES-013 批次 B1） | 待评审 |
 | 1.0.0 | 2026-12-19 | 架构负责人 | 基于静态基线给出目标架构、持久层、迁移、异常、类型安全、Provider 统一入口、资料同步、登录注册视觉、安全审计与文档体系方案 | 待评审 |
 | 1.0.1 | 2026-12-19 | 架构负责人 | 补充 Casdoor（80c7d3f）对标事实：可借鉴的产品结构与明确不借鉴的实现反模式 | 待评审 |

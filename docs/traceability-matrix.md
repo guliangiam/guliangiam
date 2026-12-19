@@ -20,7 +20,7 @@
 | 类型 | 数量 | 锚点前缀 |
 |------|------|---------|
 | 需求（已定义） | **280** | `AUTH/ORG/USER/APP/PROV/PERM/COMM/INFRA/SEC/FE/REBAC/IGA/RISK/B2B/WLI/EXT/METER/PRIV/DR/DATA/DB-REQ` |
-| 设计 | **12** | `path 或 section 编号 (如 auth/oauth2, 14.6.3)` |
+| 设计 | **15** | `path 或 section 编号 (如 auth/oauth2, 14.6.3)` |
 | 验收条件 | **230** | `AC-AUTH/AC-TOKEN/AC-PROTO/AC-JWKS/AC-SESSION/AC-...` |
 | ADR | **45** | `ADR-001 ~ ADR-040` |
 | 开放项 | **136** | `OPEN-API/OPEN-DESIGN/OPEN-...` |
@@ -310,7 +310,7 @@
 | `WLI-005` | `docs/requirements/functional.md`, `docs/acceptance-criteria.md`, `docs/design/protocol/protocols.md` |
 | `WLI-006` | `docs/requirements/functional.md`, `docs/acceptance-criteria.md` |
 
-## 设计清单（12 项）
+## 设计清单（15 项）
 
 | 锚点 | 出现文件 |
 |------|---------|
@@ -326,6 +326,9 @@
 | `refactor/doc-review-plan` | `docs/design/refactor/doc-review-plan.md` |
 | `refactor/roadmap` | `docs/design/refactor/roadmap.md` |
 | `refactor/static-baseline` | `docs/design/refactor/static-baseline.md` |
+| `ux/auth-branding-experience` | `docs/design/ux/auth-branding-experience.md` |
+| `ux/profile-information-architecture` | `docs/design/ux/profile-information-architecture.md` |
+| `ux/provider-unified-entry` | `docs/design/ux/provider-unified-entry.md` |
 
 ## 验收条件清单（230 项）
 

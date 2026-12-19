@@ -11,26 +11,7 @@
 # - 阶段码集合：GOV/BIZ/REQ/ARC/DBD/DES/ENG/TST/OPS/REL/SEC/ADR。
 version: 1
 updated: '2026-12-19'
-planned:
-- id: GL-IAM-DES-014
-  stage: DES
-  title: 待架构师分配
-  path: null
-  owner: 架构负责人
-  note: 编号预留，未分配标题与路径；分配时补 title/path，不得改义
-- id: GL-IAM-DES-015
-  stage: DES
-  title: 待架构师分配
-  path: null
-  owner: 架构负责人
-  note: 编号预留，未分配标题与路径；分配时补 title/path，不得改义
-- id: GL-IAM-DES-016
-  stage: DES
-  title: 提供商统一新建入口
-  slug: provider-unified-entry
-  path: null
-  owner: 产品负责人
-  note: 语义为"提供商统一新建入口"（provider-unified-entry），非 Provider 双轨字段映射；文档在 UX 分支，合入后转 active
+planned: []
 active:
 - id: GL-IAM-ADR-000
   stage: ADR
@@ -320,6 +301,18 @@ active:
   stage: DES
   title: 重构文档逐篇审查与重签计划
   path: docs/design/refactor/doc-review-plan.md
+- id: GL-IAM-DES-014
+  stage: DES
+  title: 账户中心与用户详情资料信息架构规格
+  path: docs/design/ux/profile-information-architecture.md
+- id: GL-IAM-DES-015
+  stage: DES
+  title: 登录注册与应用界面定制视觉交互规格
+  path: docs/design/ux/auth-branding-experience.md
+- id: GL-IAM-DES-016
+  stage: DES
+  title: 提供商统一新建入口交互与视觉规格
+  path: docs/design/ux/provider-unified-entry.md
 - id: GL-IAM-ENG-001
   stage: ENG
   title: SDLC 文档治理与编号规则
