@@ -4638,7 +4638,7 @@ paths:
         - "management: captchaproviders"
       operationId: CreateCaptchaProvider
       summary: Create captcha provider
-      x-permission: captcha-providers:write
+      x-permission: provider-configs:write
       requestBody:
         required: true
         content:
@@ -4659,7 +4659,7 @@ paths:
         - "management: captchaproviders"
       operationId: ListCaptchaProviders
       summary: List captcha providers
-      x-permission: captcha-providers:read
+      x-permission: provider-configs:read
       parameters:
         - $ref: '#/components/parameters/Keyword'
         - $ref: '#/components/parameters/OrganizationID'
@@ -4685,7 +4685,7 @@ paths:
         - "management: captchaproviders"
       operationId: DeleteCaptchaProvider
       summary: Delete captcha provider
-      x-permission: captcha-providers:delete
+      x-permission: provider-configs:delete
       parameters:
         - name: id
           in: path
@@ -4708,7 +4708,7 @@ paths:
         - "management: captchaproviders"
       operationId: GetCaptchaProvider
       summary: Get captcha provider detail
-      x-permission: captcha-providers:read
+      x-permission: provider-configs:read
       parameters:
         - name: id
           in: path
@@ -4729,7 +4729,7 @@ paths:
         - "management: captchaproviders"
       operationId: PatchCaptchaProvider
       summary: Patch captcha provider
-      x-permission: captcha-providers:write
+      x-permission: provider-configs:write
       parameters:
         - name: id
           in: path
@@ -5911,7 +5911,7 @@ paths:
         - "management: faceidproviders"
       operationId: CreateFaceIdProvider
       summary: Create face id provider
-      x-permission: face-id-providers:write
+      x-permission: provider-configs:write
       requestBody:
         required: true
         content:
@@ -5932,7 +5932,7 @@ paths:
         - "management: faceidproviders"
       operationId: ListFaceIdProviders
       summary: List face id providers
-      x-permission: face-id-providers:read
+      x-permission: provider-configs:read
       parameters:
         - $ref: '#/components/parameters/OrganizationID'
         - $ref: '#/components/parameters/Page'
@@ -5957,7 +5957,7 @@ paths:
         - "management: faceidproviders"
       operationId: DeleteFaceIdProvider
       summary: Delete face id provider
-      x-permission: face-id-providers:delete
+      x-permission: provider-configs:delete
       parameters:
         - name: id
           in: path
@@ -5980,7 +5980,7 @@ paths:
         - "management: faceidproviders"
       operationId: GetFaceIdProvider
       summary: Get face id provider detail
-      x-permission: face-id-providers:read
+      x-permission: provider-configs:read
       parameters:
         - name: id
           in: path
@@ -6001,7 +6001,7 @@ paths:
         - "management: faceidproviders"
       operationId: PatchFaceIdProvider
       summary: Patch face id provider
-      x-permission: face-id-providers:write
+      x-permission: provider-configs:write
       parameters:
         - name: id
           in: path
@@ -9413,7 +9413,7 @@ paths:
         - "management: notificationproviders"
       operationId: CreateNotificationProvider
       summary: Create notification provider
-      x-permission: notification-providers:write
+      x-permission: provider-configs:write
       requestBody:
         required: true
         content:
@@ -9434,7 +9434,7 @@ paths:
         - "management: notificationproviders"
       operationId: ListNotificationProviders
       summary: List notification providers
-      x-permission: notification-providers:read
+      x-permission: provider-configs:read
       parameters:
         - $ref: '#/components/parameters/Keyword'
         - $ref: '#/components/parameters/OrganizationID'
@@ -9460,7 +9460,7 @@ paths:
         - "management: notificationproviders"
       operationId: DeleteNotificationProvider
       summary: Delete notification provider
-      x-permission: notification-providers:delete
+      x-permission: provider-configs:delete
       parameters:
         - name: id
           in: path
@@ -9483,7 +9483,7 @@ paths:
         - "management: notificationproviders"
       operationId: GetNotificationProvider
       summary: Get notification provider detail
-      x-permission: notification-providers:read
+      x-permission: provider-configs:read
       parameters:
         - name: id
           in: path
@@ -9504,7 +9504,7 @@ paths:
         - "management: notificationproviders"
       operationId: PatchNotificationProvider
       summary: Patch notification provider
-      x-permission: notification-providers:write
+      x-permission: provider-configs:write
       parameters:
         - name: id
           in: path
