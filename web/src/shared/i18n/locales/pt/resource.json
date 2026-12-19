@@ -1593,7 +1593,13 @@
       "resetDefaultsTitle": "Redefinir para os padrões de fábrica?",
       "resetDefaultsContent": "Redefine todo o grupo de personalização para os padrões da plataforma (sem tocar em outras seções). Entra em vigor após salvar.",
       "fullscreen": "Visualização em tela cheia",
-      "noScriptHint": "Apenas HTML estático (ex.: metatags); scripts são removidos pela sanitização e nunca são executados."
+      "noScriptHint": "Apenas HTML estático (ex.: metatags); scripts são removidos pela sanitização e nunca são executados.",
+      "signinItemsPasswordForced": "O início de sessão com palavra-passe está ativo, pelo que o item «Password» aparece sempre na página de início de sessão.",
+      "signinItemsSsoOnly": "Apenas estão configurados métodos federados, pelo que o item «Password» pode ser ocultado.",
+      "signinItemsPasswordIgnored": "Esta definição de palavra-passe não terá efeito",
+      "signinItemsPasswordIgnoredDesc": "O início de sessão com palavra-passe está ativo, pelo que a página mostra sempre o campo de palavra-passe. Remova o método de palavra-passe dos métodos de início de sessão para o ocultar.",
+      "signinItemsPasswordLocked": "O início de sessão com palavra-passe está ativo, pelo que este item permanece visível; o valor guardado é preservado.",
+      "signinItemsNoUsableMethod": "Nenhum método de início de sessão utilizável: ative o bloco de fornecedores ou o bloco de métodos de início de sessão, ou adicione um método de palavra-passe."
     },
     "signupItemsCaptchaHint": "The Captcha signup item enables the graphic challenge on this application's signup page: visible = enabled, visible=false = disabled for this application. The challenge widget itself comes from an enabled captcha provider at the organization level; both are required."
   },

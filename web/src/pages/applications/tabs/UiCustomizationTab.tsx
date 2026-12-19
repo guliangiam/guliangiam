@@ -14,7 +14,7 @@ import {
 } from "antd";
 import type { FormInstance } from "antd";
 import { ExpandOutlined, RedoOutlined, UndoOutlined } from "@ant-design/icons";
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { getOrganizationSettings } from "@/shared/api/iam/organization";
@@ -27,7 +27,12 @@ import SigninItemsEditor from "@/shared/ui/SigninItemsEditor";
 import { SignupItemsEditor } from "@/shared/ui/SignupItemsEditor";
 import { LoginPreviewPanel } from "./LoginPreviewPanel";
 import { SignupPreviewFrame } from "@/pages/applications/SignupPreviewFrame";
-import { getSigninItems, type SigninItemConfig } from "@/shared/lib/auth-signin-items";
+import {
+  getSigninItems,
+  hasUsableSigninPath,
+  type SigninItemConfig,
+} from "@/shared/lib/auth-signin-items";
+import { deriveSigninState } from "@/shared/lib/signin-state";
 import { getDefaultSignupItems, getSignupItems } from "@/shared/lib/signup-field-config";
 import type { ApplicationConfigFormValues } from "./types";
 import { UI_CUSTOMIZATION_FIELDS } from "../application-payload";
@@ -327,6 +332,28 @@ export function UiCustomizationTab({
   // 登录方式（认证 Tab 的同一份表单值）：预览据此做与真实页同一四态判定，
   // 否则 SSO-only 配置在预览里仍会显示口令输入框。
   const previewSigninMethods = Form.useWatch("signinMethods", { form, preserve: true });
+
+  // DES-015 §4.4：是否允许口令登录由「登录方式」四态决定（disable_signin 不在本页
+  // 表单内，故这里只可能落在 unconfigured/sso_only/mixed）。定制页据此把 Password
+  // 的可见开关置灰并保留管理员原值，与真实登录页的强制可见规则一致。
+  const signinStateDraft = useMemo(
+    () => deriveSigninState({ signinMethods: (previewSigninMethods ?? []) as string[] }),
+    [previewSigninMethods],
+  );
+  const passwordAllowed = signinStateDraft.passwordAllowed;
+  // 配置里把 Password 关掉（visible=false 或 rule="None"）时真实页仍会强制显示，
+  // 必须显式说明「该配置不会生效」，避免管理员以为已隐藏口令表单。
+  const passwordItemHidden = useMemo(() => {
+    const configured = (rawSigninItems ?? []).find((item) => item?.name === "Password");
+    return Boolean(configured && (configured.visible === false || configured.rule === "None"));
+  }, [rawSigninItems]);
+  // 保存前拦截：SSO-only 下若把外部入口全关掉，页面将没有任何可用登录方式。
+  const validateSigninItems = useCallback(async () => {
+    const items = getSigninItems({ signinItems: rawSigninItems ?? null });
+    if (!hasUsableSigninPath(items, { passwordAllowed })) {
+      throw new Error(t("application.uiCustomization.signinItemsNoUsableMethod"));
+    }
+  }, [passwordAllowed, rawSigninItems, t]);
   const previewProvidersQuery = useProviderOptions(owner, { enabled: Boolean(owner) });
   const previewOrganizationQuery = useQuery({
     queryKey: ["organizations", "settings", owner],
@@ -581,6 +608,22 @@ export function UiCustomizationTab({
 
       {/* 3. 登录项 */}
       <FormSection title={t("application.signinItems")}>
+        {/* 保存前拦截：隐藏字段不渲染控件，只作为校验载体走同一份表单值。 */}
+        <Form.Item name="signinItems" rules={[{ validator: validateSigninItems }]} hidden />
+        <Typography.Paragraph type="secondary" style={{ marginBottom: 12 }}>
+          {passwordAllowed
+            ? t("application.uiCustomization.signinItemsPasswordForced")
+            : t("application.uiCustomization.signinItemsSsoOnly")}
+        </Typography.Paragraph>
+        {passwordAllowed && passwordItemHidden && (
+          <Alert
+            type="warning"
+            showIcon
+            style={{ marginBottom: 12 }}
+            message={t("application.uiCustomization.signinItemsPasswordIgnored")}
+            description={t("application.uiCustomization.signinItemsPasswordIgnoredDesc")}
+          />
+        )}
         <SigninItemsEditor
           value={
             (rawSigninItems?.length
@@ -588,6 +631,8 @@ export function UiCustomizationTab({
               : mergedSigninItems) as unknown as ApplicationConfigFormValues["signinItems"]
           }
           onChange={(items) => setUiField("signinItems", items)}
+          lockedNames={passwordAllowed ? ["Password"] : []}
+          lockedHint={t("application.uiCustomization.signinItemsPasswordLocked")}
         />
       </FormSection>
 

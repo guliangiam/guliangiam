@@ -1593,7 +1593,13 @@
       "resetDefaultsTitle": "重置为出厂默认？",
       "resetDefaultsContent": "将把界面定制整组恢复为平台默认值（不影响其他设置卡），保存后生效。",
       "fullscreen": "全屏预览",
-      "noScriptHint": "仅支持静态 HTML（如 meta 标签）；脚本会被安全过滤移除，不会执行。"
+      "noScriptHint": "仅支持静态 HTML（如 meta 标签）；脚本会被安全过滤移除，不会执行。",
+      "signinItemsPasswordForced": "当前允许口令登录，Password 项在登录页始终显示。",
+      "signinItemsSsoOnly": "当前只配置了联合登录方式，Password 项可以隐藏。",
+      "signinItemsPasswordIgnored": "该 Password 配置不会生效",
+      "signinItemsPasswordIgnoredDesc": "当前允许口令登录，登录页会始终显示密码输入框。如需隐藏，请先在登录方式中移除口令类方式。",
+      "signinItemsPasswordLocked": "当前允许口令登录，该项强制可见；已保存的配置值会保留。",
+      "signinItemsNoUsableMethod": "没有可用的登录方式：请开启第三方提供商区块或登录方式区块，或添加口令类登录方式。"
     },
     "signupItemsCaptchaHint": "「Captcha」注册项决定该应用的注册页是否启用图形验证码：可见 = 启用，不可见（visible=false）= 对该应用关闭。实际验证码组件来自组织已启用的验证码供应商，两者缺一不可；未配置供应商时即使启用该注册项也不会展示验证码。"
   },

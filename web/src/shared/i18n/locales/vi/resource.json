@@ -1593,7 +1593,13 @@
       "resetDefaultsTitle": "Đặt lại về mặc định gốc?",
       "resetDefaultsContent": "Đặt lại toàn bộ nhóm tùy chỉnh về mặc định của nền tảng (không ảnh hưởng các mục khác). Có hiệu lực sau khi lưu.",
       "fullscreen": "Xem trước toàn màn hình",
-      "noScriptHint": "Chỉ hỗ trợ HTML tĩnh (ví dụ: thẻ meta); tập lệnh bị bộ lọc bảo mật loại bỏ và không bao giờ chạy."
+      "noScriptHint": "Chỉ hỗ trợ HTML tĩnh (ví dụ: thẻ meta); tập lệnh bị bộ lọc bảo mật loại bỏ và không bao giờ chạy.",
+      "signinItemsPasswordForced": "Đăng nhập bằng mật khẩu đang bật nên mục Password luôn hiển thị trên trang đăng nhập.",
+      "signinItemsSsoOnly": "Chỉ cấu hình phương thức liên hợp nên có thể ẩn mục Password.",
+      "signinItemsPasswordIgnored": "Cấu hình mật khẩu này sẽ không có hiệu lực",
+      "signinItemsPasswordIgnoredDesc": "Đăng nhập bằng mật khẩu đang bật nên trang đăng nhập luôn hiển thị ô mật khẩu. Hãy xóa phương thức mật khẩu khỏi phương thức đăng nhập nếu muốn ẩn.",
+      "signinItemsPasswordLocked": "Đăng nhập bằng mật khẩu đang bật nên mục này luôn hiển thị; giá trị đã lưu được giữ nguyên.",
+      "signinItemsNoUsableMethod": "Không có phương thức đăng nhập khả dụng: hãy bật khối nhà cung cấp hoặc khối phương thức đăng nhập, hoặc thêm phương thức mật khẩu."
     },
     "signupItemsCaptchaHint": "The Captcha signup item enables the graphic challenge on this application's signup page: visible = enabled, visible=false = disabled for this application. The challenge widget itself comes from an enabled captcha provider at the organization level; both are required."
   },

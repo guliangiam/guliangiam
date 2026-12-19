@@ -1593,7 +1593,13 @@
       "resetDefaultsTitle": "Fabrika varsayılanlarına sıfırlansın mı?",
       "resetDefaultsContent": "Özelleştirme grubunun tamamını platform varsayılanlarına sıfırlar (diğer bölümler etkilenmez). Kaydettikten sonra geçerli olur.",
       "fullscreen": "Tam ekran önizleme",
-      "noScriptHint": "Yalnızca statik HTML (ör. meta etiketleri); betikler temizleme sırasında kaldırılır ve asla çalıştırılmaz."
+      "noScriptHint": "Yalnızca statik HTML (ör. meta etiketleri); betikler temizleme sırasında kaldırılır ve asla çalıştırılmaz.",
+      "signinItemsPasswordForced": "Parola ile oturum açma etkin olduğundan Password öğesi giriş sayfasında her zaman gösterilir.",
+      "signinItemsSsoOnly": "Yalnızca birleşik oturum açma yöntemleri yapılandırıldığından Password öğesi gizlenebilir.",
+      "signinItemsPasswordIgnored": "Bu parola ayarı uygulanmayacak",
+      "signinItemsPasswordIgnoredDesc": "Parola ile oturum açma şu anda etkin olduğundan giriş sayfası parola alanını her zaman gösterir. Gizlemek için parola yöntemini oturum açma yöntemlerinden kaldırın.",
+      "signinItemsPasswordLocked": "Parola ile oturum açma etkin olduğundan bu öğe görünür kalır; kayıtlı değer korunur.",
+      "signinItemsNoUsableMethod": "Kullanılabilir oturum açma yöntemi yok: sağlayıcı bloğunu veya oturum açma yöntemleri bloğunu açın ya da bir parola yöntemi ekleyin."
     },
     "signupItemsCaptchaHint": "The Captcha signup item enables the graphic challenge on this application's signup page: visible = enabled, visible=false = disabled for this application. The challenge widget itself comes from an enabled captcha provider at the organization level; both are required."
   },

@@ -1593,7 +1593,13 @@
       "resetDefaultsTitle": "重置為出廠預設？",
       "resetDefaultsContent": "將把介面定制整組恢復為平台預設值（不影響其他設定卡），儲存後生效。",
       "fullscreen": "全螢幕預覽",
-      "noScriptHint": "僅支援靜態 HTML（如 meta 標籤）；指令碼會被安全過濾移除，不會執行。"
+      "noScriptHint": "僅支援靜態 HTML（如 meta 標籤）；指令碼會被安全過濾移除，不會執行。",
+      "signinItemsPasswordForced": "目前允許密碼登入，Password 項目在登入頁一律顯示。",
+      "signinItemsSsoOnly": "目前僅設定聯合登入方式，Password 項目可以隱藏。",
+      "signinItemsPasswordIgnored": "此 Password 設定不會生效",
+      "signinItemsPasswordIgnoredDesc": "目前允許密碼登入，登入頁一律顯示密碼輸入框。如需隱藏，請先在登入方式中移除密碼類方式。",
+      "signinItemsPasswordLocked": "目前允許密碼登入，此項目強制顯示；已儲存的設定值會保留。",
+      "signinItemsNoUsableMethod": "沒有可用的登入方式：請開啟第三方供應商區塊或登入方式區塊，或加入密碼類登入方式。"
     },
     "signupItemsCaptchaHint": "「Captcha」註冊項決定該應用的註冊頁是否啟用圖形驗證碼：可見 = 啟用，不可見（visible=false）= 對該應用關閉。實際驗證碼元件來自組織已啟用的驗證碼供應商，兩者缺一不可；未設定供應商時即使啟用該註冊項也不會顯示驗證碼。"
   },

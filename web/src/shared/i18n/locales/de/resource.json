@@ -1593,7 +1593,13 @@
       "resetDefaultsTitle": "Auf Werkseinstellungen zurücksetzen?",
       "resetDefaultsContent": "Setzt die gesamte Anpassungsgruppe auf Plattform-Standards zurück (andere Bereiche bleiben unberührt). Wirkt nach dem Speichern.",
       "fullscreen": "Vollbildvorschau",
-      "noScriptHint": "Nur statisches HTML (z. B. Meta-Tags); Skripte werden bei der Bereinigung entfernt und nie ausgeführt."
+      "noScriptHint": "Nur statisches HTML (z. B. Meta-Tags); Skripte werden bei der Bereinigung entfernt und nie ausgeführt.",
+      "signinItemsPasswordForced": "Passwort-Anmeldung ist aktiviert, daher wird das Element „Password“ auf der Anmeldeseite immer angezeigt.",
+      "signinItemsSsoOnly": "Es sind nur föderierte Anmeldeverfahren konfiguriert, daher kann das Element „Password“ ausgeblendet werden.",
+      "signinItemsPasswordIgnored": "Diese Passwort-Einstellung wird nicht wirksam",
+      "signinItemsPasswordIgnoredDesc": "Die Passwort-Anmeldung ist derzeit aktiviert, daher zeigt die Anmeldeseite immer das Passwortfeld. Entfernen Sie das Passwort-Verfahren aus den Anmeldeverfahren, wenn Sie es ausblenden möchten.",
+      "signinItemsPasswordLocked": "Passwort-Anmeldung ist aktiviert, daher bleibt dieses Element sichtbar; der gespeicherte Wert bleibt erhalten.",
+      "signinItemsNoUsableMethod": "Kein nutzbares Anmeldeverfahren: Aktivieren Sie den Provider-Block oder den Block der Anmeldeverfahren, oder fügen Sie ein Passwort-Verfahren hinzu."
     },
     "signupItemsCaptchaHint": "The Captcha signup item enables the graphic challenge on this application's signup page: visible = enabled, visible=false = disabled for this application. The challenge widget itself comes from an enabled captcha provider at the organization level; both are required."
   },

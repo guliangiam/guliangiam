@@ -1593,7 +1593,13 @@
       "resetDefaultsTitle": "既定値にリセットしますか？",
       "resetDefaultsContent": "カスタマイズグループ全体をプラットフォームの既定値に戻します（他のセクションは変更されません）。保存後に有効になります。",
       "fullscreen": "フルスクリーンプレビュー",
-      "noScriptHint": "静的 HTML のみ対応（meta タグなど）。スクリプトはサニタイズで除去され、実行されません。"
+      "noScriptHint": "静的 HTML のみ対応（meta タグなど）。スクリプトはサニタイズで除去され、実行されません。",
+      "signinItemsPasswordForced": "パスワードサインインが有効なため、Password 項目はログインページに常に表示されます。",
+      "signinItemsSsoOnly": "フェデレーション方式のみが設定されているため、Password 項目は非表示にできます。",
+      "signinItemsPasswordIgnored": "このパスワード設定は反映されません",
+      "signinItemsPasswordIgnoredDesc": "現在パスワードサインインが有効なため、ログインページには常にパスワード入力欄が表示されます。非表示にするには、サインイン方式からパスワード方式を削除してください。",
+      "signinItemsPasswordLocked": "パスワードサインインが有効なため、この項目は常に表示されます。保存済みの値は保持されます。",
+      "signinItemsNoUsableMethod": "利用可能なサインイン方式がありません。プロバイダー欄またはサインイン方式欄を有効にするか、パスワード方式を追加してください。"
     },
     "signupItemsCaptchaHint": "The Captcha signup item enables the graphic challenge on this application's signup page: visible = enabled, visible=false = disabled for this application. The challenge widget itself comes from an enabled captcha provider at the organization level; both are required."
   },

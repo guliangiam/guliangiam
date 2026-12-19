@@ -1593,7 +1593,13 @@
       "resetDefaultsTitle": "Reset to factory defaults?",
       "resetDefaultsContent": "Resets the whole customization group to platform defaults (other sections untouched). Takes effect after saving.",
       "fullscreen": "Fullscreen preview",
-      "noScriptHint": "Static HTML only (e.g. meta tags); scripts are stripped by sanitization and never execute."
+      "noScriptHint": "Static HTML only (e.g. meta tags); scripts are stripped by sanitization and never execute.",
+      "signinItemsPasswordForced": "Password sign-in is enabled, so the Password item is always shown on the login page.",
+      "signinItemsSsoOnly": "Only federated sign-in methods are configured, so the Password item can be hidden.",
+      "signinItemsPasswordIgnored": "This Password setting will not take effect",
+      "signinItemsPasswordIgnoredDesc": "Password sign-in is currently enabled, so the login page always shows the password field. Remove the password method from the sign-in methods if you want to hide it.",
+      "signinItemsPasswordLocked": "Password sign-in is enabled, so this item is forced to stay visible; the saved value is preserved.",
+      "signinItemsNoUsableMethod": "No usable sign-in method: enable the providers block or the sign-in methods block, or add a password method."
     },
     "signupItemsCaptchaHint": "The Captcha signup item enables the graphic challenge on this application's signup page: visible = enabled, visible=false = disabled for this application. The challenge widget itself comes from an enabled captcha provider at the organization level; both are required."
   },

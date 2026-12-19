@@ -1593,7 +1593,13 @@
       "resetDefaultsTitle": "Сбросить к заводским значениям?",
       "resetDefaultsContent": "Сбрасывает всю группу настройки к значениям платформы по умолчанию (другие разделы не затрагиваются). Вступает в силу после сохранения.",
       "fullscreen": "Полноэкранный просмотр",
-      "noScriptHint": "Только статический HTML (например, метатеги); скрипты удаляются при очистке и никогда не выполняются."
+      "noScriptHint": "Только статический HTML (например, метатеги); скрипты удаляются при очистке и никогда не выполняются.",
+      "signinItemsPasswordForced": "Вход по паролю включён, поэтому элемент «Password» всегда отображается на странице входа.",
+      "signinItemsSsoOnly": "Настроены только федеративные способы входа, поэтому элемент «Password» можно скрыть.",
+      "signinItemsPasswordIgnored": "Эта настройка пароля не будет применена",
+      "signinItemsPasswordIgnoredDesc": "Вход по паролю сейчас включён, поэтому страница входа всегда показывает поле пароля. Чтобы скрыть его, удалите парольный способ из способов входа.",
+      "signinItemsPasswordLocked": "Вход по паролю включён, поэтому элемент всегда виден; сохранённое значение сохраняется.",
+      "signinItemsNoUsableMethod": "Нет доступного способа входа: включите блок провайдеров или блок способов входа либо добавьте парольный способ."
     },
     "signupItemsCaptchaHint": "The Captcha signup item enables the graphic challenge on this application's signup page: visible = enabled, visible=false = disabled for this application. The challenge widget itself comes from an enabled captcha provider at the organization level; both are required."
   },

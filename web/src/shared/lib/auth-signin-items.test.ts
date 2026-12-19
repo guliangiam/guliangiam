@@ -5,6 +5,7 @@ import {
   getFormPositionStyles,
   getSigninItems,
   isSigninItemShown,
+  hasUsableSigninPath,
   getSigninMethodTabs,
   getDefaultLoginMethod,
   canUseQrLogin,
@@ -523,6 +524,38 @@ describe("getOuterBackground / isSafeInlineBackgroundUrl", () => {
   it("falls back identically when nothing is configured", () => {
     expect(getOuterBackground()).toBe(getOuterBackground(null));
     expect(getOuterBackground("")).toBe(getOuterBackground(undefined));
+  });
+});
+
+describe("hasUsableSigninPath", () => {
+  it("passes whenever password sign-in is allowed", () => {
+    const items = getSigninItems({
+      signinItems: [
+        { name: "Providers", visible: false },
+        { name: "Signin methods", visible: false },
+      ],
+    });
+    expect(hasUsableSigninPath(items, { passwordAllowed: true })).toBe(true);
+  });
+
+  it("requires an external entry once only federated methods remain", () => {
+    const onlyPasswordOff = getSigninItems({
+      signinItems: [
+        { name: "Providers", visible: false },
+        { name: "Signin methods", visible: false },
+      ],
+    });
+    expect(hasUsableSigninPath(onlyPasswordOff, { passwordAllowed: false })).toBe(false);
+
+    const withProviders = getSigninItems({
+      signinItems: [{ name: "Providers", visible: true }],
+    });
+    expect(hasUsableSigninPath(withProviders, { passwordAllowed: false })).toBe(true);
+
+    const withTabs = getSigninItems({
+      signinItems: [{ name: "Signin methods", visible: true }],
+    });
+    expect(hasUsableSigninPath(withTabs, { passwordAllowed: false })).toBe(true);
   });
 });
 

@@ -249,6 +249,25 @@ export function isSigninItemShown(
   return item.visible !== false;
 }
 
+/**
+ * 定制页保存守卫（DES-015 §4.3）：页面必须至少保留一条可用登录路径。
+ *
+ * 允许口令时口令表单恒在（Password 强制可见），守卫直接成立；SSO-only 下则要求
+ * 第三方提供商区块或登录方式区块至少一个可见——两者都关掉时页面「看起来配好了、
+ * 实际没有任何入口」，必须在保存前拦截。
+ */
+export function hasUsableSigninPath(
+  items: SigninItemConfig[],
+  options: { passwordAllowed: boolean },
+): boolean {
+  if (options.passwordAllowed) {
+    return true;
+  }
+  const shown = (name: string) =>
+    isSigninItemShown(items.find((item) => item.name === name) ?? null, { passwordAllowed: false });
+  return shown("Providers") || shown("Signin methods");
+}
+
 export function canUseQrLogin(application: ApplicationItem | null) {
   // 扫码登录需要发起端把自己所属的应用/组织交给服务端去建二维码会话；
   // 两者都是 resolve 响应里的 UUID，缺一个就不该显示该 tab。

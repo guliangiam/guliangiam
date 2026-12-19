@@ -1593,7 +1593,13 @@
       "resetDefaultsTitle": "Przywrócić ustawienia fabryczne?",
       "resetDefaultsContent": "Przywraca całą grupę dostosowania do domyślnych wartości platformy (bez zmian w innych sekcjach). Obowiązuje po zapisie.",
       "fullscreen": "Podgląd pełnoekranowy",
-      "noScriptHint": "Tylko statyczny HTML (np. tagi meta); skrypty są usuwane podczas sanityzacji i nigdy nie są wykonywane."
+      "noScriptHint": "Tylko statyczny HTML (np. tagi meta); skrypty są usuwane podczas sanityzacji i nigdy nie są wykonywane.",
+      "signinItemsPasswordForced": "Logowanie hasłem jest włączone, więc element „Password” jest zawsze widoczny na stronie logowania.",
+      "signinItemsSsoOnly": "Skonfigurowano wyłącznie metody sfederowane, więc element „Password” można ukryć.",
+      "signinItemsPasswordIgnored": "To ustawienie hasła nie zostanie zastosowane",
+      "signinItemsPasswordIgnoredDesc": "Logowanie hasłem jest obecnie włączone, więc strona logowania zawsze pokazuje pole hasła. Aby je ukryć, usuń metodę hasła z metod logowania.",
+      "signinItemsPasswordLocked": "Logowanie hasłem jest włączone, więc ten element pozostaje widoczny; zapisana wartość jest zachowana.",
+      "signinItemsNoUsableMethod": "Brak dostępnej metody logowania: włącz blok dostawców lub blok metod logowania albo dodaj metodę hasła."
     },
     "signupItemsCaptchaHint": "The Captcha signup item enables the graphic challenge on this application's signup page: visible = enabled, visible=false = disabled for this application. The challenge widget itself comes from an enabled captcha provider at the organization level; both are required."
   },
