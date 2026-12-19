@@ -1,7 +1,7 @@
 ---
 doc_id: GL-IAM-DES-001
 title: 详细设计导航与锚点规则
-version: 1.0.2
+version: 1.0.3
 status: draft
 owner: 架构负责人
 approver: null
@@ -27,6 +27,9 @@ downstream:
 - GL-IAM-DES-010
 - GL-IAM-DES-011
 - GL-IAM-DES-012
+- GL-IAM-DES-013
+- GL-IAM-DES-014
+- GL-IAM-DES-015
 related:
 - docs/engineering/document-control.md
 - docs/engineering/document-templates.md
@@ -51,6 +54,7 @@ classification: internal
 | 1.0.0 | 2026-12-13 | 架构负责人 | 建立 DES-001 至 DES-009 的域级详细设计导航、需求映射与唯一锚点规则 | 待评审 |
 | 1.0.1 | 2026-12-19 | 架构负责人 | 登记 DES-010 至 DES-012 重构设计三件套，修正追溯工具扫描根目录的过期表述 | 待评审 |
 | 1.0.2 | 2026-12-19 | 架构负责人 | 移除未入库的过程证据引用，改为文字说明，不影响结论语义 | 待评审 |
+| 1.0.3 | 2026-12-19 | 产品原型师 | 登记 DES-013 至 DES-015 专项交互与视觉规格，补充提供商统一入口、资料信息架构与登录注册品牌体验三份设计 | 待评审 |
 
 ## 设计集的位置
 
@@ -73,6 +77,9 @@ classification: internal
 | DES-010 | [重构静态基线](refactor/static-baseline.md) | 架构负责人 | 技术栈、模块地图、数据结构、文档与门禁、依赖、构建实测与债务清单；作为重构设计的 As-Is 入口 |
 | DES-011 | [全链路重构设计方案](refactor/blueprint.md) | 架构负责人 | 目标架构、持久层抽象、迁移策略、异常与错误码、类型安全、Provider 统一入口、资料同步、登录注册视觉、四大安全审计与文档体系 |
 | DES-012 | [分阶段实施路线](refactor/roadmap.md) | 架构负责人 | 七阶段范围、验收标准、测试与覆盖率策略、提交计划、风险与依赖、度量口径 |
+| DES-013 | [提供商统一新建入口交互与视觉规格](ux/provider-unified-entry.md) | 产品原型师 | 唯一新建入口、旧路径映射、页面框架与分区、四类差异化参数、状态矩阵、权限与契约建议；PROV |
+| DES-014 | [账户中心与用户详情资料信息架构规格](ux/profile-information-architecture.md) | 产品原型师 | 数据来源与写入语义、字段可写性矩阵、统一分区、表单复用、缓存与跨标签同步、冲突处理；USER |
+| DES-015 | [登录注册与应用界面定制视觉交互规格](ux/auth-branding-experience.md) | 产品原型师 | 视觉令牌、登录/注册布局与状态、定制页信息架构与预览一致性、可访问性、品牌投影与安全边界；AUTH、FE |
 
 “负责人”是内容责任角色，不代表仓库已有人员任命，也不替代 `approver`。所有文件当前均为 `draft`、`approver: null`；完成域评审、安全评审和证据核验后，才能按文档治理规则批准。
 
