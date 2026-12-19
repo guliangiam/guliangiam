@@ -54,6 +54,7 @@ classification: internal
 | 红线/事实/版本 | 0 命中；文档版本 V5.1 与 CHANGELOG 一致 | `check-doc-redlines.py`、`check-doc-facts.sh` = 0 |
 | 门禁接线 | 82 个门禁脚本全部接线，0 未接线 | `check-gate-coverage.py` = 0 |
 | B0 基线重签 | 7 批覆盖 GOV/BIZ/REQ、ARC、ADR-001–022、ADR-023–044+索引、DBD/DES、ENG/SEC、TST/OPS/REL，共 114 份重签至 `F` | CHANGELOG 的 B0-1–B0-7 条目 |
+| 未随 F 重签 | 0 份；114 份 front matter `baseline` 均为 `e62079af` | 文档扫描计数 |
 | 安全审计 | SEC-000 汇总 + SEC-001–004 四份正文已写，基线 `F`，发现回填 ARC-006 1.2.0 | `docs/security/`、`docs/architecture/threat-model.md` |
 | 最终报告 | 本报告与 REL-003 验收报告已按同一基线更新 | 本文件、`docs/release/acceptance-report.md` |
 
