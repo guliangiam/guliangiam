@@ -469,6 +469,8 @@
 
 ## [Unreleased] — 2026-11-03
 
+- 2026-12-20 **docs(design/ux)：DES-014 消除头像归属冲突**：`profile-information-architecture.md` 升至 1.0.3，确认以 §5.4 约束 1「头像仅在身份概览出现一次」为唯一权威；从 §4.1 字段表与 §5.5 承载表移除「头像」，并注明任何分区清单不得把头像列入字段。边界：仅设计文档，未改代码、Schema、迁移与注册表。
+
 - 2026-12-20 **docs(design/ux)：DES-014 管理面版式与账户中心字段裁决**：`profile-information-architecture.md` 升至 1.0.2，新增 §5.5 —— 裁决一，用户详情 `?tab=basic` 不再堆叠资料卡，拆为 `profile`（基本资料）、`contact`（联系与验证含地址集合）、`extended`（扩展资料含自定义属性）三条 Tab 加页头「身份概览」只读摘要，账号属性并入既有 `account`；`?tab=basic` 及旧别名保留解析到 `profile`；要求跨分区保存失败自动切换并聚焦首个错误。裁决二，账户中心保留「职位」「所属机构」，归入扩展资料而非基本资料，依据 `addFolded` 已支持折叠存储、两页同组与账户项 `Admin` 规则继续生效。§5.1 分区表补 `?tab=` 映射列并明确「一个 Tab 不堆叠多张独立资料卡」；补 UXF14–UXF16。边界：仅设计文档，未改代码、Schema、迁移与注册表。
 
 - 2026-12-19 **docs(design/ux)：DES-015 落 Q-AUTH-07 裁决，登录方式闭集入独立注册表**：`auth-branding-experience.md` 升至 1.3.0，新增 §4.5 —— 闭集不放 Schema（PG 数组 CHECK 与 MySQL 无法同源），改由 `contracts/registries/signin-methods.yaml` 承载；规范键用前端 camelCase，`legacy_aliases` 兼容种子中的 `Password`/`WebAuthn`/`LDAP` 等展示值；读侧 mapper 规范化、未知值 fail-close，写侧只写规范键；每个方法显式声明 `password_based` 与 `local_credential`（SSO-only 只看前者，MFA 只看后者），并指出 `isPasswordMethod()` 把 WebAuthn 计入口令需修正；给出 `disabled`/`unconfigured`/`sso_only`/`mixed` 四态与组织/应用合成规则、停用态选择器置灰保原值；列 `gen_signin_methods.py`、`check-signin-methods.py`、OpenAPI 描述与 `check-registry-sync` 门禁；补五条必测。同步 §12.4 裁决表、UXA20/UXA21 与 Q-AUTH-07 关闭。边界：仅设计文档，未改代码、Schema、迁移与注册表。
