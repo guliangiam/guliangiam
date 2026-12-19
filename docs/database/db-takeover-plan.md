@@ -1,11 +1,11 @@
 ---
 doc_id: GL-IAM-DBD-007
 title: 数据库与持久层接管计划：只读审计、缺口优先级、文件所有权与交接契约
-version: 1.0.0
+version: 1.1.0
 status: draft
 owner: 数据库工程师（DBA）
 approver: null
-baseline: 0104e13
+baseline: be8bde2
 upstream:
 - GL-IAM-DBD-001
 - GL-IAM-DBD-004
@@ -38,6 +38,7 @@ classification: internal
 | 版本 | 日期 | 编制/修改角色 | 修改说明 | 评审/批准 |
 |---|---|---|---|---|
 | 1.0.0 | 2026-12-19 | 数据库工程师（DBA） | 只读审计 `feature/db-persistence-standardization`（0104e13）：复核 DBD-006 的 DBP-01～14、结构与迁移链、querykit/MySQL 覆盖面、门禁实测，给出缺口优先级、真实 PostgreSQL 验证清单、文件所有权与交接契约 | 待评审 |
+| 1.1.0 | 2026-12-19 | 数据库工程师（DBA） | 基线升为 `be8bde2`（`0104e13..be8bde2` 复核：DBP-02/DBP-14 闭合、DBP-11 workload 落地、新增 DBP-15/16）；按 ADR-022 决策 8 与 `1f355e0` 重写 V1 段：V1 forward-only 是决策而非缺口，残留为生成器与门禁的命名漂移（OPEN-API-122），并同步 G2/G6/V4/B0 与验收口径 | 待评审 |
 
 ## 1. 结论摘要
 
@@ -48,17 +49,17 @@ classification: internal
   1. **DBP-12 仍未闭合**：本环境无 `psql`/`pg_isready`/`docker`，V1→V33 真实重放、回滚、锁等待、执行计划一次都没有跑过。V33 的 68 个索引在真实库的建索引耗时与锁窗口完全未知。[实测证据]
   2. **`gen_schema.py --check` 在本环境不可执行**：`web/node_modules/.bin/oxfmt` 缺失，四个方言的 DDL 零差异在本环境**无法证明**；只有 `check-schema-parity.py`（声明↔PG 产物）PASS 作为间接证据。[实测证据]
   3. **`check-schema-consistency.sh` 存在门禁缺陷**：`set -euo pipefail` 下 `CHECK_OUTPUT=$(python3 ...)` 失败会立即退出，只打印标题、不打印任何原因（实测只输出两行标题后 exit 1）。该缺陷会把“环境缺 oxfmt”与“DDL 真漂移”都变成无诊断静默失败。[实测证据] + [代码事实]
-- DBD-006 有 **4 处口径偏差**需要更正（详见 §4、§5）：`126 个枚举列无 CHECK` 实际为 **62 列**缺（64 列已有闭集 CHECK）；声明文件数为 **14** 而非 12；`fmt.Sprintf` 现存 **37 处 / 15 文件** 而非 35；DBP-13 的处置建议因此可缩小到一半范围。
-- 另发现两处 DBD-006 未登记的回归风险：**V1 基线回滚脚本缺失**（`db/rollback/V1__*.down.sql` 从历史至今不存在，且三处路径约定不一致）；**`check-db-error-mapping.py` 基线漂移**（new entries 43 / fixed 30，属报告型门禁，未阻断但显示 DBP-07 只覆盖 querykit 路径）。
+- DBD-006 有 **4 处口径偏差**需要更正（详见 §4、§5）：`126 个枚举列无 CHECK` 实际为 **62 列**缺（64 列已有闭集 CHECK）；声明文件数为 **14** 而非 12；`fmt.Sprintf` 在审计起点 `0104e13` 为 **37 处 / 15 文件** 而非 35（`be8bde2` 后 postgres 构造点归零）；DBP-13 的处置建议因此可缩小到一半范围。
+- 另发现两处 DBD-006 未登记的回归风险：**V1 基线回滚**（ADR-022 决策 8 已裁定 V1 forward-only、不回滚，基线缺 down 属决策落地而非缺口；残留为生成器常量与门禁的命名漂移，见 `OPEN-API-122`）；**`check-db-error-mapping.py` 基线漂移**（new entries 43 / fixed 30，属报告型门禁，未阻断但显示 DBP-07 只覆盖 querykit 路径）。
 
 ## 2. 基线与证据口径
 
 | 项 | 事实 |
 |---|---|
 | 仓库 | `guliangiam`（origin `https://github.com/guliangiam/guliangiam.git`） |
-| 目标分支 | `feature/db-persistence-standardization` 存在，HEAD `0104e13`（"chore(artifacts): 重新生成阶段分支 bundle 与补丁序列"）[实测证据] |
-| 上游 | `develop` = `c2bd02f`，领先 `main`(9b93dda) 11 个提交；feature 分支基于 develop 再领先 16 个提交 [实测证据] |
-| 本地基线 | 本审计工作树由 `0104e13` 创建，分支 `docs/db-takeover-plan`；未修改任何代码、Schema 或迁移文件 |
+| 目标分支 | `feature/db-persistence-standardization` 存在；审计起点 `0104e13`，复核基线 `be8bde2`（其后再有 5 个功能提交 + artifacts）[实测证据] |
+| 上游 | `develop` = `c2bd02f`，领先 `main`(9b93dda) 11 个提交；feature 分支基于 develop 再领先 [实测证据] |
+| 本地基线 | 本审计工作树由 `0104e13` 创建，结论按 `0104e13..be8bde2` 复核；分支 `docs/db-takeover-plan`，未修改任何代码、Schema 或迁移文件 |
 | 环境 | 无 `psql` / `pg_isready` / `docker`；无 `DATABASE_URL`/`POSTGRES_DSN`；`web/node_modules` 不存在（`oxfmt` 缺失）；Go 1.27 工具链可用 [实测证据] |
 
 证据标签沿用仓库约定：`[代码事实]` 当前工作树可定位的实现；`[契约事实]` `contracts/schema` 或注册表声明；`[实测证据]` 本轮真实执行的命令与结果；`[待确认]` 需要隔离 PostgreSQL / MySQL 实例或产品裁决。
@@ -120,9 +121,9 @@ classification: internal
 | 历史卫生 | V7–V14 共 8 个连续版本同名 `ck_providers_kind`，属生成器重复修约束的产物，回滚脚本同质 [代码事实] |
 | 已批准 DML 例外 | V31 `organization_id` 回填、V32 `built-in-admin users/admin` 补齐，由 `check-migrations.sh` 逐语句限定 [契约事实] |
 
-**V1 回滚缺失是实质缺口**：`scripts/gen_schema.py` 声明 `ROLLBACK_DDL` 指向 `db/rollback` 下双下划线命名的 V1 回滚文件（双下划线 `__down`；V1 已改为 forward-only，该文件不再创建），`scripts/dev/check-rollback-independence.sh` 第 180 行期待单点 `down` 命名的 V1 回滚文件（现 V1 为 forward-only，不再创建），而仓库中两个路径都不存在，`git log --all --db/rollback/V1*` 也无历史提交。[代码事实] + [实测证据]
+**V1 为 forward-only 基线（决策，`OPEN-API-122`）**：ADR-022 已升 1.1.0 并新增决策 8——V1 不生成 down，回滚由备份/PITR 重建。此前把「基线缺 down」当缺口，会让回滚演练与迁移门禁对同一事实给出相反判定。残留的真实缺口是**命名漂移**：`scripts/gen_schema.py` 的 `ROLLBACK_DDL` 常量取值仍为 `db/rollback` 下双下划线 `__down` 的 V1 回滚文件名，`MYSQL_ROLLBACK_PATH` 亦为 `db/mysql/` 下同名双下划线形式；而 `scripts/check-migrations.sh`、`scripts/dev/check-rollback-independence.sh` 与 `db/rollback` 实际文件使用 `V{N}__{desc}.down.sql`。这些常量指向的文件在仓库与历史中均不存在（V1 不再物化 down），故漂移当前不产生失败，但会让未来物化 V1 down 或新增方言回滚时按错误路径生成/校验。[代码事实] + [契约事实]
 
-后果：ADR-022“每个结构迁移都有配对回滚”的出口条件在 V1 上不成立；`check-rollback-independence.sh`（需要真实 PG）首次执行必然在 V1 段失败。`check-migrations.sh` 未拦截，因为它只校验“已存在的 down 脚本无孤儿/无错配”，不校验基线必须有 down。
+后果（决策落地后）：ADR-022 的“配对回滚”出口条件已按决策 8 对 V1 豁免；`check-rollback-independence.sh` 在 V1 无 down 时按 forward-only 跳过并打印 `PASS: V1 forward-only baseline, rollback by restore`（`1f355e0` 落地，`scripts/test_check_migrations.py` 5 条用例覆盖含负向对照）；`check-migrations.sh` 打印同一语义。V2→V33 的逐版本回滚与真实库执行仍属 DBP-12 未验证项（§6 V4）。
 
 ### 3.5 外键支撑索引（DBP-04）
 
@@ -164,12 +165,12 @@ V33 的 68 个索引已在四方言 `db/generated/*/current.up.sql` 与 PG `V33`
 
 ## 4. DBP-01～14 复核
 
-状态口径：`已闭合` = 代码/门禁可验证；`部分` = 有统一入口但存量未迁移；`未闭合` = 需真实库或外部裁决。
+状态口径：`已闭合` = 代码/门禁可验证；`部分` = 有统一入口但存量未迁移；`未闭合` = 需真实库或外部裁决。判定列为 `be8bde2` 复核结论，括号内标注审计起点 `0104e13` 的差异。
 
 | ID | DBD-006 口径 | 本轮实测/复核 | 判定 | 优先级 |
 |---|---|---|---|---|
-| DBP-01 | list/COUNT 谓词单一来源 | `check-sql-columns.py` 实测 **33 对 list/COUNT 一致**；metering/actions/iga 已迁移，users/workload 仅收口分页窗口 | 部分（维持） | P1 |
-| DBP-02 | LIMIT/OFFSET 拼接 | 实测 `fmt.Sprintf` **37 处 / 15 文件**（DBD-006 记 35）：scim 6、pii 5、users 3、shared 5、risk 3、regions 3、cryptopayload 3、records 1、rebac 1、providers 1、groups 1、aigateway 1 | 部分（数量需更正） | P1 |
+| DBP-01 | list/COUNT 谓词单一来源 | `check-sql-columns.py` 实测 **33 对 list/COUNT 一致**；`be8bde2` 已迁移 metering/actions/iga/risk/workload（含 workload 投影），users 列表与 MySQL 镜像未迁移（见 DBP-15） | 部分（起点判定相同，缺口收窄） | P1 |
+| DBP-02 | LIMIT/OFFSET 拼接 | 起点 `0104e13` 实测 `fmt.Sprintf` **37 处 / 15 文件**（DBD-006 记 35）；`be8bde2` 后仅剩 5 处且均为注释或 `"%d days"` 参数值，**SQL 构造点 = 0**，新增 `check-dynamic-sql-allowlist.py` 双向门禁 | 已闭合（数量需在历史基线中标注） | — |
 | DBP-03 | 批量写入 | `querykit.BulkInsert` + outbox/metering 两处试点，单测 PASS | 已闭合（试点） | — |
 | DBP-04 | 外键支撑索引 | 缺失 0 列；真实库建索引耗时 `[待确认]` | 已闭合（声明/门禁） | P1（生产窗口） |
 | DBP-05 | 迁移预检 | `migrate plan` / `migrate verify` 实测可用；真实账本对账 `[待确认]` | 已闭合（离线） | P1 |
@@ -178,10 +179,12 @@ V33 的 68 个索引已在四方言 `db/generated/*/current.up.sql` 与 PG `V33`
 | DBP-08 | pageSize clamp | `querykit.Page` 复用 `platform/pagination` | 已闭合 | — |
 | DBP-09 | 分页 tiebreaker | 迁移后列表追加 `id ASC`；users 排序白名单本就带 `id` | 已闭合 | — |
 | DBP-10 | 统一 CRUD | `querykit.Insert/Update/Delete/Get` 可用，存量未迁移 | 部分 | P2 |
-| DBP-11 | 表达式投影 | workload/users 的 58 个 `COALESCE` + 5 个 LEFT JOIN 仍在常量 SQL | 部分 | P2（需架构裁决） |
+| DBP-11 | 表达式投影 | 决策为受控表达式路线：querykit 增 `SelectItem`/`Expr`/`Literal`/`Join`/`Ref`，`be8bde2` 已迁移 workload 三个读模型；users 未迁移（包内仍有 28 处 `COALESCE`、38 处 `LEFT JOIN` 文本），决策为视图化 `v_user_list`，前置是生成器支持视图（当前无 `CREATE VIEW` 生成） | 部分（workload 闭合；users 依赖生成器能力） | P2（需架构裁决是否扩生成器） |
 | DBP-12 | 真实库验证 | **未执行**：无 PG/Docker | 未闭合 | **P0** |
 | DBP-13 | 枚举 CHECK | 实测 126 列中 **64 已闭集、62 缺** | 未闭合（范围应缩半） | P1 |
-| DBP-14 | querykit 列名校验 | `check-sql-columns.py` 新增 querykit 段实测 PASS（10 组表/列配对 + 9 个列清单） | 已闭合 | — |
+| DBP-14 | querykit 列名校验 | `check-sql-columns.py` 新增 querykit 段实测 PASS（`MustTable` 表存在性、`Query`/`BulkSpec` 成对列归属、未配对列清单；负向样本已验证会失败） | 已闭合 | — |
+| DBP-15 | MySQL 镜像未接入统一持久层 | `be8bde2` 新建 `internal/infra/mysql/querykit`（复用语句模型 + MySQL formatter + `database/sql` 执行器），79 包中已迁移 groups/users/applications **3 个，76 个待迁移** | 部分 | P1 |
+| DBP-16 | `dialect.QuoteIdentifier` 无运行时守卫 | `dialect/postgres.go`、`dialect/mysql.go` 的 upsert 直接插值列名，入参现为编译期字面量；已登记 `sql-injection-registry.json` 的 `residual_dynamic_sql`（2 处） | 未闭合（暂由 allowlist 门禁兜底） | P2 |
 
 ## 5. 缺口与风险清单
 
@@ -190,7 +193,7 @@ V33 的 68 个索引已在四方言 `db/generated/*/current.up.sql` 与 PG `V33`
 | # | 缺口 | 证据 | 影响 |
 |---|---|---|---|
 | G1 | 真实 PostgreSQL 全链未验证（DBP-12） | 无 `psql`/`docker`/DSN；DBD-006 §6 自述“未执行” | V1→V33 幂等、回滚、68 个索引锁窗口、`uuid` 参数绑定（webhookevents 批量 INSERT 去掉 `::uuid` 后依赖 pgx text fallback）全部无证据 |
-| G2 | V1 基线回滚缺失且路径三处不一致 | `db/rollback/V1*` 不存在；gen_schema 期待 `...__down.sql`，rollback 脚本期待 `...down.sql` | ADR-022 回滚出口条件不成立；首次在真实库跑 `check-rollback-independence.sh` 必失败 |
+| G2 | V1 基线 forward-only（决策）+ 生成器命名漂移 | ADR-022 决策 8；`db/rollback` 无 V1 down 属预期；`gen_schema.py` 的 `ROLLBACK_DDL`/`MYSQL_ROLLBACK_PATH` 仍为 `__down.sql`，门禁与实文件为 `V{N}__{desc}.down.sql` | 不再是阻断项：两个门禁对 V1 缺失按 forward-only PASS（`1f355e0`）；风险收敛为未来物化 V1 down 或新增方言时按错误路径生成（`OPEN-API-122`） |
 
 ### 5.2 P1（阻断发布/验证链，或影响契约一致性）
 
@@ -199,7 +202,7 @@ V33 的 68 个索引已在四方言 `db/generated/*/current.up.sql` 与 PG `V33`
 | G3 | `gen_schema.py --check` 依赖 `web/node_modules/.bin/oxfmt` | 实测四方言全部 `RuntimeError: 未找到 oxfmt` | DDL 零差异无法被证明；CI 若无 pnpm install 步骤则门禁整体失效 |
 | G4 | `check-schema-consistency.sh` 静默失败 | `set -euo pipefail` + 命令替换赋值，失败时不打印原因（实测仅两行标题 + exit 1） | 把环境问题与真实漂移都变成无诊断失败，违反“门禁必须可诊断” |
 | G5 | 62 个枚举列无 CHECK 闭集（DBP-13 实际范围） | §3.3 实测 | 应用闭集与库内数据可漂移；脏数据可写库 |
-| G6 | 37 处 `fmt.Sprintf` 动态 SQL（DBP-02 余量） | §4 实测清单 | 拼接口径分散，SQL 注入防护依赖各仓储自觉 |
+| G6（已闭合） | 动态 SQL 拼接点 | 起点 37 处 / 15 文件；`be8bde2` 后 postgres 仅剩 5 处非 SQL 命中，构造点 0，并新增 `check-dynamic-sql-allowlist.py` 双向门禁（未登记失败、过期失败） | 无；残留 2 处 dialect upsert 已登记（DBP-16） |
 | G7 | 33 对 list/COUNT 中剩余未纳入 querykit 的仓储 | `check-sql-columns.py` NOTE 列出 33 个“无表引用、调用点拼接”的 SQL 片段 | total 与页内数据可能不一致（DBP-01） |
 | G8 | 文档事实偏差（12→14 文件、35→37 拼接点、126→62 枚举列） | §3.1、§3.3、§4 | 后续排期与验收若沿用旧数字会误判工作量；已在 DBD-006 v1.2.0（`docs/database/gap-register.md`）更正，残留项为跨文档引用与 RTM |
 
@@ -224,7 +227,7 @@ V33 的 68 个索引已在四方言 `db/generated/*/current.up.sql` 与 PG `V33`
 | V1 | Schema 全量重放两次幂等（含种子） | `ALLOW_SCHEMA_RESET=1 BOOTSTRAP_ADMIN_PASSWORD='<临时口令>' DATABASE_URL='postgres://<super>@<隔离库>' bash scripts/dev/validate_schema_replay.sh` | 两次退出 0；结构断言全过；种子二次导入无新增行 |
 | V2 | 启动四场景 | `ALLOW_SCHEMA_RESET=1 DATABASE_URL=... APP_DATABASE_URL=... MIGRATION_DATABASE_URL=... MIGRATION_DATABASE_ROLE=... bash scripts/dev/verify_startup_scenarios.sh` | 空库拒绝 / 已初始化跳过 / 仅重放 / 重放+导入 四场景符合 AGENTS §4.3 |
 | V3 | 迁移账本对账 | `go run ./cmd/migrate verify -dsn '<隔离库>'`、`go run ./cmd/migrate plan -dsn '<隔离库>'` | 账本 35 单元校验和一致；plan 输出与真实待应用版本一致 |
-| V4 | 逐版本回滚独立性 | `bash scripts/dev/check-rollback-independence.sh`（会 DROP SCHEMA，仅隔离库） | 每个 `V{N} down` 后回到 `V{N-1}`；**需先补 V1 down（G2）** |
+| V4 | 逐版本回滚独立性 | `bash scripts/dev/check-rollback-independence.sh`（会 DROP SCHEMA，仅隔离库） | 每个 `V{N} down` 后回到 `V{N-1}`；**V1 段按 forward-only 跳过**（打印 `PASS: V1 forward-only baseline, rollback by restore`，不要求 down） |
 | V5 | V33 建索引实测 | 在等价数据量库执行 `V33`，记录 `pg_stat_progress_create_index`、锁等待、耗时 | 68 个索引全部成功；单表阻塞写时长与业务窗口匹配；否则改用 `CONCURRENTLY`（需生成器支持） |
 | V6 | 核心查询执行计划 | `EXPLAIN (ANALYZE, BUFFERS)` 覆盖：用户列表、令牌查询、Outbox 领取、审计链写入、支付对账、计量聚合 | 命中预期索引；无意外 Seq Scan / 大排序 / 临时文件；锁等待可接受 |
 | V7 | uuid 参数绑定回归 | `POSTGRES_TEST_DSN=<隔离库> go test -p=1 ./internal/infra/postgres/webhookevents/ ./internal/infra/postgres/{iga,users,workload}/` | 批量 INSERT 无 `::uuid` 转换仍可写入与回读 |
@@ -252,28 +255,28 @@ V33 的 68 个索引已在四方言 `db/generated/*/current.up.sql` 与 PG `V33`
 | H2 | 迁移预检能力移交：`cmd/migrate plan/verify` 语义与锁预估表归 DBA 用于发布前评审 | H1 完成 | 发布前必跑清单（§6 V3/V5） | 全栈 → DBA |
 | H3 | 真实库验证窗口：DBA 提供隔离 PG18，全栈按失败项修仓储 SQL | 环境就绪（当前阻塞） | §6 V1–V7 执行记录 | DBA 执行 / 全栈修复 |
 | H4 | DBP-13 枚举闭集：DBA 按域补 `constraints[type=check]` 并生成迁移，全栈同步应用侧闭集常量 | 先冻结 `contracts/registries/state-machines.yaml` 各域值域 | 逐域迁移 + `check-enums.py` 绿 | DBA 主导 |
-| H5 | DBP-02 余量：全栈清理 37 处 `fmt.Sprintf`，DBA 复核 `check-sql-columns.py` 覆盖 | H3 首批通过 | 拼接点降到白名单内 | 全栈主导 |
+| H5 | DBP-02 已闭合（`be8bde2`）；后续由全栈接手 DBP-15 的 MySQL 76 包迁移与 DBP-11 的 users 视图化，DBA 复核 `check-sql-columns.py` 与 allowlist 登记 | H3 首批通过 | allowlist 仅含 dialect 2 处；MySQL 包接入 `mysql/querykit` | 全栈主导 |
 | H6 | 文档回归：DBD-006 数字更正 + DBD-001 导航注册 DBD-007 + `CHANGELOG` 登记 | 需用户批准改多文件（本轮受“仅新增一文件”约束未做） | 更正后的 DBD-006 | DBA |
 
 ### 7.3 分批路线
 
 | 批 | 范围 | 门禁 | 退出条件 |
 |---|---|---|---|
-| B0 | 补 V1 回滚脚本（`DROP SCHEMA IF EXISTS guliangiam CASCADE`），统一 gen_schema 与 rollback 脚本的路径约定；该动作已被 `1f355e0` 的「V1 forward-only」裁决取代，见 `OPEN-API-122` | `check-migrations.sh`、真实库 `check-rollback-independence.sh` | V1 up→down→空 schema 断言通过 |
+| B0（已由 `1f355e0` 取代） | 取消「补 V1 down」：ADR-022 决策 8 定 V1 为 forward-only、回滚由备份/PITR 重建；本批只保留生成器命名统一（`OPEN-API-122`，属代码改动另批） | `check-migrations.sh`、`python3 scripts/test_check_migrations.py`、（真实库）`check-rollback-independence.sh` | 两个门禁对 V1 缺失输出 forward-only PASS；命名统一后 `OPEN-API-122` 可关闭 |
 | B1 | 修 `check-schema-consistency.sh` 静默失败；在 CI 明确 `pnpm install` 前置或改用 parity 判据 | `bash scripts/check-schema-consistency.sh` 能打印失败原因 | 失败可诊断；四方言零差异可证 |
 | B2 | 真实 PG 验证 §6 V1–V7 | 上述全部 | DBP-12 可判定闭合/不闭合 |
 | B3 | DBP-13 逐域补 CHECK（先 `20_identity` 22 列、`80_governance` 14 列） | `check-enums.py`、`check-schema-parity.py`、`check-migrations.sh`、真实库重放 | 62 → 0（或登记豁免） |
-| B4 | DBP-02/01 余量（37 处 + 未迁移列表仓储） | `check-sql-columns.py`、`check-sql-args.py`、`check-sql-portability.sh` | 拼接点仅剩白名单 |
+| B4 | DBP-01/15 余量（users 列表 + MySQL 76 包）；DBP-02 已由 `be8bde2` 闭合 | `check-sql-columns.py`、`check-sql-args.py`、`check-dynamic-sql-allowlist.py`、`check-sql-portability.sh` | 拼接点仅剩 allowlist 登记项；MySQL 包接入 `mysql/querykit` |
 | B5 | DBP-11/MySQL 等价物（架构裁决后立项） | 裁决 ADR | 不在本轮承诺 |
 
 ### 7.4 验收标准
 
 1. **结构**：`contracts/schema` 与四方言产物零差异（含 `gen_schema --check` 可执行），`check-schema-parity.py` 165 表全量等价。
-2. **完整性**：外键支撑索引缺失 0；每个结构迁移有配对 down（含 V1）；`check-fk-coverage.py` / `check-redundant-index.py` / `check-db-conventions.sh` 绿。
+2. **完整性**：外键支撑索引缺失 0；每个结构迁移有配对 down（V1 按 ADR-022 决策 8 豁免，由 forward-only 语义替代）；`check-fk-coverage.py` / `check-redundant-index.py` / `check-db-conventions.sh` 绿。
 3. **迁移**：隔离 PG18 上 V1→V33 连续重放两次幂等；`migrate verify` 账本 35 单元一致；`migrate plan` 锁预估与实测一致。
 4. **租户**：`check-rls.sh`、`check-rls-policy-content.py`、`check-tenant-isolation.py` 绿；5 张 global 表理由仍与实现一致。
 5. **枚举**：62 个缺 CHECK 列按域处置完毕，或有编号豁免并写入 `open-items.yaml`。
-6. **持久层**：`fmt.Sprintf` 拼接点仅剩白名单；list/COUNT 谓词 100% 同源；`check-db-error-mapping.py` new entries 归零。
+6. **持久层**：`check-dynamic-sql-allowlist.py` 仅剩已登记残留点；list/COUNT 谓词 100% 同源；`check-db-error-mapping.py` new entries 归零。
 7. **文档**：DBD-006 数字更正；DBD-007 注册进 DBD-001；`CHANGELOG` 记录；`check_sdlc_docs.py --root docs` 绿。
 
 ### 7.5 门禁命令
@@ -342,8 +345,8 @@ ALLOW_MYSQL_SCHEMA_RESET=1 MYSQL_HOST=... MYSQL_DATABASE='<含 _test>' bash scri
 
 | 设计要求 | 出处 | 当前状态 |
 |---|---|---|
-| 查询构造器成为唯一 SQL 组装点 | DES-011 §2.2 | 部分：querykit 已存在并被 8 个仓储引用；37 处拼接点未清 |
-| 仓储内 SQL 标识符拼接只允许出现在 querykit | DES-011 §1.3 规则 2 | 未闭合：37 处待收敛（部分为白名单） |
+| 查询构造器成为唯一 SQL 组装点 | DES-011 §2.2 | 部分：querykit 已被 22 个 postgres 包引用；`be8bde2` 后 postgres 动态 SQL 构造点为 0，MySQL 76 包未迁移 |
+| 仓储内 SQL 标识符拼接只允许出现在 querykit | DES-011 §1.3 规则 2 | 部分：postgres 已闭合，残留 2 处登记在 `residual_dynamic_sql`（`dialect` upsert，DBP-16） |
 | list 与 count 谓词 100% 同源 | DES-011 §2.4 | 部分：33 对已被门禁比对，其余仓储未纳入 |
 | 外键列必须有支撑索引 | DES-011 §2.3 | 已闭合（声明与门禁），真实库待测 |
 | 扩展-收缩三段式、结构迁移内 DML 归零 | DES-011 §3 | 已遵守（V31/V32 为批准例外），无新增结构内 DML |
