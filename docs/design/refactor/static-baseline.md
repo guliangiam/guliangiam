@@ -151,6 +151,9 @@ Provider 相关表共 9 张，构成本次专项改造的关键事实：`provide
 | 前端单测 | `pnpm test --run`（临时副本，需仓库 `contracts/` 同层） | 287 个文件、3,075 个用例：3,074 通过，1 失败为副本缺少兄弟目录 `contracts/` 导致 |
 | 文档身份校验 | `python3 scripts/check_sdlc_docs.py --root docs` | **失败**：约 20 份文档 `related` 指向不存在的 `.trae/documents/...` |
 | 文档链接校验 | `python3 scripts/check-doc-links.py` | **失败**：7 处断链，全部指向 `.trae/documents/sdlc-evidence/` |
+| 格式校验 | `gofmt -l .` | **失败**：12 个文件未按 Go 1.27 的 gofmt 重排 |
+| 分层校验 | `bash scripts/check-layers.sh` | 通过（ALL CHECKS PASSED） |
+| 模块边界校验 | `bash scripts/check-module-boundaries.sh --strict` | 通过（无 A/B/C/D 违规输出） |
 | 数据库/迁移/E2E | — | 未执行：环境无 PostgreSQL、无 Docker |
 
 ## 7. 依赖与供应链现状
@@ -193,6 +196,7 @@ Provider 相关表共 9 张，构成本次专项改造的关键事实：`provide
 | D12 | 中 | 无覆盖率可视化报告与测试结果上传 | CI 未上传覆盖率 HTML | 不满足“输出可视化报告”的验收要求 |
 | D13 | 低 | `tests/` 目录仅 2 个脚本（`security/gosec-scan.sh`、`perf/vegeta.sh`），集成测试散落在各 Go 包 | `find tests -type f` | 缺少统一的集成/契约测试入口说明 |
 | D14 | 低 | 文档表述漂移：vitest 套件文件数注释与实测不符 | `web/vitest.config.ts` 注释称 77 个文件，实测 287 个 | 降低文档可信度，修复成本低 |
+| D15 | 高 | 在当前工具链（Go 1.27.4）下 `gofmt -l .` 报 12 个文件未格式化，而 CI 的格式门禁对全仓执行同一命令并以非零退出 | 实测 `gofmt -l .` 输出 12 个路径，含 `internal/app/uow/commerce/commerce.go`、`internal/bootstrap/wire_domains.go`、`internal/infra/mysql/records/repository.go`；差异为匿名接口类型的换行风格 | CI `gates` 作业的 gofmt 步骤会红，阻塞合并 |
 
 ## 11. 环境阻塞与不可验证边界
 
