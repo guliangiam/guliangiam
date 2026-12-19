@@ -525,6 +525,7 @@ def infer_request_schema(op):
         "CreateUser": "CreateUserRequest",
         "PatchUser": "PatchUserRequest",
         "UpdateUserProfile": "UpdateUserProfileRequest",
+        "UpdateSelfProfile": "UpdateSelfProfileRequest",
         "ReplaceUserRoleBindings": "ReplaceUserRoleBindingsRequest",
         "ReplaceUserGroupMemberships": "ReplaceUserGroupMembershipsRequest",
         "UpdateUserCredentials": "UpdateUserCredentialsRequest",
@@ -2815,6 +2816,84 @@ def generate_component_schemas():
           description: Required when neither contact changes (re-verification); otherwise must agree with the unique changed channel.
         countryCode:
           type: string""",
+        "UpdateSelfProfileRequest": """      type: object
+      required:
+        - revision
+      additionalProperties: false
+      description: >-
+        自助资料部分合并 DTO（DES-014 Q-PROFILE-03）。指针语义：缺省字段保留库中值。
+        联系方式不在本 DTO 内——email/phone 只能经 /api/v1/auth/account 验证码绑定，
+        携带即被严格解码拒绝（400）。
+      properties:
+        revision:
+          type: integer
+          format: int64
+          description: >-
+            必填乐观锁前提：取打开表单时的 users.revision（与 MFA 同一号源）。
+            缺失返回 428（details.field=revision），过期返回 412 并带 currentRevision。
+        displayName:
+          type: string
+        firstName:
+          type: string
+        lastName:
+          type: string
+        avatarUrl:
+          type: string
+        countryCode:
+          type: string
+        region:
+          type: string
+        location:
+          type: string
+        birthday:
+          type: string
+          description: DATE 列，格式 YYYY-MM-DD。
+        gender:
+          type: string
+        bio:
+          type: string
+        language:
+          type: string
+          description: 语言键，取值见 i18n 语言列表。
+        homepage:
+          type: string
+        education:
+          type: string
+        title:
+          type: string
+        affiliation:
+          type: string
+        realName:
+          type: string
+        idCardType:
+          type: string
+        idCard:
+          type: string
+        passportNo:
+          type: string
+        driverLicenseNo:
+          type: string
+        idCardExpiry:
+          type: string
+        issueCountry:
+          type: string
+        issuingAuthority:
+          type: string
+        passportPhotoUrl:
+          type: string
+        driverLicenseFrontUrl:
+          type: string
+        driverLicenseBackUrl:
+          type: string
+        idCardFront:
+          type: string
+        idCardBack:
+          type: string
+        idCardWithPerson:
+          type: string
+        properties:
+          type: object
+          additionalProperties: true""",
         "ReplaceUserRoleBindingsRequest": """      type: object
       properties:
         roleBindings:

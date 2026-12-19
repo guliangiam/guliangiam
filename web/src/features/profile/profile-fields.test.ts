@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
+  PROFILE_BASIC_FIELDS,
+  PROFILE_BASIC_FIELD_NAMES,
   PROFILE_EXTENDED_FIELDS,
   PROFILE_EXTENDED_FIELD_NAMES,
   buildSelfProfilePatch,
@@ -12,22 +14,23 @@ import type { AccountItemsMap } from "@/features/account-items/useAccountItems";
  */
 describe("profile field descriptors", () => {
   it("declares a stable order and unique field names", () => {
+    // DES-014 §5.4：性别/生日/语言属于基本资料，地域字段留在扩展资料。
+    expect(PROFILE_BASIC_FIELD_NAMES).toEqual(["gender", "birthday", "language"]);
     expect(PROFILE_EXTENDED_FIELD_NAMES).toEqual([
       "homepage",
       "education",
-      "language",
       "countryCode",
       "region",
       "location",
-      "gender",
-      "birthday",
       "bio",
     ]);
+    const allNames = [...PROFILE_BASIC_FIELD_NAMES, ...PROFILE_EXTENDED_FIELD_NAMES];
+    expect(new Set(allNames).size).toBe(allNames.length);
     expect(new Set(PROFILE_EXTENDED_FIELD_NAMES).size).toBe(PROFILE_EXTENDED_FIELDS.length);
   });
 
   it("maps every field to an account-item name so organization rules always apply", () => {
-    for (const field of PROFILE_EXTENDED_FIELDS) {
+    for (const field of [...PROFILE_BASIC_FIELDS, ...PROFILE_EXTENDED_FIELDS]) {
       expect(field.accountItem.length).toBeGreaterThan(0);
       expect(field.labelKey.length).toBeGreaterThan(0);
     }

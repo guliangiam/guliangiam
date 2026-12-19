@@ -8,6 +8,7 @@ import {
 } from "@/features/account-items/useAccountItems";
 import type { ProfileFieldPolicy } from "@/features/profile/field-policy";
 import {
+  PROFILE_BASIC_FIELDS,
   PROFILE_EXTENDED_FIELDS,
   type ProfileFieldDescriptor,
   type ProfileFieldName,
@@ -35,6 +36,11 @@ export type ProfileFormFieldsProps = {
   birthdayControl?: "date" | "text";
   /** 两列布局（≥768px），单列用于窄屏或嵌在卡片内。 */
   columns?: 1 | 2;
+  /**
+   * 渲染哪些字段组（DES-014 §5.4）。账户中心把基本资料与扩展资料放在两张卡片里，
+   * 因此需要分开渲染；缺省只渲染扩展资料，保持既有调用点行为。
+   */
+  sections?: readonly ("basic" | "extended")[];
 };
 
 function fieldLabel(
@@ -50,8 +56,9 @@ function fieldLabel(
 /**
  * 共享资料字段渲染器（DES-014 §6.1 `ProfileFormFields`）。
  *
- * 只负责「扩展资料」分区：显示名与联系方式的归属在账户中心是基本资料、
- * 在用户详情是 UserBasicTab，纳入同一渲染器会与既有分区重复注册同名字段。
+ * 按 `sections` 渲染「基本资料」与「扩展资料」两组字段；显示名与联系方式的
+ * 归属仍由页面卡片决定（账户中心的基本资料卡片、用户详情的 UserBasicTab），
+ * 避免同名字段在同一个 Form 里被重复注册。
  */
 export function ProfileFormFields({
   policy,
@@ -59,9 +66,17 @@ export function ProfileFormFields({
   labelOverrides,
   birthdayControl = "text",
   columns = 2,
+  sections = ["extended"],
 }: ProfileFormFieldsProps) {
   const { t } = useTranslation("resource");
   const { t: tc } = useTranslation("common");
+
+  // 基本资料在前（DES-014 §5.4 顺序），扩展资料在后；两组共用一个渲染循环，
+  // 字段清单只来自 descriptors，页面不得再写第二份 Form.Item 映射。
+  const fields = [
+    ...(sections.includes("basic") ? PROFILE_BASIC_FIELDS : []),
+    ...(sections.includes("extended") ? PROFILE_EXTENDED_FIELDS : []),
+  ];
 
   const rulesFor = (field: ProfileFieldDescriptor, baseline: Rule[] = []): Rule[] =>
     buildAccountItemRules(accountItems ?? {}, field.accountItem, baseline, {
@@ -83,7 +98,7 @@ export function ProfileFormFields({
 
   return (
     <Row gutter={16}>
-      {PROFILE_EXTENDED_FIELDS.map((field) => {
+      {fields.map((field) => {
         const fieldPolicy = policy(field.accountItem);
         if (!fieldPolicy.visible) return null;
         const disabled = !fieldPolicy.editable;

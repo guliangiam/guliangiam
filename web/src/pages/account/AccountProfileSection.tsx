@@ -179,6 +179,15 @@ export function AccountProfileSection({
               <Input disabled={isDisabled("Display name")} />
             </Form.Item>
           )}
+          {/* 性别/生日/语言归属基本资料（DES-014 §5.4），与显示名同一张卡片；
+              扩展资料卡片只保留地域与自由文本字段。 */}
+          <ProfileFormFields
+            policy={policy}
+            accountItems={itemsMap}
+            birthdayControl="text"
+            sections={["basic"]}
+            labelOverrides={{ location: "account.location" }}
+          />
         </FormSection>
         <FormSection title={t("user.profileSection")} description={t("user.profileSectionDesc")}>
           {isVisible("Email") && (

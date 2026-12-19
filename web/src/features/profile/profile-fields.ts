@@ -38,11 +38,23 @@ export type ProfileFieldDescriptor = {
 };
 
 /**
- * 扩展资料分区的固定顺序。设计基线要求两页顺序一致，因此顺序只在这里定义。
+ * 基本资料分区（DES-014 §5.4）。设计顺序为显示名、名、姓、头像、性别、生日、语言；
+ * 名/姓与头像不在资料表单里（schema 无对应列，头像在身份概览出现一次），
+ * 因此这里只承载性别、生日、语言三项，显示名仍由页面的基本资料卡片直接渲染。
  */
-export const PROFILE_EXTENDED_FIELDS: readonly ProfileFieldDescriptor[] = [
-  { name: "homepage", control: "url", accountItem: "Homepage", labelKey: "user.homepage" },
-  { name: "education", control: "text", accountItem: "Education", labelKey: "user.education" },
+export const PROFILE_BASIC_FIELDS: readonly ProfileFieldDescriptor[] = [
+  {
+    name: "gender",
+    control: "gender",
+    accountItem: "Gender",
+    labelKey: "user.gender",
+  },
+  {
+    name: "birthday",
+    control: "birthday",
+    accountItem: "Birthday",
+    labelKey: "user.birthday",
+  },
   {
     name: "language",
     control: "language",
@@ -50,6 +62,15 @@ export const PROFILE_EXTENDED_FIELDS: readonly ProfileFieldDescriptor[] = [
     labelKey: "language",
     labelNamespace: "common",
   },
+] as const;
+
+/**
+ * 扩展资料分区的固定顺序。设计基线要求两页顺序一致，因此顺序只在这里定义。
+ * 地域字段（国家/地区、省份、所在地）留在扩展资料，基本资料不再重复承载。
+ */
+export const PROFILE_EXTENDED_FIELDS: readonly ProfileFieldDescriptor[] = [
+  { name: "homepage", control: "url", accountItem: "Homepage", labelKey: "user.homepage" },
+  { name: "education", control: "text", accountItem: "Education", labelKey: "user.education" },
   {
     name: "countryCode",
     control: "country",
@@ -58,10 +79,12 @@ export const PROFILE_EXTENDED_FIELDS: readonly ProfileFieldDescriptor[] = [
   },
   { name: "region", control: "text", accountItem: "Region", labelKey: "user.province" },
   { name: "location", control: "text", accountItem: "Location", labelKey: "user.location" },
-  { name: "gender", control: "gender", accountItem: "Gender", labelKey: "user.gender" },
-  { name: "birthday", control: "birthday", accountItem: "Birthday", labelKey: "user.birthday" },
   { name: "bio", control: "textarea", accountItem: "Bio", labelKey: "user.bio" },
 ] as const;
+
+export const PROFILE_BASIC_FIELD_NAMES: readonly ProfileFieldName[] = PROFILE_BASIC_FIELDS.map(
+  (field) => field.name,
+);
 
 export const PROFILE_EXTENDED_FIELD_NAMES: readonly ProfileFieldName[] =
   PROFILE_EXTENDED_FIELDS.map((field) => field.name);

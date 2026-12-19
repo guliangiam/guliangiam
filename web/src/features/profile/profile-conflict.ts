@@ -5,10 +5,10 @@
  * 修改的字段」清单，唯一可靠的来源是把用户打开表单时的基线快照，与 412 后重新
  * 拉取的最新快照逐字段比对：两者不同即为他人（或其他标签页）写入的值。
  *
- * 清单本身仍来自 {@link PROFILE_EXTENDED_FIELDS}，不新增第二份字段表。
+ * 清单本身仍来自字段描述符（基本资料 + 扩展资料），不新增第二份字段表。
  */
 
-import { PROFILE_EXTENDED_FIELDS } from "./profile-fields";
+import { PROFILE_BASIC_FIELDS, PROFILE_EXTENDED_FIELDS } from "./profile-fields";
 
 /** 参与冲突比对的最小快照；`UserDetail` 结构上是它的超集。 */
 export type ProfileConflictSnapshot = {
@@ -28,7 +28,9 @@ const CORE_FIELDS: readonly ConflictField[] = [
 
 const CONFLICT_FIELDS: readonly ConflictField[] = [
   ...CORE_FIELDS,
-  ...PROFILE_EXTENDED_FIELDS.map((field) => ({
+  // 基本资料（性别/生日/语言）与扩展资料都要参与比对：412 的字段清单
+  // 不能因为分组调整而漏掉基本资料。
+  ...[...PROFILE_BASIC_FIELDS, ...PROFILE_EXTENDED_FIELDS].map((field) => ({
     name: field.name,
     labelKey: field.labelKey,
     namespace: field.labelNamespace ?? "resource",

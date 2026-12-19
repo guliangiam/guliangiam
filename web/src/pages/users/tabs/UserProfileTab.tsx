@@ -49,7 +49,12 @@ export default function UserProfileTab({
 
   return (
     <>
-      <ProfileFormFields policy={policy} accountItems={fieldPermissions} birthdayControl="date" />
+      <ProfileFormFields
+        policy={policy}
+        accountItems={fieldPermissions}
+        birthdayControl="date"
+        sections={["basic", "extended"]}
+      />
       {legacyBirthday && (
         <Alert
           type="warning"
