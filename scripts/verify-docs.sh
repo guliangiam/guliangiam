@@ -437,6 +437,9 @@ if [[ "${RUN_CODE_CHECKS:-0}" == "1" ]]; then
   # adapters/models 补 is_enabled 谓词时只改了 SQL，两个列表接口因此每次请求必败，
   # 而当时 15 项门禁全绿。
   run_gate check-sql-args python3 scripts/check-sql-args.py
+  # 动态 SQL 残留允许清单：querykit 收口后仍在自拼 SQL 的点必须逐个登记 reason/evidence，
+  # 否则「剩下的」会静默变成「忘记的」，下一个人照着旧模式复制回去。
+  run_gate check-dynamic-sql-allowlist python3 scripts/check-dynamic-sql-allowlist.py
   run_gate check-scan-columns python3 scripts/check-scan-columns.py
   # goroutine 安全：长期运行的后台 goroutine 必须由 recover.SafeGo 包裹，否则一次 panic
   # 会击穿整个进程（Worker/cleanup loop/refresh loop 均属长期运行）。
