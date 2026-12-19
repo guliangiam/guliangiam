@@ -2,7 +2,6 @@ import type { FormInstance } from "antd";
 import { Alert, Col, Form, Input, Row, Select, Space, Switch, Tag } from "antd";
 import { useTranslation } from "react-i18next";
 import { FormSection } from "@/shared/ui/FormSection";
-import { ImageCropUpload } from "@/shared/ui/ImageCropUpload";
 import { ProfileFormFields } from "@/shared/ui/ProfileFormFields";
 import { ResetContactModal } from "@/shared/ui/ResetContactModal";
 import { createProfilePolicyResolver } from "@/features/profile/field-policy";
@@ -16,17 +15,13 @@ import {
   type AccountItemsMap,
 } from "@/features/account-items/useAccountItems";
 
-/** 资料分区的四个独立锚点（DES-014 §5.1）；页面按 `?tab=` 只渲染其中一个。 */
-export type UserBasicSection = "overview" | "basic" | "contact" | "attributes";
+/** 资料分区中由本组件承载的三张卡（DES-014 §5.5）。 */
+export type UserBasicSection = "basic" | "contact" | "attributes";
 
 interface UserBasicTabProps {
   form: FormInstance<UserDetailFormValues>;
   /** 本实例渲染哪一张卡片；缺省渲染全部（兼容既有调用点与单测）。 */
   section?: UserBasicSection;
-  owner?: string;
-  /** Human-readable organization name; `owner` keeps carrying the UUID. */
-  organizationName?: string;
-  name?: string;
   userId?: string;
   organizationId?: string;
   currentCountryCode?: string;
@@ -38,23 +33,16 @@ interface UserBasicTabProps {
 }
 
 /**
- * 用户详情·资料分区的管理面版式（DES-014 §5.4 / §5.1）。
+ * 用户详情·资料分区的三张独立卡片（DES-014 §5.1 / §5.5）。
  *
- * 页面按 `section` 渲染四张独立卡片，各自拥有导航锚点，仍属同一 `<form>`
- * 与同一次保存：
- *   身份概览（组织/用户名/头像，头像只在这里出现一次）→
- *   基本资料（显示名、名、姓、性别、生日、语言，与账户中心同源渲染）→
- *   联系与验证（邮箱、手机号 + 验证状态与重置入口）→
- *   账号属性（类型、状态、管理员标记、标签、外部 ID）。
- * 字段清单与校验只来自 `ProfileFormFields` 与组织账户项，页面不再手写
- * 第二份 `Form.Item` 名字/标签映射（§5.4 约束 3）。
+ * 基本资料（显示名、名、姓、性别、生日、语言）、联系与验证（邮箱、手机号 +
+ * 验证状态与重置入口）、账号属性（外部 ID、类型、状态、管理员标记、标签）。
+ * 身份概览是页头摘要（`UserIdentitySummary`），扩展资料由 `UserProfileTab`
+ * 承载；这里不再出现头像，避免同一字段两个入口（§5.4 约束 1）。
  */
 export default function UserBasicTab({
   form,
   section,
-  owner,
-  organizationName,
-  name,
   userId,
   organizationId,
   currentCountryCode,
@@ -92,46 +80,6 @@ export default function UserBasicTab({
 
   return (
     <>
-      {show("overview") && (
-        <FormSection title={t("resource:user.identityOverviewSection")}>
-          <Row gutter={16}>
-            {isFieldVisible(fp, "Organization") && (
-              <Col xs={24} sm={12} md={12}>
-                <Form.Item label={t("organization")} name="owner">
-                  {/* 表单值仍是组织 UUID；仅把展示换成组织名，避免暴露不可读 id。 */}
-                  <Select
-                    disabled
-                    options={owner ? [{ value: owner, label: organizationName || owner }] : []}
-                  />
-                </Form.Item>
-              </Col>
-            )}
-            {isFieldVisible(fp, "Name") && (
-              <Col xs={24} sm={12} md={12}>
-                <Form.Item label={t("name")} name="name">
-                  <Input disabled />
-                </Form.Item>
-              </Col>
-            )}
-            {isFieldVisible(fp, "Avatar") && (
-              <Col xs={24} sm={12} md={12}>
-                <Form.Item label={t("resource:user.avatar")} data-help-field="avatar">
-                  <ImageCropUpload
-                    value={form.getFieldValue("avatarUrl")}
-                    onChange={(url) => form.setFieldValue("avatarUrl", url)}
-                    tag="avatar"
-                    owner={owner}
-                    name={name}
-                    shape="circle"
-                    label={t("uploadPhoto")}
-                    disabled={isFieldDisabled(fp, "Avatar")}
-                  />
-                </Form.Item>
-              </Col>
-            )}
-          </Row>
-        </FormSection>
-      )}
       {show("basic") && (
         <FormSection
           title={t("resource:user.basicSection")}
@@ -292,7 +240,7 @@ export default function UserBasicTab({
               </Col>
             )}
             {/* 管理员开关从「账号与权限」合并至此：与 userType 同属账号身份，
-              避免两处都能改管理员属性。 */}
+                避免两处都能改管理员属性。 */}
             {canAdminUsers && isFieldVisible(fp, "User type") && (
               <Col xs={24} sm={12} md={12}>
                 <Form.Item

@@ -58,10 +58,10 @@ describe("UserBasicTab DES-014 §5.4 layout", () => {
     expect(screen.getByLabelText("language")).toBeInTheDocument();
   });
 
-  it("keeps the avatar in the identity overview only", () => {
+  it("never renders the avatar upload inside the profile cards", () => {
+    // 头像只属于页头身份概览（DES-014 §5.4 约束 1 / §5.5）。
     render(<Harness />);
-    expect(screen.getAllByText("avatar-upload")).toHaveLength(1);
-    expect(screen.getByText("resource:user.identityOverviewSection")).toBeInTheDocument();
+    expect(screen.queryByText("avatar-upload")).not.toBeInTheDocument();
   });
 
   it("blocks submission when displayName is empty", async () => {

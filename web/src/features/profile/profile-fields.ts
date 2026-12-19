@@ -118,8 +118,21 @@ export const PROFILE_EXTENDED_FIELDS: readonly ProfileFieldDescriptor[] = [
     labelKey: "user.countryCode",
   },
   { name: "region", control: "text", accountItem: "Region", labelKey: "user.province" },
-  { name: "location", control: "text", accountItem: "Location", labelKey: "user.location" },
-  { name: "bio", control: "textarea", accountItem: "Bio", labelKey: "user.bio" },
+  // DES-014 §5.5：扩展资料桌面两列时，所在地与简介整行，其余各占一列。
+  {
+    name: "location",
+    control: "text",
+    accountItem: "Location",
+    labelKey: "user.location",
+    fullWidth: true,
+  },
+  {
+    name: "bio",
+    control: "textarea",
+    accountItem: "Bio",
+    labelKey: "user.bio",
+    fullWidth: true,
+  },
 ] as const;
 
 export const PROFILE_BASIC_FIELD_NAMES: readonly ProfileFieldName[] = PROFILE_BASIC_FIELDS.map(

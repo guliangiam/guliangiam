@@ -955,6 +955,21 @@ describe("UserDetailPage profile-style saves", () => {
     expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ["users"] });
   });
 
+  it("switches to the section holding the first validation error (UXF16)", async () => {
+    const user = userEvent.setup();
+    const { router } = renderPage("/users/built-in/alice?tab=extended");
+    // 显示名必填：清空后在「扩展资料」分区点保存，错误落在基本资料分区。
+    const displayName = await screen.findByLabelText("displayName");
+    await user.clear(displayName);
+    await user.click(screen.getByRole("button", { name: "save" }));
+
+    // profile 是默认分区，写回时会被折叠成「无 tab 参数」；关键是离开 extended。
+    await waitFor(() => expect(router.state.location.search).not.toContain("tab=extended"));
+    await waitFor(() => expect(displayName).toHaveAttribute("aria-invalid", "true"));
+    // 导航高亮跟随切到的分区（aria-current=location；不同落位方案可能渲染多份）。
+    expect(document.querySelectorAll('[aria-current="location"]').length).toBeGreaterThan(0);
+  });
+
   it("lists the fields another writer changed when PUT /profile returns 412", async () => {
     const user = userEvent.setup();
     renderPage();
@@ -1441,8 +1456,9 @@ describe("UserDetailPage MFA side effects", () => {
 
 describe("UserDetailPage section navigation", () => {
   it("renders each business section as one anchor with a matching nav entry", async () => {
-    // DES-014 §5.1：资料分区分成 5 个独立锚点，加上实名/身份/权限/凭证/MFA/会话/资产。
-    expect(USER_DETAIL_TABS).toHaveLength(12);
+    // DES-014 §5.1/§5.5：资料拆为 profile/contact/extended 三条 Tab，身份概览走
+    // 页头摘要，账号属性并入 account；连同实名/身份/权限/凭证/MFA/会话/资产共 10 条。
+    expect(USER_DETAIL_TABS).toHaveLength(10);
     renderPage();
 
     for (const tab of USER_DETAIL_TABS) {

@@ -17,6 +17,7 @@ import { ProviderSelect } from "@/shared/ui/ProviderSelect";
 import { GlFormRow } from "@/shared/ui/GlForm";
 import ConsentTable from "@/shared/ui/ConsentTable";
 import { SectionNavShell } from "@/features/section-nav/SectionNavShell";
+import UserIdentitySummary from "./UserIdentitySummary";
 import type { SectionNavItem } from "@/features/section-nav/types";
 import { QueryErrorResult } from "@/shared/ui/QueryErrorResult";
 import { usePermissions } from "@/shared/hooks/usePermissions";
@@ -44,7 +45,12 @@ import { buildMfaSetupUrl } from "@/shared/lib/auth-mfa-setup";
 import { useUserDetailPageQueries } from "./useUserDetailPageQueries";
 import { useUserDetailPageActions } from "./useUserDetailPageActions";
 import IdvVerifyQrModal from "./IdvVerifyQrModal";
-import { USER_DETAIL_TABS, resolveUserDetailTab } from "./user-detail-tabs";
+import {
+  USER_DETAIL_DEFAULT_TAB,
+  USER_DETAIL_TABS,
+  resolveUserDetailTab,
+  resolveUserDetailTabForField,
+} from "./user-detail-tabs";
 import type { UserDetailTabEntry, UserDetailTabKey } from "./user-detail-tabs";
 import { getBool, getStr } from "./tabs/types";
 import type { UserDetailFormValues } from "./tabs/types";
@@ -76,12 +82,27 @@ export default function UserDetailPage() {
     setSearchParams(
       (prev) => {
         const next = new URLSearchParams(prev);
-        if (tab === "basic") next.delete("tab");
+        if (tab === USER_DETAIL_DEFAULT_TAB) next.delete("tab");
         else next.set("tab", tab);
         return next;
       },
       { replace: true },
     );
+  };
+
+  // UXF16：保存校验失败时切到错误所在分区。ResourceFormPage 负责聚焦首个
+  // 错误字段；这里只改深链并滚动锚点，避免错误提示落在当前看不到的分区。
+  const focusSectionForFields = (fields: string[]) => {
+    const next = resolveUserDetailTabForField(fields[0]);
+    if (!next || next === activeTab) return;
+    handleTabChange(next);
+    requestAnimationFrame(() => {
+      const anchor = document.getElementById(`user-section-${next}`);
+      // jsdom/旧 WebView 可能没有 scrollIntoView；聚焦由 ResourceFormPage 负责。
+      if (typeof anchor?.scrollIntoView === "function") {
+        anchor.scrollIntoView({ behavior: "smooth", block: "start" });
+      }
+    });
   };
 
   // 分区导航为锚点滚动后，`?tab=<tab key>` 仍是唯一深链参数：地址栏变化（含
@@ -97,7 +118,7 @@ export default function UserDetailPage() {
     setSearchParams(
       (prev) => {
         const next = new URLSearchParams(prev);
-        if (canonical === "basic") next.delete("tab");
+        if (canonical === USER_DETAIL_DEFAULT_TAB) next.delete("tab");
         else next.set("tab", canonical);
         return next;
       },
@@ -284,14 +305,11 @@ export default function UserDetailPage() {
 
   // ─── Sections ────────────────────────────────────────────
 
-  // 资料分区按 DES-014 §5.1 拆成独立锚点：身份概览 / 基本资料 / 联系与验证 /
-  // 扩展资料 / 账号属性各自一张卡片；其余业务维度仍各自成区。所有分区共用一个
-  // <form> 与同一次保存，导航条目由 orderedTabs 派生。
+  // 资料分区按 DES-014 §5.5 拆为三条 Tab：profile（基本资料）/ contact（联系与验证）/
+  // extended（扩展资料）；身份概览是页头摘要（不占 Tab），账号属性并入 account 顶部。
+  // 所有分区共用一个 <form> 与同一次保存，导航条目由 orderedTabs 派生。
   const basicSectionProps = {
     form,
-    owner: user?.organizationId,
-    organizationName: organizationDisplayName,
-    name: user?.username,
     userId: user?.id,
     organizationId: user?.organizationId,
     currentCountryCode: user?.profile?.countryCode as string | undefined,
@@ -301,12 +319,7 @@ export default function UserDetailPage() {
     onContactUpdated: () => void refetchUser(),
   };
   const tabChildren: Record<UserDetailTabKey, ReactNode> = {
-    overview: (
-      <div className="gl-section-stack">
-        <UserBasicTab {...basicSectionProps} section="overview" />
-      </div>
-    ),
-    basic: (
+    profile: (
       <div className="gl-section-stack">
         <UserBasicTab {...basicSectionProps} section="basic" />
       </div>
@@ -314,8 +327,8 @@ export default function UserDetailPage() {
     contact: (
       <div className="gl-section-stack">
         <UserBasicTab {...basicSectionProps} section="contact" />
-        {/* 地址子模块自「实名与属性」迁入「资料」：主表单只保留常用地址字段，
-            多地址集合仍走 PATCH collections 持久化。 */}
+        {/* 地址集合随「联系与验证」：主表单只保留常用地址字段，
+            多地址集合仍走 PATCH collections 持久化（§5.5 裁决一.3）。 */}
         <FormSection
           title={t("resource:user.addresses")}
           description={t("resource:user.address.hint", {
@@ -326,7 +339,7 @@ export default function UserDetailPage() {
         </FormSection>
       </div>
     ),
-    profile: (
+    extended: (
       <div className="gl-section-stack">
         <UserProfileTab
           customProperties={customProperties}
@@ -335,11 +348,6 @@ export default function UserDetailPage() {
           readOnly={!canWrite}
           fieldPermissions={fieldPermissions}
         />
-      </div>
-    ),
-    attributes: (
-      <div className="gl-section-stack">
-        <UserBasicTab {...basicSectionProps} section="attributes" />
       </div>
     ),
     realname: (
@@ -376,19 +384,25 @@ export default function UserDetailPage() {
         onLinkIdentity={handleLinkIdentity}
       />
     ),
-    account: user ? (
-      <UserAccountTab
-        user={user}
-        signupApplicationName={queries.signupApplicationName}
-        roleNameById={roleNameById}
-        groupNameById={groupNameById}
-        effectivePermissions={queries.effectivePermissions}
-        onRemoveRole={handleRemoveRole}
-        onAddRole={openAddRole}
-        onRemoveGroup={handleRemoveGroup}
-        onAddGroup={openAddGroup}
-      />
-    ) : null,
+    account: (
+      <div className="gl-section-stack">
+        {/* 账号属性置顶（DES-014 §5.1 第 7 行 / §5.5），其后是角色、组与权限。 */}
+        <UserBasicTab {...basicSectionProps} section="attributes" />
+        {user && (
+          <UserAccountTab
+            user={user}
+            signupApplicationName={queries.signupApplicationName}
+            roleNameById={roleNameById}
+            groupNameById={groupNameById}
+            effectivePermissions={queries.effectivePermissions}
+            onRemoveRole={handleRemoveRole}
+            onAddRole={openAddRole}
+            onRemoveGroup={handleRemoveGroup}
+            onAddGroup={openAddGroup}
+          />
+        )}
+      </div>
+    ),
     credentials: (
       <UserCredentialsTab
         user={user}
@@ -479,19 +493,12 @@ export default function UserDetailPage() {
   }));
 
   // ─── Active-tab save wiring ──────────────────────────────
-  // 每个分区都显示同一组「重置 / 保存」按钮。主阶段按分区决定：资料组
-  // （overview/basic/contact/profile/attributes）与权限 → PATCH /users + PUT /profile
-  // （地址集合随资料一起提交 PATCH /collections），credentials → PUT /credentials；
+  // 每个分区都显示同一组「重置 / 保存」按钮。主阶段按分区决定：资料三 Tab
+  // （profile/contact/extended）与权限 → PATCH /users + PUT /profile（地址集合随
+  // 联系与验证一起提交 PATCH /collections），credentials → PUT /credentials；
   // 其余分区只提交确实有改动的阶段，保证按钮存在且不会产生空写入。
   const savePending = saveAllMutation.isPending;
-  const mainSaveTabs = new Set<UserDetailTabKey>([
-    "overview",
-    "basic",
-    "contact",
-    "profile",
-    "attributes",
-    "account",
-  ]);
+  const mainSaveTabs = new Set<UserDetailTabKey>(["profile", "contact", "extended", "account"]);
   const activeSave: {
     save: (values: UserDetailFormValues) => void | boolean | Promise<void | boolean>;
     pending: boolean;
@@ -513,6 +520,7 @@ export default function UserDetailPage() {
       fieldLabels={fieldLabels}
       fieldAliases={fieldAliases}
       onFinish={activeSave.save}
+      onValidationError={focusSectionForFields}
       saving={activeSave.pending}
       submitPermission={{ permission: "users:write", resource: "users" }}
       onCancel={() => navigate("/users")}
@@ -533,6 +541,20 @@ export default function UserDetailPage() {
       draftRoute="user"
       draftEntityId={user?.id}
     >
+      {/* 身份概览：页头只读摘要，不占 Tab（DES-014 §5.1 第 1 行 / §5.5）；
+          头像只在这里出现一次，编辑入口跳到 `?tab=profile`。 */}
+      <div className="gl-section-stack" style={{ marginBottom: 16 }}>
+        <UserIdentitySummary
+          form={form}
+          owner={user?.organizationId}
+          username={user?.username}
+          displayName={user?.displayName}
+          organizationName={organizationDisplayName}
+          status={user?.status}
+          onEdit={() => handleTabChange("profile")}
+        />
+      </div>
+
       {/* 分区导航：所有分区同时挂载、单列堆叠，由 SectionNavShell 在右锚点 /
           左二级 / 顶部横条之间切换落位；`?tab=<tab key>` 深链保持可用。 */}
       <SectionNavShell

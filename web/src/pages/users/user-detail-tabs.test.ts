@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { USER_DETAIL_TAB_KEYS, resolveUserDetailTab } from "./user-detail-tabs";
+import {
+  USER_DETAIL_DEFAULT_TAB,
+  USER_DETAIL_TAB_KEYS,
+  resolveUserDetailTab,
+  resolveUserDetailTabForField,
+} from "./user-detail-tabs";
 
 describe("resolveUserDetailTab", () => {
   it("keeps every canonical section key", () => {
@@ -8,12 +13,13 @@ describe("resolveUserDetailTab", () => {
     }
   });
 
-  it("folds the old 12-tab keys into the merged business sections", () => {
-    // 「扩展资料」自 2026-12-20 起是独立分区（DES-014 §5.1），
-    // 自定义属性仍折叠进该分区。
-    expect(resolveUserDetailTab("profile")).toBe("profile");
+  it("folds the old profile keys into the profile section", () => {
+    // DES-014 §5.5：basic 保留为别名并解析为 profile；自定义属性等旧写法同样折叠。
+    expect(resolveUserDetailTab("basic")).toBe("profile");
+    expect(resolveUserDetailTab("overview")).toBe("profile");
     expect(resolveUserDetailTab("properties")).toBe("profile");
     expect(resolveUserDetailTab("custom")).toBe("profile");
+    expect(resolveUserDetailTab("attributes")).toBe("profile");
     expect(resolveUserDetailTab("real-name")).toBe("realname");
     expect(resolveUserDetailTab("consents")).toBe("sessions");
     expect(resolveUserDetailTab("finance")).toBe("assets");
@@ -22,12 +28,32 @@ describe("resolveUserDetailTab", () => {
 
   it("is case-insensitive for legacy values", () => {
     expect(resolveUserDetailTab("managedAccounts")).toBe("assets");
-    expect(resolveUserDetailTab("  ")).toBe("basic");
+    expect(resolveUserDetailTab("  ")).toBe(USER_DETAIL_DEFAULT_TAB);
   });
 
-  it("falls back to basic for unknown values", () => {
-    expect(resolveUserDetailTab("unknown")).toBe("basic");
-    expect(resolveUserDetailTab("")).toBe("basic");
-    expect(resolveUserDetailTab(null)).toBe("basic");
+  it("falls back to profile for unknown values", () => {
+    expect(USER_DETAIL_DEFAULT_TAB).toBe("profile");
+    expect(resolveUserDetailTab("unknown")).toBe("profile");
+    expect(resolveUserDetailTab("")).toBe("profile");
+    expect(resolveUserDetailTab(null)).toBe("profile");
+  });
+});
+
+describe("resolveUserDetailTabForField", () => {
+  it("maps every profile field to the section that renders it", () => {
+    expect(resolveUserDetailTabForField("displayName")).toBe("profile");
+    expect(resolveUserDetailTabForField("birthday")).toBe("profile");
+    expect(resolveUserDetailTabForField("email")).toBe("contact");
+    expect(resolveUserDetailTabForField("phone")).toBe("contact");
+    expect(resolveUserDetailTabForField("homepage")).toBe("extended");
+    expect(resolveUserDetailTabForField("affiliation")).toBe("extended");
+    expect(resolveUserDetailTabForField("accountStatus")).toBe("account");
+    expect(resolveUserDetailTabForField("idCard")).toBe("realname");
+  });
+
+  it("normalizes nested collection paths and ignores unknown fields", () => {
+    expect(resolveUserDetailTabForField("addresses[0].city")).toBe("contact");
+    expect(resolveUserDetailTabForField("mfaMethods[0].type")).toBeUndefined();
+    expect(resolveUserDetailTabForField(undefined)).toBeUndefined();
   });
 });
