@@ -60,7 +60,7 @@ classification: internal
 
 涉及文件：`docs/design/refactor/*`（新增）、`docs/design/README.md`、`docs/README.md`、`docs/engineering/document-templates.md`（如需补充模板要素）、引用 `.trae/documents/sdlc-evidence/*` 的 37 份文档、`docs/traceability-matrix.md`（生成物，经 `gen_traceability.py` 重生成）、`CHANGELOG.md`。
 
-主要动作：把仍有效的证据迁入仓库受控目录并在文档中改指向；失效证据删除引用并改引当前代码锚点；`baseline` 统一为可达提交；修正 `docs/design/README.md` 第 84 行关于追溯根目录的过期表述与 `web/vitest.config.ts` 的套件规模注释；修复 `gofmt` 报告的 12 个文件格式差异，使格式门禁与当前 Go 工具链一致。
+主要动作：把仍有效的证据迁入仓库受控目录并在文档中改指向；失效证据删除引用并改引当前代码锚点；`baseline` 统一为可达提交；修正 `web/vitest.config.ts` 的套件规模注释；修复 `gofmt` 报告的 12 个文件格式差异，使格式门禁与当前 Go 工具链一致。
 
 验收标准：`check-doc-links.py` 零断链；`check_sdlc_docs.py --root docs` 零问题；`gen_traceability.py --check` 零差异；`gofmt -l .` 输出为空；每份受控文档含文档 ID、版本记录、责任人、关联工件、状态。
 
