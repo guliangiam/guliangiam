@@ -3,7 +3,7 @@ package casbin
 import (
 	"context"
 	"fmt"
-	"log"
+	"log/slog"
 	"strings"
 
 	"github.com/casbin/casbin/v3/model"
@@ -56,8 +56,10 @@ func (s Store) LoadPolicy(m model.Model) error {
 		}
 	}
 	if skippedPtypes > 0 || trimmedRules > 0 {
-		log.Printf("casbin policy load normalized rows: enforcer_id=%s skipped_ptypes=%d trimmed_rules=%d",
-			s.enforcerID, skippedPtypes, trimmedRules)
+		slog.Warn("casbin policy load normalized rows",
+			"enforcer_id", s.enforcerID,
+			"skipped_ptypes", skippedPtypes,
+			"trimmed_rules", trimmedRules)
 	}
 	return rows.Err()
 }

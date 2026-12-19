@@ -1031,7 +1031,10 @@ func newTestApp(overrides ...func(*applications.Application)) *applications.Appl
 		Slug:                testAppName,
 		ClientID:            testAppClientID,
 		EnableSigninSession: true,
-		UpdatedAt:           now,
+		// 与 schema 默认值一致（enable_signup BOOLEAN NOT NULL DEFAULT TRUE）；
+		// 零值 false 会让注册用例误判为「应用关闭注册」。
+		EnableSignup: true,
+		UpdatedAt:    now,
 	}
 	for _, fn := range overrides {
 		fn(app)

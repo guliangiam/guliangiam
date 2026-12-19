@@ -25,7 +25,7 @@ func (s Service) matchIssuedCode(ctx context.Context, organizationID, expectedUs
 	case VerificationTypeEmail, VerificationTypePhone:
 		// valid
 	default:
-		return nil, apperrors.NewInvalidArgument("verification type must be \"email\" or \"phone\"")
+		return nil, apperrors.NewWithMeta(apperrors.CodeUnprocessableEntity, "verification type must be \"email\" or \"phone\"", map[string]any{"field": "verificationType", "value": verificationType, "allowed": []string{"email", "phone"}})
 	}
 	if recipient == "" || code == "" {
 		return nil, apperrors.NewInvalidArgument("recipient and code are required")

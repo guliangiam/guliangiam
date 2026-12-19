@@ -33,12 +33,12 @@ func TestEnsureLocalSigninAllowed(t *testing.T) {
 				DisableSignin: tt.appDisable,
 				SigninMethods: tt.methods,
 			}
-			err := ensureLocalSigninAllowed(organization, application)
-			if tt.wantErr && err == nil {
-				t.Fatal("expected rejection, got nil")
+			allowed := ensureLocalSigninAllowed(organization, application)
+			if tt.wantErr && allowed {
+				t.Fatal("expected rejection, got allowed")
 			}
-			if !tt.wantErr && err != nil {
-				t.Fatalf("unexpected rejection: %v", err)
+			if !tt.wantErr && !allowed {
+				t.Fatal("expected allowed, got rejection")
 			}
 		})
 	}

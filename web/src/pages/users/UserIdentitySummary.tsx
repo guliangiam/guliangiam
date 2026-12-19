@@ -39,7 +39,7 @@ export default function UserIdentitySummary({
   return (
     <FormSection title={t("resource:user.identityOverviewSection")}>
       <Space align="center" size={16} wrap data-help-field="identity-overview">
-        <Space direction="vertical" size={4} align="center">
+        <Space orientation="vertical" size={4} align="center">
           <Avatar size={64} src={avatarUrl || undefined}>
             {resolvedDisplayName.slice(0, 1)}
           </Avatar>
@@ -53,7 +53,7 @@ export default function UserIdentitySummary({
             label={t("uploadPhoto")}
           />
         </Space>
-        <Space direction="vertical" size={4}>
+        <Space orientation="vertical" size={4}>
           <Space size={8} wrap>
             <strong>{resolvedDisplayName}</strong>
             {status && (

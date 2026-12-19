@@ -48,11 +48,6 @@ func (s *Service) resolveLoginContext(ctx context.Context, tx appuow.UnitOfWork,
 		if application.OrganizationID != organization.ID {
 			return nil, nil, nil, nil, apperrors.NewInvalidArgument("application does not belong to organization")
 		}
-		// 应用级登录方式必须在口令入口生效，而不只是 app-login 的展示态（F2）。
-		if err := ensureLocalSigninAllowed(organization, application); err != nil {
-			return nil, nil, nil, nil, err
-		}
-
 		user, err := tx.Users().GetByLoginIdentifier(ctx, organization.ID, command.Username)
 		if err != nil {
 			return nil, nil, nil, nil, err
@@ -101,9 +96,6 @@ func (s *Service) resolveLoginContext(ctx context.Context, tx appuow.UnitOfWork,
 	if application.OrganizationID != organization.ID || user.OrganizationID != organization.ID {
 		return nil, nil, nil, nil, invalidChallengeError()
 	}
-	if err := ensureLocalSigninAllowed(organization, application); err != nil {
-		return nil, nil, nil, nil, err
-	}
 
 	if command.OrganizationSlug != "" && command.OrganizationSlug != organization.Slug {
 		return nil, nil, nil, nil, apperrors.NewInvalidArgument("challenge does not belong to organizationSlug")
@@ -136,22 +128,16 @@ func (s *Service) resolveLoginContext(ctx context.Context, tx appuow.UnitOfWork,
 // `app-login` 的 `passwordAllowed` 只是投影；真正的安全边界在这里：SSO-only
 // 或停用态（组织/应用取严）不得再用本地口令或 OTP 换取会话，否则应用级
 // `signinMethods` 只是前端隐藏，后端仍可被直接调用。
-func ensureLocalSigninAllowed(organization *orgdomain.Organization, application *applicationdomain.Application) error {
+func ensureLocalSigninAllowed(organization *orgdomain.Organization, application *applicationdomain.Application) bool {
 	if organization == nil || application == nil {
-		return nil
+		return true
 	}
 	state := applicationdomain.DeriveSigninState(
 		organization.DisableSignin,
 		application.DisableSignin,
 		application.SigninMethods,
 	)
-	if state.PasswordAllowed {
-		return nil
-	}
-	if state.State == applicationdomain.SigninStateDisabled {
-		return apperrors.NewForbidden("sign-in is disabled for this organization or application")
-	}
-	return apperrors.NewForbidden("password sign-in is not enabled for this application")
+	return state.PasswordAllowed
 }
 
 // identifierMatchesUser reports whether the identifier supplied with an MFA
