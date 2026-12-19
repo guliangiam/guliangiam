@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"regexp"
 	"strings"
 	"time"
 
@@ -173,11 +174,19 @@ func loadPolicy(ctx context.Context, db policyQuerier, enforcerID string, m mode
 
 	skippedPtypes := 0
 	trimmedRules := 0
+	shiftedRows := 0
 	for rows.Next() {
 		var ptype, v0, v1, v2, v3, v4 string
 		var v5 pgtype.Text
 		if err := rows.Scan(&ptype, &v0, &v1, &v2, &v3, &v4, &v5); err != nil {
 			return apperrors.WrapInternalf(err, "scan casbin rule")
+		}
+		if isShiftedPolicyType(v0) {
+			// F6 写入侧把 ptype 当成规则首列落库（v0='p'）；这类行永远匹配不到
+			// 真实请求，但仍会被加载。计数用于驱动 check-casbin-misaligned-policies
+			// 的清理，且不跳过：subject 恰好叫 p/g2 的合法行不能被静默丢弃。
+			shiftedRows++
+			casbinmetrics.PolicyLoadSkippedRowsTotal.WithLabelValues("shifted_ptype").Inc()
 		}
 		sec := "p"
 		if strings.HasPrefix(ptype, "g") {
@@ -219,6 +228,10 @@ func loadPolicy(ctx context.Context, db policyQuerier, enforcerID string, m mode
 	if trimmedRules > 0 {
 		slog.Warn("casbin load trimmed policy rows to the model arity",
 			"enforcer_id", enforcerID, "rows", trimmedRules)
+	}
+	if shiftedRows > 0 {
+		slog.Warn("casbin load found policy rows with the policy type shifted into v0",
+			"enforcer_id", enforcerID, "rows", shiftedRows)
 	}
 	return rows.Err()
 }
@@ -460,6 +473,15 @@ func nonEmpty(vals ...string) []string {
 		}
 	}
 	return result
+}
+
+// shiftedPolicyTypePattern 匹配 casbin 的策略类型（p、g、p2…g2…）。F6 写入
+// 缺陷会把 ptype 当成规则首列，落库成 v0='p'，因此 v0 命中该模式即视为错位行。
+var shiftedPolicyTypePattern = regexp.MustCompile(`^[pg][0-9]*$`)
+
+// isShiftedPolicyType 报告 v0 是否是策略类型被误写进规则首列的形态。
+func isShiftedPolicyType(v0 string) bool {
+	return shiftedPolicyTypePattern.MatchString(v0)
 }
 
 // casbin v3.11 起 buildRoleLinks 对元素数少于角色定义元数的 g 行直接报错，

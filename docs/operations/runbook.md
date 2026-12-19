@@ -34,6 +34,7 @@ classification: internal
 | 版本 | 日期 | 编制/修改角色 | 修改说明 | 评审/批准 |
 |---|---|---|---|---|
 | 1.0.0 | 2026-12-13 | SRE负责人 | 建立启动、数据库、缓存、认证、Outbox、审计、支付、AI 和多方言故障处置步骤 | 待评审 |
+| 1.1.0 | 2026-12-20 | SRE负责人 | 新增 §13.1 Casbin 策略行错位（F6 / OPEN-API-126）的只读核查与受控清理步骤 | 待评审 |
 
 ## 1. 使用规则
 
@@ -246,6 +247,14 @@ classification: internal
 **预期结果**：明确是“配置故障”还是“未实现/未验证能力”；服务不会以静默降级冒充完整可用。
 
 **失败处理**：KingbaseES/GaussDB/openGauss 出现 RLS、GUC、Cast、迁移账本或 SQL 兼容错误时，停止生产流量并回到已验证的 PostgreSQL/旧版本；不得通过关闭 TenantFilter、RLS 或全局异常放行维持服务。MySQL 无同等 RLS，任何跨租户疑似缺陷直接升级安全事件。
+
+### 13.1 Casbin 策略行错位（F6 / OPEN-API-126）
+
+**症状**：角色已按预期授权却持续 403；`/metrics` 的 `guliangiam_casbin_policy_load_skipped_rows_total{reason="shifted_ptype"}` 持续增长；`casbin_rules` 出现 `ptype='p'` 而 `v0='p'` 的行（调用方传 `pType='g'` 时落库为 `v0='g'`）。旧版写入只可能落在 p 段，因此不需要额外的 g 段判定开关。
+
+**只读核查**：`python3 scripts/dev/check-casbin-misaligned-policies.py --dsn "$DATABASE_URL"`。查询包在 `default_transaction_read_only` 内，输出总行数、错位行数、按 ptype 计数、样例行和授权指纹；发现错位行 exit 1。未配置 DSN 时以 `[SKIP]` 退出 0，CI 置 `REQUIRE_CASBIN_ALIGNMENT_CHECK=1` 强制要求真实核查。MySQL 侧暂无同款脚本，按 `shifted_ptype` 指标与等价 SQL 核查。
+
+**清理**：先在管理面按预期重存授权（组关系用 `pType:"g"`），再执行 `--repair --backup-dir <目录>`。脚本强制 `pg_dump` 数据段 + 同库快照表备份，要求输入确认串 `REPAIR <db> <rows>`，删除后复核错位行归零、非错位行授权指纹不变，并用 `--expect` 做 `Enforce` 验收；缺少验收以 exit 3 报告。回滚用 `--restore-from <快照表>`。脚本不推断域或动作，也不会自行重建授权。
 
 ## 14. 退出故障与交接
 

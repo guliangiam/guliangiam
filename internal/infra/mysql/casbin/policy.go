@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"regexp"
 	"strings"
 
 	"github.com/casbin/casbin/v3/model"
@@ -23,10 +24,17 @@ func (s Store) LoadPolicy(m model.Model) error {
 
 	skippedPtypes := 0
 	trimmedRules := 0
+	shiftedRows := 0
 	for rows.Next() {
 		var ptype, v0, v1, v2, v3, v4, v5 string
 		if err := rows.Scan(&ptype, &v0, &v1, &v2, &v3, &v4, &v5); err != nil {
 			return apperrors.WrapInternalf(err, "scan casbin rule")
+		}
+		if isShiftedPolicyType(v0) {
+			// 与 PG 同源：F6 写入侧把 ptype 落成 v0，行永远匹配不到真实请求。
+			// 只计数不跳过，subject 恰好等于 p/g2 的合法行不能被静默丢弃。
+			shiftedRows++
+			casbinmetrics.PolicyLoadSkippedRowsTotal.WithLabelValues("shifted_ptype").Inc()
 		}
 		sec := "p"
 		if ptype != "" && ptype[0] == 'g' {
@@ -58,11 +66,12 @@ func (s Store) LoadPolicy(m model.Model) error {
 			return apperrors.WrapInternalf(err, "add policy to casbin model")
 		}
 	}
-	if skippedPtypes > 0 || trimmedRules > 0 {
+	if skippedPtypes > 0 || trimmedRules > 0 || shiftedRows > 0 {
 		slog.Warn("casbin policy load normalized rows",
 			"enforcer_id", s.enforcerID,
 			"skipped_ptypes", skippedPtypes,
-			"trimmed_rules", trimmedRules)
+			"trimmed_rules", trimmedRules,
+			"shifted_rows", shiftedRows)
 	}
 	return rows.Err()
 }
@@ -219,6 +228,15 @@ func nonEmpty(vals ...string) []string {
 // 与 PG 版一致：casbin v3.11 的 buildRoleLinks 拒绝短于角色定义元数的 g 行，
 // 历史无 domain 的 2 元 g 行补空 domain 后再入模型，避免整库 LoadPolicy 失败。
 // vals 按列位排列（含中间空列），按模型元数补空/截断，不得压缩空列。
+// shiftedPolicyTypePattern 匹配 casbin 的策略类型（p、g、p2…g2…）。F6 写入
+// 缺陷会把 ptype 当成规则首列，落库成 v0='p'，因此 v0 命中该模式即视为错位行。
+var shiftedPolicyTypePattern = regexp.MustCompile(`^[pg][0-9]*$`)
+
+// isShiftedPolicyType 报告 v0 是否是策略类型被误写进规则首列的形态。
+func isShiftedPolicyType(v0 string) bool {
+	return shiftedPolicyTypePattern.MatchString(v0)
+}
+
 // padPolicyRule 把 p 行按模型 policy 元数对齐（保留中间空列、截断元数据尾列）。
 // 返回被截断的非空尾列数量，供加载期告警。
 func padPolicyRule(m model.Model, ptype string, vals []string) ([]string, int) {

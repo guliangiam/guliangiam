@@ -454,6 +454,12 @@ if [[ "${RUN_CODE_CHECKS:-0}" == "1" ]]; then
   # 语句级契约：静态检查看不到类型不匹配、未使用参数序号、多表 UPDATE 同名列歧义与
   # 指向不存在表的仓储；PREPARE 能在有 DSN 时一次覆盖这四类（无 DSN 时跳过并告警）。
   run_gate check-sql-runtime python3 scripts/check-sql-runtime.py
+  # Casbin 错位策略行（F6 / OPEN-API-126）：写入侧缺陷把 ptype 当成规则首列，
+  # 落库成 v0='p'（pType='g' 时是 v0='g'），该行永远匹配不到真实请求，按此授权的
+  # 角色持续 403。默认只读核查，命中即阻断；缺 DSN 时 [SKIP]（CI 置
+  # REQUIRE_CASBIN_ALIGNMENT_CHECK=1 强制）。清理必须人工确认：--repair 会强制
+  # pg_dump + 快照表备份，并用 --expect 做 Enforce 验收；g 行重存用 pType:"g"。
+  run_gate check-casbin-misaligned-policies python3 scripts/dev/check-casbin-misaligned-policies.py
   # 调用点参数个数：pgx 在运行期拒绝 `wrong number of parameters`，而 PREPARE 看不到
   # 调用点——语句绑三个参数、调用只传两个，PREPARE 完全通过，首个请求才失败。给
   # adapters/models 补 is_enabled 谓词时只改了 SQL，两个列表接口因此每次请求必败，
