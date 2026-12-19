@@ -118,6 +118,24 @@ func TestResetPasswordRunsUnderSystemTenantScope(t *testing.T) {
 	}
 }
 
+// F3：应用级 enableSignup=false 必须阻止自助注册（组织级开关之外的第二道门）。
+func TestSignupRespectsApplicationEnableSignup(t *testing.T) {
+	service, uow := newHistoryStack(0)
+	uow.users.user = nil
+	for _, app := range uow.apps.apps {
+		app.EnableSignup = false
+	}
+
+	if _, err := service.Signup(context.Background(), SignupCommand{
+		OrganizationSlug: testOrgSlug,
+		Username:         "newuser",
+		Password:         "Signup!A2026Lp4$",
+		Email:            "newuser@example.com",
+	}); err == nil || !strings.Contains(err.Error(), "registration is disabled for this application") {
+		t.Fatalf("signup with application enableSignup=false: err = %v, want application rejection", err)
+	}
+}
+
 func TestSignupRunsUnderSystemTenantScope(t *testing.T) {
 	service, uow := newHistoryStack(0)
 	uow.users.user = nil

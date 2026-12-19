@@ -3,6 +3,7 @@ package casbin
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"strings"
 	"time"
 
@@ -169,23 +170,52 @@ func loadPolicy(ctx context.Context, db policyQuerier, enforcerID string, m mode
 	}
 	defer rows.Close()
 
+	skippedPtypes := 0
+	trimmedRules := 0
 	for rows.Next() {
 		var ptype, v0, v1, v2, v3, v4 string
 		var v5 pgtype.Text
 		if err := rows.Scan(&ptype, &v0, &v1, &v2, &v3, &v4, &v5); err != nil {
 			return apperrors.WrapInternalf(err, "scan casbin rule")
 		}
-		rule := nonEmpty(v0, v1, v2, v3, v4, v5.String)
 		sec := "p"
 		if strings.HasPrefix(ptype, "g") {
 			sec = "g"
+		}
+		if _, ok := m[sec][ptype]; !ok {
+			// 库里可能残留旧模型写下的 ptype；跳过单行，而不是让整库
+			// LoadPolicy 失败 → 该租户所有 Casbin 端点 503。
+			skippedPtypes++
+			continue
+		}
+		vals := []string{v0, v1, v2, v3, v4, v5.String}
+		var rule []string
+		if sec == "g" {
 			// g 行按列位取 v0..v5（保留中间空列），不能先 nonEmpty 压缩：
 			// 压缩会把 v2 的 domain 顶到 v1 的 role 位，生成错误的角色链接。
-			rule = padGroupingRule(m, ptype, []string{v0, v1, v2, v3, v4, v5.String})
+			rule = padGroupingRule(m, ptype, vals)
+		} else {
+			// p 行同样必须按列位对齐：v1（organization）为空时压缩会把 obj/act
+			// 左移，生成 3 元规则；casbin v3.11 Enforce 对长度不等于 policy 元数的
+			// 规则直接报 "invalid policy size"，导致非管理员会话首次加载 enforcer
+			// 后所有管理面请求 503（而管理员已缓存旧 enforcer 照常 200）。
+			var dropped int
+			rule, dropped = padPolicyRule(m, ptype, vals)
+			if dropped > 0 {
+				trimmedRules++
+			}
 		}
 		if err := m.AddPolicy(sec, ptype, rule); err != nil {
 			return apperrors.WrapInternalf(err, "add policy to casbin model")
 		}
+	}
+	if skippedPtypes > 0 {
+		slog.Warn("casbin load skipped rows with unknown policy type",
+			"enforcer_id", enforcerID, "rows", skippedPtypes)
+	}
+	if trimmedRules > 0 {
+		slog.Warn("casbin load trimmed policy rows to the model arity",
+			"enforcer_id", enforcerID, "rows", trimmedRules)
 	}
 	return rows.Err()
 }
@@ -373,7 +403,7 @@ func (a Adapter) ReplaceRoleInheritance(ctx context.Context, orgSlug string, edg
 
 // RemoveDeletedRoleGroupings removes only g rows. User bindings use role name
 // in v1; legacy role inheritance may use role ID in either v0 or v1.
-// The ID-scoped delete must NOT filter on v2='': domain-scoped edges would be
+// The ID-scoped delete must NOT filter on v2=”: domain-scoped edges would be
 // left behind and keep granting access (TestIntegration_CleanupDeletedRoleGroupings).
 func (a Adapter) RemoveDeletedRoleGroupings(ctx context.Context, enforcerID, roleID, roleName string) error {
 	if a.pool == nil || enforcerID == "" || roleID == "" {
@@ -435,6 +465,30 @@ func nonEmpty(vals ...string) []string {
 // vals 必须是按列位排列的 v0..v5（含中间空列）：按模型元数补空/截断，
 // 空 domain 链接对 g(sub, role, org) 匹配器不可见，与 v3.10 裁决语义一致；
 // 2 元模型加载时截断回 2 元，超出元数的列（如误写入 v3 的 domain）被丢弃。
+// padPolicyRule 把一条 p 行按模型 policy 元数对齐：保留中间空列（列位即语义），
+// 截断超出元数的尾列（历史行可能带过期/元数据列），不足则补空串。
+// 返回被截断的非空尾列数量，供热加载时告警。
+func padPolicyRule(m model.Model, ptype string, vals []string) ([]string, int) {
+	ast, ok := m["p"][ptype]
+	if !ok {
+		return nonEmpty(vals...), 0
+	}
+	arity := len(ast.Tokens)
+	rule := make([]string, arity)
+	dropped := 0
+	for i := range rule {
+		if i < len(vals) {
+			rule[i] = vals[i]
+		}
+	}
+	for _, extra := range vals[min(len(vals), arity):] {
+		if extra != "" {
+			dropped++
+		}
+	}
+	return rule, dropped
+}
+
 func padGroupingRule(m model.Model, ptype string, vals []string) []string {
 	ast, ok := m["g"][ptype]
 	if !ok {
