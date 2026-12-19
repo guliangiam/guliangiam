@@ -46,6 +46,7 @@ classification: internal
 | 错误语义 | `python3 scripts/check-error-semantics.py` | **PASS：0 处不一致**；11 处已改为 422 并补用例（`5146e76b`） | L3 |
 | 生成物零差异 | `bash scripts/check-generated-zero-diff.sh` | **PASS：全部零差异**；初次 7 项为缺 `oxfmt` 假红，安装依赖后消失，真实漂移 0 | L3 |
 | 迁移链 | `bash scripts/check-migrations.sh` | PASS：迁移链完整、账本单一写入者 | L3 |
+| F1 DB 复验 | PG 18.7 + MySQL 8.4.13：4 类历史形状、`p` 4 元/`g` 2 元、`Enforce`；7 包 | PASS（`8df1442`）；修复前对照 `missing definition p2`/`invalid policy size 3`；providers 全 PASS | L5 |
 | 回滚独立性 | `bash scripts/dev/check-rollback-independence.sh` | NOT_RUN：脚本要求 `DATABASE_URL`，本环境无实例 | L3 缺失 |
 | 回滚方案 | `docs/operations/rollback.md` 的触发、应用回滚、数据库回滚、验证 | 结构完整；真实演练未执行 | L1–L2 |
 | API/OpenAPI 契约 | `python3 scripts/check-api-contract.sh`、`bash scripts/check-openapi-contract.sh` | PASS：780 operations、565 paths、0 dangling | L3 |
@@ -64,6 +65,8 @@ E2E 首轮失败、修复与复跑状态（修复提交 `5146e76b`；复跑 `rer
 | F4 | 未注册 `providerType` 静默落库 `kind=custom` | 写入闭集校验，未注册值 422（`field/value/allowed`）；历史读取兼容 | **已关闭**（42/42） |
 | F5 | 身份概览 antd `Space direction` 弃用 | `Space orientation` | **已关闭**（24/24） |
 | F6 | `POST /api/v1/enforcers/{id}/policies` 写入 `p` 行错位：`v0='p'`、动作丢失；按该接口授权的角色仍 403 | 待修：按模型列位写入 `ptype=p, v0=role, v1=org, v2=object, v3=action`，补该接口授权后 Enforce 通过的 E2E/单测 | **新增 P2，待修** |
+
+F1 主修复已通过 E2E 与 DB 复验，但残留未关闭：MySQL `padPolicyRule` 单测缺失；`adapter.go:406` 注释使用弯引号；未知 ptype 跳过无指标。F6 的写入错位会继续产生脏 `p` 行，是数据清理来源；修复 F6 时必须一并清理。
 
 `check-error-semantics.py` 原 11 处定位（均已改为 422）：
 
@@ -84,7 +87,7 @@ internal/app/ldaps/validation.go:23/40
 | F-SEC-003-01 | P1 | 11 处应用校验 | `check-error-semantics.py` 11 处 400 | 改为 422 并补用例；门禁 0，E2E 42/42 | **已关闭** |
 | F-SEC-003-02 | P1 | 迁移回滚与真实重放 | `check-rollback-independence.sh` 无 `DATABASE_URL` | 隔离 PG 执行 V1→V33 重放、回滚与二次启动 | 未执行 |
 | F-SEC-003-03 | P2 | Redis/DB/Outbox 故障路径 | 无隔离实例，未注入 | Redis 不可用、DB 断连、重复回调、worker 争用 | 未执行 |
-| F-SEC-003-04 | P1 | 管理面授权引擎（F1） | 非管理员任意管理面 503 | Casbin p 行按模型对齐；PG/MySQL 同修 + 加载测试；复跑通过 | **已关闭**（42/42） |
+| F-SEC-003-04 | P1 | 管理面授权引擎（F1） | 非管理员任意管理面 503 | Casbin p 行按模型对齐；PG/MySQL 同修 + 加载测试；E2E 42/42 + DB 复验 PASS（`8df1442`） | **已关闭**（保留 F1 残留） |
 | F-SEC-003-05 | P1 | 认证策略（F2） | SSO-only 口令登录 200 | `DeriveSigninState` fail-close 403；复跑通过 | **已关闭**（42/42） |
 | F-SEC-003-06 | P2 | 注册开关（F3） | `enableSignup=false` 注册 201 | 应用级开关 403；邀请码例外；复跑通过 | **已关闭**（42/42） |
 | F-SEC-003-07 | P2 | Provider 类型（F4） | 未注册 kind 静默 custom | 闭集校验 422；复跑通过 | **已关闭**（42/42） |
@@ -93,7 +96,7 @@ internal/app/ldaps/validation.go:23/40
 
 ## 4. 结论
 
-**不通过（F6/DB/覆盖决策前，保留 FAIL）。** F1–F5 已在 `5146e76b` 修复并经 HTTP E2E 42/42、Playwright 24/24 复跑关闭，11 处错误语义保持 0，生成物零差异；但新增 F6 P2：`POST /api/v1/enforcers/{id}/policies` 写入的 `p` 行错位（`v0='p'`、动作丢失），按该接口授权的角色仍 403；真实数据库回滚、Redis/DB/Outbox 故障注入未执行，`govulncheck`/`trivy`/`-race` 未执行，operation 覆盖仍 3.97%。
+**不通过（F6/DB/覆盖决策前，保留 FAIL）。** F1–F5 已在 `5146e76b` 修复并经 HTTP E2E 42/42、Playwright 24/24 复跑关闭，F1 的 PG/MySQL 真实库复验 PASS（7 包，`8df1442`），11 处错误语义保持 0，生成物零差异；但新增 F6 P2：`POST /api/v1/enforcers/{id}/policies` 写入的 `p` 行错位（`v0='p'`、动作丢失），按该接口授权的角色仍 403；F1 残留（MySQL `padPolicyRule` 单测、`adapter.go:406` 弯引号、未知 ptype 无指标）未关闭；真实数据库回滚、Redis/DB/Outbox 故障注入未执行，`govulncheck`/`trivy`/`-race` 未执行，operation 覆盖仍 3.97%。
 
 ## 5. 未验证边界
 

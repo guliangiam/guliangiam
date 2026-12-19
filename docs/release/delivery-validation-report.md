@@ -99,17 +99,18 @@ classification: internal
 |---|---|---|
 | REQ→AC | 280/280 规格映射；230 AC 双向完备 | 只证明映射，不证明执行 |
 | OpenAPI/路由 | 780 operations / 565 paths，0 dangling | 契约一致 |
-| 错误契约 | 11 处已改 422，门禁 0 | 修复已提交，待集成复验 |
-| 认证/登录 | **已修复待复验**：SSO-only 口令登录 403（F2） | `5146e76b`；SEC-003 F-SEC-003-05 |
-| 权限/管理面 | **已修复待复验**：Casbin p 行对齐，F1 503 根因修复 | `5146e76b`；SEC-003 F-SEC-003-04 |
-| 注册开关 | **已修复待复验**：`enableSignup=false` 注册 403（F3） | `5146e76b`；SEC-003/004 |
-| Provider 类型 | **已修复待复验**：未注册 `providerType` 422（F4） | `5146e76b`；SEC-003 F-SEC-003-07 |
-| 身份概览 UI | **已修复待复验**：`Space orientation`（F5） | `5146e76b`；SEC-003 F-SEC-003-08 |
-| 跨租户/会话/Provider 权限键 | F1 修复后仍需真实 DB/E2E 验证 | 真实矩阵未完成 |
+| 错误契约 | 11 处已改 422，门禁 0 | **已关闭** |
+| 认证/登录 | **已关闭**：SSO-only 口令登录 403（F2），42/42 | `rerun-5146e76b`；SEC-003 F-SEC-003-05 |
+| 权限/管理面 | **已关闭**：Casbin p 行对齐，42/42；DB 复验 PASS（7 包、`8df1442`） | `rerun-5146e76b`；SEC-003 F1 |
+| 注册开关 | **已关闭**：`enableSignup=false` 注册 403（F3），42/42 | `rerun-5146e76b`；SEC-003/004 |
+| Provider 类型 | **已关闭**：未注册 `providerType` 422（F4），42/42 | `rerun-5146e76b`；SEC-003 F-SEC-003-07 |
+| 身份概览 UI | **已关闭**：`Space orientation`（F5），Playwright 24/24 | `rerun-5146e76b` |
+| Enforcer 策略写入（F6） | **未通过**：`POST /enforcers/{id}/policies` 写 `p` 行错位（`v0='p'`、动作丢失），授权角色仍 403 | **P2 待修**；需数据清理 |
+| 跨租户/会话/Provider 权限键 | F1 DB 复验 PASS；其余真实矩阵仍未完成 | 不能外推到所有租户/会话 |
 | 品牌/CSP | 客户端净化与主题工具存在 | 服务端规范化、CSP 强制未完成 |
-| 数据库方言 | PG 18.7 E2E 迁移+种子可启动；MySQL 未用于服务 | DBP-12/15/16 仍开放 |
+| 数据库方言 | PG 18.7 + MySQL 8.4.13 F1 加载 PASS；整体迁移/回滚矩阵未执行 | DBP-12/15/16 仍开放 |
 
-结论：功能一致性 **待复验（保留 FAIL）**。F1–F5 代码已修复，但修复后的 E2E 未重跑；契约结构一致不等于功能通过，operation 覆盖 3.97% 不能支持全量一致性结论。
+结论：功能一致性 **FAIL（F6/覆盖决策前）**。F1–F5 已经 E2E 42/42、Playwright 24/24 与 F1 DB 复验关闭；F6 写入错位仍开放且可能产生脏 `p` 行，operation 覆盖 3.97% 不能支持全量一致性结论。F1 残留（MySQL `padPolicyRule` 单测、`adapter.go:406` 弯引号、未知 ptype 无指标）需登记。
 
 ## 3. 交付清单
 
@@ -121,10 +122,10 @@ classification: internal
 | 容器/镜像 | 镜像、digest、SBOM/provenance | 未生成 | 无 Docker |
 | 数据库 | Schema、V* 迁移、回滚、种子 | 静态通过 | 真实 replay/rollback NOT_RUN |
 | API/权限/错误 | OpenAPI、路由、权限点、errors、env | 通过（11 处已改 422） | 780 ops / 565 paths |
-| 测试 | 目标测试、门禁台账、E2E 首轮 | 部分 | F1–F5/11 处已修；修复后 E2E 未重跑；全量/MySQL/备份未执行 |
-| E2E 证据 | HTTP 42 例、Playwright 24 例、OpenAPI operation 覆盖 | 首轮 37/42；修复未复验 | `/trae/shared/agv2_ea3d1b30adb87595f27d109131f747e299ad025a/e2e-handoff/report.md`、`http-e2e-results.json`、`openapi-coverage.json` |
+| 测试 | 目标测试、门禁台账、E2E 复跑 | 部分 | F1–F5 已关闭；F6 P2 待修；全量 Go/备份未执行 |
+| E2E 证据 | HTTP 42/42、Playwright 24/24、OpenAPI 覆盖 3.97% | 复跑通过；F6 未覆盖 | `/trae/shared/agv2_ea3d1b30adb87595f27d109131f747e299ad025a/e2e-handoff/rerun-5146e76b/` |
 | 文档 | 69 份受控文档 + 44 篇 ADR + 索引；114 doc-id | 通过 | B0-1–B0-7；链接/锚点/RTM/红线 |
-| 安全 | SEC-000–004、ARC-006 1.4.0 | 已写，结论不通过（复验前） | 20 个 `F-SEC-*` 发现（含 E2E F1–F5） |
+| 安全 | SEC-000–004、ARC-006 1.5.0 | 已写，结论不通过（F6/DB/覆盖） | 21 个 `F-SEC-*`（含 F6）+ F1 残留 |
 | 运维/发布 | 部署、回滚、备份、应急预案、发布记录 | 文档已交付 | 演练/签署未执行 |
 | 验收 | REL-003 验收报告 | 不通过/不予验收（复验前） | 见第 5 节 |
 
@@ -133,10 +134,12 @@ classification: internal
 | 级别 | 编号 | 问题 | 影响 | 建议动作 |
 |---|---|---|---|---|
 | P0 | 无 | 未发现已确认的入侵、数据泄露或可直接利用高危 | — | 保持现行禁用/脱敏控制，不以“无 P0”替代证据补齐 |
-| P1 | F-SEC-003-01 | 11 处错误语义已改 422，门禁 0 | 已修复；待集成复验 | 保持门禁 0 并补集成回归 |
-| P1 | F-SEC-003-04（E2E F1） | Casbin p 行已按模型对齐，F1 503 根因修复 | 已修复；待 E2E 复验 | 重跑非管理员管理面与 Provider 权限键 |
-| P1 | F-SEC-003-05（E2E F2） | SSO-only 口令登录已 fail-close 403 | 已修复；待 E2E 复验 | 重跑 SSO-only 正负用例 |
-| P1 | E2E 覆盖缺口 | 修复后 E2E 未重跑；operation 覆盖 31/780 = 3.97% | 不能支持全量一致性/可用性结论 | 重跑 F1–F5 并扩到 AI/Commerce/SCIM/SAML；不得宣称 80% |
+| P1 | F-SEC-003-01 | 11 处错误语义已改 422，门禁 0 | **已关闭** | 保持门禁 0 |
+| P1 | F-SEC-003-04（E2E F1） | Casbin p 行已对齐；E2E 42/42；DB 复验 PASS（PG/MySQL，7 包，`8df1442`） | **已关闭** | 保留 DB 回归；补 F1 残留 |
+| P1 | F-SEC-003-05（E2E F2） | SSO-only 口令登录 403；E2E 42/42 | **已关闭** | 保持正负用例 |
+| P1 | E2E 覆盖缺口 | E2E 42/42，但 operation 覆盖仍 31/780 = 3.97% | 不能支持全量一致性/可用性结论 | 扩到 AI/Commerce/SCIM/SAML；不得宣称 80% |
+| P2 | F-SEC-003-09（E2E F6） | `POST /enforcers/{id}/policies` 写 `p` 行错位（`v0='p'`、动作丢失），授权角色仍 403 | 新增 P2；可能产生脏 `p` 行 | 修正写入列位、补接口授权→Enforce E2E，并登记数据清理 |
+| P3 | F1 残留 | MySQL `padPolicyRule` 单测缺失；`adapter.go:406` 注释弯引号；未知 ptype 跳过无指标 | 测试/可维护性/可观测性缺口 | 补单测、修注释、加跳过计数指标 |
 | P2 | G-01 生成物门禁环境 | 缺 `web/node_modules` 时 7 项生成物检查因 `oxfmt` 缺失假红；安装依赖后全部 PASS，真实漂移 0 | 无真实漂移；CI 若未装前端依赖会误判 | 生成物门禁前执行 `pnpm --dir web install --frozen-lockfile`；不得用跳过门禁代替 |
 | P1 | F-SEC-001-01 | `gosec` 无新增、`pnpm audit` 0；`govulncheck`/`trivy`/`-race` 未执行 | 仍无法完整证明依赖/镜像高危为 0 | 在兼容环境补跑并附报告 |
 | P1 | F-SEC-002-01 | 真实双租户、双实例会话撤销、IdP 未执行 | 越权/撤销无法验收 | 隔离环境执行矩阵 |
@@ -153,20 +156,20 @@ classification: internal
 
 ## 5. 遗留风险与分阶段建议
 
-1. **阶段 1（复验，P1）**：在 `5146e76b` 上重跑 HTTP E2E（F1–F5）与 Playwright，确认 403/422/503 根因修复；在兼容环境补跑 `govulncheck`、`trivy`、`-race`。保持 `check-error-semantics` 与生成物零差异为 0。
-2. **阶段 2（真实数据面）**：隔离 PG 执行 V1→V33 replay、rollback、startup 四场景、RLS 双租户；MySQL 8.4 执行对应矩阵并记录 DBP-15/16。
+1. **阶段 1（F6 修复，P2）**：修正 `POST /enforcers/{id}/policies` 的 `p` 行列位（`v0=role`、`v3=action`），补“接口授权→Enforce 通过”的 E2E/单测；清理已产生的错位 `p` 行；补 F1 残留（MySQL `padPolicyRule` 单测、`adapter.go:406` 注释、未知 ptype 指标）。
+2. **阶段 2（数据面复验）**：F1 DB 复验已 PASS（PG 18.7/MySQL 8.4.13，7 包，`8df1442`）；继续执行 V1→V33 replay、rollback、startup 四场景、RLS 双租户；MySQL 全矩阵并记录 DBP-15/16。
 3. **阶段 3（前端与覆盖）**：前端 typecheck/lint/test/build 全量；Playwright route-sweep/page-audit；扩 E2E 到 AI/Commerce/SCIM/SAML，提升 operation 覆盖并明确仍不达 80% 的缺口。
 4. **阶段 4（数据灾备）**：DSAR、备份加密/PITR、跨区域恢复、19 条脱敏例外与 103 表默认策略复核。
 5. **阶段 5（验收与签署）**：在同一候选 commit/digest 上由测试、安全、DBA/SRE、产品签署；未满足项不得以“文档已交付”“37/42 用例通过”或“代码已修复”替代复验。operation 覆盖 3.97% 未达 80%，不得宣称 80% 已达成。
 
 ## 6. 最终交付结论
 
-**FAIL + NOT_VALIDATED（复验前，保留 FAIL）。** 文档完整性与 B0 重签通过；代码结构/契约/错误语义/生成物零差异通过，`gosec` 无新增、`pnpm audit` 0；F1–F5 已在 `5146e76b` 修复。但修复后的 DB/E2E 未重跑，`govulncheck`/`trivy`/`-race`、MySQL、回滚、备份恢复、全量前端与签署未完成，operation 覆盖仍为 3.97%。DB/E2E 复验通过前不得改为 PASS 或“有条件通过”，不得声称通过或 80% 已达成。
+**FAIL + NOT_VALIDATED（待 F6/DB/覆盖决策）。** 文档完整性与 B0 重签通过；代码结构/契约/错误语义/生成物零差异通过，`gosec` 无新增、`pnpm audit` 0；E2E 42/42、Playwright 24/24，F1–F5 已关闭，F1 的 PG/MySQL 真实库复验 PASS（7 包，`8df1442`）。但 F6 P2（Enforcer 策略写入错位）待修且需数据清理，MySQL 全矩阵/回滚、备份恢复、性能、外部互操作、`govulncheck`/`trivy`/`-race` 与签署未完成，operation 覆盖仍 3.97%。F6/DB/覆盖决策前不得改为 PASS 或“有条件通过”，不得声称通过或 80% 已达成。
 
 | 角色 | 结论/签署 | 日期 | 证据 |
 |---|---|---|---|
-| 研发负责人 | 修复已提交，待复验 | 待签署 | `5146e76b`；构建、契约、11 处 422 |
-| 测试负责人 | 待 E2E/全量复验 | 待签署 | TST-004 |
+| 研发负责人 | F1–F5 已关闭；F6 待修 | 待签署 | `5146e76b`、`8df1442`；构建、契约、42/42 |
+| 测试负责人 | E2E 42/42；F6/覆盖待决策 | 待签署 | TST-004 1.4.0 |
 | 发布经理 | 待签署 | 待填写 | 制品/发布记录 |
 | 安全负责人 | 待 SEC-001–004 复验 | 待签署 | 四份审计 |
-| 产品/验收负责人 | 不予验收（复验前） | 2026-12-20 | REL-003 |
+| 产品/验收负责人 | 不予验收（F6/DB/覆盖决策前） | 2026-12-20 | REL-003 |

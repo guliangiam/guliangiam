@@ -469,6 +469,8 @@
 
 ## [Unreleased] — 2026-11-03
 
+- 2026-12-20 **docs(reverify-r2)：E2E 42/42、F1 DB 复验 PASS，F1–F5 关闭；新增 F6 P2**：HTTP E2E 42/42、Playwright 24/24；F1 在 PG 18.7/MySQL 8.4.13 的 4 类历史形状、`p` 4 元/`g` 2 元与 Enforce 复验 PASS（7 包，`8df1442`，providers 全 PASS；修复前对照复现 `missing definition p2`/`invalid policy size 3`）。F1–F5 与 11 处 422 标为已关闭；新增 F6 P2：`POST /enforcers/{id}/policies` 写 `p` 行错位（`v0='p'`、动作丢失），授权角色仍 403，需修写入列位与数据清理。残留：MySQL `padPolicyRule` 单测、`adapter.go:406` 弯引号、未知 ptype 无指标。operation 覆盖仍 3.97%，验收仍 FAIL，等 F6/DB/覆盖决策；只改 `docs/**` 与 `CHANGELOG.md`。
+
 - 2026-12-20 **fix：HTTP E2E 首轮 F1–F5 + 错误语义/生成物门禁收口（`5146e76b`）**：F1 Casbin `p` 行按模型列位对齐（保留空 organization 列、截断元数据尾列，未知 ptype 跳过），修复非管理员管理面 503；F2 SSO-only/停用/未知方法口令登录 403，RADIUS 保留 401；F3 注册校验应用级 `enableSignup`（邀请码例外）403；F4 `providerType` 闭集校验 422；F5 `Space direction` → `orientation`。11 处规则型 `invalid_argument` 改 422；`check-error-semantics`、`check-generated-zero-diff`、`check-layers` 与前端/文档门禁通过；`go test ./...` 除无 PG 的 postgres 集成包外通过，`go vet`、前端 test/build、`pnpm audit` 0 漏洞通过；`gosec` 265 条均为既有基线、无新增；`govulncheck`/`trivy`/`-race` 未执行。
 - 2026-12-20 **docs(reverify)：按 `5146e76b` 更新 SEC-003/004、ARC-006 1.4.0、TST-004、REL-003/004**：F1–F5 与 11 处 422 标为“已修复待 E2E/DB 复验”，生成物零差异确认为 `oxfmt` 环境问题后全绿；保留 3.97% operation 覆盖与未执行项；DB/E2E 复验前验收仍为 FAIL，不提前 PASS、不宣称 80%。只改 `docs/**` 与 `CHANGELOG.md`。
 
