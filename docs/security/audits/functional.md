@@ -47,10 +47,11 @@ classification: internal
 | 回滚方案 | `docs/operations/rollback.md` 的触发、应用回滚、数据库回滚、验证 | 结构完整；真实演练未执行 | L1–L2 |
 | API/OpenAPI 契约 | `python3 scripts/check-api-contract.sh`、`bash scripts/check-openapi-contract.sh` | PASS：780 operations、565 paths、0 dangling | L3 |
 | 故障注入 | Redis/DB/Outbox 超时、断连、重复回调 | NOT_RUN：无隔离实例 | L5 缺失 |
-| E2E 首轮 | Playwright 42 例（E2E 报告待共享盘路径） | **37 通过 / 5 失败**：F1–F5 | L5 |
-| OpenAPI operation 覆盖 | 已执行 E2E 命中的 operation / `openapi.yaml` 总数 | **31/780 = 3.97%** | L5 |
+| E2E 首轮 | HTTP E2E 42 例（报告 `/trae/shared/agv2_ea3d1b30adb87595f27d109131f747e299ad025a/e2e-handoff/report.md`，同目录 `http-e2e-results.json`/`openapi-coverage.json`） | **37 通过 / 5 失败**：F1–F5 | L5 |
+| Playwright | `auth.spec.ts` 8/8；`smoke.spec.ts` + `users.spec.ts` 15/16（F5） | 23/24 通过 | L5 |
+| OpenAPI operation 覆盖 | `openapi-coverage.json`：触达 31 / 780 个 operation | **31/780 = 3.97%** | L5 |
 
-E2E 首轮失败明细：F1 非管理员访问管理面返回 503 `authorization engine unavailable`（P1）；F2 SSO-only 组织仍可用口令登录并返回 200（P1）；F3 应用 `enableSignup=false` 时注册仍返回 201（P2）；F4 未注册 `providerType` 被静默当作 `custom`（P2）；F5 身份概览触发 antd `Space direction` 弃用告警（P2）。E2E 报告将放共享盘，收到路径后补入证据链接；本报告不以 37/42 或 3.97% 宣称通过。
+E2E 首轮失败明细：F1 非管理员访问任意管理面接口返回 503 `authorization engine unavailable`（P1，阻塞 Provider 权限键端到端验证）；F2 SSO-only 应用带 `applicationId` 的口令登录仍返回 200（P1）；F3 应用 `enableSignup=false` 时注册仍返回 201（P2，仅组织级开关生效）；F4 未注册 `providerType` 被后端 201 静默落库为 `kind=custom`（P2）；F5 `UserIdentitySummary.tsx:42` 仍用 antd `Space direction` 弃用 API（P2）。报告与逐例 JSON 见上述共享盘路径；本报告不以 37/42（HTTP 用例）或 23/24（Playwright）或 3.97%（operation 覆盖）宣称通过，也不宣称 80% 覆盖已达成。
 
 `check-error-semantics.py` 的 11 处定位（均为“可解析、可绑定但语义不合法”却返回 400）：
 
@@ -89,9 +90,8 @@ internal/app/ldaps/validation.go:40       filter must not contain a raw NUL byte
 
 - 真实 PostgreSQL 迁移重放、锁等待、回滚与二次启动未执行；`check-rollback-independence.sh` 未运行。
 - Redis 不可用、DB 断连、Outbox 毒消息/租约接管、双 worker 竞争未注入。
-- 前端 E2E 仅首轮 42 例、31/780 operations（3.97%），未覆盖全部页面/语言/视口；F1–F5 未复验。
-- E2E 报告尚未落到共享盘路径，当前只记录首轮统计与失败现象，收到报告后补证据链接。
+- E2E 仅 HTTP 42 例 + Playwright 24 例、31/780 operations（3.97%），未覆盖全部页面/语言/视口；F1–F5 未复验。证据：`/trae/shared/agv2_ea3d1b30adb87595f27d109131f747e299ad025a/e2e-handoff/{report.md,http-e2e-results.json,openapi-coverage.json}`。
 
 ## 6. 复审条件
 
-11 处错误语义修正并补 422 回归后复审；隔离库回滚与故障注入补齐后复审。错误码新增、删除或状态变更必须同步 `errors.yaml`、Go 常量、前端生成物与 OpenAPI，不得只改一侧。
+11 处错误语义修正并补 422 回归、F1–F5 修复并复验 E2E 后复审；隔离库回滚与故障注入补齐后复审。错误码新增、删除或状态变更必须同步 `errors.yaml`、Go 常量、前端生成物与 OpenAPI，不得只改一侧；E2E 必须扩到 31/780 之外的模块，未达 80% 时不得声明覆盖达标。

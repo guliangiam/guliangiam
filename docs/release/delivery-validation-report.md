@@ -1,7 +1,7 @@
 ---
 doc_id: GL-IAM-REL-004
 title: 交付物完整性与最终校验报告
-version: 1.1.0
+version: 1.2.0
 status: draft
 owner: 发布负责人
 approver: null
@@ -32,10 +32,11 @@ classification: internal
 | 1.0.0 | 2026-12-13 | 发布经理、研发负责人 | 建立代码、制品、契约、测试、文档和遗留风险的最终交付核对表 | 待评审 |
 | 1.0.1 | 2026-12-19 | 架构负责人 | 移除未入库的过程证据引用 | 待评审 |
 | 1.1.0 | 2026-12-20 | 发布经理（文档工程师代笔） | 按 `F=e62079af` 与最终 HEAD `30378d7d` 重做四维自检，纳入 B0、SEC-001–004、分级问题与分阶段建议 | 待评审 |
+| 1.2.0 | 2026-12-20 | 发布经理（文档工程师代笔） | 补入 E2E 首轮 42 例 37 通过/5 失败、Playwright 23/24、F1–F5 与 operation 覆盖 3.97% | 待评审 |
 
 ## 1. 报告状态
 
-**最终结论：FAIL + NOT_VALIDATED。** FAIL 来自 `check-error-semantics.py` 在 `F=e62079af` 的 11 处 400/422 语义不一致（总门禁阻断）以及四份安全审计均为“不通过（当前证据范围）”；NOT_VALIDATED 来自真实数据库、迁移回滚、浏览器 E2E、备份恢复、性能、外部互操作与责任人签署未执行。
+**最终结论：FAIL + NOT_VALIDATED。** FAIL 来自 `check-error-semantics.py` 在 `F=e62079af` 的 11 处 400/422 语义不一致、E2E 首轮 42 例 37 通过/5 失败（F1/F2 P1、F3/F4/F5 P2）以及四份安全审计均为“不通过（当前证据范围）”；NOT_VALIDATED 来自 MySQL 方言、迁移回滚、备份恢复、性能、外部互操作与责任人签署未执行。OpenAPI operation 覆盖仅 31/780 = 3.97%，不宣称 80% 已达成。
 
 本报告不把文档门禁通过写成产品验收通过，也不把静态检查写成运行期证据。代码树等于冻结提交 `F=e62079af`，最终 HEAD `30378d7d` 为 docs-only；本分支只追加 B0 重签、安全审计与最终报告，不改代码、Schema、迁移。
 
@@ -71,8 +72,9 @@ classification: internal
 | 错误语义 | **11 处 400/422 不一致** | `check-error-semantics.py` = 1 |
 | API/OpenAPI | 780 operations、565 paths、0 dangling | `check-api-contract.sh`、`check-openapi-contract.sh` = 0 |
 | 入参边界 | 30 个前端参数被 108 个 handler 参数接受 | `check-api-params.py` = 0 |
+| 生成物零差异 | **7 项不一致**：postgresql/mysql/gaussdb/kingbasees DDL、前端 error-codes TS、api-contracts TS、brand palette（缺 oxfmt） | `check-generated-zero-diff.sh` = 1 |
 
-结论：代码规范 **FAIL（单点阻断）**。除错误语义外，结构/契约门禁通过；未运行 `go vet`、全量测试、race 与覆盖率。
+结论：代码规范 **FAIL（错误语义 + 生成物漂移）**。除错误语义外，分层/模块/契约门禁通过；生成物不一致需在具备前端依赖的生成环境复跑确认，未修改生成物；未运行 `go vet`、全量测试、race 与覆盖率。
 
 ### 2.3 测试通过率
 
@@ -80,11 +82,13 @@ classification: internal
 |---|---|---|
 | 文档/门禁 | 文档 10 项、安全/结构/契约 12 项通过 | 可计为门禁通过项，不等同产品测试通过率 |
 | Go 目标包 | `internal/platform/errors`、`route`、`presenter`、`sessions`、`providers`、`auth`、`querykit`、`users`、`applications` 全部 `ok` | 目标包通过；非全量 |
-| 全量 Go | 未执行 | 不可计算 |
-| 前端 | 未执行（无 `node_modules`） | 不可计算 |
-| 数据库/E2E/备份/性能 | 未执行 | 不可计算 |
+| HTTP E2E | 42 例：37 通过 / 5 失败 | 用例通过率 88.1%；F1/F2 P1、F3/F4/F5 P2 |
+| Playwright | 24 例：23 通过 / 1 失败 | 失败为 F5 |
+| OpenAPI operation 覆盖 | 31/780 = 3.97% | 明确未达 80%，不得宣称达成 |
+| 全量 Go / 前端 | 未执行 | 不可计算 |
+| MySQL/回滚/备份/性能 | 未执行 | 不可计算 |
 
-结论：**不能给出全量测试通过率**。任何“通过率”只能标注为“已执行门禁项通过率”，不得替代全量测试或验收。已确认失败为 11 处错误语义。
+结论：**不能给出全量测试通过率**。E2E 用例级 37/42（88.1%）与 operation 覆盖 3.97% 是定向回归的两个不同口径，均不能替代全量测试或验收；不得把 37/42 写成“功能通过”或把 operation 覆盖写成 80%。
 
 ### 2.4 功能一致性
 
@@ -93,11 +97,16 @@ classification: internal
 | REQ→AC | 280/280 规格映射；230 AC 双向完备 | 只证明映射，不证明执行 |
 | OpenAPI/路由 | 780 operations / 565 paths，0 dangling | 契约一致 |
 | 错误契约 | 11 处语义不一致 | 客户端可能把可修正输入当成畸形请求 |
-| 跨租户/会话/Provider | 仅 L3/L4 静态与目标测试 | 真实矩阵未执行 |
+| 认证/登录 | **不通过**：SSO-only 应用口令登录仍 200（F2） | E2E auth-04；SEC-003 F-SEC-003-05 |
+| 权限/管理面 | **不通过**：非管理员管理面 503 `authorization engine unavailable`（F1） | E2E provider-04/05/06；SEC-003 F-SEC-003-04 |
+| 注册开关 | **不通过**：`enableSignup=false` 仍 201（F3） | E2E auth-08；SEC-003/004 |
+| Provider 类型 | **不通过**：未注册 `providerType` 静默 `custom`（F4） | E2E provider-07；SEC-003 F-SEC-003-07 |
+| 身份概览 UI | **不通过**：antd `Space direction` 弃用（F5） | Playwright users.spec；SEC-003 F-SEC-003-08 |
+| 跨租户/会话/Provider 权限键 | 仅 L3/L4 静态与目标测试；F1 阻断权限键端到端 | 真实矩阵未完成 |
 | 品牌/CSP | 客户端净化与主题工具存在 | 服务端规范化、CSP 强制未完成 |
-| 数据库方言 | PG 为主，MySQL 部分镜像 | DBP-12/15/16 仍开放 |
+| 数据库方言 | PG 18.7 E2E 迁移+种子可启动；MySQL 未用于服务 | DBP-12/15/16 仍开放 |
 
-结论：功能一致性 **FAIL/PARTIAL**。契约结构一致，但错误语义、真实租户矩阵与前端 E2E 未闭合。
+结论：功能一致性 **FAIL**。E2E 五处失败直接对应登录、权限、注册、Provider 与 UI 一致性；契约结构一致不等于功能通过，operation 覆盖 3.97% 不能支持全量一致性结论。
 
 ## 3. 交付清单
 
@@ -109,9 +118,10 @@ classification: internal
 | 容器/镜像 | 镜像、digest、SBOM/provenance | 未生成 | 无 Docker |
 | 数据库 | Schema、V* 迁移、回滚、种子 | 静态通过 | 真实 replay/rollback NOT_RUN |
 | API/权限/错误 | OpenAPI、路由、权限点、errors、env | 通过（错误语义除外） | 780 ops / 565 paths |
-| 测试 | 目标测试、门禁台账 | 部分 | 11 处失败；全量/前端/E2E 未执行 |
+| 测试 | 目标测试、门禁台账、E2E 首轮 | 部分 | 11 处错误语义 + E2E 5 失败；全量/前端/MySQL/备份未执行 |
+| E2E 证据 | HTTP 42 例、Playwright 24 例、OpenAPI operation 覆盖 | 首轮已取得，失败未修复 | `/trae/shared/agv2_ea3d1b30adb87595f27d109131f747e299ad025a/e2e-handoff/report.md`、`http-e2e-results.json`、`openapi-coverage.json` |
 | 文档 | 69 份受控文档 + 44 篇 ADR + 索引；114 doc-id | 通过 | B0-1–B0-7；链接/锚点/RTM/红线 |
-| 安全 | SEC-000–004、ARC-006 1.2.0 | 已写，结论不通过 | 14 个 `F-SEC-*` 发现（汇总为 12 行） |
+| 安全 | SEC-000–004、ARC-006 1.3.0 | 已写，结论不通过 | 20 个 `F-SEC-*` 发现（含 E2E F1–F5） |
 | 运维/发布 | 部署、回滚、备份、应急预案、发布记录 | 文档已交付 | 演练/签署未执行 |
 | 验收 | REL-003 验收报告 | 不通过/不予验收 | 见第 5 节 |
 
@@ -121,10 +131,17 @@ classification: internal
 |---|---|---|---|---|
 | P0 | 无 | 未发现已确认的入侵、数据泄露或可直接利用高危 | — | 保持现行禁用/脱敏控制，不以“无 P0”替代证据补齐 |
 | P1 | F-SEC-003-01 | 11 处错误语义返回 400，规范要求 422 | 错误契约不一致；总门禁失败 | 逐条改 422/枚举闭集并补回归 |
+| P1 | F-SEC-003-04（E2E F1） | 非管理员管理面 503 `authorization engine unavailable` | 权限体系端到端不可用；Provider 权限键无法验证 | 定位 auth middleware，补 403/降级与真实角色矩阵 |
+| P1 | F-SEC-003-05（E2E F2） | SSO-only 应用口令登录仍 200 | 应用级登录策略未强制执行 | 后端按应用登录态 fail-close |
+| P1 | E2E 覆盖缺口 | OpenAPI operation 覆盖 31/780 = 3.97% | 定向回归不能支持全量一致性/可用性结论 | 扩到 AI/Commerce/SCIM/SAML 等模块；不得宣称 80% |
+| P1 | G-01 生成物漂移 | `check-generated-zero-diff.sh` 7 项不一致（4 dialect DDL、error-codes TS、api-contracts TS、brand palette） | 声明与生成物不一致；发布制品不可追溯 | 在具备前端依赖的生成环境复跑；确认是环境缺失还是真实漂移后修复/重生成，禁止手改生成物 |
 | P1 | F-SEC-001-01 | gosec/govulncheck/trivy/pnpm audit 未执行 | 无法证明依赖与代码高危为 0 | CI 联网补跑并附报告 |
-| P1 | F-SEC-002-01 | 真实 PG/MySQL 双租户、双实例会话撤销、IdP 未执行 | 越权/撤销无法验收 | 隔离环境执行矩阵 |
+| P1 | F-SEC-002-01 | 真实双租户、双实例会话撤销、IdP 未执行 | 越权/撤销无法验收 | 隔离环境执行矩阵 |
 | P1 | F-SEC-003-02 | 真实迁移 replay/rollback 未执行（DBP-12） | 回滚可用性未证明 | 隔离 PG 全链重放/回滚 |
 | P1 | F-SEC-004-01/02 | DSAR、备份加密/PITR/跨区域未执行 | 数据权利与灾备未验收 | 按 DATA/DR 文档执行并留证 |
+| P2 | F-SEC-003-06（E2E F3） | 应用 `enableSignup=false` 仍 201 | 非预期账号/PII 写入 | 服务端强制应用级开关 |
+| P2 | F-SEC-003-07（E2E F4） | 未注册 `providerType` 静默 `custom` | 脏 kind 入库，权限/字段分支错配 | 未注册类型返回 422 |
+| P2 | F-SEC-003-08（E2E F5） | 身份概览 antd `Space direction` 弃用 | 后续升级风险；E2E 控制台零错误失败 | 迁 `orientation` 并复验 |
 | P2 | F-SEC-001-02/03 | dialect upsert 无运行时标识符守卫；MySQL 镜像未全覆盖（DBP-15/16） | SQL 漂移/注入面 | 类型化标识符；逐包迁移 |
 | P2 | F-SEC-002-02/03 | 26 个权限 mirror 前缀基线覆盖；19 处权限键不可判定 | 新增路由可能绕过词表 | 登记/类型化并复验 |
 | P2 | F-SEC-002-04 | 多实例会话/权限缓存撤销时序未验证 | 旧会话可能存活 | 双实例撤销矩阵 |
@@ -134,15 +151,15 @@ classification: internal
 
 ## 5. 遗留风险与分阶段建议
 
-1. **阶段 1（阻断修复，P1）**：修复 11 处错误语义并补 422 回归，使 `check-error-semantics.py` 与 `verify-docs.sh` 退出 0；在联网 CI 补跑 gosec/govulncheck/trivy/pnpm audit。
-2. **阶段 2（真实数据面）**：隔离 PG 执行 V1→V33 replay、rollback、startup 四场景、RLS 双租户；MySQL 执行对应矩阵并记录 DBP-15/16。
-3. **阶段 3（会话与功能）**：双实例 Redis 会话撤销、权限缓存失效；前端 typecheck/lint/test/build 与 Playwright 关键旅程。
-4. **阶段 4（数据与灾备）**：DSAR 删除/导出、备份加密/PITR、跨区域副本与恢复演练；19 条脱敏例外与 103 表默认策略复核。
-5. **阶段 5（验收与签署）**：在同一候选 commit/digest 上由测试、安全、DBA/SRE、产品签署；未满足项不得以“文档已交付”替代。
+1. **阶段 1（阻断修复，P1）**：修复 11 处错误语义；修复 F1 非管理员管理面 503 与 F2 SSO-only 口令登录；在联网 CI 补跑 gosec/govulncheck/trivy/pnpm audit；复跑 `check-generated-zero-diff.sh` 并确认 7 项漂移（含缺失 oxfmt）是环境还是真实差异。
+2. **阶段 2（真实数据面）**：隔离 PG 执行 V1→V33 replay、rollback、startup 四场景、RLS 双租户；MySQL 8.4 执行对应矩阵并记录 DBP-15/16。
+3. **阶段 3（注册/Provider/前端）**：F3 应用级注册开关、F4 未注册 providerType 422、F5 `Space orientation`；前端 typecheck/lint/test/build 与 Playwright route-sweep/page-audit。
+4. **阶段 4（覆盖与数据灾备）**：扩 E2E 到 AI/Commerce/SCIM/SAML 等模块，提升 operation 覆盖并明确仍不达 80% 的缺口；DSAR、备份加密/PITR、跨区域恢复、19 条脱敏例外与 103 表默认策略复核。
+5. **阶段 5（验收与签署）**：在同一候选 commit/digest 上由测试、安全、DBA/SRE、产品签署；未满足项不得以“文档已交付”或“37/42 用例通过”替代。operation 覆盖 3.97% 未达 80%，不得宣称 80% 已达成。
 
 ## 6. 最终交付结论
 
-**FAIL + NOT_VALIDATED，不予放行。** 文档完整性与 B0 重签通过；代码结构/契约除错误语义外通过；安全四审计均因证据缺口或 11 处语义缺陷判为不通过。必须在阶段 1–4 补齐证据并复审后，才可重新判定 PASS 或 CONDITIONAL PASS。
+**FAIL + NOT_VALIDATED，不予放行。** 文档完整性与 B0 重签通过；代码结构/契约除错误语义与 7 项生成物漂移外通过；E2E 首轮 37/42 且 F1/F2 为 P1；安全四审计均因证据缺口或语义/功能缺陷判为不通过；operation 覆盖 3.97%。必须在阶段 1–4 补齐证据并复审后，才可重新判定 PASS 或 CONDITIONAL PASS；不得声称通过或 80% 已达成。
 
 | 角色 | 结论/签署 | 日期 | 证据 |
 |---|---|---|---|

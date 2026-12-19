@@ -272,8 +272,8 @@
 | `RISK-014` | `docs/requirements/functional.md` |
 | `SEC-001` | `docs/requirements/functional.md`, `docs/acceptance-criteria.md`, `docs/architecture/threat-model.md`, `docs/design/infrastructure/platform.md`, `docs/design/refactor/doc-review-plan.md` ... (+4) |
 | `SEC-002` | `docs/requirements/functional.md`, `docs/acceptance-criteria.md`, `docs/adr/ADR-042-error-code-single-source.md`, `docs/architecture/threat-model.md`, `docs/design/refactor/doc-review-plan.md` ... (+3) |
-| `SEC-003` | `docs/requirements/functional.md`, `docs/acceptance-criteria.md`, `docs/adr/ADR-042-error-code-single-source.md`, `docs/architecture/threat-model.md`, `docs/design/refactor/doc-review-plan.md` ... (+4) |
-| `SEC-004` | `docs/requirements/functional.md`, `docs/acceptance-criteria.md`, `docs/architecture/threat-model.md`, `docs/design/refactor/doc-review-plan.md`, `docs/release/acceptance-report.md` ... (+3) |
+| `SEC-003` | `docs/requirements/functional.md`, `docs/acceptance-criteria.md`, `docs/adr/ADR-042-error-code-single-source.md`, `docs/architecture/threat-model.md`, `docs/design/refactor/doc-review-plan.md` ... (+6) |
+| `SEC-004` | `docs/requirements/functional.md`, `docs/acceptance-criteria.md`, `docs/architecture/threat-model.md`, `docs/design/refactor/doc-review-plan.md`, `docs/release/acceptance-report.md` ... (+5) |
 | `SEC-005` | `docs/requirements/functional.md`, `docs/acceptance-criteria.md` |
 | `SEC-006` | `docs/requirements/functional.md`, `docs/acceptance-criteria.md`, `docs/design/protocol/protocols.md` |
 | `SEC-007` | `docs/requirements/functional.md`, `docs/acceptance-criteria.md` |
@@ -367,9 +367,9 @@
 | `AC-AUTH-002` | `docs/acceptance-criteria.md` |
 | `AC-AUTH-003` | `docs/acceptance-criteria.md` |
 | `AC-AUTH-004` | `docs/acceptance-criteria.md` |
-| `AC-AUTH-005` | `docs/acceptance-criteria.md`, `docs/architecture/threat-model.md` |
+| `AC-AUTH-005` | `docs/acceptance-criteria.md`, `docs/architecture/threat-model.md`, `docs/security/audits/functional.md` |
 | `AC-AUTH-006` | `docs/acceptance-criteria.md` |
-| `AC-AUTH-007` | `docs/acceptance-criteria.md` |
+| `AC-AUTH-007` | `docs/acceptance-criteria.md`, `docs/security/audits/data.md`, `docs/security/audits/functional.md` |
 | `AC-AUTH-008` | `docs/acceptance-criteria.md` |
 | `AC-AUTH-009` | `docs/acceptance-criteria.md` |
 | `AC-AUTH-010` | `docs/acceptance-criteria.md`, `docs/architecture/threat-model.md` |
@@ -497,7 +497,7 @@
 | `AC-PAY-008` | `docs/acceptance-criteria.md` |
 | `AC-PAY-009` | `docs/acceptance-criteria.md` |
 | `AC-PAY-010` | `docs/acceptance-criteria.md` |
-| `AC-PERM-001` | `docs/acceptance-criteria.md`, `docs/architecture/threat-model.md` |
+| `AC-PERM-001` | `docs/acceptance-criteria.md`, `docs/architecture/threat-model.md`, `docs/security/audits/functional.md` |
 | `AC-PERM-002` | `docs/acceptance-criteria.md` |
 | `AC-PERM-003` | `docs/acceptance-criteria.md` |
 | `AC-PERM-004` | `docs/acceptance-criteria.md` |
@@ -511,7 +511,7 @@
 | `AC-PROTO-005` | `docs/acceptance-criteria.md` |
 | `AC-PROTO-006` | `docs/acceptance-criteria.md` |
 | `AC-PROTO-007` | `docs/acceptance-criteria.md` |
-| `AC-PROV-001` | `docs/acceptance-criteria.md` |
+| `AC-PROV-001` | `docs/acceptance-criteria.md`, `docs/security/audits/functional.md` |
 | `AC-RATE-001` | `docs/acceptance-criteria.md` |
 | `AC-RATE-002` | `docs/acceptance-criteria.md` |
 | `AC-RATELIMIT-001` | `docs/acceptance-criteria.md` |
