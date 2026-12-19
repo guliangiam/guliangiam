@@ -1,7 +1,7 @@
 ---
-doc_id: GL-IAM-DES-013
+doc_id: GL-IAM-DES-016
 title: 提供商统一新建入口交互与视觉规格
-version: 1.0.0
+version: 1.0.1
 status: draft
 owner: 产品原型师
 approver: null
@@ -31,6 +31,7 @@ classification: internal
 | 版本 | 日期 | 编制/修改角色 | 修改说明 | 评审/批准 |
 |---|---|---|---|---|
 | 1.0.0 | 2026-12-19 | 产品原型师 | 建立身份/验证码/人脸识别/通知四类提供商共用入口、页面框架、差异化字段、状态矩阵、权限与契约建议 | 待评审 |
+| 1.0.1 | 2026-12-19 | 产品原型师 | 文档 ID 由 DES-013 调整为 DES-016，避让文档审查与重签计划占用的编号；正文内容不变 | 待评审 |
 
 设计锚点：[DESIGN:ux/provider-unified-entry]
 
