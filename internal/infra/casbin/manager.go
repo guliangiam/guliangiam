@@ -69,6 +69,15 @@ func enforcerCacheKey(enforcerID, modelText string) string {
 // or creates a new one by loading the model text and adapter policies from the
 // database.
 func (mgr *Manager) GetOrCreateEnforcer(enforcerID, modelText string) (*casbin.Enforcer, error) {
+	e, _, err := mgr.getOrCreateEnforcer(enforcerID, modelText)
+	return e, err
+}
+
+// getOrCreateEnforcer also reports whether it constructed the enforcer. The
+// constructor already loads the adapter policy, so ReloadPolicy must not load
+// again on that path: one reload request would otherwise read every policy row
+// twice and double-count load metrics (same row observed as +2 instead of +1).
+func (mgr *Manager) getOrCreateEnforcer(enforcerID, modelText string) (*casbin.Enforcer, bool, error) {
 	key := enforcerCacheKey(enforcerID, modelText)
 
 	mgr.mu.RLock()
@@ -76,7 +85,7 @@ func (mgr *Manager) GetOrCreateEnforcer(enforcerID, modelText string) (*casbin.E
 	mgr.mu.RUnlock()
 
 	if ok {
-		return e, nil
+		return e, false, nil
 	}
 
 	mgr.mu.Lock()
@@ -84,22 +93,22 @@ func (mgr *Manager) GetOrCreateEnforcer(enforcerID, modelText string) (*casbin.E
 
 	// Double-check after acquiring write lock.
 	if e, ok = mgr.enforcers[key]; ok {
-		return e, nil
+		return e, false, nil
 	}
 
 	m, err := model.NewModelFromString(modelText)
 	if err != nil {
-		return nil, apperrors.WrapInternalf(err, "parse casbin model for enforcer %s", enforcerID)
+		return nil, false, apperrors.WrapInternalf(err, "parse casbin model for enforcer %s", enforcerID)
 	}
 
 	adapter := mgr.adapter.Scoped(enforcerID)
 	e, err = casbin.NewEnforcer(m, adapter)
 	if err != nil {
-		return nil, apperrors.WrapInternalf(err, "create casbin enforcer %s", enforcerID)
+		return nil, false, apperrors.WrapInternalf(err, "create casbin enforcer %s", enforcerID)
 	}
 
 	mgr.enforcers[key] = e
-	return e, nil
+	return e, true, nil
 }
 
 // Enforce performs a single policy check against the specified enforcer.
@@ -268,15 +277,21 @@ func (mgr *Manager) UpdatePolicy(enforcerID, modelText string, oldPolicy, newPol
 }
 
 func (mgr *Manager) ReloadPolicy(enforcerID, modelText string) error {
-	e, err := mgr.GetOrCreateEnforcer(enforcerID, modelText)
+	e, created, err := mgr.getOrCreateEnforcer(enforcerID, modelText)
 	if err != nil {
 		return err
 	}
-	err = e.LoadPolicy()
-	if err == nil && mgr.cache != nil {
+	// NewEnforcer already loaded the adapter on the creation path; loading again
+	// would read every row twice in one reload and double-count load metrics.
+	if !created {
+		if err = e.LoadPolicy(); err != nil {
+			return err
+		}
+	}
+	if mgr.cache != nil {
 		mgr.cache.Invalidate()
 	}
-	return err
+	return nil
 }
 
 // GetAllSubjects returns all subjects in the policy.
