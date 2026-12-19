@@ -111,7 +111,7 @@ internal/app/ldaps/validation.go:23/40
 | F-SEC-003-07（E2E F4） | Provider 类型 | P2 | **已关闭**（E2E 43/43） | 闭集校验 | 保持未注册 kind 用例 |
 | F-SEC-003-08（E2E F5） | 身份概览 UI | P2 | **已关闭**（Playwright 24/24） | 组件迁移 | 保持 users.spec |
 | F-SEC-003-09（E2E F6） | Enforcer 策略写入 | P2 | **已关闭（E2E 43/43 + DB 双层）**：E2E 落库列位正确、同 kind 200/跨 kind 403；DB 旧版 `p\|p\|f6probe\|users\|read`→false，新版 `p\|f6probe\|built-in\|users\|read`→true | 修复提交 + 真实库复验 | 保持 F6 接口授权回归；`OPEN-API-126` 开放 |
-| OPEN-API-126 | Enforcer 策略数据 | P2 | **open（待合并）**：①错位行写入 ②`pg_dump`+快照备份 ③重存 ④删除已在真实库执行；④ 脚本已交付（只读默认、`--repair` 三重约束、`--restore-from`、库名守卫；15 单测 + 真实 PG），待合并 + 执行记录；`shifted_ptype` 指标待全栈、`--include-grouping` 待确认、未接 CI | 合并脚本 + 执行记录 + 指标/CI | DBA/全栈留证 |
+| OPEN-API-126 | Enforcer 策略数据 | P2 | **open（待合并 + A+B 证据）**：①错位行写入 ②`pg_dump`+快照备份 ③重存 ④删除已在真实库执行；④ 脚本已交付（只读默认、`--repair` 三重约束、`--restore-from`、库名守卫；15 单测 + 真实 PG），待合并；④ 证据按 A+B 归档（干净库 `misaligned_rows=0` + 再造错位行“发现→修复→验收”完整 transcript），g 行重存用 `pType:"g"`，无需 `--include-grouping`；`shifted_ptype` 指标待全栈、脚本未接 CI | 合并 + A+B 证据 + 指标/CI | DBA/全栈留证 |
 | F1 残留 | 测试/可维护性/指标 | P2/P3 | **已关闭**：`48579fea` 补 MySQL `padPolicyRule` 单测、未知 ptype/尾列截断指标、`adapter.go:406` 注释 | 随 `48579fea` 关闭 | 保持回归 |
 | F-SEC-003-02 | DBP-12；迁移回滚 | P1 | 未执行（F1 加载已 PASS，不等于回滚） | 隔离 PG replay/rollback | 附库名/退出码 |
 | F-SEC-001-01 | 安全扫描 | P1 | 部分：gosec 无新增/pnpm audit 0；govulncheck/trivy/-race 未执行 | 兼容环境补跑 | 附报告 |
@@ -124,6 +124,7 @@ internal/app/ldaps/validation.go:23/40
 - 前端 typecheck/lint/format/test/build 未执行；E2E 43/43 + Playwright 24/24，但 operation 覆盖仅 4.23%，视觉/无障碍/多视口未跑。
 - DB 复验为 7 包 runner 的定向范围，不等于全量 Go 集成；`shifted_ptype` 形状无加载指标。
 - 备份仅 `pg_dump` + 快照，恢复演练未执行；Redis 未启动（Redis 故障、Outbox 争用未注入）；GaussDB/openGauss、KingbaseES 未验证。
+- `OPEN-API-126` ④ 脚本已交付但未合入、未产出 A+B 证据（干净库 `misaligned_rows=0` + 再造错位行“发现→修复→验收” transcript）；g 行重存用 `pType:"g"`，无需 `--include-grouping`；`shifted_ptype` 指标待全栈、脚本未接 CI。
 - 外部 IdP、SAML/CAS/SCIM/LDAP、WebAuthn、支付、短信、AI 上游、KMS/HSM。
 - 性能/容量/SLO、多实例故障、滚动排空、备份恢复/PITR、生产冒烟。
 - `govulncheck`/`trivy`/`-race` 未执行；`gosec` 无新增、`pnpm audit` 0；SBOM/镜像签名未生成。
@@ -131,4 +132,4 @@ internal/app/ldaps/validation.go:23/40
 
 ## 6. 测试结论
 
-**不通过（`OPEN-API-126`/备份恢复/覆盖决策前，保留 FAIL）。** E2E 43/43、Playwright 24/24，F1–F6 与 11 处错误语义已关闭，F1 的 PG/MySQL 真实库复验 PASS（7 包，`8df1442`），F6 为 E2E + DB 双层 PASS；`OPEN-API-126` ①–④ 已执行但 ④ 缺仓库脚本、`shifted_ptype` 无指标，保持 open；`govulncheck`/`trivy`/`-race`、MySQL 全矩阵、回滚/RLS、备份恢复演练、全量 Go/前端仍未执行，Redis 未启动，GaussDB/KingbaseES 未验证，operation 覆盖 4.23%。不得把 43/43 写成全量通过，也不得宣称 80% 达成。
+**不通过（`OPEN-API-126` 合并/A+B 证据、备份恢复与覆盖决策前，保留 FAIL）。** E2E 43/43、Playwright 24/24，F1–F6 与 11 处错误语义已关闭，F1 的 PG/MySQL 真实库复验 PASS（7 包，`8df1442`），F6 为 E2E + DB 双层 PASS；`OPEN-API-126` ④ 脚本已交付，待全栈合并并以 A+B 证据归档（干净库 `misaligned_rows=0` + 再造错位行“发现→修复→验收” transcript），`shifted_ptype` 指标与 CI 未落地，保持 open；`govulncheck`/`trivy`/`-race`、MySQL 全矩阵、回滚/RLS、备份恢复演练、全量 Go/前端仍未执行，Redis 未启动，GaussDB/KingbaseES 未验证，operation 覆盖 4.23%。不得把 43/43 写成全量通过，也不得宣称 80% 达成。

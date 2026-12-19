@@ -40,11 +40,11 @@ classification: internal
 | 1.5.0 | 2026-12-20 | 发布负责人（文档工程师代笔） | F6 已在 `48579fea` 修复（ptype/rule 分离），状态改为已修复待 E2E/DB 复验；新增 `OPEN-API-126` 数据清理；F1 代码残留关闭；验收仍 FAIL | 待评审 |
 | 1.6.0 | 2026-12-20 | 发布负责人（文档工程师代笔） | `48579fea` E2E 复跑 43/43、Playwright 24/24：F6 通过并关闭（列位正确、同 kind 200/跨 kind 403）；`OPEN-API-126` 仍待 DB 数据清理；覆盖 4.23%；验收仍 FAIL | 待评审 |
 | 1.7.0 | 2026-12-20 | 发布负责人（文档工程师代笔） | F6 DB 双层复验 PASS（旧版 `p\|p\|f6probe\|users\|read`→`Enforce=false`，新版 `p\|f6probe\|built-in\|users\|read`→`Enforce=true`）；`OPEN-API-126` ①–④ 已执行但 ④ 缺仓库脚本、F1 `shifted_ptype` 指标缺口，保持 open；验收仍 FAIL | 待评审 |
-| 1.8.0 | 2026-12-20 | 发布负责人（文档工程师代笔） | `OPEN-API-126` ④ 脚本已交付（默认只读、`--repair` 三重约束、`--restore-from`、库名守卫；15 单测 + 真实 PG），待全栈合并与一次执行记录；`shifted_ptype`/`--include-grouping`/CI 未完成；验收仍 FAIL | 待评审 |
+| 1.8.0 | 2026-12-20 | 发布负责人（文档工程师代笔） | `OPEN-API-126` ④ 脚本已交付（默认只读、`--repair` 三重约束、`--restore-from`、库名守卫；15 单测 + 真实 PG），待全栈合并；④ 证据按 A+B 归档，g 行用 `pType:"g"`（无需 `--include-grouping`）；验收仍 FAIL | 待评审 |
 
 ## 1. 验收状态与对象
 
-**当前验收结论：不通过（当前证据范围），不予验收。** E2E 复跑 43/43、Playwright 24/24，F1–F6 已关闭（F6 为 E2E + DB 双层 PASS：旧版写 `p|p|f6probe|users|read` 时 `Enforce=false`，新版写 `p|f6probe|built-in|users|read` 时 `Enforce=true`）；`OPEN-API-126` ①–④ 已在真实库执行、④ 脚本已交付但待合并与执行记录（`shifted_ptype` 指标、`--include-grouping`、CI 未完成），备份恢复演练、Redis、GaussDB/KingbaseES、覆盖决策未完成；未取得客户或责任人签署，不得填写“通过”或“有条件通过”。
+**当前验收结论：不通过（当前证据范围），不予验收。** E2E 复跑 43/43、Playwright 24/24，F1–F6 已关闭（F6 为 E2E + DB 双层 PASS：旧版写 `p|p|f6probe|users|read` 时 `Enforce=false`，新版写 `p|f6probe|built-in|users|read` 时 `Enforce=true`）；`OPEN-API-126` ①–④ 已在真实库执行、④ 脚本已交付但待合并；④ 证据将按 A+B 归档（干净库 `misaligned_rows=0` + 再造错位行“发现→修复→验收”），g 行重存用 `pType:"g"`、无需 `--include-grouping`；备份恢复演练、Redis、GaussDB/KingbaseES、覆盖决策未完成；未取得客户或责任人签署，不得填写“通过”或“有条件通过”。
 
 | 项目 | 实际内容 |
 |---|---|
@@ -53,7 +53,7 @@ classification: internal
 | 验收范围 | 文档完整性、B0 重签、SEC-001–004、结构/契约门禁、目标测试与 E2E/DB 复跑 |
 | 验收时间与参与人 | 2026-12-20；AI 执行，责任人待签署 |
 | 测试报告 | `docs/testing/test-report.md`（TST-004 1.8.0） |
-| 已知阻断 | F1–F6 已关闭，E2E 43/43、F6 DB 双层 PASS；`OPEN-API-126` 开放（④ 脚本待合并 + 执行记录、`shifted_ptype` 指标待全栈、未接 CI）；备份恢复演练未做；Redis 未启动；GaussDB/KingbaseES 未验证；govulncheck/trivy/-race 未执行；operation 覆盖 4.23%；验收维持 FAIL |
+| 已知阻断 | F1–F6 已关闭，E2E 43/43、F6 DB 双层 PASS；`OPEN-API-126` 开放（④ 脚本待合并、A+B 证据待归档、`shifted_ptype` 指标待全栈、未接 CI）；备份恢复演练未做；Redis 未启动；GaussDB/KingbaseES 未验证；govulncheck/trivy/-race 未执行；operation 覆盖 4.23%；验收维持 FAIL |
 
 验收依据是 `docs/requirements/` 的稳定 REQ、已批准 AC、当前契约和发布范围。RTM 已完成 280/280 REQ 到 AC 的规格映射，但映射不等于执行证据；本报告不声称任何需求或 AC 已完成真实验收，验收时仍须逐项核对候选版本、环境和结果。
 
@@ -157,7 +157,7 @@ SLO 注册表中的目标不是当前可用率，DR 注册表中的 RTO/RPO 也�
 | F-SEC-003-05 | 登录策略 | F2 已修；复跑 43/43 | P1 | **已关闭** | 认证/已复验 | SEC-003 F2 |
 | F-SEC-003-06/07/08 | 注册/Provider/UI | F3/F4/F5 已修；43/43、24/24 | P2 | **已关闭** | 后端/前端/已复验 | SEC-003 F3–F5 |
 | F-SEC-003-09（F6） | Enforcer 策略授权 | E2E 43/43 + DB 双层 PASS（`p\|p\|f6probe\|users\|read`→false；`p\|f6probe\|built-in\|users\|read`→true） | P2 | 定向 E2E + 真实库复验 | 后端/DB 工程师 | **已关闭（E2E + DB）**；`OPEN-API-126` 开放 |
-| OPEN-API-126 | Enforcer 策略数据 | ①旧版写入 1 行错位 ②`pg_dump`+快照备份 ③重存 ④删除 已在真实库执行，授权指纹不变、账本未动；④ 脚本 `check-casbin-misaligned-policies.py` 已交付（默认只读、`--repair` 三重约束、`--restore-from`、库名守卫；15 单测 + 真实 PG），待全栈合并与一次执行记录；`shifted_ptype` 指标待全栈、`--include-grouping` 待确认、未接 CI | P2 | 备份后写入；合并前流程靠人工 | DBA/全栈/待定 | 开放；未关闭前数据面不计通过 |
+| OPEN-API-126 | Enforcer 策略数据 | ①旧版写入 1 行错位 ②`pg_dump`+快照备份 ③重存 ④删除 已在真实库执行，授权指纹不变、账本未动；④ 脚本 `check-casbin-misaligned-policies.py` 已交付（默认只读、`--repair` 三重约束、`--restore-from`、库名守卫；15 单测 + 真实 PG），待全栈合并；证据按 A+B 归档（干净库 `misaligned_rows=0` + 再造错位行“发现→修复→验收”），g 行重存用 `pType:"g"`；`shifted_ptype` 指标待全栈、脚本未接 CI | P2 | 备份后写入；合并前靠人工 | DBA/全栈/待定 | 开放；未关闭前数据面不计通过 |
 | E2E 覆盖 | 验收证据 | 复跑 43/43，但 operation 覆盖 33/780=4.23% | P1 | 定向回归 | 测试/待定 | 未批准；不得宣称 80% |
 | F-SEC-001-01 | 供应链/发布 | gosec 无新增、pnpm audit 0；govulncheck/trivy/-race 未执行 | P1 | 部分扫描 | 安全/CI/待定 | 未批准；SEC-001 |
 | F-SEC-002-01 | 租户/会话 | 真实双租户/双实例/IdP 未执行 | P1 | 静态 RLS + 目标测试 | 安全/测试/待定 | 未批准；SEC-002 |
@@ -168,7 +168,7 @@ SLO 注册表中的目标不是当前可用率，DR 注册表中的 RTO/RPO 也�
 
 ## 6. 验收结论与签署
 
-最终结论只允许：**通过、有条件通过、不通过、待验收**。当前为 **不通过（待 `OPEN-API-126` 合并/执行记录、备份恢复与覆盖决策）**，不予验收。E2E 复跑 43/43、Playwright 24/24，F1–F6 与 11 处错误语义已关闭，F1 的 PG/MySQL 真实库复验 PASS（7 包，`8df1442`）；F6 为 E2E + DB 双层 PASS（旧版 `p|p|f6probe|users|read` → `Enforce=false`，新版 `p|f6probe|built-in|users|read` → `Enforce=true`；错位行备份后重存、删除后授权指纹不变、账本未动）。但 `OPEN-API-126` 保持开放（④ 脚本已交付、待全栈合并与一次执行记录；`shifted_ptype` 指标待全栈、`--include-grouping` 待确认、未接 CI），备份恢复演练未执行，Redis 未启动，GaussDB/KingbaseES 未验证，govulncheck/trivy/-race 未执行，operation 覆盖 33/780=4.23%，无责任人签署。上述复验与覆盖决策完成前不得改为 PASS 或“有条件通过”。
+最终结论只允许：**通过、有条件通过、不通过、待验收**。当前为 **不通过（待 `OPEN-API-126` 合并/执行记录、备份恢复与覆盖决策）**，不予验收。E2E 复跑 43/43、Playwright 24/24，F1–F6 与 11 处错误语义已关闭，F1 的 PG/MySQL 真实库复验 PASS（7 包，`8df1442`）；F6 为 E2E + DB 双层 PASS（旧版 `p|p|f6probe|users|read` → `Enforce=false`，新版 `p|f6probe|built-in|users|read` → `Enforce=true`；错位行备份后重存、删除后授权指纹不变、账本未动）。但 `OPEN-API-126` 保持开放（④ 脚本已交付、待全栈合并，证据按 A+B 归档；`shifted_ptype` 指标待全栈、脚本未接 CI），备份恢复演练未执行，Redis 未启动，GaussDB/KingbaseES 未验证，govulncheck/trivy/-race 未执行，operation 覆盖 33/780=4.23%，无责任人签署。上述复验与覆盖决策完成前不得改为 PASS 或“有条件通过”。
 
 | 角色 | 验收意见 | 姓名/角色签署 | 日期 | 证据 |
 |---|---|---|---|---|
