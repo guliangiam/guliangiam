@@ -5,7 +5,7 @@ version: 1.0.0
 status: draft
 owner: 架构负责人、测试负责人
 approver: null
-baseline: b1eec31
+baseline: e62079af
 upstream: [GL-IAM-ENG-001, GL-IAM-ENG-005]
 downstream: [GL-IAM-TST-001, GL-IAM-REL-003]
 related: [AGENTS.md, docs/engineering/coding-and-review.md, docs/testing/test-strategy.md, contracts/registries/open-items.yaml, contracts/registries/known-red.yaml]
