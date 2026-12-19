@@ -33,16 +33,10 @@ import type {
   UpdateUserProfilePayload,
 } from "@/shared/api/iam/user-types";
 import { queryKeys } from "@/shared/api/query-keys";
-import { isHttpError } from "@/shared/api/http";
-import {
-  applyServerFieldErrors,
-  buildServerFieldResolver,
-  localizedError,
-  serverErrorMessage,
-} from "@/shared/lib/server-error";
+import { localizedError, serverErrorMessage } from "@/shared/lib/server-error";
 import { buildIdvReturnUrl, CloudAuthMetaError, collectMetaInfo } from "@/shared/lib/cloudauth-sdk";
 import { idvPendingStorageKey, useIdvPendingPolling } from "@/shared/hooks/useIdvPendingPolling";
-import { changedProfileFields } from "@/features/profile/profile-conflict";
+import { useProfileMutation } from "@/features/profile/useProfileMutation";
 import {
   clearSubmittedTouchedFields,
   invalidateProfileIdentityCaches,
@@ -146,48 +140,33 @@ export function useAccountPage() {
   // isVerified reflects the provider's decision.
   useIdvPendingPolling({ userId, organizationId: user?.organizationId });
 
-  const updateProfileMutation = useMutation({
-    mutationFn: async (values: UpdateUserProfilePayload) => {
-      if (!userId || !user) throw new Error(t("account.userNotLoaded"));
-      // PATCH /auth/profile 为部分合并语义：只提交本段表单字段，服务端保留其余
-      // 字段，无需客户端全量合并。email/phone 不在自助面开放（须走 /auth/account
-      // 验证码绑定），表单也不编辑它们，故不会被提交。
-      // revision 是必填前提（DES-014）：缺失会被服务端 428 拒绝，过期则 412。
-      return updateOwnProfile({ ...values, revision: user.revision });
-    },
-    onSuccess: async (_data, values) => {
+  // 自助资料保存的单一提交路径（DES-014 §6.2）：补丁构造、revision 回传、
+  // 字段回填、缓存失效与 412 冲突呈现都在 useProfileMutation 内收口。
+  const updateProfileMutation = useProfileMutation<UpdateUserProfilePayload, number | undefined>({
+    userId,
+    revision: user?.revision,
+    submit: (payload) => updateOwnProfile(payload as UpdateUserProfilePayload),
+    forms: [profileForm, realNameForm],
+    primaryForm: profileForm,
+    queryKey: ["user", userId],
+    baseline: () => user,
+    refresh: refreshAccountIdentity,
+    onSaved: async (values) => {
       preserveProfileThroughRefetch.current = false;
-      clearSubmittedTouchedFields(profileForm, values as Record<string, unknown>);
+      clearSubmittedTouchedFields(profileForm, values);
       message.success(t("account.profileUpdated"));
       publishProfileSync(userId);
       await refreshAccountIdentity();
     },
-    onError: async (error) => {
-      // 412 = 打开表单后有人（或其他标签页）改过资料。不静默覆盖：先刷新到最新
-      // 快照，再把「被他人修改的字段」按名称列给用户，并让表单回到只读回显态。
-      if (isHttpError(error) && error.status === 412) {
-        const baseline = user;
-        await refreshAccountIdentity();
-        const fresh = queryClient.getQueryData<typeof user>(["user", userId]);
-        const labels = (baseline && fresh ? changedProfileFields(baseline, fresh) : [])
-          .map((field) => t(`${field.namespace === "common" ? "common:" : ""}${field.labelKey}`))
-          .join(", ");
-        profileForm.resetFields();
-        message.warning(
-          labels
-            ? t("account.profileConflictWithFields", { fields: labels })
-            : t("account.profileConflict"),
-        );
-        return;
-      }
-      if (isHttpError(error)) {
-        // 同一 mutation 服务于 profileForm 与 realNameForm 两张表单；
-        // 字段名互不重叠，解析器只会标红各自已注册的字段。
-        applyServerFieldErrors(profileForm, error, buildServerFieldResolver(profileForm), t);
-        applyServerFieldErrors(realNameForm, error, buildServerFieldResolver(realNameForm), t);
-      }
-      message.error(localizedError(error, t, "account.updateFailed"));
+    notLoadedMessage: t("account.userNotLoaded"),
+    failedMessage: (error) => localizedError(error, t, "account.updateFailed"),
+    conflictCopy: {
+      conflict: t("account.profileConflict"),
+      conflictWithFields: (fields) => t("account.profileConflictWithFields", { fields }),
     },
+    translateField: (field) =>
+      t(`${field.namespace === "common" ? "common:" : ""}${field.labelKey}`),
+    fieldErrorTranslate: t,
   });
 
   const verifyIdMutation = useMutation({

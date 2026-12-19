@@ -1,7 +1,7 @@
 ---
 doc_id: GL-IAM-DES-014
 title: 账户中心与用户详情资料信息架构规格
-version: 1.0.3
+version: 1.0.4
 status: draft
 owner: 产品原型师
 approver: null
@@ -34,6 +34,7 @@ classification: internal
 
 | 版本 | 日期 | 编制/修改角色 | 修改说明 | 评审/批准 |
 |---|---|---|---|---|
+| 1.0.4 | 2026-12-19 | 产品原型师 | 落地 §6.1 `useProfileMutation`：自助保存补丁/revision/字段回填/412 呈现收口为单一提交路径，账户中心改为消费该钩子；明确管理面多分区 dispatcher 未接入的边界 | 待评审 |
 | 1.0.3 | 2026-12-19 | 产品原型师 | 落地 §5.4 分组合并：`profile-fields.ts` 新增 `PROFILE_BASIC_FIELDS`（性别/生日/语言）并从扩展资料移出，`ProfileFormFields` 增 `sections`；账户中心基本资料卡片承载三项人口学字段，用户详情渲染 basic+extended 同一清单；412 字段清单改为 basic+extended 合并。补 `UpdateSelfProfileRequest` OpenAPI 请求体（此前该路径没有 requestBody，revision 契约未记录） | 待评审 |
 | 1.0.2 | 2026-12-19 | 产品原型师 | 裁决「基本资料」合并基本信息与人口学资料、地域并入扩展资料，补充字段顺序与布局约束（§5.4）；合入时清除 `field-policy.ts` 已落地文件的（待建）标记 | 待评审 |
 | 1.0.1 | 2026-12-19 | 文档工程师 | front matter `upstream` 补 DES-001 设计导航，闭合双向追溯；无正文语义变更 | 待评审 |
@@ -217,7 +218,7 @@ classification: internal
 | `ProfileIdentityBlock` | 同上 | 头像 + 显示名 + 标识信息只读展示 | 两页共用 |
 | `ContactVerificationCard` | 同上 | 邮箱/手机展示、验证状态、绑定与换绑入口 | 账户中心、用户详情（管理面多一个「代验证」动作） |
 | `ProfileFieldPolicy` | `web/src/features/profile/field-policy.ts` | 合并路径策略、账户项规则、业务状态，输出 `{visible, editable, reason}` | 两页共用 |
-| `useProfileMutation` | `web/src/features/profile/useProfileMutation.ts`（待建） | 统一构造补丁、提交、错误回填、缓存失效、跨标签广播 | 两页共用 |
+| `useProfileMutation` | `web/src/features/profile/useProfileMutation.ts` | 统一构造补丁、提交、revision 回传、字段错误回填、412 冲突呈现（缓存失效与跨标签广播由 `onSaved` 回调注入） | 账户中心已接入；用户详情仍由多分区 dispatcher 承载（见 §6.2 边界） |
 | `AccountItemsMap` | `web/src/features/account-items/useAccountItems.ts` | 账户项解析（保留 `viewRule`/`modifyRule`/`regex`） | 两页共用 |
 
 ### 6.2 组件接口草案
