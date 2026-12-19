@@ -8,6 +8,7 @@ import (
 
 	"github.com/casbin/casbin/v3/model"
 	mysqlshared "github.com/guliangiam/guliangiam/internal/infra/mysql/shared"
+	"github.com/guliangiam/guliangiam/internal/platform/casbinmetrics"
 	apperrors "github.com/guliangiam/guliangiam/internal/platform/errors"
 	platformuuid "github.com/guliangiam/guliangiam/internal/platform/uuid"
 )
@@ -34,6 +35,7 @@ func (s Store) LoadPolicy(m model.Model) error {
 		if _, ok := m[sec][ptype]; !ok {
 			// 旧模型残留的 ptype 单行跳过，避免整库 LoadPolicy 失败导致该租户 503。
 			skippedPtypes++
+			casbinmetrics.PolicyLoadSkippedRowsTotal.WithLabelValues("unknown_ptype").Inc()
 			continue
 		}
 		vals := []string{v0, v1, v2, v3, v4, v5}
@@ -49,6 +51,7 @@ func (s Store) LoadPolicy(m model.Model) error {
 			rule, dropped = padPolicyRule(m, ptype, vals)
 			if dropped > 0 {
 				trimmedRules++
+				casbinmetrics.PolicyLoadSkippedRowsTotal.WithLabelValues("trimmed_tail").Inc()
 			}
 		}
 		if err := m.AddPolicy(sec, ptype, rule); err != nil {

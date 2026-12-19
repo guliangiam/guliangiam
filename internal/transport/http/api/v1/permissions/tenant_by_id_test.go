@@ -171,12 +171,12 @@ func (c *idorCasbin) BatchEnforce(context.Context, string, string, [][]interface
 	return nil, nil
 }
 
-func (c *idorCasbin) AddPolicy(string, string, []string) error {
+func (c *idorCasbin) AddPolicy(string, string, string, []string) error {
 	c.writes++
 	return nil
 }
 
-func (c *idorCasbin) RemovePolicy(string, string, []string) error {
+func (c *idorCasbin) RemovePolicy(string, string, string, []string) error {
 	c.writes++
 	return nil
 }

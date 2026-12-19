@@ -1410,6 +1410,17 @@ items:
     code_reference: docs/database/gap-register.md#35-e-迁移与发布 + internal/infra/postgres/otel_instrumented_test.go + scripts/dev/validate_schema_replay.sh
     closed: false
 
+  - id: OPEN-API-126
+    status: open
+    surface: DATA
+    severity: high
+    impact: "F6（E2E 复跑后新增，P2）：`POST /api/v1/enforcers/{id}/policies` 曾把策略类型 `p` 当作规则首列写入 `casbin_rules`，落库形状为 `ptype='p'`、`v0='p'`、`v1`=原 sub、动作列被挤出，读路径因此永远匹配不到该角色，按该接口授权的角色持续 403（E2E 侧只能用 DB 夹具 + `/reload` 绕过）。代码侧写入已修复，但历史上已经写错的行仍留在各环境的 `casbin_rules` 中，不会因新版本发布自动消失：它们既不对应任何有效策略，也无法通过现有 API 精确删除（API 按修复后的形状匹配），会持续占用策略空间并可能掩盖真实的授权缺口。"
+    gap: "缺少可复验的数据核查与修复动作：仓库没有定位「`v0='p'` 且 ptype 为 p 系列」错位行的 SQL、没有备份/复核步骤，也没有重存授权的执行记录；按不变量 6，结构迁移禁止夹带此类业务 DML，该修复必须走独立数据修复裁决而非新增迁移版本。"
+    current_disposition: "责任角色：数据库工程师（执行核查/清理）+ 研发负责人（提供脚本与验收用例）。代码侧已修复并留证：`internal/app/enforcers/service.go`、`internal/app/enforcers/policy_replace.go`（`splitPolicyParams` 拆分 ptype 与 rule）、`internal/app/adapters/service.go`、`internal/app/permissions/service.go` 统一改为按命名策略写入，`internal/infra/casbin/manager.go` 的 `AddNamedPolicy`/`AddNamedGroupingPolicy` 保证不再写出 v0='p' 行；F6 回归用例见 `internal/app/enforcers/service_casbin_test.go`。保持 open，等待在真实/共享环境执行核查与重存。"
+    close_condition: "在至少一个存在历史错位行的库上完成闭环并留证：①核查 SQL 定位 `casbin_rules` 中 ptype 为 p 系列且 `v0='p'` 的行并输出数量与样例，执行前备份；②经 API（或等价修复脚本）按预期授权重存，删除错位行后以修复后形状重写；③重存后同一批角色经 `Enforce` 判定为允许（用例或实测响应，非仅落库形状）；④仓库提供可复验的核查/修复脚本或执行记录，且修复未扩大其他角色授权、未改动已应用迁移账本。"
+    code_reference: internal/app/enforcers/service.go + internal/app/enforcers/policy_replace.go + internal/app/adapters/service.go + internal/app/permissions/service.go + internal/infra/casbin/manager.go + internal/app/enforcers/service_casbin_test.go
+    closed: false
+
 
 discipline:
   - "引用形态：代码注释与文档写作 '开放项注册表 OPEN-<面>-<序号>' 或直接写标识"

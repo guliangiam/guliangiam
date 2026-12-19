@@ -2,6 +2,7 @@ package adapters
 
 import (
 	"context"
+	"regexp"
 	"strings"
 
 	appuow "github.com/guliangiam/guliangiam/internal/app/uow"
@@ -372,8 +373,12 @@ func (s *Service) AddPolicy(ctx context.Context, organizationID, adapterID strin
 	if err != nil {
 		return err
 	}
+	ptype, rule, err := splitAdapterPolicyParams(params)
+	if err != nil {
+		return err
+	}
 	modelText := adapter.Policy
-	return s.CasbinManager.AddPolicy(adapterID, modelText, params)
+	return s.CasbinManager.AddPolicy(adapterID, modelText, ptype, rule)
 }
 
 func (s *Service) RemovePolicy(ctx context.Context, organizationID, adapterID string, params []string) error {
@@ -381,8 +386,12 @@ func (s *Service) RemovePolicy(ctx context.Context, organizationID, adapterID st
 	if err != nil {
 		return err
 	}
+	ptype, rule, err := splitAdapterPolicyParams(params)
+	if err != nil {
+		return err
+	}
 	modelText := adapter.Policy
-	return s.CasbinManager.RemovePolicy(adapterID, modelText, params)
+	return s.CasbinManager.RemovePolicy(adapterID, modelText, ptype, rule)
 }
 
 func (s *Service) UpdatePolicy(ctx context.Context, organizationID, adapterID string, oldPolicy, newPolicy []string) error {
@@ -400,3 +409,21 @@ func (s *Service) getAdapter(ctx context.Context, organizationID, id string) (*A
 
 // 安全边界：PEP 中间件（APIAuthorizationMiddleware）已通过 Casbin 验证了权限。
 // RLS 提升只在 service 内部生效（事务内 LOCAL set_config），事务结束自动清除。
+
+// adapterPolicyPTypePattern 与 enforcers 侧保持一致：p/g 及编号变体。
+var adapterPolicyPTypePattern = regexp.MustCompile(`^[pg][0-9]*$`)
+
+// splitAdapterPolicyParams 把「ptype + 策略值」拆成命名策略写入参数，
+// 避免 ptype 混进 rule 写出 v0='p' 的错位行（E2E F6）。
+func splitAdapterPolicyParams(params []string) (string, []string, error) {
+	if len(params) < 2 {
+		return "", nil, apperrors.NewWithMeta(apperrors.CodeUnprocessableEntity,
+			"policy row must contain pType and at least one value", nil)
+	}
+	if !adapterPolicyPTypePattern.MatchString(params[0]) {
+		return "", nil, apperrors.NewWithMeta(apperrors.CodeUnprocessableEntity,
+			"policy pType must be p or g (optionally numbered)",
+			map[string]any{"pType": params[0]})
+	}
+	return params[0], params[1:], nil
+}

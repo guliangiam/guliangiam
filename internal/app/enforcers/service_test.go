@@ -646,10 +646,10 @@ func (m *mockCasbinManager) Enforce(ctx context.Context, enforcerID, modelText s
 func (m *mockCasbinManager) BatchEnforce(ctx context.Context, enforcerID, modelText string, rvals [][]interface{}) ([]bool, error) {
 	return make([]bool, len(rvals)), nil
 }
-func (m *mockCasbinManager) AddPolicy(enforcerID, modelText string, params []string) error {
+func (m *mockCasbinManager) AddPolicy(enforcerID, modelText, ptype string, rule []string) error {
 	return nil
 }
-func (m *mockCasbinManager) RemovePolicy(enforcerID, modelText string, params []string) error {
+func (m *mockCasbinManager) RemovePolicy(enforcerID, modelText, ptype string, rule []string) error {
 	return nil
 }
 func (m *mockCasbinManager) RemoveFilteredPolicy(enforcerID, modelText string, fieldIndex int, fieldValues ...string) error {

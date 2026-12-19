@@ -200,25 +200,38 @@ func (mgr *Manager) BatchEnforce(ctx context.Context, enforcerID, modelText stri
 	return results, nil
 }
 
-func (mgr *Manager) AddPolicy(enforcerID, modelText string, params []string) error {
+// AddPolicy 写入一条命名策略：`ptype` 是 casbin 的 p/g 类型（可带编号），
+// `rule` 只含策略值，不含 ptype。把 ptype 混进 rule 会写成 v0='p' 的错位行
+// （E2E F6：动作丢失、按该行授权的角色仍 403）。
+func (mgr *Manager) AddPolicy(enforcerID, modelText, ptype string, rule []string) error {
 	e, err := mgr.GetOrCreateEnforcer(enforcerID, modelText)
 	if err != nil {
 		return err
 	}
-	_, err = e.AddPolicy(params)
-	if err == nil && mgr.cache != nil {
+	var added bool
+	if strings.HasPrefix(ptype, "g") {
+		added, err = e.AddNamedGroupingPolicy(ptype, rule)
+	} else {
+		added, err = e.AddNamedPolicy(ptype, rule)
+	}
+	if err == nil && added && mgr.cache != nil {
 		mgr.cache.Invalidate()
 	}
 	return err
 }
 
-func (mgr *Manager) RemovePolicy(enforcerID, modelText string, params []string) error {
+func (mgr *Manager) RemovePolicy(enforcerID, modelText, ptype string, rule []string) error {
 	e, err := mgr.GetOrCreateEnforcer(enforcerID, modelText)
 	if err != nil {
 		return err
 	}
-	_, err = e.RemovePolicy(params)
-	if err == nil && mgr.cache != nil {
+	var removed bool
+	if strings.HasPrefix(ptype, "g") {
+		removed, err = e.RemoveNamedGroupingPolicy(ptype, rule)
+	} else {
+		removed, err = e.RemoveNamedPolicy(ptype, rule)
+	}
+	if err == nil && removed && mgr.cache != nil {
 		mgr.cache.Invalidate()
 	}
 	return err
