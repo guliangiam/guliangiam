@@ -5,7 +5,7 @@ version: 1.0.0
 status: draft
 owner: 架构负责人
 approver: null
-baseline: 983e9b5
+baseline: e62079af
 upstream: []
 downstream: []
 related: [contracts/registries/provider-fields.yaml, contracts/registries/provider-kinds.yaml, contracts/registries/permissions.yaml, internal/app/providers/delegated.go, internal/app/providers/unified_registry.go, internal/transport/http/api/v1/auth/provider_config_permissions.go, web/src/shared/lib/provider-fields.ts, web/src/shared/hooks/useProviderCategories.ts, web/src/shared/lib/provider-source-access.ts, scripts/check-provider-fields.py, scripts/check-provider-kinds.py, scripts/check-deprecated-permissions.py, docs/design/ux/provider-unified-entry.md, docs/adr/ADR-037-provider-registry-boundary.md]

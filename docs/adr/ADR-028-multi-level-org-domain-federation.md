@@ -5,7 +5,7 @@ version: 1.0.0
 status: draft
 owner: 架构负责人
 approver: null
-baseline: b90e114
+baseline: e62079af
 upstream: []
 downstream: []
 related: [internal/domain/organizations/tree.go, internal/app/organizations/policy_inheritance.go, internal/app/organizations/parent_move.go, web/src/shared/ui/OrganizationSelect.tsx, contracts/registries/open-items.yaml]

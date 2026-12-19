@@ -5,7 +5,7 @@ version: 1.0.0
 status: draft
 owner: 架构负责人
 approver: null
-baseline: b90e114
+baseline: e62079af
 upstream: []
 downstream: []
 related: [contracts/schema/40_session.yaml, internal/domain/sessions, internal/app/auth/get_session_context.go, internal/app/auth/refresh_token_grant.go, internal/transport/http/api/v1/auth/middleware.go, contracts/registries/open-items.yaml]

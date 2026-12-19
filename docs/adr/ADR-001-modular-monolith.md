@@ -5,7 +5,7 @@ version: 1.0.1
 status: draft
 owner: 架构负责人
 approver: null
-baseline: b90e114
+baseline: e62079af
 upstream: []
 downstream: []
 related: [AGENTS.md, main.go, internal/bootstrap/run.go, internal/domain/uow/uow.go, scripts/check-layers.sh, scripts/check-module-boundaries.sh]

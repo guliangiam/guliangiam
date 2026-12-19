@@ -5,7 +5,7 @@ version: 1.0.1
 status: draft
 owner: 架构负责人
 approver: null
-baseline: b90e114
+baseline: e62079af
 upstream: []
 downstream: []
 related: [contracts/registries/provider-kinds.yaml, contracts/registries/provider-fields.yaml, internal/app/providers/delegated.go, internal/app/providers/kind_routes.go, scripts/check-provider-kinds.py, web/src/shared/hooks/useProviderCategories.ts, internal/app/providers/ai_port.go, docs/adr/ADR-043-provider-fields-permission-keys.md]

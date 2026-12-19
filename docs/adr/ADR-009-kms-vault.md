@@ -5,7 +5,7 @@ version: 1.0.0
 status: draft
 owner: 架构负责人
 approver: null
-baseline: b90e114
+baseline: e62079af
 upstream: []
 downstream: []
 related: [internal/platform/crypto/field_encryption.go, internal/platform/crypto/suite.go, internal/domain/crypto/key_sovereignty.go, internal/infra/postgres/crypto/repository.go, contracts/registries/env.yaml, contracts/registries/open-items.yaml]

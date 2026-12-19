@@ -5,7 +5,7 @@ version: 1.1.0
 status: draft
 owner: 架构负责人
 approver: null
-baseline: b90e114
+baseline: e62079af
 upstream: []
 downstream: []
 related: [contracts/schema, scripts/schema_common.py, scripts/gen_schema.py, scripts/check-migrations.sh, scripts/check-schema-parity.py, internal/platform/db/migrate.go, db/postgresql, db/seeds/V1__guliangiam_seed_init.sql]

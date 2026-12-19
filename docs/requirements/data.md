@@ -5,7 +5,7 @@ version: 1.0.1
 status: draft
 owner: 产品负责人、架构负责人、DBA
 approver: null
-baseline: b90e114
+baseline: e62079af
 upstream:
 - GL-IAM-REQ-001
 downstream:

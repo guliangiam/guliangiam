@@ -23,7 +23,7 @@
 | 设计 | **15** | `path 或 section 编号 (如 auth/oauth2, 14.6.3)` |
 | 验收条件 | **230** | `AC-AUTH/AC-TOKEN/AC-PROTO/AC-JWKS/AC-SESSION/AC-...` |
 | ADR | **45** | `ADR-001 ~ ADR-044` |
-| 开放项 | **136** | `OPEN-API/OPEN-DESIGN/OPEN-...` |
+| 开放项 | **137** | `OPEN-API/OPEN-DESIGN/OPEN-...` |
 
 ## 需求（已定义）清单（280 项）
 
@@ -270,10 +270,10 @@
 | `RISK-012` | `docs/requirements/functional.md`, `docs/acceptance-criteria.md`, `docs/design/auth/authentication.md`, `docs/design/governance/identity-governance.md`, `docs/requirements/non-functional.md` |
 | `RISK-013` | `docs/requirements/functional.md`, `docs/acceptance-criteria.md`, `docs/design/governance/identity-governance.md` |
 | `RISK-014` | `docs/requirements/functional.md` |
-| `SEC-001` | `docs/requirements/functional.md`, `docs/acceptance-criteria.md`, `docs/architecture/threat-model.md`, `docs/design/infrastructure/platform.md`, `docs/design/refactor/doc-review-plan.md` ... (+2) |
-| `SEC-002` | `docs/requirements/functional.md`, `docs/acceptance-criteria.md`, `docs/adr/ADR-042-error-code-single-source.md`, `docs/architecture/threat-model.md`, `docs/design/refactor/doc-review-plan.md` ... (+2) |
-| `SEC-003` | `docs/requirements/functional.md`, `docs/acceptance-criteria.md`, `docs/adr/ADR-042-error-code-single-source.md`, `docs/architecture/threat-model.md`, `docs/design/refactor/doc-review-plan.md` ... (+3) |
-| `SEC-004` | `docs/requirements/functional.md`, `docs/acceptance-criteria.md`, `docs/architecture/threat-model.md`, `docs/design/refactor/doc-review-plan.md`, `docs/security/README.md` ... (+2) |
+| `SEC-001` | `docs/requirements/functional.md`, `docs/acceptance-criteria.md`, `docs/architecture/threat-model.md`, `docs/design/infrastructure/platform.md`, `docs/design/refactor/doc-review-plan.md` ... (+4) |
+| `SEC-002` | `docs/requirements/functional.md`, `docs/acceptance-criteria.md`, `docs/adr/ADR-042-error-code-single-source.md`, `docs/architecture/threat-model.md`, `docs/design/refactor/doc-review-plan.md` ... (+3) |
+| `SEC-003` | `docs/requirements/functional.md`, `docs/acceptance-criteria.md`, `docs/adr/ADR-042-error-code-single-source.md`, `docs/architecture/threat-model.md`, `docs/design/refactor/doc-review-plan.md` ... (+6) |
+| `SEC-004` | `docs/requirements/functional.md`, `docs/acceptance-criteria.md`, `docs/architecture/threat-model.md`, `docs/design/refactor/doc-review-plan.md`, `docs/release/acceptance-report.md` ... (+3) |
 | `SEC-005` | `docs/requirements/functional.md`, `docs/acceptance-criteria.md` |
 | `SEC-006` | `docs/requirements/functional.md`, `docs/acceptance-criteria.md`, `docs/design/protocol/protocols.md` |
 | `SEC-007` | `docs/requirements/functional.md`, `docs/acceptance-criteria.md` |
@@ -344,7 +344,7 @@
 | `AC-AIGW-008` | `docs/acceptance-criteria.md` |
 | `AC-AIGW-009` | `docs/acceptance-criteria.md` |
 | `AC-AIGW-010` | `docs/acceptance-criteria.md` |
-| `AC-API-001` | `docs/acceptance-criteria.md`, `docs/architecture/threat-model.md` |
+| `AC-API-001` | `docs/acceptance-criteria.md`, `docs/architecture/threat-model.md`, `docs/testing/test-report.md` |
 | `AC-API-002` | `docs/acceptance-criteria.md` |
 | `AC-API-003` | `docs/acceptance-criteria.md`, `docs/architecture/data-flow-and-integration.md`, `docs/architecture/threat-model.md` |
 | `AC-API-004` | `docs/acceptance-criteria.md` |
@@ -369,7 +369,7 @@
 | `AC-AUTH-004` | `docs/acceptance-criteria.md` |
 | `AC-AUTH-005` | `docs/acceptance-criteria.md`, `docs/architecture/threat-model.md` |
 | `AC-AUTH-006` | `docs/acceptance-criteria.md` |
-| `AC-AUTH-007` | `docs/acceptance-criteria.md` |
+| `AC-AUTH-007` | `docs/acceptance-criteria.md`, `docs/security/audits/data.md` |
 | `AC-AUTH-008` | `docs/acceptance-criteria.md` |
 | `AC-AUTH-009` | `docs/acceptance-criteria.md` |
 | `AC-AUTH-010` | `docs/acceptance-criteria.md`, `docs/architecture/threat-model.md` |
@@ -419,7 +419,7 @@
 | `AC-CRYPTO-002` | `docs/acceptance-criteria.md` |
 | `AC-CRYPTO-003` | `docs/acceptance-criteria.md`, `docs/architecture/threat-model.md` |
 | `AC-CRYPTO-004` | `docs/acceptance-criteria.md` |
-| `AC-DATA-001` | `docs/acceptance-criteria.md`, `docs/architecture/data-flow-and-integration.md`, `docs/architecture/threat-model.md` |
+| `AC-DATA-001` | `docs/acceptance-criteria.md`, `docs/architecture/data-flow-and-integration.md`, `docs/architecture/threat-model.md`, `docs/security/audits/data.md` |
 | `AC-DATA-002` | `docs/acceptance-criteria.md` |
 | `AC-DATA-003` | `docs/acceptance-criteria.md` |
 | `AC-DATA-004` | `docs/acceptance-criteria.md`, `docs/architecture/data-flow-and-integration.md`, `docs/architecture/threat-model.md` |
@@ -570,7 +570,7 @@
 | 锚点 | 出现文件 |
 |------|---------|
 | `000` | `docs/design/refactor/doc-review-plan.md` |
-| `001` | `docs/adr/ADR-001-modular-monolith.md`, `docs/architecture/runtime-and-modules.md`, `docs/architecture/system-overview.md`, `docs/architecture/technology-decisions.md`, `docs/design/refactor/blueprint.md` ... (+2) |
+| `001` | `docs/adr/ADR-001-modular-monolith.md`, `docs/architecture/runtime-and-modules.md`, `docs/architecture/system-overview.md`, `docs/architecture/technology-decisions.md`, `docs/design/refactor/blueprint.md` ... (+3) |
 | `002` | `docs/adr/ADR-002-postgresql-source-of-truth.md`, `docs/architecture/technology-decisions.md`, `docs/design/refactor/blueprint.md`, `docs/design/refactor/doc-review-plan.md` |
 | `003` | `docs/adr/ADR-003-casbin-tenant-boundary.md`, `docs/architecture/technology-decisions.md`, `docs/design/iam/core.md`, `docs/design/refactor/static-baseline.md` |
 | `004` | `docs/adr/ADR-004-pkce-s256.md`, `docs/architecture/technology-decisions.md`, `docs/design/protocol/protocols.md` |
@@ -592,7 +592,7 @@
 | `020` | `docs/adr/ADR-020-slo-error-budget.md`, `docs/architecture/observability.md`, `docs/architecture/technology-decisions.md`, `docs/operations/monitoring-and-alerting.md` |
 | `021` | `docs/adr/ADR-021-environment-variable-semantics.md`, `docs/architecture/technology-decisions.md` |
 | `022` | `docs/GuliangIAM-开发规范.md`, `docs/acceptance-criteria.md`, `docs/adr/ADR-006-no-orm.md`, `docs/adr/ADR-022-declarative-schema-versioned-migration.md`, `docs/adr/ADR-041-querykit-persistence-abstraction.md` ... (+14) |
-| `023` | `docs/adr/ADR-023-multi-dialect-abstraction.md`, `docs/architecture/technology-decisions.md`, `docs/business/business-case.md`, `docs/database/README.md`, `docs/database/db-takeover-plan.md` ... (+6) |
+| `023` | `docs/adr/ADR-023-multi-dialect-abstraction.md`, `docs/architecture/technology-decisions.md`, `docs/business/business-case.md`, `docs/database/README.md`, `docs/database/db-takeover-plan.md` ... (+7) |
 | `024` | `docs/acceptance-criteria.md`, `docs/adr/ADR-024-rebac-relation-tuple-authz.md`, `docs/architecture/technology-decisions.md`, `docs/design/governance/identity-governance.md`, `docs/requirements/functional.md` |
 | `025` | `docs/adr/ADR-025-iga-jit-access-lifecycle.md`, `docs/architecture/technology-decisions.md`, `docs/design/governance/identity-governance.md` |
 | `026` | `docs/adr/ADR-026-workload-identity-federation.md`, `docs/architecture/technology-decisions.md`, `docs/design/governance/identity-governance.md`, `docs/design/protocol/protocols.md`, `docs/requirements/functional.md` |
@@ -615,17 +615,18 @@
 | `043` | `docs/adr/ADR-037-provider-registry-boundary.md`, `docs/adr/ADR-043-provider-fields-permission-keys.md`, `docs/architecture/threat-model.md`, `docs/design/refactor/doc-review-plan.md` |
 | `044` | `docs/adr/ADR-044-branding-sanitization-scope.md`, `docs/architecture/threat-model.md`, `docs/design/refactor/doc-review-plan.md` |
 
-## 开放项清单（136 项）
+## 开放项清单（137 项）
 
 | 锚点 | 出现文件 |
 |------|---------|
+| `OPEN-API` | `docs/testing/test-report.md` |
 | `OPEN-API-05` | `contracts/registries/open-items.yaml` |
 | `OPEN-API-100` | `docs/adr/ADR-018-unified-idempotency.md`, `contracts/registries/open-items.yaml` |
 | `OPEN-API-101` | `contracts/registries/open-items.yaml` |
-| `OPEN-API-102` | `docs/acceptance-criteria.md`, `docs/adr/ADR-013-session-state-machine.md`, `docs/adr/ADR-040-session-cookie-credential-hash.md`, `docs/architecture/data-flow-and-integration.md`, `docs/architecture/security-architecture.md` ... (+4) |
+| `OPEN-API-102` | `docs/acceptance-criteria.md`, `docs/adr/ADR-013-session-state-machine.md`, `docs/adr/ADR-040-session-cookie-credential-hash.md`, `docs/architecture/data-flow-and-integration.md`, `docs/architecture/security-architecture.md` ... (+5) |
 | `OPEN-API-103` | `docs/adr/ADR-006-no-orm.md`, `docs/adr/ADR-018-unified-idempotency.md`, `docs/adr/ADR-035-payment-channel-spi.md`, `docs/architecture/data-flow-and-integration.md`, `docs/architecture/threat-model.md` ... (+5) |
 | `OPEN-API-104` | `contracts/registries/open-items.yaml` |
-| `OPEN-API-105` | `docs/README.md`, `docs/adr/ADR-002-postgresql-source-of-truth.md`, `docs/adr/ADR-014-token-binding.md`, `docs/adr/ADR-023-multi-dialect-abstraction.md`, `docs/adr/ADR-035-payment-channel-spi.md` ... (+21) |
+| `OPEN-API-105` | `docs/README.md`, `docs/adr/ADR-002-postgresql-source-of-truth.md`, `docs/adr/ADR-014-token-binding.md`, `docs/adr/ADR-023-multi-dialect-abstraction.md`, `docs/adr/ADR-035-payment-channel-spi.md` ... (+20) |
 | `OPEN-API-106` | `docs/README.md`, `docs/adr/ADR-008-outbox.md`, `docs/adr/ADR-017-domain-events.md`, `docs/adr/ADR-023-multi-dialect-abstraction.md`, `docs/architecture/security-architecture.md` ... (+8) |
 | `OPEN-API-107` | `docs/adr/ADR-003-casbin-tenant-boundary.md`, `docs/adr/ADR-028-multi-level-org-domain-federation.md`, `docs/architecture/security-architecture.md`, `docs/architecture/technology-decisions.md`, `docs/design/iam/core.md` ... (+1) |
 | `OPEN-API-108` | `docs/adr/ADR-003-casbin-tenant-boundary.md`, `docs/adr/ADR-027-adaptive-auth-continuous-eval.md`, `docs/architecture/security-architecture.md`, `docs/design/auth/authentication.md`, `contracts/registries/open-items.yaml` |
@@ -633,7 +634,7 @@
 | `OPEN-API-11` | `contracts/registries/open-items.yaml` |
 | `OPEN-API-110` | `docs/architecture/data-flow-and-integration.md`, `docs/architecture/resilience-and-multi-region.md`, `docs/architecture/security-architecture.md`, `docs/design/iam/core.md`, `contracts/registries/open-items.yaml` |
 | `OPEN-API-111` | `contracts/registries/open-items.yaml` |
-| `OPEN-API-112` | `docs/database/db-takeover-plan.md`, `docs/database/gap-register.md`, `docs/database/persistence-portability.md`, `docs/design/refactor/static-baseline.md`, `docs/release/delivery-validation-report.md` ... (+1) |
+| `OPEN-API-112` | `docs/database/db-takeover-plan.md`, `docs/database/gap-register.md`, `docs/database/persistence-portability.md`, `docs/design/refactor/static-baseline.md`, `contracts/registries/open-items.yaml` |
 | `OPEN-API-113` | `contracts/registries/open-items.yaml` |
 | `OPEN-API-114` | `docs/adr/ADR-044-branding-sanitization-scope.md`, `docs/architecture/threat-model.md`, `contracts/registries/open-items.yaml` |
 | `OPEN-API-115` | `contracts/registries/open-items.yaml` |
@@ -674,7 +675,7 @@
 | `OPEN-API-36` | `docs/acceptance-criteria.md`, `contracts/registries/open-items.yaml` |
 | `OPEN-API-37` | `contracts/registries/open-items.yaml` |
 | `OPEN-API-38` | `docs/adr/ADR-031-region-residency-sm-crypto-audit-chain.md`, `docs/architecture/security-architecture.md`, `contracts/registries/open-items.yaml` |
-| `OPEN-API-39` | `docs/acceptance-criteria.md`, `docs/adr/ADR-009-kms-vault.md`, `docs/adr/ADR-015-key-version-rotation.md`, `docs/adr/ADR-031-region-residency-sm-crypto-audit-chain.md`, `docs/architecture/data-flow-and-integration.md` ... (+5) |
+| `OPEN-API-39` | `docs/acceptance-criteria.md`, `docs/adr/ADR-009-kms-vault.md`, `docs/adr/ADR-015-key-version-rotation.md`, `docs/adr/ADR-031-region-residency-sm-crypto-audit-chain.md`, `docs/architecture/data-flow-and-integration.md` ... (+6) |
 | `OPEN-API-40` | `docs/database/gap-register.md`, `contracts/registries/open-items.yaml` |
 | `OPEN-API-41` | `contracts/registries/open-items.yaml` |
 | `OPEN-API-42` | `docs/adr/ADR-003-casbin-tenant-boundary.md`, `docs/adr/ADR-036-scope-aware-rls-hybrid.md`, `contracts/registries/open-items.yaml` |

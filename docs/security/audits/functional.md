@@ -1,21 +1,24 @@
 ---
 doc_id: GL-IAM-SEC-003
 title: 功能安全审计
-version: 1.0.0
+version: 1.3.0
 status: draft
 owner: 安全负责人
 approver: null
-baseline: c2bd02f
+baseline: e62079af
 upstream:
 - GL-IAM-SEC-000
 downstream: []
 related:
 - docs/security/README.md
 - docs/design/refactor/blueprint.md
+- docs/architecture/threat-model.md
 - docs/operations/rollback.md
 - scripts/check-errors.py
 - scripts/check-error-semantics.py
+- scripts/check-migrations.sh
 - scripts/dev/check-rollback-independence.sh
+- contracts/registries/known-red.yaml
 classification: internal
 ---
 
@@ -24,29 +27,79 @@ classification: internal
 | 版本 | 日期 | 编制/修改角色 | 修改说明 | 评审/批准 |
 |---|---|---|---|---|
 | 1.0.0 | 2026-12-19 | 安全负责人 | 建立功能安全审计的范围、证据入口与结论登记结构 | 待评审 |
+| 1.1.0 | 2026-12-20 | 安全负责人（文档工程师代笔） | 按冻结基线 `F=e62079af` 执行错误契约、迁移与回滚门禁，登记 11 处 400/422 语义不一致与真实回滚缺口 | 待评审 |
+| 1.2.0 | 2026-12-20 | 安全负责人（文档工程师代笔） | 补入 E2E 首轮 42 例结果（37 通过/5 失败）与 F1–F5，更新结论和 OpenAPI operation 覆盖 3.97% | 待评审 |
+| 1.3.0 | 2026-12-20 | 安全负责人（文档工程师代笔） | 登记修复 HEAD `5146e76b`：F1–F5 与 11 处语义已修复，生成物零差异；DB/E2E 复验前结论仍为不通过 | 待评审 |
 
 ## 1. 范围与判据
 
 对象：异常处理与错误响应契约、降级与熔断、故障恢复、迁移回滚、边界兼容。判据见 [安全审计导航](../README.md) 第 2 节 SEC-003 行：每类异常有确定响应；降级有开关与告警；故障恢复有演练记录。
 
-## 2. 方法与证据入口
+## 2. 执行记录
 
-| 证据 | 命令或位置 | 等级 |
-|---|---|---|
-| 错误契约 | `python3 scripts/check-errors.py` | L3 |
-| 错误语义 | `python3 scripts/check-error-semantics.py` | L3 |
-| 回滚配对 | `bash scripts/dev/check-rollback-independence.sh` | L3 |
-| 迁移与回滚 | `bash scripts/check-migrations.sh`、[回滚方案](../../operations/rollback.md) | L3 |
-| 故障演练 | 备份恢复与回滚演练记录 | L5 |
+执行环境：Linux、Go 1.27.5、Python 3、Node 22/pnpm 12；前端依赖已安装（`pnpm --dir web install --frozen-lockfile`）。审计基线为 `F=e62079af`，修复复验 HEAD 为 `5146e76b`；`5146e76b` 只改修复代码、测试与 DES-015/016 文档，未改变本报告引用的审计范围。
 
-## 3. 当前结论
+| 检查项 | 命令 | 结果 | 等级 |
+|---|---|---|---|
+| 错误写入器 | `python3 scripts/check-errors.py` | PASS：错误体统一走 writer，无缺状态错误类型 | L3 |
+| 错误语义 | `python3 scripts/check-error-semantics.py` | **PASS：0 处不一致**；11 处已改为 422 并补用例（`5146e76b`） | L3 |
+| 生成物零差异 | `bash scripts/check-generated-zero-diff.sh` | **PASS：全部零差异**；初次 7 项为缺 `oxfmt` 假红，安装依赖后消失，真实漂移 0 | L3 |
+| 迁移链 | `bash scripts/check-migrations.sh` | PASS：迁移链完整、账本单一写入者 | L3 |
+| 回滚独立性 | `bash scripts/dev/check-rollback-independence.sh` | NOT_RUN：脚本要求 `DATABASE_URL`，本环境无实例 | L3 缺失 |
+| 回滚方案 | `docs/operations/rollback.md` 的触发、应用回滚、数据库回滚、验证 | 结构完整；真实演练未执行 | L1–L2 |
+| API/OpenAPI 契约 | `python3 scripts/check-api-contract.sh`、`bash scripts/check-openapi-contract.sh` | PASS：780 operations、565 paths、0 dangling | L3 |
+| 故障注入 | Redis/DB/Outbox 超时、断连、重复回调 | NOT_RUN：无隔离实例 | L5 缺失 |
+| E2E 首轮 | HTTP E2E 42 例（报告 `/trae/shared/agv2_ea3d1b30adb87595f27d109131f747e299ad025a/e2e-handoff/report.md`，同目录 `http-e2e-results.json`/`openapi-coverage.json`） | 首轮 **37 通过 / 5 失败**：F1–F5；修复后**未重跑** | L5 |
+| Playwright 首轮 | `auth.spec.ts` 8/8；`smoke.spec.ts` + `users.spec.ts` 15/16（F5） | 23/24 通过；修复后未重跑 | L5 |
+| OpenAPI operation 覆盖 | `openapi-coverage.json`：触达 31 / 780 个 operation | **31/780 = 3.97%**（保留；不宣称 80%） | L5 |
 
-**待审计。** 本报告尚未执行审计，不列发现、不给结论。执行时重点覆盖统一写入路径引入后的双写窗口与回退开关。
+E2E 首轮失败与修复状态（修复提交 `5146e76b`）：
 
-## 4. 发现与整改
+| ID | 首轮现象 | 修复 | 当前状态 |
+|---|---|---|---|
+| F1 | 非管理员管理面 503 `authorization engine unavailable`；根因 Casbin `p` 行元数与模型不齐（空 org/尾列），Enforce 报 `invalid policy size` | PG/MySQL 适配器按模型列位对齐、截断元数据尾列、未知 ptype 跳过并告警；补加载回归 | 已修复，待 DB/E2E 复验 |
+| F2 | SSO-only 应用带 `applicationId` 口令登录仍 200 | 浏览器口令登录按 `DeriveSigninState` fail-close 403；RADIUS 保留 401 | 已修复，待 E2E 复验 |
+| F3 | 应用 `enableSignup=false` 注册仍 201 | 注册同时校验应用 `enableSignup`，关闭时 403；邀请码注册例外 | 已修复，待 E2E 复验 |
+| F4 | 未注册 `providerType` 静默落库 `kind=custom` | 写入闭集校验，未注册值 422（`field/value/allowed`）；历史读取兼容 | 已修复，待 E2E 复验 |
+| F5 | 身份概览 antd `Space direction` 弃用 | `Space orientation` | 已修复，待 Playwright 复验 |
 
-发现登记字段：编号、等级、定位、复现命令、影响、整改动作、复验方式、转 OPEN 编号（如适用）。降级缺失与迁移不可回退按高危处理。
+`check-error-semantics.py` 原 11 处定位（均已改为 422）：
+
+```text
+internal/app/users/update_profile.go:83/317/321/326
+internal/app/verifications/mfa_code.go:28
+internal/app/keys/validation.go:53
+internal/app/invitations/create_invitation.go:109
+internal/app/mfa/radius.go:90
+internal/app/providers/validation.go:33
+internal/app/ldaps/validation.go:23/40
+```
+
+## 3. 发现与整改
+
+| 编号 | 等级 | 定位 | 首轮复现 | 整改/复验 | 状态 |
+|---|---|---|---|---|---|
+| F-SEC-003-01 | P1 | 11 处应用校验 | `check-error-semantics.py` 11 处 400 | 改为 `NewWithMeta(CodeUnprocessableEntity, …)` 并补 422 用例；门禁已 0 | 已修复，待集成复验 |
+| F-SEC-003-02 | P1 | 迁移回滚与真实重放 | `check-rollback-independence.sh` 无 `DATABASE_URL` | 隔离 PG 执行 V1→V33 重放、回滚与二次启动 | 未执行 |
+| F-SEC-003-03 | P2 | Redis/DB/Outbox 故障路径 | 无隔离实例，未注入 | Redis 不可用、DB 断连、重复回调、worker 争用 | 未执行 |
+| F-SEC-003-04 | P1 | 管理面授权引擎（F1） | 非管理员任意管理面 503 | Casbin p 行按模型对齐；PG/MySQL 同修 + 加载测试 | 已修复，待复验 |
+| F-SEC-003-05 | P1 | 认证策略（F2） | SSO-only 口令登录 200 | `DeriveSigninState` fail-close 403 | 已修复，待复验 |
+| F-SEC-003-06 | P2 | 注册开关（F3） | `enableSignup=false` 注册 201 | 应用级开关 403；邀请码例外 | 已修复，待复验 |
+| F-SEC-003-07 | P2 | Provider 类型（F4） | 未注册 kind 静默 custom | 闭集校验 422 | 已修复，待复验 |
+| F-SEC-003-08 | P2 | 身份概览（F5） | antd `Space direction` 告警 | `Space orientation` | 已修复，待 Playwright 复验 |
+
+## 4. 结论
+
+**不通过（复验前，保留 FAIL）。** F1–F5 与 11 处错误语义已在 `5146e76b` 修复，`check-error-semantics`、`check-generated-zero-diff`、`check-layers` 与前端/文档门禁通过，`gosec` 无新增；但修复后的 HTTP E2E/Playwright 未重跑，真实数据库回滚、Redis/DB/Outbox 故障注入未执行，`govulncheck`/`trivy`/`-race` 未执行。按“DB/E2E 复验前验收仍为 FAIL”的口径，本报告不提前给出通过结论。
 
 ## 5. 未验证边界
 
-无 PostgreSQL/Docker 时，迁移重放、锁等待与真实回滚演练不可执行，相关结论保持"未验证"，不得以静态检查替代。
+- 修复后的 E2E 尚未重跑；首轮 42 例 37 通过/5 失败与 31/780=3.97% operation 覆盖保留为历史证据，不能当作修复后结果。
+- 真实 PostgreSQL 迁移重放、锁等待、回滚与二次启动未执行；`check-rollback-independence.sh` 未运行。
+- Redis 不可用、DB 断连、Outbox 毒消息/租约接管、双 worker 竞争未注入。
+- `govulncheck` 因工具链语言版本不兼容未执行；`trivy` 未执行；`-race` 因环境无 C 编译器未执行。
+- E2E 证据：`/trae/shared/agv2_ea3d1b30adb87595f27d109131f747e299ad025a/e2e-handoff/{report.md,http-e2e-results.json,openapi-coverage.json}`。
+
+## 6. 复审条件
+
+F1–F5 修复后重跑 HTTP E2E 与 Playwright 全绿、11 处 422 回归稳定、`check-error-semantics`/`check-generated-zero-diff` 保持 0，并补齐隔离库回滚与故障注入后复审。`govulncheck`/`trivy`/`-race` 需在兼容环境补跑；E2E operation 覆盖仍为 3.97%，未达 80% 不得声明覆盖达标。

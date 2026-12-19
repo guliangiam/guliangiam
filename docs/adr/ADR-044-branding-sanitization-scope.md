@@ -5,7 +5,7 @@ version: 1.0.0
 status: draft
 owner: 架构负责人
 approver: null
-baseline: 983e9b5
+baseline: e62079af
 upstream: []
 downstream: []
 related: [contracts/schema/10_tenant.yaml, contracts/schema/20_identity.yaml, web/src/shared/lib/dom-purify.ts, web/src/shared/hooks/useBrandedDocument.ts, web/src/shared/ui/SigninItemStyle.tsx, web/src/features/theme/OrganizationThemeProvider.tsx, web/src/app/theme/contrast.ts, internal/transport/http/middleware/security_headers.go, contracts/registries/open-items.yaml, docs/design/refactor/blueprint.md]

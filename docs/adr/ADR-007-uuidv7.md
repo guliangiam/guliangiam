@@ -5,7 +5,7 @@ version: 1.0.0
 status: draft
 owner: 架构负责人
 approver: null
-baseline: b90e114
+baseline: e62079af
 upstream: []
 downstream: []
 related: [internal/platform/uuid/generator.go, internal/bootstrap/runtime.go, scripts/schema_common.py, contracts/schema/00_infra.yaml, web/src/shared/types/generated/schema-types.ts]
