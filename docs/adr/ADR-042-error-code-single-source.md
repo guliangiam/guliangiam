@@ -5,7 +5,7 @@ version: 1.0.0
 status: draft
 owner: 架构负责人
 approver: null
-baseline: 983e9b5
+baseline: e62079af
 upstream: []
 downstream: []
 related: [contracts/registries/errors.yaml, internal/platform/errors/errors.go, internal/transport/http/route, internal/transport/http/presenter, scripts/check-errors.py, scripts/check-registry-sync.py, scripts/check-error-response.sh, scripts/gen_error_codes.py, web/src/generated/error-codes.ts, docs/generated/errors-registry.md, docs/design/refactor/blueprint.md]

@@ -5,7 +5,7 @@ version: 1.0.0
 status: draft
 owner: 架构负责人
 approver: null
-baseline: 983e9b5
+baseline: e62079af
 upstream: []
 downstream: []
 related: [internal/infra/postgres/querykit/query.go, internal/infra/postgres/querykit/filter.go, internal/infra/postgres/querykit/ident.go, internal/infra/postgres/querykit/page.go, internal/infra/postgres/querykit/batch.go, internal/infra/postgres/querykit/format.go, internal/infra/mysql/querykit/querykit.go, internal/platform/pagination/pagination.go, internal/platform/sqlguard, contracts/security/sql-injection-registry.json, docs/database/persistence-portability.md, docs/database/gap-register.md, scripts/check-sql-columns.py, scripts/check-dynamic-sql-allowlist.py]

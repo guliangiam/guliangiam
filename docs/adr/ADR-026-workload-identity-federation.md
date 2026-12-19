@@ -5,7 +5,7 @@ version: 1.0.0
 status: draft
 owner: 架构负责人
 approver: null
-baseline: b90e114
+baseline: e62079af
 upstream: []
 downstream: []
 related: [internal/app/workload/service.go, internal/app/auth/rfc8693_federation.go, internal/transport/http/api/v1/identitypools/routes.go, contracts/schema/20_identity.yaml, internal/app/auth/client_credentials.go, docs/architecture/security-architecture.md]

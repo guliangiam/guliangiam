@@ -5,7 +5,7 @@ version: 1.0.0
 status: draft
 owner: 架构负责人
 approver: null
-baseline: b90e114
+baseline: e62079af
 upstream: []
 downstream: []
 related: [internal/platform/middleware/ratelimit.go, internal/platform/middleware/ratelimit_redis.go, internal/bootstrap/wire_cache.go, contracts/registries/env.yaml, docs/operations/monitoring-and-alerting.md]

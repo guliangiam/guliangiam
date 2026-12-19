@@ -5,7 +5,7 @@ version: 1.0.0
 status: draft
 owner: 架构负责人
 approver: null
-baseline: b90e114
+baseline: e62079af
 upstream: []
 downstream: []
 related: [internal/bootstrap/wire_cache.go, internal/infra/cache/session_cache.go, internal/platform/middleware/ratelimit.go, contracts/registries/env.yaml, docs/architecture/data-flow-and-integration.md]

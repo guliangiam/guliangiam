@@ -5,7 +5,7 @@ version: 1.0.5
 status: draft
 owner: 架构负责人
 approver: null
-baseline: b90e114
+baseline: e62079af
 upstream:
 - GL-IAM-ARC-002
 - GL-IAM-ARC-003

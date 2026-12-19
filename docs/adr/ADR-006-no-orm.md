@@ -5,7 +5,7 @@ version: 1.0.0
 status: draft
 owner: 架构负责人
 approver: null
-baseline: b90e114
+baseline: e62079af
 upstream: []
 downstream: []
 related: [go.mod, internal/infra/postgres/users/sql.go, internal/infra/postgres/shared/optimistic_lock.go, internal/infra/mysql/uow/uow.go, scripts/check-layers.sh, docs/database/logical-model.md]

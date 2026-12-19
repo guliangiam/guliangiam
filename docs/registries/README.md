@@ -5,7 +5,7 @@ version: 1.0.0
 status: draft
 owner: 架构负责人
 approver: null
-baseline: b90e114
+baseline: e62079af
 upstream: [GL-IAM-ENG-001]
 downstream: [GL-IAM-REQ-001, GL-IAM-ARC-001, GL-IAM-OPS-001]
 related: [contracts/registries, scripts/gen_registry_md.py, scripts/check-registry-sync.py, docs/generated]

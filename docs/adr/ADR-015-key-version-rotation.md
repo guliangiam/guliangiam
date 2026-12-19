@@ -5,7 +5,7 @@ version: 1.0.0
 status: draft
 owner: 架构负责人
 approver: null
-baseline: b90e114
+baseline: e62079af
 upstream: []
 downstream: []
 related: [contracts/schema/00_platform.yaml, internal/platform/crypto/envelope.go, internal/platform/crypto/aad.go, internal/platform/crypto/reencrypt_job.go, internal/infra/postgres/shared/encrypted_field.go, cmd/reencrypt-worker/main.go]

@@ -5,7 +5,7 @@ version: 1.0.1
 status: draft
 owner: 架构负责人
 approver: null
-baseline: b90e114
+baseline: e62079af
 upstream: []
 downstream: []
 related: [internal/domain/uow/uow.go, internal/app/uow/ai, internal/app/uow/commerce, internal/app/orders/payment_port.go, internal/app/providers/ai_port.go, scripts/check-module-boundaries.sh]
