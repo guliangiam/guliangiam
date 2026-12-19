@@ -2091,7 +2091,22 @@
     },
     "notificationPushNote": "Dostawcy Notification w tym katalogu obsługują MFA push: użytkownicy wiążą ich w ustawieniach bezpieczeństwa. Wychodzące kanały powiadomień (webhooki, boty) są zarządzane w dedykowanej konsoli powiadomień.",
     "notificationConsoleLink": "Otwórz konsolę powiadomień",
-    "captchaTestNote": "Dostawcy captcha są testowani przez endpoint środowiska uruchomieniowego; ogólne test-connection zwraca 422 dla tej kategorii."
+    "captchaTestNote": "Dostawcy captcha są testowani przez endpoint środowiska uruchomieniowego; ogólne test-connection zwraca 422 dla tej kategorii.",
+    "policySection": "Policy & capabilities",
+    "policySectionDesc": "Runtime-affecting switches and a read-only capability summary. Turning them off immediately affects every sign-in item that references this provider.",
+    "policyLoginEnabled": "Sign-in enabled",
+    "policyLoginEnabledExtra": "When off, this provider stops participating in sign-in and bound users see the method as unavailable.",
+    "policyCapabilityTitle": "Capabilities and limits",
+    "policyManagedHint": "This kind is managed by a dedicated console: the unified page is read-only; maintain credentials and lifecycle there.",
+    "policyProbeUnsupported": "This kind has no connection probe, so test connection is unavailable here.",
+    "testSection": "Connection test",
+    "testSectionDesc": "Test connection only verifies credentials and endpoint reachability; it sends no real messages and writes no business data.",
+    "testResultEmpty": "Not tested yet",
+    "testResultEmptyHint": "Run test connection to see the latest probe result and diagnostic summary here.",
+    "credentialsCleared": "Cleared {{count}} credential field(s)",
+    "managedKindTitle": "This kind is managed by a dedicated console",
+    "managedKindDesc": "The unified entry cannot create or modify this provider. Maintain its credentials and lifecycle in the dedicated console.",
+    "managedKindConsole": "Open dedicated console"
   },
   "webhook": {
     "title": "Webhooki",

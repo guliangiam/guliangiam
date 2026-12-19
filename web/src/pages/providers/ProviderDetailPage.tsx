@@ -1,5 +1,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Alert, Button, Form, Input, Popconfirm, Radio, Select, Skeleton, Switch } from "antd";
+import {
+  Alert,
+  Button,
+  Form,
+  Input,
+  Popconfirm,
+  Radio,
+  Select,
+  Skeleton,
+  Space,
+  Switch,
+} from "antd";
 import { useTranslation } from "react-i18next";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { ResourceFormPage, FORM_ITEM_FULL_WIDTH_CLASS } from "@/shared/ui/ResourceFormPage";
@@ -17,6 +28,8 @@ import {
 } from "@/pages/face-id-providers/FaceIdProviderCreateFields";
 import {
   buildProviderCategoryReset,
+  countClearedCredentials,
+  managedKindErrorInfo,
   providerCreateDraftScope,
   providerCreateTitleKey,
 } from "./provider-create-state";
@@ -40,6 +53,10 @@ import {
   useProviderCategories,
   type ProviderAuthSwitchName,
 } from "@/shared/hooks/useProviderCategories";
+import {
+  providerClearedCredentialFields,
+  providerSectionAvailability,
+} from "@/shared/lib/provider-fields";
 import {
   httpHeadersToRows,
   useProviderDetail,
@@ -102,6 +119,8 @@ function ProviderDetailContent() {
   const [searchParams] = useSearchParams();
   const [form] = Form.useForm<ProviderFormValues>();
   const [captchaTestOpen, setCaptchaTestOpen] = useState(false);
+  /** 切换类别/类型后清空了多少项已填写的凭据（DES-016 §5.4.3）。 */
+  const [clearedCredentials, setClearedCredentials] = useState(0);
   const { hasAction, hasResource, isLoading: permissionsLoading } = usePermissions();
   const permissionChecker = useMemo(() => ({ hasAction, hasResource }), [hasAction, hasResource]);
   const initializedCreateSearch = useRef<string | null>(null);
@@ -117,7 +136,6 @@ function ProviderDetailContent() {
     categoryOptions: allCategoryOptions,
     providerTypeOptions: unifiedTypeOptions,
     credentialFields,
-    showUserMapping,
   } = useProviderCategories({ category: watchedCategory });
 
   const {
@@ -227,10 +245,15 @@ function ProviderDetailContent() {
     });
   }, [isNew, permissionsLoading, searchParams, form, permissionChecker]);
 
-  // 分区清单固定为 5 项，与详情页的分区定义一一对应。凭据 / 用户映射随
-  // category 条件渲染，不适用时导航项保留但禁用，避免清单随类型抖动。
-  const showCredentials = credentialFields.clientId || credentialFields.clientSecret;
-  // 只在可见性变化时重建：SectionNavShell 用该清单建立 IntersectionObserver，
+  // 分区清单固定为七项（DES-016 §4.4），与详情页的分区定义一一对应。可用性来自
+  // 字段能力注册表（provider-fields），不适用时导航项保留但置灰，避免清单随类型抖动。
+  const sectionAvailability = useMemo(
+    () => providerSectionAvailability(watchedCategory),
+    [watchedCategory],
+  );
+  const showCredentials = sectionAvailability.credentials;
+  const showUserMapping = sectionAvailability["user-mapping"];
+  // 只在可见性变化时重建：SectionNavShell 用该清单建立 Scrollspy，
   // 每次 re-render 换新数组会让观察器反复重建。
   const sectionNavItems: SectionNavItem[] = useMemo(
     () => [
@@ -242,6 +265,7 @@ function ProviderDetailContent() {
         disabled: !showCredentials,
       },
       { key: "dynamic", anchor: "provider-section-dynamic", label: tr("provider.dynamicFields") },
+      { key: "policy", anchor: "provider-section-policy", label: tr("provider.policySection") },
       {
         key: "user-mapping",
         anchor: "provider-section-user-mapping",
@@ -253,6 +277,7 @@ function ProviderDetailContent() {
         anchor: "provider-section-auth-switches",
         label: tr("provider.authSwitches"),
       },
+      { key: "test", anchor: "provider-section-test", label: tr("provider.testSection") },
     ],
     [tr, showCredentials, showUserMapping],
   );
@@ -311,6 +336,29 @@ function ProviderDetailContent() {
   const isFaceIdProvider = effectiveCategory === "FaceId";
   const isNotificationProvider = effectiveCategory === "Notification";
   const lockManagedCategory = !isNew && (effectiveCategory === "Captcha" || isFaceIdProvider);
+
+  // 托管 kind 的写入被统一端点以 422 + meta.managedBy 拒绝（DES-016 §8.3）：
+  // 呈现为顶部告警 + 专用控制台跳转，不做字段级标红。
+  const managedError = managedKindErrorInfo(saveMutation.error);
+
+  /**
+   * 切换类别/类型时清空上一个形态的凭据并播报清空项数（DES-016 §5.4）。
+   * 清理清单来自字段能力注册表，避免手写第二份 kind 分支。
+   */
+  const reportClearedCredentials = (): void => {
+    setClearedCredentials(
+      countClearedCredentials(
+        form.getFieldsValue(true) as Record<string, unknown>,
+        effectiveCategory,
+      ),
+    );
+  };
+  const clearCredentialFields = (): void => {
+    const cleared: Record<string, undefined> = {};
+    for (const field of providerClearedCredentialFields(effectiveCategory))
+      cleared[field] = undefined;
+    form.setFieldsValue(cleared as Partial<ProviderFormValues>);
+  };
 
   // 动态区凭据（clientSecret/clientSecret2/password/appSecret）由受控组件渲染、
   // 拿不到详情，已保存指示统一在这里回显：否则用户看不到密钥已配置，会误以为
@@ -425,12 +473,6 @@ function ProviderDetailContent() {
                 </Button>
               </PermissionGuard>
             ) : null}
-            {!isNew && !isCaptchaProvider ? (
-              <TestConnectionButton
-                providerId={providerId}
-                organizationId={detailQuery.data?.organizationId}
-              />
-            ) : null}
             {!isNew ? (
               <PermissionGuard action="provider:delete" resource="providers" fallback={null}>
                 <Popconfirm
@@ -470,6 +512,33 @@ function ProviderDetailContent() {
             description={createdProviderId}
           />
         ) : null}
+        {managedError ? (
+          <Alert
+            showIcon
+            type="warning"
+            style={{ marginBottom: 16 }}
+            title={tr("provider.managedKindTitle")}
+            description={
+              <>
+                <div>{tr("provider.managedKindDesc")}</div>
+                <Link to={managedError.consolePath}>{tr("provider.managedKindConsole")}</Link>
+              </>
+            }
+          />
+        ) : null}
+        {/* aria-live：切换类别/类型后清空凭据必须被读屏播报（DES-016 §10.2）。 */}
+        <div aria-live="polite">
+          {clearedCredentials > 0 ? (
+            <Alert
+              showIcon
+              type="info"
+              closable
+              onClose={() => setClearedCredentials(0)}
+              style={{ marginBottom: 16 }}
+              title={tr("provider.credentialsCleared", { count: clearedCredentials })}
+            />
+          ) : null}
+        </div>
 
         {isNew && watchedCategory === "Notification" ? (
           <FormSection title={tr("provider.basicInfo")} columns={1}>
@@ -585,6 +654,8 @@ function ProviderDetailContent() {
                       disabled={lockManagedCategory || createCommitted}
                       onChange={(value) => {
                         if (isNew && !canUseCategory(value)) return;
+                        // 清理前先统计已填凭据，供「已清空 N 项凭据」播报。
+                        reportClearedCredentials();
                         // 名称/组织等身份字段保留；跨类别凭据与配置全部清空。
                         const reset = buildProviderCategoryReset(value, {
                           isNew,
@@ -605,6 +676,12 @@ function ProviderDetailContent() {
                       showSearch
                       optionFilterProp="value"
                       disabled={lockManagedCategory || createCommitted}
+                      onChange={() => {
+                        // 类型切换清空上一个类型填写的凭据（DES-016 §5.4.1–3），
+                        // 身份字段（组织/名称/显示名）保留。
+                        reportClearedCredentials();
+                        clearCredentialFields();
+                      }}
                       options={providerTypeOptions.map((option) => ({
                         value: option.value,
                         label: (
@@ -668,6 +745,40 @@ function ProviderDetailContent() {
                   ) : (
                     <DynamicProviderFields category={watchedCategory} form={form} />
                   )}
+                </FormSection>
+              </div>
+
+              {/* 能力与策略：只放影响运行链路的开关与只读能力摘要（DES-016 §4.4）。 */}
+              <div id="provider-section-policy" className="gl-section-anchor">
+                <FormSection title={tr("provider.policySection")} columns={2}>
+                  <p
+                    style={{
+                      gridColumn: "1 / -1",
+                      margin: 0,
+                      color: "var(--gl-color-text-secondary)",
+                    }}
+                  >
+                    {tr("provider.policySectionDesc")}
+                  </p>
+                  <Form.Item
+                    label={tr("provider.policyLoginEnabled")}
+                    name="state"
+                    extra={tr("provider.policyLoginEnabledExtra")}
+                  >
+                    <Input placeholder={tr("provider.statePlaceholder")} />
+                  </Form.Item>
+                  <Form.Item label={tr("provider.policyCapabilityTitle")}>
+                    <Space orientation="vertical" size={4}>
+                      {isManagedProviderKind(effectiveProviderType) ? (
+                        <span>{tr("provider.policyManagedHint")}</span>
+                      ) : null}
+                      <span>
+                        {isCaptchaProvider
+                          ? tr("provider.policyProbeUnsupported")
+                          : tr("provider.testSectionDesc")}
+                      </span>
+                    </Space>
+                  </Form.Item>
                 </FormSection>
               </div>
 
@@ -757,11 +868,6 @@ function ProviderDetailContent() {
                       />
                     </Form.Item>
                   )}
-                  {showAuthSwitch("state") && (
-                    <Form.Item label={tr("provider.state")} name="state">
-                      <Input placeholder={tr("provider.statePlaceholder")} />
-                    </Form.Item>
-                  )}
                   {showAuthSwitch("httpHeaders") && (
                     <Form.Item
                       label={tr("provider.httpHeaders")}
@@ -770,6 +876,39 @@ function ProviderDetailContent() {
                     >
                       <HttpHeaderTable />
                     </Form.Item>
+                  )}
+                </FormSection>
+              </div>
+
+              {/* 连接测试：四态就地呈现；无探针类型给出「不支持」说明而不是伪装成功。 */}
+              <div id="provider-section-test" className="gl-section-anchor">
+                <FormSection title={tr("provider.testSection")}>
+                  <p style={{ margin: 0, color: "var(--gl-color-text-secondary)" }}>
+                    {tr("provider.testSectionDesc")}
+                  </p>
+                  {isNew ? (
+                    <Alert
+                      type="info"
+                      showIcon
+                      title={tr("provider.testResultEmpty")}
+                      description={tr("provider.testResultEmptyHint")}
+                    />
+                  ) : isCaptchaProvider ? (
+                    <Space orientation="vertical" size={8}>
+                      <Button
+                        onClick={() => setCaptchaTestOpen(true)}
+                        title={tr("provider.captchaTestNote")}
+                      >
+                        {t("captchaTest")}
+                      </Button>
+                      <Alert type="info" showIcon title={tr("provider.captchaTestNote")} />
+                    </Space>
+                  ) : (
+                    <TestConnectionButton
+                      providerId={providerId}
+                      organizationId={detailQuery.data?.organizationId}
+                      inlineResult
+                    />
                   )}
                 </FormSection>
               </div>

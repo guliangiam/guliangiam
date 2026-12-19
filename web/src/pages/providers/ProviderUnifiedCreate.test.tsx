@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { FormInstance } from "antd";
 import type { ReactNode } from "react";
@@ -650,5 +650,77 @@ describe("ProviderDetailPage unified create permissions", () => {
     allowedActions.clear();
     renderPage();
     expect(screen.getByText("403")).toBeInTheDocument();
+  });
+});
+
+/**
+ * DES-016：七分区框架、托管 kind 422 与类型切换清理。
+ */
+describe("ProviderDetailPage DES-016 unified entry", () => {
+  it("renders all seven sections and greys out the inapplicable ones", async () => {
+    renderPage("?category=OAuth");
+    await screen.findByLabelText("name");
+
+    const nav = screen.getByRole("navigation", { name: "sectionNav.sectionsAriaLabel" });
+    expect(
+      within(nav)
+        .getAllByRole("link")
+        .map((link) => link.textContent),
+    ).toEqual([
+      "provider.basicInfo",
+      "provider.credentials",
+      "provider.dynamicFields",
+      "provider.policySection",
+      "provider.userMapping",
+      "provider.authSwitches",
+      "provider.testSection",
+    ]);
+    // OAuth 无独立凭据分区（Client ID/Secret 在动态区），用户映射可用。
+    expect(within(nav).getByRole("link", { name: "provider.credentials" })).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
+    expect(within(nav).getByRole("link", { name: "provider.userMapping" })).not.toHaveAttribute(
+      "aria-disabled",
+    );
+    // 策略区与测试区始终有内容，锚点必须存在。
+    expect(document.getElementById("provider-section-policy")).not.toBeNull();
+    expect(document.getElementById("provider-section-test")).not.toBeNull();
+  });
+
+  it("surfaces a managed-kind 422 as an alert with a console link instead of field red", async () => {
+    const user = userEvent.setup();
+    const rejection = new HttpError(422, {}, "managed");
+    rejection.details = {
+      field: "kind",
+      value: "recaptcha",
+      managedBy: "/api/v1/captcha-providers",
+    };
+    mockCreateProvider.mockRejectedValue(rejection);
+    renderPage("?category=OAuth");
+    await fillName("managed-demo");
+    await fillDisplayName("Managed Demo");
+    await chooseInitialType("OAuth", "Custom");
+    await user.type(await screen.findByPlaceholderText("Client ID / App ID"), "client-id");
+    await user.type(oauthClientSecretInput(), "client-secret");
+    await save();
+
+    await waitFor(() => expect(mockCreateProvider).toHaveBeenCalledTimes(1));
+    expect(await screen.findByText("provider.managedKindTitle")).toBeInTheDocument();
+    expect(screen.getByText("provider.managedKindDesc")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "provider.managedKindConsole" })).toHaveAttribute(
+      "href",
+      "/providers?category=Captcha",
+    );
+  });
+
+  it("keeps the section anchors for policy and test on the create screen", async () => {
+    renderPage("?category=Captcha");
+    await screen.findByLabelText("name");
+
+    expect(document.getElementById("provider-section-policy")).not.toBeNull();
+    expect(document.getElementById("provider-section-test")).not.toBeNull();
+    // 新建态测试区给出空结果说明，而不是渲染一个必然 404 的探测按钮。
+    expect(screen.getByText("provider.testResultEmpty")).toBeInTheDocument();
   });
 });

@@ -2091,7 +2091,22 @@
     },
     "notificationPushNote": "此目录中的 Notification 提供商用于支撑推送 MFA：用户在安全设置中绑定它们。对外通知渠道（Webhook、机器人）请在专用通知控制台管理。",
     "notificationConsoleLink": "打开通知控制台",
-    "captchaTestNote": "验证码提供商通过运行时端点测试，通用 test-connection 对该类提供商返回 422。"
+    "captchaTestNote": "验证码提供商通过运行时端点测试，通用 test-connection 对该类提供商返回 422。",
+    "policySection": "能力与策略",
+    "policySectionDesc": "这里只放影响运行链路的开关与只读能力摘要；关闭后引用该提供商的登录项会立即不可用。",
+    "policyLoginEnabled": "是否可登录",
+    "policyLoginEnabledExtra": "关闭后该提供商不再参与登录鉴权；已绑定用户会看到登录方式不可用。",
+    "policyCapabilityTitle": "能力与限制",
+    "policyManagedHint": "该类型由专用控制台托管：统一页只读，凭据与启停请在专用控制台维护。",
+    "policyProbeUnsupported": "该类型没有连接探针，无法在此发起测试连接。",
+    "testSection": "连接测试",
+    "testSectionDesc": "测试连接只验证凭据与端点可达性，不会真实发送消息或产生业务数据。",
+    "testResultEmpty": "尚未测试连接",
+    "testResultEmptyHint": "点击「测试连接」后，这里会显示最近一次探测结果与诊断摘要。",
+    "credentialsCleared": "已清空 {{count}} 项凭据",
+    "managedKindTitle": "该类型由专用控制台托管",
+    "managedKindDesc": "统一入口不能创建或修改此类提供商，请到专用控制台维护凭据与启停。",
+    "managedKindConsole": "打开专用控制台"
   },
   "webhook": {
     "title": "Webhook",

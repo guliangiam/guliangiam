@@ -2091,7 +2091,22 @@
     },
     "notificationPushNote": "此目錄中的 Notification 提供商用於支撐推播 MFA：使用者在安全設定中綁定它們。對外通知通道（Webhook、機器人）請在專用通知主控台管理。",
     "notificationConsoleLink": "開啟通知主控台",
-    "captchaTestNote": "驗證碼提供商透過執行階段端點測試，通用 test-connection 對該類提供商返回 422。"
+    "captchaTestNote": "驗證碼提供商透過執行階段端點測試，通用 test-connection 對該類提供商返回 422。",
+    "policySection": "能力與策略",
+    "policySectionDesc": "這裡只放影響運行鏈路的開關與唯讀能力摘要；關閉後引用該提供商的登入項會立即不可用。",
+    "policyLoginEnabled": "是否可登入",
+    "policyLoginEnabledExtra": "關閉後該提供商不再參與登入鑑權；已綁定使用者會看到登入方式不可用。",
+    "policyCapabilityTitle": "能力與限制",
+    "policyManagedHint": "該類型由專用主控台託管：統一頁唯讀，憑證與啟停請在專用主控台維護。",
+    "policyProbeUnsupported": "該類型沒有連線探針，無法在此發起測試連線。",
+    "testSection": "連線測試",
+    "testSectionDesc": "測試連線只驗證憑證與端點可達性，不會真實發送訊息或產生業務資料。",
+    "testResultEmpty": "尚未測試連線",
+    "testResultEmptyHint": "點擊「測試連線」後，這裡會顯示最近一次探測結果與診斷摘要。",
+    "credentialsCleared": "已清空 {{count}} 項憑證",
+    "managedKindTitle": "該類型由專用主控台託管",
+    "managedKindDesc": "統一入口不能建立或修改此類提供商，請到專用主控台維護憑證與啟停。",
+    "managedKindConsole": "開啟專用主控台"
   },
   "webhook": {
     "title": "Webhook",

@@ -2091,7 +2091,22 @@
     },
     "notificationPushNote": "Notification providers in this catalog back Push MFA: users bind them in security settings. Outbound notification channels (webhooks, bots) are managed in the dedicated notification console.",
     "notificationConsoleLink": "Open notification console",
-    "captchaTestNote": "Captcha providers are tested via the runtime endpoint; the generic test-connection returns 422 for this category."
+    "captchaTestNote": "Captcha providers are tested via the runtime endpoint; the generic test-connection returns 422 for this category.",
+    "policySection": "Policy & capabilities",
+    "policySectionDesc": "Runtime-affecting switches and a read-only capability summary. Turning them off immediately affects every sign-in item that references this provider.",
+    "policyLoginEnabled": "Sign-in enabled",
+    "policyLoginEnabledExtra": "When off, this provider stops participating in sign-in and bound users see the method as unavailable.",
+    "policyCapabilityTitle": "Capabilities and limits",
+    "policyManagedHint": "This kind is managed by a dedicated console: the unified page is read-only; maintain credentials and lifecycle there.",
+    "policyProbeUnsupported": "This kind has no connection probe, so test connection is unavailable here.",
+    "testSection": "Connection test",
+    "testSectionDesc": "Test connection only verifies credentials and endpoint reachability; it sends no real messages and writes no business data.",
+    "testResultEmpty": "Not tested yet",
+    "testResultEmptyHint": "Run test connection to see the latest probe result and diagnostic summary here.",
+    "credentialsCleared": "Cleared {{count}} credential field(s)",
+    "managedKindTitle": "This kind is managed by a dedicated console",
+    "managedKindDesc": "The unified entry cannot create or modify this provider. Maintain its credentials and lifecycle in the dedicated console.",
+    "managedKindConsole": "Open dedicated console"
   },
   "webhook": {
     "title": "Webhooks",

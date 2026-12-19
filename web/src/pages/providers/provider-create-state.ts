@@ -1,4 +1,6 @@
 import { DEDICATED_CHANNEL_FIELDS } from "./provider-create-adapters";
+import { countFilledCredentialFields } from "@/shared/lib/provider-fields";
+import { isHttpError } from "@/shared/api/http";
 
 /**
  * Fields shared by several provider categories. Switching category must clear
@@ -109,4 +111,48 @@ export function buildProviderCategoryReset(
     }
   }
   return reset as ProviderCreateCategoryReset;
+}
+
+/**
+ * 切换类别/类型前已填写的凭据项数（DES-016 §5.4.3）。清理后必须明确告知
+ * 「已清空 N 项凭据」，否则用户会以为旧密钥仍被沿用。
+ */
+export function countClearedCredentials(
+  values: Record<string, unknown> | null | undefined,
+  category: string | null | undefined,
+): number {
+  return countFilledCredentialFields(values, category);
+}
+
+/** 托管 kind 的专用控制台入口（与 contracts/registries/provider-kinds.yaml 的 managed_via 对应）。 */
+const MANAGED_CONSOLE_PATH: Readonly<Record<string, string>> = {
+  "/api/v1/ldaps": "/ldaps",
+  "/api/v1/captcha-providers": "/providers?category=Captcha",
+  "/api/v1/face-id-providers": "/providers?category=FaceId",
+};
+
+export type ManagedKindErrorInfo = {
+  kind?: string;
+  /** 服务端声明的专用管理端点，形如 `/api/v1/captcha-providers`。 */
+  managedBy: string;
+  /** 前端可跳转的控制台路径。 */
+  consolePath: string;
+};
+
+/**
+ * 识别统一端点的 `422 + meta.managedBy`（DES-016 §8.3）。
+ *
+ * 托管类型禁止在统一端点写入，必须呈现为顶部告警 + 控制台跳转，而不是
+ * 字段级红字——字段标红会让用户反复修改永远不可能通过的输入。
+ */
+export function managedKindErrorInfo(error: unknown): ManagedKindErrorInfo | null {
+  if (!isHttpError(error) || error.status !== 422) return null;
+  const details = (error.details ?? error.meta) as Record<string, unknown> | undefined;
+  const managedBy = details?.managedBy;
+  if (typeof managedBy !== "string" || !managedBy) return null;
+  return {
+    kind: typeof details?.value === "string" ? details.value : undefined,
+    managedBy,
+    consolePath: MANAGED_CONSOLE_PATH[managedBy] ?? "/providers",
+  };
 }

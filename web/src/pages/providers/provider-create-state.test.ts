@@ -1,9 +1,12 @@
 import { describe, expect, it } from "vitest";
 
+import { HttpError } from "@/shared/api/http";
 import { buildDedicatedCreateRequest, DEDICATED_CHANNEL_FIELDS } from "./provider-create-adapters";
 import {
   buildProviderCategoryReset,
   CATEGORY_CONFIG_FIELDS,
+  countClearedCredentials,
+  managedKindErrorInfo,
   providerCreateDraftScope,
   providerCreateTitleKey,
 } from "./provider-create-state";
@@ -224,5 +227,58 @@ describe("providerCreateTitleKey", () => {
     expect(providerCreateTitleKey(undefined)).toBe("provider.newProvider");
     expect(providerCreateTitleKey(null)).toBe("provider.newProvider");
     expect(providerCreateTitleKey("")).toBe("provider.newProvider");
+  });
+});
+
+describe("countClearedCredentials", () => {
+  it("counts only filled credential fields declared by the registry", () => {
+    const values = {
+      organizationId: "org-1",
+      name: "demo",
+      clientId: "client-id",
+      clientSecret: "",
+      cert: "-----BEGIN CERTIFICATE-----",
+    };
+    expect(countClearedCredentials(values, "OAuth")).toBe(2);
+    // FaceId 只声明 AccessKey 两项，身份类凭据不计入。
+    expect(countClearedCredentials(values, "FaceId")).toBe(0);
+    expect(countClearedCredentials(null, "OAuth")).toBe(0);
+  });
+
+  it("treats whitespace-only values as empty", () => {
+    expect(countClearedCredentials({ clientId: "   " }, "OAuth")).toBe(0);
+  });
+});
+
+describe("managedKindErrorInfo", () => {
+  function managedError(managedBy: string, value?: string) {
+    const error = new HttpError(422, {}, "managed");
+    error.details = { field: "kind", value, managedBy };
+    return error;
+  }
+
+  it("maps a managed-kind 422 to its dedicated console path", () => {
+    expect(managedKindErrorInfo(managedError("/api/v1/captcha-providers", "recaptcha"))).toEqual({
+      kind: "recaptcha",
+      managedBy: "/api/v1/captcha-providers",
+      consolePath: "/providers?category=Captcha",
+    });
+    expect(managedKindErrorInfo(managedError("/api/v1/face-id-providers"))?.consolePath).toBe(
+      "/providers?category=FaceId",
+    );
+    expect(managedKindErrorInfo(managedError("/api/v1/ldaps"))?.consolePath).toBe("/ldaps");
+  });
+
+  it("falls back to the provider list for unknown management endpoints", () => {
+    expect(managedKindErrorInfo(managedError("/api/v1/unknown"))?.consolePath).toBe("/providers");
+  });
+
+  it("ignores non-422 and unmanaged errors", () => {
+    const conflict = new HttpError(409, {}, "conflict");
+    expect(managedKindErrorInfo(conflict)).toBeNull();
+    const plain = new HttpError(422, {}, "validation");
+    plain.details = { field: "name" };
+    expect(managedKindErrorInfo(plain)).toBeNull();
+    expect(managedKindErrorInfo(new Error("boom"))).toBeNull();
   });
 });
