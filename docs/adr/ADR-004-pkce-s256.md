@@ -5,7 +5,7 @@ version: 1.0.0
 status: draft
 owner: 架构负责人
 approver: null
-baseline: b90e114
+baseline: e62079af
 upstream: []
 downstream: []
 related: [internal/app/auth/authorize.go, internal/app/auth/token_exchange.go, internal/app/auth/device_flow.go, internal/app/auth/dpop.go, internal/transport/http/api/v1/wellknown/routes.go, internal/app/auth/protocol_conformance_test.go]

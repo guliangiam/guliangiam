@@ -469,6 +469,8 @@
 
 ## [Unreleased] — 2026-11-03
 
+- 2026-12-20 **docs(B0-3)：ADR-001 至 ADR-022 基线重签至 `F=e62079af`**：范围 22 篇早期决策记录；复核人：文档工程师（架构口径，架构负责人待签署）；证据类型：L2 front matter/交叉引用与 L3 ADR 索引/链接门禁；仅改 `baseline`，不改变决策状态与正文。
+
 - 2026-12-20 **docs(B0-2)：ARC 基线重签至 `F=e62079af`**：范围 `GL-IAM-ARC-001` 至 `ARC-009` 共 9 份架构文档；复核人：文档工程师（架构口径，架构负责人待签署）；证据类型：L2 契约/路径核对与 L3 文档门禁；`ARC-006` 同步保留 1.1.0 增量内容；仅改 `baseline`，不改正文语义。
 
 - 2026-12-20 **docs(B0-1)：GOV/BIZ/REQ 基线重签至 `F=e62079af`**：范围 `GL-IAM-GOV-001/002`、`GL-IAM-BIZ-001/002`、`GL-IAM-REQ-001` 至 `REQ-005` 共 9 份受控文档；复核人：文档工程师（治理与需求口径，产品/架构责任角色待签署）；证据类型：L2 front matter/追溯与 L3 文档门禁（`check_sdlc_docs`、`check-doc-links`、`check-doc-anchors`、`gen_traceability --check`、`check-doc-facts`）；仅改 `baseline` 元数据，不改正文语义，未完成逐句重写。

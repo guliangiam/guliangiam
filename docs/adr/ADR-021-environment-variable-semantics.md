@@ -5,7 +5,7 @@ version: 1.0.1
 status: draft
 owner: 架构负责人
 approver: null
-baseline: b90e114
+baseline: e62079af
 upstream: []
 downstream: []
 related: [internal/platform/config/env_core.go, internal/bootstrap/startup_flags.go, internal/bootstrap/migrate.go, internal/bootstrap/integrity.go, contracts/registries/env.yaml, scripts/gen_env_vars.py]
