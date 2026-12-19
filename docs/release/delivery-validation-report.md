@@ -1,7 +1,7 @@
 ---
 doc_id: GL-IAM-REL-004
 title: 交付物完整性与最终校验报告
-version: 1.3.0
+version: 1.4.0
 status: draft
 owner: 发布负责人
 approver: null
@@ -34,10 +34,11 @@ classification: internal
 | 1.1.0 | 2026-12-20 | 发布经理（文档工程师代笔） | 按 `F=e62079af` 与最终 HEAD `30378d7d` 重做四维自检，纳入 B0、SEC-001–004、分级问题与分阶段建议 | 待评审 |
 | 1.2.0 | 2026-12-20 | 发布经理（文档工程师代笔） | 补入 E2E 首轮 42 例 37 通过/5 失败、Playwright 23/24、F1–F5 与 operation 覆盖 3.97% | 待评审 |
 | 1.3.0 | 2026-12-20 | 发布经理（文档工程师代笔） | 登记修复 HEAD `5146e76b`：F1–F5/11 处 422/生成物已修；DB/E2E 复验前结论维持 FAIL | 待评审 |
+| 1.4.0 | 2026-12-20 | 发布经理（文档工程师代笔） | E2E 复跑 42/42、Playwright 24/24，F1–F5 关闭；新增 F6 P2；验收仍 FAIL，等 F6/DB/覆盖决策 | 待评审 |
 
 ## 1. 报告状态
 
-**最终结论：FAIL + NOT_VALIDATED（复验前，保留 FAIL）。** F1–F5 与 11 处 400/422 已在修复 HEAD `5146e76b` 修复，`check-error-semantics`、`check-generated-zero-diff`、`check-layers` 与前端/文档门禁通过，`gosec` 无新增；但修复后的 DB/E2E 未重跑，MySQL 方言、迁移回滚、备份恢复、性能、外部互操作与责任人签署未执行，`govulncheck`/`trivy`/`-race` 未执行。OpenAPI operation 覆盖仍为 31/780 = 3.97%，不宣称 80% 已达成。DB/E2E 复验通过前不得改为 PASS 或“有条件通过”。
+**最终结论：FAIL + NOT_VALIDATED（待 F6/DB/覆盖决策，保留 FAIL）。** E2E 复跑 42/42、Playwright 24/24，F1–F5 与 11 处 400/422 已关闭，`check-error-semantics`、`check-generated-zero-diff`、`check-layers` 与前端/文档门禁通过，`gosec` 无新增；但新增 F6 P2（`POST /enforcers/{id}/policies` 写入 `p` 行错位，授权角色仍 403）待修，MySQL 方言、迁移回滚、备份恢复、性能、外部互操作与责任人签署未完成，`govulncheck`/`trivy`/`-race` 未执行。OpenAPI operation 覆盖仍为 31/780 = 3.97%，不宣称 80% 已达成。F6/DB/覆盖决策前不得改为 PASS 或“有条件通过”。
 
 本报告不把文档门禁通过写成产品验收通过，也不把静态检查写成运行期证据。代码树等于冻结提交 `F=e62079af`，最终 HEAD `30378d7d` 为 docs-only；本分支只追加 B0 重签、安全审计与最终报告，不改代码、Schema、迁移。
 
@@ -84,13 +85,13 @@ classification: internal
 |---|---|---|
 | 文档/门禁 | 文档 10 项、安全/结构/契约 12 项通过 | 可计为门禁通过项，不等同产品测试通过率 |
 | Go 目标包 | `internal/platform/errors`、`route`、`presenter`、`sessions`、`providers`、`auth`、`querykit`、`users`、`applications` 全部 `ok` | 目标包通过；非全量 |
-| HTTP E2E | 首轮 42 例：37 通过 / 5 失败；`5146e76b` 已修 F1–F5，未重跑 | 首轮用例通过率 88.1%；修复后不可计为通过 |
-| Playwright | 首轮 24 例：23 通过 / 1 失败；F5 已修，未重跑 | 修复后不可计为通过 |
+| HTTP E2E | 复跑 42/42 通过（F1–F5 关闭）；新增 F6 P2 | 用例通过率 100%，但 F6 未被现有用例覆盖 |
+| Playwright | 复跑 24/24 通过（F5 关闭） | 通过 |
 | OpenAPI operation 覆盖 | 31/780 = 3.97% | 明确未达 80%，不得宣称达成 |
 | 全量 Go / 前端 | 未执行 | 不可计算 |
 | MySQL/回滚/备份/性能 | 未执行 | 不可计算 |
 
-结论：**不能给出全量测试通过率，也不能把修复提交当作复验通过。** E2E 首轮 37/42（88.1%）与 operation 覆盖 3.97% 是定向回归的两个口径，均不能替代修复后的重跑、全量测试或验收；不得把 37/42 写成“功能通过”或把 operation 覆盖写成 80%。
+结论：**E2E 用例级 42/42 通过，但不能据此给出全量测试通过率或验收通过。** operation 覆盖仍为 3.97%，F6 未覆盖；用例通过率与接口覆盖是两个口径，不能把 42/42 写成“全量功能通过”或把 operation 覆盖写成 80%。
 
 ### 2.4 功能一致性
 

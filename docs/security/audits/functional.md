@@ -1,7 +1,7 @@
 ---
 doc_id: GL-IAM-SEC-003
 title: 功能安全审计
-version: 1.3.0
+version: 1.4.0
 status: draft
 owner: 安全负责人
 approver: null
@@ -30,6 +30,7 @@ classification: internal
 | 1.1.0 | 2026-12-20 | 安全负责人（文档工程师代笔） | 按冻结基线 `F=e62079af` 执行错误契约、迁移与回滚门禁，登记 11 处 400/422 语义不一致与真实回滚缺口 | 待评审 |
 | 1.2.0 | 2026-12-20 | 安全负责人（文档工程师代笔） | 补入 E2E 首轮 42 例结果（37 通过/5 失败）与 F1–F5，更新结论和 OpenAPI operation 覆盖 3.97% | 待评审 |
 | 1.3.0 | 2026-12-20 | 安全负责人（文档工程师代笔） | 登记修复 HEAD `5146e76b`：F1–F5 与 11 处语义已修复，生成物零差异；DB/E2E 复验前结论仍为不通过 | 待评审 |
+| 1.4.0 | 2026-12-20 | 安全负责人（文档工程师代笔） | E2E 复跑 42/42、Playwright 24/24，F1–F5 已关闭；新增 F6 P2（`enforcers/{id}/policies` 写入 p 行错位）待修；覆盖率仍 3.97%，结论不通过 | 待评审 |
 
 ## 1. 范围与判据
 
@@ -49,19 +50,20 @@ classification: internal
 | 回滚方案 | `docs/operations/rollback.md` 的触发、应用回滚、数据库回滚、验证 | 结构完整；真实演练未执行 | L1–L2 |
 | API/OpenAPI 契约 | `python3 scripts/check-api-contract.sh`、`bash scripts/check-openapi-contract.sh` | PASS：780 operations、565 paths、0 dangling | L3 |
 | 故障注入 | Redis/DB/Outbox 超时、断连、重复回调 | NOT_RUN：无隔离实例 | L5 缺失 |
-| E2E 首轮 | HTTP E2E 42 例（报告 `/trae/shared/agv2_ea3d1b30adb87595f27d109131f747e299ad025a/e2e-handoff/report.md`，同目录 `http-e2e-results.json`/`openapi-coverage.json`） | 首轮 **37 通过 / 5 失败**：F1–F5；修复后**未重跑** | L5 |
-| Playwright 首轮 | `auth.spec.ts` 8/8；`smoke.spec.ts` + `users.spec.ts` 15/16（F5） | 23/24 通过；修复后未重跑 | L5 |
-| OpenAPI operation 覆盖 | `openapi-coverage.json`：触达 31 / 780 个 operation | **31/780 = 3.97%**（保留；不宣称 80%） | L5 |
+| E2E 复跑 | HTTP E2E 42 例（`/trae/shared/agv2_ea3d1b30adb87595f27d109131f747e299ad025a/e2e-handoff/rerun-5146e76b/report.md`） | **42/42 通过**：F1–F5 关闭；新增 F6 | L5 |
+| Playwright 复跑 | `auth.spec.ts` + `smoke.spec.ts` + `users.spec.ts` | **24/24 通过**（F5 关闭） | L5 |
+| OpenAPI operation 覆盖 | `rerun-5146e76b/openapi-coverage.json`：31 / 780 | **31/780 = 3.97%**（持平；不宣称 80%） | L5 |
 
-E2E 首轮失败与修复状态（修复提交 `5146e76b`）：
+E2E 首轮失败、修复与复跑状态（修复提交 `5146e76b`；复跑 `rerun-5146e76b`）：
 
 | ID | 首轮现象 | 修复 | 当前状态 |
 |---|---|---|---|
-| F1 | 非管理员管理面 503 `authorization engine unavailable`；根因 Casbin `p` 行元数与模型不齐（空 org/尾列），Enforce 报 `invalid policy size` | PG/MySQL 适配器按模型列位对齐、截断元数据尾列、未知 ptype 跳过并告警；补加载回归 | 已修复，待 DB/E2E 复验 |
-| F2 | SSO-only 应用带 `applicationId` 口令登录仍 200 | 浏览器口令登录按 `DeriveSigninState` fail-close 403；RADIUS 保留 401 | 已修复，待 E2E 复验 |
-| F3 | 应用 `enableSignup=false` 注册仍 201 | 注册同时校验应用 `enableSignup`，关闭时 403；邀请码注册例外 | 已修复，待 E2E 复验 |
-| F4 | 未注册 `providerType` 静默落库 `kind=custom` | 写入闭集校验，未注册值 422（`field/value/allowed`）；历史读取兼容 | 已修复，待 E2E 复验 |
-| F5 | 身份概览 antd `Space direction` 弃用 | `Space orientation` | 已修复，待 Playwright 复验 |
+| F1 | 非管理员管理面 503 `authorization engine unavailable`；根因 Casbin `p` 行元数与模型不齐（空 org/尾列），Enforce 报 `invalid policy size` | PG/MySQL 适配器按模型列位对齐、截断元数据尾列，未知 ptype 跳过并告警；补加载回归 | **已关闭**（42/42） |
+| F2 | SSO-only 应用带 `applicationId` 口令登录仍 200 | 浏览器口令登录按 `DeriveSigninState` fail-close 403；RADIUS 保留 401 | **已关闭**（42/42） |
+| F3 | 应用 `enableSignup=false` 注册仍 201 | 注册同时校验应用 `enableSignup`，关闭时 403；邀请码注册例外 | **已关闭**（42/42） |
+| F4 | 未注册 `providerType` 静默落库 `kind=custom` | 写入闭集校验，未注册值 422（`field/value/allowed`）；历史读取兼容 | **已关闭**（42/42） |
+| F5 | 身份概览 antd `Space direction` 弃用 | `Space orientation` | **已关闭**（24/24） |
+| F6 | `POST /api/v1/enforcers/{id}/policies` 写入 `p` 行错位：`v0='p'`、动作丢失；按该接口授权的角色仍 403 | 待修：按模型列位写入 `ptype=p, v0=role, v1=org, v2=object, v3=action`，补该接口授权后 Enforce 通过的 E2E/单测 | **新增 P2，待修** |
 
 `check-error-semantics.py` 原 11 处定位（均已改为 422）：
 
@@ -79,27 +81,28 @@ internal/app/ldaps/validation.go:23/40
 
 | 编号 | 等级 | 定位 | 首轮复现 | 整改/复验 | 状态 |
 |---|---|---|---|---|---|
-| F-SEC-003-01 | P1 | 11 处应用校验 | `check-error-semantics.py` 11 处 400 | 改为 `NewWithMeta(CodeUnprocessableEntity, …)` 并补 422 用例；门禁已 0 | 已修复，待集成复验 |
+| F-SEC-003-01 | P1 | 11 处应用校验 | `check-error-semantics.py` 11 处 400 | 改为 422 并补用例；门禁 0，E2E 42/42 | **已关闭** |
 | F-SEC-003-02 | P1 | 迁移回滚与真实重放 | `check-rollback-independence.sh` 无 `DATABASE_URL` | 隔离 PG 执行 V1→V33 重放、回滚与二次启动 | 未执行 |
 | F-SEC-003-03 | P2 | Redis/DB/Outbox 故障路径 | 无隔离实例，未注入 | Redis 不可用、DB 断连、重复回调、worker 争用 | 未执行 |
-| F-SEC-003-04 | P1 | 管理面授权引擎（F1） | 非管理员任意管理面 503 | Casbin p 行按模型对齐；PG/MySQL 同修 + 加载测试 | 已修复，待复验 |
-| F-SEC-003-05 | P1 | 认证策略（F2） | SSO-only 口令登录 200 | `DeriveSigninState` fail-close 403 | 已修复，待复验 |
-| F-SEC-003-06 | P2 | 注册开关（F3） | `enableSignup=false` 注册 201 | 应用级开关 403；邀请码例外 | 已修复，待复验 |
-| F-SEC-003-07 | P2 | Provider 类型（F4） | 未注册 kind 静默 custom | 闭集校验 422 | 已修复，待复验 |
-| F-SEC-003-08 | P2 | 身份概览（F5） | antd `Space direction` 告警 | `Space orientation` | 已修复，待 Playwright 复验 |
+| F-SEC-003-04 | P1 | 管理面授权引擎（F1） | 非管理员任意管理面 503 | Casbin p 行按模型对齐；PG/MySQL 同修 + 加载测试；复跑通过 | **已关闭**（42/42） |
+| F-SEC-003-05 | P1 | 认证策略（F2） | SSO-only 口令登录 200 | `DeriveSigninState` fail-close 403；复跑通过 | **已关闭**（42/42） |
+| F-SEC-003-06 | P2 | 注册开关（F3） | `enableSignup=false` 注册 201 | 应用级开关 403；邀请码例外；复跑通过 | **已关闭**（42/42） |
+| F-SEC-003-07 | P2 | Provider 类型（F4） | 未注册 kind 静默 custom | 闭集校验 422；复跑通过 | **已关闭**（42/42） |
+| F-SEC-003-08 | P2 | 身份概览（F5） | antd `Space direction` 告警 | `Space orientation`；Playwright 24/24 | **已关闭** |
+| F-SEC-003-09 | P2 | Enforcer 策略写入（F6） | `POST /api/v1/enforcers/{id}/policies` 生成 `v0='p'` 且动作丢失；按该接口授权的角色仍 403 | 按模型列位写 `ptype=p, v0=role, v1=org, v2=object, v3=action`；补接口授权→Enforce 通过的 E2E/单测 | 待修 |
 
 ## 4. 结论
 
-**不通过（复验前，保留 FAIL）。** F1–F5 与 11 处错误语义已在 `5146e76b` 修复，`check-error-semantics`、`check-generated-zero-diff`、`check-layers` 与前端/文档门禁通过，`gosec` 无新增；但修复后的 HTTP E2E/Playwright 未重跑，真实数据库回滚、Redis/DB/Outbox 故障注入未执行，`govulncheck`/`trivy`/`-race` 未执行。按“DB/E2E 复验前验收仍为 FAIL”的口径，本报告不提前给出通过结论。
+**不通过（F6/DB/覆盖决策前，保留 FAIL）。** F1–F5 已在 `5146e76b` 修复并经 HTTP E2E 42/42、Playwright 24/24 复跑关闭，11 处错误语义保持 0，生成物零差异；但新增 F6 P2：`POST /api/v1/enforcers/{id}/policies` 写入的 `p` 行错位（`v0='p'`、动作丢失），按该接口授权的角色仍 403；真实数据库回滚、Redis/DB/Outbox 故障注入未执行，`govulncheck`/`trivy`/`-race` 未执行，operation 覆盖仍 3.97%。
 
 ## 5. 未验证边界
 
-- 修复后的 E2E 尚未重跑；首轮 42 例 37 通过/5 失败与 31/780=3.97% operation 覆盖保留为历史证据，不能当作修复后结果。
+- E2E 复跑 42/42、Playwright 24/24 已通过；但 operation 覆盖仍 31/780=3.97%，F6 未被现有用例覆盖，不能据此判断全量接口。
+- 修复后的 E2E 证据：`/trae/shared/agv2_ea3d1b30adb87595f27d109131f747e299ad025a/e2e-handoff/rerun-5146e76b/{report.md,http-e2e-results.json,openapi-coverage.json}`。
 - 真实 PostgreSQL 迁移重放、锁等待、回滚与二次启动未执行；`check-rollback-independence.sh` 未运行。
 - Redis 不可用、DB 断连、Outbox 毒消息/租约接管、双 worker 竞争未注入。
 - `govulncheck` 因工具链语言版本不兼容未执行；`trivy` 未执行；`-race` 因环境无 C 编译器未执行。
-- E2E 证据：`/trae/shared/agv2_ea3d1b30adb87595f27d109131f747e299ad025a/e2e-handoff/{report.md,http-e2e-results.json,openapi-coverage.json}`。
 
 ## 6. 复审条件
 
-F1–F5 修复后重跑 HTTP E2E 与 Playwright 全绿、11 处 422 回归稳定、`check-error-semantics`/`check-generated-zero-diff` 保持 0，并补齐隔离库回滚与故障注入后复审。`govulncheck`/`trivy`/`-race` 需在兼容环境补跑；E2E operation 覆盖仍为 3.97%，未达 80% 不得声明覆盖达标。
+F6 修复并补“接口授权→Enforce 通过”的 E2E/单测后复审；F1–F5 的 42/42 与 24/24 需保持，11 处 422 回归稳定，`check-error-semantics`/`check-generated-zero-diff` 保持 0；补齐隔离库回滚与故障注入后复审。`govulncheck`/`trivy`/`-race` 需在兼容环境补跑；E2E operation 覆盖仍为 3.97%，未达 80% 不得声明覆盖达标。
