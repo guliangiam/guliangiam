@@ -1,7 +1,7 @@
 ---
 doc_id: GL-IAM-REL-003
 title: 需求、安全、数据与交付验收报告
-version: 1.0.0
+version: 1.0.1
 status: draft
 owner: 发布负责人
 approver: null
@@ -31,6 +31,7 @@ classification: internal
 
 | 版本 | 日期 | 编制/修改角色 | 修改说明 | 评审/批准 |
 |---|---|---|---|---|
+| 1.0.1 | 2026-12-19 | 文档工程师 | front matter 补反向 upstream/downstream 引用，闭合 B1 双向闭包；无正文语义变更（DES-013 批次 B1） | 待评审 |
 | 1.0.0 | 2026-12-13 | 产品负责人、测试负责人 | 建立按 REQ/AC、安全、数据、兼容、性能、恢复和签署分组的待验收报告 | 待评审 |
 
 ## 1. 验收状态与对象

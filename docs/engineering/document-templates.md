@@ -1,7 +1,7 @@
 ---
 doc_id: GL-IAM-ENG-002
 title: 七阶段文档模板
-version: 1.0.0
+version: 1.0.1
 status: draft
 owner: 架构负责人
 approver: null
@@ -19,6 +19,7 @@ classification: internal
 
 | 版本 | 日期 | 编制/修改角色 | 修改说明 | 评审/批准 |
 |---|---|---|---|---|
+| 1.0.1 | 2026-12-19 | 文档工程师 | front matter 补反向 upstream/downstream 引用，闭合 B1 双向闭包；无正文语义变更（DES-013 批次 B1） | 待评审 |
 | 1.0.0 | 2026-12-13 | 架构负责人 | 提供需求、设计、运维和验收文档的统一结构 | 待评审 |
 
 ## 使用方式

@@ -1,7 +1,7 @@
 ---
 doc_id: GL-IAM-ENG-005
 title: 编码规范、变更设计与评审清单
-version: 1.0.0
+version: 1.0.1
 status: draft
 owner: 研发负责人
 approver: null
@@ -36,6 +36,7 @@ classification: internal
 
 | 版本 | 日期 | 编制/修改角色 | 修改说明 | 评审/批准 |
 |---|---|---|---|---|
+| 1.0.1 | 2026-12-19 | 文档工程师 | front matter 补反向 upstream/downstream 引用，闭合 B1 双向闭包；无正文语义变更（DES-013 批次 B1） | 待评审 |
 | 1.0.0 | 2026-12-13 | 研发负责人、架构负责人 | 重组分层、命名、安全、API、前端、测试、提交和评审要求，引用机器可读门禁 | 待评审 |
 
 ## 1. 基本原则

@@ -1,7 +1,7 @@
 ---
 doc_id: GL-IAM-DES-013
 title: 重构文档逐篇审查与重签计划
-version: 1.4.0
+version: 1.5.0
 status: draft
 owner: 文档工程师
 approver: null
@@ -45,6 +45,7 @@ classification: internal
 | 1.2.0 | 2026-12-19 | 文档工程师 | 按架构师裁决固化：ADR 拆 041-044、SEC 阶段码与 `docs/security/` 结构落地、DBD-006 归口 `gap-register`、基线 F 分批重签、双向闭包门禁；补 96 份构成与 99 份口径勘误 | 待评审 |
 | 1.3.0 | 2026-12-19 | 文档工程师 | 落地文档 ID 注册表（`doc-ids.yaml`、`gen_doc_ids.py`、`check-doc-ids.py` 六条断言与四个接入点）；登记 DES-013～016 与 DBD-006 planned；按实际路径复核 99/105 构成，纠正"+1 generated"口径 | 待评审 |
 | 1.4.0 | 2026-12-19 | 文档工程师 | 写清 105 active 的合入前/合入后两个时点；落地威胁模型复评裁决；关闭全部 21 对双向闭包豁免并改为带 batch/owner/due/reason 的豁免格式与数量闸门；补「决策与例外」编号裁决 | 待评审 |
+| 1.5.0 | 2026-12-19 | 文档工程师 | DES-012 增 DBD-006 上游与 gap-register 指向；DES-013 转 active；DBD-006 路径改 gap-register、新增 DBD-007 planned；校正 DES-016 语义为"提供商统一新建入口"；14 份 front matter 变更补 patch 版本行 | 待评审 |
 
 本文件是只读盘点的产物，不修改任何既有文档、代码、Schema 与迁移。所有整改动作在后续批次由表中责任人执行。
 
@@ -438,7 +439,7 @@ planned 条目：
 | 项 | 裁决 | 落点 |
 |---|---|---|
 | DES-013 编号归属 | 归本文档（文档逐篇审查与重签计划），不再分配给其他设计 | 本文件 front matter 与 `doc-ids.yaml` planned |
-| provider 设计文档编号 | 由候选 DES-014/015 改为 **DES-016** | `doc-ids.yaml` planned 的 DES-016；DES-014/015 保留未分配 |
+| DES-016 语义 | 由候选 DES-014/015 改为 **DES-016**，语义为「提供商统一新建入口」（`provider-unified-entry`），不是 Provider 双轨字段映射 | `doc-ids.yaml` planned 的 DES-016（含 `slug`）；DES-014/015 保留未分配 |
 | ADR 编号 | 维持 ADR-041～044 四篇拆分，provider 相关决策仍为 ADR-043 | 5.3 |
 
 例外仅限编号分配，不改变各文档的责任人、状态机与门禁口径。
@@ -605,9 +606,10 @@ B0 的"96 份"= 95 份 `b90e114` + 1 份 `b1eec31`；DES-010 至 012 的 3 份�
 
 - `docs/generated/**` 下带 `doc_id` 的文件数 = 0；`docs/traceability-matrix.md` 无 front matter、无 `doc_id`。因此架构口径中的"+1 generated"不成立。
 - `docs/adr/` 下带 `doc_id` 的文件 = 41（ADR-001 至 040 共 40 篇 + `README.md` 索引 1 份，front matter 为 `GL-IAM-ADR-000`）；因此 99 = 58 受控 + 41 ADR 身份，"+1"是 ADR 索引。
-- 两个时点必须分开表述，避免误读：
-  - **合入前（当前分支）**：105 份带 `doc_id` = 104 份 active + 1 份 planned（DES-013 已有文件，但登记为 planned，待文档分支合入 `develop` 后才转 active）。
-  - **合入后（架构师口径）**：DES-013 转 active，即 **105 份全部 active**；架构师所说"105 active"指合入后状态，不是当前状态。
+- 三个时点必须分开表述，避免误读：
+  - **盘点时点 `c2bd02f`**：99 份带 `doc_id` = 58 受控 + 41 ADR。
+  - **当前分支**：DES-013 已落笔并转为 active，`doc_id` 文档 105 份全部 active；注册表另有 planned 5 条（DES-014/015/016、DBD-006、DBD-007），登记总数 110 条。
+  - **合 DB 分支后**：DBD-006、DBD-007 转 active，即 **107 active + 3 planned（DES-014/015/016）**。
 - 受控文档 64 份 = 58 份七阶段 + DES-013 + SEC 5 份；ADR 41 份不计入受控。
 - 计数以 `contracts/registries/doc-ids.yaml` 与 `scripts/check-doc-ids.py` 的输出为准，不再手工估算。
 
@@ -632,5 +634,9 @@ B0 的"96 份"= 95 份 `b90e114` + 1 份 `b1eec31`；DES-010 至 012 的 3 份�
 | 闭包收口 | 14 份文档 front matter | 补齐 21 对单向引用的反向 `upstream`/`downstream`；B1 后豁免清零 | G1 G2 G3 |
 | 门禁 | `scripts/check-doc-reciprocity.py`、`scripts/doc-reciprocity-allowlist.txt` | 豁免行改为 `batch/owner/due/reason`；新增数量闸门（B1≤3、B3≤2、B4=0）与 `--check-stale`；`verify-docs.sh` 接入 stale 校验 | 脚本自检 |
 | 计划 | 本文件 | 1.4.0；补 5.7 决策与例外、8.3 威胁模型裁决、105 两时点口径 | G1 G2 G3 |
+| 注册表校正 | `contracts/registries/doc-ids.yaml` | DES-013 转 active；DBD-006 路径改 `gap-register.md`；新增 DBD-007 planned；DES-016 语义改「提供商统一新建入口」 | `check-doc-ids.py` |
+| 追溯 | `docs/design/refactor/roadmap.md` | 1.0.2；upstream 加 DBD-006，§3 增 gap-register 指向（DBD-006 不加回指，避免循环） | G1 G2 G3 |
+| 版本行 | 14 份仅改 front matter 的文档 | 逐份 patch 版本 + 版本表行，写明"无正文语义变更（B1）" | `check_sdlc_docs.py` |
+| 计划 | 本文件 | 1.5.0；补 5.7 语义校正、9.3 三时点计数 | G1 G2 G3 |
 
 未执行：B0 基线重签（待冻结提交 F）、`gap-register` 改写（待数据库分支）、ADR 正文撰写（待阶段三、四）、任何业务代码、Schema 与迁移改动。
