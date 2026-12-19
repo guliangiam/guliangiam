@@ -381,6 +381,15 @@ if [[ "${RUN_CODE_CHECKS:-0}" == "1" ]]; then
   # --strict 追加注册表消费覆盖：contracts/registries/ 下每个 YAML 都必须有门禁消费方
   # （本脚本解析，或 DELEGATED_CONSUMERS 登记的消费方脚本真实引用该文件名）。
   run_gate check-registry-sync python3 scripts/check-registry-sync.py --strict
+  # Provider 字段能力注册表（DES-016）：provider-fields.yaml 的分区顺序、七分区可用性、
+  # 类别闭集与族覆盖必须与前端投影逐项一致；注册表与实现漂移等于能力矩阵失效。
+  run_gate check-provider-fields python3 scripts/check-provider-fields.py
+  # 弃用权限键（DES-016 §权限键收敛）：deprecated 条目必须有 replaced_by/kind_scope/
+  # deprecated_since，且与 PEP 运行期「旧键 → kind」表一致，否则旧键可能跨 kind 生效。
+  run_gate check-deprecated-permissions python3 scripts/check-deprecated-permissions.py
+  # revision DTO（DES-014 Q-PROFILE-03）：请求 DTO 接受 revision 的 handler 必须走
+  # *WithRevision 或直接回填新 revision，否则前端拿不到基线、乐观锁形同虚设。
+  run_gate check-revision-handlers python3 scripts/check-revision-handlers.py
   # 动态类型棘轮：type-safety.yaml 登记每个代码分区的 any/map[string]any 上限，
   # 实测超限或出现未登记分区即失败（DES-011 §5）。没有这条门禁，新增 any 无人拦截。
   run_gate check-type-safety python3 scripts/check-type-safety.py

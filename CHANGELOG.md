@@ -469,6 +469,9 @@
 
 ## [Unreleased] — 2026-11-03
 
+- 2026-12-19 **chore(gates)：三个新门禁接入 verify-docs/CI/Makefile，`check-gate-coverage` 清零**：`check-provider-fields.py`（DES-016 字段能力注册表）、`check-deprecated-permissions.py`（DES-016 弃用权限键 ↔ PEP kind 表）、`check-revision-handlers.py`（DES-014 revision DTO 回填）此前只存在于 `scripts/`，调度层不执行等于门禁不存在。三处同时接线：`verify-docs.sh` 的 `run_gate`（按规则分级、失败进 known-red 判定）、CI `ci.yml` 独立 step、`Makefile check-all` recipe。证据：`python3 scripts/check-gate-coverage.py` PASS（81 个门禁脚本 / 未接线 0 / 调度证据 120 条），`ci.yml` YAML 可解析。
+
+
 - 2026-12-19 **feat(profile)：DES-014 Q-PROFILE-03 裁决落地——revision 并发控制**：①**自助面** `PATCH /api/v1/auth/profile` 新增必填 `revision`（与 MFA 共用 `users.revision` 号源）：缺失 → 428 且 `details/meta.field=revision`；过期 → 412 且回传 `revision`/`currentRevision`；成功响应 `data.revision` 给出写入后版本。②**管理面** `PUT /api/v1/users/{id}/profile` 本版本仍可选：未携带时写入审计标记 `profile_update_unconditional=true`，下一 minor 收敛为强制 428（代码注释固化该计划）。③**冲突构造统一**：`newProfileRevisionConflict` 同时给出规范键 `revision` 与前端读取的 `currentRevision`，两键同值，不新增错误码。④**前端** `/account` 保存回传 `user.revision`，412 时刷新缓存并按「基线快照 vs 最新快照」列出被他人修改的字段（新增 `features/profile/profile-conflict.ts`，复用 `PROFILE_EXTENDED_FIELDS` 单一字段清单），表单回到只读回显态；用户详情保存的 412 同样刷新 + 列字段。⑤**门禁** 新增 `scripts/check-revision-handlers.py`：接受 `json:"revision"` 的 DTO 必须由 `*WithRevision` handler 处理或直接回填 revision（存量 31 条冻结为只可收缩基线）。证据：`go build ./...`、`go test ./internal/app/users ./internal/transport/http/api/v1/users ./internal/transport/http/api/v1/auth`、`pnpm typecheck`、`pnpm lint`（0 error / 17 warning）、`pnpm test --run`（290 文件 3106 用例）、`pnpm build`、`check-i18n-keys`、`check-layers`、`check-module-boundaries --strict`（违规 0）、`check-revision-handlers`。风险：管理面 OpenAPI 请求 schema 未结构化生成（`gen_openapi.py` 不建模 request body），`revision` 字段只体现在代码 DTO；下游旧客户端不带 revision 的写调用不再可能静默覆盖——自助面会收到 428（属设计意图，但属破坏性契约变更）。
 
 
