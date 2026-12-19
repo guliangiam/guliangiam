@@ -34,7 +34,7 @@ classification: internal
 
 | 版本 | 日期 | 编制/修改角色 | 修改说明 | 评审/批准 |
 |---|---|---|---|---|
-| 1.0.2 | 2026-12-19 | 产品原型师 | 裁决「基本资料」合并基本信息与人口学资料、地域并入扩展资料，补充字段顺序与布局约束（§5.4） | 待评审 |
+| 1.0.2 | 2026-12-19 | 产品原型师 | 裁决「基本资料」合并基本信息与人口学资料、地域并入扩展资料，补充字段顺序与布局约束（§5.4）；合入时清除 `field-policy.ts` 已落地文件的（待建）标记 | 待评审 |
 | 1.0.1 | 2026-12-19 | 文档工程师 | front matter `upstream` 补 DES-001 设计导航，闭合双向追溯；无正文语义变更 | 待评审 |
 | 1.0.0 | 2026-12-19 | 产品原型师 | 建立账户中心与用户详情资料的分区、字段策略、组件复用、同步机制与契约建议 | 待评审 |
 
@@ -215,7 +215,7 @@ classification: internal
 | `ProfileFormFields` | `web/src/shared/ui/ProfileFormFields` | 渲染基本资料、扩展资料两组字段，接受策略对象与只读标志 | 账户中心、用户详情 |
 | `ProfileIdentityBlock` | 同上 | 头像 + 显示名 + 标识信息只读展示 | 两页共用 |
 | `ContactVerificationCard` | 同上 | 邮箱/手机展示、验证状态、绑定与换绑入口 | 账户中心、用户详情（管理面多一个「代验证」动作） |
-| `ProfileFieldPolicy` | `web/src/features/profile/field-policy.ts`（待建） | 合并路径策略、账户项规则、业务状态，输出 `{visible, editable, reason}` | 两页共用 |
+| `ProfileFieldPolicy` | `web/src/features/profile/field-policy.ts` | 合并路径策略、账户项规则、业务状态，输出 `{visible, editable, reason}` | 两页共用 |
 | `useProfileMutation` | `web/src/features/profile/useProfileMutation.ts`（待建） | 统一构造补丁、提交、错误回填、缓存失效、跨标签广播 | 两页共用 |
 | `AccountItemsMap` | `web/src/features/account-items/useAccountItems.ts` | 账户项解析（保留 `viewRule`/`modifyRule`/`regex`） | 两页共用 |
 
