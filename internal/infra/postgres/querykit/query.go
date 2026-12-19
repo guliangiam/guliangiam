@@ -31,15 +31,28 @@ type DB interface {
 	Execer
 }
 
-// Query describes one list read: explicit columns, one table, one predicate,
-// optional order and optional page window.
+// Query describes one list read: explicit projection, one table, optional
+// joins, one predicate, optional order and optional page window.
 //
 // Columns is a required, explicit list: SELECT * is not expressible, so adding
 // a column to a table cannot silently change a response contract.
 type Query struct {
-	Table   Table
+	Table Table
+	// Alias is the optional table alias. It is required when a join condition
+	// refers to this table by name.
+	Alias string
+	// Columns is the simple projection: bare validated columns.
 	Columns []Column
-	Filter  *Filter
+	// Select is the projection when it contains a controlled expression or a
+	// qualified column. Exactly one of Columns and Select must be set; Select
+	// keeps the DBP-11 read models (COALESCE/CAST projection) expressible
+	// without falling back to a hand-written statement.
+	Select []SelectItem
+	// Joins are the validated join clauses, rendered in order.
+	Joins []Join
+	// Filter is the WHERE predicate. The same value is compiled into the SELECT
+	// and the COUNT, so the total always describes the returned page.
+	Filter *Filter
 	// OrderBy is either an Order().SQL() clause or a platform/sorting Resolve
 	// result. It is re-validated here, so a caller that skipped the whitelist
 	// still cannot inject SQL.
@@ -47,6 +60,9 @@ type Query struct {
 	// Page bounds the result. Nil means "no LIMIT": only for single-row reads
 	// and internal scans, never for an HTTP list.
 	Page *Page
+	// Window bounds the result for paging dialects whose bounds are optional
+	// (SCIM count/startIndex). Page and Window are mutually exclusive.
+	Window *Window
 }
 
 // Validate checks the structural parts of the query.
@@ -54,8 +70,17 @@ func (q Query) Validate() error {
 	if q.Table.IsZero() {
 		return apperrors.NewInternal("querykit: table is required")
 	}
-	if len(q.Columns) == 0 {
+	if q.Alias != "" && !identPattern.MatchString(q.Alias) {
+		return apperrors.NewInvalidArgumentf("unsafe SQL alias: %q", q.Alias)
+	}
+	if len(q.Columns) == 0 && len(q.Select) == 0 {
 		return apperrors.NewInternal("querykit: explicit columns are required")
+	}
+	if len(q.Columns) > 0 && len(q.Select) > 0 {
+		return apperrors.NewInternal("querykit: Columns and Select are mutually exclusive")
+	}
+	if q.Page != nil && q.Window != nil {
+		return apperrors.NewInternal("querykit: Page and Window are mutually exclusive")
 	}
 	if err := q.Filter.Err(); err != nil {
 		return err
@@ -70,7 +95,53 @@ func (q Query) Validate() error {
 			return apperrors.NewInternal("querykit: zero column in select list")
 		}
 	}
+	for _, item := range q.Select {
+		if item == nil || item.itemIsZero() {
+			return apperrors.NewInternal("querykit: zero expression in select list")
+		}
+	}
+	for _, join := range q.Joins {
+		if _, err := join.render(); err != nil {
+			return err
+		}
+	}
 	return nil
+}
+
+// fromSQL renders FROM plus the join clauses. Both statements are built from it,
+// so the COUNT cannot count a different row set than the SELECT returned.
+func (q Query) fromSQL() (string, error) {
+	var sb strings.Builder
+	sb.WriteString(" FROM ")
+	sb.WriteString(q.Table.String())
+	if q.Alias != "" {
+		sb.WriteString(" ")
+		sb.WriteString(q.Alias)
+	}
+	for _, join := range q.Joins {
+		clause, err := join.render()
+		if err != nil {
+			return "", err
+		}
+		sb.WriteString(clause)
+	}
+	return sb.String(), nil
+}
+
+// projectionSQL renders the select list.
+func (q Query) projectionSQL() string {
+	if len(q.Select) > 0 {
+		parts := make([]string, 0, len(q.Select))
+		for _, item := range q.Select {
+			parts = append(parts, item.selectSQL())
+		}
+		return strings.Join(parts, ", ")
+	}
+	parts := make([]string, 0, len(q.Columns))
+	for _, col := range q.Columns {
+		parts = append(parts, col.String())
+	}
+	return strings.Join(parts, ", ")
 }
 
 // SelectSQL renders the list statement and its bind values.
@@ -78,15 +149,14 @@ func (q Query) SelectSQL() (string, []any, error) {
 	if err := q.Validate(); err != nil {
 		return "", nil, err
 	}
+	from, err := q.fromSQL()
+	if err != nil {
+		return "", nil, err
+	}
 	var sb strings.Builder
 	sb.WriteString("SELECT ")
-	parts := make([]string, 0, len(q.Columns))
-	for _, col := range q.Columns {
-		parts = append(parts, col.String())
-	}
-	sb.WriteString(strings.Join(parts, ", "))
-	sb.WriteString(" FROM ")
-	sb.WriteString(q.Table.String())
+	sb.WriteString(q.projectionSQL())
+	sb.WriteString(from)
 
 	where, args, ordinal := q.Filter.SQL(1)
 	if where != "" {
@@ -102,6 +172,11 @@ func (q Query) SelectSQL() (string, []any, error) {
 		sb.WriteString(limit)
 		args = append(args, pageArgs...)
 	}
+	if q.Window != nil {
+		window, windowArgs, _ := q.Window.SQL(ordinal)
+		sb.WriteString(window)
+		args = append(args, windowArgs...)
+	}
 	return sb.String(), args, nil
 }
 
@@ -111,9 +186,13 @@ func (q Query) CountSQL() (string, []any, error) {
 	if err := q.Validate(); err != nil {
 		return "", nil, err
 	}
+	from, err := q.fromSQL()
+	if err != nil {
+		return "", nil, err
+	}
 	var sb strings.Builder
-	sb.WriteString("SELECT count(*) FROM ")
-	sb.WriteString(q.Table.String())
+	sb.WriteString("SELECT count(*)")
+	sb.WriteString(from)
 	where, args, _ := q.Filter.SQL(1)
 	if where != "" {
 		sb.WriteString(" WHERE ")
@@ -175,6 +254,7 @@ func Get[T any](ctx context.Context, db Querier, q Query, scan func(pgx.Row) (T,
 	var zero T
 	withoutPage := q
 	withoutPage.Page = nil
+	withoutPage.Window = nil
 	statement, args, err := withoutPage.SelectSQL()
 	if err != nil {
 		return zero, err

@@ -8,8 +8,8 @@ package cryptopayload
 import (
 	"context"
 	"database/sql"
-	"fmt"
 
+	"github.com/guliangiam/guliangiam/internal/infra/postgres/querykit"
 	"github.com/guliangiam/guliangiam/internal/platform/crypto"
 	apperrors "github.com/guliangiam/guliangiam/internal/platform/errors"
 )
@@ -43,7 +43,10 @@ func (s Source) FetchPayloadBatch(ctx context.Context, batch crypto.PayloadBatch
 		return nil, apperrors.NewInternal("payload batch source requires a database")
 	}
 
-	query, args := payloadBatchQuery(batch)
+	query, args, err := payloadBatchQuery(batch)
+	if err != nil {
+		return nil, apperrors.WrapInternalf(err, "scan %s.%s", batch.Table, batch.Column)
+	}
 	rows, err := s.db.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, apperrors.WrapInternalf(err, "scan %s.%s", batch.Table, batch.Column)
@@ -70,19 +73,23 @@ func (s Source) FetchPayloadBatch(ctx context.Context, batch crypto.PayloadBatch
 	return out, nil
 }
 
-func payloadBatchQuery(batch crypto.PayloadBatch) (string, []any) {
-	if batch.AfterPK == "" {
-		// #nosec G201 -- identifiers validated by FetchPayloadBatch via EncryptedColumn.Validate().
-		return fmt.Sprintf(
-			`SELECT %s, %s FROM %s ORDER BY %s ASC LIMIT $1`,
-			batch.PKColumn, batch.Column, batch.Table, batch.PKColumn,
-		), []any{batch.Limit}
+// payloadBatchQuery 渲染 keyset 扫描语句：表/列名来自 schema 注册表（经
+// EncryptedColumn.Validate 校验），值全部绑定为参数，游标谓词按需追加。
+func payloadBatchQuery(batch crypto.PayloadBatch) (string, []any, error) {
+	stmt := querykit.NewStmt(querykit.Postgres)
+	stmt.Write("SELECT ").Ident(batch.PKColumn).Write(", ").Ident(batch.Column).
+		Write(" FROM ").Ident(batch.Table)
+	if batch.AfterPK != "" {
+		stmt.Write(" WHERE ").Ident(batch.PKColumn).Write(" > ")
+		stmt.Bind(batch.AfterPK)
 	}
-	// #nosec G201 -- identifiers validated by FetchPayloadBatch via EncryptedColumn.Validate().
-	return fmt.Sprintf(
-		`SELECT %s, %s FROM %s WHERE %s > $1 ORDER BY %s ASC LIMIT $2`,
-		batch.PKColumn, batch.Column, batch.Table, batch.PKColumn, batch.PKColumn,
-	), []any{batch.AfterPK, batch.Limit}
+	stmt.Write(" ORDER BY ").Ident(batch.PKColumn).Write(" ASC LIMIT ")
+	stmt.Bind(batch.Limit)
+	if err := stmt.Err(); err != nil {
+		return "", nil, err
+	}
+	statement, args := stmt.SQL()
+	return statement, args, nil
 }
 
 // UpdateSealedPayload performs the single-row compare-and-swap the sealed
@@ -102,12 +109,19 @@ func (s Source) UpdateSealedPayload(ctx context.Context, write crypto.SealedPayl
 		return 0, apperrors.NewInvalidArgument("sealed payload replacement must be a non-empty token")
 	}
 
-	// #nosec G201 -- identifiers validated by SealedPayloadColumn.Validate().
-	query := fmt.Sprintf(
-		`UPDATE %s SET %s = $1 WHERE %s = $2 AND %s = $3`,
-		col.Table, col.Column, col.PKColumn, col.Column,
-	)
-	result, err := s.db.ExecContext(ctx, query, write.Sealed, write.PK, write.Expected)
+	// 比较并替换：谓词比对完整旧值，并发写入者获胜。
+	stmt := querykit.NewStmt(querykit.Postgres)
+	stmt.Write("UPDATE ").Ident(col.Table).Write(" SET ").Ident(col.Column).Write(" = ")
+	stmt.Bind(write.Sealed)
+	stmt.Write(" WHERE ").Ident(col.PKColumn).Write(" = ")
+	stmt.Bind(write.PK)
+	stmt.Write(" AND ").Ident(col.Column).Write(" = ")
+	stmt.Bind(write.Expected)
+	if err := stmt.Err(); err != nil {
+		return 0, apperrors.WrapInternalf(err, "update %s.%s", col.Table, col.Column)
+	}
+	query, args := stmt.SQL()
+	result, err := s.db.ExecContext(ctx, query, args...)
 	if err != nil {
 		return 0, apperrors.WrapInternalf(err, "update %s.%s", col.Table, col.Column)
 	}

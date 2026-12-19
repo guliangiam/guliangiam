@@ -23,7 +23,7 @@ func TestColRejectsUnsafeIdentifiers(t *testing.T) {
 		"Users",                 // uppercase would need quoting
 		"users; DROP TABLE x",   // statement separator
 		"users--",               // comment
-		"guliangiam.users",      // qualified name belongs in Table
+		"a.b.c",                 // more than one qualifier (DBP-11 needs exactly one)
 		"1column",               // leading digit
 		"col name",              // space
 		"name'",                 // quote

@@ -6,6 +6,7 @@ import (
 	"time"
 
 	domain "github.com/guliangiam/guliangiam/internal/domain/providers"
+	"github.com/guliangiam/guliangiam/internal/infra/postgres/querykit"
 	"github.com/guliangiam/guliangiam/internal/infra/postgres/shared"
 	apperrors "github.com/guliangiam/guliangiam/internal/platform/errors"
 	"github.com/jackc/pgx/v5"
@@ -163,12 +164,13 @@ func (r Repository) ListConfigsByType(ctx context.Context, providerIDs []string,
 	if len(providerIDs) == 0 {
 		return items, nil
 	}
-	args := make([]any, 0, len(providerIDs)+1)
-	args = append(args, configType)
-	for _, providerID := range providerIDs {
-		args = append(args, providerID)
+	placeholders, listArgs, _, err := querykit.InList(querykit.Postgres, 2, providerIDs, "uuid")
+	if err != nil {
+		return nil, err
 	}
-	rows, err := r.db.Query(ctx, buildListProviderConfigsByTypeQuery(len(providerIDs)), args...)
+	statement := queryListProviderConfigsByTypePrefix + placeholders + ") ORDER BY provider_id"
+	args := append([]any{configType}, listArgs...)
+	rows, err := r.db.Query(ctx, statement, args...)
 	if err != nil {
 		return nil, apperrors.NewInternal("list provider configs by type")
 	}

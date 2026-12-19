@@ -33,6 +33,12 @@ import (
 // would let a value carry SQL through the identifier slot.
 var identPattern = regexp.MustCompile(`^[a-z_][a-z0-9_]{0,62}$`)
 
+// qualifiedIdentPattern is a column reference that may carry one qualifier
+// (`u.username`, `g.action`). List projections and join predicates need it; the
+// qualifier is still restricted to the same single-identifier alphabet, so a
+// reference cannot span schemas or carry punctuation.
+var qualifiedIdentPattern = regexp.MustCompile(`^[a-z_][a-z0-9_]{0,62}(\.[a-z_][a-z0-9_]{0,62})?$`)
+
 // dynamicIdentPattern is the allowlist for the external-database syncer, whose
 // table and column names come from connector configuration instead of the
 // product schema. It keeps the historical syncer rule (letters, digits,
@@ -61,9 +67,10 @@ type Column struct {
 	name string
 }
 
-// Col validates name and returns it as a Column.
+// Col validates name and returns it as a Column. One optional table qualifier is
+// accepted (`u.username`); everything else has to be a single identifier.
 func Col(name string) (Column, error) {
-	if !identPattern.MatchString(name) {
+	if !qualifiedIdentPattern.MatchString(name) {
 		return Column{}, apperrors.NewInvalidArgumentf("unsafe SQL column identifier: %q", name)
 	}
 	return Column{name: name}, nil

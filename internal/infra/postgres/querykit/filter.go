@@ -186,14 +186,24 @@ func (f *Filter) Len() int {
 }
 
 // SQL compiles the accumulated conditions into a fragment without the WHERE
-// keyword, using placeholders that start at startOrdinal.
+// keyword, using PostgreSQL placeholders that start at startOrdinal.
 //
 // It returns the fragment, its bind values and the next free ordinal. An empty
 // or failed filter yields ("", nil, startOrdinal).
 func (f *Filter) SQL(startOrdinal int) (string, []any, int) {
+	return f.SQLWith(Postgres, startOrdinal)
+}
+
+// SQLWith is SQL for an explicit dialect. The MySQL mirror repositories use it
+// so one predicate definition serves both storage engines (ADR-023).
+func (f *Filter) SQLWith(formatter Formatter, startOrdinal int) (string, []any, int) {
 	if f == nil || f.err != nil || len(f.conds) == 0 {
 		return "", nil, startOrdinal
 	}
+	if formatter == nil {
+		formatter = Postgres
+	}
+	ph := formatter.Placeholder
 	var sb strings.Builder
 	args := make([]any, 0, len(f.conds))
 	ordinal := startOrdinal
@@ -223,7 +233,7 @@ func (f *Filter) SQL(startOrdinal int) (string, []any, int) {
 				if j > 0 {
 					sb.WriteString(", ")
 				}
-				sb.WriteString(placeholder(ordinal))
+				sb.WriteString(ph(ordinal))
 				args = append(args, value)
 				ordinal++
 			}
@@ -231,7 +241,7 @@ func (f *Filter) SQL(startOrdinal int) (string, []any, int) {
 		case opILikeContains:
 			sb.WriteString(cond.column.String())
 			sb.WriteString(" ILIKE '%' || ")
-			sb.WriteString(placeholder(ordinal))
+			sb.WriteString(ph(ordinal))
 			sb.WriteString(" || '%'")
 			args = append(args, cond.values[0])
 			ordinal++
@@ -240,7 +250,7 @@ func (f *Filter) SQL(startOrdinal int) (string, []any, int) {
 			sb.WriteString(" ")
 			sb.WriteString(cond.op.render())
 			sb.WriteString(" ")
-			sb.WriteString(placeholder(ordinal))
+			sb.WriteString(ph(ordinal))
 			args = append(args, cond.values[0])
 			ordinal++
 		}
