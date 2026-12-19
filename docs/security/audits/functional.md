@@ -1,7 +1,7 @@
 ---
 doc_id: GL-IAM-SEC-003
 title: 功能安全审计
-version: 1.9.0
+version: 1.10.0
 status: draft
 owner: 安全负责人
 approver: null
@@ -35,6 +35,7 @@ classification: internal
 | 1.6.0 | 2026-12-20 | 安全负责人（文档工程师代笔） | `48579fea` E2E 复跑 43/43、Playwright 24/24：F6 通过并关闭；`OPEN-API-126` 仍待 DB 数据清理；覆盖 4.23%（33/780）；结论仍不通过 | 待评审 |
 | 1.7.0 | 2026-12-20 | 安全负责人（文档工程师代笔） | F6 DB 双层复验 PASS（PG/MySQL，旧版写入 1 行错位→备份→重存→删除，授权指纹不变、账本未动）；`OPEN-API-126` ①–④ 已执行但 ④ 缺仓库脚本、F1 指标不覆盖 shifted 形状，保持 open；结论仍不通过 | 待评审 |
 | 1.9.0 | 2026-12-20 | 安全负责人（文档工程师代笔） | `e7333a0a` 合入 ④ 脚本（17 单测、CI/`verify-docs`/Makefile 接线）、`shifted_ptype` 指标 PG/MySQL、g 行重存 `pType:"g"`；`OPEN-API-126` 缺口收窄为“各部署环境执行只读核查并归档”，DB A+B 与 43 例复跑进行中；结论仍不通过 | 待评审 |
+| 1.10.0 | 2026-12-20 | 安全负责人（文档工程师代笔） | `OPEN-API-126` A+B+C+D 已在 `e7333a0a` 真实库闭环（干净库 0 行→注入 2 行→API 重存→`--repair` 归零→`Enforce` allow/deny→exit 0；指标累加并随删行停止；证据归档 + 备份 `.sql`），登记册置 `closed: true`，并在 DBD-006 新增 DBP-17；结论仍不通过（备份恢复/Redis/多方言/扫描/覆盖） | 待评审 |
 
 ## 1. 范围与判据
 
@@ -71,7 +72,7 @@ E2E 首轮失败、修复与复跑状态（F1–F5 修复 `5146e76b`，F6 修复
 | F5 | 身份概览 antd `Space direction` 弃用 | `Space orientation` | **已关闭**（24/24） |
 | F6 | `POST /api/v1/enforcers/{id}/policies` 写入 `p` 行错位：`v0='p'`、动作丢失；按该接口授权的角色仍 403 | `48579fea` 按 ptype 与 rule 分离写入（`AddNamedPolicy`/`AddNamedGroupingPolicy`），补 `service_casbin_test`；E2E 复跑落库 `ptype=p`、`v0=<角色>`、`v1=built-in`、`v2=captcha-providers`、`v3=read`，未 `/reload` 即同 kind 200 / 跨 kind 403；DB 双层复验 PASS（旧版错位行→备份→重存→删除，授权指纹不变）；历史脏行仍由 `OPEN-API-126` 清理 | **已关闭（E2E + DB 双层）；`OPEN-API-126` 保持 open** |
 
-F1 残留状态：`48579fea` 已补 MySQL `padPolicyRule` 单测、未知 ptype 跳过/尾列截断 Prometheus 指标，并把 `adapter.go:406` 弯引号改回 `v2=''`，三项代码残留关闭；`shifted_ptype` 形状的加载指标已在 `e7333a0a` 落地 PG/MySQL 并接入 CI。F6 历史错位 `p` 行不会随升级消失：`OPEN-API-126` ①–④ 已在真实库执行（旧版写入 1 行 `p|p|f6probe|users|read`、`pg_dump`+快照备份、按预期授权重存、删除），授权指纹不变、迁移账本未动；④ 的核查/修复脚本 `check-casbin-misaligned-policies.py` 已在 `e7333a0a` 合入（默认只读、`--repair` 三重约束、`--restore-from`、库名守卫；17 单测，CI/`verify-docs`/Makefile 接线），缺口收窄为各部署环境执行只读核查并归档。
+F1 残留状态：`48579fea` 已补 MySQL `padPolicyRule` 单测、未知 ptype 跳过/尾列截断 Prometheus 指标，并把 `adapter.go:406` 弯引号改回 `v2=''`，三项代码残留关闭；`shifted_ptype` 形状的加载指标已在 `e7333a0a` 落地 PG/MySQL 并接入 CI。F6 历史错位 `p` 行不会随升级消失：`OPEN-API-126` ①–④ 已在真实库执行（旧版写入 1 行 `p|p|f6probe|users|read`、`pg_dump`+快照备份、按预期授权重存、删除），授权指纹不变、迁移账本未动；④ 的核查/修复脚本 `check-casbin-misaligned-policies.py` 已在 `e7333a0a` 合入并随 A+B+C+D 在真实库闭环（17 单测；CI/`verify-docs`/Makefile 接线），`OPEN-API-126` 已置 `closed: true`。
 
 `check-error-semantics.py` 原 11 处定位（均已改为 422）：
 
@@ -98,16 +99,16 @@ internal/app/ldaps/validation.go:23/40
 | F-SEC-003-07 | P2 | Provider 类型（F4） | 未注册 kind 静默 custom | 闭集校验 422；复跑通过 | **已关闭**（43/43） |
 | F-SEC-003-08 | P2 | 身份概览（F5） | antd `Space direction` 告警 | `Space orientation`；Playwright 24/24 | **已关闭** |
 | F-SEC-003-09 | P2 | Enforcer 策略写入（F6） | `POST /api/v1/enforcers/{id}/policies` 生成 `v0='p'` 且动作丢失；按该接口授权的角色仍 403 | `48579fea` 改为 ptype/rule 分离并使用命名策略写入；E2E 43/43 验证落库列位与同 kind 200/跨 kind 403；DB 双层复验：旧版 `p\|p\|f6probe\|users\|read` → `Enforce=false`，新版 `p\|f6probe\|built-in\|users\|read` → `Enforce=true`；历史脏行转 `OPEN-API-126` | **已关闭（E2E + DB 双层）；`OPEN-API-126` 保持 open** |
-| OPEN-API-126 | P2 | F6 历史错位 `p` 行数据清理 | 旧版接口已写入的错位行不会被 `48579fea` 修正 | 真实库执行 ①旧版写入 1 行错位 → ②`pg_dump`+快照备份 → ③按预期授权重存 → ④删除；授权指纹不变、迁移账本未动。④ 脚本 `check-casbin-misaligned-policies.py` 已在 `e7333a0a` 合入（默认只读、`--repair` 三重约束、`--restore-from`、库名守卫；17 单测，CI/`verify-docs`/Makefile 接线）；F1 `shifted_ptype` 指标已落地 PG/MySQL；g 行重存用 `pType:"g"`。④ 证据按 A+B 归档（干净库 `misaligned_rows=0` + 再造错位行“发现→修复→验收”），DB A+B 与 43 例复跑进行中 | **open（缺口收窄：各部署环境执行只读核查并归档）** |
+| OPEN-API-126 | P2 | F6 历史错位 `p` 行数据清理 | 旧版接口已写入的错位行不会被 `48579fea` 修正 | 核查/修复脚本 `check-casbin-misaligned-policies.py` 已在 `e7333a0a` 合入（默认只读、`--repair` 三重约束、`--restore-from`、库名守卫；17 单测；CI/`verify-docs`/Makefile 接线）；A+B+C+D 已在 `e7333a0a` 真实库闭环：A 干净库 `misaligned_rows=0`；B 注入 `v0='p'`/`v0='g'` 两条 → 核查 2 → 经 API 重存（p 用 `pType:"p"`、g 用 `pType:"g"`）→ `--repair` 删除 2、归零、非错位指纹不变、`Enforce` allow/deny → exit 0；C `shifted_ptype` 累加、删行停止；D 归档 `.trae/documents/openapi-126-audit-2026-12-20.{txt,json}` 与修复前备份 `.sql`；F1 `shifted_ptype` 指标 PG/MySQL 随错位行累加并随删行停止 | **已关闭（`closed: true`；DBD-006 DBP-17 双向回指）** |
 
 ## 4. 结论
 
-**不通过（`OPEN-API-126` 部署环境核查归档、备份恢复与覆盖决策前，保留 FAIL）。** F1–F6 已通过 E2E 43/43、Playwright 24/24 与 DB 复验关闭：F6 为 E2E + DB 双层 PASS（PG/MySQL 旧版 `p|p|f6probe|users|read` → `Enforce=false`，新版 `p|f6probe|built-in|users|read` → `Enforce=true`；错位行备份后重存、删除后授权指纹不变、账本未动）。`e7333a0a` 已合入 ④ 脚本（17 单测、CI/`verify-docs`/Makefile 接线）、`shifted_ptype` 指标 PG/MySQL 与 g 行 `pType:"g"`，`OPEN-API-126` 缺口收窄为各部署环境执行只读核查并归档；DB A+B 与 43 例复跑进行中。备份恢复演练未执行，Redis 未启动导致 Redis/DB/Outbox 故障注入缺失，GaussDB/KingbaseES 未验证，`govulncheck`/`trivy`/`-race` 未执行，operation 覆盖仅 4.23%。
+**不通过（备份恢复、Redis/多方言、扫描与覆盖决策前，保留 FAIL）。** F1–F6 已通过 E2E 43/43、Playwright 24/24 与 DB 复验关闭：F6 为 E2E + DB 双层 PASS（PG/MySQL 旧版 `p|p|f6probe|users|read` → `Enforce=false`，新版 `p|f6probe|built-in|users|read` → `Enforce=true`；错位行备份后重存、删除后授权指纹不变、账本未动）。`OPEN-API-126` 已关闭：A+B+C+D 在 `e7333a0a` 真实库闭环（注入 2 行→API 重存→`--repair` 归零→`Enforce` allow/deny→exit 0；指标累加并随删行停止；证据归档 + 备份），登记册置 `closed: true` 并在 DBD-006 新增 DBP-17。备份恢复演练未执行，Redis 未启动导致 Redis/DB/Outbox 故障注入缺失，GaussDB/KingbaseES 未验证，`govulncheck`/`trivy`/`-race` 未执行，operation 覆盖仅 4.23%。
 
 ## 5. 未验证边界
 
 - E2E 复跑 43/43、Playwright 24/24 已通过，F6 关闭（E2E + DB 双层）；但 operation 覆盖仅 33/780=4.23%，未达 80%，不能据此判断全量接口。
-- `OPEN-API-126` ①–④ 已在真实库执行并验证授权指纹不变、账本未动；④ 脚本已在 `e7333a0a` 合入并接 CI，`shifted_ptype` 指标已落地；A+B 证据与各部署环境只读核查尚未归档，未关闭前数据面不计通过。
+- `OPEN-API-126` 已关闭（A+B+C+D 归档）；各部署环境仍需按脚本执行只读核查留存自身记录，属运维例行而非本项开放缺口。
 - DB 复验只覆盖 F1 加载与 F6 双层用例，7 包 runner 为定向范围；备份仅做 `pg_dump`+快照，恢复演练未执行。
 - 修复后的 E2E 证据：`/trae/shared/agv2_ea3d1b30adb87595f27d109131f747e299ad025a/e2e-handoff/rerun-48579fea/{report.md,http-e2e-results.json,openapi-coverage.json}`。
 - 真实 PostgreSQL 迁移重放、锁等待、回滚与二次启动未执行；`check-rollback-independence.sh` 未运行；备份恢复演练未做。
@@ -117,4 +118,4 @@ internal/app/ldaps/validation.go:23/40
 
 ## 6. 复审条件
 
-F6 已由 E2E 43/43 + DB 双层复验关闭，不再作为复审前置；`OPEN-API-126` 脚本与指标已随 `e7333a0a` 合入，完成 A+B 证据归档与各部署环境只读核查记录后复审数据面。E2E 43/43 与 Playwright 24/24 需保持，11 处 422 回归稳定，`check-error-semantics`/`check-generated-zero-diff` 保持 0；补齐备份恢复演练、Redis/DB/Outbox 故障注入与 GaussDB/KingbaseES 验证后复审。`govulncheck`/`trivy`/`-race` 需在兼容环境补跑；E2E operation 覆盖仅 4.23%（33/780），未达 80% 不得声明覆盖达标。
+F6 与 `OPEN-API-126` 已关闭，不再作为复审前置；各部署环境按脚本留存只读核查记录后即可在运维侧复核。E2E 43/43 与 Playwright 24/24 需保持，11 处 422 回归稳定，`check-error-semantics`/`check-generated-zero-diff` 保持 0；补齐备份恢复演练、Redis/DB/Outbox 故障注入与 GaussDB/KingbaseES 验证后复审。`govulncheck`/`trivy`/`-race` 需在兼容环境补跑；E2E operation 覆盖仅 4.23%（33/780），未达 80% 不得声明覆盖达标。

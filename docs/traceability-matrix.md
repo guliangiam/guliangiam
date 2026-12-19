@@ -649,7 +649,7 @@
 | `OPEN-API-123` | `docs/database/gap-register.md`, `contracts/registries/open-items.yaml` |
 | `OPEN-API-124` | `docs/database/gap-register.md`, `contracts/registries/open-items.yaml` |
 | `OPEN-API-125` | `docs/database/gap-register.md`, `contracts/registries/open-items.yaml` |
-| `OPEN-API-126` | `docs/architecture/threat-model.md`, `docs/release/acceptance-report.md`, `docs/release/delivery-validation-report.md`, `docs/security/README.md`, `docs/security/audits/functional.md` ... (+2) |
+| `OPEN-API-126` | `docs/architecture/threat-model.md`, `docs/database/gap-register.md`, `docs/release/acceptance-report.md`, `docs/release/delivery-validation-report.md`, `docs/security/README.md` ... (+3) |
 | `OPEN-API-13` | `contracts/registries/open-items.yaml` |
 | `OPEN-API-14` | `contracts/registries/open-items.yaml` |
 | `OPEN-API-15` | `contracts/registries/open-items.yaml` |

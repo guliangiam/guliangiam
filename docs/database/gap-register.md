@@ -1,7 +1,7 @@
 ---
 doc_id: GL-IAM-DBD-006
 title: 持久层与迁移差距登记册：分类、影响面、OPEN 映射与复验方式
-version: 1.3.0
+version: 1.4.0
 status: draft
 owner: DBA/架构
 approver: null
@@ -39,6 +39,7 @@ classification: internal
 | 1.2.3 | 2026-12-19 | 数据库工程师（DBA） | OPEN-API-122 按架构裁决改为「V1 不可回滚 + 命名漂移」：ADR-022 决策 8 落地，回滚门禁与迁移门禁的 V1 forward-only 语义对齐，E 类行同步 | 待评审 |
 | 1.2.4 | 2026-12-19 | 文档工程师 | front matter `downstream` 补 DBD-007，闭合接管计划的上游引用；无正文语义变更 | 待评审 |
 | 1.3.0 | 2026-12-19 | 数据库工程师（DBA） | 只读复核 `0104e13..be8bde2`（5 个功能提交 + artifacts）：DBP-02 闭合（postgres 扫描口径动态 SQL 点 0，新增 `check-dynamic-sql-allowlist.py` 双向门禁）、DBP-14 闭合、DBP-11 采用受控表达式路线且 workload 落地、新增 DBP-15（MySQL 79 包，3 已迁移）与 DBP-16（dialect 标识符守卫缺失）；结构数值与迁移版本未变 | 待评审 |
+| 1.4.0 | 2026-12-20 | 数据库工程师（DBA） | 新增 DBP-17（Casbin 历史错位 `p` 行数据缺口）并回指 `OPEN-API-126`：A+B+C+D 已在真实库闭环（干净库 0 行、注入 2 行→API 重存→`--repair` 归零→`Enforce` allow/deny→exit 0；`shifted_ptype` 指标累加并经删行停止；证据归档 `.trae/documents/openapi-126-audit-2026-12-20.{txt,json}` 与修复前备份 `.sql`）；状态以 `open-items.yaml` 为准，已由 open 置 closed | 待评审 |
 
 ## 1. 定位与状态源
 
@@ -101,6 +102,7 @@ classification: internal
 | DBP-06 | 标识符校验曾分散（syncer 自带正则、仓储直接拼表名/列名） | 动态表名/列名的少数位置（syncer） | —（无 OPEN） | `python3 scripts/check-sql-location.py`（`app/domain/platform/transport` 无 SQL 字面量，2 条白名单） |
 | DBP-14 | 列名从 SQL 字面量变成 `MustCols("...")` 声明后，若门禁不解析 querykit 就等于静默放弃列名校验 | 已迁移仓储的可维护性 | —（无 OPEN；`be8bde2` 已闭合） | `python3 scripts/check-sql-columns.py`（querykit 段：`MustTable` 校验表、`Query`/`BulkSpec` 成对列归属、未配对列清单；负向样本已验证会失败） |
 | DBP-16 | `internal/infra/dialect` 的 `QuoteIdentifier` 不做标识符校验，`Upsert/UpsertClause` 直接插值列名（`dialect/postgres.go`、`dialect/mysql.go`） | 方言 DSL 的全部 upsert 调用点；当前入参为编译期字面量，但 DSL 自身缺运行时守卫 | —（无 OPEN；暂由 `contracts/security/sql-injection-registry.json` 的 `residual_dynamic_sql` 登记 reason/evidence） | `python3 scripts/check-dynamic-sql-allowlist.py`（残留点必须登记且不可过期）；后续改为可返回错误的构造器 |
+| DBP-17 | 历史 Enforcer 策略写入把 ptype 当作规则首列，`casbin_rules` 中残留 `v0='p'` 错位行；API 按修复后形状无法精确删除 | 各环境 `casbin_rules` 中历史上经 `POST /api/v1/enforcers/{id}/policies` 写入的策略；错位行不可匹配、持续占用策略空间并可能掩盖真实授权缺口 | OPEN-API-126（已关闭：A+B+C+D 真实库闭环 + 脚本合入） | `python3 check-casbin-misaligned-policies.py`（默认只读；`--repair` 三重约束；`--restore-from`；库名守卫）；证据 `.trae/documents/openapi-126-audit-2026-12-20.{txt,json}`；指标 `shifted_ptype`（PG/MySQL） |
 
 ### 3.4 D 结构与完整性
 

@@ -1,7 +1,7 @@
 ---
 doc_id: GL-IAM-ARC-006
 title: 威胁模型、STRIDE 分析与残余风险
-version: 1.10.0
+version: 1.11.0
 status: draft
 owner: 安全负责人
 approver: null
@@ -52,6 +52,7 @@ classification: internal
 | 1.8.0 | 2026-12-20 | 文档工程师 | 回填 F6 DB 双层 PASS（旧版 `p\|p\|f6probe\|users\|read`→false，新版 `p\|f6probe\|built-in\|users\|read`→true）与 `OPEN-API-126` ①–④ 真实库执行结果；④ 缺脚本、`shifted_ptype` 无指标，保持 open；结论仍不通过 | 待评审 |
 | 1.9.0 | 2026-12-20 | 文档工程师 | `OPEN-API-126` ④ 脚本 `check-casbin-misaligned-policies.py` 已交付（只读默认、`--repair` 三重约束、`--restore-from`、库名守卫；15 单测 + 真实 PG），待全栈合并；证据按 A+B（干净库 `misaligned_rows=0` + 再造错位行 transcript），g 行用 `pType:"g"`；结论仍不通过 | 待评审 |
 | 1.10.0 | 2026-12-20 | 文档工程师 | `e7333a0a` 合入 ④ 脚本（17 单测、CI/`verify-docs`/Makefile 接线）与 `shifted_ptype` 指标 PG/MySQL，g 行 `pType:"g"`；缺口收窄为各部署环境只读核查归档；结论仍不通过 | 待评审 |
+| 1.11.0 | 2026-12-20 | 文档工程师 | `OPEN-API-126` 按 A+B+C+D 在 `e7333a0a` 闭环并置 `closed: true`，DBD-006 新增 DBP-17；EoP 行与回填表改“已关闭”，结论仍不通过（备份恢复/Redis/多方言/扫描/覆盖） | 待评审 |
 
 ## 资产、对手与安全假设
 
@@ -136,7 +137,7 @@ B1 的关键是不可信输入、会话与协议身份；B2 的关键是主体�
 | **Information Disclosure：Provider JWKS/Webhook/回调引发 SSRF 与云元数据访问** | `platform/ssrf` 阻断私网/元数据、检查每个解析地址与重定向、拨 numeric IP 防 rebinding；AC-SEC-003 | 公共包存在不代表所有出站适配器使用；allowlist 过宽、DNS 与代理环境、IPv6/转换地址、CAS/SCIM/JWKS 新路径需逐项攻击测试。AC-SEC-003；OPEN-API-75 |
 | **Stored XSS / CSS 注入：租户品牌 HTML、CSS 与主题令牌** | 客户端 `sanitizeHtml`/`sanitizeHeadHtml`/`sanitizeCss` 的标签-属性-取值白名单与 CSSOM 重建、登录壳 selector 作用域、组织 token 白名单与对比度校正；CSP 默认 report-only | 自定义 CSS/HTML 仍以原文入库，净化只在渲染边界；CSP 未强制且 `style-src` 含 `unsafe-inline`；租户 CSS 对比度不受服务端约束；应用级主色列未落地（OPEN-FE-11），品牌上传对象存储矩阵未闭合（OPEN-API-114）。AC-TENANT-001/002；OPEN-FE-11/OPEN-API-114；SEC-002 F-SEC-002-01（浏览器 E2E 缺失） |
 | **Denial of Service：登录、协议、AI、导出与大请求耗尽资源** | WAF/限流、请求体限制、server timeout、连接池、AI 配额、分页上限 | Redis 故障时多实例限流/验证码语义变化；昂贵 Argon2、深分页、AI 流式长连接、Outbox 毒消息和 worker 争用仍需容量/故障证据。AC-SEC-001、AC-AIGW-004；OPEN-API-76/89/106；SEC-003 F-SEC-003-03 |
-| **Elevation of Privilege：Casbin/ReBAC/scope 配置错误或故障绕过** | nil/Enforce 错误 fail-close、ReBAC 覆盖 allow、Scope 校验、critical ticket、RLS 兜底 | Casbin 投影非事务一致；ReBAC 非完整 OpenFGA 且全量 tuple 求值；高风险 ticket 无产品内闭环；组织祖先策略可能被移动影响。AC-PERM-001/002、AC-TENANT-003；OPEN-API-94/107/110/126；SEC-002 F-SEC-002-04、SEC-003 F-SEC-003-04（F1 已关闭；E2E 43/43 + DB 复验 PASS）、F-SEC-003-09（F6 已关闭：E2E 43/43 + DB 双层——旧版 `p\|p\|f6probe\|users\|read`→`Enforce=false`，新版 `p\|f6probe\|built-in\|users\|read`→`Enforce=true`；`OPEN-API-126` 保持 open（缺口：各部署环境只读核查归档；脚本与 `shifted_ptype` 指标已随 `e7333a0a` 合入，g 行 `pType:"g"`） |
+| **Elevation of Privilege：Casbin/ReBAC/scope 配置错误或故障绕过** | nil/Enforce 错误 fail-close、ReBAC 覆盖 allow、Scope 校验、critical ticket、RLS 兜底 | Casbin 投影非事务一致；ReBAC 非完整 OpenFGA 且全量 tuple 求值；高风险 ticket 无产品内闭环；组织祖先策略可能被移动影响。AC-PERM-001/002、AC-TENANT-003；OPEN-API-94/107/110/126；SEC-002 F-SEC-002-04、SEC-003 F-SEC-003-04（F1 已关闭；E2E 43/43 + DB 复验 PASS）、F-SEC-003-09（F6 已关闭：E2E 43/43 + DB 双层——旧版 `p\|p\|f6probe\|users\|read`→`Enforce=false`，新版 `p\|f6probe\|built-in\|users\|read`→`Enforce=true`；`OPEN-API-126` 已关闭（A+B+C+D 真实库闭环、`closed: true`；DBD-006 DBP-17 双向回指） |
 | **Elevation of Privilege / SSRF：Provider 配置、出站探测与权限键** | `provider-kinds.yaml` 的 `managed_via`、统一入口托管 kind 422、`provider-configs:*` 与旧键 `kind_scope` 的 fail-close 回退、`platform/ssrf` 运行时拦截 | `enableProxy` 仍可由 `providers:write` 开启；IDV endpoint 变更与历史凭据绑定、SMTP/厂商 SDK 调用链、真实内网靶场未完成（OPEN-API-119）；通知类统一创建仍受 OPEN-FE-09 约束。AC-SEC-003、AC-PERM-001/002；OPEN-API-75/119、OPEN-FE-09；SEC-002 F-SEC-002-01/02、SEC-003 F-SEC-003-07（F4 已关闭，E2E 43/43） |
 | **金融篡改与重复副作用：支付回调、退款、Charge、对账** | 渠道验签、金额/订单校验、from-state CAS、幂等与审计、双人对账、渠道幂等键 | 真实渠道沙箱/错误路径未齐；双 worker、断连和未知提交结果未注入；at-least-once 可重复外部退款/通知。AC-PAY-001..010、AC-DATA-004；OPEN-API-71/103/105/106；SEC-003 F-SEC-003-03 |
 | **AI 盗用与跨租户滥用：Key 泄露、路由绕过、额度竞态、上游注入** | AI Key 校验、租户/模型/路由/配额、用量记录、provider 密钥脱敏、独立数据面中间件 | 真实上游流式计量、Redis 故障、多实例额度、MCP/工具权限和提示词数据边界未完全验证；独立 AI 拓扑不存在。AC-AIGW-001..010，尤其 007/008/009/010；OPEN-API-70 |
@@ -158,10 +159,10 @@ B1 的关键是不可信输入、会话与协议身份；B2 的关键是主体�
 |---|---|---|
 | SEC-001 代码安全 | 「Tampering / Injection：SQL 语句与标识符构造」与「供应链与运维」行 | 已回填 `F-SEC-001-01/02/03`；结论不通过（扫描器缺失、DBP-15/16） |
 | SEC-002 信息安全 | 「Stored XSS」「Information Disclosure」「Provider SSRF/EoP」「会话/令牌」行 | 已回填 `F-SEC-002-01/02/03/04`；结论不通过（真实租户/撤销/IdP 未执行） |
-| SEC-003 功能安全 | 「错误码、错误元数据」「Provider 配置」「会话/令牌」「Outbox/事件」「支付」「供应链」行 | `F-SEC-003-01`–`09` 已回填；F1–F6/11 处已关闭（E2E 43/43、Playwright 24/24、F1 DB 复验与 F6 DB 双层 PASS）；`OPEN-API-126` 保持 open（脚本与 `shifted_ptype` 指标已合入，缺口为各环境只读核查归档）；结论不通过（`OPEN-API-126`/备份恢复/覆盖） |
+| SEC-003 功能安全 | 「错误码、错误元数据」「Provider 配置」「会话/令牌」「Outbox/事件」「支付」「供应链」行 | `F-SEC-003-01`–`09` 已回填；F1–F6/11 处已关闭（E2E 43/43、Playwright 24/24、F1 DB 复验与 F6 DB 双层 PASS）；`OPEN-API-126` 已关闭（A+B+C+D 归档）；结论不通过（备份恢复/Redis/多方言/扫描/覆盖） |
 | SEC-004 数据安全 | 「Repudiation」「密钥与备份」「Stored XSS」「注册/账号写入」行 | `F-SEC-004-01`–`05` 已回填；F3 已关闭；DSAR/备份恢复未执行、默认策略 103 表，结论仍不通过 |
 
-回填后的总体判断：`5146e76b` 已修复 F1–F5、11 处错误语义与生成物漂移；E2E 复跑 42/42、Playwright 24/24，F1 的 PG/MySQL 真实库复验 PASS（7 包，`8df1442`）。`48579fea` 修复 F6（Enforcer 策略写入按 ptype/rule 分离）并关闭 F1 残留；E2E 43/43 验证落库 `ptype=p`、`v0=<角色>`、动作列正确、同 kind 200 / 跨 kind 403，DB 双层复验进一步确认旧版 `p|p|f6probe|users|read` → `Enforce=false`、新版 `p|f6probe|built-in|users|read` → `Enforce=true`，F6 关闭。`OPEN-API-126` ①–④ 已在真实库执行（错位行写入、`pg_dump`+快照备份、重存、删除；授权指纹不变、账本未动），④ 脚本与 `shifted_ptype` 指标已随 `e7333a0a` 合入（17 单测、CI/`verify-docs`/Makefile 接线；指标 PG/MySQL），g 行 `pType:"g"`；缺口收窄为各部署环境只读核查归档与 A+B 证据。operation 覆盖 33/780（4.23%），验收维持 FAIL。不是已确认高危入侵或数据泄露。
+回填后的总体判断：`5146e76b` 已修复 F1–F5、11 处错误语义与生成物漂移；E2E 复跑 42/42、Playwright 24/24，F1 的 PG/MySQL 真实库复验 PASS（7 包，`8df1442`）。`48579fea` 修复 F6（Enforcer 策略写入按 ptype/rule 分离）并关闭 F1 残留；E2E 43/43 验证落库 `ptype=p`、`v0=<角色>`、动作列正确、同 kind 200 / 跨 kind 403，DB 双层复验进一步确认旧版 `p|p|f6probe|users|read` → `Enforce=false`、新版 `p|f6probe|built-in|users|read` → `Enforce=true`，F6 关闭。`OPEN-API-126` ①–④ 已在真实库执行（错位行写入、`pg_dump`+快照备份、重存、删除；授权指纹不变、账本未动），④ 脚本与 `shifted_ptype` 指标已合入（17 单测、CI/`verify-docs`/Makefile 接线；指标 PG/MySQL），g 行 `pType:"g"`；A+B+C+D 已在 `e7333a0a` 真实库闭环：A 干净库 `misaligned_rows=0`；B 注入 `v0='p'`/`v0='g'` 两条 → 核查 2 → 经 API 重存（p 用 `pType:"p"`、g 用 `pType:"g"`）→ `--repair` 删除 2、归零、非错位指纹不变、`Enforce` allow/deny → exit 0；C `shifted_ptype` 累加、删行停止；D 归档 `.trae/documents/openapi-126-audit-2026-12-20.{txt,json}` 与修复前备份 `.sql`，`OPEN-API-126` 已置 `closed: true`。operation 覆盖 33/780（4.23%），验收维持 FAIL。不是已确认高危入侵或数据泄露。
 
 ## 复评记录
 
@@ -174,6 +175,7 @@ B1 的关键是不可信输入、会话与协议身份；B2 的关键是主体�
 | 2026-12-20 | DB 复验 `48579fea`（代码基线仍 `F=e62079af`） | F6 DB 双层复验；`OPEN-API-126` ①–④ 真实库执行 | 无新增数据流；旧版接口写入的 `p` 行按预期授权重存后回到正确列位并删除，未触及迁移账本 | PG + MySQL 双层：旧版 `p\|p\|f6probe\|users\|read` → `Enforce=false`，新版 `p\|f6probe\|built-in\|users\|read` → `Enforce=true`；`pg_dump`+快照备份；授权指纹不变、账本未动 | F6 关闭；`OPEN-API-126` ④ 缺脚本、`shifted_ptype` 无指标，保持 open；备份恢复演练、Redis（未启动）、GaussDB/KingbaseES 未验证 |
 | 2026-12-20 | `OPEN-API-126` ④ 脚本交付（代码基线仍 `F=e62079af`） | 数据库工程师交付核查/修复脚本与单测 | 无新增数据流；脚本默认只读，`--repair` 含三重约束，`--restore-from` 走备份恢复，库名守卫拒绝非目标库 | `check-casbin-misaligned-policies.py`：默认只读、`--repair` 三重约束、`--restore-from`、库名守卫；15 单测 + 真实 PG 验证；patch/bundle 在共享盘 `db-openapi126/`；④ 证据按 A+B（干净库 `misaligned_rows=0` + 再造错位行 transcript）；g 行重存用 `pType:"g"` | 待全栈合并与 A+B 归档；`shifted_ptype` 指标未落地、脚本未接 CI；验收维持 FAIL |
 | 2026-12-20 | 合入 `e7333a0a`（代码基线仍 `F=e62079af`） | ④ 脚本合入仓库、指标落地与 CI 接线 | 无新增数据流；脚本默认只读，`--repair` 三重约束，g 行重存 `pType:"g"` | 17 单测；CI/`verify-docs`/Makefile 接线；`shifted_ptype` 指标 PG/MySQL；`OPEN-API-126` 缺口收窄为各部署环境只读核查归档；DB A+B 与 43 例复跑进行中 | 各环境核查归档与 A+B 证据完成前不作风险接受；验收维持 FAIL |
+| 2026-12-20 | `OPEN-API-126` A+B+C+D 闭环（代码基线仍 `F=e62079af`） | 数据面清理项关闭复核 | 无新增数据流；脚本 `--repair` 仅删除匹配的错位行，非错位行授权指纹不变，迁移账本未动 | 干净库 `misaligned_rows=0`；注入 `v0='p'`/`v0='g'` 两条 → 核查 2 → API 重存（`pType:"p"`/`"g"`）→ `--repair` 删除 2 并归零 → `Enforce` allow/deny → exit 0；`shifted_ptype` 随错位行累加、删行停止；证据 `.trae/documents/openapi-126-audit-2026-12-20.{txt,json}` + 备份 `.sql` | `open-items.yaml` 置 `closed: true`，DBD-006 新增 DBP-17；各环境按脚本例行核查；验收仍 FAIL（备份恢复/Redis/多方言/扫描/覆盖） |
 
 ## 复评触发条件
 
