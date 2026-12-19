@@ -1,7 +1,7 @@
 ---
 doc_id: GL-IAM-DES-013
 title: 重构文档逐篇审查与重签计划
-version: 1.1.0
+version: 1.2.0
 status: draft
 owner: 文档工程师
 approver: null
@@ -42,6 +42,7 @@ classification: internal
 |---|---|---|---|---|
 | 1.0.0 | 2026-12-19 | 文档工程师 | 基于 `develop`（`c2bd02f`）只读盘点 58 份受控文档、41 份 ADR 身份文件与生成物，输出问题清单、逐篇重签计划、门禁命令与依赖阶段 | 待评审 |
 | 1.1.0 | 2026-12-19 | 文档工程师 | 确认 DBD-006 位于 `feature/db-persistence-standardization`（`be8bde2`）；B0 推迟至代码冻结后；完成 B1 追溯与口径修正、B3 ADR 清单草案；ADR 粒度、威胁模型复评范围与审计目录保留待架构师裁决 | 待评审 |
+| 1.2.0 | 2026-12-19 | 文档工程师 | 按架构师裁决固化：ADR 拆 041-044、SEC 阶段码与 `docs/security/` 结构落地、DBD-006 归口 `gap-register`、基线 F 分批重签、双向闭包门禁；补 96 份构成与 99 份口径勘误 | 待评审 |
 
 本文件是只读盘点的产物，不修改任何既有文档、代码、Schema 与迁移。所有整改动作在后续批次由表中责任人执行。
 
@@ -71,6 +72,8 @@ classification: internal
 | 分支边界 | `GL-IAM-DBD-006` 位于 `feature/db-persistence-standardization`，未合入 `develop`；本计划只登记事实，不复制其正文，也不新建编号 |
 | B0 时点 | 基线重签暂缓，待代码冻结提交后统一执行；B1、B3 草案与不依赖代码的准备先行 |
 | 文档身份 | `GL-IAM-DES-013` 已确认保留给本计划，不再重新分配 |
+| 安全审计阶段 | 新增阶段码 `GL-IAM-SEC-*`，目录 `docs/security/`，编号 SEC-000 至 SEC-004 |
+| 基线 F | F 为代码冻结提交，当前未确定；确定后由架构负责人发布，并作为唯一重签目标基线 |
 
 ## 2. 盘点方法与门禁实测
 
@@ -114,13 +117,13 @@ classification: internal
 
 | 分层 | 数量 | 判定方式 |
 |---|---|---|
-| `docs/**/*.md` 全量 | 132 | `find docs -name '*.md'` |
-| 不含 `docs/generated/` | 101 | 排除生成物目录 |
-| 含 `doc_id` 的身份文件 | 99 | 其中 58 份受控 + 40 篇 ADR + 1 份 ADR 索引身份文件 |
-| 受控文档（门禁口径） | 58 | `check_sdlc_docs.py` 排除 `generated`、`adr`、`docs-archive` 与生成物文件名 |
+| `docs/**/*.md` 全量 | 138 | `find docs -name '*.md'` |
+| 不含 `docs/generated/` | 107 | 排除生成物目录 |
+| 含 `doc_id` 的身份文件 | 105 | 64 份受控 + 41 份 ADR（含索引） |
+| 受控文档（门禁口径） | 64 | 58 份七阶段 + DES-013 + SEC 5 份 |
 | 无 `doc_id` 的生成物 | 33 | 31 份 `docs/generated/*` + RTM + 前端注册表 |
 
-`docs/design/frontend/registry.md` 由 `scripts/gen_frontend_registry.py` 生成且头部已声明"禁止手改"，不计入受控文档，无需补 `doc_id`。
+计数为本文 1.2.0 时点值。`docs/design/frontend/registry.md` 由 `scripts/gen_frontend_registry.py` 生成且头部已声明"禁止手改"，不计入受控文档，无需补 `doc_id`。
 
 `docs/database/persistence-standardization.md`（`GL-IAM-DBD-006`，front matter 1.1.0、版本表最新 1.2.0）存在于 `feature/db-persistence-standardization`（`be8bde2`），未合入 `develop`，因此不在上表 132 个文件中；合入后受控文档增加 1 份。
 
@@ -234,13 +237,24 @@ classification: internal
 | GL-IAM-REL-003 | `docs/release/acceptance-report.md` | 1.0.0 | draft | 发布负责人 | 2/1 | `docs/requirements/README.md`、`docs/requirements/functional.md` 等 11 项 |
 | GL-IAM-REL-004 | `docs/release/delivery-validation-report.md` | 1.0.1 | draft | 发布负责人 | 1/0 | `AGENTS.md`、`docs/engineering/ci-cd-and-quality-gates.md` 等 12 项 |
 
+#### 安全审计（5 份）
+
+| 文档 ID | 文件 | 版本 | 状态 | 责任人 | 上游/下游数 | 关联工件（节选） |
+|---|---|---|---|---|---|---|
+| GL-IAM-SEC-000 | `docs/security/README.md` | 1.0.0 | draft | 安全负责人 | 3/4 | `docs/architecture/threat-model.md`、`docs/architecture/security-architecture.md` 等 7 项 |
+| GL-IAM-SEC-001 | `docs/security/audits/code.md` | 1.0.0 | draft | 安全负责人 | 1/0 | `tests/security/gosec-scan.sh`、`scripts/check-api-params.py` 等 7 项 |
+| GL-IAM-SEC-002 | `docs/security/audits/information.md` | 1.0.0 | draft | 安全负责人 | 1/0 | `scripts/check-credential-masking.py`、`scripts/check-rls.sh` 等 7 项 |
+| GL-IAM-SEC-003 | `docs/security/audits/functional.md` | 1.0.0 | draft | 安全负责人 | 1/0 | `scripts/check-errors.py`、`scripts/dev/check-rollback-independence.sh` 等 6 项 |
+| GL-IAM-SEC-004 | `docs/security/audits/data.md` | 1.0.0 | draft | 安全负责人 | 1/0 | `scripts/check-encrypted-columns.py`、`contracts/registries/lifecycle.yaml` 等 6 项 |
+
 ### 3.3 ADR 与关键文档快照
 
 - ADR 共 41 个身份文件：`docs/adr/README.md` 索引 1 份 + ADR-001 至 ADR-040，全部 `status: draft`、`owner: 架构负责人`、`approver: null`。版本 1.0.0 为多数；1.0.1 为 ADR-001/002/011/014/021/023/025/032/039；1.0.2 为 ADR-022。逐篇明细见 9.2。
 - 安全威胁模型：ARC-006，1.0.0，责任人安全负责人，含"资产、对手与安全假设""数据流图与信任边界""STRIDE 威胁与控制映射""纵深防御测试与残余风险处置""复评触发条件"五节。
 - 部署、回滚与应急：OPS-002（部署）、OPS-003（备份与灾备）、OPS-006（回滚）、OPS-007（应急预案），均为 1.0.0。
 - 验收与变更记录：REL-003（验收报告，当前结论"待验收"）、REL-004（交付校验报告，1.0.1）、`CHANGELOG.md`（2026-12-19 已登记三件套与阶段一证据闭环）。
-- 模板：ENG-002 提供商业分析、需求与验收、架构与详细设计、数据库设计、开发与测试、部署回滚运维应急、发布与验收七类结构，不含"安全审计子报告"与"重构/迁移方案"专用结构。
+- 模板：ENG-002 提供商业分析、需求与验收、架构与详细设计、数据库设计、开发与测试、部署回滚运维应急、发布与验收七类结构；安全审计子报告结构以 `docs/security/README.md` 第 1 至 5 节为准，不再另设通用模板。
+- 安全审计：SEC-000 至 SEC-004 已建立，结论均为"待审计"；阶段码 `GL-IAM-SEC-*` 已写入 `docs/engineering/document-control.md` 1.1.0。
 
 ## 4. 问题清单
 
@@ -261,6 +275,9 @@ classification: internal
 | DOC-REV-11 | P2 | 数据库文档未含阶段二目标态：DBD-004/005 描述现状 32 个迁移版本与仓储实现，未含扩展-收缩三段式与迁移预演 | `docs/database/physical-model.md`、`docs/database/persistence-portability.md` 当前表述 | 阶段二完成后文档即过期 | 等阶段二实现落地后重签，禁止提前写成已实现 | DBA/架构 |
 | DOC-REV-12 | P1 | `DBD-006` 自身版本号不一致：front matter 为 1.1.0，版本表最新行为 1.2.0 | `git show be8bde2:docs/database/persistence-standardization.md` 第 4 行与第 8 节版本表 | 违反 document-control"version 与版本表当前行一致"；该分支未跑本仓库文档门禁 | 报告全栈工程师修正；本计划不代改他人分支文件 | 全栈工程师 |
 | DOC-REV-13 | P2 | 分支间结构数字不一致：DBD-006 记 326 索引、V33，DES-010 记 258 索引、V32 | DBD-006 第 2 节；DES-010 第 4 节 | 合入后 DES-010/011/012 的规模数字必然过期 | 合入后按 B0 统一重签；本轮只报告不改数字 | 文档工程师、架构负责人 |
+| DOC-REV-14 | P1 | DBD-006 归口调整未落地：架构口径要求改为 `docs/database/gap-register.md`（只写差距分类、影响面、OPEN 编号、复验方式），但源文件在未合并分支且仍用同一 ID | `git show origin/feature/db-persistence-standardization:docs/database/persistence-standardization.md` 存在；若本地直接建 `gap-register.md` 并复用 DBD-006，合并后同 ID 两份文件会使门禁判重 | 直接落地会造成 ID 冲突或内容双写 | 由数据库工程师在其分支改写为 gap-register 后再合并；本计划只登记结构与门禁要求 | 数据库工程师、架构负责人 |
+| DOC-REV-15 | P3 | "96 份"口径未说明构成 | 95 份 `b90e114` + 1 份 `b1eec31`；其中 41 份为 ADR 身份文件，54 份为受控文档（详见 9.3） | 重签范围不可审计 | 已在 9.3 固化构成表；后续重签以该表为范围基线 | 文档工程师 |
+| DOC-REV-16 | P3 | 上一版把 99 份 `doc_id` 的"+1"记为 RTM，实际 RTM 无 front matter | `grep -c '^doc_id:' docs/traceability-matrix.md` = 0；41 份 ADR 身份文件含索引 | 计数口径错误会误导重签范围 | 已在 9.3 勘误为 ADR 索引身份文件；RTM 为生成物不计入 | 文档工程师 |
 
 ### 4.1 已排除的候选问题
 
@@ -278,10 +295,10 @@ classification: internal
 
 | 批次 | 主题 | 优先级 | 状态 | 依赖 | 出口条件 |
 |---|---|---|---|---|---|
-| B0 | 基线重签（全部受控文档 + ADR） | P0 | 暂缓，待代码冻结提交 | 完整历史仓库（`git fetch --unshallow`）；代码冻结 | 每份 `baseline` 可在仓库解析，版本表记录重签 |
-| B1 | 追溯对称与口径统一 | P1 | 本轮完成，待评审 | 无 | DOC-REV-02/07/08 关闭，RTM 零差异 |
-| B2 | 数据库与持久层承接文档 | P1 | 准备中：DBD-006 待合并 | 阶段二方案定稿、DBD-006 合入 | DOC-REV-03/11/13 关闭，DBD-006 通过本仓库门禁 |
-| B3 | 架构决策与安全文档 | P1 | 草案完成：清单待架构师裁决 | 架构口径（粒度、范围、目录） | DOC-REV-04/05/06 关闭 |
+| B0 | 基线重签（全部受控文档 + ADR） | P0 | 暂缓，待冻结提交 F | 完整历史 `git fetch --unshallow`；架构负责人发布 F | 按 9.3 的 96 份范围分 5 至 6 批，每批附范围/复核人/证据类型并记 CHANGELOG；`--baseline-reachable` 通过 |
+| B1 | 追溯对称与口径统一 | P1 | 已完成（含双向闭包门禁） | 无 | DOC-REV-02/07/08/15/16 关闭，RTM 零差异，双向闭包 PASS |
+| B2 | 数据库与持久层承接文档 | P1 | 准备中：DBD-006 待改写为 `gap-register.md` 并合并 | 阶段二方案定稿、分支合并 | DOC-REV-03/11/13/14 关闭，gap-register 与 open-items 一致性门禁通过 |
+| B3 | 架构决策与安全文档 | P1 | 口径已定，待撰写 ADR-041 至 044 | 阶段三、四实现稳定 | DOC-REV-04/06 关闭；DOC-REV-05 随威胁模型复评关闭 |
 | B4 | 测试、运维、发布重签 | P2 | 未启动 | 阶段五、六、七 | DOC-REV-09 关闭，结论与实际命令一致 |
 | B5 | 域设计与需求补注 | P2 | 未启动 | 阶段三、四 | DOC-REV-10 关闭，引用可解析 |
 批次不改变 DES-012 的阶段顺序；B3 的 ADR 裁决必须早于阶段三代码合入，B4 不得早于对应阶段完成。
@@ -350,40 +367,51 @@ classification: internal
 | REL-002 `docs/release/release-record.md` | P2 | 阶段七 | 版本、审批、发布结果 | 与实际发布一致 | G1 G2 | 发布负责人 |
 | REL-003 `docs/release/acceptance-report.md` | P1 | 阶段六、七 | 验收结论只使用四种状态，证据分级 | 每条结论有命令或报告指向 | G1 G2 G6 | 发布负责人 |
 | REL-004 `docs/release/delivery-validation-report.md` | P1 | 阶段七 | 交付清单与仓库文件一一对应 | 文档清单含 DES-013 与新增审计报告 | G1 G2 G3 | 发布负责人 |
+| SEC-000 `docs/security/README.md` | P1 | 阶段六 | 四维判据、证据等级与结论口径 | 与 ARC-006 判据一致，链接零断链 | G1 G2 G3 G4 | 安全负责人 |
+| SEC-001 `docs/security/audits/code.md` | P1 | 阶段六 | 代码安全发现与整改 | 每条发现含定位、复现命令与证据等级 | G1 G2 | 安全负责人 |
+| SEC-002 `docs/security/audits/information.md` | P1 | 阶段六 | 凭据、权限、会话与租户隔离 | 越权与凭据项无未处置高危 | G1 G2 | 安全负责人 |
+| SEC-003 `docs/security/audits/functional.md` | P1 | 阶段六 | 异常、降级、回滚与双写窗口 | 降级与迁移可回退有证据 | G1 G2 | 安全负责人 |
+| SEC-004 `docs/security/audits/data.md` | P1 | 阶段六 | PII 密级、保留期与销毁链路 | 每字段有密级与保留期 | G1 G2 | 安全负责人 |
 
-### 5.3 ADR 逐篇计划
+### 5.3 ADR 拆分口径（架构师已裁决）
 
-41 个 ADR 身份文件统一执行两项动作：`baseline` 重签；决策状态（Current/Target/Open）与正文一致性复核。内容复核范围按本次重构触达面收敛为下表，其余 ADR 仅做基线重签与链接检查。
+新增 4 篇 ADR，编号连续，不合并：
 
-| ADR | 复核点 | 依赖 | 责任人 |
-|---|---|---|---|
-| ADR-001、ADR-002、ADR-006、ADR-012、ADR-022 | 被 DES-011 引为"不可变更承诺"，确认表述未被重构改写 | 阶段一 | 架构负责人 |
-| ADR-022 | 声明式 Schema 与扩展-收缩三段式、迁移预演是否需补充决策 | 阶段二 | 架构负责人、DBA |
-| ADR-023 | 方言边界与 querykit 只产 PostgreSQL 片段的约束 | 阶段二 | 架构负责人 |
-| ADR-036 | Scope-aware RLS 与统一写入路径的交互 | 阶段二 | 架构负责人、安全负责人 |
-| ADR-037 | Provider 双轨边界与"单一写入路径"是否冲突，需要明确裁决 | 阶段四 | 架构负责人 |
-| ADR-039 | 三上下文边界与新增横切构件落位 | 阶段三 | 架构负责人 |
-| ADR 索引（`docs/adr/README.md`） | 新增 ADR 后更新索引与批次记录 | 阶段三 | 架构负责人 |
-| 其余 32 篇 | 仅基线重签与链接检查 | 阶段一 | 架构负责人 |
-
-### 5.4 ADR 清单草案（待架构师裁决，不定稿）
-
-原则：只登记候选决策与影响面，不预分配编号、不写决策结论；粒度、范围与目录由架构负责人口径决定。
-
-| 候选 | 决策对象 | 触发来源 | 与既有 ADR 的关系 | 不裁决的后果 |
+| ADR | 决策对象 | 触发来源 | 交叉引用与回指 | 依赖 |
 |---|---|---|---|---|
-| C1 | querykit 查询构造器：标识符白名单、谓词单一来源、批量写入 | DES-011 第 1、2 节 | 补充 ADR-006（无 ORM）与 ADR-023（方言边界） | 动态 SQL 白名单与批量写入无不可变约束 |
-| C2 | 错误码单一生成源：注册表生成 Go 与前端常量 | DES-011 第 4 节 | 与 ADR-012（OpenAPI 为契约源）同族 | 错误码继续人工同步 |
-| C3 | Provider 字段能力注册表驱动创建与校验 | DES-011 第 6 节 | 与 ADR-037（Provider 双轨）边界交叉，需一并裁决 | 三套详情页与三套校验继续并存 |
-| C4 | 品牌投影单一描述符：登录、注册、定制预览共用 | DES-011 第 8 节 | 无对应既有 ADR | 三处各自解析应用 UI 配置 |
+| ADR-041 | querykit 查询构造器：标识符白名单、谓词单一来源、批量写入 | DES-011 第 1、2 节 | 补充 ADR-006（无 ORM）与 ADR-023（方言边界） | 阶段二 |
+| ADR-042 | 错误码单一生成源：注册表生成 Go 与前端常量 | DES-011 第 4 节 | 与 ADR-012（OpenAPI 为契约源）互引 | 阶段三 |
+| ADR-043 | Provider 字段能力注册表驱动创建与校验 | DES-011 第 6 节 | 与 ADR-037 双向交叉引用；ADR-037 索引与正文标注"由 043 细化" | 阶段四 |
+| ADR-044 | 品牌投影单一描述符：登录、注册、定制预览共用 | DES-011 第 8 节 | 新增，无既有 ADR | 阶段四 |
 
-待架构师口径（占位）：
+落地要求：四篇 front matter 的 `upstream` 指向 DES-011，`downstream` 指向对应域设计与测试；`docs/adr/README.md` 索引补 4 行；ARC-009 技术决策索引同步；ADR-037 加"由 043 细化"回指。编号由架构负责人确认，本计划不预占文件。
 
-1. 粒度：C1 至 C4 合并为 1 篇"重构横切构件"决策，还是拆分 4 篇？
-2. 编号：若新增，是否从 ADR-041 起连续分配；本计划不预占编号。
-3. 威胁模型复评范围：只覆盖 C1、C3、C4 新增面，还是全量 STRIDE 重跑？
-4. 安全审计报告受控目录与四份子报告命名。
-以上四项未定前，B3 不进入编辑阶段。
+### 5.4 安全审计结构（架构师已裁决，本轮落地）
+
+| 对象 | 路径 | 编号 | 当前状态 |
+|---|---|---|---|
+| 导航与判定口径 | `docs/security/README.md` | SEC-000 | 已建立，待评审 |
+| 代码安全 | `docs/security/audits/code.md` | SEC-001 | 已建立，待审计 |
+| 信息安全 | `docs/security/audits/information.md` | SEC-002 | 已建立，待审计 |
+| 功能安全 | `docs/security/audits/functional.md` | SEC-003 | 已建立，待审计 |
+| 数据安全 | `docs/security/audits/data.md` | SEC-004 | 已建立，待审计 |
+
+配套改动：`docs/engineering/document-control.md` 增 `GL-IAM-SEC-*` 阶段码（1.1.0）；`scripts/check_sdlc_docs.py` 的 `CORE_ARTIFACTS` 增 `security/README.md`。四份子报告只登记范围、方法与结论结构，审计未执行前结论固定为"待审计"，不预填发现。
+
+### 5.5 ADR 内容复核范围
+
+41 份 ADR 身份文件统一执行两项动作：`baseline` 重签；决策状态（Current/Target/Open）与正文一致性复核。内容复核按下表收敛，其余 ADR 只做基线重签与链接检查。
+
+| ADR | 复核点 | 批次 | 责任人 |
+|---|---|---|---|
+| ADR-001、ADR-002、ADR-006、ADR-012、ADR-022 | 被 DES-011 引为"不可变更承诺"，确认表述未被重构改写 | B3 | 架构负责人 |
+| ADR-022 | 声明式 Schema 与扩展-收缩三段式、迁移预演是否需补充决策 | B2 | 架构负责人、DBA |
+| ADR-023 | 方言边界与 querykit 只产 PostgreSQL 片段的约束 | B2 | 架构负责人 |
+| ADR-036 | Scope-aware RLS 与统一写入路径的交互 | B2 | 架构负责人、安全负责人 |
+| ADR-037 | Provider 双轨边界与"单一写入路径"的冲突裁决，并回指 ADR-043 | B3 | 架构负责人 |
+| ADR-039 | 三上下文边界与新增横切构件落位 | B3 | 架构负责人 |
+| ADR 索引（`docs/adr/README.md`） | 补入 ADR-041 至 044 与批次记录 | B3 | 架构负责人 |
+| 其余 32 篇 | 仅基线重签与链接检查 | B0 | 架构负责人 |
 
 ## 6. 依赖阶段与重签时序
 
@@ -391,7 +419,7 @@ classification: internal
 
 | 阶段完成物 | 可重签文档 | 原因 |
 |---|---|---|
-| 阶段二 持久层试点与 `migrate plan/verify` 落地 | DBD-004、DBD-005、DBD-006、ARC-003、ARC-004、DES-007、OPS-002、OPS-005、OPS-006、ADR-022、ADR-023、ADR-036 | 目标态尚无实现证据，提前重签等于把目标写成事实 |
+| 阶段二 持久层试点与 `migrate plan/verify` 落地 | DBD-004、DBD-005、`gap-register`（DBD-006 归口后）、ARC-003、ARC-004、DES-007、OPS-002、OPS-005、OPS-006、ADR-022、ADR-023、ADR-036 | 目标态尚无实现证据，提前重签等于把目标写成事实 |
 | 阶段三 错误码生成与类型安全改造 | ENG-005、ENG-007、DES-004、ARC-009、新增 ADR | 错误码来源与类型允许清单以生成物为准 |
 | 阶段四 Provider 统一入口、资料同步、品牌投影 | DES-002、DES-003、DES-009、REQ-002、REQ-005、ARC-008、ADR-037 | 需端到端用例与双写窗口证据 |
 | 阶段五 覆盖率与 CI 产物 | TST-001、TST-002、TST-003、TST-004、ENG-006、ARC-007、REQ-003 | 覆盖率与 operation 覆盖必须以真实报告为证 |
@@ -400,7 +428,7 @@ classification: internal
 
 ### 6.2 可立即执行（不依赖代码变化）
 
-已执行：B1 追溯与口径、DOC-REV-07 表格修复、B3 ADR 清单草案（见第 10 节）。暂缓：B0 基线重签（待代码冻结提交）、GOV-001 与 DES-001 的导航补入（等 B3 编号口径，避免二次改导航）。上述动作只改文档元数据与引用，不改结论语义。
+已执行：B1 追溯与口径（含双向闭包门禁）、DOC-REV-07 表格修复、SEC 阶段码与五份审计文档、ADR 041 至 044 拆分口径、基线可达性门禁（可选开关）。暂缓：B0 基线重签（待冻结提交 F 与 5 至 6 批计划）、`gap-register` 改写（待数据库分支合并）、ADR 正文撰写（待阶段三、四）。上述动作只改文档元数据、引用与门禁脚本，不改业务逻辑、Schema 与迁移。
 
 ## 7. 门禁命令与判定口径
 
@@ -443,11 +471,10 @@ classification: internal
 
 | 项 | 需要谁裁决 | 影响 |
 |---|---|---|
-| `DBD-006` 合入 `develop` 的时点与方式 | 数据库工程师、全栈工程师 | 决定 B2 启动；本计划不复制其正文、不新建编号 |
-| 新增 ADR 的粒度与编号 | 架构负责人 | 决定 B3 的文档数量与索引结构 |
-| 威胁模型复评范围 | 架构负责人、安全负责人 | 决定 ARC-006 重评是全量还是增量 |
-| 安全审计子报告受控目录与命名 | 架构负责人 | 决定 ENG-002 模板与 REL-004 清单 |
-| 文档基线统一到哪个代码冻结提交 | 架构负责人、发布负责人 | 决定 B0 执行时点；过早重签会再次落后 |
+| `DBD-006` 改写为 `docs/database/gap-register.md` 的分支与合入时点 | 数据库工程师、架构负责人 | 决定 B2 启动；本地不新建同 ID 文件，避免判重 |
+| 冻结提交 F 的具体提交与发布时间 | 架构负责人、发布负责人 | 决定 B0 开始与 5 至 6 批范围 |
+| ADR-041 至 044 的撰写责任人与顺序 | 架构负责人 | 决定 B3 排期；口径与编号已定 |
+| 威胁模型复评是全量还是增量 | 架构负责人、安全负责人 | 已定为"由架构师给口径"，本轮仍待具体范围 |
 | 阶段二至七的启动时间 | 团队助理 | 本计划不排期，只给出依赖与出口条件 |
 
 ## 9. 附录
@@ -511,4 +538,35 @@ ADR 共 41 个身份文件：`docs/adr/README.md` 索引 1 份，加编号 001 �
 | 关联工件 | 每篇 5 至 8 项代码入口与注册表，完整清单见各文件 front matter 的 `related` |
 | 编号 | 连续 001 至 040，无空缺、无复用、无跨阶段前缀混用 |
 
-内容复核目标见 5.3；未列入 5.3 的 ADR 只执行基线重签与链接检查。
+内容复核目标见 5.5；未列入 5.5 的 ADR 只执行基线重签与链接检查。
+
+### 9.3 96 份重签范围的构成
+
+盘点时点 `c2bd02f`，`docs/` 下 `doc_id` 共 99 个（本文合入前），构成如下：
+
+| 基线 | 文档数 | 构成 |
+|---|---|---|
+| `b90e114` | 95 | 54 份七阶段受控文档（GOV 2、BIZ 2、REQ 5、ARC 9、DBD 5、DES 9、ENG 7、TST 4、OPS 7、REL 4）+ 41 份 ADR 身份文件（40 篇决策 + 索引） |
+| `b1eec31` | 1 | ENG-008 审查手册 |
+| `9b93dda` | 3 | DES-010、DES-011、DES-012 |
+| 合计 | 99 | 58 份受控 + 41 份 ADR |
+
+B0 的"96 份"= 95 份 `b90e114` + 1 份 `b1eec31`；DES-010 至 012 的 3 份基线为 `9b93dda`，在 B0 一并复核但不计入 96。上一版把 99 份中的"+1"记为 RTM 属口径错误：RTM 为生成物、无 front matter，实际"+1"为 ADR 索引身份文件。
+
+## 10. 本轮执行记录（B1、B3 口径与 SEC 结构）
+
+| 动作 | 文件 | 变更 | 门禁 |
+|---|---|---|---|
+| 追溯闭包 | `docs/testing/test-strategy.md` | 1.0.2；upstream 补 DES-010/011/012，downstream 补 REL-001 | G1 G2 G3 |
+| 追溯闭包 | `docs/release/release-plan.md` | 1.0.1；upstream 补 DES-012、TST-001 | G1 G2 G3 |
+| 追溯闭包 | `docs/design/refactor/roadmap.md` | 1.0.1；upstream 补 DES-001 | G1 G2 G3 |
+| 追溯闭包 | `docs/design/refactor/static-baseline.md` | 1.0.3；下游补 TST-001，债务表补状态列 | G1 G2 |
+| 追溯闭包 | `docs/design/refactor/blueprint.md` | 1.0.2；下游补 TST-001，修正第 10 节数量口径 | G1 G2 G3 |
+| 安全审计 | `docs/security/README.md`、`docs/security/audits/{code,information,functional,data}.md` | 新增 SEC-000 至 SEC-004，结论均为"待审计" | G1 G2 |
+| 安全审计 | `docs/engineering/document-control.md` | 1.1.0；增 SEC 阶段码、基线分批规则、双向闭包规则 | G1 G2 |
+| 安全审计 | `docs/architecture/{security-architecture,threat-model}.md`、`docs/README.md` | 1.0.2 / 1.0.1 / 1.0.5；下游补 SEC-000 | G1 G2 |
+| 门禁 | `scripts/check-doc-reciprocity.py`、`scripts/doc-reciprocity-allowlist.txt` | 新增双向闭包门禁与 21 对历史豁免 | 脚本自检 |
+| 门禁 | `scripts/check_sdlc_docs.py` | `CORE_ARTIFACTS` 增 `security/README.md`；新增 `--baseline-reachable` | 脚本自检 |
+| 计划 | 本文件 | 1.2.0；固化 ADR 041 至 044、SEC 结构、F 分批、96 份构成与口径勘误 | G1 G2 G3 |
+
+未执行：B0 基线重签（待冻结提交 F）、`gap-register` 改写（待数据库分支）、ADR 正文撰写（待阶段三、四）、任何业务代码、Schema 与迁移改动。

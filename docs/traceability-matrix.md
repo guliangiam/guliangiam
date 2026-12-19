@@ -22,7 +22,7 @@
 | 需求（已定义） | **280** | `AUTH/ORG/USER/APP/PROV/PERM/COMM/INFRA/SEC/FE/REBAC/IGA/RISK/B2B/WLI/EXT/METER/PRIV/DR/DATA/DB-REQ` |
 | 设计 | **12** | `path 或 section 编号 (如 auth/oauth2, 14.6.3)` |
 | 验收条件 | **230** | `AC-AUTH/AC-TOKEN/AC-PROTO/AC-JWKS/AC-SESSION/AC-...` |
-| ADR | **40** | `ADR-001 ~ ADR-040` |
+| ADR | **44** | `ADR-001 ~ ADR-040` |
 | 开放项 | **132** | `OPEN-API/OPEN-DESIGN/OPEN-...` |
 
 ## 需求（已定义）清单（280 项）
@@ -270,10 +270,10 @@
 | `RISK-012` | `docs/requirements/functional.md`, `docs/acceptance-criteria.md`, `docs/design/auth/authentication.md`, `docs/design/governance/identity-governance.md`, `docs/requirements/non-functional.md` |
 | `RISK-013` | `docs/requirements/functional.md`, `docs/acceptance-criteria.md`, `docs/design/governance/identity-governance.md` |
 | `RISK-014` | `docs/requirements/functional.md` |
-| `SEC-001` | `docs/requirements/functional.md`, `docs/acceptance-criteria.md`, `docs/design/infrastructure/platform.md` |
-| `SEC-002` | `docs/requirements/functional.md`, `docs/acceptance-criteria.md` |
-| `SEC-003` | `docs/requirements/functional.md`, `docs/acceptance-criteria.md`, `docs/testing/test-case-matrix.md` |
-| `SEC-004` | `docs/requirements/functional.md`, `docs/acceptance-criteria.md`, `docs/testing/test-case-matrix.md` |
+| `SEC-001` | `docs/requirements/functional.md`, `docs/acceptance-criteria.md`, `docs/design/infrastructure/platform.md`, `docs/design/refactor/doc-review-plan.md`, `docs/security/README.md` ... (+1) |
+| `SEC-002` | `docs/requirements/functional.md`, `docs/acceptance-criteria.md`, `docs/design/refactor/doc-review-plan.md`, `docs/security/README.md`, `docs/security/audits/information.md` |
+| `SEC-003` | `docs/requirements/functional.md`, `docs/acceptance-criteria.md`, `docs/design/refactor/doc-review-plan.md`, `docs/security/README.md`, `docs/security/audits/functional.md` ... (+1) |
+| `SEC-004` | `docs/requirements/functional.md`, `docs/acceptance-criteria.md`, `docs/design/refactor/doc-review-plan.md`, `docs/security/README.md`, `docs/security/audits/data.md` ... (+1) |
 | `SEC-005` | `docs/requirements/functional.md`, `docs/acceptance-criteria.md` |
 | `SEC-006` | `docs/requirements/functional.md`, `docs/acceptance-criteria.md`, `docs/design/protocol/protocols.md` |
 | `SEC-007` | `docs/requirements/functional.md`, `docs/acceptance-criteria.md` |
@@ -562,7 +562,7 @@
 | `AC-WLI-001` | `docs/acceptance-criteria.md` |
 | `AC-WLI-002` | `docs/acceptance-criteria.md` |
 
-## ADR清单（40 项）
+## ADR清单（44 项）
 
 | 锚点 | 出现文件 |
 |------|---------|
@@ -606,6 +606,10 @@
 | `038` | `docs/adr/ADR-026-workload-identity-federation.md`, `docs/adr/ADR-038-access-token-subject-model.md`, `docs/architecture/security-architecture.md`, `docs/architecture/technology-decisions.md`, `docs/design/governance/identity-governance.md` ... (+1) |
 | `039` | `docs/GuliangIAM-开发规范.md`, `docs/adr/ADR-039-iam-bounded-contexts-control-plane.md`, `docs/architecture/runtime-and-modules.md`, `docs/architecture/system-overview.md`, `docs/architecture/technology-decisions.md` ... (+6) |
 | `040` | `docs/adr/ADR-007-uuidv7.md`, `docs/adr/ADR-013-session-state-machine.md`, `docs/adr/ADR-040-session-cookie-credential-hash.md`, `docs/architecture/security-architecture.md`, `docs/architecture/technology-decisions.md` ... (+3) |
+| `041` | `docs/design/refactor/doc-review-plan.md` |
+| `042` | `docs/design/refactor/doc-review-plan.md` |
+| `043` | `docs/design/refactor/doc-review-plan.md` |
+| `044` | `docs/design/refactor/doc-review-plan.md` |
 
 ## 开放项清单（132 项）
 

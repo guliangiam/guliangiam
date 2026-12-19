@@ -1,7 +1,7 @@
 ---
 doc_id: GL-IAM-ARC-006
 title: 威胁模型、STRIDE 分析与残余风险
-version: 1.0.0
+version: 1.0.1
 status: draft
 owner: 安全负责人
 approver: null
@@ -10,6 +10,7 @@ upstream:
 - GL-IAM-ARC-001
 downstream:
 - GL-IAM-DES-001
+- GL-IAM-SEC-000
 related:
 - docs/architecture/security-architecture.md
 - docs/architecture/data-flow-and-integration.md
@@ -28,6 +29,7 @@ classification: internal
 | 版本 | 日期 | 编制/修改角色 | 修改说明 | 评审/批准 |
 |---|---|---|---|---|
 | 1.0.0 | 2026-12-13 | 架构负责人、安全负责人 | 建立核心 DFD、十一类重点威胁与 AC/OPEN 映射 | 待评审 |
+| 1.0.1 | 2026-12-19 | 文档工程师 | 补入 SEC-000 下游引用，使审计子报告可回指威胁模型 | 待评审 |
 
 ## 资产、对手与安全假设
 

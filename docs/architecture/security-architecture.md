@@ -1,7 +1,7 @@
 ---
 doc_id: GL-IAM-ARC-005
 title: 信任边界、认证授权、租户与密钥审计架构
-version: 1.0.1
+version: 1.0.2
 status: draft
 owner: 架构负责人
 approver: null
@@ -10,6 +10,7 @@ upstream:
 - GL-IAM-ARC-001
 downstream:
 - GL-IAM-DES-001
+- GL-IAM-SEC-000
 related:
 - docs/architecture/data-flow-and-integration.md
 - docs/architecture/threat-model.md
@@ -32,6 +33,7 @@ classification: internal
 |---|---|---|---|---|
 | 1.0.0 | 2026-12-13 | 架构负责人 | 重建可信租户、授权链、会话密钥、支付 AI 与审计边界 | 待评审 |
 | 1.0.1 | 2026-12-19 | 架构负责人 | 移除未入库的过程证据引用，改为文字说明，不影响结论语义 | 待评审 |
+| 1.0.2 | 2026-12-19 | 文档工程师 | 补入 SEC-000 下游引用与安全审计入口 | 待评审 |
 
 ## 安全目标与信任边界
 

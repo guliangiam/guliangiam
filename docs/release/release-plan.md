@@ -16,6 +16,7 @@ upstream:
 - GL-IAM-OPS-007
 - GL-IAM-TST-004
 - GL-IAM-DES-012
+- GL-IAM-TST-001
 downstream:
 - GL-IAM-REL-002
 related:

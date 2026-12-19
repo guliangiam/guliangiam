@@ -1,0 +1,88 @@
+---
+doc_id: GL-IAM-SEC-000
+title: 安全审计导航与判定口径
+version: 1.0.0
+status: draft
+owner: 安全负责人
+approver: null
+baseline: c2bd02f
+upstream:
+- GL-IAM-GOV-001
+- GL-IAM-ARC-005
+- GL-IAM-ARC-006
+downstream:
+- GL-IAM-SEC-001
+- GL-IAM-SEC-002
+- GL-IAM-SEC-003
+- GL-IAM-SEC-004
+related:
+- docs/architecture/threat-model.md
+- docs/architecture/security-architecture.md
+- docs/design/refactor/blueprint.md
+- docs/release/acceptance-report.md
+- contracts/registries/open-items.yaml
+- contracts/registries/security-readiness.yaml
+- scripts/check-doc-reciprocity.py
+classification: internal
+---
+
+# 安全审计导航与判定口径
+
+| 版本 | 日期 | 编制/修改角色 | 修改说明 | 评审/批准 |
+|---|---|---|---|---|
+| 1.0.0 | 2026-12-19 | 安全负责人 | 建立安全审计阶段码、四份子报告的受控目录、证据等级与结论口径 | 待评审 |
+
+## 1. 阶段码与目录
+
+安全审计使用独立的阶段码 `GL-IAM-SEC`，与七阶段文档并列但不并入发布收尾阶段：审计结论既服务于阶段六整改，也被发布收尾阶段引用。文件布局固定为：
+
+```
+docs/security/
+├── README.md               # SEC-000 导航与判定口径
+└── audits/
+    ├── code.md             # SEC-001 代码安全
+    ├── information.md      # SEC-002 信息安全
+    ├── functional.md       # SEC-003 功能安全
+    └── data.md             # SEC-004 数据安全
+```
+
+四份子报告各自独立结论，不允许合并为一份"总体安全良好"。`docs/security/` 只放受控审计文档，过程证据与原始扫描输出仍写入 `.trae/documents/` 或被版本管理接纳的证据目录，不写进本目录。
+
+## 2. 审计维度与判据
+
+| 编号 | 维度 | 检查对象 | 通过判据 |
+|---|---|---|---|
+| SEC-001 | 代码安全 | 编码规范、依赖风险、注入、入参边界、动态 SQL 白名单 | 高危 0；中危 0 或全部有处置记录；入参边界在 transport 层全覆盖 |
+| SEC-002 | 信息安全 | 敏感信息存储与传输、细粒度权限、认证与会话、凭据脱敏 | 无明文凭据落库；越权路径全部拒绝；会话撤销可验证 |
+| SEC-003 | 功能安全 | 异常处理、降级、故障恢复、边界兼容、迁移回滚 | 每类异常有确定响应；降级有开关与告警；故障恢复有演练记录 |
+| SEC-004 | 数据安全 | 采集、存储、传输、销毁、合规、保留策略 | 每个 PII 字段有密级与保留期；删除请求链路可执行可审计 |
+
+判据来源为 [重构设计方案](../design/refactor/blueprint.md) 第 9 节与 [威胁模型](../architecture/threat-model.md) 的 STRIDE 映射；两处冲突时以威胁模型的资产与信任边界为准，并登记差异。
+
+## 3. 证据等级
+
+沿用全链路审查手册的 L1–L6 分级：L1 静态阅读、L2 契约/注册表声明、L3 自动化门禁、L4 单元或集成测试、L5 真实环境联调、L6 生产类环境与外部渠道验证。每条结论必须标注证据等级与定位（文件、路由、表或命令）；无法取得 L6 的项目写"未验证"，不得写"通过"。
+
+## 4. 结论口径
+
+| 结论 | 使用条件 |
+|---|---|
+| 通过 | 判据全部满足，且证据等级满足该维度要求 |
+| 有条件通过 | 判据满足但存在已批准的风险接受项，接受人、期限与复验条件明确 |
+| 不通过 | 存在未处置的高危或中危项 |
+| 待审计 | 尚未执行审计；本文件与四份子报告创建时的默认状态 |
+
+结论不替代验收签署：安全结论、自动化门禁通过、真实环境验证与责任人签署是四种独立状态。
+
+## 5. 与发布收尾的关系
+
+发布验收报告引用本目录四份子报告的结论与证据等级，不复制其正文。审计发现转入 `contracts/registries/open-items.yaml` 时必须写明关闭条件；不得为减少开放项数量而关闭。审计范围不含国家网络身份认证（NCI）规划态能力，该边界见威胁模型与需求文档。
+
+## 6. 子报告
+
+| 编号 | 文件 | 维度 | 当前结论 |
+|---|---|---|---|
+| SEC-001 | [代码安全](audits/code.md) | 代码安全 | 待审计 |
+| SEC-002 | [信息安全](audits/information.md) | 信息安全 | 待审计 |
+| SEC-003 | [功能安全](audits/functional.md) | 功能安全 | 待审计 |
+| SEC-004 | [数据安全](audits/data.md) | 数据安全 | 待审计 |

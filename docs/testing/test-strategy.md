@@ -15,6 +15,8 @@ upstream:
 - GL-IAM-DES-007
 - GL-IAM-DES-008
 - GL-IAM-DES-009
+- GL-IAM-DES-010
+- GL-IAM-DES-011
 - GL-IAM-DES-012
 - GL-IAM-ENG-003
 - GL-IAM-ENG-004
@@ -24,6 +26,7 @@ upstream:
 - GL-IAM-GOV-001
 downstream:
 - GL-IAM-TST-002
+- GL-IAM-REL-001
 related:
 - docs/requirements/functional.md
 - docs/requirements/non-functional.md

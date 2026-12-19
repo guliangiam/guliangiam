@@ -1,7 +1,7 @@
 ---
 doc_id: GL-IAM-GOV-001
 title: GuliangIAM 七阶段 SDLC 文档中心
-version: 1.0.4
+version: 1.0.5
 status: draft
 owner: 架构负责人
 approver: null
@@ -16,6 +16,7 @@ downstream:
 - GL-IAM-REL-001
 - GL-IAM-REQ-001
 - GL-IAM-TST-001
+- GL-IAM-SEC-000
 related:
 - AGENTS.md
 - CHANGELOG.md
@@ -34,6 +35,7 @@ classification: internal
 | 1.0.2 | 2026-12-19 | 架构负责人 | 在架构设计阶段登记重构设计三件套（静态基线、设计方案、实施路线） | 待评审 |
 | 1.0.3 | 2026-12-19 | 架构负责人 | 证据链闭环：明确 `.trae` 过程证据不随仓库分发，禁止作为可解析路径引用 | 待评审 |
 | 1.0.4 | 2026-12-19 | 架构负责人 | 移除未入库的过程证据引用，改为文字说明，不影响结论语义 | 待评审 |
+| 1.0.5 | 2026-12-19 | 文档工程师 | 补入安全审计阶段（SEC-000）导航下游 | 待评审 |
 
 ## 七阶段导航
 
