@@ -215,6 +215,18 @@ describe("isSigninItemShown", () => {
   it("rule None overrides visible true", () => {
     expect(isSigninItemShown({ name: "test", visible: true, rule: "None" })).toBe(false);
   });
+
+  it("keeps required username and login button visible even when configured hidden", () => {
+    // DES-015 §4.3.1：必需项不可隐藏，否则页面无法完成密码登录。
+    expect(isSigninItemShown({ name: "Username", rule: "None" })).toBe(true);
+    expect(isSigninItemShown({ name: "Username", visible: false })).toBe(true);
+    expect(isSigninItemShown({ name: "Login button", visible: false })).toBe(true);
+  });
+
+  it("still honors rule None on the password item so SSO-only organizations stay SSO-only", () => {
+    expect(isSigninItemShown({ name: "Password", rule: "None" })).toBe(false);
+    expect(isSigninItemShown({ name: "Password", visible: false })).toBe(false);
+  });
 });
 
 describe("getSigninMethodTabs", () => {

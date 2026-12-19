@@ -198,9 +198,28 @@ export function getSigninItems(application: { signinItems?: SigninItemConfig[] |
   return merged;
 }
 
+/**
+ * DES-015 §4.3.1：必需登录项。用户名、密码与登录按钮共同构成密码登录的最小
+ * 闭环，任何一项缺失都会让页面「看起来可配、实际上登不进去」。
+ */
+export const REQUIRED_SIGNIN_ITEM_NAMES = ["Username", "Password", "Login button"] as const;
+
+/**
+ * 强制常显的必需项。
+ *
+ * 只包含不改变鉴权语义的两项：用户名是表单取值的载体，登录按钮是提交入口，
+ * 隐藏它们纯属配置错误。`Password` 不在此列——`rule: "None"` 是组织「只开放
+ * SSO/扫码」的既有表达方式，强制显示会绕过产品意图。
+ */
+const ALWAYS_VISIBLE_SIGNIN_ITEM_NAMES = new Set<string>(["Username", "Login button"]);
+
 export function isSigninItemShown(item: SigninItemConfig | null) {
   if (!item) {
     return false;
+  }
+
+  if (item.name && ALWAYS_VISIBLE_SIGNIN_ITEM_NAMES.has(item.name)) {
+    return true;
   }
 
   if (item.rule === "None") {
