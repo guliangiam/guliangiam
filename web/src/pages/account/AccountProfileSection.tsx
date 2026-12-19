@@ -23,7 +23,7 @@ type AccountProfileSectionProps = {
   profileForm: ReturnType<typeof Form.useForm>[0];
   /** @deprecated Draft preservation is handled by touched-field inspection. */
   preserveFormThroughRefetch?: { current: boolean };
-  updateProfileMutation: UseMutationResult<void, Error, UpdateUserProfilePayload>;
+  updateProfileMutation: UseMutationResult<number | undefined, Error, UpdateUserProfilePayload>;
   /** 组织级账户项规则；仅明确为空配置时全部字段可见可编辑。 */
   accountItems?: AccountItem[];
   accountItemsError?: boolean;

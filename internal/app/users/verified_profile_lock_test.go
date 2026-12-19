@@ -17,6 +17,7 @@ func verifiedLockTestUser() *userdomain.User {
 		ID:             "user-1",
 		OrganizationID: "org-1",
 		IsVerified:     true,
+		Revision:       1,
 		Profile: userdomain.UserProfile{
 			UserID:     "user-1",
 			RealName:   "Zhang San",
@@ -153,6 +154,7 @@ func TestUpdateSelfProfile_VerifiedLock(t *testing.T) {
 	h := newSelfProfileHarness(verifiedLockTestUser(), nil)
 
 	err := h.svc.UpdateSelfProfile(context.Background(), UpdateSelfProfileCommand{
+		Revision:       1,
 		OrganizationID: "org-1",
 		UserID:         "user-1",
 		IDCard:         strPtr("110101199001015678"),
@@ -166,6 +168,7 @@ func TestUpdateSelfProfile_VerifiedLock(t *testing.T) {
 
 	h2 := newSelfProfileHarness(verifiedLockTestUser(), nil)
 	err = h2.svc.UpdateSelfProfile(context.Background(), UpdateSelfProfileCommand{
+		Revision:       1,
 		OrganizationID: "org-1",
 		UserID:         "user-1",
 		DisplayName:    strPtr("New Display"),
@@ -183,6 +186,7 @@ func TestUpdateSelfProfile_VerifiedLockRejectsImageDeletion(t *testing.T) {
 	h := newSelfProfileHarness(verifiedLockTestUser(), nil)
 
 	err := h.svc.UpdateSelfProfile(context.Background(), UpdateSelfProfileCommand{
+		Revision:       1,
 		OrganizationID: "org-1",
 		UserID:         "user-1",
 		IDCardFront:    strPtr(""),

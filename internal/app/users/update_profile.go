@@ -101,8 +101,7 @@ func (s *Service) UpdateUserProfile(ctx context.Context, command UpdateUserProfi
 			return err
 		}
 		if command.Revision > 0 && user.Revision != command.Revision {
-			return apperrors.NewWithMeta(apperrors.CodePreconditionFailed,
-				"user profile revision mismatch", map[string]any{"revision": user.Revision})
+			return newProfileRevisionConflict(user.Revision)
 		}
 
 		// Admin PUT replaces the full profile. Country code is a text column and
@@ -243,6 +242,12 @@ func (s *Service) UpdateUserProfile(ctx context.Context, command UpdateUserProfi
 			return err
 		}
 
+		// 管理面 PUT 在本版本仍允许不带 revision（旧调用方兼容），但必须留下
+		// 审计标记，便于在下一 minor 收敛为强制 428 前统计无条件写入的存量。
+		auditPayload := map[string]any{}
+		if command.Revision <= 0 {
+			auditPayload["profile_update_unconditional"] = true
+		}
 		if err := s.embedAuditEvent(
 			tx,
 			ctx,
@@ -253,7 +258,7 @@ func (s *Service) UpdateUserProfile(ctx context.Context, command UpdateUserProfi
 			user.ID,
 			"user",
 			"user.updated",
-			map[string]any{},
+			auditPayload,
 		); err != nil {
 			return err
 		}

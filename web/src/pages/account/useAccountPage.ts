@@ -42,6 +42,7 @@ import {
 } from "@/shared/lib/server-error";
 import { buildIdvReturnUrl, CloudAuthMetaError, collectMetaInfo } from "@/shared/lib/cloudauth-sdk";
 import { idvPendingStorageKey, useIdvPendingPolling } from "@/shared/hooks/useIdvPendingPolling";
+import { changedProfileFields } from "@/features/profile/profile-conflict";
 import {
   clearSubmittedTouchedFields,
   invalidateProfileIdentityCaches,
@@ -151,7 +152,8 @@ export function useAccountPage() {
       // PATCH /auth/profile 为部分合并语义：只提交本段表单字段，服务端保留其余
       // 字段，无需客户端全量合并。email/phone 不在自助面开放（须走 /auth/account
       // 验证码绑定），表单也不编辑它们，故不会被提交。
-      return updateOwnProfile(values);
+      // revision 是必填前提（DES-014）：缺失会被服务端 428 拒绝，过期则 412。
+      return updateOwnProfile({ ...values, revision: user.revision });
     },
     onSuccess: async (_data, values) => {
       preserveProfileThroughRefetch.current = false;
@@ -160,7 +162,24 @@ export function useAccountPage() {
       publishProfileSync(userId);
       await refreshAccountIdentity();
     },
-    onError: (error) => {
+    onError: async (error) => {
+      // 412 = 打开表单后有人（或其他标签页）改过资料。不静默覆盖：先刷新到最新
+      // 快照，再把「被他人修改的字段」按名称列给用户，并让表单回到只读回显态。
+      if (isHttpError(error) && error.status === 412) {
+        const baseline = user;
+        await refreshAccountIdentity();
+        const fresh = queryClient.getQueryData<typeof user>(["user", userId]);
+        const labels = (baseline && fresh ? changedProfileFields(baseline, fresh) : [])
+          .map((field) => t(`${field.namespace === "common" ? "common:" : ""}${field.labelKey}`))
+          .join(", ");
+        profileForm.resetFields();
+        message.warning(
+          labels
+            ? t("account.profileConflictWithFields", { fields: labels })
+            : t("account.profileConflict"),
+        );
+        return;
+      }
       if (isHttpError(error)) {
         // 同一 mutation 服务于 profileForm 与 realNameForm 两张表单；
         // 字段名互不重叠，解析器只会标红各自已注册的字段。
