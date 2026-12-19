@@ -2,10 +2,10 @@ package workload
 
 import (
 	"context"
-	"fmt"
 	"time"
 
 	domain "github.com/guliangiam/guliangiam/internal/domain/workload"
+	"github.com/guliangiam/guliangiam/internal/infra/postgres/querykit"
 	"github.com/guliangiam/guliangiam/internal/infra/postgres/shared"
 	apperrors "github.com/guliangiam/guliangiam/internal/platform/errors"
 )
@@ -25,8 +25,10 @@ func (r Repository) ListPools(ctx context.Context, q domain.ListPoolsQuery) ([]*
 	if err := r.db.QueryRow(ctx, "SELECT count(*) FROM guliangiam.identity_pools WHERE organization_id = $1", q.OrganizationID).Scan(&total); err != nil {
 		return nil, 0, err
 	}
-	limit := shared.ClampPageSize(q.PageSize)
-	rows, err := r.db.Query(ctx, qListPools+fmt.Sprintf(" LIMIT %d OFFSET %d", limit, shared.PageOffset(q.Page, q.PageSize)), q.OrganizationID)
+	// 分页窗口由 querykit.Page 绑定为 $N 并统一 clamp；投影里的 COALESCE 表达式
+	// 仍留在 SQL 常量中（DBP-11：querykit 目前不表达受控表达式投影）。
+	limitClause, pageArgs, _ := querykit.NewPage(q.Page, q.PageSize).SQL(2)
+	rows, err := r.db.Query(ctx, qListPools+limitClause, append([]any{q.OrganizationID}, pageArgs...)...)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -61,9 +63,8 @@ func (r Repository) ListTrusts(ctx context.Context, q domain.ListTrustsQuery) ([
 	if err := r.db.QueryRow(ctx, qCountTrusts, args...).Scan(&total); err != nil {
 		return nil, 0, err
 	}
-	limit := shared.ClampPageSize(q.PageSize)
-	statement := qListTrusts + fmt.Sprintf(" LIMIT %d OFFSET %d", limit, shared.PageOffset(q.Page, q.PageSize))
-	rows, err := r.db.Query(ctx, statement, args...)
+	limitClause, pageArgs, _ := querykit.NewPage(q.Page, q.PageSize).SQL(len(args) + 1)
+	rows, err := r.db.Query(ctx, qListTrusts+limitClause, append(args, pageArgs...)...)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -145,8 +146,8 @@ func (r Repository) ListAccounts(ctx context.Context, q domain.ListAccountsQuery
 	if err := r.db.QueryRow(ctx, qCountAccounts, q.OrganizationID, q.PoolID).Scan(&total); err != nil {
 		return nil, 0, err
 	}
-	limit := shared.ClampPageSize(q.PageSize)
-	rows, err := r.db.Query(ctx, qListAccounts+fmt.Sprintf(" LIMIT %d OFFSET %d", limit, shared.PageOffset(q.Page, q.PageSize)), q.OrganizationID, q.PoolID)
+	limitClause, pageArgs, _ := querykit.NewPage(q.Page, q.PageSize).SQL(3)
+	rows, err := r.db.Query(ctx, qListAccounts+limitClause, q.OrganizationID, q.PoolID, pageArgs[0], pageArgs[1])
 	if err != nil {
 		return nil, 0, err
 	}

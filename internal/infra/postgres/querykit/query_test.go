@@ -65,6 +65,26 @@ func TestQueryPageBoundsAreClamped(t *testing.T) {
 	}
 }
 
+func TestQueryExplicitOffsetOverridesPageNumber(t *testing.T) {
+	// SCIM startIndex 是 1-based 行偏移而非页号：显式偏移必须原样成为 OFFSET，
+	// LIMIT 仍取 clamp 后的页大小；负数按 0 处理。
+	cases := []struct {
+		offset   int
+		wantArgs []any
+	}{
+		{0, []any{20, 0}},
+		{41, []any{20, 41}},
+		{-5, []any{20, 0}},
+	}
+	for _, tc := range cases {
+		page := querykit.NewPage(1, 20).WithOffset(tc.offset)
+		clause, args, next := page.SQL(5)
+		require.Equal(t, " LIMIT $5 OFFSET $6", clause)
+		require.Equal(t, tc.wantArgs, args)
+		require.Equal(t, 7, next)
+	}
+}
+
 func TestQueryRejectsIncompleteOrUnsafeSpecs(t *testing.T) {
 	table := mustTable(t, "users")
 	columns := querykit.MustCols("id")
