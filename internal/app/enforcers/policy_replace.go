@@ -45,7 +45,8 @@ func (s Service) replacePolicies(enforcerID, modelText string, policies [][]stri
 
 	removed := make([][]string, 0, len(existing))
 	for _, policy := range existing {
-		if err := s.CasbinManager.RemovePolicy(enforcerID, modelText, policy); err != nil {
+		// GetPolicies 只返回 p 段规则（不含 ptype）。
+		if err := s.CasbinManager.RemovePolicy(enforcerID, modelText, "p", policy); err != nil {
 			s.restorePolicies(enforcerID, modelText, nil, removed)
 			return apperrors.WrapInternal(err, "replace policies: remove existing failed")
 		}
@@ -54,7 +55,7 @@ func (s Service) replacePolicies(enforcerID, modelText string, policies [][]stri
 
 	added := make([][]string, 0, len(policies))
 	for _, policy := range policies {
-		if err := s.CasbinManager.AddPolicy(enforcerID, modelText, policy); err != nil {
+		if err := s.CasbinManager.AddPolicy(enforcerID, modelText, policy[0], policy[1:]); err != nil {
 			s.restorePolicies(enforcerID, modelText, added, existing)
 			return apperrors.WrapInternal(err, "replace policies: add failed, snapshot restored")
 		}
@@ -66,15 +67,24 @@ func (s Service) replacePolicies(enforcerID, modelText string, policies [][]stri
 // restorePolicies 尽力补偿：删除本次已加入的行，恢复被删除的快照行。
 func (s Service) restorePolicies(enforcerID, modelText string, added, snapshot [][]string) {
 	for _, policy := range added {
-		if err := s.CasbinManager.RemovePolicy(enforcerID, modelText, policy); err != nil {
+		if err := s.CasbinManager.RemovePolicy(enforcerID, modelText, policy[0], policy[1:]); err != nil {
 			slog.Error("enforcers: rollback remove added policy failed",
 				"enforcer_id", enforcerID, "error", err)
 		}
 	}
 	for _, policy := range snapshot {
-		if err := s.CasbinManager.AddPolicy(enforcerID, modelText, policy); err != nil {
+		if err := s.CasbinManager.AddPolicy(enforcerID, modelText, "p", policy); err != nil {
 			slog.Error("enforcers: rollback restore policy failed",
 				"enforcer_id", enforcerID, "error", err)
 		}
 	}
+}
+
+// splitPolicyParams 把「ptype + 策略值」参数行拆成命名策略写入所需的
+// (ptype, rule)：ptype 不能再混进 rule，否则会写成 v0='p' 的错位行（F6）。
+func splitPolicyParams(params []string) (string, []string, error) {
+	if err := validatePolicyRows([][]string{params}); err != nil {
+		return "", nil, err
+	}
+	return params[0], params[1:], nil
 }
