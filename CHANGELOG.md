@@ -469,6 +469,8 @@
 
 ## [Unreleased] — 2026-11-03
 
+- 2026-12-20 **docs(reverify-r10)：OBS-METRICS-01 根因修复登记**：HEAD `9a88fe18` 修复冷缓存 `NewEnforcer` 加载与显式 `LoadPolicy` 双加载（新增 `reload_single_load_test.go`），状态改为已修复待 metrics-01 复验；`release-plan.md` 1.0.2 规定生产未设 `METRICS_SCRAPE_TOKEN` 拒绝启动、非生产 `X-Warning` fail-open。TST-004 1.12.0、REL-003 1.12.0、REL-004 1.12.0、ARC-006 1.13.0；验收仍 FAIL（待复验/覆盖决策/备份恢复/Redis/多方言/扫描）。
+
 - 2026-12-20 **docs(reverify-r9)：`e7333a0a` 复跑 44/44 与指标观察登记**：HTTP E2E 44/44、Playwright 24/24，F6 PASS；新增 OBS-METRICS-01（metrics-01 的 `shifted_ptype` 单次 reload +2，DB C 阶段 +1，疑似双计，已交全栈排查，未关闭）；`/metrics` 返回 `X-Warning: METRICS_SCRAPE_TOKEN not set`（开发 fail-open，生产必须设置 token）；覆盖仍 33/780 = 4.23%。TST-004 1.11.0、REL-003 1.11.0、REL-004 1.11.0、ARC-006 1.12.0；验收仍 FAIL（OBS-METRICS-01、备份恢复、Redis、GaussDB/KingbaseES、扫描与覆盖决策）。
 
 - 2026-12-20 **docs(reverify-r8)：`OPEN-API-126` A+B+C+D 闭环并置 `closed: true`**：HEAD `e7333a0a`；A 干净库 `misaligned_rows=0`；B 注入 `v0='p'`/`v0='g'` 两条错位行 → 脚本核查计 2 → 经 API 重存（`pType:"p"`/`"g"`）→ `--repair` 删除 2 并归零 → 非错位行授权指纹不变、`Enforce` allow/deny 正确 → exit 0；C `shifted_ptype` 指标随错位行累加、删行后停止；D 归档 `.trae/documents/openapi-126-audit-2026-12-20.{txt,json}` 与修复前备份 `.sql`。`contracts/registries/open-items.yaml` 置 `closed: true`（附闭环证据与脚本引用）；DBD-006 新增 DBP-17 回指；SEC-003 1.10.0、SEC-000 1.10.0、ARC-006 1.11.0、TST-004 1.10.0、REL-003 1.10.0、REL-004 1.10.0、DBD-006 1.4.0；验收仍 FAIL（备份恢复、Redis、GaussDB/KingbaseES、扫描与覆盖决策）；覆盖仍 4.23%。

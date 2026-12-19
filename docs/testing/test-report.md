@@ -1,7 +1,7 @@
 ---
 doc_id: GL-IAM-TST-004
 title: 测试执行报告
-version: 1.11.0
+version: 1.12.0
 status: draft
 owner: 测试负责人
 approver: null
@@ -38,10 +38,11 @@ classification: internal
 | 1.9.0 | 2026-12-20 | 测试负责人（文档工程师代笔） | `e7333a0a` 合入 ④ 脚本（17 单测、CI/`verify-docs`/Makefile）、`shifted_ptype` 指标 PG/MySQL、g 行 `pType:"g"`；`OPEN-API-126` 缺口收窄为各环境只读核查归档；DB A+B 与 43 例复跑中 | 待评审 |
 | 1.10.0 | 2026-12-20 | 测试负责人（文档工程师代笔） | `OPEN-API-126` A+B+C+D 在 `e7333a0a` 闭环并置 `closed: true`（核查 2→重存→`--repair` 归零→`Enforce` allow/deny→exit 0；指标累加并随删行停止）；DBD-006 新增 DBP-17 | 待评审 |
 | 1.11.0 | 2026-12-20 | 测试负责人（文档工程师代笔） | `e7333a0a` 复跑 HTTP E2E 44/44、Playwright 24/24；F6 PASS；metrics-01 `shifted_ptype` 单次 reload +2（DB C 为 +1，疑似双计，交全栈排查）；`/metrics` 带 `X-Warning: METRICS_SCRAPE_TOKEN not set`（开发 fail-open）；覆盖仍 4.23% | 待评审 |
+| 1.12.0 | 2026-12-20 | 测试负责人（文档工程师代笔） | `9a88fe18` 修复 OBS-METRICS-01 根因（冷缓存 `NewEnforcer` + 显式 `LoadPolicy` 双加载），新增 `reload_single_load_test.go`，状态改已修复待 metrics-01 复验；`release-plan.md` 1.0.2 明确生产必设 `METRICS_SCRAPE_TOKEN` | 待评审 |
 
 ## 1. 报告状态与执行对象
 
-**结论：E2E 复跑 44/44、Playwright 24/24，F6 另获 DB 双层 PASS，但验收仍 FAIL。** `e7333a0a` 复跑另有两条未关闭观察：metrics-01 的 `shifted_ptype` 单次 reload 计数为 **+2**（DB C 为 +1，疑似双计，已交全栈排查）；`/metrics` 返回 `X-Warning: METRICS_SCRAPE_TOKEN not set`（开发 fail-open，生产必须设置 token）。 F1–F6 与 11 处 400/422 已关闭，F1 的 PG/MySQL 真实库复验 PASS；F6（`POST /enforcers/{id}/policies` 写 `p` 行错位）经 E2E 44/44（落库 `ptype=p`、`v0=<角色>`、`v1=built-in`、`v2=captcha-providers`、`v3=read`，未 `/reload` 即同 kind 200 / 跨 kind 403）与 DB 双层复验（旧版 `p|p|f6probe|users|read` → `Enforce=false`，新版 `p|f6probe|built-in|users|read` → `Enforce=true`）关闭。`OPEN-API-126` ①–④ 已在真实库执行（错位行写入、`pg_dump`+快照备份、重存、删除；授权指纹不变、账本未动）；`OPEN-API-126` 已关闭：A+B+C+D 已在 `e7333a0a` 真实库闭环：A 干净库 `misaligned_rows=0`；B 注入 `v0='p'`/`v0='g'` 两条 → 核查 2 → 经 API 重存（p 用 `pType:"p"`、g 用 `pType:"g"`）→ `--repair` 删除 2、归零、非错位指纹不变、`Enforce` allow/deny → exit 0；C `shifted_ptype` 累加、删行停止；D 归档 `.trae/documents/openapi-126-audit-2026-12-20.{txt,json}` 与修复前备份 `.sql`，登记册置 `closed: true`，DBD-006 新增 DBP-17。`govulncheck`/`trivy`/`-race`、MySQL 全矩阵、回滚/RLS、备份恢复演练、全量 Go/前端未执行；Redis 未启动，GaussDB/KingbaseES 未验证；operation 覆盖 33/780=4.23%。
+**结论：E2E 复跑 44/44、Playwright 24/24，F6 另获 DB 双层 PASS，但验收仍 FAIL。** `e7333a0a` 复跑另有两条未关闭观察：metrics-01 的 `shifted_ptype` 单次 reload 计数为 **+2**（DB C 为 +1），根因已由 `9a88fe18` 定位并修复（冷缓存 `NewEnforcer` 加载 + 显式 `LoadPolicy` 双加载，新增 `reload_single_load_test.go`），状态为**已修复，待 metrics-01 复验**；`/metrics` 的 `X-Warning: METRICS_SCRAPE_TOKEN not set` 属非生产 fail-open，生产按 `release-plan.md` 1.0.2 必须设置 token，未设拒绝启动。 F1–F6 与 11 处 400/422 已关闭，F1 的 PG/MySQL 真实库复验 PASS；F6（`POST /enforcers/{id}/policies` 写 `p` 行错位）经 E2E 44/44（落库 `ptype=p`、`v0=<角色>`、`v1=built-in`、`v2=captcha-providers`、`v3=read`，未 `/reload` 即同 kind 200 / 跨 kind 403）与 DB 双层复验（旧版 `p|p|f6probe|users|read` → `Enforce=false`，新版 `p|f6probe|built-in|users|read` → `Enforce=true`）关闭。`OPEN-API-126` ①–④ 已在真实库执行（错位行写入、`pg_dump`+快照备份、重存、删除；授权指纹不变、账本未动）；`OPEN-API-126` 已关闭：A+B+C+D 已在 `e7333a0a` 真实库闭环：A 干净库 `misaligned_rows=0`；B 注入 `v0='p'`/`v0='g'` 两条 → 核查 2 → 经 API 重存（p 用 `pType:"p"`、g 用 `pType:"g"`）→ `--repair` 删除 2、归零、非错位指纹不变、`Enforce` allow/deny → exit 0；C `shifted_ptype` 累加、删行停止；D 归档 `.trae/documents/openapi-126-audit-2026-12-20.{txt,json}` 与修复前备份 `.sql`，登记册置 `closed: true`，DBD-006 新增 DBP-17。`govulncheck`/`trivy`/`-race`、MySQL 全矩阵、回滚/RLS、备份恢复演练、全量 Go/前端未执行；Redis 未启动，GaussDB/KingbaseES 未验证；operation 覆盖 33/780=4.23%。
 
 执行对象：分支 `docs/b0-security-final-review-r3`，代码树等于 `F=e62079af`，最终交付 HEAD 为 `30378d7d`（docs-only），F6 修复提交为 `48579fea`；本分支只追加文档/B0 重签，不改代码。原始输出保留在执行终端，本报告只记录命令、退出码与摘要，不引用历史报告或混合工作树结果。
 
@@ -75,8 +76,8 @@ classification: internal
 | 数据库回滚/并发 | 隔离库 rollback、RLS 双租户、并发写 | 未执行 | NOT_RUN | 无回滚/双租户脚本执行记录 |
 | HTTP E2E | 复跑 `node tests/e2e/http/api-e2e.mjs`（44 例） | 0 | **44/44 通过** | F1–F6 关闭；含 F6 落库列位与同 kind 200/跨 kind 403 断言 |
 | Playwright | 复跑 `auth.spec.ts` + `smoke.spec.ts` + `users.spec.ts` | 0 | **24/24 通过** | F5 关闭 |
-| 指标正确性 | `e7333a0a` 复跑：metrics-01 对 `shifted_ptype` 单次 reload **+2**，DB C 阶段为 +1 | — | **疑似双计，未关闭** | 已交全栈排查；关闭前不得据此宣称指标口径正确 |
-| `/metrics` 暴露面 | 抓取返回 `X-Warning: METRICS_SCRAPE_TOKEN not set` | 0 | 开发 fail-open | 生产必须设置 `METRICS_SCRAPE_TOKEN`，否则抓取端点无鉴权 |
+| 指标正确性 | `e7333a0a`：metrics-01 对 `shifted_ptype` 单次 reload **+2**（DB C 为 +1）；`9a88fe18` 定位为冷缓存 `NewEnforcer` 加载 + 显式 `LoadPolicy` 双加载并修复，新增 `reload_single_load_test.go` | — | **已修复，待 metrics-01 复验** | 复验前仍不宣称指标口径正确 |
+| `/metrics` 暴露面 | 抓取返回 `X-Warning: METRICS_SCRAPE_TOKEN not set` | 0 | 非生产 fail-open | `release-plan.md` 1.0.2：生产未设 `METRICS_SCRAPE_TOKEN` 拒绝启动 |
 | OpenAPI operation 覆盖 | `openapi-coverage.py`：33/780 operations，111 次请求 | 0 | **4.23%** | 定向回归覆盖，不代表全量可用性 |
 | 安全扫描 | gosec、govulncheck、trivy、pnpm audit | 未执行 | NOT_RUN | 工具/网络缺失 |
 | 备份恢复/性能/外部互操作 | PITR、压测、IdP/支付/AI 上游 | 未执行 | NOT_RUN | 无环境 |
@@ -116,7 +117,7 @@ internal/app/ldaps/validation.go:23/40
 | F-SEC-003-07（E2E F4） | Provider 类型 | P2 | **已关闭**（E2E 44/44） | 闭集校验 | 保持未注册 kind 用例 |
 | F-SEC-003-08（E2E F5） | 身份概览 UI | P2 | **已关闭**（Playwright 24/24） | 组件迁移 | 保持 users.spec |
 | F-SEC-003-09（E2E F6） | Enforcer 策略写入 | P2 | **已关闭（E2E 44/44 + DB 双层）**：E2E 落库列位正确、同 kind 200/跨 kind 403；DB 旧版 `p\|p\|f6probe\|users\|read`→false，新版 `p\|f6probe\|built-in\|users\|read`→true | 修复提交 + 真实库复验 | 保持 F6 接口授权回归；`OPEN-API-126` 开放 |
-| 观察项 OBS-METRICS-01 | 指标口径 | P3 | **开放**：`e7333a0a` 单次 reload `shifted_ptype` +2，DB C 为 +1，疑似双计 | 全栈排查（去重/双计） | 未编号开放项，不阻断 F6 结论 |
+| 观察项 OBS-METRICS-01 | 指标口径 | P3 | **已修复，待复验**：`e7333a0a` 单次 reload `shifted_ptype` +2、DB C 为 +1；`9a88fe18` 根因为冷缓存 `NewEnforcer` 加载 + 显式 `LoadPolicy` 双加载，新增 `reload_single_load_test.go` | 单次加载去重 | metrics-01 复验通过后关闭 |
 | OPEN-API-126 | Enforcer 策略数据 | P2 | **已关闭（`closed: true`）**：A+B+C+D 已在 `e7333a0a` 真实库闭环：A 干净库 `misaligned_rows=0`；B 注入 `v0='p'`/`v0='g'` 两条 → 核查 2 → 经 API 重存（p 用 `pType:"p"`、g 用 `pType:"g"`）→ `--repair` 删除 2、归零、非错位指纹不变、`Enforce` allow/deny → exit 0；C `shifted_ptype` 累加、删行停止；D 归档 `.trae/documents/openapi-126-audit-2026-12-20.{txt,json}` 与修复前备份 `.sql` | 运维例行只读核查 | DBA/全栈留证 |
 | F1 残留 | 测试/可维护性/指标 | P2/P3 | **已关闭**：`48579fea` 补 MySQL `padPolicyRule` 单测、未知 ptype/尾列截断指标、`adapter.go:406` 注释 | 随 `48579fea` 关闭 | 保持回归 |
 | F-SEC-003-02 | DBP-12；迁移回滚 | P1 | 未执行（F1 加载已 PASS，不等于回滚） | 隔离 PG replay/rollback | 附库名/退出码 |
@@ -130,7 +131,7 @@ internal/app/ldaps/validation.go:23/40
 - 前端 typecheck/lint/format/test/build 未执行；E2E 44/44 + Playwright 24/24，但 operation 覆盖仅 4.23%，视觉/无障碍/多视口未跑。
 - DB 复验为 7 包 runner 的定向范围，不等于全量 Go 集成；`shifted_ptype` 形状无加载指标。
 - 备份仅 `pg_dump` + 快照，恢复演练未执行；Redis 未启动（Redis 故障、Outbox 争用未注入）；GaussDB/openGauss、KingbaseES 未验证。
-- `OPEN-API-126` 已按 A+B+C+D 在真实库闭环并归档；各部署环境仍应按脚本留存自身只读核查记录（属运维例行）。OBS-METRICS-01（`shifted_ptype` 疑似双计）未关闭；`METRICS_SCRAPE_TOKEN` 仅开发 fail-open，生产必配。
+- `OPEN-API-126` 已按 A+B+C+D 在真实库闭环并归档；各部署环境仍应按脚本留存自身只读核查记录（属运维例行）。OBS-METRICS-01 已修复待 metrics-01 复验；`METRICS_SCRAPE_TOKEN` 生产必配（未设拒绝启动），非生产 fail-open。
 - 外部 IdP、SAML/CAS/SCIM/LDAP、WebAuthn、支付、短信、AI 上游、KMS/HSM。
 - 性能/容量/SLO、多实例故障、滚动排空、备份恢复/PITR、生产冒烟。
 - `govulncheck`/`trivy`/`-race` 未执行；`gosec` 无新增、`pnpm audit` 0；SBOM/镜像签名未生成。

@@ -1,7 +1,7 @@
 ---
 doc_id: GL-IAM-ARC-006
 title: 威胁模型、STRIDE 分析与残余风险
-version: 1.12.0
+version: 1.13.0
 status: draft
 owner: 安全负责人
 approver: null
@@ -54,6 +54,7 @@ classification: internal
 | 1.10.0 | 2026-12-20 | 文档工程师 | `e7333a0a` 合入 ④ 脚本（17 单测、CI/`verify-docs`/Makefile 接线）与 `shifted_ptype` 指标 PG/MySQL，g 行 `pType:"g"`；缺口收窄为各部署环境只读核查归档；结论仍不通过 | 待评审 |
 | 1.11.0 | 2026-12-20 | 文档工程师 | `OPEN-API-126` 按 A+B+C+D 在 `e7333a0a` 闭环并置 `closed: true`，DBD-006 新增 DBP-17；EoP 行与回填表改“已关闭”，结论仍不通过（备份恢复/Redis/多方言/扫描/覆盖） | 待评审 |
 | 1.12.0 | 2026-12-20 | 文档工程师 | `e7333a0a` 复跑 HTTP E2E 44/44、Playwright 24/24（F6 PASS）；新增 OBS-METRICS-01（`shifted_ptype` 单次 reload +2 疑似双计）与 `METRICS_SCRAPE_TOKEN` 开发 fail-open；结论仍不通过 | 待评审 |
+| 1.13.0 | 2026-12-20 | 文档工程师 | `9a88fe18` 修复 OBS-METRICS-01 根因（冷缓存 `NewEnforcer` 加载 + 显式 `LoadPolicy` 双加载，新增 `reload_single_load_test.go`），状态改已修复待 metrics-01 复验；`release-plan.md` 1.0.2 规定生产未设 `METRICS_SCRAPE_TOKEN` 拒绝启动；结论仍不通过 | 待评审 |
 
 ## 资产、对手与安全假设
 
@@ -163,7 +164,7 @@ B1 的关键是不可信输入、会话与协议身份；B2 的关键是主体�
 | SEC-003 功能安全 | 「错误码、错误元数据」「Provider 配置」「会话/令牌」「Outbox/事件」「支付」「供应链」行 | `F-SEC-003-01`–`09` 已回填；F1–F6/11 处已关闭（E2E 44/44、Playwright 24/24、F1 DB 复验与 F6 DB 双层 PASS）；`OPEN-API-126` 已关闭（A+B+C+D 归档）；结论不通过（备份恢复/Redis/多方言/扫描/覆盖） |
 | SEC-004 数据安全 | 「Repudiation」「密钥与备份」「Stored XSS」「注册/账号写入」行 | `F-SEC-004-01`–`05` 已回填；F3 已关闭；DSAR/备份恢复未执行、默认策略 103 表，结论仍不通过 |
 
-回填后的总体判断：`5146e76b` 已修复 F1–F5、11 处错误语义与生成物漂移；E2E 复跑 42/42、Playwright 24/24，F1 的 PG/MySQL 真实库复验 PASS（7 包，`8df1442`）。`48579fea` 修复 F6（Enforcer 策略写入按 ptype/rule 分离）并关闭 F1 残留；E2E 44/44 验证落库 `ptype=p`、`v0=<角色>`、动作列正确、同 kind 200 / 跨 kind 403；`e7333a0a` 复跑另有两条未关闭观察：metrics-01 `shifted_ptype` 单次 reload +2（DB C 为 +1，疑似双计，交全栈排查）；`/metrics` 开发 fail-open（`X-Warning: METRICS_SCRAPE_TOKEN not set`，生产必须设 token），DB 双层复验进一步确认旧版 `p|p|f6probe|users|read` → `Enforce=false`、新版 `p|f6probe|built-in|users|read` → `Enforce=true`，F6 关闭。`OPEN-API-126` ①–④ 已在真实库执行（错位行写入、`pg_dump`+快照备份、重存、删除；授权指纹不变、账本未动），④ 脚本与 `shifted_ptype` 指标已合入（17 单测、CI/`verify-docs`/Makefile 接线；指标 PG/MySQL），g 行 `pType:"g"`；A+B+C+D 已在 `e7333a0a` 真实库闭环：A 干净库 `misaligned_rows=0`；B 注入 `v0='p'`/`v0='g'` 两条 → 核查 2 → 经 API 重存（p 用 `pType:"p"`、g 用 `pType:"g"`）→ `--repair` 删除 2、归零、非错位指纹不变、`Enforce` allow/deny → exit 0；C `shifted_ptype` 累加、删行停止；D 归档 `.trae/documents/openapi-126-audit-2026-12-20.{txt,json}` 与修复前备份 `.sql`，`OPEN-API-126` 已置 `closed: true`。operation 覆盖 33/780（4.23%），验收维持 FAIL。不是已确认高危入侵或数据泄露。
+回填后的总体判断：`5146e76b` 已修复 F1–F5、11 处错误语义与生成物漂移；E2E 复跑 42/42、Playwright 24/24，F1 的 PG/MySQL 真实库复验 PASS（7 包，`8df1442`）。`48579fea` 修复 F6（Enforcer 策略写入按 ptype/rule 分离）并关闭 F1 残留；E2E 44/44 验证落库 `ptype=p`、`v0=<角色>`、动作列正确、同 kind 200 / 跨 kind 403；`e7333a0a` 复跑另发现两条指标观察，`9a88fe18` 已处理：metrics-01 `shifted_ptype` 单次 reload +2（DB C 为 +1）根因为冷缓存 `NewEnforcer` 加载 + 显式 `LoadPolicy` 双加载，已修并新增 `reload_single_load_test.go`，待 metrics-01 复验；`/metrics` 的 `X-Warning: METRICS_SCRAPE_TOKEN not set` 属非生产 fail-open，`release-plan.md` 1.0.2 规定生产未设 token 拒绝启动，DB 双层复验进一步确认旧版 `p|p|f6probe|users|read` → `Enforce=false`、新版 `p|f6probe|built-in|users|read` → `Enforce=true`，F6 关闭。`OPEN-API-126` ①–④ 已在真实库执行（错位行写入、`pg_dump`+快照备份、重存、删除；授权指纹不变、账本未动），④ 脚本与 `shifted_ptype` 指标已合入（17 单测、CI/`verify-docs`/Makefile 接线；指标 PG/MySQL），g 行 `pType:"g"`；A+B+C+D 已在 `e7333a0a` 真实库闭环：A 干净库 `misaligned_rows=0`；B 注入 `v0='p'`/`v0='g'` 两条 → 核查 2 → 经 API 重存（p 用 `pType:"p"`、g 用 `pType:"g"`）→ `--repair` 删除 2、归零、非错位指纹不变、`Enforce` allow/deny → exit 0；C `shifted_ptype` 累加、删行停止；D 归档 `.trae/documents/openapi-126-audit-2026-12-20.{txt,json}` 与修复前备份 `.sql`，`OPEN-API-126` 已置 `closed: true`。operation 覆盖 33/780（4.23%），验收维持 FAIL。不是已确认高危入侵或数据泄露。
 
 ## 复评记录
 
@@ -176,7 +177,8 @@ B1 的关键是不可信输入、会话与协议身份；B2 的关键是主体�
 | 2026-12-20 | DB 复验 `48579fea`（代码基线仍 `F=e62079af`） | F6 DB 双层复验；`OPEN-API-126` ①–④ 真实库执行 | 无新增数据流；旧版接口写入的 `p` 行按预期授权重存后回到正确列位并删除，未触及迁移账本 | PG + MySQL 双层：旧版 `p\|p\|f6probe\|users\|read` → `Enforce=false`，新版 `p\|f6probe\|built-in\|users\|read` → `Enforce=true`；`pg_dump`+快照备份；授权指纹不变、账本未动 | F6 关闭；`OPEN-API-126` ④ 缺脚本、`shifted_ptype` 无指标，保持 open；备份恢复演练、Redis（未启动）、GaussDB/KingbaseES 未验证 |
 | 2026-12-20 | `OPEN-API-126` ④ 脚本交付（代码基线仍 `F=e62079af`） | 数据库工程师交付核查/修复脚本与单测 | 无新增数据流；脚本默认只读，`--repair` 含三重约束，`--restore-from` 走备份恢复，库名守卫拒绝非目标库 | `check-casbin-misaligned-policies.py`：默认只读、`--repair` 三重约束、`--restore-from`、库名守卫；15 单测 + 真实 PG 验证；patch/bundle 在共享盘 `db-openapi126/`；④ 证据按 A+B（干净库 `misaligned_rows=0` + 再造错位行 transcript）；g 行重存用 `pType:"g"` | 待全栈合并与 A+B 归档；`shifted_ptype` 指标未落地、脚本未接 CI；验收维持 FAIL |
 | 2026-12-20 | 合入 `e7333a0a`（代码基线仍 `F=e62079af`） | ④ 脚本合入仓库、指标落地与 CI 接线 | 无新增数据流；脚本默认只读，`--repair` 三重约束，g 行重存 `pType:"g"` | 17 单测；CI/`verify-docs`/Makefile 接线；`shifted_ptype` 指标 PG/MySQL；`OPEN-API-126` 缺口收窄为各部署环境只读核查归档；DB A+B 与 43 例复跑进行中 | 各环境核查归档与 A+B 证据完成前不作风险接受；验收维持 FAIL |
-| 2026-12-20 | 指标口径复核 `e7333a0a` | `shifted_ptype` 指标可信度 | 无新增数据流；指标仅计数观测，不影响授权判定 | metrics-01 单次 reload +2、DB C 阶段 +1（疑似双计）；`/metrics` 带 `X-Warning: METRICS_SCRAPE_TOKEN not set` | OBS-METRICS-01 未关闭，交全栈排查；生产部署必须设置 token |
+| 2026-12-20 | 指标口径复核 `e7333a0a` | `shifted_ptype` 指标可信度 | 无新增数据流；指标仅计数观测，不影响授权判定 | metrics-01 单次 reload +2、DB C 阶段 +1（疑似双计）；`/metrics` 带 `X-Warning: METRICS_SCRAPE_TOKEN not set` | 根因与处置见下一行 |
+| 2026-12-20 | 指标根因修复 `9a88fe18` | OBS-METRICS-01 复评 | 无新增数据流；修复为单次加载（冷缓存 `NewEnforcer` 不再叠加显式 `LoadPolicy`） | 新增 `reload_single_load_test.go`；`release-plan.md` 1.0.2 规定生产未设 `METRICS_SCRAPE_TOKEN` 拒绝启动，非生产 `X-Warning` fail-open | 状态改为已修复待 metrics-01 复验；复验前不作为指标正确性证据 |
 | 2026-12-20 | `OPEN-API-126` A+B+C+D 闭环（代码基线仍 `F=e62079af`） | 数据面清理项关闭复核 | 无新增数据流；脚本 `--repair` 仅删除匹配的错位行，非错位行授权指纹不变，迁移账本未动 | 干净库 `misaligned_rows=0`；注入 `v0='p'`/`v0='g'` 两条 → 核查 2 → API 重存（`pType:"p"`/`"g"`）→ `--repair` 删除 2 并归零 → `Enforce` allow/deny → exit 0；`shifted_ptype` 随错位行累加、删行停止；证据 `.trae/documents/openapi-126-audit-2026-12-20.{txt,json}` + 备份 `.sql` | `open-items.yaml` 置 `closed: true`，DBD-006 新增 DBP-17；各环境按脚本例行核查；验收仍 FAIL（备份恢复/Redis/多方言/扫描/覆盖） |
 
 ## 复评触发条件
