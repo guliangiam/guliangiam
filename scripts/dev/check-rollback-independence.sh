@@ -9,8 +9,11 @@
 #       禁止指向生产库。
 #
 # 验证维度：
-#   1. V1 全量回滚（db/rollback/V1__*.down.sql）
-#      Apply V1 up → Run V1 down → 断言 guliangiam schema 已消失
+#   1. V1 基线回滚（forward-only 基线，ADR-022 决策 8）
+#      V1 是冻结全量基线，**不生成 down 脚本**，回滚由备份/PITR 重建承担。
+#      因此：down 脚本存在时才执行「Apply V1 up → Run V1 down → 断言 schema 消失」；
+#      不存在属预期，输出 `PASS: V1 forward-only baseline, rollback by restore` 并跳过，
+#      不得把缺失当作失败。
 #
 #   2. 版本化增量回滚（db/rollback/V{N}__*.down.sql，N ≥ 2）
 #      Apply up to V(N-1) → Apply VN up → Run VN down → 断言回到 V(N-1) 状态
@@ -175,10 +178,30 @@ echo "  GuliangIAM 回滚脚本独立性验证"
 echo "=========================================="
 echo ""
 
-# ── Part A: V1 全量回滚（PostgreSQL）──
-run_test "V1 全量回滚 — PostgreSQL" \
+# ── Part A: V1 基线回滚（forward-only，ADR-022 决策 8）──
+# V1 为冻结全量基线，不物化 down；回滚由备份/PITR 重建。仅在存在 down 时验证删除 schema。
+V1_DOWN=""
+for candidate in \
   "db/rollback/V1__guliangiam_schema_init.down.sql" \
-  verify_v1_full_rollback || true
+  "db/rollback/V1__guliangiam_schema_init__down.sql" \
+  db/rollback/V1__*.down.sql \
+  db/rollback/V1__*__down.sql; do
+  if [ -f "$candidate" ]; then
+    V1_DOWN="$candidate"
+    break
+  fi
+done
+
+if [ -n "$V1_DOWN" ]; then
+  echo ""
+  echo "--> V1 基线回滚（检测到 down：$V1_DOWN）"
+  run_test "V1 全量回滚 — PostgreSQL" "$V1_DOWN" verify_v1_full_rollback || true
+else
+  echo ""
+  echo "--> V1 基线回滚（forward-only）"
+  echo "PASS: V1 forward-only baseline, rollback by restore"
+  PASS=$((PASS + 1))
+fi
 
 # ── Part B: 版本化增量回滚 ──
 # 每个 down 脚本的命名约定：V{N}__{描述}.down.sql

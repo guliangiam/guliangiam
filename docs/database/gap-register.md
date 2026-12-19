@@ -1,7 +1,7 @@
 ---
 doc_id: GL-IAM-DBD-006
 title: 持久层与迁移差距登记册：分类、影响面、OPEN 映射与复验方式
-version: 1.2.2
+version: 1.2.4
 status: draft
 owner: DBA/架构
 approver: null
@@ -35,7 +35,9 @@ classification: internal
 | 1.1.0 | 2026-12-19 | 全栈工程（全量重构与标准化阶段） | 收口 iga/workload/users/webhookevents 的动态 SQL 点；querykit 增补 `Page.WithOffset`；列名校验覆盖 querykit 声明；登记 DBP-14 与剩余动态点清单 | 待评审 |
 | 1.2.0 | 2026-12-19 | 数据库工程师（DBA） | 文档由 `persistence-standardization.md` 更名为 `gap-register.md`，归口为「差距分类 → 影响面 → OPEN 映射 → 复验方式」；front matter 与版本表统一到 1.2.0（此前 front matter 与表均为 1.1.0，不存在 1.2.0 行）；按 `0104e13` 实测校正数字（声明文件 14、拼接点 37、126 个枚举列中 62 列缺 CHECK）；状态一律回指 `open-items.yaml`，本表不再维护独立状态列 | 待评审 |
 | 1.2.1 | 2026-12-19 | 数据库工程师（DBA） | 架构师批准新增 OPEN-API-122～125，E 类四处「无 OPEN」差距补齐编号并建立双向锚点（OPEN ⇄ DBD-006）；不改状态判定 | 待评审 |
-| 1.2.2 | 2026-12-19 | 文档工程师 | front matter `downstream` 补 DBD-007，闭合接管计划的上游引用；无正文语义变更 | 待评审 |
+| 1.2.2 | 2026-12-19 | 数据库工程师（DBA） | OPEN-API-123 修复并关闭：Schema 一致性门禁失败时输出诊断分类与定位行，E 类对应行更新为已修复口径 | 待评审 |
+| 1.2.3 | 2026-12-19 | 数据库工程师（DBA） | OPEN-API-122 按架构裁决改为「V1 不可回滚 + 命名漂移」：ADR-022 决策 8 落地，回滚门禁与迁移门禁的 V1 forward-only 语义对齐，E 类行同步 | 待评审 |
+| 1.2.4 | 2026-12-19 | 文档工程师 | front matter `downstream` 补 DBD-007，闭合接管计划的上游引用；无正文语义变更 | 待评审 |
 
 ## 1. 定位与状态源
 
@@ -121,9 +123,9 @@ classification: internal
 |---|---|---|---|
 | DBP-05 迁移只能 `up`，缺应用前预检与账本对账 | 发布前置 | OPEN-API-57（发布前置：首版基线归档、生产回滚演练签署） | `go run ./cmd/migrate verify`、`go run ./cmd/migrate plan` |
 | DBP-12 迁移重放、锁等待、并发与执行计划未在真实库验证 | 全部结构迁移；V33 的 68 个索引 | OPEN-API-57 | 见 §4「需真实 PostgreSQL 隔离库」组；接管排期与验证项编号见 DBD-007 §6 |
-| V1 基线回滚脚本缺失，且生成器与回滚脚本路径约定不一致（`__down.sql` vs `.down.sql`） | 回滚能力完整性 | OPEN-API-122 | `bash scripts/dev/check-rollback-independence.sh`（需隔离库） |
+| V1 基线不回滚（ADR-022 决策 8）：`db/rollback` 无 V1 down，回滚由备份/PITR 重建；残留缺口是生成器 `__down.sql` 与门禁 `.down.sql` 的命名漂移 | 回滚能力语义与产物路径一致性 | OPEN-API-122 | `bash scripts/dev/check-rollback-independence.sh`（V1 输出 forward-only PASS）、`bash scripts/check-migrations.sh`、`python3 scripts/test_check_migrations.py` |
 | `gen_schema.py --check` 依赖 `web/node_modules/.bin/oxfmt` | 四方言 DDL 零差异判定 | OPEN-API-124 | `pnpm --dir web install` 后运行 `bash scripts/check-schema-consistency.sh` |
-| `check-schema-consistency.sh` 在 `set -euo pipefail` 下静默失败（失败时不打印原因） | 门禁可诊断性 | OPEN-API-123 | 人为注入失败后观察非零退出与诊断行 |
+| `check-schema-consistency.sh` 曾在 `set -euo pipefail` 下静默失败（命令替换触发 errexit，FAIL 分支不可达） | 门禁可诊断性 | OPEN-API-123 | 已修复：失败输出先分类（依赖缺失/产物漂移/异常退出/无输出）再给定位行；注入四类故障均非零退出且命中分类，正常路径仍 PASS；复跑 `bash scripts/check-schema-consistency.sh` |
 | PG 依赖集成测试未统一 build tag（`internal/infra/postgres/otel_instrumented_test.go` 无 `integration` tag） | 无库环境 `go test ./...` 必红 4 项 | OPEN-API-125 | `go test ./internal/infra/postgres/...` 输出 |
 
 ### 3.6 F 方言与镜像
@@ -207,4 +209,6 @@ ALLOW_MYSQL_SCHEMA_RESET=1 MYSQL_HOST=... MYSQL_DATABASE='<库名含 _test>' bas
 | 1.1.0 | 2026-12-19 | 全量重构阶段：iga 四个列表、webhookevents 批量写入、workload/users 分页收口；新增 DBP-14 |
 | 1.2.0 | 2026-12-19 | 更名 `gap-register.md` 并按「分类 → 影响面 → OPEN → 复验」重组；统一版本号；状态回指 `open-items.yaml` |
 | 1.2.1 | 2026-12-19 | E 类四处无 OPEN 差距映射 OPEN-API-122～125，形成双向锚点 |
-| 1.2.2 | 2026-12-19 | front matter `downstream` 补 DBD-007，闭合接管计划上游引用 |
+| 1.2.2 | 2026-12-19 | OPEN-API-123 修复并关闭（门禁失败诊断） |
+| 1.2.3 | 2026-12-19 | OPEN-API-122 归口为 V1 forward-only 决策 + 命名漂移残留 |
+| 1.2.4 | 2026-12-19 | front matter `downstream` 补 DBD-007，闭合接管计划上游引用 |
