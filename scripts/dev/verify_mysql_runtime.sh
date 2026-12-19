@@ -44,6 +44,38 @@ echo "== SSF MySQL delivery =="
 go test -count=1 -run TestHandlerDeliversThroughMySQLReceiverRegistry ./internal/outbound/ssf/
 
 echo "== MySQL outbox lease and idempotency SQL =="
+# 复用同一个 *_verify 库重跑时，上一次运行留下的事件仍可被领取。lease 用例会
+# 拒绝任何已存在的可领取行（防止掩盖真实泄漏，不能放宽），所以在运行前按库清理
+# outbox 的瞬时事件，而不是假设“永远是新建的库”。
+python3 - "$MYSQL_DSN" <<'PY'
+import os, re, shutil, subprocess, sys
+
+dsn = sys.argv[1]
+match = re.match(
+    r'^(?P<user>[^:@/]+)(?::(?P<password>[^@]*))?@tcp\((?P<host>[^:)]+)(?::(?P<port>\d+))?\)/(?P<db>[^?]+)',
+    dsn,
+)
+if not match:
+    sys.exit("FAIL: cannot parse MYSQL_DSN; expected user[:password]@tcp(host:port)/db?params")
+if not shutil.which("mysql"):
+    sys.exit("FAIL: mysql client is required to reset outbox before the lease cases")
+
+env = dict(os.environ)
+if match.group("password"):
+    env["MYSQL_PWD"] = match.group("password")
+subprocess.run(
+    [
+        "mysql",
+        "-h", match.group("host"),
+        "-P", match.group("port") or "3306",
+        "-u", match.group("user"),
+        match.group("db"),
+        "-e", "DELETE FROM outbox; DELETE FROM outbox_dead_letters;",
+    ],
+    env=env,
+    check=True,
+)
+PY
 go test -count=1 ./internal/infra/mysql/outbox/ ./internal/infra/mysql/idempotency/
 
 echo "== MySQL composition root + real HTTP login/management/payment =="
