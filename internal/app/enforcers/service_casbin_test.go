@@ -20,8 +20,8 @@ type casbinMockForTest struct {
 	mockCasbinManager
 	enforceFn        func(enforcerID, modelText string, rvals ...interface{}) (bool, error)
 	batchEnforceFn   func(enforcerID, modelText string, rvals [][]interface{}) ([]bool, error)
-	addPolicyFn      func(enforcerID, modelText string, params []string) error
-	removePolicyFn   func(enforcerID, modelText string, params []string) error
+	addPolicyFn      func(enforcerID, modelText, ptype string, rule []string) error
+	removePolicyFn   func(enforcerID, modelText, ptype string, rule []string) error
 	getPoliciesFn    func(enforcerID, modelText string) ([][]string, error)
 	reloadPolicyFn   func(enforcerID, modelText string) error
 	getAllSubjectsFn func(enforcerID, modelText string) ([]string, error)
@@ -43,17 +43,17 @@ func (m *casbinMockForTest) BatchEnforce(ctx context.Context, enforcerID, modelT
 	}
 	return m.mockCasbinManager.BatchEnforce(ctx, enforcerID, modelText, rvals)
 }
-func (m *casbinMockForTest) AddPolicy(enforcerID, modelText string, params []string) error {
+func (m *casbinMockForTest) AddPolicy(enforcerID, modelText, ptype string, rule []string) error {
 	if m.addPolicyFn != nil {
-		return m.addPolicyFn(enforcerID, modelText, params)
+		return m.addPolicyFn(enforcerID, modelText, ptype, rule)
 	}
-	return m.mockCasbinManager.AddPolicy(enforcerID, modelText, params)
+	return m.mockCasbinManager.AddPolicy(enforcerID, modelText, ptype, rule)
 }
-func (m *casbinMockForTest) RemovePolicy(enforcerID, modelText string, params []string) error {
+func (m *casbinMockForTest) RemovePolicy(enforcerID, modelText, ptype string, rule []string) error {
 	if m.removePolicyFn != nil {
-		return m.removePolicyFn(enforcerID, modelText, params)
+		return m.removePolicyFn(enforcerID, modelText, ptype, rule)
 	}
-	return m.mockCasbinManager.RemovePolicy(enforcerID, modelText, params)
+	return m.mockCasbinManager.RemovePolicy(enforcerID, modelText, ptype, rule)
 }
 func (m *casbinMockForTest) GetPolicies(enforcerID, modelText string) ([][]string, error) {
 	if m.getPoliciesFn != nil {
@@ -221,10 +221,11 @@ func TestService_AddPolicy_Success(t *testing.T) {
 	mockUOW := appuowmock.NewAuditUnitOfWork(ctrl)
 	mockEnfRepo := repoMock.NewMockRepository(ctrl)
 	mockModelRepo := modelMock.NewMockRepository(ctrl)
-	called := false
+	var gotPType string
+	var gotRule []string
 	casbin := &casbinMockForTest{
-		addPolicyFn: func(enforcerID, modelText string, params []string) error {
-			called = true
+		addPolicyFn: func(enforcerID, modelText, ptype string, rule []string) error {
+			gotPType, gotRule = ptype, rule
 			return nil
 		},
 	}
@@ -242,9 +243,11 @@ func TestService_AddPolicy_Success(t *testing.T) {
 		CasbinManager: casbin,
 	}
 
-	err := svc.AddPolicy(context.Background(), "org-1", "enf-1", []string{"alice", "data1", "read"})
+	err := svc.AddPolicy(context.Background(), "org-1", "enf-1", []string{"p", "alice", "data1", "read"})
 	assert.NoError(t, err)
-	assert.True(t, called)
+	// F6：ptype 与策略值必须分开传给 casbin，不能把 "p" 写进 v0。
+	assert.Equal(t, "p", gotPType)
+	assert.Equal(t, []string{"alice", "data1", "read"}, gotRule)
 }
 
 func TestService_RemovePolicy_Success(t *testing.T) {
@@ -254,10 +257,11 @@ func TestService_RemovePolicy_Success(t *testing.T) {
 	mockUOW := appuowmock.NewAuditUnitOfWork(ctrl)
 	mockEnfRepo := repoMock.NewMockRepository(ctrl)
 	mockModelRepo := modelMock.NewMockRepository(ctrl)
-	called := false
+	var gotPType string
+	var gotRule []string
 	casbin := &casbinMockForTest{
-		removePolicyFn: func(enforcerID, modelText string, params []string) error {
-			called = true
+		removePolicyFn: func(enforcerID, modelText, ptype string, rule []string) error {
+			gotPType, gotRule = ptype, rule
 			return nil
 		},
 	}
@@ -275,9 +279,10 @@ func TestService_RemovePolicy_Success(t *testing.T) {
 		CasbinManager: casbin,
 	}
 
-	err := svc.RemovePolicy(context.Background(), "org-1", "enf-1", []string{"alice", "data1", "read"})
+	err := svc.RemovePolicy(context.Background(), "org-1", "enf-1", []string{"p", "alice", "data1", "read"})
 	assert.NoError(t, err)
-	assert.True(t, called)
+	assert.Equal(t, "p", gotPType)
+	assert.Equal(t, []string{"alice", "data1", "read"}, gotRule)
 }
 
 func TestService_GetPolicies_Success(t *testing.T) {
@@ -354,12 +359,12 @@ func TestService_ImportPolicies_Success(t *testing.T) {
 		getPoliciesFn: func(enforcerID, modelText string) ([][]string, error) {
 			return [][]string{{"old", "policy"}}, nil
 		},
-		removePolicyFn: func(enforcerID, modelText string, params []string) error {
-			removedPolicies = append(removedPolicies, params)
+		removePolicyFn: func(enforcerID, modelText, ptype string, rule []string) error {
+			removedPolicies = append(removedPolicies, append([]string{ptype}, rule...))
 			return nil
 		},
-		addPolicyFn: func(enforcerID, modelText string, params []string) error {
-			addedPolicies = append(addedPolicies, params)
+		addPolicyFn: func(enforcerID, modelText, ptype string, rule []string) error {
+			addedPolicies = append(addedPolicies, append([]string{ptype}, rule...))
 			return nil
 		},
 	}

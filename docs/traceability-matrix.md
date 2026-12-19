@@ -23,7 +23,7 @@
 | 设计 | **15** | `path 或 section 编号 (如 auth/oauth2, 14.6.3)` |
 | 验收条件 | **230** | `AC-AUTH/AC-TOKEN/AC-PROTO/AC-JWKS/AC-SESSION/AC-...` |
 | ADR | **45** | `ADR-001 ~ ADR-044` |
-| 开放项 | **136** | `OPEN-API/OPEN-DESIGN/OPEN-...` |
+| 开放项 | **137** | `OPEN-API/OPEN-DESIGN/OPEN-...` |
 
 ## 需求（已定义）清单（280 项）
 
@@ -615,7 +615,7 @@
 | `043` | `docs/adr/ADR-037-provider-registry-boundary.md`, `docs/adr/ADR-043-provider-fields-permission-keys.md`, `docs/architecture/threat-model.md`, `docs/design/refactor/doc-review-plan.md` |
 | `044` | `docs/adr/ADR-044-branding-sanitization-scope.md`, `docs/architecture/threat-model.md`, `docs/design/refactor/doc-review-plan.md` |
 
-## 开放项清单（136 项）
+## 开放项清单（137 项）
 
 | 锚点 | 出现文件 |
 |------|---------|
@@ -648,6 +648,7 @@
 | `OPEN-API-123` | `docs/database/gap-register.md`, `contracts/registries/open-items.yaml` |
 | `OPEN-API-124` | `docs/database/gap-register.md`, `contracts/registries/open-items.yaml` |
 | `OPEN-API-125` | `docs/database/gap-register.md`, `contracts/registries/open-items.yaml` |
+| `OPEN-API-126` | `contracts/registries/open-items.yaml` |
 | `OPEN-API-13` | `contracts/registries/open-items.yaml` |
 | `OPEN-API-14` | `contracts/registries/open-items.yaml` |
 | `OPEN-API-15` | `contracts/registries/open-items.yaml` |

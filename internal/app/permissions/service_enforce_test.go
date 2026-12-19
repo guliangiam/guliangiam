@@ -28,11 +28,11 @@ func (m *mockCasbinManager) BatchEnforce(ctx context.Context, enforcerID, modelT
 	return m.batchEnforceResult, m.batchEnforceErr
 }
 
-func (m *mockCasbinManager) AddPolicy(enforcerID, modelText string, params []string) error {
+func (m *mockCasbinManager) AddPolicy(enforcerID, modelText, ptype string, rule []string) error {
 	return nil
 }
 
-func (m *mockCasbinManager) RemovePolicy(enforcerID, modelText string, params []string) error {
+func (m *mockCasbinManager) RemovePolicy(enforcerID, modelText, ptype string, rule []string) error {
 	return nil
 }
 

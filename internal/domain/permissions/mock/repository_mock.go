@@ -182,17 +182,17 @@ func (mr *MockCasbinPolicyManagerMockRecorder) AddOrgRoleForUser(orgID, user, ro
 }
 
 // AddPolicy mocks base method.
-func (m *MockCasbinPolicyManager) AddPolicy(enforcerID, modelText string, params []string) error {
+func (m *MockCasbinPolicyManager) AddPolicy(enforcerID, modelText, ptype string, rule []string) error {
 	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "AddPolicy", enforcerID, modelText, params)
+	ret := m.ctrl.Call(m, "AddPolicy", enforcerID, modelText, ptype, rule)
 	ret0, _ := ret[0].(error)
 	return ret0
 }
 
 // AddPolicy indicates an expected call of AddPolicy.
-func (mr *MockCasbinPolicyManagerMockRecorder) AddPolicy(enforcerID, modelText, params any) *gomock.Call {
+func (mr *MockCasbinPolicyManagerMockRecorder) AddPolicy(enforcerID, modelText, ptype, rule any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "AddPolicy", reflect.TypeOf((*MockCasbinPolicyManager)(nil).AddPolicy), enforcerID, modelText, params)
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "AddPolicy", reflect.TypeOf((*MockCasbinPolicyManager)(nil).AddPolicy), enforcerID, modelText, ptype, rule)
 }
 
 // AddRoleForUser mocks base method.
@@ -453,17 +453,17 @@ func (mr *MockCasbinPolicyManagerMockRecorder) RemoveOrgFilteredPolicy(orgID, fi
 }
 
 // RemovePolicy mocks base method.
-func (m *MockCasbinPolicyManager) RemovePolicy(enforcerID, modelText string, params []string) error {
+func (m *MockCasbinPolicyManager) RemovePolicy(enforcerID, modelText, ptype string, rule []string) error {
 	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "RemovePolicy", enforcerID, modelText, params)
+	ret := m.ctrl.Call(m, "RemovePolicy", enforcerID, modelText, ptype, rule)
 	ret0, _ := ret[0].(error)
 	return ret0
 }
 
 // RemovePolicy indicates an expected call of RemovePolicy.
-func (mr *MockCasbinPolicyManagerMockRecorder) RemovePolicy(enforcerID, modelText, params any) *gomock.Call {
+func (mr *MockCasbinPolicyManagerMockRecorder) RemovePolicy(enforcerID, modelText, ptype, rule any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "RemovePolicy", reflect.TypeOf((*MockCasbinPolicyManager)(nil).RemovePolicy), enforcerID, modelText, params)
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "RemovePolicy", reflect.TypeOf((*MockCasbinPolicyManager)(nil).RemovePolicy), enforcerID, modelText, ptype, rule)
 }
 
 // UpdatePolicy mocks base method.

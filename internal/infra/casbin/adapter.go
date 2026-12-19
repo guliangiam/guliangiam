@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/guliangiam/guliangiam/internal/platform/casbinmetrics"
 	apperrors "github.com/guliangiam/guliangiam/internal/platform/errors"
 
 	"github.com/casbin/casbin/v3/model"
@@ -186,6 +187,7 @@ func loadPolicy(ctx context.Context, db policyQuerier, enforcerID string, m mode
 			// 库里可能残留旧模型写下的 ptype；跳过单行，而不是让整库
 			// LoadPolicy 失败 → 该租户所有 Casbin 端点 503。
 			skippedPtypes++
+			casbinmetrics.PolicyLoadSkippedRowsTotal.WithLabelValues("unknown_ptype").Inc()
 			continue
 		}
 		vals := []string{v0, v1, v2, v3, v4, v5.String}
@@ -203,6 +205,7 @@ func loadPolicy(ctx context.Context, db policyQuerier, enforcerID string, m mode
 			rule, dropped = padPolicyRule(m, ptype, vals)
 			if dropped > 0 {
 				trimmedRules++
+				casbinmetrics.PolicyLoadSkippedRowsTotal.WithLabelValues("trimmed_tail").Inc()
 			}
 		}
 		if err := m.AddPolicy(sec, ptype, rule); err != nil {
@@ -403,8 +406,6 @@ func (a Adapter) ReplaceRoleInheritance(ctx context.Context, orgSlug string, edg
 
 // RemoveDeletedRoleGroupings removes only g rows. User bindings use role name
 // in v1; legacy role inheritance may use role ID in either v0 or v1.
-// The ID-scoped delete must NOT filter on v2=”: domain-scoped edges would be
-// left behind and keep granting access (TestIntegration_CleanupDeletedRoleGroupings).
 func (a Adapter) RemoveDeletedRoleGroupings(ctx context.Context, enforcerID, roleID, roleName string) error {
 	if a.pool == nil || enforcerID == "" || roleID == "" {
 		return nil
@@ -427,6 +428,8 @@ func (a Adapter) RemoveDeletedRoleGroupings(ctx context.Context, enforcerID, rol
 			arg string
 		}{`DELETE FROM "guliangiam".casbin_rules WHERE enforcer_id = $1 AND ptype = 'g' AND v1 = $2 AND v3 = ''`, roleName})
 	}
+	// The ID-scoped delete must NOT filter on v2='': domain-scoped edges would be
+	// left behind and keep granting access (TestIntegration_CleanupDeletedRoleGroupings).
 	statements = append(statements, struct {
 		sql string
 		arg string
