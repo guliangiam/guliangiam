@@ -4,7 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
-	"strings"
+	"sort"
 	"time"
 
 	"github.com/guliangiam/guliangiam/internal/infra/postgres/querykit"
@@ -218,30 +218,42 @@ func (s *DatabaseSyncer) buildUserQuery(config *SyncerConfig) (queryOut string, 
 		table = validated
 	}
 
-	var fields []string
-	for src := range config.AttributeMap {
-		validated, err := querykit.Ident(src)
-		if err != nil {
-			return "", nil, err
+	// 语句由 querykit.Stmt 装配：每个对象名都过标识符校验，时间游标是绑定参数。
+	stmt := querykit.NewStmt(querykit.Postgres)
+	stmt.Write("SELECT ")
+	if len(config.AttributeMap) == 0 {
+		stmt.Write("id, username, display_name, email, phone, updated_at")
+	} else {
+		for i, src := range sortedAttributeKeys(config.AttributeMap) {
+			if i > 0 {
+				stmt.Write(", ")
+			}
+			stmt.Ident(src)
 		}
-		fields = append(fields, fmt.Sprintf("%q", validated))
 	}
-	if len(fields) == 0 {
-		fields = []string{"id", "username", "display_name", "email", "phone", "updated_at"}
-	}
-
-	// The identifiers above are validated by querykit.Ident; only this external
-	// connector assembles object names dynamically (DES-011 §2.2).
-	query := fmt.Sprintf("SELECT %s FROM %s", strings.Join(fields, ", "), table)
-	var args []interface{}
-
-	// Incremental sync: only fetch rows updated after the last sync time.
+	stmt.Write(" FROM ")
+	stmt.Ident(table)
 	if config.LastSyncAt != nil {
-		query += " WHERE updated_at > $1"
-		args = append(args, config.LastSyncAt)
+		stmt.Write(" WHERE updated_at > ")
+		stmt.Bind(*config.LastSyncAt)
 	}
-
+	if err := stmt.Err(); err != nil {
+		return "", nil, err
+	}
+	query, args := stmt.SQL()
 	return query, args, nil
+}
+
+// sortedAttributeKeys keeps the generated projection deterministic: a map
+// iteration order would produce a different statement on every sync, which makes
+// the connector's query log useless for comparison.
+func sortedAttributeKeys(attributeMap map[string]string) []string {
+	keys := make([]string, 0, len(attributeMap))
+	for key := range attributeMap {
+		keys = append(keys, key)
+	}
+	sort.Strings(keys)
+	return keys
 }
 
 // buildGroupQuery constructs a parameterized SQL query for syncing groups.
@@ -255,15 +267,18 @@ func (s *DatabaseSyncer) buildGroupQuery(config *SyncerConfig) (queryOut string,
 		table = validated
 	}
 
-	// See buildUserQuery: the table identifier is validated by querykit.Ident.
-	query := fmt.Sprintf("SELECT id, name, display_name, description, parent_id, updated_at FROM %s", table)
-	var args []interface{}
-
+	// See buildUserQuery: identifiers validated by querykit.Stmt.Ident, cursor bound.
+	stmt := querykit.NewStmt(querykit.Postgres)
+	stmt.Write("SELECT id, name, display_name, description, parent_id, updated_at FROM ")
+	stmt.Ident(table)
 	if config.LastSyncAt != nil {
-		query += " WHERE updated_at > $1"
-		args = append(args, config.LastSyncAt)
+		stmt.Write(" WHERE updated_at > ")
+		stmt.Bind(*config.LastSyncAt)
 	}
-
+	if err := stmt.Err(); err != nil {
+		return "", nil, err
+	}
+	query, args := stmt.SQL()
 	return query, args, nil
 }
 

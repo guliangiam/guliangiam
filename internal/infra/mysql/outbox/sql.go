@@ -1,9 +1,15 @@
 package outbox
 
 import (
-	"fmt"
-
 	mysqlshared "github.com/guliangiam/guliangiam/internal/infra/mysql/shared"
+)
+
+// 死信写入涉及的两张表与冲突子句都是编译期常量，集中在此处声明，避免语句里
+// 再出现任何运行时拼接。
+const (
+	btOutbox                    = "`outbox`"
+	btOutboxDeadLetters         = "`outbox_dead_letters`"
+	sqlDeadLetterConflictClause = "ON DUPLICATE KEY UPDATE `outbox_dead_letters`.`id` = `outbox_dead_letters`.`id`"
 )
 
 // PG → MySQL 转换规则：
@@ -80,19 +86,17 @@ WHERE id = ? AND locked_by = ? AND revision = ? AND status = 'processing'
 `
 
 	// sqlMarkDead_Letter — 原子 INSERT dead letter（方言敏感：冲突静默跳过 → Upsert DoNothing）
-	// 用 Sprintf 拼装（而非 + 号拼接）以显式区分「静态表名」与「运行时方言片段」，
-	// 两者都不来自调用方输入。
-	sqlMarkDead_Letter = fmt.Sprintf(`
-INSERT INTO %s
+	// 表名与冲突子句都是编译期常量，用 + 拼接（不再 Sprintf）：没有运行时值进入 SQL
+	// 文本，6 个 ? 由调用方按序绑定。
+	sqlMarkDead_Letter = `
+INSERT INTO ` + btOutboxDeadLetters + `
     (id, organization_id, aggregate_type, aggregate_id, event_type, event_id, payload, headers,
      status, attempts, last_error, dead_at)
 SELECT source.id, source.organization_id, source.aggregate_type, source.aggregate_id, source.event_type, source.id, source.payload, source.headers,
        'dead', source.attempts, ?, ?
-FROM %s AS source
+FROM ` + btOutbox + ` AS source
 WHERE source.id = ? AND source.locked_by = ? AND source.revision = ? AND source.status = 'processing'
-%s
-`, "`outbox_dead_letters`", "`outbox`",
-		"ON DUPLICATE KEY UPDATE `outbox_dead_letters`.`id` = `outbox_dead_letters`.`id`")
+` + sqlDeadLetterConflictClause
 
 	sqlMarkDead_Outbox = `
 UPDATE ` + "`outbox`" + `

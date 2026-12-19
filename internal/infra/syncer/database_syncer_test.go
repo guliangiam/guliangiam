@@ -68,8 +68,8 @@ func TestDatabaseSyncer_BuildUserQuery(t *testing.T) {
 		}
 		query, args, err := s.buildUserQuery(config)
 		require.NoError(t, err)
-		assert.Contains(t, query, `"email"`)
-		assert.Contains(t, query, `"display_name"`)
+		assert.Contains(t, query, "email")
+		assert.Contains(t, query, "display_name")
 		assert.Empty(t, args)
 	})
 
@@ -89,7 +89,9 @@ func TestDatabaseSyncer_BuildUserQuery(t *testing.T) {
 		require.NoError(t, err)
 		assert.Contains(t, query, "WHERE updated_at > $1")
 		assert.Len(t, args, 1)
-		assert.Equal(t, &now, args[0])
+		bound, ok := args[0].(time.Time)
+		require.True(t, ok, "cursor is bound as a time value")
+		assert.Equal(t, now, bound)
 	})
 }
 

@@ -85,6 +85,11 @@ var (
 	Postgres = statement.Postgres
 )
 
+// InList renders an IN list of bound parameters for the MySQL dialect.
+func InList[T any](startOrdinal int, values []T, cast string) (string, []any, int, error) {
+	return statement.InList(MySQL, startOrdinal, values, cast)
+}
+
 // Querier is the read surface the mirror repositories have: *sql.DB or *sql.Tx.
 type Querier interface {
 	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
