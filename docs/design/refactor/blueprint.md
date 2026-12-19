@@ -1,7 +1,7 @@
 ---
 doc_id: GL-IAM-DES-011
 title: 全链路重构设计方案
-version: 1.0.1
+version: 1.0.2
 status: draft
 owner: 架构负责人
 approver: null
@@ -38,6 +38,7 @@ classification: internal
 |---|---|---|---|---|
 | 1.0.0 | 2026-12-19 | 架构负责人 | 基于静态基线给出目标架构、持久层、迁移、异常、类型安全、Provider 统一入口、资料同步、登录注册视觉、安全审计与文档体系方案 | 待评审 |
 | 1.0.1 | 2026-12-19 | 架构负责人 | 补充 Casdoor（80c7d3f）对标事实：可借鉴的产品结构与明确不借鉴的实现反模式 | 待评审 |
+| 1.0.2 | 2026-12-19 | 文档工程师 | 修正第 10 节文档数量口径：区分 Markdown 文件、受控文档、ADR 与生成物并注明统计时点 | 待评审 |
 
 设计锚点：[DESIGN:refactor/blueprint]
 
@@ -251,7 +252,7 @@ func List[T any](ctx context.Context, q Querier, spec ListSpec, scan func(rows p
 
 ## 10. 七阶段文档体系与模板要素
 
-文档体系已存在（`docs/README.md` 为导航，129 份受控文档，40 篇 ADR），本次不重建，只做三件事：
+文档体系已存在（`docs/README.md` 为导航；统计时点 `c2bd02f`：132 个 Markdown 文件，其中 58 份受控文档、40 篇 ADR、33 份生成物），本次不重建，只做三件事：
 
 1. **闭合证据链**：把 `.trae/documents/sdlc-evidence/*` 中被 37 份文档引用的证据迁入仓库受控目录（建议 `docs/evidence/`，纳入版本管理），或删除引用并以当前代码事实替代；`check-doc-links.py` 必须零断链。
 2. **统一模板要素**：所有受控文档强制包含文档 ID、SemVer、状态、责任角色、代码基线、上下游引用、关联工件与版本记录表；模板本身以 `docs/engineering/document-templates.md` 为准，不另立新格式。本文与同批两份文档即按此格式产出。

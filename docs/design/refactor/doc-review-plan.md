@@ -1,7 +1,7 @@
 ---
 doc_id: GL-IAM-DES-013
 title: 重构文档逐篇审查与重签计划
-version: 1.0.0
+version: 1.1.0
 status: draft
 owner: 文档工程师
 approver: null
@@ -41,6 +41,7 @@ classification: internal
 | 版本 | 日期 | 编制/修改角色 | 修改说明 | 评审/批准 |
 |---|---|---|---|---|
 | 1.0.0 | 2026-12-19 | 文档工程师 | 基于 `develop`（`c2bd02f`）只读盘点 58 份受控文档、41 份 ADR 身份文件与生成物，输出问题清单、逐篇重签计划、门禁命令与依赖阶段 | 待评审 |
+| 1.1.0 | 2026-12-19 | 文档工程师 | 确认 DBD-006 位于 `feature/db-persistence-standardization`（`be8bde2`）；B0 推迟至代码冻结后；完成 B1 追溯与口径修正、B3 ADR 清单草案；ADR 粒度、威胁模型复评范围与审计目录保留待架构师裁决 | 待评审 |
 
 本文件是只读盘点的产物，不修改任何既有文档、代码、Schema 与迁移。所有整改动作在后续批次由表中责任人执行。
 
@@ -66,7 +67,10 @@ classification: internal
 | 事实来源 | 文档 front matter 与正文、`contracts/schema/*.yaml`、`openapi/openapi.yaml`、门禁脚本实际输出 |
 | 证据分级 | 本文件结论均为 `[代码事实]`、`[契约事实]` 或 `[实测证据]`；无 `[外部输入]` 验证 |
 | 不做的事 | 不改既有文档；不改代码、Schema、迁移、注册表；不代表责任人签署或验收结论 |
-| 已知环境限制 | 本地为浅克隆（`git rev-list --count HEAD` = 12），`b90e114`、`b1eec31` 在本地不可解析；无 PostgreSQL/Docker，L6 证据不可得 |
+| 已知环境限制 | 本地为浅克隆（`git rev-list --count HEAD` = 12），`b90e114`、`b1eec31` 在本地不可解析，重签前必须 `git fetch --unshallow`；无 PostgreSQL/Docker，L6 证据不可得 |
+| 分支边界 | `GL-IAM-DBD-006` 位于 `feature/db-persistence-standardization`，未合入 `develop`；本计划只登记事实，不复制其正文，也不新建编号 |
+| B0 时点 | 基线重签暂缓，待代码冻结提交后统一执行；B1、B3 草案与不依赖代码的准备先行 |
+| 文档身份 | `GL-IAM-DES-013` 已确认保留给本计划，不再重新分配 |
 
 ## 2. 盘点方法与门禁实测
 
@@ -117,6 +121,8 @@ classification: internal
 | 无 `doc_id` 的生成物 | 33 | 31 份 `docs/generated/*` + RTM + 前端注册表 |
 
 `docs/design/frontend/registry.md` 由 `scripts/gen_frontend_registry.py` 生成且头部已声明"禁止手改"，不计入受控文档，无需补 `doc_id`。
+
+`docs/database/persistence-standardization.md`（`GL-IAM-DBD-006`，front matter 1.1.0、版本表最新 1.2.0）存在于 `feature/db-persistence-standardization`（`be8bde2`），未合入 `develop`，因此不在上表 132 个文件中；合入后受控文档增加 1 份。
 
 ### 3.2 七阶段与治理文档
 
@@ -244,7 +250,7 @@ classification: internal
 |---|---|---|---|---|---|---|
 | DOC-REV-01 | P0 | 文档基线未按域重签：95 份 `baseline: b90e114`、ENG-008 为 `b1eec31`，而 `develop` 顶为 `c2bd02f` | `grep -rl '^baseline: b90e114' docs --include=*.md \| wc -l` = 95；`git log -1` = `c2bd02f`；`CHANGELOG.md` 记录 `b90e114` 落后 228 提交；浅克隆下 `git cat-file -e b90e114` 失败 | 无法证明文档结论对应哪次提交，重签缺少可比基线 | 阶段一一次性重签全部受控文档 `baseline`，版本表记"基线重签，无语义变更" | 文档工程师执行、架构负责人批准 |
 | DOC-REV-02 | P1 | 追溯不对称：DES-012 声明 `downstream` 含 TST-001、REL-001，但两份文档 `upstream` 未列 DES-012 | `docs/design/refactor/roadmap.md` front matter；`docs/testing/test-strategy.md`、`docs/release/release-plan.md` front matter | 按上游阅读会漏掉重构路线，RTM 只保证"引用存在"不保证双向 | 补 TST-001、REL-001 的 `upstream`，并复核 DES-011 与 GOV-001 的关系 | 文档工程师 |
-| DOC-REV-03 | P1 | 数据库阶段缺少持久层承接文档：`DBD-006` 在仓库内 0 命中，`docs/database/` 仅 DBD-001 至 DBD-005 | `grep -rn 'DBD-006' docs contracts scripts CHANGELOG.md` 无结果；DES-011 第 2 节要求 querykit 与索引/外键治理 | 持久层方案无数据库侧正式设计，阶段二验收无文档锚点 | 确认 DBD-006 的范围与编号后新建；若不复用该编号，需同步修正需求方口径 | DBA/架构 + 文档工程师 |
+| DOC-REV-03 | P1 | `DBD-006` 未合入 `develop`：文档实际存在于 `feature/db-persistence-standardization`（`be8bde2`），`develop` 上 0 命中 | `git show be8bde2:docs/database/persistence-standardization.md` 可读，front matter 为 `GL-IAM-DBD-006`；`develop` 的 `docs/database/` 仅 DBD-001 至 DBD-005 | 合入前 B2 无文档锚点；合并冲突集中在数据库导航与 `DES-012` 下游 | 由数据库与持久层分支合并；合入后本计划补登记并与 DES-011 第 2 节对账 | 数据库工程师、文档工程师 |
 | DOC-REV-04 | P1 | 新增跨模块决策未进 ADR：querykit 查询构造器、错误码单一生成源、`provider-fields.yaml`、`Branding` 投影仅写在 DES-011 | ADR 编号止于 ADR-040；`docs/architecture/technology-decisions.md` 未收录四项 | 决策缺少不可变记录，后续实现可被反复推翻 | 由架构负责人裁决新增 ADR（可合并为 1 至 4 篇），并更新 ADR 索引与 ARC-009 | 架构负责人 |
 | DOC-REV-05 | P1 | 安全文档未覆盖重构新增攻击面：ARC-006、ARC-005 全文 0 处提及 querykit、provider-fields、branding、profile_policy | `grep -rln 'querykit\|provider-fields\|profile_policy\|branding' docs --include=*.md` 命中仅重构三件套与两份生成物；ARC-006"复评触发条件"未列本次重构 | 阶段六四维审计缺少威胁基线，新面（动态标识符、字段注入、品牌 HTML/CSS）无 STRIDE 映射 | 阶段六前重评威胁模型并补复评触发条件；安全架构补新面控制 | 安全负责人、架构负责人 |
 | DOC-REV-06 | P1 | 模板缺两类受控文档结构：安全审计子报告、重构/迁移方案 | `docs/engineering/document-templates.md` 章节清单仅七类 | DES-012 第 7 节要求四份独立审计报告，但无统一结构，报告质量不可比 | 在 ENG-002 增补两类模板与必备要素，再据此新建报告 | 架构负责人、安全负责人 |
@@ -253,6 +259,8 @@ classification: internal
 | DOC-REV-09 | P2 | 测试、运维、发布文档停留在重构前结论：TST-001 至 TST-004、OPS-002/003/005/006/007、REL-001 至 REL-004 均为 `b90e114`，未含覆盖率 60/80、`migrate plan/verify`、Provider 双写回退窗口、四维自检 | 各文档 front matter；DES-012 第 5 至 8 节要求 | 阶段五至七验收时文档与实际门禁不一致 | 按阶段五、六、七分别重签，不提前写入未发生的结论 | 测试负责人、SRE、发布负责人 |
 | DOC-REV-10 | P2 | 域设计未登记重构触达点：DES-002 至 DES-009 无"本次重构影响"小节，按域阅读会漏掉 DES-011 的第 6、7、8 节 | `grep` 结果显示四项新构件仅出现在重构三件套 | 设计与实施脱节，评审时需跨文件拼接 | 在受影响域设计（DES-002/007/009 优先）增加指向 DES-011 对应小节的引用，不复制方案正文 | 各域技术负责人 |
 | DOC-REV-11 | P2 | 数据库文档未含阶段二目标态：DBD-004/005 描述现状 32 个迁移版本与仓储实现，未含扩展-收缩三段式与迁移预演 | `docs/database/physical-model.md`、`docs/database/persistence-portability.md` 当前表述 | 阶段二完成后文档即过期 | 等阶段二实现落地后重签，禁止提前写成已实现 | DBA/架构 |
+| DOC-REV-12 | P1 | `DBD-006` 自身版本号不一致：front matter 为 1.1.0，版本表最新行为 1.2.0 | `git show be8bde2:docs/database/persistence-standardization.md` 第 4 行与第 8 节版本表 | 违反 document-control"version 与版本表当前行一致"；该分支未跑本仓库文档门禁 | 报告全栈工程师修正；本计划不代改他人分支文件 | 全栈工程师 |
+| DOC-REV-13 | P2 | 分支间结构数字不一致：DBD-006 记 326 索引、V33，DES-010 记 258 索引、V32 | DBD-006 第 2 节；DES-010 第 4 节 | 合入后 DES-010/011/012 的规模数字必然过期 | 合入后按 B0 统一重签；本轮只报告不改数字 | 文档工程师、架构负责人 |
 
 ### 4.1 已排除的候选问题
 
@@ -268,15 +276,14 @@ classification: internal
 
 ### 5.1 批次与优先级
 
-| 批次 | 主题 | 优先级 | 依赖 | 出口条件 |
-|---|---|---|---|---|
-| B0 | 基线重签（全部受控文档 + ADR） | P0 | 完整历史仓库；代码阶段无要求 | 每份 `baseline` 可在仓库解析，版本表记录重签 |
-| B1 | 追溯对称与口径统一 | P1 | B0 | DOC-REV-02/07/08 关闭，RTM 零差异 |
-| B2 | 数据库与持久层承接文档 | P1 | 阶段二方案定稿 | DOC-REV-03/11 关闭，DBD-006 建立并通过门禁 |
-| B3 | 架构决策与安全文档 | P1 | 架构裁决；阶段三实现稳定 | DOC-REV-04/05/06 关闭 |
-| B4 | 测试、运维、发布重签 | P2 | 阶段五、六、七 | DOC-REV-09 关闭，结论与实际命令一致 |
-| B5 | 域设计与需求补注 | P2 | 阶段三、四 | DOC-REV-10 关闭，引用可解析 |
-
+| 批次 | 主题 | 优先级 | 状态 | 依赖 | 出口条件 |
+|---|---|---|---|---|---|
+| B0 | 基线重签（全部受控文档 + ADR） | P0 | 暂缓，待代码冻结提交 | 完整历史仓库（`git fetch --unshallow`）；代码冻结 | 每份 `baseline` 可在仓库解析，版本表记录重签 |
+| B1 | 追溯对称与口径统一 | P1 | 本轮完成，待评审 | 无 | DOC-REV-02/07/08 关闭，RTM 零差异 |
+| B2 | 数据库与持久层承接文档 | P1 | 准备中：DBD-006 待合并 | 阶段二方案定稿、DBD-006 合入 | DOC-REV-03/11/13 关闭，DBD-006 通过本仓库门禁 |
+| B3 | 架构决策与安全文档 | P1 | 草案完成：清单待架构师裁决 | 架构口径（粒度、范围、目录） | DOC-REV-04/05/06 关闭 |
+| B4 | 测试、运维、发布重签 | P2 | 未启动 | 阶段五、六、七 | DOC-REV-09 关闭，结论与实际命令一致 |
+| B5 | 域设计与需求补注 | P2 | 未启动 | 阶段三、四 | DOC-REV-10 关闭，引用可解析 |
 批次不改变 DES-012 的阶段顺序；B3 的 ADR 裁决必须早于阶段三代码合入，B4 不得早于对应阶段完成。
 
 ### 5.2 受控文档逐篇计划
@@ -359,6 +366,25 @@ classification: internal
 | ADR 索引（`docs/adr/README.md`） | 新增 ADR 后更新索引与批次记录 | 阶段三 | 架构负责人 |
 | 其余 32 篇 | 仅基线重签与链接检查 | 阶段一 | 架构负责人 |
 
+### 5.4 ADR 清单草案（待架构师裁决，不定稿）
+
+原则：只登记候选决策与影响面，不预分配编号、不写决策结论；粒度、范围与目录由架构负责人口径决定。
+
+| 候选 | 决策对象 | 触发来源 | 与既有 ADR 的关系 | 不裁决的后果 |
+|---|---|---|---|---|
+| C1 | querykit 查询构造器：标识符白名单、谓词单一来源、批量写入 | DES-011 第 1、2 节 | 补充 ADR-006（无 ORM）与 ADR-023（方言边界） | 动态 SQL 白名单与批量写入无不可变约束 |
+| C2 | 错误码单一生成源：注册表生成 Go 与前端常量 | DES-011 第 4 节 | 与 ADR-012（OpenAPI 为契约源）同族 | 错误码继续人工同步 |
+| C3 | Provider 字段能力注册表驱动创建与校验 | DES-011 第 6 节 | 与 ADR-037（Provider 双轨）边界交叉，需一并裁决 | 三套详情页与三套校验继续并存 |
+| C4 | 品牌投影单一描述符：登录、注册、定制预览共用 | DES-011 第 8 节 | 无对应既有 ADR | 三处各自解析应用 UI 配置 |
+
+待架构师口径（占位）：
+
+1. 粒度：C1 至 C4 合并为 1 篇"重构横切构件"决策，还是拆分 4 篇？
+2. 编号：若新增，是否从 ADR-041 起连续分配；本计划不预占编号。
+3. 威胁模型复评范围：只覆盖 C1、C3、C4 新增面，还是全量 STRIDE 重跑？
+4. 安全审计报告受控目录与四份子报告命名。
+以上四项未定前，B3 不进入编辑阶段。
+
 ## 6. 依赖阶段与重签时序
 
 ### 6.1 必须等待代码或数据库阶段完成后才能重签
@@ -374,7 +400,7 @@ classification: internal
 
 ### 6.2 可立即执行（不依赖代码变化）
 
-B0 全部基线重签、B1 追溯与口径、DOC-REV-07 表格修复、GOV-001 与 DES-001 的导航补入。这四项只改文档元数据与引用，不改结论语义，可在代码重构并行期间由文档工程师独占文件执行。
+已执行：B1 追溯与口径、DOC-REV-07 表格修复、B3 ADR 清单草案（见第 10 节）。暂缓：B0 基线重签（待代码冻结提交）、GOV-001 与 DES-001 的导航补入（等 B3 编号口径，避免二次改导航）。上述动作只改文档元数据与引用，不改结论语义。
 
 ## 7. 门禁命令与判定口径
 
@@ -417,11 +443,11 @@ B0 全部基线重签、B1 追溯与口径、DOC-REV-07 表格修复、GOV-001 �
 
 | 项 | 需要谁裁决 | 影响 |
 |---|---|---|
-| `DBD-006` 是否新建、范围与编号 | 数据库工程师、架构负责人 | 决定 B2 是否成立；本计划不占用该编号 |
-| 新增 ADR 是合并 1 篇还是拆 4 篇 | 架构负责人 | 决定 B3 的文档数量与索引结构 |
-| 安全审计子报告受控目录（`docs/security/` 或 `docs/audit/`） | 架构负责人 | 决定 ENG-002 模板与 REL-004 清单 |
-| DES-013 编号是否保留给本计划 | 架构负责人 | 若另有规划，需在合并前调整 `doc_id`，避免 ID 改义 |
-| 文档基线统一到 `c2bd02f` 还是后续代码冻结提交 | 架构负责人、发布负责人 | 决定 B0 执行时点；过早重签会再次落后 |
+| `DBD-006` 合入 `develop` 的时点与方式 | 数据库工程师、全栈工程师 | 决定 B2 启动；本计划不复制其正文、不新建编号 |
+| 新增 ADR 的粒度与编号 | 架构负责人 | 决定 B3 的文档数量与索引结构 |
+| 威胁模型复评范围 | 架构负责人、安全负责人 | 决定 ARC-006 重评是全量还是增量 |
+| 安全审计子报告受控目录与命名 | 架构负责人 | 决定 ENG-002 模板与 REL-004 清单 |
+| 文档基线统一到哪个代码冻结提交 | 架构负责人、发布负责人 | 决定 B0 执行时点；过早重签会再次落后 |
 | 阶段二至七的启动时间 | 团队助理 | 本计划不排期，只给出依赖与出口条件 |
 
 ## 9. 附录
