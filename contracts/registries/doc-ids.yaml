@@ -10,7 +10,7 @@
 # - ID 不复用、不改义；path 变化保留同一条目并更新 path，不新增同 ID 条目。
 # - 阶段码集合：GOV/BIZ/REQ/ARC/DBD/DES/ENG/TST/OPS/REL/SEC/ADR。
 version: 1
-updated: '2026-12-19'
+updated: '2026-12-20'
 planned: []
 active:
 - id: GL-IAM-ADR-000
@@ -177,6 +177,22 @@ active:
   stage: ADR
   title: 会话 Cookie 凭据与内部会话主键分离
   path: docs/adr/ADR-040-session-cookie-credential-hash.md
+- id: GL-IAM-ADR-041
+  stage: ADR
+  title: querykit 作为持久层查询与批量写入的唯一装配点
+  path: docs/adr/ADR-041-querykit-persistence-abstraction.md
+- id: GL-IAM-ADR-042
+  stage: ADR
+  title: 错误码单一源：注册表、生成物与写入器边界
+  path: docs/adr/ADR-042-error-code-single-source.md
+- id: GL-IAM-ADR-043
+  stage: ADR
+  title: Provider 字段能力注册表、七分区与 kind 作用域权限键
+  path: docs/adr/ADR-043-provider-fields-permission-keys.md
+- id: GL-IAM-ADR-044
+  stage: ADR
+  title: 租户品牌定制：净化、作用域、CSP 与对比度
+  path: docs/adr/ADR-044-branding-sanitization-scope.md
 - id: GL-IAM-ARC-001
   stage: ARC
   title: 架构导航与事实源
