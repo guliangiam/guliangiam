@@ -9,6 +9,7 @@ import (
 	"github.com/google/uuid"
 
 	domain "github.com/guliangiam/guliangiam/internal/domain/usernotifications"
+	apperrors "github.com/guliangiam/guliangiam/internal/platform/errors"
 	"github.com/guliangiam/guliangiam/internal/platform/outbox"
 	tentxtx "github.com/guliangiam/guliangiam/internal/platform/tenantctx"
 )
@@ -29,6 +30,10 @@ const (
 type InboxEventHandler struct {
 	Service Service
 	Logger  *slog.Logger
+	// Publisher 延迟解析统一发布端口（DES-017）：组合根里 Outbox Worker 先于
+	// 通知发布器启动，若在此处固化 nil，注册欢迎/告警事件会全部投递失败。
+	// nil 表示未装配：处理器返回错误让事件留在 outbox 重投，而不是静默丢弃。
+	Publisher func() Publisher
 }
 
 func NewInboxEventHandler(service Service, logger *slog.Logger) *InboxEventHandler {
@@ -36,6 +41,31 @@ func NewInboxEventHandler(service Service, logger *slog.Logger) *InboxEventHandl
 		logger = slog.Default()
 	}
 	return &InboxEventHandler{Service: service, Logger: logger.With("component", "inbox-event-handler")}
+}
+
+// handledEvent 判断该事件是否由本处理器负责，避免把无关事件也当成未装配错误。
+func (h *InboxEventHandler) handledEvent(item *outbox.OutboxItem) bool {
+	switch {
+	case item.AggregateType == "user" && item.EventType == "user.created":
+		return true
+	case item.AggregateType == "llm_quota" && item.EventType == "ai.quota.exceeded":
+		return true
+	case item.AggregateType == "llm_provider" && item.EventType == "ai.provider.circuit_opened":
+		return true
+	default:
+		return false
+	}
+}
+
+// bindPublisher 在投递时解析发布端口；未装配时返回错误以触发重投。
+func (h *InboxEventHandler) bindPublisher() error {
+	if h.Publisher != nil {
+		h.Service.Publisher = h.Publisher()
+	}
+	if h.Service.Publisher == nil {
+		return apperrors.NewInternal("notification publisher is not configured for inbox events")
+	}
+	return nil
 }
 
 // Handle implements outbox.DeliveryHandler.
@@ -50,6 +80,14 @@ func NewInboxEventHandler(service Service, logger *slog.Logger) *InboxEventHandl
 func (h *InboxEventHandler) Handle(ctx context.Context, item *outbox.OutboxItem) error {
 	if item == nil || item.OrganizationID == nil || *item.OrganizationID == "" {
 		return nil
+	}
+	if !h.handledEvent(item) {
+		return nil
+	}
+	if err := h.bindPublisher(); err != nil {
+		h.Logger.ErrorContext(ctx, "inbox event dropped: publisher not wired",
+			"aggregate_type", item.AggregateType, "event_type", item.EventType, "error", err)
+		return err
 	}
 	organizationID := *item.OrganizationID
 

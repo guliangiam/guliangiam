@@ -39,6 +39,9 @@ type RenderInput struct {
 	// LegacyTitle/LegacyContent 是兼容窗口内调用方自带的文案。
 	LegacyTitle   string
 	LegacyContent string
+	// PreferLegacy 表示调用方显式提供了完整文案（管理面直发/测试发送），
+	// 此时调用方内容优先于注册表规范模板；未提供完整文案时仍走模板链。
+	PreferLegacy bool
 	// LegacyLink 是调用方自带的相对路径（兼容窗口）。
 	LegacyLink string
 	// Version 是已解析到的数据库模板版本（可为 nil）。
@@ -82,6 +85,12 @@ func stripUnresolvedPlaceholders(text string) (string, []string) {
 // 不允许把错误文案发出去（DES-017 §5.4）。
 func Render(input RenderInput) (*RenderOutput, error) {
 	out := &RenderOutput{Variables: map[string]any{}}
+
+	// 管理面直发/测试发送由操作者显式提供标题与正文：这类调用没有业务变量，
+	// 若仍按注册表模板渲染，未带 variables 的合法请求会被判 400。显式内容优先。
+	if input.PreferLegacy && strings.TrimSpace(input.LegacyContent) != "" {
+		return renderLegacy(input)
+	}
 
 	subjectTemplate := ""
 	bodyTemplate := ""
@@ -144,7 +153,8 @@ func Render(input RenderInput) (*RenderOutput, error) {
 func renderLegacy(input RenderInput) (*RenderOutput, error) {
 	title := strings.TrimSpace(input.LegacyTitle)
 	body := strings.TrimSpace(input.LegacyContent)
-	if title == "" || body == "" {
+	// 短信没有标题字段，调用方只给正文是合法请求。
+	if body == "" || (title == "" && input.Channel != ChannelSMS) {
 		return nil, apperrors.NewInvalidArgumentf(
 			"notification event %q has no template; title and content are required", input.EventKey)
 	}

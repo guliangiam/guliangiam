@@ -118,11 +118,11 @@ WHERE d.id = picked.id
 RETURNING ` + deliveryColumns
 
 	// 第二段领取：过期 processing 租约。置回 pending，由下一轮正常领取；
-	// 崩溃不消耗 attempts。
+	// 崩溃不消耗 attempts。参数与调用点一致：$1=limit、$2=now。
 	queryReclaimExpired = `
 WITH picked AS (
     SELECT id FROM guliangiam.notification_deliveries
-    WHERE status = 'processing' AND lease_expires_at < $3
+    WHERE status = 'processing' AND lease_expires_at < $2
     ORDER BY lease_expires_at
     LIMIT $1
     FOR UPDATE SKIP LOCKED
@@ -132,9 +132,9 @@ SET status = 'pending',
     locked_by = NULL,
     locked_at = NULL,
     lease_expires_at = NULL,
-    available_at = $3,
+    available_at = $2,
     revision = d.revision + 1,
-    updated_at = $3
+    updated_at = $2
 FROM picked
 WHERE d.id = picked.id`
 

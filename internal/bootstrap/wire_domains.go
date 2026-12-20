@@ -121,6 +121,7 @@ func wireDomains(
 	workersCtx context.Context,
 	sessionCache cache.SessionCache,
 	casbinManager *casbin.Manager,
+	notificationPublisherSlot *deferredNotificationPublisher,
 ) (AppServices, domainInfraDeps) {
 	clockProvider := clock.SystemClock{}
 	uuidGenerator := platformuuid.V7Generator{}
@@ -153,6 +154,10 @@ func wireDomains(
 	notificationPublisher := appnotifications.NewPublisher(
 		clockProvider, uuidGenerator, unitOfWork, nil, nil, trustedNotificationLinkBase(), nil)
 	notificationPublisher.Locales = notificationLocaleResolver{uow: unitOfWork}
+	// Outbox 收件箱/广播 handler 与 HTTP 路径共用同一发布器实例。
+	if notificationPublisherSlot != nil {
+		notificationPublisherSlot.store(notificationPublisher)
+	}
 	notificationService := appnotifications.NewService(clockProvider, uuidGenerator, unitOfWork).
 		WithPublisher(notificationPublisher)
 	userNotificationUOW, ok := unitOfWork.(appuow.UserNotificationsUoW)

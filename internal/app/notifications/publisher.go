@@ -658,7 +658,10 @@ func (p *Publisher) PublishDirect(ctx context.Context, request DirectSendRequest
 				Variables:     request.Variables,
 				LegacyTitle:   request.Subject,
 				LegacyContent: request.Content,
-				LinkBase:      p.LinkBase,
+				// 直发的 subject/content 由操作者显式提供，优先于注册表模板，
+				// 否则不带 variables 的直发会被模板必填变量校验判 400。
+				PreferLegacy: true,
+				LinkBase:     p.LinkBase,
 			})
 			if renderErr != nil {
 				return renderErr

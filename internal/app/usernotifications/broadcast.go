@@ -4,9 +4,15 @@ import (
 	"context"
 	"strings"
 
+	"github.com/google/uuid"
+
 	domain "github.com/guliangiam/guliangiam/internal/domain/usernotifications"
 	apperrors "github.com/guliangiam/guliangiam/internal/platform/errors"
 )
+
+// broadcastEventNamespace 为 outbox 驱动的广播派生确定性收件箱 ID：Worker 重投
+// 同一条事件时，同一收件人只会命中一次发布幂等，不会产生第二条通知事实。
+var broadcastEventNamespace = uuid.MustParse("d9b0c4f2-1f5d-4a54-9a2b-8f6d3c7e51b4")
 
 // BroadcastCommand sends one administrator-authored message to a set of users.
 // Each recipient gets an independent inbox row (and its own external-channel
@@ -19,6 +25,9 @@ type BroadcastCommand struct {
 	Content        string
 	Link           string
 	AllowReply     bool
+	// IdempotencySeed 非空时按 (seed, userID) 派生每条收件箱记录的幂等键，
+	// 供 outbox 重投场景使用；管理面同步调用保持为空。
+	IdempotencySeed string
 }
 
 // BroadcastResult reports per-recipient outcomes. Partial failure is not an
@@ -49,7 +58,12 @@ func (s Service) Broadcast(ctx context.Context, command BroadcastCommand) (Broad
 
 	result := BroadcastResult{}
 	for _, userID := range recipients {
+		notificationID := ""
+		if seed := strings.TrimSpace(command.IdempotencySeed); seed != "" {
+			notificationID = uuid.NewSHA1(broadcastEventNamespace, []byte(seed+":"+userID)).String()
+		}
 		_, err := s.Publish(ctx, PublishCommand{
+			NotificationID: notificationID,
 			OrganizationID: command.OrganizationID,
 			UserID:         userID,
 			Category:       command.Category,

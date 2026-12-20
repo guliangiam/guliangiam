@@ -9,11 +9,26 @@ import (
 	"strings"
 	"time"
 
+	guuid "github.com/google/uuid"
+
 	appuow "github.com/guliangiam/guliangiam/internal/app/uow"
 	domain "github.com/guliangiam/guliangiam/internal/domain/notifications"
 	apperrors "github.com/guliangiam/guliangiam/internal/platform/errors"
 	"github.com/guliangiam/guliangiam/internal/platform/outbox/providers/audit"
 )
+
+// channelPolicyAuditNamespace 为删除策略派生确定性审计资源 ID。
+//
+// outbox.aggregate_id 是 UUID 列：把事件键（"*" 或 "notifications.broadcast.sent"）
+// 直接当 resource_id 会在写 outbox 时触发 invalid input syntax for type uuid，
+// 使策略 upsert/delete 恒 500。审计语义保留在 payload 的 event_type 字段。
+var channelPolicyAuditNamespace = guuid.MustParse("2f6f1c8e-9a3d-4c57-8f21-6b0d5e7a4c93")
+
+// channelPolicyAuditResourceID 为某租户的事件键生成稳定的审计资源 ID。
+func channelPolicyAuditResourceID(organizationID, eventType string) string {
+	return guuid.NewSHA1(channelPolicyAuditNamespace,
+		[]byte(organizationID+":"+eventType)).String()
+}
 
 // 治理面用例：模板中心、渠道策略、尝试明细、死信重放、测试发送、事件级订阅。
 // 所有写操作都在同一事务内写审计（DES-017 §12.2），审计载荷不含收件人原值。
@@ -212,7 +227,7 @@ func (s Service) CreateTemplate(ctx context.Context, command CreateTemplateComma
 		created = template
 		createdVersion = version
 		return s.auditWrite(ctx, tx, command.Actor, command.OrganizationID,
-			"notification_templates.created", template.ID, eventType,
+			"notification_templates", "notification_templates.created", template.ID, eventType,
 			map[string]any{"channel": string(channel), "locale": locale, "version": next})
 	})
 	if err != nil {
@@ -275,7 +290,8 @@ func (s Service) UpdateTemplateDraft(ctx context.Context, command UpdateTemplate
 			return updateErr
 		}
 		return s.auditWrite(ctx, tx, command.Actor, command.OrganizationID,
-			"notification_templates.updated", version.ID, "", map[string]any{"version": version.Version})
+			"notification_templates", "notification_templates.updated", version.ID, "",
+			map[string]any{"version": version.Version})
 	})
 }
 
@@ -312,7 +328,8 @@ func (s Service) TransitionTemplateVersion(ctx context.Context, action, organiza
 			return apperrors.NewInvalidArgumentf("unsupported template action %q", action)
 		}
 		return s.auditWrite(ctx, tx, actor, organizationID,
-			"notification_templates."+action, versionID, "", map[string]any{"reviewed_by": reviewedBy})
+			"notification_templates", "notification_templates."+action, versionID, "",
+			map[string]any{"reviewed_by": reviewedBy})
 	})
 }
 
@@ -458,9 +475,15 @@ func (s Service) UpsertChannelPolicy(ctx context.Context, command UpsertChannelP
 		if upsertErr := core.NotificationPolicies().Upsert(ctx, policy); upsertErr != nil {
 			return upsertErr
 		}
+		// 审计 resource_id 必须是 UUID（outbox.aggregate_id 为 UUID 列），
+		// 使用策略主键而不是事件键；事件键保留在 payload 里。
 		return s.auditWrite(ctx, tx, command.Actor, command.OrganizationID,
-			"notification_policies.upserted", eventType, "",
-			map[string]any{"channels": len(policy.Items), "enabled": command.Enabled})
+			"notification_channel_policies", "notification_policies.upserted", policyID,
+			"", map[string]any{
+				"event_type": eventType,
+				"channels":   len(policy.Items),
+				"enabled":    command.Enabled,
+			})
 	})
 	if err != nil {
 		return nil, err
@@ -477,8 +500,12 @@ func (s Service) DeleteChannelPolicy(ctx context.Context, organizationID, eventT
 		if err := core.NotificationPolicies().Delete(ctx, organizationID, strings.TrimSpace(eventType)); err != nil {
 			return err
 		}
+		// 删除没有策略主键可引用：用 (租户, 事件键) 派生稳定 UUID，
+		// 避免把 "notifications.broadcast.sent" 这类键写进 UUID 列导致 500。
 		return s.auditWrite(ctx, tx, actor, organizationID,
-			"notification_policies.deleted", eventType, "", map[string]any{})
+			"notification_channel_policies", "notification_policies.deleted",
+			channelPolicyAuditResourceID(organizationID, eventType), "",
+			map[string]any{"event_type": eventType})
 	})
 }
 
@@ -564,7 +591,8 @@ func (s Service) UpdateEventPreferences(ctx context.Context, organizationID, use
 			return err
 		}
 		return s.auditWrite(ctx, tx, actor, organizationID,
-			"notification_subscriptions.updated", userID, "", map[string]any{"items": len(items)})
+			"notification_event_preferences", "notification_subscriptions.updated", userID, "",
+			map[string]any{"items": len(items)})
 	})
 }
 
@@ -628,14 +656,14 @@ func (s Service) auditWrite(
 	ctx context.Context,
 	tx appuow.UnitOfWork,
 	actor Actor,
-	organizationID, action, resourceID, eventType string,
+	organizationID, resourceType, action, resourceID, eventType string,
 	payload map[string]any,
 ) error {
 	return audit.EmbedAuditEvent(
 		s.Clock, tx, ctx,
 		actor.IP, actor.UserAgent, actor.Surface, actor.RequestID, actor.TraceID,
 		organizationID, actor.ID,
-		action, "notification_templates", resourceID,
+		action, resourceType, resourceID,
 		"notification", defaultIfEmpty(eventType, action),
 		payload,
 	)

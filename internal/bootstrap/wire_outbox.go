@@ -18,6 +18,7 @@ import (
 
 	appgateway "github.com/guliangiam/guliangiam/internal/app/aigateway"
 	appauth "github.com/guliangiam/guliangiam/internal/app/auth"
+	appnotifications "github.com/guliangiam/guliangiam/internal/app/notifications"
 	appproviders "github.com/guliangiam/guliangiam/internal/app/providers"
 	appuow "github.com/guliangiam/guliangiam/internal/app/uow"
 	aiuow "github.com/guliangiam/guliangiam/internal/app/uow/ai"
@@ -57,6 +58,9 @@ type outboxDeps struct {
 	OutboxRepo            domainoutbox.Repository
 	SSFSigner             *ssfoutbound.SignerHolder
 	AuditChainWorker      *auditprovider.ChainWorker
+	// NotificationPublisher 是延迟解析的统一通知发布端口：Outbox Worker 与收件箱/
+	// 广播 handler 先于 wireDomains 构造，投递时才取真实实例。
+	NotificationPublisher *deferredNotificationPublisher
 }
 
 // wireOutboxDeps 构造 Outbox/幂等/Webhook/审计链依赖，聚合为 outboxDeps。
@@ -140,11 +144,20 @@ func wireOutboxDeps(ctx context.Context, pool *pgxpool.Pool, mysqlDB *sql.DB, dr
 	billingRepo := aiAccessors.Metering() // Commerce metering_events repo
 	// 个人收件箱事件处理器：领域事件（注册欢迎）与 AI 网关的配额/熔断告警
 	// 共用同一个处理器，保证这些运维事件也出现在通知中心而不是只写审计。
+	// 发布端口由 wireDomains 延迟注入（Outbox Worker 启动更早）。
+	notificationPublisher := &deferredNotificationPublisher{}
 	var inboxHandler *appusernotifications.InboxEventHandler
+	var inboxService appusernotifications.Service
 	if inboxUOW, ok := unitOfWork.(appuow.UserNotificationsUoW); ok {
-		inboxService := appusernotifications.NewService(platformclock.SystemClock{}, platformuuid.V7Generator{}, inboxUOW)
+		inboxService = appusernotifications.NewService(platformclock.SystemClock{}, platformuuid.V7Generator{}, inboxUOW)
 		inboxService.Contacts = notificationContactResolver{uow: inboxUOW}
 		inboxHandler = appusernotifications.NewInboxEventHandler(inboxService, slog.Default())
+		inboxHandler.Publisher = notificationPublisher.load
+		// 管理员广播若经 outbox 异步扇出（aggregate_type=notification），此前没有
+		// 任何 handler，Worker 会逐条转死信并表现为 delivered=0。
+		outboxRegistry[appusernotifications.NotificationBroadcastAggregateType] =
+			appusernotifications.NewNotificationBroadcastOutboxHandler(inboxService, slog.Default()).
+				WithPublisher(notificationPublisher.load)
 	} else {
 		slog.Warn("unit of work does not expose UserNotifications; inbox event fan-out disabled")
 	}
@@ -198,7 +211,30 @@ func wireOutboxDeps(ctx context.Context, pool *pgxpool.Pool, mysqlDB *sql.DB, dr
 		OutboxRepo:            outboxRepo,
 		SSFSigner:             ssfSignerHolder,
 		AuditChainWorker:      auditChainWorker,
+		NotificationPublisher: notificationPublisher,
 	}
+}
+
+// deferredNotificationPublisher 在 wireDomains 构造发布器后回填实例：
+// Outbox Worker 在组合根中先启动，handler 首次投递时才有真实发布端口。
+type deferredNotificationPublisher struct {
+	mu        sync.RWMutex
+	publisher *appnotifications.Publisher
+}
+
+func (d *deferredNotificationPublisher) store(publisher *appnotifications.Publisher) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.publisher = publisher
+}
+
+func (d *deferredNotificationPublisher) load() appusernotifications.Publisher {
+	d.mu.RLock()
+	defer d.mu.RUnlock()
+	if d.publisher == nil {
+		return nil
+	}
+	return d.publisher
 }
 
 // deferredPushNotifier safely bridges runtime assembly: the Outbox worker starts
