@@ -41,7 +41,7 @@ func TestNotificationProviderByID_RequiresOrganization(t *testing.T) {
 	err = svc.PatchNotificationProvider(ctx, PatchNotificationProviderCommand{ID: "provider-1"})
 	assertNotificationProviderInvalidArgument(t, err)
 
-	err = svc.DeleteNotificationProvider(ctx, "", "provider-1")
+	err = svc.DeleteNotificationProvider(ctx, "", "provider-1", Actor{})
 	assertNotificationProviderInvalidArgument(t, err)
 }
 
@@ -104,7 +104,7 @@ func TestDeleteNotificationProvider_ForeignTenantStopsBeforeDelete(t *testing.T)
 		Return(nil, apperrors.NewNotFound("notification provider not found"))
 	// No Delete expectation: a foreign id must never reach the delete.
 
-	err := svc.DeleteNotificationProvider(context.Background(), "org-1", "provider-1")
+	err := svc.DeleteNotificationProvider(context.Background(), "org-1", "provider-1", Actor{})
 	assertNotificationProviderNotFound(t, err)
 }
 
@@ -127,5 +127,5 @@ func TestDeleteNotificationProvider_PassesEntityOrganizationToDelete(t *testing.
 		Return(&notificationproviders.NotificationProvider{ID: "provider-1", OrganizationID: "org-1", Revision: 1}, nil)
 	repo.EXPECT().Delete(gomock.Any(), "provider-1", "org-1").Return(nil)
 
-	require.NoError(t, svc.DeleteNotificationProvider(context.Background(), "org-1", "provider-1"))
+	require.NoError(t, svc.DeleteNotificationProvider(context.Background(), "org-1", "provider-1", Actor{}))
 }

@@ -76,6 +76,13 @@ var (
 		Help:      "Notification rendered content source (template/legacy)",
 	}, []string{"source"})
 
+	// notificationUnknownReconciled 度量 unknown 投递对账的发现量（action 取 stale|error）。
+	notificationUnknownReconciled = promauto.NewCounterVec(prometheus.CounterOpts{
+		Namespace: metricNamespace,
+		Name:      "notification_unknown_reconciled_total",
+		Help:      "Notification unknown delivery outcomes surfaced by the reconciliation job",
+	}, []string{"action"})
+
 	// notificationPublishDegraded 记录频控设施不可用时的降级方向。
 	notificationPublishDegraded = promauto.NewCounterVec(prometheus.CounterOpts{
 		Namespace: metricNamespace,
@@ -117,4 +124,11 @@ func observeLeaseReclaimed(channel Channel) {
 
 func observeQuotaDegraded(mandatory bool) {
 	notificationPublishDegraded.WithLabelValues(strconv.FormatBool(mandatory)).Inc()
+}
+
+func observeUnknownReconciled(action string) {
+	if action == "" {
+		action = "unknown"
+	}
+	notificationUnknownReconciled.WithLabelValues(action).Inc()
 }

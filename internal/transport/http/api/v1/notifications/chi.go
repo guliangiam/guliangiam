@@ -39,6 +39,28 @@ func RegisterChiRoutes(router chi.Router, handler Handler) {
 		route.WriteJSON(w, http.StatusOK, response)
 	})
 
+	router.Get("/api/v1/notifications/legacy", func(w http.ResponseWriter, r *http.Request) {
+		organizationID, err := trustedOrgID(r, r.URL.Query().Get("organizationId"))
+		if err != nil {
+			route.WriteError(w, r, err)
+			return
+		}
+		request := ListNotificationsRequest{
+			Page:           route.QueryInt(r, "page", 1),
+			PageSize:       route.QueryInt(r, "pageSize", route.DefaultPageSize),
+			OrganizationID: organizationID,
+			Status:         r.URL.Query().Get("status"),
+		}
+
+		response, err := handler.ListLegacy(r.Context(), request)
+		if err != nil {
+			route.WriteError(w, r, err)
+			return
+		}
+
+		route.WriteJSON(w, http.StatusOK, response)
+	})
+
 	router.Post("/api/v1/notifications", func(w http.ResponseWriter, r *http.Request) {
 		var request CreateNotificationRequest
 		if err := route.DecodeJSON(r, &request); err != nil {

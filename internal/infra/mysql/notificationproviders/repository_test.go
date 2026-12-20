@@ -40,6 +40,7 @@ func npCols() []string {
 	}
 }
 
+// newNPRow 返回一行 notification_providers 投影（11 列）。
 func newNPRow(t *testing.T) []driver.Value {
 	t.Helper()
 	sealed, err := crypto.GlobalFieldEncryptor().EncryptField("token-123")
@@ -49,6 +50,29 @@ func newNPRow(t *testing.T) []driver.Value {
 		"https://open.larksuite.com/webhook", sealed,
 		npConfigJSON, true, fixedNowNP, fixedNowNP, int64(1),
 	}
+}
+
+// npSecretCols 返回 notification_provider_secrets 的读取投影。
+func npSecretCols() []string {
+	return []string{"provider_id", "id", "secret_name", "value_enc"}
+}
+
+// expectNoSecrets 断言读取路径查询了子表但没有任何行（回落 config 明文）。
+func expectNoSecrets(mock sqlmock.Sqlmock) {
+	mock.ExpectQuery(regexp.QuoteMeta(queryListNotificationProviderSecretsPrefix + "?" + queryListNotificationProviderSecretsSuffix)).
+		WithArgs(sqlmock.AnyArg()).
+		WillReturnRows(sqlmock.NewRows(npSecretCols()))
+}
+
+// expectSecretsRows 断言读取路径返回给定子表行。
+func expectSecretsRows(mock sqlmock.Sqlmock, rows ...[]driver.Value) {
+	result := sqlmock.NewRows(npSecretCols())
+	for _, row := range rows {
+		result.AddRow(row...)
+	}
+	mock.ExpectQuery(regexp.QuoteMeta(queryListNotificationProviderSecretsPrefix + "?" + queryListNotificationProviderSecretsSuffix)).
+		WithArgs(sqlmock.AnyArg()).
+		WillReturnRows(result)
 }
 
 // envelopeSecretArg matches a stored envelope token and verifies it decrypts
@@ -80,6 +104,7 @@ func TestNP_GetByID_Found(t *testing.T) {
 	mock.ExpectQuery(regexp.QuoteMeta(queryGetNotificationProviderByID)).
 		WithArgs(testNPID).
 		WillReturnRows(sqlmock.NewRows(npCols()).AddRow(newNPRow(t)...))
+	expectNoSecrets(mock)
 
 	r := NewRepository(db)
 	p, err := r.GetByID(context.Background(), testNPID)
@@ -138,6 +163,7 @@ func TestNP_List_WithEnabled(t *testing.T) {
 	listArgs := append(append([]driver.Value{}, countArgs...), 20, 0)
 	mock.ExpectQuery(regexp.QuoteMeta(queryListNotificationProviders)).WithArgs(listArgs...).
 		WillReturnRows(sqlmock.NewRows(npCols()).AddRow(newNPRow(t)...))
+	expectNoSecrets(mock)
 
 	r := NewRepository(db)
 	items, total, err := r.List(context.Background(), domain.ListQuery{

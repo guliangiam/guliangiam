@@ -35,6 +35,23 @@
 //	migrate backfill-tenant-topology --dsn "$POSTGRES_DSN" --dry-run  # count missing identities/topologies without writing
 //	migrate backfill-tenant-topology --dsn "$POSTGRES_DSN" --verify   # fail if any active organization still lacks an identity or primary topology
 //
+//	migrate backfill-notification-secrets --dsn "$POSTGRES_DSN" -stage all  # move provider config credentials into notification_provider_secrets
+//	migrate backfill-notification-secrets --dsn "$POSTGRES_DSN" -stage s1   # encrypted insert only (idempotent, never overwrites a row)
+//	migrate backfill-notification-secrets --dsn "$POSTGRES_DSN" -stage s2   # prove the new rows decrypt to the config values; aborts before S3
+//	migrate backfill-notification-secrets --dsn "$POSTGRES_DSN" -stage s3   # remove the migrated keys from config (key name + SHA-256 audited)
+//	migrate backfill-notification-secrets --dsn "$POSTGRES_DSN" --dry-run  # read-only: report what the selected stage would change
+//	migrate backfill-notification-secrets --dsn "$POSTGRES_DSN" --verify   # read-only: fail unless every config credential has a matching row
+//
+// backfill-notification-secrets follows the order fixed by DBD-006 §8-Q11 and
+// must not be reordered: S0 is "deploy the dual-shape read/write code" (already
+// in this release), S1 writes the encrypted rows, S2 re-reads them in an
+// independent transaction and compares the plaintext SHA-256 with config, and
+// only a passing S2 allows S3 to delete the plaintext keys. A failing S2 leaves
+// the plaintext in place — that is the recoverable state — and the command exits
+// non-zero without touching config. MySQL has no incremental migration chain
+// (ADR-023): the repositories implement the same dual-shape read and new-shape
+// write there, but the S1–S3 backfill has to be run manually.
+//
 // Sealed payloads (llm_providers.api_key_sealed, pay_channel_configs.config_sealed)
 // are included by default because an opt-in switch would let an operator rotate
 // every KEK while leaving those values bound to the previous key. They are
@@ -144,8 +161,10 @@ func runWithArgs(argv []string) int {
 		return runBackfillPIISealedColumns(argv)
 	case "backfill-tenant-topology":
 		return runBackfillTenantTopology(argv)
+	case "backfill-notification-secrets":
+		return runBackfillNotificationSecrets(argv)
 	default:
-		fmt.Fprintf(os.Stderr, "unknown command %q: expected up, rollback, status, encrypt-provider-secrets, backfill-encrypted-columns, reencrypt, scan-sealed-payloads, backfill-application-token-signing, encrypt-faceid-secrets, encrypt-credential-secrets, encrypt-sealed-payloads, backfill-pii-sealed-columns, or backfill-tenant-topology\n", command)
+		fmt.Fprintf(os.Stderr, "unknown command %q: expected up, rollback, status, encrypt-provider-secrets, backfill-encrypted-columns, reencrypt, scan-sealed-payloads, backfill-application-token-signing, encrypt-faceid-secrets, encrypt-credential-secrets, encrypt-sealed-payloads, backfill-pii-sealed-columns, backfill-tenant-topology, or backfill-notification-secrets\n", command)
 		return 2
 	}
 }

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"math/rand"
 	"sync"
 	"time"
 
@@ -50,6 +51,10 @@ type Worker struct {
 	LeaseTTL time.Duration
 	// Owner 是租约持有者标识（默认 = 实例级随机 ID）。
 	Owner string
+	// Health 是渠道内 Provider 的进程内熔断状态（DES-010 §6.3）。
+	Health *providerHealth
+	// Rand 返回 [0,n) 的随机数，用于同优先级加权选择；nil 用 math/rand。
+	Rand func(int) int
 
 	// systemTx 由组合根注入：在系统作用域事务内执行 Worker 的 RLS 表读写。
 	// nil 表示直连（单测路径）；生产装配必须注入（DEF-35）。
@@ -90,6 +95,8 @@ func NewWorker(uow appuow.UnitOfWork, factory domain.NotificationFactory, logger
 		BaseRetryDelay:  workerDefaultBaseRetryDelay,
 		MaxRetryDelay:   workerMaxRetryDelay,
 		Owner:           "notification-worker-" + uuid.NewString(),
+		Health:          newProviderHealth(providerHealthFailureThreshold, providerHealthCooldown),
+		Rand:            rand.Intn,
 		stopCh:          make(chan struct{}),
 		logger:          logger.With("component", "notification-worker"),
 	}
@@ -223,25 +230,12 @@ func (w *Worker) deliver(ctx context.Context, delivery *domain.Delivery) bool {
 	defer cancel()
 	itemCtx = tentxtx.System(itemCtx)
 
-	provider, err := w.resolveProvider(itemCtx, delivery)
-	if err != nil {
+	provider, sendErr, latency, deadErr := w.sendWithFailover(itemCtx, delivery)
+	if deadErr != nil {
 		// 配置缺失不是瞬时故障：无限重试只会阻塞队列，直接终态并保留原因。
-		w.finishDead(itemCtx, delivery, ErrorClassPermanent, "provider_unavailable", err.Error())
+		w.finishDead(itemCtx, delivery, ErrorClassPermanent, "provider_unavailable", deadErr.Error())
 		return true
 	}
-
-	send := &domain.SendNotification{
-		Type:           provider.ProviderType,
-		OrganizationID: delivery.OrganizationID,
-		Recipient:      delivery.Recipient,
-		Subject:        delivery.Subject,
-		Content:        delivery.Content,
-		Metadata:       providerMetadata(provider),
-	}
-
-	startedAt := time.Now()
-	sendErr := w.Factory.SendNotification(itemCtx, provider.ProviderType, send)
-	latency := time.Since(startedAt)
 
 	attemptNo := delivery.Attempts + 1
 	fence := domain.ClaimFence{ID: delivery.ID, Owner: w.Owner, Revision: delivery.Revision}
@@ -257,6 +251,7 @@ func (w *Worker) deliver(ctx context.Context, delivery *domain.Delivery) bool {
 	w.logger.WarnContext(itemCtx, "notification delivery failed",
 		"delivery_id", delivery.ID,
 		"channel", delivery.Channel,
+		"provider_id", provider.ID,
 		"error_class", class,
 		"recipient", delivery.RecipientMasked,
 		"error", redact.WrapError(sendErr),
@@ -278,6 +273,78 @@ func (w *Worker) deliver(ctx context.Context, delivery *domain.Delivery) bool {
 		w.finishRetry(itemCtx, delivery, fence, availableAt, class, code, redact.SanitizeText(sendErr.Error()))
 	}
 	return true
+}
+
+// sendWithFailover 依次尝试同一渠道内按 priority/weight/health 排好序的 Provider。
+//
+// 返回最后一个尝试的 Provider、其发送错误与耗时；deadErr 非空表示没有任何可用
+// 配置（不是发送失败，属于运维缺口，直接终态）。
+//
+// unknown 分类不切换：请求可能已经送达，换 Provider 重发会造成重复触达。
+func (w *Worker) sendWithFailover(
+	ctx context.Context,
+	delivery *domain.Delivery,
+) (*providersdomain.NotificationProvider, error, time.Duration, error) {
+	candidates, err := w.resolveProviders(ctx, delivery)
+	if err != nil {
+		if errors.Is(err, errAllProvidersUnhealthy) {
+			// 熔断打开不是配置缺失：按临时失败退避，等冷却后半开探测。
+			return &providersdomain.NotificationProvider{ID: delivery.ProviderID, ProviderType: string(delivery.Channel)},
+				apperrors.NewUnavailable("all notification providers are circuit-open"), 0, nil
+		}
+		return nil, nil, 0, err
+	}
+
+	var (
+		lastProvider *providersdomain.NotificationProvider
+		lastErr      error
+		lastLatency  time.Duration
+	)
+	for index, candidate := range candidates {
+		if index >= providerMaxFailover || ctx.Err() != nil {
+			break
+		}
+		send := &domain.SendNotification{
+			Type:           candidate.ProviderType,
+			OrganizationID: delivery.OrganizationID,
+			Recipient:      delivery.Recipient,
+			Subject:        delivery.Subject,
+			Content:        delivery.Content,
+			Metadata:       providerMetadata(candidate),
+		}
+		startedAt := time.Now()
+		sendErr := w.Factory.SendNotification(ctx, candidate.ProviderType, send)
+		latency := time.Since(startedAt)
+
+		lastProvider = candidate
+		lastErr = sendErr
+		lastLatency = latency
+		if sendErr == nil {
+			w.Health.success(candidate.ID)
+			if index > 0 {
+				w.logger.InfoContext(ctx, "notification delivered after provider failover",
+					"delivery_id", delivery.ID,
+					"channel", delivery.Channel,
+					"provider_id", candidate.ID,
+					"failover_attempts", index)
+			}
+			return lastProvider, nil, lastLatency, nil
+		}
+
+		class, _ := classifySendError(sendErr)
+		w.Health.failure(candidate.ID, time.Now().UTC())
+		if index+1 >= len(candidates) || index+1 >= providerMaxFailover || !failoverEligible(class) {
+			break
+		}
+		w.logger.WarnContext(ctx, "notification provider failed; trying next candidate",
+			"delivery_id", delivery.ID,
+			"channel", delivery.Channel,
+			"provider_id", candidate.ID,
+			"error_class", class,
+			"error", redact.WrapError(sendErr),
+		)
+	}
+	return lastProvider, lastErr, lastLatency, nil
 }
 
 func (w *Worker) timeout() time.Duration {
@@ -317,20 +384,28 @@ func maxAttemptsOf(delivery *domain.Delivery) int {
 	return 6
 }
 
-// resolveProvider 在投递时解析 Provider（不是入队时），以便感知入队后的健康变化。
-func (w *Worker) resolveProvider(ctx context.Context, delivery *domain.Delivery) (*providersdomain.NotificationProvider, error) {
-	var provider *providersdomain.NotificationProvider
+// errAllProvidersUnhealthy 表示渠道有启用的 Provider，但全部处于熔断/摘除状态。
+// 它与「没有任何启用的 Provider」不同：后者是运维配置缺失（终态），前者应当退避
+// 等待冷却后半开探测，否则一次供应商抖动会把这批投递全部死信。
+var errAllProvidersUnhealthy = errors.New("all notification providers are unhealthy")
+
+// resolveProviders 在投递时解析同渠道候选（不是入队时），以便感知入队后的健康
+// 变化。返回顺序即尝试顺序：priority 升序，同优先级按 weight 加权随机。
+func (w *Worker) resolveProviders(ctx context.Context, delivery *domain.Delivery) ([]*providersdomain.NotificationProvider, error) {
+	var (
+		items []*providersdomain.NotificationProvider
+	)
 	err := w.withSystemTx(ctx, func(ctx context.Context, tx appuow.UnitOfWork) error {
 		if delivery.ProviderID != "" {
 			item, getErr := tx.NotificationProviders().GetByID(ctx, delivery.ProviderID)
 			if getErr != nil {
 				return getErr
 			}
-			provider = item
+			items = []*providersdomain.NotificationProvider{item}
 			return nil
 		}
 		enabledOnly := true
-		items, _, listErr := tx.NotificationProviders().List(ctx, providersdomain.ListQuery{
+		list, _, listErr := tx.NotificationProviders().List(ctx, providersdomain.ListQuery{
 			OrganizationID: delivery.OrganizationID,
 			Page:           1,
 			PageSize:       200,
@@ -339,31 +414,56 @@ func (w *Worker) resolveProvider(ctx context.Context, delivery *domain.Delivery)
 		if listErr != nil {
 			return listErr
 		}
-		for _, item := range items {
-			if item.ProviderType == string(delivery.Channel) {
-				provider = item
-				return nil
-			}
-		}
+		items = list
 		return nil
 	})
 	if err != nil {
 		return nil, err
 	}
-	if provider == nil {
+
+	// BE-B-3 纵深防御：任何路径写入的行都不得借用其他租户的凭据。
+	for _, item := range items {
+		if item == nil {
+			continue
+		}
+		if item.OrganizationID != delivery.OrganizationID {
+			return nil, apperrors.NewForbidden("notification provider organization mismatch")
+		}
+	}
+
+	now := time.Now().UTC()
+	candidates := selectProviderCandidates(items, delivery.Channel, w.Health, now, w.rand)
+	if len(candidates) == 0 {
+		if providerExistsForChannel(items, delivery.Channel) {
+			return nil, errAllProvidersUnhealthy
+		}
 		return nil, apperrors.NewUnavailablef("no enabled notification provider for channel %s", delivery.Channel)
 	}
-	// BE-B-3 纵深防御：任何路径写入的行都不得借用其他租户的凭据。
-	if provider.OrganizationID != delivery.OrganizationID {
-		return nil, apperrors.NewForbidden("notification provider organization mismatch")
+	result := make([]*providersdomain.NotificationProvider, 0, len(candidates))
+	for _, candidate := range candidates {
+		result = append(result, candidate.Provider)
 	}
-	if !provider.IsEnabled {
-		return nil, apperrors.NewUnavailable("notification provider is disabled")
+	return result, nil
+}
+
+// providerExistsForChannel 判断「有该渠道的启用行，只是被健康/权重规则筛掉」。
+func providerExistsForChannel(items []*providersdomain.NotificationProvider, channel Channel) bool {
+	for _, item := range items {
+		if item == nil || !item.IsEnabled {
+			continue
+		}
+		if Channel(item.ProviderType) == channel {
+			return true
+		}
 	}
-	if provider.ProviderType == "" {
-		return nil, apperrors.NewUnavailable("notification provider has no type")
+	return false
+}
+
+func (w *Worker) rand(n int) int {
+	if w.Rand != nil {
+		return w.Rand(n)
 	}
-	return provider, nil
+	return rand.Intn(n)
 }
 
 // providerMetadata 把 Provider 配置投影成适配器需要的元数据。

@@ -24,6 +24,22 @@ func (h Handler) List(ctx context.Context, request ListNotificationsRequest, act
 	return presenter.NewListResponse(items, request.Page, request.PageSize, total), nil
 }
 
+// ListLegacy 只读地列出遗留 notifications 表；与 List（投递台账）并列，
+// 便于旧 id/旧页面继续查阅历史记录。
+func (h Handler) ListLegacy(ctx context.Context, request ListNotificationsRequest) (ListNotificationsResponse, error) {
+	items, total, err := h.Service.ListLegacyNotifications(ctx, appnotifications.ListNotificationsQuery{
+		OrganizationID: request.OrganizationID,
+		Status:         request.Status,
+		Page:           request.Page,
+		PageSize:       request.PageSize,
+	})
+	if err != nil {
+		return ListNotificationsResponse{}, err
+	}
+
+	return presenter.NewListResponse(items, request.Page, request.PageSize, total), nil
+}
+
 func (h Handler) Create(ctx context.Context, request CreateNotificationRequest, actor appnotifications.Actor) (*appnotifications.NotificationDTO, error) {
 	return h.Service.CreateNotification(ctx, appnotifications.CreateNotificationCommand{
 		OrganizationID: request.OrganizationID,

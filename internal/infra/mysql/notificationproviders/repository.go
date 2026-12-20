@@ -42,7 +42,14 @@ func (r Repository) getByID(ctx context.Context, query string, args ...any) (*do
 		}
 		return nil, err
 	}
-	return rowToDomain(row)
+	provider, err := rowToDomain(row)
+	if err != nil {
+		return nil, err
+	}
+	if err := r.applyPageSecrets(ctx, []*domain.NotificationProvider{provider}); err != nil {
+		return nil, err
+	}
+	return provider, nil
 }
 
 // List 分页列出 NotificationProvider。
@@ -92,6 +99,15 @@ func (r Repository) List(ctx context.Context, q domain.ListQuery) ([]*domain.Not
 	if rowsErr := rows.Err(); rowsErr != nil {
 		return nil, 0, rowsErr
 	}
+	// 子表查询复用同一个 DBTX（事务内就是同一条连接），先显式关闭游标再查，
+	// 避免 MySQL 的 commands out of sync。
+	if err := rows.Close(); err != nil {
+		return nil, 0, err
+	}
+
+	if err := r.applyPageSecrets(ctx, items); err != nil {
+		return nil, 0, err
+	}
 
 	return items, total, nil
 }
@@ -111,7 +127,11 @@ func (r Repository) Create(ctx context.Context, provider *domain.NotificationPro
 		provider.WebhookURL, accessToken, config, provider.IsEnabled,
 		provider.CreatedAt, provider.UpdatedAt, provider.Revision,
 	)
-	return err
+	if err != nil {
+		return err
+	}
+	// 凭据只写子表：config 已在 app 层分区，Secrets 是本次提交的完整密钥集合。
+	return r.replaceProviderSecrets(ctx, provider)
 }
 
 // Update 更新 NotificationProvider（乐观锁）。
@@ -152,7 +172,7 @@ func (r Repository) Update(ctx context.Context, provider *domain.NotificationPro
 		return err
 	}
 	provider.Revision = newRevision
-	return nil
+	return r.replaceProviderSecrets(ctx, provider)
 }
 
 // Delete 删除 NotificationProvider（organization_id 谓词防止跨租户删除）。

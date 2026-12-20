@@ -30,16 +30,19 @@ func (h Handler) Get(ctx context.Context, organizationID, id string) (*Notificat
 	return &typed, nil
 }
 
-func (h Handler) Create(ctx context.Context, request CreateNotificationProviderRequest) error {
-	return h.Service.CreateNotificationProvider(ctx, request.toCommand())
+func (h Handler) Create(ctx context.Context, request CreateNotificationProviderRequest, actor appnotificationproviders.Actor) error {
+	command := request.toCommand()
+	command.Actor = actor
+	return h.Service.CreateNotificationProvider(ctx, command)
 }
 
-func (h Handler) Patch(ctx context.Context, organizationID, id string, request PatchNotificationProviderRequest) error {
+func (h Handler) Patch(ctx context.Context, organizationID, id string, request PatchNotificationProviderRequest, actor appnotificationproviders.Actor) error {
 	command := request.toCommand(id)
 	command.OrganizationID = organizationID
+	command.Actor = actor
 	return h.Service.PatchNotificationProvider(ctx, command)
 }
 
-func (h Handler) Delete(ctx context.Context, organizationID, id string) error {
-	return h.Service.DeleteNotificationProvider(ctx, organizationID, id)
+func (h Handler) Delete(ctx context.Context, organizationID, id string, actor appnotificationproviders.Actor) error {
+	return h.Service.DeleteNotificationProvider(ctx, organizationID, id, actor)
 }

@@ -361,6 +361,10 @@ if [[ "${RUN_CODE_CHECKS:-0}" == "1" ]]; then
   # 结构版本号 V2，任何把所有 V{n}__*.sql 一律当结构迁移的跑法都会把种子注入生产；
   # 运行时也没有迁移账本，无法回答"该库处于哪个结构版本"（实际入口为 cmd/migrate）。
   run_gate check-migrations bash scripts/check-migrations.sh
+  # 通知模板种子 ↔ 事件目录：contracts/registries/notification-events.yaml 是规范文案
+  # 唯一事实源，运行期渲染在租户未定制时读平台模板（organization_id IS NULL）。种子
+  # 文案/变量白名单/checksum 漂移会让线上继续发旧文案，且审校与回滚比对失效。
+  run_gate check-notification-seed-templates python3 scripts/check_notification_seed_templates.py
   run_gate check-db-conventions bash scripts/check-db-conventions.sh
   # 默认值的方言可移植性：TEXT 携带默认值在 MySQL 不可表达，只减不增；
   # LONGTEXT 显式「无上界」故禁止默认值（OPEN-API-12）。

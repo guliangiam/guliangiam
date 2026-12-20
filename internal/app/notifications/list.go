@@ -2,6 +2,7 @@ package notifications
 
 import (
 	"context"
+	"strings"
 
 	domain "github.com/guliangiam/guliangiam/internal/domain/notifications"
 )
@@ -46,6 +47,61 @@ func (s Service) ListNotifications(ctx context.Context, query ListNotificationsQ
 		dtos = append(dtos, toDeliveryDTO(item))
 	}
 	return dtos, total, nil
+}
+
+// ListLegacyNotifications 只读地返回遗留 notifications 表中的历史记录。
+//
+// 存在的理由：GET /api/v1/notifications 已切到投递台账，历史页面缓存与外部集成
+// 仍可能按旧 id 查阅记录；这条兼容读取让旧数据可见，而不必把台账语义倒退回
+// recipient 模糊检索。
+//
+// 约束：
+//   - keyword 恒为空：旧实现对 recipient 做模糊检索，等于把收件人当搜索键，
+//     既是 PII 泄露面又无法走索引（DES-010 §12.3）。
+//   - 只返回脱敏收件人（RecipientMasked）与 RecipientSet，绝不返回明文 recipient
+//     或 metadata（Variable 快照可能含链接与个人信息）。
+//   - RenderSource 固定 "legacy"，调用方可据此区分台账行与历史行。
+func (s Service) ListLegacyNotifications(ctx context.Context, query ListNotificationsQuery) ([]*NotificationDTO, int64, error) {
+	if err := requireOrganizationID(query.OrganizationID); err != nil {
+		return nil, 0, err
+	}
+	items, total, err := s.UOW.Notifications().List(ctx, query.OrganizationID, query.Status, "", query.Page, query.PageSize)
+	if err != nil {
+		return nil, 0, err
+	}
+	dtos := make([]*NotificationDTO, 0, len(items))
+	for _, item := range items {
+		dtos = append(dtos, toLegacyDTO(item))
+	}
+	return dtos, total, nil
+}
+
+// toLegacyDTO 把遗留 notifications 行投影成管理面 DTO。
+//
+// 遗留表没有台账的渠道状态机与尝试计数，因此只填两表同源的字段；
+// 空收件人保持空掩码（不落 redact 占位符），免得 RecipientSet 误报 true。
+func toLegacyDTO(n *domain.Notification) *NotificationDTO {
+	if n == nil {
+		return nil
+	}
+	masked := ""
+	if strings.TrimSpace(n.Recipient) != "" {
+		masked = maskRecipient("", n.Recipient)
+	}
+	return &NotificationDTO{
+		ID:              n.ID,
+		OrganizationID:  n.OrganizationID,
+		Channel:         n.Channel,
+		ProviderKind:    n.ProviderKind,
+		RenderSource:    string(domain.RenderSourceLegacy),
+		Subject:         n.Subject,
+		Content:         n.Content,
+		RecipientMasked: masked,
+		RecipientSet:    masked != "",
+		Status:          n.Status,
+		CreatedAt:       n.CreatedAt,
+		UpdatedAt:       n.UpdatedAt,
+	}
 }
 
 // ListDeliveryAttempts 返回一条投递的尝试明细。

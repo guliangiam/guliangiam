@@ -29,7 +29,11 @@ func TestRepository_List_DecryptsAccessToken(t *testing.T) {
 	require.NoError(t, err)
 
 	mockDB := &shared.MockDBTX{
-		QueryFn: func(_ context.Context, _ string, _ ...any) (pgx.Rows, error) {
+		QueryFn: func(_ context.Context, sql string, _ ...any) (pgx.Rows, error) {
+			if sql == queryListNotificationProviderSecrets {
+				// 该行没有 secret 子表行：读取回落到 config 明文行为。
+				return shared.NewMockRows(nil), nil
+			}
 			return shared.NewMockRows([][]any{{
 				"np-001", "org-001", "ses", "email", "https://hooks.example.com",
 				sealed, []byte(`{}`), true, nil, nil, int64(1),

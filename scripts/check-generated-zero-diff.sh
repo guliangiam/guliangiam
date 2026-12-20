@@ -159,6 +159,7 @@ run_generator_check "数据库设计字典" "$ROOT/scripts/gen_database_dictiona
 run_generator_check "强制改密豁免路由集（Go）" "$ROOT/scripts/gen_password_change_exempt.py"
 run_generator_check "品牌色板镜像（antd 主题 TS）" "$ROOT/scripts/gen_brand_palette.py"
 run_generator_check "OAuth 授权类型闭集（Go + 前端 TS）" "$ROOT/scripts/gen_grant_types.py"
+run_generator_check "通知频控配额（Go）" "$ROOT/scripts/gen_notification_quota.py"
 
 # 生成物不得嵌入易变日期：日期跨日变化会让零差异门禁在没有任何内容变更时变红。
 if grep -q '生成日期' "$ROOT/docs/traceability-matrix.md"; then

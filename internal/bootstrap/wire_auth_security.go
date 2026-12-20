@@ -72,9 +72,11 @@ type authSecurityDeps struct {
 	Captcha            *captcha.Factory
 	Notification       *notification.Factory
 	NotificationWorker *appnotifications.Worker
-	Sender             *messaging.SenderFactory
-	RemoteJWKS         *platformjwks.RemoteJWKSCache
-	ProviderCache      *appproviders.MessagingProviderCache
+	// NotificationReconciler 对账超期 unknown 投递（已 Start，只留痕不重发）。
+	NotificationReconciler *appnotifications.Reconciler
+	Sender                 *messaging.SenderFactory
+	RemoteJWKS             *platformjwks.RemoteJWKSCache
+	ProviderCache          *appproviders.MessagingProviderCache
 }
 
 // wireAuthSecurity 构造认证/安全基础设施并聚合为 authSecurityDeps。
@@ -87,6 +89,7 @@ type authSecurityDeps struct {
 //   - Captcha            → Infra.CaptchaFactory
 //   - Notification       → Infra.NotificationFactory
 //   - NotificationWorker → Workers.NotificationWorker（已 Start）
+//   - NotificationReconciler → Workers.NotificationReconciler（已 Start，跟随 ctx）
 //   - Sender             → Infra.SenderFactory
 //   - RemoteJWKS         → 联邦信任远程 JWKS 缓存
 func wireAuthSecurity(
@@ -244,25 +247,28 @@ func wireAuthSecurity(
 		return verificationService.ConsumeMfaCodeTx(ctx, tx, organizationID, verificationType, recipient, code, expectedUserID)
 	})
 
-	notificationFactory, notificationWorker := registerNotificationProviders(
+	notificationFactory, notificationWorker, notificationReconciler := registerNotificationProviders(
 		senderFactory, emailProvider, smsProvider, unitOfWork,
 	)
 	wirePushMfaNotifier(authService, notificationFactory)
 	notificationWorker.Start(ctx)
+	// unknown 投递对账与 Worker 同生命周期：Start 不阻塞，ctx 取消即退出。
+	notificationReconciler.Start(ctx)
 
 	return authSecurityDeps{
-		WAF:                wafMiddleware,
-		IPRules:            ipRulesMiddleware,
-		JWTIssuer:          jwtIssuer,
-		JWKS:               jwksProvider,
-		Enforcer:           enforcerService,
-		Verification:       verificationService,
-		Captcha:            captchaFactory,
-		Notification:       notificationFactory,
-		NotificationWorker: notificationWorker,
-		Sender:             senderFactory,
-		RemoteJWKS:         federationJWKSCache,
-		ProviderCache:      providerCache,
+		WAF:                    wafMiddleware,
+		IPRules:                ipRulesMiddleware,
+		JWTIssuer:              jwtIssuer,
+		JWKS:                   jwksProvider,
+		Enforcer:               enforcerService,
+		Verification:           verificationService,
+		Captcha:                captchaFactory,
+		Notification:           notificationFactory,
+		NotificationWorker:     notificationWorker,
+		NotificationReconciler: notificationReconciler,
+		Sender:                 senderFactory,
+		RemoteJWKS:             federationJWKSCache,
+		ProviderCache:          providerCache,
 	}, nil
 }
 

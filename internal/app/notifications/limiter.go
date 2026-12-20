@@ -29,26 +29,37 @@ type QuotaRule struct {
 	Limit   int64
 }
 
-// 默认配额（与 contracts/registries/limits.yaml 的 notification_quota 分组一致）。
-// 单元测试断言两处数值相等，防止注册表与代码漂移。
+// 默认配额由 contracts/registries/limits.yaml 的 notification_quota 分组生成
+// （scripts/gen_notification_quota.py → quota_generated.go），常量名与数值保持
+// 既有导出契约；单测断言生成物与常量一致，防止注册表与代码漂移。
 const (
-	DefaultSMSHourlyLimit   int64 = 5
-	DefaultSMSDailyLimit    int64 = 20
-	DefaultEmailHourlyLimit int64 = 20
-	DefaultEmailDailyLimit  int64 = 100
-
 	quotaHour = time.Hour
 	quotaDay  = 24 * time.Hour
 )
 
 // DefaultQuotaRules 返回一期生效的配额规则：短信与邮件受限，站内信不限量。
+//
+// 规则表来自生成物，这里返回副本，避免调用方（含测试）改写全局表后污染其他用例；
+// 登记为不限量的渠道（站内信兜底）一律不出规则——兜底渠道被限流等于让用户
+// 彻底收不到通知。
 func DefaultQuotaRules() []QuotaRule {
-	return []QuotaRule{
-		{Channel: ChannelSMS, Window: quotaHour, Limit: DefaultSMSHourlyLimit},
-		{Channel: ChannelSMS, Window: quotaDay, Limit: DefaultSMSDailyLimit},
-		{Channel: ChannelEmail, Window: quotaHour, Limit: DefaultEmailHourlyLimit},
-		{Channel: ChannelEmail, Window: quotaDay, Limit: DefaultEmailDailyLimit},
+	rules := make([]QuotaRule, 0, len(quotaRegistryRules))
+	for _, rule := range quotaRegistryRules {
+		if quotaChannelUnlimited(rule.Channel) {
+			continue
+		}
+		rules = append(rules, rule)
 	}
+	return rules
+}
+
+func quotaChannelUnlimited(channel Channel) bool {
+	for _, item := range quotaUnlimitedChannels {
+		if item == channel {
+			return true
+		}
+	}
+	return false
 }
 
 // QuotaDecision 是一次频控裁决。
