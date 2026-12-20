@@ -1365,6 +1365,51 @@ items:
     closed: true
 
 
+  - id: OPEN-API-122
+    status: open
+    surface: DATA
+    severity: medium
+    impact: "V1 是一次性冻结基线，不回滚：`db/rollback` 只有 V2–V33 共 32 个 down，V1 down 自首次提交起就不存在。原先把“基线缺 down”当作缺口，会让回滚演练与迁移门禁对同一事实给出相反判定。2026-12-19 架构师确认决策为 V1 不可回滚、回滚由备份/PITR 重建；ADR-022 已升 1.1.0 并新增决策 8，两个门禁按预期跳过 V1 缺失 down。对应 DBD-006 差距 DBP-12 的 E 迁移与发布类。"
+    gap: "决策：V1 不可回滚；残留缺口为 `__down.sql` 与 `.down.sql` 命名不一致——`scripts/gen_schema.py` 的 `ROLLBACK_DDL`（`db/rollback/V1__guliangiam_schema_init__down.sql`）与 `MYSQL_ROLLBACK_PATH`（`db/mysql/V1__guliangiam_schema_init__down.sql`）仍声明双下划线命名，而 `scripts/check-migrations.sh`、`scripts/dev/check-rollback-independence.sh` 与 `db/rollback` 实际文件使用 `V{N}__{desc}.down.sql`。该命名漂移不产生当前失败（V1 不生成 down），但会让后续物化 V1 down 或新增方言回滚时按错误路径生成/校验。"
+    current_disposition: "责任角色：数据库工程师（DBA）。保持 open。2026-12-19 已按架构裁决落地：ADR-022 升 1.1.0 新增决策 8（V1 不生成 down、回滚由备份/PITR 重建、命名统一为 `V{N}__{desc}.down.sql`）；`scripts/dev/check-rollback-independence.sh` 改为 V1 down 存在才验证删除 schema，缺失时打印 `PASS: V1 forward-only baseline, rollback by restore` 并计入通过；`scripts/check-migrations.sh` 既有 V1 forward-only pass 语义经确认并由新增 `scripts/test_check_migrations.py` 覆盖（无 V1 down 通过、缺 V2 down 仍失败）；`db/rollback/README.md` 增补目录说明。仍 open 的唯一原因是生成器常量尚未改成统一命名，属代码改动，另批处理。"
+    close_condition: "命名约定统一且生成器与门禁使用同一命名：`scripts/gen_schema.py` 的 `ROLLBACK_DDL` 与 `MYSQL_ROLLBACK_PATH` 改为 `V{N}__{desc}.down.sql`（或移除不再需要的常量），`scripts/check-migrations.sh`、`scripts/dev/check-rollback-independence.sh` 与 `db/rollback` 实际文件保持同名约定；`gen_schema.py --check` 与迁移门禁对该命名的判定一致，仓库中不再有 `__down.sql` 残留声明或引用；V1 forward-only 语义由 ADR-022 决策 8 固定，不要求也不生成 V1 down。"
+    code_reference: docs/database/gap-register.md#35-e-迁移与发布 + scripts/gen_schema.py + scripts/dev/check-rollback-independence.sh + scripts/check-migrations.sh + db/rollback
+    closed: false
+
+  - id: OPEN-API-123
+    status: closed
+    surface: DATA
+    severity: high
+    impact: "`scripts/check-schema-consistency.sh` 在 `set -euo pipefail` 下用 `CHECK_OUTPUT=$(python3 ...)` 捕获输出，命令失败会先触发 errexit 直接退出，导致 FAIL 分支的差异输出永远不打印：实测缺 `oxfmt` 时脚本只输出两行标题后 exit 1。该脚本是 ADR-022 的 Schema 一致性门禁，静默失败会把“环境缺依赖”与“DDL 真实漂移”都变成无诊断红灯，CI 无法定位。对应 DBD-006 差距 DBP-14 所在的 C 标识符与列名安全/E 迁移与发布交界。"
+    gap: "脚本第 57–58 行 `CHECK_OUTPUT=$(...)` 与 `CHECK_RC=$?` 在 `set -e` 下不可达 FAIL 分支；同仓 `check-generated-zero-diff.sh` 用临时日志 + `run_generator_check` 规避了同类问题。当前环境 `web/node_modules` 缺失（`oxfmt` 不可用），实测输出仅为「Schema 一致性门禁 (ADR-022)」标题后 exit 1，未打印任何原因。"
+    current_disposition: "责任角色：架构负责人。已修复并关闭（2026-12-19）。`scripts/check-schema-consistency.sh` 改为先把生成器输出落到临时文件（`mktemp` + `set +e` 包裹）再判定退出码，失败分支不再被 errexit 跳过；失败时先打印诊断分类，再打印定位行与末 40 行原始输出。分类为四类：依赖缺失（含缺失依赖名与 `pnpm --dir web install` 前置）、产物漂移（逐条列出差异文件路径）、生成器异常退出（打印末行与退出码）、无输出异常。实测本环境缺 `oxfmt` 时输出「分类: 生成器依赖缺失」与含 `oxfmt` 的诊断行并 exit 1；副本夹具注入漂移/依赖缺失/未知异常/无输出四类故障均非零退出且命中对应分类，正常路径仍 PASS。门禁判据范围未缩减（仍为 postgresql `gen_schema.py --check`）。"
+    close_condition: "人为注入失败（临时改动某 DDL 字符，或移除 `oxfmt` 模拟依赖缺失）时：脚本非零退出，且输出至少一行可定位诊断（差异文件名或缺失依赖名）；修复后脚本 PASS 并保留逐方言校验；不缩减其作为 ADR-022 门禁的判据范围。"
+    code_reference: docs/database/gap-register.md#35-e-迁移与发布 + scripts/check-schema-consistency.sh + scripts/check-generated-zero-diff.sh + scripts/gen_schema.py
+    closed: true
+
+  - id: OPEN-API-124
+    status: open
+    surface: DATA
+    severity: medium
+    impact: "`scripts/gen_schema.py --check` 在渲染前端契约类型时调用 `web/node_modules/.bin/oxfmt` 格式化，未安装前端依赖时四个方言的 `--check` 全部抛 `RuntimeError` 退出：实测 postgresql/mysql/gaussdb/kingbasees 均因「未找到 oxfmt」失败，四方言 DDL 与 Schema 的零差异无法被证明，只能以 `check-schema-parity.py`（声明↔产物结构等价）作为间接证据。对应 DBD-006 差距 DBP-04/DBP-14 的产物零差异判定前提。"
+    gap: "`gen_schema.py::_oxfmt`（约第 1385 行）在 `web/node_modules/.bin/oxfmt` 不存在时直接 raise，使 DDL 渲染路径与前端 TS 格式化耦合；`check-schema-consistency.sh` 与 `check-generated-zero-diff.sh` 都依赖该命令，因此在无 `pnpm --dir web install` 的环境中两条门禁同时失效。"
+    current_disposition: "责任角色：研发负责人。保持 open。可选方向：①把前端 TS 产物格式化与 DDL/迁移渲染解耦（DDL 零差异不依赖 oxfmt，或按产物类型跳过前端格式化）；②显式前置检查：启动时检测 `oxfmt`，缺失则以固定退出码与「需先 `pnpm --dir web install`」提示 fail-fast，并在 CI 与文档声明该前置步骤。任选其一都须保证已安装前端依赖时行为不变。"
+    close_condition: "满足其一并留证：①不安装前端依赖（无 `web/node_modules`）时 `python3 scripts/gen_schema.py --dialect postgresql --check` 仍能判定 DDL 零差异并返回 0/1，`check-schema-consistency.sh` 可用；②脚本对缺失 `oxfmt` 做显式前置检查，输出可执行的前置命令并以固定退出码 fail-fast，`check-generated-zero-diff.sh` 与 CI 声明该前置。两种方案都不得让零差异判定在缺依赖时静默通过。"
+    code_reference: docs/database/gap-register.md#35-e-迁移与发布 + scripts/gen_schema.py + scripts/check-schema-consistency.sh + scripts/check-generated-zero-diff.sh + web/package.json
+    closed: false
+
+  - id: OPEN-API-125
+    status: open
+    surface: DATA
+    severity: medium
+    impact: "PG 依赖集成测试未统一 build tag：31 个测试文件带 `//go:build integration`，但 `internal/infra/postgres/otel_instrumented_test.go` 无 tag 直接 `pgxpool.Ping`，无数据库环境执行 `go test ./internal/infra/postgres/...` 稳定失败 4 项（`TestDBTX_DBTX_Exec_Integration`、`TestDBTX_DBTX_QueryRow_Integration`、`TestDBTX_SessionsRepo_Integration`、`TestDBTX_Transaction_Integration`）。DBD-006 v1.1.0 已把这 4 项记为环境依赖，但仍使“无库环境 go test ./... 全绿”不可达，真实回归信号被固定红灯掩盖。对应 DBD-006 差距 DBP-12 的验证基础设施前置。"
+    gap: "实测无 PostgreSQL 时 4 个 `TestDBTX_*` 全部报 `pgxpool.Ping — Postgres not reachable`（`/tmp/.s.PGSQL.5432` 缺失）；同目录其余集成测试已用 `integration` tag 隔离。缺少统一约定使新测试作者难以判断该加 tag 还是跳过，也让 CI 无法区分“环境缺库”与“代码回归”。"
+    current_disposition: "责任角色：测试负责人。保持 open。修复方向为给该文件补 `//go:build integration` 并核查同包其他无 tag 但依赖真实库的用例；在测试策略/AGENTS 固定「需要真实库的用例必须带 `integration` tag」的约定；CI 分别执行默认套件与 `-tags=integration` 套件，禁止用删除用例或放宽断言换取绿灯。"
+    close_condition: "无数据库环境下 `go test ./...` 全绿（不再出现 `pgxpool.Ping` 失败）；有数据库时 `go test -tags=integration ./internal/infra/postgres/...` 覆盖范围不减少（原 4 个 `TestDBTX_*` 仍执行并通过）；tag 约定写入测试策略或 AGENTS，且未通过删除用例、跳过断言或降低基线达成。"
+    code_reference: docs/database/gap-register.md#35-e-迁移与发布 + internal/infra/postgres/otel_instrumented_test.go + scripts/dev/validate_schema_replay.sh
+    closed: false
+
+
 discipline:
   - "引用形态：代码注释与文档写作 '开放项注册表 OPEN-<面>-<序号>' 或直接写标识"
   - "禁止未登记标识：任何 OPEN-* 标识必须存在于本表"
