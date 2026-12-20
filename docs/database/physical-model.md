@@ -236,6 +236,8 @@ MySQL 的真实升级需另行制定经评审的受控迁移、备份、回滚�
 12. [support — 工单、消息与表单](../generated/database/support.md)
 13. [workload — 身份池、联邦信任与服务账号](../generated/database/workload.md)
 
-## 通知域结构提案
+## 通知域结构定稿
 
-`[目标设计]` 通知投递需要租约列（`locked_by`/`locked_at`/`lease_expires_at`）、退避调度列（`available_at`）与幂等键唯一约束，现有 `notifications` 表不具备这些列；模板、渠道策略、尝试明细与抑制表尚不存在。表、列、索引、部分唯一约束与方言差异的完整提案见[通知与多渠道触达数据模型提案](notification-model-proposal.md)，其全部内容标注为**待数据库工程师评审**，尚未转写为 `contracts/schema/*.yaml` 声明，也未生成迁移。评审重点为：扩展旧表还是新建台账、平台默认模板的 RLS 表达、唯一键中 NULL 的替代、部分唯一索引在 MySQL 的等价实现、`SKIP LOCKED` 在双方言下的独立实现，以及高增长台账的分区与清理窗口。
+`[目标设计]` 通知投递需要租约列（`locked_by`/`locked_at`/`lease_expires_at`）、退避调度列（`available_at`）与幂等键唯一约束，现有 `notifications` 表不具备这些列，且其 `provider_id NOT NULL` + `ON DELETE CASCADE` 与“可空 + 保留历史”相反。数据库评审定稿：**新建 `notification_deliveries` 与 `notification_delivery_attempts`，`notifications` 冻结为遗留表**；模板、模板版本、渠道策略、抑制与 Provider 密钥子表同样新增。定稿设计（含 Q1–Q12 裁定、索引定义、方言差异与 PostgreSQL 18 实测证据）见[通知与多渠道触达数据模型](notification-model-proposal.md)，尚未转写为 `contracts/schema/*.yaml` 声明，也未生成迁移。
+
+物理层的四个关键结论：**唯一性用哨兵列而非 NULL**（复合唯一键不约束 NULL，实测两条平台行并存）；**“至多一个 published”用部分唯一索引**，MySQL 由生成器落 STORED 生成列 + 复合唯一；**一期不按月分区**（分区表主键必须含分区键，`id` 单列主键与尝试明细外键同时失效，且生成器只输出 `PARTITION BY` 不创建分区）；**索引按活跃行设计**（领取用 `(status, available_at)` 部分索引，5 万行时仅 96 kB，全表 7.2 MB）。

@@ -1,7 +1,7 @@
 ---
 doc_id: GL-IAM-DES-010
 title: 通知与多渠道触达：渠道策略、模板、投递可靠性与第三方 IM 绑定
-version: 1.0.0
+version: 1.0.1
 status: draft
 owner: 架构负责人
 approver: null
@@ -45,6 +45,7 @@ classification: internal
 | 版本 | 日期 | 编制/修改角色 | 修改说明 | 评审/批准 |
 |---|---|---|---|---|
 | 1.0.0 | 2026-12-20 | 架构负责人 | 首次建立通知渠道策略、模板本地化、投递可靠性与 IM 绑定的目标设计与分期方案 | 待评审 |
+| 1.0.1 | 2026-12-20 | DBA/架构 | 按 DBD-006 数据库评审定稿回改结构相关表述：投递台账为新建表、`notifications` 冻结、幂等事实表、密钥子表、绑定状态列、保留期与分区结论 | 数据库评审通过（DBA） |
 
 ## 1. 上下文与需求映射
 
@@ -263,8 +264,8 @@ flowchart LR
 
 | 粒度 | 语义 | 兼容处理 |
 |---|---|---|
-| `(category, channel)` | 现有行为，分类级开关 | 保持，作为默认值 |
-| `(event_type, channel)` | 事件级覆盖，优先级高于分类级 | 新增可选行，缺失时回落到分类级 |
+| `(category, channel)` | 现有行为，分类级开关 | 保持 `notification_preferences` 原样（其唯一键是普通 UNIQUE 约束，生成器不支持就地改定义） |
+| `(event_type, channel)` | 事件级覆盖，优先级高于分类级 | 新增表 `notification_event_preferences`，缺失时回落到分类级 |
 | `(channel)` 全局退订 | 退订该渠道全部非必达消息 | 新增 `notification_suppressions` 行表达 |
 
 退订来源必须区分：**用户自主退订**、**渠道侧反馈**（邮件硬退信、投诉、短信上行退订）、**管理员封禁**。渠道侧反馈进入抑制表并带 `reason` 与 `expires_at`，且不可被用户偏好覆盖（否则会持续向已投诉地址发信，损害发信域声誉）。
@@ -350,7 +351,7 @@ locale 解析链（首个命中即用）：请求显式指定（管理面预览/
 | wecom_app | `wecom_app` | 企业微信 UserID | 应用消息（文本/markdown/卡片） | errcode | 不提供逐条回执 | 需可信 IP 与 agentid；离职成员发送失败 |
 | dingtalk | `dingtalk`（群机器人）/ 工作通知 | webhook 或 userid | markdown/卡片 | HTTP 状态 + errcode | 不提供 | 群机器人需加签；工作通知需应用权限 |
 | lark（飞书） | `lark` | webhook 或 open_id | 富文本卡片 | HTTP 状态 + code | 不提供 | 自定义机器人有频次限制 |
-| qq | 未注册专用适配器 | openid / 群号 | 纯文本/卡片 | 视接入形态 | 视接入形态 | `[待确认]` 见 §19-Q4 |
+| qq | 未注册专用适配器 | openid / 群号 | 纯文本/卡片 | 视接入形态 | 视接入形态 | `[待确认]` 见 §19.2-Q11 |
 | 其他（slack/telegram 等） | 已注册 | webhook/token | 文本 | HTTP 状态 | 不提供 | 主要为运维告警用途，非用户触达 |
 
 矩阵的使用约束：**产品文案不得宣称矩阵之外的保证**。例如公众号不提供逐条送达回执，因此“已送达”只能表述为“已提交至平台”。
@@ -380,7 +381,9 @@ Provider 选择在投递时进行（不是入队时），以保证入队后发�
 |---|---|---|---|
 | 非敏感参数 | `config` JSONB | host、port、from、corp_id、agent_id、app_id、template_code、sign_name、region | 原样返回 |
 | 单一主 secret | `access_token`（已信封加密，AAD 绑定 `table/column/id`） | SMTP 口令、应用 secret、机器人 token | `accessTokenSet` + `accessTokenMasked` |
-| 多 secret | `config_secret_refs`（提案）或独立 secret 行 | 需要同时保存多个密钥的 Provider | 每项 `xxxSet` + `xxxMasked` |
+| 多 secret | `notification_provider_secrets`（独立密钥行，DBD-006 §4.8） | 需要同时保存多个密钥的 Provider | 每项 `xxxSet` + `xxxMasked` |
+
+`[目标设计]` 密钥载体已由数据库评审从“`config_secret_refs` JSONB”改判为独立子表：单列 JSONB 装多个密文不满足 `DefaultEncryptedColumns` 的“一列一个信封”轮换假设，且并发改多键存在 JSONB 读改写竞争。回填顺序（先写新载体 → 独立事务校验可解 → 再清明文）见 DBD-006 §8-Q11。
 
 迁移约束：`Push MFA` 从同一 `config` 读取 `clientSecret`/`clientSecret2`（见 `internal/app/notificationproviders/mapper.go` 注释），凭据分区改造**不得**改变该读取契约，否则会破坏推送 MFA。分期做法是先“读兼容双形态、写只写新形态”，再在下一版本收敛读取路径。
 
@@ -388,15 +391,13 @@ Provider 选择在投递时进行（不是入队时），以保证入队后发�
 
 ### 7.1 领取与租约
 
-投递台账的领取沿用 Outbox 已验证的 SQL 形态（`internal/infra/postgres/outbox/sql.go` 的 `sqlLockBatch`）：
+投递台账的领取沿用 Outbox 已验证的 SQL 形态（`internal/infra/postgres/outbox/sql.go` 的 `sqlLockBatch`），但**不沿用单个 `OR` 条件**：定稿要求两段式领取（先 `pending`/`retry_wait`，再过期 `processing`），使两段各自命中部分索引 `(status, available_at) WHERE status IN (...)`（DBD-006 §4.5，实测 5 万行时该索引 96 kB）。
 
 ```sql
 WITH picked AS (
     SELECT id FROM notification_deliveries
-    WHERE (status = 'pending' AND available_at <= now())
-       OR (status = 'processing'
-           AND (lease_expires_at IS NULL OR lease_expires_at < now()))
-    ORDER BY available_at ASC, created_at ASC
+    WHERE status IN ('pending','retry_wait') AND available_at <= now()
+    ORDER BY available_at, created_at
     LIMIT $1
     FOR UPDATE SKIP LOCKED
 )
@@ -408,10 +409,12 @@ WHERE id IN (SELECT id FROM picked)
 RETURNING ...;
 ```
 
+过期租约回收是同一形态的第二条语句（`status = 'processing' AND lease_expires_at < now()`），不与上一条合并。
+
 不变量：
 
 1. **租约 TTL > 单项超时 × 批次大小**。Outbox 已在 `NewWorker` 中固化该约束（`internal/platform/outbox/worker.go`），通知 worker 必须采用同一裁决，否则串行投递未完成租约即过期，行被第二副本重复领取。
-2. **确认必须带 fencing**：`WHERE id = $1 AND locked_by = $2 AND revision = $3 AND status = 'processing'`。丢失租约的旧持有者不得把行标记为成功。
+2. **确认必须带 fencing**：`WHERE id = $1 AND locked_by = $2 AND revision = $3 AND status = 'processing'`，并校验影响行数为 1。丢失租约的旧持有者不得把行标记为成功。实测该语句在 `locked_by` 不匹配时影响 0 行且**不报错**，因此“影响行数 = 1”必须作为成功判据，不能只看无错误。
 3. **进程内并发上限**：单副本可并发投递，但总并发受 `max_inflight` 限制，避免单副本打满外部渠道配额。
 
 ### 7.2 批次与超时解耦
@@ -446,9 +449,11 @@ RETURNING ...;
 
 | 层 | 键 | 作用 |
 |---|---|---|
-| 请求级 | `(organization_id, idempotency_key)` | 同一业务动作重复提交不产生第二条通知事实 |
-| 投递级 | `hash(event_id, user_id, channel)` 唯一 | Outbox 重投、worker 接管、人工重放不产生第二次外部副作用 |
+| 请求级 | `(organization_id, idempotency_key)` on `notification_events` | 同一业务动作重复提交不产生第二条通知事实 |
+| 投递级 | `(organization_id, idempotency_key)` on `notification_deliveries`（`hash(event_id, user_id|recipient_hash, channel)`）唯一 | Outbox 重投、worker 接管、人工重放不产生第二次外部副作用 |
 | 消费级 | Provider 侧 message id | 对账与去重（外部回调时） |
+
+`[目标设计]` 请求级幂等必须有承载行：`notification_events` 是“一次发布 = 一条事实”的表，投递行通过 `event_id` 挂在它下面（DBD-006 §4.1）。原设计只把 `event_id` 当裸 UUID，请求级判重无处落地。
 
 `user_notifications` 已有 `ExistsBySource` 作为事件级判重，保留并统一到同一套键派生规则，避免“收件箱去重了但外部渠道双发”。
 
@@ -469,7 +474,7 @@ RETURNING ...;
 
 必达不意味着“无限量”。即使安全事件也必须经过：事件级去重窗口、收件人级日上限（防攻击者用失败登录把受害者淹没）、渠道可用性判断。`auth.login.failed` 的现有实现已经体现这一取向：只在触发锁定时通知，而不是每次失败都通知（见 `notification-events.yaml` 注释）。
 
-依赖不可用时的处置方向：频控计数（Redis）不可用时，**必达类别继续投递**（安全告警不能因为计数设施故障而静默），非必达类别降级为仅站内信，并记录降级指标与告警。该取向改变安全默认值，需产品与安全负责人确认，登记为 §19-Q2。
+依赖不可用时的处置方向：频控计数（Redis）不可用时，**必达类别继续投递**（安全告警不能因为计数设施故障而静默），非必达类别降级为仅站内信，并记录降级指标与告警。该取向改变安全默认值，需产品与安全负责人确认，登记为 §19.2-Q10。
 
 ## 9. 状态回执与状态机
 
@@ -549,7 +554,7 @@ sequenceDiagram
 
 ### 10.3 存储与租户隔离
 
-`notification_channel_bindings` 现有列 `(organization_id, user_id, channel, external_id, verified)`，目标扩展：`bind_status`（`pending/verified/expired/revoked`）、`verified_at`、`verification_token_hash`、`verification_expires_at`、`external_id_type`、`union_id`、`last_used_at`。RLS 沿用现有启用状态；MySQL 无 RLS，仓储必须显式带 `organization_id` 与 `user_id` 谓词。
+`notification_channel_bindings` 现有列 `(organization_id, user_id, channel, external_id, verified)`，目标扩展（数据库评审定稿，DBD-006 §4.9）：`bind_status`（`pending/verified/expired/revoked`）、`verified_at`、`verification_token_hash`、`verification_expires_at`、`external_id_type`、`union_id`、`last_used_at`，并新增“已验证外部身份在租户内唯一”的部分唯一约束 `(organization_id, channel, external_id) WHERE bind_status='verified'`。RLS 沿用现有启用状态；MySQL 无 RLS，仓储必须显式带 `organization_id` 与 `user_id` 谓词。`verification_expires_at` 会使该表命中 `lifecycle.yaml` 的 expires_at 覆盖类，必须同时补生命周期条目。
 
 ### 10.4 不可用时的降级
 
@@ -650,7 +655,7 @@ Provider CRUD 的审计字段当前为空（G-12），属于“写了审计但�
 | 绑定记录 | 跟随用户生命周期，撤销后保留墓碑字段 | 防重放与合规 |
 | 抑制表 | 跟随渠道声誉需要（邮件投诉长期） | 发信域声誉 |
 
-清理必须分批、有 LIMIT、幂等、可续跑，且在执行前检查法律保全与未处置死信（对齐 `docs/design/infrastructure/platform.md` §10）。具体天数属数据库/合规评审项，登记 §19-Q6。
+清理必须分批、有 LIMIT、幂等、可续跑，且在执行前检查法律保全与未处置死信（对齐 `docs/design/infrastructure/platform.md` §10）。天数已由数据库评审定稿为 90/30/≥365（DBD-006 §8-Q7），并须登记 `lifecycle.yaml` 的四个新增分组；清理顺序为“尝试 → 台账 → 事件”，`deliveries.event_id` 的 `RESTRICT` 外键会阻止在有死信时误删事件行。合规最短保留期仍属待确认项，登记 §19.2-Q15。
 
 ## 15. 分期边界、迁移与兼容策略
 
@@ -684,7 +689,7 @@ Provider CRUD 的审计字段当前为空（G-12），属于“写了审计但�
 
 ### 15.3 迁移策略
 
-**结构**：只做加法。新增列可空或带默认值；新增表独立；`notifications.provider_id` 由 `NOT NULL` 放宽为可空（支持“入队时尚未确定 Provider”与 Provider 删除后的历史保留）。所有 DDL 走 `contracts/schema/*.yaml` → 生成器 → 迁移链，具体提案见 [通知数据模型提案](../../database/notification-model-proposal.md)，**待数据库工程师评审**。
+**结构**：只做加法。新增列可空或带默认值；新增表独立。**台账不扩展旧表**：数据库评审定稿为新建 `notification_deliveries`，`notifications` 在原位冻结为遗留表（`provider_id NOT NULL` + `ON DELETE CASCADE` 与目标语义相反，且明文 `recipient` 的加密回填必须在应用侧一次性重写），最终删除需单独批准。所有 DDL 走 `contracts/schema/*.yaml` → 生成器 → 迁移链，定稿设计见 [通知数据模型](../../database/notification-model-proposal.md)，**已通过数据库评审**。
 
 **数据回填**：
 
@@ -743,7 +748,7 @@ Provider CRUD 的审计字段当前为空（G-12），属于“写了审计但�
 |---|---|---|
 | 新增 ADR | `docs/adr/ADR-041-notification-channel-orchestration.md` | 渠道编排、模板版本化、租约投递、绑验证四项决策 |
 | 新增 DES | 本文（GL-IAM-DES-010） | 通知域详细设计 |
-| 新增 DBD | `docs/database/notification-model-proposal.md`（GL-IAM-DBD-006） | 表结构提案，待 DBA 评审 |
+| 新增 DBD | `docs/database/notification-model-proposal.md`（GL-IAM-DBD-006） | 表结构定稿设计（数据库评审通过，含 Q1–Q12 裁定与 PostgreSQL 实测证据） |
 | 更新 DES | `docs/design/README.md`（DES-001） | 文档地图与下游清单加入 DES-010 |
 | 更新 DES | `docs/design/infrastructure/platform.md`（DES-007） | §8.2 增加符合性判定与本文的指针 |
 | 更新 DES | `docs/design/frontend/console.md`（DES-009） | 模板中心、策略配置、台账与绑定验证页面合同 |
@@ -793,26 +798,28 @@ OpenAPI 由路由声明生成（ADR-012），因此下表先列路由声明，�
 | `contracts/registries/errors.yaml` | 新增模板未发布、绑定未验证、频控超限等错误码 |
 | `contracts/registries/permissions.yaml` | 新增 `notification-templates`、`notification-policies` 资源与动作 |
 | `contracts/registries/provider-kinds.yaml` | 明确 IM 渠道 `managed_via` 与 `consumer_table` |
-| `contracts/schema/80_governance.yaml` | 新增模板、策略、投递、尝试、抑制表；扩展绑定与台账列（见 DBD-006） |
+| `contracts/schema/80_governance.yaml` | 新增 `notification_events`、`notification_templates`、`notification_template_versions`、`notification_channel_policies(+items)`、`notification_deliveries`、`notification_delivery_attempts`、`notification_suppressions`、`notification_provider_secrets`、`notification_event_preferences`；扩展绑定表列（见 DBD-006 §4） |
 
 上述注册表与 Schema 变更**尚未实施**，本文只提出提案；实施须走各自门禁（`check-registry-sync.py`、`check-migrations.sh`、`check-generated-zero-diff.sh`）。
 
 ## 19. 数据库评审事项与未决问题
 
-### 19.1 待数据库工程师评审
+### 19.1 数据库评审结论（已定稿）
 
-| 编号 | 事项 | 需要评审的判定 |
+数据库专业评审已完成，判定项 Q1–Q12 的结论、证据与迁移顺序写在 [DBD-006 §8](../../database/notification-model-proposal.md)。本文原列的结构问题按评审结论收敛如下：
+
+| 本文原问题 | 定稿结论 | 依据 |
 |---|---|---|
-| Q1 | `notifications` 扩展 vs 新建 `notification_deliveries` | 扩展可减少迁移面但背负旧语义；新建可清晰表达 claim/lease，但需数据迁移与双写窗口 |
-| Q2 | `provider_id` 放宽为可空 | 与 `on_delete: CASCADE` 的冲突；建议改 `RESTRICT` + 逻辑删除，需确认历史数据无孤儿 |
-| Q3 | 幂等键唯一约束的选择性与索引成本 | `hash(event_id, user_id, channel)` 的分布；是否需按 `organization_id` 前置分区键 |
-| Q4 | 投递台账的分区与归档 | 高增长表是否按 `created_at` 月分区（ADR-011），死信是否独立表 |
-| Q5 | 模板表的部分唯一索引 | PG 与 MySQL 对“同键唯一 published”的表达差异 |
-| Q6 | 保留天数 | 90/30/365 的建议值与合规要求、清理任务的批大小 |
-| Q7 | JSONB 字段的约束表达 | 渠道计划、变量 schema 是否可加 `CHECK` 或仅应用层校验 |
-| Q8 | 方言差异 | MySQL 无 RLS 时的显式谓词与索引；GaussDB/KingbaseES 的部分索引支持 |
+| Q1 `notifications` 扩展 vs 新建台账 | **新建 `notification_deliveries`**；旧表冻结、最终单独批准删除 | DBD-006 Q2 |
+| Q2 `provider_id` 放宽为可空与 `CASCADE` 冲突 | 新表用 `SET NULL`；旧表**不改外键**（生成器不支持改外键动作），改为停写 + 窗口内禁删 Provider | DBD-006 Q12、P2 |
+| Q3 幂等键唯一约束的选择性 | 请求级与投递级各自唯一；索引以 `organization_id` 前置 | DBD-006 §4.1、§4.5 |
+| Q4 台账分区与死信是否独立表 | **一期不分区**；死信不单独建表，用 `status='dead'` 部分索引 + 长保留 | DBD-006 Q10 |
+| Q5 模板“同键唯一 published”的方言差异 | PG 部分唯一索引，MySQL 由生成器落 STORED 生成列 + 复合唯一 | DBD-006 Q8 |
+| Q6 保留天数 | 台账 90 天、尝试 30 天、死信 ≥365 天；批 5000 行 × ≤20 批 | DBD-006 Q7 |
+| Q7 JSONB 字段约束表达 | 不加 `jsonb_typeof` 类 CHECK（无 MySQL 等价），变量 schema 校验留在应用层 | DBD-006 §7 |
+| Q8 方言差异 | 无 RLS 侧显式谓词 + 独立领取 SQL；国产库不新增承诺 | DBD-006 §7 |
 
-结构提案详见 [通知数据模型提案](../../database/notification-model-proposal.md)，其中所有 DDL 均标注“提案，未生成迁移”。
+**实现前必须先落地的生成器能力**（DBD-006 §1 的 P1–P4）：每表多 RLS 策略、已有表外键动作变更、MySQL 实机验证、加密列登记顺序。P1 未落地前，模板/版本/抑制三表**不得**写入 `contracts/schema/`，否则会在“平台行可读”与“平台行不可写”之间二选一。
 
 ### 19.2 未决问题
 

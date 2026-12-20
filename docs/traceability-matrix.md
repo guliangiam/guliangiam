@@ -493,7 +493,7 @@
 | `AC-NOTIF-002` | `docs/acceptance-criteria.md`, `docs/design/infrastructure/notification.md` |
 | `AC-NOTIF-003` | `docs/acceptance-criteria.md`, `docs/architecture/data-flow-and-integration.md`, `docs/design/infrastructure/notification.md` |
 | `AC-NOTIF-004` | `docs/acceptance-criteria.md`, `docs/design/infrastructure/notification.md` |
-| `AC-NOTIF-005` | `docs/acceptance-criteria.md`, `docs/architecture/threat-model.md`, `docs/design/infrastructure/notification.md` |
+| `AC-NOTIF-005` | `docs/acceptance-criteria.md`, `docs/architecture/threat-model.md`, `docs/database/notification-model-proposal.md`, `docs/design/infrastructure/notification.md` |
 | `AC-NOTIF-006` | `docs/acceptance-criteria.md`, `docs/architecture/security-architecture.md`, `docs/architecture/threat-model.md`, `docs/design/infrastructure/notification.md` |
 | `AC-NOTIF-007` | `docs/acceptance-criteria.md`, `docs/architecture/threat-model.md`, `docs/design/infrastructure/notification.md` |
 | `AC-NOTIF-008` | `docs/acceptance-criteria.md`, `docs/design/infrastructure/notification.md` |
@@ -593,11 +593,11 @@
 | `008` | `docs/acceptance-criteria.md`, `docs/adr/ADR-008-outbox.md`, `docs/adr/ADR-030-scim-outbound-jml-provisioning.md`, `docs/adr/ADR-041-notification-channel-orchestration.md`, `docs/architecture/data-flow-and-integration.md` ... (+3) |
 | `009` | `docs/adr/ADR-009-kms-vault.md`, `docs/adr/ADR-031-region-residency-sm-crypto-audit-chain.md`, `docs/architecture/security-architecture.md`, `docs/architecture/technology-decisions.md`, `docs/design/infrastructure/platform.md` |
 | `010` | `docs/adr/ADR-010-redis-cache.md`, `docs/architecture/resilience-and-multi-region.md`, `docs/architecture/technology-decisions.md`, `docs/design/infrastructure/platform.md`, `docs/requirements/functional.md` |
-| `011` | `docs/adr/ADR-011-time-partitioning.md`, `docs/architecture/technology-decisions.md`, `docs/design/infrastructure/notification.md`, `docs/requirements/data.md` |
+| `011` | `docs/adr/ADR-011-time-partitioning.md`, `docs/architecture/technology-decisions.md`, `docs/database/notification-model-proposal.md`, `docs/requirements/data.md` |
 | `012` | `docs/adr/ADR-012-openapi-source.md`, `docs/architecture/technology-decisions.md`, `docs/design/infrastructure/notification.md` |
 | `013` | `docs/adr/ADR-013-session-state-machine.md`, `docs/architecture/technology-decisions.md`, `docs/design/auth/authentication.md` |
 | `014` | `docs/acceptance-criteria.md`, `docs/adr/ADR-014-token-binding.md`, `docs/architecture/technology-decisions.md`, `docs/design/auth/authentication.md` |
-| `015` | `docs/acceptance-criteria.md`, `docs/adr/ADR-009-kms-vault.md`, `docs/adr/ADR-015-key-version-rotation.md`, `docs/architecture/technology-decisions.md`, `docs/design/infrastructure/platform.md` ... (+3) |
+| `015` | `docs/acceptance-criteria.md`, `docs/adr/ADR-009-kms-vault.md`, `docs/adr/ADR-015-key-version-rotation.md`, `docs/architecture/technology-decisions.md`, `docs/database/notification-model-proposal.md` ... (+4) |
 | `016` | `docs/acceptance-criteria.md`, `docs/adr/ADR-016-rls-tenant-isolation.md`, `docs/architecture/security-architecture.md`, `docs/architecture/technology-decisions.md`, `docs/architecture/threat-model.md` |
 | `017` | `docs/adr/ADR-017-domain-events.md`, `docs/architecture/data-flow-and-integration.md`, `docs/architecture/technology-decisions.md`, `docs/design/infrastructure/platform.md` |
 | `018` | `docs/acceptance-criteria.md`, `docs/adr/ADR-018-unified-idempotency.md`, `docs/architecture/data-flow-and-integration.md`, `docs/architecture/technology-decisions.md`, `docs/design/frontend/console.md` ... (+5) |
@@ -605,7 +605,7 @@
 | `020` | `docs/adr/ADR-020-slo-error-budget.md`, `docs/architecture/observability.md`, `docs/architecture/technology-decisions.md`, `docs/operations/monitoring-and-alerting.md` |
 | `021` | `docs/adr/ADR-021-environment-variable-semantics.md`, `docs/architecture/technology-decisions.md` |
 | `022` | `docs/GuliangIAM-开发规范.md`, `docs/acceptance-criteria.md`, `docs/adr/ADR-006-no-orm.md`, `docs/adr/ADR-022-declarative-schema-versioned-migration.md`, `docs/architecture/README.md` ... (+8) |
-| `023` | `docs/adr/ADR-023-multi-dialect-abstraction.md`, `docs/architecture/technology-decisions.md`, `docs/business/business-case.md`, `docs/database/README.md`, `docs/database/persistence-portability.md` ... (+4) |
+| `023` | `docs/adr/ADR-023-multi-dialect-abstraction.md`, `docs/architecture/technology-decisions.md`, `docs/business/business-case.md`, `docs/database/README.md`, `docs/database/notification-model-proposal.md` ... (+5) |
 | `024` | `docs/acceptance-criteria.md`, `docs/adr/ADR-024-rebac-relation-tuple-authz.md`, `docs/architecture/technology-decisions.md`, `docs/design/governance/identity-governance.md`, `docs/requirements/functional.md` |
 | `025` | `docs/adr/ADR-025-iga-jit-access-lifecycle.md`, `docs/architecture/technology-decisions.md`, `docs/design/governance/identity-governance.md` |
 | `026` | `docs/adr/ADR-026-workload-identity-federation.md`, `docs/architecture/technology-decisions.md`, `docs/design/governance/identity-governance.md`, `docs/design/protocol/protocols.md`, `docs/requirements/functional.md` |
@@ -643,7 +643,7 @@
 | `OPEN-API-11` | `contracts/registries/open-items.yaml` |
 | `OPEN-API-110` | `docs/architecture/data-flow-and-integration.md`, `docs/architecture/resilience-and-multi-region.md`, `docs/architecture/security-architecture.md`, `docs/design/iam/core.md`, `contracts/registries/open-items.yaml` |
 | `OPEN-API-111` | `contracts/registries/open-items.yaml` |
-| `OPEN-API-112` | `docs/database/persistence-portability.md`, `docs/release/delivery-validation-report.md`, `contracts/registries/open-items.yaml` |
+| `OPEN-API-112` | `docs/database/notification-model-proposal.md`, `docs/database/persistence-portability.md`, `docs/release/delivery-validation-report.md`, `contracts/registries/open-items.yaml` |
 | `OPEN-API-113` | `contracts/registries/open-items.yaml` |
 | `OPEN-API-114` | `contracts/registries/open-items.yaml` |
 | `OPEN-API-115` | `contracts/registries/open-items.yaml` |

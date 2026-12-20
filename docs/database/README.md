@@ -14,6 +14,7 @@ downstream:
 - GL-IAM-DBD-003
 - GL-IAM-DBD-004
 - GL-IAM-DBD-005
+- GL-IAM-DBD-006
 related:
 - docs/engineering/document-control.md
 - docs/engineering/document-templates.md
@@ -41,6 +42,7 @@ classification: internal
 | 版本 | 日期 | 编制/修改角色 | 修改说明 | 评审/批准 |
 |---|---|---|---|---|
 | 1.0.0 | 2026-12-13 | DBA/架构 | 建立 DBD-001 至 DBD-005 的数据库模型、物理结构、持久化移植与证据边界 | 待评审 |
+| 1.0.1 | 2026-12-20 | DBA/架构 | 文档地图与下游清单登记 DBD-006（通知与多渠道触达数据模型定稿） | 数据库评审通过（DBA） |
 
 ## 目的与范围
 
@@ -57,6 +59,7 @@ classification: internal
 | DBD-003 | [逻辑模型](logical-model.md) | 逻辑实体的键、不变量、引用完整性、生命周期和敏感级别如何裁决 | 领域研发、安全、DBA |
 | DBD-004 | [物理模型](physical-model.md) | 物理 schema、索引、约束、方言类型、存储核验和迁移链如何组织 | DBA、后端研发、SRE |
 | DBD-005 | [持久化与可移植性](persistence-portability.md) | Repository、UoW、方言、租户过滤、错误映射及真实库准入如何衔接 | 后端研发、架构、测试、DBA |
+| DBD-006 | [通知与多渠道触达数据模型](notification-model-proposal.md) | 通知域的模板、策略、投递台账、尝试、抑制与密钥子表如何建，Q1–Q12 的裁定与证据是什么 | 后端研发、DBA、安全、SRE |
 
 GaussDB/openGauss 的专项静态审查见 [gaussdb-review.md](../../.trae/documents/sdlc-evidence/gaussdb-review.md)。该报告给出逐模块审查范围、冻结边界和解除条件，不替代真实实例验收。
 

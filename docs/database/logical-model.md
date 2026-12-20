@@ -63,7 +63,9 @@ classification: internal
 | `idempotency_keys` | `id` | 可信租户/主体/路径/方法/请求指纹维度的唯一约束 | 同键不同请求体冲突；执行中与完成响应可恢复；过期清理不替代业务唯一约束 |
 | `identity_pools`、`federation_trusts`、`service_accounts` | 各自 `id` | 组织内名称；服务账号 `client_id` 全局唯一 | 信任与身份池同租户；服务账号密钥仅存哈希；外部 issuer/subject 的验证不属于表约束 |
 | `tickets`、`access_lifecycle` | 各自 `id` | 审批、JIT 授权及回收相关键 | 审批与授权是不同聚合；requester/role/ticket/enforcer/policy 等历史引用按注册表保留 |
-| `user_notifications`、`notifications`、`notification_preferences`、`notification_channel_bindings` | 各自 `id`；绑定以 `(user_id, channel, external_id)` 唯一 | 收件箱以 `(source_type, source_id)` 判重；投递以幂等键唯一 | 收件箱是用户可见事实、投递台账是外部副作用事实，两者不可互相替代；`verified` 只能由验证结果写入，绑定按租户隔离。`[目标设计]` 新增模板版本、渠道策略、投递尝试、抑制表与投递幂等键，提案见[通知与多渠道触达数据模型提案](notification-model-proposal.md) |
+| `user_notifications`、`notification_preferences`、`notification_channel_bindings`、`notification_event_preferences` | 各自 `id`；绑定以 `(user_id, channel, external_id)` 唯一；已验证外部身份再以 `(organization_id, channel, external_id)` 部分唯一；偏好分两级：分类级保持 `(user_id, category, channel)`，事件级 `(user_id, event_type, channel)` | 收件箱以 `(source_type, source_id)` 判重 | 收件箱是用户可见事实，与外部投递事实不可互相替代；`verified` 只能由验证结果写入，绑定按租户隔离 |
+| `notification_events`、`notification_deliveries`、`notification_delivery_attempts` | 事实 `id`；投递 `(organization_id, idempotency_key)` 唯一；尝试 `(delivery_id, attempt_no)` 唯一 | 投递 `event_id` 挂在事实下；尝试 `delivery_id` 级联于投递 | 三层幂等：事实级去重发布、投递级防重复外部副作用、尝试级只追加；`notifications` 为遗留表，冻结写入，不再演进 |
+| `notification_templates`、`notification_template_versions`、`notification_channel_policies`、`notification_suppressions` | 模板以 `(scope_organization_id, event_type, channel, locale)` 唯一（平台默认行 `organization_id IS NULL` 由哨兵列承载唯一性）；版本 `(template_id, version)` 唯一且“至多一个 published”；策略 `(organization_id, event_type)` 唯一（支持 `*` 与 `类别.*`） | 模板发布状态机 `draft/in_review/published/retired`；抑制 `(scope, channel, recipient_hash, reason)` 唯一 | 平台默认模板对所有租户可读、只允许系统作用域写入；退订与渠道反馈不可被用户偏好覆盖。定稿设计见[通知与多渠道触达数据模型](notification-model-proposal.md) |
 
 ## 键与标识规则
 
