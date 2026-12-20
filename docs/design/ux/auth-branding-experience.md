@@ -37,6 +37,9 @@ classification: internal
 | 1.1.0 | 2026-12-19 | 产品原型师 | 补充实现级基线：令牌实值与精确尺寸、`formOffset` 四档对齐、八个 `FormSection` 名称与字段边界、逐项可访问性清单、Password 强制可见与 SSO-only 例外 | 待评审 |
 | 1.0.1 | 2026-12-19 | 文档工程师 | front matter `upstream` 补 DES-001 设计导航，闭合双向追溯；无正文语义变更 | 待评审 |
 | 1.0.0 | 2026-12-19 | 产品原型师 | 建立登录、注册与定制页的视觉令牌、布局模式、状态矩阵、可访问性与品牌投影契约建议 | 待评审 |
+| 1.1.0 | 2026-12-19 | 产品原型师 | 补充实现级基线：令牌实值与精确尺寸、`formOffset` 四档对齐、八个 `FormSection` 名称与字段边界、逐项可访问性清单、Password 强制可见与 SSO-only 例外 | 待评审 |
+| 1.2.0 | 2026-12-19 | 产品原型师 | 按架构裁决改写 §4.4：SSO-only 由 `app_signin_config` 派生（空数组允许密码、显式非空不含 Password 才 SSO-only、异常 fail-close）、跳过项与保留项清单、按会话所属应用判定自助改密、三条必测用例；新增 §12.4 治理建议与 UXA18/UXA19 | 待评审 |
+| 1.3.0 | 2026-12-19 | 产品原型师 | 按 Q-AUTH-07 裁决新增 §4.5：登录方式闭集落独立注册表（camelCase 规范键 + `legacy_aliases`、读写规范化、未知值 fail-close）、显式 `password_based`/`local_credential` 双属性、四态判定与组织/应用合成、前端派生拆分、生成器与门禁、五条必测；同步 §12.4 与判据 | 待评审 |
 
 设计锚点：[DESIGN:ux/auth-branding-experience]
 
