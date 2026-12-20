@@ -1,11 +1,11 @@
 ---
 doc_id: GL-IAM-REL-001
 title: 候选发布计划、制品与 Go/No-Go 准则
-version: 1.0.0
+version: 1.0.1
 status: draft
 owner: 发布负责人
 approver: null
-baseline: b90e114
+baseline: e62079af
 upstream:
 - GL-IAM-GOV-001
 - GL-IAM-OPS-002
@@ -15,6 +15,8 @@ upstream:
 - GL-IAM-OPS-006
 - GL-IAM-OPS-007
 - GL-IAM-TST-004
+- GL-IAM-DES-012
+- GL-IAM-TST-001
 downstream:
 - GL-IAM-REL-002
 related:
@@ -39,6 +41,7 @@ classification: internal
 | 版本 | 日期 | 编制/修改角色 | 修改说明 | 评审/批准 |
 |---|---|---|---|---|
 | 1.0.0 | 2026-12-13 | 发布经理 | 建立候选版本范围、不可变制品、迁移配置顺序、准入和观察计划 | 待评审 |
+| 1.0.1 | 2026-12-19 | 文档工程师 | 补入 DES-012 上游引用，闭合重构路线与发布计划的双向追溯 | 待评审 |
 
 ## 1. 发布范围、状态与候选边界
 

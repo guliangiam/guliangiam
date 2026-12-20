@@ -1,13 +1,14 @@
 ---
 doc_id: GL-IAM-ARC-001
 title: 架构导航与事实源
-version: 1.0.0
+version: 1.0.2
 status: draft
 owner: 架构负责人
 approver: null
-baseline: b90e114
+baseline: e62079af
 upstream:
 - GL-IAM-GOV-001
+- GL-IAM-GOV-002
 downstream:
 - GL-IAM-ARC-002
 - GL-IAM-ARC-003
@@ -18,12 +19,10 @@ downstream:
 - GL-IAM-ARC-008
 - GL-IAM-ARC-009
 - GL-IAM-DBD-001
+- GL-IAM-DES-010
 related:
 - docs/engineering/document-control.md
 - docs/engineering/document-templates.md
-- .trae/documents/sdlc-evidence/backend.md
-- .trae/documents/sdlc-evidence/database.md
-- .trae/documents/sdlc-evidence/frontend-delivery-history.md
 - AGENTS.md
 - contracts/schema
 - contracts/registries/open-items.yaml
@@ -36,7 +35,9 @@ classification: internal
 
 | 版本 | 日期 | 编制/修改角色 | 修改说明 | 评审/批准 |
 |---|---|---|---|---|
+| 1.0.2 | 2026-12-19 | 文档工程师 | front matter 补反向 upstream/downstream 引用，闭合 B1 双向闭包；无正文语义变更（DES-013 批次 B1） | 待评审 |
 | 1.0.0 | 2026-12-13 | 架构负责人 | 建立 ARC-001 至 ARC-009 的新架构导航、证据口径与决策索引 | 待评审 |
+| 1.0.1 | 2026-12-19 | 架构负责人 | 移除未入库的过程证据引用，改为文字说明，不影响结论语义 | 待评审 |
 
 ## 七阶段中的位置与角色导航
 
@@ -67,7 +68,7 @@ classification: internal
 
 本套文档使用 `[代码事实]`、`[契约事实]`、`[实测证据]`、`[目标设计]`、`[外部输入]`、`[待确认]` 六类标签。代码事实只表示当前工作树存在实现；契约事实只表示 YAML、路由或注册表声明；历史实测证据必须保留其日期、隔离环境和“本轮未复跑”的限制；目标设计不得写成已交付能力。
 
-三份优先证据为[后端静态核查](../../.trae/documents/sdlc-evidence/backend.md)、[数据库与方言核查](../../.trae/documents/sdlc-evidence/database.md)、[前端与交付史核查](../../.trae/documents/sdlc-evidence/frontend-delivery-history.md)。其共同基线为 `b90e114e4913ee56614696aa20f229e0beaaf761`，核查时工作树存在未提交改动，因此该基线不是“纯净 HEAD 全量验证”的证明。本轮仅编写文档，没有重新运行 Go、前端、数据库、浏览器、备份恢复或部署测试。
+三份优先证据为后端静态核查（过程证据，未纳入版本库）、数据库与方言核查（过程证据，未纳入版本库）、前端与交付史核查（过程证据，未纳入版本库）。其共同基线为 `b90e114e4913ee56614696aa20f229e0beaaf761`，核查时工作树存在未提交改动，因此该基线不是“纯净 HEAD 全量验证”的证明。本轮仅编写文档，没有重新运行 Go、前端、数据库、浏览器、备份恢复或部署测试。
 
 ## 事实源与维护边界
 

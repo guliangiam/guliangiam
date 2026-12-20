@@ -1,14 +1,16 @@
 ---
 doc_id: GL-IAM-DES-002
 title: IAM 核心：组织、身份目录、授权与应用
-version: 1.0.0
+version: 1.0.1
 status: draft
 owner: IAM 技术负责人
 approver: null
-baseline: b90e114
+baseline: e62079af
 upstream:
 - GL-IAM-DES-001
 downstream:
+- GL-IAM-DES-014
+- GL-IAM-DES-016
 - GL-IAM-TST-001
 related:
 - docs/requirements/functional.md
@@ -45,6 +47,7 @@ classification: internal
 
 | 版本 | 日期 | 编制/修改角色 | 修改说明 | 评审/批准 |
 |---|---|---|---|---|
+| 1.0.1 | 2026-12-19 | 文档工程师 | front matter `downstream` 补 UX 设计文档引用（DES-014/015/016），闭合双向追溯；无正文语义变更 | 待评审 |
 | 1.0.0 | 2026-12-13 | IAM 技术负责人 | 建立组织、用户、组、角色、权限、应用、Provider 与邀请的域级详细设计 | 待评审 |
 
 ## 1. 上下文与需求映射

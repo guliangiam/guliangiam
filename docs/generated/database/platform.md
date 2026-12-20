@@ -140,6 +140,7 @@
 | 名 | 列 | 唯一 | using | predicate |
 | --- | --- | --- | --- | --- |
 | idx_pas_platform_admin_id | platform_admin_id | 否 | — | — |
+| idx_platform_admin_scopes_approved_by | approved_by | 否 | — | — |
 
 ### 约束
 
@@ -185,7 +186,9 @@
 
 ### 索引
 
-无
+| 名 | 列 | 唯一 | using | predicate |
+| --- | --- | --- | --- | --- |
+| idx_platform_admins_created_by | created_by | 否 | — | — |
 
 ### 约束
 

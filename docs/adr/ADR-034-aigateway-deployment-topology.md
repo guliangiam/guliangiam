@@ -5,7 +5,7 @@ version: 1.0.0
 status: draft
 owner: 架构负责人
 approver: null
-baseline: b90e114
+baseline: e62079af
 upstream: []
 downstream: []
 related: [internal/infra/aigateway/topology_stub.go, internal/app/aigateway/gateway_exec.go, internal/transport/http/api/v1/aigateway/routes.go, internal/bootstrap/wire_domains.go, docs/architecture/runtime-and-modules.md]

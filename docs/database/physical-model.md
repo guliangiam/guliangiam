@@ -1,14 +1,15 @@
 ---
 doc_id: GL-IAM-DBD-004
 title: 物理数据模型、索引约束、存储与迁移
-version: 1.0.0
+version: 1.0.2
 status: draft
 owner: DBA/架构
 approver: null
-baseline: b90e114
+baseline: e62079af
 upstream:
 - GL-IAM-DBD-001
-downstream: []
+downstream:
+- GL-IAM-DBD-007
 related:
 - docs/database/logical-model.md
 - docs/database/persistence-portability.md
@@ -39,7 +40,6 @@ related:
 - db/rollback
 - docs/adr/ADR-022-declarative-schema-versioned-migration.md
 - docs/adr/ADR-023-multi-dialect-abstraction.md
-- .trae/documents/sdlc-evidence/database.md
 classification: internal
 ---
 
@@ -48,6 +48,8 @@ classification: internal
 | 版本 | 日期 | 编制/修改角色 | 修改说明 | 评审/批准 |
 |---|---|---|---|---|
 | 1.0.0 | 2026-12-13 | DBA/架构 | 建立 schema、类型、索引约束、RLS、存储核验及四方言迁移边界 | 待评审 |
+| 1.0.1 | 2026-12-19 | 架构负责人 | 移除未入库的过程证据引用，改为文字说明，不影响结论语义 | 待评审 |
+| 1.0.2 | 2026-12-19 | 文档工程师 | front matter `downstream` 补 DBD-007，闭合 DB 接管计划的上下游互指；无正文语义变更 | 待评审 |
 
 ## 物理结构的权威来源
 

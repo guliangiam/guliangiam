@@ -1,13 +1,14 @@
 ---
 doc_id: GL-IAM-OPS-001
 title: 运维导航与操作总则
-version: 1.0.0
+version: 1.0.1
 status: draft
 owner: SRE负责人
 approver: null
-baseline: b90e114
+baseline: e62079af
 upstream:
 - GL-IAM-GOV-001
+- GL-IAM-GOV-002
 downstream:
 - GL-IAM-OPS-002
 - GL-IAM-OPS-003
@@ -34,6 +35,7 @@ classification: internal
 
 | 版本 | 日期 | 编制/修改角色 | 修改说明 | 评审/批准 |
 |---|---|---|---|---|
+| 1.0.1 | 2026-12-19 | 文档工程师 | front matter 补反向 upstream/downstream 引用，闭合 B1 双向闭包；无正文语义变更（DES-013 批次 B1） | 待评审 |
 | 1.0.0 | 2026-12-13 | SRE负责人 | 建立部署、备份、监控、故障、回滚和应急运维入口 | 待评审 |
 
 ## 1. 文档地图

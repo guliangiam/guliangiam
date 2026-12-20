@@ -1,18 +1,17 @@
 ---
 doc_id: GL-IAM-ARC-003
 title: 进程、模块与后台 Worker 运行时
-version: 1.0.0
+version: 1.0.1
 status: draft
 owner: 架构负责人
 approver: null
-baseline: b90e114
+baseline: e62079af
 upstream:
 - GL-IAM-ARC-001
 downstream:
 - GL-IAM-DES-001
 related:
 - docs/architecture/system-overview.md
-- .trae/documents/sdlc-evidence/backend.md
 - main.go
 - internal/bootstrap/run.go
 - internal/bootstrap/runtime.go
@@ -31,6 +30,7 @@ classification: internal
 | 版本 | 日期 | 编制/修改角色 | 修改说明 | 评审/批准 |
 |---|---|---|---|---|
 | 1.0.0 | 2026-12-13 | 架构负责人 | 区分主进程、独立命令、后台任务及未验证的生命周期边界 | 待评审 |
+| 1.0.1 | 2026-12-19 | 架构负责人 | 移除未入库的过程证据引用，改为文字说明，不影响结论语义 | 待评审 |
 
 ## 进程模型与启动顺序
 

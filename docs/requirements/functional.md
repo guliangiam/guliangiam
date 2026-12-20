@@ -1,18 +1,17 @@
 ---
 doc_id: GL-IAM-REQ-002
 title: 功能性需求
-version: 1.0.0
+version: 1.0.1
 status: draft
 owner: 产品负责人、测试负责人
 approver: null
-baseline: b90e114
+baseline: e62079af
 upstream:
 - GL-IAM-REQ-001
 downstream:
 - GL-IAM-ARC-002
 related:
 - docs/requirements/README.md
-- .trae/documents/sdlc-evidence/stable-ids.json
 - contracts/registries/state-machines.yaml
 classification: internal
 ---
@@ -22,6 +21,7 @@ classification: internal
 | 版本 | 日期 | 编制/修改角色 | 修改说明 | 评审/批准 |
 |---|---|---|---|---|
 | 1.0.0 | 2026-12-13 | 产品负责人、测试负责人 | 逐号迁移 266 个功能 REQ，重写域级旅程与验收边界 | 待评审 |
+| 1.0.1 | 2026-12-19 | 架构负责人 | 移除未入库的过程证据引用，改为文字说明，不影响结论语义 | 待评审 |
 
 ## 功能需求、优先级与异常处理总则
 

@@ -1,14 +1,14 @@
 ---
 doc_id: GL-IAM-ADR-001
 title: 模块化单体优先
-version: 1.0.0
+version: 1.0.1
 status: draft
 owner: 架构负责人
 approver: null
-baseline: b90e114
+baseline: e62079af
 upstream: []
 downstream: []
-related: [AGENTS.md, main.go, internal/bootstrap/run.go, internal/domain/uow/uow.go, scripts/check-layers.sh, scripts/check-module-boundaries.sh, .trae/documents/sdlc-evidence/backend.md]
+related: [AGENTS.md, main.go, internal/bootstrap/run.go, internal/domain/uow/uow.go, scripts/check-layers.sh, scripts/check-module-boundaries.sh]
 classification: internal
 ---
 
@@ -17,6 +17,7 @@ classification: internal
 | 版本 | 日期 | 角色 | 修改说明 | 评审/批准 |
 |---|---|---|---|---|
 | 1.0.0 | 2026-12-13 | 架构负责人 | 按当前组合根、分层门禁和 B 档拆分证据重建 | 待评审 |
+| 1.0.1 | 2026-12-19 | 架构负责人 | 移除未入库的过程证据引用，改为文字说明，不影响结论语义 | 待评审 |
 
 **决策状态：Current**——单进程交付与模块化边界有效；**Target**——任何物理拆分必须另立 ADR。
 
@@ -39,7 +40,7 @@ IAM 的用户、组织、会话、授权、审计与 Outbox 存在本地事务�
 - 代码事实：`main.go`、`internal/bootstrap/run.go`、`internal/bootstrap/runtime.go`；`internal/domain/uow/uow.go` 禁止核心 UoW 反向依赖 AI/Commerce。
 - 静态复验：`bash scripts/check-layers.sh` 与 `bash scripts/check-module-boundaries.sh --strict`；本轮未执行，不能沿用历史 PASS 作为当前结果。
 - 构建复验：`go build ./... && go test ./internal/bootstrap/...`。
-- 拆分准备度见 `.trae/documents/iam-extraction-B-readiness.md`；其中跨域外键、异步化、网络端口和迁移所有权缺口仍未构成 B 档 no-go 的反证。
+- 拆分准备度见 版本库外过程证据（未纳入仓库）；其中跨域外键、异步化、网络端口和迁移所有权缺口仍未构成 B 档 no-go 的反证。
 
 ## 复审条件
 出现可量化的独立扩容、故障隔离或发布需求，且跨域数据、SPI、迁移、观测、mTLS/introspection 与回滚演练就绪时复审。物理拆分、改变核心事务边界或引入第二身份源必须形成新 ADR。

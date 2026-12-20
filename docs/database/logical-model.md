@@ -1,11 +1,11 @@
 ---
 doc_id: GL-IAM-DBD-003
 title: 逻辑数据模型、键、不变量、引用、生命周期与敏感分级
-version: 1.0.0
+version: 1.0.1
 status: draft
 owner: DBA/架构
 approver: null
-baseline: b90e114
+baseline: e62079af
 upstream:
 - GL-IAM-DBD-001
 downstream: []
@@ -24,7 +24,6 @@ related:
 - contracts/registries/crypto.yaml
 - internal/platform/auditoutbox/embed.go
 - internal/infra/postgres/pgerror/pgerror.go
-- .trae/documents/sdlc-evidence/database.md
 classification: internal
 ---
 
@@ -33,6 +32,7 @@ classification: internal
 | 版本 | 日期 | 编制/修改角色 | 修改说明 | 评审/批准 |
 |---|---|---|---|---|
 | 1.0.0 | 2026-12-13 | DBA/架构 | 建立逻辑实体键、完整性规则、并发与生命周期语义、敏感数据控制分级 | 待评审 |
+| 1.0.1 | 2026-12-19 | 架构负责人 | 移除未入库的过程证据引用，改为文字说明，不影响结论语义 | 待评审 |
 
 ## 逻辑实体与标识
 

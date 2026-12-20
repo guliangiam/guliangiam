@@ -1,14 +1,14 @@
 ---
 doc_id: GL-IAM-ADR-025
 title: IGA、JIT 与访问生命周期
-version: 1.0.0
+version: 1.0.1
 status: draft
 owner: 架构负责人
 approver: null
-baseline: b90e114
+baseline: e62079af
 upstream: []
 downstream: []
-related: [internal/app/iga/worker.go, internal/app/iga/access.go, internal/app/iga/service.go, internal/transport/http/api/v1/iga/routes.go, contracts/schema/80_governance.yaml, .trae/documents/sdlc-evidence/backend.md]
+related: [internal/app/iga/worker.go, internal/app/iga/access.go, internal/app/iga/service.go, internal/transport/http/api/v1/iga/routes.go, contracts/schema/80_governance.yaml]
 classification: internal
 ---
 
@@ -17,6 +17,7 @@ classification: internal
 | 版本 | 日期 | 角色 | 修改说明 | 评审/批准 |
 |---|---|---|---|---|
 | 1.0.0 | 2026-12-13 | 架构负责人 | 区分治理流程、到期回收和外部连接器闭环 | 待评审 |
+| 1.0.1 | 2026-12-19 | 架构负责人 | 移除未入库的过程证据引用，改为文字说明，不影响结论语义 | 待评审 |
 
 **决策状态：Current**——Campaign、申请/审批、SoD、JIT/PAM 与到期 worker 的代码和路由存在；**Target**——逾期处置、证据包、SCIM/同步器 SoD 全矩阵和外部供给闭环。
 

@@ -1,19 +1,23 @@
 ---
 doc_id: GL-IAM-ENG-001
 title: SDLC 文档治理与编号规则
-version: 1.0.0
+version: 1.1.2
 status: draft
 owner: 架构负责人
 approver: null
-baseline: b90e114
+baseline: e62079af
 upstream: []
 downstream:
+- GL-IAM-DES-010
+- GL-IAM-DES-013
 - GL-IAM-ENG-002
 - GL-IAM-ENG-003
 - GL-IAM-ENG-004
 - GL-IAM-ENG-005
 - GL-IAM-ENG-006
 - GL-IAM-ENG-007
+- GL-IAM-ENG-008
+- GL-IAM-GOV-002
 related:
 - AGENTS.md
 - CHANGELOG.md
@@ -25,7 +29,10 @@ classification: internal
 
 | 版本 | 日期 | 编制/修改角色 | 修改说明 | 评审/批准 |
 |---|---|---|---|---|
+| 1.1.2 | 2026-12-19 | 文档工程师 | 增加静态指引：文档 ID 分配以 `contracts/registries/doc-ids.yaml` 为唯一事实源 | 待评审 |
+| 1.1.1 | 2026-12-19 | 文档工程师 | front matter 补反向 upstream/downstream 引用，闭合 B1 双向闭包；无正文语义变更（DES-013 批次 B1） | 待评审 |
 | 1.0.0 | 2026-12-13 | 架构负责人 | 建立七阶段新文档集的身份、证据与裁剪规则 | 待评审 |
+| 1.1.0 | 2026-12-19 | 安全负责人、架构负责人 | 增设 `GL-IAM-SEC` 安全审计阶段码与受控目录；补基线重签批次规则与上下游双向闭包要求 | 待评审 |
 
 ## 文档身份
 
@@ -42,11 +49,14 @@ classification: internal
 | 开发配置 | `GL-IAM-ENG-*` | 研发负责人 |
 | 测试质量 | `GL-IAM-TST-*` | 测试负责人 |
 | 部署运维 | `GL-IAM-OPS-*` | SRE 负责人 |
+| 安全审计 | `GL-IAM-SEC-*` | 安全负责人 |
 | 发布收尾 | `GL-IAM-REL-*` | 发布经理 |
+
+文档 ID 分配以 `contracts/registries/doc-ids.yaml` 为唯一事实源：新增文档先在该表登记（预留编号写 `planned`），文件落库后运行 `python3 scripts/gen_doc_ids.py --init` 转为 `active`；`scripts/check-doc-ids.py` 校验格式、唯一性、路径一致与无未登记编号。不得在文档、计划或代码中临时发明未登记编号。
 
 `owner` 对内容准确性负责，`approver` 对发布或验收结论负责。草稿和评审稿的 `approver` 为 `null`；只有真实评审完成后才能改为 `approved`，并填写批准角色与验收证据。仓库没有人员任命信息，因此不虚构姓名。
 
-`baseline` 记录编写时的代码基线。工作树存在未提交改动时，还必须在测试报告中列出相关改动，不得把该基线解释为纯净版本证明。
+`baseline` 记录编写时的代码基线，必须是仓库内可解析的提交。工作树存在未提交改动时，还必须在测试报告中列出相关改动，不得把该基线解释为纯净版本证明。批量重签必须按域分批，并在 `CHANGELOG.md` 记录批次范围、复核人、证据类型与对应提交；未复核的文档保留原基线并标注"未随当前基线重签"，不得一次性改写全部文档的基线。
 
 ## 版本、变更记录与评审状态
 
@@ -76,6 +86,8 @@ classification: internal
 ```text
 商业目标 → 需求与验收 → 架构和详细设计 → 开发与测试 → 部署与发布 → 验收和交付
 ```
+
+上下游引用必须双向闭包：A 声明下游 B，则 B 的 `upstream` 必须包含 A，反之亦然；不满足时 `scripts/check-doc-reciprocity.py` 判定失败，历史遗留单向引用登记在 `scripts/doc-reciprocity-allowlist.txt` 并注明关闭批次。
 
 数据库、安全和运维文档可以被多个阶段引用，但同一事实只在其权威位置完整定义。路由、字段、错误码、环境变量和注册表数值继续引用机器可读事实源及生成物，不在新文档中维护第二份全量清单。
 
