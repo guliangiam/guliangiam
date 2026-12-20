@@ -92,6 +92,7 @@ jobs:
           MYSQL_DATABASE: "guliangiam_verify"
         run: python3 scripts/check-schema-vs-db.py --dialect mysql --fail-fast
 
+
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod

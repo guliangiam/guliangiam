@@ -1,11 +1,11 @@
 ---
 doc_id: GL-IAM-OPS-005
 title: 常见故障 Runbook
-version: 1.1.0
+version: 1.0.0
 status: draft
 owner: SRE负责人
 approver: null
-baseline: e62079af
+baseline: b90e114
 upstream:
 - GL-IAM-OPS-001
 downstream:
@@ -34,7 +34,7 @@ classification: internal
 | 版本 | 日期 | 编制/修改角色 | 修改说明 | 评审/批准 |
 |---|---|---|---|---|
 | 1.0.0 | 2026-12-13 | SRE负责人 | 建立启动、数据库、缓存、认证、Outbox、审计、支付、AI 和多方言故障处置步骤 | 待评审 |
-| 1.1.0 | 2026-12-20 | SRE负责人（文档工程师代笔） | 按 ADR-019 1.1.0 更新 Redis 故障处置：`/healthz`、`/livez`、`/readyz` 状态码不变（`/readyz` 200+degraded），`/metrics` 仍走 ops token（无 Token 401 属预期）、业务按 `RATE_LIMIT_REDIS_FAILURE_MODE` fail-close 429、启动不 fail-fast；断连演练与阈值校准保持 open | 待评审 |
+| 1.1.0 | 2026-12-20 | SRE负责人 | 新增 §13.1 Casbin 策略行错位（F6 / OPEN-API-126）的只读核查与受控清理步骤 | 待评审 |
 
 ## 1. 使用规则
 
@@ -110,16 +110,14 @@ classification: internal
 
 **前置条件**：确认实际使用的是哪个 Redis 连接配置（会话缓存、限流、CAPTCHA 等）、版本和故障范围；明确当前副本数和是否刚发生配置变更。
 
-**操作**：检查 Redis 可达性、认证、TLS、内存淘汰、主从/哨兵状态、连接数和应用告警；核对启动日志是否出现进程内回退或 degraded 标记；确认 `RATE_LIMIT_REDIS_FAILURE_MODE` 当前取值（`reject` 默认 / `local`）。恢复网络/实例或回退错误配置；必要时按基础设施流程执行主从切换。不要清空 Redis 作为首选动作，因为可能清除限流、nonce、SAML replay 或短期状态。
+**操作**：检查 Redis 可达性、认证、TLS、内存淘汰、主从/哨兵状态、连接数和应用告警；核对启动日志是否出现进程内回退警告。恢复网络/实例或回退错误配置；必要时按基础设施流程执行主从切换。不要清空 Redis 作为首选动作，因为可能清除限流、nonce、SAML replay 或短期状态。
 
-**预期结果**（ADR-019 1.1.0）：故障期间 `/healthz`、`/livez`、`/readyz` 状态码不变（`/readyz` 以 degraded 标记反映限流降级、不摘流）；`/metrics` 不属恒 200 集合——它走 ops token，无 Token 时 401 属预期鉴权结果，带 Token 应仍可抓取；业务请求按模式表现为 429（`reject`）或本地桶限流（`local`）；进程不因 Redis 不可达重启或启动失败。共享 Redis 恢复后跨副本语义恢复，登录、MFA、CAPTCHA、限流和 AI 配额错误率回落。
+**预期结果**：共享 Redis 恢复，跨副本语义恢复；登录、MFA、CAPTCHA、限流和 AI 配额错误率回落。
 
 **失败处理**：
 
 - 单副本且仅缓存能力受损时，可评估受控进程内回退，但必须记录能力降级。
 - 多副本下 SAML 重放、DPoP nonce、跨副本限流/配额或高风险操作出现不一致时，收紧入口或暂时减少到单副本/停止相关协议面，直到共享状态恢复；不得宣称进程内回退具有同等安全性。
-- 需要临时提高可用性时，把 `RATE_LIMIT_REDIS_FAILURE_MODE` 切到 `local` 并记录降级窗口与阈值收紧依据；不得在未记录的情况下长期使用。
-- **open**：Redis 断连演练（真实停实例验证探针 200+degraded、业务 429/本地桶、恢复）与阈值校准尚未执行，不得据此宣称故障模式已验证。
 - Redis 中的会话/缓存不是唯一事实源，不得用 Redis 备份替代 PostgreSQL 恢复。
 
 ## 6. 大面积登录失败、Token/签名或 Issuer 异常
@@ -249,6 +247,14 @@ classification: internal
 **预期结果**：明确是“配置故障”还是“未实现/未验证能力”；服务不会以静默降级冒充完整可用。
 
 **失败处理**：KingbaseES/GaussDB/openGauss 出现 RLS、GUC、Cast、迁移账本或 SQL 兼容错误时，停止生产流量并回到已验证的 PostgreSQL/旧版本；不得通过关闭 TenantFilter、RLS 或全局异常放行维持服务。MySQL 无同等 RLS，任何跨租户疑似缺陷直接升级安全事件。
+
+### 13.1 Casbin 策略行错位（F6 / OPEN-API-126）
+
+**症状**：角色已按预期授权却持续 403；`/metrics` 的 `guliangiam_casbin_policy_load_skipped_rows_total{reason="shifted_ptype"}` 持续增长；`casbin_rules` 出现 `ptype='p'` 而 `v0='p'` 的行（调用方传 `pType='g'` 时落库为 `v0='g'`）。旧版写入只可能落在 p 段，因此不需要额外的 g 段判定开关。
+
+**只读核查**：`python3 scripts/dev/check-casbin-misaligned-policies.py --dsn "$DATABASE_URL"`。查询包在 `default_transaction_read_only` 内，输出总行数、错位行数、按 ptype 计数、样例行和授权指纹；发现错位行 exit 1。未配置 DSN 时以 `[SKIP]` 退出 0，CI 置 `REQUIRE_CASBIN_ALIGNMENT_CHECK=1` 强制要求真实核查。MySQL 侧暂无同款脚本，按 `shifted_ptype` 指标与等价 SQL 核查。
+
+**清理**：先在管理面按预期重存授权（组关系用 `pType:"g"`），再执行 `--repair --backup-dir <目录>`。脚本强制 `pg_dump` 数据段 + 同库快照表备份，要求输入确认串 `REPAIR <db> <rows>`，删除后复核错位行归零、非错位行授权指纹不变，并用 `--expect` 做 `Enforce` 验收；缺少验收以 exit 3 报告。回滚用 `--restore-from <快照表>`。脚本不推断域或动作，也不会自行重建授权。
 
 ## 14. 退出故障与交接
 

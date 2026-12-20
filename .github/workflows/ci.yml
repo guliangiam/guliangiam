@@ -369,6 +369,16 @@ jobs:
           PGOPTIONS: "-c search_path=public"
         run: python3 scripts/check-sql-runtime.py
 
+      # F6 / OPEN-API-126：写入侧曾把 ptype 落成 v0（pType='g' 时为 v0='g'），
+      # 错位行让授权静默失效。scratch 库刚重放过 DDL（casbin_rules 为空），本步
+      # 验证查询与退出码；真实库清理不在 CI 自动执行，需人工 --repair（强制备份）
+      # 并用 --expect 做 Enforce 验收；g 行重存用 pType:"g"。
+      - name: Casbin misaligned policy check
+        env:
+          DATABASE_URL: "postgres://guliangiam:guliangiam@localhost:5432/guliangiam_sqlcheck?sslmode=disable"
+          REQUIRE_CASBIN_ALIGNMENT_CHECK: "1"
+        run: python3 scripts/dev/check-casbin-misaligned-policies.py
+
       - name: Rollback independence check
         env:
           DATABASE_URL: "postgres://guliangiam:guliangiam@localhost:5432/guliangiam?sslmode=disable"

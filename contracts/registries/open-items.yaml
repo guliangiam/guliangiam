@@ -1411,15 +1411,15 @@ items:
     closed: false
 
   - id: OPEN-API-126
-    status: closed
+    status: open
     surface: DATA
     severity: high
     impact: "F6（E2E 复跑后新增，P2）：`POST /api/v1/enforcers/{id}/policies` 曾把策略类型 `p` 当作规则首列写入 `casbin_rules`，落库形状为 `ptype='p'`、`v0='p'`、`v1`=原 sub、动作列被挤出，读路径因此永远匹配不到该角色，按该接口授权的角色持续 403（E2E 侧只能用 DB 夹具 + `/reload` 绕过）。代码侧写入已修复，但历史上已经写错的行仍留在各环境的 `casbin_rules` 中，不会因新版本发布自动消失：它们既不对应任何有效策略，也无法通过现有 API 精确删除（API 按修复后的形状匹配），会持续占用策略空间并可能掩盖真实的授权缺口。"
-    gap: "缺少可复验的数据核查与修复动作：仓库没有定位「`v0='p'` 且 ptype 为 p 系列」错位行的 SQL、没有备份/复核步骤，也没有重存授权的执行记录；按不变量 6，结构迁移禁止夹带此类业务 DML，该修复必须走独立数据修复裁决而非新增迁移版本。"
-    current_disposition: "责任角色：数据库工程师（执行核查/清理）+ 研发负责人（提供脚本与验收用例）。代码侧已修复并留证：`internal/app/enforcers/service.go`、`internal/app/enforcers/policy_replace.go`（`splitPolicyParams` 拆分 ptype 与 rule）、`internal/app/adapters/service.go`、`internal/app/permissions/service.go` 统一改为按命名策略写入，`internal/infra/casbin/manager.go` 的 `AddNamedPolicy`/`AddNamedGroupingPolicy` 保证不再写出 v0='p' 行；F6 回归用例见 `internal/app/enforcers/service_casbin_test.go`。2026-12-20 已在真实库完成 A+B+C+D 闭环（HEAD `e7333a0a`）：A 干净库 `misaligned_rows=0`；B 注入 `v0='p'` 与 `v0='g'` 两条错位行，核查计 2 条，经 API 按预期授权重存（p 用 `pType:\"p\"`、g 用 `pType:\"g\"`），再以 `--repair` 删除 2 行并归零，非错位行授权指纹不变，`Enforce` allow/deny 符合预期，退出码 0；C `shifted_ptype` 指标随错位行累加、删行后停止；D 归档 `.trae/documents/openapi-126-audit-2026-12-20.txt`、`.json` 与修复前备份 `.sql`。核查/修复脚本 `check-casbin-misaligned-policies.py`（随 `e7333a0a` 合入） 已合入（默认只读、`--repair` 三重约束、`--restore-from`、库名守卫；17 单测；CI、`verify-docs` 与 Makefile 接线）。"
-    close_condition: "在至少一个存在历史错位行的库上完成闭环并留证：①核查 SQL 定位 `casbin_rules` 中 ptype 为 p 系列且 `v0='p'` 的行并输出数量与样例，执行前备份；②经 API（或等价修复脚本）按预期授权重存，删除错位行后以修复后形状重写；③重存后同一批角色经 `Enforce` 判定为允许（用例或实测响应，非仅落库形状）；④仓库提供可复验的核查/修复脚本或执行记录，且修复未扩大其他角色授权、未改动已应用迁移账本。"
-    code_reference: internal/app/enforcers/service.go + internal/app/enforcers/policy_replace.go + internal/app/adapters/service.go + internal/app/permissions/service.go + internal/infra/casbin/manager.go + internal/app/enforcers/service_casbin_test.go + check-casbin-misaligned-policies.py（随 e7333a0a 合入）
-    closed: true
+    gap: "核查/修复动作已落地（`scripts/dev/check-casbin-misaligned-policies.py`：默认只读、`--repair` 强制 `pg_dump` + 快照表备份 + 确认串 + `--expect` 的 Enforce 验收、`--restore-from` 回滚）。剩余缺口是尚未在任何部署环境执行只读核查并归档输出，因此各环境实际错位行数量未知；按不变量 6，这类清理不得写成结构迁移内的业务 DML，必须走独立数据修复动作。"
+    current_disposition: "责任角色：数据库工程师（执行核查/清理）+ 研发负责人（提供脚本与验收用例）。代码侧已修复并留证：`internal/app/enforcers/service.go`、`internal/app/enforcers/policy_replace.go`（`splitPolicyParams` 拆分 ptype 与 rule）、`internal/app/adapters/service.go`、`internal/app/permissions/service.go` 统一改为按命名策略写入，`internal/infra/casbin/manager.go` 的 `AddNamedPolicy`/`AddNamedGroupingPolicy` 保证不再写出 v0='p' 行；加载期新增 `guliangiam_casbin_policy_load_skipped_rows_total{reason=\"shifted_ptype\"}`（PG/MySQL 双适配器，覆盖 v0='g'），`/metrics` 可观测。数据侧已交付 `scripts/dev/check-casbin-misaligned-policies.py`（数据库工程师提交 `fea97288`，17 单测；真实 PG 18.7 隔离库验证：只读核查 2 行 exit 1、确认串不符/备份不可写 exit 2 且零修改、缺 `--expect` exit 3、`--restore-from` 恢复 2 行、完整流程经 API 重存后删除 1 行且 Enforce allow/deny 全部 PASS），并接入 `scripts/verify-docs.sh`、`.github/workflows/ci.yml` 与 `Makefile`（`check-casbin-misaligned-policies`/`repair-casbin-misaligned-policies`），运维步骤见 `docs/operations/runbook.md` §13.1。g 段结论：旧版只可能写 p 段，`pType='g'` 落成 v0='g'，判定式已覆盖，重存用 `pType:\"g\"`。保持 open 的唯一原因是尚未在各部署环境执行只读核查并归档、再按备份清理。"
+    close_condition: "在至少一个存在历史错位行的库上完成闭环并留证：①`scripts/dev/check-casbin-misaligned-policies.py` 只读核查输出错位行数量与样例，执行前完成 `pg_dump` 与快照表备份；②经管理面 API 按预期授权重存（组关系用 `pType:\"g\"`），再用 `--repair --backup-dir <目录>` 删除错位行；③删除后错位行归零、非错位行授权指纹不变，且 `--expect` 的 `Enforce` 判定为允许（实测响应，非仅落库形状）；④核查/修复输出归档并回填本条，修复未扩大其他角色授权、未改动已应用迁移账本。"
+    code_reference: internal/app/enforcers/service.go + internal/app/enforcers/policy_replace.go + internal/app/adapters/service.go + internal/app/permissions/service.go + internal/infra/casbin/manager.go + internal/infra/casbin/adapter.go + internal/app/enforcers/service_casbin_test.go + scripts/dev/check-casbin-misaligned-policies.py + scripts/test_check_casbin_misaligned_policies.py + docs/operations/runbook.md
+    closed: false
 
 
 discipline:

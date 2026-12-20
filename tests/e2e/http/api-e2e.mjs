@@ -142,6 +142,9 @@ const AREAS = {
   provider: "3. Provider 统一入口与权限键",
   profile: "4. 管理面资料分区与并发保存",
   contract: "5. 对外接口异常路径",
+  metrics: "6. Casbin 策略加载指标",
+  privacy: "7. 隐私同意记录读接口（F7）",
+  notfound: "8. 不存在资源的 404 映射（F8）",
 };
 
 function assert(condition, message) {
@@ -968,6 +971,118 @@ await run("contract", "退出登录后会话失效", async () => {
   const after = await client.get("/api/v1/auth/account");
   assertStatus(after, 401, "session must be gone");
   return { logout: logout.status, after: after.status };
+});
+
+// ---------------------------------------------------------------------------
+// 6. casbin policy-load metrics
+// ---------------------------------------------------------------------------
+await run("metrics", "错位 p 行经 /reload 后计入 reason=\"shifted_ptype\"", async () => {
+  const dsn = process.env.E2E_PG_DSN;
+  assert(dsn, "E2E_PG_DSN 未设置：需要写入历史错位行");
+  const scrape = async () => {
+    const response = await admin.get("/metrics", { auth: false });
+    assertStatus(response, 200, "GET /metrics");
+    const match = response.text.match(
+      /^guliangiam_casbin_policy_load_skipped_rows_total\{reason="shifted_ptype"\}\s+([0-9.e+]+)$/m,
+    );
+    return { value: match ? Number(match[1]) : 0, warning: response.headers.get("x-warning") };
+  };
+
+  const before = await scrape();
+
+  const roleName = `${RUN_ID}-shift`;
+  const role = await admin.post("/api/v1/roles", {
+    organizationId: ctx.organizationId,
+    name: roleName,
+    displayName: "E2E shifted policy role",
+  });
+  assertStatus(role, 201, "create shifted role");
+  const enforcers = await admin.get("/api/v1/enforcers?page=1&pageSize=10");
+  assertStatus(enforcers, 200, "list enforcers");
+  const enforcerId = enforcers.json?.items?.[0]?.id;
+  assert(enforcerId, "至少需要一个 enforcer");
+
+  // 复刻 F6 修复前的历史行：ptype 被当成规则首列写入 v0。
+  execFileSync("psql", [
+    dsn,
+    "-q",
+    "-c",
+    `INSERT INTO guliangiam.casbin_rules (id, enforcer_id, ptype, v0, v1, v2, v3) VALUES (gen_random_uuid(), '${enforcerId}', 'p', 'p', '${roleName}', '${ORG_SLUG}', 'captcha-providers');`,
+  ]);
+  const reload = await admin.post(`/api/v1/enforcers/${enforcerId}/reload`, {});
+  assertStatus(reload, 200, "reload after inserting shifted row");
+
+  const after = await scrape();
+  // 修复 ReloadPolicy 冷缓存双加载后，一条错位行在一次 reload 中只应计一次。
+  assertEqual(
+    after.value - before.value,
+    1,
+    `单次 reload 的 shifted_ptype 增量（before=${before.value} after=${after.value}）`,
+  );
+
+  execFileSync("psql", [
+    dsn,
+    "-q",
+    "-c",
+    `DELETE FROM guliangiam.casbin_rules WHERE v0 = 'p' AND v1 = '${roleName}';`,
+  ]);
+  await admin.post(`/api/v1/enforcers/${enforcerId}/reload`, {});
+
+  return { before: before.value, after: after.value, metricsWarning: before.warning };
+});
+
+// ---------------------------------------------------------------------------
+// 7. F7 — privacy consent records must be readable on a clean database
+// ---------------------------------------------------------------------------
+await run("privacy", "GET /api/v1/privacy/consents 返回 200 列表", async () => {
+  const response = await admin.get("/api/v1/privacy/consents?page=1&pageSize=10");
+  assertStatus(response, 200, "list consent records");
+  assert(response.json, "consent records 必须是 JSON 响应");
+  const items = Array.isArray(response.json?.items) ? response.json.items : null;
+  assert(items, "consent records 必须返回 items 数组");
+  return { status: response.status, items: items.length };
+});
+
+// ---------------------------------------------------------------------------
+// 8. F8 — a well-formed but unknown UUID must map to 404, never 500
+// ---------------------------------------------------------------------------
+const MISSING_ID = "11111111-1111-7111-8111-111111111111";
+const MISSING_TARGETS = [
+  { method: "GET", path: `/api/v1/actions/${MISSING_ID}` },
+  { method: "POST", path: `/api/v1/actions/${MISSING_ID}/run`, body: { input: {} } },
+  {
+    method: "POST",
+    path: `/api/v1/actions/${MISSING_ID}/versions`,
+    body: { version: "1.0.0", definition: {} },
+  },
+  { method: "POST", path: `/api/v1/enforcers/${MISSING_ID}/upload-policies`, body: { policies: "" } },
+  { method: "PATCH", path: `/api/v1/organizations/${MISSING_ID}`, body: { displayName: "missing" } },
+  { method: "PUT", path: `/api/v1/organizations/${MISSING_ID}/configuration`, body: {} },
+  { method: "PUT", path: `/api/v1/organizations/${MISSING_ID}/security-policy`, body: {} },
+  { method: "PUT", path: `/api/v1/organizations/${MISSING_ID}/settings`, body: {} },
+  { method: "PUT", path: `/api/v1/organizations/${MISSING_ID}/theme`, body: {} },
+  {
+    method: "POST",
+    path: `/api/v1/organizations/${MISSING_ID}/domains`,
+    body: { domain: "e2e-missing.example.com" },
+  },
+  { method: "POST", path: `/api/v1/organizations/${MISSING_ID}/domains/${MISSING_ID}/verify`, body: {} },
+  { method: "POST", path: `/api/v1/platform-admin-scopes/${MISSING_ID}:approve`, body: {} },
+];
+
+await run("notfound", "不存在的 UUID 统一返回 404（12 个 operation 不得 500）", async () => {
+  const rows = [];
+  for (const target of MISSING_TARGETS) {
+    const response = await admin.request(target.method, target.path, { body: target.body });
+    rows.push({ method: target.method, path: target.path, status: response.status });
+  }
+  const wrong = rows.filter((row) => row.status !== 404);
+  assert(
+    wrong.length === 0,
+    `${wrong.length}/${rows.length} 个 operation 未返回 404：` +
+      wrong.map((row) => `${row.method} ${row.path} → ${row.status}`).join("; "),
+  );
+  return { checked: rows.length };
 });
 
 // ---------------------------------------------------------------------------

@@ -53,13 +53,22 @@ def template_to_regex(path: str) -> re.Pattern[str]:
 
 def main() -> int:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--results", required=True)
+    parser.add_argument(
+        "--results",
+        required=True,
+        action="append",
+        help="results JSON; repeat the flag to merge several runs",
+    )
     parser.add_argument("--out", required=True)
     args = parser.parse_args()
 
-    results = json.loads(Path(args.results).read_text(encoding="utf-8"))
+    calls: list[dict] = []
+    runs: list[str] = []
+    for path in args.results:
+        payload = json.loads(Path(path).read_text(encoding="utf-8"))
+        calls.extend(payload.get("calls") or [])
+        runs.append(payload.get("runId") or path)
     operations = load_operations(SPEC)
-    calls = results.get("calls") or []
 
     covered: dict[tuple[str, str], dict] = {}
     for call in calls:
@@ -105,6 +114,7 @@ def main() -> int:
         "coveredOperations": len(covered),
         "coveragePercent": round(len(covered) / len(operations) * 100, 2) if operations else 0.0,
         "operationsInRun": len(calls),
+        "runs": runs,
         "byTag": {
             tag: {
                 "total": value["total"],

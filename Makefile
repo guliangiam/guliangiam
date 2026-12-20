@@ -133,6 +133,15 @@ check-schema-vs-db: ## YAML schema ↔ PostgreSQL runtime 一致性门禁 (exit 
 check-rls-policy-content: ## RLS POLICY 内容门禁 — 拦截 USING TRUE 恒真策略 (migrations + DB 运行时).
 	python3 scripts/check-rls-policy-content.py --dsn "$${POSTGRES_DSN:-$$DATABASE_URL}"
 
+.PHONY: check-casbin-misaligned-policies
+check-casbin-misaligned-policies: ## Casbin 错位策略行只读核查 (F6 / OPEN-API-126; DSN 取 DATABASE_URL/SQL_CHECK_DSN).
+	python3 scripts/dev/check-casbin-misaligned-policies.py
+
+.PHONY: repair-casbin-misaligned-policies
+repair-casbin-misaligned-policies: ## 清理错位策略行 — 需 BACKUP_DIR，强制备份 + Enforce 验收 (ARGS 透传 --expect 等).
+	@test -n "$(BACKUP_DIR)" || { echo "BACKUP_DIR is required: make repair-casbin-misaligned-policies BACKUP_DIR=/var/backups/casbin"; exit 2; }
+	python3 scripts/dev/check-casbin-misaligned-policies.py --repair --backup-dir "$(BACKUP_DIR)" $(ARGS)
+
 .PHONY: check-all
 check-all: ## 一次性跑所有静态 + 运行时门禁 (需要可连接的 PostgreSQL).
 	bash scripts/check-layers.sh
@@ -143,6 +152,7 @@ check-all: ## 一次性跑所有静态 + 运行时门禁 (需要可连接的 Pos
 	python3 scripts/check-schema-parity.py --file db/generated/postgresql/current.up.sql
 	python3 scripts/check-rls-policy-content.py
 	$(MAKE) check-schema-vs-db
+	python3 scripts/dev/check-casbin-misaligned-policies.py
 
 lint-install: ## Install golangci-lint
 	@# The following installs a specific version of golangci-lint, which is appropriate for a CI server to avoid different results from build to build
