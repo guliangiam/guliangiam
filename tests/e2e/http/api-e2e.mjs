@@ -143,6 +143,8 @@ const AREAS = {
   profile: "4. 管理面资料分区与并发保存",
   contract: "5. 对外接口异常路径",
   metrics: "6. Casbin 策略加载指标",
+  privacy: "7. 隐私同意记录读接口（F7）",
+  notfound: "8. 不存在资源的 404 映射（F8）",
 };
 
 function assert(condition, message) {
@@ -1027,6 +1029,60 @@ await run("metrics", "错位 p 行经 /reload 后计入 reason=\"shifted_ptype\"
   await admin.post(`/api/v1/enforcers/${enforcerId}/reload`, {});
 
   return { before: before.value, after: after.value, metricsWarning: before.warning };
+});
+
+// ---------------------------------------------------------------------------
+// 7. F7 — privacy consent records must be readable on a clean database
+// ---------------------------------------------------------------------------
+await run("privacy", "GET /api/v1/privacy/consents 返回 200 列表", async () => {
+  const response = await admin.get("/api/v1/privacy/consents?page=1&pageSize=10");
+  assertStatus(response, 200, "list consent records");
+  assert(response.json, "consent records 必须是 JSON 响应");
+  const items = Array.isArray(response.json?.items) ? response.json.items : null;
+  assert(items, "consent records 必须返回 items 数组");
+  return { status: response.status, items: items.length };
+});
+
+// ---------------------------------------------------------------------------
+// 8. F8 — a well-formed but unknown UUID must map to 404, never 500
+// ---------------------------------------------------------------------------
+const MISSING_ID = "11111111-1111-7111-8111-111111111111";
+const MISSING_TARGETS = [
+  { method: "GET", path: `/api/v1/actions/${MISSING_ID}` },
+  { method: "POST", path: `/api/v1/actions/${MISSING_ID}/run`, body: { input: {} } },
+  {
+    method: "POST",
+    path: `/api/v1/actions/${MISSING_ID}/versions`,
+    body: { version: "1.0.0", definition: {} },
+  },
+  { method: "POST", path: `/api/v1/enforcers/${MISSING_ID}/upload-policies`, body: { policies: "" } },
+  { method: "PATCH", path: `/api/v1/organizations/${MISSING_ID}`, body: { displayName: "missing" } },
+  { method: "PUT", path: `/api/v1/organizations/${MISSING_ID}/configuration`, body: {} },
+  { method: "PUT", path: `/api/v1/organizations/${MISSING_ID}/security-policy`, body: {} },
+  { method: "PUT", path: `/api/v1/organizations/${MISSING_ID}/settings`, body: {} },
+  { method: "PUT", path: `/api/v1/organizations/${MISSING_ID}/theme`, body: {} },
+  {
+    method: "POST",
+    path: `/api/v1/organizations/${MISSING_ID}/domains`,
+    body: { domain: "e2e-missing.example.com" },
+  },
+  { method: "POST", path: `/api/v1/organizations/${MISSING_ID}/domains/${MISSING_ID}/verify`, body: {} },
+  { method: "POST", path: `/api/v1/platform-admin-scopes/${MISSING_ID}:approve`, body: {} },
+];
+
+await run("notfound", "不存在的 UUID 统一返回 404（12 个 operation 不得 500）", async () => {
+  const rows = [];
+  for (const target of MISSING_TARGETS) {
+    const response = await admin.request(target.method, target.path, { body: target.body });
+    rows.push({ method: target.method, path: target.path, status: response.status });
+  }
+  const wrong = rows.filter((row) => row.status !== 404);
+  assert(
+    wrong.length === 0,
+    `${wrong.length}/${rows.length} 个 operation 未返回 404：` +
+      wrong.map((row) => `${row.method} ${row.path} → ${row.status}`).join("; "),
+  );
+  return { checked: rows.length };
 });
 
 // ---------------------------------------------------------------------------
