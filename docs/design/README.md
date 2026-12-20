@@ -1,7 +1,7 @@
 ---
 doc_id: GL-IAM-DES-001
 title: 详细设计导航与锚点规则
-version: 1.0.0
+version: 1.1.0
 status: draft
 owner: 架构负责人
 approver: null
@@ -24,6 +24,7 @@ downstream:
 - GL-IAM-DES-007
 - GL-IAM-DES-008
 - GL-IAM-DES-009
+- GL-IAM-DES-010
 related:
 - docs/engineering/document-control.md
 - docs/engineering/document-templates.md
@@ -49,6 +50,7 @@ classification: internal
 | 版本 | 日期 | 编制/修改角色 | 修改说明 | 评审/批准 |
 |---|---|---|---|---|
 | 1.0.0 | 2026-12-13 | 架构负责人 | 建立 DES-001 至 DES-009 的域级详细设计导航、需求映射与唯一锚点规则 | 待评审 |
+| 1.1.0 | 2026-12-20 | 架构负责人 | 新增 DES-010 通知与多渠道触达设计条目与锚点 | 待评审 |
 
 ## 设计集的位置
 
@@ -68,6 +70,7 @@ classification: internal
 | DES-007 | [平台基础设施](infrastructure/platform.md) | 平台技术负责人 | UoW、幂等、审计、Outbox、缓存、密钥、通知、Webhook、存储、同步器、任务与可观测支撑；INFRA、SEC、DATA、PRIV |
 | DES-008 | [身份治理与企业身份](governance/identity-governance.md) | 治理技术负责人 | ReBAC、IGA/JIT/SoD/PAM、JML、B2B、Workload、风险、SSF、隐私、Actions；REBAC、IGA、B2B、WLI、RISK、PRIV、EXT |
 | DES-009 | [管理控制台](frontend/console.md) | 前端技术负责人 | 路由、菜单、会话状态、服务端状态、API、权限、i18n、帮助、交互、可视化与测试；FE 及各域页面合同 |
+| DES-010 | [通知与多渠道触达](infrastructure/notification.md) | 平台技术负责人 | 统一发布契约、事件键渠道策略、模板版本与本地化、Provider 与凭据分区、投递领取/退避/死信/重放/幂等、频控、IM 绑定验证、审计与 PII、指标与 SLO、保留期与分期迁移；NOTIF |
 
 “负责人”是内容责任角色，不代表仓库已有人员任命，也不替代 `approver`。所有文件当前均为 `draft`、`approver: null`；完成域评审、安全评审和证据核验后，才能按文档治理规则批准。
 
@@ -77,7 +80,7 @@ classification: internal
 
 1. 以 `docs/design/` 为根，取文件的相对路径。
 2. 删除末尾 `.md`，保留子目录和连字符。
-3. 例如 `iam/core.md` 的值为 `iam/core`，`ai-gateway/ai-gateway.md` 的值为 `ai-gateway/ai-gateway`。
+3. 例如 `iam/core.md` 的值为 `iam/core`，`ai-gateway/ai-gateway.md` 的值为 `ai-gateway/ai-gateway`，`infrastructure/notification.md` 的值为 `infrastructure/notification`。
 4. 本 README 是导航文件，不设置设计锚点。正文、代码示例、YAML 和 related 字段都不得额外携带锚点标记。
 5. 需求或测试需要引用某份设计时，使用该唯一值；不得在旧 `docs/design/`、代码注释或另一篇文档中复制同一锚点形成第二定义。
 

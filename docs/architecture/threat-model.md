@@ -1,7 +1,7 @@
 ---
 doc_id: GL-IAM-ARC-006
 title: 威胁模型、STRIDE 分析与残余风险
-version: 1.0.0
+version: 1.1.0
 status: draft
 owner: 安全负责人
 approver: null
@@ -28,6 +28,7 @@ classification: internal
 | 版本 | 日期 | 编制/修改角色 | 修改说明 | 评审/批准 |
 |---|---|---|---|---|
 | 1.0.0 | 2026-12-13 | 架构负责人、安全负责人 | 建立核心 DFD、十一类重点威胁与 AC/OPEN 映射 | 待评审 |
+| 1.1.0 | 2026-12-20 | 架构负责人 | 增加通知渠道冒充、明文凭据与通知轰炸三类威胁映射 | 待评审 |
 
 ## 资产、对手与安全假设
 
@@ -103,6 +104,9 @@ B1 的关键是不可信输入、会话与协议身份；B2 的关键是主体�
 | **金融篡改与重复副作用：支付回调、退款、Charge、对账** | 渠道验签、金额/订单校验、from-state CAS、幂等与审计、双人对账、渠道幂等键 | 真实渠道沙箱/错误路径未齐；双 worker、断连和未知提交结果未注入；at-least-once 可重复外部退款/通知。AC-PAY-001..010、AC-DATA-004；OPEN-API-71/103/105/106 |
 | **AI 盗用与跨租户滥用：Key 泄露、路由绕过、额度竞态、上游注入** | AI Key 校验、租户/模型/路由/配额、用量记录、provider 密钥脱敏、独立数据面中间件 | 真实上游流式计量、Redis 故障、多实例额度、MCP/工具权限和提示词数据边界未完全验证；独立 AI 拓扑不存在。AC-AIGW-001..010，尤其 007/008/009/010；OPEN-API-70 |
 | **Outbox/事件：伪造、重放、乱序、毒消息、租约接管** | 同事务事件、签名 webhook、租约、SKIP LOCKED、owner+revision fencing、死信 | 不保证恰好一次；handler 非幂等会重复副作用；独立 worker 注册不全；MySQL 断连/死锁/双实例 E2E 未完成。AC-OUTBOX-001/002/003；OPEN-API-106 |
+| **Spoofing：第三方 IM 绑定的外部身份冒充** | 现有绑定仅做“本人声明”校验 | `[代码事实]` `UpsertChannelBinding` 无条件写 `verified=true`（`internal/app/usernotifications/preferences.go`），`verified` 不由验证结果决定，任一持有会话的用户可把任意 openid/UserID 绑到自身，导致通知投递到他人账号或他人无法接收。AC-NOTIF-007；DES-010 §10 |
+| **Information Disclosure：通知凭据与收件人泄露** | `access_token` 已信封加密并纳入轮换；读取投影有脱敏工具 | `[代码事实]` `notification_providers.config` 中的 SMTP 口令、公众号 `app_secret`、第三方 `api_key` 仍为明文；投递台账对管理员原样返回收件人；Provider 审计 actor/ip/ua/request_id/trace_id 为空。日志虽掩码收件人，但未记录 Provider 消息 ID，排障与举证能力不足。AC-NOTIF-006/008；DES-010 §6.4、§12 |
+| **Denial of Service：通知通道被用于骚扰与成本放大** | 站内信必达、验证码类限频（SEC-012） | 通知发布与投递无限频、无收件人日上限、无事件去重窗口，攻击者可用触发型事件（失败登录、工单回复、邀请）向受害者批量发送短信/邮件并放大渠道成本；多副本重复投递会进一步放大。AC-NOTIF-005；DES-010 §8 |
 | **密钥与备份：KMS 失效、密钥表误当运行真源、备份被解密/篡改** | 生产软件 KEK 闸门、AAD/版本、缺钥失败关闭、备份 AES-GCM 与 SHA-256、角色非超级检查 | BYOK/HYOK、轮换调度和真实 KMS 演练未完成；keys 表不参与签发；备份脚本不自动 PITR，恢复未复跑；备份与密钥若同域失陷会放大。AC-KEY-001..004、AC-DR-001；OPEN-API-39/96 |
 | **供应链与运维：依赖/镜像/IaC 投毒、未授权发布或日志泄露** | CI 依赖审计、gosec/govulncheck、Trivy、SBOM、非 root 镜像、Ops token、注册表/契约门禁 | 历史 release digest、签名验证与生产准入未核验；pnpm 版本存在不一致；可观测平台与 CI 备份的权限需独立审计。AC-SEC-006；部署侧发布 digest、签名和 CI/监控权限需另行验收 |
 

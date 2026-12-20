@@ -36,10 +36,12 @@ AC_REQUIREMENT_DOMAIN: dict[str, str] = {
     "SLO": "SLO", "TENANT": "TENANT", "TOKEN": "AUTH", "WEBHOOK": "WEBHOOK",
     "WLI": "WLI", "USER": "USER", "APP": "APP", "PROV": "PROV",
     "COV": "AUTH",
+    # 通知与多渠道触达（NOTIF-001..012，DES-010 / ADR-041）
+    "NOTIF": "NOTIF",
 }
 
 # 这些 family 的每条 AC 必须显式引用一个已定义需求 ID。
-REQUIREMENT_ANCHOR_REQUIRED = {"NCIDAS"}
+REQUIREMENT_ANCHOR_REQUIRED = {"NCIDAS", "NOTIF"}
 
 
 def read_requirements() -> tuple[dict[str, set[int]], set[str], set[str], list[str]]:

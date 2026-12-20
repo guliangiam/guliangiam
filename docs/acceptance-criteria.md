@@ -1,7 +1,7 @@
 ---
 doc_id: GL-IAM-REQ-005
 title: 验收条件
-version: 1.0.0
+version: 1.1.0
 status: draft
 owner: 测试负责人
 approver: null
@@ -19,6 +19,7 @@ classification: internal
 | 版本 | 日期 | 编制/修改角色 | 修改说明 | 评审/批准 |
 |---|---|---|---|---|
 | 1.0.0 | 2026-12-13 | 测试负责人 | 逐号重建既有 AC，压缩重复叙述并标注需求映射与验证入口 | 待评审 |
+| 1.1.0 | 2026-12-20 | 架构负责人（代拟） | 新增 §15 通知与多渠道触达验收（AC-NOTIF-001…008），并把硬编码 REQ 计数改为引用追溯矩阵 | 待测试负责人评审 |
 
 ## 验收使用方式
 
@@ -29,7 +30,7 @@ classification: internal
 - **错误码事实源**：管理面与认证面应用错误以 `contracts/registries/errors.yaml` 为准；OAuth/OIDC、SAML、SCIM、CAS 等使用各自协议错误契约，不得套用管理信封。配额、策略、权限、CSRF 等明确拒绝与依赖不可用、容量故障不得混同；跨租户资源存在性按防枚举要求处理。
 - **阈值与契约**：密码、锁定、令牌、会话、挑战、限流、保留、RTO/RPO、分页和状态值优先引用 [functional.md](requirements/functional.md)、[non-functional.md](requirements/non-functional.md)、[data.md](requirements/data.md) 及 `contracts/registries/` 中对应注册表。旧 AC 中的具体数值仅在其与当前契约一致或作为待测设计口径时保留，不构成新的统一承诺。
 - **证据等级**：静态核查只能证明约束存在；单元测试证明指定函数和模拟边界；真实数据库测试还须记录数据库版本、迁移起点和隔离库；浏览器 E2E 证明页面旅程与交互；外部系统联调证明指定厂商、版本和账户下的互操作；生产或灾备演练证明指定拓扑、窗口和恢复结果。低等级证据不得外推为高等级结论。
-- **验证锚点与需求映射**：锚点给出真实包目录、测试入口或门禁；未确认具体测试函数时只给可执行验证方式或登记 OPEN，不编造函数名。`需求映射` 来自旧附录显式映射、原标题/需求锚点及本次可直接判定的同域关系；`无直接逐号 REQ` 表示该条承载通用安全、数据、性能、AI 或架构约束，不强行关联不存在的编号；此类 AC 保留为独立风险验收，RTM 不为其虚构 REQ 链接。280 个逐号 REQ 均至少由一个 AC 覆盖。
+- **验证锚点与需求映射**：锚点给出真实包目录、测试入口或门禁；未确认具体测试函数时只给可执行验证方式或登记 OPEN，不编造函数名。`需求映射` 来自旧附录显式映射、原标题/需求锚点及本次可直接判定的同域关系；`无直接逐号 REQ` 表示该条承载通用安全、数据、性能、AI 或架构约束，不强行关联不存在的编号；此类 AC 保留为独立风险验收，RTM 不为其虚构 REQ 链接。全部逐号 REQ 至少由一个 AC 覆盖，覆盖计数以 [RTM](traceability-matrix.md) 生成结果为准。
 
 ## 1. 认证、OAuth 与会话令牌
 
@@ -2900,3 +2901,119 @@ classification: internal
 **需求映射**：APP-011、APP-012
 
 **验证锚点**：`go test ./internal/app/applications ./internal/transport/http/api/v1/applications -run "Theme|Custom|URL|Projection|Resolve" -count=1`；浏览器品牌、跳转和安全回归，OPEN-FE-10。
+
+## 15. 通知与多渠道触达
+
+**测试重点**：先验证渠道计划的确定性（同一输入必须得到同一计划），再验证模板与语言的解析链，然后验证投递的并发安全、幂等与终态处置，最后验证凭据、PII、绑定验证与审计证据。设计口径见 [DES-010](design/infrastructure/notification.md)，决策见 [ADR-041](adr/ADR-041-notification-channel-orchestration.md)；本节条目在获得实现与实测证据前均为待验证。
+
+### AC-NOTIF-001 事件键渠道计划与必达边界
+
+**Given** 组织已配置至少一个邮件 Provider 与一个短信 Provider，事件键 `auth.password.changed` 在 `notification-events.yaml` 登记为必达类别且默认渠道有序为站内信、邮件。
+
+**When** 以默认配置、租户覆盖（追加短信并前置）、用户关闭邮件、用户关闭全部外部渠道四组前置分别发布同一事件。
+
+**Then** 四组分别得到确定的渠道计划：默认组为站内信+邮件，覆盖组按租户顺序，关闭邮件组不含邮件，关闭外部组仅站内信且因必达类别不被整体抑制。站内信在任何组合下都落库成功；计划内的顺序在多次发布间稳定，不随 Provider 创建时间或列表顺序漂移。未登记的事件键被拒绝（422）且不写收件箱与台账。
+
+**状态说明**：目标验收，未执行。
+
+**需求映射**：NOTIF-001、NOTIF-002、NOTIF-003、NOTIF-005
+
+**验证锚点**：`go test ./internal/app/usernotifications -run "Policy|ChannelPlan|Mandatory|Preference" -count=1`；隔离库验证同事务写入与未登记键拒绝。
+
+### AC-NOTIF-002 模板版本、审校与多语言解析
+
+**Given** 某事件在 `zh-CN` 与 `en` 各有已发布模板版本，`ja` 无模板；测试用户语言分别为 `ja`、`en`、非法值，组织默认语言为 `zh-CN`。
+
+**When** 分别发布事件并按用户语言渲染，以及尝试修改一个已 `published` 版本的正文、发布两个同键版本、渲染缺失必填变量的模板。
+
+**Then** `ja` 用户按回退链得到 `zh-CN` 文案且指标记录一次语言回退，`en` 用户得到英文版本，非法语言沿链回落不报错。已发布版本的正文修改被拒绝并要求创建新版本；同键第二个 `published` 被唯一约束或发布前校验拒绝；缺失必填变量时渲染失败、发布请求返回错误且不产生台账行。每次投递都记录实际使用的模板版本与解析后的 locale。
+
+**状态说明**：目标验收，未执行。
+
+**需求映射**：NOTIF-004、NOTIF-005
+
+**验证锚点**：`go test ./internal/app/notifications ./internal/app/usernotifications -run "Template|Locale|Render|Fallback" -count=1`；模板发布状态机与唯一约束的隔离库用例。
+
+### AC-NOTIF-003 租约领取、并发与投递幂等
+
+**Given** 台账中存在 200 条到期 `pending` 行，两个 worker 实例（不同 `locked_by`）并发运行，`lease_ttl > item_timeout × batch_size`。
+
+**When** 两实例同时领取并投递，随后对一个已 `processing` 的行模拟租约过期与旧持有者确认，再对同一事件重复 publish。
+
+**Then** 每条行只被一个实例领取并只产生一次外部发送，两实例的领取集合不相交；租约过期后行被另一实例回收，旧持有者的确认因 `locked_by/revision` 不匹配而失败且不改变状态。重复 publish 命中 `(organization_id, idempotency_key)` 唯一约束，不新增投递行、不产生第二次外部副作用。进程崩溃不计入 `attempts`。
+
+**状态说明**：目标验收，未执行。
+
+**需求映射**：NOTIF-009、NOTIF-010
+
+**验证锚点**：`go test ./internal/app/notifications -run "Worker|Claim|Lease|Idempot" -count=1`；隔离 PostgreSQL 多连接并发领取用例（`SELECT ... FOR UPDATE SKIP LOCKED` 行为）。
+
+### AC-NOTIF-004 退避、终态与死信重放
+
+**Given** 台账中分别存在会返回临时失败（超时/5xx/429）、永久失败（地址非法/模板被拒）与持续失败的行，`max_attempts` 已登记。
+
+**When** worker 连续多轮运行，达到最大尝试，然后管理员对死信行执行重放（填写原因）与不存在的行执行重放。
+
+**Then** 临时失败按指数退避写入 `available_at`，未到期不被再次领取；永久失败直接进入终态且不再重试；耗尽预算的行进入 `dead` 并保留载荷快照与脱敏错误。重放复用原幂等键、提升既有行状态而不插入新行，并写审计（含原因）；对非终态行或不存在的行重放返回 409/404 且无副作用。
+
+**状态说明**：目标验收，未执行。
+
+**需求映射**：NOTIF-003、NOTIF-006、NOTIF-009、NOTIF-010
+
+**验证锚点**：`go test ./internal/app/notifications -run "Backoff|Dead|Replay|Exhaust" -count=1`；隔离库验证 `available_at` 调度与死信保留。
+
+### AC-NOTIF-005 频控维度与依赖降级
+
+**Given** 已登记收件人日上限、租户日上限与事件去重窗口，Redis 计数可用。
+
+**When** 对同一收件人高频发布短信类事件、对同一事件在去重窗口内重复发布、以及在 Redis 不可用时分别发布必达与非必达事件。
+
+**Then** 超过收件人上限后该渠道结果为 `suppressed` 而非 `failed`，租户上限触发降级到站内信并告警，去重窗口内重复事件合并为一次外部投递。Redis 不可用时必达类别仍投递且记录降级指标，非必达类别降级为仅站内信；两类结果在指标与台账上可区分，不出现“外部失败被记为成功”。
+
+**状态说明**：目标验收，未执行。
+
+**需求映射**：NOTIF-002、NOTIF-011
+
+**验证锚点**：`go test ./internal/app/usernotifications ./internal/app/notifications -run "RateLimit|Suppress|Quota|Redis" -count=1`；Redis 不可用注入用例。
+
+### AC-NOTIF-006 渠道凭据加密与读取脱敏
+
+**Given** 存在配置了 SMTP 口令、公众号 app_secret 与第三方 api_key 的 Provider 行，字段加密器已启用。
+
+**When** 通过管理面创建/更新 Provider、读取 Provider 详情与列表、执行 KEK 轮换后再次读取，以及用他人租户的 Provider ID 读取。
+
+**Then** 数据库中的 secret 列只存信封密文，`config` 不保留明文 secret 键；读取接口只返回 `xxxSet` 与掩码值，掩码回写保留原值、留空不覆盖，轮换后旧密文仍可解密投递。跨租户读取 404。Push MFA 依赖的 `clientSecret`/`clientSecret2` 读取契约保持不变并经回归验证。
+
+**状态说明**：目标验收，未执行。
+
+**需求映射**：NOTIF-006、NOTIF-012
+
+**验证锚点**：`go test ./internal/app/notificationproviders ./internal/infra/postgres/notificationproviders -run "Secret|Mask|Encrypt|Tenant" -count=1`；隔离库检查密文落库与轮换后可解。
+
+### AC-NOTIF-007 第三方 IM 绑定验证与租户隔离
+
+**Given** 组织已配置企业微信应用 Provider，用户 A 与企业微信 userid `U-1`、用户 B 与 `U-2` 分别存在。
+
+**When** 用户 A 发起绑定但不完成验证、随后伪造请求直接提交 `verified=true`、完成两段式验证、绑定他人已占用的外部 ID、解绑后再次发布事件，以及用户 B 跨租户读取 A 的绑定。
+
+**Then** 未完成验证的绑定不参与投递；客户端提交的 `verified` 被忽略并由服务端决定；验证成功后 `bind_status='verified'` 且记录 `verified_at` 与脱敏 `external_id`；重复绑定同一外部 ID 返回冲突而不产生第二行；解绑后新发布的事件不再投递到该渠道且不产生失败行；跨租户读取 404；绑定与验证动作均写审计。
+
+**状态说明**：目标验收，未执行。
+
+**需求映射**：NOTIF-007、NOTIF-008
+
+**验证锚点**：`go test ./internal/app/usernotifications ./internal/transport/http/api/v1/usernotifications -run "Binding|Verify|Tenant" -count=1`；浏览器完成一次真实两段式绑定旅程（需要在测试环境配置可用的 IM 应用凭据，属外部依赖）。
+
+### AC-NOTIF-008 审计、PII 脱敏、指标与保留期
+
+**Given** 管理面执行 Provider 变更、模板发布、策略覆盖与死信重放，投递台账中存在含邮箱与手机号的历史行。
+
+**When** 读取审计记录、读取台账列表与详情、并按保留策略执行一轮清理。
+
+**Then** 每条管理写操作的审计记录含非空的 actor、ip、ua、request_id、trace_id，且载荷不含收件人原值与正文；台账列表只返回掩码目标（`recipientMasked` + `recipientSet` 形态），不返回链接 token；指标暴露发布、投递、积压、死信、抑制、语言回退与渲染来源等低基数序列且不含组织/用户标识；清理任务按登记的保留天数分批执行、有数量上限、可续跑，并在存在未处置死信或法律保全时拒绝删除。
+
+**状态说明**：目标验收，未执行。
+
+**需求映射**：NOTIF-012
+
+**验证锚点**：`go test ./internal/app/notificationproviders ./internal/app/notifications -run "Audit|Mask|Retention" -count=1`；抓取 `/metrics` 校验标签基数与敏感字段缺失；隔离库清理任务幂等与拒绝路径用例。

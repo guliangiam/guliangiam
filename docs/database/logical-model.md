@@ -1,7 +1,7 @@
 ---
 doc_id: GL-IAM-DBD-003
 title: 逻辑数据模型、键、不变量、引用、生命周期与敏感分级
-version: 1.0.0
+version: 1.1.0
 status: draft
 owner: DBA/架构
 approver: null
@@ -33,6 +33,7 @@ classification: internal
 | 版本 | 日期 | 编制/修改角色 | 修改说明 | 评审/批准 |
 |---|---|---|---|---|
 | 1.0.0 | 2026-12-13 | DBA/架构 | 建立逻辑实体键、完整性规则、并发与生命周期语义、敏感数据控制分级 | 待评审 |
+| 1.1.0 | 2026-12-20 | 架构负责人 | 增加通知域逻辑实体与投递幂等、模板版本、绑定状态的不变量说明 | 待评审 |
 
 ## 逻辑实体与标识
 
@@ -62,6 +63,7 @@ classification: internal
 | `idempotency_keys` | `id` | 可信租户/主体/路径/方法/请求指纹维度的唯一约束 | 同键不同请求体冲突；执行中与完成响应可恢复；过期清理不替代业务唯一约束 |
 | `identity_pools`、`federation_trusts`、`service_accounts` | 各自 `id` | 组织内名称；服务账号 `client_id` 全局唯一 | 信任与身份池同租户；服务账号密钥仅存哈希；外部 issuer/subject 的验证不属于表约束 |
 | `tickets`、`access_lifecycle` | 各自 `id` | 审批、JIT 授权及回收相关键 | 审批与授权是不同聚合；requester/role/ticket/enforcer/policy 等历史引用按注册表保留 |
+| `user_notifications`、`notifications`、`notification_preferences`、`notification_channel_bindings` | 各自 `id`；绑定以 `(user_id, channel, external_id)` 唯一 | 收件箱以 `(source_type, source_id)` 判重；投递以幂等键唯一 | 收件箱是用户可见事实、投递台账是外部副作用事实，两者不可互相替代；`verified` 只能由验证结果写入，绑定按租户隔离。`[目标设计]` 新增模板版本、渠道策略、投递尝试、抑制表与投递幂等键，提案见[通知与多渠道触达数据模型提案](notification-model-proposal.md) |
 
 ## 键与标识规则
 

@@ -1,7 +1,7 @@
 ---
 doc_id: GL-IAM-ADR-000
 title: 架构决策记录索引与治理规则
-version: 1.0.0
+version: 1.1.0
 status: draft
 owner: 架构负责人
 approver: null
@@ -17,10 +17,11 @@ classification: internal
 | 版本 | 日期 | 编制/修改角色 | 修改说明 | 评审/批准 |
 |---|---|---|---|---|
 | 1.0.0 | 2026-12-13 | 架构负责人 | 按代码与交付证据重建 ADR-001 至 ADR-040 的身份、状态和索引 | 待评审 |
+| 1.1.0 | 2026-12-20 | 架构负责人 | 新增 ADR-041 通知渠道编排与租约投递 | 待评审 |
 
 ## 文档身份与编号
 
-- 本文件为 `GL-IAM-ADR-000`；ADR 编号为 `GL-IAM-ADR-001` 至 `GL-IAM-ADR-040`，三位编号稳定且不复用。
+- 本文件为 `GL-IAM-ADR-000`；ADR 编号为 `GL-IAM-ADR-001` 至 `GL-IAM-ADR-041`，三位编号稳定且不复用。
 - 文件名沿用旧集合 `docs/adr/ADR-NNN-<slug>.md`，本目录是新 SDLC 文档集的 ADR 根；不得因标题润色改变文件名。
 - 元数据 `status: draft` 只表示文档尚待元数据评审；正文“决策状态”独立使用 `Current`、`Target`、`Open` 及其组合。
 - `owner` 固定为架构负责人，`approver: null` 表示没有真实批准记录；`baseline: b90e114` 是取证基线，不是纯净工作树或测试通过证明。
@@ -77,7 +78,8 @@ classification: internal
 | [ADR-038 access_tokens 主体模型](ADR-038-access-token-subject-model.md) | Target/Open | 多态 Principal |
 | [ADR-039 IAM 控制面与有界上下文](ADR-039-iam-bounded-contexts-control-plane.md) | Current/Target | 模块边界 |
 | [ADR-040 会话 Cookie 与凭据哈希](ADR-040-session-cookie-credential-hash.md) | Current/Open | 会话凭据 |
+| [ADR-041 通知渠道编排与租约投递](ADR-041-notification-channel-orchestration.md) | Target | 渠道策略、模板版本、投递可靠性、IM 绑定 |
 
 ## 变更与追溯
 
-新决策先分配下一个未使用编号并说明取代关系，不覆盖历史编号。修订已批准 ADR 必须提升版本并保留版本表；若改变安全默认值、删除公开契约或重开已关闭裁决，仍需单独授权。`scripts/gen_traceability.py` 当前从 `docs/adr` 推导旧 ADR 区间，本目录重建后须由后续获授权批次切换扫描根；本次不修改该脚本或旧文件。
+新决策先分配下一个未使用编号并说明取代关系，不覆盖历史编号。修订已批准 ADR 必须提升版本并保留版本表；若改变安全默认值、删除公开契约或重开已关闭裁决，仍需单独授权。`scripts/gen_traceability.py` 当前从 `docs/adr` 推导旧 ADR 区间，本目录重建后须由后续获授权批次切换扫描根；本次不修改该脚本或旧文件。ADR-041 是本目录新增的第一篇重构决策，其关联设计为 DES-010 与 DBD-006。

@@ -1,7 +1,7 @@
 ---
 doc_id: GL-IAM-DBD-004
 title: 物理数据模型、索引约束、存储与迁移
-version: 1.0.0
+version: 1.1.0
 status: draft
 owner: DBA/架构
 approver: null
@@ -48,6 +48,7 @@ classification: internal
 | 版本 | 日期 | 编制/修改角色 | 修改说明 | 评审/批准 |
 |---|---|---|---|---|
 | 1.0.0 | 2026-12-13 | DBA/架构 | 建立 schema、类型、索引约束、RLS、存储核验及四方言迁移边界 | 待评审 |
+| 1.1.0 | 2026-12-20 | 架构负责人 | 增加通知域物理结构提案的索引、租约列与方言判定要求 | 待评审 |
 
 ## 物理结构的权威来源
 
@@ -234,3 +235,7 @@ MySQL 的真实升级需另行制定经评审的受控迁移、备份、回滚�
 11. [platform — 加密密钥、重加密与平台管理员](../generated/database/platform.md)
 12. [support — 工单、消息与表单](../generated/database/support.md)
 13. [workload — 身份池、联邦信任与服务账号](../generated/database/workload.md)
+
+## 通知域结构提案
+
+`[目标设计]` 通知投递需要租约列（`locked_by`/`locked_at`/`lease_expires_at`）、退避调度列（`available_at`）与幂等键唯一约束，现有 `notifications` 表不具备这些列；模板、渠道策略、尝试明细与抑制表尚不存在。表、列、索引、部分唯一约束与方言差异的完整提案见[通知与多渠道触达数据模型提案](notification-model-proposal.md)，其全部内容标注为**待数据库工程师评审**，尚未转写为 `contracts/schema/*.yaml` 声明，也未生成迁移。评审重点为：扩展旧表还是新建台账、平台默认模板的 RLS 表达、唯一键中 NULL 的替代、部分唯一索引在 MySQL 的等价实现、`SKIP LOCKED` 在双方言下的独立实现，以及高增长台账的分区与清理窗口。
