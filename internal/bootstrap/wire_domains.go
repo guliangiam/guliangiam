@@ -149,7 +149,12 @@ func wireDomains(
 	certService := appcerts.NewService(clockProvider, uuidGenerator, unitOfWork)
 	captchaProviderService := appcaptchaproviders.NewService(clockProvider, uuidGenerator, unitOfWork)
 	notificationProviderService := appnotificationproviders.NewService(clockProvider, uuidGenerator, unitOfWork)
-	notificationService := appnotifications.NewService(clockProvider, uuidGenerator, unitOfWork)
+	// 统一通知发布器（DES-010）：收件箱/台账/审计同事务，渠道由 L1–L4 策略决定。
+	notificationPublisher := appnotifications.NewPublisher(
+		clockProvider, uuidGenerator, unitOfWork, nil, nil, trustedNotificationLinkBase(), nil)
+	notificationPublisher.Locales = notificationLocaleResolver{uow: unitOfWork}
+	notificationService := appnotifications.NewService(clockProvider, uuidGenerator, unitOfWork).
+		WithPublisher(notificationPublisher)
 	userNotificationUOW, ok := unitOfWork.(appuow.UserNotificationsUoW)
 	if !ok {
 		panic("unit of work does not implement UserNotificationsUoW")
@@ -157,6 +162,8 @@ func wireDomains(
 	userNotificationService := appusernotifications.NewService(clockProvider, uuidGenerator, userNotificationUOW)
 	// 多渠道路由：解析用户邮箱/手机/渠道绑定，供 Publish 自动扇出。
 	userNotificationService.Contacts = notificationContactResolver{uow: userNotificationUOW}
+	userNotificationService.Publisher = notificationPublisher
+	notificationPublisher.Contacts = notificationPublisherContacts{resolver: userNotificationUOW, users: unitOfWork}
 	authService.Notifications = newAuthInboxNotifier(userNotificationService)
 	// If ACME is enabled, create the ACME renewer and attach it to the cert service.
 	if cert.ACMEEnabled() {

@@ -7,11 +7,13 @@ import (
 	"github.com/guliangiam/guliangiam/internal/transport/http/presenter"
 )
 
-func (h Handler) List(ctx context.Context, request ListNotificationsRequest) (ListNotificationsResponse, error) {
+func (h Handler) List(ctx context.Context, request ListNotificationsRequest, actor appnotifications.Actor) (ListNotificationsResponse, error) {
 	items, total, err := h.Service.ListNotifications(ctx, appnotifications.ListNotificationsQuery{
 		OrganizationID: request.OrganizationID,
 		Status:         request.Status,
-		Keyword:        request.Keyword,
+		Channel:        request.Channel,
+		EventType:      request.EventType,
+		UserID:         request.UserID,
 		Page:           request.Page,
 		PageSize:       request.PageSize,
 	})
@@ -22,15 +24,18 @@ func (h Handler) List(ctx context.Context, request ListNotificationsRequest) (Li
 	return presenter.NewListResponse(items, request.Page, request.PageSize, total), nil
 }
 
-func (h Handler) Create(ctx context.Context, request CreateNotificationRequest) (*appnotifications.NotificationDTO, error) {
+func (h Handler) Create(ctx context.Context, request CreateNotificationRequest, actor appnotifications.Actor) (*appnotifications.NotificationDTO, error) {
 	return h.Service.CreateNotification(ctx, appnotifications.CreateNotificationCommand{
 		OrganizationID: request.OrganizationID,
 		ProviderID:     request.ProviderID,
 		Recipient:      request.Recipient,
+		Recipients:     request.Recipients,
 		Subject:        request.Subject,
 		Content:        request.Content,
 		TemplateID:     request.TemplateID,
+		EventKey:       request.EventKey,
 		Variables:      request.Variables,
+		Actor:          actor,
 	})
 }
 

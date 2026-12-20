@@ -120,6 +120,7 @@ import (
 	mfachallengerepo "github.com/guliangiam/guliangiam/internal/infra/postgres/mfachallenges"
 	modelrepo "github.com/guliangiam/guliangiam/internal/infra/postgres/models"
 	notificationproviderrepo "github.com/guliangiam/guliangiam/internal/infra/postgres/notificationproviders"
+	notificationledger "github.com/guliangiam/guliangiam/internal/infra/postgres/notificationledger"
 	notificationrepo "github.com/guliangiam/guliangiam/internal/infra/postgres/notifications"
 	orderrepo "github.com/guliangiam/guliangiam/internal/infra/postgres/orders"
 	organizationrepo "github.com/guliangiam/guliangiam/internal/infra/postgres/organizations"
@@ -541,6 +542,32 @@ func (u UnitOfWork) Notifications() notifications.Repository {
 
 func (u UnitOfWork) UserNotifications() usernotifications.Repository {
 	return usernotificationrepo.NewRepository(u.db)
+}
+
+// 通知投递台账（DES-010 / ADR-041 / V33）。六个仓储共享同一个 DBTX，
+// 因此收件箱、台账、尝试明细与事件事实可以在同一事务内提交或整体回滚。
+func (u UnitOfWork) NotificationEvents() notifications.EventRepository {
+	return notificationledger.New(u.db).Events()
+}
+
+func (u UnitOfWork) NotificationDeliveries() notifications.DeliveryRepository {
+	return notificationledger.New(u.db).Deliveries()
+}
+
+func (u UnitOfWork) NotificationTemplates() notifications.TemplateRepository {
+	return notificationledger.New(u.db).Templates()
+}
+
+func (u UnitOfWork) NotificationPolicies() notifications.PolicyRepository {
+	return notificationledger.New(u.db).Policies()
+}
+
+func (u UnitOfWork) NotificationSuppressions() notifications.SuppressionRepository {
+	return notificationledger.New(u.db).Suppressions()
+}
+
+func (u UnitOfWork) NotificationEventPreferences() notifications.EventPreferenceRepository {
+	return notificationledger.New(u.db).EventPreferences()
 }
 
 // UsageLogs 返回当前 DBTX（顶层 pool 或 WithinTransaction 的 pgx.Tx）绑定的

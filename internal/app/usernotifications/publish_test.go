@@ -1,81 +1,107 @@
 package usernotifications
 
 import (
+	"context"
 	"testing"
+	"time"
 
-	domainnotificationproviders "github.com/guliangiam/guliangiam/internal/domain/notificationproviders"
+	appnotifications "github.com/guliangiam/guliangiam/internal/app/notifications"
 )
 
-func TestMergeChannelTargetsPrefersExplicitTargets(t *testing.T) {
-	merged := mergeChannelTargets(
-		[]ChannelTarget{{Channel: "email", Recipient: "explicit@example.com"}},
-		Contacts{
-			Email: "profile@example.com",
-			Phone: "+8613800000000",
-			Bindings: map[string]string{
-				"wecom_app":       "zhangsan",
-				"wechat_official": "openid-1",
-				"email":           "dup@example.com",
-			},
+// fakePublisher 记录委托给统一发布端口的请求。
+type fakePublisher struct {
+	request appnotifications.PublishRequest
+	result  *appnotifications.PublishResult
+	err     error
+}
+
+func (f *fakePublisher) Publish(_ context.Context, request appnotifications.PublishRequest) (*appnotifications.PublishResult, error) {
+	f.request = request
+	return f.result, f.err
+}
+
+type fixedClock struct{ at time.Time }
+
+func (c fixedClock) Now() time.Time { return c.at }
+
+func newTestService(publisher Publisher) Service {
+	return Service{Publisher: publisher, Clock: fixedClock{at: time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)}}
+}
+
+func TestPublishDelegatesExplicitTargetsToPublisher(t *testing.T) {
+	publisher := &fakePublisher{result: &appnotifications.PublishResult{
+		RequestID: "event-1",
+		Created:   true,
+		Enqueued: []appnotifications.EnqueuedDelivery{
+			{DeliveryID: "d-1", Channel: appnotifications.ChannelInApp, InboxNotificationID: "inbox-1", Status: appnotifications.DeliverySent},
+			{DeliveryID: "d-2", Channel: appnotifications.ChannelEmail, Status: appnotifications.DeliveryPending},
 		},
-	)
+	}}
+	service := newTestService(publisher)
 
-	byChannel := make(map[string]string, len(merged))
-	for _, target := range merged {
-		if byChannel[target.Channel] != "" {
-			t.Fatalf("duplicate channel %q in merged targets", target.Channel)
-		}
-		byChannel[target.Channel] = target.Recipient
+	result, err := service.Publish(context.Background(), PublishCommand{
+		NotificationID: "idem-1",
+		OrganizationID: "org-1",
+		UserID:         "user-1",
+		Category:       "security",
+		EventType:      "auth.password.changed",
+		Title:          "密码已修改",
+		Content:        "正文",
+		Link:           "/settings/security",
+		ChannelTargets: []ChannelTarget{
+			{Channel: "email", Recipient: "explicit@example.com"},
+			{Channel: "sms", Recipient: "+8613800000000"},
+			{Channel: "wecom_app", Recipient: "zhangsan"},
+		},
+	})
+	if err != nil {
+		t.Fatalf("Publish returned error: %v", err)
 	}
 
-	if byChannel["email"] != "explicit@example.com" {
-		t.Fatalf("explicit email target must win, got %q", byChannel["email"])
+	if publisher.request.EventKey != "auth.password.changed" {
+		t.Fatalf("event key = %q", publisher.request.EventKey)
 	}
-	if byChannel["sms"] != "+8613800000000" {
-		t.Fatalf("sms target = %q", byChannel["sms"])
+	if publisher.request.IdempotencyKey != "idem-1" {
+		t.Fatalf("idempotency key = %q", publisher.request.IdempotencyKey)
 	}
-	if byChannel["wecom_app"] != "zhangsan" || byChannel["wechat_official"] != "openid-1" {
-		t.Fatalf("binding targets missing: %#v", byChannel)
+	if len(publisher.request.Recipients) != 1 {
+		t.Fatalf("recipients = %d, want 1", len(publisher.request.Recipients))
 	}
-	if len(merged) != 4 {
-		t.Fatalf("merged targets = %d, want 4", len(merged))
+	recipient := publisher.request.Recipients[0]
+	if recipient.UserID != "user-1" || recipient.Email != "explicit@example.com" ||
+		recipient.Phone != "+8613800000000" || recipient.Bindings["wecom_app"] != "zhangsan" {
+		t.Fatalf("recipient = %+v", recipient)
+	}
+	if result.Notification.ID != "inbox-1" {
+		t.Fatalf("notification id = %q, want inbox-1", result.Notification.ID)
+	}
+	if len(result.EnqueuedChannels) != 2 {
+		t.Fatalf("enqueued channels = %v", result.EnqueuedChannels)
 	}
 }
 
-func TestMergeChannelTargetsSkipsEmptyValues(t *testing.T) {
-	merged := mergeChannelTargets(nil, Contacts{Email: "  ", Phone: ""})
-	if len(merged) != 0 {
-		t.Fatalf("empty contacts produced targets: %#v", merged)
+func TestPublishRejectsUnregisteredCategoryAndMissingEvent(t *testing.T) {
+	service := newTestService(&fakePublisher{result: &appnotifications.PublishResult{}})
+
+	if _, err := service.Publish(context.Background(), PublishCommand{
+		OrganizationID: "org-1", UserID: "user-1", Category: "unknown", EventType: "user.registered",
+	}); err == nil {
+		t.Fatal("expected invalid category error")
+	}
+
+	if _, err := service.Publish(context.Background(), PublishCommand{
+		OrganizationID: "org-1", UserID: "user-1", Category: "security",
+	}); err == nil {
+		t.Fatal("expected missing eventType error")
 	}
 }
 
-func TestPickProviderForChannelMatchesExactProviderType(t *testing.T) {
-	providers := []*domainnotificationproviders.NotificationProvider{
-		{ID: "mail-1", ProviderType: "email"},
-		{ID: "sms-1", ProviderType: "sms"},
-		{ID: "wecom-robot", ProviderType: "wecom"},
-		{ID: "wecom-app", ProviderType: "wecom_app"},
-		{ID: "wechat-mp", ProviderType: "wechat_official"},
-	}
-
-	cases := map[string]string{
-		"email":           "mail-1",
-		"sms":             "sms-1",
-		"wecom_app":       "wecom-app",
-		"wechat_official": "wechat-mp",
-		// 未知/未启用的渠道不匹配任何提供商。
-		"unknown_channel": "",
-	}
-	for channel, wantID := range cases {
-		selected := pickProviderForChannel(providers, channel)
-		if wantID == "" {
-			if selected != nil {
-				t.Fatalf("channel %q selected %q, want none", channel, selected.ID)
-			}
-			continue
-		}
-		if selected == nil || selected.ID != wantID {
-			t.Fatalf("channel %q selected %#v, want %q", channel, selected, wantID)
-		}
+func TestPublishFailsWhenPublisherMissing(t *testing.T) {
+	service := newTestService(nil)
+	_, err := service.Publish(context.Background(), PublishCommand{
+		OrganizationID: "org-1", UserID: "user-1", Category: "security", EventType: "auth.password.changed",
+	})
+	if err == nil {
+		t.Fatal("expected internal error when publisher is not configured")
 	}
 }

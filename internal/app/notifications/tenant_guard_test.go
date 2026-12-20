@@ -3,13 +3,10 @@ package notifications
 import (
 	"context"
 	"testing"
-	"time"
 
 	uowmock "github.com/guliangiam/guliangiam/internal/app/uow/mock"
 	providersdomain "github.com/guliangiam/guliangiam/internal/domain/notificationproviders"
 	npmock "github.com/guliangiam/guliangiam/internal/domain/notificationproviders/mock"
-	domain "github.com/guliangiam/guliangiam/internal/domain/notifications"
-	nmock "github.com/guliangiam/guliangiam/internal/domain/notifications/mock"
 	apperrors "github.com/guliangiam/guliangiam/internal/platform/errors"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -17,7 +14,7 @@ import (
 )
 
 // BE-B-3: a providerId belonging to another organization must be rejected
-// before any notification row is written.
+// before any notification fact or ledger row is written.
 func TestService_CreateNotification_CrossTenantProviderRejected(t *testing.T) {
 	t.Parallel()
 	ctrl := gomock.NewController(t)
@@ -29,13 +26,8 @@ func TestService_CreateNotification_CrossTenantProviderRejected(t *testing.T) {
 	uow.EXPECT().NotificationProviders().Return(npRepo).AnyTimes()
 	npRepo.EXPECT().GetByIDForOrganization(gomock.Any(), "prov-other", "org-1").
 		Return(nil, apperrors.NewNotFound("notification provider not found"))
-	// No Notifications().Create expectation: gomock fails on any write.
 
-	svc := Service{
-		Clock: fakeClock{fixedTime: time.Now()},
-		UUID:  fakeUUIDGenerator{fixedID: "n-x"},
-		UOW:   uow,
-	}
+	svc := Service{UOW: uow, Publisher: &Publisher{}}
 
 	_, err := svc.CreateNotification(context.Background(), CreateNotificationCommand{
 		OrganizationID: "org-1",
@@ -62,11 +54,7 @@ func TestService_CreateNotification_ProviderOrgMismatchRejected(t *testing.T) {
 	npRepo.EXPECT().GetByIDForOrganization(gomock.Any(), "prov-1", "org-1").
 		Return(&providersdomain.NotificationProvider{ID: "prov-1", OrganizationID: "org-2"}, nil)
 
-	svc := Service{
-		Clock: fakeClock{fixedTime: time.Now()},
-		UUID:  fakeUUIDGenerator{fixedID: "n-x"},
-		UOW:   uow,
-	}
+	svc := Service{UOW: uow, Publisher: &Publisher{}}
 
 	_, err := svc.CreateNotification(context.Background(), CreateNotificationCommand{
 		OrganizationID: "org-1",
@@ -83,11 +71,7 @@ func TestService_CreateNotification_MissingProviderID(t *testing.T) {
 	defer ctrl.Finish()
 
 	uow := uowmock.NewAuditUnitOfWork(ctrl)
-	svc := Service{
-		Clock: fakeClock{fixedTime: time.Now()},
-		UUID:  fakeUUIDGenerator{fixedID: "n-x"},
-		UOW:   uow,
-	}
+	svc := Service{UOW: uow, Publisher: &Publisher{}}
 
 	_, err := svc.CreateNotification(context.Background(), CreateNotificationCommand{
 		OrganizationID: "org-1",
@@ -97,41 +81,17 @@ func TestService_CreateNotification_MissingProviderID(t *testing.T) {
 	assert.Equal(t, apperrors.CodeInvalidArgument, apperrors.FromError(err).Code)
 }
 
-type countingFactory struct{ calls int }
-
-func (f *countingFactory) SendNotification(_ context.Context, _ string, _ *domain.SendNotification) error {
-	f.calls++
-	return nil
-}
-
-// BE-B-3 worker side: a notification whose provider belongs to another
-// organization is marked failed and never delivered.
-func TestWorker_DeliverNotification_ProviderOrgMismatch(t *testing.T) {
+func TestService_CreateNotification_RequiresPublisher(t *testing.T) {
+	t.Parallel()
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	uowMock := uowmock.NewAuditUnitOfWork(ctrl)
-	providerRepo := npmock.NewMockRepository(ctrl)
-	notifRepo := nmock.NewMockRepository(ctrl)
-
-	uowMock.EXPECT().NotificationProviders().Return(providerRepo)
-	providerRepo.EXPECT().GetByID(gomock.Any(), "prov1").Return(
-		&providersdomain.NotificationProvider{
-			ID:             "prov1",
-			OrganizationID: "org-2",
-			IsEnabled:      true,
-			ProviderType:   "email",
-		}, nil)
-
-	uowMock.EXPECT().Notifications().Return(notifRepo)
-	notifRepo.EXPECT().MarkFailed(gomock.Any(), "notif1", "provider organization mismatch").Return(nil)
-
-	factory := &countingFactory{}
-	w := newTestWorker(uowMock, factory)
-	w.deliverNotification(context.Background(), &domain.Notification{
-		ID:             "notif1",
+	svc := Service{UOW: uowmock.NewAuditUnitOfWork(ctrl)}
+	_, err := svc.CreateNotification(context.Background(), CreateNotificationCommand{
 		OrganizationID: "org-1",
-		ProviderID:     "prov1",
+		ProviderID:     "prov-1",
+		Recipient:      "user@example.com",
 	})
-	assert.Zero(t, factory.calls, "mismatched provider must never be used for delivery")
+	require.Error(t, err)
+	assert.Equal(t, apperrors.CodeInternal, apperrors.FromError(err).Code)
 }

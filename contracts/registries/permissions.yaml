@@ -168,6 +168,16 @@ iam:
     casbin_resource: "notifications"
     frontend_prefix: "notification"
     scenario: "通知中心投递台账与管理员广播：GET=read，POST 创建/广播/测试发送/标记已读归 write；个人收件箱 /api/v1/me/notifications 走会话主体，不挂管理权限"
+  notification-templates:
+    actions: [read, write]
+    casbin_resource: "notification-templates"
+    frontend_prefix: "notification-template"
+    scenario: "通知模板中心（DES-010）：GET 列表/详情与预览=read；POST 创建、PATCH 草稿、submit/publish/retire 归 write。发布态内容不可原地修改，只能新建版本"
+  notification-policies:
+    actions: [read, write]
+    casbin_resource: "notification-policies"
+    frontend_prefix: "notification-policy"
+    scenario: "租户通知渠道策略覆盖（DES-010）：GET=read，PUT/DELETE 归 write；只能收窄或重排平台默认渠道，不能关闭平台必达兜底"
   enforcers:
     actions: [read, write, delete]
     casbin_resource: "enforcers"

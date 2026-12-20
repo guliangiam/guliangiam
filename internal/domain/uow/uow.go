@@ -320,6 +320,23 @@ type UserNotificationsUoW interface {
 	UserNotifications() usernotifications.Repository
 }
 
+// NotificationCoreUoW 是通知投递台账的窄能力接口 —— 不嵌入 InfraUoW/UnitOfWork。
+// 原因与 UserNotificationsUoW 相同：通知台账只有通知发布器与投递 worker 使用，
+// 强制所有 fake UoW 实现六个台账仓储会造成 30+ service_test.go 批量修改。
+// 组合根与 app 服务通过类型断言取得此能力：
+//
+//	var tx appuow.NotificationCoreUoW
+//	if v, ok := someUoW.(appuow.NotificationCoreUoW); ok { tx = v }
+type NotificationCoreUoW interface {
+	UnitOfWork
+	NotificationEvents() notifications.EventRepository
+	NotificationDeliveries() notifications.DeliveryRepository
+	NotificationTemplates() notifications.TemplateRepository
+	NotificationPolicies() notifications.PolicyRepository
+	NotificationSuppressions() notifications.SuppressionRepository
+	NotificationEventPreferences() notifications.EventPreferenceRepository
+}
+
 // B2BUoW 是独立接口 —— 不嵌入 UnitOfWork 组合接口。
 // 原因：B2B 域（domain/b2b）还没有 app 层调用方，强制所有 fake UoW
 // 实现 B2BDomains() 会导致 30+ service_test.go 批量修改。

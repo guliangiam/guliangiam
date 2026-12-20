@@ -5,6 +5,7 @@ import (
 	"errors"
 	"testing"
 
+	appnotifications "github.com/guliangiam/guliangiam/internal/app/notifications"
 	domainnotificationproviders "github.com/guliangiam/guliangiam/internal/domain/notificationproviders"
 	domainnotifications "github.com/guliangiam/guliangiam/internal/domain/notifications"
 	apperrors "github.com/guliangiam/guliangiam/internal/platform/errors"
@@ -31,7 +32,7 @@ func (f *recordingFactory) SendNotification(_ context.Context, providerType stri
 func TestSendEmailMapsRecipientAndContent(t *testing.T) {
 	f := &recordingFactory{}
 	svc := NewService(f)
-	if err := svc.SendEmail(context.Background(), "to@example.com", "subject", "body"); err != nil {
+	if err := svc.SendEmail(context.Background(), "org-1", "to@example.com", "subject", "body", appnotifications.Actor{}); err != nil {
 		t.Fatal(err)
 	}
 	if len(f.calls) != 1 || f.calls[0].providerType != "email" {
@@ -45,7 +46,7 @@ func TestSendEmailMapsRecipientAndContent(t *testing.T) {
 func TestSendSmsMapsPhoneAndCode(t *testing.T) {
 	f := &recordingFactory{}
 	svc := NewService(f)
-	if err := svc.SendSms(context.Background(), "+8613800000000", "123456"); err != nil {
+	if err := svc.SendSms(context.Background(), "org-1", "+8613800000000", "123456", appnotifications.Actor{}); err != nil {
 		t.Fatal(err)
 	}
 	got := f.calls[0].payload
@@ -57,7 +58,7 @@ func TestSendSmsMapsPhoneAndCode(t *testing.T) {
 func TestSendNotificationFansOutAndStopsOnFailure(t *testing.T) {
 	f := &recordingFactory{failOn: 2}
 	svc := NewService(f)
-	err := svc.SendNotification(context.Background(), "org-1", "", "title", "content", []string{"a@example.com", "b@example.com", "c@example.com"})
+	err := svc.SendNotification(context.Background(), "org-1", "", "title", "content", []string{"a@example.com", "b@example.com", "c@example.com"}, appnotifications.Actor{})
 	if err == nil {
 		t.Fatal("expected second target to fail")
 	}
@@ -75,7 +76,7 @@ func TestSendNotificationResolvesProviderIDToType(t *testing.T) {
 		ID: "11111111-2222-3333-4444-555555555555", OrganizationID: "org-1", ProviderType: "smtp",
 	}}
 	svc := NewServiceWithProviderLookup(f, lookup)
-	if err := svc.SendNotification(context.Background(), "org-1", "11111111-2222-3333-4444-555555555555", "title", "content", []string{"a@example.com"}); err != nil {
+	if err := svc.SendNotification(context.Background(), "org-1", "11111111-2222-3333-4444-555555555555", "title", "content", []string{"a@example.com"}, appnotifications.Actor{}); err != nil {
 		t.Fatal(err)
 	}
 	if f.calls[0].providerType != "smtp" {
@@ -90,7 +91,7 @@ func TestSendNotificationProviderLookupErrorPropagates(t *testing.T) {
 	f := &recordingFactory{}
 	lookup := &fakeProviderLookup{err: apperrors.NewNotFound("notification provider not found")}
 	svc := NewServiceWithProviderLookup(f, lookup)
-	err := svc.SendNotification(context.Background(), "org-1", "foreign-id", "title", "content", []string{"a@example.com"})
+	err := svc.SendNotification(context.Background(), "org-1", "foreign-id", "title", "content", []string{"a@example.com"}, appnotifications.Actor{})
 	if err == nil {
 		t.Fatal("expected cross-tenant/missing provider to fail")
 	}
@@ -105,7 +106,7 @@ func TestSendNotificationProviderLookupErrorPropagates(t *testing.T) {
 func TestSendNotificationProviderIDWithoutLookupFailsExplicitly(t *testing.T) {
 	f := &recordingFactory{}
 	svc := NewService(f)
-	err := svc.SendNotification(context.Background(), "org-1", "some-provider-id", "title", "content", []string{"a@example.com"})
+	err := svc.SendNotification(context.Background(), "org-1", "some-provider-id", "title", "content", []string{"a@example.com"}, appnotifications.Actor{})
 	if err == nil {
 		t.Fatal("expected providerID path to fail without a provider lookup")
 	}
@@ -118,7 +119,7 @@ func TestSendEmailRejectsInvalidRecipient(t *testing.T) {
 	for _, to := range []string{"", "not-an-email", "a@", "@b.com"} {
 		f := &recordingFactory{}
 		svc := NewService(f)
-		err := svc.SendEmail(context.Background(), to, "subject", "body")
+		err := svc.SendEmail(context.Background(), "org-1", to, "subject", "body", appnotifications.Actor{})
 		if err == nil {
 			t.Fatalf("expected invalid recipient %q to be rejected", to)
 		}
@@ -140,7 +141,7 @@ func TestSendSmsRejectsInvalidPhone(t *testing.T) {
 	for _, phone := range []string{"", "abc", "12345", "+86-138-0000-0000", "1234567890123456"} {
 		f := &recordingFactory{}
 		svc := NewService(f)
-		err := svc.SendSms(context.Background(), phone, "123456")
+		err := svc.SendSms(context.Background(), "org-1", phone, "123456", appnotifications.Actor{})
 		if err == nil {
 			t.Fatalf("expected invalid phone %q to be rejected", phone)
 		}
