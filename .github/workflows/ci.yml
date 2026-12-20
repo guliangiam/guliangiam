@@ -127,16 +127,12 @@ jobs:
         run: |
           go test -cover -coverprofile=coverage.out -race -count=1 -timeout=600s ./internal/...
 
-      # Coverage gate —— 解析上一步生成的 coverage.out，不重跑
-      - name: Coverage gate
+      # Coverage gate —— 解析上一步生成的 coverage.out，不重跑。
+      # 门禁同时打印按包覆盖率（升序）与缺失语句数，失败时直接定位缺口；
+      # 阈值口径：./internal/... 全量语句（含 mock 包），2026-12 基线 60%。
+      - name: Coverage gate (per-package report)
         run: |
-          COVERAGE=$(go tool cover -func=coverage.out | tail -1 | awk '{print $3}' | sed 's/%//')
-          echo "Total coverage: ${COVERAGE}%"
-          PASS=$(echo "$COVERAGE >= 38" | bc -l)
-          if [ "$PASS" -ne 1 ]; then
-            echo "::error::Coverage ${COVERAGE}% is below gate 38%"
-            exit 1
-          fi
+          python3 scripts/coverage-report.py --profile coverage.out --gate 60 --top 25
 
   # ──────────────────────────────────────────────
   # Job 1b: P1 Seed E2E Verify
@@ -248,9 +244,21 @@ jobs:
         working-directory: web
         run: pnpm run format:check
 
-      - name: Unit tests (vitest)
+      # 行覆盖率门禁：阈值在 web/vitest.config.ts（lines/statements/functions/branches ≥ 60）。
+      # 与 scripts/check-frontend-coverage.py 互补——后者校验路由/页面/菜单闭合，
+      # 这里校验测试实际执行了多少行产品代码。
+      - name: Unit tests + coverage (vitest)
         working-directory: web
-        run: pnpm run test -- --run
+        run: pnpm run test:coverage
+
+      - name: Upload coverage summary
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: frontend-coverage-summary
+          path: web/coverage/coverage-summary.json
+          if-no-files-found: warn
+          retention-days: 7
 
       - name: Build
         working-directory: web
