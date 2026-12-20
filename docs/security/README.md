@@ -1,7 +1,7 @@
 ---
 doc_id: GL-IAM-SEC-000
 title: 安全审计导航与判定口径
-version: 1.4.0
+version: 1.10.0
 status: draft
 owner: 安全负责人
 approver: null
@@ -35,6 +35,12 @@ classification: internal
 | 1.2.0 | 2026-12-20 | 安全负责人（文档工程师代笔） | 补入 E2E 首轮 F1–F5 与 3.97% operation 覆盖，更新 SEC-003/004 结论 | 待评审 |
 | 1.3.0 | 2026-12-20 | 安全负责人（文档工程师代笔） | 登记修复 HEAD `5146e76b`：F1–F5/11 处 422/生成物已修；复验前结论仍不通过 | 待评审 |
 | 1.4.0 | 2026-12-20 | 安全负责人（文档工程师代笔） | E2E 42/42、Playwright 24/24、F1 DB 复验 PASS，F1–F5 关闭；新增 F6 与 F1 残留 | 待评审 |
+| 1.5.0 | 2026-12-20 | 安全负责人（文档工程师代笔） | F6 已在 `48579fea` 修复待 E2E/DB 复验；F1 残留关闭；新增 `OPEN-API-126` 数据清理；结论仍不通过 | 待评审 |
+| 1.6.0 | 2026-12-20 | 安全负责人（文档工程师代笔） | `48579fea` E2E 43/43、Playwright 24/24：F6 关闭；`OPEN-API-126` 仍待 DB 数据清理；覆盖 4.23%；结论仍不通过 | 待评审 |
+| 1.7.0 | 2026-12-20 | 安全负责人（文档工程师代笔） | F6 DB 双层复验 PASS（旧版 `p\|p\|f6probe\|users\|read`→false，新版 `p\|f6probe\|built-in\|users\|read`→true）；`OPEN-API-126` ①–④ 已执行但 ④ 缺脚本、`shifted_ptype` 无指标，保持 open；结论仍不通过 | 待评审 |
+| 1.8.0 | 2026-12-20 | 安全负责人（文档工程师代笔） | `OPEN-API-126` ④ 脚本已交付（只读默认、`--repair` 三重约束、`--restore-from`、库名守卫；15 单测 + 真实 PG），待合并；④ 证据按 A+B 归档，g 行用 `pType:"g"`；结论仍不通过 | 待评审 |
+| 1.9.0 | 2026-12-20 | 安全负责人（文档工程师代笔） | `e7333a0a` 合入 ④ 脚本（17 单测、CI/`verify-docs`/Makefile 接线）、`shifted_ptype` 指标 PG/MySQL、g 行 `pType:"g"`；缺口收窄为各部署环境只读核查归档；结论仍不通过 | 待评审 |
+| 1.10.0 | 2026-12-20 | 安全负责人（文档工程师代笔） | `OPEN-API-126` 按 A+B+C+D 在 `e7333a0a` 真实库闭环并置 `closed: true`，DBD-006 新增 DBP-17；结论仍不通过（备份恢复/Redis/多方言/扫描/覆盖） | 待评审 |
 
 ## 1. 阶段码与目录
 
@@ -88,7 +94,7 @@ docs/security/
 |---|---|---|---|
 | SEC-001 | [代码安全](audits/code.md) | 代码安全 | 不通过（扫描器/依赖审计缺失，证据不完整） |
 | SEC-002 | [信息安全](audits/information.md) | 信息安全 | 不通过（真实租户/会话撤销/IdP 矩阵未执行） |
-| SEC-003 | [功能安全](audits/functional.md) | 功能安全 | 不通过（F6/DB/覆盖）：F1–F5 已关闭（E2E 42/42、DB 复验 PASS）；F6 P2 待修；回滚/故障注入未执行；覆盖 3.97% |
+| SEC-003 | [功能安全](audits/functional.md) | 功能安全 | 不通过（`OPEN-API-126`/备份恢复/覆盖）：F1–F6 已关闭（E2E 43/43、F6 DB 双层 PASS）；`OPEN-API-126` 已关闭（A+B+C+D 归档）；覆盖 4.23% |
 | SEC-004 | [数据安全](audits/data.md) | 数据安全 | 不通过：F3 已关闭；DSAR/备份恢复未执行；默认策略 103 表 |
 
-四份子报告的基线均为 `F=e62079af`，修复复验 HEAD 为 `5146e76b`，F1 DB 复验为 `8df1442`。E2E 42/42、Playwright 24/24，F1–F5 已关闭；但新增 F6 P2，F1 残留（MySQL `padPolicyRule` 单测、`adapter.go:406` 弯引号、未知 ptype 无指标）与 DB/覆盖决策未完成，不能据此改为通过。补齐真实数据库、备份恢复与扫描器证据后必须复审。
+四份子报告的基线均为 `F=e62079af`，F6 修复与 E2E/DB 复验 HEAD 为 `48579fea`，F1 DB 复验为 `8df1442`。E2E 43/43、Playwright 24/24，F1–F6 已关闭；F6 为 E2E + DB 双层 PASS（旧版 `p|p|f6probe|users|read` → `Enforce=false`，新版 `p|f6probe|built-in|users|read` → `Enforce=true`）。`OPEN-API-126` ①–④ 已在真实库执行（错位行写入、`pg_dump`+快照备份、重存、删除；授权指纹不变、账本未动）；`e7333a0a` 已合入 ④ 脚本（默认只读、`--repair` 三重约束、`--restore-from`、库名守卫；17 单测；CI/`verify-docs`/Makefile 接线）、`shifted_ptype` 指标 PG/MySQL 与 g 行 `pType:"g"`，并以 A+B+C+D 在真实库闭环（注入 2 行→API 重存→`--repair` 归零→`Enforce` allow/deny→exit 0；指标累加随删行停止；证据归档 + 备份 `.sql`），登记册已置 `closed: true`；备份恢复演练、Redis（未启动）、GaussDB/KingbaseES 未验证，不能据此改为通过。补齐后必须复审。
