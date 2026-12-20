@@ -39,5 +39,28 @@ export default defineConfig({
     // ~30s, 4 workers in ~45s — the trade is throughput for a result that does
     // not depend on what else the machine is doing.
     maxWorkers: 4,
+
+    // Line coverage gate. 路由/页面/菜单闭合由 scripts/check-frontend-coverage.py
+    // 负责，这里量的是「测试到底执行了多少行产品代码」——两者互补，不能互相替代。
+    // 口径：src/ 全部 .ts/.tsx，排除测试自身、测试夹具、生成物与入口引导文件；
+    // 阈值与 CI 的 Go 门禁一致（60%），避免两栈覆盖率口径漂移。
+    coverage: {
+      provider: "v8",
+      reporter: ["text-summary", "json-summary"],
+      include: ["src/**/*.{ts,tsx}"],
+      exclude: [
+        "src/**/*.{test,spec}.{ts,tsx}",
+        "src/test-setup.ts",
+        "src/test-utils/**",
+        "src/generated/**",
+        "src/**/*.d.ts",
+      ],
+      thresholds: {
+        lines: 60,
+        statements: 60,
+        functions: 60,
+        branches: 60,
+      },
+    },
   },
 });
