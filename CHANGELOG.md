@@ -469,6 +469,8 @@
 
 ## [Unreleased] — 2026-11-03
 
+- 2026-12-20 **docs(reverify-r13)：按测试工程师最新基线更新 TST-004（46 例 / 538-780）**：HTTP E2E 46 例（44 通过 / 2 失败），修复后判据 46/46；覆盖 538/780 = 68.97%（2xx 224、仅 4xx 301、仅 5xx 13，上一轮 539/225 作废但保留历史行）；F7 `GET /api/v1/privacy/consents` 500；F8 为 11×500 + 1×400（`actions/{id}/versions` 400/404 契约待统一）。TST-004 1.15.0、REL-003 1.15.0、REL-004 1.15.0、ARC-006 1.16.0；验收仍 FAIL（F7/F8、覆盖决策、备份恢复、Redis、GaussDB/KingbaseES、扫描）。
+
 - 2026-12-20 **docs(reverify-r12)：60% 档位覆盖 539/780 = 69.1%，登记 F7/F8**：扫描触达 539/780（2xx 225/28.8%、仅 4xx 301、仅 5xx 13）；新增 F7 P1（`GET /api/v1/privacy/consents` 返回 500）与 F8 P2（12 个不存在 UUID 返回 500，应 404），待全栈修复后复验；首版扫描夹具误删种子已重建（非产品缺陷）。TST-004 1.14.0、REL-003 1.14.0、REL-004 1.14.0、ARC-006 1.15.0；验收仍 FAIL（F7/F8、覆盖决策、备份恢复、Redis、GaussDB/KingbaseES、扫描）。
 
 - 2026-12-20 **docs(reverify-r11)：OBS-METRICS-01 关闭，覆盖按旧库 4.10% 如实记录**：`9a88fe18` 复跑 metrics-01 `before=0 → after=1`（+1 PASS），E2E 44/44、Playwright 24/24，F6 PASS；OpenAPI operation 覆盖 32/780 = 4.10%（沿用旧库缺 `POST /auth/password/change`，全新库预期 33/780 = 4.23%，两值均未达 80%）。TST-004 1.13.0、REL-003 1.13.0、REL-004 1.13.0、ARC-006 1.14.0；验收仍 FAIL（覆盖决策、备份恢复、Redis、GaussDB/KingbaseES、扫描）。
