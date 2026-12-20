@@ -1,7 +1,7 @@
 ---
 doc_id: GL-IAM-OPS-004
 title: 指标、日志、告警与 SLO
-version: 1.0.0
+version: 1.1.0
 status: draft
 owner: SRE负责人
 approver: null
@@ -32,6 +32,7 @@ classification: internal
 | 版本 | 日期 | 编制/修改角色 | 修改说明 | 评审/批准 |
 |---|---|---|---|---|
 | 1.0.0 | 2026-12-13 | SRE负责人 | 建立监控接入、健康探针、日志检索、告警响应、SLO 预算和证据保留流程 | 待评审 |
+| 1.1.0 | 2026-12-20 | SRE负责人（文档工程师代笔） | 按 ADR-019 1.1.0 裁决更新探针语义：探针恒 200、`/readyz` 200+degraded（仅 DB 不可用 503）、业务 Redis 故障按 `RATE_LIMIT_REDIS_FAILURE_MODE` fail-close 429；断连演练与阈值校准保持 open | 待评审 |
 
 ## 1. 目标与责任
 
@@ -45,15 +46,17 @@ classification: internal
 |---|---|---|---|
 | `/livez` | 公开 | 进程存活；固定成功响应 | liveness，不代表数据库或加密能力可用 |
 | `/healthz` | 公开 | 存活并披露/检查部分加密能力；`CRYPTO_PROFILE=gm` 且必需能力缺失时可 503 | 需要能力位判断的健康检查；不能当作完整业务就绪 |
-| `/readyz` | 配置 Token 时需 `X-Metrics-Token` 或 Bearer Token；生产必填，非生产未设时可能无鉴权 | 对当前 DB 连接池执行 ping；失败返回 503；可能包含软件 KEK 逃生姿态 | readiness；生产 Token 必须由 Secret 注入 |
+| `/readyz` | 配置 Token 时需 `X-Metrics-Token` 或 Bearer Token；生产必填，非生产未设时可能无鉴权 | 对当前 DB 连接池执行 ping；DB 失败返回 503；Redis 降级不改变 200，按 degraded 标记/字段暴露；可能包含软件 KEK 逃生姿态 | readiness；生产 Token 必须由 Secret 注入；Redis 故障靠 degraded 与告警，不靠摘流 |
 | `/metrics` | 同上；非生产未设 Token 时可能无鉴权并告警 | Prometheus 指标 | 仅允许监控网络抓取，禁止经公网暴露 |
 | `/debug/pprof/*` | 同上 | 性能分析 | 受控诊断；按需开放，不在公网 Ingress 暴露 |
 
 [代码事实] 见 [`chi.go`](../../internal/bootstrap/chi.go) 与 [`env.yaml`](../../contracts/registries/env.yaml)。
 
+**探针恒 200 约定（ADR-019 1.1.0）**：`/livez`、`/metrics` 与 Redis 降级状态下的 `/readyz` 不返回非 200；限流依赖（Redis）故障不得通过 readiness 摘流，避免把限流降级放大为整体不可用。业务请求路径按 `RATE_LIMIT_REDIS_FAILURE_MODE` 处置：`reject`（默认）fail-close 429 + `Retry-After`，`local` 退回单实例本地桶。进程启动不因 Redis 不可达 fail-fast。
+
 **接入前置条件**：集群/网络允许抓取器访问应用端口；`METRICS_SCRAPE_TOKEN` 已由 Secret 同步；探针不会把 Token 写入日志；Ingress/NetworkPolicy 阻止公网访问 `/metrics`、`/readyz` 和 `/debug/pprof`。
 
-**验证步骤**：分别请求无 Token 和正确 Token 的 `/readyz`、`/metrics`，再检查一次失败路径（可在隔离环境停止测试数据库）。
+**验证步骤**：分别请求无 Token 和正确 Token 的 `/readyz`、`/metrics`，再检查一次失败路径（可在隔离环境停止测试数据库）；另在隔离环境停止 Redis，确认 `/readyz` 仍 200 带 degraded、业务请求返回 429（`reject`）或本地桶生效（`local`）、启动不 fail-fast。
 
 **预期结果**：无 Token 被拒绝；正确 Token 返回指标/就绪状态；数据库不可用时 readiness 失败而 liveness 的语义不被误改；访问日志不记录 Token、query 或请求体。
 

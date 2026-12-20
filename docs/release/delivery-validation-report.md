@@ -1,7 +1,7 @@
 ---
 doc_id: GL-IAM-REL-004
 title: 交付物完整性与最终校验报告
-version: 1.16.0
+version: 1.17.0
 status: draft
 owner: 发布负责人
 approver: null
@@ -47,6 +47,7 @@ classification: internal
 | 1.14.0 | 2026-12-20 | 发布经理（文档工程师代笔） | 60% 档位扫描触达 539/780 = 69.1%（2xx 225/28.8%、仅 4xx 301、仅 5xx 13）；新增 F7 P1（`GET /api/v1/privacy/consents` 500）与 F8 P2（12 个不存在 UUID 返回 500 应 404）；首版夹具误删种子已重建（非产品缺陷）；结论仍 FAIL | 待评审 |
 | 1.15.0 | 2026-12-20 | 发布经理（文档工程师代笔） | 按测试工程师最新基线：HTTP E2E 46 例（44 通过 / 2 失败）；覆盖 538/780 = 68.97%（2xx 224、仅 4xx 301、仅 5xx 13）；F7 `privacy/consents` 500；F8 为 11×500 + 1×400（`actions/{id}/versions` 400/404 契约待统一）；修复后判据 46/46；结论仍 FAIL | 待评审 |
 | 1.16.0 | 2026-12-20 | 发布经理（文档工程师代笔） | 数据库收尾：备份恢复 PASS（166 表行数/md5/账本/授权指纹一致）；PG 23/23 包、MySQL 74 包 ok（mysql/outbox 同库串跑守卫风险）；Redis 探针 429（P2）与启动/运行期语义不一致（F2，待架构裁决）；根包 `internal/infra/postgres` 测试变量口径缺口；GaussDB/openGauss/KingbaseES 无实例未验证；结论仍 FAIL | 待评审 |
+| 1.17.0 | 2026-12-20 | 发布经理（文档工程师代笔） | 对齐 ADR-019 1.1.0 与新增 `RATE_LIMIT_REDIS_FAILURE_MODE`；Redis 探针恒 200、业务 429、`/readyz` degraded、启动不 fail-fast；断连演练/阈值校准 open；结论仍 FAIL | 待评审 |
 
 ## 1. 报告状态
 
@@ -105,7 +106,7 @@ classification: internal
 | 全量 Go / 前端 | 未执行 | 不可计算 |
 | 备份恢复 | **PASS**（166 表行数/md5/账本/授权指纹一致） | 已执行，PITR/异地未演练 |
 | MySQL/回滚/性能 | MySQL 74 包 ok（同库串跑需守卫）、PG 23/23 包 ok；回滚矩阵/性能未执行 | 部分可计算 |
-| Redis 语义 | 探针 429（P2）；启动/运行期语义不一致（F2，待架构裁决） | 未关闭 |
+| Redis 语义 | 探针 429（P2）；启动/运行期语义不一致（F2，已由 ADR-019 1.1.0 裁决） | 未关闭 |
 
 结论：**E2E 用例级 44/46 通过，但不能据此给出全量测试通过率或验收通过。** operation 覆盖仅 68.97%，未达 80%；用例通过率与接口覆盖是两个口径，不能把 44/46 写成“全量功能通过”或把 operation 覆盖写成 80%。
 
@@ -185,12 +186,12 @@ classification: internal
 
 ## 6. 最终交付结论
 
-**FAIL + NOT_VALIDATED（待 F7/F8 复验、Redis 裁决、覆盖决策、多方言与扫描）。** 文档完整性与 B0 重签通过；代码结构/契约/错误语义/生成物零差异通过，`gosec` 无新增、`pnpm audit` 0；E2E 44/46、Playwright 24/24，F1–F6 已关闭，F1 的 PG/MySQL 真实库复验 PASS（7 包，`8df1442`），F6 为 E2E + DB 双层 PASS（旧版 `p|p|f6probe|users|read`→`Enforce=false`，新版 `p|f6probe|built-in|users|read`→`Enforce=true`；备份后重存、删除后授权指纹不变、账本未动）。`OPEN-API-126` 已关闭（A+B+C+D 归档、脚本与指标合入并接 CI）；备份恢复演练、Redis（未启动）、GaussDB/KingbaseES、迁移回滚、性能、外部互操作、`govulncheck`/`trivy`/`-race` 与签署未完成，operation 覆盖 538/780 = 68.97%。上述复验与覆盖决策前不得改为 PASS 或“有条件通过”。
+**FAIL + NOT_VALIDATED（待 F7/F8 复验、覆盖决策、Redis 断连演练/阈值校准、多方言与扫描）。** 文档完整性与 B0 重签通过；代码结构/契约/错误语义/生成物零差异通过，`gosec` 无新增、`pnpm audit` 0；E2E 44/46、Playwright 24/24，F1–F6 已关闭，F1 的 PG/MySQL 真实库复验 PASS（7 包，`8df1442`），F6 为 E2E + DB 双层 PASS（旧版 `p|p|f6probe|users|read`→`Enforce=false`，新版 `p|f6probe|built-in|users|read`→`Enforce=true`；备份后重存、删除后授权指纹不变、账本未动）。`OPEN-API-126` 已关闭（A+B+C+D 归档、脚本与指标合入并接 CI）；备份恢复演练、Redis（未启动）、GaussDB/KingbaseES、迁移回滚、性能、外部互操作、`govulncheck`/`trivy`/`-race` 与签署未完成，operation 覆盖 538/780 = 68.97%。上述复验与覆盖决策前不得改为 PASS 或“有条件通过”。
 
 | 角色 | 结论/签署 | 日期 | 证据 |
 |---|---|---|---|
 | 研发负责人 | F1–F6 与 `OPEN-API-126` 均已关闭 | 待签署 | `e7333a0a`、`8df1442`；构建、契约、44/46 |
-| 测试负责人 | E2E 44/46；F7/F8 待修（判据 46/46）；Redis 裁决/覆盖待决策 | 待签署 | TST-004 1.16.0 |
+| 测试负责人 | E2E 44/46；F7/F8 待修（判据 46/46）；覆盖待决策 | 待签署 | TST-004 1.17.0 |
 | 发布经理 | 待签署 | 待填写 | 制品/发布记录 |
 | 安全负责人 | 待 SEC-001–004 复验 | 待签署 | 四份审计 |
-| 产品/验收负责人 | 不予验收（F7/F8、Redis 裁决/覆盖决策前） | 2026-12-20 | REL-003 |
+| 产品/验收负责人 | 不予验收（F7/F8、覆盖决策前） | 2026-12-20 | REL-003 |

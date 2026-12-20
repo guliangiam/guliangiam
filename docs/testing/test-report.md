@@ -1,7 +1,7 @@
 ---
 doc_id: GL-IAM-TST-004
 title: 测试执行报告
-version: 1.16.0
+version: 1.17.0
 status: draft
 owner: 测试负责人
 approver: null
@@ -43,6 +43,7 @@ classification: internal
 | 1.14.0 | 2026-12-20 | 测试负责人（文档工程师代笔） | 60% 档位扫描：触达 539/780 = 69.1%（2xx 225/28.8%、仅 4xx 301、仅 5xx 13）；新增 F7 P1（`GET /api/v1/privacy/consents` 500）与 F8 P2（12 个不存在 UUID 返回 500，应 404）；首版夹具误删种子已重建（非产品缺陷） | 待评审 |
 | 1.15.0 | 2026-12-20 | 测试负责人（文档工程师代笔） | 按测试工程师最新基线：HTTP E2E 46 例（44 通过 / 2 失败）；覆盖 538/780 = 68.97%（2xx 224、仅 4xx 301、仅 5xx 13）；F7 `privacy/consents` 500；F8 为 11×500 + 1×400（`actions/{id}/versions` 400/404 契约待统一）；修复后判据 46/46 | 待评审 |
 | 1.16.0 | 2026-12-20 | 测试负责人（文档工程师代笔） | 数据库收尾：备份恢复 PASS（166 表行数/md5/账本/授权指纹一致）；PG 23/23 包、MySQL 74 包 ok（mysql/outbox 同库串跑守卫风险）；Redis 探针 429（P2）与启动/运行期语义不一致（F2，待架构裁决）；根包 `internal/infra/postgres` 测试变量口径缺口；GaussDB/openGauss/KingbaseES 无实例未验证 | 待评审 |
+| 1.17.0 | 2026-12-20 | 测试负责人（文档工程师代笔） | 对齐 ADR-019 1.1.0 架构裁决：Redis 探针恒 200、业务 fail-close 429、`/readyz` 200+degraded、启动不 fail-fast；`RATE_LIMIT_REDIS_FAILURE_MODE=reject|local`；断连演练与阈值校准保持 open | 待评审 |
 
 ## 1. 报告状态与执行对象
 
@@ -88,7 +89,7 @@ classification: internal
 | PG 包测试 | `go test ./internal/infra/postgres/...` | 0 | **23/23 包 ok** | 根包 `internal/infra/postgres` 存在测试变量口径缺口，未随包计入 |
 | MySQL 包测试 | `go test ./internal/infra/mysql/...` | 0 | **74 包 ok** | mysql/outbox 同库串跑存在守卫风险，需串行执行 |
 | Redis 探针 | 限流/健康探针压测 | — | **探针 429（P2）** | 限流阈值可能误伤探针 |
-| Redis 语义 | 启动期与运行期配置解析对比 | — | **不一致（F2，待架构裁决）** | 同一配置在启动/运行期解释不同，需架构裁决 |
+| Redis 语义 | 启动期与运行期配置解析对比 | — | **不一致（F2，已由 ADR-019 1.1.0 裁决）** | 同一配置在启动/运行期解释不同，详见 ADR-019 1.1.0 |
 | 性能/外部互操作 | 压测、IdP/支付/AI 上游 | 未执行 | NOT_RUN | 无环境 |
 
 ## 3. 覆盖率与需求追溯
@@ -143,7 +144,7 @@ internal/app/ldaps/validation.go:23/40
 - 60% 档位扫描为一次性夹具运行，首版夹具误删种子已重建（属夹具问题，非产品缺陷）；F7/F8 未修复前 13 个仅 5xx 不能计为通过。
 - 前端 typecheck/lint/format/test/build 未执行；E2E 44/46 + Playwright 24/24，但 operation 覆盖仅 538/780 = 68.97%（2xx 224、仅 4xx 301、仅 5xx 13；仍未达 80%），视觉/无障碍/多视口未跑。
 - DB 复验为 7 包 runner 的定向范围，不等于全量 Go 集成；`shifted_ptype` 形状无加载指标。
-- 备份恢复已 PASS（166 表行数/md5/账本/授权指纹一致），但 PITR/异地恢复未演练；Redis 探针 429 与启动/运行期语义不一致（F2）待架构裁决，故障注入仍未执行；GaussDB/openGauss、KingbaseES 未验证。
+- 备份恢复已 PASS（166 表行数/md5/账本/授权指纹一致），但 PITR/异地恢复未演练；Redis 语义已由 ADR-019 1.1.0 裁决，探针 429 处理与断连演练/阈值校准仍未执行；GaussDB/openGauss、KingbaseES 未验证。
 - `OPEN-API-126` 已按 A+B+C+D 在真实库闭环并归档；各部署环境仍应按脚本留存自身只读核查记录（属运维例行）。OBS-METRICS-01 已关闭（复跑 +1 PASS）；`METRICS_SCRAPE_TOKEN` 生产必配（未设拒绝启动），非生产 fail-open。
 - 外部 IdP、SAML/CAS/SCIM/LDAP、WebAuthn、支付、短信、AI 上游、KMS/HSM。
 - 性能/容量/SLO、多实例故障、滚动排空、PITR/异地恢复、生产冒烟。
@@ -152,4 +153,4 @@ internal/app/ldaps/validation.go:23/40
 
 ## 6. 测试结论
 
-**不通过（F7/F8 修复复验、Redis 裁决、多方言与覆盖决策前，保留 FAIL）。** E2E 44/46、Playwright 24/24，F1–F6 与 11 处错误语义已关闭，F1 的 PG/MySQL 真实库复验 PASS（7 包，`8df1442`），F6 为 E2E + DB 双层 PASS；60% 档位触达 538/780 = 68.97%，新发现 F7（P1，`GET /api/v1/privacy/consents` 500）与 F8（P2，12 个不存在 UUID 返回 500 应 404），待全栈修复后复验； `OPEN-API-126` 已关闭（A+B+C+D 已在 `e7333a0a` 真实库闭环：A 干净库 `misaligned_rows=0`；B 注入 `v0='p'`/`v0='g'` 两条 → 核查 2 → 经 API 重存（p 用 `pType:"p"`、g 用 `pType:"g"`）→ `--repair` 删除 2、归零、非错位指纹不变、`Enforce` allow/deny → exit 0；C `shifted_ptype` 累加、删行停止；D 归档 `.trae/documents/openapi-126-audit-2026-12-20.{txt,json}` 与修复前备份 `.sql`）；`govulncheck`/`trivy`/`-race`、MySQL 全矩阵、回滚/RLS、备份恢复演练、全量 Go/前端仍未执行，Redis 未启动，GaussDB/KingbaseES 未验证，operation 覆盖 68.97%。不得把 44/46 写成全量通过，也不得宣称 80% 达成。
+**不通过（F7/F8 修复复验、Redis 断连演练/阈值校准、多方言与覆盖决策前，保留 FAIL）。** E2E 44/46、Playwright 24/24，F1–F6 与 11 处错误语义已关闭，F1 的 PG/MySQL 真实库复验 PASS（7 包，`8df1442`），F6 为 E2E + DB 双层 PASS；60% 档位触达 538/780 = 68.97%，新发现 F7（P1，`GET /api/v1/privacy/consents` 500）与 F8（P2，12 个不存在 UUID 返回 500 应 404），待全栈修复后复验； `OPEN-API-126` 已关闭（A+B+C+D 已在 `e7333a0a` 真实库闭环：A 干净库 `misaligned_rows=0`；B 注入 `v0='p'`/`v0='g'` 两条 → 核查 2 → 经 API 重存（p 用 `pType:"p"`、g 用 `pType:"g"`）→ `--repair` 删除 2、归零、非错位指纹不变、`Enforce` allow/deny → exit 0；C `shifted_ptype` 累加、删行停止；D 归档 `.trae/documents/openapi-126-audit-2026-12-20.{txt,json}` 与修复前备份 `.sql`）；`govulncheck`/`trivy`/`-race`、MySQL 全矩阵、回滚/RLS、备份恢复演练、全量 Go/前端仍未执行，Redis 未启动，GaussDB/KingbaseES 未验证，operation 覆盖 68.97%。不得把 44/46 写成全量通过，也不得宣称 80% 达成。

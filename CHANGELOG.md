@@ -469,6 +469,8 @@
 
 ## [Unreleased] — 2026-11-03
 
+- 2026-12-20 **docs(ADR-019 1.1.0)：Redis 故障探针/业务/启动语义裁决**：探针（`/livez`、`/metrics`、Redis 降级下的 `/readyz`）恒 200；业务请求 fail-close 429，新增 `RATE_LIMIT_REDIS_FAILURE_MODE=reject|local`；`/readyz` 返回 200+degraded（仅 DB 不可用 503）；启动不 fail-fast。同步 `monitoring-and-alerting.md` 1.1.0、`runbook.md` 1.1.0、`contracts/registries/env.yaml` 与 `.env.example`（`gen_env_vars.py` 重生成，变量标 `pending_implementation`，实现随 `9a88fe18` 合入）；TST-004 1.17.0、REL-003 1.17.0、REL-004 1.17.0、ARC-006 1.18.0 对齐。断连演练与阈值校准保持 open；验收仍 FAIL。
+
 - 2026-12-20 **docs(reverify-r14)：数据库收尾（备份恢复 PASS、包测试全绿、Redis 语义待裁决）**：备份恢复 PASS（166 表行数/md5/迁移账本/授权指纹逐项一致）；PG 23/23 包、MySQL 74 包 ok（mysql/outbox 同库串跑存在守卫风险），根包 `internal/infra/postgres` 测试变量口径缺口；Redis 探针 429（P2）与启动/运行期语义不一致（F2，待架构裁决）；GaussDB/openGauss/KingbaseES 无实例未验证。TST-004 1.16.0、REL-003 1.16.0、REL-004 1.16.0、ARC-006 1.17.0；验收仍 FAIL（F7/F8、Redis 裁决、覆盖决策、多方言、扫描）。
 
 - 2026-12-20 **docs(reverify-r13)：按测试工程师最新基线更新 TST-004（46 例 / 538-780）**：HTTP E2E 46 例（44 通过 / 2 失败），修复后判据 46/46；覆盖 538/780 = 68.97%（2xx 224、仅 4xx 301、仅 5xx 13，上一轮 539/225 作废但保留历史行）；F7 `GET /api/v1/privacy/consents` 500；F8 为 11×500 + 1×400（`actions/{id}/versions` 400/404 契约待统一）。TST-004 1.15.0、REL-003 1.15.0、REL-004 1.15.0、ARC-006 1.16.0；验收仍 FAIL（F7/F8、覆盖决策、备份恢复、Redis、GaussDB/KingbaseES、扫描）。
