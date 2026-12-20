@@ -39,6 +39,18 @@ const OUT =
   resolve(process.cwd(), ".trae/documents/2026-12-20-http-e2e-sweep/sweep-results.json");
 const RUN_ID = `sweep${Date.now().toString(36)}`;
 
+/** Reads that would end our own session or start a protocol dance. */
+const READ_SKIP = [
+  /\/auth\/logout/,
+  /\/auth\/cas\//,
+  /\/auth\/saml\//,
+  /\/auth\/ldap/,
+  /\/auth\/oidc/,
+  /\/auth\/callback/,
+  /\/auth\/authorize$/,
+  /\/sso\//,
+];
+
 /** Modules whose write endpoints are never probed (side effects or external I/O). */
 const WRITE_DENY = [
   /^\/api\/v1\/system\//,
@@ -126,7 +138,7 @@ class Client {
       ms: Date.now() - started,
       operationId: options.operationId,
     });
-    return { status: response.status, text };
+    return { status: response.status, text, json: parseJson(text) };
   }
   get(path, options) {
     return this.request("GET", path, options);
@@ -146,6 +158,14 @@ class Client {
 }
 
 const CALLS = [];
+
+function parseJson(text) {
+  try {
+    return text ? JSON.parse(text) : undefined;
+  } catch {
+    return undefined;
+  }
+}
 
 async function login(client, username, password) {
   await client.get(`/api/v1/auth/captcha-status?organizationId=${ORG_SLUG}`, { auth: false });
@@ -189,8 +209,15 @@ function rememberIds(path, json) {
   if (singular && !harvested.has(singular)) harvested.set(singular, id);
 }
 
-function pickParam(name, schema) {
+function pickParam(name, schema, parentSegment) {
   if (fixtures.has(name)) return fixtures.get(name);
+  const parent = parentSegment || "";
+  const singularParent = parent.endsWith("ies") ? `${parent.slice(0, -3)}y` : parent.replace(/s$/, "");
+  for (const candidate of [parent, singularParent, `${name}s`, name.replace(/Id$/, "")]) {
+    if (candidate && harvested.has(candidate)) return harvested.get(candidate);
+  }
+  if (name === "id") return randomUUID();
+  if (/slug$/i.test(name)) return ORG_SLUG;
   const base = name.replace(/Id$/, "");
   const candidates = [
     name,
@@ -209,10 +236,20 @@ function pickParam(name, schema) {
   return RUN_ID;
 }
 
-function buildPath(operation) {
+function buildPath(operation, mode = "read") {
+  const segments = operation.path.split("/");
   let path = operation.path;
   for (const param of operation.pathParams || []) {
-    path = path.replace(`{${param.name}}`, encodeURIComponent(pickParam(param.name, param.schema)));
+    const index = segments.findIndex((segment) => segment === `{${param.name}}`);
+    const previous = index > 0 ? segments[index - 1] : "";
+    const parent = previous.startsWith("{") ? "" : previous;
+    // Write probes must never target a harvested (real) id: a PATCH/DELETE sweep
+    // that resolves to the admin user or the default enforcer destroys the seed.
+    const resolved =
+      mode === "write" && /(^id$|Id$)/.test(param.name)
+        ? randomUUID()
+        : pickParam(param.name, param.schema, parent);
+    path = path.replace(`{${param.name}}`, encodeURIComponent(resolved));
   }
   return path;
 }
@@ -262,9 +299,24 @@ async function main() {
   fixtures.set("orgSlug", ORG_SLUG);
 
   // Phase 1: reads (also harvests ids for later resolution).
+  let unauthorised = 0;
   for (const operation of operations.filter((op) => op.method === "GET")) {
+    if (READ_SKIP.some((re) => re.test(operation.path))) {
+      skipped.push({ method: operation.method, path: operation.path, reason: "read-mutates-session" });
+      continue;
+    }
     const path = `${buildPath(operation)}${buildQuery(operation)}`;
     const response = await admin.request("GET", path, { operationId: operation.operationId });
+    if (response.status === 401) {
+      unauthorised += 1;
+      if (unauthorised >= 2) {
+        admin.cookies.clear();
+        await loginAdmin(admin);
+        unauthorised = 0;
+      }
+    } else {
+      unauthorised = 0;
+    }
     recordModule(operation, response.status);
     if (response.status >= 200 && response.status < 300) {
       try {
@@ -281,7 +333,7 @@ async function main() {
       skipped.push({ method: operation.method, path: operation.path, reason: "write-out-of-scope" });
       continue;
     }
-    const path = buildPath(operation);
+    const path = buildPath(operation, "write");
     const body = operation.body ?? (operation.method === "DELETE" ? undefined : {});
     const response = await admin.request(operation.method, path, {
       body,
