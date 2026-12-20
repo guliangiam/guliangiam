@@ -1,18 +1,21 @@
 ---
 doc_id: GL-IAM-DES-012
 title: 分阶段实施路线与质量门禁
-version: 1.0.0
+version: 1.0.2
 status: draft
 owner: 架构负责人
 approver: null
 baseline: 9b93dda
 upstream:
+- GL-IAM-DBD-006
+- GL-IAM-DES-001
 - GL-IAM-DES-010
 - GL-IAM-DES-011
 - GL-IAM-ENG-005
 downstream:
-- GL-IAM-TST-001
+- GL-IAM-DES-013
 - GL-IAM-REL-001
+- GL-IAM-TST-001
 related:
 - docs/design/refactor/blueprint.md
 - docs/design/refactor/static-baseline.md
@@ -32,7 +35,9 @@ classification: internal
 
 | 版本 | 日期 | 编制/修改角色 | 修改说明 | 评审/批准 |
 |---|---|---|---|---|
+| 1.0.2 | 2026-12-19 | 文档工程师 | front matter 补反向 upstream/downstream 引用，闭合 B1 双向闭包；无正文语义变更（DES-013 批次 B1） | 待评审 |
 | 1.0.0 | 2026-12-19 | 架构负责人 | 按“文档体系 → 数据库持久层 → 全量重构 → 专项优化 → 测试与 CI → 四大安全审计 → 四维自检验收”拆分阶段、验收与提交计划 | 待评审 |
+| 1.0.1 | 2026-12-19 | 文档工程师 | 补入 DES-001 上游引用，闭合 DES-001 到 DES-012 的双向追溯 | 待评审 |
 
 设计锚点：[DESIGN:refactor/roadmap]
 
@@ -73,6 +78,8 @@ classification: internal
 ## 3. 阶段二：数据库与持久层
 
 范围：引入 `querykit`，收敛 list/count 谓词，统一批量写入，固化标识符白名单与迁移预演能力。
+
+依赖文档：数据库接管与差距登记见 `../database/gap-register.md`（DBD-006，DB 分支合入后生效）；迁移预检与本阶段验收口径以其为准。
 
 涉及文件：`internal/infra/postgres/querykit/*`（新增）、`internal/infra/postgres/**`（逐个仓储改造）、`internal/infra/dialect/*`、`internal/platform/pagination/*`（复用不重写）、`internal/infra/syncer/database_syncer.go`、`cmd/migrate/*`、`scripts/check-sql-columns.py`、`scripts/check-fk-coverage.py`、`scripts/gen_schema.py`。
 

@@ -1,7 +1,7 @@
 ---
 doc_id: GL-IAM-DES-010
 title: 全链路重构静态基线与债务盘点
-version: 1.0.2
+version: 1.0.4
 status: draft
 owner: 架构负责人
 approver: null
@@ -15,6 +15,8 @@ upstream:
 downstream:
 - GL-IAM-DES-011
 - GL-IAM-DES-012
+- GL-IAM-DES-013
+- GL-IAM-TST-001
 related:
 - AGENTS.md
 - go.mod
@@ -35,9 +37,11 @@ classification: internal
 
 | 版本 | 日期 | 编制/修改角色 | 修改说明 | 评审/批准 |
 |---|---|---|---|---|
+| 1.0.4 | 2026-12-19 | 文档工程师 | front matter 补反向 upstream/downstream 引用，闭合 B1 双向闭包；无正文语义变更（DES-013 批次 B1） | 待评审 |
 | 1.0.0 | 2026-12-19 | 架构负责人 | 建立重构设计阶段的 As-Is 静态基线：技术栈、模块地图、数据结构、文档与门禁、依赖、构建实测与债务清单 | 待评审 |
 | 1.0.1 | 2026-12-19 | 架构负责人 | 阶段一执行回填：更正 pnpm 锁文件诊断，登记 D1/D2/D10/D11/D15 处置与校验结果 | 待评审 |
 | 1.0.2 | 2026-12-19 | 架构负责人 | 移除未入库的过程证据引用，改为文字说明，不影响结论语义 | 待评审 |
+| 1.0.3 | 2026-12-19 | 文档工程师 | 补齐债务表 D3-D9、D12-D14 的“状态”单元格，使每行列数与表头一致 | 待评审 |
 
 设计锚点：[DESIGN:refactor/static-baseline]
 
@@ -189,18 +193,18 @@ Provider 相关表共 9 张，构成本次专项改造的关键事实：`provide
 |---|---|---|---|---|---|
 | D1 | 阻断 | 已修复（诊断已更正） | pnpm 12 的锁文件是双文档格式（首段为 `configDependencies/packageManagerDependencies`），本机 pnpm 10.12.4 无法解析并报 `ERR_PNPM_BROKEN_LOCKFILE`；删除首段反而触发 `ERR_PNPM_FROZEN_LOCKFILE_WITH_OUTDATED_LOCKFILE` | 实测：pnpm 10.12.4 失败；pnpm 12.29.0 下原文件 `pnpm install --frozen-lockfile` 通过（773 包，锁文件 up to date） | 修复方式为统一版本而非改锁文件：CI `FRONTEND_PNPM_VERSION` 由 12.18.0 对齐到 `web/package.json` 的 12.29.0 |
 | D2 | 高 | 已修复 | 37 份文档引用被 gitignore 的 `.trae/documents/sdlc-evidence/*`，形成断链 | 修复前 `check-doc-links.py` 7 处断链、`check_sdlc_docs.py` 39 个问题；修复后 445 个链接 0 断链、58 份受控文档 0 问题 | 移除 40 份文档与 3 条开放项叙述中的未入库路径，正文改为“过程证据，未纳入版本库” |
-| D3 | 高 | 覆盖率门禁 38%，低于要求的单元 60%；前端无覆盖率采集 | `ci.yml` Coverage gate；`web/vitest.config.ts` 无 coverage 配置 | 交付时无法证明测试充分性 |
-| D4 | 高 | 接口集成覆盖无 operation 级证据 | `openapi.yaml` 780 operation；`routes_test.go` 覆盖 55/75 模块 | 80% 集成覆盖目标不可度量 |
-| D5 | 高 | Provider 管理入口未真正统一：三张专用表 + 三套 CRUD 路由 + 三个前端详情页 | `internal/transport/http/api/v1/{captchaproviders,faceidproviders,notificationproviders}/routes.go`；`contracts/registries/provider-kinds.yaml` 的 `managed_via`；`web/src/pages/{captcha-providers,face-id-providers,notification-providers}/*` | 新建体验分裂、字段校验重复、权限点四套 |
-| D6 | 高 | `/account` 与管理面用户详情走不同端点与不同写入语义 | 自助：`GET/PATCH /api/v1/auth/profile`；管理面：`GET /api/v1/users/{id}` + `PUT /api/v1/users/{id}/profile` | 同一用户资料两条写路径，合并语义不一致 |
-| D7 | 中 | Go 侧 `any` 使用密集：`any` 出现 7,287 次，`map[string]any` 3,336 处 | `grep -rn '\bany\b' internal cmd`；`map[string]any` 计数 | 元数据/JSON 场景可接受，但缺少“允许清单”，无法区分合理动态与类型逃逸 |
-| D8 | 中 | 动态 SQL 5 处 `fmt.Sprintf` 拼接 | `internal/infra/syncer/database_syncer.go` 等；标识符经 `isValidIdentifier` 白名单 | 风险受控但无编译期约束，需固化为统一构造器 |
-| D9 | 中 | 前端 `any` 仅 1 处，但缺 `noUncheckedIndexedAccess` 与 `exactOptionalPropertyTypes` | `web/.oxlintrc.json` 将 `typescript/no-explicit-any` 设为 error；`web/tsconfig.app.json` | 类型安全基础好，剩余风险在索引访问与可选属性 |
+| D3 | 高 | 未修复 | 覆盖率门禁 38%，低于要求的单元 60%；前端无覆盖率采集 | `ci.yml` Coverage gate；`web/vitest.config.ts` 无 coverage 配置 | 交付时无法证明测试充分性 |
+| D4 | 高 | 未修复 | 接口集成覆盖无 operation 级证据 | `openapi.yaml` 780 operation；`routes_test.go` 覆盖 55/75 模块 | 80% 集成覆盖目标不可度量 |
+| D5 | 高 | 未修复 | Provider 管理入口未真正统一：三张专用表 + 三套 CRUD 路由 + 三个前端详情页 | `internal/transport/http/api/v1/{captchaproviders,faceidproviders,notificationproviders}/routes.go`；`contracts/registries/provider-kinds.yaml` 的 `managed_via`；`web/src/pages/{captcha-providers,face-id-providers,notification-providers}/*` | 新建体验分裂、字段校验重复、权限点四套 |
+| D6 | 高 | 未修复 | `/account` 与管理面用户详情走不同端点与不同写入语义 | 自助：`GET/PATCH /api/v1/auth/profile`；管理面：`GET /api/v1/users/{id}` + `PUT /api/v1/users/{id}/profile` | 同一用户资料两条写路径，合并语义不一致 |
+| D7 | 中 | 未修复 | Go 侧 `any` 使用密集：`any` 出现 7,287 次，`map[string]any` 3,336 处 | `grep -rn '\bany\b' internal cmd`；`map[string]any` 计数 | 元数据/JSON 场景可接受，但缺少“允许清单”，无法区分合理动态与类型逃逸 |
+| D8 | 中 | 未修复 | 动态 SQL 5 处 `fmt.Sprintf` 拼接 | `internal/infra/syncer/database_syncer.go` 等；标识符经 `isValidIdentifier` 白名单 | 风险受控但无编译期约束，需固化为统一构造器 |
+| D9 | 中 | 未修复 | 前端 `any` 仅 1 处，但缺 `noUncheckedIndexedAccess` 与 `exactOptionalPropertyTypes` | `web/.oxlintrc.json` 将 `typescript/no-explicit-any` 设为 error；`web/tsconfig.app.json` | 类型安全基础好，剩余风险在索引访问与可选属性 |
 | D10 | 中 | 已修复 | pnpm 版本曾三处不一致：CI 12.18.0、`web/package.json` 12.29.0、本机 10.12.4 | `ci.yml` env 已对齐 12.29.0，`web/package.json` 声明 12.29.0 | 统一后 `--frozen-lockfile` 在 12.29.0 下通过；本机工具需与声明一致 |
 | D11 | 中 | 已澄清（未重写） | 文档基线 `b90e114` 在浅克隆下不可达，完整历史拉取后确认其为 HEAD 的祖先提交 | 执行 `git fetch --unshallow` 后 `git merge-base --is-ancestor b90e114 HEAD` 成立，`git rev-list --count b90e114..HEAD` = 228 | 基线可达但因 228 个后续提交而落后，需按域重签，属阶段二起的持续动作 |
-| D12 | 中 | 无覆盖率可视化报告与测试结果上传 | CI 未上传覆盖率 HTML | 不满足“输出可视化报告”的验收要求 |
-| D13 | 低 | `tests/` 目录仅 2 个脚本（`security/gosec-scan.sh`、`perf/vegeta.sh`），集成测试散落在各 Go 包 | `find tests -type f` | 缺少统一的集成/契约测试入口说明 |
-| D14 | 低 | 文档表述漂移：vitest 套件文件数注释与实测不符 | `web/vitest.config.ts` 注释称 77 个文件，实测 287 个 | 降低文档可信度，修复成本低 |
+| D12 | 中 | 未修复 | 无覆盖率可视化报告与测试结果上传 | CI 未上传覆盖率 HTML | 不满足“输出可视化报告”的验收要求 |
+| D13 | 低 | 未修复 | `tests/` 目录仅 2 个脚本（`security/gosec-scan.sh`、`perf/vegeta.sh`），集成测试散落在各 Go 包 | `find tests -type f` | 缺少统一的集成/契约测试入口说明 |
+| D14 | 低 | 未修复 | 文档表述漂移：vitest 套件文件数注释与实测不符 | `web/vitest.config.ts` 注释称 77 个文件，实测 287 个 | 降低文档可信度，修复成本低 |
 | D15 | 高 | 已修复 | Go 1.27.4 下 `gofmt -l .` 曾报 12 个文件未格式化，而 CI 对全仓执行同一命令并以非零退出 | 已对 12 个文件执行 gofmt（布局变更，89 增 85 删），`gofmt -l .` 现为空 | 格式门禁恢复绿，无语义改动 |
 
 ## 11. 环境阻塞与不可验证边界

@@ -1,13 +1,14 @@
 ---
 doc_id: GL-IAM-ARC-001
 title: 架构导航与事实源
-version: 1.0.1
+version: 1.0.2
 status: draft
 owner: 架构负责人
 approver: null
 baseline: b90e114
 upstream:
 - GL-IAM-GOV-001
+- GL-IAM-GOV-002
 downstream:
 - GL-IAM-ARC-002
 - GL-IAM-ARC-003
@@ -18,6 +19,7 @@ downstream:
 - GL-IAM-ARC-008
 - GL-IAM-ARC-009
 - GL-IAM-DBD-001
+- GL-IAM-DES-010
 related:
 - docs/engineering/document-control.md
 - docs/engineering/document-templates.md
@@ -33,6 +35,7 @@ classification: internal
 
 | 版本 | 日期 | 编制/修改角色 | 修改说明 | 评审/批准 |
 |---|---|---|---|---|
+| 1.0.2 | 2026-12-19 | 文档工程师 | front matter 补反向 upstream/downstream 引用，闭合 B1 双向闭包；无正文语义变更（DES-013 批次 B1） | 待评审 |
 | 1.0.0 | 2026-12-13 | 架构负责人 | 建立 ARC-001 至 ARC-009 的新架构导航、证据口径与决策索引 | 待评审 |
 | 1.0.1 | 2026-12-19 | 架构负责人 | 移除未入库的过程证据引用，改为文字说明，不影响结论语义 | 待评审 |
 

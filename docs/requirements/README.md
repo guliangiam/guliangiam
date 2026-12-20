@@ -1,7 +1,7 @@
 ---
 doc_id: GL-IAM-REQ-001
 title: 需求总纲、编号治理与追溯
-version: 1.0.1
+version: 1.0.2
 status: draft
 owner: 产品负责人、测试负责人
 approver: null
@@ -10,6 +10,7 @@ upstream:
 - GL-IAM-BIZ-001
 - GL-IAM-BIZ-002
 - GL-IAM-GOV-001
+- GL-IAM-GOV-002
 downstream:
 - GL-IAM-ARC-002
 - GL-IAM-REQ-002
@@ -27,6 +28,7 @@ classification: internal
 
 | 版本 | 日期 | 编制/修改角色 | 修改说明 | 评审/批准 |
 |---|---|---|---|---|
+| 1.0.2 | 2026-12-19 | 文档工程师 | front matter 补反向 upstream/downstream 引用，闭合 B1 双向闭包；无正文语义变更（DES-013 批次 B1） | 待评审 |
 | 1.0.0 | 2026-12-13 | 产品负责人、测试负责人 | 重建需求导航、证据规则、核心旅程和 280 个既有编号基线 | 待评审 |
 | 1.0.1 | 2026-12-19 | 架构负责人 | 移除未入库的过程证据引用，改为文字说明，不影响结论语义 | 待评审 |
 

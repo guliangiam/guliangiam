@@ -1,7 +1,7 @@
 ---
 doc_id: GL-IAM-TST-001
 title: 测试分层、场景设计与质量准入策略
-version: 1.0.1
+version: 1.0.3
 status: draft
 owner: 测试负责人
 approver: null
@@ -15,14 +15,19 @@ upstream:
 - GL-IAM-DES-007
 - GL-IAM-DES-008
 - GL-IAM-DES-009
+- GL-IAM-DES-010
+- GL-IAM-DES-011
+- GL-IAM-DES-012
 - GL-IAM-ENG-003
 - GL-IAM-ENG-004
 - GL-IAM-ENG-005
 - GL-IAM-ENG-006
 - GL-IAM-ENG-007
+- GL-IAM-ENG-008
 - GL-IAM-GOV-001
 downstream:
 - GL-IAM-TST-002
+- GL-IAM-REL-001
 related:
 - docs/requirements/functional.md
 - docs/requirements/non-functional.md
@@ -43,8 +48,10 @@ classification: internal
 
 | 版本 | 日期 | 编制/修改角色 | 修改说明 | 评审/批准 |
 |---|---|---|---|---|
+| 1.0.3 | 2026-12-19 | 文档工程师 | front matter 补反向 upstream/downstream 引用，闭合 B1 双向闭包；无正文语义变更（DES-013 批次 B1） | 待评审 |
 | 1.0.0 | 2026-12-13 | 测试负责人 | 建立证据分级、测试分层、正常/异常/边界设计、覆盖率口径和准入准出规则 | 待评审 |
 | 1.0.1 | 2026-12-19 | 架构负责人 | 移除未入库的过程证据引用，改为文字说明，不影响结论语义 | 待评审 |
+| 1.0.2 | 2026-12-19 | 文档工程师 | 补入 DES-012 上游引用，闭合重构路线与测试策略的双向追溯 | 待评审 |
 
 ## 1. 目标与基本原则
 
