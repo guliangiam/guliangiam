@@ -30,6 +30,19 @@ func channelPolicyAuditResourceID(organizationID, eventType string) string {
 		[]byte(organizationID+":"+eventType)).String()
 }
 
+// channelPolicyItemNamespace 为策略项派生确定性主键。
+//
+// notification_channel_policy_items.id 是 UUID 列：此前新增策略项没有赋值，
+// 空串直接触发 `invalid input syntax for type uuid: ""`，PUT 策略恒 500。
+// 以 (租户, 事件键, 渠道) 派生后，同一策略重复提交得到同一项 ID，
+// 删除重建也不会产生漂移的标识。
+var channelPolicyItemNamespace = guuid.MustParse("6b2d9f14-3c78-4e0a-9b55-1a7c8d2e4f60")
+
+func channelPolicyItemID(organizationID, eventType string, channel domain.Channel) string {
+	return guuid.NewSHA1(channelPolicyItemNamespace,
+		[]byte(organizationID+":"+eventType+":"+string(channel))).String()
+}
+
 // 治理面用例：模板中心、渠道策略、尝试明细、死信重放、测试发送、事件级订阅。
 // 所有写操作都在同一事务内写审计（DES-017 §12.2），审计载荷不含收件人原值。
 
@@ -459,6 +472,7 @@ func (s Service) UpsertChannelPolicy(ctx context.Context, command UpsertChannelP
 			position = index
 		}
 		policy.Items = append(policy.Items, domain.ChannelPolicyItem{
+			ID:             channelPolicyItemID(command.OrganizationID, eventType, channel),
 			PolicyID:       policyID,
 			OrganizationID: command.OrganizationID,
 			Channel:        channel,

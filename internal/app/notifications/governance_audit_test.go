@@ -147,3 +147,61 @@ func TestDeleteChannelPolicyAuditsUUIDResource(t *testing.T) {
 	require.Len(t, uoW.records.created, 2)
 	assert.Equal(t, record.ResourceID, uoW.records.created[1].ResourceID)
 }
+
+// F4 回归：策略项 id 是 UUID 列。此前新增项没赋值，空串触发
+// `invalid input syntax for type uuid: ""`，PUT 策略恒 500。
+func TestUpsertChannelPolicyAssignsStableItemIDs(t *testing.T) {
+	service, uoW := newGovernanceService()
+	command := UpsertChannelPolicyCommand{
+		OrganizationID: "11111111-1111-1111-1111-111111111111",
+		EventType:      "*",
+		Enabled:        true,
+		Items: []ChannelPolicyItemDTO{
+			{Channel: "inapp", Position: 0},
+			{Channel: "email", Position: 1, Priority: 1},
+		},
+	}
+
+	_, err := service.UpsertChannelPolicy(context.Background(), command)
+	require.NoError(t, err)
+	require.Len(t, uoW.policies.upserted, 1)
+	first := uoW.policies.upserted[0]
+	require.Len(t, first.Items, 2)
+
+	seen := map[string]bool{}
+	for _, item := range first.Items {
+		if _, parseErr := guuid.Parse(item.ID); parseErr != nil {
+			t.Fatalf("策略项 id %q 必须是合法 UUID：%v", item.ID, parseErr)
+		}
+		if seen[item.ID] {
+			t.Fatalf("策略项 id 重复：%s", item.ID)
+		}
+		seen[item.ID] = true
+		if item.ID == first.ID {
+			t.Fatal("策略项 id 不能与策略主键相同")
+		}
+	}
+
+	// 重复提交同一策略：项 id 稳定，便于审计与幂等排查。
+	_, err = service.UpsertChannelPolicy(context.Background(), command)
+	require.NoError(t, err)
+	require.Len(t, uoW.policies.upserted, 2)
+	second := uoW.policies.upserted[1]
+	require.Len(t, second.Items, 2)
+	for i := range first.Items {
+		assert.Equal(t, first.Items[i].ID, second.Items[i].ID)
+	}
+}
+
+// 空 items 的 upsert 仍必须成功（清空渠道项是合法操作）。
+func TestUpsertChannelPolicyWithEmptyItemsSucceeds(t *testing.T) {
+	service, uoW := newGovernanceService()
+	_, err := service.UpsertChannelPolicy(context.Background(), UpsertChannelPolicyCommand{
+		OrganizationID: "11111111-1111-1111-1111-111111111111",
+		EventType:      "*",
+		Enabled:        false,
+	})
+	require.NoError(t, err)
+	require.Len(t, uoW.policies.upserted, 1)
+	assert.Empty(t, uoW.policies.upserted[0].Items)
+}

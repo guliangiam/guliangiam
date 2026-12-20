@@ -313,7 +313,7 @@ func deliveryInsertArgs(delivery *domain.Delivery) ([]any, error) {
 		delivery.Subject, delivery.Content, variables,
 		sealed, delivery.RecipientMasked, delivery.IdempotencyKey, delivery.FallbackOf,
 		delivery.Status, delivery.Attempts, delivery.MaxAttempts, delivery.AvailableAt,
-		delivery.CreatedAt, delivery.UpdatedAt,
+		delivery.CreatedAt, delivery.UpdatedAt, delivery.SentAt,
 	}, nil
 }
 

@@ -30,6 +30,22 @@ COALESCE(locked_by, ''), locked_at, lease_expires_at, COALESCE(provider_message_
 COALESCE(last_error_code, ''), COALESCE(last_error, ''),
 dead_at, sent_at, created_at, updated_at, revision`
 
+// deliveryColumnsD 与 deliveryColumns 完全同序，但每列都用 UPDATE 目标表别名
+// `d.` 限定。领取语句是 `UPDATE ... FROM picked`，picked 与目标表都有 id 等
+// 同名列，未限定的 RETURNING 会直接报 `column reference "id" is ambiguous (42702)`。
+const deliveryColumnsD = `
+d.id, d.organization_id, d.event_id, d.event_type,
+COALESCE(d.user_id::text, ''), COALESCE(d.user_notification_id::text, ''),
+d.channel, COALESCE(d.provider_id::text, ''), COALESCE(d.provider_kind, ''),
+COALESCE(d.binding_id::text, ''), COALESCE(d.template_version_id::text, ''),
+COALESCE(d.template_locale, ''), d.render_source,
+COALESCE(d.subject, ''), d.content, COALESCE(d.variables, '{}'::jsonb),
+d.recipient_enc, d.recipient_masked, d.idempotency_key, COALESCE(d.fallback_of::text, ''),
+d.status, d.attempts, d.max_attempts, d.available_at,
+COALESCE(d.locked_by, ''), d.locked_at, d.lease_expires_at, COALESCE(d.provider_message_id, ''),
+COALESCE(d.last_error_code, ''), COALESCE(d.last_error, ''),
+d.dead_at, d.sent_at, d.created_at, d.updated_at, d.revision`
+
 const (
 	queryInsertEvent = `
 INSERT INTO guliangiam.notification_events
@@ -57,12 +73,12 @@ INSERT INTO guliangiam.notification_deliveries
      channel, provider_id, provider_kind, binding_id, template_version_id,
      template_locale, render_source, subject, content, variables,
      recipient_enc, recipient_masked, idempotency_key, fallback_of,
-     status, attempts, max_attempts, available_at, created_at, updated_at)
+     status, attempts, max_attempts, available_at, created_at, updated_at, sent_at)
 VALUES ($1, $2::uuid, $3::uuid, $4, NULLIF($5, '')::uuid, NULLIF($6, '')::uuid,
         $7, NULLIF($8, '')::uuid, NULLIF($9, ''), NULLIF($10, '')::uuid, NULLIF($11, '')::uuid,
         NULLIF($12, ''), $13, NULLIF($14, ''), $15, $16,
         $17, $18, $19, NULLIF($20, '')::uuid,
-        $21, $22, $23, $24, $25, $26)`
+        $21, $22, $23, $24, $25, $26, $27)`
 
 	queryInsertDeliveryIfAbsent = queryInsertDelivery + `
 ON CONFLICT (organization_id, idempotency_key) DO NOTHING`
@@ -98,9 +114,11 @@ WHERE organization_id = guliangiam.resolve_org_id($1)
   AND ($7::timestamptz IS NULL OR created_at <= $7)`
 
 	// 第一段领取：到期的 pending / retry_wait。
+	// CTE 列改名 delivery_id + RETURNING 全部用 d. 限定：`UPDATE ... FROM picked`
+	// 时两边都有 id，任何未限定引用都会 42702。
 	queryClaimDue = `
 WITH picked AS (
-    SELECT id FROM guliangiam.notification_deliveries
+    SELECT id AS delivery_id FROM guliangiam.notification_deliveries
     WHERE status IN ('pending', 'retry_wait') AND available_at <= $4
     ORDER BY available_at, created_at
     LIMIT $1
@@ -114,14 +132,14 @@ SET status = 'processing',
     revision = d.revision + 1,
     updated_at = $4
 FROM picked
-WHERE d.id = picked.id
-RETURNING ` + deliveryColumns
+WHERE d.id = picked.delivery_id
+RETURNING ` + deliveryColumnsD
 
 	// 第二段领取：过期 processing 租约。置回 pending，由下一轮正常领取；
 	// 崩溃不消耗 attempts。参数与调用点一致：$1=limit、$2=now。
 	queryReclaimExpired = `
 WITH picked AS (
-    SELECT id FROM guliangiam.notification_deliveries
+    SELECT id AS delivery_id FROM guliangiam.notification_deliveries
     WHERE status = 'processing' AND lease_expires_at < $2
     ORDER BY lease_expires_at
     LIMIT $1
@@ -136,7 +154,7 @@ SET status = 'pending',
     revision = d.revision + 1,
     updated_at = $2
 FROM picked
-WHERE d.id = picked.id`
+WHERE d.id = picked.delivery_id`
 
 	// fencing：id + owner + revision + processing 四条件同时成立才允许确认。
 	queryMarkSent = `
