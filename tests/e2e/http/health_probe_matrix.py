@@ -287,7 +287,7 @@ def main() -> int:
         # ---- probe-03: cold start while down ----------------------------------
         case("probe-03", "S3 Redis 宕机冷启动：进程仍监听（不 CrashLoop），探针 200", lambda: s3(stack))
         # ---- probe-04: cold start business posture ----------------------------
-        case("probe-04", "S4 冷启动后业务姿态记录：fail-close 429 或收紧的本地配额", lambda: s4())
+        case("probe-04", "S4 Redis 宕机冷启动：默认 reject 下业务 fail-close 429", lambda: s4())
         # ---- probe-05: local fallback mode ------------------------------------
         case("probe-05", "S5 RATE_LIMIT_REDIS_FAILURE_MODE=local：Redis 宕机仍限流，探针 200", lambda: s5(stack, args.runs))
         # ---- probe-06: recovery keeps shared keys -----------------------------
@@ -360,8 +360,13 @@ def s3(stack: Stack):
 
 
 def s4():
+    # 默认 reject：Redis 不可用（含启动时不可用）业务必须 fail-close 429；
+    # 本地配额只在 RATE_LIMIT_REDIS_FAILURE_MODE=local 时适用（probe-05）。
     attempts = [http(BUSINESS, timeout=10)[0] for _ in range(3)]
-    return {"business": attempts, "note": "冷启动无 Redis 时的业务姿态（记录，不强制 429）"}
+    assert all(code == 429 for code in attempts), (
+        f"S4: 默认 reject 下冷启动业务应 fail-close 429，实际 {attempts}"
+    )
+    return {"business": attempts}
 
 
 def s5(stack: Stack, runs: int):
