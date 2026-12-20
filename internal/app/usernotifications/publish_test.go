@@ -6,6 +6,7 @@ import (
 	"time"
 
 	appnotifications "github.com/guliangiam/guliangiam/internal/app/notifications"
+	"github.com/guliangiam/guliangiam/internal/platform/requestmeta"
 )
 
 // fakePublisher 记录委托给统一发布端口的请求。
@@ -104,5 +105,37 @@ func TestPublishFailsWhenPublisherMissing(t *testing.T) {
 	})
 	if err == nil {
 		t.Fatal("expected internal error when publisher is not configured")
+	}
+}
+
+// 改密事件幂等键必须按事件实例区分：同一用户连续两次改密各发一条，
+// 重投同一请求（同一 request ID）才幂等。
+func TestPublishDerivesDistinctInstanceIDs(t *testing.T) {
+	publisher := &fakePublisher{result: &appnotifications.PublishResult{}}
+	service := newTestService(publisher)
+	command := PublishCommand{
+		OrganizationID: "org-1", UserID: "user-1", Category: "security",
+		EventType: "auth.password.changed", SourceType: "user", SourceID: "user-1",
+	}
+
+	if _, err := service.Publish(context.Background(), command); err != nil {
+		t.Fatalf("first publish: %v", err)
+	}
+	first := publisher.request.InstanceID
+	if _, err := service.Publish(context.Background(), command); err != nil {
+		t.Fatalf("second publish: %v", err)
+	}
+	second := publisher.request.InstanceID
+	if first == "" || second == "" || first == second {
+		t.Fatalf("instance ids = %q / %q, want two non-empty distinct values", first, second)
+	}
+
+	// 携带请求 ID 时以请求 ID 为实例标识：同一请求重投可命中幂等。
+	ctx := requestmeta.With(context.Background(), requestmeta.Metadata{RequestID: "req-1"})
+	if _, err := service.Publish(ctx, command); err != nil {
+		t.Fatalf("publish with request id: %v", err)
+	}
+	if publisher.request.InstanceID != "req-1" {
+		t.Fatalf("instance id = %q, want request id", publisher.request.InstanceID)
 	}
 }

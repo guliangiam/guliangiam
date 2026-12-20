@@ -198,6 +198,17 @@ func (w *Worker) processPendingNotifications() {
 	}
 
 	for _, delivery := range claimed {
+		// 领取只改变状态、不改变积压总量。attempts 在领取时不递增，因此
+		// attempts==0 视为来自 pending，否则来自 retry_wait。
+		prior := domain.DeliveryPending
+		if delivery.Attempts > 0 {
+			prior = domain.DeliveryRetryWait
+		}
+		observeQueueDepth(delivery.Channel, prior, -1)
+		observeQueueDepth(delivery.Channel, domain.DeliveryProcessing, 1)
+	}
+
+	for _, delivery := range claimed {
 		if !w.deliver(roundCtx, delivery) {
 			// 进程正在关闭：剩余已领取行交由租约过期回收，不计失败。
 			return
@@ -498,6 +509,8 @@ func (w *Worker) finishSent(ctx context.Context, delivery *domain.Delivery, fenc
 		return
 	}
 	observeDelivery(delivery.Channel, domain.DeliverySent)
+	observeQueueDepth(delivery.Channel, domain.DeliveryProcessing, -1)
+	observeQueueDepth(delivery.Channel, domain.DeliverySent, 1)
 	w.logger.InfoContext(ctx, "notification delivered",
 		"delivery_id", delivery.ID,
 		"channel", delivery.Channel,
@@ -519,6 +532,8 @@ func (w *Worker) finishRetry(ctx context.Context, delivery *domain.Delivery, fen
 		return
 	}
 	observeDelivery(delivery.Channel, domain.DeliveryRetryWait)
+	observeQueueDepth(delivery.Channel, domain.DeliveryProcessing, -1)
+	observeQueueDepth(delivery.Channel, domain.DeliveryRetryWait, 1)
 }
 
 func (w *Worker) finishUnknown(ctx context.Context, delivery *domain.Delivery, fence domain.ClaimFence, class ErrorClass, code, message string) {
@@ -533,6 +548,8 @@ func (w *Worker) finishUnknown(ctx context.Context, delivery *domain.Delivery, f
 		return
 	}
 	observeDelivery(delivery.Channel, domain.DeliveryUnknown)
+	observeQueueDepth(delivery.Channel, domain.DeliveryProcessing, -1)
+	observeQueueDepth(delivery.Channel, domain.DeliveryUnknown, 1)
 }
 
 func (w *Worker) finishDead(ctx context.Context, delivery *domain.Delivery, class ErrorClass, code, message string) {
@@ -547,6 +564,8 @@ func (w *Worker) finishDead(ctx context.Context, delivery *domain.Delivery, clas
 		return
 	}
 	observeDelivery(delivery.Channel, domain.DeliveryDead)
+	observeQueueDepth(delivery.Channel, domain.DeliveryProcessing, -1)
+	observeQueueDepth(delivery.Channel, domain.DeliveryDead, 1)
 	observeDeadLetter(delivery.Channel, class)
 	w.logger.ErrorContext(ctx, "notification delivery dead-lettered",
 		"delivery_id", delivery.ID,

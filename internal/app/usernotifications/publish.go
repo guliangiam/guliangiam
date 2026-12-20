@@ -4,8 +4,11 @@ import (
 	"context"
 	"strings"
 
+	"github.com/google/uuid"
+
 	appnotifications "github.com/guliangiam/guliangiam/internal/app/notifications"
 	apperrors "github.com/guliangiam/guliangiam/internal/platform/errors"
+	"github.com/guliangiam/guliangiam/internal/platform/requestmeta"
 )
 
 // Contacts carries the addresses a user has on file for external channels.
@@ -43,6 +46,9 @@ type PublishCommand struct {
 	SourceType     string
 	SourceID       string
 	AllowReply     bool
+	// PreferLegacy 表示 Title/Content 是调用方显式文案（管理员广播），
+	// 必须优先于注册表模板；否则模板会按缺失变量把显式文案渲染为空。
+	PreferLegacy   bool
 	ChannelTargets []ChannelTarget
 }
 
@@ -92,10 +98,12 @@ func (s Service) Publish(ctx context.Context, command PublishCommand) (*PublishR
 		Source:         "application",
 		SourceType:     command.SourceType,
 		SourceID:       command.SourceID,
+		InstanceID:     s.eventInstanceID(ctx, command.NotificationID),
 		IdempotencyKey: strings.TrimSpace(command.NotificationID),
 		Title:          command.Title,
 		Content:        command.Content,
 		Link:           command.Link,
+		PreferLegacy:   command.PreferLegacy,
 		AllowReply:     &command.AllowReply,
 	})
 	if err != nil {
@@ -135,4 +143,22 @@ func (s Service) Publish(ctx context.Context, command PublishCommand) (*PublishR
 		dto.ID = result.RequestID
 	}
 	return &PublishResult{Notification: dto, EnqueuedChannels: enqueued}, nil
+}
+
+// eventInstanceID 返回本次发布的事件实例标识：显式幂等键优先，其次请求 ID，
+// 最后生成一次性 UUID。它让同一业务来源（例如同一用户）的多次真实动作各自
+// 产生一条通知事实，只有重投同一实例（同一 outbox 事件/请求）才命中幂等。
+func (s Service) eventInstanceID(ctx context.Context, explicit string) string {
+	if value := strings.TrimSpace(explicit); value != "" {
+		return value
+	}
+	if value := strings.TrimSpace(requestmeta.From(ctx).RequestID); value != "" {
+		return value
+	}
+	if s.UUID != nil {
+		if generated, err := s.UUID.NewString(); err == nil {
+			return generated
+		}
+	}
+	return uuid.NewString()
 }

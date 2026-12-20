@@ -189,15 +189,29 @@ func TestDeliveryIdempotencyKeyIsStableAndScoped(t *testing.T) {
 }
 
 func TestDeriveEventIdempotencyKeyUsesBusinessSource(t *testing.T) {
-	derived := deriveEventIdempotencyKey("tickets.created", "application", "ticket", "t-1", "fallback")
+	derived := deriveEventIdempotencyKey("tickets.created", "application", "ticket", "t-1", "instance-1", "fallback")
 	if derived == "fallback" || derived == "" {
 		t.Fatalf("derived = %q", derived)
 	}
-	if derived != deriveEventIdempotencyKey("tickets.created", "application", "ticket", "t-1", "other") {
-		t.Fatal("same business source must derive the same key")
+	if derived != deriveEventIdempotencyKey("tickets.created", "application", "ticket", "t-1", "instance-1", "other") {
+		t.Fatal("same business source and instance must derive the same key")
 	}
-	if got := deriveEventIdempotencyKey("tickets.created", "application", "", "", "fallback"); got != "fallback" {
+	if got := deriveEventIdempotencyKey("tickets.created", "application", "", "", "", "fallback"); got != "fallback" {
 		t.Fatalf("key without source = %q", got)
+	}
+}
+
+// 改密事件幂等键必须区分事件实例：同一用户两次真实改密各发一条，重投同一
+// outbox 事件/请求 ID 才命中幂等。
+func TestDeriveEventIdempotencyKeyIncludesInstance(t *testing.T) {
+	first := deriveEventIdempotencyKey("auth.password.changed", "application", "user", "user-1", "outbox-1", "fallback")
+	second := deriveEventIdempotencyKey("auth.password.changed", "application", "user", "user-1", "outbox-2", "fallback")
+	if first == second {
+		t.Fatal("different event instances must derive different idempotency keys")
+	}
+	replay := deriveEventIdempotencyKey("auth.password.changed", "application", "user", "user-1", "outbox-1", "other")
+	if first != replay {
+		t.Fatal("the same event instance must stay idempotent on redelivery")
 	}
 }
 

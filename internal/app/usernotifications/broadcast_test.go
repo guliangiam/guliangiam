@@ -54,6 +54,36 @@ func TestIsKnownCategory(t *testing.T) {
 	}
 }
 
+func TestBroadcastPrefersExplicitContentOverRegistryTemplate(t *testing.T) {
+	publisher := &recordingPublisher{}
+	service := Service{
+		Clock:     fixedClock{now: time.Date(2026, 12, 21, 8, 0, 0, 0, time.UTC)},
+		UUID:      platformuuid.V7Generator{},
+		Publisher: publisher,
+	}
+
+	_, err := service.Broadcast(context.Background(), BroadcastCommand{
+		OrganizationID: "org-1",
+		UserIDs:        []string{"u1"},
+		Category:       "system",
+		Title:          "维护通知",
+		Content:        "今晚 22:00 开始维护",
+	})
+	if err != nil {
+		t.Fatalf("Broadcast() error = %v", err)
+	}
+	request := publisher.requests[0]
+	if !request.PreferLegacy {
+		t.Fatal("广播必须显式优先调用方文案，否则注册表模板会把文案渲染为空")
+	}
+	if request.Title != "维护通知" || request.Content != "今晚 22:00 开始维护" {
+		t.Fatalf("broadcast title/content = %q / %q", request.Title, request.Content)
+	}
+	if request.InstanceID == "" {
+		t.Fatal("广播发布必须携带事件实例标识")
+	}
+}
+
 func TestBroadcastDerivesDeterministicNotificationIDs(t *testing.T) {
 	publisher := &recordingPublisher{}
 	service := Service{

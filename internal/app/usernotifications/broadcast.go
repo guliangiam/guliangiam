@@ -73,6 +73,9 @@ func (s Service) Broadcast(ctx context.Context, command BroadcastCommand) (Broad
 			Link:           command.Link,
 			SourceType:     "broadcast",
 			AllowReply:     command.AllowReply,
+			// 管理员显式撰稿：文案必须优先于注册表模板，否则模板按缺失变量
+			// 渲染出空标题/空正文（同步广播与 outbox 广播共用此路径）。
+			PreferLegacy: true,
 		})
 		if err != nil {
 			result.Failed++
