@@ -49,7 +49,7 @@ classification: internal
 | 1.14.0 | 2026-12-20 | 发布负责人（文档工程师代笔） | 60% 档位扫描触达 539/780 = 69.1%（2xx 225/28.8%、仅 4xx 301、仅 5xx 13）；新增 F7 P1（`GET /api/v1/privacy/consents` 500）与 F8 P2（12 个不存在 UUID 返回 500 应 404）；首版夹具误删种子已重建（非产品缺陷）；验收仍 FAIL | 待评审 |
 | 1.15.0 | 2026-12-20 | 发布负责人（文档工程师代笔） | 按测试工程师最新基线：HTTP E2E 46 例（44 通过 / 2 失败）；覆盖 538/780 = 68.97%（2xx 224、仅 4xx 301、仅 5xx 13）；F7 `privacy/consents` 500；F8 为 11×500 + 1×400（`actions/{id}/versions` 400/404 契约待统一）；修复后判据 46/46；验收仍 FAIL | 待评审 |
 | 1.16.0 | 2026-12-20 | 发布负责人（文档工程师代笔） | 数据库收尾：备份恢复 PASS（166 表行数/md5/账本/授权指纹一致）；PG 23/23 包、MySQL 74 包 ok（mysql/outbox 同库串跑守卫风险）；Redis 探针 429（P2）与启动/运行期语义不一致（F2，待架构裁决）；根包 `internal/infra/postgres` 测试变量口径缺口；GaussDB/openGauss/KingbaseES 无实例未验证；验收仍 FAIL | 待评审 |
-| 1.17.0 | 2026-12-20 | 发布负责人（文档工程师代笔） | 对齐 ADR-019 1.1.0：Redis 探针恒 200、业务 fail-close 429、`/readyz` 200+degraded、启动不 fail-fast，`RATE_LIMIT_REDIS_FAILURE_MODE` 已登记；断连演练/阈值校准 open；验收仍 FAIL | 待评审 |
+| 1.17.0 | 2026-12-20 | 发布负责人（文档工程师代笔） | 对齐 ADR-019 1.1.0：Redis 故障时 `/healthz`/`/livez`/`/readyz` 状态码不变（`/metrics` 走 ops token，可能 401，不在恒 200 集合）、业务 fail-close 429、`/readyz` 200+degraded、启动不 fail-fast，`RATE_LIMIT_REDIS_FAILURE_MODE` 已登记；断连演练/阈值校准 open；验收仍 FAIL | 待评审 |
 
 ## 1. 验收状态与对象
 
@@ -62,7 +62,7 @@ classification: internal
 | 验收范围 | 文档完整性、B0 重签、SEC-001–004、结构/契约门禁、目标测试与 E2E/DB 复跑 |
 | 验收时间与参与人 | 2026-12-20；AI 执行，责任人待签署 |
 | 测试报告 | `docs/testing/test-report.md`（TST-004 1.17.0） |
-| 已知阻断 | F1–F6 已关闭，E2E 44/46、F6 DB 双层 PASS；备份恢复 PASS（166 表）；Redis 探针 429 与启动/运行期语义不一致已由 ADR-019 1.1.0 裁决；MySQL 74 包 ok 但 mysql/outbox 同库串跑需守卫，根包 `internal/infra/postgres` 变量口径缺口；`OPEN-API-126` 已关闭（A+B+C+D 归档，`closed: true`）；OBS-METRICS-01 已关闭（复跑 +1 PASS）；`METRICS_SCRAPE_TOKEN` 生产必配（未设拒绝启动，非生产 fail-open）；覆盖 68.97%（60% 档位：2xx 224/28.72%、仅 4xx 301、仅 5xx 13；仍未达 80%）；备份恢复演练未做；Redis 未启动；GaussDB/KingbaseES 未验证；govulncheck/trivy/-race 未执行；operation 覆盖 68.97%；验收维持 FAIL |
+| 已知阻断 | F1–F6 已关闭，E2E 44/46、F6 DB 双层 PASS；备份恢复 PASS（166 表）；Redis 探针 429 与启动/运行期语义不一致已由 ADR-019 1.1.0 裁决（探针不返回 429，`/metrics` 仍走 ops token）；MySQL 74 包 ok 但 mysql/outbox 同库串跑需守卫，根包 `internal/infra/postgres` 变量口径缺口；`OPEN-API-126` 已关闭（A+B+C+D 归档，`closed: true`）；OBS-METRICS-01 已关闭（复跑 +1 PASS）；`METRICS_SCRAPE_TOKEN` 生产必配（未设拒绝启动，非生产 fail-open）；覆盖 68.97%（60% 档位：2xx 224/28.72%、仅 4xx 301、仅 5xx 13；仍未达 80%）；备份恢复演练未做；Redis 未启动；GaussDB/KingbaseES 未验证；govulncheck/trivy/-race 未执行；operation 覆盖 68.97%；验收维持 FAIL |
 
 验收依据是 `docs/requirements/` 的稳定 REQ、已批准 AC、当前契约和发布范围。RTM 已完成 280/280 REQ 到 AC 的规格映射，但映射不等于执行证据；本报告不声称任何需求或 AC 已完成真实验收，验收时仍须逐项核对候选版本、环境和结果。
 

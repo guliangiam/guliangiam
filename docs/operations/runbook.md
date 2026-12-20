@@ -34,7 +34,7 @@ classification: internal
 | 版本 | 日期 | 编制/修改角色 | 修改说明 | 评审/批准 |
 |---|---|---|---|---|
 | 1.0.0 | 2026-12-13 | SRE负责人 | 建立启动、数据库、缓存、认证、Outbox、审计、支付、AI 和多方言故障处置步骤 | 待评审 |
-| 1.1.0 | 2026-12-20 | SRE负责人（文档工程师代笔） | 按 ADR-019 1.1.0 更新 Redis 故障处置：探针恒 200、`/readyz` 200+degraded、业务按 `RATE_LIMIT_REDIS_FAILURE_MODE` fail-close 429、启动不 fail-fast；断连演练与阈值校准保持 open | 待评审 |
+| 1.1.0 | 2026-12-20 | SRE负责人（文档工程师代笔） | 按 ADR-019 1.1.0 更新 Redis 故障处置：`/healthz`、`/livez`、`/readyz` 状态码不变（`/readyz` 200+degraded），`/metrics` 仍走 ops token（无 Token 401 属预期）、业务按 `RATE_LIMIT_REDIS_FAILURE_MODE` fail-close 429、启动不 fail-fast；断连演练与阈值校准保持 open | 待评审 |
 
 ## 1. 使用规则
 
@@ -112,7 +112,7 @@ classification: internal
 
 **操作**：检查 Redis 可达性、认证、TLS、内存淘汰、主从/哨兵状态、连接数和应用告警；核对启动日志是否出现进程内回退或 degraded 标记；确认 `RATE_LIMIT_REDIS_FAILURE_MODE` 当前取值（`reject` 默认 / `local`）。恢复网络/实例或回退错误配置；必要时按基础设施流程执行主从切换。不要清空 Redis 作为首选动作，因为可能清除限流、nonce、SAML replay 或短期状态。
 
-**预期结果**（ADR-019 1.1.0）：故障期间 `/livez`、`/readyz`、`/metrics` 恒 200，`/readyz` 仅以 degraded 标记反映限流降级、不摘流；业务请求按模式表现为 429（`reject`）或本地桶限流（`local`）；进程不因 Redis 不可达重启或启动失败。共享 Redis 恢复后跨副本语义恢复，登录、MFA、CAPTCHA、限流和 AI 配额错误率回落。
+**预期结果**（ADR-019 1.1.0）：故障期间 `/healthz`、`/livez`、`/readyz` 状态码不变（`/readyz` 以 degraded 标记反映限流降级、不摘流）；`/metrics` 不属恒 200 集合——它走 ops token，无 Token 时 401 属预期鉴权结果，带 Token 应仍可抓取；业务请求按模式表现为 429（`reject`）或本地桶限流（`local`）；进程不因 Redis 不可达重启或启动失败。共享 Redis 恢复后跨副本语义恢复，登录、MFA、CAPTCHA、限流和 AI 配额错误率回落。
 
 **失败处理**：
 

@@ -32,7 +32,7 @@ classification: internal
 | 版本 | 日期 | 编制/修改角色 | 修改说明 | 评审/批准 |
 |---|---|---|---|---|
 | 1.0.0 | 2026-12-13 | SRE负责人 | 建立监控接入、健康探针、日志检索、告警响应、SLO 预算和证据保留流程 | 待评审 |
-| 1.1.0 | 2026-12-20 | SRE负责人（文档工程师代笔） | 按 ADR-019 1.1.0 裁决更新探针语义：探针恒 200、`/readyz` 200+degraded（仅 DB 不可用 503）、业务 Redis 故障按 `RATE_LIMIT_REDIS_FAILURE_MODE` fail-close 429；断连演练与阈值校准保持 open | 待评审 |
+| 1.1.0 | 2026-12-20 | SRE负责人（文档工程师代笔） | 按 ADR-019 1.1.0 裁决更新探针语义：`/healthz`、`/livez`、`/readyz` 不因 Redis 故障改变状态码（`/readyz` 200+degraded，仅 DB 不可用 503），`/metrics` 明确不在恒 200 集合（走 ops token，可能 401）；业务 Redis 故障按 `RATE_LIMIT_REDIS_FAILURE_MODE` fail-close 429；断连演练与阈值校准保持 open | 待评审 |
 
 ## 1. 目标与责任
 
@@ -52,11 +52,11 @@ classification: internal
 
 [代码事实] 见 [`chi.go`](../../internal/bootstrap/chi.go) 与 [`env.yaml`](../../contracts/registries/env.yaml)。
 
-**探针恒 200 约定（ADR-019 1.1.0）**：`/livez`、`/metrics` 与 Redis 降级状态下的 `/readyz` 不返回非 200；限流依赖（Redis）故障不得通过 readiness 摘流，避免把限流降级放大为整体不可用。业务请求路径按 `RATE_LIMIT_REDIS_FAILURE_MODE` 处置：`reject`（默认）fail-close 429 + `Retry-After`，`local` 退回单实例本地桶。进程启动不因 Redis 不可达 fail-fast。
+**探针状态码约定（ADR-019 1.1.0）**：Redis 依赖故障不改变 `/healthz`、`/livez`、`/readyz` 的状态码——`/readyz` 在 Redis 降级时保持 200 并以 degraded 标记/字段暴露，仅数据库不可用时 503。限流依赖（Redis）故障不得通过 readiness 摘流，避免把限流降级放大为整体不可用。**`/metrics` 不在恒 200 集合内**：它走 ops token 鉴权，未带正确 Token 时按设计返回 401，Redis 故障不改变其鉴权契约；不得把无 Token 抓取或未设 Token 当作预期状态。业务请求路径按 `RATE_LIMIT_REDIS_FAILURE_MODE` 处置：`reject`（默认）fail-close 429 + `Retry-After`，`local` 退回单实例本地桶。进程启动不因 Redis 不可达 fail-fast。
 
 **接入前置条件**：集群/网络允许抓取器访问应用端口；`METRICS_SCRAPE_TOKEN` 已由 Secret 同步；探针不会把 Token 写入日志；Ingress/NetworkPolicy 阻止公网访问 `/metrics`、`/readyz` 和 `/debug/pprof`。
 
-**验证步骤**：分别请求无 Token 和正确 Token 的 `/readyz`、`/metrics`，再检查一次失败路径（可在隔离环境停止测试数据库）；另在隔离环境停止 Redis，确认 `/readyz` 仍 200 带 degraded、业务请求返回 429（`reject`）或本地桶生效（`local`）、启动不 fail-fast。
+**验证步骤**：分别请求无 Token 和正确 Token 的 `/readyz`、`/metrics`（无 Token 的 401 属预期鉴权结果，不是探针故障），再检查一次失败路径（可在隔离环境停止测试数据库）；另在隔离环境停止 Redis，确认 `/healthz`、`/livez`、`/readyz` 状态码不变且 `/readyz` 带 degraded、带 Token 的 `/metrics` 仍可抓取、业务请求返回 429（`reject`）或本地桶生效（`local`）、启动不 fail-fast。
 
 **预期结果**：无 Token 被拒绝；正确 Token 返回指标/就绪状态；数据库不可用时 readiness 失败而 liveness 的语义不被误改；访问日志不记录 Token、query 或请求体。
 

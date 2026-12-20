@@ -47,7 +47,7 @@ classification: internal
 | 1.14.0 | 2026-12-20 | 发布经理（文档工程师代笔） | 60% 档位扫描触达 539/780 = 69.1%（2xx 225/28.8%、仅 4xx 301、仅 5xx 13）；新增 F7 P1（`GET /api/v1/privacy/consents` 500）与 F8 P2（12 个不存在 UUID 返回 500 应 404）；首版夹具误删种子已重建（非产品缺陷）；结论仍 FAIL | 待评审 |
 | 1.15.0 | 2026-12-20 | 发布经理（文档工程师代笔） | 按测试工程师最新基线：HTTP E2E 46 例（44 通过 / 2 失败）；覆盖 538/780 = 68.97%（2xx 224、仅 4xx 301、仅 5xx 13）；F7 `privacy/consents` 500；F8 为 11×500 + 1×400（`actions/{id}/versions` 400/404 契约待统一）；修复后判据 46/46；结论仍 FAIL | 待评审 |
 | 1.16.0 | 2026-12-20 | 发布经理（文档工程师代笔） | 数据库收尾：备份恢复 PASS（166 表行数/md5/账本/授权指纹一致）；PG 23/23 包、MySQL 74 包 ok（mysql/outbox 同库串跑守卫风险）；Redis 探针 429（P2）与启动/运行期语义不一致（F2，待架构裁决）；根包 `internal/infra/postgres` 测试变量口径缺口；GaussDB/openGauss/KingbaseES 无实例未验证；结论仍 FAIL | 待评审 |
-| 1.17.0 | 2026-12-20 | 发布经理（文档工程师代笔） | 对齐 ADR-019 1.1.0 与新增 `RATE_LIMIT_REDIS_FAILURE_MODE`；Redis 探针恒 200、业务 429、`/readyz` degraded、启动不 fail-fast；断连演练/阈值校准 open；结论仍 FAIL | 待评审 |
+| 1.17.0 | 2026-12-20 | 发布经理（文档工程师代笔） | 对齐 ADR-019 1.1.0 与新增 `RATE_LIMIT_REDIS_FAILURE_MODE`；Redis 故障时 `/healthz`/`/livez`/`/readyz` 状态码不变（`/metrics` 走 ops token，可能 401，不在恒 200 集合）、业务 429、`/readyz` degraded、启动不 fail-fast；断连演练/阈值校准 open；结论仍 FAIL | 待评审 |
 
 ## 1. 报告状态
 
@@ -106,7 +106,7 @@ classification: internal
 | 全量 Go / 前端 | 未执行 | 不可计算 |
 | 备份恢复 | **PASS**（166 表行数/md5/账本/授权指纹一致） | 已执行，PITR/异地未演练 |
 | MySQL/回滚/性能 | MySQL 74 包 ok（同库串跑需守卫）、PG 23/23 包 ok；回滚矩阵/性能未执行 | 部分可计算 |
-| Redis 语义 | 探针 429（P2）；启动/运行期语义不一致（F2，已由 ADR-019 1.1.0 裁决） | 未关闭 |
+| Redis 语义 | 探针 429（P2）与启动/运行期语义不一致（F2）已由 ADR-019 1.1.0 裁决（探针不返回 429，`/metrics` 仍走 ops token，401 属预期） | 断连演练/阈值校准未关闭 |
 
 结论：**E2E 用例级 44/46 通过，但不能据此给出全量测试通过率或验收通过。** operation 覆盖仅 68.97%，未达 80%；用例通过率与接口覆盖是两个口径，不能把 44/46 写成“全量功能通过”或把 operation 覆盖写成 80%。
 

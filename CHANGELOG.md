@@ -469,6 +469,8 @@
 
 ## [Unreleased] — 2026-11-03
 
+- 2026-12-20 **docs(ADR-019 1.1.0 修订)：收紧「探针恒 200」口径**：恒 200 集合仅含 `/healthz`、`/livez`、`/readyz`（`/readyz` Redis 降级 200+degraded，DB 不可用 503）；`/metrics` 走 ops token，未带正确 Token 时 401 属设计行为，不得当作无鉴权预期。同步 `monitoring-and-alerting.md`、`runbook.md` 措辞与验证步骤，TST-004/REL-003/REL-004/ARC-006 探针表述对齐。断连演练/阈值校准仍 open；验收仍 FAIL。
+
 - 2026-12-20 **docs(ADR-019 1.1.0)：Redis 故障探针/业务/启动语义裁决**：探针（`/livez`、`/metrics`、Redis 降级下的 `/readyz`）恒 200；业务请求 fail-close 429，新增 `RATE_LIMIT_REDIS_FAILURE_MODE=reject|local`；`/readyz` 返回 200+degraded（仅 DB 不可用 503）；启动不 fail-fast。同步 `monitoring-and-alerting.md` 1.1.0、`runbook.md` 1.1.0、`contracts/registries/env.yaml` 与 `.env.example`（`gen_env_vars.py` 重生成，变量标 `pending_implementation`，实现随 `9a88fe18` 合入）；TST-004 1.17.0、REL-003 1.17.0、REL-004 1.17.0、ARC-006 1.18.0 对齐。断连演练与阈值校准保持 open；验收仍 FAIL。
 
 - 2026-12-20 **docs(reverify-r14)：数据库收尾（备份恢复 PASS、包测试全绿、Redis 语义待裁决）**：备份恢复 PASS（166 表行数/md5/迁移账本/授权指纹逐项一致）；PG 23/23 包、MySQL 74 包 ok（mysql/outbox 同库串跑存在守卫风险），根包 `internal/infra/postgres` 测试变量口径缺口；Redis 探针 429（P2）与启动/运行期语义不一致（F2，待架构裁决）；GaussDB/openGauss/KingbaseES 无实例未验证。TST-004 1.16.0、REL-003 1.16.0、REL-004 1.16.0、ARC-006 1.17.0；验收仍 FAIL（F7/F8、Redis 裁决、覆盖决策、多方言、扫描）。
