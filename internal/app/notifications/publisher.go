@@ -263,15 +263,15 @@ func (p *Publisher) Publish(ctx context.Context, request PublishRequest) (*Publi
 					unavailable[channel] = "no_recipient"
 					continue
 				}
-				suppressed, supErr := core.NotificationSuppressions().IsSuppressed(
+				reason, suppressed, supErr := core.NotificationSuppressions().IsSuppressed(
 					ctx, organizationID, channel, crypto.HashTokenValue(normalizeAddress(address)), now)
 				if supErr != nil {
 					return supErr
 				}
 				if suppressed {
-					// 具体 reason 由仓储判定为真；这里统一记为渠道反馈，避免
-					// 在台账/指标上泄露收件人。
-					suppressions[channel] = suppressionChannelFeedbackUnknown
+					// 必须保留仓储给出的真实原因：user_optout 可被必达类别跳过，
+					// 而 bounce/complaint/admin_block 对必达同样强制生效。
+					suppressions[channel] = reason
 					continue
 				}
 				if degradeAll {

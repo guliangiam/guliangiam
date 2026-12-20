@@ -31,10 +31,6 @@ const (
 	SuppressNoRecipient SuppressReason = "no_recipient"
 )
 
-// suppressionChannelFeedbackUnknown 是抑制表命中后的内存标记：具体 reason 由
-// 仓储判定，发布路径不需要区分（也不应把收件人写进日志），统一按渠道反馈处理。
-const suppressionChannelFeedbackUnknown domain.SuppressionReason = "channel_feedback"
-
 // PlannedChannel 是计划中的一个渠道。
 type PlannedChannel struct {
 	Channel       Channel

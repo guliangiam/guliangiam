@@ -118,6 +118,41 @@ func splitTopLevelComma(list string) []string {
 	return parts
 }
 
+// 抑制查询必须返回真实 reason（而不是 EXISTS），并按「最严格原因」排序：
+// 同一地址同时登记 user_optout 与渠道反馈时，必达类别也不能被误放行。
+func TestSuppressionQueryReturnsReasonWithPrecedence(t *testing.T) {
+	if !strings.Contains(queryIsSuppressed, "SELECT reason") {
+		t.Fatal("抑制查询必须返回 reason：发布器需要区分 user_optout 与渠道反馈")
+	}
+	if strings.Contains(strings.ToUpper(queryIsSuppressed), "EXISTS") {
+		t.Fatal("抑制查询不能只返回 EXISTS：bool 无法区分必达是否可跳过")
+	}
+	precedence := []string{"'admin_block'", "'complaint'", "'bounce'", "'provider_unsubscribe'", "'user_optout'"}
+	previous := -1
+	for _, reason := range precedence {
+		index := strings.Index(queryIsSuppressed, reason)
+		if index < 0 {
+			t.Fatalf("抑制查询缺少原因 %s 的排序", reason)
+		}
+		if index < previous {
+			t.Fatalf("抑制原因排序错误：%s 必须排在更严格原因之后", reason)
+		}
+		previous = index
+	}
+
+	seen := map[int]bool{}
+	for _, match := range placeholderPattern.FindAllStringSubmatch(queryIsSuppressed, -1) {
+		index, err := strconv.Atoi(match[1])
+		if err != nil {
+			t.Fatalf("parse placeholder %q: %v", match[1], err)
+		}
+		seen[index] = true
+	}
+	if len(seen) != 4 {
+		t.Fatalf("抑制查询占位符 %v，调用点绑定 org/channel/hash/now 共 4 个参数", seen)
+	}
+}
+
 // F2 回归：站内信在事务内直接落 status='sent'，INSERT 必须一并写 sent_at，
 // 否则 ck_notification_deliveries_sent_at 拒绝整条台账。
 func TestDeliveryInsertCarriesSentAt(t *testing.T) {

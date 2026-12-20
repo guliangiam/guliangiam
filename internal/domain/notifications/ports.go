@@ -96,7 +96,13 @@ type PolicyRepository interface {
 
 // SuppressionRepository stores channel-scoped blocks keyed by recipient HMAC.
 type SuppressionRepository interface {
-	IsSuppressed(ctx context.Context, organizationID string, channel Channel, recipientHash string, now time.Time) (bool, error)
+	// IsSuppressed 返回生效中的抑制原因；未抑制时 ok=false。
+	//
+	// reason 必须区分来源：user_optout 可被必达类别跳过，而 bounce/complaint/
+	// provider_unsubscribe 等渠道反馈与 admin_block 对必达同样强制生效
+	// （DES-017 §4.3）。只返回 bool 会让上层无法区分，从而误把用户退订当成
+	// 渠道反馈、连必达类别一起拦下。
+	IsSuppressed(ctx context.Context, organizationID string, channel Channel, recipientHash string, now time.Time) (reason SuppressionReason, suppressed bool, err error)
 	Upsert(ctx context.Context, suppression *Suppression) error
 	List(ctx context.Context, organizationID string, channel string) ([]*Suppression, error)
 	Delete(ctx context.Context, organizationID, id string) error

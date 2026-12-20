@@ -85,10 +85,14 @@ func (r *publisherTestPolicyRepo) Resolve(_ context.Context, _, _ string) (*doma
 
 type publisherTestSuppressionRepo struct {
 	domain.SuppressionRepository
+	reason domain.SuppressionReason
 }
 
-func (r *publisherTestSuppressionRepo) IsSuppressed(_ context.Context, _ string, _ Channel, _ string, _ time.Time) (bool, error) {
-	return false, nil
+func (r *publisherTestSuppressionRepo) IsSuppressed(_ context.Context, _ string, _ Channel, _ string, _ time.Time) (domain.SuppressionReason, bool, error) {
+	if r.reason == "" {
+		return "", false, nil
+	}
+	return r.reason, true, nil
 }
 
 type publisherTestEventPrefRepo struct {
@@ -258,6 +262,79 @@ func TestReplayMultipleDeliveriesAuditsSingleUUID(t *testing.T) {
 	require.Len(t, uow.outbox.events, 1)
 	_, parseErr := guuid.Parse(uow.outbox.events[0].AggregateID)
 	assert.NoError(t, parseErr, "outbox.aggregate_id 必须是单个合法 UUID")
+}
+
+// 抑制原因必须从仓储原样传给策略层：user_optout 只约束非必达，渠道反馈
+// （bounce/complaint）对必达同样强制生效。此前发布器把一切抑制都写成
+// channel_feedback，导致必达类别被用户退订错误拦下。
+func TestPublisherHonoursSuppressionReason(t *testing.T) {
+	cases := []struct {
+		name           string
+		eventKey       string
+		reason         domain.SuppressionReason
+		wantEmail      bool
+		wantSuppressed SuppressReason
+	}{
+		{
+			name:      "必达 + user_optout 仍投递",
+			eventKey:  "auth.password.changed",
+			reason:    domain.SuppressionUserOptOut,
+			wantEmail: true,
+		},
+		{
+			name:           "必达 + bounce 被抑制",
+			eventKey:       "auth.password.changed",
+			reason:         domain.SuppressionBounce,
+			wantEmail:      false,
+			wantSuppressed: SuppressChannelFeedback,
+		},
+		{
+			name:           "非必达 + user_optout 被抑制",
+			eventKey:       "tickets.replied",
+			reason:         domain.SuppressionUserOptOut,
+			wantEmail:      false,
+			wantSuppressed: SuppressUserOptOut,
+		},
+	}
+
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
+			uow := newPublisherTestUoW()
+			uow.suppressions.reason = testCase.reason
+			publisher := newPublisherTestInstance(uow)
+
+			result, err := publisher.Publish(context.Background(), PublishRequest{
+				EventKey:       testCase.eventKey,
+				OrganizationID: publisherTestOrgID,
+				Recipients: []Recipient{{
+					UserID: "77777777-7777-7777-7777-777777777777",
+					Email:  "user@example.test",
+				}},
+			})
+			require.NoError(t, err)
+
+			emailDelivered := false
+			for _, delivery := range uow.deliveries.created {
+				if delivery.Channel == ChannelEmail {
+					emailDelivered = true
+				}
+			}
+			assert.Equal(t, testCase.wantEmail, emailDelivered)
+
+			var suppressed *SuppressedChannel
+			for index := range result.Suppressed {
+				if result.Suppressed[index].Channel == ChannelEmail {
+					suppressed = &result.Suppressed[index]
+				}
+			}
+			if testCase.wantEmail {
+				assert.Nil(t, suppressed, "必达类别不应因用户退订被剔除")
+				return
+			}
+			require.NotNil(t, suppressed, "邮件渠道应被抑制")
+			assert.Equal(t, testCase.wantSuppressed, suppressed.Reason)
+		})
+	}
 }
 
 // notification_queue_depth 必须在入队/状态转移后被写入并能被 /metrics 暴露。
