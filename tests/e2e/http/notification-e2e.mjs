@@ -861,14 +861,31 @@ await run("channels", "无可用 Provider：投递进入死信并保留 provider
   });
   assertStatus(sent, 201, "direct send email (provider to be removed)");
   const deliveryID = deliveryIDOf(sent);
-  // Removing the provider leaves the delivery without any configured sender.
-  psql(`DELETE FROM guliangiam.notification_providers WHERE id=${sqlQuote(provider.id)}`);
-  const row = await waitFor("进入 dead", () => {
-    const out = psql(
-      `SELECT status, last_error_code FROM guliangiam.notification_deliveries WHERE id=${sqlQuote(deliveryID)}`,
-    ).out;
-    return out.startsWith("dead\t") ? out : false;
-  });
+  // 投递台账不固化 providerId：Worker 在领取时按渠道重新解析候选 Provider，
+  // 只删新建的这一条会 failover 到既有 SMTP Provider 并投递成功。为了让
+  // “无可用 Provider” 前缀成立，删除孤儿 Provider 的同时临时停用同租户其他
+  // email Provider，断言后再恢复。
+  const others = psql(
+    `SELECT COALESCE(string_agg(quote_literal(id::text), ','), '') FROM guliangiam.notification_providers
+     WHERE organization_id=${sqlQuote(ctx.orgId)} AND provider_type='email' AND id<>${sqlQuote(provider.id)}`,
+  ).out;
+  psql(`DELETE FROM guliangiam.notification_providers WHERE id=${sqlQuote(provider.id)};
+        UPDATE guliangiam.notification_providers SET is_enabled=false, updated_at=now()
+        WHERE organization_id=${sqlQuote(ctx.orgId)} AND provider_type='email' AND id<>${sqlQuote(provider.id)};`);
+  let row;
+  try {
+    row = await waitFor("进入 dead", () => {
+      const out = psql(
+        `SELECT status, last_error_code FROM guliangiam.notification_deliveries WHERE id=${sqlQuote(deliveryID)}`,
+      ).out;
+      return out.startsWith("dead\t") ? out : false;
+    });
+  } finally {
+    if (others) {
+      psql(`UPDATE guliangiam.notification_providers SET is_enabled=true, updated_at=now()
+            WHERE id IN (${others})`);
+    }
+  }
   const [status, code] = row.split("\t");
   assertEqual(status, "dead", "状态");
   assertEqual(code, "provider_unavailable", "死信原因");
@@ -1237,9 +1254,15 @@ await run("worker", "死信：max_attempts=1 时首次永久失败立即进入 d
 
 await run("worker", "指数退避：第二次失败把可用时间推后到约 120s", async () => {
   await ctx.smtp.stop();
+  // 前面 channels-08/09/10 已把共享 email Provider 打到熔断（冷却 60s）。
+  // 本用例自带一个新 Provider，避免旧熔断状态把退避断言变成等待冷却。
+  const backoffProvider = await createProvider("email", {
+    name: `${RUN_ID}-backoff`,
+    config: { host: "127.0.0.1", port: SMTP_PORT, from: "noreply@e2e.test" },
+  });
   const sent = await admin.post("/api/v1/notifications", {
     organizationId: ctx.orgId,
-    providerId: ctx.providers.email.id,
+    providerId: backoffProvider.id,
     recipient: `backoff-${RUN_ID}@example.test`,
     subject: "E2E backoff",
     content: "E2E backoff body",
