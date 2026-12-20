@@ -115,8 +115,14 @@ var schemaDDLV31 string
 //go:embed schema_sql/V32__casbin_users_admin_backfill.sql
 var schemaDDLV32 string
 
+//go:embed schema_sql/V33__access_lifecycle_agents.sql
+var schemaDDLV33 string
+
 //go:embed rollback_sql/V27__add_session_credentials.down.sql
 var schemaDownV27 string
+
+//go:embed rollback_sql/V33__access_lifecycle_agents.down.sql
+var schemaDownV33 string
 
 //go:embed seed_sql/V1__guliangiam_seed_init.sql
 var seedDML string
@@ -161,6 +167,8 @@ var legacySeedBootstrapAdminHashes = []string{
 // 生成 V{N} 后必须在下方 migrations 列表登记对应 go:embed 变量，check-migrations 会校验。
 // V5 增加 lockout_attempts 的 15 分钟观察窗起点与重复锁定退避级别。
 // V7 ck_providers_kind 将 providers.kind 闭集扩展 tencent_idv（腾讯云实人认证适配器）。
+// V33 access_lifecycle_agents 为 68 个缺失支撑索引的外键列补建单列索引（DES-011 §2.3：
+// 外键列必须有支撑索引），只新增索引、不改列，回滚即删除这些索引。
 //
 // 数据迁移链（version 自 1 起独立于结构链，kind=data 内按 version 升序；
 // 所有 structure 先跑完，再跑全部 data，由 sort.SliceStable 按 kind 优先度保证）:
@@ -208,6 +216,7 @@ var migrations = []db.Migration{
 	{Kind: db.KindStructure, Version: 30, Name: "verifications_verifications", SQL: schemaDDLV30},
 	{Kind: db.KindStructure, Version: 31, Name: "user_profiles_user_profiles", SQL: schemaDDLV31},
 	{Kind: db.KindStructure, Version: 32, Name: "casbin_users_admin_backfill", SQL: schemaDDLV32},
+	{Kind: db.KindStructure, Version: 33, Name: "access_lifecycle_agents", SQL: schemaDDLV33, DownSQL: schemaDownV33},
 	{Kind: db.KindData, Version: 1, Name: "guliangiam_seed_init", SQL: seedDML},
 	{Kind: db.KindData, Version: 2, Name: "admin_profile_enrich", SQL: dataEnrichV2},
 }

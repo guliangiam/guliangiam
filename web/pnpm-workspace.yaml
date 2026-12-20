@@ -2,6 +2,12 @@ overrides:
   # Monaco 0.57.0 仍传递依赖 DOMPurify 3.4.15（GHSA-hrxw-jjj6-2g2j）。
   # 直接依赖已使用 >=3.5.1；此覆盖统一 npm 依赖树的安全补丁版本。
   "monaco-editor>dompurify": "3.5.1"
+  # 2026-12-19 pnpm audit：5 条 moderate 全部来自 storybook/vite 插件的开发期传递
+  # 依赖 glob 13.0.6 与 minimatch 10.2.6（GHSA-3g3m-2fjr-6pw4 / GHSA-qxr8-q827-836c /
+  # GHSA-c6wh-w8c3-cv3g / GHSA-g3hv-75wg-m249 / GHSA-c859-jr93-m5j4）。
+  # 提升到已修复版本；范围选择器只影响这两个主版本，不会改写其它 minimatch 3.x 依赖。
+  "glob@>=13.0.0 <14.0.6": "14.0.6"
+  "minimatch@>=10.0.0 <11.0.10": "11.0.10"
 allowBuilds:
   "@reown/appkit": true
   cypress: true

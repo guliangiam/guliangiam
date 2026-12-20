@@ -4,22 +4,14 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
-	"regexp"
-	"strings"
+	"sort"
 	"time"
 
+	"github.com/guliangiam/guliangiam/internal/infra/postgres/querykit"
 	apperrors "github.com/guliangiam/guliangiam/internal/platform/errors"
 
 	_ "github.com/jackc/pgx/v5/stdlib" // needed for database/sql driver registration
 )
-
-// validIdentifier matches safe SQL identifiers (letters, digits, underscores, dots for schema.table).
-var validIdentifier = regexp.MustCompile(`^[a-zA-Z_][a-zA-Z0-9_.]*$`)
-
-// isValidIdentifier checks that a SQL identifier contains only safe characters.
-func isValidIdentifier(name string) bool {
-	return validIdentifier.MatchString(name)
-}
 
 // DatabaseSyncer syncs users and groups from an external database.
 // It supports bidirectional sync with field mapping and incremental sync based on updated_at.
@@ -219,53 +211,74 @@ func (s *DatabaseSyncer) connect(config *SyncerConfig) (*sql.DB, error) {
 func (s *DatabaseSyncer) buildUserQuery(config *SyncerConfig) (queryOut string, argsOut []interface{}, err error) {
 	table := "users"
 	if config.Filter != "" {
-		if !isValidIdentifier(config.Filter) {
-			return "", nil, apperrors.NewInvalidArgumentf("invalid table name: %q", config.Filter)
+		validated, err := querykit.Ident(config.Filter)
+		if err != nil {
+			return "", nil, err
 		}
-		table = config.Filter
+		table = validated
 	}
 
-	var fields []string
-	for src := range config.AttributeMap {
-		if !isValidIdentifier(src) {
-			return "", nil, apperrors.NewInvalidArgumentf("invalid column name: %q", src)
+	// 语句由 querykit.Stmt 装配：每个对象名都过标识符校验，时间游标是绑定参数。
+	stmt := querykit.NewStmt(querykit.Postgres)
+	stmt.Write("SELECT ")
+	if len(config.AttributeMap) == 0 {
+		stmt.Write("id, username, display_name, email, phone, updated_at")
+	} else {
+		for i, src := range sortedAttributeKeys(config.AttributeMap) {
+			if i > 0 {
+				stmt.Write(", ")
+			}
+			stmt.Ident(src)
 		}
-		fields = append(fields, fmt.Sprintf("%q", src))
 	}
-	if len(fields) == 0 {
-		fields = []string{"id", "username", "display_name", "email", "phone", "updated_at"}
-	}
-
-	query := fmt.Sprintf("SELECT %s FROM %s", strings.Join(fields, ", "), table)
-	var args []interface{}
-
-	// Incremental sync: only fetch rows updated after the last sync time.
+	stmt.Write(" FROM ")
+	stmt.Ident(table)
 	if config.LastSyncAt != nil {
-		query += " WHERE updated_at > $1"
-		args = append(args, config.LastSyncAt)
+		stmt.Write(" WHERE updated_at > ")
+		stmt.Bind(*config.LastSyncAt)
 	}
-
+	if err := stmt.Err(); err != nil {
+		return "", nil, err
+	}
+	query, args := stmt.SQL()
 	return query, args, nil
+}
+
+// sortedAttributeKeys keeps the generated projection deterministic: a map
+// iteration order would produce a different statement on every sync, which makes
+// the connector's query log useless for comparison.
+func sortedAttributeKeys(attributeMap map[string]string) []string {
+	keys := make([]string, 0, len(attributeMap))
+	for key := range attributeMap {
+		keys = append(keys, key)
+	}
+	sort.Strings(keys)
+	return keys
 }
 
 // buildGroupQuery constructs a parameterized SQL query for syncing groups.
 func (s *DatabaseSyncer) buildGroupQuery(config *SyncerConfig) (queryOut string, argsOut []interface{}, err error) {
 	table := "groups"
 	if config.Filter != "" {
-		if !isValidIdentifier(config.Filter) {
-			return "", nil, apperrors.NewInvalidArgumentf("invalid table name: %q", config.Filter)
+		validated, err := querykit.Ident(config.Filter)
+		if err != nil {
+			return "", nil, err
 		}
-		table = config.Filter
+		table = validated
 	}
 
-	query := fmt.Sprintf("SELECT id, name, display_name, description, parent_id, updated_at FROM %s", table)
-	var args []interface{}
-
+	// See buildUserQuery: identifiers validated by querykit.Stmt.Ident, cursor bound.
+	stmt := querykit.NewStmt(querykit.Postgres)
+	stmt.Write("SELECT id, name, display_name, description, parent_id, updated_at FROM ")
+	stmt.Ident(table)
 	if config.LastSyncAt != nil {
-		query += " WHERE updated_at > $1"
-		args = append(args, config.LastSyncAt)
+		stmt.Write(" WHERE updated_at > ")
+		stmt.Bind(*config.LastSyncAt)
 	}
-
+	if err := stmt.Err(); err != nil {
+		return "", nil, err
+	}
+	query, args := stmt.SQL()
 	return query, args, nil
 }
 

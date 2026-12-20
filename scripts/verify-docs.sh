@@ -371,6 +371,9 @@ if [[ "${RUN_CODE_CHECKS:-0}" == "1" ]]; then
   # --strict 追加注册表消费覆盖：contracts/registries/ 下每个 YAML 都必须有门禁消费方
   # （本脚本解析，或 DELEGATED_CONSUMERS 登记的消费方脚本真实引用该文件名）。
   run_gate check-registry-sync python3 scripts/check-registry-sync.py --strict
+  # 动态类型棘轮：type-safety.yaml 登记每个代码分区的 any/map[string]any 上限，
+  # 实测超限或出现未登记分区即失败（DES-011 §5）。没有这条门禁，新增 any 无人拦截。
+  run_gate check-type-safety python3 scripts/check-type-safety.py
   # 三面分类注册表完整性：surfaces.yaml 的显式端点/公开豁免/家族与 gate 引用自洽，
   # 且公开豁免不得命中管理面（AC-ARCH-003/004）。
   run_gate check-surface-registry python3 scripts/check-surface-registry.py
@@ -434,6 +437,9 @@ if [[ "${RUN_CODE_CHECKS:-0}" == "1" ]]; then
   # adapters/models 补 is_enabled 谓词时只改了 SQL，两个列表接口因此每次请求必败，
   # 而当时 15 项门禁全绿。
   run_gate check-sql-args python3 scripts/check-sql-args.py
+  # 动态 SQL 残留允许清单：querykit 收口后仍在自拼 SQL 的点必须逐个登记 reason/evidence，
+  # 否则「剩下的」会静默变成「忘记的」，下一个人照着旧模式复制回去。
+  run_gate check-dynamic-sql-allowlist python3 scripts/check-dynamic-sql-allowlist.py
   run_gate check-scan-columns python3 scripts/check-scan-columns.py
   # goroutine 安全：长期运行的后台 goroutine 必须由 recover.SafeGo 包裹，否则一次 panic
   # 会击穿整个进程（Worker/cleanup loop/refresh loop 均属长期运行）。

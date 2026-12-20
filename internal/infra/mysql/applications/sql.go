@@ -171,10 +171,13 @@ FROM ` + btProviderBindings + `
 WHERE application_id = ?
 ORDER BY provider_id ASC`
 
-	queryBatchGetApplicationProviderBindingsByApplicationIDs = `
+	// IN 列表由 querykit.InList 在调用点渲染，因此前缀/后缀各是一段字面量。
+	queryBatchGetApplicationProviderBindingsPrefix = `
 SELECT application_id, provider_id
 FROM ` + btProviderBindings + `
-WHERE application_id IN (%s)
+WHERE application_id IN (`
+
+	queryBatchGetApplicationProviderBindingsSuffix = `)
 ORDER BY application_id, provider_id ASC`
 
 	queryListApplications = applicationAggregateSelect + `

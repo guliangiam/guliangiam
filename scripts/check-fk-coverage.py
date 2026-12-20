@@ -50,9 +50,17 @@ def load_yaml(path):
         return yaml.safe_load(handle) or {}
 
 
+def _leading(columns):
+    if not columns:
+        return None
+    return str(columns[0]).strip().split()[0].lower()
+
+
 def load_schema():
     tables: dict[str, dict[str, str]] = {}
     fk_covered: set[tuple[str, str]] = set()
+    fk_columns: list[tuple[str, list[str]]] = []
+    index_leads: dict[str, set[str]] = {}
     for path in sorted(glob.glob(SCHEMA_GLOB)):
         with open(path, encoding="utf-8") as handle:
             for doc in yaml.safe_load_all(handle):
@@ -65,14 +73,36 @@ def load_schema():
                     if isinstance(column, dict) and column.get("name")
                 }
                 tables[table] = columns
+                leads = index_leads.setdefault(table, set())
+                pk = doc.get("pk")
+                if isinstance(pk, str):
+                    leads.add(pk.lower())
+                elif isinstance(pk, list):
+                    first = _leading(pk)
+                    if first:
+                        leads.add(first)
+                for index in doc.get("indexes") or []:
+                    if isinstance(index, dict):
+                        first = _leading(index.get("columns"))
+                        if first:
+                            leads.add(first)
+                for constraint in doc.get("constraints") or []:
+                    if isinstance(constraint, dict) and constraint.get("type") in ("unique", "primary"):
+                        first = _leading(constraint.get("columns"))
+                        if first:
+                            leads.add(first)
                 for fk in doc.get("fk_constraints") or []:
                     if not isinstance(fk, dict):
                         continue
+                    columns_in_fk: list[str] = []
                     if fk.get("column"):
-                        fk_covered.add((table, str(fk["column"])))
-                    for column in fk.get("columns") or []:
-                        fk_covered.add((table, str(column)))
-    return tables, fk_covered
+                        columns_in_fk.append(str(fk["column"]))
+                    columns_in_fk.extend(str(column) for column in (fk.get("columns") or []))
+                    for column in columns_in_fk:
+                        fk_covered.add((table, column))
+                    if columns_in_fk:
+                        fk_columns.append((table, columns_in_fk))
+    return tables, fk_covered, fk_columns, index_leads
 
 
 def load_open_items():
@@ -88,7 +118,7 @@ def main():
     if not os.path.isfile(REGISTRY):
         print(f"FAIL: 缺少引用完整性裁决表 {os.path.relpath(REGISTRY, REPO)}", file=sys.stderr)
         return 1
-    tables, fk_covered = load_schema()
+    tables, fk_covered, fk_columns, index_leads = load_schema()
     if not tables:
         print("FAIL: contracts/schema/*.yaml 未解析出任何表", file=sys.stderr)
         return 1
@@ -135,6 +165,12 @@ def main():
         if not entry.get("reason"):
             problems.append(f"pending_physical_fks {key[0]}.{key[1]} 缺 reason")
 
+    unindexed: list[str] = []
+    for table, columns_in_fk in fk_columns:
+        first = columns_in_fk[0]
+        if first not in index_leads.get(table, set()):
+            unindexed.append(f"{table}.{first}")
+
     uuid_total = uuid_fk = uuid_logical = uuid_pending = external = 0
     naming_anomalies: list[str] = []
     for table, columns in sorted(tables.items()):
@@ -168,13 +204,19 @@ def main():
         elif column not in tables[table]:
             problems.append(f"裁决表条目 {table}.{column} 指向不存在的列")
 
+    for target in unindexed:
+        problems.append(
+            f"{target} 有物理外键但缺少以该列开头的支撑索引（父行删除/更新会全表扫描子表）"
+        )
+
     if problems:
         print(f"=== check-fk-coverage.py: FAIL（{len(problems)} 处）===", file=sys.stderr)
         for problem in problems:
             print(f"  - {problem}", file=sys.stderr)
         print(
             "修正方式：为 UUID 引用列补 fk_constraints，或在 referential-integrity.yaml 登记"
-            " logical_references（永久逻辑引用）或 pending_physical_fks（指向开放项）。",
+            " logical_references（永久逻辑引用）或 pending_physical_fks（指向开放项）；"
+            "外键列必须声明以该列开头的索引（contracts/schema/*.yaml 的 indexes）。",
             file=sys.stderr,
         )
         return 1
@@ -182,7 +224,7 @@ def main():
     print(
         f"PASS: 引用完整性分类完整（UUID 引用列 {uuid_total}：物理 FK 外 {uuid_logical} 逻辑引用、"
         f"{uuid_pending} 待补 FK（OPEN-API-30）；外部标识 {external} 列豁免；"
-        f"物理 FK 覆盖 {len(fk_covered)} 列）"
+        f"物理 FK 覆盖 {len(fk_covered)} 列，外键支撑索引缺失 {len(unindexed)} 列）"
     )
     if uuid_pending:
         print(

@@ -4,10 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
-	"strings"
 
 	domain "github.com/guliangiam/guliangiam/internal/domain/risk"
+	"github.com/guliangiam/guliangiam/internal/infra/postgres/querykit"
 	"github.com/guliangiam/guliangiam/internal/infra/postgres/shared"
 	apperrors "github.com/guliangiam/guliangiam/internal/platform/errors"
 	"github.com/jackc/pgx/v5"
@@ -65,79 +64,62 @@ func (r Repository) CreateDecision(ctx context.Context, decision domain.Decision
 }
 
 func (r Repository) ListSignals(ctx context.Context, query domain.ListSignalsQuery) ([]*domain.Signal, int64, error) {
-	baseArgs := []any{query.OrganizationID}
-	extra := ""
-	if query.UserID != nil && *query.UserID != "" {
-		extra += " AND user_id = $2"
-		baseArgs = append(baseArgs, *query.UserID)
+	filter := querykit.NewFilter().Eq("organization_id", query.OrganizationID)
+	if query.UserID != nil {
+		filter.EqNonEmpty("user_id", *query.UserID)
 	}
-	if query.SignalType != nil && *query.SignalType != "" {
-		extra, baseArgs = shared.AppendParamCondition(extra, "signal_type", *query.SignalType, baseArgs)
+	if query.SignalType != nil {
+		filter.EqNonEmpty("signal_type", string(*query.SignalType))
 	}
-
-	var total int64
-	if err := r.db.QueryRow(ctx, "SELECT count(*) "+queryListSignalsBase+extra, baseArgs...).Scan(&total); err != nil {
-		return nil, 0, err
-	}
-	offset := shared.PageOffset(query.Page, query.PageSize)
-	selectSQL := queryListSignalsSelect + queryListSignalsBase + extra + " ORDER BY created_at DESC, id DESC"
-	selectSQL += fmt.Sprintf(queryListSignalsOrderPage, len(baseArgs)+1, len(baseArgs)+2)
-	args := append(append([]any{}, baseArgs...), query.PageSize, offset)
-	rows, err := r.db.Query(ctx, selectSQL, args...)
+	pageSize := shared.ClampPageSize(query.PageSize)
+	window := querykit.NewWindow().WithLimit(pageSize).WithOffset(shared.PageOffset(query.Page, pageSize))
+	result, err := querykit.List(ctx, r.db, querykit.Query{
+		Table: querykit.MustTable("guliangiam", "risk_signals"),
+		Select: []querykit.SelectItem{
+			querykit.MustCol("id"), querykit.MustCol("organization_id"),
+			querykit.MustCol("user_id"), querykit.MustCol("signal_type"),
+			querykit.MustCol("signal_value"), querykit.Text(querykit.MustCol("ip")),
+			querykit.MustCol("created_at"),
+		},
+		Filter:  filter,
+		OrderBy: "ORDER BY created_at DESC, id DESC",
+		Window:  &window,
+	}, func(rows pgx.Rows) (*domain.Signal, error) {
+		var signal domain.Signal
+		if err := rows.Scan(&signal.ID, &signal.OrganizationID, &signal.UserID, &signal.SignalType, &signal.SignalValue, &signal.IP, &signal.CreatedAt); err != nil {
+			return nil, err
+		}
+		return &signal, nil
+	})
 	if err != nil {
 		return nil, 0, err
 	}
-	defer rows.Close()
-	items := make([]*domain.Signal, 0, query.PageSize)
-	for rows.Next() {
-		var signal domain.Signal
-		if err := rows.Scan(&signal.ID, &signal.OrganizationID, &signal.UserID, &signal.SignalType, &signal.SignalValue, &signal.IP, &signal.CreatedAt); err != nil {
-			return nil, 0, err
-		}
-		items = append(items, &signal)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, 0, err
-	}
-	return items, total, nil
+	return result.Items, result.Total, nil
 }
 
 func (r Repository) ListDecisions(ctx context.Context, query domain.ListDecisionsQuery) ([]*domain.Decision, int64, error) {
-	baseArgs := []any{query.OrganizationID}
-	extra := ""
-	if query.UserID != nil && *query.UserID != "" {
-		extra += " AND user_id = $2"
-		baseArgs = append(baseArgs, *query.UserID)
+	filter := querykit.NewFilter().Eq("organization_id", query.OrganizationID)
+	if query.UserID != nil {
+		filter.EqNonEmpty("user_id", *query.UserID)
 	}
-	if query.Decision != nil && *query.Decision != "" {
-		extra, baseArgs = shared.AppendParamCondition(extra, "decision", string(*query.Decision), baseArgs)
+	if query.Decision != nil {
+		filter.EqNonEmpty("decision", string(*query.Decision))
 	}
-
-	var total int64
-	if err := r.db.QueryRow(ctx, "SELECT count(*) "+queryListDecisionsBase+extra, baseArgs...).Scan(&total); err != nil {
-		return nil, 0, err
-	}
-	offset := shared.PageOffset(query.Page, query.PageSize)
-	selectSQL := queryListDecisionsSelect + queryListDecisionsBase + extra + " ORDER BY created_at DESC, id DESC"
-	selectSQL += fmt.Sprintf(queryListSignalsOrderPage, len(baseArgs)+1, len(baseArgs)+2)
-	args := append(append([]any{}, baseArgs...), query.PageSize, offset)
-	rows, err := r.db.Query(ctx, selectSQL, args...)
+	pageSize := shared.ClampPageSize(query.PageSize)
+	window := querykit.NewWindow().WithLimit(pageSize).WithOffset(shared.PageOffset(query.Page, pageSize))
+	result, err := querykit.List(ctx, r.db, querykit.Query{
+		Table:   querykit.MustTable("guliangiam", "risk_decisions"),
+		Columns: querykit.MustCols("id", "organization_id", "user_id", "score", "decision", "factors", "created_at"),
+		Filter:  filter,
+		OrderBy: "ORDER BY created_at DESC, id DESC",
+		Window:  &window,
+	}, func(rows pgx.Rows) (*domain.Decision, error) {
+		return scanDecision(rows)
+	})
 	if err != nil {
 		return nil, 0, err
 	}
-	defer rows.Close()
-	items := make([]*domain.Decision, 0, query.PageSize)
-	for rows.Next() {
-		decision, err := scanDecision(rows)
-		if err != nil {
-			return nil, 0, err
-		}
-		items = append(items, decision)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, 0, err
-	}
-	return items, total, nil
+	return result.Items, result.Total, nil
 }
 
 func (r Repository) GetDecision(ctx context.Context, id, organizationID string) (*domain.Decision, error) {
@@ -171,28 +153,39 @@ func (r Repository) UpdateDecision(ctx context.Context, cmd domain.UpdateDecisio
 }
 
 func (r Repository) ListGovernance(ctx context.Context, query domain.ListGovernanceQuery) ([]*domain.SessionGovernance, int64, error) {
-	baseArgs := []any{query.OrganizationID}
-	extra := ""
-	if query.Action != nil && *query.Action != "" {
-		extra, baseArgs = shared.AppendParamCondition(extra, "g.action", string(*query.Action), baseArgs)
+	// 同一个 Filter 渲染出 count 与分页两条语句的谓词：count 用 " AND " 接在
+	// 基础 FROM 之后，分页语句用 " WHERE " 接在派生表之后（派生表别名同为 g，
+	// 因此 g.action 在两层都合法）。序号由 Filter 自己数。
+	actionFilter := querykit.NewFilter()
+	if query.Action != nil {
+		actionFilter.EqNonEmpty("g.action", string(*query.Action))
+	}
+	where, whereArgs, nextOrdinal := actionFilter.SQL(2)
+	countSQL := "SELECT count(*) " + queryListGovernanceBase
+	countArgs := []any{query.OrganizationID}
+	if where != "" {
+		countSQL += " AND " + where
+		countArgs = append(countArgs, whereArgs...)
 	}
 
 	var total int64
-	if err := r.db.QueryRow(ctx, "SELECT count(*) "+queryListGovernanceBase+extra, baseArgs...).Scan(&total); err != nil {
+	if err := r.db.QueryRow(ctx, countSQL, countArgs...).Scan(&total); err != nil {
 		return nil, 0, err
 	}
-	offset := shared.PageOffset(query.Page, query.PageSize)
 	// The window revision is computed inside the derived table over the full
 	// tenant-scoped session history; the optional action filter is applied
 	// outside so filtered-out sibling rows still count toward the revision
 	// (same semantics as the correlated subquery used by single-row reads).
-	filter := ""
-	if extra != "" {
-		filter = " WHERE " + strings.TrimPrefix(extra, " AND ")
+	selectSQL := queryListGovernanceWindowPage
+	if where != "" {
+		selectSQL += " WHERE " + where
 	}
-	selectSQL := queryListGovernanceWindowPage + filter + " ORDER BY g.created_at DESC, g.id DESC"
-	selectSQL += fmt.Sprintf(queryListSignalsOrderPage, len(baseArgs)+1, len(baseArgs)+2)
-	args := append(append([]any{}, baseArgs...), query.PageSize, offset)
+	selectSQL += " ORDER BY g.created_at DESC, g.id DESC"
+	pageSize := shared.ClampPageSize(query.PageSize)
+	window := querykit.NewWindow().WithLimit(pageSize).WithOffset(shared.PageOffset(query.Page, pageSize))
+	limitClause, pageArgs, _ := window.SQL(nextOrdinal)
+	selectSQL += limitClause
+	args := append(append([]any{query.OrganizationID}, whereArgs...), pageArgs...)
 	rows, err := r.db.Query(ctx, selectSQL, args...)
 	if err != nil {
 		return nil, 0, err

@@ -1,10 +1,9 @@
 package scim
 
 import (
-
-	// stdlib errors retained for errors.Is/errors.As only; apperrors used for error creation
-	"fmt"
 	"strings"
+
+	"github.com/guliangiam/guliangiam/internal/infra/postgres/querykit"
 )
 
 func (r *Repository) buildFilterWhere(filter string, startPos int) whereClause {
@@ -24,7 +23,8 @@ func (r *Repository) buildFilterWhere(filter string, startPos int) whereClause {
 		// Strip surrounding quotes
 		value = strings.Trim(value, `"'`)
 
-		// Map SCIM attribute to DB column
+		// Map SCIM attribute to DB column. The mapping is a closed switch, so the
+		// column can never come from the filter text itself.
 		column := scimAttrToColumn(attr)
 		if column == "" {
 			return whereClause{
@@ -34,46 +34,37 @@ func (r *Repository) buildFilterWhere(filter string, startPos int) whereClause {
 			}
 		}
 
+		// The predicate is assembled by querykit.Filter: the column is validated on
+		// construction and the value stays a bind parameter, including the pattern
+		// of the substring operators.
+		conditions := querykit.NewFilter()
 		switch strings.TrimSpace(op) {
 		case "eq":
-			return whereClause{
-				clause:  fmt.Sprintf("%s = $%d", column, startPos),
-				args:    []interface{}{value},
-				nextPos: startPos + 1,
-			}
+			conditions.Eq(column, value)
 		case "ne":
-			return whereClause{
-				clause:  fmt.Sprintf("%s != $%d", column, startPos),
-				args:    []interface{}{value},
-				nextPos: startPos + 1,
-			}
+			conditions.Ne(column, value)
 		case "sw":
-			return whereClause{
-				clause:  fmt.Sprintf("%s ILIKE $%d", column, startPos),
-				args:    []interface{}{value + "%"},
-				nextPos: startPos + 1,
-			}
+			conditions.ILike(column, value+"%")
 		case "ew":
-			return whereClause{
-				clause:  fmt.Sprintf("%s ILIKE $%d", column, startPos),
-				args:    []interface{}{"%" + value},
-				nextPos: startPos + 1,
-			}
+			conditions.ILike(column, "%"+value)
 		case "co":
+			conditions.ILike(column, "%"+value+"%")
+		}
+		if err := conditions.Err(); err != nil {
 			return whereClause{
-				clause:  fmt.Sprintf("%s ILIKE $%d", column, startPos),
-				args:    []interface{}{"%" + value + "%"},
-				nextPos: startPos + 1,
+				clause:  "1 = 0",
+				args:    []interface{}{},
+				nextPos: startPos,
 			}
 		}
+		clause, args, nextPos := conditions.SQL(startPos)
+		return whereClause{clause: clause, args: args, nextPos: nextPos}
 	}
 
-	// Fallback: simple name contains filter
-	return whereClause{
-		clause:  fmt.Sprintf("display_name ILIKE $%d", startPos),
-		args:    []interface{}{"%" + filter + "%"},
-		nextPos: startPos + 1,
-	}
+	// Fallback: simple display-name contains filter.
+	fallback := querykit.NewFilter().ILike("display_name", "%"+filter+"%")
+	clause, args, nextPos := fallback.SQL(startPos)
+	return whereClause{clause: clause, args: args, nextPos: nextPos}
 }
 
 // scimAttrToColumn maps SCIM attribute names to database column names.

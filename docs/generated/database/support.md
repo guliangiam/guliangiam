@@ -84,6 +84,7 @@
 
 | 名 | 列 | 唯一 | using | predicate |
 | --- | --- | --- | --- | --- |
+| idx_ticket_messages_author_id | author_id | 否 | — | — |
 | idx_ticket_messages_ticket_created | ticket_id, created_at | 否 | — | — |
 
 ### 约束

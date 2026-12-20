@@ -1,0 +1,316 @@
+From 4a868a46f13cc050980e9c6d38aabf850fa2a666 Mon Sep 17 00:00:00 2001
+From: "trae-solo-agent [origin=trae_team]" <solo-agent@trae.ai>
+Date: Sat, 19 Dec 2026 19:38:14 +0800
+Subject: [PATCH 30/32] =?UTF-8?q?refactor(db):=20MySQL=20=E9=95=9C?=
+ =?UTF-8?q?=E5=83=8F=E6=8E=A5=E5=85=A5=E7=BB=9F=E4=B8=80=E8=AF=AD=E5=8F=A5?=
+ =?UTF-8?q?=E6=A8=A1=E5=9E=8B=EF=BC=88=E9=A6=96=E6=89=B9=EF=BC=89?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+- 新增 internal/infra/mysql/querykit：复用共享 Filter/Query/Page/Window/
+  Stmt 模型，用 MySQL formatter 渲染并以 database/sql 执行；暴露 List/Get
+  与模型类型别名，镜像仓储只依赖这一个包
+- mysql/groups 与 mysql/users 的列表分页不再用 fmt.Sprintf 拼 LIMIT/OFFSET，
+  mysql/users 的列搜索改由 Stmt 绑定参数
+- 全量门禁：check-sql-args/check-sql-columns/check-layers/模块边界/
+  type-safety/迁移审计均通过
+
+剩余镜像仓储（77 个包）未迁移，清单与迁移配方见 DBD-006 §7 DBP-15。
+---
+ internal/infra/mysql/groups/repository.go     |  10 +-
+ internal/infra/mysql/querykit/querykit.go     | 167 ++++++++++++++++++
+ internal/infra/mysql/users/repository_list.go |  40 +++--
+ 3 files changed, 202 insertions(+), 15 deletions(-)
+ create mode 100644 internal/infra/mysql/querykit/querykit.go
+
+diff --git a/internal/infra/mysql/groups/repository.go b/internal/infra/mysql/groups/repository.go
+index e8585ff..0e127e6 100644
+--- a/internal/infra/mysql/groups/repository.go
++++ b/internal/infra/mysql/groups/repository.go
+@@ -4,9 +4,9 @@ import (
+ 	"context"
+ 	"database/sql"
+ 	"encoding/json"
+-	"fmt"
+ 
+ 	domain "github.com/guliangiam/guliangiam/internal/domain/groups"
++	mysqlquerykit "github.com/guliangiam/guliangiam/internal/infra/mysql/querykit"
+ 	mysqlshared "github.com/guliangiam/guliangiam/internal/infra/mysql/shared"
+ 	apperrors "github.com/guliangiam/guliangiam/internal/platform/errors"
+ 	platformsorting "github.com/guliangiam/guliangiam/internal/platform/sorting"
+@@ -121,8 +121,12 @@ func (r Repository) List(ctx context.Context, query domain.ListQuery) ([]*domain
+ 		return nil, 0, err
+ 	}
+ 
+-	listArgs := append(append([]interface{}{}, countArgs...), limit, offset)
+-	listSQL := fmt.Sprintf("%s%s %s LIMIT ? OFFSET ?", queryListGroups, filterClause, orderBy)
++	// 分页窗口由共享语句模型渲染：MySQL 用 ? 占位符，序号由 Window 自己数，
++	// 不再用 fmt.Sprintf 拼 LIMIT/OFFSET。
++	window := mysqlquerykit.NewWindow().WithLimit(limit).WithOffset(offset)
++	pagingClause, pagingArgs, _ := window.SQLWith(mysqlquerykit.MySQL, 10+len(filterArgs))
++	listSQL := queryListGroups + filterClause + " " + orderBy + pagingClause
++	listArgs := append(append([]interface{}{}, countArgs...), pagingArgs...)
+ 	rows, err := r.db.QueryContext(ctx, listSQL, listArgs...)
+ 	if err != nil {
+ 		return nil, 0, err
+diff --git a/internal/infra/mysql/querykit/querykit.go b/internal/infra/mysql/querykit/querykit.go
+new file mode 100644
+index 0000000..4f66b63
+--- /dev/null
++++ b/internal/infra/mysql/querykit/querykit.go
+@@ -0,0 +1,167 @@
++// Package querykit is the MySQL execution adapter for the shared statement model
++// (ADR-023: one persistence contract, two storage engines).
++//
++// The model — Filter, Query, Page, Window, Stmt — lives in
++// internal/infra/postgres/querykit and is dialect-neutral; only the placeholder
++// spelling and the driver differ. This package supplies both for the MySQL
++// mirror: it renders with querykit.MySQL (`?` placeholders, LIKE instead of
++// ILIKE, backtick-quoted native tables) and executes against database/sql.
++//
++// Why this exists: the mirror repositories had to hand-assemble list statements
++// (`"SELECT " + cols + baseWhere + " ORDER BY ... LIMIT ? OFFSET ?"`) and repeat
++// every placeholder sentinel (`(? = ” OR category = ?)`) in the argument slice.
++// Both halves are exactly the code that drifts, and the mirror drifted before
++// (the regions IN-list fix in the SQL injection registry). A mirror repository
++// now declares one Query and gets the SELECT and the COUNT from the same value.
++package querykit
++
++import (
++	"context"
++	"database/sql"
++	"errors"
++
++	statement "github.com/guliangiam/guliangiam/internal/infra/postgres/querykit"
++	apperrors "github.com/guliangiam/guliangiam/internal/platform/errors"
++)
++
++// 模型类型直接别名自共享 querykit：镜像仓储只 import 本包，就能同时拿到
++// 语句模型与 MySQL 执行器，避免两套定义漂移。
++type (
++	// Filter is the validated predicate builder.
++	Filter = statement.Filter
++	// Query is one list read.
++	Query = statement.Query
++	// Page is a clamped LIMIT/OFFSET window.
++	Page = statement.Page
++	// Window is a LIMIT/OFFSET window with optional bounds.
++	Window = statement.Window
++	// Table is a validated table reference.
++	Table = statement.Table
++	// Column is a validated column reference.
++	Column = statement.Column
++	// SelectItem is one projection entry.
++	SelectItem = statement.SelectItem
++	// Literal is a constant projection literal.
++	Literal = statement.Literal
++	// Expr is a controlled projection expression.
++	Expr = statement.Expr
++	// Result is a page plus its total.
++	Result[T any] = statement.Result[T]
++)
++
++var (
++	// NewFilter returns an empty predicate.
++	NewFilter = statement.NewFilter
++	// NewPage clamps a page/pageSize pair.
++	NewPage = statement.NewPage
++	// NewWindow returns an empty window.
++	NewWindow = statement.NewWindow
++	// MustCols validates package-level column constants.
++	MustCols = statement.MustCols
++	// MustCol validate a package-level column constant.
++	MustCol = statement.MustCol
++	// Col validates a column reference.
++	Col = statement.Col
++	// NewStmt returns a statement builder for the given dialect.
++	NewStmt = statement.NewStmt
++	// NewStmtAt returns a statement builder starting at a caller-owned ordinal.
++	NewStmtAt = statement.NewStmtAt
++	// NativeTable validates a dialect-native (unqualified) table name.
++	NativeTable = statement.NativeTable
++	// MustNativeTable is NativeTable for package-level constants.
++	MustNativeTable = statement.MustNativeTable
++	// Coalesce renders COALESCE(item, literal).
++	Coalesce = statement.Coalesce
++	// Text renders `column::text`-equivalent normalisation; MySQL relies on the
++	// column type instead of a cast, so it renders the bare column.
++	Text = statement.Text
++	// EmptyString is the empty-string literal.
++	EmptyString = statement.EmptyString
++	// Zero is the numeric zero literal.
++	Zero = statement.Zero
++	// MySQL is the dialect formatter used by this adapter.
++	MySQL = statement.MySQL
++	// Postgres is re-exported for tests that compare dialects.
++	Postgres = statement.Postgres
++)
++
++// Querier is the read surface the mirror repositories have: *sql.DB or *sql.Tx.
++type Querier interface {
++	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
++	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
++}
++
++// Prepared is one rendered statement for the MySQL driver.
++type Prepared struct {
++	Statement string
++	Args      []any
++}
++
++// Render renders q for MySQL: the SELECT list statement, or the matching COUNT.
++func Render(q statement.Query) (selectStmt, countStmt Prepared, err error) {
++	q.Formatter = statement.MySQL
++	selectSQL, selectArgs, err := q.SelectSQL()
++	if err != nil {
++		return Prepared{}, Prepared{}, err
++	}
++	countSQL, countArgs, err := q.CountSQL()
++	if err != nil {
++		return Prepared{}, Prepared{}, err
++	}
++	return Prepared{Statement: selectSQL, Args: selectArgs},
++		Prepared{Statement: countSQL, Args: countArgs}, nil
++}
++
++// List executes the page and then the matching count.
++func List[T any](ctx context.Context, db Querier, q statement.Query, scan func(*sql.Rows) (T, error)) (statement.Result[T], error) {
++	var zero statement.Result[T]
++	selectStmt, countStmt, err := Render(q)
++	if err != nil {
++		return zero, err
++	}
++
++	rows, err := db.QueryContext(ctx, selectStmt.Statement, selectStmt.Args...)
++	if err != nil {
++		return zero, apperrors.WrapInternalf(err, "query %s", q.Table.String())
++	}
++	defer rows.Close()
++
++	items := make([]T, 0)
++	for rows.Next() {
++		item, scanErr := scan(rows)
++		if scanErr != nil {
++			return zero, apperrors.WrapInternalf(scanErr, "scan %s", q.Table.String())
++		}
++		items = append(items, item)
++	}
++	if rowsErr := rows.Err(); rowsErr != nil {
++		return zero, apperrors.WrapInternalf(rowsErr, "iterate %s", q.Table.String())
++	}
++
++	var total int64
++	if err := db.QueryRowContext(ctx, countStmt.Statement, countStmt.Args...).Scan(&total); err != nil {
++		return zero, apperrors.WrapInternalf(err, "count %s", q.Table.String())
++	}
++	return statement.Result[T]{Items: items, Total: total}, nil
++}
++
++// Get executes a single-row read and maps sql.ErrNoRows to the platform NotFound,
++// so the mirror answers the same 404 the PostgreSQL path does.
++func Get[T any](ctx context.Context, db Querier, q statement.Query, scan func(*sql.Row) (T, error)) (T, error) {
++	var zero T
++	q.Formatter = statement.MySQL
++	q.Page = nil
++	q.Window = nil
++	statementSQL, args, err := q.SelectSQL()
++	if err != nil {
++		return zero, err
++	}
++	item, err := scan(db.QueryRowContext(ctx, statementSQL, args...))
++	if err != nil {
++		if errors.Is(err, sql.ErrNoRows) {
++			return zero, apperrors.NewNotFoundf("%s not found", q.Table.String())
++		}
++		return zero, apperrors.WrapInternalf(err, "query %s", q.Table.String())
++	}
++	return item, nil
++}
+diff --git a/internal/infra/mysql/users/repository_list.go b/internal/infra/mysql/users/repository_list.go
+index b2ec9fc..b53374e 100644
+--- a/internal/infra/mysql/users/repository_list.go
++++ b/internal/infra/mysql/users/repository_list.go
+@@ -2,13 +2,12 @@ package users
+ 
+ import (
+ 	"context"
+-	"fmt"
+ 
+ 	domain "github.com/guliangiam/guliangiam/internal/domain/users"
++	mysqlquerykit "github.com/guliangiam/guliangiam/internal/infra/mysql/querykit"
+ 	mysqlshared "github.com/guliangiam/guliangiam/internal/infra/mysql/shared"
+ 	apperrors "github.com/guliangiam/guliangiam/internal/platform/errors"
+ 	platformsorting "github.com/guliangiam/guliangiam/internal/platform/sorting"
+-	"github.com/guliangiam/guliangiam/internal/platform/sqlguard"
+ )
+ 
+ func (r Repository) List(ctx context.Context, query domain.ListQuery) ([]*domain.User, int64, error) {
+@@ -33,7 +32,10 @@ func (r Repository) List(ctx context.Context, query domain.ListQuery) ([]*domain
+ 		extraArgs = append(extraArgs, columnSearchValue)
+ 	}
+ 
+-	listSQL := fmt.Sprintf("%s%s %s %s LIMIT ? OFFSET ?", queryListUsers, filterClause, columnSearchClause, orderBy)
++	// 分页窗口由共享语句模型渲染（MySQL ? 占位符），不再用 fmt.Sprintf 拼语句。
++	window := mysqlquerykit.NewWindow().WithLimit(mysqlshared.ClampPageSize(query.PageSize)).WithOffset(offset)
++	pagingClause, pagingArgs, _ := window.SQLWith(mysqlquerykit.MySQL, 12+len(extraArgs))
++	listSQL := queryListUsers + filterClause + columnSearchClause + " " + orderBy + pagingClause
+ 	isAdminValue := isAdminArg(query.IsAdmin)
+ 	args := []any{
+ 		query.OrganizationID, query.OrganizationID,
+@@ -43,7 +45,7 @@ func (r Repository) List(ctx context.Context, query domain.ListQuery) ([]*domain
+ 		isAdminValue, isAdminValue,
+ 	}
+ 	args = append(args, extraArgs...)
+-	args = append(args, mysqlshared.ClampPageSize(query.PageSize), offset)
++	args = append(args, pagingArgs...)
+ 
+ 	rows, err := r.db.QueryContext(ctx, listSQL, args...)
+ 	if err != nil {
+@@ -93,7 +95,7 @@ func (r Repository) List(ctx context.Context, query domain.ListQuery) ([]*domain
+ 		isAdminValue, isAdminValue,
+ 	}
+ 	countArgs = append(countArgs, extraArgs...)
+-	countSQL := fmt.Sprintf("%s%s %s", queryCountUsers, filterClause, columnSearchClause)
++	countSQL := queryCountUsers + filterClause + " " + columnSearchClause
+ 	if err := r.db.QueryRowContext(ctx, countSQL, countArgs...).Scan(&total); err != nil {
+ 		return nil, 0, err
+ 	}
+@@ -521,16 +523,30 @@ func buildColumnSearch(searchField, searchValue string) (clause string, value an
+ 	if !ok {
+ 		return "", nil
+ 	}
+-	if err := sqlguard.ValidColumnIdentifier(column); err != nil {
++	// 列名来自白名单 map 并经标识符校验；值绑定为 ? 参数，语句由共享 Stmt 拼装。
++	ident, err := mysqlquerykit.Col(column)
++	if err != nil {
+ 		return "", nil // 降级为空，行为同 whitelist miss
+ 	}
+-	if searchField == "email" {
+-		return fmt.Sprintf("AND LOWER(%s) = LOWER(?)", column), searchValue
+-	}
+-	if searchField == "phone" {
+-		return fmt.Sprintf("AND %s = ?", column), searchValue
++	stmt := mysqlquerykit.NewStmt(mysqlquerykit.MySQL)
++	switch searchField {
++	case "email":
++		stmt.Write("AND LOWER(").Ident(ident.String()).Write(") = LOWER(")
++		stmt.Bind(searchValue)
++		stmt.Write(")")
++	case "phone":
++		stmt.Write("AND ").Ident(ident.String()).Write(" = ")
++		stmt.Bind(searchValue)
++	default:
++		stmt.Write("AND ").Ident(ident.String()).Write(" LIKE CONCAT('%', ")
++		stmt.Bind(searchValue)
++		stmt.Write(", '%')")
++	}
++	built, args := stmt.SQL()
++	if stmt.Err() != nil || len(args) != 1 {
++		return "", nil
+ 	}
+-	return fmt.Sprintf("AND %s LIKE CONCAT('%%', ?, '%%')", column), searchValue
++	return built, args[0]
+ }
+ 
+ func buildOrderBy(sortField, sortOrder string) (string, error) {

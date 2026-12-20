@@ -71,12 +71,14 @@ columns:
 - { name: is_active, type: BOOLEAN, nullable: false, default: "true", comment: Master on/off switch for this platform admin }
 constraints:
 - { name: uq_platform_admins_user_id, type: unique, columns: [user_id] }
+indexes:
+- { name: idx_platform_admins_created_by, columns: [created_by] }
 fk_constraints:
 - { column: user_id, ref_table: guliangiam.users, on_delete: CASCADE }
 - { column: created_by, ref_table: guliangiam.users, on_delete: SET_NULL }
 # uq_platform_admins_user_id already provides the leftmost user_id index, so a
 # separate non-unique index on the same column was redundant (check-redundant-index).
-# No secondary indexes are declared for this table.
+# created_by is an FK column and has its own supporting index (check-fk-coverage).
 revision: true
 rls: true
 rls_predicate: guliangiam.is_super_admin()
@@ -113,6 +115,7 @@ fk_constraints:
 - { column: approved_by, ref_table: guliangiam.users, on_delete: SET_NULL }
 indexes:
 - { name: idx_pas_platform_admin_id, columns: [platform_admin_id] }
+- { name: idx_platform_admin_scopes_approved_by, columns: [approved_by] }
 revision: false
 rls: true
 rls_predicate: guliangiam.is_super_admin()

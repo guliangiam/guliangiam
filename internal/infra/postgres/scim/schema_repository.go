@@ -4,9 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"errors" // stdlib errors retained for errors.Is/errors.As only; apperrors used for error creation
-	"fmt"
 	"time"
 
+	"github.com/guliangiam/guliangiam/internal/infra/postgres/querykit"
 	apperrors "github.com/guliangiam/guliangiam/internal/platform/errors"
 
 	"github.com/guliangiam/guliangiam/internal/domain/scim"
@@ -70,16 +70,18 @@ func (r *Repository) ListSchemas(ctx context.Context, organizationID string, fil
 		selectQuery += " ASC"
 	}
 
-	if filter != nil && filter.Count > 0 {
-		selectQuery += fmt.Sprintf(" LIMIT $%d", argPos)
-		args = append(args, filter.Count)
-		argPos++
+	// SCIM 的 count/startIndex 都是可选项，缺省时不出现窗口子句（见
+	// group_repository 同处注释）。
+	window := querykit.NewWindow()
+	if filter != nil {
+		window = window.WithLimit(filter.Count)
+		if filter.StartIndex > 0 {
+			window = window.WithOffset(filter.StartIndex - 1) // SCIM uses 1-based index
+		}
 	}
-
-	if filter != nil && filter.StartIndex > 0 {
-		selectQuery += fmt.Sprintf(" OFFSET $%d", argPos)
-		args = append(args, filter.StartIndex-1) // SCIM uses 1-based index
-	}
+	pagingClause, pagingArgs, _ := window.SQL(argPos)
+	selectQuery += pagingClause
+	args = append(args, pagingArgs...)
 
 	// Execute query
 	rows, err := r.pool.Query(ctx, selectQuery, args...)

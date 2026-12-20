@@ -359,7 +359,9 @@
 
 ### 索引
 
-无
+| 名 | 列 | 唯一 | using | predicate |
+| --- | --- | --- | --- | --- |
+| idx_organization_policy_inheritance_source_organization_id | source_organization_id | 否 | — | — |
 
 ### 约束
 
@@ -666,6 +668,7 @@
 | 名 | 列 | 唯一 | using | predicate |
 | --- | --- | --- | --- | --- |
 | idx_outbox_dead_letters_event_id | event_id | 否 | — | — |
+| idx_outbox_dead_letters_organization_id | organization_id | 否 | — | — |
 | idx_outbox_dead_letters_status_created | status, dead_at DESC | 否 | — | — |
 
 ### 约束

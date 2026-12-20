@@ -5,10 +5,10 @@ package pii
 import (
 	"context"
 	"database/sql"
-	"fmt"
 	"log/slog"
 	"time"
 
+	"github.com/guliangiam/guliangiam/internal/infra/postgres/querykit"
 	"github.com/guliangiam/guliangiam/internal/platform/crypto"
 	apperrors "github.com/guliangiam/guliangiam/internal/platform/errors"
 )
@@ -241,25 +241,22 @@ type sealedStateRow struct {
 }
 
 func fetchUnsealedRows(ctx context.Context, db *sql.DB, col crypto.LegacySealedColumn, cursor string, batchSize int) ([]legacySealedRow, error) {
-	var (
-		rows *sql.Rows
-		err  error
-	)
-	if cursor == "" {
-		// The first batch omits the cursor predicate: comparing a UUID PK with
-		// an empty string makes PostgreSQL reject the query.
-		// #nosec G201 -- identifiers validated by col.Validate().
-		rows, err = db.QueryContext(ctx, fmt.Sprintf(
-			`SELECT %s, %s::text FROM %s WHERE %s IS NULL AND COALESCE(%s::text, '') <> '' ORDER BY %s ASC LIMIT $1`,
-			col.PKColumn, col.SourceColumn, col.Table, col.TargetColumn, col.SourceColumn, col.PKColumn,
-		), batchSize)
-	} else {
-		// #nosec G201 -- identifiers validated by col.Validate().
-		rows, err = db.QueryContext(ctx, fmt.Sprintf(
-			`SELECT %s, %s::text FROM %s WHERE %s IS NULL AND COALESCE(%s::text, '') <> '' AND %s > $1 ORDER BY %s ASC LIMIT $2`,
-			col.PKColumn, col.SourceColumn, col.Table, col.TargetColumn, col.SourceColumn, col.PKColumn, col.PKColumn,
-		), cursor, batchSize)
+	// 目标表/列来自 schema 配置而非请求；标识符经 querykit.Stmt.Ident 校验，
+	// 值全部绑定为参数，游标谓词按需追加（空游标不能与 uuid 比较）。
+	stmt := querykit.NewStmt(querykit.Postgres)
+	stmt.Write("SELECT ").Ident(col.PKColumn).Write(", ").Ident(col.SourceColumn).Write("::text FROM ").Ident(col.Table).
+		Write(" WHERE ").Ident(col.TargetColumn).Write(" IS NULL AND COALESCE(").Ident(col.SourceColumn).Write("::text, '') <> ''")
+	if cursor != "" {
+		stmt.Write(" AND ").Ident(col.PKColumn).Write(" > ")
+		stmt.Bind(cursor)
 	}
+	stmt.Write(" ORDER BY ").Ident(col.PKColumn).Write(" ASC LIMIT ")
+	stmt.Bind(batchSize)
+	if err := stmt.Err(); err != nil {
+		return nil, apperrors.WrapInternalf(err, "scan %s.%s", col.Table, col.TargetColumn)
+	}
+	statement, args := stmt.SQL()
+	rows, err := db.QueryContext(ctx, statement, args...)
 	if err != nil {
 		return nil, apperrors.WrapInternalf(err, "scan %s.%s", col.Table, col.TargetColumn)
 	}
@@ -283,23 +280,23 @@ func fetchUnsealedRows(ctx context.Context, db *sql.DB, col crypto.LegacySealedC
 }
 
 func fetchSealedStateRows(ctx context.Context, db *sql.DB, col crypto.LegacySealedColumn, cursor string, batchSize int) ([]sealedStateRow, error) {
-	var (
-		rows *sql.Rows
-		err  error
-	)
-	if cursor == "" {
-		// #nosec G201 -- identifiers validated by col.Validate().
-		rows, err = db.QueryContext(ctx, fmt.Sprintf(
-			`SELECT %s, COALESCE(%s::text, ''), %s FROM %s WHERE (COALESCE(%s::text, '') <> '' OR %s IS NOT NULL) ORDER BY %s ASC LIMIT $1`,
-			col.PKColumn, col.SourceColumn, col.TargetColumn, col.Table, col.SourceColumn, col.TargetColumn, col.PKColumn,
-		), batchSize)
-	} else {
-		// #nosec G201 -- identifiers validated by col.Validate().
-		rows, err = db.QueryContext(ctx, fmt.Sprintf(
-			`SELECT %s, COALESCE(%s::text, ''), %s FROM %s WHERE (COALESCE(%s::text, '') <> '' OR %s IS NOT NULL) AND %s > $1 ORDER BY %s ASC LIMIT $2`,
-			col.PKColumn, col.SourceColumn, col.TargetColumn, col.Table, col.SourceColumn, col.TargetColumn, col.PKColumn, col.PKColumn,
-		), cursor, batchSize)
+	// 同 fetchUnsealedRows：标识符校验 + 参数绑定，游标谓词按需追加。
+	stmt := querykit.NewStmt(querykit.Postgres)
+	stmt.Write("SELECT ").Ident(col.PKColumn).Write(", COALESCE(").Ident(col.SourceColumn).Write("::text, ''), ").
+		Ident(col.TargetColumn).Write(" FROM ").Ident(col.Table).
+		Write(" WHERE (COALESCE(").Ident(col.SourceColumn).Write("::text, '') <> '' OR ").
+		Ident(col.TargetColumn).Write(" IS NOT NULL)")
+	if cursor != "" {
+		stmt.Write(" AND ").Ident(col.PKColumn).Write(" > ")
+		stmt.Bind(cursor)
 	}
+	stmt.Write(" ORDER BY ").Ident(col.PKColumn).Write(" ASC LIMIT ")
+	stmt.Bind(batchSize)
+	if err := stmt.Err(); err != nil {
+		return nil, apperrors.WrapInternalf(err, "scan %s.%s", col.Table, col.TargetColumn)
+	}
+	statement, args := stmt.SQL()
+	rows, err := db.QueryContext(ctx, statement, args...)
 	if err != nil {
 		return nil, apperrors.WrapInternalf(err, "scan %s.%s", col.Table, col.TargetColumn)
 	}
@@ -325,11 +322,18 @@ func fetchSealedStateRows(ctx context.Context, db *sql.DB, col crypto.LegacySeal
 // updateSealedRow commits one compare-and-swap: the target must still be NULL,
 // so an existing ciphertext is never overwritten. Zero affected rows is a skip.
 func updateSealedRow(ctx context.Context, db *sql.DB, col crypto.LegacySealedColumn, pk, sealed string) (int64, error) {
-	// #nosec G201 -- identifiers validated by col.Validate().
-	result, err := db.ExecContext(ctx, fmt.Sprintf(
-		`UPDATE %s SET %s = $1 WHERE %s = $2 AND %s IS NULL`,
-		col.Table, col.TargetColumn, col.PKColumn, col.TargetColumn,
-	), sealed, pk)
+	// 比较并写入：目标列仍为 NULL 才更新，已存在的密文永不被覆盖。
+	stmt := querykit.NewStmt(querykit.Postgres)
+	stmt.Write("UPDATE ").Ident(col.Table).Write(" SET ").Ident(col.TargetColumn).Write(" = ")
+	stmt.Bind(sealed)
+	stmt.Write(" WHERE ").Ident(col.PKColumn).Write(" = ")
+	stmt.Bind(pk)
+	stmt.Write(" AND ").Ident(col.TargetColumn).Write(" IS NULL")
+	if err := stmt.Err(); err != nil {
+		return 0, apperrors.WrapInternalf(err, "update %s.%s", col.Table, col.TargetColumn)
+	}
+	statement, args := stmt.SQL()
+	result, err := db.ExecContext(ctx, statement, args...)
 	if err != nil {
 		return 0, apperrors.WrapInternalf(err, "update %s.%s", col.Table, col.TargetColumn)
 	}

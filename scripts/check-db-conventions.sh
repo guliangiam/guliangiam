@@ -161,7 +161,7 @@ for f in "${schema_files[@]}"; do
     echo "$hits" | sed 's/^/      /'
   fi
   # CONSTRAINT 名称前缀
-  hits=$(grep -oE 'CONSTRAINT[[:space:]]+[a-z_]+' "$f" | awk '{print $2}' | grep -vE '^(uq_|fk_|ck_)' | sort -u || true)
+  hits=$(grep -oE 'CONSTRAINT[[:space:]]+[a-z0-9_]+' "$f" | awk '{print $2}' | grep -vE '^(uq_|fk_|ck_)' | sort -u || true)
   if [ -n "$hits" ]; then
     fail "$f 存在不符合 uq_/fk_/ck_ 前缀的约束名"
     echo "$hits" | sed 's/^/      /'
@@ -187,7 +187,7 @@ echo ""
 echo -e "${YELLOW}[6/9] 重复索引名检查${NC}"
 before=$VIOLATIONS
 for f in "${schema_files[@]}"; do
-  dups=$(grep -oE 'INDEX([[:space:]]+IF[[:space:]]+NOT[[:space:]]+EXISTS)?[[:space:]]+[a-z_]+' "$f" \
+  dups=$(grep -oE 'INDEX([[:space:]]+IF[[:space:]]+NOT[[:space:]]+EXISTS)?[[:space:]]+[a-z0-9_]+' "$f" \
     | awk '{print $NF}' | sort | uniq -d || true)
   if [ -n "$dups" ]; then
     fail "$f 存在重复创建的索引名"

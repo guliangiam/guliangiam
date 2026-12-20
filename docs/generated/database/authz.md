@@ -148,7 +148,9 @@
 
 | 名 | 列 | 唯一 | using | predicate |
 | --- | --- | --- | --- | --- |
+| idx_enforcers_adapter_id | adapter_id | 否 | — | — |
 | idx_enforcers_is_enabled | is_enabled | 否 | — | — |
+| idx_enforcers_model_id | model_id | 否 | — | — |
 
 ### 约束
 
@@ -203,6 +205,7 @@
 | --- | --- | --- | --- | --- |
 | idx_groups_org_enabled | organization_id, is_enabled | 否 | — | is_enabled = true |
 | idx_groups_parent_id | organization_id, parent_id | 否 | — | — |
+| idx_groups_parent_id | parent_id | 否 | — | — |
 
 ### 约束
 
@@ -399,6 +402,7 @@
 
 | 名 | 列 | 唯一 | using | predicate |
 | --- | --- | --- | --- | --- |
+| idx_relation_tuples_namespace_id | namespace_id | 否 | — | — |
 | idx_relation_tuples_object | object | 否 | — | — |
 | idx_relation_tuples_subject | subject | 否 | — | — |
 
@@ -451,6 +455,8 @@
 
 | 名 | 列 | 唯一 | using | predicate |
 | --- | --- | --- | --- | --- |
+| idx_resources_application_id | application_id | 否 | — | — |
+| idx_resources_created_by | created_by | 否 | — | — |
 | idx_resources_type | type | 否 | — | — |
 
 ### 约束

@@ -638,6 +638,7 @@ indexes:
 - name: idx_outbox_dead_letters_event_id
   columns:
   - event_id
+- { name: idx_outbox_dead_letters_organization_id, columns: [organization_id] }
 rls: true
 rls_predicate: guliangiam.is_super_admin() OR organization_id = guliangiam.current_organization_id()
 fk_constraints:
@@ -1007,6 +1008,8 @@ columns:
 constraints:
 - { name: uq_organization_policy_inheritance_key, type: unique, columns: [organization_id, policy_key] }
 - { name: ck_organization_policy_inheritance_mode, type: check, expr: "mode IN ('inherit', 'override', 'lock')" }
+indexes:
+- { name: idx_organization_policy_inheritance_source_organization_id, columns: [source_organization_id] }
 revision: true
 rls: true
 rls_predicate: guliangiam.is_super_admin() OR organization_id = guliangiam.current_organization_id()

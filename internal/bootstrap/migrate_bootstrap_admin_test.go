@@ -110,8 +110,8 @@ func TestV1BaselineCarriesLifecycleRegistryAndTrustSchema(t *testing.T) {
 
 func TestMigrationsDeclareContiguousStructureChainAndSingleDataBaseline(t *testing.T) {
 	migrations := Migrations()
-	if len(migrations) != 34 {
-		t.Fatalf("chain must declare structure V1..V32 + data V1/V2, got %d", len(migrations))
+	if len(migrations) != 35 {
+		t.Fatalf("chain must declare structure V1..V33 + data V1/V2, got %d", len(migrations))
 	}
 	want := []struct {
 		kind    db.MigrationKind
@@ -149,6 +149,7 @@ func TestMigrationsDeclareContiguousStructureChainAndSingleDataBaseline(t *testi
 		{db.KindStructure, 30},
 		{db.KindStructure, 31},
 		{db.KindStructure, 32},
+		{db.KindStructure, 33},
 		{db.KindData, 1},
 		{db.KindData, 2},
 	}
@@ -174,6 +175,7 @@ func TestMigrationsDeclareContiguousStructureChainAndSingleDataBaseline(t *testi
 	// V22 将 certs.certificate/authority_public_key/authority_root_public_key 拓宽为
 	// TEXT，真实 PEM 不再被 VARCHAR(255) 物理截断（证书导出/上传链前置）。
 	// V23 将 idempotency_keys.response_body 改为 TEXT，保留管理面回放响应原始字节。
+	// V33 为 68 个外键首列补支撑索引（只建索引，不改列不写数据）。
 	var structureVersions []int64
 	for _, migration := range migrations {
 		if migration.Kind == db.KindStructure {
