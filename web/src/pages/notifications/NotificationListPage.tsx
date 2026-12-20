@@ -1,121 +1,139 @@
-import { App, Button, Form, Input, Modal, Select, Space, Tag, Switch } from "antd";
-import { useMutation } from "@tanstack/react-query";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
+import {
+  Alert,
+  App,
+  Button,
+  DatePicker,
+  Drawer,
+  Form,
+  Input,
+  Modal,
+  Select,
+  Space,
+  Switch,
+  Table,
+  Tag,
+  Tooltip,
+  Typography,
+} from "antd";
+import { ReloadOutlined, SendOutlined } from "@ant-design/icons";
+import { useMutation, useQuery, useQueryClient, type UseQueryResult } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { useSessionStore } from "@/features/session/session-store";
 import {
-  markNotificationRead,
-  markAllNotificationsRead,
+  listNotificationAttempts,
+  listNotificationDeliveries,
+  retryNotificationDelivery,
+  type NotificationDeliveryAttempt,
   type NotificationItem,
 } from "@/shared/api/iam/notification";
 import {
   broadcastNotification,
   type BroadcastNotificationPayload,
 } from "@/shared/api/iam/user-notification";
-import { isHttpError } from "@/shared/api/http";
 import { getUserOptions } from "@/shared/api/iam/user";
-import { iamListWithPagination, type IamListParams } from "@/shared/api/iam/client";
-import { NOTIFICATIONS } from "@/shared/api/paths";
-import { useCrudList } from "@/shared/hooks/useCrudList";
-import { renderCrudListView } from "@/shared/ui/CrudListPage";
-import { useProviderNames } from "@/shared/hooks/useResourceNames";
+import { isHttpError } from "@/shared/api/http";
+import { NOTIFICATION_EVENT_CATALOG } from "@/shared/lib/notification-catalog";
 import {
   applyServerFieldErrors,
   buildServerFieldResolver,
   localizedError,
 } from "@/shared/lib/server-error";
+import { PermissionGuard } from "@/shared/ui/PermissionGuard";
+import { QueryErrorResult } from "@/shared/ui/QueryErrorResult";
+import { ResourceListCard } from "@/shared/ui/ResourceListCard";
+import {
+  deliveryStatusColor,
+  deliveryStatusLabel,
+  notificationChannelLabel,
+} from "./notification-template-utils";
 
-const STATUS_COLORS: Record<string, string> = {
-  pending: "processing",
-  sent: "success",
-  failed: "error",
-};
+const LEDGER_KEY = ["notification-deliveries"] as const;
 
 function formatDateTime(value?: string | null) {
   if (!value) return "-";
-  return new Date(value).toLocaleString();
+  const parsed = new Date(value);
+  return Number.isNaN(parsed.getTime()) ? value : parsed.toLocaleString();
 }
+
+const REPLAYABLE = new Set(["failed", "dead"]);
 
 export default function NotificationListPage() {
   const { t } = useTranslation("common");
   const { message } = App.useApp();
   const account = useSessionStore((state) => state.account);
   const organization = useSessionStore((state) => state.organization);
+  const organizationId = organization?.id ?? "";
+  const queryClient = useQueryClient();
 
-  const { nameMap: providerNameMap } = useProviderNames();
+  const [filterValues, setFilterValues] = useState<Record<string, string>>({});
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(20);
+  const [timeWindow, setTimeWindow] = useState<[string, string] | null>(null);
+  const [attemptsFor, setAttemptsFor] = useState<NotificationItem | null>(null);
+  const [replayFor, setReplayFor] = useState<NotificationItem | null>(null);
+  const [replayReason, setReplayReason] = useState("");
 
-  // ── 分页模式（原版 getNotifications 支持 page/pageSize params） ──
-  const list = useCrudList<
-    NotificationItem,
-    { page: number; pageSize: number; search?: string },
-    string
-  >({
-    buildQueryKey: (p) =>
-      ["notifications", p.page, p.pageSize, p.search, organization?.id] as const,
-    buildParams: ({ page, pageSize, search }) => ({
-      page,
-      pageSize,
-      search: search || undefined,
-      // organizationId 在 paginatedFn 内从 session 注入
-    }),
-    paginatedFn: (p) => {
-      const params: IamListParams = {
-        page: p.page,
-        pageSize: p.pageSize,
-      };
-      if (organization?.id) params.organizationId = organization.id;
-      if (p.search) params.search = p.search;
-      // 服务端分页：total 取响应 page.total，而不是当前页数组长度（否则永远只有一页）。
-      return iamListWithPagination<NotificationItem>(NOTIFICATIONS, params);
-    },
-    deleteFn: markNotificationRead,
-    invalidateKeysOnDelete: [["notifications"]],
-    onDeleteSuccess: () => message.success(t("success")),
-    enabled: account !== null,
-    allowedSortFields: [],
-    allowedFilterValues: {},
+  const query = useQuery({
+    queryKey: [...LEDGER_KEY, organizationId, filterValues, page, pageSize],
+    queryFn: () =>
+      listNotificationDeliveries({
+        page,
+        pageSize,
+        organizationId: organizationId || undefined,
+        filters: filterValues,
+      }),
+    enabled: Boolean(organizationId) && account !== null,
   });
 
-  // ── pendingCount：status === "pending" 的数量 ──
-  const pendingCount = useMemo(
-    () => (list.query.data ?? []).filter((n) => n.status === "pending").length,
-    [list.query.data],
-  );
+  const rows = useMemo(() => {
+    const items = query.data?.items ?? [];
+    if (!timeWindow) return items;
+    return items.filter((item) => {
+      const created = item.createdAt.slice(0, 10);
+      return created >= timeWindow[0] && created <= timeWindow[1];
+    });
+  }, [query.data, timeWindow]);
 
-  const markAllReadMutation = useMutation({
-    mutationFn: () => {
-      if (!organization?.id) return Promise.reject(new Error(t("operationFailed")));
-      return markAllNotificationsRead(organization.id);
-    },
+  const attemptsQuery = useQuery({
+    queryKey: [...LEDGER_KEY, "attempts", attemptsFor?.id],
+    queryFn: () => listNotificationAttempts(attemptsFor!.id),
+    enabled: Boolean(attemptsFor?.id),
+  });
+
+  const replayMutation = useMutation({
+    mutationFn: (input: { id: string; reason: string }) =>
+      retryNotificationDelivery(input.id, input.reason),
     onSuccess: () => {
-      message.success(t("success"));
-      list.refetch();
+      message.success(t("notificationAdmin.replaySuccess"));
+      setReplayFor(null);
+      setReplayReason("");
+      void queryClient.invalidateQueries({ queryKey: LEDGER_KEY });
     },
-    onError: (error) => {
-      message.error(localizedError(error, t, "operationFailed"));
-    },
+    onError: (error) => message.error(localizedError(error, t, "notificationAdmin.replayFailed")),
   });
 
-  // ── 管理员群发：写入每个用户的收件箱，并按偏好扇出外部渠道 ──
+  // ── 管理员群发：保留既有能力，写收件箱并按偏好扇出外部渠道 ──
   const [broadcastOpen, setBroadcastOpen] = useState(false);
   const [broadcastForm] = Form.useForm<BroadcastNotificationPayload>();
   const [broadcastSubmitting, setBroadcastSubmitting] = useState(false);
   const broadcastSubmittingRef = useRef(false);
   const [userOptions, setUserOptions] = useState<{ label: string; value: string }[]>([]);
-  useEffect(() => {
-    if (!broadcastOpen) return;
-    void getUserOptions(organization?.id ?? undefined).then((users) =>
+
+  const openBroadcast = () => {
+    setBroadcastOpen(true);
+    void getUserOptions(organizationId || undefined).then((users) =>
       setUserOptions(
-        users.map((u) => ({
+        users.map((user) => ({
           label:
-            u.displayName && u.displayName !== u.username
-              ? `${u.displayName} (${u.username})`
-              : u.username || u.displayName || u.id,
-          value: u.id,
+            user.displayName && user.displayName !== user.username
+              ? `${user.displayName} (${user.username})`
+              : user.username || user.displayName || user.id,
+          value: user.id,
         })),
       ),
     );
-  }, [broadcastOpen, organization?.id]);
+  };
 
   const broadcastMutation = useMutation({
     mutationFn: (values: BroadcastNotificationPayload) => broadcastNotification(values),
@@ -125,27 +143,17 @@ export default function NotificationListPage() {
       );
       setBroadcastOpen(false);
       broadcastForm.resetFields();
-      list.refetch();
+      void queryClient.invalidateQueries({ queryKey: LEDGER_KEY });
     },
   });
 
-  const submitBroadcast = async (values?: BroadcastNotificationPayload) => {
+  const submitBroadcast = async () => {
     if (broadcastSubmittingRef.current) return;
     broadcastSubmittingRef.current = true;
     setBroadcastSubmitting(true);
-    broadcastForm.setFields(
-      (
-        ["userIds", "category", "title", "content", "link", "allowReply"] satisfies Array<
-          keyof BroadcastNotificationPayload
-        >
-      ).map((name) => ({
-        name,
-        errors: [],
-      })),
-    );
     try {
-      const submittedValues = values ?? (await broadcastForm.validateFields());
-      await broadcastMutation.mutateAsync(submittedValues);
+      const values = await broadcastForm.validateFields();
+      await broadcastMutation.mutateAsync(values);
     } catch (error) {
       if (isHttpError(error)) {
         applyServerFieldErrors(
@@ -163,10 +171,8 @@ export default function NotificationListPage() {
           }),
           t,
         );
-      }
-      if (isHttpError(error)) {
         message.error(localizedError(error, t, "broadcast.submitFailed"));
-      } else if (error instanceof Error) {
+      } else if (error instanceof Error && error.message) {
         message.error(t("broadcast.submitFailed"));
       }
     } finally {
@@ -175,105 +181,342 @@ export default function NotificationListPage() {
     }
   };
 
-  const closeBroadcast = () => {
-    if (broadcastSubmittingRef.current) return;
-    setBroadcastOpen(false);
-  };
+  if (!organizationId) {
+    return (
+      <div className="gl-content__inner">
+        <Typography.Text type="secondary">{t("orgContextUnavailable")}</Typography.Text>
+      </div>
+    );
+  }
+
+  const total = query.data?.total ?? 0;
+  const listQuery = { ...query, data: rows } as unknown as UseQueryResult<
+    NotificationItem[],
+    Error
+  >;
 
   return (
     <>
-      {renderCrudListView(
-        {
-          title: (
-            <Space>
-              {t("nav.notificationDeliveries", "Notifications")}
-              {pendingCount > 0 && (
-                <Tag color="processing">{t("pendingCount", { count: pendingCount })}</Tag>
-              )}
-            </Space>
-          ),
-          searchPlaceholder: t("placeholder.searchByName", "Search..."),
-          rowKey: "id",
-          // 行删除实为"标记已读"，批量动作按真实语义命名
-          enableBulkDelete: true,
-          bulkDeleteLabel: t("markRead", "Mark read"),
-          bulkDeleteConfirmTitle: (count: number) => `${t("markRead", "Mark read")} (${count})`,
-          toolbar: (
-            <Space size={8}>
+      <div className="gl-content__inner">
+        <ResourceListCard<NotificationItem>
+          title={t("notificationAdmin.ledgerTitle")}
+          description={t("notificationAdmin.ledgerDescription")}
+          hideSearch
+          showRefresh={false}
+          query={listQuery}
+          rowKey="id"
+          tableScrollX={1280}
+          filters={[
+            {
+              key: "status",
+              label: t("statusLabel"),
+              options: [
+                "pending",
+                "processing",
+                "retry_wait",
+                "sent",
+                "unknown",
+                "failed",
+                "dead",
+                "suppressed",
+              ].map((status) => ({ value: status, label: deliveryStatusLabel(t, status) })),
+            },
+            {
+              key: "channel",
+              label: t("notificationAdmin.channel"),
+              options: [
+                "inapp",
+                "email",
+                "sms",
+                "wechat_official",
+                "wecom_app",
+                "dingtalk",
+                "lark",
+                "qq",
+              ].map((channel) => ({ value: channel, label: notificationChannelLabel(t, channel) })),
+            },
+            {
+              key: "eventType",
+              label: t("notificationAdmin.eventType"),
+              options: NOTIFICATION_EVENT_CATALOG.map((entry) => ({
+                value: entry.eventType,
+                label: entry.eventType,
+              })),
+            },
+          ]}
+          filterValues={filterValues}
+          onFilterChange={(next) => {
+            setFilterValues(next);
+            setPage(1);
+          }}
+          serverPagination={{
+            page,
+            pageSize,
+            total,
+            onChange: (nextPage, nextSize) => {
+              setPage(nextPage);
+              setPageSize(nextSize);
+            },
+          }}
+          toolbar={
+            <Space wrap>
+              <DatePicker.RangePicker
+                allowEmpty={[true, true]}
+                onChange={(_, strings) =>
+                  setTimeWindow(strings[0] && strings[1] ? [strings[0], strings[1]] : null)
+                }
+                aria-label={t("notificationAdmin.timeRange")}
+              />
               <Button
-                size="small"
-                disabled={pendingCount === 0}
-                onClick={() => markAllReadMutation.mutate()}
-                loading={markAllReadMutation.isPending}
+                icon={<ReloadOutlined />}
+                onClick={() => void query.refetch()}
+                loading={query.isFetching}
               >
-                {t("markAllRead", "Mark all as read")}
+                {t("refresh")}
               </Button>
-              <Button size="small" type="primary" onClick={() => setBroadcastOpen(true)}>
-                {t("broadcast.sendNotification")}
-              </Button>
+              <PermissionGuard action="notification:write" resource="notifications" fallback={null}>
+                <Button type="primary" icon={<SendOutlined />} onClick={openBroadcast}>
+                  {t("broadcast.sendNotification")}
+                </Button>
+              </PermissionGuard>
             </Space>
-          ),
-          columns: [
+          }
+          emptyContent={
+            <div className="gl-stack" style={{ alignItems: "center", padding: 24 }}>
+              <Typography.Text type="secondary">
+                {t("notificationAdmin.noDeliveries")}
+              </Typography.Text>
+            </div>
+          }
+          columns={[
             {
-              title: t("notification.subject", "Subject"),
-              dataIndex: "subject",
-              key: "subject",
-              width: 200,
+              title: t("createdAt"),
+              dataIndex: "createdAt",
+              key: "createdAt",
+              width: 190,
               fixed: "left",
-              ellipsis: true,
-              render: (v: string) => v || "-",
+              render: (value: string) => formatDateTime(value),
             },
             {
-              title: t("notification.provider", "Provider"),
-              dataIndex: "providerId",
-              key: "providerId",
-              render: (id: string) => providerNameMap.get(id) ?? id,
+              title: t("notificationAdmin.eventType"),
+              dataIndex: "eventType",
+              key: "eventType",
+              width: 240,
+              render: (value: string) => <Typography.Text code>{value || "-"}</Typography.Text>,
             },
             {
-              title: t("notification.recipient", "Recipient"),
-              dataIndex: "recipient",
-              key: "recipient",
+              title: t("notificationAdmin.channel"),
+              dataIndex: "channel",
+              key: "channel",
+              width: 130,
+              render: (value: string) => notificationChannelLabel(t, value),
+            },
+            {
+              title: t("notificationAdmin.recipient"),
+              dataIndex: "recipientMasked",
+              key: "recipientMasked",
+              width: 190,
+              render: (value: string, record) =>
+                record.recipientSet && value ? (
+                  <Typography.Text>{value}</Typography.Text>
+                ) : (
+                  <Tag>{t("notificationAdmin.recipientEmpty")}</Tag>
+                ),
             },
             {
               title: t("statusLabel"),
               dataIndex: "status",
               key: "status",
-              render: (v: string) => <Tag color={STATUS_COLORS[v] ?? "default"}>{v}</Tag>,
+              width: 130,
+              render: (value: string) => (
+                <Tag color={deliveryStatusColor(value)}>{deliveryStatusLabel(t, value)}</Tag>
+              ),
             },
             {
-              title: t("sentAt", "Sent At"),
+              title: t("notificationAdmin.attempts"),
+              key: "attempts",
+              width: 110,
+              render: (_, record) => `${record.attempts}/${record.maxAttempts || "-"}`,
+            },
+            {
+              title: t("notificationAdmin.lastError"),
+              dataIndex: "lastError",
+              key: "lastError",
+              width: 260,
+              ellipsis: true,
+              render: (value: string, record) =>
+                value ? (
+                  <Tooltip
+                    title={`${record.lastErrorCode ? `${record.lastErrorCode}: ` : ""}${value}`}
+                  >
+                    <span>
+                      {record.lastErrorCode ? `${record.lastErrorCode}: ` : ""}
+                      {value}
+                    </span>
+                  </Tooltip>
+                ) : (
+                  "-"
+                ),
+            },
+            {
+              title: t("notificationAdmin.sentAt"),
               dataIndex: "sentAt",
               key: "sentAt",
-              render: (v: string | null) => formatDateTime(v),
-            },
-            {
-              title: t("createdAt"),
-              dataIndex: "createdAt",
-              key: "createdAt",
-              render: (v: string) => formatDateTime(v),
+              width: 190,
+              render: (value?: string | null) => formatDateTime(value),
             },
             {
               title: t("actions"),
-              width: 160,
               key: "actions",
+              width: 200,
               fixed: "right",
               render: (_, record) => (
-                <Space size={4}>
-                  <Button
-                    type="link"
-                    size="small"
-                    disabled={record.status !== "pending"}
-                    onClick={() => list.deleteMutation.mutate(record.id)}
-                  >
-                    {t("markRead", "Mark read")}
+                <Space size={4} wrap>
+                  <Button type="link" size="small" onClick={() => setAttemptsFor(record)}>
+                    {t("notificationAdmin.viewAttempts")}
                   </Button>
+                  <PermissionGuard
+                    action="notification:write"
+                    resource="notifications"
+                    fallback={null}
+                  >
+                    <Tooltip
+                      title={
+                        REPLAYABLE.has(record.status)
+                          ? undefined
+                          : t("notificationAdmin.replayOnlyFailed")
+                      }
+                    >
+                      <span>
+                        <Button
+                          type="link"
+                          size="small"
+                          disabled={!REPLAYABLE.has(record.status)}
+                          onClick={() => {
+                            setReplayReason("");
+                            setReplayFor(record);
+                          }}
+                        >
+                          {t("notificationAdmin.replay")}
+                        </Button>
+                      </span>
+                    </Tooltip>
+                  </PermissionGuard>
                 </Space>
               ),
             },
-          ],
-        },
-        list,
-      )}
+          ]}
+        />
+
+        {timeWindow ? (
+          <Alert
+            style={{ marginTop: 12 }}
+            type="info"
+            showIcon
+            message={t("notificationAdmin.timeRangeLocalOnly")}
+          />
+        ) : null}
+      </div>
+
+      <Drawer
+        open={attemptsFor !== null}
+        size="large"
+        title={t("notificationAdmin.attemptsTitle")}
+        onClose={() => setAttemptsFor(null)}
+        destroyOnHidden
+      >
+        {attemptsQuery.isError ? (
+          <QueryErrorResult
+            error={attemptsQuery.error}
+            onRetry={() => void attemptsQuery.refetch()}
+          />
+        ) : (
+          <Table<NotificationDeliveryAttempt>
+            rowKey="id"
+            size="small"
+            loading={attemptsQuery.isLoading}
+            pagination={false}
+            dataSource={attemptsQuery.data ?? []}
+            scroll={{ x: 760 }}
+            locale={{ emptyText: t("notificationAdmin.noAttempts") }}
+            columns={[
+              {
+                title: t("notificationAdmin.attemptNo"),
+                dataIndex: "attemptNo",
+                width: 90,
+              },
+              {
+                title: t("notificationAdmin.channel"),
+                dataIndex: "providerKind",
+                width: 130,
+                render: (value: string) => value || "-",
+              },
+              {
+                title: t("statusLabel"),
+                dataIndex: "status",
+                width: 120,
+                render: (value: string) => <Tag>{value}</Tag>,
+              },
+              {
+                title: t("notificationAdmin.errorClassLabel"),
+                dataIndex: "errorClass",
+                width: 150,
+                render: (value: string) =>
+                  value ? t(`notificationAdmin.errorClass.${value}`, { defaultValue: value }) : "-",
+              },
+              {
+                title: t("notificationAdmin.latencyMs"),
+                dataIndex: "latencyMs",
+                width: 120,
+              },
+              {
+                title: t("notificationAdmin.providerMessageId"),
+                dataIndex: "providerMessageId",
+                ellipsis: true,
+                render: (value: string) => value || "-",
+              },
+              {
+                title: t("createdAt"),
+                dataIndex: "createdAt",
+                width: 190,
+                render: (value: string) => formatDateTime(value),
+              },
+            ]}
+          />
+        )}
+      </Drawer>
+
+      <Modal
+        open={replayFor !== null}
+        title={t("notificationAdmin.replayTitle")}
+        okText={t("notificationAdmin.replay")}
+        cancelText={t("cancel")}
+        confirmLoading={replayMutation.isPending}
+        okButtonProps={{ disabled: !replayReason.trim() }}
+        onCancel={() => setReplayFor(null)}
+        onOk={() =>
+          replayFor && replayMutation.mutate({ id: replayFor.id, reason: replayReason.trim() })
+        }
+        destroyOnHidden
+      >
+        <Typography.Paragraph type="secondary">
+          {t("notificationAdmin.replayHint")}
+        </Typography.Paragraph>
+        <Input.TextArea
+          rows={3}
+          value={replayReason}
+          onChange={(event) => setReplayReason(event.target.value)}
+          placeholder={t("notificationAdmin.replayReason")}
+          aria-label={t("notificationAdmin.replayReason")}
+          status={replayReason.trim() ? undefined : "error"}
+        />
+        {!replayReason.trim() ? (
+          <Typography.Text type="danger">
+            {t("notificationAdmin.replayReasonRequired")}
+          </Typography.Text>
+        ) : null}
+      </Modal>
+
       <Modal
         open={broadcastOpen}
         title={t("broadcast.sendNotification")}
@@ -285,14 +528,17 @@ export default function NotificationListPage() {
         mask={{ closable: !broadcastSubmitting }}
         closable={!broadcastSubmitting}
         keyboard={!broadcastSubmitting}
-        onCancel={closeBroadcast}
+        onCancel={() => {
+          if (!broadcastSubmittingRef.current) setBroadcastOpen(false);
+        }}
         onOk={() => void submitBroadcast()}
+        destroyOnHidden
       >
         <Form
           form={broadcastForm}
           layout="vertical"
           initialValues={{ category: "announcement", allowReply: false }}
-          onFinish={submitBroadcast}
+          onFinish={() => void submitBroadcast()}
         >
           <Form.Item
             name="userIds"
@@ -310,10 +556,7 @@ export default function NotificationListPage() {
           <Form.Item name="category" label={t("category")} rules={[{ required: true }]}>
             <Select
               options={[
-                {
-                  value: "announcement",
-                  label: t("notificationCategory.announcement"),
-                },
+                { value: "announcement", label: t("notificationCategory.announcement") },
                 { value: "system", label: t("notificationCategory.system") },
                 { value: "business", label: t("notificationCategory.business") },
                 { value: "security", label: t("notificationCategory.security") },

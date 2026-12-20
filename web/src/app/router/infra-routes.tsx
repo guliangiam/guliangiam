@@ -74,6 +74,12 @@ const OperationLogsPage = lazy(() => import("@/pages/audit/OperationLogsPage"));
 const ErrorLogsPage = lazy(() => import("@/pages/audit/ErrorLogsPage"));
 const NotificationInboxPage = lazy(() => import("@/pages/notifications/NotificationInboxPage"));
 const NotificationListPage = lazy(() => import("@/pages/notifications/NotificationListPage"));
+const NotificationTemplatesPage = lazy(
+  () => import("@/pages/notifications/NotificationTemplatesPage"),
+);
+const NotificationPoliciesPage = lazy(
+  () => import("@/pages/notifications/NotificationPoliciesPage"),
+);
 const VerificationsPage = lazy(() => import("@/pages/verifications/VerificationsPage"));
 
 /** Infrastructure & security routes — resources, certs, models, adapters, enforcers, syncers, webhooks, ldaps, records */
@@ -139,5 +145,7 @@ export const infraRoutes: RouteObject[] = [
   { path: "records", element: withSuspense(<RecordsPage />) },
   { path: "notifications", element: withSuspense(<NotificationInboxPage />) },
   { path: "notification-deliveries", element: withSuspense(<NotificationListPage />) },
+  { path: "notification-templates", element: withSuspense(<NotificationTemplatesPage />) },
+  { path: "notification-policies", element: withSuspense(<NotificationPoliciesPage />) },
   { path: "verifications", element: withSuspense(<VerificationsPage />) },
 ];

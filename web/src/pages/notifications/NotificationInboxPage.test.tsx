@@ -96,4 +96,18 @@ describe("NotificationInboxPage list rendering", () => {
       expect(screen.queryByRole("button", { name: /批量删除/ })).not.toBeInTheDocument(),
     );
   });
+
+  it("marks the selected notifications read in one action", async () => {
+    const user = userEvent.setup();
+    api.markRead.mockResolvedValue(undefined);
+    render(<NotificationInboxPage />, { wrapper: createTestWrapper() });
+    expect(await screen.findByText("维护通知")).toBeInTheDocument();
+
+    await user.click(screen.getAllByRole("checkbox")[1]);
+    const bulk = screen.getByRole("button", { name: /标记所选已读 \(1\)/ });
+    await user.click(bulk);
+
+    await waitFor(() => expect(api.markRead).toHaveBeenCalledWith("notification-1"));
+    expect(await screen.findByText("已将 1 条通知标记为已读")).toBeInTheDocument();
+  });
 });

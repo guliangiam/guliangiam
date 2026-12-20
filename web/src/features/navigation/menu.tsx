@@ -297,6 +297,8 @@ export const menuGroups: MenuGroup[] = [
       "/i18n/translations",
       "/notifications",
       "/notification-deliveries",
+      "/notification-templates",
+      "/notification-policies",
     ],
     children: [
       { key: "/system-info", label: "nav.systemInfo", icon: <FundOutlined /> },
@@ -312,6 +314,16 @@ export const menuGroups: MenuGroup[] = [
         key: "/notification-deliveries",
         label: "nav.notificationDeliveries",
         icon: <SendOutlined />,
+      },
+      {
+        key: "/notification-templates",
+        label: "nav.notificationTemplates",
+        icon: <FileTextOutlined />,
+      },
+      {
+        key: "/notification-policies",
+        label: "nav.notificationPolicies",
+        icon: <PartitionOutlined />,
       },
     ],
   },

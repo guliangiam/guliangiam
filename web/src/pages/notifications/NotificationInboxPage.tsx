@@ -42,6 +42,8 @@ import {
   type UserNotificationPreference,
 } from "@/shared/api/iam/user-notification";
 import { localizedError } from "@/shared/lib/server-error";
+import { QueryErrorResult } from "@/shared/ui/QueryErrorResult";
+import { NotificationSubscriptionsPanel } from "./NotificationSubscriptionsPanel";
 
 const CATEGORY_VALUES = ["system", "security", "business", "feedback", "announcement"] as const;
 
@@ -148,6 +150,29 @@ export default function NotificationInboxPage() {
     onError: (error) => message.error(localizedError(error, t, "操作失败")),
   });
 
+  /**
+   * 批量已读：后端只提供按单条 / 全部已读两个入口，没有“按 ID 批量已读”端点。
+   * 这里用并发单条调用实现，并对部分失败保留可解释的结果；后端补齐批量端点后
+   * 应替换为单次请求（已在交付说明中登记为接口缺口）。
+   */
+  const bulkReadMutation = useMutation({
+    mutationFn: async (ids: string[]) => {
+      const results = await Promise.allSettled(ids.map((id) => markMyNotificationRead(id)));
+      const failed = results.filter((result) => result.status === "rejected").length;
+      return { ok: results.length - failed, failed };
+    },
+    onSuccess: ({ ok, failed }) => {
+      setSelectedIds([]);
+      invalidate();
+      if (failed > 0) {
+        message.warning(t("notificationAdmin.bulkReadPartial", { ok, failed }));
+      } else {
+        message.success(t("notificationAdmin.bulkReadResult", { count: ok }));
+      }
+    },
+    onError: (error) => message.error(localizedError(error, t, "操作失败")),
+  });
+
   const repliesQuery = useQuery({
     queryKey: [...INBOX_KEY, "replies", detail?.id],
     queryFn: () => listMyNotificationReplies(detail!.id),
@@ -216,6 +241,13 @@ export default function NotificationInboxPage() {
         <Button onClick={() => markAllMutation.mutate()} loading={markAllMutation.isPending}>
           {t("markAllRead", "全部已读")}
         </Button>
+        <Button
+          disabled={selectedIds.length === 0}
+          loading={bulkReadMutation.isPending}
+          onClick={() => bulkReadMutation.mutate(selectedIds)}
+        >
+          {t("notificationAdmin.bulkRead")} ({selectedIds.length})
+        </Button>
         {selectedIds.length > 0 && (
           <Popconfirm
             title={`${t("batchDeleteConfirm", "确定删除选中的通知？")} (${selectedIds.length})`}
@@ -240,71 +272,81 @@ export default function NotificationInboxPage() {
         </Checkbox>
       )}
 
-      <Spin spinning={listQuery.isLoading}>
-        {items.length === 0 ? (
-          <Empty description={t("empty", "暂无通知")} />
-        ) : (
-          <Listy
-            items={items}
-            rowKey="id"
-            itemRender={(item) => (
-              <div style={{ display: "flex", flexWrap: "wrap", gap: 12, alignItems: "flex-start" }}>
-                <Checkbox
-                  checked={selectedIds.includes(item.id)}
-                  onChange={(event) =>
-                    setSelectedIds((prev) =>
-                      event.target.checked
-                        ? [...prev, item.id]
-                        : prev.filter((id) => id !== item.id),
-                    )
-                  }
-                />
-                <div style={{ flex: "1 1 320px", minWidth: 0 }}>
-                  <Space size={8} wrap>
-                    <Badge status={item.isRead ? "default" : "processing"} />
-                    <Typography.Text strong={!item.isRead}>{item.title}</Typography.Text>
-                    <Tag color={CATEGORY_COLORS[item.category] ?? "default"}>
-                      {categoryLabel(t, item.category)}
-                    </Tag>
-                  </Space>
-                  <div>
-                    <Typography.Paragraph
-                      type={item.isRead ? "secondary" : undefined}
-                      ellipsis={{ rows: 2 }}
-                      style={{ marginBottom: 4 }}
-                    >
-                      {item.content}
-                    </Typography.Paragraph>
-                    <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-                      {formatTime(item.createdAt)}
-                    </Typography.Text>
+      {listQuery.isError ? (
+        <QueryErrorResult
+          error={listQuery.error}
+          onRetry={() => void listQuery.refetch()}
+          notFoundTitle={t("notificationAdmin.inboxLoadFailed")}
+        />
+      ) : (
+        <Spin spinning={listQuery.isLoading}>
+          {items.length === 0 ? (
+            <Empty description={t("empty", "暂无通知")} />
+          ) : (
+            <Listy
+              items={items}
+              rowKey="id"
+              itemRender={(item) => (
+                <div
+                  style={{ display: "flex", flexWrap: "wrap", gap: 12, alignItems: "flex-start" }}
+                >
+                  <Checkbox
+                    checked={selectedIds.includes(item.id)}
+                    onChange={(event) =>
+                      setSelectedIds((prev) =>
+                        event.target.checked
+                          ? [...prev, item.id]
+                          : prev.filter((id) => id !== item.id),
+                      )
+                    }
+                  />
+                  <div style={{ flex: "1 1 320px", minWidth: 0 }}>
+                    <Space size={8} wrap>
+                      <Badge status={item.isRead ? "default" : "processing"} />
+                      <Typography.Text strong={!item.isRead}>{item.title}</Typography.Text>
+                      <Tag color={CATEGORY_COLORS[item.category] ?? "default"}>
+                        {categoryLabel(t, item.category)}
+                      </Tag>
+                    </Space>
+                    <div>
+                      <Typography.Paragraph
+                        type={item.isRead ? "secondary" : undefined}
+                        ellipsis={{ rows: 2 }}
+                        style={{ marginBottom: 4 }}
+                      >
+                        {item.content}
+                      </Typography.Paragraph>
+                      <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                        {formatTime(item.createdAt)}
+                      </Typography.Text>
+                    </div>
                   </div>
-                </div>
-                <Space wrap size={0}>
-                  <Button
-                    type="link"
-                    size="small"
-                    onClick={() => readMutation.mutate({ id: item.id, read: !item.isRead })}
-                  >
-                    {item.isRead ? t("markUnread", "标记未读") : t("markRead", "标记已读")}
-                  </Button>
-                  <Button type="link" size="small" onClick={() => openDetail(item)}>
-                    {t("detail", "详情")}
-                  </Button>
-                  <Popconfirm
-                    title={t("confirmDelete", "确定删除该通知？")}
-                    onConfirm={() => deleteMutation.mutate(item.id)}
-                  >
-                    <Button type="link" size="small" danger>
-                      {t("delete", "删除")}
+                  <Space wrap size={0}>
+                    <Button
+                      type="link"
+                      size="small"
+                      onClick={() => readMutation.mutate({ id: item.id, read: !item.isRead })}
+                    >
+                      {item.isRead ? t("markUnread", "标记未读") : t("markRead", "标记已读")}
                     </Button>
-                  </Popconfirm>
-                </Space>
-              </div>
-            )}
-          />
-        )}
-      </Spin>
+                    <Button type="link" size="small" onClick={() => openDetail(item)}>
+                      {t("detail", "详情")}
+                    </Button>
+                    <Popconfirm
+                      title={t("confirmDelete", "确定删除该通知？")}
+                      onConfirm={() => deleteMutation.mutate(item.id)}
+                    >
+                      <Button type="link" size="small" danger>
+                        {t("delete", "删除")}
+                      </Button>
+                    </Popconfirm>
+                  </Space>
+                </div>
+              )}
+            />
+          )}
+        </Spin>
+      )}
 
       <Pagination
         align="end"
@@ -338,8 +380,13 @@ export default function NotificationInboxPage() {
             children: inboxTab,
           },
           {
+            key: "subscriptions",
+            label: t("notificationAdmin.subscriptionsTitle"),
+            children: <NotificationSubscriptionsPanel />,
+          },
+          {
             key: "preferences",
-            label: t("preferences", "通知偏好"),
+            label: t("notificationAdmin.categoryPreferences"),
             children: <NotificationPreferencesPanel />,
           },
           {
@@ -497,10 +544,14 @@ function NotificationPreferencesPanel() {
           "站内信始终开启；外部渠道仅在对应提供商已配置且账号已绑定后才会实际触达。",
         )}
       </Typography.Paragraph>
+      <Typography.Paragraph type="secondary" style={{ marginBottom: 0 }}>
+        {t("notificationAdmin.categoryPreferencesHint")}
+      </Typography.Paragraph>
       <Table
         rowKey="category"
         loading={query.isLoading}
         pagination={false}
+        scroll={{ x: 640 }}
         dataSource={categoryOptions(t)}
         columns={[
           {

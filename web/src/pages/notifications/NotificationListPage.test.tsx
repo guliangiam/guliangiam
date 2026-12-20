@@ -11,6 +11,8 @@ import NotificationListPage from "./NotificationListPage";
 
 const api = vi.hoisted(() => ({
   list: vi.fn<(...args: unknown[]) => Promise<unknown>>(),
+  attempts: vi.fn<(...args: unknown[]) => Promise<unknown>>(),
+  retry: vi.fn<(...args: unknown[]) => Promise<unknown>>(),
   getUsers: vi.fn<(...args: unknown[]) => Promise<unknown>>(),
   broadcast: vi.fn<(...args: unknown[]) => Promise<unknown>>(),
 }));
@@ -25,6 +27,9 @@ vi.mock("@/shared/api/iam/user-notification", () => ({
   broadcastNotification: (...args: unknown[]) => api.broadcast(...args),
 }));
 vi.mock("@/shared/api/iam/notification", () => ({
+  listNotificationDeliveries: (...args: unknown[]) => api.list(...args),
+  listNotificationAttempts: (...args: unknown[]) => api.attempts(...args),
+  retryNotificationDelivery: (...args: unknown[]) => api.retry(...args),
   markNotificationRead: vi.fn<(id: string) => Promise<void>>(),
   markAllNotificationsRead: vi.fn<(organizationId: string) => Promise<void>>(),
 }));
@@ -230,5 +235,112 @@ describe("notification broadcast submission", () => {
     expect(within(dialog).getByLabelText("Titel")).toHaveValue("Maintenance notice");
     expect(within(dialog).getByLabelText("Inhalt")).toHaveValue("Scheduled maintenance tonight.");
     await waitFor(() => expect(submitButton(dialog)).not.toBeDisabled());
+  });
+});
+
+describe("notification delivery ledger", () => {
+  const delivery = {
+    id: "dlv-1",
+    organizationId: "org-1",
+    eventId: "evt-1",
+    eventType: "user.password.reset",
+    userId: "user-1",
+    channel: "email",
+    providerId: "smtp",
+    providerKind: "smtp",
+    templateVersionId: "ver-1",
+    templateLocale: "en",
+    renderSource: "template",
+    subject: "Reset",
+    content: "Body",
+    recipientMasked: "a***@example.com",
+    recipientSet: true,
+    status: "dead",
+    attempts: 3,
+    maxAttempts: 3,
+    lastErrorCode: "smtp_rejected",
+    lastError: "mailbox unavailable",
+    deadAt: "2026-12-19T10:00:00Z",
+    sentAt: null,
+    createdAt: "2026-12-19T09:55:00Z",
+    updatedAt: "2026-12-19T10:00:00Z",
+    revision: 3,
+  };
+
+  beforeEach(async () => {
+    vi.clearAllMocks();
+    await loadLanguageResources("en");
+    await i18n.changeLanguage("en");
+    useSessionStore.setState({
+      account: { id: "admin-1", owner: "built-in", name: "admin", isAdmin: true },
+      organization: {
+        id: "org-1",
+        name: "Demo",
+        navItems: [],
+        userNavItems: [],
+        navGroupOrder: [],
+      },
+    });
+    api.list.mockResolvedValue({ items: [delivery], total: 1, page: 1, pageSize: 20 });
+    api.attempts.mockResolvedValue([
+      {
+        id: "att-1",
+        deliveryId: "dlv-1",
+        attemptNo: 1,
+        providerId: "smtp",
+        providerKind: "smtp",
+        status: "failed",
+        errorClass: "permanent",
+        providerMessageId: "smtp-msg-1",
+        latencyMs: 120,
+        createdAt: "2026-12-19T09:56:00Z",
+      },
+    ]);
+    api.retry.mockResolvedValue(delivery);
+  });
+
+  it("shows only the masked recipient and the failure summary", async () => {
+    renderPage();
+    expect(await screen.findByText("a***@example.com")).toBeInTheDocument();
+    expect(screen.queryByText("alice@example.com")).not.toBeInTheDocument();
+    expect(screen.getByText(/smtp_rejected: mailbox unavailable/)).toBeInTheDocument();
+    expect(screen.getByText("3/3")).toBeInTheDocument();
+  });
+
+  it("loads attempt details on demand", async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await user.click(await screen.findByRole("button", { name: "Attempts" }));
+    expect(await screen.findByText("smtp-msg-1")).toBeInTheDocument();
+    expect(api.attempts).toHaveBeenCalledWith("dlv-1");
+    expect(screen.getByText("Permanent")).toBeInTheDocument();
+  });
+
+  it("requires an audited reason before replaying a dead delivery", async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await user.click(await screen.findByRole("button", { name: "Replay" }));
+    const dialog = await screen.findByRole("dialog");
+    const confirm = within(dialog).getByRole("button", { name: "Replay" });
+    expect(confirm).toBeDisabled();
+    await user.type(within(dialog).getByLabelText("Reason"), "provider incident resolved");
+    await waitFor(() => expect(confirm).not.toBeDisabled());
+    await user.click(confirm);
+    await waitFor(() =>
+      expect(api.retry).toHaveBeenCalledWith("dlv-1", "provider incident resolved"),
+    );
+    expect(await screen.findByText("Delivery queued for replay")).toBeInTheDocument();
+  });
+
+  it("disables replay for deliveries that are already sent", async () => {
+    api.list.mockResolvedValue({
+      items: [{ ...delivery, status: "sent", sentAt: "2026-12-19T10:00:00Z", lastError: "" }],
+      total: 1,
+      page: 1,
+      pageSize: 20,
+    });
+    renderPage();
+    const replay = await screen.findByRole("button", { name: "Replay" });
+    expect(replay).toBeDisabled();
   });
 });
