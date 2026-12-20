@@ -173,7 +173,7 @@ export function AccountProfileSection({
             <Avatar size={64} src={user?.avatarUrl || account?.account?.avatar || undefined}>
               {(user?.displayName || account?.account?.name || "?").slice(0, 1)}
             </Avatar>
-            <Space direction="vertical" size={2}>
+            <Space orientation="vertical" size={2}>
               <strong>{user?.displayName ?? account?.account?.displayName ?? "N/A"}</strong>
               {isVisible("Username") && (
                 <span>

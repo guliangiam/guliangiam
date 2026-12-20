@@ -96,7 +96,7 @@ func TestVerifyMfaCode_RejectsChannelOutsideClosedSet(t *testing.T) {
 	service, _ := newTestService(nil)
 	err := service.VerifyMfaCode(context.Background(), testOrganizationID, "sms", mfaCodeRecipient, "123456", mfaCodeUserID)
 	require.Error(t, err)
-	assert.Equal(t, apperrors.CodeInvalidArgument, apperrors.FromError(err).Code)
+	assert.Equal(t, apperrors.CodeUnprocessableEntity, apperrors.FromError(err).Code)
 }
 
 func TestVerifyMfaCode_RejectsOtherAndMissingSubject(t *testing.T) {

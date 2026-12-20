@@ -15,6 +15,7 @@
  *   E2E_BASE_URL=http://127.0.0.1:8001 node tests/e2e/http/api-e2e.mjs
  * Exit code: 0 when every case passes, 1 otherwise (failed cases are still reported).
  */
+import { execFileSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
@@ -606,7 +607,7 @@ await run("provider", "身份提供商：合法 kind 创建成功且可读回", 
   return { providerId: item.id, providerType: item.providerType };
 });
 
-await run("provider", "身份提供商：未注册 kind 被静默收敛为 custom（前后端闭集差异）", async () => {
+await run("provider", "身份提供商：未注册 kind 返回 422 并列出允许值（前后端闭集一致）", async () => {
   const created = await admin.post("/api/v1/providers", {
     organizationId: ctx.organizationId,
     name: `${RUN_ID}-badkind`,
@@ -614,15 +615,11 @@ await run("provider", "身份提供商：未注册 kind 被静默收敛为 custo
     category: "OAuth",
     providerType: "not-a-registered-kind",
   });
-  assertStatus(created, 201, "未注册 kind 的创建结果");
-  const detail = await admin.get(`/api/v1/providers/${created.json.id}`);
-  assertStatus(detail, 200, "provider detail");
-  assertEqual(
-    detail.json?.kind,
-    "custom",
-    "未注册 kind 应显式报错或收敛为 custom（当前实现为静默收敛）",
-  );
-  return { status: created.status, kind: detail.json?.kind };
+  assertStatus(created, 422, "未注册 kind 的创建结果");
+  assertEqual(errorCode(created), "unprocessable_entity", "错误码");
+  const allowed = created.json?.error?.details?.allowed;
+  assert(Array.isArray(allowed) && allowed.includes("oidc"), "422 必须带 allowed 闭集");
+  return { status: created.status, allowedCount: allowed.length };
 });
 
 await run("provider", "统一键 provider-configs：三类供应商配置全部可读写", async () => {
@@ -633,7 +630,7 @@ await run("provider", "统一键 provider-configs：三类供应商配置全部�
   return { resources: 3 };
 });
 
-/** Creates a role + user and imports a single `p` policy row through the enforcer API. */
+/** Creates a role + user and seeds the role's `p` policy through the fixture DSN. */
 async function createScopedPrincipal({ suffix, policies }) {
   const role = await admin.post("/api/v1/roles", {
     organizationId: ctx.organizationId,
@@ -670,13 +667,27 @@ async function createScopedPrincipal({ suffix, policies }) {
   assert(enforcerId, "至少需要一个 enforcer");
   ctx.enforcerId = enforcerId;
 
-  for (const policy of policies) {
-    const added = await admin.post(`/api/v1/enforcers/${enforcerId}/policies`, {
-      pType: "p",
-      rules: [`${RUN_ID}-${suffix}`, ORG_SLUG, ...policy],
-    });
-    assertStatus(added, 201, `add policy ${policy.join("/")}`);
+  // 授权策略走测试夹具写入：CASBIN 的 p 行必须与模型 token 一一对应，
+  // 而 `POST /enforcers/{id}/policies` 当前会把 pType 也塞进规则里造成错位
+  // （见报告 F6），用它建夹具会得到"主体=p"的脏行，断言就不再针对 PEP 语义。
+  const dsn = process.env.E2E_PG_DSN;
+  if (!dsn) {
+    throw new Error("E2E_PG_DSN 未设置：provider 权限用例需要夹具 DSN 写入 CASBIN 策略");
   }
+  const values = policies
+    .map(
+      ([obj, act]) =>
+        `(gen_random_uuid(), '${enforcerId}', 'p', '${RUN_ID}-${suffix}', '${ORG_SLUG}', '${obj}', '${act}')`,
+    )
+    .join(",");
+  execFileSync("psql", [
+    dsn,
+    "-q",
+    "-c",
+    `INSERT INTO guliangiam.casbin_rules (id, enforcer_id, ptype, v0, v1, v2, v3) VALUES ${values};`,
+  ]);
+  const reload = await admin.post(`/api/v1/enforcers/${enforcerId}/reload`, {});
+  assertStatus(reload, 200, "reload enforcer after fixture");
 
   const client = new Client(suffix);
   const logged = await login(client, username, "E2eScoped@2026!x");

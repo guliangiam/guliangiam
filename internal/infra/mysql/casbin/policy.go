@@ -3,6 +3,7 @@ package casbin
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"strings"
 
 	"github.com/casbin/casbin/v3/model"
@@ -19,22 +20,46 @@ func (s Store) LoadPolicy(m model.Model) error {
 	}
 	defer rows.Close()
 
+	skippedPtypes := 0
+	trimmedRules := 0
 	for rows.Next() {
 		var ptype, v0, v1, v2, v3, v4, v5 string
 		if err := rows.Scan(&ptype, &v0, &v1, &v2, &v3, &v4, &v5); err != nil {
 			return apperrors.WrapInternalf(err, "scan casbin rule")
 		}
 		sec := "p"
-		rule := nonEmpty(v0, v1, v2, v3, v4, v5)
 		if ptype != "" && ptype[0] == 'g' {
 			sec = "g"
+		}
+		if _, ok := m[sec][ptype]; !ok {
+			// 旧模型残留的 ptype 单行跳过，避免整库 LoadPolicy 失败导致该租户 503。
+			skippedPtypes++
+			continue
+		}
+		vals := []string{v0, v1, v2, v3, v4, v5}
+		var rule []string
+		if sec == "g" {
 			// g 行按列位取 v0..v5（保留中间空列），不能先 nonEmpty 压缩：
 			// 压缩会把 v2 的 domain 顶到 v1 的 role 位，生成错误的角色链接。
-			rule = padGroupingRule(m, ptype, []string{v0, v1, v2, v3, v4, v5})
+			rule = padGroupingRule(m, ptype, vals)
+		} else {
+			// p 行同样按列位对齐：v1（organization）为空时压缩会生成 3 元规则，
+			// casbin v3.11 Enforce 报 "invalid policy size" → 管理面 503（PG 同源缺陷）。
+			var dropped int
+			rule, dropped = padPolicyRule(m, ptype, vals)
+			if dropped > 0 {
+				trimmedRules++
+			}
 		}
 		if err := m.AddPolicy(sec, ptype, rule); err != nil {
 			return apperrors.WrapInternalf(err, "add policy to casbin model")
 		}
+	}
+	if skippedPtypes > 0 || trimmedRules > 0 {
+		slog.Warn("casbin policy load normalized rows",
+			"enforcer_id", s.enforcerID,
+			"skipped_ptypes", skippedPtypes,
+			"trimmed_rules", trimmedRules)
 	}
 	return rows.Err()
 }
@@ -191,6 +216,29 @@ func nonEmpty(vals ...string) []string {
 // 与 PG 版一致：casbin v3.11 的 buildRoleLinks 拒绝短于角色定义元数的 g 行，
 // 历史无 domain 的 2 元 g 行补空 domain 后再入模型，避免整库 LoadPolicy 失败。
 // vals 按列位排列（含中间空列），按模型元数补空/截断，不得压缩空列。
+// padPolicyRule 把 p 行按模型 policy 元数对齐（保留中间空列、截断元数据尾列）。
+// 返回被截断的非空尾列数量，供加载期告警。
+func padPolicyRule(m model.Model, ptype string, vals []string) ([]string, int) {
+	ast, ok := m["p"][ptype]
+	if !ok {
+		return nonEmpty(vals...), 0
+	}
+	arity := len(ast.Tokens)
+	rule := make([]string, arity)
+	dropped := 0
+	for i := range rule {
+		if i < len(vals) {
+			rule[i] = vals[i]
+		}
+	}
+	for _, extra := range vals[min(len(vals), arity):] {
+		if extra != "" {
+			dropped++
+		}
+	}
+	return rule, dropped
+}
+
 func padGroupingRule(m model.Model, ptype string, vals []string) []string {
 	ast, ok := m["g"][ptype]
 	if !ok {

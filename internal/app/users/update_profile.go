@@ -80,7 +80,7 @@ func (s *Service) UpdateUserProfile(ctx context.Context, command UpdateUserProfi
 		return err
 	}
 	if command.Revision < 0 {
-		return apperrors.NewInvalidArgument("revision must be non-negative")
+		return apperrors.NewWithMeta(apperrors.CodeUnprocessableEntity, "revision must be non-negative", map[string]any{"field": "revision", "value": command.Revision, "min": 0})
 	}
 	command.Properties = normalizeProfileProperties(command.Properties)
 	var resultingRevision int64
@@ -314,16 +314,16 @@ func selectContactProofTarget(requested string, emailChanged, phoneChanged bool,
 			return "", "", apperrors.NewInvalidArgument("verificationChannel is required when neither email nor phone changed")
 		}
 		if changed > 1 {
-			return "", "", apperrors.NewInvalidArgument("verificationCode must prove exactly one changed email or phone")
+			return "", "", apperrors.NewUnprocessableEntity("verificationCode must prove exactly one changed email or phone")
 		}
 	case string(ContactChannelEmail):
 		if changed > 1 || (changed == 1 && channel != requested) {
-			return "", "", apperrors.NewInvalidArgument("verificationChannel does not match the changed contact")
+			return "", "", apperrors.NewUnprocessableEntity("verificationChannel does not match the changed contact")
 		}
 		channel, recipient = requested, strings.TrimSpace(email)
 	case string(ContactChannelPhone):
 		if changed > 1 || (changed == 1 && channel != requested) {
-			return "", "", apperrors.NewInvalidArgument("verificationChannel does not match the changed contact")
+			return "", "", apperrors.NewUnprocessableEntity("verificationChannel does not match the changed contact")
 		}
 		channel, recipient = requested, strings.TrimSpace(phone)
 	default:

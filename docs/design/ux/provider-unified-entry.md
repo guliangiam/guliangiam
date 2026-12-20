@@ -1,7 +1,7 @@
 ---
 doc_id: GL-IAM-DES-016
 title: 提供商统一新建入口交互与视觉规格
-version: 1.0.3
+version: 1.0.4
 status: draft
 owner: 产品原型师
 approver: null
@@ -31,6 +31,7 @@ classification: internal
 
 | 版本 | 日期 | 编制/修改角色 | 修改说明 | 评审/批准 |
 |---|---|---|---|---|
+| 1.0.4 | 2026-12-20 | 全栈工程师 | 补 §8.5：写入侧 `providerType` 闭集校验（闭集键/别名/驼峰变体/三方目录），未注册值返回 422 并带 `field/value/allowed`，不再静默落库为 `kind=custom`；读取历史行保持兼容 | 待评审 |
 | 1.0.3 | 2026-12-19 | 文档工程师 | 字段能力注册表 `provider-fields.yaml` 已由 `a4b78f1` 落地，清除「（待建）尚无该文件」表述并改为按注册表校正文档 | 待评审 |
 | 1.0.2 | 2026-12-19 | 文档工程师 | front matter `upstream` 补 DES-001 设计导航，闭合双向追溯；无正文语义变更 | 待评审 |
 | 1.0.0 | 2026-12-19 | 产品原型师 | 建立身份/验证码/人脸识别/通知四类提供商共用入口、页面框架、差异化字段、状态矩阵、权限与契约建议 | 待评审 |
@@ -390,6 +391,10 @@ families:
 ### 8.4 幂等与重复提交
 
 创建与更新均需提交幂等键；提交按钮在请求未结束前保持 loading 且不可再次触发。刷新或返回时若存在未完成提交，提示「上次提交结果未知」，引导查看详情而非自动重试。
+
+### 8.5 providerType 写入闭集（E2E F4）
+
+新建与修改 provider 时，`providerType` 必须命中闭集注册键、别名、驼峰/snake 变体或第三方 OAuth 目录厂商；未注册值返回 422 `unprocessable_entity`，`details` 带 `{field:"providerType", value, allowed}`，不再退化为 `kind=custom` 静默入库。读取既有行仍按 `canonicalIdentityKind` 兜底，保证旧数据可管理。
 
 ## 9. 权限
 

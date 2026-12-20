@@ -88,7 +88,7 @@ func TestUpdateUserProfile_OptionalCASAndResultRevision(t *testing.T) {
 			UserID: testUserID, OrganizationID: testOrganizationID, Revision: -1,
 		})
 		var appErr *apperrors.Error
-		if !errors.As(err, &appErr) || appErr.Code != apperrors.CodeInvalidArgument {
+		if !errors.As(err, &appErr) || appErr.Code != apperrors.CodeUnprocessableEntity {
 			t.Fatalf("error = %v, want invalid argument", err)
 		}
 		if *updates != 0 {

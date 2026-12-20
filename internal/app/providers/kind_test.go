@@ -152,3 +152,27 @@ func TestDedicatedKindsAreNotRoutedToGoth(t *testing.T) {
 		}
 	}
 }
+
+// F4：写入侧必须拒绝未注册的 providerType，而不是静默收敛成 kind=custom。
+func TestValidateProviderType(t *testing.T) {
+	accepted := []string{
+		"oidc", "OIDC", "AzureAD", "AWS S3", "reCAPTCHAv3", "custom",
+		"battlenet", "line", "auth0",
+	}
+	for _, value := range accepted {
+		if err := ValidateProviderType(value); err != nil {
+			t.Fatalf("ValidateProviderType(%q) = %v, want nil", value, err)
+		}
+	}
+	rejected := []string{"not-a-registered-kind", "  ", "unknown_vendor"}
+	for _, value := range rejected {
+		err := ValidateProviderType(value)
+		if err == nil {
+			t.Fatalf("ValidateProviderType(%q) = nil, want 422", value)
+		}
+		if !strings.Contains(err.Error(), "providerType") &&
+			!strings.Contains(err.Error(), "unsupported providerType") {
+			t.Fatalf("ValidateProviderType(%q) error = %v, want providerType message", value, err)
+		}
+	}
+}

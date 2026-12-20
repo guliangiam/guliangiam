@@ -1,7 +1,7 @@
 ---
 doc_id: GL-IAM-DES-015
 title: 登录注册与应用界面定制视觉交互规格
-version: 1.3.2
+version: 1.3.3
 status: draft
 owner: 产品原型师
 approver: null
@@ -30,6 +30,7 @@ classification: internal
 
 | 版本 | 日期 | 编制/修改角色 | 修改说明 | 评审/批准 |
 |---|---|---|---|---|
+| 1.3.3 | 2026-12-20 | 全栈工程师 | 补 §4.8：`signinState.passwordAllowed` 与 `enableSignup` 是服务端强制而非展示投影（SSO-only/停用应用的口令登录返回 403，应用关闭注册返回 403，邀请码注册例外）；RADIUS 保留原 401 准入语义 | 待评审 |
 | 1.3.2 | 2026-12-19 | 产品原型师 | 落地 §4.3 登录项编排约束：定制页在「允许口令」时把 Password 可见开关置灰并保留原值、对已关闭的 Password 配置给出「不会生效」说明，SSO-only 下保存前用 `hasUsableSigninPath` 拦截无入口配置；登录停用态文案补齐 11 种语言真译文 | 待评审 |
 | 1.3.1 | 2026-12-19 | 产品原型师 | 落地 §4.5：新建 `contracts/registries/signin-methods.yaml`（11 方法 / 15 别名 / 2 个仅前端子模式）、`scripts/gen_signin_methods.py` 生成 Go+TS、`scripts/check-signin-methods.py` 四向校验并接线 verify-docs/CI/Makefile/零差异；后端单一派生 `DeriveSigninState` 输出四态投影 `signinState`，写侧规范化并拒绝未知值；前端拆分 `isPasswordBased`/`usesPasswordInput` 并消费投影；移除目标态（待建）标记 | 待评审 |
 | 1.3.0 | 2026-12-19 | 产品原型师 | 按 Q-AUTH-07 裁决新增 §4.5：登录方式闭集落独立注册表（camelCase 规范键 + `legacy_aliases`、读写规范化、未知值 fail-close）、显式 `password_based`/`local_credential` 双属性、四态判定与组织/应用合成、前端派生拆分、生成器与门禁、五条必测；同步 §12.4 与判据；目标态注册表与生成/校验脚本按（待建）标注，避免写成既有路径 | 待评审 |
@@ -377,6 +378,15 @@ methods:
 | 提交中 | 按钮 loading + 表单只读，禁用重复提交 |
 | 第三方跳转前 | 按钮 loading + 「正在跳转」 |
 | 验证码发送中 | 按钮倒计时禁用，展示剩余秒数 |
+
+### 4.8 服务端强制点（E2E F2/F3）
+
+`app-login` 返回的 `signinState` 与 `passwordAllowed` 是投影，不是安全边界。登录/注册入口必须按同一裁决再判一次：
+
+1. **口令登录**（`POST /api/v1/auth/login`，含 `applicationId` 或组织默认应用）：`DeriveSigninState(organization.disableSignin, application.disableSignin, application.signinMethods)` 为 `disabled` / `sso_only` / 未知方法 fail-close 时拒绝口令路径；`disabled` 与 `sso_only` 统一返回 403 `forbidden`，不泄露账号是否存在。
+2. **RADIUS 登录**保留独立准入（原有 401 语义），不套用浏览器登录的 403，避免协议侧行为回归。
+3. **注册**（`POST /api/v1/auth/signup`）：组织 `disableSignup` 与应用 `enableSignup=false` 取严；邀请码属于管理员发起的注册，两级开关都不拦截。
+4. 判据：同一应用的 `app-login.passwordAllowed=false` 与口令登录被拒绝必须一致；E2E 覆盖 SSO-only 口令登录、应用关闭注册两个用例。
 
 ## 5. 注册页
 

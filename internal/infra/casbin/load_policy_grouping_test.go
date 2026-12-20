@@ -155,3 +155,44 @@ func TestLoadPolicy_ThreeArgMiddleEmptyGroupingColumn(t *testing.T) {
 	require.NoError(t, err)
 	require.True(t, allowed)
 }
+
+// 策略行同样必须按列位对齐：p 行的 organization 为空时若用 nonEmpty 压缩，
+// 规则会变成 3 元，casbin v3.11 Enforce 直接报 "invalid policy size"，
+// 导致新加载 enforcer 的租户（非管理员会话）所有管理面请求 503。
+func TestLoadPolicy_PolicyRowWithEmptyOrganizationColumn(t *testing.T) {
+	db := &stubPolicyQuerier{rows: shared.NewMockRows([][]any{
+		{"p", "alice", "", "captcha-providers", "read", "", nil},
+		{"p", "alice", "built-in", "users", "*", "2030-01-01T00:00:00Z", `{"source":"legacy"}`},
+	})}
+
+	m, err := casbinmodel.NewModelFromString(threeArgModel)
+	require.NoError(t, err)
+	require.NoError(t, loadPolicy(context.Background(), db, "enforcer-1", m))
+	require.Len(t, m["p"]["p"].Policy, 2)
+	for _, rule := range m["p"]["p"].Policy {
+		require.Len(t, rule, 4)
+	}
+
+	e, err := casbin.NewEnforcer(m)
+	require.NoError(t, err)
+	require.NoError(t, e.BuildRoleLinks())
+	// 空 org 列保留在原位：规则不匹配任何租户，但加载与求值不再报错。
+	allowed, err := e.Enforce("alice", "built-in", "captcha-providers", "read")
+	require.NoError(t, err)
+	require.False(t, allowed)
+	allowed, err = e.Enforce("alice", "built-in", "users", "read")
+	require.NoError(t, err)
+	require.True(t, allowed)
+}
+
+func TestLoadPolicy_SkipsUnknownPolicyType(t *testing.T) {
+	db := &stubPolicyQuerier{rows: shared.NewMockRows([][]any{
+		{"p2", "alice", "built-in", "users", "read", "", nil},
+		{"p", "alice", "built-in", "users", "read", "", nil},
+	})}
+
+	m, err := casbinmodel.NewModelFromString(threeArgModel)
+	require.NoError(t, err)
+	require.NoError(t, loadPolicy(context.Background(), db, "enforcer-1", m))
+	require.Len(t, m["p"]["p"].Policy, 1)
+}

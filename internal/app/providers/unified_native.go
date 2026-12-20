@@ -423,6 +423,12 @@ func applyProviderPatch(provider *Provider, command PatchProviderCommand, aiPort
 				detail.Category = domain.ProviderCategory(*command.Category)
 			}
 			if command.ProviderType != nil {
+				if strings.TrimSpace(*command.ProviderType) != "" {
+					// 修改同样走闭集校验：否则未知值会静默收敛成 kind=custom（F4）。
+					if err := ValidateProviderType(*command.ProviderType); err != nil {
+						return err
+					}
+				}
 				detail.ProviderType = domain.ProviderType(*command.ProviderType)
 				registration.Kind = canonicalIdentityKind(*command.ProviderType)
 			}
