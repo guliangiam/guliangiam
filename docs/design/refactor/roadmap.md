@@ -1,13 +1,14 @@
 ---
 doc_id: GL-IAM-DES-012
 title: 分阶段实施路线与质量门禁
-version: 1.0.2
+version: 1.0.4
 status: draft
 owner: 架构负责人
 approver: null
 baseline: 9b93dda
 upstream:
 - GL-IAM-DBD-006
+- GL-IAM-DBD-007
 - GL-IAM-DES-001
 - GL-IAM-DES-010
 - GL-IAM-DES-011
@@ -35,7 +36,9 @@ classification: internal
 
 | 版本 | 日期 | 编制/修改角色 | 修改说明 | 评审/批准 |
 |---|---|---|---|---|
+| 1.0.4 | 2026-12-19 | 文档工程师 | 字段能力注册表 `provider-fields.yaml` 已由 `a4b78f1` 落地，清除失效的（待建）标记 | 待评审 |
 | 1.0.2 | 2026-12-19 | 文档工程师 | front matter 补反向 upstream/downstream 引用，闭合 B1 双向闭包；无正文语义变更（DES-013 批次 B1） | 待评审 |
+| 1.0.3 | 2026-12-19 | 文档工程师 | upstream 补 DBD-007，闭合 DB 接管计划的上下游互指 | 待评审 |
 | 1.0.0 | 2026-12-19 | 架构负责人 | 按“文档体系 → 数据库持久层 → 全量重构 → 专项优化 → 测试与 CI → 四大安全审计 → 四维自检验收”拆分阶段、验收与提交计划 | 待评审 |
 | 1.0.1 | 2026-12-19 | 文档工程师 | 补入 DES-001 上游引用，闭合 DES-001 到 DES-012 的双向追溯 | 待评审 |
 
@@ -113,7 +116,7 @@ classification: internal
 
 范围：Provider 统一入口、用户资料同步、登录注册与界面定制体验。三项可并行但各自独立分支与验收。
 
-涉及文件：`internal/app/providers/*`、`internal/transport/http/api/v1/{providers,captchaproviders,faceidproviders,notificationproviders}/*`、`contracts/registries/provider-fields.yaml`（新增）、`contracts/registries/provider-kinds.yaml`、`internal/domain/users/*`、`internal/app/users/*`、`internal/transport/http/api/v1/users/*`、`web/src/pages/providers/*`、`web/src/pages/{account,users}/*`、`web/src/pages/auth/*`、`web/src/pages/applications/tabs/UiCustomizationTab.tsx`、`web/src/shared/ui/ProviderFields/*`、`web/src/shared/lib/branding.ts`（新增）。
+涉及文件：`internal/app/providers/*`、`internal/transport/http/api/v1/{providers,captchaproviders,faceidproviders,notificationproviders}/*`、`contracts/registries/provider-fields.yaml`（新增）、`contracts/registries/provider-kinds.yaml`、`internal/domain/users/*`、`internal/app/users/*`、`internal/transport/http/api/v1/users/*`、`web/src/pages/providers/*`、`web/src/pages/{account,users}/*`、`web/src/pages/auth/*`、`web/src/pages/applications/tabs/UiCustomizationTab.tsx`、`web/src/shared/ui/ProviderFields/*`、`web/src/shared/lib/branding.ts`（待建）（新增）。
 
 主要动作：Provider 按“注册表 → 委托 → 删除重复 → 清理前端”四步走；资料同步抽出字段策略与共享表单；登录注册与定制页统一品牌投影与交互规范。
 

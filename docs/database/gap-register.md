@@ -10,6 +10,7 @@ upstream:
 - GL-IAM-DBD-001
 - GL-IAM-DBD-005
 downstream:
+- GL-IAM-DBD-007
 - GL-IAM-DES-012
 related:
 - docs/database/db-takeover-plan.md
@@ -32,10 +33,11 @@ classification: internal
 |---|---|---|---|---|
 | 1.0.0 | 2026-12-19 | 全栈工程（数据库与持久层阶段） | 建立 165 表/2174 列/326 索引/267 外键/123 CHECK 的现状盘点，登记 DBP-01～DBP-12 差距，交付 querykit、V33 外键支撑索引与 `migrate plan/verify` | 待评审 |
 | 1.1.0 | 2026-12-19 | 全栈工程（全量重构与标准化阶段） | 收口 iga/workload/users/webhookevents 的动态 SQL 点；querykit 增补 `Page.WithOffset`；列名校验覆盖 querykit 声明；登记 DBP-14 与剩余动态点清单 | 待评审 |
-| 1.2.0 | 2026-12-19 | 数据库工程师（DBA） | 文档由 `persistence-standardization.md` 更名为 `gap-register.md`，归口为「差距分类 → 影响面 → OPEN 映射 → 复验方式」；front matter 与版本表统一到 1.2.0（此前 front matter 与表均为 1.1.0，不存在 1.2.0 行）；按 `0104e13` 实测校正数字（声明文件 14、拼接点 37、126 个枚举列中 62 列缺 CHECK）；状态一律回指 `open-items.yaml`，本表不再维护独立状态列 | 待评审 |
+| 1.2.0 | 2026-12-19 | 数据库工程师（DBA） | 文档由 `persistence-standardization.md` 更名为 `gap-register.md`，归口为「差距分类 → 影响面 → OPEN 映射 → 复验方式」；front matter 与版本表统一到 1.2.0（此前 front matter 与表均为 1.1.0，不存在 1.2.0 行）；按 `0104e13` 实测校正数字（声明文件 14、拼接点 37、126 个枚举列中 62 列缺 CHECK）；状态一律回指 `open-items.yaml`，本表不再维护独立状态列。原 `persistence-standardization.md` 的 1.2.0 收口记录（35 处动态 SQL 收口、querykit 扩展、MySQL 统一适配层迁移 3 包、残留允许清单门禁、DBP-15/16 登记）并入本行；旧文件已删除，不存在同号两义 | 待评审 |
 | 1.2.1 | 2026-12-19 | 数据库工程师（DBA） | 架构师批准新增 OPEN-API-122～125，E 类四处「无 OPEN」差距补齐编号并建立双向锚点（OPEN ⇄ DBD-006）；不改状态判定 | 待评审 |
 | 1.2.2 | 2026-12-19 | 数据库工程师（DBA） | OPEN-API-123 修复并关闭：Schema 一致性门禁失败时输出诊断分类与定位行，E 类对应行更新为已修复口径 | 待评审 |
 | 1.2.3 | 2026-12-19 | 数据库工程师（DBA） | OPEN-API-122 按架构裁决改为「V1 不可回滚 + 命名漂移」：ADR-022 决策 8 落地，回滚门禁与迁移门禁的 V1 forward-only 语义对齐，E 类行同步 | 待评审 |
+| 1.2.4 | 2026-12-19 | 文档工程师 | front matter `downstream` 补 DBD-007，闭合接管计划的上游引用；无正文语义变更 | 待评审 |
 | 1.3.0 | 2026-12-19 | 数据库工程师（DBA） | 只读复核 `0104e13..be8bde2`（5 个功能提交 + artifacts）：DBP-02 闭合（postgres 扫描口径动态 SQL 点 0，新增 `check-dynamic-sql-allowlist.py` 双向门禁）、DBP-14 闭合、DBP-11 采用受控表达式路线且 workload 落地、新增 DBP-15（MySQL 79 包，3 已迁移）与 DBP-16（dialect 标识符守卫缺失）；结构数值与迁移版本未变 | 待评审 |
 
 ## 1. 定位与状态源
@@ -214,3 +216,4 @@ ALLOW_MYSQL_SCHEMA_RESET=1 MYSQL_HOST=... MYSQL_DATABASE='<库名含 _test>' bas
 | 1.2.1 | 2026-12-19 | E 类四处无 OPEN 差距映射 OPEN-API-122～125，形成双向锚点 |
 | 1.2.2 | 2026-12-19 | OPEN-API-123 修复并关闭（门禁失败诊断） |
 | 1.2.3 | 2026-12-19 | OPEN-API-122 归口为 V1 forward-only 决策 + 命名漂移残留 |
+| 1.2.4 | 2026-12-19 | front matter `downstream` 补 DBD-007，闭合接管计划上游引用 |

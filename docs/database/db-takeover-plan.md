@@ -121,7 +121,7 @@ classification: internal
 | 历史卫生 | V7–V14 共 8 个连续版本同名 `ck_providers_kind`，属生成器重复修约束的产物，回滚脚本同质 [代码事实] |
 | 已批准 DML 例外 | V31 `organization_id` 回填、V32 `built-in-admin users/admin` 补齐，由 `check-migrations.sh` 逐语句限定 [契约事实] |
 
-**V1 为 forward-only 基线（决策，`OPEN-API-122`）**：ADR-022 已升 1.1.0 并新增决策 8——V1 不生成 down，回滚由备份/PITR 重建。此前把「基线缺 down」当缺口，会让回滚演练与迁移门禁对同一事实给出相反判定。残留的真实缺口是**命名漂移**：`scripts/gen_schema.py` 的 `ROLLBACK_DDL` 常量取值仍为 `db/rollback/V1__guliangiam_schema_init__down.sql`（双下划线 `__down`），`MYSQL_ROLLBACK_PATH` 亦为 `db/mysql/` 下同名双下划线形式；而 `scripts/check-migrations.sh`、`scripts/dev/check-rollback-independence.sh` 与 `db/rollback` 实际文件使用 `V{N}__{desc}.down.sql`。这些常量指向的文件在仓库与历史中均不存在（V1 不再物化 down），故漂移当前不产生失败，但会让未来物化 V1 down 或新增方言回滚时按错误路径生成/校验。[代码事实] + [契约事实]
+**V1 为 forward-only 基线（决策，`OPEN-API-122`）**：ADR-022 已升 1.1.0 并新增决策 8——V1 不生成 down，回滚由备份/PITR 重建。此前把「基线缺 down」当缺口，会让回滚演练与迁移门禁对同一事实给出相反判定。残留的真实缺口是**命名漂移**：`scripts/gen_schema.py` 的 `ROLLBACK_DDL` 常量取值仍为 `db/rollback` 下双下划线 `__down` 的 V1 回滚文件名，`MYSQL_ROLLBACK_PATH` 亦为 `db/mysql/` 下同名双下划线形式；而 `scripts/check-migrations.sh`、`scripts/dev/check-rollback-independence.sh` 与 `db/rollback` 实际文件使用 `V{N}__{desc}.down.sql`。这些常量指向的文件在仓库与历史中均不存在（V1 不再物化 down），故漂移当前不产生失败，但会让未来物化 V1 down 或新增方言回滚时按错误路径生成/校验。[代码事实] + [契约事实]
 
 后果（决策落地后）：ADR-022 的“配对回滚”出口条件已按决策 8 对 V1 豁免；`check-rollback-independence.sh` 在 V1 无 down 时按 forward-only 跳过并打印 `PASS: V1 forward-only baseline, rollback by restore`（`1f355e0` 落地，`scripts/test_check_migrations.py` 5 条用例覆盖含负向对照）；`check-migrations.sh` 打印同一语义。V2→V33 的逐版本回滚与真实库执行仍属 DBP-12 未验证项（§6 V4）。
 

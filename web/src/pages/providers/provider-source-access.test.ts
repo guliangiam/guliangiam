@@ -112,4 +112,30 @@ describe("provider source permission matrix", () => {
       action: "provider:write",
     });
   });
+
+  it("accepts the converged provider-configs key for captcha/notification/face-id only", () => {
+    const unifiedConfig = checkerFor(
+      ["provider-configs:write", "provider-configs:delete"],
+      ["provider-configs"],
+    );
+    for (const source of ["captcha", "notification", "face-id"] as const) {
+      expect(canWriteProviderSource(unifiedConfig, source)).toBe(true);
+      expect(canDeleteProviderSource(unifiedConfig, source)).toBe(true);
+    }
+    // 身份提供商不在收敛范围：统一键不得放开 providers:write/delete。
+    expect(canWriteProviderSource(unifiedConfig, "unified")).toBe(false);
+    expect(canDeleteProviderSource(unifiedConfig, "unified")).toBe(false);
+    // 创建守卫同理：专用类别可用，未指定类别与 unified 来源仍要求 provider:write。
+    expect(canCreateProviderCategory(unifiedConfig, "Captcha")).toBe(true);
+    expect(canCreateProviderCategory(unifiedConfig, "FaceId")).toBe(true);
+    expect(canCreateProviderCategory(unifiedConfig, "Notification")).toBe(true);
+    expect(canCreateProviderCategory(unifiedConfig, "Notification", "unified")).toBe(false);
+    expect(canCreateProviderCategory(unifiedConfig, "OAuth")).toBe(false);
+    expect(canCreateProviderCategory(unifiedConfig, undefined)).toBe(false);
+    expect(canCreateAnyProvider(unifiedConfig)).toBe(true);
+    expect(firstPermittedCreateCategory(unifiedConfig)).toEqual({
+      category: "Captcha",
+      source: "dedicated",
+    });
+  });
 });

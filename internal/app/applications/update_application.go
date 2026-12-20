@@ -723,10 +723,24 @@ func (s *Service) patchApplication(ctx context.Context, command PatchApplication
 			if err := json.Unmarshal(command.SigninMethods, &methods); err != nil {
 				return apperrors.NewUnprocessableEntity("signinMethods must be an array of strings")
 			}
+			// 写侧只落规范键（DES-015 §4.5）：别名先规范化以保证存量客户端可用，
+			// 未知值直接拒绝并返回字段级错误——静默写入未知值会让四态判定 fail-close
+			// 到一个用户无法理解的「口令不可用」状态。
 			names := make([]string, 0, len(methods))
 			for _, name := range methods {
 				if trimmed := strings.TrimSpace(name); trimmed != "" {
-					names = append(names, trimmed)
+					canonical, ok := domain.NormalizeSigninMethod(trimmed)
+					if !ok {
+						return apperrors.NewWithMeta(
+							apperrors.CodeUnprocessableEntity,
+							"signinMethods contains an unknown signin method",
+							map[string]any{
+								metaKeyField: "signinMethods",
+								metaKeyValue: trimmed,
+							},
+						)
+					}
+					names = append(names, canonical)
 				}
 			}
 			updated.SigninMethods = names

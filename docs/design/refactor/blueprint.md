@@ -1,7 +1,7 @@
 ---
 doc_id: GL-IAM-DES-011
 title: 全链路重构设计方案
-version: 1.0.3
+version: 1.0.5
 status: draft
 owner: 架构负责人
 approver: null
@@ -14,6 +14,9 @@ upstream:
 downstream:
 - GL-IAM-DES-012
 - GL-IAM-DES-013
+- GL-IAM-DES-014
+- GL-IAM-DES-015
+- GL-IAM-DES-016
 - GL-IAM-TST-001
 related:
 - docs/design/refactor/static-baseline.md
@@ -38,6 +41,8 @@ classification: internal
 
 | 版本 | 日期 | 编制/修改角色 | 修改说明 | 评审/批准 |
 |---|---|---|---|---|
+| 1.0.5 | 2026-12-19 | 文档工程师 | 字段能力注册表 `provider-fields.yaml` 已由 `a4b78f1` 落地，清除失效的（待建）标记 | 待评审 |
+| 1.0.4 | 2026-12-19 | 文档工程师 | front matter `downstream` 补 UX 设计文档引用（DES-014/015/016），闭合双向追溯；无正文语义变更 | 待评审 |
 | 1.0.3 | 2026-12-19 | 文档工程师 | front matter 补反向 upstream/downstream 引用，闭合 B1 双向闭包；无正文语义变更（DES-013 批次 B1） | 待评审 |
 | 1.0.0 | 2026-12-19 | 架构负责人 | 基于静态基线给出目标架构、持久层、迁移、异常、类型安全、Provider 统一入口、资料同步、登录注册视觉、安全审计与文档体系方案 | 待评审 |
 | 1.0.1 | 2026-12-19 | 架构负责人 | 补充 Casdoor（80c7d3f）对标事实：可借鉴的产品结构与明确不借鉴的实现反模式 | 待评审 |
@@ -61,8 +66,8 @@ classification: internal
 |---|---|---|---|
 | 查询构造器 | `internal/infra/postgres/querykit`（新增） | 生成 SELECT/COUNT/ORDER/LIMIT 片段，标识符白名单取自 Schema | 各仓储手写 WHERE 与 count SQL，谓词两处维护 |
 | 字段能力描述 | `contracts/registries/provider-fields.yaml`（新增） | 声明每类 Provider 的字段分组、必填、密级、校验 | 三套前端字段与三套后端校验 |
-| 资料字段策略 | `internal/domain/users/profile_policy.go`（新增） | 以字段为单位的可写性策略（自助/管理面） | 两条写路径各自校验 |
-| 品牌投影 | `web/src/shared/lib/branding.ts`（新增） | 把应用 UI 配置解析为唯一品牌描述符与主题令牌 | 登录、注册、定制页各自解析 |
+| 资料字段策略 | `internal/domain/users/profile_policy.go`（待建）（新增） | 以字段为单位的可写性策略（自助/管理面） | 两条写路径各自校验 |
+| 品牌投影 | `web/src/shared/lib/branding.ts`（待建）（新增） | 把应用 UI 配置解析为唯一品牌描述符与主题令牌 | 登录、注册、定制页各自解析 |
 
 新增构件必须是“薄”的：不引入框架、不改变领域模型、不新增运行时依赖。任何构件若需要超过 300 行核心逻辑，应重新评估是否可直接复用现有 `pagination`、`dialect`、`errors` 包。
 
@@ -148,7 +153,7 @@ func List[T any](ctx context.Context, q Querier, spec ListSpec, scan func(rows p
 
 现状已统一到 `internal/platform/errors` 与 `route.WriteError` 系列，问题是“错误码集合靠人工同步”。目标方案：
 
-1. **单一错误码表**：`contracts/registries/errors.yaml` 作为唯一来源，生成 Go 常量（`internal/platform/errors/codes_gen.go`）与前端类型（`web/src/shared/api/error-codes.ts`），两侧都禁止手写字符串。
+1. **单一错误码表**：`contracts/registries/errors.yaml` 作为唯一来源，生成 Go 常量（`internal/platform/errors/codes_gen.go`（待建））与前端类型（`web/src/shared/api/error-codes.ts`（待建）），两侧都禁止手写字符串。
 2. **协议面隔离**：管理面/认证面走 `route.WriteError`，OAuth 走 `WriteOAuthError`/`WriteProtocolError`/`WriteResourceError`，SCIM 走 `WriteSCIMError`，映射表按 surface 分开，禁止跨面复用响应契约。
 3. **异常分类**：`InvalidArgument`、`Unauthenticated`、`PermissionDenied`、`NotFound`、`Conflict`、`FailedPrecondition`、`RateLimited`、`Unavailable`、`Internal` 九类与 HTTP 状态一一对应，新增错误码必须声明所属类与可重试性。
 4. **前端呈现**：`useMutationError` 按 status 与 code 分发；所有错误必须落到用户可读文案（i18n key），未登记 code 走兜底文案并记日志，禁止把后端 `detail` 直出。
@@ -300,7 +305,7 @@ func List[T any](ctx context.Context, q Querier, spec ListSpec, scan func(rows p
 
 | 反模式 | Casdoor 事实 | 本项目约束 |
 |---|---|---|
-| 巨型类型分支表单 | `web/src/pages/ProviderEditPage.tsx` 1,997 行，含 91 处 `type ===` 分支 | 前端表单由 `provider-fields.yaml` 驱动渲染，禁止按类型堆叠分支 |
+| 巨型类型分支表单 | 原 ProviderEditPage 巨型组件 1,997 行（重构前路径，已拆分），含 91 处 `type ===` 分支 | 前端表单由 `provider-fields.yaml` 驱动渲染，禁止按类型堆叠分支 |
 | 巨型登录页 | `web/src/pages/auth/LoginPage.tsx` 1,986 行，含 4 处 `as any` | 本项目已按 Controller/View 拆分，继续禁止 `any` 与 `as any` |
 | 无严格分层 | 顶层为 `controllers/object/routers/service/util`，无依赖方向约束 | 保持 `domain → app → infra → transport` 单向依赖与模块边界门禁 |
 | 无声明式结构源 | 结构由 xorm 结构体标签反向定义 | 保持 `contracts/schema/*.yaml` 为唯一结构事实源与生成式迁移 |

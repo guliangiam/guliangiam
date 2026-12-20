@@ -188,9 +188,22 @@ func (h Handler) UpdateProfileWithRevision(ctx context.Context, organizationID, 
 // caller identity (organizationID/id) comes from the trusted session in the
 // route guard, never from the payload; email/phone are not part of the DTO.
 func (h Handler) UpdateSelfProfile(ctx context.Context, organizationID, id string, request UpdateSelfProfileRequest) error {
+	_, err := h.UpdateSelfProfileWithRevision(ctx, organizationID, id, request)
+	return err
+}
+
+// UpdateSelfProfileWithRevision applies the revision-guarded self-service edit
+// and returns the post-write revision so the client can refresh its baseline.
+// A missing revision fails with 428 and a stale one with 412 (DES-014).
+func (h Handler) UpdateSelfProfileWithRevision(ctx context.Context, organizationID, id string, request UpdateSelfProfileRequest) (int64, error) {
 	command := request.toCommand(id)
 	command.OrganizationID = organizationID
-	return h.Service.UpdateSelfProfile(ctx, command)
+	var revision int64
+	command.ResultRevision = &revision
+	if err := h.Service.UpdateSelfProfile(ctx, command); err != nil {
+		return 0, err
+	}
+	return revision, nil
 }
 
 // UpdateCollections replaces the user's writable JSONB collections (addresses,

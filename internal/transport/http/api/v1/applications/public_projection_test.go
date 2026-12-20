@@ -205,6 +205,8 @@ func assertPublicApplicationConsumptionFields(t *testing.T, body string) {
 		"formBackgroundUrlMobile",
 		"formOffset",
 		"signinMethods",
+		// 四态判定投影（DES-015 §4.5）：登录页只消费它，不重复实现判定。
+		"signinState",
 		"signinItems",
 		"signupItems",
 	}, keys, "public application projection must stay minimal")

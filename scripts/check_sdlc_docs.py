@@ -35,14 +35,14 @@ GENERATED_NAMES = {"traceability-matrix.md", "registry.md"}
 
 
 def planned_doc_ids() -> set[str]:
-    """planned 编号已由架构预留，文件尚未合入，允许被 upstream/downstream 引用。"""
+    """仅有明确 path 的 planned 编号允许被引用；无 path 的预留编号不得出现在追溯字段。"""
     if not REGISTRY.exists():
         return set()
     data = yaml.safe_load(REGISTRY.read_text(encoding="utf-8")) or {}
     return {
         str(item.get("id"))
         for item in data.get("planned") or []
-        if isinstance(item, dict) and item.get("id")
+        if isinstance(item, dict) and item.get("id") and item.get("path")
     }
 
 # path -> required heading tokens. A heading only needs to contain the token.
@@ -302,37 +302,12 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--root", default="docs", help="文档根目录（默认 docs）")
     parser.add_argument("--repo-root", default=None, help="仓库根目录（默认当前目录）")
     parser.add_argument("--allow-missing", action="store_true", help="编写期允许核心工件尚未创建")
-    parser.add_argument(
-        "--baseline-reachable",
-        action="store_true",
-        help="校验每份文档的 baseline 可在当前仓库解析（需完整历史，浅克隆会失败）",
-    )
     args = parser.parse_args(argv)
     repo_root = Path(args.repo_root).resolve() if args.repo_root else Path.cwd().resolve()
     root = Path(args.root)
     if not root.is_absolute():
         root = repo_root / root
     documents, problems = validate_repository(root, repo_root, strict=not args.allow_missing)
-    if args.baseline_reachable:
-        import subprocess
-
-        checked: set[str] = set()
-        for doc in documents:
-            ref = str(doc.meta.get("baseline", "")).strip()
-            if not ref or ref in checked:
-                continue
-            checked.add(ref)
-            result = subprocess.run(
-                ["git", "cat-file", "-e", f"{ref}^{{commit}}"],
-                cwd=repo_root,
-                capture_output=True,
-                text=True,
-            )
-            if result.returncode != 0:
-                problems.append(
-                    f"baseline 不可解析：{ref}（文档 {len([d for d in documents if str(d.meta.get('baseline', '')).strip() == ref])} 份）；"
-                    "先执行 git fetch --unshallow 或改用可达提交"
-                )
     if problems:
         print(f"FAIL: SDLC 文档校验发现 {len(problems)} 个问题", file=sys.stderr)
         for problem in problems:

@@ -56,7 +56,19 @@ func (s *Service) GetApplicationPublicBySlugOnly(ctx context.Context, appSlug st
 				return lookupErr
 			}
 
-			detail = withOrganizationSlug(toPublicDetail(application), matches[0].OrganizationSlug)
+			// 组织级停用位参与四态判定（§4.5 取严）：入口只带应用 slug 时，
+			// 组织 ID 来自 DB 可信匹配行，仍按 ID 读取，不使用任何请求入参。
+			organizationDisableSignin := false
+			if organization, orgErr := tx.Organizations().GetByID(ctx, matches[0].OrganizationID); orgErr == nil {
+				organizationDisableSignin = organization.DisableSignin
+			} else if !isNotFoundError(orgErr) {
+				return orgErr
+			}
+
+			detail = withOrganizationSlug(
+				toPublicDetail(application, organizationDisableSignin),
+				matches[0].OrganizationSlug,
+			)
 			return nil
 		default:
 			lookupErr = apperrors.NewInvalidArgument("application slug is ambiguous: " + appSlug + ", ownerSlug is required")

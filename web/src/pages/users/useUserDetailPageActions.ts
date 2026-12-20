@@ -40,6 +40,7 @@ import { HttpError, isHttpError } from "@/shared/api/http";
 import { serverErrorMessage } from "@/shared/lib/server-error";
 import { buildIdvReturnUrl, CloudAuthMetaError, collectMetaInfo } from "@/shared/lib/cloudauth-sdk";
 import { idvPendingStorageKey, useIdvPendingPolling } from "@/shared/hooks/useIdvPendingPolling";
+import { changedProfileFields } from "@/features/profile/profile-conflict";
 import { useSessionStore } from "@/features/session/session-store";
 import {
   clearTouchedFields,
@@ -645,7 +646,27 @@ export function useUserDetailPageActions({
         );
       }
     },
-    onError: (error, variables) => {
+    onError: async (error, variables) => {
+      // 412：打开表单后资料被其他写者推进过（DES-014 Q-PROFILE-03）。刷新到最新
+      // 快照并列「被他人修改的字段」，不把本地编辑静默盖上去。
+      if (isHttpError(error) && error.status === 412) {
+        await queryClient.refetchQueries({ queryKey: ["user"] });
+        const fresh = queryClient
+          .getQueriesData<UserDetail>({ queryKey: ["user"] })
+          .map(([, data]) => data)
+          .find((candidate) => candidate?.id === (variables.baselineUser?.id ?? user?.id));
+        const labels = (
+          variables.baselineUser && fresh ? changedProfileFields(variables.baselineUser, fresh) : []
+        )
+          .map((field) => t(`${field.namespace}:${field.labelKey}`))
+          .join(", ");
+        message.warning(
+          labels
+            ? t("resource:user.profileConflictWithFields", { fields: labels })
+            : t("resource:user.profileConflict"),
+        );
+        return;
+      }
       // 第一阶段失败时没有任何部分写入，不能重拉详情覆盖用户仍在编辑的表单；
       // 只有后续阶段失败（前面的阶段已落库）才刷新实际结果。
       if (!(error instanceof UserSaveStageError)) return;

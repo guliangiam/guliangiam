@@ -618,7 +618,7 @@ describe("UserDetailPage basic/account save", () => {
     api.updateUserProfile.mockRejectedValueOnce(new Error("profile unavailable"));
 
     await openTab(user, "resource:user.tabs.basic");
-    const homepage = await screen.findByLabelText("resource:user.homepage");
+    const homepage = await screen.findByLabelText("user.homepage");
     await user.clear(homepage);
     await user.type(homepage, "https://own-profile-draft.example.com");
     await user.click(screen.getByRole("button", { name: "save" }));
@@ -648,7 +648,7 @@ describe("UserDetailPage basic/account save", () => {
     api.updateUserProfile.mockResolvedValueOnce(5);
 
     await openTab(user, "resource:user.tabs.basic");
-    const homepage = await screen.findByLabelText("resource:user.homepage");
+    const homepage = await screen.findByLabelText("user.homepage");
     await user.clear(homepage);
     await user.type(homepage, "https://submitted.example.com");
     await user.click(screen.getByRole("button", { name: "save" }));
@@ -911,7 +911,7 @@ describe("UserDetailPage basic/account save", () => {
     );
 
     await openTab(user, "resource:user.tabs.basic");
-    const homepage = await screen.findByLabelText("resource:user.homepage");
+    const homepage = await screen.findByLabelText("user.homepage");
     await user.clear(homepage);
     await user.type(homepage, "https://authoritative-revision.example.com");
     await user.click(screen.getByRole("button", { name: "save" }));
@@ -940,7 +940,7 @@ describe("UserDetailPage profile-style saves", () => {
     const { invalidateSpy } = renderPage();
 
     await openTab(user, "resource:user.tabs.basic");
-    const homepage = await screen.findByLabelText("resource:user.homepage");
+    const homepage = await screen.findByLabelText("user.homepage");
     await user.clear(homepage);
     await user.type(homepage, "https://new.example.com");
     await user.click(screen.getByRole("button", { name: "save" }));
@@ -967,7 +967,7 @@ describe("UserDetailPage profile-style saves", () => {
       api.updateUserProfile.mockRejectedValueOnce(new HttpError(status, {}, "profile rejected"));
 
       await openTab(user, "resource:user.tabs.basic");
-      const homepage = await screen.findByLabelText("resource:user.homepage");
+      const homepage = await screen.findByLabelText("user.homepage");
       await user.clear(homepage);
       await user.type(homepage, "https://unsaved.example.com");
       invalidateSpy.mockClear();
@@ -978,9 +978,7 @@ describe("UserDetailPage profile-style saves", () => {
         expect(api.getUserByOrganizationSlugAndUsername.mock.calls.length).toBeGreaterThan(1),
       );
       expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ["user"] });
-      expect(screen.getByLabelText("resource:user.homepage")).toHaveValue(
-        "https://unsaved.example.com",
-      );
+      expect(screen.getByLabelText("user.homepage")).toHaveValue("https://unsaved.example.com");
       expect(invalidateSpy).not.toHaveBeenCalledWith({ queryKey: ["auth", "account"] });
     },
   );
@@ -1024,7 +1022,7 @@ describe("UserDetailPage profile-style saves", () => {
 
     // 2) Basic section: homepage change, then save again
     await openTab(user, "resource:user.tabs.basic");
-    const homepage = await screen.findByLabelText("resource:user.homepage");
+    const homepage = await screen.findByLabelText("user.homepage");
     await user.clear(homepage);
     await user.type(homepage, "https://new.example.com");
     await user.click(screen.getByRole("button", { name: "save" }));
@@ -1165,7 +1163,7 @@ describe("UserDetailPage cross-tab saves", () => {
     await user.type(externalId, "ext-2");
 
     await openTab(user, "resource:user.tabs.basic");
-    const homepage = await screen.findByLabelText("resource:user.homepage");
+    const homepage = await screen.findByLabelText("user.homepage");
     await user.clear(homepage);
     await user.type(homepage, "https://new.example.com");
     await user.click(screen.getByRole("button", { name: "save" }));
@@ -1182,7 +1180,7 @@ describe("UserDetailPage cross-tab saves", () => {
     renderPage();
 
     await openTab(user, "resource:user.tabs.basic");
-    const homepage = await screen.findByLabelText("resource:user.homepage");
+    const homepage = await screen.findByLabelText("user.homepage");
     await user.clear(homepage);
     await user.type(homepage, "https://new.example.com");
     await user.click(screen.getByRole("button", { name: "save" }));
@@ -1203,7 +1201,7 @@ describe("UserDetailPage cross-tab saves", () => {
     await user.clear(externalId);
 
     await openTab(user, "resource:user.tabs.basic");
-    const homepage = await screen.findByLabelText("resource:user.homepage");
+    const homepage = await screen.findByLabelText("user.homepage");
     await user.clear(homepage);
     await user.type(homepage, "https://new.example.com");
     await user.click(screen.getByRole("button", { name: "save" }));

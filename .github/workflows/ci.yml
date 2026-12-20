@@ -390,6 +390,14 @@ jobs:
         run: bash scripts/check-naming.sh
       - name: Registry sync check
         run: python3 scripts/check-registry-sync.py
+      - name: Provider field capability registry gate
+        run: python3 scripts/check-provider-fields.py
+      - name: Signin method registry gate
+        run: python3 scripts/check-signin-methods.py
+      - name: Deprecated permission key gate
+        run: python3 scripts/check-deprecated-permissions.py
+      - name: Revision handler gate
+        run: python3 scripts/check-revision-handlers.py
       - name: Document ID registry gate
         run: python3 scripts/check-doc-ids.py
       - name: Generated artifact zero-diff

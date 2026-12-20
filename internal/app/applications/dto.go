@@ -220,25 +220,29 @@ type ApplicationPublicDetail struct {
 	// AffiliationURL 是授权页「关联已有账号」的地址，由 prompt 页直接消费
 	// （web/src/shared/lib/auth-prompt.ts 按 `|` 拆成绑定页/选择页两段）。
 	// 它与 signupUrl 同为公开入口链接，不属于内部覆盖地址。
-	AffiliationURL          string                    `json:"affiliationUrl"`
-	TermsOfUse              string                    `json:"termsOfUse"`
-	PrivacyPolicy           string                    `json:"privacyPolicy"`
-	OrgChoiceMode           string                    `json:"orgChoiceMode"`
-	SigninHTML              string                    `json:"signinHtml"`
-	SignupHTML              string                    `json:"signupHtml"`
-	HeaderHTML              string                    `json:"headerHtml"`
-	FooterHTML              string                    `json:"footerHtml"`
-	CustomCSS               string                    `json:"customCss"`
-	CustomHeader            string                    `json:"customHeader"`
-	FormCSS                 string                    `json:"formCss"`
-	FormCSSMobile           string                    `json:"formCssMobile"`
-	FormSideHTML            string                    `json:"formSideHtml"`
-	FormBackgroundURL       string                    `json:"formBackgroundUrl"`
-	FormBackgroundURLMobile string                    `json:"formBackgroundUrlMobile"`
-	FormOffset              string                    `json:"formOffset"`
-	SigninMethods           []string                  `json:"signinMethods"`
-	SigninItems             []domain.SigninItemConfig `json:"signinItems"`
-	SignupItems             []domain.SignupItem       `json:"signupItems"`
+	AffiliationURL          string   `json:"affiliationUrl"`
+	TermsOfUse              string   `json:"termsOfUse"`
+	PrivacyPolicy           string   `json:"privacyPolicy"`
+	OrgChoiceMode           string   `json:"orgChoiceMode"`
+	SigninHTML              string   `json:"signinHtml"`
+	SignupHTML              string   `json:"signupHtml"`
+	HeaderHTML              string   `json:"headerHtml"`
+	FooterHTML              string   `json:"footerHtml"`
+	CustomCSS               string   `json:"customCss"`
+	CustomHeader            string   `json:"customHeader"`
+	FormCSS                 string   `json:"formCss"`
+	FormCSSMobile           string   `json:"formCssMobile"`
+	FormSideHTML            string   `json:"formSideHtml"`
+	FormBackgroundURL       string   `json:"formBackgroundUrl"`
+	FormBackgroundURLMobile string   `json:"formBackgroundUrlMobile"`
+	FormOffset              string   `json:"formOffset"`
+	SigninMethods           []string `json:"signinMethods"`
+	// SigninState 是四态判定的服务端投影（DES-015 §4.5）：前端只消费它，不重复实现
+	// 判定。口令是否可用、是否需要强制 MFA、停用来源都在这里一次算清，避免登录页与
+	// 管理面各自推导导致「页面能点、接口拒绝」。
+	SigninState domain.SigninStateProjection `json:"signinState"`
+	SigninItems []domain.SigninItemConfig    `json:"signinItems"`
+	SignupItems []domain.SignupItem          `json:"signupItems"`
 }
 
 type ApplicationCustomScopeItem struct {

@@ -128,6 +128,11 @@ iam:
     casbin_resource: "providers"
     frontend_prefix: "provider"
     scenario: "身份提供商配置：GET=read，POST/PATCH/测试/启用归 write，DELETE=delete；前端 action 前缀为单数 provider"
+  provider-configs:
+    actions: [read, write, delete]
+    casbin_resource: "provider-configs"
+    frontend_prefix: "provider-configs"
+    scenario: "DES-016 权限键收敛后的统一键：验证码/人脸识别/通知渠道三类供应商配置共用 provider-configs:{read,write,delete}，跨 kind 一致授权。PEP 先判统一键，未通过再回退被 deprecated 的旧键（captcha-providers / face-id-providers / notification-providers），且旧键仅在请求 kind 命中其 kind_scope 时生效；kind 无法确定时不回退（fail-close 403）。路由 x-permission 已切至统一键，旧键条目保留至兼容窗口结束"
   roles:
     actions: [read, write]
     casbin_resource: "roles"
@@ -152,17 +157,29 @@ iam:
     actions: [read, write, delete]
     casbin_resource: "captcha-providers"
     frontend_prefix: "captcha-provider"
-    scenario: "安全扩展：验证码供应商配置；GET=read，POST/PATCH 归 write，DELETE 归 delete（PEP 按 HTTP 方法派生 delete，路由声明 captcha-providers:delete；内置 editor 仅 read/write，operator 经 *:delete 可删，前端 action 前缀为单数 captcha-provider）"
+    status: deprecated
+    deprecated_since: "2026-12-19"
+    replaced_by: "provider-configs"
+    kind_scope: "captcha"
+    scenario: "【已弃用，兼容窗口 2 个 minor】安全扩展：验证码供应商配置；GET=read，POST/PATCH 归 write，DELETE 归 delete（PEP 按 HTTP 方法派生 delete，路由声明已切至 provider-configs:delete）。旧键仅在请求 kind=captcha 时由 PEP 回退接受，跨 kind 一律 403；内置 editor 仅 read/write，operator 经 *:delete 可删"
   face-id-providers:
     actions: [read, write, delete]
     casbin_resource: "face-id-providers"
     frontend_prefix: "face-id-provider"
-    scenario: "安全扩展：人脸识别供应商配置；GET=read，POST/PATCH 归 write，DELETE 归 delete（PEP 按 HTTP 方法派生 delete，路由声明 face-id-providers:delete；内置 editor 仅 read/write，operator 经 *:delete 可删，前端 action 前缀为单数 face-id-provider）"
+    status: deprecated
+    deprecated_since: "2026-12-19"
+    replaced_by: "provider-configs"
+    kind_scope: "face-id"
+    scenario: "【已弃用，兼容窗口 2 个 minor】安全扩展：人脸识别供应商配置；GET=read，POST/PATCH 归 write，DELETE 归 delete（PEP 按 HTTP 方法派生 delete，路由声明已切至 provider-configs:delete）。旧键仅在请求 kind=face-id 时由 PEP 回退接受，跨 kind 一律 403；内置 editor 仅 read/write，operator 经 *:delete 可删"
   notification-providers:
     actions: [read, write, delete]
     casbin_resource: "notification-providers"
     frontend_prefix: "notification-provider"
-    scenario: "安全扩展：通知渠道供应商配置；GET=read，POST/PATCH 归 write，DELETE 归 delete（PEP 按 HTTP 方法派生 delete，路由声明 notification-providers:delete；内置 editor 仅 read/write，operator 经 *:delete 可删，前端 action 前缀为单数 notification-provider）"
+    status: deprecated
+    deprecated_since: "2026-12-19"
+    replaced_by: "provider-configs"
+    kind_scope: "notification"
+    scenario: "【已弃用，兼容窗口 2 个 minor】安全扩展：通知渠道供应商配置；GET=read，POST/PATCH 归 write，DELETE 归 delete（PEP 按 HTTP 方法派生 delete，路由声明已切至 provider-configs:delete）。旧键仅在请求 kind=notification 时由 PEP 回退接受，跨 kind 一律 403；内置 editor 仅 read/write，operator 经 *:delete 可删"
   notifications:
     actions: [read, write]
     casbin_resource: "notifications"

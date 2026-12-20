@@ -76,10 +76,10 @@ describe("UserProfileTab organization account items", () => {
       Bio: { visible: false, disabled: false, regex: "" },
     });
 
-    expect(screen.getByLabelText("resource:user.homepage")).toBeDisabled();
-    expect(screen.queryByLabelText("resource:user.education")).not.toBeInTheDocument();
+    expect(screen.getByLabelText("user.homepage")).toBeDisabled();
+    expect(screen.queryByLabelText("user.education")).not.toBeInTheDocument();
     expect(screen.queryByLabelText("language")).not.toBeInTheDocument();
-    expect(screen.queryByLabelText("resource:user.bio")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("user.bio")).not.toBeInTheDocument();
   });
 
   it("blocks submission when a visible profile field violates the organization regex", async () => {
@@ -90,7 +90,7 @@ describe("UserProfileTab organization account items", () => {
 
     await user.click(screen.getByRole("button", { name: "submit-profile" }));
 
-    expect(await screen.findByText("resource:form.invalidFormat")).toBeInTheDocument();
+    expect(await screen.findByText("form.patternInvalid")).toBeInTheDocument();
     await waitFor(() => expect(onFinish).not.toHaveBeenCalled());
   });
 

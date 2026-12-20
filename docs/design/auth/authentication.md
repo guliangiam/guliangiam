@@ -1,7 +1,7 @@
 ---
 doc_id: GL-IAM-DES-003
 title: 认证、多因素凭据与会话安全
-version: 1.0.0
+version: 1.0.1
 status: draft
 owner: 认证技术负责人
 approver: null
@@ -9,6 +9,7 @@ baseline: b90e114
 upstream:
 - GL-IAM-DES-001
 downstream:
+- GL-IAM-DES-015
 - GL-IAM-TST-001
 related:
 - docs/requirements/functional.md
@@ -44,6 +45,7 @@ classification: internal
 
 | 版本 | 日期 | 编制/修改角色 | 修改说明 | 评审/批准 |
 |---|---|---|---|---|
+| 1.0.1 | 2026-12-19 | 文档工程师 | front matter `downstream` 补 UX 设计文档引用（DES-014/015/016），闭合双向追溯；无正文语义变更 | 待评审 |
 | 1.0.0 | 2026-12-13 | 认证技术负责人 | 建立密码、验证码、MFA、Passkey、QR、Face ID、社交登录、步骤增强和会话生命周期设计 | 待评审 |
 
 ## 1. 范围与需求映射

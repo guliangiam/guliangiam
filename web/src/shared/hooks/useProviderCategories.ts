@@ -1,5 +1,6 @@
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
+import { providerFieldFamily, type ProviderCredentialFields } from "@/shared/lib/provider-fields";
 
 // ─────────────────────────────────────────────
 // Provider Category Definitions
@@ -472,7 +473,7 @@ export function captchaKindToUIType(kind: string): string {
 // ─────────────────────────────────────────────
 
 /** Which of clientId / clientSecret the common "credentials" section renders. */
-export type ProviderCredentialFields = { clientId: boolean; clientSecret: boolean };
+export type { ProviderCredentialFields };
 
 /**
  * The credentials section only renders fields that have no other editable
@@ -482,15 +483,17 @@ export type ProviderCredentialFields = { clientId: boolean; clientSecret: boolea
  * - Scan edits clientSecret as "App Secret" in its dynamic section; its
  *   clientId has no dynamic control, so it stays here.
  * - OAuth/OIDC edit both fields in their dynamic section (the section is hidden).
+ *
+ * 能力来源已收敛到 `contracts/registries/provider-fields.yaml` 的前端投影
+ * （DES-016 §5.1）；本函数只做兼容转发，不要在此重新维护类别分支。
  */
 export function categoryCredentialFields(category: string): ProviderCredentialFields {
-  if (category === "Scan") return { clientId: true, clientSecret: false };
-  return { clientId: false, clientSecret: false };
+  return providerFieldFamily(category).credentials;
 }
 
 /** Whether the category supports user mapping (OAuth/SAML/OIDC) */
 export function categorySupportsUserMapping(category: string): boolean {
-  return ["OAuth", "SAML", "OIDC"].includes(category);
+  return providerFieldFamily(category).userMapping;
 }
 
 // ─────────────────────────────────────────────

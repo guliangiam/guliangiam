@@ -10,40 +10,8 @@
 # - ID 不复用、不改义；path 变化保留同一条目并更新 path，不新增同 ID 条目。
 # - 阶段码集合：GOV/BIZ/REQ/ARC/DBD/DES/ENG/TST/OPS/REL/SEC/ADR。
 version: 1
-updated: '2026-12-19'
-planned:
-- id: GL-IAM-DES-014
-  stage: DES
-  title: 待架构师分配
-  path: null
-  owner: 架构负责人
-  note: 编号预留，未分配标题与路径；分配时补 title/path，不得改义
-- id: GL-IAM-DES-015
-  stage: DES
-  title: 待架构师分配
-  path: null
-  owner: 架构负责人
-  note: 编号预留，未分配标题与路径；分配时补 title/path，不得改义
-- id: GL-IAM-DES-016
-  stage: DES
-  title: 提供商统一新建入口
-  slug: provider-unified-entry
-  path: null
-  owner: 产品负责人
-  note: 语义为"提供商统一新建入口"（provider-unified-entry），非 Provider 双轨字段映射；文档在 UX 分支，合入后转 active
-- id: GL-IAM-DBD-006
-  stage: DBD
-  title: 持久层标准化与迁移预检
-  path: docs/database/gap-register.md
-  owner: DBA/架构
-  note: 源文件在 feature/db-persistence-standardization（be8bde2），改名 gap-register.md；DB
-    分支合并前保持 planned，合并后转 active
-- id: GL-IAM-DBD-007
-  stage: DBD
-  title: 数据库接管计划
-  path: docs/database/db-takeover-plan.md
-  owner: DBA/架构
-  note: 数据库工程师在 DB 分支登记；文件合入后转 active
+updated: '2026-12-20'
+planned: []
 active:
 - id: GL-IAM-ADR-000
   stage: ADR
@@ -209,6 +177,22 @@ active:
   stage: ADR
   title: 会话 Cookie 凭据与内部会话主键分离
   path: docs/adr/ADR-040-session-cookie-credential-hash.md
+- id: GL-IAM-ADR-041
+  stage: ADR
+  title: querykit 作为持久层查询与批量写入的唯一装配点
+  path: docs/adr/ADR-041-querykit-persistence-abstraction.md
+- id: GL-IAM-ADR-042
+  stage: ADR
+  title: 错误码单一源：注册表、生成物与写入器边界
+  path: docs/adr/ADR-042-error-code-single-source.md
+- id: GL-IAM-ADR-043
+  stage: ADR
+  title: Provider 字段能力注册表、七分区与 kind 作用域权限键
+  path: docs/adr/ADR-043-provider-fields-permission-keys.md
+- id: GL-IAM-ADR-044
+  stage: ADR
+  title: 租户品牌定制：净化、作用域、CSP 与对比度
+  path: docs/adr/ADR-044-branding-sanitization-scope.md
 - id: GL-IAM-ARC-001
   stage: ARC
   title: 架构导航与事实源
@@ -273,6 +257,14 @@ active:
   stage: DBD
   title: 持久化仓储、事务、方言移植与真实数据库准入
   path: docs/database/persistence-portability.md
+- id: GL-IAM-DBD-006
+  stage: DBD
+  title: 持久层与迁移差距登记册：分类、影响面、OPEN 映射与复验方式
+  path: docs/database/gap-register.md
+- id: GL-IAM-DBD-007
+  stage: DBD
+  title: 数据库与持久层接管计划：只读审计、缺口优先级、文件所有权与交接契约
+  path: docs/database/db-takeover-plan.md
 - id: GL-IAM-DES-001
   stage: DES
   title: 详细设计导航与锚点规则
@@ -325,6 +317,18 @@ active:
   stage: DES
   title: 重构文档逐篇审查与重签计划
   path: docs/design/refactor/doc-review-plan.md
+- id: GL-IAM-DES-014
+  stage: DES
+  title: 账户中心与用户详情资料信息架构规格
+  path: docs/design/ux/profile-information-architecture.md
+- id: GL-IAM-DES-015
+  stage: DES
+  title: 登录注册与应用界面定制视觉交互规格
+  path: docs/design/ux/auth-branding-experience.md
+- id: GL-IAM-DES-016
+  stage: DES
+  title: 提供商统一新建入口交互与视觉规格
+  path: docs/design/ux/provider-unified-entry.md
 - id: GL-IAM-ENG-001
   stage: ENG
   title: SDLC 文档治理与编号规则

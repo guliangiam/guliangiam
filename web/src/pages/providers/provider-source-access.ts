@@ -12,6 +12,21 @@ export const UNIFIED_PROVIDER_WRITE: ProviderPermission = {
   resource: "providers",
 };
 
+/**
+ * DES-016 权限键收敛：验证码/人脸识别/通知渠道三类供应商配置的写与删在兼容窗口
+ * 内同时接受统一键 `provider-configs:*`。身份提供商（source=unified）不在收敛
+ * 范围，必须继续持有 `provider:*`，否则「统一键顺带放开身份提供商」会成为越权。
+ */
+const UNIFIED_CONFIG_WRITE: ProviderPermission = {
+  action: "provider-configs:write",
+  resource: "provider-configs",
+};
+
+const UNIFIED_CONFIG_DELETE: ProviderPermission = {
+  action: "provider-configs:delete",
+  resource: "provider-configs",
+};
+
 const SOURCE_WRITE: Record<UnifiedProviderSource, ProviderPermission> = {
   unified: UNIFIED_PROVIDER_WRITE,
   captcha: { action: "captcha-provider:write", resource: "captcha-providers" },
@@ -60,14 +75,20 @@ export function canWriteProviderSource(
   checker: PermissionChecker,
   source: UnifiedProviderSource,
 ): boolean {
-  return hasProviderPermission(checker, providerSourceWritePermission(source));
+  if (hasProviderPermission(checker, providerSourceWritePermission(source))) {
+    return true;
+  }
+  return source !== "unified" && hasProviderPermission(checker, UNIFIED_CONFIG_WRITE);
 }
 
 export function canDeleteProviderSource(
   checker: PermissionChecker,
   source: UnifiedProviderSource,
 ): boolean {
-  return hasProviderPermission(checker, providerSourceDeletePermission(source));
+  if (hasProviderPermission(checker, providerSourceDeletePermission(source))) {
+    return true;
+  }
+  return source !== "unified" && hasProviderPermission(checker, UNIFIED_CONFIG_DELETE);
 }
 
 export type ProviderCreateSource = "unified" | "dedicated";
@@ -101,7 +122,16 @@ export function canCreateProviderCategory(
   category: string | null | undefined,
   source?: string | null,
 ): boolean {
-  return hasProviderPermission(checker, resolveProviderCreatePermission(category, source));
+  if (hasProviderPermission(checker, resolveProviderCreatePermission(category, source))) {
+    return true;
+  }
+  // 收敛后的统一键覆盖三类供应商配置；未指定类别（/providers/new 初始化）与
+  // 身份提供商类别仍要求 provider:write。
+  const isDedicatedCategory =
+    category === "Captcha" ||
+    category === "FaceId" ||
+    (category === "Notification" && source !== "unified");
+  return isDedicatedCategory && hasProviderPermission(checker, UNIFIED_CONFIG_WRITE);
 }
 
 export function canCreateUnifiedProvider(checker: PermissionChecker): boolean {
@@ -111,6 +141,7 @@ export function canCreateUnifiedProvider(checker: PermissionChecker): boolean {
 export function canCreateAnyProvider(checker: PermissionChecker): boolean {
   return (
     canCreateUnifiedProvider(checker) ||
+    hasProviderPermission(checker, UNIFIED_CONFIG_WRITE) ||
     canCreateProviderCategory(checker, "Captcha") ||
     canCreateProviderCategory(checker, "Notification") ||
     canCreateProviderCategory(checker, "Notification", "unified") ||

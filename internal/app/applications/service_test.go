@@ -227,19 +227,27 @@ func (r *mockApplicationRepo) GetRegistrationAccessTokenHash(_ context.Context, 
 type testUnitOfWork struct {
 	audituow.AuditUOW
 	appRepo *mockApplicationRepo
+	// orgRepo 供需要组织级停用位（四态判定）的公开投影用例使用；
+	// 不设置时 Organizations() 返回 nil，相关用例必须显式提供。
+	orgRepo *appTestOrgRepo
 	records recordsdomain.Repository
 }
 
 func (u *testUnitOfWork) Outbox() domainoutbox.Repository { return u.OutboxOrNoop(nil) }
 
-func (u testUnitOfWork) AuthorizationCodes() authorizationcodedomain.Repository       { return nil }
-func (u testUnitOfWork) Consents() consentdomain.Repository                           { return nil }
-func (u testUnitOfWork) Gateway() gatewaydomain.Repository                            { return nil }
-func (u testUnitOfWork) Groups() groupsdomain.Repository                              { return nil }
-func (u testUnitOfWork) Invitations() invitationsdomain.Repository                    { return nil }
-func (u testUnitOfWork) Applications() domain.Repository                              { return u.appRepo }
-func (u testUnitOfWork) MfaChallenges() mfachallengedomain.Repository                 { return nil }
-func (u testUnitOfWork) Organizations() orgdomain.Repository                          { return nil }
+func (u testUnitOfWork) AuthorizationCodes() authorizationcodedomain.Repository { return nil }
+func (u testUnitOfWork) Consents() consentdomain.Repository                     { return nil }
+func (u testUnitOfWork) Gateway() gatewaydomain.Repository                      { return nil }
+func (u testUnitOfWork) Groups() groupsdomain.Repository                        { return nil }
+func (u testUnitOfWork) Invitations() invitationsdomain.Repository              { return nil }
+func (u testUnitOfWork) Applications() domain.Repository                        { return u.appRepo }
+func (u testUnitOfWork) MfaChallenges() mfachallengedomain.Repository           { return nil }
+func (u testUnitOfWork) Organizations() orgdomain.Repository {
+	if u.orgRepo == nil {
+		return nil
+	}
+	return u.orgRepo
+}
 func (u testUnitOfWork) Permissions() permissiondomain.Repository                     { return nil }
 func (u testUnitOfWork) Providers() providerdomain.Repository                         { return nil }
 func (u testUnitOfWork) Certs() certdomain.Repository                                 { return nil }
@@ -524,8 +532,10 @@ func TestService_PatchApplication_PersistsNestedConfigs(t *testing.T) {
 	if len(updated.ProviderItems) != 1 || updated.ProviderItems[0].Provider != "prov-1" {
 		t.Errorf("ProviderItems = %+v, want the submitted provider row", updated.ProviderItems)
 	}
-	if len(updated.SigninMethods) != 1 || updated.SigninMethods[0] != "Password" {
-		t.Errorf("SigninMethods = %v, want [Password]", updated.SigninMethods)
+	// 写侧只落规范键（DES-015 §4.5）：提交的历史展示值 "Password" 必须被规范化，
+	// 否则四态判定要额外兼容两种写法，读侧 fail-close 会误伤已有配置。
+	if len(updated.SigninMethods) != 1 || updated.SigninMethods[0] != "password" {
+		t.Errorf("SigninMethods = %v, want [password]", updated.SigninMethods)
 	}
 	if len(updated.SigninItems) != 1 || updated.SigninItems[0].Name != "Username" {
 		t.Errorf("SigninItems = %+v, want the submitted signin item", updated.SigninItems)
