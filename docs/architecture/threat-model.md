@@ -1,7 +1,7 @@
 ---
 doc_id: GL-IAM-ARC-006
 title: 威胁模型、STRIDE 分析与残余风险
-version: 1.18.0
+version: 1.19.1
 status: draft
 owner: 安全负责人
 approver: null
@@ -10,6 +10,7 @@ upstream:
 - GL-IAM-ARC-001
 downstream:
 - GL-IAM-DES-001
+- GL-IAM-DES-017
 - GL-IAM-SEC-000
 related:
 - docs/architecture/security-architecture.md
@@ -60,6 +61,8 @@ classification: internal
 | 1.16.0 | 2026-12-20 | 文档工程师 | 按测试工程师最新基线：HTTP E2E 46 例（44 通过 / 2 失败）；覆盖 538/780 = 68.97%（2xx 224、仅 4xx 301、仅 5xx 13）；F7 `privacy/consents` 500；F8 为 11×500 + 1×400（`actions/{id}/versions` 400/404 契约待统一）；修复后判据 46/46；结论仍不通过 | 待评审 |
 | 1.17.0 | 2026-12-20 | 文档工程师 | 数据库收尾：备份恢复 PASS（166 表行数/md5/账本/授权指纹一致）；PG 23/23、MySQL 74 包 ok；Redis 探针 429（P2）与启动/运行期语义不一致（F2，待架构裁决）；根包 `internal/infra/postgres` 变量口径缺口；GaussDB/openGauss/KingbaseES 无实例未验证；结论仍不通过 | 待评审 |
 | 1.18.0 | 2026-12-20 | 文档工程师 | 回填 ADR-019 1.1.0：Redis 故障时 `/healthz`/`/livez`/`/readyz` 状态码不变（`/metrics` 仍走 ops token，无 Token 401 属预期）、业务 fail-close 429、`/readyz` 200+degraded、启动不 fail-fast，新增 `RATE_LIMIT_REDIS_FAILURE_MODE`；断连演练/阈值校准 open；结论仍不通过 | 待评审 |
+| 1.19.0 | 2026-12-20 | 架构负责人 | 增加通知渠道冒充、明文凭据与通知轰炸三类威胁映射 | 待评审 |
+| 1.19.1 | 2026-12-21 | 架构负责人 | 合并 develop：front matter `downstream` 补 DES-017，闭合通知设计上下游互指；无正文语义变更 | 待评审 |
 
 ## 资产、对手与安全假设
 
@@ -151,6 +154,11 @@ B1 的关键是不可信输入、会话与协议身份；B2 的关键是主体�
 | **Outbox/事件：伪造、重放、乱序、毒消息、租约接管** | 同事务事件、签名 webhook、租约、SKIP LOCKED、owner+revision fencing、死信 | 不保证恰好一次；handler 非幂等会重复副作用；独立 worker 注册不全；MySQL 断连/死锁/双实例 E2E 未完成。AC-OUTBOX-001/002/003；OPEN-API-106；SEC-003 F-SEC-003-03 |
 | **密钥与备份：KMS 失效、密钥表误当运行真源、备份被解密/篡改** | 生产软件 KEK 闸门、AAD/版本、缺钥失败关闭、备份 AES-GCM 与 SHA-256、角色非超级检查 | BYOK/HYOK、轮换调度和真实 KMS 演练未完成；keys 表不参与签发；备份脚本不自动 PITR，恢复未复跑；备份与密钥若同域失陷会放大。AC-KEY-001..004、AC-DR-001；OPEN-API-39/96；SEC-004 F-SEC-004-02 |
 | **供应链与运维：依赖/镜像/IaC 投毒、未授权发布或日志泄露** | CI 依赖审计、gosec/govulncheck、Trivy、SBOM、非 root 镜像、Ops token、注册表/契约门禁；B4 的构建产物进入部署前需保留摘要与签名证据 | 历史 release digest、签名验证与生产准入未核验；pnpm 版本存在不一致；可观测平台与 CI 备份的权限需独立审计。AC-SEC-006；部署侧发布 digest、签名和 CI/监控权限需另行验收；SEC-001 F-SEC-001-01、SEC-003 F-SEC-003-08（F5 已关闭，Playwright 24/24） |
+| **Spoofing：第三方 IM 绑定的外部身份冒充** | 现有绑定仅做“本人声明”校验 | `[代码事实]` `UpsertChannelBinding` 无条件写 `verified=true`（`internal/app/usernotifications/preferences.go`），`verified` 不由验证结果决定，任一持有会话的用户可把任意 openid/UserID 绑到自身，导致通知投递到他人账号或他人无法接收。AC-NOTIF-007；DES-017 §10 |
+| **Information Disclosure：通知凭据与收件人泄露** | `access_token` 已信封加密并纳入轮换；读取投影有脱敏工具 | `[代码事实]` `notification_providers.config` 中的 SMTP 口令、公众号 `app_secret`、第三方 `api_key` 仍为明文；投递台账对管理员原样返回收件人；Provider 审计 actor/ip/ua/request_id/trace_id 为空。日志虽掩码收件人，但未记录 Provider 消息 ID，排障与举证能力不足。AC-NOTIF-006/008；DES-017 §6.4、§12 |
+| **Denial of Service：通知通道被用于骚扰与成本放大** | 站内信必达、验证码类限频（SEC-012） | 通知发布与投递无限频、无收件人日上限、无事件去重窗口，攻击者可用触发型事件（失败登录、工单回复、邀请）向受害者批量发送短信/邮件并放大渠道成本；多副本重复投递会进一步放大。AC-NOTIF-005；DES-017 §8 |
+| **密钥与备份：KMS 失效、密钥表误当运行真源、备份被解密/篡改** | 生产软件 KEK 闸门、AAD/版本、缺钥失败关闭、备份 AES-GCM 与 SHA-256、角色非超级检查 | BYOK/HYOK、轮换调度和真实 KMS 演练未完成；keys 表不参与签发；备份脚本不自动 PITR，恢复未复跑；备份与密钥若同域失陷会放大。AC-KEY-001..004、AC-DR-001；OPEN-API-39/96 |
+| **供应链与运维：依赖/镜像/IaC 投毒、未授权发布或日志泄露** | CI 依赖审计、gosec/govulncheck、Trivy、SBOM、非 root 镜像、Ops token、注册表/契约门禁 | 历史 release digest、签名验证与生产准入未核验；pnpm 版本存在不一致；可观测平台与 CI 备份的权限需独立审计。AC-SEC-006；部署侧发布 digest、签名和 CI/监控权限需另行验收 |
 
 ## 纵深防御测试与残余风险处置
 

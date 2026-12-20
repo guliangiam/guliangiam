@@ -16,6 +16,11 @@ type BatchDeleteRequest struct {
 	IDs []string `json:"ids"`
 }
 
+// BatchReadRequest 一次把选中的通知置为已读。
+type BatchReadRequest struct {
+	IDs []string `json:"ids"`
+}
+
 type PreferencesRequest struct {
 	Preferences []PreferenceItemRequest `json:"preferences"`
 }

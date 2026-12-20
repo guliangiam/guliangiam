@@ -118,11 +118,17 @@ var schemaDDLV32 string
 //go:embed schema_sql/V33__access_lifecycle_agents.sql
 var schemaDDLV33 string
 
+//go:embed schema_sql/V34__notification_channel_bindings_notification_channel.sql
+var schemaDDLV34 string
+
 //go:embed rollback_sql/V27__add_session_credentials.down.sql
 var schemaDownV27 string
 
 //go:embed rollback_sql/V33__access_lifecycle_agents.down.sql
 var schemaDownV33 string
+
+//go:embed rollback_sql/V34__notification_channel_bindings_notification_channel.down.sql
+var schemaDownV34 string
 
 //go:embed seed_sql/V1__guliangiam_seed_init.sql
 var seedDML string
@@ -169,6 +175,9 @@ var legacySeedBootstrapAdminHashes = []string{
 // V7 ck_providers_kind 将 providers.kind 闭集扩展 tencent_idv（腾讯云实人认证适配器）。
 // V33 access_lifecycle_agents 为 68 个缺失支撑索引的外键列补建单列索引（DES-011 §2.3：
 // 外键列必须有支撑索引），只新增索引、不改列，回滚即删除这些索引。
+// V34 notification_channel_bindings_notification_channel 落地通知与多渠道触达数据模型
+// （DBD-008 / DES-017 / ADR-041）：新增投递台账、模板与版本、事件目录、渠道策略、
+// 抑制与事件偏好等表，并为渠道绑定补状态机列与部分唯一约束。
 //
 // 数据迁移链（version 自 1 起独立于结构链，kind=data 内按 version 升序；
 // 所有 structure 先跑完，再跑全部 data，由 sort.SliceStable 按 kind 优先度保证）:
@@ -217,6 +226,7 @@ var migrations = []db.Migration{
 	{Kind: db.KindStructure, Version: 31, Name: "user_profiles_user_profiles", SQL: schemaDDLV31},
 	{Kind: db.KindStructure, Version: 32, Name: "casbin_users_admin_backfill", SQL: schemaDDLV32},
 	{Kind: db.KindStructure, Version: 33, Name: "access_lifecycle_agents", SQL: schemaDDLV33, DownSQL: schemaDownV33},
+	{Kind: db.KindStructure, Version: 34, Name: "notification_channel_bindings_notification_channel", SQL: schemaDDLV34, DownSQL: schemaDownV34},
 	{Kind: db.KindData, Version: 1, Name: "guliangiam_seed_init", SQL: seedDML},
 	{Kind: db.KindData, Version: 2, Name: "admin_profile_enrich", SQL: dataEnrichV2},
 }

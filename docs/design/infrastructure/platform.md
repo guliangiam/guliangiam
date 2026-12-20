@@ -1,7 +1,7 @@
 ---
 doc_id: GL-IAM-DES-007
 title: 平台基础设施：事务、幂等、审计、Outbox、密钥与适配器
-version: 1.0.0
+version: 1.1.1
 status: draft
 owner: 平台技术负责人
 approver: null
@@ -11,6 +11,7 @@ upstream:
 - GL-IAM-DES-001
 downstream:
 - GL-IAM-TST-001
+- GL-IAM-DES-017
 related:
 - docs/requirements/functional.md
 - docs/requirements/data.md
@@ -59,6 +60,8 @@ classification: internal
 | 版本 | 日期 | 编制/修改角色 | 修改说明 | 评审/批准 |
 |---|---|---|---|---|
 | 1.0.0 | 2026-12-13 | 平台技术负责人 | 建立 UoW、幂等、审计、Outbox、缓存、密钥、Provider、通知、存储与后台任务设计 | 待评审 |
+| 1.1.0 | 2026-12-20 | 架构负责人 | §8.2 增加十一条要求逐条符合性判定与 DES-010 指针 | 待评审 |
+| 1.1.1 | 2026-12-21 | 架构负责人 | 合并 develop：front matter `downstream` 补 DES-017（通知设计重编号后），闭合上下游互指；无正文语义变更 | 待评审 |
 
 ## 1. 平台职责与需求映射
 
@@ -232,6 +235,8 @@ Provider 缓存按租户、类型和配置版本隔离；一致性 Worker 处理
 通知 Provider 包括邮件、短信和 IM 推送，通知模板和事件按 `notification-events.yaml` 与当前注册表管理。业务用例只创建通知事实/Outbox，Worker 解析租户 Provider、模板、语言、收件人和频控后发送。收件人地址、验证码和安全链接属于敏感数据，日志只保留脱敏目标和 Provider 消息 ID。
 
 重试需使用通知事件 ID 和 Provider 幂等能力（若支持），避免重复发送验证码、重置链接或支付通知。模板渲染对变量做转义，链接使用可信基址和短期 token；模板修改需版本、审计和测试。站内信/Inbox 与外部推送是不同投递渠道，站内信写入成功不代表邮件/短信已送达；统一通知中心的产品边界和 OPEN-FE-09 不能由一个列表页替代。
+
+`[代码事实]` 本节十一条要求（Provider 类型覆盖、事件与模板登记、用例只写事实、Worker 解析 Provider/模板/语言/收件人/频控、收件人属敏感数据、日志只留脱敏目标与 Provider 消息 ID、重试幂等、变量转义、可信基址与短期 token、模板版本与审计、站内信与外部推送分离）当前按“已成立方面”计数仅五条成立、按整条要求严格判定仅两条完全成立。逐条判定、差距台账、目标架构、分期迁移与验收口径统一在 [DES-010 通知与多渠道触达](notification.md)，本节不复制第二份实现状态；渠道编排与投递可靠性的决策理由见 [ADR-045](../../adr/ADR-045-notification-channel-orchestration.md)，结构提案见 [通知数据模型提案](../../database/notification-model-proposal.md)。
 
 ### 8.3 文件与对象存储
 

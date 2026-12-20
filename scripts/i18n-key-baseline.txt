@@ -59,11 +59,6 @@ web/src/pages/metering/MeteringEventsTab.tsx: t("metering.events.quantity"), "�
 web/src/pages/metering/MeteringEventsTab.tsx: t("metering.events.subject"), "…"
 web/src/pages/metering/MeteringPage.tsx: t("nav.metering.aggregates"), "…"
 web/src/pages/metering/MeteringPage.tsx: t("nav.metering.events"), "…"
-web/src/pages/notifications/NotificationListPage.tsx: t("notification.provider"), "…"
-web/src/pages/notifications/NotificationListPage.tsx: t("notification.recipient"), "…"
-web/src/pages/notifications/NotificationListPage.tsx: t("notification.subject"), "…"
-web/src/pages/notifications/NotificationListPage.tsx: t("pendingCount")
-web/src/pages/notifications/NotificationListPage.tsx: t("sentAt"), "…"
 web/src/pages/payments/PaymentCreatePage.tsx: tr("payment.paymentMethodRequired"), "…"
 web/src/pages/payments/PaymentDetailPage.tsx: tc("editSection"), "…"
 web/src/pages/payments/PaymentDetailPage.tsx: tc("payments.amount"), "…"

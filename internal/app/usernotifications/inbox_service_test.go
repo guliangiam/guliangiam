@@ -75,6 +75,12 @@ func (r *fakeInboxRepo) MarkRead(_ context.Context, _, _, _ string, read bool, a
 	return r.err
 }
 
+func (r *fakeInboxRepo) MarkReadBatch(_ context.Context, ids []string, _, _ string, read bool, at time.Time) (int64, error) {
+	r.lastRead = read
+	r.lastReadAt = at
+	return int64(len(ids)), r.err
+}
+
 func (r *fakeInboxRepo) MarkAllRead(_ context.Context, _, _, category string, at time.Time) (int64, error) {
 	r.lastCategory = category
 	r.lastReadAt = at

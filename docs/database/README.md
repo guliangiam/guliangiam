@@ -16,6 +16,7 @@ downstream:
 - GL-IAM-DBD-005
 - GL-IAM-DBD-006
 - GL-IAM-DBD-007
+- GL-IAM-DBD-008
 related:
 - docs/engineering/document-control.md
 - docs/engineering/document-templates.md
@@ -45,6 +46,7 @@ classification: internal
 | 1.0.1 | 2026-12-19 | 架构负责人 | 移除未入库的过程证据引用，改为文字说明，不影响结论语义 | 待评审 |
 | 1.0.2 | 2026-12-19 | 全栈工程（数据库与持久层阶段） | 新增 DBD-006 持久层标准化导航，登记 querykit、V33 外键索引与 `migrate plan/verify` | 待评审 |
 | 1.0.3 | 2026-12-19 | 数据库工程师（DBA） | DBD-006 更名 `gap-register.md` 并按差距分类/OPEN 映射/复验方式归口；文档地图登记 DBD-007 接管计划 | 待评审 |
+| 1.0.4 | 2026-12-20 | DBA/架构 | 文档地图与下游清单登记 DBD-008（通知与多渠道触达数据模型定稿；原 DBD-006 因编号撞车重编号） | 数据库评审通过（DBA） |
 
 ## 目的与范围
 
@@ -63,6 +65,7 @@ classification: internal
 | DBD-005 | [持久化与可移植性](persistence-portability.md) | Repository、UoW、方言、租户过滤、错误映射及真实库准入如何衔接 | 后端研发、架构、测试、DBA |
 | DBD-006 | [持久层与迁移差距登记册](gap-register.md) | 持久层与迁移差距如何分类、影响哪些面、挂在哪个 OPEN、用什么命令复验（状态以 `open-items.yaml` 为准） | DBA、后端研发、SRE、测试 |
 | DBD-007 | [数据库与持久层接管计划](db-takeover-plan.md) | 只读审计结论、缺口优先级、文件所有权、交接点与验收排期 | DBA、架构、后端研发、SRE |
+| DBD-008 | [通知与多渠道触达数据模型](notification-model-proposal.md) | 通知域的模板、策略、投递台账、尝试、抑制与密钥子表如何建，Q1–Q12 的裁定与证据是什么 | 后端研发、DBA、安全、SRE |
 
 GaussDB/openGauss 的专项静态审查见 gaussdb-review.md（过程证据，未纳入版本库）。该报告给出逐模块审查范围、冻结边界和解除条件，不替代真实实例验收。
 

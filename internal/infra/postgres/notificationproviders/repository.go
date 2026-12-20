@@ -40,6 +40,9 @@ func (r Repository) getByID(ctx context.Context, query string, args ...any) (*do
 	if err != nil {
 		return nil, err
 	}
+	if err := r.applyPageSecrets(ctx, []*domain.NotificationProvider{provider}); err != nil {
+		return nil, err
+	}
 	return provider, nil
 }
 
@@ -66,6 +69,12 @@ func (r Repository) List(ctx context.Context, query domain.ListQuery) ([]*domain
 	if rowsErr := rows.Err(); rowsErr != nil {
 		return nil, 0, rowsErr
 	}
+	// 子表与计数查询复用同一个 DBTX（事务内就是同一条连接），先显式关闭游标。
+	rows.Close()
+
+	if err := r.applyPageSecrets(ctx, items); err != nil {
+		return nil, 0, err
+	}
 
 	var total int64
 	if err := r.db.QueryRow(ctx, queryCountNotificationProviders, query.OrganizationID, query.Keyword, query.IsEnabled).Scan(&total); err != nil {
@@ -88,8 +97,11 @@ func (r Repository) Create(ctx context.Context, provider *domain.NotificationPro
 
 	// provider_id 指向通用 providers(id)，控制台未提供该字段，写 NULL 即可；
 	// 之前误传了 notification provider 自身的 ID，触发 fk_..._provider_id 外键错误。
-	_, err = r.db.Exec(ctx, queryInsertNotificationProvider, provider.ID, provider.OrganizationID, nil, provider.Name, provider.ProviderType, provider.WebhookURL, accessToken, config, provider.IsEnabled, provider.CreatedAt, provider.UpdatedAt, provider.Revision)
-	return err
+	if _, err = r.db.Exec(ctx, queryInsertNotificationProvider, provider.ID, provider.OrganizationID, nil, provider.Name, provider.ProviderType, provider.WebhookURL, accessToken, config, provider.IsEnabled, provider.CreatedAt, provider.UpdatedAt, provider.Revision); err != nil {
+		return err
+	}
+	// 凭据只写子表：config 已在 app 层分区，Secrets 是本次提交的完整密钥集合。
+	return r.replaceProviderSecrets(ctx, provider)
 }
 
 // Update 以实体 OrganizationID 作为额外谓词；app 层已 Revision++，因此 WHERE
@@ -119,7 +131,7 @@ func (r Repository) Update(ctx context.Context, provider *domain.NotificationPro
 		return err
 	}
 	provider.Revision = newRevision
-	return nil
+	return r.replaceProviderSecrets(ctx, provider)
 }
 
 func (r Repository) Delete(ctx context.Context, id, organizationID string) error {

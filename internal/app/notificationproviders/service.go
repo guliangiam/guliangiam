@@ -21,6 +21,8 @@ type CreateNotificationProviderCommand struct {
 	AccessToken    string
 	Config         map[string]any
 	IsEnabled      *bool
+	// Actor 是审计来源证据；传输层从 requestmeta + 会话回填。
+	Actor Actor
 }
 
 func (s Service) NewNotificationProvider(command CreateNotificationProviderCommand) (*domain.NotificationProvider, error) {
@@ -39,6 +41,10 @@ func (s Service) NewNotificationProvider(command CreateNotificationProviderComma
 	if config == nil {
 		config = map[string]any{}
 	}
+	// Credentials are partitioned at the boundary: config keeps the non-secret
+	// parameters and the secret values travel on the row so the repository can
+	// store them in notification_provider_secrets instead of the JSONB column.
+	params, secrets := domain.SplitConfig(config)
 
 	return &domain.NotificationProvider{
 		ID:             id,
@@ -47,7 +53,8 @@ func (s Service) NewNotificationProvider(command CreateNotificationProviderComma
 		ProviderType:   command.ProviderType,
 		WebhookURL:     command.WebhookURL,
 		AccessToken:    command.AccessToken,
-		Config:         config,
+		Config:         params,
+		Secrets:        secrets,
 		IsEnabled:      isEnabled,
 		CreatedAt:      now,
 		UpdatedAt:      now,

@@ -100,6 +100,25 @@ func RegisterChiRoutes(router chi.Router, handler Handler) {
 		w.WriteHeader(http.StatusNoContent)
 	})
 
+	router.Post("/api/v1/me/notifications/batch-read", func(w http.ResponseWriter, r *http.Request) {
+		sc, err := requestScope(r)
+		if err != nil {
+			route.WriteError(w, r, err)
+			return
+		}
+		var request BatchReadRequest
+		if err := route.DecodeJSON(r, &request); err != nil {
+			route.WriteError(w, r, err)
+			return
+		}
+		count, err := handler.BatchMarkRead(r.Context(), sc, request)
+		if err != nil {
+			route.WriteError(w, r, err)
+			return
+		}
+		route.WriteJSON(w, http.StatusOK, presenter.NewActionResponseWithData("ok", "marked read", map[string]any{"count": count}))
+	})
+
 	router.Post("/api/v1/me/notifications/batch-delete", func(w http.ResponseWriter, r *http.Request) {
 		sc, err := requestScope(r)
 		if err != nil {

@@ -1,7 +1,7 @@
 ---
 doc_id: GL-IAM-ARC-004
 title: 写读路径、事务一致性与外部集成
-version: 1.0.1
+version: 1.1.1
 status: draft
 owner: 架构负责人
 approver: null
@@ -10,6 +10,7 @@ upstream:
 - GL-IAM-ARC-001
 downstream:
 - GL-IAM-DES-001
+- GL-IAM-DES-017
 related:
 - docs/architecture/runtime-and-modules.md
 - internal/bootstrap/chi.go
@@ -32,6 +33,8 @@ classification: internal
 |---|---|---|---|---|
 | 1.0.0 | 2026-12-13 | 架构负责人 | 建立管理写、认证读、Outbox 与外部渠道的事实化数据流 | 待评审 |
 | 1.0.1 | 2026-12-19 | 架构负责人 | 移除未入库的过程证据引用，改为文字说明，不影响结论语义 | 待评审 |
+| 1.1.0 | 2026-12-20 | 架构负责人 | 增加通知发布与投递的写路径说明及 DES-017 指针 | 待评审 |
+| 1.1.1 | 2026-12-21 | 架构负责人 | 合并 develop：front matter `downstream` 补 DES-017，闭合通知设计上下游互指；无正文语义变更 | 待评审 |
 
 ## 写路径：鉴权、幂等、事务与审计
 
@@ -89,7 +92,7 @@ sequenceDiagram
 |---|---|---|
 | OAuth2/OIDC/SAML/CAS | 入站协议、部分出站 IdP | 校验 state/nonce/PKCE/redirect/audience/签名/时效/重放；浏览器会话与客户端认证分开，错误按协议契约返回 |
 | SCIM/LDAP/ syncer | 入站 SCIM；出站或目录同步 | 入站写复用用户停用、会话/令牌吊销和审计；出站调和需 expected-state、游标/分页、失败重试与漂移报告 |
-| Webhook/SSF/通知 | Outbox 出站 | 签名、时间戳、重放窗口、目标租户隔离、超时和死信；接收方必须按事件 ID/幂等键去重 |
+| Webhook/SSF/通知 | Outbox 出站 + 通知投递台账 | 签名、时间戳、重放窗口、目标租户隔离、超时和死信；接收方必须按事件 ID/幂等键去重 |
 | 支付渠道 | 同步发起 + 异步回调 + 查询/对账 | 渠道密钥按租户解析并脱敏；回调验签、订单金额与商户绑定、状态机和渠道幂等；真实渠道 E2E 见 OPEN-API-71/75 |
 | AI 上游 | 同步代理、流式响应、用量异步落库 | AI Key 鉴权、模型/路由/配额/价格、租户用量与 provider 密钥隔离；流式连接不能套用普通 JSON 响应假设 |
 | KMS/Vault/字段加密 | 启动或加解密时调用 | 根密钥与数据密钥分层，缺钥/未知 provider 失败关闭；BYOK/HYOK 未接入运行链，见 OPEN-API-39 |
@@ -97,6 +100,8 @@ sequenceDiagram
 | Prometheus/OTLP/Sentry/Syslog | 遥测与审计外发 | 只发脱敏元数据；审计外发失败与业务审计落库失败不是同一语义 |
 
 `[代码事实]` 出站 HTTP 可经 `internal/platform/ssrf` 的 scheme 白名单、重定向检查、私网/保留地址阻断和“校验后直接拨 numeric IP”防 DNS rebinding；元数据网段不允许进入常规 allowlist。该能力必须由每个新适配器实际复用，不能因存在公共包就推断所有 provider、SCIM、JWKS、Webhook 或 CAS 回调均已覆盖。相关验收为 AC-SEC-003，协议特有风险另见 ARC-006。
+
+`[代码事实]` 通知存在一条与通用 Outbox 不同的写路径：业务用例在同一事务内写收件箱行（`user_notifications`）并在 `notifications` 台账插入待投递行（`internal/app/usernotifications/publish.go`），随后由主进程通知 worker 轮询投递（`internal/app/notifications/worker.go`）；另有 `/api/v1/messages/*` 同步直发旁路（`internal/app/messages/service.go`）不经台账。该路径当前缺少租约领取、幂等键与频控，且四条入口并存导致渠道决策不统一。`[目标设计]` 统一为单一发布契约 + 租约投递，写路径、事务边界、幂等键与回执语义见 [DES-017](../design/infrastructure/notification.md)；在实现并通过 AC-NOTIF-003/004 前，不得把通知投递描述为“可多副本安全运行”。
 
 `[目标设计]` 新增事件应优先表达已提交的业务事实，携带稳定 event ID、组织、聚合版本、发生时间和 trace/request correlation；消费者按 event ID 与聚合版本幂等处理，禁止把 Outbox 当成跨域强一致分布式事务。事件 schema、 owner、重试与死信策略以 `contracts/registries/outbox.yaml` 和 ADR-017 为准。跨域物理拆库前还需解决跨域 FK、异步支付/计量边界与网络契约，不能仅把 Go package 分开。
 

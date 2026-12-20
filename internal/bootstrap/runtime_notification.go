@@ -13,8 +13,8 @@ import (
 )
 
 // registerNotificationProviders wires email (via senderFactory), SMS, and 10+ webhook/token
-// based notifiers. Returns (factory, worker) — caller must start worker.
-func registerNotificationProviders(senderFactory *messaging.SenderFactory, emailProvider, smsProvider string, uow appuow.UnitOfWork) (*notification.Factory, *notifications.Worker) {
+// based notifiers. Returns (factory, worker, reconciler) — caller must start worker and reconciler.
+func registerNotificationProviders(senderFactory *messaging.SenderFactory, emailProvider, smsProvider string, uow appuow.UnitOfWork) (*notification.Factory, *notifications.Worker, *notifications.Reconciler) {
 	notificationFactory := notification.NewFactory()
 	// Register email notifier if an email sender is available.
 	if emailSender, err := senderFactory.GetEmailSender(emailProvider); err == nil {
@@ -202,7 +202,11 @@ func registerNotificationProviders(senderFactory *messaging.SenderFactory, email
 	notificationWorker := notifications.NewWorker(uow, notificationFactory, nil)
 	// DEF-35：notifications 为 FORCE RLS 表，Worker 必须经系统作用域事务读写。
 	notificationWorker.SetSystemTxRunner(systemTxRunner(uow))
-	return notificationFactory, notificationWorker
+	// unknown 投递对账与 Worker 共用同一 UoW 与系统作用域事务：它只读台账并留痕，
+	// 不领取租约、不改状态（DES-017 §7）。
+	notificationReconciler := notifications.NewReconciler(uow, nil)
+	notificationReconciler.SetSystemTxRunner(systemTxRunner(uow))
+	return notificationFactory, notificationWorker, notificationReconciler
 }
 
 func newPushTokenNotificationBuilder(providerType string, fallback func() (notification.Provider, error)) notification.ProviderBuilder {

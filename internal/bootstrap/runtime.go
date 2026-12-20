@@ -356,15 +356,17 @@ type MiddlewareConfig struct {
 
 // BackgroundWorkers holds background worker instances.
 type BackgroundWorkers struct {
-	OutboxWorker        *platformoutbox.Worker
-	NotificationWorker  *appnotifications.Worker
-	IdempotencyRepo     domainidem.Repository
-	AIGatewayProbe      *appaigateway.HealthProbeWorker
-	MeteringAggregate   *appmetering.AggregateWorker
-	AuditChain          *platformaudit.ChainWorker
-	IGAExpire           *appiga.ExpireWorker
-	ProviderConsistency *appproviders.ConsistencyWorker
-	ExpiryReminder      *appusernotifications.ExpiryReminderWorker
+	OutboxWorker       *platformoutbox.Worker
+	NotificationWorker *appnotifications.Worker
+	// NotificationReconciler 对账超期 unknown 投递（DES-017 §7）。
+	NotificationReconciler *appnotifications.Reconciler
+	IdempotencyRepo        domainidem.Repository
+	AIGatewayProbe         *appaigateway.HealthProbeWorker
+	MeteringAggregate      *appmetering.AggregateWorker
+	AuditChain             *platformaudit.ChainWorker
+	IGAExpire              *appiga.ExpireWorker
+	ProviderConsistency    *appproviders.ConsistencyWorker
+	ExpiryReminder         *appusernotifications.ExpiryReminderWorker
 }
 
 // LifecycleConfig holds lifecycle management components.
@@ -608,6 +610,7 @@ func NewRuntime(ctx context.Context, pool *pgxpool.Pool, mysqlDB *sql.DB, driver
 	captchaFactory := authDeps.Captcha
 	notificationFactory := authDeps.Notification
 	notificationWorker := authDeps.NotificationWorker
+	notificationReconciler := authDeps.NotificationReconciler
 	senderFactory := authDeps.Sender
 	federationJWKSCache := authDeps.RemoteJWKS
 	// Provider writes invalidate the messaging resolution cache in this process;
@@ -692,15 +695,16 @@ func NewRuntime(ctx context.Context, pool *pgxpool.Pool, mysqlDB *sql.DB, driver
 			DenialAudit: denialAudit,
 		},
 		Workers: BackgroundWorkers{
-			OutboxWorker:        outboxWorker,
-			NotificationWorker:  notificationWorker,
-			IdempotencyRepo:     idempotencyRepo,
-			AIGatewayProbe:      aigatewayProbeWorker,
-			MeteringAggregate:   meteringAggregateWorker,
-			AuditChain:          auditChainWorker,
-			IGAExpire:           igaExpireWorker,
-			ProviderConsistency: providerConsistencyWorker,
-			ExpiryReminder:      expiryReminderWorker,
+			OutboxWorker:           outboxWorker,
+			NotificationWorker:     notificationWorker,
+			NotificationReconciler: notificationReconciler,
+			IdempotencyRepo:        idempotencyRepo,
+			AIGatewayProbe:         aigatewayProbeWorker,
+			MeteringAggregate:      meteringAggregateWorker,
+			AuditChain:             auditChainWorker,
+			IGAExpire:              igaExpireWorker,
+			ProviderConsistency:    providerConsistencyWorker,
+			ExpiryReminder:         expiryReminderWorker,
 		},
 		Lifecycle: LifecycleConfig{
 			SessionCleanupStopCh: sessionCleanupStopCh,

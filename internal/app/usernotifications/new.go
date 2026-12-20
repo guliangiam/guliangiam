@@ -4,6 +4,7 @@ package usernotifications
 import (
 	"context"
 
+	appnotifications "github.com/guliangiam/guliangiam/internal/app/notifications"
 	"github.com/guliangiam/guliangiam/internal/app/uow"
 	usernotifications "github.com/guliangiam/guliangiam/internal/domain/usernotifications"
 	"github.com/guliangiam/guliangiam/internal/platform/clock"
@@ -21,6 +22,14 @@ type Service struct {
 	// Contacts 可选：注入后 Publish 会自动解析用户的邮箱/手机/渠道绑定，
 	// 把多渠道路由从调用方解耦。为 nil 时仅写站内信。
 	Contacts ContactResolver
+	// Publisher 是统一发布端口（DES-017）。非空时 Publish 委托给它，
+	// 渠道决策/模板/幂等/频控/审计集中在 app/notifications。
+	Publisher Publisher
+}
+
+// Publisher 是收件箱发布所需的最小端口，便于用假实现单测委托行为。
+type Publisher interface {
+	Publish(ctx context.Context, request appnotifications.PublishRequest) (*appnotifications.PublishResult, error)
 }
 
 func NewService(clk clock.Clock, uuidGenerator platformuuid.Generator, unitOfWork uow.UserNotificationsUoW) Service {

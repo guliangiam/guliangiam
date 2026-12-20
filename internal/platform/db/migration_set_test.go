@@ -33,7 +33,7 @@ func TestEmbeddedMigrationSetPlansCleanly(t *testing.T) {
 		require.False(t, entry.Destructive, "forward migration V%d must not drop or truncate", entry.Version)
 		require.Greater(t, entry.StatementCount, 0, "V%d has no statements", entry.Version)
 	}
-	require.Equal(t, 33, structure, "structure chain is V1..V33 after the FK-index migration")
+	require.Equal(t, 34, structure, "structure chain is V1..V34 after the notification model migration")
 	require.Equal(t, 2, data, "data chain is the seed plus the frozen enrich version")
 
 	issues := db.VerifyMigrationSet(migrations)

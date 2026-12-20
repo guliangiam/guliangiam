@@ -4,6 +4,7 @@ import {
   MY_NOTIFICATIONS,
   NOTIFICATION_BROADCAST,
   MY_NOTIFICATIONS_BATCH_DELETE,
+  MY_NOTIFICATIONS_BATCH_READ,
   MY_NOTIFICATIONS_READ_ALL,
   MY_NOTIFICATION_BY_ID,
   MY_NOTIFICATION_CHANNEL_BINDING_BY_ID,
@@ -150,6 +151,18 @@ export async function markAllMyNotificationsRead(category?: string): Promise<num
     withQuery(MY_NOTIFICATIONS_READ_ALL, { category }),
     { method: "POST" },
   );
+  return countOf(response);
+}
+
+/**
+ * 按 ID 批量已读。一次请求完成，返回实际改写行数；
+ * 未知 id 由后端静默跳过，不需要前端并发逐条调用。
+ */
+export async function batchMarkMyNotificationsRead(ids: string[]): Promise<number> {
+  const response = await requestDocumentJson<unknown>(MY_NOTIFICATIONS_BATCH_READ, {
+    method: "POST",
+    body: JSON.stringify({ ids }),
+  });
   return countOf(response);
 }
 

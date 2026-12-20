@@ -288,6 +288,26 @@ class UnsupportedMigrationChangesTests(unittest.TestCase):
 
         self.assertEqual([], gen_schema.unsupported_migration_changes(previous, current))
 
+    def test_unchanged_duplicate_index_names_are_not_rejected(self) -> None:
+        """历史快照允许同名重复索引（DDL 由 IF NOT EXISTS 只生效首个）。
+
+        比较时若按名称折叠会把未改动的表误判成原地改定义，阻断后续版本生成；
+        列表完全一致时必须直接判定为无变更。
+        """
+        table = {
+            "table_name": "guliangiam.groups",
+            "pk": "id",
+            "columns": [{"name": "id", "type": "UUID", "nullable": False}],
+            "indexes": [
+                {"name": "idx_groups_parent_id", "columns": ["organization_id", "parent_id"]},
+                {"name": "idx_groups_organization_id", "columns": ["organization_id"]},
+                {"name": "idx_groups_parent_id", "columns": ["parent_id"]},
+            ],
+        }
+        self.assertEqual([], gen_schema.unsupported_migration_changes([table], [copy.deepcopy(table)]))
+        self.assertEqual([], gen_schema.additive_table_items(table, copy.deepcopy(table), "indexes"))
+        self.assertEqual([], gen_schema.table_item_removals(table, copy.deepcopy(table), "indexes"))
+
 
 class AdditiveMigrationRenderingTests(unittest.TestCase):
     def test_mixed_additive_migration_up_and_down(self) -> None:
@@ -378,7 +398,7 @@ class AdditiveMigrationRenderingTests(unittest.TestCase):
             "fk_accounts_organization_id_organizations;",
             "DROP INDEX IF EXISTS uq_accounts_organization_external_id;",
             "DROP INDEX IF EXISTS idx_accounts_organization_id;",
-            "DROP INDEX IF EXISTS uq_accounts_active_external_id;",
+            "DROP INDEX IF EXISTS guliangiam.uq_accounts_active_external_id;",
             "ALTER TABLE guliangiam.accounts DROP CONSTRAINT IF EXISTS uq_accounts_external_id;",
             "ALTER TABLE guliangiam.accounts DROP CONSTRAINT IF EXISTS ck_accounts_external_id;",
             "ALTER TABLE guliangiam.accounts DROP COLUMN IF EXISTS organization_id;",

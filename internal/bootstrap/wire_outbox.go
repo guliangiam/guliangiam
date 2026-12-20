@@ -267,8 +267,16 @@ func (r notificationContactResolver) ResolveContacts(ctx context.Context, organi
 		if err != nil {
 			return err
 		}
-		contacts.Email = user.Profile.Email
-		contacts.Phone = user.Profile.Phone
+		// 只有已验证的邮箱/手机号才参与外部渠道投递：资料里的地址在
+		// 修改/同步后会把 verified 置回 false，未验证地址不能作为可达目标。
+		// 这样前端"资料已验证 → 渠道可用"与服务端实际投递口径一致，
+		// 不会出现开关可点但永远投递到未确认地址的情况。
+		if user.Profile.EmailVerified {
+			contacts.Email = user.Profile.Email
+		}
+		if user.Profile.PhoneVerified {
+			contacts.Phone = user.Profile.Phone
+		}
 
 		scoped, ok := tx.(appuow.UserNotificationsUoW)
 		if !ok {

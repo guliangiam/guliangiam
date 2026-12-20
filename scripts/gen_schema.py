@@ -146,6 +146,62 @@ def index_column_errors(table: str, owner: str, col: str) -> list[str]:
     return []
 
 
+# --------------------------------------------------------------------------- #
+# RLS 多策略声明（P1）：每表 1 条 permissive + N 条 restrictive                #
+# --------------------------------------------------------------------------- #
+# 背景：`rls_predicate` 只能表达一条 `FOR ALL` 策略，且 `USING` 与 `WITH CHECK`
+# 共用同一表达式。平台默认行（`organization_id IS NULL`）需要“全体可读、仅系统可写”，
+# 而 `FOR ALL` 的 `WITH CHECK` 不约束 DELETE —— 实测租户能删掉平台默认行。
+# 因此新增 `rls_policies:`：按命令（ALL/SELECT/INSERT/UPDATE/DELETE）拆开，
+# 并显式区分 permissive（OR 合并）与 restrictive（AND 合并）。
+# 旧 `rls_predicate` 保持兼容：未声明 `rls_policies` 的表仍生成单条 tenant_isolation。
+RLS_POLICY_COMMANDS = ("ALL", "SELECT", "INSERT", "UPDATE", "DELETE")
+RLS_POLICY_NAME_RE = re.compile(r"^[a-z][a-z0-9_]{0,62}$")
+
+
+def rls_policy_errors(full: str, table: dict) -> list[str]:
+    """校验 `rls_policies` 声明与 PostgreSQL 的策略语法约束一致。"""
+    policies = table.get("rls_policies")
+    if policies is None:
+        return []
+    errors: list[str] = []
+    if table.get("rls_predicate"):
+        errors.append(f"{full}: rls_policies 与 rls_predicate 互斥，不能同时声明")
+    if not table.get("rls"):
+        errors.append(f"{full}: 声明 rls_policies 时必须同时声明 rls: true")
+    if not isinstance(policies, list) or not policies:
+        return errors + [f"{full}: rls_policies 必须是非空列表"]
+    seen: set[str] = set()
+    for policy in policies:
+        if not isinstance(policy, dict):
+            errors.append(f"{full}: rls_policies 条目必须是映射")
+            continue
+        name = str(policy.get("name") or "")
+        if not RLS_POLICY_NAME_RE.match(name):
+            errors.append(f"{full}: 策略名 {name!r} 不合规（小写字母开头、≤63 字符）")
+        elif name in seen:
+            errors.append(f"{full}: 策略名 {name} 重复")
+        seen.add(name)
+        command = str(policy.get("command") or "ALL").upper()
+        if command not in RLS_POLICY_COMMANDS:
+            errors.append(
+                f"{full}.{name}: command {command!r} 非法，取值：{'/'.join(RLS_POLICY_COMMANDS)}"
+            )
+            continue
+        using = str(policy.get("using") or "").strip()
+        with_check = str(policy.get("with_check") or "").strip()
+        # PostgreSQL 语法：INSERT 只有 WITH CHECK；SELECT/DELETE 只有 USING。
+        if command == "INSERT" and using:
+            errors.append(f"{full}.{name}: FOR INSERT 策略不接受 using（只有 WITH CHECK）")
+        if command in ("SELECT", "DELETE") and with_check:
+            errors.append(f"{full}.{name}: FOR {command} 策略不接受 with_check（只有 USING）")
+        if not (using or with_check):
+            errors.append(f"{full}.{name}: 策略必须至少声明 using 或 with_check 之一")
+    if not any(p.get("permissive", True) is not False for p in policies if isinstance(p, dict)):
+        errors.append(f"{full}: rls_policies 缺少 permissive 策略（全部 restrictive 会让表不可读）")
+    return errors
+
+
 def validate(tables: list[dict], infra: dict) -> None:
     errors: list[str] = []
     tables_by_short = {short_name(t["table_name"]): t for t in tables}
@@ -203,6 +259,7 @@ def validate(tables: list[dict], infra: dict) -> None:
         if t.get("rls"):
             if "organization_id" not in cols and short != "organizations" and not t.get("rls_predicate"):
                 errors.append(f"{full}: 声明 RLS 但缺少 organization_id 列且未提供 rls_predicate")
+        errors.extend(rls_policy_errors(full, t))
 
     for fn in infra.get("functions") or []:
         if fn.get("phase") not in ("pre", "post"):
@@ -377,6 +434,64 @@ def render_fk_clause(fk: dict, tables_by_short: dict[str, dict]) -> str:
     return clause
 
 
+def render_policy_block(full: str, short: str, name: str, clauses: list[str]) -> str:
+    """渲染幂等 `CREATE POLICY`（DO $$ 守卫按 pg_policies 判存在）。
+
+    `clauses` 是策略尾部子句（`AS ... FOR ...`、`USING (...)`、`WITH CHECK (...)`），
+    逐行缩进输出；最后一行补分号，与既有单策略产物逐字节同形。
+    """
+    body = "\n".join(f"            {clause}" for clause in clauses) + ";"
+    return (
+        "DO $$\n"
+        "BEGIN\n"
+        "    IF NOT EXISTS (\n"
+        "        SELECT 1 FROM pg_policies\n"
+        "        WHERE schemaname = 'guliangiam'\n"
+        f"          AND tablename = '{short}'\n"
+        f"          AND policyname = '{name}'\n"
+        "    ) THEN\n"
+        f"        CREATE POLICY {name} ON {full}\n"
+        f"{body}\n"
+        "    END IF;\n"
+        "END $$;"
+    )
+
+
+def render_declared_policies(full: str, short: str, table: dict) -> list[str]:
+    """声明层 → 策略语句列表；`rls_policies` 优先，缺省回落单条 tenant_isolation。"""
+    declared = table.get("rls_policies")
+    if declared:
+        statements: list[str] = []
+        for policy in declared:
+            mode = "AS PERMISSIVE" if policy.get("permissive", True) is not False else "AS RESTRICTIVE"
+            command = str(policy.get("command") or "ALL").upper()
+            clauses = [f"{mode} FOR {command}"]
+            if str(policy.get("using") or "").strip():
+                clauses.append(f"USING ({normalize_space(policy['using'])})")
+            if str(policy.get("with_check") or "").strip():
+                clauses.append(f"WITH CHECK ({normalize_space(policy['with_check'])})")
+            statements.append(render_policy_block(full, short, policy["name"], clauses))
+        return statements
+    predicate = default_rls_predicate(table)
+    return [
+        render_policy_block(
+            full, short, "tenant_isolation",
+            [f"USING ({predicate})", f"WITH CHECK ({predicate})"],
+        )
+    ]
+
+
+def default_rls_predicate(table: dict) -> str:
+    """表级默认租户谓词：显式 `rls_predicate` 优先，否则按 organization_id/id 推导。"""
+    if table.get("rls_predicate"):
+        # 间接关联租户的表（如 sessions 通过 user_id 关联 users.organization_id）
+        # 使用自定义谓词，避免在表中冗余 organization_id 列
+        return normalize_space(table["rls_predicate"])
+    cols = {c["name"] for c in table.get("columns") or []}
+    tenant_col = "organization_id" if "organization_id" in cols else "id"
+    return f"guliangiam.is_super_admin() OR {tenant_col} = guliangiam.current_organization_id()"
+
+
 def render_table(table: dict, tables_by_short: dict[str, dict], rls_force: bool) -> tuple[list[str], list[str]]:
     """渲染单表 DDL；返回 (语句块, 需延迟到文件尾的外键语句)。"""
     full = table["table_name"]
@@ -458,36 +573,12 @@ def render_table(table: dict, tables_by_short: dict[str, dict], rls_force: bool)
             lines.append(f"COMMENT ON COLUMN {full}.{col['name']} IS '{cmt}';")
 
     if table.get("rls") or table.get("rls_force"):
-        cols = {c["name"] for c in table.get("columns") or []}
         lines.append(f"ALTER TABLE {full} ENABLE ROW LEVEL SECURITY;")
         if rls_force or table.get("rls_force"):
             lines.append(f"ALTER TABLE {full} FORCE ROW LEVEL SECURITY;")
-        # 策略名按表唯一：统一为 tenant_isolation（全库命名一致，ADR-016）
-        policy = "tenant_isolation"
-        if table.get("rls_predicate"):
-            # 间接关联租户的表（如 sessions 通过 user_id 关联 users.organization_id）
-            # 使用自定义谓词，避免在表中冗余 organization_id 列
-            predicate = normalize_space(table["rls_predicate"])
-        else:
-            tenant_col = "organization_id" if "organization_id" in cols else "id"
-            predicate = (
-                f"guliangiam.is_super_admin() OR {tenant_col} = guliangiam.current_organization_id()"
-            )
-        lines.append(
-            "DO $$\n"
-            "BEGIN\n"
-            "    IF NOT EXISTS (\n"
-            "        SELECT 1 FROM pg_policies\n"
-            "        WHERE schemaname = 'guliangiam'\n"
-            f"          AND tablename = '{short}'\n"
-            f"          AND policyname = '{policy}'\n"
-            "    ) THEN\n"
-            f"        CREATE POLICY {policy} ON {full}\n"
-            f"            USING ({predicate})\n"
-            f"            WITH CHECK ({predicate});\n"
-            "    END IF;\n"
-            "END $$;"
-        )
+        # 策略名按表唯一：默认 tenant_isolation（全库命名一致，ADR-016）；
+        # 声明 `rls_policies` 时按其命名与命令逐条生成（P1）。
+        lines.extend(render_declared_policies(full, short, table))
     return lines, deferred
 
 
@@ -1474,6 +1565,12 @@ def additive_table_items(old_table: dict, new_table: dict, key: str) -> list[dic
     """Return items appended to a table list, or None when its existing prefix changed."""
     old_items = old_table.get(key) or []
     new_items = new_table.get(key) or []
+    # 列表完全一致时直接返回：历史快照里可能存在同名重复索引（V33 的
+    # idx_groups_parent_id 即如此，DDL 由 IF NOT EXISTS 保证只有首个生效）。
+    # 若继续走“按名称建索引”的前缀比较，重复名称会被折叠成最后一项，
+    # 导致未改动的表被误判成原地改定义，从而阻断后续版本生成。
+    if new_items == old_items:
+        return []
     if len(new_items) < len(old_items) or new_items[:len(old_items)] != old_items:
         return None
     return new_items[len(old_items):]
@@ -1496,6 +1593,10 @@ def table_item_removals(old_table: dict, new_table: dict, key: str) -> list[dict
     """
     old_items = old_table.get(key) or []
     new_items = new_table.get(key) or []
+    # 列表未变（含同名重复项）时不存在删除；与 additive_table_items 同理，
+    # 不能进入按名称折叠的比较分支。
+    if new_items == old_items:
+        return []
     old_by_key = {_table_item_key(item, key): item for item in old_items}
     new_keys = {_table_item_key(item, key) for item in new_items}
     surviving_keys = [_table_item_key(item, key) for item in old_items if _table_item_key(item, key) in new_keys]
@@ -1686,7 +1787,7 @@ def unsupported_migration_changes(
     for short in sorted(set(prev) & set(cur)):
         old_table, new_table = prev[short], cur[short]
         metadata_exclusions = {"columns", "constraints", "indexes", "fk_constraints", "migration_backfill", "migration_dml", "mysql_organization_trigger", "postgresql_organization_trigger", "_source"}
-        rls_keys = {"rls", "rls_force", "rls_predicate"}
+        rls_keys = {"rls", "rls_force", "rls_predicate", "rls_policies"}
         old_metadata = {k: v for k, v in old_table.items() if k not in metadata_exclusions}
         new_metadata = {k: v for k, v in new_table.items() if k not in metadata_exclusions}
         old_rest = {k: v for k, v in old_metadata.items() if k not in rls_keys}
@@ -1698,9 +1799,9 @@ def unsupported_migration_changes(
             and bool(new_table.get("rls"))
             and old_table.get("rls_force") == new_table.get("rls_force")
         )
-        rls_regression = (
-            bool(old_table.get("rls"))
-            and old_table.get("rls_predicate") != new_table.get("rls_predicate")
+        rls_regression = bool(old_table.get("rls")) and (
+            old_table.get("rls_predicate") != new_table.get("rls_predicate")
+            or old_table.get("rls_policies") != new_table.get("rls_policies")
         )
         # 约束只接受「纯追加」或「同名 CHECK 定义替换」：删除约束需要级联语义
         # （unique → 依赖索引、FK → 依赖数据），不在增量渲染器的安全子集内；索引
@@ -2007,28 +2108,7 @@ def render_migration_up(diff: dict, version: int, prev_version: int,
             full = table["table_name"]
             lines.append(f"ALTER TABLE {full} ENABLE ROW LEVEL SECURITY;")
             lines.append(f"ALTER TABLE {full} FORCE ROW LEVEL SECURITY;")
-            if table.get("rls_predicate"):
-                predicate = normalize_space(table["rls_predicate"])
-            else:
-                cols = {c["name"] for c in table.get("columns") or []}
-                tenant_col = "organization_id" if "organization_id" in cols else "id"
-                predicate = (
-                    f"guliangiam.is_super_admin() OR {tenant_col} = guliangiam.current_organization_id()"
-                )
-            lines.append(
-                "DO $$\n"
-                "BEGIN\n"
-                "    IF NOT EXISTS (\n"
-                "        SELECT 1 FROM pg_policies\n"
-                "        WHERE schemaname = 'guliangiam'\n"
-                f"          AND tablename = '{short}'\n"
-                "          AND policyname = 'tenant_isolation'\n"
-                "    ) THEN\n"
-                f"        CREATE POLICY tenant_isolation ON {full}\n"
-                f"            USING ({predicate})\n"
-                f"            WITH CHECK ({predicate});\n"
-                "    END IF;\nEND $$;"
-            )
+            lines.extend(render_declared_policies(full, short, table))
         lines.append("")
 
     # V27 起：增量迁移必须重新授予应用角色全表 DML，且必须放在全部 DDL 之后。
@@ -2168,8 +2248,11 @@ def render_migration_down(diff: dict, version: int, prev_version: int,
         lines.append("")
         for short in sorted(diff["added_unique_partials"], reverse=True):
             change = diff["added_unique_partials"][short]
+            full = change["table"]["table_name"]
             for constraint in reversed(change["added"]):
-                lines.append(f"DROP INDEX IF EXISTS {constraint['name']};")
+                # 索引建在 guliangiam schema 下：不限定 schema 的 DROP INDEX 受 search_path
+                # 影响，找不到时只发 NOTICE 并跳过，回滚看似成功但索引仍在。
+                lines.append(f"DROP INDEX IF EXISTS {pg_index_name(full, constraint['name'])};")
         lines.append("")
 
     if diff["replaced_unique_partials"]:

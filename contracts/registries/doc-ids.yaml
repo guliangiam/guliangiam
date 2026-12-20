@@ -179,8 +179,8 @@ active:
   path: docs/adr/ADR-040-session-cookie-credential-hash.md
 - id: GL-IAM-ADR-041
   stage: ADR
-  title: querykit 作为持久层查询与批量写入的唯一装配点
-  path: docs/adr/ADR-041-querykit-persistence-abstraction.md
+  title: 通知渠道编排：事件键策略、模板版本化与租约投递
+  path: docs/adr/ADR-045-notification-channel-orchestration.md
 - id: GL-IAM-ADR-042
   stage: ADR
   title: 错误码单一源：注册表、生成物与写入器边界
@@ -265,6 +265,10 @@ active:
   stage: DBD
   title: 数据库与持久层接管计划：只读审计、缺口优先级、文件所有权与交接契约
   path: docs/database/db-takeover-plan.md
+- id: GL-IAM-DBD-008
+  stage: DBD
+  title: 通知与多渠道触达数据模型（数据库评审定稿）
+  path: docs/database/notification-model-proposal.md
 - id: GL-IAM-DES-001
   stage: DES
   title: 详细设计导航与锚点规则
@@ -329,6 +333,10 @@ active:
   stage: DES
   title: 提供商统一新建入口交互与视觉规格
   path: docs/design/ux/provider-unified-entry.md
+- id: GL-IAM-DES-017
+  stage: DES
+  title: 通知与多渠道触达：渠道策略、模板、投递可靠性与第三方 IM 绑定
+  path: docs/design/infrastructure/notification.md
 - id: GL-IAM-ENG-001
   stage: ENG
   title: SDLC 文档治理与编号规则
