@@ -1,7 +1,7 @@
 ---
 doc_id: GL-IAM-SEC-001
 title: 代码安全审计
-version: 1.1.0
+version: 1.2.0
 status: draft
 owner: 安全负责人
 approver: null
@@ -29,6 +29,7 @@ classification: internal
 |---|---|---|---|---|
 | 1.0.0 | 2026-12-19 | 安全负责人 | 建立代码安全审计的范围、证据入口与结论登记结构 | 待评审 |
 | 1.1.0 | 2026-12-20 | 安全负责人（文档工程师代笔） | 按冻结基线 `F=e62079af` 执行静态/结构/目标测试审计，登记扫描器缺失与 SQL 残留发现 | 待评审 |
+| 1.2.0 | 2026-12-20 | 安全负责人（文档工程师代笔） | 补入修复 HEAD `5146e76b`：`gosec` 265 条均为既有基线、无新增；govulncheck/trivy/-race 仍未执行 | 待评审 |
 
 ## 1. 范围与判据
 
@@ -49,21 +50,22 @@ classification: internal
 | 模块边界 | `bash scripts/check-module-boundaries.sh --strict` | PASS：基线违规 0 | L3 |
 | 动态 SQL 允许清单 | `python3 scripts/check-dynamic-sql-allowlist.py` | PASS：2 个残留点均已登记，未登记 0、过期 0 | L3 |
 | 目标测试 | `go test ./internal/platform/errors ./internal/transport/http/route ./internal/transport/http/presenter ./internal/domain/sessions ./internal/app/providers ./internal/transport/http/api/v1/auth ./internal/infra/postgres/querykit ./internal/app/auth ./internal/app/users ./internal/app/applications -count=1` | 全部 `ok` | L4 |
-| 静态扫描 | `bash tests/security/gosec-scan.sh` | NOT_RUN：环境无 `gosec` | L3 缺失 |
-| 依赖漏洞 | `govulncheck ./...` | NOT_RUN：环境无 `govulncheck` | L3 缺失 |
-| 镜像/依赖扫描 | `trivy fs .`、`pnpm audit --audit-level=high` | NOT_RUN：无 `trivy`、无前端依赖与网络 | L3 缺失 |
+| 静态扫描 | `bash tests/security/gosec-scan.sh` | PASS（`5146e76b`）：265 条均为既有 G115 等基线，新代码无新增 | L3 |
+| 依赖漏洞 | `govulncheck ./...` | NOT_RUN：工具链语言版本不兼容 | L3 缺失 |
+| 镜像扫描 | `trivy fs .` | NOT_RUN：环境无 `trivy` | L3 缺失 |
+| 前端依赖审计 | `pnpm audit --audit-level=high` | PASS：0 漏洞 | L3 |
 
 ## 3. 发现与整改
 
 | 编号 | 等级 | 定位 | 复现 | 影响 | 整改/复验 | 关联 |
 |---|---|---|---|---|---|---|
-| F-SEC-001-01 | P1 | 审计环境/CI 工具链 | 上述扫描命令返回 command not found 或依赖缺失 | 无法证明高危/中危为 0，SEC-001 判据不能闭合 | 在具备网络的 CI 镜像安装并运行 gosec、govulncheck、trivy、`pnpm audit`，附退出码与报告；复验前不宣称通过 | SEC-001 判据 |
+| F-SEC-001-01 | P1 | 审计环境/CI 工具链 | `govulncheck` 语言版本不兼容；`trivy` 缺失；`-race` 无 C 编译器 | 仍无法证明依赖/镜像高危为 0，SEC-001 判据不能闭合 | `gosec` 已补跑（无新增）且 `pnpm audit` 0 漏洞；在兼容环境补跑 govulncheck/trivy/-race 并附报告；复验前不宣称通过 | SEC-001 判据；部分缓解 |
 | F-SEC-001-02 | P2 | `internal/infra/dialect/postgres.go:65`、`internal/infra/dialect/mysql.go:76` | `python3 scripts/check-dynamic-sql-allowlist.py` 的 `residual_dynamic_sql` | upsert 子句生成器直接插值列名；当前入参为编译期列名列表，但 DSL 自身无运行时守卫 | 为 `QuoteIdentifier` 增加运行时白名单/格式校验，或把列名类型化为受校验值；复验 allowlist 条目可删除 | DBP-16（DBD-006） |
 | F-SEC-001-03 | P2 | `internal/infra/mysql/**` 镜像仓储 | `check-dynamic-sql-allowlist.py` 与 DBD-006 DBP-15 | 多数 MySQL 包仍手写 SQL，未接入 `internal/infra/mysql/querykit`；谓词与占位符漂移会扩大注入/契约风险 | 按包迁移到共享语句模型并补真实 MySQL 回归；复验以 allowlist 仅剩 dialect 2 处为准 | DBP-15（DBD-006） |
 
 ## 4. 结论
 
-**不通过（当前证据范围）。** 已执行的 Go 构建、目标测试、入参边界、分层、SQL 位置与动态 SQL 门禁均通过，未发现可直接利用的高危代码缺陷；但静态扫描、依赖漏洞扫描与镜像扫描因工具/网络缺失未执行，无法满足“高危 0、中危 0 或全部有处置记录”的判据。该结论是**证据不完整**，不是已确认存在高危漏洞。
+**不通过（复验前）。** Go 构建、目标测试、入参边界、分层、SQL 位置、动态 SQL 门禁与 `gosec`（无新增）通过，`pnpm audit` 0 漏洞；但 `govulncheck`、`trivy` 与 `-race` 未执行，无法满足“高危 0、中危 0 或全部有处置记录”的完整判据。该结论是**证据不完整**，不是已确认存在高危漏洞。
 
 ## 5. 未验证边界
 
