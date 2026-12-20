@@ -5,7 +5,7 @@ version: 1.0.0
 status: draft
 owner: 架构负责人
 approver: null
-baseline: b90e114
+baseline: e62079af
 upstream: []
 downstream: []
 related: [internal/bootstrap/chi.go, internal/transport/http/api/v1/auth/auth_middleware.go, internal/transport/http/api/v1/auth/context.go, internal/platform/scopeauthorizer/allow_if_scoped.go, internal/infra/casbin/manager.go, internal/app/rebac/evaluator.go]

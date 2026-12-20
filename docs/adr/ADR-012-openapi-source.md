@@ -5,7 +5,7 @@ version: 1.0.0
 status: draft
 owner: 架构负责人
 approver: null
-baseline: b90e114
+baseline: e62079af
 upstream: []
 downstream: []
 related: [internal/transport/http/api/v1, scripts/gen_openapi.py, scripts/check-openapi-contract.sh, openapi/openapi.yaml, contracts/registries/permissions.yaml, web/src/shared/types/generated/schema-types.ts]

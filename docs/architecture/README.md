@@ -5,7 +5,7 @@ version: 1.0.2
 status: draft
 owner: 架构负责人
 approver: null
-baseline: b90e114
+baseline: e62079af
 upstream:
 - GL-IAM-GOV-001
 - GL-IAM-GOV-002

@@ -5,7 +5,7 @@ version: 1.0.0
 status: draft
 owner: 架构负责人
 approver: null
-baseline: b90e114
+baseline: e62079af
 upstream: []
 downstream: []
 related: [internal/platform/tenantctx/scope.go, internal/platform/scopeauthorizer/allow_if_scoped.go, internal/transport/http/middleware/tenant_resolution.go, internal/infra/postgres/uow/rls_cross_integration_test.go, contracts/registries/open-items.yaml]

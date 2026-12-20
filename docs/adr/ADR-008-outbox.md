@@ -5,7 +5,7 @@ version: 1.0.0
 status: draft
 owner: 架构负责人
 approver: null
-baseline: b90e114
+baseline: e62079af
 upstream: []
 downstream: []
 related: [internal/platform/auditoutbox/embed.go, internal/infra/postgres/outbox/sql.go, internal/infra/mysql/outbox/repository.go, internal/platform/outbox, cmd/outbox-worker/main.go, contracts/registries/open-items.yaml]

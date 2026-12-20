@@ -5,7 +5,7 @@ version: 1.0.5
 status: draft
 owner: 架构负责人
 approver: null
-baseline: 9b93dda
+baseline: e62079af
 upstream:
 - GL-IAM-DES-010
 - GL-IAM-DES-001

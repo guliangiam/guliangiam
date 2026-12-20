@@ -5,7 +5,7 @@ version: 1.0.4
 status: draft
 owner: 架构负责人
 approver: null
-baseline: 9b93dda
+baseline: e62079af
 upstream:
 - GL-IAM-DBD-006
 - GL-IAM-DBD-007

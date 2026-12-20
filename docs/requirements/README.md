@@ -5,7 +5,7 @@ version: 1.0.2
 status: draft
 owner: 产品负责人、测试负责人
 approver: null
-baseline: b90e114
+baseline: e62079af
 upstream:
 - GL-IAM-BIZ-001
 - GL-IAM-BIZ-002

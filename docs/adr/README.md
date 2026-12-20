@@ -5,7 +5,7 @@ version: 1.0.1
 status: draft
 owner: 架构负责人
 approver: null
-baseline: 983e9b5
+baseline: e62079af
 upstream: []
 downstream: []
 related: [AGENTS.md, docs/engineering/document-control.md, scripts/gen_traceability.py, contracts/registries/open-items.yaml]
