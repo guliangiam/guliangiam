@@ -75,14 +75,16 @@ describe("menuGroups structure", () => {
     expect(security!.children.map((c) => c.key)).not.toContain("/resources");
   });
 
-  it("admin group has 10 items (resources + notification deliveries)", () => {
+  it("admin group has 12 items (resources + notification governance)", () => {
     const admin = menuGroups.find((g) => g.key === "admin");
     expect(admin).toBeDefined();
-    expect(admin!.children.length).toBe(10);
+    expect(admin!.children.length).toBe(12);
     expect(admin!.children.map((c) => c.key)).toContain("/resources");
     expect(admin!.routeKeys).toContain("/resources");
     expect(admin!.children.map((c) => c.key)).toContain("/notification-deliveries");
     expect(admin!.routeKeys).toContain("/notification-deliveries");
+    expect(admin!.children.map((c) => c.key)).toContain("/notification-templates");
+    expect(admin!.children.map((c) => c.key)).toContain("/notification-policies");
   });
 
   it("no icon is used more than twice within a group", () => {
