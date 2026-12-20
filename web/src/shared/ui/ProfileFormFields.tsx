@@ -32,6 +32,11 @@ export type ProfileFormFieldsProps = {
    * `user.location`），语义一致；统一文案属于 i18n 收口，不在本组件内强改。
    */
   labelOverrides?: Partial<Record<ProfileFieldName, string>>;
+  /**
+   * 必填字段的提示键覆盖（DES-014 §5.4）。键按 resource 命名空间解析，
+   * 缺省 `user.validation.displayNameRequired`；账户中心传 `account.*` 文案。
+   */
+  requiredMessages?: Partial<Record<ProfileFieldName, string>>;
   /** 管理面用日期选择器，自助面保留可承载历史脏值的文本框。 */
   birthdayControl?: "date" | "text";
   /** 两列布局（≥768px），单列用于窄屏或嵌在卡片内。 */
@@ -56,14 +61,15 @@ function fieldLabel(
 /**
  * 共享资料字段渲染器（DES-014 §6.1 `ProfileFormFields`）。
  *
- * 按 `sections` 渲染「基本资料」与「扩展资料」两组字段；显示名与联系方式的
- * 归属仍由页面卡片决定（账户中心的基本资料卡片、用户详情的 UserBasicTab），
- * 避免同名字段在同一个 Form 里被重复注册。
+ * 按 `sections` 渲染「基本资料」与「扩展资料」两组字段（含显示名、名、姓）；
+ * 页面的分区卡片与保存动作由调用方决定，但字段名、顺序与校验只来自
+ * descriptors，避免同名字段在同一个 Form 里被重复注册。
  */
 export function ProfileFormFields({
   policy,
   accountItems,
   labelOverrides,
+  requiredMessages,
   birthdayControl = "text",
   columns = 2,
   sections = ["extended"],
@@ -78,10 +84,19 @@ export function ProfileFormFields({
     ...(sections.includes("extended") ? PROFILE_EXTENDED_FIELDS : []),
   ];
 
-  const rulesFor = (field: ProfileFieldDescriptor, baseline: Rule[] = []): Rule[] =>
-    buildAccountItemRules(accountItems ?? {}, field.accountItem, baseline, {
+  const rulesFor = (field: ProfileFieldDescriptor, baseline: Rule[] = []): Rule[] => {
+    const rules = [...baseline];
+    if (field.required) {
+      rules.push({
+        required: true,
+        whitespace: true,
+        message: t(requiredMessages?.[field.name] ?? "user.validation.displayNameRequired"),
+      });
+    }
+    return buildAccountItemRules(accountItems ?? {}, field.accountItem, rules, {
       message: tc("form.patternInvalid"),
     });
+  };
   // 生日是 DATE 列：组织 regex 必须匹配归一后的 YYYY-MM-DD，而不是控件的对象值。
   const birthdayRules = buildAccountItemRules(accountItems ?? {}, "Birthday", [], {
     message: tc("form.patternInvalid"),
@@ -103,11 +118,12 @@ export function ProfileFormFields({
         if (!fieldPolicy.visible) return null;
         const disabled = !fieldPolicy.editable;
         const label = fieldLabel(field, labelOverrides, t, tc);
+        const span = field.fullWidth ? { span: 24 } : colSpan;
 
         switch (field.control) {
           case "country":
             return (
-              <Col key={field.name} {...colSpan}>
+              <Col key={field.name} {...span}>
                 <Form.Item label={label} name={field.name} rules={rulesFor(field)}>
                   <CountryCodeSelect
                     style={{ width: "100%" }}
@@ -120,7 +136,7 @@ export function ProfileFormFields({
             );
           case "language":
             return (
-              <Col key={field.name} {...colSpan}>
+              <Col key={field.name} {...span}>
                 <Form.Item label={label} name={field.name} rules={rulesFor(field)}>
                   <Select
                     allowClear
@@ -135,7 +151,7 @@ export function ProfileFormFields({
             );
           case "gender":
             return (
-              <Col key={field.name} {...colSpan}>
+              <Col key={field.name} {...span}>
                 <Form.Item label={label} name={field.name} rules={rulesFor(field)}>
                   <Select
                     allowClear
@@ -147,7 +163,7 @@ export function ProfileFormFields({
             );
           case "birthday":
             return (
-              <Col key={field.name} {...colSpan}>
+              <Col key={field.name} {...span}>
                 <Form.Item
                   label={label}
                   name={field.name}
@@ -170,7 +186,7 @@ export function ProfileFormFields({
             );
           case "textarea":
             return (
-              <Col key={field.name} {...colSpan}>
+              <Col key={field.name} {...span}>
                 <Form.Item label={label} name={field.name} rules={rulesFor(field)}>
                   <Input.TextArea rows={2} disabled={disabled} />
                 </Form.Item>
@@ -178,7 +194,7 @@ export function ProfileFormFields({
             );
           case "url":
             return (
-              <Col key={field.name} {...colSpan}>
+              <Col key={field.name} {...span}>
                 <Form.Item
                   label={label}
                   name={field.name}
@@ -190,7 +206,7 @@ export function ProfileFormFields({
             );
           default:
             return (
-              <Col key={field.name} {...colSpan}>
+              <Col key={field.name} {...span}>
                 <Form.Item label={label} name={field.name} rules={rulesFor(field)}>
                   <Input disabled={disabled} />
                 </Form.Item>

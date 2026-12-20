@@ -36,11 +36,17 @@ import {
   type UserDetail,
 } from "@/shared/api/iam/user";
 import { socialAuthorize } from "@/shared/api/iam/auth";
-import { HttpError, isHttpError } from "@/shared/api/http";
+import { isHttpError } from "@/shared/api/http";
 import { serverErrorMessage } from "@/shared/lib/server-error";
 import { buildIdvReturnUrl, CloudAuthMetaError, collectMetaInfo } from "@/shared/lib/cloudauth-sdk";
 import { idvPendingStorageKey, useIdvPendingPolling } from "@/shared/hooks/useIdvPendingPolling";
-import { changedProfileFields } from "@/features/profile/profile-conflict";
+import {
+  isManagedRevisionStep,
+  managedProfileConflictLabels,
+  runManagedProfileStage,
+  UserRevisionJumpError,
+  type SaveStage,
+} from "./managed-profile";
 import { useSessionStore } from "@/features/session/session-store";
 import {
   clearTouchedFields,
@@ -54,7 +60,6 @@ import {
   buildIdentities,
   buildProfileFormValues,
   buildUserFormValues,
-  buildUserSettingsPayload,
   buildUserUpdatePayload,
   hasCredentialChanges,
   hasUserSettingsChanges,
@@ -102,17 +107,6 @@ const EMPTY_NEW_IDENTITY: NewIdentityValues = {
   subject: "",
   providerAccount: "",
 };
-
-/** 页头保存可能触达的接口阶段；顺序即提交顺序（profile 自增 revision，必须排在 users 之后）。 */
-type SaveStage = "users" | "profile" | "collections" | "credentials";
-
-/** 串行保存中至少一个较早阶段已成功，后续阶段失败，需要刷新已落库部分。 */
-class UserRevisionJumpError extends HttpError {
-  constructor(message: string) {
-    super(412, undefined, message);
-    this.name = "UserRevisionJumpError";
-  }
-}
 
 class UserSaveStageError extends Error {
   readonly stage: SaveStage;
@@ -516,11 +510,11 @@ export function useUserDetailPageActions({
     nextRevision: number,
     expectedIncrement: 0 | 1,
   ): boolean => {
-    const expected = previousRevision + expectedIncrement;
-    if (nextRevision !== expected) return false;
+    // 步进判定与纯函数模块同源：跳变即视为另一写者推进了聚合。
+    if (!isManagedRevisionStep(previousRevision, nextRevision, expectedIncrement)) return false;
     setFormBaselineUser((current) =>
-      current?.id === userId && (current.revision || 0) <= expected
-        ? { ...current, revision: expected }
+      current?.id === userId && (current.revision || 0) <= nextRevision
+        ? { ...current, revision: nextRevision }
         : current,
     );
     return true;
@@ -584,16 +578,16 @@ export function useUserDetailPageActions({
               signature: usersWriteSignature(values, canAdminUsers),
             });
           } else if (current === "profile") {
-            const payload = buildUserSettingsPayload(values, submittedCustomProperties);
-            const nextRevision = await updateUserProfile(
-              userId,
-              { ...payload, revision: writeRevision || undefined },
-              organizationId,
-            );
-            if (nextRevision !== undefined) {
-              if (!noteWriteRevision(userId, writeRevision, nextRevision, 1)) {
-                throw new UserRevisionJumpError("user revision jumped after profile update");
-              }
+            // 请求体装配与 revision 步进校验收敛在 `managed-profile`，与账户中心
+            // 共用同一份 412 语义；写完后仍用 noteWriteRevision 同步本地基线。
+            const nextRevision = await runManagedProfileStage({
+              values,
+              customProperties: submittedCustomProperties,
+              revision: writeRevision,
+              write: (payload) => updateUserProfile(userId, payload, organizationId),
+            });
+            if (nextRevision !== writeRevision) {
+              noteWriteRevision(userId, writeRevision, nextRevision, 1);
               writeRevision = nextRevision;
             }
           } else if (current === "collections") {
@@ -655,11 +649,9 @@ export function useUserDetailPageActions({
           .getQueriesData<UserDetail>({ queryKey: ["user"] })
           .map(([, data]) => data)
           .find((candidate) => candidate?.id === (variables.baselineUser?.id ?? user?.id));
-        const labels = (
-          variables.baselineUser && fresh ? changedProfileFields(variables.baselineUser, fresh) : []
-        )
-          .map((field) => t(`${field.namespace}:${field.labelKey}`))
-          .join(", ");
+        const labels = managedProfileConflictLabels(variables.baselineUser, fresh, (field) =>
+          t(`${field.namespace}:${field.labelKey}`),
+        );
         message.warning(
           labels
             ? t("resource:user.profileConflictWithFields", { fields: labels })

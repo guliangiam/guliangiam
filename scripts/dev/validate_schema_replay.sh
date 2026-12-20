@@ -297,20 +297,29 @@ def scan(paths):
         with open(path, encoding='utf-8') as handle:
             source = handle.read()
         fragments = sql_chunks_from_go(source) if path.endswith('.go') else [source]
+        # querykit 收口后（DBP-02），多行 upsert 由 querykit.Stmt 逐段 Write 组装：
+        # INSERT 与 ON CONFLICT 落在同一文件的两个反引号字面量里，单看冲突片段没有表名。
+        # 仅当该文件只出现一个 INSERT 目标表时才回退归属；多个候选仍按孤儿失败，
+        # 避免把 A 表的仲裁目标算到 B 表头上（原 provider_configs/providers 误配即此类）。
+        file_tables = {m.group(1) for frag in fragments for m in INSERT_RE.finditer(frag)}
+        fallback_table = next(iter(file_tables)) if len(file_tables) == 1 else None
         for fragment in fragments:
             for stmt in strip_sql_comments_and_split(fragment):
                 conflict = CONFLICT_RE.search(stmt)
                 if not conflict:
                     continue
                 inserted = INSERT_RE.search(stmt)
-                if not inserted:
+                if inserted:
+                    table = inserted.group(1)
+                elif fallback_table:
+                    table = fallback_table
+                else:
                     # A conflict clause we cannot attribute to a table means the
                     # pattern missed a spelling. Reporting it is required:
                     # treating "did not parse" as "passed" is how a gate goes
                     # blind.
                     orphans.append(path)
                     continue
-                table = inserted.group(1)
                 columns = [c.strip().strip('"') for c in conflict.group(1).split(',')]
                 columns = ','.join(sorted(c for c in columns if c))
                 rest = stmt[conflict.end():]

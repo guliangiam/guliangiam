@@ -26,16 +26,26 @@ const CORE_FIELDS: readonly ConflictField[] = [
   { name: "phone", labelKey: "user.phone", namespace: "resource" },
 ];
 
-const CONFLICT_FIELDS: readonly ConflictField[] = [
-  ...CORE_FIELDS,
-  // 基本资料（性别/生日/语言）与扩展资料都要参与比对：412 的字段清单
-  // 不能因为分组调整而漏掉基本资料。
-  ...[...PROFILE_BASIC_FIELDS, ...PROFILE_EXTENDED_FIELDS].map((field) => ({
-    name: field.name,
-    labelKey: field.labelKey,
-    namespace: field.labelNamespace ?? "resource",
-  })),
-];
+const CONFLICT_FIELDS: readonly ConflictField[] = (() => {
+  const seen = new Set<string>();
+  const fields: ConflictField[] = [];
+  // 基本资料（显示名/名/姓/性别/生日/语言）与扩展资料都要参与比对：412 的字段
+  // 清单不能因为分组调整而漏掉基本资料；显示名同时出现在核心列里，按首次出现
+  // 去重，保留 `user.displayName` 这一既有标签键。
+  for (const field of [
+    ...CORE_FIELDS,
+    ...[...PROFILE_BASIC_FIELDS, ...PROFILE_EXTENDED_FIELDS].map((descriptor) => ({
+      name: descriptor.name,
+      labelKey: descriptor.labelKey,
+      namespace: descriptor.labelNamespace ?? "resource",
+    })),
+  ]) {
+    if (seen.has(field.name)) continue;
+    seen.add(field.name);
+    fields.push(field);
+  }
+  return fields;
+})();
 
 function readField(snapshot: ProfileConflictSnapshot, name: string): string {
   const direct = (snapshot as Record<string, unknown>)[name];

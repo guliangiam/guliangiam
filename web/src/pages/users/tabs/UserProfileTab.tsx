@@ -1,11 +1,11 @@
-import { Alert, Card, Form } from "antd";
+import { Card } from "antd";
 import { useTranslation } from "react-i18next";
 import PropertyTable from "@/shared/ui/PropertyTable";
+import { FormSection } from "@/shared/ui/FormSection";
 import { ProfileFormFields } from "@/shared/ui/ProfileFormFields";
 import type { CustomPropertyRow } from "./types";
 import type { CustomAttributeDefinition } from "@/shared/api/iam/user";
 import { createProfilePolicyResolver } from "@/features/profile/field-policy";
-import { toBirthdayFieldValue } from "@/features/profile/profile-values";
 import type { AccountItemsMap } from "@/features/account-items/useAccountItems";
 
 interface UserProfileTabProps {
@@ -20,8 +20,9 @@ interface UserProfileTabProps {
 }
 
 /**
- * 用户详情·资料分区。字段清单、顺序与控件来自共享渲染器（DES-014 §6.1），
- * 与账户中心同源；管理面额外渲染自定义属性表。
+ * 用户详情·扩展资料分区。字段清单、顺序与控件来自共享渲染器（DES-014 §6.1），
+ * 与账户中心同源；基本资料与联系信息已由 `UserBasicTab` 的独立卡片承载，
+ * 这里只渲染扩展资料与自定义属性，避免同一字段出现在两个分区（§5.4 约束 3）。
  */
 export default function UserProfileTab({
   customProperties,
@@ -38,37 +39,19 @@ export default function UserProfileTab({
     readOnly,
   });
 
-  const watchedBirthday = Form.useWatch("birthday");
-  const storedBirthday =
-    typeof watchedBirthday === "string"
-      ? watchedBirthday
-      : watchedBirthday && typeof watchedBirthday.format === "function"
-        ? watchedBirthday.format("YYYY-MM-DD")
-        : "";
-  const legacyBirthday = toBirthdayFieldValue(storedBirthday).legacyRaw;
-
   return (
     <>
-      <ProfileFormFields
-        policy={policy}
-        accountItems={fieldPermissions}
-        birthdayControl="date"
-        sections={["basic", "extended"]}
-      />
-      {legacyBirthday && (
-        <Alert
-          type="warning"
-          showIcon
-          style={{ marginTop: -8, marginBottom: 16 }}
-          title={t("resource:user.unrecognizedBirthday", "Unrecognized date value: {{value}}", {
-            value: legacyBirthday,
-          })}
-          description={t(
-            "resource:user.unrecognizedBirthdayHint",
-            "Select a valid date before saving. The birthday column is a DATE; if this value came from stored data, it also requires a data-integrity investigation.",
-          )}
+      <FormSection
+        title={t("resource:user.extendedSection")}
+        description={t("resource:user.profileSectionDesc")}
+      >
+        <ProfileFormFields
+          policy={policy}
+          accountItems={fieldPermissions}
+          birthdayControl="date"
+          sections={["extended"]}
         />
-      )}
+      </FormSection>
 
       <Card
         title={t("resource:user.tabs.properties", "Properties")}
