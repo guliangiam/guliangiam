@@ -100,13 +100,13 @@ func TestManager_BatchEnforce_InvalidModel(t *testing.T) {
 
 func TestManager_AddPolicy_InvalidModel(t *testing.T) {
 	mgr := NewManager(Adapter{})
-	err := mgr.AddPolicy("enf-1", "invalid model", []string{"sub", "obj", "act"})
+	err := mgr.AddPolicy("enf-1", "invalid model", "p", []string{"sub", "obj", "act"})
 	assert.Error(t, err)
 }
 
 func TestManager_RemovePolicy_InvalidModel(t *testing.T) {
 	mgr := NewManager(Adapter{})
-	err := mgr.RemovePolicy("enf-1", "invalid model", []string{"sub", "obj", "act"})
+	err := mgr.RemovePolicy("enf-1", "invalid model", "p", []string{"sub", "obj", "act"})
 	assert.Error(t, err)
 }
 

@@ -622,6 +622,78 @@ await run("provider", "身份提供商：未注册 kind 返回 422 并列出允�
   return { status: created.status, allowedCount: allowed.length };
 });
 
+await run("provider", "F6 回归：策略写入接口落库 p 行字段正确且授权立即生效", async () => {
+  const dsn = process.env.E2E_PG_DSN;
+  assert(dsn, "E2E_PG_DSN 未设置：F6 需要直查 casbin_rules");
+  const roleName = `${RUN_ID}-f6`;
+  const role = await admin.post("/api/v1/roles", {
+    organizationId: ctx.organizationId,
+    name: roleName,
+    displayName: "E2E F6 policy role",
+  });
+  assertStatus(role, 201, "create F6 role");
+
+  const enforcers = await admin.get("/api/v1/enforcers?page=1&pageSize=10");
+  assertStatus(enforcers, 200, "list enforcers");
+  const enforcerId = enforcers.json?.items?.[0]?.id;
+  assert(enforcerId, "至少需要一个 enforcer");
+
+  const added = await admin.post(`/api/v1/enforcers/${enforcerId}/policies`, {
+    pType: "p",
+    rules: [roleName, ORG_SLUG, "captcha-providers", "read"],
+  });
+  assertStatus(added, 201, "add policy");
+
+  // 直查落库形态：接口写入必须与 CASBIN 模型 token 一一对应，不能把 ptype 塞进 v0。
+  const dump = execFileSync("psql", [
+    dsn,
+    "-tA",
+    "-F",
+    "|",
+    "-c",
+    `SELECT ptype, v0, v1, v2, v3 FROM guliangiam.casbin_rules WHERE v0 = '${roleName}' ORDER BY v2;`,
+  ])
+    .toString()
+    .trim();
+  const rows = dump.split("\n").filter(Boolean).map((line) => line.split("|"));
+  assert(rows.length >= 1, `策略未落库：${dump}`);
+  const [ptype, v0, v1, v2, v3] = rows[0];
+  assertEqual(ptype, "p", "落库 ptype");
+  assertEqual(v0, roleName, "落库 v0（主体必须是角色名，不能是 ptype 字面量）");
+  assertEqual(v1, ORG_SLUG, "落库 v1（域）");
+  assertEqual(v2, "captcha-providers", "落库 v2（资源）");
+  assertEqual(v3, "read", "落库 v3（动作）");
+
+  // 授权立即生效：不再靠 /reload 兜底
+  const username = `${RUN_ID}_f6`;
+  const user = await admin.post("/api/v1/users", {
+    organizationId: ctx.organizationId,
+    username,
+    userType: "normal",
+    status: "active",
+    isAdmin: false,
+    needUpdatePassword: false,
+    password: "E2eF6@2026!pass",
+    profile: { displayName: "E2E F6 user", email: `${username}@example.com` },
+  });
+  assertStatus(user, 201, "create F6 user");
+  const roleList = await admin.get(`/api/v1/roles?page=1&pageSize=50&keyword=${roleName}`);
+  const roleId = roleList.json?.items?.find((row) => row.name === roleName)?.id;
+  const bound = await admin.put(`/api/v1/users/${user.json.id}/role-bindings`, {
+    items: [{ roleId }],
+  });
+  assertStatus(bound, 200, "bind F6 role");
+
+  const client = new Client("f6");
+  const logged = await login(client, username, "E2eF6@2026!pass");
+  assertStatus(logged, 200, "login F6 user");
+  const own = await client.get("/api/v1/captcha-providers?page=1&pageSize=10");
+  assertStatus(own, 200, "API 写入的授权应立即可用（同 kind）");
+  const cross = await client.get("/api/v1/notification-providers?page=1&pageSize=10");
+  assertStatus(cross, 403, "跨 kind 仍必须 403");
+  return { row: { ptype, v0, v1, v2, v3 }, sameKind: own.status, crossKind: cross.status };
+});
+
 await run("provider", "统一键 provider-configs：三类供应商配置全部可读写", async () => {
   for (const path of ["captcha-providers", "face-id-providers", "notification-providers"]) {
     const response = await admin.get(`/api/v1/${path}?page=1&pageSize=10`);

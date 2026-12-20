@@ -35,8 +35,8 @@ type Repository interface {
 type CasbinPolicyManager interface {
 	Enforce(ctx context.Context, enforcerID, modelText string, rvals ...interface{}) (bool, error)
 	BatchEnforce(ctx context.Context, enforcerID, modelText string, rvals [][]interface{}) ([]bool, error)
-	AddPolicy(enforcerID, modelText string, params []string) error
-	RemovePolicy(enforcerID, modelText string, params []string) error
+	AddPolicy(enforcerID, modelText, ptype string, rule []string) error
+	RemovePolicy(enforcerID, modelText, ptype string, rule []string) error
 	GetPolicies(enforcerID, modelText string) ([][]string, error)
 	GetFilteredPolicies(enforcerID, modelText string, fieldIndex int, fieldValues ...string) ([][]string, error)
 	UpdatePolicy(enforcerID, modelText string, oldPolicy []string, newPolicy []string) error

@@ -169,8 +169,8 @@ func TestAdapterByID_OwnTenantSucceeds(t *testing.T) {
 		casbin := permissionsmock.NewMockCasbinPolicyManager(ctrl)
 		casbin.EXPECT().GetPolicies(ownAdapterID, "").Return([][]string{{"p", "alice", "acme", "orders", "get"}}, nil)
 		casbin.EXPECT().GetFilteredPolicies(ownAdapterID, "", 0, []string{"alice"}).Return([][]string{{"p", "alice", "acme", "orders", "get"}}, nil)
-		casbin.EXPECT().AddPolicy(ownAdapterID, "", []string{"p", "bob", "acme", "orders", "get"}).Return(nil)
-		casbin.EXPECT().RemovePolicy(ownAdapterID, "", []string{"p", "bob", "acme", "orders", "get"}).Return(nil)
+		casbin.EXPECT().AddPolicy(ownAdapterID, "", "p", []string{"bob", "acme", "orders", "get"}).Return(nil)
+		casbin.EXPECT().RemovePolicy(ownAdapterID, "", "p", []string{"bob", "acme", "orders", "get"}).Return(nil)
 		casbin.EXPECT().UpdatePolicy(ownAdapterID, "", []string{"p", "alice"}, []string{"p", "bob"}).Return(nil)
 
 		repo := &tenantByIDRepo{adapters: []*domain.Adapter{tenantAdapter(ownAdapterID, forgedOrgSessionID)}}
