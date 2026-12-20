@@ -1,7 +1,7 @@
 ---
 doc_id: GL-IAM-DBD-006
 title: 通知与多渠道触达数据模型（数据库评审定稿）
-version: 1.1.0
+version: 1.2.0
 status: in_review
 owner: DBA/架构
 approver: null
@@ -42,10 +42,13 @@ classification: internal
 |---|---|---|---|---|
 | 1.0.0 | 2026-12-20 | 架构负责人 | 首次提出模板、渠道策略、投递台账、尝试明细、抑制与绑定验证的结构提案 | 待评审 |
 | 1.1.0 | 2026-12-20 | DBA/架构 | 完成数据库专业评审：逐项裁定 Q1–Q12，修正原提案中在生成链/方言/RLS 上不可执行的表达，补充 `notification_events`、`notification_provider_secrets`、`notification_event_preferences` 三表与生命周期、加密、清理口径；追加 PostgreSQL 18 临时库实测证据 | 数据库评审通过（DBA），产品/安全待拍板项见 §11 |
+| 1.2.0 | 2026-12-20 | DBA | 结构落地：补生成器多策略 RLS 能力（P1），把全部通知表写入 `contracts/schema/80_governance.yaml` 并生成 V33 迁移与配对回滚；登记加密列、生命周期、引用完整性裁决；在临时 PostgreSQL 18 库重放全链并验证约束/RLS/外键/索引计划；记录新发现的落库口径与未验证边界（§13） | DBA 自验通过；MySQL 实机与历史回填仍为未验证项 |
 
 ## 1. 定稿结论摘要
 
-本版是**数据库评审后的定稿设计**，可作为实现输入；仍不是结构事实源。结构事实源是 `contracts/schema/*.yaml`，DDL/迁移/回滚/字典/OpenAPI 均由生成链产出。本文所有表结构**尚未在 `contracts/schema/` 声明、未生成迁移、未在任何业务库执行**。
+本版是**数据库评审后的定稿设计**，可作为实现输入；仍不是结构事实源。结构事实源是 `contracts/schema/*.yaml`，DDL/迁移/回滚/字典/OpenAPI 均由生成链产出。
+
+`[契约事实]` 1.2.0 起本设计已完成 schema 层落地：全部表写入 `contracts/schema/80_governance.yaml`，结构基线快照冻结为 `contracts/schema/history/active/V33`，生成迁移 `db/postgresql/V33__notification_channel_bindings_notification_channel.sql`（含配对回滚 `db/rollback/…down.sql`）并登记进 `internal/bootstrap/migrate.go`；加密列、生命周期、引用完整性同步登记。**本轮不含业务 handler / worker / 仓储实现**，落地细节与实测证据见 §13。
 
 | 编号 | 判定项 | 定稿结论 | 一句话理由 |
 |---|---|---|---|
@@ -62,20 +65,20 @@ classification: internal
 | Q11 | Provider `config` secret 回填顺序 | **先写新载体 → 独立事务校验可解 → 再清明文**，且载体改为**独立密钥子表**而非 JSONB | 单列 JSONB 多密文不满足 `DefaultEncryptedColumns` 的“整列一个信封”轮换假设；多步顺序保证任一步失败仍可读旧形态 |
 | Q12 | `provider_id` 改 `SET NULL`/`RESTRICT` 与历史孤儿 | **新表用 `SET NULL`（可移植）；遗留表不改外键**（生成器不支持改外键动作），改为冻结写入 + 窗口内禁止硬删 Provider；孤儿在强制外键下不可能存在，需核对的是“历史是否已被级联删除” | 已约束外键的库不可能有孤儿；真正风险是 `CASCADE` 造成的**已发生历史丢失**，以及跨租户 Provider 引用 |
 
-**阻塞项（实施前必须解决，按顺序）**
+**前置能力（实施阻塞项）**
 
-| 编号 | 前置能力 | 阻塞对象 | 现状 |
+| 编号 | 前置能力 | 阻塞对象 | 现状（1.2.0） |
 |---|---|---|---|
-| P1 | `gen_schema.py` 支持每表多条 RLS 策略（permissive + restrictive，含 `FOR INSERT/UPDATE/DELETE` 与独立 `WITH CHECK`） | 模板、模板版本、抑制三表 | 未实现：当前每表只生成一条 `tenant_isolation`，`USING` 与 `WITH CHECK` 是同一表达式 |
-| P2 | `gen_schema.py` 支持已有表外键动作变更（DROP + ADD 约束） | 遗留表 `notifications.provider_id` 改 `RESTRICT` | 未实现：`unsupported_migration_changes` 拒绝非追加的外键变更；已用“冻结 + 禁删 Provider”绕开 |
-| P3 | MySQL 8 实机验证 | `unique_partial` 生成列模拟、`CHECK` 表达式翻译、`SKIP LOCKED` 领取 | 未验证：本环境无 MySQL 服务端，仅有生成器代码静态证据 |
-| P4 | 新加密列与门禁的登记顺序 | `notification_deliveries.recipient_enc`、`notification_provider_secrets.value_enc` | 未实现：`check-encrypted-columns.py` 要求列先存在于声明层，再登记 `DefaultEncryptedColumns` |
+| P1 | `gen_schema.py` 支持每表多条 RLS 策略（permissive + restrictive，含 `FOR INSERT/UPDATE/DELETE` 与独立 `WITH CHECK`） | 模板、模板版本、抑制三表 | **已实现**：声明键 `rls_policies:`；旧 `rls_predicate` 路径保持逐字节兼容；parity 门禁同步支持多策略 |
+| P2 | `gen_schema.py` 支持已有表外键动作变更（DROP + ADD 约束） | 遗留表 `notifications.provider_id` 改 `RESTRICT` | **不实现，按 Q12 绕开**：新表所需 `SET_NULL`/`RESTRICT` 生成能力已具备并实测；遗留表保持冻结写入 |
+| P3 | MySQL 8 实机验证 | `unique_partial` 生成列模拟、`CHECK` 表达式翻译、`SKIP LOCKED` 领取 | **仍未验证**：本环境无 MySQL 服务端，仅有生成器代码静态证据与产物文本核对 |
+| P4 | 新加密列与门禁的登记顺序 | `notification_deliveries.recipient_enc`、`notification_provider_secrets.value_enc` | **已实现**：声明层 → 生成 → `DefaultEncryptedColumns` 登记的顺序由 `check-encrypted-columns.py` 强制，两列均已登记 |
 
 ## 2. 评审方法与证据
 
 ### 2.1 环境
 
-`[实测证据]` 评审在一次性临时 PostgreSQL 18.6 集群上执行（`initdb` + 独立 `PGDATA`/socket，端口 55432，`fsync=off`），**未连接、未写入任何业务库或开发库**，未生成任何正式迁移。验证脚本与 SQL 只存在于临时目录，不进入仓库。
+`[实测证据]` 评审在一次性临时 PostgreSQL 18.6 集群上执行（`initdb` + 独立 `PGDATA`/socket，端口 55432，`fsync=off`），**未连接、未写入任何业务库或开发库**。1.1.0 评审阶段不生成正式迁移；迁移与回滚在 1.2.0 的一次性临时库（同版本、同隔离方式）验证，见 §13。验证脚本与 SQL 只存在于临时目录，不进入仓库。
 
 `[未验证]` 本环境无 MySQL/MariaDB 服务端，也无 GaussDB/openGauss/KingbaseES 实机；这三种方言的结论仅来自生成器代码路径（`scripts/gen_schema.py` 的 `render_table_mysql`、`FK_ACTIONS`、`_mysql_predicate_is_column_not_null_only`）与既有 ADR-023 边界，属于静态证据。
 
@@ -187,6 +190,8 @@ V19 的“processing 必须带租约”CHECK 实测**会让批量修数、分步
 - **不设** `published_version_id`：当前发布版本由 `notification_template_versions.status='published'` 唯一确定（§4.3 部分唯一索引保证至多一条），指针列会与状态行形成两个事实源。
 
 RLS（需 P1）：一条 permissive + 三条 restrictive，见 §8-Q1。
+
+写入约定（实测口径，§13 R2）：租户行必须**显式**写 `scope_organization_id = organization_id`；省略该列会落默认全零 UUID 并被 `ck_notification_templates_scope` 拒绝（fail-closed）。默认值只服务平台默认行。
 
 ### 4.3 `notification_template_versions`（新增：不可变版本内容）
 
@@ -489,7 +494,7 @@ CREATE POLICY platform_default_delete_guard ON guliangiam.notification_templates
 - 租户对平台行的 `UPDATE`/`DELETE` 结果是**影响 0 行而非报错**（V7），仓储必须检查影响行数，否则会把“被静默拒绝”当成成功。
 - 独立 `platform_notification_templates` 表被否决：投递台账只能有一列 `template_version_id`，两个模板表会让该外键要么拆成两列 + 互斥 CHECK，要么完全失去外键；且平台/租户两套版本表会把“解析链”复制成两套查询。
 
-代价与前置：需要生成器支持多策略（P1）。**在 P1 落地前不得把这三张表写入 `contracts/schema/`**，否则要么丢失写保护，要么丢失平台行可读性。
+代价与前置：需要生成器支持多策略（P1）。**P1 已落地**（`rls_policies:` 声明键，1.2.0 起可用），三张表已按本节策略写入 `contracts/schema/80_governance.yaml` 并在 PostgreSQL 18 实测生效（§13 的 W1–W5）。
 
 ### Q2 扩展 `notifications` 还是新建 `notification_deliveries`
 
@@ -652,16 +657,16 @@ WHERE p.organization_id <> n.organization_id;
 
 ## 9. 落地顺序（获批后）
 
-| 步骤 | 内容 | 前置 | 门禁 |
+| 步骤 | 内容 | 前置 | 状态（1.2.0） |
 |---|---|---|---|
-| 0 | 生成器补齐多策略 RLS（P1）；确认 MySQL 侧策略为无操作 | — | `check-rls.sh`、`check-rls-policy-content.py`、生成零差异 |
-| 1 | 声明并生成 `notification_events`、`notification_templates`、`notification_template_versions`、`notification_channel_policies(+items)`、`notification_suppressions`、`notification_provider_secrets` | 步骤 0 | `check-migrations.sh`、`check-db-conventions.sh`、`check-schema-parity.py`、`check-generated-zero-diff.sh` |
-| 2 | 声明并生成 `notification_deliveries`、`notification_delivery_attempts` | 步骤 1 | 同上 |
-| 3 | 绑定表加 7 列 + “已验证外部身份”部分唯一；新增 `notification_event_preferences` | 步骤 2 | 同上 |
-| 4 | 登记加密列（`recipient_enc`、`value_enc`）与生命周期分组 | 步骤 2/3 | `check-encrypted-columns.py`、`check-lifecycle-coverage.py` |
-| 5 | `notification_providers` 密钥分区回填（S0–S3） | 步骤 1 | 单独安全评审 + 回填校验报告 |
-| 6 | `notifications` 冻结与历史回填进新表；停旧 worker、切读路径 | 步骤 2 | 隔离库重放 + 迁移账本校验 |
-| 7 | 收敛：删除遗留表与 `verified` 列（破坏性，需单独批准） | 步骤 6 稳定运行 | 单独批准 + 回滚演练 |
+| 0 | 生成器补齐多策略 RLS（P1）；确认 MySQL 侧策略为无操作 | — | 已完成（`rls_policies:` + 共享渲染器，旧路径字节不变） |
+| 1 | 声明并生成 `notification_events`、`notification_templates`、`notification_template_versions`、`notification_channel_policies(+items)`、`notification_suppressions`、`notification_provider_secrets` | 步骤 0 | 已完成（V33 同一版本内） |
+| 2 | 声明并生成 `notification_deliveries`、`notification_delivery_attempts` | 步骤 1 | 已完成（V33 同一版本内） |
+| 3 | 绑定表加 7 列 + “已验证外部身份”部分唯一；新增 `notification_event_preferences` | 步骤 2 | 已完成；**历史行 `bind_status` 回填未做**（结构迁移禁止 DML，见 §13 遗留项 R1） |
+| 4 | 登记加密列（`recipient_enc`、`value_enc`）与生命周期分组 | 步骤 2/3 | 已完成（`DefaultEncryptedColumns` + `lifecycle.yaml` 四组） |
+| 5 | `notification_providers` 密钥分区回填（S0–S3） | 步骤 1 | **未开始**：依赖业务读写改造与单独安全评审 |
+| 6 | `notifications` 冻结与历史回填进新表；停旧 worker、切读路径 | 步骤 2 | **未开始**：属于实现阶段（本轮不含 handler/worker） |
+| 7 | 收敛：删除遗留表与 `verified` 列（破坏性，需单独批准） | 步骤 6 稳定运行 | **未开始**：破坏性变更需单独批准 |
 
 每步必须提供配对回滚；回滚**不得**删除已写入的加密数据。所有步骤先在隔离库重放：`bash scripts/check-migrations.sh`、`python3 scripts/check-schema-parity.py`、`bash scripts/check-generated-zero-diff.sh`、`bash scripts/check-rls.sh`。
 
@@ -690,9 +695,60 @@ WHERE p.organization_id <> n.organization_id;
 ## 12. 未验证边界
 
 - **MySQL/国产库**：无实机，`unique_partial` 生成列模拟、CHECK 翻译、`SKIP LOCKED` 领取均为静态证据（P3）。
-- **生成器前置能力 P1/P2**：未实现、未验证；本文给出的策略与迁移步骤依赖其落地，落地前不得把相关表写入 `contracts/schema/`。
-- **容量与性能**：只做了 5 万行的计划形态验证，没有真实生产量级的压测、锁等待分析与 VACUUM/膨胀评估；没有清理任务的吞吐数据。
+- **容量与性能**：只在临时库做了 2 万行的计划形态验证，没有真实生产量级的压测、锁等待分析与 VACUUM/膨胀评估；没有清理任务的吞吐数据。
 - **备份/恢复**：未验证 `pg_dump`/恢复在 restrictive 策略与生成列下的行为。
 - **加密回填**：未在真实 Provider 数据上演练 S1–S3；`fingerprint` 比对口径未实现。
 - **锁与并发**：未做多副本真实并发领取压测（只在单连接上验证了 `SKIP LOCKED` 与 fencing 语义）。
-- 本文所有表、列、约束仍是**声明草案**，未在 `contracts/schema/` 出现、未生成迁移、未在任何库执行；任何“已实现/已上线”的表述都不成立。
+- **历史数据回填**：`notification_channel_bindings.bind_status` 的存量行仍为默认 `pending`，回填需单独批准的数据迁移（§13 R1）；`notifications` 明文收件人向 `recipient_enc` 的搬迁属实现阶段。
+- **业务实现**：本轮只交付 schema 层（声明/迁移/回滚/注册表），没有 handler、worker、仓储与清理任务，"已上线/已运行"的表述仍不成立。
+
+## 13. schema 层落地记录（1.2.0）
+
+### 13.1 交付物
+
+| 类别 | 落点 |
+|---|---|
+| 声明 | `contracts/schema/80_governance.yaml`（10 张新表 + `notification_channel_bindings` 7 列与 2 条 CHECK + 1 条部分唯一） |
+| 快照 | `contracts/schema/history/active/V33`（结构基线，供下一版本 diff） |
+| 迁移 | `db/postgresql/V33__notification_channel_bindings_notification_channel.sql` + `internal/bootstrap/schema_sql/` 镜像 + `internal/bootstrap/migrate.go` 注册 |
+| 回滚 | `db/rollback/V33__notification_channel_bindings_notification_channel.down.sql`（qualified `DROP INDEX`，见 13.4） |
+| 方言 | `db/mysql/`、`db/gaussdb/`、`db/kingbasees/` 的 V1 当前态重渲染（无增量链，ADR-023） |
+| 类型 | `internal/domain/types/generated/schema_types.go`、`web/src/shared/types/generated/schema-types.ts` |
+| 加密 | `internal/platform/crypto/reencrypt_job.go` 的 `DefaultEncryptedColumns`（`recipient_enc`、`value_enc`，复用 v2 信封，无新增 KEK） |
+| 生命周期 | `contracts/registries/lifecycle.yaml`（events / deliveries / attempts / suppressions / channel_bindings 五条） |
+| 引用完整性 | `contracts/registries/referential-integrity.yaml`（`attempts.provider_id` 逻辑引用；两张表的 `scope_organization_id` 哨兵列） |
+| 生成器能力 | `scripts/gen_schema.py` 的 `rls_policies:`（P1）、`scripts/schema_common.py` 的 DDL 解析词边界修正 |
+
+### 13.2 PostgreSQL 18.6 实测（临时库，端口 55432）
+
+重放路径：V1 基线（仅剔除 `CREATE EXTENSION pgcrypto`，该嵌入式发行版不含该扩展）→ V2…V33 全链 `ON_ERROR_STOP=1` 顺序执行，零错误；V33 回滚脚本执行后 10 张新表与本版本列/约束/索引全部消失。
+
+| 编号 | 验证内容 | 结果 |
+|---|---|---|
+| W1 | 策略清单 | 三张平台行表各 1 条 permissive `tenant_isolation` + 3 条 restrictive（INSERT/UPDATE/DELETE 拆分）；其余新表各 1 条 `tenant_isolation` |
+| W2 | 租户可见性 | 租户 A 上下文可见「平台行 + A 行」= 2；租户 B 同样 2 且看不到 A 的行；无租户上下文只见平台行（fail-closed） |
+| W3 | 租户写平台行 | INSERT 被 `platform_default_insert_guard` 拒绝；UPDATE/DELETE 影响 0 行且平台行存活 |
+| W4 | super_admin 旁路 | `super_admin` 上下文可插入平台行（`is_super_admin()` 生效） |
+| W5 | 抑制表同构 | 租户 A 可见「平台级 + 本租户」= 2 |
+| W6 | 平台行唯一 | 重复平台模板报 `23505`；`scope` 与 `organization_id` 不一致被 CHECK 拒绝 |
+| W7 | 部分唯一（published） | 第二个 `published` 报 `23505`，多个 `draft` 并存成功 |
+| W8 | 复合外键 | 版本 `scope` 与模板不一致报 `23503`（`fk_notification_template_versions_template_scope`） |
+| W9 | `SET NULL` | 删除 Provider 后投递行保留且 `provider_id` 置空 |
+| W10 | `RESTRICT` + 级联 | 有投递行时删除事件报 `23503`；删除投递行级联清空尝试明细；清空后可删事件（叶子到根顺序成立） |
+| W11 | 状态联动 | `attempts > max_attempts`、`sent` 缺 `sent_at`、`dead` 缺 `dead_at`、租约不成对均被 CHECK 拒绝 |
+| W12 | 尝试明细无外键 | `provider_id` 指向不存在的 Provider 仍可写入（证据语义） |
+| W13 | 领取索引 | 2 万行时活跃行占多数走 Seq Scan（规划器正确），活跃行占少数时走 `idx_notification_deliveries_claim`（部分索引）；死信、保留期游标、租约回收分别命中 `..._dead`、`..._created`、`..._claim` |
+
+### 13.3 门禁结果
+
+`check-migrations.sh`、`check-schema-parity.py`、`check-generated-zero-diff.sh`（四方言）、`check-rls.sh`、`check-rls-policy-content.py`、`check-db-conventions.sh`、`check-lifecycle-coverage.py`、`check-encrypted-columns.py`、`check-fk-coverage.py`、`check-tenant-isolation.py`、`check-layers.sh`、`check-module-boundaries.sh --strict`、`check-registry-sync.py --strict`、`go build ./...`、`go test ./internal/bootstrap/... ./internal/platform/crypto/...` 全部通过。
+
+### 13.4 落库口径与遗留项
+
+| 编号 | 事项 | 触发条件 | 处置 |
+|---|---|---|---|
+| R1 | `notification_channel_bindings.bind_status` 存量行回填 | 现有 `verified=true` 的行在 V33 后仍是 `bind_status='pending'` | 结构迁移禁止 DML：需单独批准的数据迁移（或一次性回填作业）把 `verified=true` 行置 `bind_status='verified'` 并补 `verified_at`；回填前读取路径必须同时认可 `verified=true`（双读），否则存量绑定会被判为未验证 |
+| R2 | `scope_organization_id` 必须显式写入 | 租户行插入时省略该列（默认全零 UUID） | 被 `ck_*_scope` 拒绝（fail-closed，实测命中）；仓储必须写 `COALESCE(organization_id, '00000000-0000-0000-0000-000000000000')`，不得依赖默认值 |
+| R3 | 平台行 UPDATE/DELETE 静默 0 行 | 租户上下文操作平台默认行 | 仓储必须检查影响行数为 0 时按"被拒绝"处理，不得当作成功 |
+| R4 | MySQL 无 RLS、无部分索引 | MySQL 8 部署 | 平台行写保护与部分唯一由仓储谓词 + 生成列唯一键承担；`SKIP LOCKED` 独立 SQL。属方言边界，需实机复验（P3） |
+| R5 | `V21` 回滚脚本的 `DROP INDEX` 未限定 schema | 该历史版本回滚 | 仅记录：受影响索引随表列删除一并消失，语义无缺口；已在本版本修正渲染器，历史迁移不重写 |

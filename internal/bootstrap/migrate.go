@@ -115,6 +115,9 @@ var schemaDDLV31 string
 //go:embed schema_sql/V32__casbin_users_admin_backfill.sql
 var schemaDDLV32 string
 
+//go:embed schema_sql/V33__notification_channel_bindings_notification_channel.sql
+var schemaDDLV33 string
+
 //go:embed rollback_sql/V27__add_session_credentials.down.sql
 var schemaDownV27 string
 
@@ -208,6 +211,7 @@ var migrations = []db.Migration{
 	{Kind: db.KindStructure, Version: 30, Name: "verifications_verifications", SQL: schemaDDLV30},
 	{Kind: db.KindStructure, Version: 31, Name: "user_profiles_user_profiles", SQL: schemaDDLV31},
 	{Kind: db.KindStructure, Version: 32, Name: "casbin_users_admin_backfill", SQL: schemaDDLV32},
+	{Kind: db.KindStructure, Version: 33, Name: "notification_channel_bindings_notification_channel", SQL: schemaDDLV33},
 	{Kind: db.KindData, Version: 1, Name: "guliangiam_seed_init", SQL: seedDML},
 	{Kind: db.KindData, Version: 2, Name: "admin_profile_enrich", SQL: dataEnrichV2},
 }

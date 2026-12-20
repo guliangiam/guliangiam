@@ -3641,15 +3641,313 @@ CREATE TABLE IF NOT EXISTS `notification_channel_bindings` (
     `channel` VARCHAR(32) NOT NULL,
     `external_id` VARCHAR(255) NOT NULL,
     `verified` TINYINT(1) NOT NULL DEFAULT false,
+    `bind_status` VARCHAR(16) NOT NULL DEFAULT 'pending',
+    `verified_at` TIMESTAMP(6),
+    `verification_token_hash` VARCHAR(64),
+    `verification_expires_at` TIMESTAMP(6),
+    `external_id_type` VARCHAR(32),
+    `union_id` VARCHAR(255),
+    `last_used_at` TIMESTAMP(6),
     `created_at` TIMESTAMP(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
     `updated_at` TIMESTAMP(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
     `revision` BIGINT NOT NULL DEFAULT 1,
     CONSTRAINT uq_notification_channel_bindings_user_channel_external UNIQUE (`user_id`, `channel`, `external_id`),
+    CONSTRAINT ck_notification_channel_bindings_bind_status CHECK (bind_status IN ('pending', 'verified', 'expired', 'revoked')),
+    CONSTRAINT ck_notification_channel_bindings_external_id_type CHECK (external_id_type IS NULL OR external_id_type IN ('openid', 'unionid', 'userid', 'open_id', 'uin')),
+    gen_notification_channel_bindings_org_channel_external_verified TINYINT(1) AS (CASE WHEN (bind_status = 'verified') THEN 1 ELSE NULL END) STORED, CONSTRAINT uq_notification_channel_bindings_org_channel_external_verified UNIQUE (`organization_id`, `channel`, `external_id`, gen_notification_channel_bindings_org_channel_external_verified),
     CONSTRAINT fk_notification_channel_bindings_organization_id_organizations FOREIGN KEY (`organization_id`) REFERENCES `organizations`(`id`) ON DELETE CASCADE,
     CONSTRAINT fk_notification_channel_bindings_user_id_users FOREIGN KEY (`user_id`) REFERENCES `users`(`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 SET @_idx_exists := (SELECT INDEX_NAME FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'notification_channel_bindings' AND INDEX_NAME = 'idx_notification_channel_bindings_user_channel' LIMIT 1);
 SET @_sql := IF(@_idx_exists IS NULL, 'CREATE INDEX `idx_notification_channel_bindings_user_channel` ON `notification_channel_bindings` (`organization_id`, `user_id`, `channel`)', 'SELECT 1');
+PREPARE stmt FROM @_sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+CREATE TABLE IF NOT EXISTS `notification_events` (
+    `id` CHAR(36) NOT NULL PRIMARY KEY,
+    `organization_id` CHAR(36) NOT NULL,
+    `idempotency_key` VARCHAR(128) NOT NULL,
+    `event_type` VARCHAR(128) NOT NULL,
+    `source` VARCHAR(64) NOT NULL DEFAULT '',
+    `occurred_at` TIMESTAMP(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+    `variables_digest` VARCHAR(64),
+    `created_at` TIMESTAMP(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+    CONSTRAINT uq_notification_events_org_idem UNIQUE (`organization_id`, `idempotency_key`),
+    CONSTRAINT ck_notification_events_event_type CHECK (event_type <> ''),
+    CONSTRAINT fk_notification_events_organization_id_organizations FOREIGN KEY (`organization_id`) REFERENCES `organizations`(`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+SET @_idx_exists := (SELECT INDEX_NAME FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'notification_events' AND INDEX_NAME = 'idx_notification_events_org_created' LIMIT 1);
+SET @_sql := IF(@_idx_exists IS NULL, 'CREATE INDEX `idx_notification_events_org_created` ON `notification_events` (`organization_id`, `created_at`)', 'SELECT 1');
+PREPARE stmt FROM @_sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+SET @_idx_exists := (SELECT INDEX_NAME FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'notification_events' AND INDEX_NAME = 'idx_notification_events_type_created' LIMIT 1);
+SET @_sql := IF(@_idx_exists IS NULL, 'CREATE INDEX `idx_notification_events_type_created` ON `notification_events` (`event_type`, `created_at`)', 'SELECT 1');
+PREPARE stmt FROM @_sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+CREATE TABLE IF NOT EXISTS `notification_templates` (
+    `id` CHAR(36) NOT NULL PRIMARY KEY,
+    `organization_id` CHAR(36),
+    `scope_organization_id` CHAR(36) NOT NULL DEFAULT '00000000-0000-0000-0000-000000000000',
+    `event_type` VARCHAR(128) NOT NULL,
+    `channel` VARCHAR(32) NOT NULL,
+    `locale` VARCHAR(16) NOT NULL DEFAULT 'zh-CN',
+    `created_at` TIMESTAMP(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+    `updated_at` TIMESTAMP(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+    `revision` BIGINT NOT NULL DEFAULT 1,
+    `gen_ck_notification_templates_scope_organization_id` CHAR(36) GENERATED ALWAYS AS (`organization_id`) VIRTUAL INVISIBLE,
+    CONSTRAINT uq_notification_templates_scope_key UNIQUE (`scope_organization_id`, `event_type`, `channel`, `locale`),
+    CONSTRAINT uq_notification_templates_id_scope UNIQUE (`id`, `scope_organization_id`),
+    CONSTRAINT ck_notification_templates_scope CHECK (scope_organization_id = COALESCE(`gen_ck_notification_templates_scope_organization_id`, '00000000-0000-0000-0000-000000000000')),
+    CONSTRAINT ck_notification_templates_channel CHECK (channel IN ('inapp', 'email', 'sms', 'wechat_official', 'wecom_app', 'dingtalk', 'lark', 'qq')),
+    CONSTRAINT ck_notification_templates_locale CHECK (locale IN ('zh-CN', 'zh-TW', 'en', 'ru', 'ja', 'ko', 'de', 'fr', 'es', 'pt', 'vi', 'pl', 'tr', 'uk')),
+    CONSTRAINT fk_notification_templates_organization_id_organizations FOREIGN KEY (`organization_id`) REFERENCES `organizations`(`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+SET @_idx_exists := (SELECT INDEX_NAME FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'notification_templates' AND INDEX_NAME = 'idx_notification_templates_org_event' LIMIT 1);
+SET @_sql := IF(@_idx_exists IS NULL, 'CREATE INDEX `idx_notification_templates_org_event` ON `notification_templates` (`organization_id`, `event_type`)', 'SELECT 1');
+PREPARE stmt FROM @_sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+CREATE TABLE IF NOT EXISTS `notification_template_versions` (
+    `id` CHAR(36) NOT NULL PRIMARY KEY,
+    `template_id` CHAR(36) NOT NULL,
+    `organization_id` CHAR(36),
+    `scope_organization_id` CHAR(36) NOT NULL DEFAULT '00000000-0000-0000-0000-000000000000',
+    `version` INT NOT NULL,
+    `status` VARCHAR(16) NOT NULL DEFAULT 'draft',
+    `subject_template` TEXT,
+    `body_template` TEXT NOT NULL,
+    `format` VARCHAR(16) NOT NULL DEFAULT 'text',
+    `variables_schema` JSON NOT NULL DEFAULT (CAST('[]' AS JSON)),
+    `sms_provider_template_code` VARCHAR(128),
+    `link_pattern` VARCHAR(512),
+    `checksum` VARCHAR(64) NOT NULL,
+    `reviewed_by` VARCHAR(255),
+    `published_at` TIMESTAMP(6),
+    `retired_at` TIMESTAMP(6),
+    `created_at` TIMESTAMP(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+    `updated_at` TIMESTAMP(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+    `revision` BIGINT NOT NULL DEFAULT 1,
+    `gen_ck_notification_template_versions_scope_organization_id` CHAR(36) GENERATED ALWAYS AS (`organization_id`) VIRTUAL INVISIBLE,
+    `gen_ck_notification_template_versions_scope_scope_o_e4a5df1967a3` CHAR(36) GENERATED ALWAYS AS (`scope_organization_id`) VIRTUAL INVISIBLE,
+    CONSTRAINT uq_notification_template_versions_template_version UNIQUE (`template_id`, `version`),
+    gen_notification_template_versions_one_published TINYINT(1) AS (CASE WHEN (status = 'published') THEN 1 ELSE NULL END) STORED, CONSTRAINT uq_notification_template_versions_one_published UNIQUE (`template_id`, gen_notification_template_versions_one_published),
+    CONSTRAINT ck_notification_template_versions_status CHECK (status IN ('draft', 'in_review', 'published', 'retired')),
+    CONSTRAINT ck_notification_template_versions_format CHECK (format IN ('text', 'markdown', 'html')),
+    CONSTRAINT ck_notification_template_versions_published_at CHECK (status <> 'published' OR published_at IS NOT NULL),
+    CONSTRAINT ck_notification_template_versions_checksum CHECK (checksum <> ''),
+    CONSTRAINT ck_notification_template_versions_scope CHECK (`gen_ck_notification_template_versions_scope_scope_o_e4a5df1967a3` = COALESCE(`gen_ck_notification_template_versions_scope_organization_id`, '00000000-0000-0000-0000-000000000000')),
+    CONSTRAINT fk_notification_template_versions_template_scope FOREIGN KEY (`template_id`, `scope_organization_id`) REFERENCES `notification_templates`(`id`, `scope_organization_id`) ON DELETE CASCADE,
+    CONSTRAINT fk_notification_template_versions_organization_id_organizations FOREIGN KEY (`organization_id`) REFERENCES `organizations`(`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+SET @_idx_exists := (SELECT INDEX_NAME FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'notification_template_versions' AND INDEX_NAME = 'idx_notification_template_versions_lookup' LIMIT 1);
+SET @_sql := IF(@_idx_exists IS NULL, 'CREATE INDEX `idx_notification_template_versions_lookup` ON `notification_template_versions` (`scope_organization_id`, `status`)', 'SELECT 1');
+PREPARE stmt FROM @_sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+CREATE TABLE IF NOT EXISTS `notification_channel_policies` (
+    `id` CHAR(36) NOT NULL PRIMARY KEY,
+    `organization_id` CHAR(36) NOT NULL,
+    `event_type` VARCHAR(128) NOT NULL,
+    `is_enabled` TINYINT(1) NOT NULL DEFAULT true,
+    `mandatory_escalate` TINYINT(1) NOT NULL DEFAULT false,
+    `fallback_eligible` TINYINT(1),
+    `created_at` TIMESTAMP(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+    `updated_at` TIMESTAMP(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+    `revision` BIGINT NOT NULL DEFAULT 1,
+    CONSTRAINT uq_notification_channel_policies_org_event UNIQUE (`organization_id`, `event_type`),
+    CONSTRAINT uq_notification_channel_policies_id_org UNIQUE (`id`, `organization_id`),
+    CONSTRAINT ck_notification_channel_policies_event_type CHECK (event_type = '*' OR event_type LIKE '%.*' OR (event_type <> '' AND event_type NOT LIKE '%*%')),
+    CONSTRAINT fk_notification_channel_policies_organization_id_organizations FOREIGN KEY (`organization_id`) REFERENCES `organizations`(`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+SET @_idx_exists := (SELECT INDEX_NAME FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'notification_channel_policies' AND INDEX_NAME = 'idx_notification_channel_policies_org' LIMIT 1);
+SET @_sql := IF(@_idx_exists IS NULL, 'CREATE INDEX `idx_notification_channel_policies_org` ON `notification_channel_policies` (`organization_id`, `is_enabled`)', 'SELECT 1');
+PREPARE stmt FROM @_sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+CREATE TABLE IF NOT EXISTS `notification_channel_policy_items` (
+    `id` CHAR(36) NOT NULL PRIMARY KEY,
+    `policy_id` CHAR(36) NOT NULL,
+    `organization_id` CHAR(36) NOT NULL,
+    `channel` VARCHAR(32) NOT NULL,
+    `position` INT NOT NULL,
+    `priority` INT NOT NULL DEFAULT 100,
+    `weight` INT NOT NULL DEFAULT 100,
+    `provider_group` VARCHAR(64),
+    `created_at` TIMESTAMP(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+    `updated_at` TIMESTAMP(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+    `revision` BIGINT NOT NULL DEFAULT 1,
+    CONSTRAINT uq_notification_channel_policy_items_policy_channel UNIQUE (`policy_id`, `channel`),
+    CONSTRAINT uq_notification_channel_policy_items_policy_position UNIQUE (`policy_id`, `position`),
+    CONSTRAINT ck_notification_channel_policy_items_position CHECK (position >= 0),
+    CONSTRAINT ck_notification_channel_policy_items_weight CHECK (weight >= 0 AND weight <= 1000),
+    CONSTRAINT ck_notification_channel_policy_items_channel CHECK (channel IN ('inapp', 'email', 'sms', 'wechat_official', 'wecom_app', 'dingtalk', 'lark', 'qq')),
+    CONSTRAINT fk_notification_channel_policy_items_policy FOREIGN KEY (`policy_id`, `organization_id`) REFERENCES `notification_channel_policies`(`id`, `organization_id`) ON DELETE CASCADE,
+    CONSTRAINT fk_notification_channel_policy_items_organization_id_o_18799d8c FOREIGN KEY (`organization_id`) REFERENCES `organizations`(`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+SET @_idx_exists := (SELECT INDEX_NAME FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'notification_channel_policy_items' AND INDEX_NAME = 'idx_notification_channel_policy_items_org' LIMIT 1);
+SET @_sql := IF(@_idx_exists IS NULL, 'CREATE INDEX `idx_notification_channel_policy_items_org` ON `notification_channel_policy_items` (`organization_id`, `channel`)', 'SELECT 1');
+PREPARE stmt FROM @_sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+CREATE TABLE IF NOT EXISTS `notification_deliveries` (
+    `id` CHAR(36) NOT NULL PRIMARY KEY,
+    `organization_id` CHAR(36) NOT NULL,
+    `event_id` CHAR(36) NOT NULL,
+    `event_type` VARCHAR(128) NOT NULL,
+    `user_id` CHAR(36),
+    `user_notification_id` CHAR(36),
+    `channel` VARCHAR(32) NOT NULL,
+    `provider_id` CHAR(36),
+    `provider_kind` VARCHAR(64),
+    `binding_id` CHAR(36),
+    `template_version_id` CHAR(36),
+    `template_locale` VARCHAR(16),
+    `render_source` VARCHAR(16) NOT NULL DEFAULT 'template',
+    `subject` TEXT,
+    `content` TEXT NOT NULL,
+    `variables` JSON,
+    `recipient_enc` TEXT NOT NULL,
+    `recipient_masked` VARCHAR(128) NOT NULL,
+    `idempotency_key` VARCHAR(128) NOT NULL,
+    `fallback_of` CHAR(36),
+    `status` VARCHAR(16) NOT NULL DEFAULT 'pending',
+    `attempts` INT NOT NULL DEFAULT 0,
+    `max_attempts` INT NOT NULL DEFAULT 6,
+    `available_at` TIMESTAMP(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+    `locked_by` VARCHAR(128),
+    `locked_at` TIMESTAMP(6),
+    `lease_expires_at` TIMESTAMP(6),
+    `provider_message_id` VARCHAR(255),
+    `last_error_code` VARCHAR(64),
+    `last_error` TEXT,
+    `dead_at` TIMESTAMP(6),
+    `sent_at` TIMESTAMP(6),
+    `created_at` TIMESTAMP(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+    `updated_at` TIMESTAMP(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+    `revision` BIGINT NOT NULL DEFAULT 1,
+    CONSTRAINT uq_notification_deliveries_org_idem UNIQUE (`organization_id`, `idempotency_key`),
+    CONSTRAINT ck_notification_deliveries_status CHECK (status IN ('pending', 'processing', 'sent', 'retry_wait', 'unknown', 'failed', 'dead', 'suppressed')),
+    CONSTRAINT ck_notification_deliveries_render_source CHECK (render_source IN ('template', 'legacy')),
+    CONSTRAINT ck_notification_deliveries_channel CHECK (channel IN ('inapp', 'email', 'sms', 'wechat_official', 'wecom_app', 'dingtalk', 'lark', 'qq')),
+    CONSTRAINT ck_notification_deliveries_attempts CHECK (attempts >= 0 AND attempts <= max_attempts),
+    CONSTRAINT ck_notification_deliveries_max_attempts CHECK (max_attempts >= 1 AND max_attempts <= 20),
+    CONSTRAINT ck_notification_deliveries_sent_at CHECK (status <> 'sent' OR sent_at IS NOT NULL),
+    CONSTRAINT ck_notification_deliveries_dead_at CHECK (status <> 'dead' OR dead_at IS NOT NULL),
+    CONSTRAINT ck_notification_deliveries_lease_pair CHECK ((locked_by IS NULL) = (lease_expires_at IS NULL)),
+    CONSTRAINT fk_notification_deliveries_organization_id_organizations FOREIGN KEY (`organization_id`) REFERENCES `organizations`(`id`) ON DELETE CASCADE,
+    CONSTRAINT fk_notification_deliveries_event_id_notification_events FOREIGN KEY (`event_id`) REFERENCES `notification_events`(`id`) ON DELETE RESTRICT,
+    CONSTRAINT fk_notification_deliveries_user_id_users FOREIGN KEY (`user_id`) REFERENCES `users`(`id`) ON DELETE SET NULL,
+    CONSTRAINT fk_notification_deliveries_user_notification_id_user_n_62869cb8 FOREIGN KEY (`user_notification_id`) REFERENCES `user_notifications`(`id`) ON DELETE SET NULL,
+    CONSTRAINT fk_notification_deliveries_provider_id_notification_providers FOREIGN KEY (`provider_id`) REFERENCES `notification_providers`(`id`) ON DELETE SET NULL,
+    CONSTRAINT fk_notification_deliveries_binding_id_notification_cha_33846c3c FOREIGN KEY (`binding_id`) REFERENCES `notification_channel_bindings`(`id`) ON DELETE SET NULL,
+    CONSTRAINT fk_notification_deliveries_template_version_id_notific_2848542b FOREIGN KEY (`template_version_id`) REFERENCES `notification_template_versions`(`id`) ON DELETE SET NULL,
+    CONSTRAINT fk_notification_deliveries_fallback_of_notification_deliveries FOREIGN KEY (`fallback_of`) REFERENCES `notification_deliveries`(`id`) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+-- INDEX idx_notification_deliveries_claim: predicate status IN ('pending', 'retry_wait', 'processing') (MySQL 不支持 WHERE 子句，降级为普通索引)
+SET @_idx_exists := (SELECT INDEX_NAME FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'notification_deliveries' AND INDEX_NAME = 'idx_notification_deliveries_claim' LIMIT 1);
+SET @_sql := IF(@_idx_exists IS NULL, 'CREATE INDEX `idx_notification_deliveries_claim` ON `notification_deliveries` (`status`, `available_at`)', 'SELECT 1');
+PREPARE stmt FROM @_sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+-- INDEX idx_notification_deliveries_lease: predicate status = 'processing' (MySQL 不支持 WHERE 子句，降级为普通索引)
+SET @_idx_exists := (SELECT INDEX_NAME FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'notification_deliveries' AND INDEX_NAME = 'idx_notification_deliveries_lease' LIMIT 1);
+SET @_sql := IF(@_idx_exists IS NULL, 'CREATE INDEX `idx_notification_deliveries_lease` ON `notification_deliveries` (`lease_expires_at`)', 'SELECT 1');
+PREPARE stmt FROM @_sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+-- INDEX idx_notification_deliveries_dead: predicate status = 'dead' (MySQL 不支持 WHERE 子句，降级为普通索引)
+SET @_idx_exists := (SELECT INDEX_NAME FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'notification_deliveries' AND INDEX_NAME = 'idx_notification_deliveries_dead' LIMIT 1);
+SET @_sql := IF(@_idx_exists IS NULL, 'CREATE INDEX `idx_notification_deliveries_dead` ON `notification_deliveries` (`dead_at`)', 'SELECT 1');
+PREPARE stmt FROM @_sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+SET @_idx_exists := (SELECT INDEX_NAME FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'notification_deliveries' AND INDEX_NAME = 'idx_notification_deliveries_created' LIMIT 1);
+SET @_sql := IF(@_idx_exists IS NULL, 'CREATE INDEX `idx_notification_deliveries_created` ON `notification_deliveries` (`created_at`)', 'SELECT 1');
+PREPARE stmt FROM @_sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+SET @_idx_exists := (SELECT INDEX_NAME FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'notification_deliveries' AND INDEX_NAME = 'idx_notification_deliveries_org_status_created' LIMIT 1);
+SET @_sql := IF(@_idx_exists IS NULL, 'CREATE INDEX `idx_notification_deliveries_org_status_created` ON `notification_deliveries` (`organization_id`, `status`, `created_at`)', 'SELECT 1');
+PREPARE stmt FROM @_sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+SET @_idx_exists := (SELECT INDEX_NAME FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'notification_deliveries' AND INDEX_NAME = 'idx_notification_deliveries_event' LIMIT 1);
+SET @_sql := IF(@_idx_exists IS NULL, 'CREATE INDEX `idx_notification_deliveries_event` ON `notification_deliveries` (`event_id`)', 'SELECT 1');
+PREPARE stmt FROM @_sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+SET @_idx_exists := (SELECT INDEX_NAME FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'notification_deliveries' AND INDEX_NAME = 'idx_notification_deliveries_user_notification' LIMIT 1);
+SET @_sql := IF(@_idx_exists IS NULL, 'CREATE INDEX `idx_notification_deliveries_user_notification` ON `notification_deliveries` (`user_notification_id`)', 'SELECT 1');
+PREPARE stmt FROM @_sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+CREATE TABLE IF NOT EXISTS `notification_delivery_attempts` (
+    `id` CHAR(36) NOT NULL PRIMARY KEY,
+    `organization_id` CHAR(36) NOT NULL,
+    `delivery_id` CHAR(36) NOT NULL,
+    `attempt_no` INT NOT NULL,
+    `provider_id` CHAR(36),
+    `provider_kind` VARCHAR(64),
+    `status` VARCHAR(16) NOT NULL,
+    `error_class` VARCHAR(64),
+    `provider_message_id` VARCHAR(255),
+    `latency_ms` INT,
+    `created_at` TIMESTAMP(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+    CONSTRAINT uq_notification_delivery_attempts_delivery_attempt UNIQUE (`delivery_id`, `attempt_no`),
+    CONSTRAINT ck_notification_delivery_attempts_status CHECK (status IN ('sent', 'failed', 'unknown', 'suppressed')),
+    CONSTRAINT ck_notification_delivery_attempts_error_class CHECK (error_class IS NULL OR error_class IN ('permanent', 'transient', 'rate_limited', 'unknown')),
+    CONSTRAINT fk_notification_delivery_attempts_delivery_id_notifica_7c167bbc FOREIGN KEY (`delivery_id`) REFERENCES `notification_deliveries`(`id`) ON DELETE CASCADE,
+    CONSTRAINT fk_notification_delivery_attempts_organization_id_organizations FOREIGN KEY (`organization_id`) REFERENCES `organizations`(`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+SET @_idx_exists := (SELECT INDEX_NAME FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'notification_delivery_attempts' AND INDEX_NAME = 'idx_notification_delivery_attempts_delivery' LIMIT 1);
+SET @_sql := IF(@_idx_exists IS NULL, 'CREATE INDEX `idx_notification_delivery_attempts_delivery` ON `notification_delivery_attempts` (`delivery_id`, `attempt_no`)', 'SELECT 1');
+PREPARE stmt FROM @_sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+SET @_idx_exists := (SELECT INDEX_NAME FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'notification_delivery_attempts' AND INDEX_NAME = 'idx_notification_delivery_attempts_org_created' LIMIT 1);
+SET @_sql := IF(@_idx_exists IS NULL, 'CREATE INDEX `idx_notification_delivery_attempts_org_created` ON `notification_delivery_attempts` (`organization_id`, `created_at`)', 'SELECT 1');
+PREPARE stmt FROM @_sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+CREATE TABLE IF NOT EXISTS `notification_suppressions` (
+    `id` CHAR(36) NOT NULL PRIMARY KEY,
+    `organization_id` CHAR(36),
+    `scope_organization_id` CHAR(36) NOT NULL DEFAULT '00000000-0000-0000-0000-000000000000',
+    `channel` VARCHAR(32) NOT NULL,
+    `recipient_hash` VARCHAR(64) NOT NULL,
+    `reason` VARCHAR(32) NOT NULL,
+    `source` VARCHAR(64) NOT NULL DEFAULT '',
+    `expires_at` TIMESTAMP(6),
+    `created_at` TIMESTAMP(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+    `updated_at` TIMESTAMP(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+    `revision` BIGINT NOT NULL DEFAULT 1,
+    `gen_ck_notification_suppressions_scope_organization_id` CHAR(36) GENERATED ALWAYS AS (`organization_id`) VIRTUAL INVISIBLE,
+    CONSTRAINT uq_notification_suppressions_scope UNIQUE (`scope_organization_id`, `channel`, `recipient_hash`, `reason`),
+    CONSTRAINT ck_notification_suppressions_scope CHECK (scope_organization_id = COALESCE(`gen_ck_notification_suppressions_scope_organization_id`, '00000000-0000-0000-0000-000000000000')),
+    CONSTRAINT ck_notification_suppressions_channel CHECK (channel IN ('inapp', 'email', 'sms', 'wechat_official', 'wecom_app', 'dingtalk', 'lark', 'qq')),
+    CONSTRAINT ck_notification_suppressions_reason CHECK (reason IN ('user_optout', 'bounce', 'complaint', 'admin_block', 'provider_unsubscribe')),
+    CONSTRAINT fk_notification_suppressions_organization_id_organizations FOREIGN KEY (`organization_id`) REFERENCES `organizations`(`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+SET @_idx_exists := (SELECT INDEX_NAME FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'notification_suppressions' AND INDEX_NAME = 'idx_notification_suppressions_lookup' LIMIT 1);
+SET @_sql := IF(@_idx_exists IS NULL, 'CREATE INDEX `idx_notification_suppressions_lookup` ON `notification_suppressions` (`channel`, `recipient_hash`)', 'SELECT 1');
+PREPARE stmt FROM @_sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+CREATE TABLE IF NOT EXISTS `notification_provider_secrets` (
+    `id` CHAR(36) NOT NULL PRIMARY KEY,
+    `organization_id` CHAR(36) NOT NULL,
+    `provider_id` CHAR(36) NOT NULL,
+    `secret_name` VARCHAR(64) NOT NULL,
+    `value_enc` TEXT NOT NULL,
+    `fingerprint` VARCHAR(64),
+    `created_at` TIMESTAMP(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+    `updated_at` TIMESTAMP(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+    `revision` BIGINT NOT NULL DEFAULT 1,
+    CONSTRAINT uq_notification_provider_secrets_provider_name UNIQUE (`provider_id`, `secret_name`),
+    CONSTRAINT ck_notification_provider_secrets_name CHECK (secret_name <> ''),
+    CONSTRAINT ck_notification_provider_secrets_value CHECK (value_enc <> ''),
+    CONSTRAINT fk_notification_provider_secrets_provider_id_notificat_70ff5c5a FOREIGN KEY (`provider_id`) REFERENCES `notification_providers`(`id`) ON DELETE CASCADE,
+    CONSTRAINT fk_notification_provider_secrets_organization_id_organizations FOREIGN KEY (`organization_id`) REFERENCES `organizations`(`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+SET @_idx_exists := (SELECT INDEX_NAME FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'notification_provider_secrets' AND INDEX_NAME = 'idx_notification_provider_secrets_org' LIMIT 1);
+SET @_sql := IF(@_idx_exists IS NULL, 'CREATE INDEX `idx_notification_provider_secrets_org` ON `notification_provider_secrets` (`organization_id`)', 'SELECT 1');
+PREPARE stmt FROM @_sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+CREATE TABLE IF NOT EXISTS `notification_event_preferences` (
+    `id` CHAR(36) NOT NULL PRIMARY KEY,
+    `organization_id` CHAR(36) NOT NULL,
+    `user_id` CHAR(36) NOT NULL,
+    `event_type` VARCHAR(128) NOT NULL,
+    `channel` VARCHAR(32) NOT NULL,
+    `enabled` TINYINT(1) NOT NULL DEFAULT true,
+    `created_at` TIMESTAMP(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+    `updated_at` TIMESTAMP(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+    `revision` BIGINT NOT NULL DEFAULT 1,
+    CONSTRAINT uq_notification_event_preferences_user_event_channel UNIQUE (`user_id`, `event_type`, `channel`),
+    CONSTRAINT ck_notification_event_preferences_event_type CHECK (event_type <> '' AND event_type NOT LIKE '%*%'),
+    CONSTRAINT ck_notification_event_preferences_channel CHECK (channel IN ('inapp', 'email', 'sms', 'wechat_official', 'wecom_app', 'dingtalk', 'lark', 'qq')),
+    CONSTRAINT fk_notification_event_preferences_organization_id_organizations FOREIGN KEY (`organization_id`) REFERENCES `organizations`(`id`) ON DELETE CASCADE,
+    CONSTRAINT fk_notification_event_preferences_user_id_users FOREIGN KEY (`user_id`) REFERENCES `users`(`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+SET @_idx_exists := (SELECT INDEX_NAME FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'notification_event_preferences' AND INDEX_NAME = 'idx_notification_event_preferences_org_user' LIMIT 1);
+SET @_sql := IF(@_idx_exists IS NULL, 'CREATE INDEX `idx_notification_event_preferences_org_user` ON `notification_event_preferences` (`organization_id`, `user_id`)', 'SELECT 1');
 PREPARE stmt FROM @_sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
 
 CREATE TABLE IF NOT EXISTS `access_campaigns` (

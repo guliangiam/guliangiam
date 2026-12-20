@@ -147,6 +147,11 @@ var DefaultEncryptedColumns = []EncryptedColumn{
 	{Table: "guliangiam.user_profiles", Column: "id_card_sealed", PKColumn: pkUserID},
 	{Table: "guliangiam.user_profiles", Column: "passport_no_sealed", PKColumn: pkUserID},
 	{Table: "guliangiam.user_profiles", Column: "driver_license_no_sealed", PKColumn: pkUserID},
+	// DBD-006：通知与多渠道触达的两列复用 v2 信封（AAD 绑定 table/column/主键），
+	// 不新增 KEK purpose。recipient_enc 在台账行上绑定投递 id，value_enc 在密钥
+	// 子表上绑定密钥行 id；两者都是新增表，写入即密文，不存在明文存量。
+	{Table: "guliangiam.notification_deliveries", Column: "recipient_enc", PKColumn: "id"},
+	{Table: "guliangiam.notification_provider_secrets", Column: "value_enc", PKColumn: "id"},
 }
 
 // ProviderCredentialColumns are the provider credential columns that stored
