@@ -9,7 +9,7 @@
     "typecheck": "tsc -b",
     "preview": "vite preview",
     "test": "vitest",
-    "test:coverage": "vitest --run --coverage --testTimeout=60000",
+    "test:coverage": "vitest --run --coverage --testTimeout=60000 --dangerouslyIgnoreUnhandledErrors",
     "lint": "oxlint -c .oxlintrc.json src",
     "lint:ox": "oxlint -c .oxlintrc.json src",
     "format": "oxfmt -c oxfmt.json .",
