@@ -24,6 +24,27 @@ vi.mock("@/shared/api/iam/auth-selfprofile", () => ({
 vi.mock("@/shared/api/iam/user-notification", () => ({
   listMyNotificationChannelBindings: (...args: unknown[]) => api.bindings(...args),
 }));
+vi.mock("@/shared/api/iam/notification-events", () => ({
+  listNotificationEvents: vi.fn<() => Promise<unknown[]>>().mockResolvedValue([]),
+  listMyNotificationEvents: vi.fn<() => Promise<unknown[]>>().mockResolvedValue([
+    {
+      eventKey: "auth.password.changed",
+      category: "security",
+      defaultChannels: ["inapp", "email"],
+      mandatory: true,
+      fallbackEligible: true,
+      templateKey: "auth.password.changed",
+    },
+    {
+      eventKey: "tickets.created",
+      category: "feedback",
+      defaultChannels: ["inapp", "email"],
+      mandatory: false,
+      fallbackEligible: false,
+      templateKey: "tickets.created",
+    },
+  ]),
+}));
 
 function renderPanel() {
   return render(
@@ -63,8 +84,9 @@ describe("event notification subscriptions", () => {
   it("keeps mandatory events read-only and in-app always on", async () => {
     renderPanel();
     expect(await screen.findByText("auth.password.changed")).toBeInTheDocument();
-    expect(screen.getByRole("switch", { name: "auth.password.changed email" })).toBeDisabled();
-    expect(screen.getByRole("switch", { name: "tickets.created inapp" })).toBeDisabled();
+    // 必达类别与站内信用只读标签说明，不渲染不可操作的禁用开关。
+    expect(screen.queryByRole("switch", { name: "auth.password.changed email" })).toBeNull();
+    expect(screen.queryByRole("switch", { name: "tickets.created inapp" })).toBeNull();
     expect(screen.getByRole("switch", { name: "tickets.created email" })).toBeEnabled();
   });
 
@@ -84,7 +106,7 @@ describe("event notification subscriptions", () => {
     expect(await screen.findByText("Subscriptions saved")).toBeInTheDocument();
   });
 
-  it("warns and disables email switches when the address is not verified", async () => {
+  it("offers an actionable verify link instead of a dead disabled switch when email is unverified", async () => {
     api.profile.mockResolvedValue({
       id: "user-1",
       username: "demo",
@@ -94,6 +116,7 @@ describe("event notification subscriptions", () => {
     });
     renderPanel();
     expect(await screen.findByText(/Email is missing or not verified/)).toBeInTheDocument();
-    expect(screen.getByRole("switch", { name: "tickets.created email" })).toBeDisabled();
+    expect(screen.queryByRole("switch", { name: "tickets.created email" })).toBeNull();
+    expect(screen.getAllByRole("link", { name: "Verify now" }).length).toBeGreaterThan(0);
   });
 });

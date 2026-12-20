@@ -134,7 +134,7 @@
 | 98 | `/notification-providers` | `（路由文件内本地声明）` | `Navigate` | 列表工作台 | 非导航（由列表行或主操作进入） | — |
 | 99 | `/notification-providers/:id` | `web/src/pages/notification-providers/NotificationProviderDetailPage.tsx` | `NotificationProviderDetailPage` | 详情与就地编辑 | 非导航（由列表行或主操作进入） | `DELETE ${NOTIFICATION_PROVIDER_BY_ID(id)}`、`GET ${NOTIFICATION_PROVIDER_BY_ID(id)}`、`PATCH ${NOTIFICATION_PROVIDER_BY_ID(id)}` |
 | 100 | `/notification-providers/new` | `（路由文件内本地声明）` | `ProviderCreateRedirect` | 列表工作台 | 非导航（由列表行或主操作进入） | — |
-| 101 | `/notification-templates` | `web/src/pages/notifications/NotificationTemplatesPage.tsx` | `NotificationTemplatesPage` | 列表工作台 | `admin` / `/notification-templates` | `GET ${NOTIFICATION_TEMPLATES}?${templateListQuery(params)}`、`GET ${NOTIFICATION_TEMPLATE_BY_ID(id)}`、`PATCH ${NOTIFICATION_TEMPLATE_BY_ID(versionId)}` |
+| 101 | `/notification-templates` | `web/src/pages/notifications/NotificationTemplatesPage.tsx` | `NotificationTemplatesPage` | 列表工作台 | `admin` / `/notification-templates` | `GET ${NOTIFICATION_TEMPLATES}?${templateListQuery(params)}`、`GET ${NOTIFICATION_TEMPLATE_BY_ID(id)}`、`PATCH ${NOTIFICATION_TEMPLATE_VERSION(templateId, versionId)}` |
 | 102 | `/notifications` | `web/src/pages/notifications/NotificationInboxPage.tsx` | `NotificationInboxPage` | 列表工作台 | `admin` / `/notifications` | （直接使用 http 客户端） |
 | 103 | `/oidc-discovery` | `web/src/pages/auth/OidcDiscoveryPage.tsx` | `OidcDiscoveryPage` | 协议面 | `home` / `/oidc-discovery` | （直接使用 http 客户端） |
 | 104 | `/orders` | `web/src/pages/orders/OrdersPage.tsx` | `OrdersPage` | 列表工作台 | `business` / `/orders` | （直接使用 http 客户端） |

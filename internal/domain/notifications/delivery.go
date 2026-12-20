@@ -88,25 +88,25 @@ type Delivery struct {
 	Variables          map[string]any
 	// Recipient is plaintext only in memory; at rest the repository seals it
 	// into recipient_enc and stores recipient_masked for list reads.
-	Recipient       string
-	RecipientMasked string
-	IdempotencyKey  string
-	FallbackOf      string
-	Status          DeliveryStatus
-	Attempts        int
-	MaxAttempts     int
-	AvailableAt     time.Time
-	LockedBy        string
-	LockedAt        *time.Time
-	LeaseExpiresAt  *time.Time
+	Recipient         string
+	RecipientMasked   string
+	IdempotencyKey    string
+	FallbackOf        string
+	Status            DeliveryStatus
+	Attempts          int
+	MaxAttempts       int
+	AvailableAt       time.Time
+	LockedBy          string
+	LockedAt          *time.Time
+	LeaseExpiresAt    *time.Time
 	ProviderMessageID string
-	LastErrorCode   string
-	LastError       string
-	DeadAt          *time.Time
-	SentAt          *time.Time
-	CreatedAt       time.Time
-	UpdatedAt       time.Time
-	Revision        int64
+	LastErrorCode     string
+	LastError         string
+	DeadAt            *time.Time
+	SentAt            *time.Time
+	CreatedAt         time.Time
+	UpdatedAt         time.Time
+	Revision          int64
 }
 
 // Attempt is the append-only evidence of one send: which provider was called
@@ -127,12 +127,18 @@ type Attempt struct {
 
 // DeliveryQuery narrows the management ledger list. Keyword only searches
 // event type and channel-derived fields; recipient is never a search key.
+//
+// CreatedFrom/CreatedTo are inclusive bounds on created_at. They are pointers
+// so "no bound" (nil) is distinguishable from the zero time, which a real
+// request can send as 0001-01-01 and must still be honoured as a bound.
 type DeliveryQuery struct {
 	OrganizationID string
 	Status         string
 	Channel        string
 	EventType      string
 	UserID         string
+	CreatedFrom    *time.Time
+	CreatedTo      *time.Time
 	Page           int
 	PageSize       int
 }

@@ -1283,6 +1283,12 @@
   "notFound": "Nicht gefunden",
   "notFoundDesc": "Die angeforderte Ressource wurde nicht gefunden",
   "notificationAdmin": {
+    "replayEnqueued": "Re-enqueued {{count}} delivery(ies)",
+    "replayNotEnqueued": "Replay did not enqueue: this delivery is not replayable",
+    "replayNotEnqueuedReason": "Replay did not enqueue: {{reason}}",
+    "phaseTwo": "Phase 2",
+    "verifyNow": "Verify now",
+    "imBindingPhaseTwo": "IM channel binding verification (WeCom / WeChat Official) opens in phase 2. External notifications currently use the verified email and phone in your profile.",
     "channels": {
       "inapp": "In-app",
       "email": "Email",

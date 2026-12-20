@@ -1,6 +1,5 @@
-import { useMemo, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import {
-  Alert,
   App,
   Button,
   DatePicker,
@@ -33,7 +32,7 @@ import {
 } from "@/shared/api/iam/user-notification";
 import { getUserOptions } from "@/shared/api/iam/user";
 import { isHttpError } from "@/shared/api/http";
-import { NOTIFICATION_EVENT_CATALOG } from "@/shared/lib/notification-catalog";
+import { useNotificationEventCatalog } from "@/shared/lib/notification-catalog";
 import {
   applyServerFieldErrors,
   buildServerFieldResolver,
@@ -65,35 +64,32 @@ export default function NotificationListPage() {
   const organization = useSessionStore((state) => state.organization);
   const organizationId = organization?.id ?? "";
   const queryClient = useQueryClient();
+  const catalog = useNotificationEventCatalog();
 
   const [filterValues, setFilterValues] = useState<Record<string, string>>({});
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(20);
-  const [timeWindow, setTimeWindow] = useState<[string, string] | null>(null);
+  // RFC3339 闭区间；由服务端 createdFrom/createdTo 生效，不做本地二次过滤。
+  const [timeRange, setTimeRange] = useState<[string, string] | null>(null);
   const [attemptsFor, setAttemptsFor] = useState<NotificationItem | null>(null);
   const [replayFor, setReplayFor] = useState<NotificationItem | null>(null);
   const [replayReason, setReplayReason] = useState("");
 
   const query = useQuery({
-    queryKey: [...LEDGER_KEY, organizationId, filterValues, page, pageSize],
+    queryKey: [...LEDGER_KEY, organizationId, filterValues, timeRange, page, pageSize],
     queryFn: () =>
       listNotificationDeliveries({
         page,
         pageSize,
         organizationId: organizationId || undefined,
         filters: filterValues,
+        createdFrom: timeRange?.[0],
+        createdTo: timeRange?.[1],
       }),
     enabled: Boolean(organizationId) && account !== null,
   });
 
-  const rows = useMemo(() => {
-    const items = query.data?.items ?? [];
-    if (!timeWindow) return items;
-    return items.filter((item) => {
-      const created = item.createdAt.slice(0, 10);
-      return created >= timeWindow[0] && created <= timeWindow[1];
-    });
-  }, [query.data, timeWindow]);
+  const rows = query.data?.items ?? [];
 
   const attemptsQuery = useQuery({
     queryKey: [...LEDGER_KEY, "attempts", attemptsFor?.id],
@@ -104,8 +100,17 @@ export default function NotificationListPage() {
   const replayMutation = useMutation({
     mutationFn: (input: { id: string; reason: string }) =>
       retryNotificationDelivery(input.id, input.reason),
-    onSuccess: () => {
-      message.success(t("notificationAdmin.replaySuccess"));
+    onSuccess: (result) => {
+      if (result.enqueued.length > 0) {
+        message.success(t("notificationAdmin.replayEnqueued", { count: result.enqueued.length }));
+      } else {
+        const reason = result.errors[0]?.message;
+        message.warning(
+          reason
+            ? t("notificationAdmin.replayNotEnqueuedReason", { reason })
+            : t("notificationAdmin.replayNotEnqueued"),
+        );
+      }
       setReplayFor(null);
       setReplayReason("");
       void queryClient.invalidateQueries({ queryKey: LEDGER_KEY });
@@ -238,10 +243,7 @@ export default function NotificationListPage() {
             {
               key: "eventType",
               label: t("notificationAdmin.eventType"),
-              options: NOTIFICATION_EVENT_CATALOG.map((entry) => ({
-                value: entry.eventType,
-                label: entry.eventType,
-              })),
+              options: catalog.options,
             },
           ]}
           filterValues={filterValues}
@@ -261,10 +263,15 @@ export default function NotificationListPage() {
           toolbar={
             <Space wrap>
               <DatePicker.RangePicker
-                allowEmpty={[true, true]}
-                onChange={(_, strings) =>
-                  setTimeWindow(strings[0] && strings[1] ? [strings[0], strings[1]] : null)
-                }
+                allowEmpty={[false, false]}
+                onChange={(dates) => {
+                  setPage(1);
+                  setTimeRange(
+                    dates && dates[0] && dates[1]
+                      ? [dates[0].startOf("day").toISOString(), dates[1].endOf("day").toISOString()]
+                      : null,
+                  );
+                }}
                 aria-label={t("notificationAdmin.timeRange")}
               />
               <Button
@@ -407,15 +414,6 @@ export default function NotificationListPage() {
             },
           ]}
         />
-
-        {timeWindow ? (
-          <Alert
-            style={{ marginTop: 12 }}
-            type="info"
-            showIcon
-            message={t("notificationAdmin.timeRangeLocalOnly")}
-          />
-        ) : null}
       </div>
 
       <Drawer

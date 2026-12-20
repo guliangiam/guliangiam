@@ -23,6 +23,36 @@ vi.mock("@/shared/hooks/usePermissions", () => ({
   usePermissions: () => ({ isLoading: false, hasAction: () => true, hasResource: () => true }),
 }));
 
+vi.mock("@/shared/api/iam/notification-events", () => ({
+  listNotificationEvents: vi.fn<() => Promise<unknown[]>>().mockResolvedValue([
+    {
+      eventKey: "auth.password.changed",
+      category: "security",
+      defaultChannels: ["inapp", "email", "sms"],
+      mandatory: true,
+      fallbackEligible: true,
+      templateKey: "auth.password.changed",
+    },
+    {
+      eventKey: "user.registered",
+      category: "system",
+      defaultChannels: ["inapp", "email"],
+      mandatory: false,
+      fallbackEligible: false,
+      templateKey: "user.registered",
+    },
+    {
+      eventKey: "tickets.created",
+      category: "feedback",
+      defaultChannels: ["inapp", "email"],
+      mandatory: false,
+      fallbackEligible: false,
+      templateKey: "tickets.created",
+    },
+  ]),
+  listMyNotificationEvents: vi.fn<() => Promise<unknown[]>>().mockResolvedValue([]),
+}));
+
 function renderPage() {
   return render(
     <ConfigProvider theme={{ token: { motion: false } }}>

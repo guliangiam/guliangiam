@@ -68,6 +68,14 @@ func (h Handler) BatchDelete(ctx context.Context, sc scope, request BatchDeleteR
 	})
 }
 
+func (h Handler) BatchMarkRead(ctx context.Context, sc scope, request BatchReadRequest) (int64, error) {
+	return h.Service.BatchMarkRead(ctx, appusernotifications.BatchMarkReadCommand{
+		OrganizationID: sc.OrganizationID,
+		UserID:         sc.UserID,
+		IDs:            request.IDs,
+	})
+}
+
 func (h Handler) ListReplies(ctx context.Context, sc scope, id string) ([]appusernotifications.ReplyDTO, error) {
 	return h.Service.ListReplies(ctx, appusernotifications.IDCommand{
 		OrganizationID: sc.OrganizationID,

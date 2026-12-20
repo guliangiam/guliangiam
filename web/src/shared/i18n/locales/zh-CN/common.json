@@ -1283,6 +1283,12 @@
   "notFound": "页面未找到",
   "notFoundDesc": "您访问的页面不存在。",
   "notificationAdmin": {
+    "replayEnqueued": "已重新入队 {{count}} 条投递",
+    "replayNotEnqueued": "重放未入队：该投递当前不可重放",
+    "replayNotEnqueuedReason": "重放未入队：{{reason}}",
+    "phaseTwo": "二期",
+    "verifyNow": "去验证",
+    "imBindingPhaseTwo": "企业微信/公众号等 IM 渠道绑定验证将在二期开放；当前外部通知使用个人资料中已验证的邮箱与手机号。",
     "channels": {
       "inapp": "站内信",
       "email": "邮件",

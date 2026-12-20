@@ -1283,6 +1283,12 @@
   "notFound": "未找到",
   "notFoundDesc": "無法找到資源 {{id}}",
   "notificationAdmin": {
+    "replayEnqueued": "已重新入隊 {{count}} 條投遞",
+    "replayNotEnqueued": "重放未入隊：該投遞目前不可重放",
+    "replayNotEnqueuedReason": "重放未入隊：{{reason}}",
+    "phaseTwo": "二期",
+    "verifyNow": "去驗證",
+    "imBindingPhaseTwo": "企業微信/公眾號等 IM 渠道綁定驗證將在二期開放；目前外部通知使用個人資料中已驗證的電子郵件與手機號。",
     "channels": {
       "inapp": "站內信",
       "email": "郵件",

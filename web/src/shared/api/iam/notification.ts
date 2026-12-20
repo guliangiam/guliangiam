@@ -62,20 +62,42 @@ const deliveryAttemptSchema = z.object({
 export type NotificationItem = z.infer<typeof notificationItemSchema>;
 export type NotificationDeliveryAttempt = z.infer<typeof deliveryAttemptSchema>;
 
+const replayResultSchema = z.object({
+  requested: z.number().default(0),
+  enqueued: z.array(z.string()).default([]),
+  failed: z.array(z.string()).default([]),
+  errors: z
+    .array(z.object({ deliveryId: z.string(), message: z.string().optional().default("") }))
+    .default([]),
+});
+
+export type NotificationReplayResult = z.infer<typeof replayResultSchema>;
+
 export type NotificationLedgerParams = Omit<IamListParams, "filters"> & {
   /** status / channel / eventType / userId；由 buildQueryString 原样发送。 */
   filters?: Record<string, string>;
+  /** RFC3339 闭区间，服务端按 created_at 过滤。 */
+  createdFrom?: string;
+  createdTo?: string;
 };
 
 /**
  * 分页读取投递台账。
  *
- * handler 只读 status/channel/eventType/userId（internal/transport/http/api/v1/
- * notifications/chi.go），因此 UI 上的时间范围等其它条件不能在服务端生效，
- * 页面必须显式说明而不是静默发送无效参数。
+ * 时间范围走服务端 createdFrom/createdTo（RFC3339），handler 解析失败会返回
+ * 400；状态/渠道/事件/用户仍是普通过滤键。收件人永远只有掩码。
  */
 export function listNotificationDeliveries(params: NotificationLedgerParams) {
-  return iamListWithPagination<NotificationItem>(NOTIFICATIONS, params, notificationItemSchema);
+  const filters = {
+    ...(params.filters ?? {}),
+    ...(params.createdFrom ? { createdFrom: params.createdFrom } : {}),
+    ...(params.createdTo ? { createdTo: params.createdTo } : {}),
+  };
+  return iamListWithPagination<NotificationItem>(
+    NOTIFICATIONS,
+    { ...params, filters },
+    notificationItemSchema,
+  );
 }
 
 export async function listNotificationAttempts(id: string): Promise<NotificationDeliveryAttempt[]> {
@@ -83,10 +105,18 @@ export async function listNotificationAttempts(id: string): Promise<Notification
   return z.array(deliveryAttemptSchema).parse(response ?? []);
 }
 
-/** 重放死信/失败投递；reason 必填，后端会写审计。 */
-export async function retryNotificationDelivery(id: string, reason: string) {
+/**
+ * 重放死信/失败投递；reason 必填，后端会写审计。
+ *
+ * 返回实际入队结果：requested/enqueued/failed/errors。调用方必须按
+ * enqueued 判断"已入队"，不能把 200 当成已重新投递。
+ */
+export async function retryNotificationDelivery(
+  id: string,
+  reason: string,
+): Promise<NotificationReplayResult> {
   const response = await iamPost<unknown>(NOTIFICATION_DELIVERY_RETRY(id), { reason });
-  return notificationItemSchema.parse(response);
+  return replayResultSchema.parse(response ?? {});
 }
 
 // ─────────────────────────────────────────────

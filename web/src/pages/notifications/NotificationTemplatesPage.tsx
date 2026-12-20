@@ -12,9 +12,7 @@ import {
 } from "@/shared/api/iam/notification-governance";
 import {
   NOTIFICATION_CHANNELS,
-  NOTIFICATION_EVENT_CATALOG,
-  notificationEventEntry,
-  platformExternalChannels,
+  useNotificationEventCatalog,
 } from "@/shared/lib/notification-catalog";
 import { localizedError } from "@/shared/lib/server-error";
 import { PermissionGuard } from "@/shared/ui/PermissionGuard";
@@ -50,6 +48,7 @@ export default function NotificationTemplatesPage() {
   const organization = useSessionStore((state) => state.organization);
   const organizationId = organization?.id ?? "";
   const queryClient = useQueryClient();
+  const catalog = useNotificationEventCatalog();
 
   const [filterValues, setFilterValues] = useState<Record<string, string>>({});
   const [page, setPage] = useState(1);
@@ -83,13 +82,13 @@ export default function NotificationTemplatesPage() {
 
   const channelOptions = useMemo(() => {
     const allowed = selectedEventType
-      ? platformExternalChannels(selectedEventType)
+      ? catalog.externalChannels(selectedEventType)
       : NOTIFICATION_CHANNELS.filter((channel) => channel !== "inapp");
     return allowed.map((channel) => ({
       value: channel,
       label: notificationChannelLabel(t, channel),
     }));
-  }, [selectedEventType, t]);
+  }, [catalog, selectedEventType, t]);
 
   const createMutation = useMutation({
     mutationFn: async (values: CreateTemplateFormValues) => {
@@ -151,10 +150,7 @@ export default function NotificationTemplatesPage() {
             {
               key: "eventType",
               label: t("notificationAdmin.eventType"),
-              options: NOTIFICATION_EVENT_CATALOG.map((entry) => ({
-                value: entry.eventType,
-                label: entry.eventType,
-              })),
+              options: catalog.options,
             },
             {
               key: "channel",
@@ -209,10 +205,13 @@ export default function NotificationTemplatesPage() {
                 <Button
                   type="primary"
                   icon={<PlusOutlined />}
+                  disabled={catalog.entries.length === 0}
                   onClick={() => {
+                    const first = catalog.entries[0];
+                    if (!first) return;
                     form.setFieldsValue({
-                      eventType: NOTIFICATION_EVENT_CATALOG[0].eventType,
-                      channel: platformExternalChannels(NOTIFICATION_EVENT_CATALOG[0].eventType)[0],
+                      eventType: first.eventType,
+                      channel: catalog.externalChannels(first.eventType)[0],
                       locale: "zh-CN",
                       format: "text",
                       subjectTemplate: "",
@@ -246,10 +245,8 @@ export default function NotificationTemplatesPage() {
               render: (value: string) => (
                 <Space direction="vertical" size={2}>
                   <Typography.Text code>{value}</Typography.Text>
-                  {notificationEventEntry(value) ? (
-                    <Tag>
-                      {t(`notificationCategory.${notificationEventEntry(value)!.category}`)}
-                    </Tag>
+                  {catalog.entry(value) ? (
+                    <Tag>{t(`notificationCategory.${catalog.entry(value)!.category}`)}</Tag>
                   ) : null}
                 </Space>
               ),
@@ -336,7 +333,7 @@ export default function NotificationTemplatesPage() {
           scrollToFirstError
           onValuesChange={(changed) => {
             if ("eventType" in changed) {
-              const allowed = platformExternalChannels(changed.eventType as string);
+              const allowed = catalog.externalChannels(changed.eventType as string);
               if (!allowed.includes(form.getFieldValue("channel"))) {
                 form.setFieldValue("channel", allowed[0]);
               }
@@ -350,13 +347,7 @@ export default function NotificationTemplatesPage() {
               rules={[{ required: true }]}
               style={{ minWidth: 300 }}
             >
-              <Select
-                showSearch
-                options={NOTIFICATION_EVENT_CATALOG.map((entry) => ({
-                  value: entry.eventType,
-                  label: entry.eventType,
-                }))}
-              />
+              <Select showSearch options={catalog.options} />
             </Form.Item>
             <Form.Item
               name="channel"

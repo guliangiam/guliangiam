@@ -77,7 +77,8 @@ func (r deliveryRepo) List(ctx context.Context, query domain.DeliveryQuery) ([]*
 	offset := shared.PageOffset(query.Page, pageSize)
 
 	rows, err := r.store.db.Query(ctx, queryListDeliveries,
-		query.OrganizationID, query.Status, query.Channel, query.EventType, query.UserID, pageSize, offset)
+		query.OrganizationID, query.Status, query.Channel, query.EventType, query.UserID,
+		query.CreatedFrom, query.CreatedTo, pageSize, offset)
 	if err != nil {
 		return nil, 0, apperrors.WrapInternal(err, "list notification deliveries")
 	}
@@ -102,7 +103,8 @@ func (r deliveryRepo) List(ctx context.Context, query domain.DeliveryQuery) ([]*
 
 	var total int64
 	if err := r.store.db.QueryRow(ctx, queryCountDeliveries,
-		query.OrganizationID, query.Status, query.Channel, query.EventType, query.UserID).Scan(&total); err != nil {
+		query.OrganizationID, query.Status, query.Channel, query.EventType, query.UserID,
+		query.CreatedFrom, query.CreatedTo).Scan(&total); err != nil {
 		return nil, 0, apperrors.WrapInternal(err, "count notification deliveries")
 	}
 	return items, total, nil

@@ -29,6 +29,28 @@ vi.mock("@/shared/hooks/usePermissions", () => ({
   usePermissions: () => ({ isLoading: false, hasAction: () => true, hasResource: () => true }),
 }));
 
+vi.mock("@/shared/api/iam/notification-events", () => ({
+  listNotificationEvents: vi.fn<() => Promise<unknown[]>>().mockResolvedValue([
+    {
+      eventKey: "user.registered",
+      category: "system",
+      defaultChannels: ["inapp", "email"],
+      mandatory: false,
+      fallbackEligible: false,
+      templateKey: "user.registered",
+    },
+    {
+      eventKey: "user.password.reset",
+      category: "security",
+      defaultChannels: ["inapp", "email", "sms"],
+      mandatory: true,
+      fallbackEligible: true,
+      templateKey: "user.password.reset",
+    },
+  ]),
+  listMyNotificationEvents: vi.fn<() => Promise<unknown[]>>().mockResolvedValue([]),
+}));
+
 const publishedVersion = {
   id: "ver-2",
   templateId: "tpl-1",
@@ -144,7 +166,7 @@ describe("notification template center", () => {
     await user.type(reviewedBy, "security-lead");
     await user.click(within(modal).getByRole("button", { name: "Publish" }));
     await waitFor(() =>
-      expect(api.transition).toHaveBeenCalledWith("ver-2", "publish", {
+      expect(api.transition).toHaveBeenCalledWith("tpl-1", "ver-2", "publish", {
         reviewedBy: "security-lead",
         organizationId: "org-1",
       }),

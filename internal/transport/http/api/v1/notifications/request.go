@@ -1,5 +1,7 @@
 package notifications
 
+import "time"
+
 type ListNotificationsRequest struct {
 	Page           int    `json:"page"`
 	PageSize       int    `json:"pageSize"`
@@ -8,6 +10,10 @@ type ListNotificationsRequest struct {
 	Channel        string `json:"channel"`
 	EventType      string `json:"eventType"`
 	UserID         string `json:"userId"`
+	// CreatedFrom/CreatedTo 由 chi 层按 RFC3339 解析后注入；解析失败在入口
+	// 直接返回 400，不会带着半解析的时间进到用例层。
+	CreatedFrom *time.Time `json:"createdFrom"`
+	CreatedTo   *time.Time `json:"createdTo"`
 }
 
 type CreateNotificationRequest struct {

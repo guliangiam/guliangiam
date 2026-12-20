@@ -22,7 +22,7 @@ import type {
   NotificationCatalogEntry,
   NotificationChannel,
 } from "@/shared/lib/notification-catalog";
-import { platformExternalChannels } from "@/shared/lib/notification-catalog";
+import { externalChannelsOf } from "@/shared/lib/notification-catalog";
 import {
   buildPolicyPayload,
   channelsFromPolicyItems,
@@ -82,7 +82,7 @@ export function NotificationPolicyEditor({
   const { t } = useTranslation("common");
   const [draft, setDraft] = useState<NotificationPolicyDraft>(() => initialDraft(entry, policy));
 
-  const allowed = useMemo(() => (entry ? platformExternalChannels(entry.eventType) : []), [entry]);
+  const allowed = useMemo(() => (entry ? externalChannelsOf(entry) : []), [entry]);
   const issues = useMemo(() => (entry ? validatePolicyDraft(entry, draft) : []), [entry, draft]);
   const remaining = allowed.filter((channel) => !draft.channels.includes(channel));
   const plan = entry ? effectiveChannelPlan(entry, draft) : [];

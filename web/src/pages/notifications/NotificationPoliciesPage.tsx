@@ -11,7 +11,7 @@ import {
   type NotificationChannelPolicy,
 } from "@/shared/api/iam/notification-governance";
 import {
-  NOTIFICATION_EVENT_CATALOG,
+  useNotificationEventCatalog,
   type NotificationCatalogEntry,
 } from "@/shared/lib/notification-catalog";
 import { buildPolicyPayload, type NotificationPolicyDraft } from "@/shared/lib/notification-policy";
@@ -41,6 +41,7 @@ export default function NotificationPoliciesPage() {
   const organization = useSessionStore((state) => state.organization);
   const organizationId = organization?.id ?? "";
   const queryClient = useQueryClient();
+  const catalog = useNotificationEventCatalog();
 
   const [eventScope, setEventScope] = useState("");
   const [editing, setEditing] = useState<{
@@ -62,10 +63,10 @@ export default function NotificationPoliciesPage() {
 
   const rows = useMemo(() => {
     const scope = eventScope.trim().toLowerCase();
-    return NOTIFICATION_EVENT_CATALOG.filter(
-      (entry) => !scope || entry.eventType.toLowerCase().includes(scope),
-    ).map((entry) => ({ entry, policy: policyByEvent.get(entry.eventType) ?? null }));
-  }, [eventScope, policyByEvent]);
+    return catalog.entries
+      .filter((entry) => !scope || entry.eventType.toLowerCase().includes(scope))
+      .map((entry) => ({ entry, policy: policyByEvent.get(entry.eventType) ?? null }));
+  }, [catalog.entries, eventScope, policyByEvent]);
 
   const saveMutation = useMutation({
     mutationFn: (input: { eventType: string; draft: NotificationPolicyDraft }) =>

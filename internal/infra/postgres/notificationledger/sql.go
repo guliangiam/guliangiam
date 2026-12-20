@@ -82,8 +82,10 @@ WHERE organization_id = guliangiam.resolve_org_id($1)
   AND ($3 = '' OR channel = $3)
   AND ($4 = '' OR event_type = $4)
   AND ($5 = '' OR user_id = NULLIF($5, '')::uuid)
+  AND ($6::timestamptz IS NULL OR created_at >= $6)
+  AND ($7::timestamptz IS NULL OR created_at <= $7)
 ORDER BY created_at DESC
-LIMIT $6 OFFSET $7`
+LIMIT $8 OFFSET $9`
 
 	queryCountDeliveries = `
 SELECT COUNT(*) FROM guliangiam.notification_deliveries
@@ -91,7 +93,9 @@ WHERE organization_id = guliangiam.resolve_org_id($1)
   AND ($2 = '' OR status = $2)
   AND ($3 = '' OR channel = $3)
   AND ($4 = '' OR event_type = $4)
-  AND ($5 = '' OR user_id = NULLIF($5, '')::uuid)`
+  AND ($5 = '' OR user_id = NULLIF($5, '')::uuid)
+  AND ($6::timestamptz IS NULL OR created_at >= $6)
+  AND ($7::timestamptz IS NULL OR created_at <= $7)`
 
 	// 第一段领取：到期的 pending / retry_wait。
 	queryClaimDue = `

@@ -14,6 +14,8 @@ func (h Handler) List(ctx context.Context, request ListNotificationsRequest, act
 		Channel:        request.Channel,
 		EventType:      request.EventType,
 		UserID:         request.UserID,
+		CreatedFrom:    request.CreatedFrom,
+		CreatedTo:      request.CreatedTo,
 		Page:           request.Page,
 		PageSize:       request.PageSize,
 	})
@@ -38,6 +40,14 @@ func (h Handler) ListLegacy(ctx context.Context, request ListNotificationsReques
 	}
 
 	return presenter.NewListResponse(items, request.Page, request.PageSize, total), nil
+}
+
+// ListEventCatalog 返回事件目录（渠道计划、必达与降级语义）。
+//
+// 管理端与 /me 共用同一份投影：目录不含租户或用户数据，
+// 权限裁剪发生在路由层（管理面要求 notifications:read，/me 只要求会话）。
+func (h Handler) ListEventCatalog(context.Context) (NotificationEventCatalogResponse, error) {
+	return NotificationEventCatalogResponse{Items: h.Service.ListEventCatalog()}, nil
 }
 
 func (h Handler) Create(ctx context.Context, request CreateNotificationRequest, actor appnotifications.Actor) (*appnotifications.NotificationDTO, error) {

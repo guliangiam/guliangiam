@@ -2,7 +2,7 @@ import type {
   NotificationCatalogEntry,
   NotificationChannel,
 } from "@/shared/lib/notification-catalog";
-import { platformExternalChannels } from "@/shared/lib/notification-catalog";
+import { externalChannelsOf } from "@/shared/lib/notification-catalog";
 
 /**
  * 租户渠道策略的纯校验/构造逻辑（DES-010 §4.1）。
@@ -50,7 +50,7 @@ export function platformDraft(entry: NotificationCatalogEntry): NotificationPoli
     enabled: true,
     mandatoryEscalate: false,
     fallbackEligible: null,
-    channels: platformExternalChannels(entry.eventType),
+    channels: externalChannelsOf(entry),
   };
 }
 
@@ -77,7 +77,7 @@ export function validatePolicyDraft(
   const issues: PolicyValidationIssue[] = [];
   if (!draft.enabled) return issues;
 
-  const allowed = new Set(platformExternalChannels(entry.eventType));
+  const allowed = new Set(externalChannelsOf(entry));
   const seen = new Set<string>();
 
   for (const channel of draft.channels) {
@@ -126,9 +126,7 @@ export function effectiveChannelPlan(
 ): NotificationChannel[] {
   const channels =
     draft.enabled && draft.channels.length > 0
-      ? draft.channels.filter((channel) =>
-          platformExternalChannels(entry.eventType).includes(channel),
-        )
-      : platformExternalChannels(entry.eventType);
+      ? draft.channels.filter((channel) => externalChannelsOf(entry).includes(channel))
+      : externalChannelsOf(entry);
   return [...channels, "inapp"];
 }

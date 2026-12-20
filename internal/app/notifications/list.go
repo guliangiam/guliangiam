@@ -3,6 +3,7 @@ package notifications
 import (
 	"context"
 	"strings"
+	"time"
 
 	domain "github.com/guliangiam/guliangiam/internal/domain/notifications"
 )
@@ -17,8 +18,11 @@ type ListNotificationsQuery struct {
 	Channel        string
 	EventType      string
 	UserID         string
-	Page           int
-	PageSize       int
+	// CreatedFrom/CreatedTo 是 RFC3339 解析后的闭区间；nil 表示该侧不限。
+	CreatedFrom *time.Time
+	CreatedTo   *time.Time
+	Page        int
+	PageSize    int
 }
 
 // ListNotifications 返回投递台账（收件人已脱敏）。
@@ -36,6 +40,8 @@ func (s Service) ListNotifications(ctx context.Context, query ListNotificationsQ
 		Channel:        query.Channel,
 		EventType:      query.EventType,
 		UserID:         query.UserID,
+		CreatedFrom:    query.CreatedFrom,
+		CreatedTo:      query.CreatedTo,
 		Page:           query.Page,
 		PageSize:       query.PageSize,
 	})

@@ -33,6 +33,10 @@ vi.mock("@/shared/api/iam/notification", () => ({
   markNotificationRead: vi.fn<(id: string) => Promise<void>>(),
   markAllNotificationsRead: vi.fn<(organizationId: string) => Promise<void>>(),
 }));
+vi.mock("@/shared/api/iam/notification-events", () => ({
+  listNotificationEvents: vi.fn<() => Promise<unknown[]>>().mockResolvedValue([]),
+  listMyNotificationEvents: vi.fn<() => Promise<unknown[]>>().mockResolvedValue([]),
+}));
 vi.mock("@/shared/hooks/useResourceNames", () => ({
   useProviderNames: () => ({ nameMap: new Map() }),
 }));
@@ -296,7 +300,12 @@ describe("notification delivery ledger", () => {
         createdAt: "2026-12-19T09:56:00Z",
       },
     ]);
-    api.retry.mockResolvedValue(delivery);
+    api.retry.mockResolvedValue({
+      requested: 1,
+      enqueued: ["dlv-1"],
+      failed: [],
+      errors: [],
+    });
   });
 
   it("shows only the masked recipient and the failure summary", async () => {
@@ -329,7 +338,7 @@ describe("notification delivery ledger", () => {
     await waitFor(() =>
       expect(api.retry).toHaveBeenCalledWith("dlv-1", "provider incident resolved"),
     );
-    expect(await screen.findByText("Delivery queued for replay")).toBeInTheDocument();
+    expect(await screen.findByText("Re-enqueued 1 delivery(ies)")).toBeInTheDocument();
   });
 
   it("disables replay for deliveries that are already sent", async () => {

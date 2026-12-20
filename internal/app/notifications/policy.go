@@ -48,9 +48,9 @@ type PlannedChannel struct {
 
 // SuppressedChannel 是被剔除或被降级的渠道及原因。
 type SuppressedChannel struct {
-	Channel Channel
-	Reason  SuppressReason
-	Detail  string
+	Channel Channel        `json:"channel"`
+	Reason  SuppressReason `json:"reason"`
+	Detail  string         `json:"detail,omitempty"`
 }
 
 // ChannelPlan 是最终渠道计划。

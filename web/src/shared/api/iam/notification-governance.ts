@@ -6,9 +6,10 @@ import {
   MY_NOTIFICATION_SUBSCRIPTIONS,
   NOTIFICATION_CHANNEL_POLICIES,
   NOTIFICATION_CHANNEL_POLICY,
-  NOTIFICATION_TEMPLATE_ACTION,
   NOTIFICATION_TEMPLATE_BY_ID,
   NOTIFICATION_TEMPLATE_PREVIEW,
+  NOTIFICATION_TEMPLATE_VERSION,
+  NOTIFICATION_TEMPLATE_VERSION_ACTION,
   NOTIFICATION_TEMPLATES,
 } from "@/shared/api/paths";
 
@@ -20,11 +21,11 @@ import {
 //   internal/transport/http/api/v1/notifications/{request,response}.go（请求体）
 //   internal/transport/http/api/v1/notifications/chi.go（路径与查询参数）
 //
-// 已知契约缺口（前端只能按实际响应适配，不能改后端）：
-//   1. PATCH /notification-templates/{id} 与 {id}/submit|publish|retire 的 {id}
-//      携带的是 **版本 ID**，而 GET /notification-templates/{id} 是模板 ID。
-//   2. PreviewResult / DirectSendResult 没有 json tag，响应是 PascalCase。
-//   3. OpenAPI 未声明这些端点的请求体与具体响应模型（只有通用信封）。
+// 路径语义（已收口）：
+//   - GET  /notification-templates/{templateId}                    模板 ID
+//   - PATCH /notification-templates/{templateId}/versions/{versionId}
+//   - POST  /notification-templates/{templateId}/versions/{versionId}/{submit|publish|retire}
+//   模板 ID 与版本 ID 不再混用同一路径参数。
 // ─────────────────────────────────────────────
 
 const templateVariableSchema = z.object({
@@ -98,65 +99,49 @@ const eventPreferenceSchema = z.object({
   enabled: z.boolean(),
 });
 
-/**
- * PreviewResult 的字段没有 json tag，Go 默认输出 PascalCase；这里同时接受
- * camelCase，避免后端将来补 tag 时前端立刻失效。
- */
+/** Preview 响应已带 camelCase json tag，按契约直接解析。 */
 const previewChannelSchema = z
   .object({
     channel: z.string().optional(),
-    Channel: z.string().optional(),
     subject: z.string().optional(),
-    Subject: z.string().optional(),
     content: z.string().optional(),
-    Content: z.string().optional(),
     renderSource: z.string().optional(),
-    RenderSource: z.string().optional(),
     locale: z.string().optional(),
-    Locale: z.string().optional(),
     truncated: z.boolean().optional(),
-    Truncated: z.boolean().optional(),
   })
   .transform((value) => ({
-    channel: value.channel ?? value.Channel ?? "",
-    subject: value.subject ?? value.Subject ?? "",
-    content: value.content ?? value.Content ?? "",
-    renderSource: value.renderSource ?? value.RenderSource ?? "",
-    locale: value.locale ?? value.Locale ?? "",
-    truncated: value.truncated ?? value.Truncated ?? false,
+    channel: value.channel ?? "",
+    subject: value.subject ?? "",
+    content: value.content ?? "",
+    renderSource: value.renderSource ?? "",
+    locale: value.locale ?? "",
+    truncated: value.truncated ?? false,
   }));
 
 const suppressedChannelSchema = z
   .object({
     channel: z.string().optional(),
-    Channel: z.string().optional(),
     reason: z.string().optional(),
-    Reason: z.string().optional(),
     detail: z.string().optional(),
-    Detail: z.string().optional(),
   })
   .transform((value) => ({
-    channel: value.channel ?? value.Channel ?? "",
-    reason: value.reason ?? value.Reason ?? "",
-    detail: value.detail ?? value.Detail ?? "",
+    channel: value.channel ?? "",
+    reason: value.reason ?? "",
+    detail: value.detail ?? "",
   }));
 
 const previewResultSchema = z
   .object({
     eventKey: z.string().optional(),
-    EventKey: z.string().optional(),
     channels: z.array(previewChannelSchema).optional(),
-    Channels: z.array(previewChannelSchema).optional(),
     mandatory: z.boolean().optional(),
-    Mandatory: z.boolean().optional(),
     suppressed: z.array(suppressedChannelSchema).optional(),
-    Suppressed: z.array(suppressedChannelSchema).optional(),
   })
   .transform((value) => ({
-    eventKey: value.eventKey ?? value.EventKey ?? "",
-    channels: value.channels ?? value.Channels ?? [],
-    mandatory: value.mandatory ?? value.Mandatory ?? false,
-    suppressed: value.suppressed ?? value.Suppressed ?? [],
+    eventKey: value.eventKey ?? "",
+    channels: value.channels ?? [],
+    mandatory: value.mandatory ?? false,
+    suppressed: value.suppressed ?? [],
   }));
 
 export type NotificationTemplateVariable = z.infer<typeof templateVariableSchema>;
@@ -236,24 +221,27 @@ export function createNotificationTemplate(payload: {
   );
 }
 
-/** versionId 是版本 ID，不是模板 ID（后端路由参数口径，见文件头缺口 1）。 */
+/** 更新草稿版本；templateId 与 versionId 分别对应路径上的两个 ID。 */
 export function updateNotificationTemplateDraft(
+  templateId: string,
   versionId: string,
   content: TemplateContentPayload,
   organizationId?: string,
 ) {
-  return iamPatch(withOrgQuery(NOTIFICATION_TEMPLATE_BY_ID(versionId), organizationId), {
-    content,
-  });
+  return iamPatch(
+    withOrgQuery(NOTIFICATION_TEMPLATE_VERSION(templateId, versionId), organizationId),
+    { content },
+  );
 }
 
 export function transitionNotificationTemplate(
+  templateId: string,
   versionId: string,
   action: "submit" | "publish" | "retire",
   options: { reviewedBy?: string; organizationId?: string } = {},
 ) {
   const path = withOrgQuery(
-    NOTIFICATION_TEMPLATE_ACTION(versionId, action),
+    NOTIFICATION_TEMPLATE_VERSION_ACTION(templateId, versionId, action),
     options.organizationId,
   );
   return iamPost<unknown>(

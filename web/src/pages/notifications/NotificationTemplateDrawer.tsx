@@ -118,6 +118,7 @@ export function NotificationTemplateDrawer({
   const saveDraftMutation = useMutation({
     mutationFn: (values: TemplateFormValues) =>
       updateNotificationTemplateDraft(
+        templateId!,
         selectedVersion!.id,
         {
           subjectTemplate: values.subjectTemplate ?? "",
@@ -142,7 +143,7 @@ export function NotificationTemplateDrawer({
       action: "submit" | "publish" | "retire";
       reviewedBy?: string;
     }) =>
-      transitionNotificationTemplate(input.versionId, input.action, {
+      transitionNotificationTemplate(templateId!, input.versionId, input.action, {
         reviewedBy: input.reviewedBy,
         organizationId: organizationId || undefined,
       }),

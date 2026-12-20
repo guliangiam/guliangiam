@@ -25,7 +25,7 @@ import {
   updateMyNotificationSubscriptions,
   type NotificationEventPreference,
 } from "@/shared/api/iam/notification-governance";
-import { isMandatoryNotificationEvent } from "@/shared/lib/notification-catalog";
+import { useNotificationEventCatalog } from "@/shared/lib/notification-catalog";
 import { localizedError } from "@/shared/lib/server-error";
 import { QueryErrorResult } from "@/shared/ui/QueryErrorResult";
 
@@ -67,6 +67,7 @@ export function NotificationSubscriptionsPanel() {
   const { t } = useTranslation("common");
   const { message } = App.useApp();
   const queryClient = useQueryClient();
+  const catalog = useNotificationEventCatalog({ scope: "me" });
   const [draft, setDraft] = useState<Record<string, boolean>>({});
 
   const subscriptions = useQuery({
@@ -115,7 +116,7 @@ export function NotificationSubscriptionsPanel() {
       for (const row of rows) {
         // 必达事件由平台跳过用户退订，写入 false 只会制造“已关闭”的错觉，
         // 因此只提交非必达事件的实际开关。
-        if (isMandatoryNotificationEvent(row.eventType)) continue;
+        if (catalog.isMandatory(row.eventType)) continue;
         for (const channel of channels) {
           if (channel === "inapp") continue;
           items.push({
@@ -211,7 +212,7 @@ export function NotificationSubscriptionsPanel() {
                 render: (value: string) => (
                   <Space direction="vertical" size={2}>
                     <Typography.Text code>{value}</Typography.Text>
-                    {isMandatoryNotificationEvent(value) ? (
+                    {catalog.isMandatory(value) ? (
                       <Typography.Text type="secondary">
                         {t("notificationAdmin.mandatoryReadonlyHint")}
                       </Typography.Text>
@@ -224,7 +225,7 @@ export function NotificationSubscriptionsPanel() {
                 key: "mandatory",
                 width: 120,
                 render: (_, row) =>
-                  isMandatoryNotificationEvent(row.eventType) ? (
+                  catalog.isMandatory(row.eventType) ? (
                     <Tag color="red">{t("notificationAdmin.mandatoryReadonly")}</Tag>
                   ) : (
                     <Tag>{t("notificationAdmin.optional")}</Tag>
@@ -256,20 +257,36 @@ export function NotificationSubscriptionsPanel() {
                   key: channel,
                   width: 150,
                   render: (_: unknown, row: { eventType: string }) => {
-                    const mandatory = isMandatoryNotificationEvent(row.eventType);
+                    const mandatory = catalog.isMandatory(row.eventType);
+                    // 必达类别与站内信是平台强制项，用标签说明而不是留一个
+                    // 永远点不动的开关。
+                    if (mandatory || channel === "inapp") {
+                      return <Tag>{t("notificationAdmin.mandatoryReadonly")}</Tag>;
+                    }
+                    if (state === "verified") {
+                      return (
+                        <Switch
+                          size="small"
+                          checked={isEnabled(row.eventType, channel)}
+                          aria-label={`${row.eventType} ${channel}`}
+                          onChange={(enabled) =>
+                            setDraft((prev) => ({
+                              ...prev,
+                              [`${row.eventType}:${channel}`]: enabled,
+                            }))
+                          }
+                        />
+                      );
+                    }
+                    // IM 厂商绑定验证在二期，一期不提供不可操作的禁用开关。
+                    if (channel !== "email" && channel !== "sms") {
+                      return <Tag color="default">{t("notificationAdmin.phaseTwo")}</Tag>;
+                    }
+                    // 邮箱/手机来自个人资料且未验证：给出可操作的验证入口。
                     return (
-                      <Switch
-                        size="small"
-                        checked={mandatory ? true : isEnabled(row.eventType, channel)}
-                        disabled={mandatory || channel === "inapp" || state !== "verified"}
-                        aria-label={`${row.eventType} ${channel}`}
-                        onChange={(enabled) =>
-                          setDraft((prev) => ({
-                            ...prev,
-                            [`${row.eventType}:${channel}`]: enabled,
-                          }))
-                        }
-                      />
+                      <Link to="/account#account-section-profile">
+                        {t("notificationAdmin.verifyNow")}
+                      </Link>
                     );
                   },
                 };

@@ -14,30 +14,7 @@ import (
 )
 
 func RegisterChiRoutes(router chi.Router, handler Handler) {
-	router.Get("/api/v1/notifications", func(w http.ResponseWriter, r *http.Request) {
-		organizationID, err := trustedOrgID(r, r.URL.Query().Get("organizationId"))
-		if err != nil {
-			route.WriteError(w, r, err)
-			return
-		}
-		request := ListNotificationsRequest{
-			Page:           route.QueryInt(r, "page", 1),
-			PageSize:       route.QueryInt(r, "pageSize", route.DefaultPageSize),
-			OrganizationID: organizationID,
-			Status:         r.URL.Query().Get("status"),
-			Channel:        r.URL.Query().Get("channel"),
-			EventType:      r.URL.Query().Get("eventType"),
-			UserID:         r.URL.Query().Get("userId"),
-		}
-
-		response, err := handler.List(r.Context(), request, actorFrom(r))
-		if err != nil {
-			route.WriteError(w, r, err)
-			return
-		}
-
-		route.WriteJSON(w, http.StatusOK, response)
-	})
+	registerLedgerRoutes(router, handler)
 
 	router.Get("/api/v1/notifications/legacy", func(w http.ResponseWriter, r *http.Request) {
 		organizationID, err := trustedOrgID(r, r.URL.Query().Get("organizationId"))
@@ -58,6 +35,32 @@ func RegisterChiRoutes(router chi.Router, handler Handler) {
 			return
 		}
 
+		route.WriteJSON(w, http.StatusOK, response)
+	})
+
+	router.Get("/api/v1/notification-events", func(w http.ResponseWriter, r *http.Request) {
+		if _, err := trustedOrgID(r, r.URL.Query().Get("organizationId")); err != nil {
+			route.WriteError(w, r, err)
+			return
+		}
+		response, err := handler.ListEventCatalog(r.Context())
+		if err != nil {
+			route.WriteError(w, r, err)
+			return
+		}
+		route.WriteJSON(w, http.StatusOK, response)
+	})
+
+	router.Get("/api/v1/me/notification-events", func(w http.ResponseWriter, r *http.Request) {
+		if _, _, err := sessionScope(r); err != nil {
+			route.WriteError(w, r, err)
+			return
+		}
+		response, err := handler.ListEventCatalog(r.Context())
+		if err != nil {
+			route.WriteError(w, r, err)
+			return
+		}
 		route.WriteJSON(w, http.StatusOK, response)
 	})
 
@@ -196,6 +199,8 @@ func RegisterChiRoutes(router chi.Router, handler Handler) {
 	registerSubscriptionRoutes(router, handler)
 }
 
+// parseRFC3339Timestamp 已随台账路由迁移到 ledger.go。
+
 func registerTemplateRoutes(router chi.Router, handler Handler) {
 	router.Get("/api/v1/notification-templates", func(w http.ResponseWriter, r *http.Request) {
 		organizationID, err := trustedOrgID(r, r.URL.Query().Get("organizationId"))
@@ -253,7 +258,7 @@ func registerTemplateRoutes(router chi.Router, handler Handler) {
 		route.WriteJSON(w, http.StatusOK, response)
 	})
 
-	router.Patch("/api/v1/notification-templates/{id}", func(w http.ResponseWriter, r *http.Request) {
+	router.Patch("/api/v1/notification-templates/{id}/versions/{versionId}", func(w http.ResponseWriter, r *http.Request) {
 		var request UpdateTemplateDraftRequest
 		if err := route.DecodeJSON(r, &request); err != nil {
 			route.WriteError(w, r, err)
@@ -264,7 +269,7 @@ func registerTemplateRoutes(router chi.Router, handler Handler) {
 			route.WriteError(w, r, err)
 			return
 		}
-		if err := handler.UpdateTemplateDraft(r.Context(), organizationID, chi.URLParam(r, "id"), request, actorFrom(r)); err != nil {
+		if err := handler.UpdateTemplateDraft(r.Context(), organizationID, chi.URLParam(r, "id"), chi.URLParam(r, "versionId"), request, actorFrom(r)); err != nil {
 			route.WriteError(w, r, err)
 			return
 		}
@@ -273,7 +278,7 @@ func registerTemplateRoutes(router chi.Router, handler Handler) {
 
 	for _, action := range []string{"submit", "publish", "retire"} {
 		action := action
-		router.Post("/api/v1/notification-templates/{id}/"+action, func(w http.ResponseWriter, r *http.Request) {
+		router.Post("/api/v1/notification-templates/{id}/versions/{versionId}/"+action, func(w http.ResponseWriter, r *http.Request) {
 			var request PublishTemplateRequest
 			// retire 允许空 body；提交/发布同样接受空 body（审校人可选）。
 			if r.ContentLength > 0 {
@@ -287,7 +292,7 @@ func registerTemplateRoutes(router chi.Router, handler Handler) {
 				route.WriteError(w, r, err)
 				return
 			}
-			if err := handler.TransitionTemplate(r.Context(), action, organizationID, chi.URLParam(r, "id"), request, actorFrom(r)); err != nil {
+			if err := handler.TransitionTemplate(r.Context(), action, organizationID, chi.URLParam(r, "id"), chi.URLParam(r, "versionId"), request, actorFrom(r)); err != nil {
 				route.WriteError(w, r, err)
 				return
 			}

@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"log/slog"
 	"sort"
 	"strings"
@@ -579,8 +580,8 @@ type DirectSendRequest struct {
 
 // DirectSendResult 是直发结果。
 type DirectSendResult struct {
-	EventID    string
-	Deliveries []string
+	EventID    string   `json:"eventId"`
+	Deliveries []string `json:"deliveries"`
 }
 
 // PublishDirect 写事件事实 + 投递台账行，不写收件箱、不阻塞在外部渠道上。
@@ -780,10 +781,23 @@ type ReplayRequest struct {
 	Actor          Actor
 }
 
+// ReplayError 是一条未能重新入队的重放失败，保留可解释原因。
+type ReplayError struct {
+	DeliveryID string `json:"deliveryId"`
+	Message    string `json:"message"`
+}
+
 // ReplayResult 是重放结果。
+//
+// Requested 是请求重放的条数，Enqueued 是实际回到 pending 队列的 id，
+// Failed 是未入队 id，Errors 给出每条未入队的原因。只返回 200 不等于
+// "已重新投递"：调用方必须按 Enqueued 判断，避免把幂等/状态不满足
+// 的失败误报成成功。
 type ReplayResult struct {
-	Requeued []string
-	Failed   []string
+	Requested int           `json:"requested"`
+	Enqueued  []string      `json:"enqueued"`
+	Failed    []string      `json:"failed"`
+	Errors    []ReplayError `json:"errors"`
 }
 
 // Replay 把 dead/failed 投递重置为 pending 并保留原幂等键。
@@ -802,33 +816,56 @@ func (p *Publisher) Replay(ctx context.Context, request ReplayRequest) (*ReplayR
 	}
 
 	now := p.Clock.Now()
-	result := &ReplayResult{Requeued: []string{}, Failed: []string{}}
+	result := &ReplayResult{
+		Requested: len(request.DeliveryIDs),
+		Enqueued:  []string{},
+		Failed:    []string{},
+		Errors:    []ReplayError{},
+	}
 	err := p.UOW.WithinTransaction(ctx, func(ctx context.Context, tx appuow.UnitOfWork) error {
 		core, ok := tx.(appuow.NotificationCoreUoW)
 		if !ok {
 			return apperrors.NewInternalf("unit of work %T does not expose notification ledger", tx)
 		}
 		for _, id := range request.DeliveryIDs {
-			if _, requeueErr := core.NotificationDeliveries().Requeue(ctx, organizationID, strings.TrimSpace(id), now, "replay", reason); requeueErr != nil {
-				result.Failed = append(result.Failed, id)
+			trimmed := strings.TrimSpace(id)
+			if _, requeueErr := core.NotificationDeliveries().Requeue(ctx, organizationID, trimmed, now, "replay", reason); requeueErr != nil {
+				result.Failed = append(result.Failed, trimmed)
+				result.Errors = append(result.Errors, ReplayError{
+					DeliveryID: trimmed,
+					Message:    replayFailureMessage(requeueErr),
+				})
 				continue
 			}
-			result.Requeued = append(result.Requeued, id)
+			result.Enqueued = append(result.Enqueued, trimmed)
 		}
 		return audit.EmbedAuditEvent(
 			p.Clock, tx, ctx,
 			request.Actor.IP, request.Actor.UserAgent, request.Actor.Surface,
 			request.Actor.RequestID, request.Actor.TraceID,
 			organizationID, request.Actor.ID,
-			"notifications.replayed", "notifications", strings.Join(result.Requeued, ","),
+			"notifications.replayed", "notifications", strings.Join(result.Enqueued, ","),
 			"notification", "notifications.replayed",
-			map[string]any{"requeued": len(result.Requeued), "failed": len(result.Failed), "reason": reason},
+			map[string]any{
+				"requested": result.Requested, "enqueued": len(result.Enqueued),
+				"failed": len(result.Failed), "reason": reason,
+			},
 		)
 	})
 	if err != nil {
 		return nil, err
 	}
 	return result, nil
+}
+
+// replayFailureMessage 只暴露平台错误的安全文案：不把底层 SQL/驱动错误
+// 原样回给管理面（可能含表名与参数）。
+func replayFailureMessage(err error) string {
+	var appErr *apperrors.Error
+	if errors.As(err, &appErr) {
+		return appErr.Message
+	}
+	return "delivery is not replayable"
 }
 
 // ─── 预览 ──────────────────────────────────────────────────────────────────
@@ -847,20 +884,20 @@ type PreviewRequest struct {
 
 // PreviewChannel 是一个渠道的预览结果。
 type PreviewChannel struct {
-	Channel      Channel
-	Subject      string
-	Content      string
-	RenderSource RenderSource
-	Locale       string
-	Truncated    bool
+	Channel      Channel      `json:"channel"`
+	Subject      string       `json:"subject"`
+	Content      string       `json:"content"`
+	RenderSource RenderSource `json:"renderSource"`
+	Locale       string       `json:"locale"`
+	Truncated    bool         `json:"truncated"`
 }
 
 // PreviewResult 是预览结果。
 type PreviewResult struct {
-	EventKey   string
-	Channels   []PreviewChannel
-	Mandatory  bool
-	Suppressed []SuppressedChannel
+	EventKey   string              `json:"eventKey"`
+	Channels   []PreviewChannel    `json:"channels"`
+	Mandatory  bool                `json:"mandatory"`
+	Suppressed []SuppressedChannel `json:"suppressed"`
 }
 
 // Preview 渲染渠道计划与文案但不写台账，供管理面模板预览与测试发送前确认。

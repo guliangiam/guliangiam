@@ -235,9 +235,12 @@ func (s Service) CreateTemplate(ctx context.Context, command CreateTemplateComma
 // UpdateTemplateDraftCommand 只允许改 draft 版本。
 type UpdateTemplateDraftCommand struct {
 	OrganizationID string
-	VersionID      string
-	Content        TemplateContentInput
-	Actor          Actor
+	// TemplateID 是路径上的模板 ID；VersionID 必须属于该模板，
+	// 否则返回 404（跨模板改版本与不存在不可区分）。
+	TemplateID string
+	VersionID  string
+	Content    TemplateContentInput
+	Actor      Actor
 }
 
 // UpdateTemplateDraft 修改 draft 版本内容（published 不可原地修改）。
@@ -247,6 +250,9 @@ func (s Service) UpdateTemplateDraft(ctx context.Context, command UpdateTemplate
 		version, err := repo.GetVersion(ctx, command.OrganizationID, command.VersionID)
 		if err != nil {
 			return err
+		}
+		if version.TemplateID != command.TemplateID {
+			return apperrors.NewNotFound("notification template version not found")
 		}
 		if version.Status != domain.TemplateDraft {
 			return apperrors.NewConflict("only draft template versions can be edited")
@@ -274,11 +280,21 @@ func (s Service) UpdateTemplateDraft(ctx context.Context, command UpdateTemplate
 }
 
 // TransitionTemplateVersion 执行 submit/publish/retire 状态迁移。
-func (s Service) TransitionTemplateVersion(ctx context.Context, action, organizationID, versionID, reviewedBy string, actor Actor) error {
+//
+// templateID 来自路径，用于校验 versionID 的归属：同一路径不再混用
+// "模板 ID" 与 "版本 ID" 两种语义。
+func (s Service) TransitionTemplateVersion(ctx context.Context, action, organizationID, templateID, versionID, reviewedBy string, actor Actor) error {
 	action = strings.ToLower(strings.TrimSpace(action))
 	now := s.Clock.Now()
 	return s.withinTx(ctx, func(ctx context.Context, tx appuow.UnitOfWork, core appuow.NotificationCoreUoW) error {
 		repo := core.NotificationTemplates()
+		version, err := repo.GetVersion(ctx, organizationID, versionID)
+		if err != nil {
+			return err
+		}
+		if version.TemplateID != templateID {
+			return apperrors.NewNotFound("notification template version not found")
+		}
 		switch action {
 		case "submit":
 			if err := repo.SubmitVersion(ctx, organizationID, versionID); err != nil {
@@ -555,27 +571,19 @@ func (s Service) UpdateEventPreferences(ctx context.Context, organizationID, use
 // ─── 重放与测试发送 ────────────────────────────────────────────────────────
 
 // RetryDelivery 重放一条死信/失败投递。
-func (s Service) RetryDelivery(ctx context.Context, organizationID, deliveryID, reason string, actor Actor) (*NotificationDTO, error) {
+//
+// 返回实际入队结果而不是投递快照：重放请求返回 200 只代表"已受理"，
+// 调用方必须按 Enqueued/Failed 区分是否真正回到队列。
+func (s Service) RetryDelivery(ctx context.Context, organizationID, deliveryID, reason string, actor Actor) (*ReplayResult, error) {
 	if s.Publisher == nil {
 		return nil, apperrors.NewInternal("notification publisher is not configured")
 	}
-	if _, err := s.Publisher.Replay(ctx, ReplayRequest{
+	return s.Publisher.Replay(ctx, ReplayRequest{
 		OrganizationID: organizationID,
 		DeliveryIDs:    []string{deliveryID},
 		Reason:         reason,
 		Actor:          actor,
-	}); err != nil {
-		return nil, err
-	}
-	repo, err := s.deliveries()
-	if err != nil {
-		return nil, err
-	}
-	delivery, err := repo.GetByID(ctx, organizationID, deliveryID)
-	if err != nil {
-		return nil, err
-	}
-	return toDeliveryDTO(delivery), nil
+	})
 }
 
 // TestSendCommand 是测试发送命令：限目标、限渠道、写审计。

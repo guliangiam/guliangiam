@@ -89,12 +89,14 @@ WHERE id = ? AND organization_id = ?`
 FROM notification_deliveries
 WHERE organization_id = ? AND idempotency_key = ?`
 
-	// queryListDeliveries 占位符：11
+	// queryListDeliveries 占位符：13
 	//   organization_id(1)
 	//   status(?='' OR status=?)          2
 	//   channel(?='' OR channel=?)        2
 	//   event_type(?='' OR event_type=?)  2
 	//   user_id(?='' OR user_id=?)        2
+	//   created_from(? IS NULL OR created_at >= ?)  2
+	//   created_to(? IS NULL OR created_at <= ?)    2
 	//   limit, offset                     2
 	queryListDeliveries = `SELECT ` + deliveryColumnsMasked + `
 FROM notification_deliveries
@@ -103,17 +105,21 @@ WHERE organization_id = ?
   AND (? = '' OR channel = ?)
   AND (? = '' OR event_type = ?)
   AND (? = '' OR user_id = ?)
+  AND (? IS NULL OR created_at >= ?)
+  AND (? IS NULL OR created_at <= ?)
 ORDER BY created_at DESC
 LIMIT ? OFFSET ?`
 
-	// queryCountDeliveries 占位符：9（与查询条件一一对应，去掉 limit/offset）。
+	// queryCountDeliveries 占位符：11（与查询条件一一对应，去掉 limit/offset）。
 	queryCountDeliveries = `
 SELECT COUNT(*) FROM notification_deliveries
 WHERE organization_id = ?
   AND (? = '' OR status = ?)
   AND (? = '' OR channel = ?)
   AND (? = '' OR event_type = ?)
-  AND (? = '' OR user_id = ?)`
+  AND (? = '' OR user_id = ?)
+  AND (? IS NULL OR created_at >= ?)
+  AND (? IS NULL OR created_at <= ?)`
 
 	// queryClaimDueIDs 是 Claim 第一步：到期 pending/retry_wait 的行 id。
 	// 必须在事务内执行，SKIP LOCKED 的锁才会保持到本事务结束。

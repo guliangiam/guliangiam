@@ -631,6 +631,13 @@ def infer_request_schema(op):
         "CreateNotificationProvider": "CreateNotificationProviderRequest",
         "PatchNotificationProvider": "PatchNotificationProviderRequest",
         "CreateNotification": "CreateNotificationRequest",
+        "CreateNotificationTemplate": "CreateNotificationTemplateRequest",
+        "UpdateNotificationTemplateDraftVersion": "UpdateNotificationTemplateDraftVersionRequest",
+        "PreviewNotificationTemplate": "PreviewNotificationTemplateRequest",
+        "UpsertNotificationChannelPolicy": "UpsertNotificationChannelPolicyRequest",
+        "UpdateMyNotificationSubscriptions": "UpdateMyNotificationSubscriptionsRequest",
+        "SendNotificationTest": "SendNotificationTestRequest",
+        "RetryNotificationDelivery": "RetryNotificationDeliveryRequest",
         "CreateRadiusConfig": "CreateRadiusConfigRequest",
         "PatchRadiusConfig": "PatchRadiusConfigRequest",
         "CreateRadiusAccounting": "CreateRadiusAccountingRequest",
@@ -754,6 +761,20 @@ def infer_response_schema(op, is_create):
         "PatchUser": "UserWriteResponse",
         "UpdateUserProfile": "UserWriteResponse",
         "UpdateUserCollections": "UserWriteResponse",
+        # Notification governance: event catalog, template center, channel
+        # policies, event subscriptions, preview, test send and replay each
+        # return their own shape instead of the generic envelope.
+        "ListNotificationEvents": "NotificationEventCatalogResponse",
+        "ListMyNotificationEvents": "NotificationEventCatalogResponse",
+        "ListNotificationTemplates": "NotificationTemplateListResponse",
+        "CreateNotificationTemplate": "NotificationTemplate",
+        "GetNotificationTemplate": "NotificationTemplate",
+        "PreviewNotificationTemplate": "NotificationPreviewResult",
+        "ListNotificationChannelPolicies": "NotificationChannelPolicyListResponse",
+        "UpsertNotificationChannelPolicy": "NotificationChannelPolicy",
+        "ListMyNotificationSubscriptions": "NotificationEventPreferenceListResponse",
+        "SendNotificationTest": "NotificationDirectSendResult",
+        "RetryNotificationDelivery": "NotificationReplayResult",
     }
     if op["operationId"] in auth_responses:
         return auth_responses[op["operationId"]]
@@ -3772,6 +3793,336 @@ def generate_component_schemas():
           type: string
         userId:
           type: string""",
+        # ── Notification governance request models ──────────────────────
+        "NotificationTemplateVariable": """      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
+        type:
+          type: string
+        required:
+          type: boolean
+        example:
+          type: string""",
+        "NotificationTemplateContent": """      type: object
+      required: [bodyTemplate]
+      properties:
+        subjectTemplate:
+          type: string
+        bodyTemplate:
+          type: string
+        format:
+          type: string
+          enum: [text, html, markdown]
+        variables:
+          type: array
+          items:
+            $ref: '#/components/schemas/NotificationTemplateVariable'
+        smsTemplateCode:
+          type: string
+        linkPattern:
+          type: string
+          description: Relative link pattern (single leading slash), e.g. /tickets/{{ticketId}}.""",
+        "CreateNotificationTemplateRequest": """      type: object
+      required: [eventType, channel, content]
+      properties:
+        organizationId:
+          type: string
+        eventType:
+          type: string
+        channel:
+          type: string
+        locale:
+          type: string
+        content:
+          $ref: '#/components/schemas/NotificationTemplateContent'""",
+        "UpdateNotificationTemplateDraftVersionRequest": """      type: object
+      required: [content]
+      properties:
+        content:
+          $ref: '#/components/schemas/NotificationTemplateContent'""",
+        "PreviewNotificationTemplateRequest": """      type: object
+      required: [eventKey]
+      properties:
+        organizationId:
+          type: string
+        eventKey:
+          type: string
+        userId:
+          type: string
+          description: Optional recipient whose contacts/locale feed the preview.
+        locale:
+          type: string
+        variables:
+          type: object
+          additionalProperties: true
+        title:
+          type: string
+        content:
+          type: string
+        link:
+          type: string""",
+        "NotificationChannelPolicyItem": """      type: object
+      required: [channel]
+      properties:
+        channel:
+          type: string
+        position:
+          type: integer
+        priority:
+          type: integer
+        weight:
+          type: integer
+        providerGroup:
+          type: string""",
+        "UpsertNotificationChannelPolicyRequest": """      type: object
+      properties:
+        enabled:
+          type: boolean
+        mandatoryEscalate:
+          type: boolean
+        fallbackEligible:
+          type: boolean
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/NotificationChannelPolicyItem'""",
+        "NotificationEventPreference": """      type: object
+      required: [eventType, channel, enabled]
+      properties:
+        eventType:
+          type: string
+        channel:
+          type: string
+        enabled:
+          type: boolean""",
+        "UpdateMyNotificationSubscriptionsRequest": """      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/NotificationEventPreference'""",
+        "SendNotificationTestRequest": """      type: object
+      required: [channel, recipient, content]
+      properties:
+        organizationId:
+          type: string
+        providerId:
+          type: string
+        channel:
+          type: string
+        recipient:
+          type: string
+        eventKey:
+          type: string
+        subject:
+          type: string
+        content:
+          type: string
+        variables:
+          type: object
+          additionalProperties: true""",
+        "RetryNotificationDeliveryRequest": """      type: object
+      required: [reason]
+      properties:
+        reason:
+          type: string
+          description: Replay reason; stored in the audit trail.""",
+        # ── Notification governance response models ─────────────────────
+        "NotificationEventCatalogItem": """      type: object
+      properties:
+        eventKey:
+          type: string
+        category:
+          type: string
+        defaultChannels:
+          type: array
+          items:
+            type: string
+          description: Ordered L1 channel plan; inapp is always the final fallback.
+        mandatory:
+          type: boolean
+        fallbackEligible:
+          type: boolean
+        templateKey:
+          type: string""",
+        "NotificationEventCatalogResponse": """      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/NotificationEventCatalogItem'""",
+        "NotificationTemplateVersion": """      type: object
+      properties:
+        id:
+          type: string
+        templateId:
+          type: string
+        version:
+          type: integer
+        status:
+          type: string
+          enum: [draft, in_review, published, retired]
+        subjectTemplate:
+          type: string
+        bodyTemplate:
+          type: string
+        format:
+          type: string
+        variables:
+          type: array
+          items:
+            $ref: '#/components/schemas/NotificationTemplateVariable'
+        smsTemplateCode:
+          type: string
+        linkPattern:
+          type: string
+        checksum:
+          type: string
+        reviewedBy:
+          type: string
+        publishedAt:
+          type: [string, "null"]
+          format: date-time
+        retiredAt:
+          type: [string, "null"]
+          format: date-time
+        createdAt:
+          type: string
+        updatedAt:
+          type: string""",
+        "NotificationTemplate": """      type: object
+      properties:
+        id:
+          type: string
+          description: Template id. Version ids live on the version objects.
+        organizationId:
+          type: string
+        eventType:
+          type: string
+        channel:
+          type: string
+        locale:
+          type: string
+        version:
+          allOf:
+            - $ref: '#/components/schemas/NotificationTemplateVersion'
+          description: Representative version (published when present, otherwise newest draft).
+        versions:
+          type: array
+          items:
+            $ref: '#/components/schemas/NotificationTemplateVersion'
+        createdAt:
+          type: string
+        updatedAt:
+          type: string
+        revision:
+          type: integer""",
+        "NotificationTemplateListResponse": """      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/NotificationTemplate'
+        total:
+          type: integer
+        page:
+          type: integer
+        pageSize:
+          type: integer""",
+        "NotificationChannelPolicy": """      type: object
+      properties:
+        organizationId:
+          type: string
+        eventType:
+          type: string
+        enabled:
+          type: boolean
+        mandatoryEscalate:
+          type: boolean
+        fallbackEligible:
+          type: boolean
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/NotificationChannelPolicyItem'
+        updatedAt:
+          type: string
+        revision:
+          type: integer""",
+        "NotificationChannelPolicyListResponse": """      type: array
+      items:
+        $ref: '#/components/schemas/NotificationChannelPolicy'""",
+        "NotificationEventPreferenceListResponse": """      type: array
+      items:
+        $ref: '#/components/schemas/NotificationEventPreference'""",
+        "NotificationPreviewChannel": """      type: object
+      properties:
+        channel:
+          type: string
+        subject:
+          type: string
+        content:
+          type: string
+        renderSource:
+          type: string
+          enum: [template, legacy]
+        locale:
+          type: string
+        truncated:
+          type: boolean""",
+        "NotificationPreviewResult": """      type: object
+      properties:
+        eventKey:
+          type: string
+        channels:
+          type: array
+          items:
+            $ref: '#/components/schemas/NotificationPreviewChannel'
+        mandatory:
+          type: boolean
+        suppressed:
+          type: array
+          items:
+            type: object
+            properties:
+              channel:
+                type: string
+              reason:
+                type: string
+              detail:
+                type: string""",
+        "NotificationDirectSendResult": """      type: object
+      properties:
+        eventId:
+          type: string
+        deliveries:
+          type: array
+          items:
+            type: string""",
+        "NotificationReplayError": """      type: object
+      properties:
+        deliveryId:
+          type: string
+        message:
+          type: string""",
+        "NotificationReplayResult": """      type: object
+      properties:
+        requested:
+          type: integer
+        enqueued:
+          type: array
+          items:
+            type: string
+        failed:
+          type: array
+          items:
+            type: string
+        errors:
+          type: array
+          items:
+            $ref: '#/components/schemas/NotificationReplayError'""",
         "CreateRadiusConfigRequest": """      type: object
       properties:
         name:

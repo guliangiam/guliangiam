@@ -12,6 +12,7 @@ const api = vi.hoisted(() => ({
   markUnread: vi.fn<typeof NotificationApi.markMyNotificationUnread>(),
   delete: vi.fn<typeof NotificationApi.deleteMyNotification>(),
   batchDelete: vi.fn<typeof NotificationApi.batchDeleteMyNotifications>(),
+  batchRead: vi.fn<typeof NotificationApi.batchMarkMyNotificationsRead>(),
   markAll: vi.fn<typeof NotificationApi.markAllMyNotificationsRead>(),
   replies: vi.fn<typeof NotificationApi.listMyNotificationReplies>(),
   reply: vi.fn<typeof NotificationApi.replyToMyNotification>(),
@@ -32,6 +33,7 @@ vi.mock("@/shared/api/iam/user-notification", () => ({
   markMyNotificationUnread: api.markUnread,
   deleteMyNotification: api.delete,
   batchDeleteMyNotifications: api.batchDelete,
+  batchMarkMyNotificationsRead: api.batchRead,
   markAllMyNotificationsRead: api.markAll,
   listMyNotificationReplies: api.replies,
   replyToMyNotification: api.reply,
@@ -99,7 +101,7 @@ describe("NotificationInboxPage list rendering", () => {
 
   it("marks the selected notifications read in one action", async () => {
     const user = userEvent.setup();
-    api.markRead.mockResolvedValue(undefined);
+    api.batchRead.mockResolvedValue(1);
     render(<NotificationInboxPage />, { wrapper: createTestWrapper() });
     expect(await screen.findByText("维护通知")).toBeInTheDocument();
 
@@ -107,7 +109,7 @@ describe("NotificationInboxPage list rendering", () => {
     const bulk = screen.getByRole("button", { name: /标记所选已读 \(1\)/ });
     await user.click(bulk);
 
-    await waitFor(() => expect(api.markRead).toHaveBeenCalledWith("notification-1"));
+    await waitFor(() => expect(api.batchRead).toHaveBeenCalledWith(["notification-1"]));
     expect(await screen.findByText("已将 1 条通知标记为已读")).toBeInTheDocument();
   });
 });

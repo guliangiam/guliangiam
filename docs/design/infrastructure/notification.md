@@ -1,7 +1,7 @@
 ---
 doc_id: GL-IAM-DES-010
 title: 通知与多渠道触达：渠道策略、模板、投递可靠性与第三方 IM 绑定
-version: 1.0.1
+version: 1.0.2
 status: draft
 owner: 架构负责人
 approver: null
@@ -46,6 +46,7 @@ classification: internal
 |---|---|---|---|---|
 | 1.0.0 | 2026-12-20 | 架构负责人 | 首次建立通知渠道策略、模板本地化、投递可靠性与 IM 绑定的目标设计与分期方案 | 待评审 |
 | 1.0.1 | 2026-12-20 | DBA/架构 | 按 DBD-006 数据库评审定稿回改结构相关表述：投递台账为新建表、`notifications` 冻结、幂等事实表、密钥子表、绑定状态列、保留期与分区结论 | 数据库评审通过（DBA） |
+| 1.0.2 | 2026-12-20 | 全栈工程师 | 前后端合并收口：事件目录接口、台账 RFC3339 时间范围、批量已读、模板 ID/版本 ID 路径分离、重放入队结果与治理端点 OpenAPI 模型；IM 绑定验证明确为二期，邮箱/手机沿用资料已验证状态 | 待评审 |
 
 ## 1. 上下文与需求映射
 
@@ -767,20 +768,24 @@ OpenAPI 由路由声明生成（ADR-012），因此下表先列路由声明，�
 |---|---|---|---|---|
 | GET | `/notification-templates` | `ListNotificationTemplates` | `notification-templates:read` | 按 event/channel/locale/status 过滤 |
 | POST | `/notification-templates` | `CreateNotificationTemplate` | `notification-templates:write` | 创建 draft 版本 |
-| GET | `/notification-templates/{id}` | `GetNotificationTemplate` | `notification-templates:read` | 含版本与变量 schema |
-| PATCH | `/notification-templates/{id}` | `UpdateNotificationTemplateDraft` | `notification-templates:write` | 仅 draft 可改 |
-| POST | `/notification-templates/{id}/submit` | `SubmitNotificationTemplate` | `notification-templates:write` | draft → in_review |
-| POST | `/notification-templates/{id}/publish` | `PublishNotificationTemplate` | `notification-templates:write` | 审校通过并置 published |
-| POST | `/notification-templates/{id}/retire` | `RetireNotificationTemplate` | `notification-templates:write` | 下线 |
+| GET | `/notification-templates/{id}` | `GetNotificationTemplate` | `notification-templates:read` | `{id}` 是模板 ID；含版本与变量 schema |
+| PATCH | `/notification-templates/{id}/versions/{versionId}` | `UpdateNotificationTemplateDraftVersion` | `notification-templates:write` | `{id}` 为模板 ID、`{versionId}` 为版本 ID；仅 draft 可改 |
+| POST | `/notification-templates/{id}/versions/{versionId}/submit` | `SubmitNotificationTemplateVersion` | `notification-templates:write` | draft → in_review |
+| POST | `/notification-templates/{id}/versions/{versionId}/publish` | `PublishNotificationTemplateVersion` | `notification-templates:write` | 审校通过并置 published |
+| POST | `/notification-templates/{id}/versions/{versionId}/retire` | `RetireNotificationTemplateVersion` | `notification-templates:write` | 下线 |
 | POST | `/notification-templates/preview` | `PreviewNotificationTemplate` | `notification-templates:read` | 按 locale 渲染样例 |
+| GET | `/notification-events` | `ListNotificationEvents` | `notifications:read` | 事件目录：有序默认渠道、必达、降级可用、模板键 |
 | GET | `/notification-channel-policies` | `ListNotificationChannelPolicies` | `notification-policies:read` | 事件键 × 渠道计划 |
 | PUT | `/notification-channel-policies/{eventKey}` | `UpsertNotificationChannelPolicy` | `notification-policies:write` | 租户覆盖 |
 | DELETE | `/notification-channel-policies/{eventKey}` | `DeleteNotificationChannelPolicy` | `notification-policies:write` | 回到平台默认 |
+| GET | `/notifications` | `ListNotifications` | `notifications:read` | 投递台账；支持 `createdFrom`/`createdTo`（RFC3339，闭区间）服务端筛选 |
 | GET | `/notifications/{id}/attempts` | `ListNotificationDeliveryAttempts` | `notifications:read` | 尝试明细 |
-| POST | `/notifications/{id}/retry` | `RetryNotificationDelivery` | `notifications:write` | 死信重放，需原因 |
+| POST | `/notifications/{id}/retry` | `RetryNotificationDelivery` | `notifications:write` | 死信重放，需原因；返回 requested/enqueued/failed/errors |
 | POST | `/notifications/test-send` | `SendNotificationTest` | `notifications:write` | 限目标、限频、审计 |
-| POST | `/me/notification-channel-bindings/{id}/verify` | `StartMyNotificationChannelBindingVerify` | 会话主体 | 发起两段式验证 |
-| POST | `/me/notification-channel-bindings/{id}/verify/confirm` | `ConfirmMyNotificationChannelBindingVerify` | 会话主体 | 回填校验码/回调确认 |
+| GET | `/me/notification-events` | `ListMyNotificationEvents` | 会话主体 | 与 `/notification-events` 同投影，供个人订阅页使用 |
+| POST | `/me/notifications/batch-read` | `BatchMarkMyNotificationsRead` | 会话主体 | 按 ID 一次批量已读，返回实际改写行数 |
+| POST | `/me/notification-channel-bindings/{id}/verify` | `StartMyNotificationChannelBindingVerify` | 会话主体 | **二期**：IM 厂商绑定验证（企业微信/公众号），一期邮箱/手机沿用资料已验证状态 |
+| POST | `/me/notification-channel-bindings/{id}/verify/confirm` | `ConfirmMyNotificationChannelBindingVerify` | 会话主体 | **二期**：回填校验码/回调确认 |
 | GET | `/me/notification-subscriptions` | `ListMyNotificationSubscriptions` | 会话主体 | 事件级偏好视图 |
 | PUT | `/me/notification-subscriptions` | `UpdateMyNotificationSubscriptions` | 会话主体 | 事件级偏好写入 |
 

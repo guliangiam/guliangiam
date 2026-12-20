@@ -1,4 +1,5 @@
 import {
+  Alert,
   App,
   Badge,
   Button,
@@ -22,9 +23,12 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
+import { Link } from "react-router-dom";
+import { getOwnProfile } from "@/shared/api/iam/auth-selfprofile";
 import { useUnreadNotificationCount } from "@/features/notifications/useUnreadNotificationCount";
 import {
   batchDeleteMyNotifications,
+  batchMarkMyNotificationsRead,
   deleteMyNotification,
   deleteMyNotificationChannelBinding,
   listMyNotificationChannelBindings,
@@ -36,7 +40,6 @@ import {
   markMyNotificationUnread,
   replyToMyNotification,
   updateMyNotificationPreferences,
-  upsertMyNotificationChannelBinding,
   type UserNotificationChannelBinding,
   type UserNotificationItem,
   type UserNotificationPreference,
@@ -150,25 +153,13 @@ export default function NotificationInboxPage() {
     onError: (error) => message.error(localizedError(error, t, "操作失败")),
   });
 
-  /**
-   * 批量已读：后端只提供按单条 / 全部已读两个入口，没有“按 ID 批量已读”端点。
-   * 这里用并发单条调用实现，并对部分失败保留可解释的结果；后端补齐批量端点后
-   * 应替换为单次请求（已在交付说明中登记为接口缺口）。
-   */
+  /** 批量已读：一次请求按 ID 批量改写，不再并发逐条调用。 */
   const bulkReadMutation = useMutation({
-    mutationFn: async (ids: string[]) => {
-      const results = await Promise.allSettled(ids.map((id) => markMyNotificationRead(id)));
-      const failed = results.filter((result) => result.status === "rejected").length;
-      return { ok: results.length - failed, failed };
-    },
-    onSuccess: ({ ok, failed }) => {
+    mutationFn: (ids: string[]) => batchMarkMyNotificationsRead(ids),
+    onSuccess: (count) => {
       setSelectedIds([]);
       invalidate();
-      if (failed > 0) {
-        message.warning(t("notificationAdmin.bulkReadPartial", { ok, failed }));
-      } else {
-        message.success(t("notificationAdmin.bulkReadResult", { count: ok }));
-      }
+      message.success(t("notificationAdmin.bulkReadResult", { count }));
     },
     onError: (error) => message.error(localizedError(error, t, "操作失败")),
   });
@@ -582,24 +573,12 @@ function ChannelBindingsPanel() {
   const { t } = useTranslation("common");
   const { message } = App.useApp();
   const queryClient = useQueryClient();
-  const [channel, setChannel] = useState("wecom_app");
-  const [externalId, setExternalId] = useState("");
 
   const query = useQuery({
     queryKey: [...INBOX_KEY, "bindings"],
     queryFn: listMyNotificationChannelBindings,
   });
-
-  const upsertMutation = useMutation({
-    mutationFn: () =>
-      upsertMyNotificationChannelBinding({ channel, externalId: externalId.trim() }),
-    onSuccess: () => {
-      setExternalId("");
-      message.success(t("saved", "已保存"));
-      void queryClient.invalidateQueries({ queryKey: [...INBOX_KEY, "bindings"] });
-    },
-    onError: (error) => message.error(localizedError(error, t, "保存失败")),
-  });
+  const profile = useQuery({ queryKey: ["user", "own-profile"], queryFn: getOwnProfile });
 
   const deleteMutation = useMutation({
     mutationFn: deleteMyNotificationChannelBinding,
@@ -612,35 +591,39 @@ function ChannelBindingsPanel() {
 
   return (
     <div className="gl-stack">
-      <Typography.Paragraph type="secondary">
-        {t(
-          "bindingsHint",
-          "企业微信填写成员 UserID，微信公众号填写 OpenID；未绑定的渠道不会向你推送外部消息。",
+      {/* IM 厂商绑定需要发送校验码/回调确认，放在二期实现；一期不展示
+          一个点了也不会生效的绑定表单。邮箱/手机直接使用个人资料里的
+          已验证地址，未验证时给出可操作的验证入口。 */}
+      <Alert
+        type="info"
+        showIcon
+        message={t(
+          "notificationAdmin.imBindingPhaseTwo",
+          "企业微信/公众号等 IM 渠道绑定验证将在二期开放；当前外部通知使用个人资料中已验证的邮箱与手机号。",
         )}
-      </Typography.Paragraph>
+      />
       <Space wrap>
-        <Select
-          style={{ width: 180 }}
-          value={channel}
-          onChange={setChannel}
-          options={channelOptions(t).filter(
-            (item) => item.value !== "inapp" && item.value !== "email" && item.value !== "sms",
+        <Tag color={profile.data?.emailVerified ? "success" : "default"}>
+          {t("notificationAdmin.emailBinding")}:{" "}
+          {t(
+            profile.data?.emailVerified
+              ? "notificationAdmin.bindingState.verified"
+              : profile.data?.email
+                ? "notificationAdmin.bindingState.unverified"
+                : "notificationAdmin.bindingState.missing",
           )}
-        />
-        <Input
-          style={{ width: 260 }}
-          value={externalId}
-          placeholder={t("externalId", "外部账号标识")}
-          onChange={(event) => setExternalId(event.target.value)}
-        />
-        <Button
-          type="primary"
-          disabled={!externalId.trim()}
-          loading={upsertMutation.isPending}
-          onClick={() => upsertMutation.mutate()}
-        >
-          {t("addBinding", "新增/更新绑定")}
-        </Button>
+        </Tag>
+        <Tag color={profile.data?.phoneVerified ? "success" : "default"}>
+          {t("notificationAdmin.phoneBinding")}:{" "}
+          {t(
+            profile.data?.phoneVerified
+              ? "notificationAdmin.bindingState.verified"
+              : profile.data?.phone
+                ? "notificationAdmin.bindingState.unverified"
+                : "notificationAdmin.bindingState.missing",
+          )}
+        </Tag>
+        <Link to="/account#account-section-profile">{t("notificationAdmin.manageBindings")}</Link>
       </Space>
       <Table<UserNotificationChannelBinding>
         rowKey="id"

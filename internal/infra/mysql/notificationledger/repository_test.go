@@ -319,11 +319,11 @@ func TestDeliveryList_UsesMaskedRecipient(t *testing.T) {
 	assert.Contains(t, deliveryColumns, "\nrecipient_enc, recipient_masked")
 
 	mock.ExpectQuery(regexp.QuoteMeta(queryListDeliveries)).
-		WithArgs(testOrgID, "", "", "", "", "", "", "", "", 20, 0).
+		WithArgs(testOrgID, "", "", "", "", "", "", "", "", nil, nil, nil, nil, 20, 0).
 		WillReturnRows(sqlmock.NewRows(deliveryCols()).
 			AddRow(newDeliveryRow(deliveryFixture{recipientEnc: ""})...))
 	mock.ExpectQuery(regexp.QuoteMeta(queryCountDeliveries)).
-		WithArgs(testOrgID, "", "", "", "", "", "", "", "").
+		WithArgs(testOrgID, "", "", "", "", "", "", "", "", nil, nil, nil, nil).
 		WillReturnRows(sqlmock.NewRows([]string{"c"}).AddRow(int64(1)))
 
 	items, total, err := New(db).Deliveries().List(context.Background(), domain.DeliveryQuery{
@@ -343,11 +343,14 @@ func TestDeliveryList_PassesFilters(t *testing.T) {
 	db, mock := newMockDB(t)
 	defer db.Close()
 
+	from := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	to := time.Date(2026, 1, 31, 23, 59, 59, 0, time.UTC)
+
 	mock.ExpectQuery(regexp.QuoteMeta(queryListDeliveries)).
-		WithArgs(testOrgID, "dead", "dead", "email", "email", "user.login", "user.login", "uid-1", "uid-1", 5, 5).
+		WithArgs(testOrgID, "dead", "dead", "email", "email", "user.login", "user.login", "uid-1", "uid-1", from, from, to, to, 5, 5).
 		WillReturnRows(sqlmock.NewRows(deliveryCols()))
 	mock.ExpectQuery(regexp.QuoteMeta(queryCountDeliveries)).
-		WithArgs(testOrgID, "dead", "dead", "email", "email", "user.login", "user.login", "uid-1", "uid-1").
+		WithArgs(testOrgID, "dead", "dead", "email", "email", "user.login", "user.login", "uid-1", "uid-1", from, from, to, to).
 		WillReturnRows(sqlmock.NewRows([]string{"c"}).AddRow(int64(0)))
 
 	items, total, err := New(db).Deliveries().List(context.Background(), domain.DeliveryQuery{
@@ -356,6 +359,8 @@ func TestDeliveryList_PassesFilters(t *testing.T) {
 		Channel:        "email",
 		EventType:      "user.login",
 		UserID:         "uid-1",
+		CreatedFrom:    &from,
+		CreatedTo:      &to,
 		Page:           2,
 		PageSize:       5,
 	})

@@ -1,14 +1,21 @@
+import { useMemo } from "react";
+import { useQuery } from "@tanstack/react-query";
+import {
+  listMyNotificationEvents,
+  listNotificationEvents,
+  type NotificationEventCatalogEntry as NotificationEventCatalogDTO,
+} from "@/shared/api/iam/notification-events";
+
 /**
- * 通知事件目录的前端只读镜像。
+ * 通知事件目录的前端访问层。
  *
- * 唯一事实源是 `contracts/registries/notification-events.yaml`（运行期由
- * `internal/app/notifications/catalog_generated.go` 消费）。后端目前没有
- * “列出已登记事件”的 HTTP 端点，而渠道策略与用户订阅都需要知道 L1 平台默认
- * 渠道、必达类别和降级可用性。这里因此保留一份最小镜像，并由
- * `notification-catalog.test.ts` 直接解析注册表 YAML 做双向比对：
- * 注册表增删事件或改动字段时该测试会失败，避免镜像静默漂移。
+ * 目录唯一事实源是 `contracts/registries/notification-events.yaml`，后端经
+ * `scripts/gen_notification_catalog.py` 生成并暴露为 HTTP 接口。这里只做
+ * react-query 缓存与派生查询，不再保留任何事件镜像：注册表变更后前端
+ * 下一次请求即得到新目录，不会出现镜像静默漂移。
  *
- * 后端补齐 `GET /api/v1/notification-events` 后应删除本文件并改用接口。
+ * 管理面（模板中心 / 渠道策略 / 投递台账）使用 `scope: "management"`，
+ * 个人订阅页使用 `scope: "me"`（只要求会话主体）。
  */
 
 export const NOTIFICATION_CHANNELS = [
@@ -31,6 +38,7 @@ export type NotificationEventCategory =
   | "feedback"
   | "announcement";
 
+/** 页面消费的目录项；eventType 是后端 eventKey 的前端命名。 */
 export type NotificationCatalogEntry = {
   eventType: string;
   category: NotificationEventCategory;
@@ -43,162 +51,50 @@ export type NotificationCatalogEntry = {
   templateKey: string;
 };
 
-export const NOTIFICATION_EVENT_CATALOG: readonly NotificationCatalogEntry[] = [
-  {
-    eventType: "user.registered",
-    category: "system",
-    defaultChannels: ["inapp", "email"],
-    mandatory: false,
-    fallbackEligible: false,
-    templateKey: "user.registered",
-  },
-  {
-    eventType: "user.password.reset",
-    category: "security",
-    defaultChannels: ["inapp", "email", "sms"],
-    mandatory: true,
-    fallbackEligible: true,
-    templateKey: "user.password.reset",
-  },
-  {
-    eventType: "auth.password.changed",
-    category: "security",
-    defaultChannels: ["inapp", "email", "sms"],
-    mandatory: true,
-    fallbackEligible: true,
-    templateKey: "auth.password.changed",
-  },
-  {
-    eventType: "auth.login.failed",
-    category: "security",
-    defaultChannels: ["inapp", "email"],
-    mandatory: true,
-    fallbackEligible: true,
-    templateKey: "auth.login.failed",
-  },
-  {
-    eventType: "idv.verification.completed",
-    category: "security",
-    defaultChannels: ["inapp", "email"],
-    mandatory: true,
-    fallbackEligible: true,
-    templateKey: "idv.verification.completed",
-  },
-  {
-    eventType: "tickets.created",
-    category: "feedback",
-    defaultChannels: ["inapp", "email"],
-    mandatory: false,
-    fallbackEligible: false,
-    templateKey: "tickets.created",
-  },
-  {
-    eventType: "tickets.assigned",
-    category: "feedback",
-    defaultChannels: ["inapp", "email"],
-    mandatory: false,
-    fallbackEligible: false,
-    templateKey: "tickets.assigned",
-  },
-  {
-    eventType: "tickets.status_changed",
-    category: "feedback",
-    defaultChannels: ["inapp", "email"],
-    mandatory: false,
-    fallbackEligible: false,
-    templateKey: "tickets.status_changed",
-  },
-  {
-    eventType: "tickets.replied",
-    category: "feedback",
-    defaultChannels: ["inapp", "email"],
-    mandatory: false,
-    fallbackEligible: false,
-    templateKey: "tickets.replied",
-  },
-  {
-    eventType: "risk.critical_alert.dispatched",
-    category: "security",
-    defaultChannels: ["inapp", "email", "sms"],
-    mandatory: true,
-    fallbackEligible: true,
-    templateKey: "risk.critical_alert.dispatched",
-  },
-  {
-    eventType: "ai.quota.exceeded",
-    category: "system",
-    defaultChannels: ["inapp", "email"],
-    mandatory: true,
-    fallbackEligible: true,
-    templateKey: "ai.quota.exceeded",
-  },
-  {
-    eventType: "ai.provider.circuit_opened",
-    category: "system",
-    defaultChannels: ["inapp", "email"],
-    mandatory: false,
-    fallbackEligible: true,
-    templateKey: "ai.provider.circuit_opened",
-  },
-  {
-    eventType: "invitation.expiring",
-    category: "business",
-    defaultChannels: ["inapp", "email"],
-    mandatory: false,
-    fallbackEligible: false,
-    templateKey: "invitation.expiring",
-  },
-  {
-    eventType: "credential.expiring",
-    category: "security",
-    defaultChannels: ["inapp", "email"],
-    mandatory: true,
-    fallbackEligible: true,
-    templateKey: "credential.expiring",
-  },
-  {
-    eventType: "application.client_certificate.expiring",
-    category: "business",
-    defaultChannels: ["inapp", "email"],
-    mandatory: false,
-    fallbackEligible: false,
-    templateKey: "application.client_certificate.expiring",
-  },
-  {
-    eventType: "notifications.broadcast.sent",
-    category: "announcement",
-    defaultChannels: ["inapp"],
-    mandatory: false,
-    fallbackEligible: false,
-    templateKey: "notifications.broadcast.sent",
-  },
-] as const;
+const CATALOG_KEY = ["notification-events"] as const;
 
-const catalogIndex = new Map(
-  NOTIFICATION_EVENT_CATALOG.map((entry) => [entry.eventType, entry] as const),
-);
-
-export function notificationEventEntry(eventType: string): NotificationCatalogEntry | undefined {
-  return catalogIndex.get(eventType);
+function toCatalogEntry(item: NotificationEventCatalogDTO): NotificationCatalogEntry {
+  return {
+    eventType: item.eventKey,
+    category: item.category as NotificationEventCategory,
+    defaultChannels: item.defaultChannels.filter((channel): channel is NotificationChannel =>
+      (NOTIFICATION_CHANNELS as readonly string[]).includes(channel),
+    ),
+    mandatory: item.mandatory,
+    fallbackEligible: item.fallbackEligible,
+    templateKey: item.templateKey || item.eventKey,
+  };
 }
 
-export function isMandatoryNotificationEvent(eventType: string): boolean {
-  return notificationEventEntry(eventType)?.mandatory ?? false;
+/** 平台默认允许的外部渠道（按 L1 顺序，去掉隐式 inapp）。 */
+export function externalChannelsOf(entry: NotificationCatalogEntry): NotificationChannel[] {
+  return entry.defaultChannels.filter((channel) => channel !== "inapp");
 }
 
-/**
- * 平台默认允许的外部渠道（按 L1 顺序，去掉隐式 inapp）。
- * 租户策略只能在这组渠道里收窄或重排，不能新增。
- */
-export function platformExternalChannels(eventType: string): NotificationChannel[] {
-  return (notificationEventEntry(eventType)?.defaultChannels ?? []).filter(
-    (channel) => channel !== "inapp",
+export function useNotificationEventCatalog(options: { scope?: "management" | "me" } = {}) {
+  const scope = options.scope ?? "management";
+  const query = useQuery({
+    queryKey: [...CATALOG_KEY, scope],
+    queryFn: scope === "me" ? listMyNotificationEvents : listNotificationEvents,
+    staleTime: 5 * 60_000,
+  });
+
+  const entries = useMemo(() => (query.data ?? []).map(toCatalogEntry), [query.data]);
+  const index = useMemo(
+    () => new Map(entries.map((entry) => [entry.eventType, entry] as const)),
+    [entries],
   );
-}
 
-export function notificationEventOptions() {
-  return NOTIFICATION_EVENT_CATALOG.map((entry) => ({
-    value: entry.eventType,
-    label: entry.eventType,
-  }));
+  return {
+    entries,
+    loading: query.isLoading,
+    error: query.error,
+    entry: (eventType: string) => index.get(eventType),
+    externalChannels: (eventType: string) => {
+      const entry = index.get(eventType);
+      return entry ? externalChannelsOf(entry) : [];
+    },
+    isMandatory: (eventType: string) => index.get(eventType)?.mandatory ?? false,
+    options: entries.map((entry) => ({ value: entry.eventType, label: entry.eventType })),
+  };
 }

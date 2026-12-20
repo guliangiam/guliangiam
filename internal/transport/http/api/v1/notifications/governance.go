@@ -12,7 +12,7 @@ func (h Handler) ListAttempts(ctx context.Context, organizationID, deliveryID st
 	return h.Service.ListDeliveryAttempts(ctx, organizationID, deliveryID)
 }
 
-func (h Handler) RetryDelivery(ctx context.Context, organizationID, deliveryID string, request RetryDeliveryRequest, actor appnotifications.Actor) (*appnotifications.NotificationDTO, error) {
+func (h Handler) RetryDelivery(ctx context.Context, organizationID, deliveryID string, request RetryDeliveryRequest, actor appnotifications.Actor) (*appnotifications.ReplayResult, error) {
 	return h.Service.RetryDelivery(ctx, organizationID, deliveryID, request.Reason, actor)
 }
 
@@ -63,17 +63,18 @@ func (h Handler) CreateTemplate(ctx context.Context, request CreateTemplateReque
 	})
 }
 
-func (h Handler) UpdateTemplateDraft(ctx context.Context, organizationID, versionID string, request UpdateTemplateDraftRequest, actor appnotifications.Actor) error {
+func (h Handler) UpdateTemplateDraft(ctx context.Context, organizationID, templateID, versionID string, request UpdateTemplateDraftRequest, actor appnotifications.Actor) error {
 	return h.Service.UpdateTemplateDraft(ctx, appnotifications.UpdateTemplateDraftCommand{
 		OrganizationID: organizationID,
+		TemplateID:     templateID,
 		VersionID:      versionID,
 		Content:        toContentInput(request.Content),
 		Actor:          actor,
 	})
 }
 
-func (h Handler) TransitionTemplate(ctx context.Context, action, organizationID, versionID string, request PublishTemplateRequest, actor appnotifications.Actor) error {
-	return h.Service.TransitionTemplateVersion(ctx, action, organizationID, versionID, request.ReviewedBy, actor)
+func (h Handler) TransitionTemplate(ctx context.Context, action, organizationID, templateID, versionID string, request PublishTemplateRequest, actor appnotifications.Actor) error {
+	return h.Service.TransitionTemplateVersion(ctx, action, organizationID, templateID, versionID, request.ReviewedBy, actor)
 }
 
 func (h Handler) PreviewTemplate(ctx context.Context, request PreviewTemplateRequest) (*appnotifications.PreviewResult, error) {
