@@ -58,10 +58,12 @@ import {
   providerSectionAvailability,
 } from "@/shared/lib/provider-fields";
 import {
+  buildCreatePayload,
   httpHeadersToRows,
   useProviderDetail,
   type ProviderFormValues,
 } from "@/shared/hooks/useProviderDetail";
+import { testUnsavedProviderConnection } from "@/shared/api/iam/provider-extended";
 
 /**
  * Auth-switch values that must survive a save even when their control is
@@ -336,6 +338,14 @@ function ProviderDetailContent() {
   const isFaceIdProvider = effectiveCategory === "FaceId";
   const isNotificationProvider = effectiveCategory === "Notification";
   const lockManagedCategory = !isNew && (effectiveCategory === "Captcha" || isFaceIdProvider);
+  // 未保存临时探针只走统一 /providers/test-connection：Captcha/FaceId 托管
+  // kind 与 dedicated 通知渠道有各自的创建/测试端点（见 buildDedicatedCreateRequest
+  // 与 CaptchaTestModal），统一端点不接受其请求体形态。
+  const unsavedProbeSupported =
+    isNew &&
+    !isCaptchaProvider &&
+    effectiveCategory !== "FaceId" &&
+    !(isNotificationProvider && watchedNotificationSource === "dedicated");
 
   // 托管 kind 的写入被统一端点以 422 + meta.managedBy 拒绝（DES-016 §8.3）：
   // 呈现为顶部告警 + 专用控制台跳转，不做字段级标红。
@@ -887,12 +897,26 @@ function ProviderDetailContent() {
                     {tr("provider.testSectionDesc")}
                   </p>
                   {isNew ? (
-                    <Alert
-                      type="info"
-                      showIcon
-                      title={tr("provider.testResultEmpty")}
-                      description={tr("provider.testResultEmptyHint")}
-                    />
+                    unsavedProbeSupported ? (
+                      <TestConnectionButton
+                        inlineResult
+                        buttonLabel={t("provider.testUnsaved")}
+                        buttonTitle={t("provider.testUnsavedHint")}
+                        probe={async () => {
+                          // 与提交共用同一份 store→CreateProviderPayload 转换，
+                          // 保证临时探针请求体与真实创建契约一致（含动态字段）。
+                          const values = form.getFieldsValue(true) as ProviderFormValues;
+                          return testUnsavedProviderConnection(buildCreatePayload(values));
+                        }}
+                      />
+                    ) : (
+                      <Alert
+                        type="info"
+                        showIcon
+                        title={tr("provider.testResultEmpty")}
+                        description={tr("provider.testResultEmptyHint")}
+                      />
+                    )
                   ) : isCaptchaProvider ? (
                     <Space orientation="vertical" size={8}>
                       <Button

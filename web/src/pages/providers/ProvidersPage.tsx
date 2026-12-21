@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { App, Button, Dropdown, Popconfirm, Space, Tag, Typography } from "antd";
+import { App, Button, Dropdown, Modal, Popconfirm, Space, Tag, Typography } from "antd";
 import { DownOutlined } from "@ant-design/icons";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
@@ -39,6 +39,7 @@ import {
   notificationProviderTypeOptions,
 } from "@/shared/constants/enums";
 import { LinkButton } from "@/shared/ui/LinkButton";
+import { TestConnectionButton } from "@/shared/ui/TestConnectionButton";
 import { EmptyState } from "@/shared/ui/StateView";
 import { localizedError } from "@/shared/lib/server-error";
 import {
@@ -260,6 +261,9 @@ export default function ProvidersPage() {
   ].filter((item): item is NonNullable<typeof item> => item !== null);
 
   const [bulkLoading, setBulkLoading] = useState(false);
+  // 行内「测试连接」弹窗目标：仅统一来源行走 /providers/{id}/test-connection；
+  // 专用来源（captcha/notification/face-id）由各自控制台与端点负责。
+  const [probeTarget, setProbeTarget] = useState<UnifiedProviderRow | null>(null);
 
   const unifiedView = renderCrudListView<UnifiedProviderRow, ProviderListParams, ProviderDeleteKey>(
     {
@@ -439,7 +443,7 @@ export default function ProvidersPage() {
         },
         {
           title: t("actions"),
-          width: 200,
+          width: 260,
           key: "actions",
           fixed: "right",
           render: (_: unknown, record: UnifiedProviderRow) => {
@@ -447,6 +451,18 @@ export default function ProvidersPage() {
             const canDelete = canDeleteProviderSource(permissionChecker, record.source);
             return (
               <Space size={0}>
+                {record.source === "unified" ? (
+                  <PermissionGuard action="providers:write" resource="providers" fallback={null}>
+                    <Button
+                      type="link"
+                      size="small"
+                      onClick={() => setProbeTarget(record)}
+                      title={t("providerTestConnectionProbeNote")}
+                    >
+                      {t("provider.testConnection")}
+                    </Button>
+                  </PermissionGuard>
+                ) : null}
                 {canEdit ? (
                   <PermissionGuard
                     {...providerSourceWritePermission(record.source)}
@@ -499,5 +515,31 @@ export default function ProvidersPage() {
     },
   );
 
-  return unifiedView;
+  return (
+    <>
+      {unifiedView}
+      <Modal
+        open={probeTarget !== null}
+        title={t("provider.testConnectionTitle", { name: probeTarget?.name ?? "" })}
+        onCancel={() => setProbeTarget(null)}
+        footer={
+          <Button type="primary" onClick={() => setProbeTarget(null)}>
+            {t("close")}
+          </Button>
+        }
+        destroyOnHidden
+        width={560}
+      >
+        {probeTarget ? (
+          <TestConnectionButton
+            key={probeTarget.id}
+            providerId={probeTarget.id}
+            organizationId={probeTarget.organizationId}
+            inlineResult
+            autoStart
+          />
+        ) : null}
+      </Modal>
+    </>
+  );
 }

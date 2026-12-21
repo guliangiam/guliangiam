@@ -340,6 +340,8 @@ export const GATEWAY_SITE_RENEW_CERT = (id: string) =>
 
 export const PROVIDERS = "/api/v1/providers";
 export const PROVIDER_BY_ID = (id: string) => `/api/v1/providers/${encodeURIComponent(id)}`;
+// DES-016 §14.1：集合级临时测试端点，字面量段必须先于 `{id}` 路由注册。
+export const PROVIDER_TEST_CONNECTION_UNSAVED = "/api/v1/providers/test-connection";
 export const PROVIDER_TEST_CONNECTION = (id: string) =>
   `/api/v1/providers/${encodeURIComponent(id)}/test-connection`;
 export const PROVIDER_CONFIG = (id: string) => `/api/v1/providers/${encodeURIComponent(id)}/config`;

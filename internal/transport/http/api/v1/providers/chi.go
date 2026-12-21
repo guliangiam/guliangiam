@@ -166,6 +166,30 @@ func RegisterChiRoutes(router chi.Router, handler Handler) {
 		route.WriteJSON(w, http.StatusOK, response)
 	})
 
+	// Collection-level probe for an unsaved create/edit form. The literal
+	// "test-connection" segment is distinct from the /{id}/test-connection
+	// sub-resource and never reaches the {id} handler.
+	router.Post("/api/v1/providers/test-connection", func(w http.ResponseWriter, r *http.Request) {
+		var request CreateProviderRequest
+		if err := route.DecodeJSON(r, &request); err != nil {
+			route.WriteError(w, r, err)
+			return
+		}
+		organizationID, err := trustedOrgID(r, request.OrganizationID)
+		if err != nil {
+			route.WriteError(w, r, err)
+			return
+		}
+		request.OrganizationID = organizationID
+
+		response, err := handler.TestUnsavedConnection(r.Context(), request)
+		if err != nil {
+			route.WriteError(w, r, err)
+			return
+		}
+		route.WriteJSON(w, http.StatusOK, response)
+	})
+
 	router.Post("/api/v1/providers/{id}/test-connection", func(w http.ResponseWriter, r *http.Request) {
 		organizationID, err := trustedOrgID(r, r.URL.Query().Get("organizationId"))
 		if err != nil {
