@@ -1,0 +1,42 @@
+[A] Go infra SQL 引用完整性: PASS
+[B] CHECK / predicate / RLS 类型安全 (6 子检测): PASS
+[C] seed 值 ↔ 列类型长度: PASS
+[D] seed UUIDv7 显式性: PASS
+[E] SQL Injection Risk (5 子检测): PASS (⚠️ 17 警告)
+    ↳ WARN: [E3] WARN : (AST) internal/infra/postgres/querykit/batch.go:186
+       Exec/Query 首参溯源不确定: statement (trace: call: state
+    ↳ WARN: [E3] WARN : (AST) internal/infra/postgres/querykit/crud.go:109
+       Exec/Query 首参溯源不确定: statement (trace: call: update
+    ↳ WARN: [E3] WARN : (AST) internal/infra/postgres/querykit/crud.go:123
+       Exec/Query 首参溯源不确定: statement (trace: call: delete
+    ↳ WARN: [E3] WARN : (AST) internal/infra/postgres/querykit/query.go:233
+       Exec/Query 首参溯源不确定: statement (trace: call: Selec
+    ↳ WARN: [E3] WARN : (AST) internal/infra/postgres/querykit/query.go:256
+       Exec/Query 首参溯源不确定: countStatement (trace: call: 
+    ↳ WARN: [E3] WARN : (AST) internal/infra/postgres/querykit/query.go:274
+       Exec/Query 首参溯源不确定: statement (trace: call: Selec
+    ↳ WARN: [E3] WARN : (AST) internal/infra/postgres/workload/repository.go:108
+       Exec/Query 首参溯源不确定: statement (trace: call: 
+    ↳ WARN: [E3] WARN : (AST) internal/app/payments/query_worker.go:202
+       Exec/Query 首参溯源不确定: req (trace: unhandled expr)
+     
+    ↳ WARN: [E3] WARN : (AST) internal/platform/outbox/providers/audit/chain.go:127
+       Exec/Query 首参溯源不确定: AdvisoryLock (trace: 
+    ↳ WARN: [E3] WARN : (AST) internal/platform/outbox/providers/audit/chain.go:133
+       Exec/Query 首参溯源不确定: LoadLastEntry (trace:
+    ↳ WARN: [E3] WARN : (AST) internal/platform/outbox/providers/audit/chain.go:278
+       Exec/Query 首参溯源不确定: LoadAnchorSeq (trace:
+    ↳ WARN: [E3] WARN : (AST) internal/platform/outbox/providers/audit/chain.go:302
+       Exec/Query 首参溯源不确定: InsertAnchorAndAdvanc
+    ↳ WARN: [E3] WARN : (AST) internal/platform/outbox/providers/audit/chain.go:316
+       Exec/Query 首参溯源不确定: AdvanceChainedStatus 
+    ↳ WARN: [E3] WARN : (AST) internal/platform/outbox/providers/audit/chain.go:356
+       Exec/Query 首参溯源不确定: ListActiveChains (tra
+    ↳ WARN: [E3] WARN : (AST) internal/platform/outbox/providers/audit/chain.go:379
+       Exec/Query 首参溯源不确定: CountPending (trace: 
+    ↳ WARN: [E3] WARN : (AST) internal/platform/outbox/providers/audit/chain.go:388
+       Exec/Query 首参溯源不确定: ListEntries (trace: s
+    ↳ WARN: [E3] WARN : (AST) internal/platform/outbox/providers/audit/chain.go:500
+       Exec/Query 首参溯源不确定: ListEntriesBatch (tra
+
+RESULT: 全 PASS (5 维度)

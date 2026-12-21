@@ -1,0 +1,4 @@
+# Archived raw logs, patches and copied chain files must stay byte-identical
+# to their authoritative Git/shared-disk sources. Do not normalize whitespace
+# inside this archive; SHA256SUMS and archive-copy-verification.log pin bytes.
+* -whitespace
