@@ -167,7 +167,14 @@ func toProviderBindingItems(bindings []domain.ApplicationProviderBinding) []Appl
 // toPublicDetail maps the application aggregate onto the minimal anonymous
 // discovery projection. It intentionally reads no SAML, callback, transport or
 // token-policy field, so those values cannot reach an unauthenticated caller.
-func toPublicDetail(application *domain.Application) *ApplicationPublicDetail {
+//
+// organizationDisableSignin 是组织级停用位：登录页需要「组织/应用取严」的四态判定，
+// 只有应用级位时组织停用会被静默忽略。判定本身在 domain.DeriveSigninState 内完成，
+// 这里只负责把两层输入交给它。
+func toPublicDetail(
+	application *domain.Application,
+	organizationDisableSignin bool,
+) *ApplicationPublicDetail {
 	return &ApplicationPublicDetail{
 		ID:                      application.ID,
 		OrganizationID:          application.OrganizationID,
@@ -203,7 +210,12 @@ func toPublicDetail(application *domain.Application) *ApplicationPublicDetail {
 		FormBackgroundURLMobile: application.FormBackgroundUrlMobile,
 		FormOffset:              application.FormOffset,
 		SigninMethods:           append([]string(nil), application.SigninMethods...),
-		SigninItems:             append([]domain.SigninItemConfig(nil), application.SigninItems...),
-		SignupItems:             append([]domain.SignupItem(nil), application.SignupItems...),
+		SigninState: domain.DeriveSigninState(
+			organizationDisableSignin,
+			application.DisableSignin,
+			application.SigninMethods,
+		),
+		SigninItems: append([]domain.SigninItemConfig(nil), application.SigninItems...),
+		SignupItems: append([]domain.SignupItem(nil), application.SignupItems...),
 	}
 }

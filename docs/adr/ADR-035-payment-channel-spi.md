@@ -5,7 +5,7 @@ version: 1.0.0
 status: draft
 owner: 架构负责人
 approver: null
-baseline: b90e114
+baseline: e62079af
 upstream: []
 downstream: []
 related: [internal/domain/payments/channel.go, internal/infra/payment, internal/app/payments, internal/app/orders/payment_port.go, internal/bootstrap/wire_commerce_workers.go, contracts/registries/open-items.yaml]

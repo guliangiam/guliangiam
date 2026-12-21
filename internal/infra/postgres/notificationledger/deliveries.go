@@ -184,7 +184,7 @@ func (r deliveryRepo) MarkSuppressed(ctx context.Context, fence domain.ClaimFenc
 }
 
 // fencedExec 把 "影响行数 != 1" 当作失败：租约丢失时 UPDATE 影响 0 行且不报错，
-// 只看 error 会把旧持有者的确认误当成功（DES-010 §7.1）。
+// 只看 error 会把旧持有者的确认误当成功（DES-017 §7.1）。
 func (r deliveryRepo) fencedExec(ctx context.Context, query string, fence domain.ClaimFence, tail ...any) (bool, error) {
 	args := make([]any, 0, 3+len(tail))
 	args = append(args, fence.ID, fence.Owner, fence.Revision)
@@ -313,7 +313,7 @@ func deliveryInsertArgs(delivery *domain.Delivery) ([]any, error) {
 		delivery.Subject, delivery.Content, variables,
 		sealed, delivery.RecipientMasked, delivery.IdempotencyKey, delivery.FallbackOf,
 		delivery.Status, delivery.Attempts, delivery.MaxAttempts, delivery.AvailableAt,
-		delivery.CreatedAt, delivery.UpdatedAt,
+		delivery.CreatedAt, delivery.UpdatedAt, delivery.SentAt,
 	}, nil
 }
 

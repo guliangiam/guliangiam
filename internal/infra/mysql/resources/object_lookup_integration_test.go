@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	domain "github.com/guliangiam/guliangiam/internal/domain/resources"
 	_ "github.com/go-sql-driver/mysql"
+	domain "github.com/guliangiam/guliangiam/internal/domain/resources"
 	"github.com/stretchr/testify/require"
 )
 

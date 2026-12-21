@@ -3,7 +3,7 @@ package notifications
 import "strings"
 
 // Channel is one logical delivery channel. The closed set matches the CHECK
-// constraints on notification_templates / notification_deliveries (V33).
+// constraints on notification_templates / notification_deliveries (V34).
 //
 // In-app (inapp) is a first-class channel and the final fallback: every plan
 // includes it and it never depends on an external provider.

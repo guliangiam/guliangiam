@@ -1,14 +1,12 @@
 // Package shared holds infra-layer helpers shared across postgres repositories.
 //
 // AppendParamCondition 是所有 `extra += fmt.Sprintf("AND col = $N", len(args))`
-// 模式的统一出口。guard 会校验 col 不包含注入关键词——未来维护者如果
-// 把 DTO 字段直接塞进来，guard 会在 log 模式下记日志、panic 模式下直接炸掉。
+// 模式的统一出口。列名经 querykit.Col 校验——未来维护者如果
+// 把 DTO 字段直接塞进来，校验会直接拒绝而不是拼进 SQL。
 package shared
 
 import (
-	"fmt"
-
-	"github.com/guliangiam/guliangiam/internal/platform/sqlguard"
+	"github.com/guliangiam/guliangiam/internal/infra/postgres/querykit"
 )
 
 // AppendParamCondition 安全地追加一个 `AND col = $N` 条件到 extra。
@@ -22,14 +20,13 @@ import (
 // 返回值: (新 extra, 新 args)
 // 列名校验失败时降级（extra 和 args 不变）——不会 panic，符合现有
 // extra 模式的"条件不满足就不追加"语义。
+//
+// 占位符序号由 querykit 的 PostgreSQL formatter 生成，不再用 fmt.Sprintf 数
+// 序号：序号只在这里出现一次，args 与 $N 不可能错位。
 func AppendParamCondition(extra, col string, val any, args []any) (clauseOut string, argsOut []any) {
-	if err := sqlguard.ValidColumnIdentifier(col); err != nil {
+	column, err := querykit.Col(col)
+	if err != nil {
 		return extra, args // 降级，行为同"条件为 nil"
 	}
-	clause := fmt.Sprintf(" AND %s = $%d", col, len(args)+1)
-	if err := sqlguard.ValidAndClause(clause); err != nil {
-		return extra, args // guard 失败，不追加
-	}
-	args = append(args, val)
-	return extra + clause, args
+	return extra + " AND " + column.String() + " = " + querykit.Postgres.Placeholder(len(args)+1), append(args, val)
 }

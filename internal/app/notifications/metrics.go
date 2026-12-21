@@ -2,12 +2,13 @@ package notifications
 
 import (
 	"strconv"
+	"sync"
 
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/promauto"
 )
 
-// 通知维度指标（DES-010 §13.1）。标签一律低基数：渠道/状态/错误分类/原因，
+// 通知维度指标（DES-017 §13.1）。标签一律低基数：渠道/状态/错误分类/原因，
 // 禁止出现 organization_id、user_id、收件人与模板正文（高基数 + 敏感泄漏）。
 const metricNamespace = "guliangiam"
 
@@ -100,6 +101,30 @@ func observePublish(category, result string) {
 
 func observeDelivery(channel Channel, status DeliveryStatus) {
 	notificationDeliveryTotal.WithLabelValues(string(channel), string(status)).Inc()
+}
+
+// queueDepthState 是进程内的积压计数：gauge 只能靠「入队 +1 / 终态转移 -1」
+// 近似，进程重启后从 0 开始，因此把值夹紧到非负，避免出现负积压。
+var (
+	queueDepthMu    sync.Mutex
+	queueDepthState = map[string]float64{}
+)
+
+// observeQueueDepth 按状态转移更新每一渠道/状态的当前积压条数。
+// delta 为 +1（入队/进入该状态）或 -1（离开该状态）。
+func observeQueueDepth(channel Channel, status DeliveryStatus, delta float64) {
+	if channel == "" || status == "" {
+		return
+	}
+	key := string(channel) + "|" + string(status)
+	queueDepthMu.Lock()
+	defer queueDepthMu.Unlock()
+	next := queueDepthState[key] + delta
+	if next < 0 {
+		next = 0
+	}
+	queueDepthState[key] = next
+	notificationQueueDepth.WithLabelValues(string(channel), string(status)).Set(next)
 }
 
 func observeSuppressed(reason SuppressReason) {

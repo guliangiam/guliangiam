@@ -117,6 +117,7 @@
 | idx_auth_login_challenges_status | status | 否 | — | — |
 | idx_auth_login_challenges_user_id | user_id | 否 | — | — |
 | idx_login_challenges_application_id | application_id | 否 | — | — |
+| idx_login_challenges_organization_id | organization_id | 否 | — | — |
 
 ### 约束
 
@@ -228,6 +229,7 @@
 
 | 名 | 列 | 唯一 | using | predicate |
 | --- | --- | --- | --- | --- |
+| idx_remember_me_families_application_id | application_id | 否 | — | — |
 | idx_remember_me_families_expires_at | expires_at | 否 | — | — |
 | idx_remember_me_families_org_user | organization_id, user_id | 否 | — | — |
 | idx_remember_me_families_user_active | user_id, expires_at | 否 | — | revoked_at IS NULL |
@@ -278,6 +280,7 @@
 | --- | --- | --- | --- | --- |
 | idx_remember_me_tokens_expires_at | expires_at | 否 | — | consumed_at IS NULL |
 | idx_remember_me_tokens_family | family_id | 否 | — | — |
+| idx_remember_me_tokens_organization_id | organization_id | 否 | — | — |
 
 ### 约束
 
@@ -478,6 +481,7 @@
 | 名 | 列 | 唯一 | using | predicate |
 | --- | --- | --- | --- | --- |
 | idx_webauthn_challenges_expires_at | expires_at | 否 | — | — |
+| idx_webauthn_challenges_organization_id | organization_id | 否 | — | — |
 | idx_webauthn_challenges_user_id | user_id | 否 | — | — |
 
 ### 约束

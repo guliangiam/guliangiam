@@ -30,7 +30,7 @@ func validateCreateProviderCommand(command CreateProviderCommand) error {
 		return apperrors.NewInvalidArgument("providerType is required")
 	}
 	if command.ClientSecret != "" && command.AppSecret != "" {
-		return apperrors.NewInvalidArgument("clientSecret and appSecret cannot be initialized together")
+		return apperrors.NewWithMeta(apperrors.CodeUnprocessableEntity, "clientSecret and appSecret cannot be initialized together", map[string]any{"field": "clientSecret"})
 	}
 
 	if err := validateOptionalURL(command.ProviderURL, "providerUrl"); err != nil {

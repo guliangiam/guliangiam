@@ -132,6 +132,12 @@ func (s *Service) Login(ctx context.Context, command LoginCommand) (*LoginResult
 					if preApp.DisableSignin {
 						return apperrors.NewUnauthorized("application has sign-in disabled")
 					}
+					// F2：应用级登录方式必须在口令入口生效，而不只是 app-login 的
+					// 展示态。RADIUS 走独立准入（保持原有 401 语义），这里只拦截
+					// 浏览器口令登录的 SSO-only / 未知方法（fail-close）。
+					if radiusProof == nil && !ensureLocalSigninAllowed(preOrg, preApp) {
+						return apperrors.NewForbidden("password sign-in is not enabled for this application")
+					}
 					if radiusProof == nil && preApp.CaptchaSigninVisible() {
 						if err := s.EnforceCaptcha(ctx, preOrg.ID, command.CaptchaToken, command.CaptchaID, command.IPAddress); err != nil {
 							return err

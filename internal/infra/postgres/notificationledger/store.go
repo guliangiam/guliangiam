@@ -1,9 +1,9 @@
-// Package notificationledger 是 DES-010 / ADR-041 定稿通知台账的 Postgres 适配器。
+// Package notificationledger 是 DES-017 / ADR-041 定稿通知台账的 Postgres 适配器。
 //
 // 承载表：notification_events / notification_deliveries /
 // notification_delivery_attempts / notification_templates(+versions) /
 // notification_channel_policies(+items) / notification_suppressions /
-// notification_event_preferences（V33）。遗留 guliangiam.notifications 已冻结，
+// notification_event_preferences（V34）。遗留 guliangiam.notifications 已冻结，
 // 本包不读写它。
 package notificationledger
 

@@ -1565,6 +1565,12 @@ def additive_table_items(old_table: dict, new_table: dict, key: str) -> list[dic
     """Return items appended to a table list, or None when its existing prefix changed."""
     old_items = old_table.get(key) or []
     new_items = new_table.get(key) or []
+    # 列表完全一致时直接返回：历史快照里可能存在同名重复索引（V33 的
+    # idx_groups_parent_id 即如此，DDL 由 IF NOT EXISTS 保证只有首个生效）。
+    # 若继续走“按名称建索引”的前缀比较，重复名称会被折叠成最后一项，
+    # 导致未改动的表被误判成原地改定义，从而阻断后续版本生成。
+    if new_items == old_items:
+        return []
     if len(new_items) < len(old_items) or new_items[:len(old_items)] != old_items:
         return None
     return new_items[len(old_items):]
@@ -1587,6 +1593,10 @@ def table_item_removals(old_table: dict, new_table: dict, key: str) -> list[dict
     """
     old_items = old_table.get(key) or []
     new_items = new_table.get(key) or []
+    # 列表未变（含同名重复项）时不存在删除；与 additive_table_items 同理，
+    # 不能进入按名称折叠的比较分支。
+    if new_items == old_items:
+        return []
     old_by_key = {_table_item_key(item, key): item for item in old_items}
     new_keys = {_table_item_key(item, key) for item in new_items}
     surviving_keys = [_table_item_key(item, key) for item in old_items if _table_item_key(item, key) in new_keys]

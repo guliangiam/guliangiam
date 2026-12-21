@@ -415,6 +415,7 @@ indexes:
 - name: idx_payments_user_id
   columns:
   - user_id
+- { name: idx_payments_order_id, columns: [order_id] }
 soft_delete: true
 revision: true
 rls: true
@@ -500,6 +501,7 @@ indexes:
 - name: idx_transactions_status
   columns:
   - status
+- { name: idx_transactions_provider_id, columns: [provider_id] }
 constraints:
 - name: ck_transactions_status
   type: check
@@ -751,6 +753,8 @@ indexes:
 - name: idx_subscriptions_user_id
   columns:
   - user_id
+- { name: idx_subscriptions_plan_id, columns: [plan_id] }
+- { name: idx_subscriptions_pricing_id, columns: [pricing_id] }
 soft_delete: true
 revision: true
 rls: true
@@ -1042,6 +1046,7 @@ indexes:
 - { name: idx_pay_channel_configs_org, columns: [organization_id] }
 - { name: idx_pay_channel_configs_status, columns: [status] }
 - { name: idx_pay_channel_configs_channel_env, columns: [channel, environment] }
+- { name: idx_pay_channel_configs_provider_id, columns: [provider_id] }
 soft_delete: true
 revision: true
 rls: true
@@ -1118,6 +1123,7 @@ constraints:
 indexes:
 - { name: idx_pay_refunds_payment, columns: [payment_id] }
 - { name: idx_pay_refunds_state, columns: [state] }
+- { name: idx_pay_refunds_organization_id, columns: [organization_id] }
 soft_delete: true
 revision: true
 rls: true
@@ -1153,6 +1159,7 @@ indexes:
 - { name: idx_pay_attempts_payment, columns: [payment_id] }
 - { name: idx_pay_attempts_refund, columns: [refund_id] }
 - { name: idx_pay_attempts_occurred, columns: [occurred_at] }
+- { name: idx_pay_attempts_organization_id, columns: [organization_id] }
 soft_delete: false
 revision: false
 rls: true
@@ -1218,6 +1225,7 @@ constraints:
 indexes:
 - { name: idx_pay_recon_items_batch, columns: [batch_id] }
 - { name: idx_pay_recon_items_resolved, columns: [resolved] }
+- { name: idx_pay_recon_items_approved_by, columns: [approved_by] }
 soft_delete: false
 revision: false
 rls: true

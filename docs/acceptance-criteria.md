@@ -5,7 +5,7 @@ version: 1.1.0
 status: draft
 owner: 测试负责人
 approver: null
-baseline: b90e114
+baseline: e62079af
 upstream:
 - GL-IAM-REQ-001
 downstream: []
@@ -2904,7 +2904,7 @@ classification: internal
 
 ## 15. 通知与多渠道触达
 
-**测试重点**：先验证渠道计划的确定性（同一输入必须得到同一计划），再验证模板与语言的解析链，然后验证投递的并发安全、幂等与终态处置，最后验证凭据、PII、绑定验证与审计证据。设计口径见 [DES-010](design/infrastructure/notification.md)，决策见 [ADR-041](adr/ADR-041-notification-channel-orchestration.md)；本节条目在获得实现与实测证据前均为待验证。
+**测试重点**：先验证渠道计划的确定性（同一输入必须得到同一计划），再验证模板与语言的解析链，然后验证投递的并发安全、幂等与终态处置，最后验证凭据、PII、绑定验证与审计证据。设计口径见 [DES-017](design/infrastructure/notification.md)，决策见 [ADR-045](adr/ADR-045-notification-channel-orchestration.md)；本节条目在获得实现与实测证据前均为待验证。
 
 ### AC-NOTIF-001 事件键渠道计划与必达边界
 

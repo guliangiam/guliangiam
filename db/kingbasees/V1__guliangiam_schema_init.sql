@@ -119,6 +119,7 @@ CREATE TABLE IF NOT EXISTS guliangiam.platform_admins (
     revision BIGINT NOT NULL DEFAULT 1,
     CONSTRAINT uq_platform_admins_user_id UNIQUE (user_id)
 );
+CREATE INDEX IF NOT EXISTS idx_platform_admins_created_by ON guliangiam.platform_admins (created_by);
 COMMENT ON TABLE guliangiam.platform_admins IS 'Platform admin registry — cross-tenant operator credentials and scope';
 COMMENT ON COLUMN guliangiam.platform_admins.id IS 'Platform admin primary key';
 COMMENT ON COLUMN guliangiam.platform_admins.user_id IS 'FK -> users.id (admin user)';
@@ -158,6 +159,7 @@ CREATE TABLE IF NOT EXISTS guliangiam.platform_admin_scopes (
     CONSTRAINT fk_platform_admin_scopes_platform_admin_id_platform_admins FOREIGN KEY (platform_admin_id) REFERENCES guliangiam.platform_admins(id) ON DELETE CASCADE
 );
 CREATE INDEX IF NOT EXISTS idx_pas_platform_admin_id ON guliangiam.platform_admin_scopes (platform_admin_id);
+CREATE INDEX IF NOT EXISTS idx_platform_admin_scopes_approved_by ON guliangiam.platform_admin_scopes (approved_by);
 COMMENT ON TABLE guliangiam.platform_admin_scopes IS 'Cross-tenant scopes granted to platform admins (with expiry and approval)';
 COMMENT ON COLUMN guliangiam.platform_admin_scopes.id IS 'Scope primary key';
 COMMENT ON COLUMN guliangiam.platform_admin_scopes.platform_admin_id IS 'FK -> platform_admins.id';
@@ -516,6 +518,7 @@ CREATE TABLE IF NOT EXISTS guliangiam.outbox_dead_letters (
 );
 CREATE INDEX IF NOT EXISTS idx_outbox_dead_letters_status_created ON guliangiam.outbox_dead_letters (status, dead_at DESC);
 CREATE INDEX IF NOT EXISTS idx_outbox_dead_letters_event_id ON guliangiam.outbox_dead_letters (event_id);
+CREATE INDEX IF NOT EXISTS idx_outbox_dead_letters_organization_id ON guliangiam.outbox_dead_letters (organization_id);
 COMMENT ON COLUMN guliangiam.outbox_dead_letters.organization_id IS 'Tenant owner copied from outbox; NULL rows are super-admin only';
 ALTER TABLE guliangiam.outbox_dead_letters ENABLE ROW LEVEL SECURITY;
 ALTER TABLE guliangiam.outbox_dead_letters FORCE ROW LEVEL SECURITY;
@@ -728,6 +731,7 @@ CREATE TABLE IF NOT EXISTS guliangiam.organization_policy_inheritance (
     CONSTRAINT fk_organization_policy_inheritance_organization_id_org_5d6d705e FOREIGN KEY (organization_id) REFERENCES guliangiam.organizations(id) ON DELETE CASCADE,
     CONSTRAINT fk_organization_policy_inheritance_source_organization_698f8308 FOREIGN KEY (source_organization_id) REFERENCES guliangiam.organizations(id) ON DELETE SET NULL
 );
+CREATE INDEX IF NOT EXISTS idx_organization_policy_inheritance_source_organization_id ON guliangiam.organization_policy_inheritance (source_organization_id);
 ALTER TABLE guliangiam.organization_policy_inheritance ENABLE ROW LEVEL SECURITY;
 ALTER TABLE guliangiam.organization_policy_inheritance FORCE ROW LEVEL SECURITY;
 DO $$
@@ -784,6 +788,7 @@ CREATE INDEX IF NOT EXISTS idx_users_org_deleted ON guliangiam.users (organizati
 CREATE INDEX IF NOT EXISTS idx_users_org_username_deleted ON guliangiam.users (organization_id, username) WHERE deleted_at IS NULL;
 CREATE INDEX IF NOT EXISTS idx_users_status ON guliangiam.users (status) WHERE deleted_at IS NULL;
 CREATE INDEX IF NOT EXISTS idx_users_org_status ON guliangiam.users (organization_id, status) WHERE deleted_at IS NULL;
+CREATE INDEX IF NOT EXISTS idx_users_signup_application_id ON guliangiam.users (signup_application_id);
 COMMENT ON COLUMN guliangiam.users.id IS 'User primary key (UUID)';
 COMMENT ON COLUMN guliangiam.users.organization_id IS 'Tenant org this user belongs to (RLS predicate key)';
 COMMENT ON COLUMN guliangiam.users.username IS 'User login name, unique within organization';
@@ -1020,6 +1025,7 @@ CREATE TABLE IF NOT EXISTS guliangiam.user_profiles (
 CREATE UNIQUE INDEX IF NOT EXISTS uq_user_profiles_email_active ON guliangiam.user_profiles (organization_id, lower(email)) WHERE deleted_at IS NULL AND email IS NOT NULL;
 CREATE INDEX IF NOT EXISTS idx_users_email_deleted ON guliangiam.user_profiles (email) WHERE deleted_at IS NULL AND email IS NOT NULL;
 CREATE INDEX IF NOT EXISTS idx_users_phone_deleted ON guliangiam.user_profiles (phone) WHERE deleted_at IS NULL AND phone IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_user_profiles_organization_id ON guliangiam.user_profiles (organization_id);
 COMMENT ON COLUMN guliangiam.user_profiles.organization_id IS 'Immutable tenant key copied from users.id during profile writes; scopes per-organization email uniqueness';
 COMMENT ON COLUMN guliangiam.user_profiles.id_card_sealed IS 'v2 envelope of id_card (PII); NULL = legacy plaintext row remains';
 COMMENT ON COLUMN guliangiam.user_profiles.passport_no_sealed IS 'v2 envelope of passport_no (PII); NULL = legacy plaintext row remains';
@@ -1790,6 +1796,7 @@ CREATE TABLE IF NOT EXISTS guliangiam.agents (
     CONSTRAINT fk_agents_application_id_applications FOREIGN KEY (application_id) REFERENCES guliangiam.applications(id) ON DELETE SET NULL,
     CONSTRAINT fk_agents_organization_id_organizations FOREIGN KEY (organization_id) REFERENCES guliangiam.organizations(id) ON DELETE CASCADE
 );
+CREATE INDEX IF NOT EXISTS idx_agents_application_id ON guliangiam.agents (application_id);
 ALTER TABLE guliangiam.agents ENABLE ROW LEVEL SECURITY;
 ALTER TABLE guliangiam.agents FORCE ROW LEVEL SECURITY;
 DO $$
@@ -1828,6 +1835,9 @@ CREATE INDEX IF NOT EXISTS idx_verifications_org_created_at_desc ON guliangiam.v
 CREATE INDEX IF NOT EXISTS idx_verifications_recipient ON guliangiam.verifications (recipient);
 CREATE INDEX IF NOT EXISTS idx_verifications_type_status ON guliangiam.verifications (type, status);
 CREATE INDEX IF NOT EXISTS idx_verifications_recipient_code_type_pending ON guliangiam.verifications (recipient, code, type) WHERE status = 'pending';
+CREATE INDEX IF NOT EXISTS idx_verifications_application_id ON guliangiam.verifications (application_id);
+CREATE INDEX IF NOT EXISTS idx_verifications_provider_id ON guliangiam.verifications (provider_id);
+CREATE INDEX IF NOT EXISTS idx_verifications_user_id ON guliangiam.verifications (user_id);
 COMMENT ON COLUMN guliangiam.verifications.purpose IS 'Flow binding: login, mfa, mfa_setup, password_reset, signup, contact_binding, contact_verification, general; empty only for pre-purpose legacy rows';
 COMMENT ON COLUMN guliangiam.verifications.user_id IS 'Optional subject binding for user-specific ceremonies such as management contact verification';
 COMMENT ON COLUMN guliangiam.verifications.application_id IS 'Application context used when the code was sent; drives provider resend resolution';
@@ -1933,6 +1943,7 @@ CREATE TABLE IF NOT EXISTS guliangiam.webhook_events (
     revision BIGINT NOT NULL DEFAULT 1,
     CONSTRAINT fk_webhook_events_webhook_id_webhooks FOREIGN KEY (webhook_id) REFERENCES guliangiam.webhooks(id) ON DELETE CASCADE
 );
+CREATE INDEX IF NOT EXISTS idx_webhook_events_webhook_id ON guliangiam.webhook_events (webhook_id);
 ALTER TABLE guliangiam.webhook_events ENABLE ROW LEVEL SECURITY;
 ALTER TABLE guliangiam.webhook_events FORCE ROW LEVEL SECURITY;
 DO $$
@@ -2031,6 +2042,7 @@ CREATE TABLE IF NOT EXISTS guliangiam.identity_verifications (
 );
 CREATE INDEX IF NOT EXISTS idx_idv_org_user ON guliangiam.identity_verifications (organization_id, user_id, initiated_at);
 CREATE INDEX IF NOT EXISTS idx_idv_provider_ref ON guliangiam.identity_verifications (provider, provider_ref);
+CREATE INDEX IF NOT EXISTS idx_identity_verifications_user_id ON guliangiam.identity_verifications (user_id);
 COMMENT ON TABLE guliangiam.identity_verifications IS 'Identity verification durable records — survives provider session lifetime';
 COMMENT ON COLUMN guliangiam.identity_verifications.id IS 'Verification primary key';
 COMMENT ON COLUMN guliangiam.identity_verifications.organization_id IS 'FK -> organizations.id (tenant boundary)';
@@ -2165,6 +2177,7 @@ CREATE TABLE IF NOT EXISTS guliangiam.app_client_jwks_uris (
     CONSTRAINT fk_app_client_jwks_uris_application_id_applications FOREIGN KEY (application_id) REFERENCES guliangiam.applications(id) ON DELETE CASCADE,
     CONSTRAINT fk_app_client_jwks_uris_organization_id_organizations FOREIGN KEY (organization_id) REFERENCES guliangiam.organizations(id) ON DELETE CASCADE
 );
+CREATE INDEX IF NOT EXISTS idx_app_client_jwks_uris_organization_id ON guliangiam.app_client_jwks_uris (organization_id);
 ALTER TABLE guliangiam.app_client_jwks_uris ENABLE ROW LEVEL SECURITY;
 ALTER TABLE guliangiam.app_client_jwks_uris FORCE ROW LEVEL SECURITY;
 DO $$
@@ -2320,6 +2333,7 @@ CREATE TABLE IF NOT EXISTS guliangiam.groups (
 );
 CREATE INDEX IF NOT EXISTS idx_groups_parent_id ON guliangiam.groups (organization_id, parent_id);
 CREATE INDEX IF NOT EXISTS idx_groups_org_enabled ON guliangiam.groups (organization_id, is_enabled) WHERE is_enabled = true;
+CREATE INDEX IF NOT EXISTS idx_groups_parent_id ON guliangiam.groups (parent_id);
 ALTER TABLE guliangiam.groups ENABLE ROW LEVEL SECURITY;
 ALTER TABLE guliangiam.groups FORCE ROW LEVEL SECURITY;
 DO $$
@@ -2398,6 +2412,8 @@ CREATE TABLE IF NOT EXISTS guliangiam.resources (
     CONSTRAINT fk_resources_created_by_users FOREIGN KEY (created_by) REFERENCES guliangiam.users(id) ON DELETE SET NULL
 );
 CREATE INDEX IF NOT EXISTS idx_resources_type ON guliangiam.resources (type);
+CREATE INDEX IF NOT EXISTS idx_resources_application_id ON guliangiam.resources (application_id);
+CREATE INDEX IF NOT EXISTS idx_resources_created_by ON guliangiam.resources (created_by);
 COMMENT ON COLUMN guliangiam.resources.created_by IS 'Uploader user id; NULL for legacy rows and system/provisioned resources; object reads use it for self-service access.';
 ALTER TABLE guliangiam.resources ENABLE ROW LEVEL SECURITY;
 ALTER TABLE guliangiam.resources FORCE ROW LEVEL SECURITY;
@@ -2509,6 +2525,8 @@ CREATE TABLE IF NOT EXISTS guliangiam.enforcers (
     CONSTRAINT fk_enforcers_organization_id_organizations FOREIGN KEY (organization_id) REFERENCES guliangiam.organizations(id) ON DELETE CASCADE
 );
 CREATE INDEX IF NOT EXISTS idx_enforcers_is_enabled ON guliangiam.enforcers (is_enabled);
+CREATE INDEX IF NOT EXISTS idx_enforcers_adapter_id ON guliangiam.enforcers (adapter_id);
+CREATE INDEX IF NOT EXISTS idx_enforcers_model_id ON guliangiam.enforcers (model_id);
 ALTER TABLE guliangiam.enforcers ENABLE ROW LEVEL SECURITY;
 ALTER TABLE guliangiam.enforcers FORCE ROW LEVEL SECURITY;
 DO $$
@@ -2626,6 +2644,7 @@ CREATE TABLE IF NOT EXISTS guliangiam.relation_tuples (
 );
 CREATE INDEX IF NOT EXISTS idx_relation_tuples_object ON guliangiam.relation_tuples (object);
 CREATE INDEX IF NOT EXISTS idx_relation_tuples_subject ON guliangiam.relation_tuples (subject);
+CREATE INDEX IF NOT EXISTS idx_relation_tuples_namespace_id ON guliangiam.relation_tuples (namespace_id);
 ALTER TABLE guliangiam.relation_tuples ENABLE ROW LEVEL SECURITY;
 ALTER TABLE guliangiam.relation_tuples FORCE ROW LEVEL SECURITY;
 DO $$
@@ -2891,6 +2910,7 @@ CREATE INDEX IF NOT EXISTS idx_auth_login_challenges_user_id ON guliangiam.login
 CREATE INDEX IF NOT EXISTS idx_auth_login_challenges_expires_at ON guliangiam.login_challenges (expires_at);
 CREATE INDEX IF NOT EXISTS idx_auth_login_challenges_status ON guliangiam.login_challenges (status);
 CREATE INDEX IF NOT EXISTS idx_login_challenges_application_id ON guliangiam.login_challenges (application_id);
+CREATE INDEX IF NOT EXISTS idx_login_challenges_organization_id ON guliangiam.login_challenges (organization_id);
 COMMENT ON TABLE guliangiam.login_challenges IS 'Pending MFA login challenges created after password verification and consumed by second-step MFA verification.';
 COMMENT ON COLUMN guliangiam.login_challenges.organization_id IS 'Tenant org of the user attempting login';
 COMMENT ON COLUMN guliangiam.login_challenges.user_id IS 'User being authenticated (populated after account identification step)';
@@ -2978,6 +2998,7 @@ CREATE TABLE IF NOT EXISTS guliangiam.webauthn_challenges (
 );
 CREATE INDEX IF NOT EXISTS idx_webauthn_challenges_user_id ON guliangiam.webauthn_challenges (user_id);
 CREATE INDEX IF NOT EXISTS idx_webauthn_challenges_expires_at ON guliangiam.webauthn_challenges (expires_at);
+CREATE INDEX IF NOT EXISTS idx_webauthn_challenges_organization_id ON guliangiam.webauthn_challenges (organization_id);
 COMMENT ON COLUMN guliangiam.webauthn_challenges.challenge_hash IS 'SHA-256 (hex) of the challenge issued by begin. The plaintext challenge is never persisted, so a database leak cannot be replayed as a valid ceremony.';
 COMMENT ON COLUMN guliangiam.webauthn_challenges.ceremony_type IS 'registration or authentication — the two ceremony kinds share one table but must not be interchangeable at finish. No TEXT default (check-schema-defaults.py freezes the legacy count of TEXT defaults; the service always sets this column).';
 COMMENT ON COLUMN guliangiam.webauthn_challenges.relying_party_id IS 'RP ID captured at begin; finish verifies the assertion against this value rather than against whatever the client sends. No TEXT default for the same reason as ceremony_type.';
@@ -3060,6 +3081,7 @@ CREATE TABLE IF NOT EXISTS guliangiam.remember_me_families (
 CREATE INDEX IF NOT EXISTS idx_remember_me_families_user_active ON guliangiam.remember_me_families (user_id, expires_at) WHERE revoked_at IS NULL;
 CREATE INDEX IF NOT EXISTS idx_remember_me_families_org_user ON guliangiam.remember_me_families (organization_id, user_id);
 CREATE INDEX IF NOT EXISTS idx_remember_me_families_expires_at ON guliangiam.remember_me_families (expires_at);
+CREATE INDEX IF NOT EXISTS idx_remember_me_families_application_id ON guliangiam.remember_me_families (application_id);
 COMMENT ON COLUMN guliangiam.remember_me_families.id IS 'Remember-me family primary key (UUID)';
 COMMENT ON COLUMN guliangiam.remember_me_families.organization_id IS 'Tenant that owns the family';
 COMMENT ON COLUMN guliangiam.remember_me_families.user_id IS 'User the family restores';
@@ -3100,6 +3122,7 @@ CREATE TABLE IF NOT EXISTS guliangiam.remember_me_tokens (
 );
 CREATE INDEX IF NOT EXISTS idx_remember_me_tokens_family ON guliangiam.remember_me_tokens (family_id);
 CREATE INDEX IF NOT EXISTS idx_remember_me_tokens_expires_at ON guliangiam.remember_me_tokens (expires_at) WHERE consumed_at IS NULL;
+CREATE INDEX IF NOT EXISTS idx_remember_me_tokens_organization_id ON guliangiam.remember_me_tokens (organization_id);
 COMMENT ON COLUMN guliangiam.remember_me_tokens.id IS 'Remember-me token primary key (UUID)';
 COMMENT ON COLUMN guliangiam.remember_me_tokens.family_id IS 'Rotating family this token belongs to';
 COMMENT ON COLUMN guliangiam.remember_me_tokens.organization_id IS 'Tenant that owns the token (RLS anchor)';
@@ -3151,6 +3174,8 @@ CREATE TABLE IF NOT EXISTS guliangiam.authorization_codes (
     CONSTRAINT fk_authorization_codes_user_id_users FOREIGN KEY (user_id) REFERENCES guliangiam.users(id) ON DELETE CASCADE
 );
 CREATE INDEX IF NOT EXISTS idx_authorization_codes_expires_at ON guliangiam.authorization_codes (expires_at);
+CREATE INDEX IF NOT EXISTS idx_authorization_codes_application_id ON guliangiam.authorization_codes (application_id);
+CREATE INDEX IF NOT EXISTS idx_authorization_codes_user_id ON guliangiam.authorization_codes (user_id);
 ALTER TABLE guliangiam.authorization_codes ENABLE ROW LEVEL SECURITY;
 ALTER TABLE guliangiam.authorization_codes FORCE ROW LEVEL SECURITY;
 DO $$
@@ -3188,6 +3213,7 @@ CREATE TABLE IF NOT EXISTS guliangiam.consents (
 );
 CREATE INDEX IF NOT EXISTS idx_consents_application_active ON guliangiam.consents (application_id) WHERE revoked_at IS NULL;
 CREATE INDEX IF NOT EXISTS idx_consents_user_active ON guliangiam.consents (user_id, application_id) WHERE revoked_at IS NULL;
+CREATE INDEX IF NOT EXISTS idx_consents_organization_id ON guliangiam.consents (organization_id);
 ALTER TABLE guliangiam.consents ENABLE ROW LEVEL SECURITY;
 ALTER TABLE guliangiam.consents FORCE ROW LEVEL SECURITY;
 DO $$
@@ -3227,6 +3253,8 @@ CREATE TABLE IF NOT EXISTS guliangiam.device_auth_codes (
     CONSTRAINT fk_device_auth_codes_organization_id_organizations FOREIGN KEY (organization_id) REFERENCES guliangiam.organizations(id) ON DELETE CASCADE,
     CONSTRAINT fk_device_auth_codes_user_id_users FOREIGN KEY (user_id) REFERENCES guliangiam.users(id) ON DELETE SET NULL
 );
+CREATE INDEX IF NOT EXISTS idx_device_auth_codes_organization_id ON guliangiam.device_auth_codes (organization_id);
+CREATE INDEX IF NOT EXISTS idx_device_auth_codes_user_id ON guliangiam.device_auth_codes (user_id);
 ALTER TABLE guliangiam.device_auth_codes ENABLE ROW LEVEL SECURITY;
 ALTER TABLE guliangiam.device_auth_codes FORCE ROW LEVEL SECURITY;
 DO $$
@@ -3264,6 +3292,9 @@ CREATE TABLE IF NOT EXISTS guliangiam.qr_code_sessions (
     CONSTRAINT fk_qr_code_sessions_organization_id_organizations FOREIGN KEY (organization_id) REFERENCES guliangiam.organizations(id) ON DELETE CASCADE,
     CONSTRAINT fk_qr_code_sessions_user_id_users FOREIGN KEY (user_id) REFERENCES guliangiam.users(id) ON DELETE CASCADE ON UPDATE CASCADE
 );
+CREATE INDEX IF NOT EXISTS idx_qr_code_sessions_application_id ON guliangiam.qr_code_sessions (application_id);
+CREATE INDEX IF NOT EXISTS idx_qr_code_sessions_organization_id ON guliangiam.qr_code_sessions (organization_id);
+CREATE INDEX IF NOT EXISTS idx_qr_code_sessions_user_id ON guliangiam.qr_code_sessions (user_id);
 ALTER TABLE guliangiam.qr_code_sessions ENABLE ROW LEVEL SECURITY;
 ALTER TABLE guliangiam.qr_code_sessions FORCE ROW LEVEL SECURITY;
 DO $$
@@ -3294,6 +3325,8 @@ CREATE TABLE IF NOT EXISTS guliangiam.web3_nonces (
     CONSTRAINT fk_web3_nonces_application_id_applications FOREIGN KEY (application_id) REFERENCES guliangiam.applications(id) ON DELETE CASCADE,
     CONSTRAINT fk_web3_nonces_organization_id_organizations FOREIGN KEY (organization_id) REFERENCES guliangiam.organizations(id) ON DELETE CASCADE
 );
+CREATE INDEX IF NOT EXISTS idx_web3_nonces_application_id ON guliangiam.web3_nonces (application_id);
+CREATE INDEX IF NOT EXISTS idx_web3_nonces_organization_id ON guliangiam.web3_nonces (organization_id);
 ALTER TABLE guliangiam.web3_nonces ENABLE ROW LEVEL SECURITY;
 ALTER TABLE guliangiam.web3_nonces FORCE ROW LEVEL SECURITY;
 DO $$
@@ -3325,6 +3358,7 @@ CREATE TABLE IF NOT EXISTS guliangiam.face_id_sessions (
     CONSTRAINT uq_face_id_sessions_session_id UNIQUE (session_id),
     CONSTRAINT fk_face_id_sessions_user_id_users FOREIGN KEY (user_id) REFERENCES guliangiam.users(id) ON DELETE CASCADE
 );
+CREATE INDEX IF NOT EXISTS idx_face_id_sessions_user_id ON guliangiam.face_id_sessions (user_id);
 ALTER TABLE guliangiam.face_id_sessions ENABLE ROW LEVEL SECURITY;
 ALTER TABLE guliangiam.face_id_sessions FORCE ROW LEVEL SECURITY;
 DO $$
@@ -3357,6 +3391,7 @@ CREATE TABLE IF NOT EXISTS guliangiam.cas_tickets (
     CONSTRAINT uq_cas_tickets_pgt_iou UNIQUE (pgt_iou),
     CONSTRAINT fk_cas_tickets_user_id_users FOREIGN KEY (user_id) REFERENCES guliangiam.users(id) ON DELETE CASCADE
 );
+CREATE INDEX IF NOT EXISTS idx_cas_tickets_user_id ON guliangiam.cas_tickets (user_id);
 ALTER TABLE guliangiam.cas_tickets ENABLE ROW LEVEL SECURITY;
 ALTER TABLE guliangiam.cas_tickets FORCE ROW LEVEL SECURITY;
 DO $$
@@ -3385,6 +3420,7 @@ CREATE TABLE IF NOT EXISTS guliangiam.kerberos_tickets (
     CONSTRAINT uq_kerberos_tickets_ticket_id UNIQUE (ticket_id),
     CONSTRAINT fk_kerberos_tickets_user_id_users FOREIGN KEY (user_id) REFERENCES guliangiam.users(id) ON DELETE CASCADE
 );
+CREATE INDEX IF NOT EXISTS idx_kerberos_tickets_user_id ON guliangiam.kerberos_tickets (user_id);
 ALTER TABLE guliangiam.kerberos_tickets ENABLE ROW LEVEL SECURITY;
 ALTER TABLE guliangiam.kerberos_tickets FORCE ROW LEVEL SECURITY;
 DO $$
@@ -3593,6 +3629,8 @@ CREATE TABLE IF NOT EXISTS guliangiam.cross_tenant_operations (
 CREATE INDEX IF NOT EXISTS idx_cross_tenant_operations_actor ON guliangiam.cross_tenant_operations (actor_id, status, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_cross_tenant_operations_scope ON guliangiam.cross_tenant_operations (scope_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_cross_tenant_operations_target ON guliangiam.cross_tenant_operations (target_tenant, expires_at);
+CREATE INDEX IF NOT EXISTS idx_cross_tenant_operations_approved_by ON guliangiam.cross_tenant_operations (approved_by);
+CREATE INDEX IF NOT EXISTS idx_cross_tenant_operations_source_tenant ON guliangiam.cross_tenant_operations (source_tenant);
 ALTER TABLE guliangiam.cross_tenant_operations ENABLE ROW LEVEL SECURITY;
 ALTER TABLE guliangiam.cross_tenant_operations FORCE ROW LEVEL SECURITY;
 DO $$
@@ -3639,6 +3677,8 @@ CREATE INDEX IF NOT EXISTS idx_authorization_audit_created ON guliangiam.authori
 CREATE INDEX IF NOT EXISTS idx_authorization_audit_actor ON guliangiam.authorization_audit_records (actor_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_authorization_audit_tenants ON guliangiam.authorization_audit_records (source_tenant, target_tenant, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_authorization_audit_ticket ON guliangiam.authorization_audit_records (ticket_id);
+CREATE INDEX IF NOT EXISTS idx_authorization_audit_records_scope_id ON guliangiam.authorization_audit_records (scope_id);
+CREATE INDEX IF NOT EXISTS idx_authorization_audit_records_target_tenant ON guliangiam.authorization_audit_records (target_tenant);
 ALTER TABLE guliangiam.authorization_audit_records ENABLE ROW LEVEL SECURITY;
 ALTER TABLE guliangiam.authorization_audit_records FORCE ROW LEVEL SECURITY;
 DO $$
@@ -3805,6 +3845,7 @@ CREATE TABLE IF NOT EXISTS guliangiam.payments (
 CREATE UNIQUE INDEX IF NOT EXISTS uq_payments_idempotency_key ON guliangiam.payments (idempotency_key) WHERE idempotency_key IS NOT NULL;
 CREATE INDEX IF NOT EXISTS idx_payments_org_status ON guliangiam.payments (organization_id, status);
 CREATE INDEX IF NOT EXISTS idx_payments_user_id ON guliangiam.payments (user_id);
+CREATE INDEX IF NOT EXISTS idx_payments_order_id ON guliangiam.payments (order_id);
 ALTER TABLE guliangiam.payments ENABLE ROW LEVEL SECURITY;
 ALTER TABLE guliangiam.payments FORCE ROW LEVEL SECURITY;
 DO $$
@@ -3850,6 +3891,7 @@ CREATE INDEX IF NOT EXISTS idx_transactions_order ON guliangiam.transactions (or
 CREATE INDEX IF NOT EXISTS idx_transactions_payment ON guliangiam.transactions (payment_id);
 CREATE INDEX IF NOT EXISTS idx_transactions_user ON guliangiam.transactions (user_id);
 CREATE INDEX IF NOT EXISTS idx_transactions_status ON guliangiam.transactions (status);
+CREATE INDEX IF NOT EXISTS idx_transactions_provider_id ON guliangiam.transactions (provider_id);
 ALTER TABLE guliangiam.transactions ENABLE ROW LEVEL SECURITY;
 ALTER TABLE guliangiam.transactions FORCE ROW LEVEL SECURITY;
 DO $$
@@ -3963,6 +4005,8 @@ CREATE TABLE IF NOT EXISTS guliangiam.subscriptions (
     CONSTRAINT fk_subscriptions_user_id_users FOREIGN KEY (user_id) REFERENCES guliangiam.users(id) ON DELETE SET NULL
 );
 CREATE INDEX IF NOT EXISTS idx_subscriptions_user_id ON guliangiam.subscriptions (user_id);
+CREATE INDEX IF NOT EXISTS idx_subscriptions_plan_id ON guliangiam.subscriptions (plan_id);
+CREATE INDEX IF NOT EXISTS idx_subscriptions_pricing_id ON guliangiam.subscriptions (pricing_id);
 ALTER TABLE guliangiam.subscriptions ENABLE ROW LEVEL SECURITY;
 ALTER TABLE guliangiam.subscriptions FORCE ROW LEVEL SECURITY;
 DO $$
@@ -4120,6 +4164,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS uq_pay_channel_configs_one_active ON guliangia
 CREATE INDEX IF NOT EXISTS idx_pay_channel_configs_org ON guliangiam.pay_channel_configs (organization_id);
 CREATE INDEX IF NOT EXISTS idx_pay_channel_configs_status ON guliangiam.pay_channel_configs (status);
 CREATE INDEX IF NOT EXISTS idx_pay_channel_configs_channel_env ON guliangiam.pay_channel_configs (channel, environment);
+CREATE INDEX IF NOT EXISTS idx_pay_channel_configs_provider_id ON guliangiam.pay_channel_configs (provider_id);
 ALTER TABLE guliangiam.pay_channel_configs ENABLE ROW LEVEL SECURITY;
 ALTER TABLE guliangiam.pay_channel_configs FORCE ROW LEVEL SECURITY;
 DO $$
@@ -4206,6 +4251,7 @@ CREATE TABLE IF NOT EXISTS guliangiam.pay_refunds (
 CREATE UNIQUE INDEX IF NOT EXISTS uq_pay_refunds_channel_out_no ON guliangiam.pay_refunds (channel, out_refund_no) WHERE deleted_at IS NULL;
 CREATE INDEX IF NOT EXISTS idx_pay_refunds_payment ON guliangiam.pay_refunds (payment_id);
 CREATE INDEX IF NOT EXISTS idx_pay_refunds_state ON guliangiam.pay_refunds (state);
+CREATE INDEX IF NOT EXISTS idx_pay_refunds_organization_id ON guliangiam.pay_refunds (organization_id);
 ALTER TABLE guliangiam.pay_refunds ENABLE ROW LEVEL SECURITY;
 ALTER TABLE guliangiam.pay_refunds FORCE ROW LEVEL SECURITY;
 DO $$
@@ -4251,6 +4297,7 @@ CREATE TABLE IF NOT EXISTS guliangiam.pay_attempts (
 CREATE INDEX IF NOT EXISTS idx_pay_attempts_payment ON guliangiam.pay_attempts (payment_id);
 CREATE INDEX IF NOT EXISTS idx_pay_attempts_refund ON guliangiam.pay_attempts (refund_id);
 CREATE INDEX IF NOT EXISTS idx_pay_attempts_occurred ON guliangiam.pay_attempts (occurred_at);
+CREATE INDEX IF NOT EXISTS idx_pay_attempts_organization_id ON guliangiam.pay_attempts (organization_id);
 ALTER TABLE guliangiam.pay_attempts ENABLE ROW LEVEL SECURITY;
 ALTER TABLE guliangiam.pay_attempts FORCE ROW LEVEL SECURITY;
 DO $$
@@ -4328,6 +4375,7 @@ CREATE TABLE IF NOT EXISTS guliangiam.pay_recon_items (
 );
 CREATE INDEX IF NOT EXISTS idx_pay_recon_items_batch ON guliangiam.pay_recon_items (batch_id);
 CREATE INDEX IF NOT EXISTS idx_pay_recon_items_resolved ON guliangiam.pay_recon_items (resolved);
+CREATE INDEX IF NOT EXISTS idx_pay_recon_items_approved_by ON guliangiam.pay_recon_items (approved_by);
 ALTER TABLE guliangiam.pay_recon_items ENABLE ROW LEVEL SECURITY;
 ALTER TABLE guliangiam.pay_recon_items FORCE ROW LEVEL SECURITY;
 DO $$
@@ -4382,6 +4430,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS uq_llm_providers_org_name ON guliangiam.llm_pr
 CREATE UNIQUE INDEX IF NOT EXISTS uq_llm_providers_provider ON guliangiam.llm_providers (provider_id) WHERE provider_id IS NOT NULL;
 CREATE INDEX IF NOT EXISTS idx_llm_providers_org ON guliangiam.llm_providers (organization_id);
 CREATE INDEX IF NOT EXISTS idx_llm_providers_status ON guliangiam.llm_providers (status);
+CREATE INDEX IF NOT EXISTS idx_llm_providers_provider_id ON guliangiam.llm_providers (provider_id);
 ALTER TABLE guliangiam.llm_providers ENABLE ROW LEVEL SECURITY;
 ALTER TABLE guliangiam.llm_providers FORCE ROW LEVEL SECURITY;
 DO $$
@@ -4484,6 +4533,7 @@ CREATE TABLE IF NOT EXISTS guliangiam.llm_routes (
 );
 CREATE INDEX IF NOT EXISTS idx_llm_routes_alias ON guliangiam.llm_routes (alias_id);
 CREATE INDEX IF NOT EXISTS idx_llm_routes_model ON guliangiam.llm_routes (model_id);
+CREATE INDEX IF NOT EXISTS idx_llm_routes_organization_id ON guliangiam.llm_routes (organization_id);
 ALTER TABLE guliangiam.llm_routes ENABLE ROW LEVEL SECURITY;
 ALTER TABLE guliangiam.llm_routes FORCE ROW LEVEL SECURITY;
 DO $$
@@ -4592,6 +4642,7 @@ CREATE TABLE IF NOT EXISTS guliangiam.llm_price_versions (
     CONSTRAINT fk_llm_price_versions_model_id_llm_models FOREIGN KEY (model_id) REFERENCES guliangiam.llm_models(id) ON DELETE RESTRICT ON UPDATE CASCADE
 );
 CREATE INDEX IF NOT EXISTS idx_llm_price_effective ON guliangiam.llm_price_versions (effective_from);
+CREATE INDEX IF NOT EXISTS idx_llm_price_versions_organization_id ON guliangiam.llm_price_versions (organization_id);
 ALTER TABLE guliangiam.llm_price_versions ENABLE ROW LEVEL SECURITY;
 ALTER TABLE guliangiam.llm_price_versions FORCE ROW LEVEL SECURITY;
 DO $$
@@ -4676,6 +4727,8 @@ CREATE INDEX IF NOT EXISTS idx_llm_usage_alias ON guliangiam.llm_usage_logs (ali
 CREATE INDEX IF NOT EXISTS idx_llm_usage_provider ON guliangiam.llm_usage_logs (provider_id);
 CREATE INDEX IF NOT EXISTS idx_llm_usage_api_key ON guliangiam.llm_usage_logs (api_key_id);
 CREATE INDEX IF NOT EXISTS idx_llm_usage_created ON guliangiam.llm_usage_logs (created_at);
+CREATE INDEX IF NOT EXISTS idx_llm_usage_logs_model_id ON guliangiam.llm_usage_logs (model_id);
+CREATE INDEX IF NOT EXISTS idx_llm_usage_logs_price_version_id ON guliangiam.llm_usage_logs (price_version_id);
 ALTER TABLE guliangiam.llm_usage_logs ENABLE ROW LEVEL SECURITY;
 ALTER TABLE guliangiam.llm_usage_logs FORCE ROW LEVEL SECURITY;
 DO $$
@@ -4711,6 +4764,7 @@ CREATE TABLE IF NOT EXISTS guliangiam.llm_metering_events (
 CREATE INDEX IF NOT EXISTS idx_llm_metering_events_org ON guliangiam.llm_metering_events (organization_id, recorded_at DESC);
 CREATE INDEX IF NOT EXISTS idx_llm_metering_events_provider ON guliangiam.llm_metering_events (provider_id, recorded_at DESC);
 CREATE INDEX IF NOT EXISTS idx_llm_metering_events_event_type ON guliangiam.llm_metering_events (event_type);
+CREATE INDEX IF NOT EXISTS idx_llm_metering_events_model_id ON guliangiam.llm_metering_events (model_id);
 ALTER TABLE guliangiam.llm_metering_events ENABLE ROW LEVEL SECURITY;
 ALTER TABLE guliangiam.llm_metering_events FORCE ROW LEVEL SECURITY;
 DO $$
@@ -5045,6 +5099,7 @@ CREATE TABLE IF NOT EXISTS guliangiam.sites (
 CREATE UNIQUE INDEX IF NOT EXISTS uq_sites_host_active ON guliangiam.sites (host) WHERE deleted_at IS NULL;
 CREATE INDEX IF NOT EXISTS idx_sites_org_created_at_desc ON guliangiam.sites (organization_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_sites_status ON guliangiam.sites (status) WHERE deleted_at IS NULL;
+CREATE INDEX IF NOT EXISTS idx_sites_cert_id ON guliangiam.sites (cert_id);
 ALTER TABLE guliangiam.sites ENABLE ROW LEVEL SECURITY;
 ALTER TABLE guliangiam.sites FORCE ROW LEVEL SECURITY;
 DO $$
@@ -5113,6 +5168,7 @@ CREATE TABLE IF NOT EXISTS guliangiam.notification_providers (
 );
 CREATE UNIQUE INDEX IF NOT EXISTS uq_notification_providers_provider ON guliangiam.notification_providers (provider_id) WHERE provider_id IS NOT NULL;
 CREATE INDEX IF NOT EXISTS idx_notification_providers_organization_id ON guliangiam.notification_providers (organization_id);
+CREATE INDEX IF NOT EXISTS idx_notification_providers_provider_id ON guliangiam.notification_providers (provider_id);
 ALTER TABLE guliangiam.notification_providers ENABLE ROW LEVEL SECURITY;
 ALTER TABLE guliangiam.notification_providers FORCE ROW LEVEL SECURITY;
 DO $$
@@ -5340,6 +5396,7 @@ CREATE TABLE IF NOT EXISTS guliangiam.notifications (
 CREATE INDEX IF NOT EXISTS idx_notifications_org_status ON guliangiam.notifications (organization_id, status);
 CREATE INDEX IF NOT EXISTS idx_notifications_user_notification ON guliangiam.notifications (user_notification_id);
 CREATE INDEX IF NOT EXISTS idx_notifications_status_created ON guliangiam.notifications (status, created_at);
+CREATE INDEX IF NOT EXISTS idx_notifications_provider_id ON guliangiam.notifications (provider_id);
 ALTER TABLE guliangiam.notifications ENABLE ROW LEVEL SECURITY;
 ALTER TABLE guliangiam.notifications FORCE ROW LEVEL SECURITY;
 DO $$
@@ -5380,6 +5437,7 @@ CREATE TABLE IF NOT EXISTS guliangiam.user_notifications (
 CREATE INDEX IF NOT EXISTS idx_user_notifications_user_created ON guliangiam.user_notifications (organization_id, user_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_user_notifications_user_unread ON guliangiam.user_notifications (organization_id, user_id, is_read) WHERE deleted_at IS NULL;
 CREATE INDEX IF NOT EXISTS idx_user_notifications_event ON guliangiam.user_notifications (event_type);
+CREATE INDEX IF NOT EXISTS idx_user_notifications_user_id ON guliangiam.user_notifications (user_id);
 ALTER TABLE guliangiam.user_notifications ENABLE ROW LEVEL SECURITY;
 ALTER TABLE guliangiam.user_notifications FORCE ROW LEVEL SECURITY;
 DO $$
@@ -5410,6 +5468,8 @@ CREATE TABLE IF NOT EXISTS guliangiam.user_notification_replies (
     CONSTRAINT fk_user_notification_replies_user_id_users FOREIGN KEY (user_id) REFERENCES guliangiam.users(id) ON DELETE CASCADE
 );
 CREATE INDEX IF NOT EXISTS idx_user_notification_replies_notification ON guliangiam.user_notification_replies (notification_id, created_at);
+CREATE INDEX IF NOT EXISTS idx_user_notification_replies_organization_id ON guliangiam.user_notification_replies (organization_id);
+CREATE INDEX IF NOT EXISTS idx_user_notification_replies_user_id ON guliangiam.user_notification_replies (user_id);
 ALTER TABLE guliangiam.user_notification_replies ENABLE ROW LEVEL SECURITY;
 ALTER TABLE guliangiam.user_notification_replies FORCE ROW LEVEL SECURITY;
 DO $$
@@ -6061,6 +6121,8 @@ CREATE TABLE IF NOT EXISTS guliangiam.sod_rules (
     CONSTRAINT fk_sod_rules_role_b_id_roles FOREIGN KEY (role_b_id) REFERENCES guliangiam.roles(id) ON DELETE CASCADE,
     CONSTRAINT fk_sod_rules_organization_id_organizations FOREIGN KEY (organization_id) REFERENCES guliangiam.organizations(id) ON DELETE CASCADE
 );
+CREATE INDEX IF NOT EXISTS idx_sod_rules_role_a_id ON guliangiam.sod_rules (role_a_id);
+CREATE INDEX IF NOT EXISTS idx_sod_rules_role_b_id ON guliangiam.sod_rules (role_b_id);
 ALTER TABLE guliangiam.sod_rules ENABLE ROW LEVEL SECURITY;
 ALTER TABLE guliangiam.sod_rules FORCE ROW LEVEL SECURITY;
 DO $$
@@ -6104,6 +6166,8 @@ CREATE TABLE IF NOT EXISTS guliangiam.access_lifecycle (
 );
 CREATE INDEX IF NOT EXISTS idx_access_lifecycle_org_user ON guliangiam.access_lifecycle (organization_id, user_id);
 CREATE INDEX IF NOT EXISTS idx_access_lifecycle_expires ON guliangiam.access_lifecycle (expires_at) WHERE status = 'active';
+CREATE INDEX IF NOT EXISTS idx_access_lifecycle_role_id ON guliangiam.access_lifecycle (role_id);
+CREATE INDEX IF NOT EXISTS idx_access_lifecycle_user_id ON guliangiam.access_lifecycle (user_id);
 ALTER TABLE guliangiam.access_lifecycle ENABLE ROW LEVEL SECURITY;
 ALTER TABLE guliangiam.access_lifecycle FORCE ROW LEVEL SECURITY;
 DO $$
@@ -6165,6 +6229,7 @@ CREATE TABLE IF NOT EXISTS guliangiam.risk_decisions (
 );
 CREATE INDEX IF NOT EXISTS idx_risk_decisions_org_user ON guliangiam.risk_decisions (organization_id, user_id);
 CREATE INDEX IF NOT EXISTS idx_risk_decisions_created ON guliangiam.risk_decisions (created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_risk_decisions_user_id ON guliangiam.risk_decisions (user_id);
 ALTER TABLE guliangiam.risk_decisions ENABLE ROW LEVEL SECURITY;
 ALTER TABLE guliangiam.risk_decisions FORCE ROW LEVEL SECURITY;
 DO $$
@@ -6195,6 +6260,7 @@ CREATE TABLE IF NOT EXISTS guliangiam.session_governance (
 );
 CREATE INDEX IF NOT EXISTS idx_session_governance_org_session ON guliangiam.session_governance (organization_id, session_id);
 CREATE INDEX IF NOT EXISTS idx_session_governance_created ON guliangiam.session_governance (created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_session_governance_session_id ON guliangiam.session_governance (session_id);
 ALTER TABLE guliangiam.session_governance ENABLE ROW LEVEL SECURITY;
 ALTER TABLE guliangiam.session_governance FORCE ROW LEVEL SECURITY;
 DO $$
@@ -6446,6 +6512,7 @@ CREATE TABLE IF NOT EXISTS guliangiam.dsar_events (
 );
 CREATE INDEX IF NOT EXISTS idx_dsar_events_dsar_created ON guliangiam.dsar_events (dsar_id, created_at);
 CREATE INDEX IF NOT EXISTS idx_dsar_events_org_created ON guliangiam.dsar_events (organization_id, created_at);
+CREATE INDEX IF NOT EXISTS idx_dsar_events_actor_id ON guliangiam.dsar_events (actor_id);
 ALTER TABLE guliangiam.dsar_events ENABLE ROW LEVEL SECURITY;
 ALTER TABLE guliangiam.dsar_events FORCE ROW LEVEL SECURITY;
 DO $$
@@ -6560,6 +6627,7 @@ CREATE TABLE IF NOT EXISTS guliangiam.ticket_messages (
     CONSTRAINT fk_ticket_messages_author_id_users FOREIGN KEY (author_id) REFERENCES guliangiam.users(id) ON DELETE SET NULL
 );
 CREATE INDEX IF NOT EXISTS idx_ticket_messages_ticket_created ON guliangiam.ticket_messages (ticket_id, created_at);
+CREATE INDEX IF NOT EXISTS idx_ticket_messages_author_id ON guliangiam.ticket_messages (author_id);
 ALTER TABLE guliangiam.ticket_messages ENABLE ROW LEVEL SECURITY;
 ALTER TABLE guliangiam.ticket_messages FORCE ROW LEVEL SECURITY;
 DO $$

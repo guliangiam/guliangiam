@@ -5,6 +5,7 @@ import (
 	"errors" // stdlib errors retained for errors.Is/errors.As only; apperrors used for error creation
 	"time"
 
+	"github.com/guliangiam/guliangiam/internal/infra/postgres/querykit"
 	apperrors "github.com/guliangiam/guliangiam/internal/platform/errors"
 
 	"github.com/guliangiam/guliangiam/internal/domain/scim"
@@ -85,20 +86,18 @@ func (r *Repository) ListUsers(ctx context.Context, organizationID string, query
 	// Add ordering and pagination
 	selectQuery += " ORDER BY u.username"
 
-	if query != nil && query.Count > 0 {
-		selectQuery += " LIMIT $2"
-		args = append(args, query.Count)
-	}
-
-	if query != nil && query.StartIndex > 0 {
-		offset := query.StartIndex - 1
-		if len(args) == 1 {
-			selectQuery += " OFFSET $2"
-		} else {
-			selectQuery += " OFFSET $3"
+	// count/startIndex 都是可选项；序号由 querykit.Window 生成，不再按
+	// len(args) 手写 $2/$3。
+	window := querykit.NewWindow()
+	if query != nil {
+		window = window.WithLimit(query.Count)
+		if query.StartIndex > 0 {
+			window = window.WithOffset(query.StartIndex - 1)
 		}
-		args = append(args, offset)
 	}
+	pagingClause, pagingArgs, _ := window.SQL(len(args) + 1)
+	selectQuery += pagingClause
+	args = append(args, pagingArgs...)
 
 	// Execute query
 	rows, err := r.pool.Query(ctx, selectQuery, args...)

@@ -1,18 +1,17 @@
 ---
 doc_id: GL-IAM-ARC-008
 title: 故障降级、备份恢复、灾备与多区域边界
-version: 1.0.0
+version: 1.0.1
 status: draft
 owner: 架构负责人
 approver: null
-baseline: b90e114
+baseline: e62079af
 upstream:
 - GL-IAM-ARC-001
 downstream:
 - GL-IAM-DES-001
 related:
 - docs/architecture/runtime-and-modules.md
-- .trae/documents/sdlc-evidence/frontend-delivery-history.md
 - scripts/operations/backup.sh
 - scripts/operations/restore.sh
 - contracts/registries/dr.yaml
@@ -29,6 +28,7 @@ classification: internal
 | 版本 | 日期 | 编制/修改角色 | 修改说明 | 评审/批准 |
 |---|---|---|---|---|
 | 1.0.0 | 2026-12-13 | 架构负责人、SRE 负责人 | 明确故障姿态、备份脚本能力、RTO/RPO 事实源与多区域 Target | 待评审 |
+| 1.0.1 | 2026-12-19 | 架构负责人 | 移除未入库的过程证据引用，改为文字说明，不影响结论语义 | 待评审 |
 
 ## 故障模型与降级原则
 

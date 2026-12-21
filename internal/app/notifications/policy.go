@@ -6,7 +6,7 @@ import (
 	domain "github.com/guliangiam/guliangiam/internal/domain/notifications"
 )
 
-// 渠道计划合成（DES-010 §4.1）：四层按固定顺序合成，后层只能收窄或重排前层，
+// 渠道计划合成（DES-017 §4.1）：四层按固定顺序合成，后层只能收窄或重排前层，
 // 不能凭空增加渠道。
 //
 //	L1 平台默认（notification-events.yaml 的有序 default_channels + mandatory + fallback_eligible）
@@ -30,10 +30,6 @@ const (
 	// SuppressNoRecipient 表示用户没有该渠道的可达地址（不可用，非投递失败）。
 	SuppressNoRecipient SuppressReason = "no_recipient"
 )
-
-// suppressionChannelFeedbackUnknown 是抑制表命中后的内存标记：具体 reason 由
-// 仓储判定，发布路径不需要区分（也不应把收件人写进日志），统一按渠道反馈处理。
-const suppressionChannelFeedbackUnknown domain.SuppressionReason = "channel_feedback"
 
 // PlannedChannel 是计划中的一个渠道。
 type PlannedChannel struct {

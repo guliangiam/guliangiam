@@ -638,12 +638,12 @@ func TestSelfService_UpdateProfile_PartialMerge(t *testing.T) {
 			return nil
 		})
 
-	body := `{"displayName":"New Name","title":"Engineer","properties":{"homepage":"","extra":"kept"}}`
+	body := `{"revision":1,"displayName":"New Name","title":"Engineer","properties":{"homepage":"","extra":"kept"}}`
 	rec := h.serve(withSelfServiceSession(selfServiceRequest(http.MethodPatch,
 		"/api/v1/auth/profile?organizationId="+selfSvcForeignOrg, body)))
 
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
-	assert.JSONEq(t, `{"status":"updated","msg":"resource updated"}`, rec.Body.String())
+	assert.JSONEq(t, `{"status":"updated","msg":"resource updated","data":{"revision":2}}`, rec.Body.String())
 	require.NotNil(t, savedProfile)
 	assert.Equal(t, "New Name", savedProfile.DisplayName)
 	assert.Equal(t, "keep me", savedProfile.Bio)
@@ -668,8 +668,56 @@ func TestSelfService_UpdateProfile_ForeignTenantRejected(t *testing.T) {
 	h.users.EXPECT().GetByIDForOrganization(gomock.Any(), selfSvcUserID, selfSvcOrgID).
 		Return(nil, apperrors.NewNotFound("user not found"))
 
-	rec := h.serve(withSelfServiceSession(selfServiceRequest(http.MethodPatch, "/api/v1/auth/profile", `{"displayName":"x"}`)))
+	rec := h.serve(withSelfServiceSession(selfServiceRequest(http.MethodPatch, "/api/v1/auth/profile", `{"revision":1,"displayName":"x"}`)))
 	assert.Equal(t, http.StatusNotFound, rec.Code, rec.Body.String())
+}
+
+// TestSelfService_UpdateProfile_RevisionPreconditionStatuses 锁定 DES-014 的
+// 自助资料并发契约：缺 revision → 428（details.field=revision），过期 → 412
+// 且回传 currentRevision，客户端据此刷新基线而不是静默覆盖他人改动。
+func TestSelfService_UpdateProfile_RevisionPreconditionStatuses(t *testing.T) {
+	tests := []struct {
+		name            string
+		body            string
+		currentRevision int64
+		wantStatus      int
+		wantCode        apperrors.Code
+		wantDetails     map[string]any
+	}{
+		{
+			name:       "missing revision is 428 before user lookup",
+			body:       `{"displayName":"x"}`,
+			wantStatus: http.StatusPreconditionRequired, wantCode: apperrors.CodePreconditionRequired,
+			wantDetails: map[string]any{"field": "revision"},
+		},
+		{
+			name:       "stale revision is 412 with the current revision",
+			body:       `{"revision":1,"displayName":"x"}`,
+			wantStatus: http.StatusPreconditionFailed, wantCode: apperrors.CodePreconditionFailed,
+			currentRevision: 2,
+			wantDetails:     map[string]any{"revision": float64(2), "currentRevision": float64(2)},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			ctrl := gomock.NewController(t)
+			h := newSelfServiceHarness(ctrl)
+			if tt.currentRevision > 0 {
+				user := selfSvcUser()
+				user.Revision = tt.currentRevision
+				h.users.EXPECT().GetByIDForOrganization(gomock.Any(), gomock.Any(), selfSvcOrgID).Return(user, nil)
+			}
+
+			rec := h.serve(withSelfServiceSession(selfServiceRequest(http.MethodPatch, "/api/v1/auth/profile", tt.body)))
+
+			require.Equal(t, tt.wantStatus, rec.Code, rec.Body.String())
+			var response httperr.ErrorResponse
+			require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &response))
+			assert.Equal(t, string(tt.wantCode), response.Error.Code)
+			assert.Equal(t, tt.wantDetails, response.Error.Details)
+			assert.Equal(t, response.Error.Details, response.Error.Meta)
+		})
+	}
 }
 
 // selfIDVGateway is a stub IdentityVerificationGateway capturing the request.

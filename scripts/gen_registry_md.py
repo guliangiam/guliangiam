@@ -52,6 +52,7 @@ REGISTRY_MAP = {
     "known-red.yaml": ("known-red-registry.md", "问题与风险清单（Known-Red Risk Register）"),
     "referential-integrity.yaml": ("referential-integrity-registry.md", "表间引用完整性裁决（Referential Integrity Registry）"),
     "crypto.yaml": ("crypto-registry.md", "加密能力位注册表（Crypto Capability Registry）"),
+    "type-safety.yaml": ("type-safety-registry.md", "动态类型允许清单（Type Safety Registry）"),
 }
 
 

@@ -1,0 +1,479 @@
+# 文档 ID 注册表（唯一身份事实源）
+#
+# 本文件由 scripts/gen_doc_ids.py 维护：
+#   python3 scripts/gen_doc_ids.py --init   # 首次登记 / 新增文档后回填 active
+#   python3 scripts/gen_doc_ids.py --check  # 零差异校验（门禁使用）
+#
+# 规则：
+# - active：仓库中已存在且 front matter 带 doc_id 的文档；path 必须存在且 ID 必须一致。
+# - planned：架构预留或已落笔待合并的编号；path 可为空，note 必须写明来源与解冻条件。
+# - ID 不复用、不改义；path 变化保留同一条目并更新 path，不新增同 ID 条目。
+# - 阶段码集合：GOV/BIZ/REQ/ARC/DBD/DES/ENG/TST/OPS/REL/SEC/ADR。
+version: 1
+updated: '2026-12-20'
+planned: []
+active:
+- id: GL-IAM-ADR-000
+  stage: ADR
+  title: 架构决策记录索引与治理规则
+  path: docs/adr/README.md
+- id: GL-IAM-ADR-001
+  stage: ADR
+  title: 模块化单体优先
+  path: docs/adr/ADR-001-modular-monolith.md
+- id: GL-IAM-ADR-002
+  stage: ADR
+  title: PostgreSQL 作为身份事实源
+  path: docs/adr/ADR-002-postgresql-source-of-truth.md
+- id: GL-IAM-ADR-003
+  stage: ADR
+  title: Casbin 与租户边界分工
+  path: docs/adr/ADR-003-casbin-tenant-boundary.md
+- id: GL-IAM-ADR-004
+  stage: ADR
+  title: Authorization Code + PKCE S256
+  path: docs/adr/ADR-004-pkce-s256.md
+- id: GL-IAM-ADR-005
+  stage: ADR
+  title: 端口接口隔离基础设施
+  path: docs/adr/ADR-005-port-interfaces.md
+- id: GL-IAM-ADR-006
+  stage: ADR
+  title: pgx/raw SQL 而非 ORM
+  path: docs/adr/ADR-006-no-orm.md
+- id: GL-IAM-ADR-007
+  stage: ADR
+  title: UUIDv7 主键策略
+  path: docs/adr/ADR-007-uuidv7.md
+- id: GL-IAM-ADR-008
+  stage: ADR
+  title: Outbox 与幂等 Worker
+  path: docs/adr/ADR-008-outbox.md
+- id: GL-IAM-ADR-009
+  stage: ADR
+  title: KMS/Vault 根密钥托管
+  path: docs/adr/ADR-009-kms-vault.md
+- id: GL-IAM-ADR-010
+  stage: ADR
+  title: Redis 仅作可重建缓存
+  path: docs/adr/ADR-010-redis-cache.md
+- id: GL-IAM-ADR-011
+  stage: ADR
+  title: 高增长表时间分区
+  path: docs/adr/ADR-011-time-partitioning.md
+- id: GL-IAM-ADR-012
+  stage: ADR
+  title: OpenAPI 作为 API 契约源
+  path: docs/adr/ADR-012-openapi-source.md
+- id: GL-IAM-ADR-013
+  stage: ADR
+  title: 会话状态机与固定防护
+  path: docs/adr/ADR-013-session-state-machine.md
+- id: GL-IAM-ADR-014
+  stage: ADR
+  title: 令牌绑定（DPoP 与 mTLS）
+  path: docs/adr/ADR-014-token-binding.md
+- id: GL-IAM-ADR-015
+  stage: ADR
+  title: 密钥版本与轮换状态机
+  path: docs/adr/ADR-015-key-version-rotation.md
+- id: GL-IAM-ADR-016
+  stage: ADR
+  title: PostgreSQL RLS 多租户隔离
+  path: docs/adr/ADR-016-rls-tenant-isolation.md
+- id: GL-IAM-ADR-017
+  stage: ADR
+  title: 领域事件与事件总线边界
+  path: docs/adr/ADR-017-domain-events.md
+- id: GL-IAM-ADR-018
+  stage: ADR
+  title: 统一幂等性与一次性状态消费
+  path: docs/adr/ADR-018-unified-idempotency.md
+- id: GL-IAM-ADR-019
+  stage: ADR
+  title: 分布式限流与保守降级
+  path: docs/adr/ADR-019-distributed-rate-limit.md
+- id: GL-IAM-ADR-020
+  stage: ADR
+  title: SLO、错误预算与低基数观测
+  path: docs/adr/ADR-020-slo-error-budget.md
+- id: GL-IAM-ADR-021
+  stage: ADR
+  title: 环境标识、启动开关与密钥变量语义
+  path: docs/adr/ADR-021-environment-variable-semantics.md
+- id: GL-IAM-ADR-022
+  stage: ADR
+  title: 声明式 Schema 唯一源与版本化迁移
+  path: docs/adr/ADR-022-declarative-schema-versioned-migration.md
+- id: GL-IAM-ADR-023
+  stage: ADR
+  title: 多方言抽象与 MySQL/国产库支持边界
+  path: docs/adr/ADR-023-multi-dialect-abstraction.md
+- id: GL-IAM-ADR-024
+  stage: ADR
+  title: ReBAC 关系元组授权
+  path: docs/adr/ADR-024-rebac-relation-tuple-authz.md
+- id: GL-IAM-ADR-025
+  stage: ADR
+  title: IGA、JIT 与访问生命周期
+  path: docs/adr/ADR-025-iga-jit-access-lifecycle.md
+- id: GL-IAM-ADR-026
+  stage: ADR
+  title: Workload Identity 联邦
+  path: docs/adr/ADR-026-workload-identity-federation.md
+- id: GL-IAM-ADR-027
+  stage: ADR
+  title: 自适应认证与持续访问评估
+  path: docs/adr/ADR-027-adaptive-auth-continuous-eval.md
+- id: GL-IAM-ADR-028
+  stage: ADR
+  title: 多级组织、组织树移动与企业域名联邦
+  path: docs/adr/ADR-028-multi-level-org-domain-federation.md
+- id: GL-IAM-ADR-029
+  stage: ADR
+  title: Identity Actions 登录管线沙箱
+  path: docs/adr/ADR-029-identity-actions-sandbox.md
+- id: GL-IAM-ADR-030
+  stage: ADR
+  title: SCIM 出站与 JML 身份生命周期编排
+  path: docs/adr/ADR-030-scim-outbound-jml-provisioning.md
+- id: GL-IAM-ADR-031
+  stage: ADR
+  title: 区域驻留、国密能力位与审计证据链
+  path: docs/adr/ADR-031-region-residency-sm-crypto-audit-chain.md
+- id: GL-IAM-ADR-032
+  stage: ADR
+  title: 前端页面 Controller / View 分离
+  path: docs/adr/ADR-032-frontend-controller-view-separation.md
+- id: GL-IAM-ADR-033
+  stage: ADR
+  title: Face ID Provider SPI 位置与形式
+  path: docs/adr/ADR-033-face-id-provider-spi.md
+- id: GL-IAM-ADR-034
+  stage: ADR
+  title: AI 网关部署拓扑与拆分触发条件
+  path: docs/adr/ADR-034-aigateway-deployment-topology.md
+- id: GL-IAM-ADR-035
+  stage: ADR
+  title: 支付 ChannelGateway SPI 与交易状态边界
+  path: docs/adr/ADR-035-payment-channel-spi.md
+- id: GL-IAM-ADR-036
+  stage: ADR
+  title: Scope-aware RLS 混合模式 C1
+  path: docs/adr/ADR-036-scope-aware-rls-hybrid.md
+- id: GL-IAM-ADR-037
+  stage: ADR
+  title: Provider 双轨边界与统一注册入口封口
+  path: docs/adr/ADR-037-provider-registry-boundary.md
+- id: GL-IAM-ADR-038
+  stage: ADR
+  title: access_tokens 的多态 Principal 主体模型
+  path: docs/adr/ADR-038-access-token-subject-model.md
+- id: GL-IAM-ADR-039
+  stage: ADR
+  title: IAM 控制面与 AI/Commerce 有界上下文
+  path: docs/adr/ADR-039-iam-bounded-contexts-control-plane.md
+- id: GL-IAM-ADR-040
+  stage: ADR
+  title: 会话 Cookie 凭据与内部会话主键分离
+  path: docs/adr/ADR-040-session-cookie-credential-hash.md
+- id: GL-IAM-ADR-041
+  stage: ADR
+  title: 通知渠道编排：事件键策略、模板版本化与租约投递
+  path: docs/adr/ADR-045-notification-channel-orchestration.md
+- id: GL-IAM-ADR-042
+  stage: ADR
+  title: 错误码单一源：注册表、生成物与写入器边界
+  path: docs/adr/ADR-042-error-code-single-source.md
+- id: GL-IAM-ADR-043
+  stage: ADR
+  title: Provider 字段能力注册表、七分区与 kind 作用域权限键
+  path: docs/adr/ADR-043-provider-fields-permission-keys.md
+- id: GL-IAM-ADR-044
+  stage: ADR
+  title: 租户品牌定制：净化、作用域、CSP 与对比度
+  path: docs/adr/ADR-044-branding-sanitization-scope.md
+- id: GL-IAM-ARC-001
+  stage: ARC
+  title: 架构导航与事实源
+  path: docs/architecture/README.md
+- id: GL-IAM-ARC-002
+  stage: ARC
+  title: 系统上下文、总体架构与技术基线
+  path: docs/architecture/system-overview.md
+- id: GL-IAM-ARC-003
+  stage: ARC
+  title: 进程、模块与后台 Worker 运行时
+  path: docs/architecture/runtime-and-modules.md
+- id: GL-IAM-ARC-004
+  stage: ARC
+  title: 写读路径、事务一致性与外部集成
+  path: docs/architecture/data-flow-and-integration.md
+- id: GL-IAM-ARC-005
+  stage: ARC
+  title: 信任边界、认证授权、租户与密钥审计架构
+  path: docs/architecture/security-architecture.md
+- id: GL-IAM-ARC-006
+  stage: ARC
+  title: 威胁模型、STRIDE 分析与残余风险
+  path: docs/architecture/threat-model.md
+- id: GL-IAM-ARC-007
+  stage: ARC
+  title: 指标、日志、追踪、审计与告警
+  path: docs/architecture/observability.md
+- id: GL-IAM-ARC-008
+  stage: ARC
+  title: 故障降级、备份恢复、灾备与多区域边界
+  path: docs/architecture/resilience-and-multi-region.md
+- id: GL-IAM-ARC-009
+  stage: ARC
+  title: 技术选择理由与 ADR 索引
+  path: docs/architecture/technology-decisions.md
+- id: GL-IAM-BIZ-001
+  stage: BIZ
+  title: GuliangIAM 商业论证
+  path: docs/business/business-case.md
+- id: GL-IAM-BIZ-002
+  stage: BIZ
+  title: 干系人、RACI 与交付边界
+  path: docs/business/stakeholders-scope.md
+- id: GL-IAM-DBD-001
+  stage: DBD
+  title: 数据库设计导航、模型边界与事实源
+  path: docs/database/README.md
+- id: GL-IAM-DBD-002
+  stage: DBD
+  title: 概念数据模型、核心实体与租户所有权
+  path: docs/database/conceptual-model.md
+- id: GL-IAM-DBD-003
+  stage: DBD
+  title: 逻辑数据模型、键、不变量、引用、生命周期与敏感分级
+  path: docs/database/logical-model.md
+- id: GL-IAM-DBD-004
+  stage: DBD
+  title: 物理数据模型、索引约束、存储与迁移
+  path: docs/database/physical-model.md
+- id: GL-IAM-DBD-005
+  stage: DBD
+  title: 持久化仓储、事务、方言移植与真实数据库准入
+  path: docs/database/persistence-portability.md
+- id: GL-IAM-DBD-006
+  stage: DBD
+  title: 持久层与迁移差距登记册：分类、影响面、OPEN 映射与复验方式
+  path: docs/database/gap-register.md
+- id: GL-IAM-DBD-007
+  stage: DBD
+  title: 数据库与持久层接管计划：只读审计、缺口优先级、文件所有权与交接契约
+  path: docs/database/db-takeover-plan.md
+- id: GL-IAM-DBD-008
+  stage: DBD
+  title: 通知与多渠道触达数据模型（数据库评审定稿）
+  path: docs/database/notification-model-proposal.md
+- id: GL-IAM-DES-001
+  stage: DES
+  title: 详细设计导航与锚点规则
+  path: docs/design/README.md
+- id: GL-IAM-DES-002
+  stage: DES
+  title: IAM 核心：组织、身份目录、授权与应用
+  path: docs/design/iam/core.md
+- id: GL-IAM-DES-003
+  stage: DES
+  title: 认证、多因素凭据与会话安全
+  path: docs/design/auth/authentication.md
+- id: GL-IAM-DES-004
+  stage: DES
+  title: OAuth/OIDC、SAML、CAS、SCIM、LDAP、RADIUS 与 Kerberos
+  path: docs/design/protocol/protocols.md
+- id: GL-IAM-DES-005
+  stage: DES
+  title: 商品、订单、支付、订阅、对账与计量
+  path: docs/design/commerce/commerce.md
+- id: GL-IAM-DES-006
+  stage: DES
+  title: AI 网关、模型路由、用量与 Agent/MCP 接入
+  path: docs/design/ai-gateway/ai-gateway.md
+- id: GL-IAM-DES-007
+  stage: DES
+  title: 平台基础设施：事务、幂等、审计、Outbox、密钥与适配器
+  path: docs/design/infrastructure/platform.md
+- id: GL-IAM-DES-008
+  stage: DES
+  title: 关系授权、IGA、JIT、B2B、工作负载、风险与隐私
+  path: docs/design/governance/identity-governance.md
+- id: GL-IAM-DES-009
+  stage: DES
+  title: 管理控制台：路由、状态、API、权限、i18n 与交互测试
+  path: docs/design/frontend/console.md
+- id: GL-IAM-DES-010
+  stage: DES
+  title: 全链路重构静态基线与债务盘点
+  path: docs/design/refactor/static-baseline.md
+- id: GL-IAM-DES-011
+  stage: DES
+  title: 全链路重构设计方案
+  path: docs/design/refactor/blueprint.md
+- id: GL-IAM-DES-012
+  stage: DES
+  title: 分阶段实施路线与质量门禁
+  path: docs/design/refactor/roadmap.md
+- id: GL-IAM-DES-013
+  stage: DES
+  title: 重构文档逐篇审查与重签计划
+  path: docs/design/refactor/doc-review-plan.md
+- id: GL-IAM-DES-014
+  stage: DES
+  title: 账户中心与用户详情资料信息架构规格
+  path: docs/design/ux/profile-information-architecture.md
+- id: GL-IAM-DES-015
+  stage: DES
+  title: 登录注册与应用界面定制视觉交互规格
+  path: docs/design/ux/auth-branding-experience.md
+- id: GL-IAM-DES-016
+  stage: DES
+  title: 提供商统一新建入口交互与视觉规格
+  path: docs/design/ux/provider-unified-entry.md
+- id: GL-IAM-DES-017
+  stage: DES
+  title: 通知与多渠道触达：渠道策略、模板、投递可靠性与第三方 IM 绑定
+  path: docs/design/infrastructure/notification.md
+- id: GL-IAM-ENG-001
+  stage: ENG
+  title: SDLC 文档治理与编号规则
+  path: docs/engineering/document-control.md
+- id: GL-IAM-ENG-002
+  stage: ENG
+  title: 七阶段文档模板
+  path: docs/engineering/document-templates.md
+- id: GL-IAM-ENG-003
+  stage: ENG
+  title: 开发环境、启动与代码生成
+  path: docs/engineering/development-environment.md
+- id: GL-IAM-ENG-004
+  stage: ENG
+  title: 配置优先级、秘密管理与环境差异
+  path: docs/engineering/configuration-management.md
+- id: GL-IAM-ENG-005
+  stage: ENG
+  title: 编码规范、变更设计与评审清单
+  path: docs/engineering/coding-and-review.md
+- id: GL-IAM-ENG-006
+  stage: ENG
+  title: CI/CD 流水线与质量门禁
+  path: docs/engineering/ci-cd-and-quality-gates.md
+- id: GL-IAM-ENG-007
+  stage: ENG
+  title: GuliangIAM 开发规范
+  path: docs/GuliangIAM-开发规范.md
+- id: GL-IAM-ENG-008
+  stage: ENG
+  title: 全链路审查、前端交互与开放项复核手册
+  path: docs/engineering/review-playbook.md
+- id: GL-IAM-GOV-001
+  stage: GOV
+  title: GuliangIAM 七阶段 SDLC 文档中心
+  path: docs/README.md
+- id: GL-IAM-GOV-002
+  stage: GOV
+  title: 注册表与生成投影治理
+  path: docs/registries/README.md
+- id: GL-IAM-OPS-001
+  stage: OPS
+  title: 运维导航与操作总则
+  path: docs/operations/README.md
+- id: GL-IAM-OPS-002
+  stage: OPS
+  title: 部署、数据库迁移与上线验证
+  path: docs/operations/deployment.md
+- id: GL-IAM-OPS-003
+  stage: OPS
+  title: 备份、恢复、PITR 与灾备演练
+  path: docs/operations/backup-and-dr.md
+- id: GL-IAM-OPS-004
+  stage: OPS
+  title: 指标、日志、告警与 SLO
+  path: docs/operations/monitoring-and-alerting.md
+- id: GL-IAM-OPS-005
+  stage: OPS
+  title: 常见故障 Runbook
+  path: docs/operations/runbook.md
+- id: GL-IAM-OPS-006
+  stage: OPS
+  title: 应用、配置、数据库、前端与密钥回滚
+  path: docs/operations/rollback.md
+- id: GL-IAM-OPS-007
+  stage: OPS
+  title: 安全与重大事件应急响应
+  path: docs/operations/incident-response.md
+- id: GL-IAM-REL-001
+  stage: REL
+  title: 候选发布计划、制品与 Go/No-Go 准则
+  path: docs/release/release-plan.md
+- id: GL-IAM-REL-002
+  stage: REL
+  title: 发布记录与上线结果
+  path: docs/release/release-record.md
+- id: GL-IAM-REL-003
+  stage: REL
+  title: 需求、安全、数据与交付验收报告
+  path: docs/release/acceptance-report.md
+- id: GL-IAM-REL-004
+  stage: REL
+  title: 交付物完整性与最终校验报告
+  path: docs/release/delivery-validation-report.md
+- id: GL-IAM-REQ-001
+  stage: REQ
+  title: 需求总纲、编号治理与追溯
+  path: docs/requirements/README.md
+- id: GL-IAM-REQ-002
+  stage: REQ
+  title: 功能性需求
+  path: docs/requirements/functional.md
+- id: GL-IAM-REQ-003
+  stage: REQ
+  title: 非功能性需求
+  path: docs/requirements/non-functional.md
+- id: GL-IAM-REQ-004
+  stage: REQ
+  title: 数据链路、生命周期与治理需求
+  path: docs/requirements/data.md
+- id: GL-IAM-REQ-005
+  stage: REQ
+  title: 验收条件
+  path: docs/acceptance-criteria.md
+- id: GL-IAM-SEC-000
+  stage: SEC
+  title: 安全审计导航与判定口径
+  path: docs/security/README.md
+- id: GL-IAM-SEC-001
+  stage: SEC
+  title: 代码安全审计
+  path: docs/security/audits/code.md
+- id: GL-IAM-SEC-002
+  stage: SEC
+  title: 信息安全审计
+  path: docs/security/audits/information.md
+- id: GL-IAM-SEC-003
+  stage: SEC
+  title: 功能安全审计
+  path: docs/security/audits/functional.md
+- id: GL-IAM-SEC-004
+  stage: SEC
+  title: 数据安全审计
+  path: docs/security/audits/data.md
+- id: GL-IAM-TST-001
+  stage: TST
+  title: 测试分层、场景设计与质量准入策略
+  path: docs/testing/test-strategy.md
+- id: GL-IAM-TST-002
+  stage: TST
+  title: 本轮测试范围、环境、进度与出口计划
+  path: docs/testing/test-plan.md
+- id: GL-IAM-TST-003
+  stage: TST
+  title: 正常流、异常流与边界测试用例矩阵
+  path: docs/testing/test-case-matrix.md
+- id: GL-IAM-TST-004
+  stage: TST
+  title: 测试执行报告
+  path: docs/testing/test-report.md

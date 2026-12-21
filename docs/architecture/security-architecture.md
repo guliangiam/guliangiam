@@ -1,19 +1,21 @@
 ---
 doc_id: GL-IAM-ARC-005
 title: 信任边界、认证授权、租户与密钥审计架构
-version: 1.1.0
+version: 1.1.1
 status: draft
 owner: 架构负责人
 approver: null
-baseline: b90e114
+baseline: e62079af
 upstream:
 - GL-IAM-ARC-001
 downstream:
 - GL-IAM-DES-001
+- GL-IAM-DES-011
+- GL-IAM-DES-017
+- GL-IAM-SEC-000
 related:
 - docs/architecture/data-flow-and-integration.md
 - docs/architecture/threat-model.md
-- .trae/documents/sdlc-evidence/backend.md
 - docs/architecture/security-architecture.md
 - docs/acceptance-criteria.md
 - contracts/registries/security-readiness.yaml
@@ -31,8 +33,12 @@ classification: internal
 
 | 版本 | 日期 | 编制/修改角色 | 修改说明 | 评审/批准 |
 |---|---|---|---|---|
+| 1.0.3 | 2026-12-19 | 文档工程师 | front matter 补反向 upstream/downstream 引用，闭合 B1 双向闭包；无正文语义变更（DES-013 批次 B1） | 待评审 |
 | 1.0.0 | 2026-12-13 | 架构负责人 | 重建可信租户、授权链、会话密钥、支付 AI 与审计边界 | 待评审 |
+| 1.0.1 | 2026-12-19 | 架构负责人 | 移除未入库的过程证据引用，改为文字说明，不影响结论语义 | 待评审 |
+| 1.0.2 | 2026-12-19 | 文档工程师 | 补入 SEC-000 下游引用与安全审计入口 | 待评审 |
 | 1.1.0 | 2026-12-20 | 架构负责人 | 增加通知渠道凭据分区与第三方 IM 绑定验证的信任边界 | 待评审 |
+| 1.1.1 | 2026-12-21 | 架构负责人 | 合并 develop：front matter `downstream` 补 DES-017，闭合通知设计上下游互指；无正文语义变更 | 待评审 |
 
 ## 安全目标与信任边界
 
@@ -105,7 +111,7 @@ OAuth2/OIDC 实现覆盖授权码、PKCE、state/nonce、refresh rotation 与 re
 
 **通知渠道的附加边界。** `[代码事实]` 通知 Provider 的 `access_token` 已由字段加密覆盖并登记到轮换清单（`internal/platform/crypto/reencrypt_job.go`），但同一行的 `config` JSONB 中仍可能保存 SMTP 口令、公众号 `app_secret` 与第三方 `api_key` 明文；投递台账对管理员接口原样返回收件人地址；Provider 审计的 actor/ip/ua/request_id/trace_id 写入空串。第三方 IM 渠道绑定当前由应用无条件写 `verified=true`（`internal/app/usernotifications/preferences.go`），使“用户自称的外部身份”被当作已验证事实，存在把消息投递到他人 openid/UserID 的越权风险。
 
-`[目标设计]` 通知域按以下边界收敛：凭据与参数分区（secret 只进加密列或独立 secret 引用，`config` 只放非敏感参数）；读取投影统一为 `XxxSet` + `XxxMasked`；收件人、openid/userid 在管理面与日志中一律掩码；绑定改为两段式验证，`verified` 只能由验证结果写入且绑定按租户隔离、跨租户 404；管理写操作审计必须携带请求上下文。详细控制点与验收见 [DES-010](../design/infrastructure/notification.md) 与 AC-NOTIF-006/007/008；在实现前不得把通知描述为“凭据已加密”或“绑定已校验”。
+`[目标设计]` 通知域按以下边界收敛：凭据与参数分区（secret 只进加密列或独立 secret 引用，`config` 只放非敏感参数）；读取投影统一为 `XxxSet` + `XxxMasked`；收件人、openid/userid 在管理面与日志中一律掩码；绑定改为两段式验证，`verified` 只能由验证结果写入且绑定按租户隔离、跨租户 404；管理写操作审计必须携带请求上下文。详细控制点与验收见 [DES-017](../design/infrastructure/notification.md) 与 AC-NOTIF-006/007/008；在实现前不得把通知描述为“凭据已加密”或“绑定已校验”。
 
 ## 安全验收映射与残余风险
 

@@ -167,13 +167,16 @@ func APIAuthorizationMiddleware(casbinManager AuthorizationPDP, rebacEngine *app
 			}
 
 			// ── Gate 5: Casbin 裁决 ───────────────────────────────────────
+			// 候选集由路径资源与动作别名展开；供应商配置类资源先判统一键
+			// provider-configs，再按 kind_scope 回退旧键（DES-016）。
+			candidates := buildAuthorizationCandidates(resource, actions, r.URL.Path)
 			// OTel span: child of TracingMiddleware top-level HTTP span.
 			{
 				span := mw.RecordSpan(r.Context(), "authz.casbin.enforce")
 				var allowed bool
 				var err error
-				for _, candidate := range actions {
-					action = candidate
+				for _, candidate := range candidates {
+					action = candidate.action
 					if session.IsPrivileged && !restrictWildcardPolicies {
 						privilegedManager, ok := casbinManager.(PrivilegedAuthorizationPDP)
 						if !ok {
@@ -181,9 +184,9 @@ func APIAuthorizationMiddleware(casbinManager AuthorizationPDP, rebacEngine *app
 							route.WriteError(w, r, apperrors.NewUnavailable("privileged authorization is not configured"))
 							return
 						}
-						allowed, err = privilegedManager.EnforcePrivileged(r.Context(), enforcerUUID, modelText, session.LifecycleID, subject, session.OrganizationSlug, resource, action)
+						allowed, err = privilegedManager.EnforcePrivileged(r.Context(), enforcerUUID, modelText, session.LifecycleID, subject, session.OrganizationSlug, candidate.resource, candidate.action)
 					} else {
-						allowed, err = casbinManager.Enforce(r.Context(), enforcerUUID, modelText, subject, session.OrganizationSlug, resource, action)
+						allowed, err = casbinManager.Enforce(r.Context(), enforcerUUID, modelText, subject, session.OrganizationSlug, candidate.resource, candidate.action)
 					}
 					if err != nil || allowed {
 						break

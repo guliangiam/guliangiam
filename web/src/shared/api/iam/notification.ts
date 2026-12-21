@@ -13,7 +13,7 @@ import {
 // 投递台账（notification_deliveries）
 //
 // 契约来源：internal/app/notifications/dto.go 的 NotificationDTO。
-// 安全约束（DES-010 §12.3）：收件人只有掩码，列表/详情都不返回变量快照。
+// 安全约束（DES-017 §12.3）：收件人只有掩码，列表/详情都不返回变量快照。
 // ─────────────────────────────────────────────
 
 const notificationItemSchema = z.object({

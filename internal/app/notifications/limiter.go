@@ -6,7 +6,7 @@ import (
 	"time"
 )
 
-// 频控（DES-010 §8）：按「收件人 × 渠道 × 窗口」做固定窗口计数。
+// 频控（DES-017 §8）：按「收件人 × 渠道 × 窗口」做固定窗口计数。
 //
 // 依赖不可用时的处置方向是刻意的安全取舍：Redis 故障时**必达类别继续投递**
 // （安全告警不能因为计数设施故障而静默），非必达类别降级为仅站内信，并记录
@@ -119,7 +119,7 @@ func (l *QuotaLimiter) Check(ctx context.Context, organizationID, userID string,
 }
 
 // DedupeWindow 是「同事件 × 收件人」的去重窗口：窗口内重复事件被合并，
-// 防止重复业务动作把同一用户淹没（DES-010 §8.1）。
+// 防止重复业务动作把同一用户淹没（DES-017 §8.1）。
 type DedupeWindow struct {
 	Backend QuotaBackend
 	Window  time.Duration

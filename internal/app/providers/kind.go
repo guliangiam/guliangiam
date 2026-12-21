@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	domain "github.com/guliangiam/guliangiam/internal/domain/providers"
+	apperrors "github.com/guliangiam/guliangiam/internal/platform/errors"
 )
 
 // identityKinds 是 providers.kind 在 family='identity' 下的闭集值（声明顺序）。
@@ -213,6 +214,51 @@ var identityKindAliases = map[string]domain.Kind{
 }
 
 var camelBoundary = regexp.MustCompile(`([a-z0-9])([A-Z])`)
+
+// ValidateProviderType 是写入侧的 providerType 闭集校验（F4）。
+//
+// 读取历史行时不调用本函数：未注册值仍按 custom 展示，避免旧数据不可读；
+// 但新建/修改必须显式登记，否则脏 kind 会静默落库成 custom，与前端口径分离。
+func ValidateProviderType(providerType string) error {
+	raw := strings.TrimSpace(providerType)
+	if raw == "" {
+		return apperrors.NewWithMeta(
+			apperrors.CodeUnprocessableEntity,
+			"providerType is required",
+			map[string]any{"field": "providerType"},
+		)
+	}
+	if isRegisteredProviderType(raw) {
+		return nil
+	}
+	allowed := append([]string{}, identityKinds...)
+	allowed = append(allowed, gothProviderTypes...)
+	allowed = append(allowed, nativeThirdPartyOAuthTypes...)
+	return apperrors.NewWithMeta(
+		apperrors.CodeUnprocessableEntity,
+		"unsupported providerType: "+raw,
+		map[string]any{
+			"field":   "providerType",
+			"value":   raw,
+			"allowed": allowed,
+		},
+	)
+}
+
+// isRegisteredProviderType 接受闭集键、别名、驼峰/snake 变体与第三方目录厂商。
+func isRegisteredProviderType(raw string) bool {
+	name := strings.ToLower(raw)
+	if _, ok := identityKindAliases[name]; ok {
+		return true
+	}
+	if identityClosedKinds[domain.Kind(name)] {
+		return true
+	}
+	if identityClosedKinds[domain.Kind(toSnakeCase(raw))] {
+		return true
+	}
+	return isThirdPartyOAuthType(raw)
+}
 
 // canonicalIdentityKind 按「闭集精确匹配 → 别名 → 驼峰转 snake → custom 兜底」解析。
 //

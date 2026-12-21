@@ -12,7 +12,7 @@ import (
 	"github.com/guliangiam/guliangiam/internal/platform/recover"
 )
 
-// unknown 投递对账（DES-010 §7）：把「结果未知」的投递收敛为可见、可告警的事实。
+// unknown 投递对账（DES-017 §7）：把「结果未知」的投递收敛为可见、可告警的事实。
 //
 // 一期的处置口径是**只读对账**，刻意不做自动收口：
 //   - 不重发：unknown 意味着请求可能已经送达上游，「重发」等于重复触达用户；

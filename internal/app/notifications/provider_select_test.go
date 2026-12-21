@@ -18,7 +18,7 @@ func testProvider(id, providerType string, config map[string]any) *providersdoma
 }
 
 // TestSelectProviderCandidatesOrdersByPriorityAndSkipsZeroWeight 固定「渠道内
-// 多 Provider 不能只取第一个启用项」的排序语义（DES-010 §6.3）。
+// 多 Provider 不能只取第一个启用项」的排序语义（DES-017 §6.3）。
 func TestSelectProviderCandidatesOrdersByPriorityAndSkipsZeroWeight(t *testing.T) {
 	items := []*providersdomain.NotificationProvider{
 		testProvider("p-default", "email", nil),

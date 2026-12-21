@@ -26,7 +26,7 @@ const (
 	workerDefaultBaseRetryDelay  = 60 * time.Second
 	workerMaxRetryDelay          = time.Hour
 	// workerLeaseSafetyFactor 让租约 TTL 严格大于「单项超时 × 批量」，
-	// 否则串行投递未完成租约就过期，行会被第二副本重复领取（DES-010 §7.1）。
+	// 否则串行投递未完成租约就过期，行会被第二副本重复领取（DES-017 §7.1）。
 	workerLeaseSafetyFactor = 2
 )
 
@@ -51,7 +51,7 @@ type Worker struct {
 	LeaseTTL time.Duration
 	// Owner 是租约持有者标识（默认 = 实例级随机 ID）。
 	Owner string
-	// Health 是渠道内 Provider 的进程内熔断状态（DES-010 §6.3）。
+	// Health 是渠道内 Provider 的进程内熔断状态（DES-017 §6.3）。
 	Health *providerHealth
 	// Rand 返回 [0,n) 的随机数，用于同优先级加权选择；nil 用 math/rand。
 	Rand func(int) int
@@ -195,6 +195,17 @@ func (w *Worker) processPendingNotifications() {
 	if err != nil {
 		w.logger.ErrorContext(roundCtx, "failed to claim notification deliveries", "error", err)
 		return
+	}
+
+	for _, delivery := range claimed {
+		// 领取只改变状态、不改变积压总量。attempts 在领取时不递增，因此
+		// attempts==0 视为来自 pending，否则来自 retry_wait。
+		prior := domain.DeliveryPending
+		if delivery.Attempts > 0 {
+			prior = domain.DeliveryRetryWait
+		}
+		observeQueueDepth(delivery.Channel, prior, -1)
+		observeQueueDepth(delivery.Channel, domain.DeliveryProcessing, 1)
 	}
 
 	for _, delivery := range claimed {
@@ -498,6 +509,8 @@ func (w *Worker) finishSent(ctx context.Context, delivery *domain.Delivery, fenc
 		return
 	}
 	observeDelivery(delivery.Channel, domain.DeliverySent)
+	observeQueueDepth(delivery.Channel, domain.DeliveryProcessing, -1)
+	observeQueueDepth(delivery.Channel, domain.DeliverySent, 1)
 	w.logger.InfoContext(ctx, "notification delivered",
 		"delivery_id", delivery.ID,
 		"channel", delivery.Channel,
@@ -519,6 +532,8 @@ func (w *Worker) finishRetry(ctx context.Context, delivery *domain.Delivery, fen
 		return
 	}
 	observeDelivery(delivery.Channel, domain.DeliveryRetryWait)
+	observeQueueDepth(delivery.Channel, domain.DeliveryProcessing, -1)
+	observeQueueDepth(delivery.Channel, domain.DeliveryRetryWait, 1)
 }
 
 func (w *Worker) finishUnknown(ctx context.Context, delivery *domain.Delivery, fence domain.ClaimFence, class ErrorClass, code, message string) {
@@ -533,6 +548,8 @@ func (w *Worker) finishUnknown(ctx context.Context, delivery *domain.Delivery, f
 		return
 	}
 	observeDelivery(delivery.Channel, domain.DeliveryUnknown)
+	observeQueueDepth(delivery.Channel, domain.DeliveryProcessing, -1)
+	observeQueueDepth(delivery.Channel, domain.DeliveryUnknown, 1)
 }
 
 func (w *Worker) finishDead(ctx context.Context, delivery *domain.Delivery, class ErrorClass, code, message string) {
@@ -547,6 +564,8 @@ func (w *Worker) finishDead(ctx context.Context, delivery *domain.Delivery, clas
 		return
 	}
 	observeDelivery(delivery.Channel, domain.DeliveryDead)
+	observeQueueDepth(delivery.Channel, domain.DeliveryProcessing, -1)
+	observeQueueDepth(delivery.Channel, domain.DeliveryDead, 1)
 	observeDeadLetter(delivery.Channel, class)
 	w.logger.ErrorContext(ctx, "notification delivery dead-lettered",
 		"delivery_id", delivery.ID,

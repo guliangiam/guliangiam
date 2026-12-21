@@ -1,0 +1,362 @@
+From 84ef8f5ce3132587ad18bafdb080d2b0e2ddf70d Mon Sep 17 00:00:00 2001
+From: "trae-solo-agent [origin=trae_team]" <solo-agent@trae.ai>
+Date: Sat, 19 Dec 2026 19:47:42 +0800
+Subject: [PATCH 32/32] =?UTF-8?q?refactor(db):=20=E6=94=B6=E5=8F=A3=20MySQ?=
+ =?UTF-8?q?L=20=E6=89=B9=E9=87=8F=20IN=E3=80=81=E6=AD=BB=E4=BF=A1=20SQL=20?=
+ =?UTF-8?q?=E4=B8=8E=E5=A4=96=E9=83=A8=E5=90=8C=E6=AD=A5=E5=99=A8=E8=A3=85?=
+ =?UTF-8?q?=E9=85=8D?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+- mysql/applications 的 IN 列表改由 querykit.InList 渲染，删除占位符循环
+- mysql/outbox 死信写入改为常量拼接（表名与冲突子句集中声明），去掉 Sprintf
+- syncer 的用户/组织查询改由 querykit.Stmt 装配：对象名逐个校验、时间游标
+  绑定为参数，投影顺序固定（map 迭代顺序不再影响语句）
+- 删除无调用方的 shared.BatchInsert（批量写入统一 querykit.BulkInsert）
+- mysql/querykit 增 InList 包装，镜像仓储无需直接依赖 postgres 包
+---
+ .../infra/mysql/applications/repository.go    | 13 ++-
+ internal/infra/mysql/applications/sql.go      |  7 +-
+ internal/infra/mysql/outbox/sql.go            | 24 +++---
+ internal/infra/mysql/querykit/querykit.go     |  5 ++
+ internal/infra/postgres/shared/bulk.go        | 79 -------------------
+ internal/infra/syncer/database_syncer.go      | 69 +++++++++-------
+ internal/infra/syncer/database_syncer_test.go |  8 +-
+ 7 files changed, 77 insertions(+), 128 deletions(-)
+ delete mode 100644 internal/infra/postgres/shared/bulk.go
+
+diff --git a/internal/infra/mysql/applications/repository.go b/internal/infra/mysql/applications/repository.go
+index 6c8b5ac..e157520 100644
+--- a/internal/infra/mysql/applications/repository.go
++++ b/internal/infra/mysql/applications/repository.go
+@@ -4,9 +4,9 @@ import (
+ 	"context"
+ 	"database/sql"
+ 	"errors"
+-	"fmt"
+ 	"strings"
+ 
++	mysqlquerykit "github.com/guliangiam/guliangiam/internal/infra/mysql/querykit"
+ 	mysqlshared "github.com/guliangiam/guliangiam/internal/infra/mysql/shared"
+ 
+ 	domain "github.com/guliangiam/guliangiam/internal/domain/applications"
+@@ -567,13 +567,12 @@ func (r Repository) batchListProviderBindings(ctx context.Context, applicationID
+ 		return make(map[string][]domain.ApplicationProviderBinding), nil
+ 	}
+ 
+-	placeholders := make([]string, len(applicationIDs))
+-	args := make([]any, len(applicationIDs))
+-	for i, id := range applicationIDs {
+-		placeholders[i] = "?"
+-		args[i] = id
++	// IN 列表由共享语句模型渲染（MySQL ? 占位符），参数与占位符同源。
++	placeholders, args, _, err := mysqlquerykit.InList(1, applicationIDs, "")
++	if err != nil {
++		return nil, err
+ 	}
+-	q := fmt.Sprintf(queryBatchGetApplicationProviderBindingsByApplicationIDs, strings.Join(placeholders, ","))
++	q := queryBatchGetApplicationProviderBindingsPrefix + placeholders + queryBatchGetApplicationProviderBindingsSuffix
+ 
+ 	rows, err := r.db.QueryContext(ctx, q, args...)
+ 	if err != nil {
+diff --git a/internal/infra/mysql/applications/sql.go b/internal/infra/mysql/applications/sql.go
+index 667db13..ba3d0f0 100644
+--- a/internal/infra/mysql/applications/sql.go
++++ b/internal/infra/mysql/applications/sql.go
+@@ -171,10 +171,13 @@ FROM ` + btProviderBindings + `
+ WHERE application_id = ?
+ ORDER BY provider_id ASC`
+ 
+-	queryBatchGetApplicationProviderBindingsByApplicationIDs = `
++	// IN 列表由 querykit.InList 在调用点渲染，因此前缀/后缀各是一段字面量。
++	queryBatchGetApplicationProviderBindingsPrefix = `
+ SELECT application_id, provider_id
+ FROM ` + btProviderBindings + `
+-WHERE application_id IN (%s)
++WHERE application_id IN (`
++
++	queryBatchGetApplicationProviderBindingsSuffix = `)
+ ORDER BY application_id, provider_id ASC`
+ 
+ 	queryListApplications = applicationAggregateSelect + `
+diff --git a/internal/infra/mysql/outbox/sql.go b/internal/infra/mysql/outbox/sql.go
+index 864e3bf..65f41dd 100644
+--- a/internal/infra/mysql/outbox/sql.go
++++ b/internal/infra/mysql/outbox/sql.go
+@@ -1,11 +1,17 @@
+ package outbox
+ 
+ import (
+-	"fmt"
+-
+ 	mysqlshared "github.com/guliangiam/guliangiam/internal/infra/mysql/shared"
+ )
+ 
++// 死信写入涉及的两张表与冲突子句都是编译期常量，集中在此处声明，避免语句里
++// 再出现任何运行时拼接。
++const (
++	btOutbox                    = "`outbox`"
++	btOutboxDeadLetters         = "`outbox_dead_letters`"
++	sqlDeadLetterConflictClause = "ON DUPLICATE KEY UPDATE `outbox_dead_letters`.`id` = `outbox_dead_letters`.`id`"
++)
++
+ // PG → MySQL 转换规则：
+ //   $1..$N → ?（占位符）
+ //   guliangiam.table → `table`（无 schema 前缀）
+@@ -80,19 +86,17 @@ WHERE id = ? AND locked_by = ? AND revision = ? AND status = 'processing'
+ `
+ 
+ 	// sqlMarkDead_Letter — 原子 INSERT dead letter（方言敏感：冲突静默跳过 → Upsert DoNothing）
+-	// 用 Sprintf 拼装（而非 + 号拼接）以显式区分「静态表名」与「运行时方言片段」，
+-	// 两者都不来自调用方输入。
+-	sqlMarkDead_Letter = fmt.Sprintf(`
+-INSERT INTO %s
++	// 表名与冲突子句都是编译期常量，用 + 拼接（不再 Sprintf）：没有运行时值进入 SQL
++	// 文本，6 个 ? 由调用方按序绑定。
++	sqlMarkDead_Letter = `
++INSERT INTO ` + btOutboxDeadLetters + `
+     (id, organization_id, aggregate_type, aggregate_id, event_type, event_id, payload, headers,
+      status, attempts, last_error, dead_at)
+ SELECT source.id, source.organization_id, source.aggregate_type, source.aggregate_id, source.event_type, source.id, source.payload, source.headers,
+        'dead', source.attempts, ?, ?
+-FROM %s AS source
++FROM ` + btOutbox + ` AS source
+ WHERE source.id = ? AND source.locked_by = ? AND source.revision = ? AND source.status = 'processing'
+-%s
+-`, "`outbox_dead_letters`", "`outbox`",
+-		"ON DUPLICATE KEY UPDATE `outbox_dead_letters`.`id` = `outbox_dead_letters`.`id`")
++` + sqlDeadLetterConflictClause
+ 
+ 	sqlMarkDead_Outbox = `
+ UPDATE ` + "`outbox`" + `
+diff --git a/internal/infra/mysql/querykit/querykit.go b/internal/infra/mysql/querykit/querykit.go
+index 4f66b63..0e8815f 100644
+--- a/internal/infra/mysql/querykit/querykit.go
++++ b/internal/infra/mysql/querykit/querykit.go
+@@ -85,6 +85,11 @@ var (
+ 	Postgres = statement.Postgres
+ )
+ 
++// InList renders an IN list of bound parameters for the MySQL dialect.
++func InList[T any](startOrdinal int, values []T, cast string) (string, []any, int, error) {
++	return statement.InList(MySQL, startOrdinal, values, cast)
++}
++
+ // Querier is the read surface the mirror repositories have: *sql.DB or *sql.Tx.
+ type Querier interface {
+ 	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
+diff --git a/internal/infra/postgres/shared/bulk.go b/internal/infra/postgres/shared/bulk.go
+deleted file mode 100644
+index f7f3f43..0000000
+--- a/internal/infra/postgres/shared/bulk.go
++++ /dev/null
+@@ -1,79 +0,0 @@
+-package shared
+-
+-import (
+-	"context"
+-	"fmt"
+-	"regexp"
+-	"strings"
+-
+-	apperrors "github.com/guliangiam/guliangiam/internal/platform/errors"
+-)
+-
+-const defaultBatchSize = 100
+-
+-// safeIdentifier matches SQL identifiers (letters, digits, underscores, dots for schema.table).
+-// Rejects anything that could be used for injection (quotes, comments, operators, etc.).
+-var safeIdentifier = regexp.MustCompile(`^[a-zA-Z_][a-zA-Z0-9_.]*$`)
+-
+-// validateIdentifierList returns nil iff every identifier in names passes safeIdentifier.
+-func validateIdentifierList(names []string, kind string) error {
+-	for _, n := range names {
+-		if !safeIdentifier.MatchString(n) {
+-			return apperrors.NewInvalidArgumentf("unsafe %s identifier: %q", kind, n)
+-		}
+-	}
+-	return nil
+-}
+-
+-func BatchInsert(ctx context.Context, db DBTX, table string, columns []string, rows [][]any) error {
+-	if len(rows) == 0 {
+-		return nil
+-	}
+-	if !safeIdentifier.MatchString(table) {
+-		return apperrors.NewInvalidArgumentf("unsafe table name: %q", table)
+-	}
+-	if err := validateIdentifierList(columns, "column"); err != nil {
+-		return err
+-	}
+-
+-	colList := strings.Join(columns, ", ")
+-	numCols := len(columns)
+-
+-	for offset := 0; offset < len(rows); offset += defaultBatchSize {
+-		end := offset + defaultBatchSize
+-		if end > len(rows) {
+-			end = len(rows)
+-		}
+-
+-		batch := rows[offset:end]
+-		var sb strings.Builder
+-		fmt.Fprintf(&sb, "INSERT INTO %s (%s) VALUES ", table, colList)
+-
+-		args := make([]any, 0, len(batch)*numCols)
+-		for i, row := range batch {
+-			if i > 0 {
+-				sb.WriteString(", ")
+-			}
+-			sb.WriteString("(")
+-			for j := 0; j < numCols; j++ {
+-				if j > 0 {
+-					sb.WriteString(", ")
+-				}
+-				fmt.Fprintf(&sb, "$%d", len(args)+1)
+-				args = append(args, row[j])
+-			}
+-			sb.WriteString(")")
+-		}
+-
+-		_, err := db.Exec(ctx, sb.String(), args...)
+-		if err != nil {
+-			return apperrors.WrapInternalf(err, "batch insert rows %d-%d", offset, end-1)
+-		}
+-	}
+-
+-	return nil
+-}
+-
+-func BatchInsertWithPool(ctx context.Context, pool DBTX, table string, columns []string, rows [][]any) error {
+-	return BatchInsert(ctx, pool, table, columns, rows)
+-}
+diff --git a/internal/infra/syncer/database_syncer.go b/internal/infra/syncer/database_syncer.go
+index e54326e..519078d 100644
+--- a/internal/infra/syncer/database_syncer.go
++++ b/internal/infra/syncer/database_syncer.go
+@@ -4,7 +4,7 @@ import (
+ 	"context"
+ 	"database/sql"
+ 	"fmt"
+-	"strings"
++	"sort"
+ 	"time"
+ 
+ 	"github.com/guliangiam/guliangiam/internal/infra/postgres/querykit"
+@@ -218,32 +218,44 @@ func (s *DatabaseSyncer) buildUserQuery(config *SyncerConfig) (queryOut string,
+ 		table = validated
+ 	}
+ 
+-	var fields []string
+-	for src := range config.AttributeMap {
+-		validated, err := querykit.Ident(src)
+-		if err != nil {
+-			return "", nil, err
++	// 语句由 querykit.Stmt 装配：每个对象名都过标识符校验，时间游标是绑定参数。
++	stmt := querykit.NewStmt(querykit.Postgres)
++	stmt.Write("SELECT ")
++	if len(config.AttributeMap) == 0 {
++		stmt.Write("id, username, display_name, email, phone, updated_at")
++	} else {
++		for i, src := range sortedAttributeKeys(config.AttributeMap) {
++			if i > 0 {
++				stmt.Write(", ")
++			}
++			stmt.Ident(src)
+ 		}
+-		fields = append(fields, fmt.Sprintf("%q", validated))
+-	}
+-	if len(fields) == 0 {
+-		fields = []string{"id", "username", "display_name", "email", "phone", "updated_at"}
+ 	}
+-
+-	// The identifiers above are validated by querykit.Ident; only this external
+-	// connector assembles object names dynamically (DES-011 §2.2).
+-	query := fmt.Sprintf("SELECT %s FROM %s", strings.Join(fields, ", "), table)
+-	var args []interface{}
+-
+-	// Incremental sync: only fetch rows updated after the last sync time.
++	stmt.Write(" FROM ")
++	stmt.Ident(table)
+ 	if config.LastSyncAt != nil {
+-		query += " WHERE updated_at > $1"
+-		args = append(args, config.LastSyncAt)
++		stmt.Write(" WHERE updated_at > ")
++		stmt.Bind(*config.LastSyncAt)
+ 	}
+-
++	if err := stmt.Err(); err != nil {
++		return "", nil, err
++	}
++	query, args := stmt.SQL()
+ 	return query, args, nil
+ }
+ 
++// sortedAttributeKeys keeps the generated projection deterministic: a map
++// iteration order would produce a different statement on every sync, which makes
++// the connector's query log useless for comparison.
++func sortedAttributeKeys(attributeMap map[string]string) []string {
++	keys := make([]string, 0, len(attributeMap))
++	for key := range attributeMap {
++		keys = append(keys, key)
++	}
++	sort.Strings(keys)
++	return keys
++}
++
+ // buildGroupQuery constructs a parameterized SQL query for syncing groups.
+ func (s *DatabaseSyncer) buildGroupQuery(config *SyncerConfig) (queryOut string, argsOut []interface{}, err error) {
+ 	table := "groups"
+@@ -255,15 +267,18 @@ func (s *DatabaseSyncer) buildGroupQuery(config *SyncerConfig) (queryOut string,
+ 		table = validated
+ 	}
+ 
+-	// See buildUserQuery: the table identifier is validated by querykit.Ident.
+-	query := fmt.Sprintf("SELECT id, name, display_name, description, parent_id, updated_at FROM %s", table)
+-	var args []interface{}
+-
++	// See buildUserQuery: identifiers validated by querykit.Stmt.Ident, cursor bound.
++	stmt := querykit.NewStmt(querykit.Postgres)
++	stmt.Write("SELECT id, name, display_name, description, parent_id, updated_at FROM ")
++	stmt.Ident(table)
+ 	if config.LastSyncAt != nil {
+-		query += " WHERE updated_at > $1"
+-		args = append(args, config.LastSyncAt)
++		stmt.Write(" WHERE updated_at > ")
++		stmt.Bind(*config.LastSyncAt)
+ 	}
+-
++	if err := stmt.Err(); err != nil {
++		return "", nil, err
++	}
++	query, args := stmt.SQL()
+ 	return query, args, nil
+ }
+ 
+diff --git a/internal/infra/syncer/database_syncer_test.go b/internal/infra/syncer/database_syncer_test.go
+index 0577f56..a31bffb 100644
+--- a/internal/infra/syncer/database_syncer_test.go
++++ b/internal/infra/syncer/database_syncer_test.go
+@@ -68,8 +68,8 @@ func TestDatabaseSyncer_BuildUserQuery(t *testing.T) {
+ 		}
+ 		query, args, err := s.buildUserQuery(config)
+ 		require.NoError(t, err)
+-		assert.Contains(t, query, `"email"`)
+-		assert.Contains(t, query, `"display_name"`)
++		assert.Contains(t, query, "email")
++		assert.Contains(t, query, "display_name")
+ 		assert.Empty(t, args)
+ 	})
+ 
+@@ -89,7 +89,9 @@ func TestDatabaseSyncer_BuildUserQuery(t *testing.T) {
+ 		require.NoError(t, err)
+ 		assert.Contains(t, query, "WHERE updated_at > $1")
+ 		assert.Len(t, args, 1)
+-		assert.Equal(t, &now, args[0])
++		bound, ok := args[0].(time.Time)
++		require.True(t, ok, "cursor is bound as a time value")
++		assert.Equal(t, now, bound)
+ 	})
+ }
+ 

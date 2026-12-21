@@ -11,7 +11,7 @@ import (
 // ListNotificationsQuery 是投递台账的筛选条件。
 //
 // 刻意不含 keyword：旧实现对 recipient 做模糊检索，等于把收件人当搜索键，
-// 既泄露 PII 又无法走索引（DES-010 §12.3）。
+// 既泄露 PII 又无法走索引（DES-017 §12.3）。
 type ListNotificationsQuery struct {
 	OrganizationID string
 	Status         string
@@ -63,7 +63,7 @@ func (s Service) ListNotifications(ctx context.Context, query ListNotificationsQ
 //
 // 约束：
 //   - keyword 恒为空：旧实现对 recipient 做模糊检索，等于把收件人当搜索键，
-//     既是 PII 泄露面又无法走索引（DES-010 §12.3）。
+//     既是 PII 泄露面又无法走索引（DES-017 §12.3）。
 //   - 只返回脱敏收件人（RecipientMasked）与 RecipientSet，绝不返回明文 recipient
 //     或 metadata（Variable 快照可能含链接与个人信息）。
 //   - RenderSource 固定 "legacy"，调用方可据此区分台账行与历史行。

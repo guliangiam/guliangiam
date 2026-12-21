@@ -1,0 +1,904 @@
+From 238d1bc3ef9ea06f1b08773c3a64ead79d490d90 Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?=E6=9E=B6=E6=9E=84=E5=B8=88?= <architect@guliangiam.local>
+Date: Sat, 19 Dec 2026 14:23:36 +0800
+Subject: [PATCH 01/32] docs(design): add refactor baseline, blueprint and
+ roadmap
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+- 新增 DES-010 静态基线与债务盘点、DES-011 全链路重构设计方案、DES-012 分阶段实施路线
+- 登记 docs/design/README.md 文档地图与 downstream，导航补入重构三件套
+- 修正 docs/design/README.md 关于追溯扫描根目录的过期表述
+- 重新生成 traceability-matrix（设计锚点 8→11）
+---
+ docs/README.md                          |   5 +-
+ docs/design/README.md                   |  11 +-
+ docs/design/refactor/blueprint.md       | 279 ++++++++++++++++++++++++
+ docs/design/refactor/roadmap.md         | 183 ++++++++++++++++
+ docs/design/refactor/static-baseline.md | 208 ++++++++++++++++++
+ docs/traceability-matrix.md             |  35 +--
+ 6 files changed, 701 insertions(+), 20 deletions(-)
+ create mode 100644 docs/design/refactor/blueprint.md
+ create mode 100644 docs/design/refactor/roadmap.md
+ create mode 100644 docs/design/refactor/static-baseline.md
+
+diff --git a/docs/README.md b/docs/README.md
+index 65d753a..d1a90b8 100644
+--- a/docs/README.md
++++ b/docs/README.md
+@@ -1,7 +1,7 @@
+ ---
+ doc_id: GL-IAM-GOV-001
+ title: GuliangIAM 七阶段 SDLC 文档中心
+-version: 1.0.1
++version: 1.0.2
+ status: draft
+ owner: 架构负责人
+ approver: null
+@@ -31,6 +31,7 @@ classification: internal
+ |---|---|---|---|---|
+ | 1.0.0 | 2026-12-13 | 架构负责人 | 建立全新七阶段文档导航、角色入口和事实源规则 | 待评审 |
+ | 1.0.1 | 2026-12-13 | 架构负责人 | 将全链路审查手册纳入开发配置阶段 | 待评审 |
++| 1.0.2 | 2026-12-19 | 架构负责人 | 在架构设计阶段登记重构设计三件套（静态基线、设计方案、实施路线） | 待评审 |
+ 
+ ## 七阶段导航
+ 
+@@ -40,7 +41,7 @@ classification: internal
+ |---|---|---|
+ | 1. 商业分析 | [商业章程](business/business-case.md)、[干系人与范围](business/stakeholders-scope.md) | 为什么建设、服务谁、范围到哪里、商业与合规假设是什么 |
+ | 2. 需求分析 | [需求总纲](requirements/README.md)、[功能需求](requirements/functional.md)、[非功能需求](requirements/non-functional.md)、[数据需求](requirements/data.md)、[验收条件](acceptance-criteria.md)、[RTM](traceability-matrix.md) | 必须具备什么行为、如何验收、需求与设计和 AC 如何关联 |
+-| 3. 架构设计 | [架构导航](architecture/README.md)、[系统总览](architecture/system-overview.md)、[运行时模块](architecture/runtime-and-modules.md)、[数据流与集成](architecture/data-flow-and-integration.md)、[安全架构](architecture/security-architecture.md)、[威胁模型](architecture/threat-model.md)、[数据库说明书](database/README.md)、[详细设计](design/README.md)、[ADR](adr/README.md) | 系统如何组织、关键流程为何这样设计、数据与安全不变量如何保证 |
++| 3. 架构设计 | [架构导航](architecture/README.md)、[系统总览](architecture/system-overview.md)、[运行时模块](architecture/runtime-and-modules.md)、[数据流与集成](architecture/data-flow-and-integration.md)、[安全架构](architecture/security-architecture.md)、[威胁模型](architecture/threat-model.md)、[数据库说明书](database/README.md)、[详细设计](design/README.md)、[重构设计三件套](design/refactor/blueprint.md)、[ADR](adr/README.md) | 系统如何组织、关键流程为何这样设计、数据与安全不变量如何保证、全链路重构的目标与路线是什么 |
+ | 4. 开发配置 | [文档治理](engineering/document-control.md)、[开发环境](engineering/development-environment.md)、[配置管理](engineering/configuration-management.md)、[编码与评审](engineering/coding-and-review.md)、[全链路审查手册](engineering/review-playbook.md)、[CI/CD 门禁](engineering/ci-cd-and-quality-gates.md)、[开发规范](GuliangIAM-开发规范.md) | 如何准备环境、生成契约、按层实现、评审并通过流水线 |
+ | 5. 测试质量 | [测试策略](testing/test-strategy.md)、[测试计划](testing/test-plan.md)、[用例矩阵](testing/test-case-matrix.md)、[测试报告](testing/test-report.md) | 测什么、在什么环境测、覆盖哪些正常/异常/边界、实际结果如何 |
+ | 6. 部署运维 | [运维导航](operations/README.md)、[部署](operations/deployment.md)、[备份与灾备](operations/backup-and-dr.md)、[监控告警](operations/monitoring-and-alerting.md)、[故障手册](operations/runbook.md)、[回滚](operations/rollback.md)、[应急预案](operations/incident-response.md) | 如何发布、迁移、观测、恢复、回滚和处理安全或运行事故 |
+diff --git a/docs/design/README.md b/docs/design/README.md
+index 8e51919..2259805 100644
+--- a/docs/design/README.md
++++ b/docs/design/README.md
+@@ -1,7 +1,7 @@
+ ---
+ doc_id: GL-IAM-DES-001
+ title: 详细设计导航与锚点规则
+-version: 1.0.0
++version: 1.0.1
+ status: draft
+ owner: 架构负责人
+ approver: null
+@@ -24,6 +24,9 @@ downstream:
+ - GL-IAM-DES-007
+ - GL-IAM-DES-008
+ - GL-IAM-DES-009
++- GL-IAM-DES-010
++- GL-IAM-DES-011
++- GL-IAM-DES-012
+ related:
+ - docs/engineering/document-control.md
+ - docs/engineering/document-templates.md
+@@ -49,6 +52,7 @@ classification: internal
+ | 版本 | 日期 | 编制/修改角色 | 修改说明 | 评审/批准 |
+ |---|---|---|---|---|
+ | 1.0.0 | 2026-12-13 | 架构负责人 | 建立 DES-001 至 DES-009 的域级详细设计导航、需求映射与唯一锚点规则 | 待评审 |
++| 1.0.1 | 2026-12-19 | 架构负责人 | 登记 DES-010 至 DES-012 重构设计三件套，修正追溯工具扫描根目录的过期表述 | 待评审 |
+ 
+ ## 设计集的位置
+ 
+@@ -68,6 +72,9 @@ classification: internal
+ | DES-007 | [平台基础设施](infrastructure/platform.md) | 平台技术负责人 | UoW、幂等、审计、Outbox、缓存、密钥、通知、Webhook、存储、同步器、任务与可观测支撑；INFRA、SEC、DATA、PRIV |
+ | DES-008 | [身份治理与企业身份](governance/identity-governance.md) | 治理技术负责人 | ReBAC、IGA/JIT/SoD/PAM、JML、B2B、Workload、风险、SSF、隐私、Actions；REBAC、IGA、B2B、WLI、RISK、PRIV、EXT |
+ | DES-009 | [管理控制台](frontend/console.md) | 前端技术负责人 | 路由、菜单、会话状态、服务端状态、API、权限、i18n、帮助、交互、可视化与测试；FE 及各域页面合同 |
++| DES-010 | [重构静态基线](refactor/static-baseline.md) | 架构负责人 | 技术栈、模块地图、数据结构、文档与门禁、依赖、构建实测与债务清单；作为重构设计的 As-Is 入口 |
++| DES-011 | [全链路重构设计方案](refactor/blueprint.md) | 架构负责人 | 目标架构、持久层抽象、迁移策略、异常与错误码、类型安全、Provider 统一入口、资料同步、登录注册视觉、四大安全审计与文档体系 |
++| DES-012 | [分阶段实施路线](refactor/roadmap.md) | 架构负责人 | 七阶段范围、验收标准、测试与覆盖率策略、提交计划、风险与依赖、度量口径 |
+ 
+ “负责人”是内容责任角色，不代表仓库已有人员任命，也不替代 `approver`。所有文件当前均为 `draft`、`approver: null`；完成域评审、安全评审和证据核验后，才能按文档治理规则批准。
+ 
+@@ -81,7 +88,7 @@ classification: internal
+ 4. 本 README 是导航文件，不设置设计锚点。正文、代码示例、YAML 和 related 字段都不得额外携带锚点标记。
+ 5. 需求或测试需要引用某份设计时，使用该唯一值；不得在旧 `docs/design/`、代码注释或另一篇文档中复制同一锚点形成第二定义。
+ 
+-`scripts/gen_traceability.py` 当前固定扫描旧 `docs/design/`，尚无切换到 `docs/design/` 的参数，不能把它的运行结果当成本目录的直接校验。本版已按上述规则逐项核对新目录的锚点数量和值；待追溯工具支持新根目录或完成旧文档归档后，再接入同一门禁并生成 RTM。旧 `docs/design/` 仅用于查找历史线索，不参与本目录的新锚点定义；在引用迁移完成前，本版不宣称全仓 RTM 已闭环。
++`scripts/gen_traceability.py` 的设计扫描根为 `docs/design/`，设计锚点经该脚本收录进 RTM；新增分组文件必须同时满足锚点唯一与表格行不被误识别为需求定义两条约束。`docs/design/refactor/` 下的重构三件套按同一规则登记锚点并已纳入 RTM。
+ 
+ ## 跨域设计约定
+ 
+diff --git a/docs/design/refactor/blueprint.md b/docs/design/refactor/blueprint.md
+new file mode 100644
+index 0000000..df29924
+--- /dev/null
++++ b/docs/design/refactor/blueprint.md
+@@ -0,0 +1,279 @@
++---
++doc_id: GL-IAM-DES-011
++title: 全链路重构设计方案
++version: 1.0.0
++status: draft
++owner: 架构负责人
++approver: null
++baseline: 9b93dda
++upstream:
++- GL-IAM-DES-010
++- GL-IAM-DES-001
++- GL-IAM-ARC-002
++- GL-IAM-ARC-005
++downstream:
++- GL-IAM-DES-012
++related:
++- docs/design/refactor/static-baseline.md
++- docs/design/refactor/roadmap.md
++- docs/design/iam/core.md
++- docs/design/frontend/console.md
++- docs/database/persistence-portability.md
++- docs/architecture/security-architecture.md
++- docs/GuliangIAM-开发规范.md
++- contracts/registries/provider-kinds.yaml
++- contracts/registries/errors.yaml
++- contracts/schema/20_identity.yaml
++- internal/app/providers/unified_registry.go
++- internal/platform/pagination/pagination.go
++- internal/infra/dialect/dialect.go
++- web/src/pages/providers/ProviderDetailPage.tsx
++- web/src/shared/ui/ResourceFormPage.tsx
++classification: internal
++---
++
++# 全链路重构设计方案
++
++| 版本 | 日期 | 编制/修改角色 | 修改说明 | 评审/批准 |
++|---|---|---|---|---|
++| 1.0.0 | 2026-12-19 | 架构负责人 | 基于静态基线给出目标架构、持久层、迁移、异常、类型安全、Provider 统一入口、资料同步、登录注册视觉、安全审计与文档体系方案 | 待评审 |
++
++设计锚点：[DESIGN:refactor/blueprint]
++
++## 1. 目标架构与模块边界
++
++### 1.1 保持不变的部分
++
++重构不改变既有架构承诺：模块化单体、Clean Architecture 四层单向依赖、PostgreSQL 为唯一升级基线、无 ORM、声明式 Schema 生成 DDL、OpenAPI 由路由声明生成。这些是 ADR-001、ADR-002、ADR-006、ADR-012、ADR-022 的既有决策，不属本次可变更范围。
++
++同理，`domain → app → infra → transport` 的依赖方向、`platform` 横切定位、`bootstrap` 组合根职责、IAM/AI/Commerce 三上下文边界（ADR-039）全部保留。本次重构是“在既有骨架内收敛横切能力”，不是重新分层。
++
++### 1.2 需要新增的横切层
++
++现状的重复与不一致集中在“每个模块各自实现同类横切逻辑”，因此目标架构新增四个受门禁约束的横切构件，其他模块只允许使用、不允许绕开。
++
++| 构件 | 落位 | 职责 | 现状问题 |
++|---|---|---|---|
++| 查询构造器 | `internal/infra/postgres/querykit`（新增） | 生成 SELECT/COUNT/ORDER/LIMIT 片段，标识符白名单取自 Schema | 各仓储手写 WHERE 与 count SQL，谓词两处维护 |
++| 字段能力描述 | `contracts/registries/provider-fields.yaml`（新增） | 声明每类 Provider 的字段分组、必填、密级、校验 | 三套前端字段与三套后端校验 |
++| 资料字段策略 | `internal/domain/users/profile_policy.go`（新增） | 以字段为单位的可写性策略（自助/管理面） | 两条写路径各自校验 |
++| 品牌投影 | `web/src/shared/lib/branding.ts`（新增） | 把应用 UI 配置解析为唯一品牌描述符与主题令牌 | 登录、注册、定制页各自解析 |
++
++新增构件必须是“薄”的：不引入框架、不改变领域模型、不新增运行时依赖。任何构件若需要超过 300 行核心逻辑，应重新评估是否可直接复用现有 `pagination`、`dialect`、`errors` 包。
++
++### 1.3 边界规则（新增门禁口径）
++
++1. `internal/infra/**` 之外禁止出现 SQL 字面量（沿用现有 Rule 10 基线 0，`check-layers.sh`）。
++2. 仓储内的 SQL 标识符拼接只允许出现在 `querykit`；其他包出现 `fmt.Sprintf` 拼接 SQL 一律判失败。
++3. Provider 的子类型差异只允许表达在注册表与适配器中，`transport` 层不得出现按 kind 分支的字段校验。
++4. 前端页面不得直接解析应用 UI 配置 JSON，必须经品牌投影。
++
++## 2. 持久层统一抽象
++
++### 2.1 现状事实
++
++`internal/platform/pagination/pagination.go` 已统一 `ClampPageSize`、`ClampPage`、`Offset` 三个语义；`internal/infra/dialect` 已抽象 `Limit(offset, limit)` 的方言差异；`internal/domain/uow` 已抽象事务访问器。缺口在“查询谓词与列清单的构造”：`internal/infra/postgres/users/repository_list.go` 等仓储把过滤条件分别拼进 list SQL 与 count SQL，`internal/infra/syncer/database_syncer.go` 是少数需要动态表名/列名的位置，靠 `isValidIdentifier` 白名单兜底。
++
++### 2.2 目标抽象
++
++```
++internal/infra/postgres/querykit
++├── query.go      // Query：Select/From/Where/Args/Order/Limit 的唯一装配点
++├── filter.go     // Filter：列白名单 + 操作符枚举 + 参数占位符
++├── order.go      // Order：列白名单 + 方向枚举，未知列拒绝而不是静默忽略
++├── page.go       // 复用 platform/pagination，输出 LIMIT/OFFSET 片段
++└── batch.go      // BulkInsert：分块多行 VALUES，块大小 500
++```
++
++关键接口（示意，落地时以代码为准）：
++
++```go
++type ListSpec struct {
++	Table   Table                 // 来自 Schema 生成的白名单
++	Columns []Column              // 显式列，禁止 SELECT *
++	Filter  Filter                // 列白名单 + 操作符
++	Order   Order                 // 列白名单 + 方向
++	Page    pagination.Params
++}
++
++type Result[T any] struct {
++	Items []T
++	Total int
++}
++
++func List[T any](ctx context.Context, q Querier, spec ListSpec, scan func(rows pgx.Rows) (T, error)) (Result[T], error)
++```
++
++设计要点：
++
++1. **谓词单一来源**：`Filter` 编译一次，同时用于 `SELECT` 与 `COUNT(*)`，从结构上消除两处不一致。
++2. **标识符白名单**：`Table`/`Column` 由 Schema 生成器产出（与 `db/postgresql` 同源），非白名单列在编译期无法表达；`syncer` 这类必须动态的场景改为调用 `querykit.Ident(name)`，其内部保留现有正则校验。
++3. **参数化唯一路径**：值一律走占位符参数，`querykit` 不提供值插值 API。
++4. **批量**：`BulkInsert` 统一分块与冲突策略（`ON CONFLICT DO NOTHING`/`DO UPDATE` 由枚举指定），用于审计、Outbox、计量等高写入表。
++5. **可选游标**：对 `audit_events`、`metering_*` 这类高偏移表提供 `Order+Cursor` 变体，避免深翻页。
++6. **方言**：`querykit` 只产出 PostgreSQL 片段，MySQL 仓储走 `dialect` 的等价实现，不共享字符串。
++
++### 2.3 索引、外键与完整性
++
++结构完整性继续以声明层为准（258 个索引、267 个外键、123 个 CHECK）。本次补充三条治理规则：外键列必须有支撑索引（现有 `scripts/check-fk-coverage.py` 扩为强制）；高频列表过滤列必须有覆盖索引（以 `idx_providers_org_category` 为范式）；唯一约束必须先证明业务唯一性，禁止用唯一索引替代业务校验。
++
++### 2.4 验收标准
++
++| 判据 | 目标 |
++|---|---|
++| 仓储内 `fmt.Sprintf` SQL | 0（`querykit` 与 `syncer` 白名单除外，并列入允许清单） |
++| list 与 count 谓词一致性 | 100% 由同一 `Filter` 编译，新增单测覆盖 |
++| 列表端点分页语义 | 全部走 `pagination` + `querykit`，偏差须登记例外 |
++| 批量写入 | 审计/Outbox/计量三处使用 `BulkInsert` |
++| 门禁 | `check-sql-columns.py`、`check-sql-portability.sh`、`check-fk-coverage.py` 全绿 |
++
++## 3. 版本化迁移策略
++
++现状已具备声明式生成、配对回滚与校验和账本（`guliangiam.schema_migrations`），本次不重造，只补三类缺口。
++
++1. **扩展-收缩三段式**：破坏性列变更禁止单版本完成。步骤固定为“新增可空列/新表 → 双写并回填 → 切换读 → 删除旧列”，每段独立版本、独立回滚，任何一段失败都能停在可用状态。
++2. **结构迁移内 DML 归零**：`V31`、`V32` 是用户单独批准的窄例外，声明在 Schema YAML 中并由 `check-migrations.sh` 逐语句限定。后续回填一律走显式数据迁移裁决，不新增结构内 DML。
++3. **迁移可预演**：新增 `cmd/migrate plan`（只输出待应用版本、影响对象、预估锁级别）与 `cmd/migrate verify`（对账本与文件校验和），使发布前能回答“这一步会锁哪张表”。
++
++回滚策略保持“配对 down 脚本 + 应用版本可回退 + 数据不回滚”的既有原则：结构可回退，业务数据以备份恢复为准，禁止在 down 脚本里写数据删除。
++
++验收判据：迁移重放两次幂等；`check-migrations.sh` 零违规；每个版本 `execution_ms` 与锁级别有记录；破坏性变更在评审单中必须附三段式分解。
++
++## 4. 统一异常与错误码
++
++现状已统一到 `internal/platform/errors` 与 `route.WriteError` 系列，问题是“错误码集合靠人工同步”。目标方案：
++
++1. **单一错误码表**：`contracts/registries/errors.yaml` 作为唯一来源，生成 Go 常量（`internal/platform/errors/codes_gen.go`）与前端类型（`web/src/shared/api/error-codes.ts`），两侧都禁止手写字符串。
++2. **协议面隔离**：管理面/认证面走 `route.WriteError`，OAuth 走 `WriteOAuthError`/`WriteProtocolError`/`WriteResourceError`，SCIM 走 `WriteSCIMError`，映射表按 surface 分开，禁止跨面复用响应契约。
++3. **异常分类**：`InvalidArgument`、`Unauthenticated`、`PermissionDenied`、`NotFound`、`Conflict`、`FailedPrecondition`、`RateLimited`、`Unavailable`、`Internal` 九类与 HTTP 状态一一对应，新增错误码必须声明所属类与可重试性。
++4. **前端呈现**：`useMutationError` 按 status 与 code 分发；所有错误必须落到用户可读文案（i18n key），未登记 code 走兜底文案并记日志，禁止把后端 `detail` 直出。
++
++验收判据：Go 侧无字面量错误码；前端无未登记 code；`check-errors.py` 与新增的 `check-error-codes-sync.py` 全绿；异常路径单测覆盖每类至少一例。
++
++## 5. 类型安全（消除 any 与隐式转换）
++
++### 5.1 前端
++
++现状基础良好：`strict: true`，`typescript/no-explicit-any` 已设为 error，`web/src` 中 `any` 仅 1 处，`as any` 1 处，`@ts-ignore` 0 处。剩余风险在索引访问与可选属性，以及少数 `as unknown as` 断言。
++
++目标：分两步开启 `noUncheckedIndexedAccess` 与 `exactOptionalPropertyTypes`，先修 `shared/api` 与 `shared/ui`，再扩到 `pages`；禁止 `as unknown as`（用 oxlint `no-restricted-syntax` 拦截），确需断言处必须附带原因注释与单测。响应类型继续以 zod schema 为源（`web/src/shared/api/iam/user.ts` 已用 `z.infer`），表单值类型由 schema 推导，不再手写平行接口。
++
++### 5.2 后端
++
++`any` 出现 7,287 次、`map[string]any` 3,336 处，绝大多数集中在元数据、JSON 列、第三方响应解析。目标不是清零，而是**建立允许清单与收紧边界**：
++
++1. 新增 `contracts/registries/type-safety.yaml`，按包登记允许的动态类型用途与数量上限。
++2. 领域层禁止 `map[string]any` 承载业务字段，必须定义结构体；JSON 列改为 `json.RawMessage` + 显式解码函数。
++3. transport 层 DTO 禁止 `any` 字段，未知字段用 `json.RawMessage` 透传并显式校验。
++4. 以 `go vet` + 自定义静态检查统计越界数量，超基线即失败。
++
++验收判据：领域层 `map[string]any` 为 0；transport 层 `any` 为 0；允许清单与实测一致；前端 `any` 与 `as any` 均为 0 且两项 TS 严格开关开启。
++
++## 6. Provider 统一新建入口与差异化参数框架
++
++### 6.1 现状
++
++后端已有统一服务 `internal/app/providers/`（`UnifiedService`、`unified_registry.go`、`delegated.go`）与统一路由 `/api/v1/providers`；`contracts/registries/provider-kinds.yaml` 用 `managed_via` 声明哪些 kind 由专用子系统托管（`ldap`、`captcha_*`、`faceid`、`aliyun_face_body`）。但这仍意味着三张专用表（`captcha_providers`、`face_id_providers`、`notification_providers`）与三套 CRUD 路由并存：`/api/v1/captcha-providers`、`/api/v1/face-id-providers`、`/api/v1/notification-providers`。前端已经把这些新建入口重定向到 `/providers/new?category=...`（`web/src/app/router/security-routes.tsx`、`provider-create-redirect.test.tsx`），但详情页仍是三个独立组件（`CaptchaProviderDetailPage`、`FaceIdProviderDetailPage`、`NotificationProviderDetailPage`），各自维护 patch payload 与字段组件。
++
++结论：入口层已统一，**写入路径与字段定义未统一**，这才是本项要解决的核心。
++
++### 6.2 目标设计
++
++1. **单一写入路径**：所有 Provider 创建/更新都经 `UnifiedService`，专用端点改为“兼容外壳”——保留路径与权限键，内部委托统一服务，不再各自实现校验与持久化。
++2. **字段能力注册表**：新增 `contracts/registries/provider-fields.yaml`，按 kind 声明字段组（连接、凭据、路由、策略）、必填、密级、校验器与 UI 控件类型。后端据此生成校验，前端据此渲染，两侧不可能再漂移。
++3. **适配器端口**：为 `captcha`、`faceid`、`notification` 三类定义 `NativeStore` 端口（创建/读取/更新/删除 + 连接测试），由 `internal/infra/postgres` 实现，统一服务通过端口写入专用表；现有 `createNativeDetail` 分支收敛为端口调用。
++4. **单一面向前端的详情契约**：`GET /api/v1/providers/{id}` 返回 `family/kind/variant` 与按注册表裁剪后的字段集合，专用详情页只保留“类型特有面板”，公共壳、权限、审计、测试连接按钮复用统一组件。
++5. **权限键收敛**：三类专用权限键并入 `providers:*` 体系，旧键保留为别名并在 OpenAPI 标记 deprecated，避免一次性破坏现有策略。
++
++### 6.3 分步落地
++
++第一步（不改行为）：新增字段注册表与生成器，前端改为注册表驱动渲染，保持现有端点。第二步：专用端点内部委托统一服务，双写校验并行对比，差异记日志。第三步：删除重复校验与重复持久化代码，专用端点仅做字段裁剪。第四步：清理前端三个详情页的重复 payload 逻辑。
++
++### 6.4 验收标准
++
++| 判据 | 目标 |
++|---|---|
++| 创建入口 | 仅 `/providers/new` 一个，旧路径全部重定向且无独立表单逻辑 |
++| 写入实现 | 三类专用表的写入只经 `UnifiedService` + `NativeStore` |
++| 字段定义 | 前端与实际校验 100% 来自 `provider-fields.yaml` |
++| 权限键 | 单一族 `providers:*`，旧键 deprecated 且有兼容测试 |
++| 测试 | 四类 Provider（身份/验证码/人脸/通知）各覆盖创建、编辑、测试连接、删除成功与失败路径 |
++
++## 7. `/account` 与用户管理详情的数据同步
++
++### 7.1 现状差异
++
++自助资料页走 `GET/PATCH /api/v1/auth/profile`（`internal/transport/http/api/v1/users/chi_selfservice.go`），管理面走 `GET /api/v1/users/{id}` 与 `PUT /api/v1/users/{id}/profile`（`internal/transport/http/api/v1/users/routes.go`）。三条事实导致不一致：更新语义不同（PATCH 部分合并 vs PUT 整体替换）；可写字段集合不同；前端两个页面各自维护字段映射与校验，`AccountPage` 与 `UserDetailPage` 无共享表单。
++
++### 7.2 目标设计
++
++1. **单一领域策略**：新增 `profile_policy.go`，以字段为单位声明 `self` 与 `admin` 两种可写性（如 `displayName` 两者可写，`email` 自助需验证，`status` 仅管理面），两条用例都调用同一 `ApplyProfilePatch(policy, patch)`。
++2. **统一写入语义**：内部统一为“字段级补丁”，对外保留 PATCH（自助）与 PUT（管理面）两种 HTTP 语义，但 PUT 在服务端展开为全字段补丁，避免两套合并逻辑。
++3. **共享审计**：两条路径写同一审计事件类型，`actor_kind` 区分 `self`/`admin`，字段级差异入审计明细，凭据字段永不入审计。
++4. **前端复用**：抽出 `ProfileFormFields`（`web/src/shared/ui`）承载字段渲染与校验，`AccountPage` 与 `UserDetailPage` 共用；zod schema 单份；保存后统一失效 `user` 与 `profile` 两个 query key，保证两页切换数据一致。
++5. **一致性校验**：新增契约测试，对同一组共享字段分别走自助与管理面路径，断言落库结果与审计事件一致。
++
++### 7.3 验收标准
++
++字段可写性矩阵成文并进注册表；两条路径共享校验与写入实现；共享字段落库结果一致；两页共用表单组件且无重复映射；审计事件可区分 actor 且无敏感字段。
++
++## 8. 登录、注册与应用界面定制的视觉交互
++
++### 8.1 现状
++
++`LoginPage`、`SignupPage` 共用 `LoginShellLayout`，后者直接消费应用配置字段（`formCss`、`customCss`、`headerHtml`、`footerHtml`、`formBackgroundUrlMobile`、`formOffset` 等）；定制页 `web/src/pages/applications/tabs/UiCustomizationTab.tsx` 编辑同一批字段并做预览。问题在于三处各自解析、各自拼接，样式与交互状态（错误、加载、禁用、移动端断点）没有统一规范。
++
++### 8.2 目标设计
++
++1. **品牌投影单点**：`branding.ts` 把应用 UI 配置解析为 `Branding` 描述符（logo、主色、背景、页眉页脚、CSS 块、登录项顺序、移动端覆盖），登录/注册/定制预览三个消费点只接受该描述符。
++2. **主题令牌单点**：由 `Branding` 生成 Ant Design `ConfigProvider` token 与 CSS 变量，禁止页面内写死颜色与像素；现有硬编码值逐步迁移到令牌。
++3. **交互规范**：统一表单宽度与间距节奏；统一提交态（loading、禁用、二次点击保护、重复提交幂等键）；统一错误展示（字段级 + 表单级 + 可重试）；补键盘可用性（Enter 提交、Tab 顺序、可见焦点环）与 caps-lock 提示；移动端断点统一为 768/1024。
++4. **预览即真实**：定制页预览复用登录页渲染组件，而不是另写一套预览 DOM，消除“预览与线上不一致”。
++5. **参考 Casdoor 的范围限定**：借鉴其“应用级品牌配置 + 登录项可编排 + 内置预览”的产品结构，不引入其配置字段命名、不复制其前端框架，字段仍以本项目 `applications` 表与 `app_form_config` 为准。
++
++### 8.3 验收标准
++
++三个消费点使用同一 `Branding` 描述符；页面内无新增硬编码色值；登录/注册在 1440 与 390 两个视口下视觉回归通过；a11y 用例（标签、焦点、错误朗读）通过；定制页预览与登录实渲染为同一组件。
++
++## 9. 四大安全审计基线
++
++四份子报告必须各自独立结论，不允许合并成一份“总体安全良好”。基线如下，证据级别按 L1–L6 标注。
++
++| 维度 | 检查对象 | 主要证据 | 通过判据 |
++|---|---|---|---|
++| 代码安全 | 编码规范、依赖风险、注入、入参边界 | gosec、`pnpm audit`、`check-api-params.py`、`querykit` 白名单、动态 SQL 允许清单 | 高危 0、中危 0 或全部有处置记录；入参边界在 transport 层全覆盖 |
++| 信息安全 | 敏感信息存储与传输、细粒度权限、认证与会话 | 凭据脱敏门禁、TLS 配置、`scopeauthorizer`、会话状态机、令牌绑定 | 无明文凭据落库；越权路径全部拒绝；会话撤销可验证 |
++| 功能安全 | 异常处理、降级、故障恢复、边界兼容 | 错误码覆盖、超时/重试/熔断、Outbox 重放、迁移回滚 | 每类异常有确定响应；降级有开关与告警；故障恢复有演练记录 |
++| 数据安全 | 采集、存储、传输、销毁、合规 | 字段密级、加密存储、保留策略、DSAR 流程、备份加密 | 每个 PII 字段有密级与保留期；删除请求链路可执行可审计 |
++
++审计方法统一为“清单驱动 + 抽样取证 + 复现脚本”：每项结论必须能指向具体文件、路由或表，并附可重跑命令；无法取得 L6 的项写“未验证”，不写“通过”。
++
++## 10. 七阶段文档体系与模板要素
++
++文档体系已存在（`docs/README.md` 为导航，129 份受控文档，40 篇 ADR），本次不重建，只做三件事：
++
++1. **闭合证据链**：把 `.trae/documents/sdlc-evidence/*` 中被 37 份文档引用的证据迁入仓库受控目录（建议 `docs/evidence/`，纳入版本管理），或删除引用并以当前代码事实替代；`check-doc-links.py` 必须零断链。
++2. **统一模板要素**：所有受控文档强制包含文档 ID、SemVer、状态、责任角色、代码基线、上下游引用、关联工件与版本记录表；模板本身以 `docs/engineering/document-templates.md` 为准，不另立新格式。本文与同批两份文档即按此格式产出。
++3. **基线与事实校准**：文档 `baseline` 必须指向可达提交；对不可对账的历史基线，统一重签为当前提交并在版本表说明；`docs/design/README.md` 第 84 行关于追溯工具根目录的过期表述一并修正。
++
++轻量化裁剪原则：每阶段只保留“最小决策信息集”——目标、约束、决策、证据、风险、验收；不复制 Schema、路由、错误码、环境变量全量清单，链接到注册表与生成物。
++
++## 11. 非目标、替代方案与风险
++
++非目标：不拆分微服务；不引入 ORM；不改 PostgreSQL 基线；不重写协议实现（OAuth2/OIDC/SAML/CAS/SCIM/LDAP）；不新增业务模块（含国家网络身份认证能力）；不做大爆炸式前端重写。
++
++已否决的替代方案：全仓 `any` 清零（成本高、收益低，改为允许清单）；Provider 三表物理合并（迁移风险高于收益，改为统一写入路径 + 端口）；前端整体换框架（与“不新增模块、统一体验”目标冲突）。
++
++主要风险与缓解：统一写入路径期间存在双写校验窗口，需并行运行并保留回退开关；`noUncheckedIndexedAccess` 开启会在 `pages` 产生较大改动面，按目录分批并保持每批可编译；文档证据迁移会改变大量 `related` 字段，需一次性批量修正并跑链接门禁；覆盖率从 38% 提升到 60% 需要真实补测，不能靠阈值调整。
++
++## 12. 需求与设计映射
++
++| 设计主题 | 关联需求族 | 说明 |
++|---|---|---|
++| Provider 统一入口 | PROV-001～009 | 配置、能力元数据、测试连接、密钥状态与轮换 |
++| 用户资料一致性 | USER-001～021 | 自助资料与管理面资料同源 |
++| 登录注册与品牌 | AUTH 族、FE 族 | 认证入口交互与前端一致性 |
++| 持久层与迁移 | INFRA 族、DATA 族 | 仓储抽象、迁移与数据完整性 |
++| 安全审计 | SEC 族 | 四大维度基线与证据 |
++
++上述编号均为 `docs/requirements/` 中的既有定义，本文只做映射，不改写语义。
+diff --git a/docs/design/refactor/roadmap.md b/docs/design/refactor/roadmap.md
+new file mode 100644
+index 0000000..462e04c
+--- /dev/null
++++ b/docs/design/refactor/roadmap.md
+@@ -0,0 +1,183 @@
++---
++doc_id: GL-IAM-DES-012
++title: 分阶段实施路线与质量门禁
++version: 1.0.0
++status: draft
++owner: 架构负责人
++approver: null
++baseline: 9b93dda
++upstream:
++- GL-IAM-DES-010
++- GL-IAM-DES-011
++- GL-IAM-ENG-005
++downstream:
++- GL-IAM-TST-001
++- GL-IAM-REL-001
++related:
++- docs/design/refactor/blueprint.md
++- docs/design/refactor/static-baseline.md
++- docs/engineering/ci-cd-and-quality-gates.md
++- docs/engineering/review-playbook.md
++- docs/testing/test-strategy.md
++- docs/testing/test-plan.md
++- docs/release/release-plan.md
++- .github/workflows/ci.yml
++- scripts/verify-docs.sh
++- contracts/registries/known-red.yaml
++- contracts/registries/open-items.yaml
++classification: internal
++---
++
++# 分阶段实施路线与质量门禁
++
++| 版本 | 日期 | 编制/修改角色 | 修改说明 | 评审/批准 |
++|---|---|---|---|---|
++| 1.0.0 | 2026-12-19 | 架构负责人 | 按“文档体系 → 数据库持久层 → 全量重构 → 专项优化 → 测试与 CI → 四大安全审计 → 四维自检验收”拆分阶段、验收与提交计划 | 待评审 |
++
++设计锚点：[DESIGN:refactor/roadmap]
++
++## 1. 路线总则
++
++### 1.1 阶段顺序不可交换
++
++七个阶段存在硬依赖：文档体系不闭合则后续验收无追溯锚点；持久层不统一则代码重构会反复改同一批仓储；专项优化依赖统一写入路径；覆盖率提升依赖重构后的可测结构；安全审计依赖稳定实现；四维自检只能最后做。任何阶段跳步都会把返工成本推给后一阶段。
++
++### 1.2 每阶段的固定要素
++
++每个阶段必须产出六项内容：范围与涉及文件、验收标准（可机器判定）、测试与覆盖率策略、提交计划（批次与信息）、风险与依赖、未验证边界。缺任一项不得进入下一阶段。
++
++### 1.3 提交纪律
++
++使用独立工作分支（当前为 `feature/refactor-design-blueprint`，后续阶段各自开分支：`feature/refactor-persistence`、`feature/refactor-provider-unified`、`feature/refactor-profile-sync`、`feature/refactor-auth-branding`、`feature/refactor-test-ci`、`feature/refactor-security-audit`）。提交遵循 Conventional Commits，scope 用 kebab-case；每批只 stage 明确文件，禁止 `git add -A`；每批独立验证、独立报告；不推送远端，不绕过 hooks。
++
++### 1.4 全局门禁基线
++
++每批至少执行：`go build ./...`、`go vet ./...`、`go test ./... -count=1`（无库时限定可跑包并声明）、`bash scripts/check-layers.sh`、`bash scripts/check-module-boundaries.sh --strict`、`bash scripts/check-migrations.sh`、`python3 scripts/check_sdlc_docs.py --root docs`、`python3 scripts/check-doc-links.py`。涉及前端再加 `pnpm typecheck/lint/format:check/test --run/build`。`known-red.yaml` 基线只降不升，任何调整须同批写 `CHANGELOG.md`。
++
++## 2. 阶段一：文档体系与基线闭合
++
++范围：闭合被 `.trae/` 排除的证据引用，重签文档基线，修正过期表述，补齐重构设计三件套的导航与追溯。
++
++涉及文件：`docs/design/refactor/*`（新增）、`docs/design/README.md`、`docs/README.md`、`docs/engineering/document-templates.md`（如需补充模板要素）、引用 `.trae/documents/sdlc-evidence/*` 的 37 份文档、`docs/traceability-matrix.md`（生成物，经 `gen_traceability.py` 重生成）、`CHANGELOG.md`。
++
++主要动作：把仍有效的证据迁入仓库受控目录并在文档中改指向；失效证据删除引用并改引当前代码锚点；`baseline` 统一为可达提交；修正 `docs/design/README.md` 第 84 行关于追溯根目录的过期表述与 `web/vitest.config.ts` 的套件规模注释。
++
++验收标准：`check-doc-links.py` 零断链；`check_sdlc_docs.py --root docs` 零问题；`gen_traceability.py --check` 零差异；每份受控文档含文档 ID、版本记录、责任人、关联工件、状态。
++
++测试与覆盖率策略：本阶段不涉及代码覆盖率；以文档门禁替代表达性验证，新增锚点必须可被 RTM 收录。
++
++提交计划：一批 `docs(refactor): add as-is baseline and target blueprint`；一批 `docs(governance): close sdlc evidence references and rebase document baseline`；一批 `chore(docs): regenerate traceability matrix`（仅生成物）。
++
++风险与依赖：证据迁移会触碰大量 `related` 字段，需一次性批量改并跑链接门禁；历史证据若确认仅存于已删除目录，必须降级为“未验证”表述而不是伪造路径。
++
++## 3. 阶段二：数据库与持久层
++
++范围：引入 `querykit`，收敛 list/count 谓词，统一批量写入，固化标识符白名单与迁移预演能力。
++
++涉及文件：`internal/infra/postgres/querykit/*`（新增）、`internal/infra/postgres/**`（逐个仓储改造）、`internal/infra/dialect/*`、`internal/platform/pagination/*`（复用不重写）、`internal/infra/syncer/database_syncer.go`、`cmd/migrate/*`、`scripts/check-sql-columns.py`、`scripts/check-fk-coverage.py`、`scripts/gen_schema.py`。
++
++主要动作：先在小范围仓储（如 `internal/infra/postgres/audit`、`outbox`）试点 `querykit` 并用单测证明 list 与 count 谓词一致；再按域批量替换；`syncer` 的动态标识符改走 `querykit.Ident`；新增 `migrate plan`、`migrate verify`；补齐外键支撑索引。
++
++验收标准：仓储内 `fmt.Sprintf` SQL 为 0（允许清单除外）；所有列表端点使用统一分页；`check-sql-columns.py`、`check-sql-portability.sh`、`check-fk-coverage.py` 全绿；迁移重放两次幂等。
++
++测试与覆盖率策略：`querykit` 单测覆盖每类操作符、空值、越界分页、非法列名拒绝；仓储改造配套表驱动测试；数据库用例在提供隔离库后跑 `-p=1` 串行；无库时以 `sqlmock` 与生成 SQL 快照替代，并标注未验证边界。
++
++提交计划：`refactor(infra): introduce querykit and migrate audit repositories`；`refactor(infra): migrate provider and user repositories to querykit`；`feat(migrate): add plan and verify subcommands`；`test(infra): add query predicate parity tests`。
++
++风险与依赖：依赖隔离数据库才能证明真实 SQL 正确性，当前环境缺 PostgreSQL，属于阶段阻塞项；大批量仓储替换需按域分批，避免单批 diff 超过评审阈值。
++
++## 4. 阶段三：全量代码重构与标准化
++
++范围：按域逐个收敛重复实现、消除类型逃逸、统一错误码来源，保持行为不变。
++
++涉及文件：`internal/domain/**`（去除业务字段的 `map[string]any`）、`internal/app/**`、`internal/transport/**`（DTO 去 `any`）、`internal/platform/errors/*` 与 `contracts/registries/errors.yaml`、`web/src/shared/api/**`、`web/tsconfig.app.json`、`web/.oxlintrc.json`、`contracts/registries/type-safety.yaml`（新增）。
++
++主要动作：错误码生成器落地并替换字面量；领域层引入结构体承载原动态字段；前端分批开启 `exactOptionalPropertyTypes` 与 `noUncheckedIndexedAccess`（先 `shared/`，再 `pages/`）；禁止 `as unknown as`；清理未使用导出与死代码。
++
++验收标准：领域层 `map[string]any` 为 0；transport 层 `any` 为 0；前端 `any`、`as any`、`@ts-ignore` 均为 0；`check-errors.py` 与错误码同步门禁全绿；`type-safety.yaml` 与实测数量一致。
++
++测试与覆盖率策略：每个域重构前后跑该域单测确保行为等价；错误码替换需补异常路径用例；前端严格开关按目录推进，每批必须 `typecheck` 通过后再进入下一目录。
++
++提交计划：按域拆分，例如 `refactor(domain): replace dynamic metadata with typed structs`、`refactor(errors): generate error codes from registry`、`refactor(web): enable exactOptionalPropertyTypes in shared`。
++
++风险与依赖：严格开关会暴露大量既有隐式假设，需预留“先修类型不改行为”的独立批次；错误码生成涉及前后端同步，必须同一批完成。
++
++## 5. 阶段四：专项优化
++
++范围：Provider 统一入口、用户资料同步、登录注册与界面定制体验。三项可并行但各自独立分支与验收。
++
++涉及文件：`internal/app/providers/*`、`internal/transport/http/api/v1/{providers,captchaproviders,faceidproviders,notificationproviders}/*`、`contracts/registries/provider-fields.yaml`（新增）、`contracts/registries/provider-kinds.yaml`、`internal/domain/users/*`、`internal/app/users/*`、`internal/transport/http/api/v1/users/*`、`web/src/pages/providers/*`、`web/src/pages/{account,users}/*`、`web/src/pages/auth/*`、`web/src/pages/applications/tabs/UiCustomizationTab.tsx`、`web/src/shared/ui/ProviderFields/*`、`web/src/shared/lib/branding.ts`（新增）。
++
++主要动作：Provider 按“注册表 → 委托 → 删除重复 → 清理前端”四步走；资料同步抽出字段策略与共享表单；登录注册与定制页统一品牌投影与交互规范。
++
++验收标准：见 [重构设计方案](blueprint.md) 第 6、7、8 节的判据；三项各自需要端到端用例，不能只用单测替代。
++
++测试与覆盖率策略：Provider 覆盖四类创建/编辑/测试连接/删除；资料同步覆盖自助与管理面双路径一致性；登录注册覆盖键盘操作、错误态、移动端视口与定制预览一致性。
++
++提交计划：`refactor(providers): drive provider forms from field registry`、`refactor(providers): delegate dedicated endpoints to unified service`、`refactor(users): share profile policy between self and admin paths`、`feat(web): unify application branding pipeline`。
++
++风险与依赖：Provider 改造期间存在双写校验窗口，需保留回退开关与差异日志；资料同步涉及既有 API 语义（PATCH/PUT），不得改变对外行为；品牌统一会影响大量快照测试，需同批更新快照并人工核对。
++
++## 6. 阶段五：测试与 CI
++
++范围：把覆盖率提升到目标线，补齐接口集成覆盖，产出可视化报告，强化失败阻断。
++
++涉及文件：`.github/workflows/ci.yml`、`web/vitest.config.ts`、`web/package.json`、`scripts/`（新增覆盖率汇总脚本）、各域 `*_test.go`、`web/src/**/*.test.tsx`、`docs/testing/*`。
++
++主要动作：后端把 Coverage gate 从 38 提升到 60，并按域拆分阈值避免“总量达标、关键域裸奔”；前端接入 coverage provider 并设 60 阈值；新增 operation 级接口覆盖统计（以 `openapi.yaml` 的 780 个 operation 为分母，统计有路由级测试证据的比例），目标 80%；CI 上传 HTML 覆盖率与测试摘要作为构建产物；测试失败即阻断合并。
++
++验收标准：后端总覆盖率 ≥ 60% 且核心域（`auth`、`users`、`providers`、`applications`）不低于总阈值；接口 operation 覆盖 ≥ 80%；前端覆盖率 ≥ 60%；CI 产出可视化报告可下载；失败即红。
++
++测试与覆盖率策略：优先补关键路径与拒绝路径，不为凑数写断言空洞的测试；数据库相关用例使用隔离库并串行；前端以行为测试为主，避免快照替代断言。
++
++提交计划：`test(backend): raise coverage to 60 percent with domain gates`、`test(web): add vitest coverage thresholds`、`ci: publish coverage artifacts and block on failure`。
++
++风险与依赖：接口覆盖率统计需要把 operation 与实际测试建立映射，初期以“有路由级测试文件的模块”为代理指标，逐步细化到 operation；数据库用例依赖隔离库环境。
++
++## 7. 阶段六：四大安全审计
++
++范围：代码安全、信息安全、功能安全、数据安全四份独立子报告与整改。
++
++涉及文件：`docs/` 下安全审计报告（按文档治理新增受控文档）、`tests/security/gosec-scan.sh`、`.gosecrc.json`、`contracts/registries/{permissions,tenant-isolation,security-readiness}.yaml`、`internal/platform/{crypto,ssrf,scopeauthorizer}`、`docs/architecture/{security-architecture,threat-model}.md`。
++
++主要动作：按 [重构设计方案](blueprint.md) 第 9 节基线逐项取证；高危与中危必须修复，低危形成处理记录与风险评估；引用现有门禁（凭据脱敏、RLS 策略内容、权限键、错误写出）作为机器证据；对无法取得 L6 的项目明确写“未验证”。
++
++验收标准：高危 0、中危 0 或全部有批准的风险接受记录；四份报告各自有范围、方法、发现、证据、结论、整改项；OPEN 项状态调整必须有证据支撑，不得为降低数量关闭。
++
++测试与覆盖率策略：安全用例覆盖越权、租户穿越、凭据泄漏、会话撤销、注入与 SSRF 拒绝路径；自动化扫描与人工审计结论分开表述。
++
++提交计划：`security(audit): add code security findings and remediation`、`security(audit): add information security review`、`security(audit): add functional safety and data lifecycle review`。
++
++风险与依赖：真实外部渠道与生产类配置不可用，相关结论只能到 L5；支付、短信、IdP 的凭据不得写入仓库。
++
++## 8. 阶段七：四维自检与验收报告
++
++范围：文档完整性、代码规范、测试通过率、功能一致性四维自检，输出成果清单与验收报告。
++
++涉及文件：`docs/release/acceptance-report.md`、`docs/release/delivery-validation-report.md`、`docs/testing/test-report.md`、`docs/design/refactor/*`（状态与版本更新）、`CHANGELOG.md`。
++
++主要动作：逐项核对交付物状态、校验结果与关联关系；把四维自检结果写入验收报告，明确“通过 / 有条件通过 / 不通过 / 待验收”；列出遗留风险与未验证边界；更新文档状态与版本表。
++
++验收标准：四维各有可重跑命令与结果；交付清单与仓库实际文件一一对应；未验证项显式列出；验收结论不把自动化通过等同于真实环境验收。
++
++测试与覆盖率策略：复用前六阶段的报告与产物，不重复跑全量门禁；对关键项做一次抽检复跑以证明结果可复现。
++
++提交计划：`docs(release): add four-dimension self-check and acceptance report`、`docs(changelog): record refactor programme completion`。
++
++风险与依赖：验收结论依赖前六阶段是否真实完成；若数据库与浏览器环境仍不可用，结论只能是“有条件通过”。
++
++## 9. 阶段依赖与阻塞矩阵
++
++| 阶段 | 依赖 | 当前阻塞 | 解除条件 |
++|---|---|---|---|
++| 文档体系 | 无 | `.trae` 证据缺失 | 证据迁入仓库或改引当前锚点 |
++| 数据库与持久层 | 文档基线 | 无 PostgreSQL/Docker | 提供隔离库 DSN |
++| 全量重构 | 持久层试点通过 | 无 | 试点仓储改造合入 |
++| 专项优化 | 统一写入路径 | 无 | 阶段三错误码与类型改造完成 |
++| 测试与 CI | 重构后结构稳定 | 前端锁文件损坏（D1） | 修正 `web/pnpm-lock.yaml` 并固定 pnpm 版本 |
++| 安全审计 | 实现稳定 | 外部渠道凭据缺失 | 按渠道提供沙箱凭据 |
++| 四维自检 | 前六阶段 | 同上 | — |
++
++## 10. 度量口径
++
++覆盖率以 `go tool cover -func` 总语句覆盖率与分域覆盖率为准，前端以 vitest coverage 报告为准；接口覆盖率以 `openapi/openapi.yaml` 的 operation 数为分母，以有路由级测试证据的 operation 数为分子，映射关系单独登记并随路由变更同步；文档完整性以 `check_sdlc_docs.py` 与 `check-doc-links.py` 为准；功能一致性以专项优化的端到端用例结果为准。任何指标都不得用调整阈值的方式达成。
+diff --git a/docs/design/refactor/static-baseline.md b/docs/design/refactor/static-baseline.md
+new file mode 100644
+index 0000000..b7bf6cd
+--- /dev/null
++++ b/docs/design/refactor/static-baseline.md
+@@ -0,0 +1,208 @@
++---
++doc_id: GL-IAM-DES-010
++title: 全链路重构静态基线与债务盘点
++version: 1.0.0
++status: draft
++owner: 架构负责人
++approver: null
++baseline: 9b93dda
++upstream:
++- GL-IAM-DES-001
++- GL-IAM-ARC-001
++- GL-IAM-ARC-002
++- GL-IAM-ENG-001
++- GL-IAM-ENG-005
++downstream:
++- GL-IAM-DES-011
++- GL-IAM-DES-012
++related:
++- AGENTS.md
++- go.mod
++- web/package.json
++- contracts/schema
++- contracts/registries/open-items.yaml
++- contracts/registries/known-red.yaml
++- openapi/openapi.yaml
++- docs/requirements/functional.md
++- docs/engineering/review-playbook.md
++- scripts/gen_schema.py
++- scripts/gen_traceability.py
++- .github/workflows/ci.yml
++classification: internal
++---
++
++# 全链路重构静态基线与债务盘点
++
++| 版本 | 日期 | 编制/修改角色 | 修改说明 | 评审/批准 |
++|---|---|---|---|---|
++| 1.0.0 | 2026-12-19 | 架构负责人 | 建立重构设计阶段的 As-Is 静态基线：技术栈、模块地图、数据结构、文档与门禁、依赖、构建实测与债务清单 | 待评审 |
++
++设计锚点：[DESIGN:refactor/static-baseline]
++
++## 1. 范围、方法与证据口径
++
++本文是「先优化重构设计方案」阶段的第 1 份交付物，只回答“当前仓库是什么样、有哪些可复现的债务与阻塞”，不修改业务代码、不调整 Schema、不关闭开放项。目标架构与改造方案见 [重构设计方案](blueprint.md)，阶段化执行顺序见 [分阶段实施路线](roadmap.md)。
++
++证据分级沿用 [全链路审查手册](../../engineering/review-playbook.md) 的 L1–L6：L1 代码/文档锚点与可重跑搜索，L2 注册表一致性，L3 生成物与契约自洽，L4 需求到执行的路径推演，L5 安全不变量与拒绝路径，L6 真实进程/数据库/浏览器实测。本次实际获得了 L1、L2、L3 与部分 L6（Go 构建、单包测试、前端安装/类型检查/Lint/单测）；数据库、浏览器、外部渠道与部署因环境缺依赖未取得 L6。
++
++核对基线：`git log -1` = `9b93dda`，工作分支 `feature/refactor-design-blueprint`，仓库为浅克隆单提交，`origin/main` 指向同一提交。所有“当前值”均指该提交，不引用历史报告的结论。
++
++## 2. 技术栈与工具链
++
++| 维度 | 实测值 | 事实来源 | 说明 |
++|---|---|---|---|
++| 后端语言 | Go 1.27.4 | `go.mod` 第 3 行、`go version` | 工具链随模块自动下载，首次构建触发下载 |
++| HTTP 框架 | `go-chi/chi/v5 v5.5.0` | `go.mod` | 路由声明集中在各模块 `routes.go` |
++| 数据库访问 | `jackc/pgx/v5 v5.13.0`、`go-sql-driver/mysql v1.10.2` | `go.mod` | 无 ORM，遵循 ADR-006 |
++| 策略引擎 | `casbin/casbin/v3 v3.11.0` | `go.mod` | 租户边界见 ADR-003、ADR-016、ADR-036 |
++| 缓存/限流 | `redis/go-redis/v9`、`alicebob/miniredis`（测试） | `go.mod` | 限流见 ADR-019 |
++| 可观测 | OpenTelemetry、Prometheus client、Sentry | `go.mod` | 指标/追踪/告警骨架已引入 |
++| 前端框架 | React 19.3.1、Ant Design 6.7.3、Vite 8.4.2 | `web/pnpm-lock.yaml` | 依赖实际解析版本 |
++| TypeScript | 7.0.2（lock 解析值），`strict: true` | `web/tsconfig.app.json` | 未开启 `exactOptionalPropertyTypes`、`noUncheckedIndexedAccess` |
++| 包管理 | pnpm；`web/package.json` 声明 `12.29.0`，CI 固定 `12.18.0`，本机 `10.12.4` | `web/package.json`、`.github/workflows/ci.yml`、`pnpm -v` | 三处版本不一致，见 §10 债务 D10 |
++| Node | 22.23.4 | `node -v` | 与 CI `FRONTEND_NODE_VERSION: "22"` 一致 |
++| Python（门禁） | 3.13.5，依赖仅 `PyYAML>=6.0,<7` | `scripts/requirements.txt` | 系统 Python 受 PEP 668 保护，需 venv |
++
++## 3. 仓库规模与模块地图
++
++### 3.1 体量
++
++| 指标 | 数值 | 口径 |
++|---|---|---|
++| Go 文件 | 4,887 | `find . -name '*.go'`（排除 `web/`） |
++| Go 代码行 | 730,279 | 同上，全文行数 |
++| Go 测试文件 | 2,278 | `*_test.go`：测试文件占比约 46.6% |
++| 前端页面目录 | 67 | `web/src/pages/` 一级目录 |
++| 前端共享组件 | 157 | `web/src/shared/ui/` 条目数 |
++| 前端 Hook | 145 | `web/src/**/use*.ts(x)` |
++| 前端 API 模块 | 113 | `web/src/shared/api/**/*.ts` |
++| 前端测试文件 | 287 | `web/src/**/*.{test,spec}.{ts,tsx}` |
++| 受控文档 | 132 | `docs/**/*.md`，不含归档；含本次新增的重构三件套 |
++| ADR | 40 篇（ADR-001 至 ADR-040） | `docs/adr/*.md` |
++
++### 3.2 分层与域
++
++后端严格按 `domain → app → infra → transport` 分层，`platform` 为横切，`bootstrap` 为组合根。域的分布（目录数）如下，全部为代码事实：
++
++| 层 | 目录 | 代表模块 |
++|---|---|---|
++| 领域 | `internal/domain/` | `providers`、`users`、`organizations`、`sessions`、`tokens`、`payments`、`aigateway`、`rebac`、`scim`、`uow` |
++| 应用 | `internal/app/` | `auth`（161 个测试文件，最大测试簇）、`users`、`providers`、`applications`、`payments`、`aigateway`、`jml`、`cron` |
++| 基础设施 | `internal/infra/` | `postgres`（主仓储）、`mysql`、`dialect`、`syncer`、`idp`、`payment` |
++| 传输 | `internal/transport/http/api/v1/` | 75 个模块，55 个含 `routes_test.go` |
++| 横切 | `internal/platform/` | `errors`、`db`、`pagination`、`crypto`、`outbox`、`scopeauthorizer`、`tenantctx`、`ssrf` |
++| 组合根 | `internal/bootstrap/` | `runtime.go`、`chi.go`、`migrate.go`、`integrity.go`、`wire_*.go` |
++
++有界上下文由 ADR-039 约束（IAM 控制面 / AI / Commerce），门禁 `scripts/check-module-boundaries.sh --strict` 校验 A/B/C/D 四类违规。
++
++## 4. 数据与迁移现状
++
++### 4.1 声明式结构
++
++`contracts/schema/*.yaml` 是唯一结构事实源（ADR-022），实测规模：
++
++| 对象 | 数量 | 分布要点 |
++|---|---|---|
++| 表 | 165 | `20_identity` 36、`10_tenant` 16、`70_commerce` 16、`30_authz` 13、`75_ai_gateway` 10、`40_session` 10、`50_protocol` 8、`90_metering` 4、`00_platform` 4、`82_support` 3、`85_workload` 3、`80_governance` 36 |
++| 列 | 2,174 | 含 `revision` 乐观锁列、`created_at/updated_at` 隐式列 |
++| 索引 | 258 | 部分索引以 `predicate` 声明 |
++| 外键约束 | 267 | 以 `fk_constraints` 声明，另有 `referential-integrity.yaml` 注册表 |
++| CHECK 约束 | 123 | 枚举闭集主要由此承载 |
++
++Provider 相关表共 9 张，构成本次专项改造的关键事实：`providers`、`provider_configs`、`provider_secrets`、`captcha_providers`、`face_id_providers`、`notification_providers`、`llm_providers`、`llm_provider_health`、`application_provider_bindings`。
++
++### 4.2 迁移链
++
++`db/postgresql/` 共 32 个版本文件，`V1__guliangiam_schema_init.sql` 为基线，当前最高版本为 `V32__casbin_users_admin_backfill.sql`；`db/rollback/` 提供同名配对回滚。执行器 `internal/platform/db/migrate.go` 以 `guliangiam.schema_migrations` 记录 `kind/version/name/checksum/applied_at/execution_ms`，每个版本独立事务，已应用版本的校验和不可变。多方言产物位于 `db/mysql`、`db/gaussdb`、`db/kingbasees` 与 `db/generated`，由同一生成器派生。
++
++### 4.3 种子链
++
++仅 `db/seeds/V1__guliangiam_seed_init.sql` 一个种子版本，镜像到 `internal/bootstrap/seed_sql/`；另有历史数据富化版本 `V2__admin_profile_enrich.sql` 已被账本冻结、不可再编辑。种子与迁移的执行默认关闭，需显式 `-migrate`/`-seed`。
++
++## 5. API 与契约现状
++
++`openapi/openapi.yaml` 由路由声明生成（ADR-012），实测 565 条 path、780 个 operation。管理面、认证面、OAuth 协议面、SCIM 协议面使用不同的错误写出器（`route.WriteError`、`WriteOAuthError`、`WriteProtocolError`、`WriteResourceError`、`WriteSCIMError`），由 `scripts/check-errors.py` 校验。注册表共 25 份，其中 `open-items.yaml` 登记 131 条，当前仍为 open 的 41 条。
++
++## 6. 测试与质量门禁现状
++
++### 6.1 流水线
++
++`.github/workflows/` 共 5 条工作流：`ci.yml`（主）、`national-db-ci.yml`、`nightly-db.yml`、`release.yml`、`sync.yml`。主流水线分 `backend`、`p1-seed-verify`、`frontend`、`gates`、`linter` 及容器/扫描作业，其中 `gates` 作业串行执行约 30 个契约门禁（分层、模块边界、迁移、Schema 对齐、SQL 可移植、SQL 列漂移、错误写出、命名、注册表同步、生成物零差异、前端覆盖闭环、权限键、i18n、UI 接线、数据流、AC 追溯、OpenAPI 确定性、文档门禁、表单详情模式）。
++
++### 6.2 覆盖率
++
++| 维度 | 现状 | 目标（本次需求） | 差距 |
++|---|---|---|---|
++| 后端语句覆盖率 | CI 门禁 `>= 38`（`ci.yml` 的 Coverage gate） | 单元 60% | 门禁阈值低于目标 22 个百分点 |
++| 接口集成覆盖 | 55/75 个 transport 模块有 `routes_test.go`，780 个 operation 无逐条覆盖证据 | 80% | 缺 operation 级覆盖统计与报告 |
++| 前端覆盖率 | `web/vitest.config.ts` 未配置 coverage provider 与阈值；CI 只跑 `pnpm run test -- --run` | 单元 60% | 无采集、无阈值、无报告 |
++| 可视化报告 | 无 HTML 覆盖率产物上传 | 需要 | 缺失 |
++
++### 6.3 本次实测
++
++| 检查 | 命令 | 结果 |
++|---|---|---|
++| Go 构建 | `go build ./...` | 通过，首次含模块下载耗时 10m24s，退出码 0 |
++| Go 单包测试 | `go test ./internal/platform/pagination/... ./internal/platform/errors/...` | ok（两包全通过） |
++| 前端安装 | `pnpm install --frozen-lockfile` | **失败**：`ERR_PNPM_BROKEN_LOCKFILE` |
++| 前端安装（修正锁文件副本） | 临时副本删除锁文件首段后 `pnpm install` | 通过，19.7s，773 个包解析 |
++| 前端类型检查 | `pnpm typecheck`（临时副本） | 通过，退出码 0 |
++| 前端 Lint | `pnpm lint`（临时副本） | 通过，0 error / 17 warning |
++| 前端单测 | `pnpm test --run`（临时副本） | 全部通过（详见 §10 与测试报告阶段证据） |
++| 文档身份校验 | `python3 scripts/check_sdlc_docs.py --root docs` | **失败**：约 20 份文档 `related` 指向不存在的 `.trae/documents/...` |
++| 文档链接校验 | `python3 scripts/check-doc-links.py` | **失败**：7 处断链，全部指向 `.trae/documents/sdlc-evidence/` |
++| 数据库/迁移/E2E | — | 未执行：环境无 PostgreSQL、无 Docker |
++
++## 7. 依赖与供应链现状
++
++`go.mod` 的 require 条目共 197 条，其中标注 `// indirect` 的 140 条，直接依赖 57 条，覆盖 15 类外部系统：云存储（AWS S3、GCS）、支付（Stripe、PayPal、支付宝、微信支付）、消息（SES/SNS、Twilio 等经自研适配）、身份联邦（goth、gokrb5、go-ldap、goxmldsig）、验证码（base64Captcha、go-captcha）、WAF（coraza）、沙箱（wazero）、报表（excelize）。前端依赖以 Ant Design 6、TanStack Query 5、React Router、Sentry、DOMPurify、Scalar OpenAPI 渲染为主。
++
++风险面集中在三处：一是支付与消息渠道 SDK 版本较新且对外部 API 强依赖，升级需真实渠道回归；二是 `coraza`/`wazero` 属安全与沙箱能力，缺陷影响面大于普通库；三是 pnpm 版本声明与 CI 不一致，锁文件本身已损坏（见 §10 D1）。依赖审计入口已存在：CI `frontend` 作业执行 `pnpm audit --audit-level=high`，后端由 `tests/security/gosec-scan.sh` 与 `golangci-lint` 承担。
++
++## 8. 构建与启动可行性
++
++后端可构建、可单测；启动需要 PostgreSQL，且默认不重放迁移、不导入种子（`-migrate`/`-seed` 显式开启）。前端在修正锁文件后可安装、类型检查、Lint、单测全部通过。因此“代码可构建”为已证事实，“可一键部署启动”为未证事实：`docker-compose.yml`、`k8s.yaml`、`deploy/` 均存在，但当前环境无 Docker 守护进程，无法取得 L6 证据。
++
++## 9. 设计文档体系现状与一致性核查
++
++用户提出的“最新设计方案与官方设计文档”在本仓库中确实存在，但需要区分三类事实：
++
++1. **七阶段 SDLC 文档集存在且在架**：`docs/README.md`（GL-IAM-GOV-001）为导航，覆盖商业分析、需求分析、架构设计、开发配置、测试质量、部署运维、发布收尾；`docs/design/` 下按域拆分 DES-002 至 DES-009；`docs/adr/` 有 40 篇决策记录；RTM 为 `docs/traceability-matrix.md`。文档模板要求（文档 ID、版本记录、责任人、关联工件、状态标识）已由 `scripts/check_sdlc_docs.py` 机器校验。
++2. **文档与代码的偏差是局部的、可枚举的**：`docs/design/README.md` 曾称追溯工具“尚无切换到新根目录的参数”，但 `scripts/gen_traceability.py` 的 `DESIGN_DIR` 已指向 `docs/design`，RTM 中也已收录 `iam/core`、`frontend/console` 等锚点，该表述已过期，本次已随 DES-010 一并修正；`web/vitest.config.ts` 注释称测试套件为 77 个文件，实测 287 个，仍待修正。
++3. **文档基线不可对账**：多数文档 `baseline: b90e114`，而当前 HEAD 为 `9b93dda`，浅克隆下无法比对差异，`[待确认]` 由责任人补齐历史或重签基线。
++
++结论：不存在“缺文档”问题，存在“文档证据链未闭合”问题。最典型的是 37 份文档把过程证据锚定在被 `.gitignore` 排除的 `.trae/documents/sdlc-evidence/` 下，任何全新克隆都无法还原这些引用，形成事实上的断链。
++
++## 10. 债务与风险清单
++
++分级口径：阻断（必须先行修复才能继续验证）、高（影响交付或安全结论）、中（局部质量与一致性）、低（表达与漂移）。每条给出可复验的定位。
++
++| 编号 | 等级 | 问题 | 定位与证据 | 影响 |
++|---|---|---|---|---|
++| D1 | 阻断 | `web/pnpm-lock.yaml` 为双 YAML 文档（第 1 行与第 177 行各一个 `---`），pnpm 判定为损坏 | 实测 `ERR_PNPM_BROKEN_LOCKFILE`；`head -12` 显示首段为 `configDependencies/packageManagerDependencies` | 干净环境无法安装前端依赖，CI `frontend` 作业无法通过 |
++| D2 | 高 | 37 份文档引用被忽略的 `.trae/documents/sdlc-evidence/*`，形成断链 | `check-doc-links.py` 7 处 FAIL；`check_sdlc_docs.py` 约 20 处 FAIL | 文档“可追溯、可审计”结论不成立于新克隆 |
++| D3 | 高 | 覆盖率门禁 38%，低于要求的单元 60%；前端无覆盖率采集 | `ci.yml` Coverage gate；`web/vitest.config.ts` 无 coverage 配置 | 交付时无法证明测试充分性 |
++| D4 | 高 | 接口集成覆盖无 operation 级证据 | `openapi.yaml` 780 operation；`routes_test.go` 覆盖 55/75 模块 | 80% 集成覆盖目标不可度量 |
++| D5 | 高 | Provider 管理入口未真正统一：三张专用表 + 三套 CRUD 路由 + 三个前端详情页 | `internal/transport/http/api/v1/{captchaproviders,faceidproviders,notificationproviders}/routes.go`；`contracts/registries/provider-kinds.yaml` 的 `managed_via`；`web/src/pages/{captcha-providers,face-id-providers,notification-providers}/*` | 新建体验分裂、字段校验重复、权限点四套 |
++| D6 | 高 | `/account` 与管理面用户详情走不同端点与不同写入语义 | 自助：`GET/PATCH /api/v1/auth/profile`；管理面：`GET /api/v1/users/{id}` + `PUT /api/v1/users/{id}/profile` | 同一用户资料两条写路径，合并语义不一致 |
++| D7 | 中 | Go 侧 `any` 使用密集：`any` 出现 7,287 次，`map[string]any` 3,336 处 | `grep -rn '\bany\b' internal cmd`；`map[string]any` 计数 | 元数据/JSON 场景可接受，但缺少“允许清单”，无法区分合理动态与类型逃逸 |
++| D8 | 中 | 动态 SQL 5 处 `fmt.Sprintf` 拼接 | `internal/infra/syncer/database_syncer.go` 等；标识符经 `isValidIdentifier` 白名单 | 风险受控但无编译期约束，需固化为统一构造器 |
++| D9 | 中 | 前端 `any` 仅 1 处，但缺 `noUncheckedIndexedAccess` 与 `exactOptionalPropertyTypes` | `web/.oxlintrc.json` 将 `typescript/no-explicit-any` 设为 error；`web/tsconfig.app.json` | 类型安全基础好，剩余风险在索引访问与可选属性 |
++| D10 | 中 | pnpm 版本三处不一致：CI 12.18.0、`web/package.json` 12.29.0、本机 10.12.4 | `ci.yml` env、`web/package.json` 的 `packageManager` | 锁文件格式与解析行为随版本漂移 |
++| D11 | 中 | 文档基线 `b90e114` 与 HEAD `9b93dda` 不可对账 | 各文档 front matter 的 `baseline` | 文档“对应当前代码”的结论缺乏证据 |
++| D12 | 中 | 无覆盖率可视化报告与测试结果上传 | CI 未上传覆盖率 HTML | 不满足“输出可视化报告”的验收要求 |
++| D13 | 低 | `tests/` 目录仅 2 个脚本（`security/gosec-scan.sh`、`perf/vegeta.sh`），集成测试散落在各 Go 包 | `find tests -type f` | 缺少统一的集成/契约测试入口说明 |
++| D14 | 低 | 文档表述漂移：vitest 套件文件数注释与实测不符 | `web/vitest.config.ts` 注释称 77 个文件，实测 287 个 | 降低文档可信度，修复成本低 |
++
++## 11. 环境阻塞与不可验证边界
++
++| 边界 | 状态 | 原因 | 复验条件 |
++|---|---|---|---|
++| 数据库结构重放、Schema 与库一致性 | 未验证 | 无 PostgreSQL、无 Docker | 提供隔离库 DSN 后执行迁移重放与 `check-schema-vs-db.py` |
++| Go 全量测试与真实覆盖率 | 未验证 | 多数用例依赖 `POSTGRES_TEST_DSN`，CI 使用服务容器 | 提供隔离库后 `go test -race -cover ./internal/...` |
++| 服务启动与 HTTP/E2E | 未验证 | 同上，且需 Redis | 启动真实进程 + 浏览器验证 |
++| 外部渠道（支付、短信、邮件、IdP） | 未验证 | 无凭据与网络出口 | 按渠道提供沙箱凭据 |
++| 前端安装与构建（仓库原样） | 阻断 | 锁文件损坏（D1） | 修正锁文件后复跑 `--frozen-lockfile` |
++| GaussDB/KingbaseES/MySQL 实机兼容 | 未验证 | 无实例 | 按 `[OPEN:OPEN-API-112]` 的冻结条件复验 |
++
++以上边界在后续阶段只能以“未验证”表述，不得写成“已验证”。
+diff --git a/docs/traceability-matrix.md b/docs/traceability-matrix.md
+index 6392541..009fd9b 100644
+--- a/docs/traceability-matrix.md
++++ b/docs/traceability-matrix.md
+@@ -20,7 +20,7 @@
+ | 类型 | 数量 | 锚点前缀 |
+ |------|------|---------|
+ | 需求（已定义） | **280** | `AUTH/ORG/USER/APP/PROV/PERM/COMM/INFRA/SEC/FE/REBAC/IGA/RISK/B2B/WLI/EXT/METER/PRIV/DR/DATA/DB-REQ` |
+-| 设计 | **8** | `path 或 section 编号 (如 auth/oauth2, 14.6.3)` |
++| 设计 | **11** | `path 或 section 编号 (如 auth/oauth2, 14.6.3)` |
+ | 验收条件 | **230** | `AC-AUTH/AC-TOKEN/AC-PROTO/AC-JWKS/AC-SESSION/AC-...` |
+ | ADR | **40** | `ADR-001 ~ ADR-040` |
+ | 开放项 | **132** | `OPEN-API/OPEN-DESIGN/OPEN-...` |
+@@ -240,7 +240,7 @@
+ | `PRIV-001` | `docs/requirements/non-functional.md`, `docs/acceptance-criteria.md`, `docs/design/governance/identity-governance.md`, `docs/release/acceptance-report.md`, `docs/testing/test-case-matrix.md` |
+ | `PRIV-009` | `docs/requirements/non-functional.md`, `docs/acceptance-criteria.md`, `docs/design/governance/identity-governance.md`, `docs/release/acceptance-report.md`, `docs/testing/test-case-matrix.md` |
+ | `PRIV-010` | `docs/requirements/non-functional.md`, `docs/acceptance-criteria.md`, `docs/design/governance/identity-governance.md`, `docs/release/acceptance-report.md`, `docs/requirements/data.md` |
+-| `PROV-001` | `docs/requirements/functional.md`, `docs/acceptance-criteria.md`, `docs/design/iam/core.md` |
++| `PROV-001` | `docs/requirements/functional.md`, `docs/acceptance-criteria.md`, `docs/design/iam/core.md`, `docs/design/refactor/blueprint.md` |
+ | `PROV-002` | `docs/requirements/functional.md`, `docs/acceptance-criteria.md` |
+ | `PROV-003` | `docs/requirements/functional.md`, `docs/acceptance-criteria.md` |
+ | `PROV-004` | `docs/requirements/functional.md`, `docs/acceptance-criteria.md`, `docs/design/auth/authentication.md` |
+@@ -282,7 +282,7 @@
+ | `SEC-010` | `docs/requirements/functional.md`, `docs/acceptance-criteria.md` |
+ | `SEC-011` | `docs/requirements/functional.md`, `docs/acceptance-criteria.md`, `docs/design/auth/authentication.md` |
+ | `SEC-012` | `docs/requirements/functional.md`, `docs/acceptance-criteria.md` |
+-| `USER-001` | `docs/requirements/functional.md`, `docs/acceptance-criteria.md`, `docs/design/iam/core.md`, `docs/testing/test-case-matrix.md`, `docs/testing/test-strategy.md` |
++| `USER-001` | `docs/requirements/functional.md`, `docs/acceptance-criteria.md`, `docs/design/iam/core.md`, `docs/design/refactor/blueprint.md`, `docs/testing/test-case-matrix.md` ... (+1) |
+ | `USER-002` | `docs/requirements/functional.md`, `docs/acceptance-criteria.md`, `docs/testing/test-case-matrix.md` |
+ | `USER-003` | `docs/requirements/functional.md`, `docs/acceptance-criteria.md` |
+ | `USER-004` | `docs/requirements/functional.md`, `docs/acceptance-criteria.md` |
+@@ -310,7 +310,7 @@
+ | `WLI-005` | `docs/requirements/functional.md`, `docs/acceptance-criteria.md`, `docs/design/protocol/protocols.md` |
+ | `WLI-006` | `docs/requirements/functional.md`, `docs/acceptance-criteria.md` |
+ 
+-## 设计清单（8 项）
++## 设计清单（11 项）
+ 
+ | 锚点 | 出现文件 |
+ |------|---------|
+@@ -322,6 +322,9 @@
+ | `iam/core` | `docs/design/iam/core.md` |
+ | `infrastructure/platform` | `docs/design/infrastructure/platform.md` |
+ | `protocol/protocols` | `docs/design/protocol/protocols.md` |
++| `refactor/blueprint` | `docs/design/refactor/blueprint.md` |
++| `refactor/roadmap` | `docs/design/refactor/roadmap.md` |
++| `refactor/static-baseline` | `docs/design/refactor/static-baseline.md` |
+ 
+ ## 验收条件清单（230 项）
+ 
+@@ -562,28 +565,28 @@
+ 
+ | 锚点 | 出现文件 |
+ |------|---------|
+-| `001` | `docs/adr/ADR-001-modular-monolith.md`, `docs/architecture/runtime-and-modules.md`, `docs/architecture/system-overview.md`, `docs/architecture/technology-decisions.md` |
+-| `002` | `docs/adr/ADR-002-postgresql-source-of-truth.md`, `docs/architecture/technology-decisions.md` |
+-| `003` | `docs/adr/ADR-003-casbin-tenant-boundary.md`, `docs/architecture/technology-decisions.md`, `docs/design/iam/core.md` |
++| `001` | `docs/adr/ADR-001-modular-monolith.md`, `docs/architecture/runtime-and-modules.md`, `docs/architecture/system-overview.md`, `docs/architecture/technology-decisions.md`, `docs/design/refactor/blueprint.md` ... (+1) |
++| `002` | `docs/adr/ADR-002-postgresql-source-of-truth.md`, `docs/architecture/technology-decisions.md`, `docs/design/refactor/blueprint.md` |
++| `003` | `docs/adr/ADR-003-casbin-tenant-boundary.md`, `docs/architecture/technology-decisions.md`, `docs/design/iam/core.md`, `docs/design/refactor/static-baseline.md` |
+ | `004` | `docs/adr/ADR-004-pkce-s256.md`, `docs/architecture/technology-decisions.md`, `docs/design/protocol/protocols.md` |
+ | `005` | `docs/adr/ADR-005-port-interfaces.md`, `docs/architecture/technology-decisions.md` |
+-| `006` | `docs/adr/ADR-006-no-orm.md`, `docs/architecture/technology-decisions.md` |
++| `006` | `docs/adr/ADR-006-no-orm.md`, `docs/architecture/technology-decisions.md`, `docs/design/refactor/blueprint.md`, `docs/design/refactor/static-baseline.md` |
+ | `007` | `docs/adr/ADR-007-uuidv7.md`, `docs/architecture/technology-decisions.md` |
+ | `008` | `docs/acceptance-criteria.md`, `docs/adr/ADR-008-outbox.md`, `docs/adr/ADR-030-scim-outbound-jml-provisioning.md`, `docs/architecture/data-flow-and-integration.md`, `docs/architecture/technology-decisions.md` ... (+2) |
+ | `009` | `docs/adr/ADR-009-kms-vault.md`, `docs/adr/ADR-031-region-residency-sm-crypto-audit-chain.md`, `docs/architecture/security-architecture.md`, `docs/architecture/technology-decisions.md`, `docs/design/infrastructure/platform.md` |
+ | `010` | `docs/adr/ADR-010-redis-cache.md`, `docs/architecture/resilience-and-multi-region.md`, `docs/architecture/technology-decisions.md`, `docs/design/infrastructure/platform.md`, `docs/requirements/functional.md` |
+ | `011` | `docs/adr/ADR-011-time-partitioning.md`, `docs/architecture/technology-decisions.md`, `docs/requirements/data.md` |
+-| `012` | `docs/adr/ADR-012-openapi-source.md`, `docs/architecture/technology-decisions.md` |
++| `012` | `docs/adr/ADR-012-openapi-source.md`, `docs/architecture/technology-decisions.md`, `docs/design/refactor/blueprint.md`, `docs/design/refactor/static-baseline.md` |
+ | `013` | `docs/adr/ADR-013-session-state-machine.md`, `docs/architecture/technology-decisions.md`, `docs/design/auth/authentication.md` |
+ | `014` | `docs/acceptance-criteria.md`, `docs/adr/ADR-014-token-binding.md`, `docs/architecture/technology-decisions.md`, `docs/design/auth/authentication.md` |
+ | `015` | `docs/acceptance-criteria.md`, `docs/adr/ADR-009-kms-vault.md`, `docs/adr/ADR-015-key-version-rotation.md`, `docs/architecture/technology-decisions.md`, `docs/design/infrastructure/platform.md` ... (+3) |
+-| `016` | `docs/acceptance-criteria.md`, `docs/adr/ADR-016-rls-tenant-isolation.md`, `docs/architecture/security-architecture.md`, `docs/architecture/technology-decisions.md`, `docs/architecture/threat-model.md` |
++| `016` | `docs/acceptance-criteria.md`, `docs/adr/ADR-016-rls-tenant-isolation.md`, `docs/architecture/security-architecture.md`, `docs/architecture/technology-decisions.md`, `docs/architecture/threat-model.md` ... (+1) |
+ | `017` | `docs/adr/ADR-017-domain-events.md`, `docs/architecture/data-flow-and-integration.md`, `docs/architecture/technology-decisions.md`, `docs/design/infrastructure/platform.md` |
+ | `018` | `docs/acceptance-criteria.md`, `docs/adr/ADR-018-unified-idempotency.md`, `docs/architecture/data-flow-and-integration.md`, `docs/architecture/technology-decisions.md`, `docs/design/frontend/console.md` ... (+5) |
+-| `019` | `docs/acceptance-criteria.md`, `docs/adr/ADR-019-distributed-rate-limit.md`, `docs/architecture/technology-decisions.md` |
++| `019` | `docs/acceptance-criteria.md`, `docs/adr/ADR-019-distributed-rate-limit.md`, `docs/architecture/technology-decisions.md`, `docs/design/refactor/static-baseline.md` |
+ | `020` | `docs/adr/ADR-020-slo-error-budget.md`, `docs/architecture/observability.md`, `docs/architecture/technology-decisions.md`, `docs/operations/monitoring-and-alerting.md` |
+ | `021` | `docs/adr/ADR-021-environment-variable-semantics.md`, `docs/architecture/technology-decisions.md` |
+-| `022` | `docs/GuliangIAM-开发规范.md`, `docs/acceptance-criteria.md`, `docs/adr/ADR-006-no-orm.md`, `docs/adr/ADR-022-declarative-schema-versioned-migration.md`, `docs/architecture/README.md` ... (+8) |
++| `022` | `docs/GuliangIAM-开发规范.md`, `docs/acceptance-criteria.md`, `docs/adr/ADR-006-no-orm.md`, `docs/adr/ADR-022-declarative-schema-versioned-migration.md`, `docs/architecture/README.md` ... (+10) |
+ | `023` | `docs/adr/ADR-023-multi-dialect-abstraction.md`, `docs/architecture/technology-decisions.md`, `docs/business/business-case.md`, `docs/database/README.md`, `docs/database/persistence-portability.md` ... (+4) |
+ | `024` | `docs/acceptance-criteria.md`, `docs/adr/ADR-024-rebac-relation-tuple-authz.md`, `docs/architecture/technology-decisions.md`, `docs/design/governance/identity-governance.md`, `docs/requirements/functional.md` |
+ | `025` | `docs/adr/ADR-025-iga-jit-access-lifecycle.md`, `docs/architecture/technology-decisions.md`, `docs/design/governance/identity-governance.md` |
+@@ -597,11 +600,11 @@
+ | `033` | `docs/adr/ADR-033-face-id-provider-spi.md`, `docs/architecture/technology-decisions.md`, `docs/design/auth/authentication.md` |
+ | `034` | `docs/adr/ADR-034-aigateway-deployment-topology.md`, `docs/architecture/technology-decisions.md`, `docs/design/ai-gateway/ai-gateway.md` |
+ | `035` | `docs/adr/ADR-035-payment-channel-spi.md`, `docs/architecture/technology-decisions.md`, `docs/design/commerce/commerce.md` |
+-| `036` | `docs/acceptance-criteria.md`, `docs/adr/ADR-016-rls-tenant-isolation.md`, `docs/adr/ADR-036-scope-aware-rls-hybrid.md`, `docs/architecture/security-architecture.md`, `docs/architecture/technology-decisions.md` |
++| `036` | `docs/acceptance-criteria.md`, `docs/adr/ADR-016-rls-tenant-isolation.md`, `docs/adr/ADR-036-scope-aware-rls-hybrid.md`, `docs/architecture/security-architecture.md`, `docs/architecture/technology-decisions.md` ... (+1) |
+ | `037` | `docs/adr/ADR-033-face-id-provider-spi.md`, `docs/adr/ADR-037-provider-registry-boundary.md`, `docs/architecture/technology-decisions.md`, `docs/design/iam/core.md`, `docs/design/infrastructure/platform.md` |
+ | `038` | `docs/adr/ADR-026-workload-identity-federation.md`, `docs/adr/ADR-038-access-token-subject-model.md`, `docs/architecture/security-architecture.md`, `docs/architecture/technology-decisions.md`, `docs/design/governance/identity-governance.md` ... (+1) |
+-| `039` | `docs/GuliangIAM-开发规范.md`, `docs/adr/ADR-039-iam-bounded-contexts-control-plane.md`, `docs/architecture/runtime-and-modules.md`, `docs/architecture/system-overview.md`, `docs/architecture/technology-decisions.md` ... (+3) |
+-| `040` | `docs/adr/ADR-007-uuidv7.md`, `docs/adr/ADR-013-session-state-machine.md`, `docs/adr/ADR-040-session-cookie-credential-hash.md`, `docs/architecture/security-architecture.md`, `docs/architecture/technology-decisions.md` ... (+1) |
++| `039` | `docs/GuliangIAM-开发规范.md`, `docs/adr/ADR-039-iam-bounded-contexts-control-plane.md`, `docs/architecture/runtime-and-modules.md`, `docs/architecture/system-overview.md`, `docs/architecture/technology-decisions.md` ... (+5) |
++| `040` | `docs/adr/ADR-007-uuidv7.md`, `docs/adr/ADR-013-session-state-machine.md`, `docs/adr/ADR-040-session-cookie-credential-hash.md`, `docs/architecture/security-architecture.md`, `docs/architecture/technology-decisions.md` ... (+2) |
+ 
+ ## 开放项清单（132 项）
+ 
+@@ -621,7 +624,7 @@
+ | `OPEN-API-11` | `contracts/registries/open-items.yaml` |
+ | `OPEN-API-110` | `docs/architecture/data-flow-and-integration.md`, `docs/architecture/resilience-and-multi-region.md`, `docs/architecture/security-architecture.md`, `docs/design/iam/core.md`, `contracts/registries/open-items.yaml` |
+ | `OPEN-API-111` | `contracts/registries/open-items.yaml` |
+-| `OPEN-API-112` | `docs/database/persistence-portability.md`, `docs/release/delivery-validation-report.md`, `contracts/registries/open-items.yaml` |
++| `OPEN-API-112` | `docs/database/persistence-portability.md`, `docs/design/refactor/static-baseline.md`, `docs/release/delivery-validation-report.md`, `contracts/registries/open-items.yaml` |
+ | `OPEN-API-113` | `contracts/registries/open-items.yaml` |
+ | `OPEN-API-114` | `contracts/registries/open-items.yaml` |
+ | `OPEN-API-115` | `contracts/registries/open-items.yaml` |

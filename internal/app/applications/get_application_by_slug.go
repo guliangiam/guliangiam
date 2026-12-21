@@ -49,7 +49,7 @@ func (s *Service) GetApplicationByOrgAndSlug(ctx context.Context, orgSlug, appSl
 			return lookupErr
 		}
 
-		detail = withOrganizationSlug(toPublicDetail(application), org.Slug)
+		detail = withOrganizationSlug(toPublicDetail(application, org.DisableSignin), org.Slug)
 		return nil
 	})
 	if err != nil {

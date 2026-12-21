@@ -5,7 +5,7 @@ version: 1.1.0
 status: draft
 owner: 架构负责人
 approver: null
-baseline: b90e114
+baseline: e62079af
 upstream:
 - GL-IAM-ARC-001
 downstream:
@@ -102,7 +102,7 @@ classification: internal
 | [ADR-038](../../docs/adr/ADR-038-access-token-subject-model.md) | access_tokens Principal 模型 | Target：非用户主体完整授予链不能视为已交付 |
 | [ADR-039](../../docs/adr/ADR-039-iam-bounded-contexts-control-plane.md) | AI/Commerce 有界上下文 | Current/Target：模块边界已落地，物理拆分不是既定承诺 |
 | [ADR-040](../../docs/adr/ADR-040-session-cookie-credential-hash.md) | Cookie 随机凭据与会话 ID 分离 | Current：特殊登录入口 E2E 见 OPEN-API-102 |
-| [ADR-041](../../docs/adr/ADR-041-notification-channel-orchestration.md) | 通知渠道编排与租约投递 | Target：事件键策略、模板版本、租约/退避/死信、IM 绑验证均为目标态，见 DES-010 |
+| [ADR-041](../../docs/adr/ADR-045-notification-channel-orchestration.md) | 通知渠道编排与租约投递 | Target：事件键策略、模板版本、租约/退避/死信、IM 绑验证均为目标态，见 DES-010 |
 
 ## 新增或替代 ADR 的规则
 

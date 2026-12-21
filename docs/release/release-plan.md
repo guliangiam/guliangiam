@@ -1,11 +1,11 @@
 ---
 doc_id: GL-IAM-REL-001
 title: 候选发布计划、制品与 Go/No-Go 准则
-version: 1.0.0
+version: 1.0.2
 status: draft
 owner: 发布负责人
 approver: null
-baseline: b90e114
+baseline: e62079af
 upstream:
 - GL-IAM-GOV-001
 - GL-IAM-OPS-002
@@ -15,6 +15,8 @@ upstream:
 - GL-IAM-OPS-006
 - GL-IAM-OPS-007
 - GL-IAM-TST-004
+- GL-IAM-DES-012
+- GL-IAM-TST-001
 downstream:
 - GL-IAM-REL-002
 related:
@@ -39,6 +41,8 @@ classification: internal
 | 版本 | 日期 | 编制/修改角色 | 修改说明 | 评审/批准 |
 |---|---|---|---|---|
 | 1.0.0 | 2026-12-13 | 发布经理 | 建立候选版本范围、不可变制品、迁移配置顺序、准入和观察计划 | 待评审 |
+| 1.0.1 | 2026-12-19 | 文档工程师 | 补入 DES-012 上游引用，闭合重构路线与发布计划的双向追溯 | 待评审 |
+| 1.0.2 | 2026-12-20 | 发布经理 | §3.2 增补发布说明必述项：生产必须设置 `METRICS_SCRAPE_TOKEN`，非生产 `X-Warning` fail-open 不得写入生产配置 | 待评审 |
 
 ## 1. 发布范围、状态与候选边界
 
@@ -98,6 +102,8 @@ release workflow 的成功日志不能替代 digest 核验。部署记录应固�
 - 核对 Secret、KMS/HSM、JWT 密钥环、TLS、Issuer、Redis、外部回调地址和第三方配额。
 - 确认监控指标、日志、追踪、告警、on-call、错误预算和客户沟通渠道可用。
 - 明确发布窗口、暂停条件、回滚决策人以及数据库不可逆变更的单独批准。
+
+**发布说明必述项（运维可观测性）**：`METRICS_SCRAPE_TOKEN` 在生产为必填——未设置时服务拒绝启动（`internal/platform/config/validate.go`）；非生产未设置时 `/metrics` 为 fail-open，响应头返回 `X-Warning: METRICS_SCRAPE_TOKEN not set`。发布说明必须写明「生产必须设置该 token，抓取器使用 `X-Metrics-Token` 或 `Authorization: Bearer <token>`」，不得把该回退行为描述为可接受的生产配置。
 
 ## 4. 标准发布顺序
 

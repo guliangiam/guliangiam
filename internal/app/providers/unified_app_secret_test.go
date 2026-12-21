@@ -20,7 +20,7 @@ func TestUnifiedCreateRejectsMultipleTrackedSecrets(t *testing.T) {
 	_, err := svc.CreateProvider(context.Background(), command)
 	var appErr *apperrors.Error
 	require.ErrorAs(t, err, &appErr)
-	assert.Equal(t, apperrors.CodeInvalidArgument, appErr.Code)
+	assert.Equal(t, apperrors.CodeUnprocessableEntity, appErr.Code)
 	assert.Empty(t, repo.providers)
 }
 
@@ -29,7 +29,7 @@ func TestUnifiedCreateAppSecretPersistsMaskedProjectionAndVersion(t *testing.T) 
 	svc, repo, records, outbox := newUnifiedTestService(now)
 	command := createIdentityCommand("")
 	command.Category = "Notification"
-	command.ProviderType = "WeChatOfficial"
+	command.ProviderType = "wechat"
 	command.AppId = "wx-app"
 	command.AppSecret = "initial-app-secret"
 
@@ -60,7 +60,7 @@ func TestUnifiedPatchAppSecretRotatesWithoutPlaintextProjection(t *testing.T) {
 	svc, repo, records, outbox := newUnifiedTestService(now)
 	command := createIdentityCommand("")
 	command.Category = "Notification"
-	command.ProviderType = "WeChatOfficial"
+	command.ProviderType = "wechat"
 	command.AppSecret = "initial-app-secret"
 	_, err := svc.CreateProvider(context.Background(), command)
 	require.NoError(t, err)
@@ -90,7 +90,7 @@ func TestUnifiedPatchAppSecretRejectsExplicitEmptyValue(t *testing.T) {
 	svc, repo, records, outbox := newUnifiedTestService(now)
 	command := createIdentityCommand("")
 	command.Category = "Notification"
-	command.ProviderType = "WeChatOfficial"
+	command.ProviderType = "wechat"
 	command.AppSecret = "initial-app-secret"
 	_, err := svc.CreateProvider(context.Background(), command)
 	require.NoError(t, err)
@@ -101,6 +101,7 @@ func TestUnifiedPatchAppSecretRejectsExplicitEmptyValue(t *testing.T) {
 	})
 	var appErr *apperrors.Error
 	require.ErrorAs(t, err, &appErr)
+	// 空值属于「缺失字段」→ 400；与「两把 secret 同时初始化」的 422 区分。
 	assert.Equal(t, apperrors.CodeInvalidArgument, appErr.Code)
 	assert.Equal(t, "initial-app-secret", repo.providers[0].AppSecret)
 	assert.Len(t, repo.secretStatus, 1)

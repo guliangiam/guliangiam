@@ -1,11 +1,11 @@
 ---
 doc_id: GL-IAM-DBD-001
 title: 数据库设计导航、模型边界与事实源
-version: 1.0.0
+version: 1.0.3
 status: draft
 owner: DBA/架构
 approver: null
-baseline: b90e114
+baseline: e62079af
 upstream:
 - GL-IAM-ARC-001
 - GL-IAM-GOV-001
@@ -15,6 +15,8 @@ downstream:
 - GL-IAM-DBD-004
 - GL-IAM-DBD-005
 - GL-IAM-DBD-006
+- GL-IAM-DBD-007
+- GL-IAM-DBD-008
 related:
 - docs/engineering/document-control.md
 - docs/engineering/document-templates.md
@@ -22,6 +24,8 @@ related:
 - docs/database/logical-model.md
 - docs/database/physical-model.md
 - docs/database/persistence-portability.md
+- docs/database/gap-register.md
+- docs/database/db-takeover-plan.md
 - docs/generated/database/identity.md
 - contracts/schema
 - contracts/registries/referential-integrity.yaml
@@ -29,9 +33,6 @@ related:
 - contracts/registries/tenant-isolation.yaml
 - contracts/registries/open-items.yaml
 - scripts/gen_database_dictionary.py
-- .trae/documents/sdlc-evidence/database.md
-- .trae/documents/sdlc-evidence/backend.md
-- .trae/documents/sdlc-evidence/gaussdb-review.md
 - docs/adr/ADR-022-declarative-schema-versioned-migration.md
 - docs/adr/ADR-023-multi-dialect-abstraction.md
 classification: internal
@@ -42,7 +43,10 @@ classification: internal
 | 版本 | 日期 | 编制/修改角色 | 修改说明 | 评审/批准 |
 |---|---|---|---|---|
 | 1.0.0 | 2026-12-13 | DBA/架构 | 建立 DBD-001 至 DBD-005 的数据库模型、物理结构、持久化移植与证据边界 | 待评审 |
-| 1.0.1 | 2026-12-20 | DBA/架构 | 文档地图与下游清单登记 DBD-006（通知与多渠道触达数据模型定稿） | 数据库评审通过（DBA） |
+| 1.0.1 | 2026-12-19 | 架构负责人 | 移除未入库的过程证据引用，改为文字说明，不影响结论语义 | 待评审 |
+| 1.0.2 | 2026-12-19 | 全栈工程（数据库与持久层阶段） | 新增 DBD-006 持久层标准化导航，登记 querykit、V33 外键索引与 `migrate plan/verify` | 待评审 |
+| 1.0.3 | 2026-12-19 | 数据库工程师（DBA） | DBD-006 更名 `gap-register.md` 并按差距分类/OPEN 映射/复验方式归口；文档地图登记 DBD-007 接管计划 | 待评审 |
+| 1.0.4 | 2026-12-20 | DBA/架构 | 文档地图与下游清单登记 DBD-008（通知与多渠道触达数据模型定稿；原 DBD-006 因编号撞车重编号） | 数据库评审通过（DBA） |
 
 ## 目的与范围
 
@@ -59,9 +63,11 @@ classification: internal
 | DBD-003 | [逻辑模型](logical-model.md) | 逻辑实体的键、不变量、引用完整性、生命周期和敏感级别如何裁决 | 领域研发、安全、DBA |
 | DBD-004 | [物理模型](physical-model.md) | 物理 schema、索引、约束、方言类型、存储核验和迁移链如何组织 | DBA、后端研发、SRE |
 | DBD-005 | [持久化与可移植性](persistence-portability.md) | Repository、UoW、方言、租户过滤、错误映射及真实库准入如何衔接 | 后端研发、架构、测试、DBA |
-| DBD-006 | [通知与多渠道触达数据模型](notification-model-proposal.md) | 通知域的模板、策略、投递台账、尝试、抑制与密钥子表如何建，Q1–Q12 的裁定与证据是什么 | 后端研发、DBA、安全、SRE |
+| DBD-006 | [持久层与迁移差距登记册](gap-register.md) | 持久层与迁移差距如何分类、影响哪些面、挂在哪个 OPEN、用什么命令复验（状态以 `open-items.yaml` 为准） | DBA、后端研发、SRE、测试 |
+| DBD-007 | [数据库与持久层接管计划](db-takeover-plan.md) | 只读审计结论、缺口优先级、文件所有权、交接点与验收排期 | DBA、架构、后端研发、SRE |
+| DBD-008 | [通知与多渠道触达数据模型](notification-model-proposal.md) | 通知域的模板、策略、投递台账、尝试、抑制与密钥子表如何建，Q1–Q12 的裁定与证据是什么 | 后端研发、DBA、安全、SRE |
 
-GaussDB/openGauss 的专项静态审查见 [gaussdb-review.md](../../.trae/documents/sdlc-evidence/gaussdb-review.md)。该报告给出逐模块审查范围、冻结边界和解除条件，不替代真实实例验收。
+GaussDB/openGauss 的专项静态审查见 gaussdb-review.md（过程证据，未纳入版本库）。该报告给出逐模块审查范围、冻结边界和解除条件，不替代真实实例验收。
 
 ## 模型关系与层次
 
@@ -149,7 +155,7 @@ python3 scripts/gen_database_dictionary.py --check
 - `[待确认]`：需要 DBA、安全负责人、产品或外部数据库供应商提供的环境、裁决或验收证据。
 - `[目标设计]`：尚未落地的应然方案，不得用于描述当前能力。
 
-本套文档基线为 `b90e114`。编写时工作树存在其他未提交改动，因此该基线不是“纯净提交全量验证”的证明。本轮只进行只读源码核查和文档编写，未连接数据库、未执行迁移、未运行 Go 测试，也未复跑历史真实库场景。详细证据来源见 [数据库与多方言证据](../../.trae/documents/sdlc-evidence/database.md) 和 [后端实现事实证据](../../.trae/documents/sdlc-evidence/backend.md)。
+本套文档基线为 `b90e114`。编写时工作树存在其他未提交改动，因此该基线不是“纯净提交全量验证”的证明。本轮只进行只读源码核查和文档编写，未连接数据库、未执行迁移、未运行 Go 测试，也未复跑历史真实库场景。详细证据来源见 数据库与多方言证据（过程证据，未纳入版本库） 和 后端实现事实证据（过程证据，未纳入版本库）。
 
 ## 维护与变更顺序
 

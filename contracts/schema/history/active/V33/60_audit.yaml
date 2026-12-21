@@ -306,6 +306,8 @@ indexes:
 - { name: idx_cross_tenant_operations_actor, columns: [actor_id, status, created_at DESC] }
 - { name: idx_cross_tenant_operations_scope, columns: [scope_id, created_at DESC] }
 - { name: idx_cross_tenant_operations_target, columns: [target_tenant, expires_at] }
+- { name: idx_cross_tenant_operations_approved_by, columns: [approved_by] }
+- { name: idx_cross_tenant_operations_source_tenant, columns: [source_tenant] }
 revision: false
 rls: true
 rls_predicate: guliangiam.is_super_admin()
@@ -345,6 +347,8 @@ indexes:
 - { name: idx_authorization_audit_actor, columns: [actor_id, created_at DESC] }
 - { name: idx_authorization_audit_tenants, columns: [source_tenant, target_tenant, created_at DESC] }
 - { name: idx_authorization_audit_ticket, columns: [ticket_id] }
+- { name: idx_authorization_audit_records_scope_id, columns: [scope_id] }
+- { name: idx_authorization_audit_records_target_tenant, columns: [target_tenant] }
 revision: false
 rls: true
 rls_predicate: guliangiam.is_super_admin()

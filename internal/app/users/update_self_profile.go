@@ -55,6 +55,13 @@ type UpdateSelfProfileCommand struct {
 	IDCardBack            *string
 	IDCardWithPerson      *string
 	Properties            map[string]any
+
+	// Revision 是必填的乐观锁前提（DES-014 Q-PROFILE-03 裁决）：与 MFA 共用
+	// users.revision 号源，缺失 → 428，过期 → 412。管理面 PUT 在本版本仍是
+	// optional，自助面不接受「无前提写入」。
+	Revision int64
+	// ResultRevision 是写入后的新 revision 输出槽，供响应回传给前端。
+	ResultRevision *int64
 }
 
 // overrideSelfProfileField applies one optional (nil = keep) string field.
@@ -120,12 +127,22 @@ func (s *Service) UpdateSelfProfile(ctx context.Context, command UpdateSelfProfi
 	if err := requireOrganizationID(command.OrganizationID); err != nil {
 		return err
 	}
+	// 自助面不接受无前提写入：缺失 revision 先于任何读写失败（428），
+	// 让客户端明确「必须携带前提」而不是重试一次可能覆盖他人改动的写入。
+	if command.Revision <= 0 {
+		return apperrors.NewWithMeta(apperrors.CodePreconditionRequired,
+			"user profile revision is required", map[string]any{"field": "revision"})
+	}
+	var resultingRevision int64
 
-	return runInTx(ctx, s.UOW, func(ctx context.Context, tx appuow.UnitOfWork) error {
+	if err := runInTx(ctx, s.UOW, func(ctx context.Context, tx appuow.UnitOfWork) error {
 		// Resolve ownership first: a foreign user must leave profile untouched.
 		user, err := tx.Users().GetByIDForOrganization(ctx, command.UserID, command.OrganizationID)
 		if err != nil {
 			return err
+		}
+		if user.Revision != command.Revision {
+			return newProfileRevisionConflict(user.Revision)
 		}
 
 		// 组织 accountItems 策略在服务端强制：前端的 disabled/regex 只是 UX，
@@ -228,6 +245,7 @@ func (s *Service) UpdateSelfProfile(ctx context.Context, command UpdateSelfProfi
 		user.Profile = profile
 		user.UpdatedAt = s.Clock.Now()
 		user.Revision++
+		resultingRevision = user.Revision
 
 		if err := tx.Users().UpdateForOrganization(ctx, user, command.OrganizationID); err != nil {
 			return err
@@ -246,9 +264,25 @@ func (s *Service) UpdateSelfProfile(ctx context.Context, command UpdateSelfProfi
 			user.ID,
 			"user",
 			"user.updated",
-			map[string]any{"selfService": true},
+			map[string]any{"selfService": true, "revision": resultingRevision},
 		)
-	})
+	}); err != nil {
+		return err
+	}
+	if command.ResultRevision != nil {
+		*command.ResultRevision = resultingRevision
+	}
+	return nil
+}
+
+// newProfileRevisionConflict 是资料乐观锁冲突的统一构造。
+//
+// meta 同时给出规范键 revision（AC-DATA-001 与既有资源一致）与 DES-014 前端
+// 412 分支读取的 currentRevision，两键同值；不新增错误码，也不改既有键语义。
+func newProfileRevisionConflict(currentRevision int64) *apperrors.Error {
+	return apperrors.NewWithMeta(apperrors.CodePreconditionFailed,
+		"user profile revision mismatch",
+		map[string]any{"revision": currentRevision, "currentRevision": currentRevision})
 }
 
 // selfProfilePolicyField is one explicitly supplied profile mutation evaluated

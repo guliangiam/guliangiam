@@ -57,6 +57,7 @@ columns:
   - { name: created_at, type: TIMESTAMPTZ, nullable: false, default: "NOW()" }
 indexes:
   - { name: idx_ticket_messages_ticket_created, columns: [ticket_id, created_at] }
+  - { name: idx_ticket_messages_author_id, columns: [author_id] }
 rls: true
 rls_predicate: "guliangiam.is_super_admin() OR EXISTS (SELECT 1 FROM guliangiam.tickets t WHERE t.id = ticket_id AND t.organization_id = guliangiam.current_organization_id())"
 fk_constraints:

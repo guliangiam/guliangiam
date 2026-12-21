@@ -11,6 +11,7 @@ import (
 
 	"github.com/guliangiam/guliangiam/cred"
 	appuow "github.com/guliangiam/guliangiam/internal/app/uow"
+	applicationdomain "github.com/guliangiam/guliangiam/internal/domain/applications"
 	invitationsdomain "github.com/guliangiam/guliangiam/internal/domain/invitations"
 	sessionsdomain "github.com/guliangiam/guliangiam/internal/domain/sessions"
 	tokendomain "github.com/guliangiam/guliangiam/internal/domain/tokens"
@@ -543,11 +544,13 @@ func (s *Service) Signup(ctx context.Context, command SignupCommand) (*SignupRes
 	}
 	captchaVisible := true
 	resolvedSignupAppID := strings.TrimSpace(command.SignupAppID)
+	var signupApplication *applicationdomain.Application
 	if applications := s.UOW.Applications(); applications != nil {
 		application, appErr := resolveApplicationReference(ctx, applications, organization, applicationReference)
 		if appErr != nil {
 			return nil, appErr
 		}
+		signupApplication = application
 		resolvedSignupAppID = application.ID
 		captchaVisible = application.CaptchaSignupVisible()
 	}
@@ -563,6 +566,13 @@ func (s *Service) Signup(ctx context.Context, command SignupCommand) (*SignupRes
 		if strings.TrimSpace(command.InvitationCode) == "" {
 			return nil, apperrors.NewForbidden("registration is disabled for this organization")
 		}
+	}
+	// 应用级开关必须同样生效（F3）：`enableSignup=false` 的应用只允许邀请码注册。
+	// 组织级与邀请码语义保持一致——邀请码属于管理员发起的注册，不受自助开关限制。
+	if signupApplication != nil &&
+		!signupApplication.EnableSignup &&
+		strings.TrimSpace(command.InvitationCode) == "" {
+		return nil, apperrors.NewForbidden("registration is disabled for this application")
 	}
 
 	// Validate invitation code if provided.

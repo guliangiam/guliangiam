@@ -1,0 +1,104 @@
+version: 1
+# signin-methods.yaml — 登录方式闭集注册表（DES-015 §4.5 / §12.4，Q-AUTH-07 裁决）。
+#
+# 为什么不在 Schema 里：PostgreSQL 数组 CHECK 与 MySQL 方言无法同源，闭集写进 DDL
+# 就会在方言之间漂移。Schema 只保留 `signin_methods TEXT[]` 存储与列注释。
+#
+# 语义：
+#   key              — 规范键，统一前端 camelCase；写入侧只落规范键。
+#   password_based   — 仅用于「是否允许口令登录 / 是否 SSO-only」判定。
+#   local_credential — 仅用于「本地凭据是否存在」，进而决定强制改密、口令过期与
+#                      MFA 是否必须强制。两者不得互相替代。
+#   legacy_aliases   — 读侧兼容的历史展示值（来自种子与存量数据）。匹配时去首尾空白
+#                      并折叠大小写；未命中规范键与别名的值一律 fail-close。
+#   tab              — 是否为前端登录方式 Tab 键（前端联合类型必须是规范键子集）。
+#   label / label_i18n — 展示文案；有 i18n 键时优先取键，否则用字面值。
+#
+# 生成物：internal/domain/applications/signin_methods_generated.go
+#         web/src/shared/lib/signin-methods.generated.ts
+# 生成器：scripts/gen_signin_methods.py（--check 参与零差异门禁）
+# 门禁：scripts/check-signin-methods.py
+
+# 前端内部子模式：只用于表单分流（验证码走邮箱还是手机），不落库、不参与四态判定。
+# 前端 LoginMethodKey 允许包含这些键，除此之外必须是规范键子集。
+ui_only_methods:
+  - verificationCodeEmail
+  - verificationCodePhone
+
+methods:
+  - key: password
+    password_based: true
+    local_credential: true
+    legacy_aliases: [Password, password]
+    label_i18n: auth:signin.methodTabs.password
+    tab: true
+
+  - key: ldap
+    password_based: true
+    local_credential: false
+    legacy_aliases: [LDAP, ldap]
+    label: LDAP
+    tab: true
+
+  - key: verificationCode
+    password_based: false
+    local_credential: false
+    legacy_aliases: [Verification code, verification code]
+    label_i18n: auth:signin.methodTabs.verificationCode
+    tab: true
+
+  - key: webauthn
+    password_based: false
+    local_credential: true
+    legacy_aliases: [WebAuthn, webauthn]
+    label: WebAuthn
+    tab: true
+
+  - key: faceId
+    password_based: false
+    local_credential: true
+    legacy_aliases: [Face ID, FaceID, face id]
+    label: Face ID
+    tab: true
+
+  - key: deviceLogin
+    password_based: false
+    local_credential: false
+    legacy_aliases: [Device login, device login]
+    label: Device login
+    tab: false
+
+  - key: wechat
+    password_based: false
+    local_credential: false
+    legacy_aliases: [WeChat, wechat]
+    label: WeChat
+    tab: false
+
+  - key: dingtalk
+    password_based: false
+    local_credential: false
+    legacy_aliases: [DingTalk, dingtalk]
+    label: DingTalk
+    tab: false
+
+  - key: lark
+    password_based: false
+    local_credential: false
+    legacy_aliases: [Lark, lark]
+    label: Lark
+    tab: false
+
+  - key: cas
+    password_based: false
+    local_credential: false
+    legacy_aliases: [CAS, cas]
+    label: CAS
+    tab: false
+
+  - key: qrcode
+    password_based: false
+    local_credential: false
+    legacy_aliases: [QR code, qrcode]
+    label: QR code
+    tab: true

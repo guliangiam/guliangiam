@@ -27,7 +27,7 @@ func TestCreateUserProfileOrganization_RealMySQL(t *testing.T) {
 	err = repo.Create(ctx, &domain.User{
 		ID: userID, OrganizationID: orgID, Username: "repo-" + userID[:8], UserType: "human", Status: "active",
 		CreatedAt: now, UpdatedAt: now, Revision: 1,
-		Profile: domain.UserProfile{UserID: userID, Email: "Repo-" + userID[:8] + "@Example.test", Properties: map[string]any{}},
+		Profile:     domain.UserProfile{UserID: userID, Email: "Repo-" + userID[:8] + "@Example.test", Properties: map[string]any{}},
 		Credentials: domain.UserCredentials{UserID: userID, PasswordHash: "test-hash", PasswordAlgo: "argon2id"},
 	})
 	require.NoError(t, err)

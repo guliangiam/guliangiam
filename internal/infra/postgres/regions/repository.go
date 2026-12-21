@@ -6,16 +6,15 @@ package regions
 import (
 	"context"
 	"errors"
-	"fmt"
 
 	"github.com/jackc/pgx/v5"
 
 	domaincrypto "github.com/guliangiam/guliangiam/internal/domain/crypto"
 	domain "github.com/guliangiam/guliangiam/internal/domain/regions"
 	cryptorepo "github.com/guliangiam/guliangiam/internal/infra/postgres/crypto"
+	"github.com/guliangiam/guliangiam/internal/infra/postgres/querykit"
 	"github.com/guliangiam/guliangiam/internal/infra/postgres/shared"
 	apperrors "github.com/guliangiam/guliangiam/internal/platform/errors"
-	"github.com/guliangiam/guliangiam/internal/platform/sqlguard"
 )
 
 type Repository struct{ db shared.DBTX }
@@ -66,43 +65,46 @@ func (r Repository) ResolveBatch(ctx context.Context, orgIDs []string) (map[stri
 		}
 		batch := orgIDs[i:end]
 
-		var ph string
-		args := make([]any, 0, len(batch))
+		// 三条 IN 子句共用同一批参数：Stmt 先为每条 IN 绑定一次，再用 Ref 复用
+		// 前面已经绑定的序号。序号由 Stmt 自己数，args 与占位符不可能错位。
+		stmt := querykit.NewStmt(querykit.Postgres)
+		stmt.Write(`
+			SELECT o.id, o.region_code FROM guliangiam.organizations o
+			WHERE o.id IN (`)
 		for idx, id := range batch {
 			if idx > 0 {
-				ph += ","
+				stmt.Write(", ")
 			}
-			ph += fmt.Sprintf("$%d", idx+1)
-			args = append(args, id)
+			stmt.Bind(id)
 		}
-		offset := len(args)
-		var ph2 string
-		for idx := range batch {
-			if idx > 0 {
-				ph2 += ","
-			}
-			ph2 += fmt.Sprintf("$%d", offset+idx+1)
-		}
-		if err := sqlguard.ValidINPlaceholders(ph); err != nil {
-			return nil, apperrors.NewInternal("sql guard violation: " + err.Error())
-		}
-		if err := sqlguard.ValidINPlaceholders(ph2); err != nil {
-			return nil, apperrors.NewInternal("sql guard violation: " + err.Error())
-		}
-
-		fullSQL := fmt.Sprintf(`
-			SELECT o.id, o.region_code FROM guliangiam.organizations o
-			WHERE o.id IN (%s) AND o.region_code != ''
+		stmt.Write(`) AND o.region_code != ''
 			UNION ALL
 			SELECT ti.organization_id, dr.region_code
 			FROM guliangiam.tenant_instances ti JOIN guliangiam.deployment_regions dr ON ti.region_id = dr.id
-			WHERE ti.organization_id IN (%s) AND ti.is_primary = TRUE
+			WHERE ti.organization_id IN (`)
+		for idx := range batch {
+			if idx > 0 {
+				stmt.Write(", ")
+			}
+			stmt.Ref(idx + 1)
+		}
+		stmt.Write(`) AND ti.is_primary = TRUE
 			  AND ti.organization_id NOT IN (
 			    SELECT o2.id FROM guliangiam.organizations o2
-			    WHERE o2.id IN (%s) AND o2.region_code != ''
-			  )`, ph, ph2, ph2)
+			    WHERE o2.id IN (`)
+		for idx := range batch {
+			if idx > 0 {
+				stmt.Write(", ")
+			}
+			stmt.Ref(idx + 1)
+		}
+		stmt.Write(`) AND o2.region_code != ''
+			  )`)
+		if err := stmt.Err(); err != nil {
+			return nil, apperrors.NewInternal("sql guard violation: " + err.Error())
+		}
+		fullSQL, allArgs := stmt.SQL()
 
-		allArgs := append(append([]any{}, args...), args...)
 		rows, err := r.db.Query(ctx, fullSQL, allArgs...)
 		if err != nil {
 			return nil, apperrors.WrapInternalf(err, "batch resolve")

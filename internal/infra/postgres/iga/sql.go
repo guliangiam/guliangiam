@@ -1,19 +1,13 @@
 package iga
 
-// Campaigns
-const qListCampaignsBase = `SELECT id, organization_id, name, status, start_date, end_date, created_at, updated_at, revision FROM guliangiam.access_campaigns WHERE organization_id = $1`
-
-// qCountCampaignsBase 是 qListCampaignsBase 的计数投影：count 查询不能拼接在
-// `SELECT id, ...` 前面（会产生 `SELECT count(*) SELECT id, ...` 的语法错误）。
-const qCountCampaignsBase = `SELECT count(*) FROM guliangiam.access_campaigns WHERE organization_id = $1`
+// Campaigns。列表投影与计数投影由 querykit 从同一 Filter 生成（repository.go），
+// 这里只保留按主键/租户定位的单行读写语句。
 const qGetCampaign = `SELECT id, organization_id, name, status, start_date, end_date, created_at, updated_at, revision FROM guliangiam.access_campaigns WHERE id = $1 AND organization_id = $2`
 const qInsertCampaign = `INSERT INTO guliangiam.access_campaigns (id, organization_id, name, status, start_date, end_date) VALUES ($1, $2, $3, 'draft', $4, $5)`
 const qUpdateCampaignStatus = `UPDATE guliangiam.access_campaigns SET status = $1, updated_at = now() WHERE id = $2 AND organization_id = $3`
 const qDeleteCampaign = `DELETE FROM guliangiam.access_campaigns WHERE id = $1 AND organization_id = $2`
 
 // SOD Rules
-const qListSODRules = `SELECT id, organization_id, name, role_a_id, role_b_id, created_at, updated_at, revision FROM guliangiam.sod_rules WHERE organization_id = $1 ORDER BY name DESC`
-
 // qListSODRulesByRoleIDs 只取与给定角色集合相关的规则（任一端命中），
 // 供 SoD 授权前检查用单查询替代全租户分页扫描（BE-D-17）。
 const qListSODRulesByRoleIDs = `SELECT id, organization_id, name, role_a_id, role_b_id, created_at, updated_at, revision FROM guliangiam.sod_rules WHERE organization_id = $1 AND (role_a_id = ANY($2) OR role_b_id = ANY($2)) ORDER BY name DESC`
@@ -23,10 +17,6 @@ const qUpdateSODRule = `UPDATE guliangiam.sod_rules SET name = $1, role_a_id = $
 const qDeleteSODRule = `DELETE FROM guliangiam.sod_rules WHERE id = $1 AND organization_id = $2`
 
 // Lifecycle
-const qListLifecycleBase = `SELECT id, organization_id, user_id, role_id, granted_at, expires_at, status, created_at, revision FROM guliangiam.access_lifecycle WHERE organization_id = $1`
-
-// qCountLifecycleBase 同上：计数查询必须自带 FROM/WHERE，不能复用列表投影。
-const qCountLifecycleBase = `SELECT count(*) FROM guliangiam.access_lifecycle WHERE organization_id = $1`
 const qLifecycleColumns = `id, organization_id, user_id, role_id, COALESCE(ticket_id::text, ''), COALESCE(enforcer_id::text, ''), COALESCE(resource, ''), COALESCE(action, ''), COALESCE(policy_id::text, ''), granted_at, starts_at, expires_at, revoked_at, status, retry_count, COALESCE(last_error, ''), created_at, revision`
 const qGetLifecycle = `SELECT id, organization_id, user_id, role_id, COALESCE(ticket_id::text, ''), COALESCE(enforcer_id::text, ''), COALESCE(resource, ''), COALESCE(action, ''), COALESCE(policy_id::text, ''), granted_at, starts_at, expires_at, revoked_at, status, retry_count, COALESCE(last_error, ''), created_at, revision FROM guliangiam.access_lifecycle WHERE id = $1 AND organization_id = $2`
 const qGetLifecycleForUpdate = `SELECT id, organization_id, user_id, role_id, COALESCE(ticket_id::text, ''), COALESCE(enforcer_id::text, ''), COALESCE(resource, ''), COALESCE(action, ''), COALESCE(policy_id::text, ''), granted_at, starts_at, expires_at, revoked_at, status, retry_count, COALESCE(last_error, ''), created_at, revision FROM guliangiam.access_lifecycle WHERE id = $1 AND organization_id = $2 FOR UPDATE`

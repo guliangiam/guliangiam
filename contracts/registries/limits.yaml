@@ -163,7 +163,7 @@ distributed:
   calib_status: "待容量压测标定；压测完成后填入 rate/burst 数字"
 
 # ──────────────────────────────────────────────────────────────────────────
-# notification_quota — 通知频控（DES-010 §8，收件人 × 渠道 × 窗口固定窗口计数）
+# notification_quota — 通知频控（DES-017 §8，收件人 × 渠道 × 窗口固定窗口计数）
 #
 # 唯一事实源：本分组（YAML）
 # 生成物：internal/app/notifications/quota_generated.go（禁手改）

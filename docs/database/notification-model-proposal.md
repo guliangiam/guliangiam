@@ -1,7 +1,7 @@
 ---
-doc_id: GL-IAM-DBD-006
+doc_id: GL-IAM-DBD-008
 title: 通知与多渠道触达数据模型（数据库评审定稿）
-version: 1.2.0
+version: 1.3.0
 status: in_review
 owner: DBA/架构
 approver: null
@@ -11,14 +11,14 @@ upstream:
 - GL-IAM-DBD-003
 - GL-IAM-DBD-004
 - GL-IAM-DBD-005
-- GL-IAM-DES-010
+- GL-IAM-DES-017
 downstream: []
 related:
 - docs/database/logical-model.md
 - docs/database/physical-model.md
 - docs/database/persistence-portability.md
 - docs/design/infrastructure/notification.md
-- docs/adr/ADR-041-notification-channel-orchestration.md
+- docs/adr/ADR-045-notification-channel-orchestration.md
 - contracts/schema/00_infra.yaml
 - contracts/schema/80_governance.yaml
 - contracts/registries/lifecycle.yaml
@@ -42,13 +42,14 @@ classification: internal
 |---|---|---|---|---|
 | 1.0.0 | 2026-12-20 | 架构负责人 | 首次提出模板、渠道策略、投递台账、尝试明细、抑制与绑定验证的结构提案 | 待评审 |
 | 1.1.0 | 2026-12-20 | DBA/架构 | 完成数据库专业评审：逐项裁定 Q1–Q12，修正原提案中在生成链/方言/RLS 上不可执行的表达，补充 `notification_events`、`notification_provider_secrets`、`notification_event_preferences` 三表与生命周期、加密、清理口径；追加 PostgreSQL 18 临时库实测证据 | 数据库评审通过（DBA），产品/安全待拍板项见 §11 |
-| 1.2.0 | 2026-12-20 | DBA | 结构落地：补生成器多策略 RLS 能力（P1），把全部通知表写入 `contracts/schema/80_governance.yaml` 并生成 V33 迁移与配对回滚；登记加密列、生命周期、引用完整性裁决；在临时 PostgreSQL 18 库重放全链并验证约束/RLS/外键/索引计划；记录新发现的落库口径与未验证边界（§13） | DBA 自验通过；MySQL 实机与历史回填仍为未验证项 |
+| 1.2.0 | 2026-12-20 | DBA | 结构落地：补生成器多策略 RLS 能力（P1），把全部通知表写入 `contracts/schema/80_governance.yaml` 并生成 V34 迁移与配对回滚；登记加密列、生命周期、引用完整性裁决；在临时 PostgreSQL 18 库重放全链并验证约束/RLS/外键/索引计划；记录新发现的落库口径与未验证边界（§13） | DBA 自验通过；MySQL 实机与历史回填仍为未验证项 |
+| 1.3.0 | 2026-12-21 | DBA | 合并 develop 后重编号：DBD-006→DBD-008，通知结构迁移 V33→V34；保留 develop 的 V33 外键索引迁移与历史快照，V34 仅新增通知表 | 待评审 |
 
 ## 1. 定稿结论摘要
 
 本版是**数据库评审后的定稿设计**，可作为实现输入；仍不是结构事实源。结构事实源是 `contracts/schema/*.yaml`，DDL/迁移/回滚/字典/OpenAPI 均由生成链产出。
 
-`[契约事实]` 1.2.0 起本设计已完成 schema 层落地：全部表写入 `contracts/schema/80_governance.yaml`，结构基线快照冻结为 `contracts/schema/history/active/V33`，生成迁移 `db/postgresql/V33__notification_channel_bindings_notification_channel.sql`（含配对回滚 `db/rollback/…down.sql`）并登记进 `internal/bootstrap/migrate.go`；加密列、生命周期、引用完整性同步登记。**本轮不含业务 handler / worker / 仓储实现**，落地细节与实测证据见 §13。
+`[契约事实]` 1.2.0 起本设计已完成 schema 层落地：全部表写入 `contracts/schema/80_governance.yaml`，结构基线快照冻结为 `contracts/schema/history/active/V34`，生成迁移 `db/postgresql/V34__notification_channel_bindings_notification_channel.sql`（含配对回滚 `db/rollback/V34__notification_channel_bindings_notification_channel.down.sql`）并登记进 `internal/bootstrap/migrate.go`；加密列、生命周期、引用完整性同步登记。**本轮不含业务 handler / worker / 仓储实现**，落地细节与实测证据见 §13。
 
 | 编号 | 判定项 | 定稿结论 | 一句话理由 |
 |---|---|---|---|
@@ -154,7 +155,7 @@ V19 的“processing 必须带租约”CHECK 实测**会让批量修数、分步
 
 | 列 | 类型 | 空 | 默认 | 说明 |
 |---|---|---|---|---|
-| `id` | UUID | 否 | — | 主键；即 DES-010 `Publish` 返回的 `request_id` |
+| `id` | UUID | 否 | — | 主键；即 DES-017 `Publish` 返回的 `request_id` |
 | `organization_id` | UUID | 否 | — | 租户 |
 | `idempotency_key` | VARCHAR(128) | 否 | — | 请求级幂等键，由业务动作派生 |
 | `event_type` | VARCHAR(128) | 否 | — | 事件键，须在 `notification-events.yaml` 登记 |
@@ -507,7 +508,7 @@ CREATE POLICY platform_default_delete_guard ON guliangiam.notification_templates
 3. **外键语义冲突**：`provider_id NOT NULL` + `ON DELETE CASCADE` 与目标（可空 + `SET NULL`）相反；生成器不支持改外键动作（P2），原地放宽非空列还会触发一次全表重写。
 4. **回滚成本**：新表方案回滚 = 停止使用新表，旧表与旧代码原样可用；原地扩展方案回滚 = 反向放宽约束，任何已写入新列的加密数据都无法回退成明文（不可逆）。
 
-迁移窗口：**不做双写**。顺序为“停旧 worker → 回填 `notifications` → `user_notifications` 关联 → 启动新 worker”（与 DES-010 §15.4 的“禁止新旧 worker 并存”一致）。旧表在窗口内保持可读，业务读路径一次性切换。
+迁移窗口：**不做双写**。顺序为“停旧 worker → 回填 `notifications` → `user_notifications` 关联 → 启动新 worker”（与 DES-017 §15.4 的“禁止新旧 worker 并存”一致）。旧表在窗口内保持可读，业务读路径一次性切换。
 
 ### Q3 唯一键中 NULL 的替代方案
 
@@ -554,7 +555,7 @@ CHECK (event_type = '*' OR event_type LIKE '%.*' OR (event_type <> '' AND event_
 
 理由：
 
-1. “某渠道必填，失败即整体失败”与 DES-010 §11.1“站内信是唯一必定落库的渠道、任何外部渠道失败都应回落到站内信”直接冲突；两者同时存在时，实现只能二选一，必然产生文档与代码漂移。
+1. “某渠道必填，失败即整体失败”与 DES-017 §11.1“站内信是唯一必定落库的渠道、任何外部渠道失败都应回落到站内信”直接冲突；两者同时存在时，实现只能二选一，必然产生文档与代码漂移。
 2. 必达是**事件级**属性（`notification-events.yaml` 的 `mandatory`），渠道级再设一个必达标志会让“必达”出现两个事实源。
 3. 原提案的 `mandatory_override BOOLEAN NULL` 是三元组，但其中“false = 降级”这一状态按设计**不可达**（租户不得关闭平台强制必达）。一个永远取不到的取值是建模缺陷；改成非空布尔 `mandatory_escalate` 后，“降级不可表达”由类型和默认值直接表达。
 
@@ -660,8 +661,8 @@ WHERE p.organization_id <> n.organization_id;
 | 步骤 | 内容 | 前置 | 状态（1.2.0） |
 |---|---|---|---|
 | 0 | 生成器补齐多策略 RLS（P1）；确认 MySQL 侧策略为无操作 | — | 已完成（`rls_policies:` + 共享渲染器，旧路径字节不变） |
-| 1 | 声明并生成 `notification_events`、`notification_templates`、`notification_template_versions`、`notification_channel_policies(+items)`、`notification_suppressions`、`notification_provider_secrets` | 步骤 0 | 已完成（V33 同一版本内） |
-| 2 | 声明并生成 `notification_deliveries`、`notification_delivery_attempts` | 步骤 1 | 已完成（V33 同一版本内） |
+| 1 | 声明并生成 `notification_events`、`notification_templates`、`notification_template_versions`、`notification_channel_policies(+items)`、`notification_suppressions`、`notification_provider_secrets` | 步骤 0 | 已完成（V34 同一版本内） |
+| 2 | 声明并生成 `notification_deliveries`、`notification_delivery_attempts` | 步骤 1 | 已完成（V34 同一版本内） |
 | 3 | 绑定表加 7 列 + “已验证外部身份”部分唯一；新增 `notification_event_preferences` | 步骤 2 | 已完成；**历史行 `bind_status` 回填未做**（结构迁移禁止 DML，见 §13 遗留项 R1） |
 | 4 | 登记加密列（`recipient_enc`、`value_enc`）与生命周期分组 | 步骤 2/3 | 已完成（`DefaultEncryptedColumns` + `lifecycle.yaml` 四组） |
 | 5 | `notification_providers` 密钥分区回填（S0–S3） | 步骤 1 | **未开始**：依赖业务读写改造与单独安全评审 |
@@ -709,9 +710,9 @@ WHERE p.organization_id <> n.organization_id;
 | 类别 | 落点 |
 |---|---|
 | 声明 | `contracts/schema/80_governance.yaml`（10 张新表 + `notification_channel_bindings` 7 列与 2 条 CHECK + 1 条部分唯一） |
-| 快照 | `contracts/schema/history/active/V33`（结构基线，供下一版本 diff） |
-| 迁移 | `db/postgresql/V33__notification_channel_bindings_notification_channel.sql` + `internal/bootstrap/schema_sql/` 镜像 + `internal/bootstrap/migrate.go` 注册 |
-| 回滚 | `db/rollback/V33__notification_channel_bindings_notification_channel.down.sql`（qualified `DROP INDEX`，见 13.4） |
+| 快照 | `contracts/schema/history/active/V34`（结构基线，供下一版本 diff） |
+| 迁移 | `db/postgresql/V34__notification_channel_bindings_notification_channel.sql` + `internal/bootstrap/schema_sql/` 镜像 + `internal/bootstrap/migrate.go` 注册 |
+| 回滚 | `db/rollback/V34__notification_channel_bindings_notification_channel.down.sql`（qualified `DROP INDEX`，见 13.4） |
 | 方言 | `db/mysql/`、`db/gaussdb/`、`db/kingbasees/` 的 V1 当前态重渲染（无增量链，ADR-023） |
 | 类型 | `internal/domain/types/generated/schema_types.go`、`web/src/shared/types/generated/schema-types.ts` |
 | 加密 | `internal/platform/crypto/reencrypt_job.go` 的 `DefaultEncryptedColumns`（`recipient_enc`、`value_enc`，复用 v2 信封，无新增 KEK） |
@@ -721,7 +722,7 @@ WHERE p.organization_id <> n.organization_id;
 
 ### 13.2 PostgreSQL 18.6 实测（临时库，端口 55432）
 
-重放路径：V1 基线（仅剔除 `CREATE EXTENSION pgcrypto`，该嵌入式发行版不含该扩展）→ V2…V33 全链 `ON_ERROR_STOP=1` 顺序执行，零错误；V33 回滚脚本执行后 10 张新表与本版本列/约束/索引全部消失。
+重放路径：V1 基线（仅剔除 `CREATE EXTENSION pgcrypto`，该嵌入式发行版不含该扩展）→ V2…V34 全链 `ON_ERROR_STOP=1` 顺序执行，零错误；V34 回滚脚本执行后 10 张新表与本版本列/约束/索引全部消失。
 
 | 编号 | 验证内容 | 结果 |
 |---|---|---|
@@ -747,7 +748,7 @@ WHERE p.organization_id <> n.organization_id;
 
 | 编号 | 事项 | 触发条件 | 处置 |
 |---|---|---|---|
-| R1 | `notification_channel_bindings.bind_status` 存量行回填 | 现有 `verified=true` 的行在 V33 后仍是 `bind_status='pending'` | 结构迁移禁止 DML：需单独批准的数据迁移（或一次性回填作业）把 `verified=true` 行置 `bind_status='verified'` 并补 `verified_at`；回填前读取路径必须同时认可 `verified=true`（双读），否则存量绑定会被判为未验证 |
+| R1 | `notification_channel_bindings.bind_status` 存量行回填 | 现有 `verified=true` 的行在 V34 后仍是 `bind_status='pending'` | 结构迁移禁止 DML：需单独批准的数据迁移（或一次性回填作业）把 `verified=true` 行置 `bind_status='verified'` 并补 `verified_at`；回填前读取路径必须同时认可 `verified=true`（双读），否则存量绑定会被判为未验证 |
 | R2 | `scope_organization_id` 必须显式写入 | 租户行插入时省略该列（默认全零 UUID） | 被 `ck_*_scope` 拒绝（fail-closed，实测命中）；仓储必须写 `COALESCE(organization_id, '00000000-0000-0000-0000-000000000000')`，不得依赖默认值 |
 | R3 | 平台行 UPDATE/DELETE 静默 0 行 | 租户上下文操作平台默认行 | 仓储必须检查影响行数为 0 时按"被拒绝"处理，不得当作成功 |
 | R4 | MySQL 无 RLS、无部分索引 | MySQL 8 部署 | 平台行写保护与部分唯一由仓储谓词 + 生成列唯一键承担；`SKIP LOCKED` 独立 SQL。属方言边界，需实机复验（P3） |

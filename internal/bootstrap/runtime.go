@@ -358,7 +358,7 @@ type MiddlewareConfig struct {
 type BackgroundWorkers struct {
 	OutboxWorker       *platformoutbox.Worker
 	NotificationWorker *appnotifications.Worker
-	// NotificationReconciler 对账超期 unknown 投递（DES-010 §7）。
+	// NotificationReconciler 对账超期 unknown 投递（DES-017 §7）。
 	NotificationReconciler *appnotifications.Reconciler
 	IdempotencyRepo        domainidem.Repository
 	AIGatewayProbe         *appaigateway.HealthProbeWorker
@@ -517,7 +517,7 @@ func NewRuntime(ctx context.Context, pool *pgxpool.Pool, mysqlDB *sql.DB, driver
 
 	// ── 领域 service 装配（wire_domains.go）──
 	// 返回完整 AppServices；clock/uuid 在本函数构造并供后续 wire_*.go 复用
-	services, infraDeps = wireDomains(mysqlDB, driver, pool, unitOfWork, outboxRepo, workersCtx, sessionCache, casbinManager)
+	services, infraDeps = wireDomains(mysqlDB, driver, pool, unitOfWork, outboxRepo, workersCtx, sessionCache, casbinManager, outbox.NotificationPublisher)
 	// Outbox was wired before domain services; connect the worker's derived
 	// permission-cache invalidation to the same auth service used by HTTP.
 	outbox.RoleProjectionHandler.PermissionCacheInvalidator = &services.AuthService

@@ -22,7 +22,7 @@ import (
 	platformuuid "github.com/guliangiam/guliangiam/internal/platform/uuid"
 )
 
-// 统一发布入口（DES-010 §3.2 / ADR-041）。
+// 统一发布入口（DES-017 §3.2 / ADR-041）。
 //
 // 四个历史入口（usernotifications.Publish、outbox handler、到期扫描、管理面直发
 // 与 /messages/*）全部委托到这里，因此「渠道决策、模板渲染、幂等、频控、审计」
@@ -79,10 +79,17 @@ type PublishRequest struct {
 	// SourceType/SourceID 是业务来源（工单 ID、邀请码 ID 等），用于收件箱去重。
 	SourceType string
 	SourceID   string
+	// InstanceID 是事件实例标识（outbox 事件 ID / 请求 ID）。同一业务来源的
+	// 多次真实动作（例如同一用户两次改密）必须各自产生一条通知事实，只有重投
+	// 同一实例才幂等，因此它参与请求级幂等键派生。
+	InstanceID string
 	// 兼容窗口字段：模板未覆盖时回退使用，台账记录 render_source=legacy。
 	Title   string
 	Content string
 	Link    string
+	// PreferLegacy 表示调用方显式提供了完整文案（管理员广播等），此时优先于
+	// 注册表模板；否则模板渲染会把显式文案丢掉、按缺失变量渲染为空。
+	PreferLegacy bool
 	// AllowReply 覆盖注册表的 allow_reply（nil 表示使用注册表值）。
 	AllowReply *bool
 	// Locale 对全部收件人生效（管理面预览/测试发送）。
@@ -182,7 +189,7 @@ func (p *Publisher) Publish(ctx context.Context, request PublishRequest) (*Publi
 	}
 	idempotencyKey := strings.TrimSpace(request.IdempotencyKey)
 	if idempotencyKey == "" {
-		idempotencyKey = deriveEventIdempotencyKey(eventKey, request.Source, request.SourceType, request.SourceID, eventID)
+		idempotencyKey = deriveEventIdempotencyKey(eventKey, request.Source, request.SourceType, request.SourceID, request.InstanceID, eventID)
 	}
 
 	event := &domain.Event{
@@ -256,15 +263,15 @@ func (p *Publisher) Publish(ctx context.Context, request PublishRequest) (*Publi
 					unavailable[channel] = "no_recipient"
 					continue
 				}
-				suppressed, supErr := core.NotificationSuppressions().IsSuppressed(
+				reason, suppressed, supErr := core.NotificationSuppressions().IsSuppressed(
 					ctx, organizationID, channel, crypto.HashTokenValue(normalizeAddress(address)), now)
 				if supErr != nil {
 					return supErr
 				}
 				if suppressed {
-					// 具体 reason 由仓储判定为真；这里统一记为渠道反馈，避免
-					// 在台账/指标上泄露收件人。
-					suppressions[channel] = suppressionChannelFeedbackUnknown
+					// 必须保留仓储给出的真实原因：user_optout 可被必达类别跳过，
+					// 而 bounce/complaint/admin_block 对必达同样强制生效。
+					suppressions[channel] = reason
 					continue
 				}
 				if degradeAll {
@@ -451,6 +458,7 @@ func (p *Publisher) enqueueChannel(
 		LegacyTitle:   request.Title,
 		LegacyContent: request.Content,
 		LegacyLink:    request.Link,
+		PreferLegacy:  request.PreferLegacy,
 		Version:       version,
 		LinkBase:      p.LinkBase,
 	})
@@ -547,6 +555,7 @@ func (p *Publisher) enqueueChannel(
 		}, nil
 	}
 	observeDelivery(planned.Channel, status)
+	observeQueueDepth(planned.Channel, status, 1)
 	return &EnqueuedDelivery{
 		DeliveryID:          delivery.ID,
 		UserID:              recipient.UserID,
@@ -623,7 +632,7 @@ func (p *Publisher) PublishDirect(ctx context.Context, request DirectSendRequest
 	if err != nil {
 		return nil, apperrors.WrapInternal(err, "generate notification event id")
 	}
-	idempotencyKey := deriveEventIdempotencyKey(eventKey, request.Source, request.SourceType, request.SourceID, eventID)
+	idempotencyKey := deriveEventIdempotencyKey(eventKey, request.Source, request.SourceType, request.SourceID, "", eventID)
 	event := &domain.Event{
 		ID:              eventID,
 		OrganizationID:  organizationID,
@@ -658,7 +667,10 @@ func (p *Publisher) PublishDirect(ctx context.Context, request DirectSendRequest
 				Variables:     request.Variables,
 				LegacyTitle:   request.Subject,
 				LegacyContent: request.Content,
-				LinkBase:      p.LinkBase,
+				// 直发的 subject/content 由操作者显式提供，优先于注册表模板，
+				// 否则不带 variables 的直发会被模板必填变量校验判 400。
+				PreferLegacy: true,
+				LinkBase:     p.LinkBase,
 			})
 			if renderErr != nil {
 				return renderErr
@@ -829,7 +841,8 @@ func (p *Publisher) Replay(ctx context.Context, request ReplayRequest) (*ReplayR
 		}
 		for _, id := range request.DeliveryIDs {
 			trimmed := strings.TrimSpace(id)
-			if _, requeueErr := core.NotificationDeliveries().Requeue(ctx, organizationID, trimmed, now, "replay", reason); requeueErr != nil {
+			requeued, requeueErr := core.NotificationDeliveries().Requeue(ctx, organizationID, trimmed, now, "replay", reason)
+			if requeueErr != nil {
 				result.Failed = append(result.Failed, trimmed)
 				result.Errors = append(result.Errors, ReplayError{
 					DeliveryID: trimmed,
@@ -837,18 +850,35 @@ func (p *Publisher) Replay(ctx context.Context, request ReplayRequest) (*ReplayR
 				})
 				continue
 			}
+			// Requeue 只接受 dead/failed 行，成功后回到 pending。
+			observeQueueDepth(requeued.Channel, domain.DeliveryDead, -1)
+			observeQueueDepth(requeued.Channel, domain.DeliveryPending, 1)
 			result.Enqueued = append(result.Enqueued, trimmed)
+		}
+		// 审计的 resource_id 同时写入 outbox.aggregate_id（UUID 列），因此必须
+		// 是合法 UUID：优先用首条成功重放的投递 ID，全部失败时生成一个合法
+		// 资源 ID —— 空串或逗号拼接的 id 列表都会让整笔重放 500。
+		resourceID := ""
+		if len(result.Enqueued) > 0 {
+			resourceID = result.Enqueued[0]
+		} else {
+			generated, idErr := p.UUID.NewString()
+			if idErr != nil {
+				return apperrors.WrapInternal(idErr, "generate notification replay resource id")
+			}
+			resourceID = generated
 		}
 		return audit.EmbedAuditEvent(
 			p.Clock, tx, ctx,
 			request.Actor.IP, request.Actor.UserAgent, request.Actor.Surface,
 			request.Actor.RequestID, request.Actor.TraceID,
 			organizationID, request.Actor.ID,
-			"notifications.replayed", "notifications", strings.Join(result.Enqueued, ","),
+			"notifications.replayed", "notifications", resourceID,
 			"notification", "notifications.replayed",
 			map[string]any{
 				"requested": result.Requested, "enqueued": len(result.Enqueued),
 				"failed": len(result.Failed), "reason": reason,
+				"delivery_ids": request.DeliveryIDs,
 			},
 		)
 	})
@@ -993,12 +1023,13 @@ func defaultString(value, fallback string) string {
 	return strings.TrimSpace(value)
 }
 
-// deriveEventIdempotencyKey 派生请求级幂等键：有业务来源时确定性派生，
-// 否则使用事件 ID（每次请求各自一条事实）。
-func deriveEventIdempotencyKey(eventKey, source, sourceType, sourceID, fallback string) string {
+// deriveEventIdempotencyKey 派生请求级幂等键：有业务来源时把事件实例标识
+// （outbox 事件 ID / 请求 ID）一并纳入，保证「同一业务对象的多次真实动作」
+// 各产生一条事实，只有重投同一实例才命中幂等；无业务来源时用事件 ID。
+func deriveEventIdempotencyKey(eventKey, source, sourceType, sourceID, instanceID, fallback string) string {
 	if strings.TrimSpace(sourceID) != "" {
 		return crypto.HashTokenValue(strings.Join([]string{
-			eventKey, defaultString(source, "application"), sourceType, sourceID,
+			eventKey, defaultString(source, "application"), sourceType, sourceID, instanceID,
 		}, "|"))
 	}
 	return fallback

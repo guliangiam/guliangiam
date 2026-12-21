@@ -251,6 +251,7 @@ constraints:
 indexes:
   - { name: idx_sites_org_created_at_desc, columns: [organization_id, created_at DESC] }
   - { name: idx_sites_status, columns: [status], predicate: "deleted_at IS NULL" }
+  - { name: idx_sites_cert_id, columns: [cert_id] }
 soft_delete: true
 revision: true
 rls: true
@@ -307,6 +308,7 @@ constraints:
     predicate: "provider_id IS NOT NULL"
 indexes:
   - { name: idx_notification_providers_organization_id, columns: [organization_id] }
+  - { name: idx_notification_providers_provider_id, columns: [provider_id] }
 revision: true
 rls: true
 fk_constraints:
@@ -486,6 +488,7 @@ indexes:
   - { name: idx_notifications_org_status, columns: [organization_id, status] }
   - { name: idx_notifications_user_notification, columns: [user_notification_id] }
   - { name: idx_notifications_status_created, columns: [status, created_at] }
+  - { name: idx_notifications_provider_id, columns: [provider_id] }
 revision: true
 rls: true
 fk_constraints:
@@ -519,6 +522,7 @@ indexes:
   - { name: idx_user_notifications_user_created, columns: [organization_id, user_id, created_at DESC] }
   - { name: idx_user_notifications_user_unread, columns: [organization_id, user_id, is_read], predicate: "deleted_at IS NULL" }
   - { name: idx_user_notifications_event, columns: [event_type] }
+  - { name: idx_user_notifications_user_id, columns: [user_id] }
 revision: true
 rls: true
 fk_constraints:
@@ -539,6 +543,8 @@ columns:
   - { name: revision, type: BIGINT, nullable: false, default: "1" }
 indexes:
   - { name: idx_user_notification_replies_notification, columns: [notification_id, created_at] }
+  - { name: idx_user_notification_replies_organization_id, columns: [organization_id] }
+  - { name: idx_user_notification_replies_user_id, columns: [user_id] }
 revision: true
 rls: true
 fk_constraints:
@@ -579,7 +585,7 @@ columns:
   - { name: channel, type: VARCHAR(32), nullable: false }
   - { name: external_id, type: VARCHAR(255), nullable: false }
   - { name: verified, type: BOOLEAN, nullable: false, default: "false" }
-  # DBD-006 §4.9：绑定状态机取代「应用无条件写 verified=true」；verified 双写保留到收敛。
+  # DBD-008 §4.9：绑定状态机取代「应用无条件写 verified=true」；verified 双写保留到收敛。
   - { name: bind_status, type: VARCHAR(16), nullable: false, default: "'pending'" }
   - { name: verified_at, type: TIMESTAMPTZ, nullable: true }
   - { name: verification_token_hash, type: VARCHAR(64), nullable: true }
@@ -608,8 +614,8 @@ fk_constraints:
   - { column: user_id, ref_table: guliangiam.users, on_delete: CASCADE }
 
 ---
-# ─── 通知与多渠道触达（DBD-006 定稿，DES-010 / ADR-041）─────────────────────
-# 一期不分区（DBD-006 §8-Q10）；保留期与清理参数登记在 lifecycle.yaml。
+# ─── 通知与多渠道触达（DBD-008 定稿，DES-017 / ADR-041）─────────────────────
+# 一期不分区（DBD-008 §8-Q10）；保留期与清理参数登记在 lifecycle.yaml。
 #
 # 通知事实行：一次 Publish 的请求级幂等载体，也是「一个事件扇出多渠道」的分组键。
 # 追加型：只隐含 created_at（revision: false，无 updated_at）。
@@ -823,7 +829,7 @@ columns:
   - { name: subject, type: TEXT, nullable: true }
   - { name: content, type: TEXT, nullable: false }
   - { name: variables, type: JSONB, nullable: true }
-  # DBD-006 §5 / Q9：复用 v2 信封（AAD v2|table|column|id），列表只读 recipient_masked。
+  # DBD-008 §5 / Q9：复用 v2 信封（AAD v2|table|column|id），列表只读 recipient_masked。
   - { name: recipient_enc, type: TEXT, nullable: false }
   - { name: recipient_masked, type: VARCHAR(128), nullable: false }
   - { name: idempotency_key, type: VARCHAR(128), nullable: false }
@@ -1045,6 +1051,8 @@ constraints:
   - { name: uq_sod_rules_org_name, type: unique, columns: [organization_id, name] }
   - { name: uq_sod_rules_org_roles, type: unique, columns: [organization_id, role_a_id, role_b_id] }
 indexes:
+  - { name: idx_sod_rules_role_a_id, columns: [role_a_id] }
+  - { name: idx_sod_rules_role_b_id, columns: [role_b_id] }
 revision: true
 rls: true
 fk_constraints:
@@ -1079,6 +1087,8 @@ constraints:
 indexes:
   - { name: idx_access_lifecycle_org_user, columns: [organization_id, user_id] }
   - { name: idx_access_lifecycle_expires, columns: [expires_at], predicate: "status = 'active'" }
+  - { name: idx_access_lifecycle_role_id, columns: [role_id] }
+  - { name: idx_access_lifecycle_user_id, columns: [user_id] }
 revision: true
 rls: true
 fk_constraints:
@@ -1124,6 +1134,7 @@ constraints:
 indexes:
   - { name: idx_risk_decisions_org_user, columns: [organization_id, user_id] }
   - { name: idx_risk_decisions_created, columns: [created_at DESC] }
+  - { name: idx_risk_decisions_user_id, columns: [user_id] }
 rls: true
 fk_constraints:
   - { column: user_id, ref_table: guliangiam.users, on_delete: SET_NULL }
@@ -1145,6 +1156,7 @@ constraints:
 indexes:
   - { name: idx_session_governance_org_session, columns: [organization_id, session_id] }
   - { name: idx_session_governance_created, columns: [created_at DESC] }
+  - { name: idx_session_governance_session_id, columns: [session_id] }
 rls: true
 fk_constraints:
   - { column: session_id, ref_table: guliangiam.sessions, on_delete: SET_NULL }
@@ -1336,6 +1348,7 @@ constraints:
 indexes:
 - { name: idx_dsar_events_dsar_created, columns: [dsar_id, created_at] }
 - { name: idx_dsar_events_org_created, columns: [organization_id, created_at] }
+- { name: idx_dsar_events_actor_id, columns: [actor_id] }
 revision: false
 rls: true
 rls_predicate: guliangiam.is_super_admin() OR organization_id = guliangiam.current_organization_id()

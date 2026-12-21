@@ -2,20 +2,14 @@ package users
 
 import (
 	"context"
-	"fmt"
 
 	domain "github.com/guliangiam/guliangiam/internal/domain/users"
-	"github.com/guliangiam/guliangiam/internal/infra/postgres/shared"
+	"github.com/guliangiam/guliangiam/internal/infra/postgres/querykit"
 	apperrors "github.com/guliangiam/guliangiam/internal/platform/errors"
 	platformsorting "github.com/guliangiam/guliangiam/internal/platform/sorting"
-	"github.com/guliangiam/guliangiam/internal/platform/sqlguard"
 )
 
 func (r Repository) List(ctx context.Context, query domain.ListQuery) ([]*domain.User, int64, error) {
-	offset := shared.PageOffset(query.Page, query.PageSize)
-	if query.Offset > 0 {
-		offset = query.Offset
-	}
 	orderBy, orderErr := buildOrderBy(query.SortField, query.SortOrder)
 	if orderErr != nil {
 		return nil, 0, orderErr
@@ -30,11 +24,17 @@ func (r Repository) List(ctx context.Context, query domain.ListQuery) ([]*domain
 	if columnSearchValue != nil {
 		extraArgs = append(extraArgs, columnSearchValue)
 	}
-	limitOrdinal := 6 + len(extraArgs)
-	listSQL := fmt.Sprintf("%s%s %s %s LIMIT $%d OFFSET $%d", queryListUsers, filterClause, columnSearchClause, orderBy, limitOrdinal, limitOrdinal+1)
+	// 分页窗口统一由 querykit.Page 渲染为 $N 并 clamp；query.Offset（SCIM
+	// startIndex）非零时作为显式行偏移覆盖页号推导值。
+	page := querykit.NewPage(query.Page, query.PageSize)
+	if query.Offset > 0 {
+		page = page.WithOffset(query.Offset)
+	}
+	limitClause, pageArgs, _ := page.SQL(6 + len(extraArgs))
+	listSQL := queryListUsers + filterClause + columnSearchClause + " " + orderBy + limitClause
 	args := []any{query.OrganizationID, query.Keyword, query.Status, query.UserType, isAdminArg(query.IsAdmin)}
 	args = append(args, extraArgs...)
-	args = append(args, shared.ClampPageSize(query.PageSize), offset)
+	args = append(args, pageArgs...)
 
 	rows, err := r.db.Query(ctx, listSQL, args...)
 	if err != nil {
@@ -84,7 +84,7 @@ func (r Repository) List(ctx context.Context, query domain.ListQuery) ([]*domain
 
 	// Count query uses the identical filter before pagination.
 	var total int64
-	countSQL := fmt.Sprintf("%s%s %s", queryCountUsers, filterClause, columnSearchClause)
+	countSQL := queryCountUsers + filterClause + columnSearchClause
 	countArgs := []any{query.OrganizationID, query.Keyword, query.Status, query.UserType, isAdminArg(query.IsAdmin)}
 	countArgs = append(countArgs, extraArgs...)
 	if err := r.db.QueryRow(ctx, countSQL, countArgs...).Scan(&total); err != nil {
@@ -188,16 +188,31 @@ func buildColumnSearchAt(searchField, searchValue string, ordinal int) (clause s
 		return "", nil
 	}
 
-	if err := sqlguard.ValidColumnIdentifier(column); err != nil {
+	// 列名来自白名单 map 并经 querykit.Col 校验；值始终绑定为参数。序号由
+	// querykit.Stmt 起始游标给出，不再用 fmt.Sprintf 拼 $N。
+	ident, err := querykit.Col(column)
+	if err != nil {
 		return "", nil // 降级为空，行为同 whitelist miss
 	}
-	if searchField == "email" {
-		return fmt.Sprintf("AND lower(%s) = lower($%d)", column, ordinal), searchValue
+	stmt := querykit.NewStmtAt(querykit.Postgres, ordinal)
+	switch searchField {
+	case "email":
+		stmt.Write("AND lower(").Ident(ident.String()).Write(") = lower(")
+		stmt.Bind(searchValue)
+		stmt.Write(")")
+	case "phone":
+		stmt.Write("AND ").Ident(ident.String()).Write(" = ")
+		stmt.Bind(searchValue)
+	default:
+		stmt.Write("AND ").Ident(ident.String()).Write(" ILIKE '%' || ")
+		stmt.Bind(searchValue)
+		stmt.Write(" || '%'")
 	}
-	if searchField == "phone" {
-		return fmt.Sprintf("AND %s = $%d", column, ordinal), searchValue
+	built, args := stmt.SQL()
+	if stmt.Err() != nil || len(args) != 1 {
+		return "", nil
 	}
-	return fmt.Sprintf("AND %s ILIKE '%%' || $%d || '%%'", column, ordinal), searchValue
+	return built, args[0]
 }
 
 // buildOrderBy constructs the ORDER BY clause from the client's sort parameters.

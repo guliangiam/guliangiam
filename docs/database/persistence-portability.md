@@ -1,15 +1,19 @@
 ---
 doc_id: GL-IAM-DBD-005
 title: 持久化仓储、事务、方言移植与真实数据库准入
-version: 1.0.1
+version: 1.0.4
 status: draft
 owner: DBA/架构
 approver: null
-baseline: b90e114
+baseline: e62079af
 upstream:
 - GL-IAM-DBD-001
 downstream:
+- GL-IAM-DBD-006
+- GL-IAM-DBD-007
+- GL-IAM-DBD-008
 - GL-IAM-DES-007
+- GL-IAM-DES-017
 related:
 - docs/database/physical-model.md
 - docs/database/logical-model.md
@@ -29,9 +33,6 @@ related:
 - internal/platform/db/rls.go
 - internal/platform/db/migrate.go
 - contracts/registries/open-items.yaml
-- .trae/documents/sdlc-evidence/gaussdb-review.md
-- .trae/documents/sdlc-evidence/database.md
-- .trae/documents/sdlc-evidence/backend.md
 classification: internal
 ---
 
@@ -40,7 +41,10 @@ classification: internal
 | 版本 | 日期 | 编制/修改角色 | 修改说明 | 评审/批准 |
 |---|---|---|---|---|
 | 1.0.0 | 2026-12-13 | DBA/架构 | 建立 Repository/UoW、租户与错误映射、方言接线、迁移边界及实机准入标准 | 待评审 |
-| 1.0.1 | 2026-12-20 | DBA/架构 | 增加通知投递台账的方言边界（平台行写保护、部分唯一、哨兵唯一键、复合外键与分区的否决记录） | 数据库评审通过（DBA） |
+| 1.0.1 | 2026-12-19 | 架构负责人 | 移除未入库的过程证据引用，改为文字说明，不影响结论语义 | 待评审 |
+| 1.0.2 | 2026-12-19 | 文档工程师 | front matter `downstream` 补 DBD-006、DBD-007，闭合差距登记与接管计划的上下游互指；无正文语义变更 | 待评审 |
+| 1.0.3 | 2026-12-20 | DBA/架构 | 增加通知投递台账的方言边界（平台行写保护、部分唯一、哨兵唯一键、复合外键与分区的否决记录） | 数据库评审通过（DBA） |
+| 1.0.4 | 2026-12-21 | 架构负责人 | 合并 develop：front matter `downstream` 补 DES-017，闭合通知设计的上下游互指；无正文语义变更 | 待评审 |
 
 ## 仓储分层与组合根
 
@@ -172,9 +176,9 @@ PG 的 `pgerror.Map` 已声明以下映射，且只在接入该函数的写边�
 
 历史“服务可启动”“指定集成测试通过”“DDL 重放成功”均不能替代上述关闭条件，也不能作为 GaussDB/KingbaseES 的兼容证据。
 
-### 通知投递台账的方言边界（DBD-006）
+### 通知投递台账的方言边界（DBD-008）
 
-`[目标设计]` 通知域的定稿设计（[DBD-006](notification-model-proposal.md)）新增了三个此前未在本仓库出现的可移植性形态，实现时必须按下列边界处理，不得假定方言等价：
+`[目标设计]` 通知域的定稿设计（[DBD-008](notification-model-proposal.md)）新增了三个此前未在本仓库出现的可移植性形态，实现时必须按下列边界处理，不得假定方言等价：
 
 | 形态 | PostgreSQL | MySQL 8 | 约束 |
 |---|---|---|---|
@@ -224,4 +228,4 @@ PG 的 `pgerror.Map` 已声明以下映射，且只在接入该函数的写边�
 5. 更新支持矩阵、开放项关闭证据、部署说明与回滚方案；未验证项继续保留 open。
 6. 新产品、全量方言扩张和无客户/合规依据的适配维护继续冻结，除非满足专项审查的解除条件。
 
-GaussDB/openGauss 的逐模块审查表、冻结范围和解除条件见 [gaussdb-review.md](../../.trae/documents/sdlc-evidence/gaussdb-review.md)，机器可读缺口为 `OPEN-API-112`。该编号保持 open；只有满足其中的真实实例、迁移账本、租户安全和故障恢复条件后才能复核状态。
+GaussDB/openGauss 的逐模块审查表、冻结范围和解除条件见 gaussdb-review.md（过程证据，未纳入版本库），机器可读缺口为 `OPEN-API-112`。该编号保持 open；只有满足其中的真实实例、迁移账本、租户安全和故障恢复条件后才能复核状态。

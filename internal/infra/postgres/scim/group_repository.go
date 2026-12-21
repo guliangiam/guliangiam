@@ -3,9 +3,9 @@ package scim
 import (
 	"context"
 	"errors" // stdlib errors retained for errors.Is/errors.As only; apperrors used for error creation
-	"fmt"
 	"time"
 
+	"github.com/guliangiam/guliangiam/internal/infra/postgres/querykit"
 	apperrors "github.com/guliangiam/guliangiam/internal/platform/errors"
 
 	"github.com/guliangiam/guliangiam/internal/domain/scim"
@@ -73,17 +73,18 @@ func (r *Repository) ListGroups(ctx context.Context, organizationID string, quer
 		selectQuery += " ASC"
 	}
 
-	if query != nil && query.Count > 0 {
-		selectQuery += fmt.Sprintf(" LIMIT $%d", argPos)
-		args = append(args, query.Count)
-		argPos++
+	// SCIM 的 count/startIndex 都是可选项：两者都缺省时整段窗口不出现，因此用
+	// querykit.Window（可选边界）而不是 Page（恒定 LIMIT+OFFSET）。
+	window := querykit.NewWindow()
+	if query != nil {
+		window = window.WithLimit(query.Count)
+		if query.StartIndex > 0 {
+			window = window.WithOffset(query.StartIndex - 1) // SCIM uses 1-based index
+		}
 	}
-
-	if query != nil && query.StartIndex > 0 {
-		selectQuery += fmt.Sprintf(" OFFSET $%d", argPos)
-		args = append(args, query.StartIndex-1) // SCIM uses 1-based index
-	}
-
+	pagingClause, pagingArgs, _ := window.SQL(argPos)
+	selectQuery += pagingClause
+	args = append(args, pagingArgs...)
 	// Execute query
 	rows, err := r.pool.Query(ctx, selectQuery, args...)
 	if err != nil {

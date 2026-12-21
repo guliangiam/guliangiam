@@ -1,14 +1,14 @@
 ---
 doc_id: GL-IAM-ADR-032
 title: 前端页面 Controller / View 分离
-version: 1.0.0
+version: 1.0.1
 status: draft
 owner: 架构负责人
 approver: null
-baseline: b90e114
+baseline: e62079af
 upstream: []
 downstream: []
-related: [web/src/pages/users/UsersPage.tsx, web/src/app/providers/AppProviders.tsx, web/src/shared/api/http.ts, scripts/check-frontend-coverage.py, web/package.json, .trae/documents/sdlc-evidence/frontend-delivery-history.md]
+related: [web/src/pages/users/UsersPage.tsx, web/src/app/providers/AppProviders.tsx, web/src/shared/api/http.ts, scripts/check-frontend-coverage.py, web/package.json]
 classification: internal
 ---
 
@@ -17,6 +17,7 @@ classification: internal
 | 版本 | 日期 | 角色 | 修改说明 | 评审/批准 |
 |---|---|---|---|---|
 | 1.0.0 | 2026-12-13 | 架构负责人 | 明确样例存在但全页面同构迁移未证实 | 待评审 |
+| 1.0.1 | 2026-12-19 | 架构负责人 | 移除未入库的过程证据引用，改为文字说明，不影响结论语义 | 待评审 |
 
 **决策状态：Current**——新/重构页面采用薄 Page + Controller hook + View 的模式；**Target**——存量大页面、嵌套 Tab 和重复数据获取的持续拆分，不能宣称全部页面已完成。
 

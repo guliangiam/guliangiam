@@ -525,6 +525,7 @@ def infer_request_schema(op):
         "CreateUser": "CreateUserRequest",
         "PatchUser": "PatchUserRequest",
         "UpdateUserProfile": "UpdateUserProfileRequest",
+        "UpdateSelfProfile": "UpdateSelfProfileRequest",
         "ReplaceUserRoleBindings": "ReplaceUserRoleBindingsRequest",
         "ReplaceUserGroupMemberships": "ReplaceUserGroupMembershipsRequest",
         "UpdateUserCredentials": "UpdateUserCredentialsRequest",
@@ -2679,8 +2680,40 @@ def generate_component_schemas():
           type: string
         signinMethods:
           type: array
+          description: >-
+            登录方式闭集。取值来源为 contracts/registries/signin-methods.yaml 的规范键
+            （camelCase，例如 password / ldap / verificationCode / webauthn）。
+            空数组不等于禁用：它表示未配置，等同允许口令登录（存量行为）；
+            只有显式非空且不含任何 password_based 方法时才是 SSO-only。
+            读取兼容历史展示值（Password / WebAuthn / LDAP，大小写与首尾空白不敏感），
+            写入只落规范键，未知值返回 422 字段级错误。
           items:
             type: string
+        signinState:
+          type: object
+          description: >-
+            四态判定的服务端投影（DES-015 §4.5），登录页只消费它，不重复实现判定。
+            state 取值 disabled / unconfigured / sso_only / mixed；
+            组织级与应用的 disable_signin 取更严格者，disabledSource 标注来源。
+          properties:
+            state:
+              type: string
+              enum: [disabled, unconfigured, sso_only, mixed]
+            passwordAllowed:
+              type: boolean
+            localCredential:
+              type: boolean
+            passwordPolicyApplies:
+              type: boolean
+            mfaRequired:
+              type: boolean
+            disabledSource:
+              type: string
+              enum: [none, organization, application, organization_and_application]
+            unknownMethods:
+              type: array
+              items:
+                type: string
         signinItems:
           type: array
           items:
@@ -2804,6 +2837,84 @@ def generate_component_schemas():
           description: Required when neither contact changes (re-verification); otherwise must agree with the unique changed channel.
         countryCode:
           type: string""",
+        "UpdateSelfProfileRequest": """      type: object
+      required:
+        - revision
+      additionalProperties: false
+      description: >-
+        自助资料部分合并 DTO（DES-014 Q-PROFILE-03）。指针语义：缺省字段保留库中值。
+        联系方式不在本 DTO 内——email/phone 只能经 /api/v1/auth/account 验证码绑定，
+        携带即被严格解码拒绝（400）。
+      properties:
+        revision:
+          type: integer
+          format: int64
+          description: >-
+            必填乐观锁前提：取打开表单时的 users.revision（与 MFA 同一号源）。
+            缺失返回 428（details.field=revision），过期返回 412 并带 currentRevision。
+        displayName:
+          type: string
+        firstName:
+          type: string
+        lastName:
+          type: string
+        avatarUrl:
+          type: string
+        countryCode:
+          type: string
+        region:
+          type: string
+        location:
+          type: string
+        birthday:
+          type: string
+          description: DATE 列，格式 YYYY-MM-DD。
+        gender:
+          type: string
+        bio:
+          type: string
+        language:
+          type: string
+          description: 语言键，取值见 i18n 语言列表。
+        homepage:
+          type: string
+        education:
+          type: string
+        title:
+          type: string
+        affiliation:
+          type: string
+        realName:
+          type: string
+        idCardType:
+          type: string
+        idCard:
+          type: string
+        passportNo:
+          type: string
+        driverLicenseNo:
+          type: string
+        idCardExpiry:
+          type: string
+        issueCountry:
+          type: string
+        issuingAuthority:
+          type: string
+        passportPhotoUrl:
+          type: string
+        driverLicenseFrontUrl:
+          type: string
+        driverLicenseBackUrl:
+          type: string
+        idCardFront:
+          type: string
+        idCardBack:
+          type: string
+        idCardWithPerson:
+          type: string
+        properties:
+          type: object
+          additionalProperties: true""",
         "ReplaceUserRoleBindingsRequest": """      type: object
       properties:
         roleBindings:

@@ -5,14 +5,13 @@ version: 1.1.0
 status: draft
 owner: 产品负责人、测试负责人
 approver: null
-baseline: b90e114
+baseline: e62079af
 upstream:
 - GL-IAM-REQ-001
 downstream:
 - GL-IAM-ARC-002
 related:
 - docs/requirements/README.md
-- .trae/documents/sdlc-evidence/stable-ids.json
 - contracts/registries/state-machines.yaml
 classification: internal
 ---
@@ -22,6 +21,7 @@ classification: internal
 | 版本 | 日期 | 编制/修改角色 | 修改说明 | 评审/批准 |
 |---|---|---|---|---|
 | 1.0.0 | 2026-12-13 | 产品负责人、测试负责人 | 逐号迁移 266 个功能 REQ，重写域级旅程与验收边界 | 待评审 |
+| 1.0.1 | 2026-12-19 | 架构负责人 | 移除未入库的过程证据引用，改为文字说明，不影响结论语义 | 待评审 |
 | 1.1.0 | 2026-12-20 | 架构负责人（代拟） | 新增 NOTIF 通知与多渠道触达需求族（§20），并把硬编码编号总数改为引用追溯矩阵 | 待产品负责人评审 |
 
 ## 功能需求、优先级与异常处理总则
@@ -465,13 +465,13 @@ AI 网关已有 Provider、模型、别名、路由、API Key、配额、价格�
 
 ## 20. 通知与多渠道触达（NOTIF，12 条）
 
-**核查入口**：`internal/app/usernotifications/`、`internal/app/notifications/`、`internal/app/notificationproviders/`、`internal/app/messages/`、`internal/infra/notification/`、`internal/infra/postgres/notifications/`；[契约事实] `contracts/registries/notification-events.yaml`、`contracts/registries/outbox.yaml`、`contracts/schema/80_governance.yaml`；[目标设计] [DES-010](../design/infrastructure/notification.md)、[ADR-041](../adr/ADR-041-notification-channel-orchestration.md)。
+**核查入口**：`internal/app/usernotifications/`、`internal/app/notifications/`、`internal/app/notificationproviders/`、`internal/app/messages/`、`internal/infra/notification/`、`internal/infra/postgres/notifications/`；[契约事实] `contracts/registries/notification-events.yaml`、`contracts/registries/outbox.yaml`、`contracts/schema/80_governance.yaml`；[目标设计] [DES-017](../design/infrastructure/notification.md)、[ADR-045](../adr/ADR-045-notification-channel-orchestration.md)。
 
 **旅程与异常规则**：通知业务用例只声明“发生什么、告诉谁、带哪些变量”，由平台按事件键解析渠道计划并渲染文案；业务域不得自行决定渠道或硬编码可面向用户的文案。渠道计划按平台默认、租户覆盖、用户偏好/退订、运行时约束四层合成，必达类别可跳过用户退订但不得跳过去重与频控。站内信是唯一必定落库的渠道，外部渠道的“已提交”不等于“已送达”。投递必须可并发领取、可退避、可进入死信、可审计重放，并具备事件级与投递级幂等；任何重复重投不得产生第二次外部副作用。收件人地址、openid/userid、验证码与安全链接属敏感数据，管理面读取必须掩码，日志只保留脱敏目标与 Provider 消息 ID。第三方 IM 绑定必须经两段式验证，`verified` 只能由验证结果写入，跨租户绑定一律 404。依赖不可用时不得把外部失败记为成功；模板未发布、绑定未验证、频控超限、Provider 未配置是四类不同结果，必须分别可观测。
 
 | 需求编号 | 可验证需求 | 优先级 |
 |---|---|---|
-| NOTIF-001 | 系统必须按事件键定义渠道策略，支持平台默认渠道与顺序、租户级覆盖、必达类别标记与失败降级（ADR-041） | P1 |
+| NOTIF-001 | 系统必须按事件键定义渠道策略，支持平台默认渠道与顺序、租户级覆盖、必达类别标记与失败降级（ADR-045） | P1 |
 | NOTIF-002 | 系统必须支持用户按渠道/分类/事件维度设置通知偏好与退订，退订来源区分用户自主、渠道反馈与管理员封禁 | P1 |
 | NOTIF-003 | 系统必须支持外部渠道终态失败后的受控降级，且站内信在任何外部渠道全失败时仍须成功 | P1 |
 | NOTIF-004 | 系统必须提供版本化通知模板，支持草稿/审校/发布/下线状态机、变量白名单校验与发布审计 | P1 |
@@ -484,4 +484,4 @@ AI 网关已有 Provider、模型、别名、路由、API Key、配额、价格�
 | NOTIF-011 | 系统必须对通知发送实施收件人、租户、事件三维频控，并区分“不可用”“被抑制”“投递失败”三类结果 | P1 |
 | NOTIF-012 | 通知 Provider 凭据必须加密存储且读取脱敏，通知域管理写操作必须写含 actor/ip/ua/request_id/trace_id 的审计，并具备指标、SLO 与保留期 | P1 |
 
-**编号来源说明**：NOTIF 族由本轮通知重构设计提出（[DES-010](../design/infrastructure/notification.md)），用于使既有 `PROV-007`、`SEC-010`、`SEC-012` 之外的通知渠道策略、模板、投递可靠性与绑定验证具备独立可验收编号。`PROV-007` 仍只表达“通知 Provider 覆盖邮件/短信/IM”，`SEC-010` 仍只表达 Provider 配置管理，`SEC-012` 仍只表达验证码发送限频；NOTIF 不得被解释为扩大上述条目的原有语义。该族当前为 `[目标设计]`，`status` 仍为 `draft`，须由产品负责人确认编号与优先级后方可进入实现排期。
+**编号来源说明**：NOTIF 族由本轮通知重构设计提出（[DES-017](../design/infrastructure/notification.md)），用于使既有 `PROV-007`、`SEC-010`、`SEC-012` 之外的通知渠道策略、模板、投递可靠性与绑定验证具备独立可验收编号。`PROV-007` 仍只表达“通知 Provider 覆盖邮件/短信/IM”，`SEC-010` 仍只表达 Provider 配置管理，`SEC-012` 仍只表达验证码发送限频；NOTIF 不得被解释为扩大上述条目的原有语义。该族当前为 `[目标设计]`，`status` 仍为 `draft`，须由产品负责人确认编号与优先级后方可进入实现排期。

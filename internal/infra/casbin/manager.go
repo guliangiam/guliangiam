@@ -69,6 +69,15 @@ func enforcerCacheKey(enforcerID, modelText string) string {
 // or creates a new one by loading the model text and adapter policies from the
 // database.
 func (mgr *Manager) GetOrCreateEnforcer(enforcerID, modelText string) (*casbin.Enforcer, error) {
+	e, _, err := mgr.getOrCreateEnforcer(enforcerID, modelText)
+	return e, err
+}
+
+// getOrCreateEnforcer also reports whether it constructed the enforcer. The
+// constructor already loads the adapter policy, so ReloadPolicy must not load
+// again on that path: one reload request would otherwise read every policy row
+// twice and double-count load metrics (same row observed as +2 instead of +1).
+func (mgr *Manager) getOrCreateEnforcer(enforcerID, modelText string) (*casbin.Enforcer, bool, error) {
 	key := enforcerCacheKey(enforcerID, modelText)
 
 	mgr.mu.RLock()
@@ -76,7 +85,7 @@ func (mgr *Manager) GetOrCreateEnforcer(enforcerID, modelText string) (*casbin.E
 	mgr.mu.RUnlock()
 
 	if ok {
-		return e, nil
+		return e, false, nil
 	}
 
 	mgr.mu.Lock()
@@ -84,22 +93,22 @@ func (mgr *Manager) GetOrCreateEnforcer(enforcerID, modelText string) (*casbin.E
 
 	// Double-check after acquiring write lock.
 	if e, ok = mgr.enforcers[key]; ok {
-		return e, nil
+		return e, false, nil
 	}
 
 	m, err := model.NewModelFromString(modelText)
 	if err != nil {
-		return nil, apperrors.WrapInternalf(err, "parse casbin model for enforcer %s", enforcerID)
+		return nil, false, apperrors.WrapInternalf(err, "parse casbin model for enforcer %s", enforcerID)
 	}
 
 	adapter := mgr.adapter.Scoped(enforcerID)
 	e, err = casbin.NewEnforcer(m, adapter)
 	if err != nil {
-		return nil, apperrors.WrapInternalf(err, "create casbin enforcer %s", enforcerID)
+		return nil, false, apperrors.WrapInternalf(err, "create casbin enforcer %s", enforcerID)
 	}
 
 	mgr.enforcers[key] = e
-	return e, nil
+	return e, true, nil
 }
 
 // Enforce performs a single policy check against the specified enforcer.
@@ -200,25 +209,38 @@ func (mgr *Manager) BatchEnforce(ctx context.Context, enforcerID, modelText stri
 	return results, nil
 }
 
-func (mgr *Manager) AddPolicy(enforcerID, modelText string, params []string) error {
+// AddPolicy 写入一条命名策略：`ptype` 是 casbin 的 p/g 类型（可带编号），
+// `rule` 只含策略值，不含 ptype。把 ptype 混进 rule 会写成 v0='p' 的错位行
+// （E2E F6：动作丢失、按该行授权的角色仍 403）。
+func (mgr *Manager) AddPolicy(enforcerID, modelText, ptype string, rule []string) error {
 	e, err := mgr.GetOrCreateEnforcer(enforcerID, modelText)
 	if err != nil {
 		return err
 	}
-	_, err = e.AddPolicy(params)
-	if err == nil && mgr.cache != nil {
+	var added bool
+	if strings.HasPrefix(ptype, "g") {
+		added, err = e.AddNamedGroupingPolicy(ptype, rule)
+	} else {
+		added, err = e.AddNamedPolicy(ptype, rule)
+	}
+	if err == nil && added && mgr.cache != nil {
 		mgr.cache.Invalidate()
 	}
 	return err
 }
 
-func (mgr *Manager) RemovePolicy(enforcerID, modelText string, params []string) error {
+func (mgr *Manager) RemovePolicy(enforcerID, modelText, ptype string, rule []string) error {
 	e, err := mgr.GetOrCreateEnforcer(enforcerID, modelText)
 	if err != nil {
 		return err
 	}
-	_, err = e.RemovePolicy(params)
-	if err == nil && mgr.cache != nil {
+	var removed bool
+	if strings.HasPrefix(ptype, "g") {
+		removed, err = e.RemoveNamedGroupingPolicy(ptype, rule)
+	} else {
+		removed, err = e.RemoveNamedPolicy(ptype, rule)
+	}
+	if err == nil && removed && mgr.cache != nil {
 		mgr.cache.Invalidate()
 	}
 	return err
@@ -255,15 +277,21 @@ func (mgr *Manager) UpdatePolicy(enforcerID, modelText string, oldPolicy, newPol
 }
 
 func (mgr *Manager) ReloadPolicy(enforcerID, modelText string) error {
-	e, err := mgr.GetOrCreateEnforcer(enforcerID, modelText)
+	e, created, err := mgr.getOrCreateEnforcer(enforcerID, modelText)
 	if err != nil {
 		return err
 	}
-	err = e.LoadPolicy()
-	if err == nil && mgr.cache != nil {
+	// NewEnforcer already loaded the adapter on the creation path; loading again
+	// would read every row twice in one reload and double-count load metrics.
+	if !created {
+		if err = e.LoadPolicy(); err != nil {
+			return err
+		}
+	}
+	if mgr.cache != nil {
 		mgr.cache.Invalidate()
 	}
-	return err
+	return nil
 }
 
 // GetAllSubjects returns all subjects in the policy.

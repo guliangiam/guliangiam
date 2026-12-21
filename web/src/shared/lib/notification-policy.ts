@@ -5,7 +5,7 @@ import type {
 import { externalChannelsOf } from "@/shared/lib/notification-catalog";
 
 /**
- * 租户渠道策略的纯校验/构造逻辑（DES-010 §4.1）。
+ * 租户渠道策略的纯校验/构造逻辑（DES-017 §4.1）。
  *
  * 后端 `ComposeChannelPlan`（internal/app/notifications/policy.go）的语义：
  *   - 租户只能使用 L1 平台默认渠道，不能凭空新增；

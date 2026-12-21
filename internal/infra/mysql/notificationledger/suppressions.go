@@ -2,6 +2,8 @@ package notificationledger
 
 import (
 	"context"
+	"database/sql"
+	"errors"
 	"time"
 
 	domain "github.com/guliangiam/guliangiam/internal/domain/notifications"
@@ -13,13 +15,22 @@ const (
 id, COALESCE(organization_id, ''), scope_organization_id, channel,
 recipient_hash, reason, source, expires_at, created_at, updated_at, revision`
 
-	// queryIsSuppressed: organization_id(1)、channel(2)、recipient_hash(3)、now(4)
+	// queryIsSuppressed: organization_id(1)、channel(2)、recipient_hash(3)、now(4)。
+	// 返回最严格的一条生效原因（user_optout 可被必达跳过，渠道反馈不可）。
 	queryIsSuppressed = `
-SELECT EXISTS (
-    SELECT 1 FROM notification_suppressions
-    WHERE (organization_id IS NULL OR organization_id = ?)
-      AND channel = ? AND recipient_hash = ?
-      AND (expires_at IS NULL OR expires_at > ?))`
+SELECT reason FROM notification_suppressions
+WHERE (organization_id IS NULL OR organization_id = ?)
+  AND channel = ? AND recipient_hash = ?
+  AND (expires_at IS NULL OR expires_at > ?)
+ORDER BY CASE reason
+    WHEN 'admin_block' THEN 0
+    WHEN 'complaint' THEN 1
+    WHEN 'bounce' THEN 2
+    WHEN 'provider_unsubscribe' THEN 3
+    WHEN 'user_optout' THEN 4
+    ELSE 5 END,
+  updated_at DESC
+LIMIT 1`
 
 	// queryUpsertSuppression 占位符：10（revision 常量 1）；冲突键是
 	// (scope_organization_id, channel, recipient_hash, reason)。
@@ -69,13 +80,17 @@ type suppressionRepo struct{ store *Store }
 
 var _ domain.SuppressionRepository = suppressionRepo{}
 
-func (r suppressionRepo) IsSuppressed(ctx context.Context, organizationID string, channel domain.Channel, recipientHash string, now time.Time) (bool, error) {
-	var exists bool
-	if err := r.store.db.QueryRowContext(ctx, queryIsSuppressed,
-		organizationID, string(channel), recipientHash, now).Scan(&exists); err != nil {
-		return false, apperrors.WrapInternal(err, "check notification suppression")
+func (r suppressionRepo) IsSuppressed(ctx context.Context, organizationID string, channel domain.Channel, recipientHash string, now time.Time) (domain.SuppressionReason, bool, error) {
+	var reason string
+	err := r.store.db.QueryRowContext(ctx, queryIsSuppressed,
+		organizationID, string(channel), recipientHash, now).Scan(&reason)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return "", false, nil
+		}
+		return "", false, apperrors.WrapInternal(err, "check notification suppression")
 	}
-	return exists, nil
+	return domain.SuppressionReason(reason), true, nil
 }
 
 func (r suppressionRepo) Upsert(ctx context.Context, suppression *domain.Suppression) error {

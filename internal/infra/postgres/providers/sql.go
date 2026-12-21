@@ -1,10 +1,5 @@
 package providers
 
-import (
-	"fmt"
-	"strings"
-)
-
 const (
 	queryGetProviderByID = `
 SELECT id, organization_id, name, display_name, category, provider_type, COALESCE(sub_type, ''), COALESCE(method, ''), client_id, client_secret, COALESCE(client_id2, ''), COALESCE(client_secret2, ''), COALESCE(provider_url, ''), COALESCE(auth_url, ''), COALESCE(token_url, ''), COALESCE(user_info_url, ''), COALESCE(callback_url, ''), COALESCE(signing_alg, ''), COALESCE(scopes, '{}'), COALESCE(idp_entity_id, ''), COALESCE(sso_url, ''), COALESCE(slo_url, ''), COALESCE(metadata, ''), COALESCE(issuer_url, ''), COALESCE(region, ''), COALESCE(host, ''), COALESCE(port, 0), COALESCE(database_type, ''), COALESCE(user_mapping, '{}'::jsonb), COALESCE(template, ''), COALESCE(custom_api, ''), COALESCE(custom_header, ''), COALESCE(custom_body, ''), COALESCE(admin, ''), COALESCE(password, ''), COALESCE(app_id, ''), COALESCE(app_secret, ''), COALESCE(agent_id, ''), COALESCE(content_type, ''), COALESCE(sender, ''), COALESCE(receiver, ''), COALESCE(enabled, true), created_at, updated_at, revision, COALESCE(family, ''), COALESCE(kind, ''), COALESCE(variant, '')
@@ -209,10 +204,5 @@ ORDER BY b.created_at DESC
 LIMIT 1`
 )
 
-func buildListProviderConfigsByTypeQuery(count int) string {
-	placeholders := make([]string, count)
-	for i := range placeholders {
-		placeholders[i] = fmt.Sprintf("$%d::uuid", i+2)
-	}
-	return queryListProviderConfigsByTypePrefix + strings.Join(placeholders, ", ") + ") ORDER BY provider_id"
-}
+// 批量配置查询的 IN 列表由 querykit.InList 在调用点渲染（带 ::uuid 转换），
+// sql.go 里不再保留按 count 拼占位符的构造函数。

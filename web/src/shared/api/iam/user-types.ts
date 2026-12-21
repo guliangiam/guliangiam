@@ -335,7 +335,7 @@ export type UpdateUserProfilePayload = {
   affiliation?: string;
   title?: string;
   properties?: Record<string, unknown>;
-  /** Management full-replacement CAS. Omitted by legacy/self-service callers. */
+  /** 乐观锁前提：管理面 PUT 本版本可选，自助 PATCH 必填（缺失 428、过期 412）。 */
   revision?: number;
 };
 

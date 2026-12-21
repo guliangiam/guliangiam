@@ -10,7 +10,7 @@ import (
 	providersdomain "github.com/guliangiam/guliangiam/internal/domain/notificationproviders"
 )
 
-// 渠道内 Provider 选择（DES-010 §6.3 / G-02）。
+// 渠道内 Provider 选择（DES-017 §6.3 / G-02）。
 //
 // 旧实现按 `ProviderType == channel` 取列表第一个启用项，多 Provider 时没有
 // 优先级、权重与健康切换。这里实现：
@@ -204,7 +204,7 @@ func selectProviderCandidates(
 
 // weightedOrder 对同优先级分组做加权随机排序。
 //
-// 权重为 0 的项在存在正权重项时不参与（DES-010 §6.3）；整组权重都为 0 时
+// 权重为 0 的项在存在正权重项时不参与（DES-017 §6.3）；整组权重都为 0 时
 // 退化为稳定顺序，避免「无权重配置」直接变成无候选。
 func weightedOrder(group []providerCandidate, rnd func(int) int) []providerCandidate {
 	anyPositive := false
@@ -217,7 +217,7 @@ func weightedOrder(group []providerCandidate, rnd func(int) int) []providerCandi
 	remaining := make([]providerCandidate, 0, len(group))
 	for _, item := range group {
 		if anyPositive && item.Weight <= 0 {
-			// 有正权重项时，权重 0 不参与（DES-010 §6.3）。
+			// 有正权重项时，权重 0 不参与（DES-017 §6.3）。
 			continue
 		}
 		remaining = append(remaining, item)

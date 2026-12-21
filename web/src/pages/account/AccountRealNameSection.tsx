@@ -14,7 +14,7 @@ import { applyServerFieldErrors, buildServerFieldResolver } from "@/shared/lib/s
 type AccountRealNameSectionProps = {
   user: UserDetail | undefined;
   realNameForm: ReturnType<typeof Form.useForm>[0];
-  updateProfileMutation: UseMutationResult<void, Error, UpdateUserProfilePayload>;
+  updateProfileMutation: UseMutationResult<number | undefined, Error, UpdateUserProfilePayload>;
   verifyIdMutation: UseMutationResult<IdentityVerificationTicket | undefined, Error, void>;
   /** CloudAuth SDK 注入与 metaInfo 采集阶段：按钮改文案，避免点了像没反应。 */
   idvCollecting?: boolean;

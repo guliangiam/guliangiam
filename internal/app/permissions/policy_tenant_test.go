@@ -48,7 +48,7 @@ func (m *policyCountingCasbin) RemoveFilteredPolicy(string, string, int, ...stri
 	return nil
 }
 
-func (m *policyCountingCasbin) AddPolicy(string, string, []string) error {
+func (m *policyCountingCasbin) AddPolicy(string, string, string, []string) error {
 	m.writes++
 	return nil
 }

@@ -10,7 +10,7 @@ package notificationledger
 //	ON CONFLICT ... DO NOTHING RETURNING→ ON DUPLICATE KEY UPDATE id = id + RowsAffected
 //	UPDATE ... FROM picked              → 事务内 SELECT ... FOR UPDATE SKIP LOCKED → UPDATE → 回读
 //
-// 本包实现 DES-010 / ADR-041 定稿的通知投递台账；旧 notifications 表已冻结。
+// 本包实现 DES-017 / ADR-041 定稿的通知投递台账；旧 notifications 表已冻结。
 
 const deliveryColumns = `
 id, organization_id, event_id, event_type,

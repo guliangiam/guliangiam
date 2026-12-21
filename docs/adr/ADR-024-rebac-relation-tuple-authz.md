@@ -5,7 +5,7 @@ version: 1.0.0
 status: draft
 owner: 架构负责人
 approver: null
-baseline: b90e114
+baseline: e62079af
 upstream: []
 downstream: []
 related: [internal/app/rebac/evaluator.go, internal/app/rebac/evaluator_test.go, internal/domain/rebac, internal/transport/http/api/v1/rebac/routes.go, internal/infra/postgres/rebac, internal/infra/mysql/rebac]

@@ -5,7 +5,7 @@ version: 1.1.0
 status: draft
 owner: 架构负责人
 approver: null
-baseline: b90e114
+baseline: e62079af
 upstream:
 - GL-IAM-ARC-002
 - GL-IAM-ARC-003
@@ -25,6 +25,12 @@ downstream:
 - GL-IAM-DES-008
 - GL-IAM-DES-009
 - GL-IAM-DES-010
+- GL-IAM-DES-011
+- GL-IAM-DES-012
+- GL-IAM-DES-014
+- GL-IAM-DES-015
+- GL-IAM-DES-016
+- GL-IAM-DES-017
 related:
 - docs/engineering/document-control.md
 - docs/engineering/document-templates.md
@@ -35,9 +41,6 @@ related:
 - docs/architecture/data-flow-and-integration.md
 - docs/architecture/security-architecture.md
 - docs/database/README.md
-- .trae/documents/sdlc-evidence/backend.md
-- .trae/documents/sdlc-evidence/database.md
-- .trae/documents/sdlc-evidence/frontend-delivery-history.md
 - scripts/gen_traceability.py
 - contracts/schema
 - contracts/registries/state-machines.yaml
@@ -49,8 +52,13 @@ classification: internal
 
 | 版本 | 日期 | 编制/修改角色 | 修改说明 | 评审/批准 |
 |---|---|---|---|---|
+| 1.0.5 | 2026-12-19 | 文档工程师 | front matter `downstream` 补 UX 设计文档引用（DES-014/015/016），闭合双向追溯；无正文语义变更 | 待评审 |
 | 1.0.0 | 2026-12-13 | 架构负责人 | 建立 DES-001 至 DES-009 的域级详细设计导航、需求映射与唯一锚点规则 | 待评审 |
-| 1.1.0 | 2026-12-20 | 架构负责人 | 新增 DES-010 通知与多渠道触达设计条目与锚点 | 待评审 |
+| 1.0.1 | 2026-12-19 | 架构负责人 | 登记 DES-010 至 DES-012 重构设计三件套，修正追溯工具扫描根目录的过期表述 | 待评审 |
+| 1.0.2 | 2026-12-19 | 架构负责人 | 移除未入库的过程证据引用，改为文字说明，不影响结论语义 | 待评审 |
+| 1.0.3 | 2026-12-19 | 产品原型师 | 登记 DES-013 至 DES-015 专项交互与视觉规格，补充提供商统一入口、资料信息架构与登录注册品牌体验三份设计 | 待评审 |
+| 1.0.4 | 2026-12-19 | 产品原型师 | 提供商统一新建入口规格改签为 DES-016（DES-013 由文档审查与重签计划占用），同步文档地图与 downstream | 待评审 |
+| 1.1.0 | 2026-12-20 | 架构负责人 | 新增 DES-017 通知与多渠道触达设计条目与锚点 | 待评审 |
 
 ## 设计集的位置
 
@@ -70,7 +78,13 @@ classification: internal
 | DES-007 | [平台基础设施](infrastructure/platform.md) | 平台技术负责人 | UoW、幂等、审计、Outbox、缓存、密钥、通知、Webhook、存储、同步器、任务与可观测支撑；INFRA、SEC、DATA、PRIV |
 | DES-008 | [身份治理与企业身份](governance/identity-governance.md) | 治理技术负责人 | ReBAC、IGA/JIT/SoD/PAM、JML、B2B、Workload、风险、SSF、隐私、Actions；REBAC、IGA、B2B、WLI、RISK、PRIV、EXT |
 | DES-009 | [管理控制台](frontend/console.md) | 前端技术负责人 | 路由、菜单、会话状态、服务端状态、API、权限、i18n、帮助、交互、可视化与测试；FE 及各域页面合同 |
-| DES-010 | [通知与多渠道触达](infrastructure/notification.md) | 平台技术负责人 | 统一发布契约、事件键渠道策略、模板版本与本地化、Provider 与凭据分区、投递领取/退避/死信/重放/幂等、频控、IM 绑定验证、审计与 PII、指标与 SLO、保留期与分期迁移；NOTIF |
+| DES-010 | [重构静态基线](refactor/static-baseline.md) | 架构负责人 | 技术栈、模块地图、数据结构、文档与门禁、依赖、构建实测与债务清单；作为重构设计的 As-Is 入口 |
+| DES-011 | [全链路重构设计方案](refactor/blueprint.md) | 架构负责人 | 目标架构、持久层抽象、迁移策略、异常与错误码、类型安全、Provider 统一入口、资料同步、登录注册视觉、四大安全审计与文档体系 |
+| DES-012 | [分阶段实施路线](refactor/roadmap.md) | 架构负责人 | 七阶段范围、验收标准、测试与覆盖率策略、提交计划、风险与依赖、度量口径 |
+| DES-016 | [提供商统一新建入口交互与视觉规格](ux/provider-unified-entry.md) | 产品原型师 | 唯一新建入口、旧路径映射、页面框架与分区、四类差异化参数、状态矩阵、权限与契约建议；PROV |
+| DES-014 | [账户中心与用户详情资料信息架构规格](ux/profile-information-architecture.md) | 产品原型师 | 数据来源与写入语义、字段可写性矩阵、统一分区、表单复用、缓存与跨标签同步、冲突处理；USER |
+| DES-015 | [登录注册与应用界面定制视觉交互规格](ux/auth-branding-experience.md) | 产品原型师 | 视觉令牌、登录/注册布局与状态、定制页信息架构与预览一致性、可访问性、品牌投影与安全边界；AUTH、FE |
+| DES-017 | [通知与多渠道触达](infrastructure/notification.md) | 平台技术负责人 | 统一发布契约、事件键渠道策略、模板版本与本地化、Provider 与凭据分区、投递领取/退避/死信/重放/幂等、频控、IM 绑定验证、审计与 PII、指标与 SLO、保留期与分期迁移；NOTIF |
 
 “负责人”是内容责任角色，不代表仓库已有人员任命，也不替代 `approver`。所有文件当前均为 `draft`、`approver: null`；完成域评审、安全评审和证据核验后，才能按文档治理规则批准。
 
@@ -84,7 +98,7 @@ classification: internal
 4. 本 README 是导航文件，不设置设计锚点。正文、代码示例、YAML 和 related 字段都不得额外携带锚点标记。
 5. 需求或测试需要引用某份设计时，使用该唯一值；不得在旧 `docs/design/`、代码注释或另一篇文档中复制同一锚点形成第二定义。
 
-`scripts/gen_traceability.py` 当前固定扫描旧 `docs/design/`，尚无切换到 `docs/design/` 的参数，不能把它的运行结果当成本目录的直接校验。本版已按上述规则逐项核对新目录的锚点数量和值；待追溯工具支持新根目录或完成旧文档归档后，再接入同一门禁并生成 RTM。旧 `docs/design/` 仅用于查找历史线索，不参与本目录的新锚点定义；在引用迁移完成前，本版不宣称全仓 RTM 已闭环。
+`scripts/gen_traceability.py` 的设计扫描根为 `docs/design/`，设计锚点经该脚本收录进 RTM；新增分组文件必须同时满足锚点唯一与表格行不被误识别为需求定义两条约束。`docs/design/refactor/` 下的重构三件套按同一规则登记锚点并已纳入 RTM。
 
 ## 跨域设计约定
 

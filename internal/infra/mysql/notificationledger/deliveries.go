@@ -272,7 +272,7 @@ func (r deliveryRepo) MarkSuppressed(ctx context.Context, fence domain.ClaimFenc
 }
 
 // fencedExec 把 "影响行数 != 1" 当作失败：租约丢失时 UPDATE 影响 0 行且不报错，
-// 只看 error 会把旧持有者的确认误当成功（DES-010 §7.1）。args 按 SQL 占位符
+// 只看 error 会把旧持有者的确认误当成功（DES-017 §7.1）。args 按 SQL 占位符
 // 顺序传入，末尾三个固定是 fence 的 id/owner/revision。
 func (r deliveryRepo) fencedExec(ctx context.Context, query string, args ...any) (bool, error) {
 	tag, err := r.store.db.ExecContext(ctx, query, args...)

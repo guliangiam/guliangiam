@@ -5,7 +5,7 @@ version: 1.0.0
 status: draft
 owner: 架构负责人
 approver: null
-baseline: b90e114
+baseline: e62079af
 upstream: []
 downstream: []
 related: [contracts/registries/slo.yaml, cmd/slo-budget/main.go, docs/architecture/observability.md, docs/operations/monitoring-and-alerting.md, .github/workflows/ci.yml]

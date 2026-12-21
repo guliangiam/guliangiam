@@ -863,8 +863,8 @@ func TestService_CreateInvitation_ActorBinding(t *testing.T) {
 		cmd.InvitedBy = "01900000-0000-7000-8000-000000000103"
 		_, err := svc.CreateInvitation(context.Background(), cmd)
 		var appErr *apperrors.Error
-		if !errors.As(err, &appErr) || appErr.Code != apperrors.CodeInvalidArgument {
-			t.Fatalf("expected 400 for non-member invitedBy, got %v", err)
+		if !errors.As(err, &appErr) || appErr.Code != apperrors.CodeUnprocessableEntity {
+			t.Fatalf("expected 422 for non-member invitedBy, got %v", err)
 		}
 	})
 }

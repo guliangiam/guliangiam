@@ -302,6 +302,16 @@ test -f CONTRIBUTING.md
 echo "[4/4] checking SDLC document identity and completeness"
 python3 scripts/check_sdlc_docs.py --root docs
 
+# 上下双向闭包门禁：A 声明下游 B，则 B 的 upstream 必须回指 A，反之亦然。
+# 历史单向引用登记在 scripts/doc-reciprocity-allowlist.txt 并注明关闭批次；
+# 新增单向引用直接失败，防止追溯链只有单向可读。
+echo "[4/4] checking document upstream/downstream reciprocity"
+python3 scripts/check-doc-reciprocity.py --check-stale
+
+# 文档 ID 注册表：active/planned 与仓库实际 front matter 必须一致（六条断言）。
+echo "[4/4] checking document ID registry"
+python3 scripts/check-doc-ids.py
+
 echo "[4/4] checking generated database dictionary"
 python3 scripts/gen_database_dictionary.py --check
 
@@ -375,6 +385,21 @@ if [[ "${RUN_CODE_CHECKS:-0}" == "1" ]]; then
   # --strict 追加注册表消费覆盖：contracts/registries/ 下每个 YAML 都必须有门禁消费方
   # （本脚本解析，或 DELEGATED_CONSUMERS 登记的消费方脚本真实引用该文件名）。
   run_gate check-registry-sync python3 scripts/check-registry-sync.py --strict
+  # Provider 字段能力注册表（DES-016）：provider-fields.yaml 的分区顺序、七分区可用性、
+  # 类别闭集与族覆盖必须与前端投影逐项一致；注册表与实现漂移等于能力矩阵失效。
+  run_gate check-provider-fields python3 scripts/check-provider-fields.py
+  # 登录方式闭集（DES-015 §4.5 / Q-AUTH-07）：注册表必须与 Go/TS 生成物、前端 Tab 键
+  # 和种子取值四方一致。任一处悬空都会让四态判定 fail-close，或把 webauthn 误当口令。
+  run_gate check-signin-methods python3 scripts/check-signin-methods.py
+  # 弃用权限键（DES-016 §权限键收敛）：deprecated 条目必须有 replaced_by/kind_scope/
+  # deprecated_since，且与 PEP 运行期「旧键 → kind」表一致，否则旧键可能跨 kind 生效。
+  run_gate check-deprecated-permissions python3 scripts/check-deprecated-permissions.py
+  # revision DTO（DES-014 Q-PROFILE-03）：请求 DTO 接受 revision 的 handler 必须走
+  # *WithRevision 或直接回填新 revision，否则前端拿不到基线、乐观锁形同虚设。
+  run_gate check-revision-handlers python3 scripts/check-revision-handlers.py
+  # 动态类型棘轮：type-safety.yaml 登记每个代码分区的 any/map[string]any 上限，
+  # 实测超限或出现未登记分区即失败（DES-011 §5）。没有这条门禁，新增 any 无人拦截。
+  run_gate check-type-safety python3 scripts/check-type-safety.py
   # 三面分类注册表完整性：surfaces.yaml 的显式端点/公开豁免/家族与 gate 引用自洽，
   # 且公开豁免不得命中管理面（AC-ARCH-003/004）。
   run_gate check-surface-registry python3 scripts/check-surface-registry.py
@@ -433,11 +458,20 @@ if [[ "${RUN_CODE_CHECKS:-0}" == "1" ]]; then
   # 语句级契约：静态检查看不到类型不匹配、未使用参数序号、多表 UPDATE 同名列歧义与
   # 指向不存在表的仓储；PREPARE 能在有 DSN 时一次覆盖这四类（无 DSN 时跳过并告警）。
   run_gate check-sql-runtime python3 scripts/check-sql-runtime.py
+  # Casbin 错位策略行（F6 / OPEN-API-126）：写入侧缺陷把 ptype 当成规则首列，
+  # 落库成 v0='p'（pType='g' 时是 v0='g'），该行永远匹配不到真实请求，按此授权的
+  # 角色持续 403。默认只读核查，命中即阻断；缺 DSN 时 [SKIP]（CI 置
+  # REQUIRE_CASBIN_ALIGNMENT_CHECK=1 强制）。清理必须人工确认：--repair 会强制
+  # pg_dump + 快照表备份，并用 --expect 做 Enforce 验收；g 行重存用 pType:"g"。
+  run_gate check-casbin-misaligned-policies python3 scripts/dev/check-casbin-misaligned-policies.py
   # 调用点参数个数：pgx 在运行期拒绝 `wrong number of parameters`，而 PREPARE 看不到
   # 调用点——语句绑三个参数、调用只传两个，PREPARE 完全通过，首个请求才失败。给
   # adapters/models 补 is_enabled 谓词时只改了 SQL，两个列表接口因此每次请求必败，
   # 而当时 15 项门禁全绿。
   run_gate check-sql-args python3 scripts/check-sql-args.py
+  # 动态 SQL 残留允许清单：querykit 收口后仍在自拼 SQL 的点必须逐个登记 reason/evidence，
+  # 否则「剩下的」会静默变成「忘记的」，下一个人照着旧模式复制回去。
+  run_gate check-dynamic-sql-allowlist python3 scripts/check-dynamic-sql-allowlist.py
   run_gate check-scan-columns python3 scripts/check-scan-columns.py
   # goroutine 安全：长期运行的后台 goroutine 必须由 recover.SafeGo 包裹，否则一次 panic
   # 会击穿整个进程（Worker/cleanup loop/refresh loop 均属长期运行）。

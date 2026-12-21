@@ -100,6 +100,7 @@ func TestUpdateSelfProfile_MergesOnlySuppliedFields(t *testing.T) {
 	h := newSelfProfileHarness(selfProfileTestUser(), nil)
 
 	err := h.svc.UpdateSelfProfile(context.Background(), UpdateSelfProfileCommand{
+		Revision:       3,
 		OrganizationID: "org-1",
 		UserID:         "user-1",
 		DisplayName:    strPtr("New Name"),
@@ -142,6 +143,7 @@ func TestUpdateSelfProfile_PreservesLegacyCountryCodeOnlyWhenOmitted(t *testing.
 	t.Run("omitted country code does not block other edits", func(t *testing.T) {
 		h := newLegacyHarness()
 		err := h.svc.UpdateSelfProfile(context.Background(), UpdateSelfProfileCommand{
+			Revision:       3,
 			OrganizationID: "org-1", UserID: "user-1", DisplayName: strPtr("New Name"),
 		})
 		if err != nil {
@@ -155,6 +157,7 @@ func TestUpdateSelfProfile_PreservesLegacyCountryCodeOnlyWhenOmitted(t *testing.
 	t.Run("explicit empty country code is still validated", func(t *testing.T) {
 		h := newLegacyHarness()
 		err := h.svc.UpdateSelfProfile(context.Background(), UpdateSelfProfileCommand{
+			Revision:       3,
 			OrganizationID: "org-1", UserID: "user-1", CountryCode: strPtr(""),
 		})
 		// Empty is the documented clear value and must pass; invalid non-empty
@@ -170,6 +173,7 @@ func TestUpdateSelfProfile_PreservesLegacyCountryCodeOnlyWhenOmitted(t *testing.
 	t.Run("explicit invalid country code is rejected", func(t *testing.T) {
 		h := newLegacyHarness()
 		err := h.svc.UpdateSelfProfile(context.Background(), UpdateSelfProfileCommand{
+			Revision:       3,
 			OrganizationID: "org-1", UserID: "user-1", CountryCode: strPtr("+86"),
 		})
 		if err == nil {
@@ -187,6 +191,7 @@ func TestUpdateSelfProfile_PropertiesMergeAndDelete(t *testing.T) {
 	h := newSelfProfileHarness(selfProfileTestUser(), nil)
 
 	err := h.svc.UpdateSelfProfile(context.Background(), UpdateSelfProfileCommand{
+		Revision:       3,
 		OrganizationID: "org-1",
 		UserID:         "user-1",
 		Title:          strPtr("Engineer"),
@@ -223,6 +228,7 @@ func TestUpdateSelfProfile_AffiliationDeleteClearsColumn(t *testing.T) {
 	h := newSelfProfileHarness(selfProfileTestUser(), nil)
 
 	err := h.svc.UpdateSelfProfile(context.Background(), UpdateSelfProfileCommand{
+		Revision:       3,
 		OrganizationID: "org-1",
 		UserID:         "user-1",
 		Affiliation:    strPtr(""),
@@ -244,6 +250,7 @@ func TestUpdateSelfProfile_CrossTenantRejected(t *testing.T) {
 	h := newSelfProfileHarness(selfProfileTestUser(), nil)
 
 	err := h.svc.UpdateSelfProfile(context.Background(), UpdateSelfProfileCommand{
+		Revision:       3,
 		OrganizationID: "org-foreign",
 		UserID:         "user-1",
 		DisplayName:    strPtr("x"),
@@ -265,6 +272,7 @@ func TestUpdateSelfProfile_RevisionAndTimestamp(t *testing.T) {
 	h := newSelfProfileHarness(selfProfileTestUser(), nil)
 
 	err := h.svc.UpdateSelfProfile(context.Background(), UpdateSelfProfileCommand{
+		Revision:       3,
 		OrganizationID: "org-1",
 		UserID:         "user-1",
 		DisplayName:    strPtr("New Name"),
@@ -283,12 +291,79 @@ func TestUpdateSelfProfile_RevisionAndTimestamp(t *testing.T) {
 	}
 }
 
+// TestUpdateSelfProfile_RevisionPrecondition: 自助面必须携带 revision（缺失 428），
+// 过期 revision 必须 412 并回传当前值，写入成功后回填新 revision（DES-014）。
+func TestUpdateSelfProfile_RevisionPrecondition(t *testing.T) {
+	t.Run("missing revision is 428 with field=revision", func(t *testing.T) {
+		h := newSelfProfileHarness(selfProfileTestUser(), nil)
+
+		err := h.svc.UpdateSelfProfile(context.Background(), UpdateSelfProfileCommand{
+			OrganizationID: "org-1",
+			UserID:         "user-1",
+			DisplayName:    strPtr("New Name"),
+		})
+
+		var appErr *apperrors.Error
+		if !errors.As(err, &appErr) || appErr.Code != apperrors.CodePreconditionRequired {
+			t.Fatalf("error = %v, want precondition_required", err)
+		}
+		if appErr.Meta["field"] != "revision" {
+			t.Fatalf("meta = %v, want field=revision", appErr.Meta)
+		}
+		if h.savedUser != nil || h.savedProfile != nil {
+			t.Fatal("missing revision must not write")
+		}
+	})
+
+	t.Run("stale revision is 412 with the current revision", func(t *testing.T) {
+		h := newSelfProfileHarness(selfProfileTestUser(), nil)
+
+		err := h.svc.UpdateSelfProfile(context.Background(), UpdateSelfProfileCommand{
+			Revision:       2,
+			OrganizationID: "org-1",
+			UserID:         "user-1",
+			DisplayName:    strPtr("New Name"),
+		})
+
+		var appErr *apperrors.Error
+		if !errors.As(err, &appErr) || appErr.Code != apperrors.CodePreconditionFailed {
+			t.Fatalf("error = %v, want precondition_failed", err)
+		}
+		if appErr.Meta["revision"] != int64(3) || appErr.Meta["currentRevision"] != int64(3) {
+			t.Fatalf("meta = %v, want revision/currentRevision=3", appErr.Meta)
+		}
+		if h.savedUser != nil || h.savedProfile != nil {
+			t.Fatal("stale revision must not write")
+		}
+	})
+
+	t.Run("success returns the post-write revision", func(t *testing.T) {
+		h := newSelfProfileHarness(selfProfileTestUser(), nil)
+		var resultRevision int64
+
+		err := h.svc.UpdateSelfProfile(context.Background(), UpdateSelfProfileCommand{
+			Revision:       3,
+			OrganizationID: "org-1",
+			UserID:         "user-1",
+			DisplayName:    strPtr("New Name"),
+			ResultRevision: &resultRevision,
+		})
+		if err != nil {
+			t.Fatalf("UpdateSelfProfile() error = %v", err)
+		}
+		if resultRevision != 4 {
+			t.Fatalf("ResultRevision = %d, want 4", resultRevision)
+		}
+	})
+}
+
 // TestUpdateSelfProfile_AuditSelfServiceMarker: one user.updated audit whose
 // outbox payload carries only the selfService marker — never PII plaintext.
 func TestUpdateSelfProfile_AuditSelfServiceMarker(t *testing.T) {
 	h := newSelfProfileHarness(selfProfileTestUser(), nil)
 
 	err := h.svc.UpdateSelfProfile(context.Background(), UpdateSelfProfileCommand{
+		Revision:       3,
 		OrganizationID: "org-1",
 		UserID:         "user-1",
 		RealName:       strPtr("Synthetic Test Name"),
@@ -328,6 +403,7 @@ func TestUpdateSelfProfile_ValidationNotRelaxed(t *testing.T) {
 	h := newSelfProfileHarness(selfProfileTestUser(), nil)
 
 	err := h.svc.UpdateSelfProfile(context.Background(), UpdateSelfProfileCommand{
+		Revision:       3,
 		OrganizationID: "org-1",
 		UserID:         "user-1",
 		Homepage:       strPtr("not-a-url"),
@@ -346,6 +422,7 @@ func TestUpdateSelfProfile_RequiresOrganization(t *testing.T) {
 	h := newSelfProfileHarness(selfProfileTestUser(), nil)
 
 	err := h.svc.UpdateSelfProfile(context.Background(), UpdateSelfProfileCommand{
+		Revision:    3,
 		UserID:      "user-1",
 		DisplayName: strPtr("x"),
 	})
@@ -391,6 +468,7 @@ func TestUpdateSelfProfile_AccountItemImmutableBlocksChange(t *testing.T) {
 	h.setAccountItems(t, orgdomain.AccountItem{Name: "Education", ModifyRule: "Immutable"})
 
 	err := h.svc.UpdateSelfProfile(context.Background(), UpdateSelfProfileCommand{
+		Revision:       3,
 		OrganizationID: "org-1", UserID: "user-1", Education: strPtr("graduate"),
 	})
 	if selfProfileErrorCode(err) != apperrors.CodeForbidden {
@@ -408,6 +486,7 @@ func TestUpdateSelfProfile_AccountItemAdminBlocksSelf(t *testing.T) {
 	h.setAccountItems(t, orgdomain.AccountItem{Name: "Display name", ModifyRule: "Admin"})
 
 	err := h.svc.UpdateSelfProfile(context.Background(), UpdateSelfProfileCommand{
+		Revision:       3,
 		OrganizationID: "org-1", UserID: "user-1", DisplayName: strPtr("Hijacked Name"),
 	})
 	if selfProfileErrorCode(err) != apperrors.CodeForbidden {
@@ -426,6 +505,7 @@ func TestUpdateSelfProfile_AccountItemUnchangedEchoAllowed(t *testing.T) {
 	h.setAccountItems(t, orgdomain.AccountItem{Name: "Education", ModifyRule: "Immutable"})
 
 	err := h.svc.UpdateSelfProfile(context.Background(), UpdateSelfProfileCommand{
+		Revision:       3,
 		OrganizationID: "org-1", UserID: "user-1", Education: strPtr("bachelor"),
 	})
 	if err != nil {
@@ -445,6 +525,7 @@ func TestUpdateSelfProfile_AccountItemRegexEnforced(t *testing.T) {
 			Name: "Education", ModifyRule: "Self", Regex: `^[A-Z0-9]{2,12}$`,
 		})
 		err := h.svc.UpdateSelfProfile(context.Background(), UpdateSelfProfileCommand{
+			Revision:       3,
 			OrganizationID: "org-1", UserID: "user-1", Education: strPtr("lowercase-bad"),
 		})
 		if selfProfileErrorCode(err) != apperrors.CodeUnprocessableEntity {
@@ -464,6 +545,7 @@ func TestUpdateSelfProfile_AccountItemRegexEnforced(t *testing.T) {
 			Name: "Display name", ModifyRule: "Self", Regex: `^[A-Z ]{2,20}$`,
 		})
 		err := h.svc.UpdateSelfProfile(context.Background(), UpdateSelfProfileCommand{
+			Revision:       3,
 			OrganizationID: "org-1", UserID: "user-1", DisplayName: strPtr("has digits 1"),
 		})
 		if selfProfileErrorCode(err) != apperrors.CodeUnprocessableEntity {
@@ -480,6 +562,7 @@ func TestUpdateSelfProfile_AccountItemRegexEnforced(t *testing.T) {
 			Name: "Education", ModifyRule: "Self", Regex: `^[A-Z0-9]{2,12}$`,
 		})
 		err := h.svc.UpdateSelfProfile(context.Background(), UpdateSelfProfileCommand{
+			Revision:       3,
 			OrganizationID: "org-1", UserID: "user-1", Education: strPtr("UI010"),
 		})
 		if err != nil {
@@ -496,6 +579,7 @@ func TestUpdateSelfProfile_AccountItemRegexEnforced(t *testing.T) {
 			Name: "Education", ModifyRule: "Self", Regex: `^[A-Z0-9]{2,12}$`,
 		})
 		err := h.svc.UpdateSelfProfile(context.Background(), UpdateSelfProfileCommand{
+			Revision:       3,
 			OrganizationID: "org-1", UserID: "user-1", Education: strPtr(""),
 		})
 		if err != nil {
@@ -516,6 +600,7 @@ func TestUpdateSelfProfile_AccountItemPropertiesMapCovered(t *testing.T) {
 		h.setAccountItems(t, orgdomain.AccountItem{Name: "Education", ModifyRule: "Immutable"})
 
 		err := h.svc.UpdateSelfProfile(context.Background(), UpdateSelfProfileCommand{
+			Revision:       3,
 			OrganizationID: "org-1", UserID: "user-1",
 			Properties: map[string]any{"education": "map-bypass"},
 		})
@@ -533,6 +618,7 @@ func TestUpdateSelfProfile_AccountItemPropertiesMapCovered(t *testing.T) {
 			Name: "Education", ModifyRule: "Self", Regex: `^[A-Z]+$`,
 		})
 		err := h.svc.UpdateSelfProfile(context.Background(), UpdateSelfProfileCommand{
+			Revision:       3,
 			OrganizationID: "org-1", UserID: "user-1",
 			Properties: map[string]any{"education": "lower"},
 		})
@@ -551,6 +637,7 @@ func TestUpdateSelfProfile_AccountItemLegacyAliasesAndUnknownRule(t *testing.T) 
 		h.setAccountItems(t, orgdomain.AccountItem{Name: "education", ModifyRule: "Immutable"})
 
 		err := h.svc.UpdateSelfProfile(context.Background(), UpdateSelfProfileCommand{
+			Revision:       3,
 			OrganizationID: "org-1", UserID: "user-1", Education: strPtr("x"),
 		})
 		if selfProfileErrorCode(err) != apperrors.CodeForbidden {
@@ -563,6 +650,7 @@ func TestUpdateSelfProfile_AccountItemLegacyAliasesAndUnknownRule(t *testing.T) 
 		h.setAccountItems(t, orgdomain.AccountItem{Name: "Education", ModifyRule: "None"})
 
 		err := h.svc.UpdateSelfProfile(context.Background(), UpdateSelfProfileCommand{
+			Revision:       3,
 			OrganizationID: "org-1", UserID: "user-1", Education: strPtr("x"),
 		})
 		if selfProfileErrorCode(err) != apperrors.CodeForbidden {
@@ -573,6 +661,7 @@ func TestUpdateSelfProfile_AccountItemLegacyAliasesAndUnknownRule(t *testing.T) 
 		h2 := newSelfProfileHarness(selfProfileTestUser(), nil)
 		h2.setAccountItems(t, orgdomain.AccountItem{Name: "Education", ModifyRule: "None"})
 		if err := h2.svc.UpdateSelfProfile(context.Background(), UpdateSelfProfileCommand{
+			Revision:       3,
 			OrganizationID: "org-1", UserID: "user-1", Education: strPtr("bachelor"),
 		}); err != nil {
 			t.Fatalf("unchanged echo should be allowed: %v", err)

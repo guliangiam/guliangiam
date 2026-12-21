@@ -22,7 +22,7 @@ type Service struct {
 	// Contacts 可选：注入后 Publish 会自动解析用户的邮箱/手机/渠道绑定，
 	// 把多渠道路由从调用方解耦。为 nil 时仅写站内信。
 	Contacts ContactResolver
-	// Publisher 是统一发布端口（DES-010）。非空时 Publish 委托给它，
+	// Publisher 是统一发布端口（DES-017）。非空时 Publish 委托给它，
 	// 渠道决策/模板/幂等/频控/审计集中在 app/notifications。
 	Publisher Publisher
 }

@@ -203,7 +203,7 @@ func registerNotificationProviders(senderFactory *messaging.SenderFactory, email
 	// DEF-35：notifications 为 FORCE RLS 表，Worker 必须经系统作用域事务读写。
 	notificationWorker.SetSystemTxRunner(systemTxRunner(uow))
 	// unknown 投递对账与 Worker 共用同一 UoW 与系统作用域事务：它只读台账并留痕，
-	// 不领取租约、不改状态（DES-010 §7）。
+	// 不领取租约、不改状态（DES-017 §7）。
 	notificationReconciler := notifications.NewReconciler(uow, nil)
 	notificationReconciler.SetSystemTxRunner(systemTxRunner(uow))
 	return notificationFactory, notificationWorker, notificationReconciler

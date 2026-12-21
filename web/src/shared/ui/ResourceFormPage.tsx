@@ -69,6 +69,11 @@ type ResourceFormPageProps<TValues> = PropsWithChildren<{
   form?: FormInstance<TValues>;
   /** Called after the form passes validation. Return a promise to keep submission locked until it settles. */
   onFinish?: (values: TValues) => void | boolean | Promise<void | boolean>;
+  /**
+   * 校验失败回调（DES-014 UXF16）：回传出错字段名（顶层字段），页面据此把
+   * 导航切换到错误所在分区；滚动与聚焦仍由本组件统一处理。
+   */
+  onValidationError?: (fields: string[]) => void;
   /** @deprecated Use onFinish instead. Kept for backward compatibility. */
   onSubmit?: () => void | boolean | Promise<void | boolean>;
   onCancel: () => void;
@@ -144,6 +149,7 @@ export function ResourceFormPage<TValues = Record<string, unknown>>({
   error,
   form,
   onFinish,
+  onValidationError,
   onSubmit,
   onCancel,
   onReset,
@@ -262,6 +268,19 @@ export function ResourceFormPage<TValues = Record<string, unknown>>({
 
   const scrollToFirstError = () => setErrorFocusRequest((request) => request + 1);
 
+  const collectErrorFields = (): string[] =>
+    form
+      ? form
+          .getFieldsError()
+          .filter((entry) => entry.errors.length > 0)
+          .map((entry) => String(entry.name[0]))
+      : [];
+
+  const handleFinishFailed = (info: { errorFields: { name: (string | number)[] }[] }) => {
+    onValidationError?.([...new Set(info.errorFields.map((entry) => String(entry.name[0])))]);
+    scrollToFirstError();
+  };
+
   useEffect(() => {
     if (errorFocusRequest === 0) return;
     const container = formContainerRef.current;
@@ -313,7 +332,10 @@ export function ResourceFormPage<TValues = Record<string, unknown>>({
           ? cause.status >= 500 || cause.status === 429 || cause.status === 408
           : true,
       );
-      if (fieldErrorsApplied) scrollToFirstError();
+      if (fieldErrorsApplied) {
+        onValidationError?.(collectErrorFields());
+        scrollToFirstError();
+      }
       return false;
     } finally {
       isSubmittingRef.current = false;
@@ -338,7 +360,14 @@ export function ResourceFormPage<TValues = Record<string, unknown>>({
       let values: TValues;
       try {
         values = await form.validateFields();
-      } catch {
+      } catch (validation) {
+        // 页头保存按钮直接调用 validateFields，不会触发 onFinishFailed；
+        // UXF16 的「切到错误所在分区」必须在这个分支同样生效。
+        const errorFields = (validation as { errorFields?: { name: (string | number)[] }[] })
+          .errorFields;
+        onValidationError?.([
+          ...new Set((errorFields ?? []).map((entry) => String(entry.name[0]))),
+        ]);
         scrollToFirstError();
         return false;
       }
@@ -378,7 +407,7 @@ export function ResourceFormPage<TValues = Record<string, unknown>>({
       layout="vertical"
       className="gl-form-grid"
       onFinish={(values) => (onFinish ? void submitValues(values as TValues) : void submitLegacy())}
-      onFinishFailed={scrollToFirstError}
+      onFinishFailed={handleFinishFailed}
       onValuesChange={
         form
           ? (changed, values) => {

@@ -8,7 +8,7 @@ import (
 
 // NotificationDTO 是投递台账的管理面投影。
 //
-// 安全约束（DES-010 §12.3 / G-13）：收件人只返回掩码，永不返回原值；
+// 安全约束（DES-017 §12.3 / G-13）：收件人只返回掩码，永不返回原值；
 // 变量快照可能含链接与个人信息，因此列表与详情都不返回。
 type NotificationDTO struct {
 	ID                string     `json:"id"`

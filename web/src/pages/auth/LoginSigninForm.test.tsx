@@ -138,6 +138,14 @@ const defaultAuthState: SigninFormAuthState = {
     { name: "Login button", visible: true },
   ],
   signinMethodTabs: [{ key: "password", label: "Password" }],
+  signinState: {
+    state: "mixed",
+    passwordAllowed: true,
+    localCredential: true,
+    passwordPolicyApplies: true,
+    mfaRequired: false,
+    disabledSource: "none",
+  },
   signupUrl: null,
   termsOfUseEnabled: false,
 };

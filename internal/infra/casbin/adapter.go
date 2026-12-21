@@ -3,9 +3,12 @@ package casbin
 import (
 	"context"
 	"fmt"
+	"log/slog"
+	"regexp"
 	"strings"
 	"time"
 
+	"github.com/guliangiam/guliangiam/internal/platform/casbinmetrics"
 	apperrors "github.com/guliangiam/guliangiam/internal/platform/errors"
 
 	"github.com/casbin/casbin/v3/model"
@@ -169,23 +172,66 @@ func loadPolicy(ctx context.Context, db policyQuerier, enforcerID string, m mode
 	}
 	defer rows.Close()
 
+	skippedPtypes := 0
+	trimmedRules := 0
+	shiftedRows := 0
 	for rows.Next() {
 		var ptype, v0, v1, v2, v3, v4 string
 		var v5 pgtype.Text
 		if err := rows.Scan(&ptype, &v0, &v1, &v2, &v3, &v4, &v5); err != nil {
 			return apperrors.WrapInternalf(err, "scan casbin rule")
 		}
-		rule := nonEmpty(v0, v1, v2, v3, v4, v5.String)
+		if isShiftedPolicyType(v0) {
+			// F6 写入侧把 ptype 当成规则首列落库（v0='p'）；这类行永远匹配不到
+			// 真实请求，但仍会被加载。计数用于驱动 check-casbin-misaligned-policies
+			// 的清理，且不跳过：subject 恰好叫 p/g2 的合法行不能被静默丢弃。
+			shiftedRows++
+			casbinmetrics.PolicyLoadSkippedRowsTotal.WithLabelValues("shifted_ptype").Inc()
+		}
 		sec := "p"
 		if strings.HasPrefix(ptype, "g") {
 			sec = "g"
+		}
+		if _, ok := m[sec][ptype]; !ok {
+			// 库里可能残留旧模型写下的 ptype；跳过单行，而不是让整库
+			// LoadPolicy 失败 → 该租户所有 Casbin 端点 503。
+			skippedPtypes++
+			casbinmetrics.PolicyLoadSkippedRowsTotal.WithLabelValues("unknown_ptype").Inc()
+			continue
+		}
+		vals := []string{v0, v1, v2, v3, v4, v5.String}
+		var rule []string
+		if sec == "g" {
 			// g 行按列位取 v0..v5（保留中间空列），不能先 nonEmpty 压缩：
 			// 压缩会把 v2 的 domain 顶到 v1 的 role 位，生成错误的角色链接。
-			rule = padGroupingRule(m, ptype, []string{v0, v1, v2, v3, v4, v5.String})
+			rule = padGroupingRule(m, ptype, vals)
+		} else {
+			// p 行同样必须按列位对齐：v1（organization）为空时压缩会把 obj/act
+			// 左移，生成 3 元规则；casbin v3.11 Enforce 对长度不等于 policy 元数的
+			// 规则直接报 "invalid policy size"，导致非管理员会话首次加载 enforcer
+			// 后所有管理面请求 503（而管理员已缓存旧 enforcer 照常 200）。
+			var dropped int
+			rule, dropped = padPolicyRule(m, ptype, vals)
+			if dropped > 0 {
+				trimmedRules++
+				casbinmetrics.PolicyLoadSkippedRowsTotal.WithLabelValues("trimmed_tail").Inc()
+			}
 		}
 		if err := m.AddPolicy(sec, ptype, rule); err != nil {
 			return apperrors.WrapInternalf(err, "add policy to casbin model")
 		}
+	}
+	if skippedPtypes > 0 {
+		slog.Warn("casbin load skipped rows with unknown policy type",
+			"enforcer_id", enforcerID, "rows", skippedPtypes)
+	}
+	if trimmedRules > 0 {
+		slog.Warn("casbin load trimmed policy rows to the model arity",
+			"enforcer_id", enforcerID, "rows", trimmedRules)
+	}
+	if shiftedRows > 0 {
+		slog.Warn("casbin load found policy rows with the policy type shifted into v0",
+			"enforcer_id", enforcerID, "rows", shiftedRows)
 	}
 	return rows.Err()
 }
@@ -395,10 +441,12 @@ func (a Adapter) RemoveDeletedRoleGroupings(ctx context.Context, enforcerID, rol
 			arg string
 		}{`DELETE FROM "guliangiam".casbin_rules WHERE enforcer_id = $1 AND ptype = 'g' AND v1 = $2 AND v3 = ''`, roleName})
 	}
+	// The ID-scoped delete must NOT filter on v2='': domain-scoped edges would be
+	// left behind and keep granting access (TestIntegration_CleanupDeletedRoleGroupings).
 	statements = append(statements, struct {
 		sql string
 		arg string
-	}{`DELETE FROM "guliangiam".casbin_rules WHERE enforcer_id = $1 AND ptype = 'g' AND v2 = '' AND (v0 = $2 OR v1 = $2)`, roleID})
+	}{`DELETE FROM "guliangiam".casbin_rules WHERE enforcer_id = $1 AND ptype = 'g' AND (v0 = $2 OR v1 = $2)`, roleID})
 	for _, statement := range statements {
 		if _, err := tx.Exec(ctx, statement.sql, enforcerID, statement.arg); err != nil {
 			return apperrors.WrapInternal(err, "delete deleted-role groupings")
@@ -427,12 +475,45 @@ func nonEmpty(vals ...string) []string {
 	return result
 }
 
+// shiftedPolicyTypePattern 匹配 casbin 的策略类型（p、g、p2…g2…）。F6 写入
+// 缺陷会把 ptype 当成规则首列，落库成 v0='p'，因此 v0 命中该模式即视为错位行。
+var shiftedPolicyTypePattern = regexp.MustCompile(`^[pg][0-9]*$`)
+
+// isShiftedPolicyType 报告 v0 是否是策略类型被误写进规则首列的形态。
+func isShiftedPolicyType(v0 string) bool {
+	return shiftedPolicyTypePattern.MatchString(v0)
+}
+
 // casbin v3.11 起 buildRoleLinks 对元素数少于角色定义元数的 g 行直接报错，
 // 而历史 SyncRole 经 2 元 org 模型写入过无 domain 的 g 行；同一张表又被
 // 3 元请求模型（g = _, _, _）加载，短行会让整库 LoadPolicy 失败 → 全租户 503。
 // vals 必须是按列位排列的 v0..v5（含中间空列）：按模型元数补空/截断，
 // 空 domain 链接对 g(sub, role, org) 匹配器不可见，与 v3.10 裁决语义一致；
 // 2 元模型加载时截断回 2 元，超出元数的列（如误写入 v3 的 domain）被丢弃。
+// padPolicyRule 把一条 p 行按模型 policy 元数对齐：保留中间空列（列位即语义），
+// 截断超出元数的尾列（历史行可能带过期/元数据列），不足则补空串。
+// 返回被截断的非空尾列数量，供热加载时告警。
+func padPolicyRule(m model.Model, ptype string, vals []string) ([]string, int) {
+	ast, ok := m["p"][ptype]
+	if !ok {
+		return nonEmpty(vals...), 0
+	}
+	arity := len(ast.Tokens)
+	rule := make([]string, arity)
+	dropped := 0
+	for i := range rule {
+		if i < len(vals) {
+			rule[i] = vals[i]
+		}
+	}
+	for _, extra := range vals[min(len(vals), arity):] {
+		if extra != "" {
+			dropped++
+		}
+	}
+	return rule, dropped
+}
+
 func padGroupingRule(m model.Model, ptype string, vals []string) []string {
 	ast, ok := m["g"][ptype]
 	if !ok {
