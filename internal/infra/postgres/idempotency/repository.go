@@ -99,7 +99,7 @@ func (r *Repository) tryAcquireDB(ctx context.Context, db shared.DBTX, rec *doma
 		return created, true, nil
 	}
 	if !isAcquireConflict(err) {
-		return nil, false, apperrors.WrapInternalf(err, "idempotency: try acquire")
+		return nil, false, classifyAcquireFailure(err, "idempotency: try acquire")
 	}
 
 	// 冲突：先抢占过期行（BE-E-12）。过期未清理的行会让 GetByScopeAndKey
@@ -115,7 +115,7 @@ func (r *Repository) tryAcquireDB(ctx context.Context, db shared.DBTX, rec *doma
 			return created, true, nil
 		}
 		if !isAcquireConflict(err) {
-			return nil, false, apperrors.WrapInternalf(err, "idempotency: try acquire after reclaim")
+			return nil, false, classifyAcquireFailure(err, "idempotency: try acquire after reclaim")
 		}
 	}
 
@@ -171,6 +171,23 @@ func isAcquireConflict(err error) bool {
 	}
 	var pgErr *pgconn.PgError
 	return stderrors.As(err, &pgErr) && pgErr.Code == "23505"
+}
+
+// orgForeignKeyConstraint 是 idempotency_keys 唯一的外键（organization_id →
+// organizations）。请求携带的目标组织不存在时，INSERT gate 会以 23503 失败。
+const orgForeignKeyConstraint = "fk_idempotency_keys_organization_id_organizations"
+
+// classifyAcquireFailure 把 INSERT gate 的数据错误翻译成可执行的契约错误。
+//
+// 组织外键 23503 只可能来自「请求指向的组织不存在」：这是调用方的目标资源
+// 缺失，应返回 404（F8 契约「合法但不存在 → 404」），而不是把 fail-closed 的
+// 500 交给客户端。其余错误保持原有 internal 语义（中间件据此 fail-closed）。
+func classifyAcquireFailure(err error, message string) error {
+	var pgErr *pgconn.PgError
+	if stderrors.As(err, &pgErr) && pgErr.Code == "23503" && pgErr.ConstraintName == orgForeignKeyConstraint {
+		return apperrors.NewNotFound("organization not found")
+	}
+	return apperrors.WrapInternalf(err, "%s", message)
 }
 
 // readExistingDB 在调用方已开启的事务内读取既有记录；不存在返回 (nil, nil)。

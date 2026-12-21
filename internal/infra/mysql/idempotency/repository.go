@@ -8,6 +8,7 @@ import (
 	stderrors "errors"
 	"time"
 
+	mysqldriver "github.com/go-sql-driver/mysql"
 	guuid "github.com/google/uuid"
 
 	domainidem "github.com/guliangiam/guliangiam/internal/domain/idempotency"
@@ -123,6 +124,12 @@ func (r Repository) insertAcquire(ctx context.Context, rec *domainidem.Record) (
 		rec.RequestMethod, rec.RequestPath, rec.RequestHash,
 	)
 	if err != nil {
+		// 组织外键 1452（ER_NO_REFERENCED_ROW_2）= 请求指向的组织不存在：
+		// 与 PG 23503 同口径返回 404，而不是 fail-closed 的 500（F8）。
+		var mysqlErr *mysqldriver.MySQLError
+		if stderrors.As(err, &mysqlErr) && mysqlErr.Number == 1452 {
+			return nil, false, apperrors.NewNotFound("organization not found")
+		}
 		return nil, false, apperrors.WrapInternalf(err, "idempotency: try acquire")
 	}
 	affected, err := res.RowsAffected()

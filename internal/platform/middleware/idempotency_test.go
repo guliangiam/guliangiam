@@ -21,6 +21,7 @@ import (
 type stubIdempotencyRepository struct {
 	existing     *idempotency.Record
 	acquired     bool
+	acquireErr   error
 	acquireCalls int
 	lastRecord   *idempotency.Record
 	completed    bool
@@ -33,6 +34,9 @@ func (r *stubIdempotencyRepository) GetByScopeAndKey(context.Context, string, st
 func (r *stubIdempotencyRepository) TryAcquire(_ context.Context, rec *idempotency.Record) (*idempotency.Record, bool, error) {
 	r.acquireCalls++
 	r.lastRecord = rec
+	if r.acquireErr != nil {
+		return nil, false, r.acquireErr
+	}
 	return r.existing, r.acquired, nil
 }
 

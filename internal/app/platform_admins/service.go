@@ -423,14 +423,14 @@ func (s *Service) ApproveScope(ctx context.Context, cmd ApproveScopeCommand) err
 	return s.uow.WithinTransaction(ctx, func(ctx context.Context, tx uow.UnitOfWork) error {
 		scope, err := tx.PlatformAdminScopes().GetByID(ctx, cmd.ScopeID)
 		if err != nil {
-			return platformerrors.WrapInternal(err, "lookup scope")
+			return keepTypedNotFound(err, "lookup scope")
 		}
 		if scope.ApprovedBy != nil {
 			return platformerrors.NewForbidden("scope is already approved")
 		}
 		admin, err := tx.PlatformAdmins().GetByID(ctx, scope.PlatformAdminID)
 		if err != nil {
-			return platformerrors.WrapInternal(err, "lookup scope owner")
+			return keepTypedNotFound(err, "lookup scope owner")
 		}
 		if cmd.ApproverID == admin.UserID {
 			return platformerrors.NewForbidden("no self-approval: cannot approve your own scope")
@@ -438,7 +438,7 @@ func (s *Service) ApproveScope(ctx context.Context, cmd ApproveScopeCommand) err
 
 		approver, err := tx.PlatformAdmins().GetByUserID(ctx, cmd.ApproverID)
 		if err != nil {
-			return platformerrors.WrapInternal(err, "lookup approver")
+			return keepTypedNotFound(err, "lookup approver")
 		}
 		if !approver.IsActive {
 			return platformerrors.NewForbidden("approver must be an active platform admin")
@@ -457,6 +457,19 @@ func (s *Service) ApproveScope(ctx context.Context, cmd ApproveScopeCommand) err
 		}
 		return nil
 	})
+}
+
+// keepTypedNotFound 只给「非平台错误」补 internal 包装。
+//
+// 仓储已经把 pgx.ErrNoRows 翻成 NotFound；无条件 WrapInternal 会重建一个
+// CodeInternal 的错误，把「不存在」渲染成 500（F8 的根因之一）。带类型的
+// 平台错误必须原样上抛，其余错误仍保持 500 的既有关联语义。
+func keepTypedNotFound(err error, message string) error {
+	var appErr *platformerrors.Error
+	if errors.As(err, &appErr) {
+		return err
+	}
+	return platformerrors.WrapInternal(err, message)
 }
 
 // DeleteScope 删除作用域。

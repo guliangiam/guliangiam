@@ -53,11 +53,21 @@ func RegisterChiRoutes(router chi.Router, handler Handler) {
 	})
 
 	router.Get("/api/v1/privacy/consents", func(w http.ResponseWriter, r *http.Request) {
+		// subjectId 是可选的：缺省按租户列出同意记录（F7）。limit / pageSize 都是
+		// 「本次取多少行」——仓储按 LIMIT 读取、无 offset，因此响应 envelope 必须
+		// 报告真实生效的行数上限，而不是把 limit 当成页码回填。
+		limit := route.QueryInt(r, "limit", 0)
+		if limit <= 0 {
+			limit = route.QueryInt(r, "pageSize", route.DefaultPageSize)
+		}
+		if limit <= 0 || limit > 200 {
+			limit = 100
+		}
 		query := appprivacy.ListConsentsQuery{
 			SubjectType: r.URL.Query().Get("subjectType"),
 			SubjectID:   r.URL.Query().Get("subjectId"),
 			Purpose:     r.URL.Query().Get("purpose"),
-			Limit:       route.QueryInt(r, "limit", 100),
+			Limit:       limit,
 		}
 		if query.SubjectType == "" {
 			query.SubjectType = "user"
@@ -67,7 +77,7 @@ func RegisterChiRoutes(router chi.Router, handler Handler) {
 			route.WriteError(w, r, err)
 			return
 		}
-		route.WriteJSON(w, http.StatusOK, presenter.NewListResponse(responses, query.Limit, 0, int64(len(responses))))
+		route.WriteJSON(w, http.StatusOK, presenter.NewListResponse(responses, 1, limit, int64(len(responses))))
 	})
 
 	router.Post("/api/v1/privacy/consents", func(w http.ResponseWriter, r *http.Request) {
