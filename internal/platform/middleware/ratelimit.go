@@ -1,6 +1,7 @@
 package middleware
 
 import (
+	"context"
 	"log/slog"
 	"math"
 	"net/http"
@@ -178,11 +179,24 @@ type RateLimitOption func(*rateLimitOptions)
 type rateLimitOptions struct {
 	redisClient *redis.Client
 	keyFunc     func(*http.Request) string
+	skipPaths   []string
 }
 
 func WithRedis(client *redis.Client) RateLimitOption {
 	return func(o *rateLimitOptions) {
 		o.redisClient = client
+	}
+}
+
+// WithSkipPaths 声明不参与业务限流的路径（精确匹配）。
+//
+// 只用于实例级探针：编排层的 liveness/readiness 探针必须在任何配额状态下
+// 恒可读，否则 Redis 故障或突发流量会让探针 429，编排器据此重启健康实例
+// （ADR-019）。豁免只发生在限流这一层——CORS、WAF、IP 黑白名单仍在链上，
+// 探针不因豁免而绕过安全策略。
+func WithSkipPaths(paths ...string) RateLimitOption {
+	return func(o *rateLimitOptions) {
+		o.skipPaths = append(o.skipPaths, paths...)
 	}
 }
 
@@ -247,6 +261,72 @@ func getRateLimitRedis() *redis.Client {
 	return globalRateLimitRedis_
 }
 
+// RedisFailureMode 是 Redis 请求级故障时的业务姿态（RATE_LIMIT_REDIS_FAILURE_MODE）。
+type RedisFailureMode string
+
+const (
+	// RedisFailureReject 是默认姿态：Redis 故障 → 业务 fail-close 429。
+	// 认证防爆破是红线，宁紧勿松（ADR-019）。
+	RedisFailureReject RedisFailureMode = "reject"
+	// RedisFailureLocal 在 Redis 故障时改用本实例令牌桶继续限流。
+	// 仍然限流，不是 fail-open：多实例总放行量上界退化为「实例数 × 本地配额」，
+	// 因此本地桶沿用装配级保守收敛（阈值减半）。
+	RedisFailureLocal RedisFailureMode = "local"
+)
+
+func (m RedisFailureMode) String() string { return string(m) }
+
+// ParseRedisFailureMode 解析配置值。未知值一律回落 reject：
+// 配置写错不得静默降级成更宽松的放行姿态。
+func ParseRedisFailureMode(raw string) RedisFailureMode {
+	if strings.EqualFold(strings.TrimSpace(raw), string(RedisFailureLocal)) {
+		return RedisFailureLocal
+	}
+	return RedisFailureReject
+}
+
+var (
+	globalRateLimitModeMu sync.RWMutex
+	globalRateLimitMode   = RedisFailureReject
+)
+
+// SetRateLimitRedisFailureMode 在 bootstrap 启动时注册故障姿态。
+func SetRateLimitRedisFailureMode(mode RedisFailureMode) {
+	globalRateLimitModeMu.Lock()
+	defer globalRateLimitModeMu.Unlock()
+	globalRateLimitMode = mode
+}
+
+func rateLimitRedisFailureMode() RedisFailureMode {
+	globalRateLimitModeMu.RLock()
+	defer globalRateLimitModeMu.RUnlock()
+	return globalRateLimitMode
+}
+
+// RateLimitRedisHealth 报告分布式限流 Redis 的可用性，供 /readyz 呈现降级。
+//
+// configured=false 表示本进程未配置 Redis（单实例进程内桶），此时不构成降级；
+// 只有「配置了但 ping 不通」才返回 err。调用方必须把该错误当作 degraded 标记，
+// 而不是 503 —— 仅数据库不可用才是 503（ADR-019）。
+func RateLimitRedisHealth(ctx context.Context) (configured bool, err error) {
+	client := getRateLimitRedis()
+	if client == nil {
+		return false, nil
+	}
+	return true, client.Ping(ctx).Err()
+}
+
+// pathExempt 报告路径是否命中精确豁免清单（容忍尾部斜杠）。
+func pathExempt(path string, exempt []string) bool {
+	trimmed := strings.TrimSuffix(path, "/")
+	for _, candidate := range exempt {
+		if trimmed == strings.TrimSuffix(candidate, "/") {
+			return true
+		}
+	}
+	return false
+}
+
 // conservativeFallbackConfig 把进程内兜底阈值收紧一半（Rate/Burst 各 50%，
 // Burst 至少 1，避免截断为「不允许任何请求」）。
 func conservativeFallbackConfig(cfg RateLimiterConfig) RateLimiterConfig {
@@ -263,10 +343,14 @@ func conservativeFallbackConfig(cfg RateLimiterConfig) RateLimiterConfig {
 // 默认（无 WithRedis 选项）：进程内令牌桶 —— 单实例语义正确，多实例下等于"阈值 × N"。
 // 传 WithRedis(client)：Redis + Lua 原子令牌桶 —— 多实例共享同一个桶，阈值语义精确。
 //
-// Redis 故障姿态：Fail-Close（ADR-019 § 理由与后果）—— Redis 连不上时等效"桶空，
-// 本轮拒绝 + 60s 后重试"，而不是放行所有。认证防爆破是红线，宁紧勿松。
-// 装配级回退（启动 ping 失败，SetRateLimitRedisUnavailable 标记）：进程内兜底
-// 阈值收紧 50%；未配置 Redis 时保持全额（单实例假设由 bootstrap WARN 宣告）。
+// Redis 故障姿态由 RATE_LIMIT_REDIS_FAILURE_MODE 裁决（默认 reject）：
+//   - reject：等效"桶空，本轮拒绝 + 60s 后重试"，而不是放行所有；
+//   - local：本实例令牌桶继续限流（阈值减半），不是 fail-open。
+//
+// 装配级回退（启动 ping 失败且没有可用 client，SetRateLimitRedisUnavailable 标记）：
+// 进程内兜底阈值收紧 50%；未配置 Redis 时保持全额（单实例假设由 bootstrap WARN 宣告）。
+//
+// WithSkipPaths 声明的实例级探针路径直接放行，不消耗也不查询任何配额（F1）。
 func RateLimit(cfg RateLimiterConfig, opts ...RateLimitOption) func(http.Handler) http.Handler {
 	var ro rateLimitOptions
 	for _, o := range opts {
@@ -278,13 +362,30 @@ func RateLimit(cfg RateLimiterConfig, opts ...RateLimitOption) func(http.Handler
 	if client == nil {
 		client = getRateLimitRedis()
 	}
-	if client != nil {
-		return newRedisRateLimitMiddleware(cfg, client, ro.keyFunc)
+	var build func(http.Handler) http.Handler
+	switch {
+	case client != nil:
+		build = newRedisRateLimitMiddleware(cfg, client, ro.keyFunc)
+	case rateLimitRedisUnavailable():
+		build = newIPRateLimitMiddleware(conservativeFallbackConfig(cfg), ro.keyFunc)
+	default:
+		build = newIPRateLimitMiddleware(cfg, ro.keyFunc)
 	}
-	if rateLimitRedisUnavailable() {
-		cfg = conservativeFallbackConfig(cfg)
+
+	if len(ro.skipPaths) == 0 {
+		return build
 	}
-	return newIPRateLimitMiddleware(cfg, ro.keyFunc)
+	exempt := ro.skipPaths
+	return func(next http.Handler) http.Handler {
+		limited := build(next)
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if pathExempt(r.URL.Path, exempt) {
+				next.ServeHTTP(w, r)
+				return
+			}
+			limited.ServeHTTP(w, r)
+		})
+	}
 }
 
 // newIPRateLimitMiddleware 是原有进程内实现（保持不变，独立测试绿色）。
@@ -312,9 +413,13 @@ func newIPRateLimitMiddleware(cfg RateLimiterConfig, keyFunc func(*http.Request)
 }
 
 // newRedisRateLimitMiddleware 用 Redis + Lua 实现分布式令牌桶。
-// 失败语义见 redisLimiter.Try 的 Fail-Close 注释。
+// 失败语义见 redisLimiter.Try 的 Fail-Close 注释与 RATE_LIMIT_REDIS_FAILURE_MODE。
 func newRedisRateLimitMiddleware(cfg RateLimiterConfig, client *redis.Client, keyFunc func(*http.Request) string) func(http.Handler) http.Handler {
 	rl := newRedisLimiter(client, cfg)
+	// local 降级桶：mode=local 时，Redis 请求级故障改用本实例令牌桶。
+	// 阈值沿用装配级保守收敛（减半），避免多实例总放行量放大。
+	fallbackCfg := conservativeFallbackConfig(cfg)
+	local := newIPRateLimiter(fallbackCfg)
 
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -322,7 +427,24 @@ func newRedisRateLimitMiddleware(cfg RateLimiterConfig, client *redis.Client, ke
 
 			allowed, remaining, resetIn, err := rl.Try(r.Context(), cfg.PolicyID, subject)
 			if err != nil {
-				// Fail-close（ADR-019）：Redis 故障时本轮拒绝；留 WARN 供运维发现。
+				if rateLimitRedisFailureMode() == RedisFailureLocal {
+					// 本地令牌桶继续限流（不是 fail-open）；配额与策略头按减半口径披露，
+					// 客户端据此退避，服务端不虚报共享额度。
+					slog.Warn("rate limit redis backend error, falling back to local bucket",
+						"policy_id", cfg.PolicyID, "subject", subject, "error", err)
+					limiter := local.getLimiter(subject)
+					localAllowed := limiter.Allow()
+					localSnapshot := ratelimit.Consume(rlDimension(fallbackCfg), limiter.Tokens(), float64(fallbackCfg.Rate))
+					ratelimit.Write(w.Header(), localSnapshot)
+					if !localAllowed {
+						ratelimit.WriteRetryAfter(w.Header(), localSnapshot.Reset)
+						httperr.WriteError(w, r, apperrors.NewTooManyRequests("rate limit exceeded"))
+						return
+					}
+					next.ServeHTTP(w, r)
+					return
+				}
+				// 默认 reject：Fail-close（ADR-019）。Redis 故障时本轮拒绝；留 WARN 供运维发现。
 				slog.Warn("rate limit redis backend error, failing closed",
 					"policy_id", cfg.PolicyID, "subject", subject, "error", err)
 			}

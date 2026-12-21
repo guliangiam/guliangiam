@@ -125,18 +125,24 @@ func TestRouteDefinitionsMatchChiRoutes(t *testing.T) {
 	}
 }
 
-type fakePrivacyTx struct{ repo *fakeDsarRepo }
+type fakePrivacyTx struct {
+	repo     *fakeDsarRepo
+	consents domain.ConsentRepository
+}
 
 func (t fakePrivacyTx) Privacy() domain.DsarRepository { return t.repo }
 
-func (t fakePrivacyTx) Consents() domain.ConsentRepository { return nil }
+func (t fakePrivacyTx) Consents() domain.ConsentRepository { return t.consents }
 
 func (t fakePrivacyTx) EmbedAudit(ctx context.Context, event appprivacy.AuditEvent) error { return nil }
 
-type fakePrivacyRunner struct{ repo *fakeDsarRepo }
+type fakePrivacyRunner struct {
+	repo     *fakeDsarRepo
+	consents domain.ConsentRepository
+}
 
 func (r fakePrivacyRunner) WithinTransaction(ctx context.Context, fn func(ctx context.Context, tx appprivacy.Tx) error) error {
-	return fn(ctx, fakePrivacyTx{repo: r.repo})
+	return fn(ctx, fakePrivacyTx{repo: r.repo, consents: r.consents})
 }
 
 func TestPrivacyRoutes_ExportFulfilledAccessRequest(t *testing.T) {

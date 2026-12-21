@@ -143,6 +143,10 @@ func (s Service) Get(ctx context.Context, organizationID, id string) (*ActionDTO
 	}
 	a, err := s.UOW.Actions().Get(ctx, id, organizationID)
 	if err != nil {
+		// 仓储把 pgx.ErrNoRows 原样上抛；不在这里翻译就会以 500 呈现（F8）。
+		if isNoRows(err) {
+			return nil, errors.NewNotFound("action not found")
+		}
 		return nil, err
 	}
 	dto := toActionDTO(a)
@@ -228,6 +232,9 @@ func (s Service) PublishVersion(ctx context.Context, cmd PublishVersionCommand) 
 	err := s.UOW.WithinTransaction(ctx, func(ctx context.Context, tx UnitOfWork) error {
 		action, err := tx.Actions().Get(ctx, cmd.ActionID, cmd.OrganizationID)
 		if err != nil {
+			if isNoRows(err) {
+				return errors.NewNotFound("action not found")
+			}
 			return err
 		}
 		if action.Status == ActionStatusDeleted {
@@ -382,6 +389,10 @@ func (s Service) Run(ctx context.Context, organizationID, actionID string, input
 	}
 	action, err := s.UOW.Actions().Get(ctx, actionID, organizationID)
 	if err != nil {
+		// 不存在的 action 与跨租户 action 同为 404，且不得落成 500（F8）。
+		if isNoRows(err) {
+			return nil, errors.NewNotFound("action not found")
+		}
 		return nil, err
 	}
 	if action.Status != ActionStatusActive {

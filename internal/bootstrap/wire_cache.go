@@ -70,8 +70,14 @@ func wireCacheDeps() (cache.SessionCache, io.Closer) {
 	// RATE_LIMIT_REDIS_ADDR 未设置 → 进程内令牌桶（单实例假设，WARN 显式宣告；
 	// 多实例部署必须配置，否则总放行量 = 单实例阈值 × N）。
 	// 限流 Redis 与 session cache 独立初始化——用 DB 索引 1（cache 默认用 0）避免 key 冲突。
-	// 启动 ping 失败 → 进程内兜底阈值收紧 50%（装配级保守收敛，宁紧勿松），不 panic；
-	// 请求级 Redis 故障仍由 redisLimiter.Try Fail-Close（429）。
+	//
+	// 启动不得 fail-fast（F2）：配置了地址但 ping 失败时仍注册该 client，请求级
+	// 故障姿态交给 RATE_LIMIT_REDIS_FAILURE_MODE 裁决 ——
+	//   reject（默认）：Try 失败即 429，冷启动期间业务同样 fail-close；
+	//   local：失败时退回本实例令牌桶继续限流（阈值减半），不是 fail-open。
+	// 保留 client 也让 Redis 恢复后无需重启即可复用既有 rate:* 共享键。
+	mode := mwplatform.ParseRedisFailureMode(config.RateLimitRedisFailureMode())
+	mwplatform.SetRateLimitRedisFailureMode(mode)
 	if rlAddr := config.RateLimitRedisAddr(); rlAddr != "" {
 		rlClient := redis.NewClient(&redis.Options{
 			Addr:         rlAddr,
@@ -81,21 +87,22 @@ func wireCacheDeps() (cache.SessionCache, io.Closer) {
 			ReadTimeout:  2 * time.Second,
 			WriteTimeout: 2 * time.Second,
 		})
+		// 无论 ping 结果都注册 client：故障在请求级由失败姿态处理，
+		// 而不是在装配期把后端摘掉（摘掉等于悄悄变成单实例全额放行）。
+		mwplatform.SetRateLimitRedis(rlClient)
 		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		defer cancel()
 		if err := rlClient.Ping(ctx).Err(); err != nil {
-			cancel()
-			_ = rlClient.Close()
 			mwplatform.SetRateLimitRedisUnavailable()
-			slog.Warn("rate limit Redis ping failed; falling back to in-process at 50% quota",
-				"reason", err.Error())
+			slog.Warn("rate limit Redis unreachable at startup; keeping client and applying failure mode",
+				"mode", mode.String(), "reason", err.Error())
 		} else {
-			cancel()
-			mwplatform.SetRateLimitRedis(rlClient)
-			slog.Info("rate limit Redis initialized", "addr", rlAddr)
+			slog.Info("rate limit Redis initialized", "addr", rlAddr, "failure_mode", mode.String())
 		}
 	} else {
 		slog.Warn("rate limit Redis not configured; in-process buckets assume a single instance",
-			"hint", "multi-instance deployments must set RATE_LIMIT_REDIS_ADDR")
+			"hint", "multi-instance deployments must set RATE_LIMIT_REDIS_ADDR",
+			"failure_mode", mode.String())
 	}
 
 	return sessionCache, sessionCacheCloser

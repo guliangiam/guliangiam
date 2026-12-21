@@ -64,6 +64,10 @@ func scanOne(s scannable) (*domain.OrganizationDomain, error) {
 
 // ── Domain.Repository 接口 ──────────────────────────────────────────────────
 
+// orgForeignKeyConstraint 是 organization_domains 唯一的外键（organization_id
+// → organizations）；认领时的 23503 只表示目标组织不存在。
+const orgForeignKeyConstraint = "fk_organization_domains_organization_id_organizations"
+
 func (r Repository) Create(ctx context.Context, d *domain.OrganizationDomain) error {
 	var verifiedAt any
 	if !d.VerifiedAt.IsZero() {
@@ -73,11 +77,30 @@ func (r Repository) Create(ctx context.Context, d *domain.OrganizationDomain) er
 		d.ID, d.OrganizationID, d.Domain, d.VerificationToken,
 		d.Status, verifiedAt, d.CreatedAt, d.UpdatedAt,
 	)
+	return classifyCreateError(err, d)
+}
+
+// classifyCreateError 把认领域名的写入错误翻译成契约错误：
+//   - 23505（uq_org_domain）→ 409 already_exists；
+//   - 23503（organization_id 外键）→ 404 not_found。organization_domains 的唯一
+//     外键就是 organization_id → organizations，因此该冲突只可能是「路径上的
+//     组织不存在」——目标资源缺失，不是 500（F8 契约）。
+//   - 其余错误原样上抛（由上层按 internal 处理）。
+func classifyCreateError(err error, d *domain.OrganizationDomain) error {
+	if err == nil {
+		return nil
+	}
 	var pgErr *pgconn.PgError
-	if stderrors.As(err, &pgErr) && pgErr.Code == "23505" {
+	if !stderrors.As(err, &pgErr) {
+		return err
+	}
+	switch {
+	case pgErr.Code == "23505":
 		return apperrors.NewAlreadyExistsf(
 			"domain %q already claimed by organization %s", d.Domain, d.OrganizationID,
 		)
+	case pgErr.Code == "23503" && pgErr.ConstraintName == orgForeignKeyConstraint:
+		return apperrors.NewNotFound("organization not found")
 	}
 	return err
 }
