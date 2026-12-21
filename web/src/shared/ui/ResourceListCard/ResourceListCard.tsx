@@ -22,6 +22,7 @@ import { VirtualTable } from "@/shared/ui/VirtualTable";
 import { BatchActionBar } from "@/shared/ui/BatchActionBar";
 import { useColumnPreferences } from "@/shared/hooks/useColumnPreferences";
 import { serverErrorMessage } from "@/shared/lib/server-error";
+import { ErrorTraceDetails } from "@/shared/ui/StateView/ErrorTraceDetails";
 import { ColumnMenu } from "./ColumnMenu";
 import { createColumnSearchDropdown, type SearchableColumn } from "./ColumnSearchDropdown";
 
@@ -521,7 +522,12 @@ export const ResourceListCard = memo(function ResourceListCard<T extends object>
         <Alert
           type="error"
           title={t("loadFailed")}
-          description={serverErrorMessage(query.error, t, "loadFailed")}
+          description={
+            <>
+              {serverErrorMessage(query.error, t, "loadFailed")}
+              <ErrorTraceDetails error={query.error} />
+            </>
+          }
           showIcon
           action={
             <Button size="small" onClick={() => query.refetch()}>

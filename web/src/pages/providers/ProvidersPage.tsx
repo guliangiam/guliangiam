@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { App, Button, Dropdown, Popconfirm, Space, Tag } from "antd";
+import { App, Button, Dropdown, Popconfirm, Space, Tag, Typography } from "antd";
 import { DownOutlined } from "@ant-design/icons";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
@@ -39,6 +39,7 @@ import {
   notificationProviderTypeOptions,
 } from "@/shared/constants/enums";
 import { LinkButton } from "@/shared/ui/LinkButton";
+import { EmptyState } from "@/shared/ui/StateView";
 import { localizedError } from "@/shared/lib/server-error";
 import {
   canCreateAnyProvider,
@@ -265,6 +266,32 @@ export default function ProvidersPage() {
       title: t("providers"),
       description: t("providerListDesc"),
       searchPlaceholder: t("placeholder.searchByName"),
+      // P0-3：无筛选时给出权限感知的首个创建动作；筛选无结果时引导调整条件，
+      // 不渲染当前用户无权使用的创建按钮（避免必 403 死路）。
+      emptyContent:
+        list.search || list.filters.category || list.filters.type ? (
+          <EmptyState
+            title={t("emptyState.filteredTitle")}
+            description={t("emptyState.filteredDescription")}
+          />
+        ) : (
+          <EmptyState
+            title={t("emptyState.providers.title")}
+            description={t("emptyState.providers.description")}
+            primaryAction={
+              canCreateAny ? (
+                <Button type="primary" onClick={() => navigate(createTarget()!)}>
+                  {t("emptyState.providers.create")}
+                </Button>
+              ) : undefined
+            }
+            secondaryAction={
+              canCreateAny ? undefined : (
+                <Typography.Text type="secondary">{t("emptyState.contactAdmin")}</Typography.Text>
+              )
+            }
+          />
+        ),
       // 不同来源表可能复用同一 UUID（如 providers 与 face_id_providers 各有一条
       // 同 id 记录），聚合后必须用「来源:id」作为行键，否则 React 重复 key 会
       // 在筛选切换时残留旧行、勾选串行。
