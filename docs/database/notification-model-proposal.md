@@ -1,7 +1,7 @@
 ---
 doc_id: GL-IAM-DBD-008
-title: 通知与多渠道触达数据模型（数据库评审定稿）
-version: 1.3.0
+title: 通知与多渠道触达数据模型（数据库评审提案稿）
+version: 1.3.1
 status: in_review
 owner: DBA/架构
 approver: null
@@ -36,7 +36,7 @@ related:
 classification: internal
 ---
 
-# 通知与多渠道触达数据模型（数据库评审定稿）
+# 通知与多渠道触达数据模型（数据库评审提案稿）
 
 | 版本 | 日期 | 编制/修改角色 | 修改说明 | 评审/批准 |
 |---|---|---|---|---|
@@ -44,10 +44,11 @@ classification: internal
 | 1.1.0 | 2026-12-20 | DBA/架构 | 完成数据库专业评审：逐项裁定 Q1–Q12，修正原提案中在生成链/方言/RLS 上不可执行的表达，补充 `notification_events`、`notification_provider_secrets`、`notification_event_preferences` 三表与生命周期、加密、清理口径；追加 PostgreSQL 18 临时库实测证据 | 数据库评审通过（DBA），产品/安全待拍板项见 §11 |
 | 1.2.0 | 2026-12-20 | DBA | 结构落地：补生成器多策略 RLS 能力（P1），把全部通知表写入 `contracts/schema/80_governance.yaml` 并生成 V34 迁移与配对回滚；登记加密列、生命周期、引用完整性裁决；在临时 PostgreSQL 18 库重放全链并验证约束/RLS/外键/索引计划；记录新发现的落库口径与未验证边界（§13） | DBA 自验通过；MySQL 实机与历史回填仍为未验证项 |
 | 1.3.0 | 2026-12-21 | DBA | 合并 develop 后重编号：DBD-006→DBD-008，通知结构迁移 V33→V34；保留 develop 的 V33 外键索引迁移与历史快照，V34 仅新增通知表 | 待评审 |
+| 1.3.1 | 2026-12-22 | 文档工程师 | 按 W-04 编号裁决清理状态措辞：`approver: null` 与 `in_review` 未提供正式批准证据，标题和摘要中的“定稿”改为“评审提案稿”；不改变 Q1–Q12 技术裁定与已生成 V34 结构事实 | 待评审 |
 
-## 1. 定稿结论摘要
+## 1. 评审结论摘要
 
-本版是**数据库评审后的定稿设计**，可作为实现输入；仍不是结构事实源。结构事实源是 `contracts/schema/*.yaml`，DDL/迁移/回滚/字典/OpenAPI 均由生成链产出。
+本版是**数据库专业评审后的提案稿**，其中 Q1–Q12 是可执行的技术裁定，但文档整体仍为 `in_review`、`approver: null`，不得表述为已经完成产品/安全/DBA 最终批准。它可作为实现输入；仍不是结构事实源。结构事实源是 `contracts/schema/*.yaml`，DDL/迁移/回滚/字典/OpenAPI 均由生成链产出。
 
 `[契约事实]` 1.2.0 起本设计已完成 schema 层落地：全部表写入 `contracts/schema/80_governance.yaml`，结构基线快照冻结为 `contracts/schema/history/active/V34`，生成迁移 `db/postgresql/V34__notification_channel_bindings_notification_channel.sql`（含配对回滚 `db/rollback/V34__notification_channel_bindings_notification_channel.down.sql`）并登记进 `internal/bootstrap/migrate.go`；加密列、生命周期、引用完整性同步登记。**本轮不含业务 handler / worker / 仓储实现**，落地细节与实测证据见 §13。
 

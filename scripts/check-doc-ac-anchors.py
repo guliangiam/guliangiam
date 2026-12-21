@@ -36,8 +36,10 @@ AC_REQUIREMENT_DOMAIN: dict[str, str] = {
     "SLO": "SLO", "TENANT": "TENANT", "TOKEN": "AUTH", "WEBHOOK": "WEBHOOK",
     "WLI": "WLI", "USER": "USER", "APP": "APP", "PROV": "PROV",
     "COV": "AUTH",
-    # 通知与多渠道触达（NOTIF-001..012，DES-010 / ADR-041）
+    # 通知与多渠道触达（NOTIF-001..012，DES-017 / ADR-045）
     "NOTIF": "NOTIF",
+    # P0 开箱体验与 P1 首批切片（PDX-001..020，ADR-046）
+    "PDX": "PDX",
 }
 
 # 这些 family 的每条 AC 必须显式引用一个已定义需求 ID。

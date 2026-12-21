@@ -1,7 +1,7 @@
 ---
 doc_id: GL-IAM-DES-016
 title: 提供商统一新建入口交互与视觉规格
-version: 1.0.4
+version: 1.1.0
 status: draft
 owner: 产品原型师
 approver: null
@@ -32,6 +32,7 @@ classification: internal
 | 版本 | 日期 | 编制/修改角色 | 修改说明 | 评审/批准 |
 |---|---|---|---|---|
 | 1.0.4 | 2026-12-20 | 全栈工程师 | 补 §8.5：写入侧 `providerType` 闭集校验（闭集键/别名/驼峰变体/三方目录），未注册值返回 422 并带 `field/value/allowed`，不再静默落库为 `kind=custom`；读取历史行保持兼容 | 待评审 |
+| 1.1.0 | 2026-12-22 | 文档工程师 | 按 P0-4/ADR-046 补 §14 两级测试连接、七类结果、临时凭据、SSRF/超时/频控/审计与前端状态；不改变既有 Provider 双轨和权限边界 | 待安全/架构评审 |
 | 1.0.3 | 2026-12-19 | 文档工程师 | 字段能力注册表 `provider-fields.yaml` 已由 `a4b78f1` 落地，清除「（待建）尚无该文件」表述并改为按注册表校正文档 | 待评审 |
 | 1.0.2 | 2026-12-19 | 文档工程师 | front matter `upstream` 补 DES-001 设计导航，闭合双向追溯；无正文语义变更 | 待评审 |
 | 1.0.0 | 2026-12-19 | 产品原型师 | 建立身份/验证码/人脸识别/通知四类提供商共用入口、页面框架、差异化字段、状态矩阵、权限与契约建议 | 待评审 |
@@ -514,3 +515,32 @@ families:
 | Q-PROV-04 | 人脸识别是否整体迁移到统一入口，或长期保留专用控制台 | 产品负责人 | 涉及历史数据与凭据迁移 | 明确目标归属并更新 `provider-kinds.yaml` |
 | Q-PROV-05 | `Payment`、`Face ID` 等 `creatable: false` 类别的历史行在新入口中的可读路径 | 产品负责人 | 与渠道配置控制台职责重叠 | 给出「只读查看 + 跳转」的统一规则 |
 | Q-PROV-06 | 连接测试超时阈值与重试次数是否按类型区分 | 架构负责人 | 依赖外部渠道 SLA | 给出分类型阈值表 |
+
+## 14. P0-4 测试连接目标契约（2026-12-22 增量）
+
+### 14.1 两个端点与使用场景
+
+| 端点 | 场景 | 凭据来源 | 审计事件 |
+|---|---|---|---|
+| `POST /api/v1/providers/{id}/test-connection` | 已保存 Provider 详情/列表行测试 | 服务端解密后的已保存配置；掩码回写不改变原值 | `provider.test_saved` |
+| `POST /api/v1/providers/test-connection` | 新建/编辑表单在保存前测试未保存配置 | 请求体内临时 secret；仅存于请求上下文和内存 | `provider.test_unsaved`（不得记录 secret 明文） |
+
+集合级路由必须在路由声明中处理与 `{id}` 路由的优先级，避免把字面量 `test-connection` 当成 Provider ID。两端点复用 `providers:write` 或对应专用 Provider 写权限；跨租户 Provider ID 返回 404 并写拒绝审计。
+
+### 14.2 分级结果
+
+结果枚举统一为：`ok`、`field_validation_failed`、`unreachable_timeout`、`upstream_auth_failed`、`upstream_forbidden_or_not_found`、`rate_limited`、`unsupported_structural_only`。
+
+- `ok` 只表示本次探针完成最小握手/鉴权或约定成功条件，不代表全部 128 个 kind 已完成真实联调。
+- `unsupported_structural_only` 表示只完成配置结构/必填/格式校验，UI 必须使用中性或警告样式，不得显示“连接成功”。
+- 超时、认证失败、禁止/不存在、限流必须有可区分文案和可排查的 request/trace ID；不得把上游 401/403/404 压成无差别的 500。
+
+### 14.3 安全护栏
+
+临时 secret 不入库、不进入日志/审计明文、不进入 URL/query、不写入前端持久化存储；请求结束后引用应释放。探针默认硬拒绝 loopback、link-local、云元数据地址、多播和明显非目标地址；RFC1918 私网默认拒绝，仅允许在非生产环境通过 `PROVIDER_PROBE_ALLOW_PRIVATE_NETWORK=true` 显式放宽。连接超时 3 秒、总超时 8 秒、读取响应体上限 1MiB；重定向必须重新执行 SSRF 校验。
+
+频控采用 actor 与 tenant 双桶，超限返回 429 和 `Retry-After`。审计只记录 Provider ID/类别、目标主机的脱敏摘要、结果分类、耗时、actor、租户、requestId/traceId；不得记录完整 URL 中的 token、用户名密码或 Authorization 头。
+
+### 14.4 前端状态与验收
+
+Provider 表单/详情必须区分“未测试、测试中、成功、业务失败、仅结构校验、限流/超时”六种呈现；按钮在请求中防重复提交，离开页面或卸载时取消过期状态更新。错误文案只能引用 `contracts/registries/errors.yaml` 与生成错误字典，不手抄错误码。正式验收见 [AC-PDX-005](../../acceptance-criteria.md) 和 [AC-PDX-006](../../acceptance-criteria.md)；新增路由、错误码、权限、审计事件或 env 必须随实现 PR 同步注册表、OpenAPI、help/i18n 与生成物。
