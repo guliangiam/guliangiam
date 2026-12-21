@@ -1,0 +1,573 @@
+?   	github.com/guliangiam/guliangiam	[no test files]
+ok  	github.com/guliangiam/guliangiam/cmd/audit-export	0.011s
+?   	github.com/guliangiam/guliangiam/cmd/audit-rechain	[no test files]
+ok  	github.com/guliangiam/guliangiam/cmd/audit-verify	0.021s
+ok  	github.com/guliangiam/guliangiam/cmd/migrate	0.089s
+?   	github.com/guliangiam/guliangiam/cmd/outbox-worker	[no test files]
+ok  	github.com/guliangiam/guliangiam/cmd/reencrypt-worker	0.024s
+?   	github.com/guliangiam/guliangiam/cmd/scim-reconcile	[no test files]
+?   	github.com/guliangiam/guliangiam/cmd/slo-budget	[no test files]
+ok  	github.com/guliangiam/guliangiam/cred	0.623s
+ok  	github.com/guliangiam/guliangiam/internal/app/actions	0.495s
+ok  	github.com/guliangiam/guliangiam/internal/app/adapters	0.013s
+ok  	github.com/guliangiam/guliangiam/internal/app/agents	0.023s
+ok  	github.com/guliangiam/guliangiam/internal/app/aigateway	0.054s
+ok  	github.com/guliangiam/guliangiam/internal/app/applications	1.859s
+ok  	github.com/guliangiam/guliangiam/internal/app/auditdenial	0.013s
+ok  	github.com/guliangiam/guliangiam/internal/app/auth	21.099s
+ok  	github.com/guliangiam/guliangiam/internal/app/b2b	0.029s
+ok  	github.com/guliangiam/guliangiam/internal/app/captchaproviders	0.033s
+ok  	github.com/guliangiam/guliangiam/internal/app/certs	0.315s
+ok  	github.com/guliangiam/guliangiam/internal/app/coupons	0.053s
+ok  	github.com/guliangiam/guliangiam/internal/app/cron	0.048s
+ok  	github.com/guliangiam/guliangiam/internal/app/dashboard	0.011s
+ok  	github.com/guliangiam/guliangiam/internal/app/enforcers	0.047s
+ok  	github.com/guliangiam/guliangiam/internal/app/entries	0.062s
+ok  	github.com/guliangiam/guliangiam/internal/app/faceidproviders	0.044s
+ok  	github.com/guliangiam/guliangiam/internal/app/forms	0.018s
+ok  	github.com/guliangiam/guliangiam/internal/app/gateway	0.020s
+ok  	github.com/guliangiam/guliangiam/internal/app/groups	0.026s
+ok  	github.com/guliangiam/guliangiam/internal/app/idempotency	0.007s
+ok  	github.com/guliangiam/guliangiam/internal/app/idv	0.021s
+ok  	github.com/guliangiam/guliangiam/internal/app/iga	0.105s
+ok  	github.com/guliangiam/guliangiam/internal/app/invitations	0.016s
+ok  	github.com/guliangiam/guliangiam/internal/app/jml	0.023s
+ok  	github.com/guliangiam/guliangiam/internal/app/keys	0.201s
+ok  	github.com/guliangiam/guliangiam/internal/app/ldaps	0.033s
+ok  	github.com/guliangiam/guliangiam/internal/app/ldapsync	0.098s
+ok  	github.com/guliangiam/guliangiam/internal/app/mcpservers	0.045s
+ok  	github.com/guliangiam/guliangiam/internal/app/messages	0.015s
+ok  	github.com/guliangiam/guliangiam/internal/app/metering	0.017s
+ok  	github.com/guliangiam/guliangiam/internal/app/mfa	0.009s
+ok  	github.com/guliangiam/guliangiam/internal/app/models	0.020s
+ok  	github.com/guliangiam/guliangiam/internal/app/notificationproviders	0.019s
+ok  	github.com/guliangiam/guliangiam/internal/app/notifications	0.039s
+ok  	github.com/guliangiam/guliangiam/internal/app/orders	0.025s
+ok  	github.com/guliangiam/guliangiam/internal/app/organizations	0.032s
+ok  	github.com/guliangiam/guliangiam/internal/app/payments	0.091s
+ok  	github.com/guliangiam/guliangiam/internal/app/permissions	0.026s
+ok  	github.com/guliangiam/guliangiam/internal/app/plans	0.019s
+ok  	github.com/guliangiam/guliangiam/internal/app/platform_admins	0.024s
+ok  	github.com/guliangiam/guliangiam/internal/app/pricings	0.017s
+ok  	github.com/guliangiam/guliangiam/internal/app/privacy	0.008s
+ok  	github.com/guliangiam/guliangiam/internal/app/products	0.016s
+ok  	github.com/guliangiam/guliangiam/internal/app/providers	0.050s
+ok  	github.com/guliangiam/guliangiam/internal/app/radius	0.005s
+ok  	github.com/guliangiam/guliangiam/internal/app/radiusaccountings	0.017s
+ok  	github.com/guliangiam/guliangiam/internal/app/radiusconfigs	0.019s
+ok  	github.com/guliangiam/guliangiam/internal/app/rebac	0.044s
+ok  	github.com/guliangiam/guliangiam/internal/app/reconciliation	0.055s
+ok  	github.com/guliangiam/guliangiam/internal/app/records	0.027s
+ok  	github.com/guliangiam/guliangiam/internal/app/resources	0.017s
+ok  	github.com/guliangiam/guliangiam/internal/app/risk	0.059s
+ok  	github.com/guliangiam/guliangiam/internal/app/roles	0.020s
+ok  	github.com/guliangiam/guliangiam/internal/app/rules	0.016s
+ok  	github.com/guliangiam/guliangiam/internal/app/scim	0.030s
+ok  	github.com/guliangiam/guliangiam/internal/app/search	0.029s
+ok  	github.com/guliangiam/guliangiam/internal/app/sessionpolicy	0.009s
+ok  	github.com/guliangiam/guliangiam/internal/app/sessions	0.018s
+ok  	github.com/guliangiam/guliangiam/internal/app/subscriptions	0.016s
+ok  	github.com/guliangiam/guliangiam/internal/app/syncers	0.023s
+ok  	github.com/guliangiam/guliangiam/internal/app/system	0.007s
+ok  	github.com/guliangiam/guliangiam/internal/app/tickets	0.019s
+ok  	github.com/guliangiam/guliangiam/internal/app/tokens	0.022s
+ok  	github.com/guliangiam/guliangiam/internal/app/transactions	0.021s
+ok  	github.com/guliangiam/guliangiam/internal/app/uow	0.016s
+?   	github.com/guliangiam/guliangiam/internal/app/uow/ai	[no test files]
+?   	github.com/guliangiam/guliangiam/internal/app/uow/commerce	[no test files]
+ok  	github.com/guliangiam/guliangiam/internal/app/uow/mock	0.019s
+ok  	github.com/guliangiam/guliangiam/internal/app/usernotifications	0.018s
+ok  	github.com/guliangiam/guliangiam/internal/app/users	3.240s
+?   	github.com/guliangiam/guliangiam/internal/app/users/roleprojection	[no test files]
+ok  	github.com/guliangiam/guliangiam/internal/app/verifications	0.063s
+ok  	github.com/guliangiam/guliangiam/internal/app/webhookevents	0.014s
+ok  	github.com/guliangiam/guliangiam/internal/app/webhooks	0.020s
+ok  	github.com/guliangiam/guliangiam/internal/app/workload	0.642s
+ok  	github.com/guliangiam/guliangiam/internal/bootstrap	11.007s
+?   	github.com/guliangiam/guliangiam/internal/domain/actions	[no test files]
+ok  	github.com/guliangiam/guliangiam/internal/domain/adapters	0.006s
+ok  	github.com/guliangiam/guliangiam/internal/domain/adapters/mock	0.006s
+?   	github.com/guliangiam/guliangiam/internal/domain/agents	[no test files]
+ok  	github.com/guliangiam/guliangiam/internal/domain/agents/mock	0.005s
+ok  	github.com/guliangiam/guliangiam/internal/domain/aigateway	0.025s
+ok  	github.com/guliangiam/guliangiam/internal/domain/applications	0.048s
+ok  	github.com/guliangiam/guliangiam/internal/domain/applications/mock	0.020s
+?   	github.com/guliangiam/guliangiam/internal/domain/auth	[no test files]
+ok  	github.com/guliangiam/guliangiam/internal/domain/auth/mock	0.009s
+?   	github.com/guliangiam/guliangiam/internal/domain/authorization_audit	[no test files]
+ok  	github.com/guliangiam/guliangiam/internal/domain/authorizationcodes	0.007s
+ok  	github.com/guliangiam/guliangiam/internal/domain/authorizationcodes/mock	0.006s
+ok  	github.com/guliangiam/guliangiam/internal/domain/b2b	0.007s
+?   	github.com/guliangiam/guliangiam/internal/domain/captchaproviders	[no test files]
+ok  	github.com/guliangiam/guliangiam/internal/domain/captchaproviders/mock	0.007s
+ok  	github.com/guliangiam/guliangiam/internal/domain/castickets	0.008s
+ok  	github.com/guliangiam/guliangiam/internal/domain/castickets/mock	0.005s
+ok  	github.com/guliangiam/guliangiam/internal/domain/certs	0.008s
+ok  	github.com/guliangiam/guliangiam/internal/domain/certs/mock	0.005s
+?   	github.com/guliangiam/guliangiam/internal/domain/connectors	[no test files]
+ok  	github.com/guliangiam/guliangiam/internal/domain/consents	0.007s
+ok  	github.com/guliangiam/guliangiam/internal/domain/consents/mock	0.007s
+ok  	github.com/guliangiam/guliangiam/internal/domain/coupons	0.007s
+ok  	github.com/guliangiam/guliangiam/internal/domain/coupons/mock	0.006s
+?   	github.com/guliangiam/guliangiam/internal/domain/cross_tenant_operations	[no test files]
+ok  	github.com/guliangiam/guliangiam/internal/domain/crypto	0.007s
+ok  	github.com/guliangiam/guliangiam/internal/domain/customattributes	0.007s
+?   	github.com/guliangiam/guliangiam/internal/domain/dashboard	[no test files]
+ok  	github.com/guliangiam/guliangiam/internal/domain/deviceauthcodes	0.006s
+ok  	github.com/guliangiam/guliangiam/internal/domain/deviceauthcodes/mock	0.005s
+?   	github.com/guliangiam/guliangiam/internal/domain/encryption_keys	[no test files]
+ok  	github.com/guliangiam/guliangiam/internal/domain/enforcers	0.007s
+ok  	github.com/guliangiam/guliangiam/internal/domain/enforcers/mock	0.005s
+ok  	github.com/guliangiam/guliangiam/internal/domain/entries	0.006s
+ok  	github.com/guliangiam/guliangiam/internal/domain/entries/mock	0.005s
+?   	github.com/guliangiam/guliangiam/internal/domain/faceidproviders	[no test files]
+ok  	github.com/guliangiam/guliangiam/internal/domain/faceidproviders/mock	0.004s
+ok  	github.com/guliangiam/guliangiam/internal/domain/faceidsessions	0.006s
+ok  	github.com/guliangiam/guliangiam/internal/domain/faceidsessions/mock	0.005s
+?   	github.com/guliangiam/guliangiam/internal/domain/forms	[no test files]
+ok  	github.com/guliangiam/guliangiam/internal/domain/forms/mock	0.005s
+?   	github.com/guliangiam/guliangiam/internal/domain/gateway	[no test files]
+ok  	github.com/guliangiam/guliangiam/internal/domain/gateway/mock	0.005s
+ok  	github.com/guliangiam/guliangiam/internal/domain/groups	0.007s
+ok  	github.com/guliangiam/guliangiam/internal/domain/groups/mock	0.006s
+?   	github.com/guliangiam/guliangiam/internal/domain/idempotency	[no test files]
+?   	github.com/guliangiam/guliangiam/internal/domain/idv	[no test files]
+?   	github.com/guliangiam/guliangiam/internal/domain/iga	[no test files]
+ok  	github.com/guliangiam/guliangiam/internal/domain/invitations	0.006s
+ok  	github.com/guliangiam/guliangiam/internal/domain/invitations/mock	0.005s
+ok  	github.com/guliangiam/guliangiam/internal/domain/kerberostickets	0.006s
+ok  	github.com/guliangiam/guliangiam/internal/domain/kerberostickets/mock	0.005s
+ok  	github.com/guliangiam/guliangiam/internal/domain/keys	0.006s
+ok  	github.com/guliangiam/guliangiam/internal/domain/keys/mock	0.007s
+?   	github.com/guliangiam/guliangiam/internal/domain/ldaps	[no test files]
+ok  	github.com/guliangiam/guliangiam/internal/domain/ldaps/mock	0.007s
+?   	github.com/guliangiam/guliangiam/internal/domain/llm_api_keys	[no test files]
+ok  	github.com/guliangiam/guliangiam/internal/domain/lockoutattempts	0.006s
+ok  	github.com/guliangiam/guliangiam/internal/domain/lockoutattempts/mock	0.005s
+?   	github.com/guliangiam/guliangiam/internal/domain/mcpservers	[no test files]
+ok  	github.com/guliangiam/guliangiam/internal/domain/mcpservers/mock	0.005s
+ok  	github.com/guliangiam/guliangiam/internal/domain/metering	0.008s
+ok  	github.com/guliangiam/guliangiam/internal/domain/mfachallenges	0.006s
+ok  	github.com/guliangiam/guliangiam/internal/domain/mfachallenges/mock	0.008s
+ok  	github.com/guliangiam/guliangiam/internal/domain/models	0.005s
+ok  	github.com/guliangiam/guliangiam/internal/domain/models/mock	0.005s
+ok  	github.com/guliangiam/guliangiam/internal/domain/notificationproviders	0.007s
+ok  	github.com/guliangiam/guliangiam/internal/domain/notificationproviders/mock	0.005s
+ok  	github.com/guliangiam/guliangiam/internal/domain/notifications	0.004s
+ok  	github.com/guliangiam/guliangiam/internal/domain/notifications/mock	0.005s
+ok  	github.com/guliangiam/guliangiam/internal/domain/orders	0.009s
+ok  	github.com/guliangiam/guliangiam/internal/domain/orders/mock	0.006s
+ok  	github.com/guliangiam/guliangiam/internal/domain/organizations	0.007s
+ok  	github.com/guliangiam/guliangiam/internal/domain/organizations/mock	0.006s
+?   	github.com/guliangiam/guliangiam/internal/domain/outbox	[no test files]
+?   	github.com/guliangiam/guliangiam/internal/domain/partitioning	[no test files]
+?   	github.com/guliangiam/guliangiam/internal/domain/pay_recon_items	[no test files]
+ok  	github.com/guliangiam/guliangiam/internal/domain/payments	0.009s
+ok  	github.com/guliangiam/guliangiam/internal/domain/payments/mock	0.009s
+ok  	github.com/guliangiam/guliangiam/internal/domain/permissions	0.007s
+ok  	github.com/guliangiam/guliangiam/internal/domain/permissions/mock	0.004s
+ok  	github.com/guliangiam/guliangiam/internal/domain/plans	0.005s
+ok  	github.com/guliangiam/guliangiam/internal/domain/plans/mock	0.005s
+?   	github.com/guliangiam/guliangiam/internal/domain/platform_admins	[no test files]
+?   	github.com/guliangiam/guliangiam/internal/domain/pricings	[no test files]
+ok  	github.com/guliangiam/guliangiam/internal/domain/pricings/mock	0.006s
+ok  	github.com/guliangiam/guliangiam/internal/domain/privacy	0.007s
+ok  	github.com/guliangiam/guliangiam/internal/domain/products	0.005s
+ok  	github.com/guliangiam/guliangiam/internal/domain/products/mock	0.006s
+ok  	github.com/guliangiam/guliangiam/internal/domain/providers	0.007s
+ok  	github.com/guliangiam/guliangiam/internal/domain/providers/mock	0.008s
+ok  	github.com/guliangiam/guliangiam/internal/domain/qrcodesessions	0.007s
+ok  	github.com/guliangiam/guliangiam/internal/domain/qrcodesessions/mock	0.005s
+?   	github.com/guliangiam/guliangiam/internal/domain/query	[no test files]
+?   	github.com/guliangiam/guliangiam/internal/domain/radius	[no test files]
+?   	github.com/guliangiam/guliangiam/internal/domain/radiusaccountings	[no test files]
+ok  	github.com/guliangiam/guliangiam/internal/domain/radiusaccountings/mock	0.005s
+?   	github.com/guliangiam/guliangiam/internal/domain/radiusconfigs	[no test files]
+ok  	github.com/guliangiam/guliangiam/internal/domain/radiusconfigs/mock	0.006s
+?   	github.com/guliangiam/guliangiam/internal/domain/ratelimit	[no test files]
+?   	github.com/guliangiam/guliangiam/internal/domain/rebac	[no test files]
+?   	github.com/guliangiam/guliangiam/internal/domain/records	[no test files]
+ok  	github.com/guliangiam/guliangiam/internal/domain/records/mock	0.005s
+ok  	github.com/guliangiam/guliangiam/internal/domain/regions	0.007s
+?   	github.com/guliangiam/guliangiam/internal/domain/rememberme	[no test files]
+?   	github.com/guliangiam/guliangiam/internal/domain/resources	[no test files]
+ok  	github.com/guliangiam/guliangiam/internal/domain/resources/mock	0.005s
+ok  	github.com/guliangiam/guliangiam/internal/domain/risk	0.008s
+ok  	github.com/guliangiam/guliangiam/internal/domain/roles	0.007s
+ok  	github.com/guliangiam/guliangiam/internal/domain/roles/mock	0.005s
+ok  	github.com/guliangiam/guliangiam/internal/domain/rules	0.007s
+ok  	github.com/guliangiam/guliangiam/internal/domain/rules/mock	0.005s
+ok  	github.com/guliangiam/guliangiam/internal/domain/scim	0.006s
+ok  	github.com/guliangiam/guliangiam/internal/domain/sessions	0.017s
+ok  	github.com/guliangiam/guliangiam/internal/domain/sessions/mock	0.013s
+?   	github.com/guliangiam/guliangiam/internal/domain/ssf	[no test files]
+ok  	github.com/guliangiam/guliangiam/internal/domain/subscriptions	0.007s
+ok  	github.com/guliangiam/guliangiam/internal/domain/subscriptions/mock	0.005s
+?   	github.com/guliangiam/guliangiam/internal/domain/syncers	[no test files]
+ok  	github.com/guliangiam/guliangiam/internal/domain/syncers/mock	0.005s
+?   	github.com/guliangiam/guliangiam/internal/domain/tenant_identities	[no test files]
+?   	github.com/guliangiam/guliangiam/internal/domain/tenant_instances	[no test files]
+?   	github.com/guliangiam/guliangiam/internal/domain/tenants	[no test files]
+ok  	github.com/guliangiam/guliangiam/internal/domain/tickets	0.006s
+ok  	github.com/guliangiam/guliangiam/internal/domain/tickets/mock	0.008s
+ok  	github.com/guliangiam/guliangiam/internal/domain/tokens	0.008s
+ok  	github.com/guliangiam/guliangiam/internal/domain/tokens/mock	0.005s
+ok  	github.com/guliangiam/guliangiam/internal/domain/transactions	0.007s
+ok  	github.com/guliangiam/guliangiam/internal/domain/transactions/mock	0.006s
+ok  	github.com/guliangiam/guliangiam/internal/domain/trusteddevices	0.007s
+?   	github.com/guliangiam/guliangiam/internal/domain/trusteddevices/mock	[no test files]
+?   	github.com/guliangiam/guliangiam/internal/domain/types/generated	[no test files]
+?   	github.com/guliangiam/guliangiam/internal/domain/uow	[no test files]
+?   	github.com/guliangiam/guliangiam/internal/domain/usernotifications	[no test files]
+ok  	github.com/guliangiam/guliangiam/internal/domain/users	0.007s
+ok  	github.com/guliangiam/guliangiam/internal/domain/users/mock	0.006s
+ok  	github.com/guliangiam/guliangiam/internal/domain/verifications	0.008s
+ok  	github.com/guliangiam/guliangiam/internal/domain/verifications/mock	0.007s
+?   	github.com/guliangiam/guliangiam/internal/domain/web3identity	[no test files]
+ok  	github.com/guliangiam/guliangiam/internal/domain/webauthn	0.006s
+ok  	github.com/guliangiam/guliangiam/internal/domain/webauthn/mock	0.007s
+ok  	github.com/guliangiam/guliangiam/internal/domain/webhookevents	0.006s
+ok  	github.com/guliangiam/guliangiam/internal/domain/webhookevents/mock	0.007s
+ok  	github.com/guliangiam/guliangiam/internal/domain/webhooks	0.005s
+ok  	github.com/guliangiam/guliangiam/internal/domain/webhooks/mock	0.004s
+ok  	github.com/guliangiam/guliangiam/internal/domain/workload	0.005s
+ok  	github.com/guliangiam/guliangiam/internal/infra/adaptertest	0.011s
+ok  	github.com/guliangiam/guliangiam/internal/infra/aigateway	0.008s
+ok  	github.com/guliangiam/guliangiam/internal/infra/aiupstream	6.815s
+ok  	github.com/guliangiam/guliangiam/internal/infra/audit	0.010s
+ok  	github.com/guliangiam/guliangiam/internal/infra/cache	0.806s
+ok  	github.com/guliangiam/guliangiam/internal/infra/captcha	0.256s
+ok  	github.com/guliangiam/guliangiam/internal/infra/casbin	0.027s
+ok  	github.com/guliangiam/guliangiam/internal/infra/cert	0.018s
+ok  	github.com/guliangiam/guliangiam/internal/infra/cred	1.721s
+ok  	github.com/guliangiam/guliangiam/internal/infra/dialect	0.006s
+ok  	github.com/guliangiam/guliangiam/internal/infra/faceid	0.017s
+ok  	github.com/guliangiam/guliangiam/internal/infra/federation	0.262s
+ok  	github.com/guliangiam/guliangiam/internal/infra/filter	0.008s
+ok  	github.com/guliangiam/guliangiam/internal/infra/hibp	3.473s
+ok  	github.com/guliangiam/guliangiam/internal/infra/idp	1.571s
+ok  	github.com/guliangiam/guliangiam/internal/infra/idv	1.187s
+ok  	github.com/guliangiam/guliangiam/internal/infra/jwksuri	0.017s
+ok  	github.com/guliangiam/guliangiam/internal/infra/jwt	2.785s
+ok  	github.com/guliangiam/guliangiam/internal/infra/kerberos	0.007s
+ok  	github.com/guliangiam/guliangiam/internal/infra/ldap	0.010s
+ok  	github.com/guliangiam/guliangiam/internal/infra/mcp	0.036s
+ok  	github.com/guliangiam/guliangiam/internal/infra/messaging	0.069s
+ok  	github.com/guliangiam/guliangiam/internal/infra/mysql	0.014s
+ok  	github.com/guliangiam/guliangiam/internal/infra/mysql/actions	0.014s
+ok  	github.com/guliangiam/guliangiam/internal/infra/mysql/adapters	0.016s
+ok  	github.com/guliangiam/guliangiam/internal/infra/mysql/agents	0.016s
+ok  	github.com/guliangiam/guliangiam/internal/infra/mysql/aigateway	0.025s
+ok  	github.com/guliangiam/guliangiam/internal/infra/mysql/applications	0.020s
+ok  	github.com/guliangiam/guliangiam/internal/infra/mysql/authorization_audit	0.008s
+ok  	github.com/guliangiam/guliangiam/internal/infra/mysql/authorizationcodes	0.018s
+ok  	github.com/guliangiam/guliangiam/internal/infra/mysql/b2b	0.020s
+ok  	github.com/guliangiam/guliangiam/internal/infra/mysql/captchaproviders	0.016s
+ok  	github.com/guliangiam/guliangiam/internal/infra/mysql/casbin	0.021s
+ok  	github.com/guliangiam/guliangiam/internal/infra/mysql/castickets	0.018s
+ok  	github.com/guliangiam/guliangiam/internal/infra/mysql/certs	0.019s
+ok  	github.com/guliangiam/guliangiam/internal/infra/mysql/consents	0.017s
+ok  	github.com/guliangiam/guliangiam/internal/infra/mysql/coupons	0.018s
+ok  	github.com/guliangiam/guliangiam/internal/infra/mysql/crosstenantops	0.016s
+?   	github.com/guliangiam/guliangiam/internal/infra/mysql/crypto	[no test files]
+ok  	github.com/guliangiam/guliangiam/internal/infra/mysql/deviceauthcodes	0.016s
+ok  	github.com/guliangiam/guliangiam/internal/infra/mysql/dpop	0.017s
+ok  	github.com/guliangiam/guliangiam/internal/infra/mysql/enforcers	0.017s
+ok  	github.com/guliangiam/guliangiam/internal/infra/mysql/entries	0.016s
+ok  	github.com/guliangiam/guliangiam/internal/infra/mysql/faceidproviders	0.018s
+ok  	github.com/guliangiam/guliangiam/internal/infra/mysql/faceidsessions	0.017s
+?   	github.com/guliangiam/guliangiam/internal/infra/mysql/facetemplates	[no test files]
+ok  	github.com/guliangiam/guliangiam/internal/infra/mysql/forms	0.015s
+ok  	github.com/guliangiam/guliangiam/internal/infra/mysql/gateway	0.018s
+ok  	github.com/guliangiam/guliangiam/internal/infra/mysql/groups	0.022s
+ok  	github.com/guliangiam/guliangiam/internal/infra/mysql/idempotency	0.024s
+ok  	github.com/guliangiam/guliangiam/internal/infra/mysql/idv	0.016s
+ok  	github.com/guliangiam/guliangiam/internal/infra/mysql/iga	0.017s
+ok  	github.com/guliangiam/guliangiam/internal/infra/mysql/invitations	0.016s
+ok  	github.com/guliangiam/guliangiam/internal/infra/mysql/kerberostickets	0.015s
+ok  	github.com/guliangiam/guliangiam/internal/infra/mysql/keys	0.019s
+ok  	github.com/guliangiam/guliangiam/internal/infra/mysql/ldaps	0.025s
+ok  	github.com/guliangiam/guliangiam/internal/infra/mysql/lockoutattempts	0.025s
+ok  	github.com/guliangiam/guliangiam/internal/infra/mysql/mcpservers	0.019s
+ok  	github.com/guliangiam/guliangiam/internal/infra/mysql/metering	0.014s
+ok  	github.com/guliangiam/guliangiam/internal/infra/mysql/mfachallenges	0.018s
+ok  	github.com/guliangiam/guliangiam/internal/infra/mysql/models	0.018s
+ok  	github.com/guliangiam/guliangiam/internal/infra/mysql/notificationledger	0.019s
+ok  	github.com/guliangiam/guliangiam/internal/infra/mysql/notificationproviders	0.019s
+ok  	github.com/guliangiam/guliangiam/internal/infra/mysql/notifications	0.018s
+ok  	github.com/guliangiam/guliangiam/internal/infra/mysql/orders	0.015s
+ok  	github.com/guliangiam/guliangiam/internal/infra/mysql/organizations	0.023s
+ok  	github.com/guliangiam/guliangiam/internal/infra/mysql/outbox	0.017s
+ok  	github.com/guliangiam/guliangiam/internal/infra/mysql/payments	0.023s
+ok  	github.com/guliangiam/guliangiam/internal/infra/mysql/permissions	0.023s
+ok  	github.com/guliangiam/guliangiam/internal/infra/mysql/plans	0.022s
+ok  	github.com/guliangiam/guliangiam/internal/infra/mysql/platform_admins	0.016s
+ok  	github.com/guliangiam/guliangiam/internal/infra/mysql/pricings	0.014s
+ok  	github.com/guliangiam/guliangiam/internal/infra/mysql/products	0.017s
+ok  	github.com/guliangiam/guliangiam/internal/infra/mysql/providers	0.018s
+ok  	github.com/guliangiam/guliangiam/internal/infra/mysql/qrcodesessions	0.013s
+?   	github.com/guliangiam/guliangiam/internal/infra/mysql/querykit	[no test files]
+ok  	github.com/guliangiam/guliangiam/internal/infra/mysql/radiusaccountings	0.015s
+ok  	github.com/guliangiam/guliangiam/internal/infra/mysql/radiusconfigs	0.013s
+ok  	github.com/guliangiam/guliangiam/internal/infra/mysql/rebac	0.016s
+ok  	github.com/guliangiam/guliangiam/internal/infra/mysql/records	0.021s
+ok  	github.com/guliangiam/guliangiam/internal/infra/mysql/regions	0.013s
+ok  	github.com/guliangiam/guliangiam/internal/infra/mysql/resources	0.014s
+ok  	github.com/guliangiam/guliangiam/internal/infra/mysql/risk	0.018s
+ok  	github.com/guliangiam/guliangiam/internal/infra/mysql/roles	0.015s
+ok  	github.com/guliangiam/guliangiam/internal/infra/mysql/rules	0.017s
+ok  	github.com/guliangiam/guliangiam/internal/infra/mysql/sessions	0.016s
+ok  	github.com/guliangiam/guliangiam/internal/infra/mysql/shared	0.016s
+ok  	github.com/guliangiam/guliangiam/internal/infra/mysql/ssf	0.009s
+ok  	github.com/guliangiam/guliangiam/internal/infra/mysql/subscriptions	0.017s
+ok  	github.com/guliangiam/guliangiam/internal/infra/mysql/syncers	0.018s
+ok  	github.com/guliangiam/guliangiam/internal/infra/mysql/tickets	0.017s
+ok  	github.com/guliangiam/guliangiam/internal/infra/mysql/tokens	0.023s
+ok  	github.com/guliangiam/guliangiam/internal/infra/mysql/transactions	0.019s
+ok  	github.com/guliangiam/guliangiam/internal/infra/mysql/trusteddevices	0.018s
+ok  	github.com/guliangiam/guliangiam/internal/infra/mysql/uow	0.014s
+?   	github.com/guliangiam/guliangiam/internal/infra/mysql/usernotifications	[no test files]
+ok  	github.com/guliangiam/guliangiam/internal/infra/mysql/users	0.025s
+ok  	github.com/guliangiam/guliangiam/internal/infra/mysql/verifications	0.019s
+?   	github.com/guliangiam/guliangiam/internal/infra/mysql/web3identity	[no test files]
+ok  	github.com/guliangiam/guliangiam/internal/infra/mysql/webauthncredentials	0.022s
+ok  	github.com/guliangiam/guliangiam/internal/infra/mysql/webhookevents	0.017s
+ok  	github.com/guliangiam/guliangiam/internal/infra/mysql/webhooks	0.018s
+ok  	github.com/guliangiam/guliangiam/internal/infra/mysql/workload	0.018s
+ok  	github.com/guliangiam/guliangiam/internal/infra/notification	0.073s
+ok  	github.com/guliangiam/guliangiam/internal/infra/payment	2.874s
+ok  	github.com/guliangiam/guliangiam/internal/infra/postgres	0.021s
+?   	github.com/guliangiam/guliangiam/internal/infra/postgres/actions	[no test files]
+ok  	github.com/guliangiam/guliangiam/internal/infra/postgres/adapters	0.017s
+ok  	github.com/guliangiam/guliangiam/internal/infra/postgres/agents	0.017s
+ok  	github.com/guliangiam/guliangiam/internal/infra/postgres/aigateway	0.022s
+ok  	github.com/guliangiam/guliangiam/internal/infra/postgres/applications	0.019s
+?   	github.com/guliangiam/guliangiam/internal/infra/postgres/authorization_audit	[no test files]
+ok  	github.com/guliangiam/guliangiam/internal/infra/postgres/authorizationcodes	0.019s
+ok  	github.com/guliangiam/guliangiam/internal/infra/postgres/b2b	0.018s
+ok  	github.com/guliangiam/guliangiam/internal/infra/postgres/captchaproviders	0.019s
+ok  	github.com/guliangiam/guliangiam/internal/infra/postgres/castickets	0.017s
+ok  	github.com/guliangiam/guliangiam/internal/infra/postgres/certs	0.017s
+ok  	github.com/guliangiam/guliangiam/internal/infra/postgres/connectors	0.021s
+ok  	github.com/guliangiam/guliangiam/internal/infra/postgres/consents	0.017s
+ok  	github.com/guliangiam/guliangiam/internal/infra/postgres/coupons	0.022s
+ok  	github.com/guliangiam/guliangiam/internal/infra/postgres/cross_tenant_operations	0.018s
+?   	github.com/guliangiam/guliangiam/internal/infra/postgres/crypto	[no test files]
+ok  	github.com/guliangiam/guliangiam/internal/infra/postgres/cryptopayload	0.016s
+?   	github.com/guliangiam/guliangiam/internal/infra/postgres/customattributes	[no test files]
+ok  	github.com/guliangiam/guliangiam/internal/infra/postgres/dashboard	0.015s
+ok  	github.com/guliangiam/guliangiam/internal/infra/postgres/deviceauthcodes	0.017s
+ok  	github.com/guliangiam/guliangiam/internal/infra/postgres/dpop	0.016s
+ok  	github.com/guliangiam/guliangiam/internal/infra/postgres/enforcers	0.017s
+ok  	github.com/guliangiam/guliangiam/internal/infra/postgres/entries	0.018s
+ok  	github.com/guliangiam/guliangiam/internal/infra/postgres/faceidproviders	0.025s
+ok  	github.com/guliangiam/guliangiam/internal/infra/postgres/faceidsessions	0.020s
+ok  	github.com/guliangiam/guliangiam/internal/infra/postgres/facetemplates	0.019s
+ok  	github.com/guliangiam/guliangiam/internal/infra/postgres/forms	0.015s
+ok  	github.com/guliangiam/guliangiam/internal/infra/postgres/gateway	0.019s
+ok  	github.com/guliangiam/guliangiam/internal/infra/postgres/groups	0.017s
+ok  	github.com/guliangiam/guliangiam/internal/infra/postgres/idempotency	0.018s
+ok  	github.com/guliangiam/guliangiam/internal/infra/postgres/idv	0.020s
+ok  	github.com/guliangiam/guliangiam/internal/infra/postgres/iga	0.014s
+ok  	github.com/guliangiam/guliangiam/internal/infra/postgres/invitations	0.018s
+ok  	github.com/guliangiam/guliangiam/internal/infra/postgres/kerberostickets	0.021s
+ok  	github.com/guliangiam/guliangiam/internal/infra/postgres/keys	0.020s
+ok  	github.com/guliangiam/guliangiam/internal/infra/postgres/ldaps	0.025s
+ok  	github.com/guliangiam/guliangiam/internal/infra/postgres/ldapsync	0.021s
+ok  	github.com/guliangiam/guliangiam/internal/infra/postgres/lockoutattempts	0.016s
+ok  	github.com/guliangiam/guliangiam/internal/infra/postgres/mcpservers	0.021s
+ok  	github.com/guliangiam/guliangiam/internal/infra/postgres/metering	0.017s
+ok  	github.com/guliangiam/guliangiam/internal/infra/postgres/mfachallenges	0.020s
+ok  	github.com/guliangiam/guliangiam/internal/infra/postgres/models	0.018s
+ok  	github.com/guliangiam/guliangiam/internal/infra/postgres/notificationledger	0.015s
+ok  	github.com/guliangiam/guliangiam/internal/infra/postgres/notificationproviders	0.016s
+ok  	github.com/guliangiam/guliangiam/internal/infra/postgres/notifications	0.016s
+ok  	github.com/guliangiam/guliangiam/internal/infra/postgres/orders	0.019s
+ok  	github.com/guliangiam/guliangiam/internal/infra/postgres/organizations	0.023s
+ok  	github.com/guliangiam/guliangiam/internal/infra/postgres/outbox	0.019s
+ok  	github.com/guliangiam/guliangiam/internal/infra/postgres/partitioning	0.019s
+ok  	github.com/guliangiam/guliangiam/internal/infra/postgres/payments	0.021s
+ok  	github.com/guliangiam/guliangiam/internal/infra/postgres/permissions	0.017s
+ok  	github.com/guliangiam/guliangiam/internal/infra/postgres/pgerror	0.007s
+ok  	github.com/guliangiam/guliangiam/internal/infra/postgres/pii	0.018s
+ok  	github.com/guliangiam/guliangiam/internal/infra/postgres/plans	0.023s
+ok  	github.com/guliangiam/guliangiam/internal/infra/postgres/platform_admins	0.016s
+ok  	github.com/guliangiam/guliangiam/internal/infra/postgres/pricings	0.014s
+ok  	github.com/guliangiam/guliangiam/internal/infra/postgres/privacy	0.022s
+ok  	github.com/guliangiam/guliangiam/internal/infra/postgres/products	0.017s
+ok  	github.com/guliangiam/guliangiam/internal/infra/postgres/providers	0.018s
+ok  	github.com/guliangiam/guliangiam/internal/infra/postgres/qrcodesessions	0.018s
+ok  	github.com/guliangiam/guliangiam/internal/infra/postgres/querykit	0.011s
+ok  	github.com/guliangiam/guliangiam/internal/infra/postgres/radiusaccountings	0.027s
+ok  	github.com/guliangiam/guliangiam/internal/infra/postgres/radiusconfigs	0.020s
+ok  	github.com/guliangiam/guliangiam/internal/infra/postgres/rebac	0.018s
+ok  	github.com/guliangiam/guliangiam/internal/infra/postgres/records	0.019s
+ok  	github.com/guliangiam/guliangiam/internal/infra/postgres/regions	0.016s
+ok  	github.com/guliangiam/guliangiam/internal/infra/postgres/rememberme	0.016s
+ok  	github.com/guliangiam/guliangiam/internal/infra/postgres/resources	0.019s
+ok  	github.com/guliangiam/guliangiam/internal/infra/postgres/risk	0.015s
+ok  	github.com/guliangiam/guliangiam/internal/infra/postgres/roles	0.017s
+ok  	github.com/guliangiam/guliangiam/internal/infra/postgres/rules	0.017s
+ok  	github.com/guliangiam/guliangiam/internal/infra/postgres/scim	0.010s
+ok  	github.com/guliangiam/guliangiam/internal/infra/postgres/sessions	0.019s
+ok  	github.com/guliangiam/guliangiam/internal/infra/postgres/shared	0.017s
+?   	github.com/guliangiam/guliangiam/internal/infra/postgres/ssf	[no test files]
+ok  	github.com/guliangiam/guliangiam/internal/infra/postgres/subscriptions	0.018s
+ok  	github.com/guliangiam/guliangiam/internal/infra/postgres/syncers	0.015s
+?   	github.com/guliangiam/guliangiam/internal/infra/postgres/tenants	[no test files]
+ok  	github.com/guliangiam/guliangiam/internal/infra/postgres/tickets	0.018s
+ok  	github.com/guliangiam/guliangiam/internal/infra/postgres/tokens	0.023s
+ok  	github.com/guliangiam/guliangiam/internal/infra/postgres/transactions	0.020s
+ok  	github.com/guliangiam/guliangiam/internal/infra/postgres/trusteddevices	0.020s
+ok  	github.com/guliangiam/guliangiam/internal/infra/postgres/uow	0.021s
+?   	github.com/guliangiam/guliangiam/internal/infra/postgres/usernotifications	[no test files]
+ok  	github.com/guliangiam/guliangiam/internal/infra/postgres/users	0.024s
+ok  	github.com/guliangiam/guliangiam/internal/infra/postgres/verifications	0.017s
+?   	github.com/guliangiam/guliangiam/internal/infra/postgres/web3identity	[no test files]
+ok  	github.com/guliangiam/guliangiam/internal/infra/postgres/webauthn	0.022s
+ok  	github.com/guliangiam/guliangiam/internal/infra/postgres/webhookevents	0.019s
+ok  	github.com/guliangiam/guliangiam/internal/infra/postgres/webhooks	0.017s
+ok  	github.com/guliangiam/guliangiam/internal/infra/postgres/workload	0.013s
+ok  	github.com/guliangiam/guliangiam/internal/infra/radius	0.006s
+ok  	github.com/guliangiam/guliangiam/internal/infra/saml	1.725s
+ok  	github.com/guliangiam/guliangiam/internal/infra/sentry	0.009s
+ok  	github.com/guliangiam/guliangiam/internal/infra/storage	0.136s
+ok  	github.com/guliangiam/guliangiam/internal/infra/syncer	0.224s
+ok  	github.com/guliangiam/guliangiam/internal/infra/webhook	0.016s
+ok  	github.com/guliangiam/guliangiam/internal/outbound/providerlogout	0.228s
+ok  	github.com/guliangiam/guliangiam/internal/outbound/scim	5.028s
+ok  	github.com/guliangiam/guliangiam/internal/outbound/ssf	0.010s
+ok  	github.com/guliangiam/guliangiam/internal/platform/actorctx	0.004s
+ok  	github.com/guliangiam/guliangiam/internal/platform/auditdenial	0.005s
+ok  	github.com/guliangiam/guliangiam/internal/platform/auditoutbox	0.015s
+ok  	github.com/guliangiam/guliangiam/internal/platform/casbinmetrics	0.011s
+ok  	github.com/guliangiam/guliangiam/internal/platform/clock	0.005s
+ok  	github.com/guliangiam/guliangiam/internal/platform/config	0.019s
+ok  	github.com/guliangiam/guliangiam/internal/platform/crypto	2.955s
+?   	github.com/guliangiam/guliangiam/internal/platform/crypto/cryptotest	[no test files]
+ok  	github.com/guliangiam/guliangiam/internal/platform/crypto/kms	0.007s
+ok  	github.com/guliangiam/guliangiam/internal/platform/db	0.094s
+ok  	github.com/guliangiam/guliangiam/internal/platform/dpop	3.492s
+ok  	github.com/guliangiam/guliangiam/internal/platform/enumset	0.007s
+ok  	github.com/guliangiam/guliangiam/internal/platform/errors	0.008s
+ok  	github.com/guliangiam/guliangiam/internal/platform/geo	0.005s
+ok  	github.com/guliangiam/guliangiam/internal/platform/http	0.010s
+ok  	github.com/guliangiam/guliangiam/internal/platform/httpbody	0.005s
+ok  	github.com/guliangiam/guliangiam/internal/platform/i18n	0.014s
+ok  	github.com/guliangiam/guliangiam/internal/platform/jwks	2.621s
+ok  	github.com/guliangiam/guliangiam/internal/platform/logging	0.018s
+?   	github.com/guliangiam/guliangiam/internal/platform/mfatotp	[no test files]
+ok  	github.com/guliangiam/guliangiam/internal/platform/middleware	4.333s
+ok  	github.com/guliangiam/guliangiam/internal/platform/mtls	0.023s
+?   	github.com/guliangiam/guliangiam/internal/platform/outboundhttp	[no test files]
+ok  	github.com/guliangiam/guliangiam/internal/platform/outbox	0.208s
+ok  	github.com/guliangiam/guliangiam/internal/platform/outbox/providers/audit	0.042s
+ok  	github.com/guliangiam/guliangiam/internal/platform/pagination	0.007s
+ok  	github.com/guliangiam/guliangiam/internal/platform/partitioning	0.015s
+ok  	github.com/guliangiam/guliangiam/internal/platform/passwordhistory	1.267s
+ok  	github.com/guliangiam/guliangiam/internal/platform/phonefmt	0.007s
+ok  	github.com/guliangiam/guliangiam/internal/platform/pool	0.007s
+?   	github.com/guliangiam/guliangiam/internal/platform/providerlogout	[no test files]
+ok  	github.com/guliangiam/guliangiam/internal/platform/radiusauth	0.007s
+ok  	github.com/guliangiam/guliangiam/internal/platform/ratelimit	0.007s
+ok  	github.com/guliangiam/guliangiam/internal/platform/ratelimit/local	0.009s
+ok  	github.com/guliangiam/guliangiam/internal/platform/recover	0.055s
+ok  	github.com/guliangiam/guliangiam/internal/platform/redact	0.007s
+ok  	github.com/guliangiam/guliangiam/internal/platform/regions	0.006s
+?   	github.com/guliangiam/guliangiam/internal/platform/registry	[no test files]
+?   	github.com/guliangiam/guliangiam/internal/platform/requestmeta	[no test files]
+ok  	github.com/guliangiam/guliangiam/internal/platform/scopeauthorizer	0.007s
+ok  	github.com/guliangiam/guliangiam/internal/platform/slo	0.006s
+?   	github.com/guliangiam/guliangiam/internal/platform/smtpclient	[no test files]
+ok  	github.com/guliangiam/guliangiam/internal/platform/sorting	0.010s
+ok  	github.com/guliangiam/guliangiam/internal/platform/sqlguard	0.008s
+ok  	github.com/guliangiam/guliangiam/internal/platform/ssf	0.070s
+ok  	github.com/guliangiam/guliangiam/internal/platform/ssrf	0.010s
+ok  	github.com/guliangiam/guliangiam/internal/platform/tenantctx	0.018s
+ok  	github.com/guliangiam/guliangiam/internal/platform/uuid	0.005s
+?   	github.com/guliangiam/guliangiam/internal/platform/web3	[no test files]
+ok  	github.com/guliangiam/guliangiam/internal/platform/webauthn	0.009s
+ok  	github.com/guliangiam/guliangiam/internal/platform/workpool	0.408s
+ok  	github.com/guliangiam/guliangiam/internal/transport/http/api/v1/actions	0.028s
+ok  	github.com/guliangiam/guliangiam/internal/transport/http/api/v1/adapters	0.028s
+ok  	github.com/guliangiam/guliangiam/internal/transport/http/api/v1/agents	0.031s
+ok  	github.com/guliangiam/guliangiam/internal/transport/http/api/v1/aigateway	0.044s
+?   	github.com/guliangiam/guliangiam/internal/transport/http/api/v1/analytics	[no test files]
+ok  	github.com/guliangiam/guliangiam/internal/transport/http/api/v1/applications	0.437s
+ok  	github.com/guliangiam/guliangiam/internal/transport/http/api/v1/auth	0.279s
+ok  	github.com/guliangiam/guliangiam/internal/transport/http/api/v1/b2b	0.026s
+ok  	github.com/guliangiam/guliangiam/internal/transport/http/api/v1/batch	0.011s
+ok  	github.com/guliangiam/guliangiam/internal/transport/http/api/v1/captchaproviders	0.027s
+ok  	github.com/guliangiam/guliangiam/internal/transport/http/api/v1/cas	0.021s
+ok  	github.com/guliangiam/guliangiam/internal/transport/http/api/v1/certs	0.026s
+ok  	github.com/guliangiam/guliangiam/internal/transport/http/api/v1/coupons	0.025s
+ok  	github.com/guliangiam/guliangiam/internal/transport/http/api/v1/dashboard	0.030s
+ok  	github.com/guliangiam/guliangiam/internal/transport/http/api/v1/dcr	0.020s
+ok  	github.com/guliangiam/guliangiam/internal/transport/http/api/v1/enforcers	0.047s
+ok  	github.com/guliangiam/guliangiam/internal/transport/http/api/v1/entries	0.036s
+ok  	github.com/guliangiam/guliangiam/internal/transport/http/api/v1/faceidproviders	0.027s
+ok  	github.com/guliangiam/guliangiam/internal/transport/http/api/v1/forms	0.024s
+ok  	github.com/guliangiam/guliangiam/internal/transport/http/api/v1/gateway	0.026s
+ok  	github.com/guliangiam/guliangiam/internal/transport/http/api/v1/groups	0.040s
+ok  	github.com/guliangiam/guliangiam/internal/transport/http/api/v1/i18n	0.011s
+ok  	github.com/guliangiam/guliangiam/internal/transport/http/api/v1/identitypools	0.317s
+ok  	github.com/guliangiam/guliangiam/internal/transport/http/api/v1/idv	0.030s
+ok  	github.com/guliangiam/guliangiam/internal/transport/http/api/v1/iga	0.020s
+ok  	github.com/guliangiam/guliangiam/internal/transport/http/api/v1/invitations	0.022s
+ok  	github.com/guliangiam/guliangiam/internal/transport/http/api/v1/kerberos	0.028s
+ok  	github.com/guliangiam/guliangiam/internal/transport/http/api/v1/keys	0.026s
+ok  	github.com/guliangiam/guliangiam/internal/transport/http/api/v1/ldaps	0.028s
+ok  	github.com/guliangiam/guliangiam/internal/transport/http/api/v1/ldapsync	0.023s
+ok  	github.com/guliangiam/guliangiam/internal/transport/http/api/v1/mcpservers	0.027s
+ok  	github.com/guliangiam/guliangiam/internal/transport/http/api/v1/messages	0.024s
+ok  	github.com/guliangiam/guliangiam/internal/transport/http/api/v1/metering	0.019s
+ok  	github.com/guliangiam/guliangiam/internal/transport/http/api/v1/models	0.024s
+ok  	github.com/guliangiam/guliangiam/internal/transport/http/api/v1/notificationproviders	0.021s
+ok  	github.com/guliangiam/guliangiam/internal/transport/http/api/v1/notifications	0.022s
+ok  	github.com/guliangiam/guliangiam/internal/transport/http/api/v1/orders	0.036s
+ok  	github.com/guliangiam/guliangiam/internal/transport/http/api/v1/organizations	0.036s
+ok  	github.com/guliangiam/guliangiam/internal/transport/http/api/v1/payments	0.792s
+ok  	github.com/guliangiam/guliangiam/internal/transport/http/api/v1/permissions	0.043s
+ok  	github.com/guliangiam/guliangiam/internal/transport/http/api/v1/plans	0.064s
+ok  	github.com/guliangiam/guliangiam/internal/transport/http/api/v1/platformadmins	0.068s
+ok  	github.com/guliangiam/guliangiam/internal/transport/http/api/v1/pricings	0.029s
+ok  	github.com/guliangiam/guliangiam/internal/transport/http/api/v1/privacy	0.021s
+ok  	github.com/guliangiam/guliangiam/internal/transport/http/api/v1/products	0.023s
+ok  	github.com/guliangiam/guliangiam/internal/transport/http/api/v1/providers	0.034s
+ok  	github.com/guliangiam/guliangiam/internal/transport/http/api/v1/radius	0.165s
+ok  	github.com/guliangiam/guliangiam/internal/transport/http/api/v1/radiusaccountings	0.024s
+ok  	github.com/guliangiam/guliangiam/internal/transport/http/api/v1/radiusconfigs	0.026s
+ok  	github.com/guliangiam/guliangiam/internal/transport/http/api/v1/rebac	0.022s
+ok  	github.com/guliangiam/guliangiam/internal/transport/http/api/v1/reconciliation	0.022s
+ok  	github.com/guliangiam/guliangiam/internal/transport/http/api/v1/records	0.020s
+ok  	github.com/guliangiam/guliangiam/internal/transport/http/api/v1/resources	0.071s
+ok  	github.com/guliangiam/guliangiam/internal/transport/http/api/v1/risk	0.068s
+ok  	github.com/guliangiam/guliangiam/internal/transport/http/api/v1/roles	0.032s
+ok  	github.com/guliangiam/guliangiam/internal/transport/http/api/v1/rules	0.026s
+ok  	github.com/guliangiam/guliangiam/internal/transport/http/api/v1/saml	0.034s
+ok  	github.com/guliangiam/guliangiam/internal/transport/http/api/v1/scim	0.536s
+ok  	github.com/guliangiam/guliangiam/internal/transport/http/api/v1/search	0.028s
+ok  	github.com/guliangiam/guliangiam/internal/transport/http/api/v1/sessions	0.029s
+ok  	github.com/guliangiam/guliangiam/internal/transport/http/api/v1/subscriptions	0.021s
+?   	github.com/guliangiam/guliangiam/internal/transport/http/api/v1/swagger	[no test files]
+ok  	github.com/guliangiam/guliangiam/internal/transport/http/api/v1/syncers	0.027s
+ok  	github.com/guliangiam/guliangiam/internal/transport/http/api/v1/system	0.010s
+ok  	github.com/guliangiam/guliangiam/internal/transport/http/api/v1/tickets	0.025s
+ok  	github.com/guliangiam/guliangiam/internal/transport/http/api/v1/tokens	0.028s
+ok  	github.com/guliangiam/guliangiam/internal/transport/http/api/v1/transactions	0.047s
+?   	github.com/guliangiam/guliangiam/internal/transport/http/api/v1/usernotifications	[no test files]
+ok  	github.com/guliangiam/guliangiam/internal/transport/http/api/v1/users	0.719s
+ok  	github.com/guliangiam/guliangiam/internal/transport/http/api/v1/verifications	0.025s
+ok  	github.com/guliangiam/guliangiam/internal/transport/http/api/v1/webauthn	0.030s
+ok  	github.com/guliangiam/guliangiam/internal/transport/http/api/v1/webhookevents	0.022s
+ok  	github.com/guliangiam/guliangiam/internal/transport/http/api/v1/webhooks	0.026s
+ok  	github.com/guliangiam/guliangiam/internal/transport/http/api/v1/wellknown	1.210s
+ok  	github.com/guliangiam/guliangiam/internal/transport/http/api/v1/workload	0.018s
+ok  	github.com/guliangiam/guliangiam/internal/transport/http/middleware	0.127s
+ok  	github.com/guliangiam/guliangiam/internal/transport/http/presenter	0.007s
+ok  	github.com/guliangiam/guliangiam/internal/transport/http/route	0.020s
+ok  	github.com/guliangiam/guliangiam/internal/transport/http/util	0.011s
+?   	github.com/guliangiam/guliangiam/openapi	[no test files]
+?   	github.com/guliangiam/guliangiam/scripts/ast-sql-scanner	[no test files]
+?   	github.com/guliangiam/guliangiam/scripts/openapi-dupkeys	[no test files]
+ok  	github.com/guliangiam/guliangiam/scripts/operations	0.920s
