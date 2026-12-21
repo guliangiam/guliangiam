@@ -3,76 +3,127 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="color-scheme" content="light">
-<title>开发期迁移基线折叠正式设计 · DEV-BASELINE-FOLD-20261221</title>
+<meta name="generator" content="pandoc gfm + inline css (self-contained)">
+<title>开发期迁移基线折叠正式设计 DEV-BASELINE-FOLD-20261221（v1.1）</title>
 <style>
-:root{--fg:#1f2328;--muted:#57606a;--border:#d0d7de;--accent:#0969da;--bg:#ffffff;--code-bg:#f6f8fa;}
-*{box-sizing:border-box;}
-html{-webkit-text-size-adjust:100%;}
-body{margin:0;background:#eef1f4;color:var(--fg);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei","Noto Sans CJK SC",sans-serif;line-height:1.72;font-size:15px;}
-article.doc{max-width:1020px;margin:32px auto;padding:42px 58px;background:var(--bg);border:1px solid var(--border);border-radius:12px;box-shadow:0 3px 16px rgba(31,35,40,.08);}
-h1{font-size:27px;line-height:1.35;border-bottom:2px solid var(--border);padding-bottom:.45em;margin:0 0 .8em;}
-h2{font-size:21px;margin-top:1.9em;border-bottom:1px solid var(--border);padding-bottom:.32em;}
-h3{font-size:17px;margin-top:1.55em;}
-h4{font-size:15.5px;margin-top:1.3em;}
-p{margin:.7em 0;}
+:root{--fg:#1f2328;--muted:#57606a;--bd:#d0d7de;--bg:#ffffff;--code-bg:#f6f8fa;--accent:#0969da;--warn-bg:#fff8c5;--warn-bd:#d4a72c;}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--fg);
+ font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei","Noto Sans CJK SC",sans-serif;
+ font-size:15px;line-height:1.75;}
+.page{max-width:1080px;margin:0 auto;padding:40px 48px 96px;}
+.meta-banner{background:var(--code-bg);border:1px solid var(--bd);border-left:4px solid var(--accent);
+ border-radius:8px;padding:12px 18px;margin:0 0 28px;font-size:13px;color:var(--muted);}
+h1{font-size:28px;line-height:1.35;border-bottom:2px solid var(--bd);padding-bottom:.35em;margin-top:0;}
+h2{font-size:22px;margin-top:2.2em;border-bottom:1px solid var(--bd);padding-bottom:.3em;}
+h3{font-size:18px;margin-top:1.8em;}
+h4{font-size:16px;margin-top:1.4em;}
+p,li{word-break:break-word;}
 a{color:var(--accent);text-decoration:none;}
 a:hover{text-decoration:underline;}
-code{font-family:"SFMono-Regular",Consolas,"Liberation Mono",Menlo,monospace;background:var(--code-bg);border:1px solid #eaeef2;padding:.12em .42em;border-radius:5px;font-size:.86em;}
-pre{background:var(--code-bg);border:1px solid var(--border);border-radius:8px;padding:14px 16px;overflow:auto;line-height:1.55;margin:1em 0;}
-pre code{background:none;border:none;padding:0;font-size:12.5px;white-space:pre;}
-table{border-collapse:collapse;width:100%;margin:1.1em 0;font-size:13.5px;}
-th,td{border:1px solid var(--border);padding:7px 11px;text-align:left;vertical-align:top;}
-th{background:var(--code-bg);font-weight:600;}
-tbody tr:nth-child(even) td{background:#fafbfc;}
-blockquote{margin:1em 0;padding:.35em 1.05em;color:var(--muted);border-left:4px solid var(--border);background:#fafbfc;border-radius:0 6px 6px 0;}
-ul,ol{padding-left:1.65em;}
-li{margin:.28em 0;}
-hr{border:none;border-top:1px solid var(--border);margin:2.1em 0;}
-input[type=checkbox]{margin-right:.45em;transform:translateY(1px);}
-strong{color:#11161d;}
-@media (max-width:900px){article.doc{margin:0;border-radius:0;padding:26px 18px;} table{font-size:12.5px;}}
-@media print{body{background:#fff;}article.doc{border:none;box-shadow:none;margin:0;max-width:none;padding:0;} pre,table{page-break-inside:avoid;}}
+code{font-family:ui-monospace,SFMono-Regular,"JetBrains Mono",Menlo,Consolas,"Liberation Mono",monospace;
+ font-size:12.5px;background:var(--code-bg);padding:.15em .4em;border-radius:5px;
+ border:1px solid rgba(208,215,222,.55);word-break:break-all;}
+pre{background:var(--code-bg);border:1px solid var(--bd);border-radius:8px;padding:14px 16px;
+ overflow:auto;line-height:1.55;}
+pre code{background:none;border:0;padding:0;font-size:12.5px;word-break:normal;}
+blockquote{margin:1em 0;padding:.4em 1em;color:var(--muted);border-left:4px solid var(--bd);background:var(--code-bg);border-radius:0 6px 6px 0;}
+table{border-collapse:collapse;width:100%;margin:1.1em 0;font-size:13.5px;display:block;overflow-x:auto;}
+th,td{border:1px solid var(--bd);padding:8px 12px;text-align:left;vertical-align:top;}
+th{background:var(--code-bg);font-weight:600;white-space:nowrap;}
+tr:nth-child(even) td{background:#fbfcfd;}
+hr{border:0;border-top:1px solid var(--bd);margin:2.4em 0;}
+strong{color:#0a0d12;}
+input[type=checkbox]{margin-right:.4em;}
+@media (max-width:760px){.page{padding:24px 18px 64px;} table{font-size:12.5px;}}
+@media print{body{font-size:11pt;} .page{max-width:none;padding:0;} pre,table{white-space:pre-wrap;word-break:break-word;} a{color:inherit;}}
 </style>
 </head>
 <body>
-<article class="doc">
+<main class="page">
+<div class="meta-banner">发布副本（v1.1，2026-12-21）：本文件为自包含 HTML，无外部脚本、样式、字体或网络资源，可直接离线打开；内容与同名 Markdown 发布副本一致（仅机器路径脱敏）。</div>
 <h1
 id="开发期迁移基线折叠正式设计dev-baseline-fold-20261221">开发期迁移基线折叠正式设计（DEV-BASELINE-FOLD-20261221）</h1>
 <ul>
 <li>文档 ID：GL-IAM-REVIEW-FOLD-DESIGN-20261221</li>
+<li>版本：v1.1（2026-12-21，纳入 V35/M-003 最终裁定与最小提交顺序；v1.0
+为同日初版）</li>
 <li>状态：<strong>待评审裁决的只读设计</strong>（本轮未改代码、未删迁移、未合并、未推送、未执行折叠）</li>
 <li>日期：2026-12-21</li>
 <li>责任角色：架构师（方案）；数据库工程师（实施输入与证据）；测试负责人（门禁与
 E2E）</li>
-<li>适用仓库：<code>guliangiam/guliangiam</code>（本设计代码事实基线为本地检出提交
-<code>43f4ec2</code>）</li>
+<li>适用仓库：<code>guliangiam/guliangiam</code>（实施工作区以实际 fresh
+clone 路径为准）</li>
 <li>批准前提（用户在本轮任务中明确）：<strong>选择方案
 A「开发期基线折叠」；确认当前无生产环境已应用
 V1–V34；最终活动链只保留「V1 init + V2 seed」</strong></li>
 <li>证据分级：本文「代码事实」来自本工作区提交
 <code>43f4ec2</code>（<code>Develop (#11)</code>，分支
-<code>trae/agent-62cb2eb2024459fd</code>，工作区干净）；「外部输入」来自
-DB 工程师共享盘点（沙箱 HEAD <code>4239d49</code>、共享盘
-<code>db-hardening-20261221/</code>）；凡实施时才能取得的
+<code>trae/agent-62cb2eb2024459fd</code>，工作区干净，链尾 V34、无 V35
+对象）；「外部输入」来自 DB 工程师共享盘点（沙箱 HEAD
+<code>4239d49</code>、共享盘
+<code>db-hardening-20261221/</code>），其中《V35-DELTA-SUMMARY.md》已在本沙箱只读核验，SHA256
+=
+<code>6cbbee08cb2b8beda9d35f0aab3b2ac401b9f0140bd3dddc2ab3eb6fe0f9594a</code>（与父
+Agent 提供值一致）；凡实施时才能取得的
 SHA、DSN、运行结果均标注为待补证据，未做推断性填写。</li>
 </ul>
+<h3 id="修订记录">修订记录</h3>
+<table>
+<thead>
+<tr class="header">
+<th>版本</th>
+<th>日期</th>
+<th>变更</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>v1.0</td>
+<td>2026-12-21</td>
+<td>初版：8 问正式折叠设计，编号口径裁定为 structure:1 + data:2
+双链</td>
+</tr>
+<tr class="even">
+<td>v1.1</td>
+<td>2026-12-21</td>
+<td>收到并核验《V35-DELTA-SUMMARY.md》后给出 <strong>V35/M-003
+最终裁定（见 9.2）</strong>：采用「V35 最终索引态并入新
+<code>structure:V1</code>」的精炼路径——不补注册旧链正式 V35，半注册 V35
+全部产物作 WIP 证据归档，M-003
+声明差量在结构折叠提交中原子吸收；活动集仍为恰好 2
+units；更新归档清单、release checksum 关系、测试计数（36/37/35/34 →
+2/1）、门禁验收、从干净 <code>origin/develop=1a8d1d94</code>
+重建的最小提交顺序与 Runbook Phase 0</td>
+</tr>
+</tbody>
+</table>
 <hr />
 <h2 id="0-总结论先读">0. 总结论（先读）</h2>
 <h3 id="01-可执行设计已闭环批准后可按第-11-节-runbook-实施">0.1
 可执行（设计已闭环，批准后可按第 11 节 Runbook 实施）</h3>
 <ol type="1">
-<li><strong>折叠对象与产物确定</strong>：归档旧 structure
+<li><strong>折叠对象与产物确定</strong>：归档权威旧链 structure
 <code>V1..V34</code>、data <code>V1/V2</code>
-全链与全部生成物、快照、发布清单；活动集折叠为恰好两个单元：
+全链与全部生成物、快照、发布清单，并把 <code>4239d49</code>
+上<strong>半注册 V35 候选的全部产物</strong>作为 WIP 证据完整归档（见
+3.1/9.2）；活动集折叠为恰好两个单元：
 <ul>
 <li><code>structure:V1</code> ——
-<code>db/postgresql/V1__guliangiam_schema_init.sql</code>，由当前 14 个
-<code>contracts/schema/*.yaml</code>（175 表终态）重新冻结的
+<code>db/postgresql/V1__guliangiam_schema_init.sql</code>，由折叠输入态的
+14 个 <code>contracts/schema/*.yaml</code>（175
+表终态，<strong>含已批准吸收的 M-003 索引硬化差量：7 个 FK
+支撑索引新增、1 个冗余索引删除</strong>，语义差量清单见 9.2）重新冻结的
 <code>active/V1</code> 全量渲染；</li>
 <li><code>data:V2</code> ——
 <code>db/seeds/V2__guliangiam_seed_baseline.sql</code>，合并旧种子 V1 +
 历史 data-enrich V2 + 经等价矩阵确认必须保留的 V31/V32 数据效果。</li>
+<li>折叠后 <code>check-fk-coverage.py</code> 与
+<code>check-redundant-index.py</code> 必须 RC=0（M-003
+红灯随新基线清除，不靠调 baseline）；这是折叠相对旧 V34
+终态<strong>唯一被批准的语义差异</strong>，须在 ADR/MANIFEST/CHANGELOG
+单列。</li>
 </ul></li>
 <li><strong>编号唯一口径裁定（见第 2 节）</strong>：<strong>保留
 <code>(kind, version)</code> 双链账本，不做全局单链</strong>；「V1 init
@@ -89,41 +140,51 @@ SHA、DSN、运行结果均标注为待补证据，未做推断性填写。</li>
 <li><strong>开发库不静默升级</strong>：折叠后二进制对旧账本
 fail-closed，输出 <code>LEGACY_PRE_FOLD_LEDGER_DETECTED</code>
 与重建/恢复指引；<code>ALLOW_CHECKSUM_DRIFT</code>（含非生产隐式放行）<strong>不得</strong>放行纪元不匹配；提供只读预检脚本与显式确认的重建脚本设计，优先蓝/绿新库。</li>
-<li><strong>验收路径明确</strong>：静态门禁、PG18 全新 V1→V2
-重放与幂等、账本负例、RLS/加密/生命周期、MySQL 8.4、46 例 HTTP E2E、6
-场景探针、Go/前端/文档门禁均给出合并前/后分级（第 6 节）。</li>
-<li><strong>提交与评审切分明确</strong>：M-002 → M-004 → syslog 时区小修
-→ M-001 测试治理为独立前置；折叠分支只做折叠，按 6
-个提交边界推进，评审通过后 <code>--no-ff</code> 合 <code>develop</code>
-并删分支；本轮不执行。</li>
+<li><strong>验收路径明确</strong>：静态门禁（含 M-003 两脚本转绿）、PG18
+全新 V1→V2 重放与幂等、账本负例、RLS/加密/生命周期、MySQL 8.4、46 例
+HTTP E2E、6 场景探针、Go/前端/文档门禁均给出合并前/后分级（第 6
+节）。</li>
+<li><strong>提交与评审切分明确</strong>：从干净
+<code>origin/develop</code>（DB 工程师侧为 <code>1a8d1d94</code>，实施时
+fetch 核实）重建；M-002 → M-004 → syslog 时区小修 → DBH 集成夹具 → M-001
+测试治理为独立前置 PR；折叠分支只做折叠，M-003 声明差量在结构折叠提交 C2
+内原子吸收（不单独保留活动 V35/structure:V2），按 C1–C5
+提交边界推进，评审通过后 <code>--no-ff</code> 合 <code>develop</code>
+并删分支；本轮不执行。最小提交顺序见 10.1 与第 11 节 Phase 0。</li>
 </ol>
 <h3 id="02-需补充实施启动前或实施中必须取得不得编造">0.2
 需补充（实施启动前或实施中必须取得，不得编造）</h3>
 <ol type="1">
-<li><strong>HEAD/远端 SHA 不一致必须先核实</strong>：本工作区为
-<code>43f4ec2</code>；DB 工程师盘点沙箱为
-<code>4239d49</code>（含<strong>半注册
-V35</strong>：SQL/embed/测试期望已在、<code>Migrations()</code>
-运行时列表未登记、精确 Go 链测试
-FAIL、<code>deploy/release/v1-checksums.sha256</code>
-drift、<code>check_release_readiness.py</code> RC=1）；其文档另称基线为
-<code>1a8d1d94</code>。实施第一步必须 <code>git fetch origin</code> 核实
-<code>origin/develop</code> 真实 SHA
-与三者拓扑关系，折叠分支只能从单一、干净、门禁一致的提交切出（见第 9
-节）。</li>
-<li>DB
-工程师《PLAN-A-IMPACT-INVENTORY.md》截至本文写作时<strong>尚未同步</strong>到团队共享证据目录
-<code>db-hardening-20261221/</code>（DB
-工程师共享盘，任务内只读；该目录现有 4 份 Markdown + 99
-个日志）；路径确认后作为实施输入归档。</li>
+<li><strong>HEAD/远端 SHA 不一致必须先核实</strong>：本评审工作区为
+<code>43f4ec2</code>（链尾 V34、无 V35 文件、本地无
+<code>origin/develop</code>
+引用，<code>1a8d1d94</code>/<code>4239d49</code> 对象在本沙箱
+<code>git cat-file</code> 均 MISSING）；DB 工程师沙箱为
+<code>4239d49fe4e4d37d745558e7aa6af995ee7cc0d9</code>（分支
+<code>db/migration-quality-hardening</code>，shallow
+仓，含<strong>半注册 V35</strong>
+与混合自动快照），其《V35-DELTA-SUMMARY.md》称干净远端
+<code>refs/heads/develop = 1a8d1d948ed8282809cdfba775ed89e681b80424</code>。实施第一步必须在新
+clone/worktree <code>git fetch origin --tags</code> 核实远端真实
+SHA、<code>1a8d1d94 → 873c92b → 4239d49</code> 与
+<code>43f4ec2</code>（<code>Develop (#11)</code>）的拓扑/tree
+关系；折叠分支只能从单一、干净、门禁一致的<strong>远端权威提交</strong>切出（见
+9.1、10.1）。</li>
+<li>DB 工程师《PLAN-A-IMPACT-INVENTORY.md》截至 v1.1
+修订时<strong>尚未同步</strong>到共享证据目录
+<code>db-hardening-20261221/</code>；已收到并核验的是同目录《V35-DELTA-SUMMARY.md》（35,536
+B，SHA256
+<code>6cbbee08…f9594a</code>）。清单同步后作为实施输入归档并与本设计第
+9.2 节对账。</li>
 <li>各共享 dev/CI 库的真实账本导出（当前任务无
 DSN）；<code>FOLD-MANIFEST.yaml</code> 中的 pre-fold commit/tree
 SHA、归档文件数、账本 CSV、验收运行链接均须实施时填写。</li>
-<li>M-003（7 个 FK 缺支撑索引 + 1
-个冗余索引）的时机裁决：折叠前作为独立正式 V35 合入（归档范围随之扩为
-V1..V35），还是折叠后作为新纪元 <code>structure:V2</code>
-场景化迁移；默认建议<strong>零语义差异折叠 + 折叠后 V2 修复</strong>（第
-7、9 节）。</li>
+<li><del>M-003 时机裁决</del> <strong>v1.1
+已给最终裁定（待评审批准生效）</strong>：采用「V35 最终索引态并入新
+<code>structure:V1</code>」的精炼路径，不补注册旧链正式 V35、不留折叠后
+<code>structure:V2</code>；仅当 9.2
+节列示的触发条件成立时，改走「先完成正式 V35 再折叠（归档
+V1..V35）」的条件化前置路径。需用户/评审在批准时确认该选择。</li>
 <li>归档目录 <code>db/archive/</code> 是否被
 <code>check-migrations.sh</code>、<code>check-generated-zero-diff.sh</code>、RTM/链接扫描等递归
 glob 命中，需在 C1
@@ -148,8 +209,13 @@ drift/pending 执行路径并有负例测试</strong>。</li>
 DML」，在全新空库按旧链重放时<strong>可能因种子数据尚未注入而均为 0 行
 no-op</strong>（结构阶段先于 data
 阶段），但这必须由旧链/新链数据等价矩阵实测证明，不能推断。</li>
-<li>半注册 V35 与 v1-checksums drift
-若带入折叠提交，会使「折叠零语义差异」无法评审、无法回溯；必须先稳定基线。</li>
+<li>半注册 V35 与 release manifest drift 不得原样带入折叠提交：v1.1
+已裁定 V35 候选只作 WIP 证据归档、其 M-003 声明差量经评审后在 C2
+原子吸收；若跳过证据归档或把 <code>4239d49</code>
+混合提交当基线，会使折叠无法评审、无法回溯（R3/R13）。P0 已存在的
+manifest drift（清单记录 <code>5457ed73…</code> vs 旧 V1 实际
+<code>0fddbf45…</code>）须在 MANIFEST
+记录为折叠前既有状态，禁止手改哈希掩盖。</li>
 <li>折叠后旧二进制连新账本、新二进制连旧账本均为不支持组合，回滚依赖蓝/绿切回或重置前
 <code>pg_dump -Fc</code>；未做恢复演练前不得宣称可回滚。</li>
 <li>M-001 全量 <code>-tags=integration -p=1 ./...</code> 本地曾有 10 包
@@ -210,7 +276,7 @@ no-op</strong>（结构阶段先于 data
 </tr>
 <tr class="odd">
 <td><code>contracts/schema/history/active/V1..V34/</code></td>
-<td>476 个活动快照文件</td>
+<td>476 个活动快照文件（本工作区口径）</td>
 </tr>
 <tr class="even">
 <td><code>contracts/schema/*.yaml</code></td>
@@ -219,7 +285,22 @@ no-op</strong>（结构阶段先于 data
 <tr class="odd">
 <td>发布清单</td>
 <td><code>deploy/release/v1-checksums.sha256</code>（6 行：5 个 V1 文件
-SHA256 + <code>active/V1/</code> 目录树哈希）</td>
+SHA256 + <code>active/V1/</code> 目录树哈希）。DBA 只读核查：干净 P0
+<code>1a8d1d94</code> 上该清单<strong>已处于 drift</strong>（清单 PG V1
+<code>5457ed73…</code> vs 实际旧 V1
+<code>0fddbf45…</code>，<code>check_release_readiness.py</code>
+RC=1），属折叠前既有发布治理缺口（OPEN-API-57），非折叠引入</td>
+</tr>
+<tr class="even">
+<td>V35 候选（仅 DB 工程师沙箱
+<code>4239d49</code>，本工作区不存在）</td>
+<td>M-003 索引硬化候选：<code>80_governance.yaml</code> 唯一语义变更 +
+14 个 <code>active/V35/</code> 快照 + V35 up/down SQL + 4 个
+embed/镜像文件 + 四方言 current/V1 重生成 + 2 个 Go
+测试期望前移；<strong><code>Migrations()</code> slice 未登记
+V35</strong>，运行时仍 36 units，测试期望 37/35 而
+FAIL；证据：《V35-DELTA-SUMMARY.md》SHA256
+<code>6cbbee08…f9594a</code></td>
 </tr>
 </tbody>
 </table>
@@ -411,7 +492,27 @@ data V2 的合并继承者」），新纪元不存在 <code>data:V1</code>；dat
 <code>(kind,version)</code> 去重，不得以文件名版本全局去重。</li>
 <li>「最终只保留 V1 init + V2
 seed」描述的是<strong>折叠提交后的活动交付集</strong>，不是禁止未来新增迁移；未来结构演进仍按
-ADR-022 场景化立版（折叠后首个为 <code>structure:V2</code>）。</li>
+ADR-022 场景化立版（折叠后首个为 <code>structure:V2</code>）。M-003
+索引差量经 v1.1 裁定<strong>已包含在折叠 V1 内</strong>，因此该首个
+<code>structure:V2</code> 不再预留给
+M-003，而是折叠后的任意新结构需求。</li>
+<li><strong>与 DBA《V35-DELTA-SUMMARY》§4.2
+三单元变体的对账</strong>：该摘要按「data V1/V2 原样保留」估算折叠后为
+<code>structure:V1 + data:V1 + data:V2 = 3 migrations</code>，并给出 Go
+测试计数 3/structure 1。本设计按用户明确的「V1 init + <strong>V2
+seed</strong>」口径把 data V1 种子与 data V2 enrich 合并为单一
+<code>data:V2</code> 基线（见 2.3），故最终活动集为 <strong>2
+units</strong>，对应测试断言应为总数 2、structure 计数 1、data 计数
+1；若评审改采 DBA 三单元变体，则不合并种子，第 4.3 节与 data
+纪元基线偏移改造可省略，但不满足用户指定的 V2 seed
+文件口径，需用户显式改判。</li>
+<li><strong>折叠 V1 相对旧 V34 终态允许的唯一语义差异 = M-003
+索引硬化</strong>（7 增 1 删，明细见 9.2 表）；除此之外新 V1
+必须与旧链终态（含 V35
+候选的索引态）结构等价。该例外由用户目标「最终活动集只有 V1 init + V2
+seed、同时清掉 M-003 门禁红项」授权，ADR-022 决策与
+<code>FOLD-MANIFEST.yaml</code> 必须逐索引列名留痕；不得夹带任何其他
+YAML 语义变更（R5）。</li>
 </ol>
 <h3 id="22-为什么不采用全局单链-v1v2字面方案">2.2 为什么不采用「全局单链
 V1→V2」字面方案</h3>
@@ -584,7 +685,18 @@ data-enrich」分支；折叠后仅同步并 <code>cmp</code> 新的 V2
     schema_migrations.&lt;db-alias&gt;.csv             # 每个仍需保留的共享 dev 库只读导出
     schema_migrations.&lt;db-alias&gt;.data-only.sql   # 可选 pg_dump --data-only 备份
   wip-evidence/
-    dba-sandbox-4239d49/                         # 半注册 V35、git status/diff、缺失对象等证据（脱敏）
+    dba-sandbox-4239d49/                         # 4239d49 混合快照证据（脱敏）：git status/diff、缺失对象、logs
+      v35-unregistered-candidate/                # v1.1：半注册 M-003/V35 候选完整留痕（见下）
+        V35-DELTA-SUMMARY.md                     #   631 行 delta 摘要（sha256 6cbbee08…9594a）
+        V35-DELTA-SUMMARY.sha256
+        postgresql/V35__notification_deliveries_notification_suppressions.sql
+        rollback/V35__notification_deliveries_notification_suppressions.down.sql
+        bootstrap-schema_sql/V35__….sql          # internal/bootstrap/schema_sql 同名副本
+        bootstrap-rollback_sql/V35__….down.sql
+        active-V35/                              # contracts/schema/history/active/V35 共 14 个 YAML
+        generated-dialects/                      # 四方言 current.up.sql + mysql/gaussdb/kingbasees V1 改动副本
+        test-expectations/                       # migrate_test.go、migration_set_test.go 期望 diff（37/35）
+        m003-gate-results/logs-77-78.txt         # check-fk-coverage / check-redundant-index RC=0 证据摘录
   evidence/
     replay-old-chain/                            # 旧链全新重放与数据等价矩阵证据（实施时产出）
     replay-new-chain/
@@ -614,12 +726,32 @@ SHA（<strong>实施时填写真实值</strong>；须先完成第 9.1
 <code>4239d49</code>/<code>1a8d1d94</code>/<code>43f4ec2</code>
 中任何未核实值直接冒充）；</li>
 <li>归档文件数、SHA256SUMS 文件名与校验结果、注解标签名；</li>
-<li>旧→新编号映射（34+2 units → 2 units；文件路径映射表）；</li>
+<li>旧→新编号映射（v1.1 明确：<strong>本工作区活动运行时链 = 36 units =
+structure V1..V34（34）+ data V1/V2（2）</strong>；折叠后 = <strong>2
+units = <code>(structure,1)</code> +
+<code>(data,2)</code></strong>；文件路径映射表）；</li>
+<li><strong>V35 未注册候选映射（v1.1 新增）</strong>：4239d49 工作树中的
+V35 全套产物不进入新链版本号，按 §3.1
+<code>wip-evidence/dba-sandbox-4239d49/v35-unregistered-candidate/</code>
+原样归档；记录其摘要 sha256
+<code>6cbbee08cb2b8beda9d35f0aab3b2ac401b9f0140bd3dddc2ab3eb6fe0f9594a</code>、源
+HEAD
+<code>4239d49fe4e4d37d745558e7aa6af995ee7cc0d9</code>、未注册事实（<code>Migrations()</code>
+无 V35）与三个红测名；</li>
+<li><strong>M-003 语义差量清单（v1.1 新增，逐索引列名）</strong>：新
+<code>structure:V1</code> 相对旧 V34 活动态仅多出 7 个 FK
+支撑索引（<code>notification_template_versions.idx_notification_template_versions_organization</code>、<code>notification_deliveries.idx_notification_deliveries_user/_provider/_binding/_template_version/_fallback</code>、<code>notification_suppressions.idx_notification_suppressions_organization</code>）并少
+1
+个冗余索引（<code>notification_delivery_attempts.idx_notification_delivery_attempts_delivery</code>，被唯一约束
+<code>uq_notification_delivery_attempts_delivery_attempt</code>
+最左前缀覆盖，约束保留）；除此之外 catalog 必须零差异；</li>
 <li>旧账本导出文件清单（库别名、导出时间、账本 kind/version
 集合、行数）；</li>
 <li>V31/V32 DML 等价矩阵结论位置；</li>
 <li>恢复步骤摘要与 <code>RESTORE.md</code> 路径；</li>
-<li>未验证边界（无真实账本导出、无 MySQL/国产库实机、E2E 待跑等）。</li>
+<li>未验证边界（无真实账本导出、无 MySQL/国产库实机、E2E
+待跑、<code>1a8d1d94/4239d49</code> 对象在本沙箱缺失需 fresh clone
+复核等）。</li>
 </ul>
 <h3 id="33-旧账本数据库内事实只读导出">3.3
 旧账本（数据库内事实）只读导出</h3>
@@ -643,18 +775,36 @@ DSN，MANIFEST
 工具链），固定记录 5 个结构 V1 产物 + <code>active/V1</code>
 树哈希，并扫描部署配置中的 drift
 开关；它不是迁移链的一部分，也不被运行期加载。</li>
-<li>折叠后 PG V1 从「旧 145 表冻结基线 + V2..V34 增量」变为「175
-表单文件全量基线」，<code>active/V1</code> 目录整体重新冻结，<strong>6
-个哈希全部会变</strong>；因此：
+<li>折叠后 PG V1 从「旧 145 表冻结基线 + V2..V34 增量」变为「175 表（含
+M-003 索引终态）单文件全量基线」，<code>active/V1</code>
+目录整体重新冻结，<strong>6 个哈希全部会变</strong>；因此：
 <ol type="1">
 <li>C1 归档提交先把旧清单复制到
 <code>files/deploy/release/v1-checksums.sha256</code>；</li>
 <li>C2/C3 完成生成物更新后运行
 <code>python3 scripts/release/check_release_readiness.py --write-manifest</code>
 重生成，再以默认模式跑至 RC=0；</li>
-<li>DB 工程师沙箱 <code>4239d49</code> 上的该文件 drift 与半注册 V35
-同源可疑，<strong>不得在未核查前手工改哈希或
-<code>--write-manifest</code> 掩盖</strong>；先按第 9.1 稳定 HEAD。</li>
+<li><strong>v1.1 新证据（P0，已实测）</strong>：本工作区
+<code>43f4ec2</code> 干净基线上 release manifest 已处于
+drift——<code>deploy/release/v1-checksums.sha256</code> 记录
+<code>active/V1</code> 树哈希 <code>5457ed73…</code>，而当前
+<code>contracts/schema/history/active/V1</code> 实际树哈希为
+<code>0fddbf45…</code>（<code>check_release_readiness.py</code> 默认模式
+RC=1，报错 <code>release manifest is not current</code>，OPEN-API-57
+未关闭）。这是<strong>折叠前既存漂移</strong>，与
+V35/折叠无因果关系；处置纪律：
+<ul>
+<li>旧清单原样复制进 C1
+归档，<strong>不在折叠分支手工改哈希</strong>，也不允许用
+<code>--write-manifest</code> 把未知漂移“洗绿”；</li>
+<li>折叠提交 C2 用重冻结后的 <code>active/V1</code> 与全量生成物统一执行
+<code>--write-manifest</code>，在提交说明与
+<code>FOLD-MANIFEST.yaml</code> 中同时记录「折叠前 drift 值
+<code>5457ed73…→实际 </code>0fddbf45…`」与「折叠后新值」，保证差异可追溯；</li>
+<li>若评审要求折叠前先让 develop 独立转绿，则把「P0 release manifest
+重生成 + 变更来源核查」列为 Phase 0 的独立修复提交（见
+§10.1），不得并入折叠 C2。</li>
+</ul></li>
 </ol></li>
 <li>建议（纳入折叠同一变更的脚本改造）把 seed V2 基线与
 <code>migration-chain.yaml</code>
@@ -671,7 +821,7 @@ pre-fold
 class="sourceCode bash"><code class="sourceCode bash"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a><span class="fu">git</span> tag <span class="at">-a</span> pre-dev-baseline-fold-20261221 <span class="op">&lt;</span>verified-pre-fold-sha<span class="op">&gt;</span> <span class="dt">\</span></span>
 <span id="cb5-2"><a href="#cb5-2" aria-hidden="true" tabindex="-1"></a>  <span class="at">-m</span> <span class="st">&quot;Pre dev-baseline-fold DEV-BASELINE-FOLD-20261221; V1..V34 + data V1/V2&quot;</span></span>
 <span id="cb5-3"><a href="#cb5-3" aria-hidden="true" tabindex="-1"></a><span class="co"># 隔离演练：</span></span>
-<span id="cb5-4"><a href="#cb5-4" aria-hidden="true" tabindex="-1"></a><span class="fu">git</span> worktree add <span class="op">&lt;</span>pre-fold-worktree-dir<span class="op">&gt;</span> pre-dev-baseline-fold-20261221</span>
+<span id="cb5-4"><a href="#cb5-4" aria-hidden="true" tabindex="-1"></a><span class="fu">git</span> worktree add <span class="op">&lt;</span>pre-fold-worktree<span class="op">&gt;</span> pre-dev-baseline-fold-20261221</span>
 <span id="cb5-5"><a href="#cb5-5" aria-hidden="true" tabindex="-1"></a><span class="co"># 在隔离 PG18 库按该 worktree 的 AGENTS §6 重放旧链 V1..V34 + seed，验证可恢复</span></span></code></pre></div></li>
 <li><p><strong>归档目录恢复</strong>：在恢复分支按
 <code>RESTORE.md</code> 用
@@ -695,17 +845,26 @@ worktree 重放旧链」与一次「从 <code>pg_dump -Fc</code>
 <h3 id="41-结构-v1-生成步骤实施-runbook-摘要">4.1 结构 V1 生成步骤（实施
 Runbook 摘要）</h3>
 <div class="sourceCode" id="cb6"><pre
-class="sourceCode bash"><code class="sourceCode bash"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a><span class="co"># 前置：C1 归档提交已合入折叠分支，SHA256SUMS 校验 RC=0，标签已在本地存在</span></span>
-<span id="cb6-2"><a href="#cb6-2" aria-hidden="true" tabindex="-1"></a><span class="co"># 1) 移走活动旧快照（移动到归档 files/ 已在 C1 以复制方式完成；确认归档校验后再删除活动副本）</span></span>
-<span id="cb6-3"><a href="#cb6-3" aria-hidden="true" tabindex="-1"></a><span class="fu">git</span> rm <span class="at">-r</span> contracts/schema/history/active/V1 ... contracts/schema/history/active/V34</span>
-<span id="cb6-4"><a href="#cb6-4" aria-hidden="true" tabindex="-1"></a><span class="co"># 2) 由当前 YAML 重新冻结全量基线（active/V1 不存在时才允许）</span></span>
-<span id="cb6-5"><a href="#cb6-5" aria-hidden="true" tabindex="-1"></a><span class="ex">python3</span> scripts/gen_schema.py <span class="at">--initialize-active-baseline</span></span>
-<span id="cb6-6"><a href="#cb6-6" aria-hidden="true" tabindex="-1"></a><span class="co"># 3) 全量重渲染四方言与 Go/TS 类型</span></span>
-<span id="cb6-7"><a href="#cb6-7" aria-hidden="true" tabindex="-1"></a><span class="ex">python3</span> scripts/gen_schema.py <span class="at">--all</span></span>
-<span id="cb6-8"><a href="#cb6-8" aria-hidden="true" tabindex="-1"></a><span class="co"># 4) 零差异/对等门禁</span></span>
-<span id="cb6-9"><a href="#cb6-9" aria-hidden="true" tabindex="-1"></a><span class="ex">python3</span> scripts/gen_schema.py <span class="at">--check</span></span>
-<span id="cb6-10"><a href="#cb6-10" aria-hidden="true" tabindex="-1"></a><span class="fu">bash</span> scripts/check-generated-zero-diff.sh</span>
-<span id="cb6-11"><a href="#cb6-11" aria-hidden="true" tabindex="-1"></a><span class="ex">python3</span> scripts/check-schema-parity.py</span></code></pre></div>
+class="sourceCode bash"><code class="sourceCode bash"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a><span class="co"># 前置：C1 归档提交已合入折叠分支，SHA256SUMS 校验 RC=0，标签已在本地存在；</span></span>
+<span id="cb6-2"><a href="#cb6-2" aria-hidden="true" tabindex="-1"></a><span class="co">#       且已在干净 1a8d1d94 上完成 Phase 0（见 §10.1），工作树不含 4239d49 混合快照。</span></span>
+<span id="cb6-3"><a href="#cb6-3" aria-hidden="true" tabindex="-1"></a><span class="co"># 0) v1.1 新增（精炼路径 A）：把经评审的 M-003 声明差量应用到折叠输入。</span></span>
+<span id="cb6-4"><a href="#cb6-4" aria-hidden="true" tabindex="-1"></a><span class="co">#    唯一来源是 4239d49 中 contracts/schema/80_governance.yaml 的索引段 hunk</span></span>
+<span id="cb6-5"><a href="#cb6-5" aria-hidden="true" tabindex="-1"></a><span class="co">#    （只允许 7 个新增索引声明 + 1 个删除索引声明；不得夹带该提交中的其他文件/夹具）。</span></span>
+<span id="cb6-6"><a href="#cb6-6" aria-hidden="true" tabindex="-1"></a><span class="co">#    推荐：git show 4239d49 -- contracts/schema/80_governance.yaml 提取后人工评审应用，</span></span>
+<span id="cb6-7"><a href="#cb6-7" aria-hidden="true" tabindex="-1"></a><span class="co">#    或用 git apply 限定路径补丁；应用后用 git diff 复核仅该 YAML 的索引段变化。</span></span>
+<span id="cb6-8"><a href="#cb6-8" aria-hidden="true" tabindex="-1"></a><span class="co"># 1) 移走活动旧快照（移动到归档 files/ 已在 C1 以复制方式完成；确认归档校验后再删除活动副本）</span></span>
+<span id="cb6-9"><a href="#cb6-9" aria-hidden="true" tabindex="-1"></a><span class="fu">git</span> rm <span class="at">-r</span> contracts/schema/history/active/V1 ... contracts/schema/history/active/V34</span>
+<span id="cb6-10"><a href="#cb6-10" aria-hidden="true" tabindex="-1"></a><span class="co"># 2) 由「含 M-003 索引终态的当前 YAML」重新冻结全量基线（active/V1 不存在时才允许）</span></span>
+<span id="cb6-11"><a href="#cb6-11" aria-hidden="true" tabindex="-1"></a><span class="ex">python3</span> scripts/gen_schema.py <span class="at">--initialize-active-baseline</span></span>
+<span id="cb6-12"><a href="#cb6-12" aria-hidden="true" tabindex="-1"></a><span class="co"># 3) 全量重渲染四方言与 Go/TS 类型</span></span>
+<span id="cb6-13"><a href="#cb6-13" aria-hidden="true" tabindex="-1"></a><span class="ex">python3</span> scripts/gen_schema.py <span class="at">--all</span></span>
+<span id="cb6-14"><a href="#cb6-14" aria-hidden="true" tabindex="-1"></a><span class="co"># 4) 零差异/对等门禁</span></span>
+<span id="cb6-15"><a href="#cb6-15" aria-hidden="true" tabindex="-1"></a><span class="ex">python3</span> scripts/gen_schema.py <span class="at">--check</span></span>
+<span id="cb6-16"><a href="#cb6-16" aria-hidden="true" tabindex="-1"></a><span class="fu">bash</span> scripts/check-generated-zero-diff.sh</span>
+<span id="cb6-17"><a href="#cb6-17" aria-hidden="true" tabindex="-1"></a><span class="ex">python3</span> scripts/check-schema-parity.py</span>
+<span id="cb6-18"><a href="#cb6-18" aria-hidden="true" tabindex="-1"></a><span class="co"># 5) v1.1：M-003 两个静态门必须在折叠候选上转绿（4239d49 证据 logs/77、78 的同口径复跑）</span></span>
+<span id="cb6-19"><a href="#cb6-19" aria-hidden="true" tabindex="-1"></a><span class="ex">python3</span> scripts/check-fk-coverage.py        <span class="co"># 期望：外键支撑索引缺失 0 列，RC=0</span></span>
+<span id="cb6-20"><a href="#cb6-20" aria-hidden="true" tabindex="-1"></a><span class="ex">python3</span> scripts/check-redundant-index.py    <span class="co"># 期望：无冗余索引（D9），RC=0</span></span></code></pre></div>
 <p>确定性等价核对（证据入
 <code>evidence/replay-new-chain/</code>）：</p>
 <ul>
@@ -715,13 +874,28 @@ class="sourceCode bash"><code class="sourceCode bash"><span id="cb6-1"><a href="
 留证；若仅生成器头注释/banner 不同导致字节不一致，用去除 banner 的归一化
 <code>diff</code> 与 SQL 语句级 catalog
 对比证明；不得手工编辑生成文件去凑哈希。</li>
+<li><strong>v1.1 唯一预期差异 = M-003 索引 7 增 1 删</strong>：因此「新
+V1」与旧 V34 活动态的归一化 catalog diff 必须<strong>恰好</strong>等于
+V35 候选 SQL 的索引集合变化（7 个 <code>CREATE INDEX</code>、1 个
+<code>DROP INDEX</code> 语义；被删的是冗余索引而非唯一约束），并与归档的
+V35 候选 <code>V35__….up.sql</code>
+中索引语句逐一对账；除此之外不得出现表、列、约束、RLS、函数、触发器、DML
+任何差异。建议用 <code>pg_dump --schema-only</code> 对「旧链 V34
+终态库」与「新链 V1 库」各导出后做 catalog diff 留证。</li>
+<li>新 V1 必须包含 7 个新索引名、不包含
+<code>idx_notification_delivery_attempts_delivery</code>，且仍包含唯一约束
+<code>uq_notification_delivery_attempts_delivery_attempt</code>；<code>notification_suppressions.organization_id</code>
+为可空 + <code>ON DELETE CASCADE</code>，其索引不得被 scope
+唯一索引替代。</li>
 <li>新
 <code>db/mysql/V1__...sql</code>、<code>db/gaussdb/V1__...sql</code>、<code>db/kingbasees/V1__...sql</code>
 分别与归档的对应
 <code>db/generated/&lt;dialect&gt;/current.up.sql</code>
-比对（同源渲染，预期一致或仅 banner 差异）。</li>
+比对（同源渲染；注意 4239d49 中三方言 V1 的 M-003 改动应已由
+<code>--all</code> 重新生成，不手工复制其混合快照版本）。</li>
 <li>新 <code>active/V1</code> 与 <code>contracts/schema/*.yaml</code> 由
-<code>check-active-schema-history.py</code> 与零差异门禁证明一致。</li>
+<code>check-active-schema-history.py</code> 与零差异门禁证明一致；归档的
+14 个 <code>active/V35/*.yaml</code> 仅作证据，不参与新链校验。</li>
 </ul>
 <h3 id="42-v31v32-结构内-dml-的数据效果矩阵最关键的语义风险">4.2 V31/V32
 结构内 DML 的数据效果矩阵（最关键的语义风险）</h3>
@@ -808,14 +982,18 @@ DDL、无新增真实个人信息；开发哨兵口令与 Argon2id
 </tr>
 <tr class="even">
 <td>索引/FK/CHECK/唯一约束</td>
-<td>PG catalog
-对比（<code>pg_indexes</code>、<code>pg_constraint</code>、<code>pg_check_constraints</code>）新旧链
-175
-表对象集合一致；<code>check-fk-coverage.py</code>、<code>check-redundant-index.py</code>
-结果与折叠前基线<strong>逐行一致</strong>（当前二者为 RC=1 的 M-003
-既有红灯，折叠不得新增/消除，除非 M-003 经裁决同批处理并在 MANIFEST
-列明语义差异）</td>
-<td>必须（无差异）</td>
+<td><strong>v1.1 已裁决：M-003 随 C2 精炼吸收</strong>。PG catalog
+对比（<code>pg_indexes</code>、<code>pg_constraint</code>、<code>pg_check_constraints</code>）以「旧
+V34 终态 + 已评审 M-003 索引差量」为预期基准：除 7 增 1
+删索引外对象集合一致；折叠候选上
+<code>check-fk-coverage.py</code>、<code>check-redundant-index.py</code>
+必须 <strong>RC=0</strong>（等价证据：4239d49
+<code>logs/77-m003-fk-coverage-after.exit=0</code>「缺失 0
+列」、<code>logs/78-m003-redundant-index-after.exit=0</code>「无冗余索引（D9；175
+张表）」，实施时在干净折叠分支复跑）；唯一约束
+<code>uq_notification_delivery_attempts_delivery_attempt</code>
+必须保留</td>
+<td>必须（仅允许登记的 7+1 差异）</td>
 </tr>
 <tr class="odd">
 <td>RLS</td>
@@ -1007,30 +1185,42 @@ class="sourceCode bash"><code class="sourceCode bash"><span id="cb7-1"><a href="
 <span id="cb7-7"><a href="#cb7-7" aria-hidden="true" tabindex="-1"></a><span class="fu">bash</span> scripts/sync-seed-mirror.sh <span class="kw">&amp;&amp;</span> <span class="fu">git</span> diff <span class="at">--exit-code</span> <span class="at">--</span> internal/bootstrap/seed_sql</span>
 <span id="cb7-8"><a href="#cb7-8" aria-hidden="true" tabindex="-1"></a><span class="ex">python3</span> scripts/release/check_release_readiness.py            <span class="co"># 重生成清单后 RC=0</span></span>
 <span id="cb7-9"><a href="#cb7-9" aria-hidden="true" tabindex="-1"></a><span class="ex">python3</span> scripts/check-registry-sync.py <span class="at">--strict</span>               <span class="co"># 若新增/改动注册表</span></span>
-<span id="cb7-10"><a href="#cb7-10" aria-hidden="true" tabindex="-1"></a><span class="fu">bash</span> scripts/check-layers.sh</span>
-<span id="cb7-11"><a href="#cb7-11" aria-hidden="true" tabindex="-1"></a><span class="fu">bash</span> scripts/check-module-boundaries.sh <span class="at">--strict</span></span></code></pre></div>
-<p>注意：<code>check-fk-coverage.py</code>、<code>check-redundant-index.py</code>、<code>check-schema-evolution-audit.py</code>
-在 <code>43f4ec2</code> 上当前为
-RC=1（M-003/M-004）。折叠是<strong>零语义差异</strong>时，这三个脚本的结果必须与折叠前完全一致并在
-MANIFEST 记录「既有红灯、非折叠回归」；其中 M-004
-属检查器误报，建议先独立修复（第 7 节）。不得通过调高
-<code>known-red.yaml</code> 基线使折叠变绿（evolution-audit 当前
-<code>baseline_failures: 0</code>）。</p>
+<span id="cb7-10"><a href="#cb7-10" aria-hidden="true" tabindex="-1"></a><span class="ex">python3</span> scripts/check-fk-coverage.py                          <span class="co"># v1.1：M-003 吸收后必须 RC=0</span></span>
+<span id="cb7-11"><a href="#cb7-11" aria-hidden="true" tabindex="-1"></a><span class="ex">python3</span> scripts/check-redundant-index.py                      <span class="co"># v1.1：M-003 吸收后必须 RC=0</span></span>
+<span id="cb7-12"><a href="#cb7-12" aria-hidden="true" tabindex="-1"></a><span class="fu">bash</span> scripts/check-layers.sh</span>
+<span id="cb7-13"><a href="#cb7-13" aria-hidden="true" tabindex="-1"></a><span class="fu">bash</span> scripts/check-module-boundaries.sh <span class="at">--strict</span></span></code></pre></div>
+<p>注意（v1.1 更新）：<code>check-schema-evolution-audit.py</code> 在
+<code>43f4ec2</code> 上当前为 RC=1（M-004 检查器误报），按 §10.1 在
+Phase 0 用独立提交修复，<strong>不得</strong>通过调高
+<code>known-red.yaml</code> 基线（evolution-audit 当前
+<code>baseline_failures: 0</code>
+不变）使折叠变绿。<code>check-fk-coverage.py</code>、<code>check-redundant-index.py</code>
+对应的 M-003 真实结构缺口，v1.1
+已裁决<strong>不在折叠中保持红灯</strong>，而是把 4239d49 中经评审的
+<code>80_governance.yaml</code> 索引差量纳入 C2，折叠候选上两脚本必须
+RC=0；若评审改选「先完成正式 V35」条件路径，则两脚本在 Phase 0 的正式
+V35 合并后即应转绿（见 §9.2）。任何路径都禁止用调基线/加白名单方式掩盖
+M-003。</p>
 <p><strong>C. Go 构建、账本与执行器测试</strong></p>
 <div class="sourceCode" id="cb8"><pre
 class="sourceCode bash"><code class="sourceCode bash"><span id="cb8-1"><a href="#cb8-1" aria-hidden="true" tabindex="-1"></a><span class="ex">go</span> build ./... <span class="kw">&amp;&amp;</span> <span class="ex">go</span> vet ./...</span>
 <span id="cb8-2"><a href="#cb8-2" aria-hidden="true" tabindex="-1"></a><span class="ex">go</span> test ./internal/platform/db/... ./internal/bootstrap/... ./cmd/migrate/...</span></code></pre></div>
 <p>必须新增/更新并通过的用例：</p>
 <ol type="1">
-<li>折叠镜像恰好 <code>(structure,1)</code> +
-<code>(data,2)</code>，名称/SQL/checksum 与嵌入文件一致；</li>
+<li>折叠镜像恰好 <strong>2 units</strong>：<code>(structure,1)</code> +
+<code>(data,2)</code>（名称/SQL/checksum
+与嵌入文件一致）；<code>Migrations()</code> 切片长度为 2、structure
+最大版本 1、data 最大版本 2，且仅注册新的
+<code>V1__guliangiam_schema_init.sql</code> 与
+<code>V2__guliangiam_seed_baseline.sql</code>；</li>
 <li>全新库 V1→V2 成功；二次 <code>up --seed</code>
 幂等（账本仍两行、<code>applied_at</code> 不变）；</li>
 <li>checksum 负例：篡改 V1/V2 内容 → verify RC≠0；未知版本 V999 →
 拒绝；同 kind 缺口 → ledger gap；</li>
 <li><strong>旧链账本负例（最高优先）</strong>：构造含
-<code>structure:2..34</code>/<code>data:1</code>/旧 <code>data:2</code>
-的账本，断言返回 <code>LEGACY_PRE_FOLD_LEDGER_DETECTED</code>，且在
+<code>structure:2..34</code>（条件路径下还含 35）/<code>data:1</code>/旧
+<code>data:2</code> 的账本，断言返回
+<code>LEGACY_PRE_FOLD_LEDGER_DETECTED</code>，且在
 <code>ALLOW_CHECKSUM_DRIFT=true</code>
 与非生产隐式漂移下均<strong>不发生</strong> replay/修复/写账本；</li>
 <li><code>SCHEMA_CONTENT_HASH</code>
@@ -1038,7 +1228,26 @@ class="sourceCode bash"><code class="sourceCode bash"><span id="cb8-1"><a href="
 structure:1；</li>
 <li>空库裸启动
 fail-fast、已初始化折叠库裸启动跳过迁移但完整性通过（AGENTS §4.3
-四场景）。</li>
+四场景）；</li>
+<li><strong>v1.1 迁移注册测试期望精确改写</strong>（4239d49 上的 37/35
+期望属被丢弃的 WIP，不得照抄）：
+<ul>
+<li><code>TestMigrationsDeclareContiguousStructureChainAndSingleDataBaseline</code>：新链期望「structure
+V1 + data V2，共 2 units」（旧链基线为 36 = 34+2；4239d49 WIP 改成 37
+是按 V35 已注册假设，折叠后不成立）；</li>
+<li><code>TestEmbeddedMigrationSetPlansCleanly</code>（<code>internal/bootstrap/migration_set_test.go:33-37</code>）：期望嵌入集
+2 个可规划迁移（旧值 35 是 V1..V34 + data
+V1，按实际测试口径核对；折叠后按新切片精确断言）；</li>
+<li><code>TestStructureSchemaFilesAreRegistered</code>：活动
+<code>db/postgresql</code> 仅
+<code>V1__guliangiam_schema_init.sql</code> 且已在
+<code>Migrations()</code> 注册；不得再出现 V35 未注册文件；</li>
+</ul></li>
+<li><strong>v1.1 索引断言</strong>：迁移/Schema 测试或 catalog 断言新 V1
+含 7 个 M-003 索引、不含
+<code>idx_notification_delivery_attempts_delivery</code>，且唯一约束
+<code>uq_notification_delivery_attempts_delivery_attempt</code> 仍在（与
+§4.1 catalog diff 证据同源）。</li>
 </ol>
 <p><strong>D. 真实 PostgreSQL 18 隔离库（禁止指向 dev 库；先
 <code>SELECT current_database()</code> 核对）</strong></p>
@@ -1084,9 +1293,9 @@ class="sourceCode bash"><code class="sourceCode bash"><span id="cb10-1"><a href=
 <span id="cb10-5"><a href="#cb10-5" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb10-6"><a href="#cb10-6" aria-hidden="true" tabindex="-1"></a><span class="co"># 6 场景探针矩阵（注意：是 probe-01..06 六个场景，不是 6 个 HTTP 端点；脚本自管 API 进程与 Redis）</span></span>
 <span id="cb10-7"><a href="#cb10-7" aria-hidden="true" tabindex="-1"></a><span class="ex">python3</span> tests/e2e/http/health_probe_matrix.py <span class="dt">\</span></span>
-<span id="cb10-8"><a href="#cb10-8" aria-hidden="true" tabindex="-1"></a>  <span class="at">--bin</span> <span class="op">&lt;</span>e2e-bin-dir<span class="op">&gt;</span>/guliangiam <span class="at">--env-file</span> <span class="op">&lt;</span>e2e-env-file<span class="op">&gt;</span> <span class="dt">\</span></span>
-<span id="cb10-9"><a href="#cb10-9" aria-hidden="true" tabindex="-1"></a>  <span class="at">--redis-server</span> <span class="op">&lt;</span>redis-dist<span class="op">&gt;</span>/src/redis-server <span class="dt">\</span></span>
-<span id="cb10-10"><a href="#cb10-10" aria-hidden="true" tabindex="-1"></a>  <span class="at">--redis-cli</span> <span class="op">&lt;</span>redis-dist<span class="op">&gt;</span>/src/redis-cli <span class="dt">\</span></span>
+<span id="cb10-8"><a href="#cb10-8" aria-hidden="true" tabindex="-1"></a>  <span class="at">--bin</span> <span class="op">&lt;</span>e2e-bin<span class="op">&gt;</span>/guliangiam <span class="at">--env-file</span> <span class="op">&lt;</span>e2e-env-file<span class="op">&gt;</span> <span class="dt">\</span></span>
+<span id="cb10-9"><a href="#cb10-9" aria-hidden="true" tabindex="-1"></a>  <span class="at">--redis-server</span> <span class="op">&lt;</span>redis-dir<span class="op">&gt;</span>/src/redis-server <span class="dt">\</span></span>
+<span id="cb10-10"><a href="#cb10-10" aria-hidden="true" tabindex="-1"></a>  <span class="at">--redis-cli</span> <span class="op">&lt;</span>redis-dir<span class="op">&gt;</span>/src/redis-cli <span class="dt">\</span></span>
 <span id="cb10-11"><a href="#cb10-11" aria-hidden="true" tabindex="-1"></a>  <span class="at">--out</span> .trae/documents/2026-12-21-fold-probe-matrix/probe-matrix.json</span></code></pre></div>
 <p><strong>H. 前端</strong></p>
 <ul>
@@ -1104,8 +1313,10 @@ class="sourceCode bash"><code class="sourceCode bash"><span id="cb11-1"><a href=
 <span id="cb11-3"><a href="#cb11-3" aria-hidden="true" tabindex="-1"></a><span class="ex">python3</span> scripts/gen_database_dictionary.py <span class="at">--check</span></span>
 <span id="cb11-4"><a href="#cb11-4" aria-hidden="true" tabindex="-1"></a><span class="ex">python3</span> scripts/check_sdlc_docs.py <span class="at">--root</span> docs</span>
 <span id="cb11-5"><a href="#cb11-5" aria-hidden="true" tabindex="-1"></a><span class="va">SQL_CHECK_DSN</span><span class="op">=</span>postgres://... <span class="va">RUN_CODE_CHECKS</span><span class="op">=</span>1 <span class="fu">bash</span> scripts/verify-docs.sh</span></code></pre></div>
-<p>注意 M-003/M-004 未修复时 <code>verify-docs.sh</code> 可能 RC=1；按第
-7 节顺序先合 M-004，M-003 按裁决处理或带显式豁免记录。</p>
+<p>注意（v1.1）：M-004 未修复时 <code>verify-docs.sh</code> 可能
+RC=1，按第 7/10 节在 Phase 0 先独立合入；M-003 已裁定随 C2
+吸收（两静态门在折叠候选必须
+RC=0），不再以「带豁免保持红灯」方式进入折叠。</p>
 <h3 id="62-可在合并后但阻断共享-dev-重建与任何发布裁剪">6.2
 可在合并后、但阻断共享 dev 重建与任何发布裁剪</h3>
 <ul>
@@ -1170,15 +1381,23 @@ pytest；<strong>不得调 baseline</strong></td>
 <td>M-003-A/B</td>
 <td>7 个 FK 缺前导支撑索引 + 1
 个冗余索引（<code>notification_delivery_attempts</code>
-索引被唯一约束最左前缀覆盖）</td>
-<td><strong>二选一裁决</strong>：(a) 折叠前作为旧链正式 <code>V35</code>
-完成注册/生成/回滚/EXPLAIN 证据并合入，则归档范围改为
-V1..V35，新基线吸收其终态，MANIFEST 单列「含 M-003 语义差异」；(b)
-<strong>推荐</strong>：折叠保持零语义差异（归档 V1..V34），M-003
-在折叠后以新纪元 <code>structure:V2</code> 走完整 Schema 声明流（改 YAML
-→ 生成增量/down → 快照 → EXPLAIN/门禁）。DB 沙箱中的半注册 V35
-不得直接带入（见第 9 节）</td>
-<td>5 或折叠后</td>
+索引被唯一约束最左前缀覆盖）；4239d49 已有未注册 V35 WIP
+与转绿证据（logs/77、78）</td>
+<td><strong>v1.1 最终裁定＝精炼路径 A（默认）</strong>：不补注册旧链
+V35、不保留折叠后 <code>structure:V2</code>；仅抽取 4239d49 中
+<code>80_governance.yaml</code> 的索引声明差量，在 C2
+应用到折叠输入后一次性冻结进新 <code>structure:V1</code>；V35 全套 WIP
+原样归档（§3.1/§9.2），MANIFEST 逐索引列名单列「M-003 7 增 1
+删」语义差异。<strong>条件化备选（正式 V35
+路径）</strong>：若存在已实际应用 V35 SQL 的共享 dev
+库需旧链增量路径，或评审要求独立 DBA/EXPLAIN/锁/回滚评审，则 Phase 0
+先在干净 <code>1a8d1d94</code> 上以独立 PR 完成正式 V35 并合入
+develop、打 tag，再折叠，归档范围改为 V1..V35（见 §9.2
+触发条件）。<strong>不选</strong>「V1–V34 折叠后再做
+<code>structure:V2</code>」：那会使最终活动集变成 3 units（V1 init + V2
+索引 + V2 seed 编号冲突/或 V3），违背「最终只有 V1 init + V2
+seed」口径，且折叠提交时点 M-003 静态门仍红</td>
+<td>C2（默认）或 Phase 0 独立 PR（条件路径）</td>
 </tr>
 </tbody>
 </table>
@@ -1188,13 +1407,19 @@ V1..V35，新基线吸收其终态，MANIFEST 单列「含 M-003 语义差异」
 <code>db/archive/dev-baseline-fold-20261221/</code>（旧链复制、SHA256SUMS、MANIFEST
 骨架、RESTORE、账本导出与 WIP 证据）；不动任何活动文件；门禁应保持原状
 RC。</li>
-<li><strong>C2 structure rebaseline</strong>：移走活动
+<li><strong>C2 structure rebaseline（v1.1 含 M-003
+精炼吸收）</strong>：先应用经评审的 <code>80_governance.yaml</code>
+索引声明差量（仅 7 增 1 删，来源限定 4239d49 该文件 hunk）；移走活动
 <code>active/V1..V34</code> 与旧结构产物；初始化新
-<code>active/V1</code>；重生成 PG/MySQL/Gauss/Kingbase
-V1、<code>current.up.sql</code>、Go/TS 类型；更新
-<code>migration-chain.yaml</code> 与 release
+<code>active/V1</code>（自然包含 M-003 终态）；重生成
+PG/MySQL/Gauss/Kingbase V1、<code>current.up.sql</code>、Go/TS
+类型；更新 <code>migration-chain.yaml</code> 与 release
 清单机制（含种子/纪元清单纳入清单的脚本变更）；<code>check-migrations.sh</code>/<code>check-active-schema-history.py</code>
-纪元规则。</li>
+纪元规则；完成后
+<code>check-fk-coverage.py</code>/<code>check-redundant-index.py</code>
+必须 RC=0，catalog diff 与 V35 候选索引语句逐项对账。<strong>C2
+不包含</strong> 4239d49 的 M-001/M-004/DBH 夹具/env/CI
+等任何其他改动（那些在 Phase 0 独立提交）。</li>
 <li><strong>C3 data baseline + executor</strong>：合并
 <code>V2__guliangiam_seed_baseline.sql</code> 与镜像；重塑
 <code>migrations</code> 切片/embed；纪元感知
@@ -1225,11 +1450,15 @@ evidence（可选）</strong>：把脱敏后的验收报告/清单索引放入
 <tbody>
 <tr class="odd">
 <td><code>docs/adr/ADR-022-...md</code></td>
-<td>受控修订：新增决策 9 + 版本行（建议 1.2.0，日期 2026-12-21）</td>
+<td>受控修订：新增决策 9 + 版本行（建议 1.2.0，日期 2026-12-21；若 M-003
+裁定在评审中有调整，升 1.3.0 并保留 v1.1 设计修订痕迹）</td>
 <td>记录折叠纪元、用户批准与无生产前提、双链编号口径（structure:1 /
 data:2、kind 作用域、structure 下一版 V2）、旧链归档与标签、旧账本
 fail-closed 与不静默升级、V1 forward-only 不变、V31/V32
-例外在新纪元的处置、恢复演练要求；保留历史条文与 1.0.0–1.1.0
+例外在新纪元的处置、恢复演练要求；<strong>v1.1 必须单列「折叠同时吸收
+M-003 索引语义差异（7 增 1 删，逐索引列名；来源为未注册 V35
+候选，非旧链正式版本）」与条件化正式 V35
+触发条件</strong>；保留历史条文与 1.0.0–1.1.0
 版本记录，不抹痕；status/approver 仍按文档治理由责任人流转，AI
 不代签批准</td>
 </tr>
@@ -1257,8 +1486,9 @@ V1–V28）；折叠后期望账本两行、编号作用域、legacy
 <td><code>docs/database/notification-model-proposal.md</code>（DBD-008）</td>
 <td>仅溯源修订</td>
 <td>通知表（V34 落地，源
-<code>contracts/schema/80_governance.yaml</code>）已并入折叠 V1；旧 V34
-路径与归档标签；不改通知模型结论；按文档控制升版本行</td>
+<code>contracts/schema/80_governance.yaml</code>）与 M-003
+通知域索引终态（7 增 1 删，源自未注册 V35 候选）已并入折叠 V1；旧
+V34/V35-WIP 路径与归档标签；不改通知模型结论；按文档控制升版本行</td>
 </tr>
 <tr class="odd">
 <td><code>docs/design/infrastructure/notification.md</code>（DES-017）</td>
@@ -1325,62 +1555,180 @@ JSON）放 <code>.trae/documents/</code>，不得写入 <code>docs/</code>
 <h3
 id="91-结论设计可以先行本文已完成全程只读实施必须先稳定基线再切折叠分支">9.1
 结论：设计可以先行（本文已完成，全程只读）；<strong>实施必须先稳定基线，再切折叠分支</strong></h3>
-<p>三个 SHA 的关系在本沙箱无法判定：本工作区
+<p>三个 SHA 的关系在本沙箱无法直接判定（v1.1 已补充核验）：本工作区
 <code>43f4ec2</code>（<code>Develop (#11)</code>，干净，链尾 V34、无任何
-V35 文件）；DB 工程师沙箱 <code>4239d49</code>（存在半注册 V35 与
-release drift）；其文档称 P0 基线
-<code>1a8d1d94</code>（该对象在本沙箱不可见，历史 bundle
-校验曾报缺对象）。实施第一步（只读）：</p>
+V35 文件）；DB 工程师沙箱
+<code>4239d49fe4e4d37d745558e7aa6af995ee7cc0d9</code>（<code>db/migration-quality-hardening</code>，存在半注册
+V35 与 release drift；其仓为
+shallow，<code>1a8d1d94</code>/<code>4239d49</code> 对象在本架构师沙箱
+<code>git cat-file</code> 均 MISSING，本地也无
+<code>origin/develop</code> 引用）。据 V35-DELTA-SUMMARY（sha256
+<code>6cbbee08…9594a</code>，已核验与共享盘文件一致）的离线分析，DB
+沙箱拓扑为：<code>origin/develop = 1a8d1d948ed8282809cdfba775ed89e681b80424</code>
+→ <code>873c92b</code>（M-001/M-002，GitHub Compare 7 文件 +1457）→
+<code>4239d49</code>（本地 diff 44 文件 +11838/-66，混合 M-001/DBH
+夹具/M-004/M-003-V35/env 的自动快照提交）。上述拓扑<strong>实施时必须在
+fresh clone 用真实 Git
+对象复核</strong>，不得把摘要转引当作已验证对象事实。实施第一步（只读，在完整
+clone 而非 shallow 工作仓执行）：</p>
 <div class="sourceCode" id="cb12"><pre
-class="sourceCode bash"><code class="sourceCode bash"><span id="cb12-1"><a href="#cb12-1" aria-hidden="true" tabindex="-1"></a><span class="fu">git</span> fetch origin <span class="at">--tags</span></span>
+class="sourceCode bash"><code class="sourceCode bash"><span id="cb12-1"><a href="#cb12-1" aria-hidden="true" tabindex="-1"></a><span class="fu">git</span> fetch origin <span class="at">--tags</span> <span class="at">--unshallow</span> <span class="kw">||</span> <span class="fu">git</span> fetch origin <span class="at">--tags</span></span>
 <span id="cb12-2"><a href="#cb12-2" aria-hidden="true" tabindex="-1"></a><span class="fu">git</span> rev-parse origin/develop</span>
-<span id="cb12-3"><a href="#cb12-3" aria-hidden="true" tabindex="-1"></a><span class="fu">git</span> log <span class="at">--oneline</span> <span class="at">--decorate</span> <span class="at">-8</span> origin/develop</span>
-<span id="cb12-4"><a href="#cb12-4" aria-hidden="true" tabindex="-1"></a><span class="co"># 核对 43f4ec2 / 4239d49 / 1a8d1d94 是否存在于 origin 拓扑：</span></span>
-<span id="cb12-5"><a href="#cb12-5" aria-hidden="true" tabindex="-1"></a><span class="cf">for</span> s <span class="kw">in</span> 43f4ec2 4239d49 1a8d1d94<span class="kw">;</span> <span class="cf">do</span> <span class="fu">git</span> cat-file <span class="at">-t</span> <span class="st">&quot;</span><span class="va">$s</span><span class="st">&quot;</span> <span class="dv">2</span><span class="op">&gt;</span>/dev/null <span class="kw">&amp;&amp;</span> <span class="fu">git</span> log <span class="at">-1</span> <span class="at">--oneline</span> <span class="st">&quot;</span><span class="va">$s</span><span class="st">&quot;</span><span class="kw">;</span> <span class="cf">done</span></span>
-<span id="cb12-6"><a href="#cb12-6" aria-hidden="true" tabindex="-1"></a><span class="co"># 在 DB 工程师沙箱核查 V35 来源：</span></span>
-<span id="cb12-7"><a href="#cb12-7" aria-hidden="true" tabindex="-1"></a><span class="fu">git</span> status <span class="at">--short</span></span>
-<span id="cb12-8"><a href="#cb12-8" aria-hidden="true" tabindex="-1"></a><span class="fu">git</span> log <span class="at">--oneline</span> <span class="at">-5</span> <span class="at">--</span> db/postgresql/V35<span class="pp">*</span> internal/bootstrap/schema_sql/V35<span class="pp">*</span></span>
-<span id="cb12-9"><a href="#cb12-9" aria-hidden="true" tabindex="-1"></a><span class="fu">git</span> diff <span class="at">--</span> <span class="op">&lt;</span>V35 相关路径<span class="op">&gt;</span>      <span class="co"># 未提交内容</span></span></code></pre></div>
+<span id="cb12-3"><a href="#cb12-3" aria-hidden="true" tabindex="-1"></a><span class="fu">git</span> log <span class="at">--oneline</span> <span class="at">--decorate</span> <span class="at">-12</span> origin/develop</span>
+<span id="cb12-4"><a href="#cb12-4" aria-hidden="true" tabindex="-1"></a><span class="co"># 核对 43f4ec2 / 4239d49 / 1a8d1d94 / 873c92b 是否存在于 origin 拓扑：</span></span>
+<span id="cb12-5"><a href="#cb12-5" aria-hidden="true" tabindex="-1"></a><span class="cf">for</span> s <span class="kw">in</span> 43f4ec22900492abec31455e498849c7cb5909a0 <span class="dt">\</span></span>
+<span id="cb12-6"><a href="#cb12-6" aria-hidden="true" tabindex="-1"></a>         4239d49fe4e4d37d745558e7aa6af995ee7cc0d9 <span class="dt">\</span></span>
+<span id="cb12-7"><a href="#cb12-7" aria-hidden="true" tabindex="-1"></a>         1a8d1d948ed8282809cdfba775ed89e681b80424<span class="kw">;</span> <span class="cf">do</span></span>
+<span id="cb12-8"><a href="#cb12-8" aria-hidden="true" tabindex="-1"></a>  <span class="fu">git</span> cat-file <span class="at">-t</span> <span class="st">&quot;</span><span class="va">$s</span><span class="st">&quot;</span> <span class="kw">&amp;&amp;</span> <span class="fu">git</span> log <span class="at">-1</span> <span class="at">--oneline</span> <span class="st">&quot;</span><span class="va">$s</span><span class="st">&quot;</span></span>
+<span id="cb12-9"><a href="#cb12-9" aria-hidden="true" tabindex="-1"></a><span class="cf">done</span></span>
+<span id="cb12-10"><a href="#cb12-10" aria-hidden="true" tabindex="-1"></a><span class="co"># 核验 1a8d1d94..873c92b 与 873c92b..4239d49 的文件边界（证实混合提交与 M-003 唯一语义文件）：</span></span>
+<span id="cb12-11"><a href="#cb12-11" aria-hidden="true" tabindex="-1"></a><span class="fu">git</span> diff <span class="at">--stat</span> 1a8d1d94 873c92b</span>
+<span id="cb12-12"><a href="#cb12-12" aria-hidden="true" tabindex="-1"></a><span class="fu">git</span> diff <span class="at">--stat</span> 873c92b 4239d49</span>
+<span id="cb12-13"><a href="#cb12-13" aria-hidden="true" tabindex="-1"></a><span class="fu">git</span> diff 873c92b 4239d49 <span class="at">--</span> contracts/schema/80_governance.yaml   <span class="co"># 应仅见 M-003 索引段</span></span>
+<span id="cb12-14"><a href="#cb12-14" aria-hidden="true" tabindex="-1"></a><span class="co"># 在 DB 工程师沙箱核查 V35 来源与工作树状态：</span></span>
+<span id="cb12-15"><a href="#cb12-15" aria-hidden="true" tabindex="-1"></a><span class="fu">git</span> status <span class="at">--short</span></span>
+<span id="cb12-16"><a href="#cb12-16" aria-hidden="true" tabindex="-1"></a><span class="fu">git</span> log <span class="at">--oneline</span> <span class="at">-5</span> <span class="at">--</span> db/postgresql/V35<span class="pp">*</span> internal/bootstrap/schema_sql/V35<span class="pp">*</span></span></code></pre></div>
 <p>并检查 <code>artifacts/patches/db-persistence/</code> 中
 <code>0019-feat-update-workspace.patch</code>、<code>0027-chore-artifacts-bundle.patch</code>（检索可见
 V35/checksum 相关命中）是否为 V35
-补丁来源；共享盘《PLAN-A-IMPACT-INVENTORY.md》同步后与其逐项对账。</p>
-<h3 id="92-v35-处置裁决">9.2 V35 处置裁决</h3>
-<p><strong>不得「补注册半注册
-V35」后直接折叠，也不得把它静默删除。</strong> 按核查结果二选一：</p>
+补丁来源；共享盘《PLAN-A-IMPACT-INVENTORY.md》同步后与其逐项对账。若
+fresh clone 中 <code>1a8d1d94</code> 不是 <code>origin/develop</code>
+当前 HEAD（例如本工作区 <code>43f4ec2</code> 对应更新的合并），以
+<code>origin/develop</code> 真实 HEAD 为折叠基线，并在 MANIFEST
+记录基线选择理由与全部 SHA。</p>
+<h3 id="92-v35-最终裁定v112026-12-21">9.2 V35
+最终裁定（v1.1，2026-12-21）</h3>
+<p><strong>裁定：采用「精炼路径 A」——V35 最终索引态并入新
+<code>structure:V1</code>，但不补注册旧链正式 V35；最终活动集严格为 2
+units（<code>structure:1</code> init + <code>data:2</code>
+seed）。</strong>
+本裁定待用户/评审最终批准；本轮仅更新设计，不执行。</p>
+<h4 id="921-三条候选路径与结论">9.2.1 三条候选路径与结论</h4>
+<table>
+<thead>
+<tr class="header">
+<th>路径</th>
+<th>活动链结果</th>
+<th>是否满足「仅 V1 init + V2 seed」</th>
+<th>M-003 门禁</th>
+<th>结论</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><strong>A. 精炼吸收（采纳为默认）</strong>：从混合快照仅抽取
+<code>80_governance.yaml</code> 索引声明差量，随折叠 C2 冻结进新
+<code>structure:V1</code>；V35 WIP 全量归档</td>
+<td><code>(structure,1)</code> + <code>(data,2)</code> = <strong>2
+units</strong></td>
+<td>是</td>
+<td>C2 后两脚本 RC=0</td>
+<td><strong>采纳</strong></td>
+</tr>
+<tr class="even">
+<td>A′. 先完成正式 V35 再折叠（条件化备选）：Phase 0 独立 PR 走完整 V35
+流程并合入 develop、打 tag，再归档 V1..V35 并折叠，新 V1 吸收 V35
+终态</td>
+<td>折叠后仍为 2 units；但归档范围 V1..<strong>V35</strong>，Phase 0
+临时存在 37 units 旧链</td>
+<td>最终态是；过程多一个立即归档的正式版本</td>
+<td>V35 PR 合并后转绿</td>
+<td><strong>仅在触发条件满足时启用</strong></td>
+</tr>
+<tr class="odd">
+<td>B. V1–V34 折叠为新 V1，M-003 作为折叠后
+<code>structure:V2</code></td>
+<td>需 3 个版本号才能容纳 init/索引/seed（seed 按用户口径为
+<code>data:2</code>；structure:V2 会与「V2」口径冲突或产生 V3）</td>
+<td><strong>否</strong>（活动集不是两个文件/两 units）</td>
+<td>折叠提交时点仍红，修复在后续提交</td>
+<td><strong>不采纳</strong></td>
+</tr>
+</tbody>
+</table>
+<p>不选「先补注册正式 V35」作为默认的具体理由：</p>
 <ol type="1">
-<li><strong>V35 = 未完成的 M-003 索引修复
-WIP（默认判断，需核查证实）</strong>：
-<ul>
-<li>先把 V35 的
-SQL/embed/测试期望、<code>git status</code>/<code>git diff</code>、失败测试输出脱敏复制到
-<code>db/archive/dev-baseline-fold-20261221/wip-evidence/dba-sandbox-4239d49/</code>（C1
-归档提交的一部分）；</li>
-<li>DB 工程师在其沙箱丢弃该未提交半状态或转移到独立 WIP
-分支（由其本人执行，本 Agent 不跨沙箱改文件），回到与
-<code>origin/develop</code> 一致的干净提交；</li>
-<li>M-003 走第 7 节推荐路径：折叠后以新纪元 <code>structure:V2</code>
-正式实现。</li>
-</ul></li>
-<li><strong>V35 = 已批准、已评审、应随本次发布的 M-003 修复</strong>：
-<ul>
-<li>先在独立 PR 完成正式 V35：<code>contracts/schema</code> 声明变更 →
-<code>gen_schema.py --version 35</code> 生成 SQL/down/快照 → 补
-<code>migrations</code> 切片登记与测试 → 静态/重放/EXPLAIN 证据 → 合入
-develop；</li>
-<li>折叠分支改从包含 V35 的新 develop 切出，归档范围变为
-<code>V1..V35</code>，新 V1
-吸收索引终态，<code>FOLD-MANIFEST.yaml</code> 与 CHANGELOG
-必须单列「折叠同时吸收 M-003
-语义差异（新增支撑索引/消除冗余索引）」，评审按「折叠 +
-一个已独立评审的修复」复核。</li>
-</ul></li>
-<li>无论哪条路径，<code>deploy/release/v1-checksums.sha256</code> 的
-drift 都必须在 HEAD 稳定后用 <code>--write-manifest</code>
-在<strong>对应正式变更</strong>中重生成；折叠 C2 会再次重生成，旧值在 C1
-已归档。禁止用手工改哈希让 <code>check_release_readiness.py</code>
-变绿。</li>
+<li>V35 在 <code>4239d49</code>
+中<strong>未注册、未正式验收</strong>：<code>internal/bootstrap/migrate.go</code>
+仅加了 4 个 embed 变量（约 L124-137），<code>Migrations()</code>
+切片仍只到 V34，导致三个红测（见 §9.2.3）；</li>
+<li>用户已确认<strong>无生产环境</strong>，所有 dev
+库将显式重建，不存在必须沿旧链增量应用 V35
+的已部署目标；补注册一个<strong>合入后立即被折叠归档</strong>的版本，会制造两次
+release manifest 重算（V35 PR 一次、折叠 C2
+一次）与混合提交剥离成本；</li>
+<li><code>4239d49</code> 是 44 文件的自动快照混合提交（M-001、DBH
+夹具、M-004、M-003-V35、env 交织），<strong>不能作为折叠基线，也不能整体
+cherry-pick</strong>；但其 <code>80_governance.yaml</code> 的 M-003
+语义段已经过静态门与（摘要所载）隔离验证，可作为<strong>声明差量来源</strong>评审后抽取；</li>
+<li>路径 B 直接违背用户「最终只保留 V1 init + V2 seed」的数量口径，且把
+M-003 红项留在折叠提交之后，无法在折叠验收时关闭「清掉 M-003
+门禁红项」目标。</li>
 </ol>
+<h4 id="922-默认路径-a-的执行要点纳入-101-与-11-runbook">9.2.2 默认路径
+A 的执行要点（纳入 §10.1 与 §11 Runbook）</h4>
+<ol type="1">
+<li>C1 先把 V35 候选全套产物（清单见 §3.1）与摘要文件（含其 sha256
+<code>6cbbee08…9594a</code>）复制进归档
+<code>wip-evidence/dba-sandbox-4239d49/v35-unregistered-candidate/</code>，并在
+<code>SHA256SUMS</code> 与 <code>FOLD-MANIFEST.yaml</code>
+登记；<strong>活动目录不保留任何 V35 文件</strong>。</li>
+<li>C2 中先应用经评审的 M-003 声明差量（仅
+<code>contracts/schema/80_governance.yaml</code> 索引段：7 个新增索引、1
+个删除索引），再 <code>--initialize-active-baseline</code>；新 V1
+因此天然是「V34 终态 + M-003 索引终态」。</li>
+<li>验收：新 V1 与「V34 旧链全新重放终态库 + 手工等价索引」的 catalog
+diff 恰好为登记的 7+1；<code>check-fk-coverage.py</code> 与
+<code>check-redundant-index.py</code> 在折叠候选 RC=0；三个 V35
+相关红测在新链按 §6.1-C 第 7 条改写为 2-unit 期望并通过；4239d49 上的
+37/35 期望作为 WIP 证据归档，<strong>不得照抄</strong>。</li>
+<li>release checksum：<code>deploy/release/v1-checksums.sha256</code> 在
+C2 生成物齐备后统一 <code>--write-manifest</code> 重生成；折叠前既存
+drift（<code>5457ed73…</code> vs 实际 <code>0fddbf45…</code>）按 §3.4
+原样记录与归档，不在折叠外手工改哈希。</li>
+<li>测试计数影响（以实施时真实运行为准，本设计不伪造结果）：运行时迁移
+units 由 <strong>36</strong>（34 structure + 2 data）变为
+<strong>2</strong>（1 + 1）；<code>Migrations()</code> 切片、embed
+计数、<code>TestEmbeddedMigrationSetPlansCleanly</code>（旧期望
+35）、连续性测试（WIP 期望 37）全部改为新链精确值；归档 V35 快照 14
+个与四方言 V1 改动只入证据，不计入活动链。</li>
+</ol>
+<h4 id="923-条件化备选-a正式-v35-前置的触发条件与-phase-0-动作">9.2.3
+条件化备选 A′（正式 V35 前置）的触发条件与 Phase 0 动作</h4>
+<p>满足任一条件即应改用 A′（须用户/评审明确选择）：</p>
+<ul>
+<li>存在<strong>已实际应用 V35 SQL</strong> 的共享 dev/CI
+库，且该库不能在折叠窗口重建，需要旧链 V34→V35
+的增量重放/账本路径；或</li>
+<li>DBA/评审要求对 7 个索引（含
+<code>notification_suppressions.organization_id</code> 可空 FK 与自引用
+FK <code>fallback_of</code>）做独立的锁、EXPLAIN
+受益、回滚与在线创建评审。</li>
+</ul>
+<p>A′ 步骤：在 fresh clone 的干净
+<code>origin/develop</code>（<code>1a8d1d94</code> 或更新真实
+HEAD）上开独立 PR → 仅应用 M-003 YAML 差量 →
+<code>python3 scripts/gen_schema.py --version 35</code> 生成
+PG/rollback/embed/14 快照/四方言 → 在 <code>migrate.go</code> 的
+<code>Migrations()</code> 正式注册 V35 并修正三个测试到 37/35 口径 →
+真实 PG18 隔离重放、<code>EXPLAIN</code>/锁与两静态门
+RC=0、<code>check-migrations.sh</code> RC=0 → 重生成 release
+manifest（独立提交并记录 §3.4 drift 核查）→ 评审合入 develop、打
+pre-V35/折叠前标签 → 折叠分支归档范围改为
+<strong>V1..V35</strong>（含正式 V35 全套，不再是 wip-evidence
+未注册候选），新 V1 吸收 V35 终态，其余 C1–C5 不变。</p>
+<h4 id="924-纪律两条路径共同">9.2.4 纪律（两条路径共同）</h4>
+<ul>
+<li>无论 A 还是 A′，<code>deploy/release/v1-checksums.sha256</code> 的
+drift 都必须在 HEAD 稳定后用 <code>--write-manifest</code>
+在<strong>对应正式变更</strong>中重生成；禁止手工改哈希让
+<code>check_release_readiness.py</code> 变绿。</li>
+<li>禁止把 4239d49 的 M-001/DBH/M-004/env/CI 改动夹带进入 M-003
+差量或折叠提交；M-002/M-004/syslog/DBH 夹具/M-001 按 §10.1 Phase 0
+独立提交。</li>
+<li>不得关闭 OPEN-API-57/112/125，不得调大 <code>known-red.yaml</code>
+基线（evolution-audit <code>baseline_failures: 0</code> 不变）。</li>
+</ul>
 <h3 id="93-为什么不能在不一致-head-上直接做折叠">9.3 为什么不能在不一致
 HEAD 上直接做折叠</h3>
 <ul>
@@ -1397,25 +1745,85 @@ C3 的负例测试来自纪元改造。</li>
 <hr />
 <h2 id="10-分支评审合并顺序与回滚方案问题-8">10.
 分支、评审、合并顺序与回滚方案（问题 8）</h2>
-<h3 id="101-分支与提交顺序本轮不执行">10.1
-分支与提交顺序（本轮不执行）</h3>
-<pre class="text"><code>develop (verified origin SHA)
-  ├─ fix/m002-scanner-arbiter        → 独立 PR，先合
-  ├─ fix/m004-evolution-audit-cte    → 独立 PR，次合
-  ├─ fix/syslog-rfc3164-assertion    → 独立小 PR
-  └─ test/m001-integration-governance→ 独立 PR
-        └─ chore/db-dev-baseline-fold-20261221（从上述合入后的 develop 切出）
-              C1 archive → C2 structure rebaseline → C3 data+executor
-              → C4 tests → C5 docs/generated → C6 evidence</code></pre>
+<h3
+id="101-从干净-origindevelop1a8d1d94-重建折叠分支的最小提交顺序v11本轮不执行">10.1
+从干净 <code>origin/develop=1a8d1d94</code>
+重建折叠分支的最小提交顺序（v1.1；本轮不执行）</h3>
+<blockquote>
+<p>前提：<code>4239d49</code> 是自动快照混合提交（M-001/DBH
+夹具/M-004/M-003-V35/env
+交织），<strong>不能直接作为折叠基线</strong>。下列顺序从 fresh clone
+的干净 <code>origin/develop</code>（摘要记录为
+<code>1a8d1d948ed8282809cdfba775ed89e681b80424</code>；实施时以 §9.1
+核实的真实 HEAD 为准）重建；4239d49
+仅作为<strong>摘录来源</strong>，不合并、不 cherry-pick 整体。</p>
+</blockquote>
+<p><strong>Phase 0：在干净 develop 上的独立前置 PR（各自独立可
+revert；顺序按依赖）</strong></p>
+<pre class="text"><code>P0-1  fix/m002-scanner-arbiter
+        scripts/dev/scan_arbiter_targets.py（抽模块）+ scripts/test_scan_arbiter_targets.py（5 pytest）
+        + scripts/dev/validate_schema_replay.sh 静态扫描修复
+P0-2  fix/m004-evolution-audit-cte
+        scripts/check-schema-evolution-audit.py（CTE 别名作用域）+ scripts/test_check_schema_evolution_audit.py
+        （不得改 known-red.yaml；baseline_failures 保持 0）
+P0-3  fix/syslog-rfc3164-assertion
+        internal/infra/audit/syslog_test.go 精确 RFC3164 时间断言（或注入时钟）
+P0-4  test/dbh-fixtures（DBH 夹具批，7 文件，按 4239d49 摘录而非整提）
+        organizations policy minLength 12→14；tokens noop Outbox；users ENCRYPTION_KEY_CURRENT；
+        e2e_trace 非 superuser DSN；privacy DSAR 清理；syslog_test.go（若未在 P0-3）；scopeauthorizer FK fixtures
+P0-5  ci/m001-governance（M-001）
+        .github/workflows/ci.yml、nightly-db.yml、新增 integration-canary.yml、两个 otel 测试拆分、
+        contracts/registries/env.yaml 10 个变量、.env.example 244→254（经 gen_env_vars.py）、
+        docs/generated/env-registry.md（生成物）</code></pre>
+<p>Phase 0 每一步都从干净基线以<strong>独立提交/PR</strong>
+落地并跑对应门禁；若评审选择 §9.2.3 条件化备选 A′，则在 P0
+中额外插入：</p>
+<pre class="text"><code>P0-V35 feat(schema)!: register M-003 indexes as formal V35（仅条件路径）
+        contracts/schema/80_governance.yaml 索引差量
+        → python3 scripts/gen_schema.py --version 35
+        → db/postgresql + db/rollback + internal/bootstrap/{schema_sql,rollback_sql}
+        → 14 个 active/V35 快照 + 四方言生成物
+        → internal/bootstrap/migrate.go Migrations()/embed 正式注册 + 三测试 37/35 期望
+        → 真实 PG18 replay / EXPLAIN / check-migrations.sh / 两索引门 RC=0
+        → release manifest 独立重生成；合入 develop 后打 pre-fold 标签</code></pre>
+<p><strong>折叠分支（从 Phase 0 合入后的 develop
+切出）最小提交序列（默认精炼路径 A）</strong></p>
+<pre class="text"><code>chore/db-dev-baseline-fold-20261221
+  C1  chore(db): archive pre-fold chain and V35 WIP evidence（archive only，活动文件零改动）
+        - 归档 V1..V34 活动链/快照/四方言/release 清单/注册表副本/账本导出
+        - wip-evidence/dba-sandbox-4239d49/v35-unregistered-candidate/（§3.1 全套 + 摘要 sha）
+        - SHA256SUMS + FOLD-MANIFEST.yaml 骨架 + RESTORE.md
+  C2  chore(schema)!: rebaseline development chain to V1 with M-003 indexes
+        - 先应用经评审的 80_governance.yaml 索引 hunk（仅 7 增 1 删；来自 4239d49 摘录）
+        - git rm active/V1..V34 与旧结构产物；--initialize-active-baseline；--all
+        - 新 PG/四方言/Go/TS 生成物；migration-chain.yaml；纪元门禁规则
+        - release manifest --write-manifest（记录折叠前 drift 5457ed73→0fddbf45 与折叠后新值）
+        - 验收：两索引门 RC=0、catalog 7+1 diff 对账
+  C3  feat(db)!: seed V2 baseline and epoch-aware executor
+        - V2__guliangiam_seed_baseline.sql（含 V31/V32 数据效果矩阵裁决）+ db/seeds 源 + 镜像
+        - Migrations()/embed 重塑为 2 units；legacy 检测/错误码；纪元校验；preflight/rebuild 脚本
+  C4  test(db): fold chain expectations and legacy-ledger negative cases
+        - 2-unit 精确期望（§6.1-C）、旧账本负例、幂等、四场景、数据等价与 catalog diff 脚本/证据
+  C5  docs(db): ADR-022/AGENTS/DBD/DES/运维/CHANGELOG/注册表与全部生成物</code></pre>
 <ul>
+<li>与 DBA 摘要 §6.1 推荐顺序的差异说明：其顺序是「M-001→M-002→M-004→DBH
+夹具→折叠」（按其沙箱已存在的交织提交）；本设计按<strong>干净重建</strong>重排为「M-002→M-004→syslog→DBH
+夹具→M-001」，以折叠重放直接前置（M-002）与检查器解阻断（M-004）优先；M-001
+CI 治理放 Phase 0 末位避免 env/CI
+变更与折叠评审互相干扰。实施时可按评审调整 P0-3/P0-4/P0-5
+次序，但<strong>不得</strong>把它们压进 C1–C5。</li>
 <li>折叠分支名：<code>chore/db-dev-baseline-fold-20261221</code>；每个提交信息标注
 <code>chore(db)!:</code>/<code>feat(db)!:</code> 的开发期破坏性（仅对旧
-dev 账本），正文引用 ADR-022 与本设计 ID。</li>
-<li>评审角色：数据库工程师（生成器/账本/归档证据）、测试负责人（第 6
-节门禁与 E2E）、架构师（编号口径/边界/文档）；至少一名非作者批准。</li>
-<li>评审检查单：提交边界是否纯净、归档
-<code>sha256sum -c</code>、旧链零修改（C1 仅新增）、新 V1 与 YAML
-等价证据、legacy 负例不可被 drift
+dev 账本），正文引用 ADR-022 与本设计 ID；C2 提交信息建议含
+<code>notification indexes: +7 fk-support, -1 redundant (M-003)</code>
+便于检索。</li>
+<li>评审角色：数据库工程师（生成器/账本/归档证据/M-003
+索引与锁评审）、测试负责人（第 6 节门禁与
+E2E）、架构师（编号口径/边界/文档）；至少一名非作者批准。</li>
+<li>评审检查单：Phase 0 与 C1–C5
+边界是否纯净（<code>git show --stat</code> 逐提交核查，C2 不得含非 M-003
+的 YAML 之外杂项）、归档 <code>sha256sum -c</code>、旧链零修改（C1
+仅新增）、新 V1 与 YAML 等价且差异恰好 7+1、legacy 负例不可被 drift
 绕过、种子无真实凭据、文档/注册表生成物零 diff 检查通过、OPEN
 项未被违规关闭。</li>
 </ul>
@@ -1423,12 +1831,12 @@ dev 账本），正文引用 ADR-022 与本设计 ID。</li>
 合并与分支清理（用户指定口径；本轮不执行）</h3>
 <p>评审与全部门禁通过后，由有权限者执行（<strong>本轮明确不合并、不推送</strong>；未来执行时
 push/merge 仍以用户当次明确指令为准）：</p>
-<div class="sourceCode" id="cb14"><pre
-class="sourceCode bash"><code class="sourceCode bash"><span id="cb14-1"><a href="#cb14-1" aria-hidden="true" tabindex="-1"></a><span class="fu">git</span> switch develop</span>
-<span id="cb14-2"><a href="#cb14-2" aria-hidden="true" tabindex="-1"></a><span class="fu">git</span> merge <span class="at">--no-ff</span> chore/db-dev-baseline-fold-20261221 <span class="dt">\</span></span>
-<span id="cb14-3"><a href="#cb14-3" aria-hidden="true" tabindex="-1"></a>  <span class="at">-m</span> <span class="st">&quot;merge: dev baseline fold DEV-BASELINE-FOLD-20261221 (V1 init + V2 seed)&quot;</span></span>
-<span id="cb14-4"><a href="#cb14-4" aria-hidden="true" tabindex="-1"></a><span class="fu">git</span> branch <span class="at">-d</span> chore/db-dev-baseline-fold-20261221</span>
-<span id="cb14-5"><a href="#cb14-5" aria-hidden="true" tabindex="-1"></a><span class="co"># 标签 pre-dev-baseline-fold-20261221 是否推送远端，需另行明确授权</span></span></code></pre></div>
+<div class="sourceCode" id="cb16"><pre
+class="sourceCode bash"><code class="sourceCode bash"><span id="cb16-1"><a href="#cb16-1" aria-hidden="true" tabindex="-1"></a><span class="fu">git</span> switch develop</span>
+<span id="cb16-2"><a href="#cb16-2" aria-hidden="true" tabindex="-1"></a><span class="fu">git</span> merge <span class="at">--no-ff</span> chore/db-dev-baseline-fold-20261221 <span class="dt">\</span></span>
+<span id="cb16-3"><a href="#cb16-3" aria-hidden="true" tabindex="-1"></a>  <span class="at">-m</span> <span class="st">&quot;merge: dev baseline fold DEV-BASELINE-FOLD-20261221 (V1 init + V2 seed)&quot;</span></span>
+<span id="cb16-4"><a href="#cb16-4" aria-hidden="true" tabindex="-1"></a><span class="fu">git</span> branch <span class="at">-d</span> chore/db-dev-baseline-fold-20261221</span>
+<span id="cb16-5"><a href="#cb16-5" aria-hidden="true" tabindex="-1"></a><span class="co"># 标签 pre-dev-baseline-fold-20261221 是否推送远端，需另行明确授权</span></span></code></pre></div>
 <p>使用 <code>--no-ff</code> 保留 C1–C5
 的归档/生成/执行器/文档边界，<strong>不使用 squash</strong>（squash
 会把「先归档后移动」的可追溯结构压平）；不使用 <code>--no-verify</code>
@@ -1455,42 +1863,61 @@ CHANGELOG/MANIFEST 标注回滚未演练。</li>
 <hr />
 <h2 id="11-实施-runbook批准后按序执行本文不执行">11. 实施
 Runbook（批准后按序执行；本文不执行）</h2>
-<ol type="1">
-<li><strong>稳定基线（第 9 节）</strong>：fetch 核对
-SHA；核查/处置半注册 V35；等待或合入 M-002、M-004、syslog、M-001
-关键修复；确认
+<ol start="0" type="1">
+<li><strong>Phase 0 稳定基线与前置 PR（v1.1 新增，第 9/10.1
+节）</strong>：在 fresh clone 完整 fetch 并核实
+<code>origin/develop</code> 真实 HEAD 与
+<code>1a8d1d94/873c92b/4239d49</code> 对象/拓扑；按 P0-1..P0-5
+顺序以独立 PR 落地 M-002、M-004、syslog、DBH 夹具、M-001；确认
 <code>check-migrations.sh</code>、<code>check-release-readiness</code>、关键
-Go 包在干净 develop 的真实状态。</li>
+Go 包在干净 develop 的真实状态（含 §3.4 既存 manifest drift
+记录）。<strong>条件判断点</strong>：若存在已应用 V35
+的共享库或评审要求独立索引评审，经用户/评审确认切换 A′，插入 P0-V35 正式
+V35 PR（归档范围随后改为 V1..V35）。</li>
 <li><strong>批准与分支</strong>：用户最终确认编号口径（structure:1 +
-data:2）、M-003 时机、标签推送意愿；从 verified develop 切
+data:2＝2 units）、<strong>v1.1 裁定（默认精炼 A：M-003 随 C2
+吸收、不做正式 V35；或条件 A′）</strong>、标签推送意愿；从 Phase 0
+合入后的 verified develop 切
 <code>chore/db-dev-baseline-fold-20261221</code>。</li>
-<li><strong>C1 归档</strong>：建归档目录与 MANIFEST
-骨架；复制旧链/快照/清单/注册表；导出可获得的旧账本；保存 V35 WIP
-证据；生成并校验 SHA256SUMS；撰写 RESTORE.md；提交「仅新增」。</li>
+<li><strong>C1 归档</strong>：建归档目录与 MANIFEST 骨架；复制旧链
+V1..V34（条件 A′ 为
+V1..V35）/快照/清单/注册表；导出可获得的旧账本；<strong>完整保存 V35
+未注册候选 WIP 证据（§3.1，含摘要 sha256 <code>6cbbee08…9594a</code>、14
+快照、SQL/回滚/embed/测试期望/logs77-78）</strong>；生成并校验
+SHA256SUMS；撰写 RESTORE.md；提交「仅新增」。</li>
 <li><strong>恢复演练前置</strong>：打本地标签；worktree
 旧链隔离重放；<code>pg_dump/restore</code> 演练；记录证据。</li>
-<li><strong>C2 结构重基线</strong>：归档校验通过后 <code>git rm</code>
+<li><strong>C2 结构重基线（含 M-003）</strong>：先抽取并应用经评审的
+<code>80_governance.yaml</code> 索引 hunk（仅 7 增 1
+删）；归档校验通过后 <code>git rm</code>
 活动旧快照/旧结构产物；<code>--initialize-active-baseline</code>；<code>--all</code>
-重生成；结构等价 <code>cmp</code>/catalog diff；更新纪元 YAML、release
-清单脚本与 <code>--write-manifest</code>；跑 B 组静态门（除登记红门外
-RC=0）。</li>
+重生成；结构等价 <code>cmp</code>/catalog diff（与 V35
+候选索引语句逐项对账，差异恰好 7+1）；更新纪元 YAML、release 清单脚本与
+<code>--write-manifest</code>；跑 B
+组静态门——<strong><code>check-fk-coverage.py</code>/<code>check-redundant-index.py</code>
+必须 RC=0</strong>，其余除登记红门外 RC=0。</li>
 <li><strong>C3
 种子与执行器</strong>：数据等价矩阵采集（先旧链参照库后新链库）；合并 V2
-seed；重塑 embed/切片；纪元校验与 legacy 检测；preflight/rebuild
-脚本；种子镜像同步；更新 check-migrations/sync 脚本。</li>
-<li><strong>C4 测试</strong>：补齐并跑通第 6.1-C/D/E 全部用例；PG18
+seed；重塑 embed/切片为恰好 2 units；纪元校验与 legacy
+检测；preflight/rebuild 脚本；种子镜像同步；更新 check-migrations/sync
+脚本。</li>
+<li><strong>C4 测试</strong>：补齐并跑通第 6.1-C/D/E 全部用例（含 2-unit
+精确期望、三命名测试改写、7+1 索引断言）；PG18
 隔离重放、四场景、RLS/加密/lifecycle；MySQL 8.4；E2E 46/46 与 6
 探针；前端门禁。</li>
 <li><strong>C5 文档治理</strong>：第 8 节全部文件与生成器；ADR-022
-新决策/版本行；AGENTS 修订；CHANGELOG；注册表与 env；RTM/字典/注册表 MD
+新决策/版本行（含 M-003 7+1 语义差异单列）；AGENTS
+修订；CHANGELOG；注册表与 env；RTM/字典/注册表 MD
 零差异检查；<code>verify-docs.sh</code>。</li>
 <li><strong>C6 证据与评审</strong>：汇总证据到
 <code>.trae/documents/</code> 与 <code>evidence/</code>；填写
-FOLD-MANIFEST 全部真实 SHA/计数/结果；发起评审；按检查单修订。</li>
+FOLD-MANIFEST 全部真实 SHA/计数/结果（36→2 units、归档范围、release
+哈希前后值）；发起评审；按检查单修订。</li>
 <li><strong>合并与后置</strong>：用户授权后 <code>--no-ff</code> 合
 develop、删分支；按 6.2 完成共享 dev 库预检/蓝绿重建与账本导出归档；保持
-OPEN-API-57/112/125 开放；折叠后首个结构需求按 <code>structure:V2</code>
-场景化迁移执行（若 M-003 未在折叠前处理，优先落地）。</li>
+OPEN-API-57/112/125 开放；<strong>折叠后首个 structure
+增量版本是普通场景化 <code>structure:V2</code>（不再是 M-003——M-003 已在
+C2 吸收；若走 A′ 则已在 Phase 0 正式 V35 落地）</strong>。</li>
 </ol>
 <hr />
 <h2 id="12-风险登记与缓解">12. 风险登记与缓解</h2>
@@ -1521,34 +1948,54 @@ V2</td>
 </tr>
 <tr class="odd">
 <td>R3</td>
-<td>HEAD 不一致、半注册 V35 导致折叠输入不可复现</td>
+<td>HEAD 不一致、半注册 V35 导致折叠输入不可复现；shallow 仓缺
+<code>1a8d1d94/4239d49</code> 对象</td>
 <td>高</td>
-<td>先 fetch 核实拓扑；V35 证据归档后二选一处置；折叠分支只从 verified
-develop 切出</td>
+<td>Phase 0 先在 fresh full clone fetch 核实拓扑（§9.1 命令）；V35 WIP
+全套证据归档；默认走精炼 A 不依赖 4239d49 对象存在（仅摘录 YAML hunk
+与归档文件）；折叠分支只从 verified <code>origin/develop</code>
+切出</td>
 </tr>
 <tr class="even">
 <td>R4</td>
-<td>归档遗漏（快照/down/发布清单/账本）或清单失真</td>
+<td>归档遗漏（快照/down/发布清单/账本/V35 WIP）或清单失真</td>
 <td>中高</td>
-<td>3.1 全量清单 + <code>sha256sum -c</code> + C1 只增提交 +
-标签双保险；RESTORE 演练</td>
+<td>3.1 全量清单（含 v1.1 V35 候选子树）+ <code>sha256sum -c</code> + C1
+只增提交 + 标签双保险；RESTORE 演练</td>
 </tr>
 <tr class="odd">
 <td>R5</td>
-<td>误把 M-003 语义修复、NCI 或其他 schema 变更夹带进折叠</td>
+<td>误把 M-003 以外的语义修复、NCI 或其他 schema
+变更夹带进折叠；或反过来漏掉 M-003 导致门仍红</td>
 <td>中高</td>
-<td>零语义差异为默认；catalog/索引 diff
-必须与折叠前一致；例外须用户批准并在 MANIFEST/CHANGELOG 单列；NCI 仍按
-AGENTS §5 禁落地</td>
+<td>v1.1 已批准的唯一语义差异＝M-003 索引 7 增 1
+删，MANIFEST/CHANGELOG/ADR 逐列名留痕；catalog diff 必须恰好等于 V35
+候选索引语句；其余 schema 变更一律禁止；NCI 仍按 AGENTS §5
+禁落地；两索引门 RC=0 为合并硬条件</td>
 </tr>
 <tr class="even">
+<td>R13</td>
+<td>从 4239d49 混合快照抽取 M-003 时夹带/不全（如漏抽
+<code>80_governance.yaml</code> 其他 hunk、误带
+M-001/M-004/env/夹具，或索引声明与 14 快照/四方言不一致）</td>
+<td>高</td>
+<td>仅允许
+<code>git show 4239d49 -- contracts/schema/80_governance.yaml</code>
+限定路径并人工评审索引段；应用后用
+<code>git diff 873c92b 4239d49 -- contracts/schema/80_governance.yaml</code>
+与归档 V35 SQL/14 快照做语义比对；7+1 逐项核验（含可空 FK、自引用
+FK、唯一约束保留）；C2 <code>git show --stat</code> 不得出现 YAML
+索引段与生成物之外文件；若无法证明抽取纯净则放弃 A 转 A′（正式 V35
+PR）</td>
+</tr>
+<tr class="odd">
 <td>R6</td>
 <td>四方言静态等价被误读为实机兼容（尤其 GaussDB/KingbaseES）</td>
 <td>中</td>
 <td>OPEN-API-112 不关闭；MySQL 8.4 实跑；国产库仅声明 PG
 复用部分适配</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td>R7</td>
 <td>E2E/集成既有红灯（F7/F8、syslog 窗口、13 个 integration
 失败、共享库污染）混淆折叠验收</td>
@@ -1556,28 +2003,28 @@ AGENTS §5 禁落地</td>
 <td>候选提交 +
 全新折叠库取证；前置独立修复；对照库同源证据；不调基线、不谎报全绿</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td>R8</td>
 <td>重建脚本误指生产或错误库</td>
 <td>高</td>
 <td>多重确认变量、<code>current_database()</code>
 精确比对、生产拒绝、强制 <code>pg_dump</code>、优先蓝/绿</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td>R9</td>
 <td>文档/生成物漏更新导致门禁或 RTM 漂移</td>
 <td>中</td>
 <td>第 8 节清单 + 全部生成器 <code>--check</code>；ADR/AGENTS/CHANGELOG
 同变更</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td>R10</td>
 <td>回滚未演练，备份不可用</td>
 <td>中高</td>
 <td>合并前标签旧链重放与 <code>pg_restore</code> 演练；记录 RTO；否则
 CHANGELOG 标注未验证</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td>R11</td>
 <td><code>db/archive/</code> 被活动门禁 glob 递归扫到导致误失败或旧 SQL
 触发 Rule 10/SQL 基线</td>
@@ -1586,7 +2033,7 @@ CHANGELOG 标注未验证</td>
 后实跑全部门禁；必要时为归档路径加显式排除（排除只针对归档根，不得放宽活动链规则），并在
 ADR/门禁注释说明</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td>R12</td>
 <td><code>StructureContentHash</code>/部署钉值/CI
 缓存与新镜像不一致</td>
@@ -1607,9 +2054,14 @@ ADR/门禁注释说明</td>
 <li>批准折叠纪元 ID <code>DEV-BASELINE-FOLD-20261221</code>、归档入库
 <code>db/archive/</code> 与本地标签命名；是否授权推送标签/远端分支与最终
 <code>--no-ff</code> 合并（本轮均未执行）。</li>
-<li>M-003 时机：折叠后
-<code>structure:V2</code>（推荐，零差异）还是折叠前补正式 V35（归档范围
-V1..V35）。</li>
+<li><del>M-003 时机：折叠后 <code>structure:V2</code> 还是折叠前补正式
+V35</del> <strong>v1.1
+已给最终裁定（待用户/评审批准）</strong>：默认采用精炼路径 A——M-003 的
+7+1 索引差量随折叠 C2 吸收进新 <code>structure:V1</code>，不保留折叠后
+<code>structure:V2</code>；仅当出现「已应用 V35 的共享库」或「要求独立
+DBA/EXPLAIN 评审」触发条件时切换条件化 A′（Phase 0 正式 V35，归档
+V1..V35）。原「折叠后 structure:V2」方案因活动集超过 2 units
+且折叠时点门仍红，不再推荐。</li>
 <li>共享 dev 库处置窗口与
 DSN/只读导出责任人；蓝/绿新库命名与保留期。</li>
 <li>是否把种子 V2 与纪元清单纳入 <code>deploy/release</code>
@@ -1646,6 +2098,18 @@ CLI：<code>scripts/gen_schema.py</code>（<code>--initialize-active-baseline</c
 与参数）。</li>
 <li>环境变量：<code>contracts/registries/env.yaml:1238-1241</code>（<code>ALLOW_CHECKSUM_DRIFT</code>）；<code>ALLOW_SCHEMA_RESET</code>
 未在该注册表检出。</li>
+<li>v1.1 V35/M-003
+证据（外部任务交付物，实施时复制进归档）：<code>V35-DELTA-SUMMARY.md</code>（631
+行，sha256
+<code>6cbbee08cb2b8beda9d35f0aab3b2ac401b9f0140bd3dddc2ab3eb6fe0f9594a</code>）；红测
+<code>TestMigrationsDeclareContiguousStructureChainAndSingleDataBaseline</code>（got
+36 / WIP 期望
+37）、<code>TestStructureSchemaFilesAreRegistered</code>（V35
+未注册）、<code>TestEmbeddedMigrationSetPlansCleanly</code>（expected
+35, actual
+34，<code>internal/bootstrap/migration_set_test.go:33-37</code>）；修复后门禁证据
+<code>logs/77-m003-fk-coverage-after.exit=0</code>、<code>logs/78-m003-redundant-index-after.exit=0</code>（175
+张表）。本工作区链尾实测为 V34、无 V35 文件。</li>
 </ul>
 <h2 id="附录-b本轮执行边界声明">附录 B：本轮执行边界声明</h2>
 <p>本轮仅进行只读盘点与本设计文档写入：未修改
@@ -1653,6 +2117,6 @@ CLI：<code>scripts/gen_schema.py</code>（<code>--initialize-active-baseline</c
 任何受控文件；未移动/删除迁移；未运行折叠脚本；未提交、合并、推送或打标签；未连接任何数据库。文中所有实施命令均为经代码核对的<strong>待执行设计</strong>，真实
 SHA、账本、测试与 E2E 结果以实施证据为准。</p>
 
-</article>
+</main>
 </body>
 </html>
