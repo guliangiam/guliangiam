@@ -2,7 +2,9 @@ package bootstrap
 
 import (
 	"context"
+	"net/http"
 	"os"
+	"sync"
 	"testing"
 	"time"
 
@@ -10,11 +12,35 @@ import (
 	domain "github.com/guliangiam/guliangiam/internal/domain/privacy"
 	postgresuow "github.com/guliangiam/guliangiam/internal/infra/postgres/uow"
 	"github.com/guliangiam/guliangiam/internal/platform/clock"
+	apperrors "github.com/guliangiam/guliangiam/internal/platform/errors"
 	platformuuid "github.com/guliangiam/guliangiam/internal/platform/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
+
+type dsarLifecycleClock struct {
+	mu  sync.Mutex
+	now time.Time
+}
+
+func newDSARLifecycleClock() *dsarLifecycleClock {
+	return &dsarLifecycleClock{now: time.Date(2026, 12, 22, 1, 0, 0, 0, time.UTC)}
+}
+
+func (c *dsarLifecycleClock) Now() time.Time {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.now
+}
+
+func (c *dsarLifecycleClock) Advance(d time.Duration) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.now = c.now.Add(d)
+}
+
+var _ clock.Clock = (*dsarLifecycleClock)(nil)
 
 // TestACPRIV001_DSARLifecyclePostgres is the real-database evidence for the six
 // DSAR request types: creation, SLA clock, state machine, immutable events and
@@ -40,7 +66,8 @@ ORDER BY u.created_at
 LIMIT 1`).Scan(&organizationID, &subjectID)
 	require.NoError(t, err)
 
-	service := appprivacy.NewService(clock.SystemClock{}, platformuuid.V7Generator{}, newPrivacyRunner(postgresuow.New(pool)))
+	lifecycleClock := newDSARLifecycleClock()
+	service := appprivacy.NewService(lifecycleClock, platformuuid.V7Generator{}, newPrivacyRunner(postgresuow.New(pool)))
 	requestTypes := []string{
 		domain.RequestTypeAccess,
 		domain.RequestTypeRectify,
@@ -80,11 +107,11 @@ WHERE organization_id = $1 AND subject_id = $2`, organizationID, subjectID)
 		})
 		require.NoError(t, err)
 		ids = append(ids, created.ID)
-		assert.WithinDuration(t, time.Now().Add(domain.SLABudget), created.SLADueAt, 10*time.Second)
+		assert.Equal(t, lifecycleClock.Now().Add(domain.SLABudget), created.SLADueAt)
 		assert.Equal(t, domain.StateReceived, created.State)
 
 		revision := created.Revision
-		for _, target := range []string{domain.StateVerifying, domain.StateInProgress, domain.StateFulfilled} {
+		for _, target := range []string{domain.StateVerifying, domain.StateInProgress} {
 			updated, err := service.Transition(ctx, appprivacy.TransitionDsarRequestCommand{
 				OrganizationID: organizationID,
 				ID:             created.ID,
@@ -96,6 +123,35 @@ WHERE organization_id = $1 AND subject_id = $2`, organizationID, subjectID)
 			assert.Equal(t, target, updated.State)
 			revision = updated.Revision
 		}
+
+		if requestType == domain.RequestTypeErase {
+			_, err = service.Transition(ctx, appprivacy.TransitionDsarRequestCommand{
+				OrganizationID: organizationID,
+				ID:             created.ID,
+				Target:         domain.StateFulfilled,
+				ActorID:        subjectID,
+				Revision:       revision,
+			})
+			require.Error(t, err)
+			var conflict *apperrors.Error
+			require.ErrorAs(t, err, &conflict)
+			assert.Equal(t, apperrors.CodeConflict, conflict.Code)
+			assert.Equal(t, http.StatusConflict, conflict.HTTPStatus())
+			assert.Contains(t, err.Error(), "cooling window is still open")
+
+			lifecycleClock.Advance(domain.CoolingWindow + time.Minute)
+		}
+
+		updated, err := service.Transition(ctx, appprivacy.TransitionDsarRequestCommand{
+			OrganizationID: organizationID,
+			ID:             created.ID,
+			Target:         domain.StateFulfilled,
+			ActorID:        subjectID,
+			Revision:       revision,
+		})
+		require.NoError(t, err)
+		assert.Equal(t, domain.StateFulfilled, updated.State)
+		revision = updated.Revision
 	}
 
 	for _, id := range ids {
