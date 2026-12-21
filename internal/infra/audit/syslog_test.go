@@ -3,6 +3,7 @@ package audit
 import (
 	"context"
 	"net"
+	"regexp"
 	"strconv"
 	"strings"
 	"testing"
@@ -44,6 +45,13 @@ func TestSyslogSink_FormatRFC5424(t *testing.T) {
 	assert.Contains(t, line, `"actor":"actor-1"`)
 }
 
+var rfc3164EnvelopeRE = regexp.MustCompile(
+	`^<\d{1,3}>(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) ` +
+		`(?: [1-9]|[12][0-9]|3[01]) ` +
+		`(?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9] ` +
+		`\S+ [^\[\]]+\[\d+\]: .+$`,
+)
+
 func TestSyslogSink_FormatRFC3164(t *testing.T) {
 	sink, err := NewSyslogSink(SyslogConfig{Host: "127.0.0.1", Port: 514, Format: "RFC 3164", Tag: "iam"})
 	require.NoError(t, err)
@@ -51,7 +59,51 @@ func TestSyslogSink_FormatRFC3164(t *testing.T) {
 	line := sink.format(Event{Type: "user.login", ActorID: "actor-1"})
 	assert.Contains(t, line, "<38>")
 	assert.Contains(t, line, "iam[")
-	assert.NotContains(t, line, "1 20", "RFC 3164 must not emit the RFC 5424 version field")
+	assert.Regexp(t, rfc3164EnvelopeRE, line, "RFC 3164 envelope must have a BSD timestamp, not an RFC 5424 version")
+}
+
+func TestRFC3164EnvelopeMatcherTimeBoundaries(t *testing.T) {
+	tests := []struct {
+		name  string
+		line  string
+		match bool
+	}{
+		{
+			name:  "evening December timestamp contains legacy false-positive substring",
+			line:  "<38>Dec 21 20:00:00 host iam[123]: user.login",
+			match: true,
+		},
+		{
+			name:  "single digit January day uses BSD space padding",
+			line:  "<38>Jan  1 00:00:00 host iam[123]: user.login",
+			match: true,
+		},
+		{
+			name:  "last day and last second",
+			line:  "<38>Mar 31 23:59:59 host iam[123]: user.login",
+			match: true,
+		},
+		{
+			name:  "RFC5424 versioned envelope is rejected",
+			line:  "<38>1 2026-12-21T20:00:00Z host iam 123 - user.login",
+			match: false,
+		},
+		{
+			name:  "missing seconds are rejected",
+			line:  "<38>Dec 21 20:00 host iam[123]: user.login",
+			match: false,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if tt.match {
+				assert.Regexp(t, rfc3164EnvelopeRE, tt.line)
+			} else {
+				assert.NotRegexp(t, rfc3164EnvelopeRE, tt.line)
+			}
+		})
+	}
 }
 
 func TestSyslogSink_MessageIDIsBounded(t *testing.T) {
