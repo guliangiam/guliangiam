@@ -72,6 +72,8 @@ indexes:
 - name: idx_authorization_codes_expires_at
   columns:
   - expires_at
+- { name: idx_authorization_codes_application_id, columns: [application_id] }
+- { name: idx_authorization_codes_user_id, columns: [user_id] }
 fk_constraints:
 - column: application_id
   ref_table: guliangiam.applications
@@ -149,6 +151,7 @@ indexes:
   - user_id
   - application_id
   predicate: revoked_at IS NULL
+- { name: idx_consents_organization_id, columns: [organization_id] }
 revision: true
 rls: true
 fk_constraints:
@@ -225,6 +228,9 @@ columns:
   type: BIGINT
   nullable: false
   default: '1'
+indexes:
+- { name: idx_device_auth_codes_organization_id, columns: [organization_id] }
+- { name: idx_device_auth_codes_user_id, columns: [user_id] }
 revision: true
 rls: true
 fk_constraints:
@@ -297,6 +303,10 @@ columns:
   type: BIGINT
   nullable: false
   default: '1'
+indexes:
+- { name: idx_qr_code_sessions_application_id, columns: [application_id] }
+- { name: idx_qr_code_sessions_organization_id, columns: [organization_id] }
+- { name: idx_qr_code_sessions_user_id, columns: [user_id] }
 revision: true
 rls: true
 fk_constraints:
@@ -357,6 +367,9 @@ columns:
   type: TIMESTAMPTZ
   nullable: false
   default: now()
+indexes:
+- { name: idx_web3_nonces_application_id, columns: [application_id] }
+- { name: idx_web3_nonces_organization_id, columns: [organization_id] }
 rls: true
 fk_constraints:
 - column: application_id
@@ -414,6 +427,8 @@ columns:
   type: BIGINT
   nullable: false
   default: '1'
+indexes:
+- { name: idx_face_id_sessions_user_id, columns: [user_id] }
 revision: true
 fk_constraints:
 - column: user_id
@@ -469,6 +484,8 @@ columns:
   type: BOOLEAN
   nullable: false
   default: 'FALSE'
+indexes:
+- { name: idx_cas_tickets_user_id, columns: [user_id] }
 fk_constraints:
 - column: user_id
   ref_table: guliangiam.users
@@ -517,6 +534,8 @@ columns:
   type: TIMESTAMPTZ
   nullable: false
   default: now()
+indexes:
+- { name: idx_kerberos_tickets_user_id, columns: [user_id] }
 fk_constraints:
 - column: user_id
   ref_table: guliangiam.users

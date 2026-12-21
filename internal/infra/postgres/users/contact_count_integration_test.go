@@ -45,9 +45,10 @@ func TestLoginContactCounts_RealDB(t *testing.T) {
 		require.NoError(t, err)
 		email := sharedEmail
 		if i == 1 {
-			// The active unique index is case-sensitive; mixed case is the
-			// historical duplicate path tracked by OPEN-API-109.
-			email = strings.ToUpper(sharedEmail)
+			// V31 把唯一索引改为 (organization_id, lower(email))，大小写变体已无法共存
+			// （OPEN-API-109 的大小写重复路径由此关闭）。第二个账号保留用于电话维度的
+			// 多账号计数，邮箱维度改用不同地址。
+			email = "second-" + orgID[:8] + "@example.test"
 		}
 		_, err = pool.Exec(ctx, `INSERT INTO guliangiam.user_profiles (user_id, email, phone) VALUES ($1, $2, $3)`, userID, email, sharedPhone)
 		require.NoError(t, err)
@@ -71,7 +72,14 @@ func TestLoginContactCounts_RealDB(t *testing.T) {
 	repo := NewRepository(pool)
 	emailCount, err := repo.CountLoginEmailUsers(ctx, orgID, strings.ToUpper(sharedEmail))
 	require.NoError(t, err)
-	require.Equal(t, int64(2), emailCount)
+	require.Equal(t, int64(1), emailCount, "case-insensitive uniqueness per organization leaves exactly one profile")
+
+	rejectID := uuid.NewString()
+	_, err = pool.Exec(ctx, `INSERT INTO guliangiam.users (id, organization_id, username) VALUES ($1, $2, $3)`, rejectID, orgID, "reject-"+rejectID[:8])
+	require.NoError(t, err)
+	_, err = pool.Exec(ctx, `INSERT INTO guliangiam.user_profiles (user_id, email, phone) VALUES ($1, $2, $3)`, rejectID, strings.ToUpper(sharedEmail), "+8613700000001")
+	require.Error(t, err, "mixed-case duplicate email must stay rejected after V31")
+	require.Contains(t, err.Error(), "uq_user_profiles_email_active")
 	phoneCount, err := repo.CountLoginPhoneUsers(ctx, orgID, []string{sharedPhone, "139" + strings.ReplaceAll(orgID, "-", "")[:8]})
 	require.NoError(t, err)
 	require.Equal(t, int64(3), phoneCount, "two E.164 rows and one local-spelling row are three distinct users")

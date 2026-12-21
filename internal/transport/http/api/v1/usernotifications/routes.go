@@ -14,6 +14,7 @@ func Routes() []route.Definition {
 		{Method: "POST", Pattern: "/api/v1/me/notifications/{id}/read", OperationID: "MarkMyNotificationRead", Summary: "Mark one notification as read", Permission: "public", Surface: route.SurfaceManagement},
 		{Method: "POST", Pattern: "/api/v1/me/notifications/{id}/unread", OperationID: "MarkMyNotificationUnread", Summary: "Mark one notification as unread", Permission: "public", Surface: route.SurfaceManagement},
 		{Method: "POST", Pattern: "/api/v1/me/notifications/read-all", OperationID: "MarkAllMyNotificationsRead", Summary: "Mark all notifications as read", Permission: "public", Surface: route.SurfaceManagement},
+		{Method: "POST", Pattern: "/api/v1/me/notifications/batch-read", OperationID: "BatchMarkMyNotificationsRead", Summary: "Mark selected notifications as read in one request", Permission: "public", Surface: route.SurfaceManagement},
 		{Method: "DELETE", Pattern: "/api/v1/me/notifications/{id}", OperationID: "DeleteMyNotification", Summary: "Delete one notification", Permission: "public", Surface: route.SurfaceManagement, SuccessStatus: 204},
 		{Method: "POST", Pattern: "/api/v1/me/notifications/batch-delete", OperationID: "BatchDeleteMyNotifications", Summary: "Delete multiple notifications", Permission: "public", Surface: route.SurfaceManagement},
 		{Method: "GET", Pattern: "/api/v1/me/notifications/{id}/replies", OperationID: "ListMyNotificationReplies", Summary: "List replies on a notification", Permission: "public", Surface: route.SurfaceManagement},

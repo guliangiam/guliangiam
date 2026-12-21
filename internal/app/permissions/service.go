@@ -236,7 +236,11 @@ func (s *Service) UpdatePolicies(ctx context.Context, organizationID, permission
 		if len(p.Rules) == 0 {
 			continue
 		}
-		if err := s.CasbinManager.AddPolicy(enforcerID, modelText, p.Rules); err != nil {
+		ptype := p.PType
+		if ptype == "" {
+			ptype = "p"
+		}
+		if err := s.CasbinManager.AddPolicy(enforcerID, modelText, ptype, p.Rules); err != nil {
 			return apperrors.NewInternal("failed to add policy: " + err.Error())
 		}
 	}

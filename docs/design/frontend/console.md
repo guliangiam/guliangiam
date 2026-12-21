@@ -1,21 +1,23 @@
 ---
 doc_id: GL-IAM-DES-009
 title: 管理控制台：路由、状态、API、权限、i18n 与交互测试
-version: 1.0.0
+version: 1.1.0
 status: draft
 owner: 前端技术负责人
 approver: null
-baseline: b90e114
+baseline: e62079af
 upstream:
 - GL-IAM-DES-001
 downstream:
+- GL-IAM-DES-014
+- GL-IAM-DES-015
+- GL-IAM-DES-016
 - GL-IAM-TST-001
 related:
 - docs/requirements/functional.md
 - docs/requirements/non-functional.md
 - docs/architecture/security-architecture.md
 - docs/architecture/observability.md
-- .trae/documents/sdlc-evidence/frontend-delivery-history.md
 - web/src/app/router/router.tsx
 - web/src/features/navigation/menu.tsx
 - web/src/shared/api/http.ts
@@ -43,7 +45,10 @@ classification: internal
 
 | 版本 | 日期 | 编制/修改角色 | 修改说明 | 评审/批准 |
 |---|---|---|---|---|
+| 1.0.2 | 2026-12-19 | 文档工程师 | front matter `downstream` 补 UX 设计文档引用（DES-014/015/016），闭合双向追溯；无正文语义变更 | 待评审 |
 | 1.0.0 | 2026-12-13 | 前端技术负责人 | 建立控制台路由、菜单、会话与服务端状态、API 错误、权限、i18n、表单和测试设计 | 待评审 |
+| 1.0.1 | 2026-12-19 | 架构负责人 | 移除未入库的过程证据引用，改为文字说明，不影响结论语义 | 待评审 |
+| 1.1.0 | 2026-12-20 | 架构负责人 | 增加通知模板中心、渠道策略、投递台账与绑定验证的页面合同指针（DES-017） | 待评审 |
 
 ## 1. 范围与需求映射
 
@@ -79,6 +84,20 @@ ADR-032 的 Controller/View 分离以 `UsersPage.tsx`、`useUsersPageController.
 | 系统/个人 | `account`、`system-info`、`theme-editor`、`i18n`、`swagger`、`shortcuts`、`migration` | 个人资料/密码/MFA/Passkey/会话/同意、系统姿态、翻译、API 文档和受控迁移辅助；系统信息与迁移页不得暴露秘密、DSN 或任意 SQL 执行入口 |
 
 页面目录存在不代表每个按钮已接通。路由覆盖、菜单可达、控件 wiring、帮助键、表单详情模式和真实写旅程是不同检查层，必须分别保留证据。
+
+### 2.1 通知域的页面合同
+
+`[代码事实]` 当前通知相关页面为 `web/src/pages/notifications/NotificationInboxPage.tsx`（个人收件箱，含“通知偏好”“渠道绑定”两个页签）、`NotificationListPage.tsx`（管理面投递台账）与 `web/src/pages/notification-providers/`（Provider 表单，含渠道专属字段）。`[目标设计]` 通知重构需要新增或扩展以下界面，详细交互与数据合同见 [DES-017](../infrastructure/notification.md)：
+
+| 页面 | 角色 | 关键约束 |
+|---|---|---|
+| 模板中心 | 租户管理员 | 版本列表与状态机（草稿/审校/发布/下线）、变量 schema 编辑、按 locale 预览；发布需二次确认并展示差异 |
+| 渠道策略 | 租户管理员 | 按事件键配置渠道顺序与必达补充；只允许在平台默认范围内收窄或重排，不得关闭平台强制必达项 |
+| 投递台账与重放 | 运维/管理员 | 状态、尝试次数、Provider、错误分类筛选；重放必须填原因并二次确认；列表只显示掩码目标 |
+| 绑定验证 | 最终用户 | 发起绑定→跳转渠道授权/回填校验码→展示验证结果；未验证绑定不得显示为可用 |
+| 事件级订阅 | 最终用户 | 按事件与渠道的开关，必达类别置灰并给出原因说明 |
+
+前端硬性要求：写操作必须可提交、可反馈、可刷新；掩码字段回写不得把掩码值当新密钥提交；错误码需映射到具体提示而非通用失败；新增文案必须进入 i18n 并保留帮助提示。
 
 ## 3. 路由、懒加载与菜单
 

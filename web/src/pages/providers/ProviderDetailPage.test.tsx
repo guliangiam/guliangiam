@@ -325,7 +325,7 @@ describe("ProviderDetailPage", () => {
     expect(mockGetOrganizationOptions).toHaveBeenCalled();
   });
 
-  it("renders one main heading and five section navigation links", async () => {
+  it("renders one main heading and seven section navigation links", async () => {
     mockGetProvider.mockResolvedValue(providerDetail());
 
     renderPage();
@@ -344,8 +344,10 @@ describe("ProviderDetailPage", () => {
       "provider.basicInfo",
       "provider.credentials",
       "provider.dynamicFields",
+      "provider.policySection",
       "provider.userMapping",
       "provider.authSwitches",
+      "provider.testSection",
     ]);
   });
 
@@ -782,7 +784,7 @@ describe("ProviderDetailPage", () => {
     expect(screen.getByLabelText("provider.customLogo")).toHaveValue(
       "https://cdn.example.com/logo.svg",
     );
-    expect(screen.getByLabelText("provider.state")).toBeInTheDocument();
+    expect(screen.getByLabelText("provider.policyLoginEnabled")).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "save-provider" }));
 

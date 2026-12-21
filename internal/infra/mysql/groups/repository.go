@@ -4,9 +4,9 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
-	"fmt"
 
 	domain "github.com/guliangiam/guliangiam/internal/domain/groups"
+	mysqlquerykit "github.com/guliangiam/guliangiam/internal/infra/mysql/querykit"
 	mysqlshared "github.com/guliangiam/guliangiam/internal/infra/mysql/shared"
 	apperrors "github.com/guliangiam/guliangiam/internal/platform/errors"
 	platformsorting "github.com/guliangiam/guliangiam/internal/platform/sorting"
@@ -121,8 +121,12 @@ func (r Repository) List(ctx context.Context, query domain.ListQuery) ([]*domain
 		return nil, 0, err
 	}
 
-	listArgs := append(append([]interface{}{}, countArgs...), limit, offset)
-	listSQL := fmt.Sprintf("%s%s %s LIMIT ? OFFSET ?", queryListGroups, filterClause, orderBy)
+	// 分页窗口由共享语句模型渲染：MySQL 用 ? 占位符，序号由 Window 自己数，
+	// 不再用 fmt.Sprintf 拼 LIMIT/OFFSET。
+	window := mysqlquerykit.NewWindow().WithLimit(limit).WithOffset(offset)
+	pagingClause, pagingArgs, _ := window.SQLWith(mysqlquerykit.MySQL, 10+len(filterArgs))
+	listSQL := queryListGroups + filterClause + " " + orderBy + pagingClause
+	listArgs := append(append([]interface{}{}, countArgs...), pagingArgs...)
 	rows, err := r.db.QueryContext(ctx, listSQL, listArgs...)
 	if err != nil {
 		return nil, 0, err

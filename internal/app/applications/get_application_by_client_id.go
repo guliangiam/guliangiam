@@ -34,5 +34,12 @@ func (s *Service) GetApplicationPublicByClientID(ctx context.Context, clientID s
 		return nil, apperrors.NewNotFound("application not found by client_id: " + clientID)
 	}
 
-	return toPublicDetail(application), nil
+	// 组织级停用位同样参与四态判定（§4.5 取严）；应用行自带可信 organization_id，
+	// 按 ID 读取组织，不使用请求入参。组织行缺失（外键不应允许）不阻断发现读。
+	organizationDisableSignin := false
+	if organization, orgErr := s.UOW.Organizations().GetByID(tenantctx.System(ctx), application.OrganizationID); orgErr == nil {
+		organizationDisableSignin = organization.DisableSignin
+	}
+
+	return toPublicDetail(application, organizationDisableSignin), nil
 }

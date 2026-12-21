@@ -1,0 +1,2269 @@
+From c8b3dde9b3c97de244f6ccf418d9ff2b0287350f Mon Sep 17 00:00:00 2001
+From: "trae-solo-agent [origin=trae_team]" <solo-agent@trae.ai>
+Date: Sat, 19 Dec 2026 19:28:22 +0800
+Subject: [PATCH 28/32] =?UTF-8?q?refactor(db):=20=E6=94=B6=E5=8F=A3=20post?=
+ =?UTF-8?q?gres=20=E5=89=A9=E4=BD=99=E5=8A=A8=E6=80=81=20SQL=20=E5=88=B0?=
+ =?UTF-8?q?=20querykit?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+- querykit 新增 Formatter（PG $n / MySQL ?）、Stmt（序号与参数同源）、
+  Window（可选 LIMIT/OFFSET）、InList、SelectItem/Expr/Literal、Join
+- scim 过滤与分页、risk 三个列表、regions 批量 IN、providers IN、
+  pii/cryptopayload 维护作业、rebac 多行 CTE、groups 分页、users 列搜索
+  全部改为 querykit 装配，不再用 fmt.Sprintf 数占位符
+- 删除无调用方的 shared.ApplyCursorPagination（含 3 处动态 SQL 点）
+- 补齐 querykit 单测：Stmt 序号/引用越界、方言占位符、IN 列表、
+  Window 可选边界、表达式与联表渲染
+---
+ .../infra/postgres/cryptopayload/source.go    |  54 ++--
+ internal/infra/postgres/groups/repository.go  |  11 +-
+ internal/infra/postgres/pii/backfill_job.go   |  84 +++---
+ .../infra/postgres/providers/repository.go    |  12 +-
+ internal/infra/postgres/providers/sql.go      |  14 +-
+ internal/infra/postgres/querykit/expr.go      | 205 ++++++++++++++
+ internal/infra/postgres/querykit/expr_test.go | 127 +++++++++
+ internal/infra/postgres/querykit/filter.go    |  18 +-
+ internal/infra/postgres/querykit/format.go    | 256 ++++++++++++++++++
+ .../infra/postgres/querykit/format_test.go    | 165 +++++++++++
+ internal/infra/postgres/querykit/ident.go     |  11 +-
+ .../infra/postgres/querykit/ident_test.go     |   2 +-
+ internal/infra/postgres/querykit/query.go     | 108 +++++++-
+ internal/infra/postgres/querykit/window.go    |  63 +++++
+ internal/infra/postgres/rebac/batch.go        |  57 ++--
+ internal/infra/postgres/regions/repository.go |  56 ++--
+ internal/infra/postgres/risk/repository.go    | 147 +++++-----
+ .../infra/postgres/risk/repository_test.go    |   4 +-
+ internal/infra/postgres/risk/sql.go           |  16 --
+ internal/infra/postgres/scim/filter.go        |  57 ++--
+ .../infra/postgres/scim/group_repository.go   |  23 +-
+ .../infra/postgres/scim/schema_repository.go  |  22 +-
+ .../infra/postgres/scim/user_repository.go    |  23 +-
+ .../postgres/shared/cursor_pagination.go      |  34 ---
+ .../infra/postgres/shared/dynamic_clause.go   |  21 +-
+ .../infra/postgres/users/repository_list.go   |  31 ++-
+ 26 files changed, 1257 insertions(+), 364 deletions(-)
+ create mode 100644 internal/infra/postgres/querykit/expr.go
+ create mode 100644 internal/infra/postgres/querykit/expr_test.go
+ create mode 100644 internal/infra/postgres/querykit/format.go
+ create mode 100644 internal/infra/postgres/querykit/format_test.go
+ create mode 100644 internal/infra/postgres/querykit/window.go
+ delete mode 100644 internal/infra/postgres/shared/cursor_pagination.go
+
+diff --git a/internal/infra/postgres/cryptopayload/source.go b/internal/infra/postgres/cryptopayload/source.go
+index 6b9b15c..3add238 100644
+--- a/internal/infra/postgres/cryptopayload/source.go
++++ b/internal/infra/postgres/cryptopayload/source.go
+@@ -8,8 +8,8 @@ package cryptopayload
+ import (
+ 	"context"
+ 	"database/sql"
+-	"fmt"
+ 
++	"github.com/guliangiam/guliangiam/internal/infra/postgres/querykit"
+ 	"github.com/guliangiam/guliangiam/internal/platform/crypto"
+ 	apperrors "github.com/guliangiam/guliangiam/internal/platform/errors"
+ )
+@@ -43,7 +43,10 @@ func (s Source) FetchPayloadBatch(ctx context.Context, batch crypto.PayloadBatch
+ 		return nil, apperrors.NewInternal("payload batch source requires a database")
+ 	}
+ 
+-	query, args := payloadBatchQuery(batch)
++	query, args, err := payloadBatchQuery(batch)
++	if err != nil {
++		return nil, apperrors.WrapInternalf(err, "scan %s.%s", batch.Table, batch.Column)
++	}
+ 	rows, err := s.db.QueryContext(ctx, query, args...)
+ 	if err != nil {
+ 		return nil, apperrors.WrapInternalf(err, "scan %s.%s", batch.Table, batch.Column)
+@@ -70,19 +73,23 @@ func (s Source) FetchPayloadBatch(ctx context.Context, batch crypto.PayloadBatch
+ 	return out, nil
+ }
+ 
+-func payloadBatchQuery(batch crypto.PayloadBatch) (string, []any) {
+-	if batch.AfterPK == "" {
+-		// #nosec G201 -- identifiers validated by FetchPayloadBatch via EncryptedColumn.Validate().
+-		return fmt.Sprintf(
+-			`SELECT %s, %s FROM %s ORDER BY %s ASC LIMIT $1`,
+-			batch.PKColumn, batch.Column, batch.Table, batch.PKColumn,
+-		), []any{batch.Limit}
++// payloadBatchQuery 渲染 keyset 扫描语句：表/列名来自 schema 注册表（经
++// EncryptedColumn.Validate 校验），值全部绑定为参数，游标谓词按需追加。
++func payloadBatchQuery(batch crypto.PayloadBatch) (string, []any, error) {
++	stmt := querykit.NewStmt(querykit.Postgres)
++	stmt.Write("SELECT ").Ident(batch.PKColumn).Write(", ").Ident(batch.Column).
++		Write(" FROM ").Ident(batch.Table)
++	if batch.AfterPK != "" {
++		stmt.Write(" WHERE ").Ident(batch.PKColumn).Write(" > ")
++		stmt.Bind(batch.AfterPK)
+ 	}
+-	// #nosec G201 -- identifiers validated by FetchPayloadBatch via EncryptedColumn.Validate().
+-	return fmt.Sprintf(
+-		`SELECT %s, %s FROM %s WHERE %s > $1 ORDER BY %s ASC LIMIT $2`,
+-		batch.PKColumn, batch.Column, batch.Table, batch.PKColumn, batch.PKColumn,
+-	), []any{batch.AfterPK, batch.Limit}
++	stmt.Write(" ORDER BY ").Ident(batch.PKColumn).Write(" ASC LIMIT ")
++	stmt.Bind(batch.Limit)
++	if err := stmt.Err(); err != nil {
++		return "", nil, err
++	}
++	statement, args := stmt.SQL()
++	return statement, args, nil
+ }
+ 
+ // UpdateSealedPayload performs the single-row compare-and-swap the sealed
+@@ -102,12 +109,19 @@ func (s Source) UpdateSealedPayload(ctx context.Context, write crypto.SealedPayl
+ 		return 0, apperrors.NewInvalidArgument("sealed payload replacement must be a non-empty token")
+ 	}
+ 
+-	// #nosec G201 -- identifiers validated by SealedPayloadColumn.Validate().
+-	query := fmt.Sprintf(
+-		`UPDATE %s SET %s = $1 WHERE %s = $2 AND %s = $3`,
+-		col.Table, col.Column, col.PKColumn, col.Column,
+-	)
+-	result, err := s.db.ExecContext(ctx, query, write.Sealed, write.PK, write.Expected)
++	// 比较并替换：谓词比对完整旧值，并发写入者获胜。
++	stmt := querykit.NewStmt(querykit.Postgres)
++	stmt.Write("UPDATE ").Ident(col.Table).Write(" SET ").Ident(col.Column).Write(" = ")
++	stmt.Bind(write.Sealed)
++	stmt.Write(" WHERE ").Ident(col.PKColumn).Write(" = ")
++	stmt.Bind(write.PK)
++	stmt.Write(" AND ").Ident(col.Column).Write(" = ")
++	stmt.Bind(write.Expected)
++	if err := stmt.Err(); err != nil {
++		return 0, apperrors.WrapInternalf(err, "update %s.%s", col.Table, col.Column)
++	}
++	query, args := stmt.SQL()
++	result, err := s.db.ExecContext(ctx, query, args...)
+ 	if err != nil {
+ 		return 0, apperrors.WrapInternalf(err, "update %s.%s", col.Table, col.Column)
+ 	}
+diff --git a/internal/infra/postgres/groups/repository.go b/internal/infra/postgres/groups/repository.go
+index 6a3ca20..be63f83 100644
+--- a/internal/infra/postgres/groups/repository.go
++++ b/internal/infra/postgres/groups/repository.go
+@@ -3,10 +3,10 @@ package groups
+ import (
+ 	"context"
+ 	"errors"
+-	"fmt"
+ 	"strings"
+ 
+ 	domain "github.com/guliangiam/guliangiam/internal/domain/groups"
++	"github.com/guliangiam/guliangiam/internal/infra/postgres/querykit"
+ 	"github.com/guliangiam/guliangiam/internal/infra/postgres/shared"
+ 	apperrors "github.com/guliangiam/guliangiam/internal/platform/errors"
+ 	platformsorting "github.com/guliangiam/guliangiam/internal/platform/sorting"
+@@ -85,11 +85,14 @@ func (r Repository) List(ctx context.Context, query domain.ListQuery) ([]*domain
+ 	if err != nil {
+ 		return nil, 0, err
+ 	}
+-	limitOrdinal := 5 + len(filterArgs)
+-	listSQL := fmt.Sprintf("%s%s %s LIMIT $%d OFFSET $%d", queryListGroups, filterClause, orderBy, limitOrdinal, limitOrdinal+1)
++	// 分页窗口由 querykit.Window 绑定为 $N：LIMIT 仍用镜像侧的 500 上限与
++	// shared.PageOffset，语义不变；序号由 Window 自己数，不再手写 Sprintf。
++	window := querykit.NewWindow().WithLimit(shared.ClampPageSize(query.PageSize)).WithOffset(offset)
++	limitClause, pageArgs, _ := window.SQL(5 + len(filterArgs))
++	listSQL := queryListGroups + filterClause + " " + orderBy + limitClause
+ 	args := []any{query.OrganizationID, query.Keyword, query.Status, query.Type}
+ 	args = append(args, filterArgs...)
+-	args = append(args, shared.ClampPageSize(query.PageSize), offset)
++	args = append(args, pageArgs...)
+ 	rows, err := r.db.Query(ctx, listSQL, args...)
+ 	if err != nil {
+ 		return nil, 0, err
+diff --git a/internal/infra/postgres/pii/backfill_job.go b/internal/infra/postgres/pii/backfill_job.go
+index 6d9385a..def4c14 100644
+--- a/internal/infra/postgres/pii/backfill_job.go
++++ b/internal/infra/postgres/pii/backfill_job.go
+@@ -5,10 +5,10 @@ package pii
+ import (
+ 	"context"
+ 	"database/sql"
+-	"fmt"
+ 	"log/slog"
+ 	"time"
+ 
++	"github.com/guliangiam/guliangiam/internal/infra/postgres/querykit"
+ 	"github.com/guliangiam/guliangiam/internal/platform/crypto"
+ 	apperrors "github.com/guliangiam/guliangiam/internal/platform/errors"
+ )
+@@ -241,25 +241,22 @@ type sealedStateRow struct {
+ }
+ 
+ func fetchUnsealedRows(ctx context.Context, db *sql.DB, col crypto.LegacySealedColumn, cursor string, batchSize int) ([]legacySealedRow, error) {
+-	var (
+-		rows *sql.Rows
+-		err  error
+-	)
+-	if cursor == "" {
+-		// The first batch omits the cursor predicate: comparing a UUID PK with
+-		// an empty string makes PostgreSQL reject the query.
+-		// #nosec G201 -- identifiers validated by col.Validate().
+-		rows, err = db.QueryContext(ctx, fmt.Sprintf(
+-			`SELECT %s, %s::text FROM %s WHERE %s IS NULL AND COALESCE(%s::text, '') <> '' ORDER BY %s ASC LIMIT $1`,
+-			col.PKColumn, col.SourceColumn, col.Table, col.TargetColumn, col.SourceColumn, col.PKColumn,
+-		), batchSize)
+-	} else {
+-		// #nosec G201 -- identifiers validated by col.Validate().
+-		rows, err = db.QueryContext(ctx, fmt.Sprintf(
+-			`SELECT %s, %s::text FROM %s WHERE %s IS NULL AND COALESCE(%s::text, '') <> '' AND %s > $1 ORDER BY %s ASC LIMIT $2`,
+-			col.PKColumn, col.SourceColumn, col.Table, col.TargetColumn, col.SourceColumn, col.PKColumn, col.PKColumn,
+-		), cursor, batchSize)
++	// 目标表/列来自 schema 配置而非请求；标识符经 querykit.Stmt.Ident 校验，
++	// 值全部绑定为参数，游标谓词按需追加（空游标不能与 uuid 比较）。
++	stmt := querykit.NewStmt(querykit.Postgres)
++	stmt.Write("SELECT ").Ident(col.PKColumn).Write(", ").Ident(col.SourceColumn).Write("::text FROM ").Ident(col.Table).
++		Write(" WHERE ").Ident(col.TargetColumn).Write(" IS NULL AND COALESCE(").Ident(col.SourceColumn).Write("::text, '') <> ''")
++	if cursor != "" {
++		stmt.Write(" AND ").Ident(col.PKColumn).Write(" > ")
++		stmt.Bind(cursor)
+ 	}
++	stmt.Write(" ORDER BY ").Ident(col.PKColumn).Write(" ASC LIMIT ")
++	stmt.Bind(batchSize)
++	if err := stmt.Err(); err != nil {
++		return nil, apperrors.WrapInternalf(err, "scan %s.%s", col.Table, col.TargetColumn)
++	}
++	statement, args := stmt.SQL()
++	rows, err := db.QueryContext(ctx, statement, args...)
+ 	if err != nil {
+ 		return nil, apperrors.WrapInternalf(err, "scan %s.%s", col.Table, col.TargetColumn)
+ 	}
+@@ -283,23 +280,23 @@ func fetchUnsealedRows(ctx context.Context, db *sql.DB, col crypto.LegacySealedC
+ }
+ 
+ func fetchSealedStateRows(ctx context.Context, db *sql.DB, col crypto.LegacySealedColumn, cursor string, batchSize int) ([]sealedStateRow, error) {
+-	var (
+-		rows *sql.Rows
+-		err  error
+-	)
+-	if cursor == "" {
+-		// #nosec G201 -- identifiers validated by col.Validate().
+-		rows, err = db.QueryContext(ctx, fmt.Sprintf(
+-			`SELECT %s, COALESCE(%s::text, ''), %s FROM %s WHERE (COALESCE(%s::text, '') <> '' OR %s IS NOT NULL) ORDER BY %s ASC LIMIT $1`,
+-			col.PKColumn, col.SourceColumn, col.TargetColumn, col.Table, col.SourceColumn, col.TargetColumn, col.PKColumn,
+-		), batchSize)
+-	} else {
+-		// #nosec G201 -- identifiers validated by col.Validate().
+-		rows, err = db.QueryContext(ctx, fmt.Sprintf(
+-			`SELECT %s, COALESCE(%s::text, ''), %s FROM %s WHERE (COALESCE(%s::text, '') <> '' OR %s IS NOT NULL) AND %s > $1 ORDER BY %s ASC LIMIT $2`,
+-			col.PKColumn, col.SourceColumn, col.TargetColumn, col.Table, col.SourceColumn, col.TargetColumn, col.PKColumn, col.PKColumn,
+-		), cursor, batchSize)
++	// 同 fetchUnsealedRows：标识符校验 + 参数绑定，游标谓词按需追加。
++	stmt := querykit.NewStmt(querykit.Postgres)
++	stmt.Write("SELECT ").Ident(col.PKColumn).Write(", COALESCE(").Ident(col.SourceColumn).Write("::text, ''), ").
++		Ident(col.TargetColumn).Write(" FROM ").Ident(col.Table).
++		Write(" WHERE (COALESCE(").Ident(col.SourceColumn).Write("::text, '') <> '' OR ").
++		Ident(col.TargetColumn).Write(" IS NOT NULL)")
++	if cursor != "" {
++		stmt.Write(" AND ").Ident(col.PKColumn).Write(" > ")
++		stmt.Bind(cursor)
++	}
++	stmt.Write(" ORDER BY ").Ident(col.PKColumn).Write(" ASC LIMIT ")
++	stmt.Bind(batchSize)
++	if err := stmt.Err(); err != nil {
++		return nil, apperrors.WrapInternalf(err, "scan %s.%s", col.Table, col.TargetColumn)
+ 	}
++	statement, args := stmt.SQL()
++	rows, err := db.QueryContext(ctx, statement, args...)
+ 	if err != nil {
+ 		return nil, apperrors.WrapInternalf(err, "scan %s.%s", col.Table, col.TargetColumn)
+ 	}
+@@ -325,11 +322,18 @@ func fetchSealedStateRows(ctx context.Context, db *sql.DB, col crypto.LegacySeal
+ // updateSealedRow commits one compare-and-swap: the target must still be NULL,
+ // so an existing ciphertext is never overwritten. Zero affected rows is a skip.
+ func updateSealedRow(ctx context.Context, db *sql.DB, col crypto.LegacySealedColumn, pk, sealed string) (int64, error) {
+-	// #nosec G201 -- identifiers validated by col.Validate().
+-	result, err := db.ExecContext(ctx, fmt.Sprintf(
+-		`UPDATE %s SET %s = $1 WHERE %s = $2 AND %s IS NULL`,
+-		col.Table, col.TargetColumn, col.PKColumn, col.TargetColumn,
+-	), sealed, pk)
++	// 比较并写入：目标列仍为 NULL 才更新，已存在的密文永不被覆盖。
++	stmt := querykit.NewStmt(querykit.Postgres)
++	stmt.Write("UPDATE ").Ident(col.Table).Write(" SET ").Ident(col.TargetColumn).Write(" = ")
++	stmt.Bind(sealed)
++	stmt.Write(" WHERE ").Ident(col.PKColumn).Write(" = ")
++	stmt.Bind(pk)
++	stmt.Write(" AND ").Ident(col.TargetColumn).Write(" IS NULL")
++	if err := stmt.Err(); err != nil {
++		return 0, apperrors.WrapInternalf(err, "update %s.%s", col.Table, col.TargetColumn)
++	}
++	statement, args := stmt.SQL()
++	result, err := db.ExecContext(ctx, statement, args...)
+ 	if err != nil {
+ 		return 0, apperrors.WrapInternalf(err, "update %s.%s", col.Table, col.TargetColumn)
+ 	}
+diff --git a/internal/infra/postgres/providers/repository.go b/internal/infra/postgres/providers/repository.go
+index 28b0b8c..aec0afc 100644
+--- a/internal/infra/postgres/providers/repository.go
++++ b/internal/infra/postgres/providers/repository.go
+@@ -6,6 +6,7 @@ import (
+ 	"time"
+ 
+ 	domain "github.com/guliangiam/guliangiam/internal/domain/providers"
++	"github.com/guliangiam/guliangiam/internal/infra/postgres/querykit"
+ 	"github.com/guliangiam/guliangiam/internal/infra/postgres/shared"
+ 	apperrors "github.com/guliangiam/guliangiam/internal/platform/errors"
+ 	"github.com/jackc/pgx/v5"
+@@ -163,12 +164,13 @@ func (r Repository) ListConfigsByType(ctx context.Context, providerIDs []string,
+ 	if len(providerIDs) == 0 {
+ 		return items, nil
+ 	}
+-	args := make([]any, 0, len(providerIDs)+1)
+-	args = append(args, configType)
+-	for _, providerID := range providerIDs {
+-		args = append(args, providerID)
++	placeholders, listArgs, _, err := querykit.InList(querykit.Postgres, 2, providerIDs, "uuid")
++	if err != nil {
++		return nil, err
+ 	}
+-	rows, err := r.db.Query(ctx, buildListProviderConfigsByTypeQuery(len(providerIDs)), args...)
++	statement := queryListProviderConfigsByTypePrefix + placeholders + ") ORDER BY provider_id"
++	args := append([]any{configType}, listArgs...)
++	rows, err := r.db.Query(ctx, statement, args...)
+ 	if err != nil {
+ 		return nil, apperrors.NewInternal("list provider configs by type")
+ 	}
+diff --git a/internal/infra/postgres/providers/sql.go b/internal/infra/postgres/providers/sql.go
+index 8b05987..21d4681 100644
+--- a/internal/infra/postgres/providers/sql.go
++++ b/internal/infra/postgres/providers/sql.go
+@@ -1,10 +1,5 @@
+ package providers
+ 
+-import (
+-	"fmt"
+-	"strings"
+-)
+-
+ const (
+ 	queryGetProviderByID = `
+ SELECT id, organization_id, name, display_name, category, provider_type, COALESCE(sub_type, ''), COALESCE(method, ''), client_id, client_secret, COALESCE(client_id2, ''), COALESCE(client_secret2, ''), COALESCE(provider_url, ''), COALESCE(auth_url, ''), COALESCE(token_url, ''), COALESCE(user_info_url, ''), COALESCE(callback_url, ''), COALESCE(signing_alg, ''), COALESCE(scopes, '{}'), COALESCE(idp_entity_id, ''), COALESCE(sso_url, ''), COALESCE(slo_url, ''), COALESCE(metadata, ''), COALESCE(issuer_url, ''), COALESCE(region, ''), COALESCE(host, ''), COALESCE(port, 0), COALESCE(database_type, ''), COALESCE(user_mapping, '{}'::jsonb), COALESCE(template, ''), COALESCE(custom_api, ''), COALESCE(custom_header, ''), COALESCE(custom_body, ''), COALESCE(admin, ''), COALESCE(password, ''), COALESCE(app_id, ''), COALESCE(app_secret, ''), COALESCE(agent_id, ''), COALESCE(content_type, ''), COALESCE(sender, ''), COALESCE(receiver, ''), COALESCE(enabled, true), created_at, updated_at, revision, COALESCE(family, ''), COALESCE(kind, ''), COALESCE(variant, '')
+@@ -209,10 +204,5 @@ ORDER BY b.created_at DESC
+ LIMIT 1`
+ )
+ 
+-func buildListProviderConfigsByTypeQuery(count int) string {
+-	placeholders := make([]string, count)
+-	for i := range placeholders {
+-		placeholders[i] = fmt.Sprintf("$%d::uuid", i+2)
+-	}
+-	return queryListProviderConfigsByTypePrefix + strings.Join(placeholders, ", ") + ") ORDER BY provider_id"
+-}
++// 批量配置查询的 IN 列表由 querykit.InList 在调用点渲染（带 ::uuid 转换），
++// sql.go 里不再保留按 count 拼占位符的构造函数。
+diff --git a/internal/infra/postgres/querykit/expr.go b/internal/infra/postgres/querykit/expr.go
+new file mode 100644
+index 0000000..344636a
+--- /dev/null
++++ b/internal/infra/postgres/querykit/expr.go
+@@ -0,0 +1,205 @@
++package querykit
++
++import (
++	"strconv"
++	"strings"
++
++	apperrors "github.com/guliangiam/guliangiam/internal/platform/errors"
++)
++
++// SelectItem is one entry of a SELECT list: either a bare validated column or a
++// controlled expression built from validated columns and constant literals.
++//
++// The interface is closed on purpose — the only implementations are Column,
++// Expr and Literal, and Expr is only constructible through the fixed function
++// templates below. A projection therefore cannot carry SQL text supplied by a
++// caller, which is what DBP-11 needed: the COALESCE/CAST projections were the
++// last reason a repository had to keep a hand-written statement instead of
++// describing it to the query layer.
++type SelectItem interface {
++	selectSQL() string
++	itemIsZero() bool
++}
++
++// selectSQL renders the item. Column is a bare identifier.
++func (c Column) selectSQL() string { return c.name }
++
++func (c Column) itemIsZero() bool { return c.name == "" }
++
++// Ref returns a qualified column reference `alias.column`. Both parts are
++// validated separately, so a join alias cannot smuggle SQL into the projection.
++func Ref(alias, column string) Column {
++	if !identPattern.MatchString(alias) || !identPattern.MatchString(column) {
++		return Column{}
++	}
++	return Column{name: alias + "." + column}
++}
++
++// MustRef is Ref for package-level constants: an invalid alias or column is a
++// programming error, not a request error.
++func MustRef(alias, column string) Column {
++	ref := Ref(alias, column)
++	if ref.IsZero() {
++		panic(apperrors.NewInvalidArgumentf("unsafe SQL column reference: %q.%q", alias, column))
++	}
++	return ref
++}
++
++// Expr is a controlled projection expression: one of the fixed templates below
++// applied to validated columns and constant literals.
++//
++// There is no constructor that accepts raw SQL, and the template set is closed
++// (COALESCE, ::text, lower()). Adding a template is a deliberate change here,
++// not something a repository can do on its own — that is the difference between
++// "the query layer knows how to normalise a nullable column" and "the repository
++// builds a statement out of strings".
++type Expr struct {
++	sql string
++}
++
++// Text renders `column::text`. It is the normalisation the read models apply to
++// uuid columns so a nullable identifier can be scanned into a string.
++func Text(column Column) Expr {
++	if column.IsZero() {
++		return Expr{}
++	}
++	return Expr{sql: column.String() + "::text"}
++}
++
++// Lower renders `lower(column)`.
++func Lower(column Column) Expr {
++	if column.IsZero() {
++		return Expr{}
++	}
++	return Expr{sql: "lower(" + column.String() + ")"}
++}
++
++// Coalesce renders `COALESCE(item, literal)`. The fallback is a constant
++// literal, never a bind parameter: the point of the expression is that the row
++// comes back with a usable value instead of NULL.
++func Coalesce(item SelectItem, fallback Literal) Expr {
++	if item == nil || item.itemIsZero() || fallback.sql == "" {
++		return Expr{}
++	}
++	return Expr{sql: "COALESCE(" + item.selectSQL() + ", " + fallback.sql + ")"}
++}
++
++// Coalesce renders `COALESCE(<this expression>, literal)`.
++func (e Expr) Coalesce(fallback Literal) Expr {
++	if e.sql == "" || fallback.sql == "" {
++		return Expr{}
++	}
++	return Expr{sql: "COALESCE(" + e.sql + ", " + fallback.sql + ")"}
++}
++
++// selectSQL renders the expression.
++func (e Expr) selectSQL() string { return e.sql }
++
++func (e Expr) itemIsZero() bool { return e.sql == "" }
++
++// Literal is a constant SQL literal in a projection. It is a closed set of
++// constructors; a caller cannot pass arbitrary text.
++type Literal struct {
++	sql string
++}
++
++// Common fallbacks, named so a projection reads as intent rather than as
++// punctuation.
++var (
++	// EmptyString is `''`.
++	EmptyString = Literal{sql: "''"}
++	// EmptyTextArray is `'{}'::text[]`.
++	EmptyTextArray = Literal{sql: "'{}'::text[]"}
++	// EmptyJSONArray is `'[]'::jsonb`.
++	EmptyJSONArray = Literal{sql: "'[]'::jsonb"}
++	// Zero is `0`.
++	Zero = Literal{sql: "0"}
++)
++
++// LitText renders a quoted text literal, doubling embedded single quotes. NUL is
++// rejected: PostgreSQL cannot store it, so a statement containing one is always
++// a programming error.
++func LitText(value string) Literal {
++	if strings.ContainsRune(value, 0) {
++		return Literal{}
++	}
++	return Literal{sql: "'" + strings.ReplaceAll(value, "'", "''") + "'"}
++}
++
++// LitInt renders an integer literal.
++func LitInt(value int64) Literal { return Literal{sql: strconv.FormatInt(value, 10)} }
++
++// LitBool renders TRUE or FALSE.
++func LitBool(value bool) Literal {
++	if value {
++		return Literal{sql: "TRUE"}
++	}
++	return Literal{sql: "FALSE"}
++}
++
++func (l Literal) selectSQL() string { return l.sql }
++
++func (l Literal) itemIsZero() bool { return l.sql == "" }
++
++// ColumnPair is one equality of a join condition.
++type ColumnPair struct {
++	Left  Column
++	Right Column
++}
++
++// Pair returns the join equality `left = right`.
++func Pair(left, right Column) ColumnPair { return ColumnPair{Left: left, Right: right} }
++
++// Join is one validated join clause.
++//
++// Only INNER and LEFT joins are expressible, and every condition term is a
++// column equality: the read models that need a join need exactly that shape, and
++// anything wider would put SQL structure back under repository control.
++type Join struct {
++	// Left selects LEFT JOIN instead of INNER JOIN.
++	Left bool
++	// Table is the joined table.
++	Table Table
++	// Alias is the optional table alias. It must be a single identifier, because
++	// it is emitted unquoted.
++	Alias string
++	// On lists the equality terms, joined with AND.
++	On []ColumnPair
++}
++
++// render returns the join clause and validates every part of it.
++func (j Join) render() (string, error) {
++	if j.Table.IsZero() {
++		return "", apperrors.NewInternal("querykit: join table is required")
++	}
++	if len(j.On) == 0 {
++		return "", apperrors.NewInternal("querykit: join requires at least one equality")
++	}
++	if j.Alias != "" && !identPattern.MatchString(j.Alias) {
++		return "", apperrors.NewInvalidArgumentf("unsafe SQL alias: %q", j.Alias)
++	}
++	var sb strings.Builder
++	if j.Left {
++		sb.WriteString(" LEFT JOIN ")
++	} else {
++		sb.WriteString(" JOIN ")
++	}
++	sb.WriteString(j.Table.String())
++	if j.Alias != "" {
++		sb.WriteString(" ")
++		sb.WriteString(j.Alias)
++	}
++	sb.WriteString(" ON ")
++	for i, pair := range j.On {
++		if i > 0 {
++			sb.WriteString(" AND ")
++		}
++		if pair.Left.IsZero() || pair.Right.IsZero() {
++			return "", apperrors.NewInternal("querykit: join condition has a zero column")
++		}
++		sb.WriteString(pair.Left.String())
++		sb.WriteString(" = ")
++		sb.WriteString(pair.Right.String())
++	}
++	return sb.String(), nil
++}
+diff --git a/internal/infra/postgres/querykit/expr_test.go b/internal/infra/postgres/querykit/expr_test.go
+new file mode 100644
+index 0000000..a9a61a6
+--- /dev/null
++++ b/internal/infra/postgres/querykit/expr_test.go
+@@ -0,0 +1,127 @@
++package querykit
++
++import (
++	"testing"
++
++	"github.com/stretchr/testify/require"
++)
++
++// TestExprProjectionRendersControlledTemplates covers the DBP-11 projection
++// templates: a COALESCE over a cast column and a plain qualified column.
++func TestExprProjectionRendersControlledTemplates(t *testing.T) {
++	query := Query{
++		Table: MustTable("guliangiam", "users"),
++		Alias: "u",
++		Select: []SelectItem{
++			MustRef("u", "id"),
++			Text(MustRef("u", "created_ip")).Coalesce(EmptyString),
++			Coalesce(Text(MustRef("u", "score")), Zero),
++			Lower(MustRef("u", "username")),
++			Coalesce(MustRef("u", "tag"), LitText("n/a")),
++		},
++		Filter: NewFilter().Eq("u.id", "id-1"),
++	}
++	sqlText, args, err := query.SelectSQL()
++	require.NoError(t, err)
++	require.Equal(t,
++		"SELECT u.id, COALESCE(u.created_ip::text, ''), COALESCE(u.score::text, 0), lower(u.username), COALESCE(u.tag, 'n/a')"+
++			" FROM guliangiam.users u WHERE u.id = $1",
++		sqlText)
++	require.Equal(t, []any{"id-1"}, args)
++}
++
++// TestExprLiteralsAreQuoted checks the only place a caller-provided string can
++// reach the statement text: a literal, always quoted and escaped.
++func TestExprLiteralsAreQuoted(t *testing.T) {
++	require.Equal(t, "'it''s'", LitText("it's").selectSQL())
++	require.Equal(t, "''", EmptyString.selectSQL())
++	require.Equal(t, "0", Zero.selectSQL())
++	require.Equal(t, "'{}'::text[]", EmptyTextArray.selectSQL())
++	require.Equal(t, "'[]'::jsonb", EmptyJSONArray.selectSQL())
++	require.Equal(t, "TRUE", LitBool(true).selectSQL())
++	// A NUL byte cannot be stored by PostgreSQL, so the literal is rejected.
++	require.True(t, LitText("a\x00b").itemIsZero())
++}
++
++// TestExprRejectsZeroParts stops a half-built projection from reaching the
++// statement: a zero column in Coalesce yields a zero expression, which the
++// query validation reports instead of silently rendering `COALESCE(, '')`.
++func TestExprRejectsZeroParts(t *testing.T) {
++	require.True(t, Text(Column{}).itemIsZero())
++	require.True(t, Coalesce(Column{}, EmptyString).itemIsZero())
++	require.True(t, Coalesce(EmptyString, Literal{}).itemIsZero())
++	require.True(t, Ref("u;--", "id").IsZero())
++
++	query := Query{
++		Table:  MustTable("guliangiam", "users"),
++		Select: []SelectItem{Text(Column{})},
++	}
++	require.Error(t, query.Validate())
++}
++
++// TestQueryJoinsRenderAndValidate covers the join clause: a LEFT JOIN with an
++// alias and two equality terms, and the rejection of a join without a condition.
++func TestQueryJoinsRenderAndValidate(t *testing.T) {
++	query := Query{
++		Table:  MustTable("guliangiam", "users"),
++		Alias:  "u",
++		Select: []SelectItem{MustRef("u", "id"), MustRef("st", "user_id")},
++		Joins: []Join{{
++			Left:  true,
++			Table: MustTable("guliangiam", "user_signin_tracking"),
++			Alias: "st",
++			On:    []ColumnPair{Pair(MustRef("st", "user_id"), MustRef("u", "id"))},
++		}},
++		Filter: NewFilter().Eq("u.organization_id", "org-1"),
++	}
++	sqlText, args, err := query.SelectSQL()
++	require.NoError(t, err)
++	require.Equal(t,
++		"SELECT u.id, st.user_id FROM guliangiam.users u LEFT JOIN guliangiam.user_signin_tracking st ON st.user_id = u.id"+
++			" WHERE u.organization_id = $1",
++		sqlText)
++	require.Equal(t, []any{"org-1"}, args)
++
++	countSQL, countArgs, err := query.CountSQL()
++	require.NoError(t, err)
++	require.Equal(t,
++		"SELECT count(*) FROM guliangiam.users u LEFT JOIN guliangiam.user_signin_tracking st ON st.user_id = u.id"+
++			" WHERE u.organization_id = $1",
++		countSQL)
++	require.Equal(t, []any{"org-1"}, countArgs)
++
++	invalid := Query{
++		Table:  MustTable("guliangiam", "users"),
++		Select: []SelectItem{MustRef("u", "id")},
++		Joins:  []Join{{Table: MustTable("guliangiam", "user_profiles"), Alias: "p"}},
++	}
++	require.Error(t, invalid.Validate())
++}
++
++// TestQueryRejectsColumnsAndSelectTogether keeps the two projection fields from
++// drifting: a query declares its projection exactly one way.
++func TestQueryRejectsColumnsAndSelectTogether(t *testing.T) {
++	query := Query{
++		Table:   MustTable("guliangiam", "users"),
++		Columns: MustCols("id"),
++		Select:  []SelectItem{Text(MustCol("id"))},
++	}
++	require.Error(t, query.Validate())
++
++	query.Select = nil
++	require.NoError(t, query.Validate())
++}
++
++// TestQueryWindowAndPageAreExclusive keeps two different paging contracts from
++// being applied to one statement.
++func TestQueryWindowAndPageAreExclusive(t *testing.T) {
++	page := NewPage(1, 20)
++	window := NewWindow().WithLimit(20)
++	query := Query{
++		Table:   MustTable("guliangiam", "users"),
++		Columns: MustCols("id"),
++		Page:    &page,
++		Window:  &window,
++	}
++	require.Error(t, query.Validate())
++}
+diff --git a/internal/infra/postgres/querykit/filter.go b/internal/infra/postgres/querykit/filter.go
+index b8018db..96ed5bc 100644
+--- a/internal/infra/postgres/querykit/filter.go
++++ b/internal/infra/postgres/querykit/filter.go
+@@ -186,14 +186,24 @@ func (f *Filter) Len() int {
+ }
+ 
+ // SQL compiles the accumulated conditions into a fragment without the WHERE
+-// keyword, using placeholders that start at startOrdinal.
++// keyword, using PostgreSQL placeholders that start at startOrdinal.
+ //
+ // It returns the fragment, its bind values and the next free ordinal. An empty
+ // or failed filter yields ("", nil, startOrdinal).
+ func (f *Filter) SQL(startOrdinal int) (string, []any, int) {
++	return f.SQLWith(Postgres, startOrdinal)
++}
++
++// SQLWith is SQL for an explicit dialect. The MySQL mirror repositories use it
++// so one predicate definition serves both storage engines (ADR-023).
++func (f *Filter) SQLWith(formatter Formatter, startOrdinal int) (string, []any, int) {
+ 	if f == nil || f.err != nil || len(f.conds) == 0 {
+ 		return "", nil, startOrdinal
+ 	}
++	if formatter == nil {
++		formatter = Postgres
++	}
++	ph := formatter.Placeholder
+ 	var sb strings.Builder
+ 	args := make([]any, 0, len(f.conds))
+ 	ordinal := startOrdinal
+@@ -223,7 +233,7 @@ func (f *Filter) SQL(startOrdinal int) (string, []any, int) {
+ 				if j > 0 {
+ 					sb.WriteString(", ")
+ 				}
+-				sb.WriteString(placeholder(ordinal))
++				sb.WriteString(ph(ordinal))
+ 				args = append(args, value)
+ 				ordinal++
+ 			}
+@@ -231,7 +241,7 @@ func (f *Filter) SQL(startOrdinal int) (string, []any, int) {
+ 		case opILikeContains:
+ 			sb.WriteString(cond.column.String())
+ 			sb.WriteString(" ILIKE '%' || ")
+-			sb.WriteString(placeholder(ordinal))
++			sb.WriteString(ph(ordinal))
+ 			sb.WriteString(" || '%'")
+ 			args = append(args, cond.values[0])
+ 			ordinal++
+@@ -240,7 +250,7 @@ func (f *Filter) SQL(startOrdinal int) (string, []any, int) {
+ 			sb.WriteString(" ")
+ 			sb.WriteString(cond.op.render())
+ 			sb.WriteString(" ")
+-			sb.WriteString(placeholder(ordinal))
++			sb.WriteString(ph(ordinal))
+ 			args = append(args, cond.values[0])
+ 			ordinal++
+ 		}
+diff --git a/internal/infra/postgres/querykit/format.go b/internal/infra/postgres/querykit/format.go
+new file mode 100644
+index 0000000..26311dc
+--- /dev/null
++++ b/internal/infra/postgres/querykit/format.go
+@@ -0,0 +1,256 @@
++package querykit
++
++import (
++	"regexp"
++	"strconv"
++	"strings"
++
++	apperrors "github.com/guliangiam/guliangiam/internal/platform/errors"
++)
++
++// castTypePattern is the allowlist of SQL types a bind parameter may be cast to.
++// It is a closed set: the cast is SQL syntax, and the set of types this schema
++// actually needs is small.
++var castTypePattern = regexp.MustCompile(`^(uuid|text|jsonb|timestamptz|date|numeric|bigint|boolean|text\[\])$`)
++
++// Formatter renders one bind parameter reference for a database dialect.
++//
++// The statement model in this package (Filter, Query, Page, Stmt) is
++// dialect-neutral; only the placeholder spelling differs. PostgreSQL numbers
++// its parameters, MySQL uses a bare `?` and relies on position, so the ordinal
++// is part of the contract rather than an implementation detail: a `Stmt` passes
++// the same value twice as two parameters on MySQL and as two references on
++// PostgreSQL.
++type Formatter interface {
++	// Placeholder renders the reference to the n-th (1-based) bind parameter.
++	Placeholder(n int) string
++	// Label names the dialect in error messages.
++	Label() string
++}
++
++type postgresFormatter struct{}
++
++func (postgresFormatter) Placeholder(n int) string { return "$" + strconv.Itoa(n) }
++func (postgresFormatter) Label() string            { return "postgres" }
++
++type mysqlFormatter struct{}
++
++func (mysqlFormatter) Placeholder(int) string { return "?" }
++func (mysqlFormatter) Label() string          { return "mysql" }
++
++// Postgres is the production formatter for internal/infra/postgres.
++var Postgres Formatter = postgresFormatter{}
++
++// MySQL is the formatter for the MySQL mirror repositories (ADR-023). It exists
++// so the mirror can reuse the statement model instead of maintaining a second,
++// hand-written copy of every list predicate.
++var MySQL Formatter = mysqlFormatter{}
++
++// PlaceholderList renders count comma-separated placeholders starting at
++// startOrdinal, e.g. `$3, $4, $5`. It replaces the per-call-site loops that
++// counted ordinals by hand (`fmt.Sprintf("$%d", idx+1)`) — the loop is where an
++// IN list silently drifts out of step with its argument slice.
++func PlaceholderList(f Formatter, startOrdinal, count int) (string, error) {
++	if count < 0 {
++		return "", apperrors.NewInternal("querykit: placeholder count must not be negative")
++	}
++	if count == 0 {
++		return "", nil
++	}
++	if f == nil {
++		f = Postgres
++	}
++	var sb strings.Builder
++	for i := 0; i < count; i++ {
++		if i > 0 {
++			sb.WriteString(", ")
++		}
++		sb.WriteString(f.Placeholder(startOrdinal + i))
++	}
++	return sb.String(), nil
++}
++
++// InList renders values as one IN list of bound parameters, e.g.
++// `$2, $3, $4` (PostgreSQL) or `?, ?, ?` (MySQL). When cast is non-empty every
++// placeholder carries it (`$2::uuid`); cast must come from the allowlist.
++//
++// It replaces the hand-written loop that built an IN list by counting ordinals
++// and appending values in a second pass — the two passes are what makes an IN
++// list drift out of step with its arguments.
++func InList[T any](f Formatter, startOrdinal int, values []T, cast string) (string, []any, int, error) {
++	if f == nil {
++		f = Postgres
++	}
++	if cast != "" && !castTypePattern.MatchString(cast) {
++		return "", nil, startOrdinal, apperrors.NewInternal("querykit: unsupported bind cast " + strconv.Quote(cast))
++	}
++	if len(values) == 0 {
++		return "", nil, startOrdinal, nil
++	}
++	placeholders, err := PlaceholderList(f, startOrdinal, len(values))
++	if err != nil {
++		return "", nil, startOrdinal, err
++	}
++	args := make([]any, 0, len(values))
++	for _, value := range values {
++		args = append(args, value)
++	}
++	if cast != "" && f.Label() == Postgres.Label() {
++		parts := strings.Split(placeholders, ", ")
++		for i := range parts {
++			parts[i] += "::" + cast
++		}
++		placeholders = strings.Join(parts, ", ")
++	}
++	return placeholders, args, startOrdinal + len(values), nil
++}
++
++// Stmt assembles a statement from constant SQL text, validated identifiers and
++// bind parameters, and owns the ordinal counter while doing it.
++//
++// It exists for the statements the declarative types cannot express: a
++// multi-row CTE that re-uses a prefix parameter in every row, a maintenance job
++// whose table name comes from configuration, a cursor page that adds a WHERE
++// term conditionally. Every such site used to count `$N` itself with
++// fmt.Sprintf, which is exactly the construct that makes an argument/statement
++// mismatch invisible until the first request.
++//
++// Rules the type enforces:
++//   - literal text goes through Write, and it is the only way to emit SQL that
++//     is not a validated identifier or a parameter;
++//   - an identifier goes through Ident, which validates it against the dynamic
++//     identifier allowlist;
++//   - a value goes through Bind, which appends it to the argument slice and
++//     emits the matching placeholder — the two cannot drift;
++//   - Ref re-uses an already bound parameter (PostgreSQL only) and refuses an
++//     ordinal that was never bound.
++type Stmt struct {
++	formatter Formatter
++	buf       strings.Builder
++	args      []any
++	// base is the count of parameters the caller has already bound before this
++	// fragment. It keeps the ordinals aligned for a statement appended to a
++	// caller-owned prefix.
++	base int
++	err  error
++}
++
++// NewStmt returns a builder for the given dialect. A nil formatter means
++// PostgreSQL.
++func NewStmt(f Formatter) *Stmt {
++	if f == nil {
++		f = Postgres
++	}
++	return &Stmt{formatter: f}
++}
++
++// NewStmtAt returns a builder whose first placeholder is startOrdinal (1-based).
++// It is the form used when a fragment is appended to a statement whose prefix
++// parameters are owned by the caller — a cursor page after a base WHERE, for
++// example.
++func NewStmtAt(f Formatter, startOrdinal int) *Stmt {
++	stmt := NewStmt(f)
++	if startOrdinal > 1 {
++		stmt.base = startOrdinal - 1
++	}
++	return stmt
++}
++
++// Write appends constant SQL text.
++func (s *Stmt) Write(text string) *Stmt {
++	if s == nil || s.err != nil {
++		return s
++	}
++	s.buf.WriteString(text)
++	return s
++}
++
++// Ident appends a validated, possibly schema-qualified identifier.
++func (s *Stmt) Ident(raw string) *Stmt {
++	if s == nil || s.err != nil {
++		return s
++	}
++	name, err := Ident(raw)
++	if err != nil {
++		s.err = err
++		return s
++	}
++	s.buf.WriteString(name)
++	return s
++}
++
++// Bind appends value and its placeholder.
++func (s *Stmt) Bind(value any) *Stmt {
++	if s == nil || s.err != nil {
++		return s
++	}
++	s.args = append(s.args, value)
++	s.buf.WriteString(s.formatter.Placeholder(s.base + len(s.args)))
++	return s
++}
++
++// BindAs appends value and its placeholder with an explicit cast
++// (`$n::uuid`). The type name comes from a closed allowlist: it is SQL syntax,
++// not data, so it must never be assembled from a caller's string.
++func (s *Stmt) BindAs(value any, sqlType string) *Stmt {
++	if s == nil || s.err != nil {
++		return s
++	}
++	if !castTypePattern.MatchString(sqlType) {
++		s.err = apperrors.NewInternal("querykit: unsupported bind cast " + strconv.Quote(sqlType))
++		return s
++	}
++	if s.formatter.Label() != Postgres.Label() {
++		// MySQL has no `?::type`; the column type coerces the parameter.
++		return s.Bind(value)
++	}
++	s.args = append(s.args, value)
++	s.buf.WriteString(s.formatter.Placeholder(s.base + len(s.args)))
++	s.buf.WriteString("::")
++	s.buf.WriteString(sqlType)
++	return s
++}
++
++// Ref appends a reference to an already bound parameter. The ordinal is 1-based
++// and must already exist. PostgreSQL only: MySQL has no way to name a parameter,
++// so a repeated value has to be bound again there.
++func (s *Stmt) Ref(ordinal int) *Stmt {
++	if s == nil || s.err != nil {
++		return s
++	}
++	if s.formatter.Label() != Postgres.Label() {
++		s.err = apperrors.NewInternal("querykit: dialect " + s.formatter.Label() + " cannot reference a parameter by ordinal")
++		return s
++	}
++	if ordinal < 1 || ordinal > s.base+len(s.args) {
++		s.err = apperrors.NewInternal("querykit: parameter reference out of range")
++		return s
++	}
++	s.buf.WriteString(s.formatter.Placeholder(ordinal))
++	return s
++}
++
++// Err returns the first construction error.
++func (s *Stmt) Err() error {
++	if s == nil {
++		return nil
++	}
++	return s.err
++}
++
++// ArgCount returns how many parameters have been bound.
++func (s *Stmt) ArgCount() int {
++	if s == nil {
++		return 0
++	}
++	return len(s.args)
++}
++
++// SQL returns the rendered statement and its arguments. A failed builder yields
++// no statement, so a caller cannot execute half a statement by ignoring Err.
++func (s *Stmt) SQL() (string, []any) {
++	if s == nil || s.err != nil {
++		return "", nil
++	}
++	return s.buf.String(), s.args
++}
+diff --git a/internal/infra/postgres/querykit/format_test.go b/internal/infra/postgres/querykit/format_test.go
+new file mode 100644
+index 0000000..08fef11
+--- /dev/null
++++ b/internal/infra/postgres/querykit/format_test.go
+@@ -0,0 +1,165 @@
++package querykit
++
++import (
++	"testing"
++
++	"github.com/stretchr/testify/require"
++)
++
++// TestStmtOwnsOrdinals pins the property the type exists for: the ordinal in the
++// text and the argument slice are produced by the same call, so a statement
++// cannot bind $3 while passing two values.
++func TestStmtOwnsOrdinals(t *testing.T) {
++	stmt := NewStmt(Postgres)
++	stmt.Write("SELECT id FROM t WHERE a = ").Bind("a")
++	stmt.Write(" AND b = ").Bind("b")
++	stmt.Write(" AND a = ").Ref(1)
++
++	require.NoError(t, stmt.Err())
++	sqlText, args := stmt.SQL()
++	require.Equal(t, "SELECT id FROM t WHERE a = $1 AND b = $2 AND a = $1", sqlText)
++	require.Equal(t, []any{"a", "b"}, args)
++}
++
++// TestStmtRejectsUnknownReference guards the other half: re-using an ordinal
++// that was never bound must fail instead of emitting a placeholder the driver
++// cannot resolve.
++func TestStmtRejectsUnknownReference(t *testing.T) {
++	stmt := NewStmt(Postgres)
++	stmt.Write("WHERE a = ").Bind("a")
++	stmt.Write(" AND b = ").Ref(2)
++
++	require.Error(t, stmt.Err())
++	sqlText, args := stmt.SQL()
++	require.Empty(t, sqlText)
++	require.Nil(t, args)
++}
++
++// TestStmtAtStartsAtCallerOrdinal covers the fragment case: a cursor page
++// appended after the repository's own $1..$k prefix.
++func TestStmtAtStartsAtCallerOrdinal(t *testing.T) {
++	stmt := NewStmtAt(Postgres, 4)
++	stmt.Write(" AND id > ").Bind("cursor")
++	stmt.Write(" AND name = ").Bind("name")
++
++	require.NoError(t, stmt.Err())
++	sqlText, args := stmt.SQL()
++	require.Equal(t, " AND id > $4 AND name = $5", sqlText)
++	require.Equal(t, []any{"cursor", "name"}, args)
++}
++
++// TestStmtValidatesIdentifiers ensures the identifier slot cannot carry SQL.
++func TestStmtValidatesIdentifiers(t *testing.T) {
++	stmt := NewStmt(Postgres)
++	stmt.Write("SELECT ").Ident("users; DROP TABLE users")
++
++	require.Error(t, stmt.Err())
++}
++
++func TestStmtBindAsUsesCastAllowlist(t *testing.T) {
++	stmt := NewStmt(Postgres)
++	stmt.Write("WHERE id IN (").BindAs("id-1", "uuid").Write(")")
++
++	require.NoError(t, stmt.Err())
++	sqlText, args := stmt.SQL()
++	require.Equal(t, "WHERE id IN ($1::uuid)", sqlText)
++	require.Equal(t, []any{"id-1"}, args)
++
++	rejected := NewStmt(Postgres)
++	rejected.Write("WHERE id = ").BindAs("id-1", "uuid; DROP TABLE users")
++	require.Error(t, rejected.Err())
++}
++
++// TestStmtMySQLUsesPositionalQuestionMarks pins the dialect independence: the
++// same builder produces MySQL placeholders, and ordinal references are refused
++// because MySQL cannot name a parameter.
++func TestStmtMySQLUsesPositionalQuestionMarks(t *testing.T) {
++	stmt := NewStmt(MySQL)
++	stmt.Write("SELECT id FROM t WHERE a = ").Bind("a")
++	stmt.Write(" AND b = ").BindAs("b", "uuid")
++
++	require.NoError(t, stmt.Err())
++	sqlText, args := stmt.SQL()
++	require.Equal(t, "SELECT id FROM t WHERE a = ? AND b = ?", sqlText)
++	require.Equal(t, []any{"a", "b"}, args)
++
++	refused := NewStmt(MySQL)
++	refused.Write("WHERE a = ").Bind("a").Write(" OR a = ").Ref(1)
++	require.Error(t, refused.Err())
++}
++
++func TestInListRendersDialectPlaceholders(t *testing.T) {
++	pgList, pgArgs, next, err := InList(Postgres, 2, []string{"a", "b"}, "uuid")
++	require.NoError(t, err)
++	require.Equal(t, "$2::uuid, $3::uuid", pgList)
++	require.Equal(t, []any{"a", "b"}, pgArgs)
++	require.Equal(t, 4, next)
++
++	myList, myArgs, myNext, err := InList(MySQL, 2, []string{"a", "b"}, "")
++	require.NoError(t, err)
++	require.Equal(t, "?, ?", myList)
++	require.Equal(t, []any{"a", "b"}, myArgs)
++	require.Equal(t, 4, myNext)
++
++	empty, emptyArgs, emptyNext, err := InList(Postgres, 1, []string(nil), "")
++	require.NoError(t, err)
++	require.Empty(t, empty)
++	require.Nil(t, emptyArgs)
++	require.Equal(t, 1, emptyNext)
++
++	_, _, _, err = InList(Postgres, 1, []string{"a"}, "uuid) --")
++	require.Error(t, err)
++}
++
++// TestFilterSQLWithMySQL keeps the predicate definition shared between both
++// storage engines: the same Filter renders `?` for the mirror.
++func TestFilterSQLWithMySQL(t *testing.T) {
++	filter := NewFilter().Eq("organization_id", "org-1").In("status", "active", "disabled")
++
++	sqlText, args, next := filter.SQLWith(MySQL, 1)
++	require.Equal(t, "organization_id = ? AND status IN (?, ?)", sqlText)
++	require.Equal(t, []any{"org-1", "active", "disabled"}, args)
++	require.Equal(t, 4, next)
++}
++
++// TestWindowIsOptionalOnBothBounds covers the SCIM shape: no count means no
++// LIMIT, and OFFSET 0 is still emitted when the caller sets an offset.
++func TestWindowIsOptionalOnBothBounds(t *testing.T) {
++	empty := NewWindow()
++	clause, args, next := empty.SQL(3)
++	require.Empty(t, clause)
++	require.Nil(t, args)
++	require.Equal(t, 3, next)
++
++	limitOnly := NewWindow().WithLimit(10)
++	clause, args, next = limitOnly.SQL(1)
++	require.Equal(t, " LIMIT $1", clause)
++	require.Equal(t, []any{10}, args)
++	require.Equal(t, 2, next)
++
++	both := NewWindow().WithLimit(10).WithOffset(0)
++	clause, args, _ = both.SQL(1)
++	require.Equal(t, " LIMIT $1 OFFSET $2", clause)
++	require.Equal(t, []any{10, 0}, args)
++
++	offsetOnly := NewWindow().WithOffset(40)
++	clause, args, _ = offsetOnly.SQL(1)
++	require.Equal(t, " OFFSET $1", clause)
++	require.Equal(t, []any{40}, args)
++
++	// A non-positive limit means "the caller did not ask for a page size".
++	require.True(t, NewWindow().WithLimit(0).IsZero())
++}
++
++// TestColumnAllowsOneQualifier pins the widening that join predicates need and
++// the limit of it: one qualifier, no punctuation.
++func TestColumnAllowsOneQualifier(t *testing.T) {
++	qualified, err := Col("u.username")
++	require.NoError(t, err)
++	require.Equal(t, "u.username", qualified.String())
++
++	for _, unsafe := range []string{"u.username OR 1=1", "a.b.c", "u.", "U.name", "u.name;--"} {
++		_, err := Col(unsafe)
++		require.Error(t, err, unsafe)
++	}
++}
+diff --git a/internal/infra/postgres/querykit/ident.go b/internal/infra/postgres/querykit/ident.go
+index ebf934d..fea6a36 100644
+--- a/internal/infra/postgres/querykit/ident.go
++++ b/internal/infra/postgres/querykit/ident.go
+@@ -33,6 +33,12 @@ import (
+ // would let a value carry SQL through the identifier slot.
+ var identPattern = regexp.MustCompile(`^[a-z_][a-z0-9_]{0,62}$`)
+ 
++// qualifiedIdentPattern is a column reference that may carry one qualifier
++// (`u.username`, `g.action`). List projections and join predicates need it; the
++// qualifier is still restricted to the same single-identifier alphabet, so a
++// reference cannot span schemas or carry punctuation.
++var qualifiedIdentPattern = regexp.MustCompile(`^[a-z_][a-z0-9_]{0,62}(\.[a-z_][a-z0-9_]{0,62})?$`)
++
+ // dynamicIdentPattern is the allowlist for the external-database syncer, whose
+ // table and column names come from connector configuration instead of the
+ // product schema. It keeps the historical syncer rule (letters, digits,
+@@ -61,9 +67,10 @@ type Column struct {
+ 	name string
+ }
+ 
+-// Col validates name and returns it as a Column.
++// Col validates name and returns it as a Column. One optional table qualifier is
++// accepted (`u.username`); everything else has to be a single identifier.
+ func Col(name string) (Column, error) {
+-	if !identPattern.MatchString(name) {
++	if !qualifiedIdentPattern.MatchString(name) {
+ 		return Column{}, apperrors.NewInvalidArgumentf("unsafe SQL column identifier: %q", name)
+ 	}
+ 	return Column{name: name}, nil
+diff --git a/internal/infra/postgres/querykit/ident_test.go b/internal/infra/postgres/querykit/ident_test.go
+index ccbc876..f40bd9f 100644
+--- a/internal/infra/postgres/querykit/ident_test.go
++++ b/internal/infra/postgres/querykit/ident_test.go
+@@ -23,7 +23,7 @@ func TestColRejectsUnsafeIdentifiers(t *testing.T) {
+ 		"Users",                 // uppercase would need quoting
+ 		"users; DROP TABLE x",   // statement separator
+ 		"users--",               // comment
+-		"guliangiam.users",      // qualified name belongs in Table
++		"a.b.c",                 // more than one qualifier (DBP-11 needs exactly one)
+ 		"1column",               // leading digit
+ 		"col name",              // space
+ 		"name'",                 // quote
+diff --git a/internal/infra/postgres/querykit/query.go b/internal/infra/postgres/querykit/query.go
+index 482b840..80e966e 100644
+--- a/internal/infra/postgres/querykit/query.go
++++ b/internal/infra/postgres/querykit/query.go
+@@ -31,15 +31,28 @@ type DB interface {
+ 	Execer
+ }
+ 
+-// Query describes one list read: explicit columns, one table, one predicate,
+-// optional order and optional page window.
++// Query describes one list read: explicit projection, one table, optional
++// joins, one predicate, optional order and optional page window.
+ //
+ // Columns is a required, explicit list: SELECT * is not expressible, so adding
+ // a column to a table cannot silently change a response contract.
+ type Query struct {
+-	Table   Table
++	Table Table
++	// Alias is the optional table alias. It is required when a join condition
++	// refers to this table by name.
++	Alias string
++	// Columns is the simple projection: bare validated columns.
+ 	Columns []Column
+-	Filter  *Filter
++	// Select is the projection when it contains a controlled expression or a
++	// qualified column. Exactly one of Columns and Select must be set; Select
++	// keeps the DBP-11 read models (COALESCE/CAST projection) expressible
++	// without falling back to a hand-written statement.
++	Select []SelectItem
++	// Joins are the validated join clauses, rendered in order.
++	Joins []Join
++	// Filter is the WHERE predicate. The same value is compiled into the SELECT
++	// and the COUNT, so the total always describes the returned page.
++	Filter *Filter
+ 	// OrderBy is either an Order().SQL() clause or a platform/sorting Resolve
+ 	// result. It is re-validated here, so a caller that skipped the whitelist
+ 	// still cannot inject SQL.
+@@ -47,6 +60,9 @@ type Query struct {
+ 	// Page bounds the result. Nil means "no LIMIT": only for single-row reads
+ 	// and internal scans, never for an HTTP list.
+ 	Page *Page
++	// Window bounds the result for paging dialects whose bounds are optional
++	// (SCIM count/startIndex). Page and Window are mutually exclusive.
++	Window *Window
+ }
+ 
+ // Validate checks the structural parts of the query.
+@@ -54,9 +70,18 @@ func (q Query) Validate() error {
+ 	if q.Table.IsZero() {
+ 		return apperrors.NewInternal("querykit: table is required")
+ 	}
+-	if len(q.Columns) == 0 {
++	if q.Alias != "" && !identPattern.MatchString(q.Alias) {
++		return apperrors.NewInvalidArgumentf("unsafe SQL alias: %q", q.Alias)
++	}
++	if len(q.Columns) == 0 && len(q.Select) == 0 {
+ 		return apperrors.NewInternal("querykit: explicit columns are required")
+ 	}
++	if len(q.Columns) > 0 && len(q.Select) > 0 {
++		return apperrors.NewInternal("querykit: Columns and Select are mutually exclusive")
++	}
++	if q.Page != nil && q.Window != nil {
++		return apperrors.NewInternal("querykit: Page and Window are mutually exclusive")
++	}
+ 	if err := q.Filter.Err(); err != nil {
+ 		return err
+ 	}
+@@ -70,23 +95,68 @@ func (q Query) Validate() error {
+ 			return apperrors.NewInternal("querykit: zero column in select list")
+ 		}
+ 	}
++	for _, item := range q.Select {
++		if item == nil || item.itemIsZero() {
++			return apperrors.NewInternal("querykit: zero expression in select list")
++		}
++	}
++	for _, join := range q.Joins {
++		if _, err := join.render(); err != nil {
++			return err
++		}
++	}
+ 	return nil
+ }
+ 
++// fromSQL renders FROM plus the join clauses. Both statements are built from it,
++// so the COUNT cannot count a different row set than the SELECT returned.
++func (q Query) fromSQL() (string, error) {
++	var sb strings.Builder
++	sb.WriteString(" FROM ")
++	sb.WriteString(q.Table.String())
++	if q.Alias != "" {
++		sb.WriteString(" ")
++		sb.WriteString(q.Alias)
++	}
++	for _, join := range q.Joins {
++		clause, err := join.render()
++		if err != nil {
++			return "", err
++		}
++		sb.WriteString(clause)
++	}
++	return sb.String(), nil
++}
++
++// projectionSQL renders the select list.
++func (q Query) projectionSQL() string {
++	if len(q.Select) > 0 {
++		parts := make([]string, 0, len(q.Select))
++		for _, item := range q.Select {
++			parts = append(parts, item.selectSQL())
++		}
++		return strings.Join(parts, ", ")
++	}
++	parts := make([]string, 0, len(q.Columns))
++	for _, col := range q.Columns {
++		parts = append(parts, col.String())
++	}
++	return strings.Join(parts, ", ")
++}
++
+ // SelectSQL renders the list statement and its bind values.
+ func (q Query) SelectSQL() (string, []any, error) {
+ 	if err := q.Validate(); err != nil {
+ 		return "", nil, err
+ 	}
++	from, err := q.fromSQL()
++	if err != nil {
++		return "", nil, err
++	}
+ 	var sb strings.Builder
+ 	sb.WriteString("SELECT ")
+-	parts := make([]string, 0, len(q.Columns))
+-	for _, col := range q.Columns {
+-		parts = append(parts, col.String())
+-	}
+-	sb.WriteString(strings.Join(parts, ", "))
+-	sb.WriteString(" FROM ")
+-	sb.WriteString(q.Table.String())
++	sb.WriteString(q.projectionSQL())
++	sb.WriteString(from)
+ 
+ 	where, args, ordinal := q.Filter.SQL(1)
+ 	if where != "" {
+@@ -102,6 +172,11 @@ func (q Query) SelectSQL() (string, []any, error) {
+ 		sb.WriteString(limit)
+ 		args = append(args, pageArgs...)
+ 	}
++	if q.Window != nil {
++		window, windowArgs, _ := q.Window.SQL(ordinal)
++		sb.WriteString(window)
++		args = append(args, windowArgs...)
++	}
+ 	return sb.String(), args, nil
+ }
+ 
+@@ -111,9 +186,13 @@ func (q Query) CountSQL() (string, []any, error) {
+ 	if err := q.Validate(); err != nil {
+ 		return "", nil, err
+ 	}
++	from, err := q.fromSQL()
++	if err != nil {
++		return "", nil, err
++	}
+ 	var sb strings.Builder
+-	sb.WriteString("SELECT count(*) FROM ")
+-	sb.WriteString(q.Table.String())
++	sb.WriteString("SELECT count(*)")
++	sb.WriteString(from)
+ 	where, args, _ := q.Filter.SQL(1)
+ 	if where != "" {
+ 		sb.WriteString(" WHERE ")
+@@ -175,6 +254,7 @@ func Get[T any](ctx context.Context, db Querier, q Query, scan func(pgx.Row) (T,
+ 	var zero T
+ 	withoutPage := q
+ 	withoutPage.Page = nil
++	withoutPage.Window = nil
+ 	statement, args, err := withoutPage.SelectSQL()
+ 	if err != nil {
+ 		return zero, err
+diff --git a/internal/infra/postgres/querykit/window.go b/internal/infra/postgres/querykit/window.go
+new file mode 100644
+index 0000000..99c57cc
+--- /dev/null
++++ b/internal/infra/postgres/querykit/window.go
+@@ -0,0 +1,63 @@
++package querykit
++
++// Window is a LIMIT/OFFSET pair where either bound may be absent.
++//
++// It exists for the paging dialects that are not page-number based. SCIM sends
++// `count` and a 1-based `startIndex`, and an omitted `count` means "no LIMIT"
++// rather than "default page size" — so Page, which always emits both bounds,
++// would change the response. Window keeps the transport's own semantics while
++// still binding both values as parameters.
++type Window struct {
++	limit     int
++	hasLimit  bool
++	offset    int
++	hasOffset bool
++}
++
++// NewWindow returns an empty window: no LIMIT, no OFFSET.
++func NewWindow() Window { return Window{} }
++
++// WithLimit bounds the row count when n > 0. A non-positive n leaves the window
++// without a LIMIT, matching "the caller did not ask for a page size".
++func (w Window) WithLimit(n int) Window {
++	if n > 0 {
++		w.limit = n
++		w.hasLimit = true
++	}
++	return w
++}
++
++// WithOffset sets the row offset. OFFSET 0 is emitted on purpose: the list
++// endpoints in this repository always bind both window values, so the statement
++// shape does not change with the page number. A negative value is clamped to 0.
++// A caller that must omit the term entirely (SCIM startIndex is optional) simply
++// does not call it.
++func (w Window) WithOffset(n int) Window {
++	if n < 0 {
++		n = 0
++	}
++	w.offset = n
++	w.hasOffset = true
++	return w
++}
++
++// IsZero reports whether the window bounds nothing.
++func (w Window) IsZero() bool { return !w.hasLimit && !w.hasOffset }
++
++// SQL renders the window clause and binds its values.
++func (w Window) SQL(nextOrdinal int) (string, []any, int) {
++	var clause string
++	var args []any
++	ordinal := nextOrdinal
++	if w.hasLimit {
++		clause += " LIMIT " + placeholder(ordinal)
++		args = append(args, w.limit)
++		ordinal++
++	}
++	if w.hasOffset {
++		clause += " OFFSET " + placeholder(ordinal)
++		args = append(args, w.offset)
++		ordinal++
++	}
++	return clause, args, ordinal
++}
+diff --git a/internal/infra/postgres/rebac/batch.go b/internal/infra/postgres/rebac/batch.go
+index 073678c..57e2c1c 100644
+--- a/internal/infra/postgres/rebac/batch.go
++++ b/internal/infra/postgres/rebac/batch.go
+@@ -2,11 +2,10 @@ package rebac
+ 
+ import (
+ 	"context"
+-	"fmt"
+-	"strings"
+ 
+ 	domain "github.com/guliangiam/guliangiam/internal/domain/rebac"
+ 	"github.com/guliangiam/guliangiam/internal/infra/postgres/pgerror"
++	"github.com/guliangiam/guliangiam/internal/infra/postgres/querykit"
+ 	apperrors "github.com/guliangiam/guliangiam/internal/platform/errors"
+ )
+ 
+@@ -24,34 +23,54 @@ func (r Repository) CreateTuplesBatch(ctx context.Context, tuples []*domain.Tupl
+ 		}
+ 	}
+ 
+-	var values strings.Builder
+-	args := make([]any, 0, 2+5*len(tuples))
+-	args = append(args, nsID, orgID)
+-	for i, t := range tuples {
+-		if i > 0 {
+-			values.WriteString(", ")
+-		}
+-		base := 3 + 5*i
+-		fmt.Fprintf(&values, "($%d, $2, $1, $%d, $%d, $%d, $%d, (SELECT bump.revision_counter FROM bump), now())",
+-			base, base+1, base+2, base+3, base+4)
+-		args = append(args, t.ID, t.Subject, t.SubjectRelation, t.Relation, t.Object)
+-	}
+ 	// INSERT 与 ON CONFLICT 必须留在同一 SQL 字面量内：重放门禁的仲裁目标扫描
+ 	// 按字面量独立解析，拆成两段会让冲突子句无法归属表名（validate_schema_replay）。
+-	query := fmt.Sprintf(`
++	// 每行的参数序号由 querykit.Stmt 自己数：$1/$2 是 CTE 已绑定的 namespace 和
++	// organization，其余按行递增，并用 Ref 复用前缀参数。
++	stmt := querykit.NewStmt(querykit.Postgres)
++	stmt.Write(`
+ WITH bump AS (
+   UPDATE guliangiam.relation_namespaces
+   SET revision_counter = revision_counter + 1
+-  WHERE id = $1 AND organization_id = $2
++  WHERE id = `)
++	stmt.Bind(nsID)
++	stmt.Write(` AND organization_id = `)
++	stmt.Bind(orgID)
++	stmt.Write(`
+   RETURNING revision_counter
+ )
+ INSERT INTO guliangiam.relation_tuples
+   (id, organization_id, namespace_id, subject, subject_relation, relation, object, zookie, created_at)
+-VALUES %s
++VALUES `)
++	for i, t := range tuples {
++		if i > 0 {
++			stmt.Write(", ")
++		}
++		stmt.Write("(")
++		stmt.Bind(t.ID)
++		stmt.Write(", ")
++		stmt.Ref(2) // organization_id
++		stmt.Write(", ")
++		stmt.Ref(1) // namespace_id
++		stmt.Write(", ")
++		stmt.Bind(t.Subject)
++		stmt.Write(", ")
++		stmt.Bind(t.SubjectRelation)
++		stmt.Write(", ")
++		stmt.Bind(t.Relation)
++		stmt.Write(", ")
++		stmt.Bind(t.Object)
++		stmt.Write(", (SELECT bump.revision_counter FROM bump), now())")
++	}
++	stmt.Write(`
+ ON CONFLICT (organization_id, namespace_id, subject, relation, object) DO NOTHING
+-RETURNING id, organization_id, namespace_id, subject, subject_relation, relation, object, zookie, created_at`, values.String())
++RETURNING id, organization_id, namespace_id, subject, subject_relation, relation, object, zookie, created_at`)
++	if err := stmt.Err(); err != nil {
++		return apperrors.WrapInternalf(err, "build tuple batch statement")
++	}
++	query, stmtArgs := stmt.SQL()
+ 
+-	rows, err := r.db.Query(ctx, query, args...)
++	rows, err := r.db.Query(ctx, query, stmtArgs...)
+ 	if err != nil {
+ 		return pgerror.Map(err, tupleConstraints...)
+ 	}
+diff --git a/internal/infra/postgres/regions/repository.go b/internal/infra/postgres/regions/repository.go
+index e46abb5..32d8684 100644
+--- a/internal/infra/postgres/regions/repository.go
++++ b/internal/infra/postgres/regions/repository.go
+@@ -6,16 +6,15 @@ package regions
+ import (
+ 	"context"
+ 	"errors"
+-	"fmt"
+ 
+ 	"github.com/jackc/pgx/v5"
+ 
+ 	domaincrypto "github.com/guliangiam/guliangiam/internal/domain/crypto"
+ 	domain "github.com/guliangiam/guliangiam/internal/domain/regions"
+ 	cryptorepo "github.com/guliangiam/guliangiam/internal/infra/postgres/crypto"
++	"github.com/guliangiam/guliangiam/internal/infra/postgres/querykit"
+ 	"github.com/guliangiam/guliangiam/internal/infra/postgres/shared"
+ 	apperrors "github.com/guliangiam/guliangiam/internal/platform/errors"
+-	"github.com/guliangiam/guliangiam/internal/platform/sqlguard"
+ )
+ 
+ type Repository struct{ db shared.DBTX }
+@@ -66,43 +65,46 @@ func (r Repository) ResolveBatch(ctx context.Context, orgIDs []string) (map[stri
+ 		}
+ 		batch := orgIDs[i:end]
+ 
+-		var ph string
+-		args := make([]any, 0, len(batch))
++		// 三条 IN 子句共用同一批参数：Stmt 先为每条 IN 绑定一次，再用 Ref 复用
++		// 前面已经绑定的序号。序号由 Stmt 自己数，args 与占位符不可能错位。
++		stmt := querykit.NewStmt(querykit.Postgres)
++		stmt.Write(`
++			SELECT o.id, o.region_code FROM guliangiam.organizations o
++			WHERE o.id IN (`)
+ 		for idx, id := range batch {
+ 			if idx > 0 {
+-				ph += ","
++				stmt.Write(", ")
+ 			}
+-			ph += fmt.Sprintf("$%d", idx+1)
+-			args = append(args, id)
++			stmt.Bind(id)
+ 		}
+-		offset := len(args)
+-		var ph2 string
++		stmt.Write(`) AND o.region_code != ''
++			UNION ALL
++			SELECT ti.organization_id, dr.region_code
++			FROM guliangiam.tenant_instances ti JOIN guliangiam.deployment_regions dr ON ti.region_id = dr.id
++			WHERE ti.organization_id IN (`)
+ 		for idx := range batch {
+ 			if idx > 0 {
+-				ph2 += ","
++				stmt.Write(", ")
+ 			}
+-			ph2 += fmt.Sprintf("$%d", offset+idx+1)
++			stmt.Ref(idx + 1)
+ 		}
+-		if err := sqlguard.ValidINPlaceholders(ph); err != nil {
+-			return nil, apperrors.NewInternal("sql guard violation: " + err.Error())
++		stmt.Write(`) AND ti.is_primary = TRUE
++			  AND ti.organization_id NOT IN (
++			    SELECT o2.id FROM guliangiam.organizations o2
++			    WHERE o2.id IN (`)
++		for idx := range batch {
++			if idx > 0 {
++				stmt.Write(", ")
++			}
++			stmt.Ref(idx + 1)
+ 		}
+-		if err := sqlguard.ValidINPlaceholders(ph2); err != nil {
++		stmt.Write(`) AND o2.region_code != ''
++			  )`)
++		if err := stmt.Err(); err != nil {
+ 			return nil, apperrors.NewInternal("sql guard violation: " + err.Error())
+ 		}
++		fullSQL, allArgs := stmt.SQL()
+ 
+-		fullSQL := fmt.Sprintf(`
+-			SELECT o.id, o.region_code FROM guliangiam.organizations o
+-			WHERE o.id IN (%s) AND o.region_code != ''
+-			UNION ALL
+-			SELECT ti.organization_id, dr.region_code
+-			FROM guliangiam.tenant_instances ti JOIN guliangiam.deployment_regions dr ON ti.region_id = dr.id
+-			WHERE ti.organization_id IN (%s) AND ti.is_primary = TRUE
+-			  AND ti.organization_id NOT IN (
+-			    SELECT o2.id FROM guliangiam.organizations o2
+-			    WHERE o2.id IN (%s) AND o2.region_code != ''
+-			  )`, ph, ph2, ph2)
+-
+-		allArgs := append(append([]any{}, args...), args...)
+ 		rows, err := r.db.Query(ctx, fullSQL, allArgs...)
+ 		if err != nil {
+ 			return nil, apperrors.WrapInternalf(err, "batch resolve")
+diff --git a/internal/infra/postgres/risk/repository.go b/internal/infra/postgres/risk/repository.go
+index 40659fc..8c9d078 100644
+--- a/internal/infra/postgres/risk/repository.go
++++ b/internal/infra/postgres/risk/repository.go
+@@ -4,10 +4,9 @@ import (
+ 	"context"
+ 	"encoding/json"
+ 	"errors"
+-	"fmt"
+-	"strings"
+ 
+ 	domain "github.com/guliangiam/guliangiam/internal/domain/risk"
++	"github.com/guliangiam/guliangiam/internal/infra/postgres/querykit"
+ 	"github.com/guliangiam/guliangiam/internal/infra/postgres/shared"
+ 	apperrors "github.com/guliangiam/guliangiam/internal/platform/errors"
+ 	"github.com/jackc/pgx/v5"
+@@ -65,79 +64,62 @@ func (r Repository) CreateDecision(ctx context.Context, decision domain.Decision
+ }
+ 
+ func (r Repository) ListSignals(ctx context.Context, query domain.ListSignalsQuery) ([]*domain.Signal, int64, error) {
+-	baseArgs := []any{query.OrganizationID}
+-	extra := ""
+-	if query.UserID != nil && *query.UserID != "" {
+-		extra += " AND user_id = $2"
+-		baseArgs = append(baseArgs, *query.UserID)
+-	}
+-	if query.SignalType != nil && *query.SignalType != "" {
+-		extra, baseArgs = shared.AppendParamCondition(extra, "signal_type", *query.SignalType, baseArgs)
+-	}
+-
+-	var total int64
+-	if err := r.db.QueryRow(ctx, "SELECT count(*) "+queryListSignalsBase+extra, baseArgs...).Scan(&total); err != nil {
+-		return nil, 0, err
+-	}
+-	offset := shared.PageOffset(query.Page, query.PageSize)
+-	selectSQL := queryListSignalsSelect + queryListSignalsBase + extra + " ORDER BY created_at DESC, id DESC"
+-	selectSQL += fmt.Sprintf(queryListSignalsOrderPage, len(baseArgs)+1, len(baseArgs)+2)
+-	args := append(append([]any{}, baseArgs...), query.PageSize, offset)
+-	rows, err := r.db.Query(ctx, selectSQL, args...)
+-	if err != nil {
+-		return nil, 0, err
+-	}
+-	defer rows.Close()
+-	items := make([]*domain.Signal, 0, query.PageSize)
+-	for rows.Next() {
++	filter := querykit.NewFilter().Eq("organization_id", query.OrganizationID)
++	if query.UserID != nil {
++		filter.EqNonEmpty("user_id", *query.UserID)
++	}
++	if query.SignalType != nil {
++		filter.EqNonEmpty("signal_type", string(*query.SignalType))
++	}
++	pageSize := shared.ClampPageSize(query.PageSize)
++	window := querykit.NewWindow().WithLimit(pageSize).WithOffset(shared.PageOffset(query.Page, pageSize))
++	result, err := querykit.List(ctx, r.db, querykit.Query{
++		Table: querykit.MustTable("guliangiam", "risk_signals"),
++		Select: []querykit.SelectItem{
++			querykit.MustCol("id"), querykit.MustCol("organization_id"),
++			querykit.MustCol("user_id"), querykit.MustCol("signal_type"),
++			querykit.MustCol("signal_value"), querykit.Text(querykit.MustCol("ip")),
++			querykit.MustCol("created_at"),
++		},
++		Filter:  filter,
++		OrderBy: "ORDER BY created_at DESC, id DESC",
++		Window:  &window,
++	}, func(rows pgx.Rows) (*domain.Signal, error) {
+ 		var signal domain.Signal
+ 		if err := rows.Scan(&signal.ID, &signal.OrganizationID, &signal.UserID, &signal.SignalType, &signal.SignalValue, &signal.IP, &signal.CreatedAt); err != nil {
+-			return nil, 0, err
++			return nil, err
+ 		}
+-		items = append(items, &signal)
+-	}
+-	if err := rows.Err(); err != nil {
++		return &signal, nil
++	})
++	if err != nil {
+ 		return nil, 0, err
+ 	}
+-	return items, total, nil
++	return result.Items, result.Total, nil
+ }
+ 
+ func (r Repository) ListDecisions(ctx context.Context, query domain.ListDecisionsQuery) ([]*domain.Decision, int64, error) {
+-	baseArgs := []any{query.OrganizationID}
+-	extra := ""
+-	if query.UserID != nil && *query.UserID != "" {
+-		extra += " AND user_id = $2"
+-		baseArgs = append(baseArgs, *query.UserID)
+-	}
+-	if query.Decision != nil && *query.Decision != "" {
+-		extra, baseArgs = shared.AppendParamCondition(extra, "decision", string(*query.Decision), baseArgs)
+-	}
+-
+-	var total int64
+-	if err := r.db.QueryRow(ctx, "SELECT count(*) "+queryListDecisionsBase+extra, baseArgs...).Scan(&total); err != nil {
+-		return nil, 0, err
+-	}
+-	offset := shared.PageOffset(query.Page, query.PageSize)
+-	selectSQL := queryListDecisionsSelect + queryListDecisionsBase + extra + " ORDER BY created_at DESC, id DESC"
+-	selectSQL += fmt.Sprintf(queryListSignalsOrderPage, len(baseArgs)+1, len(baseArgs)+2)
+-	args := append(append([]any{}, baseArgs...), query.PageSize, offset)
+-	rows, err := r.db.Query(ctx, selectSQL, args...)
++	filter := querykit.NewFilter().Eq("organization_id", query.OrganizationID)
++	if query.UserID != nil {
++		filter.EqNonEmpty("user_id", *query.UserID)
++	}
++	if query.Decision != nil {
++		filter.EqNonEmpty("decision", string(*query.Decision))
++	}
++	pageSize := shared.ClampPageSize(query.PageSize)
++	window := querykit.NewWindow().WithLimit(pageSize).WithOffset(shared.PageOffset(query.Page, pageSize))
++	result, err := querykit.List(ctx, r.db, querykit.Query{
++		Table:   querykit.MustTable("guliangiam", "risk_decisions"),
++		Columns: querykit.MustCols("id", "organization_id", "user_id", "score", "decision", "factors", "created_at"),
++		Filter:  filter,
++		OrderBy: "ORDER BY created_at DESC, id DESC",
++		Window:  &window,
++	}, func(rows pgx.Rows) (*domain.Decision, error) {
++		return scanDecision(rows)
++	})
+ 	if err != nil {
+ 		return nil, 0, err
+ 	}
+-	defer rows.Close()
+-	items := make([]*domain.Decision, 0, query.PageSize)
+-	for rows.Next() {
+-		decision, err := scanDecision(rows)
+-		if err != nil {
+-			return nil, 0, err
+-		}
+-		items = append(items, decision)
+-	}
+-	if err := rows.Err(); err != nil {
+-		return nil, 0, err
+-	}
+-	return items, total, nil
++	return result.Items, result.Total, nil
+ }
+ 
+ func (r Repository) GetDecision(ctx context.Context, id, organizationID string) (*domain.Decision, error) {
+@@ -171,28 +153,39 @@ func (r Repository) UpdateDecision(ctx context.Context, cmd domain.UpdateDecisio
+ }
+ 
+ func (r Repository) ListGovernance(ctx context.Context, query domain.ListGovernanceQuery) ([]*domain.SessionGovernance, int64, error) {
+-	baseArgs := []any{query.OrganizationID}
+-	extra := ""
+-	if query.Action != nil && *query.Action != "" {
+-		extra, baseArgs = shared.AppendParamCondition(extra, "g.action", string(*query.Action), baseArgs)
++	// 同一个 Filter 渲染出 count 与分页两条语句的谓词：count 用 " AND " 接在
++	// 基础 FROM 之后，分页语句用 " WHERE " 接在派生表之后（派生表别名同为 g，
++	// 因此 g.action 在两层都合法）。序号由 Filter 自己数。
++	actionFilter := querykit.NewFilter()
++	if query.Action != nil {
++		actionFilter.EqNonEmpty("g.action", string(*query.Action))
++	}
++	where, whereArgs, nextOrdinal := actionFilter.SQL(2)
++	countSQL := "SELECT count(*) " + queryListGovernanceBase
++	countArgs := []any{query.OrganizationID}
++	if where != "" {
++		countSQL += " AND " + where
++		countArgs = append(countArgs, whereArgs...)
+ 	}
+ 
+ 	var total int64
+-	if err := r.db.QueryRow(ctx, "SELECT count(*) "+queryListGovernanceBase+extra, baseArgs...).Scan(&total); err != nil {
++	if err := r.db.QueryRow(ctx, countSQL, countArgs...).Scan(&total); err != nil {
+ 		return nil, 0, err
+ 	}
+-	offset := shared.PageOffset(query.Page, query.PageSize)
+ 	// The window revision is computed inside the derived table over the full
+ 	// tenant-scoped session history; the optional action filter is applied
+ 	// outside so filtered-out sibling rows still count toward the revision
+ 	// (same semantics as the correlated subquery used by single-row reads).
+-	filter := ""
+-	if extra != "" {
+-		filter = " WHERE " + strings.TrimPrefix(extra, " AND ")
+-	}
+-	selectSQL := queryListGovernanceWindowPage + filter + " ORDER BY g.created_at DESC, g.id DESC"
+-	selectSQL += fmt.Sprintf(queryListSignalsOrderPage, len(baseArgs)+1, len(baseArgs)+2)
+-	args := append(append([]any{}, baseArgs...), query.PageSize, offset)
++	selectSQL := queryListGovernanceWindowPage
++	if where != "" {
++		selectSQL += " WHERE " + where
++	}
++	selectSQL += " ORDER BY g.created_at DESC, g.id DESC"
++	pageSize := shared.ClampPageSize(query.PageSize)
++	window := querykit.NewWindow().WithLimit(pageSize).WithOffset(shared.PageOffset(query.Page, pageSize))
++	limitClause, pageArgs, _ := window.SQL(nextOrdinal)
++	selectSQL += limitClause
++	args := append(append([]any{query.OrganizationID}, whereArgs...), pageArgs...)
+ 	rows, err := r.db.Query(ctx, selectSQL, args...)
+ 	if err != nil {
+ 		return nil, 0, err
+diff --git a/internal/infra/postgres/risk/repository_test.go b/internal/infra/postgres/risk/repository_test.go
+index fbc91b7..488e1c4 100644
+--- a/internal/infra/postgres/risk/repository_test.go
++++ b/internal/infra/postgres/risk/repository_test.go
+@@ -339,14 +339,14 @@ func TestRepository_ListGovernanceUsesWindowRevision(t *testing.T) {
+ 				assert.Equal(t, "SELECT count(*) "+queryListGovernanceBase, countSQL)
+ 				assert.Equal(t, []any{"org-1"}, countArgs)
+ 				assert.Equal(t,
+-					queryListGovernanceWindowPage+" ORDER BY g.created_at DESC, g.id DESC"+fmt.Sprintf(queryListSignalsOrderPage, 2, 3),
++					queryListGovernanceWindowPage+" ORDER BY g.created_at DESC, g.id DESC LIMIT $2 OFFSET $3",
+ 					listSQL)
+ 				assert.Equal(t, []any{"org-1", 20, 0}, listArgs)
+ 			} else {
+ 				assert.Equal(t, "SELECT count(*) "+queryListGovernanceBase+" AND g.action = $2", countSQL)
+ 				assert.Equal(t, []any{"org-1", "revoke"}, countArgs)
+ 				assert.Equal(t,
+-					queryListGovernanceWindowPage+" WHERE g.action = $2 ORDER BY g.created_at DESC, g.id DESC"+fmt.Sprintf(queryListSignalsOrderPage, 3, 4),
++					queryListGovernanceWindowPage+" WHERE g.action = $2 ORDER BY g.created_at DESC, g.id DESC LIMIT $3 OFFSET $4",
+ 					listSQL)
+ 				assert.Equal(t, []any{"org-1", "revoke", 20, 0}, listArgs)
+ 				// The filter sits outside the window's derived table.
+diff --git a/internal/infra/postgres/risk/sql.go b/internal/infra/postgres/risk/sql.go
+index 1305cb6..9fedd31 100644
+--- a/internal/infra/postgres/risk/sql.go
++++ b/internal/infra/postgres/risk/sql.go
+@@ -12,22 +12,6 @@ INSERT INTO guliangiam.risk_decisions
+ VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7)
+ `
+ 
+-const queryListSignalsBase = `FROM guliangiam.risk_signals WHERE organization_id = $1`
+-
+-const queryListSignalsSelect = `
+-SELECT id, organization_id, user_id, signal_type, signal_value, ip::text, created_at
+-`
+-
+-const queryListSignalsOrderPage = `
+-LIMIT $%d OFFSET $%d
+-`
+-
+-const queryListDecisionsBase = `FROM guliangiam.risk_decisions WHERE organization_id = $1`
+-
+-const queryListDecisionsSelect = `
+-SELECT id, organization_id, user_id, score, decision, factors, created_at
+-`
+-
+ const queryGetDecision = `
+ SELECT id, organization_id, user_id, score, decision, factors, created_at
+ FROM guliangiam.risk_decisions
+diff --git a/internal/infra/postgres/scim/filter.go b/internal/infra/postgres/scim/filter.go
+index b783c3f..a230999 100644
+--- a/internal/infra/postgres/scim/filter.go
++++ b/internal/infra/postgres/scim/filter.go
+@@ -1,10 +1,9 @@
+ package scim
+ 
+ import (
+-
+-	// stdlib errors retained for errors.Is/errors.As only; apperrors used for error creation
+-	"fmt"
+ 	"strings"
++
++	"github.com/guliangiam/guliangiam/internal/infra/postgres/querykit"
+ )
+ 
+ func (r *Repository) buildFilterWhere(filter string, startPos int) whereClause {
+@@ -24,7 +23,8 @@ func (r *Repository) buildFilterWhere(filter string, startPos int) whereClause {
+ 		// Strip surrounding quotes
+ 		value = strings.Trim(value, `"'`)
+ 
+-		// Map SCIM attribute to DB column
++		// Map SCIM attribute to DB column. The mapping is a closed switch, so the
++		// column can never come from the filter text itself.
+ 		column := scimAttrToColumn(attr)
+ 		if column == "" {
+ 			return whereClause{
+@@ -34,46 +34,37 @@ func (r *Repository) buildFilterWhere(filter string, startPos int) whereClause {
+ 			}
+ 		}
+ 
++		// The predicate is assembled by querykit.Filter: the column is validated on
++		// construction and the value stays a bind parameter, including the pattern
++		// of the substring operators.
++		conditions := querykit.NewFilter()
+ 		switch strings.TrimSpace(op) {
+ 		case "eq":
+-			return whereClause{
+-				clause:  fmt.Sprintf("%s = $%d", column, startPos),
+-				args:    []interface{}{value},
+-				nextPos: startPos + 1,
+-			}
++			conditions.Eq(column, value)
+ 		case "ne":
+-			return whereClause{
+-				clause:  fmt.Sprintf("%s != $%d", column, startPos),
+-				args:    []interface{}{value},
+-				nextPos: startPos + 1,
+-			}
++			conditions.Ne(column, value)
+ 		case "sw":
+-			return whereClause{
+-				clause:  fmt.Sprintf("%s ILIKE $%d", column, startPos),
+-				args:    []interface{}{value + "%"},
+-				nextPos: startPos + 1,
+-			}
++			conditions.ILike(column, value+"%")
+ 		case "ew":
+-			return whereClause{
+-				clause:  fmt.Sprintf("%s ILIKE $%d", column, startPos),
+-				args:    []interface{}{"%" + value},
+-				nextPos: startPos + 1,
+-			}
++			conditions.ILike(column, "%"+value)
+ 		case "co":
++			conditions.ILike(column, "%"+value+"%")
++		}
++		if err := conditions.Err(); err != nil {
+ 			return whereClause{
+-				clause:  fmt.Sprintf("%s ILIKE $%d", column, startPos),
+-				args:    []interface{}{"%" + value + "%"},
+-				nextPos: startPos + 1,
++				clause:  "1 = 0",
++				args:    []interface{}{},
++				nextPos: startPos,
+ 			}
+ 		}
++		clause, args, nextPos := conditions.SQL(startPos)
++		return whereClause{clause: clause, args: args, nextPos: nextPos}
+ 	}
+ 
+-	// Fallback: simple name contains filter
+-	return whereClause{
+-		clause:  fmt.Sprintf("display_name ILIKE $%d", startPos),
+-		args:    []interface{}{"%" + filter + "%"},
+-		nextPos: startPos + 1,
+-	}
++	// Fallback: simple display-name contains filter.
++	fallback := querykit.NewFilter().ILike("display_name", "%"+filter+"%")
++	clause, args, nextPos := fallback.SQL(startPos)
++	return whereClause{clause: clause, args: args, nextPos: nextPos}
+ }
+ 
+ // scimAttrToColumn maps SCIM attribute names to database column names.
+diff --git a/internal/infra/postgres/scim/group_repository.go b/internal/infra/postgres/scim/group_repository.go
+index 5973e4f..9b9c6a2 100644
+--- a/internal/infra/postgres/scim/group_repository.go
++++ b/internal/infra/postgres/scim/group_repository.go
+@@ -3,9 +3,9 @@ package scim
+ import (
+ 	"context"
+ 	"errors" // stdlib errors retained for errors.Is/errors.As only; apperrors used for error creation
+-	"fmt"
+ 	"time"
+ 
++	"github.com/guliangiam/guliangiam/internal/infra/postgres/querykit"
+ 	apperrors "github.com/guliangiam/guliangiam/internal/platform/errors"
+ 
+ 	"github.com/guliangiam/guliangiam/internal/domain/scim"
+@@ -73,17 +73,18 @@ func (r *Repository) ListGroups(ctx context.Context, organizationID string, quer
+ 		selectQuery += " ASC"
+ 	}
+ 
+-	if query != nil && query.Count > 0 {
+-		selectQuery += fmt.Sprintf(" LIMIT $%d", argPos)
+-		args = append(args, query.Count)
+-		argPos++
+-	}
+-
+-	if query != nil && query.StartIndex > 0 {
+-		selectQuery += fmt.Sprintf(" OFFSET $%d", argPos)
+-		args = append(args, query.StartIndex-1) // SCIM uses 1-based index
++	// SCIM 的 count/startIndex 都是可选项：两者都缺省时整段窗口不出现，因此用
++	// querykit.Window（可选边界）而不是 Page（恒定 LIMIT+OFFSET）。
++	window := querykit.NewWindow()
++	if query != nil {
++		window = window.WithLimit(query.Count)
++		if query.StartIndex > 0 {
++			window = window.WithOffset(query.StartIndex - 1) // SCIM uses 1-based index
++		}
+ 	}
+-
++	pagingClause, pagingArgs, _ := window.SQL(argPos)
++	selectQuery += pagingClause
++	args = append(args, pagingArgs...)
+ 	// Execute query
+ 	rows, err := r.pool.Query(ctx, selectQuery, args...)
+ 	if err != nil {
+diff --git a/internal/infra/postgres/scim/schema_repository.go b/internal/infra/postgres/scim/schema_repository.go
+index eaa212d..ab00e28 100644
+--- a/internal/infra/postgres/scim/schema_repository.go
++++ b/internal/infra/postgres/scim/schema_repository.go
+@@ -4,9 +4,9 @@ import (
+ 	"context"
+ 	"encoding/json"
+ 	"errors" // stdlib errors retained for errors.Is/errors.As only; apperrors used for error creation
+-	"fmt"
+ 	"time"
+ 
++	"github.com/guliangiam/guliangiam/internal/infra/postgres/querykit"
+ 	apperrors "github.com/guliangiam/guliangiam/internal/platform/errors"
+ 
+ 	"github.com/guliangiam/guliangiam/internal/domain/scim"
+@@ -70,16 +70,18 @@ func (r *Repository) ListSchemas(ctx context.Context, organizationID string, fil
+ 		selectQuery += " ASC"
+ 	}
+ 
+-	if filter != nil && filter.Count > 0 {
+-		selectQuery += fmt.Sprintf(" LIMIT $%d", argPos)
+-		args = append(args, filter.Count)
+-		argPos++
+-	}
+-
+-	if filter != nil && filter.StartIndex > 0 {
+-		selectQuery += fmt.Sprintf(" OFFSET $%d", argPos)
+-		args = append(args, filter.StartIndex-1) // SCIM uses 1-based index
++	// SCIM 的 count/startIndex 都是可选项，缺省时不出现窗口子句（见
++	// group_repository 同处注释）。
++	window := querykit.NewWindow()
++	if filter != nil {
++		window = window.WithLimit(filter.Count)
++		if filter.StartIndex > 0 {
++			window = window.WithOffset(filter.StartIndex - 1) // SCIM uses 1-based index
++		}
+ 	}
++	pagingClause, pagingArgs, _ := window.SQL(argPos)
++	selectQuery += pagingClause
++	args = append(args, pagingArgs...)
+ 
+ 	// Execute query
+ 	rows, err := r.pool.Query(ctx, selectQuery, args...)
+diff --git a/internal/infra/postgres/scim/user_repository.go b/internal/infra/postgres/scim/user_repository.go
+index 1b7714b..cff081e 100644
+--- a/internal/infra/postgres/scim/user_repository.go
++++ b/internal/infra/postgres/scim/user_repository.go
+@@ -5,6 +5,7 @@ import (
+ 	"errors" // stdlib errors retained for errors.Is/errors.As only; apperrors used for error creation
+ 	"time"
+ 
++	"github.com/guliangiam/guliangiam/internal/infra/postgres/querykit"
+ 	apperrors "github.com/guliangiam/guliangiam/internal/platform/errors"
+ 
+ 	"github.com/guliangiam/guliangiam/internal/domain/scim"
+@@ -85,20 +86,18 @@ func (r *Repository) ListUsers(ctx context.Context, organizationID string, query
+ 	// Add ordering and pagination
+ 	selectQuery += " ORDER BY u.username"
+ 
+-	if query != nil && query.Count > 0 {
+-		selectQuery += " LIMIT $2"
+-		args = append(args, query.Count)
+-	}
+-
+-	if query != nil && query.StartIndex > 0 {
+-		offset := query.StartIndex - 1
+-		if len(args) == 1 {
+-			selectQuery += " OFFSET $2"
+-		} else {
+-			selectQuery += " OFFSET $3"
++	// count/startIndex 都是可选项；序号由 querykit.Window 生成，不再按
++	// len(args) 手写 $2/$3。
++	window := querykit.NewWindow()
++	if query != nil {
++		window = window.WithLimit(query.Count)
++		if query.StartIndex > 0 {
++			window = window.WithOffset(query.StartIndex - 1)
+ 		}
+-		args = append(args, offset)
+ 	}
++	pagingClause, pagingArgs, _ := window.SQL(len(args) + 1)
++	selectQuery += pagingClause
++	args = append(args, pagingArgs...)
+ 
+ 	// Execute query
+ 	rows, err := r.pool.Query(ctx, selectQuery, args...)
+diff --git a/internal/infra/postgres/shared/cursor_pagination.go b/internal/infra/postgres/shared/cursor_pagination.go
+deleted file mode 100644
+index f56cc85..0000000
+--- a/internal/infra/postgres/shared/cursor_pagination.go
++++ /dev/null
+@@ -1,34 +0,0 @@
+-package shared
+-
+-import (
+-	"fmt"
+-
+-	"github.com/guliangiam/guliangiam/internal/platform/pagination"
+-)
+-
+-// ApplyCursorPagination appends cursor-based pagination conditions to the query.
+-// It returns the parameterized query string (using PostgreSQL $N placeholders)
+-// and a slice of argument values to pass to the query executor.
+-//
+-// Security: cursor values (SortValue, ID) are never interpolated into SQL;
+-// they are passed as parameterized $N placeholders to prevent SQL injection.
+-func ApplyCursorPagination(query string, cursor *pagination.CursorToken, sortCol string, limit int, args ...any) (queryOut string, argsOut []any) {
+-	if cursor == nil {
+-		return fmt.Sprintf("%s LIMIT %d", query, limit), args
+-	}
+-
+-	// Calculate parameter indices based on existing args length.
+-	// SortValue is used twice (for > comparison and = comparison), ID once.
+-	nextIdx := len(args) + 1
+-	whereClause := fmt.Sprintf(
+-		"(%s > $%d OR (%s = $%d AND id > $%d))",
+-		sortCol, nextIdx,
+-		sortCol, nextIdx+1,
+-		nextIdx+2,
+-	)
+-
+-	paginatedQuery := fmt.Sprintf("%s AND %s LIMIT %d", query, whereClause, limit)
+-	args = append(args, cursor.SortValue, cursor.SortValue, cursor.ID)
+-
+-	return paginatedQuery, args
+-}
+diff --git a/internal/infra/postgres/shared/dynamic_clause.go b/internal/infra/postgres/shared/dynamic_clause.go
+index 50210d5..39bfaf6 100644
+--- a/internal/infra/postgres/shared/dynamic_clause.go
++++ b/internal/infra/postgres/shared/dynamic_clause.go
+@@ -1,14 +1,12 @@
+ // Package shared holds infra-layer helpers shared across postgres repositories.
+ //
+ // AppendParamCondition 是所有 `extra += fmt.Sprintf("AND col = $N", len(args))`
+-// 模式的统一出口。guard 会校验 col 不包含注入关键词——未来维护者如果
+-// 把 DTO 字段直接塞进来，guard 会在 log 模式下记日志、panic 模式下直接炸掉。
++// 模式的统一出口。列名经 querykit.Col 校验——未来维护者如果
++// 把 DTO 字段直接塞进来，校验会直接拒绝而不是拼进 SQL。
+ package shared
+ 
+ import (
+-	"fmt"
+-
+-	"github.com/guliangiam/guliangiam/internal/platform/sqlguard"
++	"github.com/guliangiam/guliangiam/internal/infra/postgres/querykit"
+ )
+ 
+ // AppendParamCondition 安全地追加一个 `AND col = $N` 条件到 extra。
+@@ -22,14 +20,13 @@ import (
+ // 返回值: (新 extra, 新 args)
+ // 列名校验失败时降级（extra 和 args 不变）——不会 panic，符合现有
+ // extra 模式的"条件不满足就不追加"语义。
++//
++// 占位符序号由 querykit 的 PostgreSQL formatter 生成，不再用 fmt.Sprintf 数
++// 序号：序号只在这里出现一次，args 与 $N 不可能错位。
+ func AppendParamCondition(extra, col string, val any, args []any) (clauseOut string, argsOut []any) {
+-	if err := sqlguard.ValidColumnIdentifier(col); err != nil {
++	column, err := querykit.Col(col)
++	if err != nil {
+ 		return extra, args // 降级，行为同"条件为 nil"
+ 	}
+-	clause := fmt.Sprintf(" AND %s = $%d", col, len(args)+1)
+-	if err := sqlguard.ValidAndClause(clause); err != nil {
+-		return extra, args // guard 失败，不追加
+-	}
+-	args = append(args, val)
+-	return extra + clause, args
++	return extra + " AND " + column.String() + " = " + querykit.Postgres.Placeholder(len(args)+1), append(args, val)
+ }
+diff --git a/internal/infra/postgres/users/repository_list.go b/internal/infra/postgres/users/repository_list.go
+index 240f531..ceab3c8 100644
+--- a/internal/infra/postgres/users/repository_list.go
++++ b/internal/infra/postgres/users/repository_list.go
+@@ -2,13 +2,11 @@ package users
+ 
+ import (
+ 	"context"
+-	"fmt"
+ 
+ 	domain "github.com/guliangiam/guliangiam/internal/domain/users"
+ 	"github.com/guliangiam/guliangiam/internal/infra/postgres/querykit"
+ 	apperrors "github.com/guliangiam/guliangiam/internal/platform/errors"
+ 	platformsorting "github.com/guliangiam/guliangiam/internal/platform/sorting"
+-	"github.com/guliangiam/guliangiam/internal/platform/sqlguard"
+ )
+ 
+ func (r Repository) List(ctx context.Context, query domain.ListQuery) ([]*domain.User, int64, error) {
+@@ -190,16 +188,31 @@ func buildColumnSearchAt(searchField, searchValue string, ordinal int) (clause s
+ 		return "", nil
+ 	}
+ 
+-	if err := sqlguard.ValidColumnIdentifier(column); err != nil {
++	// 列名来自白名单 map 并经 querykit.Col 校验；值始终绑定为参数。序号由
++	// querykit.Stmt 起始游标给出，不再用 fmt.Sprintf 拼 $N。
++	ident, err := querykit.Col(column)
++	if err != nil {
+ 		return "", nil // 降级为空，行为同 whitelist miss
+ 	}
+-	if searchField == "email" {
+-		return fmt.Sprintf("AND lower(%s) = lower($%d)", column, ordinal), searchValue
+-	}
+-	if searchField == "phone" {
+-		return fmt.Sprintf("AND %s = $%d", column, ordinal), searchValue
++	stmt := querykit.NewStmtAt(querykit.Postgres, ordinal)
++	switch searchField {
++	case "email":
++		stmt.Write("AND lower(").Ident(ident.String()).Write(") = lower(")
++		stmt.Bind(searchValue)
++		stmt.Write(")")
++	case "phone":
++		stmt.Write("AND ").Ident(ident.String()).Write(" = ")
++		stmt.Bind(searchValue)
++	default:
++		stmt.Write("AND ").Ident(ident.String()).Write(" ILIKE '%' || ")
++		stmt.Bind(searchValue)
++		stmt.Write(" || '%'")
++	}
++	built, args := stmt.SQL()
++	if stmt.Err() != nil || len(args) != 1 {
++		return "", nil
+ 	}
+-	return fmt.Sprintf("AND %s ILIKE '%%' || $%d || '%%'", column, ordinal), searchValue
++	return built, args[0]
+ }
+ 
+ // buildOrderBy constructs the ORDER BY clause from the client's sort parameters.

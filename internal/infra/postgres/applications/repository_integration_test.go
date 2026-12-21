@@ -235,6 +235,18 @@ func TestApplicationRepository_Integration(t *testing.T) {
 		if err := testutil.TruncateAllAndSeedOrganization(ctx, pool); err != nil {
 			t.Fatalf("truncate: %v", err)
 		}
+		// 绑定表有 fk_app_provider_bindings_provider_id，而 TruncateAllAndSeedOrganization
+		// 只播种组织；这两个 provider 必须由用例自己准备，否则 FK 失败会被误判为产品缺陷。
+		if _, err := pool.Exec(ctx, `INSERT INTO guliangiam.providers
+			(id, organization_id, display_name, category, provider_type, client_secret, client_secret2, password, app_secret)
+			VALUES ($1::uuid, $3::uuid, 'Binding Provider 70', 'social', 'oauth2', '', '', '', ''),
+			       ($2::uuid, $3::uuid, 'Binding Provider 71', 'social', 'oauth2', '', '', '', '')
+			ON CONFLICT (id) DO NOTHING`,
+			"01900000-0000-7000-8000-000000000070",
+			"01900000-0000-7000-8000-000000000071",
+			orgID); err != nil {
+			t.Fatalf("seed provider fixture: %v", err)
+		}
 
 		app := &domain.Application{
 			ID:                      "01900000-0000-7000-8000-000000000004",

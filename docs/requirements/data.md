@@ -1,11 +1,11 @@
 ---
 doc_id: GL-IAM-REQ-004
 title: 数据链路、生命周期与治理需求
-version: 1.0.0
+version: 1.0.1
 status: draft
 owner: 产品负责人、架构负责人、DBA
 approver: null
-baseline: b90e114
+baseline: e62079af
 upstream:
 - GL-IAM-REQ-001
 downstream:
@@ -24,6 +24,7 @@ classification: internal
 | 版本 | 日期 | 编制/修改角色 | 修改说明 | 评审/批准 |
 |---|---|---|---|---|
 | 1.0.0 | 2026-12-13 | 产品负责人、架构负责人、DBA | 保留 DATA 与 DB-REQ-005，重建数据不变量、生命周期和隐私区域边界 | 待评审 |
+| 1.0.1 | 2026-12-19 | 架构负责人 | 移除未入库的过程证据引用，改为文字说明，不影响结论语义 | 待评审 |
 
 ## 1. 数据所有权、事实源与通用不变量
 
@@ -31,7 +32,7 @@ classification: internal
 
 表、列、约束、索引、外键、RLS 谓词、域分组与迁移的唯一结构事实源是 `contracts/schema/*.yaml`，完整生成字典见 `docs/generated/database/`（由生成流程维护；若某域尚未生成，以 Schema 声明为准，不手写第二份全量字段表）。[契约事实] ADR-022 与 `scripts/gen_schema.py`、`scripts/schema_common.py`。
 
-隐式列由加载器统一补齐：`created_at`，以及按 `soft_delete`/`revision` 声明产生的 `deleted_at`、`updated_at`、`revision`；阅读 YAML 时不能把显式列误当全部列。当前声明的对象数量和 RLS 覆盖属于静态加载结果，不是数据库目录或真实迁移证据；本批未重新执行数据库验证。[代码事实] `.trae/documents/sdlc-evidence/database.md` §1。
+隐式列由加载器统一补齐：`created_at`，以及按 `soft_delete`/`revision` 声明产生的 `deleted_at`、`updated_at`、`revision`；阅读 YAML 时不能把显式列误当全部列。当前声明的对象数量和 RLS 覆盖属于静态加载结果，不是数据库目录或真实迁移证据；本批未重新执行数据库验证。[代码事实] 版本库外过程证据（未纳入仓库） §1。
 
 结构变更顺序固定为：修改声明层 → 生成版本化迁移、回滚、快照和方言投影 → 更新必要注册表与字典 → 在隔离库验证。禁止手改 `db/postgresql/*.sql`、`internal/bootstrap/schema_sql/*.sql`、前端生成类型或既有迁移；已应用迁移及 data-enrich V2 的不可变约束按仓库契约执行。
 

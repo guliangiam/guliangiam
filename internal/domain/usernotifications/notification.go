@@ -113,6 +113,9 @@ type Repository interface {
 	ExistsBySource(ctx context.Context, organizationID, userID, sourceType, sourceID string) (bool, error)
 	Create(ctx context.Context, notification *Notification) error
 	MarkRead(ctx context.Context, id, organizationID, userID string, read bool, at time.Time) error
+	// MarkReadBatch 只作用于本次请求的 id 集合，返回实际改写的行数；
+	// 集合里的未知 id 或他人 id 被静默忽略（不泄露存在性）。
+	MarkReadBatch(ctx context.Context, ids []string, organizationID, userID string, read bool, at time.Time) (int64, error)
 	MarkAllRead(ctx context.Context, organizationID, userID, category string, at time.Time) (int64, error)
 	SoftDelete(ctx context.Context, id, organizationID, userID string, at time.Time) error
 	BatchSoftDelete(ctx context.Context, ids []string, organizationID, userID string, at time.Time) (int64, error)

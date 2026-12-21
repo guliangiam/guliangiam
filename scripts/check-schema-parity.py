@@ -285,19 +285,34 @@ def check_dialect(dialect: str, products: list[str]) -> None:
             for name, table in sorted(tables.items()):
                 want_rls = bool(table.get("rls"))
                 has_rls = name in enabled
-                has_policy = "tenant_isolation" in policies.get(name, set())
+                # 声明 `rls_policies` 的表按声明的策略名逐条校验（P1：1 条 permissive +
+                # N 条 restrictive）；未声明的表仍以单条 tenant_isolation 为契约。
+                declared_policies = {
+                    str(policy.get("name"))
+                    for policy in table.get("rls_policies") or []
+                    if isinstance(policy, dict) and policy.get("name")
+                } or {"tenant_isolation"}
+                produced_policies = policies.get(name, set())
+                has_policy = declared_policies.issubset(produced_policies)
                 if want_rls and not has_rls:
                     fail(f"{rel}: {name} 声明 rls: true 但产物未 ENABLE ROW LEVEL SECURITY")
                 if not want_rls and has_rls:
                     fail(f"{rel}: {name} 产物启用了 RLS 但未声明 rls: true")
-                if want_rls != has_policy:
+                if want_rls and not has_policy:
                     fail(
-                        f"{rel}: {name} 的 tenant_isolation 策略与 rls 声明不一致"
-                        f"（声明 {want_rls} / 策略 {has_policy}）"
+                        f"{rel}: {name} 缺少声明的策略 {sorted(declared_policies - produced_policies)}"
                     )
+                if not want_rls and produced_policies:
+                    fail(f"{rel}: {name} 未声明 rls 但产物存在策略 {sorted(produced_policies)}")
 
             for table, names in sorted(policies.items()):
-                for policy in sorted(names - {"tenant_isolation"}):
+                declared_table = tables.get(table) or {}
+                expected = {
+                    str(policy.get("name"))
+                    for policy in declared_table.get("rls_policies") or []
+                    if isinstance(policy, dict) and policy.get("name")
+                } or {"tenant_isolation"}
+                for policy in sorted(names - expected):
                     fail(f"{rel}: {table} 存在未声明的策略 {policy}")
 
         # ── Extensions / Functions / Triggers：仅 PostgreSQL/GaussDB ──

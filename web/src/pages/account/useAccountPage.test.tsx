@@ -420,11 +420,11 @@ describe("useAccountPage", () => {
       ]) {
         expect(invalidateSpy).toHaveBeenCalledWith({ queryKey });
       }
-      expect(mockUpdateOwnProfile).toHaveBeenCalledWith({ displayName: "Renamed" });
+      expect(mockUpdateOwnProfile).toHaveBeenCalledWith({ displayName: "Renamed", revision: 1 });
       queryClient.clear();
     });
 
-    it.each([422, 409, 412, 403])(
+    it.each([422, 409, 403])(
       "does not invalidate identity caches after profile update HTTP %i",
       async (status) => {
         mockUpdateOwnProfile.mockRejectedValue(new HttpError(status, {}, "profile rejected"));
@@ -451,6 +451,26 @@ describe("useAccountPage", () => {
         queryClient.clear();
       },
     );
+
+    it("refreshes to the latest snapshot on HTTP 412 instead of silently overwriting", async () => {
+      // DES-014：412 表示打开表单后资料被他人推进；此时必须刷新到最新快照，
+      // 让表单回到只读回显态，而不是把本地编辑覆盖上去。
+      mockUpdateOwnProfile.mockRejectedValue(new HttpError(412, {}, "revision mismatch"));
+      const { result, invalidateSpy, queryClient } = renderProfileHook();
+      await waitFor(() => expect(result.current.userId).toBe("user-1"));
+      invalidateSpy.mockClear();
+
+      await act(async () => {
+        await expect(
+          result.current.updateProfileMutation.mutateAsync({ displayName: "Stale" }),
+        ).rejects.toBeInstanceOf(HttpError);
+      });
+
+      await waitFor(() => expect(result.current.updateProfileMutation.isError).toBe(true));
+      expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ["user"] });
+      expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ["auth", "account"] });
+      queryClient.clear();
+    });
   });
 
   describe("mutations", () => {
@@ -630,6 +650,7 @@ describe("useAccountPage", () => {
         expect(mockUpdateOwnProfile).toHaveBeenCalledWith({
           displayName: "New Name",
           bio: "hello",
+          revision: 1,
         });
       });
     });

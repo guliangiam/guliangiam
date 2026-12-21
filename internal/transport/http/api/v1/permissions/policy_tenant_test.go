@@ -45,7 +45,7 @@ func (c *policyTenantCasbin) RemoveFilteredPolicy(string, string, int, ...string
 	return nil
 }
 
-func (c *policyTenantCasbin) AddPolicy(string, string, []string) error {
+func (c *policyTenantCasbin) AddPolicy(string, string, string, []string) error {
 	c.writes++
 	return nil
 }

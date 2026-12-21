@@ -94,12 +94,23 @@ describe("LoginPreviewPanel 与真实页的一致性", () => {
   it("respects the visibility of the configured signin items", () => {
     const signinItems = [
       { name: "Username", visible: true },
+      { name: "Password", visible: true },
+      { name: "Login button", visible: true },
+    ] as unknown as SigninItem[];
+    // DES-015 §4.4：允许口令时 Password 强制可见，配置 visible:false 不会隐藏它。
+    const withHiddenPassword = [
+      { name: "Username", visible: true },
       { name: "Password", visible: false },
       { name: "Login button", visible: true },
     ] as unknown as SigninItem[];
-    const { container } = renderPanel({ signinItems });
-    expect(container.querySelector("input#username")).toBeTruthy();
-    expect(container.querySelector("input#password")).toBeNull();
+    const allowed = renderPanel({ signinItems: withHiddenPassword });
+    expect(allowed.container.querySelector("input#username")).toBeTruthy();
+    expect(allowed.container.querySelector("input#password")).toBeTruthy();
+
+    // 只有四态判定为 SSO-only（显式非空且不含口令）时才隐藏口令字段。
+    const ssoOnly = renderPanel({ signinItems, signinMethods: ["oidc"] });
+    expect(ssoOnly.container.querySelector("input#username")).toBeTruthy();
+    expect(ssoOnly.container.querySelector("input#password")).toBeNull();
   });
 });
 

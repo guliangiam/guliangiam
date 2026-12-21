@@ -1,0 +1,8 @@
+# 文档双向闭包历史豁免（scripts/check-doc-reciprocity.py）
+#
+# 行格式（四个字段全部必填，缺一即失败）：
+#   GL-IAM-A-001 <-> GL-IAM-B-002  batch=B1 owner=架构负责人 due=2026-12-31 reason=单向引用原因
+# batch 允许 B1/B3/B4；数量闸门：B1≤3、B3≤2、B4=0（B4 不得再留豁免）。
+# 新增豁免无 reason 即失败；已无违例的条目必须删除，否则 --check-stale 失败。
+#
+# 当前：21 对历史豁免已于 2026-12-19（B1）全部关闭，本清单为空。

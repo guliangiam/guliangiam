@@ -234,6 +234,9 @@ type UpdateSelfProfileRequest struct {
 	IDCardBack            *string        `json:"idCardBack,omitempty"`
 	IDCardWithPerson      *string        `json:"idCardWithPerson,omitempty"`
 	Properties            map[string]any `json:"properties,omitempty"`
+	// Revision 是必填的乐观锁前提（DES-014 Q-PROFILE-03）：前端保存时回传
+	// 打开表单时的 users.revision；缺失 → 428，过期 → 412。
+	Revision *int64 `json:"revision,omitempty"`
 }
 
 type ReplaceUserRoleBindingsRequest struct {
@@ -573,7 +576,7 @@ func (r UpdateUserProfileRequest) toCommand(userID string) appusers.UpdateUserPr
 // merges them onto the stored profile (nil = keep). The folded property keys
 // are merged there as well, so no empty-string filtering happens here.
 func (r UpdateSelfProfileRequest) toCommand(userID string) appusers.UpdateSelfProfileCommand {
-	return appusers.UpdateSelfProfileCommand{
+	command := appusers.UpdateSelfProfileCommand{
 		UserID:                userID,
 		DisplayName:           r.DisplayName,
 		FirstName:             r.FirstName,
@@ -606,6 +609,10 @@ func (r UpdateSelfProfileRequest) toCommand(userID string) appusers.UpdateSelfPr
 		IDCardWithPerson:      r.IDCardWithPerson,
 		Properties:            r.Properties,
 	}
+	if r.Revision != nil {
+		command.Revision = *r.Revision
+	}
+	return command
 }
 
 func (r ReplaceUserRoleBindingsRequest) toCommands() []appusers.ReplaceUserRoleBindingCommand {

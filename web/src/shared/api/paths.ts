@@ -426,6 +426,30 @@ export const CAPTCHA_PROVIDER_BY_ID = (id: string) => `/api/v1/captcha-providers
 export const NOTIFICATION_PROVIDER_BY_ID = (id: string) => `/api/v1/notification-providers/${id}`;
 export const NOTIFICATION_MARK_READ = (id: string) => `/api/v1/notifications/${id}/mark-read`;
 export const NOTIFICATION_BROADCAST = "/api/v1/notifications/broadcast";
+export const NOTIFICATION_DELIVERY_ATTEMPTS = (id: string) =>
+  `/api/v1/notifications/${encodeURIComponent(id)}/attempts`;
+export const NOTIFICATION_DELIVERY_RETRY = (id: string) =>
+  `/api/v1/notifications/${encodeURIComponent(id)}/retry`;
+
+// ── Notification governance (templates / channel policies) ──
+export const NOTIFICATION_EVENTS = "/api/v1/notification-events";
+export const MY_NOTIFICATION_EVENTS = "/api/v1/me/notification-events";
+export const NOTIFICATION_TEMPLATES = "/api/v1/notification-templates";
+/** 模板 ID：GET 用，永远不是版本 ID。 */
+export const NOTIFICATION_TEMPLATE_BY_ID = (templateId: string) =>
+  `/api/v1/notification-templates/${encodeURIComponent(templateId)}`;
+/** 版本 ID 必须与模板 ID 同时出现在路径里，避免同一路径混用两种 ID。 */
+export const NOTIFICATION_TEMPLATE_VERSION = (templateId: string, versionId: string) =>
+  `${NOTIFICATION_TEMPLATE_BY_ID(templateId)}/versions/${encodeURIComponent(versionId)}`;
+export const NOTIFICATION_TEMPLATE_VERSION_ACTION = (
+  templateId: string,
+  versionId: string,
+  action: "submit" | "publish" | "retire",
+) => `${NOTIFICATION_TEMPLATE_VERSION(templateId, versionId)}/${action}`;
+export const NOTIFICATION_TEMPLATE_PREVIEW = "/api/v1/notification-templates/preview";
+export const NOTIFICATION_CHANNEL_POLICIES = "/api/v1/notification-channel-policies";
+export const NOTIFICATION_CHANNEL_POLICY = (eventKey: string) =>
+  `/api/v1/notification-channel-policies/${encodeURIComponent(eventKey)}`;
 
 // ── Personal notification inbox (/api/v1/me/**) ──
 export const MY_NOTIFICATIONS = "/api/v1/me/notifications";
@@ -435,9 +459,11 @@ export const MY_NOTIFICATION_BY_ID = (id: string) =>
 export const MY_NOTIFICATION_READ = (id: string) => `${MY_NOTIFICATION_BY_ID(id)}/read`;
 export const MY_NOTIFICATION_UNREAD = (id: string) => `${MY_NOTIFICATION_BY_ID(id)}/unread`;
 export const MY_NOTIFICATIONS_READ_ALL = "/api/v1/me/notifications/read-all";
+export const MY_NOTIFICATIONS_BATCH_READ = "/api/v1/me/notifications/batch-read";
 export const MY_NOTIFICATIONS_BATCH_DELETE = "/api/v1/me/notifications/batch-delete";
 export const MY_NOTIFICATION_REPLIES = (id: string) => `${MY_NOTIFICATION_BY_ID(id)}/replies`;
 export const MY_NOTIFICATION_PREFERENCES = "/api/v1/me/notification-preferences";
+export const MY_NOTIFICATION_SUBSCRIPTIONS = "/api/v1/me/notification-subscriptions";
 export const MY_NOTIFICATION_CHANNEL_BINDINGS = "/api/v1/me/notification-channel-bindings";
 export const MY_NOTIFICATION_CHANNEL_BINDING_BY_ID = (id: string) =>
   `/api/v1/me/notification-channel-bindings/${encodeURIComponent(id)}`;

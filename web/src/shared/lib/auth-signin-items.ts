@@ -1,5 +1,11 @@
 import { t } from "i18next";
 import type { ApplicationItem } from "@/shared/types/domain";
+import {
+  SIGNIN_METHOD_SPECS,
+  normalizeSigninMethod,
+  type SigninMethodKey,
+} from "./signin-methods.generated";
+import { resolveSigninState, type SigninStateProjection } from "./signin-state";
 
 const DEFAULT_ORGANIZATION_NAME = "built-in";
 const DEFAULT_APPLICATION_NAME = "app-built-in";
@@ -198,9 +204,42 @@ export function getSigninItems(application: { signinItems?: SigninItemConfig[] |
   return merged;
 }
 
-export function isSigninItemShown(item: SigninItemConfig | null) {
+/**
+ * DES-015 §4.3.1：必需登录项。用户名、密码与登录按钮共同构成密码登录的最小
+ * 闭环，任何一项缺失都会让页面「看起来可配、实际上登不进去」。
+ */
+export const REQUIRED_SIGNIN_ITEM_NAMES = ["Username", "Password", "Login button"] as const;
+
+/**
+ * 强制常显的必需项。
+ *
+ * 只包含不改变鉴权语义的两项：用户名是表单取值的载体，登录按钮是提交入口，
+ * 隐藏它们纯属配置错误。`Password` 由四态判定单独处理（§4.4）：允许口令时强制
+ * 可见，SSO-only 或停用态下不渲染——否则「配了不可见却仍能口令登录」与
+ * 「SSO-only 仍展示空口令框」两种事故必居其一。
+ */
+const ALWAYS_VISIBLE_SIGNIN_ITEM_NAMES = new Set<string>(["Username", "Login button"]);
+
+/**
+ * 登录项可见性。
+ *
+ * `passwordAllowed` 来自四态投影（§4.5）；缺省视为允许，保持未接入投影的调用点
+ * 与旧行为一致。
+ */
+export function isSigninItemShown(
+  item: SigninItemConfig | null,
+  options?: { passwordAllowed?: boolean },
+) {
   if (!item) {
     return false;
+  }
+
+  if (item.name === "Password") {
+    return options?.passwordAllowed !== false;
+  }
+
+  if (item.name && ALWAYS_VISIBLE_SIGNIN_ITEM_NAMES.has(item.name)) {
+    return true;
   }
 
   if (item.rule === "None") {
@@ -208,6 +247,25 @@ export function isSigninItemShown(item: SigninItemConfig | null) {
   }
 
   return item.visible !== false;
+}
+
+/**
+ * 定制页保存守卫（DES-015 §4.3）：页面必须至少保留一条可用登录路径。
+ *
+ * 允许口令时口令表单恒在（Password 强制可见），守卫直接成立；SSO-only 下则要求
+ * 第三方提供商区块或登录方式区块至少一个可见——两者都关掉时页面「看起来配好了、
+ * 实际没有任何入口」，必须在保存前拦截。
+ */
+export function hasUsableSigninPath(
+  items: SigninItemConfig[],
+  options: { passwordAllowed: boolean },
+): boolean {
+  if (options.passwordAllowed) {
+    return true;
+  }
+  const shown = (name: string) =>
+    isSigninItemShown(items.find((item) => item.name === name) ?? null, { passwordAllowed: false });
+  return shown("Providers") || shown("Signin methods");
 }
 
 export function canUseQrLogin(application: ApplicationItem | null) {
@@ -219,22 +277,27 @@ export function canUseQrLogin(application: ApplicationItem | null) {
 export function getSigninMethodTabs(
   application: ApplicationItem | null,
   capabilities: SigninCapabilities,
+  projection?: SigninStateProjection,
 ): SigninMethodTab[] {
   const signinItems = getSigninItems(application);
-  const showPassword = signinItems.some(
-    (item) => item.name === "Password" && isSigninItemShown(item),
-  );
+  // 口令能力只看四态投影（§4.5）：isSigninItemShown 对 Password 恒为可见，
+  // 若继续用它推导 showPassword，SSO-only 会被自己的强制可见规则抵消。
+  const state = projection ?? resolveSigninState(application);
+  const showPassword = state.passwordAllowed;
+  const signinDisabled = state.state === "disabled";
   const showVerificationCode = signinItems.some(
     (item) => item.name === "Verification code" && isSigninItemShown(item),
   );
 
   const webAuthnDisabled =
+    signinDisabled ||
     !showPassword ||
     capabilities.supportsWebAuthn === false ||
     capabilities.isSecureContext === false;
 
   // getUserMedia 与 WebAuthn 一样要求安全上下文（HTTPS/localhost）。
   const faceIdDisabled =
+    signinDisabled ||
     !capabilities.hasFaceIdProvider ||
     capabilities.hasMediaDevices === false ||
     capabilities.isSecureContext === false;
@@ -258,31 +321,31 @@ export function getSigninMethodTabs(
   return [
     {
       key: "password",
-      label: t("auth:signin.methodTabs.password"),
-      disabled: !showPassword,
+      label: signinMethodLabel("password"),
+      disabled: signinDisabled || !showPassword,
     },
-    { key: "ldap", label: "LDAP", disabled: !showPassword },
+    { key: "ldap", label: signinMethodLabel("ldap"), disabled: signinDisabled || !showPassword },
     {
       key: "verificationCode",
-      label: t("auth:signin.methodTabs.verificationCode"),
-      disabled: !showVerificationCode,
+      label: signinMethodLabel("verificationCode"),
+      disabled: signinDisabled || !showVerificationCode,
     },
     {
       key: "webauthn",
-      label: "WebAuthn",
+      label: signinMethodLabel("webauthn"),
       disabled: webAuthnDisabled,
       disabledReason: showPassword ? webAuthnCapabilityReason : undefined,
     },
     {
       key: "faceId",
-      label: "Face ID",
+      label: signinMethodLabel("faceId"),
       disabled: faceIdDisabled,
       disabledReason: capabilities.hasFaceIdProvider ? faceIdCapabilityReason : undefined,
     },
     {
       key: "qrcode",
       label: t("auth:login.qrcode.title"),
-      disabled: !canUseQrLogin(application),
+      disabled: signinDisabled || !canUseQrLogin(application),
     },
   ];
 }
@@ -296,8 +359,35 @@ export function getDefaultLoginMethod(
   );
 }
 
-export function isPasswordMethod(loginMethod: LoginMethodKey) {
-  return loginMethod === "password" || loginMethod === "ldap" || loginMethod === "webauthn";
+/**
+ * 是否属于口令类登录方式（DES-015 §4.5）：读注册表 `password_based`。
+ *
+ * 只用于「是否允许口令登录 / 是否 SSO-only」判定；webauthn 使用公钥凭据，
+ * 不在此列（旧实现把它一并当口令，会让 SSO-only 与 MFA 判定同时偏离）。
+ */
+export function isPasswordBased(loginMethod: LoginMethodKey): boolean {
+  const key = normalizeSigninMethod(loginMethod);
+  return key ? SIGNIN_METHOD_SPECS[key].passwordBased : false;
+}
+
+/**
+ * 是否渲染口令输入框。与 `isPasswordBased` 分开：前者是「是否用口令认证」，
+ * 这里是「表单长什么样」。当前仅 password / ldap 有输入形态。
+ */
+export function usesPasswordInput(loginMethod: LoginMethodKey): boolean {
+  return loginMethod === "password" || loginMethod === "ldap";
+}
+
+/** 是否使用本地凭据：决定 MFA 是否必须强制（§4.5）。 */
+export function usesLocalCredential(loginMethod: LoginMethodKey): boolean {
+  const key = normalizeSigninMethod(loginMethod);
+  return key ? SIGNIN_METHOD_SPECS[key].localCredential : false;
+}
+
+/** 登录方式展示文案：注册表有 i18n 键时取键，否则用注册表字面值。 */
+export function signinMethodLabel(key: SigninMethodKey): string {
+  const spec = SIGNIN_METHOD_SPECS[key];
+  return spec.labelI18n ? t(spec.labelI18n) : spec.label;
 }
 
 export function isVerificationCodeMethod(loginMethod: LoginMethodKey) {

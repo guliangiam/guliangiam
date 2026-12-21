@@ -48,7 +48,6 @@ func (s *Service) resolveLoginContext(ctx context.Context, tx appuow.UnitOfWork,
 		if application.OrganizationID != organization.ID {
 			return nil, nil, nil, nil, apperrors.NewInvalidArgument("application does not belong to organization")
 		}
-
 		user, err := tx.Users().GetByLoginIdentifier(ctx, organization.ID, command.Username)
 		if err != nil {
 			return nil, nil, nil, nil, err
@@ -122,6 +121,23 @@ func (s *Service) resolveLoginContext(ctx context.Context, tx appuow.UnitOfWork,
 	}
 
 	return organization, application, user, challenge, nil
+}
+
+// ensureLocalSigninAllowed 在本地凭据登录入口执行 DES-015 四态裁决。
+//
+// `app-login` 的 `passwordAllowed` 只是投影；真正的安全边界在这里：SSO-only
+// 或停用态（组织/应用取严）不得再用本地口令或 OTP 换取会话，否则应用级
+// `signinMethods` 只是前端隐藏，后端仍可被直接调用。
+func ensureLocalSigninAllowed(organization *orgdomain.Organization, application *applicationdomain.Application) bool {
+	if organization == nil || application == nil {
+		return true
+	}
+	state := applicationdomain.DeriveSigninState(
+		organization.DisableSignin,
+		application.DisableSignin,
+		application.SigninMethods,
+	)
+	return state.PasswordAllowed
 }
 
 // identifierMatchesUser reports whether the identifier supplied with an MFA

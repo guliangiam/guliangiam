@@ -42,6 +42,9 @@ func TestRepository_Create_Error(t *testing.T) {
 // CreateBatch must split into chunks of ≤ maxBatchInsertRows rows so each
 // statement stays below the bind-parameter limit; placeholders restart per
 // statement and the whole batch runs in the caller's transaction.
+//
+// 语句由 querykit.BulkInsert 装配，因此这里同时断言「列清单显式、值全部为 $N
+// 绑定、块内占位符从 $1 重新计数」，防止有人重新引入字面量拼接。
 func TestRepository_CreateBatch_ChunksRows(t *testing.T) {
 	old := maxBatchInsertRows
 	maxBatchInsertRows = 2
@@ -66,8 +69,10 @@ func TestRepository_CreateBatch_ChunksRows(t *testing.T) {
 
 	require.Len(t, queries, 3, "5 rows with chunk size 2 → 3 statements")
 	assert.Equal(t, []int{26, 26, 13}, argCounts, "13 params per row per chunk")
-	assert.Contains(t, queries[1], "$1::uuid", "placeholders restart per chunk")
+	assert.Contains(t, queries[1], "VALUES ($1, $2, $3", "placeholders restart per chunk")
 	assert.NotContains(t, queries[1], "$27", "chunk statements stay within their own row")
+	assert.NotContains(t, queries[1], "00000000-0000-0000-0000-000000000001",
+		"ids travel as bind parameters, never as SQL text")
 }
 
 func TestRepository_Update_Success(t *testing.T) {

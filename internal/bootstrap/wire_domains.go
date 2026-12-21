@@ -121,6 +121,7 @@ func wireDomains(
 	workersCtx context.Context,
 	sessionCache cache.SessionCache,
 	casbinManager *casbin.Manager,
+	notificationPublisherSlot *deferredNotificationPublisher,
 ) (AppServices, domainInfraDeps) {
 	clockProvider := clock.SystemClock{}
 	uuidGenerator := platformuuid.V7Generator{}
@@ -149,7 +150,16 @@ func wireDomains(
 	certService := appcerts.NewService(clockProvider, uuidGenerator, unitOfWork)
 	captchaProviderService := appcaptchaproviders.NewService(clockProvider, uuidGenerator, unitOfWork)
 	notificationProviderService := appnotificationproviders.NewService(clockProvider, uuidGenerator, unitOfWork)
-	notificationService := appnotifications.NewService(clockProvider, uuidGenerator, unitOfWork)
+	// 统一通知发布器（DES-017）：收件箱/台账/审计同事务，渠道由 L1–L4 策略决定。
+	notificationPublisher := appnotifications.NewPublisher(
+		clockProvider, uuidGenerator, unitOfWork, nil, nil, trustedNotificationLinkBase(), nil)
+	notificationPublisher.Locales = notificationLocaleResolver{uow: unitOfWork}
+	// Outbox 收件箱/广播 handler 与 HTTP 路径共用同一发布器实例。
+	if notificationPublisherSlot != nil {
+		notificationPublisherSlot.store(notificationPublisher)
+	}
+	notificationService := appnotifications.NewService(clockProvider, uuidGenerator, unitOfWork).
+		WithPublisher(notificationPublisher)
 	userNotificationUOW, ok := unitOfWork.(appuow.UserNotificationsUoW)
 	if !ok {
 		panic("unit of work does not implement UserNotificationsUoW")
@@ -157,6 +167,8 @@ func wireDomains(
 	userNotificationService := appusernotifications.NewService(clockProvider, uuidGenerator, userNotificationUOW)
 	// 多渠道路由：解析用户邮箱/手机/渠道绑定，供 Publish 自动扇出。
 	userNotificationService.Contacts = notificationContactResolver{uow: userNotificationUOW}
+	userNotificationService.Publisher = notificationPublisher
+	notificationPublisher.Contacts = notificationPublisherContacts{resolver: userNotificationUOW, users: unitOfWork}
 	authService.Notifications = newAuthInboxNotifier(userNotificationService)
 	// If ACME is enabled, create the ACME renewer and attach it to the cert service.
 	if cert.ACMEEnabled() {
@@ -374,61 +386,61 @@ func wireDomains(
 	aigatewayProbeWorker.Start(workersCtx)
 
 	return AppServices{
-		CertService:                 certService,
-		CaptchaProviderService:      captchaProviderService,
-		NotificationProviderService: notificationProviderService,
-		NotificationService:         notificationService,
-		UserNotificationService:     userNotificationService,
-		AdapterService:              adapterService,
-		ModelService:                modelService,
-		SyncerService:               syncerService,
-		WebhookService:              webhookService,
-		LdapService:                 ldapService,
-		AgentService:                agentService,
-		FormService:                 formService,
-		AuthService:                 authService,
-		ApplicationService:          applicationService,
-		GatewayService:              gatewayService,
-		GroupService:                groupService,
-		InvitationService:           invitationService,
-		OrganizationService:         organizationService,
-		PermissionService:           permissionService,
-		OrderService:                orderService,
-		PaymentService:              paymentService,
-		PlanService:                 planService,
-		PlatformAdminService:        platformAdminService,
-		PricingService:              pricingService,
-		ProductService:              productService,
-		ProviderService:             providerService,
-		RecordService:               recordService,
-		ResourceService:             resourceService,
-		RoleService:                 roleService,
-		SessionService:              sessionService,
-		SubscriptionService:         subscriptionService,
-		TicketService:               ticketService,
-		TokenService:                tokenService,
-		UserService:                 userService,
-		CouponService:               couponService,
-		EntryService:                entryService,
-		McpServerService:            mcpServerService,
-		RadiusAccountingService:     radiusAccountingService,
-		DashboardService:            dashboardService,
-		B2BService:                  b2bService,
-		FaceIdProviderService:       faceIdProviderService,
-		RuleService:                 ruleService,
-		RadiusConfigService:         radiusConfigService,
-		TransactionService:          transactionService,
-		KeyService:                  keyService,
-		SearchService:               searchService,
-		AIGateway:                   aigatewayService,
-		AIGatewayAdmin:              aigatewayAdminService,
-	}, domainInfraDeps{
-		Casbin:            casbinManager,
-		Storage:           storageProvider,
-		PrincipalResolver: principalResolver,
-		ScopeAuthorizer:   scopeAuthorizer,
-		ProbeWorker:       aigatewayProbeWorker,
-	}
+			CertService:                 certService,
+			CaptchaProviderService:      captchaProviderService,
+			NotificationProviderService: notificationProviderService,
+			NotificationService:         notificationService,
+			UserNotificationService:     userNotificationService,
+			AdapterService:              adapterService,
+			ModelService:                modelService,
+			SyncerService:               syncerService,
+			WebhookService:              webhookService,
+			LdapService:                 ldapService,
+			AgentService:                agentService,
+			FormService:                 formService,
+			AuthService:                 authService,
+			ApplicationService:          applicationService,
+			GatewayService:              gatewayService,
+			GroupService:                groupService,
+			InvitationService:           invitationService,
+			OrganizationService:         organizationService,
+			PermissionService:           permissionService,
+			OrderService:                orderService,
+			PaymentService:              paymentService,
+			PlanService:                 planService,
+			PlatformAdminService:        platformAdminService,
+			PricingService:              pricingService,
+			ProductService:              productService,
+			ProviderService:             providerService,
+			RecordService:               recordService,
+			ResourceService:             resourceService,
+			RoleService:                 roleService,
+			SessionService:              sessionService,
+			SubscriptionService:         subscriptionService,
+			TicketService:               ticketService,
+			TokenService:                tokenService,
+			UserService:                 userService,
+			CouponService:               couponService,
+			EntryService:                entryService,
+			McpServerService:            mcpServerService,
+			RadiusAccountingService:     radiusAccountingService,
+			DashboardService:            dashboardService,
+			B2BService:                  b2bService,
+			FaceIdProviderService:       faceIdProviderService,
+			RuleService:                 ruleService,
+			RadiusConfigService:         radiusConfigService,
+			TransactionService:          transactionService,
+			KeyService:                  keyService,
+			SearchService:               searchService,
+			AIGateway:                   aigatewayService,
+			AIGatewayAdmin:              aigatewayAdminService,
+		}, domainInfraDeps{
+			Casbin:            casbinManager,
+			Storage:           storageProvider,
+			PrincipalResolver: principalResolver,
+			ScopeAuthorizer:   scopeAuthorizer,
+			ProbeWorker:       aigatewayProbeWorker,
+		}
 }
 
 // newCasbinPolicyStore 按 driver 选择 Casbin 策略存储：MySQL 走方言实现，

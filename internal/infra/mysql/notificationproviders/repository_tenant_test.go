@@ -19,6 +19,7 @@ func TestNP_GetByIDForOrganization(t *testing.T) {
 	mock.ExpectQuery(regexp.QuoteMeta(queryGetNotificationProviderByIDForOrganization)).
 		WithArgs(testNPID, testOrgIDNP).
 		WillReturnRows(sqlmock.NewRows(npCols()).AddRow(newNPRow(t)...))
+	expectNoSecrets(mock)
 
 	r := NewRepository(db)
 	p, err := r.GetByIDForOrganization(context.Background(), testNPID, testOrgIDNP)

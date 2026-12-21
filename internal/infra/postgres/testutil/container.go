@@ -9,6 +9,8 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"sort"
+	"sync"
 	"testing"
 	"time"
 
@@ -47,6 +49,68 @@ func schemaPaths(t *testing.T) (string, string) {
 	return schemaPath, seedPath
 }
 
+// migrationPaths returns db/postgresql/V{N}__*.sql in ascending version order.
+//
+// Replaying only the frozen V1 baseline is not enough: repositories and the seed
+// target the current schema, so a V1-only replay leaves later objects missing
+// (e.g. session_credentials, user_profiles.organization_id) and the seed fails on
+// the profile-organization trigger. Full-chain replay mirrors production upgrade.
+func migrationPaths(t *testing.T) []string {
+	t.Helper()
+
+	_, thisFile, _, _ := runtime.Caller(0)
+	projectRoot := filepath.Join(filepath.Dir(thisFile), "..", "..", "..", "..")
+	pattern := filepath.Join(projectRoot, "db", "postgresql", "V*.sql")
+	paths, err := filepath.Glob(pattern)
+	if err != nil || len(paths) == 0 {
+		t.Fatalf("no schema migrations found at %s: %v", pattern, err)
+	}
+	sort.Slice(paths, func(i, j int) bool { return schemaVersion(paths[i]) < schemaVersion(paths[j]) })
+	return paths
+}
+
+// schemaVersion extracts N from V{N}__<name>.sql.
+func schemaVersion(path string) int {
+	base := filepath.Base(path)
+	version := 0
+	for i := 1; i < len(base); i++ {
+		if base[i] < '0' || base[i] > '9' {
+			break
+		}
+		version = version*10 + int(base[i]-'0')
+	}
+	return version
+}
+
+// replaySchema applies every structure migration in order.
+func replaySchema(db *sql.DB, t *testing.T) {
+	t.Helper()
+
+	for _, path := range migrationPaths(t) {
+		if err := executeSQLFile(db, path); err != nil {
+			t.Fatalf("failed to execute %s: %v", filepath.Base(path), err)
+		}
+	}
+}
+
+// schemaReplayMu serializes schema replay and seeding. Parallel cases inside one
+// package would otherwise issue DDL concurrently against the same database,
+// which PostgreSQL rejects with "tuple concurrently updated" (SQLSTATE XX000).
+var schemaReplayMu sync.Mutex
+
+// replayLocked applies the migration chain and seed under the package lock.
+func replayLocked(db *sql.DB, seedPath string, t *testing.T) {
+	t.Helper()
+
+	schemaReplayMu.Lock()
+	defer schemaReplayMu.Unlock()
+
+	replaySchema(db, t)
+	if err := executeSQLFile(db, seedPath); err != nil {
+		t.Logf("warning: failed to execute V2 seed (non-fatal): %v", err)
+	}
+}
+
 // Fixed ids the repository integration cases reference. They are exported so
 // the fixtures below and the tests cannot drift apart.
 const (
@@ -64,7 +128,7 @@ const (
 func SetupPostgres(ctx context.Context, t *testing.T) *PostgresContainer {
 	t.Helper()
 
-	schemaPath, seedPath := schemaPaths(t)
+	_, seedPath := schemaPaths(t)
 
 	if dsn := config.PostgresTestDSN(); dsn != "" {
 		db, err := sql.Open("pgx", dsn)
@@ -75,12 +139,7 @@ func SetupPostgres(ctx context.Context, t *testing.T) *PostgresContainer {
 
 		requireRLSBypass(ctx, t, db)
 
-		if err := executeSQLFile(db, schemaPath); err != nil {
-			t.Fatalf("failed to execute V1 schema: %v", err)
-		}
-		if err := executeSQLFile(db, seedPath); err != nil {
-			t.Logf("warning: failed to execute V2 seed (non-fatal): %v", err)
-		}
+		replayLocked(db, seedPath, t)
 
 		t.Logf("integration tests running against POSTGRES_TEST_DSN")
 		return &PostgresContainer{Dsn: dsn, external: true}
@@ -112,13 +171,7 @@ func SetupPostgres(ctx context.Context, t *testing.T) *PostgresContainer {
 	}
 	defer db.Close()
 
-	if err := executeSQLFile(db, schemaPath); err != nil {
-		t.Fatalf("failed to execute V1 schema: %v", err)
-	}
-
-	if err := executeSQLFile(db, seedPath); err != nil {
-		t.Logf("warning: failed to execute V2 seed (non-fatal): %v", err)
-	}
+	replayLocked(db, seedPath, t)
 
 	return &PostgresContainer{
 		Container: pgContainer,

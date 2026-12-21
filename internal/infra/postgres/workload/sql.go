@@ -1,34 +1,79 @@
 package workload
 
-const qListPools = `SELECT id, organization_id, name, display_name, COALESCE(description, '') as description, created_at, updated_at, revision FROM guliangiam.identity_pools WHERE organization_id = $1 ORDER BY name DESC`
-const qGetPool = `SELECT id, organization_id, name, display_name, COALESCE(description, ''), created_at, updated_at, revision FROM guliangiam.identity_pools WHERE id = $1 AND organization_id = $2`
-const qInsertPool = `INSERT INTO guliangiam.identity_pools (id, organization_id, name, display_name, description) VALUES ($1, $2, $3, $4, $5)`
+import "github.com/guliangiam/guliangiam/internal/infra/postgres/querykit"
 
-const qListTrusts = `SELECT id, organization_id, pool_id, name, issuer, COALESCE(jwks_uri, ''), audience, subjects, status, created_at, updated_at, revision FROM guliangiam.federation_trusts WHERE ($1 = '' OR organization_id = NULLIF($1, '')::uuid) AND ($2 = '' OR pool_id = NULLIF($2, '')::uuid) ORDER BY name DESC`
-const qCountTrusts = `SELECT count(*) FROM guliangiam.federation_trusts WHERE ($1 = '' OR organization_id = NULLIF($1, '')::uuid) AND ($2 = '' OR pool_id = NULLIF($2, '')::uuid)`
-const qGetTrust = `SELECT id, organization_id, pool_id, name, issuer, COALESCE(jwks_uri, ''), audience, subjects, status, created_at, updated_at, revision FROM guliangiam.federation_trusts WHERE id = $1 AND organization_id = $2`
-const qFindActiveTrustsByIssuer = `SELECT id, organization_id, pool_id, name, issuer, COALESCE(jwks_uri, ''), audience, subjects, status, created_at, updated_at, revision FROM guliangiam.federation_trusts WHERE issuer = $1 AND status = 'active' ORDER BY name DESC`
-const qInsertTrust = `INSERT INTO guliangiam.federation_trusts (id, organization_id, pool_id, name, issuer, jwks_uri, audience, subjects, status) VALUES ($1, $2, $3, $4, $5, $6, $7::text[], $8::text[], 'active')`
+// 读模型（DBP-11）：身份池/联邦信任/服务账号的投影里含 COALESCE 归一，过去只能
+// 写成整条 SQL 常量。现在投影由 querykit.SelectItem 描述——列名经受控校验，
+// COALESCE 的回退值是 Literal 常量，谓词由 Filter 生成，分页由 Page 绑定。
+// 写入语句仍是 SQL 常量（它们没有动态部分）。
+var (
+	identityPools = querykit.MustTable("guliangiam", "identity_pools")
+	poolSelect    = []querykit.SelectItem{
+		querykit.MustCol("id"),
+		querykit.MustCol("organization_id"),
+		querykit.MustCol("name"),
+		querykit.MustCol("display_name"),
+		querykit.Coalesce(querykit.MustCol("description"), querykit.EmptyString),
+		querykit.MustCol("created_at"),
+		querykit.MustCol("updated_at"),
+		querykit.MustCol("revision"),
+	}
 
-const qListAccounts = `SELECT id, organization_id, COALESCE(pool_id::text, ''), name, COALESCE(description, ''), client_id, COALESCE(client_secret_hash, ''), scopes, access_token_ttl_seconds, last_rotated_at, status, created_at, updated_at, revision FROM guliangiam.service_accounts WHERE organization_id = $1 AND pool_id = $2 ORDER BY name DESC`
-const qCountAccounts = `SELECT count(*) FROM guliangiam.service_accounts WHERE organization_id = $1 AND pool_id = $2`
-const qGetAccount = `SELECT id, organization_id, COALESCE(pool_id::text, ''), name, COALESCE(description, ''), client_id, COALESCE(client_secret_hash, ''), scopes, access_token_ttl_seconds, last_rotated_at, status, created_at, updated_at, revision FROM guliangiam.service_accounts WHERE id = $1 AND organization_id = $2`
-const qGetAccountByClientID = `SELECT id, organization_id, COALESCE(pool_id::text, ''), name, COALESCE(description, ''), client_id, COALESCE(client_secret_hash, ''), scopes, access_token_ttl_seconds, last_rotated_at, status, created_at, updated_at, revision FROM guliangiam.service_accounts WHERE client_id = $1`
-const qGetAccountByName = `SELECT id, organization_id, COALESCE(pool_id::text, ''), name, COALESCE(description, ''), client_id, COALESCE(client_secret_hash, ''), scopes, access_token_ttl_seconds, last_rotated_at, status, created_at, updated_at, revision FROM guliangiam.service_accounts WHERE organization_id = $1 AND name = $2`
-const qInsertAccount = `INSERT INTO guliangiam.service_accounts (id, organization_id, pool_id, name, description, client_id, client_secret_hash, scopes, access_token_ttl_seconds) VALUES ($1, $2, $3, $4, $5, $6, $7, $8::text[], $9)`
+	federationTrusts = querykit.MustTable("guliangiam", "federation_trusts")
+	trustSelect      = []querykit.SelectItem{
+		querykit.MustCol("id"),
+		querykit.MustCol("organization_id"),
+		querykit.MustCol("pool_id"),
+		querykit.MustCol("name"),
+		querykit.MustCol("issuer"),
+		querykit.Coalesce(querykit.MustCol("jwks_uri"), querykit.EmptyString),
+		querykit.MustCol("audience"),
+		querykit.MustCol("subjects"),
+		querykit.MustCol("status"),
+		querykit.MustCol("created_at"),
+		querykit.MustCol("updated_at"),
+		querykit.MustCol("revision"),
+	}
 
-const qUpdateTrustStatus = `UPDATE guliangiam.federation_trusts
+	serviceAccounts = querykit.MustTable("guliangiam", "service_accounts")
+	accountSelect   = []querykit.SelectItem{
+		querykit.MustCol("id"),
+		querykit.MustCol("organization_id"),
+		querykit.Coalesce(querykit.Text(querykit.MustCol("pool_id")), querykit.EmptyString),
+		querykit.MustCol("name"),
+		querykit.Coalesce(querykit.MustCol("description"), querykit.EmptyString),
+		querykit.MustCol("client_id"),
+		querykit.Coalesce(querykit.MustCol("client_secret_hash"), querykit.EmptyString),
+		querykit.MustCol("scopes"),
+		querykit.MustCol("access_token_ttl_seconds"),
+		querykit.MustCol("last_rotated_at"),
+		querykit.MustCol("status"),
+		querykit.MustCol("created_at"),
+		querykit.MustCol("updated_at"),
+		querykit.MustCol("revision"),
+	}
+)
+
+const (
+	qInsertPool = `INSERT INTO guliangiam.identity_pools (id, organization_id, name, display_name, description) VALUES ($1, $2, $3, $4, $5)`
+
+	qInsertTrust = `INSERT INTO guliangiam.federation_trusts (id, organization_id, pool_id, name, issuer, jwks_uri, audience, subjects, status) VALUES ($1, $2, $3, $4, $5, $6, $7::text[], $8::text[], 'active')`
+
+	qInsertAccount = `INSERT INTO guliangiam.service_accounts (id, organization_id, pool_id, name, description, client_id, client_secret_hash, scopes, access_token_ttl_seconds) VALUES ($1, $2, $3, $4, $5, $6, $7, $8::text[], $9)`
+
+	qUpdateTrustStatus = `UPDATE guliangiam.federation_trusts
 	SET status = $1, updated_at = NOW()
 	WHERE id = $2 AND organization_id = $3 AND status <> 'deleted'`
-const qDeleteTrust = `UPDATE guliangiam.federation_trusts
+	qDeleteTrust = `UPDATE guliangiam.federation_trusts
 	SET status = 'deleted', updated_at = NOW()
 	WHERE id = $1 AND organization_id = $2 AND status <> 'deleted'`
-const qUpdateAccountStatus = `UPDATE guliangiam.service_accounts
+	qUpdateAccountStatus = `UPDATE guliangiam.service_accounts
 	SET status = $1, updated_at = NOW(), revision = revision + 1
 	WHERE id = $2 AND organization_id = $3 AND revision = $4 AND status <> 'deleted'`
-const qRotateAccountSecret = `UPDATE guliangiam.service_accounts
+	qRotateAccountSecret = `UPDATE guliangiam.service_accounts
 	SET client_secret_hash = $1, last_rotated_at = $2, updated_at = NOW(), revision = revision + 1
 	WHERE id = $3 AND organization_id = $4 AND revision = $5 AND status <> 'deleted'`
-const qDeleteAccount = `UPDATE guliangiam.service_accounts
+	qDeleteAccount = `UPDATE guliangiam.service_accounts
 	SET status = 'deleted', updated_at = NOW(), revision = revision + 1
 	WHERE id = $1 AND organization_id = $2 AND revision = $3 AND status = 'disabled'`
+)

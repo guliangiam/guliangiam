@@ -19,6 +19,7 @@ import {
   type SigninMethodTab,
 } from "@/shared/lib/auth-signin-items";
 import { getFaceIdProvider, getVisibleSigninProviders } from "@/shared/lib/auth-signin-providers";
+import { resolveSigninState } from "@/shared/lib/signin-state";
 import { useBrowserCapabilities } from "./useBrowserCapabilities";
 import type { ApplicationItem } from "@/shared/types/domain";
 
@@ -118,7 +119,10 @@ export function useLoginPageViewModel(values: UseLoginPageViewModelValues) {
       )
     : null;
   const signupUrl = resolvedApplication ? getSignupUrl(resolvedApplication, pathname) : null;
-  const signinItems = getSigninItems(resolvedApplication);
+  // 四态投影（DES-015 §4.5）：口令能力、停用来源与 MFA 要求都来自这一份派生，
+  // 页面不再各自读 signinMethods 推导。
+  const signinState = resolveSigninState(resolvedApplication);
+  const signinItems = signinState.state === "disabled" ? [] : getSigninItems(resolvedApplication);
   const availableCountryCodes =
     resolvedApplication?.organizationObj?.countryCodes?.filter(Boolean) ?? [];
   const defaultCountryCode = availableCountryCodes[0] ?? undefined;
@@ -163,6 +167,7 @@ export function useLoginPageViewModel(values: UseLoginPageViewModelValues) {
   const signinMethodTabs: SigninMethodTab[] = getSigninMethodTabs(
     resolvedApplication,
     signinCapabilities,
+    signinState,
   );
   const enabledSigninMethodTabs = signinMethodTabs.filter((item) => !item.disabled);
   const currentLoginMethodSupported = signinMethodTabs.some(
@@ -224,6 +229,7 @@ export function useLoginPageViewModel(values: UseLoginPageViewModelValues) {
     shouldAutoRedirectSingleProvider,
     signinItems,
     signinMethodTabs,
+    signinState,
     signupUrl,
     visibleDirectProviders,
     watchedApplicationFallback: watchedApplication || DEFAULT_APPLICATION_NAME,

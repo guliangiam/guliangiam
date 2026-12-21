@@ -190,7 +190,7 @@ func wireTransport(
 	// Transport 层只依赖 app 层接口，不直接碰 domain/infra。
 	// BE-B-12：providerID → 实体 → ProviderType 两级解析需要租户 scoped 的
 	// provider 仓储；不注入 lookup 时 SendNotification 的 providerID 路径不可用。
-	messageService := appmessages.NewServiceWithProviderLookup(notificationFactory, unitOfWork.NotificationProviders())
+	messageService := appmessages.NewServiceWithPublisher(notificationFactory, unitOfWork.NotificationProviders(), services.NotificationService.Publisher)
 	radiusService := appradius.NewService(radiusFactory)
 	// BE-B-13：RADIUS 计费报文必须落库。注入带租户解析的计费回调
 	//（System 作用域解析 orgSlug → 严格租户作用域写入 radius_accountings）。

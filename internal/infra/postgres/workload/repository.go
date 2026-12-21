@@ -2,10 +2,12 @@ package workload
 
 import (
 	"context"
-	"fmt"
 	"time"
 
+	"github.com/jackc/pgx/v5"
+
 	domain "github.com/guliangiam/guliangiam/internal/domain/workload"
+	"github.com/guliangiam/guliangiam/internal/infra/postgres/querykit"
 	"github.com/guliangiam/guliangiam/internal/infra/postgres/shared"
 	apperrors "github.com/guliangiam/guliangiam/internal/platform/errors"
 )
@@ -21,33 +23,38 @@ type scannable interface {
 }
 
 func (r Repository) ListPools(ctx context.Context, q domain.ListPoolsQuery) ([]*domain.Pool, int64, error) {
-	var total int64
-	if err := r.db.QueryRow(ctx, "SELECT count(*) FROM guliangiam.identity_pools WHERE organization_id = $1", q.OrganizationID).Scan(&total); err != nil {
-		return nil, 0, err
-	}
-	limit := shared.ClampPageSize(q.PageSize)
-	rows, err := r.db.Query(ctx, qListPools+fmt.Sprintf(" LIMIT %d OFFSET %d", limit, shared.PageOffset(q.Page, q.PageSize)), q.OrganizationID)
+	page := querykit.NewPage(q.Page, q.PageSize)
+	result, err := querykit.List(ctx, r.db, querykit.Query{
+		Table:   identityPools,
+		Select:  poolSelect,
+		Filter:  querykit.NewFilter().Eq("organization_id", q.OrganizationID),
+		OrderBy: "ORDER BY name DESC, id ASC",
+		Page:    &page,
+	}, func(rows pgx.Rows) (*domain.Pool, error) {
+		var p domain.Pool
+		if err := rows.Scan(&p.ID, &p.OrganizationID, &p.Name, &p.DisplayName, &p.Description, &p.CreatedAt, &p.UpdatedAt, &p.Revision); err != nil {
+			return nil, err
+		}
+		return &p, nil
+	})
 	if err != nil {
 		return nil, 0, err
 	}
-	defer rows.Close()
-	items := []*domain.Pool{}
-	for rows.Next() {
-		var p domain.Pool
-		if err := rows.Scan(&p.ID, &p.OrganizationID, &p.Name, &p.DisplayName, &p.Description, &p.CreatedAt, &p.UpdatedAt, &p.Revision); err != nil {
-			return nil, 0, err
-		}
-		items = append(items, &p)
-	}
-	return items, total, rows.Err()
+	return result.Items, result.Total, nil
 }
 
 func (r Repository) GetPool(ctx context.Context, id, orgID string) (*domain.Pool, error) {
-	var p domain.Pool
-	if err := r.db.QueryRow(ctx, qGetPool, id, orgID).Scan(&p.ID, &p.OrganizationID, &p.Name, &p.DisplayName, &p.Description, &p.CreatedAt, &p.UpdatedAt, &p.Revision); err != nil {
-		return nil, err
-	}
-	return &p, nil
+	return querykit.Get(ctx, r.db, querykit.Query{
+		Table:  identityPools,
+		Select: poolSelect,
+		Filter: querykit.NewFilter().Eq("id", id).Eq("organization_id", orgID),
+	}, func(row pgx.Row) (*domain.Pool, error) {
+		var p domain.Pool
+		if err := row.Scan(&p.ID, &p.OrganizationID, &p.Name, &p.DisplayName, &p.Description, &p.CreatedAt, &p.UpdatedAt, &p.Revision); err != nil {
+			return nil, err
+		}
+		return &p, nil
+	})
 }
 
 func (r Repository) CreatePool(ctx context.Context, p *domain.Pool) error {
@@ -56,35 +63,49 @@ func (r Repository) CreatePool(ctx context.Context, p *domain.Pool) error {
 }
 
 func (r Repository) ListTrusts(ctx context.Context, q domain.ListTrustsQuery) ([]*domain.FederationTrust, int64, error) {
-	args := []any{q.OrganizationID, q.PoolID}
-	var total int64
-	if err := r.db.QueryRow(ctx, qCountTrusts, args...).Scan(&total); err != nil {
-		return nil, 0, err
-	}
-	limit := shared.ClampPageSize(q.PageSize)
-	statement := qListTrusts + fmt.Sprintf(" LIMIT %d OFFSET %d", limit, shared.PageOffset(q.Page, q.PageSize))
-	rows, err := r.db.Query(ctx, statement, args...)
+	// 省略的过滤条件（空串）不加谓词，因此不再需要 `$1 = '' OR ...` 的
+	// NULLIF 写法，参数个数也随条件变化。
+	filter := querykit.NewFilter().
+		EqNonEmpty("organization_id", q.OrganizationID).
+		EqNonEmpty("pool_id", q.PoolID)
+	page := querykit.NewPage(q.Page, q.PageSize)
+	result, err := querykit.List(ctx, r.db, querykit.Query{
+		Table:   federationTrusts,
+		Select:  trustSelect,
+		Filter:  filter,
+		OrderBy: "ORDER BY name DESC, id ASC",
+		Page:    &page,
+	}, func(rows pgx.Rows) (*domain.FederationTrust, error) {
+		return scanTrustRow(rows)
+	})
 	if err != nil {
 		return nil, 0, err
 	}
-	defer rows.Close()
-	items := []*domain.FederationTrust{}
-	for rows.Next() {
-		t, err := scanTrustRow(rows)
-		if err != nil {
-			return nil, 0, err
-		}
-		items = append(items, t)
-	}
-	return items, total, rows.Err()
+	return result.Items, result.Total, nil
 }
 
 func (r Repository) GetTrust(ctx context.Context, id, orgID string) (*domain.FederationTrust, error) {
-	return scanTrustRow(r.db.QueryRow(ctx, qGetTrust, id, orgID))
+	return querykit.Get(ctx, r.db, querykit.Query{
+		Table:  federationTrusts,
+		Select: trustSelect,
+		Filter: querykit.NewFilter().Eq("id", id).Eq("organization_id", orgID),
+	}, func(row pgx.Row) (*domain.FederationTrust, error) {
+		return scanTrustRow(row)
+	})
 }
 
 func (r Repository) FindActiveTrustsByIssuer(ctx context.Context, issuer string) ([]*domain.FederationTrust, error) {
-	rows, err := r.db.Query(ctx, qFindActiveTrustsByIssuer, issuer)
+	built := querykit.Query{
+		Table:   federationTrusts,
+		Select:  trustSelect,
+		Filter:  querykit.NewFilter().Eq("issuer", issuer).Eq("status", "active"),
+		OrderBy: "ORDER BY name DESC, id ASC",
+	}
+	statement, args, err := built.SelectSQL()
+	if err != nil {
+		return nil, err
+	}
+	rows, err := r.db.Query(ctx, statement, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -141,37 +162,50 @@ func (r Repository) DeleteTrust(ctx context.Context, id, orgID string) error {
 }
 
 func (r Repository) ListAccounts(ctx context.Context, q domain.ListAccountsQuery) ([]*domain.ServiceAccount, int64, error) {
-	var total int64
-	if err := r.db.QueryRow(ctx, qCountAccounts, q.OrganizationID, q.PoolID).Scan(&total); err != nil {
-		return nil, 0, err
-	}
-	limit := shared.ClampPageSize(q.PageSize)
-	rows, err := r.db.Query(ctx, qListAccounts+fmt.Sprintf(" LIMIT %d OFFSET %d", limit, shared.PageOffset(q.Page, q.PageSize)), q.OrganizationID, q.PoolID)
+	page := querykit.NewPage(q.Page, q.PageSize)
+	result, err := querykit.List(ctx, r.db, querykit.Query{
+		Table:   serviceAccounts,
+		Select:  accountSelect,
+		Filter:  querykit.NewFilter().Eq("organization_id", q.OrganizationID).Eq("pool_id", q.PoolID),
+		OrderBy: "ORDER BY name DESC, id ASC",
+		Page:    &page,
+	}, func(rows pgx.Rows) (*domain.ServiceAccount, error) {
+		return scanAccountRow(rows)
+	})
 	if err != nil {
 		return nil, 0, err
 	}
-	defer rows.Close()
-	items := []*domain.ServiceAccount{}
-	for rows.Next() {
-		a, err := scanAccountRow(rows)
-		if err != nil {
-			return nil, 0, err
-		}
-		items = append(items, a)
-	}
-	return items, total, rows.Err()
+	return result.Items, result.Total, nil
 }
 
 func (r Repository) GetAccount(ctx context.Context, id, orgID string) (*domain.ServiceAccount, error) {
-	return scanAccountRow(r.db.QueryRow(ctx, qGetAccount, id, orgID))
+	return querykit.Get(ctx, r.db, querykit.Query{
+		Table:  serviceAccounts,
+		Select: accountSelect,
+		Filter: querykit.NewFilter().Eq("id", id).Eq("organization_id", orgID),
+	}, func(row pgx.Row) (*domain.ServiceAccount, error) {
+		return scanAccountRow(row)
+	})
 }
 
 func (r Repository) GetAccountByClientID(ctx context.Context, clientID string) (*domain.ServiceAccount, error) {
-	return scanAccountRow(r.db.QueryRow(ctx, qGetAccountByClientID, clientID))
+	return querykit.Get(ctx, r.db, querykit.Query{
+		Table:  serviceAccounts,
+		Select: accountSelect,
+		Filter: querykit.NewFilter().Eq("client_id", clientID),
+	}, func(row pgx.Row) (*domain.ServiceAccount, error) {
+		return scanAccountRow(row)
+	})
 }
 
 func (r Repository) GetAccountByName(ctx context.Context, orgID, name string) (*domain.ServiceAccount, error) {
-	return scanAccountRow(r.db.QueryRow(ctx, qGetAccountByName, orgID, name))
+	return querykit.Get(ctx, r.db, querykit.Query{
+		Table:  serviceAccounts,
+		Select: accountSelect,
+		Filter: querykit.NewFilter().Eq("organization_id", orgID).Eq("name", name),
+	}, func(row pgx.Row) (*domain.ServiceAccount, error) {
+		return scanAccountRow(row)
+	})
 }
 
 func (r Repository) CreateAccount(ctx context.Context, a *domain.ServiceAccount) error {

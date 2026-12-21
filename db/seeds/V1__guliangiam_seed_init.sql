@@ -672,4 +672,237 @@ VALUES ('01a0ea76-0c00-7000-8000-00000000002e'::uuid, '01a0ea76-0c00-7000-8000-0
        ('01a0ea76-0c00-7000-8000-00000000002f'::uuid, '01a0ea76-0c00-7000-8000-00000000000f'::uuid, 'client_secret', 'active', now(), NULL, now(), 1, 1) ON CONFLICT DO NOTHING;
 
 
+-- ============================================================
+-- 12. 通知模板（平台级：organization_id IS NULL）
+-- ============================================================
+-- 来源：contracts/registries/notification-events.yaml（version 2，16 个事件）。
+--   目录是通知规范文案的唯一事实源；本区块把它落成**平台模板**，让运行期渲染
+--   （internal/app/notifications：租户已发布 → 平台已发布 → 兼容回退）在租户
+--   尚未定制时直接命中同一份文案，而不是依赖注册表内嵌回退。
+-- 语义：organization_id IS NULL 表示平台行（全租户可见、只有系统作用域可写）；
+--   scope_organization_id 固定 '00000000-0000-0000-0000-000000000000'，
+--   满足 ck_notification_templates_scope / ck_notification_template_versions_scope。
+--   种子执行器已在事务内 set_config('app.current_role','super_admin',true)，
+--   因此 RESTRICTIVE 策略 platform_default_insert_guard 允许写入平台行。
+-- 生成规则（与目录逐字段对应，locale 统一 zh-CN、format 统一 text）：
+--   inapp : subject=title_template，body=content_template
+--   email : subject=title_template，body=content_template
+--   sms   : subject=NULL，body=content_template，link_pattern 与
+--           sms_provider_template_code 留空（渠道侧模板号由租户自行登记）
+--   variables_schema：title/content 中 {{variable}} 去重排序后的白名单，
+--     required=false（与目录回退路径的变量白名单语义一致：缺值跳过、不失败）
+--   checksum：运行期 templateChecksum 同算法（sha256 over Go encoding/json 的
+--     {subject,body,format,variables,link,sms}），保证审校/回滚比对可用
+-- 列内每个模板恰好 1 个 status='published' 版本（uq_notification_template_versions_one_published），
+--   published_at 用固定字面量、reviewed_by='seed:notification-events'。
+-- id 分配：模板 01a0ea76-0c00-7000-8000-000000000e01…e22，
+--   版本 01a0ea76-0c00-7000-8000-000000000f01…f22（与既有种子段不重叠）。
+-- 门禁：scripts/check_notification_seed_templates.py（目录↔种子重算）与
+--   internal/app/notifications/seed_templates_test.go（运行期 checksum 复算）。
+-- 幂等：两条 INSERT 均为无仲裁键 ON CONFLICT DO NOTHING，可连续重放。
+
+INSERT INTO guliangiam.notification_templates (id, organization_id, scope_organization_id, event_type, channel, locale, created_at, updated_at, revision)
+VALUES ('01a0ea76-0c00-7000-8000-000000000e01'::uuid, NULL, '00000000-0000-0000-0000-000000000000'::uuid, 'user.registered', 'inapp', 'zh-CN', now(), now(), 1) ON CONFLICT DO NOTHING;
+
+INSERT INTO guliangiam.notification_template_versions (id, template_id, organization_id, scope_organization_id, version, status, subject_template, body_template, format, variables_schema, sms_provider_template_code, link_pattern, checksum, reviewed_by, published_at, created_at, updated_at, revision)
+VALUES ('01a0ea76-0c00-7000-8000-000000000f01'::uuid, '01a0ea76-0c00-7000-8000-000000000e01'::uuid, NULL, '00000000-0000-0000-0000-000000000000'::uuid, 1, 'published', '欢迎加入 {{organizationName}}', '你的账号 {{username}} 已注册成功，请尽快完成安全设置。', 'text', '[{"name":"organizationName","type":"string","required":false},{"name":"username","type":"string","required":false}]'::jsonb, NULL, NULL, '726fdf3b0b2f9da08d054639e184f86427c923b5311016d599cc0214627a63a6', 'seed:notification-events', '2026-12-20 00:00:00+00'::timestamptz, now(), now(), 1) ON CONFLICT DO NOTHING;
+
+INSERT INTO guliangiam.notification_templates (id, organization_id, scope_organization_id, event_type, channel, locale, created_at, updated_at, revision)
+VALUES ('01a0ea76-0c00-7000-8000-000000000e02'::uuid, NULL, '00000000-0000-0000-0000-000000000000'::uuid, 'user.registered', 'email', 'zh-CN', now(), now(), 1) ON CONFLICT DO NOTHING;
+
+INSERT INTO guliangiam.notification_template_versions (id, template_id, organization_id, scope_organization_id, version, status, subject_template, body_template, format, variables_schema, sms_provider_template_code, link_pattern, checksum, reviewed_by, published_at, created_at, updated_at, revision)
+VALUES ('01a0ea76-0c00-7000-8000-000000000f02'::uuid, '01a0ea76-0c00-7000-8000-000000000e02'::uuid, NULL, '00000000-0000-0000-0000-000000000000'::uuid, 1, 'published', '欢迎加入 {{organizationName}}', '你的账号 {{username}} 已注册成功，请尽快完成安全设置。', 'text', '[{"name":"organizationName","type":"string","required":false},{"name":"username","type":"string","required":false}]'::jsonb, NULL, NULL, '726fdf3b0b2f9da08d054639e184f86427c923b5311016d599cc0214627a63a6', 'seed:notification-events', '2026-12-20 00:00:00+00'::timestamptz, now(), now(), 1) ON CONFLICT DO NOTHING;
+
+INSERT INTO guliangiam.notification_templates (id, organization_id, scope_organization_id, event_type, channel, locale, created_at, updated_at, revision)
+VALUES ('01a0ea76-0c00-7000-8000-000000000e03'::uuid, NULL, '00000000-0000-0000-0000-000000000000'::uuid, 'user.password.reset', 'inapp', 'zh-CN', now(), now(), 1) ON CONFLICT DO NOTHING;
+
+INSERT INTO guliangiam.notification_template_versions (id, template_id, organization_id, scope_organization_id, version, status, subject_template, body_template, format, variables_schema, sms_provider_template_code, link_pattern, checksum, reviewed_by, published_at, created_at, updated_at, revision)
+VALUES ('01a0ea76-0c00-7000-8000-000000000f03'::uuid, '01a0ea76-0c00-7000-8000-000000000e03'::uuid, NULL, '00000000-0000-0000-0000-000000000000'::uuid, 1, 'published', '密码已重置', '你的账号 {{username}} 密码已于 {{occurredAt}} 重置。如非本人操作，请立即联系管理员。', 'text', '[{"name":"occurredAt","type":"string","required":false},{"name":"username","type":"string","required":false}]'::jsonb, NULL, NULL, 'a2a39a9ca960adee131b007638298174604c1a2657ab922391d75eb0da97b979', 'seed:notification-events', '2026-12-20 00:00:00+00'::timestamptz, now(), now(), 1) ON CONFLICT DO NOTHING;
+
+INSERT INTO guliangiam.notification_templates (id, organization_id, scope_organization_id, event_type, channel, locale, created_at, updated_at, revision)
+VALUES ('01a0ea76-0c00-7000-8000-000000000e04'::uuid, NULL, '00000000-0000-0000-0000-000000000000'::uuid, 'user.password.reset', 'email', 'zh-CN', now(), now(), 1) ON CONFLICT DO NOTHING;
+
+INSERT INTO guliangiam.notification_template_versions (id, template_id, organization_id, scope_organization_id, version, status, subject_template, body_template, format, variables_schema, sms_provider_template_code, link_pattern, checksum, reviewed_by, published_at, created_at, updated_at, revision)
+VALUES ('01a0ea76-0c00-7000-8000-000000000f04'::uuid, '01a0ea76-0c00-7000-8000-000000000e04'::uuid, NULL, '00000000-0000-0000-0000-000000000000'::uuid, 1, 'published', '密码已重置', '你的账号 {{username}} 密码已于 {{occurredAt}} 重置。如非本人操作，请立即联系管理员。', 'text', '[{"name":"occurredAt","type":"string","required":false},{"name":"username","type":"string","required":false}]'::jsonb, NULL, NULL, 'a2a39a9ca960adee131b007638298174604c1a2657ab922391d75eb0da97b979', 'seed:notification-events', '2026-12-20 00:00:00+00'::timestamptz, now(), now(), 1) ON CONFLICT DO NOTHING;
+
+INSERT INTO guliangiam.notification_templates (id, organization_id, scope_organization_id, event_type, channel, locale, created_at, updated_at, revision)
+VALUES ('01a0ea76-0c00-7000-8000-000000000e05'::uuid, NULL, '00000000-0000-0000-0000-000000000000'::uuid, 'user.password.reset', 'sms', 'zh-CN', now(), now(), 1) ON CONFLICT DO NOTHING;
+
+INSERT INTO guliangiam.notification_template_versions (id, template_id, organization_id, scope_organization_id, version, status, subject_template, body_template, format, variables_schema, sms_provider_template_code, link_pattern, checksum, reviewed_by, published_at, created_at, updated_at, revision)
+VALUES ('01a0ea76-0c00-7000-8000-000000000f05'::uuid, '01a0ea76-0c00-7000-8000-000000000e05'::uuid, NULL, '00000000-0000-0000-0000-000000000000'::uuid, 1, 'published', NULL, '你的账号 {{username}} 密码已于 {{occurredAt}} 重置。如非本人操作，请立即联系管理员。', 'text', '[{"name":"occurredAt","type":"string","required":false},{"name":"username","type":"string","required":false}]'::jsonb, NULL, NULL, '49175ac7721a2495f85cd76ac309d156756f8b281ae2aa2c099da226174ad6d2', 'seed:notification-events', '2026-12-20 00:00:00+00'::timestamptz, now(), now(), 1) ON CONFLICT DO NOTHING;
+
+INSERT INTO guliangiam.notification_templates (id, organization_id, scope_organization_id, event_type, channel, locale, created_at, updated_at, revision)
+VALUES ('01a0ea76-0c00-7000-8000-000000000e06'::uuid, NULL, '00000000-0000-0000-0000-000000000000'::uuid, 'auth.password.changed', 'inapp', 'zh-CN', now(), now(), 1) ON CONFLICT DO NOTHING;
+
+INSERT INTO guliangiam.notification_template_versions (id, template_id, organization_id, scope_organization_id, version, status, subject_template, body_template, format, variables_schema, sms_provider_template_code, link_pattern, checksum, reviewed_by, published_at, created_at, updated_at, revision)
+VALUES ('01a0ea76-0c00-7000-8000-000000000f06'::uuid, '01a0ea76-0c00-7000-8000-000000000e06'::uuid, NULL, '00000000-0000-0000-0000-000000000000'::uuid, 1, 'published', '密码已修改', '你的账号 {{username}} 密码已通过「修改密码」更新，其他设备的登录会话已失效。如非本人操作，请立即联系管理员。', 'text', '[{"name":"username","type":"string","required":false}]'::jsonb, NULL, NULL, 'f9cb98127423b0f1537d1a759e885bad099cdaa4f66ce2d5a7c6cbb1aed9dd7c', 'seed:notification-events', '2026-12-20 00:00:00+00'::timestamptz, now(), now(), 1) ON CONFLICT DO NOTHING;
+
+INSERT INTO guliangiam.notification_templates (id, organization_id, scope_organization_id, event_type, channel, locale, created_at, updated_at, revision)
+VALUES ('01a0ea76-0c00-7000-8000-000000000e07'::uuid, NULL, '00000000-0000-0000-0000-000000000000'::uuid, 'auth.password.changed', 'email', 'zh-CN', now(), now(), 1) ON CONFLICT DO NOTHING;
+
+INSERT INTO guliangiam.notification_template_versions (id, template_id, organization_id, scope_organization_id, version, status, subject_template, body_template, format, variables_schema, sms_provider_template_code, link_pattern, checksum, reviewed_by, published_at, created_at, updated_at, revision)
+VALUES ('01a0ea76-0c00-7000-8000-000000000f07'::uuid, '01a0ea76-0c00-7000-8000-000000000e07'::uuid, NULL, '00000000-0000-0000-0000-000000000000'::uuid, 1, 'published', '密码已修改', '你的账号 {{username}} 密码已通过「修改密码」更新，其他设备的登录会话已失效。如非本人操作，请立即联系管理员。', 'text', '[{"name":"username","type":"string","required":false}]'::jsonb, NULL, NULL, 'f9cb98127423b0f1537d1a759e885bad099cdaa4f66ce2d5a7c6cbb1aed9dd7c', 'seed:notification-events', '2026-12-20 00:00:00+00'::timestamptz, now(), now(), 1) ON CONFLICT DO NOTHING;
+
+INSERT INTO guliangiam.notification_templates (id, organization_id, scope_organization_id, event_type, channel, locale, created_at, updated_at, revision)
+VALUES ('01a0ea76-0c00-7000-8000-000000000e08'::uuid, NULL, '00000000-0000-0000-0000-000000000000'::uuid, 'auth.password.changed', 'sms', 'zh-CN', now(), now(), 1) ON CONFLICT DO NOTHING;
+
+INSERT INTO guliangiam.notification_template_versions (id, template_id, organization_id, scope_organization_id, version, status, subject_template, body_template, format, variables_schema, sms_provider_template_code, link_pattern, checksum, reviewed_by, published_at, created_at, updated_at, revision)
+VALUES ('01a0ea76-0c00-7000-8000-000000000f08'::uuid, '01a0ea76-0c00-7000-8000-000000000e08'::uuid, NULL, '00000000-0000-0000-0000-000000000000'::uuid, 1, 'published', NULL, '你的账号 {{username}} 密码已通过「修改密码」更新，其他设备的登录会话已失效。如非本人操作，请立即联系管理员。', 'text', '[{"name":"username","type":"string","required":false}]'::jsonb, NULL, NULL, '160f3ed19c42708c63e3e00c59e0db43b42f29cad74fc9a867cdca97452a8c30', 'seed:notification-events', '2026-12-20 00:00:00+00'::timestamptz, now(), now(), 1) ON CONFLICT DO NOTHING;
+
+INSERT INTO guliangiam.notification_templates (id, organization_id, scope_organization_id, event_type, channel, locale, created_at, updated_at, revision)
+VALUES ('01a0ea76-0c00-7000-8000-000000000e09'::uuid, NULL, '00000000-0000-0000-0000-000000000000'::uuid, 'auth.login.failed', 'inapp', 'zh-CN', now(), now(), 1) ON CONFLICT DO NOTHING;
+
+INSERT INTO guliangiam.notification_template_versions (id, template_id, organization_id, scope_organization_id, version, status, subject_template, body_template, format, variables_schema, sms_provider_template_code, link_pattern, checksum, reviewed_by, published_at, created_at, updated_at, revision)
+VALUES ('01a0ea76-0c00-7000-8000-000000000f09'::uuid, '01a0ea76-0c00-7000-8000-000000000e09'::uuid, NULL, '00000000-0000-0000-0000-000000000000'::uuid, 1, 'published', '账号已被临时锁定', '账号 {{username}} 因连续多次登录失败已被临时锁定至 {{lockedUntil}}。如非本人操作，请立即重置密码并联系管理员。', 'text', '[{"name":"lockedUntil","type":"string","required":false},{"name":"username","type":"string","required":false}]'::jsonb, NULL, NULL, '4414dab29531eb2887503e6258b9a076ed80db05acf768345a597e7db0862a70', 'seed:notification-events', '2026-12-20 00:00:00+00'::timestamptz, now(), now(), 1) ON CONFLICT DO NOTHING;
+
+INSERT INTO guliangiam.notification_templates (id, organization_id, scope_organization_id, event_type, channel, locale, created_at, updated_at, revision)
+VALUES ('01a0ea76-0c00-7000-8000-000000000e0a'::uuid, NULL, '00000000-0000-0000-0000-000000000000'::uuid, 'auth.login.failed', 'email', 'zh-CN', now(), now(), 1) ON CONFLICT DO NOTHING;
+
+INSERT INTO guliangiam.notification_template_versions (id, template_id, organization_id, scope_organization_id, version, status, subject_template, body_template, format, variables_schema, sms_provider_template_code, link_pattern, checksum, reviewed_by, published_at, created_at, updated_at, revision)
+VALUES ('01a0ea76-0c00-7000-8000-000000000f0a'::uuid, '01a0ea76-0c00-7000-8000-000000000e0a'::uuid, NULL, '00000000-0000-0000-0000-000000000000'::uuid, 1, 'published', '账号已被临时锁定', '账号 {{username}} 因连续多次登录失败已被临时锁定至 {{lockedUntil}}。如非本人操作，请立即重置密码并联系管理员。', 'text', '[{"name":"lockedUntil","type":"string","required":false},{"name":"username","type":"string","required":false}]'::jsonb, NULL, NULL, '4414dab29531eb2887503e6258b9a076ed80db05acf768345a597e7db0862a70', 'seed:notification-events', '2026-12-20 00:00:00+00'::timestamptz, now(), now(), 1) ON CONFLICT DO NOTHING;
+
+INSERT INTO guliangiam.notification_templates (id, organization_id, scope_organization_id, event_type, channel, locale, created_at, updated_at, revision)
+VALUES ('01a0ea76-0c00-7000-8000-000000000e0b'::uuid, NULL, '00000000-0000-0000-0000-000000000000'::uuid, 'idv.verification.completed', 'inapp', 'zh-CN', now(), now(), 1) ON CONFLICT DO NOTHING;
+
+INSERT INTO guliangiam.notification_template_versions (id, template_id, organization_id, scope_organization_id, version, status, subject_template, body_template, format, variables_schema, sms_provider_template_code, link_pattern, checksum, reviewed_by, published_at, created_at, updated_at, revision)
+VALUES ('01a0ea76-0c00-7000-8000-000000000f0b'::uuid, '01a0ea76-0c00-7000-8000-000000000e0b'::uuid, NULL, '00000000-0000-0000-0000-000000000000'::uuid, 1, 'published', '身份认证{{statusText}}', '你的身份认证状态已更新：{{statusText}}。', 'text', '[{"name":"statusText","type":"string","required":false}]'::jsonb, NULL, NULL, '53125d9689f5b4471c07c37589eb30173025f731cf4f7b651bdf3a06c367e9a1', 'seed:notification-events', '2026-12-20 00:00:00+00'::timestamptz, now(), now(), 1) ON CONFLICT DO NOTHING;
+
+INSERT INTO guliangiam.notification_templates (id, organization_id, scope_organization_id, event_type, channel, locale, created_at, updated_at, revision)
+VALUES ('01a0ea76-0c00-7000-8000-000000000e0c'::uuid, NULL, '00000000-0000-0000-0000-000000000000'::uuid, 'idv.verification.completed', 'email', 'zh-CN', now(), now(), 1) ON CONFLICT DO NOTHING;
+
+INSERT INTO guliangiam.notification_template_versions (id, template_id, organization_id, scope_organization_id, version, status, subject_template, body_template, format, variables_schema, sms_provider_template_code, link_pattern, checksum, reviewed_by, published_at, created_at, updated_at, revision)
+VALUES ('01a0ea76-0c00-7000-8000-000000000f0c'::uuid, '01a0ea76-0c00-7000-8000-000000000e0c'::uuid, NULL, '00000000-0000-0000-0000-000000000000'::uuid, 1, 'published', '身份认证{{statusText}}', '你的身份认证状态已更新：{{statusText}}。', 'text', '[{"name":"statusText","type":"string","required":false}]'::jsonb, NULL, NULL, '53125d9689f5b4471c07c37589eb30173025f731cf4f7b651bdf3a06c367e9a1', 'seed:notification-events', '2026-12-20 00:00:00+00'::timestamptz, now(), now(), 1) ON CONFLICT DO NOTHING;
+
+INSERT INTO guliangiam.notification_templates (id, organization_id, scope_organization_id, event_type, channel, locale, created_at, updated_at, revision)
+VALUES ('01a0ea76-0c00-7000-8000-000000000e0d'::uuid, NULL, '00000000-0000-0000-0000-000000000000'::uuid, 'tickets.created', 'inapp', 'zh-CN', now(), now(), 1) ON CONFLICT DO NOTHING;
+
+INSERT INTO guliangiam.notification_template_versions (id, template_id, organization_id, scope_organization_id, version, status, subject_template, body_template, format, variables_schema, sms_provider_template_code, link_pattern, checksum, reviewed_by, published_at, created_at, updated_at, revision)
+VALUES ('01a0ea76-0c00-7000-8000-000000000f0d'::uuid, '01a0ea76-0c00-7000-8000-000000000e0d'::uuid, NULL, '00000000-0000-0000-0000-000000000000'::uuid, 1, 'published', '工单已创建', '你的工单「{{ticketTitle}}」已提交，我们会尽快处理，进展会同步到通知中心。', 'text', '[{"name":"ticketTitle","type":"string","required":false}]'::jsonb, NULL, NULL, '3b209509385ce864eea7d1a520d75210299f244692874e21a16fe7406263cdbb', 'seed:notification-events', '2026-12-20 00:00:00+00'::timestamptz, now(), now(), 1) ON CONFLICT DO NOTHING;
+
+INSERT INTO guliangiam.notification_templates (id, organization_id, scope_organization_id, event_type, channel, locale, created_at, updated_at, revision)
+VALUES ('01a0ea76-0c00-7000-8000-000000000e0e'::uuid, NULL, '00000000-0000-0000-0000-000000000000'::uuid, 'tickets.created', 'email', 'zh-CN', now(), now(), 1) ON CONFLICT DO NOTHING;
+
+INSERT INTO guliangiam.notification_template_versions (id, template_id, organization_id, scope_organization_id, version, status, subject_template, body_template, format, variables_schema, sms_provider_template_code, link_pattern, checksum, reviewed_by, published_at, created_at, updated_at, revision)
+VALUES ('01a0ea76-0c00-7000-8000-000000000f0e'::uuid, '01a0ea76-0c00-7000-8000-000000000e0e'::uuid, NULL, '00000000-0000-0000-0000-000000000000'::uuid, 1, 'published', '工单已创建', '你的工单「{{ticketTitle}}」已提交，我们会尽快处理，进展会同步到通知中心。', 'text', '[{"name":"ticketTitle","type":"string","required":false}]'::jsonb, NULL, NULL, '3b209509385ce864eea7d1a520d75210299f244692874e21a16fe7406263cdbb', 'seed:notification-events', '2026-12-20 00:00:00+00'::timestamptz, now(), now(), 1) ON CONFLICT DO NOTHING;
+
+INSERT INTO guliangiam.notification_templates (id, organization_id, scope_organization_id, event_type, channel, locale, created_at, updated_at, revision)
+VALUES ('01a0ea76-0c00-7000-8000-000000000e0f'::uuid, NULL, '00000000-0000-0000-0000-000000000000'::uuid, 'tickets.assigned', 'inapp', 'zh-CN', now(), now(), 1) ON CONFLICT DO NOTHING;
+
+INSERT INTO guliangiam.notification_template_versions (id, template_id, organization_id, scope_organization_id, version, status, subject_template, body_template, format, variables_schema, sms_provider_template_code, link_pattern, checksum, reviewed_by, published_at, created_at, updated_at, revision)
+VALUES ('01a0ea76-0c00-7000-8000-000000000f0f'::uuid, '01a0ea76-0c00-7000-8000-000000000e0f'::uuid, NULL, '00000000-0000-0000-0000-000000000000'::uuid, 1, 'published', '工单已分配给你', '工单「{{ticketTitle}}」已分配给你，请及时跟进处理。', 'text', '[{"name":"ticketTitle","type":"string","required":false}]'::jsonb, NULL, NULL, 'e9d5584b789bf65f5ccdee8c2296969eaedd7c68ddda9e7443f237c8795baa3a', 'seed:notification-events', '2026-12-20 00:00:00+00'::timestamptz, now(), now(), 1) ON CONFLICT DO NOTHING;
+
+INSERT INTO guliangiam.notification_templates (id, organization_id, scope_organization_id, event_type, channel, locale, created_at, updated_at, revision)
+VALUES ('01a0ea76-0c00-7000-8000-000000000e10'::uuid, NULL, '00000000-0000-0000-0000-000000000000'::uuid, 'tickets.assigned', 'email', 'zh-CN', now(), now(), 1) ON CONFLICT DO NOTHING;
+
+INSERT INTO guliangiam.notification_template_versions (id, template_id, organization_id, scope_organization_id, version, status, subject_template, body_template, format, variables_schema, sms_provider_template_code, link_pattern, checksum, reviewed_by, published_at, created_at, updated_at, revision)
+VALUES ('01a0ea76-0c00-7000-8000-000000000f10'::uuid, '01a0ea76-0c00-7000-8000-000000000e10'::uuid, NULL, '00000000-0000-0000-0000-000000000000'::uuid, 1, 'published', '工单已分配给你', '工单「{{ticketTitle}}」已分配给你，请及时跟进处理。', 'text', '[{"name":"ticketTitle","type":"string","required":false}]'::jsonb, NULL, NULL, 'e9d5584b789bf65f5ccdee8c2296969eaedd7c68ddda9e7443f237c8795baa3a', 'seed:notification-events', '2026-12-20 00:00:00+00'::timestamptz, now(), now(), 1) ON CONFLICT DO NOTHING;
+
+INSERT INTO guliangiam.notification_templates (id, organization_id, scope_organization_id, event_type, channel, locale, created_at, updated_at, revision)
+VALUES ('01a0ea76-0c00-7000-8000-000000000e11'::uuid, NULL, '00000000-0000-0000-0000-000000000000'::uuid, 'tickets.status_changed', 'inapp', 'zh-CN', now(), now(), 1) ON CONFLICT DO NOTHING;
+
+INSERT INTO guliangiam.notification_template_versions (id, template_id, organization_id, scope_organization_id, version, status, subject_template, body_template, format, variables_schema, sms_provider_template_code, link_pattern, checksum, reviewed_by, published_at, created_at, updated_at, revision)
+VALUES ('01a0ea76-0c00-7000-8000-000000000f11'::uuid, '01a0ea76-0c00-7000-8000-000000000e11'::uuid, NULL, '00000000-0000-0000-0000-000000000000'::uuid, 1, 'published', '工单状态已更新', '工单「{{ticketTitle}}」状态已变更为「{{status}}」，点击查看详情。', 'text', '[{"name":"status","type":"string","required":false},{"name":"ticketTitle","type":"string","required":false}]'::jsonb, NULL, NULL, '636d83f0b0d194dfb75d6f5c1b8f2028ccc1989442fceaefada23a49837078b9', 'seed:notification-events', '2026-12-20 00:00:00+00'::timestamptz, now(), now(), 1) ON CONFLICT DO NOTHING;
+
+INSERT INTO guliangiam.notification_templates (id, organization_id, scope_organization_id, event_type, channel, locale, created_at, updated_at, revision)
+VALUES ('01a0ea76-0c00-7000-8000-000000000e12'::uuid, NULL, '00000000-0000-0000-0000-000000000000'::uuid, 'tickets.status_changed', 'email', 'zh-CN', now(), now(), 1) ON CONFLICT DO NOTHING;
+
+INSERT INTO guliangiam.notification_template_versions (id, template_id, organization_id, scope_organization_id, version, status, subject_template, body_template, format, variables_schema, sms_provider_template_code, link_pattern, checksum, reviewed_by, published_at, created_at, updated_at, revision)
+VALUES ('01a0ea76-0c00-7000-8000-000000000f12'::uuid, '01a0ea76-0c00-7000-8000-000000000e12'::uuid, NULL, '00000000-0000-0000-0000-000000000000'::uuid, 1, 'published', '工单状态已更新', '工单「{{ticketTitle}}」状态已变更为「{{status}}」，点击查看详情。', 'text', '[{"name":"status","type":"string","required":false},{"name":"ticketTitle","type":"string","required":false}]'::jsonb, NULL, NULL, '636d83f0b0d194dfb75d6f5c1b8f2028ccc1989442fceaefada23a49837078b9', 'seed:notification-events', '2026-12-20 00:00:00+00'::timestamptz, now(), now(), 1) ON CONFLICT DO NOTHING;
+
+INSERT INTO guliangiam.notification_templates (id, organization_id, scope_organization_id, event_type, channel, locale, created_at, updated_at, revision)
+VALUES ('01a0ea76-0c00-7000-8000-000000000e13'::uuid, NULL, '00000000-0000-0000-0000-000000000000'::uuid, 'tickets.replied', 'inapp', 'zh-CN', now(), now(), 1) ON CONFLICT DO NOTHING;
+
+INSERT INTO guliangiam.notification_template_versions (id, template_id, organization_id, scope_organization_id, version, status, subject_template, body_template, format, variables_schema, sms_provider_template_code, link_pattern, checksum, reviewed_by, published_at, created_at, updated_at, revision)
+VALUES ('01a0ea76-0c00-7000-8000-000000000f13'::uuid, '01a0ea76-0c00-7000-8000-000000000e13'::uuid, NULL, '00000000-0000-0000-0000-000000000000'::uuid, 1, 'published', '工单有新回复', '工单「{{ticketTitle}}」有新的回复，点击查看详情。', 'text', '[{"name":"ticketTitle","type":"string","required":false}]'::jsonb, NULL, NULL, 'd25f1b73486fccab718684ed418ced73688ba6fe63c0141231585499d4a3e436', 'seed:notification-events', '2026-12-20 00:00:00+00'::timestamptz, now(), now(), 1) ON CONFLICT DO NOTHING;
+
+INSERT INTO guliangiam.notification_templates (id, organization_id, scope_organization_id, event_type, channel, locale, created_at, updated_at, revision)
+VALUES ('01a0ea76-0c00-7000-8000-000000000e14'::uuid, NULL, '00000000-0000-0000-0000-000000000000'::uuid, 'tickets.replied', 'email', 'zh-CN', now(), now(), 1) ON CONFLICT DO NOTHING;
+
+INSERT INTO guliangiam.notification_template_versions (id, template_id, organization_id, scope_organization_id, version, status, subject_template, body_template, format, variables_schema, sms_provider_template_code, link_pattern, checksum, reviewed_by, published_at, created_at, updated_at, revision)
+VALUES ('01a0ea76-0c00-7000-8000-000000000f14'::uuid, '01a0ea76-0c00-7000-8000-000000000e14'::uuid, NULL, '00000000-0000-0000-0000-000000000000'::uuid, 1, 'published', '工单有新回复', '工单「{{ticketTitle}}」有新的回复，点击查看详情。', 'text', '[{"name":"ticketTitle","type":"string","required":false}]'::jsonb, NULL, NULL, 'd25f1b73486fccab718684ed418ced73688ba6fe63c0141231585499d4a3e436', 'seed:notification-events', '2026-12-20 00:00:00+00'::timestamptz, now(), now(), 1) ON CONFLICT DO NOTHING;
+
+INSERT INTO guliangiam.notification_templates (id, organization_id, scope_organization_id, event_type, channel, locale, created_at, updated_at, revision)
+VALUES ('01a0ea76-0c00-7000-8000-000000000e15'::uuid, NULL, '00000000-0000-0000-0000-000000000000'::uuid, 'risk.critical_alert.dispatched', 'inapp', 'zh-CN', now(), now(), 1) ON CONFLICT DO NOTHING;
+
+INSERT INTO guliangiam.notification_template_versions (id, template_id, organization_id, scope_organization_id, version, status, subject_template, body_template, format, variables_schema, sms_provider_template_code, link_pattern, checksum, reviewed_by, published_at, created_at, updated_at, revision)
+VALUES ('01a0ea76-0c00-7000-8000-000000000f15'::uuid, '01a0ea76-0c00-7000-8000-000000000e15'::uuid, NULL, '00000000-0000-0000-0000-000000000000'::uuid, 1, 'published', '安全告警：{{alertTitle}}', '{{alertDescription}}', 'text', '[{"name":"alertDescription","type":"string","required":false},{"name":"alertTitle","type":"string","required":false}]'::jsonb, NULL, NULL, 'fedece1c8394b1436868f9f614c5ad09dc3fedf6e67244757936cf09cfa349e0', 'seed:notification-events', '2026-12-20 00:00:00+00'::timestamptz, now(), now(), 1) ON CONFLICT DO NOTHING;
+
+INSERT INTO guliangiam.notification_templates (id, organization_id, scope_organization_id, event_type, channel, locale, created_at, updated_at, revision)
+VALUES ('01a0ea76-0c00-7000-8000-000000000e16'::uuid, NULL, '00000000-0000-0000-0000-000000000000'::uuid, 'risk.critical_alert.dispatched', 'email', 'zh-CN', now(), now(), 1) ON CONFLICT DO NOTHING;
+
+INSERT INTO guliangiam.notification_template_versions (id, template_id, organization_id, scope_organization_id, version, status, subject_template, body_template, format, variables_schema, sms_provider_template_code, link_pattern, checksum, reviewed_by, published_at, created_at, updated_at, revision)
+VALUES ('01a0ea76-0c00-7000-8000-000000000f16'::uuid, '01a0ea76-0c00-7000-8000-000000000e16'::uuid, NULL, '00000000-0000-0000-0000-000000000000'::uuid, 1, 'published', '安全告警：{{alertTitle}}', '{{alertDescription}}', 'text', '[{"name":"alertDescription","type":"string","required":false},{"name":"alertTitle","type":"string","required":false}]'::jsonb, NULL, NULL, 'fedece1c8394b1436868f9f614c5ad09dc3fedf6e67244757936cf09cfa349e0', 'seed:notification-events', '2026-12-20 00:00:00+00'::timestamptz, now(), now(), 1) ON CONFLICT DO NOTHING;
+
+INSERT INTO guliangiam.notification_templates (id, organization_id, scope_organization_id, event_type, channel, locale, created_at, updated_at, revision)
+VALUES ('01a0ea76-0c00-7000-8000-000000000e17'::uuid, NULL, '00000000-0000-0000-0000-000000000000'::uuid, 'risk.critical_alert.dispatched', 'sms', 'zh-CN', now(), now(), 1) ON CONFLICT DO NOTHING;
+
+INSERT INTO guliangiam.notification_template_versions (id, template_id, organization_id, scope_organization_id, version, status, subject_template, body_template, format, variables_schema, sms_provider_template_code, link_pattern, checksum, reviewed_by, published_at, created_at, updated_at, revision)
+VALUES ('01a0ea76-0c00-7000-8000-000000000f17'::uuid, '01a0ea76-0c00-7000-8000-000000000e17'::uuid, NULL, '00000000-0000-0000-0000-000000000000'::uuid, 1, 'published', NULL, '{{alertDescription}}', 'text', '[{"name":"alertDescription","type":"string","required":false},{"name":"alertTitle","type":"string","required":false}]'::jsonb, NULL, NULL, 'a3f72dcab3b52485045dc2dcb74ab9f2293f1c9c8f8320d00163c655813b4172', 'seed:notification-events', '2026-12-20 00:00:00+00'::timestamptz, now(), now(), 1) ON CONFLICT DO NOTHING;
+
+INSERT INTO guliangiam.notification_templates (id, organization_id, scope_organization_id, event_type, channel, locale, created_at, updated_at, revision)
+VALUES ('01a0ea76-0c00-7000-8000-000000000e18'::uuid, NULL, '00000000-0000-0000-0000-000000000000'::uuid, 'ai.quota.exceeded', 'inapp', 'zh-CN', now(), now(), 1) ON CONFLICT DO NOTHING;
+
+INSERT INTO guliangiam.notification_template_versions (id, template_id, organization_id, scope_organization_id, version, status, subject_template, body_template, format, variables_schema, sms_provider_template_code, link_pattern, checksum, reviewed_by, published_at, created_at, updated_at, revision)
+VALUES ('01a0ea76-0c00-7000-8000-000000000f18'::uuid, '01a0ea76-0c00-7000-8000-000000000e18'::uuid, NULL, '00000000-0000-0000-0000-000000000000'::uuid, 1, 'published', 'AI 用量配额已用尽', '组织 {{organizationName}} 的 AI 配额已用尽，请调整配额或套餐。', 'text', '[{"name":"organizationName","type":"string","required":false}]'::jsonb, NULL, NULL, '94b897e4bffafe0826d05947dc6b8610c23f29ee91850e0389d22f8a620803d5', 'seed:notification-events', '2026-12-20 00:00:00+00'::timestamptz, now(), now(), 1) ON CONFLICT DO NOTHING;
+
+INSERT INTO guliangiam.notification_templates (id, organization_id, scope_organization_id, event_type, channel, locale, created_at, updated_at, revision)
+VALUES ('01a0ea76-0c00-7000-8000-000000000e19'::uuid, NULL, '00000000-0000-0000-0000-000000000000'::uuid, 'ai.quota.exceeded', 'email', 'zh-CN', now(), now(), 1) ON CONFLICT DO NOTHING;
+
+INSERT INTO guliangiam.notification_template_versions (id, template_id, organization_id, scope_organization_id, version, status, subject_template, body_template, format, variables_schema, sms_provider_template_code, link_pattern, checksum, reviewed_by, published_at, created_at, updated_at, revision)
+VALUES ('01a0ea76-0c00-7000-8000-000000000f19'::uuid, '01a0ea76-0c00-7000-8000-000000000e19'::uuid, NULL, '00000000-0000-0000-0000-000000000000'::uuid, 1, 'published', 'AI 用量配额已用尽', '组织 {{organizationName}} 的 AI 配额已用尽，请调整配额或套餐。', 'text', '[{"name":"organizationName","type":"string","required":false}]'::jsonb, NULL, NULL, '94b897e4bffafe0826d05947dc6b8610c23f29ee91850e0389d22f8a620803d5', 'seed:notification-events', '2026-12-20 00:00:00+00'::timestamptz, now(), now(), 1) ON CONFLICT DO NOTHING;
+
+INSERT INTO guliangiam.notification_templates (id, organization_id, scope_organization_id, event_type, channel, locale, created_at, updated_at, revision)
+VALUES ('01a0ea76-0c00-7000-8000-000000000e1a'::uuid, NULL, '00000000-0000-0000-0000-000000000000'::uuid, 'ai.provider.circuit_opened', 'inapp', 'zh-CN', now(), now(), 1) ON CONFLICT DO NOTHING;
+
+INSERT INTO guliangiam.notification_template_versions (id, template_id, organization_id, scope_organization_id, version, status, subject_template, body_template, format, variables_schema, sms_provider_template_code, link_pattern, checksum, reviewed_by, published_at, created_at, updated_at, revision)
+VALUES ('01a0ea76-0c00-7000-8000-000000000f1a'::uuid, '01a0ea76-0c00-7000-8000-000000000e1a'::uuid, NULL, '00000000-0000-0000-0000-000000000000'::uuid, 1, 'published', 'AI 提供商熔断', '提供商 {{providerName}} 已触发熔断，请检查可用性。', 'text', '[{"name":"providerName","type":"string","required":false}]'::jsonb, NULL, NULL, '4740f07c136257f28e389890ac49aac09892e738659efad8df653be27e6e335e', 'seed:notification-events', '2026-12-20 00:00:00+00'::timestamptz, now(), now(), 1) ON CONFLICT DO NOTHING;
+
+INSERT INTO guliangiam.notification_templates (id, organization_id, scope_organization_id, event_type, channel, locale, created_at, updated_at, revision)
+VALUES ('01a0ea76-0c00-7000-8000-000000000e1b'::uuid, NULL, '00000000-0000-0000-0000-000000000000'::uuid, 'ai.provider.circuit_opened', 'email', 'zh-CN', now(), now(), 1) ON CONFLICT DO NOTHING;
+
+INSERT INTO guliangiam.notification_template_versions (id, template_id, organization_id, scope_organization_id, version, status, subject_template, body_template, format, variables_schema, sms_provider_template_code, link_pattern, checksum, reviewed_by, published_at, created_at, updated_at, revision)
+VALUES ('01a0ea76-0c00-7000-8000-000000000f1b'::uuid, '01a0ea76-0c00-7000-8000-000000000e1b'::uuid, NULL, '00000000-0000-0000-0000-000000000000'::uuid, 1, 'published', 'AI 提供商熔断', '提供商 {{providerName}} 已触发熔断，请检查可用性。', 'text', '[{"name":"providerName","type":"string","required":false}]'::jsonb, NULL, NULL, '4740f07c136257f28e389890ac49aac09892e738659efad8df653be27e6e335e', 'seed:notification-events', '2026-12-20 00:00:00+00'::timestamptz, now(), now(), 1) ON CONFLICT DO NOTHING;
+
+INSERT INTO guliangiam.notification_templates (id, organization_id, scope_organization_id, event_type, channel, locale, created_at, updated_at, revision)
+VALUES ('01a0ea76-0c00-7000-8000-000000000e1c'::uuid, NULL, '00000000-0000-0000-0000-000000000000'::uuid, 'invitation.expiring', 'inapp', 'zh-CN', now(), now(), 1) ON CONFLICT DO NOTHING;
+
+INSERT INTO guliangiam.notification_template_versions (id, template_id, organization_id, scope_organization_id, version, status, subject_template, body_template, format, variables_schema, sms_provider_template_code, link_pattern, checksum, reviewed_by, published_at, created_at, updated_at, revision)
+VALUES ('01a0ea76-0c00-7000-8000-000000000f1c'::uuid, '01a0ea76-0c00-7000-8000-000000000e1c'::uuid, NULL, '00000000-0000-0000-0000-000000000000'::uuid, 1, 'published', '邀请码即将过期', '邀请码 {{invitationCode}} 将于 {{expiresAt}} 过期。', 'text', '[{"name":"expiresAt","type":"string","required":false},{"name":"invitationCode","type":"string","required":false}]'::jsonb, NULL, NULL, '8c7e29685e7bdd4bf5200dd78824aed7bb8deb99b5c3da3991db6355bf189ceb', 'seed:notification-events', '2026-12-20 00:00:00+00'::timestamptz, now(), now(), 1) ON CONFLICT DO NOTHING;
+
+INSERT INTO guliangiam.notification_templates (id, organization_id, scope_organization_id, event_type, channel, locale, created_at, updated_at, revision)
+VALUES ('01a0ea76-0c00-7000-8000-000000000e1d'::uuid, NULL, '00000000-0000-0000-0000-000000000000'::uuid, 'invitation.expiring', 'email', 'zh-CN', now(), now(), 1) ON CONFLICT DO NOTHING;
+
+INSERT INTO guliangiam.notification_template_versions (id, template_id, organization_id, scope_organization_id, version, status, subject_template, body_template, format, variables_schema, sms_provider_template_code, link_pattern, checksum, reviewed_by, published_at, created_at, updated_at, revision)
+VALUES ('01a0ea76-0c00-7000-8000-000000000f1d'::uuid, '01a0ea76-0c00-7000-8000-000000000e1d'::uuid, NULL, '00000000-0000-0000-0000-000000000000'::uuid, 1, 'published', '邀请码即将过期', '邀请码 {{invitationCode}} 将于 {{expiresAt}} 过期。', 'text', '[{"name":"expiresAt","type":"string","required":false},{"name":"invitationCode","type":"string","required":false}]'::jsonb, NULL, NULL, '8c7e29685e7bdd4bf5200dd78824aed7bb8deb99b5c3da3991db6355bf189ceb', 'seed:notification-events', '2026-12-20 00:00:00+00'::timestamptz, now(), now(), 1) ON CONFLICT DO NOTHING;
+
+INSERT INTO guliangiam.notification_templates (id, organization_id, scope_organization_id, event_type, channel, locale, created_at, updated_at, revision)
+VALUES ('01a0ea76-0c00-7000-8000-000000000e1e'::uuid, NULL, '00000000-0000-0000-0000-000000000000'::uuid, 'credential.expiring', 'inapp', 'zh-CN', now(), now(), 1) ON CONFLICT DO NOTHING;
+
+INSERT INTO guliangiam.notification_template_versions (id, template_id, organization_id, scope_organization_id, version, status, subject_template, body_template, format, variables_schema, sms_provider_template_code, link_pattern, checksum, reviewed_by, published_at, created_at, updated_at, revision)
+VALUES ('01a0ea76-0c00-7000-8000-000000000f1e'::uuid, '01a0ea76-0c00-7000-8000-000000000e1e'::uuid, NULL, '00000000-0000-0000-0000-000000000000'::uuid, 1, 'published', '凭据即将过期', '凭据 {{credentialName}} 将于 {{expiresAt}} 过期，请及时轮换。', 'text', '[{"name":"credentialName","type":"string","required":false},{"name":"expiresAt","type":"string","required":false}]'::jsonb, NULL, NULL, '1c526cdcddc58acfedd2646751b9f49d68d26e82284316b45532d02a90369e6e', 'seed:notification-events', '2026-12-20 00:00:00+00'::timestamptz, now(), now(), 1) ON CONFLICT DO NOTHING;
+
+INSERT INTO guliangiam.notification_templates (id, organization_id, scope_organization_id, event_type, channel, locale, created_at, updated_at, revision)
+VALUES ('01a0ea76-0c00-7000-8000-000000000e1f'::uuid, NULL, '00000000-0000-0000-0000-000000000000'::uuid, 'credential.expiring', 'email', 'zh-CN', now(), now(), 1) ON CONFLICT DO NOTHING;
+
+INSERT INTO guliangiam.notification_template_versions (id, template_id, organization_id, scope_organization_id, version, status, subject_template, body_template, format, variables_schema, sms_provider_template_code, link_pattern, checksum, reviewed_by, published_at, created_at, updated_at, revision)
+VALUES ('01a0ea76-0c00-7000-8000-000000000f1f'::uuid, '01a0ea76-0c00-7000-8000-000000000e1f'::uuid, NULL, '00000000-0000-0000-0000-000000000000'::uuid, 1, 'published', '凭据即将过期', '凭据 {{credentialName}} 将于 {{expiresAt}} 过期，请及时轮换。', 'text', '[{"name":"credentialName","type":"string","required":false},{"name":"expiresAt","type":"string","required":false}]'::jsonb, NULL, NULL, '1c526cdcddc58acfedd2646751b9f49d68d26e82284316b45532d02a90369e6e', 'seed:notification-events', '2026-12-20 00:00:00+00'::timestamptz, now(), now(), 1) ON CONFLICT DO NOTHING;
+
+INSERT INTO guliangiam.notification_templates (id, organization_id, scope_organization_id, event_type, channel, locale, created_at, updated_at, revision)
+VALUES ('01a0ea76-0c00-7000-8000-000000000e20'::uuid, NULL, '00000000-0000-0000-0000-000000000000'::uuid, 'application.client_certificate.expiring', 'inapp', 'zh-CN', now(), now(), 1) ON CONFLICT DO NOTHING;
+
+INSERT INTO guliangiam.notification_template_versions (id, template_id, organization_id, scope_organization_id, version, status, subject_template, body_template, format, variables_schema, sms_provider_template_code, link_pattern, checksum, reviewed_by, published_at, created_at, updated_at, revision)
+VALUES ('01a0ea76-0c00-7000-8000-000000000f20'::uuid, '01a0ea76-0c00-7000-8000-000000000e20'::uuid, NULL, '00000000-0000-0000-0000-000000000000'::uuid, 1, 'published', '应用证书即将过期', '应用 {{applicationName}} 的证书将于 {{expiresAt}} 过期。', 'text', '[{"name":"applicationName","type":"string","required":false},{"name":"expiresAt","type":"string","required":false}]'::jsonb, NULL, NULL, '7a35cee0f515ba31c3325346a94dfc143a453c444892ba78c82a7ae8607fb3ea', 'seed:notification-events', '2026-12-20 00:00:00+00'::timestamptz, now(), now(), 1) ON CONFLICT DO NOTHING;
+
+INSERT INTO guliangiam.notification_templates (id, organization_id, scope_organization_id, event_type, channel, locale, created_at, updated_at, revision)
+VALUES ('01a0ea76-0c00-7000-8000-000000000e21'::uuid, NULL, '00000000-0000-0000-0000-000000000000'::uuid, 'application.client_certificate.expiring', 'email', 'zh-CN', now(), now(), 1) ON CONFLICT DO NOTHING;
+
+INSERT INTO guliangiam.notification_template_versions (id, template_id, organization_id, scope_organization_id, version, status, subject_template, body_template, format, variables_schema, sms_provider_template_code, link_pattern, checksum, reviewed_by, published_at, created_at, updated_at, revision)
+VALUES ('01a0ea76-0c00-7000-8000-000000000f21'::uuid, '01a0ea76-0c00-7000-8000-000000000e21'::uuid, NULL, '00000000-0000-0000-0000-000000000000'::uuid, 1, 'published', '应用证书即将过期', '应用 {{applicationName}} 的证书将于 {{expiresAt}} 过期。', 'text', '[{"name":"applicationName","type":"string","required":false},{"name":"expiresAt","type":"string","required":false}]'::jsonb, NULL, NULL, '7a35cee0f515ba31c3325346a94dfc143a453c444892ba78c82a7ae8607fb3ea', 'seed:notification-events', '2026-12-20 00:00:00+00'::timestamptz, now(), now(), 1) ON CONFLICT DO NOTHING;
+
+INSERT INTO guliangiam.notification_templates (id, organization_id, scope_organization_id, event_type, channel, locale, created_at, updated_at, revision)
+VALUES ('01a0ea76-0c00-7000-8000-000000000e22'::uuid, NULL, '00000000-0000-0000-0000-000000000000'::uuid, 'notifications.broadcast.sent', 'inapp', 'zh-CN', now(), now(), 1) ON CONFLICT DO NOTHING;
+
+INSERT INTO guliangiam.notification_template_versions (id, template_id, organization_id, scope_organization_id, version, status, subject_template, body_template, format, variables_schema, sms_provider_template_code, link_pattern, checksum, reviewed_by, published_at, created_at, updated_at, revision)
+VALUES ('01a0ea76-0c00-7000-8000-000000000f22'::uuid, '01a0ea76-0c00-7000-8000-000000000e22'::uuid, NULL, '00000000-0000-0000-0000-000000000000'::uuid, 1, 'published', '{{title}}', '{{content}}', 'text', '[{"name":"content","type":"string","required":false},{"name":"title","type":"string","required":false}]'::jsonb, NULL, NULL, '9bcbde540b1854e26ef55622fef6bc882da7d8393a952cd9a14c0589800bbce1', 'seed:notification-events', '2026-12-20 00:00:00+00'::timestamptz, now(), now(), 1) ON CONFLICT DO NOTHING;
+
 COMMIT;

@@ -1,14 +1,15 @@
 ---
 doc_id: GL-IAM-DBD-003
 title: 逻辑数据模型、键、不变量、引用、生命周期与敏感分级
-version: 1.0.0
+version: 1.1.1
 status: draft
 owner: DBA/架构
 approver: null
-baseline: b90e114
+baseline: e62079af
 upstream:
 - GL-IAM-DBD-001
-downstream: []
+downstream:
+- GL-IAM-DBD-008
 related:
 - docs/database/conceptual-model.md
 - docs/database/physical-model.md
@@ -24,7 +25,6 @@ related:
 - contracts/registries/crypto.yaml
 - internal/platform/auditoutbox/embed.go
 - internal/infra/postgres/pgerror/pgerror.go
-- .trae/documents/sdlc-evidence/database.md
 classification: internal
 ---
 
@@ -33,6 +33,9 @@ classification: internal
 | 版本 | 日期 | 编制/修改角色 | 修改说明 | 评审/批准 |
 |---|---|---|---|---|
 | 1.0.0 | 2026-12-13 | DBA/架构 | 建立逻辑实体键、完整性规则、并发与生命周期语义、敏感数据控制分级 | 待评审 |
+| 1.0.1 | 2026-12-19 | 架构负责人 | 移除未入库的过程证据引用，改为文字说明，不影响结论语义 | 待评审 |
+| 1.1.0 | 2026-12-20 | 架构负责人 | 增加通知域逻辑实体与投递幂等、模板版本、绑定状态的不变量说明 | 待评审 |
+| 1.1.1 | 2026-12-21 | 架构负责人 | 合并 develop：front matter `downstream` 补 DBD-008，闭合通知数据模型的上下游互指；无正文语义变更 | 待评审 |
 
 ## 逻辑实体与标识
 
@@ -62,6 +65,9 @@ classification: internal
 | `idempotency_keys` | `id` | 可信租户/主体/路径/方法/请求指纹维度的唯一约束 | 同键不同请求体冲突；执行中与完成响应可恢复；过期清理不替代业务唯一约束 |
 | `identity_pools`、`federation_trusts`、`service_accounts` | 各自 `id` | 组织内名称；服务账号 `client_id` 全局唯一 | 信任与身份池同租户；服务账号密钥仅存哈希；外部 issuer/subject 的验证不属于表约束 |
 | `tickets`、`access_lifecycle` | 各自 `id` | 审批、JIT 授权及回收相关键 | 审批与授权是不同聚合；requester/role/ticket/enforcer/policy 等历史引用按注册表保留 |
+| `user_notifications`、`notification_preferences`、`notification_channel_bindings`、`notification_event_preferences` | 各自 `id`；绑定以 `(user_id, channel, external_id)` 唯一；已验证外部身份再以 `(organization_id, channel, external_id)` 部分唯一；偏好分两级：分类级保持 `(user_id, category, channel)`，事件级 `(user_id, event_type, channel)` | 收件箱以 `(source_type, source_id)` 判重 | 收件箱是用户可见事实，与外部投递事实不可互相替代；`verified` 只能由验证结果写入，绑定按租户隔离 |
+| `notification_events`、`notification_deliveries`、`notification_delivery_attempts` | 事实 `id`；投递 `(organization_id, idempotency_key)` 唯一；尝试 `(delivery_id, attempt_no)` 唯一 | 投递 `event_id` 挂在事实下；尝试 `delivery_id` 级联于投递 | 三层幂等：事实级去重发布、投递级防重复外部副作用、尝试级只追加；`notifications` 为遗留表，冻结写入，不再演进 |
+| `notification_templates`、`notification_template_versions`、`notification_channel_policies`、`notification_suppressions` | 模板以 `(scope_organization_id, event_type, channel, locale)` 唯一（平台默认行 `organization_id IS NULL` 由哨兵列承载唯一性）；版本 `(template_id, version)` 唯一且“至多一个 published”；策略 `(organization_id, event_type)` 唯一（支持 `*` 与 `类别.*`） | 模板发布状态机 `draft/in_review/published/retired`；抑制 `(scope, channel, recipient_hash, reason)` 唯一 | 平台默认模板对所有租户可读、只允许系统作用域写入；退订与渠道反馈不可被用户偏好覆盖。定稿设计见[通知与多渠道触达数据模型](notification-model-proposal.md) |
 
 ## 键与标识规则
 

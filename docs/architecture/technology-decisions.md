@@ -1,11 +1,11 @@
 ---
 doc_id: GL-IAM-ARC-009
 title: 技术选择理由与 ADR 索引
-version: 1.0.0
+version: 1.1.0
 status: draft
 owner: 架构负责人
 approver: null
-baseline: b90e114
+baseline: e62079af
 upstream:
 - GL-IAM-ARC-001
 downstream:
@@ -27,6 +27,7 @@ classification: internal
 | 版本 | 日期 | 编制/修改角色 | 修改说明 | 评审/批准 |
 |---|---|---|---|---|
 | 1.0.0 | 2026-12-13 | 架构负责人 | 汇总当前技术取舍、重评触发器和 ADR-001 至 ADR-040 | 待评审 |
+| 1.1.0 | 2026-12-20 | 架构负责人 | 索引新增 ADR-041 通知渠道编排 | 待评审 |
 
 ## 决策方法与适用范围
 
@@ -77,7 +78,7 @@ classification: internal
 | [ADR-019](../../docs/adr/ADR-019-distributed-rate-limit.md) | Redis + Lua 分布式限流 | Current/Target：多实例与 Redis 故障演练 |
 | [ADR-020](../../docs/adr/ADR-020-slo-error-budget.md) | SLO 与错误预算 | Current/Target：看板和连续 L1/L2 测量 |
 
-## ADR 索引（021–040）
+## ADR 索引（021–041）
 
 | ADR | 决策 | 状态提示 |
 |---|---|---|
@@ -101,6 +102,7 @@ classification: internal
 | [ADR-038](../../docs/adr/ADR-038-access-token-subject-model.md) | access_tokens Principal 模型 | Target：非用户主体完整授予链不能视为已交付 |
 | [ADR-039](../../docs/adr/ADR-039-iam-bounded-contexts-control-plane.md) | AI/Commerce 有界上下文 | Current/Target：模块边界已落地，物理拆分不是既定承诺 |
 | [ADR-040](../../docs/adr/ADR-040-session-cookie-credential-hash.md) | Cookie 随机凭据与会话 ID 分离 | Current：特殊登录入口 E2E 见 OPEN-API-102 |
+| [ADR-041](../../docs/adr/ADR-045-notification-channel-orchestration.md) | 通知渠道编排与租约投递 | Target：事件键策略、模板版本、租约/退避/死信、IM 绑验证均为目标态，见 DES-010 |
 
 ## 新增或替代 ADR 的规则
 

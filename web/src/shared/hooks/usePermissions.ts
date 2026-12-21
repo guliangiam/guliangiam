@@ -94,6 +94,9 @@ export const ADMIN_FULL_PERMISSIONS: UserPermissionSet = {
     "/swagger",
     "/i18n/languages",
     "/notifications",
+    "/notification-deliveries",
+    "/notification-templates",
+    "/notification-policies",
   ],
   actions: [
     "user:read",
@@ -232,6 +235,13 @@ export const ADMIN_FULL_PERMISSIONS: UserPermissionSet = {
     "notification-provider:read",
     "notification-provider:write",
     "notification-provider:delete",
+    // Notification governance (ledger / templates / channel policies)
+    "notification:read",
+    "notification:write",
+    "notification-template:read",
+    "notification-template:write",
+    "notification-policy:read",
+    "notification-policy:write",
     "face-id-provider:read",
     "face-id-provider:write",
     "face-id-provider:delete",
@@ -334,6 +344,9 @@ export const ADMIN_FULL_PERMISSIONS: UserPermissionSet = {
     // Security extensions
     "captcha-providers",
     "notification-providers",
+    "notifications",
+    "notification-templates",
+    "notification-policies",
     "face-id-providers",
     "radius-configs",
     // Gateway servers/sites

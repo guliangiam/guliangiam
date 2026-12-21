@@ -109,6 +109,19 @@ func (r Repository) MarkAllRead(ctx context.Context, organizationID, userID, cat
 	return tag.RowsAffected(), nil
 }
 
+// MarkReadBatch 按 id 集合批量改写已读状态；不存在的 id 不报错，
+// 只统计实际受影响的行数（与 BatchSoftDelete 的语义一致）。
+func (r Repository) MarkReadBatch(ctx context.Context, ids []string, organizationID, userID string, read bool, at time.Time) (int64, error) {
+	if len(ids) == 0 {
+		return 0, nil
+	}
+	tag, err := r.db.Exec(ctx, queryMarkReadBatch, ids, organizationID, userID, read, at)
+	if err != nil {
+		return 0, apperrors.WrapInternalf(err, "batch mark user notifications read")
+	}
+	return tag.RowsAffected(), nil
+}
+
 func (r Repository) SoftDelete(ctx context.Context, id, organizationID, userID string, at time.Time) error {
 	tag, err := r.db.Exec(ctx, querySoftDelete, id, organizationID, userID, at)
 	if err != nil {

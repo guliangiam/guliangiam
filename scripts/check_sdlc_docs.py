@@ -29,8 +29,21 @@ REQUIRED_FIELDS = (
     "baseline", "upstream", "downstream", "related", "classification",
 )
 LIST_FIELDS = ("upstream", "downstream", "related")
+REGISTRY = Path(__file__).resolve().parents[1] / "contracts" / "registries" / "doc-ids.yaml"
 GENERATED_PARTS = {"generated", "adr", "docs-archive"}
 GENERATED_NAMES = {"traceability-matrix.md", "registry.md"}
+
+
+def planned_doc_ids() -> set[str]:
+    """仅有明确 path 的 planned 编号允许被引用；无 path 的预留编号不得出现在追溯字段。"""
+    if not REGISTRY.exists():
+        return set()
+    data = yaml.safe_load(REGISTRY.read_text(encoding="utf-8")) or {}
+    return {
+        str(item.get("id"))
+        for item in data.get("planned") or []
+        if isinstance(item, dict) and item.get("id") and item.get("path")
+    }
 
 # path -> required heading tokens. A heading only needs to contain the token.
 CORE_ARTIFACTS: dict[str, tuple[str, ...]] = {
@@ -71,6 +84,7 @@ CORE_ARTIFACTS: dict[str, tuple[str, ...]] = {
     "release/release-record.md": ("版本", "审批", "发布结果"),
     "release/acceptance-report.md": ("验收范围", "验收结论", "签署"),
     "release/delivery-validation-report.md": ("交付清单", "校验结果", "遗留风险"),
+    "security/README.md": ("阶段码", "维度", "证据", "结论"),
 }
 
 
@@ -267,10 +281,11 @@ def validate_repository(root: Path, repo_root: Path, *, strict: bool) -> tuple[l
             )
         else:
             by_id[doc.doc_id] = doc
+    planned = planned_doc_ids()
     for doc in documents:
         for key in ("upstream", "downstream"):
             for ref in doc.meta.get(key, []):
-                if ref not in by_id:
+                if ref not in by_id and ref not in planned:
                     problems.append(f"{doc.rel}: {key} 引用了不存在的文档 ID {ref}")
 
     if strict:

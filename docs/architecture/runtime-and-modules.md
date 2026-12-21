@@ -1,18 +1,18 @@
 ---
 doc_id: GL-IAM-ARC-003
 title: 进程、模块与后台 Worker 运行时
-version: 1.0.0
+version: 1.1.1
 status: draft
 owner: 架构负责人
 approver: null
-baseline: b90e114
+baseline: e62079af
 upstream:
 - GL-IAM-ARC-001
 downstream:
 - GL-IAM-DES-001
+- GL-IAM-DES-017
 related:
 - docs/architecture/system-overview.md
-- .trae/documents/sdlc-evidence/backend.md
 - main.go
 - internal/bootstrap/run.go
 - internal/bootstrap/runtime.go
@@ -31,6 +31,9 @@ classification: internal
 | 版本 | 日期 | 编制/修改角色 | 修改说明 | 评审/批准 |
 |---|---|---|---|---|
 | 1.0.0 | 2026-12-13 | 架构负责人 | 区分主进程、独立命令、后台任务及未验证的生命周期边界 | 待评审 |
+| 1.0.1 | 2026-12-19 | 架构负责人 | 移除未入库的过程证据引用，改为文字说明，不影响结论语义 | 待评审 |
+| 1.1.0 | 2026-12-20 | 架构负责人 | 拆分通知投递 worker 行并标注其可靠性缺口与 DES-017 目标 | 待评审 |
+| 1.1.1 | 2026-12-21 | 架构负责人 | 合并 develop：front matter `downstream` 补 DES-017，闭合通知设计上下游互指；无正文语义变更 | 待评审 |
 
 ## 进程模型与启动顺序
 
@@ -74,7 +77,8 @@ flowchart LR
 | AI 健康探测 | 随 runtime 启动 Provider 健康检查 | 探测结果不等于真实推理成功或上游计费准确 |
 | Commerce | 计量聚合 5 分钟；支付查询 60 秒/批 50；对账 5 分钟/批 10；Provider 一致性 24 小时 | 支付查询、对账和 Provider 一致性仅在 PostgreSQL 分支启动，MySQL 显式告警跳过 |
 | IGA | 生命周期过期回收约每分钟、每批 100，使用行锁 | 回收 JIT/PAM 产物；外部系统副作用仍需幂等与对账 |
-| LDAP/通知等 | LDAP 同步调度、通知 worker 等 | 调度存在不代表所有外部厂商或同步规模已验证 |
+| LDAP 同步调度 | LDAP 目录同步按配置间隔执行 | 调度存在不代表所有外部厂商或同步规模已验证 |
+| 通知投递 | `internal/app/notifications/worker.go` 约 30 秒轮询、批量 100、单条 10 秒超时、重试上限 3 | `[代码事实]` 无租约、无 `SKIP LOCKED`、无退避调度列，多副本会重复投递；批次 60 秒上下文会取消尾部投递并计入失败。`[目标设计]` 改为租约领取 + `available_at` 退避 + 死信，见 DES-017 |
 
 独立命令的职责必须与主进程区分：`cmd/migrate` 提供 `up`、`rollback`、`status` 和密钥/凭据/租户等维护子命令；`cmd/reencrypt-worker` 执行显式 KEK/字段重加密并支持 checkpoint，不会由主服务隐式启动；`cmd/scim-reconcile` 对下游做期望态对账；`cmd/audit-verify`、`audit-export`、`audit-rechain` 分别用于验证、导出和受控修复；`cmd/slo-budget` 查询 Prometheus 计算错误预算。生产应为这些命令分配独立身份、审计和执行窗口，尤其回滚、重链和重加密不能作为普通应用线程触发。
 

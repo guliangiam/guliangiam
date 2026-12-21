@@ -95,6 +95,37 @@ type BatchDeleteCommand struct {
 	IDs            []string
 }
 
+type BatchMarkReadCommand struct {
+	OrganizationID string
+	UserID         string
+	IDs            []string
+}
+
+// BatchMarkRead 一次请求把选中的通知置为已读。
+//
+// 与逐条 POST /{id}/read 的区别：前端批量勾选时不再产生 N 个并发请求，
+// 也不会出现"部分成功"后无法向用户解释的中间态；未知 id 静默跳过，
+// 返回实际改写行数。
+func (s Service) BatchMarkRead(ctx context.Context, command BatchMarkReadCommand) (int64, error) {
+	if err := requireScope(command.OrganizationID, command.UserID); err != nil {
+		return 0, err
+	}
+	if len(command.IDs) == 0 {
+		return 0, apperrors.NewInvalidArgument("notification ids are required")
+	}
+	if len(command.IDs) > 500 {
+		return 0, apperrors.NewInvalidArgument("at most 500 notification ids per request")
+	}
+	now := s.Clock.Now()
+	var affected int64
+	err := withInbox(ctx, s.UOW, func(ctx context.Context, repo domain.Repository) error {
+		var markErr error
+		affected, markErr = repo.MarkReadBatch(ctx, command.IDs, command.OrganizationID, command.UserID, true, now)
+		return markErr
+	})
+	return affected, err
+}
+
 func (s Service) BatchDelete(ctx context.Context, command BatchDeleteCommand) (int64, error) {
 	if err := requireScope(command.OrganizationID, command.UserID); err != nil {
 		return 0, err

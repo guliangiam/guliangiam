@@ -106,7 +106,7 @@ func (s *Service) CreateInvitation(ctx context.Context, command CreateInvitation
 			if _, err := tx.Users().GetByIDForOrganization(ctx, invitedBy, command.OrganizationID); err != nil {
 				var appErr *apperrors.Error
 				if errors.As(err, &appErr) && appErr.Code == apperrors.CodeNotFound {
-					return apperrors.NewInvalidArgument("invitedBy must identify a user in the target organization")
+					return apperrors.NewWithMeta(apperrors.CodeUnprocessableEntity, "invitedBy must identify a user in the target organization", map[string]any{"field": "invitedBy", "value": invitedBy})
 				}
 				return err
 			}

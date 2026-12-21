@@ -2,9 +2,12 @@ package notificationproviders
 
 import (
 	"net/http"
+	"strings"
 
 	"github.com/go-chi/chi/v5"
+	appnotificationproviders "github.com/guliangiam/guliangiam/internal/app/notificationproviders"
 	apperrors "github.com/guliangiam/guliangiam/internal/platform/errors"
+	"github.com/guliangiam/guliangiam/internal/platform/requestmeta"
 	authtransport "github.com/guliangiam/guliangiam/internal/transport/http/api/v1/auth"
 	"github.com/guliangiam/guliangiam/internal/transport/http/presenter"
 	"github.com/guliangiam/guliangiam/internal/transport/http/route"
@@ -47,7 +50,7 @@ func RegisterChiRoutes(router chi.Router, handler Handler) {
 		}
 		request.OrganizationID = organizationID
 
-		if err := handler.Create(r.Context(), request); err != nil {
+		if err := handler.Create(r.Context(), request, actorFrom(r)); err != nil {
 			route.WriteError(w, r, err)
 			return
 		}
@@ -84,7 +87,7 @@ func RegisterChiRoutes(router chi.Router, handler Handler) {
 			return
 		}
 
-		if err := handler.Patch(r.Context(), organizationID, chi.URLParam(r, "id"), request); err != nil {
+		if err := handler.Patch(r.Context(), organizationID, chi.URLParam(r, "id"), request, actorFrom(r)); err != nil {
 			route.WriteError(w, r, err)
 			return
 		}
@@ -99,13 +102,31 @@ func RegisterChiRoutes(router chi.Router, handler Handler) {
 			return
 		}
 
-		if err := handler.Delete(r.Context(), organizationID, chi.URLParam(r, "id")); err != nil {
+		if err := handler.Delete(r.Context(), organizationID, chi.URLParam(r, "id"), actorFrom(r)); err != nil {
 			route.WriteError(w, r, err)
 			return
 		}
 
 		route.WriteJSON(w, http.StatusOK, presenter.NewActionResponse("deleted", "resource deleted"))
 	})
+}
+
+// actorFrom 组装 Provider 写操作的审计来源证据（G-12）。
+// 旧实现写空 actor/ip/ua/requestID/traceID，审计记录无法定位到人与请求。
+func actorFrom(r *http.Request) appnotificationproviders.Actor {
+	meta := requestmeta.From(r.Context())
+	actorID := ""
+	if session, ok := authtransport.SessionContextFromContext(r.Context()); ok {
+		actorID = strings.TrimSpace(session.UserID)
+	}
+	return appnotificationproviders.Actor{
+		ID:        actorID,
+		IP:        meta.IP,
+		UserAgent: meta.UserAgent,
+		Surface:   string(meta.Surface),
+		RequestID: meta.RequestID,
+		TraceID:   meta.TraceID,
+	}
 }
 
 // trustedOrgID resolves the tenant a request may act on. A caller-supplied

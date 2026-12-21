@@ -1,0 +1,155 @@
+From eea6bc31ccd9c2a654d66625cb759efb9366f267 Mon Sep 17 00:00:00 2001
+From: "trae-solo-agent [origin=trae_team]" <solo-agent@trae.ai>
+Date: Sat, 19 Dec 2026 18:16:59 +0800
+Subject: [PATCH 23/26] =?UTF-8?q?test(gates):=20=E5=88=97=E5=90=8D?=
+ =?UTF-8?q?=E6=A0=A1=E9=AA=8C=E8=A6=86=E7=9B=96=20querykit=20=E8=A1=A8/?=
+ =?UTF-8?q?=E5=88=97=E5=A3=B0=E6=98=8E=E4=B8=8E=E8=A3=85=E9=85=8D=E7=82=B9?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+---
+ scripts/check-sql-columns.py | 123 +++++++++++++++++++++++++++++++++++
+ 1 file changed, 123 insertions(+)
+
+diff --git a/scripts/check-sql-columns.py b/scripts/check-sql-columns.py
+index 66e8357..daa3352 100644
+--- a/scripts/check-sql-columns.py
++++ b/scripts/check-sql-columns.py
+@@ -823,6 +823,128 @@ def check_list_count_consistency(violations, notes):
+     return checked
+ 
+ 
++def check_querykit_declarations(tables, violations, notes):
++    """Validate the identifiers querykit assembles statements from.
++
++    querykit 把 SQL 文本从仓储搬到了 `MustTable`/`MustCols` 声明，原先扫 SQL 字面量
++    的检查因此看不到这些列。如果不补这一段，迁移到 querykit 就等于静默放弃列名校验：
++    列改名后编译与静态检查都不会报错，只有真实库才会失败。
++
++    规则：
++      - `querykit.MustTable("guliangiam", "x")` 的表必须存在于 DDL；
++      - `querykit.Query{Table: ..., Columns: ...}` 与
++        `querykit.BulkSpec{Table: ..., Columns/ConflictColumns/UpdateColumns: ...}`
++        中成对的列必须属于该表；
++      - 未与具体表配对的 `MustCols`（例如只用于 Get）退化为「列名必须存在于某张表」，
++        用来捕获拼写错误与整列删除。
++    """
++    table_var_re = re.compile(r'\b(\w+)\s*=\s*querykit\.MustTable\(\s*"([a-z_]+)"\s*,\s*"([a-z_]+)"\s*\)')
++    cols_var_re = re.compile(r'\b(\w+)\s*=\s*querykit\.MustCols\(([^)]*)\)')
++    inline_cols_re = re.compile(r"querykit\.MustCols\(([^)]*)\)")
++
++    all_columns = set()
++    for columns in tables.values():
++        all_columns.update(columns)
++
++    paired = 0
++    unpaired = 0
++    for root, _dirs, files in os.walk(SCAN_DIR):
++        for name in sorted(files):
++            if not name.endswith(".go") or name.endswith("_test.go"):
++                continue
++            path = os.path.join(root, name)
++            with open(path, encoding="utf-8") as handle:
++                source = handle.read()
++            if "querykit." not in source:
++                continue
++            relative = os.path.relpath(path, REPO_ROOT)
++
++            table_vars = {}
++            for match in table_var_re.finditer(source):
++                var, schema, table = match.group(1), match.group(2), match.group(3)
++                table_vars[var] = table
++                if schema != "guliangiam":
++                    violations.append(
++                        f"{relative}: querykit table {var} uses unsupported schema {schema!r}"
++                    )
++                elif table not in tables:
++                    violations.append(
++                        f"{relative}: querykit table {var} -> {table!r} does not exist in the DDL"
++                    )
++
++            column_vars = {}
++            for match in cols_var_re.finditer(source):
++                column_vars[match.group(1)] = re.findall(r'"([a-z_][a-z0-9_]*)"', match.group(2))
++
++            def resolve_columns(raw):
++                raw = raw.strip()
++                inline = inline_cols_re.match(raw)
++                if inline:
++                    return re.findall(r'"([a-z_][a-z0-9_]*)"', inline.group(1))
++                return column_vars.get(raw)
++
++            for marker in ("querykit.Query{", "querykit.BulkSpec{"):
++                for block in iter_querykit_blocks(source, marker):
++                    table_match = re.search(r"\bTable:\s*(\w+)", block)
++                    if not table_match:
++                        continue
++                    table = table_vars.get(table_match.group(1))
++                    if table is None or table not in tables:
++                        continue
++                    for raw in re.findall(
++                        r"\b(?:Columns|ConflictColumns|UpdateColumns):\s*([\w.]+(?:\([^)]*\))?)",
++                        block,
++                    ):
++                        columns = resolve_columns(raw)
++                        if columns is None:
++                            continue
++                        paired += 1
++                        for column in columns:
++                            if column not in tables[table]:
++                                violations.append(
++                                    f"{relative}: querykit {marker[:-1]} column {column!r} "
++                                    f"does not exist on {table}"
++                                )
++
++            for var, columns in column_vars.items():
++                unpaired += 1
++                for column in columns:
++                    if column not in all_columns:
++                        violations.append(
++                            f"{relative}: querykit column {var}.{column!r} does not exist in any table"
++                        )
++
++    notes.append(
++        f"querykit declarations: {paired} table/column pairing(s) checked, "
++        f"{unpaired} column list(s) checked against the whole schema"
++    )
++
++
++def iter_querykit_blocks(source, marker):
++    """Yield the brace body of every `marker{...}` composite literal."""
++    index = 0
++    while True:
++        start = source.find(marker, index)
++        if start == -1:
++            return
++        brace = source.find("{", start + len(marker) - 1)
++        if brace == -1:
++            return
++        depth = 0
++        for position in range(brace, len(source)):
++            char = source[position]
++            if char == "{":
++                depth += 1
++            elif char == "}":
++                depth -= 1
++                if depth == 0:
++                    yield source[brace + 1 : position]
++                    index = position + 1
++                    break
++        else:
++            return
++
++
+ def main():
+     tables = parse_ddl(DDL_FILE)
+     if not tables:
+@@ -865,6 +987,7 @@ def main():
+         )
+ 
+     checked_pairs = check_list_count_consistency(violations, notes)
++    check_querykit_declarations(tables, violations, notes)
+ 
+     unique = sorted(set(violations))
+     for note in notes:

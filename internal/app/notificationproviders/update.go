@@ -4,6 +4,7 @@ import (
 	"context"
 
 	appuow "github.com/guliangiam/guliangiam/internal/app/uow"
+	domain "github.com/guliangiam/guliangiam/internal/domain/notificationproviders"
 	apperrors "github.com/guliangiam/guliangiam/internal/platform/errors"
 )
 
@@ -17,6 +18,8 @@ type PatchNotificationProviderCommand struct {
 	Config         map[string]any
 	IsEnabled      *bool
 	Revision       int64
+	// Actor 是审计来源证据；传输层从 requestmeta + 会话回填。
+	Actor Actor
 }
 
 func (s Service) PatchNotificationProvider(ctx context.Context, command PatchNotificationProviderCommand) error {
@@ -57,8 +60,16 @@ func (s Service) PatchNotificationProvider(ctx context.Context, command PatchNot
 			}
 		}
 		if command.Config != nil {
-			provider.Config = mergeNotificationConfig(provider.Config, command.Config)
+			// The stored config already carries the secrets read from the
+			// subtable (the repository merges them), so the patch is applied to
+			// that view and then re-partitioned: parameters go back to config,
+			// credentials stay in Secrets.
+			_, storedSecrets := domain.SplitConfig(provider.Config)
+			params, submittedSecrets := domain.SplitConfig(command.Config)
+			provider.Config = mergeNotificationConfig(provider.Config, params)
+			provider.Secrets = patchProviderSecrets(storedSecrets, submittedSecrets)
 		}
+		settleProviderSecrets(provider)
 		if command.IsEnabled != nil {
 			provider.IsEnabled = *command.IsEnabled
 		}
@@ -70,13 +81,19 @@ func (s Service) PatchNotificationProvider(ctx context.Context, command PatchNot
 			return err
 		}
 
+		ip, userAgent, surface, requestID, traceID := command.Actor.auditFields()
 		if err := s.embedAuditEvent(
 			tx, ctx,
-			"", "", "", "", "",
-			provider.OrganizationID, "",
+			ip, userAgent, surface, requestID, traceID,
+			provider.OrganizationID, command.Actor.ID,
 			"notificationproviders.updated", "notificationproviders", provider.ID,
 			"notificationproviders", "notificationproviders.updated",
-			map[string]any{},
+			map[string]any{
+				"fields":     patchedProviderFields(command),
+				"isEnabled":  provider.IsEnabled,
+				"secretKeys": auditSecretNames(provider.Secrets),
+				"revision":   provider.Revision,
+			},
 		); err != nil {
 			return err
 		}

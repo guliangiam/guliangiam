@@ -160,7 +160,7 @@ ALLOW_SCHEMA_RESET=1 DATABASE_URL=postgres://operator@.../guliangiam_startup_ver
 
 # 前端
 pnpm --dir web typecheck && pnpm --dir web lint && pnpm --dir web format:check
-pnpm --dir web test --run && pnpm --dir web build
+pnpm --dir web test --run && pnpm --dir web test:coverage && pnpm --dir web build
 
 # 文档/生成物全量（只检查，不改写生成物）
 python3 scripts/gen_registry_md.py --check && python3 scripts/gen_traceability.py --check && python3 scripts/gen_database_dictionary.py --check && python3 scripts/check_sdlc_docs.py --root docs

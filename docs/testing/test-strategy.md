@@ -1,11 +1,11 @@
 ---
 doc_id: GL-IAM-TST-001
 title: 测试分层、场景设计与质量准入策略
-version: 1.0.0
+version: 1.0.3
 status: draft
 owner: 测试负责人
 approver: null
-baseline: b90e114
+baseline: e62079af
 upstream:
 - GL-IAM-DES-002
 - GL-IAM-DES-003
@@ -15,14 +15,19 @@ upstream:
 - GL-IAM-DES-007
 - GL-IAM-DES-008
 - GL-IAM-DES-009
+- GL-IAM-DES-010
+- GL-IAM-DES-011
+- GL-IAM-DES-012
 - GL-IAM-ENG-003
 - GL-IAM-ENG-004
 - GL-IAM-ENG-005
 - GL-IAM-ENG-006
 - GL-IAM-ENG-007
+- GL-IAM-ENG-008
 - GL-IAM-GOV-001
 downstream:
 - GL-IAM-TST-002
+- GL-IAM-REL-001
 related:
 - docs/requirements/functional.md
 - docs/requirements/non-functional.md
@@ -36,9 +41,6 @@ related:
 - web/playwright.config.ts
 - scripts/check-frontend-coverage.py
 - scripts/check-ac-traceability.py
-- .trae/documents/sdlc-evidence/backend.md
-- .trae/documents/sdlc-evidence/frontend-delivery-history.md
-- .trae/documents/sdlc-evidence/database.md
 classification: internal
 ---
 
@@ -46,7 +48,10 @@ classification: internal
 
 | 版本 | 日期 | 编制/修改角色 | 修改说明 | 评审/批准 |
 |---|---|---|---|---|
+| 1.0.3 | 2026-12-19 | 文档工程师 | front matter 补反向 upstream/downstream 引用，闭合 B1 双向闭包；无正文语义变更（DES-013 批次 B1） | 待评审 |
 | 1.0.0 | 2026-12-13 | 测试负责人 | 建立证据分级、测试分层、正常/异常/边界设计、覆盖率口径和准入准出规则 | 待评审 |
+| 1.0.1 | 2026-12-19 | 架构负责人 | 移除未入库的过程证据引用，改为文字说明，不影响结论语义 | 待评审 |
+| 1.0.2 | 2026-12-19 | 文档工程师 | 补入 DES-012 上游引用，闭合重构路线与测试策略的双向追溯 | 待评审 |
 
 ## 1. 目标与基本原则
 
@@ -168,4 +173,4 @@ classification: internal
 
 开发工程师负责单元、目标集成和自测证据；测试负责人维护计划、矩阵、环境与报告；安全负责人判定越权、密钥和高危漏洞；DBA/SRE 负责真实数据库、备份恢复、性能和部署证据；产品负责人判定需求裁剪和业务验收；发布经理核对 go/no-go 条件。
 
-每轮执行把原始日志、JUnit/覆盖率输出、运行 ID、截图或 trace、数据库版本和清理记录归档到本次发布证据位置。受控摘要写入 [TST-004](test-report.md)，详细原始证据使用可访问的 CI 链接或 `.trae/documents/` 下的本轮记录，不把敏感 payload、真实个人信息或秘密贴入报告。
+每轮执行把原始日志、JUnit/覆盖率输出、运行 ID、截图或 trace、数据库版本和清理记录归档到本次发布证据位置。受控摘要写入 [TST-004](test-report.md)，详细原始证据使用可访问的 CI 链接或 版本库外过程证据（未纳入仓库） 下的本轮记录，不把敏感 payload、真实个人信息或秘密贴入报告。

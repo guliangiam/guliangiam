@@ -97,6 +97,8 @@
 | --- | --- | --- | --- | --- |
 | idx_access_lifecycle_expires | expires_at | 否 | — | status = 'active' |
 | idx_access_lifecycle_org_user | organization_id, user_id | 否 | — | — |
+| idx_access_lifecycle_role_id | role_id | 否 | — | — |
+| idx_access_lifecycle_user_id | user_id | 否 | — | — |
 
 ### 约束
 
@@ -336,6 +338,7 @@
 
 | 名 | 列 | 唯一 | using | predicate |
 | --- | --- | --- | --- | --- |
+| idx_dsar_events_actor_id | actor_id | 否 | — | — |
 | idx_dsar_events_dsar_created | dsar_id, created_at | 否 | — | — |
 | idx_dsar_events_org_created | organization_id, created_at | 否 | — | — |
 
@@ -908,7 +911,7 @@
 | revision | 是 |
 | RLS | 是 |
 | partition | 无 |
-| 生命周期登记 | — |
+| 生命周期登记 | notification_channel_bindings |
 
 ### 字段
 
@@ -920,6 +923,13 @@
 | channel | VARCHAR(32) | VARCHAR(32) | VARCHAR(32) | 否 | — | — | 否 | — |
 | external_id | VARCHAR(255) | VARCHAR(255) | VARCHAR(255) | 否 | — | — | 否 | — |
 | verified | BOOLEAN | BOOLEAN | TINYINT(1) | 否 | false | — | 否 | — |
+| bind_status | VARCHAR(16) | VARCHAR(16) | VARCHAR(16) | 否 | 'pending' | — | 否 | — |
+| verified_at | TIMESTAMPTZ | TIMESTAMPTZ | TIMESTAMP(6) | 是 | — | — | 否 | — |
+| verification_token_hash | VARCHAR(64) | VARCHAR(64) | VARCHAR(64) | 是 | — | — | 否 | — |
+| verification_expires_at | TIMESTAMPTZ | TIMESTAMPTZ | TIMESTAMP(6) | 是 | — | — | 否 | 生命周期过期列：notification_channel_bindings |
+| external_id_type | VARCHAR(32) | VARCHAR(32) | VARCHAR(32) | 是 | — | — | 否 | — |
+| union_id | VARCHAR(255) | VARCHAR(255) | VARCHAR(255) | 是 | — | — | 否 | — |
+| last_used_at | TIMESTAMPTZ | TIMESTAMPTZ | TIMESTAMP(6) | 是 | — | — | 否 | — |
 | created_at | TIMESTAMPTZ | TIMESTAMPTZ | TIMESTAMP(6) | 否 | now() | — | 否 | — |
 | updated_at | TIMESTAMPTZ | TIMESTAMPTZ | TIMESTAMP(6) | 否 | now() | — | 否 | — |
 | revision | BIGINT | BIGINT | BIGINT | 否 | 1 | — | 否 | — |
@@ -934,6 +944,9 @@
 
 | 名 | 类型 | 列/表达式 | predicate |
 | --- | --- | --- | --- |
+| ck_notification_channel_bindings_bind_status | check | bind_status IN ('pending', 'verified', 'expired', 'revoked') | — |
+| ck_notification_channel_bindings_external_id_type | check | external_id_type IS NULL OR external_id_type IN ('openid', 'unionid', 'userid', 'open_id', 'uin') | — |
+| uq_notification_channel_bindings_org_channel_external_verified | unique_partial | organization_id, channel, external_id | bind_status = 'verified' |
 | uq_notification_channel_bindings_user_channel_external | unique | user_id, channel, external_id | — |
 
 ### 外键
@@ -942,6 +955,342 @@
 | --- | --- | --- | --- | --- | --- |
 | fk_notification_channel_bindings_organization_id_organizations | organization_id | guliangiam.organizations | id | CASCADE | — |
 | fk_notification_channel_bindings_user_id_users | user_id | guliangiam.users | id | CASCADE | — |
+
+## guliangiam.notification_channel_policies
+
+| 属性 | 值 |
+| --- | --- |
+| 表名 | guliangiam.notification_channel_policies |
+| 注释 | — |
+| PK | id |
+| 软删除 | 否 |
+| revision | 是 |
+| RLS | 是 |
+| partition | 无 |
+| 生命周期登记 | — |
+
+### 字段
+
+| 列 | 逻辑类型 | PG 类型 | MySQL 类型 | 可空 | 默认值 | 说明 | 是否隐式 | 登记标注 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| id | UUID | UUID | CHAR(36) | 否 | — | — | 否 | — |
+| organization_id | UUID | UUID | CHAR(36) | 否 | — | — | 否 | — |
+| event_type | VARCHAR(128) | VARCHAR(128) | VARCHAR(128) | 否 | — | — | 否 | — |
+| is_enabled | BOOLEAN | BOOLEAN | TINYINT(1) | 否 | true | — | 否 | — |
+| mandatory_escalate | BOOLEAN | BOOLEAN | TINYINT(1) | 否 | false | — | 否 | — |
+| fallback_eligible | BOOLEAN | BOOLEAN | TINYINT(1) | 是 | — | — | 否 | — |
+| created_at | TIMESTAMPTZ | TIMESTAMPTZ | TIMESTAMP(6) | 否 | now() | — | 否 | — |
+| updated_at | TIMESTAMPTZ | TIMESTAMPTZ | TIMESTAMP(6) | 否 | now() | — | 否 | — |
+| revision | BIGINT | BIGINT | BIGINT | 否 | 1 | — | 否 | — |
+
+### 索引
+
+| 名 | 列 | 唯一 | using | predicate |
+| --- | --- | --- | --- | --- |
+| idx_notification_channel_policies_org | organization_id, is_enabled | 否 | — | — |
+
+### 约束
+
+| 名 | 类型 | 列/表达式 | predicate |
+| --- | --- | --- | --- |
+| ck_notification_channel_policies_event_type | check | event_type = '*' OR event_type LIKE '%.*' OR (event_type <> '' AND event_type NOT LIKE '%*%') | — |
+| uq_notification_channel_policies_id_org | unique | id, organization_id | — |
+| uq_notification_channel_policies_org_event | unique | organization_id, event_type | — |
+
+### 外键
+
+| 名 | 列 | 引用 | 引用列 | on_delete | on_update |
+| --- | --- | --- | --- | --- | --- |
+| fk_notification_channel_policies_organization_id_organizations | organization_id | guliangiam.organizations | id | CASCADE | — |
+
+## guliangiam.notification_channel_policy_items
+
+| 属性 | 值 |
+| --- | --- |
+| 表名 | guliangiam.notification_channel_policy_items |
+| 注释 | — |
+| PK | id |
+| 软删除 | 否 |
+| revision | 是 |
+| RLS | 是 |
+| partition | 无 |
+| 生命周期登记 | — |
+
+### 字段
+
+| 列 | 逻辑类型 | PG 类型 | MySQL 类型 | 可空 | 默认值 | 说明 | 是否隐式 | 登记标注 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| id | UUID | UUID | CHAR(36) | 否 | — | — | 否 | — |
+| policy_id | UUID | UUID | CHAR(36) | 否 | — | — | 否 | — |
+| organization_id | UUID | UUID | CHAR(36) | 否 | — | — | 否 | — |
+| channel | VARCHAR(32) | VARCHAR(32) | VARCHAR(32) | 否 | — | — | 否 | — |
+| position | INTEGER | INTEGER | INT | 否 | — | — | 否 | — |
+| priority | INTEGER | INTEGER | INT | 否 | 100 | — | 否 | — |
+| weight | INTEGER | INTEGER | INT | 否 | 100 | — | 否 | — |
+| provider_group | VARCHAR(64) | VARCHAR(64) | VARCHAR(64) | 是 | — | — | 否 | — |
+| created_at | TIMESTAMPTZ | TIMESTAMPTZ | TIMESTAMP(6) | 否 | now() | — | 否 | — |
+| updated_at | TIMESTAMPTZ | TIMESTAMPTZ | TIMESTAMP(6) | 否 | now() | — | 否 | — |
+| revision | BIGINT | BIGINT | BIGINT | 否 | 1 | — | 否 | — |
+
+### 索引
+
+| 名 | 列 | 唯一 | using | predicate |
+| --- | --- | --- | --- | --- |
+| idx_notification_channel_policy_items_org | organization_id, channel | 否 | — | — |
+
+### 约束
+
+| 名 | 类型 | 列/表达式 | predicate |
+| --- | --- | --- | --- |
+| ck_notification_channel_policy_items_channel | check | channel IN ('inapp', 'email', 'sms', 'wechat_official', 'wecom_app', 'dingtalk', 'lark', 'qq') | — |
+| ck_notification_channel_policy_items_position | check | position >= 0 | — |
+| ck_notification_channel_policy_items_weight | check | weight >= 0 AND weight <= 1000 | — |
+| uq_notification_channel_policy_items_policy_channel | unique | policy_id, channel | — |
+| uq_notification_channel_policy_items_policy_position | unique | policy_id, position | — |
+
+### 外键
+
+| 名 | 列 | 引用 | 引用列 | on_delete | on_update |
+| --- | --- | --- | --- | --- | --- |
+| fk_notification_channel_policy_items_organization_id_o_18799d8c | organization_id | guliangiam.organizations | id | CASCADE | — |
+| fk_notification_channel_policy_items_policy | policy_id, organization_id | guliangiam.notification_channel_policies | id, organization_id | CASCADE | — |
+
+## guliangiam.notification_deliveries
+
+| 属性 | 值 |
+| --- | --- |
+| 表名 | guliangiam.notification_deliveries |
+| 注释 | — |
+| PK | id |
+| 软删除 | 否 |
+| revision | 是 |
+| RLS | 是 |
+| partition | 无 |
+| 生命周期登记 | notification_deliveries（retention_days=90） |
+
+### 字段
+
+| 列 | 逻辑类型 | PG 类型 | MySQL 类型 | 可空 | 默认值 | 说明 | 是否隐式 | 登记标注 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| id | UUID | UUID | CHAR(36) | 否 | — | — | 否 | — |
+| organization_id | UUID | UUID | CHAR(36) | 否 | — | — | 否 | — |
+| event_id | UUID | UUID | CHAR(36) | 否 | — | — | 否 | — |
+| event_type | VARCHAR(128) | VARCHAR(128) | VARCHAR(128) | 否 | — | — | 否 | — |
+| user_id | UUID | UUID | CHAR(36) | 是 | — | — | 否 | — |
+| user_notification_id | UUID | UUID | CHAR(36) | 是 | — | — | 否 | — |
+| channel | VARCHAR(32) | VARCHAR(32) | VARCHAR(32) | 否 | — | — | 否 | — |
+| provider_id | UUID | UUID | CHAR(36) | 是 | — | — | 否 | — |
+| provider_kind | VARCHAR(64) | VARCHAR(64) | VARCHAR(64) | 是 | — | — | 否 | — |
+| binding_id | UUID | UUID | CHAR(36) | 是 | — | — | 否 | — |
+| template_version_id | UUID | UUID | CHAR(36) | 是 | — | — | 否 | — |
+| template_locale | VARCHAR(16) | VARCHAR(16) | VARCHAR(16) | 是 | — | — | 否 | — |
+| render_source | VARCHAR(16) | VARCHAR(16) | VARCHAR(16) | 否 | 'template' | — | 否 | — |
+| subject | TEXT | TEXT | TEXT | 是 | — | — | 否 | — |
+| content | TEXT | TEXT | TEXT | 否 | — | — | 否 | — |
+| variables | JSONB | JSONB | JSON | 是 | — | — | 否 | — |
+| recipient_enc | TEXT | TEXT | TEXT | 否 | — | — | 否 | — |
+| recipient_masked | VARCHAR(128) | VARCHAR(128) | VARCHAR(128) | 否 | — | — | 否 | — |
+| idempotency_key | VARCHAR(128) | VARCHAR(128) | VARCHAR(128) | 否 | — | — | 否 | — |
+| fallback_of | UUID | UUID | CHAR(36) | 是 | — | — | 否 | — |
+| status | VARCHAR(16) | VARCHAR(16) | VARCHAR(16) | 否 | 'pending' | — | 否 | — |
+| attempts | INTEGER | INTEGER | INT | 否 | 0 | — | 否 | — |
+| max_attempts | INTEGER | INTEGER | INT | 否 | 6 | — | 否 | — |
+| available_at | TIMESTAMPTZ | TIMESTAMPTZ | TIMESTAMP(6) | 否 | now() | — | 否 | — |
+| locked_by | VARCHAR(128) | VARCHAR(128) | VARCHAR(128) | 是 | — | — | 否 | — |
+| locked_at | TIMESTAMPTZ | TIMESTAMPTZ | TIMESTAMP(6) | 是 | — | — | 否 | — |
+| lease_expires_at | TIMESTAMPTZ | TIMESTAMPTZ | TIMESTAMP(6) | 是 | — | — | 否 | 生命周期过期列：notification_deliveries |
+| provider_message_id | VARCHAR(255) | VARCHAR(255) | VARCHAR(255) | 是 | — | — | 否 | — |
+| last_error_code | VARCHAR(64) | VARCHAR(64) | VARCHAR(64) | 是 | — | — | 否 | — |
+| last_error | TEXT | TEXT | TEXT | 是 | — | — | 否 | — |
+| dead_at | TIMESTAMPTZ | TIMESTAMPTZ | TIMESTAMP(6) | 是 | — | — | 否 | — |
+| sent_at | TIMESTAMPTZ | TIMESTAMPTZ | TIMESTAMP(6) | 是 | — | — | 否 | — |
+| created_at | TIMESTAMPTZ | TIMESTAMPTZ | TIMESTAMP(6) | 否 | now() | — | 否 | — |
+| updated_at | TIMESTAMPTZ | TIMESTAMPTZ | TIMESTAMP(6) | 否 | now() | — | 否 | — |
+| revision | BIGINT | BIGINT | BIGINT | 否 | 1 | — | 否 | — |
+
+### 索引
+
+| 名 | 列 | 唯一 | using | predicate |
+| --- | --- | --- | --- | --- |
+| idx_notification_deliveries_claim | status, available_at | 否 | — | status IN ('pending', 'retry_wait', 'processing') |
+| idx_notification_deliveries_created | created_at | 否 | — | — |
+| idx_notification_deliveries_dead | dead_at | 否 | — | status = 'dead' |
+| idx_notification_deliveries_event | event_id | 否 | — | — |
+| idx_notification_deliveries_lease | lease_expires_at | 否 | — | status = 'processing' |
+| idx_notification_deliveries_org_status_created | organization_id, status, created_at DESC | 否 | — | — |
+| idx_notification_deliveries_user_notification | user_notification_id | 否 | — | — |
+
+### 约束
+
+| 名 | 类型 | 列/表达式 | predicate |
+| --- | --- | --- | --- |
+| ck_notification_deliveries_attempts | check | attempts >= 0 AND attempts <= max_attempts | — |
+| ck_notification_deliveries_channel | check | channel IN ('inapp', 'email', 'sms', 'wechat_official', 'wecom_app', 'dingtalk', 'lark', 'qq') | — |
+| ck_notification_deliveries_dead_at | check | status <> 'dead' OR dead_at IS NOT NULL | — |
+| ck_notification_deliveries_lease_pair | check | (locked_by IS NULL) = (lease_expires_at IS NULL) | — |
+| ck_notification_deliveries_max_attempts | check | max_attempts >= 1 AND max_attempts <= 20 | — |
+| ck_notification_deliveries_render_source | check | render_source IN ('template', 'legacy') | — |
+| ck_notification_deliveries_sent_at | check | status <> 'sent' OR sent_at IS NOT NULL | — |
+| ck_notification_deliveries_status | check | status IN ('pending', 'processing', 'sent', 'retry_wait', 'unknown', 'failed', 'dead', 'suppressed') | — |
+| uq_notification_deliveries_org_idem | unique | organization_id, idempotency_key | — |
+
+### 外键
+
+| 名 | 列 | 引用 | 引用列 | on_delete | on_update |
+| --- | --- | --- | --- | --- | --- |
+| fk_notification_deliveries_organization_id_organizations | organization_id | guliangiam.organizations | id | CASCADE | — |
+| fk_notification_deliveries_event_id_notification_events | event_id | guliangiam.notification_events | id | RESTRICT | — |
+| fk_notification_deliveries_user_id_users | user_id | guliangiam.users | id | SET_NULL | — |
+| fk_notification_deliveries_user_notification_id_user_n_62869cb8 | user_notification_id | guliangiam.user_notifications | id | SET_NULL | — |
+| fk_notification_deliveries_provider_id_notification_providers | provider_id | guliangiam.notification_providers | id | SET_NULL | — |
+| fk_notification_deliveries_binding_id_notification_cha_33846c3c | binding_id | guliangiam.notification_channel_bindings | id | SET_NULL | — |
+| fk_notification_deliveries_template_version_id_notific_2848542b | template_version_id | guliangiam.notification_template_versions | id | SET_NULL | — |
+| fk_notification_deliveries_fallback_of_notification_deliveries | fallback_of | guliangiam.notification_deliveries | id | SET_NULL | — |
+
+## guliangiam.notification_delivery_attempts
+
+| 属性 | 值 |
+| --- | --- |
+| 表名 | guliangiam.notification_delivery_attempts |
+| 注释 | — |
+| PK | id |
+| 软删除 | 否 |
+| revision | 否 |
+| RLS | 是 |
+| partition | 无 |
+| 生命周期登记 | notification_delivery_attempts（retention_days=30） |
+
+### 字段
+
+| 列 | 逻辑类型 | PG 类型 | MySQL 类型 | 可空 | 默认值 | 说明 | 是否隐式 | 登记标注 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| id | UUID | UUID | CHAR(36) | 否 | — | — | 否 | — |
+| organization_id | UUID | UUID | CHAR(36) | 否 | — | — | 否 | — |
+| delivery_id | UUID | UUID | CHAR(36) | 否 | — | — | 否 | — |
+| attempt_no | INTEGER | INTEGER | INT | 否 | — | — | 否 | — |
+| provider_id | UUID | UUID | CHAR(36) | 是 | — | — | 否 | 逻辑引用：audit_trail |
+| provider_kind | VARCHAR(64) | VARCHAR(64) | VARCHAR(64) | 是 | — | — | 否 | — |
+| status | VARCHAR(16) | VARCHAR(16) | VARCHAR(16) | 否 | — | — | 否 | — |
+| error_class | VARCHAR(64) | VARCHAR(64) | VARCHAR(64) | 是 | — | — | 否 | — |
+| provider_message_id | VARCHAR(255) | VARCHAR(255) | VARCHAR(255) | 是 | — | — | 否 | — |
+| latency_ms | INTEGER | INTEGER | INT | 是 | — | — | 否 | — |
+| created_at | TIMESTAMPTZ | TIMESTAMPTZ | TIMESTAMP(6) | 否 | now() | — | 否 | — |
+
+### 索引
+
+| 名 | 列 | 唯一 | using | predicate |
+| --- | --- | --- | --- | --- |
+| idx_notification_delivery_attempts_delivery | delivery_id, attempt_no | 否 | — | — |
+| idx_notification_delivery_attempts_org_created | organization_id, created_at DESC | 否 | — | — |
+
+### 约束
+
+| 名 | 类型 | 列/表达式 | predicate |
+| --- | --- | --- | --- |
+| ck_notification_delivery_attempts_error_class | check | error_class IS NULL OR error_class IN ('permanent', 'transient', 'rate_limited', 'unknown') | — |
+| ck_notification_delivery_attempts_status | check | status IN ('sent', 'failed', 'unknown', 'suppressed') | — |
+| uq_notification_delivery_attempts_delivery_attempt | unique | delivery_id, attempt_no | — |
+
+### 外键
+
+| 名 | 列 | 引用 | 引用列 | on_delete | on_update |
+| --- | --- | --- | --- | --- | --- |
+| fk_notification_delivery_attempts_delivery_id_notifica_7c167bbc | delivery_id | guliangiam.notification_deliveries | id | CASCADE | — |
+| fk_notification_delivery_attempts_organization_id_organizations | organization_id | guliangiam.organizations | id | CASCADE | — |
+
+## guliangiam.notification_event_preferences
+
+| 属性 | 值 |
+| --- | --- |
+| 表名 | guliangiam.notification_event_preferences |
+| 注释 | — |
+| PK | id |
+| 软删除 | 否 |
+| revision | 是 |
+| RLS | 是 |
+| partition | 无 |
+| 生命周期登记 | — |
+
+### 字段
+
+| 列 | 逻辑类型 | PG 类型 | MySQL 类型 | 可空 | 默认值 | 说明 | 是否隐式 | 登记标注 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| id | UUID | UUID | CHAR(36) | 否 | — | — | 否 | — |
+| organization_id | UUID | UUID | CHAR(36) | 否 | — | — | 否 | — |
+| user_id | UUID | UUID | CHAR(36) | 否 | — | — | 否 | — |
+| event_type | VARCHAR(128) | VARCHAR(128) | VARCHAR(128) | 否 | — | — | 否 | — |
+| channel | VARCHAR(32) | VARCHAR(32) | VARCHAR(32) | 否 | — | — | 否 | — |
+| enabled | BOOLEAN | BOOLEAN | TINYINT(1) | 否 | true | — | 否 | — |
+| created_at | TIMESTAMPTZ | TIMESTAMPTZ | TIMESTAMP(6) | 否 | now() | — | 否 | — |
+| updated_at | TIMESTAMPTZ | TIMESTAMPTZ | TIMESTAMP(6) | 否 | now() | — | 否 | — |
+| revision | BIGINT | BIGINT | BIGINT | 否 | 1 | — | 否 | — |
+
+### 索引
+
+| 名 | 列 | 唯一 | using | predicate |
+| --- | --- | --- | --- | --- |
+| idx_notification_event_preferences_org_user | organization_id, user_id | 否 | — | — |
+
+### 约束
+
+| 名 | 类型 | 列/表达式 | predicate |
+| --- | --- | --- | --- |
+| ck_notification_event_preferences_channel | check | channel IN ('inapp', 'email', 'sms', 'wechat_official', 'wecom_app', 'dingtalk', 'lark', 'qq') | — |
+| ck_notification_event_preferences_event_type | check | event_type <> '' AND event_type NOT LIKE '%*%' | — |
+| uq_notification_event_preferences_user_event_channel | unique | user_id, event_type, channel | — |
+
+### 外键
+
+| 名 | 列 | 引用 | 引用列 | on_delete | on_update |
+| --- | --- | --- | --- | --- | --- |
+| fk_notification_event_preferences_organization_id_organizations | organization_id | guliangiam.organizations | id | CASCADE | — |
+| fk_notification_event_preferences_user_id_users | user_id | guliangiam.users | id | CASCADE | — |
+
+## guliangiam.notification_events
+
+| 属性 | 值 |
+| --- | --- |
+| 表名 | guliangiam.notification_events |
+| 注释 | — |
+| PK | id |
+| 软删除 | 否 |
+| revision | 否 |
+| RLS | 是 |
+| partition | 无 |
+| 生命周期登记 | notification_events（retention_days=90） |
+
+### 字段
+
+| 列 | 逻辑类型 | PG 类型 | MySQL 类型 | 可空 | 默认值 | 说明 | 是否隐式 | 登记标注 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| id | UUID | UUID | CHAR(36) | 否 | — | — | 否 | — |
+| organization_id | UUID | UUID | CHAR(36) | 否 | — | — | 否 | — |
+| idempotency_key | VARCHAR(128) | VARCHAR(128) | VARCHAR(128) | 否 | — | — | 否 | — |
+| event_type | VARCHAR(128) | VARCHAR(128) | VARCHAR(128) | 否 | — | — | 否 | — |
+| source | VARCHAR(64) | VARCHAR(64) | VARCHAR(64) | 否 | '' | — | 否 | — |
+| occurred_at | TIMESTAMPTZ | TIMESTAMPTZ | TIMESTAMP(6) | 否 | now() | — | 否 | — |
+| variables_digest | VARCHAR(64) | VARCHAR(64) | VARCHAR(64) | 是 | — | — | 否 | — |
+| created_at | TIMESTAMPTZ | TIMESTAMPTZ | TIMESTAMP(6) | 否 | now() | — | 否 | — |
+
+### 索引
+
+| 名 | 列 | 唯一 | using | predicate |
+| --- | --- | --- | --- | --- |
+| idx_notification_events_org_created | organization_id, created_at DESC | 否 | — | — |
+| idx_notification_events_type_created | event_type, created_at DESC | 否 | — | — |
+
+### 约束
+
+| 名 | 类型 | 列/表达式 | predicate |
+| --- | --- | --- | --- |
+| ck_notification_events_event_type | check | event_type <> '' | — |
+| uq_notification_events_org_idem | unique | organization_id, idempotency_key | — |
+
+### 外键
+
+| 名 | 列 | 引用 | 引用列 | on_delete | on_update |
+| --- | --- | --- | --- | --- | --- |
+| fk_notification_events_organization_id_organizations | organization_id | guliangiam.organizations | id | CASCADE | — |
 
 ## guliangiam.notification_preferences
 
@@ -989,6 +1338,54 @@
 | fk_notification_preferences_organization_id_organizations | organization_id | guliangiam.organizations | id | CASCADE | — |
 | fk_notification_preferences_user_id_users | user_id | guliangiam.users | id | CASCADE | — |
 
+## guliangiam.notification_provider_secrets
+
+| 属性 | 值 |
+| --- | --- |
+| 表名 | guliangiam.notification_provider_secrets |
+| 注释 | — |
+| PK | id |
+| 软删除 | 否 |
+| revision | 是 |
+| RLS | 是 |
+| partition | 无 |
+| 生命周期登记 | — |
+
+### 字段
+
+| 列 | 逻辑类型 | PG 类型 | MySQL 类型 | 可空 | 默认值 | 说明 | 是否隐式 | 登记标注 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| id | UUID | UUID | CHAR(36) | 否 | — | — | 否 | — |
+| organization_id | UUID | UUID | CHAR(36) | 否 | — | — | 否 | — |
+| provider_id | UUID | UUID | CHAR(36) | 否 | — | — | 否 | — |
+| secret_name | VARCHAR(64) | VARCHAR(64) | VARCHAR(64) | 否 | — | — | 否 | — |
+| value_enc | TEXT | TEXT | TEXT | 否 | — | — | 否 | — |
+| fingerprint | VARCHAR(64) | VARCHAR(64) | VARCHAR(64) | 是 | — | — | 否 | — |
+| created_at | TIMESTAMPTZ | TIMESTAMPTZ | TIMESTAMP(6) | 否 | now() | — | 否 | — |
+| updated_at | TIMESTAMPTZ | TIMESTAMPTZ | TIMESTAMP(6) | 否 | now() | — | 否 | — |
+| revision | BIGINT | BIGINT | BIGINT | 否 | 1 | — | 否 | — |
+
+### 索引
+
+| 名 | 列 | 唯一 | using | predicate |
+| --- | --- | --- | --- | --- |
+| idx_notification_provider_secrets_org | organization_id | 否 | — | — |
+
+### 约束
+
+| 名 | 类型 | 列/表达式 | predicate |
+| --- | --- | --- | --- |
+| ck_notification_provider_secrets_name | check | secret_name <> '' | — |
+| ck_notification_provider_secrets_value | check | value_enc <> '' | — |
+| uq_notification_provider_secrets_provider_name | unique | provider_id, secret_name | — |
+
+### 外键
+
+| 名 | 列 | 引用 | 引用列 | on_delete | on_update |
+| --- | --- | --- | --- | --- | --- |
+| fk_notification_provider_secrets_provider_id_notificat_70ff5c5a | provider_id | guliangiam.notification_providers | id | CASCADE | — |
+| fk_notification_provider_secrets_organization_id_organizations | organization_id | guliangiam.organizations | id | CASCADE | — |
+
 ## guliangiam.notification_providers
 
 | 属性 | 值 |
@@ -1024,6 +1421,7 @@
 | 名 | 列 | 唯一 | using | predicate |
 | --- | --- | --- | --- | --- |
 | idx_notification_providers_organization_id | organization_id | 否 | — | — |
+| idx_notification_providers_provider_id | provider_id | 否 | — | — |
 
 ### 约束
 
@@ -1037,6 +1435,167 @@
 | --- | --- | --- | --- | --- | --- |
 | fk_notification_providers_organization_id_organizations | organization_id | guliangiam.organizations | id | CASCADE | — |
 | fk_notification_providers_provider_id_providers | provider_id | guliangiam.providers | id | RESTRICT | CASCADE |
+
+## guliangiam.notification_suppressions
+
+| 属性 | 值 |
+| --- | --- |
+| 表名 | guliangiam.notification_suppressions |
+| 注释 | — |
+| PK | id |
+| 软删除 | 否 |
+| revision | 是 |
+| RLS | 是 |
+| partition | 无 |
+| 生命周期登记 | notification_suppressions（retention=long_term） |
+
+### 字段
+
+| 列 | 逻辑类型 | PG 类型 | MySQL 类型 | 可空 | 默认值 | 说明 | 是否隐式 | 登记标注 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| id | UUID | UUID | CHAR(36) | 否 | — | — | 否 | — |
+| organization_id | UUID | UUID | CHAR(36) | 是 | — | — | 否 | — |
+| scope_organization_id | UUID | UUID | CHAR(36) | 否 | '00000000-0000-0000-0000-000000000000' | — | 否 | 逻辑引用：sentinel |
+| channel | VARCHAR(32) | VARCHAR(32) | VARCHAR(32) | 否 | — | — | 否 | — |
+| recipient_hash | VARCHAR(64) | VARCHAR(64) | VARCHAR(64) | 否 | — | — | 否 | — |
+| reason | VARCHAR(32) | VARCHAR(32) | VARCHAR(32) | 否 | — | — | 否 | — |
+| source | VARCHAR(64) | VARCHAR(64) | VARCHAR(64) | 否 | '' | — | 否 | — |
+| expires_at | TIMESTAMPTZ | TIMESTAMPTZ | TIMESTAMP(6) | 是 | — | — | 否 | 生命周期过期列：notification_suppressions |
+| created_at | TIMESTAMPTZ | TIMESTAMPTZ | TIMESTAMP(6) | 否 | now() | — | 否 | — |
+| updated_at | TIMESTAMPTZ | TIMESTAMPTZ | TIMESTAMP(6) | 否 | now() | — | 否 | — |
+| revision | BIGINT | BIGINT | BIGINT | 否 | 1 | — | 否 | — |
+
+### 索引
+
+| 名 | 列 | 唯一 | using | predicate |
+| --- | --- | --- | --- | --- |
+| idx_notification_suppressions_lookup | channel, recipient_hash | 否 | — | — |
+
+### 约束
+
+| 名 | 类型 | 列/表达式 | predicate |
+| --- | --- | --- | --- |
+| ck_notification_suppressions_channel | check | channel IN ('inapp', 'email', 'sms', 'wechat_official', 'wecom_app', 'dingtalk', 'lark', 'qq') | — |
+| ck_notification_suppressions_reason | check | reason IN ('user_optout', 'bounce', 'complaint', 'admin_block', 'provider_unsubscribe') | — |
+| ck_notification_suppressions_scope | check | scope_organization_id = COALESCE(organization_id, '00000000-0000-0000-0000-000000000000') | — |
+| uq_notification_suppressions_scope | unique | scope_organization_id, channel, recipient_hash, reason | — |
+
+### 外键
+
+| 名 | 列 | 引用 | 引用列 | on_delete | on_update |
+| --- | --- | --- | --- | --- | --- |
+| fk_notification_suppressions_organization_id_organizations | organization_id | guliangiam.organizations | id | CASCADE | — |
+
+## guliangiam.notification_template_versions
+
+| 属性 | 值 |
+| --- | --- |
+| 表名 | guliangiam.notification_template_versions |
+| 注释 | — |
+| PK | id |
+| 软删除 | 否 |
+| revision | 是 |
+| RLS | 是 |
+| partition | 无 |
+| 生命周期登记 | — |
+
+### 字段
+
+| 列 | 逻辑类型 | PG 类型 | MySQL 类型 | 可空 | 默认值 | 说明 | 是否隐式 | 登记标注 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| id | UUID | UUID | CHAR(36) | 否 | — | — | 否 | — |
+| template_id | UUID | UUID | CHAR(36) | 否 | — | — | 否 | — |
+| organization_id | UUID | UUID | CHAR(36) | 是 | — | — | 否 | — |
+| scope_organization_id | UUID | UUID | CHAR(36) | 否 | '00000000-0000-0000-0000-000000000000' | — | 否 | — |
+| version | INTEGER | INTEGER | INT | 否 | — | — | 否 | — |
+| status | VARCHAR(16) | VARCHAR(16) | VARCHAR(16) | 否 | 'draft' | — | 否 | — |
+| subject_template | TEXT | TEXT | TEXT | 是 | — | — | 否 | — |
+| body_template | TEXT | TEXT | TEXT | 否 | — | — | 否 | — |
+| format | VARCHAR(16) | VARCHAR(16) | VARCHAR(16) | 否 | 'text' | — | 否 | — |
+| variables_schema | JSONB | JSONB | JSON | 否 | '[]'::jsonb | — | 否 | — |
+| sms_provider_template_code | VARCHAR(128) | VARCHAR(128) | VARCHAR(128) | 是 | — | — | 否 | — |
+| link_pattern | VARCHAR(512) | VARCHAR(512) | VARCHAR(512) | 是 | — | — | 否 | — |
+| checksum | VARCHAR(64) | VARCHAR(64) | VARCHAR(64) | 否 | — | — | 否 | — |
+| reviewed_by | VARCHAR(255) | VARCHAR(255) | VARCHAR(255) | 是 | — | — | 否 | — |
+| published_at | TIMESTAMPTZ | TIMESTAMPTZ | TIMESTAMP(6) | 是 | — | — | 否 | — |
+| retired_at | TIMESTAMPTZ | TIMESTAMPTZ | TIMESTAMP(6) | 是 | — | — | 否 | — |
+| created_at | TIMESTAMPTZ | TIMESTAMPTZ | TIMESTAMP(6) | 否 | now() | — | 否 | — |
+| updated_at | TIMESTAMPTZ | TIMESTAMPTZ | TIMESTAMP(6) | 否 | now() | — | 否 | — |
+| revision | BIGINT | BIGINT | BIGINT | 否 | 1 | — | 否 | — |
+
+### 索引
+
+| 名 | 列 | 唯一 | using | predicate |
+| --- | --- | --- | --- | --- |
+| idx_notification_template_versions_lookup | scope_organization_id, status | 否 | — | — |
+
+### 约束
+
+| 名 | 类型 | 列/表达式 | predicate |
+| --- | --- | --- | --- |
+| ck_notification_template_versions_checksum | check | checksum <> '' | — |
+| ck_notification_template_versions_format | check | format IN ('text', 'markdown', 'html') | — |
+| ck_notification_template_versions_published_at | check | status <> 'published' OR published_at IS NOT NULL | — |
+| ck_notification_template_versions_scope | check | scope_organization_id = COALESCE(organization_id, '00000000-0000-0000-0000-000000000000') | — |
+| ck_notification_template_versions_status | check | status IN ('draft', 'in_review', 'published', 'retired') | — |
+| uq_notification_template_versions_one_published | unique_partial | template_id | status = 'published' |
+| uq_notification_template_versions_template_version | unique | template_id, version | — |
+
+### 外键
+
+| 名 | 列 | 引用 | 引用列 | on_delete | on_update |
+| --- | --- | --- | --- | --- | --- |
+| fk_notification_template_versions_organization_id_organizations | organization_id | guliangiam.organizations | id | CASCADE | — |
+| fk_notification_template_versions_template_scope | template_id, scope_organization_id | guliangiam.notification_templates | id, scope_organization_id | CASCADE | — |
+
+## guliangiam.notification_templates
+
+| 属性 | 值 |
+| --- | --- |
+| 表名 | guliangiam.notification_templates |
+| 注释 | — |
+| PK | id |
+| 软删除 | 否 |
+| revision | 是 |
+| RLS | 是 |
+| partition | 无 |
+| 生命周期登记 | — |
+
+### 字段
+
+| 列 | 逻辑类型 | PG 类型 | MySQL 类型 | 可空 | 默认值 | 说明 | 是否隐式 | 登记标注 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| id | UUID | UUID | CHAR(36) | 否 | — | — | 否 | — |
+| organization_id | UUID | UUID | CHAR(36) | 是 | — | — | 否 | — |
+| scope_organization_id | UUID | UUID | CHAR(36) | 否 | '00000000-0000-0000-0000-000000000000' | — | 否 | 逻辑引用：sentinel |
+| event_type | VARCHAR(128) | VARCHAR(128) | VARCHAR(128) | 否 | — | — | 否 | — |
+| channel | VARCHAR(32) | VARCHAR(32) | VARCHAR(32) | 否 | — | — | 否 | — |
+| locale | VARCHAR(16) | VARCHAR(16) | VARCHAR(16) | 否 | 'zh-CN' | — | 否 | — |
+| created_at | TIMESTAMPTZ | TIMESTAMPTZ | TIMESTAMP(6) | 否 | now() | — | 否 | — |
+| updated_at | TIMESTAMPTZ | TIMESTAMPTZ | TIMESTAMP(6) | 否 | now() | — | 否 | — |
+| revision | BIGINT | BIGINT | BIGINT | 否 | 1 | — | 否 | — |
+
+### 索引
+
+| 名 | 列 | 唯一 | using | predicate |
+| --- | --- | --- | --- | --- |
+| idx_notification_templates_org_event | organization_id, event_type | 否 | — | — |
+
+### 约束
+
+| 名 | 类型 | 列/表达式 | predicate |
+| --- | --- | --- | --- |
+| ck_notification_templates_channel | check | channel IN ('inapp', 'email', 'sms', 'wechat_official', 'wecom_app', 'dingtalk', 'lark', 'qq') | — |
+| ck_notification_templates_locale | check | locale IN ('zh-CN', 'zh-TW', 'en', 'ru', 'ja', 'ko', 'de', 'fr', 'es', 'pt', 'vi', 'pl', 'tr', 'uk') | — |
+| ck_notification_templates_scope | check | scope_organization_id = COALESCE(organization_id, '00000000-0000-0000-0000-000000000000') | — |
+| uq_notification_templates_id_scope | unique | id, scope_organization_id | — |
+| uq_notification_templates_scope_key | unique | scope_organization_id, event_type, channel, locale | — |
+
+### 外键
+
+| 名 | 列 | 引用 | 引用列 | on_delete | on_update |
+| --- | --- | --- | --- | --- | --- |
+| fk_notification_templates_organization_id_organizations | organization_id | guliangiam.organizations | id | CASCADE | — |
 
 ## guliangiam.notifications
 
@@ -1079,6 +1638,7 @@
 | 名 | 列 | 唯一 | using | predicate |
 | --- | --- | --- | --- | --- |
 | idx_notifications_org_status | organization_id, status | 否 | — | — |
+| idx_notifications_provider_id | provider_id | 否 | — | — |
 | idx_notifications_status_created | status, created_at | 否 | — | — |
 | idx_notifications_user_notification | user_notification_id | 否 | — | — |
 
@@ -1230,6 +1790,7 @@
 | --- | --- | --- | --- | --- |
 | idx_risk_decisions_created | created_at DESC | 否 | — | — |
 | idx_risk_decisions_org_user | organization_id, user_id | 否 | — | — |
+| idx_risk_decisions_user_id | user_id | 否 | — | — |
 
 ### 约束
 
@@ -1503,6 +2064,7 @@
 | --- | --- | --- | --- | --- |
 | idx_session_governance_created | created_at DESC | 否 | — | — |
 | idx_session_governance_org_session | organization_id, session_id | 否 | — | — |
+| idx_session_governance_session_id | session_id | 否 | — | — |
 
 ### 约束
 
@@ -1560,6 +2122,7 @@
 
 | 名 | 列 | 唯一 | using | predicate |
 | --- | --- | --- | --- | --- |
+| idx_sites_cert_id | cert_id | 否 | — | — |
 | idx_sites_org_created_at_desc | organization_id, created_at DESC | 否 | — | — |
 | idx_sites_status | status | 否 | — | deleted_at IS NULL |
 
@@ -1605,7 +2168,10 @@
 
 ### 索引
 
-无
+| 名 | 列 | 唯一 | using | predicate |
+| --- | --- | --- | --- | --- |
+| idx_sod_rules_role_a_id | role_a_id | 否 | — | — |
+| idx_sod_rules_role_b_id | role_b_id | 否 | — | — |
 
 ### 约束
 
@@ -1701,6 +2267,8 @@
 | 名 | 列 | 唯一 | using | predicate |
 | --- | --- | --- | --- | --- |
 | idx_user_notification_replies_notification | notification_id, created_at | 否 | — | — |
+| idx_user_notification_replies_organization_id | organization_id | 否 | — | — |
+| idx_user_notification_replies_user_id | user_id | 否 | — | — |
 
 ### 约束
 
@@ -1755,6 +2323,7 @@
 | --- | --- | --- | --- | --- |
 | idx_user_notifications_event | event_type | 否 | — | — |
 | idx_user_notifications_user_created | organization_id, user_id, created_at DESC | 否 | — | — |
+| idx_user_notifications_user_id | user_id | 否 | — | — |
 | idx_user_notifications_user_unread | organization_id, user_id, is_read | 否 | — | deleted_at IS NULL |
 
 ### 约束

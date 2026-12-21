@@ -1307,15 +1307,129 @@ type Models struct {
 
 // NotificationChannelBindings maps to guliangiam.notification_channel_bindings.
 type NotificationChannelBindings struct {
+	ID                    string     `db:"id"`                      // NOT NULL
+	OrganizationID        string     `db:"organization_id"`         // NOT NULL
+	UserID                string     `db:"user_id"`                 // NOT NULL
+	Channel               string     `db:"channel"`                 // NOT NULL
+	ExternalID            string     `db:"external_id"`             // NOT NULL
+	Verified              bool       `db:"verified"`                // NOT NULL
+	BindStatus            string     `db:"bind_status"`             // NOT NULL
+	VerifiedAt            *time.Time `db:"verified_at"`             // nullable
+	VerificationTokenHash *string    `db:"verification_token_hash"` // nullable
+	VerificationExpiresAt *time.Time `db:"verification_expires_at"` // nullable
+	ExternalIDType        *string    `db:"external_id_type"`        // nullable
+	UnionID               *string    `db:"union_id"`                // nullable
+	LastUsedAt            *time.Time `db:"last_used_at"`            // nullable
+	CreatedAt             time.Time  `db:"created_at"`              // NOT NULL
+	UpdatedAt             time.Time  `db:"updated_at"`              // NOT NULL
+	Revision              int64      `db:"revision"`                // NOT NULL
+}
+
+// NotificationChannelPolicies maps to guliangiam.notification_channel_policies.
+type NotificationChannelPolicies struct {
+	ID                string    `db:"id"`                 // NOT NULL
+	OrganizationID    string    `db:"organization_id"`    // NOT NULL
+	EventType         string    `db:"event_type"`         // NOT NULL
+	IsEnabled         bool      `db:"is_enabled"`         // NOT NULL
+	MandatoryEscalate bool      `db:"mandatory_escalate"` // NOT NULL
+	FallbackEligible  *bool     `db:"fallback_eligible"`  // nullable
+	CreatedAt         time.Time `db:"created_at"`         // NOT NULL
+	UpdatedAt         time.Time `db:"updated_at"`         // NOT NULL
+	Revision          int64     `db:"revision"`           // NOT NULL
+}
+
+// NotificationChannelPolicyItems maps to guliangiam.notification_channel_policy_items.
+type NotificationChannelPolicyItems struct {
 	ID             string    `db:"id"`              // NOT NULL
+	PolicyID       string    `db:"policy_id"`       // NOT NULL
 	OrganizationID string    `db:"organization_id"` // NOT NULL
-	UserID         string    `db:"user_id"`         // NOT NULL
 	Channel        string    `db:"channel"`         // NOT NULL
-	ExternalID     string    `db:"external_id"`     // NOT NULL
-	Verified       bool      `db:"verified"`        // NOT NULL
+	Position       int       `db:"position"`        // NOT NULL
+	Priority       int       `db:"priority"`        // NOT NULL
+	Weight         int       `db:"weight"`          // NOT NULL
+	ProviderGroup  *string   `db:"provider_group"`  // nullable
 	CreatedAt      time.Time `db:"created_at"`      // NOT NULL
 	UpdatedAt      time.Time `db:"updated_at"`      // NOT NULL
 	Revision       int64     `db:"revision"`        // NOT NULL
+}
+
+// NotificationDeliveries maps to guliangiam.notification_deliveries.
+type NotificationDeliveries struct {
+	ID                 string     `db:"id"`                   // NOT NULL
+	OrganizationID     string     `db:"organization_id"`      // NOT NULL
+	EventID            string     `db:"event_id"`             // NOT NULL
+	EventType          string     `db:"event_type"`           // NOT NULL
+	UserID             *string    `db:"user_id"`              // nullable
+	UserNotificationID *string    `db:"user_notification_id"` // nullable
+	Channel            string     `db:"channel"`              // NOT NULL
+	ProviderID         *string    `db:"provider_id"`          // nullable
+	ProviderKind       *string    `db:"provider_kind"`        // nullable
+	BindingID          *string    `db:"binding_id"`           // nullable
+	TemplateVersionID  *string    `db:"template_version_id"`  // nullable
+	TemplateLocale     *string    `db:"template_locale"`      // nullable
+	RenderSource       string     `db:"render_source"`        // NOT NULL
+	Subject            *string    `db:"subject"`              // nullable
+	Content            string     `db:"content"`              // NOT NULL
+	Variables          *string    `db:"variables"`            // nullable
+	RecipientEnc       string     `db:"recipient_enc"`        // NOT NULL
+	RecipientMasked    string     `db:"recipient_masked"`     // NOT NULL
+	IdempotencyKey     string     `db:"idempotency_key"`      // NOT NULL
+	FallbackOf         *string    `db:"fallback_of"`          // nullable
+	Status             string     `db:"status"`               // NOT NULL
+	Attempts           int        `db:"attempts"`             // NOT NULL
+	MaxAttempts        int        `db:"max_attempts"`         // NOT NULL
+	AvailableAt        time.Time  `db:"available_at"`         // NOT NULL
+	LockedBy           *string    `db:"locked_by"`            // nullable
+	LockedAt           *time.Time `db:"locked_at"`            // nullable
+	LeaseExpiresAt     *time.Time `db:"lease_expires_at"`     // nullable
+	ProviderMessageID  *string    `db:"provider_message_id"`  // nullable
+	LastErrorCode      *string    `db:"last_error_code"`      // nullable
+	LastError          *string    `db:"last_error"`           // nullable
+	DeadAt             *time.Time `db:"dead_at"`              // nullable
+	SentAt             *time.Time `db:"sent_at"`              // nullable
+	CreatedAt          time.Time  `db:"created_at"`           // NOT NULL
+	UpdatedAt          time.Time  `db:"updated_at"`           // NOT NULL
+	Revision           int64      `db:"revision"`             // NOT NULL
+}
+
+// NotificationDeliveryAttempts maps to guliangiam.notification_delivery_attempts.
+type NotificationDeliveryAttempts struct {
+	ID                string    `db:"id"`                  // NOT NULL
+	OrganizationID    string    `db:"organization_id"`     // NOT NULL
+	DeliveryID        string    `db:"delivery_id"`         // NOT NULL
+	AttemptNo         int       `db:"attempt_no"`          // NOT NULL
+	ProviderID        *string   `db:"provider_id"`         // nullable
+	ProviderKind      *string   `db:"provider_kind"`       // nullable
+	Status            string    `db:"status"`              // NOT NULL
+	ErrorClass        *string   `db:"error_class"`         // nullable
+	ProviderMessageID *string   `db:"provider_message_id"` // nullable
+	LatencyMs         *int      `db:"latency_ms"`          // nullable
+	CreatedAt         time.Time `db:"created_at"`          // NOT NULL
+}
+
+// NotificationEventPreferences maps to guliangiam.notification_event_preferences.
+type NotificationEventPreferences struct {
+	ID             string    `db:"id"`              // NOT NULL
+	OrganizationID string    `db:"organization_id"` // NOT NULL
+	UserID         string    `db:"user_id"`         // NOT NULL
+	EventType      string    `db:"event_type"`      // NOT NULL
+	Channel        string    `db:"channel"`         // NOT NULL
+	Enabled        bool      `db:"enabled"`         // NOT NULL
+	CreatedAt      time.Time `db:"created_at"`      // NOT NULL
+	UpdatedAt      time.Time `db:"updated_at"`      // NOT NULL
+	Revision       int64     `db:"revision"`        // NOT NULL
+}
+
+// NotificationEvents maps to guliangiam.notification_events.
+type NotificationEvents struct {
+	ID              string    `db:"id"`               // NOT NULL
+	OrganizationID  string    `db:"organization_id"`  // NOT NULL
+	IdempotencyKey  string    `db:"idempotency_key"`  // NOT NULL
+	EventType       string    `db:"event_type"`       // NOT NULL
+	Source          string    `db:"source"`           // NOT NULL
+	OccurredAt      time.Time `db:"occurred_at"`      // NOT NULL
+	VariablesDigest *string   `db:"variables_digest"` // nullable
+	CreatedAt       time.Time `db:"created_at"`       // NOT NULL
 }
 
 // NotificationPreferences maps to guliangiam.notification_preferences.
@@ -1326,6 +1440,19 @@ type NotificationPreferences struct {
 	Category       string    `db:"category"`        // NOT NULL
 	Channel        string    `db:"channel"`         // NOT NULL
 	Enabled        bool      `db:"enabled"`         // NOT NULL
+	CreatedAt      time.Time `db:"created_at"`      // NOT NULL
+	UpdatedAt      time.Time `db:"updated_at"`      // NOT NULL
+	Revision       int64     `db:"revision"`        // NOT NULL
+}
+
+// NotificationProviderSecrets maps to guliangiam.notification_provider_secrets.
+type NotificationProviderSecrets struct {
+	ID             string    `db:"id"`              // NOT NULL
+	OrganizationID string    `db:"organization_id"` // NOT NULL
+	ProviderID     string    `db:"provider_id"`     // NOT NULL
+	SecretName     string    `db:"secret_name"`     // NOT NULL
+	ValueEnc       string    `db:"value_enc"`       // NOT NULL
+	Fingerprint    *string   `db:"fingerprint"`     // nullable
 	CreatedAt      time.Time `db:"created_at"`      // NOT NULL
 	UpdatedAt      time.Time `db:"updated_at"`      // NOT NULL
 	Revision       int64     `db:"revision"`        // NOT NULL
@@ -1345,6 +1472,57 @@ type NotificationProviders struct {
 	CreatedAt      time.Time `db:"created_at"`      // NOT NULL
 	UpdatedAt      time.Time `db:"updated_at"`      // NOT NULL
 	Revision       int64     `db:"revision"`        // NOT NULL
+}
+
+// NotificationSuppressions maps to guliangiam.notification_suppressions.
+type NotificationSuppressions struct {
+	ID                  string     `db:"id"`                    // NOT NULL
+	OrganizationID      *string    `db:"organization_id"`       // nullable
+	ScopeOrganizationID string     `db:"scope_organization_id"` // NOT NULL
+	Channel             string     `db:"channel"`               // NOT NULL
+	RecipientHash       string     `db:"recipient_hash"`        // NOT NULL
+	Reason              string     `db:"reason"`                // NOT NULL
+	Source              string     `db:"source"`                // NOT NULL
+	ExpiresAt           *time.Time `db:"expires_at"`            // nullable
+	CreatedAt           time.Time  `db:"created_at"`            // NOT NULL
+	UpdatedAt           time.Time  `db:"updated_at"`            // NOT NULL
+	Revision            int64      `db:"revision"`              // NOT NULL
+}
+
+// NotificationTemplateVersions maps to guliangiam.notification_template_versions.
+type NotificationTemplateVersions struct {
+	ID                      string     `db:"id"`                         // NOT NULL
+	TemplateID              string     `db:"template_id"`                // NOT NULL
+	OrganizationID          *string    `db:"organization_id"`            // nullable
+	ScopeOrganizationID     string     `db:"scope_organization_id"`      // NOT NULL
+	Version                 int        `db:"version"`                    // NOT NULL
+	Status                  string     `db:"status"`                     // NOT NULL
+	SubjectTemplate         *string    `db:"subject_template"`           // nullable
+	BodyTemplate            string     `db:"body_template"`              // NOT NULL
+	Format                  string     `db:"format"`                     // NOT NULL
+	VariablesSchema         string     `db:"variables_schema"`           // NOT NULL
+	SMSProviderTemplateCode *string    `db:"sms_provider_template_code"` // nullable
+	LinkPattern             *string    `db:"link_pattern"`               // nullable
+	Checksum                string     `db:"checksum"`                   // NOT NULL
+	ReviewedBy              *string    `db:"reviewed_by"`                // nullable
+	PublishedAt             *time.Time `db:"published_at"`               // nullable
+	RetiredAt               *time.Time `db:"retired_at"`                 // nullable
+	CreatedAt               time.Time  `db:"created_at"`                 // NOT NULL
+	UpdatedAt               time.Time  `db:"updated_at"`                 // NOT NULL
+	Revision                int64      `db:"revision"`                   // NOT NULL
+}
+
+// NotificationTemplates maps to guliangiam.notification_templates.
+type NotificationTemplates struct {
+	ID                  string    `db:"id"`                    // NOT NULL
+	OrganizationID      *string   `db:"organization_id"`       // nullable
+	ScopeOrganizationID string    `db:"scope_organization_id"` // NOT NULL
+	EventType           string    `db:"event_type"`            // NOT NULL
+	Channel             string    `db:"channel"`               // NOT NULL
+	Locale              string    `db:"locale"`                // NOT NULL
+	CreatedAt           time.Time `db:"created_at"`            // NOT NULL
+	UpdatedAt           time.Time `db:"updated_at"`            // NOT NULL
+	Revision            int64     `db:"revision"`              // NOT NULL
 }
 
 // Notifications maps to guliangiam.notifications.

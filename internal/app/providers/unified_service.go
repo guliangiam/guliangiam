@@ -83,6 +83,11 @@ func (s *UnifiedService) strategy(family domain.Family) (ProviderStrategy, error
 }
 
 func (s *UnifiedService) Create(ctx context.Context, command CreateProviderCommand) (*Provider, error) {
+	if strings.TrimSpace(command.ProviderType) != "" {
+		if err := ValidateProviderType(command.ProviderType); err != nil {
+			return nil, err
+		}
+	}
 	if s.UOW == nil {
 		return nil, apperrors.NewInternal("provider unit of work is required")
 	}

@@ -96,6 +96,8 @@
 | --- | --- | --- | --- | --- |
 | idx_authorization_audit_actor | actor_id, created_at DESC | 否 | — | — |
 | idx_authorization_audit_created | created_at DESC | 否 | — | — |
+| idx_authorization_audit_records_scope_id | scope_id | 否 | — | — |
+| idx_authorization_audit_records_target_tenant | target_tenant | 否 | — | — |
 | idx_authorization_audit_tenants | source_tenant, target_tenant, created_at DESC | 否 | — | — |
 | idx_authorization_audit_ticket | ticket_id | 否 | — | — |
 
@@ -192,7 +194,9 @@
 | 名 | 列 | 唯一 | using | predicate |
 | --- | --- | --- | --- | --- |
 | idx_cross_tenant_operations_actor | actor_id, status, created_at DESC | 否 | — | — |
+| idx_cross_tenant_operations_approved_by | approved_by | 否 | — | — |
 | idx_cross_tenant_operations_scope | scope_id, created_at DESC | 否 | — | — |
+| idx_cross_tenant_operations_source_tenant | source_tenant | 否 | — | — |
 | idx_cross_tenant_operations_target | target_tenant, expires_at | 否 | — | — |
 
 ### 约束

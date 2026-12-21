@@ -6,7 +6,8 @@
 # 消费方：scripts/check-registry-sync.py — 检查 OPEN-* 标识必须登记
 #
 # 编号规则：OPEN-<面>-<两位序号>
-#   面 ∈ {FE（前端/控制台能力）、API（后端契约与数据面）、DESIGN（设计层缺口）}
+#   面 ∈ {FE（前端/控制台能力）、API（后端契约）、DATA（数据模型与持久层）、DESIGN（设计层缺口）}
+#   编号空间 ≠ surface 取值；DATA 与 API 同属后端编号空间（OPEN-API-* 可承载 DATA 面条目）
 #   序号只增不复用、不重排；条目关闭后保留本行
 # 状态取值（机器可读，统一英文）：open / closed；渲染层负责本地化展示
 # ──────────────────────────────────────────────────────────────────────────
@@ -562,7 +563,7 @@ items:
     severity: high
     impact: "迁移政策已切换为 ADR-022 声明式 Schema + 生成增量迁移（V1 冻结、V2+ 只增不改），旧「开发期 V1 就地改写/删库重建」政策下的运行期列缺失风险已消除。残留缺口为发布前置：正式首版基线快照归档与生产回滚演练签署尚未完成，严格 readiness 仍要求人工证据。"
     gap: "历史 gap（V1 允许就地改写导致账本与文件失配、存量库缺列）已随 ADR-022 落地关闭：结构唯一事实源 contracts/schema/*.yaml，DDL/迁移/回滚均为生成物，check-migrations.sh / check-schema-parity.py / check-generated-zero-diff.sh 门禁承载。现存 gap：① 正式首版基线（初始库快照）归档；② 生产回滚演练记录与签署。"
-    current_disposition: "自动化前置已落地并持续生效：scripts/release/check_release_readiness.py 生成/校验 deploy/release/v1-checksums.sha256（四方言 V1 + schema_sql 镜像 + active V1 快照目录摘要）并扫描部署清单 ALLOW_CHECKSUM_DRIFT；internal/platform/db/migrate.go 在 APP_ENV=production 且 ALLOW_CHECKSUM_DRIFT 为真时 fail-fast；scripts/release/rehearse_v1_restore.py 已在隔离 _drill 库完成 dump→重建→restore→表数比对演练。开发期删库重建仅限隔离审计库（ALLOW_SCHEMA_RESET=1），操作步骤与边界见 docs/operations/runbook.md §12；服务启动默认不重放不导入（-migrate/-seed 显式开关）。仍需人工完成：正式首版基线快照归档与生产回滚演练签署。2026-12-05 经用户明确批准，仅更正首次提交即与实际字节不符的六项 manifest 摘要，未改写 V1 内容；Git 证据与旧摘要见 .trae/documents/2026-12-05-open-items-reaudit.md，普通 check_release_readiness.py 已 PASS。MySQL/GaussDB/KingbaseES V1 是 ADR-023 当前态全量重渲染产物，V28 最终形态再次改变三者摘要并已同步 manifest；是否应继续纳入“不可变 V1”摘要仍需发布负责人裁决，不能把每次重算当作历史冻结证明。"
+    current_disposition: "自动化前置已落地并持续生效：scripts/release/check_release_readiness.py 生成/校验 deploy/release/v1-checksums.sha256（四方言 V1 + schema_sql 镜像 + active V1 快照目录摘要）并扫描部署清单 ALLOW_CHECKSUM_DRIFT；internal/platform/db/migrate.go 在 APP_ENV=production 且 ALLOW_CHECKSUM_DRIFT 为真时 fail-fast；scripts/release/rehearse_v1_restore.py 已在隔离 _drill 库完成 dump→重建→restore→表数比对演练。开发期删库重建仅限隔离审计库（ALLOW_SCHEMA_RESET=1），操作步骤与边界见 docs/operations/runbook.md §12；服务启动默认不重放不导入（-migrate/-seed 显式开关）。仍需人工完成：正式首版基线快照归档与生产回滚演练签署。2026-12-05 经用户明确批准，仅更正首次提交即与实际字节不符的六项 manifest 摘要，未改写 V1 内容；Git 证据与旧摘要见版本库外的过程证据（未纳入仓库），普通 check_release_readiness.py 已 PASS。MySQL/GaussDB/KingbaseES V1 是 ADR-023 当前态全量重渲染产物，V28 最终形态再次改变三者摘要并已同步 manifest；是否应继续纳入“不可变 V1”摘要仍需发布负责人裁决，不能把每次重算当作历史冻结证明。"
     close_condition: "正式上线批次完成：V1 checksum 已冻结并有比对证据；生产部署清单经审计无 ALLOW_CHECKSUM_DRIFT；首版基线快照与一次完整回滚演练记录归档签署。增量迁移纪律（V2+ 只增、配对回滚、零差异门禁）已由 ADR-022 流程承载，不待本项关闭。"
     code_reference: docs/operations/runbook.md + internal/platform/db/migrate.go + scripts/release/check_release_readiness.py + deploy/release/v1-checksums.sha256 + contracts/schema/history/active/V1
     closed: false
@@ -1139,7 +1140,7 @@ items:
     severity: low
     impact: "原 ADR-018 已登录态实时证据缺口已闭合；本项只保留历史范围，不再表示管理面 428/重放或 FE-B-18 浏览器旅程未验证。"
     gap: "本项无剩余缺口。MySQL 真实集成重放、容量监控/告警及外部协议 E2E 不属本项关闭条件，仍由相应验证矩阵与开放项跟踪。"
-    current_disposition: "2026-12-06 已补齐实时证据：在本地 PostgreSQL 18.7 隔离库 guliangiam_e2e_fullaudit_20261206 从 V1 重放至 V28 并导入 V1/V2 种子，仅在该隔离库将测试管理员 need_update_password 置 false；使用无 SUPERUSER/BYPASSRLS 的应用角色启动真实后端，未放宽 MFA、CSRF 或租户校验。POST /api/v1/groups 实测缺 Idempotency-Key 返回 428；带固定键首次 201，同键同体再次 201，响应体经 cmp 逐字节一致且第二次 Idempotency-Replayed: true；同键异体返回 409。随后以 ENABLE_E2E=true、PLAYWRIGHT_CHANNEL=chrome、独立 DSN 与显式限流覆盖运行 pnpm --dir web e2e:pw --project=viewport-1440 --workers=2：407 passed / 3 skipped / 0 failed，FE-B-18 五项桌面数据断言均执行通过（无 skip），另含路由、控制台错误、5xx、响应式及关键写路径。证据见 ADR-018 与 .trae/documents/2026-12-06-final-delivery.md。"
+    current_disposition: "2026-12-06 已补齐实时证据：在本地 PostgreSQL 18.7 隔离库 guliangiam_e2e_fullaudit_20261206 从 V1 重放至 V28 并导入 V1/V2 种子，仅在该隔离库将测试管理员 need_update_password 置 false；使用无 SUPERUSER/BYPASSRLS 的应用角色启动真实后端，未放宽 MFA、CSRF 或租户校验。POST /api/v1/groups 实测缺 Idempotency-Key 返回 428；带固定键首次 201，同键同体再次 201，响应体经 cmp 逐字节一致且第二次 Idempotency-Replayed: true；同键异体返回 409。随后以 ENABLE_E2E=true、PLAYWRIGHT_CHANNEL=chrome、独立 DSN 与显式限流覆盖运行 pnpm --dir web e2e:pw --project=viewport-1440 --workers=2：407 passed / 3 skipped / 0 failed，FE-B-18 五项桌面数据断言均执行通过（无 skip），另含路由、控制台错误、5xx、响应式及关键写路径。证据见 ADR-018 与版本库外的过程证据（未纳入仓库）。"
     close_condition: "已满足：①可完成登录的隔离测试管理员跑通真实已认证管理面写，缺键 428、首次成功、同键同体状态与原始响应体逐字节一致且重放头 true、同键异体 409；②viewport-1440 E2E 覆盖 FE-B-18 五项页面并全部通过；③命令、环境与结果已登记本条并同步 ADR-018。"
     code_reference: internal/bootstrap/idempotency_face_scope_test.go + internal/bootstrap/chi.go + web/src/shared/api/http.ts + docs/adr/ADR-018-unified-idempotency.md
     closed: true
@@ -1260,7 +1261,7 @@ items:
     severity: high
     impact: "GaussDB/openGauss 目前复用 pgx 驱动、PostgreSQL UoW/仓储与 PostgreSQL DDL 渲染，属于 PG 复用部分适配；没有目标实例上的完整应用、迁移账本、RLS、并发与故障恢复证据，不能承诺生产可用或与 PostgreSQL 无缝切换。KingbaseES 另有方言能力声明，但同样缺少真实应用闭环。"
     gap: "静态审查确认 driverNormalize 将 gaussdb/opengauss 归入 pgx，wireDeps 选择 postgresuow 与 PG 仓储；但 internal/infra/dialect 的实例未注入 postgres/shared.Dialect，生产路径仍使用 PostgresDialect。KingbaseES 的 RLS=false 不会自动启用应用层 TenantFilter，Cast/ArrayLiteral 也不会经该接线生效。GaussDB 商业版、社区 openGauss、集中式/分布式及 KingbaseES 的兼容模式必须分别验证；db/gaussdb 与 db/kingbasees 当前态 V1 不是既有库增量升级链。"
-    current_disposition: "按产品范围冻结扩张：保留现有 PG 复用代码、方言声明和当前态 DDL，不复制整套仓储，不新增未经证实的方言改写，也不将 GaussDB 标记为已完整适配。后续仅在取得明确项目需求和精确版本隔离实例后开展验证；允许不扩大支持承诺的证据采集与可静态复现缺陷的最小修复。审查全文见 .trae/documents/sdlc-evidence/gaussdb-review.md，设计边界见 docs/database/persistence-portability.md。"
+    current_disposition: "按产品范围冻结扩张：保留现有 PG 复用代码、方言声明和当前态 DDL，不复制整套仓储，不新增未经证实的方言改写，也不将 GaussDB 标记为已完整适配。后续仅在取得明确项目需求和精确版本隔离实例后开展验证；允许不扩大支持承诺的证据采集与可静态复现缺陷的最小修复。审查全文为版本库外的过程证据（未纳入仓库），设计边界见 docs/database/persistence-portability.md。"
     close_condition: "解除冻结并重新评估支持范围时，至少提供：①厂商、精确版本/build、兼容模式、CPU 架构和集中式/分布式拓扑；②隔离库当前态 DDL、种子和二次启动，以及全新库/既有库各自的迁移账本基线；③真实服务启动、角色属性、pg_catalog 差异、RLS FORCE 与 WITH CHECK、事务 GUC 连接归还清理；④双租户 SELECT/INSERT/UPDATE/DELETE 拒绝、最小 IAM HTTP 读写、审计与 Outbox；⑤UPSERT/RETURNING/SKIP LOCKED/咨询锁/断连/死锁/备份恢复证据。任一安全能力无等价实现时必须显式拒绝启动或经批准实现等价方案，禁止静默降级。无明确商业项目时可由正式产品裁决维持“不承诺、不扩张”的范围关闭，但不得把本项技术状态改为已适配。"
     code_reference: internal/bootstrap/runtime_factory.go + internal/bootstrap/wire_db.go + internal/infra/dialect/gaussdb.go + internal/infra/dialect/kingbase.go + internal/infra/postgres/shared/dialect.go + internal/infra/postgres/uow/uow.go + scripts/gen_schema.py + .github/workflows/national-db-ci.yml + docs/database/persistence-portability.md
     closed: false
@@ -1362,6 +1363,62 @@ items:
     current_disposition: "已修复并关闭。toDetail 对 Authorization/Proxy-Authorization/Cookie/X-API-Key/token/secret/password/credential/jwt/session 等敏感名称返回 ******，普通 X-Tenant/X-Trace 保留；旧 customHeader JSON 同样逐项打码，无法解析的历史字符串整体打码；通用 provider config 的 headers/httpHeaders/customHeader(s) 递归按请求头语义处理，tokenUrl 等协议元数据不误判。PATCH/UpdateConfig 在统一事务内把同键/整串掩码还原为数据库旧值，新值仍可轮换，省略键仍按既有替换语义删除，空 map/空 JSON 清空。领域对象和出站请求不被掩码修改。新增 mapper、掩码、保留/轮换/删除、完整 GET→PATCH customHeader 与 GetProviderConfig→UpdateProviderConfig 回归，providers app/transport 全量测试、credential-masking 与相关门禁通过。未单独执行真实 HTTP GET/PATCH；关闭依据为可观察 DTO/配置映射与应用更新回归，而非外部 provider 联调。"
     close_condition: "读取 ProviderDetail 不明文返回敏感请求头（含 httpHeaders map 与旧 customHeader JSON 内的敏感头；无法解析的历史 customHeader 整体打码）；掩码回显 PATCH 保留原值，新值可轮换，删除/清空语义不退化；非敏感自定义头和真实出站请求保持可用；有回归测试与脱敏门禁证据。2026-12-15 补充完整 GET→PATCH customHeader 保留/轮换与保留配置名大小写变体回归。"
     code_reference: internal/app/providers/http_headers.go + internal/app/providers/mapper.go + internal/app/providers/unified_mutation.go + internal/infra/idp/provider_http.go
+    closed: true
+
+
+  - id: OPEN-API-122
+    status: open
+    surface: DATA
+    severity: medium
+    impact: "V1 是一次性冻结基线，不回滚：`db/rollback` 只有 V2–V34 共 33 个 down，V1 down 自首次提交起就不存在。原先把“基线缺 down”当作缺口，会让回滚演练与迁移门禁对同一事实给出相反判定。2026-12-19 架构师确认决策为 V1 不可回滚、回滚由备份/PITR 重建；ADR-022 已升 1.1.0 并新增决策 8，两个门禁按预期跳过 V1 缺失 down。对应 DBD-006 差距 DBP-12 的 E 迁移与发布类。"
+    gap: "决策：V1 不可回滚；残留缺口为 `__down.sql` 与 `.down.sql` 命名不一致——`scripts/gen_schema.py` 的 `ROLLBACK_DDL`（指向 `db/rollback` 下双下划线命名的 V1 回滚文件）与 `MYSQL_ROLLBACK_PATH`（指向 `db/mysql` 下同名文件）仍声明双下划线命名，而 `scripts/check-migrations.sh`、`scripts/dev/check-rollback-independence.sh` 与 `db/rollback` 实际文件使用 `V{N}__{desc}.down.sql`。该命名漂移不产生当前失败（V1 不生成 down），但会让后续物化 V1 down 或新增方言回滚时按错误路径生成/校验。"
+    current_disposition: "责任角色：数据库工程师（DBA）。保持 open。2026-12-19 已按架构裁决落地：ADR-022 升 1.1.0 新增决策 8（V1 不生成 down、回滚由备份/PITR 重建、命名统一为 `V{N}__{desc}.down.sql`）；`scripts/dev/check-rollback-independence.sh` 改为 V1 down 存在才验证删除 schema，缺失时打印 `PASS: V1 forward-only baseline, rollback by restore` 并计入通过；`scripts/check-migrations.sh` 既有 V1 forward-only pass 语义经确认并由新增 `scripts/test_check_migrations.py` 覆盖（无 V1 down 通过、缺 V2 down 仍失败）；`db/rollback/README.md` 增补目录说明。仍 open 的唯一原因是生成器常量尚未改成统一命名，属代码改动，另批处理。"
+    close_condition: "命名约定统一且生成器与门禁使用同一命名：`scripts/gen_schema.py` 的 `ROLLBACK_DDL` 与 `MYSQL_ROLLBACK_PATH` 改为 `V{N}__{desc}.down.sql`（或移除不再需要的常量），`scripts/check-migrations.sh`、`scripts/dev/check-rollback-independence.sh` 与 `db/rollback` 实际文件保持同名约定；`gen_schema.py --check` 与迁移门禁对该命名的判定一致，仓库中不再有 `__down.sql` 残留声明或引用；V1 forward-only 语义由 ADR-022 决策 8 固定，不要求也不生成 V1 down。"
+    code_reference: docs/database/gap-register.md#35-e-迁移与发布 + scripts/gen_schema.py + scripts/dev/check-rollback-independence.sh + scripts/check-migrations.sh + db/rollback
+    closed: false
+
+  - id: OPEN-API-123
+    status: closed
+    surface: DATA
+    severity: high
+    impact: "`scripts/check-schema-consistency.sh` 在 `set -euo pipefail` 下用 `CHECK_OUTPUT=$(python3 ...)` 捕获输出，命令失败会先触发 errexit 直接退出，导致 FAIL 分支的差异输出永远不打印：实测缺 `oxfmt` 时脚本只输出两行标题后 exit 1。该脚本是 ADR-022 的 Schema 一致性门禁，静默失败会把“环境缺依赖”与“DDL 真实漂移”都变成无诊断红灯，CI 无法定位。对应 DBD-006 差距 DBP-14 所在的 C 标识符与列名安全/E 迁移与发布交界。"
+    gap: "脚本第 57–58 行 `CHECK_OUTPUT=$(...)` 与 `CHECK_RC=$?` 在 `set -e` 下不可达 FAIL 分支；同仓 `check-generated-zero-diff.sh` 用临时日志 + `run_generator_check` 规避了同类问题。当前环境 `web/node_modules` 缺失（`oxfmt` 不可用），实测输出仅为「Schema 一致性门禁 (ADR-022)」标题后 exit 1，未打印任何原因。"
+    current_disposition: "责任角色：架构负责人。已修复并关闭（2026-12-19）。`scripts/check-schema-consistency.sh` 改为先把生成器输出落到临时文件（`mktemp` + `set +e` 包裹）再判定退出码，失败分支不再被 errexit 跳过；失败时先打印诊断分类，再打印定位行与末 40 行原始输出。分类为四类：依赖缺失（含缺失依赖名与 `pnpm --dir web install` 前置）、产物漂移（逐条列出差异文件路径）、生成器异常退出（打印末行与退出码）、无输出异常。实测本环境缺 `oxfmt` 时输出「分类: 生成器依赖缺失」与含 `oxfmt` 的诊断行并 exit 1；副本夹具注入漂移/依赖缺失/未知异常/无输出四类故障均非零退出且命中对应分类，正常路径仍 PASS。门禁判据范围未缩减（仍为 postgresql `gen_schema.py --check`）。"
+    close_condition: "人为注入失败（临时改动某 DDL 字符，或移除 `oxfmt` 模拟依赖缺失）时：脚本非零退出，且输出至少一行可定位诊断（差异文件名或缺失依赖名）；修复后脚本 PASS 并保留逐方言校验；不缩减其作为 ADR-022 门禁的判据范围。"
+    code_reference: docs/database/gap-register.md#35-e-迁移与发布 + scripts/check-schema-consistency.sh + scripts/check-generated-zero-diff.sh + scripts/gen_schema.py
+    closed: true
+
+  - id: OPEN-API-124
+    status: open
+    surface: DATA
+    severity: medium
+    impact: "`scripts/gen_schema.py --check` 在渲染前端契约类型时调用 `web/node_modules/.bin/oxfmt` 格式化，未安装前端依赖时四个方言的 `--check` 全部抛 `RuntimeError` 退出：实测 postgresql/mysql/gaussdb/kingbasees 均因「未找到 oxfmt」失败，四方言 DDL 与 Schema 的零差异无法被证明，只能以 `check-schema-parity.py`（声明↔产物结构等价）作为间接证据。对应 DBD-006 差距 DBP-04/DBP-14 的产物零差异判定前提。"
+    gap: "`gen_schema.py::_oxfmt`（约第 1385 行）在 `web/node_modules/.bin/oxfmt` 不存在时直接 raise，使 DDL 渲染路径与前端 TS 格式化耦合；`check-schema-consistency.sh` 与 `check-generated-zero-diff.sh` 都依赖该命令，因此在无 `pnpm --dir web install` 的环境中两条门禁同时失效。"
+    current_disposition: "责任角色：研发负责人。保持 open。可选方向：①把前端 TS 产物格式化与 DDL/迁移渲染解耦（DDL 零差异不依赖 oxfmt，或按产物类型跳过前端格式化）；②显式前置检查：启动时检测 `oxfmt`，缺失则以固定退出码与「需先 `pnpm --dir web install`」提示 fail-fast，并在 CI 与文档声明该前置步骤。任选其一都须保证已安装前端依赖时行为不变。"
+    close_condition: "满足其一并留证：①不安装前端依赖（无 `web/node_modules`）时 `python3 scripts/gen_schema.py --dialect postgresql --check` 仍能判定 DDL 零差异并返回 0/1，`check-schema-consistency.sh` 可用；②脚本对缺失 `oxfmt` 做显式前置检查，输出可执行的前置命令并以固定退出码 fail-fast，`check-generated-zero-diff.sh` 与 CI 声明该前置。两种方案都不得让零差异判定在缺依赖时静默通过。"
+    code_reference: docs/database/gap-register.md#35-e-迁移与发布 + scripts/gen_schema.py + scripts/check-schema-consistency.sh + scripts/check-generated-zero-diff.sh + web/package.json
+    closed: false
+
+  - id: OPEN-API-125
+    status: open
+    surface: DATA
+    severity: medium
+    impact: "PG 依赖集成测试未统一 build tag：31 个测试文件带 `//go:build integration`，但 `internal/infra/postgres/otel_instrumented_test.go` 无 tag 直接 `pgxpool.Ping`，无数据库环境执行 `go test ./internal/infra/postgres/...` 稳定失败 4 项（`TestDBTX_DBTX_Exec_Integration`、`TestDBTX_DBTX_QueryRow_Integration`、`TestDBTX_SessionsRepo_Integration`、`TestDBTX_Transaction_Integration`）。DBD-006 v1.1.0 已把这 4 项记为环境依赖，但仍使“无库环境 go test ./... 全绿”不可达，真实回归信号被固定红灯掩盖。对应 DBD-006 差距 DBP-12 的验证基础设施前置。"
+    gap: "实测无 PostgreSQL 时 4 个 `TestDBTX_*` 全部报 `pgxpool.Ping — Postgres not reachable`（`/tmp/.s.PGSQL.5432` 缺失）；同目录其余集成测试已用 `integration` tag 隔离。缺少统一约定使新测试作者难以判断该加 tag 还是跳过，也让 CI 无法区分“环境缺库”与“代码回归”。"
+    current_disposition: "责任角色：测试负责人。保持 open。修复方向为给该文件补 `//go:build integration` 并核查同包其他无 tag 但依赖真实库的用例；在测试策略/AGENTS 固定「需要真实库的用例必须带 `integration` tag」的约定；CI 分别执行默认套件与 `-tags=integration` 套件，禁止用删除用例或放宽断言换取绿灯。"
+    close_condition: "无数据库环境下 `go test ./...` 全绿（不再出现 `pgxpool.Ping` 失败）；有数据库时 `go test -tags=integration ./internal/infra/postgres/...` 覆盖范围不减少（原 4 个 `TestDBTX_*` 仍执行并通过）；tag 约定写入测试策略或 AGENTS，且未通过删除用例、跳过断言或降低基线达成。"
+    code_reference: docs/database/gap-register.md#35-e-迁移与发布 + internal/infra/postgres/otel_instrumented_test.go + scripts/dev/validate_schema_replay.sh
+    closed: false
+
+  - id: OPEN-API-126
+    status: closed
+    surface: DATA
+    severity: high
+    impact: "F6（E2E 复跑后新增，P2）：`POST /api/v1/enforcers/{id}/policies` 曾把策略类型 `p` 当作规则首列写入 `casbin_rules`，落库形状为 `ptype='p'`、`v0='p'`、`v1`=原 sub、动作列被挤出，读路径因此永远匹配不到该角色，按该接口授权的角色持续 403（E2E 侧只能用 DB 夹具 + `/reload` 绕过）。代码侧写入已修复，但历史上已经写错的行仍留在各环境的 `casbin_rules` 中，不会因新版本发布自动消失：它们既不对应任何有效策略，也无法通过现有 API 精确删除（API 按修复后的形状匹配），会持续占用策略空间并可能掩盖真实的授权缺口。"
+    gap: "已关闭：核查/修复动作已落地（`scripts/dev/check-casbin-misaligned-policies.py`：默认只读、`--repair` 强制 `pg_dump` + 快照表备份 + 确认串 + `--expect` 的 Enforce 验收、`--restore-from` 回滚），并在真实库完成 A+B+C+D 闭环（HEAD `e7333a0a`）。按不变量 6，此类清理未写成结构迁移内的业务 DML，走独立数据修复动作。残留作业（不改变 closed 结论）：各部署环境仍需各自执行只读核查并归档输出。"
+    current_disposition: "责任角色：数据库工程师（执行核查/清理）+ 研发负责人（提供脚本与验收用例）。代码侧已修复并留证：`internal/app/enforcers/service.go`、`internal/app/enforcers/policy_replace.go`（`splitPolicyParams` 拆分 ptype 与 rule）、`internal/app/adapters/service.go`、`internal/app/permissions/service.go` 统一改为按命名策略写入，`internal/infra/casbin/manager.go` 的 `AddNamedPolicy`/`AddNamedGroupingPolicy` 保证不再写出 v0='p' 行；加载期新增 `guliangiam_casbin_policy_load_skipped_rows_total{reason=\"shifted_ptype\"}`（PG/MySQL 双适配器，覆盖 v0='g'），`/metrics` 可观测；F6 回归用例见 `internal/app/enforcers/service_casbin_test.go`。数据侧脚本由数据库工程师提交 `fea97288`（17 单测；真实 PG 18.7 隔离库验证：只读核查 2 行 exit 1、确认串不符/备份不可写 exit 2 且零修改、缺 `--expect` exit 3、`--restore-from` 恢复 2 行、完整流程经 API 重存后删除 1 行且 Enforce allow/deny 全部 PASS），并接入 `scripts/verify-docs.sh`、`.github/workflows/ci.yml` 与 `Makefile`（`check-casbin-misaligned-policies`/`repair-casbin-misaligned-policies`），运维步骤见 `docs/operations/runbook.md` §13.1。2026-12-20 已在真实库完成 A+B+C+D 闭环（HEAD `e7333a0a`）：A 干净库 `misaligned_rows=0`；B 注入 `v0='p'` 与 `v0='g'` 两条错位行，核查计 2 条，经 API 按预期授权重存（p 用 `pType:\"p\"`、g 用 `pType:\"g\"`），再以 `--repair` 删除 2 行并归零，非错位行授权指纹不变，`Enforce` allow/deny 符合预期，退出码 0；C `shifted_ptype` 指标随错位行累加、删行后停止；D 归档 `.trae/documents/openapi-126-audit-2026-12-20.txt`、`.json` 与修复前备份 `.sql`。g 段结论：旧版只可能写 p 段，`pType='g'` 落成 v0='g'，判定式已覆盖，重存用 `pType:\"g\"`。"
+    close_condition: "在至少一个存在历史错位行的库上完成闭环并留证：①`scripts/dev/check-casbin-misaligned-policies.py` 只读核查输出错位行数量与样例，执行前完成 `pg_dump` 与快照表备份；②经管理面 API 按预期授权重存（组关系用 `pType:\"g\"`），再用 `--repair --backup-dir <目录>` 删除错位行；③删除后错位行归零、非错位行授权指纹不变，且 `--expect` 的 `Enforce` 判定为允许（实测响应，非仅落库形状）；④核查/修复输出归档并回填本条，修复未扩大其他角色授权、未改动已应用迁移账本。"
+    code_reference: internal/app/enforcers/service.go + internal/app/enforcers/policy_replace.go + internal/app/adapters/service.go + internal/app/permissions/service.go + internal/infra/casbin/manager.go + internal/infra/casbin/adapter.go + internal/app/enforcers/service_casbin_test.go + scripts/dev/check-casbin-misaligned-policies.py + scripts/test_check_casbin_misaligned_policies.py + docs/operations/runbook.md
     closed: true
 
 

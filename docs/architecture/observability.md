@@ -1,18 +1,18 @@
 ---
 doc_id: GL-IAM-ARC-007
 title: 指标、日志、追踪、审计与告警
-version: 1.0.0
+version: 1.1.1
 status: draft
 owner: 架构负责人
 approver: null
-baseline: b90e114
+baseline: e62079af
 upstream:
 - GL-IAM-ARC-001
 downstream:
 - GL-IAM-DES-001
+- GL-IAM-DES-017
 related:
 - docs/architecture/system-overview.md
-- .trae/documents/sdlc-evidence/backend.md
 - internal/bootstrap/telemetry.go
 - internal/bootstrap/chi.go
 - internal/platform/middleware/access_log.go
@@ -31,6 +31,9 @@ classification: internal
 | 版本 | 日期 | 编制/修改角色 | 修改说明 | 评审/批准 |
 |---|---|---|---|---|
 | 1.0.0 | 2026-12-13 | 架构负责人、SRE 负责人 | 按真实装配区分已存在遥测、目标管道和未验证告警 | 待评审 |
+| 1.0.1 | 2026-12-19 | 架构负责人 | 移除未入库的过程证据引用，改为文字说明，不影响结论语义 | 待评审 |
+| 1.1.0 | 2026-12-20 | 架构负责人 | 增加通知投递指标、SLO 与告警口径指针 | 待评审 |
+| 1.1.1 | 2026-12-21 | 架构负责人 | 合并 develop：front matter `downstream` 补 DES-017，闭合通知设计上下游互指；无正文语义变更 | 待评审 |
 
 ## 运行时观测面
 
@@ -58,6 +61,8 @@ flowchart LR
 `[契约事实]` `contracts/registries/slo.yaml` 是 28 天滚动窗口 SLI/SLO、错误预算动作和告警响应级别的唯一事实源，`slo-budget` 从 Prometheus 查询计算。管理面、认证面、认证业务成功率和协议面分别定义分子、分母及 4xx/429 排除口径；不能把所有 4xx 或所有登录失败都算作服务故障。错误预算剩余 50%/25%/0 对应预警、收紧非修复发布和仅应急修复等动作。`[目标设计]` 分面看板、连续 L1/L2 测量与多窗口燃烧率告警需在真实 Prometheus 数据上验收；注册表存在不等于看板已部署或阈值已持续达标。
 
 建议按以下顺序排查：先看 per-surface 请求率、5xx 与 P95/P99，再看 DB 连接/慢查询、租户事务失败、Redis 错误、Casbin/ReBAC 拒绝与超时，最后看 Outbox 积压/重试/死信、支付状态未知、AI 上游错误和审计链失败。`/metrics` 不可抓取本身应作为告警，否则“没有错误曲线”可能只是监控失联。
+
+`[代码事实]` 通知目前**没有**专门的指标与 SLO：投递 worker 只写结构化日志（成功记 Provider 类型与脱敏收件人，失败记 `retry_count` 与脱敏错误），`contracts/registries/slo.yaml` 无通知分组，因此“通知大面积失败”只能靠日志抽样或用户投诉发现。`[目标设计]` 通知域需补齐发布/投递/积压/租约回收/死信/抑制/语言回退/渲染来源等低基数指标，并以“必达类别投递成功率”和“首尝试时延分位”为 SLI；指标名、标签与阈值口径统一由 [DES-017](../design/infrastructure/notification.md) §13 定义并登记到 `slo.yaml`，本文不复制第二份清单。标签不得携带 organization_id、user_id、收件人、模板正文，避免高基数与敏感泄漏。
 
 ## 日志与请求关联
 

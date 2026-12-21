@@ -85,6 +85,17 @@ WHERE organization_id = guliangiam.resolve_org_id($1)
   AND deleted_at IS NULL
   AND ($3 = '' OR category = $3)`
 
+	queryMarkReadBatch = `
+UPDATE guliangiam.user_notifications
+SET is_read = $4,
+    read_at = CASE WHEN $4 THEN COALESCE(read_at, $5) ELSE NULL END,
+    updated_at = $5,
+    revision = revision + 1
+WHERE organization_id = guliangiam.resolve_org_id($2)
+  AND user_id = $3::uuid
+  AND deleted_at IS NULL
+  AND id::text = ANY($1)`
+
 	querySoftDelete = `
 UPDATE guliangiam.user_notifications
 SET deleted_at = $4, updated_at = $4, revision = revision + 1

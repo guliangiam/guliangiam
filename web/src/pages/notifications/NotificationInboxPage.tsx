@@ -1,4 +1,5 @@
 import {
+  Alert,
   App,
   Badge,
   Button,
@@ -22,9 +23,12 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
+import { Link } from "react-router-dom";
+import { getOwnProfile } from "@/shared/api/iam/auth-selfprofile";
 import { useUnreadNotificationCount } from "@/features/notifications/useUnreadNotificationCount";
 import {
   batchDeleteMyNotifications,
+  batchMarkMyNotificationsRead,
   deleteMyNotification,
   deleteMyNotificationChannelBinding,
   listMyNotificationChannelBindings,
@@ -36,12 +40,13 @@ import {
   markMyNotificationUnread,
   replyToMyNotification,
   updateMyNotificationPreferences,
-  upsertMyNotificationChannelBinding,
   type UserNotificationChannelBinding,
   type UserNotificationItem,
   type UserNotificationPreference,
 } from "@/shared/api/iam/user-notification";
 import { localizedError } from "@/shared/lib/server-error";
+import { QueryErrorResult } from "@/shared/ui/QueryErrorResult";
+import { NotificationSubscriptionsPanel } from "./NotificationSubscriptionsPanel";
 
 const CATEGORY_VALUES = ["system", "security", "business", "feedback", "announcement"] as const;
 
@@ -148,6 +153,17 @@ export default function NotificationInboxPage() {
     onError: (error) => message.error(localizedError(error, t, "操作失败")),
   });
 
+  /** 批量已读：一次请求按 ID 批量改写，不再并发逐条调用。 */
+  const bulkReadMutation = useMutation({
+    mutationFn: (ids: string[]) => batchMarkMyNotificationsRead(ids),
+    onSuccess: (count) => {
+      setSelectedIds([]);
+      invalidate();
+      message.success(t("notificationAdmin.bulkReadResult", { count }));
+    },
+    onError: (error) => message.error(localizedError(error, t, "操作失败")),
+  });
+
   const repliesQuery = useQuery({
     queryKey: [...INBOX_KEY, "replies", detail?.id],
     queryFn: () => listMyNotificationReplies(detail!.id),
@@ -216,6 +232,13 @@ export default function NotificationInboxPage() {
         <Button onClick={() => markAllMutation.mutate()} loading={markAllMutation.isPending}>
           {t("markAllRead", "全部已读")}
         </Button>
+        <Button
+          disabled={selectedIds.length === 0}
+          loading={bulkReadMutation.isPending}
+          onClick={() => bulkReadMutation.mutate(selectedIds)}
+        >
+          {t("notificationAdmin.bulkRead")} ({selectedIds.length})
+        </Button>
         {selectedIds.length > 0 && (
           <Popconfirm
             title={`${t("batchDeleteConfirm", "确定删除选中的通知？")} (${selectedIds.length})`}
@@ -240,71 +263,81 @@ export default function NotificationInboxPage() {
         </Checkbox>
       )}
 
-      <Spin spinning={listQuery.isLoading}>
-        {items.length === 0 ? (
-          <Empty description={t("empty", "暂无通知")} />
-        ) : (
-          <Listy
-            items={items}
-            rowKey="id"
-            itemRender={(item) => (
-              <div style={{ display: "flex", flexWrap: "wrap", gap: 12, alignItems: "flex-start" }}>
-                <Checkbox
-                  checked={selectedIds.includes(item.id)}
-                  onChange={(event) =>
-                    setSelectedIds((prev) =>
-                      event.target.checked
-                        ? [...prev, item.id]
-                        : prev.filter((id) => id !== item.id),
-                    )
-                  }
-                />
-                <div style={{ flex: "1 1 320px", minWidth: 0 }}>
-                  <Space size={8} wrap>
-                    <Badge status={item.isRead ? "default" : "processing"} />
-                    <Typography.Text strong={!item.isRead}>{item.title}</Typography.Text>
-                    <Tag color={CATEGORY_COLORS[item.category] ?? "default"}>
-                      {categoryLabel(t, item.category)}
-                    </Tag>
-                  </Space>
-                  <div>
-                    <Typography.Paragraph
-                      type={item.isRead ? "secondary" : undefined}
-                      ellipsis={{ rows: 2 }}
-                      style={{ marginBottom: 4 }}
-                    >
-                      {item.content}
-                    </Typography.Paragraph>
-                    <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-                      {formatTime(item.createdAt)}
-                    </Typography.Text>
+      {listQuery.isError ? (
+        <QueryErrorResult
+          error={listQuery.error}
+          onRetry={() => void listQuery.refetch()}
+          notFoundTitle={t("notificationAdmin.inboxLoadFailed")}
+        />
+      ) : (
+        <Spin spinning={listQuery.isLoading}>
+          {items.length === 0 ? (
+            <Empty description={t("empty", "暂无通知")} />
+          ) : (
+            <Listy
+              items={items}
+              rowKey="id"
+              itemRender={(item) => (
+                <div
+                  style={{ display: "flex", flexWrap: "wrap", gap: 12, alignItems: "flex-start" }}
+                >
+                  <Checkbox
+                    checked={selectedIds.includes(item.id)}
+                    onChange={(event) =>
+                      setSelectedIds((prev) =>
+                        event.target.checked
+                          ? [...prev, item.id]
+                          : prev.filter((id) => id !== item.id),
+                      )
+                    }
+                  />
+                  <div style={{ flex: "1 1 320px", minWidth: 0 }}>
+                    <Space size={8} wrap>
+                      <Badge status={item.isRead ? "default" : "processing"} />
+                      <Typography.Text strong={!item.isRead}>{item.title}</Typography.Text>
+                      <Tag color={CATEGORY_COLORS[item.category] ?? "default"}>
+                        {categoryLabel(t, item.category)}
+                      </Tag>
+                    </Space>
+                    <div>
+                      <Typography.Paragraph
+                        type={item.isRead ? "secondary" : undefined}
+                        ellipsis={{ rows: 2 }}
+                        style={{ marginBottom: 4 }}
+                      >
+                        {item.content}
+                      </Typography.Paragraph>
+                      <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                        {formatTime(item.createdAt)}
+                      </Typography.Text>
+                    </div>
                   </div>
-                </div>
-                <Space wrap size={0}>
-                  <Button
-                    type="link"
-                    size="small"
-                    onClick={() => readMutation.mutate({ id: item.id, read: !item.isRead })}
-                  >
-                    {item.isRead ? t("markUnread", "标记未读") : t("markRead", "标记已读")}
-                  </Button>
-                  <Button type="link" size="small" onClick={() => openDetail(item)}>
-                    {t("detail", "详情")}
-                  </Button>
-                  <Popconfirm
-                    title={t("confirmDelete", "确定删除该通知？")}
-                    onConfirm={() => deleteMutation.mutate(item.id)}
-                  >
-                    <Button type="link" size="small" danger>
-                      {t("delete", "删除")}
+                  <Space wrap size={0}>
+                    <Button
+                      type="link"
+                      size="small"
+                      onClick={() => readMutation.mutate({ id: item.id, read: !item.isRead })}
+                    >
+                      {item.isRead ? t("markUnread", "标记未读") : t("markRead", "标记已读")}
                     </Button>
-                  </Popconfirm>
-                </Space>
-              </div>
-            )}
-          />
-        )}
-      </Spin>
+                    <Button type="link" size="small" onClick={() => openDetail(item)}>
+                      {t("detail", "详情")}
+                    </Button>
+                    <Popconfirm
+                      title={t("confirmDelete", "确定删除该通知？")}
+                      onConfirm={() => deleteMutation.mutate(item.id)}
+                    >
+                      <Button type="link" size="small" danger>
+                        {t("delete", "删除")}
+                      </Button>
+                    </Popconfirm>
+                  </Space>
+                </div>
+              )}
+            />
+          )}
+        </Spin>
+      )}
 
       <Pagination
         align="end"
@@ -338,8 +371,13 @@ export default function NotificationInboxPage() {
             children: inboxTab,
           },
           {
+            key: "subscriptions",
+            label: t("notificationAdmin.subscriptionsTitle"),
+            children: <NotificationSubscriptionsPanel />,
+          },
+          {
             key: "preferences",
-            label: t("preferences", "通知偏好"),
+            label: t("notificationAdmin.categoryPreferences"),
             children: <NotificationPreferencesPanel />,
           },
           {
@@ -497,10 +535,14 @@ function NotificationPreferencesPanel() {
           "站内信始终开启；外部渠道仅在对应提供商已配置且账号已绑定后才会实际触达。",
         )}
       </Typography.Paragraph>
+      <Typography.Paragraph type="secondary" style={{ marginBottom: 0 }}>
+        {t("notificationAdmin.categoryPreferencesHint")}
+      </Typography.Paragraph>
       <Table
         rowKey="category"
         loading={query.isLoading}
         pagination={false}
+        scroll={{ x: 640 }}
         dataSource={categoryOptions(t)}
         columns={[
           {
@@ -531,24 +573,12 @@ function ChannelBindingsPanel() {
   const { t } = useTranslation("common");
   const { message } = App.useApp();
   const queryClient = useQueryClient();
-  const [channel, setChannel] = useState("wecom_app");
-  const [externalId, setExternalId] = useState("");
 
   const query = useQuery({
     queryKey: [...INBOX_KEY, "bindings"],
     queryFn: listMyNotificationChannelBindings,
   });
-
-  const upsertMutation = useMutation({
-    mutationFn: () =>
-      upsertMyNotificationChannelBinding({ channel, externalId: externalId.trim() }),
-    onSuccess: () => {
-      setExternalId("");
-      message.success(t("saved", "已保存"));
-      void queryClient.invalidateQueries({ queryKey: [...INBOX_KEY, "bindings"] });
-    },
-    onError: (error) => message.error(localizedError(error, t, "保存失败")),
-  });
+  const profile = useQuery({ queryKey: ["user", "own-profile"], queryFn: getOwnProfile });
 
   const deleteMutation = useMutation({
     mutationFn: deleteMyNotificationChannelBinding,
@@ -561,35 +591,39 @@ function ChannelBindingsPanel() {
 
   return (
     <div className="gl-stack">
-      <Typography.Paragraph type="secondary">
-        {t(
-          "bindingsHint",
-          "企业微信填写成员 UserID，微信公众号填写 OpenID；未绑定的渠道不会向你推送外部消息。",
+      {/* IM 厂商绑定需要发送校验码/回调确认，放在二期实现；一期不展示
+          一个点了也不会生效的绑定表单。邮箱/手机直接使用个人资料里的
+          已验证地址，未验证时给出可操作的验证入口。 */}
+      <Alert
+        type="info"
+        showIcon
+        message={t(
+          "notificationAdmin.imBindingPhaseTwo",
+          "企业微信/公众号等 IM 渠道绑定验证将在二期开放；当前外部通知使用个人资料中已验证的邮箱与手机号。",
         )}
-      </Typography.Paragraph>
+      />
       <Space wrap>
-        <Select
-          style={{ width: 180 }}
-          value={channel}
-          onChange={setChannel}
-          options={channelOptions(t).filter(
-            (item) => item.value !== "inapp" && item.value !== "email" && item.value !== "sms",
+        <Tag color={profile.data?.emailVerified ? "success" : "default"}>
+          {t("notificationAdmin.emailBinding")}:{" "}
+          {t(
+            profile.data?.emailVerified
+              ? "notificationAdmin.bindingState.verified"
+              : profile.data?.email
+                ? "notificationAdmin.bindingState.unverified"
+                : "notificationAdmin.bindingState.missing",
           )}
-        />
-        <Input
-          style={{ width: 260 }}
-          value={externalId}
-          placeholder={t("externalId", "外部账号标识")}
-          onChange={(event) => setExternalId(event.target.value)}
-        />
-        <Button
-          type="primary"
-          disabled={!externalId.trim()}
-          loading={upsertMutation.isPending}
-          onClick={() => upsertMutation.mutate()}
-        >
-          {t("addBinding", "新增/更新绑定")}
-        </Button>
+        </Tag>
+        <Tag color={profile.data?.phoneVerified ? "success" : "default"}>
+          {t("notificationAdmin.phoneBinding")}:{" "}
+          {t(
+            profile.data?.phoneVerified
+              ? "notificationAdmin.bindingState.verified"
+              : profile.data?.phone
+                ? "notificationAdmin.bindingState.unverified"
+                : "notificationAdmin.bindingState.missing",
+          )}
+        </Tag>
+        <Link to="/account#account-section-profile">{t("notificationAdmin.manageBindings")}</Link>
       </Space>
       <Table<UserNotificationChannelBinding>
         rowKey="id"

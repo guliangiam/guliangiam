@@ -1,0 +1,2553 @@
+From 578b14cb5a9aca2310bc821122dbc6111f5ca991 Mon Sep 17 00:00:00 2001
+From: "trae-solo-agent [origin=trae_team]" <solo-agent@trae.ai>
+Date: Sat, 19 Dec 2026 17:57:24 +0800
+Subject: [PATCH 12/26] =?UTF-8?q?feat(persistence):=20=E6=96=B0=E5=A2=9E?=
+ =?UTF-8?q?=20querykit=20=E7=BB=9F=E4=B8=80=E7=BB=84=E8=A3=85=E5=B9=B6?=
+ =?UTF-8?q?=E8=BF=81=E7=A7=BB=E5=88=97=E8=A1=A8/=E6=89=B9=E9=87=8F?=
+ =?UTF-8?q?=E5=86=99=E5=85=A5?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+- querykit: Table/Column 白名单、Filter 单一谓词、分页 clamp、排序校验、
+  List/Get、参数化 CRUD 与分块 BulkInsert，写错误统一经 pgerror 映射
+- metering/actions 列表改为 SELECT 与 COUNT 共用同一 Filter，去掉
+  fmt.Sprintf 拼 LIMIT/OFFSET，分页按 platform/pagination clamp
+- outbox 与 metering 批量写入改为分块多行 INSERT（500 行/块）
+- syncer 动态标识符改走 querykit.Ident，移除本地正则
+- 单测覆盖算子编译、占位符偏移、分页边界、错误映射、分块与冲突策略
+---
+ internal/infra/postgres/actions/repository.go |  70 ++---
+ internal/infra/postgres/actions/sql.go        |  18 +-
+ .../infra/postgres/metering/repository.go     | 167 ++++++-----
+ internal/infra/postgres/metering/sql.go       |  25 +-
+ internal/infra/postgres/outbox/repository.go  |  62 +++-
+ internal/infra/postgres/querykit/batch.go     | 193 ++++++++++++
+ .../infra/postgres/querykit/batch_test.go     | 157 ++++++++++
+ internal/infra/postgres/querykit/crud.go      | 187 ++++++++++++
+ internal/infra/postgres/querykit/crud_test.go |  86 ++++++
+ internal/infra/postgres/querykit/filter.go    | 279 ++++++++++++++++++
+ .../infra/postgres/querykit/filter_test.go    |  96 ++++++
+ internal/infra/postgres/querykit/ident.go     | 144 +++++++++
+ .../infra/postgres/querykit/ident_test.go     |  81 +++++
+ internal/infra/postgres/querykit/order.go     |  81 +++++
+ internal/infra/postgres/querykit/page.go      |  38 +++
+ internal/infra/postgres/querykit/query.go     | 207 +++++++++++++
+ .../infra/postgres/querykit/query_test.go     | 267 +++++++++++++++++
+ internal/infra/syncer/database_syncer.go      |  34 +--
+ internal/infra/syncer/database_syncer_test.go |   5 +-
+ 19 files changed, 2022 insertions(+), 175 deletions(-)
+ create mode 100644 internal/infra/postgres/querykit/batch.go
+ create mode 100644 internal/infra/postgres/querykit/batch_test.go
+ create mode 100644 internal/infra/postgres/querykit/crud.go
+ create mode 100644 internal/infra/postgres/querykit/crud_test.go
+ create mode 100644 internal/infra/postgres/querykit/filter.go
+ create mode 100644 internal/infra/postgres/querykit/filter_test.go
+ create mode 100644 internal/infra/postgres/querykit/ident.go
+ create mode 100644 internal/infra/postgres/querykit/ident_test.go
+ create mode 100644 internal/infra/postgres/querykit/order.go
+ create mode 100644 internal/infra/postgres/querykit/page.go
+ create mode 100644 internal/infra/postgres/querykit/query.go
+ create mode 100644 internal/infra/postgres/querykit/query_test.go
+
+diff --git a/internal/infra/postgres/actions/repository.go b/internal/infra/postgres/actions/repository.go
+index 838c429..bf527a3 100644
+--- a/internal/infra/postgres/actions/repository.go
++++ b/internal/infra/postgres/actions/repository.go
+@@ -2,11 +2,12 @@ package actions
+ 
+ import (
+ 	"context"
+-	"fmt"
+ 
++	"github.com/jackc/pgx/v5"
+ 	"github.com/jackc/pgx/v5/pgtype"
+ 
+ 	domain "github.com/guliangiam/guliangiam/internal/domain/actions"
++	"github.com/guliangiam/guliangiam/internal/infra/postgres/querykit"
+ 	"github.com/guliangiam/guliangiam/internal/infra/postgres/shared"
+ 	apperrors "github.com/guliangiam/guliangiam/internal/platform/errors"
+ )
+@@ -25,50 +26,49 @@ func NewRepository(db shared.DBTX) Repository {
+ // Compile-time check.
+ var _ domain.Repository = Repository{}
+ 
++// List/count assembly for the action list (DES-011 §2.2).
++var (
++	actionsTable     = querykit.MustTable("guliangiam", "identity_actions")
++	actionsColumns   = querykit.MustCols("id", "organization_id", "name", "trigger_type", "status", "created_at", "updated_at", "revision")
++	actionsListOrder = "ORDER BY updated_at DESC, id ASC"
++)
++
+ // ─── Actions: List ────────────────────────────────────────────────────────
+ 
+ func (r Repository) List(ctx context.Context, query domain.ListActionsQuery) ([]*domain.Action, int64, error) {
+-	baseArgs := []any{query.OrganizationID}
+-	extra := ""
++	page := querykit.NewPage(query.Page, query.PageSize)
++	filter := querykit.NewFilter().Eq("organization_id", query.OrganizationID)
+ 	if query.TriggerType != nil && *query.TriggerType != "" {
+-		extra, baseArgs = shared.AppendParamCondition(extra, "trigger_type", string(*query.TriggerType), baseArgs)
++		filter.Eq("trigger_type", string(*query.TriggerType))
+ 	}
+ 	if query.Status != nil && *query.Status != "" {
+-		extra, baseArgs = shared.AppendParamCondition(extra, "status", string(*query.Status), baseArgs)
+-	}
+-
+-	countSQL := "SELECT count(*) " + queryListActionsBase + extra
+-	var total int64
+-	if err := r.db.QueryRow(ctx, countSQL, baseArgs...).Scan(&total); err != nil {
+-		return nil, 0, err
++		filter.Eq("status", string(*query.Status))
+ 	}
+-
+-	offset := shared.PageOffset(query.Page, query.PageSize)
+-	selectSQL := queryListActionsSelect + queryListActionsBase + extra
+-	selectSQL += fmt.Sprintf(queryListActionsOrderPage, len(baseArgs)+1, len(baseArgs)+2)
+-	args := append(append([]any{}, baseArgs...), query.PageSize, offset)
+-
+-	rows, err := r.db.Query(ctx, selectSQL, args...)
+-	if err != nil {
++	if err := filter.Err(); err != nil {
+ 		return nil, 0, err
+ 	}
+-	defer rows.Close()
+ 
+-	items := make([]*domain.Action, 0, query.PageSize)
+-	for rows.Next() {
++	result, err := querykit.List(ctx, r.db, querykit.Query{
++		Table:   actionsTable,
++		Columns: actionsColumns,
++		Filter:  filter,
++		OrderBy: actionsListOrder,
++		Page:    &page,
++	}, func(rows pgx.Rows) (*domain.Action, error) {
+ 		var a domain.Action
+ 		var triggerStr, statusStr string
+-		if err := rows.Scan(&a.ID, &a.OrganizationID, &a.Name, &triggerStr, &statusStr, &a.CreatedAt, &a.UpdatedAt, &a.Revision); err != nil {
+-			return nil, 0, err
++		err := rows.Scan(&a.ID, &a.OrganizationID, &a.Name, &triggerStr, &statusStr, &a.CreatedAt, &a.UpdatedAt, &a.Revision)
++		if err != nil {
++			return nil, err
+ 		}
+ 		a.TriggerType = domain.TriggerType(triggerStr)
+ 		a.Status = domain.ActionStatus(statusStr)
+-		items = append(items, &a)
+-	}
+-	if err := rows.Err(); err != nil {
++		return &a, nil
++	})
++	if err != nil {
+ 		return nil, 0, err
+ 	}
+-	return items, total, nil
++	return result.Items, result.Total, nil
+ }
+ 
+ // ─── Actions: Get ─────────────────────────────────────────────────────────
+@@ -127,10 +127,11 @@ func (r Repository) ListVersions(ctx context.Context, query domain.ListActionVer
+ 		return nil, 0, err
+ 	}
+ 
+-	offset := shared.PageOffset(query.Page, query.PageSize)
++	page := querykit.NewPage(query.Page, query.PageSize)
+ 	selectSQL := queryListVersionsSelect + queryListVersionsBase + " ORDER BY version DESC"
+-	selectSQL += fmt.Sprintf(queryLimitOffsetPage, 3, 4)
+-	args := []any{query.ActionID, query.OrganizationID, query.PageSize, offset}
++	limitClause, pageArgs, _ := page.SQL(3)
++	selectSQL += limitClause
++	args := append([]any{query.ActionID, query.OrganizationID}, pageArgs...)
+ 
+ 	rows, err := r.db.Query(ctx, selectSQL, args...)
+ 	if err != nil {
+@@ -191,10 +192,11 @@ func (r Repository) ListExecutionLogs(ctx context.Context, query domain.ListExec
+ 		return nil, 0, err
+ 	}
+ 
+-	offset := shared.PageOffset(query.Page, query.PageSize)
++	page := querykit.NewPage(query.Page, query.PageSize)
+ 	selectSQL := queryListExecLogsSelect + queryListExecLogsBase + extra + " ORDER BY created_at DESC"
+-	selectSQL += fmt.Sprintf(queryLimitOffsetPage, len(baseArgs)+1, len(baseArgs)+2)
+-	args := append(append([]any{}, baseArgs...), query.PageSize, offset)
++	limitClause, pageArgs, _ := page.SQL(len(baseArgs) + 1)
++	selectSQL += limitClause
++	args := append(append([]any{}, baseArgs...), pageArgs...)
+ 
+ 	rows, err := r.db.Query(ctx, selectSQL, args...)
+ 	if err != nil {
+diff --git a/internal/infra/postgres/actions/sql.go b/internal/infra/postgres/actions/sql.go
+index 5e79e69..bbe63ba 100644
+--- a/internal/infra/postgres/actions/sql.go
++++ b/internal/infra/postgres/actions/sql.go
+@@ -2,22 +2,8 @@ package actions
+ 
+ // ─── identity_actions ─────────────────────────────────────────────────────
+ 
+-const queryListActionsBase = `FROM guliangiam.identity_actions WHERE organization_id = $1`
+-
+-const queryListActionsSelect = `
+-SELECT id, organization_id, name, trigger_type, status, created_at, updated_at, revision
+-`
+-
+-const queryListActionsOrderPage = `
+-ORDER BY updated_at DESC
+-LIMIT $%d OFFSET $%d
+-`
+-
+-// queryLimitOffsetPage is the bare pagination tail for child tables that
+-// already carry their own ORDER BY clause.
+-const queryLimitOffsetPage = `
+-LIMIT $%d OFFSET $%d
+-`
++// The list/count pair of identity_actions is assembled by querykit from the
++// declared Table/Columns/Filter (see repository.go).
+ 
+ const queryGetAction = `
+ SELECT id, organization_id, name, trigger_type, status, created_at, updated_at, revision
+diff --git a/internal/infra/postgres/metering/repository.go b/internal/infra/postgres/metering/repository.go
+index c4b65eb..840efba 100644
+--- a/internal/infra/postgres/metering/repository.go
++++ b/internal/infra/postgres/metering/repository.go
+@@ -2,10 +2,12 @@ package metering
+ 
+ import (
+ 	"context"
+-	"fmt"
+ 	"time"
+ 
++	"github.com/jackc/pgx/v5"
++
+ 	domain "github.com/guliangiam/guliangiam/internal/domain/metering"
++	"github.com/guliangiam/guliangiam/internal/infra/postgres/querykit"
+ 	"github.com/guliangiam/guliangiam/internal/infra/postgres/shared"
+ 	platformuuid "github.com/guliangiam/guliangiam/internal/platform/uuid"
+ )
+@@ -16,51 +18,66 @@ func NewRepository(db shared.DBTX) Repository { return Repository{db: db} }
+ 
+ var _ domain.Repository = Repository{}
+ 
++// The list/count pair of both list endpoints is assembled by querykit from one
++// Table/Columns/Filter value, so the predicate cannot drift between the page and
++// its total (DES-011 §2.2).
++var (
++	eventsTable   = querykit.MustTable("guliangiam", "metering_events")
++	eventsColumns = querykit.MustCols(
++		"id", "organization_id", "event_type", "subject", "quantity", "unit",
++		"idempotency_key", "occurred_at", "metadata", "created_at",
++	)
++	aggregatesTable   = querykit.MustTable("guliangiam", "metering_aggregates")
++	aggregatesColumns = querykit.MustCols(
++		"id", "organization_id", "period", "subject", "metric", "quantity", "unit",
++		"calculated_at", "created_at",
++	)
++	// The id tiebreaker keeps rows that share occurred_at/period in a defined
++	// order so consecutive pages cannot repeat or skip a row.
++	eventsOrder     = "ORDER BY occurred_at DESC, id ASC"
++	aggregatesOrder = "ORDER BY period DESC, id ASC"
++)
++
++// ingestColumns is the column order of the bulk event insert.
++var ingestColumns = querykit.MustCols(
++	"id", "organization_id", "event_type", "subject", "quantity", "unit",
++	"idempotency_key", "occurred_at", "metadata",
++)
++
+ // ─── Events ──────────────────────────────────────────────────────────────
+ 
+ func (r Repository) ListEvents(ctx context.Context, q domain.ListEventsQuery) ([]*domain.MeteringEvent, int64, error) {
+-	args := []any{q.OrganizationID}
+-	extra := ""
+-	if q.EventType != nil && *q.EventType != "" {
+-		extra, args = shared.AppendParamCondition(extra, "event_type", *q.EventType, args)
+-	}
+-	if q.Subject != nil && *q.Subject != "" {
+-		extra, args = shared.AppendParamCondition(extra, "subject", *q.Subject, args)
+-	}
++	page := querykit.NewPage(q.Page, q.PageSize)
++	filter := querykit.NewFilter().
++		Eq("organization_id", q.OrganizationID).
++		EqPtr("event_type", q.EventType).
++		EqPtr("subject", q.Subject)
+ 	if q.From != nil {
+-		args = append(args, *q.From)
+-		extra += fmt.Sprintf(" AND occurred_at >= $%d", len(args))
++		filter.Gte("occurred_at", *q.From)
+ 	}
+ 	if q.To != nil {
+-		args = append(args, *q.To)
+-		extra += fmt.Sprintf(" AND occurred_at <= $%d", len(args))
++		filter.Lte("occurred_at", *q.To)
+ 	}
+-
+-	countSQL := queryCountEvents + extra
+-	var total int64
+-	if err := r.db.QueryRow(ctx, countSQL, args...).Scan(&total); err != nil {
++	if err := filter.Err(); err != nil {
+ 		return nil, 0, err
+ 	}
+ 
+-	offset := shared.PageOffset(q.Page, q.PageSize)
+-	selectSQL := queryListEventsSelect + extra + " ORDER BY occurred_at DESC"
+-	selectSQL += fmt.Sprintf(" LIMIT $%d OFFSET $%d", len(args)+1, len(args)+2)
+-	rows, err := r.db.Query(ctx, selectSQL, append(append([]any{}, args...), q.PageSize, offset)...)
++	result, err := querykit.List(ctx, r.db, querykit.Query{
++		Table:   eventsTable,
++		Columns: eventsColumns,
++		Filter:  filter,
++		OrderBy: eventsOrder,
++		Page:    &page,
++	}, func(rows pgx.Rows) (*domain.MeteringEvent, error) {
++		var m domain.MeteringEvent
++		err := rows.Scan(&m.ID, &m.OrganizationID, &m.EventType, &m.Subject, &m.Quantity, &m.Unit,
++			&m.IdempotencyKey, &m.OccurredAt, &m.Metadata, &m.CreatedAt)
++		return &m, err
++	})
+ 	if err != nil {
+ 		return nil, 0, err
+ 	}
+-	defer rows.Close()
+-
+-	items := make([]*domain.MeteringEvent, 0, q.PageSize)
+-	for rows.Next() {
+-		var m domain.MeteringEvent
+-		if err := rows.Scan(&m.ID, &m.OrganizationID, &m.EventType, &m.Subject, &m.Quantity, &m.Unit,
+-			&m.IdempotencyKey, &m.OccurredAt, &m.Metadata, &m.CreatedAt); err != nil {
+-			return nil, 0, err
+-		}
+-		items = append(items, &m)
+-	}
+-	return items, total, rows.Err()
++	return result.Items, result.Total, nil
+ }
+ 
+ func (r Repository) InsertEvent(ctx context.Context, ev *domain.MeteringEvent) (bool, error) {
+@@ -73,20 +90,35 @@ func (r Repository) InsertEvent(ctx context.Context, ev *domain.MeteringEvent) (
+ 	return cmd.RowsAffected() > 0, nil
+ }
+ 
++// IngestBatch writes the batch as chunked multi-row INSERTs with the same
++// ON CONFLICT DO NOTHING idempotency as the single-row path. The returned counts
++// come from the affected-row totals, so a duplicate inside the batch itself is
++// counted as a duplicate too.
+ func (r Repository) IngestBatch(ctx context.Context, events []*domain.MeteringEvent) (inserted, duplicates int, err error) {
+-	inserted, dupes := 0, 0
++	if len(events) == 0 {
++		return 0, 0, nil
++	}
++	rows := make([][]any, 0, len(events))
+ 	for _, ev := range events {
+-		ok, err := r.InsertEvent(ctx, ev)
+-		if err != nil {
+-			return inserted, dupes, err
+-		}
+-		if ok {
+-			inserted++
+-		} else {
+-			dupes++
+-		}
++		rows = append(rows, []any{
++			ev.ID, ev.OrganizationID, ev.EventType, ev.Subject, ev.Quantity, ev.Unit,
++			ev.IdempotencyKey, ev.OccurredAt, ev.Metadata,
++		})
++	}
++	affected, err := querykit.BulkInsert(ctx, r.db, querykit.BulkSpec{
++		Table:           eventsTable,
++		Columns:         ingestColumns,
++		Conflict:        querykit.ConflictDoNothing,
++		ConflictColumns: querykit.MustCols("organization_id", "idempotency_key"),
++	}, rows)
++	if err != nil {
++		// The chunks written before the failure are reported; the remaining
++		// rows were never attempted, so they are not duplicates.
++		return int(affected), 0, err
+ 	}
+-	return inserted, dupes, nil
++	inserted = int(affected)
++	duplicates = len(events) - inserted
++	return inserted, duplicates, nil
+ }
+ 
+ // ─── Combos ──────────────────────────────────────────────────────────────
+@@ -111,43 +143,32 @@ func (r Repository) ScanDistinctCombos(ctx context.Context, since time.Time) ([]
+ // ─── Aggregates ──────────────────────────────────────────────────────────
+ 
+ func (r Repository) ListAggregates(ctx context.Context, q domain.ListAggregatesQuery) ([]*domain.MeteringAggregate, int64, error) {
+-	args := []any{q.OrganizationID}
+-	extra := ""
++	page := querykit.NewPage(q.Page, q.PageSize)
++	filter := querykit.NewFilter().Eq("organization_id", q.OrganizationID)
+ 	if q.Period != nil && *q.Period != "" {
+-		extra, args = shared.AppendParamCondition(extra, "period", string(*q.Period), args)
++		filter.Eq("period", string(*q.Period))
+ 	}
+-	if q.Subject != nil && *q.Subject != "" {
+-		extra, args = shared.AppendParamCondition(extra, "subject", *q.Subject, args)
+-	}
+-	if q.Metric != nil && *q.Metric != "" {
+-		extra, args = shared.AppendParamCondition(extra, "metric", *q.Metric, args)
+-	}
+-
+-	countSQL := queryCountAggregates + extra
+-	var total int64
+-	if err := r.db.QueryRow(ctx, countSQL, args...).Scan(&total); err != nil {
++	filter.EqPtr("subject", q.Subject).EqPtr("metric", q.Metric)
++	if err := filter.Err(); err != nil {
+ 		return nil, 0, err
+ 	}
+ 
+-	offset := shared.PageOffset(q.Page, q.PageSize)
+-	selectSQL := queryListAggregatesSelect + extra + " ORDER BY period DESC"
+-	selectSQL += fmt.Sprintf(" LIMIT $%d OFFSET $%d", len(args)+1, len(args)+2)
+-	rows, err := r.db.Query(ctx, selectSQL, append(append([]any{}, args...), q.PageSize, offset)...)
++	result, err := querykit.List(ctx, r.db, querykit.Query{
++		Table:   aggregatesTable,
++		Columns: aggregatesColumns,
++		Filter:  filter,
++		OrderBy: aggregatesOrder,
++		Page:    &page,
++	}, func(rows pgx.Rows) (*domain.MeteringAggregate, error) {
++		var a domain.MeteringAggregate
++		err := rows.Scan(&a.ID, &a.OrganizationID, &a.Period, &a.Subject, &a.Metric,
++			&a.Quantity, &a.Unit, &a.CalculatedAt, &a.CreatedAt)
++		return &a, err
++	})
+ 	if err != nil {
+ 		return nil, 0, err
+ 	}
+-	defer rows.Close()
+-
+-	items := make([]*domain.MeteringAggregate, 0, q.PageSize)
+-	for rows.Next() {
+-		var a domain.MeteringAggregate
+-		if err := rows.Scan(&a.ID, &a.OrganizationID, &a.Period, &a.Subject, &a.Metric,
+-			&a.Quantity, &a.Unit, &a.CalculatedAt, &a.CreatedAt); err != nil {
+-			return nil, 0, err
+-		}
+-		items = append(items, &a)
+-	}
+-	return items, total, rows.Err()
++	return result.Items, result.Total, nil
+ }
+ 
+ func (r Repository) UpsertAggregate(ctx context.Context, agg *domain.MeteringAggregate) error {
+diff --git a/internal/infra/postgres/metering/sql.go b/internal/infra/postgres/metering/sql.go
+index f2f763c..f6e80bb 100644
+--- a/internal/infra/postgres/metering/sql.go
++++ b/internal/infra/postgres/metering/sql.go
+@@ -1,16 +1,8 @@
+ package metering
+ 
+-const queryListEventsSelect = `
+-SELECT id, organization_id, event_type, subject, quantity, unit, idempotency_key, occurred_at, metadata, created_at
+-FROM guliangiam.metering_events
+-WHERE organization_id = $1
+-`
+-
+-// queryCountEvents 是列表查询的计数投影 —— 不能把 `SELECT count(*)` 直接拼在
+-// queryListEventsSelect 前面（会得到 `SELECT count(*) SELECT id, ...` 的语法错误）。
+-const queryCountEvents = `
+-SELECT count(*) FROM guliangiam.metering_events WHERE organization_id = $1
+-`
++// List/count SQL for the two list endpoints is assembled by querykit from the
++// declared Table/Columns/Filter (see repository.go), so the predicate has one
++// source and is not repeated here.
+ 
+ const queryInsertEvent = `
+ INSERT INTO guliangiam.metering_events
+@@ -28,17 +20,6 @@ FROM guliangiam.metering_events
+ WHERE occurred_at >= $1
+ `
+ 
+-const queryListAggregatesSelect = `
+-SELECT id, organization_id, period, subject, metric, quantity, unit, calculated_at, created_at
+-FROM guliangiam.metering_aggregates
+-WHERE organization_id = $1
+-`
+-
+-// queryCountAggregates 同上。
+-const queryCountAggregates = `
+-SELECT count(*) FROM guliangiam.metering_aggregates WHERE organization_id = $1
+-`
+-
+ const queryUpsertAggregate = `
+ INSERT INTO guliangiam.metering_aggregates
+   (id, organization_id, period, subject, metric, quantity, unit)
+diff --git a/internal/infra/postgres/outbox/repository.go b/internal/infra/postgres/outbox/repository.go
+index 397d832..6172a3d 100644
+--- a/internal/infra/postgres/outbox/repository.go
++++ b/internal/infra/postgres/outbox/repository.go
+@@ -5,6 +5,7 @@ import (
+ 	"time"
+ 
+ 	domainoutbox "github.com/guliangiam/guliangiam/internal/domain/outbox"
++	"github.com/guliangiam/guliangiam/internal/infra/postgres/querykit"
+ 	"github.com/guliangiam/guliangiam/internal/infra/postgres/shared"
+ 	platformoutbox "github.com/guliangiam/guliangiam/internal/platform/outbox"
+ 	"github.com/jackc/pgx/v5/pgxpool"
+@@ -182,6 +183,55 @@ func (r *Repository) MarkDead(ctx context.Context, id, workerID string, leaseRev
+ // InsertDomain 是 domain 层调用的入口。把 domain.OutboxEvent 转成
+ // platform.OutboxItem 再走同一条 INSERT 路径。
+ func (r *Repository) Enqueue(ctx context.Context, ev *domainoutbox.OutboxEvent) error {
++	return r.Insert(ctx, toOutboxItemFromEvent(ev))
++}
++
++// EnqueueBatch 批量 domain → platform 转换后一次多行 INSERT。
++//
++// 之前逐条 Insert 是 N 次往返；querykit.BulkInsert 按 500 行分块，冲突策略与
++// 单条路径一致（无 ON CONFLICT，重复主键整块失败）。
++func (r *Repository) EnqueueBatch(ctx context.Context, evs []*domainoutbox.OutboxEvent) error {
++	if len(evs) == 0 {
++		return nil
++	}
++	rows := make([][]any, 0, len(evs))
++	for _, ev := range evs {
++		item := toOutboxItemFromEvent(ev)
++		payload := item.Payload
++		if len(payload) == 0 {
++			payload = []byte("{}")
++		}
++		headers := item.Headers
++		if len(headers) == 0 {
++			headers = []byte("{}")
++		}
++		rows = append(rows, []any{
++			item.ID, item.OrganizationID, item.AggregateType, item.AggregateID, item.EventType,
++			item.EventVersion, payload, headers, string(item.Status), item.Attempts, item.MaxAttempts,
++			item.AvailableAt,
++		})
++	}
++	_, err := querykit.BulkInsert(ctx, r.db, querykit.BulkSpec{
++		Table:    outboxTable,
++		Columns:  outboxInsertColumns,
++		Conflict: querykit.ConflictNone,
++	}, rows)
++	return err
++}
++
++var (
++	outboxTable = querykit.MustTable("guliangiam", "outbox")
++	// outboxInsertColumns mirrors sqlInsert's column order; the two must stay in
++	// sync because both paths write the same table.
++	outboxInsertColumns = querykit.MustCols(
++		"id", "organization_id", "aggregate_type", "aggregate_id", "event_type",
++		"event_version", "payload", "headers", "status", "attempts", "max_attempts",
++		"available_at",
++	)
++)
++
++// toOutboxItem normalises a domain event into the platform item both write paths use.
++func toOutboxItemFromEvent(ev *domainoutbox.OutboxEvent) *platformoutbox.OutboxItem {
+ 	item := &platformoutbox.OutboxItem{
+ 		ID:             ev.ID,
+ 		OrganizationID: ev.OrganizationID,
+@@ -202,17 +252,7 @@ func (r *Repository) Enqueue(ctx context.Context, ev *domainoutbox.OutboxEvent)
+ 	if item.AvailableAt.IsZero() {
+ 		item.AvailableAt = time.Now()
+ 	}
+-	return r.Insert(ctx, item)
+-}
+-
+-// EnqueueBatch 批量 domain → platform 转换后一次 INSERT。
+-func (r *Repository) EnqueueBatch(ctx context.Context, evs []*domainoutbox.OutboxEvent) error {
+-	for _, ev := range evs {
+-		if err := r.Enqueue(ctx, ev); err != nil {
+-			return err
+-		}
+-	}
+-	return nil
++	return item
+ }
+ 
+ // 编译期断言：infra Repository 实现 domainoutbox.Repository
+diff --git a/internal/infra/postgres/querykit/batch.go b/internal/infra/postgres/querykit/batch.go
+new file mode 100644
+index 0000000..11b279b
+--- /dev/null
++++ b/internal/infra/postgres/querykit/batch.go
+@@ -0,0 +1,193 @@
++package querykit
++
++import (
++	"context"
++	"strings"
++
++	apperrors "github.com/guliangiam/guliangiam/internal/platform/errors"
++)
++
++// DefaultChunkSize is the row count per INSERT statement. 500 keeps the bind
++// parameter count under PostgreSQL's 65535 limit for the widest rows this
++// schema writes while still amortising round trips.
++const DefaultChunkSize = 500
++
++// Conflict selects the ON CONFLICT strategy of a bulk insert.
++type Conflict int
++
++const (
++	// ConflictNone fails on a duplicate key, like a plain INSERT.
++	ConflictNone Conflict = iota
++	// ConflictDoNothing skips a row whose key already exists.
++	ConflictDoNothing
++	// ConflictDoUpdate updates the listed columns from EXCLUDED.
++	ConflictDoUpdate
++)
++
++// BulkSpec describes one multi-row INSERT.
++type BulkSpec struct {
++	Table   Table
++	Columns []Column
++	// Conflict is the duplicate-key strategy. ConflictDoUpdate requires both
++	// ConflictColumns and UpdateColumns.
++	Conflict Conflict
++	// ConflictColumns is the conflict target. It is required for DoUpdate and
++	// optional for DoNothing (omitted means "any constraint").
++	ConflictColumns []Column
++	// UpdateColumns are the columns rewritten from EXCLUDED on conflict.
++	UpdateColumns []Column
++	// ChunkSize overrides DefaultChunkSize when positive.
++	ChunkSize int
++}
++
++// Validate checks the structural parts of the spec.
++func (s BulkSpec) Validate() error {
++	if s.Table.IsZero() {
++		return apperrors.NewInternal("querykit: bulk insert table is required")
++	}
++	if len(s.Columns) == 0 {
++		return apperrors.NewInternal("querykit: bulk insert columns are required")
++	}
++	for _, col := range s.Columns {
++		if col.IsZero() {
++			return apperrors.NewInternal("querykit: zero column in bulk insert list")
++		}
++	}
++	switch s.Conflict {
++	case ConflictNone, ConflictDoNothing:
++	case ConflictDoUpdate:
++		if len(s.ConflictColumns) == 0 || len(s.UpdateColumns) == 0 {
++			return apperrors.NewInternal("querykit: bulk upsert requires conflict and update columns")
++		}
++		for _, col := range s.UpdateColumns {
++			if !s.hasColumn(col) {
++				return apperrors.NewInternal("querykit: bulk upsert update column must appear in the insert list")
++			}
++		}
++	default:
++		return apperrors.NewInternal("querykit: unknown bulk conflict strategy")
++	}
++	return nil
++}
++
++func (s BulkSpec) hasColumn(target Column) bool {
++	for _, col := range s.Columns {
++		if col == target {
++			return true
++		}
++	}
++	return false
++}
++
++// chunkSize returns the effective chunk size.
++func (s BulkSpec) chunkSize() int {
++	if s.ChunkSize > 0 {
++		return s.ChunkSize
++	}
++	return DefaultChunkSize
++}
++
++// statement renders one INSERT for rowCount rows, binding $1.. in column order.
++func (s BulkSpec) statement(rowCount int) (string, error) {
++	if err := s.Validate(); err != nil {
++		return "", err
++	}
++	if rowCount <= 0 {
++		return "", apperrors.NewInternal("querykit: bulk insert row count must be positive")
++	}
++	names := make([]string, 0, len(s.Columns))
++	for _, col := range s.Columns {
++		names = append(names, col.String())
++	}
++	var sb strings.Builder
++	sb.WriteString("INSERT INTO ")
++	sb.WriteString(s.Table.String())
++	sb.WriteString(" (")
++	sb.WriteString(strings.Join(names, ", "))
++	sb.WriteString(") VALUES ")
++	ordinal := 1
++	for row := 0; row < rowCount; row++ {
++		if row > 0 {
++			sb.WriteString(", ")
++		}
++		sb.WriteString("(")
++		for col := 0; col < len(s.Columns); col++ {
++			if col > 0 {
++				sb.WriteString(", ")
++			}
++			sb.WriteString(placeholder(ordinal))
++			ordinal++
++		}
++		sb.WriteString(")")
++	}
++	switch s.Conflict {
++	case ConflictDoNothing:
++		sb.WriteString(" ON CONFLICT")
++		if len(s.ConflictColumns) > 0 {
++			sb.WriteString(" (")
++			sb.WriteString(columnList(s.ConflictColumns))
++			sb.WriteString(")")
++		}
++		sb.WriteString(" DO NOTHING")
++	case ConflictDoUpdate:
++		sb.WriteString(" ON CONFLICT (")
++		sb.WriteString(columnList(s.ConflictColumns))
++		sb.WriteString(") DO UPDATE SET ")
++		assignments := make([]string, 0, len(s.UpdateColumns))
++		for _, col := range s.UpdateColumns {
++			assignments = append(assignments, col.String()+" = EXCLUDED."+col.String())
++		}
++		sb.WriteString(strings.Join(assignments, ", "))
++	}
++	return sb.String(), nil
++}
++
++func columnList(columns []Column) string {
++	names := make([]string, 0, len(columns))
++	for _, col := range columns {
++		names = append(names, col.String())
++	}
++	return strings.Join(names, ", ")
++}
++
++// BulkInsert writes rows in chunks and returns the total affected row count.
++//
++// Every value is a bind parameter. The statement text contains identifiers from
++// validated Columns only, so neither a row value nor a column name can carry
++// SQL.
++func BulkInsert(ctx context.Context, db Execer, spec BulkSpec, rows [][]any) (int64, error) {
++	if err := spec.Validate(); err != nil {
++		return 0, err
++	}
++	if len(rows) == 0 {
++		return 0, nil
++	}
++	width := len(spec.Columns)
++	chunk := spec.chunkSize()
++	var affected int64
++	for offset := 0; offset < len(rows); offset += chunk {
++		end := offset + chunk
++		if end > len(rows) {
++			end = len(rows)
++		}
++		batch := rows[offset:end]
++		args := make([]any, 0, len(batch)*width)
++		for i, row := range batch {
++			if len(row) != width {
++				return affected, apperrors.NewInternalf(
++					"querykit: bulk insert row %d has %d values, want %d", offset+i, len(row), width)
++			}
++			args = append(args, row...)
++		}
++		statement, err := spec.statement(len(batch))
++		if err != nil {
++			return affected, err
++		}
++		tag, execErr := db.Exec(ctx, statement, args...)
++		if execErr != nil {
++			return affected, mapWriteError(execErr, spec.Table)
++		}
++		affected += tag.RowsAffected()
++	}
++	return affected, nil
++}
+diff --git a/internal/infra/postgres/querykit/batch_test.go b/internal/infra/postgres/querykit/batch_test.go
+new file mode 100644
+index 0000000..85b164f
+--- /dev/null
++++ b/internal/infra/postgres/querykit/batch_test.go
+@@ -0,0 +1,157 @@
++package querykit_test
++
++import (
++	"context"
++	"errors"
++	"testing"
++
++	"github.com/jackc/pgx/v5/pgconn"
++	"github.com/stretchr/testify/require"
++
++	"github.com/guliangiam/guliangiam/internal/infra/postgres/querykit"
++	apperrors "github.com/guliangiam/guliangiam/internal/platform/errors"
++)
++
++func bulkTable(t *testing.T) querykit.Table {
++	t.Helper()
++	return mustTable(t, "outbox")
++}
++
++func TestBulkInsertRendersMultiRowValues(t *testing.T) {
++	spec := querykit.BulkSpec{
++		Table:   bulkTable(t),
++		Columns: querykit.MustCols("id", "payload", "attempts"),
++	}
++	db := &fakeExecer{tags: []pgconn.CommandTag{pgconn.NewCommandTag("INSERT 0 2")}}
++	affected, err := querykit.BulkInsert(context.Background(), db, spec, [][]any{
++		{"id-1", []byte("{}"), 0},
++		{"id-2", []byte("{}"), 1},
++	})
++	require.NoError(t, err)
++	require.Equal(t, int64(2), affected)
++	require.Len(t, db.sqls, 1)
++	require.Equal(t,
++		"INSERT INTO guliangiam.outbox (id, payload, attempts) VALUES ($1, $2, $3), ($4, $5, $6)",
++		db.sqls[0])
++	require.Equal(t, []any{"id-1", []byte("{}"), 0, "id-2", []byte("{}"), 1}, db.args[0])
++}
++
++func TestBulkInsertConflictStrategies(t *testing.T) {
++	doNothing := querykit.BulkSpec{
++		Table:           bulkTable(t),
++		Columns:         querykit.MustCols("id", "payload"),
++		Conflict:        querykit.ConflictDoNothing,
++		ConflictColumns: querykit.MustCols("id"),
++	}
++	db := &fakeExecer{}
++	_, err := querykit.BulkInsert(context.Background(), db, doNothing, [][]any{{"a", []byte("{}")}})
++	require.NoError(t, err)
++	require.Contains(t, db.sqls[0], "ON CONFLICT (id) DO NOTHING")
++
++	doUpdate := querykit.BulkSpec{
++		Table:           bulkTable(t),
++		Columns:         querykit.MustCols("id", "payload"),
++		Conflict:        querykit.ConflictDoUpdate,
++		ConflictColumns: querykit.MustCols("id"),
++		UpdateColumns:   querykit.MustCols("payload"),
++	}
++	db = &fakeExecer{}
++	_, err = querykit.BulkInsert(context.Background(), db, doUpdate, [][]any{{"a", []byte("{}")}})
++	require.NoError(t, err)
++	require.Contains(t, db.sqls[0], "ON CONFLICT (id) DO UPDATE SET payload = EXCLUDED.payload")
++}
++
++func TestBulkInsertChunksRows(t *testing.T) {
++	spec := querykit.BulkSpec{
++		Table:     bulkTable(t),
++		Columns:   querykit.MustCols("id"),
++		ChunkSize: 2,
++	}
++	db := &fakeExecer{tags: []pgconn.CommandTag{
++		pgconn.NewCommandTag("INSERT 0 2"),
++		pgconn.NewCommandTag("INSERT 0 1"),
++	}}
++	affected, err := querykit.BulkInsert(context.Background(), db, spec,
++		[][]any{{"a"}, {"b"}, {"c"}})
++	require.NoError(t, err)
++	require.Equal(t, int64(3), affected)
++	require.Len(t, db.sqls, 2)
++	require.Equal(t, "INSERT INTO guliangiam.outbox (id) VALUES ($1), ($2)", db.sqls[0])
++	require.Equal(t, "INSERT INTO guliangiam.outbox (id) VALUES ($1)", db.sqls[1])
++}
++
++func TestBulkInsertValidatesRowsAndSpec(t *testing.T) {
++	table := bulkTable(t)
++	columns := querykit.MustCols("id", "payload")
++
++	affected, err := querykit.BulkInsert(context.Background(), &fakeExecer{}, querykit.BulkSpec{
++		Table: table, Columns: columns,
++	}, nil)
++	require.NoError(t, err)
++	require.Zero(t, affected, "no rows is a no-op, not an error")
++
++	_, err = querykit.BulkInsert(context.Background(), &fakeExecer{}, querykit.BulkSpec{
++		Table: table, Columns: columns,
++	}, [][]any{{"only-one-value"}})
++	require.Error(t, err)
++
++	_, err = querykit.BulkInsert(context.Background(), &fakeExecer{}, querykit.BulkSpec{
++		Table:    table,
++		Columns:  columns,
++		Conflict: querykit.ConflictDoUpdate,
++	}, [][]any{{"a", "b"}})
++	require.Error(t, err, "upsert needs conflict and update columns")
++
++	_, err = querykit.BulkInsert(context.Background(), &fakeExecer{}, querykit.BulkSpec{
++		Table:           table,
++		Columns:         columns,
++		Conflict:        querykit.ConflictDoUpdate,
++		ConflictColumns: querykit.MustCols("id"),
++		UpdateColumns:   querykit.MustCols("not_inserted"),
++	}, [][]any{{"a", "b"}})
++	require.Error(t, err, "update column must be part of the insert list")
++}
++
++func TestBulkInsertMapsWriteErrors(t *testing.T) {
++	spec := querykit.BulkSpec{Table: bulkTable(t), Columns: querykit.MustCols("id")}
++	db := &fakeExecer{errs: []error{&pgconn.PgError{Code: "23505"}}}
++	_, err := querykit.BulkInsert(context.Background(), db, spec, [][]any{{"a"}})
++	var appErr *apperrors.Error
++	require.ErrorAs(t, err, &appErr)
++	require.Equal(t, apperrors.CodeConflict, appErr.Code)
++}
++
++func TestBulkInsertStopsAtFailedChunk(t *testing.T) {
++	spec := querykit.BulkSpec{Table: bulkTable(t), Columns: querykit.MustCols("id"), ChunkSize: 1}
++	db := &fakeExecer{
++		tags: []pgconn.CommandTag{pgconn.NewCommandTag("INSERT 0 1"), pgconn.NewCommandTag("INSERT 0 1")},
++		errs: []error{nil, errors.New("boom")},
++	}
++	affected, err := querykit.BulkInsert(context.Background(), db, spec, [][]any{{"a"}, {"b"}})
++	require.Error(t, err)
++	require.Equal(t, int64(1), affected)
++	require.Len(t, db.sqls, 2)
++}
++
++// ── test double ─────────────────────────────────────────────────────────────
++
++type fakeExecer struct {
++	sqls []string
++	args [][]any
++	tags []pgconn.CommandTag
++	errs []error
++}
++
++func (f *fakeExecer) Exec(_ context.Context, sql string, args ...any) (pgconn.CommandTag, error) {
++	index := len(f.sqls)
++	f.sqls = append(f.sqls, sql)
++	f.args = append(f.args, args)
++	var tag pgconn.CommandTag
++	if index < len(f.tags) {
++		tag = f.tags[index]
++	}
++	if index < len(f.errs) && f.errs[index] != nil {
++		return tag, f.errs[index]
++	}
++	return tag, nil
++}
+diff --git a/internal/infra/postgres/querykit/crud.go b/internal/infra/postgres/querykit/crud.go
+new file mode 100644
+index 0000000..0dd7717
+--- /dev/null
++++ b/internal/infra/postgres/querykit/crud.go
+@@ -0,0 +1,187 @@
++package querykit
++
++import (
++	"context"
++	"strings"
++
++	"github.com/jackc/pgx/v5/pgconn"
++
++	"github.com/guliangiam/guliangiam/internal/infra/postgres/pgerror"
++	apperrors "github.com/guliangiam/guliangiam/internal/platform/errors"
++)
++
++// Assignment is one SET term of an UPDATE.
++type Assignment struct {
++	column Column
++	value  any
++}
++
++// Assignments accumulates validated SET terms.
++type Assignments struct {
++	items []Assignment
++	err   error
++}
++
++// NewAssignments returns an empty SET list.
++func NewAssignments() *Assignments { return &Assignments{} }
++
++// Set appends `column = $n`. The value is always a bind parameter.
++func (a *Assignments) Set(column string, value any) *Assignments {
++	if a == nil || a.err != nil {
++		return a
++	}
++	col, err := Col(column)
++	if err != nil {
++		a.err = err
++		return a
++	}
++	a.items = append(a.items, Assignment{column: col, value: value})
++	return a
++}
++
++// Err returns the first construction error.
++func (a *Assignments) Err() error {
++	if a == nil {
++		return nil
++	}
++	return a.err
++}
++
++// Len returns the number of SET terms.
++func (a *Assignments) Len() int {
++	if a == nil {
++		return 0
++	}
++	return len(a.items)
++}
++
++// SQL renders the SET list using placeholders that start at startOrdinal.
++func (a *Assignments) SQL(startOrdinal int) (string, []any, int) {
++	if a == nil || len(a.items) == 0 {
++		return "", nil, startOrdinal
++	}
++	parts := make([]string, 0, len(a.items))
++	args := make([]any, 0, len(a.items))
++	ordinal := startOrdinal
++	for _, item := range a.items {
++		parts = append(parts, item.column.String()+" = "+placeholder(ordinal))
++		args = append(args, item.value)
++		ordinal++
++	}
++	return strings.Join(parts, ", "), args, ordinal
++}
++
++// Insert writes one row with an explicit column list.
++func Insert(ctx context.Context, db Execer, table Table, columns []Column, values []any) (pgconn.CommandTag, error) {
++	if table.IsZero() {
++		return pgconn.CommandTag{}, apperrors.NewInternal("querykit: table is required")
++	}
++	if len(columns) == 0 || len(columns) != len(values) {
++		return pgconn.CommandTag{}, apperrors.NewInternal("querykit: insert columns and values must be non-empty and equal in length")
++	}
++	names := make([]string, 0, len(columns))
++	placeholders := make([]string, 0, len(columns))
++	for i, col := range columns {
++		if col.IsZero() {
++			return pgconn.CommandTag{}, apperrors.NewInternal("querykit: zero column in insert list")
++		}
++		names = append(names, col.String())
++		placeholders = append(placeholders, placeholder(i+1))
++	}
++	statement := "INSERT INTO " + table.String() + " (" + strings.Join(names, ", ") + ") VALUES (" + strings.Join(placeholders, ", ") + ")"
++	tag, err := db.Exec(ctx, statement, values...)
++	if err != nil {
++		return tag, mapWriteError(err, table)
++	}
++	return tag, nil
++}
++
++// Update writes the SET list to every row the predicate matches and returns the
++// affected row count.
++//
++// An empty predicate is refused: an UPDATE without WHERE is a full-table write,
++// which is never what a repository means to do.
++func Update(ctx context.Context, db Execer, table Table, sets *Assignments, where *Filter) (int64, error) {
++	statement, args, err := updateStatement(table, sets, where)
++	if err != nil {
++		return 0, err
++	}
++	tag, err := db.Exec(ctx, statement, args...)
++	if err != nil {
++		return 0, mapWriteError(err, table)
++	}
++	return tag.RowsAffected(), nil
++}
++
++// Delete removes every row the predicate matches and returns the affected row
++// count. An empty predicate is refused for the same reason as Update.
++func Delete(ctx context.Context, db Execer, table Table, where *Filter) (int64, error) {
++	statement, args, err := deleteStatement(table, where)
++	if err != nil {
++		return 0, err
++	}
++	tag, err := db.Exec(ctx, statement, args...)
++	if err != nil {
++		return 0, mapWriteError(err, table)
++	}
++	return tag.RowsAffected(), nil
++}
++
++func updateStatement(table Table, sets *Assignments, where *Filter) (string, []any, error) {
++	if table.IsZero() {
++		return "", nil, apperrors.NewInternal("querykit: table is required")
++	}
++	if sets == nil || sets.Len() == 0 {
++		return "", nil, apperrors.NewInternal("querykit: update requires at least one assignment")
++	}
++	if err := sets.Err(); err != nil {
++		return "", nil, err
++	}
++	if where == nil || where.Len() == 0 {
++		return "", nil, apperrors.NewInternal("querykit: update requires a non-empty predicate")
++	}
++	if err := where.Err(); err != nil {
++		return "", nil, err
++	}
++	setClause, args, ordinal := sets.SQL(1)
++	whereClause, whereArgs, _ := where.SQL(ordinal)
++	var sb strings.Builder
++	sb.WriteString("UPDATE ")
++	sb.WriteString(table.String())
++	sb.WriteString(" SET ")
++	sb.WriteString(setClause)
++	sb.WriteString(" WHERE ")
++	sb.WriteString(whereClause)
++	return sb.String(), append(args, whereArgs...), nil
++}
++
++func deleteStatement(table Table, where *Filter) (string, []any, error) {
++	if table.IsZero() {
++		return "", nil, apperrors.NewInternal("querykit: table is required")
++	}
++	if where == nil || where.Len() == 0 {
++		return "", nil, apperrors.NewInternal("querykit: delete requires a non-empty predicate")
++	}
++	if err := where.Err(); err != nil {
++		return "", nil, err
++	}
++	whereClause, args, _ := where.SQL(1)
++	var sb strings.Builder
++	sb.WriteString("DELETE FROM ")
++	sb.WriteString(table.String())
++	sb.WriteString(" WHERE ")
++	sb.WriteString(whereClause)
++	return sb.String(), args, nil
++}
++
++// mapWriteError maps a driver constraint error onto its platform counterpart so
++// a unique/foreign-key/check violation answers 409/422 instead of 500.
++func mapWriteError(err error, table Table) error {
++	if err == nil {
++		return nil
++	}
++	if mapped := pgerror.Map(err); mapped != err {
++		return mapped
++	}
++	return apperrors.WrapInternalf(err, "write %s", table.String())
++}
+diff --git a/internal/infra/postgres/querykit/crud_test.go b/internal/infra/postgres/querykit/crud_test.go
+new file mode 100644
+index 0000000..cc7ed24
+--- /dev/null
++++ b/internal/infra/postgres/querykit/crud_test.go
+@@ -0,0 +1,86 @@
++package querykit_test
++
++import (
++	"context"
++	"errors"
++	"testing"
++
++	"github.com/jackc/pgx/v5/pgconn"
++	"github.com/stretchr/testify/require"
++
++	"github.com/guliangiam/guliangiam/internal/infra/postgres/querykit"
++	apperrors "github.com/guliangiam/guliangiam/internal/platform/errors"
++)
++
++func TestInsertRendersParameterizedStatement(t *testing.T) {
++	db := &fakeExecer{tags: []pgconn.CommandTag{pgconn.NewCommandTag("INSERT 0 1")}}
++	tag, err := querykit.Insert(context.Background(), db, mustTable(t, "users"),
++		querykit.MustCols("id", "username"), []any{"id-1", "admin"})
++	require.NoError(t, err)
++	require.Equal(t, int64(1), tag.RowsAffected())
++	require.Equal(t, "INSERT INTO guliangiam.users (id, username) VALUES ($1, $2)", db.sqls[0])
++	require.Equal(t, []any{"id-1", "admin"}, db.args[0])
++}
++
++func TestInsertRejectsMismatchedValues(t *testing.T) {
++	_, err := querykit.Insert(context.Background(), &fakeExecer{}, mustTable(t, "users"),
++		querykit.MustCols("id", "username"), []any{"id-1"})
++	require.Error(t, err)
++}
++
++func TestAssignmentsRenderSetList(t *testing.T) {
++	clause, args, next := querykit.NewAssignments().
++		Set("display_name", "Admin").
++		Set("revision", 4).
++		SQL(3)
++	require.Equal(t, "display_name = $3, revision = $4", clause)
++	require.Equal(t, []any{"Admin", 4}, args)
++	require.Equal(t, 5, next)
++	require.Error(t, querykit.NewAssignments().Set("bad column", 1).Err())
++}
++
++func TestUpdateRequiresPredicate(t *testing.T) {
++	_, err := querykit.Update(context.Background(), &fakeExecer{}, mustTable(t, "users"),
++		querykit.NewAssignments().Set("revision", 2), querykit.NewFilter())
++	require.Error(t, err)
++
++	_, err = querykit.Update(context.Background(), &fakeExecer{}, mustTable(t, "users"),
++		querykit.NewAssignments(), querykit.NewFilter().Eq("id", "x"))
++	require.Error(t, err)
++}
++
++func TestUpdateRendersSetThenWhere(t *testing.T) {
++	db := &fakeExecer{tags: []pgconn.CommandTag{pgconn.NewCommandTag("UPDATE 1")}}
++	affected, err := querykit.Update(context.Background(), db, mustTable(t, "users"),
++		querykit.NewAssignments().Set("display_name", "Admin"),
++		querykit.NewFilter().Eq("id", "id-1").Eq("organization_id", "org-1"))
++	require.NoError(t, err)
++	require.Equal(t, int64(1), affected)
++	require.Equal(t,
++		"UPDATE guliangiam.users SET display_name = $1 WHERE id = $2 AND organization_id = $3",
++		db.sqls[0])
++	require.Equal(t, []any{"Admin", "id-1", "org-1"}, db.args[0])
++}
++
++func TestDeleteRequiresPredicateAndMapsErrors(t *testing.T) {
++	_, err := querykit.Delete(context.Background(), &fakeExecer{}, mustTable(t, "users"), querykit.NewFilter())
++	require.Error(t, err)
++
++	db := &fakeExecer{errs: []error{errors.New("boom")}}
++	_, err = querykit.Delete(context.Background(), db, mustTable(t, "users"),
++		querykit.NewFilter().Eq("id", "id-1"))
++	require.Error(t, err)
++	var appErr *apperrors.Error
++	require.ErrorAs(t, err, &appErr)
++	require.Equal(t, apperrors.CodeInternal, appErr.Code)
++}
++
++func TestUpdateMapsConstraintViolation(t *testing.T) {
++	db := &fakeExecer{errs: []error{&pgconn.PgError{Code: "23514"}}}
++	_, err := querykit.Update(context.Background(), db, mustTable(t, "users"),
++		querykit.NewAssignments().Set("revision", 2),
++		querykit.NewFilter().Eq("id", "id-1"))
++	var appErr *apperrors.Error
++	require.ErrorAs(t, err, &appErr)
++	require.Equal(t, apperrors.CodeUnprocessableEntity, appErr.Code)
++}
+diff --git a/internal/infra/postgres/querykit/filter.go b/internal/infra/postgres/querykit/filter.go
+new file mode 100644
+index 0000000..b8018db
+--- /dev/null
++++ b/internal/infra/postgres/querykit/filter.go
+@@ -0,0 +1,279 @@
++package querykit
++
++import (
++	"strconv"
++	"strings"
++
++	apperrors "github.com/guliangiam/guliangiam/internal/platform/errors"
++)
++
++// Op is a supported comparison operator. The set is closed on purpose: an
++// operator is a piece of SQL syntax, not a value, so it can never come from a
++// request.
++type Op int
++
++const (
++	OpEq Op = iota
++	OpNe
++	OpGt
++	OpGte
++	OpLt
++	OpLte
++	OpIn
++	OpNotIn
++	OpLike
++	OpILike
++	OpIsNull
++	OpIsNotNull
++
++	// internal renderings, not part of the public operator set
++	opILikeContains
++	opAlwaysFalse
++	opAlwaysTrue
++)
++
++// Condition is one validated predicate term.
++type Condition struct {
++	column Column
++	op     Op
++	values []any
++}
++
++// Filter accumulates conditions and compiles them once into one SQL fragment.
++//
++// The fluent methods record the first error instead of returning one per call,
++// because a repository builds a predicate from several optional request fields
++// and the error belongs to the request, not to each field. Call Err after
++// building; Compile on a failed Filter yields no clause and no args.
++type Filter struct {
++	conds []Condition
++	err   error
++}
++
++// NewFilter returns an empty filter.
++func NewFilter() *Filter { return &Filter{} }
++
++// Add appends one condition. Values are bound as parameters, never inlined.
++func (f *Filter) Add(column string, op Op, values ...any) *Filter {
++	if f == nil || f.err != nil {
++		return f
++	}
++	col, err := Col(column)
++	if err != nil {
++		f.err = err
++		return f
++	}
++	switch op {
++	case OpIsNull, OpIsNotNull:
++		if len(values) != 0 {
++			f.err = apperrors.NewInvalidArgumentf("operator %d on %q takes no value", op, column)
++			return f
++		}
++	case OpIn, OpNotIn:
++		if len(values) == 0 {
++			// An empty IN list is not valid SQL; fold it to a constant so the
++			// caller's "no matching value" intent is preserved.
++			if op == OpIn {
++				f.conds = append(f.conds, Condition{op: opAlwaysFalse})
++			} else {
++				f.conds = append(f.conds, Condition{op: opAlwaysTrue})
++			}
++			return f
++		}
++	default:
++		if len(values) != 1 {
++			f.err = apperrors.NewInvalidArgumentf("operator %d on %q requires exactly one value", op, column)
++			return f
++		}
++	}
++	f.conds = append(f.conds, Condition{column: col, op: op, values: append([]any(nil), values...)})
++	return f
++}
++
++// Eq adds `column = $n`.
++func (f *Filter) Eq(column string, value any) *Filter { return f.Add(column, OpEq, value) }
++
++// EqIf adds `column = $n` only when ok is true.
++func (f *Filter) EqIf(ok bool, column string, value any) *Filter {
++	if !ok {
++		return f
++	}
++	return f.Eq(column, value)
++}
++
++// EqNonEmpty adds `column = $n` only when value is not the empty string. It is
++// the common shape for optional query-string filters: an absent filter arrives
++// as "" and must mean "no restriction", not "match the empty string".
++func (f *Filter) EqNonEmpty(column, value string) *Filter {
++	if value == "" {
++		return f
++	}
++	return f.Eq(column, value)
++}
++
++// EqPtr adds `column = $n` only when the pointer is non-nil and non-empty.
++func (f *Filter) EqPtr(column string, value *string) *Filter {
++	if value == nil || *value == "" {
++		return f
++	}
++	return f.Eq(column, *value)
++}
++
++// Ne adds `column <> $n`.
++func (f *Filter) Ne(column string, value any) *Filter { return f.Add(column, OpNe, value) }
++
++// Gt adds `column > $n`.
++func (f *Filter) Gt(column string, value any) *Filter { return f.Add(column, OpGt, value) }
++
++// Gte adds `column >= $n`.
++func (f *Filter) Gte(column string, value any) *Filter { return f.Add(column, OpGte, value) }
++
++// Lt adds `column < $n`.
++func (f *Filter) Lt(column string, value any) *Filter { return f.Add(column, OpLt, value) }
++
++// Lte adds `column <= $n`.
++func (f *Filter) Lte(column string, value any) *Filter { return f.Add(column, OpLte, value) }
++
++// In adds `column IN ($n, ...)`.
++func (f *Filter) In(column string, values ...any) *Filter { return f.Add(column, OpIn, values...) }
++
++// NotIn adds `column NOT IN ($n, ...)`.
++func (f *Filter) NotIn(column string, values ...any) *Filter {
++	return f.Add(column, OpNotIn, values...)
++}
++
++// Like adds `column LIKE $n`. The caller supplies the pattern (including %).
++func (f *Filter) Like(column, pattern string) *Filter { return f.Add(column, OpLike, pattern) }
++
++// ILike adds `column ILIKE $n`. The caller supplies the pattern.
++func (f *Filter) ILike(column, pattern string) *Filter { return f.Add(column, OpILike, pattern) }
++
++// ILikeContains adds `column ILIKE '%' || $n || '%'`: the value stays a bind
++// parameter, the wildcards stay in the statement text.
++func (f *Filter) ILikeContains(column, value string) *Filter {
++	if f == nil || f.err != nil || value == "" {
++		return f
++	}
++	col, err := Col(column)
++	if err != nil {
++		f.err = err
++		return f
++	}
++	f.conds = append(f.conds, Condition{column: col, op: opILikeContains, values: []any{value}})
++	return f
++}
++
++// IsNull adds `column IS NULL`.
++func (f *Filter) IsNull(column string) *Filter { return f.Add(column, OpIsNull) }
++
++// IsNotNull adds `column IS NOT NULL`.
++func (f *Filter) IsNotNull(column string) *Filter { return f.Add(column, OpIsNotNull) }
++
++// Err returns the first construction error.
++func (f *Filter) Err() error {
++	if f == nil {
++		return nil
++	}
++	return f.err
++}
++
++// Len returns the number of conditions.
++func (f *Filter) Len() int {
++	if f == nil {
++		return 0
++	}
++	return len(f.conds)
++}
++
++// SQL compiles the accumulated conditions into a fragment without the WHERE
++// keyword, using placeholders that start at startOrdinal.
++//
++// It returns the fragment, its bind values and the next free ordinal. An empty
++// or failed filter yields ("", nil, startOrdinal).
++func (f *Filter) SQL(startOrdinal int) (string, []any, int) {
++	if f == nil || f.err != nil || len(f.conds) == 0 {
++		return "", nil, startOrdinal
++	}
++	var sb strings.Builder
++	args := make([]any, 0, len(f.conds))
++	ordinal := startOrdinal
++	for i, cond := range f.conds {
++		if i > 0 {
++			sb.WriteString(" AND ")
++		}
++		switch cond.op {
++		case opAlwaysFalse:
++			sb.WriteString("FALSE")
++		case opAlwaysTrue:
++			sb.WriteString("TRUE")
++		case OpIsNull:
++			sb.WriteString(cond.column.String())
++			sb.WriteString(" IS NULL")
++		case OpIsNotNull:
++			sb.WriteString(cond.column.String())
++			sb.WriteString(" IS NOT NULL")
++		case OpIn, OpNotIn:
++			sb.WriteString(cond.column.String())
++			if cond.op == OpIn {
++				sb.WriteString(" IN (")
++			} else {
++				sb.WriteString(" NOT IN (")
++			}
++			for j, value := range cond.values {
++				if j > 0 {
++					sb.WriteString(", ")
++				}
++				sb.WriteString(placeholder(ordinal))
++				args = append(args, value)
++				ordinal++
++			}
++			sb.WriteString(")")
++		case opILikeContains:
++			sb.WriteString(cond.column.String())
++			sb.WriteString(" ILIKE '%' || ")
++			sb.WriteString(placeholder(ordinal))
++			sb.WriteString(" || '%'")
++			args = append(args, cond.values[0])
++			ordinal++
++		default:
++			sb.WriteString(cond.column.String())
++			sb.WriteString(" ")
++			sb.WriteString(cond.op.render())
++			sb.WriteString(" ")
++			sb.WriteString(placeholder(ordinal))
++			args = append(args, cond.values[0])
++			ordinal++
++		}
++	}
++	if len(args) == 0 {
++		return sb.String(), nil, ordinal
++	}
++	return sb.String(), args, ordinal
++}
++
++// render returns the SQL operator for the scalar comparison operators.
++func (o Op) render() string {
++	switch o {
++	case OpEq:
++		return "="
++	case OpNe:
++		return "<>"
++	case OpGt:
++		return ">"
++	case OpGte:
++		return ">="
++	case OpLt:
++		return "<"
++	case OpLte:
++		return "<="
++	case OpLike:
++		return "LIKE"
++	case OpILike:
++		return "ILIKE"
++	default:
++		return "="
++	}
++}
++
++// placeholder renders a PostgreSQL positional bind parameter.
++func placeholder(ordinal int) string { return "$" + strconv.Itoa(ordinal) }
+diff --git a/internal/infra/postgres/querykit/filter_test.go b/internal/infra/postgres/querykit/filter_test.go
+new file mode 100644
+index 0000000..9dc9e4c
+--- /dev/null
++++ b/internal/infra/postgres/querykit/filter_test.go
+@@ -0,0 +1,96 @@
++package querykit_test
++
++import (
++	"testing"
++
++	"github.com/stretchr/testify/require"
++
++	"github.com/guliangiam/guliangiam/internal/infra/postgres/querykit"
++)
++
++func TestFilterScalarOperators(t *testing.T) {
++	cases := []struct {
++		name   string
++		build  func(f *querykit.Filter)
++		clause string
++		args   []any
++		next   int
++	}{
++		{"eq", func(f *querykit.Filter) { f.Eq("organization_id", "org-1") }, "organization_id = $1", []any{"org-1"}, 2},
++		{"ne", func(f *querykit.Filter) { f.Ne("status", "deleted") }, "status <> $1", []any{"deleted"}, 2},
++		{"gt", func(f *querykit.Filter) { f.Gt("revision", 3) }, "revision > $1", []any{3}, 2},
++		{"gte", func(f *querykit.Filter) { f.Gte("created_at", "2026-01-01") }, "created_at >= $1", []any{"2026-01-01"}, 2},
++		{"lt", func(f *querykit.Filter) { f.Lt("revision", 9) }, "revision < $1", []any{9}, 2},
++		{"lte", func(f *querykit.Filter) { f.Lte("revision", 9) }, "revision <= $1", []any{9}, 2},
++		{"like", func(f *querykit.Filter) { f.Like("name", "adm%") }, "name LIKE $1", []any{"adm%"}, 2},
++		{"ilike", func(f *querykit.Filter) { f.ILike("name", "ADM%") }, "name ILIKE $1", []any{"ADM%"}, 2},
++		{"in", func(f *querykit.Filter) { f.In("status", "a", "b") }, "status IN ($1, $2)", []any{"a", "b"}, 3},
++		{"not in", func(f *querykit.Filter) { f.NotIn("status", "a") }, "status NOT IN ($1)", []any{"a"}, 2},
++		{"is null", func(f *querykit.Filter) { f.IsNull("deleted_at") }, "deleted_at IS NULL", nil, 1},
++		{"is not null", func(f *querykit.Filter) { f.IsNotNull("deleted_at") }, "deleted_at IS NOT NULL", nil, 1},
++		{"ilike contains", func(f *querykit.Filter) { f.ILikeContains("name", "adm") }, "name ILIKE '%' || $1 || '%'", []any{"adm"}, 2},
++	}
++	for _, tc := range cases {
++		t.Run(tc.name, func(t *testing.T) {
++			filter := querykit.NewFilter()
++			tc.build(filter)
++			require.NoError(t, filter.Err())
++			clause, args, next := filter.SQL(1)
++			require.Equal(t, tc.clause, clause)
++			require.Equal(t, tc.args, args)
++			require.Equal(t, tc.next, next)
++		})
++	}
++}
++
++func TestFilterCombinesWithAndAndOrdinalOffset(t *testing.T) {
++	filter := querykit.NewFilter().
++		Eq("organization_id", "org-1").
++		EqNonEmpty("action", "").
++		EqNonEmpty("resource_type", "user").
++		Gte("created_at", 10)
++	require.NoError(t, filter.Err())
++
++	clause, args, next := filter.SQL(3)
++	require.Equal(t, "organization_id = $3 AND resource_type = $4 AND created_at >= $5", clause)
++	require.Equal(t, []any{"org-1", "user", 10}, args)
++	require.Equal(t, 6, next)
++}
++
++func TestFilterEmptyInBecomesConstant(t *testing.T) {
++	filter := querykit.NewFilter().In("id")
++	clause, args, next := filter.SQL(1)
++	require.Equal(t, "FALSE", clause)
++	require.Empty(t, args)
++	require.Equal(t, 1, next)
++
++	filter = querykit.NewFilter().NotIn("id")
++	clause, _, _ = filter.SQL(1)
++	require.Equal(t, "TRUE", clause)
++}
++
++func TestFilterRejectsUnknownColumnAndBadArity(t *testing.T) {
++	require.Error(t, querykit.NewFilter().Eq("bad column", 1).Err())
++	require.Error(t, querykit.NewFilter().Add("name", querykit.OpEq).Err(), "Eq takes exactly one value")
++	require.Error(t, querykit.NewFilter().Add("name", querykit.OpEq, "a", "b").Err(), "Eq takes exactly one value")
++	require.Error(t, querykit.NewFilter().Add("name", querykit.OpIsNull, "x").Err())
++}
++
++func TestFilterEqPtrSkipsNilAndEmpty(t *testing.T) {
++	empty := ""
++	value := "user"
++	filter := querykit.NewFilter().EqPtr("subject", nil).EqPtr("subject", &empty).EqPtr("subject", &value)
++	clause, args, _ := filter.SQL(1)
++	require.Equal(t, "subject = $1", clause)
++	require.Equal(t, []any{"user"}, args)
++}
++
++func TestNilFilterIsEmpty(t *testing.T) {
++	var filter *querykit.Filter
++	clause, args, next := filter.SQL(1)
++	require.Empty(t, clause)
++	require.Nil(t, args)
++	require.Equal(t, 1, next)
++	require.NoError(t, filter.Err())
++	require.Zero(t, filter.Len())
++}
+diff --git a/internal/infra/postgres/querykit/ident.go b/internal/infra/postgres/querykit/ident.go
+new file mode 100644
+index 0000000..ebf934d
+--- /dev/null
++++ b/internal/infra/postgres/querykit/ident.go
+@@ -0,0 +1,144 @@
++// Package querykit is the single assembly point for list/count SELECT statements
++// in the PostgreSQL repositories (DES-011 §2).
++//
++// The problem it removes: a list endpoint used to build its WHERE predicate once
++// for the SELECT and again, by copy-paste, for the COUNT. The two drifted — one
++// copy compared a uuid column against text, another forgot a filter — so the
++// reported total did not describe the returned page. Here the predicate is a
++// value compiled once and used by both statements.
++//
++// Rules this package enforces so a caller cannot bypass them:
++//
++//   - identifiers (table, column) are validated values (`Table`, `Column`), not
++//     raw strings; a caller cannot interpolate a client-supplied column name.
++//   - values always travel as bind parameters; no API accepts a value to inline.
++//   - ORDER BY is either a validated `Order` or a clause checked by
++//     platform/sqlguard before it reaches the statement text.
++//   - LIMIT/OFFSET come from platform/pagination, so the repository-side clamp
++//     cannot diverge from the HTTP middleware's bounds.
++//
++// Scope: PostgreSQL fragments only. The MySQL repositories keep their own SQL
++// through internal/infra/dialect (ADR-023); the two paths do not share strings.
++package querykit
++
++import (
++	"regexp"
++
++	apperrors "github.com/guliangiam/guliangiam/internal/platform/errors"
++)
++
++// identPattern is the allowlist for every identifier this package interpolates.
++// It is deliberately narrower than PostgreSQL's identifier syntax: no quoting,
++// no uppercase, no schema-qualified dots in a single identifier. Anything wider
++// would let a value carry SQL through the identifier slot.
++var identPattern = regexp.MustCompile(`^[a-z_][a-z0-9_]{0,62}$`)
++
++// dynamicIdentPattern is the allowlist for the external-database syncer, whose
++// table and column names come from connector configuration instead of the
++// product schema. It keeps the historical syncer rule (letters, digits,
++// underscores and dots) but bounds the length and rejects anything that could
++// terminate a statement.
++var dynamicIdentPattern = regexp.MustCompile(`^[a-zA-Z_][a-zA-Z0-9_.]{0,127}$`)
++
++// Ident validates a dynamic, possibly schema-qualified identifier.
++//
++// It exists for the few call sites that cannot use Table/Column because the
++// object name is configuration (internal/infra/syncer). Product repositories
++// must use Table and Col instead: this function is deliberately not part of the
++// normal assembly path.
++func Ident(raw string) (string, error) {
++	if !dynamicIdentPattern.MatchString(raw) {
++		return "", apperrors.NewInvalidArgumentf("unsafe SQL identifier: %q", raw)
++	}
++	return raw, nil
++}
++
++// Column is a validated SQL column identifier.
++//
++// It has no exported construction path other than Col/MustCol, so a repository
++// cannot build one from request data without going through validation.
++type Column struct {
++	name string
++}
++
++// Col validates name and returns it as a Column.
++func Col(name string) (Column, error) {
++	if !identPattern.MatchString(name) {
++		return Column{}, apperrors.NewInvalidArgumentf("unsafe SQL column identifier: %q", name)
++	}
++	return Column{name: name}, nil
++}
++
++// MustCol is Col for package-level constants, where an invalid name is a
++// programming error rather than a request error. It panics at init time.
++func MustCol(name string) Column {
++	col, err := Col(name)
++	if err != nil {
++		panic(err)
++	}
++	return col
++}
++
++// String returns the validated identifier.
++func (c Column) String() string { return c.name }
++
++// IsZero reports whether the Column was never initialised.
++func (c Column) IsZero() bool { return c.name == "" }
++
++// Table is a validated, schema-qualified table reference (e.g. guliangiam.users).
++type Table struct {
++	qualified string
++}
++
++// Schema is the only schema a repository reads or writes. Keeping it a
++// constant means a typo cannot silently target another schema on the search
++// path.
++const Schema = "guliangiam"
++
++// NewTable validates both parts and returns the schema-qualified table.
++func NewTable(schema, name string) (Table, error) {
++	if schema != Schema {
++		return Table{}, apperrors.NewInvalidArgumentf("unsupported SQL schema: %q", schema)
++	}
++	if !identPattern.MatchString(name) {
++		return Table{}, apperrors.NewInvalidArgumentf("unsafe SQL table identifier: %q", name)
++	}
++	return Table{qualified: schema + "." + name}, nil
++}
++
++// MustTable is NewTable for package-level constants.
++func MustTable(schema, name string) Table {
++	table, err := NewTable(schema, name)
++	if err != nil {
++		panic(err)
++	}
++	return table
++}
++
++// String returns the validated schema-qualified table name.
++func (t Table) String() string { return t.qualified }
++
++// IsZero reports whether the Table was never initialised.
++func (t Table) IsZero() bool { return t.qualified == "" }
++
++// Cols validates a list of column names.
++func Cols(names ...string) ([]Column, error) {
++	columns := make([]Column, 0, len(names))
++	for _, name := range names {
++		col, err := Col(name)
++		if err != nil {
++			return nil, err
++		}
++		columns = append(columns, col)
++	}
++	return columns, nil
++}
++
++// MustCols is Cols for package-level constants.
++func MustCols(names ...string) []Column {
++	columns, err := Cols(names...)
++	if err != nil {
++		panic(err)
++	}
++	return columns
++}
+diff --git a/internal/infra/postgres/querykit/ident_test.go b/internal/infra/postgres/querykit/ident_test.go
+new file mode 100644
+index 0000000..ccbc876
+--- /dev/null
++++ b/internal/infra/postgres/querykit/ident_test.go
+@@ -0,0 +1,81 @@
++package querykit_test
++
++import (
++	"strings"
++	"testing"
++
++	"github.com/stretchr/testify/require"
++
++	"github.com/guliangiam/guliangiam/internal/infra/postgres/querykit"
++)
++
++func TestColAcceptsAllowlistedIdentifiers(t *testing.T) {
++	for _, name := range []string{"id", "organization_id", "created_at", "a1", "_private"} {
++		col, err := querykit.Col(name)
++		require.NoError(t, err, name)
++		require.Equal(t, name, col.String())
++	}
++}
++
++func TestColRejectsUnsafeIdentifiers(t *testing.T) {
++	cases := []string{
++		"",
++		"Users",                 // uppercase would need quoting
++		"users; DROP TABLE x",   // statement separator
++		"users--",               // comment
++		"guliangiam.users",      // qualified name belongs in Table
++		"1column",               // leading digit
++		"col name",              // space
++		"name'",                 // quote
++		strings.Repeat("a", 64), // longer than NAMEDATALEN
++		"col\x00",               // NUL
++	}
++	for _, name := range cases {
++		_, err := querykit.Col(name)
++		require.Error(t, err, name)
++	}
++}
++
++func TestNewTableValidatesBothParts(t *testing.T) {
++	table, err := querykit.NewTable("guliangiam", "users")
++	require.NoError(t, err)
++	require.Equal(t, "guliangiam.users", table.String())
++	require.False(t, table.IsZero())
++
++	_, err = querykit.NewTable("guliangiam", "users; DROP TABLE users")
++	require.Error(t, err)
++	_, err = querykit.NewTable("public", "users")
++	require.Error(t, err, "only the product schema is allowed by convention")
++}
++
++func TestZeroValues(t *testing.T) {
++	var col querykit.Column
++	require.True(t, col.IsZero())
++	require.Empty(t, col.String())
++
++	var table querykit.Table
++	require.True(t, table.IsZero())
++}
++
++func TestColsAndMustCols(t *testing.T) {
++	cols, err := querykit.Cols("id", "name")
++	require.NoError(t, err)
++	require.Len(t, cols, 2)
++
++	_, err = querykit.Cols("id", "bad name")
++	require.Error(t, err)
++
++	require.Len(t, querykit.MustCols("id", "name"), 2)
++}
++
++func TestIdentAllowsConfiguredDottedNames(t *testing.T) {
++	for _, name := range []string{"users", "public.users", "team_2026.members_archive"} {
++		validated, err := querykit.Ident(name)
++		require.NoError(t, err, name)
++		require.Equal(t, name, validated)
++	}
++	for _, name := range []string{"", "users; DROP TABLE users", "users --", "users'", strings.Repeat("a", 129)} {
++		_, err := querykit.Ident(name)
++		require.Error(t, err, name)
++	}
++}
+diff --git a/internal/infra/postgres/querykit/order.go b/internal/infra/postgres/querykit/order.go
+new file mode 100644
+index 0000000..d848822
+--- /dev/null
++++ b/internal/infra/postgres/querykit/order.go
+@@ -0,0 +1,81 @@
++package querykit
++
++import (
++	"strings"
++
++	apperrors "github.com/guliangiam/guliangiam/internal/platform/errors"
++	platformsorting "github.com/guliangiam/guliangiam/internal/platform/sorting"
++	"github.com/guliangiam/guliangiam/internal/platform/sqlguard"
++)
++
++// Direction is platform/sorting's validated direction. Re-exported so a caller
++// does not have to import two packages for one clause.
++type Direction = platformsorting.Direction
++
++const (
++	// Ascending is ASC.
++	Ascending = platformsorting.Ascending
++	// Descending is DESC.
++	Descending = platformsorting.Descending
++)
++
++// OrderTerm is one validated ORDER BY term.
++type OrderTerm struct {
++	column    Column
++	direction Direction
++}
++
++// Order accumulates validated ORDER BY terms.
++//
++// A caller that already resolved a sort whitelist through platform/sorting can
++// pass the produced clause as Query.OrderBy instead; this type exists for
++// repository-owned, fixed ordering where no client input is involved.
++type Order struct {
++	terms []OrderTerm
++	err   error
++}
++
++// NewOrder returns an empty order.
++func NewOrder() *Order { return &Order{} }
++
++// Add appends a term. The direction must be Ascending or Descending.
++func (o *Order) Add(column string, direction Direction) *Order {
++	if o == nil || o.err != nil {
++		return o
++	}
++	col, err := Col(column)
++	if err != nil {
++		o.err = err
++		return o
++	}
++	if direction != Ascending && direction != Descending {
++		o.err = apperrors.NewInvalidArgumentf("order direction must be ASC or DESC, got %q", direction)
++		return o
++	}
++	o.terms = append(o.terms, OrderTerm{column: col, direction: direction})
++	return o
++}
++
++// Err returns the first construction error.
++func (o *Order) Err() error {
++	if o == nil {
++		return nil
++	}
++	return o.err
++}
++
++// SQL renders "ORDER BY col ASC, ..." or "" when no term was added.
++func (o *Order) SQL() (string, error) {
++	if o == nil || o.err != nil || len(o.terms) == 0 {
++		return "", o.Err()
++	}
++	parts := make([]string, 0, len(o.terms))
++	for _, term := range o.terms {
++		parts = append(parts, term.column.String()+" "+string(term.direction))
++	}
++	clause := "ORDER BY " + strings.Join(parts, ", ")
++	if err := sqlguard.ValidOrderByClause(clause); err != nil {
++		return "", apperrors.NewInternal("sql guard violation: " + err.Error())
++	}
++	return clause, nil
++}
+diff --git a/internal/infra/postgres/querykit/page.go b/internal/infra/postgres/querykit/page.go
+new file mode 100644
+index 0000000..2adb5fb
+--- /dev/null
++++ b/internal/infra/postgres/querykit/page.go
+@@ -0,0 +1,38 @@
++package querykit
++
++import (
++	platformpagination "github.com/guliangiam/guliangiam/internal/platform/pagination"
++)
++
++// Page is the validated page window of a list query. It delegates every bound
++// to platform/pagination so the repository-side clamp and the HTTP middleware
++// cannot disagree about what pageSize means (手册 4.7.1).
++//
++// The zero value is "page 1, default size", which is what a caller that forgot
++// to set a window should get.
++type Page struct {
++	number int
++	size   int
++}
++
++// NewPage clamps both inputs onto the served range.
++func NewPage(number, size int) Page {
++	return Page{number: platformpagination.ClampPage(number), size: platformpagination.ClampPageSize(size)}
++}
++
++// Number returns the 1-based page number.
++func (p Page) Number() int { return platformpagination.ClampPage(p.number) }
++
++// Size returns the applied page size.
++func (p Page) Size() int { return platformpagination.ClampPageSize(p.size) }
++
++// Offset returns the zero-based row offset computed from the same clamped size
++// that SQL() binds as LIMIT.
++func (p Page) Offset() int { return platformpagination.Offset(p.number, p.size) }
++
++// SQL renders " LIMIT $n OFFSET $m" and binds the values. Both are parameters,
++// not literals, so a page window can never carry SQL text.
++func (p Page) SQL(nextOrdinal int) (string, []any, int) {
++	return " LIMIT " + placeholder(nextOrdinal) + " OFFSET " + placeholder(nextOrdinal+1),
++		[]any{p.Size(), p.Offset()}, nextOrdinal + 2
++}
+diff --git a/internal/infra/postgres/querykit/query.go b/internal/infra/postgres/querykit/query.go
+new file mode 100644
+index 0000000..482b840
+--- /dev/null
++++ b/internal/infra/postgres/querykit/query.go
+@@ -0,0 +1,207 @@
++package querykit
++
++import (
++	"context"
++	"errors"
++	"strings"
++
++	"github.com/jackc/pgx/v5"
++	"github.com/jackc/pgx/v5/pgconn"
++
++	"github.com/guliangiam/guliangiam/internal/infra/postgres/pgerror"
++	apperrors "github.com/guliangiam/guliangiam/internal/platform/errors"
++	"github.com/guliangiam/guliangiam/internal/platform/sqlguard"
++)
++
++// Querier is the read surface a repository has: a pool, a transaction, or the
++// test double both satisfy it structurally.
++type Querier interface {
++	Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error)
++	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
++}
++
++// Execer is the write surface.
++type Execer interface {
++	Exec(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error)
++}
++
++// DB is the full surface. shared.DBTX satisfies it.
++type DB interface {
++	Querier
++	Execer
++}
++
++// Query describes one list read: explicit columns, one table, one predicate,
++// optional order and optional page window.
++//
++// Columns is a required, explicit list: SELECT * is not expressible, so adding
++// a column to a table cannot silently change a response contract.
++type Query struct {
++	Table   Table
++	Columns []Column
++	Filter  *Filter
++	// OrderBy is either an Order().SQL() clause or a platform/sorting Resolve
++	// result. It is re-validated here, so a caller that skipped the whitelist
++	// still cannot inject SQL.
++	OrderBy string
++	// Page bounds the result. Nil means "no LIMIT": only for single-row reads
++	// and internal scans, never for an HTTP list.
++	Page *Page
++}
++
++// Validate checks the structural parts of the query.
++func (q Query) Validate() error {
++	if q.Table.IsZero() {
++		return apperrors.NewInternal("querykit: table is required")
++	}
++	if len(q.Columns) == 0 {
++		return apperrors.NewInternal("querykit: explicit columns are required")
++	}
++	if err := q.Filter.Err(); err != nil {
++		return err
++	}
++	if q.OrderBy != "" {
++		if err := sqlguard.ValidOrderByClause(q.OrderBy); err != nil {
++			return apperrors.NewInternal("sql guard violation: " + err.Error())
++		}
++	}
++	for _, col := range q.Columns {
++		if col.IsZero() {
++			return apperrors.NewInternal("querykit: zero column in select list")
++		}
++	}
++	return nil
++}
++
++// SelectSQL renders the list statement and its bind values.
++func (q Query) SelectSQL() (string, []any, error) {
++	if err := q.Validate(); err != nil {
++		return "", nil, err
++	}
++	var sb strings.Builder
++	sb.WriteString("SELECT ")
++	parts := make([]string, 0, len(q.Columns))
++	for _, col := range q.Columns {
++		parts = append(parts, col.String())
++	}
++	sb.WriteString(strings.Join(parts, ", "))
++	sb.WriteString(" FROM ")
++	sb.WriteString(q.Table.String())
++
++	where, args, ordinal := q.Filter.SQL(1)
++	if where != "" {
++		sb.WriteString(" WHERE ")
++		sb.WriteString(where)
++	}
++	if q.OrderBy != "" {
++		sb.WriteString(" ")
++		sb.WriteString(q.OrderBy)
++	}
++	if q.Page != nil {
++		limit, pageArgs, _ := q.Page.SQL(ordinal)
++		sb.WriteString(limit)
++		args = append(args, pageArgs...)
++	}
++	return sb.String(), args, nil
++}
++
++// CountSQL renders the COUNT statement that matches SelectSQL's predicate. It is
++// built from the same Filter value, so the two statements cannot drift.
++func (q Query) CountSQL() (string, []any, error) {
++	if err := q.Validate(); err != nil {
++		return "", nil, err
++	}
++	var sb strings.Builder
++	sb.WriteString("SELECT count(*) FROM ")
++	sb.WriteString(q.Table.String())
++	where, args, _ := q.Filter.SQL(1)
++	if where != "" {
++		sb.WriteString(" WHERE ")
++		sb.WriteString(where)
++	}
++	return sb.String(), args, nil
++}
++
++// Result is one list read: the page and the total the page was cut from.
++type Result[T any] struct {
++	Items []T
++	Total int64
++}
++
++// List executes the page and then the matching count.
++//
++// The rows.Err() check after the loop is what separates "the query returned N
++// rows" from "the query failed after N rows"; without it a dropped connection
++// mid-stream is reported as a successful, short result.
++func List[T any](ctx context.Context, db Querier, q Query, scan func(pgx.Rows) (T, error)) (Result[T], error) {
++	var zero Result[T]
++	statement, args, err := q.SelectSQL()
++	if err != nil {
++		return zero, err
++	}
++	rows, err := db.Query(ctx, statement, args...)
++	if err != nil {
++		return zero, mapReadError(err, q.Table)
++	}
++	defer rows.Close()
++
++	items := make([]T, 0)
++	for rows.Next() {
++		item, scanErr := scan(rows)
++		if scanErr != nil {
++			return zero, mapReadError(scanErr, q.Table)
++		}
++		items = append(items, item)
++	}
++	if rowsErr := rows.Err(); rowsErr != nil {
++		return zero, mapReadError(rowsErr, q.Table)
++	}
++
++	countStatement, countArgs, err := q.CountSQL()
++	if err != nil {
++		return zero, err
++	}
++	var total int64
++	if err := db.QueryRow(ctx, countStatement, countArgs...).Scan(&total); err != nil {
++		return zero, mapReadError(err, q.Table)
++	}
++	return Result[T]{Items: items, Total: total}, nil
++}
++
++// Get executes a single-row read. pgx.ErrNoRows becomes the platform NotFound,
++// so the transport layer answers 404 without every repository repeating the
++// translation.
++func Get[T any](ctx context.Context, db Querier, q Query, scan func(pgx.Row) (T, error)) (T, error) {
++	var zero T
++	withoutPage := q
++	withoutPage.Page = nil
++	statement, args, err := withoutPage.SelectSQL()
++	if err != nil {
++		return zero, err
++	}
++	item, err := scan(db.QueryRow(ctx, statement, args...))
++	if err != nil {
++		if err == pgx.ErrNoRows {
++			return zero, apperrors.NewNotFoundf("%s not found", q.Table.String())
++		}
++		return zero, mapReadError(err, q.Table)
++	}
++	return item, nil
++}
++
++// mapReadError turns a driver-level constraint/cast error into its platform
++// counterpart and keeps everything else as an internal error with the table in
++// the message.
++func mapReadError(err error, table Table) error {
++	if err == nil {
++		return nil
++	}
++	var appErr *apperrors.Error
++	if errors.As(err, &appErr) {
++		return err
++	}
++	if mapped := pgerror.Map(err); mapped != err {
++		return mapped
++	}
++	return apperrors.WrapInternalf(err, "query %s", table.String())
++}
+diff --git a/internal/infra/postgres/querykit/query_test.go b/internal/infra/postgres/querykit/query_test.go
+new file mode 100644
+index 0000000..a920326
+--- /dev/null
++++ b/internal/infra/postgres/querykit/query_test.go
+@@ -0,0 +1,267 @@
++package querykit_test
++
++import (
++	"context"
++	"errors"
++	"testing"
++
++	"github.com/jackc/pgx/v5"
++	"github.com/jackc/pgx/v5/pgconn"
++	"github.com/jackc/pgx/v5/pgtype"
++	"github.com/stretchr/testify/require"
++
++	"github.com/guliangiam/guliangiam/internal/infra/postgres/querykit"
++	apperrors "github.com/guliangiam/guliangiam/internal/platform/errors"
++)
++
++func mustTable(t *testing.T, name string) querykit.Table {
++	t.Helper()
++	table, err := querykit.NewTable("guliangiam", name)
++	require.NoError(t, err)
++	return table
++}
++
++func TestQuerySelectAndCountShareTheSamePredicate(t *testing.T) {
++	subject := "user-1"
++	page := querykit.NewPage(2, 25)
++	q := querykit.Query{
++		Table:   mustTable(t, "metering_events"),
++		Columns: querykit.MustCols("id", "organization_id", "subject"),
++		Filter:  querykit.NewFilter().Eq("organization_id", "org-1").EqPtr("subject", &subject),
++		OrderBy: "ORDER BY occurred_at DESC, id ASC",
++		Page:    &page,
++	}
++
++	selectSQL, selectArgs, err := q.SelectSQL()
++	require.NoError(t, err)
++	require.Equal(t, "SELECT id, organization_id, subject FROM guliangiam.metering_events"+
++		" WHERE organization_id = $1 AND subject = $2 ORDER BY occurred_at DESC, id ASC LIMIT $3 OFFSET $4", selectSQL)
++	require.Equal(t, []any{"org-1", "user-1", 25, 25}, selectArgs)
++
++	countSQL, countArgs, err := q.CountSQL()
++	require.NoError(t, err)
++	require.Equal(t, "SELECT count(*) FROM guliangiam.metering_events WHERE organization_id = $1 AND subject = $2", countSQL)
++	require.Equal(t, selectArgs[:len(countArgs)], countArgs, "count args must be the select predicate args")
++}
++
++func TestQueryPageBoundsAreClamped(t *testing.T) {
++	cases := []struct {
++		page     int
++		size     int
++		wantSQL  string
++		wantArgs []any
++	}{
++		{0, 0, " LIMIT $1 OFFSET $2", []any{20, 0}},
++		{1, 5, " LIMIT $1 OFFSET $2", []any{5, 0}},
++		{3, 999, " LIMIT $1 OFFSET $2", []any{100, 200}},
++		{2, 20, " LIMIT $1 OFFSET $2", []any{20, 20}},
++	}
++	for _, tc := range cases {
++		page := querykit.NewPage(tc.page, tc.size)
++		clause, args, next := page.SQL(1)
++		require.Equal(t, tc.wantSQL, clause)
++		require.Equal(t, tc.wantArgs, args)
++		require.Equal(t, 3, next)
++	}
++}
++
++func TestQueryRejectsIncompleteOrUnsafeSpecs(t *testing.T) {
++	table := mustTable(t, "users")
++	columns := querykit.MustCols("id")
++
++	_, _, err := querykit.Query{Table: table, Columns: columns, OrderBy: "ORDER BY id; DROP TABLE users"}.SelectSQL()
++	require.Error(t, err, "order clause must be re-validated")
++
++	_, _, err = querykit.Query{Table: table}.SelectSQL()
++	require.Error(t, err, "explicit columns are required")
++
++	_, _, err = querykit.Query{Columns: columns}.SelectSQL()
++	require.Error(t, err, "table is required")
++
++	_, _, err = querykit.Query{Table: table, Columns: columns, Filter: querykit.NewFilter().Eq("bad column", 1)}.SelectSQL()
++	require.Error(t, err, "filter error must surface")
++}
++
++func TestListReturnsItemsAndTotal(t *testing.T) {
++	db := &fakeDB{
++		rows:     newMockRows([][]any{{"id-1"}, {"id-2"}}),
++		countRow: newMockRow([]any{int64(7)}),
++	}
++	page := querykit.NewPage(1, 2)
++	result, err := querykit.List(context.Background(), db, querykit.Query{
++		Table:   mustTable(t, "users"),
++		Columns: querykit.MustCols("id"),
++		Page:    &page,
++	}, func(rows pgx.Rows) (string, error) {
++		var id string
++		return id, rows.Scan(&id)
++	})
++	require.NoError(t, err)
++	require.Equal(t, []string{"id-1", "id-2"}, result.Items)
++	require.Equal(t, int64(7), result.Total)
++	require.Equal(t, "SELECT id FROM guliangiam.users LIMIT $1 OFFSET $2", db.querySQL)
++	require.Equal(t, "SELECT count(*) FROM guliangiam.users", db.countSQL)
++}
++
++func TestListPropagatesQueryCountAndRowsErrors(t *testing.T) {
++	q := querykit.Query{Table: mustTable(t, "users"), Columns: querykit.MustCols("id")}
++	scan := func(rows pgx.Rows) (string, error) {
++		var id string
++		return id, rows.Scan(&id)
++	}
++
++	_, err := querykit.List(context.Background(), &fakeDB{queryErr: errors.New("boom")}, q, scan)
++	require.Error(t, err)
++
++	_, err = querykit.List(context.Background(), &fakeDB{rows: newMockRows(nil), countErr: errors.New("boom")}, q, scan)
++	require.Error(t, err)
++
++	rowsWithErr := newMockRows(nil)
++	rowsWithErr.err = errors.New("connection lost")
++	_, err = querykit.List(context.Background(), &fakeDB{rows: rowsWithErr, countRow: newMockRow([]any{int64(0)})}, q, scan)
++	require.ErrorContains(t, err, "connection lost", "a stream error must not look like a short result")
++}
++
++func TestGetMapsNoRowsToNotFound(t *testing.T) {
++	q := querykit.Query{Table: mustTable(t, "users"), Columns: querykit.MustCols("id")}
++	_, err := querykit.Get(context.Background(), &fakeDB{row: newMockRowErr(pgx.ErrNoRows)}, q, func(row pgx.Row) (string, error) {
++		var id string
++		return id, row.Scan(&id)
++	})
++	require.Error(t, err)
++	var appErr *apperrors.Error
++	require.ErrorAs(t, err, &appErr)
++	require.Equal(t, apperrors.CodeNotFound, appErr.Code)
++}
++
++func TestMapReadErrorKeepsDriverConstraints(t *testing.T) {
++	q := querykit.Query{Table: mustTable(t, "users"), Columns: querykit.MustCols("id")}
++	unique := &pgconn.PgError{Code: "23505", ConstraintName: "uq_users_username"}
++	_, err := querykit.Get(context.Background(), &fakeDB{row: newMockRowErr(unique)}, q, func(row pgx.Row) (string, error) {
++		var id string
++		return id, row.Scan(&id)
++	})
++	var appErr *apperrors.Error
++	require.ErrorAs(t, err, &appErr)
++	require.Equal(t, apperrors.CodeConflict, appErr.Code)
++}
++
++// ── test doubles ────────────────────────────────────────────────────────────
++
++type fakeDB struct {
++	querySQL string
++	queryArg []any
++	queryErr error
++
++	countSQL string
++	countArg []any
++	countRow pgx.Row
++	countErr error
++
++	row pgx.Row
++
++	rows pgx.Rows
++}
++
++func (f *fakeDB) Query(_ context.Context, sql string, args ...any) (pgx.Rows, error) {
++	f.querySQL, f.queryArg = sql, args
++	if f.queryErr != nil {
++		return nil, f.queryErr
++	}
++	if f.rows == nil {
++		return newMockRows(nil), nil
++	}
++	return f.rows, nil
++}
++
++func (f *fakeDB) QueryRow(_ context.Context, sql string, args ...any) pgx.Row {
++	if f.querySQL == "" {
++		f.querySQL, f.queryArg = sql, args
++		return f.row
++	}
++	f.countSQL, f.countArg = sql, args
++	if f.countErr != nil {
++		return newMockRowErr(f.countErr)
++	}
++	if f.countRow == nil {
++		return newMockRow([]any{int64(0)})
++	}
++	return f.countRow
++}
++
++func (f *fakeDB) Exec(_ context.Context, _ string, _ ...any) (pgconn.CommandTag, error) {
++	return pgconn.CommandTag{}, nil
++}
++
++type mockRows struct {
++	rows [][]any
++	idx  int
++	err  error
++}
++
++func newMockRows(rows [][]any) *mockRows { return &mockRows{rows: rows} }
++
++func (r *mockRows) Close()                                       {}
++func (r *mockRows) Err() error                                   { return r.err }
++func (r *mockRows) CommandTag() pgconn.CommandTag                { return pgconn.CommandTag{} }
++func (r *mockRows) FieldDescriptions() []pgconn.FieldDescription { return nil }
++func (r *mockRows) TypeMap() *pgtype.Map                         { return nil }
++func (r *mockRows) Values() ([]any, error)                       { return r.rows[r.idx-1], nil }
++func (r *mockRows) RawValues() [][]byte                          { return nil }
++func (r *mockRows) Conn() *pgx.Conn                              { return nil }
++
++func (r *mockRows) Next() bool {
++	if r.idx < len(r.rows) {
++		r.idx++
++		return true
++	}
++	return false
++}
++
++func (r *mockRows) Scan(dest ...any) error {
++	if r.idx == 0 || r.idx > len(r.rows) {
++		return errors.New("no row to scan")
++	}
++	row := r.rows[r.idx-1]
++	for i, d := range dest {
++		if i >= len(row) {
++			return errors.New("not enough values")
++		}
++		if row[i] == nil {
++			continue
++		}
++		switch v := row[i].(type) {
++		case string:
++			*d.(*string) = v
++		case int64:
++			*d.(*int64) = v
++		}
++	}
++	return nil
++}
++
++type mockRow struct {
++	values []any
++	err    error
++}
++
++func newMockRow(values []any) *mockRow { return &mockRow{values: values} }
++func newMockRowErr(err error) *mockRow { return &mockRow{err: err} }
++
++func (r *mockRow) Scan(dest ...any) error {
++	if r.err != nil {
++		return r.err
++	}
++	if len(dest) > len(r.values) {
++		return errors.New("not enough values")
++	}
++	for i, d := range dest {
++		switch v := r.values[i].(type) {
++		case string:
++			*d.(*string) = v
++		case int64:
++			*d.(*int64) = v
++		}
++	}
++	return nil
++}
+diff --git a/internal/infra/syncer/database_syncer.go b/internal/infra/syncer/database_syncer.go
+index 6361df8..e54326e 100644
+--- a/internal/infra/syncer/database_syncer.go
++++ b/internal/infra/syncer/database_syncer.go
+@@ -4,23 +4,15 @@ import (
+ 	"context"
+ 	"database/sql"
+ 	"fmt"
+-	"regexp"
+ 	"strings"
+ 	"time"
+ 
++	"github.com/guliangiam/guliangiam/internal/infra/postgres/querykit"
+ 	apperrors "github.com/guliangiam/guliangiam/internal/platform/errors"
+ 
+ 	_ "github.com/jackc/pgx/v5/stdlib" // needed for database/sql driver registration
+ )
+ 
+-// validIdentifier matches safe SQL identifiers (letters, digits, underscores, dots for schema.table).
+-var validIdentifier = regexp.MustCompile(`^[a-zA-Z_][a-zA-Z0-9_.]*$`)
+-
+-// isValidIdentifier checks that a SQL identifier contains only safe characters.
+-func isValidIdentifier(name string) bool {
+-	return validIdentifier.MatchString(name)
+-}
+-
+ // DatabaseSyncer syncs users and groups from an external database.
+ // It supports bidirectional sync with field mapping and incremental sync based on updated_at.
+ type DatabaseSyncer struct{}
+@@ -219,23 +211,27 @@ func (s *DatabaseSyncer) connect(config *SyncerConfig) (*sql.DB, error) {
+ func (s *DatabaseSyncer) buildUserQuery(config *SyncerConfig) (queryOut string, argsOut []interface{}, err error) {
+ 	table := "users"
+ 	if config.Filter != "" {
+-		if !isValidIdentifier(config.Filter) {
+-			return "", nil, apperrors.NewInvalidArgumentf("invalid table name: %q", config.Filter)
++		validated, err := querykit.Ident(config.Filter)
++		if err != nil {
++			return "", nil, err
+ 		}
+-		table = config.Filter
++		table = validated
+ 	}
+ 
+ 	var fields []string
+ 	for src := range config.AttributeMap {
+-		if !isValidIdentifier(src) {
+-			return "", nil, apperrors.NewInvalidArgumentf("invalid column name: %q", src)
++		validated, err := querykit.Ident(src)
++		if err != nil {
++			return "", nil, err
+ 		}
+-		fields = append(fields, fmt.Sprintf("%q", src))
++		fields = append(fields, fmt.Sprintf("%q", validated))
+ 	}
+ 	if len(fields) == 0 {
+ 		fields = []string{"id", "username", "display_name", "email", "phone", "updated_at"}
+ 	}
+ 
++	// The identifiers above are validated by querykit.Ident; only this external
++	// connector assembles object names dynamically (DES-011 §2.2).
+ 	query := fmt.Sprintf("SELECT %s FROM %s", strings.Join(fields, ", "), table)
+ 	var args []interface{}
+ 
+@@ -252,12 +248,14 @@ func (s *DatabaseSyncer) buildUserQuery(config *SyncerConfig) (queryOut string,
+ func (s *DatabaseSyncer) buildGroupQuery(config *SyncerConfig) (queryOut string, argsOut []interface{}, err error) {
+ 	table := "groups"
+ 	if config.Filter != "" {
+-		if !isValidIdentifier(config.Filter) {
+-			return "", nil, apperrors.NewInvalidArgumentf("invalid table name: %q", config.Filter)
++		validated, err := querykit.Ident(config.Filter)
++		if err != nil {
++			return "", nil, err
+ 		}
+-		table = config.Filter
++		table = validated
+ 	}
+ 
++	// See buildUserQuery: the table identifier is validated by querykit.Ident.
+ 	query := fmt.Sprintf("SELECT id, name, display_name, description, parent_id, updated_at FROM %s", table)
+ 	var args []interface{}
+ 
+diff --git a/internal/infra/syncer/database_syncer_test.go b/internal/infra/syncer/database_syncer_test.go
+index 7549199..0577f56 100644
+--- a/internal/infra/syncer/database_syncer_test.go
++++ b/internal/infra/syncer/database_syncer_test.go
+@@ -6,6 +6,8 @@ import (
+ 
+ 	"github.com/stretchr/testify/assert"
+ 	"github.com/stretchr/testify/require"
++
++	"github.com/guliangiam/guliangiam/internal/infra/postgres/querykit"
+ )
+ 
+ func TestDatabaseSyncer_IsValidIdentifier(t *testing.T) {
+@@ -28,7 +30,8 @@ func TestDatabaseSyncer_IsValidIdentifier(t *testing.T) {
+ 
+ 	for _, tc := range tests {
+ 		t.Run(tc.name, func(t *testing.T) {
+-			assert.Equal(t, tc.expected, isValidIdentifier(tc.input))
++			_, err := querykit.Ident(tc.input)
++			assert.Equal(t, tc.expected, err == nil)
+ 		})
+ 	}
+ }

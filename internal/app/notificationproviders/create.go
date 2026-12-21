@@ -21,13 +21,20 @@ func (s Service) CreateNotificationProvider(ctx context.Context, command CreateN
 			return err
 		}
 
+		ip, userAgent, surface, requestID, traceID := command.Actor.auditFields()
 		if err := s.embedAuditEvent(
 			tx, ctx,
-			"", "", "", "", "",
-			provider.OrganizationID, "",
+			ip, userAgent, surface, requestID, traceID,
+			provider.OrganizationID, command.Actor.ID,
 			"notificationproviders.created", "notificationproviders", provider.ID,
 			"notificationproviders", "notificationproviders.created",
-			map[string]any{},
+			map[string]any{
+				"name":         provider.Name,
+				"providerType": provider.ProviderType,
+				"isEnabled":    provider.IsEnabled,
+				// 只记录凭据键名，绝不记录 secret 值。
+				"secretKeys": auditSecretNames(provider.Secrets),
+			},
 		); err != nil {
 			return err
 		}

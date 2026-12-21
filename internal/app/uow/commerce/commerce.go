@@ -84,7 +84,9 @@ func (v view) Products() products.Repository {
 }
 
 func (v view) Subscriptions() subscriptions.Repository {
-	if c, ok := v.Accessors.(interface{ Subscriptions() subscriptions.Repository }); ok {
+	if c, ok := v.Accessors.(interface {
+		Subscriptions() subscriptions.Repository
+	}); ok {
 		return c.Subscriptions()
 	}
 	panic("uow/commerce: underlying unit of work does not expose Subscriptions")
@@ -107,7 +109,9 @@ func (v view) CouponUsages() coupons.CouponUsageRepository {
 }
 
 func (v view) Transactions() transactions.Repository {
-	if c, ok := v.Accessors.(interface{ Transactions() transactions.Repository }); ok {
+	if c, ok := v.Accessors.(interface {
+		Transactions() transactions.Repository
+	}); ok {
 		return c.Transactions()
 	}
 	panic("uow/commerce: underlying unit of work does not expose Transactions")

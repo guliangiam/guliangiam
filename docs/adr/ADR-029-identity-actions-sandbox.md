@@ -5,7 +5,7 @@ version: 1.0.0
 status: draft
 owner: 架构负责人
 approver: null
-baseline: b90e114
+baseline: e62079af
 upstream: []
 downstream: []
 related: [internal/app/actions/dispatcher.go, internal/app/actions/wasm_executor.go, internal/app/actions/proxy.go, internal/transport/http/api/v1/actions/routes.go, contracts/schema/80_governance.yaml]

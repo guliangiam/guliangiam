@@ -1,5 +1,5 @@
 import { Fragment, type ComponentType } from "react";
-import { Form, Input, type FormInstance } from "antd";
+import { Form, Input, type FormInstance, Alert } from "antd";
 import { useTranslation } from "react-i18next";
 import type { CaptchaState } from "@/shared/hooks/useCaptchaFlow";
 import type { CaptchaSendGate } from "@/shared/hooks/useCaptchaSendGate";
@@ -17,6 +17,7 @@ import {
   isSigninItemShown,
 } from "@/shared/lib/auth-signin-items";
 import type { ProviderSigninOption } from "@/shared/lib/auth-provider-signin";
+import type { SigninStateProjection } from "@/shared/lib/signin-state";
 import type { DirectAuthProvider } from "@/shared/lib/provider-auth";
 import type { ApplicationItem } from "@/shared/types/domain";
 import {
@@ -87,6 +88,8 @@ export type SigninFormAuthState = {
   showSelectOrganization: boolean;
   signinItems: SigninItemConfig[];
   signinMethodTabs: SigninMethodTab[];
+  /** 四态投影（DES-015 §4.5）：口令可见性、停用态与 MFA 要求都来自它。 */
+  signinState: SigninStateProjection;
   signupUrl: string | null;
   termsOfUseEnabled: boolean;
 };
@@ -168,6 +171,7 @@ export function LoginSigninForm(props: LoginSigninFormProps) {
     showSelectOrganization,
     signinItems,
     signinMethodTabs,
+    signinState,
     signupUrl,
     termsOfUseEnabled,
   } = authState;
@@ -215,7 +219,7 @@ export function LoginSigninForm(props: LoginSigninFormProps) {
     // 服务端强制的发码门（EnforceCaptchaForCodeDelivery）不看应用登录项：隐藏 Captcha
     // 只会让用户答不了题、发不出码，所以 captchaRequired 为真时出题入口必须保留。
     if (
-      !isSigninItemShown(item) &&
+      !isSigninItemShown(item, { passwordAllowed: signinState.passwordAllowed }) &&
       item.name !== "Forgot password?" &&
       !(item.name === "Captcha" && captchaRequired)
     ) {
@@ -432,11 +436,25 @@ export function LoginSigninForm(props: LoginSigninFormProps) {
         signinMethodTabsCount={signinMethodTabs.length}
       />
 
-      {signinItems.map((item, index) => (
-        <Fragment key={`${itemSigninContextKey}_${item.name ?? "item"}_${index}`}>
-          {renderOrderedSigninFormItem(item, index)}
-        </Fragment>
-      ))}
+      {/* 停用态（DES-015 §4.5）：停用与「仅 SSO」是两种不同处置，文案不共用。
+          停用时不渲染登录项，避免出现一个提交必失败的空表单。 */}
+      {signinState.state === "disabled" ? (
+        <Alert
+          type="warning"
+          showIcon
+          style={{ marginBottom: 16 }}
+          message={t("auth:signin.disabled.title")}
+          description={t(`auth:signin.disabled.${signinState.disabledSource}`)}
+        />
+      ) : null}
+
+      {signinState.state === "disabled"
+        ? null
+        : signinItems.map((item, index) => (
+            <Fragment key={`${itemSigninContextKey}_${item.name ?? "item"}_${index}`}>
+              {renderOrderedSigninFormItem(item, index)}
+            </Fragment>
+          ))}
     </Form>
   );
 }

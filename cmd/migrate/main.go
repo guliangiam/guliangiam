@@ -35,6 +35,23 @@
 //	migrate backfill-tenant-topology --dsn "$POSTGRES_DSN" --dry-run  # count missing identities/topologies without writing
 //	migrate backfill-tenant-topology --dsn "$POSTGRES_DSN" --verify   # fail if any active organization still lacks an identity or primary topology
 //
+//	migrate backfill-notification-secrets --dsn "$POSTGRES_DSN" -stage all  # move provider config credentials into notification_provider_secrets
+//	migrate backfill-notification-secrets --dsn "$POSTGRES_DSN" -stage s1   # encrypted insert only (idempotent, never overwrites a row)
+//	migrate backfill-notification-secrets --dsn "$POSTGRES_DSN" -stage s2   # prove the new rows decrypt to the config values; aborts before S3
+//	migrate backfill-notification-secrets --dsn "$POSTGRES_DSN" -stage s3   # remove the migrated keys from config (key name + SHA-256 audited)
+//	migrate backfill-notification-secrets --dsn "$POSTGRES_DSN" --dry-run  # read-only: report what the selected stage would change
+//	migrate backfill-notification-secrets --dsn "$POSTGRES_DSN" --verify   # read-only: fail unless every config credential has a matching row
+//
+// backfill-notification-secrets follows the order fixed by DBD-006 §8-Q11 and
+// must not be reordered: S0 is "deploy the dual-shape read/write code" (already
+// in this release), S1 writes the encrypted rows, S2 re-reads them in an
+// independent transaction and compares the plaintext SHA-256 with config, and
+// only a passing S2 allows S3 to delete the plaintext keys. A failing S2 leaves
+// the plaintext in place — that is the recoverable state — and the command exits
+// non-zero without touching config. MySQL has no incremental migration chain
+// (ADR-023): the repositories implement the same dual-shape read and new-shape
+// write there, but the S1–S3 backfill has to be run manually.
+//
 // Sealed payloads (llm_providers.api_key_sealed, pay_channel_configs.config_sealed)
 // are included by default because an opt-in switch would let an operator rotate
 // every KEK while leaving those values bound to the previous key. They are
@@ -88,6 +105,7 @@ import (
 	"fmt"
 	"os"
 	"strings"
+	"text/tabwriter"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -124,6 +142,10 @@ func runWithArgs(argv []string) int {
 		return runRollback(argv)
 	case "status":
 		return runStatus(argv)
+	case "plan":
+		return runPlan(argv)
+	case "verify":
+		return runVerify(argv)
 	case "encrypt-provider-secrets":
 		return runEncryptProviderSecrets(argv)
 	case "backfill-encrypted-columns":
@@ -144,8 +166,10 @@ func runWithArgs(argv []string) int {
 		return runBackfillPIISealedColumns(argv)
 	case "backfill-tenant-topology":
 		return runBackfillTenantTopology(argv)
+	case "backfill-notification-secrets":
+		return runBackfillNotificationSecrets(argv)
 	default:
-		fmt.Fprintf(os.Stderr, "unknown command %q: expected up, rollback, status, encrypt-provider-secrets, backfill-encrypted-columns, reencrypt, scan-sealed-payloads, backfill-application-token-signing, encrypt-faceid-secrets, encrypt-credential-secrets, encrypt-sealed-payloads, backfill-pii-sealed-columns, or backfill-tenant-topology\n", command)
+		fmt.Fprintf(os.Stderr, "unknown command %q: expected up, rollback, status, plan, verify, encrypt-provider-secrets, backfill-encrypted-columns, reencrypt, scan-sealed-payloads, backfill-application-token-signing, encrypt-faceid-secrets, encrypt-credential-secrets, encrypt-sealed-payloads, backfill-pii-sealed-columns, backfill-tenant-topology, or backfill-notification-secrets\n", command)
 		return 2
 	}
 }
@@ -250,6 +274,133 @@ func runStatus(argv []string) int {
 	defer pool.Close()
 
 	return status(ctx, pool)
+}
+
+// runPlan answers "which versions are pending and what will they lock" before an
+// operator applies them (DES-011 §3). Without -dsn it prints the full embedded
+// chain and states that the pending set is unknown, which is still useful in CI.
+func runPlan(argv []string) int {
+	ctx := context.Background()
+
+	fs := flag.NewFlagSet("migrate plan", flag.ContinueOnError)
+	dsn := fs.String("dsn", "", "PostgreSQL DSN (defaults to $DATABASE_URL, then $POSTGRES_DSN); omit to plan offline")
+	if !parseFlags(fs, argv) {
+		return 2
+	}
+
+	migrations := bootstrap.Migrations()
+	planned, err := db.Plan(migrations)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "migrate plan: %v\n", err)
+		return 1
+	}
+
+	resolved := resolveDSN(*dsn)
+	if resolved == "" {
+		fmt.Fprintln(os.Stderr, "note: no DSN; listing the full embedded chain, pending state unknown")
+		printPlan(planned)
+		return 0
+	}
+
+	pool, code := openPool(ctx, resolved)
+	if code != 0 {
+		return code
+	}
+	defer pool.Close()
+
+	applied, err := db.Applied(ctx, pool)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "read ledger: %v\n", err)
+		return 1
+	}
+	failed := printIssues(db.VerifyLedger(migrations, applied))
+
+	pending := db.Pending(migrations, applied)
+	pendingKeys := make(map[string]struct{}, len(pending))
+	for _, migration := range pending {
+		pendingKeys[fmt.Sprintf("%s:%d", migration.Kind, migration.Version)] = struct{}{}
+	}
+	filtered := make([]db.PlannedMigration, 0, len(pending))
+	for _, entry := range planned {
+		if _, ok := pendingKeys[fmt.Sprintf("%s:%d", entry.Kind, entry.Version)]; ok {
+			filtered = append(filtered, entry)
+		}
+	}
+	fmt.Printf("%d of %d migration units pending\n", len(filtered), len(planned))
+	printPlan(filtered)
+	if failed > 0 {
+		return 1
+	}
+	return 0
+}
+
+// runVerify compares the embedded artifacts with the ledger (or checks the
+// image-internal invariants when no DSN is available).
+func runVerify(argv []string) int {
+	ctx := context.Background()
+
+	fs := flag.NewFlagSet("migrate verify", flag.ContinueOnError)
+	dsn := fs.String("dsn", "", "PostgreSQL DSN (defaults to $DATABASE_URL, then $POSTGRES_DSN); omit to verify the image only")
+	if !parseFlags(fs, argv) {
+		return 2
+	}
+
+	migrations := bootstrap.Migrations()
+	resolved := resolveDSN(*dsn)
+	var issues []db.LedgerIssue
+	if resolved == "" {
+		fmt.Fprintln(os.Stderr, "note: no DSN; verifying image-internal invariants only")
+		issues = db.VerifyMigrationSet(migrations)
+	} else {
+		pool, code := openPool(ctx, resolved)
+		if code != 0 {
+			return code
+		}
+		defer pool.Close()
+		applied, err := db.Applied(ctx, pool)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "read ledger: %v\n", err)
+			return 1
+		}
+		issues = db.VerifyLedger(migrations, applied)
+	}
+
+	if failed := printIssues(issues); failed > 0 {
+		return 1
+	}
+	fmt.Printf("PASS: %d migration units, checksums and ledger order consistent\n", len(migrations))
+	return 0
+}
+
+// printPlan renders the pending versions and their expected locks.
+func printPlan(entries []db.PlannedMigration) {
+	w := tabwriter.NewWriter(os.Stdout, 0, 0, 2, ' ', 0)
+	fmt.Fprintln(w, "KIND\tVERSION\tNAME\tSTATEMENTS\tDATA-LOSS")
+	for _, entry := range entries {
+		dataLoss := "no"
+		if entry.Destructive {
+			dataLoss = "YES"
+		}
+		fmt.Fprintf(w, "%s\tV%d\t%s\t%d\t%s\n", entry.Kind, entry.Version, entry.Name, entry.StatementCount, dataLoss)
+		for _, lock := range entry.Locks {
+			fmt.Fprintf(w, "  %s\t%s\t%s\n", lock.Object, lock.Level, lock.Reason)
+		}
+	}
+	_ = w.Flush()
+}
+
+// printIssues renders ledger mismatches and returns the error count.
+func printIssues(issues []db.LedgerIssue) int {
+	failed := 0
+	for _, issue := range issues {
+		severity := "WARN"
+		if issue.Error {
+			severity = "FAIL"
+			failed++
+		}
+		fmt.Fprintf(os.Stderr, "%s %s V%d: %s\n", severity, issue.Kind, issue.Version, issue.Detail)
+	}
+	return failed
 }
 
 func runEncryptProviderSecrets(argv []string) int {

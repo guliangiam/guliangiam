@@ -5,10 +5,13 @@ import {
   getFormPositionStyles,
   getSigninItems,
   isSigninItemShown,
+  hasUsableSigninPath,
   getSigninMethodTabs,
   getDefaultLoginMethod,
   canUseQrLogin,
-  isPasswordMethod,
+  isPasswordBased,
+  usesPasswordInput,
+  usesLocalCredential,
   isVerificationCodeMethod,
   getSigninMethodName,
   getUsernamePlaceholder,
@@ -215,6 +218,29 @@ describe("isSigninItemShown", () => {
   it("rule None overrides visible true", () => {
     expect(isSigninItemShown({ name: "test", visible: true, rule: "None" })).toBe(false);
   });
+
+  it("keeps required username and login button visible even when configured hidden", () => {
+    // DES-015 §4.3.1：必需项不可隐藏，否则页面无法完成密码登录。
+    expect(isSigninItemShown({ name: "Username", rule: "None" })).toBe(true);
+    expect(isSigninItemShown({ name: "Username", visible: false })).toBe(true);
+    expect(isSigninItemShown({ name: "Login button", visible: false })).toBe(true);
+  });
+
+  it("forces the password item visible when password login is allowed (DES-015 §4.4)", () => {
+    // 允许口令时 Password 强制可见：隐藏它只会让页面「看起来可配、实际登不进去」。
+    expect(isSigninItemShown({ name: "Password", rule: "None" })).toBe(true);
+    expect(isSigninItemShown({ name: "Password", visible: false })).toBe(true);
+    expect(isSigninItemShown({ name: "Password", visible: false }, { passwordAllowed: true })).toBe(
+      true,
+    );
+  });
+
+  it("hides the password item when the four-state projection forbids password login", () => {
+    // SSO-only 与停用态由四态投影决定，而不是靠登录项的 rule/visible 配置。
+    expect(isSigninItemShown({ name: "Password", visible: true }, { passwordAllowed: false })).toBe(
+      false,
+    );
+  });
 });
 
 describe("getSigninMethodTabs", () => {
@@ -327,41 +353,46 @@ describe("getDefaultLoginMethod", () => {
     expect(method).toBe("password");
   });
 
-  it("returns verificationCode when password is disabled", () => {
+  it("returns verificationCode when the application is SSO-only for password", () => {
+    // 口令是否可用由四态判定（signinMethods 显式非空且不含 password），
+    // 不再靠把 Password 登录项配成 visible:false —— 该项在允许口令时强制可见。
     const app = {
-      signinItems: [
-        { name: "Password", visible: false },
-        { name: "Verification code", visible: true },
-      ],
+      signinMethods: ["oidc"],
     } as unknown as ApplicationItem;
     const method = getDefaultLoginMethod(app, { hasFaceIdProvider: false });
     expect(method).toBe("verificationCode");
   });
 });
 
-describe("isPasswordMethod", () => {
-  it("returns true for password", () => {
-    expect(isPasswordMethod("password")).toBe(true);
+describe("isPasswordBased / usesPasswordInput", () => {
+  // DES-015 §4.5：两个派生分开——前者读注册表 password_based，只回答「是否用口令
+  // 认证」；后者只回答「表单是否渲染口令输入框」。webauthn 使用公钥凭据，不是口令。
+  it("treats password and ldap as password-based", () => {
+    expect(isPasswordBased("password")).toBe(true);
+    expect(isPasswordBased("ldap")).toBe(true);
   });
 
-  it("returns true for ldap", () => {
-    expect(isPasswordMethod("ldap")).toBe(true);
+  it("does not treat webauthn as password-based", () => {
+    expect(isPasswordBased("webauthn")).toBe(false);
   });
 
-  it("returns true for webauthn", () => {
-    expect(isPasswordMethod("webauthn")).toBe(true);
+  it("does not treat verification code, faceId or qrcode as password-based", () => {
+    expect(isPasswordBased("verificationCode")).toBe(false);
+    expect(isPasswordBased("faceId")).toBe(false);
+    expect(isPasswordBased("qrcode")).toBe(false);
   });
 
-  it("returns false for verificationCode", () => {
-    expect(isPasswordMethod("verificationCode")).toBe(false);
+  it("renders a password input only for password and ldap", () => {
+    expect(usesPasswordInput("password")).toBe(true);
+    expect(usesPasswordInput("ldap")).toBe(true);
+    expect(usesPasswordInput("webauthn")).toBe(false);
   });
 
-  it("returns false for faceId", () => {
-    expect(isPasswordMethod("faceId")).toBe(false);
-  });
-
-  it("returns false for qrcode", () => {
-    expect(isPasswordMethod("qrcode")).toBe(false);
+  it("reads local credential capability from the registry", () => {
+    expect(usesLocalCredential("password")).toBe(true);
+    // LDAP 口令在外部目录：口令可用，但本地无凭据。
+    expect(usesLocalCredential("ldap")).toBe(false);
+    expect(usesLocalCredential("webauthn")).toBe(true);
   });
 });
 
@@ -493,6 +524,38 @@ describe("getOuterBackground / isSafeInlineBackgroundUrl", () => {
   it("falls back identically when nothing is configured", () => {
     expect(getOuterBackground()).toBe(getOuterBackground(null));
     expect(getOuterBackground("")).toBe(getOuterBackground(undefined));
+  });
+});
+
+describe("hasUsableSigninPath", () => {
+  it("passes whenever password sign-in is allowed", () => {
+    const items = getSigninItems({
+      signinItems: [
+        { name: "Providers", visible: false },
+        { name: "Signin methods", visible: false },
+      ],
+    });
+    expect(hasUsableSigninPath(items, { passwordAllowed: true })).toBe(true);
+  });
+
+  it("requires an external entry once only federated methods remain", () => {
+    const onlyPasswordOff = getSigninItems({
+      signinItems: [
+        { name: "Providers", visible: false },
+        { name: "Signin methods", visible: false },
+      ],
+    });
+    expect(hasUsableSigninPath(onlyPasswordOff, { passwordAllowed: false })).toBe(false);
+
+    const withProviders = getSigninItems({
+      signinItems: [{ name: "Providers", visible: true }],
+    });
+    expect(hasUsableSigninPath(withProviders, { passwordAllowed: false })).toBe(true);
+
+    const withTabs = getSigninItems({
+      signinItems: [{ name: "Signin methods", visible: true }],
+    });
+    expect(hasUsableSigninPath(withTabs, { passwordAllowed: false })).toBe(true);
   });
 });
 

@@ -1,16 +1,8 @@
 package metering
 
-const queryListEventsSelect = `
-SELECT id, organization_id, event_type, subject, quantity, unit, idempotency_key, occurred_at, metadata, created_at
-FROM guliangiam.metering_events
-WHERE organization_id = $1
-`
-
-// queryCountEvents 是列表查询的计数投影 —— 不能把 `SELECT count(*)` 直接拼在
-// queryListEventsSelect 前面（会得到 `SELECT count(*) SELECT id, ...` 的语法错误）。
-const queryCountEvents = `
-SELECT count(*) FROM guliangiam.metering_events WHERE organization_id = $1
-`
+// List/count SQL for the two list endpoints is assembled by querykit from the
+// declared Table/Columns/Filter (see repository.go), so the predicate has one
+// source and is not repeated here.
 
 const queryInsertEvent = `
 INSERT INTO guliangiam.metering_events
@@ -26,17 +18,6 @@ const queryScanDistinctCombos = `
 SELECT DISTINCT organization_id, subject, event_type
 FROM guliangiam.metering_events
 WHERE occurred_at >= $1
-`
-
-const queryListAggregatesSelect = `
-SELECT id, organization_id, period, subject, metric, quantity, unit, calculated_at, created_at
-FROM guliangiam.metering_aggregates
-WHERE organization_id = $1
-`
-
-// queryCountAggregates 同上。
-const queryCountAggregates = `
-SELECT count(*) FROM guliangiam.metering_aggregates WHERE organization_id = $1
 `
 
 const queryUpsertAggregate = `

@@ -3582,6 +3582,12 @@ paths:
       operationId: UpdateSelfProfile
       summary: Partially merge the authenticated user's own profile (email/phone excluded)
       x-permission: auth.account:write
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateSelfProfileRequest'
       responses:
         '200':
           description: Partially merge the authenticated user's own profile (email/phone excluded)
@@ -4638,7 +4644,7 @@ paths:
         - "management: captchaproviders"
       operationId: CreateCaptchaProvider
       summary: Create captcha provider
-      x-permission: captcha-providers:write
+      x-permission: provider-configs:write
       requestBody:
         required: true
         content:
@@ -4659,7 +4665,7 @@ paths:
         - "management: captchaproviders"
       operationId: ListCaptchaProviders
       summary: List captcha providers
-      x-permission: captcha-providers:read
+      x-permission: provider-configs:read
       parameters:
         - $ref: '#/components/parameters/Keyword'
         - $ref: '#/components/parameters/OrganizationID'
@@ -4685,7 +4691,7 @@ paths:
         - "management: captchaproviders"
       operationId: DeleteCaptchaProvider
       summary: Delete captcha provider
-      x-permission: captcha-providers:delete
+      x-permission: provider-configs:delete
       parameters:
         - name: id
           in: path
@@ -4708,7 +4714,7 @@ paths:
         - "management: captchaproviders"
       operationId: GetCaptchaProvider
       summary: Get captcha provider detail
-      x-permission: captcha-providers:read
+      x-permission: provider-configs:read
       parameters:
         - name: id
           in: path
@@ -4729,7 +4735,7 @@ paths:
         - "management: captchaproviders"
       operationId: PatchCaptchaProvider
       summary: Patch captcha provider
-      x-permission: captcha-providers:write
+      x-permission: provider-configs:write
       parameters:
         - name: id
           in: path
@@ -5911,7 +5917,7 @@ paths:
         - "management: faceidproviders"
       operationId: CreateFaceIdProvider
       summary: Create face id provider
-      x-permission: face-id-providers:write
+      x-permission: provider-configs:write
       requestBody:
         required: true
         content:
@@ -5932,7 +5938,7 @@ paths:
         - "management: faceidproviders"
       operationId: ListFaceIdProviders
       summary: List face id providers
-      x-permission: face-id-providers:read
+      x-permission: provider-configs:read
       parameters:
         - $ref: '#/components/parameters/OrganizationID'
         - $ref: '#/components/parameters/Page'
@@ -5957,7 +5963,7 @@ paths:
         - "management: faceidproviders"
       operationId: DeleteFaceIdProvider
       summary: Delete face id provider
-      x-permission: face-id-providers:delete
+      x-permission: provider-configs:delete
       parameters:
         - name: id
           in: path
@@ -5980,7 +5986,7 @@ paths:
         - "management: faceidproviders"
       operationId: GetFaceIdProvider
       summary: Get face id provider detail
-      x-permission: face-id-providers:read
+      x-permission: provider-configs:read
       parameters:
         - name: id
           in: path
@@ -6001,7 +6007,7 @@ paths:
         - "management: faceidproviders"
       operationId: PatchFaceIdProvider
       summary: Patch face id provider
-      x-permission: face-id-providers:write
+      x-permission: provider-configs:write
       parameters:
         - name: id
           in: path
@@ -8809,6 +8815,46 @@ paths:
           $ref: '#/components/responses/ErrorResponse'
         '500':
           $ref: '#/components/responses/ErrorResponse'
+  /api/v1/me/notification-events:
+    get:
+      tags:
+        - "management: notifications"
+      operationId: ListMyNotificationEvents
+      summary: List the notification event catalog available to the authenticated user
+      x-permission: public
+      parameters:
+        - $ref: '#/components/parameters/OrganizationID'
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+        - name: channel
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: eventType
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: locale
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: status
+          in: query
+          required: false
+          schema:
+            type: string
+      responses:
+        '200':
+          description: List the notification event catalog available to the authenticated user
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotificationEventCatalogResponse'
+        '500':
+          $ref: '#/components/responses/ErrorResponse'
   /api/v1/me/notification-preferences:
     get:
       tags:
@@ -8849,6 +8895,67 @@ paths:
       responses:
         '200':
           description: Update notification channel preferences
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OperationStatusResponse'
+        '500':
+          $ref: '#/components/responses/ErrorResponse'
+  /api/v1/me/notification-subscriptions:
+    get:
+      tags:
+        - "management: notifications"
+      operationId: ListMyNotificationSubscriptions
+      summary: List the authenticated user's event-level notification subscriptions
+      x-permission: public
+      parameters:
+        - $ref: '#/components/parameters/OrganizationID'
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+        - name: channel
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: eventType
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: locale
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: status
+          in: query
+          required: false
+          schema:
+            type: string
+      responses:
+        '200':
+          description: List the authenticated user's event-level notification subscriptions
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotificationEventPreferenceListResponse'
+        '500':
+          $ref: '#/components/responses/ErrorResponse'
+    put:
+      tags:
+        - "management: notifications"
+      operationId: UpdateMyNotificationSubscriptions
+      summary: Update the authenticated user's event-level notification subscriptions
+      x-permission: public
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateMyNotificationSubscriptionsRequest'
+      responses:
+        '200':
+          description: Update the authenticated user's event-level notification subscriptions
           content:
             application/json:
               schema:
@@ -8896,6 +9003,22 @@ paths:
       responses:
         '200':
           description: Delete multiple notifications
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OperationStatusResponse'
+        '500':
+          $ref: '#/components/responses/ErrorResponse'
+  /api/v1/me/notifications/batch-read:
+    post:
+      tags:
+        - "management: usernotifications"
+      operationId: BatchMarkMyNotificationsRead
+      summary: Mark selected notifications as read in one request
+      x-permission: public
+      responses:
+        '200':
+          description: Mark selected notifications as read in one request
           content:
             application/json:
               schema:
@@ -9407,13 +9530,144 @@ paths:
                 $ref: '#/components/schemas/OperationStatusResponse'
         '500':
           $ref: '#/components/responses/ErrorResponse'
+  /api/v1/notification-channel-policies:
+    get:
+      tags:
+        - "management: notifications"
+      operationId: ListNotificationChannelPolicies
+      summary: List tenant notification channel overrides
+      x-permission: notification-policies:read
+      parameters:
+        - $ref: '#/components/parameters/OrganizationID'
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+        - name: channel
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: eventType
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: locale
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: status
+          in: query
+          required: false
+          schema:
+            type: string
+      responses:
+        '200':
+          description: List tenant notification channel overrides
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotificationChannelPolicyListResponse'
+        '500':
+          $ref: '#/components/responses/ErrorResponse'
+  /api/v1/notification-channel-policies/{eventKey}:
+    delete:
+      tags:
+        - "management: notifications"
+      operationId: DeleteNotificationChannelPolicy
+      summary: Delete a tenant channel policy (back to platform default)
+      x-permission: notification-policies:write
+      parameters:
+        - name: eventKey
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Delete a tenant channel policy (back to platform default)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OperationStatusResponse'
+        '404':
+          $ref: '#/components/responses/ErrorResponse'
+        '500':
+          $ref: '#/components/responses/ErrorResponse'
+    put:
+      tags:
+        - "management: notifications"
+      operationId: UpsertNotificationChannelPolicy
+      summary: Upsert a tenant channel policy for one event key
+      x-permission: notification-policies:write
+      parameters:
+        - name: eventKey
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpsertNotificationChannelPolicyRequest'
+      responses:
+        '200':
+          description: Upsert a tenant channel policy for one event key
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotificationChannelPolicy'
+        '500':
+          $ref: '#/components/responses/ErrorResponse'
+  /api/v1/notification-events:
+    get:
+      tags:
+        - "management: notifications"
+      operationId: ListNotificationEvents
+      summary: List the registered notification event catalog (ordered default channels, mandatory, fallback, template key)
+      x-permission: notifications:read
+      parameters:
+        - $ref: '#/components/parameters/OrganizationID'
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+        - name: channel
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: eventType
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: locale
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: status
+          in: query
+          required: false
+          schema:
+            type: string
+      responses:
+        '200':
+          description: List the registered notification event catalog (ordered default channels, mandatory, fallback, template key)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotificationEventCatalogResponse'
+        '500':
+          $ref: '#/components/responses/ErrorResponse'
   /api/v1/notification-providers:
     post:
       tags:
         - "management: notificationproviders"
       operationId: CreateNotificationProvider
       summary: Create notification provider
-      x-permission: notification-providers:write
+      x-permission: provider-configs:write
       requestBody:
         required: true
         content:
@@ -9434,7 +9688,7 @@ paths:
         - "management: notificationproviders"
       operationId: ListNotificationProviders
       summary: List notification providers
-      x-permission: notification-providers:read
+      x-permission: provider-configs:read
       parameters:
         - $ref: '#/components/parameters/Keyword'
         - $ref: '#/components/parameters/OrganizationID'
@@ -9460,7 +9714,7 @@ paths:
         - "management: notificationproviders"
       operationId: DeleteNotificationProvider
       summary: Delete notification provider
-      x-permission: notification-providers:delete
+      x-permission: provider-configs:delete
       parameters:
         - name: id
           in: path
@@ -9483,7 +9737,7 @@ paths:
         - "management: notificationproviders"
       operationId: GetNotificationProvider
       summary: Get notification provider detail
-      x-permission: notification-providers:read
+      x-permission: provider-configs:read
       parameters:
         - name: id
           in: path
@@ -9504,7 +9758,7 @@ paths:
         - "management: notificationproviders"
       operationId: PatchNotificationProvider
       summary: Patch notification provider
-      x-permission: notification-providers:write
+      x-permission: provider-configs:write
       parameters:
         - name: id
           in: path
@@ -9526,12 +9780,231 @@ paths:
                 $ref: '#/components/schemas/OperationStatusResponse'
         '500':
           $ref: '#/components/responses/ErrorResponse'
+  /api/v1/notification-templates:
+    post:
+      tags:
+        - "management: notifications"
+      operationId: CreateNotificationTemplate
+      summary: Create a notification template key with a draft version
+      x-permission: notification-templates:write
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateNotificationTemplateRequest'
+      responses:
+        '201':
+          description: Resource created.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotificationTemplate'
+        '500':
+          $ref: '#/components/responses/ErrorResponse'
+    get:
+      tags:
+        - "management: notifications"
+      operationId: ListNotificationTemplates
+      summary: List notification templates by event/channel/locale/status
+      x-permission: notification-templates:read
+      parameters:
+        - $ref: '#/components/parameters/OrganizationID'
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+        - name: channel
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: eventType
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: locale
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: status
+          in: query
+          required: false
+          schema:
+            type: string
+      responses:
+        '200':
+          description: List notification templates by event/channel/locale/status
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotificationTemplateListResponse'
+        '500':
+          $ref: '#/components/responses/ErrorResponse'
+  /api/v1/notification-templates/preview:
+    post:
+      tags:
+        - "management: notifications"
+      operationId: PreviewNotificationTemplate
+      summary: Render a notification preview without writing the ledger
+      x-permission: notification-templates:read
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PreviewNotificationTemplateRequest'
+      responses:
+        '200':
+          description: Render a notification preview without writing the ledger
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotificationPreviewResult'
+        '500':
+          $ref: '#/components/responses/ErrorResponse'
+  /api/v1/notification-templates/{id}:
+    get:
+      tags:
+        - "management: notifications"
+      operationId: GetNotificationTemplate
+      summary: Get one notification template with its versions
+      x-permission: notification-templates:read
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Get one notification template with its versions
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotificationTemplate'
+        '500':
+          $ref: '#/components/responses/ErrorResponse'
+  /api/v1/notification-templates/{id}/versions/{versionId}:
+    patch:
+      tags:
+        - "management: notifications"
+      operationId: UpdateNotificationTemplateDraftVersion
+      summary: Update a draft template version (path carries template id and version id; published is immutable)
+      x-permission: notification-templates:write
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: versionId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateNotificationTemplateDraftVersionRequest'
+      responses:
+        '200':
+          description: Update a draft template version (path carries template id and version id; published is immutable)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OperationStatusResponse'
+        '500':
+          $ref: '#/components/responses/ErrorResponse'
+  /api/v1/notification-templates/{id}/versions/{versionId}/publish:
+    post:
+      tags:
+        - "management: notifications"
+      operationId: PublishNotificationTemplateVersion
+      summary: Publish an in-review template version
+      x-permission: notification-templates:write
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: versionId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Publish an in-review template version
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OperationStatusResponse'
+        '500':
+          $ref: '#/components/responses/ErrorResponse'
+  /api/v1/notification-templates/{id}/versions/{versionId}/retire:
+    post:
+      tags:
+        - "management: notifications"
+      operationId: RetireNotificationTemplateVersion
+      summary: Retire a published template version
+      x-permission: notification-templates:write
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: versionId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Retire a published template version
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OperationStatusResponse'
+        '500':
+          $ref: '#/components/responses/ErrorResponse'
+  /api/v1/notification-templates/{id}/versions/{versionId}/submit:
+    post:
+      tags:
+        - "management: notifications"
+      operationId: SubmitNotificationTemplateVersion
+      summary: Submit a draft template version for review
+      x-permission: notification-templates:write
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: versionId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Submit a draft template version for review
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OperationStatusResponse'
+        '500':
+          $ref: '#/components/responses/ErrorResponse'
   /api/v1/notifications:
     post:
       tags:
         - "management: notifications"
       operationId: CreateNotification
-      summary: Create notification
+      summary: Direct-send a notification through a provider (audited)
       x-permission: notifications:write
       requestBody:
         required: true
@@ -9552,21 +10025,50 @@ paths:
       tags:
         - "management: notifications"
       operationId: ListNotifications
-      summary: List notifications
+      summary: List notification delivery ledger rows (notification_deliveries, recipient masked)
       x-permission: notifications:read
       parameters:
-        - $ref: '#/components/parameters/Keyword'
         - $ref: '#/components/parameters/OrganizationID'
         - $ref: '#/components/parameters/Page'
         - $ref: '#/components/parameters/PageSize'
+        - name: channel
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: createdFrom
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: createdTo
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: eventType
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: locale
+          in: query
+          required: false
+          schema:
+            type: string
         - name: status
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: userId
           in: query
           required: false
           schema:
             type: string
       responses:
         '200':
-          description: List notifications
+          description: List notification delivery ledger rows (notification_deliveries, recipient masked)
           content:
             application/json:
               schema:
@@ -9589,20 +10091,127 @@ paths:
                 $ref: '#/components/schemas/OperationStatusResponse'
         '500':
           $ref: '#/components/responses/ErrorResponse'
+  /api/v1/notifications/legacy:
+    get:
+      tags:
+        - "management: notifications"
+      operationId: ListLegacyNotifications
+      summary: List legacy notifications table records, read-only compatibility (recipient masked)
+      x-permission: notifications:read
+      parameters:
+        - $ref: '#/components/parameters/OrganizationID'
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+        - name: channel
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: eventType
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: locale
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: status
+          in: query
+          required: false
+          schema:
+            type: string
+      responses:
+        '200':
+          description: List legacy notifications table records, read-only compatibility (recipient masked)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedResponse'
+        '500':
+          $ref: '#/components/responses/ErrorResponse'
   /api/v1/notifications/mark-all-read:
     post:
       tags:
         - "management: notifications"
       operationId: MarkAllNotificationsRead
-      summary: Mark all notifications as read
+      summary: Mark all legacy notifications as acknowledged (management plane only; the personal inbox bulk action is POST /api/v1/me/notifications/read-all)
       x-permission: notifications:write
       responses:
         '200':
-          description: Mark all notifications as read
+          description: Mark all legacy notifications as acknowledged (management plane only; the personal inbox bulk action is POST /api/v1/me/notifications/read-all)
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/OperationStatusResponse'
+        '500':
+          $ref: '#/components/responses/ErrorResponse'
+  /api/v1/notifications/test-send:
+    post:
+      tags:
+        - "management: notifications"
+      operationId: SendNotificationTest
+      summary: Send one test notification to an explicit recipient
+      x-permission: notifications:write
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SendNotificationTestRequest'
+      responses:
+        '202':
+          description: Send one test notification to an explicit recipient
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotificationDirectSendResult'
+        '500':
+          $ref: '#/components/responses/ErrorResponse'
+  /api/v1/notifications/{id}/attempts:
+    get:
+      tags:
+        - "management: notifications"
+      operationId: ListNotificationDeliveryAttempts
+      summary: List delivery attempts of one notification
+      x-permission: notifications:read
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+        - $ref: '#/components/parameters/OrganizationID'
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+        - name: channel
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: eventType
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: locale
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: status
+          in: query
+          required: false
+          schema:
+            type: string
+      responses:
+        '200':
+          description: List delivery attempts of one notification
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedResponse'
         '500':
           $ref: '#/components/responses/ErrorResponse'
   /api/v1/notifications/{id}/mark-read:
@@ -9610,7 +10219,7 @@ paths:
       tags:
         - "management: notifications"
       operationId: MarkNotificationRead
-      summary: Mark notification as read
+      summary: Acknowledge one notification (delivery ledger ids mark the linked inbox message read, legacy ids are marked sent)
       x-permission: notifications:write
       parameters:
         - name: id
@@ -9620,11 +10229,39 @@ paths:
             type: string
       responses:
         '200':
-          description: Mark notification as read
+          description: Acknowledge one notification (delivery ledger ids mark the linked inbox message read, legacy ids are marked sent)
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/OperationStatusResponse'
+        '500':
+          $ref: '#/components/responses/ErrorResponse'
+  /api/v1/notifications/{id}/retry:
+    post:
+      tags:
+        - "management: notifications"
+      operationId: RetryNotificationDelivery
+      summary: Replay a dead or failed delivery (reason required, audited)
+      x-permission: notifications:write
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RetryNotificationDeliveryRequest'
+      responses:
+        '200':
+          description: Replay a dead or failed delivery (reason required, audited)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotificationReplayResult'
         '500':
           $ref: '#/components/responses/ErrorResponse'
   /api/v1/orders:
@@ -18437,8 +19074,40 @@ components:
           type: string
         signinMethods:
           type: array
+          description: >-
+            登录方式闭集。取值来源为 contracts/registries/signin-methods.yaml 的规范键
+            （camelCase，例如 password / ldap / verificationCode / webauthn）。
+            空数组不等于禁用：它表示未配置，等同允许口令登录（存量行为）；
+            只有显式非空且不含任何 password_based 方法时才是 SSO-only。
+            读取兼容历史展示值（Password / WebAuthn / LDAP，大小写与首尾空白不敏感），
+            写入只落规范键，未知值返回 422 字段级错误。
           items:
             type: string
+        signinState:
+          type: object
+          description: >-
+            四态判定的服务端投影（DES-015 §4.5），登录页只消费它，不重复实现判定。
+            state 取值 disabled / unconfigured / sso_only / mixed；
+            组织级与应用的 disable_signin 取更严格者，disabledSource 标注来源。
+          properties:
+            state:
+              type: string
+              enum: [disabled, unconfigured, sso_only, mixed]
+            passwordAllowed:
+              type: boolean
+            localCredential:
+              type: boolean
+            passwordPolicyApplies:
+              type: boolean
+            mfaRequired:
+              type: boolean
+            disabledSource:
+              type: string
+              enum: [none, organization, application, organization_and_application]
+            unknownMethods:
+              type: array
+              items:
+                type: string
         signinItems:
           type: array
           items:
@@ -19243,6 +19912,20 @@ components:
           type: string
         userId:
           type: string
+    CreateNotificationTemplateRequest:
+      type: object
+      required: [eventType, channel, content]
+      properties:
+        organizationId:
+          type: string
+        eventType:
+          type: string
+        channel:
+          type: string
+        locale:
+          type: string
+        content:
+          $ref: '#/components/schemas/NotificationTemplateContent'
     CreateOrderRequest:
       type: object
       properties:
@@ -20012,6 +20695,268 @@ components:
           type: string
         applicationId:
           type: string
+    NotificationChannelPolicy:
+      type: object
+      properties:
+        organizationId:
+          type: string
+        eventType:
+          type: string
+        enabled:
+          type: boolean
+        mandatoryEscalate:
+          type: boolean
+        fallbackEligible:
+          type: boolean
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/NotificationChannelPolicyItem'
+        updatedAt:
+          type: string
+        revision:
+          type: integer
+    NotificationChannelPolicyItem:
+      type: object
+      required: [channel]
+      properties:
+        channel:
+          type: string
+        position:
+          type: integer
+        priority:
+          type: integer
+        weight:
+          type: integer
+        providerGroup:
+          type: string
+    NotificationChannelPolicyListResponse:
+      type: array
+      items:
+        $ref: '#/components/schemas/NotificationChannelPolicy'
+    NotificationDirectSendResult:
+      type: object
+      properties:
+        eventId:
+          type: string
+        deliveries:
+          type: array
+          items:
+            type: string
+    NotificationEventCatalogItem:
+      type: object
+      properties:
+        eventKey:
+          type: string
+        category:
+          type: string
+        defaultChannels:
+          type: array
+          items:
+            type: string
+          description: Ordered L1 channel plan; inapp is always the final fallback.
+        mandatory:
+          type: boolean
+        fallbackEligible:
+          type: boolean
+        templateKey:
+          type: string
+    NotificationEventCatalogResponse:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/NotificationEventCatalogItem'
+    NotificationEventPreference:
+      type: object
+      required: [eventType, channel, enabled]
+      properties:
+        eventType:
+          type: string
+        channel:
+          type: string
+        enabled:
+          type: boolean
+    NotificationEventPreferenceListResponse:
+      type: array
+      items:
+        $ref: '#/components/schemas/NotificationEventPreference'
+    NotificationPreviewChannel:
+      type: object
+      properties:
+        channel:
+          type: string
+        subject:
+          type: string
+        content:
+          type: string
+        renderSource:
+          type: string
+          enum: [template, legacy]
+        locale:
+          type: string
+        truncated:
+          type: boolean
+    NotificationPreviewResult:
+      type: object
+      properties:
+        eventKey:
+          type: string
+        channels:
+          type: array
+          items:
+            $ref: '#/components/schemas/NotificationPreviewChannel'
+        mandatory:
+          type: boolean
+        suppressed:
+          type: array
+          items:
+            type: object
+            properties:
+              channel:
+                type: string
+              reason:
+                type: string
+              detail:
+                type: string
+    NotificationReplayError:
+      type: object
+      properties:
+        deliveryId:
+          type: string
+        message:
+          type: string
+    NotificationReplayResult:
+      type: object
+      properties:
+        requested:
+          type: integer
+        enqueued:
+          type: array
+          items:
+            type: string
+        failed:
+          type: array
+          items:
+            type: string
+        errors:
+          type: array
+          items:
+            $ref: '#/components/schemas/NotificationReplayError'
+    NotificationTemplate:
+      type: object
+      properties:
+        id:
+          type: string
+          description: Template id. Version ids live on the version objects.
+        organizationId:
+          type: string
+        eventType:
+          type: string
+        channel:
+          type: string
+        locale:
+          type: string
+        version:
+          allOf:
+            - $ref: '#/components/schemas/NotificationTemplateVersion'
+          description: Representative version (published when present, otherwise newest draft).
+        versions:
+          type: array
+          items:
+            $ref: '#/components/schemas/NotificationTemplateVersion'
+        createdAt:
+          type: string
+        updatedAt:
+          type: string
+        revision:
+          type: integer
+    NotificationTemplateContent:
+      type: object
+      required: [bodyTemplate]
+      properties:
+        subjectTemplate:
+          type: string
+        bodyTemplate:
+          type: string
+        format:
+          type: string
+          enum: [text, html, markdown]
+        variables:
+          type: array
+          items:
+            $ref: '#/components/schemas/NotificationTemplateVariable'
+        smsTemplateCode:
+          type: string
+        linkPattern:
+          type: string
+          description: Relative link pattern (single leading slash), e.g. /tickets/{{ticketId}}.
+    NotificationTemplateListResponse:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/NotificationTemplate'
+        total:
+          type: integer
+        page:
+          type: integer
+        pageSize:
+          type: integer
+    NotificationTemplateVariable:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
+        type:
+          type: string
+        required:
+          type: boolean
+        example:
+          type: string
+    NotificationTemplateVersion:
+      type: object
+      properties:
+        id:
+          type: string
+        templateId:
+          type: string
+        version:
+          type: integer
+        status:
+          type: string
+          enum: [draft, in_review, published, retired]
+        subjectTemplate:
+          type: string
+        bodyTemplate:
+          type: string
+        format:
+          type: string
+        variables:
+          type: array
+          items:
+            $ref: '#/components/schemas/NotificationTemplateVariable'
+        smsTemplateCode:
+          type: string
+        linkPattern:
+          type: string
+        checksum:
+          type: string
+        reviewedBy:
+          type: string
+        publishedAt:
+          type: [string, "null"]
+          format: date-time
+        retiredAt:
+          type: [string, "null"]
+          format: date-time
+        createdAt:
+          type: string
+        updatedAt:
+          type: string
     OAuth2IntrospectRequest:
       type: object
       required:
@@ -20585,6 +21530,28 @@ components:
           type: string
         couponCode:
           type: string
+    PreviewNotificationTemplateRequest:
+      type: object
+      required: [eventKey]
+      properties:
+        organizationId:
+          type: string
+        eventKey:
+          type: string
+        userId:
+          type: string
+          description: Optional recipient whose contacts/locale feed the preview.
+        locale:
+          type: string
+        variables:
+          type: object
+          additionalProperties: true
+        title:
+          type: string
+        content:
+          type: string
+        link:
+          type: string
     QrcodeConfirmRequest:
       type: object
       required:
@@ -20862,6 +21829,13 @@ components:
         captchaId:
           type: string
           description: Server-issued captcha challenge id for server-generated captcha providers.
+    RetryNotificationDeliveryRequest:
+      type: object
+      required: [reason]
+      properties:
+        reason:
+          type: string
+          description: Replay reason; stored in the audit trail.
     SamlAcsRequest:
       type: object
       properties:
@@ -21009,6 +21983,27 @@ components:
           type: string
         body:
           type: string
+    SendNotificationTestRequest:
+      type: object
+      required: [channel, recipient, content]
+      properties:
+        organizationId:
+          type: string
+        providerId:
+          type: string
+        channel:
+          type: string
+        recipient:
+          type: string
+        eventKey:
+          type: string
+        subject:
+          type: string
+        content:
+          type: string
+        variables:
+          type: object
+          additionalProperties: true
     SendSmsRequest:
       type: object
       required:
@@ -21387,6 +22382,19 @@ components:
           type: string
         config:
           type: object
+    UpdateMyNotificationSubscriptionsRequest:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/NotificationEventPreference'
+    UpdateNotificationTemplateDraftVersionRequest:
+      type: object
+      required: [content]
+      properties:
+        content:
+          $ref: '#/components/schemas/NotificationTemplateContent'
     UpdateOAuthClientRequest:
       type: object
       properties:
@@ -21529,6 +22537,85 @@ components:
           format: password
           writeOnly: true
           description: Password counterpart for AccessKey-based IDV kinds (Aliyun/Tencent), subject to the same endpoint-change rule.
+    UpdateSelfProfileRequest:
+      type: object
+      required:
+        - revision
+      additionalProperties: false
+      description: >-
+        自助资料部分合并 DTO（DES-014 Q-PROFILE-03）。指针语义：缺省字段保留库中值。
+        联系方式不在本 DTO 内——email/phone 只能经 /api/v1/auth/account 验证码绑定，
+        携带即被严格解码拒绝（400）。
+      properties:
+        revision:
+          type: integer
+          format: int64
+          description: >-
+            必填乐观锁前提：取打开表单时的 users.revision（与 MFA 同一号源）。
+            缺失返回 428（details.field=revision），过期返回 412 并带 currentRevision。
+        displayName:
+          type: string
+        firstName:
+          type: string
+        lastName:
+          type: string
+        avatarUrl:
+          type: string
+        countryCode:
+          type: string
+        region:
+          type: string
+        location:
+          type: string
+        birthday:
+          type: string
+          description: DATE 列，格式 YYYY-MM-DD。
+        gender:
+          type: string
+        bio:
+          type: string
+        language:
+          type: string
+          description: 语言键，取值见 i18n 语言列表。
+        homepage:
+          type: string
+        education:
+          type: string
+        title:
+          type: string
+        affiliation:
+          type: string
+        realName:
+          type: string
+        idCardType:
+          type: string
+        idCard:
+          type: string
+        passportNo:
+          type: string
+        driverLicenseNo:
+          type: string
+        idCardExpiry:
+          type: string
+        issueCountry:
+          type: string
+        issuingAuthority:
+          type: string
+        passportPhotoUrl:
+          type: string
+        driverLicenseFrontUrl:
+          type: string
+        driverLicenseBackUrl:
+          type: string
+        idCardFront:
+          type: string
+        idCardBack:
+          type: string
+        idCardWithPerson:
+          type: string
+        properties:
+          type: object
+          additionalProperties: true
     UpdateTranslationsRequest:
       type: object
       properties:
@@ -21578,6 +22665,19 @@ components:
           description: Required when neither contact changes (re-verification); otherwise must agree with the unique changed channel.
         countryCode:
           type: string
+    UpsertNotificationChannelPolicyRequest:
+      type: object
+      properties:
+        enabled:
+          type: boolean
+        mandatoryEscalate:
+          type: boolean
+        fallbackEligible:
+          type: boolean
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/NotificationChannelPolicyItem'
     VerifyCodeRequest:
       type: object
       required:

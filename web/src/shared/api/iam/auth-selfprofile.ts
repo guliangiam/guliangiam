@@ -2,6 +2,7 @@ import { requestDocumentJson } from "../http";
 import { AUTH_FACEIDS, AUTH_PROFILE, AUTH_VERIFY_IDENTIFICATION } from "../paths";
 import { toUserDetail } from "./user";
 import {
+  userActionResultSchema,
   userDetailSchema,
   type FaceIdItem,
   type IdentityVerificationTicket,
@@ -24,18 +25,23 @@ export async function getOwnProfile(): Promise<UserDetail> {
   return toUserDetail(userDetailSchema.parse(response));
 }
 
-export async function updateOwnProfile(payload: UpdateUserProfilePayload): Promise<void> {
+export async function updateOwnProfile(
+  payload: UpdateUserProfilePayload,
+): Promise<number | undefined> {
   // /auth/profile 的严格 DTO 明确拒绝 email/phone：联系方式只能通过
   // /auth/account 的验证码绑定流程修改。资料表单仍保留这两个只读展示字段，
   // 但不能把它们的值带进请求，否则同一次保存的其他字段也会被 400 拒绝。
   const body: UpdateUserProfilePayload = { ...payload };
   delete body.email;
   delete body.phone;
-  await requestDocumentJson(AUTH_PROFILE, {
+  const response = await requestDocumentJson(AUTH_PROFILE, {
     method: "PATCH",
     body: JSON.stringify(body),
     headers: jsonHeaders,
   });
+  // 自助 PATCH 是 revision 前提写入：成功响应回传写入后的 revision，
+  // 前端用它刷新基线，避免下一次保存用过期的号（DES-014）。
+  return userActionResultSchema.parse(response).data?.revision;
 }
 
 // ─────────────────────────────────────────────

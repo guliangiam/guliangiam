@@ -157,6 +157,26 @@ func (r Repository) MarkAllRead(ctx context.Context, organizationID, userID, cat
 	return affected, nil
 }
 
+// MarkReadBatch 逐条改写（MySQL 版与 BatchSoftDelete 同构），
+// 未知 id 不报错，只累计实际受影响行数。
+func (r Repository) MarkReadBatch(ctx context.Context, ids []string, organizationID, userID string, read bool, at time.Time) (int64, error) {
+	var total int64
+	for _, id := range ids {
+		result, err := r.db.ExecContext(ctx,
+			`UPDATE user_notifications
+			 SET is_read = ?, read_at = CASE WHEN ? THEN COALESCE(read_at, ?) ELSE NULL END,
+			     updated_at = ?, revision = revision + 1
+			 WHERE id = ? AND organization_id = ? AND user_id = ? AND deleted_at IS NULL`,
+			read, read, at, at, id, organizationID, userID)
+		if err != nil {
+			return total, apperrors.WrapInternalf(err, "batch mark user notifications read")
+		}
+		affected, _ := result.RowsAffected()
+		total += affected
+	}
+	return total, nil
+}
+
 func (r Repository) SoftDelete(ctx context.Context, id, organizationID, userID string, at time.Time) error {
 	result, err := r.db.ExecContext(ctx,
 		`UPDATE user_notifications SET deleted_at = ?, updated_at = ?, revision = revision + 1

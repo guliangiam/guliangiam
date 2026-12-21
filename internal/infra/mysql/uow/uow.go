@@ -43,6 +43,7 @@ import (
 	mysqlmetering "github.com/guliangiam/guliangiam/internal/infra/mysql/metering"
 	mysqlmfachallenges "github.com/guliangiam/guliangiam/internal/infra/mysql/mfachallenges"
 	mysqlmodels "github.com/guliangiam/guliangiam/internal/infra/mysql/models"
+	mysqlnotificationledger "github.com/guliangiam/guliangiam/internal/infra/mysql/notificationledger"
 	mysqlnotificationproviders "github.com/guliangiam/guliangiam/internal/infra/mysql/notificationproviders"
 	mysqlnotifications "github.com/guliangiam/guliangiam/internal/infra/mysql/notifications"
 	mysqlorders "github.com/guliangiam/guliangiam/internal/infra/mysql/orders"
@@ -477,6 +478,33 @@ func (u UnitOfWork) UserNotifications() usernotifications.Repository {
 	return mysqlusernotifications.NewRepository(u.db)
 }
 
+// 通知投递台账（DES-010 / ADR-041）。六个仓储共享同一个 DBTX，因此事件事实、
+// 台账、尝试明细与收件箱可以在同一事务内提交或整体回滚（与 Postgres 镜像同形）。
+// 台账在 MySQL 无 RLS：每个查询都显式带 organization_id 谓词。
+func (u UnitOfWork) NotificationEvents() notifications.EventRepository {
+	return mysqlnotificationledger.New(u.db).Events()
+}
+
+func (u UnitOfWork) NotificationDeliveries() notifications.DeliveryRepository {
+	return mysqlnotificationledger.New(u.db).Deliveries()
+}
+
+func (u UnitOfWork) NotificationTemplates() notifications.TemplateRepository {
+	return mysqlnotificationledger.New(u.db).Templates()
+}
+
+func (u UnitOfWork) NotificationPolicies() notifications.PolicyRepository {
+	return mysqlnotificationledger.New(u.db).Policies()
+}
+
+func (u UnitOfWork) NotificationSuppressions() notifications.SuppressionRepository {
+	return mysqlnotificationledger.New(u.db).Suppressions()
+}
+
+func (u UnitOfWork) NotificationEventPreferences() notifications.EventPreferenceRepository {
+	return mysqlnotificationledger.New(u.db).EventPreferences()
+}
+
 // UsageLogs 与 Outbox 均绑定当前 DBTX；WithinTransaction 传入 *sql.Tx，
 // 任一写入失败都会由事务执行器回滚。
 func (u UnitOfWork) UsageLogs() aigatewaydomain.UsageLogsRepo {
@@ -592,3 +620,7 @@ func (u UnitOfWork) WithinTransaction(ctx context.Context, fn func(context.Conte
 }
 
 var _ aiuow.AIGatewayUoW = UnitOfWork{}
+
+// 通知台账窄能力断言：app/notifications 通过 tx.(appuow.NotificationCoreUoW)
+// 取六个台账仓储，缺任何一个方法都会在 build 阶段失败。
+var _ appuow.NotificationCoreUoW = UnitOfWork{}

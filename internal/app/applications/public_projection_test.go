@@ -75,9 +75,12 @@ func publicApplicationAggregate() *domain.Application {
 }
 
 func TestService_GetApplicationPublicByClientID_ProjectsPublicFields(t *testing.T) {
-	svc := Service{Clock: clock.SystemClock{}, UOW: &testUnitOfWork{appRepo: &mockApplicationRepo{
-		apps: []*domain.Application{publicApplicationAggregate()},
-	}}}
+	svc := Service{Clock: clock.SystemClock{}, UOW: &testUnitOfWork{
+		appRepo: &mockApplicationRepo{
+			apps: []*domain.Application{publicApplicationAggregate()},
+		},
+		orgRepo: &appTestOrgRepo{orgs: []*orgdomain.Organization{{ID: "org-public-1", Slug: "public-org"}}},
+	}}
 
 	detail, err := svc.GetApplicationPublicByClientID(context.Background(), "public-client")
 	require.NoError(t, err)

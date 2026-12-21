@@ -5,7 +5,7 @@ version: 1.0.0
 status: draft
 owner: 架构负责人
 approver: null
-baseline: b90e114
+baseline: e62079af
 upstream: []
 downstream: []
 related: [internal/app/scim, internal/app/jml/orchestrator.go, cmd/scim-reconcile/main.go, internal/transport/http/api/v1/scim/routes.go, internal/outbound/ssf/handler.go, contracts/schema/80_governance.yaml]

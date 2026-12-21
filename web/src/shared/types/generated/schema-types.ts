@@ -1309,9 +1309,123 @@ export type NotificationChannelBindings = {
   channel: string; // NOT NULL
   external_id: string; // NOT NULL
   verified: boolean; // NOT NULL
+  bind_status: string; // NOT NULL
+  verified_at: string | null;
+  verification_token_hash: string | null;
+  verification_expires_at: string | null;
+  external_id_type: string | null;
+  union_id: string | null;
+  last_used_at: string | null;
   created_at: string; // NOT NULL
   updated_at: string; // NOT NULL
   revision: number; // NOT NULL
+};
+
+// NotificationChannelPolicies — rows of guliangiam.notification_channel_policies.
+export type NotificationChannelPolicies = {
+  id: string; // NOT NULL
+  organization_id: string; // NOT NULL
+  event_type: string; // NOT NULL
+  is_enabled: boolean; // NOT NULL
+  mandatory_escalate: boolean; // NOT NULL
+  fallback_eligible: boolean | null;
+  created_at: string; // NOT NULL
+  updated_at: string; // NOT NULL
+  revision: number; // NOT NULL
+};
+
+// NotificationChannelPolicyItems — rows of guliangiam.notification_channel_policy_items.
+export type NotificationChannelPolicyItems = {
+  id: string; // NOT NULL
+  policy_id: string; // NOT NULL
+  organization_id: string; // NOT NULL
+  channel: string; // NOT NULL
+  position: number; // NOT NULL
+  priority: number; // NOT NULL
+  weight: number; // NOT NULL
+  provider_group: string | null;
+  created_at: string; // NOT NULL
+  updated_at: string; // NOT NULL
+  revision: number; // NOT NULL
+};
+
+// NotificationDeliveries — rows of guliangiam.notification_deliveries.
+export type NotificationDeliveries = {
+  id: string; // NOT NULL
+  organization_id: string; // NOT NULL
+  event_id: string; // NOT NULL
+  event_type: string; // NOT NULL
+  user_id: string | null;
+  user_notification_id: string | null;
+  channel: string; // NOT NULL
+  provider_id: string | null;
+  provider_kind: string | null;
+  binding_id: string | null;
+  template_version_id: string | null;
+  template_locale: string | null;
+  render_source: string; // NOT NULL
+  subject: string | null;
+  content: string; // NOT NULL
+  variables: unknown | null;
+  recipient_enc: string; // NOT NULL
+  recipient_masked: string; // NOT NULL
+  idempotency_key: string; // NOT NULL
+  fallback_of: string | null;
+  status: string; // NOT NULL
+  attempts: number; // NOT NULL
+  max_attempts: number; // NOT NULL
+  available_at: string; // NOT NULL
+  locked_by: string | null;
+  locked_at: string | null;
+  lease_expires_at: string | null;
+  provider_message_id: string | null;
+  last_error_code: string | null;
+  last_error: string | null;
+  dead_at: string | null;
+  sent_at: string | null;
+  created_at: string; // NOT NULL
+  updated_at: string; // NOT NULL
+  revision: number; // NOT NULL
+};
+
+// NotificationDeliveryAttempts — rows of guliangiam.notification_delivery_attempts.
+export type NotificationDeliveryAttempts = {
+  id: string; // NOT NULL
+  organization_id: string; // NOT NULL
+  delivery_id: string; // NOT NULL
+  attempt_no: number; // NOT NULL
+  provider_id: string | null;
+  provider_kind: string | null;
+  status: string; // NOT NULL
+  error_class: string | null;
+  provider_message_id: string | null;
+  latency_ms: number | null;
+  created_at: string; // NOT NULL
+};
+
+// NotificationEventPreferences — rows of guliangiam.notification_event_preferences.
+export type NotificationEventPreferences = {
+  id: string; // NOT NULL
+  organization_id: string; // NOT NULL
+  user_id: string; // NOT NULL
+  event_type: string; // NOT NULL
+  channel: string; // NOT NULL
+  enabled: boolean; // NOT NULL
+  created_at: string; // NOT NULL
+  updated_at: string; // NOT NULL
+  revision: number; // NOT NULL
+};
+
+// NotificationEvents — rows of guliangiam.notification_events.
+export type NotificationEvents = {
+  id: string; // NOT NULL
+  organization_id: string; // NOT NULL
+  idempotency_key: string; // NOT NULL
+  event_type: string; // NOT NULL
+  source: string; // NOT NULL
+  occurred_at: string; // NOT NULL
+  variables_digest: string | null;
+  created_at: string; // NOT NULL
 };
 
 // NotificationPreferences — rows of guliangiam.notification_preferences.
@@ -1322,6 +1436,19 @@ export type NotificationPreferences = {
   category: string; // NOT NULL
   channel: string; // NOT NULL
   enabled: boolean; // NOT NULL
+  created_at: string; // NOT NULL
+  updated_at: string; // NOT NULL
+  revision: number; // NOT NULL
+};
+
+// NotificationProviderSecrets — rows of guliangiam.notification_provider_secrets.
+export type NotificationProviderSecrets = {
+  id: string; // NOT NULL
+  organization_id: string; // NOT NULL
+  provider_id: string; // NOT NULL
+  secret_name: string; // NOT NULL
+  value_enc: string; // NOT NULL
+  fingerprint: string | null;
   created_at: string; // NOT NULL
   updated_at: string; // NOT NULL
   revision: number; // NOT NULL
@@ -1338,6 +1465,57 @@ export type NotificationProviders = {
   access_token: string; // NOT NULL
   config: unknown; // NOT NULL
   is_enabled: boolean; // NOT NULL
+  created_at: string; // NOT NULL
+  updated_at: string; // NOT NULL
+  revision: number; // NOT NULL
+};
+
+// NotificationSuppressions — rows of guliangiam.notification_suppressions.
+export type NotificationSuppressions = {
+  id: string; // NOT NULL
+  organization_id: string | null;
+  scope_organization_id: string; // NOT NULL
+  channel: string; // NOT NULL
+  recipient_hash: string; // NOT NULL
+  reason: string; // NOT NULL
+  source: string; // NOT NULL
+  expires_at: string | null;
+  created_at: string; // NOT NULL
+  updated_at: string; // NOT NULL
+  revision: number; // NOT NULL
+};
+
+// NotificationTemplateVersions — rows of guliangiam.notification_template_versions.
+export type NotificationTemplateVersions = {
+  id: string; // NOT NULL
+  template_id: string; // NOT NULL
+  organization_id: string | null;
+  scope_organization_id: string; // NOT NULL
+  version: number; // NOT NULL
+  status: string; // NOT NULL
+  subject_template: string | null;
+  body_template: string; // NOT NULL
+  format: string; // NOT NULL
+  variables_schema: unknown; // NOT NULL
+  sms_provider_template_code: string | null;
+  link_pattern: string | null;
+  checksum: string; // NOT NULL
+  reviewed_by: string | null;
+  published_at: string | null;
+  retired_at: string | null;
+  created_at: string; // NOT NULL
+  updated_at: string; // NOT NULL
+  revision: number; // NOT NULL
+};
+
+// NotificationTemplates — rows of guliangiam.notification_templates.
+export type NotificationTemplates = {
+  id: string; // NOT NULL
+  organization_id: string | null;
+  scope_organization_id: string; // NOT NULL
+  event_type: string; // NOT NULL
+  channel: string; // NOT NULL
+  locale: string; // NOT NULL
   created_at: string; // NOT NULL
   updated_at: string; // NOT NULL
   revision: number; // NOT NULL

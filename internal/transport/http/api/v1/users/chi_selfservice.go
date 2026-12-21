@@ -220,11 +220,13 @@ func registerSelfServiceRoutes(router chi.Router, handler Handler) {
 				route.WriteError(w, req, err)
 				return
 			}
-			if err := handler.UpdateSelfProfile(req.Context(), orgID, userID, request); err != nil {
+			revision, err := handler.UpdateSelfProfileWithRevision(req.Context(), orgID, userID, request)
+			if err != nil {
 				route.WriteError(w, req, err)
 				return
 			}
-			route.WriteJSON(w, http.StatusOK, presenter.NewActionResponse("updated", "resource updated"))
+			route.WriteJSON(w, http.StatusOK, presenter.NewActionResponseWithData("updated", "resource updated",
+				map[string]any{"revision": revision}))
 		})
 
 		// Self real-name verification: mirrors the admin route's ticket shape.

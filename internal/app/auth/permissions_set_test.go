@@ -97,6 +97,25 @@ func TestAdminPermissionSet_IncludesProviderDeleteKeys(t *testing.T) {
 	}
 }
 
+// DES-016 phase 1：统一键 provider-configs:{read,write,delete} 必须与三个旧前缀
+// 并行下发，且资源列表同时包含统一资源。只下发旧键时，路由已切统一键而通配策略
+// 只能展开旧 action，前端会把供应商配置的写/删按钮整片隐藏。
+func TestAdminPermissionSet_ProjectsProviderConfigUnifiedKey(t *testing.T) {
+	set := adminPermissionSet()
+	for _, key := range []string{
+		"provider-configs:read", "provider-configs:write", "provider-configs:delete",
+	} {
+		require.Contains(t, set.Actions, key, "统一键投影缺少动作: %s", key)
+	}
+	require.Contains(t, set.Resources, resourceProviderConfigs, "资源列表缺少统一资源键")
+	// 兼容窗口内旧前缀必须保留，否则旧前端仍按旧 action 判权会失效。
+	for _, legacy := range []string{
+		"captcha-provider:write", "notification-provider:write", "face-id-provider:write",
+	} {
+		require.Contains(t, set.Actions, legacy, "兼容窗口内旧前缀不得移除: %s", legacy)
+	}
+}
+
 // organizations 走 (a) 路线：后端输出由单数 `org:*` 改为复数
 // `organizations:*`，与路由声明/permissions.yaml 一致。DELETE 有独立动作
 // `organizations:delete`（routes.go:71 + permissions.yaml:103），故管理员回退集

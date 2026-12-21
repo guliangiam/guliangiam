@@ -5,7 +5,7 @@ version: 1.0.0
 status: draft
 owner: 架构负责人
 approver: null
-baseline: b90e114
+baseline: e62079af
 upstream: []
 downstream: []
 related: [contracts/schema/00_infra.yaml, internal/infra/postgres/uow/uow.go, internal/platform/db/rls.go, internal/bootstrap/db_role_check.go, internal/infra/postgres/uow/rls_cross_integration_test.go, scripts/check-rls.sh]

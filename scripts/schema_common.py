@@ -30,6 +30,12 @@ NON_COLUMN_PREFIXES = (
     "EXCLUDE",
     "LIKE",
 )
+# 前缀必须按词边界判定：裸 startswith 会把 `checksum VARCHAR(64)` 当成 CHECK 约束，
+# 于是该列在 DDL 解析结果里彻底消失，parity 门禁报「已声明但产物缺失」。
+NON_COLUMN_RE = re.compile(
+    r"^(?:" + "|".join(prefix.replace(" ", r"\s+") for prefix in NON_COLUMN_PREFIXES) + r")\b",
+    re.IGNORECASE,
+)
 
 
 # --------------------------------------------------------------------------- #
@@ -251,7 +257,7 @@ def parse_ddl(text: str) -> dict[str, dict]:
             if not seg:
                 continue
             upper = seg.upper()
-            if upper.startswith(NON_COLUMN_PREFIXES):
+            if NON_COLUMN_RE.match(seg):
                 entry["constraints"].append(seg)
                 continue
             # 列名支持反引号/双引号

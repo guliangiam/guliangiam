@@ -161,3 +161,40 @@ distributed:
   rate_conversion_note: "多实例速率按部署规模折算；单实例 rate 不得直接放大"
   failure_mode: "高风险操作保守拒绝；低风险只读降级到进程内限额"
   calib_status: "待容量压测标定；压测完成后填入 rate/burst 数字"
+
+# ──────────────────────────────────────────────────────────────────────────
+# notification_quota — 通知频控（DES-017 §8，收件人 × 渠道 × 窗口固定窗口计数）
+#
+# 唯一事实源：本分组（YAML）
+# 生成物：internal/app/notifications/quota_generated.go（禁手改）
+# 消费方：
+#   1. scripts/gen_notification_quota.py — 生成本分组到 Go 配额常量与规则表
+#   2. internal/app/notifications/limiter.go — DefaultQuotaRules() 从生成物派生
+#   3. internal/app/notifications/quota_test.go — 生成物 ↔ 导出常量一致性断言
+#
+# 纪律：
+#   ① 改数值只改本分组，再运行 python3 scripts/gen_notification_quota.py
+#   ② window 取值仅 hour / day；limit 为正整数
+#   ③ 站内信（inapp）是最终兜底渠道，必须 unlimited: true 且不设窗口
+#   ④ 降级方向（后端不可用时必达类别继续投递）不属于参数，见 limiter.go 注释
+# ──────────────────────────────────────────────────────────────────────────
+notification_quota:
+  dimension: per_recipient_and_channel
+  window_model: fixed_window
+  channels:
+    - name: sms
+      windows:
+        - window: hour
+          limit: 5
+        - window: day
+          limit: 20
+    - name: email
+      windows:
+        - window: hour
+          limit: 20
+        - window: day
+          limit: 100
+    - name: inapp
+      unlimited: true
+      windows: []
+

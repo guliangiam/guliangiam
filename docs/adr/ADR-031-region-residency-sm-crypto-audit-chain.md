@@ -5,7 +5,7 @@ version: 1.0.0
 status: draft
 owner: 架构负责人
 approver: null
-baseline: b90e114
+baseline: e62079af
 upstream: []
 downstream: []
 related: [contracts/schema/60_audit.yaml, internal/platform/crypto/chain_algo.go, internal/platform/crypto/suite.go, internal/platform/outbox/providers/audit/chain.go, cmd/audit-verify/main.go, cmd/audit-export/main.go, internal/transport/http/middleware/tenant_resolution.go, contracts/registries/open-items.yaml]

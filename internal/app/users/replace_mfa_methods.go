@@ -262,8 +262,8 @@ func (s *Service) replaceUserMfaMethods(
 			"user",
 			"user.mfa.replaced",
 			map[string]any{
-				"removedMethodTypes":  removedTypes,
-				"stepUpChallengeId":   strings.TrimSpace(proof.ChallengeID),
+				"removedMethodTypes":   removedTypes,
+				"stepUpChallengeId":    strings.TrimSpace(proof.ChallengeID),
 				"stepUpOperationScope": mfachallengedomain.MfaReplaceMethodsOperationScope(userID),
 			},
 		); err != nil {

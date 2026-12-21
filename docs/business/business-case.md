@@ -1,11 +1,11 @@
 ---
 doc_id: GL-IAM-BIZ-001
 title: GuliangIAM 商业论证
-version: 1.0.0
+version: 1.0.1
 status: draft
 owner: 产品负责人
 approver: null
-baseline: b90e114
+baseline: e62079af
 upstream:
 - GL-IAM-GOV-001
 downstream:
@@ -14,8 +14,6 @@ downstream:
 related:
 - README-CN.md
 - contracts/registries/open-items.yaml
-- .trae/documents/sdlc-evidence/backend.md
-- .trae/documents/sdlc-evidence/frontend-delivery-history.md
 classification: internal
 ---
 
@@ -24,10 +22,11 @@ classification: internal
 | 版本 | 日期 | 编制/修改角色 | 修改说明 | 评审/批准 |
 |---|---|---|---|---|
 | 1.0.0 | 2026-12-13 | 产品负责人 | 依据代码基线与静态证据重建商业边界、度量和退出条件 | 待评审 |
+| 1.0.1 | 2026-12-19 | 架构负责人 | 移除未入库的过程证据引用，改为文字说明，不影响结论语义 | 待评审 |
 
 ## 1. 决策摘要
 
-GuliangIAM 的可证实产品基础是多租户 IAM 控制面、协议接入与管理控制台；代码和路由还覆盖身份治理、工作负载身份、AI 网关、商业计费及计量等扩展域。[代码事实] `internal/app/`、`internal/transport/http/api/v1/`、`web/src/app/router/router.tsx`；[代码事实] `.trae/documents/sdlc-evidence/backend.md` §2、§5。
+GuliangIAM 的可证实产品基础是多租户 IAM 控制面、协议接入与管理控制台；代码和路由还覆盖身份治理、工作负载身份、AI 网关、商业计费及计量等扩展域。[代码事实] `internal/app/`、`internal/transport/http/api/v1/`、`web/src/app/router/router.tsx`；[代码事实] 版本库外过程证据（未纳入仓库） §2、§5。
 
 本论证支持“以可隔离、可审计、可集成的 IAM 为核心，按客户验证逐步开放扩展能力”的投资方向，不支持把功能清单直接解释为市场成功、生产 SLA、合规认证或外部系统互操作完成。市场规模、客户数量、收入、转化率、部署量与排期均没有仓库内一手经营数据，本文不作数值预测。[外部输入] 产品负责人须从客户访谈、商机与财务记录取得可审计数据，来源为 CRM、合同和财务报表；关闭条件是每个商业数字具备统计周期、样本和原始记录位置。
 
@@ -96,16 +95,16 @@ GuliangIAM 的可证实产品基础是多租户 IAM 控制面、协议接入与�
 ### 4.2 不默认承诺的范围
 
 - 原生移动 SDK、桌面客户端、BI 分析平台和通用机器学习风险引擎；除非另有产品立项与需求编号。[目标设计] 沿用旧需求总纲的非目标边界，不表示相关代码永远不存在。
-- 国家网络身份认证（NCI）的代码落地或生产接入。该能力仅有目标态需求和设计边界，必须另行明确批准外部网关、合规要求与同批交付范围；当前未发现实现。[代码事实] `.trae/documents/sdlc-evidence/backend.md` §4；`docs/design/auth/authentication.md`。
+- 国家网络身份认证（NCI）的代码落地或生产接入。该能力仅有目标态需求和设计边界，必须另行明确批准外部网关、合规要求与同批交付范围；当前未发现实现。[代码事实] 版本库外过程证据（未纳入仓库） §4；`docs/design/auth/authentication.md`。
 - 未经验证的等保、SOC 2、GDPR 或其他认证结论；功能控制项不等于取得证书。[外部输入] 合规负责人须提供适用法域、控制矩阵、审计机构意见和证书范围。
 - 未实测的生产可用性、RTO/RPO、并发、租户容量、跨区域多活和零停机升级承诺。
-- GaussDB、openGauss、KingbaseES 的完整适配。当前准确定性是 PostgreSQL 复用部分适配，真实应用兼容性仍需逐版本、逐兼容模式验证。[代码事实] `.trae/documents/sdlc-evidence/database.md` §4。
+- GaussDB、openGauss、KingbaseES 的完整适配。当前准确定性是 PostgreSQL 复用部分适配，真实应用兼容性仍需逐版本、逐兼容模式验证。[代码事实] 版本库外过程证据（未纳入仓库） §4。
 
 ## 5. 假设、约束与成本输入
 
 1. **部署前提**：客户提供受信网络、TLS 终止或进程 TLS、密钥管理、数据库备份与监控；具体责任由交付合同和环境清单确定。[外部输入] 客户 SRE 提供拓扑、版本、容量和变更窗口。
 2. **数据库约束**：PostgreSQL 是产品、安全和升级基线；MySQL 不继承 PostgreSQL RLS、调度器和全部组合根证据。[契约事实] `docs/adr/ADR-023-multi-dialect-abstraction.md`、`contracts/registries/open-items.yaml`。
-3. **共享设施约束**：Redis 缺失时可回落进程内，但跨副本会话吊销、限流、AI 额度、验证码和 SAML replay 等共享语义不能按分布式完成承诺。[代码事实] `README-CN.md`、`.trae/documents/sdlc-evidence/frontend-delivery-history.md` §2。
+3. **共享设施约束**：Redis 缺失时可回落进程内，但跨副本会话吊销、限流、AI 额度、验证码和 SAML replay 等共享语义不能按分布式完成承诺。[代码事实] `README-CN.md`、版本库外过程证据（未纳入仓库） §2。
 4. **外部服务约束**：IdP、支付、短信、邮件、AI 上游、DNS、KMS、LDAP/KDC 与对象存储的可用性、配额、费用和数据条款由相应供应商负责；适配器存在不代表账户已开通或互操作已通过。
 5. **工程约束**：结构变更必须经 `contracts/schema/*.yaml` 和生成器；路由、权限、错误码、事件、环境变量和生命周期以注册表为准。[契约事实] `AGENTS.md` §2、`contracts/registries/`。
 6. **成本未知**：研发、测试、安全审计、基础设施、KMS、短信/邮件、支付手续费、AI 上游、合规认证和 7×24 支持均无真实报价或用量数据。[待确认] 财务与采购负责人须按试点区域和预计交易量提供报价；关闭条件是形成含固定成本、变动成本和敏感假设的单位经济模型。
@@ -114,9 +113,9 @@ GuliangIAM 的可证实产品基础是多租户 IAM 控制面、协议接入与�
 
 | 维度 | 判断 | 依据与前置条件 |
 |---|---|---|
-| 技术基础 | 可继续验证，但不能按全功能“已完成”验收 | 主要业务域、协议、前端页面和测试入口存在；本轮只做静态证据审查，未复跑全量构建、测试、浏览器或数据库。[代码事实] `.trae/documents/sdlc-evidence/backend.md` §6、§7 |
+| 技术基础 | 可继续验证，但不能按全功能“已完成”验收 | 主要业务域、协议、前端页面和测试入口存在；本轮只做静态证据审查，未复跑全量构建、测试、浏览器或数据库。[代码事实] 版本库外过程证据（未纳入仓库） §6、§7 |
 | 安全交付 | 核心控制路径明确，仍有高风险开放项 | 可信租户、fail-close、RLS、scope ticket、审计与幂等机制有代码证据；通用 revision 覆盖、MySQL 矩阵、Outbox 故障恢复、组织移动和 AAL2/scope 等以开放项当前状态为准。[契约事实] `contracts/registries/open-items.yaml` |
-| 商业闭环 | 仅适合按渠道和场景试点 | 支付与计量代码存在；真实支付签名、退款、结算、发票、对账和 AI 流式用量不能互相外推。[代码事实] `.trae/documents/sdlc-evidence/backend.md` §5 |
+| 商业闭环 | 仅适合按渠道和场景试点 | 支付与计量代码存在；真实支付签名、退款、结算、发票、对账和 AI 流式用量不能互相外推。[代码事实] 版本库外过程证据（未纳入仓库） §5 |
 | 运维可行 | 有容器、探针、备份脚本和迁移命令，生产流程尚需实证 | 未见完整生产 Ingress/TLS、迁移 Job、Secret、集群与 PITR 流程；物理备份脚本不等于自动 PITR 或恢复演练通过。[代码事实] `k8s.yaml`、`scripts/operations/backup.sh`、`scripts/operations/restore.sh` |
 | 合规与市场 | 暂不可下结论 | 缺少客户数据处理协议、部署区域、法律意见、认证范围和一手市场数据。[外部输入] 合规负责人和产品负责人分别提供书面输入 |
 

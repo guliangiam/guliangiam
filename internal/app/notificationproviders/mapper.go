@@ -1,10 +1,7 @@
 package notificationproviders
 
 import (
-	"strings"
-
 	domain "github.com/guliangiam/guliangiam/internal/domain/notificationproviders"
-	"github.com/guliangiam/guliangiam/internal/platform/redact"
 )
 
 func toListItem(provider *domain.NotificationProvider) NotificationProviderListItem {
@@ -30,14 +27,6 @@ func toDetail(provider *domain.NotificationProvider) NotificationProviderDetail 
 	}
 }
 
-// isNotificationSecretKey recognizes the platform vocabulary plus numbered
-// variants such as clientSecret2 (the canonical redact matcher does not treat
-// a trailing "2" as a suffix).
-func isNotificationSecretKey(key string) bool {
-	return redact.IsSensitiveField(key) ||
-		redact.IsSensitiveField(strings.TrimRight(key, "0123456789"))
-}
-
 // redactNotificationConfig copies the JSON object and masks credential-like
 // keys. Push MFA reads clientSecret/clientSecret2 from this same map, so
 // returning it verbatim to management readers disclosed usable credentials.
@@ -50,7 +39,7 @@ func redactNotificationConfig(config map[string]any) map[string]any {
 	for key, value := range config {
 		switch typed := value.(type) {
 		case string:
-			if typed != "" && isNotificationSecretKey(key) {
+			if typed != "" && domain.IsSecretKey(key) {
 				out[key] = maskSecret(typed)
 			} else {
 				out[key] = typed
@@ -93,7 +82,7 @@ func mergeNotificationConfig(existing, incoming map[string]any) map[string]any {
 				continue
 			}
 		}
-		if isNotificationSecretKey(key) {
+		if domain.IsSecretKey(key) {
 			if text, ok := value.(string); ok {
 				if current, exists := existing[key].(string); exists && current != "" &&
 					text == maskSecret(current) {

@@ -1,5 +1,5 @@
 import { useCallback, useMemo } from "react";
-import { Button, Input, Select, Space, Switch, Table } from "antd";
+import { Button, Input, Select, Space, Switch, Table, Tooltip } from "antd";
 import {
   PlusOutlined,
   DeleteOutlined,
@@ -29,11 +29,25 @@ type SigninItem = {
 type SigninItemsEditorProps = {
   value?: SigninItem[];
   onChange?: (items: SigninItem[]) => void;
+  /**
+   * 强制生效的项（DES-015 §4.4）：口令可用时 `Password` 必须可见，`Username` 与
+   * 登录按钮恒为必需。这些项的可见开关置灰显示，且**不写回**——保留管理员原值，
+   * 避免「一次保存把组织意图改成 true/false」造成事实被静默改写。
+   */
+  lockedNames?: readonly string[];
+  /** 置灰项悬浮说明（缺省用通用文案）。 */
+  lockedHint?: string;
 };
 
-export default function SigninItemsEditor({ value = [], onChange }: SigninItemsEditorProps) {
+export default function SigninItemsEditor({
+  value = [],
+  onChange,
+  lockedNames,
+  lockedHint,
+}: SigninItemsEditorProps) {
   const { t } = useTranslation();
   const { t: tc } = useTranslation("common");
+  const locked = useMemo(() => new Set(lockedNames ?? []), [lockedNames]);
 
   const usedNames = useMemo(() => new Set(value.map((item) => item.name).filter(Boolean)), [value]);
 
@@ -128,13 +142,20 @@ export default function SigninItemsEditor({ value = [], onChange }: SigninItemsE
       title: "Visible",
       dataIndex: "visible",
       width: 80,
-      render: (_: unknown, __: unknown, index: number) => (
-        <Switch
-          size="small"
-          checked={value[index]?.visible ?? true}
-          onChange={(v) => handleFieldChange(index, "visible", v)}
-        />
-      ),
+      render: (_: unknown, __: unknown, index: number) => {
+        const item = value[index];
+        const isLocked = Boolean(item?.name && locked.has(item.name));
+        return (
+          <Tooltip title={isLocked ? (lockedHint ?? "") : undefined}>
+            <Switch
+              size="small"
+              checked={isLocked ? true : (item?.visible ?? true)}
+              disabled={isLocked}
+              onChange={(v) => handleFieldChange(index, "visible", v)}
+            />
+          </Tooltip>
+        );
+      },
     },
     {
       title: tc("label", "Label"),

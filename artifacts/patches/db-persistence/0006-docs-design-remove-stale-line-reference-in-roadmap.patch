@@ -1,0 +1,22 @@
+From f56ddc2a32e52da01472348e9477ac775ebc2af6 Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?=E6=9E=B6=E6=9E=84=E5=B8=88?= <architect@guliangiam.local>
+Date: Sat, 19 Dec 2026 14:30:40 +0800
+Subject: [PATCH 06/32] docs(design): remove stale line reference in roadmap
+
+---
+ docs/design/refactor/roadmap.md | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/docs/design/refactor/roadmap.md b/docs/design/refactor/roadmap.md
+index d2b2ef4..3f5b85a 100644
+--- a/docs/design/refactor/roadmap.md
++++ b/docs/design/refactor/roadmap.md
+@@ -60,7 +60,7 @@ classification: internal
+ 
+ 涉及文件：`docs/design/refactor/*`（新增）、`docs/design/README.md`、`docs/README.md`、`docs/engineering/document-templates.md`（如需补充模板要素）、引用 `.trae/documents/sdlc-evidence/*` 的 37 份文档、`docs/traceability-matrix.md`（生成物，经 `gen_traceability.py` 重生成）、`CHANGELOG.md`。
+ 
+-主要动作：把仍有效的证据迁入仓库受控目录并在文档中改指向；失效证据删除引用并改引当前代码锚点；`baseline` 统一为可达提交；修正 `docs/design/README.md` 第 84 行关于追溯根目录的过期表述与 `web/vitest.config.ts` 的套件规模注释；修复 `gofmt` 报告的 12 个文件格式差异，使格式门禁与当前 Go 工具链一致。
++主要动作：把仍有效的证据迁入仓库受控目录并在文档中改指向；失效证据删除引用并改引当前代码锚点；`baseline` 统一为可达提交；修正 `web/vitest.config.ts` 的套件规模注释；修复 `gofmt` 报告的 12 个文件格式差异，使格式门禁与当前 Go 工具链一致。
+ 
+ 验收标准：`check-doc-links.py` 零断链；`check_sdlc_docs.py --root docs` 零问题；`gen_traceability.py --check` 零差异；`gofmt -l .` 输出为空；每份受控文档含文档 ID、版本记录、责任人、关联工件、状态。
+ 

@@ -180,6 +180,10 @@ func (r *Runtime) Close() {
 		r.Workers.NotificationWorker.Stop()
 	}
 
+	if r.Workers.NotificationReconciler != nil {
+		r.Workers.NotificationReconciler.Stop()
+	}
+
 	if r.Workers.AuditChain != nil {
 		r.Workers.AuditChain.Stop()
 	}

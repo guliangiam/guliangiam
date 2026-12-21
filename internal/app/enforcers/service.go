@@ -310,7 +310,11 @@ func (s Service) AddPolicy(ctx context.Context, organizationID, enforcerID strin
 	if err != nil {
 		return err
 	}
-	if err := s.CasbinManager.AddPolicy(enforcerID, modelText, params); err != nil {
+	ptype, rule, err := splitPolicyParams(params)
+	if err != nil {
+		return err
+	}
+	if err := s.CasbinManager.AddPolicy(enforcerID, modelText, ptype, rule); err != nil {
 		return err
 	}
 	s.invalidatePermissionCache()
@@ -332,7 +336,11 @@ func (s Service) RemovePolicy(ctx context.Context, organizationID, enforcerID st
 	if err != nil {
 		return err
 	}
-	if err := s.CasbinManager.RemovePolicy(enforcerID, modelText, params); err != nil {
+	ptype, rule, err := splitPolicyParams(params)
+	if err != nil {
+		return err
+	}
+	if err := s.CasbinManager.RemovePolicy(enforcerID, modelText, ptype, rule); err != nil {
 		return err
 	}
 	s.invalidatePermissionCache()

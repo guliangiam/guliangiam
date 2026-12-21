@@ -2,13 +2,12 @@ package users
 
 import (
 	"context"
-	"fmt"
 
 	domain "github.com/guliangiam/guliangiam/internal/domain/users"
+	mysqlquerykit "github.com/guliangiam/guliangiam/internal/infra/mysql/querykit"
 	mysqlshared "github.com/guliangiam/guliangiam/internal/infra/mysql/shared"
 	apperrors "github.com/guliangiam/guliangiam/internal/platform/errors"
 	platformsorting "github.com/guliangiam/guliangiam/internal/platform/sorting"
-	"github.com/guliangiam/guliangiam/internal/platform/sqlguard"
 )
 
 func (r Repository) List(ctx context.Context, query domain.ListQuery) ([]*domain.User, int64, error) {
@@ -33,7 +32,10 @@ func (r Repository) List(ctx context.Context, query domain.ListQuery) ([]*domain
 		extraArgs = append(extraArgs, columnSearchValue)
 	}
 
-	listSQL := fmt.Sprintf("%s%s %s %s LIMIT ? OFFSET ?", queryListUsers, filterClause, columnSearchClause, orderBy)
+	// 分页窗口由共享语句模型渲染（MySQL ? 占位符），不再用 fmt.Sprintf 拼语句。
+	window := mysqlquerykit.NewWindow().WithLimit(mysqlshared.ClampPageSize(query.PageSize)).WithOffset(offset)
+	pagingClause, pagingArgs, _ := window.SQLWith(mysqlquerykit.MySQL, 12+len(extraArgs))
+	listSQL := queryListUsers + filterClause + columnSearchClause + " " + orderBy + pagingClause
 	isAdminValue := isAdminArg(query.IsAdmin)
 	args := []any{
 		query.OrganizationID, query.OrganizationID,
@@ -43,7 +45,7 @@ func (r Repository) List(ctx context.Context, query domain.ListQuery) ([]*domain
 		isAdminValue, isAdminValue,
 	}
 	args = append(args, extraArgs...)
-	args = append(args, mysqlshared.ClampPageSize(query.PageSize), offset)
+	args = append(args, pagingArgs...)
 
 	rows, err := r.db.QueryContext(ctx, listSQL, args...)
 	if err != nil {
@@ -93,7 +95,7 @@ func (r Repository) List(ctx context.Context, query domain.ListQuery) ([]*domain
 		isAdminValue, isAdminValue,
 	}
 	countArgs = append(countArgs, extraArgs...)
-	countSQL := fmt.Sprintf("%s%s %s", queryCountUsers, filterClause, columnSearchClause)
+	countSQL := queryCountUsers + filterClause + " " + columnSearchClause
 	if err := r.db.QueryRowContext(ctx, countSQL, countArgs...).Scan(&total); err != nil {
 		return nil, 0, err
 	}
@@ -521,16 +523,30 @@ func buildColumnSearch(searchField, searchValue string) (clause string, value an
 	if !ok {
 		return "", nil
 	}
-	if err := sqlguard.ValidColumnIdentifier(column); err != nil {
+	// 列名来自白名单 map 并经标识符校验；值绑定为 ? 参数，语句由共享 Stmt 拼装。
+	ident, err := mysqlquerykit.Col(column)
+	if err != nil {
 		return "", nil // 降级为空，行为同 whitelist miss
 	}
-	if searchField == "email" {
-		return fmt.Sprintf("AND LOWER(%s) = LOWER(?)", column), searchValue
+	stmt := mysqlquerykit.NewStmt(mysqlquerykit.MySQL)
+	switch searchField {
+	case "email":
+		stmt.Write("AND LOWER(").Ident(ident.String()).Write(") = LOWER(")
+		stmt.Bind(searchValue)
+		stmt.Write(")")
+	case "phone":
+		stmt.Write("AND ").Ident(ident.String()).Write(" = ")
+		stmt.Bind(searchValue)
+	default:
+		stmt.Write("AND ").Ident(ident.String()).Write(" LIKE CONCAT('%', ")
+		stmt.Bind(searchValue)
+		stmt.Write(", '%')")
 	}
-	if searchField == "phone" {
-		return fmt.Sprintf("AND %s = ?", column), searchValue
+	built, args := stmt.SQL()
+	if stmt.Err() != nil || len(args) != 1 {
+		return "", nil
 	}
-	return fmt.Sprintf("AND %s LIKE CONCAT('%%', ?, '%%')", column), searchValue
+	return built, args[0]
 }
 
 func buildOrderBy(sortField, sortOrder string) (string, error) {
