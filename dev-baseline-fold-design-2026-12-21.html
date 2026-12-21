@@ -1,0 +1,1658 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>开发期迁移基线折叠正式设计 · DEV-BASELINE-FOLD-20261221</title>
+<style>
+:root{--fg:#1f2328;--muted:#57606a;--border:#d0d7de;--accent:#0969da;--bg:#ffffff;--code-bg:#f6f8fa;}
+*{box-sizing:border-box;}
+html{-webkit-text-size-adjust:100%;}
+body{margin:0;background:#eef1f4;color:var(--fg);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei","Noto Sans CJK SC",sans-serif;line-height:1.72;font-size:15px;}
+article.doc{max-width:1020px;margin:32px auto;padding:42px 58px;background:var(--bg);border:1px solid var(--border);border-radius:12px;box-shadow:0 3px 16px rgba(31,35,40,.08);}
+h1{font-size:27px;line-height:1.35;border-bottom:2px solid var(--border);padding-bottom:.45em;margin:0 0 .8em;}
+h2{font-size:21px;margin-top:1.9em;border-bottom:1px solid var(--border);padding-bottom:.32em;}
+h3{font-size:17px;margin-top:1.55em;}
+h4{font-size:15.5px;margin-top:1.3em;}
+p{margin:.7em 0;}
+a{color:var(--accent);text-decoration:none;}
+a:hover{text-decoration:underline;}
+code{font-family:"SFMono-Regular",Consolas,"Liberation Mono",Menlo,monospace;background:var(--code-bg);border:1px solid #eaeef2;padding:.12em .42em;border-radius:5px;font-size:.86em;}
+pre{background:var(--code-bg);border:1px solid var(--border);border-radius:8px;padding:14px 16px;overflow:auto;line-height:1.55;margin:1em 0;}
+pre code{background:none;border:none;padding:0;font-size:12.5px;white-space:pre;}
+table{border-collapse:collapse;width:100%;margin:1.1em 0;font-size:13.5px;}
+th,td{border:1px solid var(--border);padding:7px 11px;text-align:left;vertical-align:top;}
+th{background:var(--code-bg);font-weight:600;}
+tbody tr:nth-child(even) td{background:#fafbfc;}
+blockquote{margin:1em 0;padding:.35em 1.05em;color:var(--muted);border-left:4px solid var(--border);background:#fafbfc;border-radius:0 6px 6px 0;}
+ul,ol{padding-left:1.65em;}
+li{margin:.28em 0;}
+hr{border:none;border-top:1px solid var(--border);margin:2.1em 0;}
+input[type=checkbox]{margin-right:.45em;transform:translateY(1px);}
+strong{color:#11161d;}
+@media (max-width:900px){article.doc{margin:0;border-radius:0;padding:26px 18px;} table{font-size:12.5px;}}
+@media print{body{background:#fff;}article.doc{border:none;box-shadow:none;margin:0;max-width:none;padding:0;} pre,table{page-break-inside:avoid;}}
+</style>
+</head>
+<body>
+<article class="doc">
+<h1
+id="开发期迁移基线折叠正式设计dev-baseline-fold-20261221">开发期迁移基线折叠正式设计（DEV-BASELINE-FOLD-20261221）</h1>
+<ul>
+<li>文档 ID：GL-IAM-REVIEW-FOLD-DESIGN-20261221</li>
+<li>状态：<strong>待评审裁决的只读设计</strong>（本轮未改代码、未删迁移、未合并、未推送、未执行折叠）</li>
+<li>日期：2026-12-21</li>
+<li>责任角色：架构师（方案）；数据库工程师（实施输入与证据）；测试负责人（门禁与
+E2E）</li>
+<li>适用仓库：<code>guliangiam/guliangiam</code>（本设计代码事实基线为本地检出提交
+<code>43f4ec2</code>）</li>
+<li>批准前提（用户在本轮任务中明确）：<strong>选择方案
+A「开发期基线折叠」；确认当前无生产环境已应用
+V1–V34；最终活动链只保留「V1 init + V2 seed」</strong></li>
+<li>证据分级：本文「代码事实」来自本工作区提交
+<code>43f4ec2</code>（<code>Develop (#11)</code>，分支
+<code>trae/agent-62cb2eb2024459fd</code>，工作区干净）；「外部输入」来自
+DB 工程师共享盘点（沙箱 HEAD <code>4239d49</code>、共享盘
+<code>db-hardening-20261221/</code>）；凡实施时才能取得的
+SHA、DSN、运行结果均标注为待补证据，未做推断性填写。</li>
+</ul>
+<hr />
+<h2 id="0-总结论先读">0. 总结论（先读）</h2>
+<h3 id="01-可执行设计已闭环批准后可按第-11-节-runbook-实施">0.1
+可执行（设计已闭环，批准后可按第 11 节 Runbook 实施）</h3>
+<ol type="1">
+<li><strong>折叠对象与产物确定</strong>：归档旧 structure
+<code>V1..V34</code>、data <code>V1/V2</code>
+全链与全部生成物、快照、发布清单；活动集折叠为恰好两个单元：
+<ul>
+<li><code>structure:V1</code> ——
+<code>db/postgresql/V1__guliangiam_schema_init.sql</code>，由当前 14 个
+<code>contracts/schema/*.yaml</code>（175 表终态）重新冻结的
+<code>active/V1</code> 全量渲染；</li>
+<li><code>data:V2</code> ——
+<code>db/seeds/V2__guliangiam_seed_baseline.sql</code>，合并旧种子 V1 +
+历史 data-enrich V2 + 经等价矩阵确认必须保留的 V31/V32 数据效果。</li>
+</ul></li>
+<li><strong>编号唯一口径裁定（见第 2 节）</strong>：<strong>保留
+<code>(kind, version)</code> 双链账本，不做全局单链</strong>；「V1 init
++ V2 seed」是折叠纪元的两个交付单元，版本号始终按 kind
+作用域解释——structure 纪元基线为 V1、下一结构迁移为
+<code>structure:V2</code>；data 纪元合并基线沿终端版本号为
+<code>data:V2</code>（新纪元无
+<code>data:V1</code>，基线起点由纪元清单显式声明）。</li>
+<li><strong>旧链完整可追溯</strong>：先新增
+<code>db/archive/dev-baseline-fold-20261221/</code>（保留仓库相对路径 +
+<code>SHA256SUMS</code> + <code>FOLD-MANIFEST.yaml</code> +
+<code>RESTORE.md</code> + 账本导出），并打注解标签
+<code>pre-dev-baseline-fold-20261221</code>，<strong>归档提交先于任何活动文件移动</strong>。</li>
+<li><strong>开发库不静默升级</strong>：折叠后二进制对旧账本
+fail-closed，输出 <code>LEGACY_PRE_FOLD_LEDGER_DETECTED</code>
+与重建/恢复指引；<code>ALLOW_CHECKSUM_DRIFT</code>（含非生产隐式放行）<strong>不得</strong>放行纪元不匹配；提供只读预检脚本与显式确认的重建脚本设计，优先蓝/绿新库。</li>
+<li><strong>验收路径明确</strong>：静态门禁、PG18 全新 V1→V2
+重放与幂等、账本负例、RLS/加密/生命周期、MySQL 8.4、46 例 HTTP E2E、6
+场景探针、Go/前端/文档门禁均给出合并前/后分级（第 6 节）。</li>
+<li><strong>提交与评审切分明确</strong>：M-002 → M-004 → syslog 时区小修
+→ M-001 测试治理为独立前置；折叠分支只做折叠，按 6
+个提交边界推进，评审通过后 <code>--no-ff</code> 合 <code>develop</code>
+并删分支；本轮不执行。</li>
+</ol>
+<h3 id="02-需补充实施启动前或实施中必须取得不得编造">0.2
+需补充（实施启动前或实施中必须取得，不得编造）</h3>
+<ol type="1">
+<li><strong>HEAD/远端 SHA 不一致必须先核实</strong>：本工作区为
+<code>43f4ec2</code>；DB 工程师盘点沙箱为
+<code>4239d49</code>（含<strong>半注册
+V35</strong>：SQL/embed/测试期望已在、<code>Migrations()</code>
+运行时列表未登记、精确 Go 链测试
+FAIL、<code>deploy/release/v1-checksums.sha256</code>
+drift、<code>check_release_readiness.py</code> RC=1）；其文档另称基线为
+<code>1a8d1d94</code>。实施第一步必须 <code>git fetch origin</code> 核实
+<code>origin/develop</code> 真实 SHA
+与三者拓扑关系，折叠分支只能从单一、干净、门禁一致的提交切出（见第 9
+节）。</li>
+<li>DB
+工程师《PLAN-A-IMPACT-INVENTORY.md》截至本文写作时<strong>尚未同步</strong>到团队共享证据目录
+<code>db-hardening-20261221/</code>（DB
+工程师共享盘，任务内只读；该目录现有 4 份 Markdown + 99
+个日志）；路径确认后作为实施输入归档。</li>
+<li>各共享 dev/CI 库的真实账本导出（当前任务无
+DSN）；<code>FOLD-MANIFEST.yaml</code> 中的 pre-fold commit/tree
+SHA、归档文件数、账本 CSV、验收运行链接均须实施时填写。</li>
+<li>M-003（7 个 FK 缺支撑索引 + 1
+个冗余索引）的时机裁决：折叠前作为独立正式 V35 合入（归档范围随之扩为
+V1..V35），还是折叠后作为新纪元 <code>structure:V2</code>
+场景化迁移；默认建议<strong>零语义差异折叠 + 折叠后 V2 修复</strong>（第
+7、9 节）。</li>
+<li>归档目录 <code>db/archive/</code> 是否被
+<code>check-migrations.sh</code>、<code>check-generated-zero-diff.sh</code>、RTM/链接扫描等递归
+glob 命中，需在 C1
+提交后实跑确认并按需加显式排除（归档不参与活动链校验）。</li>
+<li>脚本级变量 <code>ALLOW_SCHEMA_RESET</code>（当前在
+<code>contracts/registries/env.yaml</code> 未检索到登记，仅
+<code>open-items.yaml</code> 正文出现）与拟新增
+<code>CONFIRM_BASELINE_FOLD</code>、<code>EXPECT_DATABASE_NAME</code>
+的环境变量契约登记核对（<code>check-registry-sync.py --strict</code> 与
+<code>gen_env_vars.py</code>）。</li>
+<li>46/46 E2E、6 探针矩阵、MySQL 8.4 重放在<strong>折叠候选提交 +
+全新折叠库</strong>上的真实结果；历史证据为 44/46（F7/F8 曾失败）与 DBA
+沙箱日志，不能替代候选提交证据。</li>
+</ol>
+<h3 id="03-主要风险详见第-12-节">0.3 主要风险（详见第 12 节）</h3>
+<ul>
+<li>非生产环境 <code>ALLOW_CHECKSUM_DRIFT</code>
+隐式默认开启（<code>internal/platform/db/migrate.go:188-200</code>），若纪元识别接在
+drift 重放之后，旧账本可能被部分重放——<strong>legacy 识别必须前置于一切
+drift/pending 执行路径并有负例测试</strong>。</li>
+<li>V31/V32 是「结构迁移内
+DML」，在全新空库按旧链重放时<strong>可能因种子数据尚未注入而均为 0 行
+no-op</strong>（结构阶段先于 data
+阶段），但这必须由旧链/新链数据等价矩阵实测证明，不能推断。</li>
+<li>半注册 V35 与 v1-checksums drift
+若带入折叠提交，会使「折叠零语义差异」无法评审、无法回溯；必须先稳定基线。</li>
+<li>折叠后旧二进制连新账本、新二进制连旧账本均为不支持组合，回滚依赖蓝/绿切回或重置前
+<code>pg_dump -Fc</code>；未做恢复演练前不得宣称可回滚。</li>
+<li>M-001 全量 <code>-tags=integration -p=1 ./...</code> 本地曾有 10 包
+13 测试失败（共享日志
+<code>60-*</code>），不得把该全量红灯光饰成折叠阻断或折叠回归；按第 7
+节拆单处理。</li>
+</ul>
+<hr />
+<h2 id="1-背景与已核实代码事实基线-43f4ec2">1.
+背景与已核实代码事实（基线 <code>43f4ec2</code>）</h2>
+<h3 id="11-资产规模">1.1 资产规模</h3>
+<table>
+<thead>
+<tr class="header">
+<th>资产</th>
+<th>现状</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><code>db/postgresql/</code></td>
+<td>34 个：<code>V1__guliangiam_schema_init.sql</code> +
+<code>V2..V34</code></td>
+</tr>
+<tr class="even">
+<td><code>db/rollback/</code></td>
+<td><code>README.md</code> + <code>V2..V34</code> 共 33 个
+<code>.down.sql</code>（V1 forward-only，ADR-022 决策 8）</td>
+</tr>
+<tr class="odd">
+<td><code>db/generated/{postgresql,mysql,gaussdb,kingbasees}/current.up.sql</code></td>
+<td>四方言当前态全量渲染各 1 份</td>
+</tr>
+<tr class="even">
+<td><code>db/mysql/V1__...sql</code>、<code>db/gaussdb/V1__...sql</code>、<code>db/kingbasees/V1__...sql</code></td>
+<td>非 PG 方言当前态全量 V1（各 1）</td>
+</tr>
+<tr class="odd">
+<td><code>db/seeds/</code></td>
+<td>仅 <code>V1__guliangiam_seed_init.sql</code>（数据链 authored
+唯一源）</td>
+</tr>
+<tr class="even">
+<td><code>internal/bootstrap/schema_sql/</code></td>
+<td>34 个 PG 结构 embed 镜像，与 <code>db/postgresql/</code>
+逐字节一致（门禁校验）</td>
+</tr>
+<tr class="odd">
+<td><code>internal/bootstrap/rollback_sql/</code></td>
+<td>仅 V27/V33/V34 三个可执行 down 镜像</td>
+</tr>
+<tr class="even">
+<td><code>internal/bootstrap/seed_sql/</code></td>
+<td><code>V1__guliangiam_seed_init.sql</code> 镜像 + 无
+<code>db/seeds</code> 源的历史
+<code>V2__admin_profile_enrich.sql</code>（不可变 data-enrich
+例外）</td>
+</tr>
+<tr class="odd">
+<td><code>contracts/schema/history/active/V1..V34/</code></td>
+<td>476 个活动快照文件</td>
+</tr>
+<tr class="even">
+<td><code>contracts/schema/*.yaml</code></td>
+<td>14 个声明源；<code>table_name:</code> 共 175 处</td>
+</tr>
+<tr class="odd">
+<td>发布清单</td>
+<td><code>deploy/release/v1-checksums.sha256</code>（6 行：5 个 V1 文件
+SHA256 + <code>active/V1/</code> 目录树哈希）</td>
+</tr>
+</tbody>
+</table>
+<h3 id="12-执行器与账本代码事实">1.2 执行器与账本（代码事实）</h3>
+<ul>
+<li>账本表 <code>guliangiam.schema_migrations</code>，复合主键
+<code>(kind, version)</code>，字段
+<code>kind/version/name/checksum/applied_at/execution_ms</code>，由
+<code>internal/platform/db/migrate.go</code> 的 <code>ledgerDDL</code>
+自建，不属于 <code>contracts/schema</code> 业务表。</li>
+<li>镜像唯一声明点：<code>internal/bootstrap/migrate.go:195-232</code>
+的 <code>migrations</code> 切片，当前共 <strong>36 个单元 = 34 structure
++ 2 data</strong>；每个 SQL 经独立 <code>//go:embed</code>
+变量注入（同文件 <code>:22-137</code>），<code>Migrations()</code>
+返回副本（<code>:237-241</code>）。</li>
+<li>执行顺序与门控：<code>validateMigrations</code>
+去重并稳定排序——structure 优先、kind 内按 version
+升序（<code>internal/platform/db/migrate.go:218-257</code>）；structure
+单元仅在 <code>autoMigrate</code> 时执行、data 单元仅在
+<code>autoSeed</code>
+时执行（<code>migrate.go:157</code>、<code>:280</code>）。<code>-seed</code>
+隐含 <code>-migrate</code> 的开关裁决在
+<code>internal/bootstrap/startup_flags.go</code>。</li>
+<li>镜像内连续性：<code>VerifyMigrationSet</code> 按 kind 分组排序后强制
+<code>version == index+1</code>，即<strong>每个 kind 必须从 V1
+起且连续</strong>（<code>internal/platform/db/plan.go:354-383</code>，关键在
+<code>:372-381</code>）。</li>
+<li>账本核对：<code>VerifyLedger</code> 对「账本行在镜像缺失（database
+is newer than the binary）」「checksum drift」「name drift」「同 kind
+高版本已应用而低版本缺失（ledger gap）」分别出
+error（<code>plan.go:385-426</code>）；<code>Pending</code> 仅按
+<code>(kind,version)</code> 集合差计算（<code>:428-442</code>）。</li>
+<li>checksum drift 重放：<code>Migrate</code> 在
+<code>allowChecksumDrift=true</code> 时仅对<strong>同
+<code>(kind,version)</code> 键</strong>的 checksum
+变化做幂等重放并修复账本（<code>internal/platform/db/migrate.go:145-173</code>）；生产显式设置
+<code>ALLOW_CHECKSUM_DRIFT</code> 直接报错，非生产未设置时取
+<code>config.DriftImplicitlyAllowed()</code>（<code>:188-200</code>；环境变量登记见
+<code>contracts/registries/env.yaml:1238-1241</code>）。</li>
+<li>结构内容钉：<code>StructureContentHash</code> 只哈希 structure 链的
+<code>version:name:checksum</code>（<code>migrate.go:202-213</code>），供
+<code>SCHEMA_CONTENT_HASH</code>
+比对（<code>:126-134</code>）；<strong>折叠改变 structure V1
+内容后该值必然变化</strong>，所有引用旧钉值的部署/测试夹具必须同步。</li>
+<li>启动完整性：<code>internal/bootstrap/integrity.go</code>
+做账本连续性、核心种子表非空、<code>admin@built-in</code>
+凭据非空校验；严格模式默认拒绝监听，校验只报告不修复（AGENTS
+§4.3）。</li>
+</ul>
+<h3 id="13-生成器与门禁代码事实">1.3 生成器与门禁（代码事实）</h3>
+<ul>
+<li><code>scripts/gen_schema.py</code>：
+<ul>
+<li><code>--initialize-active-baseline</code>（仅 PG）：当
+<code>contracts/schema/history/active/V1</code>
+已存在时<strong>拒绝覆盖</strong>；否则把当前 14 个 YAML 冻结为新的
+<code>active/V1</code>。</li>
+<li>默认总是渲染
+<code>db/generated/&lt;dialect&gt;/current.up.sql</code>；PG 额外从
+<code>active/V1</code> 渲染
+<code>db/postgresql/V1__guliangiam_schema_init.sql</code> 与 bootstrap
+镜像，并遍历 <code>active/V2+</code> 渲染增量与
+<code>db/rollback/V{n}__*.down.sql</code>（bootstrap down
+镜像仅在已存在时同步）；非 PG 方言渲染
+<code>db/{mysql,gaussdb,kingbasees}/V1__...sql</code>；同时生成 Go/TS
+结构类型。</li>
+<li><code>--version N&gt;=2</code>（仅 PG）要求版本连续且
+<code>V{N-1}</code> 快照存在，拒绝删表/删列，识别声明的 migration DML
+元数据。</li>
+</ul></li>
+<li><code>scripts/check-migrations.sh</code>：
+<ul>
+<li>种子版本连续性当前硬编码 <code>expect=1</code> 递增（约
+<code>:274-279</code>）；种子头必须精确为
+<code>-- @seed-chain: authored file=&lt;basename&gt;</code>（<code>:261-269</code>）。</li>
+<li>结构迁移内 DML 白名单仅 V31/V32
+且逐语句正则限定（<code>:293-305</code> 及后续）。</li>
+<li>data-enrich 镜像豁免：允许 <code>internal/bootstrap/seed_sql/</code>
+中存在版本严格大于 <code>db/seeds</code> 最大版本的无源文件（约
+<code>:464-483</code>）；并校验 seed 与 bootstrap 镜像 SHA256
+一致、embed 覆盖完整。</li>
+</ul></li>
+<li><code>scripts/check-active-schema-history.py</code>：要求
+<code>active/V1</code>
+目录存在（<code>:29-30</code>）、活动历史无多余文件（<code>:40</code>）、快照版本从
+V1 连续（<code>:51</code>）。</li>
+<li><code>scripts/sync-seed-mirror.sh</code>：把
+<code>db/seeds/V*.sql</code> 复制到
+<code>internal/bootstrap/seed_sql/</code>，容忍更高版本
+data-enrich，最后逐文件 <code>cmp</code>。</li>
+<li><code>scripts/release/check_release_readiness.py</code>：
+<ul>
+<li>清单固定为
+<code>deploy/release/v1-checksums.sha256</code>（<code>:19</code>）；<code>V1_FILES</code>
+硬编码 5 个结构 V1 路径（PG 源 + PG 镜像 +
+mysql/gaussdb/kingbasees，<code>:20-26</code>），另有
+<code>active/V1</code>
+目录树哈希（<code>:40-48</code>、<code>:53</code>）。</li>
+<li><code>--write-manifest</code>
+重新生成清单（<code>:57-61</code>）；默认校验
+drift（<code>:64-79</code>），并扫描
+<code>deploy/**</code>、<code>.env*</code>、compose/k8s/charts
+中是否出现启用 <code>ALLOW_CHECKSUM_DRIFT</code>
+的配置（<code>:28-29</code>、<code>:82-95</code>、<code>:107-108</code>）。</li>
+<li><strong>清单不覆盖种子文件与迁移纪元注册表</strong>——本设计建议在折叠变更中扩展（见
+3.4）。</li>
+</ul></li>
+</ul>
+<h3 id="14-历史先例折叠不是新操作类型">1.4
+历史先例（折叠不是新操作类型）</h3>
+<p><code>internal/bootstrap/migrate.go:165-194</code>
+注释明确记录两次开发期折叠：</p>
+<ul>
+<li><strong>2026-11-04 开发期迁移折叠</strong>：原 V2–V14
+增量（provider/支付闭集、密文列扩宽、组织策略、connectors、凭据
+<code>*_sealed</code>、多租户列与补 RLS 等）全部并入单一 V1（当时 145
+表），增量均为纯 DDL；</li>
+<li><strong>2026-10-29 种子 squash</strong>：原种子 V1–V8 合并为单一 V1
+种子，幂等规则不变。</li>
+</ul>
+<p>本次是同一治理模式在 175 表终态上的再次应用，但本次首次合并种子与
+data-enrich，并首次需要显式纪元清单与旧账本 fail-closed 诊断。</p>
+<h3 id="15-文档-id-校正避免改错文件">1.5 文档 ID
+校正（避免改错文件）</h3>
+<ul>
+<li>用户提到的 <strong>DBD-008</strong> 是
+<code>docs/database/notification-model-proposal.md</code>（通知数据模型评审定稿，v1.3.0，in_review）；<strong>DES-017</strong>
+是
+<code>docs/design/infrastructure/notification.md</code>（通知架构设计，v1.0.4）。二者只承载通知表的迁移溯源更新，<strong>不是迁移链主文档</strong>。</li>
+<li>迁移链主文档是
+<strong>ADR-022</strong>（<code>docs/adr/ADR-022-declarative-schema-versioned-migration.md</code>，当前
+v1.1.0，status: draft）与 <strong>GL-IAM-DBD-004</strong>
+<code>docs/database/physical-model.md</code>（其「迁移链与当前态
+V1」段落约 <code>:172-209</code> 仍写 V1–V28，已落后于
+V34，折叠时必须更正）。</li>
+<li>运维文档实际文件：<code>docs/operations/{README,deployment,runbook,rollback,backup-and-dr,incident-response,monitoring-and-alerting}.md</code>。</li>
+</ul>
+<hr />
+<h2 id="2-唯一编号口径裁决">2. 唯一编号口径裁决</h2>
+<h3 id="21-裁决纪元折叠双链保留种子沿-v2">2.1
+裁决：纪元折叠、双链保留、种子沿 V2</h3>
+<p>设立折叠纪元
+<strong><code>DEV-BASELINE-FOLD-20261221</code></strong>（若实际实施日期变化，使用批准的实际日期并在
+ADR 与清单中保持同一 ID）。纪元内：</p>
+<table>
+<thead>
+<tr class="header">
+<th>交付单元</th>
+<th>账本键</th>
+<th>活动文件</th>
+<th>来源</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>U1 结构基线</td>
+<td><code>(structure, 1)</code></td>
+<td><code>db/postgresql/V1__guliangiam_schema_init.sql</code> +
+<code>internal/bootstrap/schema_sql/V1__guliangiam_schema_init.sql</code></td>
+<td>新冻结 <code>active/V1</code> 从 14 个 YAML 全量渲染（175
+表终态）</td>
+</tr>
+<tr class="even">
+<td>U2 种子基线</td>
+<td><code>(data, 2)</code></td>
+<td><code>db/seeds/V2__guliangiam_seed_baseline.sql</code> +
+<code>internal/bootstrap/seed_sql/V2__guliangiam_seed_baseline.sql</code></td>
+<td>旧 data V1 种子 + 旧 data V2 enrich + 经等价矩阵确认的 V31/V32
+数据效果合并</td>
+</tr>
+</tbody>
+</table>
+<p>编号作用域规则（必须写入 ADR、纪元清单与门禁注释）：</p>
+<ol type="1">
+<li><strong>版本号始终是 kind
+作用域</strong>，任何文档、日志、工单必须使用 <code>structure:Vn</code>
+/ <code>data:Vn</code> 限定，不得裸称「V2」。</li>
+<li>structure 链折叠后从 V1 重新起算；下一个结构场景迁移为
+<strong><code>structure:V2</code></strong>，复用生成器现有的
+<code>active/V1 → --version 2</code>
+快照与增量机制，不跳号、不预留全局空洞。</li>
+<li>data 链合并基线<strong>沿终端版本号 V2</strong>（表达「data V1 +
+data V2 的合并继承者」），新纪元不存在 <code>data:V1</code>；data
+链基线起点由纪元清单显式声明为 2。未来如经单独显式批准允许新 data
+版本，从 <code>data:V3</code> 起。</li>
+<li>因此折叠后未来某个时刻可能同时存在
+<code>db/postgresql/V2__*.sql</code> 与
+<code>db/seeds/V2__*.sql</code>：它们目录、kind、账本键、执行门控均不同，是<strong>预期共存</strong>而非版本冲突；门禁以
+<code>(kind,version)</code> 去重，不得以文件名版本全局去重。</li>
+<li>「最终只保留 V1 init + V2
+seed」描述的是<strong>折叠提交后的活动交付集</strong>，不是禁止未来新增迁移；未来结构演进仍按
+ADR-022 场景化立版（折叠后首个为 <code>structure:V2</code>）。</li>
+</ol>
+<h3 id="22-为什么不采用全局单链-v1v2字面方案">2.2 为什么不采用「全局单链
+V1→V2」字面方案</h3>
+<p>若把 seed 改成全局 V2 并并入 structure 物理链（单一
+<code>db/postgresql/</code> 序列），将产生不可接受的语义破坏：</p>
+<ul>
+<li>当前 structure/data 有不同执行门控：<code>-migrate</code> 只跑
+structure，<code>-seed</code> 才跑
+data（<code>internal/platform/db/migrate.go:157,280</code>）。合并成单链后，仅执行
+<code>-migrate</code> 的部署会被强制写入种子（含管理员/哨兵），破坏
+AGENTS §4.3「默认不导入种子」与生产注入 Secret 口令的边界。</li>
+<li><code>StructureContentHash</code>/<code>SCHEMA_CONTENT_HASH</code>、<code>VerifyMigrationSet</code>
+的 kind 分组、RLS/迁移测试、<code>cmd/migrate</code>
+输出均建立在双链模型上；全局单链改造爆炸半径大且无功能收益。</li>
+<li>故「V1 init + V2
+seed」按<strong>两个交付单元的人类可读序列</strong>落地，物理账本保持双链；这是对用户目标（活动集只剩一个初始化基线和一个合并种子）的忠实实现，而非字面全局版本号。</li>
+</ul>
+<h3 id="23-为什么不采用-db-工程师原提案structure-v1--data-v1">2.3
+为什么不采用 DB 工程师原提案「structure V1 + data V1」</h3>
+<ul>
+<li>该口径可让 <code>VerifyMigrationSet</code> 的「每 kind 从 1
+连续」零改动通过，但不满足用户明确给出的「V2
+seed」目标编号，也丢失「合并基线继承自 data V2」的溯源表达。</li>
+<li>本设计选择用户口径，并承担由此产生的<strong>局部、可测试</strong>的执行器/门禁改造（纪元基线起点声明化，见
+2.4）。若评审时用户改选双 V1，仅需把 data 版本/文件名改为 V1
+并删除基线偏移改造，第 3–12 节其余内容不变；该备选与放弃理由须在 ADR-022
+决策记录中留痕。</li>
+</ul>
+<h3 id="24-执行器生成器账本与文档的调整点">2.4
+执行器、生成器、账本与文档的调整点</h3>
+<ol type="1">
+<li><p><strong>新增机器可读纪元注册表</strong>
+<code>contracts/registries/migration-chain.yaml</code>（当前不存在，已核实）。建议
+schema：</p>
+<div class="sourceCode" id="cb1"><pre
+class="sourceCode yaml"><code class="sourceCode yaml"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="fu">epoch</span><span class="kw">:</span><span class="at"> DEV-BASELINE-FOLD-20261221</span></span>
+<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a><span class="fu">status</span><span class="kw">:</span><span class="at"> approved-pending-implementation</span><span class="co">   # 实施合并后改为 active</span></span>
+<span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a><span class="fu">scope</span><span class="kw">:</span><span class="at"> development_ci_sandbox_only</span></span>
+<span id="cb1-4"><a href="#cb1-4" aria-hidden="true" tabindex="-1"></a><span class="fu">production_applied_pre_fold_chain</span><span class="kw">:</span><span class="at"> </span><span class="ch">false</span><span class="co">  # 用户 2026-12-21 确认；实施时复核</span></span>
+<span id="cb1-5"><a href="#cb1-5" aria-hidden="true" tabindex="-1"></a><span class="fu">pre_fold</span><span class="kw">:</span></span>
+<span id="cb1-6"><a href="#cb1-6" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">structure_versions</span><span class="kw">:</span><span class="at"> </span><span class="kw">[</span><span class="dv">1</span><span class="kw">,</span><span class="at"> </span><span class="dv">34</span><span class="kw">]</span></span>
+<span id="cb1-7"><a href="#cb1-7" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">data_versions</span><span class="kw">:</span><span class="at"> </span><span class="kw">[</span><span class="dv">1</span><span class="kw">,</span><span class="at"> </span><span class="dv">2</span><span class="kw">]</span></span>
+<span id="cb1-8"><a href="#cb1-8" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">archive_root</span><span class="kw">:</span><span class="at"> db/archive/dev-baseline-fold-20261221</span></span>
+<span id="cb1-9"><a href="#cb1-9" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">tag</span><span class="kw">:</span><span class="at"> pre-dev-baseline-fold-20261221</span></span>
+<span id="cb1-10"><a href="#cb1-10" aria-hidden="true" tabindex="-1"></a><span class="fu">units</span><span class="kw">:</span></span>
+<span id="cb1-11"><a href="#cb1-11" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="kw">-</span><span class="at"> </span><span class="fu">seq</span><span class="kw">:</span><span class="at"> </span><span class="dv">1</span></span>
+<span id="cb1-12"><a href="#cb1-12" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">kind</span><span class="kw">:</span><span class="at"> structure</span></span>
+<span id="cb1-13"><a href="#cb1-13" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">version</span><span class="kw">:</span><span class="at"> </span><span class="dv">1</span></span>
+<span id="cb1-14"><a href="#cb1-14" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">name</span><span class="kw">:</span><span class="at"> guliangiam_schema_init</span></span>
+<span id="cb1-15"><a href="#cb1-15" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">artifact</span><span class="kw">:</span><span class="at"> db/postgresql/V1__guliangiam_schema_init.sql</span></span>
+<span id="cb1-16"><a href="#cb1-16" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="kw">-</span><span class="at"> </span><span class="fu">seq</span><span class="kw">:</span><span class="at"> </span><span class="dv">2</span></span>
+<span id="cb1-17"><a href="#cb1-17" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">kind</span><span class="kw">:</span><span class="at"> data</span></span>
+<span id="cb1-18"><a href="#cb1-18" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">version</span><span class="kw">:</span><span class="at"> </span><span class="dv">2</span></span>
+<span id="cb1-19"><a href="#cb1-19" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">name</span><span class="kw">:</span><span class="at"> guliangiam_seed_baseline</span></span>
+<span id="cb1-20"><a href="#cb1-20" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">artifact</span><span class="kw">:</span><span class="at"> db/seeds/V2__guliangiam_seed_baseline.sql</span></span>
+<span id="cb1-21"><a href="#cb1-21" aria-hidden="true" tabindex="-1"></a><span class="fu">chain_rules</span><span class="kw">:</span></span>
+<span id="cb1-22"><a href="#cb1-22" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">kind_scoped_versions</span><span class="kw">:</span><span class="at"> </span><span class="ch">true</span></span>
+<span id="cb1-23"><a href="#cb1-23" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">structure_baseline_version</span><span class="kw">:</span><span class="at"> </span><span class="dv">1</span></span>
+<span id="cb1-24"><a href="#cb1-24" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">structure_next_version</span><span class="kw">:</span><span class="at"> </span><span class="dv">2</span></span>
+<span id="cb1-25"><a href="#cb1-25" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">data_baseline_version</span><span class="kw">:</span><span class="at"> </span><span class="dv">2</span></span>
+<span id="cb1-26"><a href="#cb1-26" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">data_next_version</span><span class="kw">:</span><span class="at"> </span><span class="dv">3</span></span>
+<span id="cb1-27"><a href="#cb1-27" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">data_baseline_omits_versions</span><span class="kw">:</span><span class="at"> </span><span class="kw">[</span><span class="dv">1</span><span class="kw">]</span></span>
+<span id="cb1-28"><a href="#cb1-28" aria-hidden="true" tabindex="-1"></a><span class="fu">legacy_detection</span><span class="kw">:</span></span>
+<span id="cb1-29"><a href="#cb1-29" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">code</span><span class="kw">:</span><span class="at"> LEGACY_PRE_FOLD_LEDGER_DETECTED</span></span>
+<span id="cb1-30"><a href="#cb1-30" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">signatures</span><span class="kw">:</span></span>
+<span id="cb1-31"><a href="#cb1-31" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="kw">-</span><span class="at"> </span><span class="st">&quot;ledger contains structure rows with version 2..34&quot;</span></span>
+<span id="cb1-32"><a href="#cb1-32" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="kw">-</span><span class="at"> </span><span class="st">&quot;ledger contains data:1 guliangiam_seed_init&quot;</span></span>
+<span id="cb1-33"><a href="#cb1-33" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="kw">-</span><span class="at"> </span><span class="st">&quot;ledger contains data:2 name=admin_profile_enrich with pre-fold checksum&quot;</span></span>
+<span id="cb1-34"><a href="#cb1-34" aria-hidden="true" tabindex="-1"></a><span class="fu">dev_rebuild</span><span class="kw">:</span></span>
+<span id="cb1-35"><a href="#cb1-35" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">preflight</span><span class="kw">:</span><span class="at"> scripts/dev/preflight_baseline_fold.sh</span></span>
+<span id="cb1-36"><a href="#cb1-36" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">rebuild</span><span class="kw">:</span><span class="at"> scripts/dev/rebuild_dev_baseline_fold.sh</span></span>
+<span id="cb1-37"><a href="#cb1-37" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">require_confirm_env</span><span class="kw">:</span><span class="at"> CONFIRM_BASELINE_FOLD</span></span></code></pre></div>
+<p>按 AGENTS 不变量 7，新增注册表必须同步生成器/注册表文档与
+<code>check-registry-sync.py --strict</code>；若评审决定不新增
+YAML，则同等规则必须固化在 Go 镜像声明、<code>check-migrations.sh</code>
+与 ADR 中，并在 ADR 说明取舍。<strong>推荐新增</strong>，因为「data 链从
+V2 起」是现有连续性假设的例外，需要单一权威机器源。</p></li>
+<li><p><strong><code>internal/platform/db/plan.go</code></strong>：把
+<code>VerifyMigrationSet</code> 中硬编码的
+<code>want := index+1</code>（<code>:374-379</code>）升级为「严格递增 +
+纪元基线起点校验」。推荐做法：新增带基线参数的校验入口（例如
+<code>VerifyMigrationSetForEpoch(migrations, baselines map[MigrationKind]int64)</code>，原函数保留为
+<code>baseline=1</code>
+的包装以减少测试扰动）；缺口、重复、未知版本语义不变。同步更新
+<code>internal/platform/db/plan_test.go</code>：现有 <code>[1,3]</code>
+缺口用例仍须报错；新增「data 基线 V2、无 data V1 合法」「data V2 后缺 V3
+而 V4 已应用报 gap」用例。</p></li>
+<li><p><strong><code>internal/bootstrap/migrate.go</code></strong>：</p>
+<ul>
+<li><code>migrations</code> 切片折叠为恰好 2
+项：<code>{structure,1,guliangiam_schema_init,schemaBaselineV1}</code>
+与 <code>{data,2,guliangiam_seed_baseline,seedBaselineV2}</code>；删除
+V2..V34、dataEnrichV2 的 embed
+变量与列表项（<strong>删除活动引用，不删除归档文件</strong>），新增两个基线
+embed。</li>
+<li>新增 <code>detectLegacyPreFoldLedger(applied)</code>：在
+<code>Migrate</code> 读取账本之后、<code>allowChecksumDrift</code>
+重放（<code>:145</code>）与
+<code>planMigrations</code>（<code>:175</code>）之前执行；命中旧链签名即返回带
+<code>LEGACY_PRE_FOLD_LEDGER_DETECTED</code>
+的不可自动恢复错误（错误仍走
+<code>internal/platform/errors</code>），并在 <code>cmd/migrate</code>
+与启动日志输出预检/重建/恢复指引。该判定<strong>不受</strong>
+<code>ALLOW_CHECKSUM_DRIFT</code>、<code>BOOTSTRAP_INTEGRITY_STRICT=false</code>
+影响。</li>
+<li>更新 <code>:152-194</code> 的链历史注释与
+<code>StructureContentHash</code> 相关夹具；更新
+<code>cmd/migrate</code> 的 verify/status/plan 期望（镜像从 36 units
+变为 2 units；具体输出以实施运行为准，不预设文案）。</li>
+</ul></li>
+<li><p><strong><code>internal/bootstrap/integrity.go</code></strong>：纪元感知的期望账本集合
+= 新库仅 <code>(structure,1)</code>、<code>(data,2)</code>；旧账本走
+legacy 诊断而非泛化 checksum
+错误；种子非空与管理员凭据校验逻辑不变。</p></li>
+<li><p><strong><code>scripts/check-migrations.sh</code></strong>：种子连续性段（<code>:274-279</code>）改为读取纪元清单：活动
+<code>db/seeds/</code> 恰好一个
+<code>V2__guliangiam_seed_baseline.sql</code>，头契约为
+<code>-- @seed-chain: authored file=V2__guliangiam_seed_baseline.sql</code>；删除/改写
+data-enrich 高版本无源豁免（<code>:464-483</code>）为纪元规则——新纪元
+seed V2 有 authored 源且镜像同名同 SHA；structure 链校验 V1 +
+纪元内后续连续；V31/V32 DML
+白名单随旧文件归档后从活动门禁移除（旧规则在归档副本对应的历史门禁版本中可追溯）。</p></li>
+<li><p><strong><code>scripts/sync-seed-mirror.sh</code></strong>：移除「容忍更高无源
+data-enrich」分支；折叠后仅同步并 <code>cmp</code> 新的 V2
+基线镜像。</p></li>
+<li><p><strong><code>scripts/gen_schema.py</code></strong>：生成算法无需为折叠改版本模型；实施顺序上先归档/清空
+<code>active/V1..V34</code> 再
+<code>--initialize-active-baseline</code>（该命令在 V1
+已存在时拒绝覆盖，正好防止误操作）。更新脚本帮助文本与注释中「种子/链版本」描述；<code>--version</code>
+连续性保持 structure kind 内规则。</p></li>
+<li><p><strong><code>scripts/release/check_release_readiness.py</code> +
+<code>deploy/release/v1-checksums.sha256</code></strong>：折叠后用
+<code>--write-manifest</code> 重生成结构 V1 新哈希与
+<code>active/V1</code> 新树哈希；建议同变更把
+<code>db/seeds/V2__guliangiam_seed_baseline.sql</code> 与
+<code>contracts/registries/migration-chain.yaml</code> 纳入
+<code>V1_FILES</code>（或重命名为 <code>BASELINE_FILES</code>
+并保留兼容），使发布清单覆盖完整基线集；旧清单原样归档。</p></li>
+<li><p><strong>文档与注册表生成物</strong>：ADR-022、AGENTS.md、DBD-004、运维文档、CHANGELOG、<code>open-items.yaml</code>、env
+注册表改动后，重跑注册表/RTM/数据库字典生成器（见第 5、8 节）。</p></li>
+</ol>
+<hr />
+<h2 id="3-旧链归档sha256-清单与可恢复方式问题-1">3. 旧链归档、SHA256
+清单与可恢复方式（问题 1）</h2>
+<h3 id="31-归档根目录与命名">3.1 归档根目录与命名</h3>
+<pre class="text"><code>db/archive/dev-baseline-fold-20261221/
+  FOLD-MANIFEST.yaml          # 折叠元数据、新旧映射、批准证据、计数、恢复入口、待补证据
+  SHA256SUMS                  # 归档内 files/ 全部文件的 SHA256（相对归档根路径）
+  RESTORE.md                  # 从 tag / 归档 / 数据库备份三条恢复路径的操作步骤
+  files/                      # 完整保留仓库相对路径
+    db/postgresql/V1__...sql ... V34__...sql
+    db/rollback/V2__...down.sql ... V34__...down.sql
+    db/generated/postgresql/current.up.sql
+    db/generated/mysql/current.up.sql
+    db/generated/gaussdb/current.up.sql
+    db/generated/kingbasees/current.up.sql
+    db/mysql/V1__guliangiam_schema_init.sql
+    db/gaussdb/V1__guliangiam_schema_init.sql
+    db/kingbasees/V1__guliangiam_schema_init.sql
+    db/seeds/V1__guliangiam_seed_init.sql
+    deploy/release/v1-checksums.sha256
+    internal/bootstrap/schema_sql/V1__...sql ... V34__...sql
+    internal/bootstrap/rollback_sql/V27... V33... V34...
+    internal/bootstrap/seed_sql/V1__guliangiam_seed_init.sql
+    internal/bootstrap/seed_sql/V2__admin_profile_enrich.sql
+    contracts/schema/history/active/V1/ ... V34/
+    contracts/schema/*.yaml                      # 折叠时声明源快照（fold-input 副本）
+    contracts/registries/                        # 折叠时相关注册表副本（open-items/env 等）
+  ledger/
+    schema_migrations.&lt;db-alias&gt;.csv             # 每个仍需保留的共享 dev 库只读导出
+    schema_migrations.&lt;db-alias&gt;.data-only.sql   # 可选 pg_dump --data-only 备份
+  wip-evidence/
+    dba-sandbox-4239d49/                         # 半注册 V35、git status/diff、缺失对象等证据（脱敏）
+  evidence/
+    replay-old-chain/                            # 旧链全新重放与数据等价矩阵证据（实施时产出）
+    replay-new-chain/
+    gates/</code></pre>
+<p>命名规则：归档根目录 =
+<code>db/archive/&lt;fold-epoch-lowercase&gt;/</code>；若同一纪元需要重做，使用
+<code>-r2</code> 后缀并在 MANIFEST
+说明，<strong>不得覆盖</strong>第一版归档。</p>
+<h3 id="32-归档清单生成与校验实施命令本轮不执行">3.2
+归档清单生成与校验（实施命令，本轮不执行）</h3>
+<div class="sourceCode" id="cb3"><pre
+class="sourceCode bash"><code class="sourceCode bash"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="va">FOLD</span><span class="op">=</span>db/archive/dev-baseline-fold-20261221</span>
+<span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a><span class="fu">mkdir</span> <span class="at">-p</span> <span class="st">&quot;</span><span class="va">$FOLD</span><span class="st">/files&quot;</span></span>
+<span id="cb3-3"><a href="#cb3-3" aria-hidden="true" tabindex="-1"></a><span class="co"># 1) 按 3.1 清单复制（保留相对路径），建议用 cp -a --parents 或 rsync -R</span></span>
+<span id="cb3-4"><a href="#cb3-4" aria-hidden="true" tabindex="-1"></a><span class="co"># 2) 生成 SHA256SUMS</span></span>
+<span id="cb3-5"><a href="#cb3-5" aria-hidden="true" tabindex="-1"></a><span class="kw">(</span> <span class="bu">cd</span> <span class="st">&quot;</span><span class="va">$FOLD</span><span class="st">&quot;</span> <span class="kw">&amp;&amp;</span> <span class="fu">find</span> files ledger wip-evidence evidence <span class="at">-type</span> f <span class="at">-print0</span> <span class="dv">2</span><span class="op">&gt;</span>/dev/null <span class="dt">\</span></span>
+<span id="cb3-6"><a href="#cb3-6" aria-hidden="true" tabindex="-1"></a>    <span class="kw">|</span> <span class="fu">sort</span> <span class="at">-z</span> <span class="kw">|</span> <span class="fu">xargs</span> <span class="at">-0</span> sha256sum <span class="op">&gt;</span> SHA256SUMS <span class="kw">)</span></span>
+<span id="cb3-7"><a href="#cb3-7" aria-hidden="true" tabindex="-1"></a><span class="co"># 3) 实施验收必须 RC=0</span></span>
+<span id="cb3-8"><a href="#cb3-8" aria-hidden="true" tabindex="-1"></a><span class="kw">(</span> <span class="bu">cd</span> <span class="st">&quot;</span><span class="va">$FOLD</span><span class="st">&quot;</span> <span class="kw">&amp;&amp;</span> <span class="fu">sha256sum</span> <span class="at">-c</span> SHA256SUMS <span class="kw">)</span></span></code></pre></div>
+<p><code>FOLD-MANIFEST.yaml</code> 至少包含：</p>
+<ul>
+<li>fold id、创建时间（实施实际时间）、批准证据（用户 2026-12-21
+选择方案 A、确认无生产 V1–V34 的任务记录链接/摘要）；</li>
+<li>pre-fold commit 完整 SHA 与 tree
+SHA（<strong>实施时填写真实值</strong>；须先完成第 9.1
+的远端核对，不得使用
+<code>4239d49</code>/<code>1a8d1d94</code>/<code>43f4ec2</code>
+中任何未核实值直接冒充）；</li>
+<li>归档文件数、SHA256SUMS 文件名与校验结果、注解标签名；</li>
+<li>旧→新编号映射（34+2 units → 2 units；文件路径映射表）；</li>
+<li>旧账本导出文件清单（库别名、导出时间、账本 kind/version
+集合、行数）；</li>
+<li>V31/V32 DML 等价矩阵结论位置；</li>
+<li>恢复步骤摘要与 <code>RESTORE.md</code> 路径；</li>
+<li>未验证边界（无真实账本导出、无 MySQL/国产库实机、E2E 待跑等）。</li>
+</ul>
+<h3 id="33-旧账本数据库内事实只读导出">3.3
+旧账本（数据库内事实）只读导出</h3>
+<p>仓库无法凭空生成账本。对每个仍需保留的共享 dev/CI
+库，实施时用<strong>只读账号</strong>执行（DSN 不落盘、不写入
+MANIFEST，仅记录库别名与主机逻辑名）：</p>
+<div class="sourceCode" id="cb4"><pre
+class="sourceCode bash"><code class="sourceCode bash"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a><span class="ex">psql</span> <span class="st">&quot;</span><span class="va">$OLD_DEV_DSN</span><span class="st">&quot;</span> <span class="at">-v</span> ON_ERROR_STOP=1 <span class="at">-Atc</span> <span class="st">&quot;SELECT current_database(), version();&quot;</span></span>
+<span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a><span class="ex">psql</span> <span class="st">&quot;</span><span class="va">$OLD_DEV_DSN</span><span class="st">&quot;</span> <span class="at">-v</span> ON_ERROR_STOP=1 <span class="at">-c</span> <span class="st">&quot;\copy (SELECT kind,version,name,checksum,applied_at,execution_ms FROM guliangiam.schema_migrations ORDER BY kind,version) TO &#39;ledger/schema_migrations.&lt;db-alias&gt;.csv&#39; CSV HEADER&quot;</span></span>
+<span id="cb4-3"><a href="#cb4-3" aria-hidden="true" tabindex="-1"></a><span class="ex">pg_dump</span> <span class="at">--data-only</span> <span class="at">--table</span><span class="op">=</span>guliangiam.schema_migrations <span class="st">&quot;</span><span class="va">$OLD_DEV_DSN</span><span class="st">&quot;</span> <span class="dt">\</span></span>
+<span id="cb4-4"><a href="#cb4-4" aria-hidden="true" tabindex="-1"></a>  <span class="at">-f</span> <span class="st">&quot;</span><span class="va">$FOLD</span><span class="st">/ledger/schema_migrations.&lt;db-alias&gt;.data-only.sql&quot;</span></span></code></pre></div>
+<p>导出文件可能含库名/账号路径信息，提交前人工复核；<strong>禁止把
+DSN、口令、<code>.env</code> 复制进归档</strong>。若实施时无任何可用旧库
+DSN，MANIFEST
+必须写明「账本导出缺失」，不得声称已保留真实账本；此时旧库恢复仅能依赖各库自身备份。</p>
+<h3 id="34-与-deployreleasev1-checksumssha256-的关系补充问题专项">3.4 与
+<code>deploy/release/v1-checksums.sha256</code>
+的关系（补充问题专项）</h3>
+<ul>
+<li>该文件是<strong>发布就绪门禁</strong>的冻结清单（OPEN-API-57
+工具链），固定记录 5 个结构 V1 产物 + <code>active/V1</code>
+树哈希，并扫描部署配置中的 drift
+开关；它不是迁移链的一部分，也不被运行期加载。</li>
+<li>折叠后 PG V1 从「旧 145 表冻结基线 + V2..V34 增量」变为「175
+表单文件全量基线」，<code>active/V1</code> 目录整体重新冻结，<strong>6
+个哈希全部会变</strong>；因此：
+<ol type="1">
+<li>C1 归档提交先把旧清单复制到
+<code>files/deploy/release/v1-checksums.sha256</code>；</li>
+<li>C2/C3 完成生成物更新后运行
+<code>python3 scripts/release/check_release_readiness.py --write-manifest</code>
+重生成，再以默认模式跑至 RC=0；</li>
+<li>DB 工程师沙箱 <code>4239d49</code> 上的该文件 drift 与半注册 V35
+同源可疑，<strong>不得在未核查前手工改哈希或
+<code>--write-manifest</code> 掩盖</strong>；先按第 9.1 稳定 HEAD。</li>
+</ol></li>
+<li>建议（纳入折叠同一变更的脚本改造）把 seed V2 基线与
+<code>migration-chain.yaml</code>
+加入发布清单覆盖；该扩展属于工具代码变更，在提交 C2 或 C3 中独立成块并补
+pytest/手工验证记录。</li>
+</ul>
+<h3 id="35-可恢复方式三条路径写入-restoremd">3.5
+可恢复方式（三条路径，写入 <code>RESTORE.md</code>）</h3>
+<ol type="1">
+<li><p><strong>Git 标签恢复（首选代码路径）</strong>：折叠合并前在稳定的
+pre-fold
+提交打<strong>注解标签</strong>（本轮不执行；推送标签需用户另行明确授权）：</p>
+<div class="sourceCode" id="cb5"><pre
+class="sourceCode bash"><code class="sourceCode bash"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a><span class="fu">git</span> tag <span class="at">-a</span> pre-dev-baseline-fold-20261221 <span class="op">&lt;</span>verified-pre-fold-sha<span class="op">&gt;</span> <span class="dt">\</span></span>
+<span id="cb5-2"><a href="#cb5-2" aria-hidden="true" tabindex="-1"></a>  <span class="at">-m</span> <span class="st">&quot;Pre dev-baseline-fold DEV-BASELINE-FOLD-20261221; V1..V34 + data V1/V2&quot;</span></span>
+<span id="cb5-3"><a href="#cb5-3" aria-hidden="true" tabindex="-1"></a><span class="co"># 隔离演练：</span></span>
+<span id="cb5-4"><a href="#cb5-4" aria-hidden="true" tabindex="-1"></a><span class="fu">git</span> worktree add <span class="op">&lt;</span>pre-fold-worktree-dir<span class="op">&gt;</span> pre-dev-baseline-fold-20261221</span>
+<span id="cb5-5"><a href="#cb5-5" aria-hidden="true" tabindex="-1"></a><span class="co"># 在隔离 PG18 库按该 worktree 的 AGENTS §6 重放旧链 V1..V34 + seed，验证可恢复</span></span></code></pre></div></li>
+<li><p><strong>归档目录恢复</strong>：在恢复分支按
+<code>RESTORE.md</code> 用
+<code>cp -a --parents files/&lt;repo-path&gt; &lt;repo-path&gt;</code>
+逐个还原，还原后 <code>sha256sum -c SHA256SUMS</code> 与
+<code>bash scripts/check-migrations.sh</code>（旧链版本）核验；归档副本只用于追溯与恢复分支，<strong>不得在
+develop 活动目录与新链并存</strong>。</p></li>
+<li><p><strong>数据库恢复</strong>：in-place 重建前必须
+<code>pg_dump -Fc</code> 全库备份；失败时
+<code>pg_restore --clean --if-exists</code>（或按运维
+<code>docs/operations/backup-and-dr.md</code>/<code>rollback.md</code>
+执行）；蓝/绿方案直接把应用 DSN 切回保留的旧库。</p></li>
+<li><p><strong>恢复演练是合并前必须项</strong>：至少在隔离库完成一次「从标签
+worktree 重放旧链」与一次「从 <code>pg_dump -Fc</code>
+恢复」的桌面+实操演练并记录耗时；未演练则在 MANIFEST
+标记回滚未验证。</p></li>
+</ol>
+<hr />
+<h2 id="4-新-v1v2-的确定性生成与零丢失保证问题-3">4. 新 V1/V2
+的确定性生成与零丢失保证（问题 3）</h2>
+<h3 id="41-结构-v1-生成步骤实施-runbook-摘要">4.1 结构 V1 生成步骤（实施
+Runbook 摘要）</h3>
+<div class="sourceCode" id="cb6"><pre
+class="sourceCode bash"><code class="sourceCode bash"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a><span class="co"># 前置：C1 归档提交已合入折叠分支，SHA256SUMS 校验 RC=0，标签已在本地存在</span></span>
+<span id="cb6-2"><a href="#cb6-2" aria-hidden="true" tabindex="-1"></a><span class="co"># 1) 移走活动旧快照（移动到归档 files/ 已在 C1 以复制方式完成；确认归档校验后再删除活动副本）</span></span>
+<span id="cb6-3"><a href="#cb6-3" aria-hidden="true" tabindex="-1"></a><span class="fu">git</span> rm <span class="at">-r</span> contracts/schema/history/active/V1 ... contracts/schema/history/active/V34</span>
+<span id="cb6-4"><a href="#cb6-4" aria-hidden="true" tabindex="-1"></a><span class="co"># 2) 由当前 YAML 重新冻结全量基线（active/V1 不存在时才允许）</span></span>
+<span id="cb6-5"><a href="#cb6-5" aria-hidden="true" tabindex="-1"></a><span class="ex">python3</span> scripts/gen_schema.py <span class="at">--initialize-active-baseline</span></span>
+<span id="cb6-6"><a href="#cb6-6" aria-hidden="true" tabindex="-1"></a><span class="co"># 3) 全量重渲染四方言与 Go/TS 类型</span></span>
+<span id="cb6-7"><a href="#cb6-7" aria-hidden="true" tabindex="-1"></a><span class="ex">python3</span> scripts/gen_schema.py <span class="at">--all</span></span>
+<span id="cb6-8"><a href="#cb6-8" aria-hidden="true" tabindex="-1"></a><span class="co"># 4) 零差异/对等门禁</span></span>
+<span id="cb6-9"><a href="#cb6-9" aria-hidden="true" tabindex="-1"></a><span class="ex">python3</span> scripts/gen_schema.py <span class="at">--check</span></span>
+<span id="cb6-10"><a href="#cb6-10" aria-hidden="true" tabindex="-1"></a><span class="fu">bash</span> scripts/check-generated-zero-diff.sh</span>
+<span id="cb6-11"><a href="#cb6-11" aria-hidden="true" tabindex="-1"></a><span class="ex">python3</span> scripts/check-schema-parity.py</span></code></pre></div>
+<p>确定性等价核对（证据入
+<code>evidence/replay-new-chain/</code>）：</p>
+<ul>
+<li>新 PG <code>db/postgresql/V1__guliangiam_schema_init.sql</code>
+与归档的旧 <code>db/generated/postgresql/current.up.sql</code>
+做<strong>结构等价</strong>比对：先直接 <code>cmp</code>
+留证；若仅生成器头注释/banner 不同导致字节不一致，用去除 banner 的归一化
+<code>diff</code> 与 SQL 语句级 catalog
+对比证明；不得手工编辑生成文件去凑哈希。</li>
+<li>新
+<code>db/mysql/V1__...sql</code>、<code>db/gaussdb/V1__...sql</code>、<code>db/kingbasees/V1__...sql</code>
+分别与归档的对应
+<code>db/generated/&lt;dialect&gt;/current.up.sql</code>
+比对（同源渲染，预期一致或仅 banner 差异）。</li>
+<li>新 <code>active/V1</code> 与 <code>contracts/schema/*.yaml</code> 由
+<code>check-active-schema-history.py</code> 与零差异门禁证明一致。</li>
+</ul>
+<h3 id="42-v31v32-结构内-dml-的数据效果矩阵最关键的语义风险">4.2 V31/V32
+结构内 DML 的数据效果矩阵（最关键的语义风险）</h3>
+<p>旧链执行顺序是<strong>全部 structure（含 V31/V32）先于全部
+data（V1/V2）</strong>：</p>
+<ul>
+<li>V31 是
+<code>UPDATE user_profiles p SET organization_id = u.organization_id FROM users u WHERE ... p.organization_id IS NULL</code>（<code>scripts/check-migrations.sh:300</code>
+白名单正则）；</li>
+<li>V32 是向 <code>casbin_rules</code> 插入
+<code>built-in-admin/users/admin</code> 精确策略，其行依赖
+<code>SELECT ... FROM</code> 内置
+enforcer（<code>:303-305</code>）。</li>
+</ul>
+<p>因此在<strong>全新空库</strong>旧链重放时，V31 执行点
+<code>users</code> 尚无种子行、V32 执行点 enforcer/内置角色可能尚未由
+data V1 注入，二者很可能均为 0 行 no-op；但在历史 dev
+库前向升级时它们有真实回填/补权效果。折叠只服务「全新重放 +
+显式重建」，仍须用证据闭环：</p>
+<ol type="1">
+<li><strong>旧链参照库</strong>：隔离 PG18 全新库重放归档/标签旧链
+<code>V1..V34</code> + data
+V1/V2（<code>validate_schema_replay.sh</code> 或
+<code>cmd/migrate up --seed</code>），在 V31/V32
+执行前后、全链结束后分别采集：
+<ul>
+<li><code>user_profiles.organization_id IS NULL</code> 计数与总数；</li>
+<li><code>casbin_rules</code> 中
+<code>ptype='p' AND v0='built-in-admin' AND v1='built-in' AND v2='users' AND v3='admin'</code>
+行数与完整行哈希；</li>
+<li>核心种子表（organizations/users/user_credentials/user_profiles/casbin_<em>/providers/app_</em>
+等）count 与排序内容指纹。</li>
+</ul></li>
+<li><strong>新链库</strong>：全新隔离库执行 <code>(structure,1)</code> +
+<code>(data,2)</code>，采集同口径数据。</li>
+<li><strong>比对裁决</strong>：
+<ul>
+<li>若证明 V31/V32 在全新旧链也是 no-op、终态数据全部由旧 data V1/V2
+产生，则新 V2 仅做种子合并，不额外加入 V31/V32 语句，MANIFEST
+附计数证据；</li>
+<li>若存在残留数据效果（例如 V32 的 <code>ON CONFLICT</code>
+目标在种子中未覆盖），则把其<strong>幂等最终形态</strong>按「V31 回填 →
+V32 策略 → 旧 seed V1 → 旧 enrich V2」的来源顺序合并进
+<code>V2__guliangiam_seed_baseline.sql</code>，每段保留来源注释（如
+<code>-- merged-from: structure V32 (approved narrow DML exception)</code>），仍须满足无
+DDL、全部幂等、外键用业务键子查询。</li>
+</ul></li>
+<li>折叠后活动 YAML 中的
+<code>migration_backfill</code>（<code>contracts/schema/20_identity.yaml</code>）与
+<code>migration_dml.versions:[32]</code>（<code>contracts/schema/30_authz.yaml</code>）元数据：因对应增量版本已归档，应在同一折叠变更中转换为纪元兼容形态或从活动声明移除（原貌保留在归档
+<code>files/contracts/schema/*.yaml</code>），并同步
+<code>check-migrations.sh</code> 的 V31/V32
+专属白名单，避免门禁继续寻找已不存在的活动版本。</li>
+</ol>
+<h3 id="43-v2-种子合并的内容与安全约束">4.3 V2
+种子合并的内容与安全约束</h3>
+<ul>
+<li>文件头必须满足更新后的契约：<code>-- @seed-chain: authored file=V2__guliangiam_seed_baseline.sql</code>。</li>
+<li>合并顺序固定：经矩阵确认的 V31/V32 必要效果 → 旧
+<code>V1__guliangiam_seed_init.sql</code> → 旧
+<code>V2__admin_profile_enrich.sql</code>（后者以内容并入新文件，<strong>原不可变文件在归档中原样保留、不编辑</strong>；这是经批准的「合并后继者」，不是改写历史文件）。</li>
+<li>保持全部 INSERT 幂等（<code>ON CONFLICT</code>/业务键子查询）、无
+DDL、无新增真实个人信息；开发哨兵口令与 Argon2id
+哈希常量（<code>internal/bootstrap/migrate.go:145-150</code>）保持既有种子事实，禁止写入日志/API/前端产物；生产哨兵检测逻辑不变。</li>
+<li>合并后必须在隔离库<strong>连续导入两次</strong>验证幂等（第二次 0
+新增、账本不新增行、<code>applied_at</code> 不变）。</li>
+</ul>
+<h3 id="44-四方言rls加密列fk索引lifecycle-零丢失">4.4
+四方言、RLS、加密列、FK/索引、lifecycle 零丢失</h3>
+<table>
+<thead>
+<tr class="header">
+<th>维度</th>
+<th>保证手段</th>
+<th>合并前要求</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>表/列/类型</td>
+<td>同一 YAML 源 + <code>check-schema-parity.py</code> + 新 V1 与归档
+<code>current.up.sql</code> 结构等价比对</td>
+<td>必须</td>
+</tr>
+<tr class="even">
+<td>索引/FK/CHECK/唯一约束</td>
+<td>PG catalog
+对比（<code>pg_indexes</code>、<code>pg_constraint</code>、<code>pg_check_constraints</code>）新旧链
+175
+表对象集合一致；<code>check-fk-coverage.py</code>、<code>check-redundant-index.py</code>
+结果与折叠前基线<strong>逐行一致</strong>（当前二者为 RC=1 的 M-003
+既有红灯，折叠不得新增/消除，除非 M-003 经裁决同批处理并在 MANIFEST
+列明语义差异）</td>
+<td>必须（无差异）</td>
+</tr>
+<tr class="odd">
+<td>RLS</td>
+<td><code>bash scripts/check-rls.sh</code>（实测口径曾为 170 表
+ENABLE+FORCE）、<code>python3 scripts/check-rls-policy-content.py</code>；新旧库
+<code>pg_policies</code> 定义对比；跨租户拒绝用例</td>
+<td>必须</td>
+</tr>
+<tr class="even">
+<td>加密列</td>
+<td><code>python3 scripts/check-encrypted-columns.py</code>；密文列
+<code>*_sealed</code>、<code>XxxSet/XxxMasked</code> 契约不回退；缺
+<code>ENCRYPTION_KEY_CURRENT</code> 的测试按 M-001 隔离处理</td>
+<td>必须</td>
+</tr>
+<tr class="odd">
+<td>lifecycle</td>
+<td><code>python3 scripts/check-lifecycle-coverage.py</code> 与
+<code>contracts/schema/lifecycle.yaml</code></td>
+<td>必须</td>
+</tr>
+<tr class="even">
+<td>回滚产物</td>
+<td>新 V1 按 ADR-022 决策 8 forward-only 不生成 down；旧 V2..V34 down
+全部归档仅服务旧链恢复；新种子 V2 不提供自动
+down（回退走库恢复/蓝绿）</td>
+<td>必须（文档说明）</td>
+</tr>
+<tr class="odd">
+<td>MySQL 8.4</td>
+<td>新 <code>db/mysql/V1</code> 在隔离 MySQL 8.4
+重放（<code>scripts/dev/replay_mysql_schema.sh</code>，必要时
+<code>verify_mysql_runtime.sh</code>）；能力边界遵守
+OPEN-API-105/106/031</td>
+<td>必须（重放 RC=0）</td>
+</tr>
+<tr class="even">
+<td>GaussDB/openGauss、KingbaseES</td>
+<td>生成物 parity 与 <code>gen_schema --check</code> 必须；无真实实例时
+<strong>OPEN-API-112 保持 open</strong>，不得宣称实机兼容</td>
+<td>静态必须，实机待补</td>
+</tr>
+</tbody>
+</table>
+<p>Catalog 对比建议固化为 <code>scripts/dev/</code>
+下的只读对比脚本或本次证据 SQL（实施时新增，属折叠交付的一部分）：对
+<code>pg_class/pg_attribute/pg_index/pg_constraint/pg_policy/pg_proc/pg_trigger</code>
+按 schema <code>guliangiam</code> 导出排序后 diff，输出存入
+<code>evidence/</code>。</p>
+<hr />
+<h2 id="5-开发库处理裁决只读预检--显式重建问题-4">5.
+开发库处理裁决：只读预检 + 显式重建（问题 4）</h2>
+<h3 id="51-裁决">5.1 裁决</h3>
+<p><strong>不做强制静默 reset、不做 baseline-pin
+执行器特性，采用「只读预检脚本 + 显式确认重建脚本 + 执行器
+fail-closed」组合。</strong></p>
+<ul>
+<li>方案 A 的前提是无生产 V1–V34，折叠本质是开发期
+rebaseline；baseline-pin（让新执行器接受旧版本集合并钉到新基线）属于 DB
+工程师方案 B，需要新增账本
+kind/钉版本语义与双轨识别，与「开发期一次性折叠」目标不匹配，本轮不立项。</li>
+<li>服务启动与 <code>cmd/migrate up</code> <strong>绝不自动
+DROP/reset/改账本</strong>；完整性校验「只报告、不修复」的既有原则不变。</li>
+</ul>
+<h3 id="52-旧账本-fail-closed-语义">5.2 旧账本 fail-closed 语义</h3>
+<p>新二进制连接旧链库时（任一旧签名命中：<code>structure:2..34</code>、<code>data:1 guliangiam_seed_init</code>、<code>data:2 name=admin_profile_enrich</code>
+旧 checksum）：</p>
+<ol type="1">
+<li><code>detectLegacyPreFoldLedger</code> 返回
+<code>LEGACY_PRE_FOLD_LEDGER_DETECTED</code>，错误详情包含：检测到的版本集合、期望的新纪元集合、三条处置入口（运行预检、运行显式重建、恢复
+pre-fold 标签/备份）；</li>
+<li>该错误在 drift 重放与 pending 执行之前返回，因此
+<code>ALLOW_CHECKSUM_DRIFT=true</code>（含非生产隐式默认）无法触发任何旧版本重放；生产
+drift 开关本就禁止；</li>
+<li>严格完整性模式下服务拒绝监听（现有行为）；<code>BOOTSTRAP_INTEGRITY_STRICT=false</code>（仅非生产）也<strong>不得</strong>跳过纪元不匹配——纪元识别属于镜像/账本兼容性而非完整性装饰检查；</li>
+<li>新账本（仅两行）被旧二进制连接时，旧 <code>VerifyLedger</code>
+会报大量「applied version is not present in this image / checksum
+drift」，同样
+fail-closed；文档明确<strong>不支持新旧交叉组合</strong>。</li>
+</ol>
+<h3 id="53-两个脚本设计本轮仅设计实施时创建">5.3
+两个脚本设计（本轮仅设计，实施时创建）</h3>
+<p><strong><code>scripts/dev/preflight_baseline_fold.sh</code>（只读，无任何写操作）</strong></p>
+<ul>
+<li>输入：<code>DATABASE_URL</code>（或
+<code>APP_DATABASE_URL</code>）；可选
+<code>EXPECT_DATABASE_NAME</code>。</li>
+<li>输出：<code>SELECT current_database(), current_user, version()</code>；<code>APP_ENV</code>
+判定（生产直接拒绝并退出 3）；账本是否存在、kind/version/name/checksum
+清单；用户表数量（预期约 175 张 <code>guliangiam.*</code>
+表，以实测为准）；分类结论：
+<ul>
+<li><code>EMPTY</code>（无账本/无业务表）；</li>
+<li><code>NEW_FOLD</code>（恰为 <code>(structure,1)</code> +
+<code>(data,2)</code> 且 checksum 与镜像一致）；</li>
+<li><code>LEGACY_PRE_FOLD</code>（命中旧链签名，退出码
+2，打印重建/恢复指引与账本导出命令）；</li>
+<li><code>UNKNOWN_DRIFT</code>（版本集合不属于任一纪元，退出码
+4，转人工）。</li>
+</ul></li>
+<li>顺带生成第 3.3 节的账本 CSV 导出命令提示（或在调用者显式提供
+<code>--export-dir</code> 时执行
+<code>\copy</code>，仍为只读事务）。</li>
+</ul>
+<p><strong><code>scripts/dev/rebuild_dev_baseline_fold.sh</code>（显式破坏性，多重确认）</strong></p>
+<ul>
+<li>必填环境变量：<code>ALLOW_SCHEMA_RESET=1</code>、<code>CONFIRM_BASELINE_FOLD=DEV-BASELINE-FOLD-20261221</code>、<code>EXPECT_DATABASE_NAME=&lt;目标库精确名&gt;</code>、<code>DATABASE_URL</code>；建议同时接受
+<code>APP_DATABASE_URL</code>/<code>MIGRATION_DATABASE_URL</code>/<code>APP_DATABASE_ROLE</code>/<code>MIGRATION_DATABASE_ROLE</code>
+以复用 <code>verify_startup_scenarios.sh</code> 的最小权限模型。</li>
+<li>执行前：核对
+<code>current_database() = EXPECT_DATABASE_NAME</code>；拒绝
+<code>APP_ENV=production</code> 与未登记的高危库名（可选白名单后缀
+<code>_dev/_test/_verify/_fold</code>）；强制先执行
+<code>pg_dump -Fc</code>
+到调用者指定目录（或优先指引蓝/绿新建库）。</li>
+<li>推荐路径（蓝/绿）：创建
+<code>&lt;db&gt;_fold_&lt;YYYYMMDDHHMM&gt;</code> 新库 → 在新库
+<code>migrate up --seed</code>（或
+<code>go run . -migrate -seed</code>）→ 跑 verify 与冒烟 →
+调用方自行切换 DSN；旧库保留至少一个观察周，不自动删除。</li>
+<li>一次性隔离库路径：<code>DROP SCHEMA guliangiam CASCADE</code>（需
+<code>ALLOW_SCHEMA_RESET=1</code>，沿用
+<code>validate_schema_replay.sh</code> 既有约定）→ 重新 V1→V2 →
+校验账本恰好两行。</li>
+<li>脚本不得在服务启动路径被自动调用；CI 中仅允许对新建隔离库使用。</li>
+</ul>
+<h3 id="54-失败回退矩阵">5.4 失败回退矩阵</h3>
+<table>
+<thead>
+<tr class="header">
+<th>场景</th>
+<th>回退动作</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>蓝/绿新库验证失败</td>
+<td>应用 DSN 切回保留的旧库；新库保留供排障或显式删除</td>
+</tr>
+<tr class="even">
+<td>in-place 重建失败</td>
+<td>用重建前 <code>pg_dump -Fc</code> 执行 <code>pg_restore</code>
+恢复到原库</td>
+</tr>
+<tr class="odd">
+<td>折叠代码/镜像缺陷</td>
+<td><code>git revert -m 1 &lt;fold-merge-sha&gt;</code> 或重新部署
+<code>pre-dev-baseline-fold-20261221</code>
+标签构建；数据库侧用旧库/备份恢复（旧二进制不接受新折叠账本）</td>
+</tr>
+<tr class="even">
+<td>旧链需重新取证</td>
+<td>从标签 worktree 或 <code>db/archive</code> 在隔离库重放旧 V1..V34 +
+data V1/V2</td>
+</tr>
+<tr class="odd">
+<td>共享 dev 库已被新二进制拒绝启动</td>
+<td>按预检分类选择重建或恢复；禁止用
+<code>ALLOW_CHECKSUM_DRIFT</code>/<code>INTEGRITY_STRICT=false</code>
+强行启动</td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h2 id="6-门禁与验收清单问题-5">6. 门禁与验收清单（问题 5）</h2>
+<h3 id="61-合并前必须在折叠分支候选提交--全新折叠库完成">6.1
+合并前必须在折叠分支候选提交 + 全新折叠库完成</h3>
+<p><strong>A. 归档与可追溯</strong></p>
+<ul class="task-list">
+<li><label><input type="checkbox" />C1
+归档提交独立存在；<code>SHA256SUMS</code> 生成并
+<code>sha256sum -c</code>
+RC=0；<code>FOLD-MANIFEST.yaml</code>/<code>RESTORE.md</code>
+齐全；</label></li>
+<li><label><input type="checkbox" />真实 pre-fold SHA
+已核实并打本地注解标签；至少一次标签 worktree 旧链隔离重放演练与一次
+<code>pg_dump -Fc | pg_restore</code> 演练（可与 DBA/测试协作，证据入
+<code>evidence/</code>）。</label></li>
+</ul>
+<p><strong>B. 静态门禁（全部
+RC=0，除明确登记的既有红门外不得新增红灯）</strong></p>
+<div class="sourceCode" id="cb7"><pre
+class="sourceCode bash"><code class="sourceCode bash"><span id="cb7-1"><a href="#cb7-1" aria-hidden="true" tabindex="-1"></a><span class="ex">python3</span> <span class="at">-m</span> pip install <span class="at">-r</span> scripts/requirements.txt</span>
+<span id="cb7-2"><a href="#cb7-2" aria-hidden="true" tabindex="-1"></a><span class="fu">bash</span> scripts/check-migrations.sh</span>
+<span id="cb7-3"><a href="#cb7-3" aria-hidden="true" tabindex="-1"></a><span class="ex">python3</span> scripts/check-active-schema-history.py</span>
+<span id="cb7-4"><a href="#cb7-4" aria-hidden="true" tabindex="-1"></a><span class="cf">for</span> d <span class="kw">in</span> postgresql mysql gaussdb kingbasees<span class="kw">;</span> <span class="cf">do</span> <span class="ex">python3</span> scripts/gen_schema.py <span class="at">--dialect</span> <span class="st">&quot;</span><span class="va">$d</span><span class="st">&quot;</span> <span class="at">--check</span> <span class="kw">||</span> <span class="bu">exit</span> 1<span class="kw">;</span> <span class="cf">done</span></span>
+<span id="cb7-5"><a href="#cb7-5" aria-hidden="true" tabindex="-1"></a><span class="fu">bash</span> scripts/check-generated-zero-diff.sh</span>
+<span id="cb7-6"><a href="#cb7-6" aria-hidden="true" tabindex="-1"></a><span class="ex">python3</span> scripts/check-schema-parity.py</span>
+<span id="cb7-7"><a href="#cb7-7" aria-hidden="true" tabindex="-1"></a><span class="fu">bash</span> scripts/sync-seed-mirror.sh <span class="kw">&amp;&amp;</span> <span class="fu">git</span> diff <span class="at">--exit-code</span> <span class="at">--</span> internal/bootstrap/seed_sql</span>
+<span id="cb7-8"><a href="#cb7-8" aria-hidden="true" tabindex="-1"></a><span class="ex">python3</span> scripts/release/check_release_readiness.py            <span class="co"># 重生成清单后 RC=0</span></span>
+<span id="cb7-9"><a href="#cb7-9" aria-hidden="true" tabindex="-1"></a><span class="ex">python3</span> scripts/check-registry-sync.py <span class="at">--strict</span>               <span class="co"># 若新增/改动注册表</span></span>
+<span id="cb7-10"><a href="#cb7-10" aria-hidden="true" tabindex="-1"></a><span class="fu">bash</span> scripts/check-layers.sh</span>
+<span id="cb7-11"><a href="#cb7-11" aria-hidden="true" tabindex="-1"></a><span class="fu">bash</span> scripts/check-module-boundaries.sh <span class="at">--strict</span></span></code></pre></div>
+<p>注意：<code>check-fk-coverage.py</code>、<code>check-redundant-index.py</code>、<code>check-schema-evolution-audit.py</code>
+在 <code>43f4ec2</code> 上当前为
+RC=1（M-003/M-004）。折叠是<strong>零语义差异</strong>时，这三个脚本的结果必须与折叠前完全一致并在
+MANIFEST 记录「既有红灯、非折叠回归」；其中 M-004
+属检查器误报，建议先独立修复（第 7 节）。不得通过调高
+<code>known-red.yaml</code> 基线使折叠变绿（evolution-audit 当前
+<code>baseline_failures: 0</code>）。</p>
+<p><strong>C. Go 构建、账本与执行器测试</strong></p>
+<div class="sourceCode" id="cb8"><pre
+class="sourceCode bash"><code class="sourceCode bash"><span id="cb8-1"><a href="#cb8-1" aria-hidden="true" tabindex="-1"></a><span class="ex">go</span> build ./... <span class="kw">&amp;&amp;</span> <span class="ex">go</span> vet ./...</span>
+<span id="cb8-2"><a href="#cb8-2" aria-hidden="true" tabindex="-1"></a><span class="ex">go</span> test ./internal/platform/db/... ./internal/bootstrap/... ./cmd/migrate/...</span></code></pre></div>
+<p>必须新增/更新并通过的用例：</p>
+<ol type="1">
+<li>折叠镜像恰好 <code>(structure,1)</code> +
+<code>(data,2)</code>，名称/SQL/checksum 与嵌入文件一致；</li>
+<li>全新库 V1→V2 成功；二次 <code>up --seed</code>
+幂等（账本仍两行、<code>applied_at</code> 不变）；</li>
+<li>checksum 负例：篡改 V1/V2 内容 → verify RC≠0；未知版本 V999 →
+拒绝；同 kind 缺口 → ledger gap；</li>
+<li><strong>旧链账本负例（最高优先）</strong>：构造含
+<code>structure:2..34</code>/<code>data:1</code>/旧 <code>data:2</code>
+的账本，断言返回 <code>LEGACY_PRE_FOLD_LEDGER_DETECTED</code>，且在
+<code>ALLOW_CHECKSUM_DRIFT=true</code>
+与非生产隐式漂移下均<strong>不发生</strong> replay/修复/写账本；</li>
+<li><code>SCHEMA_CONTENT_HASH</code>
+新钉值夹具更新；<code>StructureContentHash</code> 只含
+structure:1；</li>
+<li>空库裸启动
+fail-fast、已初始化折叠库裸启动跳过迁移但完整性通过（AGENTS §4.3
+四场景）。</li>
+</ol>
+<p><strong>D. 真实 PostgreSQL 18 隔离库（禁止指向 dev 库；先
+<code>SELECT current_database()</code> 核对）</strong></p>
+<div class="sourceCode" id="cb9"><pre
+class="sourceCode bash"><code class="sourceCode bash"><span id="cb9-1"><a href="#cb9-1" aria-hidden="true" tabindex="-1"></a><span class="va">ALLOW_SCHEMA_RESET</span><span class="op">=</span>1 <span class="va">DATABASE_URL</span><span class="op">=</span><span class="st">&#39;postgres://.../&lt;fold_isolated_db&gt;&#39;</span> <span class="dt">\</span></span>
+<span id="cb9-2"><a href="#cb9-2" aria-hidden="true" tabindex="-1"></a><span class="va">BOOTSTRAP_ADMIN_PASSWORD</span><span class="op">=</span><span class="st">&#39;&lt;测试口令&gt;&#39;</span> <span class="fu">bash</span> scripts/dev/validate_schema_replay.sh</span>
+<span id="cb9-3"><a href="#cb9-3" aria-hidden="true" tabindex="-1"></a><span class="ex">go</span> run ./cmd/migrate up <span class="at">--seed</span> <span class="at">-dsn</span> <span class="st">&quot;</span><span class="va">$DATABASE_URL</span><span class="st">&quot;</span></span>
+<span id="cb9-4"><a href="#cb9-4" aria-hidden="true" tabindex="-1"></a><span class="ex">go</span> run ./cmd/migrate verify            <span class="co"># 期望新纪元 2 units PASS（以实际命令输出为准）</span></span>
+<span id="cb9-5"><a href="#cb9-5" aria-hidden="true" tabindex="-1"></a><span class="co"># 账本核对：SELECT kind,version,name FROM guliangiam.schema_migrations ORDER BY kind,version;</span></span>
+<span id="cb9-6"><a href="#cb9-6" aria-hidden="true" tabindex="-1"></a><span class="va">ALLOW_SCHEMA_RESET</span><span class="op">=</span>1 <span class="va">DATABASE_URL</span><span class="op">=</span>... <span class="va">APP_DATABASE_URL</span><span class="op">=</span>... <span class="va">MIGRATION_DATABASE_URL</span><span class="op">=</span>... <span class="dt">\</span></span>
+<span id="cb9-7"><a href="#cb9-7" aria-hidden="true" tabindex="-1"></a><span class="va">APP_DATABASE_ROLE</span><span class="op">=</span>... <span class="va">MIGRATION_DATABASE_ROLE</span><span class="op">=</span>... <span class="dt">\</span></span>
+<span id="cb9-8"><a href="#cb9-8" aria-hidden="true" tabindex="-1"></a>  <span class="fu">bash</span> scripts/dev/verify_startup_scenarios.sh</span>
+<span id="cb9-9"><a href="#cb9-9" aria-hidden="true" tabindex="-1"></a><span class="fu">bash</span> scripts/check-rls.sh</span>
+<span id="cb9-10"><a href="#cb9-10" aria-hidden="true" tabindex="-1"></a><span class="ex">python3</span> scripts/check-rls-policy-content.py</span>
+<span id="cb9-11"><a href="#cb9-11" aria-hidden="true" tabindex="-1"></a><span class="ex">python3</span> scripts/check-encrypted-columns.py</span>
+<span id="cb9-12"><a href="#cb9-12" aria-hidden="true" tabindex="-1"></a><span class="ex">python3</span> scripts/check-lifecycle-coverage.py</span></code></pre></div>
+<p>前置依赖：<code>validate_schema_replay.sh</code>
+的静态扫描器红灯（M-002）必须先修复合入，或折叠分支包含经评审的同一修复（推荐前者，保持提交边界）。</p>
+<p><strong>E. 数据等价与种子</strong></p>
+<ul class="task-list">
+<li><label><input type="checkbox" />旧链参照库 vs 新链库的 catalog
+与核心数据指纹对比完成，V31/V32
+no-op/合并结论有证据（4.2）；</label></li>
+<li><label><input
+type="checkbox" />管理员存在、凭据非空、强制改密标记与哨兵哈希符合
+AGENTS §3；种子重复导入幂等。</label></li>
+</ul>
+<p><strong>F. MySQL 8.4</strong></p>
+<ul class="task-list">
+<li><label><input
+type="checkbox" /><code>bash scripts/dev/replay_mysql_schema.sh</code>
+在全新 MySQL 8.4 隔离实例 RC=0；如运行期脚本可用则
+<code>verify_mysql_runtime.sh</code>；MySQL 审计链边界遵守
+ADR-031。</label></li>
+</ul>
+<p><strong>G. HTTP E2E
+与探针（折叠直接改启动/种子/嵌入，列为合并前必须）</strong></p>
+<div class="sourceCode" id="cb10"><pre
+class="sourceCode bash"><code class="sourceCode bash"><span id="cb10-1"><a href="#cb10-1" aria-hidden="true" tabindex="-1"></a><span class="co"># 46 例 HTTP E2E（在折叠候选后端 + 全新折叠库上）</span></span>
+<span id="cb10-2"><a href="#cb10-2" aria-hidden="true" tabindex="-1"></a><span class="va">E2E_BASE_URL</span><span class="op">=</span>http://127.0.0.1:8001 <span class="ex">node</span> tests/e2e/http/api-e2e.mjs</span>
+<span id="cb10-3"><a href="#cb10-3" aria-hidden="true" tabindex="-1"></a><span class="co"># 期望 46/46 PASS；若 F7/F8 等失败，必须提供同一候选 SHA 在折叠前对照库的同源失败证据 + 独立工单，</span></span>
+<span id="cb10-4"><a href="#cb10-4" aria-hidden="true" tabindex="-1"></a><span class="co"># 否则折叠不得宣称验收通过，且不得合并（或经用户显式风险接受后合并，但阻断任何共享环境重建）。</span></span>
+<span id="cb10-5"><a href="#cb10-5" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb10-6"><a href="#cb10-6" aria-hidden="true" tabindex="-1"></a><span class="co"># 6 场景探针矩阵（注意：是 probe-01..06 六个场景，不是 6 个 HTTP 端点；脚本自管 API 进程与 Redis）</span></span>
+<span id="cb10-7"><a href="#cb10-7" aria-hidden="true" tabindex="-1"></a><span class="ex">python3</span> tests/e2e/http/health_probe_matrix.py <span class="dt">\</span></span>
+<span id="cb10-8"><a href="#cb10-8" aria-hidden="true" tabindex="-1"></a>  <span class="at">--bin</span> <span class="op">&lt;</span>e2e-bin-dir<span class="op">&gt;</span>/guliangiam <span class="at">--env-file</span> <span class="op">&lt;</span>e2e-env-file<span class="op">&gt;</span> <span class="dt">\</span></span>
+<span id="cb10-9"><a href="#cb10-9" aria-hidden="true" tabindex="-1"></a>  <span class="at">--redis-server</span> <span class="op">&lt;</span>redis-dist<span class="op">&gt;</span>/src/redis-server <span class="dt">\</span></span>
+<span id="cb10-10"><a href="#cb10-10" aria-hidden="true" tabindex="-1"></a>  <span class="at">--redis-cli</span> <span class="op">&lt;</span>redis-dist<span class="op">&gt;</span>/src/redis-cli <span class="dt">\</span></span>
+<span id="cb10-11"><a href="#cb10-11" aria-hidden="true" tabindex="-1"></a>  <span class="at">--out</span> .trae/documents/2026-12-21-fold-probe-matrix/probe-matrix.json</span></code></pre></div>
+<p><strong>H. 前端</strong></p>
+<ul>
+<li>结构终态表/列不变，预期生成 TS <strong>零 diff</strong>；仍须至少
+<code>pnpm --dir web typecheck &amp;&amp; pnpm --dir web build</code>（生成器零差异门禁依赖前端格式化工具链）；若有
+TS diff，则跑全量
+<code>typecheck/lint/format:check/test --run/test:coverage/build</code>
+与
+<code>check-frontend-coverage.py</code>、<code>gen_frontend_registry.py --check</code>、<code>check-i18n-keys.py</code>、<code>check-ui-wiring.py</code>。</li>
+</ul>
+<p><strong>I. 文档/注册表门禁（第 8 节改动完成后）</strong></p>
+<div class="sourceCode" id="cb11"><pre
+class="sourceCode bash"><code class="sourceCode bash"><span id="cb11-1"><a href="#cb11-1" aria-hidden="true" tabindex="-1"></a><span class="ex">python3</span> scripts/gen_registry_md.py <span class="at">--check</span></span>
+<span id="cb11-2"><a href="#cb11-2" aria-hidden="true" tabindex="-1"></a><span class="ex">python3</span> scripts/gen_traceability.py <span class="at">--check</span></span>
+<span id="cb11-3"><a href="#cb11-3" aria-hidden="true" tabindex="-1"></a><span class="ex">python3</span> scripts/gen_database_dictionary.py <span class="at">--check</span></span>
+<span id="cb11-4"><a href="#cb11-4" aria-hidden="true" tabindex="-1"></a><span class="ex">python3</span> scripts/check_sdlc_docs.py <span class="at">--root</span> docs</span>
+<span id="cb11-5"><a href="#cb11-5" aria-hidden="true" tabindex="-1"></a><span class="va">SQL_CHECK_DSN</span><span class="op">=</span>postgres://... <span class="va">RUN_CODE_CHECKS</span><span class="op">=</span>1 <span class="fu">bash</span> scripts/verify-docs.sh</span></code></pre></div>
+<p>注意 M-003/M-004 未修复时 <code>verify-docs.sh</code> 可能 RC=1；按第
+7 节顺序先合 M-004，M-003 按裁决处理或带显式豁免记录。</p>
+<h3 id="62-可在合并后但阻断共享-dev-重建与任何发布裁剪">6.2
+可在合并后、但阻断共享 dev 重建与任何发布裁剪</h3>
+<ul>
+<li>GaussDB/openGauss、KingbaseES 真实实例兼容（OPEN-API-112 保持
+open）；</li>
+<li>全量 <code>-tags=integration -p=1 ./...</code>
+的剩余包级红灯治理（M-001：测试夹具/共享库污染/时间敏感断言），但迁移、bootstrap、平台
+db、cmd/migrate、RLS、DSAR
+等<strong>折叠关键包</strong>必须在合并前于隔离 PG18 跑绿；</li>
+<li>归档在团队共享盘/远端的异地副本与保留期限确认；</li>
+<li>运维文档桌面演练后的实操打磨。</li>
+</ul>
+<hr />
+<h2 id="7-与-m-001m-002m-003m-004-的关系与提交切分问题-7">7. 与
+M-001/M-002/M-003/M-004 的关系与提交切分（问题 7）</h2>
+<p>总原则：<strong>折叠分支只做折叠</strong>；测试治理、检查器修复、索引语义修复各自独立提交/PR，禁止一个提交混多种变更。</p>
+<table>
+<thead>
+<tr class="header">
+<th>项</th>
+<th>性质</th>
+<th>与折叠的关系</th>
+<th>建议顺序</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>M-002</td>
+<td><code>scan_arbiter_targets.py</code> 抽模块 + 5 个 pytest + exit 3/4
+fail-closed；修复 <code>validate_schema_replay.sh</code> 静态扫描
+RC</td>
+<td><strong>折叠重放验收的直接前置</strong>，独立先合</td>
+<td>1</td>
+</tr>
+<tr class="even">
+<td>M-004</td>
+<td><code>check-schema-evolution-audit.py</code> CTE
+别名作用域误报（<code>picked.delivery_id</code> 被误判为物理列）；补正负
+pytest；<strong>不得调 baseline</strong></td>
+<td>使折叠分支 <code>verify-docs.sh</code>
+与静态门不被误报阻断；独立先合</td>
+<td>2</td>
+</tr>
+<tr class="odd">
+<td>syslog 时间断言</td>
+<td><code>internal/infra/audit/syslog_test.go:47-55</code> 宽泛
+<code>NotContains(line,"1 20")</code> 在特定日期/小时窗口（如 RFC3164
+<code>Dec 21 20:..</code>）误失败；UTC 与其他时段通过</td>
+<td>独立小修（精确断言 RFC3164 时间戳格式或注入时钟），可与 M-001
+测试质量批同列，<strong>不得混入折叠提交</strong></td>
+<td>3</td>
+</tr>
+<tr class="even">
+<td>M-001</td>
+<td>DBTX 测试缺 DSN 应 skip、PG18 隔离 4 例、CI integration 全量调度与
+<code>-p=1</code>、DBTX 不得 SKIP 守卫、OPEN-API-125 不关闭</td>
+<td>测试治理独立 PR；折叠只要求关键包与隔离重放绿，不把全量 13
+红灯作为折叠阻断，也不谎报全绿</td>
+<td>4</td>
+</tr>
+<tr class="odd">
+<td>M-003-A/B</td>
+<td>7 个 FK 缺前导支撑索引 + 1
+个冗余索引（<code>notification_delivery_attempts</code>
+索引被唯一约束最左前缀覆盖）</td>
+<td><strong>二选一裁决</strong>：(a) 折叠前作为旧链正式 <code>V35</code>
+完成注册/生成/回滚/EXPLAIN 证据并合入，则归档范围改为
+V1..V35，新基线吸收其终态，MANIFEST 单列「含 M-003 语义差异」；(b)
+<strong>推荐</strong>：折叠保持零语义差异（归档 V1..V34），M-003
+在折叠后以新纪元 <code>structure:V2</code> 走完整 Schema 声明流（改 YAML
+→ 生成增量/down → 快照 → EXPLAIN/门禁）。DB 沙箱中的半注册 V35
+不得直接带入（见第 9 节）</td>
+<td>5 或折叠后</td>
+</tr>
+</tbody>
+</table>
+<p>折叠分支内建议的提交边界（每提交可独立评审、可单独 revert）：</p>
+<ol type="1">
+<li><strong>C1 archive only</strong>：新增
+<code>db/archive/dev-baseline-fold-20261221/</code>（旧链复制、SHA256SUMS、MANIFEST
+骨架、RESTORE、账本导出与 WIP 证据）；不动任何活动文件；门禁应保持原状
+RC。</li>
+<li><strong>C2 structure rebaseline</strong>：移走活动
+<code>active/V1..V34</code> 与旧结构产物；初始化新
+<code>active/V1</code>；重生成 PG/MySQL/Gauss/Kingbase
+V1、<code>current.up.sql</code>、Go/TS 类型；更新
+<code>migration-chain.yaml</code> 与 release
+清单机制（含种子/纪元清单纳入清单的脚本变更）；<code>check-migrations.sh</code>/<code>check-active-schema-history.py</code>
+纪元规则。</li>
+<li><strong>C3 data baseline + executor</strong>：合并
+<code>V2__guliangiam_seed_baseline.sql</code> 与镜像；重塑
+<code>migrations</code> 切片/embed；纪元感知
+<code>VerifyMigrationSet</code>、legacy
+检测与错误码；<code>sync-seed-mirror.sh</code>
+与种子门禁改造；preflight/rebuild 脚本。</li>
+<li><strong>C4 tests</strong>：纪元/连续性/账本负例/legacy 不可被 drift
+放行/幂等/四场景/数据等价对比脚本与证据。</li>
+<li><strong>C5 docs &amp; generated
+governance</strong>：ADR-022、AGENTS.md、DBD-004、DBD-008、DES-017、运维四文档、CHANGELOG、open-items/env
+注册表及全部生成文档/RTM/数据字典/<code>.env.example</code>。</li>
+<li><strong>C6 acceptance
+evidence（可选）</strong>：把脱敏后的验收报告/清单索引放入
+<code>.trae/documents/</code>（若该目录被 gitignore
+则仅作为任务交付物，不强行入库；以实施时 <code>git check-ignore</code>
+为准）。</li>
+</ol>
+<hr />
+<h2 id="8-文档与治理变更清单问题-6">8. 文档与治理变更清单（问题 6）</h2>
+<table>
+<thead>
+<tr class="header">
+<th>文件/生成物</th>
+<th>变更性质</th>
+<th>要点</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><code>docs/adr/ADR-022-...md</code></td>
+<td>受控修订：新增决策 9 + 版本行（建议 1.2.0，日期 2026-12-21）</td>
+<td>记录折叠纪元、用户批准与无生产前提、双链编号口径（structure:1 /
+data:2、kind 作用域、structure 下一版 V2）、旧链归档与标签、旧账本
+fail-closed 与不静默升级、V1 forward-only 不变、V31/V32
+例外在新纪元的处置、恢复演练要求；保留历史条文与 1.0.0–1.1.0
+版本记录，不抹痕；status/approver 仍按文档治理由责任人流转，AI
+不代签批准</td>
+</tr>
+<tr class="even">
+<td><code>AGENTS.md</code></td>
+<td>同一变更修订不变量 1/6、§4.1
+Schema/种子流、§4.3（如涉及脚本变量）、§7 记忆</td>
+<td>增补折叠纪元例外：活动种子基线为
+<code>db/seeds/V2__guliangiam_seed_baseline.sql</code>（旧 V1 与
+data-enrich V2 已归档不可变）；structure 纪元基线 V1、下一版
+V2；纪元清单
+<code>contracts/registries/migration-chain.yaml</code>；旧账本 LEGACY
+拒绝与重建入口；更新「种子只改
+V1、禁止新增版本」的旧表述为纪元内规则；保留生产哨兵与 data-enrich
+历史不可变的事实陈述</td>
+</tr>
+<tr class="odd">
+<td><code>docs/database/physical-model.md</code>（GL-IAM-DBD-004）</td>
+<td>受控修订</td>
+<td>重写约 <code>:172-209</code> 的迁移链段：当前事实为 V1–V34（非
+V1–V28）；折叠后期望账本两行、编号作用域、legacy
+诊断、归档/恢复、四方言边界；更新自身版本表与 baseline</td>
+</tr>
+<tr class="even">
+<td><code>docs/database/notification-model-proposal.md</code>（DBD-008）</td>
+<td>仅溯源修订</td>
+<td>通知表（V34 落地，源
+<code>contracts/schema/80_governance.yaml</code>）已并入折叠 V1；旧 V34
+路径与归档标签；不改通知模型结论；按文档控制升版本行</td>
+</tr>
+<tr class="odd">
+<td><code>docs/design/infrastructure/notification.md</code>（DES-017）</td>
+<td>仅实现引用修订</td>
+<td>迁移引用从活动 V34 改为折叠 V1 + 归档路径；设计语义不变</td>
+</tr>
+<tr class="even">
+<td><code>docs/operations/deployment.md</code>、<code>runbook.md</code>、<code>rollback.md</code>、<code>backup-and-dr.md</code></td>
+<td>增补</td>
+<td>折叠后部署顺序（先迁移后应用不变）、<code>LEGACY_PRE_FOLD_LEDGER_DETECTED</code>
+处置、preflight/rebuild 脚本用法、蓝/绿与
+<code>pg_dump</code>/<code>pg_restore</code>、标签/归档恢复、新旧二进制-账本兼容矩阵</td>
+</tr>
+<tr class="odd">
+<td><code>CHANGELOG.md</code></td>
+<td>新增条目（<code>[Unreleased]</code>
+产品变更区；如修订开发规范版本再动「文档版本沿革」表）</td>
+<td>开发期基线折叠、归档位置、dev
+库需显式重建、无生产影响声明、回滚入口、M-003/M-004
+等前置项链接；一行摘要指向 ADR-022 与纪元清单，不复制实现叙事</td>
+</tr>
+<tr class="even">
+<td><code>contracts/registries/open-items.yaml</code></td>
+<td>只补证据/备注，<strong>不关闭</strong></td>
+<td>OPEN-API-57（发布就绪/生产基线与恢复演练）：折叠与 release
+清单重生成是开发期证据，不满足生产首版基线与备份恢复演练关闭条件；OPEN-API-125（M-001/测试治理）保持
+open；OPEN-API-105/106/112 边界不变；如新增折叠专项开放项（如「共享 dev
+库账本导出/重建完成」）按注册表 schema 登记并给可复验关闭条件</td>
+</tr>
+<tr class="odd">
+<td><code>contracts/registries/env.yaml</code> +
+<code>.env.example</code></td>
+<td>按需新增/核对</td>
+<td><code>CONFIRM_BASELINE_FOLD</code>、<code>EXPECT_DATABASE_NAME</code>（dev
+脚本确认变量）；核对 <code>ALLOW_SCHEMA_RESET</code>
+是否应登记（当前未检索到）；改后
+<code>python3 scripts/gen_env_vars.py</code> 与
+<code>check-registry-sync.py --strict</code></td>
+</tr>
+<tr class="even">
+<td><code>docs/traceability-matrix.md</code>、<code>docs/generated/**</code>（注册表
+MD、数据库字典、open-item-registry、errors/env 等）</td>
+<td>纯生成物</td>
+<td>由
+<code>gen_traceability.py</code>/<code>gen_registry_md.py</code>/<code>gen_database_dictionary.py</code>/<code>gen_env_vars.py</code>
+重生成，禁止手改；RTM 中 ADR 数量变化（若 ADR-022 升版不新增 ID
+则数量不变；若新增 ADR-046
+记录折叠则必须重生成并在本文同步——<strong>推荐用 ADR-022 新决策而非新
+ADR</strong>，避免 ID 膨胀）</td>
+</tr>
+<tr class="odd">
+<td><code>contracts/registries/migration-chain.yaml</code></td>
+<td>新增注册表（推荐）</td>
+<td>见 2.4；同步注册表索引/生成器</td>
+</tr>
+</tbody>
+</table>
+<p>文档门禁统一按第 6.1-I 执行；过程证据（本设计、验收报告、探针
+JSON）放 <code>.trae/documents/</code>，不得写入 <code>docs/</code>
+根目录（<code>scripts/check-docs-root.py</code>）。</p>
+<hr />
+<h2 id="9-head-不一致v35-半注册与先稳定还是先设计补充问题专项">9. HEAD
+不一致、V35 半注册与「先稳定还是先设计」（补充问题专项）</h2>
+<h3
+id="91-结论设计可以先行本文已完成全程只读实施必须先稳定基线再切折叠分支">9.1
+结论：设计可以先行（本文已完成，全程只读）；<strong>实施必须先稳定基线，再切折叠分支</strong></h3>
+<p>三个 SHA 的关系在本沙箱无法判定：本工作区
+<code>43f4ec2</code>（<code>Develop (#11)</code>，干净，链尾 V34、无任何
+V35 文件）；DB 工程师沙箱 <code>4239d49</code>（存在半注册 V35 与
+release drift）；其文档称 P0 基线
+<code>1a8d1d94</code>（该对象在本沙箱不可见，历史 bundle
+校验曾报缺对象）。实施第一步（只读）：</p>
+<div class="sourceCode" id="cb12"><pre
+class="sourceCode bash"><code class="sourceCode bash"><span id="cb12-1"><a href="#cb12-1" aria-hidden="true" tabindex="-1"></a><span class="fu">git</span> fetch origin <span class="at">--tags</span></span>
+<span id="cb12-2"><a href="#cb12-2" aria-hidden="true" tabindex="-1"></a><span class="fu">git</span> rev-parse origin/develop</span>
+<span id="cb12-3"><a href="#cb12-3" aria-hidden="true" tabindex="-1"></a><span class="fu">git</span> log <span class="at">--oneline</span> <span class="at">--decorate</span> <span class="at">-8</span> origin/develop</span>
+<span id="cb12-4"><a href="#cb12-4" aria-hidden="true" tabindex="-1"></a><span class="co"># 核对 43f4ec2 / 4239d49 / 1a8d1d94 是否存在于 origin 拓扑：</span></span>
+<span id="cb12-5"><a href="#cb12-5" aria-hidden="true" tabindex="-1"></a><span class="cf">for</span> s <span class="kw">in</span> 43f4ec2 4239d49 1a8d1d94<span class="kw">;</span> <span class="cf">do</span> <span class="fu">git</span> cat-file <span class="at">-t</span> <span class="st">&quot;</span><span class="va">$s</span><span class="st">&quot;</span> <span class="dv">2</span><span class="op">&gt;</span>/dev/null <span class="kw">&amp;&amp;</span> <span class="fu">git</span> log <span class="at">-1</span> <span class="at">--oneline</span> <span class="st">&quot;</span><span class="va">$s</span><span class="st">&quot;</span><span class="kw">;</span> <span class="cf">done</span></span>
+<span id="cb12-6"><a href="#cb12-6" aria-hidden="true" tabindex="-1"></a><span class="co"># 在 DB 工程师沙箱核查 V35 来源：</span></span>
+<span id="cb12-7"><a href="#cb12-7" aria-hidden="true" tabindex="-1"></a><span class="fu">git</span> status <span class="at">--short</span></span>
+<span id="cb12-8"><a href="#cb12-8" aria-hidden="true" tabindex="-1"></a><span class="fu">git</span> log <span class="at">--oneline</span> <span class="at">-5</span> <span class="at">--</span> db/postgresql/V35<span class="pp">*</span> internal/bootstrap/schema_sql/V35<span class="pp">*</span></span>
+<span id="cb12-9"><a href="#cb12-9" aria-hidden="true" tabindex="-1"></a><span class="fu">git</span> diff <span class="at">--</span> <span class="op">&lt;</span>V35 相关路径<span class="op">&gt;</span>      <span class="co"># 未提交内容</span></span></code></pre></div>
+<p>并检查 <code>artifacts/patches/db-persistence/</code> 中
+<code>0019-feat-update-workspace.patch</code>、<code>0027-chore-artifacts-bundle.patch</code>（检索可见
+V35/checksum 相关命中）是否为 V35
+补丁来源；共享盘《PLAN-A-IMPACT-INVENTORY.md》同步后与其逐项对账。</p>
+<h3 id="92-v35-处置裁决">9.2 V35 处置裁决</h3>
+<p><strong>不得「补注册半注册
+V35」后直接折叠，也不得把它静默删除。</strong> 按核查结果二选一：</p>
+<ol type="1">
+<li><strong>V35 = 未完成的 M-003 索引修复
+WIP（默认判断，需核查证实）</strong>：
+<ul>
+<li>先把 V35 的
+SQL/embed/测试期望、<code>git status</code>/<code>git diff</code>、失败测试输出脱敏复制到
+<code>db/archive/dev-baseline-fold-20261221/wip-evidence/dba-sandbox-4239d49/</code>（C1
+归档提交的一部分）；</li>
+<li>DB 工程师在其沙箱丢弃该未提交半状态或转移到独立 WIP
+分支（由其本人执行，本 Agent 不跨沙箱改文件），回到与
+<code>origin/develop</code> 一致的干净提交；</li>
+<li>M-003 走第 7 节推荐路径：折叠后以新纪元 <code>structure:V2</code>
+正式实现。</li>
+</ul></li>
+<li><strong>V35 = 已批准、已评审、应随本次发布的 M-003 修复</strong>：
+<ul>
+<li>先在独立 PR 完成正式 V35：<code>contracts/schema</code> 声明变更 →
+<code>gen_schema.py --version 35</code> 生成 SQL/down/快照 → 补
+<code>migrations</code> 切片登记与测试 → 静态/重放/EXPLAIN 证据 → 合入
+develop；</li>
+<li>折叠分支改从包含 V35 的新 develop 切出，归档范围变为
+<code>V1..V35</code>，新 V1
+吸收索引终态，<code>FOLD-MANIFEST.yaml</code> 与 CHANGELOG
+必须单列「折叠同时吸收 M-003
+语义差异（新增支撑索引/消除冗余索引）」，评审按「折叠 +
+一个已独立评审的修复」复核。</li>
+</ul></li>
+<li>无论哪条路径，<code>deploy/release/v1-checksums.sha256</code> 的
+drift 都必须在 HEAD 稳定后用 <code>--write-manifest</code>
+在<strong>对应正式变更</strong>中重生成；折叠 C2 会再次重生成，旧值在 C1
+已归档。禁止用手工改哈希让 <code>check_release_readiness.py</code>
+变绿。</li>
+</ol>
+<h3 id="93-为什么不能在不一致-head-上直接做折叠">9.3 为什么不能在不一致
+HEAD 上直接做折叠</h3>
+<ul>
+<li>折叠的核心证据是「新 V1 ≡ 当前声明终态 ≡ 归档
+current.up.sql」；若输入提交本身含未注册 V35 与 drift
+清单，等价矩阵无法定义「折叠前终态」，评审无法区分折叠移动与未评审语义变更。</li>
+<li><code>Migrations()</code> 运行时列表与 embed/测试不一致会使
+<code>go test ./internal/bootstrap/...</code> 失败，折叠分支将无法证明
+C3 的负例测试来自纪元改造。</li>
+<li>跨沙箱 SHA 不可见意味着标签与归档 MANIFEST
+可能指向不存在对象；必须先 fetch 并以 <code>origin/develop</code>
+为唯一权威切分支。</li>
+</ul>
+<hr />
+<h2 id="10-分支评审合并顺序与回滚方案问题-8">10.
+分支、评审、合并顺序与回滚方案（问题 8）</h2>
+<h3 id="101-分支与提交顺序本轮不执行">10.1
+分支与提交顺序（本轮不执行）</h3>
+<pre class="text"><code>develop (verified origin SHA)
+  ├─ fix/m002-scanner-arbiter        → 独立 PR，先合
+  ├─ fix/m004-evolution-audit-cte    → 独立 PR，次合
+  ├─ fix/syslog-rfc3164-assertion    → 独立小 PR
+  └─ test/m001-integration-governance→ 独立 PR
+        └─ chore/db-dev-baseline-fold-20261221（从上述合入后的 develop 切出）
+              C1 archive → C2 structure rebaseline → C3 data+executor
+              → C4 tests → C5 docs/generated → C6 evidence</code></pre>
+<ul>
+<li>折叠分支名：<code>chore/db-dev-baseline-fold-20261221</code>；每个提交信息标注
+<code>chore(db)!:</code>/<code>feat(db)!:</code> 的开发期破坏性（仅对旧
+dev 账本），正文引用 ADR-022 与本设计 ID。</li>
+<li>评审角色：数据库工程师（生成器/账本/归档证据）、测试负责人（第 6
+节门禁与 E2E）、架构师（编号口径/边界/文档）；至少一名非作者批准。</li>
+<li>评审检查单：提交边界是否纯净、归档
+<code>sha256sum -c</code>、旧链零修改（C1 仅新增）、新 V1 与 YAML
+等价证据、legacy 负例不可被 drift
+绕过、种子无真实凭据、文档/注册表生成物零 diff 检查通过、OPEN
+项未被违规关闭。</li>
+</ul>
+<h3 id="102-合并与分支清理用户指定口径本轮不执行">10.2
+合并与分支清理（用户指定口径；本轮不执行）</h3>
+<p>评审与全部门禁通过后，由有权限者执行（<strong>本轮明确不合并、不推送</strong>；未来执行时
+push/merge 仍以用户当次明确指令为准）：</p>
+<div class="sourceCode" id="cb14"><pre
+class="sourceCode bash"><code class="sourceCode bash"><span id="cb14-1"><a href="#cb14-1" aria-hidden="true" tabindex="-1"></a><span class="fu">git</span> switch develop</span>
+<span id="cb14-2"><a href="#cb14-2" aria-hidden="true" tabindex="-1"></a><span class="fu">git</span> merge <span class="at">--no-ff</span> chore/db-dev-baseline-fold-20261221 <span class="dt">\</span></span>
+<span id="cb14-3"><a href="#cb14-3" aria-hidden="true" tabindex="-1"></a>  <span class="at">-m</span> <span class="st">&quot;merge: dev baseline fold DEV-BASELINE-FOLD-20261221 (V1 init + V2 seed)&quot;</span></span>
+<span id="cb14-4"><a href="#cb14-4" aria-hidden="true" tabindex="-1"></a><span class="fu">git</span> branch <span class="at">-d</span> chore/db-dev-baseline-fold-20261221</span>
+<span id="cb14-5"><a href="#cb14-5" aria-hidden="true" tabindex="-1"></a><span class="co"># 标签 pre-dev-baseline-fold-20261221 是否推送远端，需另行明确授权</span></span></code></pre></div>
+<p>使用 <code>--no-ff</code> 保留 C1–C5
+的归档/生成/执行器/文档边界，<strong>不使用 squash</strong>（squash
+会把「先归档后移动」的可追溯结构压平）；不使用 <code>--no-verify</code>
+跳过 hooks。</p>
+<h3 id="103-回滚方案">10.3 回滚方案</h3>
+<ol type="1">
+<li><strong>代码回滚</strong>：<code>git revert -m 1 &lt;fold-merge-sha&gt;</code>
+生成反向合并提交（遵守「不 amend、不 reset
+已发布提交」）；或重新部署标签
+<code>pre-dev-baseline-fold-20261221</code> 的构建。</li>
+<li><strong>数据库回滚</strong>：优先蓝/绿 DSN 切回旧库；in-place
+故障用重建前 <code>pg_dump -Fc</code> 恢复；恢复后运行旧标签二进制与
+<code>cmd/migrate verify</code>。</li>
+<li><strong>旧链重建</strong>：在隔离/恢复环境用标签 worktree 按 AGENTS
+§6 重放 V1..V34 + data V1/V2；或按
+<code>db/archive/.../RESTORE.md</code> 从归档复制后重放。</li>
+<li><strong>禁止组合</strong>：旧二进制 + 折叠账本、新二进制 +
+旧账本均不支持（双向
+fail-closed）；回滚代码必须同步回滚数据库到旧纪元，反之亦然。</li>
+<li><strong>回滚演练证据</strong>：合并前至少完成一次隔离环境「折叠 →
+验证 → revert/恢复 → 旧链可用」闭环并记录 RTO；未完成则在
+CHANGELOG/MANIFEST 标注回滚未演练。</li>
+</ol>
+<hr />
+<h2 id="11-实施-runbook批准后按序执行本文不执行">11. 实施
+Runbook（批准后按序执行；本文不执行）</h2>
+<ol type="1">
+<li><strong>稳定基线（第 9 节）</strong>：fetch 核对
+SHA；核查/处置半注册 V35；等待或合入 M-002、M-004、syslog、M-001
+关键修复；确认
+<code>check-migrations.sh</code>、<code>check-release-readiness</code>、关键
+Go 包在干净 develop 的真实状态。</li>
+<li><strong>批准与分支</strong>：用户最终确认编号口径（structure:1 +
+data:2）、M-003 时机、标签推送意愿；从 verified develop 切
+<code>chore/db-dev-baseline-fold-20261221</code>。</li>
+<li><strong>C1 归档</strong>：建归档目录与 MANIFEST
+骨架；复制旧链/快照/清单/注册表；导出可获得的旧账本；保存 V35 WIP
+证据；生成并校验 SHA256SUMS；撰写 RESTORE.md；提交「仅新增」。</li>
+<li><strong>恢复演练前置</strong>：打本地标签；worktree
+旧链隔离重放；<code>pg_dump/restore</code> 演练；记录证据。</li>
+<li><strong>C2 结构重基线</strong>：归档校验通过后 <code>git rm</code>
+活动旧快照/旧结构产物；<code>--initialize-active-baseline</code>；<code>--all</code>
+重生成；结构等价 <code>cmp</code>/catalog diff；更新纪元 YAML、release
+清单脚本与 <code>--write-manifest</code>；跑 B 组静态门（除登记红门外
+RC=0）。</li>
+<li><strong>C3
+种子与执行器</strong>：数据等价矩阵采集（先旧链参照库后新链库）；合并 V2
+seed；重塑 embed/切片；纪元校验与 legacy 检测；preflight/rebuild
+脚本；种子镜像同步；更新 check-migrations/sync 脚本。</li>
+<li><strong>C4 测试</strong>：补齐并跑通第 6.1-C/D/E 全部用例；PG18
+隔离重放、四场景、RLS/加密/lifecycle；MySQL 8.4；E2E 46/46 与 6
+探针；前端门禁。</li>
+<li><strong>C5 文档治理</strong>：第 8 节全部文件与生成器；ADR-022
+新决策/版本行；AGENTS 修订；CHANGELOG；注册表与 env；RTM/字典/注册表 MD
+零差异检查；<code>verify-docs.sh</code>。</li>
+<li><strong>C6 证据与评审</strong>：汇总证据到
+<code>.trae/documents/</code> 与 <code>evidence/</code>；填写
+FOLD-MANIFEST 全部真实 SHA/计数/结果；发起评审；按检查单修订。</li>
+<li><strong>合并与后置</strong>：用户授权后 <code>--no-ff</code> 合
+develop、删分支；按 6.2 完成共享 dev 库预检/蓝绿重建与账本导出归档；保持
+OPEN-API-57/112/125 开放；折叠后首个结构需求按 <code>structure:V2</code>
+场景化迁移执行（若 M-003 未在折叠前处理，优先落地）。</li>
+</ol>
+<hr />
+<h2 id="12-风险登记与缓解">12. 风险登记与缓解</h2>
+<table>
+<thead>
+<tr class="header">
+<th>#</th>
+<th>风险</th>
+<th>等级</th>
+<th>缓解/证据要求</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>R1</td>
+<td>旧账本被非生产 drift 隐式重放，纪元不匹配被当成普通 checksum
+drift</td>
+<td>高</td>
+<td>legacy 检测前置于 drift/pending；专门负例测试断言任何 drift
+开关下零写账本；预检脚本分类</td>
+</tr>
+<tr class="even">
+<td>R2</td>
+<td>V31/V32 在全新库的 no-op 假设不成立，种子合并丢数据效果</td>
+<td>高</td>
+<td>旧链/新链双库数据指纹与逐语句影响行数证据；必要时按幂等最终形态并入
+V2</td>
+</tr>
+<tr class="odd">
+<td>R3</td>
+<td>HEAD 不一致、半注册 V35 导致折叠输入不可复现</td>
+<td>高</td>
+<td>先 fetch 核实拓扑；V35 证据归档后二选一处置；折叠分支只从 verified
+develop 切出</td>
+</tr>
+<tr class="even">
+<td>R4</td>
+<td>归档遗漏（快照/down/发布清单/账本）或清单失真</td>
+<td>中高</td>
+<td>3.1 全量清单 + <code>sha256sum -c</code> + C1 只增提交 +
+标签双保险；RESTORE 演练</td>
+</tr>
+<tr class="odd">
+<td>R5</td>
+<td>误把 M-003 语义修复、NCI 或其他 schema 变更夹带进折叠</td>
+<td>中高</td>
+<td>零语义差异为默认；catalog/索引 diff
+必须与折叠前一致；例外须用户批准并在 MANIFEST/CHANGELOG 单列；NCI 仍按
+AGENTS §5 禁落地</td>
+</tr>
+<tr class="even">
+<td>R6</td>
+<td>四方言静态等价被误读为实机兼容（尤其 GaussDB/KingbaseES）</td>
+<td>中</td>
+<td>OPEN-API-112 不关闭；MySQL 8.4 实跑；国产库仅声明 PG
+复用部分适配</td>
+</tr>
+<tr class="odd">
+<td>R7</td>
+<td>E2E/集成既有红灯（F7/F8、syslog 窗口、13 个 integration
+失败、共享库污染）混淆折叠验收</td>
+<td>中高</td>
+<td>候选提交 +
+全新折叠库取证；前置独立修复；对照库同源证据；不调基线、不谎报全绿</td>
+</tr>
+<tr class="even">
+<td>R8</td>
+<td>重建脚本误指生产或错误库</td>
+<td>高</td>
+<td>多重确认变量、<code>current_database()</code>
+精确比对、生产拒绝、强制 <code>pg_dump</code>、优先蓝/绿</td>
+</tr>
+<tr class="odd">
+<td>R9</td>
+<td>文档/生成物漏更新导致门禁或 RTM 漂移</td>
+<td>中</td>
+<td>第 8 节清单 + 全部生成器 <code>--check</code>；ADR/AGENTS/CHANGELOG
+同变更</td>
+</tr>
+<tr class="even">
+<td>R10</td>
+<td>回滚未演练，备份不可用</td>
+<td>中高</td>
+<td>合并前标签旧链重放与 <code>pg_restore</code> 演练；记录 RTO；否则
+CHANGELOG 标注未验证</td>
+</tr>
+<tr class="odd">
+<td>R11</td>
+<td><code>db/archive/</code> 被活动门禁 glob 递归扫到导致误失败或旧 SQL
+触发 Rule 10/SQL 基线</td>
+<td>中</td>
+<td>C1
+后实跑全部门禁；必要时为归档路径加显式排除（排除只针对归档根，不得放宽活动链规则），并在
+ADR/门禁注释说明</td>
+</tr>
+<tr class="even">
+<td>R12</td>
+<td><code>StructureContentHash</code>/部署钉值/CI
+缓存与新镜像不一致</td>
+<td>中</td>
+<td>全仓检索旧哈希与 <code>SCHEMA_CONTENT_HASH</code> 夹具；C4
+测试覆盖；部署文档更新</td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h2 id="13-待用户评审确认项实施授权边界">13.
+待用户/评审确认项（实施授权边界）</h2>
+<ol type="1">
+<li>批准编号唯一口径：<strong>双链保留 + structure:1 基线 + data:2
+合并种子（kind 作用域版本）</strong>；若改选双 V1
+或全局单链，需重新评估第 2.4
+节改造范围（全局单链方案本设计不推荐）。</li>
+<li>批准折叠纪元 ID <code>DEV-BASELINE-FOLD-20261221</code>、归档入库
+<code>db/archive/</code> 与本地标签命名；是否授权推送标签/远端分支与最终
+<code>--no-ff</code> 合并（本轮均未执行）。</li>
+<li>M-003 时机：折叠后
+<code>structure:V2</code>（推荐，零差异）还是折叠前补正式 V35（归档范围
+V1..V35）。</li>
+<li>共享 dev 库处置窗口与
+DSN/只读导出责任人；蓝/绿新库命名与保留期。</li>
+<li>是否把种子 V2 与纪元清单纳入 <code>deploy/release</code>
+发布清单覆盖（推荐），以及 <code>ALLOW_SCHEMA_RESET</code>/新确认变量的
+env 登记口径。</li>
+<li>折叠合并的门禁严格度：46/46 E2E + 6
+探针是否作为绝对合并前置（建议是）；若历史不稳定项无法在窗口内转绿，是否接受「候选提交对照证据
++ 独立工单 + 阻断环境重建/发布」的有条件合并。</li>
+</ol>
+<hr />
+<h2 id="附录-a本设计引用的关键代码位置基线-43f4ec2">附录
+A：本设计引用的关键代码位置（基线 <code>43f4ec2</code>）</h2>
+<ul>
+<li>镜像声明与
+embed：<code>internal/bootstrap/migrate.go:22-137</code>（embed）、<code>:195-241</code>（切片与
+<code>Migrations()</code>）、<code>:145-150</code>（种子哨兵哈希）、<code>:152-194</code>（含
+2026-11-04/2026-10-29 折叠先例注释）。</li>
+<li>执行器：<code>internal/platform/db/migrate.go:104-186</code>（<code>Migrate</code>/drift）、<code>:188-200</code>（drift
+开关裁决）、<code>:202-213</code>（<code>StructureContentHash</code>）、<code>:218-257</code>（校验与排序）、<code>:261-274</code>（plan
+起点）。</li>
+<li>账本校验：<code>internal/platform/db/plan.go:354-383</code>（镜像连续性）、<code>:385-426</code>（账本核对）、<code>:428-442</code>（Pending）。</li>
+<li>种子/迁移门禁：<code>scripts/check-migrations.sh:261-279</code>（种子头与连续性）、<code>:293-314</code>（V31/V32
+白名单）、约 <code>:464-503</code>（data-enrich 豁免与 embed
+覆盖）。</li>
+<li>快照门禁：<code>scripts/check-active-schema-history.py:29-51</code>。</li>
+<li>发布清单：<code>scripts/release/check_release_readiness.py:19-29,40-79,98-126</code>；清单本体
+<code>deploy/release/v1-checksums.sha256</code>。</li>
+<li>生成器
+CLI：<code>scripts/gen_schema.py</code>（<code>--initialize-active-baseline</code>、<code>--version</code>、<code>--all</code>、<code>--check</code>；具体行号以实施时文件为准）。</li>
+<li>文档：<code>docs/adr/ADR-022-declarative-schema-versioned-migration.md</code>（v1.1.0，决策
+3/4/5/6/8）、<code>docs/database/physical-model.md:172-209</code>、<code>docs/database/notification-model-proposal.md</code>（DBD-008）、<code>docs/design/infrastructure/notification.md</code>（DES-017）。</li>
+<li>E2E/探针：<code>tests/e2e/http/api-e2e.mjs</code>（46
+例）、<code>tests/e2e/http/health_probe_matrix.py:1-29</code>（probe-01..06
+与参数）。</li>
+<li>环境变量：<code>contracts/registries/env.yaml:1238-1241</code>（<code>ALLOW_CHECKSUM_DRIFT</code>）；<code>ALLOW_SCHEMA_RESET</code>
+未在该注册表检出。</li>
+</ul>
+<h2 id="附录-b本轮执行边界声明">附录 B：本轮执行边界声明</h2>
+<p>本轮仅进行只读盘点与本设计文档写入：未修改
+<code>internal/</code>、<code>web/</code>、<code>db/</code>、<code>contracts/</code>、<code>openapi/</code>、<code>deploy/</code>、<code>docs/</code>
+任何受控文件；未移动/删除迁移；未运行折叠脚本；未提交、合并、推送或打标签；未连接任何数据库。文中所有实施命令均为经代码核对的<strong>待执行设计</strong>，真实
+SHA、账本、测试与 E2E 结果以实施证据为准。</p>
+
+</article>
+</body>
+</html>
