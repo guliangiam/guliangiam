@@ -179,8 +179,8 @@ active:
   path: docs/adr/ADR-040-session-cookie-credential-hash.md
 - id: GL-IAM-ADR-041
   stage: ADR
-  title: 通知渠道编排：事件键策略、模板版本化与租约投递
-  path: docs/adr/ADR-045-notification-channel-orchestration.md
+  title: querykit 作为持久层查询与批量写入的唯一装配点
+  path: docs/adr/ADR-041-querykit-persistence-abstraction.md
 - id: GL-IAM-ADR-042
   stage: ADR
   title: 错误码单一源：注册表、生成物与写入器边界
@@ -193,6 +193,14 @@ active:
   stage: ADR
   title: 租户品牌定制：净化、作用域、CSP 与对比度
   path: docs/adr/ADR-044-branding-sanitization-scope.md
+- id: GL-IAM-ADR-045
+  stage: ADR
+  title: 通知渠道编排：事件键策略、模板版本化与租约投递
+  path: docs/adr/ADR-045-notification-channel-orchestration.md
+- id: GL-IAM-ADR-046
+  stage: ADR
+  title: P0 开箱体验、Decision Closure Register 与 P1 首批切片时序裁决
+  path: docs/adr/ADR-046-p0p1-delivery-scope-and-closure-register.md
 - id: GL-IAM-ARC-001
   stage: ARC
   title: 架构导航与事实源
@@ -267,7 +275,7 @@ active:
   path: docs/database/db-takeover-plan.md
 - id: GL-IAM-DBD-008
   stage: DBD
-  title: 通知与多渠道触达数据模型（数据库评审定稿）
+  title: 通知与多渠道触达数据模型（数据库评审提案稿）
   path: docs/database/notification-model-proposal.md
 - id: GL-IAM-DES-001
   stage: DES
