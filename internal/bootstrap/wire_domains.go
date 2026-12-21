@@ -87,6 +87,7 @@ import (
 	infrasyncer "github.com/guliangiam/guliangiam/internal/infra/syncer"
 	"github.com/guliangiam/guliangiam/internal/platform/clock"
 	"github.com/guliangiam/guliangiam/internal/platform/config"
+	platformratelimit "github.com/guliangiam/guliangiam/internal/platform/ratelimit/local"
 	"github.com/guliangiam/guliangiam/internal/platform/scopeauthorizer"
 	platformuuid "github.com/guliangiam/guliangiam/internal/platform/uuid"
 )
@@ -234,6 +235,10 @@ func wireDomains(
 	pricingService := apppricings.NewService(clockProvider, uuidGenerator, unitOfWork)
 	productService := appproducts.NewService(clockProvider, uuidGenerator, unitOfWork)
 	providerService := appproviders.NewService(clockProvider, uuidGenerator, unitOfWork)
+	// P0-4: actor+tenant dual rate buckets for administrator connection
+	// probes. The local ADR-019 limiter is the process-level fail-close base;
+	// the app layer keeps only the domain Limiter port.
+	providerService.Unified.ProbeLimiter = platformratelimit.NewLimiter(time.Hour, 10*time.Minute)
 	// AI 家族的原生明细由 AI 上下文承载；共享内核只经端口调用。
 	appproviders.SetAIProviderPort(appaigateway.ProviderPort{})
 	recordService := apprecords.NewService(clockProvider, uuidGenerator, unitOfWork)

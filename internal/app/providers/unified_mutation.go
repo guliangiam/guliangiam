@@ -11,6 +11,7 @@ import (
 	domain "github.com/guliangiam/guliangiam/internal/domain/providers"
 	apperrors "github.com/guliangiam/guliangiam/internal/platform/errors"
 	audit "github.com/guliangiam/guliangiam/internal/platform/outbox/providers/audit"
+	"github.com/guliangiam/guliangiam/internal/platform/requestmeta"
 )
 
 func (s *UnifiedService) Patch(ctx context.Context, command PatchProviderCommand) (*Provider, error) {
@@ -233,10 +234,17 @@ func (s *UnifiedService) ChangeStatus(ctx context.Context, command ChangeProvide
 }
 
 // TestConnection runs the family strategy as a probe. It resolves the provider
-// through a tenant-scoped read and never changes lifecycle or native detail;
-// the sole write is the audit/outbox record for an explicitly enabled private
-// target probe. Activation is a separate operator action (ChangeStatus).
+// through a tenant-scoped read and never changes lifecycle or native detail.
+// Every attempt writes a provider.test_saved audit/outbox record carrying only
+// non-secret graded metadata; an explicitly allowed private-target probe also
+// writes provider.private_probe evidence. Activation is a separate action.
 func (s *UnifiedService) TestConnection(ctx context.Context, id, family, organizationID, actorID string) (*TestConnectionResult, error) {
+	release, guardErr := s.acquireProbeSlot(ctx, organizationID, actorID)
+	if guardErr != nil {
+		return nil, guardErr
+	}
+	defer release()
+
 	var result *TestConnectionResult
 	var probeErr error
 	metricFamily := "unknown"
@@ -272,8 +280,16 @@ func (s *UnifiedService) TestConnection(ctx context.Context, id, family, organiz
 		}
 		result, probeErr = strategy.TestConnection(ctx, provider)
 		if probeErr != nil {
-			result = &TestConnectionResult{Connected: false, Error: "provider connection test failed"}
+			if result == nil {
+				result = &TestConnectionResult{}
+			}
+			result.cause = probeErr
+			if result.Error == "" {
+				result.Error = "provider connection test failed"
+			}
 		}
+		classifyProbeOutcome(result, probeErr)
+		result.RequestID = requestmeta.From(ctx).RequestID
 		result.ProviderID = provider.Registration.ID
 		// Do not advance lifecycle or write native detail. When the deployment
 		// explicitly permits private targets, persist the non-secret target
@@ -295,6 +311,13 @@ func (s *UnifiedService) TestConnection(ctx context.Context, id, family, organiz
 				return err
 			}
 		}
+		// AC-PDX-005: every saved-provider test is audited with the graded
+		// category and non-secret target metadata. The payload deliberately
+		// excludes Error/Summary, which may carry upstream response fragments.
+		if err := s.embedAudit(ctx, tx, provider, actorID, "test_saved",
+			probeAuditPayload(result, providerProbeHost(provider))); err != nil {
+			return err
+		}
 		return nil
 	})
 	if err != nil {
@@ -313,6 +336,136 @@ func (s *UnifiedService) TestConnection(ctx context.Context, id, family, organiz
 		return nil, probeErr
 	}
 	return result, nil
+}
+
+// unsavedProbeResourceID is the non-empty audit resource_id (VARCHAR NOT NULL,
+// no provider FK) used for form-only probes that never persist a provider row.
+const unsavedProbeResourceID = "unsaved-probe"
+
+// TestConnectionUnsaved probes a request-scoped, not-yet-saved provider
+// configuration. The command (including any temporary secret) is used only to
+// build an in-memory aggregate and run the family strategy; providers tables
+// are never written. The single transactional write is the
+// provider.test_unsaved audit/outbox event with non-secret graded metadata.
+func (s *UnifiedService) TestConnectionUnsaved(ctx context.Context, command CreateProviderCommand) (*TestConnectionResult, error) {
+	release, guardErr := s.acquireProbeSlot(ctx, command.OrganizationID, command.ActorID)
+	if guardErr != nil {
+		return nil, guardErr
+	}
+	defer release()
+
+	var result *TestConnectionResult
+	var probeErr error
+	metricFamily := "unknown"
+	probeCtx, privateEvents := withPrivateProbeCollector(ctx)
+	err := s.UOW.WithinTransaction(probeCtx, func(ctx context.Context, tx appuow.UnitOfWork) error {
+		provider, err := s.newProvider(ctx, tx, command)
+		if err != nil {
+			return err
+		}
+		if err := ensureProviderTenantScope(ctx, provider.Registration.OrganizationID, command.OrganizationID); err != nil {
+			return err
+		}
+		metricFamily = string(provider.Registration.Family)
+		strategy, err := s.strategy(provider.Registration.Family)
+		if err != nil {
+			return err
+		}
+		result, probeErr = strategy.TestConnection(ctx, provider)
+		if probeErr != nil {
+			if result == nil {
+				result = &TestConnectionResult{}
+			}
+			result.cause = probeErr
+			if result.Error == "" {
+				result.Error = "provider connection test failed"
+			}
+		}
+		classifyProbeOutcome(result, probeErr)
+		result.RequestID = requestmeta.From(ctx).RequestID
+
+		host := unsavedCommandHost(command)
+		if host == "" && len(*privateEvents) > 0 {
+			host = (*privateEvents)[len(*privateEvents)-1].EndpointHost
+		}
+		payload := probeAuditPayload(result, host)
+		if len(*privateEvents) > 0 {
+			payload["private_target_allowed"] = true
+		}
+		// Write directly through the audit sink rather than embedAudit: the
+		// in-memory provider has no persisted registration row, so the audit
+		// uses the stable sentinel resource id. Secrets never enter payload.
+		if err := audit.EmbedAuditEvent(
+			s.Clock, tx, ctx,
+			"", "", "", "", "",
+			command.OrganizationID, command.ActorID,
+			"provider.test_unsaved", "provider", unsavedProbeResourceID,
+			"provider", "provider.test_unsaved", payload,
+		); err != nil {
+			return err
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	connected := result != nil && result.Connected
+	recordProviderConnectionTest(metricFamily, connected)
+	if !connected {
+		slog.WarnContext(ctx, "provider unsaved connection test failed", "family", metricFamily)
+	}
+	if retryable, ok := apperrors.IsRetryable(probeErr); ok && retryable {
+		return nil, probeErr
+	}
+	return result, nil
+}
+
+// probeAuditPayload builds the non-secret audit metadata for a probe. It
+// carries only the closed category, reason code, status, latency and a
+// host-only target summary; raw errors, URLs, credentials and upstream bodies
+// are intentionally excluded.
+func probeAuditPayload(result *TestConnectionResult, endpointHost string) map[string]any {
+	payload := map[string]any{
+		"category":  result.Category,
+		"connected": result.Category == ProbeCategoryOK,
+	}
+	if result.LatencyMs > 0 {
+		payload["latency_ms"] = result.LatencyMs
+	}
+	if result.ReasonCode != "" {
+		payload["reason_code"] = result.ReasonCode
+	}
+	if result.StatusCode > 0 {
+		payload["upstream_status"] = result.StatusCode
+	}
+	if endpointHost != "" {
+		payload["endpoint_host"] = endpointHost
+	}
+	return payload
+}
+
+// providerProbeHost returns a host-only target summary for an identity-family
+// provider; other families expose their endpoint on different detail types and
+// simply omit the host rather than risk logging a full URL.
+func providerProbeHost(provider *Provider) string {
+	if provider == nil {
+		return ""
+	}
+	if detail, ok := provider.Detail.(*domain.Provider); ok {
+		if strings.TrimSpace(detail.Host) != "" {
+			return detail.Host
+		}
+		return safeEndpointHost(detail.ProviderURL)
+	}
+	return ""
+}
+
+// unsavedCommandHost extracts a host-only target summary from the form command.
+func unsavedCommandHost(command CreateProviderCommand) string {
+	if strings.TrimSpace(command.Host) != "" {
+		return command.Host
+	}
+	return safeEndpointHost(command.ProviderURL)
 }
 
 func (s *UnifiedService) Delete(ctx context.Context, id, family, organizationID, actorID string) error {
@@ -472,6 +625,10 @@ func (s *UnifiedService) embedAudit(ctx context.Context, tx appuow.UnitOfWork, p
 		// One security event covers all provider families; family remains in
 		// metadata so registry and alert rules do not need four near-duplicates.
 		eventType = "provider.private_probe"
+	case "test_saved":
+		// AC-PDX-005 uses one family-independent audit action for every saved
+		// provider probe; family/category stay in metadata.
+		eventType = "provider.test_saved"
 	case "network_policy":
 		eventType = "provider.network_policy.changed"
 	}

@@ -104,7 +104,22 @@ func (h Handler) TestConnection(ctx context.Context, id, organizationID string) 
 		return nil, err
 	}
 
-	return &TestConnectionResponse{Connected: result.Connected, Error: result.Error}, nil
+	return newTestConnectionResponse(result), nil
+}
+
+// TestUnsavedConnection probes the create/edit form payload before it is
+// persisted. The request DTO and its clientSecret* compatibility fields are
+// reused unchanged; secrets stay in request memory and are never stored.
+func (h Handler) TestUnsavedConnection(ctx context.Context, request CreateProviderRequest) (*TestConnectionResponse, error) {
+	command := request.toCommand()
+	command.OrganizationID = request.OrganizationID
+	command.ActorID = operatorID(ctx)
+
+	result, err := h.Service.TestConnectionUnsaved(ctx, command)
+	if err != nil {
+		return nil, err
+	}
+	return newTestConnectionResponse(result), nil
 }
 
 // Enable activates a provider after an explicit operator decision. It is

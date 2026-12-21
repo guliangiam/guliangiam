@@ -85,6 +85,13 @@ func ValidateOrPanic() {
 		errors = append(errors, "METRICS_SCRAPE_TOKEN is required in production; ops endpoints must not be exposed without a token")
 	}
 
+	// P0-4 SSRF boundary: the provider probe private-target exception is a
+	// non-production/self-hosted escape hatch. Production must keep the strict
+	// default so administrator-triggered probes cannot reach loopback/RFC1918.
+	if isProduction && ProviderAllowPrivateTargets() {
+		errors = append(errors, "PROVIDER_ALLOW_PRIVATE_TARGETS must be false in production; private/loopback provider probe targets are blocked")
+	}
+
 	if portStr := strings.TrimSpace(os.Getenv("HTTP_PORT")); portStr != "" {
 		if n, err := strconv.Atoi(portStr); err != nil || n <= 0 {
 			errors = append(errors, fmt.Sprintf("HTTP_PORT must be a positive integer, got %q", portStr))
