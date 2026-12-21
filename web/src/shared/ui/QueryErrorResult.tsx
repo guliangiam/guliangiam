@@ -2,6 +2,7 @@ import { Button, Result } from "antd";
 import { useTranslation } from "react-i18next";
 import { isHttpError } from "@/shared/api/http";
 import { PermissionDeniedResult } from "@/shared/ui/PermissionGuard";
+import { ErrorTraceDetails } from "@/shared/ui/StateView/ErrorTraceDetails";
 
 type NotFoundResultProps = {
   title?: string;
@@ -23,7 +24,8 @@ export function NotFoundResult({ title, description }: NotFoundResultProps) {
 
 type QueryErrorResultProps = {
   error: unknown;
-  onRetry: () => void;
+  /** When omitted (e.g. a read-only detail region), the retry button is hidden. */
+  onRetry?: () => void;
   notFoundTitle?: string;
   notFoundDescription?: string;
 };
@@ -49,11 +51,18 @@ export function QueryErrorResult({
       role="alert"
       status="error"
       title={t("loadFailed")}
-      subTitle={String(error)}
+      subTitle={
+        <>
+          <div>{String(error)}</div>
+          <ErrorTraceDetails error={error} />
+        </>
+      }
       extra={
-        <Button type="primary" onClick={onRetry}>
-          {t("retry")}
-        </Button>
+        onRetry ? (
+          <Button type="primary" onClick={onRetry}>
+            {t("retry")}
+          </Button>
+        ) : undefined
       }
     />
   );
