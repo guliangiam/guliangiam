@@ -119,7 +119,17 @@ type refreshPGTxUoW struct {
 }
 
 func (u refreshPGTxUoW) Records() domainrecords.Repository { return u.audit }
-func (u refreshPGTxUoW) Outbox() domainoutbox.Repository   { return nil }
+func (u refreshPGTxUoW) Outbox() domainoutbox.Repository   { return refreshNoopOutbox{} }
+
+type refreshNoopOutbox struct{}
+
+func (refreshNoopOutbox) Enqueue(context.Context, *domainoutbox.OutboxEvent) error {
+	return nil
+}
+
+func (refreshNoopOutbox) EnqueueBatch(context.Context, []*domainoutbox.OutboxEvent) error {
+	return nil
+}
 
 type refreshServiceFixture struct {
 	OrgID     string

@@ -35,6 +35,20 @@ func e2eDSN(t *testing.T) string {
 	return ""
 }
 
+// e2eRuntimeDSN returns an RLS-safe application DSN for tests that construct
+// the real runtime. The runtime fail-fast rejects superuser/BYPASSRLS roles,
+// so owner/migration DSNs are intentionally not used as a fallback.
+func e2eRuntimeDSN(t *testing.T) string {
+	t.Helper()
+	for _, env := range []string{"POSTGRES_APP_TEST_DSN", "POSTGRES_RLS_TEST_DSN"} {
+		if v := os.Getenv(env); v != "" {
+			return v
+		}
+	}
+	t.Skip("POSTGRES_APP_TEST_DSN / POSTGRES_RLS_TEST_DSN not set — RLS runtime trace test skipped")
+	return ""
+}
+
 // newInMemoryTP installs a test-only TracerProvider backed by InMemoryExporter.
 // Returns the exporter (for span inspection). The caller MUST call
 // setInMemoryTPAfterRuntime(runtime.DB.Pool) *after* NewRuntime — NewRuntime
@@ -176,7 +190,12 @@ func TestE2E_Trace_SessionRepo_QueryRow(t *testing.T) {
 // 关键断言：TracingMiddleware 必须产生 "GET /healthz" span，不管 handler 做不做 DB 查询。
 func TestE2E_Trace_HTTP_Healthz(t *testing.T) {
 	ctx := context.Background()
-	_ = e2eDSN(t) // Skip if no DB DSN — runtime construction below needs it.
+	runtimeDSN := e2eRuntimeDSN(t)
+	// NewRuntimeFromEnv resolves DB_DSN first; pin every runtime DSN variable
+	// to the same non-superuser, non-BYPASSRLS application role.
+	t.Setenv("DB_DSN", runtimeDSN)
+	t.Setenv("POSTGRES_DSN", runtimeDSN)
+	t.Setenv("DATABASE_URL", runtimeDSN)
 
 	runtime, err := NewRuntimeFromEnv(ctx)
 	require.NoError(t, err)

@@ -54,6 +54,27 @@ func TestAuditWriter_EndToEnd(t *testing.T) {
 	if _, err := cleanupTx.Exec(ctx, `UPDATE guliangiam.authorization_chain_state SET last_hash = NULL WHERE id = 1`); err != nil {
 		t.Fatal(err)
 	}
+	// Audit rows carry real organization/user foreign keys. Create deterministic
+	// fixtures before writing the chain so a clean migration and a reused
+	// integration database both satisfy referential integrity.
+	if _, err := cleanupTx.Exec(ctx, `
+		INSERT INTO guliangiam.organizations (id, slug, display_name)
+		VALUES
+			('bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb'::uuid, 'scope-audit-source', 'Scope Audit Source'),
+			('cccccccc-cccc-cccc-cccc-cccccccccccc'::uuid, 'scope-audit-target', 'Scope Audit Target')
+		ON CONFLICT (id) DO NOTHING
+	`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := cleanupTx.Exec(ctx, `
+		INSERT INTO guliangiam.users (id, organization_id, username)
+		VALUES ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa'::uuid,
+		        'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb'::uuid,
+		        'scope-audit-actor')
+		ON CONFLICT (id) DO NOTHING
+	`); err != nil {
+		t.Fatal(err)
+	}
 	require.NoError(t, cleanupTx.Commit(ctx))
 
 	log := slog.Default()
