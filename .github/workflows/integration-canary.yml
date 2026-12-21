@@ -178,9 +178,14 @@ jobs:
 
       - name: Full Go integration suite (-tags=integration, serial shared DSN)
         env:
-          # Runtime/bootstrap tests resolve POSTGRES_DSN first and must observe
-          # the same non-superuser, non-bypassrls role as production. Setup-focused
-          # helpers continue to use POSTGRES_TEST_DSN/GIAM_TEST_PG_DSN owner DSNs.
+          # The system-under-test runtime resolves POSTGRES_DSN/DB_DSN first and
+          # must observe the same non-superuser, non-bypassrls role as production,
+          # so the full-suite step overrides the generic DSNs to the app role.
+          # Tests that genuinely need the owner role (DDL/probe tables, direct
+          # tenant fixtures, or canonical seed restoration) must read the dedicated
+          # POSTGRES_TEST_DSN/GIAM_TEST_PG_DSN owner variables and must NOT fall
+          # back to these app-overridden DSNs (G3 B/D-group isolation). Negative
+          # DSN-precedence cases clear DB_DSN/POSTGRES_DSN/DATABASE_URL in-test.
           POSTGRES_DSN: ${{ env.POSTGRES_APP_TEST_DSN }}
           DATABASE_URL: ${{ env.POSTGRES_APP_TEST_DSN }}
           DB_DSN: ${{ env.POSTGRES_APP_TEST_DSN }}

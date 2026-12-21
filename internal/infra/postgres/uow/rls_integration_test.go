@@ -2,28 +2,74 @@ package uow
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
-	"github.com/guliangiam/guliangiam/internal/platform/clock"
 	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
 	applicationsapp "github.com/guliangiam/guliangiam/internal/app/applications"
 	pgtenant "github.com/guliangiam/guliangiam/internal/infra/postgres"
+	"github.com/guliangiam/guliangiam/internal/platform/clock"
 	platformdb "github.com/guliangiam/guliangiam/internal/platform/db"
 	"github.com/jackc/pgx/v5"
+	_ "github.com/jackc/pgx/v5/stdlib" // database/sql driver for idempotent canonical-seed replay
 	"github.com/stretchr/testify/require"
 )
 
-func TestSetTenantContextFailsClosedAndResetsPooledConnection(t *testing.T) {
-	dsn := os.Getenv("POSTGRES_DSN")
-	if dsn == "" {
-		dsn = os.Getenv("DATABASE_URL")
+// ownerFixtureDSN resolves the owner/migration DSN for RLS fixtures that create
+// probe tables / grants or read seed-backed rows. The canary test step
+// overrides POSTGRES_DSN/DATABASE_URL/DB_DSN to the restricted application
+// role, so these cases must use the owner-only variables and never fall back
+// to the app-overridden DSNs (G3 B-group).
+func ownerFixtureDSN(t *testing.T) string {
+	t.Helper()
+	for _, env := range []string{"POSTGRES_TEST_DSN", "GIAM_TEST_PG_DSN"} {
+		if v := os.Getenv(env); v != "" {
+			return v
+		}
 	}
+	t.Skip("POSTGRES_TEST_DSN / GIAM_TEST_PG_DSN is required for the owner RLS integration test")
+	return ""
+}
 
-	if dsn == "" {
-		t.Skip("POSTGRES_DSN or DATABASE_URL is required for the RLS integration test")
+// ensureCanonicalSeedFixture replays the idempotent db/seeds V1 fixture. The
+// serial shared canary database can have its built-in organization/application
+// removed by an earlier TRUNCATE ... CASCADE, which makes the public-discovery
+// and built-in-application cases fail with "organization not found". Replaying
+// the authoritative seed restores those rows; on a seeded DB it is a no-op.
+func ensureCanonicalSeedFixture(t *testing.T, dsn string) {
+	t.Helper()
+	dir, err := os.Getwd()
+	require.NoError(t, err)
+	var seedPath string
+	for {
+		candidate := filepath.Join(dir, "db", "seeds", "V1__guliangiam_seed_init.sql")
+		if st, statErr := os.Stat(candidate); statErr == nil && !st.IsDir() {
+			seedPath = candidate
+			break
+		}
+		parent := filepath.Dir(dir)
+		if parent == dir {
+			t.Skip("db/seeds/V1__guliangiam_seed_init.sql not found from test working directory")
+		}
+		dir = parent
 	}
+	seedSQL, err := os.ReadFile(seedPath)
+	require.NoError(t, err)
+	db, err := sql.Open("pgx", dsn)
+	require.NoError(t, err)
+	defer db.Close()
+	require.NoError(t, db.PingContext(context.Background()))
+	_, err = db.ExecContext(context.Background(), string(seedSQL))
+	require.NoError(t, err)
+}
+
+func TestSetTenantContextFailsClosedAndResetsPooledConnection(t *testing.T) {
+	// This case creates/alters/drops a probe table and grants DML on it, so it
+	// must run as the owner role; the application role lacks schema CREATE.
+	dsn := ownerFixtureDSN(t)
 
 	ctx := context.Background()
 	pool, err := platformdb.NewPostgresPool(ctx, platformdb.PostgresConfig{
@@ -218,13 +264,10 @@ func TestSetTenantContextFailsClosedAndResetsPooledConnection(t *testing.T) {
 }
 
 func TestResolveBuiltInApplicationWithTenantScope(t *testing.T) {
-	dsn := os.Getenv("POSTGRES_DSN")
-	if dsn == "" {
-		dsn = os.Getenv("DATABASE_URL")
-	}
-	if dsn == "" {
-		t.Skip("POSTGRES_DSN or DATABASE_URL is required for the RLS integration test")
-	}
+	dsn := ownerFixtureDSN(t)
+	// The fixed built-in organization/application rows are seed data and may
+	// have been TRUNCATEd by an earlier serial package; restore them first.
+	ensureCanonicalSeedFixture(t, dsn)
 
 	ctx := pgtenant.WithTenantScope(
 		context.Background(),

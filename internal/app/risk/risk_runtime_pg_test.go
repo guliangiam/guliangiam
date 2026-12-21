@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/require"
 
@@ -31,11 +32,35 @@ func TestRiskDecisionAppealAuditPostgres(t *testing.T) {
 	require.NoError(t, err)
 	t.Cleanup(pool.Close)
 
-	var orgID, userID string
-	require.NoError(t, pool.QueryRow(ctx, `
-		SELECT u.organization_id::text, u.id::text
-		FROM guliangiam.users u JOIN guliangiam.organizations o ON o.id = u.organization_id
-		WHERE u.username = 'admin' AND o.slug = 'built-in' LIMIT 1`).Scan(&orgID, &userID))
+	// Provision a throwaway tenant instead of reading the seeded
+	// built-in/admin rows. The serial -p=1 canary shares one database and
+	// earlier repository packages TRUNCATE the seed, so the admin lookup was
+	// order-dependent. A dedicated organization also starts a fresh per-tenant
+	// audit chain (records/audit_chain_anchors are scoped by organization_id),
+	// so chain rows left by other packages cannot invalidate VerifyAuditIntegrity.
+	orgID := uuid.NewString()
+	userID := uuid.NewString()
+	_, err = pool.Exec(ctx,
+		`INSERT INTO guliangiam.organizations (id, slug, display_name, status)
+		 VALUES ($1::uuid, $2, $3, 'active')`,
+		orgID, "risk-it-"+orgID, "Risk Isolation "+orgID[:8])
+	require.NoError(t, err)
+	_, err = pool.Exec(ctx,
+		`INSERT INTO guliangiam.users (id, organization_id, username, user_type, status)
+		 VALUES ($1::uuid, $2::uuid, $3, 'user', 'active')`,
+		userID, orgID, "risk-user-"+userID)
+	require.NoError(t, err)
+	t.Cleanup(func() {
+		// users.organization_id is ON DELETE RESTRICT, so remove the subject
+		// before the tenant. Risk/audit/outbox rows are removed by tenant-level
+		// cascades. Fail the test if cleanup cannot prove the fixture is gone.
+		cleanupCtx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer cancel()
+		_, userErr := pool.Exec(cleanupCtx, `DELETE FROM guliangiam.users WHERE id = $1::uuid`, userID)
+		_, orgErr := pool.Exec(cleanupCtx, `DELETE FROM guliangiam.organizations WHERE id = $1::uuid`, orgID)
+		require.NoError(t, userErr)
+		require.NoError(t, orgErr)
+	})
 
 	uow := postgresuow.New(pool)
 	svc := apprisk.NewService(uow)
