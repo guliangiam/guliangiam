@@ -10,6 +10,7 @@ scope_statement: >-
 
 authorization:
   user_instruction: "2026-12-21 用户指令：架构师复审批准 Phase 0，C1（archive-only）开始；只做 C1，不进入 C2，不合并不推送。"
+  follow_up_instruction: "2026-12-22 用户指令：在当前 C1 分支追加修正提交，处理测试负责人发现的归档 WIP Go 文件被 go test ./... 加载问题；不改写 C1/F1/F2 历史，不进入 C2，不合并不推送。"
   design:
     path: /trae/shared/agv2_8e3b497a4e78b1e738268ffab9524738d7379bb3/fold-design/dev-baseline-fold-design-v1.1.md
     sha256: 00b82f6370a0d89644b83309246882f9815c9e1b37cabf9d5a7516770a0c2f25
@@ -21,7 +22,10 @@ authorization:
 
 git:
   c1_branch: chore/db-dev-baseline-fold-20261221
-  c1_commit_sha: null  # 提交创建后由最终报告记录；提交内无法预填自身 SHA
+  c1_commit_sha: 3fbd4ee9b66b27546cc25bb01c967d810090b72a
+  f1_commit_sha: f1d742d774f4e0c1da7e0e6244d5b8b671774005
+  f2_commit_sha: 0b7357e49f67ea09acc55893290e11786b512bd3
+  loader_remediation_commit_sha: null  # 提交创建后由最终报告记录；提交内无法预填自身 SHA
   base_develop: 1a8d1d948ed8282809cdfba775ed89e681b80424
   phase0_tip: b615e4a857e72ab697f15a9e6c271272ad1f51ca
   phase0_tree: a2e8de80dab39e06c343f53434f880146ef2006f
@@ -40,12 +44,21 @@ git:
     branch: db/plan-a-fold
     commit: aa14b1a275ac5185a3d60854987c2453161ec732
     reason: "C1 沙箱 Git 元数据曾被外部重克隆；aa14b1a 是环境自动快照，不是设计批准的 Phase 0 基线。Phase 0 对象从已校验 bundle 恢复，4239d49 从远端只读 fetch。"
+  environment_snapshot_20261222:
+    grafted_commit: 2bb77e283448db600dc04221fd5bf5710cfbdb4a
+    preservation_ref: refs/recovery/env-snapshot-20261222
+    restored_head: 0b7357e49f67ea09acc55893290e11786b512bd3
+    source_bundle: artifacts/db-f1-f2-fixes-20261221T163546Z.bundle
+    source_bundle_sha256: 88f3c0f5f97fb1b0e6cefb1849527923734e0e80035d6341e14318e7628c78ee
+    reason: "2026-12-22 沙箱再次呈现无父提交的外部 grafted 快照；其树与 0b7357e 仅差一个已跟踪 bundle。为在原 C1 分支追加提交，从已校验 F1/F2 bundle 恢复 C1/F1/F2 对象，并以 mixed reset 重附分支；工作树未被 reset --hard 修改，旧快照保留在 refs/recovery/env-snapshot-20261222。"
 
 archive:
   root: db/archive/dev-baseline-fold-20261221
   payload_roots: ["files/", "ledger/", "wip-evidence/", "evidence/"]
-  payload_file_count: 727
-  total_files_including_root_docs: 732
+  payload_file_count: 739
+  total_files_including_root_docs: 745
+  original_c1_payload_file_count: 727
+  original_c1_total_files_including_root_docs: 732
   copy_verification:
     log: evidence/gates/archive-copy-verification.log
     verified_pass: 672
@@ -53,15 +66,21 @@ archive:
   sha256sums:
     path: SHA256SUMS
     covers: ["files/", "ledger/", "wip-evidence/", "evidence/"]
-    entries: 727
+    entries: 739
+    original_c1_entries: 727
     verify_command: "cd db/archive/dev-baseline-fold-20261221 && sha256sum -c SHA256SUMS"
     verify_rc: 0
-    verify_log: SHA256SUMS.verify.log
-    sha256_of_sha256sums_file: c3687444632202ef1b56abd8f8f90ed8f9575712ac21b7559465fa9d16cdb44c
+    original_c1_verify_log: SHA256SUMS.verify.log
+    remediation_verify_log: SHA256SUMS.remediation-verify.log
+    remediation_verify_rc: 0
+    sha256_of_sha256sums_file: d5bfd4df102bc3b8bbe6b10a575bbd36ab943d35c7715ba487a04195e0c81f9c
+    original_c1_sha256_of_sha256sums_file: c3687444632202ef1b56abd8f8f90ed8f9575712ac21b7559465fa9d16cdb44c
   restore:
     path: RESTORE.md
-    sha256: 59bd5b1e7fabf302db89af17649f0dc8744492d3a6edc2b10a959470ef7e78f4
-    size_bytes: 5572
+    sha256: b62ea440a57e1def5018dcc7e524039bb712fa50ce303d72c2814adc3b47b374
+    size_bytes: 8501
+    original_c1_sha256: 59bd5b1e7fabf302db89af17649f0dc8744492d3a6edc2b10a959470ef7e78f4
+    original_c1_size_bytes: 5572
 
 old_chain_archive:
   source_commit: b615e4a857e72ab697f15a9e6c271272ad1f51ca
@@ -111,8 +130,8 @@ v35_wip_archive:
     frozen_snapshots: "active-V35/ 下 14 个 YAML"
     declaration: "declaration/80_governance.yaml + 1a8d1d94-to-4239 patch"
     generated_dialects: "generated-dialects/ 下 4 个 current.up.sql 与 MySQL/GaussDB/KingbaseES V1 WIP"
-    embed: "embed/migrate.go + patch；仅含 //go:embed 变量，不含 Migrations() 注册"
-    test_expectations: "migrate_bootstrap_admin_test.go 与 migration_set_test.go 的 4239 版本及限定 patch"
+    embed: "embed/migrate.go.txt（原 migrate.go，2026-12-22 追加 .txt 隔离 Go 加载）+ patch；仅含 //go:embed 变量，不含 Migrations() 注册"
+    test_expectations: "migrate_bootstrap_admin_test.go.txt 与 migration_set_test.go.txt（原 *_test.go，2026-12-22 追加 .txt）的 4239 版本及限定 patch"
     generated_docs: generated-docs/governance.md
     logs: "m003-gate-results/ 下历史 37/38 红基线、4239 提取树复跑绿证据、logs-77-78.txt 索引"
   unregistered_runtime_state:
@@ -136,7 +155,12 @@ ledger_export:
   psql_available: false
   pg_dump_available: false
   env_dsn_present: false
-  follow_up: "获得授权的只读共享 dev/CI DSN 后按设计 §3.3 补录 CSV/可选 data-only 备份，并重生成 SHA256SUMS。"
+  test_lead_clean_replay_ledger:
+    reported_by: 测试负责人
+    available_to_agent: false
+    archived_in_this_commit: false
+    note: "用户报告 clean replay ledger 已由测试负责人导出，但本轮仅作参考；未提供可归档文件或 DSN，未替换 header-only CSV。"
+  follow_up: "获得授权的只读共享 dev/CI DSN 或正式 ledger 交付文件后按设计 §3.3 补录 CSV/可选 data-only 备份，并重生成 SHA256SUMS。"
 
 verification:
   passed:
@@ -187,6 +211,52 @@ verification:
     executed: false
     reason: "C1 沙箱无 DSN/psql/pg_dump；本阶段只要求归档与活动门禁。P0-4 DBH 夹具仍只有编译/SKIP 证据，真实 PG18 app-DSN 集成是 C2 前条件。"
 
+loader_remediation_20261222:
+  triggered_by: "测试负责人复跑 G3：db/archive 下 V35 WIP .go 文件被 go test ./... 当作当前模块包加载。"
+  history_rewritten: false
+  active_code_changed: false
+  go_mod_or_sum_found: false
+  renamed_files:
+    - git_status: R100
+      before: wip-evidence/dba-sandbox-4239d49/v35-unregistered-candidate/embed/migrate.go
+      after: wip-evidence/dba-sandbox-4239d49/v35-unregistered-candidate/embed/migrate.go.txt
+      sha256_unchanged: 7df63d7187cd7106bbeca69e678cb191a23db6b06a0c22e23396cf016a488edf
+    - git_status: R100
+      before: wip-evidence/dba-sandbox-4239d49/v35-unregistered-candidate/test-expectations/migrate_bootstrap_admin_test.go
+      after: wip-evidence/dba-sandbox-4239d49/v35-unregistered-candidate/test-expectations/migrate_bootstrap_admin_test.go.txt
+      sha256_unchanged: f559a8af2a2e7cc54de6cf7b571f8645f0f9ad2838587179e344094f3beb8fab
+    - git_status: R100
+      before: wip-evidence/dba-sandbox-4239d49/v35-unregistered-candidate/test-expectations/migration_set_test.go
+      after: wip-evidence/dba-sandbox-4239d49/v35-unregistered-candidate/test-expectations/migration_set_test.go.txt
+      sha256_unchanged: a0cebb306d85439afd6709537986f5ae9401b1298dbb27d77b30c5d31df77855
+  pre_fix:
+    go_list_all_rc: 1
+    go_list_archive_rc: 1
+    evidence:
+      - evidence/gates/c1-loader-pre-go-list-all.log
+      - evidence/gates/c1-loader-pre-go-list-archive.log
+    errors:
+      - "embed/migrate.go:127:12: pattern rollback_sql/V27__add_session_credentials.down.sql: no matching files found"
+      - "found packages bootstrap (migrate_bootstrap_admin_test.go) and db (migration_set_test.go) in archived test-expectations directory"
+  post_fix:
+    go_list_all_rc: 0
+    go_list_all_package_count: 573
+    go_list_all_archive_hits: 0
+    go_list_archive_rc: 0
+    go_list_archive_output: "go: warning: \"./db/archive/...\" matched no packages"
+    go_test_all_command: "go test ./... -count=1"
+    go_test_all_rc: 0
+    go_test_all_fail_lines: 0
+    go_test_all_archive_hits: 0
+    evidence:
+      - evidence/gates/c1-loader-post-go-list-all.log
+      - evidence/gates/c1-loader-post-go-list-archive.log
+      - evidence/gates/c1-loader-post-go-test-all.log
+      - evidence/gates/c1-loader-remediation-commands.txt
+    root_verification_log: SHA256SUMS.remediation-verify.log
+  real_pg18_app_dsn_evidence: false
+  real_pg_note: "默认 go test ./... RC=0 只证明 Go 包加载/默认套件；F1 的 integration-tag 用例与 F2 的真实 DSN 路径仍需测试负责人用 PG18 app-DSN 复跑。"
+
 secret_hygiene:
   archive_dsn_userinfo_matches: 1
   match_location: evidence/phase0-review/db-plan-a-fold-phase0-architecture-review-v1.md
@@ -197,10 +267,13 @@ secret_hygiene:
 activity_boundary:
   active_files_modified_by_c1: false
   c1_commit_paths: "仅 db/archive/dev-baseline-fold-20261221/ 新增文件"
-  workspace_note: "artifacts/db-plan-a-fold-phase0-*.bundle 是未跟踪交付物，不纳入 C1 归档提交。"
-  git_add_note: "归档内 files/ 目录命中仓库通用 .gitignore 规则 `files/`，evidence 下 *.log 命中全局忽略；C1 使用显式 `git add -f db/archive/dev-baseline-fold-20261221` 纳入这些归档证据，未修改 .gitignore。"
+  loader_remediation_commit_paths: "仅 db/archive/dev-baseline-fold-20261221/ 内重命名、元数据与证据文件；归档外活动代码零改动"
+  loader_remediation_commit_sha: null
+  workspace_note: "artifacts/*.bundle 是交付物；C1 原始 bundle 曾由外部环境快照提交 f4f0a501 纳入分支，F1/F2 bundle 在当前工作区为未跟踪文件，均不纳入 loader 修正提交。"
+  git_add_note: "归档内 files/ 目录命中仓库通用 .gitignore 规则 `files/`，evidence 下 *.log 命中全局忽略；C1 与 loader 证据均使用显式 `git add -f` 纳入这些归档证据，未修改 .gitignore。"
   v35_registration_changed: false
   schema_or_migration_active_files_changed: false
+  active_go_code_changed_by_loader_fix: false
   merged: false
   pushed: false
   main_touched: false
