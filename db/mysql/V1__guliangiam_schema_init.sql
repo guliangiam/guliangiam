@@ -3919,6 +3919,9 @@ CREATE TABLE IF NOT EXISTS `notification_template_versions` (
 SET @_idx_exists := (SELECT INDEX_NAME FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'notification_template_versions' AND INDEX_NAME = 'idx_notification_template_versions_lookup' LIMIT 1);
 SET @_sql := IF(@_idx_exists IS NULL, 'CREATE INDEX `idx_notification_template_versions_lookup` ON `notification_template_versions` (`scope_organization_id`, `status`)', 'SELECT 1');
 PREPARE stmt FROM @_sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+SET @_idx_exists := (SELECT INDEX_NAME FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'notification_template_versions' AND INDEX_NAME = 'idx_notification_template_versions_organization' LIMIT 1);
+SET @_sql := IF(@_idx_exists IS NULL, 'CREATE INDEX `idx_notification_template_versions_organization` ON `notification_template_versions` (`organization_id`)', 'SELECT 1');
+PREPARE stmt FROM @_sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
 
 CREATE TABLE IF NOT EXISTS `notification_channel_policies` (
     `id` CHAR(36) NOT NULL PRIMARY KEY,
@@ -4041,6 +4044,21 @@ PREPARE stmt FROM @_sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
 SET @_idx_exists := (SELECT INDEX_NAME FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'notification_deliveries' AND INDEX_NAME = 'idx_notification_deliveries_user_notification' LIMIT 1);
 SET @_sql := IF(@_idx_exists IS NULL, 'CREATE INDEX `idx_notification_deliveries_user_notification` ON `notification_deliveries` (`user_notification_id`)', 'SELECT 1');
 PREPARE stmt FROM @_sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+SET @_idx_exists := (SELECT INDEX_NAME FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'notification_deliveries' AND INDEX_NAME = 'idx_notification_deliveries_user' LIMIT 1);
+SET @_sql := IF(@_idx_exists IS NULL, 'CREATE INDEX `idx_notification_deliveries_user` ON `notification_deliveries` (`user_id`)', 'SELECT 1');
+PREPARE stmt FROM @_sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+SET @_idx_exists := (SELECT INDEX_NAME FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'notification_deliveries' AND INDEX_NAME = 'idx_notification_deliveries_provider' LIMIT 1);
+SET @_sql := IF(@_idx_exists IS NULL, 'CREATE INDEX `idx_notification_deliveries_provider` ON `notification_deliveries` (`provider_id`)', 'SELECT 1');
+PREPARE stmt FROM @_sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+SET @_idx_exists := (SELECT INDEX_NAME FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'notification_deliveries' AND INDEX_NAME = 'idx_notification_deliveries_binding' LIMIT 1);
+SET @_sql := IF(@_idx_exists IS NULL, 'CREATE INDEX `idx_notification_deliveries_binding` ON `notification_deliveries` (`binding_id`)', 'SELECT 1');
+PREPARE stmt FROM @_sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+SET @_idx_exists := (SELECT INDEX_NAME FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'notification_deliveries' AND INDEX_NAME = 'idx_notification_deliveries_template_version' LIMIT 1);
+SET @_sql := IF(@_idx_exists IS NULL, 'CREATE INDEX `idx_notification_deliveries_template_version` ON `notification_deliveries` (`template_version_id`)', 'SELECT 1');
+PREPARE stmt FROM @_sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+SET @_idx_exists := (SELECT INDEX_NAME FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'notification_deliveries' AND INDEX_NAME = 'idx_notification_deliveries_fallback' LIMIT 1);
+SET @_sql := IF(@_idx_exists IS NULL, 'CREATE INDEX `idx_notification_deliveries_fallback` ON `notification_deliveries` (`fallback_of`)', 'SELECT 1');
+PREPARE stmt FROM @_sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
 
 CREATE TABLE IF NOT EXISTS `notification_delivery_attempts` (
     `id` CHAR(36) NOT NULL PRIMARY KEY,
@@ -4060,9 +4078,6 @@ CREATE TABLE IF NOT EXISTS `notification_delivery_attempts` (
     CONSTRAINT fk_notification_delivery_attempts_delivery_id_notifica_7c167bbc FOREIGN KEY (`delivery_id`) REFERENCES `notification_deliveries`(`id`) ON DELETE CASCADE,
     CONSTRAINT fk_notification_delivery_attempts_organization_id_organizations FOREIGN KEY (`organization_id`) REFERENCES `organizations`(`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-SET @_idx_exists := (SELECT INDEX_NAME FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'notification_delivery_attempts' AND INDEX_NAME = 'idx_notification_delivery_attempts_delivery' LIMIT 1);
-SET @_sql := IF(@_idx_exists IS NULL, 'CREATE INDEX `idx_notification_delivery_attempts_delivery` ON `notification_delivery_attempts` (`delivery_id`, `attempt_no`)', 'SELECT 1');
-PREPARE stmt FROM @_sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
 SET @_idx_exists := (SELECT INDEX_NAME FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'notification_delivery_attempts' AND INDEX_NAME = 'idx_notification_delivery_attempts_org_created' LIMIT 1);
 SET @_sql := IF(@_idx_exists IS NULL, 'CREATE INDEX `idx_notification_delivery_attempts_org_created` ON `notification_delivery_attempts` (`organization_id`, `created_at`)', 'SELECT 1');
 PREPARE stmt FROM @_sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
@@ -4088,6 +4103,9 @@ CREATE TABLE IF NOT EXISTS `notification_suppressions` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 SET @_idx_exists := (SELECT INDEX_NAME FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'notification_suppressions' AND INDEX_NAME = 'idx_notification_suppressions_lookup' LIMIT 1);
 SET @_sql := IF(@_idx_exists IS NULL, 'CREATE INDEX `idx_notification_suppressions_lookup` ON `notification_suppressions` (`channel`, `recipient_hash`)', 'SELECT 1');
+PREPARE stmt FROM @_sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+SET @_idx_exists := (SELECT INDEX_NAME FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'notification_suppressions' AND INDEX_NAME = 'idx_notification_suppressions_organization' LIMIT 1);
+SET @_sql := IF(@_idx_exists IS NULL, 'CREATE INDEX `idx_notification_suppressions_organization` ON `notification_suppressions` (`organization_id`)', 'SELECT 1');
 PREPARE stmt FROM @_sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
 
 CREATE TABLE IF NOT EXISTS `notification_provider_secrets` (

@@ -135,7 +135,16 @@ jobs:
           python3 scripts/coverage-report.py --profile coverage.out --gate 60 --top 25
 
   # ──────────────────────────────────────────────
-  # Job 1a: Full PostgreSQL integration suite (-tags=integration)
+  # Job 1a: PR required 最小真实 PostgreSQL DB 门禁
+  #
+  # 分层策略（db/migration-quality-hardening）：
+  #   - 本 job 是 PR required check：在真实 PG18 + Redis8 隔离库上只跑
+  #     internal/infra/postgres 的 4 个 TestDBTX_* 必需用例，且出现
+  #     `--- SKIP: TestDBTX_` 立即 fail（禁止因 DSN/迁移缺失而假绿）。
+  #   - 完整 `go test -tags=integration ./...` 串行套件已移至独立 workflow
+  #     integration-canary.yml（schedule 18:17 UTC + workflow_dispatch）：
+  #     真实执行、失败在 Actions 可见，但不是 PR required check，不阻断 PR。
+  #     连续 3 次夜间全绿后，由架构师/测试负责人另行评估提升为阻断。
   # ──────────────────────────────────────────────
   postgres-integration:
     name: PostgreSQL Integration Suite
@@ -266,7 +275,7 @@ jobs:
             exit 1
           fi
 
-      - name: OTel DBTX integration tests (must run, not skip)
+      - name: Required DBTX integration tests on real PostgreSQL (4 cases, must run not skip)
         run: |
           set -euo pipefail
           go test -tags=integration ./internal/infra/postgres \
@@ -275,16 +284,6 @@ jobs:
             echo "::error::Required M-001 PostgreSQL integration test was skipped"
             exit 1
           fi
-
-      - name: Full Go integration suite (-tags=integration, serial shared DSN)
-        env:
-          # Runtime/bootstrap tests resolve POSTGRES_DSN first and must observe
-          # the same non-superuser, non-bypassrls role as production. Setup-focused
-          # helpers continue to use POSTGRES_TEST_DSN/GIAM_TEST_PG_DSN owner DSNs.
-          POSTGRES_DSN: ${{ env.POSTGRES_APP_TEST_DSN }}
-          DATABASE_URL: ${{ env.POSTGRES_APP_TEST_DSN }}
-          DB_DSN: ${{ env.POSTGRES_APP_TEST_DSN }}
-        run: go test -tags=integration -count=1 -p=1 -timeout=1800s ./...
 
   # ──────────────────────────────────────────────
   # Job 1b: P1 Seed E2E Verify
