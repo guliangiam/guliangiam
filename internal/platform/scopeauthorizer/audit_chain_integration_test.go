@@ -48,7 +48,10 @@ func TestAuditWriter_EndToEnd(t *testing.T) {
 	if _, err := cleanupTx.Exec(ctx, `SELECT guliangiam.set_tenant_context(NULL::uuid, 'super_admin')`); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := cleanupTx.Exec(ctx, `TRUNCATE guliangiam.authorization_audit_records CASCADE`); err != nil {
+	// The application role has DELETE but lacks table truncation privilege.
+	// authorization_audit_records has no child-table foreign keys, so an ordered
+	// row delete preserves the app-DSN permission path without a privilege grant.
+	if _, err := cleanupTx.Exec(ctx, `DELETE FROM guliangiam.authorization_audit_records`); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := cleanupTx.Exec(ctx, `UPDATE guliangiam.authorization_chain_state SET last_hash = NULL WHERE id = 1`); err != nil {
