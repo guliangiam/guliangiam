@@ -20,6 +20,9 @@ func TestWithinTransactionPreservesPublicPool(t *testing.T) {
 	if dsn == "" {
 		t.Skip("GIAM_TEST_PG_DSN is required for the public pool propagation test")
 	}
+	// GetBySlugPublic reads the seeded built-in organization; restore the
+	// canonical seed if an earlier serial package TRUNCATEd it (G3 C-group).
+	ensureCanonicalSeedFixture(t, dsn)
 	pool, err := pgxpool.New(context.Background(), dsn)
 	require.NoError(t, err)
 	t.Cleanup(pool.Close)
