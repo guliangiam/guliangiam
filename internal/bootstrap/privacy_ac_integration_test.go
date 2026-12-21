@@ -50,6 +50,26 @@ LIMIT 1`).Scan(&organizationID, &subjectID)
 		domain.RequestTypeWithdrawConsent,
 	}
 	ids := make([]string, 0, len(requestTypes))
+	t.Cleanup(func() {
+		_, _ = pool.Exec(context.Background(), `DELETE FROM guliangiam.dsar_events WHERE dsar_id = ANY($1)`, ids)
+		_, _ = pool.Exec(context.Background(), `DELETE FROM guliangiam.dsar_requests WHERE id = ANY($1)`, ids)
+	})
+
+	// The service enforces a cooling window per tenant/subject/request type.
+	// Remove rows left by an aborted earlier run before exercising the full
+	// lifecycle; the cleanup above also removes rows when a later step fails.
+	_, err = pool.Exec(ctx, `
+DELETE FROM guliangiam.dsar_events
+WHERE dsar_id IN (
+	SELECT id FROM guliangiam.dsar_requests
+	WHERE organization_id = $1 AND subject_id = $2
+)`, organizationID, subjectID)
+	require.NoError(t, err)
+	_, err = pool.Exec(ctx, `
+DELETE FROM guliangiam.dsar_requests
+WHERE organization_id = $1 AND subject_id = $2`, organizationID, subjectID)
+	require.NoError(t, err)
+
 	for _, requestType := range requestTypes {
 		created, err := service.Create(ctx, appprivacy.CreateDsarRequestCommand{
 			OrganizationID: organizationID,
@@ -77,11 +97,6 @@ LIMIT 1`).Scan(&organizationID, &subjectID)
 			revision = updated.Revision
 		}
 	}
-
-	t.Cleanup(func() {
-		_, _ = pool.Exec(context.Background(), `DELETE FROM guliangiam.dsar_events WHERE dsar_id = ANY($1)`, ids)
-		_, _ = pool.Exec(context.Background(), `DELETE FROM guliangiam.dsar_requests WHERE id = ANY($1)`, ids)
-	})
 
 	for _, id := range ids {
 		var events int

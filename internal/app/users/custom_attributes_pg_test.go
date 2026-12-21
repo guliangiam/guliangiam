@@ -12,6 +12,7 @@ import (
 
 	postgresuow "github.com/guliangiam/guliangiam/internal/infra/postgres/uow"
 	"github.com/guliangiam/guliangiam/internal/platform/clock"
+	"github.com/guliangiam/guliangiam/internal/platform/crypto/cryptotest"
 	apperrors "github.com/guliangiam/guliangiam/internal/platform/errors"
 	"github.com/guliangiam/guliangiam/internal/platform/tenantctx"
 	platformuuid "github.com/guliangiam/guliangiam/internal/platform/uuid"
@@ -21,6 +22,7 @@ import (
 // definitions are stored/listed/updated and profile updates reject keys that
 // the tenant has not declared.
 func TestCustomAttributesPostgres(t *testing.T) {
+	t.Setenv("ENCRYPTION_KEY_CURRENT", cryptotest.Key)
 	dsn := os.Getenv("GIAM_TEST_PG_DSN")
 	if dsn == "" {
 		t.Skip("GIAM_TEST_PG_DSN is required for the custom attributes test")
