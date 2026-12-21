@@ -1,0 +1,42 @@
+diff --git a/contracts/schema/80_governance.yaml b/contracts/schema/80_governance.yaml
+index 486b7b6e..2237df37 100644
+--- a/contracts/schema/80_governance.yaml
++++ b/contracts/schema/80_governance.yaml
+@@ -728,6 +728,7 @@ constraints:
+   - { name: ck_notification_template_versions_scope, type: check, expr: "scope_organization_id = COALESCE(organization_id, '00000000-0000-0000-0000-000000000000')" }
+ indexes:
+   - { name: idx_notification_template_versions_lookup, columns: [scope_organization_id, status] }
++  - { name: idx_notification_template_versions_organization, columns: [organization_id] }
+ revision: true
+ rls: true
+ rls_policies:
+@@ -868,6 +869,11 @@ indexes:
+   - { name: idx_notification_deliveries_org_status_created, columns: [organization_id, status, created_at DESC] }
+   - { name: idx_notification_deliveries_event, columns: [event_id] }
+   - { name: idx_notification_deliveries_user_notification, columns: [user_notification_id] }
++  - { name: idx_notification_deliveries_user, columns: [user_id] }
++  - { name: idx_notification_deliveries_provider, columns: [provider_id] }
++  - { name: idx_notification_deliveries_binding, columns: [binding_id] }
++  - { name: idx_notification_deliveries_template_version, columns: [template_version_id] }
++  - { name: idx_notification_deliveries_fallback, columns: [fallback_of] }
+ revision: true
+ rls: true
+ fk_constraints:
+@@ -902,7 +908,8 @@ constraints:
+   - { name: ck_notification_delivery_attempts_status, type: check, expr: "status IN ('sent', 'failed', 'unknown', 'suppressed')" }
+   - { name: ck_notification_delivery_attempts_error_class, type: check, expr: "error_class IS NULL OR error_class IN ('permanent', 'transient', 'rate_limited', 'unknown')" }
+ indexes:
+-  - { name: idx_notification_delivery_attempts_delivery, columns: [delivery_id, attempt_no] }
++  # (delivery_id, attempt_no) is already indexed by
++  # uq_notification_delivery_attempts_delivery_attempt; do not duplicate it.
+   - { name: idx_notification_delivery_attempts_org_created, columns: [organization_id, created_at DESC] }
+ revision: false
+ rls: true
+@@ -934,6 +941,7 @@ constraints:
+   - { name: ck_notification_suppressions_reason, type: check, expr: "reason IN ('user_optout', 'bounce', 'complaint', 'admin_block', 'provider_unsubscribe')" }
+ indexes:
+   - { name: idx_notification_suppressions_lookup, columns: [channel, recipient_hash] }
++  - { name: idx_notification_suppressions_organization, columns: [organization_id] }
+ revision: true
+ rls: true
+ rls_policies:

@@ -1,0 +1,90 @@
+# ──────────────────────────────────────────────────────────────────────────
+# type-safety.yaml — 动态类型（any）允许清单与棘轮基线
+#
+# 唯一事实源：本文件（允许清单与上限）+ 代码实测值（scripts/check-type-safety.py）
+# 渲染层：docs/generated/type-safety-registry.md（由 gen_registry_md.py 生成，禁手改）
+# 消费方：scripts/check-type-safety.py（CI / verify-docs.sh RUN_CODE_CHECKS=1）
+#
+# 纪律：
+#   ① 上限只降不升：任何一次提交新增 any 会导致实测值超过上限而失败；
+#   ② 设计目标是 domain 层 map[string]any = 0、transport 层 any = 0，但两者都是
+#      分模块收敛的长期目标，当前按「实测值冻结 + 逐模块下调」推进，不虚报归零；
+#   ③ 新增动态类型前先尝试结构体、枚举或 json.RawMessage；确需 any 时同批上调
+#      对应分区上限，并在 note 写明用途与回收计划；
+#   ④ 统计口径见脚本头部：非测试 .go、跳过注释、any 与 interface{} 合并计数。
+# ──────────────────────────────────────────────────────────────────────────
+
+version: 1
+measured_at: "2026-12-19"
+measured_commit: eea6bc3
+policy:
+  rule: 实测值不得超过登记上限；出现未登记分区且含 any 即失败
+  ratchet: 上限随模块重构单调下调，禁止为了通过门禁上调
+  target_domain_map_string_any: 0
+  target_transport_any: 0
+  target_status: 分模块收敛，本阶段未达 0（不虚报）
+
+partitions:
+  - partition: internal/domain
+    any: 782
+    any_ceiling: 782
+    map_string_any: 238
+    map_string_any_ceiling: 238
+    status: ratchet
+    note: 主要承载 JSON 列与扩展属性；目标归零，按域拆分到后续批次
+
+  - partition: internal/app
+    any: 1407
+    any_ceiling: 1407
+    map_string_any: 1212
+    map_string_any_ceiling: 1212
+    status: ratchet
+    note: 用例层元数据透传（审计明细、Provider 配置、同步载荷）集中区
+
+  - partition: internal/infra
+    any: 902
+    any_ceiling: 902
+    map_string_any: 280
+    map_string_any_ceiling: 280
+    status: ratchet
+    note: 驱动扫描参数与第三方响应解析；querykit 已把 SQL 装配从字符串拼接收口
+
+  - partition: internal/transport
+    any: 153
+    any_ceiling: 153
+    map_string_any: 130
+    map_string_any_ceiling: 130
+    status: ratchet
+    note: DTO 透传字段；目标为 0，未知字段改 json.RawMessage 并显式校验
+
+  - partition: internal/platform
+    any: 109
+    any_ceiling: 109
+    map_string_any: 57
+    map_string_any_ceiling: 57
+    status: ratchet
+    note: 日志字段、错误 meta、缓存值；横切能力，回收优先级低
+
+  - partition: internal/outbound
+    any: 18
+    any_ceiling: 18
+    map_string_any: 16
+    map_string_any_ceiling: 16
+    status: ratchet
+    note: 出站投递载荷
+
+  - partition: internal/bootstrap
+    any: 12
+    any_ceiling: 12
+    map_string_any: 9
+    map_string_any_ceiling: 9
+    status: ratchet
+    note: 组合根装配参数
+
+  - partition: cmd
+    any: 10
+    any_ceiling: 10
+    map_string_any: 4
+    map_string_any_ceiling: 4
+    status: ratchet
+    note: 运维命令输出结构

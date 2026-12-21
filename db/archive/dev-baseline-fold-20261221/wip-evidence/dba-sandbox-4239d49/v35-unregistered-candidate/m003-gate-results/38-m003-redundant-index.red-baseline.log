@@ -1,0 +1,2 @@
+FAIL: 发现 1 处冗余索引（D9）
+  - guliangiam.notification_delivery_attempts: 索引 idx_notification_delivery_attempts_delivery 列 ['delivery_id', 'attempt_no'] 被唯一约束 ['uq_notification_delivery_attempts_delivery_attempt'] 最左前缀覆盖（冗余）

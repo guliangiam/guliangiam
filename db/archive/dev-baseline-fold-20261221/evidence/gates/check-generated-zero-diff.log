@@ -1,0 +1,43 @@
+=== check-generated-zero-diff.sh ===
+PASS: openapi/openapi.yaml 与生成结果一致
+PASS: DDL 两副本一致
+PASS: postgresql 声明式 Schema 与产物零差异
+PASS: mysql 声明式 Schema 与产物零差异
+PASS: gaussdb 声明式 Schema 与产物零差异
+PASS: kingbasees 声明式 Schema 与产物零差异
+  OK   naming-registry.md
+  OK   state-machine-registry.md
+  OK   errors-registry.md
+  OK   env-registry.md
+  OK   limit-registry.md
+  OK   slo-registry.md
+  OK   cache-registry.md
+  OK   outbox-registry.md
+  OK   surfaces-registry.md
+  OK   provider-kinds-registry.md
+  OK   open-item-registry.md
+  OK   lifecycle-registry.md
+  OK   security-readiness.md
+  OK   event-registry.md
+  OK   permissions-registry.md
+  OK   known-red-registry.md
+  OK   referential-integrity-registry.md
+  OK   crypto-registry.md
+  OK   type-safety-registry.md
+
+PASS: 全部 19 个注册表渲染层零差异
+PASS: docs/design/frontend/registry.md 生成块（菜单表 + 页面功能注册表）零差异
+PASS: internal/platform/crypto/capabilities_gen.go 与 contracts/registries/crypto.yaml 零差异
+PASS: 领域常量（Go + 前端状态机 TS） 生成物零差异
+PASS: 前端错误码 TS 生成物零差异
+PASS: 前端契约 TS 生成物零差异
+PASS: .env.example 生成物零差异
+PASS: 追溯矩阵 生成物零差异
+PASS: 数据库设计字典 生成物零差异
+PASS: 强制改密豁免路由集（Go） 生成物零差异
+PASS: 品牌色板镜像（antd 主题 TS） 生成物零差异
+PASS: OAuth 授权类型闭集（Go + 前端 TS） 生成物零差异
+PASS: 登录方式闭集（Go + 前端 TS） 生成物零差异
+PASS: 文档 ID 注册表 生成物零差异
+PASS: 通知频控配额（Go） 生成物零差异
+PASS: 全部零差异
