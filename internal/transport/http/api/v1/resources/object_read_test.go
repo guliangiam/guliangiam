@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 
+	"time"
+
 	apprebac "github.com/guliangiam/guliangiam/internal/app/rebac"
 	appresources "github.com/guliangiam/guliangiam/internal/app/resources"
 	appuow "github.com/guliangiam/guliangiam/internal/app/uow"
@@ -20,7 +22,6 @@ import (
 	platformuuid "github.com/guliangiam/guliangiam/internal/platform/uuid"
 	authtransport "github.com/guliangiam/guliangiam/internal/transport/http/api/v1/auth"
 	"github.com/stretchr/testify/require"
-	"time"
 )
 
 type objectReadRepo struct {

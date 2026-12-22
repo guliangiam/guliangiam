@@ -2,11 +2,12 @@ package verifications
 
 import (
 	"context"
-	"github.com/guliangiam/guliangiam/internal/platform/clock"
 	"net/http"
 	"net/http/httptest"
 	"testing"
 	"time"
+
+	"github.com/guliangiam/guliangiam/internal/platform/clock"
 
 	"github.com/go-chi/chi/v5"
 	appuow "github.com/guliangiam/guliangiam/internal/app/uow"

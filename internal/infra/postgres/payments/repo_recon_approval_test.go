@@ -48,16 +48,16 @@ func reconApprovalAudit(original string) (*domainrecords.Record, *domainoutbox.O
 	org := "org-1"
 	now := time.Date(2026, 11, 19, 10, 0, 0, 0, time.UTC)
 	return &domainrecords.Record{
-			ID: "audit-1", OrganizationID: org, ActorID: "approver-1",
-			Action: "payment.recon.item.approved", ResourceType: "pay_recon_item",
-			ResourceID: "item-1", Surface: domainrecords.SurfaceManagement,
-			Metadata: map[string]any{"originalOperator": original}, CreatedAt: now,
-		}, &domainoutbox.OutboxEvent{
-			ID: "audit-1", OrganizationID: &org,
-			AggregateType: "pay_recon_item", AggregateID: "item-1",
-			EventType: "payment.recon.item.approved", EventVersion: 1,
-			Payload: []byte(`{}`), MaxAttempts: 3, AvailableAt: now,
-		}, nil
+		ID: "audit-1", OrganizationID: org, ActorID: "approver-1",
+		Action: "payment.recon.item.approved", ResourceType: "pay_recon_item",
+		ResourceID: "item-1", Surface: domainrecords.SurfaceManagement,
+		Metadata: map[string]any{"originalOperator": original}, CreatedAt: now,
+	}, &domainoutbox.OutboxEvent{
+		ID: "audit-1", OrganizationID: &org,
+		AggregateType: "pay_recon_item", AggregateID: "item-1",
+		EventType: "payment.recon.item.approved", EventVersion: 1,
+		Payload: []byte(`{}`), MaxAttempts: 3, AvailableAt: now,
+	}, nil
 }
 
 // 已绑定调用方事务（db 无 Begin）：approve → records → outbox 顺序复用同一 db。

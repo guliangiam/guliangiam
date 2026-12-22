@@ -3,8 +3,9 @@ package organizations
 import (
 	"context"
 	"fmt"
-	"github.com/guliangiam/guliangiam/internal/platform/clock"
 	"testing"
+
+	"github.com/guliangiam/guliangiam/internal/platform/clock"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"

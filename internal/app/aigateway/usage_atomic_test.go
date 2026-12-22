@@ -5,6 +5,8 @@ import (
 	"errors"
 	"testing"
 
+	"strings"
+
 	domain "github.com/guliangiam/guliangiam/internal/domain/aigateway"
 	apperrors "github.com/guliangiam/guliangiam/internal/platform/errors"
 	"github.com/guliangiam/guliangiam/internal/platform/logging"
@@ -12,7 +14,6 @@ import (
 	dto "github.com/prometheus/client_model/go"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"strings"
 )
 
 func assertSingleQuotaIncr(t *testing.T, meter *mockQuotaMeter, prefix string, want int64) {
