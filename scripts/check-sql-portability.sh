@@ -95,6 +95,14 @@ declare -A ALLOWLIST=(
   # MySQL 侧由 internal/infra/mysql/casbin 提供等价实现（JIT 在 Go 内求值）。
   [internal/infra/casbin/adapter.go]="Casbin PG 适配层的时间窗口过滤需 timestamptz 转换；MySQL 方言由 internal/infra/mysql/casbin 实现（ADR-023）"
   [internal/infra/mysql/casbin/sql.go]="MySQL 方言策略存储实现，ON DUPLICATE KEY UPDATE 为 MySQL 原生 upsert（ADR-023 第二基线）"
+  # MySQL 方言通知台账仓储（notificationledger）：ON DUPLICATE KEY UPDATE 是
+  # MySQL 原生 upsert，FOR UPDATE SKIP LOCKED 是 InnoDB 原生行锁语法；文件位于
+  # infra/mysql/，正是方言隔离落点（ADR-023 第二基线）。
+  [internal/infra/mysql/notificationledger/policies.go]="MySQL 方言通知台账策略仓储实现，ON DUPLICATE KEY UPDATE 为 MySQL 原生 upsert（ADR-023 第二基线）"
+  [internal/infra/mysql/notificationledger/sql.go]="MySQL 方言通知台账仓储实现，ON DUPLICATE KEY UPDATE id = id 回读与 FOR UPDATE SKIP LOCKED 均为 InnoDB 原生语法（ADR-023 第二基线）"
+  [internal/infra/mysql/notificationledger/suppressions.go]="MySQL 方言通知台账抑制规则仓储实现，ON DUPLICATE KEY UPDATE 为 MySQL 原生 upsert（ADR-023 第二基线）"
+  # MySQL 方言通知供应商密钥仓储：密钥版本写入为 MySQL 原生 upsert（ADR-023 第二基线）。
+  [internal/infra/mysql/notificationproviders/sql.go]="MySQL 方言通知供应商密钥仓储实现，ON DUPLICATE KEY UPDATE 为 MySQL 原生 upsert（ADR-023 第二基线）"
 )
 allowlisted() {
   local f="$1"
