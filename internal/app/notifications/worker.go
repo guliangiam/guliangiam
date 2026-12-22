@@ -2,10 +2,11 @@ package notifications
 
 import (
 	"context"
+	cryptorand "crypto/rand"
 	"errors"
 	"fmt"
 	"log/slog"
-	"math/rand"
+	"math/big"
 	"sync"
 	"time"
 
@@ -53,7 +54,8 @@ type Worker struct {
 	Owner string
 	// Health 是渠道内 Provider 的进程内熔断状态（DES-017 §6.3）。
 	Health *providerHealth
-	// Rand 返回 [0,n) 的随机数，用于同优先级加权选择；nil 用 math/rand。
+	// Rand 返回 [0,n) 的随机数，用于同优先级加权选择；nil 用 crypto/rand
+	// 支撑的 secureWeightedIntn（G404：默认不再使用 math/rand）。
 	Rand func(int) int
 
 	// systemTx 由组合根注入：在系统作用域事务内执行 Worker 的 RLS 表读写。
@@ -96,7 +98,7 @@ func NewWorker(uow appuow.UnitOfWork, factory domain.NotificationFactory, logger
 		MaxRetryDelay:   workerMaxRetryDelay,
 		Owner:           "notification-worker-" + uuid.NewString(),
 		Health:          newProviderHealth(providerHealthFailureThreshold, providerHealthCooldown),
-		Rand:            rand.Intn,
+		Rand:            secureWeightedIntn,
 		stopCh:          make(chan struct{}),
 		logger:          logger.With("component", "notification-worker"),
 	}
@@ -474,7 +476,25 @@ func (w *Worker) rand(n int) int {
 	if w.Rand != nil {
 		return w.Rand(n)
 	}
-	return rand.Intn(n)
+	return secureWeightedIntn(n)
+}
+
+// secureWeightedIntn 返回 [0,n) 的密码学安全伪随机整数，作为同优先级通知
+// Provider 加权选择的默认随机源（gosec G404：math/rand 不是安全随机源）。
+//
+// 加权选择只影响流量分布、不是安全边界，因此采用 fail-closed 但不中断投递的
+// 退化策略：n<=1 时唯一可选下标就是 0；crypto/rand 不可用（主流平台由
+// getrandom/getentropy 支撑，实际不会发生）时确定性地返回 0，即选取首个候选，
+// 而不是退回可预测的 math/rand。
+func secureWeightedIntn(n int) int {
+	if n <= 1 {
+		return 0
+	}
+	v, err := cryptorand.Int(cryptorand.Reader, big.NewInt(int64(n)))
+	if err != nil {
+		return 0
+	}
+	return int(v.Int64())
 }
 
 // providerMetadata 把 Provider 配置投影成适配器需要的元数据。

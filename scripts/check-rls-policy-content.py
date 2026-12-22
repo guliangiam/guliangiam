@@ -23,7 +23,7 @@ check-rls-policy-content.py — RLS POLICY 内容门禁
 --check 行为：--dsn 同时查运行时；--fail-fast 遇第一处差异立即退出
 消费方：独立脚本、CI、check-rls.sh（--force-parity-only）
 """
-import argparse, glob, os, re, sys, subprocess, yaml
+import argparse, functools, glob, json, os, re, sys, subprocess, yaml
 
 # ── 危险模式 ────────────────────────────────────────────────────────
 # USING TRUE 恒真: 单独 TRUE / TRUE OR is_super_admin / (true) 等
@@ -66,6 +66,7 @@ def _normalize_predicate(expr):
     return s
 
 
+@functools.lru_cache(maxsize=1)
 def load_declared_predicates():
     """Return {short_table_name: normalized rls_predicate} from contracts/schema/*.yaml.
 
@@ -73,6 +74,9 @@ def load_declared_predicates():
     legitimately declare `guliangiam.is_super_admin()` as their predicate; a runtime
     policy that matches the declaration is compliant, not a forever-true leak.
     A declaration of TRUE/1=1 stays a violation.
+
+    结果在进程内缓存：contracts/schema 下含 history/ 版本快照共数百个 YAML，
+    全量 safe_load_all 约十几秒；同一次门禁/测试进程内声明不会变化。
     """
     declared = {}
     for path in sorted(glob.glob('contracts/schema/**/*.yaml', recursive=True)):
@@ -135,6 +139,176 @@ def check_force_parity(sql_dir='db/postgresql'):
     return hits
 
 
+# pg_policies.cmd 的合法取值；未限定命令的策略在视图中为 ALL。
+POLICY_CMDS = {'ALL', 'SELECT', 'INSERT', 'UPDATE', 'DELETE'}
+
+# 主查询用 json_agg 一次性返回全部策略。PG18 的 pg_get_expr 会在 qual /
+# with_check 文本中输出真实换行（曾把 30 条策略拆成 222 个物理行），JSON 编码
+# 把换行转义成字符串内的 \n，一条策略始终对应一个可解析对象，从根上避免按
+# 物理行 split('|') 的错切。cmd 列用于区分 INSERT-only 策略：它们的 USING
+# qual 按 PostgreSQL 语义为空，真实守卫在 with_check。
+POLICY_QUERY = """
+    SELECT json_agg(json_build_object(
+        'tablename', tablename,
+        'policyname', policyname,
+        'cmd', cmd,
+        'qual', COALESCE(qual, ''),
+        'with_check', COALESCE(with_check, '')
+    ))
+    FROM pg_policies WHERE schemaname='guliangiam';
+"""
+
+# 回退的分隔符输出中，一条新记录总是以「裸表名|裸策略名|」开头；续行是
+# pg_get_expr 折行产生的表达式片段，不具备此前缀。
+_POLICY_RECORD_START_RE = re.compile(
+    r'^[A-Za-z_][A-Za-z0-9_$]*\|[A-Za-z_][A-Za-z0-9_$]*\|'
+)
+
+
+def _flatten_expr(expr):
+    """把 pg_get_expr 输出中的内嵌换行/连续空白归一化为单空格。"""
+    return ' '.join((expr or '').split())
+
+
+def _is_forever_true(expr):
+    """剥离合法的 is_super_admin() 旁路后，谓词是否退化为空 / TRUE / 1=1。"""
+    # 先把 PG18 折行/连续空白压成单空格，否则首尾换行不在 strip 字符集内，
+    # 会让 "(\n TRUE \n)" 漏判。
+    flattened = _flatten_expr(expr)
+    core = re.sub(
+        r'(OR|AND)?\s*\(?\s*guliangiam\.is_super_admin\(\)\s*\)?',
+        '', flattened, flags=re.IGNORECASE,
+    ).strip('() AND OR ')
+    return core.lower() in ('', 'true', '1=1')
+
+
+def _policy_record(tablename, policyname, cmd, qual, with_check):
+    return {
+        'tablename': str(tablename or ''),
+        'policyname': str(policyname or ''),
+        'cmd': (str(cmd or 'ALL').strip().upper() or 'ALL'),
+        'qual': str(qual or ''),
+        'with_check': str(with_check or ''),
+    }
+
+
+def parse_policy_payload(stdout):
+    """解析 pg_policies 查询输出 → (records, malformed)。
+
+    主路径解析 POLICY_QUERY 的 JSON 数组；同时保留对旧版
+    `tablename|policyname|[cmd|]qual|with_check` 分隔符输出（含被 PG18 物理
+    换行拆断的原始形态）的容错解析，使旧 psql / 手工取证输出仍可被门禁消费。
+    """
+    text = (stdout or '').strip()
+    if not text:
+        return [], []
+
+    if text[0] in '[{':
+        try:
+            data = json.loads(text)
+        except json.JSONDecodeError as exc:
+            return [], [f'pg_policies JSON 输出结构异常: {exc}']
+        if isinstance(data, dict):
+            data = [data]
+        if not isinstance(data, list):
+            return [], ['pg_policies JSON 顶层既不是数组也不是对象']
+        records, malformed = [], []
+        for item in data:
+            if not isinstance(item, dict):
+                malformed.append(f'pg_policies JSON 记录不是对象: {str(item)[:120]}')
+                continue
+            records.append(_policy_record(
+                item.get('tablename'), item.get('policyname'), item.get('cmd'),
+                item.get('qual'), item.get('with_check'),
+            ))
+        return records, malformed
+
+    return _parse_delimited_policies(text)
+
+
+def _parse_delimited_policies(text):
+    """容错解析竖线分隔的 pg_policies 输出，并把折行续行拼回上一条记录。"""
+    records, malformed = [], []
+    pending = None
+
+    def flush(chunk):
+        # 先按旧版 4 列（t|p|qual|wc）切；若第 3 列是合法 cmd 且存在第 5 段，
+        # 再按 cmd 感知的 5 列（t|p|cmd|qual|wc）解析。
+        parts4 = chunk.split('|', 3)
+        if len(parts4) < 4:
+            malformed.append(chunk.replace('\n', ' ')[:120])
+            return
+        table, policy, third, fourth = parts4
+        parts5 = chunk.split('|', 4)
+        if len(parts5) == 5 and parts5[2].strip().upper() in POLICY_CMDS:
+            records.append(_policy_record(
+                parts5[0], parts5[1], parts5[2], parts5[3], parts5[4],
+            ))
+        else:
+            records.append(_policy_record(table, policy, 'ALL', third, fourth))
+
+    for raw_line in text.split('\n'):
+        line = raw_line.strip()
+        if not line:
+            continue
+        if _POLICY_RECORD_START_RE.match(line):
+            if pending is not None:
+                flush(pending)
+            pending = line
+        elif pending is not None:
+            # PG18 pg_get_expr 折行的表达式续片，保留换行交给归一化处理。
+            pending += '\n' + line
+        else:
+            malformed.append(line[:120])
+
+    if pending is not None:
+        flush(pending)
+    return records, malformed
+
+
+def evaluate_policy(record, declared):
+    """按命令语义评估一条策略；合规返回 None，否则返回违规描述。
+
+    fail-closed：守卫缺失、空 qual、恒真 USING / WITH CHECK 都判违规；唯一
+    豁免是 contracts/schema 的 rls_predicate 与有效谓词完全一致。
+    """
+    table = record['tablename']
+    policy = record['policyname']
+    cmd = record['cmd'] or 'ALL'
+    qual = record.get('qual') or ''
+    with_check = record.get('with_check') or ''
+    declared_predicate = declared.get(table)
+    declared_ok = bool(declared_predicate) and declared_predicate not in ('true', '1=1')
+
+    def declared_matches(expr):
+        return declared_ok and declared_predicate == _normalize_predicate(expr)
+
+    if cmd == 'INSERT':
+        # FOR INSERT 策略只评估 WITH CHECK；仅当未定义 WITH CHECK 时 PostgreSQL
+        # 才回退使用 USING 表达式。INSERT-only 策略的空 qual 是预期形态，真实
+        # 守卫在 with_check，不能再把空 USING 误判为恒真。
+        guard = with_check.strip() or qual.strip()
+        if not guard:
+            return (f'INSERT 策略 "{policy}" 缺少 WITH CHECK/USING 守卫'
+                    '（PostgreSQL 将按允许处理）')
+        if _is_forever_true(guard) and not declared_matches(guard):
+            return f'INSERT 恒真守卫 guard="{_flatten_expr(guard)[:100]}" policy={policy}'
+        return None
+
+    # 非 INSERT：USING(qual) 决定可见/可改的行；pg_policies 中空 qual 表示
+    # 未定义限制（默认允许），按恒真处理。
+    if not qual.strip():
+        return f'策略 "{policy}" 的 USING qual 为空（默认恒真）'
+    if _is_forever_true(qual) and not declared_matches(qual):
+        return f'恒真策略 qual="{_flatten_expr(qual)[:100]}" policy={policy}'
+
+    # WITH CHECK(true) 会放行任意新增/更新行，必须与恒真 USING 一样拦截。
+    if with_check.strip() and _is_forever_true(with_check):
+        return (f'恒真 WITH CHECK 守卫 with_check="{_flatten_expr(with_check)[:100]}"'
+                f' policy={policy}')
+    return None
+
+
 def check_db(dsn, run=None):
     """动态扫 pg_policies — 返回 (违规, BLOCKED)。
 
@@ -142,12 +316,7 @@ def check_db(dsn, run=None):
     这些情况下没有任何策略证据，必须作为 BLOCKED 让门禁非零退出。
     """
     run = run or subprocess.run
-    cmd = [
-        'psql', '-d', dsn, '-t', '-A', '-F', '|', '-c', """
-            SELECT tablename, policyname, qual, COALESCE(with_check,'')
-            FROM pg_policies WHERE schemaname='guliangiam';
-        """,
-    ]
+    cmd = ['psql', '-d', dsn, '-t', '-A', '-c', POLICY_QUERY]
     try:
         proc = run(cmd, capture_output=True, text=True, timeout=10)
     except Exception as e:
@@ -157,34 +326,21 @@ def check_db(dsn, run=None):
         stderr = (getattr(proc, 'stderr', '') or '').strip()[:200]
         return [], [('__db__', 0, f'BLOCKED: psql 查询失败 rc={proc.returncode} — {stderr}', '')]
 
-    lines = [l for l in (getattr(proc, 'stdout', '') or '').split('\n') if l.strip()]
-    if not lines:
+    raw_stdout = getattr(proc, 'stdout', '') or ''
+    if not raw_stdout.strip():
         return [], [('__db__', 0, 'BLOCKED: pg_policies 返回 0 行 — 库未迁移或无 guliangiam 策略，不能视为通过', '')]
 
+    records, malformed = parse_policy_payload(raw_stdout)
     declared = load_declared_predicates()
     violations, blocked = [], []
-    for line in lines:
-        parts = line.split('|', 3)
-        if len(parts) != 4:
-            blocked.append(('__db__', 0, f'BLOCKED: pg_policies 行结构异常 — {line[:120]}', ''))
-            continue
-        t, p, qual, wc = parts
 
-        # 恒真检测 (干掉 is_super_admin 后看剩余)
-        core = re.sub(
-            r'(OR|AND)?\s*\(?\s*guliangiam\.is_super_admin\(\)\s*\)?',
-            '', qual, flags=re.IGNORECASE,
-        ).strip('() AND OR ')
-        if core.lower() not in ('', 'true', '1=1'):
-            continue
+    for detail in malformed:
+        blocked.append(('__db__', 0, f'BLOCKED: pg_policies 行结构异常 — {detail}', ''))
 
-        # 声明层豁免: 策略谓词与 contracts/schema 的 rls_predicate 完全一致时合规
-        declared_predicate = declared.get(t)
-        if declared_predicate and declared_predicate not in ('true', '1=1'):
-            if declared_predicate == _normalize_predicate(qual):
-                continue
-
-        violations.append((f'pg_policies.{t}', 0, f'恒真策略 qual="{qual[:100]}"', f'policy={p}'))
+    for record in records:
+        finding = evaluate_policy(record, declared)
+        if finding:
+            violations.append((f"pg_policies.{record['tablename']}", 0, finding, ''))
 
     return violations, blocked
 
