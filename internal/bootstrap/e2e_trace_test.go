@@ -2,15 +2,18 @@ package bootstrap
 
 import (
 	"context"
+	"database/sql"
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"path/filepath"
 	"testing"
 
 	casbininfra "github.com/guliangiam/guliangiam/internal/infra/casbin"
 	infrapg "github.com/guliangiam/guliangiam/internal/infra/postgres"
 	postgresuow "github.com/guliangiam/guliangiam/internal/infra/postgres/uow"
 	"github.com/jackc/pgx/v5/pgxpool"
+	_ "github.com/jackc/pgx/v5/stdlib" // database/sql driver for idempotent canonical-seed replay
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.opentelemetry.io/otel"
@@ -33,6 +36,76 @@ func e2eDSN(t *testing.T) string {
 	}
 	t.Skip("POSTGRES_DSN / DATABASE_URL not set — e2e trace test skipped")
 	return ""
+}
+
+// e2eRuntimeDSN returns an RLS-safe application DSN for tests that construct
+// the real runtime. The runtime fail-fast rejects superuser/BYPASSRLS roles,
+// so owner/migration DSNs are intentionally not used as a fallback.
+func e2eRuntimeDSN(t *testing.T) string {
+	t.Helper()
+	for _, env := range []string{"POSTGRES_APP_TEST_DSN", "POSTGRES_RLS_TEST_DSN"} {
+		if v := os.Getenv(env); v != "" {
+			return v
+		}
+	}
+	t.Skip("POSTGRES_APP_TEST_DSN / POSTGRES_RLS_TEST_DSN not set — RLS runtime trace test skipped")
+	return ""
+}
+
+// e2eOwnerDSN returns the owner/migration DSN for trace cases that read or
+// assert seeded rows (users, models, enforcers) and therefore bypass RLS. In
+// the canary the test step overrides POSTGRES_DSN/DATABASE_URL/DB_DSN to the
+// restricted application role, so these cases must resolve the owner-only
+// variables and must NOT fall back to the app-overridden DSNs (G3 B-group).
+func e2eOwnerDSN(t *testing.T) string {
+	t.Helper()
+	for _, env := range []string{"POSTGRES_TEST_DSN", "GIAM_TEST_PG_DSN"} {
+		if v := os.Getenv(env); v != "" {
+			return v
+		}
+	}
+	t.Skip("POSTGRES_TEST_DSN / GIAM_TEST_PG_DSN not set — owner-DSN e2e trace test skipped")
+	return ""
+}
+
+// ensureCanonicalSeedFixture replays the authoritative, idempotent db/seeds V1
+// fixture against the owner DSN. The serial -p=1 canary shares one database
+// across packages and earlier repository suites TRUNCATE every table then
+// re-seed only their own fixture organization, so a seed-backed trace case
+// cannot assume the canonical admin/model/enforcer rows still exist. Replaying
+// the seed restores them without weakening any assertion; on an already seeded
+// database every INSERT is a no-op.
+func ensureCanonicalSeedFixture(t *testing.T, dsn string) {
+	t.Helper()
+	seedPath := findRepoSeedSQL(t)
+	seedSQL, err := os.ReadFile(seedPath)
+	require.NoError(t, err)
+	db, err := sql.Open("pgx", dsn)
+	require.NoError(t, err)
+	defer db.Close()
+	require.NoError(t, db.PingContext(context.Background()))
+	_, err = db.ExecContext(context.Background(), string(seedSQL))
+	require.NoError(t, err)
+}
+
+// findRepoSeedSQL locates db/seeds/V1__guliangiam_seed_init.sql from the test
+// working directory (the package directory under internal/).
+func findRepoSeedSQL(t *testing.T) string {
+	t.Helper()
+	dir, err := os.Getwd()
+	require.NoError(t, err)
+	for {
+		candidate := filepath.Join(dir, "db", "seeds", "V1__guliangiam_seed_init.sql")
+		if st, statErr := os.Stat(candidate); statErr == nil && !st.IsDir() {
+			return candidate
+		}
+		parent := filepath.Dir(dir)
+		if parent == dir {
+			t.Skip("db/seeds/V1__guliangiam_seed_init.sql not found from test working directory")
+			return ""
+		}
+		dir = parent
+	}
 }
 
 // newInMemoryTP installs a test-only TracerProvider backed by InMemoryExporter.
@@ -73,10 +146,8 @@ func newInstrumentedUoW(pool *pgxpool.Pool) postgresuow.UnitOfWork {
 // Uses the same postgresuow construction as NewRuntime.
 func TestE2E_Trace_UserRepo_GetByID(t *testing.T) {
 	ctx := context.Background()
-	dsn := os.Getenv("POSTGRES_DSN")
-	if dsn == "" {
-		t.Skip("POSTGRES_DSN not set")
-	}
+	dsn := e2eOwnerDSN(t)
+	ensureCanonicalSeedFixture(t, dsn)
 	pool, err := pgxpool.New(ctx, dsn)
 	require.NoError(t, err)
 	defer pool.Close()
@@ -176,7 +247,12 @@ func TestE2E_Trace_SessionRepo_QueryRow(t *testing.T) {
 // 关键断言：TracingMiddleware 必须产生 "GET /healthz" span，不管 handler 做不做 DB 查询。
 func TestE2E_Trace_HTTP_Healthz(t *testing.T) {
 	ctx := context.Background()
-	_ = e2eDSN(t) // Skip if no DB DSN — runtime construction below needs it.
+	runtimeDSN := e2eRuntimeDSN(t)
+	// NewRuntimeFromEnv resolves DB_DSN first; pin every runtime DSN variable
+	// to the same non-superuser, non-BYPASSRLS application role.
+	t.Setenv("DB_DSN", runtimeDSN)
+	t.Setenv("POSTGRES_DSN", runtimeDSN)
+	t.Setenv("DATABASE_URL", runtimeDSN)
 
 	runtime, err := NewRuntimeFromEnv(ctx)
 	require.NoError(t, err)
@@ -287,10 +363,8 @@ func assertSpanStatusError(t *testing.T, span *tracetest.SpanStub, msg ...string
 // 种子数据: enforcerID=01a0a59d-42ee-7c98-b832-d45b38475293, modelID=01a0a59d-42d0-76bf-8a9d-2b1228e26c7b
 func TestE2E_Trace_Casbin_Enforce(t *testing.T) {
 	ctx := context.Background()
-	dsn := os.Getenv("POSTGRES_DSN")
-	if dsn == "" {
-		t.Skip("POSTGRES_DSN not set")
-	}
+	dsn := e2eOwnerDSN(t)
+	ensureCanonicalSeedFixture(t, dsn)
 	pool, err := pgxpool.New(ctx, dsn)
 	require.NoError(t, err)
 	defer pool.Close()
@@ -366,10 +440,8 @@ func TestE2E_Trace_Casbin_Enforce(t *testing.T) {
 // TestE2E_Trace_Casbin_BatchEnforce: 批量策略检查产生 batch_enforce span + batch_size 属性。
 func TestE2E_Trace_Casbin_BatchEnforce(t *testing.T) {
 	ctx := context.Background()
-	dsn := os.Getenv("POSTGRES_DSN")
-	if dsn == "" {
-		t.Skip("POSTGRES_DSN not set")
-	}
+	dsn := e2eOwnerDSN(t)
+	ensureCanonicalSeedFixture(t, dsn)
 	pool, err := pgxpool.New(ctx, dsn)
 	require.NoError(t, err)
 	defer pool.Close()

@@ -12,6 +12,9 @@ import (
 )
 
 func TestValidateOrPanic_MissingDSN(t *testing.T) {
+	// DSN precedence is DB_DSN > POSTGRES_DSN > DATABASE_URL; clear all three so
+	// a developer/CI shell cannot satisfy the "missing DSN" precondition (G3 D).
+	t.Setenv("DB_DSN", "")
 	t.Setenv("POSTGRES_DSN", "")
 	t.Setenv("DATABASE_URL", "")
 	t.Setenv("APP_ENV", "development")

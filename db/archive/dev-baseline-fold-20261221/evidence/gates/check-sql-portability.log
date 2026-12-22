@@ -1,0 +1,55 @@
+==========================================
+ SQL 可移植性门禁（多数据库兼容版 V3）
+ 依据：开发规范手册 3.3.1 / 3.3.2 + ADR-023
+==========================================
+
+[1/4] 方言隔离检查（Go 代码不得出现方言专有 SQL 构造）
+[1;33m  NOTE: 白名单 internal/bootstrap/integrity.go — 迁移后完整性校验签名绑定 pgxpool，仅 PostgreSQL 族运行；读取 RLS 表需 super_admin GUC[0m
+[1;33m  NOTE: 白名单 internal/bootstrap/migrate.go — 迁移执行器仅 PostgreSQL 族运行（MySQL 基线由 DDL 脚本维护，不跑迁移链）；super_admin GUC 与账本 upsert 无方言中立写法[0m
+[1;33m  NOTE: 白名单 internal/infra/casbin/adapter.go — Casbin PG 适配层的时间窗口过滤需 timestamptz 转换；MySQL 方言由 internal/infra/mysql/casbin 实现（ADR-023）[0m
+[1;33m  NOTE: 白名单 internal/infra/mysql/aigateway/sql.go — MySQL 方言仓储实现，ON DUPLICATE KEY UPDATE 为 MySQL 原生 upsert（ADR-023 第二基线）[0m
+[1;33m  NOTE: 白名单 internal/infra/mysql/applications/client_certificates.go — MySQL 方言仓储实现，ON DUPLICATE KEY UPDATE 为 MySQL 原生 upsert（ADR-023 第二基线）[0m
+[1;33m  NOTE: 白名单 internal/infra/mysql/applications/client_jwks.go — MySQL 方言仓储实现，ON DUPLICATE KEY UPDATE 为 MySQL 原生 upsert（ADR-023 第二基线）[0m
+[1;33m  NOTE: 白名单 internal/infra/mysql/idempotency/sql.go — MySQL 方言幂等仓储实现，ON DUPLICATE KEY UPDATE id = id 用于竞争获取后的回读语义（ADR-018/023）[0m
+[1;33m  NOTE: 白名单 internal/infra/mysql/iga/sql.go — MySQL 方言仓储实现，ON DUPLICATE KEY UPDATE 为 MySQL 原生 upsert（ADR-023 第二基线）[0m
+[0;31m  VIOLATION: internal/infra/mysql/notificationledger/policies.go:45:ON DUPLICATE KEY UPDATE[0m
+[0;31m  VIOLATION: internal/infra/mysql/notificationledger/sql.go:49:ON DUPLICATE KEY UPDATE id = id`[0m
+[0;31m  VIOLATION: internal/infra/mysql/notificationledger/sql.go:80:ON DUPLICATE KEY UPDATE id = id`[0m
+[0;31m  VIOLATION: internal/infra/mysql/notificationledger/sql.go:131:FOR UPDATE SKIP LOCKED`[0m
+[0;31m  VIOLATION: internal/infra/mysql/notificationledger/sql.go:260:ON DUPLICATE KEY UPDATE id = id`[0m
+[0;31m  VIOLATION: internal/infra/mysql/notificationledger/suppressions.go:42:ON DUPLICATE KEY UPDATE[0m
+[0;31m  VIOLATION: internal/infra/mysql/notificationledger/suppressions.go:73:ON DUPLICATE KEY UPDATE[0m
+[0;31m  VIOLATION: internal/infra/mysql/notificationproviders/sql.go:58:const queryUpsertNotificationProviderSecret = `INSERT INTO ` + btNotifSecret + ` (id, organization_id, provider_id, secret_name, value_enc, fingerprint, created_at, updated_at, revision) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1) ON DUPLICATE KEY UPDATE value_enc = VALUES(value_enc), fingerprint = VALUES(fingerprint), updated_at = VALUES(updated_at), revision = revision + 1`[0m
+[1;33m  NOTE: 白名单 internal/infra/mysql/usernotifications/repository.go — MySQL 方言仓储实现，通知偏好/渠道绑定的 ON DUPLICATE KEY UPDATE 为 MySQL 原生 upsert（ADR-023 第二基线）[0m
+[1;33m  NOTE: 白名单 internal/infra/mysql/users/sql.go — MySQL 方言仓储实现，ON DUPLICATE KEY UPDATE 为 MySQL 原生 upsert（ADR-023 第二基线）[0m
+[1;33m  NOTE: 白名单 internal/platform/db/migrate.go — 迁移账本由执行器自建且不在声明式 Schema 内，其幂等写入无 Dialect 抽象可经（ADR-022 附录 A.2.2）[0m
+[1;33m  NOTE: 白名单 internal/platform/db/postgres.go — pgx 方言启动层（会话 GUC 清理/super_admin 上下文），属 PostgreSQL 专属实现，非业务 SQL[0m
+
+[2/4] 逻辑类型检查（DDL 不得使用不可移植/不合规的物理类型）
+[0;32m  OK: 未发现不可移植/不合规物理类型（金额 DECIMAL、币种 CHAR、主键 UUID）[0m
+
+[3/4] DDL 方言专有构造统计（非阻塞；DB-041 / DB-048 整改体量）
+  ON CONFLICT                                1
+  RETURNING                                  0
+  JSONB                                      110
+  TEXT\[\]|UUID\[\]                          15
+  \bINET\b|\bCIDR\b                          8
+  \bBYTEA\b                                  7
+  DO \$\$                                    196
+  plpgsql                                    4
+  guliangiam\.uuidv7                         0
+  pgcrypto                                   1
+  SKIP LOCKED                                0
+  CREATE INDEX$|CONCURRENTLY                 0
+  PARTITION BY|PARTITION OF                  0
+  ROW LEVEL SECURITY|CREATE POLICY           519
+  EXTENSION IF NOT EXISTS                    2
+  以上构造仅在 PostgreSQL 方言产物中出现属预期；若出现在 db/postgresql 之外即为缺陷。
+
+[4/4] 方言抽象层现状（非阻塞；DB-039 / DB-040）
+[1;33m  NOTE: internal/infra/dialect 存在，文件：dialect.go dm8.go fragments.go gaussdb.go kingbase.go mysql.go oceanbase.go polardb.go postgres.go reserved.go shentong.go tidb.go [0m
+[0;32m  OK: 有 17 个包引用 Dialect[0m
+[1;33m  NOTE: go.mod 中数据库驱动条目数：2（当前仅 pgx/v5，DB-040）[0m
+
+==========================================
+[0;31mSQL 可移植性检查失败：8 项违规[0m

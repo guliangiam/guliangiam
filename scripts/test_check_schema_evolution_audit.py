@@ -468,5 +468,166 @@ class AuxiliarySqlGateTests(unittest.TestCase):
         self.assertIn(match.group(1), repository)
 
 
+class DimensionACteAliasTests(unittest.TestCase):
+    """M-004 回归：维度 A 必须解析 CTE/子查询/投影别名作用域。
+
+    事故形态（internal/infra/postgres/notificationledger/sql.go）：
+    CTE 内层 `SELECT id AS delivery_id FROM guliangiam.notification_deliveries`
+    的输出别名 delivery_id 被旧粗正则当成基表物理列，误报缺列。
+    """
+
+    # notificationledger 式 CTE：同时覆盖题目要求的 SELECT picked.delivery_id
+    # 形态与真实代码里的 UPDATE ... FROM picked 形态。
+    CTE_GO_SOURCE = '''package notificationledger
+
+const queryClaimDueSelect = `
+WITH picked AS (
+    SELECT id AS delivery_id
+    FROM guliangiam.notification_deliveries
+    WHERE status IN ('pending', 'retry_wait')
+)
+SELECT picked.delivery_id FROM picked
+`
+
+const queryClaimDue = `
+WITH picked AS (
+    SELECT id AS delivery_id
+    FROM guliangiam.notification_deliveries
+    WHERE status IN ('pending', 'retry_wait')
+    ORDER BY next_retry_at ASC
+    LIMIT $1
+    FOR UPDATE SKIP LOCKED
+)
+UPDATE guliangiam.notification_deliveries d
+SET status = 'processing',
+    locked_by = $2,
+    locked_at = now(),
+    revision = d.revision + 1,
+    updated_at = now()
+FROM picked
+WHERE d.id = picked.delivery_id
+RETURNING d.id, picked.delivery_id
+`
+'''
+
+    _TABLES = {
+        "guliangiam.notification_deliveries": {
+            "columns": {
+                "id": "UUID",
+                "organization_id": "UUID",
+                "status": "TEXT",
+                "next_retry_at": "TIMESTAMPTZ",
+                "locked_by": "UUID",
+                "locked_at": "TIMESTAMPTZ",
+                "revision": "BIGINT",
+                "updated_at": "TIMESTAMPTZ",
+            },
+            "col_defs": {},
+        },
+    }
+
+    def _audit_go_sources(self, files: dict[str, str]) -> list[str]:
+        """在临时 INFRA_POSTGRES 树里跑 audit_infra_sql，不碰仓库文件。"""
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for rel_path, source in files.items():
+                fp = root / rel_path
+                fp.parent.mkdir(parents=True, exist_ok=True)
+                fp.write_text(source, encoding="utf-8")
+            with mock.patch.object(audit, "INFRA_POSTGRES", root):
+                return audit.audit_infra_sql(dict(self._TABLES))
+
+    def test_cte_output_alias_is_not_reported_as_base_column(self) -> None:
+        errors = self._audit_go_sources(
+            {"notificationledger/sql.go": self.CTE_GO_SOURCE},
+        )
+        joined = "\n".join(errors)
+        self.assertNotIn(
+            "guliangiam.notification_deliveries.delivery_id",
+            joined,
+            "CTE 输出别名 delivery_id 不得当成 notification_deliveries 物理列",
+        )
+        # fixture 中所有真实基表引用都在 _TABLES 声明，故不应有任何 A 维错误
+        self.assertEqual([], errors, errors)
+
+    def test_projection_and_table_aliases_are_scope_aware(self) -> None:
+        refs = audit._scan_sql_text(
+            "SELECT id AS delivery_id, organization_id AS org "
+            "FROM guliangiam.notification_deliveries nd "
+            "WHERE nd.status = 'pending'"
+        )
+        cols = refs["notification_deliveries"]
+        self.assertIn("id", cols)
+        self.assertIn("organization_id", cols)
+        self.assertIn("status", cols)
+        # 投影输出别名 / 表别名本身不得作为列
+        self.assertNotIn("delivery_id", cols)
+        self.assertNotIn("org", cols)
+        self.assertNotIn("nd", cols)
+
+    def test_real_repo_notificationledger_has_no_delivery_id_error(self) -> None:
+        # 锁定真实仓库 M-004 误报：直接对全量声明 schema 跑维度 A。
+        errors = audit.audit_infra_sql(audit.load_tables())
+        self.assertFalse(
+            any("notification_deliveries.delivery_id" in e for e in errors),
+            errors,
+        )
+
+    def test_qualified_missing_base_column_still_detected(self) -> None:
+        # 反向控制：真实的基表限定列不存在时必须仍然报错（不得弱化检查）。
+        source = (
+            "package notificationledger\n"
+            "const q = `"
+            "SELECT d.no_such_base_col "
+            "FROM guliangiam.notification_deliveries d "
+            "WHERE d.id = $1`\n"
+        )
+        errors = self._audit_go_sources({"notificationledger/sql.go": source})
+        self.assertTrue(
+            any(
+                "guliangiam.notification_deliveries.no_such_base_col" in e
+                for e in errors
+            ),
+            f"真实基表限定缺列未被检出: {errors}",
+        )
+
+    def test_insert_missing_column_still_detected(self) -> None:
+        # 反向控制：INSERT 列表里的不存在列必须仍然报错。
+        source = (
+            "package notificationledger\n"
+            "const q = `"
+            "INSERT INTO guliangiam.notification_deliveries "
+            "(id, organization_id, ghost_insert_col) "
+            "VALUES ($1, $2, $3)`\n"
+        )
+        errors = self._audit_go_sources({"notificationledger/sql.go": source})
+        self.assertTrue(
+            any(
+                "guliangiam.notification_deliveries.ghost_insert_col" in e
+                for e in errors
+            ),
+            f"INSERT 缺列未被检出: {errors}",
+        )
+
+    def test_real_missing_column_inside_cte_body_still_detected(self) -> None:
+        # CTE 内层直接引用基表的不存在列也不能被作用域解析放过。
+        source = (
+            "package notificationledger\n"
+            "const q = `"
+            "WITH picked AS ("
+            "  SELECT id, ghost_inner_col "
+            "  FROM guliangiam.notification_deliveries"
+            ") SELECT picked.id FROM picked`\n"
+        )
+        errors = self._audit_go_sources({"notificationledger/sql.go": source})
+        self.assertTrue(
+            any(
+                "guliangiam.notification_deliveries.ghost_inner_col" in e
+                for e in errors
+            ),
+            f"CTE 体内真实基表缺列未被检出: {errors}",
+        )
+
+
 if __name__ == "__main__":
     unittest.main()

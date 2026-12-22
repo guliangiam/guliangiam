@@ -43,7 +43,7 @@ INSERT INTO guliangiam.organizations (id, slug, display_name) VALUES ($1, 'b2b-r
 	require.NoError(t, err)
 	_, err = pool.Exec(ctx, `
 INSERT INTO guliangiam.organization_security_policies (organization_id, password_policy)
-VALUES ($1, '{"minLength":8}'::jsonb)`, rootID)
+VALUES ($1, '{"minLength":14}'::jsonb)`, rootID)
 	require.NoError(t, err)
 	_, err = pool.Exec(ctx, `
 INSERT INTO guliangiam.organization_policy_inheritance (id, organization_id, policy_key, mode)
@@ -57,5 +57,5 @@ VALUES (gen_random_uuid(), $1, 'passwordPolicy', 'lock')`, rootID)
 	assert.True(t, preview.Locked)
 	assert.Equal(t, rootID, preview.LockedByOrganizationID)
 	assert.Equal(t, rootID, preview.EffectiveSourceOrganizationID)
-	assert.EqualValues(t, 12, preview.EffectiveValue.(map[string]any)["minLength"])
+	assert.EqualValues(t, 14, preview.EffectiveValue.(map[string]any)["minLength"])
 }

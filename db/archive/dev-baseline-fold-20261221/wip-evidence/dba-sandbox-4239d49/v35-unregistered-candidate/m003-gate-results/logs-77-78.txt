@@ -1,0 +1,20 @@
+# logs-77-78 evidence index
+
+The original sandbox raw files numbered 77/78 were not present in the shared handoff directory.
+The quoted green output below is preserved from V35-DELTA-SUMMARY.md lines 173-178; raw red baseline logs 37/38 and C1 reproduction logs are adjacent.
+
+## Quoted historical summary
+后续只读日志显示：
+
+- `logs/77-m003-fk-coverage-after.exit = 0`
+- `logs/78-m003-redundant-index-after.exit = 0`
+- 输出：`PASS: 引用完整性分类完整 ... 外键支撑索引缺失 0 列`
+- 输出：`PASS: 无冗余索引（D9；共扫描 175 张表）`
+
+## Reproduced check-fk-coverage.py on extracted 4239d49
+exit=0
+PASS: 引用完整性分类完整（UUID 引用列 22：物理 FK 外 22 逻辑引用、0 待补 FK（OPEN-API-30）；外部标识 47 列豁免；物理 FK 覆盖 290 列，外键支撑索引缺失 0 列）
+
+## Reproduced check-redundant-index.py on extracted 4239d49
+exit=0
+PASS: 无冗余索引（D9；共扫描 175 张表）

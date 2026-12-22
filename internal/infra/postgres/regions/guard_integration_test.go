@@ -61,7 +61,10 @@ func TestCrossRegionGuardPostgres(t *testing.T) {
 }
 
 // TestListDeploymentRegionsPostgres proves the management region picker reads
-// the declared deployment region registry from the real database.
+// the declared deployment region registry from the real database. It seeds its
+// own unique registry row first: deployment_regions is canonical seed/reference
+// data that earlier serial packages' TRUNCATE removes, so the assertion must not
+// depend on the seed surviving in the shared canary database (G3 C-group).
 func TestListDeploymentRegionsPostgres(t *testing.T) {
 	dsn := os.Getenv("GIAM_TEST_PG_DSN")
 	if dsn == "" {
@@ -72,6 +75,18 @@ func TestListDeploymentRegionsPostgres(t *testing.T) {
 	pool, err := pgxpool.New(ctx, dsn)
 	require.NoError(t, err)
 	t.Cleanup(pool.Close)
+
+	regionID := uuid.NewString()
+	regionCode := "it-region-" + regionID[:8]
+	_, err = pool.Exec(ctx, `
+INSERT INTO guliangiam.deployment_regions (id, region_code, name, country_code)
+VALUES ($1::uuid, $2, 'Isolated Region', 'CN')
+ON CONFLICT (region_code) DO NOTHING`, regionID, regionCode)
+	require.NoError(t, err)
+	t.Cleanup(func() {
+		_, _ = pool.Exec(context.Background(),
+			`DELETE FROM guliangiam.deployment_regions WHERE region_code = $1`, regionCode)
+	})
 
 	regions, err := NewRepository(pool).ListDeploymentRegions(ctx)
 	require.NoError(t, err)

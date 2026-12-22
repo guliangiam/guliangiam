@@ -1,0 +1,187 @@
+version: 1
+# provider-fields.yaml — 提供商字段能力注册表（DES-016 §5.1 / blueprint §6.2）。
+#
+# 语义：
+#   families          — 一个族覆盖的 UI 类别值（category）与后端 kind 线索；
+#                       每个 category 必须且只能出现在一个族里。
+#   sections          — 该族在七分区框架中的可用性；不可用的分区在页面导航里
+#                       置灰而不是隐藏（避免清单随类别抖动）。
+#   cleared_credentials — 切换类别/类型时必须清空的凭据字段名，用于
+#                       「已清空 N 项凭据」提示与载荷清理核对。
+#
+# 运行时投影：web/src/shared/lib/provider-fields.ts。
+# 一致性门禁：scripts/check-provider-fields.py（本文件 ↔ 类别目录）、
+#             web/src/shared/lib/provider-fields.test.ts（投影 ↔ 本文件语义）。
+#
+# 本版只声明「分区级」能力。字段级控件/必填/密级逐项声明由 DES-011 §6.2
+# 的字段注册表落地，落地前不允许前端新增按 kind 的分支（DES-016 §12 UXP12）。
+
+sections_order:
+  - basic
+  - credentials
+  - dynamic
+  - policy
+  - user-mapping
+  - auth-switches
+  - test
+
+families:
+  - family: identity
+    categories: [OAuth, OIDC, SAML]
+    kinds: [oauth, oidc, saml, adfs, keycloak, goth, custom]
+    sections:
+      basic: true
+      # 身份类 Client ID/Secret 现由动态区按类型渲染；独立凭据分区属 DES-011 §6 落地项。
+      credentials: false
+      dynamic: true
+      policy: true
+      user-mapping: true
+      auth-switches: true
+      test: true
+    cleared_credentials:
+      - clientId
+      - clientSecret
+      - clientId2
+      - clientSecret2
+      - cert
+      - metadata
+
+  - family: captcha
+    categories: [Captcha]
+    kinds:
+      - recaptcha
+      - recaptcha_v3
+      - recaptcha_enterprise
+      - hcaptcha
+      - turnstile
+      - geetest
+      - aliyun_captcha
+      - tencent_captcha
+      - netease_yidun
+      - baidu_captcha
+      - go_captcha
+      - default
+    sections:
+      basic: true
+      credentials: false
+      dynamic: true
+      policy: true
+      user-mapping: false
+      auth-switches: true
+      test: true
+    cleared_credentials: [clientId, clientSecret]
+
+  - family: faceid
+    categories: [FaceId]
+    kinds: [faceid, aliyun_face_body]
+    sections:
+      basic: true
+      credentials: false
+      dynamic: true
+      policy: true
+      user-mapping: false
+      auth-switches: true
+      test: true
+    cleared_credentials: [accessKeyId, accessKeySecret]
+
+  - family: notification
+    categories: [Notification]
+    kinds: [wecom_app, wechat_official, email, smtp, sms, webhook, custom_http]
+    sections:
+      basic: true
+      credentials: false
+      dynamic: true
+      policy: true
+      user-mapping: false
+      auth-switches: true
+      test: true
+    cleared_credentials:
+      - webhookUrl
+      - accessToken
+      - corpId
+      - agentId
+      - appId
+      - templateId
+      - smtpHost
+      - smtpPort
+      - fromAddress
+      - smtpUsername
+      - signName
+      - templateCode
+      - accessKeyId
+      - accessKeySecret
+
+  - family: messaging
+    categories: [Email, SMS]
+    kinds:
+      - smtp
+      - sendgrid
+      - azure_acs
+      - resend
+      - custom_http
+      - sms
+      - twilio_sms
+      - alibaba_sms
+      - tencent_sms
+      - volcengine_sms
+      - huawei_sms
+      - amazon_sns
+      - azure_acs_sms
+      - infobip
+      - custom_http_sms
+    sections:
+      basic: true
+      credentials: false
+      dynamic: true
+      policy: true
+      user-mapping: false
+      auth-switches: true
+      test: true
+    cleared_credentials:
+      - accessKeyId
+      - accessKeySecret
+      - password
+      - appSecret
+      - host
+      - port
+
+  - family: storage
+    categories: [Storage]
+    kinds:
+      - aws_s3
+      - azure_blob
+      - gcs
+      - minio
+      - ali_oss
+      - tencent_cos
+      - qiniu
+      - cu_cloud
+      - huawei_obs
+      - cloudflare_r2
+      - backblaze_b2
+      - digitalocean_spaces
+      - synology
+      - local
+    sections:
+      basic: true
+      credentials: false
+      dynamic: true
+      policy: true
+      user-mapping: false
+      auth-switches: true
+      test: true
+    cleared_credentials: [accessKeyId, accessKeySecret, customApi, host, port]
+
+  - family: other
+    categories: [MFA, Payment, Web3, Scan, IDVerification, Log, Audit]
+    kinds: [totp, radius, push, syslog, elasticsearch, loki, metamask, web3onboard]
+    sections:
+      basic: true
+      # Scan 的 App Secret 只能由通用凭据分区承载，其余类别在动态区自渲染。
+      credentials: true
+      dynamic: true
+      policy: true
+      user-mapping: false
+      auth-switches: true
+      test: true
+    cleared_credentials: [clientId, clientSecret, password, appSecret]

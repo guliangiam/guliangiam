@@ -1,0 +1,9 @@
+=== check-fk-coverage.py: FAIL（7 处）===
+  - notification_template_versions.organization_id 有物理外键但缺少以该列开头的支撑索引（父行删除/更新会全表扫描子表）
+  - notification_deliveries.user_id 有物理外键但缺少以该列开头的支撑索引（父行删除/更新会全表扫描子表）
+  - notification_deliveries.provider_id 有物理外键但缺少以该列开头的支撑索引（父行删除/更新会全表扫描子表）
+  - notification_deliveries.binding_id 有物理外键但缺少以该列开头的支撑索引（父行删除/更新会全表扫描子表）
+  - notification_deliveries.template_version_id 有物理外键但缺少以该列开头的支撑索引（父行删除/更新会全表扫描子表）
+  - notification_deliveries.fallback_of 有物理外键但缺少以该列开头的支撑索引（父行删除/更新会全表扫描子表）
+  - notification_suppressions.organization_id 有物理外键但缺少以该列开头的支撑索引（父行删除/更新会全表扫描子表）
+修正方式：为 UUID 引用列补 fk_constraints，或在 referential-integrity.yaml 登记 logical_references（永久逻辑引用）或 pending_physical_fks（指向开放项）；外键列必须声明以该列开头的索引（contracts/schema/*.yaml 的 indexes）。

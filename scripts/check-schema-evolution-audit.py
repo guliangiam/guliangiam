@@ -81,38 +81,708 @@ def load_tables(include_active: bool = False) -> dict[str, dict]:
 # 维度 A: Go infra postgres SQL 引用完整性
 # ---------------------------------------------------------------------------
 
-_TABLE_REF_RE = re.compile(r"\b(?:FROM|JOIN|INTO|UPDATE)\s+\"?guliangiam\"?\.(\w+)", re.IGNORECASE)
+# ── 维度 A: 作用域感知的 Go SQL 扫描（M-004） ───────────────────────────
+# 旧实现用粗正则扫描整段 Go 文本，不解析 CTE/子查询别名/作用域，会把
+# `WITH picked AS (SELECT id AS delivery_id FROM guliangiam.notification_deliveries)`
+# 的投影输出别名 delivery_id 误当成基表物理列。下面用小型 SQL tokenizer +
+# 词法作用域解析区分：基表限定列 / INSERT 列（必须校验）与投影/CTE 输出
+# 别名（绝不计入基表列引用）。
+
+# 提取 Go raw string（反引号）与 interpreted string（双引号）里的 SQL 文本。
+_GO_SQL_LITERAL_RE = re.compile(r"`([^`]*)`|\"((?:\\.|[^\"\\])*)\"", re.S)
+
+_SQL_TOKEN_RE = re.compile(
+    r"""
+    (?P<ws>\s+)
+  | (?P<lc>--[^\n]*)
+  | (?P<bc>/\*.*?\*/)
+  | (?P<sq>'(?:''|[^'])*')
+  | (?P<dq>"(?:""|[^"])*")
+  | (?P<param>\$\d+|\$\w+)
+  | (?P<num>\d+(?:\.\d+)?)
+  | (?P<word>[A-Za-z_][A-Za-z0-9_]*)
+  | (?P<punct>::|<=|>=|<>|!=|\|\||[()\[\],.;*+\-/%=<>~?@!])
+""",
+    re.I | re.S | re.X,
+)
+
+# 仅收录会在表达式位置充当语法的硬关键字。filter/groups/date/key 等上下文
+# 关键字不能收进来——PostgreSQL 允许它们做列名；函数式用法（后跟 '('）由
+# 位置规则跳过。
+_SQL_HARD_KEYWORDS = frozenset({
+    "select", "from", "where", "and", "or", "not", "in", "is", "null", "as",
+    "on", "join", "inner", "left", "right", "full", "outer", "cross", "group",
+    "by", "order", "having", "limit", "offset", "for", "of", "insert", "into",
+    "values", "delete", "set", "returning", "with", "recursive", "union",
+    "intersect", "except", "distinct", "case", "when", "then", "else", "end",
+    "exists", "between", "like", "ilike", "any", "all", "some", "asc", "desc",
+    "nulls", "rows", "range", "over", "partition", "window", "conflict", "do",
+    "nothing", "cascade", "restrict", "using", "lateral", "only", "fetch",
+    "true", "false", "default", "column", "table", "if", "replace",
+})
+
+_SQL_TYPE_WORDS = frozenset({
+    "text", "uuid", "int", "integer", "bigint", "smallint", "serial",
+    "bigserial", "numeric", "decimal", "real", "double", "precision", "float",
+    "boolean", "bool", "json", "jsonb", "date", "timestamp", "timestamptz",
+    "time", "timetz", "interval", "varchar", "char", "character", "varying",
+    "bytea", "name", "regclass", "oid", "void", "array",
+})
+
+# 零参数内置函数，形似裸标识符但不是列引用。
+_SQL_BUILTIN_NO_PAREN = frozenset({
+    "current_date", "current_time", "current_timestamp",
+    "localtime", "localtimestamp",
+})
+
+# EXTRACT(<field> FROM ...) 的 field 是字段名参数，不是列引用。
+_SQL_EXTRACT_FIELDS = frozenset({
+    "century", "day", "decade", "dow", "doy", "epoch", "hour", "isodow",
+    "isoyear", "microseconds", "millennium", "milliseconds", "minute",
+    "month", "quarter", "second", "timezone", "timezone_hour",
+    "timezone_minute", "week", "year",
+})
+
+
+def _extract_go_sql_literals(text: str) -> list[str]:
+    """提取 Go 源文件中所有字符串字面量内容（SQL 主要在反引号 raw string）。"""
+    literals: list[str] = []
+    for m in _GO_SQL_LITERAL_RE.finditer(text):
+        if m.group(1) is not None:
+            literals.append(m.group(1))
+        else:
+            s = m.group(2) or ""
+            s = (
+                s.replace("\\n", "\n")
+                .replace("\\t", " ")
+                .replace('\\"', '"')
+                .replace("\\\\", "\\")
+            )
+            literals.append(s)
+    return literals
+
+
+def _tokenize_sql(sql: str) -> list[tuple[str, str]]:
+    """把 SQL 切成 (kind, text)；引号标识符归一化为 word，空白/注释丢弃。"""
+    toks: list[tuple[str, str]] = []
+    for m in _SQL_TOKEN_RE.finditer(sql):
+        kind = m.lastgroup
+        if kind in ("ws", "lc", "bc"):
+            continue
+        if kind == "dq":
+            toks.append(("word", m.group(0)[1:-1].replace('""', '"')))
+        else:
+            toks.append((kind or "word", m.group(0)))
+    return toks
+
+
+class _InfraSqlScopeScanner:
+    """按语句/查询块/CTE 作用域解析 SQL，收集基表列引用。
+
+    refs: {table_short: set(column)}；只有能解析到 guliangiam 物理基表的
+    限定列、单表非限定列、INSERT 列表与 UPDATE SET 左值才会进入 refs。
+    CTE 名/子查询别名/投影 AS 别名/EXCLUDED 等虚拟关系一律不解析为基表。
+    """
+
+    def __init__(self, refs: dict[str, set[str]] | None = None) -> None:
+        self.refs: dict[str, set[str]] = refs if refs is not None else {}
+
+    def add(self, table: str, col: str) -> None:
+        self.refs.setdefault(table, set()).add(col)
+
+    def register(self, table: str) -> None:
+        self.refs.setdefault(table, set())
+
+    @staticmethod
+    def _is_word(tok: tuple[str, str] | None, *words: str) -> bool:
+        return (
+            tok is not None
+            and tok[0] == "word"
+            and (not words or tok[1].lower() in words)
+        )
+
+    def _match(self, toks: list[tuple[str, str]], i: int, *words: str) -> bool:
+        return i < len(toks) and self._is_word(toks[i], *words)
+
+    @staticmethod
+    def _is_punct(toks: list[tuple[str, str]], i: int, p: str) -> bool:
+        return i < len(toks) and toks[i][1] == p
+
+    def _matching_paren(self, toks: list[tuple[str, str]], open_i: int) -> int:
+        depth = 0
+        i = open_i
+        while i < len(toks):
+            if toks[i][1] == "(":
+                depth += 1
+            elif toks[i][1] == ")":
+                depth -= 1
+                if depth == 0:
+                    return i
+            i += 1
+        return len(toks) - 1
+
+    # ── 语句与 CTE 作用域 ──────────────────────────────────────────────
+
+    def scan_statement(
+        self,
+        toks: list[tuple[str, str]],
+        i: int = 0,
+        end: int | None = None,
+        outer: dict[str, tuple] | None = None,
+        ctes: set[str] | None = None,
+    ) -> None:
+        if end is None:
+            end = len(toks)
+        outer = outer or {}
+        visible_ctes = set(ctes or ())
+        while i < end and toks[i][1] == ";":
+            i += 1
+        # 解析 WITH cte_name [(cols)] AS (query) [, ...]
+        if self._match(toks, i, "recursive"):
+            i += 1
+        if self._match(toks, i, "with"):
+            i += 1
+            while i < end and toks[i][0] == "word":
+                cte_name = toks[i][1].lower()
+                i += 1
+                # CTE 显式输出列名列表（与本次误报无关，跳过括号内容）
+                if self._is_punct(toks, i, "("):
+                    i = self._matching_paren(toks, i) + 1
+                if self._match(toks, i, "as"):
+                    i += 1
+                if self._is_punct(toks, i, "("):
+                    close = self._matching_paren(toks, i)
+                    # CTE 体只能看到更早定义的 CTE
+                    self.scan_statement(
+                        toks, i + 1, close, outer=outer, ctes=visible_ctes,
+                    )
+                    i = close + 1
+                visible_ctes.add(cte_name)
+                if self._is_punct(toks, i, ","):
+                    i += 1
+                    continue
+                break
+        self._scan_block(toks, i, end, outer, visible_ctes)
+
+    # ── 单个 SELECT/INSERT/UPDATE/DELETE 块 ────────────────────────────
+
+    def _scan_block(
+        self,
+        toks: list[tuple[str, str]],
+        i: int,
+        end: int,
+        outer: dict[str, tuple],
+        ctes: set[str],
+    ) -> None:
+        if i >= end:
+            return
+        aliases: dict[str, tuple] = {}
+        target_table: str | None = None
+        kind: str | None = None
+        first = next(
+            (k for k in range(i, end) if toks[k][1] != ";"), i,
+        )
+        if self._match(toks, first, "select"):
+            kind = "select"
+        elif self._match(toks, first, "insert"):
+            kind = "insert"
+        elif self._match(toks, first, "update"):
+            kind = "update"
+        elif self._match(toks, first, "delete"):
+            kind = "delete"
+
+        scan_from = i
+
+        if kind == "insert":
+            k = first + 1
+            if self._match(toks, k, "into"):
+                k += 1
+            qname = self._read_qualified_name(toks, k)
+            if qname:
+                schema, tname, k = qname
+                if schema == "guliangiam":
+                    self.register(tname)
+                    target_table = tname
+                if self._is_punct(toks, k, "(") and target_table:
+                    close = self._matching_paren(toks, k)
+                    # INSERT 列表是目标表最权威的列引用，必须保留强校验。
+                    for ct in toks[k + 1:close]:
+                        if ct[0] == "word" and ct[1].lower() not in _SQL_HARD_KEYWORDS:
+                            self.add(target_table, ct[1].lower())
+                    k = close + 1
+                scan_from = k
+        elif kind == "update":
+            k = first + 1
+            if self._match(toks, k, "only"):
+                k += 1
+            qname = self._read_qualified_name(toks, k)
+            if qname:
+                schema, tname, k = qname
+                if schema == "guliangiam":
+                    self.register(tname)
+                    target_table = tname
+                    aliases[tname] = ("phys", tname)
+                alias, k = self._read_optional_alias(toks, k)
+                if alias and target_table:
+                    aliases[alias] = ("phys", tname)
+        elif kind == "delete":
+            k = first + 1
+            if self._match(toks, k, "from"):
+                k += 1
+            qname = self._read_qualified_name(toks, k)
+            if qname:
+                schema, tname, k = qname
+                if schema == "guliangiam":
+                    self.register(tname)
+                    target_table = tname
+                    aliases[tname] = ("phys", tname)
+                alias, k = self._read_optional_alias(toks, k)
+                if alias and target_table:
+                    aliases[alias] = ("phys", tname)
+
+        # FROM/JOIN/USING 关系（含逗号分隔的多表 FROM）
+        anchor_words = {"from", "join"}
+        if kind == "delete":
+            anchor_words.add("using")
+        for pos in self._depth0_keyword_positions(toks, scan_from, end, anchor_words):
+            self._parse_relation_list(toks, pos + 1, end, aliases, ctes, outer)
+
+        # WHERE/VALUES/表达式里的嵌套子查询（含表达式括号内的子查询）
+        self._recurse_subqueries(toks, scan_from, end, aliases, ctes, outer)
+
+        # 全块的限定列 alias.column
+        self._scan_dotted_range(toks, scan_from, end, aliases, ctes, outer)
+
+        # 非限定列
+        if kind == "select":
+            self._scan_select_projection(toks, first, end, aliases, ctes)
+        elif kind in ("update", "delete") and target_table:
+            self._scan_update_delete_unqualified(
+                toks, i, end, target_table, aliases, ctes,
+            )
+
+    # ── 关系解析与别名绑定 ─────────────────────────────────────────────
+
+    def _parse_relation_list(
+        self, toks, i, end, aliases: dict[str, tuple], ctes: set[str], outer,
+    ) -> None:
+        k = i
+        while k < end and toks[k][1] == ",":
+            k += 1
+        if k >= end or toks[k][1] in (")", ";"):
+            return
+        k = self._parse_relation(toks, k, end, aliases, ctes, outer)
+        while k < end and toks[k][1] == ",":
+            k = self._parse_relation(toks, k + 1, end, aliases, ctes, outer)
+
+    def _parse_relation(
+        self, toks, i, end, aliases: dict[str, tuple], ctes: set[str], outer,
+    ) -> int:
+        # 括号关系：子查询 / JOIN 分组
+        if self._is_punct(toks, i, "("):
+            close = self._matching_paren(toks, i)
+            inner_first = next(
+                (k for k in range(i + 1, close) if toks[k][0] == "word"), None,
+            )
+            if self._match(toks, inner_first or -1, "select", "with", "values", "table"):
+                self.scan_statement(
+                    toks, i + 1, close,
+                    outer={**outer, **aliases}, ctes=ctes,
+                )
+            i = close + 1
+            alias, i = self._read_optional_alias(toks, i)
+            if alias:
+                aliases[alias] = ("virt", None)
+            return i
+
+        # 名字链：精确读取 schema.table（最多 3 个 token）或裸关系名，
+        # 绝不能贪婪吞掉后面的表别名/WHERE 关键字。
+        qname = self._read_qualified_name(toks, i)
+        if qname is None:
+            return i + 1
+        schema, nm, i = qname
+        is_func = self._is_punct(toks, i, "(")
+        if is_func:
+            i = self._matching_paren(toks, i) + 1
+        alias, i = self._read_optional_alias(toks, i)
+
+        if schema == "guliangiam" and not is_func:
+            # 物理基表（schema 限定）
+            self.register(nm)
+            aliases.setdefault(nm, ("phys", nm))
+            if alias:
+                aliases[alias] = ("phys", nm)
+        elif nm in ctes or is_func or schema is not None:
+            # CTE / 表函数 / 其他 schema 关系：其输出列不是 guliangiam 基表列
+            aliases[nm] = ("virt", None)
+            if alias:
+                aliases[alias] = ("virt", None)
+        else:
+            # 无法证明属于 guliangiam 的裸关系（常见于跨 Go 拼接片段）：
+            # 标记 unknown，限定引用宁可不解析也不虚构基表。
+            aliases[nm] = ("unknown", None)
+            if alias:
+                aliases[alias] = ("unknown", None)
+        return i
+
+    def _read_optional_alias(self, toks, i: int) -> tuple[str | None, int]:
+        # AS alias
+        if self._match(toks, i, "as") and i + 1 < len(toks) and toks[i + 1][0] == "word":
+            return toks[i + 1][1].lower(), i + 2
+        # 裸别名：后跟子句关键字/逗号/括号结尾才认定，避免吞掉 ON/WHERE 等
+        if i < len(toks) and toks[i][0] == "word":
+            w = toks[i][1].lower()
+            next_tok = toks[i + 1] if i + 1 < len(toks) else None
+            if w not in _SQL_HARD_KEYWORDS and not (
+                next_tok is not None and next_tok[1] == "("
+            ):
+                nxt_word = next_tok[1].lower() if next_tok and next_tok[0] == "word" else ""
+                clause_lookahead = {
+                    "", "where", "on", "join", "left", "right", "inner", "full",
+                    "cross", "group", "order", "having", "limit", "offset", "for",
+                    "set", "returning", "union", "intersect", "except", "using",
+                }
+                if nxt_word in clause_lookahead or (
+                    next_tok is not None and next_tok[1] in (",", ";", ")")
+                ):
+                    return w, i + 1
+        return None, i
+
+    def _read_qualified_name(self, toks, i: int) -> tuple[str | None, str, int] | None:
+        """读 [schema.]name；返回 (schema_or_None, name, next_i)。"""
+        if (
+            i + 2 < len(toks)
+            and toks[i][0] == "word"
+            and toks[i + 1][1] == "."
+            and toks[i + 2][0] == "word"
+        ):
+            return (
+                toks[i][1].strip('"').lower(),
+                toks[i + 2][1].strip('"').lower(),
+                i + 3,
+            )
+        if i < len(toks) and toks[i][0] == "word":
+            return None, toks[i][1].strip('"').lower(), i + 1
+        return None
+
+    def _depth0_keyword_positions(
+        self, toks, i: int, end: int, words: set[str],
+    ) -> list[int]:
+        positions: list[int] = []
+        depth = 0
+        k = i
+        while k < end:
+            t = toks[k]
+            if t[1] == "(":
+                depth += 1
+            elif t[1] == ")":
+                depth -= 1
+            elif depth == 0 and t[0] == "word" and t[1].lower() in words:
+                positions.append(k)
+            k += 1
+        return positions
+
+    def _recurse_subqueries(
+        self, toks, i: int, end: int, aliases, ctes: set[str], outer,
+    ) -> None:
+        k = i
+        while k < end:
+            if toks[k][1] == "(":
+                close = self._matching_paren(toks, k)
+                inner_first = next(
+                    (x for x in range(k + 1, close) if toks[x][0] == "word"), None,
+                )
+                if self._match(toks, inner_first or -1, "select", "with", "values"):
+                    self.scan_statement(
+                        toks, k + 1, close,
+                        outer={**outer, **aliases}, ctes=ctes,
+                    )
+                    k = close + 1
+                    continue
+                # 普通表达式括号：继续向内走，捕获 `OR (SELECT ...)` 等嵌套
+            k += 1
+
+    # ── 限定列 alias.column ────────────────────────────────────────────
+
+    def _resolve_qualifier(
+        self, q: str, aliases, ctes: set[str], outer,
+    ) -> tuple[str, str | None]:
+        ql = q.lower()
+        if ql == "guliangiam" or ql == "excluded":
+            # schema 限定的表名片段 / ON CONFLICT 的 EXCLUDED 伪关系
+            return ("virtual", None) if ql == "excluded" else ("schema", None)
+        if ql in ctes or (ql in aliases and aliases[ql][0] == "virt"):
+            return ("virtual", None)
+        if ql in aliases:
+            return aliases[ql]
+        if ql in outer:
+            return outer[ql]
+        # 直接用基表全名做限定（notification_deliveries.id）
+        if ql in self.refs:
+            return ("phys", ql)
+        # 未知限定符（跨 Go 片段别名等）：不虚构基表
+        return ("unknown", None)
+
+    def _scan_dotted_range(
+        self, toks, i: int, end: int, aliases, ctes: set[str], outer,
+    ) -> None:
+        k = i
+        while k < end:
+            if toks[k][1] == "(":
+                close = self._matching_paren(toks, k)
+                inner_first = next(
+                    (x for x in range(k + 1, close) if toks[x][0] == "word"), None,
+                )
+                if self._match(toks, inner_first or -1, "select", "with", "values"):
+                    k = close + 1  # 已作为独立块递归解析
+                    continue
+                self._scan_dotted_range(toks, k + 1, close, aliases, ctes, outer)
+                k = close + 1
+                continue
+            if (
+                toks[k][0] == "word"
+                and k + 2 < end
+                and toks[k + 1][1] == "."
+                and toks[k + 2][0] == "word"
+            ):
+                kind, table = self._resolve_qualifier(
+                    toks[k][1], aliases, ctes, outer,
+                )
+                if kind == "phys" and table:
+                    self.add(table, toks[k + 2][1].lower())
+                k += 3
+                continue
+            k += 1
+
+    # ── SELECT 投影的非限定列 ──────────────────────────────────────────
+
+    def _scan_select_projection(
+        self, toks, select_i: int, end: int, aliases, ctes: set[str],
+    ) -> None:
+        depth = 0
+        from_i: int | None = None
+        k = select_i + 1
+        while k < end:
+            t = toks[k]
+            if t[1] == "(":
+                depth += 1
+            elif t[1] == ")":
+                depth -= 1
+            elif depth == 0 and self._is_word(t, "from"):
+                from_i = k
+                break
+            k += 1
+        proj_end = from_i if from_i is not None else end
+
+        # 按 depth-0 逗号切投影项
+        parts: list[tuple[int, int]] = []
+        pstart = select_i + 1
+        depth = 0
+        k = pstart
+        while k < proj_end:
+            t = toks[k]
+            if t[1] == "(":
+                depth += 1
+            elif t[1] == ")":
+                depth -= 1
+            elif t[1] == "," and depth == 0:
+                parts.append((pstart, k))
+                pstart = k + 1
+            k += 1
+        parts.append((pstart, proj_end))
+
+        phys_tables = {t for kind, t in aliases.values() if kind == "phys" and t}
+        sole = next(iter(phys_tables)) if len(phys_tables) == 1 else None
+        # 关系名/CTE 名即使裸出现（如函数别名整行 d::date）也不能当列
+        exclude = set(aliases) | set(ctes)
+        for a, b in parts:
+            self._consume_projection_item(toks, a, b, sole, exclude)
+
+    def _consume_projection_item(
+        self, toks, a: int, b: int, sole: str | None, exclude: set[str],
+    ) -> None:
+        # 找投影项顶层 AS：AS 右侧是输出别名，整段不采集。
+        depth = 0
+        as_i: int | None = None
+        k = a
+        while k < b:
+            t = toks[k]
+            if t[1] == "(":
+                depth += 1
+            elif t[1] == ")":
+                depth -= 1
+            elif depth == 0 and self._is_word(t, "as"):
+                as_i = k
+                break
+            k += 1
+        expr_end = as_i if as_i is not None else b
+        self._consume_unqualified_idents(toks, a, expr_end, sole, exclude)
+
+    def _consume_unqualified_idents(
+        self,
+        toks,
+        a: int,
+        b: int,
+        sole: str | None,
+        exclude: set[str] | frozenset[str] = frozenset(),
+    ) -> None:
+        if not sole:
+            return
+        k = a
+        while k < b:
+            t = toks[k]
+            if t[1] == "(":
+                close = self._matching_paren(toks, k)
+                inner_first = next(
+                    (x for x in range(k + 1, close) if toks[x][0] == "word"), None,
+                )
+                if self._match(toks, inner_first or -1, "select", "with", "values"):
+                    k = close + 1  # 独立子查询块
+                    continue
+                self._consume_unqualified_idents(toks, k + 1, close, sole, exclude)
+                k = close + 1
+                continue
+            if t[0] == "word":
+                w = t[1].lower()
+                # EXTRACT(HOUR FROM col)：跳过字段名参数，但继续扫描其余部分
+                if w == "extract" and k + 1 < b and toks[k + 1][1] == "(":
+                    close = self._matching_paren(toks, k + 1)
+                    field_i = next(
+                        (x for x in range(k + 2, close) if toks[x][0] == "word"), None,
+                    )
+                    if field_i is not None:
+                        self._consume_unqualified_idents(
+                            toks, field_i + 1, close, sole, exclude,
+                        )
+                    k = close + 1
+                    continue
+                # a.b 形式交由限定列扫描处理
+                if k + 1 < b and toks[k + 1][1] == ".":
+                    k += 3
+                    continue
+                if k > a and toks[k - 1][1] == ".":
+                    k += 1
+                    continue
+                # ::type 里的类型名
+                if k > a and toks[k - 1][1] == "::":
+                    k += 1
+                    continue
+                # 函数名
+                if k + 1 < b and toks[k + 1][1] == "(":
+                    k += 1
+                    continue
+                if (
+                    w in _SQL_HARD_KEYWORDS
+                    or w in _SQL_TYPE_WORDS
+                    or w in exclude
+                    or w in _SQL_EXTRACT_FIELDS
+                    or w in _SQL_BUILTIN_NO_PAREN
+                ):
+                    k += 1
+                    continue
+                self.add(sole, w)
+            k += 1
+
+    # ── UPDATE/DELETE 的 SET/WHERE/RETURNING 非限定列 ─────────────────
+
+    def _scan_update_delete_unqualified(
+        self, toks, i: int, end: int, table: str, aliases, ctes: set[str],
+    ) -> None:
+        set_i = where_i = returning_i = from_i = None
+        depth = 0
+        k = i
+        while k < end:
+            t = toks[k]
+            if t[1] == "(":
+                depth += 1
+            elif t[1] == ")":
+                depth -= 1
+            elif depth == 0 and t[0] == "word":
+                w = t[1].lower()
+                if w == "set" and set_i is None and self._match(toks, i, "update"):
+                    set_i = k
+                elif w == "where" and where_i is None:
+                    where_i = k
+                elif w == "returning" and returning_i is None:
+                    returning_i = k
+                elif w == "from" and from_i is None and self._match(toks, i, "update"):
+                    from_i = k
+            k += 1
+
+        def _collect_set_left_names(a: int, b: int) -> None:
+            # SET 赋值按 depth-0 逗号分隔；每个赋值段的第一个标识符是目标列。
+            # CASE/WHEN 内部的比较（如 $1::text = 'x'）不能误判为 SET 列。
+            paren = 0
+            boundary = True
+            p = a
+            while p < b:
+                tt = toks[p]
+                if tt[1] == "(":
+                    paren += 1
+                elif tt[1] == ")":
+                    paren -= 1
+                elif tt[1] == "," and paren == 0:
+                    boundary = True
+                elif boundary and paren == 0 and tt[0] == "word":
+                    if p + 2 < b and toks[p + 1][1] == ".":
+                        col = toks[p + 2][1].lower()
+                    else:
+                        col = tt[1].lower()
+                    if col not in _SQL_HARD_KEYWORDS and col not in _SQL_TYPE_WORDS:
+                        self.add(table, col)
+                    boundary = False
+                p += 1
+
+        exclude = set(aliases) | set(ctes)
+        if set_i is not None:
+            set_end = where_i if where_i is not None else (
+                returning_i if returning_i is not None else end
+            )
+            _collect_set_left_names(set_i + 1, set_end)
+        if returning_i is not None:
+            self._consume_unqualified_idents(
+                toks, returning_i + 1, end, table, exclude,
+            )
+        # 仅当没有额外 FROM 关系时才采集 WHERE 裸列（多关系时存在歧义，
+        # 限定列仍由 _scan_dotted_range 完整覆盖）。
+        if where_i is not None and from_i is None:
+            w_end = returning_i if returning_i is not None else end
+            self._consume_unqualified_idents(
+                toks, where_i + 1, w_end, table, exclude,
+            )
+
+
+def _scan_sql_text(sql: str, refs: dict[str, set[str]] | None = None) -> dict[str, set[str]]:
+    """扫描一段 SQL（可含多条分号分隔语句），返回 {table_short: set(col)}。"""
+    scanner = _InfraSqlScopeScanner(refs)
+    toks = _tokenize_sql(sql)
+    starts = [0]
+    depth = 0
+    for idx, tok in enumerate(toks):
+        if tok[1] == "(":
+            depth += 1
+        elif tok[1] == ")":
+            depth -= 1
+        elif tok[1] == ";" and depth == 0:
+            starts.append(idx + 1)
+    for start in starts:
+        scanner.scan_statement(toks, start, len(toks))
+    return scanner.refs
+
 
 def _scan_sql_files() -> dict[str, set[str]]:
-    """扫描 internal/infra/postgres/**/sql*.go 提取 {table_short: set(col_names)}."""
+    """扫描 internal/infra/postgres/**/sql*.go 提取 {table_short: set(col_names)}。
+
+    只解析 Go 字符串字面量中的 SQL，并通过 _InfraSqlScopeScanner 识别
+    CTE/子查询/表别名/投影别名的作用域。
+    """
     refs: dict[str, set[str]] = {}
     for fp in INFRA_POSTGRES.rglob("sql*.go"):
         if fp.name.endswith("_test.go"):
             continue
-        text = fp.read_text()
-        tables_found: set[str] = set()
-        for m in _TABLE_REF_RE.finditer(text):
-            tables_found.add(m.group(1))
-        # 对每个命中的表，从 SELECT / INSERT / UPDATE 列表里粗提取列名
-        for tshort in tables_found:
-            if tshort not in refs:
-                refs[tshort] = set()
-            # SELECT cols FROM guliangiam.{tshort} / INSERT INTO ... VALUES
-            for colmatch in re.finditer(
-                rf"SELECT\s+([\w\s,]+?)\s+FROM\s+\"?guliangiam\"?\.{tshort}",
-                text, re.IGNORECASE,
-            ):
-                for c in re.split(r"[,\s]+", colmatch.group(1).strip()):
-                    if c and c.lower() not in ("distinct", "*") and not c.startswith(("COUNT", "SUM", "AVG", "MIN", "MAX", "DISTINCT")):
-                        if c[0].isupper() or c == c.upper():  # 聚合函数跳过
-                            continue
-                        refs[tshort].add(c)
-            for colmatch in re.finditer(
-                rf"INSERT\s+INTO\s+\"?guliangiam\"?\.{tshort}\s*\(([^)]+)\)",
-                text, re.IGNORECASE,
-            ):
-                for c in re.split(r"[,\s]+", colmatch.group(1).strip()):
-                    refs[tshort].add(c)
+        text = fp.read_text(encoding="utf-8")
+        for literal in _extract_go_sql_literals(text):
+            _scan_sql_text(literal, refs)
     return refs
 
 
