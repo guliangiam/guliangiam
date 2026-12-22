@@ -3,6 +3,7 @@ package postgres
 import (
 	"context"
 	"hash/fnv"
+	"math"
 	"time"
 
 	apperrors "github.com/guliangiam/guliangiam/internal/platform/errors"
@@ -115,5 +116,18 @@ func (p *AdvisoryLockProvider) connectAdvisoryLockConn(ctx context.Context, conn
 func advisoryKey(name string) int64 {
 	h := fnv.New64a()
 	_, _ = h.Write([]byte(name))
-	return int64(h.Sum64()) //nolint:gosec // G115: two's complement wrap is the intended, stable key mapping
+	return uint64ToInt64AdvisoryKey(h.Sum64())
+}
+
+// uint64ToInt64AdvisoryKey 把 FNV 的 uint64 哈希按二进制补码稳定重解释为
+// PostgreSQL advisory lock 需要的有符号 int64。这是刻意的「位重解释」（哈希键
+// 只要求稳定、分布均匀），不是可能出错的数值收窄；拆成独立函数并用边界向量锁定
+// 它与历史 int64(sum) 逐位一致（gosec G115）。
+func uint64ToInt64AdvisoryKey(sum uint64) int64 {
+	if sum <= math.MaxInt64 {
+		return int64(sum)
+	}
+	// 最高位置 1：先清掉符号位得到 [0,MaxInt64] 的 low，再在有符号空间减去 2^63
+	// （math.MaxInt64+1）。全程落在 int64 可表示区间，结果等同二补码回绕。
+	return int64(sum&math.MaxInt64) - math.MaxInt64 - 1
 }
