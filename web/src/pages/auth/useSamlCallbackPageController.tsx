@@ -29,8 +29,9 @@ export type SamlCallbackPageControllerState =
 /**
  * Completes the SP-initiated SAML browser callback.
  *
- * The old implementation posted `samlResponse` to `/api/v1/auth/login`, whose
- * request type has no such field, so the payload was silently dropped. It now
+ * The old implementation posted `samlResponse` to the legacy /api/v1/auth/login
+ * endpoint, whose request type has no such field, so the payload was silently
+ * dropped. It now
  * forwards the IdP form fields to the dedicated SP ACS, which verifies the
  * assertion, consumes the one-time state and answers 303 with the session
  * cookie.

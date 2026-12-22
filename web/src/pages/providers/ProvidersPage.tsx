@@ -452,7 +452,7 @@ export default function ProvidersPage() {
             return (
               <Space size={0}>
                 {record.source === "unified" ? (
-                  <PermissionGuard action="providers:write" resource="providers" fallback={null}>
+                  <PermissionGuard {...providerSourceWritePermission("unified")} fallback={null}>
                     <Button
                       type="link"
                       size="small"
