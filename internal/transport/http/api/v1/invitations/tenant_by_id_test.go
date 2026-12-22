@@ -2,12 +2,13 @@ package invitations
 
 import (
 	"context"
-	"github.com/guliangiam/guliangiam/internal/platform/clock"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"testing"
 	"time"
+
+	"github.com/guliangiam/guliangiam/internal/platform/clock"
 
 	"github.com/go-chi/chi/v5"
 	appinvitations "github.com/guliangiam/guliangiam/internal/app/invitations"

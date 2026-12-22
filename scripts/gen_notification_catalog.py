@@ -16,6 +16,7 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import subprocess
 import sys
 from pathlib import Path
 
@@ -132,12 +133,28 @@ var catalogEntries = []CatalogEntry{
     return header + "\n".join(lines) + "\n" + footer
 
 
+def _gofmt(text: str) -> str:
+    """把渲染出的 Go 源码交给 gofmt，使生成物本身就是 gofmt 结果。
+
+    与 gen_domain_constants.py / gen_crypto_capabilities.py 同一约定：模板
+    手工对齐永远不等于 gofmt 输出；Go format check（gofmt -l .）与生成物
+    零差异门禁必须同时为绿，生成器在落盘/比对前统一格式化。
+    """
+    try:
+        proc = subprocess.run(["gofmt"], input=text, capture_output=True, text=True, check=False)
+    except FileNotFoundError as exc:
+        raise RuntimeError("未找到 gofmt：生成物必须等于 gofmt 输出，请安装 Go 工具链") from exc
+    if proc.returncode != 0:
+        raise RuntimeError(f"gofmt 失败：{proc.stderr.strip()}")
+    return proc.stdout
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--check", action="store_true", help="只校验零差异，不写文件")
     args = parser.parse_args()
 
-    rendered = render()
+    rendered = _gofmt(render())
     if args.check:
         if not TARGET.exists():
             print(f"FAIL: 缺少生成物 {TARGET.relative_to(ROOT)}")

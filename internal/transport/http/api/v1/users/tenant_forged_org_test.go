@@ -3,7 +3,6 @@ package users
 import (
 	"bytes"
 	"context"
-	"github.com/guliangiam/guliangiam/internal/platform/clock"
 	"io"
 	"mime/multipart"
 	"net/http"
@@ -13,6 +12,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/guliangiam/guliangiam/internal/platform/clock"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"

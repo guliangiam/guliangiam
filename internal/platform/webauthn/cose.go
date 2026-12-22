@@ -5,6 +5,7 @@ import (
 	"crypto/elliptic"
 	"crypto/x509"
 	"encoding/binary"
+	"math"
 	"math/big"
 
 	apperrors "github.com/guliangiam/guliangiam/internal/platform/errors"
@@ -135,6 +136,23 @@ func (r *cborReader) readByte() (byte, error) {
 	return b, nil
 }
 
+// checkedLength 校验一个 CBOR definite-length（uint64）不超过读取器剩余字节，
+// 并返回可安全用于 make/切片/推进游标的 int 长度。
+//
+// 它集中处理 G115 整数收窄：先用 math.MaxInt 支配 uint64→int 转换；随后在纯
+// int 空间比较 n 与剩余长度 len(buf)-pos——若游标已越界，剩余为负，而 n>=0，
+// 必然判定超长，因此不会产生负下标切片。ok=false 时调用方按各自语义拒绝。
+func (r *cborReader) checkedLength(length uint64) (n int, ok bool) {
+	if length > math.MaxInt {
+		return 0, false
+	}
+	n = int(length)
+	if n > len(r.buf)-r.pos {
+		return 0, false
+	}
+	return n, true
+}
+
 // readLength 读取主类型低 5 位的附加信息与随后的长度/值。
 func (r *cborReader) readLength(info byte) (uint64, error) {
 	switch {
@@ -238,12 +256,13 @@ func (r *cborReader) readByteString() ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	if length > uint64(len(r.buf)-r.pos) {
+	n, ok := r.checkedLength(length)
+	if !ok {
 		return nil, apperrors.NewInternal("CBOR byte string exceeds input length")
 	}
-	out := make([]byte, length)
-	copy(out, r.buf[r.pos:r.pos+int(length)])
-	r.pos += int(length)
+	out := make([]byte, n)
+	copy(out, r.buf[r.pos:r.pos+n])
+	r.pos += n
 	return out, nil
 }
 
@@ -262,10 +281,11 @@ func (r *cborReader) skip() error {
 		if err != nil {
 			return err
 		}
-		if length > uint64(len(r.buf)-r.pos) {
+		n, ok := r.checkedLength(length)
+		if !ok {
 			return apperrors.NewInternal("CBOR string exceeds input length")
 		}
-		r.pos += int(length)
+		r.pos += n
 		return nil
 	case 4, 5: // array / map: 跳过嵌套结构，例如 attestationObject 的 attStmt
 		entries, err := r.readLength(initial & 0x1f)
@@ -273,7 +293,7 @@ func (r *cborReader) skip() error {
 			return err
 		}
 		// 每个元素至少占 1 字节，条目数不可能超过剩余长度（也避免 2*entries 溢出）。
-		if entries > uint64(len(r.buf)-r.pos) {
+		if _, ok := r.checkedLength(entries); !ok {
 			return apperrors.NewInternal("CBOR container exceeds input length")
 		}
 		count := entries

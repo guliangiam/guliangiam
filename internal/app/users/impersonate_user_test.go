@@ -3,9 +3,10 @@ package users
 import (
 	"context"
 	"errors"
-	"github.com/guliangiam/guliangiam/internal/platform/clock"
 	"testing"
 	"time"
+
+	"github.com/guliangiam/guliangiam/internal/platform/clock"
 
 	appuow "github.com/guliangiam/guliangiam/internal/app/uow"
 	appdomain "github.com/guliangiam/guliangiam/internal/domain/applications"

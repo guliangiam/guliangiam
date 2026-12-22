@@ -1,6 +1,8 @@
 package config
 
 import (
+	"math"
+	"strconv"
 	"testing"
 	"time"
 )
@@ -30,6 +32,52 @@ func TestPostgresPoolBounds(t *testing.T) {
 	t.Setenv("POSTGRES_MIN_CONNS", "3")
 	if got := PostgresPoolMin(); got != 3 {
 		t.Errorf("PostgresPoolMin() = %d, want 3", got)
+	}
+}
+
+// TestInt32FromEnv_Bounds 钉死 G115 修复后的完整双向钳位：合法值原样返回，
+// 超过 int32 上/下界（含负向超大值）分别钳到 MaxInt32/MinInt32，绝不回绕。
+// 越界字面量需要 64 位 int 承载；32 位平台上 int 与 int32 等宽，越界输入在
+// 解析阶段就不存在，故该部分断言仅在 64 位执行。
+func TestInt32FromEnv_Bounds(t *testing.T) {
+	base := []struct {
+		name string
+		n    int
+		want int32
+	}{
+		{"zero", 0, 0},
+		{"positive", 17, 17},
+		{"negative-within-range", -5, -5},
+		{"max-int32", math.MaxInt32, math.MaxInt32},
+		{"min-int32", math.MinInt32, math.MinInt32},
+	}
+	for _, tc := range base {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := int32FromEnv(tc.n); got != tc.want {
+				t.Errorf("int32FromEnv(%d) = %d, want %d", tc.n, got, tc.want)
+			}
+		})
+	}
+
+	if strconv.IntSize != 64 {
+		t.Skip("overflow-beyond-int32 cases require 64-bit int")
+	}
+	overflow := []struct {
+		name string
+		n    int
+		want int32
+	}{
+		{"above-max", math.MaxInt32 + 1, math.MaxInt32},
+		{"far-above-max", math.MaxInt32 + 100000, math.MaxInt32},
+		{"below-min", math.MinInt32 - 1, math.MinInt32},
+		{"far-below-min", math.MinInt32 - 100000, math.MinInt32},
+	}
+	for _, tc := range overflow {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := int32FromEnv(tc.n); got != tc.want {
+				t.Errorf("int32FromEnv(%d) = %d, want clamp %d", tc.n, got, tc.want)
+			}
+		})
 	}
 }
 
