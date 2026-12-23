@@ -178,3 +178,74 @@ func TestGovernanceValidationErrorsAnswer422WithFieldDetails(t *testing.T) {
 		assert.Contains(t, allowed, "email")
 	})
 }
+
+// 本批其余 400→422 站点经真实 chi 路由 + route.WriteError 后的信封契约：
+// 模板创建渠道闭集、策略数组项渠道（带 index）、预览链接协议相对形态。
+func TestRemainingSemanticRoutesAnswer422WithFieldDetails(t *testing.T) {
+	// Preview 只读渲染链会把 UOW 断言为 NotificationCoreUoW 并解析模板；
+	// 这里传 nil UOW 使 core 降级为 nil（Preview 的 comma-ok 分支），
+	// 链接校验在任何台账访问之前返回 422。模板/策略用例同样在事务前拒绝。
+	publisher := apppkg.NewPublisher(replayClock{}, platformuuid.V7Generator{}, nil, nil, nil, "", nil)
+	service := apppkg.Service{
+		Clock:     replayClock{},
+		UUID:      platformuuid.V7Generator{},
+		Publisher: publisher,
+	}
+	router := testRouter()
+	RegisterChiRoutes(router, NewHandler(service, appusernotifications.Service{}))
+
+	cases := []struct {
+		name       string
+		method     string
+		target     string
+		body       string
+		wantField  string
+		wantReason string
+		wantIndex  *float64
+	}{
+		{
+			name:       "create template unsupported channel",
+			method:     http.MethodPost,
+			target:     "/api/v1/notification-templates",
+			body:       `{"eventType":"tickets.created","channel":"fax"}`,
+			wantField:  "channel",
+			wantReason: "unsupported_notification_channel",
+		},
+		{
+			name:       "policy unsupported item channel",
+			method:     http.MethodPut,
+			target:     "/api/v1/notification-channel-policies/notifications.broadcast.sent",
+			body:       `{"enabled":true,"items":[{"channel":"fax"}]}`,
+			wantField:  "items[0].channel",
+			wantReason: "unsupported_notification_channel",
+			wantIndex:  floatPtr(0),
+		},
+		{
+			name:       "preview protocol-relative link",
+			method:     http.MethodPost,
+			target:     "/api/v1/notification-templates/preview",
+			body:       `{"eventKey":"tickets.created","link":"//evil.example.com/x"}`,
+			wantField:  "link",
+			wantReason: "protocol_relative_link_forbidden",
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			rec := doManagementJSON(t, router, tc.method, tc.target, tc.body)
+
+			require.Equal(t, http.StatusUnprocessableEntity, rec.Code, rec.Body.String())
+			var envelope managementErrorEnvelope
+			require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &envelope), rec.Body.String())
+			assert.Equal(t, "unprocessable_entity", envelope.Error.Code)
+			require.NotNil(t, envelope.Error.Details)
+			assert.Equal(t, tc.wantField, envelope.Error.Details["field"])
+			assert.Equal(t, tc.wantReason, envelope.Error.Details["reason"])
+			if tc.wantIndex != nil {
+				assert.Equal(t, *tc.wantIndex, envelope.Error.Details["index"])
+			}
+		})
+	}
+}
+
+func floatPtr(v float64) *float64 { return &v }
