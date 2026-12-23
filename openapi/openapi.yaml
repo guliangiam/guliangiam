@@ -8960,6 +8960,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/OperationStatusResponse'
+        '422':
+          $ref: '#/components/responses/ErrorResponse'
         '500':
           $ref: '#/components/responses/ErrorResponse'
   /api/v1/me/notifications:
@@ -9802,6 +9804,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/NotificationTemplate'
+        '422':
+          $ref: '#/components/responses/ErrorResponse'
         '500':
           $ref: '#/components/responses/ErrorResponse'
     get:
@@ -9863,6 +9867,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/NotificationPreviewResult'
+        '422':
+          $ref: '#/components/responses/ErrorResponse'
         '500':
           $ref: '#/components/responses/ErrorResponse'
   /api/v1/notification-templates/{id}:
@@ -9918,6 +9924,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/OperationStatusResponse'
+        '422':
+          $ref: '#/components/responses/ErrorResponse'
         '500':
           $ref: '#/components/responses/ErrorResponse'
   /api/v1/notification-templates/{id}/versions/{versionId}/publish:
@@ -9945,6 +9953,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/OperationStatusResponse'
+        '422':
+          $ref: '#/components/responses/ErrorResponse'
         '500':
           $ref: '#/components/responses/ErrorResponse'
   /api/v1/notification-templates/{id}/versions/{versionId}/retire:
@@ -9972,6 +9982,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/OperationStatusResponse'
+        '422':
+          $ref: '#/components/responses/ErrorResponse'
         '500':
           $ref: '#/components/responses/ErrorResponse'
   /api/v1/notification-templates/{id}/versions/{versionId}/submit:
@@ -9999,6 +10011,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/OperationStatusResponse'
+        '422':
+          $ref: '#/components/responses/ErrorResponse'
         '500':
           $ref: '#/components/responses/ErrorResponse'
   /api/v1/notifications:
@@ -10021,6 +10035,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/OperationStatusResponse'
+        '422':
+          $ref: '#/components/responses/ErrorResponse'
         '500':
           $ref: '#/components/responses/ErrorResponse'
     get:
@@ -12664,6 +12680,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/PaginatedResponse'
+        '422':
+          $ref: '#/components/responses/ErrorResponse'
         '500':
           $ref: '#/components/responses/ErrorResponse'
   /api/v1/privacy/consents/{purpose}/withdraw:

@@ -334,19 +334,46 @@ func validateRelativeLink(link string) error {
 		return apperrors.NewInvalidArgumentf("notification link %q contains forbidden characters", link)
 	}
 	if !strings.HasPrefix(link, "/") {
-		return apperrors.NewInvalidArgumentf("notification link %q must be a relative path", link)
+		// 422 语义分支（开发规范 4.14.1）：链接可解析但不满足「单斜杠相对路径」
+		// 规则；调用方改成相对路径即可。区别于 CRLF/反斜杠等注入形态（上方 400）。
+		return apperrors.NewWithMeta(apperrors.CodeUnprocessableEntity,
+			fmt.Sprintf("notification link %q must be a relative path", link),
+			map[string]any{
+				detailKeyField:  detailFieldLink,
+				detailKeyValue:  link,
+				detailKeyReason: "link_must_be_relative_path",
+				"expected":      "relative path starting with a single '/'",
+			})
 	}
 	if strings.HasPrefix(link, "//") {
-		return apperrors.NewInvalidArgumentf("notification link %q must not be protocol-relative", link)
+		// 422 语义分支：协议相对 URL（//host）会继承当前协议并指向外域，
+		// 改成单斜杠站内路径即可。
+		return apperrors.NewWithMeta(apperrors.CodeUnprocessableEntity,
+			fmt.Sprintf("notification link %q must not be protocol-relative", link),
+			map[string]any{
+				detailKeyField:  detailFieldLink,
+				detailKeyValue:  link,
+				detailKeyReason: "protocol_relative_link_forbidden",
+			})
 	}
 	lowered := strings.ToLower(link)
 	for _, scheme := range []string{"javascript:", "data:", "vbscript:", "file:"} {
 		if strings.Contains(lowered, scheme) {
+			// 注入形态保持 400：禁用 scheme 属于不可接受的输入内容，而非可通过
+			// 调整字段满足的业务规则（开发规范 4.14.1 口径）。
 			return apperrors.NewInvalidArgumentf("notification link %q uses a forbidden scheme", link)
 		}
 	}
 	if strings.Contains(link, "://") {
-		return apperrors.NewInvalidArgumentf("notification link %q must not be absolute", link)
+		// 422 语义分支：以斜杠开头但内嵌绝对 URL（如 /redirect?to=https://…），
+		// 属于跨字段/格式矛盾；调用方移除绝对地址即可。
+		return apperrors.NewWithMeta(apperrors.CodeUnprocessableEntity,
+			fmt.Sprintf("notification link %q must not be absolute", link),
+			map[string]any{
+				detailKeyField:  detailFieldLink,
+				detailKeyValue:  link,
+				detailKeyReason: "absolute_link_forbidden",
+			})
 	}
 	return nil
 }

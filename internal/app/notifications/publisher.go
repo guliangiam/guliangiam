@@ -601,7 +601,17 @@ func (p *Publisher) PublishDirect(ctx context.Context, request DirectSendRequest
 	}
 	channel := request.Channel
 	if !channel.IsExternal() {
-		return nil, apperrors.NewInvalidArgument("direct send requires an external channel; in-app messages must be published")
+		// 422 语义校验（开发规范 4.14.1）：请求已绑定，但直发运维口的跨字段规则
+		// 要求外部 provider 渠道；in-app 站内信必须走 Publish 写收件箱。调用方
+		// 更换 channel 或改走发布接口即可成功。details 给出合法外部渠道闭集。
+		return nil, apperrors.NewWithMeta(apperrors.CodeUnprocessableEntity,
+			"direct send requires an external channel; in-app messages must be published",
+			map[string]any{
+				detailKeyField:   detailFieldChannel,
+				detailKeyValue:   string(channel),
+				detailKeyReason:  "external_channel_required_for_direct_send",
+				detailKeyAllowed: externalChannelValues(),
+			})
 	}
 	recipients := make([]string, 0, len(request.Recipients))
 	for _, recipient := range request.Recipients {

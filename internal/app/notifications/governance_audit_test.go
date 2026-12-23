@@ -266,3 +266,113 @@ func TestSendTestNonExternalChannelReturns422FieldDetail(t *testing.T) {
 		})
 	}
 }
+
+// assertSemantic422 断言错误是 422 语义错误且 details 三元组（field/value/reason）
+// 落在 Meta（HTTP 层原样序列化到 error.details）。
+func assertSemantic422(t *testing.T, err error, field, value, reason string) *apperrors.Error {
+	t.Helper()
+	require.Error(t, err)
+	var appErr *apperrors.Error
+	require.True(t, errors.As(err, &appErr), "want *errors.Error, got %T: %v", err, err)
+	assert.Equal(t, apperrors.CodeUnprocessableEntity, appErr.Code)
+	assert.Equal(t, field, appErr.Meta["field"])
+	assert.Equal(t, value, appErr.Meta["value"])
+	assert.Equal(t, reason, appErr.Meta["reason"])
+	return appErr
+}
+
+// 其余残留 400 站点按 4.14.1 改 422 后的字段级 details 契约：
+// 模板渠道、策略项渠道、订阅项渠道、直发跨字段规则、模板动作闭集。
+func TestRemainingSemanticSitesReturn422WithFieldDetails(t *testing.T) {
+	const orgID = "11111111-1111-1111-1111-111111111111"
+
+	t.Run("create template unsupported channel", func(t *testing.T) {
+		service, _ := newGovernanceService()
+		_, err := service.CreateTemplate(context.Background(), CreateTemplateCommand{
+			OrganizationID: orgID,
+			EventType:      "tickets.created",
+			Channel:        "fax",
+		})
+		appErr := assertSemantic422(t, err, "channel", "fax", "unsupported_notification_channel")
+		assert.NotContains(t, appErr.Meta, "index", "标量字段不得带 index")
+		allowed, ok := appErr.Meta["allowed"].([]string)
+		require.True(t, ok)
+		assert.Contains(t, allowed, string(domain.ChannelEmail))
+		assert.Contains(t, allowed, string(domain.ChannelInApp))
+	})
+
+	t.Run("upsert policy unsupported item channel", func(t *testing.T) {
+		service, uoW := newGovernanceService()
+		_, err := service.UpsertChannelPolicy(context.Background(), UpsertChannelPolicyCommand{
+			OrganizationID: orgID,
+			EventType:      "*",
+			Enabled:        true,
+			Items:          []ChannelPolicyItemDTO{{Channel: "fax"}},
+		})
+		appErr := assertSemantic422(t, err, "items[0].channel", "fax", "unsupported_notification_channel")
+		assert.Equal(t, 0, appErr.Meta["index"])
+		assert.Empty(t, uoW.policies.upserted, "渠道非法时不得写入策略")
+	})
+
+	t.Run("update preferences unsupported item channel", func(t *testing.T) {
+		service, _ := newGovernanceService()
+		err := service.UpdateEventPreferences(context.Background(), orgID, "user-1",
+			[]EventPreferenceDTO{{EventType: "tickets.created", Channel: "fax"}}, Actor{})
+		appErr := assertSemantic422(t, err, "items[0].channel", "fax", "unsupported_notification_channel")
+		assert.Equal(t, 0, appErr.Meta["index"])
+	})
+
+	t.Run("direct send in-app channel violates external-only rule", func(t *testing.T) {
+		service, _ := newGovernanceService()
+		service.Publisher = &Publisher{}
+		_, err := service.Publisher.PublishDirect(context.Background(), DirectSendRequest{
+			OrganizationID: orgID,
+			Channel:        domain.ChannelInApp,
+		})
+		appErr := assertSemantic422(t, err, "channel", "inapp", "external_channel_required_for_direct_send")
+		allowed, ok := appErr.Meta["allowed"].([]string)
+		require.True(t, ok)
+		assert.NotContains(t, allowed, string(domain.ChannelInApp))
+		assert.Contains(t, allowed, string(domain.ChannelEmail))
+	})
+
+	t.Run("transition template unsupported action", func(t *testing.T) {
+		base, _ := newGovernanceService()
+		templateRepo := &stubTemplateVersionRepo{version: &domain.TemplateVersion{
+			ID:         "ver-1",
+			TemplateID: "tpl-1",
+		}}
+		base.UOW = &transitionActionUoW{governanceUoW: base.UOW.(*governanceUoW), templates: templateRepo}
+
+		err := base.TransitionTemplateVersion(context.Background(), "explode", orgID, "tpl-1", "ver-1", "", Actor{})
+		appErr := assertSemantic422(t, err, "action", "explode", "unsupported_template_action")
+		assert.Equal(t, []string{"submit", "publish", "retire"}, appErr.Meta["allowed"])
+	})
+}
+
+// transitionActionUoW 让 TransitionTemplateVersion 走到 action switch：
+// WithinTransaction 把自身（覆盖 NotificationTemplates）作为 tx 传入。
+type transitionActionUoW struct {
+	*governanceUoW
+	templates domain.TemplateRepository
+}
+
+func (u *transitionActionUoW) WithinTransaction(ctx context.Context, fn func(context.Context, appuow.UnitOfWork) error) error {
+	return fn(ctx, u)
+}
+
+func (u *transitionActionUoW) NotificationTemplates() domain.TemplateRepository {
+	return u.templates
+}
+
+type stubTemplateVersionRepo struct {
+	domain.TemplateRepository
+	version *domain.TemplateVersion
+}
+
+func (r *stubTemplateVersionRepo) GetVersion(_ context.Context, _, versionID string) (*domain.TemplateVersion, error) {
+	if r.version != nil && versionID == r.version.ID {
+		return r.version, nil
+	}
+	return nil, apperrors.NewNotFound("notification template version not found")
+}
