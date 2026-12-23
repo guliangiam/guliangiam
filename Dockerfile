@@ -15,12 +15,16 @@
 #
 # One-click flow (docker compose --profile dev up -d):
 #   1. PostgreSQL starts and passes healthcheck
-#   2. app entrypoint waits for DB, runs migrate up --seed
-#   3. Then execs the server with -migrate flag
+#   2. app entrypoint waits for DB, runs /app/migrate up [--seed] when enabled
+#   3. Then execs /app/server
 #   4. Service ready on :8000
 #
-# Manual migration (production):
-#   docker compose run --rm --no-deps app migrate up --seed
+# Manual migration (production) — bypass the shell entrypoint and invoke the
+# migrate binary directly. The binary CLI is `up [--seed]` (never `migrate up`):
+#   docker compose run --rm --no-deps --entrypoint /app/migrate app up --seed
+# The entrypoint also accepts the compatibility form `app migrate up ...` and
+# peels the leading word via shift, but the direct --entrypoint form is the
+# recommended deterministic path (no DB-wait / auto-migrate side effects).
 # ============================================================
 
 # ---------- Stage 1: Build Frontend ----------
