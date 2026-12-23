@@ -1,7 +1,7 @@
 ---
 doc_id: GL-IAM-OPS-002
 title: 部署、数据库迁移与上线验证
-version: 1.1.0
+version: 1.2.0
 status: draft
 owner: SRE负责人
 approver: null
@@ -37,6 +37,7 @@ classification: internal
 |---|---|---|---|---|
 | 1.0.0 | 2026-12-13 | SRE负责人 | 建立环境前置、Compose/Kubernetes 部署、显式迁移、上线验证和多方言边界 | 待评审 |
 | 1.1.0 | 2026-12-22 | 文档工程师 | 按 ADR-046/ACR-11 增加本地演示 profile、demo-init、演示加载安全闸门与重置边界的目标运维设计；当前尚未实现，不改变默认启动与种子链 | 待评审 |
+| 1.2.0 | 2026-12-24 | SRE负责人 | 部署配置修复落地：entrypoint 兼容分支转发前 shift；k8s.yaml 新增 guliangiam-migrate Job、readiness 改容器内展开 Token 的 exec 探针、JWT Secret 卷挂载 /app/secrets、镜像改 tag@digest 占位；Compose 的 PG/Redis 仅绑 loopback、三个密钥改必填插值、临时签名密钥默认 false（dev profile 覆盖）、Redis 开 AOF+快照；新增 Compose 插值与 --env-file 语义说明；V1 校验清单由 release 脚本重建 | 待评审 |
 
 ## 1. 范围与发布顺序
 
@@ -157,13 +158,14 @@ kubectl --context "$GULIANGIAM_CONTEXT" --namespace "$GULIANGIAM_NAMESPACE" get 
 **操作**：
 
 ```bash
-# Kubernetes：在部署仓库提供独立 Job 清单后执行；当前根 k8s.yaml 不含该 Job。
-# Job 的容器命令为 ["/app/migrate","status"]，环境从 Secret/ConfigMap 引用。
+# Kubernetes：根 k8s.yaml 提供 guliangiam-migrate Job（命令 ["/app/migrate","up"]）；
+# 只读检查可在部署仓库另建命令为 ["/app/migrate","status"] 的一次性 Job，
+# 环境从 Secret/ConfigMap 引用（migrate CLI 读取 DATABASE_URL/POSTGRES_DSN）。
 # Docker Compose（直接覆盖 entrypoint；迁移 DSN 必须由受控 env_file 提供）：
 docker compose run --rm --no-deps --entrypoint /app/migrate app status
 ```
 
-基线 `docker-entrypoint.sh` 的 `migrate` 分支会执行 `/app/migrate "$@"`；若再传入 `migrate up`，实际会多传一个命令字。因此本文使用 `--entrypoint /app/migrate`，不要照旧示例写成 `app migrate up`，除非已核对目标镜像修正了该参数转发。
+当前 `docker-entrypoint.sh` 的兼容分支在转发前执行 `shift` 剥去首个 `migrate` 命令字，因此 `app migrate up ...` 会被正确转发为 `/app/migrate up ...`，不再产生 `migrate migrate up`。生产操作仍统一使用 `--entrypoint /app/migrate` 直接调用二进制：路径确定，不经过入口的等待数据库与自动迁移分支，也不依赖镜像内 shell 入口的参数转发。
 
 **预期结果**：输出的结构/数据版本连续，且与发布说明一致；没有未知新版本或 checksum 错误。
 
@@ -190,7 +192,9 @@ docker compose run --rm --no-deps --entrypoint /app/migrate app status
 **操作**：
 
 ```bash
-# 独立 Kubernetes Job：命令 ["/app/migrate","up"]，不添加 --seed。
+# Kubernetes：apply 根 k8s.yaml 中的 guliangiam-migrate Job
+# （batch/v1，backoffLimit: 0，restartPolicy: Never，activeDeadlineSeconds: 600，
+# 命令 ["/app/migrate","up"]，不添加 --seed）；apply 前替换 tag@digest 占位并创建 Secret。
 # 或显式 Compose 执行（前提同步骤 C）：
 docker compose run --rm --no-deps --entrypoint /app/migrate app up
 
@@ -283,32 +287,45 @@ docker compose logs --tail=200 app
 
 ## 5. Docker Compose 的开发与生产差异
 
-[代码事实] 当前根 Compose 提供 PostgreSQL 18、Redis 8、app、持久卷和健康检查；默认与 `dev` profile 均映射数据库/Redis 宿主端口，`dev` 还会关闭应用只读根文件系统并暴露 Delve 端口。文件注释所述“生产不暴露端口”并未由当前 `ports` 配置自动实现。
+[代码事实] 当前根 `docker-compose.yml` 提供 PostgreSQL 18、Redis 8、`app`、`app-dev` override、持久卷和健康检查。PostgreSQL 与 Redis 的宿主机端口在所有 profile 下都只绑定 `127.0.0.1`（`127.0.0.1:5432:5432`、`127.0.0.1:6379:6379`），仅供本机工具访问；容器之间经 `data`/`backend` 网络以服务名通信。`dev` profile 的 `app-dev` 关闭应用只读根文件系统、暴露 Delve 端口，并把 `ALLOW_EPHEMERAL_SIGNING_KEYS` 覆盖为 `true`；基础 `app` 服务该变量的插值默认是 `false`。Redis 同时开启 AOF（`appendonly yes`、`appendfsync everysec`）与 RDB 快照策略（`3600 1 300 100 60 10000`）并持久化到命名卷。
 
 因此：
 
-- `docker compose --profile dev up -d` 只用于隔离的本地开发；不得把该端口、默认 Redis 口令、开发加密密钥、临时 JWT 密钥或管理员哨兵带入生产。
-- 默认 `AUTO_MIGRATE=true`、`AUTO_SEED=true` 是 Compose 层默认值，不是裸服务默认值。非生产使用前仍应确认 `.env` 覆盖关系。
-- 生产应使用经过评审的独立 override/部署仓库：不暴露 DB/Redis、固定镜像 digest、`APP_ENV=production`、两个自动开关为 false、Secret 注入、只读根文件系统、资源限制、备份和日志轮转。
+- `docker compose --profile dev up -d` 只用于隔离的本地开发；先 `cp .env.docker.example .env` 并填好必填插值；不得把开发口令、开发加密密钥、临时 JWT 密钥或管理员哨兵带入生产。
+- 默认 `AUTO_MIGRATE=true`、`AUTO_SEED=true` 是 Compose 层默认值，不是裸服务默认值；生产必须在 `.env.production` 显式置为 `false` 并走 §4.5 的独立迁移。
+- 生产应使用经过评审的独立 override/部署仓库：DB/Redis 不向 loopback 之外的地址发布、固定镜像 digest、`APP_ENV=production`、两个自动开关为 false、Secret 注入、只读根文件系统、资源限制、备份和日志轮转。
 - `docker compose down` 不删除命名卷，但 `down -v`、清理卷和重置脚本会删除数据；未经单独批准和备份禁止执行。
+
+### 5.1 Compose 变量插值与 `--env-file` 语义
+
+- Compose 解析 YAML 时，用「外壳环境变量 + `--env-file` 指定文件（缺省为项目目录 `./.env`）」对 Compose 文件中的 `${VAR}` 做插值。服务级 `env_file:`（本仓为 `.env.production` 与 `.env`，长格式 `required: false`）只负责向**容器内**注入环境变量，不参与 Compose 文件本身的插值；同名变量在两层的来源不同，排障时必须区分。
+- `${VAR:?消息}` 是必填插值：变量未设置或为空时，`docker compose config`/`up` 直接失败并输出消息。`POSTGRES_PASSWORD`、`REDIS_PASSWORD`、`ENCRYPTION_KEY_CURRENT` 均为必填，仓库不提供可直接带入生产的弱默认口令或演示加密密钥。
+- `${VAR:-default}` 是可选默认值语法（用于 `APP_ENV`、`ISSUER_URL`、`ALLOW_EPHEMERAL_SIGNING_KEYS` 基础默认 `false` 等）；当外壳环境或 env-file 显式提供该变量时，默认值不生效。`app-dev` 中的 `${ALLOW_EPHEMERAL_SIGNING_KEYS:-true}` 仅在 dev profile 服务上把缺省值改为 `true`，显式赋值仍然优先。
+- 不启动容器、也不需要 Docker daemon 的渲染校验（CI 与发布前各执行一次）：
+
+```bash
+docker compose --env-file .env.production.example config -q
+docker compose --env-file .env.docker.example config -q
+```
+
+示例文件中的 `[必填-来自Secret]`、`REPLACE_WITH_OPENSSL_RAND_BASE64_32` 等占位是非空字符串，只能满足 YAML 插值，不是可用的生产密钥；部署前必须替换为 Secret Manager 注入的真实值。`config -q` 通过只证明清单语法与插值完整，不证明这些占位值可用于真实启动。
 
 ## 6. Kubernetes 清单的真实缺口
 
-根 [`k8s.yaml`](../../k8s.yaml) 包含 Deployment（2 副本和滚动参数）、Service、PDB、HPA、HTTP 探针及部分资源/Secret 引用。它**不包含**：
+根 [`k8s.yaml`](../../k8s.yaml) 包含 Deployment（2 副本和滚动参数）、Service、PDB、HPA、HTTP 探针、`guliangiam-migrate` 迁移 Job（`batch/v1`，`backoffLimit: 0`、`restartPolicy: Never`、`activeDeadlineSeconds: 600`）、JWT 签名密钥 Secret 卷（挂载到 `/app/secrets`）及部分资源/Secret 引用。它**仍不包含**：
 
 - Ingress、HTTP→HTTPS 重定向、TLS 证书或 cert-manager；
 - PostgreSQL/Redis 高可用集群、备份 CronJob；
-- 独立迁移 Job；
-- NetworkPolicy、完整 Secret/ConfigMap 清单；
+- NetworkPolicy、完整 Secret/ConfigMap 清单（含 `guliangiam-jwt-signing-keys` 的带外签发与轮转流程）；
 - ServiceMonitor/Prometheus 规则、日志采集；
-- 完整安全上下文、拓扑分布、反亲和和优雅 preStop；
+- 完整安全上下文（容器级 `runAsNonRoot`/`readOnlyRootFilesystem` 等）、拓扑分布、反亲和和优雅 preStop；
 - 多副本共享上传存储；`uploads` 当前为 `emptyDir`。
 
-清单中的 `${METRICS_SCRAPE_TOKEN}` 字符串不会仅靠 Kubernetes 自动展开，Secret 键 `guliangiam-secrets/metrics-scrape-token` 必须真实存在；镜像默认仍是 `latest`，上线前必须固定 digest。`readyz` 需要 Token，探针配置必须与实际 Secret 注入方式一致。
+readiness 探针使用 `exec` 在容器内执行 `sh -c`，由 shell 展开 `$METRICS_SCRAPE_TOKEN` 后携带 `X-Metrics-Token` 请求 `/readyz`；Secret 键 `guliangiam-secrets/metrics-scrape-token` 必须真实存在。清单镜像统一写成 `tag@sha256:<digest>` 形式的显式占位（占位 digest 为 64 个 `0`，不可直接拉取），`imagePullPolicy` 为 `Always`；上线前必须替换为发布流水线产出的真实 tag 与不可变 digest，禁止回退到 `latest` 或 `IfNotPresent` 配合浮动标签。JWT 密钥经 `guliangiam-jwt-signing-keys/jwt_keys.pem` 以 `0440` 只读卷挂载，Pod `fsGroup: 1000` 与镜像内非 root 用户对齐；Secret 不存在时 Pod 无法启动，这是预期的 fail-fast。
 
-**预期结果**：部署前由外部部署仓库补齐上述适用资源并通过集群策略检查。
+**预期结果**：部署前由外部部署仓库补齐上述适用资源、替换全部占位并通过集群策略检查；迁移 Job 成功完成后按 §4.8 清理。
 
-**失败处理**：不得把根清单直接 `kubectl apply` 后视为生产就绪；缺少 Ingress/TLS 时仅在受控集群网络内验证，缺少 NetworkPolicy/Secret 同步/迁移 Job 时不得宣称完成生产安全验收。
+**失败处理**：不得把根清单直接 `kubectl apply` 后视为生产就绪；缺少 Ingress/TLS 时仅在受控集群网络内验证，缺少 NetworkPolicy/Secret 同步或密钥轮转流程时不得宣称完成生产安全验收；迁移 Job 失败时按 §4.5 保留现场并人工处置，不得调大 `backoffLimit` 让其自动重试。
 
 ## 7. 数据库与信创边界
 
