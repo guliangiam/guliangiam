@@ -82,7 +82,12 @@ func (s Service) SyncIntranetServers(ctx context.Context, req SyncIntranetServer
 	results := make(chan probeResult, len(targets))
 	var wg sync.WaitGroup
 
-	dialer := &net.Dialer{Timeout: 3 * time.Second}
+	// 出站 SSRF 收敛（S-02）：内网扫描的 TCP connect 探测同样必须经过统一
+	// 拨号闸门。复用 mcpservers.intranet_scan 注册白名单（RFC1918/环回/ULA），
+	// 而云元数据（169.254.0.0/16）与链路本地段不在白名单、也不被 IsSafeIP
+	// 放行；即使请求 CIDR 覆盖该段，拨测也会在真正拨号前被拒（按端口关闭处理，
+	// 不产生任何连接或元数据访问）。
+	scanAllowlist := ssrf.CIDRsFor("mcpservers.intranet_scan")
 	for _, target := range targets {
 		wg.Add(1)
 		go func(addr string) {
@@ -90,7 +95,7 @@ func (s Service) SyncIntranetServers(ctx context.Context, req SyncIntranetServer
 			sem <- struct{}{}
 			defer func() { <-sem }()
 
-			conn, err := dialer.DialContext(ctx, "tcp", addr)
+			conn, err := ssrf.SafeDialContext(ctx, "tcp", addr, 3*time.Second, scanAllowlist)
 			if err != nil {
 				results <- probeResult{addr: addr, open: false}
 				return

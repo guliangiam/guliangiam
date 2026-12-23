@@ -3,64 +3,100 @@ package aiupstream
 import (
 	"context"
 	"net"
-	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/stretchr/testify/require"
 )
 
-// DNS rebinding 回归：拨号必须使用已校验的 numeric IP，不二次解析。
-func TestSSRFDialContext_DialsValidatedNumericIPWithoutReresolve(t *testing.T) {
+// DNS rebinding 的「解析一次 → 校验全部 IP → 直拨已固定 numeric IP」回归由
+// internal/platform/ssrf/rebind_test.go 在统一拨号闸门处覆盖；本文件聚焦 AI
+// Gateway 边界的默认拒绝 / 显式开关语义（S-04）。
+
+// startLoopbackAcceptor 启动真实环回 TCP 监听器，返回拨号地址与「收到连接」信号。
+func startLoopbackAcceptor(t *testing.T) (address string, accepted <-chan struct{}) {
+	t.Helper()
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer ln.Close()
+	require.NoError(t, err)
+	acceptedCh := make(chan struct{}, 1)
 	go func() {
+		defer ln.Close()
 		for {
 			conn, err := ln.Accept()
 			if err != nil {
 				return
 			}
-			conn.Close()
+			select {
+			case acceptedCh <- struct{}{}:
+			default:
+			}
+			_ = conn.Close()
 		}
 	}()
-
-	var lookups int32
-	orig := lookupIPAddr
-	lookupIPAddr = func(ctx context.Context, host string) ([]net.IPAddr, error) {
-		if atomic.AddInt32(&lookups, 1) > 1 {
-			t.Error("host was re-resolved after validation (DNS rebinding window)")
-		}
-		return []net.IPAddr{{IP: net.ParseIP("127.0.0.1")}}, nil
-	}
-	defer func() { lookupIPAddr = orig }()
-
-	_, port, err := net.SplitHostPort(ln.Addr().String())
-	if err != nil {
-		t.Fatal(err)
-	}
-	conn, err := ssrfDialContext(context.Background(), "tcp", net.JoinHostPort("rebind.test", port))
-	if err != nil {
-		t.Fatalf("dial via validated IP failed: %v", err)
-	}
-	conn.Close()
-	if got := atomic.LoadInt32(&lookups); got != 1 {
-		t.Errorf("lookups = %d, want exactly 1", got)
-	}
+	t.Cleanup(func() { _ = ln.Close() })
+	return ln.Addr().String(), acceptedCh
 }
 
-func TestSSRFDialContext_RejectsAllDisallowed(t *testing.T) {
-	orig := lookupIPAddr
-	lookupIPAddr = func(ctx context.Context, host string) ([]net.IPAddr, error) {
-		return []net.IPAddr{{IP: net.ParseIP("169.254.169.254")}}, nil
-	}
-	defer func() { lookupIPAddr = orig }()
+// 默认严格：环回即使有真实监听器也必须在拨号前被拒，且监听器收不到连接。
+func TestSSRFDialContext_DefaultDeniesLoopback(t *testing.T) {
+	addr, accepted := startLoopbackAcceptor(t)
 
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
-	conn, err := ssrfDialContext(ctx, "tcp", "metadata.test:80")
-	if err == nil {
-		conn.Close()
-		t.Fatal("dial to link-local must be rejected")
+	conn, err := ssrfDialContext(ctx, "tcp", addr)
+	require.Error(t, err, "loopback target must be denied by default")
+	if conn != nil {
+		_ = conn.Close()
+	}
+	select {
+	case <-accepted:
+		t.Fatal("a default-denied loopback target must never receive a TCP connection")
+	default:
+	}
+}
+
+// 默认严格：RFC1918 私网、链路本地与云元数据地址全部在拨号前拒绝。使用 IP
+// 字面量避免真实 DNS/网络依赖；SafeDialContext 在任何 Dial 之前完成校验。
+func TestSSRFDialContext_DefaultDeniesPrivateAndMetadata(t *testing.T) {
+	for _, addr := range []string{
+		"10.0.0.1:80",
+		"172.16.0.1:80",
+		"192.168.1.1:80",
+		"169.254.169.254:80", // 云元数据
+		"169.254.1.1:80",     // 链路本地
+	} {
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		conn, err := ssrfDialContext(ctx, "tcp", addr)
+		cancel()
+		require.Error(t, err, "target %s must be denied by default", addr)
+		if conn != nil {
+			_ = conn.Close()
+		}
+	}
+}
+
+// 显式 PROVIDER_ALLOW_PRIVATE_TARGETS=true 后环回（自托管/本地模型）可达。
+func TestSSRFDialContext_AllowsLoopbackWhenProviderPrivateEnabled(t *testing.T) {
+	t.Setenv("PROVIDER_ALLOW_PRIVATE_TARGETS", "true")
+	addr, _ := startLoopbackAcceptor(t)
+
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	conn, err := ssrfDialContext(ctx, "tcp", addr)
+	require.NoError(t, err, "loopback must be allowed when PROVIDER_ALLOW_PRIVATE_TARGETS=true")
+	require.NotNil(t, conn)
+	_ = conn.Close()
+}
+
+// 即使显式打开私网例外，云元数据/链路本地仍然硬阻断（不进入任何 allowlist）。
+func TestSSRFDialContext_MetadataStillBlockedWhenProviderPrivateEnabled(t *testing.T) {
+	t.Setenv("PROVIDER_ALLOW_PRIVATE_TARGETS", "true")
+
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	conn, err := ssrfDialContext(ctx, "tcp", "169.254.169.254:80")
+	require.Error(t, err, "cloud metadata must stay blocked even with the private-target switch on")
+	if conn != nil {
+		_ = conn.Close()
 	}
 }
