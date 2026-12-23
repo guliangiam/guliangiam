@@ -140,6 +140,10 @@ func wireDomains(
 	// Client assertion `jti` replay protection shares the same Redis/process-local
 	// store: a jti consumed on one replica must be rejected on every replica.
 	authService.ClientAssertionReplayStore = samlReplayStore
+	// TOTP step-level replay claim (login + enrollment proof): one shared
+	// Redis-backed claimer, process-local fallback when no Redis is configured.
+	totpStepClaimer := newTOTPStepClaimer(sessionCache)
+	authService.TOTPStepClaimer = totpStepClaimer
 	appauth.SetSocialLoginAdapters(exchangeSocialCodeWithIDP(samlReplayStore), getSocialRedirectURLWithIDP)
 
 	// Wire LDAP login adapter: connect the app layer to the LDAP client infrastructure.
@@ -303,6 +307,7 @@ func wireDomains(
 	authService.RefreshTokens = newRefreshTokenExchanger(tokenService)
 	userService := appusers.NewService(clockProvider, uuidGenerator, unitOfWork, scopeAuthorizer)
 	userService.PolicyInheritance = policyInheritance
+	userService.TOTPStepClaimer = totpStepClaimer
 	authService.PolicyInheritance = policyInheritance
 	// User transaction history: the Commerce adapter satisfies users'
 	// TransactionLister so IAM never imports domain/transactions.
