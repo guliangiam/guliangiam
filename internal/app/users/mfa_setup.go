@@ -616,6 +616,20 @@ func (s *Service) verifyUserMfaSetupProof(
 		if existing := findUserMfaMethodByType(user.MfaMethods, storedMethodType); existing != nil && mfatotp.Replayed(existing.LastUsedAt, matchedAt) {
 			return nil, apperrors.NewUnauthorized("invalid mfa passcode")
 		}
+		// Cross-instance step claim for the enrollment proof: two replicas
+		// verifying the same secret/step concurrently must not both succeed.
+		// The scope is bound to the tenant, user, factor type and a fingerprint
+		// of the not-yet-persisted secret. Claim-store errors fail closed.
+		if s.TOTPStepClaimer != nil {
+			scope := mfatotp.SetupStepScope(user.OrganizationID, user.ID, storedMethodType, config.Secret)
+			claimed, claimErr := s.TOTPStepClaimer.ClaimStep(ctx, scope, step)
+			if claimErr != nil {
+				return nil, claimErr
+			}
+			if !claimed {
+				return nil, apperrors.NewUnauthorized("invalid mfa passcode")
+			}
+		}
 		return &userMfaSetupProof{LastUsedAt: &matchedAt}, nil
 	}
 

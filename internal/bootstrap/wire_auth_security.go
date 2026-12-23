@@ -40,6 +40,7 @@ import (
 	apperrors "github.com/guliangiam/guliangiam/internal/platform/errors"
 	platformgeo "github.com/guliangiam/guliangiam/internal/platform/geo"
 	platformjwks "github.com/guliangiam/guliangiam/internal/platform/jwks"
+	"github.com/guliangiam/guliangiam/internal/platform/mfatotp"
 	platformmtls "github.com/guliangiam/guliangiam/internal/platform/mtls"
 	"github.com/guliangiam/guliangiam/internal/platform/ssrf"
 	"github.com/guliangiam/guliangiam/internal/platform/tenantctx"
@@ -300,6 +301,22 @@ func newDPoPNonceStore(sessionCache infracache.SessionCache) platformdpop.NonceS
 	slog.Warn("DPoP nonce store uses process-local state",
 		"reason", "session cache is not Redis-backed; multi-replica nonce recognition is unavailable")
 	return platformdpop.NewLocalNonceStore()
+}
+
+// newTOTPStepClaimer reuses the session-cache Redis connection so a consumed
+// TOTP time-step is rejected by every replica (step-level replay persistence
+// without a new table); otherwise it falls back to process-local state with an
+// explicit single-instance warning (mirrors newDPoPNonceStore). Request-level
+// Redis errors fail closed in RedisStepClaimer.ClaimStep.
+func newTOTPStepClaimer(sessionCache infracache.SessionCache) mfatotp.StepClaimer {
+	if provider, ok := sessionCache.(interface{ RedisClient() *redis.Client }); ok {
+		if client := provider.RedisClient(); client != nil {
+			return mfatotp.NewRedisStepClaimer(client)
+		}
+	}
+	slog.Warn("TOTP step replay claimer uses process-local state",
+		"reason", "session cache is not Redis-backed; multi-replica TOTP replay recognition is unavailable")
+	return mfatotp.NewMemoryStepClaimer()
 }
 
 // newBreachChecker builds the HIBP k-anonymity range checker (AUTH-009).

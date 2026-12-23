@@ -8,6 +8,7 @@ import (
 	orgdomain "github.com/guliangiam/guliangiam/internal/domain/organizations"
 	userdomain "github.com/guliangiam/guliangiam/internal/domain/users"
 	"github.com/guliangiam/guliangiam/internal/platform/clock"
+	"github.com/guliangiam/guliangiam/internal/platform/mfatotp"
 	scopeauth "github.com/guliangiam/guliangiam/internal/platform/scopeauthorizer"
 	platformuuid "github.com/guliangiam/guliangiam/internal/platform/uuid"
 )
@@ -60,6 +61,11 @@ type Service struct {
 	// Nil is sufficient for a single organization; a chain with ancestors
 	// fails closed instead of ignoring inherited Disabled rows.
 	PolicyInheritance orgdomain.PolicyInheritanceRepository
+	// TOTPStepClaimer atomically records each accepted enrollment proof step so
+	// the same TOTP step cannot complete two setup ceremonies concurrently
+	// across replicas. Bootstrap wires Redis-backed shared state with a
+	// process-local fallback; nil keeps the legacy LastUsedAt-only check.
+	TOTPStepClaimer mfatotp.StepClaimer
 }
 
 type CreateUserCommand struct {

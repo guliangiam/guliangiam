@@ -63,15 +63,23 @@ func TestResolveScimSort_GroupPaths(t *testing.T) {
 }
 
 func TestNormalizeScimCount(t *testing.T) {
-	count, err := normalizeScimCount(100)
+	count, err := normalizeScimCount(100, true)
 	require.NoError(t, err)
 	assert.Equal(t, 100, count)
 
-	count, err = normalizeScimCount(0)
+	count, err = normalizeScimCount(0, false)
 	require.NoError(t, err)
-	assert.Equal(t, 100, count, "count<1 保持归一为上限")
+	assert.Equal(t, 100, count, "omitted/non-positive count keeps the server default")
 
-	_, err = normalizeScimCount(101)
+	count, err = normalizeScimCount(0, true)
+	require.NoError(t, err)
+	assert.Equal(t, 0, count, "explicit count=0 is the RFC 7644 zero-resource projection")
+
+	count, err = normalizeScimCount(1, true)
+	require.NoError(t, err)
+	assert.Equal(t, 1, count)
+
+	_, err = normalizeScimCount(101, true)
 	require.Error(t, err)
 	var appErr *apperrors.Error
 	require.ErrorAs(t, err, &appErr)

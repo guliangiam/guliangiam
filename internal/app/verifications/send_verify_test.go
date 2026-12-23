@@ -29,6 +29,11 @@ type fakeVerificationRepo struct {
 	verificationsdomain.Repository
 	created []*verificationsdomain.Verification
 	active  *verificationsdomain.Verification
+	// enforceExpiry mirrors the SQL `expires_at > now()` predicate for tests
+	// that exercise expired-code rejection. now defaults to wall-clock time;
+	// tests using the fixed fakeClock must set it to that clock's Now().
+	enforceExpiry bool
+	now           time.Time
 }
 
 func (f *fakeVerificationRepo) Create(_ context.Context, verification *verificationsdomain.Verification) error {
@@ -36,8 +41,19 @@ func (f *fakeVerificationRepo) Create(_ context.Context, verification *verificat
 	return nil
 }
 
+func (f *fakeVerificationRepo) isExpired(item *verificationsdomain.Verification) bool {
+	if !f.enforceExpiry || item == nil || item.ExpiresAt.IsZero() {
+		return false
+	}
+	ref := f.now
+	if ref.IsZero() {
+		ref = time.Now()
+	}
+	return !item.ExpiresAt.After(ref)
+}
+
 func (f *fakeVerificationRepo) GetActiveByRecipientAndCode(_ context.Context, organizationID, recipient, code, verificationType string) (*verificationsdomain.Verification, error) {
-	if f.active != nil && organizationMatches(f.active.OrganizationID, organizationID) &&
+	if f.active != nil && !f.isExpired(f.active) && organizationMatches(f.active.OrganizationID, organizationID) &&
 		f.active.Recipient == recipient && f.active.Type == verificationType && f.active.Code == code {
 		return f.active, nil
 	}
@@ -47,7 +63,7 @@ func (f *fakeVerificationRepo) GetActiveByRecipientAndCode(_ context.Context, or
 func (f *fakeVerificationRepo) GetActiveByRecipient(_ context.Context, organizationID, recipient, verificationType string) (*verificationsdomain.Verification, error) {
 	// Mirrors the SQL `status = 'pending'` and organization predicates; empty
 	// status stands for a freshly issued row in fixtures that omit the field.
-	if f.active != nil && organizationMatches(f.active.OrganizationID, organizationID) &&
+	if f.active != nil && !f.isExpired(f.active) && organizationMatches(f.active.OrganizationID, organizationID) &&
 		(f.active.Status == "" || f.active.Status == "pending") &&
 		f.active.Recipient == recipient && f.active.Type == verificationType {
 		return f.active, nil

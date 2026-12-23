@@ -17,6 +17,7 @@ import (
 	platformdpop "github.com/guliangiam/guliangiam/internal/platform/dpop"
 	apperrors "github.com/guliangiam/guliangiam/internal/platform/errors"
 	"github.com/guliangiam/guliangiam/internal/platform/geo"
+	"github.com/guliangiam/guliangiam/internal/platform/mfatotp"
 	platformuuid "github.com/guliangiam/guliangiam/internal/platform/uuid"
 
 	domainpermissions "github.com/guliangiam/guliangiam/internal/domain/permissions"
@@ -94,6 +95,13 @@ type Service struct {
 	// assertion's remaining lifetime. Bootstrap wires the same Redis/process-local
 	// store used by SAML; nil falls back to a process-local cache.
 	ClientAssertionReplayStore AssertionReplayStore
+	// TOTPStepClaimer atomically records each accepted TOTP time-step per
+	// tenant/user/factor so the same step can succeed only once even when
+	// concurrent requests hit different replicas (Redis SET NX shared state).
+	// Bootstrap wires the Redis-backed implementation, falling back to a
+	// process-local claimer; nil keeps the legacy LastUsedAt-only replay check
+	// for standalone unit tests.
+	TOTPStepClaimer mfatotp.StepClaimer
 	// BreachChecker checks candidate passwords against a breached-password
 	// corpus (AUTH-009, HIBP k-anonymity). nil → disabled
 	// (PASSWORD_BREACH_CHECK_ENABLED default off). Dependency failure fails
