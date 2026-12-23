@@ -5695,6 +5695,7 @@ CREATE TABLE IF NOT EXISTS guliangiam.notification_template_versions (
 );
 CREATE UNIQUE INDEX IF NOT EXISTS uq_notification_template_versions_one_published ON guliangiam.notification_template_versions (template_id) WHERE status = 'published';
 CREATE INDEX IF NOT EXISTS idx_notification_template_versions_lookup ON guliangiam.notification_template_versions (scope_organization_id, status);
+CREATE INDEX IF NOT EXISTS idx_notification_template_versions_organization ON guliangiam.notification_template_versions (organization_id);
 ALTER TABLE guliangiam.notification_template_versions ENABLE ROW LEVEL SECURITY;
 ALTER TABLE guliangiam.notification_template_versions FORCE ROW LEVEL SECURITY;
 DO $$
@@ -5882,6 +5883,11 @@ CREATE INDEX IF NOT EXISTS idx_notification_deliveries_created ON guliangiam.not
 CREATE INDEX IF NOT EXISTS idx_notification_deliveries_org_status_created ON guliangiam.notification_deliveries (organization_id, status, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_notification_deliveries_event ON guliangiam.notification_deliveries (event_id);
 CREATE INDEX IF NOT EXISTS idx_notification_deliveries_user_notification ON guliangiam.notification_deliveries (user_notification_id);
+CREATE INDEX IF NOT EXISTS idx_notification_deliveries_user ON guliangiam.notification_deliveries (user_id);
+CREATE INDEX IF NOT EXISTS idx_notification_deliveries_provider ON guliangiam.notification_deliveries (provider_id);
+CREATE INDEX IF NOT EXISTS idx_notification_deliveries_binding ON guliangiam.notification_deliveries (binding_id);
+CREATE INDEX IF NOT EXISTS idx_notification_deliveries_template_version ON guliangiam.notification_deliveries (template_version_id);
+CREATE INDEX IF NOT EXISTS idx_notification_deliveries_fallback ON guliangiam.notification_deliveries (fallback_of);
 ALTER TABLE guliangiam.notification_deliveries ENABLE ROW LEVEL SECURITY;
 ALTER TABLE guliangiam.notification_deliveries FORCE ROW LEVEL SECURITY;
 DO $$
@@ -5916,7 +5922,6 @@ CREATE TABLE IF NOT EXISTS guliangiam.notification_delivery_attempts (
     CONSTRAINT fk_notification_delivery_attempts_delivery_id_notifica_7c167bbc FOREIGN KEY (delivery_id) REFERENCES guliangiam.notification_deliveries(id) ON DELETE CASCADE,
     CONSTRAINT fk_notification_delivery_attempts_organization_id_organizations FOREIGN KEY (organization_id) REFERENCES guliangiam.organizations(id) ON DELETE CASCADE
 );
-CREATE INDEX IF NOT EXISTS idx_notification_delivery_attempts_delivery ON guliangiam.notification_delivery_attempts (delivery_id, attempt_no);
 CREATE INDEX IF NOT EXISTS idx_notification_delivery_attempts_org_created ON guliangiam.notification_delivery_attempts (organization_id, created_at DESC);
 ALTER TABLE guliangiam.notification_delivery_attempts ENABLE ROW LEVEL SECURITY;
 ALTER TABLE guliangiam.notification_delivery_attempts FORCE ROW LEVEL SECURITY;
@@ -5953,6 +5958,7 @@ CREATE TABLE IF NOT EXISTS guliangiam.notification_suppressions (
     CONSTRAINT fk_notification_suppressions_organization_id_organizations FOREIGN KEY (organization_id) REFERENCES guliangiam.organizations(id) ON DELETE CASCADE
 );
 CREATE INDEX IF NOT EXISTS idx_notification_suppressions_lookup ON guliangiam.notification_suppressions (channel, recipient_hash);
+CREATE INDEX IF NOT EXISTS idx_notification_suppressions_organization ON guliangiam.notification_suppressions (organization_id);
 ALTER TABLE guliangiam.notification_suppressions ENABLE ROW LEVEL SECURITY;
 ALTER TABLE guliangiam.notification_suppressions FORCE ROW LEVEL SECURITY;
 DO $$

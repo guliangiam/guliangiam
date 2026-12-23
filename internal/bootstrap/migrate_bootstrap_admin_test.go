@@ -110,8 +110,8 @@ func TestV1BaselineCarriesLifecycleRegistryAndTrustSchema(t *testing.T) {
 
 func TestMigrationsDeclareContiguousStructureChainAndSingleDataBaseline(t *testing.T) {
 	migrations := Migrations()
-	if len(migrations) != 36 {
-		t.Fatalf("chain must declare structure V1..V34 + data V1/V2, got %d", len(migrations))
+	if len(migrations) != 37 {
+		t.Fatalf("chain must declare structure V1..V35 + data V1/V2, got %d", len(migrations))
 	}
 	want := []struct {
 		kind    db.MigrationKind
