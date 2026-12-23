@@ -37,6 +37,7 @@ def fail(msg: str) -> None:
 
 def scan_docs() -> dict[str, str]:
     found: dict[str, str] = {}
+    locations: dict[str, list[str]] = {}
     for path in sorted(glob.glob(str(ROOT / "docs" / "**" / "*.md"), recursive=True)):
         p = Path(path)
         if any(part in SKIP_PARTS for part in p.relative_to(ROOT).parts):
@@ -53,7 +54,13 @@ def scan_docs() -> dict[str, str]:
             fail(f"front matter 不是合法 YAML：{p.relative_to(ROOT).as_posix()}")
             continue
         if isinstance(meta, dict) and isinstance(meta.get("doc_id"), str):
-            found[meta["doc_id"]] = p.relative_to(ROOT).as_posix()
+            rel = p.relative_to(ROOT).as_posix()
+            doc_id = meta["doc_id"]
+            locations.setdefault(doc_id, []).append(rel)
+            found.setdefault(doc_id, rel)
+    for doc_id, paths in locations.items():
+        if len(paths) > 1:
+            fail(f"[5] 同一 doc_id 被多份文档声明：{doc_id}（{', '.join(paths)}）")
     return found
 
 

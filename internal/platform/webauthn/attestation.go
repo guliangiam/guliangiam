@@ -200,10 +200,11 @@ func (r *cborReader) readTextString() (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if length > uint64(len(r.buf)-r.pos) {
+	n, ok := r.checkedLength(length)
+	if !ok {
 		return "", apperrors.NewInternal("CBOR text string exceeds input length")
 	}
-	value := string(r.buf[r.pos : r.pos+int(length)])
-	r.pos += int(length)
+	value := string(r.buf[r.pos : r.pos+n])
+	r.pos += n
 	return value, nil
 }

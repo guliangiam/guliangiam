@@ -124,6 +124,13 @@ jobs:
       - name: Go test (coverage + race)
         env:
           POSTGRES_DSN: "postgres://guliangiam:guliangiam@localhost:5432/guliangiam?sslmode=disable"
+          # Owner-only fixtures (trace/casbin, direct tenant writes, canonical
+          # seed restore, risk/privacy/regions probes) must resolve these vars
+          # rather than infer an owner DSN from POSTGRES_DSN. This job keeps the
+          # owner DSN; the canary separately overrides generic runtime DSNs to
+          # the restricted app role while leaving these owner variables intact.
+          POSTGRES_TEST_DSN: "postgres://guliangiam:guliangiam@localhost:5432/guliangiam?sslmode=disable"
+          GIAM_TEST_PG_DSN: "postgres://guliangiam:guliangiam@localhost:5432/guliangiam?sslmode=disable"
         run: |
           go test -cover -coverprofile=coverage.out -race -count=1 -timeout=600s ./internal/...
 
@@ -462,6 +469,12 @@ jobs:
 
       # 门禁脚本自身的回归：任一 scripts/test_*.py 红即阻断合并
       - name: Gate self-tests
+        # 直接以 `python3 scripts/test_x.py` 运行时 sys.path[0] 是 scripts/ 目录，
+        # test_gen_registry_md / test_gen_traceability / test_generator_cli_paths
+        # 里的 `from scripts import ...` 需要仓库根目录在 sys.path 上，否则在 CI
+        # 循环中稳定复现 ModuleNotFoundError。仅补路径，不跳过任何自测。
+        env:
+          PYTHONPATH: .
         run: |
           for f in scripts/test_*.py; do
             echo "::group::$f"

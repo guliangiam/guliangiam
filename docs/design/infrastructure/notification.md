@@ -1,7 +1,7 @@
 ---
 doc_id: GL-IAM-DES-017
 title: 通知与多渠道触达：渠道策略、模板、投递可靠性与第三方 IM 绑定
-version: 1.0.4
+version: 1.1.0
 status: draft
 owner: 架构负责人
 approver: null
@@ -50,6 +50,7 @@ classification: internal
 | 1.0.2 | 2026-12-20 | 全栈工程师 | 前后端合并收口：事件目录接口、台账 RFC3339 时间范围、批量已读、模板 ID/版本 ID 路径分离、重放入队结果与治理端点 OpenAPI 模型；IM 绑定验证明确为二期，邮箱/手机沿用资料已验证状态 | 待评审 |
 | 1.0.3 | 2026-12-21 | 架构负责人 | 合并 develop 后重编号：DES-010→DES-017、ADR-041→ADR-045；通知迁移由撞车的 V33 重编为 V34，渠道绑定验证边界与前端事件目录接口同步 | 待评审 |
 | 1.0.4 | 2026-12-21 | 架构负责人 | front matter `downstream` 补 DBD-008，闭合通知数据模型上下游互指；无正文语义变更 | 待评审 |
+| 1.1.0 | 2026-12-22 | 文档工程师 | 按 ADR-046/ACR-12 补 P0-5a/b/c 分期、管理面 Webhook/Slack/Teams 与用户 IM 绑定边界、C2 后 Schema 时序和 AC-PDX-007…009；纠正“结构未生成”的过期表述 | 待评审 |
 
 ## 1. 上下文与需求映射
 
@@ -862,7 +863,7 @@ OpenAPI 由路由声明生成（ADR-012），因此下表先列路由声明，�
 - 本文所有“目标设计”均不得表述为已交付；
 - 能力矩阵中标注 `[待确认]` 的项在拿到厂商文档与联调证据前不得承诺；
 - §13 的指标与 SLO 在实现并采集到真实数据前不得宣称已监控；
-- 数据库结构仅为提案，未生成迁移，未在任何库执行。
+- `[契约事实]` 通知表已在 `contracts/schema/80_governance.yaml` 声明并生成 V34 迁移；但真实 PostgreSQL 18 并发、租约、死信、重放和 MySQL 实机行为仍未取得完整证据，不能据此关闭 AC-NOTIF-001…008。
 
 ## 21. 设计决策与替代方案
 
@@ -878,3 +879,23 @@ OpenAPI 由路由声明生成（ADR-012），因此下表先列路由声明，�
 | 指标标签 | 低基数（渠道/状态/分类） | 带 organization_id 便于按租户排查 | 高基数与敏感信息风险；按租户排查走日志与台账 |
 
 设计约束的复审条件与 ADR-045 保持一致；`docs/design/infrastructure/platform.md` §8.2 的十一条要求是本文的上游约束，本文不重新定义它们，只给出符合性判定与实现路径。
+
+## 22. P0-5 增量：可靠性证据、Webhook、Slack 与 Teams
+
+### 22.1 分期与状态
+
+| 分段 | 内容 | 当前事实边界 | 出口 |
+|---|---|---|---|
+| P0-5a | 通知可靠性内核证据核验：并发领取、租约回收、fencing、attempts、死信、重放 | 代码中已有 worker、租约/fencing 与部分测试；AC-NOTIF-001…008 仍缺干净 PG18 并发实证 | 隔离 PG18 `-p=1` 集成日志、多 worker 并发与故障注入证据 |
+| P0-5b | 管理面通知 Webhook 渠道 | 与既有 `/api/v1/webhooks` 业务事件订阅、Outbox/HMAC 资源相邻但不同 | 通知渠道适配器、签名/重试/死信、同租户 Webhook 引用、跨租户拒绝 |
+| P0-5c | Slack、Teams 渠道 | 目标渠道；枚举/CHECK/配置结构变更在 Plan A C2 后进入 `structure:V2` | 渠道注册表、Schema 声明与生成物、httptest 矩阵、真实沙箱联调 |
+
+### 22.2 身份边界（ACR-12）
+
+Webhook、Slack、Teams 是**管理面通知 Provider/渠道**，服务于管理员配置的事件通知和投递台账；它们不是 §10 中微信/企业微信/钉钉/飞书/QQ 等用户个人 IM 的两段式身份绑定。不得复用 `notification_channel_bindings` 的用户 `external_id/verified` 语义来代替管理面渠道配置，也不得把“管理员配置了 Slack incoming webhook”解释为“某用户已完成 Slack 身份绑定”。
+
+既有 `/api/v1/webhooks` 承载业务事件订阅、Outbox 和 HMAC 投递；通知 Webhook 可以引用同租户 webhook 资源或复用其签名/超时能力，但不合并表、不统一 API 资源、不改变业务订阅的契约。通知中心继续保留 `inapp/email/sms`、`/messages/*`、模板、策略、台账和 V34 结构，不做回退式删除。
+
+### 22.3 C2 时序与验收
+
+渠道枚举扩展、可空配置列、Webhook 引用或绑定结构必须等待 Plan A C2 结构重基线完成，再按 C2 后迁移序列进入声明层和生成器；本批不手填 V35 或修改 V34 生成物。验收对应 [AC-PDX-007](../../acceptance-criteria.md)、[AC-PDX-008](../../acceptance-criteria.md)、[AC-PDX-009](../../acceptance-criteria.md)，并继续与 AC-NOTIF-003/004/007/008 交叉核对。

@@ -1,0 +1,6 @@
+FAIL: release readiness
+  - checksum drift: db/postgresql/V1__guliangiam_schema_init.sql (manifest 5457ed7371b04d56e6388665ac6cbe4c2c638dfc2234f585a1f645b40ea184bf, actual 0fddbf4554f73f231197d89bd47505f9835aefd2546c6bda590abce400fce435)
+  - checksum drift: internal/bootstrap/schema_sql/V1__guliangiam_schema_init.sql (manifest 5457ed7371b04d56e6388665ac6cbe4c2c638dfc2234f585a1f645b40ea184bf, actual 0fddbf4554f73f231197d89bd47505f9835aefd2546c6bda590abce400fce435)
+  - checksum drift: db/mysql/V1__guliangiam_schema_init.sql (manifest aeaf51290cf33d0dbd5b64d9eeeed73dbcdebea43eca893c19bbca9ff1dfa30f, actual 1406e0a4e4e70f107e6401fcd0beccffb9e800f079548ca73ad589dc6f41c699)
+  - checksum drift: db/gaussdb/V1__guliangiam_schema_init.sql (manifest 711c63a3e40934785bbc84e52f0153925bd6897dd56acbacee0508fcf350b390, actual 8a8ace6681cd31414921c8399f38ea16e3b9aa335ad4020d488d5d2c89dc661b)
+  - checksum drift: db/kingbasees/V1__guliangiam_schema_init.sql (manifest 711c63a3e40934785bbc84e52f0153925bd6897dd56acbacee0508fcf350b390, actual 8a8ace6681cd31414921c8399f38ea16e3b9aa335ad4020d488d5d2c89dc661b)

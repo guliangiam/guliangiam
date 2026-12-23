@@ -14,6 +14,7 @@ import (
 	domainpayment "github.com/guliangiam/guliangiam/internal/domain/payments"
 	domain "github.com/guliangiam/guliangiam/internal/domain/providers"
 	apperrors "github.com/guliangiam/guliangiam/internal/platform/errors"
+	"github.com/guliangiam/guliangiam/internal/platform/httpbody"
 	platformssrf "github.com/guliangiam/guliangiam/internal/platform/ssrf"
 )
 
@@ -687,11 +688,27 @@ func probeHTTPWithPolicy(ctx context.Context, client *http.Client, network Provi
 	response, err := client.Do(request)
 	result := &TestConnectionResult{LatencyMs: time.Since(start).Milliseconds()}
 	if err != nil {
+		// Keep the legacy stable envelope message while retaining the typed
+		// cause for the graded classifier (timeout vs SSRF vs DNS/refused).
 		result.Error = "provider endpoint is unreachable"
+		result.cause = err
 		return result, nil
 	}
 	defer response.Body.Close()
 	result.Connected = true
 	result.StatusCode = response.StatusCode
+	// Drain at most 1 MiB of an error response so a hostile upstream cannot
+	// force unbounded memory; the fragment is shown only to the authorized
+	// operator and is never copied into audit metadata.
+	if response.StatusCode >= http.StatusBadRequest {
+		if fragment, readErr := httpbody.ReadLimited(response.Body, providerProbeBodyLimit); readErr == nil {
+			if snippet := strings.TrimSpace(string(fragment)); snippet != "" {
+				if len(snippet) > 300 {
+					snippet = snippet[:300]
+				}
+				result.Error = fmt.Sprintf("upstream HTTP %d: %s", response.StatusCode, snippet)
+			}
+		}
+	}
 	return result, nil
 }

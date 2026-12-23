@@ -43,6 +43,12 @@ func TestDriverMySQLMissingDSN(t *testing.T) {
 	t.Setenv("DB_DRIVER", "mysql")
 	t.Setenv("MYSQL_DSN", "")
 	t.Setenv("MYSQL_URL", "")
+	// DB_DSN/POSTGRES_DSN/DATABASE_URL must not be accepted as a fallback MySQL
+	// DSN: in the canary these hold a postgres:// app DSN, which previously
+	// produced "unsupported mysql URL scheme" instead of the missing-DSN error.
+	t.Setenv("DB_DSN", "")
+	t.Setenv("POSTGRES_DSN", "")
+	t.Setenv("DATABASE_URL", "")
 
 	_, err := NewRuntimeFromEnv(context.Background())
 	assert.Error(t, err, "no MYSQL_DSN should fail strictly")
@@ -52,6 +58,9 @@ func TestDriverMySQLMissingDSN(t *testing.T) {
 // TestDriverDefaultPgxDBNil 验证 DB_DRIVER 为空时默认 pgx（严格要求 PG DSN）。
 func TestDriverDefaultPgxDBNil(t *testing.T) {
 	t.Setenv("DB_DRIVER", "")
+	// Clear the full precedence chain DB_DSN > POSTGRES_DSN > DATABASE_URL;
+	// clearing only the latter two let a CI DB_DSN make this case connect (G3 D).
+	t.Setenv("DB_DSN", "")
 	t.Setenv("POSTGRES_DSN", "")
 	t.Setenv("DATABASE_URL", "")
 

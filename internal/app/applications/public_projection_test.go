@@ -3,9 +3,10 @@ package applications
 import (
 	"context"
 	"encoding/json"
-	"github.com/guliangiam/guliangiam/internal/platform/clock"
 	"testing"
 	"time"
+
+	"github.com/guliangiam/guliangiam/internal/platform/clock"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"

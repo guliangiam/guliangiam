@@ -1,0 +1,7 @@
+commit 4239d49fe4e4d37d745558e7aa6af995ee7cc0d9
+Author:     traeagent <traeagent@users.noreply.github.com>
+AuthorDate: Mon Dec 21 21:47:04 2026 +0800
+Commit:     trae-solo-agent <solo-agent@trae.ai>
+CommitDate: Mon Dec 21 21:47:04 2026 +0800
+
+    feat: update workspace

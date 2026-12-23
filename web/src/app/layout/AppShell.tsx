@@ -54,6 +54,7 @@ import { usePermissions } from "@/shared/hooks/usePermissions";
 import { useAccessibleTableRegions } from "@/shared/hooks/useAccessibleTableRegions";
 import { SessionTimeoutDialog } from "@/shared/ui/SessionTimeoutDialog";
 import { FeedbackLauncher } from "@/features/feedback/FeedbackLauncher";
+import { ConsoleOnboardingTour } from "@/features/onboarding/ConsoleOnboardingTour";
 import { loadLanguageResources } from "@/shared/i18n";
 import { setAppMessage } from "@/shared/lib/app-message";
 import { localizedError } from "@/shared/lib/server-error";
@@ -480,6 +481,7 @@ export function AppShell() {
         <MenuSearch account={account} organization={organization} />
       </div>
       <div className="gl-header__meta">
+        <ConsoleOnboardingTour />
         <Tooltip title={t("nav.notifications")}>
           <Badge count={unreadNotifications.data ?? 0} size="small" overflowCount={99}>
             <Button

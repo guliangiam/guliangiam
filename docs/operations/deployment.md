@@ -1,7 +1,7 @@
 ---
 doc_id: GL-IAM-OPS-002
 title: 部署、数据库迁移与上线验证
-version: 1.0.0
+version: 1.1.0
 status: draft
 owner: SRE负责人
 approver: null
@@ -36,6 +36,7 @@ classification: internal
 | 版本 | 日期 | 编制/修改角色 | 修改说明 | 评审/批准 |
 |---|---|---|---|---|
 | 1.0.0 | 2026-12-13 | SRE负责人 | 建立环境前置、Compose/Kubernetes 部署、显式迁移、上线验证和多方言边界 | 待评审 |
+| 1.1.0 | 2026-12-22 | 文档工程师 | 按 ADR-046/ACR-11 增加本地演示 profile、demo-init、演示加载安全闸门与重置边界的目标运维设计；当前尚未实现，不改变默认启动与种子链 | 待评审 |
 
 ## 1. 范围与发布顺序
 
@@ -352,3 +353,30 @@ MySQL、KingbaseES、GaussDB/openGauss 的当前态 V1 全量 DDL **不能直接
 ```
 
 本文命令未在本次编写中执行；所有生产步骤的结果均待目标环境实测。
+
+## 10. 本地演示数据集与 demo profile（目标设计，未实施）
+
+本节对应 ADR-046/ACR-11 与 AC-PDX-001/002，是待实现的本地/演示环境方案；截至 2026-12-22，仓库尚无经本批验证的 `deploy/demo/dataset/`、`demo-init` 服务、`make demo` 或 `make demo-reset` 目标，不得在运行手册中宣称可用。
+
+### 10.1 组成
+
+1. `deploy/demo/dataset/01_master_data.sql`（待建）等静态主数据：组织、用户、应用、角色组、Provider、策略等可重复装载数据；不得修改 `db/seeds/V1__guliangiam_seed_init.sql`，不得新增种子版本。
+2. `cmd/demo-scenarios` 或经真实 HTTP API 执行的场景脚本：生成审计链、Outbox、通知投递、工单、DSAR、会话等链式/状态数据；禁止裸插伪造哈希链或投递状态。
+3. `docker-compose.yml` 中独立 `demo-init` 服务，必须带 `profiles: ["demo"]`；常规 `docker compose up` 不启动它。
+4. Makefile 目标 `demo` 与 `demo-reset`：前者启动 demo profile 并执行加载/场景，后者仅调用 `docker compose --profile demo down -v` 删除本项目演示卷。
+
+### 10.2 加载前安全闸门
+
+demo-init 与加载命令必须依次完成：
+
+- `APP_ENV=production` 时直接失败；
+- 要求 `CONFIRM_DEMO_LOAD=DEMO-20261222`，缺失或不匹配时失败；
+- 建立连接后执行 `SELECT current_database()`，库名必须匹配 `_demo`、`_dev`、`_verify` 后缀或 compose 显式声明的本地默认演示库；
+- 输出脱敏库名、数据库角色、数据集版本和场景结果，不输出 DSN 密码、管理员口令或 Provider secret；
+- `DEMO_MODE=true` 只用于前端演示横幅和非敏感提示，不是加载授权、网络隔离或生产保护边界。
+
+### 10.3 与正式迁移/种子的边界
+
+演示数据加载不是产品种子，不写入 `schema_migrations` 账本，不替代 `-migrate`/`-seed`，也不改变空库裸启动 fail-fast、完整性校验、生产哨兵口令检测或 `BOOTSTRAP_INTEGRITY_STRICT` 语义。演示库必须使用独立 Compose 项目/卷；`demo-reset` 不得接受任意 DSN，不得对共享开发库、staging 或生产库执行 `down -v`、删 schema 或截断表。
+
+实现 PR 必须同步 `contracts/registries/env.yaml`、`.env.example` 生成物、compose/Makefile 文档、错误码（如需要）、运维验证脚本和隔离环境 AC-PDX-001/002 证据；本批只写入目标设计。

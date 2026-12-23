@@ -2,12 +2,13 @@ package permissions
 
 import (
 	"context"
+	"testing"
+
 	audituow "github.com/guliangiam/guliangiam/internal/app/uow/mock"
 	enforcerdomain "github.com/guliangiam/guliangiam/internal/domain/enforcers"
 	modeldomain "github.com/guliangiam/guliangiam/internal/domain/models"
 	permissiondomain "github.com/guliangiam/guliangiam/internal/domain/permissions"
 	"github.com/stretchr/testify/assert"
-	"testing"
 )
 
 const (

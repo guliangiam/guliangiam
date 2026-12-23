@@ -1,6 +1,7 @@
 import { DEDICATED_CHANNEL_FIELDS } from "./provider-create-adapters";
 import { countFilledCredentialFields } from "@/shared/lib/provider-fields";
 import { isHttpError } from "@/shared/api/http";
+import { CAPTCHA_PROVIDERS, FACE_ID_PROVIDERS, LDAPS } from "@/shared/api/paths";
 
 /**
  * Fields shared by several provider categories. Switching category must clear
@@ -126,14 +127,14 @@ export function countClearedCredentials(
 
 /** 托管 kind 的专用控制台入口（与 contracts/registries/provider-kinds.yaml 的 managed_via 对应）。 */
 const MANAGED_CONSOLE_PATH: Readonly<Record<string, string>> = {
-  "/api/v1/ldaps": "/ldaps",
-  "/api/v1/captcha-providers": "/providers?category=Captcha",
-  "/api/v1/face-id-providers": "/providers?category=FaceId",
+  [LDAPS]: "/ldaps",
+  [CAPTCHA_PROVIDERS]: "/providers?category=Captcha",
+  [FACE_ID_PROVIDERS]: "/providers?category=FaceId",
 };
 
 export type ManagedKindErrorInfo = {
   kind?: string;
-  /** 服务端声明的专用管理端点，形如 `/api/v1/captcha-providers`。 */
+  /** 服务端声明的专用管理端点，取值为 paths.ts 中的对应常量（如 CAPTCHA_PROVIDERS）。 */
   managedBy: string;
   /** 前端可跳转的控制台路径。 */
   consolePath: string;

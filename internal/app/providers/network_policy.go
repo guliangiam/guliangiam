@@ -9,7 +9,19 @@ import (
 	"time"
 
 	platformconfig "github.com/guliangiam/guliangiam/internal/platform/config"
+	apperrors "github.com/guliangiam/guliangiam/internal/platform/errors"
 	platformssrf "github.com/guliangiam/guliangiam/internal/platform/ssrf"
+)
+
+// P0-4 probe transport guardrails (DES-016 §14.3 / AC-PDX-006): bounded dial
+// and total timeouts plus a single redirect hop. The SSRF-safe transport
+// re-validates every resolved IP on each new connection, so the hop cap plus
+// ValidateURL gives per-redirect SSRF re-checking.
+const (
+	providerProbeDialTimeout  = 3 * time.Second
+	providerProbeTotalTimeout = 8 * time.Second
+	providerProbeMaxRedirects = 1
+	providerProbeBodyLimit    = int64(1 << 20) // 1 MiB
 )
 
 // providerProbeAllowlist is intentionally limited to loopback and RFC1918.
@@ -36,10 +48,26 @@ func defaultProviderNetworkPolicy() ProviderNetworkPolicy {
 }
 
 func (p ProviderNetworkPolicy) probeClient(timeout time.Duration) *http.Client {
-	if p.AllowPrivateTargets {
-		return platformssrf.SafeHTTPClientWithAllowlist(timeout, providerProbeAllowlist)
+	// Hard-cap the total probe duration even if a caller passes a larger value.
+	if timeout <= 0 || timeout > providerProbeTotalTimeout {
+		timeout = providerProbeTotalTimeout
 	}
-	return platformssrf.SafeHTTPClient(timeout)
+	transport := platformssrf.SafeTransportWithAllowlist(providerProbeDialTimeout, p.probeDialAllowlist())
+	return &http.Client{
+		Timeout:       timeout,
+		Transport:     transport,
+		CheckRedirect: providerProbeCheckRedirect,
+	}
+}
+
+// providerProbeCheckRedirect limits the probe to a single redirect hop and
+// re-validates the next URL's scheme/host. The dial-time SSRF transport still
+// performs the authoritative resolved-IP check when the hop connection opens.
+func providerProbeCheckRedirect(req *http.Request, via []*http.Request) error {
+	if len(via) > providerProbeMaxRedirects {
+		return apperrors.NewUnavailable("ssrf: too many redirects")
+	}
+	return platformssrf.ValidateURL(req.URL.String())
 }
 
 func (p ProviderNetworkPolicy) probeDialAllowlist() []string {

@@ -3,8 +3,9 @@ package resources
 import (
 	"context"
 	"errors"
-	"github.com/guliangiam/guliangiam/internal/platform/clock"
 	"testing"
+
+	"github.com/guliangiam/guliangiam/internal/platform/clock"
 
 	appuow "github.com/guliangiam/guliangiam/internal/app/uow"
 	appuowmock "github.com/guliangiam/guliangiam/internal/app/uow/mock"

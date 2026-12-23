@@ -1631,7 +1631,34 @@
     "localField": "本機欄位",
     "providerAttr": "供應商屬性",
     "addCustomMapping": "新增自訂對應",
-    "userMappingDesc": "將供應商屬性對應到本機使用者欄位。請為每個欄位填寫供應商屬性名稱。"
+    "userMappingDesc": "將供應商屬性對應到本機使用者欄位。請為每個欄位填寫供應商屬性名稱。",
+    "testUnsaved": "測試目前表單組態",
+    "testUnsavedHint": "在儲存前探測尚未儲存的表單值。暫時性密鑰僅用於本次請求，不會被儲存。",
+    "testConnectionTitle": "測試連線 · {{name}}",
+    "probe": {
+      "testing": "正在執行連線探測…",
+      "okTitle": "連線成功",
+      "okDescription": "本次探測完成了該 Provider 的最小握手或鑑權；這不代表所有 Provider 類型或下游能力均已完成真實聯調。",
+      "fieldValidationTitle": "組態校驗未通過",
+      "fieldValidationDescription": "探測因組態或憑據格式錯誤被攔截。請檢查高亮欄位後重試。",
+      "timeoutTitle": "連線逾時",
+      "timeoutDescription": "端點在探測時間預算內未回應（連線 3 秒 / 總計 8 秒）。請檢查主機、連接埠、網路鏈路與防火牆後重試。",
+      "networkTitle": "網路不可達",
+      "networkDescription": "無法連線到目標主機（DNS 失敗、連線被拒絕或無路由）。請核對 URL、主機與連接埠。",
+      "authTitle": "上游鑑權失敗",
+      "authDescription": "上游端點拒絕了憑據（401）。請核對 Client ID、密鑰及憑據狀態。",
+      "forbiddenTitle": "上游拒絕存取或資源不存在",
+      "forbiddenDescription": "上游回傳 403 或 404。請核對權限、資源路徑與 Provider URL。",
+      "rateLimitedTitle": "觸發限流（上游或探測原則）",
+      "rateLimitedDescription": "探測請求過於頻繁，請等待 {{seconds}} 秒後再試。",
+      "rateLimitedDescriptionNoRetry": "探測請求過於頻繁，請稍後再試。",
+      "ssrfTitle": "被 SSRF / 私網原則攔截",
+      "ssrfDescription": "目標解析到環回、鏈路本地、雲端元資料、組播或預設拒絕的私網位址。請使用公網端點；私網目標僅允許在非生產環境顯式放行。",
+      "structuralTitle": "僅完成結構校驗",
+      "structuralDescription": "該 Provider 類型沒有真實網路探針，僅校驗了必填項與組態結構，未發生真實連線。",
+      "requestId": "請求 ID：{{id}}",
+      "latencyMs": "耗時：{{ms}} ms"
+    }
   },
   "providerFieldNotPersisted": "{{field}} 在目前版本沒有落庫欄位，已移出可編輯項。",
   "providerListDesc": "統一管理身份、驗證碼、通知與人臉辨識等提供商",
@@ -2217,5 +2244,67 @@
   "zoomOut": "縮小",
   "paymentSettlementConfirmTitle": "確認支付狀態變更",
   "paymentSettlementConfirmDesc": "你正在手動記錄結算或退款狀態。這會影響支付與帳務記錄。僅在掌握獨立渠道憑證後繼續。",
-  "refresh": "重新整理"
+  "refresh": "重新整理",
+  "stateView": {
+    "errorCode": "錯誤碼",
+    "requestId": "請求 ID",
+    "traceId": "追蹤 ID（traceId）",
+    "emptyDefaultTitle": "暫無內容",
+    "emptyDefaultDescription": "目前沒有可顯示的資料。可調整篩選條件，或使用可用操作建立第一筆資料。",
+    "conflictTitle": "此紀錄已被其他人修改",
+    "successTitle": "操作完成"
+  },
+  "emptyState": {
+    "filteredTitle": "沒有符合條件的紀錄",
+    "filteredDescription": "目前關鍵字或篩選條件下沒有紀錄，可更換關鍵字或清除篩選。",
+    "contactAdmin": "你沒有建立這些資源的權限，如需開通請聯絡管理員。",
+    "providers": {
+      "title": "尚未設定任何 Provider",
+      "description": "新增身分來源、實人驗證、通知或人臉辨識 Provider，以啟用登入與訊息投遞能力。",
+      "create": "新增 Provider"
+    },
+    "invitations": {
+      "title": "還沒有邀請",
+      "description": "透過電子郵件邀請同事加入組織；待接受的邀請可隨時重寄或撤銷。",
+      "create": "邀請成員"
+    }
+  },
+  "onboarding": {
+    "helpLabel": "設定引導",
+    "replay": "重新開始設定引導",
+    "browserNote": "引導進度根據即時資料判定；「不再提示」狀態僅儲存於目前瀏覽器，不會跨裝置同步。",
+    "statusDone": "已完成",
+    "statusTodo": "待完成",
+    "statusForbidden": "需要權限",
+    "openStep": "前往",
+    "admin": {
+      "welcomeTitle": "歡迎使用 GuliangIAM",
+      "welcomeBody": "本引導將帶領管理員完成核心設定。你可以隨時使用頂欄的組織切換器切換目前租戶。",
+      "organizationTitle": "核對組織資料",
+      "organizationBody": "確認組織名稱與顯示名稱；完整的資料可確保邀請、品牌與託管頁面資訊一致。",
+      "organizationCta": "開啟組織設定",
+      "providerTitle": "設定 Provider",
+      "providerBody": "新增身分來源（OIDC/SAML）、實人驗證或郵件/簡訊通知 Provider；可在 Provider 詳情頁測試連線。",
+      "providerCta": "前往 Provider 列表",
+      "policyTitle": "設定登入與註冊策略",
+      "policyBody": "在組織設定的「安全策略」頁籤中核對密碼、MFA 與自助註冊規則。",
+      "policyCta": "開啟安全策略",
+      "invitationTitle": "邀請第一位成員",
+      "invitationBody": "透過電子郵件發送帶角色的邀請；待接受的邀請可隨時重寄或撤銷。",
+      "invitationCta": "邀請成員",
+      "notificationTitle": "準備通知管道",
+      "notificationBody": "設定郵件或簡訊 Provider 以投遞驗證碼與維運通知，隨後可使用「測試連線」驗證設定。",
+      "notificationCta": "開啟通知 Provider"
+    },
+    "member": {
+      "welcomeTitle": "歡迎使用 GuliangIAM",
+      "welcomeBody": "這份簡短引導將介紹你的帳號可以使用的自助頁面。",
+      "profileTitle": "完善個人資料",
+      "profileBody": "在帳號頁面核對顯示名稱與聯絡資訊。",
+      "profileCta": "開啟個人帳號",
+      "securityTitle": "保護帳號安全",
+      "securityBody": "在安全設定頁設定 MFA 或 Passkey；可用方式以組織策略為準。",
+      "securityCta": "開啟安全設定"
+    }
+  }
 }

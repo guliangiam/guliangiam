@@ -443,18 +443,33 @@ func TestUnifiedServiceTestConnectionPersistsPrivateProbeAudit(t *testing.T) {
 		records := &providerRecordRepo{}
 		outbox := &providerOutboxRepo{}
 		uow := &testUnitOfWork{providerRepo: repo, recordRepo: records, outboxRepo: outbox}
-		svc := NewUnifiedService(clock.SystemClock{}, &uuidSequence{ids: []string{"record-1", "event-1"}}, uow)
+		// Explicit-private probes emit two audits (private_probe + test_saved);
+		// each audit consumes a record id and an outbox event id.
+		svc := NewUnifiedService(clock.SystemClock{}, &uuidSequence{ids: []string{
+			"record-1", "event-1", "record-2", "event-2", "record-3", "event-3",
+		}}, uow)
 		svc.NetworkPolicy = ProviderNetworkPolicy{AllowPrivateTargets: allowPrivate}
 		return svc, repo, records, outbox
 	}
 
-	t.Run("strict default blocks before request and writes no audit", func(t *testing.T) {
+	t.Run("strict default blocks before request and writes graded saved audit", func(t *testing.T) {
 		svc, _, records, outbox := newFixture(false)
 		result, err := svc.TestConnection(context.Background(), "smtp-http-1", "", "org-1", "actor-1")
 		require.NoError(t, err)
 		assert.False(t, result.Connected)
-		assert.Empty(t, records.items)
-		assert.Empty(t, outbox.items)
+		assert.Equal(t, ProbeCategoryFieldValidationFailed, result.Category)
+		assert.Equal(t, ProbeReasonSSRFBlocked, result.ReasonCode)
+		// AC-PDX-005: every saved test is audited even when SSRF blocks the
+		// outbound request; the blocked attempt itself emits no private_probe.
+		require.Len(t, records.items, 1)
+		assert.Equal(t, "provider.test_saved", records.items[0].Action)
+		assert.Equal(t, "org-1", records.items[0].OrganizationID)
+		assert.Equal(t, "actor-1", records.items[0].ActorID)
+		assert.Equal(t, "smtp-http-1", records.items[0].ResourceID)
+		assert.Equal(t, ProbeCategoryFieldValidationFailed, records.items[0].Metadata["category"])
+		assert.Equal(t, ProbeReasonSSRFBlocked, records.items[0].Metadata["reason_code"])
+		require.Len(t, outbox.items, 1)
+		assert.Equal(t, "provider.test_saved", outbox.items[0].EventType)
 	})
 
 	t.Run("explicit exception records host only and same-transaction outbox", func(t *testing.T) {
@@ -462,20 +477,26 @@ func TestUnifiedServiceTestConnectionPersistsPrivateProbeAudit(t *testing.T) {
 		result, err := svc.TestConnection(context.Background(), "smtp-http-1", "", "org-1", "actor-1")
 		require.NoError(t, err)
 		assert.True(t, result.Connected)
-		require.Len(t, records.items, 1)
-		record := records.items[0]
-		assert.Equal(t, "provider.private_probe", record.Action)
-		assert.Equal(t, "org-1", record.OrganizationID)
-		assert.Equal(t, "actor-1", record.ActorID)
-		assert.Equal(t, "smtp-http-1", record.ResourceID)
-		assert.Equal(t, server.Listener.Addr().String(), record.Metadata["endpoint_host"])
-		assert.Equal(t, true, record.Metadata["connected"])
-		assert.NotContains(t, record.Metadata, "url")
-		encoded, err := json.Marshal(record.Metadata)
+		require.Len(t, records.items, 2)
+		privateRecord := records.items[0]
+		assert.Equal(t, "provider.private_probe", privateRecord.Action)
+		assert.Equal(t, "org-1", privateRecord.OrganizationID)
+		assert.Equal(t, "actor-1", privateRecord.ActorID)
+		assert.Equal(t, "smtp-http-1", privateRecord.ResourceID)
+		assert.Equal(t, server.Listener.Addr().String(), privateRecord.Metadata["endpoint_host"])
+		assert.Equal(t, true, privateRecord.Metadata["connected"])
+		assert.NotContains(t, privateRecord.Metadata, "url")
+		encoded, err := json.Marshal(privateRecord.Metadata)
 		require.NoError(t, err)
 		assert.NotContains(t, string(encoded), "must-not-persist")
-		require.Len(t, outbox.items, 1)
+
+		savedRecord := records.items[1]
+		assert.Equal(t, "provider.test_saved", savedRecord.Action)
+		assert.Equal(t, ProbeCategoryOK, savedRecord.Metadata["category"])
+
+		require.Len(t, outbox.items, 2)
 		assert.Equal(t, "provider.private_probe", outbox.items[0].EventType)
+		assert.Equal(t, "provider.test_saved", outbox.items[1].EventType)
 	})
 }
 
