@@ -429,6 +429,10 @@ active:
   stage: REL
   title: 交付物完整性与最终校验报告
   path: docs/release/delivery-validation-report.md
+- id: GL-IAM-REL-005
+  stage: REL
+  title: 上线验收台账：六类身份安全负向测试与 AC 映射、证据要求和签署位
+  path: docs/release/negative-test-acceptance-ledger.md
 - id: GL-IAM-REQ-001
   stage: REQ
   title: 需求总纲、编号治理与追溯
@@ -469,6 +473,18 @@ active:
   stage: SEC
   title: 数据安全审计
   path: docs/security/audits/data.md
+- id: GL-IAM-SEC-005
+  stage: SEC
+  title: 身份绑定生命周期安全规格：受控绑定票据、解绑再认证与六类负向测试
+  path: docs/security/binding-lifecycle-security-spec.md
+- id: GL-IAM-SEC-006
+  stage: SEC
+  title: 撤权传播矩阵：触发源、撤销对象、时限目标与验证方法
+  path: docs/security/revocation-propagation-matrix.md
+- id: GL-IAM-SEC-007
+  stage: SEC
+  title: 合规表述基线：个人信息、等级保护、人脸识别、密码评估与网络身份服务的分层口径
+  path: docs/security/compliance-claims-baseline.md
 - id: GL-IAM-TST-001
   stage: TST
   title: 测试分层、场景设计与质量准入策略

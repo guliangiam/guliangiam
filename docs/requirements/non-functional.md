@@ -1,7 +1,7 @@
 ---
 doc_id: GL-IAM-REQ-003
 title: 非功能性需求
-version: 1.0.0
+version: 1.0.1
 status: draft
 owner: 产品负责人、测试负责人、安全负责人
 approver: null
@@ -10,6 +10,7 @@ upstream:
 - GL-IAM-REQ-001
 downstream:
 - GL-IAM-ARC-002
+- GL-IAM-SEC-007
 related:
 - docs/requirements/README.md
 - contracts/registries/slo.yaml
@@ -23,6 +24,7 @@ classification: internal
 
 | 版本 | 日期 | 编制/修改角色 | 修改说明 | 评审/批准 |
 |---|---|---|---|---|
+| 1.0.1 | 2026-12-24 | 产品负责人、安全负责人（文档工程师代笔） | front matter `downstream` 增加 SEC-007（合规表述基线：个人信息、等级保护、人脸识别、日志留存、密评与 NCI 分层口径）引用并闭合双向追溯；仅登记下游规格导航，不改变本文需求编号与既有结论 | 待评审 |
 | 1.0.0 | 2026-12-13 | 产品负责人、测试负责人、安全负责人 | 重建性能、安全、可靠性、隐私与灾备口径，保留 PRIV/DR 全部编号 | 待评审 |
 
 ## 1. 测量原则与性能目标

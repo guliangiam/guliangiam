@@ -1,7 +1,7 @@
 ---
 doc_id: GL-IAM-DES-003
 title: 认证、多因素凭据与会话安全
-version: 1.0.1
+version: 1.1.0
 status: draft
 owner: 认证技术负责人
 approver: null
@@ -11,6 +11,8 @@ upstream:
 downstream:
 - GL-IAM-DES-015
 - GL-IAM-TST-001
+- GL-IAM-SEC-005
+- GL-IAM-SEC-006
 related:
 - docs/requirements/functional.md
 - docs/requirements/non-functional.md
@@ -45,6 +47,7 @@ classification: internal
 
 | 版本 | 日期 | 编制/修改角色 | 修改说明 | 评审/批准 |
 |---|---|---|---|---|
+| 1.1.0 | 2026-12-24 | 认证技术负责人（文档工程师代笔） | front matter `downstream` 增加 SEC-005（身份绑定生命周期安全规格）与 SEC-006（撤权传播矩阵）引用并闭合双向追溯；仅登记下游规格导航，不改变本文既有设计结论与正文语义 | 待评审 |
 | 1.0.1 | 2026-12-19 | 文档工程师 | front matter `downstream` 补 UX 设计文档引用（DES-014/015/016），闭合双向追溯；无正文语义变更 | 待评审 |
 | 1.0.0 | 2026-12-13 | 认证技术负责人 | 建立密码、验证码、MFA、Passkey、QR、Face ID、社交登录、步骤增强和会话生命周期设计 | 待评审 |
 
