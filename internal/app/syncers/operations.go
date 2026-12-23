@@ -44,12 +44,19 @@ func (s *Service) TestConnectionForOrganization(ctx context.Context, organizatio
 		return err
 	}
 
+	// Validate/provider-bridge stored credentials before touching the engine
+	// factory: a missing bridge field is a 400 missing-input failure and must
+	// never reach an engine call.
+	config, err := buildEngineConfig(syncer)
+	if err != nil {
+		return err
+	}
+
 	engine, err := s.Factory.GetEngine(string(syncer.Type))
 	if err != nil {
 		return apperrors.NewInvalidArgument(err.Error())
 	}
 
-	config := domainToSyncerConfig(syncer)
 	return engine.TestConnection(ctx, config)
 }
 
@@ -112,12 +119,18 @@ func (s *Service) RunSyncerForOrganization(ctx context.Context, organizationID, 
 		return nil, apperrors.NewInvalidArgument("syncer is disabled")
 	}
 
+	// Bridge provider-specific credential columns before any engine work;
+	// missing fields fail fast with a static 400 message.
+	config, err := buildEngineConfig(syncer)
+	if err != nil {
+		return nil, err
+	}
+
 	engine, err := s.Factory.GetEngine(string(syncer.Type))
 	if err != nil {
 		return nil, apperrors.NewInvalidArgument(err.Error())
 	}
 
-	config := domainToSyncerConfig(syncer)
 	orgID := config.OrganizationID
 
 	config.OnUserSynced = s.createUserWriteBack(orgID)
@@ -501,6 +514,33 @@ func extractString(m map[string]interface{}, key string) string {
 		}
 	}
 	return ""
+}
+
+// weComMissingCredentialsMessage is the static 400 detail for the zero-migration
+// WeCom credential bridge. It deliberately contains no stored value: the
+// message is returned to the management plane and the same text is asserted by
+// tests. WeCom's directory API authenticates with corpid/corpsecret, which the
+// product stores in the generic username/password encrypted columns
+// (username=corpid, password=corpsecret); no new plaintext column is added.
+const weComMissingCredentialsMessage = "wecom syncer missing credentials: username(corpid) and password(corpsecret) are both required" //nolint:gosec // G101: static user-facing error text, not a credential value
+
+// buildEngineConfig maps the persisted syncer row to the engine configuration
+// and applies provider-specific credential bridges. A bridge that cannot be
+// satisfied answers 400 (missing input) before any engine call.
+func buildEngineConfig(s *domain.Syncer) (*domain.SyncEngineConfig, error) {
+	config := domainToSyncerConfig(s)
+
+	if s.Type == domain.SyncerTypeWeCom {
+		// Zero-migration bridge: the generic username/password columns carry
+		// corpid/corpsecret; the WeCom engine reads ClientID/ClientSecret.
+		config.ClientID = config.Username
+		config.ClientSecret = config.Password
+		if config.ClientID == "" || config.ClientSecret == "" {
+			return nil, apperrors.NewInvalidArgument(weComMissingCredentialsMessage)
+		}
+	}
+
+	return config, nil
 }
 
 func domainToSyncerConfig(s *domain.Syncer) *domain.SyncEngineConfig {
