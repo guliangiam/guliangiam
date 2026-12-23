@@ -1949,8 +1949,11 @@ def render_migration_up(diff: dict, version: int, prev_version: int,
         lines.append("")
         for short in sorted(diff["dropped_indexes"]):
             change = diff["dropped_indexes"][short]
+            full = change["table"]["table_name"]
             for index in reversed(change["dropped"]):
-                lines.append(f"DROP INDEX IF EXISTS {index['name']};")
+                # 索引位于表所属 schema；DROP INDEX 的名字解析只看 search_path，
+                # 不限定 schema 时找不到仅发 NOTICE 并跳过，迁移看似成功但旧索引仍在。
+                lines.append(f"DROP INDEX IF EXISTS {pg_index_name(full, index['name'])};")
         lines.append("")
 
     if diff["added_tables"]:
@@ -2239,8 +2242,11 @@ def render_migration_down(diff: dict, version: int, prev_version: int,
         lines.append("")
         for short in sorted(diff["added_indexes"], reverse=True):
             change = diff["added_indexes"][short]
+            full = change["table"]["table_name"]
             for index in reversed(change["added"]):
-                lines.append(f"DROP INDEX IF EXISTS {index['name']};")
+                # 同 added_unique_partials 回滚路径：必须 schema 限定，否则裸 psql
+                # （默认 search_path="$user",public）下 DROP 被静默跳过，回滚不空转。
+                lines.append(f"DROP INDEX IF EXISTS {pg_index_name(full, index['name'])};")
         lines.append("")
 
     if diff["added_unique_partials"]:
