@@ -1246,7 +1246,8 @@
     "loginLogs": "登入日誌",
     "operationLogs": "操作日誌",
     "errorLogs": "錯誤日誌",
-    "all": "全部"
+    "all": "全部",
+    "privacyDsar": "隱私 DSAR"
   },
   "navAdapters": "Casbin 适配器",
   "navEnforcers": "Casbin 执行器",
@@ -2305,6 +2306,144 @@
       "securityTitle": "保護帳號安全",
       "securityBody": "在安全設定頁設定 MFA 或 Passkey；可用方式以組織策略為準。",
       "securityCta": "開啟安全設定"
+    }
+  },
+  "privacy": {
+    "title": "隱私資料主體請求（DSAR）",
+    "subtitle": "管理存取、更正、凍結、擦除與可攜帶權請求，支援狀態流轉、擦除 7 天冷靜期、NDJSON 證據匯出與擦除雙軌複核。",
+    "mode": {
+      "paged": "分頁列表",
+      "overdue": "逾期掃描"
+    },
+    "actions": {
+      "cancel": "取消",
+      "close": "關閉",
+      "detail": "詳情"
+    },
+    "filter": {
+      "state": "狀態",
+      "requestType": "請求類型",
+      "subjectType": "主體類型",
+      "keywordPlaceholder": "搜尋請求 ID 或主體 ID",
+      "reset": "重設",
+      "clientHint": "狀態、類型、主體與關鍵字篩選僅作用於目前已載入頁；服務端列表僅支援頁碼與每頁筆數。"
+    },
+    "list": {
+      "overdueBadge": "已逾期",
+      "total": "共 {{total}} 筆"
+    },
+    "column": {
+      "id": "請求 ID",
+      "subject": "主體",
+      "requestType": "類型",
+      "state": "狀態",
+      "slaDueAt": "SLA 截止",
+      "coolingUntil": "冷靜期至",
+      "revision": "修訂號",
+      "updatedAt": "更新時間",
+      "actions": "操作"
+    },
+    "state": {
+      "received": "已受理",
+      "verifying": "驗證中",
+      "inProgress": "處理中",
+      "fulfilled": "已履行",
+      "rejected": "已駁回"
+    },
+    "subject": {
+      "user": "使用者",
+      "contact": "聯絡人"
+    },
+    "type": {
+      "access": "存取",
+      "rectify": "更正",
+      "freeze": "凍結",
+      "erase": "擦除",
+      "portability": "可攜帶",
+      "withdrawConsent": "撤回同意"
+    },
+    "create": {
+      "button": "新建 DSAR",
+      "title": "建立資料主體請求",
+      "submit": "建立請求",
+      "subjectType": "主體類型",
+      "subjectId": "主體 ID",
+      "subjectIdPlaceholder": "例如使用者 ID 或聯絡人 ID",
+      "requestType": "請求類型"
+    },
+    "validation": {
+      "subjectTypeRequired": "請選擇主體類型",
+      "subjectIdRequired": "請填寫主體 ID",
+      "requestTypeRequired": "請選擇請求類型",
+      "reasonRequired": "駁回理由為必填"
+    },
+    "reject": {
+      "title": "駁回 DSAR",
+      "confirm": "確認駁回",
+      "terminalHint": "駁回為終態操作，無法復原；理由將記錄並回覆請求人。",
+      "reason": "駁回理由",
+      "reasonPlaceholder": "請說明駁回原因（必填）"
+    },
+    "transition": {
+      "toReceived": "標記已受理",
+      "toVerifying": "開始驗證",
+      "toInProgress": "開始處理",
+      "fulfill": "履行",
+      "reject": "駁回",
+      "block": {
+        "terminal": "終態不可再流轉",
+        "illegal": "狀態機不允許此流轉",
+        "eraseOnly": "處理中僅擦除請求可駁回",
+        "coolingEnded": "冷靜期已結束，擦除處置不可逆",
+        "coolingOpen": "冷靜期尚未結束，暫不能處置擦除"
+      }
+    },
+    "detail": {
+      "title": "DSAR 詳情",
+      "rejectionReason": "駁回理由",
+      "coolingOpenHint": "擦除冷靜期持續至 {{until}}（剩餘 {{remaining}}），結束前禁止處置。",
+      "coolingEndedHint": "冷靜期已於 {{until}} 結束，可繼續擦除處置。",
+      "id": "請求 ID",
+      "subject": "主體",
+      "requestType": "請求類型",
+      "state": "狀態",
+      "overdue": "SLA 已逾期",
+      "slaDueAt": "SLA 截止時間",
+      "coolingUntil": "冷靜期至",
+      "revision": "修訂版本",
+      "createdBy": "建立人",
+      "createdAt": "建立時間",
+      "updatedAt": "更新時間",
+      "closedAt": "關閉時間",
+      "organizationId": "組織 ID",
+      "export": "下載 NDJSON 匯出",
+      "eraseReview": "擦除雙軌複核",
+      "notFound": "找不到此 DSAR"
+    },
+    "eraseReview": {
+      "title": "擦除雙軌複核",
+      "submit": "提交複核結論",
+      "eraseTrack": "擦除軌（待刪除類別/物件）",
+      "retainTrack": "保留軌（法律依據與封鎖）",
+      "emptyErase": "無擦除物件",
+      "emptyRetain": "無保留類別",
+      "category": "類別",
+      "targetId": "物件 ID",
+      "legalBasis": "法律依據",
+      "blocks": "封鎖處置",
+      "blocking": "封鎖",
+      "nonBlocking": "非封鎖",
+      "removeTarget": "移除擦除物件",
+      "addTarget": "新增擦除物件",
+      "removeRetention": "移除保留項",
+      "addRetention": "新增保留項"
+    },
+    "message": {
+      "actionFailed": "操作失敗",
+      "createSuccess": "DSAR 已建立",
+      "transitionSuccess": "DSAR 狀態已更新",
+      "eraseReviewSuccess": "擦除範圍複核完成",
+      "exportSuccess": "匯出已下載：{{filename}}（{{count}} 筆記錄）"
     }
   }
 }

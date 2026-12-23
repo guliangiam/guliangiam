@@ -171,6 +171,7 @@ export const menuGroups: MenuGroup[] = [
       "/tokens",
       "/verifications",
       "/entries",
+      "/privacy/dsar",
     ],
     children: [
       { key: "/audit/login-logs", label: "nav.loginLogs", icon: <LoginOutlined /> },
@@ -181,6 +182,7 @@ export const menuGroups: MenuGroup[] = [
       { key: "/tokens", label: "nav.tokens", icon: <KeyOutlined /> },
       { key: "/verifications", label: "nav.verifications", icon: <ScanOutlined /> },
       { key: "/entries", label: "nav.entries", icon: <FileSearchOutlined /> },
+      { key: "/privacy/dsar", label: "nav.privacyDsar", icon: <SafetyCertificateOutlined /> },
     ],
   },
   {

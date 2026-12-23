@@ -1246,7 +1246,8 @@
     "loginLogs": "サインインログ",
     "operationLogs": "操作ログ",
     "errorLogs": "エラーログ",
-    "all": "すべて"
+    "all": "すべて",
+    "privacyDsar": "Privacy DSAR"
   },
   "navAdapters": "アダプター",
   "navEnforcers": "エンフォーサー",
@@ -2305,6 +2306,144 @@
       "securityTitle": "Secure your account",
       "securityBody": "Set up MFA or a passkey from the security setup page. Available methods depend on your organization's policy.",
       "securityCta": "Open security setup"
+    }
+  },
+  "privacy": {
+    "title": "Privacy Data Subject Requests (DSAR)",
+    "subtitle": "Manage access, rectification, freeze, erasure and portability requests with state transitions, the 7-day erasure cooling period, NDJSON evidence export and the two-track erasure review.",
+    "mode": {
+      "paged": "Paged list",
+      "overdue": "Overdue sweep"
+    },
+    "actions": {
+      "cancel": "Cancel",
+      "close": "Close",
+      "detail": "Detail"
+    },
+    "filter": {
+      "state": "State",
+      "requestType": "Request type",
+      "subjectType": "Subject type",
+      "keywordPlaceholder": "Search request ID or subject ID",
+      "reset": "Reset",
+      "clientHint": "State/type/subject/keyword filters narrow the currently loaded page; the server endpoint only supports page and page size."
+    },
+    "list": {
+      "overdueBadge": "Overdue",
+      "total": "Total {{total}}"
+    },
+    "column": {
+      "id": "Request ID",
+      "subject": "Subject",
+      "requestType": "Type",
+      "state": "State",
+      "slaDueAt": "SLA due",
+      "coolingUntil": "Cooling until",
+      "revision": "Rev.",
+      "updatedAt": "Updated",
+      "actions": "Actions"
+    },
+    "state": {
+      "received": "Received",
+      "verifying": "Verifying",
+      "inProgress": "In progress",
+      "fulfilled": "Fulfilled",
+      "rejected": "Rejected"
+    },
+    "subject": {
+      "user": "User",
+      "contact": "Contact"
+    },
+    "type": {
+      "access": "Access",
+      "rectify": "Rectification",
+      "freeze": "Freeze",
+      "erase": "Erasure",
+      "portability": "Portability",
+      "withdrawConsent": "Withdraw consent"
+    },
+    "create": {
+      "button": "New DSAR",
+      "title": "Create data subject request",
+      "submit": "Create request",
+      "subjectType": "Subject type",
+      "subjectId": "Subject ID",
+      "subjectIdPlaceholder": "e.g. user ID or contact ID",
+      "requestType": "Request type"
+    },
+    "validation": {
+      "subjectTypeRequired": "Please select a subject type",
+      "subjectIdRequired": "Subject ID is required",
+      "requestTypeRequired": "Please select a request type",
+      "reasonRequired": "Rejection reason is required"
+    },
+    "reject": {
+      "title": "Reject DSAR",
+      "confirm": "Confirm rejection",
+      "terminalHint": "Rejection is terminal and cannot be undone. The reason is recorded and returned to the requester.",
+      "reason": "Rejection reason",
+      "reasonPlaceholder": "Explain why this request is rejected (required)"
+    },
+    "transition": {
+      "toReceived": "Mark received",
+      "toVerifying": "Start verification",
+      "toInProgress": "Start processing",
+      "fulfill": "Fulfill",
+      "reject": "Reject",
+      "block": {
+        "terminal": "Terminal state: no further transitions",
+        "illegal": "This transition is not allowed by the state machine",
+        "eraseOnly": "Only erase requests can be rejected while processing",
+        "coolingEnded": "The cooling window has ended; erasure disposal is irreversible",
+        "coolingOpen": "Cooling window is still open; erasure cannot be disposed yet"
+      }
+    },
+    "detail": {
+      "title": "DSAR detail",
+      "rejectionReason": "Rejection reason",
+      "coolingOpenHint": "Erasure cooling period is open until {{until}} ({{remaining}} remaining). Disposal stays blocked until it ends.",
+      "coolingEndedHint": "Cooling period ended at {{until}}; erasure disposal can now proceed.",
+      "id": "Request ID",
+      "subject": "Subject",
+      "requestType": "Request type",
+      "state": "State",
+      "overdue": "SLA overdue",
+      "slaDueAt": "SLA due at",
+      "coolingUntil": "Cooling until",
+      "revision": "Revision",
+      "createdBy": "Created by",
+      "createdAt": "Created at",
+      "updatedAt": "Updated at",
+      "closedAt": "Closed at",
+      "organizationId": "Organization ID",
+      "export": "Download NDJSON export",
+      "eraseReview": "Erasure dual-track review",
+      "notFound": "DSAR not found"
+    },
+    "eraseReview": {
+      "title": "Erasure dual-track review",
+      "submit": "Submit adjudication",
+      "eraseTrack": "Erase track (categories/targets to delete)",
+      "retainTrack": "Retain track (legal basis & blocks)",
+      "emptyErase": "No erase targets adjudicated",
+      "emptyRetain": "No retained categories adjudicated",
+      "category": "Category",
+      "targetId": "Target ID",
+      "legalBasis": "Legal basis",
+      "blocks": "Blocks disposal",
+      "blocking": "Blocking",
+      "nonBlocking": "Non-blocking",
+      "removeTarget": "Remove erase target",
+      "addTarget": "Add erase target",
+      "removeRetention": "Remove retention",
+      "addRetention": "Add retention"
+    },
+    "message": {
+      "actionFailed": "Action failed",
+      "createSuccess": "DSAR created",
+      "transitionSuccess": "DSAR state updated",
+      "eraseReviewSuccess": "Erasure scope adjudicated",
+      "exportSuccess": "Export downloaded: {{filename}} ({{count}} records)"
     }
   }
 }
