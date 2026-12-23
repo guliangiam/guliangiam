@@ -536,6 +536,9 @@ func newProviderTestService(t *testing.T, providers *fakeProvidersRepo) (*appgat
 }
 
 func TestAdminHandler_TestProvider_Success(t *testing.T) {
+	// 上游是环回 httptest fixture，显式选择加入 provider 私网目标放行；
+	// 云元数据/链路本地在开关打开时仍被 SSRF 层硬阻断（见 RejectsLinkLocal 用例）。
+	t.Setenv("PROVIDER_ALLOW_PRIVATE_TARGETS", "true")
 	const plaintextKey = "sk-live-probe-fixture"
 	providers := newFakeProvidersRepo()
 	svc, enc := newProviderTestService(t, providers)

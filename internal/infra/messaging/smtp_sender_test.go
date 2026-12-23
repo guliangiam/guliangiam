@@ -146,3 +146,75 @@ func TestSMTPSenderImplicitTLS(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// startGreetingSMTPListener 启动一个接受 TCP 连接并发送合法 220 问候的最小
+// SMTP fixture，返回 host/port。
+func startGreetingSMTPListener(t *testing.T) (host string, port int) {
+	t.Helper()
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = ln.Close() })
+	go func() {
+		conn, err := ln.Accept()
+		if err != nil {
+			return
+		}
+		defer conn.Close()
+		_ = conn.SetDeadline(time.Now().Add(5 * time.Second))
+		_, _ = conn.Write([]byte("220 localhost ESMTP ready\r\n"))
+		buf := make([]byte, 512)
+		for {
+			if _, err := conn.Read(buf); err != nil {
+				return
+			}
+		}
+	}()
+	rawHost, rawPort, err := net.SplitHostPort(ln.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	port, err = strconv.Atoi(rawPort)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return rawHost, port
+}
+
+func TestDialRuntimeSMTPContext_DefaultDenyLoopback(t *testing.T) {
+	// 默认严格策略：环回 SMTP 中继在拨号前的 SSRF 校验阶段即被拒，
+	// 因此即使端口上存在真实服务也不会建立连接。
+	_, err := dialRuntimeSMTPContext(context.Background(), "127.0.0.1", 2525, nil)
+	if err == nil {
+		t.Fatal("dial to loopback must be rejected by default")
+	}
+	if !strings.Contains(err.Error(), "blocked") {
+		t.Fatalf("err = %v, want SSRF blocked reason", err)
+	}
+}
+
+func TestDialRuntimeSMTPContext_DefaultDenyMetadata(t *testing.T) {
+	_, err := dialRuntimeSMTPContext(context.Background(), "169.254.169.254", 25, nil)
+	if err == nil || !strings.Contains(err.Error(), "blocked") {
+		t.Fatalf("metadata target must be blocked by default, got err=%v", err)
+	}
+}
+
+func TestDialRuntimeSMTPContext_EnvAllowsLoopbackFixture(t *testing.T) {
+	t.Setenv("RUNTIME_ALLOW_PRIVATE_TARGETS", "true")
+	host, port := startGreetingSMTPListener(t)
+	client, err := dialRuntimeSMTPContext(context.Background(), host, port, nil)
+	if err != nil {
+		t.Fatalf("loopback SMTP fixture must be reachable with runtime switch: %v", err)
+	}
+	_ = client.Close()
+}
+
+func TestDialRuntimeSMTPContext_EnvStillBlocksMetadata(t *testing.T) {
+	t.Setenv("RUNTIME_ALLOW_PRIVATE_TARGETS", "true")
+	_, err := dialRuntimeSMTPContext(context.Background(), "169.254.169.254", 25, nil)
+	if err == nil || !strings.Contains(err.Error(), "blocked") {
+		t.Fatalf("metadata must stay blocked even with runtime switch, got err=%v", err)
+	}
+}

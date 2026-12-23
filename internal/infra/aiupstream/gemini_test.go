@@ -25,6 +25,8 @@ import (
 // and match anything under /v1beta/models/{model}:{handler}.
 func newGeminiFixture(t *testing.T, handlers map[string]http.HandlerFunc) (adapter *GeminiGenerateContentAdapter, captured map[string]string) {
 	t.Helper()
+	// httptest 环回 fixture 需显式打开 provider 私网目标开关；元数据仍被拦截。
+	t.Setenv("PROVIDER_ALLOW_PRIVATE_TARGETS", "true")
 	captured = make(map[string]string)
 
 	mux := http.NewServeMux()

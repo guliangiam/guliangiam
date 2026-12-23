@@ -194,6 +194,9 @@ func TestResolveRadiusProviderRejectsUnusableProvider(t *testing.T) {
 }
 
 func TestVerifyRadiusCredentials(t *testing.T) {
+	// 环回 RADIUS fixture 属于显式批准的运行时私网目标；默认 SSRF 策略拒绝
+	// 环回，因此测试进程内显式打开开关（元数据/链路本地仍被拦截）。
+	t.Setenv("RUNTIME_ALLOW_PRIVATE_TARGETS", "true")
 	tests := []struct {
 		name                  string
 		responseCode          radius.Code
@@ -289,6 +292,59 @@ func TestVerifyRadiusCredentialsHonorsCanceledContext(t *testing.T) {
 	var appErr *apperrors.Error
 	require.ErrorAs(t, err, &appErr)
 	require.Equal(t, apperrors.CodeInternal, appErr.Code)
+}
+
+// TestVerifyRadiusCredentials_BlocksLoopbackByDefault 验证 S-03 收敛：
+// 默认严格策略下 RADIUS UDP 预检拒绝环回，且对外只返回不含主机/IP/底层原因的
+// 通用错误，避免把内网拓扑泄漏给认证调用方。
+func TestVerifyRadiusCredentials_BlocksLoopbackByDefault(t *testing.T) {
+	err := VerifyRadiusCredentials(context.Background(), RadiusProviderConfig{
+		Host:         "127.0.0.1",
+		Port:         1812,
+		SharedSecret: "synthetic-radius-secret",
+	}, "radius-user", "passcode")
+
+	var appErr *apperrors.Error
+	require.ErrorAs(t, err, &appErr)
+	require.Equal(t, apperrors.CodeInternal, appErr.Code)
+	require.Equal(t, "radius authentication failed", appErr.Message)
+	for _, leaked := range []string{"127.0.0.1", "1812", "ssrf", "blocked", "destination"} {
+		require.NotContains(t, err.Error(), leaked)
+	}
+}
+
+// TestVerifyRadiusCredentials_BlocksPrivateRangesByDefault 验证 RFC1918
+// 在默认策略下同样被 UDP 预检拒绝。
+func TestVerifyRadiusCredentials_BlocksPrivateRangesByDefault(t *testing.T) {
+	for _, host := range []string{"10.0.0.1", "172.16.0.1", "192.168.1.1"} {
+		err := VerifyRadiusCredentials(context.Background(), RadiusProviderConfig{
+			Host:         host,
+			Port:         1812,
+			SharedSecret: "synthetic-radius-secret",
+		}, "radius-user", "passcode")
+		var appErr *apperrors.Error
+		require.ErrorAs(t, err, &appErr)
+		require.Equal(t, apperrors.CodeInternal, appErr.Code, "host %s must be blocked", host)
+		require.NotContains(t, err.Error(), host)
+	}
+}
+
+// TestVerifyRadiusCredentials_MetadataBlockedEvenWithRuntimeSwitch 验证即使
+// 显式打开 RUNTIME_ALLOW_PRIVATE_TARGETS，云元数据/链路本地仍不在注册放行
+// 网段内，RADIUS 预检必须拒绝且错误不泄漏元数据地址。
+func TestVerifyRadiusCredentials_MetadataBlockedEvenWithRuntimeSwitch(t *testing.T) {
+	t.Setenv("RUNTIME_ALLOW_PRIVATE_TARGETS", "true")
+	err := VerifyRadiusCredentials(context.Background(), RadiusProviderConfig{
+		Host:         "169.254.169.254",
+		Port:         1812,
+		SharedSecret: "synthetic-radius-secret",
+	}, "radius-user", "passcode")
+
+	var appErr *apperrors.Error
+	require.ErrorAs(t, err, &appErr)
+	require.Equal(t, apperrors.CodeInternal, appErr.Code)
+	require.Equal(t, "radius authentication failed", appErr.Message)
+	require.NotContains(t, err.Error(), "169.254.169.254")
 }
 
 func startRadiusServer(

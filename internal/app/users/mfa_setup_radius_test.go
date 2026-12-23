@@ -402,6 +402,9 @@ func startRadiusSetupServer(t *testing.T, sharedSecret string, requests chan<- r
 
 func startRadiusSetupServerResponse(t *testing.T, sharedSecret string, requests chan<- radiusSetupRequest, responseCode radius.Code) (string, *radius.PacketServer) {
 	t.Helper()
+	// 环回 RADIUS fixture 显式选择加入运行时私网目标放行；默认 SSRF 策略
+	// 拒绝环回，元数据/链路本地在开关打开时仍被阻断。
+	t.Setenv("RUNTIME_ALLOW_PRIVATE_TARGETS", "true")
 	conn, err := net.ListenPacket("udp", "127.0.0.1:0")
 	require.NoError(t, err)
 	server := &radius.PacketServer{

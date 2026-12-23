@@ -5,7 +5,6 @@ package aiupstream
 
 import (
 	"context"
-	"errors"
 	"net"
 	"net/http"
 	"time"
@@ -13,24 +12,25 @@ import (
 	platformssrf "github.com/guliangiam/guliangiam/internal/platform/ssrf"
 )
 
-// safeHTTPClient wraps net/http.Client with a DialContext interceptor that
-// rejects outbound connections to private/local IPs not on the whitelist.
-// This protects us against SSRF-style exfiltration when the base_url or a
-// redirect points somewhere unintended.
-var (
-	errSSRFRejected = errors.New("ssrf_client: connection to disallowed address rejected")
-)
+// aiUpstreamDialTimeout bounds the underlying TCP dial of an AI upstream call.
+const aiUpstreamDialTimeout = 10 * time.Second
 
-// lookupIPAddr 是 DNS 解析入口（变量便于测试注入，模拟 DNS rebinding）。
-var lookupIPAddr = net.DefaultResolver.LookupIPAddr
-
-// NewSSRFClient returns an *http.Client whose DialContext only allows
-// connections to:
-//   - public (globally routable) IPs, or
-//   - private IPs on the local whitelist (loopback + RFC1918 ranges).
+// NewSSRFClient returns an *http.Client whose DialContext enforces the unified
+// outbound SSRF boundary for AI Gateway upstreams.
 //
-// All other destinations — link-local, multicast, unspecified, or private
-// ranges outside the whitelist — are refused at dial time.
+// 默认严格（出站 SSRF 收敛 S-04）：仅允许公网（globally routable）目标，环回、
+// RFC1918 私网、链路本地与云元数据地址一律在拨号前拒绝——不再无条件放行
+// loopback/private。仅当部署级 PROVIDER_ALLOW_PRIVATE_TARGETS=true/1 时，才套用
+// platform/ssrf 注册的 runtime.private_targets 最小网段（环回/RFC1918/ULA），
+// 且云元数据 169.254.0.0/16 与链路本地在任何取值下仍被硬阻断。
+//
+// 拨号统一委托 platformssrf.SafeDialContext：解析全部地址、逐 IP 校验后直拨已
+// 固定的 numeric IP，消除「校验后再次解析」的 DNS rebinding 窗口；重定向复用
+// 统一 CheckRedirect（逐跳校验 + 跨源剥离 Authorization 等敏感头）。
+//
+// Proxy 仍读取环境变量（显式部署的出站代理）；在代理模式下目的主机名由代理负责
+// 连接，该信任边界属于已记录的 enableProxy/部署代理决策（OPEN-API-119），不在
+// 本函数的本地拨号 IP 校验范围内。
 func NewSSRFClient(timeout time.Duration) *http.Client {
 	transport := &http.Transport{
 		Proxy:                 http.ProxyFromEnvironment,
@@ -48,61 +48,9 @@ func NewSSRFClient(timeout time.Duration) *http.Client {
 	}
 }
 
-// ssrfDialContext is the Transport.DialContext replacement. It resolves the
-// target host, rejects connections whose resolved IP is non-public and not
-// on the whitelist, then delegates to a real net.Dialer.
+// ssrfDialContext 是 http.Transport.DialContext 适配器，把 AI upstream 的拨号
+// 收敛到平台统一 SSRF 闸门，并由 PROVIDER_ALLOW_PRIVATE_TARGETS 决定是否追加
+// 注册私网例外。
 func ssrfDialContext(ctx context.Context, network, addr string) (net.Conn, error) {
-	host, port, err := net.SplitHostPort(addr)
-	if err != nil {
-		return nil, err
-	}
-
-	ips, err := lookupIPAddr(ctx, host)
-	if err != nil {
-		return nil, err
-	}
-	if len(ips) == 0 {
-		return nil, &net.OpError{Op: "dial", Net: network, Err: errors.New("no resolved addresses")}
-	}
-
-	dialer := &net.Dialer{
-		Timeout:   10 * time.Second,
-		KeepAlive: 30 * time.Second,
-	}
-	for _, ip := range ips {
-		if !isAllowedIP(ip.IP) {
-			continue
-		}
-		// 直接按已校验的 numeric IP 拨号，避免“校验后再解析”的 DNS rebinding 窗口。
-		conn, err := dialer.DialContext(ctx, network, net.JoinHostPort(ip.String(), port))
-		if err == nil {
-			return conn, nil
-		}
-		return nil, err
-	}
-
-	return nil, errSSRFRejected
-}
-
-// isAllowedIP returns true when ip is either globally routable or falls into
-// the local whitelist: 127.0.0.0/8, 10.0.0.0/8, 192.168.0.0/16, 172.16.0.0/12.
-func isAllowedIP(ip net.IP) bool {
-	if ip == nil {
-		return false
-	}
-	// Loopback — always allowed (local models).
-	if ip.IsLoopback() {
-		return true
-	}
-	// RFC1918 private ranges explicitly whitelisted.
-	if ip.IsPrivate() {
-		// IsPrivate covers 10/8, 172.16/12, 192.168/16 — exactly our whitelist.
-		return true
-	}
-	// Globally routable public address — allowed.
-	if ip.IsGlobalUnicast() {
-		return true
-	}
-	// Link-local, multicast, unspecified, IPv4-mapped IPv6 variants, etc. — rejected.
-	return false
+	return platformssrf.SafeDialContext(ctx, network, addr, aiUpstreamDialTimeout, platformssrf.AllowlistProviderPrivateTargets())
 }
