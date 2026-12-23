@@ -1,7 +1,7 @@
 ---
 doc_id: GL-IAM-ARC-001
 title: 架构导航与事实源
-version: 1.1.0
+version: 1.2.0
 status: draft
 owner: 架构负责人
 approver: null
@@ -39,6 +39,7 @@ classification: internal
 | 1.0.0 | 2026-12-13 | 架构负责人 | 建立 ARC-001 至 ARC-009 的新架构导航、证据口径与决策索引 | 待评审 |
 | 1.0.1 | 2026-12-19 | 架构负责人 | 移除未入库的过程证据引用，改为文字说明，不影响结论语义 | 待评审 |
 | 1.1.0 | 2026-12-20 | 架构负责人 | ADR 索引区间更新至 ADR-045（新增通知渠道编排决策） | 待评审 |
+| 1.2.0 | 2026-12-22 | 文档工程师 | ADR 区间更新至 ADR-046；ARC-009 增加 Decision Closure Register 与 P0/P1/Plan A 时序入口，纠正 ADR-041/045 混号 | 待评审 |
 
 ## 七阶段中的位置与角色导航
 
@@ -63,7 +64,7 @@ classification: internal
 | ARC-006 | [威胁模型](threat-model.md) | 资产、DFD、STRIDE、现有 AC/OPEN 与残余风险如何对应 |
 | ARC-007 | [可观测性](observability.md) | 指标、日志、追踪、审计事件和告警的真实装配边界 |
 | ARC-008 | [韧性、灾备与多区域](resilience-and-multi-region.md) | 故障如何暴露与降级，恢复目标和多区域哪些仍是目标态 |
-| ARC-009 | [技术决策与 ADR 索引](technology-decisions.md) | 为什么采用当前技术，何时重评，ADR-001 至 ADR-045 在哪里 |
+| ARC-009 | [技术决策与 ADR 索引](technology-decisions.md) | 为什么采用当前技术，何时重评，ADR-001 至 ADR-046 在哪里；DCR-01…10 与 ACR-11/12 的闭环状态登记 |
 
 ## 证据等级与基线
 

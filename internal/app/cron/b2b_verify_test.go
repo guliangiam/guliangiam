@@ -2,10 +2,11 @@ package cron
 
 import (
 	"context"
-	audituow "github.com/guliangiam/guliangiam/internal/app/uow/mock"
 	"log/slog"
 	"testing"
 	"time"
+
+	audituow "github.com/guliangiam/guliangiam/internal/app/uow/mock"
 
 	appb2b "github.com/guliangiam/guliangiam/internal/app/b2b"
 	appuow "github.com/guliangiam/guliangiam/internal/app/uow"

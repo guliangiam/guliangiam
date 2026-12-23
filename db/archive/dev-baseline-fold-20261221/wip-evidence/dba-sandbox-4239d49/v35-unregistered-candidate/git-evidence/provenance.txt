@@ -1,0 +1,8 @@
+base_develop=1a8d1d948ed8282809cdfba775ed89e681b80424
+phase0_tip=b615e4a857e72ab697f15a9e6c271272ad1f51ca
+c1_branch=chore/db-dev-baseline-fold-20261221
+c1_head_before_commit=b615e4a857e72ab697f15a9e6c271272ad1f51ca
+pre_fold_tag=pre-dev-baseline-fold-20261221
+pre_fold_tag_object=6a39b8600b34b3208b2009afde5c4499db7f9a66
+source_4239_ref=refs/heads/db/migration-quality-hardening
+source_4239=4239d49fe4e4d37d745558e7aa6af995ee7cc0d9

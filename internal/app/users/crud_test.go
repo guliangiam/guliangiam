@@ -3,10 +3,11 @@ package users
 import (
 	"context"
 	"errors"
-	audituow "github.com/guliangiam/guliangiam/internal/app/uow/mock"
-	"github.com/guliangiam/guliangiam/internal/platform/clock"
 	"testing"
 	"time"
+
+	audituow "github.com/guliangiam/guliangiam/internal/app/uow/mock"
+	"github.com/guliangiam/guliangiam/internal/platform/clock"
 
 	appuow "github.com/guliangiam/guliangiam/internal/app/uow"
 	actionsdomain "github.com/guliangiam/guliangiam/internal/domain/actions"

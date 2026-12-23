@@ -1112,12 +1112,17 @@
 
 | 名 | 列 | 唯一 | using | predicate |
 | --- | --- | --- | --- | --- |
+| idx_notification_deliveries_binding | binding_id | 否 | — | — |
 | idx_notification_deliveries_claim | status, available_at | 否 | — | status IN ('pending', 'retry_wait', 'processing') |
 | idx_notification_deliveries_created | created_at | 否 | — | — |
 | idx_notification_deliveries_dead | dead_at | 否 | — | status = 'dead' |
 | idx_notification_deliveries_event | event_id | 否 | — | — |
+| idx_notification_deliveries_fallback | fallback_of | 否 | — | — |
 | idx_notification_deliveries_lease | lease_expires_at | 否 | — | status = 'processing' |
 | idx_notification_deliveries_org_status_created | organization_id, status, created_at DESC | 否 | — | — |
+| idx_notification_deliveries_provider | provider_id | 否 | — | — |
+| idx_notification_deliveries_template_version | template_version_id | 否 | — | — |
+| idx_notification_deliveries_user | user_id | 否 | — | — |
 | idx_notification_deliveries_user_notification | user_notification_id | 否 | — | — |
 
 ### 约束
@@ -1180,7 +1185,6 @@
 
 | 名 | 列 | 唯一 | using | predicate |
 | --- | --- | --- | --- | --- |
-| idx_notification_delivery_attempts_delivery | delivery_id, attempt_no | 否 | — | — |
 | idx_notification_delivery_attempts_org_created | organization_id, created_at DESC | 否 | — | — |
 
 ### 约束
@@ -1470,6 +1474,7 @@
 | 名 | 列 | 唯一 | using | predicate |
 | --- | --- | --- | --- | --- |
 | idx_notification_suppressions_lookup | channel, recipient_hash | 否 | — | — |
+| idx_notification_suppressions_organization | organization_id | 否 | — | — |
 
 ### 约束
 
@@ -1528,6 +1533,7 @@
 | 名 | 列 | 唯一 | using | predicate |
 | --- | --- | --- | --- | --- |
 | idx_notification_template_versions_lookup | scope_organization_id, status | 否 | — | — |
+| idx_notification_template_versions_organization | organization_id | 否 | — | — |
 
 ### 约束
 

@@ -2,8 +2,9 @@ package auth
 
 import (
 	"context"
-	audituow "github.com/guliangiam/guliangiam/internal/app/uow/mock"
 	"testing"
+
+	audituow "github.com/guliangiam/guliangiam/internal/app/uow/mock"
 
 	domainoutbox "github.com/guliangiam/guliangiam/internal/domain/outbox"
 	domainrecords "github.com/guliangiam/guliangiam/internal/domain/records"

@@ -121,6 +121,9 @@ var schemaDDLV33 string
 //go:embed schema_sql/V34__notification_channel_bindings_notification_channel.sql
 var schemaDDLV34 string
 
+//go:embed schema_sql/V35__notification_deliveries_notification_suppressions.sql
+var schemaDDLV35 string
+
 //go:embed rollback_sql/V27__add_session_credentials.down.sql
 var schemaDownV27 string
 
@@ -129,6 +132,9 @@ var schemaDownV33 string
 
 //go:embed rollback_sql/V34__notification_channel_bindings_notification_channel.down.sql
 var schemaDownV34 string
+
+//go:embed rollback_sql/V35__notification_deliveries_notification_suppressions.down.sql
+var schemaDownV35 string
 
 //go:embed seed_sql/V1__guliangiam_seed_init.sql
 var seedDML string

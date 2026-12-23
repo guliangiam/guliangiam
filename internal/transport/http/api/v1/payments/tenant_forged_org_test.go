@@ -2,12 +2,13 @@ package payments
 
 import (
 	"context"
-	"github.com/guliangiam/guliangiam/internal/platform/clock"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/guliangiam/guliangiam/internal/platform/clock"
 
 	apppayments "github.com/guliangiam/guliangiam/internal/app/payments"
 	appuowmock "github.com/guliangiam/guliangiam/internal/app/uow/mock"

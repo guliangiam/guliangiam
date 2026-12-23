@@ -2,7 +2,8 @@ package aigateway
 
 import (
 	"context"
-	"math/rand/v2"
+	cryptorand "crypto/rand"
+	"math/big"
 
 	domain "github.com/guliangiam/guliangiam/internal/domain/aigateway"
 	apperrors "github.com/guliangiam/guliangiam/internal/platform/errors"
@@ -209,10 +210,10 @@ func pickWeighted(cands []resolvedRoute) resolvedRoute {
 	}
 
 	if totalWeight <= 0 {
-		return top[rand.IntN(len(top))] //nolint:gosec // G404: weighted routing selection, not a security primitive
+		return top[secureWeightedIntN(len(top))]
 	}
 
-	r := rand.IntN(totalWeight) //nolint:gosec // G404: weighted routing selection, not a security primitive
+	r := secureWeightedIntN(totalWeight)
 	var cum int
 	for _, c := range top {
 		w := c.route.Weight
@@ -225,6 +226,23 @@ func pickWeighted(cands []resolvedRoute) resolvedRoute {
 		}
 	}
 	return top[len(top)-1]
+}
+
+// secureWeightedIntN 返回 [0,n) 的密码学安全随机整数，供同优先级路由候选的
+// 加权选择使用（gosec G404：math/rand 不是安全随机源）。
+//
+// 路由加权只影响流量分布、不是认证/授权安全边界，因此在异常路径上保持可用：
+// n<=1 时唯一合法下标为 0；crypto/rand 不可用（主流平台由 getrandom 支撑，
+// 实际不会失败）时确定性返回 0 以选择首个候选，而不是退回 math/rand。
+func secureWeightedIntN(n int) int {
+	if n <= 1 {
+		return 0
+	}
+	v, err := cryptorand.Int(cryptorand.Reader, big.NewInt(int64(n)))
+	if err != nil {
+		return 0
+	}
+	return int(v.Int64())
 }
 
 // inferProtocolFace maps providerType → protocolFace.

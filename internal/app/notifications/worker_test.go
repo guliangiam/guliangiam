@@ -227,3 +227,27 @@ func TestMaskRecipientNeverReturnsPlaintext(t *testing.T) {
 		t.Fatalf("user id must be masked, got %q", got)
 	}
 }
+
+// TestSecureWeightedIntn_Bounds 验证 G404 修复后的通知加权默认随机源：边界入参
+// 退化到 0，常规入参在多次抽取中始终落在 [0,n) 且不是常量（crypto/rand 生效）。
+func TestSecureWeightedIntn_Bounds(t *testing.T) {
+	if got := secureWeightedIntn(0); got != 0 {
+		t.Fatalf("secureWeightedIntn(0) = %d, want 0", got)
+	}
+	if got := secureWeightedIntn(1); got != 0 {
+		t.Fatalf("secureWeightedIntn(1) = %d, want 0", got)
+	}
+
+	const n = 8
+	seen := make(map[int]struct{}, n)
+	for i := 0; i < 4000; i++ {
+		got := secureWeightedIntn(n)
+		if got < 0 || got >= n {
+			t.Fatalf("secureWeightedIntn(%d) = %d out of [0,%d)", n, got, n)
+		}
+		seen[got] = struct{}{}
+	}
+	if len(seen) <= 1 {
+		t.Fatalf("crypto/rand source must not be constant, only saw %v", seen)
+	}
+}

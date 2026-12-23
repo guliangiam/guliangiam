@@ -1,0 +1,1393 @@
+# 80_governance.yaml — Schema Group (16 tables)
+# Generated from DDL by declarative schema builder
+# Topology: ordered so every FK target exists first
+
+table_name: guliangiam.invitations
+pk: id
+columns:
+  - { name: id, type: UUID, nullable: false }
+  - { name: organization_id, type: UUID, nullable: false }
+  - { name: email, type: TEXT, nullable: false }
+  - { name: code, type: TEXT, nullable: false }
+  - { name: role_ids, type: 'UUID[]', nullable: false, default: "'{}'" }
+  - { name: group_ids, type: 'UUID[]', nullable: false, default: "'{}'" }
+  - { name: status, type: VARCHAR(64), nullable: false, default: "'pending'" }
+  - { name: expires_at, type: TIMESTAMPTZ, nullable: false }
+  - { name: accepted_at, type: TIMESTAMPTZ, nullable: true }
+  - { name: invited_by, type: UUID, nullable: true }
+  - { name: created_at, type: TIMESTAMPTZ, nullable: false, default: "now()" }
+  - { name: updated_at, type: TIMESTAMPTZ, nullable: false, default: "now()" }
+  - { name: revision, type: BIGINT, nullable: false, default: "1" }
+indexes:
+  - { name: idx_invitations_org_created_at_desc, columns: [organization_id, created_at DESC] }
+  - { name: idx_invitations_email, columns: [email] }
+  - { name: idx_invitations_status, columns: [status] }
+revision: true
+rls: true
+fk_constraints:
+  - { column: organization_id, ref_table: guliangiam.organizations, on_delete: CASCADE }
+constraints:
+  - { name: uq_invitations_code, type: unique, columns: [code] }
+  - { name: ck_invitations_status, type: check, expr: "status IN ('pending', 'accepted', 'expired', 'revoked')" }
+
+---
+table_name: guliangiam.certs
+pk: id
+columns:
+  - { name: id, type: UUID, nullable: false }
+  - { name: organization_id, type: UUID, nullable: false }
+  - { name: name, type: TEXT, nullable: false }
+  - { name: display_name, type: VARCHAR(255), nullable: false, default: "''" }
+  - { name: scope, type: VARCHAR(64), nullable: false, default: "'JWT'" }
+  - { name: type, type: VARCHAR(64), nullable: false, default: "'x509'" }
+  - { name: crypto_algorithm, type: VARCHAR(64), nullable: false, default: "'RS256'" }
+  - { name: bit_size, type: INTEGER, nullable: false, default: "2048" }
+  - { name: expire_in_years, type: INTEGER, nullable: false, default: "1" }
+  - { name: expire_time, type: TIMESTAMPTZ, nullable: true }
+  - { name: certificate, type: TEXT, nullable: false }
+  - { name: private_key, type: TEXT, nullable: false }
+  - { name: provider, type: VARCHAR(255), nullable: false, default: "''" }
+  - { name: account, type: VARCHAR(255), nullable: false, default: "''" }
+  - { name: access_key, type: VARCHAR(255), nullable: false, default: "''" }
+  - { name: access_secret, type: TEXT, nullable: false }
+  - { name: domain, type: JSONB, nullable: false, default: "'[]'" }
+  - { name: authority_public_key, type: TEXT, nullable: false }
+  - { name: authority_root_public_key, type: TEXT, nullable: false }
+  - { name: acme_issuer, type: VARCHAR(255), nullable: false, default: "''" }
+  - { name: acme_endpoint, type: VARCHAR(255), nullable: false, default: "''" }
+  - { name: domain_expire_time, type: TIMESTAMPTZ, nullable: true }
+  - { name: created_at, type: TIMESTAMPTZ, nullable: false, default: "now()" }
+  - { name: updated_at, type: TIMESTAMPTZ, nullable: false, default: "now()" }
+  - { name: revision, type: BIGINT, nullable: false, default: "1" }
+constraints:
+  - { name: uq_certs_org_name, type: unique, columns: [organization_id, name] }
+indexes:
+  - { name: idx_certs_scope, columns: [scope] }
+  - { name: idx_certs_type, columns: [type] }
+revision: true
+rls: true
+fk_constraints:
+  - { column: organization_id, ref_table: guliangiam.organizations, on_delete: CASCADE }
+
+---
+table_name: guliangiam.lockout_attempts
+pk: id
+columns:
+  - { name: id, type: UUID, nullable: false }
+  - { name: user_id, type: UUID, nullable: false }
+  - { name: attempts, type: INT, nullable: false, default: "0" }
+  - { name: locked_until, type: TIMESTAMPTZ, nullable: true }
+  - { name: window_started_at, type: TIMESTAMPTZ, nullable: false, default: "now()" }
+  - { name: lockout_level, type: INT, nullable: false, default: "0" }
+  - { name: created_at, type: TIMESTAMPTZ, nullable: false, default: "now()" }
+  - { name: updated_at, type: TIMESTAMPTZ, nullable: false, default: "now()" }
+  - { name: revision, type: BIGINT, nullable: false, default: "1" }
+revision: true
+rls: true
+rls_predicate: "guliangiam.is_super_admin() OR EXISTS (SELECT 1 FROM guliangiam.users u WHERE u.id = user_id AND u.organization_id = guliangiam.current_organization_id())"
+fk_constraints:
+  - { column: user_id, ref_table: guliangiam.users, on_delete: CASCADE }
+constraints:
+  - { name: uq_lockout_attempts_user_id, type: unique, columns: [user_id] }
+
+---
+table_name: guliangiam.ip_rules
+pk: id
+columns:
+  - { name: id, type: UUID, nullable: false }
+  - { name: organization_id, type: UUID, nullable: false }
+  - { name: rule_type, type: VARCHAR(64), nullable: false, default: "'block'" }
+  - { name: cidr, type: CIDR, nullable: false }
+  - { name: description, type: TEXT, nullable: true }
+  - { name: created_at, type: TIMESTAMPTZ, nullable: false, default: "now()" }
+  - { name: updated_at, type: TIMESTAMPTZ, nullable: false, default: "now()" }
+  - { name: revision, type: BIGINT, nullable: false, default: "1" }
+indexes:
+  - { name: idx_ip_rules_org, columns: [organization_id] }
+revision: true
+rls: true
+fk_constraints:
+  - { column: organization_id, ref_table: guliangiam.organizations, on_delete: CASCADE }
+
+---
+table_name: guliangiam.rules
+pk: id
+columns:
+  - { name: id, type: UUID, nullable: false }
+  - { name: organization_id, type: UUID, nullable: false }
+  - { name: name, type: TEXT, nullable: false }
+  - { name: scope, type: VARCHAR(255), nullable: false, default: "''" }
+  - { name: rule_type, type: VARCHAR(255), nullable: false, default: "''" }
+  - { name: conditions, type: JSONB, nullable: false, default: "'[]'::jsonb" }
+  - { name: action, type: VARCHAR(255), nullable: false, default: "''" }
+  - { name: priority, type: INTEGER, nullable: false, default: "0" }
+  - { name: is_enabled, type: BOOLEAN, nullable: false, default: "false" }
+  - { name: created_at, type: TIMESTAMPTZ, nullable: false, default: "now()" }
+  - { name: updated_at, type: TIMESTAMPTZ, nullable: false, default: "now()" }
+  - { name: revision, type: BIGINT, nullable: false, default: "1" }
+indexes:
+revision: true
+rls: true
+fk_constraints:
+  - { column: organization_id, ref_table: guliangiam.organizations, on_delete: CASCADE }
+constraints:
+  - { name: uq_rules_org_name, type: unique, columns: [organization_id, name] }
+
+---
+table_name: guliangiam.mcp_servers
+pk: id
+columns:
+  - { name: id, type: UUID, nullable: false }
+  - { name: organization_id, type: UUID, nullable: false }
+  - { name: name, type: TEXT, nullable: false }
+  - { name: display_name, type: VARCHAR(255), nullable: false, default: "''" }
+  - { name: url, type: VARCHAR(255), nullable: false, default: "''" }
+  - { name: token, type: VARCHAR(255), nullable: false, default: "''" }
+  - { name: application, type: VARCHAR(255), nullable: false, default: "''" }
+  - { name: tools, type: JSONB, nullable: false, default: "'[]'" }
+  - { name: is_enabled, type: BOOLEAN, nullable: false, default: "false" }
+  - { name: created_at, type: TIMESTAMPTZ, nullable: false, default: "NOW()" }
+  - { name: updated_at, type: TIMESTAMPTZ, nullable: false, default: "NOW()" }
+  - { name: revision, type: BIGINT, nullable: false, default: "1" }
+indexes:
+revision: true
+rls: true
+fk_constraints:
+  - { column: organization_id, ref_table: guliangiam.organizations, on_delete: CASCADE }
+constraints:
+  - { name: uq_mcp_servers_org_name, type: unique, columns: [organization_id, name] }
+
+---
+table_name: guliangiam.radius_accountings
+pk: id
+columns:
+  - { name: id, type: UUID, nullable: false }
+  - { name: organization_id, type: UUID, nullable: false }
+  - { name: name, type: TEXT, nullable: false }
+  - { name: username, type: VARCHAR(255), nullable: false, default: "''" }
+  - { name: service_type, type: BIGINT, nullable: false, default: "0" }
+  - { name: nas_id, type: VARCHAR(255), nullable: false, default: "''" }
+  - { name: nas_ip_addr, type: VARCHAR(255), nullable: false, default: "''" }
+  - { name: nas_port_id, type: VARCHAR(255), nullable: false, default: "''" }
+  - { name: nas_port_type, type: BIGINT, nullable: false, default: "0" }
+  - { name: nas_port, type: BIGINT, nullable: false, default: "0" }
+  - { name: framed_ip_addr, type: VARCHAR(255), nullable: false, default: "''" }
+  - { name: framed_ip_netmask, type: VARCHAR(255), nullable: false, default: "''" }
+  - { name: acct_session_id, type: VARCHAR(255), nullable: false, default: "''" }
+  - { name: acct_session_time, type: BIGINT, nullable: false, default: "0" }
+  - { name: acct_input_total, type: BIGINT, nullable: false, default: "0" }
+  - { name: acct_output_total, type: BIGINT, nullable: false, default: "0" }
+  - { name: acct_input_packets, type: BIGINT, nullable: false, default: "0" }
+  - { name: acct_output_packets, type: BIGINT, nullable: false, default: "0" }
+  - { name: acct_terminate_cause, type: BIGINT, nullable: false, default: "0" }
+  - { name: acct_start_time, type: TIMESTAMPTZ, nullable: false }
+  - { name: acct_stop_time, type: TIMESTAMPTZ, nullable: true }
+  - { name: last_update, type: TIMESTAMPTZ, nullable: false, default: "NOW()" }
+  - { name: created_at, type: TIMESTAMPTZ, nullable: false, default: "NOW()" }
+  - { name: updated_at, type: TIMESTAMPTZ, nullable: false, default: "NOW()" }
+  - { name: revision, type: BIGINT, nullable: false, default: "1" }
+indexes:
+  - { name: idx_radius_accountings_org, columns: [organization_id] }
+  - { name: idx_radius_accountings_username, columns: [username] }
+revision: true
+rls: true
+fk_constraints:
+  - { column: organization_id, ref_table: guliangiam.organizations, on_delete: CASCADE }
+
+---
+table_name: guliangiam.servers
+pk: id
+columns:
+  - { name: id, type: UUID, nullable: false }
+  - { name: organization_id, type: UUID, nullable: false }
+  - { name: name, type: TEXT, nullable: false }
+  - { name: endpoint, type: TEXT, nullable: false }
+  - { name: protocol, type: VARCHAR(64), nullable: false, default: "'https'" }
+  - { name: status, type: VARCHAR(64), nullable: false, default: "'active'" }
+  - { name: metadata, type: JSONB, nullable: false, default: "'{}'::jsonb" }
+  - { name: created_at, type: TIMESTAMPTZ, nullable: false, default: "now()" }
+  - { name: updated_at, type: TIMESTAMPTZ, nullable: false, default: "now()" }
+  - { name: deleted_at, type: TIMESTAMPTZ, nullable: true }
+  - { name: revision, type: BIGINT, nullable: false, default: "1" }
+constraints:
+  - { name: uq_servers_org_name, type: unique, columns: [organization_id, name] }
+indexes:
+  - { name: idx_servers_org_created_at_desc, columns: [organization_id, created_at DESC] }
+  - { name: idx_servers_status, columns: [status], predicate: "deleted_at IS NULL" }
+soft_delete: true
+revision: true
+rls: true
+fk_constraints:
+  - { column: organization_id, ref_table: guliangiam.organizations, on_delete: CASCADE }
+
+---
+table_name: guliangiam.sites
+pk: id
+columns:
+  - { name: id, type: UUID, nullable: false }
+  - { name: organization_id, type: UUID, nullable: false }
+  - { name: name, type: TEXT, nullable: false }
+  - { name: host, type: TEXT, nullable: false }
+  - { name: status, type: VARCHAR(64), nullable: false, default: "'active'" }
+  - { name: ssl_mode, type: 'VARCHAR(20)', nullable: false, default: "'off'" }
+  - { name: cert_id, type: UUID, nullable: true }
+  - { name: force_https, type: BOOLEAN, nullable: false, default: "false" }
+  - { name: enable_health_check, type: BOOLEAN, nullable: false, default: "false" }
+  - { name: health_check_interval, type: INTEGER, nullable: false, default: "60" }
+  - { name: last_health_status, type: 'VARCHAR(20)', nullable: false, default: "'unknown'" }
+  - { name: last_health_at, type: TIMESTAMPTZ, nullable: true }
+  - { name: enable_alert, type: BOOLEAN, nullable: false, default: "false" }
+  - { name: alert_interval, type: INTEGER, nullable: false, default: "300" }
+  - { name: alert_try_times, type: INTEGER, nullable: false, default: "3" }
+  - { name: alert_provider_ids, type: 'TEXT[]', nullable: false, default: "'{}'" }
+  - { name: metadata, type: JSONB, nullable: false, default: "'{}'::jsonb" }
+  - { name: created_at, type: TIMESTAMPTZ, nullable: false, default: "now()" }
+  - { name: updated_at, type: TIMESTAMPTZ, nullable: false, default: "now()" }
+  - { name: deleted_at, type: TIMESTAMPTZ, nullable: true }
+  - { name: revision, type: BIGINT, nullable: false, default: "1" }
+constraints:
+  - { name: uq_sites_org_name, type: unique, columns: [organization_id, name] }
+  - { name: uq_sites_host_active, type: unique_partial, columns: [host], predicate: "deleted_at IS NULL" }
+indexes:
+  - { name: idx_sites_org_created_at_desc, columns: [organization_id, created_at DESC] }
+  - { name: idx_sites_status, columns: [status], predicate: "deleted_at IS NULL" }
+  - { name: idx_sites_cert_id, columns: [cert_id] }
+soft_delete: true
+revision: true
+rls: true
+fk_constraints:
+  - { column: organization_id, ref_table: guliangiam.organizations, on_delete: CASCADE }
+
+  - { column: cert_id, ref_table: guliangiam.certs, on_delete: SET_NULL, on_update: CASCADE }
+---
+table_name: guliangiam.keys
+pk: id
+columns:
+  - { name: id, type: UUID, nullable: false }
+  - { name: organization_id, type: UUID, nullable: false }
+  - { name: name, type: TEXT, nullable: false }
+  - { name: display_name, type: VARCHAR(255), nullable: false, default: "''" }
+  - { name: key_type, type: TEXT, nullable: false }
+  - { name: public_key, type: TEXT, nullable: false }
+  - { name: private_key, type: TEXT, nullable: true }
+  - { name: algorithm, type: VARCHAR(64), nullable: false, default: "'RS256'" }
+  - { name: expires_at, type: TIMESTAMPTZ, nullable: true }
+  - { name: is_enabled, type: BOOLEAN, nullable: false, default: "true" }
+  - { name: created_at, type: TIMESTAMPTZ, nullable: false, default: "now()" }
+  - { name: updated_at, type: TIMESTAMPTZ, nullable: false, default: "now()" }
+  - { name: revision, type: BIGINT, nullable: false, default: "1" }
+constraints:
+  - { name: uq_keys_org_name, type: unique, columns: [organization_id, name] }
+indexes:
+  - { name: idx_keys_type, columns: [key_type] }
+revision: true
+rls: true
+fk_constraints:
+  - { column: organization_id, ref_table: guliangiam.organizations, on_delete: CASCADE }
+
+---
+table_name: guliangiam.notification_providers
+pk: id
+columns:
+  - { name: id, type: UUID, nullable: false }
+  - { name: organization_id, type: UUID, nullable: false }
+  - { name: provider_id, type: UUID, nullable: true }
+  - { name: name, type: TEXT, nullable: false }
+  - { name: provider_type, type: VARCHAR(255), nullable: false, default: "''" }
+  - { name: webhook_url, type: VARCHAR(255), nullable: false, default: "''" }
+  - { name: access_token, type: TEXT, nullable: false }
+  - { name: config, type: JSONB, nullable: false, default: "'{}'::jsonb" }
+  - { name: is_enabled, type: BOOLEAN, nullable: false, default: "false" }
+  - { name: created_at, type: TIMESTAMPTZ, nullable: false, default: "now()" }
+  - { name: updated_at, type: TIMESTAMPTZ, nullable: false, default: "now()" }
+  - { name: revision, type: BIGINT, nullable: false, default: "1" }
+constraints:
+  - name: uq_notification_providers_provider
+    type: unique_partial
+    columns: [provider_id]
+    predicate: "provider_id IS NOT NULL"
+indexes:
+  - { name: idx_notification_providers_organization_id, columns: [organization_id] }
+  - { name: idx_notification_providers_provider_id, columns: [provider_id] }
+revision: true
+rls: true
+fk_constraints:
+  - { column: organization_id, ref_table: guliangiam.organizations, on_delete: CASCADE }
+  - { column: provider_id, ref_table: guliangiam.providers, on_delete: RESTRICT, on_update: CASCADE }
+
+---
+table_name: guliangiam.radius_configs
+pk: id
+columns:
+  - { name: id, type: UUID, nullable: false }
+  - { name: organization_id, type: UUID, nullable: false }
+  - { name: name, type: TEXT, nullable: false }
+  - { name: host, type: VARCHAR(255), nullable: false, default: "''" }
+  - { name: port, type: INTEGER, nullable: false, default: "1812" }
+  - { name: shared_secret, type: TEXT, nullable: false }
+  - { name: auth_protocol, type: VARCHAR(64), nullable: false, default: "'PAP'" }
+  - { name: is_enabled, type: BOOLEAN, nullable: false, default: "false" }
+  - { name: created_at, type: TIMESTAMPTZ, nullable: false, default: "now()" }
+  - { name: updated_at, type: TIMESTAMPTZ, nullable: false, default: "now()" }
+  - { name: revision, type: BIGINT, nullable: false, default: "1" }
+indexes:
+  - { name: idx_radius_configs_organization_id, columns: [organization_id] }
+revision: true
+rls: true
+fk_constraints:
+  - { column: organization_id, ref_table: guliangiam.organizations, on_delete: CASCADE }
+
+---
+table_name: guliangiam.ldaps
+pk: id
+columns:
+  - { name: id, type: UUID, nullable: false }
+  - { name: organization_id, type: UUID, nullable: false }
+  - { name: name, type: TEXT, nullable: false }
+  - { name: display_name, type: VARCHAR(255), nullable: false, default: "''" }
+  - { name: server_name, type: VARCHAR(255), nullable: false, default: "''" }
+  - { name: host, type: VARCHAR(255), nullable: false, default: "''" }
+  - { name: port, type: INTEGER, nullable: false, default: "389" }
+  - { name: admin, type: VARCHAR(255), nullable: false, default: "''" }
+  - { name: bind_dn, type: VARCHAR(255), nullable: false, default: "''" }
+  - { name: bind_password, type: VARCHAR(255), nullable: false, default: "''" }
+  - { name: base_dn, type: VARCHAR(255), nullable: false, default: "''" }
+  - { name: type, type: VARCHAR(255), nullable: false, default: "''" }
+  - { name: attribute_name, type: VARCHAR(255), nullable: false, default: "''" }
+  - { name: password_type, type: VARCHAR(64), nullable: false, default: "'Plain'" }
+  - { name: filter, type: VARCHAR(255), nullable: false, default: "''" }
+  - { name: filter_fields, type: 'TEXT[]', nullable: false, default: "'{}'" }
+  - { name: enable_ssl, type: BOOLEAN, nullable: false, default: "false" }
+  - { name: allow_self_signed_cert, type: BOOLEAN, nullable: false, default: "false" }
+  - { name: enable_groups, type: BOOLEAN, nullable: false, default: "false" }
+  - { name: default_groups, type: 'TEXT[]', nullable: false, default: "'{}'" }
+  - { name: custom_attributes, type: JSONB, nullable: false, default: "'{}'::jsonb" }
+  - { name: is_enabled, type: BOOLEAN, nullable: false, default: "true" }
+  - { name: sync_interval, type: INTEGER, nullable: false, default: "0" }
+  - { name: last_sync_at, type: TIMESTAMPTZ, nullable: true }
+  - { name: created_at, type: TIMESTAMPTZ, nullable: false, default: "now()" }
+  - { name: updated_at, type: TIMESTAMPTZ, nullable: false, default: "now()" }
+  - { name: revision, type: BIGINT, nullable: false, default: "1" }
+constraints:
+  - { name: uq_ldaps_org_name, type: unique, columns: [organization_id, name] }
+indexes:
+revision: true
+rls: true
+fk_constraints:
+  - { column: organization_id, ref_table: guliangiam.organizations, on_delete: CASCADE }
+
+---
+table_name: guliangiam.ldap_sync_configs
+pk: id
+columns:
+  - { name: id, type: UUID, nullable: false }
+  - { name: organization_id, type: UUID, nullable: false }
+  - { name: ldap_id, type: UUID, nullable: false }
+  - { name: sync_interval_minutes, type: INTEGER, nullable: false, default: "60" }
+  - { name: base_dn, type: TEXT, nullable: false }
+  - { name: user_filter, type: VARCHAR(64), nullable: true, default: "'(objectClass=person)'" }
+  - { name: group_filter, type: VARCHAR(64), nullable: true, default: "'(objectClass=group)'" }
+  - { name: enabled, type: BOOLEAN, nullable: false, default: "true" }
+  - { name: last_sync_at, type: TIMESTAMPTZ, nullable: true }
+  - { name: next_sync_at, type: TIMESTAMPTZ, nullable: true }
+  - { name: sync_status, type: VARCHAR(64), nullable: true, default: "'idle'" }
+  - { name: sync_error, type: TEXT, nullable: true }
+  - { name: created_at, type: TIMESTAMPTZ, nullable: false, default: "now()" }
+  - { name: updated_at, type: TIMESTAMPTZ, nullable: false, default: "now()" }
+  - { name: revision, type: BIGINT, nullable: false, default: "1" }
+indexes:
+  - { name: idx_ldap_sync_configs_org_id, columns: [organization_id] }
+  - { name: idx_ldap_sync_configs_ldap_id, columns: [ldap_id] }
+revision: true
+rls: true
+fk_constraints:
+  - { column: ldap_id, ref_table: guliangiam.ldaps, on_delete: CASCADE }
+  - { column: organization_id, ref_table: guliangiam.organizations, on_delete: CASCADE }
+
+---
+table_name: guliangiam.ldap_sync_tasks
+pk: id
+columns:
+  - { name: id, type: UUID, nullable: false }
+  - { name: organization_id, type: UUID, nullable: false }
+  - { name: ldap_id, type: UUID, nullable: false }
+  - { name: config_id, type: UUID, nullable: false }
+  - { name: status, type: VARCHAR(32), nullable: false, default: "'pending'" }
+  - { name: trigger_type, type: VARCHAR(32), nullable: false }
+  - { name: users_synced, type: INTEGER, nullable: false, default: "0" }
+  - { name: users_created, type: INTEGER, nullable: false, default: "0" }
+  - { name: users_updated, type: INTEGER, nullable: false, default: "0" }
+  - { name: users_failed, type: INTEGER, nullable: false, default: "0" }
+  - { name: groups_synced, type: INTEGER, nullable: false, default: "0" }
+  - { name: groups_created, type: INTEGER, nullable: false, default: "0" }
+  - { name: error_message, type: VARCHAR(2000), nullable: false, default: "''" }
+  - { name: started_at, type: TIMESTAMPTZ, nullable: true }
+  - { name: completed_at, type: TIMESTAMPTZ, nullable: true }
+  - { name: created_at, type: TIMESTAMPTZ, nullable: false, default: "now()" }
+constraints:
+  - { name: ck_ldap_sync_tasks_status, type: check, expr: "status IN ('pending', 'running', 'succeeded', 'failed')" }
+  - { name: ck_ldap_sync_tasks_trigger_type, type: check, expr: "trigger_type IN ('manual', 'scheduled')" }
+indexes:
+  - { name: idx_ldap_sync_tasks_ldap_created, columns: [ldap_id, created_at DESC] }
+  - { name: idx_ldap_sync_tasks_config, columns: [config_id] }
+  - { name: idx_ldap_sync_tasks_org_status, columns: [organization_id, status] }
+revision: false
+rls: true
+fk_constraints:
+  - { column: organization_id, ref_table: guliangiam.organizations, on_delete: CASCADE }
+  - { column: ldap_id, ref_table: guliangiam.ldaps, on_delete: CASCADE }
+  - { column: config_id, ref_table: guliangiam.ldap_sync_configs, on_delete: CASCADE }
+
+---
+table_name: guliangiam.scim_schemas
+pk: id
+columns:
+  - { name: id, type: UUID, nullable: false }
+  - { name: organization_id, type: UUID, nullable: false }
+  - { name: schema_id, type: TEXT, nullable: false }
+  - { name: name, type: TEXT, nullable: false }
+  - { name: description, type: TEXT, nullable: true }
+  - { name: attributes, type: JSONB, nullable: false }
+  - { name: created_at, type: TIMESTAMPTZ, nullable: false, default: "now()" }
+  - { name: updated_at, type: TIMESTAMPTZ, nullable: false, default: "now()" }
+  - { name: revision, type: BIGINT, nullable: false, default: "1" }
+# (organization_id, schema_id) 是 SCIM 的自然键：schema_id 在同一租户内唯一、跨租户重复出现
+# （urn:ietf:params:scim:schemas:core:2.0:User 每个租户各一份）。此前只有主键 id，
+# 于是 scim 仓储的 upsert 仲裁目标 (schema_id) 在库中无匹配唯一约束，执行即 42P10。
+constraints:
+  - { name: uq_scim_schemas_org_schema_id, type: unique, columns: [organization_id, schema_id] }
+indexes:
+revision: true
+rls: true
+fk_constraints:
+  - { column: organization_id, ref_table: guliangiam.organizations, on_delete: CASCADE }
+
+---
+table_name: guliangiam.notifications
+pk: id
+columns:
+  - { name: id, type: UUID, nullable: false }
+  - { name: organization_id, type: UUID, nullable: false }
+  - { name: provider_id, type: UUID, nullable: false }
+  - { name: user_notification_id, type: UUID, nullable: true }
+  - { name: channel, type: VARCHAR(32), nullable: true }
+  - { name: provider_kind, type: VARCHAR(64), nullable: true }
+  - { name: recipient, type: TEXT, nullable: false }
+  - { name: subject, type: TEXT, nullable: true }
+  - { name: content, type: TEXT, nullable: false }
+  - { name: template_id, type: TEXT, nullable: true }
+  - { name: variables, type: JSONB, nullable: true }
+  - { name: status, type: VARCHAR(64), nullable: true, default: "'pending'" }
+  - { name: error, type: TEXT, nullable: true }
+  - { name: sent_at, type: TIMESTAMPTZ, nullable: true }
+  - { name: retry_count, type: INTEGER, nullable: true, default: "0" }
+  - { name: created_at, type: TIMESTAMPTZ, nullable: false, default: "now()" }
+  - { name: updated_at, type: TIMESTAMPTZ, nullable: false, default: "now()" }
+  - { name: revision, type: BIGINT, nullable: false, default: "1" }
+indexes:
+  - { name: idx_notifications_org_status, columns: [organization_id, status] }
+  - { name: idx_notifications_user_notification, columns: [user_notification_id] }
+  - { name: idx_notifications_status_created, columns: [status, created_at] }
+  - { name: idx_notifications_provider_id, columns: [provider_id] }
+revision: true
+rls: true
+fk_constraints:
+  - { column: organization_id, ref_table: guliangiam.organizations, on_delete: CASCADE }
+  - { column: provider_id, ref_table: guliangiam.notification_providers, on_delete: CASCADE }
+  - { column: user_notification_id, ref_table: guliangiam.user_notifications, on_delete: CASCADE }
+
+---
+# 个人站内收件箱：业务事件统一落库，页面按用户维度展示已读/未读、分类与回复。
+table_name: guliangiam.user_notifications
+pk: id
+columns:
+  - { name: id, type: UUID, nullable: false }
+  - { name: organization_id, type: UUID, nullable: false }
+  - { name: user_id, type: UUID, nullable: false }
+  - { name: category, type: VARCHAR(64), nullable: false, default: "'system'" }
+  - { name: event_type, type: VARCHAR(128), nullable: false, default: "''" }
+  - { name: title, type: TEXT, nullable: false }
+  - { name: content, type: TEXT, nullable: false }
+  - { name: link, type: VARCHAR(512), nullable: false, default: "''" }
+  - { name: source_type, type: VARCHAR(64), nullable: false, default: "''" }
+  - { name: source_id, type: UUID, nullable: true }
+  - { name: allow_reply, type: BOOLEAN, nullable: false, default: "false" }
+  - { name: is_read, type: BOOLEAN, nullable: false, default: "false" }
+  - { name: read_at, type: TIMESTAMPTZ, nullable: true }
+  - { name: deleted_at, type: TIMESTAMPTZ, nullable: true }
+  - { name: created_at, type: TIMESTAMPTZ, nullable: false, default: "now()" }
+  - { name: updated_at, type: TIMESTAMPTZ, nullable: false, default: "now()" }
+  - { name: revision, type: BIGINT, nullable: false, default: "1" }
+indexes:
+  - { name: idx_user_notifications_user_created, columns: [organization_id, user_id, created_at DESC] }
+  - { name: idx_user_notifications_user_unread, columns: [organization_id, user_id, is_read], predicate: "deleted_at IS NULL" }
+  - { name: idx_user_notifications_event, columns: [event_type] }
+  - { name: idx_user_notifications_user_id, columns: [user_id] }
+revision: true
+rls: true
+fk_constraints:
+  - { column: organization_id, ref_table: guliangiam.organizations, on_delete: CASCADE }
+  - { column: user_id, ref_table: guliangiam.users, on_delete: CASCADE }
+
+---
+table_name: guliangiam.user_notification_replies
+pk: id
+columns:
+  - { name: id, type: UUID, nullable: false }
+  - { name: notification_id, type: UUID, nullable: false }
+  - { name: organization_id, type: UUID, nullable: false }
+  - { name: user_id, type: UUID, nullable: false }
+  - { name: content, type: TEXT, nullable: false }
+  - { name: created_at, type: TIMESTAMPTZ, nullable: false, default: "now()" }
+  - { name: updated_at, type: TIMESTAMPTZ, nullable: false, default: "now()" }
+  - { name: revision, type: BIGINT, nullable: false, default: "1" }
+indexes:
+  - { name: idx_user_notification_replies_notification, columns: [notification_id, created_at] }
+  - { name: idx_user_notification_replies_organization_id, columns: [organization_id] }
+  - { name: idx_user_notification_replies_user_id, columns: [user_id] }
+revision: true
+rls: true
+fk_constraints:
+  - { column: notification_id, ref_table: guliangiam.user_notifications, on_delete: CASCADE }
+  - { column: organization_id, ref_table: guliangiam.organizations, on_delete: CASCADE }
+  - { column: user_id, ref_table: guliangiam.users, on_delete: CASCADE }
+
+---
+table_name: guliangiam.notification_preferences
+pk: id
+columns:
+  - { name: id, type: UUID, nullable: false }
+  - { name: organization_id, type: UUID, nullable: false }
+  - { name: user_id, type: UUID, nullable: false }
+  - { name: category, type: VARCHAR(64), nullable: false }
+  - { name: channel, type: VARCHAR(32), nullable: false }
+  - { name: enabled, type: BOOLEAN, nullable: false, default: "true" }
+  - { name: created_at, type: TIMESTAMPTZ, nullable: false, default: "now()" }
+  - { name: updated_at, type: TIMESTAMPTZ, nullable: false, default: "now()" }
+  - { name: revision, type: BIGINT, nullable: false, default: "1" }
+constraints:
+  - { name: uq_notification_preferences_user_category_channel, type: unique, columns: [user_id, category, channel] }
+indexes:
+  - { name: idx_notification_preferences_user, columns: [organization_id, user_id] }
+revision: true
+rls: true
+fk_constraints:
+  - { column: organization_id, ref_table: guliangiam.organizations, on_delete: CASCADE }
+  - { column: user_id, ref_table: guliangiam.users, on_delete: CASCADE }
+
+---
+table_name: guliangiam.notification_channel_bindings
+pk: id
+columns:
+  - { name: id, type: UUID, nullable: false }
+  - { name: organization_id, type: UUID, nullable: false }
+  - { name: user_id, type: UUID, nullable: false }
+  - { name: channel, type: VARCHAR(32), nullable: false }
+  - { name: external_id, type: VARCHAR(255), nullable: false }
+  - { name: verified, type: BOOLEAN, nullable: false, default: "false" }
+  # DBD-008 §4.9：绑定状态机取代「应用无条件写 verified=true」；verified 双写保留到收敛。
+  - { name: bind_status, type: VARCHAR(16), nullable: false, default: "'pending'" }
+  - { name: verified_at, type: TIMESTAMPTZ, nullable: true }
+  - { name: verification_token_hash, type: VARCHAR(64), nullable: true }
+  - { name: verification_expires_at, type: TIMESTAMPTZ, nullable: true }
+  - { name: external_id_type, type: VARCHAR(32), nullable: true }
+  - { name: union_id, type: VARCHAR(255), nullable: true }
+  - { name: last_used_at, type: TIMESTAMPTZ, nullable: true }
+  - { name: created_at, type: TIMESTAMPTZ, nullable: false, default: "now()" }
+  - { name: updated_at, type: TIMESTAMPTZ, nullable: false, default: "now()" }
+  - { name: revision, type: BIGINT, nullable: false, default: "1" }
+constraints:
+  - { name: uq_notification_channel_bindings_user_channel_external, type: unique, columns: [user_id, channel, external_id] }
+  - { name: ck_notification_channel_bindings_bind_status, type: check, expr: "bind_status IN ('pending', 'verified', 'expired', 'revoked')" }
+  - { name: ck_notification_channel_bindings_external_id_type, type: check, expr: "external_id_type IS NULL OR external_id_type IN ('openid', 'unionid', 'userid', 'open_id', 'uin')" }
+  # 「同一租户同一渠道同一外部身份只能有一条已验证绑定」：租户内抢占防护。
+  - name: uq_notification_channel_bindings_org_channel_external_verified
+    type: unique_partial
+    columns: [organization_id, channel, external_id]
+    predicate: "bind_status = 'verified'"
+indexes:
+  - { name: idx_notification_channel_bindings_user_channel, columns: [organization_id, user_id, channel] }
+revision: true
+rls: true
+fk_constraints:
+  - { column: organization_id, ref_table: guliangiam.organizations, on_delete: CASCADE }
+  - { column: user_id, ref_table: guliangiam.users, on_delete: CASCADE }
+
+---
+# ─── 通知与多渠道触达（DBD-008 定稿，DES-017 / ADR-041）─────────────────────
+# 一期不分区（DBD-008 §8-Q10）；保留期与清理参数登记在 lifecycle.yaml。
+#
+# 通知事实行：一次 Publish 的请求级幂等载体，也是「一个事件扇出多渠道」的分组键。
+# 追加型：只隐含 created_at（revision: false，无 updated_at）。
+table_name: guliangiam.notification_events
+pk: id
+columns:
+  - { name: id, type: UUID, nullable: false }
+  - { name: organization_id, type: UUID, nullable: false }
+  - { name: idempotency_key, type: VARCHAR(128), nullable: false }
+  - { name: event_type, type: VARCHAR(128), nullable: false }
+  - { name: source, type: VARCHAR(64), nullable: false, default: "''" }
+  - { name: occurred_at, type: TIMESTAMPTZ, nullable: false, default: "now()" }
+  - { name: variables_digest, type: VARCHAR(64), nullable: true }
+  - { name: created_at, type: TIMESTAMPTZ, nullable: false, default: "now()" }
+constraints:
+  - { name: uq_notification_events_org_idem, type: unique, columns: [organization_id, idempotency_key] }
+  - { name: ck_notification_events_event_type, type: check, expr: "event_type <> ''" }
+indexes:
+  - { name: idx_notification_events_org_created, columns: [organization_id, created_at DESC] }
+  - { name: idx_notification_events_type_created, columns: [event_type, created_at DESC] }
+revision: false
+rls: true
+fk_constraints:
+  - { column: organization_id, ref_table: guliangiam.organizations, on_delete: CASCADE }
+
+---
+# 模板身份：organization_id IS NULL 表示平台默认模板（全员可读、仅系统作用域可写）。
+# 唯一键载体是 scope_organization_id（全零 UUID 哨兵），因为含 NULL 的唯一键不约束重复。
+table_name: guliangiam.notification_templates
+pk: id
+columns:
+  - { name: id, type: UUID, nullable: false }
+  - { name: organization_id, type: UUID, nullable: true }
+  - { name: scope_organization_id, type: UUID, nullable: false, default: "'00000000-0000-0000-0000-000000000000'" }
+  - { name: event_type, type: VARCHAR(128), nullable: false }
+  - { name: channel, type: VARCHAR(32), nullable: false }
+  - { name: locale, type: VARCHAR(16), nullable: false, default: "'zh-CN'" }
+  - { name: created_at, type: TIMESTAMPTZ, nullable: false, default: "now()" }
+  - { name: updated_at, type: TIMESTAMPTZ, nullable: false, default: "now()" }
+  - { name: revision, type: BIGINT, nullable: false, default: "1" }
+constraints:
+  - { name: uq_notification_templates_scope_key, type: unique, columns: [scope_organization_id, event_type, channel, locale] }
+  - { name: uq_notification_templates_id_scope, type: unique, columns: [id, scope_organization_id] }
+  - { name: ck_notification_templates_scope, type: check, expr: "scope_organization_id = COALESCE(organization_id, '00000000-0000-0000-0000-000000000000')" }
+  - { name: ck_notification_templates_channel, type: check, expr: "channel IN ('inapp', 'email', 'sms', 'wechat_official', 'wecom_app', 'dingtalk', 'lark', 'qq')" }
+  - { name: ck_notification_templates_locale, type: check, expr: "locale IN ('zh-CN', 'zh-TW', 'en', 'ru', 'ja', 'ko', 'de', 'fr', 'es', 'pt', 'vi', 'pl', 'tr', 'uk')" }
+indexes:
+  - { name: idx_notification_templates_org_event, columns: [organization_id, event_type] }
+revision: true
+rls: true
+# 1 条 permissive（读 + 租户写范围）+ 3 条 restrictive（平台行只允许系统作用域写）。
+# 必须按命令拆分：FOR ALL 的 WITH CHECK 不约束 DELETE，租户会删掉平台默认行。
+rls_policies:
+  - name: tenant_isolation
+    command: ALL
+    permissive: true
+    using: "guliangiam.is_super_admin() OR organization_id IS NULL OR organization_id = guliangiam.current_organization_id()"
+    with_check: "guliangiam.is_super_admin() OR organization_id IS NULL OR organization_id = guliangiam.current_organization_id()"
+  - name: platform_default_insert_guard
+    command: INSERT
+    permissive: false
+    with_check: "organization_id IS NOT NULL OR guliangiam.is_super_admin()"
+  - name: platform_default_update_guard
+    command: UPDATE
+    permissive: false
+    using: "organization_id IS NOT NULL OR guliangiam.is_super_admin()"
+    with_check: "organization_id IS NOT NULL OR guliangiam.is_super_admin()"
+  - name: platform_default_delete_guard
+    command: DELETE
+    permissive: false
+    using: "organization_id IS NOT NULL OR guliangiam.is_super_admin()"
+fk_constraints:
+  - { column: organization_id, ref_table: guliangiam.organizations, on_delete: CASCADE }
+
+---
+# 模板不可变版本：published/retired 的内容列不再变更，由应用状态机与 checksum 校验保证；
+# 数据库层只强制状态闭集、「至多一个 published」（部分唯一）与时间戳联动。
+table_name: guliangiam.notification_template_versions
+pk: id
+columns:
+  - { name: id, type: UUID, nullable: false }
+  - { name: template_id, type: UUID, nullable: false }
+  - { name: organization_id, type: UUID, nullable: true }
+  - { name: scope_organization_id, type: UUID, nullable: false, default: "'00000000-0000-0000-0000-000000000000'" }
+  - { name: version, type: INTEGER, nullable: false }
+  - { name: status, type: VARCHAR(16), nullable: false, default: "'draft'" }
+  - { name: subject_template, type: TEXT, nullable: true }
+  - { name: body_template, type: TEXT, nullable: false }
+  - { name: format, type: VARCHAR(16), nullable: false, default: "'text'" }
+  - { name: variables_schema, type: JSONB, nullable: false, default: "'[]'::jsonb" }
+  - { name: sms_provider_template_code, type: VARCHAR(128), nullable: true }
+  - { name: link_pattern, type: VARCHAR(512), nullable: true }
+  - { name: checksum, type: VARCHAR(64), nullable: false }
+  - { name: reviewed_by, type: VARCHAR(255), nullable: true }
+  - { name: published_at, type: TIMESTAMPTZ, nullable: true }
+  - { name: retired_at, type: TIMESTAMPTZ, nullable: true }
+  - { name: created_at, type: TIMESTAMPTZ, nullable: false, default: "now()" }
+  - { name: updated_at, type: TIMESTAMPTZ, nullable: false, default: "now()" }
+  - { name: revision, type: BIGINT, nullable: false, default: "1" }
+constraints:
+  - { name: uq_notification_template_versions_template_version, type: unique, columns: [template_id, version] }
+  - name: uq_notification_template_versions_one_published
+    type: unique_partial
+    columns: [template_id]
+    predicate: "status = 'published'"
+  - { name: ck_notification_template_versions_status, type: check, expr: "status IN ('draft', 'in_review', 'published', 'retired')" }
+  - { name: ck_notification_template_versions_format, type: check, expr: "format IN ('text', 'markdown', 'html')" }
+  - { name: ck_notification_template_versions_published_at, type: check, expr: "status <> 'published' OR published_at IS NOT NULL" }
+  - { name: ck_notification_template_versions_checksum, type: check, expr: "checksum <> ''" }
+  - { name: ck_notification_template_versions_scope, type: check, expr: "scope_organization_id = COALESCE(organization_id, '00000000-0000-0000-0000-000000000000')" }
+indexes:
+  - { name: idx_notification_template_versions_lookup, columns: [scope_organization_id, status] }
+  - { name: idx_notification_template_versions_organization, columns: [organization_id] }
+revision: true
+rls: true
+rls_policies:
+  - name: tenant_isolation
+    command: ALL
+    permissive: true
+    using: "guliangiam.is_super_admin() OR organization_id IS NULL OR organization_id = guliangiam.current_organization_id()"
+    with_check: "guliangiam.is_super_admin() OR organization_id IS NULL OR organization_id = guliangiam.current_organization_id()"
+  - name: platform_default_insert_guard
+    command: INSERT
+    permissive: false
+    with_check: "organization_id IS NOT NULL OR guliangiam.is_super_admin()"
+  - name: platform_default_update_guard
+    command: UPDATE
+    permissive: false
+    using: "organization_id IS NOT NULL OR guliangiam.is_super_admin()"
+    with_check: "organization_id IS NOT NULL OR guliangiam.is_super_admin()"
+  - name: platform_default_delete_guard
+    command: DELETE
+    permissive: false
+    using: "organization_id IS NOT NULL OR guliangiam.is_super_admin()"
+fk_constraints:
+  - { name: fk_notification_template_versions_template_scope, columns: [template_id, scope_organization_id], ref_table: guliangiam.notification_templates, ref_columns: [id, scope_organization_id], on_delete: CASCADE }
+  - { column: organization_id, ref_table: guliangiam.organizations, on_delete: CASCADE }
+
+---
+# 租户渠道覆盖：event_type 支持 '*'（全域默认）、'auth.*'（分类级）与精确事件键。
+# 平台默认渠道计划不入库（权威来源是 notification-events.yaml 的 default_channels）。
+table_name: guliangiam.notification_channel_policies
+pk: id
+columns:
+  - { name: id, type: UUID, nullable: false }
+  - { name: organization_id, type: UUID, nullable: false }
+  - { name: event_type, type: VARCHAR(128), nullable: false }
+  - { name: is_enabled, type: BOOLEAN, nullable: false, default: "true" }
+  - { name: mandatory_escalate, type: BOOLEAN, nullable: false, default: "false" }
+  - { name: fallback_eligible, type: BOOLEAN, nullable: true }
+  - { name: created_at, type: TIMESTAMPTZ, nullable: false, default: "now()" }
+  - { name: updated_at, type: TIMESTAMPTZ, nullable: false, default: "now()" }
+  - { name: revision, type: BIGINT, nullable: false, default: "1" }
+constraints:
+  - { name: uq_notification_channel_policies_org_event, type: unique, columns: [organization_id, event_type] }
+  - { name: uq_notification_channel_policies_id_org, type: unique, columns: [id, organization_id] }
+  - { name: ck_notification_channel_policies_event_type, type: check, expr: "event_type = '*' OR event_type LIKE '%.*' OR (event_type <> '' AND event_type NOT LIKE '%*%')" }
+indexes:
+  - { name: idx_notification_channel_policies_org, columns: [organization_id, is_enabled] }
+revision: true
+rls: true
+fk_constraints:
+  - { column: organization_id, ref_table: guliangiam.organizations, on_delete: CASCADE }
+
+---
+table_name: guliangiam.notification_channel_policy_items
+pk: id
+columns:
+  - { name: id, type: UUID, nullable: false }
+  - { name: policy_id, type: UUID, nullable: false }
+  - { name: organization_id, type: UUID, nullable: false }
+  - { name: channel, type: VARCHAR(32), nullable: false }
+  - { name: position, type: INTEGER, nullable: false }
+  - { name: priority, type: INTEGER, nullable: false, default: "100" }
+  - { name: weight, type: INTEGER, nullable: false, default: "100" }
+  - { name: provider_group, type: VARCHAR(64), nullable: true }
+  - { name: created_at, type: TIMESTAMPTZ, nullable: false, default: "now()" }
+  - { name: updated_at, type: TIMESTAMPTZ, nullable: false, default: "now()" }
+  - { name: revision, type: BIGINT, nullable: false, default: "1" }
+constraints:
+  - { name: uq_notification_channel_policy_items_policy_channel, type: unique, columns: [policy_id, channel] }
+  - { name: uq_notification_channel_policy_items_policy_position, type: unique, columns: [policy_id, position] }
+  - { name: ck_notification_channel_policy_items_position, type: check, expr: "position >= 0" }
+  - { name: ck_notification_channel_policy_items_weight, type: check, expr: "weight >= 0 AND weight <= 1000" }
+  - { name: ck_notification_channel_policy_items_channel, type: check, expr: "channel IN ('inapp', 'email', 'sms', 'wechat_official', 'wecom_app', 'dingtalk', 'lark', 'qq')" }
+indexes:
+  - { name: idx_notification_channel_policy_items_org, columns: [organization_id, channel] }
+revision: true
+rls: true
+fk_constraints:
+  - { name: fk_notification_channel_policy_items_policy, columns: [policy_id, organization_id], ref_table: guliangiam.notification_channel_policies, ref_columns: [id, organization_id], on_delete: CASCADE }
+  - { column: organization_id, ref_table: guliangiam.organizations, on_delete: CASCADE }
+
+---
+# 投递台账：一次「事件 × 收件人 × 渠道」的事实与执行状态。新建表，不扩展遗留 notifications。
+table_name: guliangiam.notification_deliveries
+pk: id
+columns:
+  - { name: id, type: UUID, nullable: false }
+  - { name: organization_id, type: UUID, nullable: false }
+  - { name: event_id, type: UUID, nullable: false }
+  - { name: event_type, type: VARCHAR(128), nullable: false }
+  - { name: user_id, type: UUID, nullable: true }
+  - { name: user_notification_id, type: UUID, nullable: true }
+  - { name: channel, type: VARCHAR(32), nullable: false }
+  - { name: provider_id, type: UUID, nullable: true }
+  - { name: provider_kind, type: VARCHAR(64), nullable: true }
+  - { name: binding_id, type: UUID, nullable: true }
+  - { name: template_version_id, type: UUID, nullable: true }
+  - { name: template_locale, type: VARCHAR(16), nullable: true }
+  - { name: render_source, type: VARCHAR(16), nullable: false, default: "'template'" }
+  - { name: subject, type: TEXT, nullable: true }
+  - { name: content, type: TEXT, nullable: false }
+  - { name: variables, type: JSONB, nullable: true }
+  # DBD-008 §5 / Q9：复用 v2 信封（AAD v2|table|column|id），列表只读 recipient_masked。
+  - { name: recipient_enc, type: TEXT, nullable: false }
+  - { name: recipient_masked, type: VARCHAR(128), nullable: false }
+  - { name: idempotency_key, type: VARCHAR(128), nullable: false }
+  - { name: fallback_of, type: UUID, nullable: true }
+  - { name: status, type: VARCHAR(16), nullable: false, default: "'pending'" }
+  - { name: attempts, type: INTEGER, nullable: false, default: "0" }
+  - { name: max_attempts, type: INTEGER, nullable: false, default: "6" }
+  - { name: available_at, type: TIMESTAMPTZ, nullable: false, default: "now()" }
+  - { name: locked_by, type: VARCHAR(128), nullable: true }
+  - { name: locked_at, type: TIMESTAMPTZ, nullable: true }
+  - { name: lease_expires_at, type: TIMESTAMPTZ, nullable: true }
+  - { name: provider_message_id, type: VARCHAR(255), nullable: true }
+  - { name: last_error_code, type: VARCHAR(64), nullable: true }
+  - { name: last_error, type: TEXT, nullable: true }
+  - { name: dead_at, type: TIMESTAMPTZ, nullable: true }
+  - { name: sent_at, type: TIMESTAMPTZ, nullable: true }
+  - { name: created_at, type: TIMESTAMPTZ, nullable: false, default: "now()" }
+  - { name: updated_at, type: TIMESTAMPTZ, nullable: false, default: "now()" }
+  - { name: revision, type: BIGINT, nullable: false, default: "1" }
+constraints:
+  - { name: uq_notification_deliveries_org_idem, type: unique, columns: [organization_id, idempotency_key] }
+  - { name: ck_notification_deliveries_status, type: check, expr: "status IN ('pending', 'processing', 'sent', 'retry_wait', 'unknown', 'failed', 'dead', 'suppressed')" }
+  - { name: ck_notification_deliveries_render_source, type: check, expr: "render_source IN ('template', 'legacy')" }
+  - { name: ck_notification_deliveries_channel, type: check, expr: "channel IN ('inapp', 'email', 'sms', 'wechat_official', 'wecom_app', 'dingtalk', 'lark', 'qq')" }
+  - { name: ck_notification_deliveries_attempts, type: check, expr: "attempts >= 0 AND attempts <= max_attempts" }
+  - { name: ck_notification_deliveries_max_attempts, type: check, expr: "max_attempts >= 1 AND max_attempts <= 20" }
+  - { name: ck_notification_deliveries_sent_at, type: check, expr: "status <> 'sent' OR sent_at IS NOT NULL" }
+  - { name: ck_notification_deliveries_dead_at, type: check, expr: "status <> 'dead' OR dead_at IS NOT NULL" }
+  # 只强制「租约成对」；不强制 processing 蕴含租约（分步/修数写入会被该强约束阻断）。
+  - { name: ck_notification_deliveries_lease_pair, type: check, expr: "(locked_by IS NULL) = (lease_expires_at IS NULL)" }
+indexes:
+  - { name: idx_notification_deliveries_claim, columns: [status, available_at], predicate: "status IN ('pending', 'retry_wait', 'processing')" }
+  - { name: idx_notification_deliveries_lease, columns: [lease_expires_at], predicate: "status = 'processing'" }
+  - { name: idx_notification_deliveries_dead, columns: [dead_at], predicate: "status = 'dead'" }
+  - { name: idx_notification_deliveries_created, columns: [created_at] }
+  - { name: idx_notification_deliveries_org_status_created, columns: [organization_id, status, created_at DESC] }
+  - { name: idx_notification_deliveries_event, columns: [event_id] }
+  - { name: idx_notification_deliveries_user_notification, columns: [user_notification_id] }
+  - { name: idx_notification_deliveries_user, columns: [user_id] }
+  - { name: idx_notification_deliveries_provider, columns: [provider_id] }
+  - { name: idx_notification_deliveries_binding, columns: [binding_id] }
+  - { name: idx_notification_deliveries_template_version, columns: [template_version_id] }
+  - { name: idx_notification_deliveries_fallback, columns: [fallback_of] }
+revision: true
+rls: true
+fk_constraints:
+  - { column: organization_id, ref_table: guliangiam.organizations, on_delete: CASCADE }
+  - { column: event_id, ref_table: guliangiam.notification_events, on_delete: RESTRICT }
+  - { column: user_id, ref_table: guliangiam.users, on_delete: SET_NULL }
+  - { column: user_notification_id, ref_table: guliangiam.user_notifications, on_delete: SET_NULL }
+  - { column: provider_id, ref_table: guliangiam.notification_providers, on_delete: SET_NULL }
+  - { column: binding_id, ref_table: guliangiam.notification_channel_bindings, on_delete: SET_NULL }
+  - { column: template_version_id, ref_table: guliangiam.notification_template_versions, on_delete: SET_NULL }
+  - { column: fallback_of, ref_table: guliangiam.notification_deliveries, on_delete: SET_NULL }
+
+---
+# 尝试明细：追加型证据（「当时确实调用了谁」）。provider_id 刻意不建外键，
+# 否则只能在 SET NULL（丢失证据）与 CASCADE（随删除销毁证据）之间二选一。
+table_name: guliangiam.notification_delivery_attempts
+pk: id
+columns:
+  - { name: id, type: UUID, nullable: false }
+  - { name: organization_id, type: UUID, nullable: false }
+  - { name: delivery_id, type: UUID, nullable: false }
+  - { name: attempt_no, type: INTEGER, nullable: false }
+  - { name: provider_id, type: UUID, nullable: true }
+  - { name: provider_kind, type: VARCHAR(64), nullable: true }
+  - { name: status, type: VARCHAR(16), nullable: false }
+  - { name: error_class, type: VARCHAR(64), nullable: true }
+  - { name: provider_message_id, type: VARCHAR(255), nullable: true }
+  - { name: latency_ms, type: INTEGER, nullable: true }
+  - { name: created_at, type: TIMESTAMPTZ, nullable: false, default: "now()" }
+constraints:
+  - { name: uq_notification_delivery_attempts_delivery_attempt, type: unique, columns: [delivery_id, attempt_no] }
+  - { name: ck_notification_delivery_attempts_status, type: check, expr: "status IN ('sent', 'failed', 'unknown', 'suppressed')" }
+  - { name: ck_notification_delivery_attempts_error_class, type: check, expr: "error_class IS NULL OR error_class IN ('permanent', 'transient', 'rate_limited', 'unknown')" }
+indexes:
+  # (delivery_id, attempt_no) is already indexed by
+  # uq_notification_delivery_attempts_delivery_attempt; do not duplicate it.
+  - { name: idx_notification_delivery_attempts_org_created, columns: [organization_id, created_at DESC] }
+revision: false
+rls: true
+fk_constraints:
+  - { column: delivery_id, ref_table: guliangiam.notification_deliveries, on_delete: CASCADE }
+  - { column: organization_id, ref_table: guliangiam.organizations, on_delete: CASCADE }
+
+---
+# 退订与渠道反馈：organization_id IS NULL 表示平台级抑制（硬退信/投诉）。
+# 只存规范化收件人的 HMAC（recipient_hash），不存原值。
+table_name: guliangiam.notification_suppressions
+pk: id
+columns:
+  - { name: id, type: UUID, nullable: false }
+  - { name: organization_id, type: UUID, nullable: true }
+  - { name: scope_organization_id, type: UUID, nullable: false, default: "'00000000-0000-0000-0000-000000000000'" }
+  - { name: channel, type: VARCHAR(32), nullable: false }
+  - { name: recipient_hash, type: VARCHAR(64), nullable: false }
+  - { name: reason, type: VARCHAR(32), nullable: false }
+  - { name: source, type: VARCHAR(64), nullable: false, default: "''" }
+  - { name: expires_at, type: TIMESTAMPTZ, nullable: true }
+  - { name: created_at, type: TIMESTAMPTZ, nullable: false, default: "now()" }
+  - { name: updated_at, type: TIMESTAMPTZ, nullable: false, default: "now()" }
+  - { name: revision, type: BIGINT, nullable: false, default: "1" }
+constraints:
+  - { name: uq_notification_suppressions_scope, type: unique, columns: [scope_organization_id, channel, recipient_hash, reason] }
+  - { name: ck_notification_suppressions_scope, type: check, expr: "scope_organization_id = COALESCE(organization_id, '00000000-0000-0000-0000-000000000000')" }
+  - { name: ck_notification_suppressions_channel, type: check, expr: "channel IN ('inapp', 'email', 'sms', 'wechat_official', 'wecom_app', 'dingtalk', 'lark', 'qq')" }
+  - { name: ck_notification_suppressions_reason, type: check, expr: "reason IN ('user_optout', 'bounce', 'complaint', 'admin_block', 'provider_unsubscribe')" }
+indexes:
+  - { name: idx_notification_suppressions_lookup, columns: [channel, recipient_hash] }
+  - { name: idx_notification_suppressions_organization, columns: [organization_id] }
+revision: true
+rls: true
+rls_policies:
+  - name: tenant_isolation
+    command: ALL
+    permissive: true
+    using: "guliangiam.is_super_admin() OR organization_id IS NULL OR organization_id = guliangiam.current_organization_id()"
+    with_check: "guliangiam.is_super_admin() OR organization_id IS NULL OR organization_id = guliangiam.current_organization_id()"
+  - name: platform_default_insert_guard
+    command: INSERT
+    permissive: false
+    with_check: "organization_id IS NOT NULL OR guliangiam.is_super_admin()"
+  - name: platform_default_update_guard
+    command: UPDATE
+    permissive: false
+    using: "organization_id IS NOT NULL OR guliangiam.is_super_admin()"
+    with_check: "organization_id IS NOT NULL OR guliangiam.is_super_admin()"
+  - name: platform_default_delete_guard
+    command: DELETE
+    permissive: false
+    using: "organization_id IS NOT NULL OR guliangiam.is_super_admin()"
+fk_constraints:
+  - { column: organization_id, ref_table: guliangiam.organizations, on_delete: CASCADE }
+
+---
+# Provider 密钥子表：每个密钥一行一个 v2 信封（轮换作业假设「一列一个信封」，
+# JSONB 多密文会被 DefaultEncryptedColumns 的按列解密/重加密跳过）。
+table_name: guliangiam.notification_provider_secrets
+pk: id
+columns:
+  - { name: id, type: UUID, nullable: false }
+  - { name: organization_id, type: UUID, nullable: false }
+  - { name: provider_id, type: UUID, nullable: false }
+  - { name: secret_name, type: VARCHAR(64), nullable: false }
+  - { name: value_enc, type: TEXT, nullable: false }
+  - { name: fingerprint, type: VARCHAR(64), nullable: true }
+  - { name: created_at, type: TIMESTAMPTZ, nullable: false, default: "now()" }
+  - { name: updated_at, type: TIMESTAMPTZ, nullable: false, default: "now()" }
+  - { name: revision, type: BIGINT, nullable: false, default: "1" }
+constraints:
+  - { name: uq_notification_provider_secrets_provider_name, type: unique, columns: [provider_id, secret_name] }
+  - { name: ck_notification_provider_secrets_name, type: check, expr: "secret_name <> ''" }
+  - { name: ck_notification_provider_secrets_value, type: check, expr: "value_enc <> ''" }
+indexes:
+  - { name: idx_notification_provider_secrets_org, columns: [organization_id] }
+revision: true
+rls: true
+fk_constraints:
+  - { column: provider_id, ref_table: guliangiam.notification_providers, on_delete: CASCADE }
+  - { column: organization_id, ref_table: guliangiam.organizations, on_delete: CASCADE }
+
+---
+# 事件级用户偏好覆盖：notification_preferences 维持 (user, category, channel) 不动
+# （生成器不支持改普通 UNIQUE 定义），事件粒度另立一表。
+table_name: guliangiam.notification_event_preferences
+pk: id
+columns:
+  - { name: id, type: UUID, nullable: false }
+  - { name: organization_id, type: UUID, nullable: false }
+  - { name: user_id, type: UUID, nullable: false }
+  - { name: event_type, type: VARCHAR(128), nullable: false }
+  - { name: channel, type: VARCHAR(32), nullable: false }
+  - { name: enabled, type: BOOLEAN, nullable: false, default: "true" }
+  - { name: created_at, type: TIMESTAMPTZ, nullable: false, default: "now()" }
+  - { name: updated_at, type: TIMESTAMPTZ, nullable: false, default: "now()" }
+  - { name: revision, type: BIGINT, nullable: false, default: "1" }
+constraints:
+  - { name: uq_notification_event_preferences_user_event_channel, type: unique, columns: [user_id, event_type, channel] }
+  - { name: ck_notification_event_preferences_event_type, type: check, expr: "event_type <> '' AND event_type NOT LIKE '%*%'" }
+  - { name: ck_notification_event_preferences_channel, type: check, expr: "channel IN ('inapp', 'email', 'sms', 'wechat_official', 'wecom_app', 'dingtalk', 'lark', 'qq')" }
+indexes:
+  - { name: idx_notification_event_preferences_org_user, columns: [organization_id, user_id] }
+revision: true
+rls: true
+fk_constraints:
+  - { column: organization_id, ref_table: guliangiam.organizations, on_delete: CASCADE }
+  - { column: user_id, ref_table: guliangiam.users, on_delete: CASCADE }
+
+---
+# IGA 身份治理（ADR-025）：访问认证 Campaign、访问请求、SoD、JIT 生命周期
+table_name: guliangiam.access_campaigns
+pk: id
+columns:
+  - { name: id, type: UUID, nullable: false }
+  - { name: organization_id, type: UUID, nullable: false }
+  - { name: name, type: TEXT, nullable: false }
+  - { name: status, type: VARCHAR(64), nullable: false, default: "'draft'" }
+  - { name: start_date, type: TIMESTAMPTZ, nullable: true }
+  - { name: end_date, type: TIMESTAMPTZ, nullable: true }
+  - { name: created_at, type: TIMESTAMPTZ, nullable: false, default: "now()" }
+  - { name: updated_at, type: TIMESTAMPTZ, nullable: false, default: "now()" }
+  - { name: revision, type: BIGINT, nullable: false, default: "1" }
+constraints:
+  - { name: uq_access_campaigns_org_name, type: unique, columns: [organization_id, name] }
+  - { name: ck_access_campaigns_status, type: check, expr: "status IN ('draft', 'active', 'completed', 'cancelled')" }
+indexes:
+revision: true
+rls: true
+fk_constraints:
+  - { column: organization_id, ref_table: guliangiam.organizations, on_delete: CASCADE }
+
+---
+table_name: guliangiam.sod_rules
+pk: id
+columns:
+  - { name: id, type: UUID, nullable: false }
+  - { name: organization_id, type: UUID, nullable: false }
+  - { name: name, type: TEXT, nullable: false }
+  - { name: role_a_id, type: UUID, nullable: false }
+  - { name: role_b_id, type: UUID, nullable: false }
+  - { name: created_at, type: TIMESTAMPTZ, nullable: false, default: "now()" }
+  - { name: updated_at, type: TIMESTAMPTZ, nullable: false, default: "now()" }
+  - { name: revision, type: BIGINT, nullable: false, default: "1" }
+constraints:
+  - { name: uq_sod_rules_org_name, type: unique, columns: [organization_id, name] }
+  - { name: uq_sod_rules_org_roles, type: unique, columns: [organization_id, role_a_id, role_b_id] }
+indexes:
+  - { name: idx_sod_rules_role_a_id, columns: [role_a_id] }
+  - { name: idx_sod_rules_role_b_id, columns: [role_b_id] }
+revision: true
+rls: true
+fk_constraints:
+  - { column: role_a_id, ref_table: guliangiam.roles, on_delete: CASCADE }
+  - { column: role_b_id, ref_table: guliangiam.roles, on_delete: CASCADE }
+  - { column: organization_id, ref_table: guliangiam.organizations, on_delete: CASCADE }
+
+---
+table_name: guliangiam.access_lifecycle
+pk: id
+columns:
+  - { name: id, type: UUID, nullable: false }
+  - { name: organization_id, type: UUID, nullable: false }
+  - { name: user_id, type: UUID, nullable: false }
+  - { name: role_id, type: UUID, nullable: false }
+  - { name: ticket_id, type: UUID, nullable: true }
+  - { name: enforcer_id, type: UUID, nullable: true }
+  - { name: resource, type: VARCHAR(255), nullable: false, default: "''" }
+  - { name: action, type: VARCHAR(64), nullable: false, default: "''" }
+  - { name: policy_id, type: UUID, nullable: true }
+  - { name: granted_at, type: TIMESTAMPTZ, nullable: false, default: "now()" }
+  - { name: starts_at, type: TIMESTAMPTZ, nullable: false, default: "now()" }
+  - { name: expires_at, type: TIMESTAMPTZ, nullable: false }
+  - { name: revoked_at, type: TIMESTAMPTZ, nullable: true }
+  - { name: status, type: VARCHAR(64), nullable: false, default: "'active'" }
+  - { name: retry_count, type: INTEGER, nullable: false, default: "0" }
+  - { name: last_error, type: VARCHAR(2000), nullable: false, default: "''" }
+  - { name: created_at, type: TIMESTAMPTZ, nullable: false, default: "now()" }
+  - { name: revision, type: BIGINT, nullable: false, default: "1" }
+constraints:
+  - { name: ck_access_lifecycle_status, type: check, expr: "status IN ('active', 'expired', 'revoked')" }
+indexes:
+  - { name: idx_access_lifecycle_org_user, columns: [organization_id, user_id] }
+  - { name: idx_access_lifecycle_expires, columns: [expires_at], predicate: "status = 'active'" }
+  - { name: idx_access_lifecycle_role_id, columns: [role_id] }
+  - { name: idx_access_lifecycle_user_id, columns: [user_id] }
+revision: true
+rls: true
+fk_constraints:
+  - { column: user_id, ref_table: guliangiam.users, on_delete: CASCADE }
+  - { column: role_id, ref_table: guliangiam.roles, on_delete: CASCADE }
+  - { column: organization_id, ref_table: guliangiam.organizations, on_delete: CASCADE }
+
+---
+# Risk 风险域（ADR-027）：风险信号、决策、持续访问评估
+table_name: guliangiam.risk_signals
+pk: id
+columns:
+  - { name: id, type: UUID, nullable: false }
+  - { name: organization_id, type: UUID, nullable: false }
+  - { name: user_id, type: UUID, nullable: true }
+  - { name: signal_type, type: TEXT, nullable: false }
+  - { name: signal_value, type: JSONB, nullable: false, default: "'{}'::jsonb" }
+  - { name: ip, type: INET, nullable: true }
+  - { name: created_at, type: TIMESTAMPTZ, nullable: false, default: "now()" }
+indexes:
+  - { name: idx_risk_signals_org_type, columns: [organization_id, signal_type] }
+  - { name: idx_risk_signals_user, columns: [user_id] }
+  - { name: idx_risk_signals_created, columns: [created_at DESC] }
+rls: true
+fk_constraints:
+  - { column: user_id, ref_table: guliangiam.users, on_delete: SET_NULL }
+  - { column: organization_id, ref_table: guliangiam.organizations, on_delete: CASCADE }
+
+---
+table_name: guliangiam.risk_decisions
+pk: id
+columns:
+  - { name: id, type: UUID, nullable: false }
+  - { name: organization_id, type: UUID, nullable: false }
+  - { name: user_id, type: UUID, nullable: true }
+  - { name: score, type: INTEGER, nullable: false, default: "0" }
+  - { name: decision, type: VARCHAR(64), nullable: false, default: "'allow'" }
+  - { name: factors, type: JSONB, nullable: false, default: "'[]'::jsonb" }
+  - { name: created_at, type: TIMESTAMPTZ, nullable: false, default: "now()" }
+constraints:
+  - { name: ck_risk_decisions_decision, type: check, expr: "decision IN ('allow', 'challenge', 'deny')" }
+  - { name: ck_risk_decisions_score, type: check, expr: "score >= 0 AND score <= 100" }
+indexes:
+  - { name: idx_risk_decisions_org_user, columns: [organization_id, user_id] }
+  - { name: idx_risk_decisions_created, columns: [created_at DESC] }
+  - { name: idx_risk_decisions_user_id, columns: [user_id] }
+rls: true
+fk_constraints:
+  - { column: user_id, ref_table: guliangiam.users, on_delete: SET_NULL }
+  - { column: organization_id, ref_table: guliangiam.organizations, on_delete: CASCADE }
+
+---
+table_name: guliangiam.session_governance
+pk: id
+columns:
+  - { name: id, type: UUID, nullable: false }
+  - { name: organization_id, type: UUID, nullable: false }
+  - { name: session_id, type: UUID, nullable: true }
+  - { name: risk_score, type: INTEGER, nullable: false, default: "0" }
+  - { name: action, type: VARCHAR(64), nullable: false, default: "'monitor'" }
+  - { name: reason, type: TEXT, nullable: true }
+  - { name: created_at, type: TIMESTAMPTZ, nullable: false, default: "now()" }
+constraints:
+  - { name: ck_session_governance_action, type: check, expr: "action IN ('monitor', 'step_up', 'revoke')" }
+indexes:
+  - { name: idx_session_governance_org_session, columns: [organization_id, session_id] }
+  - { name: idx_session_governance_created, columns: [created_at DESC] }
+  - { name: idx_session_governance_session_id, columns: [session_id] }
+rls: true
+fk_constraints:
+  - { column: session_id, ref_table: guliangiam.sessions, on_delete: SET_NULL }
+  - { column: organization_id, ref_table: guliangiam.organizations, on_delete: CASCADE }
+
+---
+# Actions 身份操作沙箱（ADR-029）：操作定义、版本、执行日志
+table_name: guliangiam.identity_actions
+pk: id
+columns:
+  - { name: id, type: UUID, nullable: false }
+  - { name: organization_id, type: UUID, nullable: false }
+  - { name: name, type: TEXT, nullable: false }
+  - { name: trigger_type, type: VARCHAR(255), nullable: false, default: "''" }
+  - { name: status, type: VARCHAR(64), nullable: false, default: "'draft'" }
+  - { name: created_at, type: TIMESTAMPTZ, nullable: false, default: "now()" }
+  - { name: updated_at, type: TIMESTAMPTZ, nullable: false, default: "now()" }
+  - { name: revision, type: BIGINT, nullable: false, default: "1" }
+constraints:
+  - { name: uq_identity_actions_org_name, type: unique, columns: [organization_id, name] }
+  - { name: ck_identity_actions_status, type: check, expr: "status IN ('draft', 'active', 'disabled', 'deleted')" }
+indexes:
+revision: true
+rls: true
+fk_constraints:
+  - { column: organization_id, ref_table: guliangiam.organizations, on_delete: CASCADE }
+
+---
+table_name: guliangiam.action_versions
+pk: id
+columns:
+  - { name: id, type: UUID, nullable: false }
+  - { name: action_id, type: UUID, nullable: false }
+  - { name: version, type: INTEGER, nullable: false, default: "1" }
+  - { name: code, type: VARCHAR(255), nullable: false, default: "''" }
+  - { name: created_at, type: TIMESTAMPTZ, nullable: false, default: "now()" }
+constraints:
+  - { name: uq_action_versions_action_version, type: unique, columns: [action_id, version] }
+indexes:
+rls: true
+rls_predicate: "guliangiam.is_super_admin() OR EXISTS (SELECT 1 FROM guliangiam.identity_actions a WHERE a.id = action_id AND a.organization_id = guliangiam.current_organization_id())"
+fk_constraints:
+  - { column: action_id, ref_table: guliangiam.identity_actions, on_delete: CASCADE }
+
+---
+table_name: guliangiam.execution_logs
+pk: id
+columns:
+  - { name: id, type: UUID, nullable: false }
+  - { name: action_id, type: UUID, nullable: false }
+  - { name: version, type: INTEGER, nullable: false, default: "1" }
+  - { name: status, type: VARCHAR(64), nullable: false, default: "'pending'" }
+  - { name: input, type: JSONB, nullable: false, default: "'{}'::jsonb" }
+  - { name: output, type: JSONB, nullable: true }
+  - { name: error, type: TEXT, nullable: true }
+  - { name: executed_at, type: TIMESTAMPTZ, nullable: true }
+  - { name: created_at, type: TIMESTAMPTZ, nullable: false, default: "now()" }
+constraints:
+  - { name: ck_execution_logs_status, type: check, expr: "status IN ('pending', 'running', 'success', 'failed', 'timeout')" }
+indexes:
+  - { name: idx_execution_logs_action, columns: [action_id] }
+  - { name: idx_execution_logs_status, columns: [status] }
+rls: true
+rls_predicate: "guliangiam.is_super_admin() OR EXISTS (SELECT 1 FROM guliangiam.identity_actions a WHERE a.id = action_id AND a.organization_id = guliangiam.current_organization_id())"
+fk_constraints:
+  - { column: action_id, ref_table: guliangiam.identity_actions, on_delete: CASCADE }
+
+---
+table_name: guliangiam.scim_reconciliation_reports
+pk: id
+columns:
+  - { name: id, type: UUID, nullable: false }
+  - { name: organization_id, type: UUID, nullable: false }
+  - { name: connector_id, type: TEXT, nullable: false }
+  - { name: status, type: VARCHAR(32), nullable: false, default: "'completed'" }
+  - { name: started_at, type: TIMESTAMPTZ, nullable: false, default: "now()" }
+  - { name: finished_at, type: TIMESTAMPTZ, nullable: false, default: "now()" }
+  - { name: user_report, type: JSONB, nullable: false, default: "'{}'::jsonb" }
+  - { name: group_report, type: JSONB, nullable: false, default: "'{}'::jsonb" }
+  - { name: error_message, type: VARCHAR(2048), nullable: false, default: "''" }
+  - { name: created_at, type: TIMESTAMPTZ, nullable: false, default: "now()" }
+constraints:
+  - { name: ck_scim_reconciliation_reports_status, type: check, expr: "status IN ('completed', 'failed')" }
+indexes:
+  - { name: idx_scim_reconciliation_reports_org_created, columns: [organization_id, created_at] }
+rls: true
+rls_predicate: "guliangiam.is_super_admin() OR organization_id = guliangiam.current_organization_id()"
+fk_constraints:
+  - { column: organization_id, ref_table: guliangiam.organizations, on_delete: CASCADE }
+
+---
+# connectors — SCIM 出站连接器配置。Bearer 令牌只以信封密文写入
+# bearer_token_sealed（仓储注入 FieldEncryptor，v2 AAD 绑定 id）；明文只在内存流动。
+table_name: guliangiam.connectors
+pk: id
+columns:
+  - { name: id, type: UUID, nullable: false }
+  - { name: organization_id, type: UUID, nullable: false }
+  - { name: name, type: VARCHAR(255), nullable: false }
+  - { name: scim_base_url, type: TEXT, nullable: false }
+  - { name: bearer_token_sealed, type: TEXT, nullable: false }
+  - { name: is_enabled, type: BOOLEAN, nullable: false, default: "true" }
+  - { name: timeout_ms, type: INTEGER, nullable: false, default: "5000" }
+  - { name: max_rate_per_min, type: INTEGER, nullable: false, default: "300" }
+  - { name: revision, type: BIGINT, nullable: false, default: "1" }
+  - { name: created_at, type: TIMESTAMPTZ, nullable: false, default: "now()" }
+  - { name: updated_at, type: TIMESTAMPTZ, nullable: false, default: "now()" }
+constraints:
+  - { name: uq_connectors_org_name, type: unique, columns: [organization_id, name] }
+indexes:
+  - { name: idx_connectors_org_enabled, columns: [organization_id, is_enabled] }
+revision: true
+rls: true
+rls_predicate: "guliangiam.is_super_admin() OR organization_id = guliangiam.current_organization_id()"
+fk_constraints:
+  - { column: organization_id, ref_table: guliangiam.organizations, on_delete: CASCADE }
+
+---
+table_name: guliangiam.ssf_receivers
+pk: id
+columns:
+  - { name: id, type: UUID, nullable: false }
+  - { name: organization_id, type: UUID, nullable: false }
+  - { name: name, type: VARCHAR(255), nullable: false }
+  - { name: receiver_url, type: TEXT, nullable: false }
+  - { name: auth_token_hash, type: VARCHAR(255), nullable: false, default: "''" }
+  - { name: event_types, type: JSONB, nullable: false, default: "'[]'::jsonb" }
+  - { name: status, type: VARCHAR(32), nullable: false, default: "'active'" }
+  - { name: created_at, type: TIMESTAMPTZ, nullable: false, default: "now()" }
+  - { name: updated_at, type: TIMESTAMPTZ, nullable: false, default: "now()" }
+  - { name: created_by, type: UUID, nullable: true }
+  - { name: revision, type: BIGINT, nullable: false, default: "1" }
+constraints:
+  - { name: uq_ssf_receivers_org_name, type: unique, columns: [organization_id, name] }
+  - { name: ck_ssf_receivers_status, type: check, expr: "status IN ('active', 'disabled')" }
+indexes:
+  - { name: idx_ssf_receivers_org_status, columns: [organization_id, status] }
+rls: true
+rls_predicate: "guliangiam.is_super_admin() OR organization_id = guliangiam.current_organization_id()"
+fk_constraints:
+  - { column: organization_id, ref_table: guliangiam.organizations, on_delete: CASCADE }
+---
+table_name: guliangiam.dsar_requests
+pk: id
+columns:
+- { name: id, type: UUID, nullable: false }
+- { name: organization_id, type: UUID, nullable: false }
+- { name: subject_type, type: VARCHAR(16), nullable: false }
+- { name: subject_id, type: UUID, nullable: false }
+- { name: request_type, type: VARCHAR(24), nullable: false }
+- { name: state, type: VARCHAR(16), nullable: false, default: "'received'" }
+- { name: sla_due_at, type: TIMESTAMPTZ, nullable: false }
+- { name: closed_at, type: TIMESTAMPTZ, nullable: true }
+- { name: cooling_until, type: TIMESTAMPTZ, nullable: true }
+- { name: rejection_reason, type: VARCHAR(255), nullable: true }
+- { name: created_at, type: TIMESTAMPTZ, nullable: false, default: "now()" }
+- { name: updated_at, type: TIMESTAMPTZ, nullable: false, default: "now()" }
+- { name: created_by, type: UUID, nullable: true }
+- name: revision
+  type: BIGINT
+  nullable: false
+  default: '1'
+constraints:
+- { name: ck_dsar_requests_type, type: check, expr: "request_type IN ('access', 'rectify', 'freeze', 'erase', 'portability', 'withdraw_consent')" }
+- { name: ck_dsar_requests_state, type: check, expr: "state IN ('received', 'verifying', 'in_progress', 'fulfilled', 'rejected')" }
+- { name: ck_dsar_requests_subject_type, type: check, expr: "subject_type IN ('user', 'contact')" }
+- { name: ck_dsar_requests_closed, type: check, expr: "state NOT IN ('fulfilled', 'rejected') OR closed_at IS NOT NULL" }
+indexes:
+- { name: idx_dsar_requests_org_state, columns: [organization_id, state] }
+- { name: idx_dsar_requests_sla, columns: [state, sla_due_at] }
+revision: true
+rls: true
+rls_predicate: guliangiam.is_super_admin() OR organization_id = guliangiam.current_organization_id()
+fk_constraints:
+- { column: organization_id, ref_table: guliangiam.organizations, on_delete: CASCADE }
+---
+table_name: guliangiam.dsar_events
+pk: id
+columns:
+- { name: id, type: UUID, nullable: false }
+- { name: organization_id, type: UUID, nullable: false }
+- { name: dsar_id, type: UUID, nullable: false }
+- { name: action, type: VARCHAR(32), nullable: false }
+- { name: actor_id, type: UUID, nullable: true }
+- { name: payload, type: JSONB, nullable: true }
+- { name: created_at, type: TIMESTAMPTZ, nullable: false, default: "now()" }
+constraints:
+- { name: ck_dsar_events_action, type: check, expr: "action IN ('created', 'verifying', 'in_progress', 'fulfilled', 'rejected')" }
+indexes:
+- { name: idx_dsar_events_dsar_created, columns: [dsar_id, created_at] }
+- { name: idx_dsar_events_org_created, columns: [organization_id, created_at] }
+- { name: idx_dsar_events_actor_id, columns: [actor_id] }
+revision: false
+rls: true
+rls_predicate: guliangiam.is_super_admin() OR organization_id = guliangiam.current_organization_id()
+fk_constraints:
+- { column: organization_id, ref_table: guliangiam.organizations, on_delete: CASCADE }
+- { column: dsar_id, ref_table: guliangiam.dsar_requests, on_delete: CASCADE }
+- { column: actor_id, ref_table: guliangiam.users, on_delete: SET_NULL }
+---
+table_name: guliangiam.consent_records
+pk: id
+columns:
+- { name: id, type: UUID, nullable: false }
+- { name: organization_id, type: UUID, nullable: false }
+- { name: subject_type, type: VARCHAR(16), nullable: false }
+- { name: subject_id, type: UUID, nullable: false }
+- { name: purpose, type: VARCHAR(64), nullable: false }
+- { name: version, type: INTEGER, nullable: false }
+- { name: granted_at, type: TIMESTAMPTZ, nullable: false, default: "now()" }
+- { name: withdrawn_at, type: TIMESTAMPTZ, nullable: true }
+- { name: created_at, type: TIMESTAMPTZ, nullable: false, default: "now()" }
+- { name: updated_at, type: TIMESTAMPTZ, nullable: false, default: "now()" }
+- name: revision
+  type: BIGINT
+  nullable: false
+  default: '1'
+constraints:
+- { name: uq_consent_records_version, type: unique, columns: [organization_id, subject_type, subject_id, purpose, version] }
+- { name: ck_consent_records_subject_type, type: check, expr: "subject_type IN ('user', 'contact')" }
+- { name: ck_consent_records_withdrawn, type: check, expr: "withdrawn_at IS NULL OR withdrawn_at >= granted_at" }
+revision: true
+rls: true
+rls_predicate: guliangiam.is_super_admin() OR organization_id = guliangiam.current_organization_id()
+fk_constraints:
+- { column: organization_id, ref_table: guliangiam.organizations, on_delete: CASCADE }

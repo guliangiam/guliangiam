@@ -1,14 +1,15 @@
 package users
 
 import (
-	customattributes "github.com/guliangiam/guliangiam/internal/domain/customattributes"
-	userdomain "github.com/guliangiam/guliangiam/internal/domain/users"
 	"net/mail"
 	"net/url"
 	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
+
+	customattributes "github.com/guliangiam/guliangiam/internal/domain/customattributes"
+	userdomain "github.com/guliangiam/guliangiam/internal/domain/users"
 
 	apperrors "github.com/guliangiam/guliangiam/internal/platform/errors"
 	"github.com/guliangiam/guliangiam/internal/platform/phonefmt"

@@ -7,10 +7,10 @@ import "time"
 type TemplateStatus string
 
 const (
-	TemplateDraft    TemplateStatus = "draft"
-	TemplateInReview TemplateStatus = "in_review"
+	TemplateDraft     TemplateStatus = "draft"
+	TemplateInReview  TemplateStatus = "in_review"
 	TemplatePublished TemplateStatus = "published"
-	TemplateRetired  TemplateStatus = "retired"
+	TemplateRetired   TemplateStatus = "retired"
 )
 
 // Valid reports whether the value is inside the closed set.
@@ -42,15 +42,15 @@ func CanTransition(from, to TemplateStatus) bool {
 // Template identifies a template key: (organization or platform, event type,
 // channel, locale). Platform templates have an empty OrganizationID.
 type Template struct {
-	ID                   string
-	OrganizationID       string
-	ScopeOrganizationID  string
-	EventType            string
-	Channel              Channel
-	Locale               string
-	CreatedAt            time.Time
-	UpdatedAt            time.Time
-	Revision             int64
+	ID                  string
+	OrganizationID      string
+	ScopeOrganizationID string
+	EventType           string
+	Channel             Channel
+	Locale              string
+	CreatedAt           time.Time
+	UpdatedAt           time.Time
+	Revision            int64
 }
 
 // TemplateVariable is one entry of the version's frozen variable schema.
@@ -63,25 +63,25 @@ type TemplateVariable struct {
 
 // TemplateVersion is one immutable version row.
 type TemplateVersion struct {
-	ID                    string
-	TemplateID            string
-	OrganizationID        string
-	ScopeOrganizationID   string
-	Version               int
-	Status                TemplateStatus
-	SubjectTemplate       string
-	BodyTemplate          string
-	Format                string
-	Variables             []TemplateVariable
-	SMSTemplateCode       string
-	LinkPattern           string
-	Checksum              string
-	ReviewedBy            string
-	PublishedAt           *time.Time
-	RetiredAt             *time.Time
-	CreatedAt             time.Time
-	UpdatedAt             time.Time
-	Revision              int64
+	ID                  string
+	TemplateID          string
+	OrganizationID      string
+	ScopeOrganizationID string
+	Version             int
+	Status              TemplateStatus
+	SubjectTemplate     string
+	BodyTemplate        string
+	Format              string
+	Variables           []TemplateVariable
+	SMSTemplateCode     string
+	LinkPattern         string
+	Checksum            string
+	ReviewedBy          string
+	PublishedAt         *time.Time
+	RetiredAt           *time.Time
+	CreatedAt           time.Time
+	UpdatedAt           time.Time
+	Revision            int64
 }
 
 // TemplateLookup asks for the published version of one template key. The

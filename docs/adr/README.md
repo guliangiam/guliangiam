@@ -1,7 +1,7 @@
 ---
 doc_id: GL-IAM-ADR-000
 title: 架构决策记录索引与治理规则
-version: 1.1.0
+version: 1.2.0
 status: draft
 owner: 架构负责人
 approver: null
@@ -19,10 +19,11 @@ classification: internal
 | 1.0.0 | 2026-12-13 | 架构负责人 | 按代码与交付证据重建 ADR-001 至 ADR-040 的身份、状态和索引 | 待评审 |
 | 1.0.1 | 2026-12-20 | 架构负责人 | 增补 ADR-041 至 ADR-044 索引行，ADR 编号区间扩至 044 | 待评审 |
 | 1.1.0 | 2026-12-20 | 架构负责人 | 新增 ADR-045 通知渠道编排与租约投递（通知线原 ADR-041 因编号撞车重编号） | 待评审 |
+| 1.2.0 | 2026-12-22 | 文档工程师 | 核对一 ID 一文件：ADR-041 仅索引 querykit，ADR-045 索引通知编排；新增 ADR-046 P0/P1 范围与时序裁决，修正旧关联文档描述 | 待评审 |
 
 ## 文档身份与编号
 
-- 本文件为 `GL-IAM-ADR-000`；ADR 编号为 `GL-IAM-ADR-001` 至 `GL-IAM-ADR-045`，三位编号稳定且不复用。
+- 本文件为 `GL-IAM-ADR-000`；ADR 编号为 `GL-IAM-ADR-001` 至 `GL-IAM-ADR-046`，三位编号稳定且不复用。
 - 文件名沿用旧集合 `docs/adr/ADR-NNN-<slug>.md`，本目录是新 SDLC 文档集的 ADR 根；不得因标题润色改变文件名。
 - 元数据 `status: draft` 只表示文档尚待元数据评审；正文“决策状态”独立使用 `Current`、`Target`、`Open` 及其组合。
 - `owner` 固定为架构负责人，`approver: null` 表示没有真实批准记录；`baseline: 983e9b5` 是本次取证基线，不是纯净工作树或测试通过证明。
@@ -83,8 +84,9 @@ classification: internal
 | [ADR-042 错误码单一源](ADR-042-error-code-single-source.md) | Current/Target | 注册表、writer 边界、生成物 |
 | [ADR-043 Provider 字段与权限键](ADR-043-provider-fields-permission-keys.md) | Current/Target/Open | 七分区、`provider-fields.yaml`、`kind_scope` |
 | [ADR-044 租户品牌定制](ADR-044-branding-sanitization-scope.md) | Target/Open | 净化、作用域、CSP、对比度 |
-| [ADR-045 通知渠道编排与租约投递](ADR-045-notification-channel-orchestration.md) | Target | 渠道策略、模板版本、投递可靠性、IM 绑定 |
+| [ADR-045 通知渠道编排与租约投递](ADR-045-notification-channel-orchestration.md) | Target | 渠道策略、模板版本、投递可靠性、IM 绑定、DBD-008 |
+| [ADR-046 P0/P1 范围、DCR 与时序裁决](ADR-046-p0p1-delivery-scope-and-closure-register.md) | Target/Open | 开箱体验、ACR-11/12、Plan A 时序、P1 首批切片 |
 
 ## 变更与追溯
 
-新决策先分配下一个未使用编号并说明取代关系，不覆盖历史编号。修订已批准 ADR 必须提升版本并保留版本表；若改变安全默认值、删除公开契约或重开已关闭裁决，仍需单独授权。`scripts/gen_traceability.py` 当前从 `docs/adr` 推导旧 ADR 区间，本目录重建后须由后续获授权批次切换扫描根；本次不修改该脚本或旧文件。ADR-045 是本目录新增的面向通知重构的决策，其关联设计为 DES-010 与 DBD-006。
+新决策先分配下一个未使用编号并说明取代关系，不覆盖历史编号。修订已批准 ADR 必须提升版本并保留版本表；若改变安全默认值、删除公开契约或重开已关闭裁决，仍需单独授权。`scripts/gen_traceability.py` 从 `docs/adr` 实际文件推导 ADR 区间并校验集合一致。ADR-045 是通知重构决策，其关联设计为 DES-017、数据模型为 DBD-008；ADR-041 是 querykit 持久层抽象，关联 DBD-006，两者不得混号。ADR-046 承载 P0/P1 范围、Decision Closure Register 摘要、ACR-11/12 以及 P0/P1 与 Plan A C1–C5、F1/F2、G1–G5 的时序。

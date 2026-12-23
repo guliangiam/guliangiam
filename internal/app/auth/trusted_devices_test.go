@@ -13,10 +13,11 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
-	"github.com/guliangiam/guliangiam/internal/platform/clock"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/guliangiam/guliangiam/internal/platform/clock"
 
 	trusteddevicesdomain "github.com/guliangiam/guliangiam/internal/domain/trusteddevices"
 	webauthndomain "github.com/guliangiam/guliangiam/internal/domain/webauthn"

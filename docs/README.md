@@ -1,7 +1,7 @@
 ---
 doc_id: GL-IAM-GOV-001
 title: GuliangIAM 七阶段 SDLC 文档中心
-version: 1.0.6
+version: 1.0.7
 status: draft
 owner: 架构负责人
 approver: null
@@ -32,6 +32,7 @@ classification: internal
 | 版本 | 日期 | 编制/修改角色 | 修改说明 | 评审/批准 |
 |---|---|---|---|---|
 | 1.0.6 | 2026-12-19 | 文档工程师 | front matter 补反向 upstream/downstream 引用，闭合 B1 双向闭包；无正文语义变更（DES-013 批次 B1） | 待评审 |
+| 1.0.7 | 2026-12-22 | 文档工程师 | 登记 P0 开箱体验、Decision Closure Register、P1 首批 B1/B2/B6/B4/B8 的受控文档入口、ADR-046 与 ADR-041/045 编号裁决；本批仅文档目标设计，不代表 AC 已验收 | 待评审 |
 | 1.0.0 | 2026-12-13 | 架构负责人 | 建立全新七阶段文档导航、角色入口和事实源规则 | 待评审 |
 | 1.0.1 | 2026-12-13 | 架构负责人 | 将全链路审查手册纳入开发配置阶段 | 待评审 |
 | 1.0.2 | 2026-12-19 | 架构负责人 | 在架构设计阶段登记重构设计三件套（静态基线、设计方案、实施路线） | 待评审 |
@@ -82,6 +83,8 @@ classification: internal
 `[代码事实]` 和 `[契约事实]` 只说明实现或声明存在；`[实测证据]` 必须对应本次实际执行的命令与报告；`[目标设计]` 表示应然约束；`[外部输入]` 和 `[待确认]` 必须有责任角色与关闭条件。
 
 PostgreSQL 是产品、安全和升级基线。MySQL 镜像能力受 `OPEN-API-105`、`OPEN-API-106` 等开放项约束；GaussDB/openGauss 与 KingbaseES 属于 PG 复用部分适配，真实应用兼容仍需精确版本实例验证。文档交付、自动化检查、真实环境验收和责任人签署是四种不同状态，不能相互替代。
+
+2026-12-22 P0/P1 批次以 [ADR-046](adr/ADR-046-p0p1-delivery-scope-and-closure-register.md) 和 [ARC-009 Decision Closure Register](architecture/technology-decisions.md) 为范围/时序入口：P0 开箱体验与 P1 首批切片的目标需求见 [functional §21](requirements/functional.md)，目标验收见 [acceptance-criteria §16](acceptance-criteria.md)，控制台 IA 见 [DES-009 §12](design/frontend/console.md)。Plan A C1–C5、F1/F2、G1–G5 清障与 C2 结构重基线优先；需要 Schema 的切片作为 C2 后 `structure:V2`。支付/商业化、AI/LLM、未获指令的 NCI 等排除项不进入本批范围。
 
 ## 文档维护
 

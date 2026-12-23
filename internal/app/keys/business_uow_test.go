@@ -3,9 +3,10 @@ package keys
 import (
 	"context"
 	"encoding/json"
-	"github.com/guliangiam/guliangiam/internal/platform/clock"
 	"testing"
 	"time"
+
+	"github.com/guliangiam/guliangiam/internal/platform/clock"
 
 	appuow "github.com/guliangiam/guliangiam/internal/app/uow"
 	appuowmock "github.com/guliangiam/guliangiam/internal/app/uow/mock"

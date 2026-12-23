@@ -1,0 +1,101 @@
+=== check-registry-sync.py (YAML 版) ===
+模式：--strict（注册表消费覆盖零缺口）
+
+PASS: errors.yaml 含 protocol OAuth+SCIM 登记 — protocol 节 20 个
+PASS: 应用错误码（application）↔ errors.go — 注册表 32 / Go 常量 32；缺失 none；多余 none（WARN 级）
+
+PASS: encryption_keys 唯一约束 = (purpose, key_id, key_version) — 存在
+
+PASS: outbox.yaml 登记 max_attempts — 值=12（应为 12）
+PASS: outbox DDL max_attempts 默认值 — DEFAULT 12 存在
+PASS: outbox 状态机 transitions 含 failed→pending — transitions.failed = ['pending', 'dead']
+PASS: outbox 状态机终态含 succeeded + dead — terminal = ['succeeded', 'dead']
+
+PASS: 状态机注册表 check_constraint 全部落到声明式 Schema — 26 条约束声明全部命中
+
+PASS: 开放项注册表登记 — 136 条登记
+PASS: 所有 OPEN-* 引用均已登记 — 136 个标识在代码中被引用
+
+PASS: env.yaml 变量名已收集 — 注册表登记 254 个变量
+PASS: Go 读取的环境变量均已在 env.yaml 登记 — 未登记 0 个: []
+PASS: env.yaml 登记变量均有 Go 读取点（D10/retired/pending/test_only 豁免） — 232 个运行时变量均有读取点（豁免 2 个前端构建 + 8 个 retired/pending + 12 个 test_only）
+PASS: env.yaml test_only 变量均有 *_test.go 读取点 — 12 个 test_only 变量均有测试读取点
+
+PASS: naming.yaml conflicts 逐条含 conflict/ruling/reason — 15 条
+PASS: naming.yaml concepts 逐条含中英文名与至少一种落点（json/sql/url/claim） — 15 个概念；不完整 none
+PASS: naming.yaml protocol_exceptions 逐条含 style 与 examples — 5 个协议
+PASS: check-naming.sh 门禁存在 — 存在
+
+PASS: surfaces.yaml surfaces ↔ surface.go 三面常量 — 注册表 ['authentication', 'management', 'protocol'] / 代码 ['authentication', 'management', 'protocol']
+PASS: surfaces.yaml protocol_families ↔ protocolPathPrefixes ∪ authPrefix — 注册表 ['.well-known', 'api/v1/ai/faces', 'api/v1/auth', 'api/v1/saml', 'cas', 'oauth2', 'scim/v2'] / 代码 ['.well-known', 'api/v1/ai/faces', 'api/v1/auth', 'api/v1/saml', 'cas', 'oauth2', 'scim/v2']
+PASS: surfaces.yaml 家族编号顺序 ↔ surface.go 家族声明顺序 — 注册表 ['oauth2', '.well-known', 'cas', 'scim/v2', 'api/v1/auth', 'api/v1/saml', 'api/v1/ai/faces'] / 期望 ['oauth2', '.well-known', 'cas', 'scim/v2', 'api/v1/auth', 'api/v1/saml', 'api/v1/ai/faces']
+PASS: surfaces.yaml 三面契约组件 ↔ openapi/openapi.yaml components — 注册表声明但 OpenAPI 缺失：[]
+PASS: surfaces.yaml 分页请求参数 ↔ openapi/openapi.yaml parameters — 注册表声明但 OpenAPI 缺失：[]
+
+PASS: cache.yaml layers 逐条含 source/ttl/failure_behavior — 7 层；缺字段 none
+PASS: cache.yaml in_process 仅登记 2 项（进程内缓存上限） — 登记 2 项
+PASS: cache.yaml in_process storage 符号在 Go 代码中可解析 — 不可解析 none
+PASS: cache.yaml 键命名规则含租户维度前置（org:{organization_id}:） — 命中 1 条 / 共 4 条规则
+PASS: cache.yaml 红线 4 条且逐条有文本 — 4 条
+
+PASS: slo.yaml 窗口算术自洽（window_minutes = window_days × 1440） — 28 天 → 40320 分钟（应 40320）
+PASS: slo.yaml 全部 SLI/SLO 指标名在 prometheus.go 中已注册 — 注册名 ['guliangiam_auth_login_errors_total', 'guliangiam_auth_login_total', 'guliangiam_http_request_duration_seconds', 'guliangiam_http_requests_in_flight', 'guliangiam_http_requests_total']；无法解析 none
+PASS: slo.yaml 每面 error_budget_minutes = window_minutes ×(100−availability)/100 — 不符 none
+PASS: slo.yaml 每条 slo.sli 指向已登记 SLI — 悬空 none
+
+PASS: limits.yaml env_rate/env_burst ↔ env.yaml 且 Go 有读取点 — 10 个限流器；缺口 none
+PASS: limits.yaml 每个中间件限流器登记 policy_id — 缺 none
+PASS: limits.yaml response_headers 覆盖 IETF 五头 — 缺 none
+PASS: limits.yaml Retry-After 仅 429 出现 — only_on=429
+
+PASS: events.yaml domains 非空 — domains=['privacy', 'dsar', 'actions', 'ai', 'application', 'audit', 'auth', 'authorization_code', 'authz', 'b2b', 'captchaproviders', 'certs', 'consent', 'control', 'coupon', 'credential', 'enforcers', 'faceidproviders', 'federation_trust', 'forms', 'gateway', 'groups', 'idv', 'iga', 'invitation', 'key', 'metering', 'mfa', 'notificationproviders', 'order', 'notifications', 'records', 'org', 'organization', 'payment', 'permission', 'platform_admins', 'policy', 'protocol', 'provider', 'provider_config', 'radiusconfigs', 'rebac', 'refresh_token', 'resources', 'risk', 'role', 'secret', 'security', 'service_account', 'session', 'subscription', 'syncer', 'tickets', 'token', 'transaction', 'user', 'users', 'web3', 'webauthn', 'webhook', 'webhook_event', 'wli']
+PASS: events.yaml 各域事件名均为字符串列表 — 异常域: none
+PASS: 代码事件名已登记 events.yaml — 未登记: none
+PASS: events.yaml 事件名在代码有落点（动态/兼容白名单除外） — 无落点且不在白名单: none
+PASS: events.yaml 命名策略 pattern 覆盖全部事件 — 异常: none
+PASS: events.yaml 兼容别名登记且目标存在 — 异常: none
+
+PASS: dr.yaml 覆盖 L1/L2/L3 三档 — tiers=['L1', 'L2', 'L3']
+PASS: dr.yaml 每档含场景/RTO/RPO/机制/演练频率 — 异常: none
+PASS: dr.yaml 要求人工签署 — manual_signoff_required=True
+
+PASS: lifecycle.yaml tables 非空 — tables=['records', 'audit_chain_anchors', 'entries', 'webhook_events', 'outbox', 'idempotency_keys', 'privacy_erasure', 'tokens', 'remember_me', 'trusted_devices', 'user_credentials', 'short_lived_credentials', 'key_material', 'security_evidence_logs', 'operational_logs', 'metering_logs', 'soft_delete_operational', 'risk_signals', 'commerce_evidence_logs', 'time_bound_role_bindings', 'cross_tenant_tickets', 'notification_events', 'notification_deliveries', 'notification_delivery_attempts', 'notification_suppressions', 'notification_channel_bindings', 'cleanup_constraints', 'platform_admin_scopes', 'tenant_identities', 'tenant_instances', 'dsar_events', 'consent_records']
+PASS: lifecycle.yaml 每个表条目有生命周期数值字段 — 异常: none
+
+PASS: permissions.yaml 有顶层业务域 — 顶层 keys=['auth', 'iam', 'payments', 'aigateway', 'i18n', 'governance', 'idv', 'b2b', 'privacy']
+PASS: permissions.yaml 每条 resource 有 actions 字符串列表 — 异常: none
+
+PASS: known-red.yaml rules 为列表（允许为空 = 门禁全部真实通过） — type=list
+PASS: known-red.yaml 每条风险含 severity/impact_scope/baseline_failures/exit_condition/owner — 异常: none
+PASS: known-red.yaml rule_id 唯一 — 重复: none
+
+PASS: referential-integrity.yaml policy 四要素完整 — 缺 none
+PASS: referential-integrity.yaml 每条引用分类字段完整 — 异常: none
+
+PASS: crypto.yaml profile.env=CRYPTO_PROFILE — env=CRYPTO_PROFILE
+PASS: crypto.yaml profile.values=[default, gm] — values=['default', 'gm']
+PASS: crypto.yaml profile.default=default — default=default
+PASS: crypto.yaml 能力位完整 — capabilities=['gm_tls', 'sm2_encrypt', 'sm2_sign', 'sm3', 'sm4']
+PASS: crypto.yaml failure_mode 取值合法 — 异常=[]
+PASS: crypto.yaml refuse 集合 — refuse=['sm2_encrypt', 'sm2_sign', 'sm3', 'sm4']
+PASS: crypto.yaml degrade 集合 — degrade=['gm_tls']
+PASS: crypto.yaml gm_tls env_toggle 已登记 — env_toggle=GM_TLS_ENABLED
+PASS: crypto.yaml gm_tls 材料 env 集合 — env_material=['GM_TLS_CA_FILE', 'GM_TLS_ENC_CERT_FILE', 'GM_TLS_ENC_KEY_FILE', 'GM_TLS_SIGN_CERT_FILE', 'GM_TLS_SIGN_KEY_FILE']
+PASS: crypto.yaml gm_tls 材料 env 均已在 env.yaml 登记 — 未登记=[]
+PASS: crypto.yaml gm_tls probe 是材料校验而非 env 开关 — probe=读取签名证书、加密证书、对应私钥与受信 CA；SM2 公钥、SM2-SM3 签名、私钥匹配、证书有效期与双证书链验证全部通过才计为 available
+PASS: crypto.yaml gm_tls degrade_reason 已登记 — degrade_reason=GM_TLS_ENABLED 非 true、材料缺失、证书/私钥非法或不匹配、证书过期、CA 链校验失败；只影响传输层，不阻断 gm 档启动，不影响 sm2_sign/sm2_encrypt/sm3/sm4 业务密码学
+PASS: crypto.yaml 能力位 ID ↔ 生成物 Capability 常量 — go=['gm_tls', 'sm2_encrypt', 'sm2_sign', 'sm3', 'sm4']
+PASS: crypto.yaml refuse ↔ gmRequiredCapabilities — go=['sm2_encrypt', 'sm2_sign', 'sm3', 'sm4']
+PASS: crypto.yaml degrade ↔ gmDegradableCapabilities — go=['gm_tls']
+PASS: crypto.yaml 声明顺序 ↔ registryCapabilityOrder — go=['sm2_sign', 'sm2_encrypt', 'sm3', 'sm4', 'gm_tls']
+PASS: 能力位常量只在生成物中声明（suite.go 无手写副本） — suite.go 手写常量=[]
+PASS: suite.go 消费生成的能力位清单 — 未消费=[]
+
+PASS: password-change-exempt 注册表非空 — entries=10
+PASS: password-change-exempt 含 OPTIONS 说明记录 — OPTIONS * 由中间件无条件放行，仍须在注册表留说明记录
+PASS: password-change-exempt 生成物含 DO NOT EDIT 头 — internal/transport/http/api/v1/auth/password_change_exempt_gen.go
+PASS: password-change-exempt 注册表 ↔ 生成物 双向一致 — missing=[] extra=[]
+
+PASS: --strict 注册表消费覆盖（23 个） — 缺口 none
+
+=== 结果: PASS ===

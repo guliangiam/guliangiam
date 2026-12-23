@@ -1,0 +1,21 @@
+  OK   naming-registry.md
+  OK   state-machine-registry.md
+  OK   errors-registry.md
+  OK   env-registry.md
+  OK   limit-registry.md
+  OK   slo-registry.md
+  OK   cache-registry.md
+  OK   outbox-registry.md
+  OK   surfaces-registry.md
+  OK   provider-kinds-registry.md
+  OK   open-item-registry.md
+  OK   lifecycle-registry.md
+  OK   security-readiness.md
+  OK   event-registry.md
+  OK   permissions-registry.md
+  OK   known-red-registry.md
+  OK   referential-integrity-registry.md
+  OK   crypto-registry.md
+  OK   type-safety-registry.md
+
+PASS: 全部 19 个注册表渲染层零差异

@@ -2,8 +2,9 @@ package permissions
 
 import (
 	"context"
-	"github.com/guliangiam/guliangiam/internal/platform/clock"
 	"testing"
+
+	"github.com/guliangiam/guliangiam/internal/platform/clock"
 
 	"go.uber.org/mock/gomock"
 

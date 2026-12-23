@@ -1,0 +1,2 @@
+db/archive/dev-baseline-fold-20261221/wip-evidence/dba-sandbox-4239d49/v35-unregistered-candidate/embed/migrate.go:127:12: pattern rollback_sql/V27__add_session_credentials.down.sql: no matching files found
+found packages bootstrap (migrate_bootstrap_admin_test.go) and db (migration_set_test.go) in /workspace/guliangiam-6cdah8oh/db/archive/dev-baseline-fold-20261221/wip-evidence/dba-sandbox-4239d49/v35-unregistered-candidate/test-expectations

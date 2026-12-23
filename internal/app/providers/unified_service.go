@@ -5,12 +5,14 @@ import (
 	"log/slog"
 	"net/http"
 	"strings"
+	"sync"
 	"time"
 
 	appuow "github.com/guliangiam/guliangiam/internal/app/uow"
 	domainnotification "github.com/guliangiam/guliangiam/internal/domain/notificationproviders"
 	domainpayment "github.com/guliangiam/guliangiam/internal/domain/payments"
 	domain "github.com/guliangiam/guliangiam/internal/domain/providers"
+	domainratelimit "github.com/guliangiam/guliangiam/internal/domain/ratelimit"
 	"github.com/guliangiam/guliangiam/internal/platform/clock"
 	"github.com/guliangiam/guliangiam/internal/platform/crypto"
 	apperrors "github.com/guliangiam/guliangiam/internal/platform/errors"
@@ -53,6 +55,18 @@ type UnifiedService struct {
 	// CacheInvalidator drops cached messaging configs for the organization
 	// whose provider row just changed. Nil keeps the cache-only TTL behaviour.
 	CacheInvalidator ProviderCacheInvalidator
+
+	// ProbeLimiter backs the P0-4 actor+tenant dual rate buckets for
+	// connection tests. Nil falls back to an allow-all limiter so unit
+	// assemblies stay deterministic; the composition root injects the
+	// ADR-019 local implementation.
+	ProbeLimiter domainratelimit.Limiter
+	// ProbeMaxConcurrentTenant caps simultaneous probes per tenant; zero uses
+	// the package default (2).
+	ProbeMaxConcurrentTenant int
+
+	probeSemMu      sync.Mutex
+	probeSemaphores map[string]chan struct{}
 }
 
 func NewUnifiedService(c clock.Clock, u platformuuid.Generator, unitOfWork appuow.TxRunner) *UnifiedService {

@@ -973,6 +973,10 @@ func validateVerifyCodeCommand(command VerifyCodeCommand) error {
 // Each digit is drawn with rejection sampling (crypto/rand.Int) so every digit
 // 0-9 has exactly probability 1/10 — byte%10 biased 0-5 by 26/256 vs 25/256
 // (BE-A-16).
+// numericCodeAlphabet 是数字验证码的逐位取值表。配合 crypto/rand.Int 的
+// [0,10) 上界直接以下标取字节，避免再做 int64→byte 收窄（gosec G115）。
+const numericCodeAlphabet = "0123456789"
+
 func generateNumericCode(length int) (string, error) {
 	digits := make([]byte, length)
 	ten := big.NewInt(10)
@@ -981,7 +985,9 @@ func generateNumericCode(length int) (string, error) {
 		if err != nil {
 			return "", err
 		}
-		digits[i] = '0' + byte(n.Int64())
+		// rand.Int 已保证 n.Int64() 落在 [0,10)，即字母表合法下标；拒绝采样
+		// 让每个数字概率严格为 1/10，无 byte%10 的取模偏差（BE-A-16）。
+		digits[i] = numericCodeAlphabet[n.Int64()]
 	}
 	return string(digits), nil
 }
