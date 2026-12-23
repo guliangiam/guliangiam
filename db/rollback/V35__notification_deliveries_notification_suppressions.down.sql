@@ -10,13 +10,13 @@ CREATE INDEX IF NOT EXISTS idx_notification_delivery_attempts_delivery ON gulian
 
 -- === 删除本版本新增索引 ===
 
-DROP INDEX IF EXISTS idx_notification_template_versions_organization;
-DROP INDEX IF EXISTS idx_notification_suppressions_organization;
-DROP INDEX IF EXISTS idx_notification_deliveries_fallback;
-DROP INDEX IF EXISTS idx_notification_deliveries_template_version;
-DROP INDEX IF EXISTS idx_notification_deliveries_binding;
-DROP INDEX IF EXISTS idx_notification_deliveries_provider;
-DROP INDEX IF EXISTS idx_notification_deliveries_user;
+DROP INDEX IF EXISTS guliangiam.idx_notification_template_versions_organization;
+DROP INDEX IF EXISTS guliangiam.idx_notification_suppressions_organization;
+DROP INDEX IF EXISTS guliangiam.idx_notification_deliveries_fallback;
+DROP INDEX IF EXISTS guliangiam.idx_notification_deliveries_template_version;
+DROP INDEX IF EXISTS guliangiam.idx_notification_deliveries_binding;
+DROP INDEX IF EXISTS guliangiam.idx_notification_deliveries_provider;
+DROP INDEX IF EXISTS guliangiam.idx_notification_deliveries_user;
 
 
 COMMIT;
