@@ -151,6 +151,7 @@ func TestMigrationsDeclareContiguousStructureChainAndSingleDataBaseline(t *testi
 		{db.KindStructure, 32},
 		{db.KindStructure, 33},
 		{db.KindStructure, 34},
+		{db.KindStructure, 35},
 		{db.KindData, 1},
 		{db.KindData, 2},
 	}
