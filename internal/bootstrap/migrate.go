@@ -233,6 +233,7 @@ var migrations = []db.Migration{
 	{Kind: db.KindStructure, Version: 32, Name: "casbin_users_admin_backfill", SQL: schemaDDLV32},
 	{Kind: db.KindStructure, Version: 33, Name: "access_lifecycle_agents", SQL: schemaDDLV33, DownSQL: schemaDownV33},
 	{Kind: db.KindStructure, Version: 34, Name: "notification_channel_bindings_notification_channel", SQL: schemaDDLV34, DownSQL: schemaDownV34},
+	{Kind: db.KindStructure, Version: 35, Name: "notification_deliveries_notification_suppressions", SQL: schemaDDLV35, DownSQL: schemaDownV35},
 	{Kind: db.KindData, Version: 1, Name: "guliangiam_seed_init", SQL: seedDML},
 	{Kind: db.KindData, Version: 2, Name: "admin_profile_enrich", SQL: dataEnrichV2},
 }

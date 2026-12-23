@@ -120,5 +120,89 @@ class RollbackIndependenceV1Tests(unittest.TestCase):
         self.assertNotIn("PASS: V1 forward-only baseline, rollback by restore", result.stdout)
 
 
+class RegistrationReconciliationTests(unittest.TestCase):
+    """磁盘迁移集合 ↔ internal/bootstrap/migrate.go 注册集合双向对账。
+
+    覆盖 check-migrations.sh 的 kind/version/name 对账：structure/data 双链，
+    以及 db/postgresql↔schema_sql、db/rollback↔rollback_sql、db/seeds↔seed_sql
+    镜像。变异用例证明三类漏注册/幽灵文件必须让门禁变红。
+    """
+
+    def setUp(self) -> None:
+        self._tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self._tmp.name)
+        (self.root / "db").mkdir()
+        (self.root / "internal").mkdir()
+        # 只读大树直接符号链接；会被用例变异的迁移目录复制为可写副本。
+        for rel in ("scripts", "contracts", "db/seeds"):
+            os.symlink(REPO / rel, self.root / rel)
+        shutil.copytree(REPO / "db" / "postgresql", self.root / "db" / "postgresql")
+        shutil.copytree(REPO / "db" / "rollback", self.root / "db" / "rollback")
+
+        bootstrap_src = REPO / "internal" / "bootstrap"
+        bootstrap_dst = self.root / "internal" / "bootstrap"
+        bootstrap_dst.mkdir(parents=True)
+        for entry in (REPO / "internal").iterdir():
+            if entry.name == "bootstrap":
+                continue
+            os.symlink(entry, self.root / "internal" / entry.name)
+        for entry in bootstrap_src.iterdir():
+            # migrate.go 与三个 SQL 目录需要可写（删注册行/放幽灵文件）；
+            # 其余 .go 等只读文件符号链接即可。
+            if entry.name == "migrate.go" or entry.is_dir():
+                if entry.is_dir():
+                    shutil.copytree(entry, bootstrap_dst / entry.name)
+                else:
+                    shutil.copy2(entry, bootstrap_dst / entry.name)
+            else:
+                os.symlink(entry, bootstrap_dst / entry.name)
+        self.migrate_go = bootstrap_dst / "migrate.go"
+
+    def tearDown(self) -> None:
+        self._tmp.cleanup()
+
+    def _remove_registration_line(self, needle: str) -> None:
+        text = self.migrate_go.read_text(encoding="utf-8")
+        lines = text.splitlines(keepends=True)
+        kept = [line for line in lines if needle not in line]
+        self.assertNotEqual(
+            len(kept), len(lines), f"fixture migrate.go 未找到注册行：{needle}"
+        )
+        self.migrate_go.write_text("".join(kept), encoding="utf-8")
+
+    def test_clean_fixture_reconciles_green(self) -> None:
+        # 守卫：覆盖式 fixture 本身必须让门禁通过，否则三个变异红用例可能是误报。
+        result = _run_migrations_gate(self.root)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("双向一致", result.stdout)
+
+    def test_v35_missing_registration_is_red(self) -> None:
+        self._remove_registration_line("Kind: db.KindStructure, Version: 35")
+        result = _run_migrations_gate(self.root)
+        self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("V35", result.stdout)
+        self.assertIn("未在 Migrations() 注册", result.stdout)
+
+    def test_ghost_v99_migration_files_are_red(self) -> None:
+        ghost = "-- ghost registration reconciliation fixture\n"
+        (self.root / "internal" / "bootstrap" / "schema_sql" / "V99__ghost.sql").write_text(
+            ghost, encoding="utf-8"
+        )
+        (self.root / "db" / "postgresql" / "V99__ghost.sql").write_text(
+            ghost, encoding="utf-8"
+        )
+        result = _run_migrations_gate(self.root)
+        self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("V99", result.stdout)
+        self.assertIn("未在 Migrations() 注册", result.stdout)
+
+    def test_data_v2_missing_registration_is_red(self) -> None:
+        self._remove_registration_line("Kind: db.KindData, Version: 2")
+        result = _run_migrations_gate(self.root)
+        self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("V2", result.stdout)
+        self.assertIn("data 链注册", result.stdout)
+
+
 if __name__ == "__main__":
     unittest.main()

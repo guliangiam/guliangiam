@@ -14,7 +14,7 @@ BEGIN;
 --   检测到 0 张待删表，全部跳过：
 -- === 删除冗余/失效索引 ===
 
-DROP INDEX IF EXISTS idx_notification_delivery_attempts_delivery;
+DROP INDEX IF EXISTS guliangiam.idx_notification_delivery_attempts_delivery;
 
 
 -- === 新增索引 ===
