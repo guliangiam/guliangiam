@@ -5,6 +5,9 @@ import (
 	"testing"
 
 	domain "github.com/guliangiam/guliangiam/internal/domain/notifications"
+	apperrors "github.com/guliangiam/guliangiam/internal/platform/errors"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestResolveLocaleChain(t *testing.T) {
@@ -111,24 +114,45 @@ func TestRenderInAppNeutralizesAngleBrackets(t *testing.T) {
 	}
 }
 
-func TestRenderRejectsAbsoluteAndScriptLinks(t *testing.T) {
-	badLinks := []string{
-		"https://evil.example.com/x",
-		"//evil.example.com/x",
-		"javascript:alert(1)",
-		"data:text/html;base64,xxx",
-		"/\\evil",
-		"relative/path",
+// 链接校验按 4.14.1 分流：相对路径/协议相对/绝对 URL 三个语义分支是 422
+// （调用方改字段即可）；CRLF、反斜杠、禁用 scheme 等注入形态保持 400。
+func TestRenderRejectsUnsafeLinksWithSemanticStatus(t *testing.T) {
+	cases := []struct {
+		name       string
+		link       string
+		wantCode   apperrors.Code
+		wantReason string
+	}{
+		{"absolute external url lacks leading slash", "https://evil.example.com/x", apperrors.CodeUnprocessableEntity, "link_must_be_relative_path"},
+		{"bare data uri lacks leading slash", "data:text/html;base64,xxx", apperrors.CodeUnprocessableEntity, "link_must_be_relative_path"},
+		{"bare relative path without slash", "relative/path", apperrors.CodeUnprocessableEntity, "link_must_be_relative_path"},
+		{"protocol relative url", "//evil.example.com/x", apperrors.CodeUnprocessableEntity, "protocol_relative_link_forbidden"},
+		{"absolute url embedded in slash path", "/redirect?url=https://evil.example.com/x", apperrors.CodeUnprocessableEntity, "absolute_link_forbidden"},
+		{"backslash injection stays invalid argument", "/\\evil", apperrors.CodeInvalidArgument, ""},
+		{"crlf injection stays invalid argument", "/ok\r\nBcc: victim@example.com", apperrors.CodeInvalidArgument, ""},
+		{"embedded forbidden scheme stays invalid argument", "/r?u=javascript:alert(1)", apperrors.CodeInvalidArgument, ""},
 	}
-	for _, link := range badLinks {
-		if _, err := Render(RenderInput{
-			EventKey:   "tickets.created",
-			Channel:    ChannelInApp,
-			Variables:  map[string]any{"ticketTitle": "x"},
-			LegacyLink: link,
-		}); err == nil {
-			t.Fatalf("link %q must be rejected", link)
-		}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := Render(RenderInput{
+				EventKey:   "tickets.created",
+				Channel:    ChannelInApp,
+				Variables:  map[string]any{"ticketTitle": "x"},
+				LegacyLink: tc.link,
+			})
+			require.Error(t, err, "link %q must be rejected", tc.link)
+			appErr := apperrors.FromError(err)
+			require.NotNil(t, appErr)
+			assert.Equal(t, tc.wantCode, appErr.Code)
+			if tc.wantReason != "" {
+				assert.Equal(t, "link", appErr.Meta["field"])
+				assert.Equal(t, tc.link, appErr.Meta["value"])
+				assert.Equal(t, tc.wantReason, appErr.Meta["reason"])
+			} else {
+				// 注入形态保持 400 且不附加 422 语义 reason。
+				assert.Empty(t, appErr.Meta["reason"])
+			}
+		})
 	}
 }
 
