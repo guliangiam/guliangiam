@@ -12,11 +12,16 @@ const (
 
 // ScimListQuery represents SCIM list query parameters.
 type ScimListQuery struct {
-	StartIndex int    `json:"startIndex"`
-	Count      int    `json:"count"`
-	Filter     string `json:"filter,omitempty"`
-	SortBy     string `json:"sortBy,omitempty"`
-	SortOrder  string `json:"sortOrder,omitempty"`
+	StartIndex int `json:"startIndex"`
+	Count      int `json:"count"`
+	// CountSpecified reports whether the client supplied the count parameter.
+	// An explicit count=0 selects the RFC 7644 zero-resource projection; an
+	// omitted count falls back to the service default page size. It is internal
+	// transport metadata and is not part of the SCIM wire contract.
+	CountSpecified bool   `json:"-"`
+	Filter         string `json:"filter,omitempty"`
+	SortBy         string `json:"sortBy,omitempty"`
+	SortOrder      string `json:"sortOrder,omitempty"`
 }
 
 // ScimListResponse is a generic SCIM list response.

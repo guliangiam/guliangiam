@@ -13,7 +13,7 @@ func (s Service) ListGroups(ctx context.Context, orgID string, query ScimListQue
 	if startIndex < 1 {
 		startIndex = 1
 	}
-	count, err := normalizeScimCount(query.Count)
+	count, err := normalizeScimCount(query.Count, query.CountSpecified)
 	if err != nil {
 		return nil, err
 	}
@@ -25,7 +25,7 @@ func (s Service) ListGroups(ctx context.Context, orgID string, query ScimListQue
 	groupQuery := groups.ListQuery{
 		OrganizationID: orgID,
 		Page:           1,
-		PageSize:       count,
+		PageSize:       scimRepositoryPageSize(count),
 		// SCIM startIndex is a 1-based row offset (BE-E-07).
 		Offset:    startIndex - 1,
 		SortField: sortField,
@@ -46,8 +46,10 @@ func (s Service) ListGroups(ctx context.Context, orgID string, query ScimListQue
 	}
 
 	resources := make([]ScimGroup, 0, len(domainGroups))
-	for _, g := range domainGroups {
-		resources = append(resources, toScimGroup(g))
+	if count > 0 {
+		for _, g := range domainGroups {
+			resources = append(resources, toScimGroup(g))
+		}
 	}
 
 	return &ScimListResponse[ScimGroup]{

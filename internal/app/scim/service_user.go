@@ -18,7 +18,7 @@ func (s Service) ListUsers(ctx context.Context, orgID string, query ScimListQuer
 	if startIndex < 1 {
 		startIndex = 1
 	}
-	count, err := normalizeScimCount(query.Count)
+	count, err := normalizeScimCount(query.Count, query.CountSpecified)
 	if err != nil {
 		return nil, err
 	}
@@ -30,7 +30,7 @@ func (s Service) ListUsers(ctx context.Context, orgID string, query ScimListQuer
 	userQuery := users.ListQuery{
 		OrganizationID: orgID,
 		Page:           1,
-		PageSize:       count,
+		PageSize:       scimRepositoryPageSize(count),
 		// SCIM startIndex is a 1-based row offset, not a page number
 		// (BE-E-07): startIndex=2&count=100 must skip exactly one row.
 		Offset:    startIndex - 1,
@@ -52,8 +52,10 @@ func (s Service) ListUsers(ctx context.Context, orgID string, query ScimListQuer
 	}
 
 	resources := make([]ScimUser, 0, len(domainUsers))
-	for _, u := range domainUsers {
-		resources = append(resources, toScimUser(u))
+	if count > 0 {
+		for _, u := range domainUsers {
+			resources = append(resources, toScimUser(u))
+		}
 	}
 
 	return &ScimListResponse[ScimUser]{
@@ -63,6 +65,18 @@ func (s Service) ListUsers(ctx context.Context, orgID string, query ScimListQuer
 		Schemas:      []string{SchemaListResponse},
 		Resources:    resources,
 	}, nil
+}
+
+// scimRepositoryPageSize maps the SCIM page size to the repository window.
+// An explicit count=0 is a zero-resource projection (RFC 7644 §3.4.2.4): the
+// repository List contract always evaluates the filtered COUNT alongside the
+// page query, so request the smallest valid window and discard its rows rather
+// than threading a COUNT-only method through every dialect.
+func scimRepositoryPageSize(count int) int {
+	if count == 0 {
+		return 1
+	}
+	return count
 }
 
 // GetUser returns a single SCIM user by ID.
