@@ -41,10 +41,10 @@ describe("menuGroups structure", () => {
     expect(authz!.children.length).toBe(7);
   });
 
-  it("audit group has 8 items", () => {
+  it("audit group has 9 items", () => {
     const audit = menuGroups.find((g) => g.key === "audit");
     expect(audit).toBeDefined();
-    expect(audit!.children.length).toBe(8);
+    expect(audit!.children.length).toBe(9);
     expect(audit!.children.map((child) => child.key)).toEqual(
       expect.arrayContaining(["/audit/login-logs", "/audit/operation-logs", "/audit/error-logs"]),
     );

@@ -14,6 +14,7 @@ const ServerDetailPage = lazy(() => import("@/pages/gateway/ServerDetailPage"));
 const SitesPage = lazy(() => import("@/pages/gateway/SitesPage"));
 const SiteCreatePage = lazy(() => import("@/pages/gateway/SiteCreatePage"));
 const SiteDetailPage = lazy(() => import("@/pages/gateway/SiteDetailPage"));
+const DsarListPage = lazy(() => import("@/pages/privacy/DsarListPage"));
 
 /** Support & gateway routes — tickets, forms, servers, sites */
 export const supportRoutes: RouteObject[] = [
@@ -36,4 +37,7 @@ export const supportRoutes: RouteObject[] = [
   { path: "sites", element: withSuspense(<SitesPage />) },
   { path: "sites/new", element: withSuspense(<SiteCreatePage />) },
   { path: "sites/:organizationName/:siteName", element: withSuspense(<SiteDetailPage />) },
+
+  // ── Privacy DSAR console ──
+  { path: "privacy/dsar", element: withSuspense(<DsarListPage />) },
 ];
