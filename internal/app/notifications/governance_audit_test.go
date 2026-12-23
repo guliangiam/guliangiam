@@ -2,6 +2,7 @@ package notifications
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"time"
 
@@ -13,6 +14,7 @@ import (
 	domain "github.com/guliangiam/guliangiam/internal/domain/notifications"
 	domainoutbox "github.com/guliangiam/guliangiam/internal/domain/outbox"
 	domainrecords "github.com/guliangiam/guliangiam/internal/domain/records"
+	apperrors "github.com/guliangiam/guliangiam/internal/platform/errors"
 	platformuuid "github.com/guliangiam/guliangiam/internal/platform/uuid"
 )
 
@@ -204,4 +206,63 @@ func TestUpsertChannelPolicyWithEmptyItemsSucceeds(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, uoW.policies.upserted, 1)
 	assert.Empty(t, uoW.policies.upserted[0].Items)
+}
+
+// 同一策略 items 内渠道重复是「请求可解析但违反规则」的语义校验：必须 422，
+// 且 details 用 field=items[i].channel 定位到具体下标，而不是笼统回 400。
+func TestUpsertChannelPolicyDuplicateChannelReturns422FieldDetail(t *testing.T) {
+	service, uoW := newGovernanceService()
+
+	_, err := service.UpsertChannelPolicy(context.Background(), UpsertChannelPolicyCommand{
+		OrganizationID: "11111111-1111-1111-1111-111111111111",
+		EventType:      "*",
+		Enabled:        true,
+		Items: []ChannelPolicyItemDTO{
+			{Channel: string(domain.ChannelEmail), Position: 0},
+			{Channel: string(domain.ChannelEmail), Position: 1},
+		},
+	})
+	require.Error(t, err)
+
+	var appErr *apperrors.Error
+	require.True(t, errors.As(err, &appErr), "want *errors.Error, got %T: %v", err, err)
+	assert.Equal(t, apperrors.CodeUnprocessableEntity, appErr.Code)
+	assert.Equal(t, "items[1].channel", appErr.Meta["field"])
+	assert.Equal(t, 1, appErr.Meta["index"])
+	assert.Equal(t, string(domain.ChannelEmail), appErr.Meta["value"])
+	assert.Equal(t, "duplicate_channel_in_policy", appErr.Meta["reason"])
+	// 语义校验必须在事务/写入之前拒绝，不得留下半条策略。
+	assert.Empty(t, uoW.policies.upserted)
+}
+
+// 测试发送只接受外部 provider 渠道：in-app 与未知渠道都必须 422，
+// details 给出 field=channel、违规 value 与可改的 allowed 外部渠道闭集。
+func TestSendTestNonExternalChannelReturns422FieldDetail(t *testing.T) {
+	service, _ := newGovernanceService()
+	// Publisher 非 nil 以越过「publisher 未配置」的 500 前置检查；
+	// 非法渠道在调用 Publisher 之前即被拒绝，零值 Publisher 不会被使用。
+	service.Publisher = &Publisher{}
+
+	for _, channel := range []string{string(domain.ChannelInApp), "not-a-channel", ""} {
+		t.Run("channel="+channel, func(t *testing.T) {
+			_, err := service.SendTest(context.Background(), TestSendCommand{
+				OrganizationID: "11111111-1111-1111-1111-111111111111",
+				Channel:        channel,
+			})
+			require.Error(t, err)
+
+			var appErr *apperrors.Error
+			require.True(t, errors.As(err, &appErr), "want *errors.Error, got %T: %v", err, err)
+			assert.Equal(t, apperrors.CodeUnprocessableEntity, appErr.Code)
+			assert.Equal(t, "channel", appErr.Meta["field"])
+			assert.Equal(t, channel, appErr.Meta["value"])
+			assert.Equal(t, "external_channel_required_for_test_send", appErr.Meta["reason"])
+
+			allowed, ok := appErr.Meta["allowed"].([]string)
+			require.True(t, ok, "details.allowed must be []string, got %T", appErr.Meta["allowed"])
+			assert.NotEmpty(t, allowed)
+			assert.NotContains(t, allowed, string(domain.ChannelInApp))
+			assert.Contains(t, allowed, string(domain.ChannelEmail))
+		})
+	}
 }

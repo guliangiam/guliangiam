@@ -9619,6 +9619,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/NotificationChannelPolicy'
+        '422':
+          $ref: '#/components/responses/ErrorResponse'
         '500':
           $ref: '#/components/responses/ErrorResponse'
   /api/v1/notification-events:
@@ -10167,6 +10169,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/NotificationDirectSendResult'
+        '422':
+          $ref: '#/components/responses/ErrorResponse'
         '500':
           $ref: '#/components/responses/ErrorResponse'
   /api/v1/notifications/{id}/attempts:
