@@ -72,6 +72,14 @@ func Routes() []route.Definition {
 		},
 		{
 			Method:      "POST",
+			Pattern:     "/api/v1/providers/test-connection",
+			OperationID: "TestProviderConnectionUnsaved",
+			Summary:     "Test an unsaved provider configuration",
+			Permission:  "providers:write",
+			Surface:     route.SurfaceManagement,
+		},
+		{
+			Method:      "POST",
 			Pattern:     "/api/v1/providers/{id}/test-connection",
 			OperationID: "TestProviderConnection",
 			Summary:     "Test provider connection",

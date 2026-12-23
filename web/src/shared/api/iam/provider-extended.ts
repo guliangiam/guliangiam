@@ -5,6 +5,7 @@ import {
   PROVIDERS,
   PROVIDER_BY_ID,
   PROVIDER_TEST_CONNECTION,
+  PROVIDER_TEST_CONNECTION_UNSAVED,
   PROVIDER_CONFIG,
 } from "@/shared/api/paths";
 import { getIamCaptchaProvidersPaginated } from "./captcha-provider";
@@ -701,9 +702,32 @@ export async function deleteProvider(id: string, organizationId?: string) {
   });
 }
 
+/**
+ * DES-016 §14.2 七值分级枚举（与后端 ProviderTestConnectionResponse 对齐）。
+ * 未知值按 `connected` 与旧版 error 字段兜底展示，保证旧服务端兼容。
+ */
+export type ProbeCategory =
+  | "ok"
+  | "field_validation_failed"
+  | "unreachable_timeout"
+  | "upstream_auth_failed"
+  | "upstream_forbidden_or_not_found"
+  | "rate_limited"
+  | "unsupported_structural_only";
+
 export type TestConnectionResult = {
   connected: boolean;
+  category?: ProbeCategory | string;
+  /** 细分原因，当前包含 ssrf_blocked / timeout / network_unreachable / structural_only。 */
+  reasonCode?: string;
+  summary?: string;
+  /** 脱敏后的诊断片段（上游状态码与有限响应体摘要），不含密钥。 */
   error?: string;
+  upstreamStatus?: number;
+  requestId?: string;
+  latencyMs?: number;
+  retryable?: boolean;
+  retryAfterSeconds?: number;
 };
 
 export async function testProviderConnection(id: string, organizationId?: string) {
@@ -713,6 +737,24 @@ export async function testProviderConnection(id: string, organizationId?: string
       method: "POST",
     },
   );
+  return result as TestConnectionResult;
+}
+
+/**
+ * 未保存配置临时探针（AC-PDX-006）：请求体携带临时 secret，服务端仅在请求
+ * 上下文/内存中使用，不入库、不写审计明文。payload 与创建表单共用
+ * `buildCreatePayload` 构造，避免前后端字段契约漂移。
+ */
+export async function testUnsavedProviderConnection(
+  payload: CreateProviderPayload,
+): Promise<TestConnectionResult> {
+  const result = await requestDocumentJson(PROVIDER_TEST_CONNECTION_UNSAVED, {
+    method: "POST",
+    body: JSON.stringify(payload),
+    headers: {
+      "Content-Type": "application/json",
+    },
+  });
   return result as TestConnectionResult;
 }
 

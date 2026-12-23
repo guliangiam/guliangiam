@@ -225,14 +225,14 @@ VALUES (?, ?, 'amount_mismatch', true, 'resolved', ?, NOW(6), NOW(6))`, itemID, 
 			// schema changes, proving the approval UPDATE is rolled back.
 			now := time.Now().UTC()
 			return &domainrecords.Record{
-					ID: uuid.NewString(), OrganizationID: orgID, ActorID: uuid.NewString(),
-					Action: "payment.recon.item.approved", ResourceType: "pay_recon_item",
-					ResourceID: itemID, Surface: domainrecords.SurfaceManagement, CreatedAt: now,
-				}, &domainoutbox.OutboxEvent{
-					ID: uuid.NewString(), OrganizationID: &orgID, AggregateType: "pay_recon_item",
-					AggregateID: itemID, EventType: "payment.recon.item.approved",
-					Payload: []byte(`{}`), AvailableAt: now,
-				}, nil
+				ID: uuid.NewString(), OrganizationID: orgID, ActorID: uuid.NewString(),
+				Action: "payment.recon.item.approved", ResourceType: "pay_recon_item",
+				ResourceID: itemID, Surface: domainrecords.SurfaceManagement, CreatedAt: now,
+			}, &domainoutbox.OutboxEvent{
+				ID: uuid.NewString(), OrganizationID: &orgID, AggregateType: "pay_recon_item",
+				AggregateID: itemID, EventType: "payment.recon.item.approved",
+				Payload: []byte(`{}`), AvailableAt: now,
+			}, nil
 		})
 	require.Error(t, err)
 

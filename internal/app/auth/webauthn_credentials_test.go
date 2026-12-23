@@ -2,9 +2,10 @@ package auth
 
 import (
 	"context"
-	"github.com/guliangiam/guliangiam/internal/platform/clock"
 	"testing"
 	"time"
+
+	"github.com/guliangiam/guliangiam/internal/platform/clock"
 
 	userdomain "github.com/guliangiam/guliangiam/internal/domain/users"
 	webauthndomain "github.com/guliangiam/guliangiam/internal/domain/webauthn"

@@ -2,9 +2,10 @@ package permissions
 
 import (
 	"context"
+	"strings"
+
 	"github.com/google/uuid"
 	appuow "github.com/guliangiam/guliangiam/internal/app/uow"
-	"strings"
 
 	apperrors "github.com/guliangiam/guliangiam/internal/platform/errors"
 )

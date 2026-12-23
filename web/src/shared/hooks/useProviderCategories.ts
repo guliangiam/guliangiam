@@ -10,7 +10,7 @@ type ProviderCategoryOption = { label: string; value: string };
 
 /**
  * Backend kinds owned by dedicated consoles (LDAP / CAPTCHA / FaceID). The
- * unified `/api/v1/providers` entry point rejects create, kind/providerType
+ * unified /api/v1/providers entry point rejects create, kind/providerType
  * changes, activate and secret rotation for them (P1 422), so the unified
  * console must not guide users towards creating them.
  *
@@ -117,7 +117,7 @@ export const PROVIDER_FILTER_CATEGORIES = FILTERABLE_PROVIDER_CATEGORIES;
 
 /**
  * Categories shown in the create-form category dropdown that route to a
- * dedicated console instead of creating through the unified `/api/v1/providers`
+ * dedicated console instead of creating through the unified /api/v1/providers
  * endpoint. FaceId is a managed kind (face_id_providers table, AccessKey-style
  * credentials) and must never be submitted to the unified endpoint; selecting it
  * opens the full unified create page, whose adapter submits the dedicated API.
@@ -627,7 +627,7 @@ export function useProviderCategories(
     // unified entry point rejects creating or changing them (P1 422). Filter
     // them out so the form can never re-introduce a managed kind.
     // Captcha is exempt: selecting a captcha type routes the save to the
-    // dedicated `/api/v1/captcha-providers` endpoint instead of the unified one.
+    // dedicated /api/v1/captcha-providers endpoint instead of the unified one.
     return defs
       .filter((d) => category === "Captcha" || !isManagedProviderKind(d.value))
       .map((d) => ({

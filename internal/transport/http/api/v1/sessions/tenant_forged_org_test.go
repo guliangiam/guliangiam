@@ -2,12 +2,13 @@ package sessions
 
 import (
 	"context"
-	"github.com/guliangiam/guliangiam/internal/platform/clock"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/guliangiam/guliangiam/internal/platform/clock"
 
 	appsessions "github.com/guliangiam/guliangiam/internal/app/sessions"
 	appuow "github.com/guliangiam/guliangiam/internal/app/uow"

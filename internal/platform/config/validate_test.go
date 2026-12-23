@@ -97,6 +97,24 @@ func TestValidateOrPanic_ProductionValid(t *testing.T) {
 	}, "should not panic with a complete production config")
 }
 
+func TestValidateOrPanic_ProductionRejectsPrivateProbeOverride(t *testing.T) {
+	t.Setenv("POSTGRES_DSN", "postgres://localhost/db")
+	t.Setenv("APP_ENV", "production")
+	t.Setenv("IS_PRODUCTION", "true")
+	t.Setenv("ISSUER_URL", "https://auth.example.com")
+	t.Setenv("METRICS_SCRAPE_TOKEN", "scrape-token")
+	t.Setenv("SESSION_HMAC_KEY", "0123456789012345678901234567890123456789")
+	t.Setenv("ENCRYPTION_KEY_CURRENT", cryptotest.Key)
+	t.Setenv("PASSWORD_HISTORY_PEPPER", "deployment-specific-pepper")
+	// P0-4 SSRF boundary: the non-production private-target escape hatch must
+	// fail fast when a production deployment explicitly enables it.
+	t.Setenv("PROVIDER_ALLOW_PRIVATE_TARGETS", "true")
+
+	assert.Panics(t, func() {
+		ValidateOrPanic()
+	}, "should panic in production when PROVIDER_ALLOW_PRIVATE_TARGETS=true")
+}
+
 func TestValidateOrPanic_ProductionMissingPasswordHistoryPepper(t *testing.T) {
 	t.Setenv("POSTGRES_DSN", "postgres://localhost/db")
 	t.Setenv("APP_ENV", "production")

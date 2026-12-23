@@ -2,8 +2,9 @@ package auth
 
 import (
 	"context"
-	"github.com/guliangiam/guliangiam/internal/platform/clock"
 	"testing"
+
+	"github.com/guliangiam/guliangiam/internal/platform/clock"
 
 	appuowmock "github.com/guliangiam/guliangiam/internal/app/uow/mock"
 	applicationdomain "github.com/guliangiam/guliangiam/internal/domain/applications"

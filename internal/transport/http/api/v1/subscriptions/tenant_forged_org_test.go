@@ -2,10 +2,11 @@ package subscriptions
 
 import (
 	"context"
-	"github.com/guliangiam/guliangiam/internal/platform/clock"
 	"net/http"
 	"net/http/httptest"
 	"testing"
+
+	"github.com/guliangiam/guliangiam/internal/platform/clock"
 
 	appsubscriptions "github.com/guliangiam/guliangiam/internal/app/subscriptions"
 	appuowmock "github.com/guliangiam/guliangiam/internal/app/uow/mock"

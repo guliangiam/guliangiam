@@ -151,7 +151,9 @@ WHERE organization_id = $1 AND subject_id = $2`, organizationID, subjectID)
 		})
 		require.NoError(t, err)
 		assert.Equal(t, domain.StateFulfilled, updated.State)
-		revision = updated.Revision
+		// 本轮循环结束：下一轮在循环顶部用 created.Revision 重新声明 revision，
+		// 因此这里再回写 updated.Revision 是无人读取的死赋值（ineffassign），删除；
+		// 状态断言与上面的 Transition/NoError 保持不变。
 	}
 
 	for _, id := range ids {
