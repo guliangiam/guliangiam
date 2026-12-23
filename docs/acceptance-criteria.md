@@ -1,14 +1,15 @@
 ---
 doc_id: GL-IAM-REQ-005
 title: 验收条件
-version: 1.2.0
+version: 1.3.0
 status: draft
 owner: 测试负责人
 approver: null
 baseline: e62079af
 upstream:
 - GL-IAM-REQ-001
-downstream: []
+downstream:
+- GL-IAM-REL-005
 related:
 - docs/requirements/functional.md
 classification: internal
@@ -21,6 +22,7 @@ classification: internal
 | 1.0.0 | 2026-12-13 | 测试负责人 | 逐号重建既有 AC，压缩重复叙述并标注需求映射与验证入口 | 待评审 |
 | 1.1.0 | 2026-12-20 | 架构负责人（代拟） | 新增 §15 通知与多渠道触达验收（AC-NOTIF-001…008），并把硬编码 REQ 计数改为引用追溯矩阵 | 待测试负责人评审 |
 | 1.2.0 | 2026-12-22 | 文档工程师 | 新增 §16 P0 开箱体验与 P1 首批切片验收（AC-PDX-001…020）；全部为目标验收，不记录执行通过 | 待测试/架构/安全负责人评审 |
+| 1.3.0 | 2026-12-24 | 测试负责人（文档工程师代笔） | front matter `downstream` 增加 REL-005（六类身份安全负向测试上线验收台账）引用并闭合双向追溯；不新增、不改动任何 AC 编号与正文验收语义，台账仅映射既有 AC | 待测试/安全/发布负责人评审 |
 
 ## 验收使用方式
 
