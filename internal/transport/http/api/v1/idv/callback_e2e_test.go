@@ -6,11 +6,12 @@ import (
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/hex"
-	audituow "github.com/guliangiam/guliangiam/internal/app/uow/mock"
 	"net/http"
 	"net/http/httptest"
 	"testing"
 	"time"
+
+	audituow "github.com/guliangiam/guliangiam/internal/app/uow/mock"
 
 	"github.com/go-chi/chi/v5"
 

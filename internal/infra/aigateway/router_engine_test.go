@@ -520,3 +520,21 @@ func TestInferProtocolFace(t *testing.T) {
 		})
 	}
 }
+
+// TestSecureWeightedIntN_Bounds 验证 G404 修复后的默认随机源：边界入参退化到
+// 0，常规入参在足够多次抽取中始终落在 [0,n) 且不是常量（crypto/rand 生效）。
+func TestSecureWeightedIntN_Bounds(t *testing.T) {
+	assert.Equal(t, 0, secureWeightedIntN(0))
+	assert.Equal(t, 0, secureWeightedIntN(1))
+
+	const n = 8
+	seen := make(map[int]struct{}, n)
+	for i := 0; i < 4000; i++ {
+		got := secureWeightedIntN(n)
+		if got < 0 || got >= n {
+			t.Fatalf("secureWeightedIntN(%d) = %d out of [0,%d)", n, got, n)
+		}
+		seen[got] = struct{}{}
+	}
+	assert.Greater(t, len(seen), 1, "crypto/rand source must not be constant")
+}

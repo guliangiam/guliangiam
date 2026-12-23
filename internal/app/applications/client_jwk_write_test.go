@@ -7,11 +7,12 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
-	audituow "github.com/guliangiam/guliangiam/internal/app/uow/mock"
 	"math/big"
 	"sync"
 	"testing"
 	"time"
+
+	audituow "github.com/guliangiam/guliangiam/internal/app/uow/mock"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"

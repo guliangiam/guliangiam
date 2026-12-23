@@ -2,10 +2,11 @@ package keys
 
 import (
 	"context"
-	"github.com/guliangiam/guliangiam/internal/platform/clock"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/guliangiam/guliangiam/internal/platform/clock"
 
 	appuow "github.com/guliangiam/guliangiam/internal/app/uow"
 	appuowmock "github.com/guliangiam/guliangiam/internal/app/uow/mock"

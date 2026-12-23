@@ -25,7 +25,7 @@ func TestActorAuditFieldsKeepRequestEvidence(t *testing.T) {
 // TestAuditSecretNamesNeverCarriesValues 确保审计只记录凭据键名。
 func TestAuditSecretNamesNeverCarriesValues(t *testing.T) {
 	names := auditSecretNames(map[string]string{
-		"password":    "s3cr3t",
+		"password":     "s3cr3t",
 		"clientSecret": "another",
 	})
 	if len(names) != 2 || names[0] != "clientSecret" || names[1] != "password" {

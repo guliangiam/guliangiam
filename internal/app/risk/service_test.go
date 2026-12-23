@@ -5,9 +5,10 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	audituow "github.com/guliangiam/guliangiam/internal/app/uow/mock"
 	"testing"
 	"time"
+
+	audituow "github.com/guliangiam/guliangiam/internal/app/uow/mock"
 
 	appuow "github.com/guliangiam/guliangiam/internal/app/uow"
 	notificationproviderdomain "github.com/guliangiam/guliangiam/internal/domain/notificationproviders"

@@ -2,9 +2,10 @@ package sessions
 
 import (
 	"context"
-	"github.com/guliangiam/guliangiam/internal/platform/clock"
 	"testing"
 	"time"
+
+	"github.com/guliangiam/guliangiam/internal/platform/clock"
 
 	domain "github.com/guliangiam/guliangiam/internal/domain/sessions"
 	apperrors "github.com/guliangiam/guliangiam/internal/platform/errors"

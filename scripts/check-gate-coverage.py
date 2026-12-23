@@ -40,7 +40,10 @@ Why this exists
       删除后，文档按「既有路径」引用会误导读者。目标态产物（尚未创建的文件）在路径
       反引号后紧跟 `（待建）` 标记，例如 `` `internal/domain/tokens/subject.go`（待建） ``；
       标记只豁免该单条引用，不按文档/目录整体豁免。若路径已存在却保留标记，判为
-      「标记失效」并 FAIL，防止把标记当作通用豁免。
+      「标记失效」并 FAIL，防止把标记当作通用豁免。另一窄豁免：路径被 .gitignore
+      忽略且未被 git 跟踪（如 CI 作业生成的 web/coverage/coverage-summary.json），
+      全新检出本就不存在，放行并打印 NOTE；被跟踪路径工作区缺失（检出不完整）与
+      非 gitignore 的虚构路径仍判 FAIL，git 不可用时 fail-closed 不放行。
 
 输入：scripts/、scripts/verify-docs.sh、.github/workflows/*.yml、Makefile、docs/**/*.md
 输出：PASS/FAIL + 实际接线数/未接线门禁清单 + 幽灵脚本引用清单
@@ -54,6 +57,7 @@ import argparse
 import glob
 import os
 import re
+import subprocess
 import sys
 
 try:
@@ -111,6 +115,108 @@ MAKEFILE_INVOCATION_RE = re.compile(
 def read(path: str) -> str:
     with open(path, encoding="utf-8") as handle:
         return handle.read()
+
+
+# R4：文档反引号中的仓库相对路径必须是「前缀目录/…·已知扩展名」的具体文件，
+# 与 main 中原内联正则保持同一口径（抽为模块常量以便自测复用）。
+DOC_PATH_REF_FULL_RE = re.compile(
+    r"^(contracts|docs|scripts|internal|db|web|openapi|cmd|deploy|tests|cred)/"
+    r"[^`\s]+\.(?:yaml|yml|md|go|sql|json|ts|tsx|sh|py|mjs|css|html|mod|sum)$"
+)
+
+
+def git_path_state(rel: str, root: str = REPO) -> tuple[bool, bool]:
+    """判定仓库相对路径的 git 状态，返回 ``(tracked, ignored)``。
+
+    - ``tracked``：路径是否存在于 git 索引（``git ls-files --error-unmatch``）。
+      已跟踪文件即使工作区被删，索引仍有条目，据此区分「检出不完整」与
+      「CI 生成物在全新检出中本就不存在」。
+    - ``ignored``：路径是否命中 .gitignore（``git check-ignore -q``）。
+
+    git 缺失、cwd 非仓库或调用异常时返回 ``(False, False)``，由调用方按普通
+    缺失判红——fail-closed，绝不因工具/环境问题静默放行。
+    """
+    rel = rel.replace(os.sep, "/")
+    try:
+        tracked_rc = subprocess.run(
+            ["git", "ls-files", "--error-unmatch", "--", rel],
+            cwd=root,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        ).returncode
+        ignored_rc = subprocess.run(
+            ["git", "check-ignore", "-q", "--", rel],
+            cwd=root,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        ).returncode
+    except (OSError, ValueError):
+        return False, False
+    return tracked_rc == 0, ignored_rc == 0
+
+
+def check_doc_path_references(
+    root: str, docs_root: str | None = None
+) -> tuple[list[str], list[str]]:
+    """R4：校验 docs 下 Markdown 反引号路径的真实性。
+
+    返回 ``(problems, exemptions)``：``problems`` 为 FAIL 条目（文案与历史
+    内联实现一致）；``exemptions`` 为「命中 .gitignore 且未被 git 跟踪」的
+    窄放行条目（仅 NOTE，不计失败）。被跟踪路径缺失（检出不完整）、
+    非 gitignore 虚构路径、标记失效均进入 problems。
+    """
+    root = os.path.abspath(root)
+    docs_root = os.path.abspath(docs_root or os.path.join(root, "docs"))
+    staging = os.path.basename(docs_root) == "docs-next"
+    problems: list[str] = []
+    exemptions: list[str] = []
+    for path in sorted(glob.glob(os.path.join(docs_root, "**", "*.md"), recursive=True)):
+        relpath = os.path.relpath(path, root)
+        for lineno, line in enumerate(read(path).split("\n"), 1):
+            for match in INLINE_CODE_RE.finditer(line):
+                candidate = match.group(1).strip()
+                if (
+                    "*" in candidate
+                    or "{" in candidate
+                    or "<" in candidate
+                    or " " in candidate
+                    or candidate.endswith("/")
+                ):
+                    continue
+                if not DOC_PATH_REF_FULL_RE.match(candidate):
+                    continue
+                exists = os.path.exists(os.path.join(root, candidate))
+                if not exists and staging and candidate.startswith("docs/"):
+                    # docs-next 是 docs/ 的迁移镜像：候选写的是 docs/ 原位路径，
+                    # 镜像期文件可能只存在于 docs-next 对应层级。
+                    exists = os.path.exists(
+                        os.path.join(docs_root, candidate[len("docs/"):])
+                    )
+                marked_target = line[match.end():].lstrip().startswith(TARGET_STATE_MARKER)
+                if exists and marked_target:
+                    problems.append(
+                        f"{relpath}:{lineno}: {candidate} 标记为{TARGET_STATE_MARKER}"
+                        "但路径已存在；标记失效，请移除"
+                    )
+                    continue
+                if not exists and not marked_target:
+                    tracked, ignored = git_path_state(candidate, root)
+                    if ignored and not tracked:
+                        exemptions.append(
+                            f"{relpath}:{lineno}: {candidate}（命中 .gitignore 且未被跟踪，"
+                            "属于 CI/本地产物，全新检出缺失可接受）"
+                        )
+                        continue
+                    if tracked:
+                        git_hint = "；git 状态：已被跟踪但工作区缺失（检出/工作区不完整）"
+                    else:
+                        git_hint = "；git 状态：未被 .gitignore 忽略，全新检出也应存在"
+                    problems.append(
+                        f"{relpath}:{lineno}: 引用不存在的仓库路径 {candidate}"
+                        "（事实源已搬迁/删除，或目标态产物写成了既有路径）"
+                        f"{git_hint}"
+                    )
+    return problems, exemptions
 
 
 def effective_lines(text: str) -> list[tuple[int, str]]:
@@ -250,7 +356,6 @@ def main() -> int:
     parser.add_argument("--docs-root", default=os.path.join(REPO, "docs"))
     args = parser.parse_args()
     DOC_GLOB = os.path.join(args.docs_root, "**", "*.md")
-    staging = os.path.basename(args.docs_root) == "docs-next"
     problems: list[str] = []
 
     gates = sorted(
@@ -340,40 +445,13 @@ def main() -> int:
 
     # R4：文档中反引号里的仓库相对路径必须存在。事实源/实现文件被搬迁、删除或改名后，
     # 文档若继续以「既有路径」引用，读者按图索骥必然落空；目标态产物不得写成既有路径，
-    # 应改为「（目标态，待接入）+ 开发规范附录 I.2」的表述。
-    path_ref_re = re.compile(
-        r"^(contracts|docs|scripts|internal|db|web|openapi|cmd|deploy|tests|cred)/"
-        r"[^`\s]+\.(?:yaml|yml|md|go|sql|json|ts|tsx|sh|py|mjs|css|html|mod|sum)$"
-    )
-    for path in sorted(glob.glob(DOC_GLOB, recursive=True)):
-        relpath = os.path.relpath(path, REPO)
-        for lineno, line in enumerate(read(path).split("\n"), 1):
-            for match in INLINE_CODE_RE.finditer(line):
-                candidate = match.group(1).strip()
-                if (
-                    "*" in candidate
-                    or "{" in candidate
-                    or "<" in candidate
-                    or " " in candidate
-                    or candidate.endswith("/")
-                ):
-                    continue
-                if not path_ref_re.match(candidate):
-                    continue
-                exists = os.path.exists(os.path.join(REPO, candidate))
-                if not exists and staging and candidate.startswith("docs/"):
-                    exists = os.path.exists(os.path.join(args.docs_root, candidate[len("docs/"):]))
-                marked_target = line[match.end():].lstrip().startswith(TARGET_STATE_MARKER)
-                if exists and marked_target:
-                    problems.append(
-                        f"{relpath}:{lineno}: {candidate} 标记为{TARGET_STATE_MARKER}"
-                        "但路径已存在；标记失效，请移除"
-                    )
-                    continue
-                if not exists and not marked_target:
-                    problems.append(
-                        f"{relpath}:{lineno}: 引用不存在的仓库路径 {candidate}（事实源已搬迁/删除，或目标态产物写成了既有路径）"
-                    )
+    # 应改为「（目标态，待接入）+ 开发规范附录 I.2」的表述。唯一窄豁免：命中
+    # .gitignore 且未被跟踪的 CI/本地产物（如 web/coverage/coverage-summary.json），
+    # 全新检出缺失可接受；被跟踪缺失与非忽略虚构路径仍 FAIL。
+    path_problems, path_exemptions = check_doc_path_references(REPO, args.docs_root)
+    problems.extend(path_problems)
+    for exemption in path_exemptions:
+        print(f"NOTE: R4 放行 gitignore 生成物引用: {exemption}")
 
     if problems:
         print(f"=== check-gate-coverage.py: FAIL（{len(problems)} 处）===", file=sys.stderr)
@@ -387,11 +465,16 @@ def main() -> int:
         return 1
 
     evidence_count = sum(len(items) for items in evidence.values())
+    exemption_suffix = (
+        f"；gitignore 生成物引用豁免 {len(path_exemptions)} 条（NOTE）"
+        if path_exemptions
+        else ""
+    )
     print(
         f"PASS: 门禁接线完整（{len(gates)} 个门禁脚本：实际接线 {len(wired)} 个 / "
         f"未接线 {len(unwired)} 个 / 已退役登记 {len(retired)} 个；"
         f"调度证据 {evidence_count} 条（扫描 {scanned} 个调度文件）；"
-        f"文档脚本与仓库路径引用全部可解析）"
+        f"文档脚本与仓库路径引用全部可解析{exemption_suffix}）"
     )
     return 0
 

@@ -3,9 +3,10 @@ package applications
 import (
 	"context"
 	"fmt"
+	"testing"
+
 	audituow "github.com/guliangiam/guliangiam/internal/app/uow/mock"
 	"github.com/guliangiam/guliangiam/internal/platform/clock"
-	"testing"
 
 	domain "github.com/guliangiam/guliangiam/internal/domain/applications"
 	platformpagination "github.com/guliangiam/guliangiam/internal/platform/pagination"

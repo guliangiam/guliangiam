@@ -41,11 +41,11 @@ type ChannelPolicyItem struct {
 type SuppressionReason string
 
 const (
-	SuppressionUserOptOut           SuppressionReason = "user_optout"
-	SuppressionBounce               SuppressionReason = "bounce"
-	SuppressionComplaint            SuppressionReason = "complaint"
-	SuppressionAdminBlock           SuppressionReason = "admin_block"
-	SuppressionProviderUnsubscribe  SuppressionReason = "provider_unsubscribe"
+	SuppressionUserOptOut          SuppressionReason = "user_optout"
+	SuppressionBounce              SuppressionReason = "bounce"
+	SuppressionComplaint           SuppressionReason = "complaint"
+	SuppressionAdminBlock          SuppressionReason = "admin_block"
+	SuppressionProviderUnsubscribe SuppressionReason = "provider_unsubscribe"
 )
 
 // Suppression is one channel-scoped block keyed by the HMAC of the normalized

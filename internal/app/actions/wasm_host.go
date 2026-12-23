@@ -211,11 +211,19 @@ func writeLimited(mod api.Module, dstPtr uint32, src []byte, dstMax uint32) uint
 	if dstMax == 0 || len(src) == 0 {
 		return 0
 	}
-	// 先在 64 位空间比较并截断，随后的收窄转换不可能溢出。
-	if uint64(len(src)) > uint64(dstMax) {
-		src = src[:dstMax]
+	// 先在 64 位空间把拷贝长度截断到目标内存容量 dstMax（uint32），随后再做
+	// int→uint32 收窄。额外的 math.MaxUint32 显式上界是不变量防御（G115）：
+	// dstMax 本身是 uint32，故正常路径该分支不可达，但它让收窄被同一上界支配，
+	// 也防止以后重构截断逻辑时悄悄引入溢出。
+	copyLen := len(src)
+	if uint64(copyLen) > uint64(dstMax) {
+		copyLen = int(dstMax)
+		src = src[:copyLen]
 	}
-	n := uint32(len(src)) //nolint:gosec // G115: len(src) <= dstMax <= math.MaxUint32
+	if copyLen > math.MaxUint32 {
+		copyLen = math.MaxUint32
+	}
+	n := uint32(copyLen)
 	mem := mod.ExportedMemory(exportedMemory)
 	if mem == nil {
 		return 0

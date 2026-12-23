@@ -2,10 +2,11 @@ package orders
 
 import (
 	"context"
-	"github.com/guliangiam/guliangiam/internal/platform/clock"
 	"net/http"
 	"net/http/httptest"
 	"testing"
+
+	"github.com/guliangiam/guliangiam/internal/platform/clock"
 
 	apporders "github.com/guliangiam/guliangiam/internal/app/orders"
 	appuowmock "github.com/guliangiam/guliangiam/internal/app/uow/mock"

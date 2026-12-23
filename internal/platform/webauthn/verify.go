@@ -136,7 +136,15 @@ func VerifyAssertion(
 	// 命中回退/持平时返回哨兵错误 ErrSignCountRegression：调用方需要把它与「普通的
 	// 验签失败」区分开——克隆嫌疑要撤销凭证并写 critical 安全事件（AC-AUTH-008）。
 	if parsedAuthData.signCount != 0 && storedSignCount != 0 {
-		if parsedAuthData.signCount <= uint32(storedSignCount) {
+		// 在 int64 空间比较，避免 int64→uint32 收窄（gosec G115）：认证器计数的
+		// 线上类型本就是 uint32，把 received 提升为 int64 恒安全且不丢精度。
+		// 落库基线为负属于不可能/损坏数据，单独 fail-closed 按克隆嫌疑处理——
+		// 否则 uint32(负数) 会回绕成超大数，反而可能改变比较方向。
+		if storedSignCount < 0 {
+			return 0, apperrors.WrapInternalf(ErrSignCountRegression,
+				"stored sign count is negative (%d); refusing wrapped uint32 comparison", storedSignCount)
+		}
+		if int64(parsedAuthData.signCount) <= storedSignCount {
 			return 0, apperrors.WrapInternalf(ErrSignCountRegression,
 				"sign count regression: stored=%d, received=%d (possible cloned authenticator)", storedSignCount, parsedAuthData.signCount)
 		}

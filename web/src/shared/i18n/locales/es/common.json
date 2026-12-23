@@ -1631,7 +1631,34 @@
     "localField": "Campo local",
     "providerAttr": "Atributo del proveedor",
     "addCustomMapping": "Añadir asignación personalizada",
-    "userMappingDesc": "Asigne los atributos del proveedor a los campos locales del usuario. Introduzca el nombre del atributo del proveedor para cada campo."
+    "userMappingDesc": "Asigne los atributos del proveedor a los campos locales del usuario. Introduzca el nombre del atributo del proveedor para cada campo.",
+    "testUnsaved": "Test current form configuration",
+    "testUnsavedHint": "Probe the unsaved form values without saving. Temporary secrets are used for this request only and are never stored.",
+    "testConnectionTitle": "Test connection · {{name}}",
+    "probe": {
+      "testing": "Running connection probe…",
+      "okTitle": "Connection successful",
+      "okDescription": "The probe completed the minimum handshake or authentication for this provider. This does not certify every provider kind or downstream capability.",
+      "fieldValidationTitle": "Configuration invalid",
+      "fieldValidationDescription": "The probe was blocked by a configuration or credential format error. Review the highlighted fields and try again.",
+      "timeoutTitle": "Connection timed out",
+      "timeoutDescription": "The endpoint did not respond within the probe time budget (3s connect / 8s total). Check the host, port, network path and firewall, then retry.",
+      "networkTitle": "Network unreachable",
+      "networkDescription": "The endpoint host could not be reached (DNS failure, connection refused or no route). Verify the URL, host and port.",
+      "authTitle": "Upstream authentication failed",
+      "authDescription": "The upstream endpoint rejected the credentials (401). Verify the client ID, secret and credential status.",
+      "forbiddenTitle": "Upstream denied access or resource not found",
+      "forbiddenDescription": "The upstream returned 403 or 404. Verify permissions, the resource path and the provider URL.",
+      "rateLimitedTitle": "Rate limited by upstream or probe policy",
+      "rateLimitedDescription": "Too many probe requests. Wait {{seconds}} second(s) before retrying.",
+      "rateLimitedDescriptionNoRetry": "Too many probe requests. Wait a moment before retrying.",
+      "ssrfTitle": "Blocked by SSRF / private-network policy",
+      "ssrfDescription": "The target resolves to a loopback, link-local, cloud metadata, multicast or private address that probes reject by default. Use a public endpoint; private targets require an explicit non-production allowance.",
+      "structuralTitle": "Structural validation only",
+      "structuralDescription": "This provider type has no live network probe; only required fields and configuration structure were validated. No real connection was made.",
+      "requestId": "Request ID: {{id}}",
+      "latencyMs": "Latency: {{ms}} ms"
+    }
   },
   "providerFieldNotPersisted": "{{field}} no se persiste en esta versión y no es editable aquí.",
   "providerListDesc": "Manage identity, captcha, notification, and face-id providers",
@@ -2217,5 +2244,67 @@
   "zoomOut": "Alejar",
   "paymentSettlementConfirmTitle": "Confirm payment state change",
   "paymentSettlementConfirmDesc": "You are manually recording a settlement or refund state. This affects payment and accounting records. Continue only with independent channel evidence.",
-  "refresh": "Refresh"
+  "refresh": "Refresh",
+  "stateView": {
+    "errorCode": "Error code",
+    "requestId": "Request ID",
+    "traceId": "Trace ID",
+    "emptyDefaultTitle": "Nothing here yet",
+    "emptyDefaultDescription": "There is no data to display. Try adjusting filters, or use the available action to create the first item.",
+    "conflictTitle": "This item was changed by someone else",
+    "successTitle": "Completed"
+  },
+  "emptyState": {
+    "filteredTitle": "No matching records",
+    "filteredDescription": "No records match the current keyword or filters. Try different keywords or clear the filters.",
+    "contactAdmin": "You do not have permission to create these items. Contact your administrator if you need access.",
+    "providers": {
+      "title": "No providers configured",
+      "description": "Add an identity, verification, notification or face recognition provider to enable sign-in and message delivery.",
+      "create": "Add provider"
+    },
+    "invitations": {
+      "title": "No invitations yet",
+      "description": "Invite teammates to your organization by email. Pending invitations can be resent or revoked at any time.",
+      "create": "Invite member"
+    }
+  },
+  "onboarding": {
+    "helpLabel": "Setup guide",
+    "replay": "Restart setup guide",
+    "browserNote": "Guide progress is calculated from live data. Dismissal is stored only in this browser and is not synced across devices.",
+    "statusDone": "Completed",
+    "statusTodo": "To do",
+    "statusForbidden": "Requires permission",
+    "openStep": "Open",
+    "admin": {
+      "welcomeTitle": "Welcome to GuliangIAM",
+      "welcomeBody": "This guide walks administrators through the core setup. Use the organization switcher in the top bar to change the active tenant at any time.",
+      "organizationTitle": "Review the organization profile",
+      "organizationBody": "Confirm the organization name and display name. A complete profile keeps invitations, branding and hosted pages consistent.",
+      "organizationCta": "Open organization settings",
+      "providerTitle": "Configure a provider",
+      "providerBody": "Add an identity provider (OIDC or SAML), a verification provider, or an email/SMS notification provider. Connectivity can be checked from the provider detail page.",
+      "providerCta": "Go to providers",
+      "policyTitle": "Set sign-in and registration policy",
+      "policyBody": "Review password, MFA and self-registration rules in the Security tab of organization settings.",
+      "policyCta": "Open security policy",
+      "invitationTitle": "Invite your first member",
+      "invitationBody": "Send an email invitation with a role. Pending invitations can be resent or revoked at any time.",
+      "invitationCta": "Invite a member",
+      "notificationTitle": "Prepare a notification channel",
+      "notificationBody": "Configure an email or SMS provider so verification codes and operational notifications can be delivered, then use Test connection to verify it.",
+      "notificationCta": "Open notification providers"
+    },
+    "member": {
+      "welcomeTitle": "Welcome to GuliangIAM",
+      "welcomeBody": "This short guide points you to the self-service pages available to your account.",
+      "profileTitle": "Complete your profile",
+      "profileBody": "Review your display name and contact information on the account page.",
+      "profileCta": "Open my account",
+      "securityTitle": "Secure your account",
+      "securityBody": "Set up MFA or a passkey from the security setup page. Available methods depend on your organization's policy.",
+      "securityCta": "Open security setup"
+    }
+  }
 }

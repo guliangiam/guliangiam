@@ -3,10 +3,11 @@ package auth
 import (
 	"context"
 	"errors"
-	"github.com/guliangiam/guliangiam/internal/platform/clock"
 	"os"
 	"testing"
 	"time"
+
+	"github.com/guliangiam/guliangiam/internal/platform/clock"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgconn"
