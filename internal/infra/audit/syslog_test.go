@@ -2,6 +2,7 @@ package audit
 
 import (
 	"context"
+	"errors"
 	"net"
 	"strconv"
 	"strings"
@@ -10,6 +11,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/guliangiam/guliangiam/internal/platform/ssrf"
 )
 
 func TestNewSyslogSink_Validates(t *testing.T) {
@@ -76,6 +79,8 @@ func TestFrameMessage(t *testing.T) {
 }
 
 func TestSyslogSink_SendsTCP(t *testing.T) {
+	// 环回 syslog fixture 显式选择加入运行时私网目标放行。
+	t.Setenv("RUNTIME_ALLOW_PRIVATE_TARGETS", "true")
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	require.NoError(t, err)
 	defer ln.Close()
@@ -104,6 +109,8 @@ func TestSyslogSink_SendsTCP(t *testing.T) {
 }
 
 func TestSyslogSink_SendsUDP(t *testing.T) {
+	// 环回 syslog fixture 显式选择加入运行时私网目标放行。
+	t.Setenv("RUNTIME_ALLOW_PRIVATE_TARGETS", "true")
 	conn, err := net.ListenPacket("udp", "127.0.0.1:0")
 	require.NoError(t, err)
 	defer conn.Close()
@@ -129,4 +136,74 @@ func splitHostPort(t *testing.T, address string) (string, int) {
 	port, err := strconv.Atoi(portText)
 	require.NoError(t, err)
 	return host, port
+}
+
+func TestSyslogDial_DefaultDenyLoopback(t *testing.T) {
+	ctx := context.Background()
+
+	tcpSink, err := NewSyslogSink(SyslogConfig{Host: "127.0.0.1", Port: 514, Protocol: "TCP"})
+	require.NoError(t, err)
+	conn, err := tcpSink.dial(ctx)
+	if conn != nil {
+		_ = conn.Close()
+	}
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "blocked")
+
+	udpSink, err := NewSyslogSink(SyslogConfig{Host: "127.0.0.1", Port: 514, Protocol: "UDP"})
+	require.NoError(t, err)
+	conn, err = udpSink.dial(ctx)
+	if conn != nil {
+		_ = conn.Close()
+	}
+	require.Error(t, err)
+	assert.True(t, errors.Is(err, ssrf.ErrDestinationBlocked), "udp precheck must return ErrDestinationBlocked, got %v", err)
+}
+
+func TestSyslogDial_DefaultDenyPrivateRanges(t *testing.T) {
+	ctx := context.Background()
+	for _, host := range []string{"10.0.0.1", "172.16.0.1", "192.168.1.1"} {
+		sink, err := NewSyslogSink(SyslogConfig{Host: host, Port: 514, Protocol: "UDP"})
+		require.NoError(t, err)
+		conn, dialErr := sink.dial(ctx)
+		if conn != nil {
+			_ = conn.Close()
+		}
+		require.Error(t, dialErr, "host %s must be blocked by default", host)
+		assert.True(t, errors.Is(dialErr, ssrf.ErrDestinationBlocked))
+	}
+}
+
+func TestSyslogDial_MetadataBlockedEvenWithRuntimeSwitch(t *testing.T) {
+	t.Setenv("RUNTIME_ALLOW_PRIVATE_TARGETS", "true")
+	ctx := context.Background()
+
+	udpSink, err := NewSyslogSink(SyslogConfig{Host: "169.254.169.254", Port: 514, Protocol: "UDP"})
+	require.NoError(t, err)
+	conn, err := udpSink.dial(ctx)
+	if conn != nil {
+		_ = conn.Close()
+	}
+	require.Error(t, err)
+	assert.True(t, errors.Is(err, ssrf.ErrDestinationBlocked), "metadata must stay blocked for UDP even with switch")
+
+	tcpSink, err := NewSyslogSink(SyslogConfig{Host: "169.254.169.254", Port: 514, Protocol: "TCP"})
+	require.NoError(t, err)
+	conn, err = tcpSink.dial(ctx)
+	if conn != nil {
+		_ = conn.Close()
+	}
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "blocked", "metadata must stay blocked for TCP even with switch")
+}
+
+func TestSyslogDial_EnvAllowsLoopbackUDP(t *testing.T) {
+	t.Setenv("RUNTIME_ALLOW_PRIVATE_TARGETS", "true")
+	sink, err := NewSyslogSink(SyslogConfig{Host: "127.0.0.1", Port: 514, Protocol: "UDP"})
+	require.NoError(t, err)
+	// 已连接 UDP 套接字在无接收方时也能创建；这里只验证预检放行与拨号成功。
+	conn, err := sink.dial(context.Background())
+	require.NoError(t, err)
+	require.NotNil(t, conn)
+	_ = conn.Close()
 }

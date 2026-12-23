@@ -12,6 +12,7 @@ import (
 	providerdomain "github.com/guliangiam/guliangiam/internal/domain/providers"
 	apperrors "github.com/guliangiam/guliangiam/internal/platform/errors"
 	"github.com/guliangiam/guliangiam/internal/platform/radiusauth"
+	"github.com/guliangiam/guliangiam/internal/platform/ssrf"
 	"layeh.com/radius"
 	"layeh.com/radius/rfc2865"
 )
@@ -98,7 +99,18 @@ func VerifyRadiusCredentials(ctx context.Context, config RadiusProviderConfig, u
 	requestCtx, cancel := context.WithTimeout(ctx, radiusRequestTimeout)
 	defer cancel()
 
-	response, err := radius.Exchange(requestCtx, packet, net.JoinHostPort(config.Host, strconv.Itoa(config.Port)))
+	destination := net.JoinHostPort(config.Host, strconv.Itoa(config.Port))
+	// 出站 SSRF 收敛（S-03）：RADIUS 基于 UDP 无连接拨号，无法复用
+	// SafeDialContext「校验后直拨已固定 numeric IP」的路径，因此在 Exchange 前
+	// 做等价的 DNS 解析 + 逐地址预检。默认仅允许公网；环回/RFC1918/链路本地/
+	// 云元数据被拒，显式 RUNTIME_ALLOW_PRIVATE_TARGETS=true 才套用注册私网网段
+	// （元数据/链路本地在任何情况下仍阻断）。预检拒绝与 Exchange 失败返回完全
+	// 相同的通用错误，不回显主机、解析 IP 或底层拨号细节。
+	if err := ssrf.CheckDestination(requestCtx, "udp", destination, ssrf.AllowlistRuntimePrivateTargets()); err != nil {
+		return apperrors.NewInternal("radius authentication failed")
+	}
+
+	response, err := radius.Exchange(requestCtx, packet, destination)
 	if err != nil {
 		return apperrors.NewInternal("radius authentication failed")
 	}

@@ -766,6 +766,9 @@ func TestAdminHandler_ProviderByIDForeignTenantIsNotFoundAndUnwritten(t *testing
 // TestAdminHandler_ProviderByIDOwnTenantSucceeds pins the third state: the
 // same five entries work inside the trusted tenant.
 func TestAdminHandler_ProviderByIDOwnTenantSucceeds(t *testing.T) {
+	// p-live 的 /test 探测指向环回 httptest fixture，显式选择加入 provider
+	// 私网目标放行；默认 SSRF 策略与元数据硬阻断由专门用例覆盖。
+	t.Setenv("PROVIDER_ALLOW_PRIVATE_TARGETS", "true")
 	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusOK)
 	}))
