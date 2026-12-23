@@ -29,13 +29,17 @@ func RegisterChiRoutes(router chi.Router, handler Handler) {
 	})
 
 	router.Get("/api/v1/privacy/dsar", func(w http.ResponseWriter, r *http.Request) {
-		limit, offset := pageFrom(r)
-		responses, total, err := handler.List(r.Context(), orgFrom(r), limit, offset)
+		page, pageSize, offset := pageFrom(r)
+		responses, total, err := handler.List(r.Context(), orgFrom(r), pageSize, offset)
 		if err != nil {
 			route.WriteError(w, r, err)
 			return
 		}
-		route.WriteJSON(w, http.StatusOK, presenter.NewListResponse(responses, limit, offset, total))
+		// envelope 回显页码/页大小（page/pageSize），不能把仓储用的
+		// (limit, offset) 位置透传给 NewListResponse——其签名是
+		// (items, page, pageSize, total)，错位会导致 page.page=limit、
+		// page.pageSize=offset。
+		route.WriteJSON(w, http.StatusOK, presenter.NewListResponse(responses, page, pageSize, total))
 	})
 
 	router.Post("/api/v1/privacy/dsar", func(w http.ResponseWriter, r *http.Request) {
@@ -166,14 +170,20 @@ func actorFrom(r *http.Request) string {
 	return ""
 }
 
-func pageFrom(r *http.Request) (int, int) {
-	page := route.QueryInt(r, "page", 1)
-	pageSize := route.QueryInt(r, "pageSize", route.DefaultPageSize)
+// pageFrom 一次性解析并夹紧 DSAR 列表分页参数，返回值依次为：
+//   - page：夹紧后的页码（从 1 开始），用于响应 envelope 回显；
+//   - pageSize：夹紧后的页大小，同时作为仓储 LIMIT；
+//   - offset：(page-1)*pageSize，仅用于仓储偏移。
+//
+// 三者必须来自同一次夹紧计算，避免回显值与查询值漂移。
+func pageFrom(r *http.Request) (page, pageSize, offset int) {
+	page = route.QueryInt(r, "page", 1)
+	pageSize = route.QueryInt(r, "pageSize", route.DefaultPageSize)
 	if page < 1 {
 		page = 1
 	}
 	if pageSize <= 0 || pageSize > 200 {
 		pageSize = 50
 	}
-	return pageSize, (page - 1) * pageSize
+	return page, pageSize, (page - 1) * pageSize
 }
