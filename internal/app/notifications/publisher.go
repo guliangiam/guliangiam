@@ -607,7 +607,7 @@ func (p *Publisher) PublishDirect(ctx context.Context, request DirectSendRequest
 		return nil, apperrors.NewWithMeta(apperrors.CodeUnprocessableEntity,
 			"direct send requires an external channel; in-app messages must be published",
 			map[string]any{
-				detailKeyField:   "channel",
+				detailKeyField:   detailFieldChannel,
 				detailKeyValue:   string(channel),
 				detailKeyReason:  "external_channel_required_for_direct_send",
 				detailKeyAllowed: externalChannelValues(),

@@ -339,7 +339,7 @@ func validateRelativeLink(link string) error {
 		return apperrors.NewWithMeta(apperrors.CodeUnprocessableEntity,
 			fmt.Sprintf("notification link %q must be a relative path", link),
 			map[string]any{
-				detailKeyField:  "link",
+				detailKeyField:  detailFieldLink,
 				detailKeyValue:  link,
 				detailKeyReason: "link_must_be_relative_path",
 				"expected":      "relative path starting with a single '/'",
@@ -351,7 +351,7 @@ func validateRelativeLink(link string) error {
 		return apperrors.NewWithMeta(apperrors.CodeUnprocessableEntity,
 			fmt.Sprintf("notification link %q must not be protocol-relative", link),
 			map[string]any{
-				detailKeyField:  "link",
+				detailKeyField:  detailFieldLink,
 				detailKeyValue:  link,
 				detailKeyReason: "protocol_relative_link_forbidden",
 			})
@@ -370,7 +370,7 @@ func validateRelativeLink(link string) error {
 		return apperrors.NewWithMeta(apperrors.CodeUnprocessableEntity,
 			fmt.Sprintf("notification link %q must not be absolute", link),
 			map[string]any{
-				detailKeyField:  "link",
+				detailKeyField:  detailFieldLink,
 				detailKeyValue:  link,
 				detailKeyReason: "absolute_link_forbidden",
 			})

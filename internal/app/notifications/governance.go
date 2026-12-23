@@ -29,6 +29,12 @@ const (
 	detailKeyAllowed = "allowed"
 )
 
+// detailKeyField 的常见取值：被拒字段在错误 details 中的稳定名称。
+const (
+	detailFieldChannel = "channel"
+	detailFieldLink    = "link"
+)
+
 // channelPolicyAuditNamespace 为删除策略派生确定性审计资源 ID。
 //
 // outbox.aggregate_id 是 UUID 列：把事件键（"*" 或 "notifications.broadcast.sent"）
@@ -199,7 +205,7 @@ func (s Service) CreateTemplate(ctx context.Context, command CreateTemplateComma
 	}
 	channel, ok := domain.ParseChannel(command.Channel)
 	if !ok {
-		return nil, unsupportedChannelError("channel", -1, command.Channel)
+		return nil, unsupportedChannelError(detailFieldChannel, -1, command.Channel)
 	}
 	locale := defaultLocale(command.Locale)
 	if err := validateTemplateContent(command.Content, channel); err != nil {
@@ -690,7 +696,7 @@ func (s Service) SendTest(ctx context.Context, command TestSendCommand) (*Direct
 		return nil, apperrors.NewWithMeta(apperrors.CodeUnprocessableEntity,
 			"test send requires an external channel; channel must be one of the external provider channels and must not be the in-app inbox",
 			map[string]any{
-				detailKeyField:   "channel",
+				detailKeyField:   detailFieldChannel,
 				detailKeyValue:   command.Channel,
 				detailKeyReason:  "external_channel_required_for_test_send",
 				detailKeyAllowed: externalChannelValues(),

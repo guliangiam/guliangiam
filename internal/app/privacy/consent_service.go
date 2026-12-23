@@ -28,6 +28,12 @@ type ListConsentsQuery struct {
 	Limit          int
 }
 
+// 422 details 键名集中为常量，与 notifications 包的错误 details 契约保持同一风格。
+const (
+	detailKeyField = "field"
+	detailKeyValue = "value"
+)
+
 // List 返回同意版本链。subjectId 是可选过滤器：不传时按租户列出全部同意记录，
 // 传了就必须是 UUID。
 //
@@ -44,10 +50,10 @@ func (s ConsentService) List(ctx context.Context, query ListConsentsQuery) ([]*d
 		return nil, apperrors.NewWithMeta(apperrors.CodeUnprocessableEntity,
 			"subjectId must be a UUID",
 			map[string]any{
-				"field":  "subjectId",
-				"value":  query.SubjectID,
-				"reason": "subject_id_must_be_uuid",
-				"format": "uuid",
+				detailKeyField: "subjectId",
+				detailKeyValue: query.SubjectID,
+				"reason":       "subject_id_must_be_uuid",
+				"format":       "uuid",
 			})
 	}
 	var records []*domain.ConsentRecord
