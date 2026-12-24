@@ -1,9 +1,11 @@
 import type * as NotificationApi from "@/shared/api/iam/user-notification";
-import { render, screen, waitFor } from "@testing-library/react";
+import type { getOwnProfile } from "@/shared/api/iam/auth-selfprofile";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import i18n, { loadLanguageResources } from "@/shared/i18n";
 import { createTestWrapper } from "@/test-utils/render";
+import { MemoryRouter } from "react-router-dom";
 import NotificationInboxPage from "./NotificationInboxPage";
 
 const api = vi.hoisted(() => ({
@@ -23,8 +25,16 @@ const api = vi.hoisted(() => ({
   upsertBinding: vi.fn<typeof NotificationApi.upsertMyNotificationChannelBinding>(),
 }));
 
+const authApi = vi.hoisted(() => ({
+  getOwnProfile: vi.fn<typeof getOwnProfile>(),
+}));
+
 vi.mock("@/features/notifications/useUnreadNotificationCount", () => ({
   useUnreadNotificationCount: () => ({ data: 1 }),
+}));
+
+vi.mock("@/shared/api/iam/auth-selfprofile", () => ({
+  getOwnProfile: authApi.getOwnProfile,
 }));
 
 vi.mock("@/shared/api/iam/user-notification", () => ({
@@ -68,6 +78,12 @@ describe("NotificationInboxPage list rendering", () => {
     api.preferences.mockResolvedValue([]);
     api.bindings.mockResolvedValue([]);
     api.replies.mockResolvedValue([]);
+    authApi.getOwnProfile.mockResolvedValue({
+      email: "admin@example.com",
+      emailVerified: true,
+      phone: "",
+      phoneVerified: false,
+    });
   });
 
   it("renders notification actions without the deprecated List warning", async () => {
@@ -111,5 +127,28 @@ describe("NotificationInboxPage list rendering", () => {
 
     await waitFor(() => expect(api.batchRead).toHaveBeenCalledWith(["notification-1"]));
     expect(await screen.findByText("已将 1 条通知标记为已读")).toBeInTheDocument();
+  });
+
+  it("marks the IM channel binding placeholder as a planned, non-operational capability", async () => {
+    const user = userEvent.setup();
+    const Providers = createTestWrapper();
+    render(<NotificationInboxPage />, {
+      wrapper: ({ children }) => (
+        <MemoryRouter>
+          <Providers>{children}</Providers>
+        </MemoryRouter>
+      ),
+    });
+    expect(await screen.findByText("维护通知")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("tab", { name: "渠道绑定" }));
+
+    const alert = await screen.findByRole("alert");
+    // GAP-N-07/J-32: unified status vocabulary instead of an unbadged alert.
+    expect(within(alert).getByText("规划中（仅结构）")).toBeInTheDocument();
+    expect(within(alert).getByText(/IM 渠道绑定验证将在二期开放/)).toBeInTheDocument();
+    expect(
+      within(alert).getByText("规划中（仅结构）").closest("[data-capability-status]"),
+    ).toHaveAttribute("data-capability-status", "planning");
   });
 });

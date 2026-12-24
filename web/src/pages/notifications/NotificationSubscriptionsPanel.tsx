@@ -27,6 +27,7 @@ import {
 } from "@/shared/api/iam/notification-governance";
 import { useNotificationEventCatalog } from "@/shared/lib/notification-catalog";
 import { localizedError } from "@/shared/lib/server-error";
+import { CapabilityStatusTag } from "@/shared/ui/CapabilityStatusTag";
 import { QueryErrorResult } from "@/shared/ui/QueryErrorResult";
 
 const SUBSCRIPTIONS_KEY = ["my-notification-subscriptions"] as const;
@@ -278,9 +279,10 @@ export function NotificationSubscriptionsPanel() {
                         />
                       );
                     }
-                    // IM 厂商绑定验证在二期，一期不提供不可操作的禁用开关。
+                    // IM 厂商绑定验证在二期，一期不提供不可操作的禁用开关；
+                    // GAP-N-07/J-32：统一“规划中（仅结构）”状态词与徽标。
                     if (channel !== "email" && channel !== "sms") {
-                      return <Tag color="default">{t("notificationAdmin.phaseTwo")}</Tag>;
+                      return <CapabilityStatusTag status="planning" />;
                     }
                     // 邮箱/手机来自个人资料且未验证：给出可操作的验证入口。
                     return (
