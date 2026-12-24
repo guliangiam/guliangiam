@@ -57,7 +57,7 @@ func SplitConfigJSON(raw []byte) (params map[string]any, secrets map[string]stri
 		return nil, nil, nil
 	}
 	var config map[string]any
-	if err = json.Unmarshal(raw, &config); err != nil {
+	if err := json.Unmarshal(raw, &config); err != nil {
 		return nil, nil, err
 	}
 	params, secrets = SplitConfig(config)

@@ -124,21 +124,21 @@ func (r *DsarRequest) Validate() error {
 	}
 	if !r.IsTerminal() && r.ClosedAt != nil {
 		return apperrors.NewWithMeta(apperrors.CodeUnprocessableEntity, "closedAt must be empty while request is open",
-			map[string]any{"field": "closedAt", "value": r.State})
+			newMeta("closedAt").Value(r.State).Meta())
 	}
 	if r.IsTerminal() && r.ClosedAt == nil {
 		return apperrors.NewWithMeta(apperrors.CodeUnprocessableEntity, "closedAt is required for terminal states",
-			map[string]any{"field": "closedAt", "value": r.State})
+			newMeta("closedAt").Value(r.State).Meta())
 	}
 	if r.State == StateRejected {
 		if r.RejectionReason == nil || *r.RejectionReason == "" {
 			return apperrors.NewWithMeta(apperrors.CodeUnprocessableEntity, "rejectionReason is required for rejected requests",
-				map[string]any{"field": "rejectionReason", "value": r.State})
+				newMeta("rejectionReason").Value(r.State).Meta())
 		}
 	}
 	if r.State != StateRejected && r.RejectionReason != nil {
 		return apperrors.NewWithMeta(apperrors.CodeUnprocessableEntity, "rejectionReason is only allowed for rejected requests",
-			map[string]any{"field": "rejectionReason", "value": r.State})
+			newMeta("rejectionReason").Value(r.State).Meta())
 	}
 	return nil
 }
@@ -158,7 +158,7 @@ func (r *DsarRequest) TransitionTo(target, reason string, now time.Time) error {
 		if r.RequestType != RequestTypeErase {
 			return apperrors.NewWithMeta(apperrors.CodeUnprocessableEntity,
 				"withdrawal during cooling is only allowed for erase requests",
-				map[string]any{"field": "requestType", "value": r.RequestType})
+				newMeta("requestType").Value(r.RequestType).Meta())
 		}
 		if !r.InCooling(now) {
 			return apperrors.NewConflict("cooling window has ended; erasure disposal is irreversible")
@@ -175,7 +175,7 @@ func (r *DsarRequest) TransitionTo(target, reason string, now time.Time) error {
 	if !r.CanTransitionTo(target) {
 		return apperrors.NewWithMeta(apperrors.CodeUnprocessableEntity,
 			"cannot transition dsar request from "+r.State+" to "+target,
-			map[string]any{"field": "state", "value": r.State, "transition": target, "allowed": r.AllowedTransitions()})
+			newMeta("state").Value(r.State).Transition(target).Allowed(r.AllowedTransitions()).Meta())
 	}
 	if target == StateRejected {
 		if reason == "" {
