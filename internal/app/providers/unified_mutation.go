@@ -285,7 +285,7 @@ func (s *UnifiedService) TestConnection(ctx context.Context, id, family, organiz
 			}
 			result.cause = probeErr
 			if result.Error == "" {
-				result.Error = "provider connection test failed"
+				result.Error = probeSummaryConnectionTestFailed
 			}
 		}
 		classifyProbeOutcome(result, probeErr)
@@ -378,7 +378,7 @@ func (s *UnifiedService) TestConnectionUnsaved(ctx context.Context, command Crea
 			}
 			result.cause = probeErr
 			if result.Error == "" {
-				result.Error = "provider connection test failed"
+				result.Error = probeSummaryConnectionTestFailed
 			}
 		}
 		classifyProbeOutcome(result, probeErr)

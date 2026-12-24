@@ -137,8 +137,11 @@ func TestClassifyProbeOutcomeMatrix(t *testing.T) {
 }
 
 func withRetryMeta(err *apperrors.Error, seconds int) error {
-	apperrors.WithRetryAfterSeconds(err, seconds)
-	apperrors.WithRetryable(err, true)
+	// The With* helpers mutate the pointer in place and return it for chaining;
+	// consume the returned values so errcheck sees them handled. The metadata
+	// itself is asserted through classifyProbeOutcome below.
+	err = apperrors.WithRetryAfterSeconds(err, seconds)
+	err = apperrors.WithRetryable(err, true)
 	return err
 }
 
