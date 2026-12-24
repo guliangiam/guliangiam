@@ -190,23 +190,45 @@ func (s Service) Get(ctx context.Context, organizationID, id string) (*domain.Ds
 	return request, nil
 }
 
+// ListDsarQuery 是 DSAR 列表的应用层查询对象：分页 + 白名单筛选 + 排序。
+// 传输层负责从 query string 填充；枚举值在 domain.NewDsarListFilter 校验，
+// 排序字段在基础设施层 sort 白名单校验，二者均返回 422 字段级错误。
+type ListDsarQuery struct {
+	OrganizationID string
+	State          string
+	RequestType    string
+	SubjectType    string
+	Keyword        string
+	SortField      string
+	SortOrder      string
+	Limit          int
+	Offset         int
+}
+
 // List 返回租户内请求分页；limit 归一化到 [1,200]，offset 不为负。
-func (s Service) List(ctx context.Context, organizationID string, limit, offset int) ([]*domain.DsarRequest, int64, error) {
-	if organizationID == "" {
+func (s Service) List(ctx context.Context, query ListDsarQuery) ([]*domain.DsarRequest, int64, error) {
+	if query.OrganizationID == "" {
 		return nil, 0, apperrors.NewInvalidArgument("organizationId is required")
 	}
-	if limit <= 0 || limit > 200 {
-		limit = 50
+	if query.Limit <= 0 || query.Limit > 200 {
+		query.Limit = 50
 	}
-	if offset < 0 {
-		offset = 0
+	if query.Offset < 0 {
+		query.Offset = 0
+	}
+	filter, err := domain.NewDsarListFilter(query.State, query.RequestType, query.SubjectType, query.Keyword)
+	if err != nil {
+		// 非法枚举/超长关键字是可解析请求的语义错误（422），不开启事务。
+		return nil, 0, err
 	}
 	var requests []*domain.DsarRequest
 	var total int64
-	err := s.Runner.WithinTransaction(ctx, func(ctx context.Context, tx Tx) error {
-		items, count, err := tx.Privacy().ListByOrganization(ctx, organizationID, limit, offset)
-		if err != nil {
-			return err
+	err = s.Runner.WithinTransaction(ctx, func(ctx context.Context, tx Tx) error {
+		items, count, listErr := tx.Privacy().ListByOrganization(
+			ctx, query.OrganizationID, filter, query.SortField, query.SortOrder, query.Limit, query.Offset,
+		)
+		if listErr != nil {
+			return listErr
 		}
 		requests, total = items, count
 		return nil

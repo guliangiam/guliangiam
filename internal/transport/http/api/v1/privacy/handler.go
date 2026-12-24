@@ -86,8 +86,31 @@ func (h Handler) Get(ctx context.Context, organizationID, id string) (*DsarRespo
 	return &response, nil
 }
 
-func (h Handler) List(ctx context.Context, organizationID string, limit, offset int) ([]DsarResponse, int64, error) {
-	requests, total, err := h.Service.List(ctx, organizationID, limit, offset)
+// DsarListQuery 是 GET /api/v1/privacy/dsar 的传输层查询参数集合。
+// 分页由 chi.go 的 pageFrom 夹紧；其余字段原样交给应用层做白名单校验。
+type DsarListQuery struct {
+	State       string
+	RequestType string
+	SubjectType string
+	Keyword     string
+	SortField   string
+	SortOrder   string
+	Limit       int
+	Offset      int
+}
+
+func (h Handler) List(ctx context.Context, organizationID string, query DsarListQuery) ([]DsarResponse, int64, error) {
+	requests, total, err := h.Service.List(ctx, appprivacy.ListDsarQuery{
+		OrganizationID: organizationID,
+		State:          query.State,
+		RequestType:    query.RequestType,
+		SubjectType:    query.SubjectType,
+		Keyword:        query.Keyword,
+		SortField:      query.SortField,
+		SortOrder:      query.SortOrder,
+		Limit:          query.Limit,
+		Offset:         query.Offset,
+	})
 	if err != nil {
 		return nil, 0, err
 	}

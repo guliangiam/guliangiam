@@ -26,17 +26,8 @@ SET state = $1,
     revision = revision + 1
 WHERE id = $7::uuid AND organization_id = $8::uuid AND revision = $9`
 
-	queryCountDsarRequestsForOrganization = `
-SELECT COUNT(*)
-FROM guliangiam.dsar_requests
-WHERE organization_id = $1::uuid`
-
-	queryListDsarRequestsForOrganization = `
-SELECT id, organization_id, subject_type, subject_id, request_type, state, sla_due_at, closed_at, cooling_until, rejection_reason, created_by, created_at, updated_at, revision
-FROM guliangiam.dsar_requests
-WHERE organization_id = $1::uuid
-ORDER BY created_at DESC
-LIMIT $2 OFFSET $3`
+	// DSAR 列表的 count/list 语句由 dsar_list.go 的 buildDsarListStatements
+	// 按白名单筛选与排序动态构造（参数化），不再保留固定列表 SQL 常量。
 
 	queryListOverdueDsarRequests = `
 SELECT id, organization_id, subject_type, subject_id, request_type, state, sla_due_at, closed_at, cooling_until, rejection_reason, created_by, created_at, updated_at, revision

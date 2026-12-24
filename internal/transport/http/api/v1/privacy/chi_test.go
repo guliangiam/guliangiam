@@ -25,6 +25,9 @@ type fakeDsarRepo struct {
 	items         map[string]*domain.DsarRequest
 	exportRecords []domain.ExportRecord
 	exportRegion  string
+	lastFilter    domain.DsarListFilter
+	lastSortField string
+	lastSortOrder string
 }
 
 func newFakeDsarRepo() *fakeDsarRepo { return &fakeDsarRepo{items: map[string]*domain.DsarRequest{}} }
@@ -51,12 +54,36 @@ func (f *fakeDsarRepo) UpdateWithEvent(ctx context.Context, request *domain.Dsar
 func (f *fakeDsarRepo) ListOverdue(ctx context.Context, now time.Time, limit int) ([]*domain.DsarRequest, error) {
 	return nil, nil
 }
-func (f *fakeDsarRepo) ListByOrganization(ctx context.Context, organizationID string, limit, offset int) ([]*domain.DsarRequest, int64, error) {
+func (f *fakeDsarRepo) ListByOrganization(
+	ctx context.Context,
+	organizationID string,
+	filter domain.DsarListFilter,
+	sortField, sortOrder string,
+	limit, offset int,
+) ([]*domain.DsarRequest, int64, error) {
+	f.lastFilter = filter
+	f.lastSortField = sortField
+	f.lastSortOrder = sortOrder
 	items := make([]*domain.DsarRequest, 0, len(f.items))
 	for _, request := range f.items {
-		if request.OrganizationID == organizationID {
-			items = append(items, request)
+		if request.OrganizationID != organizationID {
+			continue
 		}
+		if filter.State != "" && request.State != filter.State {
+			continue
+		}
+		if filter.RequestType != "" && request.RequestType != filter.RequestType {
+			continue
+		}
+		if filter.SubjectType != "" && request.SubjectType != filter.SubjectType {
+			continue
+		}
+		if filter.Keyword != "" &&
+			!strings.Contains(request.SubjectID, filter.Keyword) &&
+			!strings.Contains(request.ID, filter.Keyword) {
+			continue
+		}
+		items = append(items, request)
 	}
 	return items, int64(len(items)), nil
 }
@@ -159,6 +186,93 @@ func TestPrivacyRoutes_DsarListPageEnvelope(t *testing.T) {
 		assert.Equal(t, tc.wantPage, envelope.Page.Page, "page.page mismatch, query=%s body=%s", tc.query, recorder.Body.String())
 		assert.Equal(t, tc.wantPageSize, envelope.Page.PageSize, "page.pageSize mismatch, query=%s body=%s", tc.query, recorder.Body.String())
 		assert.Equal(t, tc.wantTotal, envelope.Page.Total, "page.total mismatch, query=%s", tc.query)
+	}
+}
+
+// TestPrivacyRoutes_DsarListServerSideFilters 钉死 D-05 服务端筛选纵切：
+// query string → DsarListQuery → app ListDsarQuery → 仓储 filter，且响应只含
+// 筛选后的子集，total 与筛选结果一致（不是全量 total）。
+func TestPrivacyRoutes_DsarListServerSideFilters(t *testing.T) {
+	router, repo := newPrivacyTestRouter(t)
+	seed := []*domain.DsarRequest{
+		{ID: "dsar-a", OrganizationID: "org-1", SubjectType: domain.SubjectTypeUser, SubjectID: "alice", RequestType: domain.RequestTypeAccess, State: domain.StateReceived, Revision: 1},
+		{ID: "dsar-b", OrganizationID: "org-1", SubjectType: domain.SubjectTypeUser, SubjectID: "bob", RequestType: domain.RequestTypeErase, State: domain.StateInProgress, Revision: 1},
+		{ID: "dsar-c", OrganizationID: "org-1", SubjectType: domain.SubjectTypeContact, SubjectID: "contact-1", RequestType: domain.RequestTypeAccess, State: domain.StateReceived, Revision: 1},
+	}
+	for _, item := range seed {
+		repo.items[item.ID] = item
+	}
+
+	recorder := doRequest(t, router, http.MethodGet,
+		"/api/v1/privacy/dsar?state=received&requestType=access&subjectType=user&keyword=alice&sortField=createdAt&sortOrder=asc&page=1&pageSize=10", "")
+	require.Equal(t, http.StatusOK, recorder.Code, recorder.Body.String())
+
+	var envelope struct {
+		Items []DsarResponse `json:"items"`
+		Page  struct {
+			Total int64 `json:"total"`
+		} `json:"page"`
+	}
+	require.NoError(t, json.Unmarshal(recorder.Body.Bytes(), &envelope), recorder.Body.String())
+	require.Len(t, envelope.Items, 1)
+	assert.Equal(t, "dsar-a", envelope.Items[0].ID)
+	assert.Equal(t, int64(1), envelope.Page.Total)
+
+	assert.Equal(t, "received", repo.lastFilter.State)
+	assert.Equal(t, "access", repo.lastFilter.RequestType)
+	assert.Equal(t, "user", repo.lastFilter.SubjectType)
+	assert.Equal(t, "alice", repo.lastFilter.Keyword)
+	assert.Equal(t, "createdAt", repo.lastSortField)
+	assert.Equal(t, "asc", repo.lastSortOrder)
+}
+
+// TestPrivacyRoutes_DsarListFilteredTotal 验证筛选 total 随条件收窄，
+// 且无筛选时仍返回租户全量（分页 envelope 不被筛选改造破坏）。
+func TestPrivacyRoutes_DsarListFilteredTotal(t *testing.T) {
+	router, repo := newPrivacyTestRouter(t)
+	for _, item := range []*domain.DsarRequest{
+		{ID: "dsar-1", OrganizationID: "org-1", SubjectType: domain.SubjectTypeUser, SubjectID: "u1", RequestType: domain.RequestTypeAccess, State: domain.StateReceived},
+		{ID: "dsar-2", OrganizationID: "org-1", SubjectType: domain.SubjectTypeUser, SubjectID: "u2", RequestType: domain.RequestTypeAccess, State: domain.StateFulfilled},
+	} {
+		repo.items[item.ID] = item
+	}
+
+	all := doRequest(t, router, http.MethodGet, "/api/v1/privacy/dsar", "")
+	require.Equal(t, http.StatusOK, all.Code, all.Body.String())
+	var allEnvelope struct {
+		Page struct {
+			Total int64 `json:"total"`
+		} `json:"page"`
+	}
+	require.NoError(t, json.Unmarshal(all.Body.Bytes(), &allEnvelope), all.Body.String())
+	assert.Equal(t, int64(2), allEnvelope.Page.Total)
+
+	onlyFulfilled := doRequest(t, router, http.MethodGet, "/api/v1/privacy/dsar?state=fulfilled", "")
+	require.Equal(t, http.StatusOK, onlyFulfilled.Code, onlyFulfilled.Body.String())
+	var filtered struct {
+		Items []DsarResponse `json:"items"`
+		Page  struct {
+			Total int64 `json:"total"`
+		} `json:"page"`
+	}
+	require.NoError(t, json.Unmarshal(onlyFulfilled.Body.Bytes(), &filtered), onlyFulfilled.Body.String())
+	require.Len(t, filtered.Items, 1)
+	assert.Equal(t, "dsar-2", filtered.Items[0].ID)
+	assert.Equal(t, int64(1), filtered.Page.Total)
+}
+
+// TestPrivacyRoutes_DsarListInvalidFilter422 钉死非法枚举在 HTTP 层得到 422
+// （可解析请求的语义错误，调用方改参数即可成功），而不是静默返回全量。
+func TestPrivacyRoutes_DsarListInvalidFilter422(t *testing.T) {
+	router, _ := newPrivacyTestRouter(t)
+	for _, query := range []string{
+		"state=not-a-state",
+		"requestType=delete",
+		"subjectType=agent",
+	} {
+		recorder := doRequest(t, router, http.MethodGet, "/api/v1/privacy/dsar?"+query, "")
+		assert.Equal(t, http.StatusUnprocessableEntity, recorder.Code, "query=%s body=%s", query, recorder.Body.String())
+		assert.Contains(t, recorder.Body.String(), `"field"`, "query=%s 应携带字段级 details", query)
 	}
 }
 

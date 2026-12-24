@@ -138,15 +138,32 @@ func (r Repository) ListOverdue(ctx context.Context, now time.Time, limit int) (
 	return requests, nil
 }
 
-// ListByOrganization returns a page of requests scoped to the tenant plus the
-// total for pagination. The organization filter is explicit so the tenant
-// boundary does not rely on RLS alone.
-func (r Repository) ListByOrganization(ctx context.Context, organizationID string, limit, offset int) ([]*domain.DsarRequest, int64, error) {
+// ListByOrganization returns a filtered page of requests scoped to the tenant
+// plus the total matching the same filter for pagination. The organization
+// filter is explicit so the tenant boundary does not rely on RLS alone. Filter
+// values are bound parameters; ORDER BY is resolved through the sort whitelist.
+func (r Repository) ListByOrganization(
+	ctx context.Context,
+	organizationID string,
+	filter domain.DsarListFilter,
+	sortField, sortOrder string,
+	limit, offset int,
+) ([]*domain.DsarRequest, int64, error) {
+	countSQL, listSQL, baseArgs, _, _, err := buildDsarListStatements(organizationID, filter, sortField, sortOrder)
+	if err != nil {
+		// 白名单/方向错误已是带元数据的 422，直接向上传播，不包装成 500。
+		return nil, 0, err
+	}
+
 	var total int64
-	if err := r.db.QueryRow(ctx, queryCountDsarRequestsForOrganization, organizationID).Scan(&total); err != nil {
+	if err := r.db.QueryRow(ctx, countSQL, baseArgs...).Scan(&total); err != nil {
 		return nil, 0, apperrors.WrapInternalf(err, "count dsar requests")
 	}
-	rows, err := r.db.Query(ctx, queryListDsarRequestsForOrganization, organizationID, limit, offset)
+
+	listArgs := make([]any, 0, len(baseArgs)+2)
+	listArgs = append(listArgs, baseArgs...)
+	listArgs = append(listArgs, limit, offset)
+	rows, err := r.db.Query(ctx, listSQL, listArgs...)
 	if err != nil {
 		return nil, 0, apperrors.WrapInternalf(err, "list dsar requests")
 	}
