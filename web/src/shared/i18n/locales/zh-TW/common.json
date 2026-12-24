@@ -1283,6 +1283,13 @@
   "none": "无",
   "notFound": "未找到",
   "notFoundDesc": "無法找到資源 {{id}}",
+  "capabilityStatus": {
+    "supported": "已支援",
+    "ready_unverified": "配置已就緒·待驗證",
+    "planning": "規劃中（僅結構）",
+    "not_integrated": "未聯調",
+    "planningHint": "目標規劃能力：目前僅保留結構與佔位，尚未完成安全評審、協定聯調與真實驗證，不作為已交付能力承諾。"
+  },
   "notificationAdmin": {
     "replayEnqueued": "已重新入隊 {{count}} 條投遞",
     "replayNotEnqueued": "重放未入隊：該投遞目前不可重放",

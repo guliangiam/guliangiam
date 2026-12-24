@@ -1283,6 +1283,13 @@
   "none": "无",
   "notFound": "页面未找到",
   "notFoundDesc": "您访问的页面不存在。",
+  "capabilityStatus": {
+    "supported": "已支持",
+    "ready_unverified": "配置已就绪·待验证",
+    "planning": "规划中（仅结构）",
+    "not_integrated": "未联调",
+    "planningHint": "目标规划能力：当前仅预留结构与占位，尚未完成安全评审、协议联调与真实验证，不作为已交付能力承诺。"
+  },
   "notificationAdmin": {
     "replayEnqueued": "已重新入队 {{count}} 条投递",
     "replayNotEnqueued": "重放未入队：该投递当前不可重放",
