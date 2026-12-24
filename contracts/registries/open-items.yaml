@@ -1421,6 +1421,17 @@ items:
     code_reference: internal/app/enforcers/service.go + internal/app/enforcers/policy_replace.go + internal/app/adapters/service.go + internal/app/permissions/service.go + internal/infra/casbin/manager.go + internal/infra/casbin/adapter.go + internal/app/enforcers/service_casbin_test.go + scripts/dev/check-casbin-misaligned-policies.py + scripts/test_check_casbin_misaligned_policies.py + docs/operations/runbook.md
     closed: true
 
+  - id: OPEN-API-127
+    status: open
+    surface: DATA
+    severity: low
+    impact: "通知簇 Schema 注释中的 ADR 指针修正（ADR-041 → ADR-045）发生在 V35 快照冻结之后；check-active-schema-history.py 逐字节比较活动 contracts/schema 与最新活动快照，注释变化也会判定 80_governance.yaml changed，导致 Contract Gates 的 Gate self-tests 红灯。"
+    gap: "活动 Schema 声明与 V35 冻结快照当前均保留旧指针 ADR-041；ADR-045 指针修正尚未随真实结构版本进入新的冻结快照。"
+    current_disposition: "2026-12-24 按用户明确指令处置：本次先将 contracts/schema/80_governance.yaml 的注释恢复为 V35 文本，不修改 contracts/schema/history/active/V35 快照，也不为纯注释差异生成 V36；该延后项登记为 OPEN-API-127，并重新生成 open-item-registry.md。"
+    close_condition: "下一次包含真实 Schema 声明/DDL 变更的版本按 ADR-022 生成并冻结时，将该注释一并更新为 ADR-045，使活动声明、新版本快照与相关生成物零差异；check-active-schema-history.py、scripts/test_check_migrations.py 与 check-generated-zero-diff.sh 通过。若该指针修正被正式取消，须在同一变更中修订并关闭本开放项且附裁决证据。"
+    code_reference: contracts/schema/80_governance.yaml + contracts/schema/history/active/V35/80_governance.yaml + scripts/check-active-schema-history.py
+    closed: false
+
 
 discipline:
   - "引用形态：代码注释与文档写作 '开放项注册表 OPEN-<面>-<序号>' 或直接写标识"

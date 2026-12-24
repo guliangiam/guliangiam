@@ -614,7 +614,7 @@ fk_constraints:
   - { column: user_id, ref_table: guliangiam.users, on_delete: CASCADE }
 
 ---
-# ─── 通知与多渠道触达（DBD-008 定稿，DES-017 / ADR-045）─────────────────────
+# ─── 通知与多渠道触达（DBD-008 定稿，DES-017 / ADR-041）─────────────────────
 # 一期不分区（DBD-008 §8-Q10）；保留期与清理参数登记在 lifecycle.yaml。
 #
 # 通知事实行：一次 Publish 的请求级幂等载体，也是「一个事件扇出多渠道」的分组键。

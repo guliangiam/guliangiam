@@ -23,7 +23,7 @@
 | 设计 | **16** | `path 或 section 编号 (如 auth/oauth2, 14.6.3)` |
 | 验收条件 | **258** | `AC-AUTH/AC-TOKEN/AC-PROTO/AC-JWKS/AC-SESSION/AC-...` |
 | ADR | **47** | `ADR-001 ~ ADR-046` |
-| 开放项 | **138** | `OPEN-API/OPEN-DESIGN/OPEN-...` |
+| 开放项 | **139** | `OPEN-API/OPEN-DESIGN/OPEN-...` |
 
 ## 需求（已定义）清单（312 项）
 
@@ -678,7 +678,7 @@
 | `045` | `docs/acceptance-criteria.md`, `docs/adr/ADR-045-notification-channel-orchestration.md`, `docs/adr/ADR-046-p0p1-delivery-scope-and-closure-register.md`, `docs/architecture/README.md`, `docs/architecture/data-flow-and-integration.md` ... (+9) |
 | `046` | `docs/README.md`, `docs/acceptance-criteria.md`, `docs/adr/ADR-025-iga-jit-access-lifecycle.md`, `docs/adr/ADR-045-notification-channel-orchestration.md`, `docs/adr/ADR-046-p0p1-delivery-scope-and-closure-register.md` ... (+9) |
 
-## 开放项清单（138 项）
+## 开放项清单（139 项）
 
 | 锚点 | 出现文件 |
 |------|---------|
@@ -713,6 +713,7 @@
 | `OPEN-API-124` | `docs/database/gap-register.md`, `contracts/registries/open-items.yaml` |
 | `OPEN-API-125` | `docs/database/gap-register.md`, `contracts/registries/open-items.yaml` |
 | `OPEN-API-126` | `docs/architecture/threat-model.md`, `docs/database/gap-register.md`, `docs/operations/runbook.md`, `docs/release/acceptance-report.md`, `docs/release/delivery-validation-report.md` ... (+5) |
+| `OPEN-API-127` | `contracts/registries/open-items.yaml` |
 | `OPEN-API-13` | `contracts/registries/open-items.yaml` |
 | `OPEN-API-14` | `contracts/registries/open-items.yaml` |
 | `OPEN-API-15` | `docs/release/negative-test-acceptance-ledger.md`, `docs/security/binding-lifecycle-security-spec.md`, `contracts/registries/open-items.yaml` |
