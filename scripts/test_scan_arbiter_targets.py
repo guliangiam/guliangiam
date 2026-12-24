@@ -178,3 +178,11 @@ ON CONFLICT (id) DO NOTHING;
     assert len(rows) == 1
     assert rows[0][0] == "widgets"
     assert rows[0][1] == "id"
+
+
+if __name__ == "__main__":
+    # CI 的 Gate self-tests 以 `python3 scripts/test_<name>.py` 逐个直接执行。
+    # 本文件是 pytest 风格（tmp_path fixture + 裸 assert），没有 unittest.main()
+    # 入口；若直接运行而不委托 pytest，进程会在“收集 0 个用例”后静默 exit 0，
+    # 形成假绿。这里显式把本文件交给 pytest 执行，失败时以非零码退出。
+    raise SystemExit(pytest.main([__file__, "-v"]))
