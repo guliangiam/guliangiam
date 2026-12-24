@@ -1,0 +1,14 @@
+# Provider 双注册表交叉引用存量基线（GAP-P-02）：只减不增。
+# 格式：token|family|classification|reason
+# classification = cross_domain_channel | ui_family_token | umbrella_token | pending_registry
+# 新增 provider-fields.yaml kind 令牌必须可在 provider-kinds.yaml 解析，或先经
+# JD-14/J-16 裁决按分类补登本基线并附代码/注册表证据；令牌获得正式落点后删除对应行。
+oauth|identity|umbrella_token|身份族 UI 伞令牌；运行期闭集为具体 kind（oidc/saml/adfs/keycloak/goth/custom），provider-kinds.yaml 无裸 oauth，待裁决是否在 fields schema 显式声明为 family_token
+recaptcha_enterprise|captcha|pending_registry|reCAPTCHA Enterprise 厂商变体；provider-kinds.yaml captcha 段仅登记 recaptcha/recaptcha_v3，enterprise 待补登或声明为 recaptcha 变体
+netease_yidun|captcha|pending_registry|网易易盾 captcha 厂商令牌；provider-kinds.yaml 未登记，厂商接入在 internal/infra/captcha 子系统
+baidu_captcha|captcha|pending_registry|百度智能验证码厂商令牌；provider-kinds.yaml 未登记，厂商接入在 internal/infra/captcha 子系统
+go_captcha|captcha|ui_family_token|本地 go-captcha 提供方（internal/infra/captcha/go_captcha_provider.go），经 captcha_providers 专用表与 /api/v1/captcha-providers 管理，不进 identity kind 闭集
+wecom_app|notification|cross_domain_channel|企业微信应用通知通道；实现 internal/infra/notification/wecom_app_notifier.go，属通知通道域而非 provider-kinds 可路由 identity kind
+wechat_official|notification|cross_domain_channel|微信公众号通知通道；实现 internal/infra/notification/wechat_official_notifier.go，属通知通道域而非 provider-kinds 可路由 identity kind
+email|notification|ui_family_token|邮件通道 UI 伞令牌；运行期具体 kind 为 smtp/sendgrid/resend 等（provider-kinds.yaml messaging 段与 internal/domain/providers/messaging.go）
+webhook|notification|cross_domain_channel|Webhook 通知/投递通道（internal/infra/notification 与 outbox webhook 单轨），非 identity provider kind
