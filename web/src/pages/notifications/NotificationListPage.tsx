@@ -47,7 +47,17 @@ import {
   notificationChannelLabel,
 } from "./notification-template-utils";
 
-const LEDGER_KEY = ["notification-deliveries"] as const;
+/**
+ * TanStack Query cache-key root for the notification delivery ledger.
+ *
+ * GAP-N-05: this is a cache identifier, not an HTTP path nor the console
+ * route (`/notification-deliveries`). It follows the `/notifications` API
+ * resource naming so devtools and prefix invalidation stay consistent with
+ * sibling keys (`notification-templates`, `notification-providers`). The
+ * route/IA rename to `/notifications/deliveries` is a separate,
+ * authorization-gated change and is intentionally not done here.
+ */
+const LEDGER_KEY = ["notifications", "deliveries"] as const;
 
 function formatDateTime(value?: string | null) {
   if (!value) return "-";
