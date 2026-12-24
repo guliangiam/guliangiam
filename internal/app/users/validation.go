@@ -76,10 +76,10 @@ func validatePatchUserCommand(command PatchUserCommand) error {
 	// 规范 4.14.1：语法可解析但语义非法 → 422（空白串是可绑定值，不是畸形
 	// 报文）；details.field 按 4.15.3 给出字段名。
 	if command.UserType != nil && strings.TrimSpace(*command.UserType) == "" {
-		return apperrors.NewWithMeta(apperrors.CodeUnprocessableEntity, "userType must not be blank", map[string]any{metaKeyField: "userType", metaKeyValue: *command.UserType, "reason": "blank"})
+		return apperrors.NewWithMeta(apperrors.CodeUnprocessableEntity, "userType must not be blank", newValidationMeta().Field("userType").Value(*command.UserType).Reason("blank").Meta())
 	}
 	if command.Status != nil && strings.TrimSpace(*command.Status) == "" {
-		return apperrors.NewWithMeta(apperrors.CodeUnprocessableEntity, "status must not be blank", map[string]any{metaKeyField: "status", metaKeyValue: *command.Status, "reason": "blank"})
+		return apperrors.NewWithMeta(apperrors.CodeUnprocessableEntity, "status must not be blank", newValidationMeta().Field("status").Value(*command.Status).Reason("blank").Meta())
 	}
 	if command.Status != nil {
 		if err := validateUserStatus(*command.Status); err != nil {
@@ -105,7 +105,7 @@ func validateUserStatus(status string) error {
 	return apperrors.NewWithMeta(
 		apperrors.CodeUnprocessableEntity,
 		"status must be a valid user state",
-		map[string]any{metaKeyField: "status", metaKeyValue: status, "allowed": allowed},
+		newValidationMeta().Field("status").Value(status).Allowed(allowed).Meta(),
 	)
 }
 
@@ -146,7 +146,7 @@ func validateUpdateUserProfileCommand(command UpdateUserProfileCommand) error {
 	if value, exists := command.Properties[profileKeyHomepage]; exists {
 		homepage, ok := value.(string)
 		if !ok {
-			return apperrors.NewWithMeta(apperrors.CodeUnprocessableEntity, "profile.homepage must be a string", map[string]any{metaKeyField: "profile.homepage", "expected": "string"})
+			return apperrors.NewWithMeta(apperrors.CodeUnprocessableEntity, "profile.homepage must be a string", newValidationMeta().Field("profile.homepage").Expected("string").Meta())
 		}
 		if err := validateOptionalURL(homepage, "profile.homepage"); err != nil {
 			return err
@@ -178,7 +178,7 @@ func validateProfileProperties(properties map[string]any) error {
 		return apperrors.NewWithMeta(
 			apperrors.CodeUnprocessableEntity,
 			"profile.properties accepts at most 100 entries",
-			map[string]any{metaKeyField: profilePropertiesFieldName, "max": maxProfileProperties},
+			newValidationMeta().Field(profilePropertiesFieldName).Max(maxProfileProperties).Meta(),
 		)
 	}
 	for key := range properties {
@@ -186,14 +186,14 @@ func validateProfileProperties(properties map[string]any) error {
 			return apperrors.NewWithMeta(
 				apperrors.CodeUnprocessableEntity,
 				"profile.properties key must not be blank",
-				map[string]any{metaKeyField: profilePropertiesFieldName, "reason": "blank_key"},
+				newValidationMeta().Field(profilePropertiesFieldName).Reason("blank_key").Meta(),
 			)
 		}
 		if len(key) > maxProfilePropertyKeyLength {
 			return apperrors.NewWithMeta(
 				apperrors.CodeUnprocessableEntity,
 				"profile.properties key must be at most 64 characters",
-				map[string]any{metaKeyField: profilePropertiesFieldName, "max": maxProfilePropertyKeyLength},
+				newValidationMeta().Field(profilePropertiesFieldName).Max(maxProfilePropertyKeyLength).Meta(),
 			)
 		}
 	}
@@ -216,7 +216,7 @@ func validateOptionalEmail(value, fieldName string) error {
 	}
 
 	if _, err := mail.ParseAddress(email); err != nil {
-		return apperrors.NewWithMeta(apperrors.CodeUnprocessableEntity, fieldName+" must be a valid email address", map[string]any{metaKeyField: fieldName, metaKeyValue: email, metaKeyFormat: "email"})
+		return apperrors.NewWithMeta(apperrors.CodeUnprocessableEntity, fieldName+" must be a valid email address", newValidationMeta().Field(fieldName).Value(email).Format("email").Meta())
 	}
 
 	return nil
@@ -230,7 +230,7 @@ func validateOptionalURL(value, fieldName string) error {
 
 	parsed, err := url.Parse(trimmed)
 	if err != nil || parsed.Scheme == "" || parsed.Host == "" {
-		return apperrors.NewWithMeta(apperrors.CodeUnprocessableEntity, fieldName+" must be a valid absolute URL", map[string]any{metaKeyField: fieldName, metaKeyValue: trimmed, metaKeyFormat: "uri"})
+		return apperrors.NewWithMeta(apperrors.CodeUnprocessableEntity, fieldName+" must be a valid absolute URL", newValidationMeta().Field(fieldName).Value(trimmed).Format("uri").Meta())
 	}
 
 	return nil
@@ -245,7 +245,7 @@ func validateOptionalDate(value, fieldName string) error {
 	}
 	parsed, err := time.Parse(canonicalDateFormat, trimmed)
 	if err != nil || parsed.Format(canonicalDateFormat) != trimmed {
-		return apperrors.NewWithMeta(apperrors.CodeUnprocessableEntity, fieldName+" must be a YYYY-MM-DD date", map[string]any{metaKeyField: fieldName, metaKeyValue: trimmed, metaKeyFormat: "date"})
+		return apperrors.NewWithMeta(apperrors.CodeUnprocessableEntity, fieldName+" must be a YYYY-MM-DD date", newValidationMeta().Field(fieldName).Value(trimmed).Format("date").Meta())
 	}
 
 	return nil
@@ -259,7 +259,7 @@ func validateOptionalMaxLength(value, fieldName string, maxLength int) error {
 	if utf8.RuneCountInString(trimmed) <= maxLength {
 		return nil
 	}
-	return apperrors.NewWithMeta(apperrors.CodeUnprocessableEntity, fieldName+" must be at most "+strconv.Itoa(maxLength)+" characters", map[string]any{metaKeyField: fieldName, "max": maxLength})
+	return apperrors.NewWithMeta(apperrors.CodeUnprocessableEntity, fieldName+" must be at most "+strconv.Itoa(maxLength)+" characters", newValidationMeta().Field(fieldName).Max(maxLength).Meta())
 }
 
 func validateReplaceUserIdentitiesCommands(commands []ReplaceUserIdentityCommand) error {
@@ -272,25 +272,25 @@ func validateReplaceUserIdentitiesCommands(commands []ReplaceUserIdentityCommand
 		subject := strings.TrimSpace(command.Subject)
 
 		if providerID == "" {
-			return apperrors.NewWithMeta(apperrors.CodeInvalidArgument, "identity providerId is required", map[string]any{metaKeyIndex: index})
+			return apperrors.NewWithMeta(apperrors.CodeInvalidArgument, "identity providerId is required", newValidationMeta().Index(index).Meta())
 		}
 		if identityType == "" {
-			return apperrors.NewWithMeta(apperrors.CodeInvalidArgument, "identity identityType is required", map[string]any{metaKeyIndex: index})
+			return apperrors.NewWithMeta(apperrors.CodeInvalidArgument, "identity identityType is required", newValidationMeta().Index(index).Meta())
 		}
 		if subject == "" {
-			return apperrors.NewWithMeta(apperrors.CodeInvalidArgument, "identity subject is required", map[string]any{metaKeyIndex: index})
+			return apperrors.NewWithMeta(apperrors.CodeInvalidArgument, "identity subject is required", newValidationMeta().Index(index).Meta())
 		}
 
 		if command.ID != "" {
 			if _, ok := seenIDs[command.ID]; ok {
-				return apperrors.NewWithMeta(apperrors.CodeUnprocessableEntity, "identity id must be unique", map[string]any{metaKeyIndex: index, "id": command.ID})
+				return apperrors.NewWithMeta(apperrors.CodeUnprocessableEntity, "identity id must be unique", newValidationMeta().Index(index).ID(command.ID).Meta())
 			}
 			seenIDs[command.ID] = struct{}{}
 		}
 
 		key := providerID + "|" + identityType + "|" + subject
 		if _, ok := seenKeys[key]; ok {
-			return apperrors.NewWithMeta(apperrors.CodeUnprocessableEntity, "identity providerId, identityType and subject combination must be unique", map[string]any{metaKeyIndex: index})
+			return apperrors.NewWithMeta(apperrors.CodeUnprocessableEntity, "identity providerId, identityType and subject combination must be unique", newValidationMeta().Index(index).Meta())
 		}
 		seenKeys[key] = struct{}{}
 	}
@@ -305,29 +305,29 @@ func validateReplaceUserMfaMethodsCommands(commands []ReplaceUserMfaMethodComman
 	for index, command := range commands {
 		methodType := strings.TrimSpace(command.MethodType)
 		if methodType == "" {
-			return apperrors.NewWithMeta(apperrors.CodeInvalidArgument, "mfa methodType is required", map[string]any{metaKeyIndex: index})
+			return apperrors.NewWithMeta(apperrors.CodeInvalidArgument, "mfa methodType is required", newValidationMeta().Index(index).Meta())
 		}
 		if !isAllowedUserMfaMethodType(methodType) {
 			return apperrors.NewWithMeta(
 				apperrors.CodeUnprocessableEntity,
 				"mfa methodType is not supported",
-				map[string]any{
-					metaKeyIndex: index,
-					"methodType": methodType,
-					"allowed":    append([]string{}, allowedMfaSetupTypes...),
-				},
+				newValidationMeta().
+					Index(index).
+					MethodType(methodType).
+					Allowed(append([]string{}, allowedMfaSetupTypes...)).
+					Meta(),
 			)
 		}
 
 		if command.ID != "" {
 			if _, ok := seenIDs[command.ID]; ok {
-				return apperrors.NewWithMeta(apperrors.CodeUnprocessableEntity, "mfa method id must be unique", map[string]any{metaKeyIndex: index, "id": command.ID})
+				return apperrors.NewWithMeta(apperrors.CodeUnprocessableEntity, "mfa method id must be unique", newValidationMeta().Index(index).ID(command.ID).Meta())
 			}
 			seenIDs[command.ID] = struct{}{}
 		}
 
 		if _, ok := seenMethodTypes[normalizeExistingUserMfaMethodType(methodType)]; ok {
-			return apperrors.NewWithMeta(apperrors.CodeUnprocessableEntity, "mfa methodType must be unique", map[string]any{metaKeyIndex: index, "methodType": methodType})
+			return apperrors.NewWithMeta(apperrors.CodeUnprocessableEntity, "mfa methodType must be unique", newValidationMeta().Index(index).MethodType(methodType).Meta())
 		}
 		seenMethodTypes[normalizeExistingUserMfaMethodType(methodType)] = struct{}{}
 	}
@@ -414,11 +414,11 @@ func validateReplaceUserRoleBindingCommands(commands []ReplaceUserRoleBindingCom
 	for index, command := range commands {
 		roleID := strings.TrimSpace(command.RoleID)
 		if roleID == "" {
-			return apperrors.NewWithMeta(apperrors.CodeInvalidArgument, "role binding roleId is required", map[string]any{metaKeyIndex: index})
+			return apperrors.NewWithMeta(apperrors.CodeInvalidArgument, "role binding roleId is required", newValidationMeta().Index(index).Meta())
 		}
 
 		if _, ok := seenRoleIDs[roleID]; ok {
-			return apperrors.NewWithMeta(apperrors.CodeUnprocessableEntity, "role binding roleId must be unique", map[string]any{metaKeyIndex: index, "roleId": roleID})
+			return apperrors.NewWithMeta(apperrors.CodeUnprocessableEntity, "role binding roleId must be unique", newValidationMeta().Index(index).RoleID(roleID).Meta())
 		}
 		seenRoleIDs[roleID] = struct{}{}
 	}
@@ -432,11 +432,11 @@ func validateReplaceUserGroupMembershipCommands(commands []ReplaceUserGroupMembe
 	for index, command := range commands {
 		groupID := strings.TrimSpace(command.GroupID)
 		if groupID == "" {
-			return apperrors.NewWithMeta(apperrors.CodeInvalidArgument, "group membership groupId is required", map[string]any{metaKeyIndex: index})
+			return apperrors.NewWithMeta(apperrors.CodeInvalidArgument, "group membership groupId is required", newValidationMeta().Index(index).Meta())
 		}
 
 		if _, ok := seenGroupIDs[groupID]; ok {
-			return apperrors.NewWithMeta(apperrors.CodeUnprocessableEntity, "group membership groupId must be unique", map[string]any{metaKeyIndex: index, "groupId": groupID})
+			return apperrors.NewWithMeta(apperrors.CodeUnprocessableEntity, "group membership groupId must be unique", newValidationMeta().Index(index).GroupID(groupID).Meta())
 		}
 		seenGroupIDs[groupID] = struct{}{}
 	}

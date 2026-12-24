@@ -167,10 +167,15 @@ type notificationSecretState struct {
 	Rows           []notificationSecretRowState
 }
 
-// notificationSecretPairs returns the credential string values of a config,
-// sorted by key. Empty values are skipped: they mean "no credential".
-func notificationSecretPairs(config map[string]any) []notificationSecretPair {
-	_, secrets := domain.SplitConfig(config)
+// notificationSecretPairs returns the credential string values of a config
+// document, sorted by key. Empty values are skipped: they mean "no credential".
+// A malformed document yields no pairs, matching the former decode-to-nil
+// behavior that made the scan stages no-op on unreadable config.
+func notificationSecretPairs(raw []byte) []notificationSecretPair {
+	_, secrets, err := domain.SplitConfigJSON(raw)
+	if err != nil {
+		return nil
+	}
 	pairs := make([]notificationSecretPair, 0, len(secrets))
 	for name, value := range secrets {
 		if value == "" {
@@ -186,15 +191,9 @@ func notificationSecretPairs(config map[string]any) []notificationSecretPair {
 // its top-level credential keys and reports the removed names. It is the
 // expected post-S3 document; the command only uses it to preview the result.
 func notificationConfigWithoutSecretKeysJSON(raw []byte) ([]byte, []string, error) {
-	var config map[string]any
-	if len(raw) > 0 {
-		if err := json.Unmarshal(raw, &config); err != nil {
-			return nil, nil, fmt.Errorf("decode notification provider config: %w", err)
-		}
-	}
-	params, secrets := domain.SplitConfig(config)
-	if params == nil {
-		params = map[string]any{}
+	params, secrets, err := domain.SplitConfigJSON(raw)
+	if err != nil {
+		return nil, nil, fmt.Errorf("decode notification provider config: %w", err)
 	}
 	names := make([]string, 0, len(secrets))
 	for name, value := range secrets {
@@ -204,9 +203,16 @@ func notificationConfigWithoutSecretKeysJSON(raw []byte) ([]byte, []string, erro
 		names = append(names, name)
 	}
 	sort.Strings(names)
-	out, err := json.Marshal(params)
-	if err != nil {
-		return nil, nil, fmt.Errorf("encode notification provider config: %w", err)
+	// A nil parameter map (empty input or a literal JSON null) must encode as
+	// the empty object this command has always previewed post-strip.
+	var out []byte
+	if params == nil {
+		out = []byte("{}")
+	} else {
+		out, err = json.Marshal(params)
+		if err != nil {
+			return nil, nil, fmt.Errorf("encode notification provider config: %w", err)
+		}
 	}
 	return out, names, nil
 }
@@ -444,7 +450,7 @@ func collectNotificationProviderRows(rows *sql.Rows) ([]notificationSecretProvid
 // writeNotificationSecretRow is S1: seal every config credential and insert it
 // only when the (provider, name) pair has no row yet.
 func writeNotificationSecretRow(ctx context.Context, sqlDB *sql.DB, row notificationSecretProviderRow, stats *notificationSecretStats) error {
-	pairs := notificationSecretPairs(decodeNotificationConfig(row.Config))
+	pairs := notificationSecretPairs(row.Config)
 	if len(pairs) == 0 {
 		return nil
 	}
@@ -499,7 +505,7 @@ func writeNotificationSecretRow(ctx context.Context, sqlDB *sql.DB, row notifica
 // stripNotificationSecretRow is S3: remove the migrated keys from config and
 // audit each removal with the key name and the plaintext SHA-256.
 func stripNotificationSecretRow(ctx context.Context, sqlDB *sql.DB, row notificationSecretProviderRow, stats *notificationSecretStats) error {
-	pairs := notificationSecretPairs(decodeNotificationConfig(row.Config))
+	pairs := notificationSecretPairs(row.Config)
 	if len(pairs) == 0 {
 		return nil
 	}
@@ -610,7 +616,7 @@ func compareNotificationSecretState(state notificationSecretState) []notificatio
 		}
 		byName[row.Name] = row
 	}
-	for _, pair := range notificationSecretPairs(decodeNotificationConfig(state.Config)) {
+	for _, pair := range notificationSecretPairs(state.Config) {
 		if _, bad := unreadable[pair.Name]; bad {
 			// Already reported as undecryptable; a second "missing" entry would
 			// double-count the same row in the failure queue.
@@ -722,19 +728,6 @@ func notificationSecretNames(ctx context.Context, tx *sql.Tx, providerID string)
 		return nil, fmt.Errorf("iterate secret names of provider %s: %w", providerID, err)
 	}
 	return out, nil
-}
-
-func decodeNotificationConfig(raw []byte) map[string]any {
-	if len(raw) == 0 {
-		return nil
-	}
-	var config map[string]any
-	if err := json.Unmarshal(raw, &config); err != nil {
-		// A malformed config cannot be partitioned; the empty map keeps the
-		// stages no-ops instead of crashing on data the app would also reject.
-		return nil
-	}
-	return config
 }
 
 func recordNotificationSecretFailure(stats *notificationSecretStats, maxFailures int, failure notificationSecretFailure) {

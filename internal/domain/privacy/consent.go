@@ -40,7 +40,7 @@ func (c *ConsentRecord) Validate() error {
 	}
 	if c.SubjectType != SubjectTypeUser && c.SubjectType != SubjectTypeContact {
 		return apperrors.NewWithMeta(apperrors.CodeUnprocessableEntity, "invalid subjectType",
-			map[string]any{"field": "subjectType", "value": c.SubjectType, "allowed": subjectTypes})
+			newMeta("subjectType").Value(c.SubjectType).Allowed(subjectTypes).Meta())
 	}
 	if c.SubjectID == "" {
 		return apperrors.NewInvalidArgument("subjectId is required")
@@ -50,11 +50,11 @@ func (c *ConsentRecord) Validate() error {
 	}
 	if c.Version < 1 {
 		return apperrors.NewWithMeta(apperrors.CodeUnprocessableEntity, "version must be >= 1",
-			map[string]any{"field": "version", "value": c.Version})
+			newMeta("version").Value(c.Version).Meta())
 	}
 	if c.WithdrawnAt != nil && c.WithdrawnAt.Before(c.GrantedAt) {
 		return apperrors.NewWithMeta(apperrors.CodeUnprocessableEntity, "withdrawnAt must not precede grantedAt",
-			map[string]any{"field": "withdrawnAt"})
+			newMeta("withdrawnAt").Meta())
 	}
 	return nil
 }

@@ -45,17 +45,41 @@ func NewAdyenGateway(apiKey, merchantID, hmacKey string, isSandbox bool) *AdyenG
 	}
 }
 
+// adyenAmount is the shared Adyen amount object in minor units.
+type adyenAmount struct {
+	Value    int64  `json:"value"`
+	Currency string `json:"currency"`
+}
+
+// adyenCreatePaymentRequest is the POST /paymentMethods body.
+type adyenCreatePaymentRequest struct {
+	MerchantAccount string      `json:"merchantAccount"`
+	Reference       string      `json:"reference"`
+	Amount          adyenAmount `json:"amount"`
+	Description     string      `json:"description"`
+	ReturnURL       string      `json:"returnUrl"`
+	NotificationURL string      `json:"notificationUrl"`
+}
+
+// adyenRefundRequest is the POST /payments/{psp}/refunds body.
+type adyenRefundRequest struct {
+	MerchantAccount     string      `json:"merchantAccount"`
+	PaymentPspReference string      `json:"paymentPspReference"`
+	Amount              adyenAmount `json:"amount"`
+	Reference           string      `json:"reference"`
+}
+
 func (g *AdyenGateway) CreatePayment(ctx context.Context, orderID string, amount float64, currency, subject, notifyURL, returnUrl string) (*PaymentURLResult, error) {
 	// Adyen requires amount in minor units (cents)
 	amountVal := int64(amount * 100)
 
-	payload := map[string]any{
-		"merchantAccount": g.MerchantID,
-		"reference":       orderID,
-		fieldAmount:       map[string]any{fieldValue: amountVal, fieldCurrency: strings.ToUpper(currency)},
-		"description":     subject,
-		"returnUrl":       returnUrl,
-		"notificationUrl": notifyURL,
+	payload := adyenCreatePaymentRequest{
+		MerchantAccount: g.MerchantID,
+		Reference:       orderID,
+		Amount:          adyenAmount{Value: amountVal, Currency: strings.ToUpper(currency)},
+		Description:     subject,
+		ReturnURL:       returnUrl,
+		NotificationURL: notifyURL,
 	}
 
 	body, err := json.Marshal(payload)
@@ -153,11 +177,11 @@ func (g *AdyenGateway) QueryPayment(ctx context.Context, outTradeNo string) (*Pa
 func (g *AdyenGateway) Refund(ctx context.Context, outTradeNo string, refundAmount float64, refundReason string) (*RefundResult, error) {
 	amountVal := int64(refundAmount * 100)
 
-	payload := map[string]any{
-		"merchantAccount":     g.MerchantID,
-		"paymentPspReference": outTradeNo,
-		fieldAmount:           map[string]any{fieldValue: amountVal, fieldCurrency: "USD"},
-		"reference":           refundReason,
+	payload := adyenRefundRequest{
+		MerchantAccount:     g.MerchantID,
+		PaymentPspReference: outTradeNo,
+		Amount:              adyenAmount{Value: amountVal, Currency: "USD"},
+		Reference:           refundReason,
 	}
 
 	body, err := json.Marshal(payload)

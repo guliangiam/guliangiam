@@ -47,6 +47,16 @@ func azureACSConnString(conn string) (endpoint, accessKey string, err error) {
 // POST {endpoint}/sms?api-version=2021-03-07 with "Authorization: Basic <accesskey>"
 // (the connection-string accesskey is already base64 and is sent verbatim).
 // https://learn.microsoft.com/en-us/rest/api/communication/sms/send
+type azureSMSRecipient struct {
+	To string `json:"to"`
+}
+
+type azureSMSSendRequest struct {
+	From          string              `json:"from"`
+	Message       string              `json:"message"`
+	SMSRecipients []azureSMSRecipient `json:"smsRecipients"`
+}
+
 func (s *AzureACSsmsSender) Send(ctx context.Context, phone, code string) error {
 	endpoint, accessKey, err := azureACSConnString(s.ConnectionString)
 	if err != nil {
@@ -59,11 +69,11 @@ func (s *AzureACSsmsSender) Send(ctx context.Context, phone, code string) error 
 	}
 
 	apiURL := fmt.Sprintf("%s/sms?api-version=2021-03-07", endpoint)
-	payload := map[string]interface{}{
-		"from":    s.FromNumber,
-		"message": fmt.Sprintf("Your verification code is: %s", code),
-		"smsRecipients": []map[string]interface{}{
-			{"to": recipient},
+	payload := azureSMSSendRequest{
+		From:    s.FromNumber,
+		Message: fmt.Sprintf("Your verification code is: %s", code),
+		SMSRecipients: []azureSMSRecipient{
+			{To: recipient},
 		},
 	}
 	body, err := json.Marshal(payload)

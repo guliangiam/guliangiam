@@ -51,11 +51,11 @@ func BuildEvidencePackage(records []ExportRecord, region string, now time.Time) 
 	for _, record := range normalized {
 		if record.Category == "" {
 			return nil, apperrors.NewWithMeta(apperrors.CodeUnprocessableEntity, "export record category is required",
-				map[string]any{"field": "category"})
+				newMeta("category").Meta())
 		}
 		if record.SubjectID == "" {
 			return nil, apperrors.NewWithMeta(apperrors.CodeUnprocessableEntity, "export record subjectId is required",
-				map[string]any{"field": "subjectId"})
+				newMeta("subjectId").Meta())
 		}
 		line, err := json.Marshal(record)
 		if err != nil {

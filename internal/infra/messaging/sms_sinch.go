@@ -85,6 +85,17 @@ func (s *SinchSmsSender) fetchToken(ctx context.Context) (string, error) {
 	return token.AccessToken, nil
 }
 
+type sinchTextMessage struct {
+	Text string `json:"text"`
+}
+
+type sinchSendMessageRequest struct {
+	From      string           `json:"from"`
+	To        string           `json:"to"`
+	Text      sinchTextMessage `json:"text"`
+	Transport string           `json:"transport"`
+}
+
 // Send exchanges credentials and dispatches one verification SMS.
 func (s *SinchSmsSender) Send(ctx context.Context, phone, code string) error {
 	if s.KeyID == "" || s.KeySecret == "" || s.ProjectID == "" {
@@ -100,11 +111,11 @@ func (s *SinchSmsSender) Send(ctx context.Context, phone, code string) error {
 		return err
 	}
 
-	payload := map[string]any{
-		fieldFrom:   s.From,
-		"to":        phone,
-		fieldText:   map[string]any{fieldText: "Your verification code is: " + code},
-		"transport": "sms",
+	payload := sinchSendMessageRequest{
+		From:      s.From,
+		To:        phone,
+		Text:      sinchTextMessage{Text: "Your verification code is: " + code},
+		Transport: "sms",
 	}
 	body, err := jsonMarshal(payload)
 	if err != nil {

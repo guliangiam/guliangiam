@@ -22,9 +22,9 @@ func RegisterChiRoutes(router chi.Router, handler *Handler) {
 			return
 		}
 
-		route.WriteJSON(w, http.StatusOK, map[string]any{
-			"status": "started",
-			"addr":   req.Addr,
+		route.WriteJSON(w, http.StatusOK, radiusServerStartResponse{
+			Status: "started",
+			Addr:   req.Addr,
 		})
 	})
 
@@ -35,8 +35,8 @@ func RegisterChiRoutes(router chi.Router, handler *Handler) {
 			return
 		}
 
-		route.WriteJSON(w, http.StatusOK, map[string]any{
-			"status": "stopped",
+		route.WriteJSON(w, http.StatusOK, radiusServerStatusResponse{
+			Status: "stopped",
 		})
 	})
 
@@ -51,4 +51,15 @@ func RegisterChiRoutes(router chi.Router, handler *Handler) {
 type StartServerRequest struct {
 	Addr   string `json:"addr,omitempty"`   // Address to listen on, default ":1812"
 	Secret string `json:"secret,omitempty"` // Shared secret for RADIUS authentication
+}
+
+// radiusServerStartResponse is the fixed JSON body for a successful start.
+type radiusServerStartResponse struct {
+	Status string `json:"status"`
+	Addr   string `json:"addr"`
+}
+
+// radiusServerStatusResponse is the fixed JSON acknowledgement body (stop).
+type radiusServerStatusResponse struct {
+	Status string `json:"status"`
 }

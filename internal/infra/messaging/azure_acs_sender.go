@@ -25,20 +25,37 @@ func NewAzureACSSender(endpoint, apiKey, from string) *AzureACSSender {
 	return &AzureACSSender{Endpoint: endpoint, APIKey: apiKey, From: from, client: ssrf.DefaultHTTPClient}
 }
 
+type azureACSContent struct {
+	Subject   string `json:"subject"`
+	PlainText string `json:"plainText"`
+}
+
+type azureACSAddress struct {
+	Address string `json:"address"`
+}
+
+type azureACSRecipients struct {
+	To []azureACSAddress `json:"to"`
+}
+
+type azureACSEmailRequest struct {
+	Content       azureACSContent    `json:"content"`
+	Recipients    azureACSRecipients `json:"recipients"`
+	SenderAddress string             `json:"senderAddress"`
+}
+
 func (s *AzureACSSender) Send(ctx context.Context, to, subject, body string) error {
 	apiURL := fmt.Sprintf("%s/emails:send?api-version=2023-03-31", s.Endpoint)
 
-	payload := map[string]interface{}{
-		fieldContent: map[string]interface{}{
-			fieldSubject: subject,
-			"plainText":  body,
+	payload := azureACSEmailRequest{
+		Content: azureACSContent{
+			Subject:   subject,
+			PlainText: body,
 		},
-		"recipients": map[string]interface{}{
-			"to": []map[string]interface{}{
-				{"address": to},
-			},
+		Recipients: azureACSRecipients{
+			To: []azureACSAddress{{Address: to}},
 		},
-		"senderAddress": s.From,
+		SenderAddress: s.From,
 	}
 
 	jsonPayload, err := json.Marshal(payload)

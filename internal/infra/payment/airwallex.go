@@ -138,15 +138,33 @@ func (g *AirwallexGateway) doRequest(ctx context.Context, method, path string, p
 	return result, nil
 }
 
+// airwallexCreatePaymentIntentRequest is the POST /payment_intents/create body.
+type airwallexCreatePaymentIntentRequest struct {
+	RequestID       string  `json:"request_id"`
+	Amount          float64 `json:"amount"`
+	Currency        string  `json:"currency"`
+	Descriptor      string  `json:"descriptor"`
+	MerchantOrderID string  `json:"merchant_order_id"`
+	ReturnURL       string  `json:"return_url"`
+	WebhookURL      string  `json:"webhook_url"`
+}
+
+// airwallexCreateRefundRequest is the POST /refunds/create body.
+type airwallexCreateRefundRequest struct {
+	PaymentIntentID string  `json:"payment_intent_id"`
+	Amount          float64 `json:"amount"`
+	Reason          string  `json:"reason"`
+}
+
 func (g *AirwallexGateway) CreatePayment(ctx context.Context, orderID string, amount float64, currency, subject, notifyURL, returnUrl string) (*PaymentURLResult, error) {
-	payload := map[string]any{
-		"request_id":        orderID,
-		fieldAmount:         amount,
-		fieldCurrency:       strings.ToUpper(currency),
-		"descriptor":        subject,
-		"merchant_order_id": orderID,
-		"return_url":        returnUrl,
-		"webhook_url":       notifyURL,
+	payload := airwallexCreatePaymentIntentRequest{
+		RequestID:       orderID,
+		Amount:          amount,
+		Currency:        strings.ToUpper(currency),
+		Descriptor:      subject,
+		MerchantOrderID: orderID,
+		ReturnURL:       returnUrl,
+		WebhookURL:      notifyURL,
 	}
 
 	result, err := g.doRequest(ctx, http.MethodPost, "/api/v1/pa/payment_intents/create", payload)
@@ -194,10 +212,10 @@ func (g *AirwallexGateway) QueryPayment(ctx context.Context, outTradeNo string) 
 }
 
 func (g *AirwallexGateway) Refund(ctx context.Context, outTradeNo string, refundAmount float64, refundReason string) (*RefundResult, error) {
-	payload := map[string]any{
-		"payment_intent_id": outTradeNo,
-		fieldAmount:         refundAmount,
-		fieldReason:         refundReason,
+	payload := airwallexCreateRefundRequest{
+		PaymentIntentID: outTradeNo,
+		Amount:          refundAmount,
+		Reason:          refundReason,
 	}
 
 	result, err := g.doRequest(ctx, http.MethodPost, "/api/v1/pa/refunds/create", payload)

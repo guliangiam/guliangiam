@@ -23,17 +23,35 @@ func NewSendGridSender(apiKey, from string) *SendGridSender {
 	return &SendGridSender{APIKey: apiKey, From: from, client: ssrf.DefaultHTTPClient}
 }
 
+type sendGridAddress struct {
+	Email string `json:"email"`
+}
+
+type sendGridPersonalization struct {
+	To []sendGridAddress `json:"to"`
+}
+
+type sendGridContent struct {
+	Type  string `json:"type"`
+	Value string `json:"value"`
+}
+
+type sendGridMailRequest struct {
+	Personalizations []sendGridPersonalization `json:"personalizations"`
+	From             sendGridAddress           `json:"from"`
+	Subject          string                    `json:"subject"`
+	Content          []sendGridContent         `json:"content"`
+}
+
 func (s *SendGridSender) Send(ctx context.Context, to, subject, body string) error {
-	payload := map[string]interface{}{
-		"personalizations": []map[string]interface{}{
-			{
-				"to": []map[string]string{{"email": to}},
-			},
+	payload := sendGridMailRequest{
+		Personalizations: []sendGridPersonalization{
+			{To: []sendGridAddress{{Email: to}}},
 		},
-		fieldFrom:    map[string]string{"email": s.From},
-		fieldSubject: subject,
-		fieldContent: []map[string]string{
-			{"type": "text/plain", "value": body},
+		From:    sendGridAddress{Email: s.From},
+		Subject: subject,
+		Content: []sendGridContent{
+			{Type: "text/plain", Value: body},
 		},
 	}
 

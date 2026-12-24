@@ -106,18 +106,18 @@ func (r *DsarRequest) Validate() error {
 	}
 	if !contains(subjectTypes, r.SubjectType) {
 		return apperrors.NewWithMeta(apperrors.CodeUnprocessableEntity, "invalid subjectType",
-			map[string]any{"field": "subjectType", "value": r.SubjectType, "allowed": subjectTypes})
+			newMeta("subjectType").Value(r.SubjectType).Allowed(subjectTypes).Meta())
 	}
 	if r.SubjectID == "" {
 		return apperrors.NewInvalidArgument("subjectId is required")
 	}
 	if !contains(requestTypes, r.RequestType) {
 		return apperrors.NewWithMeta(apperrors.CodeUnprocessableEntity, "invalid requestType",
-			map[string]any{"field": "requestType", "value": r.RequestType, "allowed": requestTypes})
+			newMeta("requestType").Value(r.RequestType).Allowed(requestTypes).Meta())
 	}
 	if !contains(states, r.State) {
 		return apperrors.NewWithMeta(apperrors.CodeUnprocessableEntity, "invalid state",
-			map[string]any{"field": "state", "value": r.State, "allowed": states})
+			newMeta("state").Value(r.State).Allowed(states).Meta())
 	}
 	if r.SLADueAt.IsZero() {
 		return apperrors.NewInvalidArgument("slaDueAt is required")
@@ -180,7 +180,7 @@ func (r *DsarRequest) TransitionTo(target, reason string, now time.Time) error {
 	if target == StateRejected {
 		if reason == "" {
 			return apperrors.NewWithMeta(apperrors.CodeUnprocessableEntity, "rejectionReason is required for rejected requests",
-				map[string]any{"field": "rejectionReason"})
+				newMeta("rejectionReason").Meta())
 		}
 		reasonCopy := reason
 		r.RejectionReason = &reasonCopy
@@ -237,7 +237,7 @@ func NewDsarEvent(id, organizationID, dsarID, action string, actorID *string, pa
 	case "created", StateVerifying, StateInProgress, StateFulfilled, StateRejected:
 	default:
 		return nil, apperrors.NewWithMeta(apperrors.CodeUnprocessableEntity, "invalid dsar event action",
-			map[string]any{"field": "action", "value": action})
+			newMeta("action").Value(action).Meta())
 	}
 	return &DsarEvent{
 		ID: id, OrganizationID: organizationID, DsarID: dsarID, Action: action,

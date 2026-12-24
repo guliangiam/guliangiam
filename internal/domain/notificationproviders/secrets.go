@@ -3,6 +3,7 @@ package notificationproviders
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"strings"
 
 	"github.com/guliangiam/guliangiam/internal/platform/redact"
@@ -44,6 +45,23 @@ func SplitConfig(config map[string]any) (params map[string]any, secrets map[stri
 		params[key] = value
 	}
 	return params, secrets
+}
+
+// SplitConfigJSON decodes a raw provider config JSON document and partitions it
+// with SplitConfig. It is the raw-document entry point for the operator
+// backfill, whose scan rows carry config as bytes. An empty document yields nil
+// results without touching JSON; malformed JSON returns the decode error so the
+// caller preserves its own failure semantics.
+func SplitConfigJSON(raw []byte) (params map[string]any, secrets map[string]string, err error) {
+	if len(raw) == 0 {
+		return nil, nil, nil
+	}
+	var config map[string]any
+	if err = json.Unmarshal(raw, &config); err != nil {
+		return nil, nil, err
+	}
+	params, secrets = SplitConfig(config)
+	return params, secrets, nil
 }
 
 // FingerprintSecret returns the lowercase hex SHA-256 of a plaintext secret.

@@ -20,18 +20,32 @@ func NewInfobipSmsSender(baseURL, apiKey, senderName string) *InfobipSmsSender {
 	}
 }
 
+type infobipDestination struct {
+	To string `json:"to"`
+}
+
+type infobipMessage struct {
+	From         string               `json:"from"`
+	Destinations []infobipDestination `json:"destinations"`
+	Text         string               `json:"text"`
+}
+
+type infobipSMSRequest struct {
+	Messages []infobipMessage `json:"messages"`
+}
+
 // Send sends an SMS via Infobip SMS API.
 func (s *InfobipSmsSender) Send(ctx context.Context, phone, code string) error {
 	apiURL := fmt.Sprintf("%s/sms/2/text/advanced", s.BaseURL)
 
-	payload := map[string]any{
-		"messages": []map[string]any{
+	payload := infobipSMSRequest{
+		Messages: []infobipMessage{
 			{
-				fieldFrom: s.SenderName,
-				"destinations": []map[string]any{
-					{"to": phone},
+				From: s.SenderName,
+				Destinations: []infobipDestination{
+					{To: phone},
 				},
-				fieldText: fmt.Sprintf("Your verification code is: %s", code),
+				Text: fmt.Sprintf("Your verification code is: %s", code),
 			},
 		},
 	}

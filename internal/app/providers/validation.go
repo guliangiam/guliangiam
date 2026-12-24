@@ -30,7 +30,7 @@ func validateCreateProviderCommand(command CreateProviderCommand) error {
 		return apperrors.NewInvalidArgument("providerType is required")
 	}
 	if command.ClientSecret != "" && command.AppSecret != "" {
-		return apperrors.NewWithMeta(apperrors.CodeUnprocessableEntity, "clientSecret and appSecret cannot be initialized together", map[string]any{"field": "clientSecret"})
+		return apperrors.NewWithMeta(apperrors.CodeUnprocessableEntity, "clientSecret and appSecret cannot be initialized together", newValidationMeta().Field("clientSecret").Meta())
 	}
 
 	if err := validateOptionalURL(command.ProviderURL, "providerUrl"); err != nil {
@@ -133,14 +133,14 @@ func validateOptionalURL(value, fieldName string) error {
 		return apperrors.NewWithMeta(
 			apperrors.CodeUnprocessableEntity,
 			fieldName+" must be a valid absolute URL",
-			map[string]any{metaKeyField: fieldName, metaKeyValue: trimmed, "format": "uri"},
+			newValidationMeta().Field(fieldName).ValueString(trimmed).Format("uri").Meta(),
 		)
 	}
 	if hasUserInfoOrFragment(parsed) {
 		return apperrors.NewWithMeta(
 			apperrors.CodeUnprocessableEntity,
 			fieldName+" must not contain userinfo or fragment",
-			map[string]any{metaKeyField: fieldName, metaKeyValue: trimmed, metaKeyFormat: "uri"},
+			newValidationMeta().Field(fieldName).ValueString(trimmed).Format("uri").Meta(),
 		)
 	}
 
@@ -167,7 +167,7 @@ func validateOptionalCallbackURL(value string) error {
 		return apperrors.NewWithMeta(
 			apperrors.CodeUnprocessableEntity,
 			"callbackUrl must not exceed 255 characters",
-			map[string]any{metaKeyField: "callbackUrl", metaKeyValue: utf8.RuneCountInString(trimmed), metaKeyMax: maxCallbackURLLength},
+			newValidationMeta().Field("callbackUrl").ValueInt(utf8.RuneCountInString(trimmed)).Max(maxCallbackURLLength).Meta(),
 		)
 	}
 	parsed, err := url.Parse(trimmed)
@@ -175,7 +175,7 @@ func validateOptionalCallbackURL(value string) error {
 		return apperrors.NewWithMeta(
 			apperrors.CodeUnprocessableEntity,
 			"callbackUrl must be an absolute http(s) URL",
-			map[string]any{metaKeyField: "callbackUrl", metaKeyValue: trimmed, metaKeyFormat: "uri"},
+			newValidationMeta().Field("callbackUrl").ValueString(trimmed).Format("uri").Meta(),
 		)
 	}
 	// The browser dereferences this URL during the OAuth round-trip; embedded
@@ -185,7 +185,7 @@ func validateOptionalCallbackURL(value string) error {
 		return apperrors.NewWithMeta(
 			apperrors.CodeUnprocessableEntity,
 			"callbackUrl must not contain userinfo or fragment",
-			map[string]any{metaKeyField: "callbackUrl", metaKeyValue: trimmed, metaKeyFormat: "uri"},
+			newValidationMeta().Field("callbackUrl").ValueString(trimmed).Format("uri").Meta(),
 		)
 	}
 	return nil
@@ -212,13 +212,13 @@ func normalizeProviderScopes(values []string) ([]string, error) {
 				return nil, apperrors.NewWithMeta(
 					apperrors.CodeUnprocessableEntity,
 					"scopes contains an invalid scope token",
-					map[string]any{
-						metaKeyField:  "scopes",
-						metaKeyIndex:  index,
-						metaKeyValue:  token,
-						metaKeyFormat: "scope-token",
-						metaKeyMax:    maxProviderScopeLen,
-					},
+					newValidationMeta().
+						Field("scopes").
+						Index(index).
+						ValueString(token).
+						Format("scope-token").
+						Max(maxProviderScopeLen).
+						Meta(),
 				)
 			}
 			if _, ok := seen[token]; ok {
@@ -232,7 +232,7 @@ func normalizeProviderScopes(values []string) ([]string, error) {
 		return nil, apperrors.NewWithMeta(
 			apperrors.CodeUnprocessableEntity,
 			"scopes must not contain more than 64 entries",
-			map[string]any{metaKeyField: "scopes", metaKeyValue: len(normalized), metaKeyMax: maxProviderScopes},
+			newValidationMeta().Field("scopes").ValueInt(len(normalized)).Max(maxProviderScopes).Meta(),
 		)
 	}
 	return normalized, nil
@@ -262,7 +262,7 @@ func validateIdentityKind(kind domain.Kind) error {
 	return apperrors.NewWithMeta(
 		apperrors.CodeUnprocessableEntity,
 		"unsupported identity provider kind: "+string(kind),
-		map[string]any{metaKeyField: metaKeyKind, metaKeyValue: string(kind), metaKeyAllowed: append([]string{}, identityKinds...)},
+		newValidationMeta().Field(metaKeyKind).ValueString(string(kind)).Allowed(append([]string{}, identityKinds...)).Meta(),
 	)
 }
 
@@ -275,7 +275,7 @@ func validatePaymentKind(kind domain.Kind) error {
 	return apperrors.NewWithMeta(
 		apperrors.CodeUnprocessableEntity,
 		"unsupported payment provider kind: "+string(kind),
-		map[string]any{metaKeyField: metaKeyKind, metaKeyValue: string(kind), metaKeyAllowed: append([]string{}, paymentKinds...)},
+		newValidationMeta().Field(metaKeyKind).ValueString(string(kind)).Allowed(append([]string{}, paymentKinds...)).Meta(),
 	)
 }
 
@@ -290,11 +290,11 @@ func validatePaymentEnvironment(environment string, variant domain.Variant) erro
 	return apperrors.NewWithMeta(
 		apperrors.CodeUnprocessableEntity,
 		"payment environment must match variant",
-		map[string]any{
-			metaKeyField: "environment",
-			metaKeyValue: environment,
-			"expected":   string(variant),
-		},
+		newValidationMeta().
+			Field("environment").
+			ValueString(environment).
+			Expected(string(variant)).
+			Meta(),
 	)
 }
 
@@ -305,7 +305,7 @@ func validateActivationReadiness(testPassedAt *time.Time) error {
 	return apperrors.NewWithMeta(
 		apperrors.CodeUnprocessableEntity,
 		"payment provider must pass connection testing before activation",
-		map[string]any{metaKeyField: "testPassedAt"},
+		newValidationMeta().Field("testPassedAt").Meta(),
 	)
 }
 
@@ -313,7 +313,7 @@ func validateConfigSealed() error {
 	return apperrors.NewWithMeta(
 		apperrors.CodeUnprocessableEntity,
 		"configSealed must be an envelope-encrypted value",
-		map[string]any{metaKeyField: "configSealed", "format": "envelope"},
+		newValidationMeta().Field("configSealed").Format("envelope").Meta(),
 	)
 }
 
@@ -326,11 +326,11 @@ func validateChangeStatus(status domain.Status) error {
 	return apperrors.NewWithMeta(
 		apperrors.CodeUnprocessableEntity,
 		"status must be active or disabled",
-		map[string]any{
-			metaKeyField:   "status",
-			metaKeyValue:   string(status),
-			metaKeyAllowed: append([]string{}, changeableStatuses...),
-		},
+		newValidationMeta().
+			Field("status").
+			ValueString(string(status)).
+			Allowed(append([]string{}, changeableStatuses...)).
+			Meta(),
 	)
 }
 
@@ -344,6 +344,6 @@ func validateSecretType(family domain.Family, secretType string) error {
 	return apperrors.NewWithMeta(
 		apperrors.CodeUnprocessableEntity,
 		"unsupported "+string(family)+" secretType: "+secretType,
-		map[string]any{metaKeyField: metaKeySecretType, metaKeyValue: secretType, metaKeyAllowed: append([]string{}, allowed...)},
+		newValidationMeta().Field(metaKeySecretType).ValueString(secretType).Allowed(append([]string{}, allowed...)).Meta(),
 	)
 }

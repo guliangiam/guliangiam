@@ -30,9 +30,13 @@ func NewGoogleChatNotifier(webhookURL string) *GoogleChatNotifier {
 	}
 }
 
+type googleChatTextMessage struct {
+	Text string `json:"text"`
+}
+
 func (n *GoogleChatNotifier) Send(ctx context.Context, notification *Notification) error {
-	message := map[string]interface{}{
-		messageTypeText: formatGoogleChatMessage(notification),
+	message := googleChatTextMessage{
+		Text: formatGoogleChatMessage(notification),
 	}
 	body, err := json.Marshal(message)
 	if err != nil {
@@ -82,14 +86,22 @@ func NewCUCloudNotifier(appID, apiKey string) *CUCloudNotifier {
 	}
 }
 
+type cucloudNotifyRequest struct {
+	AppID   string `json:"app_id"`
+	To      string `json:"to"`
+	Subject string `json:"subject"`
+	Content string `json:"content"`
+	Type    string `json:"type"`
+}
+
 func (n *CUCloudNotifier) Send(ctx context.Context, notification *Notification) error {
 	// CUCloud notification API (similar to Alibaba Cloud SMS pattern)
-	payload := map[string]interface{}{
-		"app_id":  n.appID,
-		"to":      notification.Recipient,
-		"subject": notification.Subject,
-		"content": notification.Content,
-		"type":    notification.Type,
+	payload := cucloudNotifyRequest{
+		AppID:   n.appID,
+		To:      notification.Recipient,
+		Subject: notification.Subject,
+		Content: notification.Content,
+		Type:    notification.Type,
 	}
 	body, err := json.Marshal(payload)
 	if err != nil {
