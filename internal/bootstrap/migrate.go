@@ -184,6 +184,8 @@ var legacySeedBootstrapAdminHashes = []string{
 // V34 notification_channel_bindings_notification_channel 落地通知与多渠道触达数据模型
 // （DBD-008 / DES-017 / ADR-041）：新增投递台账、模板与版本、事件目录、渠道策略、
 // 抑制与事件偏好等表，并为渠道绑定补状态机列与部分唯一约束。
+// V35 notification_deliveries_notification_suppressions 为通知投递台账与抑制表补
+// 支撑索引（只新增/重组索引并重授权，不改表列、不写数据），回滚即删除这些索引。
 //
 // 数据迁移链（version 自 1 起独立于结构链，kind=data 内按 version 升序；
 // 所有 structure 先跑完，再跑全部 data，由 sort.SliceStable 按 kind 优先度保证）:
@@ -233,6 +235,7 @@ var migrations = []db.Migration{
 	{Kind: db.KindStructure, Version: 32, Name: "casbin_users_admin_backfill", SQL: schemaDDLV32},
 	{Kind: db.KindStructure, Version: 33, Name: "access_lifecycle_agents", SQL: schemaDDLV33, DownSQL: schemaDownV33},
 	{Kind: db.KindStructure, Version: 34, Name: "notification_channel_bindings_notification_channel", SQL: schemaDDLV34, DownSQL: schemaDownV34},
+	{Kind: db.KindStructure, Version: 35, Name: "notification_deliveries_notification_suppressions", SQL: schemaDDLV35, DownSQL: schemaDownV35},
 	{Kind: db.KindData, Version: 1, Name: "guliangiam_seed_init", SQL: seedDML},
 	{Kind: db.KindData, Version: 2, Name: "admin_profile_enrich", SQL: dataEnrichV2},
 }

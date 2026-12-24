@@ -15,7 +15,11 @@
 #      改名后残留旧文件名即失败）
 #   4. 类别纯度：结构目录禁止数据写入语句；种子脚本禁止 DDL；每条种子 INSERT 必须带 ON CONFLICT
 #   5. 种子副本一致：db/seeds/*.sql 与 internal/bootstrap/seed_sql/ 同名文件 SHA-256 一致
-#   6. 嵌入覆盖：internal/bootstrap/migrate.go 的 go:embed 覆盖两个脚本目录下的每个 .sql
+#   6. 嵌入覆盖与注册集合对账：migrate.go 的 go:embed 覆盖 db/seeds 与 internal/bootstrap/seed_sql
+#      下的每个 .sql；且磁盘迁移集合（structure↔schema_sql、data↔seed_sql，以及
+#      db/postgresql↔schema_sql 双副本）必须与 migrate.go 的 migrations 切片按
+#      (kind,version,name) 精确一致——「文件与 go:embed 变量都在、却漏登记进切片」
+#      会让迁移在真实库上静默少跑（V35 缺口同型事故），此处必须阻塞。
 #   7. 账本单一写入者：guliangiam.schema_migrations 不得被声明式 Schema 声明，也不得在
 #      internal/platform/db/ 之外出现写入路径
 #   8. 活动 Schema 快照与迁移链连续，最新快照必须与 contracts/schema/*.yaml 字节一致
@@ -487,7 +491,7 @@ done
 
 echo ""
 # -------------------------------------------------------------------------- #
-echo -e "${YELLOW}[6/7] 嵌入覆盖检查${NC}"
+echo -e "${YELLOW}[6/7] 嵌入覆盖与注册集合对账检查${NC}"
 before=$VIOLATIONS
 BOOTSTRAP="internal/bootstrap/migrate.go"
 if [ ! -f "$BOOTSTRAP" ]; then
@@ -498,6 +502,13 @@ else
     grep -q "go:embed schema_sql/$base" "$BOOTSTRAP" || fail "$BOOTSTRAP 未嵌入 schema_sql/$base"
   done
   for src in $(collect "$SEED_DIR" 'V*.sql'); do
+    base=$(basename "$src")
+    grep -q "go:embed seed_sql/$base" "$BOOTSTRAP" || fail "$BOOTSTRAP 未嵌入 seed_sql/$base"
+  done
+  # data-enrich 版本（如 V2__admin_profile_enrich.sql）只存在于 SEED_EMBED_DIR、
+  # 没有 db/seeds 源文件；嵌入覆盖必须按 SEED_EMBED_DIR 自身再查一轮，否则该文件
+  # 漏加 go:embed 时上面的 db/seeds 循环无法发现。
+  for src in $(collect "$SEED_EMBED_DIR" 'V*.sql'); do
     base=$(basename "$src")
     grep -q "go:embed seed_sql/$base" "$BOOTSTRAP" || fail "$BOOTSTRAP 未嵌入 seed_sql/$base"
   done
@@ -520,8 +531,116 @@ else
     [ "$v" -le "$prev" ] && fail "$BOOTSTRAP 结构迁移声明未按版本升序：$v 出现在 $prev 之后"
     prev=$v
   done
+
+  # 注册集合对账：版本升序检查无法发现「磁盘文件与 embed 变量都在、但条目漏进
+  # migrations 切片」（V35 缺口：期望 35、实际 34，真实库静默少跑一个迁移）。
+  # 这里以 (kind,version) 为键，把磁盘文件集合与切片注册集合做精确双向对账，
+  # 并校验注册 Name 等于文件名描述符、db/postgresql 与 schema_sql 双副本同名。
+  registration_violations=$(python3 - <<'PY'
+import re
+from pathlib import Path
+
+BOOTSTRAP = Path("internal/bootstrap/migrate.go")
+text = BOOTSTRAP.read_text(encoding="utf-8")
+
+match = re.search(r"var migrations = \[\]db\.Migration\{(.*?)\n\}", text, re.S)
+if not match:
+    print("无法在 internal/bootstrap/migrate.go 定位 var migrations = []db.Migration{...} 声明块")
+    raise SystemExit(0)
+
+entry_re = re.compile(
+    r"\{\s*Kind:\s*db\.(KindStructure|KindData)\s*,\s*"
+    r"Version:\s*(\d+)\s*,\s*Name:\s*\"([^\"]+)\""
+)
+registered = {"structure": {}, "data": {}}
+for entry in entry_re.finditer(match.group(1)):
+    kind = "structure" if entry.group(1) == "KindStructure" else "data"
+    version = int(entry.group(2))
+    name = entry.group(3)
+    if version in registered[kind]:
+        print(
+            f"migrate.go 中 {kind} V{version} 重复注册："
+            f"{registered[kind][version]!r} 与 {name!r}"
+        )
+    registered[kind][version] = name
+
+
+def disk_versions(directory):
+    path = Path(directory)
+    if not path.is_dir():
+        return None
+    versions = {}
+    for sql in sorted(path.glob("V*.sql")):
+        file_match = re.match(r"V(\d+)__(.+)\.sql$", sql.name)
+        if file_match:
+            versions[int(file_match.group(1))] = (file_match.group(2), sql.name)
+    return versions
+
+
+def reconcile(kind, directory, disk):
+    if disk is None:
+        print(f"磁盘迁移目录缺失：{directory}")
+        return
+    for version, (descriptor, filename) in sorted(disk.items()):
+        name = registered[kind].get(version)
+        if name is None:
+            print(
+                f"磁盘 {kind} 迁移 {filename} 未在 internal/bootstrap/migrate.go 的 "
+                "migrations 切片注册（go:embed 存在也不会执行；V35 缺口同型）"
+            )
+        elif name != descriptor:
+            print(
+                f"{kind} V{version} 注册 Name={name!r} 与磁盘文件名描述符 "
+                f"{descriptor!r} 不一致（{directory}/{filename}）"
+            )
+    for version, name in sorted(registered[kind].items()):
+        if version not in disk:
+            print(
+                f"migrate.go 注册了 {kind} V{version}（Name={name!r}），但 "
+                f"{directory}/V{version}__*.sql 磁盘文件不存在（幽灵注册）"
+            )
+
+
+structure_disk = disk_versions("internal/bootstrap/schema_sql")
+data_disk = disk_versions("internal/bootstrap/seed_sql")
+pg_disk = disk_versions("db/postgresql")
+
+reconcile("structure", "internal/bootstrap/schema_sql", structure_disk)
+reconcile("data", "internal/bootstrap/seed_sql", data_disk)
+
+if pg_disk is None:
+    print("磁盘迁移目录缺失：db/postgresql")
+elif structure_disk is not None:
+    only_pg = sorted(set(pg_disk) - set(structure_disk))
+    only_embed = sorted(set(structure_disk) - set(pg_disk))
+    for version in only_pg:
+        print(
+            f"db/postgresql 有 structure V{version}（{pg_disk[version][1]}）"
+            "但 internal/bootstrap/schema_sql 缺少同名副本"
+        )
+    for version in only_embed:
+        print(
+            f"internal/bootstrap/schema_sql 有 structure V{version}"
+            f"（{structure_disk[version][1]}）但 db/postgresql 缺少同名副本"
+        )
+    for version in sorted(set(pg_disk) & set(structure_disk)):
+        if pg_disk[version][1] != structure_disk[version][1]:
+            print(
+                f"structure V{version} 双副本文件名不一致："
+                f"db/postgresql/{pg_disk[version][1]} vs "
+                f"internal/bootstrap/schema_sql/{structure_disk[version][1]}"
+            )
+PY
+) || fail "注册集合对账 Python 检查执行失败"
+  if [ -z "$registration_violations" ]; then
+    pass "磁盘迁移文件集合与 migrate.go 注册集合精确一致（kind/version/name；V2+ rollback 配对由 [2/7] 强制）"
+  else
+    while IFS= read -r line; do
+      [ -n "$line" ] && fail "$line"
+    done <<< "$registration_violations"
+  fi
 fi
-[ "$VIOLATIONS" -eq "$before" ] && pass "全部迁移脚本已嵌入且声明有序"
+[ "$VIOLATIONS" -eq "$before" ] && pass "全部迁移脚本已嵌入、声明有序且与注册集合一致"
 
 echo ""
 # -------------------------------------------------------------------------- #
