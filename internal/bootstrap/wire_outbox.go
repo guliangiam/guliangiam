@@ -187,8 +187,8 @@ func wireOutboxDeps(ctx context.Context, pool *pgxpool.Pool, mysqlDB *sql.DB, dr
 	}
 	outboxWorker := platformoutbox.NewWorker(
 		platformRepo, outboxRegistry, "main",
-		platformoutbox.WithPollInterval(5*time.Second),
-		platformoutbox.WithBackoff(time.Second, 32*time.Second),
+		platformoutbox.WithPollInterval(platformoutbox.DefaultPollInterval),
+		platformoutbox.WithBackoff(platformoutbox.DefaultBackoffBase, platformoutbox.DefaultBackoffCap),
 		platformoutbox.WithDeliveryObserver(newAuditSyslogObserver(uowSyslogProviderLookup{uow: unitOfWork})),
 	)
 	outboxWorker.Start(ctx)

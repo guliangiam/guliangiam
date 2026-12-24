@@ -2,14 +2,18 @@
 # ============================================================
 # GuliangIAM Docker Entrypoint
 #
-# One-click deployment flow:
+# Startup flow:
 #   1. Wait for PostgreSQL to become available (port 5432)
-#   2. Run structure migration (auto when AUTO_MIGRATE=true or APP_ENV != production)
-#   3. Run seed import (auto when AUTO_SEED=true or APP_ENV != production)
+#   2. Structure migration is NOT run by default; only when AUTO_MIGRATE is
+#      truthy (true/1/yes/on). The server binary additionally accepts
+#      -migrate (flag > env > default-off); this entrypoint does not parse it.
+#   3. Seed import is NOT run by default; only when AUTO_SEED is truthy, and
+#      AUTO_SEED implies AUTO_MIGRATE. The server binary additionally accepts
+#      -seed (flag > env > default-off).
 #   4. Exec the server
 #
 # Production (APP_ENV=production):
-#   - AUTO_MIGRATE and AUTO_SEED are ignored here
+#   - AUTO_MIGRATE and AUTO_SEED are ignored here (always skip auto migrate/seed)
 #   - Migration MUST be done via an explicit Job or a one-off container that
 #     bypasses this entrypoint and invokes /app/migrate directly:
 #       docker compose run --rm --no-deps --entrypoint /app/migrate app up --seed
@@ -100,11 +104,12 @@ fi
 
 wait_for_db
 
-# ---------- Auto-Migration (non-production only, or when explicitly enabled) ----------
+# ---------- Auto-Migration / Auto-Seed (default off; explicit truthy env only) ----------
 
 app_env="${APP_ENV:-development}"
 
-# Production guard: never auto-migrate/auto-seed in production
+# Production guard: never auto-migrate/auto-seed in production, even if the
+# explicit env switches are set; use the standalone migrate Job instead.
 if [[ "${app_env}" == "production" ]]; then
     log "APP_ENV=production — skipping auto-migration/seed (use explicit Job)"
 else

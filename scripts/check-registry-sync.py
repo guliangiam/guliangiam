@@ -238,6 +238,57 @@ def check_outbox_params():
                set(outbox_sm.get("terminal", [])) == {"succeeded", "dead"},
                f"terminal = {outbox_sm.get('terminal')}")
 
+    # GAP-O-02：Worker 调参单一事实源。两处生产装配（主进程组合根与独立
+    # outbox-worker 进程）必须复用 internal/platform/outbox 导出的默认常量，
+    # 不得再次各自硬编码轮询/退避字面量。
+    # 注意：outbox.yaml 登记的 poll=500ms / batch=100 是运维推荐 profile，
+    # 其 OUTBOX_* 环境变量尚未登记进 env.yaml、无代码消费方；与代码内置默认
+    # 5s/10 的口径差异属待授权契约/运维项，不在此判失实，这里只锁定“代码侧
+    # 两个装配点不得再分叉”。max_attempts 是入队行字段而非 Worker 参数。
+    worker_go = ROOT / "internal/platform/outbox/worker.go"
+    if worker_go.exists():
+        worker_text = worker_go.read_text(encoding="utf-8")
+        for const_name in ("DefaultPollInterval", "DefaultLockTTL", "DefaultBatchSize",
+                           "DefaultBackoffBase", "DefaultBackoffCap"):
+            _check(
+                f"outbox worker 导出默认常量 {const_name}",
+                re.search(rf"(?m)^\s*{const_name}\s*=", worker_text) is not None,
+                "internal/platform/outbox/worker.go 缺少共享默认常量",
+            )
+
+    assembly_sites = (
+        "internal/bootstrap/wire_outbox.go",
+        "cmd/outbox-worker/main.go",
+    )
+    literal_poll_re = re.compile(r"WithPollInterval\(\s*[\d.]+\s*\*\s*time\.(?:Millisecond|Second)")
+    literal_backoff_re = re.compile(r"WithBackoff\(\s*[\d.]+\s*\*\s*time\.")
+    for rel in assembly_sites:
+        site = ROOT / rel
+        if not site.exists():
+            _check(f"{rel} 存在", False, "装配文件缺失")
+            continue
+        text = site.read_text(encoding="utf-8")
+        _check(
+            f"{rel} 复用 outbox.DefaultPollInterval",
+            "outbox.DefaultPollInterval" in text,
+            "应引用 platformoutbox.DefaultPollInterval 而非内联轮询字面量",
+        )
+        _check(
+            f"{rel} 复用 outbox.DefaultBackoffBase/Cap",
+            "outbox.DefaultBackoffBase" in text and "outbox.DefaultBackoffCap" in text,
+            "应引用 platformoutbox.DefaultBackoffBase/DefaultBackoffCap",
+        )
+        _check(
+            f"{rel} 不硬编码 WithPollInterval 时长字面量",
+            literal_poll_re.search(text) is None,
+            "轮询时长字面量必须收敛到 outbox.DefaultPollInterval（GAP-O-02）",
+        )
+        _check(
+            f"{rel} 不硬编码 WithBackoff 时长字面量",
+            literal_backoff_re.search(text) is None,
+            "退避时长字面量必须收敛到 outbox.DefaultBackoff*（GAP-O-02）",
+        )
+
 
 # ── 4. 开放项标识必须登记 ──────────────────────────────────────────────────
 
@@ -810,6 +861,185 @@ def check_events_registry():
     _check("events.yaml 兼容别名登记且目标存在", not alias_bad, f"异常: {alias_bad or 'none'}")
 
 
+# ── 11b-bis. 动态拼接事件键（"prefix." + stateVar）后缀可推导 ─────────────
+#
+# GAP-D-03：旧的事件字面量提取只识别完整字符串，`"dsar.request." + current.State`
+# 这类动态键对门禁完全不可见，导致 verifying/in_progress 等未登记事件长期漏网。
+# 这里要求每个“事件字段上下文内的点分前缀拼接”都登记后缀枚举来源，把后缀闭集
+# 推导出来与 events.yaml 双向核对；已识别但待契约裁决的键进入棘轮基线（只减不增）。
+
+# 事件/审计字段赋值行内的动态拼接：Action/EventType/eventType/action: "p." + expr
+_EVENT_DYNAMIC_FIELD_RE = re.compile(
+    r'(?:Action|EventType|eventType|action):\s*"([a-z][a-z0-9_]*(?:\.[a-z0-9_]+)*\.)"'
+    r'\s*\+\s*([A-Za-z_][A-Za-z0-9_.]*)'
+)
+# 任意位置的点分前缀拼接（用于 embedAudit(...) 位置实参的括号区间内扫描）
+_EVENT_DYNAMIC_CONCAT_RE = re.compile(
+    r'"([a-z][a-z0-9_]*(?:\.[a-z0-9_]+)*\.)"\s*\+\s*([A-Za-z_][A-Za-z0-9_.]*)'
+)
+
+# 动态事件前缀（含尾点）→ 后缀闭集来源：(Go 包目录相对 ROOT, 包内 []string 切片变量)。
+# 新增动态事件拼接点必须在此登记可推导的枚举来源，否则检查 FAIL。
+DYNAMIC_EVENT_SUFFIX_ENUMS = {
+    "dsar.request.": ("internal/domain/privacy", "states"),
+}
+
+# 棘轮基线：已识别但契约裁决（JD-12 事件键策略：稳定键 vs 逐态登记）未完成的
+# 可推导动态事件键。只允许随 events.yaml 登记/代码改稳定键而减少；出现基线外的
+# 未登记键必须先完成契约动作，不得直接追加基线。每条必须写明 GAP/裁决依据。
+DYNAMIC_EVENT_UNREGISTERED_BASELINE = {
+    "dsar.request.received": "GAP-D-03/JD-12: states 枚举超集的保守推导；created 迁移实际使用 dsar.request.created 稳定键",
+    "dsar.request.verifying": "GAP-D-03/JD-12: 迁移事件按 current.State 动态拼接，待稳定键或逐态登记裁决",
+    "dsar.request.in_progress": "GAP-D-03/JD-12: 同 verifying",
+}
+
+_GO_CONST_NAME_VALUE_RE = re.compile(
+    r'\b([A-Z][A-Za-z0-9_]*)\s*(?:[A-Za-z0-9_.\[\]]+\s*)?=\s*"((?:[^"\\]|\\.)*)"'
+)
+_GO_STRING_SLICE_RE_TEMPLATE = r'\b{name}\s*(?:\[[^\]]*\])?=\s*\[\]string\{{(.*?)\}}'
+
+
+def extract_dynamic_event_concats(text: str) -> list[tuple[str, str]]:
+    """提取单个 Go 源文本中事件字段上下文内的动态拼接 (prefix, expr)。
+
+    仅匹配 Action/EventType/eventType/action 字段赋值，避免把 tracing span、
+    SQL schema 限定等无关的 "x." + y 拼接误判为事件。
+    """
+    return [(m.group(1), m.group(2)) for m in _EVENT_DYNAMIC_FIELD_RE.finditer(text)]
+
+
+def extract_dynamic_concats_in_args(text: str) -> list[tuple[str, str]]:
+    """提取任意文本区间内的点分前缀拼接（供 embedAudit 实参区间复用）。"""
+    return [(m.group(1), m.group(2)) for m in _EVENT_DYNAMIC_CONCAT_RE.finditer(text)]
+
+
+def parse_go_string_slice(package_dir: Path, var_name: str) -> set[str]:
+    """解析同包非测试 Go 源中的包级 []string 切片，返回其字符串值闭集。
+
+    切片元素可为字符串字面量或同包常量标识符；常量支持 `C = "x"` 与
+    `C Type = "x"` 两种声明。无法解析的标识符忽略（调用方拿到的是保守闭集，
+    不会产生虚构值）。
+    """
+    if not package_dir.exists():
+        return set()
+    texts = []
+    for path in sorted(package_dir.glob("*.go")):
+        if path.name.endswith("_test.go"):
+            continue
+        try:
+            texts.append(path.read_text(encoding="utf-8", errors="ignore"))
+        except OSError:
+            continue
+    joined = "\n".join(texts)
+    const_values = {name: value for name, value in _GO_CONST_NAME_VALUE_RE.findall(joined)}
+    match = re.search(
+        _GO_STRING_SLICE_RE_TEMPLATE.format(name=re.escape(var_name)), joined, re.S
+    )
+    if not match:
+        return set()
+    values: set[str] = set()
+    for entry in match.group(1).split(","):
+        token = entry.strip()
+        if not token:
+            continue
+        literal = re.fullmatch(r'"((?:[^"\\]|\\.)*)"', token)
+        if literal:
+            values.add(literal.group(1))
+        elif token in const_values:
+            values.add(const_values[token])
+    return values
+
+
+def evaluate_dynamic_event_contract(
+    sites: list[tuple[str, int, str, str]],
+    enum_values_by_prefix: dict[str, set[str]],
+    registered: set[str],
+    baseline: set[str],
+) -> dict:
+    """纯函数裁决动态事件契约，便于单测构造：
+
+    返回 unmapped_prefixes（未登记枚举来源的事件前缀）、new_unregistered
+    （推导出来但未登记且不在棘轮基线）、stale_baseline（基线中已不可推导）、
+    derived（前缀→完整事件键集合）。
+    """
+    unmapped = sorted({
+        f"{rel}:{line} {prefix}+{expr}"
+        for rel, line, prefix, expr in sites
+        if prefix not in enum_values_by_prefix
+    })
+    derived: dict[str, set[str]] = {}
+    for _rel, _line, prefix, _expr in sites:
+        values = enum_values_by_prefix.get(prefix)
+        if not values:
+            continue
+        derived.setdefault(prefix, set()).update(prefix + value for value in values)
+    all_derived = set().union(*derived.values()) if derived else set()
+    new_unregistered = sorted(e for e in all_derived if e not in registered and e not in baseline)
+    stale_baseline = sorted(e for e in baseline if e not in all_derived)
+    return {
+        "unmapped": unmapped,
+        "new_unregistered": new_unregistered,
+        "stale_baseline": stale_baseline,
+        "derived": derived,
+    }
+
+
+def _dynamic_event_sites() -> list[tuple[str, int, str, str]]:
+    """扫描 internal/**/*.go（跳过测试），返回 (相对路径, 行号, 前缀, 表达式)。"""
+    sites: list[tuple[str, int, str, str]] = []
+    for path in (ROOT / "internal").rglob("*.go"):
+        if path.name.endswith("_test.go"):
+            continue
+        text = path.read_text(encoding="utf-8", errors="ignore")
+        rel = str(path.relative_to(ROOT))
+        for match in _EVENT_DYNAMIC_FIELD_RE.finditer(text):
+            line = text.count("\n", 0, match.start()) + 1
+            sites.append((rel, line, match.group(1), match.group(2)))
+        # embedAudit*(...) 位置实参里的动态拼接（无字段前缀）。
+        for call in _EMBED_AUDIT_CALL_RE.finditer(text):
+            args = _balanced_call_args(text, call.end() - 1)
+            args_offset = call.end() - 1
+            for match in _EVENT_DYNAMIC_CONCAT_RE.finditer(args):
+                abs_pos = args_offset + match.start()
+                line = text.count("\n", 0, abs_pos) + 1
+                sites.append((rel, line, match.group(1), match.group(2)))
+    return sites
+
+
+def check_dynamic_event_concats():
+    """动态拼接事件键必须可由登记的枚举来源推导，并与 events.yaml/棘轮基线核对。"""
+    data = _load_yaml("contracts/registries/events.yaml")
+    domains = data.get("domains") or {}
+    registered = {e for values in domains.values() for e in values}
+    domain_names = set(domains.keys())
+
+    all_sites = _dynamic_event_sites()
+    # 只裁决首段属于已登记事件域的拼接，避免把非事件拼接纳入事件契约。
+    event_sites = [s for s in all_sites if s[2].split(".", 1)[0] in domain_names]
+
+    enum_values_by_prefix: dict[str, set[str]] = {}
+    for prefix, (pkg_rel, var_name) in DYNAMIC_EVENT_SUFFIX_ENUMS.items():
+        enum_values_by_prefix[prefix] = parse_go_string_slice(ROOT / pkg_rel, var_name)
+
+    verdict = evaluate_dynamic_event_contract(
+        event_sites, enum_values_by_prefix, registered,
+        set(DYNAMIC_EVENT_UNREGISTERED_BASELINE),
+    )
+    _check("动态事件拼接点均登记后缀枚举来源",
+           not verdict["unmapped"],
+           f"未登记来源: {verdict['unmapped'] or 'none'}")
+    _check("动态事件推导键均已登记 events.yaml 或在棘轮基线",
+           not verdict["new_unregistered"],
+           f"未登记且未基线: {verdict['new_unregistered'] or 'none'}")
+    _check("动态事件棘轮基线无过期条目（修复后应删除）",
+           not verdict["stale_baseline"],
+           f"过期基线: {verdict['stale_baseline'] or 'none'}")
+    if event_sites:
+        print(f"INFO: 动态事件拼接点 {len(event_sites)} 处，"
+              f"推导键 {sorted(e for keys in verdict['derived'].values() for e in keys)}；"
+              f"棘轮基线 {sorted(DYNAMIC_EVENT_UNREGISTERED_BASELINE)}")
+
+
 # ── 11c. lifecycle.yaml — 数据生命周期基本结构 ────────────────────────────
 
 def check_lifecycle_registry():
@@ -1246,6 +1476,7 @@ if __name__ == "__main__":
         check_slo_registry,
         check_limits_registry,
         check_events_registry,
+        check_dynamic_event_concats,
         check_dr_registry,
         check_lifecycle_registry,
         check_permissions_registry,

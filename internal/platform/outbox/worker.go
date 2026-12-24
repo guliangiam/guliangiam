@@ -48,12 +48,35 @@ type Worker struct {
 	done   chan struct{}
 }
 
+// Worker 内置默认调参（GAP-O-02）。
+//
+// 组合根 internal/bootstrap/wire_outbox.go（主进程）与 cmd/outbox-worker/main.go
+// （独立进程）必须复用同一组常量，禁止两处各自硬编码轮询/退避字面量，避免装配
+// 漂移。NewWorker 的零值默认也引用本组常量，保证“不显式传 Option”与“显式引用
+// 默认常量”两条构造路径等价。
+//
+// 契约口径差异（待授权对齐，勿在代码侧单方面改值）：contracts/registries/outbox.yaml
+// 登记的 poll=500ms、batch=100 是运维推荐 profile（并给出 OUTBOX_POLL_INTERVAL_MS /
+// OUTBOX_BATCH_SIZE 环境变量名），但这些变量当前未登记进 contracts/registries/env.yaml，
+// 也没有任何 Go 代码消费，.env 示例与部署文件同样未设置；代码内置默认仍为 5s/10。
+// 另：max_attempts 不是 Worker 级参数，而是每条 outbox 消息的入队字段
+// （OutboxItem.MaxAttempts，DDL 列 DEFAULT 12），Worker 只按行内快照判定死信。
+// 把代码默认改为注册表 profile 或接线 env 会改变生产 DB 压力/投递延迟，需运维负责人
+// 确认并同步 env/outbox 注册表（GAP-O-02 剩余项）。
+const (
+	DefaultPollInterval = 5 * time.Second
+	DefaultLockTTL      = 30 * time.Second
+	DefaultBatchSize    = 10
+	DefaultBackoffBase  = time.Second
+	DefaultBackoffCap   = 32 * time.Second
+)
+
 // NewWorker 构造 Worker。参数：
 //   - workerID: 唯一名（用于 locked_by 列，多 worker 时区分）
-//   - pollInt: 轮询间隔（默认 5s）
-//   - lockTTL: 租约时长（默认 30s，超过则认为 worker 崩溃，租约超时后行会被下一轮 pickup）
-//   - batchSize: 每次最多取多少（默认 10）
-//   - backoffBase/Cap: 指数退避基准/上限（默认 1s / 32s）
+//   - pollInt: 轮询间隔（默认 DefaultPollInterval=5s）
+//   - lockTTL: 租约时长（默认 DefaultLockTTL=30s，超过则认为 worker 崩溃，租约超时后行会被下一轮 pickup）
+//   - batchSize: 每次最多取多少（默认 DefaultBatchSize=10）
+//   - backoffBase/Cap: 指数退避基准/上限（默认 DefaultBackoffBase=1s / DefaultBackoffCap=32s）
 func NewWorker(
 	repo Repository,
 	registry DeliveryHandlerRegistry,
@@ -64,11 +87,11 @@ func NewWorker(
 		repo:        repo,
 		registry:    registry,
 		workerID:    workerID,
-		pollInt:     5 * time.Second,
-		lockTTL:     30 * time.Second,
-		batchSize:   10,
-		backoffBase: time.Second,
-		backoffCap:  32 * time.Second,
+		pollInt:     DefaultPollInterval,
+		lockTTL:     DefaultLockTTL,
+		batchSize:   DefaultBatchSize,
+		backoffBase: DefaultBackoffBase,
+		backoffCap:  DefaultBackoffCap,
 		log:         slog.Default(),
 		done:        make(chan struct{}),
 	}
@@ -76,7 +99,7 @@ func NewWorker(
 		opt(w)
 	}
 	if w.batchSize < 1 {
-		w.batchSize = 10
+		w.batchSize = DefaultBatchSize
 	}
 	// BE-E-11：单项超时 × batch 必须 < 租约 TTL，否则串行投递还没跑完
 	// 租约就过期，行会被其他 worker 重复领取。默认均分租约；显式配置

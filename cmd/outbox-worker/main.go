@@ -93,8 +93,8 @@ func run() int {
 		outboxRepo,
 		outboxRegistry,
 		workerID,
-		platformoutbox.WithPollInterval(5*time.Second),
-		platformoutbox.WithBackoff(time.Second, 32*time.Second),
+		platformoutbox.WithPollInterval(platformoutbox.DefaultPollInterval),
+		platformoutbox.WithBackoff(platformoutbox.DefaultBackoffBase, platformoutbox.DefaultBackoffCap),
 	)
 
 	// ⚠️ TenantFilterSystem 注入：

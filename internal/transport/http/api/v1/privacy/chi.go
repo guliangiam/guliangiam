@@ -28,33 +28,9 @@ func RegisterChiRoutes(router chi.Router, handler Handler) {
 		_, _ = w.Write(lines)
 	})
 
-	router.Get("/api/v1/privacy/dsar", func(w http.ResponseWriter, r *http.Request) {
-		page, pageSize, offset := pageFrom(r)
-		responses, total, err := handler.List(r.Context(), orgFrom(r), pageSize, offset)
-		if err != nil {
-			route.WriteError(w, r, err)
-			return
-		}
-		// envelope 回显页码/页大小（page/pageSize），不能把仓储用的
-		// (limit, offset) 位置透传给 NewListResponse——其签名是
-		// (items, page, pageSize, total)，错位会导致 page.page=limit、
-		// page.pageSize=offset。
-		route.WriteJSON(w, http.StatusOK, presenter.NewListResponse(responses, page, pageSize, total))
-	})
-
-	router.Post("/api/v1/privacy/dsar", func(w http.ResponseWriter, r *http.Request) {
-		var request CreateDsarRequest
-		if err := route.DecodeJSON(r, &request); err != nil {
-			route.WriteError(w, r, err)
-			return
-		}
-		response, err := handler.Create(r.Context(), orgFrom(r), actorFrom(r), request)
-		if err != nil {
-			route.WriteError(w, r, err)
-			return
-		}
-		route.WriteJSON(w, http.StatusCreated, response)
-	})
+	// DSAR 根集合 GET（分页/筛选/排序）与 POST（创建）在独立文件注册，
+	// 以便 OpenAPI 生成器把 query 参数精确归属到该 pattern。
+	registerDsarRootRoutes(router, handler)
 
 	router.Get("/api/v1/privacy/consents", func(w http.ResponseWriter, r *http.Request) {
 		// subjectId 是可选的：缺省按租户列出同意记录（F7）。limit / pageSize 都是

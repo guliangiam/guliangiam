@@ -2,6 +2,7 @@ package privacy
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"time"
 
@@ -33,6 +34,9 @@ type fakeDsarRepo struct {
 	overdueLimit     int
 	listLimit        int
 	listOffset       int
+	listFilter       domain.DsarListFilter
+	listSortField    string
+	listSortOrder    string
 	getErr           error
 	createErr        error
 	updateErr        error
@@ -89,14 +93,38 @@ func (f *fakeDsarRepo) ListOverdue(ctx context.Context, now time.Time, limit int
 	return f.overdue, nil
 }
 
-func (f *fakeDsarRepo) ListByOrganization(ctx context.Context, organizationID string, limit, offset int) ([]*domain.DsarRequest, int64, error) {
+func (f *fakeDsarRepo) ListByOrganization(
+	ctx context.Context,
+	organizationID string,
+	filter domain.DsarListFilter,
+	sortField, sortOrder string,
+	limit, offset int,
+) ([]*domain.DsarRequest, int64, error) {
 	f.listLimit = limit
 	f.listOffset = offset
+	f.listFilter = filter
+	f.listSortField = sortField
+	f.listSortOrder = sortOrder
 	items := make([]*domain.DsarRequest, 0, len(f.stored))
 	for _, request := range f.stored {
-		if request.OrganizationID == organizationID {
-			items = append(items, request)
+		if request.OrganizationID != organizationID {
+			continue
 		}
+		if filter.State != "" && request.State != filter.State {
+			continue
+		}
+		if filter.RequestType != "" && request.RequestType != filter.RequestType {
+			continue
+		}
+		if filter.SubjectType != "" && request.SubjectType != filter.SubjectType {
+			continue
+		}
+		if filter.Keyword != "" &&
+			!strings.Contains(request.SubjectID, filter.Keyword) &&
+			!strings.Contains(request.ID, filter.Keyword) {
+			continue
+		}
+		items = append(items, request)
 	}
 	return items, int64(len(items)), nil
 }
@@ -298,7 +326,7 @@ func TestService_ListAndGet(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	items, total, err := svc.List(context.Background(), "org-1", 0, -1)
+	items, total, err := svc.List(context.Background(), ListDsarQuery{OrganizationID: "org-1", Limit: 0, Offset: -1})
 	require.NoError(t, err)
 	assert.Len(t, items, 1)
 	assert.Equal(t, int64(1), total)
@@ -314,6 +342,90 @@ func TestService_ListAndGet(t *testing.T) {
 	var appErr *apperrors.Error
 	require.ErrorAs(t, err, &appErr)
 	assert.Equal(t, apperrors.CodeNotFound, appErr.Code)
+}
+
+// TestService_List_FilterPassThrough 钉死筛选/排序参数从查询对象到仓储的传递，
+// 以及仓储 fake 按闭集筛选后的 total 语义。
+func TestService_List_FilterPassThrough(t *testing.T) {
+	now := time.Date(2026, 12, 24, 9, 0, 0, 0, time.UTC)
+	repo := newFakeDsarRepo()
+	svc, _ := newDSARService(repo, now)
+	repo.stored["dsar-open"] = &domain.DsarRequest{
+		ID: "dsar-open", OrganizationID: "org-1", SubjectType: domain.SubjectTypeUser,
+		SubjectID: "alice", RequestType: domain.RequestTypeAccess, State: domain.StateReceived,
+	}
+	repo.stored["dsar-done"] = &domain.DsarRequest{
+		ID: "dsar-done", OrganizationID: "org-1", SubjectType: domain.SubjectTypeUser,
+		SubjectID: "bob", RequestType: domain.RequestTypeErase, State: domain.StateFulfilled,
+	}
+	repo.stored["dsar-other-org"] = &domain.DsarRequest{
+		ID: "dsar-x", OrganizationID: "org-2", SubjectType: domain.SubjectTypeUser,
+		SubjectID: "alice", RequestType: domain.RequestTypeAccess, State: domain.StateReceived,
+	}
+
+	items, total, err := svc.List(context.Background(), ListDsarQuery{
+		OrganizationID: "org-1",
+		State:          "received",
+		RequestType:    "access",
+		SubjectType:    "user",
+		Keyword:        "alice",
+		SortField:      "createdAt",
+		SortOrder:      "asc",
+		Limit:          10,
+	})
+	require.NoError(t, err)
+	assert.Len(t, items, 1)
+	assert.Equal(t, int64(1), total)
+	assert.Equal(t, "received", repo.listFilter.State)
+	assert.Equal(t, "access", repo.listFilter.RequestType)
+	assert.Equal(t, "user", repo.listFilter.SubjectType)
+	assert.Equal(t, "alice", repo.listFilter.Keyword)
+	assert.Equal(t, "createdAt", repo.listSortField)
+	assert.Equal(t, "asc", repo.listSortOrder)
+	assert.Equal(t, 10, repo.listLimit)
+}
+
+// TestService_List_InvalidFiltersAre422 钉死非法枚举/超长关键字在开启事务前
+// 以 422 + 字段元数据拒绝，且不调用仓储。
+func TestService_List_InvalidFiltersAre422(t *testing.T) {
+	now := time.Date(2026, 12, 24, 9, 0, 0, 0, time.UTC)
+	for _, tc := range []struct {
+		name  string
+		query ListDsarQuery
+		field string
+	}{
+		{"bad state", ListDsarQuery{OrganizationID: "org-1", State: "nope"}, "state"},
+		{"bad requestType", ListDsarQuery{OrganizationID: "org-1", RequestType: "delete"}, "requestType"},
+		{"bad subjectType", ListDsarQuery{OrganizationID: "org-1", SubjectType: "agent"}, "subjectType"},
+		{"keyword too long", ListDsarQuery{OrganizationID: "org-1", Keyword: strings.Repeat("k", 101)}, "keyword"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			repo := newFakeDsarRepo()
+			svc, _ := newDSARService(repo, now)
+			_, _, err := svc.List(context.Background(), tc.query)
+			require.Error(t, err)
+			var appErr *apperrors.Error
+			require.ErrorAs(t, err, &appErr)
+			assert.Equal(t, apperrors.CodeUnprocessableEntity, appErr.Code)
+			// 校验发生在事务/仓储调用之前：仓储记录保持零值。
+			assert.Empty(t, repo.listFilter.State)
+			assert.Zero(t, repo.listLimit)
+			meta, ok := appErr.Meta["field"].(string)
+			if assert.True(t, ok, "error meta should carry field: %+v", appErr.Meta) {
+				assert.Equal(t, tc.field, meta)
+			}
+		})
+	}
+}
+
+// TestService_List_RequiresOrganization 保留租户来源前置校验。
+func TestService_List_RequiresOrganization(t *testing.T) {
+	now := time.Date(2026, 12, 24, 9, 0, 0, 0, time.UTC)
+	repo := newFakeDsarRepo()
+	svc, _ := newDSARService(repo, now)
+	_, _, err := svc.List(context.Background(), ListDsarQuery{})
+	require.Error(t, err)
+	assert.Equal(t, apperrors.CodeInvalidArgument, apperrors.FromError(err).Code)
 }
 
 func TestService_Export_FulfilledAccessRequest(t *testing.T) {
