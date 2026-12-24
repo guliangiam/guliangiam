@@ -6,12 +6,56 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"regexp"
 	"time"
 
 	ssrf "github.com/guliangiam/guliangiam/internal/platform/ssrf"
 
 	apperrors "github.com/guliangiam/guliangiam/internal/platform/errors"
 )
+
+// weComSecretRedaction replaces credential values in error text.
+const weComSecretRedaction = "[REDACTED]"
+
+// weComSecretQueryPattern matches the credential query parameters WeCom uses
+// (corpid/corpsecret on gettoken, access_token on every directory call). A
+// transport error such as *url.Error embeds the full request URL, so without
+// redaction the long-lived corpsecret or a live access token would reach logs,
+// syncer error rows and API responses.
+var weComSecretQueryPattern = regexp.MustCompile(`(?i)((?:corpid|corpsecret|access_token)=)([^&\s"']*)`)
+
+// weComSecretJSONPattern covers the same credential names in JSON error/body
+// fragments that may be embedded in an error chain.
+var weComSecretJSONPattern = regexp.MustCompile(`(?i)("(?:corpid|corpsecret|access_token)"\s*:\s*")([^"]*)(")`)
+
+// redactWeComSecrets removes corpid/corpsecret/access_token values from a
+// message while keeping the parameter names so operators can still tell which
+// credential was involved.
+func redactWeComSecrets(raw string) string {
+	if raw == "" {
+		return raw
+	}
+	redacted := weComSecretQueryPattern.ReplaceAllString(raw, "${1}"+weComSecretRedaction)
+	redacted = weComSecretJSONPattern.ReplaceAllString(redacted, "${1}"+weComSecretRedaction+"${3}")
+	return redacted
+}
+
+// weComSanitizedError keeps the original error in the chain (errors.Is/As
+// still work) while rendering a redacted message through apperrors.Error().
+type weComSanitizedError struct {
+	err error
+}
+
+func (e weComSanitizedError) Error() string {
+	if e.err == nil {
+		return ""
+	}
+	return redactWeComSecrets(e.err.Error())
+}
+
+func (e weComSanitizedError) Unwrap() error {
+	return e.err
+}
 
 // WeComSyncer syncs users and groups from WeCom (WeChat Work).
 type WeComSyncer struct{}
@@ -79,13 +123,14 @@ func (s *WeComSyncer) getWeComAccessToken(ctx context.Context, config *SyncerCon
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), http.NoBody)
 	if err != nil {
-		return "", apperrors.WrapInternalf(err, "wecom syncer create token request")
+		return "", apperrors.WrapInternalf(weComSanitizedError{err: err}, "wecom syncer create token request")
 	}
 
 	client := wecomHTTPClient(10 * time.Second)
 	resp, err := client.Do(req)
 	if err != nil {
-		return "", apperrors.WrapInternalf(err, "wecom syncer get token")
+		// *url.Error renders the full URL including corpid/corpsecret.
+		return "", apperrors.WrapInternalf(weComSanitizedError{err: err}, "wecom syncer get token")
 	}
 	defer resp.Body.Close()
 
@@ -100,7 +145,7 @@ func (s *WeComSyncer) getWeComAccessToken(ctx context.Context, config *SyncerCon
 	}
 
 	if tokenResp.ErrCode != 0 {
-		return "", apperrors.NewInternalf("wecom syncer token error: code=%d, msg=%s", tokenResp.ErrCode, tokenResp.ErrMsg)
+		return "", apperrors.NewInternalf("wecom syncer token error: code=%d, msg=%s", tokenResp.ErrCode, redactWeComSecrets(tokenResp.ErrMsg))
 	}
 
 	return tokenResp.AccessToken, nil
@@ -317,14 +362,15 @@ func (s *WeComSyncer) listDepartments(ctx context.Context, token string, config 
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), http.NoBody)
 	if err != nil {
-		errors = append(errors, fmt.Sprintf("wecom create dept list request: %v", err))
+		errors = append(errors, fmt.Sprintf("wecom create dept list request: %s", redactWeComSecrets(err.Error())))
 		return allDepts, errors
 	}
 
 	client := wecomHTTPClient(10 * time.Second)
 	resp, err := client.Do(req)
 	if err != nil {
-		errors = append(errors, fmt.Sprintf("wecom dept list request: %v", err))
+		// The request URL carries access_token; never persist it in Errors.
+		errors = append(errors, fmt.Sprintf("wecom dept list request: %s", redactWeComSecrets(err.Error())))
 		return allDepts, errors
 	}
 
@@ -342,7 +388,7 @@ func (s *WeComSyncer) listDepartments(ctx context.Context, token string, config 
 	}
 
 	if deptResp.ErrCode != 0 {
-		errors = append(errors, fmt.Sprintf("wecom dept list error: code=%d, msg=%s", deptResp.ErrCode, deptResp.ErrMsg))
+		errors = append(errors, fmt.Sprintf("wecom dept list error: code=%d, msg=%s", deptResp.ErrCode, redactWeComSecrets(deptResp.ErrMsg)))
 		return allDepts, errors
 	}
 
@@ -397,14 +443,15 @@ func (s *WeComSyncer) listDepartmentUsers(ctx context.Context, token string, con
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), http.NoBody)
 	if err != nil {
-		errors = append(errors, fmt.Sprintf("wecom create user list request: %v", err))
+		errors = append(errors, fmt.Sprintf("wecom create user list request: %s", redactWeComSecrets(err.Error())))
 		return allUsers, errors
 	}
 
 	client := wecomHTTPClient(10 * time.Second)
 	resp, err := client.Do(req)
 	if err != nil {
-		errors = append(errors, fmt.Sprintf("wecom user list request: %v", err))
+		// The request URL carries access_token; never persist it in Errors.
+		errors = append(errors, fmt.Sprintf("wecom user list request: %s", redactWeComSecrets(err.Error())))
 		return allUsers, errors
 	}
 
@@ -422,7 +469,7 @@ func (s *WeComSyncer) listDepartmentUsers(ctx context.Context, token string, con
 	}
 
 	if userResp.ErrCode != 0 {
-		errors = append(errors, fmt.Sprintf("wecom user list error: code=%d, msg=%s", userResp.ErrCode, userResp.ErrMsg))
+		errors = append(errors, fmt.Sprintf("wecom user list error: code=%d, msg=%s", userResp.ErrCode, redactWeComSecrets(userResp.ErrMsg)))
 		return allUsers, errors
 	}
 

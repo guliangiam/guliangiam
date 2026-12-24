@@ -59,8 +59,10 @@ func TestConsentList_WithSubjectReturnsVersionChain(t *testing.T) {
 	assert.Equal(t, "marketing", repo.listQuery.Purpose)
 }
 
-// 异常分支：subjectId 非 UUID 必须在进入 SQL 前落成 400，而不是 22P02 → 500。
-func TestConsentList_NonUUIDSubjectIsInvalidArgument(t *testing.T) {
+// 异常分支：subjectId 非 UUID 是「query 可解析但格式违反规则」的语义校验，
+// 必须在进入 SQL 前落成 422（而不是 22P02 → 500，也不是请求无法解析的 400），
+// 且 meta 携带 field/value/reason/format 供 HTTP 层序列化到 error.details。
+func TestConsentList_NonUUIDSubjectIsUnprocessableEntity(t *testing.T) {
 	repo := &fakeConsentRepo{}
 	svc, _ := newConsentService(repo, consentListNow())
 
@@ -72,7 +74,13 @@ func TestConsentList_NonUUIDSubjectIsInvalidArgument(t *testing.T) {
 
 	require.Error(t, err)
 	assert.Nil(t, records)
-	assert.Equal(t, apperrors.CodeInvalidArgument, apperrors.FromError(err).Code)
+	appErr := apperrors.FromError(err)
+	require.NotNil(t, appErr)
+	assert.Equal(t, apperrors.CodeUnprocessableEntity, appErr.Code)
+	assert.Equal(t, "subjectId", appErr.Meta["field"])
+	assert.Equal(t, "not-a-uuid", appErr.Meta["value"])
+	assert.Equal(t, "subject_id_must_be_uuid", appErr.Meta["reason"])
+	assert.Equal(t, "uuid", appErr.Meta["format"])
 	assert.Empty(t, repo.calls, "参数非法时不得触达仓储")
 }
 

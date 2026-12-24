@@ -29,6 +29,12 @@ const (
 	detailKeyAllowed = "allowed"
 )
 
+// detailKeyField 的常见取值：被拒字段在错误 details 中的稳定名称。
+const (
+	detailFieldChannel = "channel"
+	detailFieldLink    = "link"
+)
+
 // channelPolicyAuditNamespace 为删除策略派生确定性审计资源 ID。
 //
 // outbox.aggregate_id 是 UUID 列：把事件键（"*" 或 "notifications.broadcast.sent"）
@@ -199,7 +205,7 @@ func (s Service) CreateTemplate(ctx context.Context, command CreateTemplateComma
 	}
 	channel, ok := domain.ParseChannel(command.Channel)
 	if !ok {
-		return nil, apperrors.NewInvalidArgumentf("unsupported notification channel %q", command.Channel)
+		return nil, unsupportedChannelError(detailFieldChannel, -1, command.Channel)
 	}
 	locale := defaultLocale(command.Locale)
 	if err := validateTemplateContent(command.Content, channel); err != nil {
@@ -350,7 +356,16 @@ func (s Service) TransitionTemplateVersion(ctx context.Context, action, organiza
 				return err
 			}
 		default:
-			return apperrors.NewInvalidArgumentf("unsupported template action %q", action)
+			// 422 语义校验（开发规范 4.14.1）：action 路径参数可解析，但不在
+			// submit/publish/retire 闭集内；调用方更换动作即可成功。
+			return apperrors.NewWithMeta(apperrors.CodeUnprocessableEntity,
+				fmt.Sprintf("unsupported template action %q", action),
+				map[string]any{
+					detailKeyField:   "action",
+					detailKeyValue:   action,
+					detailKeyReason:  "unsupported_template_action",
+					detailKeyAllowed: []string{"submit", "publish", "retire"},
+				})
 		}
 		return s.auditWrite(ctx, tx, actor, organizationID,
 			"notification_templates", "notification_templates."+action, versionID, "",
@@ -473,7 +488,8 @@ func (s Service) UpsertChannelPolicy(ctx context.Context, command UpsertChannelP
 	for index, item := range command.Items {
 		channel, ok := domain.ParseChannel(item.Channel)
 		if !ok {
-			return nil, apperrors.NewInvalidArgumentf("unsupported notification channel %q", item.Channel)
+			return nil, unsupportedChannelError(
+				fmt.Sprintf("items[%d].channel", index), index, item.Channel)
 		}
 		if seen[channel] {
 			// 422 语义校验（开发规范 4.14.1）：请求体可解析、channel 也是合法闭集值，
@@ -604,14 +620,15 @@ func (s Service) UpdateEventPreferences(ctx context.Context, organizationID, use
 	}
 	now := s.Clock.Now()
 	items := make([]*domain.EventPreference, 0, len(preferences))
-	for _, preference := range preferences {
+	for index, preference := range preferences {
 		eventType := strings.TrimSpace(preference.EventType)
 		if !IsRegisteredEvent(eventType) {
 			return errUnknownEvent(eventType)
 		}
 		channel, ok := domain.ParseChannel(preference.Channel)
 		if !ok {
-			return apperrors.NewInvalidArgumentf("unsupported notification channel %q", preference.Channel)
+			return unsupportedChannelError(
+				fmt.Sprintf("items[%d].channel", index), index, preference.Channel)
 		}
 		items = append(items, &domain.EventPreference{
 			OrganizationID: organizationID,
@@ -679,7 +696,7 @@ func (s Service) SendTest(ctx context.Context, command TestSendCommand) (*Direct
 		return nil, apperrors.NewWithMeta(apperrors.CodeUnprocessableEntity,
 			"test send requires an external channel; channel must be one of the external provider channels and must not be the in-app inbox",
 			map[string]any{
-				detailKeyField:   "channel",
+				detailKeyField:   detailFieldChannel,
 				detailKeyValue:   command.Channel,
 				detailKeyReason:  "external_channel_required_for_test_send",
 				detailKeyAllowed: externalChannelValues(),
@@ -708,6 +725,34 @@ func externalChannelValues() []string {
 		values = append(values, string(channel))
 	}
 	return values
+}
+
+// channelValues 返回全部受支持渠道（含 inapp）的字符串取值，作为渠道闭集
+// 校验失败时的 422 details.allowed；单一来源为 domain.SupportedChannels。
+func channelValues() []string {
+	values := make([]string, 0, len(domain.SupportedChannels))
+	for _, channel := range domain.SupportedChannels {
+		values = append(values, string(channel))
+	}
+	return values
+}
+
+// unsupportedChannelError 构造「channel 取值不在闭集内」的 422 语义错误
+// （开发规范 4.14.1）。field 是请求字段路径，数组项由调用方格式化为
+// items[i].channel 并传入非负 index（同时落 details.index，与重复渠道站点一致）；
+// index < 0 表示标量字段。details 携带 field/index/value/reason/allowed。
+func unsupportedChannelError(field string, index int, value string) error {
+	meta := map[string]any{
+		detailKeyField:   field,
+		detailKeyValue:   value,
+		detailKeyReason:  "unsupported_notification_channel",
+		detailKeyAllowed: channelValues(),
+	}
+	if index >= 0 {
+		meta[detailKeyIndex] = index
+	}
+	return apperrors.NewWithMeta(apperrors.CodeUnprocessableEntity,
+		fmt.Sprintf("unsupported notification channel %q", value), meta)
 }
 
 // ─── 内部辅助 ──────────────────────────────────────────────────────────────

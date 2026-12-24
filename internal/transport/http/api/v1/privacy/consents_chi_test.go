@@ -119,17 +119,23 @@ func TestPrivacyRoutes_ListConsentsWithSubject(t *testing.T) {
 	assert.Equal(t, subjectID, consents.gotQuery.SubjectID)
 }
 
-// 异常分支：subjectId 非法 → 400 invalid_argument（不得落到 SQL 的 22P02）。
+// 异常分支：subjectId 非法是可解析 query 违反 UUID 格式规则 → 422
+// unprocessable_entity + 字段级 details（不得落到 SQL 的 22P02，也不回 400）。
 func TestPrivacyRoutes_ListConsentsInvalidSubject(t *testing.T) {
 	consents := &fakeConsentRepo{}
 	router := newConsentsTestRouter(consents)
 
 	recorder := doRequest(t, router, http.MethodGet, "/api/v1/privacy/consents?subjectId=not-a-uuid", "")
 
-	require.Equal(t, http.StatusBadRequest, recorder.Code, recorder.Body.String())
+	require.Equal(t, http.StatusUnprocessableEntity, recorder.Code, recorder.Body.String())
 	var payload httperr.ErrorResponse
 	require.NoError(t, json.Unmarshal(recorder.Body.Bytes(), &payload))
-	assert.Equal(t, string(apperrors.CodeInvalidArgument), payload.Error.Code)
+	assert.Equal(t, string(apperrors.CodeUnprocessableEntity), payload.Error.Code)
+	require.NotNil(t, payload.Error.Details)
+	assert.Equal(t, "subjectId", payload.Error.Details["field"])
+	assert.Equal(t, "not-a-uuid", payload.Error.Details["value"])
+	assert.Equal(t, "subject_id_must_be_uuid", payload.Error.Details["reason"])
+	assert.Equal(t, "uuid", payload.Error.Details["format"])
 	assert.Zero(t, consents.calls, "参数非法时不得触达仓储")
 }
 

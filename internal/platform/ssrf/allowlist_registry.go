@@ -3,11 +3,21 @@ package ssrf
 import (
 	"fmt"
 	"net/http"
+	"os"
 	"strings"
 	"time"
 
 	apperrors "github.com/guliangiam/guliangiam/internal/platform/errors"
 )
+
+// RuntimeAllowPrivateTargetsEnv 是非 HTTP 运行时出站（RADIUS、运行时 SMTP
+// 中继、Syslog TCP/UDP）的部署级私网例外开关。默认未设置/false 时这些出站与
+// HTTP 客户端一样严格：仅公网可达；显式 true/1 才套用 runtime.private_targets
+// 注册网段。云元数据/链路本地在任何取值下都保持阻断。
+const RuntimeAllowPrivateTargetsEnv = "RUNTIME_ALLOW_PRIVATE_TARGETS"
+
+// runtimePrivateTargetsEntry 是运行时非 HTTP 出站复用的注册条目名。
+const runtimePrivateTargetsEntry = "runtime.private_targets"
 
 // AllowlistEntry 描述一个被 SSRF 防护系统**显式放行**的业务场景。
 //
@@ -58,6 +68,60 @@ var allowlistRegistry = []AllowlistEntry{
 			"fc00::/7", // ULA
 		},
 	},
+	{
+		Name:        runtimePrivateTargetsEntry,
+		Description: "非 HTTP 运行时出站（RADIUS、运行时 SMTP 中继、Syslog TCP/TLS/UDP）在部署级 RUNTIME_ALLOW_PRIVATE_TARGETS=true 后允许回环/RFC1918/ULA；链路本地元数据始终阻断。AI Gateway upstream 复用同一最小网段集合，但由 PROVIDER_ALLOW_PRIVATE_TARGETS 独立开关控制",
+		CIDRs: []string{
+			"127.0.0.0/8",
+			"10.0.0.0/8",
+			"172.16.0.0/12",
+			"192.168.0.0/16",
+			"::1/128",
+			"fc00::/7", // ULA
+		},
+	},
+}
+
+// EnvAllowsPrivateTargets 解析一个部署级私网例外开关。仅大小写不敏感的
+// true/1 视为显式开启（与 SCIM/PROVIDER/RUNTIME 三个 *_ALLOW_PRIVATE_TARGETS
+// 开关的严格默认一致）；未设置、false、0 或任何无法识别的值都保持严格默认，
+// 避免拼写错误意外放开内网。
+func EnvAllowsPrivateTargets(envName string) bool {
+	return parsePrivateTargetsSwitch(os.Getenv(envName))
+}
+
+// parsePrivateTargetsSwitch 对已读取的环境变量值做严格布尔判定。
+func parsePrivateTargetsSwitch(raw string) bool {
+	switch strings.ToLower(strings.TrimSpace(raw)) {
+	case "true", "1":
+		return true
+	default:
+		return false
+	}
+}
+
+// AllowlistRuntimePrivateTargets 返回运行时非 HTTP 出站（RADIUS/SMTP/Syslog）
+// 当前生效的私网例外网段。默认（开关未开）返回 nil，即严格公网-only；显式
+// RUNTIME_ALLOW_PRIVATE_TARGETS=true/1 时返回 runtime.private_targets 注册
+// 网段副本。调用方应把结果传给 SafeDialContext 或 CheckDestination。
+func AllowlistRuntimePrivateTargets() []string {
+	// 直接以导出的环境变量名常量作为 os.Getenv 首参，便于环境变量注册表的
+	// 静态读取点扫描把 RUNTIME_ALLOW_PRIVATE_TARGETS 绑定到真实 Go 读取点。
+	if !parsePrivateTargetsSwitch(os.Getenv(RuntimeAllowPrivateTargetsEnv)) {
+		return nil
+	}
+	return CIDRsFor(runtimePrivateTargetsEntry)
+}
+
+// AllowlistProviderPrivateTargets 返回 AI Gateway / Provider 出站当前生效的
+// 私网例外网段，由 PROVIDER_ALLOW_PRIVATE_TARGETS 独立控制（与管理面连接测试、
+// AI upstream 共用同一显式授权语义）。默认 nil（严格公网-only）。
+func AllowlistProviderPrivateTargets() []string {
+	const envName = "PROVIDER_ALLOW_PRIVATE_TARGETS"
+	if !parsePrivateTargetsSwitch(os.Getenv(envName)) {
+		return nil
+	}
+	return CIDRsFor(runtimePrivateTargetsEntry)
 }
 
 // CIDRsFor 返回 named entry 的 CIDR 列表。未注册返回 nil（零值 = 默认严格阻断）。

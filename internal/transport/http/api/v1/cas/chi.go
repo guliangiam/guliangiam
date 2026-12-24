@@ -185,11 +185,11 @@ func (h Handler) samlValidate(w http.ResponseWriter, r *http.Request) {
 func writeCASSuccess(w http.ResponseWriter, result *appauth.CASValidateResult, format string) {
 	if format == "JSON" {
 		w.Header().Set("Content-Type", "application/json; charset=utf-8")
-		json.NewEncoder(w).Encode(map[string]any{
-			"serviceResponse": map[string]any{
-				"authenticationSuccess": map[string]any{
-					"user":       result.Username,
-					"attributes": result.Attrs,
+		json.NewEncoder(w).Encode(casJSONSuccessResponse{
+			ServiceResponse: casJSONSuccessEnvelope{
+				AuthenticationSuccess: casJSONAuthenticationSuccess{
+					User:       result.Username,
+					Attributes: result.Attrs,
 				},
 			},
 		})
@@ -204,11 +204,11 @@ func writeCASSuccess(w http.ResponseWriter, result *appauth.CASValidateResult, f
 func writeCASError(w http.ResponseWriter, code, message, format string) {
 	if format == "JSON" {
 		w.Header().Set("Content-Type", "application/json; charset=utf-8")
-		json.NewEncoder(w).Encode(map[string]any{
-			"serviceResponse": map[string]any{
-				"authenticationFailure": map[string]any{
-					"code":    code,
-					"message": message,
+		json.NewEncoder(w).Encode(casJSONFailureResponse{
+			ServiceResponse: casJSONFailureEnvelope{
+				AuthenticationFailure: casJSONAuthenticationFailure{
+					Code:    code,
+					Message: message,
 				},
 			},
 		})
@@ -223,10 +223,10 @@ func writeCASError(w http.ResponseWriter, code, message, format string) {
 func writeCASProxySuccess(w http.ResponseWriter, proxyTicket string, format string) {
 	if format == "JSON" {
 		w.Header().Set("Content-Type", "application/json; charset=utf-8")
-		json.NewEncoder(w).Encode(map[string]any{
-			"serviceResponse": map[string]any{
-				"proxySuccess": map[string]any{
-					"proxyTicket": proxyTicket,
+		json.NewEncoder(w).Encode(casJSONProxySuccessResponse{
+			ServiceResponse: casJSONProxySuccessEnvelope{
+				ProxySuccess: casJSONProxyTicket{
+					ProxyTicket: proxyTicket,
 				},
 			},
 		})
@@ -319,4 +319,48 @@ func writeSAMLFailure(w http.ResponseWriter, code, message string) {
 	w.Header().Set("Content-Type", "text/xml; charset=utf-8")
 	w.WriteHeader(http.StatusOK)
 	w.Write([]byte(response))
+}
+
+// casJSONSuccessResponse is the CAS JSON success envelope. The named nested
+// structs replace the former ad-hoc map literals while preserving the exact
+// JSON key set and the concrete attribute value type (map[string]string); a nil
+// Attributes still marshals to null because the field has no omitempty.
+type casJSONSuccessResponse struct {
+	ServiceResponse casJSONSuccessEnvelope `json:"serviceResponse"`
+}
+
+type casJSONSuccessEnvelope struct {
+	AuthenticationSuccess casJSONAuthenticationSuccess `json:"authenticationSuccess"`
+}
+
+type casJSONAuthenticationSuccess struct {
+	User       string            `json:"user"`
+	Attributes map[string]string `json:"attributes"`
+}
+
+// casJSONFailureResponse is the CAS JSON authentication-failure envelope.
+type casJSONFailureResponse struct {
+	ServiceResponse casJSONFailureEnvelope `json:"serviceResponse"`
+}
+
+type casJSONFailureEnvelope struct {
+	AuthenticationFailure casJSONAuthenticationFailure `json:"authenticationFailure"`
+}
+
+type casJSONAuthenticationFailure struct {
+	Code    string `json:"code"`
+	Message string `json:"message"`
+}
+
+// casJSONProxySuccessResponse is the CAS JSON proxy-ticket envelope.
+type casJSONProxySuccessResponse struct {
+	ServiceResponse casJSONProxySuccessEnvelope `json:"serviceResponse"`
+}
+
+type casJSONProxySuccessEnvelope struct {
+	ProxySuccess casJSONProxyTicket `json:"proxySuccess"`
+}
+
+type casJSONProxyTicket struct {
+	ProxyTicket string `json:"proxyTicket"`
 }

@@ -180,6 +180,8 @@ func TestMigrationsDeclareContiguousStructureChainAndSingleDataBaseline(t *testi
 	// V33 为 68 个外键首列补支撑索引（只建索引，不改列不写数据）。
 	// V34 落地通知与多渠道触达数据模型（DBD-006）：10 张新表 + 渠道绑定状态机列
 	// 与「已验证外部身份」部分唯一，含 1 条 permissive + 3 条 restrictive 的 RLS。
+	// V35 为通知台账域补 7 个 FK 前导支撑索引，并删除 1 个被唯一约束覆盖的冗余索引
+	// （只动索引；DROP INDEX 经生成器输出 guliangiam. 限定名，回滚成对恢复）。
 	var structureVersions []int64
 	for _, migration := range migrations {
 		if migration.Kind == db.KindStructure {

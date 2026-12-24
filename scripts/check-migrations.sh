@@ -532,113 +532,184 @@ else
     prev=$v
   done
 
-  # 注册集合对账：版本升序检查无法发现「磁盘文件与 embed 变量都在、但条目漏进
-  # migrations 切片」（V35 缺口：期望 35、实际 34，真实库静默少跑一个迁移）。
-  # 这里以 (kind,version) 为键，把磁盘文件集合与切片注册集合做精确双向对账，
-  # 并校验注册 Name 等于文件名描述符、db/postgresql 与 schema_sql 双副本同名。
-  registration_violations=$(python3 - <<'PY'
+  # 注册集合 ↔ 磁盘文件集合双向对账（kind/version/name）。
+  # 仅查 embed 覆盖与升序无法发现「文件已生成但 Migrations() 漏注册」（运行期永远不会
+  # 应用，如 V35 候选曾长期处于该状态）与「幽灵文件」（磁盘有 V{N} 但链上无条目）。
+  # 覆盖 structure/data 双链，以及 db/postgresql ↔ schema_sql、db/rollback ↔
+  # rollback_sql、db/seeds ↔ seed_sql 三组镜像的 (version,name) 集合。
+  recon_before=$VIOLATIONS
+  while IFS= read -r line; do
+    [ -n "$line" ] && fail "$line"
+  done < <(python3 - <<'PY'
 import re
+import sys
 from pathlib import Path
 
-BOOTSTRAP = Path("internal/bootstrap/migrate.go")
-text = BOOTSTRAP.read_text(encoding="utf-8")
+root = Path(".")
+bootstrap = root / "internal" / "bootstrap" / "migrate.go"
+if not bootstrap.is_file():
+    print(f"缺少 {bootstrap}，无法做注册集合对账")
+    sys.exit(0)
+text = bootstrap.read_text(encoding="utf-8")
 
-match = re.search(r"var migrations = \[\]db\.Migration\{(.*?)\n\}", text, re.S)
-if not match:
-    print("无法在 internal/bootstrap/migrate.go 定位 var migrations = []db.Migration{...} 声明块")
-    raise SystemExit(0)
+# 只解析链字面量 var migrations = []db.Migration{ ... }（Migrations() 仅 copy 它），
+# 避免匹配到文件内其他 Kind 引用。
+marker = "[]db.Migration{"
+start = text.find(marker)
+if start < 0:
+    print("migrate.go 中未找到 []db.Migration{ 链字面量")
+    sys.exit(0)
+brace = text.find("{", start)
+depth = 0
+end = -1
+for i in range(brace, len(text)):
+    if text[i] == "{":
+        depth += 1
+    elif text[i] == "}":
+        depth -= 1
+        if depth == 0:
+            end = i
+            break
+chain_body = text[brace + 1:end] if end >= 0 else text[start:]
 
 entry_re = re.compile(
-    r"\{\s*Kind:\s*db\.(KindStructure|KindData)\s*,\s*"
-    r"Version:\s*(\d+)\s*,\s*Name:\s*\"([^\"]+)\""
+    r'\{\s*Kind:\s*db\.Kind(Structure|Data)\s*,\s*Version:\s*(\d+)\s*,\s*'
+    r'Name:\s*"([^"]+)"\s*,\s*SQL:\s*([A-Za-z_][A-Za-z0-9_]*)\s*'
+    r'(?:,\s*DownSQL:\s*([A-Za-z_][A-Za-z0-9_]*)\s*)?,?\s*\}'
 )
-registered = {"structure": {}, "data": {}}
-for entry in entry_re.finditer(match.group(1)):
-    kind = "structure" if entry.group(1) == "KindStructure" else "data"
-    version = int(entry.group(2))
-    name = entry.group(3)
-    if version in registered[kind]:
-        print(
-            f"migrate.go 中 {kind} V{version} 重复注册："
-            f"{registered[kind][version]!r} 与 {name!r}"
+registered = {"Structure": {}, "Data": {}}
+# 同 kind+version 重复注册检测（移植自远端 #23）：registered 以 (version,name) 为键，
+# 同名原样重复会被静默覆盖、异名重复会变成两个键，集合双向对账都无法识别「同一版本在
+# 链上登记两条」；另按 kind+version 记录首条名称并单独产出违规。
+version_names = {"Structure": {}, "Data": {}}
+duplicate_issues = []
+for m in entry_re.finditer(chain_body):
+    kind, version, name, _sql, down = m.group(1), int(m.group(2)), m.group(3), m.group(4), m.group(5)
+    if version in version_names[kind]:
+        duplicate_issues.append(
+            f"migrate.go 中 {kind.lower()} 链 V{version} 同 kind+version 重复注册："
+            f"{version_names[kind][version]!r} 与 {name!r}（同一 kind 的每个版本只允许一条迁移）"
         )
-    registered[kind][version] = name
+    else:
+        version_names[kind][version] = name
+    registered[kind][(version, name)] = {"down": down}
 
 
-def disk_versions(directory):
-    path = Path(directory)
-    if not path.is_dir():
-        return None
-    versions = {}
-    for sql in sorted(path.glob("V*.sql")):
-        file_match = re.match(r"V(\d+)__(.+)\.sql$", sql.name)
-        if file_match:
-            versions[int(file_match.group(1))] = (file_match.group(2), sql.name)
-    return versions
+def disk_set(folder, suffix):
+    """返回 {(version, name): basename}，仅收 V{N}__{name}{suffix} 合规文件。"""
+    result = {}
+    directory = root / folder
+    if not directory.is_dir():
+        return result
+    pattern = re.compile(r"^V(\d+)__(.+?)" + re.escape(suffix) + r"$")
+    for path in sorted(directory.iterdir()):
+        if not path.is_file():
+            continue
+        hit = pattern.match(path.name)
+        if hit:
+            result[(int(hit.group(1)), hit.group(2))] = path.name
+    return result
 
 
-def reconcile(kind, directory, disk):
-    if disk is None:
-        print(f"磁盘迁移目录缺失：{directory}")
-        return
-    for version, (descriptor, filename) in sorted(disk.items()):
-        name = registered[kind].get(version)
-        if name is None:
-            print(
-                f"磁盘 {kind} 迁移 {filename} 未在 internal/bootstrap/migrate.go 的 "
-                "migrations 切片注册（go:embed 存在也不会执行；V35 缺口同型）"
-            )
-        elif name != descriptor:
-            print(
-                f"{kind} V{version} 注册 Name={name!r} 与磁盘文件名描述符 "
-                f"{descriptor!r} 不一致（{directory}/{filename}）"
-            )
-    for version, name in sorted(registered[kind].items()):
-        if version not in disk:
-            print(
-                f"migrate.go 注册了 {kind} V{version}（Name={name!r}），但 "
-                f"{directory}/V{version}__*.sql 磁盘文件不存在（幽灵注册）"
-            )
+pg_up = disk_set("db/postgresql", ".sql")
+embed_up = disk_set("internal/bootstrap/schema_sql", ".sql")
+ops_down = disk_set("db/rollback", ".down.sql")
+embed_down = disk_set("internal/bootstrap/rollback_sql", ".down.sql")
+seed_src = disk_set("db/seeds", ".sql")
+seed_embed = disk_set("internal/bootstrap/seed_sql", ".sql")
 
+structure = registered["Structure"]
+data = registered["Data"]
+# 重复注册违规与集合对账违规走同一份 issues 输出，由 shell 侧统一 fail 接线。
+issues = [*duplicate_issues]
 
-structure_disk = disk_versions("internal/bootstrap/schema_sql")
-data_disk = disk_versions("internal/bootstrap/seed_sql")
-pg_disk = disk_versions("db/postgresql")
-
-reconcile("structure", "internal/bootstrap/schema_sql", structure_disk)
-reconcile("data", "internal/bootstrap/seed_sql", data_disk)
-
-if pg_disk is None:
-    print("磁盘迁移目录缺失：db/postgresql")
-elif structure_disk is not None:
-    only_pg = sorted(set(pg_disk) - set(structure_disk))
-    only_embed = sorted(set(structure_disk) - set(pg_disk))
-    for version in only_pg:
-        print(
-            f"db/postgresql 有 structure V{version}（{pg_disk[version][1]}）"
-            "但 internal/bootstrap/schema_sql 缺少同名副本"
+# --- structure 链：Migrations() 注册 ↔ schema_sql 嵌入目录（version+name）---
+for key in sorted(set(embed_up) - set(structure)):
+    issues.append(
+        f"结构迁移 V{key[0]} ({key[1]}) 已存在于 internal/bootstrap/schema_sql，"
+        "但未在 Migrations() 注册（漏注册则 cmd/migrate 与 -migrate 都不会应用它）"
+    )
+for key in sorted(set(structure) - set(embed_up)):
+    issues.append(
+        f"Migrations() 注册了 structure V{key[0]} ({key[1]})，"
+        f"但 internal/bootstrap/schema_sql/V{key[0]}__{key[1]}.sql 缺失"
+    )
+embed_up_by_version = {version: name for version, name in embed_up}
+for version, name in sorted((v, n) for v, n in structure):
+    if version in embed_up_by_version and embed_up_by_version[version] != name:
+        issues.append(
+            f"structure V{version} 注册名 {name!r} 与 schema_sql 文件名描述段 "
+            f"{embed_up_by_version[version]!r} 不一致"
         )
-    for version in only_embed:
-        print(
-            f"internal/bootstrap/schema_sql 有 structure V{version}"
-            f"（{structure_disk[version][1]}）但 db/postgresql 缺少同名副本"
-        )
-    for version in sorted(set(pg_disk) & set(structure_disk)):
-        if pg_disk[version][1] != structure_disk[version][1]:
-            print(
-                f"structure V{version} 双副本文件名不一致："
-                f"db/postgresql/{pg_disk[version][1]} vs "
-                f"internal/bootstrap/schema_sql/{structure_disk[version][1]}"
+
+# --- structure 正向镜像：db/postgresql ↔ schema_sql 必须同 (version,name) 集合 ---
+for key in sorted(set(pg_up) - set(embed_up)):
+    issues.append(f"db/postgresql/{pg_up[key]} 缺少同名 internal/bootstrap/schema_sql 镜像")
+for key in sorted(set(embed_up) - set(pg_up)):
+    issues.append(f"internal/bootstrap/schema_sql/{embed_up[key]} 缺少同名 db/postgresql 生成物")
+
+# --- structure 回滚：注册 DownSQL ↔ db/rollback 与 rollback_sql 双副本 ---
+for key, meta in sorted(structure.items()):
+    if meta["down"]:
+        if key not in ops_down:
+            issues.append(
+                f"structure V{key[0]} ({key[1]}) 注册了 DownSQL={meta['down']}，"
+                f"但 db/rollback/V{key[0]}__{key[1]}.down.sql 缺失"
             )
+        if key not in embed_down:
+            issues.append(
+                f"structure V{key[0]} ({key[1]}) 注册了 DownSQL={meta['down']}，"
+                f"但 internal/bootstrap/rollback_sql/V{key[0]}__{key[1]}.down.sql 缺失"
+            )
+registered_down_keys = {key for key, meta in structure.items() if meta["down"]}
+for key in sorted(set(embed_down) - registered_down_keys):
+    issues.append(
+        f"internal/bootstrap/rollback_sql/{embed_down[key]} 未被 Migrations() 中 "
+        f"structure V{key[0]} 的 DownSQL 引用（孤儿回滚嵌入副本）"
+    )
+for key in sorted(set(ops_down) - set(embed_up)):
+    issues.append(f"db/rollback/{ops_down[key]} 找不到同名 structure 正向脚本")
+for key in sorted(set(embed_down) - set(ops_down)):
+    issues.append(f"internal/bootstrap/rollback_sql/{embed_down[key]} 在 db/rollback/ 缺少同名源文件")
+
+# --- data 链：Migrations() 注册 ↔ seed_sql（V1 种子镜像 + V2+ data-enrich）---
+for key in sorted(set(seed_embed) - set(data)):
+    issues.append(
+        f"数据迁移 V{key[0]} ({key[1]}) 已存在于 internal/bootstrap/seed_sql，"
+        "但未在 Migrations() 的 data 链注册"
+    )
+for key in sorted(set(data) - set(seed_embed)):
+    issues.append(
+        f"Migrations() 注册了 data V{key[0]} ({key[1]})，"
+        f"但 internal/bootstrap/seed_sql/V{key[0]}__{key[1]}.sql 缺失"
+    )
+seed_embed_by_version = {version: name for version, name in seed_embed}
+for version, name in sorted((v, n) for v, n in data):
+    if version in seed_embed_by_version and seed_embed_by_version[version] != name:
+        issues.append(
+            f"data V{version} 注册名 {name!r} 与 seed_sql 文件名描述段 "
+            f"{seed_embed_by_version[version]!r} 不一致"
+        )
+
+# --- data 种子镜像：db/seeds（人工唯一源）↔ seed_sql；种子必须在 data 链注册 ---
+max_seed_version = max((version for version, _name in seed_src), default=0)
+for key in sorted(set(seed_src) - set(seed_embed)):
+    issues.append(f"db/seeds/{seed_src[key]} 缺少 internal/bootstrap/seed_sql 镜像副本")
+for key in sorted(set(seed_src) - set(data)):
+    issues.append(f"种子 db/seeds/{seed_src[key]} 未在 Migrations() 的 data 链注册")
+for version, name in sorted(seed_embed):
+    # V2+ data-enrich 允许只存在于 seed_sql（版本严格大于种子最大版本，见检查 5）。
+    if version <= max_seed_version and (version, name) not in seed_src:
+        issues.append(
+            f"internal/bootstrap/seed_sql/V{version}__{name}.sql 属于种子镜像版本"
+            f"（<= db/seeds 最大 V{max_seed_version}），但 db/seeds/V{version}__{name}.sql 缺失"
+        )
+
+for issue in issues:
+    print(issue)
 PY
-) || fail "注册集合对账 Python 检查执行失败"
-  if [ -z "$registration_violations" ]; then
-    pass "磁盘迁移文件集合与 migrate.go 注册集合精确一致（kind/version/name；V2+ rollback 配对由 [2/7] 强制）"
-  else
-    while IFS= read -r line; do
-      [ -n "$line" ] && fail "$line"
-    done <<< "$registration_violations"
-  fi
+)
+  [ "$VIOLATIONS" -eq "$recon_before" ] && pass "注册集合与磁盘迁移/镜像集合按 kind/version/name 双向一致"
 fi
 [ "$VIOLATIONS" -eq "$before" ] && pass "全部迁移脚本已嵌入、声明有序且与注册集合一致"
 

@@ -13,6 +13,7 @@ import (
 	"time"
 
 	apperrors "github.com/guliangiam/guliangiam/internal/platform/errors"
+	"github.com/guliangiam/guliangiam/internal/platform/ssrf"
 )
 
 // SyslogConfig describes one RFC 5424 / RFC 3164 sink.
@@ -173,14 +174,37 @@ func (s *SyslogSink) write(ctx context.Context, line string) error {
 }
 
 func (s *SyslogSink) dial(ctx context.Context) (net.Conn, error) {
-	dialer := &net.Dialer{Timeout: syslogWriteTimeout}
-	if s.cfg.Protocol == "TLS" {
-		return tls.DialWithDialer(dialer, "tcp", s.address, &tls.Config{
+	// 出站 SSRF 收敛（S-03）：TCP/TLS 的底层 TCP 连接统一走 SafeDialContext
+	// （解析后逐 IP 校验并直拨已固定 numeric IP，同时防 DNS rebinding），TLS
+	// 在已校验连接上握手；UDP 是无连接套接字、无法复用拨号闸门，改为在 Dial
+	// 前用 CheckDestination 做等价的解析+逐地址预检。默认仅公网目标；显式
+	// RUNTIME_ALLOW_PRIVATE_TARGETS=true 才套用 runtime.private_targets 注册
+	// 网段，云元数据/链路本地在任何开关下都保持阻断。
+	allowlist := ssrf.AllowlistRuntimePrivateTargets()
+	switch {
+	case s.cfg.Protocol == "TLS":
+		rawConn, err := ssrf.SafeDialContext(ctx, "tcp", s.address, syslogWriteTimeout, allowlist)
+		if err != nil {
+			return nil, err
+		}
+		tlsConn := tls.Client(rawConn, &tls.Config{
 			ServerName: s.cfg.Host,
 			MinVersion: tls.VersionTLS12,
 		})
+		if err := tlsConn.HandshakeContext(ctx); err != nil {
+			_ = rawConn.Close()
+			return nil, err
+		}
+		return tlsConn, nil
+	case s.network == "udp":
+		if err := ssrf.CheckDestination(ctx, "udp", s.address, allowlist); err != nil {
+			return nil, err
+		}
+		dialer := &net.Dialer{Timeout: syslogWriteTimeout}
+		return dialer.DialContext(ctx, s.network, s.address)
+	default: // 明文 TCP
+		return ssrf.SafeDialContext(ctx, "tcp", s.address, syslogWriteTimeout, allowlist)
 	}
-	return dialer.DialContext(ctx, s.network, s.address)
 }
 
 func (s *SyslogSink) closeLocked() {

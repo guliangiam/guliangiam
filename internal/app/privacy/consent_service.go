@@ -28,6 +28,12 @@ type ListConsentsQuery struct {
 	Limit          int
 }
 
+// 422 details 键名集中为常量，与 notifications 包的错误 details 契约保持同一风格。
+const (
+	detailKeyField = "field"
+	detailKeyValue = "value"
+)
+
 // List 返回同意版本链。subjectId 是可选过滤器：不传时按租户列出全部同意记录，
 // 传了就必须是 UUID。
 //
@@ -39,7 +45,16 @@ func (s ConsentService) List(ctx context.Context, query ListConsentsQuery) ([]*d
 		return nil, apperrors.NewInvalidArgument("organizationId is required")
 	}
 	if query.SubjectID != "" && !platformuuid.IsValid(query.SubjectID) {
-		return nil, apperrors.NewInvalidArgument("subjectId must be a UUID")
+		// 422 语义校验（开发规范 4.14.1）：query 已解析绑定，但 subjectId 不满足
+		// UUID 格式规则；调用方改成合法 UUID 即可成功，区别于请求无法解析的 400。
+		return nil, apperrors.NewWithMeta(apperrors.CodeUnprocessableEntity,
+			"subjectId must be a UUID",
+			map[string]any{
+				detailKeyField: "subjectId",
+				detailKeyValue: query.SubjectID,
+				"reason":       "subject_id_must_be_uuid",
+				"format":       "uuid",
+			})
 	}
 	var records []*domain.ConsentRecord
 	err := s.Runner.WithinTransaction(ctx, func(ctx context.Context, tx Tx) error {

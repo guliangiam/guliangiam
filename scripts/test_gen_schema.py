@@ -267,7 +267,7 @@ class UnsupportedMigrationChangesTests(unittest.TestCase):
 
         up = gen_schema.render_migration_up(diff, 14, 13, current, {}, None)
         down = gen_schema.render_migration_down(diff, 14, 13, None)
-        self.assertIn("DROP INDEX IF EXISTS guliangiam.idx_accounts_user_id;", up)
+        self.assertIn("DROP INDEX IF EXISTS idx_accounts_user_id;", up)
         self.assertNotIn("idx_accounts_created_at", up)
         self.assertIn(
             "CREATE INDEX IF NOT EXISTS idx_accounts_user_id ON guliangiam.accounts (user_id)",
@@ -396,8 +396,8 @@ class AdditiveMigrationRenderingTests(unittest.TestCase):
         down_fragments = [
             "ALTER TABLE guliangiam.accounts DROP CONSTRAINT IF EXISTS "
             "fk_accounts_organization_id_organizations;",
-            "DROP INDEX IF EXISTS guliangiam.uq_accounts_organization_external_id;",
-            "DROP INDEX IF EXISTS guliangiam.idx_accounts_organization_id;",
+            "DROP INDEX IF EXISTS uq_accounts_organization_external_id;",
+            "DROP INDEX IF EXISTS idx_accounts_organization_id;",
             "DROP INDEX IF EXISTS guliangiam.uq_accounts_active_external_id;",
             "ALTER TABLE guliangiam.accounts DROP CONSTRAINT IF EXISTS uq_accounts_external_id;",
             "ALTER TABLE guliangiam.accounts DROP CONSTRAINT IF EXISTS ck_accounts_external_id;",
@@ -539,7 +539,7 @@ class AdditiveMigrationRenderingTests(unittest.TestCase):
         self.assertIn("conrelid = 'guliangiam.accounts'::regclass", up)
         self.assertLess(
             down.index("DROP CONSTRAINT IF EXISTS fk_accounts_organization_id_organizations"),
-            down.index("DROP INDEX IF EXISTS guliangiam.idx_accounts_organization_id"),
+            down.index("DROP INDEX IF EXISTS idx_accounts_organization_id"),
         )
 
 

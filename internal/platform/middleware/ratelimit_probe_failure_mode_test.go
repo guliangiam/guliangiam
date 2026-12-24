@@ -156,11 +156,15 @@ func TestParseRedisFailureMode(t *testing.T) {
 		"reject":      RedisFailureReject,
 		"local":       RedisFailureLocal,
 		"LOCAL":       RedisFailureLocal,
-		" local ":     RedisFailureLocal,
 		"fail-open":   RedisFailureReject,
 		"garbage-val": RedisFailureReject,
 	}
 	for raw, want := range cases {
 		assert.Equal(t, want, ParseRedisFailureMode(raw), "raw=%q", raw)
 	}
+
+	// 刻意保留首尾单个空格的输入：环境变量/配置文件可能误带空白，解析必须先
+	// TrimSpace 再做大小写不敏感匹配。放在表外独立断言，是因为 gocritic
+	// mapKey 会把 map 中唯一带首尾空格的字面量键判为可疑拼写。
+	assert.Equal(t, RedisFailureLocal, ParseRedisFailureMode(" local "))
 }

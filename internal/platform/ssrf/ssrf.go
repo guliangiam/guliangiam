@@ -13,6 +13,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -100,6 +101,80 @@ func safeDialContext(ctx context.Context, network, addr string, dialTimeout time
 		lastErr = err
 	}
 	return nil, lastErr
+}
+
+// allowedDestinationNetworks 列出 CheckDestination 支持的无连接/有连接网络。
+var allowedDestinationNetworks = map[string]bool{
+	"tcp": true, "tcp4": true, "tcp6": true,
+	"udp": true, "udp4": true, "udp6": true,
+}
+
+// ErrDestinationBlocked 是目的地未通过出站策略时返回的通用、无拓扑细节错误。
+// 刻意不携带主机名或解析出的 IP，避免把内网地址、云元数据地址或 DNS 解析结果
+// 泄漏给上游调用方/终端用户；需要诊断时只在服务端审计链路记录受控字段。
+var ErrDestinationBlocked = apperrors.NewForbidden("egress destination blocked by security policy")
+
+// CheckDestination 在真正拨号或发送 UDP 报文前解析 destination（host:port）的
+// 全部地址并逐一校验。它是无法复用 SafeDialContext 的无连接协议（RADIUS/Syslog
+// UDP）的预检闸门；TCP/TLS 应优先使用 SafeDialContext（校验后直拨已固定的
+// numeric IP，天然防 DNS rebinding）。
+//
+// allowlist 为该业务的显式例外网段（例如 AllowlistRuntimePrivateTargets 或
+// CIDRsFor("mcpservers.intranet_scan")）；为 nil 时默认仅允许公网地址。
+// 任一解析地址不被允许即整体拒绝，避免「同一主机名混入一个内网 IP」的旁路。
+func CheckDestination(ctx context.Context, network, destination string, allowlist []string) error {
+	if !allowedDestinationNetworks[network] {
+		return apperrors.NewInvalidArgumentf("ssrf: network %q not allowed", network)
+	}
+	host, port, err := net.SplitHostPort(destination)
+	if err != nil {
+		return apperrors.NewInvalidArgument("ssrf: invalid destination address")
+	}
+	// 预检调用方（RADIUS/Syslog）始终使用数值端口；这里做严格范围校验，
+	// 避免无 context 的 net.LookupPort 触发 noctx，也不依赖 /etc/services。
+	if !isValidNumericPort(port) {
+		return apperrors.NewInvalidArgument("ssrf: invalid destination port")
+	}
+	resolved, err := resolveHost(ctx, host)
+	if err != nil {
+		// 不回显 host 与解析错误细节，避免泄漏内网命名/解析器拓扑。
+		return apperrors.NewUnavailable("ssrf: destination could not be resolved")
+	}
+	if len(resolved) == 0 {
+		return apperrors.NewUnavailable("ssrf: destination resolved to no addresses")
+	}
+	allowed := parseAllowlist(allowlist)
+	for _, addr := range resolved {
+		if IsSafeIP(addr.IP) || allowed.contains(addr.IP) {
+			continue
+		}
+		return ErrDestinationBlocked
+	}
+	return nil
+}
+
+// isValidNumericPort 校验十进制端口字符串并限定在 1..65535（含前导零也接受）。
+func isValidNumericPort(port string) bool {
+	n, err := strconv.Atoi(port)
+	if err != nil {
+		return false
+	}
+	return n >= 1 && n <= 65535
+}
+
+// IsIPAllowed 报告 ip 是否可作为出站目的：公网可达地址（IsSafeIP）默认放行，
+// 或命中业务显式 allowlist。环回/RFC1918/链路本地/云元数据等默认拒绝；其中
+// 169.254.0.0/16 云元数据段被注册表 ValidateRegistry 禁止进入任何 allowlist，
+// 因此即使业务显式放行私网，元数据与链路本地仍然不可达。
+func IsIPAllowed(ip net.IP, allowlist []string) bool {
+	if ip == nil {
+		return false
+	}
+	if IsSafeIP(ip) {
+		return true
+	}
+	allowed := parseAllowlist(allowlist)
+	return allowed.contains(ip)
 }
 
 // SafeProxyTransport is SafeTransport with the environment HTTP proxy enabled.

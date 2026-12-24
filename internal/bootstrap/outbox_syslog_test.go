@@ -31,6 +31,8 @@ func TestAuditSyslogObserver_NoProviderIsNoop(t *testing.T) {
 }
 
 func TestAuditSyslogObserver_WritesToProvider(t *testing.T) {
+	// 环回 syslog fixture 显式选择加入运行时私网目标放行。
+	t.Setenv("RUNTIME_ALLOW_PRIVATE_TARGETS", "true")
 	conn, err := net.ListenPacket("udp", "127.0.0.1:0")
 	require.NoError(t, err)
 	defer conn.Close()

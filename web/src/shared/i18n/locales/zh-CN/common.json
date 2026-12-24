@@ -1246,7 +1246,8 @@
     "loginLogs": "登录日志",
     "operationLogs": "操作日志",
     "errorLogs": "错误日志",
-    "all": "全部"
+    "all": "全部",
+    "privacyDsar": "隐私 DSAR"
   },
   "navAdapters": "Casbin 适配器",
   "navEnforcers": "Casbin 执行器",
@@ -2305,6 +2306,144 @@
       "securityTitle": "保护账号安全",
       "securityBody": "在安全设置页配置 MFA 或 Passkey；可用方式以组织策略为准。",
       "securityCta": "打开安全设置"
+    }
+  },
+  "privacy": {
+    "title": "隐私数据主体请求（DSAR）",
+    "subtitle": "管理访问、更正、冻结、擦除与可携带权请求，支持状态流转、擦除 7 天冷静期、NDJSON 证据导出与擦除双轨复核。",
+    "mode": {
+      "paged": "分页列表",
+      "overdue": "逾期扫描"
+    },
+    "actions": {
+      "cancel": "取消",
+      "close": "关闭",
+      "detail": "详情"
+    },
+    "filter": {
+      "state": "状态",
+      "requestType": "请求类型",
+      "subjectType": "主体类型",
+      "keywordPlaceholder": "搜索请求 ID 或主体 ID",
+      "reset": "重置",
+      "clientHint": "状态、类型、主体与关键词筛选仅作用于当前已加载页；服务端列表仅支持页码与每页条数。"
+    },
+    "list": {
+      "overdueBadge": "已逾期",
+      "total": "共 {{total}} 条"
+    },
+    "column": {
+      "id": "请求 ID",
+      "subject": "主体",
+      "requestType": "类型",
+      "state": "状态",
+      "slaDueAt": "SLA 截止",
+      "coolingUntil": "冷静期至",
+      "revision": "修订号",
+      "updatedAt": "更新时间",
+      "actions": "操作"
+    },
+    "state": {
+      "received": "已受理",
+      "verifying": "核验中",
+      "inProgress": "处理中",
+      "fulfilled": "已履行",
+      "rejected": "已驳回"
+    },
+    "subject": {
+      "user": "用户",
+      "contact": "联系人"
+    },
+    "type": {
+      "access": "访问",
+      "rectify": "更正",
+      "freeze": "冻结",
+      "erase": "擦除",
+      "portability": "可携带",
+      "withdrawConsent": "撤回同意"
+    },
+    "create": {
+      "button": "新建 DSAR",
+      "title": "创建数据主体请求",
+      "submit": "创建请求",
+      "subjectType": "主体类型",
+      "subjectId": "主体 ID",
+      "subjectIdPlaceholder": "例如用户 ID 或联系人 ID",
+      "requestType": "请求类型"
+    },
+    "validation": {
+      "subjectTypeRequired": "请选择主体类型",
+      "subjectIdRequired": "请填写主体 ID",
+      "requestTypeRequired": "请选择请求类型",
+      "reasonRequired": "驳回理由为必填项"
+    },
+    "reject": {
+      "title": "驳回 DSAR",
+      "confirm": "确认驳回",
+      "terminalHint": "驳回为终态操作，不可撤销；理由将被记录并反馈给请求人。",
+      "reason": "驳回理由",
+      "reasonPlaceholder": "请说明驳回原因（必填）"
+    },
+    "transition": {
+      "toReceived": "标记已受理",
+      "toVerifying": "开始核验",
+      "toInProgress": "开始处理",
+      "fulfill": "履行",
+      "reject": "驳回",
+      "block": {
+        "terminal": "终态不可再流转",
+        "illegal": "状态机不允许该流转",
+        "eraseOnly": "处理中仅擦除请求可驳回",
+        "coolingEnded": "冷静期已结束，擦除处置不可逆转",
+        "coolingOpen": "冷静期尚未结束，暂不能处置擦除"
+      }
+    },
+    "detail": {
+      "title": "DSAR 详情",
+      "rejectionReason": "驳回理由",
+      "coolingOpenHint": "擦除冷静期持续至 {{until}}（剩余 {{remaining}}），结束前禁止处置。",
+      "coolingEndedHint": "冷静期已于 {{until}} 结束，可以继续擦除处置。",
+      "id": "请求 ID",
+      "subject": "主体",
+      "requestType": "请求类型",
+      "state": "状态",
+      "overdue": "SLA 已逾期",
+      "slaDueAt": "SLA 截止时间",
+      "coolingUntil": "冷静期至",
+      "revision": "修订版本",
+      "createdBy": "创建人",
+      "createdAt": "创建时间",
+      "updatedAt": "更新时间",
+      "closedAt": "关闭时间",
+      "organizationId": "组织 ID",
+      "export": "下载 NDJSON 导出",
+      "eraseReview": "擦除双轨复核",
+      "notFound": "未找到该 DSAR"
+    },
+    "eraseReview": {
+      "title": "擦除双轨复核",
+      "submit": "提交复核结论",
+      "eraseTrack": "擦除轨（待删除类别/对象）",
+      "retainTrack": "保留轨（法律依据与阻断）",
+      "emptyErase": "无擦除对象",
+      "emptyRetain": "无保留类别",
+      "category": "类别",
+      "targetId": "对象 ID",
+      "legalBasis": "法律依据",
+      "blocks": "阻断处置",
+      "blocking": "阻断",
+      "nonBlocking": "非阻断",
+      "removeTarget": "删除擦除对象",
+      "addTarget": "添加擦除对象",
+      "removeRetention": "删除保留项",
+      "addRetention": "添加保留项"
+    },
+    "message": {
+      "actionFailed": "操作失败",
+      "createSuccess": "DSAR 已创建",
+      "transitionSuccess": "DSAR 状态已更新",
+      "eraseReviewSuccess": "擦除范围复核完成",
+      "exportSuccess": "导出已下载：{{filename}}（{{count}} 条记录）"
     }
   }
 }

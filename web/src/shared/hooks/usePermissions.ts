@@ -54,6 +54,7 @@ export const ADMIN_FULL_PERMISSIONS: UserPermissionSet = {
     "/tokens",
     "/verifications",
     "/entries",
+    "/privacy/dsar",
     "/certs",
     "/keys",
     "/radius-configs",
@@ -292,6 +293,10 @@ export const ADMIN_FULL_PERMISSIONS: UserPermissionSet = {
     // System
     "dashboard:read",
     "system:read",
+    // Privacy / DSAR console
+    "privacy:read",
+    "privacy:write",
+    "privacy:erase",
   ],
   resources: [
     "users",
@@ -368,6 +373,8 @@ export const ADMIN_FULL_PERMISSIONS: UserPermissionSet = {
     "i18n",
     // Instance administration
     "system",
+    // Privacy / DSAR
+    "privacy",
   ],
 };
 

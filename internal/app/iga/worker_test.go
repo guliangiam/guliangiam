@@ -3,6 +3,7 @@ package iga_test
 import (
 	"context"
 	"errors"
+	"sync"
 	"testing"
 	"time"
 
@@ -27,6 +28,10 @@ func workerInTransaction(ctx context.Context) bool {
 
 type mockIGARepo struct {
 	domainiga.Repository
+	// mu guards the counters, slices, error switches and lifecycle state
+	// touched by the worker goroutine while a test goroutine may still read
+	// or mutate them (see TestExpireWorker_FailureIsRecordedAndRetried).
+	mu              sync.RWMutex
 	lifetimes       map[string]*domainiga.AccessLifecycle
 	listed          []*domainiga.AccessLifecycle
 	listOrgs        []string
@@ -43,6 +48,8 @@ type mockIGARepo struct {
 }
 
 func (m *mockIGARepo) ListExpiringLifecycle(ctx context.Context, orgID string, before time.Time, limit int) ([]*domainiga.AccessLifecycle, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
 	m.listOrgs = append(m.listOrgs, orgID)
 	m.listInTx = append(m.listInTx, workerInTransaction(ctx))
 	m.listScopes = append(m.listScopes, tenantctx.TenantScopeFromContext(ctx))
@@ -65,6 +72,8 @@ func (m *mockIGARepo) ListExpiringLifecycle(ctx context.Context, orgID string, b
 }
 
 func (m *mockIGARepo) GetLifecycleForUpdate(ctx context.Context, orgID, id string) (*domainiga.AccessLifecycle, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
 	m.reclaimInTx = append(m.reclaimInTx, workerInTransaction(ctx))
 	item := m.lifetimes[id]
 	if item == nil || item.OrganizationID != orgID {
@@ -74,16 +83,22 @@ func (m *mockIGARepo) GetLifecycleForUpdate(ctx context.Context, orgID, id strin
 }
 
 func (m *mockIGARepo) RevokeJITArtifacts(context.Context, string, string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
 	m.revokeCalls++
 	return m.revokeErr
 }
 
 func (m *mockIGARepo) RevokePrivilegedSessions(context.Context, string, time.Time) (int64, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
 	m.sessionRevokes++
 	return 1, nil
 }
 
 func (m *mockIGARepo) CompleteLifecycle(_ context.Context, orgID, id string, status domainiga.LifecycleStatus, at time.Time) (bool, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
 	item := m.lifetimes[id]
 	if item == nil || item.OrganizationID != orgID || item.Status != domainiga.LifecycleActive {
 		return false, nil
@@ -98,9 +113,27 @@ func (m *mockIGARepo) CompleteLifecycle(_ context.Context, orgID, id string, sta
 }
 
 func (m *mockIGARepo) RecordLifecycleFailure(ctx context.Context, _, _, _ string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
 	m.failureInTx = append(m.failureInTx, workerInTransaction(ctx))
 	m.failureCalls++
 	return nil
+}
+
+// failureCount returns the number of recorded lifecycle failures. It is safe
+// to call from the test goroutine while the worker is still running.
+func (m *mockIGARepo) failureCount() int {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	return m.failureCalls
+}
+
+// setRevokeErr swaps the error returned by RevokeJITArtifacts. It is safe to
+// call from the test goroutine while the worker is still running.
+func (m *mockIGARepo) setRevokeErr(err error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.revokeErr = err
 }
 
 type stubUOW struct {
@@ -233,8 +266,8 @@ func TestExpireWorker_FailureIsRecordedAndRetried(t *testing.T) {
 	done := make(chan error, 1)
 	go func() { done <- worker.Run(ctx) }()
 	time.Sleep(15 * time.Millisecond)
-	require.GreaterOrEqual(t, repo.failureCalls, 1)
-	repo.revokeErr = nil
+	require.GreaterOrEqual(t, repo.failureCount(), 1)
+	repo.setRevokeErr(nil)
 	select {
 	case <-repo.completedSignal:
 	case <-time.After(time.Second):

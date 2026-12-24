@@ -124,102 +124,107 @@ class RollbackIndependenceV1Tests(unittest.TestCase):
         self.assertNotIn("PASS: V1 forward-only baseline, rollback by restore", result.stdout)
 
 
-class MigrationRegistrationReconciliationTests(unittest.TestCase):
-    """[6/7] 磁盘迁移集合必须与 migrate.go 注册集合精确一致（V35 缺口回归）。"""
+class RegistrationReconciliationTests(unittest.TestCase):
+    """磁盘迁移集合 ↔ internal/bootstrap/migrate.go 注册集合双向对账。
+
+    覆盖 check-migrations.sh 的 kind/version/name 对账：structure/data 双链，
+    以及 db/postgresql↔schema_sql、db/rollback↔rollback_sql、db/seeds↔seed_sql
+    镜像；另覆盖远端 #23 独有的「同 kind+version 重复注册」检测。变异用例证明
+    漏注册/幽灵文件/重复注册必须让门禁变红。
+    """
 
     def setUp(self) -> None:
         self._tmp = tempfile.TemporaryDirectory()
         self.root = Path(self._tmp.name)
         (self.root / "db").mkdir()
-        for rel in ("scripts", "contracts", "db/postgresql", "db/seeds"):
+        (self.root / "internal").mkdir()
+        # 只读大树直接符号链接；会被用例变异的迁移目录复制为可写副本。
+        for rel in ("scripts", "contracts", "db/seeds"):
             os.symlink(REPO / rel, self.root / rel)
+        shutil.copytree(REPO / "db" / "postgresql", self.root / "db" / "postgresql")
         shutil.copytree(REPO / "db" / "rollback", self.root / "db" / "rollback")
 
-        # internal/ 下除 bootstrap 外全部符号链接回真实树；bootstrap/ 内把
-        # migrate.go 复制成可写实体（负向用例要删/插注册行），三个 SQL 目录复制成
-        # 真实目录——门禁的 find collect 默认不穿透作为起点的符号链接目录，软链会让
-        # 磁盘集合被误判为空；其余条目（其他 Go 文件/子目录）符号链接复用。
-        internal = self.root / "internal"
-        bootstrap = internal / "bootstrap"
-        bootstrap.mkdir(parents=True)
+        bootstrap_src = REPO / "internal" / "bootstrap"
+        bootstrap_dst = self.root / "internal" / "bootstrap"
+        bootstrap_dst.mkdir(parents=True)
         for entry in (REPO / "internal").iterdir():
             if entry.name == "bootstrap":
                 continue
-            os.symlink(entry, internal / entry.name)
-        copied_dirs = {"schema_sql", "seed_sql", "rollback_sql"}
-        for entry in (REPO / "internal" / "bootstrap").iterdir():
-            if entry.name == "migrate.go":
-                shutil.copy2(entry, bootstrap / entry.name)
-            elif entry.is_dir() and entry.name in copied_dirs:
-                shutil.copytree(entry, bootstrap / entry.name)
+            os.symlink(entry, self.root / "internal" / entry.name)
+        for entry in bootstrap_src.iterdir():
+            # migrate.go 与三个 SQL 目录需要可写（删注册行/放幽灵文件）；
+            # 其余 .go 等只读文件符号链接即可。
+            if entry.name == "migrate.go" or entry.is_dir():
+                if entry.is_dir():
+                    shutil.copytree(entry, bootstrap_dst / entry.name)
+                else:
+                    shutil.copy2(entry, bootstrap_dst / entry.name)
             else:
-                os.symlink(entry, bootstrap / entry.name)
-        self.migrate_go = bootstrap / "migrate.go"
+                os.symlink(entry, bootstrap_dst / entry.name)
+        self.migrate_go = bootstrap_dst / "migrate.go"
 
     def tearDown(self) -> None:
         self._tmp.cleanup()
 
-    def _write_migrate_go(self, text: str) -> None:
-        self.migrate_go.write_text(text, encoding="utf-8")
+    def _remove_registration_line(self, needle: str) -> None:
+        text = self.migrate_go.read_text(encoding="utf-8")
+        lines = text.splitlines(keepends=True)
+        kept = [line for line in lines if needle not in line]
+        self.assertNotEqual(
+            len(kept), len(lines), f"fixture migrate.go 未找到注册行：{needle}"
+        )
+        self.migrate_go.write_text("".join(kept), encoding="utf-8")
 
-    def test_real_chain_registration_set_reconciles(self) -> None:
+    def test_clean_fixture_reconciles_green(self) -> None:
+        # 守卫：覆盖式 fixture 本身必须让门禁通过，否则三个变异红用例可能是误报。
         result = _run_migrations_gate(self.root)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertIn("磁盘迁移文件集合与 migrate.go 注册集合精确一致", result.stdout)
-        self.assertNotIn("VIOLATION", result.stdout)
+        self.assertIn("双向一致", result.stdout)
 
-    def test_unregistered_structure_migration_fails_like_v35(self) -> None:
-        lines = self.migrate_go.read_text(encoding="utf-8").splitlines(keepends=True)
-        hits = [
-            i
-            for i, line in enumerate(lines)
-            if "Kind: db.KindStructure, Version: 35," in line
-        ]
-        self.assertEqual(len(hits), 1, "夹具前置：真实链应恰好有一行 structure V35 注册")
-        del lines[hits[0]]
-        self._write_migrate_go("".join(lines))
-
+    def test_v35_missing_registration_is_red(self) -> None:
+        self._remove_registration_line("Kind: db.KindStructure, Version: 35")
         result = _run_migrations_gate(self.root)
-        self.assertNotEqual(result.returncode, 0)
-        self.assertIn(
-            "磁盘 structure 迁移 V35__notification_deliveries_notification_suppressions.sql"
-            " 未在 internal/bootstrap/migrate.go 的 migrations 切片注册",
-            result.stdout,
-        )
+        self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("V35", result.stdout)
+        self.assertIn("未在 Migrations() 注册", result.stdout)
 
-    def test_registered_ghost_without_disk_file_fails(self) -> None:
+    def test_ghost_v99_migration_files_are_red(self) -> None:
+        ghost = "-- ghost registration reconciliation fixture\n"
+        (self.root / "internal" / "bootstrap" / "schema_sql" / "V99__ghost.sql").write_text(
+            ghost, encoding="utf-8"
+        )
+        (self.root / "db" / "postgresql" / "V99__ghost.sql").write_text(
+            ghost, encoding="utf-8"
+        )
+        result = _run_migrations_gate(self.root)
+        self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("V99", result.stdout)
+        self.assertIn("未在 Migrations() 注册", result.stdout)
+
+    def test_data_v2_missing_registration_is_red(self) -> None:
+        self._remove_registration_line("Kind: db.KindData, Version: 2")
+        result = _run_migrations_gate(self.root)
+        self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("V2", result.stdout)
+        self.assertIn("data 链注册", result.stdout)
+
+    def test_duplicate_same_kind_version_registration_is_red(self) -> None:
+        # 远端 #23 独有守卫：同一 kind+version 在 migrations 链中登记两条时，
+        # 集合双向对账（以 version+name 为键）无法识别，必须由重复注册检测报红。
+        needle = "Kind: db.KindStructure, Version: 35"
         text = self.migrate_go.read_text(encoding="utf-8")
-        marker = '\t{Kind: db.KindData, Version: 1,'
-        self.assertEqual(text.count(marker), 1, "夹具前置：Data V1 注册锚点应唯一")
-        ghost = (
-            '\t{Kind: db.KindStructure, Version: 99, '
-            'Name: "ghost_registration_fixture", SQL: schemaDDLV35},\n'
-        )
-        self._write_migrate_go(text.replace(marker, ghost + marker, 1))
+        lines = text.splitlines(keepends=True)
+        hits = [i for i, line in enumerate(lines) if needle in line]
+        self.assertEqual(len(hits), 1, "夹具前置：真实链应恰好有一行 structure V35 注册")
+        # 整条注册在同一物理行（{Kind..., SQL: ..., DownSQL: ...},），原样复制一行
+        # 插入其后即得到合法的重复 slice 元素。
+        lines.insert(hits[0] + 1, lines[hits[0]])
+        self.migrate_go.write_text("".join(lines), encoding="utf-8")
 
         result = _run_migrations_gate(self.root)
-        self.assertNotEqual(result.returncode, 0)
-        self.assertIn("migrate.go 注册了 structure V99", result.stdout)
-        self.assertIn("幽灵注册", result.stdout)
-
-    def test_unregistered_data_migration_fails(self) -> None:
-        lines = self.migrate_go.read_text(encoding="utf-8").splitlines(keepends=True)
-        hits = [
-            i
-            for i, line in enumerate(lines)
-            if "Kind: db.KindData, Version: 2," in line
-        ]
-        self.assertEqual(len(hits), 1, "夹具前置：真实链应恰好有一行 data V2 注册")
-        del lines[hits[0]]
-        self._write_migrate_go("".join(lines))
-
-        result = _run_migrations_gate(self.root)
-        self.assertNotEqual(result.returncode, 0)
-        self.assertIn(
-            "磁盘 data 迁移 V2__admin_profile_enrich.sql 未在 "
-            "internal/bootstrap/migrate.go 的 migrations 切片注册",
-            result.stdout,
-        )
+        self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("重复注册", result.stdout)
+        self.assertIn("V35", result.stdout)
 
 
 if __name__ == "__main__":

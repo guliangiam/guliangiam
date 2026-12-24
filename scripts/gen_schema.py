@@ -1949,11 +1949,17 @@ def render_migration_up(diff: dict, version: int, prev_version: int,
         lines.append("")
         for short in sorted(diff["dropped_indexes"]):
             change = diff["dropped_indexes"][short]
-            full = change["table"]["table_name"]
+            drop_full = change["table"]["table_name"]
             for index in reversed(change["dropped"]):
-                # 索引位于表所属 schema；DROP INDEX 的名字解析只看 search_path，
-                # 不限定 schema 时找不到仅发 NOTICE 并跳过，迁移看似成功但旧索引仍在。
-                lines.append(f"DROP INDEX IF EXISTS {pg_index_name(full, index['name'])};")
+                # V35 起 DROP INDEX 输出 guliangiam. 限定名：裸索引名受 search_path
+                # 影响，索引不存在时 PostgreSQL 只发 NOTICE 并跳过，迁移会「假成功」
+                # 而旧索引仍在。V1–V34 是已应用的历史迁移，按版本门控保持逐字节不变。
+                drop_name = (
+                    pg_index_name(drop_full, index["name"])
+                    if version >= 35
+                    else index["name"]
+                )
+                lines.append(f"DROP INDEX IF EXISTS {drop_name};")
         lines.append("")
 
     if diff["added_tables"]:
@@ -2242,11 +2248,16 @@ def render_migration_down(diff: dict, version: int, prev_version: int,
         lines.append("")
         for short in sorted(diff["added_indexes"], reverse=True):
             change = diff["added_indexes"][short]
-            full = change["table"]["table_name"]
+            drop_full = change["table"]["table_name"]
             for index in reversed(change["added"]):
-                # 同 added_unique_partials 回滚路径：必须 schema 限定，否则裸 psql
-                # （默认 search_path="$user",public）下 DROP 被静默跳过，回滚不空转。
-                lines.append(f"DROP INDEX IF EXISTS {pg_index_name(full, index['name'])};")
+                # 与 up 同一版本门控：V35 起回滚脚本的 DROP INDEX 也必须 schema 限定，
+                # 否则 down 可能删不掉本版本新增索引，up/down/up 后残留重复索引。
+                drop_name = (
+                    pg_index_name(drop_full, index["name"])
+                    if version >= 35
+                    else index["name"]
+                )
+                lines.append(f"DROP INDEX IF EXISTS {drop_name};")
         lines.append("")
 
     if diff["added_unique_partials"]:

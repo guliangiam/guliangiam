@@ -648,3 +648,14 @@ export const USER_TRUSTED_DEVICES = (userId: string) => `/api/v1/users/${userId}
 export const USER_TRUSTED_DEVICE_BY_ID = (userId: string, deviceId: string) =>
   `${USER_TRUSTED_DEVICES(userId)}/${deviceId}`;
 export const UPLOAD_RESOURCE = "/api/v1/upload-resource";
+
+// ── Privacy / DSAR（数据主体权利请求，契约：internal/transport/http/api/v1/privacy）──
+export const PRIVACY_DSAR = "/api/v1/privacy/dsar";
+export const PRIVACY_DSAR_OVERDUE = "/api/v1/privacy/dsar/overdue";
+export const PRIVACY_DSAR_BY_ID = (id: string) => `/api/v1/privacy/dsar/${encodeURIComponent(id)}`;
+export const PRIVACY_DSAR_TRANSITION = (id: string) =>
+  `/api/v1/privacy/dsar/${encodeURIComponent(id)}/transition`;
+export const PRIVACY_DSAR_ERASE_REVIEW = (id: string) =>
+  `/api/v1/privacy/dsar/${encodeURIComponent(id)}/erase-review`;
+export const PRIVACY_EXPORT_BY_ID = (id: string) =>
+  `/api/v1/privacy/exports/${encodeURIComponent(id)}`;
