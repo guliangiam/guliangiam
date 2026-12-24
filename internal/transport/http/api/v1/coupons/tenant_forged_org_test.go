@@ -2,11 +2,12 @@ package coupons
 
 import (
 	"context"
-	"github.com/guliangiam/guliangiam/internal/platform/clock"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/guliangiam/guliangiam/internal/platform/clock"
 
 	"github.com/go-chi/chi/v5"
 	apppkg "github.com/guliangiam/guliangiam/internal/app/coupons"

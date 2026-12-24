@@ -141,6 +141,14 @@ func IdempotencyMiddleware(repo idempotency.Repository, identity func(ctx contex
 			}
 			existing, acquired, err := repo.TryAcquire(r.Context(), rec)
 			if err != nil {
+				// 仓储已把「目标资源不存在」等数据错误裁决为带类型的平台错误
+				// （例如组织外键 23503 → 404）。原样下传才能得到契约状态码；
+				// 无条件改写成 500 会把 404 吞掉（F8）。
+				var appErr *apperrors.Error
+				if errors.As(err, &appErr) {
+					httperr.WriteError(w, r, err)
+					return
+				}
 				slog.WarnContext(r.Context(), "idempotency: acquire failed; failing closed", "error", err)
 				httperr.WriteError(w, r, apperrors.NewInternal("idempotency: service unavailable"))
 				return

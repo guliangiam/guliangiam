@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"sort"
 	"strings"
 	"time"
@@ -15,6 +16,17 @@ import (
 	domain "github.com/guliangiam/guliangiam/internal/domain/notifications"
 	apperrors "github.com/guliangiam/guliangiam/internal/platform/errors"
 	"github.com/guliangiam/guliangiam/internal/platform/outbox/providers/audit"
+)
+
+// 422 语义错误 details 的键名（经 route.WriteError 序列化到错误信封
+// error.details，契约见 openapi ErrorResponse.details）。集中成常量避免
+// goconst 重复字面量，也让字段级原因的键与测试断言保持单一来源。
+const (
+	detailKeyField   = "field"
+	detailKeyIndex   = "index"
+	detailKeyValue   = "value"
+	detailKeyReason  = "reason"
+	detailKeyAllowed = "allowed"
 )
 
 // channelPolicyAuditNamespace 为删除策略派生确定性审计资源 ID。
@@ -464,7 +476,18 @@ func (s Service) UpsertChannelPolicy(ctx context.Context, command UpsertChannelP
 			return nil, apperrors.NewInvalidArgumentf("unsupported notification channel %q", item.Channel)
 		}
 		if seen[channel] {
-			return nil, apperrors.NewInvalidArgumentf("duplicate channel %q in policy", item.Channel)
+			// 422 语义校验（开发规范 4.14.1）：请求体可解析、channel 也是合法闭集值，
+			// 但同一策略 items 内渠道重复；调用方删掉重复项即可成功。details 定位到
+			// 数组下标字段。消息保留 "must" 语义 marker：check-error-semantics 只扫描
+			// 400 构造，若此处被回退成 NewInvalidArgument，会因 marker 立即被判失败。
+			return nil, apperrors.NewWithMeta(apperrors.CodeUnprocessableEntity,
+				fmt.Sprintf("duplicate channel %q in policy; each channel must appear at most once in items", item.Channel),
+				map[string]any{
+					detailKeyField:  fmt.Sprintf("items[%d].channel", index),
+					detailKeyIndex:  index,
+					detailKeyValue:  item.Channel,
+					detailKeyReason: "duplicate_channel_in_policy",
+				})
 		}
 		seen[channel] = true
 		position := item.Position
@@ -648,7 +671,19 @@ func (s Service) SendTest(ctx context.Context, command TestSendCommand) (*Direct
 	}
 	channel, ok := domain.ParseChannel(command.Channel)
 	if !ok || !channel.IsExternal() {
-		return nil, apperrors.NewInvalidArgument("test send requires an external channel")
+		// 422 语义校验（开发规范 4.14.1）：channel 字段存在且请求体可解析，但取值不满足
+		// 「测试发送必须走外部 provider 渠道」的规则——未知值或 in-app 收件箱渠道都无法
+		// 触发 provider 测试发送；调用方更换 channel 即可成功。details.field 定位字段，
+		// allowed 给出可改的外部渠道闭集。消息保留 "must" marker，回退为 400 时会被
+		// check-error-semantics 捕获（原措辞 "requires an external channel" 不在 marker 集）。
+		return nil, apperrors.NewWithMeta(apperrors.CodeUnprocessableEntity,
+			"test send requires an external channel; channel must be one of the external provider channels and must not be the in-app inbox",
+			map[string]any{
+				detailKeyField:   "channel",
+				detailKeyValue:   command.Channel,
+				detailKeyReason:  "external_channel_required_for_test_send",
+				detailKeyAllowed: externalChannelValues(),
+			})
 	}
 	return s.Publisher.PublishDirect(ctx, DirectSendRequest{
 		OrganizationID: command.OrganizationID,
@@ -662,6 +697,17 @@ func (s Service) SendTest(ctx context.Context, command TestSendCommand) (*Direct
 		Source:         "test",
 		Actor:          command.Actor,
 	})
+}
+
+// externalChannelValues 返回外部渠道的字符串取值，作为 422 details.allowed。
+// 闭集与 domain.ExternalChannels() 保持单一来源，避免错误详情与域枚举漂移。
+func externalChannelValues() []string {
+	channels := domain.ExternalChannels()
+	values := make([]string, 0, len(channels))
+	for _, channel := range channels {
+		values = append(values, string(channel))
+	}
+	return values
 }
 
 // ─── 内部辅助 ──────────────────────────────────────────────────────────────

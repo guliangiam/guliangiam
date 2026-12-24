@@ -19,13 +19,13 @@
 
 | 类型 | 数量 | 锚点前缀 |
 |------|------|---------|
-| 需求（已定义） | **292** | `AUTH/ORG/USER/APP/PROV/PERM/COMM/INFRA/SEC/FE/REBAC/IGA/RISK/B2B/WLI/EXT/METER/PRIV/DR/DATA/DB-REQ` |
+| 需求（已定义） | **312** | `AUTH/ORG/USER/APP/PROV/PERM/COMM/INFRA/SEC/FE/REBAC/IGA/RISK/B2B/WLI/EXT/METER/PRIV/DR/DATA/DB-REQ` |
 | 设计 | **16** | `path 或 section 编号 (如 auth/oauth2, 14.6.3)` |
-| 验收条件 | **238** | `AC-AUTH/AC-TOKEN/AC-PROTO/AC-JWKS/AC-SESSION/AC-...` |
-| ADR | **46** | `ADR-001 ~ ADR-045` |
+| 验收条件 | **258** | `AC-AUTH/AC-TOKEN/AC-PROTO/AC-JWKS/AC-SESSION/AC-...` |
+| ADR | **47** | `ADR-001 ~ ADR-046` |
 | 开放项 | **138** | `OPEN-API/OPEN-DESIGN/OPEN-...` |
 
-## 需求（已定义）清单（292 项）
+## 需求（已定义）清单（312 项）
 
 | 锚点 | 出现文件 |
 |------|---------|
@@ -112,15 +112,15 @@
 | `AUTH-069` | `docs/requirements/functional.md`, `docs/acceptance-criteria.md` |
 | `AUTH-070` | `docs/requirements/functional.md`, `docs/acceptance-criteria.md` |
 | `AUTH-071` | `docs/requirements/functional.md`, `docs/acceptance-criteria.md` |
-| `AUTH-072` | `docs/requirements/functional.md`, `docs/acceptance-criteria.md`, `docs/design/protocol/protocols.md` |
+| `AUTH-072` | `docs/requirements/functional.md`, `docs/acceptance-criteria.md`, `docs/design/protocol/protocols.md`, `docs/release/negative-test-acceptance-ledger.md` |
 | `AUTH-073` | `docs/requirements/functional.md`, `docs/acceptance-criteria.md`, `docs/design/protocol/protocols.md` |
 | `AUTH-074` | `docs/requirements/functional.md`, `docs/acceptance-criteria.md` |
 | `AUTH-075` | `docs/requirements/functional.md`, `docs/acceptance-criteria.md` |
 | `AUTH-076` | `docs/requirements/functional.md`, `docs/acceptance-criteria.md` |
-| `AUTH-077` | `docs/requirements/functional.md`, `docs/acceptance-criteria.md`, `docs/design/auth/authentication.md`, `docs/design/governance/identity-governance.md` |
+| `AUTH-077` | `docs/requirements/functional.md`, `docs/acceptance-criteria.md`, `docs/design/auth/authentication.md`, `docs/design/governance/identity-governance.md`, `docs/security/compliance-claims-baseline.md` ... (+1) |
 | `AUTH-078` | `docs/requirements/functional.md`, `docs/acceptance-criteria.md` |
 | `AUTH-079` | `docs/requirements/functional.md`, `docs/acceptance-criteria.md` |
-| `AUTH-080` | `docs/requirements/functional.md`, `docs/acceptance-criteria.md` |
+| `AUTH-080` | `docs/requirements/functional.md`, `docs/acceptance-criteria.md`, `docs/security/compliance-claims-baseline.md` |
 | `AUTH-093` | `docs/requirements/functional.md`, `docs/acceptance-criteria.md`, `docs/requirements/README.md` |
 | `AUTH-094` | `docs/requirements/functional.md`, `docs/acceptance-criteria.md`, `docs/design/protocol/protocols.md` |
 | `AUTH-095` | `docs/requirements/functional.md`, `docs/acceptance-criteria.md` |
@@ -161,7 +161,7 @@
 | `DR-001` | `docs/requirements/non-functional.md`, `docs/acceptance-criteria.md`, `docs/release/acceptance-report.md`, `docs/requirements/data.md` |
 | `DR-002` | `docs/requirements/non-functional.md`, `docs/acceptance-criteria.md`, `docs/testing/test-case-matrix.md` |
 | `DR-003` | `docs/requirements/non-functional.md`, `docs/acceptance-criteria.md`, `docs/design/infrastructure/platform.md` |
-| `DR-004` | `docs/requirements/non-functional.md`, `docs/acceptance-criteria.md` |
+| `DR-004` | `docs/requirements/non-functional.md`, `docs/acceptance-criteria.md`, `docs/security/compliance-claims-baseline.md` |
 | `DR-005` | `docs/requirements/non-functional.md`, `docs/acceptance-criteria.md`, `docs/testing/test-case-matrix.md` |
 | `EXT-001` | `docs/requirements/functional.md`, `docs/acceptance-criteria.md`, `docs/design/governance/identity-governance.md` |
 | `EXT-002` | `docs/requirements/functional.md`, `docs/acceptance-criteria.md` |
@@ -237,6 +237,26 @@
 | `ORG-016` | `docs/requirements/functional.md`, `docs/acceptance-criteria.md`, `docs/requirements/data.md` |
 | `ORG-019` | `docs/requirements/functional.md`, `docs/acceptance-criteria.md`, `docs/design/commerce/commerce.md` |
 | `ORG-020` | `docs/requirements/functional.md`, `docs/acceptance-criteria.md` |
+| `PDX-001` | `docs/requirements/functional.md`, `docs/acceptance-criteria.md` |
+| `PDX-002` | `docs/requirements/functional.md`, `docs/acceptance-criteria.md` |
+| `PDX-003` | `docs/requirements/functional.md`, `docs/acceptance-criteria.md` |
+| `PDX-004` | `docs/requirements/functional.md`, `docs/acceptance-criteria.md` |
+| `PDX-005` | `docs/requirements/functional.md`, `docs/acceptance-criteria.md` |
+| `PDX-006` | `docs/requirements/functional.md`, `docs/acceptance-criteria.md` |
+| `PDX-007` | `docs/requirements/functional.md`, `docs/acceptance-criteria.md` |
+| `PDX-008` | `docs/requirements/functional.md`, `docs/acceptance-criteria.md` |
+| `PDX-009` | `docs/requirements/functional.md`, `docs/acceptance-criteria.md` |
+| `PDX-010` | `docs/requirements/functional.md`, `docs/acceptance-criteria.md` |
+| `PDX-011` | `docs/requirements/functional.md`, `docs/acceptance-criteria.md` |
+| `PDX-012` | `docs/requirements/functional.md`, `docs/acceptance-criteria.md` |
+| `PDX-013` | `docs/requirements/functional.md`, `docs/acceptance-criteria.md` |
+| `PDX-014` | `docs/requirements/functional.md`, `docs/acceptance-criteria.md` |
+| `PDX-015` | `docs/requirements/functional.md`, `docs/acceptance-criteria.md` |
+| `PDX-016` | `docs/requirements/functional.md`, `docs/acceptance-criteria.md` |
+| `PDX-017` | `docs/requirements/functional.md`, `docs/acceptance-criteria.md` |
+| `PDX-018` | `docs/requirements/functional.md`, `docs/acceptance-criteria.md` |
+| `PDX-019` | `docs/requirements/functional.md`, `docs/acceptance-criteria.md` |
+| `PDX-020` | `docs/requirements/functional.md`, `docs/acceptance-criteria.md` |
 | `PERM-001` | `docs/requirements/functional.md`, `docs/acceptance-criteria.md`, `docs/design/iam/core.md` |
 | `PERM-002` | `docs/requirements/functional.md`, `docs/acceptance-criteria.md` |
 | `PERM-003` | `docs/requirements/functional.md`, `docs/acceptance-criteria.md` |
@@ -249,9 +269,9 @@
 | `PERM-010` | `docs/requirements/functional.md`, `docs/acceptance-criteria.md` |
 | `PERM-011` | `docs/requirements/functional.md`, `docs/acceptance-criteria.md` |
 | `PERM-012` | `docs/requirements/functional.md`, `docs/acceptance-criteria.md`, `docs/testing/test-case-matrix.md` |
-| `PRIV-001` | `docs/requirements/non-functional.md`, `docs/acceptance-criteria.md`, `docs/design/governance/identity-governance.md`, `docs/release/acceptance-report.md`, `docs/testing/test-case-matrix.md` |
-| `PRIV-009` | `docs/requirements/non-functional.md`, `docs/acceptance-criteria.md`, `docs/design/governance/identity-governance.md`, `docs/release/acceptance-report.md`, `docs/testing/test-case-matrix.md` |
-| `PRIV-010` | `docs/requirements/non-functional.md`, `docs/acceptance-criteria.md`, `docs/design/governance/identity-governance.md`, `docs/release/acceptance-report.md`, `docs/requirements/data.md` |
+| `PRIV-001` | `docs/requirements/non-functional.md`, `docs/acceptance-criteria.md`, `docs/design/governance/identity-governance.md`, `docs/release/acceptance-report.md`, `docs/security/compliance-claims-baseline.md` ... (+1) |
+| `PRIV-009` | `docs/requirements/non-functional.md`, `docs/acceptance-criteria.md`, `docs/design/governance/identity-governance.md`, `docs/release/acceptance-report.md`, `docs/security/compliance-claims-baseline.md` ... (+1) |
+| `PRIV-010` | `docs/requirements/non-functional.md`, `docs/acceptance-criteria.md`, `docs/design/governance/identity-governance.md`, `docs/release/acceptance-report.md`, `docs/requirements/data.md` ... (+1) |
 | `PROV-001` | `docs/requirements/functional.md`, `docs/acceptance-criteria.md`, `docs/design/iam/core.md`, `docs/design/refactor/blueprint.md` |
 | `PROV-002` | `docs/requirements/functional.md`, `docs/acceptance-criteria.md` |
 | `PROV-003` | `docs/requirements/functional.md`, `docs/acceptance-criteria.md` |
@@ -279,16 +299,16 @@
 | `RISK-008` | `docs/requirements/functional.md`, `docs/acceptance-criteria.md` |
 | `RISK-009` | `docs/requirements/functional.md`, `docs/acceptance-criteria.md` |
 | `RISK-010` | `docs/requirements/functional.md`, `docs/acceptance-criteria.md` |
-| `RISK-012` | `docs/requirements/functional.md`, `docs/acceptance-criteria.md`, `docs/design/auth/authentication.md`, `docs/design/governance/identity-governance.md`, `docs/requirements/non-functional.md` |
+| `RISK-012` | `docs/requirements/functional.md`, `docs/acceptance-criteria.md`, `docs/design/auth/authentication.md`, `docs/design/governance/identity-governance.md`, `docs/release/negative-test-acceptance-ledger.md` ... (+3) |
 | `RISK-013` | `docs/requirements/functional.md`, `docs/acceptance-criteria.md`, `docs/design/governance/identity-governance.md` |
 | `RISK-014` | `docs/requirements/functional.md` |
 | `SEC-001` | `docs/requirements/functional.md`, `docs/acceptance-criteria.md`, `docs/architecture/threat-model.md`, `docs/design/infrastructure/platform.md`, `docs/design/refactor/doc-review-plan.md` ... (+4) |
 | `SEC-002` | `docs/requirements/functional.md`, `docs/acceptance-criteria.md`, `docs/adr/ADR-042-error-code-single-source.md`, `docs/architecture/threat-model.md`, `docs/design/refactor/doc-review-plan.md` ... (+3) |
 | `SEC-003` | `docs/requirements/functional.md`, `docs/acceptance-criteria.md`, `docs/adr/ADR-042-error-code-single-source.md`, `docs/architecture/threat-model.md`, `docs/design/refactor/doc-review-plan.md` ... (+6) |
 | `SEC-004` | `docs/requirements/functional.md`, `docs/acceptance-criteria.md`, `docs/architecture/threat-model.md`, `docs/design/refactor/doc-review-plan.md`, `docs/release/acceptance-report.md` ... (+3) |
-| `SEC-005` | `docs/requirements/functional.md`, `docs/acceptance-criteria.md` |
-| `SEC-006` | `docs/requirements/functional.md`, `docs/acceptance-criteria.md`, `docs/design/protocol/protocols.md` |
-| `SEC-007` | `docs/requirements/functional.md`, `docs/acceptance-criteria.md` |
+| `SEC-005` | `docs/requirements/functional.md`, `docs/acceptance-criteria.md`, `docs/design/auth/authentication.md`, `docs/security/README.md` |
+| `SEC-006` | `docs/requirements/functional.md`, `docs/acceptance-criteria.md`, `docs/design/auth/authentication.md`, `docs/design/governance/identity-governance.md`, `docs/design/protocol/protocols.md` ... (+2) |
+| `SEC-007` | `docs/requirements/functional.md`, `docs/acceptance-criteria.md`, `docs/requirements/non-functional.md`, `docs/security/README.md` |
 | `SEC-008` | `docs/requirements/functional.md`, `docs/acceptance-criteria.md`, `docs/design/ai-gateway/ai-gateway.md`, `docs/testing/test-case-matrix.md` |
 | `SEC-009` | `docs/requirements/functional.md`, `docs/acceptance-criteria.md` |
 | `SEC-010` | `docs/requirements/functional.md`, `docs/acceptance-criteria.md` |
@@ -299,7 +319,7 @@
 | `USER-003` | `docs/requirements/functional.md`, `docs/acceptance-criteria.md` |
 | `USER-004` | `docs/requirements/functional.md`, `docs/acceptance-criteria.md` |
 | `USER-005` | `docs/requirements/functional.md`, `docs/acceptance-criteria.md` |
-| `USER-006` | `docs/requirements/functional.md`, `docs/acceptance-criteria.md`, `docs/design/iam/core.md` |
+| `USER-006` | `docs/requirements/functional.md`, `docs/acceptance-criteria.md`, `docs/design/iam/core.md`, `docs/release/negative-test-acceptance-ledger.md` |
 | `USER-007` | `docs/requirements/functional.md`, `docs/acceptance-criteria.md` |
 | `USER-008` | `docs/requirements/functional.md`, `docs/acceptance-criteria.md` |
 | `USER-009` | `docs/requirements/functional.md`, `docs/acceptance-criteria.md`, `docs/design/auth/authentication.md` |
@@ -343,7 +363,7 @@
 | `ux/profile-information-architecture` | `docs/design/ux/profile-information-architecture.md` |
 | `ux/provider-unified-entry` | `docs/design/ux/provider-unified-entry.md` |
 
-## 验收条件清单（238 项）
+## 验收条件清单（258 项）
 
 | 锚点 | 出现文件 |
 |------|---------|
@@ -384,7 +404,7 @@
 | `AC-AUTH-006` | `docs/acceptance-criteria.md` |
 | `AC-AUTH-007` | `docs/acceptance-criteria.md`, `docs/security/audits/data.md` |
 | `AC-AUTH-008` | `docs/acceptance-criteria.md` |
-| `AC-AUTH-009` | `docs/acceptance-criteria.md` |
+| `AC-AUTH-009` | `docs/acceptance-criteria.md`, `docs/release/negative-test-acceptance-ledger.md`, `docs/security/binding-lifecycle-security-spec.md` |
 | `AC-AUTH-010` | `docs/acceptance-criteria.md`, `docs/architecture/threat-model.md` |
 | `AC-AUTH-011` | `docs/acceptance-criteria.md` |
 | `AC-AUTH-012` | `docs/acceptance-criteria.md` |
@@ -405,17 +425,17 @@
 | `AC-COV-002` | `docs/acceptance-criteria.md` |
 | `AC-COV-003` | `docs/acceptance-criteria.md` |
 | `AC-COV-004` | `docs/acceptance-criteria.md` |
-| `AC-COV-005` | `docs/acceptance-criteria.md` |
-| `AC-COV-006` | `docs/acceptance-criteria.md` |
+| `AC-COV-005` | `docs/acceptance-criteria.md`, `docs/release/negative-test-acceptance-ledger.md`, `docs/security/binding-lifecycle-security-spec.md` |
+| `AC-COV-006` | `docs/acceptance-criteria.md`, `docs/security/compliance-claims-baseline.md` |
 | `AC-COV-007` | `docs/acceptance-criteria.md` |
 | `AC-COV-008` | `docs/acceptance-criteria.md` |
 | `AC-COV-009` | `docs/acceptance-criteria.md` |
 | `AC-COV-010` | `docs/acceptance-criteria.md` |
 | `AC-COV-011` | `docs/acceptance-criteria.md` |
 | `AC-COV-012` | `docs/acceptance-criteria.md` |
-| `AC-COV-013` | `docs/acceptance-criteria.md` |
+| `AC-COV-013` | `docs/acceptance-criteria.md`, `docs/release/negative-test-acceptance-ledger.md`, `docs/security/binding-lifecycle-security-spec.md`, `docs/security/revocation-propagation-matrix.md` |
 | `AC-COV-014` | `docs/acceptance-criteria.md` |
-| `AC-COV-015` | `docs/acceptance-criteria.md` |
+| `AC-COV-015` | `docs/acceptance-criteria.md`, `docs/release/negative-test-acceptance-ledger.md`, `docs/security/binding-lifecycle-security-spec.md` |
 | `AC-COV-016` | `docs/acceptance-criteria.md` |
 | `AC-COV-017` | `docs/acceptance-criteria.md` |
 | `AC-COV-018` | `docs/acceptance-criteria.md` |
@@ -436,7 +456,7 @@
 | `AC-DATA-002` | `docs/acceptance-criteria.md` |
 | `AC-DATA-003` | `docs/acceptance-criteria.md` |
 | `AC-DATA-004` | `docs/acceptance-criteria.md`, `docs/architecture/data-flow-and-integration.md`, `docs/architecture/threat-model.md` |
-| `AC-DATA-005` | `docs/acceptance-criteria.md` |
+| `AC-DATA-005` | `docs/acceptance-criteria.md`, `docs/release/negative-test-acceptance-ledger.md`, `docs/security/binding-lifecycle-security-spec.md` |
 | `AC-DATA-006` | `docs/acceptance-criteria.md` |
 | `AC-DATA-007` | `docs/acceptance-criteria.md` |
 | `AC-DATA-008` | `docs/acceptance-criteria.md` |
@@ -474,8 +494,8 @@
 | `AC-FEGOV-010` | `docs/acceptance-criteria.md` |
 | `AC-FEGOV-011` | `docs/acceptance-criteria.md` |
 | `AC-IDEM-001` | `docs/acceptance-criteria.md` |
-| `AC-IDEM-002` | `docs/acceptance-criteria.md` |
-| `AC-IDEM-003` | `docs/acceptance-criteria.md` |
+| `AC-IDEM-002` | `docs/acceptance-criteria.md`, `docs/release/negative-test-acceptance-ledger.md`, `docs/security/binding-lifecycle-security-spec.md` |
+| `AC-IDEM-003` | `docs/acceptance-criteria.md`, `docs/release/negative-test-acceptance-ledger.md`, `docs/security/binding-lifecycle-security-spec.md` |
 | `AC-IGA-001` | `docs/acceptance-criteria.md` |
 | `AC-IGA-002` | `docs/acceptance-criteria.md` |
 | `AC-JWKS-001` | `docs/acceptance-criteria.md` |
@@ -496,7 +516,7 @@
 | `AC-NCIDAS-006` | `docs/acceptance-criteria.md` |
 | `AC-NCIDAS-007` | `docs/acceptance-criteria.md` |
 | `AC-NCIDAS-008` | `docs/acceptance-criteria.md` |
-| `AC-NOTIF-001` | `docs/acceptance-criteria.md`, `docs/design/infrastructure/notification.md` |
+| `AC-NOTIF-001` | `docs/acceptance-criteria.md`, `docs/adr/ADR-046-p0p1-delivery-scope-and-closure-register.md`, `docs/design/infrastructure/notification.md` |
 | `AC-NOTIF-002` | `docs/acceptance-criteria.md`, `docs/design/infrastructure/notification.md` |
 | `AC-NOTIF-003` | `docs/acceptance-criteria.md`, `docs/architecture/data-flow-and-integration.md`, `docs/design/infrastructure/notification.md` |
 | `AC-NOTIF-004` | `docs/acceptance-criteria.md`, `docs/design/infrastructure/notification.md` |
@@ -504,7 +524,7 @@
 | `AC-NOTIF-006` | `docs/acceptance-criteria.md`, `docs/architecture/security-architecture.md`, `docs/architecture/threat-model.md`, `docs/design/infrastructure/notification.md` |
 | `AC-NOTIF-007` | `docs/acceptance-criteria.md`, `docs/architecture/threat-model.md`, `docs/design/infrastructure/notification.md` |
 | `AC-NOTIF-008` | `docs/acceptance-criteria.md`, `docs/design/infrastructure/notification.md` |
-| `AC-OAUTH-001` | `docs/acceptance-criteria.md`, `docs/architecture/threat-model.md` |
+| `AC-OAUTH-001` | `docs/acceptance-criteria.md`, `docs/architecture/threat-model.md`, `docs/release/negative-test-acceptance-ledger.md`, `docs/security/binding-lifecycle-security-spec.md` |
 | `AC-OUTBOX-001` | `docs/acceptance-criteria.md`, `docs/architecture/security-architecture.md`, `docs/architecture/threat-model.md` |
 | `AC-OUTBOX-002` | `docs/acceptance-criteria.md` |
 | `AC-OUTBOX-003` | `docs/acceptance-criteria.md` |
@@ -518,6 +538,26 @@
 | `AC-PAY-008` | `docs/acceptance-criteria.md` |
 | `AC-PAY-009` | `docs/acceptance-criteria.md` |
 | `AC-PAY-010` | `docs/acceptance-criteria.md` |
+| `AC-PDX-001` | `docs/acceptance-criteria.md`, `docs/design/frontend/console.md`, `docs/operations/deployment.md` |
+| `AC-PDX-002` | `docs/acceptance-criteria.md` |
+| `AC-PDX-003` | `docs/acceptance-criteria.md`, `docs/design/frontend/console.md` |
+| `AC-PDX-004` | `docs/acceptance-criteria.md`, `docs/design/frontend/console.md` |
+| `AC-PDX-005` | `docs/acceptance-criteria.md`, `docs/design/frontend/console.md`, `docs/design/ux/provider-unified-entry.md` |
+| `AC-PDX-006` | `docs/acceptance-criteria.md`, `docs/design/ux/provider-unified-entry.md` |
+| `AC-PDX-007` | `docs/acceptance-criteria.md`, `docs/design/frontend/console.md`, `docs/design/infrastructure/notification.md` |
+| `AC-PDX-008` | `docs/acceptance-criteria.md`, `docs/design/infrastructure/notification.md` |
+| `AC-PDX-009` | `docs/acceptance-criteria.md`, `docs/design/infrastructure/notification.md` |
+| `AC-PDX-010` | `docs/acceptance-criteria.md`, `docs/design/ux/profile-information-architecture.md`, `docs/release/negative-test-acceptance-ledger.md`, `docs/security/binding-lifecycle-security-spec.md`, `docs/security/revocation-propagation-matrix.md` |
+| `AC-PDX-011` | `docs/acceptance-criteria.md`, `docs/design/ux/profile-information-architecture.md` |
+| `AC-PDX-012` | `docs/acceptance-criteria.md`, `docs/design/ux/profile-information-architecture.md` |
+| `AC-PDX-013` | `docs/acceptance-criteria.md` |
+| `AC-PDX-014` | `docs/acceptance-criteria.md` |
+| `AC-PDX-015` | `docs/acceptance-criteria.md` |
+| `AC-PDX-016` | `docs/acceptance-criteria.md` |
+| `AC-PDX-017` | `docs/acceptance-criteria.md` |
+| `AC-PDX-018` | `docs/acceptance-criteria.md` |
+| `AC-PDX-019` | `docs/acceptance-criteria.md`, `docs/adr/ADR-025-iga-jit-access-lifecycle.md` |
+| `AC-PDX-020` | `docs/acceptance-criteria.md`, `docs/operations/backup-and-dr.md` |
 | `AC-PERM-001` | `docs/acceptance-criteria.md`, `docs/architecture/threat-model.md` |
 | `AC-PERM-002` | `docs/acceptance-criteria.md` |
 | `AC-PERM-003` | `docs/acceptance-criteria.md` |
@@ -526,11 +566,11 @@
 | `AC-PRIV-001` | `docs/acceptance-criteria.md` |
 | `AC-PRIV-002` | `docs/acceptance-criteria.md` |
 | `AC-PROTO-001` | `docs/acceptance-criteria.md` |
-| `AC-PROTO-002` | `docs/acceptance-criteria.md` |
+| `AC-PROTO-002` | `docs/acceptance-criteria.md`, `docs/release/negative-test-acceptance-ledger.md`, `docs/security/binding-lifecycle-security-spec.md` |
 | `AC-PROTO-003` | `docs/acceptance-criteria.md` |
 | `AC-PROTO-004` | `docs/acceptance-criteria.md` |
 | `AC-PROTO-005` | `docs/acceptance-criteria.md` |
-| `AC-PROTO-006` | `docs/acceptance-criteria.md` |
+| `AC-PROTO-006` | `docs/acceptance-criteria.md`, `docs/release/negative-test-acceptance-ledger.md`, `docs/security/binding-lifecycle-security-spec.md`, `docs/security/revocation-propagation-matrix.md` |
 | `AC-PROTO-007` | `docs/acceptance-criteria.md` |
 | `AC-PROV-001` | `docs/acceptance-criteria.md` |
 | `AC-RATE-001` | `docs/acceptance-criteria.md` |
@@ -538,36 +578,36 @@
 | `AC-RATELIMIT-001` | `docs/acceptance-criteria.md` |
 | `AC-RATELIMIT-002` | `docs/acceptance-criteria.md` |
 | `AC-REBAC-001` | `docs/acceptance-criteria.md` |
-| `AC-REBAC-002` | `docs/acceptance-criteria.md` |
+| `AC-REBAC-002` | `docs/acceptance-criteria.md`, `docs/release/negative-test-acceptance-ledger.md`, `docs/security/binding-lifecycle-security-spec.md`, `docs/security/revocation-propagation-matrix.md` |
 | `AC-RELEASE-001` | `docs/acceptance-criteria.md` |
 | `AC-RELEASE-002` | `docs/acceptance-criteria.md` |
 | `AC-RISK-001` | `docs/acceptance-criteria.md` |
-| `AC-RISK-002` | `docs/acceptance-criteria.md` |
+| `AC-RISK-002` | `docs/acceptance-criteria.md`, `docs/release/negative-test-acceptance-ledger.md`, `docs/security/binding-lifecycle-security-spec.md`, `docs/security/revocation-propagation-matrix.md` |
 | `AC-RISK-003` | `docs/acceptance-criteria.md` |
-| `AC-RLS-001` | `docs/acceptance-criteria.md`, `docs/architecture/security-architecture.md`, `docs/architecture/threat-model.md` |
-| `AC-RLS-002` | `docs/acceptance-criteria.md` |
+| `AC-RLS-001` | `docs/acceptance-criteria.md`, `docs/architecture/security-architecture.md`, `docs/architecture/threat-model.md`, `docs/release/negative-test-acceptance-ledger.md`, `docs/security/binding-lifecycle-security-spec.md` |
+| `AC-RLS-002` | `docs/acceptance-criteria.md`, `docs/release/negative-test-acceptance-ledger.md`, `docs/security/binding-lifecycle-security-spec.md` |
 | `AC-SEC-001` | `docs/acceptance-criteria.md`, `docs/architecture/security-architecture.md`, `docs/architecture/threat-model.md` |
 | `AC-SEC-002` | `docs/acceptance-criteria.md` |
 | `AC-SEC-003` | `docs/acceptance-criteria.md`, `docs/architecture/data-flow-and-integration.md`, `docs/architecture/threat-model.md` |
 | `AC-SEC-004` | `docs/acceptance-criteria.md` |
 | `AC-SEC-005` | `docs/acceptance-criteria.md`, `docs/architecture/threat-model.md` |
 | `AC-SEC-006` | `docs/acceptance-criteria.md`, `docs/architecture/threat-model.md` |
-| `AC-SESSION-001` | `docs/acceptance-criteria.md` |
-| `AC-SESSION-002` | `docs/acceptance-criteria.md` |
-| `AC-SESSION-003` | `docs/acceptance-criteria.md` |
-| `AC-SESSION-004` | `docs/acceptance-criteria.md` |
+| `AC-SESSION-001` | `docs/acceptance-criteria.md`, `docs/release/negative-test-acceptance-ledger.md`, `docs/security/binding-lifecycle-security-spec.md` |
+| `AC-SESSION-002` | `docs/acceptance-criteria.md`, `docs/release/negative-test-acceptance-ledger.md`, `docs/security/binding-lifecycle-security-spec.md`, `docs/security/revocation-propagation-matrix.md` |
+| `AC-SESSION-003` | `docs/acceptance-criteria.md`, `docs/security/revocation-propagation-matrix.md` |
+| `AC-SESSION-004` | `docs/acceptance-criteria.md`, `docs/release/negative-test-acceptance-ledger.md`, `docs/security/binding-lifecycle-security-spec.md`, `docs/security/revocation-propagation-matrix.md` |
 | `AC-SLO-001` | `docs/acceptance-criteria.md` |
 | `AC-SLO-002` | `docs/acceptance-criteria.md` |
-| `AC-TENANT-001` | `docs/acceptance-criteria.md`, `docs/architecture/security-architecture.md`, `docs/architecture/threat-model.md` |
-| `AC-TENANT-002` | `docs/acceptance-criteria.md` |
+| `AC-TENANT-001` | `docs/acceptance-criteria.md`, `docs/architecture/security-architecture.md`, `docs/architecture/threat-model.md`, `docs/release/negative-test-acceptance-ledger.md`, `docs/security/binding-lifecycle-security-spec.md` |
+| `AC-TENANT-002` | `docs/acceptance-criteria.md`, `docs/release/negative-test-acceptance-ledger.md`, `docs/security/binding-lifecycle-security-spec.md` |
 | `AC-TENANT-003` | `docs/acceptance-criteria.md`, `docs/architecture/threat-model.md` |
 | `AC-TENANT-004` | `docs/acceptance-criteria.md`, `docs/architecture/threat-model.md` |
-| `AC-TOKEN-001` | `docs/acceptance-criteria.md` |
+| `AC-TOKEN-001` | `docs/acceptance-criteria.md`, `docs/security/revocation-propagation-matrix.md` |
 | `AC-TOKEN-002` | `docs/acceptance-criteria.md` |
 | `AC-TOKEN-003` | `docs/acceptance-criteria.md` |
 | `AC-TOKEN-004` | `docs/acceptance-criteria.md` |
 | `AC-TOKEN-005` | `docs/acceptance-criteria.md` |
-| `AC-TOKEN-006` | `docs/acceptance-criteria.md` |
+| `AC-TOKEN-006` | `docs/acceptance-criteria.md`, `docs/release/negative-test-acceptance-ledger.md`, `docs/security/binding-lifecycle-security-spec.md`, `docs/security/revocation-propagation-matrix.md` |
 | `AC-TOKEN-007` | `docs/acceptance-criteria.md` |
 | `AC-TOKEN-008` | `docs/acceptance-criteria.md` |
 | `AC-TOKEN-009` | `docs/acceptance-criteria.md` |
@@ -577,65 +617,66 @@
 | `AC-TOKEN-013` | `docs/acceptance-criteria.md` |
 | `AC-TOKEN-014` | `docs/acceptance-criteria.md`, `docs/architecture/threat-model.md` |
 | `AC-TOKEN-015` | `docs/acceptance-criteria.md` |
-| `AC-TOKEN-016` | `docs/acceptance-criteria.md` |
-| `AC-USER-001` | `docs/acceptance-criteria.md` |
-| `AC-USER-002` | `docs/acceptance-criteria.md` |
+| `AC-TOKEN-016` | `docs/acceptance-criteria.md`, `docs/release/negative-test-acceptance-ledger.md`, `docs/security/binding-lifecycle-security-spec.md`, `docs/security/revocation-propagation-matrix.md` |
+| `AC-USER-001` | `docs/acceptance-criteria.md`, `docs/release/negative-test-acceptance-ledger.md`, `docs/security/binding-lifecycle-security-spec.md`, `docs/security/revocation-propagation-matrix.md` |
+| `AC-USER-002` | `docs/acceptance-criteria.md`, `docs/release/negative-test-acceptance-ledger.md`, `docs/security/binding-lifecycle-security-spec.md`, `docs/security/revocation-propagation-matrix.md` |
 | `AC-USER-003` | `docs/acceptance-criteria.md` |
 | `AC-WEBHOOK-001` | `docs/acceptance-criteria.md` |
 | `AC-WEBHOOK-002` | `docs/acceptance-criteria.md` |
 | `AC-WLI-001` | `docs/acceptance-criteria.md` |
 | `AC-WLI-002` | `docs/acceptance-criteria.md` |
 
-## ADR清单（46 项）
+## ADR清单（47 项）
 
 | 锚点 | 出现文件 |
 |------|---------|
 | `000` | `docs/design/refactor/doc-review-plan.md` |
 | `001` | `docs/adr/ADR-001-modular-monolith.md`, `docs/architecture/README.md`, `docs/architecture/runtime-and-modules.md`, `docs/architecture/system-overview.md`, `docs/architecture/technology-decisions.md` ... (+4) |
 | `002` | `docs/adr/ADR-002-postgresql-source-of-truth.md`, `docs/architecture/technology-decisions.md`, `docs/design/refactor/blueprint.md`, `docs/design/refactor/doc-review-plan.md` |
-| `003` | `docs/adr/ADR-003-casbin-tenant-boundary.md`, `docs/architecture/technology-decisions.md`, `docs/design/iam/core.md`, `docs/design/refactor/static-baseline.md` |
+| `003` | `docs/adr/ADR-003-casbin-tenant-boundary.md`, `docs/architecture/technology-decisions.md`, `docs/design/iam/core.md`, `docs/design/refactor/static-baseline.md`, `docs/security/revocation-propagation-matrix.md` |
 | `004` | `docs/adr/ADR-004-pkce-s256.md`, `docs/architecture/technology-decisions.md`, `docs/design/protocol/protocols.md` |
 | `005` | `docs/adr/ADR-005-port-interfaces.md`, `docs/architecture/technology-decisions.md` |
 | `006` | `docs/adr/ADR-006-no-orm.md`, `docs/adr/ADR-041-querykit-persistence-abstraction.md`, `docs/architecture/technology-decisions.md`, `docs/design/refactor/blueprint.md`, `docs/design/refactor/doc-review-plan.md` ... (+1) |
 | `007` | `docs/adr/ADR-007-uuidv7.md`, `docs/architecture/technology-decisions.md` |
 | `008` | `docs/acceptance-criteria.md`, `docs/adr/ADR-008-outbox.md`, `docs/adr/ADR-030-scim-outbound-jml-provisioning.md`, `docs/adr/ADR-045-notification-channel-orchestration.md`, `docs/architecture/data-flow-and-integration.md` ... (+3) |
-| `009` | `docs/adr/ADR-009-kms-vault.md`, `docs/adr/ADR-031-region-residency-sm-crypto-audit-chain.md`, `docs/architecture/security-architecture.md`, `docs/architecture/technology-decisions.md`, `docs/design/infrastructure/platform.md` |
+| `009` | `docs/adr/ADR-009-kms-vault.md`, `docs/adr/ADR-031-region-residency-sm-crypto-audit-chain.md`, `docs/architecture/security-architecture.md`, `docs/architecture/technology-decisions.md`, `docs/design/infrastructure/platform.md` ... (+1) |
 | `010` | `docs/adr/ADR-010-redis-cache.md`, `docs/architecture/resilience-and-multi-region.md`, `docs/architecture/technology-decisions.md`, `docs/design/infrastructure/platform.md`, `docs/requirements/functional.md` |
 | `011` | `docs/adr/ADR-011-time-partitioning.md`, `docs/architecture/technology-decisions.md`, `docs/database/db-takeover-plan.md`, `docs/database/gap-register.md`, `docs/database/notification-model-proposal.md` ... (+1) |
 | `012` | `docs/adr/ADR-012-openapi-source.md`, `docs/architecture/technology-decisions.md`, `docs/design/infrastructure/notification.md`, `docs/design/refactor/blueprint.md`, `docs/design/refactor/doc-review-plan.md` ... (+1) |
-| `013` | `docs/adr/ADR-013-session-state-machine.md`, `docs/architecture/technology-decisions.md`, `docs/design/auth/authentication.md` |
+| `013` | `docs/adr/ADR-013-session-state-machine.md`, `docs/architecture/technology-decisions.md`, `docs/design/auth/authentication.md`, `docs/security/revocation-propagation-matrix.md` |
 | `014` | `docs/acceptance-criteria.md`, `docs/adr/ADR-014-token-binding.md`, `docs/architecture/technology-decisions.md`, `docs/design/auth/authentication.md` |
-| `015` | `docs/acceptance-criteria.md`, `docs/adr/ADR-009-kms-vault.md`, `docs/adr/ADR-015-key-version-rotation.md`, `docs/architecture/technology-decisions.md`, `docs/database/notification-model-proposal.md` ... (+4) |
+| `015` | `docs/acceptance-criteria.md`, `docs/adr/ADR-009-kms-vault.md`, `docs/adr/ADR-015-key-version-rotation.md`, `docs/architecture/technology-decisions.md`, `docs/database/notification-model-proposal.md` ... (+5) |
 | `016` | `docs/acceptance-criteria.md`, `docs/adr/ADR-016-rls-tenant-isolation.md`, `docs/architecture/security-architecture.md`, `docs/architecture/technology-decisions.md`, `docs/architecture/threat-model.md` ... (+1) |
 | `017` | `docs/adr/ADR-017-domain-events.md`, `docs/architecture/data-flow-and-integration.md`, `docs/architecture/technology-decisions.md`, `docs/design/infrastructure/platform.md` |
 | `018` | `docs/acceptance-criteria.md`, `docs/adr/ADR-018-unified-idempotency.md`, `docs/architecture/data-flow-and-integration.md`, `docs/architecture/technology-decisions.md`, `docs/design/frontend/console.md` ... (+5) |
-| `019` | `docs/acceptance-criteria.md`, `docs/adr/ADR-019-distributed-rate-limit.md`, `docs/architecture/technology-decisions.md`, `docs/architecture/threat-model.md`, `docs/design/infrastructure/notification.md` ... (+6) |
+| `019` | `docs/acceptance-criteria.md`, `docs/adr/ADR-019-distributed-rate-limit.md`, `docs/adr/ADR-046-p0p1-delivery-scope-and-closure-register.md`, `docs/architecture/technology-decisions.md`, `docs/architecture/threat-model.md` ... (+7) |
 | `020` | `docs/adr/ADR-020-slo-error-budget.md`, `docs/architecture/observability.md`, `docs/architecture/technology-decisions.md`, `docs/operations/monitoring-and-alerting.md` |
 | `021` | `docs/adr/ADR-021-environment-variable-semantics.md`, `docs/architecture/technology-decisions.md` |
-| `022` | `docs/GuliangIAM-开发规范.md`, `docs/acceptance-criteria.md`, `docs/adr/ADR-006-no-orm.md`, `docs/adr/ADR-022-declarative-schema-versioned-migration.md`, `docs/adr/ADR-041-querykit-persistence-abstraction.md` ... (+14) |
-| `023` | `docs/adr/ADR-023-multi-dialect-abstraction.md`, `docs/architecture/technology-decisions.md`, `docs/business/business-case.md`, `docs/database/README.md`, `docs/database/db-takeover-plan.md` ... (+8) |
+| `022` | `docs/GuliangIAM-开发规范.md`, `docs/acceptance-criteria.md`, `docs/adr/ADR-006-no-orm.md`, `docs/adr/ADR-022-declarative-schema-versioned-migration.md`, `docs/adr/ADR-041-querykit-persistence-abstraction.md` ... (+15) |
+| `023` | `docs/adr/ADR-023-multi-dialect-abstraction.md`, `docs/architecture/technology-decisions.md`, `docs/business/business-case.md`, `docs/database/README.md`, `docs/database/db-takeover-plan.md` ... (+9) |
 | `024` | `docs/acceptance-criteria.md`, `docs/adr/ADR-024-rebac-relation-tuple-authz.md`, `docs/architecture/technology-decisions.md`, `docs/design/governance/identity-governance.md`, `docs/requirements/functional.md` |
-| `025` | `docs/adr/ADR-025-iga-jit-access-lifecycle.md`, `docs/architecture/technology-decisions.md`, `docs/design/governance/identity-governance.md` |
+| `025` | `docs/acceptance-criteria.md`, `docs/adr/ADR-025-iga-jit-access-lifecycle.md`, `docs/adr/ADR-046-p0p1-delivery-scope-and-closure-register.md`, `docs/architecture/technology-decisions.md`, `docs/design/frontend/console.md` ... (+2) |
 | `026` | `docs/adr/ADR-026-workload-identity-federation.md`, `docs/architecture/technology-decisions.md`, `docs/design/governance/identity-governance.md`, `docs/design/protocol/protocols.md`, `docs/requirements/functional.md` |
 | `027` | `docs/acceptance-criteria.md`, `docs/adr/ADR-027-adaptive-auth-continuous-eval.md`, `docs/architecture/technology-decisions.md`, `docs/design/auth/authentication.md`, `docs/design/governance/identity-governance.md` ... (+1) |
 | `028` | `docs/adr/ADR-028-multi-level-org-domain-federation.md`, `docs/architecture/technology-decisions.md`, `docs/design/governance/identity-governance.md`, `docs/design/iam/core.md`, `docs/design/protocol/protocols.md` ... (+1) |
 | `029` | `docs/adr/ADR-029-identity-actions-sandbox.md`, `docs/architecture/technology-decisions.md`, `docs/design/commerce/commerce.md`, `docs/design/governance/identity-governance.md`, `docs/requirements/functional.md` |
-| `030` | `docs/adr/ADR-030-scim-outbound-jml-provisioning.md`, `docs/architecture/technology-decisions.md`, `docs/design/governance/identity-governance.md`, `docs/design/protocol/protocols.md` |
-| `031` | `docs/acceptance-criteria.md`, `docs/adr/ADR-031-region-residency-sm-crypto-audit-chain.md`, `docs/architecture/observability.md`, `docs/architecture/resilience-and-multi-region.md`, `docs/architecture/security-architecture.md` ... (+8) |
+| `030` | `docs/adr/ADR-030-scim-outbound-jml-provisioning.md`, `docs/architecture/technology-decisions.md`, `docs/design/governance/identity-governance.md`, `docs/design/protocol/protocols.md`, `docs/release/negative-test-acceptance-ledger.md` ... (+2) |
+| `031` | `docs/acceptance-criteria.md`, `docs/adr/ADR-031-region-residency-sm-crypto-audit-chain.md`, `docs/architecture/observability.md`, `docs/architecture/resilience-and-multi-region.md`, `docs/architecture/security-architecture.md` ... (+9) |
 | `032` | `docs/adr/ADR-032-frontend-controller-view-separation.md`, `docs/architecture/technology-decisions.md`, `docs/design/frontend/console.md`, `docs/engineering/coding-and-review.md` |
-| `033` | `docs/adr/ADR-033-face-id-provider-spi.md`, `docs/architecture/technology-decisions.md`, `docs/design/auth/authentication.md` |
+| `033` | `docs/adr/ADR-033-face-id-provider-spi.md`, `docs/architecture/technology-decisions.md`, `docs/design/auth/authentication.md`, `docs/security/compliance-claims-baseline.md` |
 | `034` | `docs/adr/ADR-034-aigateway-deployment-topology.md`, `docs/architecture/technology-decisions.md`, `docs/design/ai-gateway/ai-gateway.md` |
 | `035` | `docs/adr/ADR-035-payment-channel-spi.md`, `docs/architecture/technology-decisions.md`, `docs/design/commerce/commerce.md` |
 | `036` | `docs/acceptance-criteria.md`, `docs/adr/ADR-016-rls-tenant-isolation.md`, `docs/adr/ADR-036-scope-aware-rls-hybrid.md`, `docs/architecture/security-architecture.md`, `docs/architecture/technology-decisions.md` ... (+2) |
 | `037` | `docs/adr/ADR-033-face-id-provider-spi.md`, `docs/adr/ADR-037-provider-registry-boundary.md`, `docs/adr/ADR-043-provider-fields-permission-keys.md`, `docs/adr/ADR-045-notification-channel-orchestration.md`, `docs/architecture/technology-decisions.md` ... (+4) |
 | `038` | `docs/adr/ADR-026-workload-identity-federation.md`, `docs/adr/ADR-038-access-token-subject-model.md`, `docs/architecture/security-architecture.md`, `docs/architecture/technology-decisions.md`, `docs/design/governance/identity-governance.md` ... (+1) |
 | `039` | `docs/GuliangIAM-开发规范.md`, `docs/adr/ADR-039-iam-bounded-contexts-control-plane.md`, `docs/architecture/runtime-and-modules.md`, `docs/architecture/system-overview.md`, `docs/architecture/technology-decisions.md` ... (+6) |
-| `040` | `docs/adr/ADR-007-uuidv7.md`, `docs/adr/ADR-013-session-state-machine.md`, `docs/adr/ADR-040-session-cookie-credential-hash.md`, `docs/architecture/security-architecture.md`, `docs/architecture/technology-decisions.md` ... (+3) |
-| `041` | `docs/adr/ADR-041-querykit-persistence-abstraction.md`, `docs/adr/ADR-045-notification-channel-orchestration.md`, `docs/architecture/technology-decisions.md`, `docs/architecture/threat-model.md`, `docs/design/infrastructure/notification.md` ... (+1) |
-| `042` | `docs/adr/ADR-042-error-code-single-source.md`, `docs/architecture/threat-model.md`, `docs/design/refactor/doc-review-plan.md` |
-| `043` | `docs/adr/ADR-037-provider-registry-boundary.md`, `docs/adr/ADR-043-provider-fields-permission-keys.md`, `docs/architecture/threat-model.md`, `docs/design/refactor/doc-review-plan.md` |
-| `044` | `docs/adr/ADR-044-branding-sanitization-scope.md`, `docs/architecture/threat-model.md`, `docs/design/refactor/doc-review-plan.md` |
-| `045` | `docs/acceptance-criteria.md`, `docs/architecture/README.md`, `docs/architecture/technology-decisions.md`, `docs/database/notification-model-proposal.md`, `docs/design/infrastructure/notification.md` ... (+2) |
+| `040` | `docs/acceptance-criteria.md`, `docs/adr/ADR-007-uuidv7.md`, `docs/adr/ADR-013-session-state-machine.md`, `docs/adr/ADR-040-session-cookie-credential-hash.md`, `docs/adr/ADR-046-p0p1-delivery-scope-and-closure-register.md` ... (+8) |
+| `041` | `docs/README.md`, `docs/adr/ADR-041-querykit-persistence-abstraction.md`, `docs/adr/ADR-045-notification-channel-orchestration.md`, `docs/adr/ADR-046-p0p1-delivery-scope-and-closure-register.md`, `docs/architecture/README.md` ... (+4) |
+| `042` | `docs/adr/ADR-042-error-code-single-source.md`, `docs/architecture/technology-decisions.md`, `docs/architecture/threat-model.md`, `docs/design/refactor/doc-review-plan.md` |
+| `043` | `docs/adr/ADR-037-provider-registry-boundary.md`, `docs/adr/ADR-043-provider-fields-permission-keys.md`, `docs/architecture/technology-decisions.md`, `docs/architecture/threat-model.md`, `docs/design/refactor/doc-review-plan.md` |
+| `044` | `docs/adr/ADR-044-branding-sanitization-scope.md`, `docs/architecture/technology-decisions.md`, `docs/architecture/threat-model.md`, `docs/design/refactor/doc-review-plan.md` |
+| `045` | `docs/acceptance-criteria.md`, `docs/adr/ADR-045-notification-channel-orchestration.md`, `docs/adr/ADR-046-p0p1-delivery-scope-and-closure-register.md`, `docs/architecture/README.md`, `docs/architecture/technology-decisions.md` ... (+4) |
+| `046` | `docs/README.md`, `docs/acceptance-criteria.md`, `docs/adr/ADR-025-iga-jit-access-lifecycle.md`, `docs/adr/ADR-046-p0p1-delivery-scope-and-closure-register.md`, `docs/architecture/README.md` ... (+8) |
 
 ## 开放项清单（138 项）
 
@@ -648,15 +689,15 @@
 | `OPEN-API-102` | `docs/acceptance-criteria.md`, `docs/adr/ADR-013-session-state-machine.md`, `docs/adr/ADR-040-session-cookie-credential-hash.md`, `docs/architecture/data-flow-and-integration.md`, `docs/architecture/security-architecture.md` ... (+5) |
 | `OPEN-API-103` | `docs/adr/ADR-006-no-orm.md`, `docs/adr/ADR-018-unified-idempotency.md`, `docs/adr/ADR-035-payment-channel-spi.md`, `docs/architecture/data-flow-and-integration.md`, `docs/architecture/threat-model.md` ... (+5) |
 | `OPEN-API-104` | `contracts/registries/open-items.yaml` |
-| `OPEN-API-105` | `docs/README.md`, `docs/adr/ADR-002-postgresql-source-of-truth.md`, `docs/adr/ADR-014-token-binding.md`, `docs/adr/ADR-023-multi-dialect-abstraction.md`, `docs/adr/ADR-035-payment-channel-spi.md` ... (+20) |
-| `OPEN-API-106` | `docs/README.md`, `docs/adr/ADR-008-outbox.md`, `docs/adr/ADR-017-domain-events.md`, `docs/adr/ADR-023-multi-dialect-abstraction.md`, `docs/architecture/security-architecture.md` ... (+8) |
+| `OPEN-API-105` | `docs/README.md`, `docs/adr/ADR-002-postgresql-source-of-truth.md`, `docs/adr/ADR-014-token-binding.md`, `docs/adr/ADR-023-multi-dialect-abstraction.md`, `docs/adr/ADR-035-payment-channel-spi.md` ... (+23) |
+| `OPEN-API-106` | `docs/README.md`, `docs/adr/ADR-008-outbox.md`, `docs/adr/ADR-017-domain-events.md`, `docs/adr/ADR-023-multi-dialect-abstraction.md`, `docs/architecture/security-architecture.md` ... (+11) |
 | `OPEN-API-107` | `docs/adr/ADR-003-casbin-tenant-boundary.md`, `docs/adr/ADR-028-multi-level-org-domain-federation.md`, `docs/architecture/security-architecture.md`, `docs/architecture/technology-decisions.md`, `docs/design/iam/core.md` ... (+1) |
 | `OPEN-API-108` | `docs/adr/ADR-003-casbin-tenant-boundary.md`, `docs/adr/ADR-027-adaptive-auth-continuous-eval.md`, `docs/architecture/security-architecture.md`, `docs/design/auth/authentication.md`, `contracts/registries/open-items.yaml` |
 | `OPEN-API-109` | `docs/architecture/security-architecture.md`, `docs/database/gap-register.md`, `docs/design/iam/core.md`, `contracts/registries/open-items.yaml` |
 | `OPEN-API-11` | `contracts/registries/open-items.yaml` |
 | `OPEN-API-110` | `docs/architecture/data-flow-and-integration.md`, `docs/architecture/resilience-and-multi-region.md`, `docs/architecture/security-architecture.md`, `docs/design/iam/core.md`, `contracts/registries/open-items.yaml` |
 | `OPEN-API-111` | `contracts/registries/open-items.yaml` |
-| `OPEN-API-112` | `docs/database/db-takeover-plan.md`, `docs/database/gap-register.md`, `docs/database/notification-model-proposal.md`, `docs/database/persistence-portability.md`, `docs/design/refactor/static-baseline.md` ... (+1) |
+| `OPEN-API-112` | `docs/database/db-takeover-plan.md`, `docs/database/gap-register.md`, `docs/database/notification-model-proposal.md`, `docs/database/persistence-portability.md`, `docs/design/refactor/static-baseline.md` ... (+2) |
 | `OPEN-API-113` | `contracts/registries/open-items.yaml` |
 | `OPEN-API-114` | `docs/adr/ADR-044-branding-sanitization-scope.md`, `docs/architecture/threat-model.md`, `contracts/registries/open-items.yaml` |
 | `OPEN-API-115` | `contracts/registries/open-items.yaml` |
@@ -671,10 +712,10 @@
 | `OPEN-API-123` | `docs/database/gap-register.md`, `contracts/registries/open-items.yaml` |
 | `OPEN-API-124` | `docs/database/gap-register.md`, `contracts/registries/open-items.yaml` |
 | `OPEN-API-125` | `docs/database/gap-register.md`, `contracts/registries/open-items.yaml` |
-| `OPEN-API-126` | `docs/architecture/threat-model.md`, `docs/database/gap-register.md`, `docs/operations/runbook.md`, `docs/release/acceptance-report.md`, `docs/release/delivery-validation-report.md` ... (+4) |
+| `OPEN-API-126` | `docs/architecture/threat-model.md`, `docs/database/gap-register.md`, `docs/operations/runbook.md`, `docs/release/acceptance-report.md`, `docs/release/delivery-validation-report.md` ... (+5) |
 | `OPEN-API-13` | `contracts/registries/open-items.yaml` |
 | `OPEN-API-14` | `contracts/registries/open-items.yaml` |
-| `OPEN-API-15` | `contracts/registries/open-items.yaml` |
+| `OPEN-API-15` | `docs/release/negative-test-acceptance-ledger.md`, `docs/security/binding-lifecycle-security-spec.md`, `contracts/registries/open-items.yaml` |
 | `OPEN-API-16` | `contracts/registries/open-items.yaml` |
 | `OPEN-API-17` | `contracts/registries/open-items.yaml` |
 | `OPEN-API-18` | `contracts/registries/open-items.yaml` |
@@ -752,7 +793,7 @@
 | `OPEN-API-91` | `contracts/registries/open-items.yaml` |
 | `OPEN-API-92` | `docs/database/gap-register.md`, `contracts/registries/open-items.yaml` |
 | `OPEN-API-93` | `contracts/registries/open-items.yaml` |
-| `OPEN-API-94` | `docs/architecture/security-architecture.md`, `docs/architecture/threat-model.md`, `docs/design/governance/identity-governance.md`, `docs/design/infrastructure/platform.md`, `contracts/registries/open-items.yaml` |
+| `OPEN-API-94` | `docs/architecture/security-architecture.md`, `docs/architecture/threat-model.md`, `docs/design/governance/identity-governance.md`, `docs/design/infrastructure/platform.md`, `docs/security/binding-lifecycle-security-spec.md` ... (+1) |
 | `OPEN-API-95` | `contracts/registries/open-items.yaml` |
 | `OPEN-API-96` | `docs/architecture/security-architecture.md`, `docs/design/infrastructure/platform.md`, `docs/design/protocol/protocols.md`, `contracts/registries/open-items.yaml` |
 | `OPEN-API-97` | `contracts/registries/open-items.yaml` |
@@ -992,6 +1033,26 @@
 | `ORG-016` | `AC-DR-002` | `docs/requirements/functional.md` |
 | `ORG-019` | `AC-METER-002` | `docs/requirements/functional.md` |
 | `ORG-020` | `AC-METER-002` | `docs/requirements/functional.md` |
+| `PDX-001` | `AC-PDX-001` | `docs/requirements/functional.md` |
+| `PDX-002` | `AC-PDX-002` | `docs/requirements/functional.md` |
+| `PDX-003` | `AC-PDX-003` | `docs/requirements/functional.md` |
+| `PDX-004` | `AC-PDX-004` | `docs/requirements/functional.md` |
+| `PDX-005` | `AC-PDX-005` | `docs/requirements/functional.md` |
+| `PDX-006` | `AC-PDX-006` | `docs/requirements/functional.md` |
+| `PDX-007` | `AC-PDX-007` | `docs/requirements/functional.md` |
+| `PDX-008` | `AC-PDX-008` | `docs/requirements/functional.md` |
+| `PDX-009` | `AC-PDX-009` | `docs/requirements/functional.md` |
+| `PDX-010` | `AC-PDX-010` | `docs/requirements/functional.md` |
+| `PDX-011` | `AC-PDX-011` | `docs/requirements/functional.md` |
+| `PDX-012` | `AC-PDX-012` | `docs/requirements/functional.md` |
+| `PDX-013` | `AC-PDX-013` | `docs/requirements/functional.md` |
+| `PDX-014` | `AC-PDX-014` | `docs/requirements/functional.md` |
+| `PDX-015` | `AC-PDX-015` | `docs/requirements/functional.md` |
+| `PDX-016` | `AC-PDX-016` | `docs/requirements/functional.md` |
+| `PDX-017` | `AC-PDX-017` | `docs/requirements/functional.md` |
+| `PDX-018` | `AC-PDX-018` | `docs/requirements/functional.md` |
+| `PDX-019` | `AC-PDX-019` | `docs/requirements/functional.md` |
+| `PDX-020` | `AC-PDX-020` | `docs/requirements/functional.md` |
 | `PERM-001` | `AC-PERM-001` | `docs/requirements/functional.md` |
 | `PERM-002` | `AC-PERM-002` | `docs/requirements/functional.md` |
 | `PERM-003` | `AC-PERM-001` | `docs/requirements/functional.md` |

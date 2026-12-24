@@ -3,6 +3,7 @@ package postgres
 import (
 	"context"
 	"errors"
+	"math"
 	"os"
 	"sync"
 	"testing"
@@ -22,6 +23,29 @@ import (
 func TestAdvisoryKey_StablePinnedValues(t *testing.T) {
 	assert.Equal(t, int64(2051018801021146027), advisoryKey("ldapsync:config:abc"))
 	assert.Equal(t, int64(6004466405093138898), advisoryKey("syncers:syncer:abc"))
+}
+
+// TestUint64ToInt64AdvisoryKey_Boundaries 锁定 uint64→int64 的二补码位重解释：
+// 它必须与历史 int64(sum) 转换逐位一致（含高位置 1 的回绕区间），同时显式覆盖
+// gosec G115 关注的收窄边界。
+func TestUint64ToInt64AdvisoryKey_Boundaries(t *testing.T) {
+	cases := []struct {
+		name string
+		sum  uint64
+		want int64
+	}{
+		{"zero", 0, 0},
+		{"one", 1, 1},
+		{"max-int64", math.MaxInt64, math.MaxInt64},
+		{"min-int64-boundary", uint64(math.MaxInt64) + 1, math.MinInt64},
+		{"max-uint64", math.MaxUint64, -1},
+		{"max-uint64-minus-one", math.MaxUint64 - 1, -2},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			assert.Equal(t, tc.want, uint64ToInt64AdvisoryKey(tc.sum))
+		})
+	}
 }
 
 func TestAdvisoryKey_DeterministicAndDistinct(t *testing.T) {

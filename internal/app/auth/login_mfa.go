@@ -106,15 +106,22 @@ type loginMfaVerificationResult struct {
 
 const maxMfaAttempts = 5
 
-func verifyLoginMfa(ctx context.Context, tx appuow.UnitOfWork, command LoginCommand, organization *orgdomain.Organization, user *userdomain.User, challenge *mfachallengedomain.Challenge, methods []userdomain.UserMfaMethod, now time.Time, pushNotifier PushNotifier) (loginMfaVerificationResult, error) {
-	return verifyLoginMfaInternal(ctx, tx, command, organization, user, challenge, methods, now, pushNotifier, nil)
+func verifyLoginMfa(ctx context.Context, tx appuow.UnitOfWork, command LoginCommand, organization *orgdomain.Organization, user *userdomain.User, challenge *mfachallengedomain.Challenge, methods []userdomain.UserMfaMethod, now time.Time, pushNotifier PushNotifier, claimers ...mfatotp.StepClaimer) (loginMfaVerificationResult, error) {
+	return verifyLoginMfaInternal(ctx, tx, command, organization, user, challenge, methods, now, pushNotifier, nil, firstTOTPStepClaimer(claimers))
 }
 
-func verifyLoginMfaWithRadiusProof(ctx context.Context, tx appuow.UnitOfWork, command LoginCommand, organization *orgdomain.Organization, user *userdomain.User, challenge *mfachallengedomain.Challenge, methods []userdomain.UserMfaMethod, now time.Time, pushNotifier PushNotifier, radiusProof *radiusLoginProof) (loginMfaVerificationResult, error) {
-	return verifyLoginMfaInternal(ctx, tx, command, organization, user, challenge, methods, now, pushNotifier, radiusProof)
+func verifyLoginMfaWithRadiusProof(ctx context.Context, tx appuow.UnitOfWork, command LoginCommand, organization *orgdomain.Organization, user *userdomain.User, challenge *mfachallengedomain.Challenge, methods []userdomain.UserMfaMethod, now time.Time, pushNotifier PushNotifier, radiusProof *radiusLoginProof, claimers ...mfatotp.StepClaimer) (loginMfaVerificationResult, error) {
+	return verifyLoginMfaInternal(ctx, tx, command, organization, user, challenge, methods, now, pushNotifier, radiusProof, firstTOTPStepClaimer(claimers))
 }
 
-func verifyLoginMfaInternal(ctx context.Context, tx appuow.UnitOfWork, command LoginCommand, organization *orgdomain.Organization, user *userdomain.User, challenge *mfachallengedomain.Challenge, methods []userdomain.UserMfaMethod, now time.Time, pushNotifier PushNotifier, radiusProof *radiusLoginProof) (loginMfaVerificationResult, error) {
+func firstTOTPStepClaimer(claimers []mfatotp.StepClaimer) mfatotp.StepClaimer {
+	if len(claimers) > 0 {
+		return claimers[0]
+	}
+	return nil
+}
+
+func verifyLoginMfaInternal(ctx context.Context, tx appuow.UnitOfWork, command LoginCommand, organization *orgdomain.Organization, user *userdomain.User, challenge *mfachallengedomain.Challenge, methods []userdomain.UserMfaMethod, now time.Time, pushNotifier PushNotifier, radiusProof *radiusLoginProof, stepClaimer mfatotp.StepClaimer) (loginMfaVerificationResult, error) {
 	reservedAttempt := radiusProof != nil && challenge != nil &&
 		challenge.FailedAttempts == radiusProof.reservedAttempts && challenge.Revision == radiusProof.reservationRevision
 	applicationID := ""
@@ -163,15 +170,12 @@ func verifyLoginMfaInternal(ctx context.Context, tx appuow.UnitOfWork, command L
 
 	switch mfaType {
 	case mfaTypeTotp:
-		matchedAt, err := verifyTotpPasscodeStep(user.TotpSecret, passcode, now)
+		rejection, err := verifyLoginTotpPasscode(ctx, user, organization, challenge, passcode, now, stepClaimer)
 		if err != nil {
-			return rejectMfaAttempt(challenge, mfaTypeTotp, now, err)
-		}
-		if totpCodeReplayed(userMfaMethod(user, mfaTypeTotp), matchedAt) {
-			return rejectMfaAttempt(challenge, mfaTypeTotp, now, apperrors.NewUnauthorized("invalid mfa passcode"))
-		}
-		if totpResyncRequired(challenge, matchedAt) {
-			return rejectMfaAttempt(challenge, mfaTypeTotp, now, apperrors.NewUnauthorized("invalid mfa passcode"))
+			if rejection != nil {
+				return *rejection, err
+			}
+			return loginMfaVerificationResult{}, err
 		}
 	case mfaTypeEmail:
 		if err := verifyEmailPasscodeWithIP(ctx, tx.Users(), organization, user, passcode, applicationID, command.IPAddress, tx.Verifications()); err != nil {
@@ -208,6 +212,63 @@ func verifyLoginMfaInternal(ctx context.Context, tx appuow.UnitOfWork, command L
 	markMfaMethodUsed(user, mfaType, now)
 	applyMfaRememberDeadline(command, organization, user, now)
 	return loginMfaVerificationResult{Completed: true}, nil
+}
+
+// verifyLoginTotpPasscode runs the complete login-side TOTP acceptance chain:
+// step-window validation, entity-level replay/resync checks and the shared
+// cross-instance step claim. A non-nil rejection carries the challenge-failure
+// state the caller must return alongside the error; a nil rejection with a
+// non-nil error is an infrastructure failure (claim store unavailable) that
+// must fail closed without recording a bad passcode.
+func verifyLoginTotpPasscode(
+	ctx context.Context,
+	user *userdomain.User,
+	organization *orgdomain.Organization,
+	challenge *mfachallengedomain.Challenge,
+	passcode string,
+	now time.Time,
+	stepClaimer mfatotp.StepClaimer,
+) (*loginMfaVerificationResult, error) {
+	matchedAt, err := verifyTotpPasscodeStep(user.TotpSecret, passcode, now)
+	if err != nil {
+		result, rejectErr := rejectMfaAttempt(challenge, mfaTypeTotp, now, err)
+		return &result, rejectErr
+	}
+	if totpCodeReplayed(userMfaMethod(user, mfaTypeTotp), matchedAt) {
+		result, rejectErr := rejectMfaAttempt(challenge, mfaTypeTotp, now, apperrors.NewUnauthorized("invalid mfa passcode"))
+		return &result, rejectErr
+	}
+	if totpResyncRequired(challenge, matchedAt) {
+		result, rejectErr := rejectMfaAttempt(challenge, mfaTypeTotp, now, apperrors.NewUnauthorized("invalid mfa passcode"))
+		return &result, rejectErr
+	}
+	if stepClaimer == nil {
+		return nil, nil
+	}
+
+	// Cross-instance step replay guard: the LastUsedAt check above is
+	// per-entity and cannot serialize two concurrent replicas. The atomic
+	// shared claim makes the same (tenant, user, factor, step) succeed at
+	// most once.
+	methodID := mfaTypeTotp
+	if method := userMfaMethod(user, mfaTypeTotp); method != nil && strings.TrimSpace(method.ID) != "" {
+		methodID = method.ID
+	}
+	organizationID := user.OrganizationID
+	if organization != nil && strings.TrimSpace(organization.ID) != "" {
+		organizationID = organization.ID
+	}
+	scope := mfatotp.LoginStepScope(organizationID, user.ID, methodID)
+	step := matchedAt.Unix() / int64(mfatotp.Period/time.Second)
+	claimed, claimErr := stepClaimer.ClaimStep(ctx, scope, step)
+	if claimErr != nil {
+		return nil, claimErr
+	}
+	if !claimed {
+		result, rejectErr := rejectMfaAttempt(challenge, mfaTypeTotp, now, apperrors.NewUnauthorized("invalid mfa passcode"))
+		return &result, rejectErr
+	}
+	return nil, nil
 }
 
 func verifyEmailPasscode(ctx context.Context, users userdomain.Repository, organization *orgdomain.Organization, user *userdomain.User, passcode string, applicationID string, verificationRepos ...verificationsdomain.Repository) error {

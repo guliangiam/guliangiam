@@ -87,6 +87,7 @@ import (
 	infrasyncer "github.com/guliangiam/guliangiam/internal/infra/syncer"
 	"github.com/guliangiam/guliangiam/internal/platform/clock"
 	"github.com/guliangiam/guliangiam/internal/platform/config"
+	platformratelimit "github.com/guliangiam/guliangiam/internal/platform/ratelimit/local"
 	"github.com/guliangiam/guliangiam/internal/platform/scopeauthorizer"
 	platformuuid "github.com/guliangiam/guliangiam/internal/platform/uuid"
 )
@@ -139,6 +140,10 @@ func wireDomains(
 	// Client assertion `jti` replay protection shares the same Redis/process-local
 	// store: a jti consumed on one replica must be rejected on every replica.
 	authService.ClientAssertionReplayStore = samlReplayStore
+	// TOTP step-level replay claim (login + enrollment proof): one shared
+	// Redis-backed claimer, process-local fallback when no Redis is configured.
+	totpStepClaimer := newTOTPStepClaimer(sessionCache)
+	authService.TOTPStepClaimer = totpStepClaimer
 	appauth.SetSocialLoginAdapters(exchangeSocialCodeWithIDP(samlReplayStore), getSocialRedirectURLWithIDP)
 
 	// Wire LDAP login adapter: connect the app layer to the LDAP client infrastructure.
@@ -234,6 +239,10 @@ func wireDomains(
 	pricingService := apppricings.NewService(clockProvider, uuidGenerator, unitOfWork)
 	productService := appproducts.NewService(clockProvider, uuidGenerator, unitOfWork)
 	providerService := appproviders.NewService(clockProvider, uuidGenerator, unitOfWork)
+	// P0-4: actor+tenant dual rate buckets for administrator connection
+	// probes. The local ADR-019 limiter is the process-level fail-close base;
+	// the app layer keeps only the domain Limiter port.
+	providerService.Unified.ProbeLimiter = platformratelimit.NewLimiter(time.Hour, 10*time.Minute)
 	// AI 家族的原生明细由 AI 上下文承载；共享内核只经端口调用。
 	appproviders.SetAIProviderPort(appaigateway.ProviderPort{})
 	recordService := apprecords.NewService(clockProvider, uuidGenerator, unitOfWork)
@@ -298,6 +307,7 @@ func wireDomains(
 	authService.RefreshTokens = newRefreshTokenExchanger(tokenService)
 	userService := appusers.NewService(clockProvider, uuidGenerator, unitOfWork, scopeAuthorizer)
 	userService.PolicyInheritance = policyInheritance
+	userService.TOTPStepClaimer = totpStepClaimer
 	authService.PolicyInheritance = policyInheritance
 	// User transaction history: the Commerce adapter satisfies users'
 	// TransactionLister so IAM never imports domain/transactions.
@@ -386,61 +396,61 @@ func wireDomains(
 	aigatewayProbeWorker.Start(workersCtx)
 
 	return AppServices{
-			CertService:                 certService,
-			CaptchaProviderService:      captchaProviderService,
-			NotificationProviderService: notificationProviderService,
-			NotificationService:         notificationService,
-			UserNotificationService:     userNotificationService,
-			AdapterService:              adapterService,
-			ModelService:                modelService,
-			SyncerService:               syncerService,
-			WebhookService:              webhookService,
-			LdapService:                 ldapService,
-			AgentService:                agentService,
-			FormService:                 formService,
-			AuthService:                 authService,
-			ApplicationService:          applicationService,
-			GatewayService:              gatewayService,
-			GroupService:                groupService,
-			InvitationService:           invitationService,
-			OrganizationService:         organizationService,
-			PermissionService:           permissionService,
-			OrderService:                orderService,
-			PaymentService:              paymentService,
-			PlanService:                 planService,
-			PlatformAdminService:        platformAdminService,
-			PricingService:              pricingService,
-			ProductService:              productService,
-			ProviderService:             providerService,
-			RecordService:               recordService,
-			ResourceService:             resourceService,
-			RoleService:                 roleService,
-			SessionService:              sessionService,
-			SubscriptionService:         subscriptionService,
-			TicketService:               ticketService,
-			TokenService:                tokenService,
-			UserService:                 userService,
-			CouponService:               couponService,
-			EntryService:                entryService,
-			McpServerService:            mcpServerService,
-			RadiusAccountingService:     radiusAccountingService,
-			DashboardService:            dashboardService,
-			B2BService:                  b2bService,
-			FaceIdProviderService:       faceIdProviderService,
-			RuleService:                 ruleService,
-			RadiusConfigService:         radiusConfigService,
-			TransactionService:          transactionService,
-			KeyService:                  keyService,
-			SearchService:               searchService,
-			AIGateway:                   aigatewayService,
-			AIGatewayAdmin:              aigatewayAdminService,
-		}, domainInfraDeps{
-			Casbin:            casbinManager,
-			Storage:           storageProvider,
-			PrincipalResolver: principalResolver,
-			ScopeAuthorizer:   scopeAuthorizer,
-			ProbeWorker:       aigatewayProbeWorker,
-		}
+		CertService:                 certService,
+		CaptchaProviderService:      captchaProviderService,
+		NotificationProviderService: notificationProviderService,
+		NotificationService:         notificationService,
+		UserNotificationService:     userNotificationService,
+		AdapterService:              adapterService,
+		ModelService:                modelService,
+		SyncerService:               syncerService,
+		WebhookService:              webhookService,
+		LdapService:                 ldapService,
+		AgentService:                agentService,
+		FormService:                 formService,
+		AuthService:                 authService,
+		ApplicationService:          applicationService,
+		GatewayService:              gatewayService,
+		GroupService:                groupService,
+		InvitationService:           invitationService,
+		OrganizationService:         organizationService,
+		PermissionService:           permissionService,
+		OrderService:                orderService,
+		PaymentService:              paymentService,
+		PlanService:                 planService,
+		PlatformAdminService:        platformAdminService,
+		PricingService:              pricingService,
+		ProductService:              productService,
+		ProviderService:             providerService,
+		RecordService:               recordService,
+		ResourceService:             resourceService,
+		RoleService:                 roleService,
+		SessionService:              sessionService,
+		SubscriptionService:         subscriptionService,
+		TicketService:               ticketService,
+		TokenService:                tokenService,
+		UserService:                 userService,
+		CouponService:               couponService,
+		EntryService:                entryService,
+		McpServerService:            mcpServerService,
+		RadiusAccountingService:     radiusAccountingService,
+		DashboardService:            dashboardService,
+		B2BService:                  b2bService,
+		FaceIdProviderService:       faceIdProviderService,
+		RuleService:                 ruleService,
+		RadiusConfigService:         radiusConfigService,
+		TransactionService:          transactionService,
+		KeyService:                  keyService,
+		SearchService:               searchService,
+		AIGateway:                   aigatewayService,
+		AIGatewayAdmin:              aigatewayAdminService,
+	}, domainInfraDeps{
+		Casbin:            casbinManager,
+		Storage:           storageProvider,
+		PrincipalResolver: principalResolver,
+		ScopeAuthorizer:   scopeAuthorizer,
+		ProbeWorker:       aigatewayProbeWorker,
+	}
 }
 
 // newCasbinPolicyStore 按 driver 选择 Casbin 策略存储：MySQL 走方言实现，

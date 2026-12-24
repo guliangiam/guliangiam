@@ -1,0 +1,10 @@
+70edea39ef14ddb0cb404fe17e4d3b65a1c62683	70edea39	fix(scripts): extract ON CONFLICT arbiter scanner
+090014dfd8ffbec02142ef4a743bc81c66d55c61	090014df	fix(scripts): scope evolution audit SQL aliases
+e5cc5b65956eeef6b0857d0fa7baaec104554601	e5cc5b65	test(audit): make RFC3164 assertion envelope-aware
+8e1439a3832ab2961438b5630a395257519edfea	8e1439a3	test(db): stabilize isolated integration fixtures
+2df5c600488dbe49d87043f603a6a20358eeeab8	2df5c600	ci: split required database gate from integration canary
+9e339cf9659b4e95a7b5c2fa5c8d474e7cec11be	9e339cf9	chore(db): archive pre-fold baseline and V35 WIP
+e6f52b2b6a377f07e0da746852c5d90c44a9b295	e6f52b2b	test(scopeauthorizer): use ordered delete for audit cleanup
+15c5ec87699e06635abe5b45ed1f55af2a9959cc	15c5ec87	test(privacy): control DSAR cooling window clock
+fd9785287d933db16b8c32edb5c8cbfc29bce2aa	fd978528	fix(db): isolate archived WIP Go sources
+11ddbb6df292db605c3cb74ce98369dccb5c533b	11ddbb6d	test: isolate G3 canary fixtures and DSN gates

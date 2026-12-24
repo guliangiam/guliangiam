@@ -63,6 +63,9 @@ func TestIssuerBase_WithTrailingSlash(t *testing.T) {
 }
 
 func TestIssuerBase_FromRequest(t *testing.T) {
+	// This case asserts request-derived issuer fallback; never inherit a
+	// process/CI ISSUER_URL (G3 E-group isolation).
+	t.Setenv("ISSUER_URL", "")
 	h := Handler{}
 	r := httptest.NewRequest(http.MethodGet, "/", nil)
 	r.Host = "localhost:8080"
@@ -74,6 +77,7 @@ func TestIssuerBase_FromRequest(t *testing.T) {
 // TestIssuerBase_FromRequestHTTPS: the forwarded scheme is honoured only from a
 // configured trusted proxy, so the request has to name one.
 func TestIssuerBase_FromRequestHTTPS(t *testing.T) {
+	t.Setenv("ISSUER_URL", "")
 	t.Setenv("TRUSTED_PROXY_CIDRS", "192.0.2.1/32")
 	h := Handler{}
 	r := httptest.NewRequest(http.MethodGet, "/", nil)
@@ -86,6 +90,7 @@ func TestIssuerBase_FromRequestHTTPS(t *testing.T) {
 }
 
 func TestIssuerBase_TrustedProxyForwardedHost(t *testing.T) {
+	t.Setenv("ISSUER_URL", "")
 	t.Setenv("TRUSTED_PROXY_CIDRS", "192.0.2.1/32")
 	h := Handler{}
 	r := httptest.NewRequest(http.MethodGet, "/", nil)
@@ -100,6 +105,7 @@ func TestIssuerBase_TrustedProxyForwardedHost(t *testing.T) {
 // GAP-010: a forged X-Forwarded-Host must not rewrite the issuer when the
 // caller did not configure a trusted proxy.
 func TestIssuerBase_UntrustedForwardedHostIsIgnored(t *testing.T) {
+	t.Setenv("ISSUER_URL", "")
 	t.Setenv("TRUSTED_PROXY_CIDRS", "")
 	h := Handler{}
 	r := httptest.NewRequest(http.MethodGet, "/", nil)
@@ -111,6 +117,7 @@ func TestIssuerBase_UntrustedForwardedHostIsIgnored(t *testing.T) {
 }
 
 func TestIssuerBase_TrustedProxyStillRejectsMalformedHost(t *testing.T) {
+	t.Setenv("ISSUER_URL", "")
 	t.Setenv("TRUSTED_PROXY_CIDRS", "192.0.2.1/32")
 	h := Handler{}
 	r := httptest.NewRequest(http.MethodGet, "/", nil)
@@ -294,6 +301,9 @@ func TestPerApplicationDiscovery_NotFoundIs404(t *testing.T) {
 }
 
 func TestOauthAuthorizationServer(t *testing.T) {
+	// The document issuer must be request-derived here; pin ISSUER_URL empty so
+	// a CI-provided issuer cannot override the assertion (G3 E-group isolation).
+	t.Setenv("ISSUER_URL", "")
 	h := Handler{}
 	r := httptest.NewRequest(http.MethodGet, "/", nil)
 	r.Host = "auth.example.com"

@@ -16,6 +16,7 @@ import (
 	apperrors "github.com/guliangiam/guliangiam/internal/platform/errors"
 	"github.com/guliangiam/guliangiam/internal/platform/tenantctx"
 	platformuuid "github.com/guliangiam/guliangiam/internal/platform/uuid"
+	"github.com/guliangiam/guliangiam/internal/transport/http/route"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -112,6 +113,55 @@ func TestPrivacyRoutes_CreateListTransition(t *testing.T) {
 	require.Equal(t, http.StatusUnprocessableEntity, invalid.Code, invalid.Body.String())
 }
 
+// TestPrivacyRoutes_DsarListPageEnvelope 锁定 DSAR 列表 envelope 的分页回显。
+// NewListResponse 签名是 (items, page, pageSize, total)；此前调用点把仓储用的
+// (limit, offset) 错位传入，导致响应 page.page 回显成 limit、
+// page.pageSize 回显成 offset。这里用与默认值不同的页码/页大小钉死语义。
+func TestPrivacyRoutes_DsarListPageEnvelope(t *testing.T) {
+	router, repo := newPrivacyTestRouter(t)
+	for _, id := range []string{"dsar-page-1", "dsar-page-2", "dsar-page-3"} {
+		repo.items[id] = &domain.DsarRequest{
+			ID: id, OrganizationID: "org-1", SubjectType: domain.SubjectTypeUser,
+			SubjectID: "subject-" + id, RequestType: domain.RequestTypeAccess,
+			State: domain.StateReceived, Revision: 1,
+		}
+	}
+
+	cases := []struct {
+		query        string
+		wantPage     int
+		wantPageSize int
+		wantTotal    int64
+	}{
+		// page=3/pageSize=10 → offset=20；错位实现会回显 page=10/pageSize=20。
+		{"page=3&pageSize=10", 3, 10, 3},
+		// page=2/pageSize=5 → offset=5；错位实现会回显 page=5/pageSize=5。
+		{"page=2&pageSize=5", 2, 5, 3},
+		// 缺省：QueryInt 回退 route.DefaultPageSize=20，page 回退 1。
+		{"", 1, route.DefaultPageSize, 3},
+		// 非法/越界：非正数在 QueryInt 即回退默认；pageSize>200 由 pageFrom 夹到 50。
+		{"page=-4&pageSize=999", 1, 50, 3},
+	}
+	for _, tc := range cases {
+		recorder := doRequest(t, router, http.MethodGet, "/api/v1/privacy/dsar?"+tc.query, "")
+		require.Equal(t, http.StatusOK, recorder.Code, recorder.Body.String())
+
+		var envelope struct {
+			Items []json.RawMessage `json:"items"`
+			Page  struct {
+				Page     int   `json:"page"`
+				PageSize int   `json:"pageSize"`
+				Total    int64 `json:"total"`
+			} `json:"page"`
+		}
+		require.NoError(t, json.Unmarshal(recorder.Body.Bytes(), &envelope), recorder.Body.String())
+		assert.Len(t, envelope.Items, 3, "query=%s", tc.query)
+		assert.Equal(t, tc.wantPage, envelope.Page.Page, "page.page mismatch, query=%s body=%s", tc.query, recorder.Body.String())
+		assert.Equal(t, tc.wantPageSize, envelope.Page.PageSize, "page.pageSize mismatch, query=%s body=%s", tc.query, recorder.Body.String())
+		assert.Equal(t, tc.wantTotal, envelope.Page.Total, "page.total mismatch, query=%s", tc.query)
+	}
+}
+
 func TestRouteDefinitionsMatchChiRoutes(t *testing.T) {
 	router, _ := newPrivacyTestRouter(t)
 	actual := make(map[string]bool)
@@ -125,18 +175,24 @@ func TestRouteDefinitionsMatchChiRoutes(t *testing.T) {
 	}
 }
 
-type fakePrivacyTx struct{ repo *fakeDsarRepo }
+type fakePrivacyTx struct {
+	repo     *fakeDsarRepo
+	consents domain.ConsentRepository
+}
 
 func (t fakePrivacyTx) Privacy() domain.DsarRepository { return t.repo }
 
-func (t fakePrivacyTx) Consents() domain.ConsentRepository { return nil }
+func (t fakePrivacyTx) Consents() domain.ConsentRepository { return t.consents }
 
 func (t fakePrivacyTx) EmbedAudit(ctx context.Context, event appprivacy.AuditEvent) error { return nil }
 
-type fakePrivacyRunner struct{ repo *fakeDsarRepo }
+type fakePrivacyRunner struct {
+	repo     *fakeDsarRepo
+	consents domain.ConsentRepository
+}
 
 func (r fakePrivacyRunner) WithinTransaction(ctx context.Context, fn func(ctx context.Context, tx appprivacy.Tx) error) error {
-	return fn(ctx, fakePrivacyTx{repo: r.repo})
+	return fn(ctx, fakePrivacyTx{repo: r.repo, consents: r.consents})
 }
 
 func TestPrivacyRoutes_ExportFulfilledAccessRequest(t *testing.T) {

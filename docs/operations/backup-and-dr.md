@@ -1,7 +1,7 @@
 ---
 doc_id: GL-IAM-OPS-003
 title: 备份、恢复、PITR 与灾备演练
-version: 1.0.0
+version: 1.1.0
 status: draft
 owner: SRE负责人
 approver: null
@@ -31,6 +31,7 @@ classification: internal
 | 版本 | 日期 | 编制/修改角色 | 修改说明 | 评审/批准 |
 |---|---|---|---|---|
 | 1.0.0 | 2026-12-13 | SRE负责人 | 明确物理基备、WAL、逻辑备份、恢复审批、PITR 边界、演练和实测 RTO/RPO 缺口 | 待评审 |
+| 1.1.0 | 2026-12-22 | 文档工程师 | 按 ADR-046/P1-D3 补 §12 备份恢复只读核对清单、隔离 `pg_dump -Fc` 演练门槛与 AC-PDX-020；不改变当前“未真实演练”结论 | 待评审 |
 
 ## 1. 目标、范围与未验证结论
 
@@ -332,3 +333,25 @@ SELECT current_database(), now();
 ```
 
 `scripts/operations/test_backup_restore.sh` 与 `go test ./scripts/operations` 可验证脚本编排、密码学原语、危险路径和竞态，但测试替身不等于真实 PostgreSQL 恢复。`scripts/release/rehearse_v1_restore.py` 的适用范围和结果也必须单独核对，不能替代上述真实演练。
+
+## 12. P1-D3/H06 恢复核对与隔离演练门槛（2026-12-22）
+
+本节承接 ADR-046 的 P1-D3 与 [AC-PDX-020](../acceptance-criteria.md)，用于把“文档存在”与“可恢复证据”分开。当前仍未在本任务中执行真实备份恢复，故不得宣称 RPO/RTO 已验证、回滚已演练或 KMS/Redis 重建可用。
+
+### 12.1 只读核对清单
+
+演练前先逐项核对并记录文档/配置证据：
+
+1. `contracts/registries/dr.yaml` 中的 RPO/RTO、备份频率、保留期和环境适用范围；
+2. 本文与 `rollback.md`、`runbook.md`、`incident-response.md` 的恢复顺序、审批人和升级路径是否一致；
+3. PostgreSQL `pg_dump -Fc` 逻辑备份、物理基备、WAL 归档/PITR、表空间和扩展清单；
+4. 迁移账本连续性、当前结构版本、V1/V2 种子与管理员凭据恢复后的校验步骤；
+5. Redis 数据的可重建边界、限流/会话/缓存丢失影响和预热步骤；
+6. KMS/主密钥、JWT 密钥环、HMAC/Pepper、通知/Provider 加密密钥的备份与双人保管；
+7. 对象存储附件、通知模板/静态资源和 DNS/负载均衡切换依赖。
+
+### 12.2 隔离演练要求
+
+真实演练必须使用新建隔离 PostgreSQL 18 实例和独立对象/密钥测试资源，禁止对共享开发库、staging 或生产库执行破坏性恢复。演练至少包含：`pg_dump -Fc` 备份、在隔离库 restore、`SELECT current_database()` 与版本/迁移账本核对、核心种子和管理员凭据检查、密文解密验证、Redis 重建、应用 `-migrate` 安全检查与健康启动、登录/审计/通知/关键业务旅程抽验。
+
+演练记录必须填写 §11 模板，给出实际 RTO/RPO、与 `dr.yaml` 目标差距、失败项、整改负责人和复验时间。只有隔离演练通过且恢复手册按实际命令修正后，发布/回滚方案才可引用“已演练”；未演练项继续在开放项或发布验收报告中保持 open。

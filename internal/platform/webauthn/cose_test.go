@@ -4,6 +4,7 @@ import (
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
+	"math"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -151,6 +152,40 @@ func TestParseCOSEPublicKey_RejectsUnsupportedKeys(t *testing.T) {
 			parsed, err := parseCOSEPublicKey(tt.raw)
 			require.Error(t, err, "非法 COSE_Key 必须被拒绝，而不是按 P-256 去掉验签")
 			assert.Nil(t, parsed)
+		})
+	}
+}
+
+// TestCBORReaderCheckedLength 钉死 G115 修复引入的长度收窄守卫：合法长度
+// （含恰好填满剩余字节）返回精确 int；超过 math.MaxInt、超过剩余字节、或游标
+// 已越界时一律 fail-closed 返回 ok=false，调用方不得继续切片/推进。
+func TestCBORReaderCheckedLength(t *testing.T) {
+	tests := []struct {
+		name   string
+		bufLen int
+		pos    int
+		length uint64
+		wantN  int
+		wantOK bool
+	}{
+		{"zero-at-start", 4, 0, 0, 0, true},
+		{"within-bounds", 4, 0, 2, 2, true},
+		{"exact-fill", 4, 0, 4, 4, true},
+		{"exact-fill-from-pos", 6, 2, 4, 4, true},
+		{"overrun-by-one", 4, 0, 5, 0, false},
+		{"overrun-from-pos", 6, 2, 5, 0, false},
+		{"length-exceeds-max-int", 4, 0, uint64(math.MaxInt64) + 1, 0, false},
+		{"cursor-past-end-zero-length", 4, 5, 0, 0, false},
+		{"cursor-past-end-positive", 4, 5, 1, 0, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			r := &cborReader{buf: make([]byte, tt.bufLen), pos: tt.pos}
+			n, ok := r.checkedLength(tt.length)
+			assert.Equal(t, tt.wantOK, ok)
+			if ok {
+				assert.Equal(t, tt.wantN, n)
+			}
 		})
 	}
 }

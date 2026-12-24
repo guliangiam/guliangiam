@@ -1,0 +1,2 @@
+  OK   .env.example (.env.example)
+PASS: .env.example 与 env.yaml 零差异

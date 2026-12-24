@@ -2,6 +2,7 @@ package config
 
 import (
 	"fmt"
+	"math"
 	"os"
 	"strings"
 	"time"
@@ -18,15 +19,22 @@ func DatabaseURL() string { return strings.TrimSpace(os.Getenv("DATABASE_URL")) 
 func MySQLDSN() string    { return strings.TrimSpace(os.Getenv("MYSQL_DSN")) }
 func MySQLURL() string    { return strings.TrimSpace(os.Getenv("MYSQL_URL")) }
 
-const maxInt32 = 1<<31 - 1
+const maxInt32 = math.MaxInt32
 
 // int32FromEnv 把已解析的环境整数值收窄到 int32；超界值钳位而不是回绕成负数
 // （池大小被误写成超大数时，负数会让驱动直接失败或退化成 0）。
+//
+// 这里显式做完整的上下界检查（G115）：在 64 位平台上 int 宽于 int32，只检查上界
+// 不足以证明 int32(n) 安全；任何越界（含负的超大值）都钳到最近的端点，随后的
+// 收窄由这两个比较支配，不会溢出。
 func int32FromEnv(n int) int32 {
-	if n > maxInt32 {
-		return maxInt32
+	if n > math.MaxInt32 {
+		return math.MaxInt32
 	}
-	return int32(n) //nolint:gosec // G115: n <= maxInt32 is enforced above
+	if n < math.MinInt32 {
+		return math.MinInt32
+	}
+	return int32(n)
 }
 
 func PostgresPoolMax() int32 {

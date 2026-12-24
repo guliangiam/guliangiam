@@ -22,10 +22,18 @@ type fakeConsentRepo struct {
 	withdrawErr error
 	calls       []string
 	created     []*domain.ConsentRecord
+
+	listItems []*domain.ConsentRecord
+	listErr   error
+	listOrg   string
+	listQuery domain.ConsentQuery
 }
 
 func (f *fakeConsentRepo) List(ctx context.Context, organizationID string, query domain.ConsentQuery) ([]*domain.ConsentRecord, error) {
-	return nil, nil
+	f.calls = append(f.calls, "list")
+	f.listOrg = organizationID
+	f.listQuery = query
+	return f.listItems, f.listErr
 }
 
 func (f *fakeConsentRepo) LockSubject(ctx context.Context, organizationID, subjectType, subjectID, purpose string) error {

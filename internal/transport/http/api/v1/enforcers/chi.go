@@ -314,15 +314,22 @@ func RegisterChiRoutes(router chi.Router, handler Handler) {
 			route.WriteError(w, r, err)
 			return
 		}
-		if err := r.ParseMultipartForm(multipartMemoryBytes); err != nil {
+		// 404 优先于 400（F8 契约）：先解析路径上的 enforcer，再解析 multipart。
+		// 反序时 ParseMultipartForm 的原始错误（非 multipart 请求体）会直达
+		// route.WriteError 并被渲染成 500。
+		if _, err := handler.Get(r.Context(), organizationID, GetEnforcerRequest{ID: chi.URLParam(r, "id")}); err != nil {
 			route.WriteError(w, r, err)
+			return
+		}
+		if err := r.ParseMultipartForm(multipartMemoryBytes); err != nil {
+			route.WriteError(w, r, apperrors.NewInvalidArgument("request body must be a multipart form with a file field"))
 			return
 		}
 		defer r.MultipartForm.RemoveAll()
 
 		file, _, err := r.FormFile("file")
 		if err != nil {
-			route.WriteError(w, r, err)
+			route.WriteError(w, r, apperrors.NewInvalidArgument("multipart field file is required"))
 			return
 		}
 		defer file.Close()

@@ -417,8 +417,15 @@ func TestProviderByID_OwnTenantSucceeds(t *testing.T) {
 			"/api/v1/providers/"+ownProviderID+"/test-connection", nil))
 
 		require.Equal(t, http.StatusOK, recorder.Code)
-		// 探测是只读操作：不推进状态，也不产生 audit/outbox。
-		assert.Empty(t, records.created)
+		// AC-PDX-005: every saved-provider probe writes exactly one
+		// provider.test_saved audit in the caller's trusted session org; it
+		// still does not advance lifecycle or mutate the provider.
+		require.Len(t, records.created, 1)
+		audit := records.created[0]
+		assert.Equal(t, forgedOrgSessionID, audit.OrganizationID)
+		assert.Equal(t, ownProviderID, audit.ResourceID)
+		assert.Equal(t, "provider.test_saved", audit.Action)
+		assert.NotContains(t, recorder.Body.String(), tenantScopeSecret)
 	})
 
 	t.Run("patch ignores forged query organization", func(t *testing.T) {

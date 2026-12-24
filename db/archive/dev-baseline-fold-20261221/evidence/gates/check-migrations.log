@@ -1,0 +1,33 @@
+==========================================
+  GuliangIAM 迁移链完整性门禁
+==========================================
+
+[1;33m[1/7] 结构迁移链检查[0m
+[0;32m  OK: 结构迁移链 V1…V34 连续且命名合规[0m
+PASS: active schema snapshots match current declarations and migration artifacts
+[0;32m  OK: 活动 Schema 快照连续，最新快照与声明式 Schema 一致[0m
+
+[1;33m[2/7] 回滚配对检查（forward-only 框架，回滚为可选 operator 生成物）[0m
+[0;32m  OK: V1 冻结基线为 forward-only（回滚由备份/重建承担），跳过 down 配对[0m
+[0;32m  OK: 结构迁移与回滚脚本一一配对[0m
+
+[1;33m[3/7] 种子链完整性与编写契约检查[0m
+[0;32m  OK: 种子链连续、无声明层、契约行自述文件名[0m
+
+[1;33m[4/7] 类别纯度检查[0m
+[0;32m  OK: internal/bootstrap/schema_sql/V31__user_profiles_user_profiles.sql 仅含已批准的 organization_id 确定性结构回填[0m
+[0;32m  OK: internal/bootstrap/schema_sql/V32__casbin_users_admin_backfill.sql 仅含已批准的 built-in-admin users/admin 幂等兼容 INSERT[0m
+[0;32m  OK: 结构/种子脚本类别纯净且种子幂等[0m
+
+[1;33m[5/7] 种子脚本双副本一致性检查[0m
+[0;32m  OK: db/seeds/ 与 internal/bootstrap/seed_sql/ 逐字节一致[0m
+
+[1;33m[6/7] 嵌入覆盖检查[0m
+[0;32m  OK: 全部迁移脚本已嵌入且声明有序[0m
+
+[1;33m[7/7] 迁移账本单一写入者检查[0m
+[0;32m  OK: 迁移账本由 internal/platform/db 独占[0m
+
+==========================================
+[0;32m  PASS: 迁移链完整[0m
+==========================================

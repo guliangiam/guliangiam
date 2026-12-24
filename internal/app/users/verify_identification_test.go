@@ -2,8 +2,9 @@ package users
 
 import (
 	"context"
-	"github.com/guliangiam/guliangiam/internal/platform/clock"
 	"testing"
+
+	"github.com/guliangiam/guliangiam/internal/platform/clock"
 
 	userdomain "github.com/guliangiam/guliangiam/internal/domain/users"
 	apperrors "github.com/guliangiam/guliangiam/internal/platform/errors"

@@ -10,11 +10,16 @@
 #
 # Production (APP_ENV=production):
 #   - AUTO_MIGRATE and AUTO_SEED are ignored here
-#   - Migration MUST be done via explicit Job: docker compose run --rm --no-deps app migrate up --seed
+#   - Migration MUST be done via an explicit Job or a one-off container that
+#     bypasses this entrypoint and invokes /app/migrate directly:
+#       docker compose run --rm --no-deps --entrypoint /app/migrate app up --seed
+#     Kubernetes uses the guliangiam-migrate Job in k8s.yaml (command ["/app/migrate","up"]).
 #
 # Manual operations (pass as args):
-#   migrate up [--seed]     Apply migrations / import seed
-#   migrate status          Show migration ledger
+#   migrate up [--seed]     Compatibility form; the leading "migrate" word is
+#                           peeled off (shift) before exec /app/migrate, so the
+#                           binary receives `up [--seed]`, never `migrate up`.
+#   migrate status          Show migration ledger (same peeling applies)
 #   <anything else>         Pass through to server binary
 #
 # Environment variables consumed:
@@ -81,8 +86,12 @@ is_truthy() {
 
 # ---------- Parse Arguments ----------
 
-# If first arg is "migrate", pass through to migrate binary
+# Compatibility branch: peel the leading "migrate" subcommand word before
+# forwarding. Without the shift, `entrypoint.sh migrate up` would exec
+# `/app/migrate migrate up` (duplicate command word; migrate CLI rejects the
+# unknown command "migrate").
 if [[ "${1:-}" == "migrate" ]]; then
+    shift
     log "Executing: /app/migrate $*"
     exec /app/migrate "$@"
 fi

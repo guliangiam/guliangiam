@@ -1,16 +1,24 @@
 # ============================================================================
 # GuliangIAM Production Kubernetes Manifests
 # ============================================================================
-# 覆盖：Deployment (replicas=2 + liveness/readiness probes) + Service + HPA + PDB
+# 覆盖：
+#   - Deployment (replicas=2 + liveness/readiness probes) + Service + HPA + PDB
+#   - 独立迁移 Job guliangiam-migrate（batch/v1，backoffLimit=0，600s 超时）
 # 端口：8000（HTTP）
 # 健康检查：/healthz（liveness，公开无 token）/ /readyz（readiness，token-protected）
 # HPA：基于 CPU 70% + Memory 80%，min=2 max=10
 # PDB：minAvailable=50%，保证至少 1 Pod 在线
 # ============================================================================
-# 使用前替换以下占位符：
-#   <IMAGE>       — 生产镜像 tag（默认 guliangtech/guliangiam:latest）
-#   <METRICS_TOKEN> — 用于 /readyz + /metrics + /debug/pprof 的 token
-#   <ENV_VARS>    — DB_DSN / SESSION_HMAC_KEY / ENCRYPTION_KEY_CURRENT 等生产变量
+# 使用前替换以下占位符并创建对应 Secret：
+#   <RELEASE_TAG> / <64_HEX_DIGEST>
+#     — 镜像必须固定为 tag@digest（示例值是显式无效的占位，禁止用 latest，
+#       禁止 imagePullPolicy: IfNotPresent 配合浮动标签）
+#   Secret guliangiam-secrets（至少包含）：
+#     db-dsn / metrics-scrape-token / session-hmac-key / encryption-key-current
+#     可选：bootstrap-admin-password（仅首次初始化或凭据撤销后）
+#   Secret guliangiam-jwt-signing-keys：
+#     键 jwt_keys.pem —— 持久化 JWT 签名密钥环，挂载到 /app/secrets（0440）
+#   ConfigMap guliangiam-config：issuer-url 等非密配置
 # ============================================================================
 
 ---
@@ -42,10 +50,15 @@ spec:
         prometheus.io/port: "8000"
     spec:
       terminationGracePeriodSeconds: 30
+      # 与镜像内非 root 用户（uid/gid 1000）对齐，保证 Secret 卷组可读
+      securityContext:
+        fsGroup: 1000
       containers:
         - name: guliangiam
-          image: guliangtech/guliangiam:latest
-          imagePullPolicy: IfNotPresent
+          # 部署前替换 tag 与 digest；占位 digest 为 64 个 0，拉取会显式失败，
+          # 避免误把未固定的清单直接上线。
+          image: guliangtech/guliangiam:REPLACE_WITH_RELEASE_TAG@sha256:0000000000000000000000000000000000000000000000000000000000000000
+          imagePullPolicy: Always
           ports:
             - name: http
               containerPort: 8000
@@ -61,14 +74,17 @@ spec:
             timeoutSeconds: 3
             failureThreshold: 3
             successThreshold: 1
-          # Readiness：token-protected /readyz（带 DB pool ping），业务就绪
+          # Readiness：token-protected /readyz（带 DB pool ping），业务就绪。
+          # 必须用 exec 在容器内由 shell 展开 $METRICS_SCRAPE_TOKEN；
+          # httpGet.httpHeaders 中的 ${...} 不会被 Kubernetes 展开，会原样发送。
           readinessProbe:
-            httpGet:
-              path: /readyz
-              port: http
-              httpHeaders:
-                - name: X-Metrics-Token
-                  value: "${METRICS_SCRAPE_TOKEN}"
+            exec:
+              command:
+                - sh
+                - -c
+                - >-
+                  curl -fsS -H "X-Metrics-Token: ${METRICS_SCRAPE_TOKEN}"
+                  http://127.0.0.1:8000/readyz
             initialDelaySeconds: 5
             periodSeconds: 5
             timeoutSeconds: 3
@@ -110,18 +126,32 @@ spec:
                 secretKeyRef:
                   name: guliangiam-secrets
                   key: encryption-key-current
+            # 持久化 JWT 密钥环：文件由 guliangiam-jwt-signing-keys Secret
+            # 挂载到 /app/secrets/jwt_keys.pem；生产禁止 ALLOW_EPHEMERAL_SIGNING_KEYS。
+            - name: JWT_SIGNING_KEYS_FILE
+              value: /app/secrets/jwt_keys.pem
+            - name: ALLOW_EPHEMERAL_SIGNING_KEYS
+              value: "false"
             - name: ISSUER_URL
               valueFrom:
                 configMapKeyRef:
                   name: guliangiam-config
                   key: issuer-url
-          # ── 卷（可选：本地文件系统存储上传资源） ────────────────────────
+          # ── 卷挂载 ────────────────────────────────────────────────────
           volumeMounts:
             - name: uploads
               mountPath: /app/uploads
+            - name: jwt-signing-keys
+              mountPath: /app/secrets
+              readOnly: true
       volumes:
         - name: uploads
           emptyDir: {}
+        # JWT 签名密钥 Secret 卷：键 jwt_keys.pem 映射为 /app/secrets/jwt_keys.pem
+        - name: jwt-signing-keys
+          secret:
+            secretName: guliangiam-jwt-signing-keys
+            defaultMode: 0440
       # ── 拓扑分布约束（可选：跨节点调度提高容灾） ────────────────────────
       # topologySpreadConstraints:
       #   - maxSkew: 1
@@ -130,6 +160,78 @@ spec:
       #     labelSelector:
       #       matchLabels:
       #         app: guliangiam
+
+---
+# ============================================================================
+# Migration Job —— 生产结构迁移的唯一显式入口（对应 docs/operations/deployment.md §4.5）
+#
+#   * 命令固定 ["/app/migrate","up"]：只做前向结构迁移 + 管理员凭据确保，
+#     不添加 --seed（播种仅限首次初始化或经批准的数据链修复，需另起一次性 Job）。
+#   * backoffLimit: 0 + restartPolicy: Never：失败不自动重试，避免非幂等副作用
+#     被重复执行；保留 Job/Pod 日志供排查，按 runbook 人工处置。
+#   * activeDeadlineSeconds: 600：10 分钟硬超时。
+#   * migrate CLI 只认 --dsn / DATABASE_URL / POSTGRES_DSN（不读 DB_DSN），
+#     因此这里把同一个 db-dsn Secret 键注入为 DATABASE_URL。
+#   * 首次初始化可在 guliangiam-secrets 提供可选键 bootstrap-admin-password；
+#     完成后删除该键与一次性 Job。
+# ============================================================================
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: guliangiam-migrate
+  labels:
+    app: guliangiam
+    tier: ops
+    component: migration
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: 600
+  template:
+    metadata:
+      labels:
+        app: guliangiam
+        tier: ops
+        component: migration
+    spec:
+      restartPolicy: Never
+      terminationGracePeriodSeconds: 30
+      securityContext:
+        fsGroup: 1000
+      containers:
+        - name: migrate
+          image: guliangtech/guliangiam:REPLACE_WITH_RELEASE_TAG@sha256:0000000000000000000000000000000000000000000000000000000000000000
+          imagePullPolicy: Always
+          command:
+            - /app/migrate
+            - up
+          env:
+            - name: APP_ENV
+              value: production
+            # migrate CLI 的 DSN 解析顺序：--dsn > DATABASE_URL > POSTGRES_DSN
+            - name: DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: guliangiam-secrets
+                  key: db-dsn
+            # 同时注入 DB_DSN 供共享配置/排障习惯使用（migrate 本身不读取它）
+            - name: DB_DSN
+              valueFrom:
+                secretKeyRef:
+                  name: guliangiam-secrets
+                  key: db-dsn
+            - name: BOOTSTRAP_ADMIN_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: guliangiam-secrets
+                  key: bootstrap-admin-password
+                  optional: true
+          resources:
+            requests:
+              cpu: "100m"
+              memory: "128Mi"
+            limits:
+              cpu: "1000m"
+              memory: "1Gi"
 
 ---
 apiVersion: v1

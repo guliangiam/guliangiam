@@ -320,7 +320,7 @@ func (s *Service) Login(ctx context.Context, command LoginCommand) (*LoginResult
 					return errRadiusProofRequired
 				}
 
-				verification, err := verifyLoginMfaWithRadiusProof(ctx, tx, command, organization, user, challenge, methods, now, s.PushNotifier, radiusProof)
+				verification, err := verifyLoginMfaWithRadiusProof(ctx, tx, command, organization, user, challenge, methods, now, s.PushNotifier, radiusProof, s.TOTPStepClaimer)
 				if err != nil {
 					failedMfaChallenge = verification.Failure
 					return err

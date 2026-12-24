@@ -5,6 +5,8 @@ import { LinkButton } from "@/shared/ui/LinkButton";
 import { OrganizationSelect } from "@/shared/ui/OrganizationSelect";
 import { PermissionGuard } from "@/shared/ui/PermissionGuard";
 import { PopconfirmModal } from "@/shared/ui/PopconfirmModal";
+import { EmptyState } from "@/shared/ui/StateView";
+import { usePermissions } from "@/shared/hooks/usePermissions";
 import { formatDateTime } from "@/shared/lib/date-time";
 import {
   useInvitationsPageController,
@@ -91,6 +93,9 @@ export default function InvitationsPage() {
     groupName,
     userNameMap,
   } = useInvitationsPageController();
+  const { hasAction } = usePermissions();
+  const canInvite = hasAction("invitation:write");
+  const hasActiveFilter = Boolean(list.search || list.filters.status);
 
   const statusTag = (v: string) => (
     <Tag color={STATUS_COLORS[v] ?? "default"}>
@@ -116,6 +121,31 @@ export default function InvitationsPage() {
           ),
           searchPlaceholder: tr("invitation.searchPlaceholder", "Filter by email"),
           searchableColumns: [{ dataIndex: "email", label: t("email") }],
+          // P0-3：空邀请列表给出邀请动作；无邀请权限时只给联系管理员说明，
+          // 与工具栏 PermissionGuard 保持同一权限口径，不渲染必 403 的入口。
+          emptyContent: hasActiveFilter ? (
+            <EmptyState
+              title={t("emptyState.filteredTitle")}
+              description={t("emptyState.filteredDescription")}
+            />
+          ) : (
+            <EmptyState
+              title={t("emptyState.invitations.title")}
+              description={t("emptyState.invitations.description")}
+              primaryAction={
+                canInvite ? (
+                  <LinkButton type="primary" to="/invitations/new">
+                    {t("emptyState.invitations.create")}
+                  </LinkButton>
+                ) : undefined
+              }
+              secondaryAction={
+                canInvite ? undefined : (
+                  <Typography.Text type="secondary">{t("emptyState.contactAdmin")}</Typography.Text>
+                )
+              }
+            />
+          ),
           filters: [
             {
               key: "status",

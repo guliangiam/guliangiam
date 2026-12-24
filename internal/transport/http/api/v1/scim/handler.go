@@ -35,17 +35,18 @@ func (h *Handler) ListUsers(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	startIndex, count, ok := parseScimListParams(w, r)
+	startIndex, count, countSpecified, ok := parseScimListParams(w, r)
 	if !ok {
 		return
 	}
 
 	resp, err := h.ScimService.ListUsers(r.Context(), orgID, appscim.ScimListQuery{
-		StartIndex: startIndex,
-		Count:      count,
-		Filter:     r.URL.Query().Get("filter"),
-		SortBy:     r.URL.Query().Get("sortBy"),
-		SortOrder:  r.URL.Query().Get("sortOrder"),
+		StartIndex:     startIndex,
+		Count:          count,
+		CountSpecified: countSpecified,
+		Filter:         r.URL.Query().Get("filter"),
+		SortBy:         r.URL.Query().Get("sortBy"),
+		SortOrder:      r.URL.Query().Get("sortOrder"),
 	})
 	if err != nil {
 		writeSCIMListError(w, err)
@@ -203,17 +204,18 @@ func (h *Handler) ListGroups(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	startIndex, count, ok := parseScimListParams(w, r)
+	startIndex, count, countSpecified, ok := parseScimListParams(w, r)
 	if !ok {
 		return
 	}
 
 	resp, err := h.ScimService.ListGroups(r.Context(), orgID, appscim.ScimListQuery{
-		StartIndex: startIndex,
-		Count:      count,
-		Filter:     r.URL.Query().Get("filter"),
-		SortBy:     r.URL.Query().Get("sortBy"),
-		SortOrder:  r.URL.Query().Get("sortOrder"),
+		StartIndex:     startIndex,
+		Count:          count,
+		CountSpecified: countSpecified,
+		Filter:         r.URL.Query().Get("filter"),
+		SortBy:         r.URL.Query().Get("sortBy"),
+		SortOrder:      r.URL.Query().Get("sortOrder"),
 	})
 	if err != nil {
 		writeSCIMListError(w, err)
@@ -408,9 +410,12 @@ func writeSCIMListError(w http.ResponseWriter, err error) {
 // parseScimListParams parses startIndex/count strictly (BE-E-07): a
 // non-numeric or negative value is a 400 client error, not a silent default.
 // An absent parameter keeps zero so the service applies protocol defaults.
+// countSpecified distinguishes an explicit count=0 (RFC 7644 zero-page
+// projection: no resources, totalResults still populated) from an omitted
+// count (server default page size).
 // The accessors stay literal so the OpenAPI generator and check-api-params
 // can see which parameters this face reads.
-func parseScimListParams(w http.ResponseWriter, r *http.Request) (startIndex, count int, ok bool) {
+func parseScimListParams(w http.ResponseWriter, r *http.Request) (startIndex, count int, countSpecified bool, ok bool) {
 	for _, p := range []struct {
 		name string
 		dst  *int
@@ -425,11 +430,14 @@ func parseScimListParams(w http.ResponseWriter, r *http.Request) (startIndex, co
 		v, err := strconv.Atoi(p.raw)
 		if err != nil || v < 0 {
 			writeSCIMError(w, http.StatusBadRequest, p.name+" must be a non-negative integer")
-			return 0, 0, false
+			return 0, 0, false, false
 		}
 		*p.dst = v
+		if p.name == "count" {
+			countSpecified = true
+		}
 	}
-	return startIndex, count, true
+	return startIndex, count, countSpecified, true
 }
 
 // resolveOrgID returns the tenant scope injected by BearerTokenAuth after the

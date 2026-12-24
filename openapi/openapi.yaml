@@ -9619,6 +9619,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/NotificationChannelPolicy'
+        '422':
+          $ref: '#/components/responses/ErrorResponse'
         '500':
           $ref: '#/components/responses/ErrorResponse'
   /api/v1/notification-events:
@@ -10167,6 +10169,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/NotificationDirectSendResult'
+        '422':
+          $ref: '#/components/responses/ErrorResponse'
         '500':
           $ref: '#/components/responses/ErrorResponse'
   /api/v1/notifications/{id}/attempts:
@@ -13090,6 +13094,22 @@ paths:
                 $ref: '#/components/schemas/PaginatedResponse'
         '500':
           $ref: '#/components/responses/ErrorResponse'
+  /api/v1/providers/test-connection:
+    post:
+      tags:
+        - "management: providers"
+      operationId: TestProviderConnectionUnsaved
+      summary: Test an unsaved provider configuration
+      x-permission: providers:write
+      responses:
+        '200':
+          description: Test an unsaved provider configuration
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProviderTestConnectionResponse'
+        '500':
+          $ref: '#/components/responses/ErrorResponse'
   /api/v1/providers/{id}:
     delete:
       tags:
@@ -13310,7 +13330,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/OperationStatusResponse'
+                $ref: '#/components/schemas/ProviderTestConnectionResponse'
         '500':
           $ref: '#/components/responses/ErrorResponse'
   /api/v1/radius-accountings:
@@ -18742,6 +18762,49 @@ components:
           type: object
           additionalProperties: true
           description: Operation-specific details such as the IDV provider redirect URL.
+    ProviderTestConnectionResponse:
+      type: object
+      required:
+        - connected
+      description: Graded provider connection probe result (DES-016 §14.2). The seven-value category drives the operator UI; reasonCode refines it for dedicated copy.
+      properties:
+        connected:
+          type: boolean
+          description: Legacy boolean; true only when category is ok.
+        category:
+          type: string
+          enum:
+            - ok
+            - field_validation_failed
+            - unreachable_timeout
+            - upstream_auth_failed
+            - upstream_forbidden_or_not_found
+            - rate_limited
+            - unsupported_structural_only
+        reasonCode:
+          type: string
+          description: Optional fine reason, e.g. ssrf_blocked, timeout, network_unreachable, upstream_status, structural_only.
+        summary:
+          type: string
+          description: Non-secret operator-readable diagnostic line.
+        error:
+          type: string
+          description: Legacy diagnostic message; may include a bounded upstream error fragment.
+        upstreamStatus:
+          type: integer
+          description: Observed upstream HTTP status code when the probe completed a round trip.
+        requestId:
+          type: string
+          description: Request correlation id echoed from the probe context.
+        latencyMs:
+          type: integer
+          format: int64
+        retryable:
+          type: boolean
+          description: Whether the classified failure is safe to retry (upstream 429/5xx).
+        retryAfterSeconds:
+          type: integer
+          description: Suggested client backoff in seconds from upstream Retry-After or the platform rate limiter.
     UserWriteResponse:
       type: object
       properties:

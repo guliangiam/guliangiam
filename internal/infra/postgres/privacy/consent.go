@@ -20,6 +20,17 @@ WHERE organization_id = $1::uuid
 ORDER BY purpose ASC, version DESC
 LIMIT $5`
 
+// queryListConsentRecordsByOrganization 是不带 subject 过滤的租户级列表：
+// subject_id 为空时不能再拼 `$3::uuid`（空串会触发 22P02 并被包装成 500）。
+const queryListConsentRecordsByOrganization = `
+SELECT id, organization_id, subject_type, subject_id, purpose, version, granted_at, withdrawn_at, created_at, updated_at, revision
+FROM guliangiam.consent_records
+WHERE organization_id = $1::uuid
+  AND subject_type = $2
+  AND ($3 = '' OR purpose = $3)
+ORDER BY purpose ASC, version DESC
+LIMIT $4`
+
 const queryLatestConsentRecord = `
 SELECT id, organization_id, subject_type, subject_id, purpose, version, granted_at, withdrawn_at, created_at, updated_at, revision
 FROM guliangiam.consent_records
@@ -70,13 +81,20 @@ func scanConsentRecord(row scanner) (*domain.ConsentRecord, error) {
 }
 
 // List returns the version chain for one subject (newest version first per purpose).
+// An empty SubjectID means "every consent record of the organization": that path
+// uses a separate statement instead of casting "" to uuid.
 func (r ConsentRepository) List(ctx context.Context, organizationID string, query domain.ConsentQuery) ([]*domain.ConsentRecord, error) {
 	limit := query.Limit
 	if limit <= 0 || limit > 200 {
 		limit = 100
 	}
-	rows, err := r.db.Query(ctx, queryListConsentRecords,
-		organizationID, query.SubjectType, query.SubjectID, query.Purpose, limit)
+	statement := queryListConsentRecords
+	args := []any{organizationID, query.SubjectType, query.SubjectID, query.Purpose, limit}
+	if query.SubjectID == "" {
+		statement = queryListConsentRecordsByOrganization
+		args = []any{organizationID, query.SubjectType, query.Purpose, limit}
+	}
+	rows, err := r.db.Query(ctx, statement, args...)
 	if err != nil {
 		return nil, apperrors.WrapInternalf(err, "list consent records")
 	}

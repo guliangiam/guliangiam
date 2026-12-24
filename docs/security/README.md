@@ -1,7 +1,7 @@
 ---
 doc_id: GL-IAM-SEC-000
 title: 安全审计导航与判定口径
-version: 1.10.0
+version: 1.11.0
 status: draft
 owner: 安全负责人
 approver: null
@@ -15,6 +15,9 @@ downstream:
 - GL-IAM-SEC-002
 - GL-IAM-SEC-003
 - GL-IAM-SEC-004
+- GL-IAM-SEC-005
+- GL-IAM-SEC-006
+- GL-IAM-SEC-007
 related:
 - docs/architecture/threat-model.md
 - docs/architecture/security-architecture.md
@@ -41,6 +44,7 @@ classification: internal
 | 1.8.0 | 2026-12-20 | 安全负责人（文档工程师代笔） | `OPEN-API-126` ④ 脚本已交付（只读默认、`--repair` 三重约束、`--restore-from`、库名守卫；15 单测 + 真实 PG），待合并；④ 证据按 A+B 归档，g 行用 `pType:"g"`；结论仍不通过 | 待评审 |
 | 1.9.0 | 2026-12-20 | 安全负责人（文档工程师代笔） | `e7333a0a` 合入 ④ 脚本（17 单测、CI/`verify-docs`/Makefile 接线）、`shifted_ptype` 指标 PG/MySQL、g 行 `pType:"g"`；缺口收窄为各部署环境只读核查归档；结论仍不通过 | 待评审 |
 | 1.10.0 | 2026-12-20 | 安全负责人（文档工程师代笔） | `OPEN-API-126` 按 A+B+C+D 在 `e7333a0a` 真实库闭环并置 `closed: true`，DBD-006 新增 DBP-17；结论仍不通过（备份恢复/Redis/多方言/扫描/覆盖） | 待评审 |
+| 1.11.0 | 2026-12-24 | 安全负责人（文档工程师代笔） | 新增 SEC-005/006/007 三篇专项受控规格导航（身份绑定生命周期、撤权传播矩阵、合规表述基线）及 REL-005 验收台账互链；既有审计结论与口径不变，新文档均为 draft、approver 留空 | 待评审 |
 
 ## 1. 阶段码与目录
 
@@ -48,7 +52,10 @@ classification: internal
 
 ```
 docs/security/
-├── README.md               # SEC-000 导航与判定口径
+├── README.md                          # SEC-000 导航与判定口径
+├── binding-lifecycle-security-spec.md # SEC-005 身份绑定生命周期安全规格
+├── revocation-propagation-matrix.md   # SEC-006 撤权传播矩阵
+├── compliance-claims-baseline.md      # SEC-007 合规表述基线
 └── audits/
     ├── code.md             # SEC-001 代码安全
     ├── information.md      # SEC-002 信息安全
@@ -98,3 +105,16 @@ docs/security/
 | SEC-004 | [数据安全](audits/data.md) | 数据安全 | 不通过：F3 已关闭；DSAR/备份恢复未执行；默认策略 103 表 |
 
 四份子报告的基线均为 `F=e62079af`，F6 修复与 E2E/DB 复验 HEAD 为 `48579fea`，F1 DB 复验为 `8df1442`。E2E 43/43、Playwright 24/24，F1–F6 已关闭；F6 为 E2E + DB 双层 PASS（旧版 `p|p|f6probe|users|read` → `Enforce=false`，新版 `p|f6probe|built-in|users|read` → `Enforce=true`）。`OPEN-API-126` ①–④ 已在真实库执行（错位行写入、`pg_dump`+快照备份、重存、删除；授权指纹不变、账本未动）；`e7333a0a` 已合入 ④ 脚本（默认只读、`--repair` 三重约束、`--restore-from`、库名守卫；17 单测；CI/`verify-docs`/Makefile 接线）、`shifted_ptype` 指标 PG/MySQL 与 g 行 `pType:"g"`，并以 A+B+C+D 在真实库闭环（注入 2 行→API 重存→`--repair` 归零→`Enforce` allow/deny→exit 0；指标累加随删行停止；证据归档 + 备份 `.sql`），登记册已置 `closed: true`；备份恢复演练、Redis（未启动）、GaussDB/KingbaseES 未验证，不能据此改为通过。补齐后必须复审。
+
+## 7. 专项规格与验收台账
+
+下列专项文档为高校统一身份认证评审增量的受控规格，状态均为 draft、`approver: null`；它们是目标规格与验收索引，不改变本文件第 1–6 节既有审计结论，也不构成运行通过证据：
+
+| 编号 | 文件 | 用途 |
+|---|---|---|
+| SEC-005 | [身份绑定生命周期安全规格](binding-lifecycle-security-spec.md) | 受控绑定票据、回调校验、查重冲突、解绑再认证、审计事件与 NEG-01～06 负向测试规格 |
+| SEC-006 | [撤权传播矩阵](revocation-propagation-matrix.md) | 触发源 × 撤销对象 × 时限口径 × 验证方法；S-13 按 SID 级联撤销缺口与隔离复验步骤 |
+| SEC-007 | [合规表述基线](compliance-claims-baseline.md) | 个人信息、等级保护、人脸识别、日志留存、密评与 NCI 的分层表述与纠偏对照表 |
+| REL-005 | [上线验收台账](../release/negative-test-acceptance-ledger.md) | 六类负向测试与既有 AC 映射、证据要求、证据等级与责任人签署位 |
+
+专项规格与四份子报告的关系：SEC-001～004 记录各维度审计发现与结论，SEC-005～007 记录目标安全规格与表述基线，REL-005 记录验收映射与签署；审计发现转入 `open-items.yaml` 或验收台账时仍须满足各自的关闭证据要求。

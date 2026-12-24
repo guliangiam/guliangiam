@@ -38,6 +38,13 @@ func RateLimitRedisDB() int {
 	return 1
 }
 
+// RateLimitRedisFailureMode 是 Redis 限流后端故障时的业务姿态：
+// "reject"（默认，fail-close 429）或 "local"（本实例令牌桶继续限流）。
+// 未知/空值交给调用方按 reject 处理，不在这里 fail-fast（启动不得因限流降级失败）。
+func RateLimitRedisFailureMode() string {
+	return strings.TrimSpace(os.Getenv("RATE_LIMIT_REDIS_FAILURE_MODE"))
+}
+
 // Session cleanup — 后台 goroutine 周期清理过期 session。
 func SessionCleanupIntervalMinutes() int {
 	if v, ok := parseIntKey("SESSION_CLEANUP_INTERVAL_MINUTES"); ok {

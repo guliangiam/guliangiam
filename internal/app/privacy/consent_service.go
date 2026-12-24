@@ -28,7 +28,19 @@ type ListConsentsQuery struct {
 	Limit          int
 }
 
+// List 返回同意版本链。subjectId 是可选过滤器：不传时按租户列出全部同意记录，
+// 传了就必须是 UUID。
+//
+// F7 根因：列表接口此前把 subjectId（缺失时为 ""）原样传给仓储的 `$3::uuid`，
+// PostgreSQL 抛 22P02 invalid_text_representation，仓储再 WrapInternalf 成 500。
+// 空库/未带过滤器是最常见的调用形态，因此必须在进入 SQL 前裁决参数。
 func (s ConsentService) List(ctx context.Context, query ListConsentsQuery) ([]*domain.ConsentRecord, error) {
+	if query.OrganizationID == "" {
+		return nil, apperrors.NewInvalidArgument("organizationId is required")
+	}
+	if query.SubjectID != "" && !platformuuid.IsValid(query.SubjectID) {
+		return nil, apperrors.NewInvalidArgument("subjectId must be a UUID")
+	}
 	var records []*domain.ConsentRecord
 	err := s.Runner.WithinTransaction(ctx, func(ctx context.Context, tx Tx) error {
 		var err error

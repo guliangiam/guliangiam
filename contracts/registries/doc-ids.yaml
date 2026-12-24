@@ -179,8 +179,8 @@ active:
   path: docs/adr/ADR-040-session-cookie-credential-hash.md
 - id: GL-IAM-ADR-041
   stage: ADR
-  title: 通知渠道编排：事件键策略、模板版本化与租约投递
-  path: docs/adr/ADR-045-notification-channel-orchestration.md
+  title: querykit 作为持久层查询与批量写入的唯一装配点
+  path: docs/adr/ADR-041-querykit-persistence-abstraction.md
 - id: GL-IAM-ADR-042
   stage: ADR
   title: 错误码单一源：注册表、生成物与写入器边界
@@ -193,6 +193,14 @@ active:
   stage: ADR
   title: 租户品牌定制：净化、作用域、CSP 与对比度
   path: docs/adr/ADR-044-branding-sanitization-scope.md
+- id: GL-IAM-ADR-045
+  stage: ADR
+  title: 通知渠道编排：事件键策略、模板版本化与租约投递
+  path: docs/adr/ADR-045-notification-channel-orchestration.md
+- id: GL-IAM-ADR-046
+  stage: ADR
+  title: P0 开箱体验、Decision Closure Register 与 P1 首批切片时序裁决
+  path: docs/adr/ADR-046-p0p1-delivery-scope-and-closure-register.md
 - id: GL-IAM-ARC-001
   stage: ARC
   title: 架构导航与事实源
@@ -267,7 +275,7 @@ active:
   path: docs/database/db-takeover-plan.md
 - id: GL-IAM-DBD-008
   stage: DBD
-  title: 通知与多渠道触达数据模型（数据库评审定稿）
+  title: 通知与多渠道触达数据模型（数据库评审提案稿）
   path: docs/database/notification-model-proposal.md
 - id: GL-IAM-DES-001
   stage: DES
@@ -421,6 +429,10 @@ active:
   stage: REL
   title: 交付物完整性与最终校验报告
   path: docs/release/delivery-validation-report.md
+- id: GL-IAM-REL-005
+  stage: REL
+  title: 上线验收台账：六类身份安全负向测试与 AC 映射、证据要求和签署位
+  path: docs/release/negative-test-acceptance-ledger.md
 - id: GL-IAM-REQ-001
   stage: REQ
   title: 需求总纲、编号治理与追溯
@@ -461,6 +473,18 @@ active:
   stage: SEC
   title: 数据安全审计
   path: docs/security/audits/data.md
+- id: GL-IAM-SEC-005
+  stage: SEC
+  title: 身份绑定生命周期安全规格：受控绑定票据、解绑再认证与六类负向测试
+  path: docs/security/binding-lifecycle-security-spec.md
+- id: GL-IAM-SEC-006
+  stage: SEC
+  title: 撤权传播矩阵：触发源、撤销对象、时限目标与验证方法
+  path: docs/security/revocation-propagation-matrix.md
+- id: GL-IAM-SEC-007
+  stage: SEC
+  title: 合规表述基线：个人信息、等级保护、人脸识别、密码评估与网络身份服务的分层口径
+  path: docs/security/compliance-claims-baseline.md
 - id: GL-IAM-TST-001
   stage: TST
   title: 测试分层、场景设计与质量准入策略

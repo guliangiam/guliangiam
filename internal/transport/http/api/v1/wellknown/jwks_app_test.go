@@ -5,10 +5,11 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
-	"github.com/guliangiam/guliangiam/internal/platform/clock"
 	"math/big"
 	"net/http"
 	"testing"
+
+	"github.com/guliangiam/guliangiam/internal/platform/clock"
 
 	appauth "github.com/guliangiam/guliangiam/internal/app/auth"
 	appkeys "github.com/guliangiam/guliangiam/internal/app/keys"

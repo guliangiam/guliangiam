@@ -1,18 +1,22 @@
 # ============================================================
 # GuliangIAM Docker Compose
 #
-# 一键部署开发：docker compose --profile dev up -d
+# 一键部署开发：
+#   cp .env.docker.example .env   # 然后填写 POSTGRES_PASSWORD / REDIS_PASSWORD / ENCRYPTION_KEY_CURRENT
+#   docker compose --profile dev up -d
 #   · 拉取 PostgreSQL + Redis 镜像
 #   · 构建应用镜像（多阶段 Go + React）
 #   · 应用自动等待 DB → 自动迁移 → 自动播种 → 启动服务
 #   · 约 2-3 分钟后服务就绪在 http://localhost:8000
 #   · 默认管理员 admin / Guliang@2026（开发哨兵，首登改密）
+#   · 缺少三个必填变量时 compose 直接拒绝渲染（${VAR:?} 插值语义）
 #
 # 生产部署：docker compose up -d
 #   · 需要预先配置 .env.production（模板见 .env.production.example）
-#   · DB / Redis 不暴露 host 端口
+#   · DB / Redis 端口只绑定到宿主机 127.0.0.1（不对局域网/公网暴露）
 #   · 只读根文件系统 + tmpfs
-#   · 必须显式执行迁移 Job：docker compose run --rm --no-deps app migrate up --seed
+#   · 必须显式执行迁移 Job（直接覆盖 entrypoint）：
+#       docker compose run --rm --no-deps --entrypoint /app/migrate app up --seed
 #
 # 需要提前准备：
 #   .env.production — 生产环境变量（README / docs/operations/deployment.md）
@@ -63,8 +67,8 @@ services:
   # ══════════════════════════════════════════════════════════════
   # PostgreSQL 18 —— 数据层基线（ADR-023）
   #
-  #   dev profile:   发布 5432 到 host（便于 psql / DBeaver）
-  #   production:    不发布 host 端口（安全默认，预期）
+  #   所有 profile 下宿主机端口都只绑定 127.0.0.1（本机 psql / DBeaver 可用，
+  #   不对局域网/公网暴露）；容器网络内的 app 经 data 网络访问 db:5432。
   # ══════════════════════════════════════════════════════════════
   db:
     image: postgres:18-alpine
@@ -90,13 +94,11 @@ services:
     mem_limit: 512m
     cpus: "1.0"
     logging: *logging-default
-    # dev profile 暴露 host 端口（直接在 ports 里配，去掉了之前的 alpine 代理容器）
+    # 默认（无 profile）与 dev profile 都启动 db；端口仅绑定宿主机 loopback，
+    # 本机工具可经 127.0.0.1:5432 连接，外部主机不可达。
     profiles: ["", "dev"]
     ports:
-      - "5432:5432"
-    # 但生产 profile 不暴露（用 override 覆盖）—— 为了简洁，这里用条件 profile
-    # 实际效果：默认（无 profile）和 dev profile 都暴露；docker compose up -d 默认无 profile
-    # 我们保持默认行为就是一键可用 —— 生产在部署仓库维护另一套 compose
+      - "127.0.0.1:5432:5432"
 
   # ══════════════════════════════════════════════════════════════
   # Redis 8 —— 跨副本会话吊销 / 公平限流 / AI 网关额度 / CAPTCHA / SAML replay
@@ -107,24 +109,38 @@ services:
   redis:
     image: redis:8-alpine
     <<: *restart-unless-stopped
-    command: >-
-      redis-server
-      --requirepass ${REDIS_PASSWORD:-guliangiam}
-      --maxmemory 256mb
-      --maxmemory-policy allkeys-lru
-      --appendonly no
-      --save ""
-      --tcp-keepalive 300
-      --timeout 300
-      --protected-mode yes
-      --bind 0.0.0.0
-      --port 6379
+    # exec 列表形式避免 shell 分词；--save 的多组秒/变更阈值作为单个参数。
+    # 同时开启 AOF（everysec fsync）与 RDB 快照，容器重启后会话/限流等可恢复。
+    command:
+      - redis-server
+      - --requirepass
+      - ${REDIS_PASSWORD:?REDIS_PASSWORD must be set (copy .env.docker.example or .env.production.example and fill it)}
+      - --maxmemory
+      - "256mb"
+      - --maxmemory-policy
+      - allkeys-lru
+      - --appendonly
+      - "yes"
+      - --appendfsync
+      - everysec
+      - --save
+      - "3600 1 300 100 60 10000"
+      - --tcp-keepalive
+      - "300"
+      - --timeout
+      - "300"
+      - --protected-mode
+      - "yes"
+      - --bind
+      - 0.0.0.0
+      - --port
+      - "6379"
     volumes:
       - guliangiam-redis:/data
     networks:
       - backend
     healthcheck:
-      test: [ "CMD", "redis-cli", "-a", "${REDIS_PASSWORD:-guliangiam}", "ping" ]
+      test: [ "CMD", "redis-cli", "-a", "${REDIS_PASSWORD:?REDIS_PASSWORD must be set}", "ping" ]
       interval: 5s
       timeout: 3s
       retries: 5
@@ -133,8 +149,9 @@ services:
     cpus: "0.5"
     logging: *logging-default
     profiles: ["", "dev"]
+    # 仅绑定宿主机 loopback；容器间经 backend 网络访问 redis:6379。
     ports:
-      - "6379:6379"
+      - "127.0.0.1:6379:6379"
 
   # ══════════════════════════════════════════════════════════════
   # Application —— 一键部署入口
@@ -191,26 +208,28 @@ services:
       AUTO_SEED: ${AUTO_SEED:-true}
 
       # ─── Redis 配置（compose 默认启用 Redis）───────────────────────
+      # REDIS_PASSWORD 为必填插值：未设置或为空时 compose config/up 直接失败，
+      # 不再提供可被误带入生产的弱默认口令。
       REDIS_ADDR: redis:6379
-      REDIS_PASSWORD: ${REDIS_PASSWORD:-guliangiam}
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?REDIS_PASSWORD must be set (copy .env.docker.example or .env.production.example and fill it)}
       REDIS_DB: "0"
       SESSION_CACHE_DRIVER: redis
       RATE_LIMIT_REDIS_ADDR: redis:6379
-      RATE_LIMIT_REDIS_PASSWORD: ${REDIS_PASSWORD:-guliangiam}
+      RATE_LIMIT_REDIS_PASSWORD: ${REDIS_PASSWORD:?REDIS_PASSWORD must be set}
       RATE_LIMIT_REDIS_DB: "1"
       CAPTCHA_STORE_DRIVER: redis
 
-      # ─── 加密密钥（所有环境必填，从 env_file 读取）────────────────────
-      # ENCRYPTION_KEY_CURRENT 必须在 .env 或 .env.production 中设置
-      # 默认值用一个 demo 密钥，生产必须替换
-      ENCRYPTION_KEY_CURRENT: ${ENCRYPTION_KEY_CURRENT:-demo-key-replace-me-in-production-openssl-random-base64-32}
+      # ─── 加密密钥（所有环境必填）────────────────────────────────────
+      # 未设置或为空时 compose 直接拒绝渲染；请用 openssl rand -base64 32 生成。
+      ENCRYPTION_KEY_CURRENT: ${ENCRYPTION_KEY_CURRENT:?ENCRYPTION_KEY_CURRENT must be set (openssl rand -base64 32)}
 
       # ─── JWT Issuer（生产必填，本地开发用占位符）────────────────────
       ISSUER_URL: ${ISSUER_URL:-http://localhost:8000}
 
-      # ─── JWT 签名密钥（生产必须配置文件路径）────────────────────────
-      # 开发环境允许临时密钥 + 显式开启
-      ALLOW_EPHEMERAL_SIGNING_KEYS: ${ALLOW_EPHEMERAL_SIGNING_KEYS:-true}
+      # ─── JWT 签名密钥 ───────────────────────────────────────────────
+      # 安全默认 false：未显式配置持久化密钥环（JWT_SIGNING_KEYS_FILE 挂载）
+      # 时拒绝进程内临时密钥。仅 dev profile 的 app-dev 覆盖为 true。
+      ALLOW_EPHEMERAL_SIGNING_KEYS: ${ALLOW_EPHEMERAL_SIGNING_KEYS:-false}
 
       # ─── 可观测性 ───
       METRICS_SCRAPE_TOKEN: ${METRICS_SCRAPE_TOKEN:-dev-scrape-token-change-me}
@@ -253,6 +272,10 @@ services:
       service: app
     read_only: false
     tmpfs: []
+    environment:
+      # dev profile 覆盖基础服务的安全默认 false：本地允许进程内临时 JWT 密钥。
+      # 显式设置的外壳变量 / .env 仍优先（:- 仅在未设置时回落到 true）。
+      ALLOW_EPHEMERAL_SIGNING_KEYS: ${ALLOW_EPHEMERAL_SIGNING_KEYS:-true}
     ports:
       - "${HTTP_PORT:-8000}:8000"
       - "2345:2345"  # Delve debugger

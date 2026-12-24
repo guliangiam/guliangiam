@@ -91,6 +91,12 @@ func RegisterChiRoutes(router chi.Router, handler Handler) {
 
 	// POST /api/v1/actions/{actionId}:versions  (publish new version)
 	router.Post("/api/v1/actions/{actionId}/versions", func(w http.ResponseWriter, r *http.Request) {
+		// 404 优先于 400（F8 契约）：先证明路径上的 action 存在，再校验请求体。
+		// 反序时 DisallowUnknownFields 会让「合法但不存在的 UUID」先落成 400。
+		if _, err := handler.GetAction(r.Context(), orgID(r), chi.URLParam(r, "actionId")); err != nil {
+			route.WriteError(w, r, err)
+			return
+		}
 		var req PublishVersionRequest
 		if err := route.DecodeJSON(r, &req); err != nil {
 			route.WriteError(w, r, err)

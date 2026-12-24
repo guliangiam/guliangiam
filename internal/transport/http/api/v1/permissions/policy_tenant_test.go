@@ -1,11 +1,12 @@
 package permissions
 
 import (
-	audituow "github.com/guliangiam/guliangiam/internal/app/uow/mock"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	audituow "github.com/guliangiam/guliangiam/internal/app/uow/mock"
 
 	"github.com/go-chi/chi/v5"
 	apppermissions "github.com/guliangiam/guliangiam/internal/app/permissions"

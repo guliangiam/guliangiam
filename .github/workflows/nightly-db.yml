@@ -102,7 +102,7 @@ jobs:
         env:
           MYSQL_DSN: "root:root@tcp(127.0.0.1:3306)/guliangiam_verify?charset=utf8mb4&parseTime=True&loc=Local"
         run: |
-          go test ./internal/infra/mysql/... -count=1 -p=1 -timeout=15m
-          go test ./internal/bootstrap \
+          go test -tags=integration ./internal/infra/mysql/... -count=1 -p=1 -timeout=15m
+          go test -tags=integration ./internal/bootstrap \
             -run '^(TestMySQLRuntimeStarts|TestMySQLHTTPLoginManagementReadAndPaymentConfig)$' \
             -count=1 -timeout=3m -v

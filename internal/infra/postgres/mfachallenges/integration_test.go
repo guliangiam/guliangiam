@@ -16,10 +16,24 @@ import (
 	apperrors "github.com/guliangiam/guliangiam/internal/platform/errors"
 )
 
+// ownerIntegrationDSN resolves the owner/migration DSN for cases that write
+// tenant fixtures directly. The canary test step overrides POSTGRES_DSN /
+// DATABASE_URL / DB_DSN to the restricted application role (FORCE RLS rejects
+// raw fixture INSERTs with 42501), so this must read the owner-only variables
+// and never fall back to the app-overridden DSNs (G3 B-group).
+func ownerIntegrationDSN() string {
+	for _, env := range []string{"POSTGRES_TEST_DSN", "GIAM_TEST_PG_DSN"} {
+		if v := os.Getenv(env); v != "" {
+			return v
+		}
+	}
+	return ""
+}
+
 func TestIntegration_ConcurrentConsumeAllowsOneWinner(t *testing.T) {
-	dsn := os.Getenv("POSTGRES_DSN")
+	dsn := ownerIntegrationDSN()
 	if dsn == "" {
-		t.Skip("POSTGRES_DSN not set; skipping PostgreSQL login challenge integration test")
+		t.Skip("POSTGRES_TEST_DSN / GIAM_TEST_PG_DSN not set; skipping PostgreSQL login challenge integration test")
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()

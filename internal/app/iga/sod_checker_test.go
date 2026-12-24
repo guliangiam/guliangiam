@@ -5,10 +5,11 @@ import (
 	"database/sql"
 	"database/sql/driver"
 	"errors"
-	audituow "github.com/guliangiam/guliangiam/internal/app/uow/mock"
 	"regexp"
 	"testing"
 	"time"
+
+	audituow "github.com/guliangiam/guliangiam/internal/app/uow/mock"
 
 	sqlmock "github.com/DATA-DOG/go-sqlmock"
 	"github.com/guliangiam/guliangiam/internal/app/iga"

@@ -2,9 +2,10 @@ package users
 
 import (
 	"context"
-	"github.com/guliangiam/guliangiam/internal/platform/clock"
 	"testing"
 	"time"
+
+	"github.com/guliangiam/guliangiam/internal/platform/clock"
 
 	"github.com/guliangiam/guliangiam/cred"
 	tokendomain "github.com/guliangiam/guliangiam/internal/domain/tokens"

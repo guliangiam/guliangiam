@@ -1,0 +1,17 @@
+clean_branch=chore/db-fold-clean
+head=11ddbb6df292db605c3cb74ce98369dccb5c533b
+base=1a8d1d948ed8282809cdfba775ed89e681b80424
+default_go_test_rc=0
+default_go_test_packages=573
+default_go_test_fail_lines=0
+integration_tag_no_dsn_rc=1
+integration_tag_package_result_lines=574
+integration_tag_failed_tests=13
+integration_tag_failed_packages=13
+failure_class=testcontainers/Docker provider unavailable; all 13 failures share one environment reason
+reason[13]=run postgres: generic container: get provider: checked path: $XDG_RUNTIME_DIR, failed to create Docker provider
+compilation=all 574 package result lines were produced; no build/undefined/setup-compile errors found
+targeted_dbtx_no_dsn_rc=0; 4 TestDBTX_* SKIP, TestDBTX_SpanNames PASS
+targeted_f1_no_dsn_rc=0; TestAuditWriter_EndToEnd SKIP (DATABASE_URL not set)
+targeted_f2_no_dsn_rc=0; TestACPRIV001_DSARLifecyclePostgres SKIP (GIAM_TEST_PG_DSN is required)
+note=89 SKIP / 12792 PASS / 0 FAIL is architect L2 delegated real PG18+Redis8 run on d1a2586; this sandbox has no PostgreSQL/Redis/Docker/DSN and cannot reproduce that environment.

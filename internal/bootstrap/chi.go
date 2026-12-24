@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	promhttp "github.com/prometheus/client_golang/prometheus/promhttp"
 
@@ -237,6 +238,11 @@ func apiPermissionOverrides() (overrides []auth.PermissionConfig) {
 	return overrides
 }
 
+// probePaths 是豁免业务限流的实例级探针路径（精确匹配）。
+// /metrics 不在其中：它是 ops-token 保护的抓取端点，不属于恒 200 探针
+// （ADR-019 § 探针边界），仍需按限流配额保护。
+var probePaths = []string{"/healthz", "/livez", "/readyz"}
+
 func NewChiRouter(runtime *Runtime) chi.Router {
 	validateStartupRoutes()
 	router := chi.NewRouter()
@@ -257,7 +263,10 @@ func NewChiRouter(runtime *Runtime) chi.Router {
 	// 统一访问日志（《可观测性》§1.3）：放在 Prometheus 之后，使 RED 指标与
 	// 日志行描述同一次请求；探针端点由中间件自身跳过。
 	router.Use(mw.AccessLogMiddleware)
-	router.Use(mw.RateLimit(mw.DefaultAPIRateLimit))
+	// 实例级探针豁免业务限流（ADR-019 / F1）：编排层的 liveness/readiness 探针
+	// 在任何配额状态下都必须可读，Redis 故障导致探针 429 会被误判成实例不健康。
+	// 豁免只作用于限流这一层，WAF / IP 黑白名单仍在链上。
+	router.Use(mw.RateLimit(mw.DefaultAPIRateLimit, mw.WithSkipPaths(probePaths...)))
 	router.Use(runtime.Middleware.ServiceIPLimiter.Middleware)
 	// 请求体大小保护（1MB 默认，白名单路径放宽）
 	// WAF 层已有 12.5MB access log buffer，这是应用层第一道硬墙。
@@ -607,6 +616,10 @@ func RegisterManagementRoutes(router chi.Router, runtime *Runtime) {
 	aigatewaytrans.RegisterAdminChiRoutes(router, runtime.Handlers.AIGatewayAdminHandler)
 }
 
+// readyzDependencyTimeout 限制 /readyz 单次依赖探测（Redis ping）的等待上限：
+// 探针必须有界返回，Redis 挂起时不能拖住编排层的 readiness 判定。
+const readyzDependencyTimeout = 1 * time.Second
+
 // readyzBody 构造 /readyz 响应体。生产软件 KEK 逃生姿态启用时，无论成功还是
 // degraded 都投影 softwareKekInProduction 标记（docs/design/infrastructure/encryption.md §4.2），
 // 供 Kubernetes 就绪探针与运维告警消费；默认姿态保持既有响应体不变。
@@ -653,6 +666,15 @@ func RegisterOpsRoutes(router chi.Router, runtime *Runtime) {
 		default:
 			w.WriteHeader(http.StatusServiceUnavailable)
 			_, _ = w.Write(readyzBody("degraded: db unavailable"))
+			return
+		}
+		// 数据库健康后：限流 Redis 不可达只是降级，不摘除实例（ADR-019 / F2）。
+		// 探针本身已豁免业务限流，因此 Redis 故障不会把 /readyz 变成 429。
+		pingCtx, cancel := context.WithTimeout(r.Context(), readyzDependencyTimeout)
+		defer cancel()
+		if configured, err := mw.RateLimitRedisHealth(pingCtx); configured && err != nil {
+			w.WriteHeader(http.StatusOK)
+			_, _ = w.Write(readyzBody("degraded: rate limit redis unavailable"))
 			return
 		}
 		w.WriteHeader(http.StatusOK)

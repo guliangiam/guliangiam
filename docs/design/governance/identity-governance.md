@@ -1,7 +1,7 @@
 ---
 doc_id: GL-IAM-DES-008
 title: 关系授权、IGA、JIT、B2B、工作负载、风险与隐私
-version: 1.0.0
+version: 1.0.1
 status: draft
 owner: 身份治理技术负责人
 approver: null
@@ -10,6 +10,7 @@ upstream:
 - GL-IAM-DES-001
 downstream:
 - GL-IAM-TST-001
+- GL-IAM-SEC-006
 related:
 - docs/requirements/functional.md
 - docs/requirements/non-functional.md
@@ -52,6 +53,7 @@ classification: internal
 
 | 版本 | 日期 | 编制/修改角色 | 修改说明 | 评审/批准 |
 |---|---|---|---|---|
+| 1.0.1 | 2026-12-24 | 身份治理技术负责人（文档工程师代笔） | front matter `downstream` 增加 SEC-006（撤权传播矩阵，含 JML/SCIM 离职撤权与 SSF/CAEP 对账口径）引用并闭合双向追溯；仅登记下游规格导航，不改变本文既有设计结论 | 待评审 |
 | 1.0.0 | 2026-12-13 | 身份治理技术负责人 | 建立 ReBAC、IGA/JIT/PAM、JML、B2B、Workload、风险、隐私与 Actions 的域设计 | 待评审 |
 
 ## 1. 范围与需求映射
