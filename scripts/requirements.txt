@@ -1,3 +1,6 @@
 # 门禁脚本的 Python 依赖（CI 与本地共用同一份清单）
 # 安装：python3 -m pip install -r scripts/requirements.txt
 PyYAML>=6.0,<7
+# Gate self-tests 直接执行 scripts/test_*.py，其中 pytest 风格自测
+# （如 scripts/test_scan_arbiter_targets.py）在 import 阶段即需要 pytest。
+pytest>=8,<10
