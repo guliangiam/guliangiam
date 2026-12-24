@@ -62,15 +62,24 @@ func NewVeriffVerifier(apiKey, sharedSecret, webhookSecret, endpoint string) *Ve
 	}
 }
 
+type veriffSessionAttributes struct {
+	ReferenceID string `json:"reference_id,omitempty"`
+	CallbackURL string `json:"callback_url,omitempty"`
+}
+
+type veriffCreateSessionRequest struct {
+	Verification veriffSessionAttributes `json:"verification"`
+}
+
 func (v *VeriffVerifier) InitiateVerification(ctx context.Context, opts InitiateOptions) (*InitiateResult, error) {
-	verification := map[string]any{}
+	verification := veriffSessionAttributes{}
 	if opts.UserID != "" {
-		verification["reference_id"] = opts.UserID
+		verification.ReferenceID = opts.UserID
 	}
 	if opts.RedirectURL != "" {
-		verification["callback_url"] = opts.RedirectURL
+		verification.CallbackURL = opts.RedirectURL
 	}
-	body, err := json.Marshal(map[string]any{"verification": verification})
+	body, err := json.Marshal(veriffCreateSessionRequest{Verification: verification})
 	if err != nil {
 		return nil, apperrors.WrapInternal(err, "veriff: marshal session")
 	}

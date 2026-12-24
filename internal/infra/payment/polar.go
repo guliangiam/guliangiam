@@ -82,13 +82,28 @@ func (g *PolarGateway) doRequest(ctx context.Context, method, path string, paylo
 	return result, nil
 }
 
+// polarCreateCheckoutRequest is the POST /v1/checkouts/ body.
+type polarCreateCheckoutRequest struct {
+	ProductPriceID string            `json:"product_price_id"`
+	Metadata       map[string]string `json:"metadata"`
+	SuccessURL     string            `json:"success_url"`
+	CancelURL      string            `json:"cancel_url"`
+}
+
+// polarCreateRefundRequest is the POST /v1/refunds/ body.
+type polarCreateRefundRequest struct {
+	OrderID string `json:"order_id"`
+	Amount  int64  `json:"amount"`
+	Reason  string `json:"reason"`
+}
+
 func (g *PolarGateway) CreatePayment(ctx context.Context, orderID string, amount float64, currency, subject, notifyURL, returnUrl string) (*PaymentURLResult, error) {
 	// Polar uses checkout sessions
-	payload := map[string]any{
-		"product_price_id": orderID, // Polar maps products to price IDs
-		"metadata":         map[string]string{fieldOrderID: orderID},
-		"success_url":      returnUrl,
-		"cancel_url":       returnUrl,
+	payload := polarCreateCheckoutRequest{
+		ProductPriceID: orderID, // Polar maps products to price IDs
+		Metadata:       map[string]string{fieldOrderID: orderID},
+		SuccessURL:     returnUrl,
+		CancelURL:      returnUrl,
 	}
 
 	result, err := g.doRequest(ctx, http.MethodPost, "/v1/checkouts/", payload)
@@ -136,10 +151,10 @@ func (g *PolarGateway) QueryPayment(ctx context.Context, outTradeNo string) (*Pa
 func (g *PolarGateway) Refund(ctx context.Context, outTradeNo string, refundAmount float64, refundReason string) (*RefundResult, error) {
 	amountCents := int64(refundAmount * 100)
 
-	payload := map[string]any{
-		fieldOrderID: outTradeNo,
-		fieldAmount:  amountCents,
-		fieldReason:  refundReason,
+	payload := polarCreateRefundRequest{
+		OrderID: outTradeNo,
+		Amount:  amountCents,
+		Reason:  refundReason,
 	}
 
 	result, err := g.doRequest(ctx, http.MethodPost, "/v1/refunds/", payload)

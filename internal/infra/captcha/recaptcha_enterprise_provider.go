@@ -59,6 +59,17 @@ func NewReCAPTCHAEnterpriseProvider(siteKey, apiKey, projectID string, scoreThre
 	}
 }
 
+type recaptchaEnterpriseEvent struct {
+	Token          string `json:"token"`
+	SiteKey        string `json:"siteKey"`
+	ExpectedAction string `json:"expectedAction,omitempty"`
+	UserIP         string `json:"userIp,omitempty"`
+}
+
+type recaptchaCreateAssessmentRequest struct {
+	Event recaptchaEnterpriseEvent `json:"event"`
+}
+
 // Verify creates an assessment for the token and applies the verdict policy.
 func (p *ReCAPTCHAEnterpriseProvider) Verify(ctx context.Context, token, remoteIP string) (bool, error) {
 	if p.SiteKey == "" || p.APIKey == "" || p.ProjectID == "" {
@@ -68,14 +79,14 @@ func (p *ReCAPTCHAEnterpriseProvider) Verify(ctx context.Context, token, remoteI
 		return false, apperrors.NewInvalidArgument("recaptcha enterprise: token is required")
 	}
 
-	event := map[string]any{"token": token, "siteKey": p.SiteKey}
+	event := recaptchaEnterpriseEvent{Token: token, SiteKey: p.SiteKey}
 	if p.ExpectedAction != "" {
-		event["expectedAction"] = p.ExpectedAction
+		event.ExpectedAction = p.ExpectedAction
 	}
 	if remoteIP != "" {
-		event["userIp"] = remoteIP
+		event.UserIP = remoteIP
 	}
-	payload, err := json.Marshal(map[string]any{"event": event})
+	payload, err := json.Marshal(recaptchaCreateAssessmentRequest{Event: event})
 	if err != nil {
 		return false, apperrors.WrapInternalf(err, "recaptcha enterprise: marshal request")
 	}

@@ -53,10 +53,16 @@ type lemonProductOptions struct {
 	RedirectURL string `json:"redirect_url,omitempty"`
 }
 
+type lemonCheckoutCustom struct {
+	OrderID  string  `json:"order_id"`
+	Price    float64 `json:"price"`
+	Currency string  `json:"currency"`
+}
+
 type lemonCheckoutInfo struct {
-	Email  string         `json:"email,omitempty"`
-	Name   string         `json:"name,omitempty"`
-	Custom map[string]any `json:"custom,omitempty"`
+	Email  string               `json:"email,omitempty"`
+	Name   string               `json:"name,omitempty"`
+	Custom *lemonCheckoutCustom `json:"custom,omitempty"`
 }
 
 type lemonCheckoutResponse struct {
@@ -83,10 +89,10 @@ func (g *LemonSqueezyGateway) CreatePayment(ctx context.Context, orderID string,
 					RedirectURL: returnUrl,
 				},
 				CheckoutData: lemonCheckoutInfo{
-					Custom: map[string]any{
-						fieldOrderID:  orderID,
-						"price":       amount,
-						fieldCurrency: currency,
+					Custom: &lemonCheckoutCustom{
+						OrderID:  orderID,
+						Price:    amount,
+						Currency: currency,
 					},
 				},
 			},

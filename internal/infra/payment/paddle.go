@@ -82,20 +82,46 @@ func (g *PaddleGateway) doRequest(ctx context.Context, method, path string, payl
 	return result, nil
 }
 
+// paddleCreateTransactionRequest is the POST /transactions body. Paddle keeps
+// the order reference inside custom_data and prices inside each line item.
+type paddleCreateTransactionRequest struct {
+	CustomData map[string]string       `json:"custom_data"`
+	Items      []paddleTransactionItem `json:"items"`
+}
+
+type paddleTransactionItem struct {
+	Price    paddleTransactionPrice `json:"price"`
+	Quantity int                    `json:"quantity"`
+	Name     string                 `json:"name"`
+}
+
+type paddleTransactionPrice struct {
+	UnitAmount   string `json:"unit_amount"`
+	CurrencyCode string `json:"currency_code"`
+}
+
+// paddleCreateRefundRequest is the POST /refunds body. Amount is expressed in
+// minor units as a string to match Paddle's refund schema.
+type paddleCreateRefundRequest struct {
+	TransactionID string `json:"transaction_id"`
+	Amount        string `json:"amount"`
+	Reason        string `json:"reason"`
+}
+
 func (g *PaddleGateway) CreatePayment(ctx context.Context, orderID string, amount float64, currency, subject, notifyURL, returnUrl string) (*PaymentURLResult, error) {
 	// Paddle uses cents for amount
 	amountCents := int64(amount * 100)
 
-	payload := map[string]any{
-		"custom_data": map[string]string{fieldOrderID: orderID},
-		"items": []map[string]any{
+	payload := paddleCreateTransactionRequest{
+		CustomData: map[string]string{fieldOrderID: orderID},
+		Items: []paddleTransactionItem{
 			{
-				"price": map[string]any{
-					"unit_amount":   strconv.FormatInt(amountCents, 10),
-					"currency_code": strings.ToUpper(currency),
+				Price: paddleTransactionPrice{
+					UnitAmount:   strconv.FormatInt(amountCents, 10),
+					CurrencyCode: strings.ToUpper(currency),
 				},
-				"quantity": 1,
-				"name":     subject,
+				Quantity: 1,
+				Name:     subject,
 			},
 		},
 	}
@@ -172,10 +198,10 @@ func (g *PaddleGateway) QueryPayment(ctx context.Context, outTradeNo string) (*P
 func (g *PaddleGateway) Refund(ctx context.Context, outTradeNo string, refundAmount float64, refundReason string) (*RefundResult, error) {
 	amountCents := int64(refundAmount * 100)
 
-	payload := map[string]any{
-		"transaction_id": outTradeNo,
-		fieldAmount:      strconv.FormatInt(amountCents, 10),
-		fieldReason:      refundReason,
+	payload := paddleCreateRefundRequest{
+		TransactionID: outTradeNo,
+		Amount:        strconv.FormatInt(amountCents, 10),
+		Reason:        refundReason,
 	}
 
 	result, err := g.doRequest(ctx, http.MethodPost, "/refunds", payload)

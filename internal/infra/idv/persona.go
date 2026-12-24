@@ -71,25 +71,44 @@ func (v *PersonaVerifier) newRequest(ctx context.Context, method, path string, b
 	return req, nil
 }
 
+type personaNameFields struct {
+	NameFirst string `json:"name_first,omitempty"`
+	NameLast  string `json:"name_last,omitempty"`
+}
+
+type personaInquiryAttributes struct {
+	InquiryTemplateID string             `json:"inquiry-template-id"`
+	ReferenceID       string             `json:"reference-id,omitempty"`
+	Fields            *personaNameFields `json:"fields,omitempty"`
+}
+
+type personaInquiryData struct {
+	Attributes personaInquiryAttributes `json:"attributes"`
+}
+
+type personaCreateInquiryRequest struct {
+	Data personaInquiryData `json:"data"`
+}
+
 func (v *PersonaVerifier) InitiateVerification(ctx context.Context, opts InitiateOptions) (*InitiateResult, error) {
 	if v.TemplateID == "" {
 		return nil, apperrors.NewInvalidArgument("persona: inquiryTemplateId is not configured for this provider")
 	}
-	attributes := map[string]any{
-		"inquiry-template-id": v.TemplateID,
+	attributes := personaInquiryAttributes{
+		InquiryTemplateID: v.TemplateID,
 	}
 	if opts.UserID != "" {
-		attributes["reference-id"] = opts.UserID
+		attributes.ReferenceID = opts.UserID
 	}
 	if first, last := splitFullName(opts.FullName); first != "" {
-		fields := map[string]string{"name_first": first}
+		fields := &personaNameFields{NameFirst: first}
 		if last != "" {
-			fields["name_last"] = last
+			fields.NameLast = last
 		}
-		attributes["fields"] = fields
+		attributes.Fields = fields
 	}
-	body, err := json.Marshal(map[string]any{
-		"data": map[string]any{"attributes": attributes},
+	body, err := json.Marshal(personaCreateInquiryRequest{
+		Data: personaInquiryData{Attributes: attributes},
 	})
 	if err != nil {
 		return nil, apperrors.WrapInternal(err, "persona: marshal inquiry")
