@@ -1,7 +1,7 @@
 ---
 doc_id: GL-IAM-ARC-004
 title: 写读路径、事务一致性与外部集成
-version: 1.1.1
+version: 1.2.0
 status: draft
 owner: 架构负责人
 approver: null
@@ -31,6 +31,7 @@ classification: internal
 
 | 版本 | 日期 | 编制/修改角色 | 修改说明 | 评审/批准 |
 |---|---|---|---|---|
+| 1.2.0 | 2026-12-24 | 文档工程师 | 按 J-07/J-09 更正通知发布与投递写路径：统一台账、租约领取、死信和掩码已实现；生产频控当前以 `nil,nil` 空操作装配，不得表述为限流已生效 | 待评审（07c 仅授权整改，非批准） |
 | 1.0.0 | 2026-12-13 | 架构负责人 | 建立管理写、认证读、Outbox 与外部渠道的事实化数据流 | 待评审 |
 | 1.0.1 | 2026-12-19 | 架构负责人 | 移除未入库的过程证据引用，改为文字说明，不影响结论语义 | 待评审 |
 | 1.1.0 | 2026-12-20 | 架构负责人 | 增加通知发布与投递的写路径说明及 DES-017 指针 | 待评审 |
@@ -101,7 +102,7 @@ sequenceDiagram
 
 `[代码事实]` 出站 HTTP 可经 `internal/platform/ssrf` 的 scheme 白名单、重定向检查、私网/保留地址阻断和“校验后直接拨 numeric IP”防 DNS rebinding；元数据网段不允许进入常规 allowlist。该能力必须由每个新适配器实际复用，不能因存在公共包就推断所有 provider、SCIM、JWKS、Webhook 或 CAS 回调均已覆盖。相关验收为 AC-SEC-003，协议特有风险另见 ARC-006。
 
-`[代码事实]` 通知存在一条与通用 Outbox 不同的写路径：业务用例在同一事务内写收件箱行（`user_notifications`）并在 `notifications` 台账插入待投递行（`internal/app/usernotifications/publish.go`），随后由主进程通知 worker 轮询投递（`internal/app/notifications/worker.go`）；另有 `/api/v1/messages/*` 同步直发旁路（`internal/app/messages/service.go`）不经台账。该路径当前缺少租约领取、幂等键与频控，且四条入口并存导致渠道决策不统一。`[目标设计]` 统一为单一发布契约 + 租约投递，写路径、事务边界、幂等键与回执语义见 [DES-017](../design/infrastructure/notification.md)；在实现并通过 AC-NOTIF-003/004 前，不得把通知投递描述为“可多副本安全运行”。
+`[2026-12-24 勘误，as-of 677789b2]` 通知写路径已从旧 `notifications` 台账迁移到统一 Publisher + 新 `notification_deliveries` 台账（结构主体在 V34，V35 补二级索引）：业务用例在同一事务内写收件箱、事件事实与投递行，worker 以租约 + `SKIP LOCKED` 领取并做退避/死信（机制细节与代码锚点见 [DES-017](../design/infrastructure/notification.md) §23、[ADR-045](../adr/ADR-045-notification-channel-orchestration.md) 1.1.0）。仍成立的缺口：①**频控生产装配为空操作**——`internal/bootstrap/wire_domains.go` 以 `nil, nil` 构造 Publisher，`NewQuotaLimiter(nil,nil)` 退化放行，当前仅租户/渠道配置持久化，不得宣称限流已生效；②`/api/v1/messages/*` 同步直发旁路（`internal/app/messages/service.go`）仍不经台账，本发布冻结为 Legacy；③PG18 并发/故障注入证据缺，不得把通知投递描述为“已完成多副本可靠性验证”。写路径、事务边界、幂等键与回执语义以 DES-017 §23 为唯一详细现状源。
 
 `[目标设计]` 新增事件应优先表达已提交的业务事实，携带稳定 event ID、组织、聚合版本、发生时间和 trace/request correlation；消费者按 event ID 与聚合版本幂等处理，禁止把 Outbox 当成跨域强一致分布式事务。事件 schema、 owner、重试与死信策略以 `contracts/registries/outbox.yaml` 和 ADR-017 为准。跨域物理拆库前还需解决跨域 FK、异步支付/计量边界与网络契约，不能仅把 Go package 分开。
 

@@ -2,7 +2,7 @@ package notificationproviders
 
 import "sort"
 
-// Actor 是管理面写操作的来源证据（DES-010 §12.2 / G-12）。
+// Actor 是管理面写操作的来源证据（DES-017 §12.2 / G-12）。
 //
 // 旧实现在审计记录里写空 ip/ua/requestID/traceID 且 actor 为空，导致「写了审计
 // 但不可用」。传输层负责从 requestmeta 与会话回填，应用层只负责透传。

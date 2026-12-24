@@ -1,7 +1,7 @@
 ---
 doc_id: GL-IAM-DES-017
 title: 通知与多渠道触达：渠道策略、模板、投递可靠性与第三方 IM 绑定
-version: 1.1.0
+version: 1.2.0
 status: draft
 owner: 架构负责人
 approver: null
@@ -45,8 +45,9 @@ classification: internal
 
 | 版本 | 日期 | 编制/修改角色 | 修改说明 | 评审/批准 |
 |---|---|---|---|---|
+| 1.2.0 | 2026-12-24 | 文档工程师（依据 J-07/J-09/JD-04、RL-005 与联合评审 06 终稿 §12） | 新增 §23「2026-12-24 实现现状分层」作为通知簇**唯一详细现状台账**；更正 §13.2「指标与 SLO 均未实现」（11 个指标族已存在，仅 SLO 分组缺）与 §18「注册表/Schema 尚未实施」（通知结构已落 V34/V35，内核已实现）两处过期现在时；其余章节作为目标设计保留，历史版本行不回改。status 仍 draft、approver 仍 null | 待评审（07c 仅授权整改，非批准） |
 | 1.0.0 | 2026-12-20 | 架构负责人 | 首次建立通知渠道策略、模板本地化、投递可靠性与 IM 绑定的目标设计与分期方案 | 待评审 |
-| 1.0.1 | 2026-12-20 | DBA/架构 | 按 DBD-008 数据库评审定稿回改结构相关表述：投递台账为新建表、`notifications` 冻结、幂等事实表、密钥子表、绑定状态列、保留期与分区结论 | 数据库评审通过（DBA） |
+| 1.0.1 | 2026-12-20 | DBA/架构 | 按 DBD-008 数据库评审定稿回改结构相关表述：投递台账为新建表、`notifications` 冻结、幂等事实表、密钥子表、绑定状态列、保留期与分区结论 | DBA 数据库专项评审意见（仅结构裁定，非本文档批准；2026-12-24 措辞澄清） |
 | 1.0.2 | 2026-12-20 | 全栈工程师 | 前后端合并收口：事件目录接口、台账 RFC3339 时间范围、批量已读、模板 ID/版本 ID 路径分离、重放入队结果与治理端点 OpenAPI 模型；IM 绑定验证明确为二期，邮箱/手机沿用资料已验证状态 | 待评审 |
 | 1.0.3 | 2026-12-21 | 架构负责人 | 合并 develop 后重编号：DES-010→DES-017、ADR-041→ADR-045；通知迁移由撞车的 V33 重编为 V34，渠道绑定验证边界与前端事件目录接口同步 | 待评审 |
 | 1.0.4 | 2026-12-21 | 架构负责人 | front matter `downstream` 补 DBD-008，闭合通知数据模型上下游互指；无正文语义变更 | 待评审 |
@@ -646,7 +647,7 @@ Provider CRUD 的审计字段当前为空（G-12），属于“写了审计但�
 | 首尝试时延 P95 | 入队到首次投递尝试 | 分渠道定义目标 |
 | 死信速率 | 单位时间新增死信 / 投递总量 | 超阈值告警 |
 
-阈值进入 `contracts/registries/slo.yaml`，不在本文写死。`[目标设计]` 上述指标与 SLO 当前均未实现，`slo.yaml` 也无通知分组；落地前不得宣称已监控。
+阈值进入 `contracts/registries/slo.yaml`，不在本文写死。`[2026-12-24 勘误，as-of 677789b2]` 本节表格所列指标**并非均未实现**：`internal/app/notifications/metrics.go` 已注册 11 个通知指标族（发布、投递计数/时延、队列深度、租约回收、死信、抑制、locale 回退、渲染来源、unknown 对账、配额降级），代码事实与指标名以 [ADR-045](../../adr/ADR-045-notification-channel-orchestration.md) 1.1.0 勘误表和本文 §23 为准；仍缺的是 `contracts/registries/slo.yaml` 的通知 SLI/SLO 分组与阈值，以及多副本/故障注入下的指标实测，SLO 治理落地前不得宣称 SLA 已监控。
 
 ## 14. 数据保留与生命周期
 
@@ -809,7 +810,7 @@ OpenAPI 由路由声明生成（ADR-012），因此下表先列路由声明，�
 | `contracts/registries/provider-kinds.yaml` | 明确 IM 渠道 `managed_via` 与 `consumer_table` |
 | `contracts/schema/80_governance.yaml` | 新增 `notification_events`、`notification_templates`、`notification_template_versions`、`notification_channel_policies(+items)`、`notification_deliveries`、`notification_delivery_attempts`、`notification_suppressions`、`notification_provider_secrets`、`notification_event_preferences`；扩展绑定表列（见 DBD-008 §4） |
 
-上述注册表与 Schema 变更**尚未实施**，本文只提出提案；实施须走各自门禁（`check-registry-sync.py`、`check-migrations.sh`、`check-generated-zero-diff.sh`）。
+上述注册表与 Schema 变更中，通知结构部分**已实施**（2026-12-24 勘误）：`contracts/schema/80_governance.yaml` 已含通知事件、模板/版本、渠道策略、投递台账、尝试、抑制、Provider 密钥子表与绑定等声明；生成链产出的 **V34 新增 10 张通知表并扩展绑定，V35 仅补投递/抑制等二级索引并删除冗余索引**，两版均在 `internal/bootstrap/migrate.go` 注册；可靠投递 worker（租约/`SKIP LOCKED`/退避/死信/回收）与 11 个指标族已在代码中。**仍未全部实施**的是：频控的生产装配（当前 nil 空操作）、SLO 分组、IM 两段绑定验证、Webhook/Slack/Teams 与外部 IM 渠道真实联调、模板全量迁移。当前实施状态以本文 §23 与 [ADR-045](../../adr/ADR-045-notification-channel-orchestration.md) 1.1.0 勘误表为唯一详细台账；后续变更仍须走各自门禁（`check-registry-sync.py`、`check-migrations.sh`、`check-generated-zero-diff.sh`）。
 
 ## 19. 数据库评审事项与未决问题
 
@@ -899,3 +900,42 @@ Webhook、Slack、Teams 是**管理面通知 Provider/渠道**，服务于管理
 ### 22.3 C2 时序与验收
 
 渠道枚举扩展、可空配置列、Webhook 引用或绑定结构必须等待 Plan A C2 结构重基线完成，再按 C2 后迁移序列进入声明层和生成器；本批不手填 V35 或修改 V34 生成物。验收对应 [AC-PDX-007](../../acceptance-criteria.md)、[AC-PDX-008](../../acceptance-criteria.md)、[AC-PDX-009](../../acceptance-criteria.md)，并继续与 AC-NOTIF-003/004/007/008 交叉核对。
+
+## 23. 2026-12-24 实现现状分层（J-07/J-09/JD-04 权威台账）
+
+> 本节是通知簇**唯一详细现状叙述源**（2026-12-24 第一批文档纠错建立，联合评审 06 终稿 §12）。ARC-003/004/005/007/009、DBD-004 只保留一句话现状并链接到本节与 [ADR-045](../../adr/ADR-045-notification-channel-orchestration.md) 1.1.0 勘误表，避免多源漂移。取证基线 `677789b2`（评审基线 `3e27e98e` 的通知代码同文；`677789b2` 相对其新增的 5 个提交仅涉及 providers 探针与限流中间件测试）。本节是文档事实（静态代码/契约取证），不是运行验收；未执行 PG18 并发与故障注入 E2E，不得据此宣称可靠性已验证。
+
+### 23.1 四层能力口径（对外/对内统一用词）
+
+| 层 | 范围 | 2026-12-24 状态词 | 证据与缺口 |
+|---|---|---|---|
+| L1 | 站内信、收件箱、已读、用户偏好/退订、事件目录 | **已支持（Current）** | `internal/app/notifications/`、`internal/app/usernotifications/`、`notification-events.yaml`；历史 `/api/v1/messages/*` 为 Legacy 旁路（见 23.4） |
+| L2 | 邮件、短信 Provider 配置与发送链路 | **配置已就绪待验证（Partial）** | Provider 双轨、`sendWithFailover`、密钥子表与掩码 DTO 已存在；真实送达率、退信/投诉、多 Provider 健康切换无生产证据，不承诺送达 |
+| L3 | 租约领取、`SKIP LOCKED`、退避、死信、回收、幂等、指标 | **机制已落地；可靠性验证中（Partial）** | 代码与 11 指标族见 23.2；PG18 多副本并发、租约接管、崩溃不耗预算、死信重放的隔离库 `-p=1` 故障注入证据缺失；ADR-046 CLR-02（原 DCR-02）保持 open |
+| L4 | 微信公众号/企业微信/钉钉/飞书/QQ、Webhook/Slack/Teams、用户 IM 两段绑定 | **规划中（仅结构）/未联调（Target）** | 渠道闭集 8 值与绑定 4 态仅有 Schema/CHECK；IM 绑定仍无条件 `verified=true`（安全问题保留，ARC-005）；外部厂商均未真实联调 |
+
+渠道状态统一使用四个词：**已支持 / 配置已就绪待验证 / 规划中（仅结构）/ 未联调**；不得再用「均未实现」「全部就绪」这类无分层结论。
+
+### 23.2 可靠内核的代码事实（替代旧「无租约/无 SKIP LOCKED」表述）
+
+- 领取与租约：`internal/app/notifications/worker.go` 默认轮询 `workerDefaultPollingInterval = 15s`、批量 `workerDefaultBatchSize = 50`、单项超时 `workerDefaultItemTimeout = 15s`；`leaseTTL()` 推导 `单项超时 × 批量 × workerLeaseSafetyFactor(2) + 1 分钟`，保证租约严格长于整批最坏耗时；每轮先 `ReclaimExpired` 回收过期租约并计数 `notification_lease_reclaimed_total`；租约丢失后的发送/重试结果显式丢弃（lease lost before confirming/retry）。
+- 并发领取：PostgreSQL `internal/infra/postgres/notificationledger/sql.go` 与 MySQL `internal/infra/mysql/notificationledger/sql.go:125-131` 均在事务内执行 `SELECT ... FOR UPDATE SKIP LOCKED`（MySQL 拆为「选 id 加锁 → UPDATE 写租约 → 回读」三步，锁保持到事务结束）。
+- 状态机：`internal/domain/notifications/delivery.go` 定义 8 态 `pending/processing/sent/retry_wait/unknown/failed/dead/suppressed`，终态为 `sent/dead/suppressed`；`processing` 是租约中间态而非终态，进程崩溃留下的行由回收器重领，崩溃不消耗尝试预算；发布默认 `MaxAttempts: 6`（`internal/app/notifications/publisher.go:159`），达到上限经 `finishDead` 进入 `dead` 并记 `notification_dead_letter_total`，另有 reconciler 处理 `unknown` 对账（`notification_unknown_reconciled_total`）。
+- 指标：`internal/app/notifications/metrics.go` 共 11 个指标族（名称见 ADR-045 1.1.0 勘误表），标签低基数、不含收件人与正文；`contracts/registries/slo.yaml` 尚无通知 SLI/SLO 分组。
+- 密钥与掩码：`notification_provider_secrets` 独立子表、`XxxSet`+`XxxMasked` 掩码 DTO 与审计回填已改善；旧 `notification_providers.config` 明文存量的清理完成度以加密重加密作业与 DBD-008 为准，本批不宣称全部回填完成。
+
+### 23.3 生产装配缺口（不得宣称已生效）
+
+- **频控为空操作**：`internal/bootstrap/wire_domains.go:159-161` 以 `nil, nil` 构造统一 Publisher；`internal/app/notifications/publisher.go:149-150` 在 limiter 为 nil 时退化为 `NewQuotaLimiter(nil, nil)`。当前频控/配额只完成租户与渠道配置的持久化和 `notification_quota_degraded_total` 降级指标，生产装配未接入真实限流器；在装配与 AC 验证完成前，文档、发布说明与 UI 均不得宣称通知限流已生效（ARC-004 同口径）。
+- **SLO 未治理**：指标存在但无 SLO 分组、阈值与告警演练（ARC-007 同口径）。
+- **IM 绑定安全缺陷未修**：`internal/app/usernotifications/preferences.go` 的 `UpsertChannelBinding` 仍在无法完成外部验证时写 `Verified: true`，属 ARC-005 保留的真实问题；两段式绑定（ADR-045 D7）未落地。
+- **遗留同步旁路**：`/api/v1/messages/*`（`internal/app/messages/service.go`）不经统一台账，不享租约、幂等、退避与死信；本发布冻结为 Legacy，保留路由与兼容，不删 API（JD-02），新功能一律走统一 Publisher。
+
+### 23.4 发布闸门与入口可见性
+
+在 CLR-02 要求的 PG18 并发/故障注入证据与 ADR-045 架构批准（J-07 签署）补齐前，发布构建通过既有特性开关/菜单权限**默认隐藏四个通知管理入口**（模板、渠道策略、投递台账/死信、IM 绑定管理；见 `web/src` 菜单与 `infra-routes` 声明），仅保留用户收件箱与个人偏好。本批为文档批次，不修改菜单代码；若发布时证据与签署仍缺，由发布负责人按既定闸门执行默认隐藏并在 REL 记录中留痕。
+
+### 23.5 证据索引与复验下一步
+
+- 结构事实：`contracts/schema/80_governance.yaml`（通知表、渠道 8 值 CHECK `ck_notification_channel_kind`、投递 8 态 CHECK、绑定 4 态 CHECK）；V34（`V34__notification_channel_bindings_notification_channel.sql`）新增 10 张通知表与绑定扩展，V35（`V35__notification_deliveries_notification_suppressions.sql`）只调整二级索引（新增 7 个、删除 1 个冗余索引），两版注册于 `internal/bootstrap/migrate.go`。
+- 复验下一步（不在本批执行）：隔离 PG18 库 `-p=1` 跑多 worker `SKIP LOCKED` 并发领取、租约过期回收/fencing、崩溃不耗预算、死信与重放；补齐频控生产装配的 AC；SLO 分组入 `slo.yaml`；IM 两段绑定安全修复走代码 PR 与安全复审。上述完成并取证前，CLR-02 与 ADR-045 状态不得关闭/翻 approved。

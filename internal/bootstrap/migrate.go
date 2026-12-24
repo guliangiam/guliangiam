@@ -182,7 +182,7 @@ var legacySeedBootstrapAdminHashes = []string{
 // V33 access_lifecycle_agents 为 68 个缺失支撑索引的外键列补建单列索引（DES-011 §2.3：
 // 外键列必须有支撑索引），只新增索引、不改列，回滚即删除这些索引。
 // V34 notification_channel_bindings_notification_channel 落地通知与多渠道触达数据模型
-// （DBD-008 / DES-017 / ADR-041）：新增投递台账、模板与版本、事件目录、渠道策略、
+// （DBD-008 / DES-017 / ADR-045）：新增投递台账、模板与版本、事件目录、渠道策略、
 // 抑制与事件偏好等表，并为渠道绑定补状态机列与部分唯一约束。
 // V35 notification_deliveries_notification_suppressions 为通知投递台账与抑制表补
 // 支撑索引（只新增/重组索引并重授权，不改表列、不写数据），回滚即删除这些索引。

@@ -1,7 +1,7 @@
 ---
 doc_id: GL-IAM-ADR-046
-title: P0 开箱体验、Decision Closure Register 与 P1 首批切片时序裁决
-version: 1.0.0
+title: P0 开箱体验、Closure Register（CLR 关闭登记册）与 P1 首批切片时序裁决
+version: 1.1.0
 status: draft
 owner: 架构负责人、文档工程师
 approver: null
@@ -24,13 +24,16 @@ related:
 classification: internal
 ---
 
-# ADR-046：P0 开箱体验、Decision Closure Register 与 P1 首批切片时序裁决
+# ADR-046：P0 开箱体验、Closure Register（CLR 关闭登记册）与 P1 首批切片时序裁决
 
 | 版本 | 日期 | 角色 | 修改说明 | 评审/批准 |
 |---|---|---|---|---|
+| 1.1.0 | 2026-12-24 | 文档工程师（依据 JD-09 与联合评审 06 终稿 §10） | 术语消歧：决策关闭登记册由 DCR（Decision Closure Register）更名为 **CLR（Closure Register，关闭登记册）**，登记行 DCR-01…DCR-10 同步改编号 CLR-01…CLR-10（实体表在 ARC-009）；DCR 缩写在本仓唯一保留给 RFC 7591/7592 OAuth 动态客户端注册。仅文档/术语改名，不改任何代码/API/AC/权限/i18n 标识符；历史版本行中的 “DCR” 作为曾用名记录保留不回改。同步 `doc-ids.yaml` 标题与 `naming.yaml` 术语表 | 待评审（07c 仅授权整改，非批准） |
 | 1.0.0 | 2026-12-22 | 架构负责人/文档工程师 | 依据 `P0-P1-ARCHITECTURE-DESIGN-20261222.md` 建立 P0/P1 范围、Plan A 时序、ACR-11/12 与 DCR 回写入口；本文件是目标设计与文档裁决，不代表代码、迁移或 AC 已完成 | 待评审 |
 
 **决策状态：Target/Open**——本 ADR 固化文档批次的范围、先后顺序和未关闭项；其中既有代码事实只说明能力或缺口存在，不把任何目标 AC 标记为已验收。
+
+> **术语（2026-12-24，JD-09）**：本 ADR 与 ARC-009 中的闭环登记册现称 **CLR（Closure Register，关闭登记册；原 DCR，Decision Closure Register）**，行编号 CLR-01…CLR-10。仓内裸缩写 **DCR 仅指 OAuth 动态客户端注册（RFC 7591/7592）**，见 AC-TOKEN-013、AC-APP-002 与 `docs/design/protocol/protocols.md` §14.28；两者无关，不得互改代码标识符。
 
 ## 1. 背景
 

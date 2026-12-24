@@ -1,7 +1,7 @@
 ---
 doc_id: GL-IAM-TST-004
 title: 测试执行报告
-version: 1.17.0
+version: 1.17.1
 status: draft
 owner: 测试负责人
 approver: null
@@ -25,6 +25,7 @@ classification: internal
 
 | 版本 | 日期 | 编制/修改角色 | 修改说明 | 评审/批准 |
 |---|---|---|---|---|
+| 1.17.1 | 2026-12-24 | 文档工程师 | 按 J-05 更正证据 SHA 可解析性：`8df1442` 为外部 handoff/DB 复验工作区 SHA，仓内映射见 `bcceaaa7`/`cadcdca8`；不新增测试通过结论 | 待评审（07c 仅授权整改，非批准） |
 | 1.0.0 | 2026-12-13 | 测试负责人 | 建立只记录真实命令、退出码、覆盖率和未验证边界的报告结构 | 待评审 |
 | 1.0.1 | 2026-12-19 | 架构负责人 | 移除未入库的过程证据引用，改为文字说明 | 待评审 |
 | 1.1.0 | 2026-12-20 | 测试负责人（文档工程师代笔） | 按 `F=e62079af` 重记本轮实际执行的门禁、构建与目标测试，登记 11 处错误语义失败和未执行范围 | 待评审 |
@@ -54,7 +55,7 @@ classification: internal
 | 项目 | 实际记录 |
 |---|---|
 | 候选版本 / tag | 未创建 |
-| 代码基线 / 修复 HEAD | `e62079af` / `48579fea`；F1 DB 复验 `8df1442` |
+| 代码基线 / 修复 HEAD | `e62079af` / `48579fea`；F1 DB 复验 `bcceaaa7`（原外部 handoff/DB 复验工作区 SHA `8df1442` 在本仓 git 不可解析；映射与证据边界见本文 2026-12-24 版本行） |
 | 测试环境 | 本机 Linux、Go 1.27.5、Python 3；无本地 DSN/前端依赖。E2E 独立环境：Debian 13、PG 18.7、MySQL 8.4.13、Redis 8.0.2、Go 1.27.4、Node 22.23.4、pnpm 12.29 |
 | 测试数据与隔离库 | E2E 使用 `guliangiam_e2e`（PG 18.7，V1–V33 + 种子 + data-enrich V2，非超级用户 `guliangiam_app`）；本机静态/目标测试无数据库写入 |
 | 执行人 / 复核人 | AI 执行并记录；测试负责人/安全/DBA 复核待签署 |
@@ -76,7 +77,7 @@ classification: internal
 | Go vet/race/覆盖率 | `go vet ./...`、`go test -race -cover ./internal/...` | 未执行 | NOT_RUN | 无结论 |
 | 前端质量 | typecheck、lint、format:check、vitest、build | 未执行 | NOT_RUN | `web/node_modules` 缺失 |
 | 数据库/迁移 | E2E：PG 18.7 `migrate up --seed`（V1–V33 + 种子 + data-enrich V2） | 0 | 通过（PG） | E2E 服务仅 PG；MySQL 8.4.13 用于 F1 加载复验；replay/rollback/RLS 矩阵 NOT_RUN |
-| F1 DB 复验 | PG 18.7 + MySQL 8.4.13：4 类历史形状、`p` 4 元/`g` 2 元、`Enforce`；7 包 runner | 0 | PASS（`8df1442`） | 修复前对照复现 `missing definition p2` / `invalid policy size 3`；providers 全 PASS；`shifted_ptype` 形状无指标 |
+| F1 DB 复验 | PG 18.7 + MySQL 8.4.13：4 类历史形状、`p` 4 元/`g` 2 元、`Enforce`；7 包 runner | 0 | PASS（`bcceaaa7`（原外部 handoff/DB 复验工作区 SHA `8df1442` 在本仓 git 不可解析；映射与证据边界见本文 2026-12-24 版本行）） | 修复前对照复现 `missing definition p2` / `invalid policy size 3`；providers 全 PASS；`shifted_ptype` 形状无指标 |
 | F6 DB 双层复验 | PG + MySQL：旧版 API 写入 1 行 `p\|p\|f6probe\|users\|read`（`Enforce=false`）→ `pg_dump`+快照备份 → 重存 `p\|f6probe\|built-in\|users\|read`（`Enforce=true`）→ 删除 | 0 | **PASS（双层）** | 授权指纹不变、迁移账本未动；④ 未沉淀仓库脚本；备份恢复演练未做 |
 | 数据库回滚/并发 | 隔离库 rollback、RLS 双租户、并发写 | 未执行 | NOT_RUN | 无回滚/双租户脚本执行记录 |
 | HTTP E2E | 复跑 `node tests/e2e/http/api-e2e.mjs`（46 例） | **2** | **44/46 通过** | 失败为 F7（`privacy/consents` 500）与 F8（11×500 + 1×400）；修复后判据 46/46 |
@@ -121,7 +122,7 @@ internal/app/ldaps/validation.go:23/40
 | 编号 | 关联 | 严重度 | 状态 | 修复/批准 | 复验 |
 |---|---|---|---|---|---|
 | F-SEC-003-01 | AC-API-001/002；错误契约 | P1 | **已关闭**（门禁 0，E2E 44/46） | 11 处改 422 | 保持 0 |
-| F-SEC-003-04（E2E F1） | 管理面权限 | P1 | **已关闭**（E2E 44/46；DB 复验 PASS，`8df1442`） | PG/MySQL 适配器同修 + 加载测试 | 保留 DB 回归 |
+| F-SEC-003-04（E2E F1） | 管理面权限 | P1 | **已关闭**（E2E 44/46；DB 复验 PASS，`bcceaaa7`（原外部 handoff/DB 复验工作区 SHA `8df1442` 在本仓 git 不可解析；映射与证据边界见本文 2026-12-24 版本行）） | PG/MySQL 适配器同修 + 加载测试 | 保留 DB 回归 |
 | F-SEC-003-05（E2E F2） | 登录策略 | P1 | **已关闭**（E2E 44/46） | `DeriveSigninState` fail-close | 保持正负用例 |
 | F-SEC-003-06（E2E F3） | 注册开关 | P2 | **已关闭**（E2E 44/46） | 应用级 `enableSignup` 强制 | 保持注册关闭用例 |
 | F-SEC-003-07（E2E F4） | Provider 类型 | P2 | **已关闭**（E2E 44/46） | 闭集校验 | 保持未注册 kind 用例 |
@@ -153,4 +154,4 @@ internal/app/ldaps/validation.go:23/40
 
 ## 6. 测试结论
 
-**不通过（F7/F8 修复复验、Redis 断连演练/阈值校准、多方言与覆盖决策前，保留 FAIL）。** E2E 44/46、Playwright 24/24，F1–F6 与 11 处错误语义已关闭，F1 的 PG/MySQL 真实库复验 PASS（7 包，`8df1442`），F6 为 E2E + DB 双层 PASS；60% 档位触达 538/780 = 68.97%，新发现 F7（P1，`GET /api/v1/privacy/consents` 500）与 F8（P2，12 个不存在 UUID 返回 500 应 404），待全栈修复后复验； `OPEN-API-126` 已关闭（A+B+C+D 已在 `e7333a0a` 真实库闭环：A 干净库 `misaligned_rows=0`；B 注入 `v0='p'`/`v0='g'` 两条 → 核查 2 → 经 API 重存（p 用 `pType:"p"`、g 用 `pType:"g"`）→ `--repair` 删除 2、归零、非错位指纹不变、`Enforce` allow/deny → exit 0；C `shifted_ptype` 累加、删行停止；D 归档 `.trae/documents/openapi-126-audit-2026-12-20.{txt,json}` 与修复前备份 `.sql`）；`govulncheck`/`trivy`/`-race`、MySQL 全矩阵、回滚/RLS、备份恢复演练、全量 Go/前端仍未执行，Redis 未启动，GaussDB/KingbaseES 未验证，operation 覆盖 68.97%。不得把 44/46 写成全量通过，也不得宣称 80% 达成。
+**不通过（F7/F8 修复复验、Redis 断连演练/阈值校准、多方言与覆盖决策前，保留 FAIL）。** E2E 44/46、Playwright 24/24，F1–F6 与 11 处错误语义已关闭，F1 的 PG/MySQL 真实库复验 PASS（7 包，`bcceaaa7`（原外部 handoff/DB 复验工作区 SHA `8df1442` 在本仓 git 不可解析；映射与证据边界见本文 2026-12-24 版本行）），F6 为 E2E + DB 双层 PASS；60% 档位触达 538/780 = 68.97%，新发现 F7（P1，`GET /api/v1/privacy/consents` 500）与 F8（P2，12 个不存在 UUID 返回 500 应 404），待全栈修复后复验； `OPEN-API-126` 已关闭（A+B+C+D 已在 `e7333a0a` 真实库闭环：A 干净库 `misaligned_rows=0`；B 注入 `v0='p'`/`v0='g'` 两条 → 核查 2 → 经 API 重存（p 用 `pType:"p"`、g 用 `pType:"g"`）→ `--repair` 删除 2、归零、非错位指纹不变、`Enforce` allow/deny → exit 0；C `shifted_ptype` 累加、删行停止；D 归档 `.trae/documents/openapi-126-audit-2026-12-20.{txt,json}` 与修复前备份 `.sql`）；`govulncheck`/`trivy`/`-race`、MySQL 全矩阵、回滚/RLS、备份恢复演练、全量 Go/前端仍未执行，Redis 未启动，GaussDB/KingbaseES 未验证，operation 覆盖 68.97%。不得把 44/46 写成全量通过，也不得宣称 80% 达成。
