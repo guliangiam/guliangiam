@@ -1,11 +1,15 @@
-"""V1 forward-only 基线语义测试（OPEN-API-122 / ADR-022 决策 8）。
+"""迁移链门禁测试（OPEN-API-122 / ADR-022 决策 8；V35 漏注册回归）。
 
 覆盖两条门禁对「V1 不生成 down」的一致语义：
   - scripts/check-migrations.sh：V1 缺 down 输出 pass；缺 V2+ 增量 down 仍失败；V1 down 一旦物化必须按全量逆运算校验。
   - scripts/dev/check-rollback-independence.sh：V1 down 缺失时打印 forward-only PASS 并以 0 退出；存在时执行删除 schema 验证。
 
-用例通过符号链接复用仓库真实输入（contracts/db/internal/scripts），只把 db/rollback 复制成可写副本，
-避免在仓库内造测试数据。
+另覆盖 [6/7] 的磁盘文件集合 ↔ migrate.go migrations 切片注册集合对账
+（kind/version/name 精确一致），用「删掉 V35 注册行」的负向夹具锁死
+「文件与 embed 都在、却漏注册导致真实库少跑迁移」的同型回归。
+
+用例通过符号链接复用仓库真实输入（contracts/db/internal/scripts），只把需要变异的
+migrate.go 与 db/rollback 复制成可写副本，避免在仓库内造测试数据。
 """
 
 from __future__ import annotations
@@ -125,7 +129,8 @@ class RegistrationReconciliationTests(unittest.TestCase):
 
     覆盖 check-migrations.sh 的 kind/version/name 对账：structure/data 双链，
     以及 db/postgresql↔schema_sql、db/rollback↔rollback_sql、db/seeds↔seed_sql
-    镜像。变异用例证明三类漏注册/幽灵文件必须让门禁变红。
+    镜像；另覆盖远端 #23 独有的「同 kind+version 重复注册」检测。变异用例证明
+    漏注册/幽灵文件/重复注册必须让门禁变红。
     """
 
     def setUp(self) -> None:
@@ -202,6 +207,24 @@ class RegistrationReconciliationTests(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn("V2", result.stdout)
         self.assertIn("data 链注册", result.stdout)
+
+    def test_duplicate_same_kind_version_registration_is_red(self) -> None:
+        # 远端 #23 独有守卫：同一 kind+version 在 migrations 链中登记两条时，
+        # 集合双向对账（以 version+name 为键）无法识别，必须由重复注册检测报红。
+        needle = "Kind: db.KindStructure, Version: 35"
+        text = self.migrate_go.read_text(encoding="utf-8")
+        lines = text.splitlines(keepends=True)
+        hits = [i for i, line in enumerate(lines) if needle in line]
+        self.assertEqual(len(hits), 1, "夹具前置：真实链应恰好有一行 structure V35 注册")
+        # 整条注册在同一物理行（{Kind..., SQL: ..., DownSQL: ...},），原样复制一行
+        # 插入其后即得到合法的重复 slice 元素。
+        lines.insert(hits[0] + 1, lines[hits[0]])
+        self.migrate_go.write_text("".join(lines), encoding="utf-8")
+
+        result = _run_migrations_gate(self.root)
+        self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("重复注册", result.stdout)
+        self.assertIn("V35", result.stdout)
 
 
 if __name__ == "__main__":

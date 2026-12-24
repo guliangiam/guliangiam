@@ -15,7 +15,11 @@
 #      改名后残留旧文件名即失败）
 #   4. 类别纯度：结构目录禁止数据写入语句；种子脚本禁止 DDL；每条种子 INSERT 必须带 ON CONFLICT
 #   5. 种子副本一致：db/seeds/*.sql 与 internal/bootstrap/seed_sql/ 同名文件 SHA-256 一致
-#   6. 嵌入覆盖：internal/bootstrap/migrate.go 的 go:embed 覆盖两个脚本目录下的每个 .sql
+#   6. 嵌入覆盖与注册集合对账：migrate.go 的 go:embed 覆盖 db/seeds 与 internal/bootstrap/seed_sql
+#      下的每个 .sql；且磁盘迁移集合（structure↔schema_sql、data↔seed_sql，以及
+#      db/postgresql↔schema_sql 双副本）必须与 migrate.go 的 migrations 切片按
+#      (kind,version,name) 精确一致——「文件与 go:embed 变量都在、却漏登记进切片」
+#      会让迁移在真实库上静默少跑（V35 缺口同型事故），此处必须阻塞。
 #   7. 账本单一写入者：guliangiam.schema_migrations 不得被声明式 Schema 声明，也不得在
 #      internal/platform/db/ 之外出现写入路径
 #   8. 活动 Schema 快照与迁移链连续，最新快照必须与 contracts/schema/*.yaml 字节一致
@@ -487,7 +491,7 @@ done
 
 echo ""
 # -------------------------------------------------------------------------- #
-echo -e "${YELLOW}[6/7] 嵌入覆盖检查${NC}"
+echo -e "${YELLOW}[6/7] 嵌入覆盖与注册集合对账检查${NC}"
 before=$VIOLATIONS
 BOOTSTRAP="internal/bootstrap/migrate.go"
 if [ ! -f "$BOOTSTRAP" ]; then
@@ -498,6 +502,13 @@ else
     grep -q "go:embed schema_sql/$base" "$BOOTSTRAP" || fail "$BOOTSTRAP 未嵌入 schema_sql/$base"
   done
   for src in $(collect "$SEED_DIR" 'V*.sql'); do
+    base=$(basename "$src")
+    grep -q "go:embed seed_sql/$base" "$BOOTSTRAP" || fail "$BOOTSTRAP 未嵌入 seed_sql/$base"
+  done
+  # data-enrich 版本（如 V2__admin_profile_enrich.sql）只存在于 SEED_EMBED_DIR、
+  # 没有 db/seeds 源文件；嵌入覆盖必须按 SEED_EMBED_DIR 自身再查一轮，否则该文件
+  # 漏加 go:embed 时上面的 db/seeds 循环无法发现。
+  for src in $(collect "$SEED_EMBED_DIR" 'V*.sql'); do
     base=$(basename "$src")
     grep -q "go:embed seed_sql/$base" "$BOOTSTRAP" || fail "$BOOTSTRAP 未嵌入 seed_sql/$base"
   done
@@ -567,8 +578,20 @@ entry_re = re.compile(
     r'(?:,\s*DownSQL:\s*([A-Za-z_][A-Za-z0-9_]*)\s*)?,?\s*\}'
 )
 registered = {"Structure": {}, "Data": {}}
+# 同 kind+version 重复注册检测（移植自远端 #23）：registered 以 (version,name) 为键，
+# 同名原样重复会被静默覆盖、异名重复会变成两个键，集合双向对账都无法识别「同一版本在
+# 链上登记两条」；另按 kind+version 记录首条名称并单独产出违规。
+version_names = {"Structure": {}, "Data": {}}
+duplicate_issues = []
 for m in entry_re.finditer(chain_body):
     kind, version, name, _sql, down = m.group(1), int(m.group(2)), m.group(3), m.group(4), m.group(5)
+    if version in version_names[kind]:
+        duplicate_issues.append(
+            f"migrate.go 中 {kind.lower()} 链 V{version} 同 kind+version 重复注册："
+            f"{version_names[kind][version]!r} 与 {name!r}（同一 kind 的每个版本只允许一条迁移）"
+        )
+    else:
+        version_names[kind][version] = name
     registered[kind][(version, name)] = {"down": down}
 
 
@@ -597,7 +620,8 @@ seed_embed = disk_set("internal/bootstrap/seed_sql", ".sql")
 
 structure = registered["Structure"]
 data = registered["Data"]
-issues = []
+# 重复注册违规与集合对账违规走同一份 issues 输出，由 shell 侧统一 fail 接线。
+issues = [*duplicate_issues]
 
 # --- structure 链：Migrations() 注册 ↔ schema_sql 嵌入目录（version+name）---
 for key in sorted(set(embed_up) - set(structure)):
@@ -687,7 +711,7 @@ PY
 )
   [ "$VIOLATIONS" -eq "$recon_before" ] && pass "注册集合与磁盘迁移/镜像集合按 kind/version/name 双向一致"
 fi
-[ "$VIOLATIONS" -eq "$before" ] && pass "全部迁移脚本已嵌入且声明有序"
+[ "$VIOLATIONS" -eq "$before" ] && pass "全部迁移脚本已嵌入、声明有序且与注册集合一致"
 
 echo ""
 # -------------------------------------------------------------------------- #
