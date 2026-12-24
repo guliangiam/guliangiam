@@ -130,14 +130,19 @@ func TestGatewayService_Chat_UsageFailureIsNotCountedAsSuccessfulCall(t *testing
 	router.res.Model.ID = "m-ledger-failure"
 	usageLogs.err = errors.New("usage store unavailable")
 
+	// Snapshot cumulative counters so repeated (-count=N) runs in the same
+	// test binary assert the increment caused by this call, not the total.
+	successBefore := gatewayCallCount(t, "p-ledger-failure", "m-ledger-failure", "success", "chat")
+	failureBefore := gatewayCallCount(t, "p-ledger-failure", "m-ledger-failure", "failure", "chat")
+
 	if _, err := svc.Chat(context.Background(), "hash-xyz", "gpt-4", makeValidReq()); err == nil {
 		t.Fatal("expected usage ledger failure")
 	}
 
-	if got := gatewayCallCount(t, "p-ledger-failure", "m-ledger-failure", "success", "chat"); got != 0 {
+	if got := gatewayCallCount(t, "p-ledger-failure", "m-ledger-failure", "success", "chat") - successBefore; got != 0 {
 		t.Fatalf("ledger failure must not increment successful gateway calls: got %v", got)
 	}
-	if got := gatewayCallCount(t, "p-ledger-failure", "m-ledger-failure", "failure", "chat"); got != 1 {
+	if got := gatewayCallCount(t, "p-ledger-failure", "m-ledger-failure", "failure", "chat") - failureBefore; got != 1 {
 		t.Fatalf("ledger failure must increment failed gateway calls once: got %v", got)
 	}
 }
@@ -155,6 +160,9 @@ func TestGatewayService_ChatStream_UsageFailureIsCountedAsFailedCall(t *testing.
 	close(events)
 	upstream.streamCh = events
 
+	successBefore := gatewayCallCount(t, "p-stream-ledger-failure", "m-stream-ledger-failure", "success", "stream")
+	failureBefore := gatewayCallCount(t, "p-stream-ledger-failure", "m-stream-ledger-failure", "failure", "stream")
+
 	out, err := svc.ChatStream(context.Background(), "hash-xyz", "gpt-4", makeValidReq())
 	if err != nil {
 		t.Fatalf("unexpected stream setup error: %v", err)
@@ -162,10 +170,10 @@ func TestGatewayService_ChatStream_UsageFailureIsCountedAsFailedCall(t *testing.
 	for range out {
 	}
 
-	if got := gatewayCallCount(t, "p-stream-ledger-failure", "m-stream-ledger-failure", "success", "stream"); got != 0 {
+	if got := gatewayCallCount(t, "p-stream-ledger-failure", "m-stream-ledger-failure", "success", "stream") - successBefore; got != 0 {
 		t.Fatalf("stream ledger failure must not increment successful gateway calls: got %v", got)
 	}
-	if got := gatewayCallCount(t, "p-stream-ledger-failure", "m-stream-ledger-failure", "failure", "stream"); got != 1 {
+	if got := gatewayCallCount(t, "p-stream-ledger-failure", "m-stream-ledger-failure", "failure", "stream") - failureBefore; got != 1 {
 		t.Fatalf("stream ledger failure must increment failed gateway calls once: got %v", got)
 	}
 }
@@ -291,6 +299,11 @@ func TestGatewayService_ChatStream_InterruptedStreamPreservesObservedUsage(t *te
 	close(events)
 	upstream.streamCh = events
 
+	// Snapshot cumulative token counters so repeated (-count=N) runs assert
+	// the tokens observed by this call rather than the process-wide total.
+	inputBefore := gatewayTokenCount(t, "p-stream-interrupted", "m-stream-interrupted", "input")
+	outputBefore := gatewayTokenCount(t, "p-stream-interrupted", "m-stream-interrupted", "output")
+
 	out, err := svc.ChatStream(context.Background(), "hash-xyz", "gpt-4", makeValidReq())
 	if err != nil {
 		t.Fatalf("unexpected stream setup error: %v", err)
@@ -307,11 +320,11 @@ func TestGatewayService_ChatStream_InterruptedStreamPreservesObservedUsage(t *te
 	if usageLogs.last.InputTokens != 10 || usageLogs.last.OutputTokens != 5 || usageLogs.last.TotalTokens != 15 {
 		t.Fatalf("interrupted stream lost observed tokens: %+v", usageLogs.last)
 	}
-	if got := gatewayTokenCount(t, "p-stream-interrupted", "m-stream-interrupted", "input"); got != 10 {
-		t.Fatalf("observed input tokens metric = %v, want 10", got)
+	if got := gatewayTokenCount(t, "p-stream-interrupted", "m-stream-interrupted", "input") - inputBefore; got != 10 {
+		t.Fatalf("observed input tokens metric delta = %v, want 10", got)
 	}
-	if got := gatewayTokenCount(t, "p-stream-interrupted", "m-stream-interrupted", "output"); got != 5 {
-		t.Fatalf("observed output tokens metric = %v, want 5", got)
+	if got := gatewayTokenCount(t, "p-stream-interrupted", "m-stream-interrupted", "output") - outputBefore; got != 5 {
+		t.Fatalf("observed output tokens metric delta = %v, want 5", got)
 	}
 }
 
