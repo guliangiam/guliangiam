@@ -87,7 +87,7 @@ func validateUpdateOrganizationSettingsCommand(command UpdateOrganizationSetting
 	for index, countryCode := range command.CountryCodes {
 		value := strings.TrimSpace(countryCode)
 		if value == "" {
-			return apperrors.NewWithMeta(apperrors.CodeUnprocessableEntity, "settings country code must not be empty", map[string]any{metaKeyIndex: index})
+			return apperrors.NewWithMeta(apperrors.CodeUnprocessableEntity, "settings country code must not be empty", newValidationMeta().Index(index).Meta())
 		}
 		// ISO 3166-1 alpha-2 only; membership is not checked because the codebase
 		// has no shared country directory.
@@ -95,11 +95,11 @@ func validateUpdateOrganizationSettingsCommand(command UpdateOrganizationSetting
 			return apperrors.NewWithMeta(
 				apperrors.CodeUnprocessableEntity,
 				"settings country code must be an ISO 3166-1 alpha-2 code (uppercase)",
-				map[string]any{metaKeyIndex: index, metaKeyField: "countryCodes", metaKeyValue: value, metaKeyFormat: "iso3166-alpha2"},
+				newValidationMeta().Index(index).Field("countryCodes").ValueString(value).Format("iso3166-alpha2").Meta(),
 			)
 		}
 		if _, ok := seenCountryCodes[value]; ok {
-			return apperrors.NewWithMeta(apperrors.CodeUnprocessableEntity, "settings country code must be unique", map[string]any{metaKeyIndex: index, metaKeyField: "countryCodes", "countryCode": value})
+			return apperrors.NewWithMeta(apperrors.CodeUnprocessableEntity, "settings country code must be unique", newValidationMeta().Index(index).Field("countryCodes").CountryCode(value).Meta())
 		}
 		seenCountryCodes[value] = struct{}{}
 	}
@@ -123,17 +123,17 @@ func validateOrganizationLanguages(languages []string) error {
 	for index, language := range languages {
 		value := strings.TrimSpace(language)
 		if value == "" {
-			return apperrors.NewWithMeta(apperrors.CodeUnprocessableEntity, "settings language must not be empty", map[string]any{metaKeyIndex: index})
+			return apperrors.NewWithMeta(apperrors.CodeUnprocessableEntity, "settings language must not be empty", newValidationMeta().Index(index).Meta())
 		}
 		if !platformi18n.IsSupportedLanguage(value) {
 			return apperrors.NewWithMeta(
 				apperrors.CodeUnprocessableEntity,
 				"settings language is not supported",
-				map[string]any{metaKeyIndex: index, "language": value, "allowed": platformi18n.SupportedLanguages},
+				newValidationMeta().Index(index).Language(value).Allowed(platformi18n.SupportedLanguages).Meta(),
 			)
 		}
 		if _, ok := seenLanguages[value]; ok {
-			return apperrors.NewWithMeta(apperrors.CodeUnprocessableEntity, "settings language must be unique", map[string]any{metaKeyIndex: index, "language": value})
+			return apperrors.NewWithMeta(apperrors.CodeUnprocessableEntity, "settings language must be unique", newValidationMeta().Index(index).Language(value).Meta())
 		}
 		seenLanguages[value] = struct{}{}
 	}
@@ -151,29 +151,29 @@ var (
 func validateOrganizationAccountItem(index int, item AccountItemDTO, seen map[string]struct{}) error {
 	name := strings.TrimSpace(item.Name)
 	if name == "" {
-		return apperrors.NewWithMeta(apperrors.CodeInvalidArgument, "settings account item name is required", map[string]any{metaKeyIndex: index})
+		return apperrors.NewWithMeta(apperrors.CodeInvalidArgument, "settings account item name is required", newValidationMeta().Index(index).Meta())
 	}
 	if _, ok := seen[name]; ok {
-		return apperrors.NewWithMeta(apperrors.CodeUnprocessableEntity, "settings account item name must be unique", map[string]any{metaKeyIndex: index, "name": name})
+		return apperrors.NewWithMeta(apperrors.CodeUnprocessableEntity, "settings account item name must be unique", newValidationMeta().Index(index).Name(name).Meta())
 	}
 	seen[name] = struct{}{}
 
 	if item.Tab != "" && strings.TrimSpace(item.Tab) == "" {
-		return apperrors.NewWithMeta(apperrors.CodeInvalidArgument, "settings account item tab must not be blank", map[string]any{metaKeyIndex: index})
+		return apperrors.NewWithMeta(apperrors.CodeInvalidArgument, "settings account item tab must not be blank", newValidationMeta().Index(index).Meta())
 	}
 
 	if !containsStringValue(allowedAccountItemViewRules, item.ViewRule) {
 		return apperrors.NewWithMeta(
 			apperrors.CodeUnprocessableEntity,
 			"settings account item viewRule must be one of Public, Self, Admin",
-			map[string]any{metaKeyIndex: index, metaKeyField: "viewRule", metaKeyValue: item.ViewRule, "allowed": allowedAccountItemViewRules},
+			newValidationMeta().Index(index).Field("viewRule").ValueString(item.ViewRule).Allowed(allowedAccountItemViewRules).Meta(),
 		)
 	}
 	if !containsStringValue(allowedAccountItemModifyRules, item.ModifyRule) {
 		return apperrors.NewWithMeta(
 			apperrors.CodeUnprocessableEntity,
 			"settings account item modifyRule must be one of Self, Admin, Immutable",
-			map[string]any{metaKeyIndex: index, metaKeyField: "modifyRule", metaKeyValue: item.ModifyRule, "allowed": allowedAccountItemModifyRules},
+			newValidationMeta().Index(index).Field("modifyRule").ValueString(item.ModifyRule).Allowed(allowedAccountItemModifyRules).Meta(),
 		)
 	}
 	if regex := strings.TrimSpace(item.Regex); regex != "" {
@@ -181,7 +181,7 @@ func validateOrganizationAccountItem(index int, item AccountItemDTO, seen map[st
 			return apperrors.NewWithMeta(
 				apperrors.CodeUnprocessableEntity,
 				"settings account item regex is not a valid expression",
-				map[string]any{metaKeyIndex: index, metaKeyField: "regex", metaKeyValue: item.Regex, "reason": err.Error()},
+				newValidationMeta().Index(index).Field("regex").ValueString(item.Regex).Reason(err.Error()).Meta(),
 			)
 		}
 	}
@@ -274,12 +274,12 @@ func validateRequiredPasswordPolicyFlags(policy map[string]any) error {
 		if !ok {
 			return apperrors.NewWithMeta(apperrors.CodeUnprocessableEntity,
 				fmt.Sprintf("%s must be a boolean", fieldName),
-				map[string]any{metaKeyField: fieldName, metaKeyValue: value, "expected": "boolean"})
+				newValidationMeta().Field(fieldName).ValueAny(value).Expected("boolean").Meta())
 		}
 		if !enabled {
 			return apperrors.NewWithMeta(apperrors.CodeUnprocessableEntity,
 				fmt.Sprintf("%s cannot be disabled below the platform baseline", fieldName),
-				map[string]any{metaKeyField: fieldName, metaKeyValue: value})
+				newValidationMeta().Field(fieldName).ValueAny(value).Meta())
 		}
 	}
 	return nil
@@ -296,7 +296,7 @@ func validatePasswordPolicyLengthRelation(policy map[string]any) error {
 	if minOK && maxOK && maxLength < minLength {
 		return apperrors.NewWithMeta(apperrors.CodeUnprocessableEntity,
 			"passwordPolicy.maxLength must be greater than or equal to minLength",
-			map[string]any{metaKeyField: "passwordPolicy.maxLength", metaKeyValue: maxValue, "minLength": minLength})
+			newValidationMeta().Field("passwordPolicy.maxLength").ValueAny(maxValue).MinLength(minLength).Meta())
 	}
 	return nil
 }
@@ -313,7 +313,7 @@ func validatePasswordDeriveAlgorithm(value string) error {
 	}
 	return apperrors.NewWithMeta(apperrors.CodeUnprocessableEntity,
 		"passwordDeriveAlgorithm must be one of hmac_sha256, hmac_sm3",
-		map[string]any{metaKeyField: "passwordDeriveAlgorithm", metaKeyValue: value, "allowed": allowedPasswordDeriveAlgorithms})
+		newValidationMeta().Field("passwordDeriveAlgorithm").ValueString(value).Allowed(allowedPasswordDeriveAlgorithms).Meta())
 }
 
 // validateNumberRange 对可选数值字段做上下界校验；缺省或非数字交给
@@ -333,12 +333,12 @@ func validateNumberRange(policy map[string]any, key, fieldName string, min, max 
 	if number != math.Trunc(number) {
 		return apperrors.NewWithMeta(apperrors.CodeUnprocessableEntity,
 			fmt.Sprintf("%s must be an integer", fieldName),
-			map[string]any{metaKeyField: fieldName, metaKeyValue: value, "expected": "integer"})
+			newValidationMeta().Field(fieldName).ValueAny(value).Expected("integer").Meta())
 	}
 	if number < min || number > max {
 		return apperrors.NewWithMeta(apperrors.CodeUnprocessableEntity,
 			fmt.Sprintf("%s must be between %g and %g", fieldName, min, max),
-			map[string]any{metaKeyField: fieldName, metaKeyValue: value, "min": min, "max": max})
+			newValidationMeta().Field(fieldName).ValueAny(value).Min(min).MaxFloat(max).Meta())
 	}
 	return nil
 }
@@ -355,10 +355,10 @@ func validatePositiveNumberField(policy map[string]any, key, fieldName string) e
 
 	number, ok := numericValue(value)
 	if !ok {
-		return apperrors.NewWithMeta(apperrors.CodeUnprocessableEntity, fmt.Sprintf("%s must be a number", fieldName), map[string]any{metaKeyField: fieldName, metaKeyValue: value, "expected": "number"})
+		return apperrors.NewWithMeta(apperrors.CodeUnprocessableEntity, fmt.Sprintf("%s must be a number", fieldName), newValidationMeta().Field(fieldName).ValueAny(value).Expected("number").Meta())
 	}
 	if number <= 0 {
-		return apperrors.NewWithMeta(apperrors.CodeUnprocessableEntity, fmt.Sprintf("%s must be greater than zero", fieldName), map[string]any{metaKeyField: fieldName, metaKeyValue: value, "min": 1})
+		return apperrors.NewWithMeta(apperrors.CodeUnprocessableEntity, fmt.Sprintf("%s must be greater than zero", fieldName), newValidationMeta().Field(fieldName).ValueAny(value).Min(1).Meta())
 	}
 
 	return nil
@@ -403,7 +403,7 @@ func validateOptionalURL(value, fieldName string) error {
 
 	parsed, err := url.Parse(trimmed)
 	if err != nil || parsed.Scheme == "" || parsed.Host == "" {
-		return apperrors.NewWithMeta(apperrors.CodeUnprocessableEntity, fieldName+" must be a valid absolute URL", map[string]any{metaKeyField: fieldName, metaKeyValue: trimmed, metaKeyFormat: "uri"})
+		return apperrors.NewWithMeta(apperrors.CodeUnprocessableEntity, fieldName+" must be a valid absolute URL", newValidationMeta().Field(fieldName).ValueString(trimmed).Format("uri").Meta())
 	}
 
 	return nil

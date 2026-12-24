@@ -146,11 +146,11 @@ func validatePatchApplicationCommand(command PatchApplicationCommand) error {
 			return apperrors.NewWithMeta(
 				apperrors.CodeUnprocessableEntity,
 				"tokenEndpointAuthMethod contains unsupported value",
-				map[string]any{
-					metaKeyField: "tokenEndpointAuthMethod",
-					metaKeyValue: rawMethod,
-					"allowed":    append([]string{}, allowedTokenEndpointAuthMethods...),
-				},
+				newValidationMeta().
+					Field("tokenEndpointAuthMethod").
+					ValueString(rawMethod).
+					Allowed(append([]string{}, allowedTokenEndpointAuthMethods...)).
+					Meta(),
 			)
 		}
 	}
@@ -184,11 +184,11 @@ func validateTokenSigningMethod(value string) error {
 	return apperrors.NewWithMeta(
 		apperrors.CodeUnprocessableEntity,
 		"unsupported tokenSigningMethod: "+normalized,
-		map[string]any{
-			"field":   "tokenSigningMethod",
-			"value":   normalized,
-			"allowed": append([]string{}, allowedTokenSigningMethods...),
-		},
+		newValidationMeta().
+			Field("tokenSigningMethod").
+			ValueString(normalized).
+			Allowed(append([]string{}, allowedTokenSigningMethods...)).
+			Meta(),
 	)
 }
 
@@ -201,7 +201,7 @@ func validateApplicationSlug(value string) error {
 		return apperrors.NewWithMeta(
 			apperrors.CodeUnprocessableEntity,
 			"slug must contain only lowercase letters, digits, and hyphens",
-			map[string]any{metaKeyField: "slug", metaKeyValue: trimmed, metaKeyFormat: "slug"},
+			newValidationMeta().Field("slug").ValueString(trimmed).Format("slug").Meta(),
 		)
 	}
 
@@ -213,10 +213,10 @@ func validateCustomScopes(scopes []ApplicationCustomScopeCommand) error {
 	for index, scope := range scopes {
 		name := strings.TrimSpace(scope.Scope)
 		if name == "" {
-			return apperrors.NewWithMeta(apperrors.CodeInvalidArgument, "customScopes scope is required", map[string]any{metaKeyIndex: index})
+			return apperrors.NewWithMeta(apperrors.CodeInvalidArgument, "customScopes scope is required", newValidationMeta().Index(index).Meta())
 		}
 		if _, ok := seen[name]; ok {
-			return apperrors.NewWithMeta(apperrors.CodeUnprocessableEntity, "customScopes scope must be unique", map[string]any{metaKeyIndex: index, "scope": name})
+			return apperrors.NewWithMeta(apperrors.CodeUnprocessableEntity, "customScopes scope must be unique", newValidationMeta().Index(index).Scope(name).Meta())
 		}
 		seen[name] = struct{}{}
 	}
@@ -236,11 +236,11 @@ func validateOAuthClientSettings(clientID, clientSecret, tokenEndpointAuthMethod
 		return apperrors.NewWithMeta(
 			apperrors.CodeUnprocessableEntity,
 			"tokenEndpointAuthMethod contains unsupported value",
-			map[string]any{
-				metaKeyField: "tokenEndpointAuthMethod",
-				metaKeyValue: rawAuthMethod,
-				"allowed":    append([]string{}, allowedTokenEndpointAuthMethods...),
-			},
+			newValidationMeta().
+				Field("tokenEndpointAuthMethod").
+				ValueString(rawAuthMethod).
+				Allowed(append([]string{}, allowedTokenEndpointAuthMethods...)).
+				Meta(),
 		)
 	}
 	// client_secret_jwt 需要原始 secret 参与 HS256 验签。仓库的 encryption_keys
@@ -261,7 +261,7 @@ func validateOAuthClientSettings(clientID, clientSecret, tokenEndpointAuthMethod
 		return apperrors.NewWithMeta(
 			apperrors.CodeUnprocessableEntity,
 			"clientId must start with a letter and contain only letters, digits, hyphens, or underscores",
-			map[string]any{metaKeyField: "clientId", metaKeyValue: normalizedClientID, metaKeyFormat: "client_id"},
+			newValidationMeta().Field("clientId").ValueString(normalizedClientID).Format("client_id").Meta(),
 		)
 	}
 	// A caller-supplied secret must clear a minimum entropy floor. Empty means
@@ -271,7 +271,7 @@ func validateOAuthClientSettings(clientID, clientSecret, tokenEndpointAuthMethod
 		return apperrors.NewWithMeta(
 			apperrors.CodeUnprocessableEntity,
 			"clientSecret must be at least "+strconv.Itoa(minClientSecretLength)+" characters",
-			map[string]any{metaKeyField: "clientSecret", metaKeyMin: minClientSecretLength},
+			newValidationMeta().Field("clientSecret").Min(minClientSecretLength).Meta(),
 		)
 	}
 	if normalizedAuthMethod == applicationdomain.TokenEndpointAuthMethodNone && normalizedClientSecret != "" {
@@ -279,11 +279,11 @@ func validateOAuthClientSettings(clientID, clientSecret, tokenEndpointAuthMethod
 		return apperrors.NewWithMeta(
 			apperrors.CodeUnprocessableEntity,
 			"clientSecret requires a secret-based tokenEndpointAuthMethod",
-			map[string]any{
-				metaKeyField: "tokenEndpointAuthMethod",
-				metaKeyValue: rawAuthMethod,
-				"allowed":    append([]string{}, allowedSecretAuthMethods...),
-			},
+			newValidationMeta().
+				Field("tokenEndpointAuthMethod").
+				ValueString(rawAuthMethod).
+				Allowed(append([]string{}, allowedSecretAuthMethods...)).
+				Meta(),
 		)
 	}
 	if requiresClientSecretMethod(normalizedAuthMethod) && normalizedClientSecret == "" && !allowMissingSecretOnCreate {
@@ -291,7 +291,7 @@ func validateOAuthClientSettings(clientID, clientSecret, tokenEndpointAuthMethod
 	}
 	for index, uri := range normalizedRedirectURIs {
 		if err := validateOptionalURL(uri, "redirectUris"); err != nil {
-			return apperrors.NewWithMeta(apperrors.CodeUnprocessableEntity, "redirectUris must contain valid absolute URLs", map[string]any{metaKeyIndex: index, metaKeyValue: uri})
+			return apperrors.NewWithMeta(apperrors.CodeUnprocessableEntity, "redirectUris must contain valid absolute URLs", newValidationMeta().Index(index).ValueString(uri).Meta())
 		}
 		// Registration is where a wildcard has to die. `https://*.example.com/cb`
 		// passes the absolute-URL check above (url.Parse accepts the `*`), and the
@@ -299,7 +299,7 @@ func validateOAuthClientSettings(clientID, clientSecret, tokenEndpointAuthMethod
 		// dead registration that only became a security question once a second,
 		// more permissive matcher existed (设计报告 14.6.3).
 		if err := applicationdomain.ValidateRedirectURI(uri); err != nil {
-			return apperrors.NewWithMeta(apperrors.CodeUnprocessableEntity, "redirectUris contains an unusable value", map[string]any{metaKeyIndex: index, metaKeyValue: uri})
+			return apperrors.NewWithMeta(apperrors.CodeUnprocessableEntity, "redirectUris contains an unusable value", newValidationMeta().Index(index).ValueString(uri).Meta())
 		}
 	}
 
@@ -308,13 +308,13 @@ func validateOAuthClientSettings(clientID, clientSecret, tokenEndpointAuthMethod
 			return apperrors.NewWithMeta(
 				apperrors.CodeUnprocessableEntity,
 				"grantTypes contains unsupported value",
-				map[string]any{
-					metaKeyIndex: index,
-					"grantType":  grantType,
-					metaKeyField: "grantTypes",
-					metaKeyValue: grantType,
-					"allowed":    append([]string{}, allowedClientGrantTypes...),
-				},
+				newValidationMeta().
+					Index(index).
+					GrantType(grantType).
+					Field("grantTypes").
+					ValueString(grantType).
+					Allowed(append([]string{}, allowedClientGrantTypes...)).
+					Meta(),
 			)
 		}
 	}
@@ -341,21 +341,21 @@ func validatePublicClientGrantCombination(tokenEndpointAuthMethod, clientSecret 
 		return apperrors.NewWithMeta(
 			apperrors.CodeUnprocessableEntity,
 			"tokenEndpointAuthMethod none requires the authorization_code grant",
-			map[string]any{
-				metaKeyField: "grantTypes",
-				metaKeyValue: append([]string{}, normalizedGrantTypes...),
-				"expected":   grantTypeAuthorizationCode,
-			},
+			newValidationMeta().
+				Field("grantTypes").
+				ValueStrings(append([]string{}, normalizedGrantTypes...)).
+				Expected(grantTypeAuthorizationCode).
+				Meta(),
 		)
 	}
 	if slices.Contains(normalizedGrantTypes, grantTypeClientCredentials) {
 		return apperrors.NewWithMeta(
 			apperrors.CodeUnprocessableEntity,
 			"tokenEndpointAuthMethod none cannot be combined with the client_credentials grant",
-			map[string]any{
-				metaKeyField: "grantTypes",
-				metaKeyValue: grantTypeClientCredentials,
-			},
+			newValidationMeta().
+				Field("grantTypes").
+				ValueString(grantTypeClientCredentials).
+				Meta(),
 		)
 	}
 	return nil
@@ -379,22 +379,22 @@ func normalizeImportTokenEndpointAuthMethod(rawMethod string) (string, error) {
 		return "", apperrors.NewWithMeta(
 			apperrors.CodeUnprocessableEntity,
 			"tokenEndpointAuthMethod contains unsupported value",
-			map[string]any{
-				metaKeyField: "tokenEndpointAuthMethod",
-				metaKeyValue: method,
-				"allowed":    append([]string{}, allowedTokenEndpointAuthMethods...),
-			},
+			newValidationMeta().
+				Field("tokenEndpointAuthMethod").
+				ValueString(method).
+				Allowed(append([]string{}, allowedTokenEndpointAuthMethods...)).
+				Meta(),
 		)
 	}
 	if method == applicationdomain.TokenEndpointAuthMethodPrivateKeyJWT || isMTLSMethod(method) {
 		return "", apperrors.NewWithMeta(
 			apperrors.CodeUnprocessableEntity,
 			"tokenEndpointAuthMethod requires client material that the export does not carry; register it through the console",
-			map[string]any{
-				metaKeyField: "tokenEndpointAuthMethod",
-				metaKeyValue: method,
-				"expected":   "client_material_via_console",
-			},
+			newValidationMeta().
+				Field("tokenEndpointAuthMethod").
+				ValueString(method).
+				Expected("client_material_via_console").
+				Meta(),
 		)
 	}
 	return method, nil
@@ -406,11 +406,11 @@ func validateReplaceProviderBindingCommands(commands []ReplaceApplicationProvide
 	for index, command := range commands {
 		providerID := strings.TrimSpace(command.ProviderID)
 		if providerID == "" {
-			return apperrors.NewWithMeta(apperrors.CodeInvalidArgument, "provider binding providerId is required", map[string]any{metaKeyIndex: index})
+			return apperrors.NewWithMeta(apperrors.CodeInvalidArgument, "provider binding providerId is required", newValidationMeta().Index(index).Meta())
 		}
 
 		if _, ok := seenProviderIDs[providerID]; ok {
-			return apperrors.NewWithMeta(apperrors.CodeUnprocessableEntity, "provider binding providerId must be unique", map[string]any{metaKeyIndex: index, "providerId": providerID})
+			return apperrors.NewWithMeta(apperrors.CodeUnprocessableEntity, "provider binding providerId must be unique", newValidationMeta().Index(index).ProviderID(providerID).Meta())
 		}
 		seenProviderIDs[providerID] = struct{}{}
 	}
@@ -429,7 +429,7 @@ func validateApplicationTextLength(field, value string) error {
 	return apperrors.NewWithMeta(
 		apperrors.CodeUnprocessableEntity,
 		field+" must not exceed "+strconv.Itoa(maxApplicationTextLength)+" characters",
-		map[string]any{metaKeyField: field, metaKeyValue: length, metaKeyMax: maxApplicationTextLength},
+		newValidationMeta().Field(field).ValueInt(length).Max(maxApplicationTextLength).Meta(),
 	)
 }
 
@@ -444,14 +444,14 @@ func validateApplicationLegalText(field, value string) error {
 		return apperrors.NewWithMeta(
 			apperrors.CodeUnprocessableEntity,
 			field+" must not exceed "+strconv.Itoa(maxApplicationLegalTextLength)+" characters",
-			map[string]any{metaKeyField: field, metaKeyValue: length, metaKeyMax: maxApplicationLegalTextLength},
+			newValidationMeta().Field(field).ValueInt(length).Max(maxApplicationLegalTextLength).Meta(),
 		)
 	}
 	if strings.ContainsRune(value, '\x00') {
 		return apperrors.NewWithMeta(
 			apperrors.CodeUnprocessableEntity,
 			field+" must not contain NUL characters",
-			map[string]any{metaKeyField: field, metaKeyRule: "no_nul"},
+			newValidationMeta().Field(field).Rule("no_nul").Meta(),
 		)
 	}
 	return nil
@@ -470,7 +470,7 @@ func validateRedirectURILimits(field string, redirectURIs []string) error {
 		return apperrors.NewWithMeta(
 			apperrors.CodeUnprocessableEntity,
 			field+" must not contain more than "+strconv.Itoa(maxRedirectURIs)+" entries",
-			map[string]any{metaKeyField: field, metaKeyValue: len(redirectURIs), metaKeyMax: maxRedirectURIs},
+			newValidationMeta().Field(field).ValueInt(len(redirectURIs)).Max(maxRedirectURIs).Meta(),
 		)
 	}
 	for index, uri := range redirectURIs {
@@ -481,12 +481,12 @@ func validateRedirectURILimits(field string, redirectURIs []string) error {
 		return apperrors.NewWithMeta(
 			apperrors.CodeUnprocessableEntity,
 			field+" entries must not exceed "+strconv.Itoa(maxRedirectURIEntryLength)+" characters",
-			map[string]any{
-				metaKeyIndex: index,
-				metaKeyField: field,
-				metaKeyValue: length,
-				metaKeyMax:   maxRedirectURIEntryLength,
-			},
+			newValidationMeta().
+				Index(index).
+				Field(field).
+				ValueInt(length).
+				Max(maxRedirectURIEntryLength).
+				Meta(),
 		)
 	}
 	return nil
@@ -503,7 +503,7 @@ func validateOptionalURL(value, fieldName string) error {
 		return apperrors.NewWithMeta(
 			apperrors.CodeUnprocessableEntity,
 			fieldName+" must be a valid absolute URL",
-			map[string]any{metaKeyField: fieldName, metaKeyValue: trimmed, metaKeyFormat: "uri"},
+			newValidationMeta().Field(fieldName).ValueString(trimmed).Format("uri").Meta(),
 		)
 	}
 
@@ -520,13 +520,13 @@ func validateClientJWKSURI(raw string) error {
 	}
 	if len(trimmed) > 2048 {
 		return apperrors.NewWithMeta(apperrors.CodeUnprocessableEntity,
-			"jwks_uri is too long", map[string]any{metaKeyField: "jwks_uri", "max": 2048})
+			"jwks_uri is too long", newValidationMeta().Field("jwks_uri").Max(2048).Meta())
 	}
 	parsed, err := url.Parse(trimmed)
 	if err != nil || parsed.Scheme != "https" || parsed.Host == "" || parsed.User != nil || parsed.Fragment != "" {
 		return apperrors.NewWithMeta(apperrors.CodeUnprocessableEntity,
 			"jwks_uri must be an absolute HTTPS URL without userinfo or fragment",
-			map[string]any{metaKeyField: "jwks_uri"})
+			newValidationMeta().Field("jwks_uri").Meta())
 	}
 	return nil
 }
@@ -556,7 +556,7 @@ func validateSamlMetadata(value string) error {
 			return apperrors.NewWithMeta(
 				apperrors.CodeUnprocessableEntity,
 				"samlMetadata must be well-formed XML",
-				map[string]any{metaKeyField: "samlMetadata", metaKeyFormat: "xml"},
+				newValidationMeta().Field("samlMetadata").Format("xml").Meta(),
 			)
 		}
 		start, ok := token.(xml.StartElement)
@@ -568,18 +568,18 @@ func validateSamlMetadata(value string) error {
 			return apperrors.NewWithMeta(
 				apperrors.CodeUnprocessableEntity,
 				"samlMetadata root element must be EntityDescriptor or EntitiesDescriptor",
-				map[string]any{
-					metaKeyField: "samlMetadata",
-					metaKeyValue: start.Name.Local,
-					"allowed":    []string{"EntityDescriptor", "EntitiesDescriptor"},
-				},
+				newValidationMeta().
+					Field("samlMetadata").
+					ValueString(start.Name.Local).
+					Allowed([]string{"EntityDescriptor", "EntitiesDescriptor"}).
+					Meta(),
 			)
 		}
 		if start.Name.Space != "" && start.Name.Space != samlMetadataNamespace {
 			return apperrors.NewWithMeta(
 				apperrors.CodeUnprocessableEntity,
 				"samlMetadata root element must use the SAML metadata namespace",
-				map[string]any{metaKeyField: "samlMetadata", metaKeyValue: start.Name.Space, "allowed": []string{samlMetadataNamespace}},
+				newValidationMeta().Field("samlMetadata").ValueString(start.Name.Space).Allowed([]string{samlMetadataNamespace}).Meta(),
 			)
 		}
 	}
@@ -587,7 +587,7 @@ func validateSamlMetadata(value string) error {
 		return apperrors.NewWithMeta(
 			apperrors.CodeUnprocessableEntity,
 			"samlMetadata must contain a SAML metadata root element",
-			map[string]any{metaKeyField: "samlMetadata"},
+			newValidationMeta().Field("samlMetadata").Meta(),
 		)
 	}
 	return nil
@@ -605,7 +605,7 @@ func validateSamlMetadataURL(value string) error {
 		return apperrors.NewWithMeta(
 			apperrors.CodeUnprocessableEntity,
 			"samlMetadataUrl must not exceed "+strconv.Itoa(maxSamlMetadataURLLength)+" characters",
-			map[string]any{metaKeyField: "samlMetadataUrl", metaKeyValue: length, metaKeyMax: maxSamlMetadataURLLength},
+			newValidationMeta().Field("samlMetadataUrl").ValueInt(length).Max(maxSamlMetadataURLLength).Meta(),
 		)
 	}
 	parsed, err := url.Parse(trimmed)
@@ -613,7 +613,7 @@ func validateSamlMetadataURL(value string) error {
 		return apperrors.NewWithMeta(
 			apperrors.CodeUnprocessableEntity,
 			"samlMetadataUrl must be an absolute http(s) URL",
-			map[string]any{metaKeyField: "samlMetadataUrl", metaKeyValue: trimmed, metaKeyFormat: "uri"},
+			newValidationMeta().Field("samlMetadataUrl").ValueString(trimmed).Format("uri").Meta(),
 		)
 	}
 	return nil
@@ -715,7 +715,7 @@ func validateSslMode(value string) error {
 		return apperrors.NewWithMeta(
 			apperrors.CodeUnprocessableEntity,
 			"sslMode must not exceed "+strconv.Itoa(maxApplicationTextLength)+" characters",
-			map[string]any{metaKeyField: "sslMode", metaKeyValue: length, metaKeyMax: maxApplicationTextLength},
+			newValidationMeta().Field("sslMode").ValueInt(length).Max(maxApplicationTextLength).Meta(),
 		)
 	}
 	if _, ok := canonicalSslMode(trimmed); ok {
@@ -724,7 +724,7 @@ func validateSslMode(value string) error {
 	return apperrors.NewWithMeta(
 		apperrors.CodeUnprocessableEntity,
 		"sslMode must be one of: empty, HTTP, HTTPS and HTTP, HTTPS Only",
-		map[string]any{metaKeyField: "sslMode", metaKeyValue: trimmed, metaKeyAllowed: allowedSslModes},
+		newValidationMeta().Field("sslMode").ValueString(trimmed).Allowed(allowedSslModes).Meta(),
 	)
 }
 
@@ -775,7 +775,7 @@ func validateReverseProxyConsistency(current *applicationdomain.Application, com
 			return apperrors.NewWithMeta(
 				apperrors.CodeUnprocessableEntity,
 				"sslCert is required when sslMode is HTTPS Only or HTTPS and HTTP",
-				map[string]any{metaKeyField: "sslCert", metaKeyRule: "R1", metaKeyValue: sslMode},
+				newValidationMeta().Field("sslCert").Rule("R1").ValueString(sslMode).Meta(),
 			)
 		}
 		// 未知的历史值无法判定是否使用证书，交给 R6 的「未变化即放行」兜底。
@@ -783,7 +783,7 @@ func validateReverseProxyConsistency(current *applicationdomain.Application, com
 			return apperrors.NewWithMeta(
 				apperrors.CodeUnprocessableEntity,
 				"sslCert requires sslMode HTTPS Only or HTTPS and HTTP",
-				map[string]any{metaKeyField: "sslMode", metaKeyRule: "R1", metaKeyValue: sslCert},
+				newValidationMeta().Field("sslMode").Rule("R1").ValueString(sslCert).Meta(),
 			)
 		}
 	}
@@ -794,7 +794,7 @@ func validateReverseProxyConsistency(current *applicationdomain.Application, com
 			return apperrors.NewWithMeta(
 				apperrors.CodeUnprocessableEntity,
 				"upstreamHost is required when sslMode or sslCert is set",
-				map[string]any{metaKeyField: "upstreamHost", metaKeyRule: "R2"},
+				newValidationMeta().Field("upstreamHost").Rule("R2").Meta(),
 			)
 		}
 	}
@@ -804,7 +804,7 @@ func validateReverseProxyConsistency(current *applicationdomain.Application, com
 		return apperrors.NewWithMeta(
 			apperrors.CodeUnprocessableEntity,
 			"domain must be a bare host without scheme, path or whitespace",
-			map[string]any{metaKeyField: "domain", metaKeyRule: "R3", metaKeyValue: domain, metaKeyFormat: "host"},
+			newValidationMeta().Field("domain").Rule("R3").ValueString(domain).Format("host").Meta(),
 		)
 	}
 	if domainChanged || otherDomainsChanged {
@@ -819,17 +819,20 @@ func validateReverseProxyConsistency(current *applicationdomain.Application, com
 				return apperrors.NewWithMeta(
 					apperrors.CodeUnprocessableEntity,
 					"otherDomains must not contain the application domain",
-					map[string]any{metaKeyField: "otherDomains", metaKeyRule: "R3", metaKeyIndex: index, metaKeyValue: host},
+					newValidationMeta().Field("otherDomains").Rule("R3").Index(index).ValueString(host).Meta(),
 				)
 			}
 			if previous, ok := seenHosts[host]; ok {
 				return apperrors.NewWithMeta(
 					apperrors.CodeUnprocessableEntity,
 					"otherDomains must not repeat the same host",
-					map[string]any{
-						metaKeyField: "otherDomains", metaKeyRule: "R3", metaKeyIndex: index,
-						metaKeyValue: host, metaKeyDuplicateOf: previous,
-					},
+					newValidationMeta().
+						Field("otherDomains").
+						Rule("R3").
+						Index(index).
+						ValueString(host).
+						DuplicateOf(previous).
+						Meta(),
 				)
 			}
 			seenHosts[host] = index
@@ -853,7 +856,7 @@ func validateReverseProxyConsistency(current *applicationdomain.Application, com
 				return apperrors.NewWithMeta(
 					apperrors.CodeUnprocessableEntity,
 					"upstreamHost must not point at the application's own domain",
-					map[string]any{metaKeyField: "upstreamHost", metaKeyRule: "R4", metaKeyValue: upstreamHostOnly, metaKeyFormat: "host"},
+					newValidationMeta().Field("upstreamHost").Rule("R4").ValueString(upstreamHostOnly).Format("host").Meta(),
 				)
 			}
 		}
@@ -887,14 +890,14 @@ func validateUpstreamHost(value string) error {
 		return apperrors.NewWithMeta(
 			apperrors.CodeUnprocessableEntity,
 			"upstreamHost must not exceed "+strconv.Itoa(maxApplicationTextLength)+" characters",
-			map[string]any{metaKeyField: "upstreamHost", metaKeyValue: utf8.RuneCountInString(trimmed), metaKeyMax: maxApplicationTextLength},
+			newValidationMeta().Field("upstreamHost").ValueInt(utf8.RuneCountInString(trimmed)).Max(maxApplicationTextLength).Meta(),
 		)
 	}
 	if !isValidUpstreamHost(trimmed) {
 		return apperrors.NewWithMeta(
 			apperrors.CodeUnprocessableEntity,
 			"upstreamHost must be a hostname or IP with an optional port (1-65535)",
-			map[string]any{metaKeyField: "upstreamHost", metaKeyValue: trimmed, metaKeyFormat: "host_port"},
+			newValidationMeta().Field("upstreamHost").ValueString(trimmed).Format("host_port").Meta(),
 		)
 	}
 	return nil
@@ -949,12 +952,12 @@ func validateOtherDomains(values []string) error {
 			return apperrors.NewWithMeta(
 				apperrors.CodeUnprocessableEntity,
 				"otherDomains entries must not exceed "+strconv.Itoa(maxRedirectURIEntryLength)+" characters",
-				map[string]any{
-					metaKeyIndex: index,
-					metaKeyField: "otherDomains",
-					metaKeyValue: utf8.RuneCountInString(trimmed),
-					metaKeyMax:   maxRedirectURIEntryLength,
-				},
+				newValidationMeta().
+					Index(index).
+					Field("otherDomains").
+					ValueInt(utf8.RuneCountInString(trimmed)).
+					Max(maxRedirectURIEntryLength).
+					Meta(),
 			)
 		}
 		parsed, err := url.Parse(trimmed)
@@ -965,12 +968,12 @@ func validateOtherDomains(values []string) error {
 			return apperrors.NewWithMeta(
 				apperrors.CodeUnprocessableEntity,
 				"otherDomains must contain absolute http(s) URLs with a host and without userinfo or fragment",
-				map[string]any{
-					metaKeyIndex:  index,
-					metaKeyField:  "otherDomains",
-					metaKeyValue:  trimmed,
-					metaKeyFormat: "uri",
-				},
+				newValidationMeta().
+					Index(index).
+					Field("otherDomains").
+					ValueString(trimmed).
+					Format("uri").
+					Meta(),
 			)
 		}
 	}
@@ -989,14 +992,14 @@ func validateSslCert(value string) error {
 		return apperrors.NewWithMeta(
 			apperrors.CodeUnprocessableEntity,
 			"sslCert must not exceed "+strconv.Itoa(maxApplicationTextLength)+" characters",
-			map[string]any{metaKeyField: "sslCert", metaKeyValue: length, metaKeyMax: maxApplicationTextLength},
+			newValidationMeta().Field("sslCert").ValueInt(length).Max(maxApplicationTextLength).Meta(),
 		)
 	}
 	if !sslCertIDPattern.MatchString(trimmed) {
 		return apperrors.NewWithMeta(
 			apperrors.CodeUnprocessableEntity,
 			"sslCert must be a certificate identifier without whitespace or control characters",
-			map[string]any{metaKeyField: "sslCert", metaKeyValue: trimmed, metaKeyFormat: "certificate_id"},
+			newValidationMeta().Field("sslCert").ValueString(trimmed).Format("certificate_id").Meta(),
 		)
 	}
 	return nil
