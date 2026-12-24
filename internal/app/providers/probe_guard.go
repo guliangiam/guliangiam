@@ -95,7 +95,10 @@ func probeRateLimitedError(resetAfter time.Duration) error {
 		seconds = 1
 	}
 	err := apperrors.NewTooManyRequests("provider connection test rate limit exceeded; retry later")
-	apperrors.WithRetryAfterSeconds(err, seconds)
-	apperrors.WithRetryable(err, true)
+	// WithRetryAfterSeconds/WithRetryable mutate the same *Error and return it
+	// for builder-style chaining; assign the results to make the handling
+	// explicit rather than discarding the returned error value.
+	err = apperrors.WithRetryAfterSeconds(err, seconds)
+	err = apperrors.WithRetryable(err, true)
 	return err
 }

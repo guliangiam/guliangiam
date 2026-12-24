@@ -87,6 +87,22 @@ func classifyProbeError(result *TestConnectionResult, err error) {
 			result.Category = ProbeCategoryUnreachableTimeout
 			result.ReasonCode = ProbeReasonNetworkUnreachable
 			return
+		case apperrors.CodeNotFound, apperrors.CodeConflict, apperrors.CodeInternal,
+			apperrors.CodeUnimplemented, apperrors.CodeAlreadyExists, apperrors.CodeQuotaExceeded,
+			apperrors.CodeAccountLocked, apperrors.CodePasswordExpired,
+			apperrors.CodePasswordChangeRequired, apperrors.CodeMfaRequired,
+			apperrors.CodeInvitationUsed, apperrors.CodeInvitationExpired, apperrors.CodeGone,
+			apperrors.CodeUnprocessableEntity, apperrors.CodeRequestEntityTooLarge,
+			apperrors.CodeUnsupportedMediaType, apperrors.CodePreconditionFailed,
+			apperrors.CodePreconditionRequired, apperrors.CodePaymentReceiptStorageFailed,
+			apperrors.CodePaymentVerificationFailed, apperrors.CodePaymentRefundExceedsBalance,
+			apperrors.CodePaymentRefundRequired, apperrors.CodePaymentChannelUnavailable,
+			apperrors.CodePaymentChannelConfigInvalid, apperrors.CodePaymentChannelNotActivated,
+			apperrors.CodePaymentConsistencyMismatch, apperrors.CodePaymentInvalidTransition:
+			// The remaining codes (resource/conflict/internal, account and MFA
+			// state, payment domain, ...) carry no upstream connection posture.
+			// Leave Category unset so the timeout and message classifiers below
+			// keep owning the generic degradation path.
 		}
 	}
 
@@ -228,6 +244,12 @@ func isTimeoutError(err error) bool {
 	return false
 }
 
+// probeSummaryConnectionTestFailed is the last-resort operator-facing summary
+// and fallback result.Error for a failed probe that yields no finer
+// classifiable signal. The classifier and both probe entry points in this
+// package share this single stable string.
+const probeSummaryConnectionTestFailed = "provider connection test failed"
+
 func defaultProbeSummary(result *TestConnectionResult) string {
 	switch result.Category {
 	case ProbeCategoryOK:
@@ -251,6 +273,6 @@ func defaultProbeSummary(result *TestConnectionResult) string {
 	case ProbeCategoryStructuralOnly:
 		return "configuration structure is valid but no real connection was verified"
 	default:
-		return "provider connection test failed"
+		return probeSummaryConnectionTestFailed
 	}
 }
