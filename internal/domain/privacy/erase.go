@@ -31,14 +31,14 @@ func PlanErase(targets []EraseTarget, retentions []RetentionItem) (EraseScope, e
 	if len(targets) == 0 {
 		return EraseScope{}, apperrors.NewWithMeta(apperrors.CodeUnprocessableEntity,
 			"at least one erase target is required",
-			map[string]any{"field": "targets"})
+			newMeta("targets").Meta())
 	}
 	retained := make(map[string]RetentionItem, len(retentions))
 	for _, retention := range retentions {
 		if retention.Category == "" || retention.LegalBasis == "" {
 			return EraseScope{}, apperrors.NewWithMeta(apperrors.CodeUnprocessableEntity,
 				"retention category and legalBasis are required",
-				map[string]any{"field": "retentions"})
+				newMeta("retentions").Meta())
 		}
 		retained[retention.Category] = retention
 	}
@@ -48,13 +48,13 @@ func PlanErase(targets []EraseTarget, retentions []RetentionItem) (EraseScope, e
 		if target.Category == "" || target.TargetID == "" {
 			return EraseScope{}, apperrors.NewWithMeta(apperrors.CodeUnprocessableEntity,
 				"erase target category and targetId are required",
-				map[string]any{"field": "targets"})
+				newMeta("targets").Meta())
 		}
 		if retention, ok := retained[target.Category]; ok {
 			if retention.Blocks {
 				return EraseScope{}, apperrors.NewWithMeta(apperrors.CodeConflict,
 					"erasure is blocked by a legal retention obligation",
-					map[string]any{"field": "category", "category": target.Category, "legalBasis": retention.LegalBasis})
+					newMeta("category").Category(target.Category).LegalBasis(retention.LegalBasis).Meta())
 			}
 			if !seenRetain[retention.Category] {
 				scope.Retain = append(scope.Retain, retention)
@@ -67,7 +67,7 @@ func PlanErase(targets []EraseTarget, retentions []RetentionItem) (EraseScope, e
 	if len(scope.Erase) == 0 {
 		return EraseScope{}, apperrors.NewWithMeta(apperrors.CodeConflict,
 			"no erasable data remains after retention obligations",
-			map[string]any{"field": "targets"})
+			newMeta("targets").Meta())
 	}
 	return scope, nil
 }

@@ -11,16 +11,17 @@ import (
 )
 
 func TestNotificationSecretPairs(t *testing.T) {
-	pairs := notificationSecretPairs(map[string]any{
+	raw := []byte(`{
 		"host":             "smtp.example.com",
 		"port":             587,
 		"password":         "smtp-password",
 		"clientSecret2":    "push-secret-2",
 		"app_secret":       "wechat-secret",
 		"emptySecret":      "",
-		"nested":           map[string]any{"apiKey": "nested"},
-		"credentialNumber": 42,
-	})
+		"nested":           {"apiKey": "nested"},
+		"credentialNumber": 42
+	}`)
+	pairs := notificationSecretPairs(raw)
 	require.Len(t, pairs, 3)
 	// Sorted by key so operator output and failure queues are stable.
 	assert.Equal(t, "app_secret", pairs[0].Name)
@@ -31,7 +32,7 @@ func TestNotificationSecretPairs(t *testing.T) {
 
 func TestNotificationSecretPairs_EmptyConfig(t *testing.T) {
 	assert.Empty(t, notificationSecretPairs(nil))
-	assert.Empty(t, notificationSecretPairs(map[string]any{"host": "h"}))
+	assert.Empty(t, notificationSecretPairs([]byte(`{"host":"h"}`)))
 }
 
 func TestNotificationConfigWithoutSecretKeysJSON(t *testing.T) {
