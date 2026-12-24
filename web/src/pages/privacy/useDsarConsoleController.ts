@@ -134,6 +134,13 @@ export function useDsarConsoleController() {
 
   const total = mode === "paged" ? (listQuery.data?.page.total ?? 0) : rows.length;
   const loading = mode === "paged" ? listQuery.isFetching : overdueQuery.isFetching;
+  // GAP-PE-06/J-24：列表查询失败必须呈现可重试的错误状态，而不是让 Table
+  // 静默落入空态（空态只代表“确实没有数据”）。
+  const activeError = mode === "paged" ? listQuery.error : overdueQuery.error;
+  const refetchActive = useCallback(() => {
+    if (mode === "paged") void listQuery.refetch();
+    else void overdueQuery.refetch();
+  }, [mode, listQuery, overdueQuery]);
 
   const openDetail = useCallback((id: string) => {
     setSelectedId(id);
@@ -196,6 +203,8 @@ export function useDsarConsoleController() {
     rows,
     total,
     loading,
+    activeError,
+    refetchActive,
     mode,
     page,
     pageSize,
