@@ -10,7 +10,7 @@
 # - ID 不复用、不改义；path 变化保留同一条目并更新 path，不新增同 ID 条目。
 # - 阶段码集合：GOV/BIZ/REQ/ARC/DBD/DES/ENG/TST/OPS/REL/SEC/ADR。
 version: 1
-updated: '2026-12-20'
+updated: '2026-12-24'
 planned: []
 active:
 - id: GL-IAM-ADR-000
@@ -199,7 +199,7 @@ active:
   path: docs/adr/ADR-045-notification-channel-orchestration.md
 - id: GL-IAM-ADR-046
   stage: ADR
-  title: P0 开箱体验、Decision Closure Register 与 P1 首批切片时序裁决
+  title: P0 开箱体验、Closure Register（CLR 关闭登记册）与 P1 首批切片时序裁决
   path: docs/adr/ADR-046-p0p1-delivery-scope-and-closure-register.md
 - id: GL-IAM-ARC-001
   stage: ARC

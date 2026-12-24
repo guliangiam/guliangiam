@@ -1,7 +1,7 @@
 ---
 doc_id: GL-IAM-ADR-045
 title: 通知渠道编排：事件键策略、模板版本化与租约投递
-version: 1.0.2
+version: 1.1.0
 status: draft
 owner: 架构负责人
 approver: null
@@ -16,11 +16,28 @@ classification: internal
 
 | 版本 | 日期 | 角色 | 修改说明 | 评审/批准 |
 |---|---|---|---|---|
+| 1.1.0 | 2026-12-24 | 文档工程师（依据 J-07/J-09/JD-04、RL-005 与联合评审 06 终稿 §12） | 按当前代码实现做分段现状勘误：租约领取/`SKIP LOCKED`/退避/死信/回收、8 态投递状态机、11 个指标族、密钥子表与掩码 DTO **机制已落地**，更正 1.0.x 中“均未落地/无租约/无 SKIP LOCKED”的过期现在时表述（原表述仅对立项基线 `9b93ddaf` 成立）；同时如实保留频控生产空装配、PG18 并发/故障注入证据缺失、IM 两段绑定与外部渠道未联调、`/api/v1/messages/*` 旁路仍在等缺口。不改变 D1–D8 目标决策；**status 仍为 draft、approver 仍为 null**：DBA 2026-12-20 专项评审仅覆盖数据库补充裁定，不构成 ADR 整体架构批准（JD-04，不得据此记 approved） | 待评审（架构负责人；2026-12-24 联合评审仅签署整改依据，非发布批准） |
 | 1.0.0 | 2026-12-20 | 架构负责人 | 建立通知渠道策略、模板版本化与租约投递的决策基线 | 待评审 |
-| 1.0.1 | 2026-12-20 | DBA/架构 | 追加数据库评审补充裁定（承载表、请求级幂等事实表、平台默认行 RLS、不分区、密钥子表），与 DBD-008 评审稿对齐 | 数据库评审通过（DBA） |
+| 1.0.1 | 2026-12-20 | DBA/架构 | 追加数据库评审补充裁定（承载表、请求级幂等事实表、平台默认行 RLS、不分区、密钥子表），与 DBD-008 评审稿对齐 | DBA 数据库专项评审意见已记录（仅覆盖数据库补充裁定；非 ADR 整体批准，status 仍 draft、approver=null，2026-12-24 措辞澄清） |
 | 1.0.2 | 2026-12-22 | 文档工程师 | 纠正合并漏改：本文 ID/H1 恢复为 ADR-045；ADR-041 唯一保留给 querykit 持久层抽象。不改变 D1–D8 与数据库补充裁定的语义；仍为 draft，等待架构评审批准 | 待评审 |
 
-**决策状态：Target**——本 ADR 记录目标决策与分阶段出口。当前代码只具备“用户偏好 × 已启用 Provider 按类型名取第一个”的最小扇出和单副本可运行但不可并发的投递 worker；事件键策略、模板版本、租约领取、退避/死信/重放、频控、绑验证与指标均未落地，详见 DES-017 的差距台账。
+**决策状态：Target（目标决策）；实现成熟度分层见下方「2026-12-24 实现现状分段勘误」**——本 ADR 记录目标决策与分阶段出口。立项时（基线 `9b93ddaf`）代码只具备“用户偏好 × 已启用 Provider 按类型名取第一个”的最小扇出和单副本投递 worker；截至 2026-12-24 取证基线 `677789b2`，可靠投递内核（租约领取、`FOR UPDATE SKIP LOCKED`、退避、死信、过期租约回收、指标）与密钥/掩码改进已落地，但事件键策略全量治理、模板版本化全量迁移、频控生产装配、IM 两段绑定与外部渠道真实联调仍未完成。唯一详细差距台账为 DES-017（§1.1 符合性判定与 §23 现状分层）与 ADR-046 关闭登记册 CLR-02（原 DCR-02，可靠性验证项，未关闭）；其他 ARC/DBD 文档仅保留一句话现状并指向这两处，避免多源漂移。
+
+## 2026-12-24 实现现状分段勘误（Current / Partial / Target，J-07/J-09）
+
+`[代码事实，as-of 677789b2]` 下表取代本文 1.0.0–1.0.2 正文中与之冲突的现在时描述；D1–D8 作为**目标决策**仍然有效。
+
+| 能力层 | 状态 | 代码/契约证据（仓内可解析） |
+|---|---|---|
+| L1 站内信、用户偏好/退订、收件箱与已读 | **Current（可用）** | `internal/app/notifications/`、`internal/app/usernotifications/`；偏好与抑制表 `notification_preferences`/`notification_suppressions`（`contracts/schema/80_governance.yaml`） |
+| 可靠投递内核：租约领取 + `SKIP LOCKED`、退避、死信、回收、8 态状态机 | **Current（机制已落地）；可靠性验证 Partial** | `internal/app/notifications/worker.go`（默认轮询 15s、批量 50、单项超时 15s；租约 TTL=单项超时×批量×安全系数 2 + 1 分钟，`leaseTTL()`；`ReclaimExpired` 回收；`finishDead` 死信；租约丢失结果丢弃）；`internal/infra/postgres/notificationledger/sql.go` 与 `internal/infra/mysql/notificationledger/sql.go:125-131`（事务内 `SELECT ... FOR UPDATE SKIP LOCKED` → UPDATE 加租约 → 回读三步）；`internal/domain/notifications/delivery.go` 八态 `pending/processing/sent/retry_wait/unknown/failed/dead/suppressed` 与终态判定；发布默认 `MaxAttempts: 6`（`publisher.go:159`） |
+| 可观测指标 | **Current（11 个指标族已存在）；SLO 分组 Partial** | `internal/app/notifications/metrics.go`：`notification_publish_total`、`notification_delivery_total`、`notification_delivery_latency_seconds`、`notification_queue_depth`、`notification_lease_reclaimed_total`、`notification_dead_letter_total`、`notification_suppressed_total`、`notification_locale_fallback_total`、`notification_render_source_total`、`notification_unknown_reconciled_total`、`notification_quota_degraded_total`；`contracts/registries/slo.yaml` 仍无通知分组，不得宣称 SLO 已治理（ARC-007 同步勘误） |
+| 密钥与 PII 掩码 | **Partial→Current（机制改善，审计回填仍需核验）** | 密钥独立子表 `notification_provider_secrets` + 掩码 DTO（`XxxSet`/`XxxMasked` 约定）+ 审计回填作业；旧 `config` 明文路径的存量清理以 DBD-008 与加密重加密作业为准 |
+| 频控/配额 | **Partial（生产为空操作装配）** | `internal/bootstrap/wire_domains.go:159-161` 以 `nil, nil` 构造 Publisher；`internal/app/notifications/publisher.go:149-150` 在 limiter 为 nil 时退化为 `NewQuotaLimiter(nil, nil)` 空操作；当前仅租户/渠道配置持久化，**不得宣称限流已生效**（ARC-004 同步勘误） |
+| L2 邮件/短信 Provider | **Partial（配置与发送链路可用，送达不承诺）** | Provider 目录/原生双轨与故障转移 `sendWithFailover` 存在；真实送达率、退信/投诉处理与多 Provider 健康切换缺生产证据 |
+| L3 PG18 并发与故障注入可靠性 | **Partial（机制在，验证证据缺）** | 单副本功能与 MySQL/PG 仓储测试存在；多副本 `SKIP LOCKED` 并发、租约接管、进程崩溃不消耗尝试预算、死信重放的 PG18 故障注入 E2E 证据缺失，状态标注「可靠性验证中」；ADR-046 CLR-02（原 DCR-02）保持 open，不得关闭 |
+| L4 外部渠道（微信/企微/钉钉/飞书/QQ、Webhook/Slack/Teams、IM 两段绑定） | **Target/预览（仅结构与规划）** | 渠道闭集 8 值 `inapp/email/sms/wechat_official/wecom_app/dingtalk/lark/qq`（`ck_notification_channel_kind`，`80_governance.yaml`）；IM 绑定 `verified` 无条件置 true 的旧逻辑仍是待修安全问题（`internal/app/usernotifications/preferences.go`，ARC-005 保留）；外部厂商均未真实联调，UI 入口按发布闸门默认隐藏 |
+| 遗留 `/api/v1/messages/*` 同步旁路 | **Legacy（本发布冻结，不删 API）** | `internal/app/messages/service.go` 不经台账、不享租约/幂等/死信；保留路由与兼容，新增调用应走统一 Publisher；删除/改造须另行批准（JD-02 不删 API） |
 
 ## 背景
 
@@ -28,7 +45,7 @@ classification: internal
 
 - **渠道决策不可表达**：`pickProviderForChannel` 按 `provider_type == channel` 取列表第一个匹配项，没有优先级、权重、健康度与故障切换；同一渠道多个 Provider 时结果由 `created_at DESC` 排序偶然决定。
 - **模板域缺失**：`notifications.template_id` 仅是透传字段，没有任何读取方；标题/正文由各业务用例硬编码（如 `internal/app/users/notify.go`、`internal/app/auth/password_change.go`、`internal/app/usernotifications/handler_outbox.go`），与 `notification-events.yaml` 登记的规范文案已经漂移；渲染只有 `content + "\n\n" + link` 拼接，未读取用户语言。
-- **投递不可并发**：`ListPendingRetries` 是普通 `SELECT ... WHERE status='pending' AND retry_count < 3 ORDER BY created_at ASC LIMIT $1`，无 `FOR UPDATE SKIP LOCKED`、无租约、无 `available_at`，多副本必然重复投递；批次 `context.WithTimeout(60s)` 与单条 10s 超时叠加后，排队尾部的行会被父 ctx 取消并按失败计一次 `retry_count`，把重试预算烧在取消而非真实失败上；`calculateRetryDelay` 已定义但无调用方，退避、死信、重放均不存在。
+- **投递不可并发（立项基线 `9b93ddaf` 时的问题陈述；2026-12-24 复核：可靠内核已落地，见上方勘误表）**：立项时 `ListPendingRetries` 是普通 `SELECT ... WHERE status='pending' AND retry_count < 3 ORDER BY created_at ASC LIMIT $1`，无 `FOR UPDATE SKIP LOCKED`、无租约、无 `available_at`，多副本必然重复投递；批次 `context.WithTimeout(60s)` 与单条 10s 超时叠加后，排队尾部的行会被父 ctx 取消并按失败计一次 `retry_count`，把重试预算烧在取消而非真实失败上；`calculateRetryDelay` 已定义但无调用方，退避、死信、重放均不存在。**【2026-12-24 勘误】** 上述现在时描述已过期：现行 `notification_deliveries` 台账具备事务内 `SKIP LOCKED` 领取、租约 TTL 与过期回收、`available_at` 退避、8 态状态机、最多 6 次尝试与死信；缺口转为 PG18 并发/故障注入证据与频控生产装配，不得再引用本 bullet 论证「无租约/无 SKIP LOCKED」。
 - **凭据与证据不完整**：`notification_providers.config`（JSONB）中的 SMTP `password`、公众号 `app_secret`、`api_key` 等为明文；`access_token` 已由字段加密覆盖（`internal/platform/crypto/reencrypt_job.go` 登记），但同一行的 `config` 未纳入；Provider 审计的 `actor/ip/ua/requestID/traceID` 全部写空串；投递记录对管理员返回原样 `recipient`。
 
 平台设计 `docs/design/infrastructure/platform.md` §8.2 的十一条要求中，按“已成立的具体方面”计数仅五条成立（Provider 类型覆盖、事件登记于注册表、站内信与外部推送分离、收件人敏感分级、日志脱敏目标）；若按整条要求是否全部成立复核，则只有两条完全成立。两组口径的差异与逐条判定见 DES-017 §1.1，本文不重复。
@@ -88,7 +105,7 @@ classification: internal
 
 ## 验证证据
 
-- 代码事实：`internal/app/usernotifications/publish.go`（`pickProviderForChannel`、`renderChannelContent`）、`internal/app/notifications/worker.go`（无租约、`calculateRetryDelay` 无调用方）、`internal/infra/postgres/notifications/sql.go`（`queryListPendingRetries` 无 `SKIP LOCKED`）、`internal/infra/postgres/notificationproviders/mapper.go`（`access_token` 信封加密、`config` 原样解析）、`internal/app/notificationproviders/create.go`（审计 actor/ip/ua/requestID/traceID 传空）、`internal/app/usernotifications/preferences.go`（`Verified: true`）、`internal/app/messages/service.go`（同步直发旁路）。
+- 代码事实（立项基线 `9b93ddaf` 取证；2026-12-24 复核注记见句末）：`internal/app/usernotifications/publish.go`（`pickProviderForChannel`、`renderChannelContent`）、`internal/app/notifications/worker.go`（立项时无租约、`calculateRetryDelay` 无调用方；**现行版本已有租约领取/回收/退避/死信，`SKIP LOCKED` 见 `internal/infra/postgres/notificationledger/sql.go` 与 `internal/infra/mysql/notificationledger/sql.go:125-131`，本节旧取证不再代表当前代码**）、`internal/infra/postgres/notifications/sql.go`（旧 `queryListPendingRetries` 无 `SKIP LOCKED`；新台账查询在 `notificationledger` 包）、`internal/infra/postgres/notificationproviders/mapper.go`（`access_token` 信封加密、`config` 原样解析；密钥子表与掩码 DTO 为后续补强）、`internal/app/notificationproviders/create.go`（审计 actor/ip/ua/requestID/traceID 传空，回填改善待核验）、`internal/app/usernotifications/preferences.go`（`Verified: true` 无条件置真问题仍在，ARC-005 保留）、`internal/app/messages/service.go`（同步直发旁路仍在，本发布冻结为 Legacy）。
 - 契约事实：`contracts/registries/notification-events.yaml` 的 `default_channels` 无序语义、`contracts/registries/outbox.yaml` 的租约/退避/死信参数、`contracts/schema/80_governance.yaml` 的 `notifications`/`notification_providers`/`notification_channel_bindings` 声明。
 - 文档事实：`docs/design/infrastructure/platform.md` §8.2 十一条要求。
 - **未验证边界**：本 ADR 只做静态取证与设计，未运行任何 Go、前端、数据库或外部渠道测试；模板渲染、多副本投递、IM 真实厂商行为、频控与 SLO 均无实测证据。不得据本文宣称任何能力已交付。

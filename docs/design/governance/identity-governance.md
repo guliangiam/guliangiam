@@ -1,7 +1,7 @@
 ---
 doc_id: GL-IAM-DES-008
 title: 关系授权、IGA、JIT、B2B、工作负载、风险与隐私
-version: 1.0.1
+version: 1.1.0
 status: draft
 owner: 身份治理技术负责人
 approver: null
@@ -53,6 +53,7 @@ classification: internal
 
 | 版本 | 日期 | 编制/修改角色 | 修改说明 | 评审/批准 |
 |---|---|---|---|---|
+| 1.1.0 | 2026-12-24 | 身份治理技术负责人（文档工程师代笔，依据 JD-05/JD-06、J-15/J-21 与联合评审 06 终稿 §8/§13） | §8 DSAR 状态叙述由旧稿的多态枚举更正为代码现行**五态**模型（`received/verifying/in_progress/fulfilled/rejected`，已同步登记 `state-machines.yaml` 的 `dsar_requests` 聚合，`codegen:false`）；补迁移守卫（erase 7 天冷静期内仅可撤回、期内禁止 fulfilled 冲突 409、终态写 `closed_at`、驳回理由必填）与「未来扩展未承诺」段；写明 **7 天冷静撤回窗口（代码硬常量 `CoolingWindow`，仅 erase 进入 `in_progress` 起算）与 30 天处置 SLA（`SLABudget`，创建起算、超期仅告警）双时钟独立**，不新增对外「7 天可撤回」承诺（待产品/法务书面确认）；提交前按 08 代码差距报告更正 `dsar_events.action` 集合（`created` 替代 `received`），并区分 `received→verifying` 现行迁移边与尚未实现的受理核验目标（GAP-D-01/D-04）。不改变其余章节设计结论；status 仍为 draft、approver 仍为 null | 待评审 |
 | 1.0.1 | 2026-12-24 | 身份治理技术负责人（文档工程师代笔） | front matter `downstream` 增加 SEC-006（撤权传播矩阵，含 JML/SCIM 离职撤权与 SSF/CAEP 对账口径）引用并闭合双向追溯；仅登记下游规格导航，不改变本文既有设计结论 | 待评审 |
 | 1.0.0 | 2026-12-13 | 身份治理技术负责人 | 建立 ReBAC、IGA/JIT/PAM、JML、B2B、Workload、风险、隐私与 Actions 的域设计 | 待评审 |
 
@@ -265,7 +266,31 @@ RISK-013/014 的哈希链、锚定、WORM 归档、验证和受控重链由 [平
 
 ## 8. 隐私、同意、DSAR 与数据权利
 
-`internal/app/privacy/` 提供访问/更正、冻结、擦除、可携、撤回同意等 DSAR 工作台及同意记录。请求创建时核验主体、租户、合法处理依据、请求范围和身份；代理人请求还需授权证明。状态机记录 submitted、验证、处理中、等待外部依赖、部分完成、完成、拒绝/例外等实际状态，具体枚举以代码和注册表为准，不能把“已提交”当成权利已履行。
+`internal/app/privacy/` 提供访问/更正、冻结、擦除、可携、撤回同意等 DSAR 工作台及同意记录。请求创建时核验主体、租户、合法处理依据、请求范围和身份；代理人请求还需授权证明。
+
+### 8.1 DSAR 状态机（现行权威：五态，2026-12-24 勘误）
+
+`[代码事实]` 现行实现只有五个状态（`internal/domain/privacy/dsar.go` 状态常量与 `transitions` 迁移表；前端镜像 `web/src/pages/privacy/dsar-model.ts` 的 `BASE_TRANSITIONS`），并已登记于 [state-machines.yaml](../../../contracts/registries/state-machines.yaml) 的 `dsar_requests` 聚合（`codegen: false`，运行行为以手写领域代码为准，合法值域以 `contracts/schema/80_governance.yaml` 的 `ck_dsar_requests_state` CHECK 为准）：
+
+```text
+received ──► verifying ──► in_progress ──► fulfilled（终态）
+                  │              │
+                  └──► rejected ◄─┘        （rejected 终态，必须带 rejectionReason）
+```
+
+| 当前态 | 允许目标态 | 守卫（代码事实） |
+|---|---|---|
+| `received` | `verifying` | `[代码事实]` 迁移表声明该边，`TransitionTo` 仅执行通用迁移、理由/终态与 `Validate` 校验；主体、合法依据、请求范围、代理人证明等受理字段/守卫尚未实现（GAP-D-04）。完整受理核验是 `[目标设计]`，不得写成现行守卫 |
+| `verifying` | `in_progress`、`rejected` | `[代码事实]` 迁移表允许进入处置或驳回；`verifying→rejected` 必须带非空 `rejection_reason`。“核验通过”所需的完整受理要素仍属目标设计 |
+| `in_progress` | `fulfilled`、`rejected` | 仅 `erase` 请求受冷静期守卫（见 8.2）；`→rejected` 仅限 erase 在冷静期内的主体撤回；`→fulfilled` 在 erase 冷静期结束前返回 409 |
+| `fulfilled` | 无出边（终态） | 同事务写 `closed_at` |
+| `rejected` | 无出边（终态） | 同事务写 `closed_at`；`rejection_reason` 必填 |
+
+不变量：终态必须有 `closed_at`、非终态不得有 `closed_at`（`ck_dsar_requests_closed`）；`rejected` 必须有理由且其他状态不得携带理由；六类请求为 `access/rectify/freeze/erase/portability/withdraw_consent`（`ck_dsar_requests_type`）；`dsar_events` 只追加，其 `action` 值域为 `created/verifying/in_progress/fulfilled/rejected`（`ck_dsar_events_action`），其中 `created` 对应请求创建事件并替代状态名 `received`，并非与五态完全同名。不能把“已提交（`received`）”当成权利已履行。
+
+**未来扩展（未承诺，不得在文档或 UI 写成现行能力）**：旧稿曾出现 `submitted`、等待外部依赖（`waiting_external_dependency`）、部分完成（`partially_completed`）、例外（`exception`）等多态枚举，它们**不是**现行状态。当前“部分失败不得关闭请求”的承载方式是**保持 `in_progress` + 只追加事件/失败子记录与尝试审计**，不新增 `partially_completed` 状态；等待外部依赖与例外态在出现真实跨系统处置需求，并完成 Schema/迁移、状态机注册、AC 与测试批准前不得进入枚举（JD-05）。
+
+`[目标设计]` 下方时序描述完整 DSAR 处置链（含法律保全、Worker、检查点、派生系统编排与证据包）；现行代码仅实现五态聚合、基础请求/迁移、部分导出与擦除复核切片，图中全部编排和受理要素尚未端到端落地，未验证项不得写成已具备。
 
 ```mermaid
 sequenceDiagram
@@ -293,6 +318,15 @@ sequenceDiagram
 访问/可携导出包含清单、数据字典、格式、校验和和短期加密下载；生成、下载和重复下载均审计。更正不得改写审计历史，应以新值和更正记录处理。擦除先使认证材料失效，再匿名化邮箱/手机/姓名/地址/外部 subject 和自由文本标识，处理唯一登录键、搜索、缓存、对象存储、通知和导出副本。订单、支付、计量和审计依法保留时只保留必要事实、匿名主体引用和完整链，不能物理删行导致断链。
 
 `internal/app/idv/` 的证件识别和实名核验是独立于登录的处理流程。它按 verify flow、Provider 结果、动作和 subject_ref 保存必要状态，证件图像、OCR 原文、地址和人脸材料不进入普通用户资料、审计 diff 或应用日志；访问、下载、保留和删除需单独授权并随 DSAR/同意撤回联动。实名通过不自动建立会话、不自动授予角色，也不等同于 NCI 网络身份核验。
+
+### 8.2 双时钟口径：7 天冷静撤回窗口与 30 天处置 SLA（JD-06）
+
+`[代码事实]` DSAR 现行实现存在两个**互相独立、不得相加或互相替代**的时钟（`internal/domain/privacy/dsar.go` 常量与 `TransitionTo` 守卫；取证基线 `677789b2`，原评审基线 `3e27e98e` 同文件无差异）：
+
+1. **冷静期 `CoolingWindow = 7 × 24h`（硬编码常量）**：**仅**对 `request_type=erase` 的请求，在其进入 `in_progress` 时写入 `cooling_until = now + 7d`。冷静期内该 erase 请求允许 `in_progress → rejected`（数据主体撤回，全程审计）；冷静期结束前禁止 `in_progress → fulfilled`，违反返回 409 Conflict（“cooling window is still open”）；冷静期结束后撤回边同样关闭，只能继续处置完成。非 erase 类型不适用该撤回边，其驳回发生在 `verifying → rejected`。
+2. **处置 SLA 预算 `SLABudget = 30 × 24h`**：请求创建时即写 `sla_due_at = created_at + 30d`，覆盖全部六类请求；超期且未终结时 `IsOverdue` 只产生 `sla_overdue` 事件/运维告警，**不改变状态、不触发自动迁移**。
+
+> **对外承诺边界（未决，不得由本文档代签）**：7 天是现行代码中的操作规则（前端 `dsar-model.ts` 门禁与中英文案已镜像存在），但其是否构成对数据主体的**对外承诺**、适用哪些法域与请求类型，仍待产品负责人与法务/隐私负责人书面确认（JD-06）。确认前，隐私告知、客服话术与发布材料只描述法定权利与 30 天响应口径，**不新增“7 天可撤回”的对外承诺**；书面确认后再统一回写本文、PRIV 需求、AC-PRIV-002 与隐私文案。另：`dsar.go` 顶部注释引用的 `design/privacy §3/§4` 路径在仓内不存在，属失效注释，修正走代码 PR（J-21），本批文档不代改代码。
 
 当前 30 天是需求/生命周期处置目标，不是所有法域的法定期限。`[外部输入]` 法务/隐私负责人须确认适用法域、未成年人、跨境、同意和保留例外。PRIV-009 的国密能力缺失拒绝启用，PRIV-010 的区域驻留仍受 region guard 默认 observe、控制面和真实拓扑缺口限制；不能仅凭 DSAR 页面或 region 字段宣称合规。
 

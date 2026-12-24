@@ -1,7 +1,7 @@
 ---
 doc_id: GL-IAM-ARC-009
 title: 技术选择理由与 ADR 索引
-version: 1.2.0
+version: 1.3.0
 status: draft
 owner: 架构负责人
 approver: null
@@ -26,6 +26,7 @@ classification: internal
 
 | 版本 | 日期 | 编制/修改角色 | 修改说明 | 评审/批准 |
 |---|---|---|---|---|
+| 1.3.0 | 2026-12-24 | 文档工程师 | 同步 ADR-045 通知簇实现分层与 CLR 更名（原 DCR 关闭登记册；OAuth DCR 保持 RFC 7591 本义）；CLR-02 等未关闭项不写成已完成 | 待评审（07c 仅授权整改，非批准） |
 | 1.0.0 | 2026-12-13 | 架构负责人 | 汇总当前技术取舍、重评触发器和 ADR-001 至 ADR-040 | 待评审 |
 | 1.1.0 | 2026-12-20 | 架构负责人 | 索引新增通知渠道编排决策（当时文件误标 ADR-041，后续在 1.2.0 纠正为 ADR-045） | 待评审 |
 | 1.2.0 | 2026-12-22 | 文档工程师 | 纠正 ADR-041/045 索引：ADR-041 唯一归属 querykit，通知编排归属 ADR-045；新增 ADR-046 与 Decision Closure Register，登记 P0/P1、Plan A C1–C5/G1–G5、ACR-11/12 的状态与时序 | 待评审 |
@@ -79,22 +80,24 @@ classification: internal
 | [ADR-019](../../docs/adr/ADR-019-distributed-rate-limit.md) | Redis + Lua 分布式限流 | Current/Target：多实例与 Redis 故障演练 |
 | [ADR-020](../../docs/adr/ADR-020-slo-error-budget.md) | SLO 与错误预算 | Current/Target：看板和连续 L1/L2 测量 |
 
-## Decision Closure Register（2026-12-22 回写）
+## Closure Register（CLR 关闭登记册，2026-12-22 以 DCR 名回写，2026-12-24 更名）
+
+> 术语（JD-09）：本登记册现称 **CLR（Closure Register，关闭登记册；原 DCR，Decision Closure Register）**，行编号 CLR-01…CLR-10（原 DCR-01…DCR-10）；仓内 **DCR 裸缩写仅保留给 OAuth 动态客户端注册（RFC 7591/7592）**，两者无关。
 
 本节是 P0/P1 架构设计的受控闭环登记，不替代 `contracts/registries/open-items.yaml`，也不提前关闭 AC 或开放项。状态口径：**未关闭**表示缺实现/测试/批准证据；**已裁决**表示产品或架构方向已记录，但实施与验收仍按对应 AC/开放项执行。
 
 | 编号 | 主题 | 当前裁决/状态 | 剩余证据或下一步 |
 |---|---|---|---|
-| DCR-01 | Plan A 折叠 C1–C5、G1–G5 | 未关闭；C2 仍冻结于 G1–G5 清障；P0/P1 Schema 需求不搭车折叠 | 完成 G1–G5、C2 重基线、C5 三变量与折叠演练；三变量随 W-13/C5 登记 |
-| DCR-02 | 通知一期 | 未关闭；8 渠道、V34 表、`FOR UPDATE SKIP LOCKED`、租约回收/fencing、worker/reconcile 测试已有代码事实 | 干净 PG18 并发、租约、死信、重放证据；DES-017/ADR-045 保持 draft |
-| DCR-03 | ADR-019 Redis/Lua 限流 | 未关闭；Redis/Lua、故障语义和 env 已落地 | 多实例、断连演练、阈值、告警和故障注入证据 |
-| DCR-04 | F1/F2/G1–G5 | 未关闭；注意 Phase0 的 F1=scopeauthorizer 测试清理、F2=DSAR 可控时钟，与发布验收 F1–F8 不同编号体系 | 测试确定性、清理隔离库与 G3/G4 证据 |
-| DCR-05 | Provider 测试连接 | 未关闭；端点、用例和五种能力模式已存在 | 分级契约、未保存临时凭据测试、SSRF/超时/频控/审计加固、DES-016 批准、128 kind 矩阵 |
-| DCR-06 | 品牌与登录配置 | 部分落地；`login-config` 聚合端点仍未证实 | D11/G10 排 B5/P2；不得把分散配置页宣称为聚合完成 |
-| DCR-07 | 账号中心 | IA 已落地；字段策略产品化、会话踢出、绑定保护未关闭 | P1-A1/A3、绑定保护与字段策略矩阵 |
-| DCR-08 | 发布 F7/F8 | 未关闭；基线 `1a8d1d94` 含声称修复的提交，但本批未在干净 PG/隔离环境复跑 | 完整克隆、隔离 PG/Redis、F7/F8 复跑与发布验收报告更新 |
-| DCR-09 | 数据库接管 G1–G15 | 进行中；折叠只重基线结构，不自动关闭运行、方言或证据项 | 按 DBD/open-items 逐项复验，不批量关闭 |
-| DCR-10 | 文档门禁 G1–G8 | 本批落地 W-01…W-09 的文档与 doc-id 盲区加固；W-10…W-15 随实现/运维交付 | 跑 doc-ids/links/anchors/reciprocity/AC/RTM/SDLC/生成物门禁；W-10/W-11/W-13/W-14 不抢跑 |
+| CLR-01 | Plan A 折叠 C1–C5、G1–G5 | 未关闭；C2 仍冻结于 G1–G5 清障；P0/P1 Schema 需求不搭车折叠；仓库根折叠过程稿已加「被 V35 超越、禁止直接执行」横幅（J-08） | 完成 G1–G5、C2 重基线、C5 三变量与折叠演练；三变量随 W-13/C5 登记 |
+| CLR-02 | 通知一期 | 未关闭；8 渠道、V34/V35 通知结构、`FOR UPDATE SKIP LOCKED`、租约回收/fencing、死信、11 指标、worker/reconcile 测试已有代码事实；频控生产为空操作装配（J-07/J-09 勘误） | 干净 PG18 并发、租约、死信、重放证据；频控生产装配与 AC；DES-017 §23/ADR-045 保持 draft，本项不关闭 |
+| CLR-03 | ADR-019 Redis/Lua 限流 | 未关闭；Redis/Lua、故障语义和 env 已落地 | 多实例、断连演练、阈值、告警和故障注入证据 |
+| CLR-04 | F1/F2/G1–G5 | 未关闭；注意 Phase0 的 F1=scopeauthorizer 测试清理、F2=DSAR 可控时钟，与发布验收 F1–F8 不同编号体系 | 测试确定性、清理隔离库与 G3/G4 证据 |
+| CLR-05 | Provider 测试连接 | 未关闭；端点、用例和五种能力模式已存在 | 分级契约、未保存临时凭据测试、SSRF/超时/频控/审计加固、DES-016 批准、128 kind 矩阵 |
+| CLR-06 | 品牌与登录配置 | 部分落地；`login-config` 聚合端点仍未证实 | D11/G10 排 B5/P2；不得把分散配置页宣称为聚合完成 |
+| CLR-07 | 账号中心 | IA 已落地；字段策略产品化、会话踢出、绑定保护未关闭 | P1-A1/A3、绑定保护与字段策略矩阵 |
+| CLR-08 | 发布 F7/F8 | 未关闭；基线 `1a8d1d94` 含声称修复的提交，但本批未在干净 PG/隔离环境复跑 | 完整克隆、隔离 PG/Redis、F7/F8 复跑与发布验收报告更新 |
+| CLR-09 | 数据库接管 G1–G15 | 进行中；折叠只重基线结构，不自动关闭运行、方言或证据项 | 按 DBD/open-items 逐项复验，不批量关闭 |
+| CLR-10 | 文档门禁 G1–G8 | 2026-12-24 第一批文档纠错落地 DSAR 状态机登记、通知簇勘误、CLR 术语、幽灵 SHA 映射、版本秩序与导航补全；W-10…W-15 随实现/运维交付 | 跑 doc-ids/SDLC/links/anchors/ac-anchors/reciprocity/facts/RTM/生成物 9 门禁；W-10/W-11/W-13/W-14 不抢跑 |
 | ACR-11 | 演示数据机制 | **已裁决**：方案甲＝独立可选数据集 + 混合加载器；静态主数据与真实接口场景链分离 | compose `demo` profile、demo-init、安全闸门、`make demo`/`demo-reset` 与 W-12/W-14 |
 | ACR-12 | P0-5 范围与身份 | **已裁决**：Webhook/Slack/Teams 并入 P0，C2 后首个 `structure:V2`；管理面通知 Webhook ≠ 用户个人 IM 绑定 | P0-5a 证据、渠道枚举/结构变更、契约注册表和真实外部联调 |
 
@@ -128,8 +131,8 @@ P0/P1 与 Plan A 的先后顺序、排除项和 ACR 细节以 [ADR-046](../../do
 | [ADR-042](../../docs/adr/ADR-042-error-code-single-source.md) | 错误码单一源 | Current/Target |
 | [ADR-043](../../docs/adr/ADR-043-provider-fields-permission-keys.md) | Provider 字段与权限键 | Current/Target/Open |
 | [ADR-044](../../docs/adr/ADR-044-branding-sanitization-scope.md) | 租户品牌定制 | Target/Open |
-| [ADR-045](../../docs/adr/ADR-045-notification-channel-orchestration.md) | 通知渠道编排与租约投递 | Target：事件键策略、模板版本、租约/退避/死信、IM 绑验证均为目标态，见 DES-017/DBD-008 |
-| [ADR-046](../../docs/adr/ADR-046-p0p1-delivery-scope-and-closure-register.md) | P0/P1 范围、DCR 与时序裁决 | Target/Open：文档裁决已登记，实施与 AC 证据未完成 |
+| [ADR-045](../../docs/adr/ADR-045-notification-channel-orchestration.md) | 通知渠道编排与租约投递 | Target 决策 + 分段实现现状（2026-12-24 勘误）：租约/`SKIP LOCKED`/退避/死信/11 指标与密钥子表机制已落地（可靠性验证中），事件键全量治理、模板版本迁移、频控生产装配、IM 两段绑定与外部渠道联调仍为 Target/Open；唯一详细现状见 DES-017 §23 与 ADR-045 1.1.0，DBD-008 仍 in_review |
+| [ADR-046](../../docs/adr/ADR-046-p0p1-delivery-scope-and-closure-register.md) | P0/P1 范围、CLR（原 DCR）关闭登记册与时序裁决 | Target/Open：文档裁决已登记，实施与 AC 证据未完成 |
 
 ## 新增或替代 ADR 的规则
 

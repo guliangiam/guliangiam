@@ -1,7 +1,7 @@
 ---
 doc_id: GL-IAM-ARC-005
 title: 信任边界、认证授权、租户与密钥审计架构
-version: 1.1.1
+version: 1.2.0
 status: draft
 owner: 架构负责人
 approver: null
@@ -33,6 +33,7 @@ classification: internal
 
 | 版本 | 日期 | 编制/修改角色 | 修改说明 | 评审/批准 |
 |---|---|---|---|---|
+| 1.2.0 | 2026-12-24 | 文档工程师 | 按 J-07/J-09 更新通知密钥子表、凭据掩码、审计与 IM 绑定现状；保留第三方 IM 绑定无条件 `verified=true` 等风险，不把专项 DBA 技术意见写成文档批准 | 待评审（07c 仅授权整改，非批准） |
 | 1.0.3 | 2026-12-19 | 文档工程师 | front matter 补反向 upstream/downstream 引用，闭合 B1 双向闭包；无正文语义变更（DES-013 批次 B1） | 待评审 |
 | 1.0.0 | 2026-12-13 | 架构负责人 | 重建可信租户、授权链、会话密钥、支付 AI 与审计边界 | 待评审 |
 | 1.0.1 | 2026-12-19 | 架构负责人 | 移除未入库的过程证据引用，改为文字说明，不影响结论语义 | 待评审 |
@@ -109,9 +110,9 @@ OAuth2/OIDC 实现覆盖授权码、PKCE、state/nonce、refresh rotation 与 re
 
 支付回调必须验证渠道签名、时间戳/重放、商户与订单绑定、金额币种和状态机；主动查询与对账用于处理未知状态，不能把 dummy 网关或测试回调当真实渠道验收。AI 数据面必须校验 AI API Key、租户、模型路由、配额和用量；provider 管理密钥只由服务端使用，流式错误与用量记录不得把上游 Authorization、提示词或敏感响应写入普通日志。MCP/工具调用与 Identity Actions 需额外的执行权限、网络出口和资源限制，不能因有管理配置页就视为沙箱逃逸验收完成。
 
-**通知渠道的附加边界。** `[代码事实]` 通知 Provider 的 `access_token` 已由字段加密覆盖并登记到轮换清单（`internal/platform/crypto/reencrypt_job.go`），但同一行的 `config` JSONB 中仍可能保存 SMTP 口令、公众号 `app_secret` 与第三方 `api_key` 明文；投递台账对管理员接口原样返回收件人地址；Provider 审计的 actor/ip/ua/request_id/trace_id 写入空串。第三方 IM 渠道绑定当前由应用无条件写 `verified=true`（`internal/app/usernotifications/preferences.go`），使“用户自称的外部身份”被当作已验证事实，存在把消息投递到他人 openid/UserID 的越权风险。
+**通知渠道的附加边界。** `[2026-12-24 勘误，as-of 677789b2]` 通知凭据与掩码已做一轮补强：新增 Provider 密钥独立子表 `notification_provider_secrets`（一列一个信封，配合 `internal/platform/crypto/reencrypt_job.go` 轮换）、读取投影采用 `XxxSet` + `XxxMasked` 掩码 DTO、审计回填作业改善了 actor/ip/ua/request_id/trace_id 空串问题；但旧 `notification_providers.config` JSONB 中的 SMTP 口令、公众号 `app_secret`、第三方 `api_key` 明文存量是否全部迁移/清明，仍以加密重加密作业完成证据与 DBD-008 为准，本批不宣称已全部回填，投递台账收件人掩码的接口覆盖仍需按 AC-NOTIF 复核。**仍然成立的高风险问题**：第三方 IM 渠道绑定由应用无条件写 `verified=true`（`internal/app/usernotifications/preferences.go` 的 `UpsertChannelBinding`），使“用户自称的外部身份”被当作已验证事实，存在把消息投递到他人 openid/UserID 的越权风险；两段式验证尚未落地（J-07/J-09 保留项）。
 
-`[目标设计]` 通知域按以下边界收敛：凭据与参数分区（secret 只进加密列或独立 secret 引用，`config` 只放非敏感参数）；读取投影统一为 `XxxSet` + `XxxMasked`；收件人、openid/userid 在管理面与日志中一律掩码；绑定改为两段式验证，`verified` 只能由验证结果写入且绑定按租户隔离、跨租户 404；管理写操作审计必须携带请求上下文。详细控制点与验收见 [DES-017](../design/infrastructure/notification.md) 与 AC-NOTIF-006/007/008；在实现前不得把通知描述为“凭据已加密”或“绑定已校验”。
+`[目标设计]` 通知域按以下边界继续收敛：凭据与参数分区（secret 只进加密列或独立 secret 引用，`config` 只放非敏感参数）；读取投影统一为 `XxxSet` + `XxxMasked`；收件人、openid/userid 在管理面与日志中一律掩码；绑定改为两段式验证，`verified` 只能由验证结果写入且绑定按租户隔离、跨租户 404；管理写操作审计必须携带请求上下文。当前实现分层与证据见 [DES-017](../design/infrastructure/notification.md) §23 与 [ADR-045](../adr/ADR-045-notification-channel-orchestration.md) 1.1.0 勘误表，验收见 AC-NOTIF-006/007/008；在 IM 两段绑定与存量密钥清理取证完成前，不得把通知描述为“凭据已全部加密”或“绑定已校验”。
 
 ## 安全验收映射与残余风险
 

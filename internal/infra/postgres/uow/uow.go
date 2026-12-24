@@ -544,7 +544,7 @@ func (u UnitOfWork) UserNotifications() usernotifications.Repository {
 	return usernotificationrepo.NewRepository(u.db)
 }
 
-// 通知投递台账（DES-010 / ADR-041 / V34）。六个仓储共享同一个 DBTX，
+// 通知投递台账（DES-017 / ADR-045 / V34）。六个仓储共享同一个 DBTX，
 // 因此收件箱、台账、尝试明细与事件事实可以在同一事务内提交或整体回滚。
 func (u UnitOfWork) NotificationEvents() notifications.EventRepository {
 	return notificationledger.New(u.db).Events()

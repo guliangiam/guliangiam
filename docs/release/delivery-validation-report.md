@@ -1,7 +1,7 @@
 ---
 doc_id: GL-IAM-REL-004
 title: 交付物完整性与最终校验报告
-version: 1.17.0
+version: 1.17.1
 status: draft
 owner: 发布负责人
 approver: null
@@ -29,6 +29,7 @@ classification: internal
 
 | 版本 | 日期 | 编制/修改角色 | 修改说明 | 评审/批准 |
 |---|---|---|---|---|
+| 1.17.1 | 2026-12-24 | 文档工程师 | 按 J-05 澄清外部证据 SHA `8df1442` 的可解析性边界，并补仓内映射提交；不新增交付验证或签署事实 | 待评审（07c 仅授权整改，非批准） |
 | 1.0.0 | 2026-12-13 | 发布经理、研发负责人 | 建立代码、制品、契约、测试、文档和遗留风险的最终交付核对表 | 待评审 |
 | 1.0.1 | 2026-12-19 | 架构负责人 | 移除未入库的过程证据引用 | 待评审 |
 | 1.1.0 | 2026-12-20 | 发布经理（文档工程师代笔） | 按 `F=e62079af` 与最终 HEAD `30378d7d` 重做四维自检，纳入 B0、SEC-001–004、分级问题与分阶段建议 | 待评审 |
@@ -118,7 +119,7 @@ classification: internal
 | OpenAPI/路由 | 780 operations / 565 paths，0 dangling | 契约一致 |
 | 错误契约 | 11 处已改 422，门禁 0 | **已关闭** |
 | 认证/登录 | **已关闭**：SSO-only 口令登录 403（F2），44/46 | `rerun-48579fea`；SEC-003 F-SEC-003-05 |
-| 权限/管理面 | **已关闭**：Casbin p 行对齐，44/46；DB 复验 PASS（7 包、`8df1442`） | `rerun-48579fea`；SEC-003 F1 |
+| 权限/管理面 | **已关闭**：Casbin p 行对齐，44/46；DB 复验 PASS（7 包、`bcceaaa7`（原外部 handoff/DB 复验工作区 SHA `8df1442` 在本仓 git 不可解析；映射与证据边界见本文 2026-12-24 版本行）） | `rerun-48579fea`；SEC-003 F1 |
 | 注册开关 | **已关闭**：`enableSignup=false` 注册 403（F3），44/46 | `rerun-48579fea`；SEC-003/004 |
 | Provider 类型 | **已关闭**：未注册 `providerType` 422（F4），44/46 | `rerun-48579fea`；SEC-003 F-SEC-003-07 |
 | 身份概览 UI | **已关闭**：`Space orientation`（F5），Playwright 24/24 | `rerun-48579fea` |
@@ -152,7 +153,7 @@ classification: internal
 |---|---|---|---|---|
 | P0 | 无 | 未发现已确认的入侵、数据泄露或可直接利用高危 | — | 保持现行禁用/脱敏控制，不以“无 P0”替代证据补齐 |
 | P1 | F-SEC-003-01 | 11 处错误语义已改 422，门禁 0 | **已关闭** | 保持门禁 0 |
-| P1 | F-SEC-003-04（E2E F1） | Casbin p 行已对齐；E2E 44/46；DB 复验 PASS（PG/MySQL，7 包，`8df1442`） | **已关闭** | 保留 DB 回归 |
+| P1 | F-SEC-003-04（E2E F1） | Casbin p 行已对齐；E2E 44/46；DB 复验 PASS（PG/MySQL，7 包，`bcceaaa7`（原外部 handoff/DB 复验工作区 SHA `8df1442` 在本仓 git 不可解析；映射与证据边界见本文 2026-12-24 版本行）） | **已关闭** | 保留 DB 回归 |
 | P1 | F-SEC-003-05（E2E F2） | SSO-only 口令登录 403；E2E 44/46 | **已关闭** | 保持正负用例 |
 | P1 | F7 | `GET /api/v1/privacy/consents` 返回 500（60% 档位扫描） | 待修，未验证根因 | 后端修复后复验该 operation |
 | P2 | F8 | 12 个不存在 UUID：11 个 500、1 个（`actions/{id}/versions`）400，应统一 404 | 待修；400/404 契约需统一 | 修复后复跑 12 个 operation 并加回归 |
@@ -179,18 +180,18 @@ classification: internal
 ## 5. 遗留风险与分阶段建议
 
 1. **阶段 1（F7/F8 修复与 `OPEN-API-126` 收口）**：F7（privacy/consents 500）与 F8（不存在 UUID 应 404）待后端修复后复验；F6 已由 E2E 44/46 + DB 双层复验关闭；OBS-METRICS-01 已关闭（复跑 +1 PASS）；`e7333a0a` 已合入脚本（17 单测、CI/`verify-docs`/Makefile 接线）、`shifted_ptype` 指标与 g 行 `pType:"g"`；`OPEN-API-126` 已按 A+B+C+D 闭环并置 `closed: true`；各部署环境按脚本例行只读核查并留档即可。
-2. **阶段 2（数据面复验）**：备份恢复 PASS（166 表一致），F1 DB 复验 PASS（7 包，`8df1442`），PG 23/23、MySQL 74 包 ok；待补根包变量口径、Redis 语义裁决与国产库验证；继续执行 V1→V33 replay、rollback、startup 四场景、RLS 双租户；MySQL 全矩阵并记录 DBP-15/16。
+2. **阶段 2（数据面复验）**：备份恢复 PASS（166 表一致），F1 DB 复验 PASS（7 包，`bcceaaa7`（原外部 handoff/DB 复验工作区 SHA `8df1442` 在本仓 git 不可解析；映射与证据边界见本文 2026-12-24 版本行）），PG 23/23、MySQL 74 包 ok；待补根包变量口径、Redis 语义裁决与国产库验证；继续执行 V1→V33 replay、rollback、startup 四场景、RLS 双租户；MySQL 全矩阵并记录 DBP-15/16。
 3. **阶段 3（前端与覆盖）**：前端 typecheck/lint/test/build 全量；Playwright route-sweep/page-audit；扩 E2E 到 AI/Commerce/SCIM/SAML，提升 operation 覆盖并明确仍不达 80% 的缺口。
 4. **阶段 4（数据灾备）**：DSAR、备份加密/PITR、跨区域恢复、19 条脱敏例外与 103 表默认策略复核。
 5. **阶段 5（验收与签署）**：在同一候选 commit/digest 上由测试、安全、DBA/SRE、产品签署；未满足项不得以“文档已交付”“44/46 用例通过”或“代码已修复”替代 DB/灾备复验。operation 覆盖 68.97% 未达 80%，不得宣称 80% 已达成。
 
 ## 6. 最终交付结论
 
-**FAIL + NOT_VALIDATED（待 F7/F8 复验、覆盖决策、Redis 断连演练/阈值校准、多方言与扫描）。** 文档完整性与 B0 重签通过；代码结构/契约/错误语义/生成物零差异通过，`gosec` 无新增、`pnpm audit` 0；E2E 44/46、Playwright 24/24，F1–F6 已关闭，F1 的 PG/MySQL 真实库复验 PASS（7 包，`8df1442`），F6 为 E2E + DB 双层 PASS（旧版 `p|p|f6probe|users|read`→`Enforce=false`，新版 `p|f6probe|built-in|users|read`→`Enforce=true`；备份后重存、删除后授权指纹不变、账本未动）。`OPEN-API-126` 已关闭（A+B+C+D 归档、脚本与指标合入并接 CI）；备份恢复演练、Redis（未启动）、GaussDB/KingbaseES、迁移回滚、性能、外部互操作、`govulncheck`/`trivy`/`-race` 与签署未完成，operation 覆盖 538/780 = 68.97%。上述复验与覆盖决策前不得改为 PASS 或“有条件通过”。
+**FAIL + NOT_VALIDATED（待 F7/F8 复验、覆盖决策、Redis 断连演练/阈值校准、多方言与扫描）。** 文档完整性与 B0 重签通过；代码结构/契约/错误语义/生成物零差异通过，`gosec` 无新增、`pnpm audit` 0；E2E 44/46、Playwright 24/24，F1–F6 已关闭，F1 的 PG/MySQL 真实库复验 PASS（7 包，`bcceaaa7`（原外部 handoff/DB 复验工作区 SHA `8df1442` 在本仓 git 不可解析；映射与证据边界见本文 2026-12-24 版本行）），F6 为 E2E + DB 双层 PASS（旧版 `p|p|f6probe|users|read`→`Enforce=false`，新版 `p|f6probe|built-in|users|read`→`Enforce=true`；备份后重存、删除后授权指纹不变、账本未动）。`OPEN-API-126` 已关闭（A+B+C+D 归档、脚本与指标合入并接 CI）；备份恢复演练、Redis（未启动）、GaussDB/KingbaseES、迁移回滚、性能、外部互操作、`govulncheck`/`trivy`/`-race` 与签署未完成，operation 覆盖 538/780 = 68.97%。上述复验与覆盖决策前不得改为 PASS 或“有条件通过”。
 
 | 角色 | 结论/签署 | 日期 | 证据 |
 |---|---|---|---|
-| 研发负责人 | F1–F6 与 `OPEN-API-126` 均已关闭 | 待签署 | `e7333a0a`、`8df1442`；构建、契约、44/46 |
+| 研发负责人 | F1–F6 与 `OPEN-API-126` 均已关闭 | 待签署 | `e7333a0a`、`bcceaaa7`（原外部 handoff/DB 复验工作区 SHA `8df1442` 在本仓 git 不可解析；映射与证据边界见本文 2026-12-24 版本行）；构建、契约、44/46 |
 | 测试负责人 | E2E 44/46；F7/F8 待修（判据 46/46）；覆盖待决策 | 待签署 | TST-004 1.17.0 |
 | 发布经理 | 待签署 | 待填写 | 制品/发布记录 |
 | 安全负责人 | 待 SEC-001–004 复验 | 待签署 | 四份审计 |

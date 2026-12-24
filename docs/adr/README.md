@@ -1,7 +1,7 @@
 ---
 doc_id: GL-IAM-ADR-000
 title: 架构决策记录索引与治理规则
-version: 1.2.0
+version: 1.2.1
 status: draft
 owner: 架构负责人
 approver: null
@@ -16,6 +16,7 @@ classification: internal
 
 | 版本 | 日期 | 编制/修改角色 | 修改说明 | 评审/批准 |
 |---|---|---|---|---|
+| 1.2.1 | 2026-12-24 | 文档工程师 | 同步 ADR-046 名称为 CLR（Closure Register），并统一关闭登记册术语；ADR-045 仍为 draft，本版本行不构成批准 | 待评审（07c 仅授权整改，非批准） |
 | 1.0.0 | 2026-12-13 | 架构负责人 | 按代码与交付证据重建 ADR-001 至 ADR-040 的身份、状态和索引 | 待评审 |
 | 1.0.1 | 2026-12-20 | 架构负责人 | 增补 ADR-041 至 ADR-044 索引行，ADR 编号区间扩至 044 | 待评审 |
 | 1.1.0 | 2026-12-20 | 架构负责人 | 新增 ADR-045 通知渠道编排与租约投递（通知线原 ADR-041 因编号撞车重编号） | 待评审 |
@@ -85,8 +86,8 @@ classification: internal
 | [ADR-043 Provider 字段与权限键](ADR-043-provider-fields-permission-keys.md) | Current/Target/Open | 七分区、`provider-fields.yaml`、`kind_scope` |
 | [ADR-044 租户品牌定制](ADR-044-branding-sanitization-scope.md) | Target/Open | 净化、作用域、CSP、对比度 |
 | [ADR-045 通知渠道编排与租约投递](ADR-045-notification-channel-orchestration.md) | Target | 渠道策略、模板版本、投递可靠性、IM 绑定、DBD-008 |
-| [ADR-046 P0/P1 范围、DCR 与时序裁决](ADR-046-p0p1-delivery-scope-and-closure-register.md) | Target/Open | 开箱体验、ACR-11/12、Plan A 时序、P1 首批切片 |
+| [ADR-046 P0/P1 范围、CLR（原 DCR）关闭登记册与时序裁决](ADR-046-p0p1-delivery-scope-and-closure-register.md) | Target/Open | 开箱体验、ACR-11/12、Plan A 时序、P1 首批切片；术语 JD-09 |
 
 ## 变更与追溯
 
-新决策先分配下一个未使用编号并说明取代关系，不覆盖历史编号。修订已批准 ADR 必须提升版本并保留版本表；若改变安全默认值、删除公开契约或重开已关闭裁决，仍需单独授权。`scripts/gen_traceability.py` 从 `docs/adr` 实际文件推导 ADR 区间并校验集合一致。ADR-045 是通知重构决策，其关联设计为 DES-017、数据模型为 DBD-008；ADR-041 是 querykit 持久层抽象，关联 DBD-006，两者不得混号。ADR-046 承载 P0/P1 范围、Decision Closure Register 摘要、ACR-11/12 以及 P0/P1 与 Plan A C1–C5、F1/F2、G1–G5 的时序。
+新决策先分配下一个未使用编号并说明取代关系，不覆盖历史编号。修订已批准 ADR 必须提升版本并保留版本表；若改变安全默认值、删除公开契约或重开已关闭裁决，仍需单独授权。`scripts/gen_traceability.py` 从 `docs/adr` 实际文件推导 ADR 区间并校验集合一致。ADR-045 是通知重构决策，其关联设计为 DES-017、数据模型为 DBD-008；ADR-041 是 querykit 持久层抽象，关联 DBD-006，两者不得混号。ADR-046 承载 P0/P1 范围、CLR（Closure Register，关闭登记册，原 Decision Closure Register/DCR，JD-09 更名）摘要、ACR-11/12 以及 P0/P1 与 Plan A C1–C5、F1/F2、G1–G5 的时序。

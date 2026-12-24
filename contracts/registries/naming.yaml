@@ -370,3 +370,22 @@ exceptions:
 - table: llm_provider_health
   column: state
   reason: 熔断状态列，历史存量（contracts/schema/75_ai_gateway.yaml）；新表禁止
+
+# ────────────────────────────────────────────────────────────────────────────
+# 缩写消歧（JD-09，2026-12-24 联合评审）
+# 同一缩写在仓内曾承载两个含义，受控文档按下列唯一口径使用；标识符/API/AC
+# 编号不因文档改名而变化（OAuth DCR 仍是协议术语，CLR-NN 仅为登记册行号）。
+# ────────────────────────────────────────────────────────────────────────────
+glossary:
+- term: 关闭登记册
+  abbr: CLR
+  stands_for: Closure Register（原 Decision Closure Register，缩写 DCR）
+  definition: ADR-046/ARC-009 中对 P0/P1、Plan A 与时序裁决的未关闭项/已裁决项闭环登记，行编号 CLR-01…CLR-10（原 DCR-01…DCR-10）。
+  ruling: 2026-12-24 起，“决策关闭登记册”语义统一缩写为 CLR；首次出现写“CLR（Closure Register，关闭登记册；原 DCR，Decision Closure Register）”，其后用 CLR-NN。历史版本表中的 DCR 为曾用名记录，不回改。
+  note: 仅文档/登记册术语改名，不重命名任何代码、API、AC、权限或 i18n 标识符。
+- term: 动态客户端注册
+  abbr: DCR
+  stands_for: Dynamic Client Registration（RFC 7591 注册 / RFC 7592 管理）
+  definition: OAuth 2.0 客户端动态注册与管理协议，见 docs/acceptance-criteria.md AC-TOKEN-013、AC-APP-002 与 docs/design/protocol/protocols.md §14.28。
+  ruling: 本仓 DCR 裸缩写在协议/OAuth/客户端上下文唯一保留给 RFC 7591/7592 动态客户端注册；不得再用 DCR 表示“决策关闭登记册”（后者为 CLR）。
+  note: 协议代码、open-items、surfaces、grant-types 与 AC 中的 DCR 均为本义，禁止全局替换为 CLR。

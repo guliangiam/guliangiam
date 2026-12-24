@@ -1,7 +1,7 @@
 ---
 doc_id: GL-IAM-SEC-003
 title: 功能安全审计
-version: 1.10.0
+version: 1.10.1
 status: draft
 owner: 安全负责人
 approver: null
@@ -26,6 +26,7 @@ classification: internal
 
 | 版本 | 日期 | 编制/修改角色 | 修改说明 | 评审/批准 |
 |---|---|---|---|---|
+| 1.10.1 | 2026-12-24 | 文档工程师 | 按 J-05 澄清 `8df1442` 为外部工作区证据 SHA 并补仓内映射；历史表由 1.7.0 跳至 1.9.0，原始 1.8.0 轨迹缺失，本次不补造历史记录 | 待评审（07c 仅授权整改，非批准） |
 | 1.0.0 | 2026-12-19 | 安全负责人 | 建立功能安全审计的范围、证据入口与结论登记结构 | 待评审 |
 | 1.1.0 | 2026-12-20 | 安全负责人（文档工程师代笔） | 按冻结基线 `F=e62079af` 执行错误契约、迁移与回滚门禁，登记 11 处 400/422 语义不一致与真实回滚缺口 | 待评审 |
 | 1.2.0 | 2026-12-20 | 安全负责人（文档工程师代笔） | 补入 E2E 首轮 42 例结果（37 通过/5 失败）与 F1–F5，更新结论和 OpenAPI operation 覆盖 3.97% | 待评审 |
@@ -51,7 +52,7 @@ classification: internal
 | 错误语义 | `python3 scripts/check-error-semantics.py` | **PASS：0 处不一致**；11 处已改为 422 并补用例（`5146e76b`） | L3 |
 | 生成物零差异 | `bash scripts/check-generated-zero-diff.sh` | **PASS：全部零差异**；初次 7 项为缺 `oxfmt` 假红，安装依赖后消失，真实漂移 0 | L3 |
 | 迁移链 | `bash scripts/check-migrations.sh` | PASS：迁移链完整、账本单一写入者 | L3 |
-| F1 DB 复验 | PG 18.7 + MySQL 8.4.13：4 类历史形状、`p` 4 元/`g` 2 元、`Enforce`；7 包 runner | PASS（`8df1442`）；修复前对照 `missing definition p2`/`invalid policy size 3`；providers 全 PASS | L5 |
+| F1 DB 复验 | PG 18.7 + MySQL 8.4.13：4 类历史形状、`p` 4 元/`g` 2 元、`Enforce`；7 包 runner | PASS（`bcceaaa7`（原外部 handoff/DB 复验工作区 SHA `8df1442` 在本仓 git 不可解析；映射与证据边界见本文 2026-12-24 版本行））；修复前对照 `missing definition p2`/`invalid policy size 3`；providers 全 PASS | L5 |
 | F6 DB 双层复验 | PG + MySQL：旧版 API 写入 1 行错位 → `pg_dump` + 快照备份 → 重存 → 删除；授权指纹比对、迁移账本核对 | **PASS（双层）**：错位行按预期授权重存后 `Enforce` 正确，删除后授权指纹不变，账本未动 | L5 |
 | 回滚独立性 | `bash scripts/dev/check-rollback-independence.sh` | NOT_RUN：脚本要求 `DATABASE_URL`，本环境无实例 | L3 缺失 |
 | 回滚方案 | `docs/operations/rollback.md` 的触发、应用回滚、数据库回滚、验证 | 结构完整；真实演练未执行 | L1–L2 |
@@ -93,7 +94,7 @@ internal/app/ldaps/validation.go:23/40
 | F-SEC-003-01 | P1 | 11 处应用校验 | `check-error-semantics.py` 11 处 400 | 改为 422 并补用例；门禁 0，E2E 43/43 | **已关闭** |
 | F-SEC-003-02 | P1 | 迁移回滚与真实重放 | `check-rollback-independence.sh` 无 `DATABASE_URL` | 隔离 PG 执行 V1→V33 重放、回滚与二次启动 | 未执行 |
 | F-SEC-003-03 | P2 | Redis/DB/Outbox 故障路径 | 无隔离实例，未注入 | Redis 不可用、DB 断连、重复回调、worker 争用 | 未执行 |
-| F-SEC-003-04 | P1 | 管理面授权引擎（F1） | 非管理员任意管理面 503 | Casbin p 行按模型对齐；PG/MySQL 同修 + 加载测试；E2E 43/43 + DB 复验 PASS（`8df1442`） | **已关闭** |
+| F-SEC-003-04 | P1 | 管理面授权引擎（F1） | 非管理员任意管理面 503 | Casbin p 行按模型对齐；PG/MySQL 同修 + 加载测试；E2E 43/43 + DB 复验 PASS（`bcceaaa7`（原外部 handoff/DB 复验工作区 SHA `8df1442` 在本仓 git 不可解析；映射与证据边界见本文 2026-12-24 版本行）） | **已关闭** |
 | F-SEC-003-05 | P1 | 认证策略（F2） | SSO-only 口令登录 200 | `DeriveSigninState` fail-close 403；复跑通过 | **已关闭**（43/43） |
 | F-SEC-003-06 | P2 | 注册开关（F3） | `enableSignup=false` 注册 201 | 应用级开关 403；邀请码例外；复跑通过 | **已关闭**（43/43） |
 | F-SEC-003-07 | P2 | Provider 类型（F4） | 未注册 kind 静默 custom | 闭集校验 422；复跑通过 | **已关闭**（43/43） |

@@ -22,7 +22,7 @@ import (
 	platformuuid "github.com/guliangiam/guliangiam/internal/platform/uuid"
 )
 
-// 统一发布入口（DES-017 §3.2 / ADR-041）。
+// 统一发布入口（DES-017 §3.2 / ADR-045）。
 //
 // 四个历史入口（usernotifications.Publish、outbox handler、到期扫描、管理面直发
 // 与 /messages/*）全部委托到这里，因此「渠道决策、模板渲染、幂等、频控、审计」

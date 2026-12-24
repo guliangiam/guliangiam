@@ -1,7 +1,7 @@
 ---
 doc_id: GL-IAM-DES-015
 title: 登录注册与应用界面定制视觉交互规格
-version: 1.3.3
+version: 1.3.4
 status: draft
 owner: 产品原型师
 approver: null
@@ -30,6 +30,7 @@ classification: internal
 
 | 版本 | 日期 | 编制/修改角色 | 修改说明 | 评审/批准 |
 |---|---|---|---|---|
+| 1.3.4 | 2026-12-24 | 文档工程师 | 按 ENG-001 版本表秩序规则去重 1.1.0/1.2.0/1.3.0 重复行并将当前版本置于首数据行；原始 1.3.1–1.3.3 轨迹以现存行和 front matter 为准，缺失历史不补造 | 待评审（07c 仅授权整改，非批准） |
 | 1.3.3 | 2026-12-20 | 全栈工程师 | 补 §4.8：`signinState.passwordAllowed` 与 `enableSignup` 是服务端强制而非展示投影（SSO-only/停用应用的口令登录返回 403，应用关闭注册返回 403，邀请码注册例外）；RADIUS 保留原 401 准入语义 | 待评审 |
 | 1.3.2 | 2026-12-19 | 产品原型师 | 落地 §4.3 登录项编排约束：定制页在「允许口令」时把 Password 可见开关置灰并保留原值、对已关闭的 Password 配置给出「不会生效」说明，SSO-only 下保存前用 `hasUsableSigninPath` 拦截无入口配置；登录停用态文案补齐 11 种语言真译文 | 待评审 |
 | 1.3.1 | 2026-12-19 | 产品原型师 | 落地 §4.5：新建 `contracts/registries/signin-methods.yaml`（11 方法 / 15 别名 / 2 个仅前端子模式）、`scripts/gen_signin_methods.py` 生成 Go+TS、`scripts/check-signin-methods.py` 四向校验并接线 verify-docs/CI/Makefile/零差异；后端单一派生 `DeriveSigninState` 输出四态投影 `signinState`，写侧规范化并拒绝未知值；前端拆分 `isPasswordBased`/`usesPasswordInput` 并消费投影；移除目标态（待建）标记 | 待评审 |
@@ -38,9 +39,6 @@ classification: internal
 | 1.1.0 | 2026-12-19 | 产品原型师 | 补充实现级基线：令牌实值与精确尺寸、`formOffset` 四档对齐、八个 `FormSection` 名称与字段边界、逐项可访问性清单、Password 强制可见与 SSO-only 例外 | 待评审 |
 | 1.0.1 | 2026-12-19 | 文档工程师 | front matter `upstream` 补 DES-001 设计导航，闭合双向追溯；无正文语义变更 | 待评审 |
 | 1.0.0 | 2026-12-19 | 产品原型师 | 建立登录、注册与定制页的视觉令牌、布局模式、状态矩阵、可访问性与品牌投影契约建议 | 待评审 |
-| 1.1.0 | 2026-12-19 | 产品原型师 | 补充实现级基线：令牌实值与精确尺寸、`formOffset` 四档对齐、八个 `FormSection` 名称与字段边界、逐项可访问性清单、Password 强制可见与 SSO-only 例外 | 待评审 |
-| 1.2.0 | 2026-12-19 | 产品原型师 | 按架构裁决改写 §4.4：SSO-only 由 `app_signin_config` 派生（空数组允许密码、显式非空不含 Password 才 SSO-only、异常 fail-close）、跳过项与保留项清单、按会话所属应用判定自助改密、三条必测用例；新增 §12.4 治理建议与 UXA18/UXA19 | 待评审 |
-| 1.3.0 | 2026-12-19 | 产品原型师 | 按 Q-AUTH-07 裁决新增 §4.5：登录方式闭集落独立注册表（camelCase 规范键 + `legacy_aliases`、读写规范化、未知值 fail-close）、显式 `password_based`/`local_credential` 双属性、四态判定与组织/应用合成、前端派生拆分、生成器与门禁、五条必测；同步 §12.4 与判据 | 待评审 |
 
 设计锚点：[DESIGN:ux/auth-branding-experience]
 

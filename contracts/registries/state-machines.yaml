@@ -702,3 +702,49 @@ recon_items:
   invariants:
   - approved 要求 approved_by 非空且 approved_by <> resolved_by（ck_pay_recon_items_operator_distinct_approver）
   - resolved 要求 resolved = TRUE
+
+# ───────────────────────────────────────────────────────────────────────────
+# 隐私：数据主体权利请求 DSAR（JD-05/J-15；运行行为以手写领域状态机为准）
+# ───────────────────────────────────────────────────────────────────────────
+
+dsar_requests:
+  codegen: false   # 状态常量与迁移守卫手写于 internal/domain/privacy/dsar.go（DsarRequest.TransitionTo）；前端镜像 web/src/pages/privacy/dsar-model.ts
+  table: guliangiam.dsar_requests
+  column: state
+  check_constraint: ck_dsar_requests_state
+  states:
+  - received
+  - verifying
+  - in_progress
+  - fulfilled
+  - rejected
+  initial_state: received
+  transitions:
+    received:
+    - verifying
+    verifying:
+    - in_progress
+    - rejected
+    in_progress:
+    - fulfilled
+    - rejected
+  terminal:
+  - fulfilled
+  - rejected
+  guards:
+  - "received→verifying（现行代码）：迁移表声明该边；TransitionTo 仅执行通用迁移、理由/终态与 Validate 校验，未实现主体、合法依据、请求范围或代理人证明字段/守卫（GAP-D-04）"
+  - "[目标设计] received→verifying（受理增强，尚未实现）：应完成主体、租户、合法依据、请求范围与代理人证明核验；在 Schema/DTO/前端/测试落地前不得登记为现行代码守卫"
+  - verifying→in_progress：迁移表允许核验后进入处置；verifying→rejected 驳回必须带非空 rejection_reason；完整受理核验要素仍属目标设计
+  - in_progress→rejected 仅允许 request_type=erase 且处于 7×24h 冷静期内（主体撤回，CoolingWindow；dsar.go TransitionTo 冷静期守卫）；非 erase 类型的驳回只能走 verifying→rejected
+  - erase 请求进入 in_progress 时写 cooling_until = now + 7×24h（dsar.go TransitionTo 进入分支）
+  - erase 冷静期未结束禁止 in_progress→fulfilled，违反返回 409 Conflict；冷静期结束后方可完成处置
+  - 任何 →rejected 迁移必须提供非空 rejection_reason
+  - fulfilled/rejected 为终态、无出边；进入终态时同事务写 closed_at（ck_dsar_requests_closed）
+  invariants:
+  - 合法状态值域五态由 ck_dsar_requests_state 锁定；request_type 六类由 ck_dsar_requests_type 锁定（access/rectify/freeze/erase/portability/withdraw_consent）
+  - 非终态 closed_at 必须为空；终态 closed_at 必须非空（ck_dsar_requests_closed）
+  - rejected 必须有 rejection_reason；非 rejected 不得携带 rejection_reason（DsarRequest.Validate）
+  - 处置 SLA 预算 SLABudget=30×24h 自请求创建起算（sla_due_at）；超期 IsOverdue 只产生 sla_overdue 事件/告警，不改变状态、不自动迁移
+  - 冷静期 CoolingWindow=7×24h 仅约束 erase 的撤回与完成，与 30 天 SLA 独立计时，不得相加或互相替代（JD-06 双时钟）
+  - 部分失败、等待外部依赖、部分完成当前不设独立状态：保持 in_progress，并以只追加的 dsar_events 事件与失败子记录/尝试审计承载；waiting_external_dependency、partially_completed、exception 属未承诺的未来扩展，须先有 Schema/迁移/AC 批准方可入枚举（JD-05）
+  note: 2026-12-24 第一批文档纠错补登（J-15/JD-05），提交前按 08-code-gap-plan GAP-D-01 复核。注册视图；运行行为以 internal/domain/privacy/dsar.go 为准，合法值域以 contracts/schema/80_governance.yaml CHECK 为准，前端 BASE_TRANSITIONS 为镜像；dsar_events.action 值域为 created/verifying/in_progress/fulfilled/rejected（ck_dsar_events_action），其中 created 对应请求创建事件并替代状态名 received，事件流只追加。

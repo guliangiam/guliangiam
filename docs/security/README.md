@@ -1,7 +1,7 @@
 ---
 doc_id: GL-IAM-SEC-000
 title: 安全审计导航与判定口径
-version: 1.11.0
+version: 1.11.1
 status: draft
 owner: 安全负责人
 approver: null
@@ -33,6 +33,7 @@ classification: internal
 
 | 版本 | 日期 | 编制/修改角色 | 修改说明 | 评审/批准 |
 |---|---|---|---|---|
+| 1.11.1 | 2026-12-24 | 文档工程师 | 按 J-05 补记外部 SHA `8df1442` 与仓内提交 `bcceaaa7`/`cadcdca8` 的映射边界；SEC-005/006/007 与既有审计结论不变 | 待评审（07c 仅授权整改，非批准） |
 | 1.0.0 | 2026-12-19 | 安全负责人 | 建立安全审计阶段码、四份子报告的受控目录、证据等级与结论口径 | 待评审 |
 | 1.1.0 | 2026-12-20 | 安全负责人（文档工程师代笔） | 按冻结基线 `F=e62079af` 汇总四份子报告结论与未验证边界 | 待评审 |
 | 1.2.0 | 2026-12-20 | 安全负责人（文档工程师代笔） | 补入 E2E 首轮 F1–F5 与 3.97% operation 覆盖，更新 SEC-003/004 结论 | 待评审 |
@@ -104,7 +105,7 @@ docs/security/
 | SEC-003 | [功能安全](audits/functional.md) | 功能安全 | 不通过（`OPEN-API-126`/备份恢复/覆盖）：F1–F6 已关闭（E2E 43/43、F6 DB 双层 PASS）；`OPEN-API-126` 已关闭（A+B+C+D 归档）；覆盖 4.23% |
 | SEC-004 | [数据安全](audits/data.md) | 数据安全 | 不通过：F3 已关闭；DSAR/备份恢复未执行；默认策略 103 表 |
 
-四份子报告的基线均为 `F=e62079af`，F6 修复与 E2E/DB 复验 HEAD 为 `48579fea`，F1 DB 复验为 `8df1442`。E2E 43/43、Playwright 24/24，F1–F6 已关闭；F6 为 E2E + DB 双层 PASS（旧版 `p|p|f6probe|users|read` → `Enforce=false`，新版 `p|f6probe|built-in|users|read` → `Enforce=true`）。`OPEN-API-126` ①–④ 已在真实库执行（错位行写入、`pg_dump`+快照备份、重存、删除；授权指纹不变、账本未动）；`e7333a0a` 已合入 ④ 脚本（默认只读、`--repair` 三重约束、`--restore-from`、库名守卫；17 单测；CI/`verify-docs`/Makefile 接线）、`shifted_ptype` 指标 PG/MySQL 与 g 行 `pType:"g"`，并以 A+B+C+D 在真实库闭环（注入 2 行→API 重存→`--repair` 归零→`Enforce` allow/deny→exit 0；指标累加随删行停止；证据归档 + 备份 `.sql`），登记册已置 `closed: true`；备份恢复演练、Redis（未启动）、GaussDB/KingbaseES 未验证，不能据此改为通过。补齐后必须复审。
+四份子报告的基线均为 `F=e62079af`，F6 修复与 E2E/DB 复验 HEAD 为 `48579fea`，F1 DB 复验为 `bcceaaa7`（原外部 handoff/DB 复验工作区 SHA `8df1442` 在本仓 git 不可解析；映射与证据边界见本文 2026-12-24 版本行）。E2E 43/43、Playwright 24/24，F1–F6 已关闭；F6 为 E2E + DB 双层 PASS（旧版 `p|p|f6probe|users|read` → `Enforce=false`，新版 `p|f6probe|built-in|users|read` → `Enforce=true`）。`OPEN-API-126` ①–④ 已在真实库执行（错位行写入、`pg_dump`+快照备份、重存、删除；授权指纹不变、账本未动）；`e7333a0a` 已合入 ④ 脚本（默认只读、`--repair` 三重约束、`--restore-from`、库名守卫；17 单测；CI/`verify-docs`/Makefile 接线）、`shifted_ptype` 指标 PG/MySQL 与 g 行 `pType:"g"`，并以 A+B+C+D 在真实库闭环（注入 2 行→API 重存→`--repair` 归零→`Enforce` allow/deny→exit 0；指标累加随删行停止；证据归档 + 备份 `.sql`），登记册已置 `closed: true`；备份恢复演练、Redis（未启动）、GaussDB/KingbaseES 未验证，不能据此改为通过。补齐后必须复审。
 
 ## 7. 专项规格与验收台账
 

@@ -1,7 +1,7 @@
 ---
 doc_id: GL-IAM-DES-011
 title: 全链路重构设计方案
-version: 1.0.5
+version: 1.0.6
 status: draft
 owner: 架构负责人
 approver: null
@@ -41,6 +41,7 @@ classification: internal
 
 | 版本 | 日期 | 编制/修改角色 | 修改说明 | 评审/批准 |
 |---|---|---|---|---|
+| 1.0.6 | 2026-12-24 | 文档工程师 | 按 J-05 标注 `80c7d3f` 属于上游 `casdoor/casdoor` 浅克隆、非本仓可解析提交；该引用用于外部对标，不冒充本仓历史 | 待评审（07c 仅授权整改，非批准） |
 | 1.0.5 | 2026-12-19 | 文档工程师 | 字段能力注册表 `provider-fields.yaml` 已由 `a4b78f1` 落地，清除失效的（待建）标记 | 待评审 |
 | 1.0.4 | 2026-12-19 | 文档工程师 | front matter `downstream` 补 UX 设计文档引用（DES-014/015/016），闭合双向追溯；无正文语义变更 | 待评审 |
 | 1.0.3 | 2026-12-19 | 文档工程师 | front matter 补反向 upstream/downstream 引用，闭合 B1 双向闭包；无正文语义变更（DES-013 批次 B1） | 待评审 |
@@ -290,7 +291,7 @@ func List[T any](ctx context.Context, q Querier, spec ListSpec, scan func(rows p
 
 ## 13. Casdoor 对标：可借鉴与不可借鉴
 
-对标基线为 `casdoor/casdoor` 的 `80c7d3f`（2026-12-14 浅克隆），只读取其结构与代码事实，不复制其代码与配置命名。
+对标基线为 `casdoor/casdoor` 的 `80c7d3f`（2026-12-14 上游浅克隆；**该 SHA 属于上游 Casdoor 仓库而非本仓，在本仓 git 中不可解析属预期**，原始只读浅克隆与对标摘录为仓外过程证据），只读取其结构与代码事实，不复制其代码与配置命名。
 
 ### 13.1 可借鉴的四点
 

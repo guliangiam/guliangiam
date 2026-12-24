@@ -1,6 +1,6 @@
 package notificationledger
 
-// 本包实现 DES-017 / ADR-041 定稿的通知投递台账（V34 新表）。旧
+// 本包实现 DES-017 / ADR-045 定稿的通知投递台账（V34 新表）。旧
 // guliangiam.notifications 已冻结，这里不读写它。
 
 const deliveryColumns = `

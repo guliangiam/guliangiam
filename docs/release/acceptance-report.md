@@ -1,7 +1,7 @@
 ---
 doc_id: GL-IAM-REL-003
 title: 需求、安全、数据与交付验收报告
-version: 1.17.0
+version: 1.17.1
 status: draft
 owner: 发布负责人
 approver: null
@@ -31,6 +31,7 @@ classification: internal
 
 | 版本 | 日期 | 编制/修改角色 | 修改说明 | 评审/批准 |
 |---|---|---|---|---|
+| 1.17.1 | 2026-12-24 | 文档工程师 | 按 J-05 澄清 `8df1442` 为外部 handoff/DB 复验工作区 SHA，本仓不可解析；映射到仓内可解析提交 `bcceaaa7`/`cadcdca8`，验收结论与签署状态不变 | 待评审（07c 仅授权整改，非批准） |
 | 1.0.0 | 2026-12-13 | 产品负责人、测试负责人 | 建立按 REQ/AC、安全、数据、兼容、性能、恢复和签署分组的待验收报告 | 待评审 |
 | 1.0.1 | 2026-12-19 | 文档工程师 | front matter 补反向 upstream/downstream 引用，闭合 B1 双向闭包；无正文语义变更（DES-013 批次 B1） | 待评审 |
 | 1.1.0 | 2026-12-20 | 发布负责人（文档工程师代笔） | 按 `F=e62079af`/HEAD `30378d7d` 更新验收结论：错误语义阻断、SEC-001–004 均不通过、真实环境未执行 | 待评审 |
@@ -182,7 +183,7 @@ SLO 注册表中的目标不是当前可用率，DR 注册表中的 RTO/RPO 也�
 
 ## 6. 验收结论与签署
 
-最终结论只允许：**通过、有条件通过、不通过、待验收**。当前为 **不通过（待 F7/F8 修复复验、覆盖决策、备份恢复、多方言/Redis 与扫描）**，不予验收。E2E 复跑 44/46、Playwright 24/24，F1–F6 与 11 处错误语义已关闭，F1 的 PG/MySQL 真实库复验 PASS（7 包，`8df1442`）；F6 为 E2E + DB 双层 PASS（旧版 `p|p|f6probe|users|read` → `Enforce=false`，新版 `p|f6probe|built-in|users|read` → `Enforce=true`；错位行备份后重存、删除后授权指纹不变、账本未动）。`OPEN-API-126` 已关闭（A+B+C+D 已在 `e7333a0a` 真实库闭环：A 干净库 `misaligned_rows=0`；B 注入 `v0='p'`/`v0='g'` 两条 → 核查 2 → 经 API 重存（p 用 `pType:"p"`、g 用 `pType:"g"`）→ `--repair` 删除 2、归零、非错位指纹不变、`Enforce` allow/deny → exit 0；C `shifted_ptype` 累加、删行停止；D 归档 `.trae/documents/openapi-126-audit-2026-12-20.{txt,json}` 与修复前备份 `.sql`），DBD-006 新增 DBP-17；备份恢复演练未执行，Redis 未启动，GaussDB/KingbaseES 未验证，govulncheck/trivy/-race 未执行，operation 覆盖 538/780=68.97%，无责任人签署。上述复验与覆盖决策完成前不得改为 PASS 或“有条件通过”。
+最终结论只允许：**通过、有条件通过、不通过、待验收**。当前为 **不通过（待 F7/F8 修复复验、覆盖决策、备份恢复、多方言/Redis 与扫描）**，不予验收。E2E 复跑 44/46、Playwright 24/24，F1–F6 与 11 处错误语义已关闭，F1 的 PG/MySQL 真实库复验 PASS（7 包，`bcceaaa7`（原外部 handoff/DB 复验工作区 SHA `8df1442` 在本仓 git 不可解析；映射与证据边界见本文 2026-12-24 版本行））；F6 为 E2E + DB 双层 PASS（旧版 `p|p|f6probe|users|read` → `Enforce=false`，新版 `p|f6probe|built-in|users|read` → `Enforce=true`；错位行备份后重存、删除后授权指纹不变、账本未动）。`OPEN-API-126` 已关闭（A+B+C+D 已在 `e7333a0a` 真实库闭环：A 干净库 `misaligned_rows=0`；B 注入 `v0='p'`/`v0='g'` 两条 → 核查 2 → 经 API 重存（p 用 `pType:"p"`、g 用 `pType:"g"`）→ `--repair` 删除 2、归零、非错位指纹不变、`Enforce` allow/deny → exit 0；C `shifted_ptype` 累加、删行停止；D 归档 `.trae/documents/openapi-126-audit-2026-12-20.{txt,json}` 与修复前备份 `.sql`），DBD-006 新增 DBP-17；备份恢复演练未执行，Redis 未启动，GaussDB/KingbaseES 未验证，govulncheck/trivy/-race 未执行，operation 覆盖 538/780=68.97%，无责任人签署。上述复验与覆盖决策完成前不得改为 PASS 或“有条件通过”。
 
 | 角色 | 验收意见 | 姓名/角色签署 | 日期 | 证据 |
 |---|---|---|---|---|
@@ -190,7 +191,7 @@ SLO 注册表中的目标不是当前可用率，DR 注册表中的 RTO/RPO 也�
 | 测试负责人 | 不通过（F7/F8 待修，判据 46/46；覆盖决策） | 待签署 | 待填写 | TST-004 1.17.0 |
 | 安全负责人 | 不通过（四份审计） | 待签署 | 待填写 | SEC-001–004 |
 | 架构/研发负责人 | F1–F6 与 `OPEN-API-126` 均已关闭 | 待签署 | 待填写 | `e7333a0a`；F-SEC-003-09；DBP-17 |
-| DBA/SRE | F1/F6 DB 复验、`OPEN-API-126` 与备份恢复 PASS；Redis 已裁决但断连演练/阈值校准未做；多方言未验证 | 待签署 | 待填写 | `e7333a0a`；`8df1442`；Redis/GaussDB 未验证 |
+| DBA/SRE | F1/F6 DB 复验、`OPEN-API-126` 与备份恢复 PASS；Redis 已裁决但断连演练/阈值校准未做；多方言未验证 | 待签署 | 待填写 | `e7333a0a`；`bcceaaa7`（原外部 handoff/DB 复验工作区 SHA `8df1442` 在本仓 git 不可解析；映射与证据边界见本文 2026-12-24 版本行）；Redis/GaussDB 未验证 |
 | 客户/验收方（合同要求时） | 未启动 | 待签署 | 待填写 | 无 |
 
 没有真实签署时，`approver` 保持 `null`，文档保持 draft。发布经理的上线批准不等于业务验收签署；生产冒烟通过也不等于合同验收完成。
