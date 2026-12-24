@@ -1,7 +1,7 @@
 ---
 doc_id: GL-IAM-DBD-006
 title: 持久层与迁移差距登记册：分类、影响面、OPEN 映射与复验方式
-version: 1.4.0
+version: 1.4.1
 status: draft
 owner: DBA/架构
 approver: null
@@ -31,6 +31,7 @@ classification: internal
 
 | 版本 | 日期 | 编制/修改角色 | 修改说明 | 评审/批准 |
 |---|---|---|---|---|
+| 1.4.1 | 2026-12-24 | 文档工程师 | 按 ENG-001 版本表秩序规则规整重复版本表：文首主表为唯一版本记录，文末旧表改为指针；不改变 DBP-17 或 OPEN-API-126 状态 | 待评审（07c 仅授权整改，非批准） |
 | 1.0.0 | 2026-12-19 | 全栈工程（数据库与持久层阶段） | 建立 165 表/2174 列/326 索引/267 外键/123 CHECK 的现状盘点，登记 DBP-01～DBP-12 差距，交付 querykit、V33 外键支撑索引与 `migrate plan/verify` | 待评审 |
 | 1.1.0 | 2026-12-19 | 全栈工程（全量重构与标准化阶段） | 收口 iga/workload/users/webhookevents 的动态 SQL 点；querykit 增补 `Page.WithOffset`；列名校验覆盖 querykit 声明；登记 DBP-14 与剩余动态点清单 | 待评审 |
 | 1.2.0 | 2026-12-19 | 数据库工程师（DBA） | 文档由 `persistence-standardization.md` 更名为 `gap-register.md`，归口为「差距分类 → 影响面 → OPEN 映射 → 复验方式」；front matter 与版本表统一到 1.2.0（此前 front matter 与表均为 1.1.0，不存在 1.2.0 行）；按 `0104e13` 实测校正数字（声明文件 14、拼接点 37、126 个枚举列中 62 列缺 CHECK）；状态一律回指 `open-items.yaml`，本表不再维护独立状态列。原 `persistence-standardization.md` 的 1.2.0 收口记录（35 处动态 SQL 收口、querykit 扩展、MySQL 统一适配层迁移 3 包、残留允许清单门禁、DBP-15/16 登记）并入本行；旧文件已删除，不存在同号两义 | 待评审 |
@@ -210,12 +211,4 @@ ALLOW_MYSQL_SCHEMA_RESET=1 MYSQL_HOST=... MYSQL_DATABASE='<库名含 _test>' bas
 3. 结构与迁移数字只在真实复跑后更新，并标注基线与命令；不得沿用历史报告数字。
 4. 文件名与 ID 解耦：本文件更名不改变 `GL-IAM-DBD-006`，导航入口见 DBD-001。
 
-| 版本 | 日期 | 说明 |
-|---|---|---|
-| 1.0.0 | 2026-12-19 | 首版：现状盘点、DBP-01～12、querykit、V33 与验证记录 |
-| 1.1.0 | 2026-12-19 | 全量重构阶段：iga 四个列表、webhookevents 批量写入、workload/users 分页收口；新增 DBP-14 |
-| 1.2.0 | 2026-12-19 | 更名 `gap-register.md` 并按「分类 → 影响面 → OPEN → 复验」重组；统一版本号；状态回指 `open-items.yaml` |
-| 1.2.1 | 2026-12-19 | E 类四处无 OPEN 差距映射 OPEN-API-122～125，形成双向锚点 |
-| 1.2.2 | 2026-12-19 | OPEN-API-123 修复并关闭（门禁失败诊断） |
-| 1.2.3 | 2026-12-19 | OPEN-API-122 归口为 V1 forward-only 决策 + 命名漂移残留 |
-| 1.2.4 | 2026-12-19 | front matter `downstream` 补 DBD-007，闭合接管计划上游引用 |
+> 版本记录以文首主版本表为准（含编制角色、修改说明与评审/批准列）。本节曾保留止于 1.2.4 的旧三列摘要表，2026-12-24 起不再维护第二份版本历史，避免与主表漂移。

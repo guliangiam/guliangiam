@@ -9206,7 +9206,7 @@ paths:
       tags:
         - "management: messages"
       operationId: SendEmail
-      summary: Send email message
+      summary: Frozen legacy - send email message (prefer the notifications API)
       x-permission: messages.email
       requestBody:
         required: true
@@ -9216,7 +9216,7 @@ paths:
               $ref: '#/components/schemas/SendEmailRequest'
       responses:
         '200':
-          description: Send email message
+          description: Frozen legacy - send email message (prefer the notifications API)
           content:
             application/json:
               schema:
@@ -9228,7 +9228,7 @@ paths:
       tags:
         - "management: messages"
       operationId: SendNotification
-      summary: Send push notification
+      summary: Frozen legacy - send push notification (prefer the notifications API)
       x-permission: messages.notification
       requestBody:
         required: true
@@ -9238,7 +9238,7 @@ paths:
               $ref: '#/components/schemas/SendNotificationRequest'
       responses:
         '200':
-          description: Send push notification
+          description: Frozen legacy - send push notification (prefer the notifications API)
           content:
             application/json:
               schema:
@@ -9250,7 +9250,7 @@ paths:
       tags:
         - "management: messages"
       operationId: SendSms
-      summary: Send SMS message
+      summary: Frozen legacy - send SMS message (prefer the notifications API)
       x-permission: messages.sms
       requestBody:
         required: true
@@ -9260,7 +9260,7 @@ paths:
               $ref: '#/components/schemas/SendSmsRequest'
       responses:
         '200':
-          description: Send SMS message
+          description: Frozen legacy - send SMS message (prefer the notifications API)
           content:
             application/json:
               schema:
@@ -12731,19 +12731,17 @@ paths:
       summary: List data subject access requests
       x-permission: privacy:read
       parameters:
+        - $ref: '#/components/parameters/Keyword'
         - $ref: '#/components/parameters/Page'
         - $ref: '#/components/parameters/PageSize'
-        - name: limit
+        - $ref: '#/components/parameters/SortField'
+        - $ref: '#/components/parameters/SortOrder'
+        - name: requestType
           in: query
           required: false
           schema:
             type: string
-        - name: purpose
-          in: query
-          required: false
-          schema:
-            type: string
-        - name: subjectId
+        - name: state
           in: query
           required: false
           schema:
@@ -12760,6 +12758,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/PaginatedResponse'
+        '422':
+          $ref: '#/components/responses/ErrorResponse'
         '500':
           $ref: '#/components/responses/ErrorResponse'
   /api/v1/privacy/dsar/overdue:

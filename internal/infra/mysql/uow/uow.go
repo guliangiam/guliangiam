@@ -478,7 +478,7 @@ func (u UnitOfWork) UserNotifications() usernotifications.Repository {
 	return mysqlusernotifications.NewRepository(u.db)
 }
 
-// 通知投递台账（DES-010 / ADR-041）。六个仓储共享同一个 DBTX，因此事件事实、
+// 通知投递台账（DES-017 / ADR-045）。六个仓储共享同一个 DBTX，因此事件事实、
 // 台账、尝试明细与收件箱可以在同一事务内提交或整体回滚（与 Postgres 镜像同形）。
 // 台账在 MySQL 无 RLS：每个查询都显式带 organization_id 谓词。
 func (u UnitOfWork) NotificationEvents() notifications.EventRepository {

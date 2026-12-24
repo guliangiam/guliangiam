@@ -1,7 +1,7 @@
 ---
 doc_id: GL-IAM-DBD-004
 title: 物理数据模型、索引约束、存储与迁移
-version: 1.1.1
+version: 1.2.0
 status: draft
 owner: DBA/架构
 approver: null
@@ -48,6 +48,7 @@ classification: internal
 
 | 版本 | 日期 | 编制/修改角色 | 修改说明 | 评审/批准 |
 |---|---|---|---|---|
+| 1.2.0 | 2026-12-24 | 文档工程师 | 按 J-07/J-09 与迁移文件事实更正通知物理结构：V34 新增 10 张通知表（含渠道/绑定扩展、投递台账、尝试、抑制、密钥子表等），V35 仅补投递/抑制等二级索引并删除冗余索引；真实 PostgreSQL 重放与四方言能力仍以门禁/实测证据为准 | 待评审（07c 仅授权整改，非批准） |
 | 1.0.0 | 2026-12-13 | DBA/架构 | 建立 schema、类型、索引约束、RLS、存储核验及四方言迁移边界 | 待评审 |
 | 1.0.1 | 2026-12-19 | 架构负责人 | 移除未入库的过程证据引用，改为文字说明，不影响结论语义 | 待评审 |
 | 1.0.2 | 2026-12-19 | 文档工程师 | front matter `downstream` 补 DBD-007，闭合 DB 接管计划的上下游互指；无正文语义变更 | 待评审 |
@@ -242,6 +243,6 @@ MySQL 的真实升级需另行制定经评审的受控迁移、备份、回滚�
 
 ## 通知域结构定稿
 
-`[目标设计]` 通知投递需要租约列（`locked_by`/`locked_at`/`lease_expires_at`）、退避调度列（`available_at`）与幂等键唯一约束，现有 `notifications` 表不具备这些列，且其 `provider_id NOT NULL` + `ON DELETE CASCADE` 与“可空 + 保留历史”相反。数据库评审定稿：**新建 `notification_deliveries` 与 `notification_delivery_attempts`，`notifications` 冻结为遗留表**；模板、模板版本、渠道策略、抑制与 Provider 密钥子表同样新增。定稿设计（含 Q1–Q12 裁定、索引定义、方言差异与 PostgreSQL 18 实测证据）见[通知与多渠道触达数据模型](notification-model-proposal.md)，尚未转写为 `contracts/schema/*.yaml` 声明，也未生成迁移。
+`[2026-12-24 勘误，as-of 677789b2]` 通知投递所需的租约列（`locked_by`/`locked_at`/`lease_expires_at`）、退避调度列（`available_at`）与幂等键唯一约束**已随结构迁移落地**：**V34**（`V34__notification_channel_bindings_notification_channel.sql`）新增通知事件、模板/版本、渠道策略、投递台账、尝试、抑制、密钥子表、偏好等 10 张表并扩展渠道绑定；**V35**（`V35__notification_deliveries_notification_suppressions.sql`）不新增表/列，只补投递、抑制、模板版本等二级索引并删除 1 个冗余尝试索引；两版均注册于 `internal/bootstrap/migrate.go`，由 `contracts/schema/80_governance.yaml` 声明生成；`notifications` 旧表冻结为遗留表，`notification_deliveries`/`notification_delivery_attempts` 等为新台账。定稿设计（含 Q1–Q12 裁定、索引定义、方言差异与 PostgreSQL 18 实测证据）仍以 [通知与多渠道触达数据模型](notification-model-proposal.md)（DBD-008，status=`in_review`、approver=null，DBA 专项评审不等于受控批准）为准；投递内核（租约/`SKIP LOCKED`/死信/11 指标）已实现但 PG18 并发与故障注入证据缺，频控生产为空操作，当前状态分层见 [DES-017](../design/infrastructure/notification.md) §23 与 [ADR-045](../adr/ADR-045-notification-channel-orchestration.md) 1.1.0 勘误表，本节不复制第二份现状清单。
 
 物理层的四个关键结论：**唯一性用哨兵列而非 NULL**（复合唯一键不约束 NULL，实测两条平台行并存）；**“至多一个 published”用部分唯一索引**，MySQL 由生成器落 STORED 生成列 + 复合唯一；**一期不按月分区**（分区表主键必须含分区键，`id` 单列主键与尝试明细外键同时失效，且生成器只输出 `PARTITION BY` 不创建分区）；**索引按活跃行设计**（领取用 `(status, available_at)` 部分索引，5 万行时仅 96 kB，全表 7.2 MB）。

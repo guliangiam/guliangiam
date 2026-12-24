@@ -1,6 +1,6 @@
 package notifications
 
-// 事件目录接口（DES-017 / ADR-041）。
+// 事件目录接口（DES-017 / ADR-045）。
 //
 // 目录只在运行时由 contracts/registries/notification-events.yaml 生成
 // （catalog_generated.go），这里只做只读投影，不引入第二份数据。

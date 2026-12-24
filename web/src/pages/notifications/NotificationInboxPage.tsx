@@ -45,6 +45,7 @@ import {
   type UserNotificationPreference,
 } from "@/shared/api/iam/user-notification";
 import { localizedError } from "@/shared/lib/server-error";
+import { CapabilityStatusTag } from "@/shared/ui/CapabilityStatusTag";
 import { QueryErrorResult } from "@/shared/ui/QueryErrorResult";
 import { NotificationSubscriptionsPanel } from "./NotificationSubscriptionsPanel";
 
@@ -597,10 +598,19 @@ function ChannelBindingsPanel() {
       <Alert
         type="info"
         showIcon
-        message={t(
-          "notificationAdmin.imBindingPhaseTwo",
-          "企业微信/公众号等 IM 渠道绑定验证将在二期开放；当前外部通知使用个人资料中已验证的邮箱与手机号。",
-        )}
+        title={
+          <Space size={8} wrap>
+            <span>
+              {t(
+                "notificationAdmin.imBindingPhaseTwo",
+                "企业微信/公众号等 IM 渠道绑定验证将在二期开放；当前外部通知使用个人资料中已验证的邮箱与手机号。",
+              )}
+            </span>
+            {/* GAP-N-07/J-32：占位能力必须带统一“规划中（仅结构）”状态词，
+                不得与可操作的已支持绑定混为同一视觉权重。 */}
+            <CapabilityStatusTag status="planning" />
+          </Space>
+        }
       />
       <Space wrap>
         <Tag color={profile.data?.emailVerified ? "success" : "default"}>

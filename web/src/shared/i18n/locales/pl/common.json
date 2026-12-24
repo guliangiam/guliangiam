@@ -1283,6 +1283,13 @@
   "none": "Brak",
   "notFound": "Nie znaleziono",
   "notFoundDesc": "Żądany zasób nie został znaleziony",
+  "capabilityStatus": {
+    "supported": "Supported",
+    "ready_unverified": "Configured · pending verification",
+    "planning": "Planned (structure only)",
+    "not_integrated": "Not integrated",
+    "planningHint": "Target capability: only structure and placeholder are reserved. Security review, protocol integration and live verification are not complete, so this is not a delivered capability commitment."
+  },
   "notificationAdmin": {
     "replayEnqueued": "Re-enqueued {{count}} delivery(ies)",
     "replayNotEnqueued": "Replay did not enqueue: this delivery is not replayable",

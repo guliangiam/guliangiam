@@ -3,6 +3,7 @@ import { DownloadOutlined, PlusOutlined, ReloadOutlined } from "@ant-design/icon
 import type { ColumnsType } from "antd/es/table";
 import { useTranslation } from "react-i18next";
 import { PermissionGuard } from "@/shared/ui/PermissionGuard";
+import { QueryErrorResult } from "@/shared/ui/QueryErrorResult";
 import type { DsarRequest } from "@/shared/api/privacy";
 import { useDsarConsoleController } from "./useDsarConsoleController";
 import { DsarStatusTag } from "./DsarStatusTag";
@@ -215,30 +216,34 @@ export default function DsarListPage() {
           {t("privacy.filter.clientHint")}
         </Typography.Paragraph>
 
-        <Table<DsarRequest>
-          rowKey="id"
-          size="middle"
-          loading={c.loading}
-          columns={columns}
-          dataSource={c.rows}
-          scroll={{ x: 1450 }}
-          pagination={
-            c.mode === "paged"
-              ? {
-                  current: c.page,
-                  pageSize: c.pageSize,
-                  total: c.total,
-                  showSizeChanger: true,
-                  pageSizeOptions: [10, 20, 50],
-                  showTotal: (count) => t("privacy.list.total", { total: count }),
-                  onChange: (nextPage, nextPageSize) => {
-                    c.setPage(nextPage);
-                    c.setPageSize(nextPageSize);
-                  },
-                }
-              : false
-          }
-        />
+        {c.activeError ? (
+          <QueryErrorResult error={c.activeError} onRetry={c.refetchActive} />
+        ) : (
+          <Table<DsarRequest>
+            rowKey="id"
+            size="middle"
+            loading={c.loading}
+            columns={columns}
+            dataSource={c.rows}
+            scroll={{ x: 1450 }}
+            pagination={
+              c.mode === "paged"
+                ? {
+                    current: c.page,
+                    pageSize: c.pageSize,
+                    total: c.total,
+                    showSizeChanger: true,
+                    pageSizeOptions: [10, 20, 50],
+                    showTotal: (count) => t("privacy.list.total", { total: count }),
+                    onChange: (nextPage, nextPageSize) => {
+                      c.setPage(nextPage);
+                      c.setPageSize(nextPageSize);
+                    },
+                  }
+                : false
+            }
+          />
+        )}
       </Card>
 
       <DsarDetailDrawer controller={c} />

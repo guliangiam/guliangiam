@@ -6,12 +6,13 @@ import "github.com/guliangiam/guliangiam/internal/transport/http/route"
 func Routes() []route.Definition {
 	return []route.Definition{
 		{
-			Method:      "GET",
-			Pattern:     "/api/v1/privacy/dsar",
-			OperationID: "ListDsarRequests",
-			Summary:     "List data subject access requests",
-			Permission:  "privacy:read",
-			Surface:     route.SurfaceManagement,
+			Method:         "GET",
+			Pattern:        "/api/v1/privacy/dsar",
+			OperationID:    "ListDsarRequests",
+			Summary:        "List data subject access requests",
+			Permission:     "privacy:read",
+			Surface:        route.SurfaceManagement,
+			ErrorResponses: []int{422},
 		},
 		{
 			Method:        "POST",

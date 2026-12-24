@@ -6,7 +6,8 @@ import (
 	apperrors "github.com/guliangiam/guliangiam/internal/platform/errors"
 )
 
-// DSAR 请求类型（design/privacy §4 六类）。
+// DSAR 请求类型（六类）。权威设计：GL-IAM-DES-008
+// docs/design/governance/identity-governance.md §8（隐私、同意、DSAR 与数据权利）。
 const (
 	RequestTypeAccess          = "access"
 	RequestTypeRectify         = "rectify"
@@ -16,7 +17,8 @@ const (
 	RequestTypeWithdrawConsent = "withdraw_consent"
 )
 
-// DSAR 状态机（design/privacy §3）。
+// DSAR 请求状态机五态。权威设计：GL-IAM-DES-008
+// docs/design/governance/identity-governance.md §8（状态机、守卫与双时钟口径）。
 const (
 	StateReceived   = "received"
 	StateVerifying  = "verifying"
@@ -31,10 +33,13 @@ const (
 	SubjectTypeContact = "contact"
 )
 
-// SLABudget 是 DSAR 的法定响应窗口上限（≤30 天）。
+// SLABudget 是代码侧的处置/生命周期预算常量（30 天），创建时写入 sla_due_at，
+// 超期仅由 IsOverdue 触发告警、不改变状态机语义。它不等同于法定期限：
+// 对外承诺与法定响应窗口以法务书面确认为准（GL-IAM-DES-008 §8.2 双时钟口径）。
 const SLABudget = 30 * 24 * time.Hour
 
-// CoolingWindow 是擦除请求的冷静期（design/privacy §4 撤回同意/擦除）。
+// CoolingWindow 是擦除请求进入 in_progress 后的冷静期（撤回同意/擦除场景，
+// 见 GL-IAM-DES-008 §8）。
 // 进入 in_progress 的 erase 请求在冷静期内可由数据主体撤回（-> rejected），
 // 冷静期结束前不得标记 fulfilled（处置不可逆）。默认 7 天，符合 AC-PRIV-002。
 const CoolingWindow = 7 * 24 * time.Hour
@@ -143,12 +148,14 @@ func (r *DsarRequest) Validate() error {
 	return nil
 }
 
-// TransitionTo 执行一次状态迁移；终态不可逆，rejected 必须带理由。
 // InCooling reports whether an erase request is still inside its cooling window.
 func (r *DsarRequest) InCooling(now time.Time) bool {
 	return r.CoolingUntil != nil && now.Before(*r.CoolingUntil)
 }
 
+// TransitionTo 执行一次状态迁移；终态不可逆，rejected 必须带非空理由。
+// erase 请求在冷静期内仅允许 in_progress -> rejected 的撤回迁移，冷静期结束前
+// 禁止 in_progress -> fulfilled（处置不可逆）；其余边以 transitions 声明为准。
 func (r *DsarRequest) TransitionTo(target, reason string, now time.Time) error {
 	// 冷静期规则（AC-PRIV-002）：
 	//   1. erase 进入 in_progress 时登记 cooling_until；
@@ -231,7 +238,10 @@ type DsarEvent struct {
 	CreatedAt      time.Time      `json:"createdAt"`
 }
 
-// NewDsarEvent 记录一次迁移；action 与状态机动作同名（created/verifying/in_progress/fulfilled/rejected）。
+// NewDsarEvent 记录一次不可变迁移证据。action 取值集合以 dsar_events 表 CHECK
+// （ck_dsar_events_action）为准：created/verifying/in_progress/fulfilled/rejected。
+// 注意首值是 created 而非请求状态首态 received——事件动作词汇表与请求五态
+// （received/verifying/in_progress/fulfilled/rejected）并不完全同名。
 func NewDsarEvent(id, organizationID, dsarID, action string, actorID *string, payload map[string]any, now time.Time) (*DsarEvent, error) {
 	switch action {
 	case "created", StateVerifying, StateInProgress, StateFulfilled, StateRejected:

@@ -1,4 +1,4 @@
-// Package notificationledger 是 DES-017 / ADR-041 定稿通知台账的 MySQL 适配器。
+// Package notificationledger 是 DES-017 / ADR-045 定稿通知台账的 MySQL 适配器。
 //
 // 与 internal/infra/postgres/notificationledger 语义等价，承载同一批表：
 // notification_events / notification_deliveries / notification_delivery_attempts /

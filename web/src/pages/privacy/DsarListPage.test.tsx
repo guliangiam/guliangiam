@@ -147,6 +147,33 @@ describe("DsarListPage console", () => {
     expect(screen.getAllByText("privacy.list.overdueBadge").length).toBeGreaterThan(0);
   });
 
+  it("states that state/type/keyword filters narrow only the loaded page", async () => {
+    renderPage();
+    expect(await screen.findByRole("button", { name: "dsar-1" })).toBeInTheDocument();
+    // GAP-D-05 short term: the client-side filtering scope must be explicit.
+    expect(screen.getByText("privacy.filter.clientHint")).toBeInTheDocument();
+  });
+
+  it("renders a retryable error state instead of a silent empty table when loading fails", async () => {
+    const user = userEvent.setup();
+    mocks.list.mockRejectedValueOnce(new Error("network down"));
+    renderPage();
+
+    const alert = await screen.findByRole("alert");
+    expect(within(alert).getByText("loadFailed")).toBeInTheDocument();
+    expect(within(alert).getByText("Error: network down")).toBeInTheDocument();
+    expect(screen.queryByRole("table")).not.toBeInTheDocument();
+
+    mocks.list.mockResolvedValueOnce({
+      items: [dsarReceived],
+      page: { page: 1, pageSize: 10, total: 1 },
+    });
+    await user.click(within(alert).getByRole("button", { name: "retry" }));
+
+    await waitFor(() => expect(mocks.list).toHaveBeenCalledTimes(2));
+    expect(await screen.findByRole("button", { name: "dsar-1" })).toBeInTheDocument();
+  });
+
   it("requests the first paged slice on mount", async () => {
     renderPage();
     await waitFor(() => expect(mocks.list).toHaveBeenCalledWith({ page: 1, pageSize: 10 }));
